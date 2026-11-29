@@ -8,4 +8,4 @@ pub use model::{
     AbiReport, AddressRange, ExceptionClass, NativeProbeReport, ProbeError, RedZoneReport,
     ReservationReport, TlsReport, VehReport,
 };
-pub use services::{classify_illegal_instruction, run_native_probe};
+pub use services::{classify_illegal_instruction, classify_manifest_fallback, run_native_probe};

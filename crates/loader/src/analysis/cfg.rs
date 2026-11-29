@@ -4,15 +4,15 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction};
 
+use super::patches;
 use crate::constants::{MAX_FUNCTIONS, MAX_INSTRUCTIONS, MAX_JUMP_TABLE_ENTRIES};
 use crate::formats::address;
 use crate::model::{Counts, ElfImage, Error, PatchCounts};
 
-use super::patches;
-
 pub struct Analysis {
     pub counts: Counts,
     pub patches: PatchCounts,
+    pub code_extents: BTreeMap<u64, usize>,
 }
 
 pub fn analyze(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis, Error> {
@@ -73,6 +73,7 @@ pub fn analyze(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis,
     Ok(Analysis {
         counts,
         patches: patch_counts,
+        code_extents: decoded,
     })
 }
 

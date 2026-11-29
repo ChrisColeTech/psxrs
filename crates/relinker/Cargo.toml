@@ -3,10 +3,15 @@ name = "relinker"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Synthetic x86-64 census and rewrite planning for the native backend"
+description = "Offline ELF and PRX to PE relinker for the native backend"
 
 [lints]
 workspace = true
 
 [dependencies]
 iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "instr_info"] }
+loader = { path = "../loader" }
+package = { path = "../package" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"

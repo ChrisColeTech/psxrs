@@ -7,6 +7,7 @@ verbs:
   info <source>     print console, id, title, version of a package or folder
   list <source>     print every inner file of a package
   census <source>   print the offline executable, ISA, and patch census
+  native-relink <source> <output>  build the native PE image package
   show <source>     open the developer window with a source's title and icon
   contract          print the launcher contract (written at X10)
 ";
@@ -45,3 +46,6 @@ pub const LABEL_INDIRECT_CALLS: &str = "indirect calls:";
 pub const LABEL_INDIRECT_JUMPS: &str = "indirect jumps:";
 pub const LABEL_JUMP_TABLES: &str = "jump-table candidates:";
 pub const LABEL_FILE: &str = "file:";
+pub const LABEL_BACKEND: &str = "backend:";
+pub const LABEL_OUTPUT: &str = "output:";
+pub const LABEL_PATCHES: &str = "patches:";

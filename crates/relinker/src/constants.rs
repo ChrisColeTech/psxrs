@@ -6,3 +6,10 @@ pub const NEAR_JUMP_BYTES: usize = 5;
 pub const RED_ZONE_BYTES: u32 = 128;
 /// Maximum x86-64 instruction length.
 pub const MAX_INSTRUCTION_BYTES: usize = 15;
+pub const IMAGE_BASE: u64 = 0x0000_0001_4000_0000;
+pub const MODULE_ALIGNMENT: u64 = 0x10_0000;
+pub const SECTION_ALIGNMENT: u32 = 0x1000;
+pub const FILE_ALIGNMENT: u32 = 0x200;
+pub const PE_HEADER_OFFSET: usize = 0x80;
+pub const ENTRY_CODE: &[u8] = &[0x31, 0xC0, 0xC3];
+pub const MANIFEST_SCHEMA: u32 = 1;

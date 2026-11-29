@@ -1,0 +1,112 @@
+use crate::constants::{IMAGE_BASE, MODULE_ALIGNMENT};
+use crate::{ModuleInput, RelinkError};
+
+#[derive(Clone, Debug)]
+pub struct SegmentImage {
+    pub guest_address: u64,
+    pub mapped_address: u64,
+    pub flags: u32,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Clone, Debug)]
+pub struct LaidOutModule {
+    pub path: String,
+    pub main: bool,
+    pub original_base: u64,
+    pub base: u64,
+    pub entry: u64,
+    pub segments: Vec<SegmentImage>,
+}
+
+pub fn select(module: &ModuleInput, next: u64) -> Result<LaidOutModule, RelinkError> {
+    let mut loads: Vec<_> = module
+        .image
+        .segments
+        .iter()
+        .filter(|segment| segment.kind == loader::constants::PT_LOAD)
+        .collect();
+    loads.sort_by_key(|segment| segment.address);
+    let Some(first) = loads.first() else {
+        return Err(RelinkError::new(&module.path, 0, "PT_LOAD", "none present"));
+    };
+    let original_base = first.address;
+    let fixed = module.main && module.image.elf_type == loader::constants::ET_SCE_EXEC;
+    let base = if fixed {
+        original_base
+    } else {
+        align(next.max(IMAGE_BASE), MODULE_ALIGNMENT)?
+    };
+    let delta = base.checked_sub(original_base).ok_or_else(|| {
+        RelinkError::new(&module.path, original_base, "module base", "negative delta")
+    })?;
+    let mut segments = Vec::with_capacity(loads.len());
+    for segment in loads {
+        let end = segment
+            .offset
+            .checked_add(segment.file_size)
+            .ok_or_else(|| range_error(module, segment.offset))?;
+        let source = module
+            .bytes
+            .get(segment.offset as usize..end as usize)
+            .ok_or_else(|| range_error(module, segment.offset))?;
+        let memory_size = usize::try_from(segment.memory_size)
+            .map_err(|_| range_error(module, segment.offset))?;
+        let mut bytes = vec![0; memory_size];
+        bytes[..source.len()].copy_from_slice(source);
+        segments.push(SegmentImage {
+            guest_address: segment.address,
+            mapped_address: segment.address.checked_add(delta).ok_or_else(|| {
+                RelinkError::new(&module.path, segment.address, "mapped address", "overflow")
+            })?,
+            flags: segment.flags,
+            bytes,
+        });
+    }
+    let entry = module.image.entry.checked_add(delta).ok_or_else(|| {
+        RelinkError::new(
+            &module.path,
+            module.image.entry,
+            "entry address",
+            "overflow",
+        )
+    })?;
+    Ok(LaidOutModule {
+        path: module.path.clone(),
+        main: module.main,
+        original_base,
+        base,
+        entry,
+        segments,
+    })
+}
+
+pub fn end(module: &LaidOutModule) -> Result<u64, RelinkError> {
+    let highest = module
+        .segments
+        .iter()
+        .map(|segment| {
+            segment
+                .mapped_address
+                .saturating_add(segment.bytes.len() as u64)
+        })
+        .max()
+        .unwrap_or(module.base);
+    align(highest, MODULE_ALIGNMENT)
+}
+
+fn align(value: u64, alignment: u64) -> Result<u64, RelinkError> {
+    value
+        .checked_add(alignment - 1)
+        .map(|sum| sum & !(alignment - 1))
+        .ok_or_else(|| RelinkError::new("layout", value, "alignment", "overflow"))
+}
+
+fn range_error(module: &ModuleInput, offset: u64) -> RelinkError {
+    RelinkError::new(
+        &module.path,
+        offset,
+        "segment range",
+        "outside source bytes",
+    )
+}
