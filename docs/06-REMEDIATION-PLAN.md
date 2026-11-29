@@ -6,7 +6,10 @@ unproven beyond them. The rule that governs remediation: **a gap rides the wave 
 it, or gets a dedicated verification slice only when it blocks a wave.** Nothing here opens feature
 work; no gap adds a crate, and no gap changes a merged wave's recorded numbers.
 
-The audit's ledger corrections are done (commit `cfe6289`); what remains open is below.
+The audit's ledger corrections are done (commit `cfe6289`); what remains open is below. Every gap
+section names its exact files (create/update), grounded in the layout at commit `5478aba`; updates name
+the function or section that changes. New directories/files follow docs/00's rules (data files as
+`.tsv`/`.bin`, no `utils`/`helpers` modules, test files below 250 lines).
 
 ## 1. G1 — Kraken tANS/RLE/recursive codecs exercised only by synthetic data
 
@@ -44,6 +47,17 @@ inputs no such block exists, the acceptance is the recorded zero plus a named ex
 Priority: quality (nothing owned today hits these paths). Size: M (census runs are hours; fixtures
 are small).
 
+**Files**
+
+| Path | Verb | What changes |
+|---|---|---|
+| `crates/package/tests/kraken_tests.rs` | update | extend `tans_sparse_table_known_answers`, `rle_one_byte_body_fills_exact_output`, and `recursive_arrays_concatenate_nested_outputs` with more known-answer vectors; split the file first if the additions would pass 250 lines |
+| `crates/package/tests/kraken_census_tests.rs` | update | extend `unsupported_entropy_types_are_counted_before_decode` and `recursive_arrays_count_their_children` to census fixtures that contain tANS/RLE/recursive kinds alongside stored/Kraken blocks |
+| `crates/package/src/services/pkg5_census.rs` | update | expose a per-file entropy-kind breakdown API so the real census test can name which files carry which kind |
+| `crates/package/tests/dump_ps5_tests.rs` | update | parameterize `the_real_ps5_package_reports_a_complete_entropy_census` over additional owned packages; add `every_real_entropy_kind_hash_verifies` asserting tANS/RLE files hash-equal to a reference |
+| `crates/package/src/formats/kraken/{tans.rs, rle.rs, recursive.rs}` | update | only if a new fixture exposes a defect (fix the product, not the test) |
+| `docs/waves/KRAKEN.md` | update | the census table gains the new package/kind counts and the acceptance outcome |
+
 ## 2. G2 — 62 files / 578,278,740,160 B decoded unverified
 
 What: the KRAKEN hash run verified 123 files below 256 MiB plus `eboot.bin` (2,180.5 MiB); the
@@ -69,6 +83,17 @@ Acceptance criteria: `PSXRS_DUMP_PS5=<pkg> PSXRS_DUMP_PS5_FOLDER=<folder> cargo 
 unverified; docs/waves/KRAKEN.md carries the date, wall time, and totals.
 
 Priority: quality. Size: L (machine-hours, not code; the checkpoint code is the S part).
+
+**Files**
+
+| Path | Verb | What changes |
+|---|---|---|
+| `crates/package/tests/pkg5_support/checkpoint.rs` | create | resumable per-file checkpoint (verdict, offset) written under the ignored `build/` area; a re-run skips verified files |
+| `crates/package/tests/pkg5_support/mod.rs` | update | wire the new `checkpoint` module into the shared test-support module |
+| `crates/package/tests/dump_ps5_tests.rs` | update | add `the_real_ps5_package_hash_verifies_completely`: full package vs folder oracle, checkpoint-resumable, asserting 0 files / 0 bytes unverified |
+| `docs/waves/KRAKEN.md` | update | record the completion run's date, wall time, and final totals (0 unverified) |
+
+`.gitignore` needs no change: `/build` is already ignored, so checkpoint state stays out of git.
 
 ## 3. G3 — 736 unresolved NIDs in the GTA VI relink
 
@@ -100,6 +125,21 @@ two sub-waves, W-R3), not the synthetic X4-LIFT/X4-NATIVE boot fixtures.
 
 Priority: blocks real-title execution (W-X4/W-R3 on a real image, and W-X5's first flip). Size: L.
 
+**Files**
+
+| Path | Verb | What changes |
+|---|---|---|
+| `crates/loader/src/services/census.rs` | update | partition the unresolved set by module and library in the same pass that sets `counts.unresolved_imports` |
+| `crates/loader/src/model/report.rs` | update | `Counts` gains the per-library unresolved fields; `CensusReport`'s serde output extends |
+| `crates/build/src/cli/census.rs` | update | print the unresolved-by-library block after the existing counts |
+| `crates/build/src/constants/words.rs` | update | add the partition's label constants |
+| `crates/build/tests/cli_tests.rs` | update | assert the printed partition on a synthetic census fixture |
+| `crates/loader/tests/dump_tests.rs` | update | assert the GTA VI partition (736 total, zero unknown-library IDs) on the real sources |
+| `crates/os/data/ps4_nid_names.tsv` | create | NID→name facts from OpenOrbis/ps4libdoc as a data file (docs/00 §2 rule) |
+| `crates/os/src/nid_names.rs` | create | load the `.tsv` (`include_bytes!`) and expose name lookups for `os::Registry` registration |
+| `crates/os/src/lib.rs` | update | wire the new `nid_names` module |
+| `crates/os/tests/shared_hle.rs` | update | add registered-name coverage: a resolved NID answers by name; an unimplemented one refuses as `Unimplemented("sce…")` |
+
 ## 4. G4 — Web execution path unproven
 
 What: L2's wasm SIMD128 lowering is structurally gated (emitted C checked for 16-byte halves,
@@ -123,6 +163,16 @@ checksum equality, and the wave doc records the emsdk version, the command, and 
 corpus cannot pass, that is the finding, recorded, not normalized.
 
 Priority: hygiene until W-L4 is requested; then it blocks W-L4. Size: M.
+
+**Files**
+
+| Path | Verb | What changes |
+|---|---|---|
+| `crates/translator/tests/generated_c.rs` | update | add an `PSXRS_EMSDK=1`-gated path that compiles the generated SIMD128 fixture with `emcc` instead of llvm-mingw |
+| `crates/translator/tests/simd_generated_c.rs` | update | run the L2 differential corpus (10,000 edge/random iterations, checksum equality) against the wasm build |
+| `crates/translator/src/{c_simd.rs, c_header.rs}` | update | only if the wasm corpus fails (fix the product, not the test) |
+| `docs/waves/L2.md` | update | replace "Web execution remains unproven" with the recorded emsdk run and its evidence path |
+| `docs/waves/evidence/l2-wasm-corpus.txt` | create | the run's summary per the G6 convention (emsdk version, command, result) |
 
 ## 5. G5 — physical Sony pad delivery unproven
 
@@ -148,6 +198,16 @@ and release pair with its source named, and `py scripts/play.py <scenario>` exit
 report path recorded in the wave doc.
 
 Priority: quality. Size: S.
+
+**Files**
+
+| Path | Verb | What changes |
+|---|---|---|
+| `docs/waves/X8.md` | create | the wave doc at the W-X8 brief (docs/04 §3.4); carries this gap's acceptance record |
+| `scripts/scenarios.toml` | update | add a pad-transition scenario (press/release through the physical pad, not the pipe) |
+| `scripts/checkpoints.json` | update | add the menu-navigation route checkpoint the scenario asserts |
+| `scripts/play_report.py` | update | attribute input events to their source (`hid`, `pipe`, `keyboard`) in the report, if the field is not already present |
+| `crates/input/src/services/platform/hid_discovery.rs` | update | only if a real report misroutes (fix the product, not the test) |
 
 ## 6. G6 — lead-rerun benchmark numbers not traceable to stored artifacts
 
@@ -180,16 +240,30 @@ in-repo evidence path that exists; the five historical pairs shrink as reruns la
 
 Priority: hygiene (immediate convention; gradual coverage). Size: S.
 
+**Files**
+
+| Path | Verb | What changes |
+|---|---|---|
+| `docs/waves/evidence/README.md` | create | the convention: what a summary contains (command, date, host, medians, totals), the opt-in gate (`PSXRS_EVIDENCE=1`), the size budget |
+| `docs/00-ARCHITECTURE-AND-STYLE-GUIDE.md` | update | §5 gains one bullet: measuring tests store their evidence summary under `docs/waves/evidence/` when gated |
+| `docs/01-PLAN.md` | update | §4 gains the owner open question: a permanent artifact store for heavy outputs beyond the committed summaries |
+| `crates/package/tests/kraken_bench_tests.rs` | update | `print_row`/`print_median` also emit the evidence summary when gated |
+| `crates/translator/tests/simd_benchmark.rs` | update | same opt-in summary emission for the scalar/SIMD128/SIMD256 medians |
+| `docs/05-LEDGER.md` | update | process note: future "Numbers recorded" cells cite their `docs/waves/evidence/` path |
+
+`.gitignore` needs no change: `docs/` is tracked, and the summaries are a few hundred bytes each;
+large binaries stay out of git per docs/00 §3.
+
 ## Summary
 
-| Gap | Carrier | Priority | Size | Status |
-|---|---|---|---|---|
-| G1 Kraken codecs synthetic-only | dedicated verification slice beside the package lane (rides any wave reading the PS5 package) | quality | M | open |
-| G2 62 files / 578,278,740,160 B unverified | same dedicated verification slice (checkpoint run to completion) | quality | L | open |
-| G3 736 unresolved NIDs | W-X5 entry work (census partition first, at any time) | blocks real-title execution | L | open |
-| G4 Web execution unproven | W-L4 (on request) | hygiene; blocks W-L4 once requested | M | open |
-| G5 physical Sony pad delivery | W-X8 | quality | S | open |
-| G6 evidence artifacts | one-off convention + next natural reruns | hygiene | S | open |
+| Gap | Carrier | Priority | Size | Files | Status |
+|---|---|---|---|---|---|
+| G1 Kraken codecs synthetic-only | dedicated verification slice beside the package lane (rides any wave reading the PS5 package) | quality | M | 6 update | open |
+| G2 62 files / 578,278,740,160 B unverified | same dedicated verification slice (checkpoint run to completion) | quality | L | 1 create + 3 update | open |
+| G3 736 unresolved NIDs | W-X5 entry work (census partition first, at any time) | blocks real-title execution | L | 2 create + 8 update | open |
+| G4 Web execution unproven | W-L4 (on request) | hygiene; blocks W-L4 once requested | M | 1 create + 4 update | open |
+| G5 physical Sony pad delivery | W-X8 | quality | S | 1 create + 4 update | open |
+| G6 evidence artifacts | one-off convention + next natural reruns | hygiene | S | 1 create + 5 update | open |
 
 ## Sequencing
 
