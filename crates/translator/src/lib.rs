@@ -1,6 +1,8 @@
 //! Strict x86-64 decoder and generated-C integer lifter.
 
 mod c_convert;
+mod c_fma_fast;
+mod c_fp_fast;
 mod c_header;
 mod c_integer_ext;
 mod c_lane_ext;
@@ -11,6 +13,7 @@ mod c_x87;
 mod condition;
 mod decode;
 mod emit;
+mod emit_class;
 mod emit_flow;
 mod error;
 mod flags;

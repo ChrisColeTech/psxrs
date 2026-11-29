@@ -55,6 +55,17 @@ fn full_generated_c_fixture() {
         chunk_assembly.contains("f_1080"),
         "generated corpus missing"
     );
+    let integer_body = chunk_assembly
+        .split("f_1080:")
+        .nth(1)
+        .unwrap()
+        .split(".seh_endproc")
+        .next()
+        .unwrap();
+    assert!(
+        !integer_body.contains("stmxcsr") && !integer_body.contains("ldmxcsr"),
+        "integer-only function carries MXCSR boundary work"
+    );
     assert!(
         harness_assembly.contains("native_case"),
         "native corpus missing"

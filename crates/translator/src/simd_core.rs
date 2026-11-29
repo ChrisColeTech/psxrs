@@ -76,19 +76,19 @@ fn fp_operation(name: &str) -> Option<&'static str> {
         .into_iter()
         .find_map(|suffix| name.strip_suffix(suffix));
     if family == Some("add") {
-        Some("LX_VADD")
+        Some("add")
     } else if family == Some("sub") {
-        Some("LX_VSUB")
+        Some("sub")
     } else if family == Some("mul") {
-        Some("LX_VMUL")
+        Some("mul")
     } else if family == Some("div") {
-        Some("LX_VDIV")
+        Some("div")
     } else if family == Some("min") {
-        Some("LX_VMIN")
+        Some("min")
     } else if family == Some("max") {
-        Some("LX_VMAX")
+        Some("max")
     } else if family == Some("sqrt") {
-        Some("LX_VSQRT")
+        Some("sqrt")
     } else {
         None
     }
@@ -102,7 +102,12 @@ fn fp_instruction(
 ) -> Result<Lowered, TranslateError> {
     let destination = vector_register(i.op0_register(), i.ip())?;
     let unary = name.starts_with("sqrt");
-    let (left, right) = if unary {
+    let scalar = name.ends_with("ss") || name.ends_with("sd");
+    let (left, right) = if unary && scalar && vex && i.op_count() > 2 {
+        (source(i, 1)?, source(i, 2)?)
+    } else if unary && scalar {
+        (source(i, 0)?, source(i, 1)?)
+    } else if unary {
         let value = source(i, 1)?;
         (source(i, 1)?, value)
     } else if vex {
@@ -111,19 +116,22 @@ fn fp_instruction(
         (source(i, 0)?, source(i, 1)?)
     };
     let bytes = vector_bytes(i);
-    let scalar = name.ends_with("ss") || name.ends_with("sd");
-    let width = if name.ends_with("pd") || name.ends_with("sd") {
-        8
+    let suffix = if name.ends_with("pd") || name.ends_with("sd") {
+        if scalar { "sd" } else { "pd" }
     } else {
-        4
+        if scalar { "ss" } else { "ps" }
+    };
+    let helper = if scalar {
+        format!("lx_{op}_{suffix}")
+    } else {
+        format!("lx_{op}_{suffix}{}", if bytes == 32 { 256 } else { 128 })
     };
     Ok(Lowered::Code(format!(
-        "lx_vec_fp(c,{op},{destination},{},{},{},{},{bytes},{width},{},{});",
+        "{helper}(c,{destination},{},{},{},{},{});",
         left.register,
         left.address,
         right.register,
         right.address,
-        scalar as u8,
         (vex && bytes == 16) as u8
     )))
 }

@@ -157,16 +157,32 @@ fn fma(i: &Instruction, name: &str) -> Result<Lowered, TranslateError> {
     } else {
         231
     };
-    let kind = (name.starts_with("fn") as u8) | ((name.contains("sub") as u8) << 1);
     let n = vector_bytes(i);
-    let ew = if name.ends_with("pd") || name.ends_with("sd") {
-        8
+    let suffix = if name.ends_with("pd") {
+        "pd"
+    } else if name.ends_with("sd") {
+        "sd"
+    } else if name.ends_with("ss") {
+        "ss"
     } else {
-        4
+        "ps"
     };
-    let scalar = name.ends_with("ss") || name.ends_with("sd");
+    let tag = if name.starts_with("fnmadd") {
+        "fnmadd"
+    } else if name.starts_with("fnmsub") {
+        "fnmsub"
+    } else if name.starts_with("fmsub") {
+        "fmsub"
+    } else {
+        "fmadd"
+    };
+    let helper = if matches!(suffix, "ss" | "sd") {
+        format!("lx_{tag}{form}_{suffix}")
+    } else {
+        format!("lx_{tag}{form}_{suffix}{}", if n == 32 { 256 } else { 128 })
+    };
     Ok(Lowered::Code(format!(
-        "lx_vec_fma(c,{kind},{form},{d},{},{},{},{},{n},{ew},{});",
-        b.register, b.address, c.register, c.address, scalar as u8
+        "{helper}(c,{d},{},{},{},{});",
+        b.register, b.address, c.register, c.address
     )))
 }

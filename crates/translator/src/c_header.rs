@@ -6,6 +6,15 @@ pub const HEADER: &str = r#"#pragma once
 #include <fenv.h>
 #include <float.h>
 #include <limits.h>
+#if !defined(__wasm__) && (defined(__x86_64__) || defined(_M_X64))
+#include <immintrin.h>
+#define LX_NATIVE_X86 1
+#endif
+#if defined(LX_NATIVE_X86)
+#define LX_FMA_FUNCTION __attribute__((target("fma")))
+#else
+#define LX_FMA_FUNCTION
+#endif
 
 #if defined(_MSC_VER)
 #define LX_ALIGN32 __declspec(align(32))
@@ -35,6 +44,15 @@ typedef struct Cpu {
 _Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
 _Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
 typedef void (*GuestFn)(Cpu *);
+#if defined(LX_NATIVE_X86)
+static inline uint32_t lx_mxcsr_enter(Cpu*c){uint32_t old=_mm_getcsr();
+  _mm_setcsr((c->mxcsr|0x1f80u)&0xffffu);return old;}
+static inline void lx_mxcsr_leave(Cpu*c,uint32_t old){if(old==UINT32_MAX)return;uint32_t now=_mm_getcsr();
+  c->mxcsr=(c->mxcsr&~0x3fu)|((c->mxcsr|now)&0x3fu);_mm_setcsr(old);}
+#else
+static inline uint32_t lx_mxcsr_enter(Cpu*c){(void)c;return 0;}
+static inline void lx_mxcsr_leave(Cpu*c,uint32_t old){(void)c;(void)old;}
+#endif
 enum { LX_CF=1, LX_PF=4, LX_AF=16, LX_ZF=64, LX_SF=128, LX_OF=2048 };
 enum { LX_ADD, LX_SUB, LX_LOGIC, LX_SHIFT, LX_ROTATE, LX_MUL, LX_SCAN, LX_COUNT, LX_BIT };
 enum { LX_O, LX_NO, LX_B, LX_AE, LX_E, LX_NE, LX_BE, LX_A, LX_S, LX_NS,

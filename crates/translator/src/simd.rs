@@ -13,9 +13,13 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
     if matches!(name, "ldmxcsr" | "stmxcsr") {
         let a = effective_address(i)?;
         return Ok(Some(Lowered::Code(if name == "ldmxcsr" {
-            format!("c->mxcsr=(uint32_t)lx_load(c,{a},4)&0xffffu;")
+            format!(
+                "lx_mxcsr_leave(c,LX_MXCSR);c->mxcsr=(uint32_t)lx_load(c,{a},4)&0xffffu;LX_MXCSR=lx_mxcsr_enter(c);"
+            )
         } else {
-            format!("lx_store(c,{a},4,c->mxcsr);")
+            format!(
+                "lx_mxcsr_leave(c,LX_MXCSR);lx_store(c,{a},4,c->mxcsr);LX_MXCSR=lx_mxcsr_enter(c);"
+            )
         })));
     }
     if matches!(name, "zeroupper" | "zeroall") && vex {
