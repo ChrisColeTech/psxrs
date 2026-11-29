@@ -71,7 +71,7 @@ fn validate_imports(manifest: &NativeManifest) -> Result<(), RuntimeError> {
         .collect();
     let mut imports = BTreeSet::new();
     for import in &manifest.imports {
-        let key = (&import.requester, &import.library, &import.nid);
+        let key = (&import.requester, import.slot, &import.library, &import.nid);
         if !module_names.contains(import.requester.as_str()) || !imports.insert(key) {
             return Err(RuntimeError::new(
                 "manifest import",

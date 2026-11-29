@@ -72,6 +72,9 @@ pub const MAX_JUMP_TABLE_ENTRIES: usize = 4096;
 pub const MAX_EH_RECORDS: usize = 1 << 22;
 pub const MAX_LSDA_ACTIONS: usize = 1 << 20;
 
+pub const UNKNOWN_LIBRARY_ID: &str = "unknown-library-id:";
+pub const UNKNOWN_MODULE_ID: &str = "unknown-module-id:";
+
 pub const DW_EH_PE_OMIT: u8 = 0xff;
 pub const DW_EH_PE_PCREL: u8 = 0x10;
 pub const DW_EH_PE_DATAREL: u8 = 0x30;

@@ -19,7 +19,7 @@ pub fn elf(elf_type: u16, code: &[u8], dynamic: bool) -> Vec<u8> {
     data[0x200..0x200 + code.len()].copy_from_slice(code);
     if dynamic {
         phdr(&mut data, 0x78, 1, 6, 0x300, 0x2000, 0x300);
-        phdr(&mut data, 0xb0, 2, 6, 0x300, 0x2000, 0x90);
+        phdr(&mut data, 0xb0, 2, 6, 0x300, 0x2000, 0xb0);
         dynamic_tables(&mut data);
     }
     data
@@ -27,36 +27,38 @@ pub fn elf(elf_type: u16, code: &[u8], dynamic: bool) -> Vec<u8> {
 
 fn dynamic_tables(data: &mut [u8]) {
     let entries = [
-        (5i64, 0x20a0u64),
-        (10, 9),
-        (6, 0x20c0),
+        (5i64, 0x20c0u64),
+        (10, 29),
+        (6, 0x2100),
         (11, 24),
-        (4, 0x2140),
-        (7, 0x2160),
+        (4, 0x2180),
+        (7, 0x21a0),
         (8, 24),
         (9, 24),
+        (0x6100_0015, 0x0001_0001_0000_0009),
+        (0x6100_000f, 0x0002_0101_0000_0013),
         (0, 0),
     ];
     for (index, (tag, value)) in entries.into_iter().enumerate() {
         put64(data, 0x300 + index * 16, tag as u64);
         put64(data, 0x308 + index * 16, value);
     }
-    data[0x3a0..0x3a9].copy_from_slice(b"\0nid#lib\0");
-    put32(data, 0x3d8, 1);
-    data[0x3dc] = 0x12;
-    put32(data, 0x3f0, 1);
-    data[0x3f4] = 0x12;
-    put16(data, 0x3f6, 1);
-    put64(data, 0x3f8, 0x1000);
-    put32(data, 0x440, 1);
-    put32(data, 0x444, 3);
-    put32(data, 0x448, 1);
-    put32(data, 0x44c, 0);
-    put32(data, 0x450, 0);
-    put32(data, 0x454, 0);
-    put64(data, 0x460, 0x1000);
-    put64(data, 0x468, 1u64 << 32);
-    put64(data, 0x470, 0x1000);
+    data[0x3c0..0x3dd].copy_from_slice(b"\0NID#B#C\0libKernel\0libkernel\0");
+    put32(data, 0x418, 1);
+    data[0x41c] = 0x12;
+    put32(data, 0x430, 1);
+    data[0x434] = 0x12;
+    put16(data, 0x436, 1);
+    put64(data, 0x438, 0x1000);
+    put32(data, 0x480, 1);
+    put32(data, 0x484, 3);
+    put32(data, 0x488, 1);
+    put32(data, 0x48c, 0);
+    put32(data, 0x490, 0);
+    put32(data, 0x494, 0);
+    put64(data, 0x4a0, 0x1000);
+    put64(data, 0x4a8, 1u64 << 32);
+    put64(data, 0x4b0, 0x1000);
 }
 
 pub fn eh_elf() -> Vec<u8> {
@@ -89,17 +91,17 @@ pub fn eh_elf() -> Vec<u8> {
 pub fn sce_elf() -> Vec<u8> {
     let mut data = elf(0xfe10, &[0xc3], true);
     put16(&mut data, 0x38, 4);
-    phdr(&mut data, 0xe8, 0x6100_0000, 4, 0x3a0, 0, 0xe0);
-    put64(&mut data, 0xb0 + 32, 0xa0);
-    put64(&mut data, 0xb0 + 40, 0xa0);
+    phdr(&mut data, 0xe8, 0x6100_0000, 4, 0x3c0, 0, 0x100);
+    put64(&mut data, 0xb0 + 32, 0xb0);
+    put64(&mut data, 0xb0 + 40, 0xb0);
     let entries = [
         (0x6100_0035i64, 0u64),
-        (0x6100_0037, 9),
-        (0x6100_0039, 0x20),
+        (0x6100_0037, 29),
+        (0x6100_0039, 0x40),
         (0x6100_003b, 24),
         (0x6100_003f, 72),
-        (0x6100_0025, 0xa0),
-        (0x6100_002f, 0xc0),
+        (0x6100_0025, 0xc0),
+        (0x6100_002f, 0xe0),
         (0x6100_0031, 24),
         (0x6100_0033, 24),
         (0, 0),

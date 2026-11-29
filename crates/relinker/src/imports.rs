@@ -1,55 +1,63 @@
 use std::collections::BTreeMap;
 
-use crate::{ImportPlan, ImportResolution, ModuleInput};
+use crate::{ImportPlan, ImportResolution, ModuleInput, RelinkError};
 
-pub fn plan(modules: &[ModuleInput]) -> Vec<ImportPlan> {
-    let mut exports = BTreeMap::<String, String>::new();
+pub fn plan(modules: &[ModuleInput]) -> Result<Vec<ImportPlan>, RelinkError> {
+    let mut exports = BTreeMap::<(String, String), String>::new();
     for module in modules {
         for symbol in &module.image.dynamic.symbols {
-            if symbol.section != loader::constants::SHN_UNDEF && !symbol.name.is_empty() {
+            if symbol.section != loader::constants::SHN_UNDEF && symbol.name.contains('#') {
+                let identity = identity(module, symbol, symbol.value)?;
                 exports
-                    .entry(nid(&symbol.name).to_owned())
+                    .entry((identity.library, identity.nid))
                     .or_insert_with(|| module.path.clone());
             }
         }
     }
     let mut plans = Vec::new();
     for module in modules {
-        for symbol in &module.image.dynamic.symbols {
-            if symbol.section != loader::constants::SHN_UNDEF || symbol.name.is_empty() {
-                continue;
-            }
-            let name = nid(&symbol.name);
-            let library = library(&symbol.name);
+        let imports = module
+            .image
+            .dynamic
+            .imports(&module.path)
+            .map_err(|reason| RelinkError::new(&module.path, 0, "import identity", reason))?;
+        for import in imports {
+            let key = (import.library.clone(), import.nid.clone());
             let (resolution, provider) = exports
-                .get(name)
+                .get(&key)
                 .map_or((ImportResolution::Missing, None), |provider| {
                     (ImportResolution::BundledGuest, Some(provider.clone()))
                 });
             plans.push(ImportPlan {
-                requester: module.path.clone(),
-                nid: name.to_owned(),
-                library,
+                requester: import.requester,
+                slot: import.slot,
+                nid: import.nid,
+                library: import.library,
                 resolution,
                 provider,
             });
         }
     }
     plans.sort_by(|left, right| {
-        (&left.requester, &left.library, &left.nid).cmp(&(
+        (&left.requester, left.slot, &left.library, &left.nid).cmp(&(
             &right.requester,
+            right.slot,
             &right.library,
             &right.nid,
         ))
     });
     plans.dedup();
-    plans
+    Ok(plans)
 }
 
-fn nid(name: &str) -> &str {
-    name.split_once('#').map_or(name, |(value, _)| value)
-}
-
-fn library(name: &str) -> String {
-    name.split('#').nth(2).unwrap_or("unknown").to_owned()
+fn identity(
+    module: &ModuleInput,
+    symbol: &loader::model::Symbol,
+    address: u64,
+) -> Result<loader::model::SymbolIdentity, RelinkError> {
+    module
+        .image
+        .dynamic
+        .symbol_identity(symbol)
+        .map_err(|reason| RelinkError::new(&module.path, address, "symbol identity", reason))
 }

@@ -23,7 +23,7 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
     if input.modules.is_empty() {
         return Err(RelinkError::new("source", 0, "executables", "none present"));
     }
-    let import_plans = imports::plan(&input.modules);
+    let import_plans = imports::plan(&input.modules)?;
     let mut next = IMAGE_BASE;
     let mut outputs = Vec::with_capacity(input.modules.len());
     let mut patches = Vec::new();
@@ -77,7 +77,7 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
         title_id: input.title_id.clone(),
         image_sha256: hash(&executable),
         modules: module_manifests,
-        exports: crate::manifest_exports::collect(input, &outputs),
+        exports: crate::manifest_exports::collect(input, &outputs)?,
         imports: import_plans,
         patches,
         fallbacks: rewrite::fallbacks(),

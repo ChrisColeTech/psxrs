@@ -66,6 +66,7 @@ pub enum ImportResolution {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ImportPlan {
     pub requester: String,
+    pub slot: u64,
     pub nid: String,
     pub library: String,
     pub resolution: ImportResolution,

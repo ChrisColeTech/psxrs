@@ -7,6 +7,7 @@ verbs:
   info <source>     print console, id, title, version of a package or folder
   list <source>     print every inner file of a package
   census <source>   print the offline executable, ISA, and patch census
+  build <source> --backend lift|native --outdir <dir>  build one headless backend
   native-relink <source> <output>  build the native PE image package
   show <source>     open the developer window with a source's title and icon
   contract          print the launcher contract (written at X10)
@@ -49,3 +50,4 @@ pub const LABEL_FILE: &str = "file:";
 pub const LABEL_BACKEND: &str = "backend:";
 pub const LABEL_OUTPUT: &str = "output:";
 pub const LABEL_PATCHES: &str = "patches:";
+pub const LIFT_PIPELINE_BLOCKER: &str = "lift build blocked: loader code extents are not assembled into bounded functions for translation";
