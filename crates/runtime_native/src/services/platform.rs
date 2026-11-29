@@ -1,1 +1,25 @@
 //! Windows implementation of native backend probes.
+
+mod abi;
+mod mapping;
+mod memory;
+mod red_zone;
+mod tls;
+mod veh;
+
+use crate::{NativeProbeReport, ProbeError};
+
+pub fn run() -> Result<NativeProbeReport, ProbeError> {
+    let reservations = mapping::probe()?;
+    let abi = abi::probe()?;
+    let tls = tls::probe()?;
+    let red_zone = red_zone::probe()?;
+    let veh = veh::probe()?;
+    Ok(NativeProbeReport {
+        reservations,
+        abi,
+        tls,
+        red_zone,
+        veh,
+    })
+}
