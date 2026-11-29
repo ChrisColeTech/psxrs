@@ -10,6 +10,8 @@ members = [
     "crates/runtime_native",
     "crates/runtime",
     "crates/translator",
+    "crates/shader",
+    "crates/gpu",
 ]
 resolver = "2"
 

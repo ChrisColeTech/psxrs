@@ -1,0 +1,11 @@
+[package]
+name = "shader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rspirv = "0.12"
+
+[lints]
+workspace = true
