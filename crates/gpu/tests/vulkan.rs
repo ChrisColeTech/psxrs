@@ -1,0 +1,35 @@
+use std::time::Instant;
+
+use gpu::execute_compute;
+use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
+
+const SLICE: [u8; 16] = [
+    0x82, 0x00, 0x02, 0x34, 0x00, 0x10, 0x70, 0xe0, 0x01, 0x00, 0x00, 0x80, 0x00, 0x00, 0x81, 0xbf,
+];
+
+#[test]
+fn dispatches_wave64_slice_on_physical_device_one_when_enabled()
+-> Result<(), Box<dyn std::error::Error>> {
+    if std::env::var("PSXRS_VULKAN").as_deref() != Ok("1") {
+        return Ok(());
+    }
+    let compiled = compile(&ShaderBinary {
+        generation: Generation::Gfx10,
+        stage: ShaderStage::Compute,
+        code: SLICE.to_vec(),
+        registers: ShaderRegisters::compute(vec![0, 0, 256, 0]),
+    })?;
+    let started = Instant::now();
+    let report = execute_compute(&compiled.spirv)?;
+    let expected: Vec<u32> = (0..64).collect();
+    assert_eq!(report.physical_device_index, 1);
+    assert_eq!(report.values, expected);
+    println!(
+        "device={} driver={} dispatch_ms={:.3} total_ms={:.3}",
+        report.device_name,
+        report.driver_version,
+        report.dispatch_time.as_secs_f64() * 1000.0,
+        started.elapsed().as_secs_f64() * 1000.0
+    );
+    Ok(())
+}

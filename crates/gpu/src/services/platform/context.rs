@@ -1,0 +1,120 @@
+use std::ffi::CStr;
+
+use ash::{Entry, Instance, vk};
+
+use crate::constants::APPLICATION_NAME;
+use crate::model::Error;
+
+pub(super) fn vk_error(operation: &'static str, error: vk::Result) -> Error {
+    Error::Vulkan {
+        operation,
+        code: error.as_raw(),
+    }
+}
+
+pub(super) struct Context {
+    _entry: Entry,
+    pub instance: Instance,
+    pub device: ash::Device,
+    pub queue: vk::Queue,
+    pub queue_family: u32,
+    pub properties: vk::PhysicalDeviceProperties,
+    pub memory: vk::PhysicalDeviceMemoryProperties,
+}
+
+struct DeviceParts {
+    device: ash::Device,
+    queue: vk::Queue,
+    queue_family: u32,
+    properties: vk::PhysicalDeviceProperties,
+    memory: vk::PhysicalDeviceMemoryProperties,
+}
+
+impl Context {
+    pub fn create(index: usize) -> Result<Self, Error> {
+        // SAFETY: ash loads the process Vulkan loader and owns its function table.
+        let entry = unsafe { Entry::load() }.map_err(|error| Error::Loader(error.to_string()))?;
+        let application = vk::ApplicationInfo::default()
+            .application_name(APPLICATION_NAME)
+            .api_version(vk::API_VERSION_1_3);
+        let create = vk::InstanceCreateInfo::default().application_info(&application);
+        // SAFETY: create points to live Rust values and has no extension chains.
+        let instance = unsafe { entry.create_instance(&create, None) }
+            .map_err(|error| vk_error("instance creation", error))?;
+        match Self::create_device(&instance, index) {
+            Ok(parts) => Ok(Self {
+                _entry: entry,
+                instance,
+                device: parts.device,
+                queue: parts.queue,
+                queue_family: parts.queue_family,
+                properties: parts.properties,
+                memory: parts.memory,
+            }),
+            Err(error) => {
+                // SAFETY: instance was created above and no device escaped on failure.
+                unsafe { instance.destroy_instance(None) };
+                Err(error)
+            }
+        }
+    }
+
+    fn create_device(instance: &Instance, index: usize) -> Result<DeviceParts, Error> {
+        // SAFETY: instance is live for the enumeration.
+        let physicals = unsafe { instance.enumerate_physical_devices() }
+            .map_err(|error| vk_error("physical-device enumeration", error))?;
+        let physical = *physicals.get(index).ok_or_else(|| Error::Device {
+            index,
+            reason: format!("only {} physical devices were enumerated", physicals.len()),
+        })?;
+        // SAFETY: physical was returned by this instance.
+        let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
+        let queue_family = families
+            .iter()
+            .position(|family| family.queue_flags.contains(vk::QueueFlags::COMPUTE))
+            .and_then(|family| u32::try_from(family).ok())
+            .ok_or_else(|| Error::Device {
+                index,
+                reason: "no compute-capable queue family".into(),
+            })?;
+        let priorities = [1.0];
+        let queue_info = [vk::DeviceQueueCreateInfo::default()
+            .queue_family_index(queue_family)
+            .queue_priorities(&priorities)];
+        let device_info = vk::DeviceCreateInfo::default().queue_create_infos(&queue_info);
+        // SAFETY: queue family belongs to physical and all pointed arrays live through the call.
+        let device = unsafe { instance.create_device(physical, &device_info, None) }
+            .map_err(|error| vk_error("logical-device creation", error))?;
+        // SAFETY: queue zero exists because one queue was requested.
+        let queue = unsafe { device.get_device_queue(queue_family, 0) };
+        // SAFETY: physical belongs to instance and output structs are returned by value.
+        let properties = unsafe { instance.get_physical_device_properties(physical) };
+        // SAFETY: physical belongs to instance and output structs are returned by value.
+        let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+        Ok(DeviceParts {
+            device,
+            queue,
+            queue_family,
+            properties,
+            memory,
+        })
+    }
+
+    pub fn device_name(&self) -> Result<String, Error> {
+        // SAFETY: Vulkan guarantees device_name is a null-terminated fixed-size C string.
+        let name = unsafe { CStr::from_ptr(self.properties.device_name.as_ptr()) };
+        name.to_str()
+            .map(str::to_owned)
+            .map_err(|error| Error::Driver(format!("device name is not UTF-8: {error}")))
+    }
+}
+
+impl Drop for Context {
+    fn drop(&mut self) {
+        // SAFETY: this context owns the device and instance, and resources drop before it.
+        unsafe {
+            self.device.destroy_device(None);
+            self.instance.destroy_instance(None);
+        }
+    }
+}
