@@ -121,7 +121,10 @@ overlap are marked. **PS4 pkg extraction goes first** (owner, 2026-11-29): the o
 | **W-R3** | backend parity: `--backend lift|native|both`, shared `Args`, build output and harness reporting | W-L2, W-R2, W-X5 | same title/scenario through both; differences reported, never hidden |
 | **W-X2** | census (PS4 eboot; PS5 beside) | W-PKG4 or a folder dump | offline only |
 | **W-X3** | shader spike (GCN slice 1: decode → IR → SPIR-V → dispatch) | — | can start beside the package waves; needs no game |
-| **W-X4** | headless boot to `main` (lifted C) | W-L1/L2, W-X2 | the first end-to-end run |
+| **W-X4F** | shared `os` Args/NID/trace/startup foundation and build grammar | W-L1, W-R2, W-X2 | merged foundation; no real boot claim |
+| **W-X4-LIFT** | production function assembly, C chunks, object cache, link and headless runner | W-L3, W-X4F | real inFAMOUS lift build reaches the shared startup boundary |
+| **W-X4-NATIVE** | real import-slot binding, module/TLS/init/process runtime | W-R2, W-X4F | real inFAMOUS native build reaches the same boundary |
+| **W-X4** | parity/main boundary | W-X4-LIFT, W-X4-NATIVE | both backends reach proven `main`/post-runtime boundary with comparable traces |
 | **W-X5** | kernel/libc to first flip, headless | W-X4 | the long HLE lane starts |
 | **W-X6** | PM4 executor + first frame | W-X5, W-X3 | |
 | **W-X7** | real shaders | W-X6 | slice 2 first |
