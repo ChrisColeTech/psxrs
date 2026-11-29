@@ -20,8 +20,8 @@ pub fn iv_key(entry_row: &[u8; 32], dk3: &[u8; 32]) -> [u8; 32] {
 }
 
 /// AES-128-CBC decrypts the 256-byte image key: iv = iv key bytes 0..16, key = bytes 16..32.
-/// Each plaintext block is the AES decryption of the ciphertext block XOR the previous ciphertext
-/// block (the iv for the first).
+/// Each plaintext block is the AES decryption of the ciphertext block, XORed with the previous
+/// ciphertext block (the iv for the first).
 pub fn image_key(iv: &[u8; 32], encrypted: &[u8; 256]) -> [u8; 256] {
     let mut key = [0u8; 16];
     key.copy_from_slice(&iv[16..32]);
@@ -33,15 +33,14 @@ pub fn image_key(iv: &[u8; 32], encrypted: &[u8; 256]) -> [u8; 256] {
     let mut out = [0u8; 256];
     for index in 0..16 {
         let at = index * 16;
-        let mut cipher_block = [0u8; 16];
-        cipher_block.copy_from_slice(&encrypted[at..at + 16]);
-        let mut state = cipher_block;
+        let mut state = [0u8; 16];
+        state.copy_from_slice(&encrypted[at..at + 16]);
+        cipher.decrypt_block((&mut state).into());
         for (byte, prev) in state.iter_mut().zip(&previous) {
             *byte ^= prev;
         }
-        cipher.decrypt_block((&mut state).into());
         out[at..at + 16].copy_from_slice(&state);
-        previous = cipher_block;
+        previous.copy_from_slice(&encrypted[at..at + 16]);
     }
     out
 }

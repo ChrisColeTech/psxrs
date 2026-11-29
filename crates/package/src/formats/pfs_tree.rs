@@ -1,24 +1,17 @@
-//! Pure inner-PFS tree walk (docs/02 section 2.12): the inode table from block 1, the uroot
-//! dirent ("flat_path_table"), then the "." / ".." name walk. Blocks arrive decompressed through
-//! a closure so the walk is testable on synthetic trees; every inconsistency is an error.
+//! Pure inner-PFS tree walk (docs/02 section 2.12): the uroot dirent ("flat_path_table"), then
+//! the "." / ".." name walk over the decompressed blocks. The inode table scan and dirent records
+//! live in their own format files; blocks arrive through a closure so the walk is testable.
 
 use std::collections::HashMap;
 
 use crate::constants::limits;
 use crate::constants::pfs;
+use crate::formats::{dirent, inode};
 use crate::model::error::{Error, Reason};
 use crate::model::pfs::{PfsFile, PfsInode};
 
-/// One walked dirent: its inode, its type (2 file, 3 dir, 4 self, 5 parent), its name and its
-/// entry size. A terminator dirent has inode 0 and an empty name.
-pub struct RawDirent {
-    pub inode: u32,
-    pub kind: i32,
-    pub name: String,
-    pub entsize: usize,
-}
-
 /// The walked tree: inode records, files with full `/`-separated paths, and the walk's totals.
+#[derive(Debug)]
 pub struct Tree {
     pub inodes: Vec<PfsInode>,
     pub files: Vec<PfsFile>,
@@ -44,11 +37,12 @@ pub fn walk(
             ));
         }
         if index == 0 {
-            state.start(&block, file)?;
+            state.ndinode = inode::superblock_ndinode(&block, file)?;
+            state.occupied = inode::occupied_blocks(state.ndinode);
+        } else if state.inodes.len() < state.ndinode as usize {
+            inode::scan(&block, &mut state.inodes, state.ndinode as usize);
         }
-        state.scan_inodes(&block);
-        let name_at = pfs::DIRENT_NAME_OFFSET as usize;
-        if block[name_at..name_at + pfs::UROOT_MARKER.len()] == *pfs::UROOT_MARKER {
+        if uroot_marker_at(&block) {
             state.uroot = true;
         }
         if state.uroot {
@@ -64,24 +58,18 @@ pub fn walk(
     state.finish(file, num_blocks)
 }
 
+fn uroot_marker_at(block: &[u8]) -> bool {
+    let at = pfs::DIRENT_NAME_OFFSET as usize;
+    block[at..at + pfs::UROOT_MARKER.len()] == *pfs::UROOT_MARKER
+}
+
 fn is_listing_start(block: &[u8]) -> bool {
     let dot_at = pfs::DIRENT_NAME_OFFSET as usize;
     let dotdot_at = pfs::DIRENT_NAME_OFFSET_DOTDOT as usize;
     block[dot_at] == b'.' && block[dotdot_at..dotdot_at + 2] == *b".."
 }
 
-fn le32(bytes: &[u8]) -> i32 {
-    let mut raw = [0u8; 4];
-    raw.copy_from_slice(bytes);
-    i32::from_le_bytes(raw)
-}
-
-fn le64(bytes: &[u8]) -> i64 {
-    let mut raw = [0u8; 8];
-    raw.copy_from_slice(bytes);
-    i64::from_le_bytes(raw)
-}
-
+/// The walk's progress across blocks: the inode table, the name-to-path map and the counters.
 #[derive(Default)]
 struct WalkState {
     inodes: Vec<PfsInode>,
@@ -97,94 +85,11 @@ struct WalkState {
 }
 
 impl WalkState {
-    fn start(&mut self, block: &[u8], file: &str) -> Result<(), Error> {
-        let at = pfs::SUPERBLOCK_OFFSET_NDINODE as usize;
-        let raw = le32(&block[at..at + 4]) as u32 as u64;
-        if raw == 0 || raw > limits::MAX_INODE_COUNT as u64 {
-            return Err(Error::new(
-                file,
-                pfs::SUPERBLOCK_OFFSET_NDINODE,
-                "ndinode",
-                Reason::FieldOutOfRange,
-            ));
-        }
-        self.ndinode = raw;
-        self.occupied = (self.ndinode * pfs::INODE_SIZE).div_ceil(pfs::BLOCK_SIZE);
-        Ok(())
-    }
-
-    fn scan_inodes(&mut self, block: &[u8]) {
-        if self.occupied == 0 {
-            return;
-        }
-        let stride = pfs::INODE_SIZE as usize;
-        let mut at = 0usize;
-        while at + stride <= block.len() && self.inodes.len() < self.ndinode as usize {
-            let mode = u16::from_le_bytes([block[at], block[at + 1]]);
-            if mode == 0 {
-                break;
-            }
-            self.inodes.push(PfsInode {
-                mode,
-                size: le64(&block[at + pfs::INODE_OFFSET_SIZE as usize..at + 16]),
-                blocks: le32(&block[at + pfs::INODE_OFFSET_BLOCKS as usize..at + 100]) as u32,
-                loc: le32(&block[at + pfs::INODE_OFFSET_LOC as usize..at + 104]) as u32,
-            });
-            at += stride;
-        }
-    }
-
-    fn dirent(&self, block: &[u8], at: usize, file: &str) -> Result<RawDirent, Error> {
-        let header = pfs::DIRENT_HEADER_SIZE as usize;
-        if at + header > block.len() {
-            return Err(Error::new(file, at as u64, "dirent", Reason::Truncated));
-        }
-        let inode = le32(&block[at + pfs::DIRENT_OFFSET_INO as usize..at + 4]);
-        let kind = le32(&block[at + pfs::DIRENT_OFFSET_TYPE as usize..at + 8]);
-        if inode == 0 {
-            return Ok(RawDirent {
-                inode: 0,
-                kind,
-                name: String::new(),
-                entsize: 0,
-            });
-        }
-        let namelen = le32(&block[at + pfs::DIRENT_OFFSET_NAMELEN as usize..at + 12]);
-        let entsize = le32(&block[at + pfs::DIRENT_OFFSET_ENTSIZE as usize..at + 16]);
-        let named = header + namelen.max(0) as usize;
-        if namelen <= 0 || namelen as usize > limits::MAX_DIRENT_NAME || at + named > block.len() {
-            return Err(Error::new(
-                file,
-                at as u64,
-                "dirent name",
-                Reason::FieldOutOfRange,
-            ));
-        }
-        if entsize < named as i32
-            || entsize > limits::MAX_DIRENT_ENTSIZE
-            || entsize as usize > block.len() - at
-        {
-            return Err(Error::new(
-                file,
-                at as u64,
-                "dirent size",
-                Reason::FieldOutOfRange,
-            ));
-        }
-        let from = at + header;
-        Ok(RawDirent {
-            inode: u32::try_from(inode)
-                .map_err(|_| Error::new(file, at as u64, "dirent ino", Reason::FieldOutOfRange))?,
-            kind,
-            name: String::from_utf8_lossy(&block[from..from + namelen as usize]).into_owned(),
-            entsize: entsize as usize,
-        })
-    }
-
+    /// The uroot listing: count its named dirents; the count is the root inode.
     fn scan_uroot(&mut self, block: &[u8], file: &str) -> Result<(), Error> {
         let mut at = 0usize;
         loop {
-            let entry = self.dirent(block, at, file)?;
+            let entry = dirent::read(block, at, file)?;
             if entry.inode != 0 {
                 self.counter += 1;
                 at += entry.entsize;
@@ -197,12 +102,13 @@ impl WalkState {
         }
     }
 
-    /// Scans one block's dirents; returns whether every inode is now named.
+    /// The name walk: "." resets the current directory, entries join it, files are recorded.
+    /// Returns whether every claimed inode is now named.
     fn scan_listing(&mut self, block: &[u8], file: &str) -> Result<bool, Error> {
         let mut end = false;
         let mut at = 0usize;
         loop {
-            let entry = self.dirent(block, at, file)?;
+            let entry = dirent::read(block, at, file)?;
             if entry.inode == 0 {
                 break;
             }
@@ -231,6 +137,7 @@ impl WalkState {
         Ok(end)
     }
 
+    /// The walk must have found the uroot and named all but one inode (the image root).
     fn finish(self, file: &str, num_blocks: u64) -> Result<Tree, Error> {
         let root = self
             .root_inode
@@ -245,11 +152,11 @@ impl WalkState {
         }
         let mut files = self.files;
         for entry in &mut files {
-            let inode = self
+            let source = self
                 .inodes
                 .get(entry.inode as usize)
                 .ok_or_else(|| Error::new(file, 0, "inode table", Reason::FieldOutOfRange))?;
-            entry.size = inode.size;
+            entry.size = source.size;
         }
         Ok(Tree {
             inodes: self.inodes,

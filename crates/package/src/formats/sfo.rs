@@ -51,7 +51,11 @@ pub fn parse(file: &str, base: u64, data: &[u8]) -> Result<Sfo, Error> {
     }
     let key_table = u32_le(data, 8) as usize;
     let data_table = u32_le(data, 12) as usize;
-    if data_table > key_table || key_table > data.len() {
+    if data_table < INDEX_OFFSET
+        || key_table < INDEX_OFFSET
+        || data_table > data.len()
+        || key_table > data.len()
+    {
         return Err(Error::new(
             file,
             base + 8,
@@ -59,7 +63,10 @@ pub fn parse(file: &str, base: u64, data: &[u8]) -> Result<Sfo, Error> {
             Reason::FieldOutOfRange,
         ));
     }
-    let count = (key_table - INDEX_OFFSET) / ENTRY_SIZE;
+    // Real images lay the tables out header | index | data | keys; the index ends where the
+    // earlier table starts. Accept either order: the index ends at whichever table comes first.
+    let index_end = key_table.min(data_table);
+    let count = (index_end - INDEX_OFFSET) / ENTRY_SIZE;
 
     let mut out = Sfo {
         title: String::new(),

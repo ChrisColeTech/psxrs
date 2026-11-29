@@ -2,7 +2,7 @@
 //! the "PFSC" magic search from 0x20000 in 0x10000 steps, the header fields, the sector map of
 //! `num_blocks + 1` little-endian u64 offsets, and the per-block zlib (or stored) decompress.
 
-use flate2::{Decompress, FlushDecompress, Status};
+use flate2::{Decompress, FlushDecompress};
 
 use crate::constants::{limits, magic, pfs};
 use crate::model::error::{Error, Reason};
@@ -156,35 +156,28 @@ fn sector_map(
 }
 
 /// Decompresses one PFSC block into a full 0x10000-byte buffer: `stored.len() == 0x10000` means
-/// the block is stored, smaller means zlib. The result must fill exactly one block.
+/// the block is stored, smaller means zlib. The stream must consume all input and fill exactly
+/// one block; anything else is an inconsistency.
 pub fn decompress_block(stored: &[u8], file: &str, offset: u64) -> Result<Vec<u8>, Error> {
     let size = limits::TREE_BLOCK_SIZE;
-    let mut out = vec![0u8; size];
     if stored.len() == size {
-        out.copy_from_slice(stored);
-        return Ok(out);
+        return Ok(stored.to_vec());
     }
+    // `decompress_vec` writes into the vector's spare capacity and tracks the length itself.
+    let mut out: Vec<u8> = Vec::with_capacity(size);
     let mut inflater = Decompress::new(true);
-    match inflater.decompress_vec(stored, &mut out, FlushDecompress::Finish) {
-        Ok(Status::StreamEnd) => {}
-        Ok(_) => {
-            return Err(Error::new(
-                file,
-                offset,
-                "pfsc block",
-                Reason::FieldOutOfRange,
-            ));
-        }
-        Err(_) => {
-            return Err(Error::new(
-                file,
-                offset,
-                "pfsc block",
-                Reason::Unsupported("zlib stream"),
-            ));
-        }
+    if inflater
+        .decompress_vec(stored, &mut out, FlushDecompress::Finish)
+        .is_err()
+    {
+        return Err(Error::new(
+            file,
+            offset,
+            "pfsc block",
+            Reason::Unsupported("zlib stream"),
+        ));
     }
-    if inflater.total_out() as usize != size {
+    if inflater.total_in() as usize != stored.len() || inflater.total_out() as usize != size {
         return Err(Error::new(file, offset, "pfsc block", Reason::Truncated));
     }
     Ok(out)
