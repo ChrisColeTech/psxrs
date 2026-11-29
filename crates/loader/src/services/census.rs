@@ -5,7 +5,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::analysis::{cfg, roots};
+use crate::analysis::{cfg, exceptions, roots};
 use crate::constants::{ET_SCE_DYNAMIC, ET_SCE_DYNEXEC, ET_SCE_EXEC, SHN_UNDEF};
 use crate::model::{CensusReport, Counts, Error, ExecutableReport, Generation, PatchCounts};
 
@@ -19,6 +19,12 @@ pub fn census(source: &Path) -> Result<CensusReport, Error> {
         validate_type(generation, file.is_main, image.elf_type, &file.path)?;
         let seeds = roots::discover(&image, &file.bytes);
         let mut analysis = cfg::analyze(&image, &file.bytes, &seeds)?;
+        let exception_counts =
+            exceptions::count(&image, &file.bytes, &seeds, &analysis.code_extents);
+        analysis.counts.fdes = exception_counts.fdes;
+        analysis.counts.lsdas = exception_counts.lsdas;
+        analysis.counts.setjmp_roots = exception_counts.setjmp_roots;
+        analysis.counts.resumable_functions = exception_counts.resumable_functions;
         let imports: BTreeSet<String> = image
             .dynamic
             .symbols
@@ -59,7 +65,7 @@ pub fn census(source: &Path) -> Result<CensusReport, Error> {
         add_patches(&mut patches, &executable.patches);
     }
     Ok(CensusReport {
-        schema: 1,
+        schema: 2,
         console: generation,
         title: source.game.title,
         title_id: source.game.title_id,
@@ -119,6 +125,10 @@ fn add_counts(total: &mut Counts, value: &Counts) {
     total.jump_table_candidates += value.jump_table_candidates;
     total.indirect_calls += value.indirect_calls;
     total.indirect_jumps += value.indirect_jumps;
+    total.fdes += value.fdes;
+    total.lsdas += value.lsdas;
+    total.setjmp_roots += value.setjmp_roots;
+    total.resumable_functions += value.resumable_functions;
 }
 
 fn add_patches(total: &mut PatchCounts, value: &PatchCounts) {

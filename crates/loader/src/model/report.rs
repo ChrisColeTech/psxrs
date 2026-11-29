@@ -55,6 +55,10 @@ pub struct Counts {
     pub jump_table_candidates: u64,
     pub indirect_calls: u64,
     pub indirect_jumps: u64,
+    pub fdes: u64,
+    pub lsdas: u64,
+    pub setjmp_roots: u64,
+    pub resumable_functions: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]

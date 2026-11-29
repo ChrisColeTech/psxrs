@@ -40,9 +40,12 @@ typedef struct Cpu {
   Ymm ymm[16];
   uint32_t mxcsr, vector_reserved;
   X87State x87;
+  uint64_t resume_owner, resume_pc, frame_generation, signal_mask;
+  uint32_t unwind_status, control_reserved;
 } Cpu;
 _Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
 _Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
+_Static_assert(offsetof(Cpu,resume_owner)==872,"Cpu.resume_owner ABI");
 typedef void (*GuestFn)(Cpu *);
 #if defined(LX_NATIVE_X86)
 static inline uint32_t lx_mxcsr_enter(Cpu*c){uint32_t old=_mm_getcsr();

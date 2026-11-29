@@ -38,6 +38,12 @@ pub struct Cpu {
     pub mxcsr: u32,
     pub vector_reserved: u32,
     pub x87: crate::X87State,
+    pub resume_owner: u64,
+    pub resume_pc: u64,
+    pub frame_generation: u64,
+    pub signal_mask: u64,
+    pub unwind_status: u32,
+    pub control_reserved: u32,
 }
 
 impl Default for Cpu {
@@ -57,6 +63,12 @@ impl Default for Cpu {
             mxcsr: crate::MXCSR_RESET,
             vector_reserved: 0,
             x87: crate::X87State::default(),
+            resume_owner: 0,
+            resume_pc: 0,
+            frame_generation: 0,
+            signal_mask: 0,
+            unwind_status: 0,
+            control_reserved: 0,
         }
     }
 }

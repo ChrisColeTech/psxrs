@@ -9,6 +9,7 @@ fn cpu_abi_and_checked_memory_are_deterministic() {
     assert_eq!(std::mem::offset_of!(Cpu, rflags), 136);
     assert_eq!(std::mem::offset_of!(Cpu, ymm), 192);
     assert_eq!(std::mem::offset_of!(Cpu, mxcsr), 704);
+    assert_eq!(std::mem::offset_of!(Cpu, resume_owner), 872);
     assert_eq!(Cpu::default().mxcsr, MXCSR_RESET);
     assert_eq!(Cpu::default().x87.control, 0x037f);
     assert_eq!(Cpu::default().x87.tag, 0xffff);

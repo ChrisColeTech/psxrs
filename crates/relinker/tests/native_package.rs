@@ -26,6 +26,8 @@ fn module(path: &str, main: bool, code: Vec<u8>, symbols: Vec<Symbol>) -> Module
                 ..DynamicInfo::default()
             },
             eh_frame_roots: Vec::new(),
+            cies: Vec::new(),
+            fdes: Vec::new(),
         },
         code_extents: extents,
         protected_targets: vec![address],

@@ -1,20 +1,21 @@
-use std::collections::{BTreeMap, BTreeSet};
-
 use crate::c_header::HEADER;
 use crate::emit_class::{needs_fma, needs_fp};
-use crate::emit_flow::{direct_call, indirect, jump, sync_state};
+use crate::emit_flow::{direct_call, indirect_call, indirect_jump, jump, sync_state};
 use crate::lower::{Lowered, lower};
 use crate::{DecodedFunction, JumpTable, TranslateError, recognize_jump_tables};
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug)]
 pub struct EmitOptions {
     pub functions_per_chunk: usize,
+    pub resumable_functions: BTreeSet<u64>,
 }
 
 impl Default for EmitOptions {
     fn default() -> Self {
         Self {
             functions_per_chunk: 128,
+            resumable_functions: BTreeSet::new(),
         }
     }
 }
@@ -46,7 +47,11 @@ pub fn emit_chunks(
         }
         c.push('\n');
         for function in group {
-            c.push_str(&emit_function(function, &starts)?);
+            c.push_str(&emit_function(
+                function,
+                &starts,
+                options.resumable_functions.contains(&function.start),
+            )?);
             c.push('\n');
         }
         chunks.push(Chunk {
@@ -91,8 +96,9 @@ pub fn runtime_header() -> String {
 fn emit_function(
     function: &DecodedFunction,
     starts: &BTreeSet<u64>,
+    resumable: bool,
 ) -> Result<String, TranslateError> {
-    let mut labels = labels(function);
+    let mut labels = crate::emit_resume::labels(function);
     let tables: BTreeMap<u64, JumpTable> = recognize_jump_tables(function)
         .into_iter()
         .map(|table| (table.branch, table))
@@ -103,6 +109,14 @@ fn emit_function(
             .flat_map(|table| table.targets.iter().copied())
             .filter(|target| function.start <= *target && *target < function.end),
     );
+    if resumable {
+        labels.extend(
+            function
+                .instructions
+                .iter()
+                .map(|instruction| instruction.ip()),
+        );
+    }
     let attribute = if function.instructions.iter().any(needs_fma) {
         "LX_FMA_FUNCTION "
     } else {
@@ -127,9 +141,15 @@ fn emit_function(
             "UINT32_MAX"
         }
     ));
+    if resumable {
+        out.push_str(&crate::emit_resume::entry(function));
+    }
     for instruction in &function.instructions {
         if labels.contains(&instruction.ip()) {
             out.push_str(&format!("L_{:x}:;\n", instruction.ip()));
+        }
+        if resumable {
+            out.push_str(&crate::emit_resume::publish(instruction.ip()));
         }
         let lowered = lower(instruction)?;
         out.push_str(&emit_instruction(
@@ -139,6 +159,7 @@ fn emit_function(
             lowered,
             starts,
             tables.get(&instruction.ip()),
+            resumable,
         ));
         out.push('\n');
     }
@@ -154,6 +175,7 @@ fn emit_instruction(
     lowered: Lowered,
     starts: &BTreeSet<u64>,
     table: Option<&JumpTable>,
+    resumable: bool,
 ) -> String {
     match lowered {
         Lowered::Code(code) => code,
@@ -161,26 +183,18 @@ fn emit_instruction(
             let jump = jump(function, target);
             condition.map_or(jump.clone(), |cc| format!("if(lx_cond(&F,{cc})){{{jump}}}"))
         }
-        Lowered::Call(target) => direct_call(target, next_ip, starts),
+        Lowered::Call(target) => direct_call(target, next_ip, starts, function.start, resumable),
         Lowered::Return => format!(
             "{{uint64_t t=lx_load(c,r4,8);r4+=8;{}c->rip=t;return;}}",
             sync_state(ip)
         ),
-        Lowered::Indirect(value) => indirect(function, value, ip, table),
+        Lowered::IndirectJump(value) => indirect_jump(function, value, ip, table),
+        Lowered::IndirectCall(value) => {
+            indirect_call(value, ip, next_ip, function.start, resumable)
+        }
         Lowered::Unsupported(class, name) => format!(
             "{} lx_unsupported(c,0x{ip:x}ull,{class}); /* {name} */ return;",
             sync_state(ip)
         ),
     }
-}
-
-fn labels(function: &DecodedFunction) -> BTreeSet<u64> {
-    let mut labels = BTreeSet::new();
-    for instruction in &function.instructions {
-        let target = instruction.near_branch_target();
-        if function.start <= target && target < function.end {
-            labels.insert(target);
-        }
-    }
-    labels
 }

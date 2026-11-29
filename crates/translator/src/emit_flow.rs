@@ -2,20 +2,27 @@ use std::collections::BTreeSet;
 
 use crate::{DecodedFunction, JumpTable};
 
-pub fn direct_call(target: u64, next_ip: u64, starts: &BTreeSet<u64>) -> String {
+pub fn direct_call(
+    target: u64,
+    next_ip: u64,
+    starts: &BTreeSet<u64>,
+    owner: u64,
+    resumable: bool,
+) -> String {
     let invoke = if starts.contains(&target) {
         format!("f_{target:x}(c)")
     } else {
         format!("c->rip=0x{target:x}ull;lx_dispatch(c)")
     };
+    let resume = resume_check(owner, resumable);
     format!(
-        "r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}{invoke};{}",
+        "r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}{invoke};{resume}{}",
         sync_state(target),
         reload_volatile()
     )
 }
 
-pub fn indirect(
+pub fn indirect_jump(
     function: &DecodedFunction,
     value: String,
     ip: u64,
@@ -30,6 +37,16 @@ pub fn indirect(
         return format!("switch({value}){{{cases}default:break;}}");
     }
     format!("{}c->rip={value};lx_dispatch(c);return;", sync_state(ip))
+}
+
+pub fn indirect_call(value: String, ip: u64, next_ip: u64, owner: u64, resumable: bool) -> String {
+    let resume = resume_check(owner, resumable);
+    format!(
+        "{{uint64_t t={value};r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}\
+         c->rip=t;lx_dispatch(c);{resume}{}}}",
+        sync_state(ip),
+        reload_volatile()
+    )
 }
 
 pub fn jump(function: &DecodedFunction, target: u64) -> String {
@@ -56,4 +73,12 @@ fn reload_volatile() -> String {
         .map(|index| format!("r{index}=c->gpr[{index}];"))
         .collect::<String>();
     format!("{loads}if(LX_HAS_FP)LX_MXCSR=lx_mxcsr_enter(c);")
+}
+
+fn resume_check(owner: u64, resumable: bool) -> String {
+    if resumable {
+        format!("if(c->resume_owner){{if(c->resume_owner==0x{owner:x}ull)goto LX_RESUME;return;}}")
+    } else {
+        "if(c->resume_owner)return;".to_owned()
+    }
 }

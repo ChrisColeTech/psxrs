@@ -28,6 +28,8 @@ fn input(code: Vec<u8>, protected_targets: Vec<u64>) -> RelinkInput {
         }],
         dynamic: DynamicInfo::default(),
         eh_frame_roots: Vec::new(),
+        cies: Vec::new(),
+        fdes: Vec::new(),
     };
     RelinkInput {
         generation: Generation::Ps5,

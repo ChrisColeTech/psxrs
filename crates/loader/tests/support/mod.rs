@@ -61,14 +61,28 @@ fn dynamic_tables(data: &mut [u8]) {
 
 pub fn eh_elf() -> Vec<u8> {
     let mut data = elf(0xfe10, &[0xc3], false);
-    data.resize(0x240, 0);
-    put16(&mut data, 0x38, 2);
-    phdr(&mut data, 0x78, 0x6474_e550, 4, 0x220, 0x3000, 20);
-    data[0x220..0x224].copy_from_slice(&[1, 0x1b, 0x03, 0x3b]);
+    data.resize(0x320, 0);
+    put16(&mut data, 0x38, 3);
+    phdr(&mut data, 0x78, 1, 4, 0x220, 0x3000, 0x100);
+    phdr(&mut data, 0xb0, 0x6474_e550, 4, 0x2c0, 0x30a0, 20);
+
+    put32(&mut data, 0x220, 15);
     put32(&mut data, 0x224, 0);
-    put32(&mut data, 0x228, 1);
-    put32(&mut data, 0x22c, 0xffff_e000);
-    put32(&mut data, 0x230, 0);
+    data[0x228..0x233].copy_from_slice(&[1, b'z', b'L', b'R', 0, 1, 0x78, 16, 2, 0x1b, 0x1b]);
+    put32(&mut data, 0x233, 17);
+    put32(&mut data, 0x237, 0x17);
+    put32(&mut data, 0x23b, (-0x201bi32) as u32);
+    put32(&mut data, 0x23f, 1);
+    data[0x243] = 4;
+    put32(&mut data, 0x244, 0x2c);
+    put32(&mut data, 0x248, 0);
+
+    data[0x270..0x278].copy_from_slice(&[0xff, 0xff, 1, 4, 0, 1, 8, 0]);
+    data[0x2c0..0x2c4].copy_from_slice(&[1, 0x1b, 0x03, 0x3b]);
+    put32(&mut data, 0x2c4, (-0xa4i32) as u32);
+    put32(&mut data, 0x2c8, 1);
+    put32(&mut data, 0x2cc, (-0x20a0i32) as u32);
+    put32(&mut data, 0x2d0, (-0x8di32) as u32);
     data
 }
 
