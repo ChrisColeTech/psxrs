@@ -14,3 +14,13 @@ crates/front/src/services/platform/help.rs	src/front/src/help.rs	eef2eed3a816b55
 crates/front/src/services/platform/input_events.rs	src/front/src/keys.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
 crates/front/src/services/platform/pipe.rs	src/front/src/ctl.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
 crates/front/src/services/platform/process.rs	src/front/src/metrics.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/play.py	scripts/play.py	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/play_control.py	scripts/play.py	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/play_events.py	scripts/play_events.py	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/play_png.py	scripts/play_route.py	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/play_report.py	scripts/play_report.py	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/play_route.py	scripts/play_route.py	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/play_sheet.py	scripts/play_sheet.py	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/test_play.py	scripts/test_play.py	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/scenarios.toml	scripts/scenarios.toml	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+scripts/checkpoints.json	scripts/checkpoints.json	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
