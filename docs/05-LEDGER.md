@@ -21,9 +21,9 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-R3 | dual-backend build/harness parity | `not started` | — | — |
 | W-X2 | shared loader/census for C-lift and run-in-place backends | `merged` (5589c54) | docs/waves/X2.md; full suite + four real-source census runs rerun by lead | GTA VI pkg/folder identical: 3 executables, 326,535 functions, 32,671,894 instructions; 30–35 s real suite |
 | W-X3 | shader spike (GCN/RDNA slice 1) | `merged` (40830c6) | docs/waves/X3.md; full suite + GPU 1 + validation rerun by lead | RTX 5090 driver 616.92; exact 0..63; lead dispatch 0.510 ms, validation 0.319 ms; no VUIDs |
-| W-X4F | shared dual-backend boot foundation | `merged` | docs/waves/X4.md; full Rust/Python/release suite rerun by lead | inFAMOUS native build: 1,012 import records, 28 libraries, 421 unresolved slots; no boot claim |
-| W-X4-LIFT | production generated-C build/cache/link/runner | `briefed` | — | — |
-| W-X4-NATIVE | real native import binding/module/startup runtime | `briefed` | — | — |
+| W-X4F | shared dual-backend boot foundation | `merged` (2fde38b) | docs/waves/X4.md; full Rust/Python/release suite rerun by lead | inFAMOUS native build: 1,012 import records, 28 libraries, 421 unresolved slots; no boot claim |
+| W-X4-LIFT | production generated-C build/cache/link/runner | `blocked` (adb2736) | pipeline/synthetic artifact committed; real build refuses before publish | 61,651 funcs / 2,525,652 instructions assembled; 353 unsupported records / 77,552 sites (G7) |
+| W-X4-NATIVE | real native import binding/module/startup runtime | `blocked` (795c3b3) | corrected binding substrate committed; real runner refuses before guest execution | 1,012 valid slots; 421 host imports; missing process/PRX/TLS/main metadata (G8) |
 | W-X4 | dual-backend real-title main/parity | `not started` | — | — |
 | W-X5 | kernel/libc to first flip | `not started` | — | — |
 | W-X6 | PM4 + first frame | `not started` | — | — |
@@ -37,7 +37,14 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 
 | Id | Source | What | Status |
 |---|---|---|---|
-| — | — | none yet | — |
+| G1 | KRAKEN census | tANS/RLE/recursive codecs have synthetic-only coverage | open; carrier: package verification slice |
+| G2 | KRAKEN hash run | 62 files / 578,278,740,160 B remain unverified | open; carrier: resumable full hash run |
+| G3 | X2/R1 imports | 736 GTA VI NIDs unresolved | open; carrier: X5 HLE entry |
+| G4 | L2 | wasm SIMD emitted but never executed | open; carrier: L4 when requested |
+| G5 | P1 | physical Sony pad button transition unproven | open; carrier: X8 |
+| G6 | audit | lead performance numbers lack committed evidence summaries | open; carrier: evidence convention + natural reruns |
+| G7 | X4-LIFT | conservative code ownership yields 77,552 unsupported/data-like lift sites | blocking X4-LIFT |
+| G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | blocking X4-NATIVE |
 
 ## Audit 2026-11-29: discrepancies and gaps
 
@@ -57,7 +64,7 @@ reconcile references and counts.
 - W-R0 evidence: docs/waves/R0.md had no recorded-results section; its numbers existed only in the
   ledger row. R0.md now carries a "Recorded results" section marked as ledger-sourced.
 
-### Gaps (open)
+### Gaps at the audit point (G1–G6 remain open; G7–G8 were added by later X4 evidence)
 
 | Id | Source | What | Status |
 |---|---|---|---|
@@ -67,6 +74,8 @@ reconcile references and counts.
 | G4 | docs/waves/L2.md | Web (wasm SIMD128) execution path structurally gated but never run | open; blocked on W-L4 |
 | G5 | docs/waves/P1.md | Physical Sony pad button delivery unproven (real connect event only) | open; verify at W-X8 |
 | G6 | docs/05-LEDGER.md rows vs wave docs | Lead-rerun benchmark numbers not traceable to stored artifacts; wave docs must carry the rerun notes | open; notes added this audit |
+| G7 | docs/waves/X4.md follow-up, branch `wave-x4-lift` | Real lift build has 353 unsupported records / 77,552 sites from conservative code ownership and missing semantics | blocking X4-LIFT |
+| G8 | docs/waves/X4.md follow-up, branch `wave-x4-native` | Real native run has 421 host imports and lacks process params, PRX init/TLS and main-thread metadata | blocking X4-NATIVE |
 
 Benchmark-number pairs, ledger (lead rerun) vs wave doc, to reconcile when artifacts are stored:
 

@@ -6,10 +6,11 @@ unproven beyond them. The rule that governs remediation: **a gap rides the wave 
 it, or gets a dedicated verification slice only when it blocks a wave.** Nothing here opens feature
 work; no gap adds a crate, and no gap changes a merged wave's recorded numbers.
 
-The audit's ledger corrections are done (commit `cfe6289`); what remains open is below. Every gap
-section names its exact files (create/update), grounded in the layout at commit `5478aba`; updates name
-the function or section that changes. New directories/files follow docs/00's rules (data files as
-`.tsv`/`.bin`, no `utils`/`helpers` modules, test files below 250 lines).
+The audit's ledger corrections are recorded in docs/05. Commit ids are intentionally not used as the
+source of truth because local history was rewritten while correcting attribution; paths, wave docs and
+the ledger are authoritative. Every gap section names its exact files and the function or section that
+changes. New directories/files follow docs/00's rules (data files as `.tsv`/`.bin`, no
+`utils`/`helpers` modules, test files below 250 lines).
 
 ## 1. G1 — Kraken tANS/RLE/recursive codecs exercised only by synthetic data
 
@@ -254,6 +255,34 @@ Priority: hygiene (immediate convention; gradual coverage). Size: S.
 `.gitignore` needs no change: `docs/` is tracked, and the summaries are a few hundred bytes each;
 large binaries stay out of git per docs/00 §3.
 
+## 7. G7 — X4-LIFT real build blocked by code ownership and unsupported sites
+
+What: production assembly reaches all 61,651 functions / 2,525,652 instructions in the inFAMOUS input,
+but refuses 353 unsupported records covering 77,552 sites. The set includes data-like decoding admitted
+by conservative CFG roots plus genuine missing semantics. No incomplete output was published.
+
+Remediation: partition each site by strong/weak code ownership; exclude only bytes proven non-code,
+then implement every genuine instruction family through translator semantics. `NOP` and `VDPPS` bulk
+counts are separately measured; privileged I/O and malformed operand forms remain named until proven
+code. Re-run a clean build, cached build and deterministic output hash.
+
+Acceptance: zero unsupported records for the strong real function set; a complete inFAMOUS lift output
+publishes; second build hits the object cache; clean rebuild is byte-identical. Carrier: W-X4-LIFT.
+
+## 8. G8 — X4-NATIVE real startup binding and metadata incomplete
+
+What: native binding now has 1,012 valid relocation slots and zero unknown library ids, but 421 host
+imports are unresolved and the real runner lacks process parameters, PRX `DT_INIT`, module TLS and
+main-thread startup metadata. It refuses before executing guest code.
+
+Remediation: partition/import names through the shared registry; implement sourced startup HLE facts;
+emit and consume process/module/TLS metadata; initialize bundled modules in dependency order; execute
+to a deliberate main/post-runtime boundary with repeatable cleanup.
+
+Acceptance: no zero/unbound import slot; every unimplemented call is named; the real native runner
+reaches the documented boundary twice with identical trace and no leaked mappings/threads/TLS/handlers.
+Carrier: W-X4-NATIVE; shared HLE bodies later serve C-lift too.
+
 ## Summary
 
 | Gap | Carrier | Priority | Size | Files | Status |
@@ -264,6 +293,8 @@ large binaries stay out of git per docs/00 §3.
 | G4 Web execution unproven | W-L4 (on request) | hygiene; blocks W-L4 once requested | M | 1 create + 4 update | open |
 | G5 physical Sony pad delivery | W-X8 | quality | S | 1 create + 4 update | open |
 | G6 evidence artifacts | one-off convention + next natural reruns | hygiene | S | 1 create + 5 update | open |
+| G7 X4-LIFT unsupported/code ownership | W-X4-LIFT | blocks lift real build | L | loader/translator/build/tests | blocked |
+| G8 X4-NATIVE imports/startup metadata | W-X4-NATIVE | blocks native real run | L | os/relinker/runtime_native/tests | blocked |
 
 ## Sequencing
 
@@ -276,5 +307,5 @@ large binaries stay out of git per docs/00 §3.
   census + hash verification); it runs beside any wave under the one-heavy-run rule (docs/00 §4) and
   blocks nothing.
 - G5 waits for W-X8's interactive scenario; G4 waits for an owner request for W-L4.
-- No gap changes a merged wave's status; the ledger's issue list stays empty for defects — these are
-  scoped gaps, tracked here and closed by the waves named above.
+- No gap changes a merged wave's status. The docs/05 issue list mirrors every open gap and closes a row
+  only when this document's acceptance criterion is met.

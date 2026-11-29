@@ -110,25 +110,25 @@ overlap are marked. **PS4 pkg extraction goes first** (owner, 2026-11-29): the o
 |---|---|---|---|
 | **W-PKG4** | PS4 fake-package extraction | — | merged; docs/waves/PKG4.md |
 | **W-PKG5** | PS5 package extraction | W-PKG4 | merged; docs/waves/PKG5.md |
-| **W-P1** | unified probe + **nxrs-parity front and harness** (input, control pipe, metrics/stats, capture, help, reports/sheets/route checks/faults) | W-PKG4, W-PKG5 | active send-back: the first report built only the small shell |
-| **W-KRAKEN** | full Kraken (tANS, RLE, recursive), parallel decode, read-in-place VFS | W-PKG5 | throughput vs pkg-to-anyps5's 55 MB/s per thread |
-| **W-L1** | lifter: integer core (GPR, ALU, lazy flags, branches, calls, jump tables, dispatch) | — | differential oracle is free (this host is x86-64); can start beside the package waves |
-| **W-L2** | lifter: SSE/AVX/F16C/SSE4a, x87, MXCSR; the wasm SIMD128 lowering | W-L1 | per-opcode differential against the host CPU |
-| **W-L3** | lifter: exceptions and setjmp (resumable functions) | W-L1 | C++ throw/catch fixture |
-| **W-R0** | run-in-place probes: fixed address, sysv64 call/callback, `fs:` TLS trampoline, red-zone preservation, SIGILL fallback | W-X2 | Windows probe binaries + unit tests |
-| **W-R1** | native relinker: ELF/PRX→PE, offline relocations, AMD-only instruction census/lowering, NID imports | W-R0, W-X2 | PE starts and import trace matches the C-lift backend through `main` |
-| **W-R2** | native runtime: identity mapping, guest threads, TLS/TCB, red-zone and exception/fault path | W-R1 | headless boot to `main`, same HLE trace as C-lift |
+| **W-P1** | unified probe + **nxrs-parity front and harness** | W-PKG4, W-PKG5 | merged; shell/control/metrics/capture/input/report parity verified |
+| **W-KRAKEN** | full Kraken, parallel decode, read-in-place VFS | W-PKG5 | merged; synthetic codec coverage + real package VFS/hash subset |
+| **W-L1** | lifter integer core | — | merged; generated C differential + benchmark |
+| **W-L2** | SIMD/FP/x87/MXCSR and wasm SIMD shape | W-L1 | merged; real census gate and specialized native fast paths |
+| **W-L3** | exceptions/setjmp (resumable functions) | W-L1 | merged; explicit guest unwind and generated-C fixture |
+| **W-R0** | run-in-place probes: address, sysv64, TLS, red zone, VEH | — | merged; synthetic Windows probes |
+| **W-R1** | native relinker: ELF/PRX→PE, offline rewriting, NID manifests | W-R0, W-X2 | merged; synthetic executable + real conversion only, no real-title boot claim |
+| **W-R2** | native runtime substrate: mapping, threads, TLS, dispatch/faults | W-R1 | merged; repeated synthetic package execution only |
 | **W-R3** | backend parity: `--backend lift|native|both`, shared `Args`, build output and harness reporting | W-L2, W-R2, W-X5 | same title/scenario through both; differences reported, never hidden |
-| **W-X2** | census (PS4 eboot; PS5 beside) | W-PKG4 or a folder dump | offline only |
-| **W-X3** | shader spike (GCN slice 1: decode → IR → SPIR-V → dispatch) | — | can start beside the package waves; needs no game |
-| **W-X4F** | shared `os` Args/NID/trace/startup foundation and build grammar | W-L1, W-R2, W-X2 | merged foundation; no real boot claim |
-| **W-X4-LIFT** | production function assembly, C chunks, object cache, link and headless runner | W-L3, W-X4F | real inFAMOUS lift build reaches the shared startup boundary |
-| **W-X4-NATIVE** | real import-slot binding, module/TLS/init/process runtime | W-R2, W-X4F | real inFAMOUS native build reaches the same boundary |
+| **W-X2** | shared loader/census | W-PKG4 or a folder dump | merged; all four owned sources measured |
+| **W-X3** | GCN/RDNA compute shader vertical slice | — | merged; SPIR-V + GPU 1 dispatch verified |
+| **W-X4F** | shared `os` Args/NID/trace/startup foundation and build grammar | W-L1, W-R2, W-X2 | merged; no real boot claim |
+| **W-X4-LIFT** | production C chunks/cache/link/runner | W-L3, W-X4F | blocked: 77,552 unsupported/data-like sites from conservative code ownership (G7) |
+| **W-X4-NATIVE** | real import binding and startup metadata | W-R2, W-X4F | blocked: 421 host imports plus process/PRX/TLS/main metadata (G8) |
 | **W-X4** | parity/main boundary | W-X4-LIFT, W-X4-NATIVE | both backends reach proven `main`/post-runtime boundary with comparable traces |
 | **W-X5** | kernel/libc to first flip, headless | W-X4 | the long HLE lane starts |
 | **W-X6** | PM4 executor + first frame | W-X5, W-X3 | |
 | **W-X7** | real shaders | W-X6 | slice 2 first |
-| **W-X8** | audio, pad, movies, saves; harness port | W-X7 | `play.py`-style harness lands here |
+| **W-X8** | audio, physical pad, movies and saves through the existing P1 harness | W-X7 | closes physical-pad evidence gap; harness already exists |
 | **W-X9** | gameplay | W-X8 | fix waves follow |
 | **W-X10** | launcher integration + docs/03 | W-X9 | nxrs-side wave |
 | **W-L4** | web lane (emcc, wasm64, workers) | W-L2, W-X5 | only when the owner wants Web Play |
