@@ -3,8 +3,8 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use psxrs_package::constants::{fih, kraken, magic, naps, pfs};
-use psxrs_package::services::{Pkg5, Pkg5Vfs};
+use package::constants::{fih, kraken, magic, naps, pfs};
+use package::services::{Pkg5, Pkg5Vfs};
 
 mod pkg5_support;
 use pkg5_support::*;
@@ -209,7 +209,7 @@ fn the_synthetic_package_probes_lists_and_reads() {
     let package = Pkg5::open(&path).expect("the synthetic package opens");
 
     let game = package.game();
-    assert_eq!(game.console, psxrs_package::Console::Ps5);
+    assert_eq!(game.console, package::Console::Ps5);
     assert_eq!(game.title_id, "PPSA38500");
     assert_eq!(game.title, "Grand Theft Auto VI");
     assert_eq!(game.version, "01.002.001");

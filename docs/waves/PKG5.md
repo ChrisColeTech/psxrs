@@ -106,7 +106,7 @@ New in `crates/package/src`: `constants/fih.rs`, `constants/naps.rs`, `constants
 `formats/kraken/lz.rs`, `formats/kraken/lz_run.rs`, `formats/selfelf.rs`, `formats/param_json.rs`,
 `services/outer_read.rs`, `services/pkg5.rs`, `services/pkg5_open.rs`, `services/probe.rs`;
 `formats/mod.rs`, `services/mod.rs`, `constants/mod.rs`, `model/mod.rs`, `Cargo.toml` (+serde_json)
-updated. New in `crates/build/src`: `services` dispatch through `psxrs_package::services::probe`;
+updated. New in `crates/build/src`: `services` dispatch through `package::services::probe`;
 `cli/info.rs`, `cli/list.rs` switched to it. New tests: `crates/package/tests/` fih, naps,
 pfs_outer, inner, kraken, selfelf, param_json, pkg5 plus `pkg5_support/` (synthetic mini-package),
 dump_ps5 (opt-in);
@@ -128,7 +128,7 @@ verbs, updates/DLC, folder `info` (W-P1 owns the unified probe), PS4 crypto (mer
    name, one/two-chunk framing; SELF unwrap on a synthetic blocked SELF (+ encrypted refusal);
    param.json fields.
 3. Real-dump test (opt-in): `PSXRS_DUMP_PS5` names the pkg, `PSXRS_DUMP_PS5_FOLDER` the folder;
-   `cargo test -p psxrs-package --release --test dump_ps5_tests -- --nocapture` passed. It listed 186
+   `cargo test -p package --release --test dump_ps5_tests -- --nocapture` passed. It listed 186
    inner files and verified 107 counterparts under 16 MiB plus `eboot.bin`: 281.6 MiB decoded in
    3.37s, 83.6 MB/s per thread. `eboot.bin` was 195,555,354 SELF bytes and unwrapped byte-equal to
    the 195,234,072-byte `source\eboot.bin`; ELF SHA-256

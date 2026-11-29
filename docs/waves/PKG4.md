@@ -86,7 +86,7 @@ check, updates/DLC, PS5 Np entries.
    zlib block decompress; error Display names file, offset and field; the dirent walk on synthetic
    decompressed blocks; the retail refusal by name on a garbage-key synthetic package.
 3. Real-dump test (runs in every `cargo test`; without `PSXRS_DUMP_PS4` it reports and passes):
-   with `$env:PSXRS_DUMP_PS4` set, `cargo test --release -p psxrs-package --test dump_ps4_tests`
+   with `$env:PSXRS_DUMP_PS4` set, `cargo test --release -p package --test dump_ps4_tests`
    asserts console PS4, title id CUSA03235, the dump's title, content id, the file list contents,
    and the SELF magic of `eboot.bin`'s and `libc.prx`'s first 4 bytes.
 4. The real CLI: `target\release\psxrs-build.exe info "<dump>"` (exit 0, the five info lines) and

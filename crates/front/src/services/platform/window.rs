@@ -20,10 +20,10 @@ use crate::services::icon::Image;
 pub fn run(
     title: &str,
     image: &Image,
-    config: psxrs_config::Config,
+    config: config::Config,
     host: &mut dyn FrontHost,
     session: &mut crate::services::session::Session,
-) -> Result<psxrs_config::Config, String> {
+) -> Result<config::Config, String> {
     let class = wide(window::CLASS_NAME);
     let title = wide(title);
     let mut state = message_loop::State {

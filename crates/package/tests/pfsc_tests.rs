@@ -4,8 +4,8 @@
 
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
-use psxrs_package::formats::pfsc;
-use psxrs_package::model::error::Reason;
+use package::formats::pfsc;
+use package::model::error::Reason;
 use std::io::Write;
 
 const FILE: &str = "synthetic.pkg";
@@ -14,7 +14,7 @@ const BLOCK: usize = 0x10000;
 /// A decrypted image whose PFSC header sits at `at` with `num_blocks` sector-map entries.
 fn image(at: usize, num_blocks: u64, block_size: i64, data_length: i64) -> Vec<u8> {
     let mut bytes = vec![0u8; at + 0x30 + (num_blocks as usize + 1) * 8 + 16];
-    bytes[at..at + 4].copy_from_slice(&psxrs_package::constants::PFSC_MAGIC);
+    bytes[at..at + 4].copy_from_slice(&package::constants::PFSC_MAGIC);
     let put64 = |bytes: &mut [u8], at: usize, value: u64| {
         bytes[at..at + 8].copy_from_slice(&value.to_le_bytes());
     };
@@ -32,14 +32,14 @@ fn image(at: usize, num_blocks: u64, block_size: i64, data_length: i64) -> Vec<u
 #[test]
 fn the_magic_is_found_at_the_first_probed_offset() {
     let mut bytes = vec![0u8; 0x20000 + 0x30];
-    bytes[0x20000..0x20004].copy_from_slice(&psxrs_package::constants::PFSC_MAGIC);
+    bytes[0x20000..0x20004].copy_from_slice(&package::constants::PFSC_MAGIC);
     assert_eq!(pfsc::find(&bytes, FILE).expect("found"), 0x20000);
 }
 
 #[test]
 fn the_search_steps_in_0x10000_increments() {
     let mut bytes = vec![0u8; 0x40000 + 0x30];
-    bytes[0x30000..0x30004].copy_from_slice(&psxrs_package::constants::PFSC_MAGIC);
+    bytes[0x30000..0x30004].copy_from_slice(&package::constants::PFSC_MAGIC);
     assert_eq!(pfsc::find(&bytes, FILE).expect("found"), 0x30000);
 }
 

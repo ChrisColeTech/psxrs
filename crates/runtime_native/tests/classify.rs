@@ -1,4 +1,4 @@
-use psxrs_runtime_native::{ExceptionClass, classify_illegal_instruction};
+use runtime_native::{ExceptionClass, classify_illegal_instruction};
 
 #[test]
 fn synthetic_contexts_are_classified_without_execution() {

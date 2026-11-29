@@ -2,15 +2,15 @@
 //! headers dropped; encrypted and compressed segments are refused by name; size mismatches and
 //! out-of-range headers are refused.
 
-use psxrs_package::formats::selfelf;
-use psxrs_package::model::error::Reason;
+use package::formats::selfelf;
+use package::model::error::Reason;
 
 /// A SELF with one blocked entry for program header 1 of 2 (PS5 magic).
 fn sample() -> Vec<u8> {
     let entries = 1usize;
     let elf_off = 0x20 + entries * 0x20;
     let mut b = vec![0u8; 0x400];
-    b[..4].copy_from_slice(&psxrs_package::constants::SELF_MAGIC_PS5);
+    b[..4].copy_from_slice(&package::constants::SELF_MAGIC_PS5);
     b[0x18..0x1A].copy_from_slice(&(entries as u16).to_le_bytes());
     let props: u64 = (1 << 11) | (1 << 2) | (1 << 20);
     b[0x20..0x28].copy_from_slice(&props.to_le_bytes());
@@ -53,7 +53,7 @@ fn blocked_entries_land_at_their_program_header_offsets() {
 fn both_self_magics_are_recognised() {
     assert!(selfelf::is_self(&sample()));
     let mut ps4 = sample();
-    ps4[..4].copy_from_slice(&psxrs_package::constants::SELF_MAGIC_PS4);
+    ps4[..4].copy_from_slice(&package::constants::SELF_MAGIC_PS4);
     assert!(selfelf::is_self(&ps4));
     assert!(selfelf::unwrap("eboot.bin", &ps4).is_ok());
 }

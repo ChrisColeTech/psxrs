@@ -1,5 +1,5 @@
-use psxrs_input::Button;
-use psxrs_input::formats::{keyboard, sony, xinput};
+use input::Button;
+use input::formats::{keyboard, sony, xinput};
 
 #[test]
 fn command_and_keyboard_names_extend_the_existing_grammar() {

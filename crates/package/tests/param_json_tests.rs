@@ -1,7 +1,7 @@
 //! Synthetic `param.json` fixtures (docs/00 §5): the four fields the PS5 probe needs, the
 //! localized title through `defaultLanguage`, and the refusals when a field is missing.
 
-use psxrs_package::formats::param_json;
+use package::formats::param_json;
 
 fn fixture() -> String {
     r#"{

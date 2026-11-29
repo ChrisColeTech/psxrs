@@ -1,5 +1,5 @@
 [package]
-name = "psxrs-config"
+name = "config"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

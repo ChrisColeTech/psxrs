@@ -1,5 +1,5 @@
 [package]
-name = "psxrs-relinker"
+name = "relinker"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -16,7 +16,7 @@ pub struct State<'a> {
     pub host: &'a mut dyn FrontHost,
     pub session: &'a mut crate::services::session::Session,
     pub image: &'a Image,
-    pub config: psxrs_config::Config,
+    pub config: config::Config,
     pub restore: Option<fullscreen::Restore>,
     pub resizing: bool,
     pub error: Option<String>,

@@ -4,8 +4,8 @@
 //! entropy path itself is proven against the owner's real dump (dump_ps5_tests), whose blocks
 //! were produced by the console's own encoder — the only faithful fixture for it.
 
-use psxrs_package::constants::kraken;
-use psxrs_package::formats::kraken::{Status, decode_block, rice, tans};
+use package::constants::kraken;
+use package::formats::kraken::{Status, decode_block, rice, tans};
 
 #[test]
 fn a_stored_block_copies() {

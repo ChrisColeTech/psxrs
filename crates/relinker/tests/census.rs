@@ -1,4 +1,4 @@
-use psxrs_relinker::{PatchAction, PatchClass, RedZoneError, plan_patches, plan_red_zone};
+use relinker::{PatchAction, PatchClass, RedZoneError, plan_patches, plan_red_zone};
 
 #[test]
 fn synthetic_stream_covers_every_r0_patch_class() {

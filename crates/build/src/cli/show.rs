@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use psxrs_front::Display;
-use psxrs_front::model::{FrontHost, Key};
+use front::Display;
+use front::model::{FrontHost, Key};
 
 use crate::constants::{out, words};
 
@@ -15,7 +15,7 @@ impl FrontHost for ShowHost {
 
     fn key_down(&mut self, _key: Key) {}
 
-    fn button_changed(&mut self, _device: &str, _button: psxrs_input::Button, _pressed: bool) {}
+    fn button_changed(&mut self, _device: &str, _button: input::Button, _pressed: bool) {}
 
     fn touch_changed(&mut self, _x: u32, _y: u32, _pressed: bool) {}
 
@@ -33,11 +33,11 @@ pub fn run(source: &str) -> i32 {
 }
 
 fn show(source: &Path) -> Result<(), String> {
-    let game = psxrs_package::probe(source).map_err(|error| error.to_string())?;
+    let game = package::probe(source).map_err(|error| error.to_string())?;
     let display = Display {
         title: game.title,
         icon_png: game.icon_png,
-        data_dir: psxrs_front::data_dir(source)?,
+        data_dir: front::data_dir(source)?,
     };
-    psxrs_front::run(&display, &mut ShowHost)
+    front::run(&display, &mut ShowHost)
 }

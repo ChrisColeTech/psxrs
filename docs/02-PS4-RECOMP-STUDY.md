@@ -1484,9 +1484,9 @@ D:\Projects\psxrs\
     05-LEDGER.md                         slices and their state
     waves/                               one doc per slice (P1.md, P2.md, …)
   crates/
-    package/                 psxrs-package (lib): consoles' containers and metadata → Game
-    front/                   psxrs-front (lib): window, log, ini (ported from nxrs front, split, decoupled)
-    config/                  psxrs-config (lib): the per-game ini
+    package/                 package (lib): consoles' containers and metadata → Game
+    front/                   front (lib): window, log, ini (ported from nxrs front, split, decoupled)
+    config/                  config (lib): the per-game ini
     build/                   psxrs-build (bin + lib): the CLI, later compile/link
 ```
 
@@ -1496,7 +1496,7 @@ D:\Projects\psxrs\
 
 | File | Holds | Lines (target) |
 |---|---|---|
-| `Cargo.toml` | name `psxrs-package`, deps `serde_json` | — |
+| `Cargo.toml` | name `package`, deps `serde_json` | — |
 | `src/lib.rs` | module list, `pub use` of `probe`, `Game`, `Console`, `Error` | <30 |
 | `src/constants/mod.rs` | re-exports | <20 |
 | `src/constants/magic.rs` | `\x7FCNT`, `\x7FFIH`, SELF magics `4F153D1D`/`5414F5EE`, ELF, PSF `\0PSF` | <40 |

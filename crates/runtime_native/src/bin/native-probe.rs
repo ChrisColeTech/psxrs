@@ -1,6 +1,6 @@
 //! Developer executable for the opt-in Windows native backend probes.
 
-use psxrs_runtime_native::run_native_probe;
+use runtime_native::run_native_probe;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {

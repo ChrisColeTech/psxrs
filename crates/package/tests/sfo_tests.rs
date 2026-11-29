@@ -2,8 +2,8 @@
 //! before values): the `\0PSF` header, the index and the key/value tables, plus the refusals for
 //! a bad magic and missing TITLE/TITLE_ID.
 
-use psxrs_package::formats::sfo;
-use psxrs_package::model::error::Reason;
+use package::formats::sfo;
+use package::model::error::Reason;
 
 const FILE: &str = "synthetic.pkg";
 
@@ -83,7 +83,7 @@ fn a_bad_psf_magic_is_refused() {
     assert_eq!(
         error.reason,
         Reason::BadMagic {
-            expected: psxrs_package::constants::PSF_MAGIC,
+            expected: package::constants::PSF_MAGIC,
             found: [0xDE, 0xAD, 0xBE, 0xEF],
         }
     );

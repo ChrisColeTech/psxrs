@@ -1,7 +1,7 @@
 //! Entropy census framing tests. Unsupported codecs are counted without being decoded.
 
-use psxrs_package::constants::kraken;
-use psxrs_package::formats::kraken::census::inspect_block;
+use package::constants::kraken;
+use package::formats::kraken::census::inspect_block;
 
 fn short_array(codec: u8, body: &[u8], output_extra: usize) -> Vec<u8> {
     let src = body.len();

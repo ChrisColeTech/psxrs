@@ -28,9 +28,9 @@ pub use window::run;
 pub fn run(
     _title: &str,
     _image: &super::icon::Image,
-    _config: psxrs_config::Config,
+    _config: config::Config,
     _host: &mut dyn crate::model::FrontHost,
     _session: &mut crate::services::session::Session,
-) -> Result<psxrs_config::Config, String> {
+) -> Result<config::Config, String> {
     Err("the psxrs shell window requires Windows".to_string())
 }

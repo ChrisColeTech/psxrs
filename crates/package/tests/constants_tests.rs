@@ -1,5 +1,5 @@
-use psxrs_package::Console;
-use psxrs_package::constants;
+use package::Console;
+use package::constants;
 
 #[test]
 fn title_data_magic_is_cnt() {

@@ -4,8 +4,8 @@
 
 use sha2::Digest;
 
-use psxrs_package::crypto::derive::{image_key, iv_key, pfs_keys};
-use psxrs_package::crypto::xts::{Xts, gf_double};
+use package::crypto::derive::{image_key, iv_key, pfs_keys};
+use package::crypto::xts::{Xts, gf_double};
 
 #[test]
 fn sha256_matches_the_standard_vector() {

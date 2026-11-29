@@ -1,5 +1,5 @@
 [package]
-name = "psxrs-build"
+name = "cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,6 +13,6 @@ name = "psxrs-build"
 path = "src/main.rs"
 
 [dependencies]
-psxrs-front = { path = "../front" }
-psxrs-input = { path = "../input" }
-psxrs-package = { path = "../package" }
+front = { path = "../front" }
+input = { path = "../input" }
+package = { path = "../package" }

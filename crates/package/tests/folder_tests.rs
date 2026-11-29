@@ -1,5 +1,5 @@
-use psxrs_package::formats::folder::{self, Presence};
-use psxrs_package::model::{Console, Layout, SourceKind};
+use package::formats::folder::{self, Presence};
+use package::model::{Console, Layout, SourceKind};
 
 fn root(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("psxrs-folder-{}-{name}", std::process::id()))
@@ -48,7 +48,7 @@ fn ps5_dump_folder_probes_metadata_and_icon() {
         br#"{"titleId":"PPSA38500","contentId":"EP1004-PPSA38500_00-GRANDTHEFTAUTO00","contentVersion":"01.002.001","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Grand Theft Auto VI"}}}"#,
     )
     .expect("param");
-    let game = psxrs_package::probe(&root).expect("probe");
+    let game = package::probe(&root).expect("probe");
     assert_eq!(game.console, Console::Ps5);
     assert_eq!(game.layout, Layout::Dumped);
     assert_eq!(game.source.kind, SourceKind::Folder);
@@ -72,7 +72,7 @@ fn ps4_folder_probes_content_id_from_sfo() {
         ("CONTENT_ID", "UP0000-CUSA00001_00-0000000000000000"),
     ]);
     std::fs::write(sys.join("param.sfo"), sfo).expect("sfo");
-    let game = psxrs_package::probe(&root).expect("probe");
+    let game = package::probe(&root).expect("probe");
     assert_eq!(game.console, Console::Ps4);
     assert_eq!(game.content_id, "UP0000-CUSA00001_00-0000000000000000");
     std::fs::remove_dir_all(root).expect("remove");

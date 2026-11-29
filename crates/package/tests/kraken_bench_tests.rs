@@ -4,10 +4,10 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use psxrs_package::Error;
-use psxrs_package::constants::kraken;
-use psxrs_package::model::VfsReadProfile;
-use psxrs_package::services::{Pkg5, Pkg5Vfs};
+use package::Error;
+use package::constants::kraken;
+use package::model::VfsReadProfile;
+use package::services::{Pkg5, Pkg5Vfs};
 use sha2::{Digest, Sha256};
 
 const BASELINE_LIMIT: u64 = 16 * 1024 * 1024;

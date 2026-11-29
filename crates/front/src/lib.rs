@@ -20,7 +20,7 @@ pub use model::{Display, FrontHost};
 /// Opens the shell window and runs its message loop until the host accepts a close request.
 pub fn run(display: &Display, host: &mut dyn FrontHost) -> Result<(), String> {
     let config_path = display.data_dir.join(constants::window::CONFIG_FILE);
-    let config = psxrs_config::Config::load(&config_path).map_err(|error| error.to_string())?;
+    let config = config::Config::load(&config_path).map_err(|error| error.to_string())?;
     let mut session = services::session::Session::start(&display.data_dir, config)?;
     let image = services::icon::decode(&display.icon_png)?;
     let title = window_title(&display.title);

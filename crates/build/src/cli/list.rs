@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use psxrs_package::services::Opened;
+use package::services::Opened;
 
 use crate::constants::{out, words};
 

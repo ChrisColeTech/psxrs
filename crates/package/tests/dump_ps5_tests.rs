@@ -1,6 +1,6 @@
 //! The opt-in real-dump verification (docs/00 §5): point `PSXRS_DUMP_PS5` at the owner's GTA VI
 //! package and `PSXRS_DUMP_PS5_FOLDER` at the owner's extracted folder, then run
-//! `cargo test -p psxrs-package --release --test dump_ps5_tests -- --nocapture`. Without the
+//! `cargo test -p package --release --test dump_ps5_tests -- --nocapture`. Without the
 //! variables the test reports and passes; with them every deliverable line is asserted: the
 //! probe, the file list against the folder tree, SHA-256 equality of every counterpart under
 //! 16 MiB plus `eboot.bin`, and the decode throughput.
@@ -9,8 +9,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use psxrs_package::formats::selfelf;
-use psxrs_package::services::{Pkg5, Pkg5Vfs};
+use package::formats::selfelf;
+use package::services::{Pkg5, Pkg5Vfs};
 use sha2::{Digest, Sha256};
 
 const SMALL_FILE_LIMIT: u64 = 256 * 1024 * 1024;
@@ -65,7 +65,7 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
     let package = Pkg5::open(Path::new(&pkg)).expect("the package opens");
     let vfs = Pkg5Vfs::open(Path::new(&pkg)).expect("the package VFS opens");
     let game = package.game();
-    assert_eq!(game.console, psxrs_package::Console::Ps5);
+    assert_eq!(game.console, package::Console::Ps5);
     assert_eq!(game.title_id, "PPSA38500");
     assert_eq!(game.title, "Grand Theft Auto VI");
     assert_eq!(game.version, "01.002.001");

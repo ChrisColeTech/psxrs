@@ -1,9 +1,9 @@
 //! CNT parsing on synthetic bytes: the big-endian header, the 32-byte entry rows and the bounds
 //! checks (docs/02 sections 2.10 and 2.12). The fixtures here are built byte by byte.
 
-use psxrs_package::constants;
-use psxrs_package::formats::cnt;
-use psxrs_package::model::error::Reason;
+use package::constants;
+use package::formats::cnt;
+use package::model::error::Reason;
 
 const FILE: &str = "synthetic.pkg";
 const LEN: u64 = 0x4000;

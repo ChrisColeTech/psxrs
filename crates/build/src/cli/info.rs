@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::constants::{out, words};
 
 pub fn run(source: &str) -> i32 {
-    let game = match psxrs_package::probe(Path::new(source)) {
+    let game = match package::probe(Path::new(source)) {
         Ok(game) => game,
         Err(error) => {
             eprintln!("{}: {}", words::PROGRAM, error);
