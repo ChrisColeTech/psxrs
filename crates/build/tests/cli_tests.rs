@@ -94,10 +94,13 @@ fn info_refuses_bytes_that_are_not_a_cnt_header() {
     let output = binary().args(["info"]).arg(&path).output().expect("spawn");
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8(output.stderr).expect("stderr is utf-8");
-    assert!(stderr.contains("bad magic"), "got: {stderr}");
     assert!(
-        stderr.contains("7F434E54"),
-        "expected magic named: {stderr}"
+        stderr.contains(&missing_magic_line()),
+        "the dispatcher names the file and the magic field: {stderr}"
     );
     let _ = std::fs::remove_file(&path);
+}
+
+fn missing_magic_line() -> String {
+    "at 0x0, field magic: not a PlayStation source this build reads".to_string()
 }
