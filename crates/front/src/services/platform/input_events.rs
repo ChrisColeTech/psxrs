@@ -16,7 +16,7 @@ pub fn focus(state: &mut State<'_>, focused: bool) {
 }
 
 pub fn keyboard(state: &mut State<'_>, virtual_key: u32, pressed: bool) {
-    if let Some(button) = psxrs_input::formats::keyboard::button(virtual_key) {
+    if let Some(button) = input::formats::keyboard::button(virtual_key) {
         state.host.button_changed("keyboard", button, pressed);
         state
             .session

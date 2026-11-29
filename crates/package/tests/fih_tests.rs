@@ -1,8 +1,8 @@
 //! Synthetic FIH and embedded-CNT fixtures (docs/00 §5): every field is built in test code and
 //! checked against the reader, including the refusals — retail byte, bare CNT, truncation.
 
-use psxrs_package::formats::{cnt_embedded, fih};
-use psxrs_package::model::error::Reason;
+use package::formats::{cnt_embedded, fih};
+use package::model::error::Reason;
 
 fn fih_bytes(signed: u8) -> Vec<u8> {
     let mut b = vec![0u8; 0x100];

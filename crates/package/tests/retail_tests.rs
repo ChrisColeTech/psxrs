@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use psxrs_package::model::error::Reason;
-use psxrs_package::services::Pkg4;
+use package::model::error::Reason;
+use package::services::Pkg4;
 
 const FILE: &str = "retail-shape.pkg";
 
@@ -28,7 +28,7 @@ fn entry_row(id: u32, offset: u32, size: u32) -> [u8; 32] {
 /// but no fake keyset can decrypt it.
 fn retail_shaped_pkg(dir: &Path) -> std::io::Result<std::path::PathBuf> {
     let mut bytes = vec![0u8; 0x3100];
-    bytes[0..4].copy_from_slice(&psxrs_package::constants::TITLE_DATA_MAGIC);
+    bytes[0..4].copy_from_slice(&package::constants::TITLE_DATA_MAGIC);
     put32(&mut bytes, 0x0C, 2);
     put32(&mut bytes, 0x10, 2);
     put32(&mut bytes, 0x18, 0x1000);

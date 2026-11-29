@@ -1,11 +1,11 @@
-use psxrs_front::model::{FrontHost, Key, events};
+use front::model::{FrontHost, Key, events};
 
 #[derive(Default)]
 struct Recorder {
     focused: Option<bool>,
     keys: Vec<Key>,
     quit: bool,
-    buttons: Vec<(String, psxrs_input::Button, bool)>,
+    buttons: Vec<(String, input::Button, bool)>,
     touches: Vec<(u32, u32, bool)>,
 }
 
@@ -18,7 +18,7 @@ impl FrontHost for Recorder {
         self.keys.push(key);
     }
 
-    fn button_changed(&mut self, device: &str, button: psxrs_input::Button, pressed: bool) {
+    fn button_changed(&mut self, device: &str, button: input::Button, pressed: bool) {
         self.buttons.push((device.to_string(), button, pressed));
     }
 
@@ -54,14 +54,14 @@ fn key_variants_are_distinct() {
 #[test]
 fn host_receives_button_and_touch_events() {
     let mut host = Recorder::default();
-    host.button_changed("control", psxrs_input::Button::Cross, true);
-    host.button_changed("control", psxrs_input::Button::Cross, false);
+    host.button_changed("control", input::Button::Cross, true);
+    host.button_changed("control", input::Button::Cross, false);
     host.touch_changed(640, 360, true);
     assert_eq!(
         host.buttons,
         vec![
-            ("control".to_string(), psxrs_input::Button::Cross, true),
-            ("control".to_string(), psxrs_input::Button::Cross, false),
+            ("control".to_string(), input::Button::Cross, true),
+            ("control".to_string(), input::Button::Cross, false),
         ]
     );
     assert_eq!(host.touches, vec![(640, 360, true)]);
@@ -70,7 +70,7 @@ fn host_receives_button_and_touch_events() {
 #[test]
 fn title_and_icon_are_prepared_for_the_window() {
     assert_eq!(
-        psxrs_front::window_title("Grand Theft Auto VI"),
+        front::window_title("Grand Theft Auto VI"),
         "Grand Theft Auto VI - psxrs"
     );
     let mut png = Vec::new();
@@ -83,8 +83,8 @@ fn title_and_icon_are_prepared_for_the_window() {
             .write_image_data(&[255, 0, 0, 255, 0, 255, 0, 128])
             .expect("pixels");
     }
-    assert_eq!(psxrs_front::icon_size(&png).expect("decode"), (2, 1));
-    assert!(psxrs_front::icon_size(b"not png").is_err());
+    assert_eq!(front::icon_size(&png).expect("decode"), (2, 1));
+    assert!(front::icon_size(b"not png").is_err());
 }
 
 #[test]

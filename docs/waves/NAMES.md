@@ -6,17 +6,17 @@ Remove the redundant `psxrs-` prefix from library and module package names witho
 directories or changing public behavior. Follow nxrs's package pattern: internal packages are unprefixed,
 while the product executable remains `psxrs-build` and the native probe remains `native-probe`.
 
-The package mapping is:
+The final package names by unchanged directory are:
 
-| Old | New |
+| Directory | Package |
 |---|---|
-| `psxrs-package` | `package` |
-| `psxrs-front` | `front` |
-| `psxrs-config` | `config` |
-| `psxrs-input` | `input` |
-| `psxrs-relinker` | `relinker` |
-| `psxrs-runtime-native` | `runtime_native` |
-| `psxrs-build` package | `cli` |
+| `crates/package` | `package` |
+| `crates/front` | `front` |
+| `crates/config` | `config` |
+| `crates/input` | `input` |
+| `crates/relinker` | `relinker` |
+| `crates/runtime_native` | `runtime_native` |
+| `crates/build` | `cli` |
 
 Future package names are `translator`, `runtime`, `loader`, `os`, `gpu`, and `shader`.
 
@@ -59,6 +59,40 @@ different Rust crate name, while branded names belong to shipped binaries such a
 
 ## Stale-string exceptions
 
-The final grep may retain `psxrs-build` only where it names the unchanged executable or its product
-interface. Exact file and line exceptions will be recorded after all edits; no old library package or
-Rust import identifier is allowed.
+The targeted final grep for the six former library package prefixes and their Rust identifiers returned
+no matches. The package-name grep returned only `crates/build/Cargo.toml:12`, where `psxrs-build` is the
+required binary target rather than a package.
+
+The broader `psxrs-` grep has these exact allowed string groups:
+
+- `psxrs-build` or `psxrs-build.exe`, always the product binary or its interface, in `AGENTS.md`,
+  `README.md`, `scripts/play.py`, `scripts/test_play.py`, `crates/build/Cargo.toml`,
+  `crates/build/src/main.rs`, `crates/build/src/constants/words.rs`,
+  `crates/build/tests/cli_tests.rs`, docs/00, docs/01, docs/02, docs/03, and wave docs P1, PKG4,
+  PKG5, and NAMES.
+- `psxrs-engine` in docs/02 and docs/03, the branded product installation directory.
+- `psxrs-<wave>`, `psxrs-kraken`, `psxrs-p1`, `psxrs-pkg4`, `psxrs-pkg5`, and the
+  `psxrs-p1-*` evidence paths in docs/04 and wave docs KRAKEN, P1, PKG4, and PKG5; these are repository,
+  worktree, or evidence directory names. The generic prefix wording in NAMES and the W-NAMES ledger row
+  also names the repository convention, not a crate.
+- Test-only product-scoped paths `psxrs-no-such-show-source.pkg`, `psxrs-cli-folder-*`,
+  `psxrs-no-such-source.pkg`, and `psxrs-not-a-pkg.bin` in `crates/build/tests/cli_tests.rs`;
+  `psxrs-folder-*`, `psxrs-pkg5-synth-*`, and `psxrs-pkg4-retail-test` in package tests; and
+  `psxrs-vfs-kinds-*` in `crates/package/src/services/pkg5_parallel_tests.rs`.
+
+The broader `psxrs_` grep has only the product IPC name `psxrs_ctl_` in
+`scripts/play_control.py`, `crates/front/src/constants/control.rs`, and wave P1, plus the product window
+class `psxrs_window` in `crates/front/src/constants/window.rs`.
+
+## Results
+
+- `cargo check --workspace`: passed; Cargo reported all seven final package names.
+- `cargo fmt --all --check`: passed with no output.
+- `cargo clippy --all-targets -- -D warnings`: passed for all seven packages.
+- `cargo test`: passed, including CLI, style, package, front, input, config, relinker, native runtime,
+  and doc tests. Real-dump tests followed their existing environment-controlled behavior.
+- `PYTHONDONTWRITEBYTECODE=1 py -m unittest scripts.test_play`: 5 passed.
+- `cargo build --release`: passed and produced both requested binaries.
+- `target\release\psxrs-build.exe info`: printed the retained product usage and exited 2, the expected
+  bad-arguments result when no source is supplied.
+- `target\release\native-probe.exe`: all reservation, ABI, TLS, red-zone, and VEH probes passed; exit 0.

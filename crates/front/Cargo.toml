@@ -1,5 +1,5 @@
 [package]
-name = "psxrs-front"
+name = "front"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,8 +10,8 @@ workspace = true
 
 [dependencies]
 png = "0.18"
-psxrs-config = { path = "../config" }
-psxrs-input = { path = "../input" }
+config = { path = "../config" }
+input = { path = "../input" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

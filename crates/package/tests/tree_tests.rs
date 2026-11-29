@@ -2,9 +2,9 @@
 //! with its zero-mode terminator, the "flat_path_table" uroot listing, then the "." / ".." dirent
 //! walk that builds full paths. Stored and compressed block content arrives through the closure.
 
-use psxrs_package::constants::limits;
-use psxrs_package::formats::pfs_tree;
-use psxrs_package::model::error::Reason;
+use package::constants::limits;
+use package::formats::pfs_tree;
+use package::model::error::Reason;
 
 const FILE: &str = "synthetic.pkg";
 const BLOCK: usize = 0x10000;
@@ -92,12 +92,12 @@ fn synthetic_blocks() -> Vec<Vec<u8>> {
     ]
 }
 
-fn walk(blocks: &[Vec<u8>]) -> Result<pfs_tree::Tree, psxrs_package::Error> {
+fn walk(blocks: &[Vec<u8>]) -> Result<pfs_tree::Tree, package::Error> {
     pfs_tree::walk(FILE, blocks.len() as u64, &mut move |at| {
         blocks
             .get(at as usize)
             .cloned()
-            .ok_or_else(|| psxrs_package::Error::new(FILE, 0, "block", Reason::Truncated))
+            .ok_or_else(|| package::Error::new(FILE, 0, "block", Reason::Truncated))
     })
 }
 

@@ -2,10 +2,10 @@
 //! (signed hashes included), block lists over direct and indirect slots, and directory records
 //! with their block padding.
 
-use psxrs_package::constants::pfs;
-use psxrs_package::formats::{dir_records, pfs_blocks, pfs_outer};
-use psxrs_package::model::error::Reason;
-use psxrs_package::model::pfs_outer::Superblock;
+use package::constants::pfs;
+use package::formats::{dir_records, pfs_blocks, pfs_outer};
+use package::model::error::Reason;
+use package::model::pfs_outer::Superblock;
 
 fn superblock(mode: u16, seed: Option<[u8; 16]>) -> Superblock {
     Superblock {

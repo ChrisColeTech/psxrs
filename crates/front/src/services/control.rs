@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use psxrs_input::Button;
+use input::Button;
 
 use crate::constants::control as words;
 use crate::model::control::Command;

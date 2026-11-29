@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::mpsc::SyncSender;
 
-use psxrs_input::Button;
+use input::Button;
 
 #[derive(Debug)]
 pub enum Command {

@@ -12,19 +12,19 @@ use super::message_loop::State;
 pub fn tick(hwnd: HWND, state: &mut State<'_>) {
     while let Ok(event) = state.session.input.try_recv() {
         match event {
-            psxrs_input::Event::Connected { device } => {
+            input::Event::Connected { device } => {
                 state
                     .session
                     .logger
                     .line(&format!("input: {device} connected"));
             }
-            psxrs_input::Event::Disconnected { device } => {
+            input::Event::Disconnected { device } => {
                 state
                     .session
                     .logger
                     .line(&format!("input: {device} disconnected"));
             }
-            psxrs_input::Event::Button {
+            input::Event::Button {
                 device,
                 button: input,
                 pressed,
@@ -110,7 +110,7 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
     }
 }
 
-fn button(state: &mut State<'_>, device: &str, button: psxrs_input::Button, pressed: bool) {
+fn button(state: &mut State<'_>, device: &str, button: input::Button, pressed: bool) {
     state.host.button_changed(device, button, pressed);
     state
         .session

@@ -42,7 +42,7 @@ arrays or allocate from unchecked array sizes. The complete pre-implementation r
 | recursive entropy (5) | 0 |
 | unknown entropy (6/7) | 0 |
 
-Command: `PSXRS_DUMP_PS5=<pkg> cargo test -p psxrs-package --release --test
+Command: `PSXRS_DUMP_PS5=<pkg> cargo test -p package --release --test
 dump_ps5_tests the_real_ps5_package_reports_a_complete_entropy_census -- --nocapture`. The counts
 sum to 2,214,813 resolved blocks and 17,182,836 entropy arrays. The owned package therefore cannot
 serve as a tANS/RLE/recursive correctness oracle; those codecs require independent documented

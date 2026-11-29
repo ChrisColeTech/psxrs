@@ -2,16 +2,16 @@
 //! and sparse regions; the tail-superblock search against the mount size; and the flat 0x10
 //! inode table parse with its mode refusals.
 
-use psxrs_package::constants::naps;
-use psxrs_package::constants::pfs;
-use psxrs_package::formats::inner::{blocks, tree};
-use psxrs_package::formats::naps::Layout;
-use psxrs_package::model::error::Reason;
-use psxrs_package::model::naps::{Cblock, FileOffset};
+use package::constants::naps;
+use package::constants::pfs;
+use package::formats::inner::{blocks, tree};
+use package::formats::naps::Layout;
+use package::model::error::Reason;
+use package::model::naps::{Cblock, FileOffset};
 
 fn layout(offsets: Vec<(u64, u8)>) -> Layout {
     Layout {
-        counts: psxrs_package::model::naps::Counts {
+        counts: package::model::naps::Counts {
             files: offsets.len() as u32,
             compression_type: 2,
             keys: 1,

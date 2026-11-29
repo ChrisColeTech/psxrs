@@ -1,11 +1,11 @@
 //! The opt-in real-dump verification (docs/00 §5): point `PSXRS_DUMP_PS4` at the owner's Senran
-//! Kagura package and run `cargo test -p psxrs-package --release -- --ignored`. Without the
+//! Kagura package and run `cargo test -p package --release -- --ignored`. Without the
 //! variable the test reports and passes; with it every deliverable line is asserted.
 
 use std::path::Path;
 
-use psxrs_package::constants;
-use psxrs_package::services::Pkg4;
+use package::constants;
+use package::services::Pkg4;
 
 fn dump() -> Option<String> {
     std::env::var("PSXRS_DUMP_PS4")
@@ -23,7 +23,7 @@ fn the_real_fake_package_probes_lists_and_reads() {
     let package = Pkg4::open(Path::new(&path)).expect("the package opens");
 
     let game = package.game();
-    assert_eq!(game.console, psxrs_package::Console::Ps4);
+    assert_eq!(game.console, package::Console::Ps4);
     assert_eq!(game.title_id, "CUSA03235");
     assert_eq!(game.title, "SENRAN KAGURA ESTIVAL VERSUS");
     assert_eq!(game.content_id, "UP1023-CUSA03235_00-0000000000000000");

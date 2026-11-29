@@ -1,8 +1,8 @@
 //! The error contract (docs/00): a failure the user sees names the file, the offset and the field,
 //! and the retail refusal says the package is retail.
 
-use psxrs_package::model::error::Reason;
-use psxrs_package::{Error, constants, crypto};
+use package::model::error::Reason;
+use package::{Error, constants, crypto};
 
 #[test]
 fn display_names_file_offset_field_and_reason() {

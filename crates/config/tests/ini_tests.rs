@@ -1,7 +1,7 @@
-use psxrs_config::Config;
+use config::Config;
 
 fn path(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("psxrs-config-{}-{name}.ini", std::process::id()))
+    std::env::temp_dir().join(format!("config-{}-{name}.ini", std::process::id()))
 }
 
 #[test]

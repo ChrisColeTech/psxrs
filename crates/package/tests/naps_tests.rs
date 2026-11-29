@@ -3,10 +3,10 @@
 //! placement that fails structurally is dropped. Geometry: header 16, outer digests 8 bytes
 //! each, shuffle patterns 8 bytes each, then the file-offset table.
 
-use psxrs_package::constants::naps;
-use psxrs_package::formats::naps::Layout;
-use psxrs_package::formats::naps_cblock::decode_cblock;
-use psxrs_package::model::naps::FileOffset;
+use package::constants::naps;
+use package::formats::naps::Layout;
+use package::formats::naps_cblock::decode_cblock;
+use package::model::naps::FileOffset;
 
 fn header(
     files: u64,

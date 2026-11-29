@@ -9,7 +9,7 @@ pub trait FrontHost {
     fn key_down(&mut self, key: Key);
 
     /// A keyboard, real pad or control-pipe button changed state.
-    fn button_changed(&mut self, device: &str, button: psxrs_input::Button, pressed: bool);
+    fn button_changed(&mut self, device: &str, button: input::Button, pressed: bool);
 
     /// The control pipe changed the shell touch state in 1280x720 coordinates.
     fn touch_changed(&mut self, x: u32, y: u32, pressed: bool);
