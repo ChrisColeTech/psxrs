@@ -13,4 +13,6 @@ name = "psxrs-build"
 path = "src/main.rs"
 
 [dependencies]
+psxrs-front = { path = "../front" }
+psxrs-input = { path = "../input" }
 psxrs-package = { path = "../package" }

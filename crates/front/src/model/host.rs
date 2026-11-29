@@ -8,6 +8,12 @@ pub trait FrontHost {
     /// A key or button went down while the window had focus.
     fn key_down(&mut self, key: Key);
 
+    /// A keyboard, real pad or control-pipe button changed state.
+    fn button_changed(&mut self, device: &str, button: psxrs_input::Button, pressed: bool);
+
+    /// The control pipe changed the shell touch state in 1280x720 coordinates.
+    fn touch_changed(&mut self, x: u32, y: u32, pressed: bool);
+
     /// The user asked to close the window: the X, Escape, or the console's close.
     fn quit_requested(&mut self);
 }
@@ -17,6 +23,8 @@ pub trait FrontHost {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Escape,
+    F1,
+    F3,
     F11,
     AltEnter,
     Close,

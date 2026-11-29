@@ -63,7 +63,7 @@ impl Pkg4 {
         let (pfsc_header, sector_map) = crate::formats::pfsc::parse(&cache, pfsc_offset, &name)?;
         let tree = pkg_open::walk_tree(&name, &cache, pfsc_offset, &pfsc_header, &sector_map)?;
 
-        let game = pkg_open::probe_game(&mut handle, &name, &header, &entries, &tree)?;
+        let game = pkg_open::probe_game(&mut handle, &name, &header, &entries)?;
 
         Ok(Self {
             path: name,

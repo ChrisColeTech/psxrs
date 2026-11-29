@@ -6,7 +6,7 @@ pub const USAGE: &str = "usage: psxrs-build <verb> [arguments]
 verbs:
   info <source>     print console, id, title, version of a package or folder
   list <source>     print every inner file of a package
-  show <source>     open the window with a source's title and icon (P1)
+  show <source>     open the developer window with a source's title and icon
   contract          print the launcher contract (written at X10)
 ";
 

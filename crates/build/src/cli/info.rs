@@ -2,19 +2,16 @@
 
 use std::path::Path;
 
-use psxrs_package::services::Opened;
-
 use crate::constants::{out, words};
 
 pub fn run(source: &str) -> i32 {
-    let opened = match Opened::open(Path::new(source)) {
-        Ok(opened) => opened,
+    let game = match psxrs_package::probe(Path::new(source)) {
+        Ok(game) => game,
         Err(error) => {
             eprintln!("{}: {}", words::PROGRAM, error);
             return out::EXIT_FAILED;
         }
     };
-    let game = opened.game();
     println!("{} {}", words::LABEL_CONSOLE, game.console);
     println!("{} {}", words::LABEL_TITLE_ID, game.title_id);
     println!("{} {}", words::LABEL_TITLE, game.title);

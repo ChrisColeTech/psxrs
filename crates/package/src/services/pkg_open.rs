@@ -3,7 +3,7 @@
 
 use std::fs::File;
 
-use crate::constants::{cnt_ids, pfs, pkg, words};
+use crate::constants::{cnt_ids, pfs, pkg};
 use crate::crypto::xts::Xts;
 use crate::formats::{cnt, pfs_tree, pfsc, sfo};
 use crate::model::cnt::{CntEntry, CntHeader};
@@ -88,7 +88,6 @@ pub fn probe_game(
     name: &str,
     header: &CntHeader,
     entries: &[CntEntry],
-    tree: &pfs_tree::Tree,
 ) -> Result<Game, Error> {
     let sfo_entry = cnt::entry_by_id(entries, cnt_ids::ENTRY_ID_PARAM_SFO)
         .ok_or_else(|| Error::new(name, 0, "param.sfo", Reason::NotASource))?;
@@ -118,14 +117,6 @@ pub fn probe_game(
         )?,
         _ => Vec::new(),
     };
-    if tree.files.is_empty() {
-        return Err(Error::new(
-            name,
-            0,
-            words::FIELD_IMAGE_KEY,
-            Reason::NotASource,
-        ));
-    }
     Ok(Game {
         console: Console::Ps4,
         title_id: header.title_id(),
