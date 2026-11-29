@@ -45,6 +45,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | G6 | audit | lead performance numbers lack committed evidence summaries | open; carrier: evidence convention + natural reruns |
 | G7 | X4-LIFT | conservative code ownership yields 77,552 unsupported/data-like lift sites | blocking X4-LIFT |
 | G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | blocking X4-NATIVE |
+| G9 | owner correction, 2026-11-29 | Lead breach: the first W-KREAL brief instructed the wave agent to edit `docs/05-LEDGER.md`; per docs/04 §2 the ledger is lead-owned, and the agent also returned an empty report with no work done. Rule reaffirmed: agents never touch the ledger — the lead records rows at acceptance, and briefs must demand a structured report | logged; brief corrected |
 
 ## Audit 2026-11-29: discrepancies and gaps
 
