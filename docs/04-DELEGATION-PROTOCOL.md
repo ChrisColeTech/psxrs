@@ -63,9 +63,9 @@ Every brief has these parts, in this order. A brief missing one is not sent.
 - **Commits:** on the wave's own branch only, as work lands. Never `main`, never push. The author and
   committer are the repository's configured person (`ChrisColeTech <chris@chriscole.tech>` on this
   machine), never an invented agent identity. Every commit message ends with the attribution line for
-  the model in the current session:
-  `Co-Authored-By: OpenAI GPT-5.6-Sol <noreply@openai.com>`. Never copy a model/tool footer from an
-  older document or another session. Before merge, the lead checks
+  the model in the current session, as stated in the delegation prompt:
+  `Co-Authored-By: opencode (GLM by Z.ai) <noreply@z.ai>` for current sessions. Never copy a model/tool
+  footer from an older document or another session. Before merge, the lead checks
   `git log --format=%(trailers:key=Co-Authored-By)`. If the correct line is not known, remove an
   incorrect trailer instead of guessing.
 - **Python:** `py` with `PYTHONDONTWRITEBYTECODE=1`.

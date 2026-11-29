@@ -57,9 +57,11 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 - **Never write a script to write a file** (no Python/Node/shell program that rewrites `.rs`, `.toml` or
   `.md`; no multi-file replace batches). `cargo fmt` is the only bulk rewrite.
 - Commits use the configured person's real identity (`ChrisColeTech <chris@chriscole.tech>` here), never
-  an invented agent identity. Every message ends with
-  `Co-Authored-By: OpenAI GPT-5.6-Sol <noreply@openai.com>`. Before merge, check
-  `git log --format=%(trailers:key=Co-Authored-By)`; never copy another session/model's footer.
+  an invented agent identity. Every message ends with the attribution trailer of the model actually
+  driving the session, as stated in the delegation prompt — never a hardcoded footer from any document
+  (`AGENTS.md`, docs/00, docs/04 give the rule, not the line), and never one copied from history. If the
+  correct line is not known, omit the trailer. Before merge, check
+  `git log --format=%(trailers:key=Co-Authored-By)`.
 - The shell runs things: builds, clippy, tests, the CLI.
 - Verify by running the real thing. Keep the default test run seconds-fast; heavy runs are opt-in.
 - Verify a window visibly: `PrintWindow` capture (3x scaling here; never a screen copy), close by PID.
