@@ -9,3 +9,8 @@ description = "PlayStation 4 and PlayStation 5 containers and metadata: packages
 workspace = true
 
 [dependencies]
+aes = "0.8"
+sha2 = "0.10"
+hmac = "0.12"
+rsa = "0.9"
+flate2 = "1"

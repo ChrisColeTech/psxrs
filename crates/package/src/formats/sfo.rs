@@ -1,0 +1,134 @@
+//! Pure `param.sfo` (PSF) parsing: the little-endian index of key-value pairs (docs/01-PLAN.md,
+//! the P1 slice rows). The reader pulls TITLE, TITLE_ID and APP_VER for the probe.
+
+use crate::constants::magic;
+use crate::model::error::{Error, Reason};
+
+/// The fields the probe reports.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Sfo {
+    pub title: String,
+    pub title_id: String,
+    pub app_ver: String,
+}
+
+const INDEX_OFFSET: usize = 0x14;
+const ENTRY_SIZE: usize = 20;
+const TYPE_UTF8: u16 = 0x0204;
+const TYPE_UTF8_SPECIAL: u16 = 0x0404;
+
+fn u32_le(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
+fn u16_le(bytes: &[u8], at: usize) -> u16 {
+    u16::from_le_bytes([bytes[at], bytes[at + 1]])
+}
+
+/// Parses a `param.sfo` image. `base` is the entry's offset inside the package, for error naming.
+pub fn parse(file: &str, base: u64, data: &[u8]) -> Result<Sfo, Error> {
+    if data.len() < INDEX_OFFSET + ENTRY_SIZE {
+        return Err(Error::new(
+            file,
+            base,
+            "param.sfo header",
+            Reason::Truncated,
+        ));
+    }
+    if data[0..4] != magic::PSF_MAGIC {
+        let found: [u8; 4] = data[0..4]
+            .try_into()
+            .map_err(|_| Error::new(file, base, "param.sfo magic", Reason::Truncated))?;
+        return Err(Error::new(
+            file,
+            base,
+            "param.sfo magic",
+            Reason::BadMagic {
+                expected: magic::PSF_MAGIC,
+                found,
+            },
+        ));
+    }
+    let key_table = u32_le(data, 8) as usize;
+    let data_table = u32_le(data, 12) as usize;
+    if data_table > key_table || key_table > data.len() {
+        return Err(Error::new(
+            file,
+            base + 8,
+            "param.sfo tables",
+            Reason::FieldOutOfRange,
+        ));
+    }
+    let count = (key_table - INDEX_OFFSET) / ENTRY_SIZE;
+
+    let mut out = Sfo {
+        title: String::new(),
+        title_id: String::new(),
+        app_ver: String::new(),
+    };
+    for index in 0..count {
+        let at = INDEX_OFFSET + index * ENTRY_SIZE;
+        let entry_offset = u32_le(data, at) as usize;
+        let entry_len = u32_le(data, at + 4) as usize;
+        let kind = u16_le(data, at + 12);
+        let key_at = key_table + u16_le(data, at + 14) as usize;
+        let key = read_string(data, key_at, file, base + key_at as u64, "param.sfo key")?;
+        let value_at = data_table + entry_offset;
+        if kind == TYPE_UTF8 || kind == TYPE_UTF8_SPECIAL {
+            let value = read_string(
+                data,
+                value_at,
+                file,
+                base + value_at as u64,
+                "param.sfo value",
+            )?;
+            match key.as_str() {
+                "TITLE" => out.title = value,
+                "TITLE_ID" => out.title_id = value,
+                "APP_VER" => out.app_ver = value,
+                _ => {}
+            }
+        }
+        let _ = entry_len;
+    }
+    finish(out, file, base)
+}
+
+/// A missing TITLE or TITLE_ID is an inconsistency, not a default.
+fn finish(out: Sfo, file: &str, base: u64) -> Result<Sfo, Error> {
+    if out.title.is_empty() {
+        return Err(Error::new(
+            file,
+            base,
+            "param.sfo TITLE",
+            Reason::NotASource,
+        ));
+    }
+    if out.title_id.is_empty() {
+        return Err(Error::new(
+            file,
+            base,
+            "param.sfo TITLE_ID",
+            Reason::NotASource,
+        ));
+    }
+    Ok(out)
+}
+
+fn read_string(
+    data: &[u8],
+    at: usize,
+    file: &str,
+    offset: u64,
+    field: &str,
+) -> Result<String, Error> {
+    if at >= data.len() {
+        return Err(Error::new(file, offset, field, Reason::Truncated));
+    }
+    let end = data[at..]
+        .iter()
+        .position(|b| *b == 0)
+        .map(|p| at + p)
+        .ok_or_else(|| Error::new(file, offset, field, Reason::Truncated))?;
+    Ok(String::from_utf8_lossy(&data[at..end]).into_owned())
+}

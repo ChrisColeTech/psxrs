@@ -4,6 +4,13 @@
 /// The entry holding the file-name table for the whole package.
 pub const ENTRY_ID_NAMES: u32 = 0x200;
 
+/// The entry holding the keys: a seed digest, seven digests, seven encrypted keys; key 3 decrypts
+/// into dk3 with the PkgDerivedKey3 keyset.
+pub const ENTRY_ID_KEYS: u32 = 0x10;
+
+/// The entry holding the encrypted image key: its raw entry row and dk3 derive the iv key.
+pub const ENTRY_ID_IMAGE_KEY: u32 = 0x20;
+
 /// `param.sfo`: title, title id, version, category (PS4).
 pub const ENTRY_ID_PARAM_SFO: u32 = 0x1000;
 
