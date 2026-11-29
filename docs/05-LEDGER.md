@@ -77,3 +77,5 @@ Benchmark-number pairs, ledger (lead rerun) vs wave doc, to reconcile when artif
 | W-L1 | 0.951 ns gen vs 0.933 native (1.019×) | 0.961 ns gen vs 0.839 native (1.145×) |
 | W-L2 | 8.21 ns SIMD128, 7.06 ns SIMD256 | 8.151 ns SIMD128, 7.233 ns SIMD256 |
 | W-X3 | dispatch 0.510 ms, validation 0.319 ms | dispatch 0.558 ms; validation run 0.502 ms dispatch |
+
+Remediation plan: docs/06-REMEDIATION-PLAN.md.
