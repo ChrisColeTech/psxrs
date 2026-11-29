@@ -11,14 +11,14 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-PKG5 | PS5 package extraction (FIH, PFS, NAPS, inner image, Kraken memcpy/Huffman, SELF) | `merged` (6ef8b5a) | docs/waves/PKG5.md; full suite re-run by lead; GTA VI pkg-folder oracle passed | 186 files; 107 small files + eboot hash-equal; eboot ELF 195,234,072 B; 87.6 MB/s/thread lead run |
 | W-P1 | Unified probe; nxrs-parity front and harness (input/control/metrics/capture/help/reports) | `merged` (97dd632) | docs/waves/P1.md; Rust/Python suites rerun; four final sheets/reports read by lead; all on-route, anomaly-free | four shell scenarios, 10/10 steps, exit 0; metrics/input/capture/report parity |
 | W-KRAKEN | Full Kraken (tANS/RLE/recursive), parallel decode, read-in-place VFS | `merged` | docs/waves/KRAKEN.md; full suite + lead benchmark/hash run passed | 2,180.5 MiB hash-equal; 1 worker 95.4 MiB/s vs 16 workers 510.2 MiB/s median; 62 files/578,278,740,160 B unverified |
-| W-L1 | lifter integer core | `not started` | — | — |
+| W-L1 | lifter integer core | `briefed` | — | — |
 | W-L2 | lifter SIMD/FP + wasm lowering | `not started` | — | — |
 | W-L3 | lifter exceptions/setjmp | `not started` | — | — |
 | W-R0 | native/run-in-place probes (address, sysv64, TLS, red zone, SIGILL) | `merged` (6c6c5c1) | docs/waves/R0.md; full suite and native-probe rerun by lead | exact PS4/PS5 reservations; ABI 0x4ee; TLS 0xc0de5a17d15ca11e; red-zone overlap removed; VEH lifecycle clean |
 | W-R1 | native relinker (ELF/PRX→PE, AMD lowering, NID imports) | `not started` | — | — |
 | W-R2 | native runtime and headless boot | `not started` | — | — |
 | W-R3 | dual-backend build/harness parity | `not started` | — | — |
-| W-X2 | census | `not started` | — | — |
+| W-X2 | shared loader/census for C-lift and run-in-place backends | `briefed` | — | — |
 | W-X3 | shader spike (GCN slice 1) | `not started` | — | — |
 | W-X4 | headless boot (lifted C) | `not started` | — | — |
 | W-X5 | kernel/libc to first flip | `not started` | — | — |
