@@ -14,19 +14,25 @@ pub(crate) fn validate_all(
     validate_exports(manifest, modules)?;
     validate_imports(manifest)?;
     validate_tls(manifest, modules)?;
-    validate_patches(manifest, modules)
+    crate::package_patch_validation::validate(manifest, modules)
 }
 
 fn validate_ranges(modules: &[ModuleImage]) -> Result<(), RuntimeError> {
     let mut ranges = Vec::new();
     for module in modules {
-        for section in &module.sections {
-            let end = section
-                .address
-                .checked_add(section.bytes.len() as u64)
-                .ok_or_else(|| RuntimeError::new("mapping", "section", "address overflow"))?;
-            ranges.push((section.address, end));
-        }
+        let start = module
+            .sections
+            .iter()
+            .map(|section| section.address)
+            .min()
+            .ok_or_else(|| RuntimeError::new("mapping", "module", "has no sections"))?;
+        let end = module
+            .sections
+            .iter()
+            .map(|section| section.address + section.bytes.len() as u64)
+            .max()
+            .ok_or_else(|| RuntimeError::new("mapping", "module", "has no sections"))?;
+        ranges.push((start, end));
     }
     ranges.sort_unstable();
     if ranges.windows(2).any(|pair| pair[0].1 > pair[1].0) {
@@ -50,13 +56,12 @@ fn validate_exports(
             .any(|section| {
                 export.address >= section.address
                     && export.address < section.address + section.bytes.len() as u64
-                    && section.flags & 1 != 0
             });
         if !valid {
             return Err(RuntimeError::new(
                 "bundled export",
                 format!("{}:{}", export.library, export.nid),
-                "address outside executable section",
+                "address outside mapped section",
             ));
         }
     }
@@ -88,8 +93,54 @@ fn validate_imports(manifest: &NativeManifest) -> Result<(), RuntimeError> {
                 format!("unknown provider {provider}"),
             ));
         }
+        let requester = manifest
+            .modules
+            .iter()
+            .position(|module| module.path == import.requester)
+            .ok_or_else(|| {
+                RuntimeError::new(
+                    "manifest import",
+                    &import.requester,
+                    "requester not present",
+                )
+            })?;
+        let writable_slot = modules_slot(manifest, requester, import.slot);
+        if !writable_slot {
+            return Err(RuntimeError::new(
+                "manifest import",
+                format!("{}:{:#x}", import.requester, import.slot),
+                "slot is outside a writable requester segment",
+            ));
+        }
+        match import.resolution {
+            relinker::ImportResolution::BundledGuest if import.provider.is_none() => {
+                return Err(RuntimeError::new(
+                    "manifest import",
+                    format!("{}:{}", import.library, import.nid),
+                    "bundled resolution has no provider",
+                ));
+            }
+            relinker::ImportResolution::Missing if import.provider.is_some() => {
+                return Err(RuntimeError::new(
+                    "manifest import",
+                    format!("{}:{}", import.library, import.nid),
+                    "missing resolution has a provider",
+                ));
+            }
+            _ => {}
+        }
     }
     Ok(())
+}
+
+fn modules_slot(manifest: &NativeManifest, requester: usize, slot: u64) -> bool {
+    manifest.modules[requester].segments.iter().any(|segment| {
+        segment.flags & 2 != 0
+            && slot >= segment.address
+            && slot
+                .checked_add(8)
+                .is_some_and(|end| end <= segment.address + segment.size)
+    })
 }
 
 fn validate_tls(manifest: &NativeManifest, modules: &[ModuleImage]) -> Result<(), RuntimeError> {
@@ -108,39 +159,6 @@ fn validate_tls(manifest: &NativeManifest, modules: &[ModuleImage]) -> Result<()
                 "module TLS",
                 &declared.path,
                 format!("slot {slot:#x} outside module sections"),
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn validate_patches(
-    manifest: &NativeManifest,
-    modules: &[ModuleImage],
-) -> Result<(), RuntimeError> {
-    for patch in &manifest.patches {
-        if patch.action != "runtime-dispatch" {
-            continue;
-        }
-        let executable = modules
-            .iter()
-            .flat_map(|module| &module.sections)
-            .any(|section| {
-                section.flags & 1 != 0
-                    && patch.address >= section.address
-                    && patch
-                        .address
-                        .checked_add(patch.size as u64)
-                        .is_some_and(|end| end <= section.address + section.bytes.len() as u64)
-            });
-        let known = patch.original.starts_with("0f05")
-            || patch.original.starts_with("0f34")
-            || patch.original.starts_with("cd");
-        if patch.size == 0 || !executable || !known {
-            return Err(RuntimeError::new(
-                "runtime patch",
-                format!("{:#x}", patch.address),
-                "invalid raw-system dispatch record",
             ));
         }
     }

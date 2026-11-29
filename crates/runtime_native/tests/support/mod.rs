@@ -1,10 +1,10 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, dead_code)]
 
 use std::collections::BTreeMap;
 
 use relinker::{
-    ExportManifest, FallbackManifest, ModuleManifest, NativeManifest, PatchManifest, RuntimeHooks,
-    SegmentManifest,
+    ExportManifest, FallbackManifest, ImportPlan, ImportResolution, ModuleManifest, NativeManifest,
+    PatchManifest, RuntimeHooks, SegmentManifest,
 };
 use runtime_native::{LoadedPackage, PackageFiles, SyntheticHooks, load_package};
 use sha2::{Digest, Sha256};
@@ -38,7 +38,7 @@ pub fn files() -> PackageFiles {
     image.extend_from_slice(&1u32.to_le_bytes());
     image.extend_from_slice(&BASE.to_le_bytes());
     image.extend_from_slice(&(code.len() as u64).to_le_bytes());
-    image.extend_from_slice(&5u32.to_le_bytes());
+    image.extend_from_slice(&7u32.to_le_bytes());
     image.extend_from_slice(&code);
     let manifest = manifest(hash(&image));
     let manifest = manifest.to_json().expect("serialize fixture manifest");
@@ -90,7 +90,7 @@ fn manifest(sha256: String) -> NativeManifest {
             segments: vec![SegmentManifest {
                 address: BASE,
                 size: 0x1000,
-                flags: 5,
+                flags: 7,
             }],
         }],
         exports: vec![ExportManifest {
@@ -99,7 +99,24 @@ fn manifest(sha256: String) -> NativeManifest {
             nid: "NID_GUEST".to_owned(),
             address: THREAD,
         }],
-        imports: Vec::new(),
+        imports: vec![
+            ImportPlan {
+                requester: "eboot.bin".to_owned(),
+                slot: BASE + 0x800,
+                nid: "NID_GUEST".to_owned(),
+                library: "libFixture".to_owned(),
+                resolution: ImportResolution::BundledGuest,
+                provider: Some("eboot.bin".to_owned()),
+            },
+            ImportPlan {
+                requester: "eboot.bin".to_owned(),
+                slot: BASE + 0x808,
+                nid: "NID_HOST".to_owned(),
+                library: "libFixture".to_owned(),
+                resolution: ImportResolution::Missing,
+                provider: None,
+            },
+        ],
         patches: vec![PatchManifest {
             module: "eboot.bin".to_owned(),
             address: THREAD + 10,

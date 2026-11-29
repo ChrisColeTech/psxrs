@@ -78,6 +78,84 @@ impl LoadedPackage {
         Ok(table)
     }
 
+    pub fn bind_imports<F>(&mut self, mut host: F) -> Result<usize, RuntimeError>
+    where
+        F: FnMut(&str, &str) -> Result<u64, RuntimeError>,
+    {
+        let imports = self.manifest.imports.clone();
+        for import in &imports {
+            let target = match import.resolution {
+                relinker::ImportResolution::BundledGuest => self
+                    .manifest
+                    .exports
+                    .iter()
+                    .find(|export| {
+                        export.library == import.library
+                            && export.nid == import.nid
+                            && Some(&export.module) == import.provider.as_ref()
+                    })
+                    .map(|export| export.address)
+                    .ok_or_else(|| {
+                        RuntimeError::new(
+                            "import binding",
+                            format!("{}:{}", import.library, import.nid),
+                            "declared bundled provider has no matching export",
+                        )
+                    })?,
+                relinker::ImportResolution::HostLibrary | relinker::ImportResolution::Missing => {
+                    host(&import.library, &import.nid)?
+                }
+            };
+            if target == 0 {
+                return Err(RuntimeError::new(
+                    "import binding",
+                    format!("{}:{}", import.library, import.nid),
+                    "resolved to zero",
+                ));
+            }
+            self.write_import(&import.requester, import.slot, target)?;
+        }
+        Ok(self.manifest.imports.len())
+    }
+
+    fn write_import(
+        &mut self,
+        requester: &str,
+        slot: u64,
+        target: u64,
+    ) -> Result<(), RuntimeError> {
+        let index = self
+            .manifest
+            .modules
+            .iter()
+            .position(|module| module.path == requester)
+            .ok_or_else(|| RuntimeError::new("import binding", requester, "requester absent"))?;
+        let module = self.modules.get_mut(index).ok_or_else(|| {
+            RuntimeError::new("import binding", requester, "requester image absent")
+        })?;
+        let mut written = false;
+        for section in &mut module.sections {
+            let Some(offset) = slot.checked_sub(section.address) else {
+                continue;
+            };
+            if let Some(bytes) = section
+                .bytes
+                .get_mut(offset as usize..offset as usize + size_of::<u64>())
+            {
+                bytes.copy_from_slice(&target.to_le_bytes());
+                written = true;
+            }
+        }
+        if written {
+            return Ok(());
+        }
+        Err(RuntimeError::new(
+            "import binding",
+            format!("{requester}:{slot:#x}"),
+            "slot outside requester image",
+        ))
+    }
+
     pub(crate) fn contains_executable(&self, address: u64) -> bool {
         self.modules
             .iter()

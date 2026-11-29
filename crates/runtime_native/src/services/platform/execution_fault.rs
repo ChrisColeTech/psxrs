@@ -148,6 +148,8 @@ fn trap_name(original: &str) -> Result<String, RuntimeError> {
         value if value.starts_with("0f05") => Ok("syscall".to_owned()),
         value if value.starts_with("0f34") => Ok("sysenter".to_owned()),
         value if value.starts_with("cd") => Ok("int".to_owned()),
+        "cc" => Ok("int3".to_owned()),
+        "f1" => Ok("icebp".to_owned()),
         _ => Err(RuntimeError::new(
             "raw dispatcher",
             original,

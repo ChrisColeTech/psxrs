@@ -8,6 +8,7 @@ mod fault;
 pub mod model;
 mod module_image;
 mod package;
+mod package_patch_validation;
 mod package_validation;
 mod runtime;
 #[cfg(windows)]

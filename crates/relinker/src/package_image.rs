@@ -23,7 +23,7 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
     if input.modules.is_empty() {
         return Err(RelinkError::new("source", 0, "executables", "none present"));
     }
-    let import_plans = imports::plan(&input.modules)?;
+    let mut import_plans = imports::plan(&input.modules)?;
     let mut next = IMAGE_BASE;
     let mut outputs = Vec::with_capacity(input.modules.len());
     let mut patches = Vec::new();
@@ -35,6 +35,7 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
         next = layout::end(&output)?;
         outputs.push(output);
     }
+    imports::relocate_slots(&mut import_plans, &input.modules, &outputs)?;
     let main = outputs
         .iter()
         .find(|module| module.main)

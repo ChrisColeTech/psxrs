@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use crate::layout::LaidOutModule;
 use crate::{ImportPlan, ImportResolution, ModuleInput, RelinkError};
 
 pub fn plan(modules: &[ModuleInput]) -> Result<Vec<ImportPlan>, RelinkError> {
@@ -50,6 +51,41 @@ pub fn plan(modules: &[ModuleInput]) -> Result<Vec<ImportPlan>, RelinkError> {
     Ok(plans)
 }
 
+pub(crate) fn relocate_slots(
+    plans: &mut [ImportPlan],
+    modules: &[ModuleInput],
+    outputs: &[LaidOutModule],
+) -> Result<(), RelinkError> {
+    for plan in plans {
+        let index = modules
+            .iter()
+            .position(|module| module.path == plan.requester)
+            .ok_or_else(|| {
+                RelinkError::new(
+                    &plan.requester,
+                    plan.slot,
+                    "import requester",
+                    "not laid out",
+                )
+            })?;
+        let output = outputs.get(index).ok_or_else(|| {
+            RelinkError::new(&plan.requester, plan.slot, "import layout", "not present")
+        })?;
+        plan.slot = plan
+            .slot
+            .checked_add(output.base - output.original_base)
+            .ok_or_else(|| {
+                RelinkError::new(
+                    &plan.requester,
+                    plan.slot,
+                    "import slot",
+                    "address overflow",
+                )
+            })?;
+    }
+    Ok(())
+}
+
 fn identity(
     module: &ModuleInput,
     symbol: &loader::model::Symbol,
@@ -60,4 +96,51 @@ fn identity(
         .dynamic
         .symbol_identity(symbol)
         .map_err(|reason| RelinkError::new(&module.path, address, "symbol identity", reason))
+}
+
+#[cfg(test)]
+mod tests {
+    use loader::model::{DynamicInfo, ElfImage};
+
+    use super::*;
+
+    #[test]
+    fn relocated_module_slots_use_selected_addresses() {
+        let module = ModuleInput {
+            path: "module.prx".to_owned(),
+            main: false,
+            bytes: Vec::new(),
+            image: ElfImage {
+                file: "module.prx".to_owned(),
+                elf_type: 0,
+                entry: 0,
+                segments: Vec::new(),
+                dynamic: DynamicInfo::default(),
+                eh_frame_roots: Vec::new(),
+                cies: Vec::new(),
+                fdes: Vec::new(),
+            },
+            code_extents: Vec::new(),
+            protected_targets: Vec::new(),
+        };
+        let output = LaidOutModule {
+            path: module.path.clone(),
+            main: false,
+            original_base: 0x1000,
+            base: 0x5000,
+            entry: 0x5000,
+            tls_slot: None,
+            segments: Vec::new(),
+        };
+        let mut plans = vec![ImportPlan {
+            requester: module.path.clone(),
+            slot: 0x1200,
+            nid: "nid".to_owned(),
+            library: "library".to_owned(),
+            resolution: ImportResolution::Missing,
+            provider: None,
+        }];
+        relocate_slots(&mut plans, &[module], &[output]).expect("relocate slots");
+        assert_eq!(plans[0].slot, 0x5200);
+    }
 }
