@@ -2,7 +2,7 @@
 //! 2.10): every 11-bit prefix maps to its code length and symbol; the decoder feeds one to
 //! four outputs round-robin from windows advancing backwards over the same bytes.
 
-use super::bits::shl;
+use super::bits::{shl, shr};
 use crate::constants::kraken;
 
 /// The decode LUT: every 11-bit prefix maps to its code length and symbol.
@@ -110,7 +110,7 @@ pub(crate) fn decode_core(
         let mut index = (src_bits & 0x7FF) as usize;
         let mut n = i32::from(lut.bits2len[index]);
         src_bitpos -= n;
-        src_bits = shl(src_bits, i64::from(n));
+        src_bits = shr(src_bits, i64::from(n));
         out[dst] = lut.bits2sym[index];
         dst += 1;
         src_i += ((7 - src_bitpos) >> 3) as usize;
@@ -136,7 +136,7 @@ pub(crate) fn decode_core(
             out[dst] = lut.bits2sym[index];
             dst += 1;
             src_end_bitpos -= n;
-            src_end_bits = shl(src_end_bits, i64::from(n));
+            src_end_bits = shr(src_end_bits, i64::from(n));
             src_end = src_end.wrapping_sub(((7 - src_end_bitpos) >> 3) as usize);
             src_end_bitpos &= 7;
             if dst < out_end {
@@ -145,7 +145,7 @@ pub(crate) fn decode_core(
                 out[dst] = lut.bits2sym[index];
                 dst += 1;
                 src_mid_bitpos -= n;
-                src_mid_bits = shl(src_mid_bits, i64::from(n));
+                src_mid_bits = shr(src_mid_bits, i64::from(n));
                 src_mid += ((7 - src_mid_bitpos) >> 3) as usize;
                 src_mid_bitpos &= 7;
             }

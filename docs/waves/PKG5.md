@@ -108,7 +108,8 @@ New in `crates/package/src`: `constants/fih.rs`, `constants/naps.rs`, `constants
 `formats/mod.rs`, `services/mod.rs`, `constants/mod.rs`, `model/mod.rs`, `Cargo.toml` (+serde_json)
 updated. New in `crates/build/src`: `services` dispatch through `psxrs_package::services::probe`;
 `cli/info.rs`, `cli/list.rs` switched to it. New tests: `crates/package/tests/` fih, naps,
-pfs_outer, inner, kraken, selfelf, param_json, pkg5 (synthetic mini-package), dump_ps5 (opt-in);
+pfs_outer, inner, kraken, selfelf, param_json, pkg5 plus `pkg5_support/` (synthetic mini-package),
+dump_ps5 (opt-in);
 `crates/build/tests/cli_tests.rs` gains a PS5 case. Docs: this file.
 
 Out of scope: tANS/RLE/recursive Kraken, parallel decode, read-in-place VFS (W-KRAKEN), extraction
@@ -116,7 +117,8 @@ verbs, updates/DLC, folder `info` (W-P1 owns the unified probe), PS4 crypto (mer
 
 ## Verification lines
 
-1. `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` — green;
+1. `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` — green on
+   2026-11-29;
    default run seconds-fast (synthetic fixtures only; the kraken fixtures are round-trips through
    the test-only encoder).
 2. Unit tests: FIH fields + retail refusal + bare-CNT refusal; CNT-in-pkg positional reads;
@@ -126,12 +128,24 @@ verbs, updates/DLC, folder `info` (W-P1 owns the unified probe), PS4 crypto (mer
    name, one/two-chunk framing; SELF unwrap on a synthetic blocked SELF (+ encrypted refusal);
    param.json fields.
 3. Real-dump test (opt-in): `PSXRS_DUMP_PS5` names the pkg, `PSXRS_DUMP_PS5_FOLDER` the folder;
-   `cargo test -p psxrs-package --release --test dump_ps5_tests -- --ignored` asserts info fields,
-   the file list vs the folder tree, SHA-256 equality of every counterpart under 16 MiB plus
-   `eboot.bin`, and prints the decode throughput. Also runs (and passes, reporting) without the
-   variables.
-4. The real CLI: `target\release\psxrs-build.exe info "<pkg>"` and `... list "<pkg>"` — outputs and
-   exit codes recorded verbatim in the report.
+   `cargo test -p psxrs-package --release --test dump_ps5_tests -- --nocapture` passed. It listed 186
+   inner files and verified 107 counterparts under 16 MiB plus `eboot.bin`: 281.6 MiB decoded in
+   3.37s, 83.6 MB/s per thread. `eboot.bin` was 195,555,354 SELF bytes and unwrapped byte-equal to
+   the 195,234,072-byte `source\eboot.bin`; ELF SHA-256
+   `b7127e0e71ee99ee9b12367d9bfb2e4f0d8b366d7d718b22eaddcf091dfea65a`. The default run also passes
+   immediately when the variables are absent.
+4. `cargo build --release` and the real CLI passed with exit code 0. `info` printed:
+
+   ```text
+   console: PS5
+   title id: PPSA38500
+   title: Grand Theft Auto VI
+   version: 01.002.001
+   content id: EP1004-PPSA38500_00-GRANDTHEFTAUTO00
+   ```
+
+   `list` printed all 186 paths, beginning with `data/ttdb/graphics/ttdb_graphics.ttpf` and ending
+   with `textures_concat.rpf`.
 5. Style check green: every new file within 200/250 wrapped at 100 columns (kraken split per
    docs/02 §12.4); `show` still refuses (its slice is later); no console names in `build`.
 

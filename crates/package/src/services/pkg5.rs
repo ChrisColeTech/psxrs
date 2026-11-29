@@ -59,7 +59,13 @@ impl Pkg5 {
             "naps_pkg_layout.dat",
         )?
         .ok_or_else(|| Error::new(&name, 0, "naps_pkg_layout.dat", Reason::NotASource))?;
-        let image = open_inner(&mut handle, &name, &naps_map, &image_map)?;
+        let image = open_inner(
+            &mut handle,
+            &name,
+            fih_header.pfs_offset,
+            &naps_map,
+            &image_map,
+        )?;
         drop(handle);
 
         let mut opened = Self {
@@ -134,11 +140,13 @@ impl Pkg5 {
     }
 }
 
-/// The final open step: reads `naps_pkg_layout.dat` and resolves the inner image over it.
-/// Exactly one CblockInfo placement must cover the mount size exactly.
+/// The final open step: reads `naps_pkg_layout.dat` (base is the PFS segment's offset) and
+/// resolves the inner image over it. Exactly one CblockInfo placement must cover the mount
+/// size exactly.
 fn open_inner(
     handle: &mut File,
     name: &str,
+    pfs_offset: u64,
     naps_map: &OuterFileMap,
     image_map: &OuterFileMap,
 ) -> Result<InnerImage, Error> {
@@ -150,7 +158,7 @@ fn open_inner(
             Reason::FieldOutOfRange,
         ));
     }
-    let blob = outer_read::read_outer_all(handle, name, 0, naps_map)?;
+    let blob = outer_read::read_outer_all(handle, name, pfs_offset, naps_map)?;
     let layout = naps_format::Layout::parse(&blob)?;
     InnerImage::open(name, &layout, image_map.size)
 }

@@ -28,5 +28,6 @@ pub const CBLOCK_STRIDE: usize = 9;
 /// File-offset kind of the terminal mount-size entry; inside the image it opens a sparse region.
 pub const KIND_MOUNT: u8 = 0x40;
 
-/// `naps_pkg_layout.dat` is a few hundred KiB on real packages; larger is a corrupt layout.
-pub const MAX_LAYOUT_SIZE: u64 = 4 * 1024 * 1024;
+/// `naps_pkg_layout.dat` reaches tens of MiB on real packages (outer digests dominate); larger
+/// is a corrupt layout.
+pub const MAX_LAYOUT_SIZE: u64 = 1 << 30;

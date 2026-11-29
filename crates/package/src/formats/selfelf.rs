@@ -94,9 +94,9 @@ pub fn unwrap(file: &str, self_bytes: &[u8]) -> Result<Vec<u8>, Error> {
         .ok_or_else(|| Error::new(file, elf_off as u64, "program headers", Reason::Truncated))?;
     let phdrs: Vec<Phdr> = (0..phnum)
         .map(|i| Phdr {
-            kind: u32_le(headers, i * PHDR_SIZE),
-            offset: u64_le(headers, i * PHDR_SIZE + 8),
-            filesz: u64_le(headers, i * PHDR_SIZE + 32),
+            kind: u32_le(headers, phoff as usize + i * PHDR_SIZE),
+            offset: u64_le(headers, phoff as usize + i * PHDR_SIZE + 8),
+            filesz: u64_le(headers, phoff as usize + i * PHDR_SIZE + 32),
         })
         .collect();
     // Segments keep their ELF offsets, so the output stays about the SELF's size; anything far
@@ -105,7 +105,7 @@ pub fn unwrap(file: &str, self_bytes: &[u8]) -> Result<Vec<u8>, Error> {
         .saturating_mul(2)
         .saturating_add(1 << 20);
     let mut out_len = headers_end as u64;
-    for (index, phdr) in phdrs.iter().enumerate() {
+    for phdr in &phdrs {
         let end = phdr
             .offset
             .checked_add(phdr.filesz)
@@ -119,7 +119,6 @@ pub fn unwrap(file: &str, self_bytes: &[u8]) -> Result<Vec<u8>, Error> {
                 )
             })?;
         out_len = out_len.max(end);
-        let _ = index;
     }
     let mut out = vec![0u8; out_len as usize];
     out[..headers_end].copy_from_slice(headers);
