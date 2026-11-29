@@ -9,12 +9,20 @@ pub(crate) fn decode(body: &[u8], output: &mut [u8], depth: usize) -> R<()> {
     if depth >= kraken::MAX_RECURSION || body.len() < 6 {
         return Err(Status::Malformed);
     }
+    if body[0] & 0x80 != 0 {
+        if body[0] & 0x3F == 0 {
+            let (used, decoded) = entropy::decode_bytes_depth(&body[1..], output.len(), depth + 1)?;
+            if used + 1 != body.len() || decoded.len() != output.len() {
+                return Err(Status::Malformed);
+            }
+            output.copy_from_slice(&decoded);
+            return Ok(());
+        }
+        return Err(Status::UnsupportedEntropy(kraken::ENTROPY_RECURSIVE));
+    }
     let count = usize::from(body[0] & 0x7F);
     if count < 2 {
         return Err(Status::Malformed);
-    }
-    if body[0] & 0x80 != 0 {
-        return Err(Status::UnsupportedEntropy(kraken::ENTROPY_RECURSIVE));
     }
     let (mut source, mut target) = (1usize, 0usize);
     for _ in 0..count {

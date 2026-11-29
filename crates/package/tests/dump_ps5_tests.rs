@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use psxrs_package::formats::selfelf;
-use psxrs_package::services::Pkg5;
+use psxrs_package::services::{Pkg5, Pkg5Vfs};
 use sha2::{Digest, Sha256};
 
-const SMALL_FILE_LIMIT: u64 = 16 * 1024 * 1024;
+const SMALL_FILE_LIMIT: u64 = 256 * 1024 * 1024;
 
 fn dumps() -> Option<(String, String)> {
     let pkg = std::env::var("PSXRS_DUMP_PS5")
@@ -63,6 +63,7 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
     };
 
     let package = Pkg5::open(Path::new(&pkg)).expect("the package opens");
+    let vfs = Pkg5Vfs::open(Path::new(&pkg)).expect("the package VFS opens");
     let game = package.game();
     assert_eq!(game.console, psxrs_package::Console::Ps5);
     assert_eq!(game.title_id, "PPSA38500");
@@ -94,7 +95,7 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
         println!("  {:>12}  {}", file.size, file.path);
     }
 
-    // The hash subset: every folder counterpart under 16 MiB, plus eboot.bin at any size.
+    // Every folder counterpart below the wave's 256 MiB ceiling, plus eboot.bin separately.
     let oracle = folder_map(Path::new(&folder)).expect("the folder walks");
     for file in files {
         assert!(
@@ -107,7 +108,12 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
     let started = Instant::now();
     let mut decoded = 0u64;
     let mut checked = 0usize;
+    let mut unchecked_bytes = 0u64;
+    let mut unchecked_files = 0usize;
     for file in files {
+        if file.path == "eboot.bin" {
+            continue;
+        }
         let chosen = if file.size <= SMALL_FILE_LIMIT {
             oracle.get(&file.path).map(|path| (path, false))
         } else {
@@ -120,9 +126,11 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
                 .map(|path| (path, true))
         });
         let Some((counterpart, unwrap)) = chosen else {
+            unchecked_bytes += file.size;
+            unchecked_files += 1;
             continue;
         };
-        let bytes = package.read(&file.path).expect("reads");
+        let bytes = vfs.read_file(&file.path).expect("VFS reads");
         assert_eq!(bytes.len() as u64, file.size, "{}", file.path);
         let elf = if unwrap && selfelf::is_self(&bytes) {
             let unwrapped = selfelf::unwrap(&file.path, &bytes).expect("unwraps");
@@ -149,7 +157,7 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
         checked += 1;
     }
     // eboot.bin specifically, at its full size.
-    let eboot = package.read("eboot.bin").expect("eboot.bin reads");
+    let eboot = vfs.read_file("eboot.bin").expect("VFS eboot.bin reads");
     let eboot_elf = selfelf::unwrap("eboot.bin", &eboot).expect("eboot.bin unwraps");
     let expected = std::fs::read(oracle.get("source/eboot.bin").expect("source eboot"))
         .expect("the folder eboot reads");
@@ -166,11 +174,28 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
         eboot_elf.len()
     );
     decoded += eboot.len() as u64;
-    let elapsed = started.elapsed().as_secs_f64().max(0.001);
+    let crossed = files
+        .iter()
+        .filter(|file| file.size > 2 * 256 * 1024)
+        .find_map(|file| oracle.get(&file.path).map(|path| (file, path)))
+        .expect("a raw real file crosses an inner block boundary");
+    let boundary = 256 * 1024 - (crossed.0.logical as usize % (256 * 1024));
+    let got = vfs
+        .read_range(&crossed.0.path, boundary as u64 - 16, 32)
+        .expect("real cross-block VFS range");
+    let expected = std::fs::read(crossed.1).expect("range oracle reads");
+    assert_eq!(got, expected[boundary - 16..boundary + 16]);
     println!(
-        "hash subset: {checked} files + eboot.bin verified, {:.1} MiB decoded in {elapsed:.2}s = {:.1} MB/s per thread",
+        "real VFS range crossed a block boundary in {}",
+        crossed.0.path
+    );
+    let elapsed = started.elapsed().as_secs_f64().max(0.001);
+    let aggregate = decoded as f64 / elapsed / (1024.0 * 1024.0);
+    println!(
+        "hash subset: {checked} files + eboot.bin verified, {:.1} MiB in {elapsed:.2}s; workers {}, aggregate {aggregate:.1} MiB/s, {:.1} MiB/s/thread; unverified {unchecked_files} files, {unchecked_bytes} bytes",
         decoded as f64 / (1024.0 * 1024.0),
-        decoded as f64 / elapsed / (1024.0 * 1024.0),
+        vfs.worker_count(),
+        aggregate / vfs.worker_count() as f64,
     );
 }
 

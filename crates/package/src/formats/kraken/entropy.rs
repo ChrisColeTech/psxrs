@@ -1,6 +1,5 @@
 //! The entropy-array framing (docs/02 section 2.10): one header byte's codec field selects raw
-//! bytes, Huffman entropy, or an entropy codec this build refuses by name. Returns the bytes
-//! consumed and the decoded bytes.
+//! bytes, tANS, Huffman, RLE, or bounded recursive arrays. Returns bytes consumed and decoded.
 
 use super::huffman;
 use super::{R, Status};

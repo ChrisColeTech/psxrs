@@ -1,8 +1,7 @@
 //! Kraken (Oodle newLZ) decoding for the header-stripped blocks of a PS5 inner image
 //! (docs/02 section 2.10). A 256 KiB block is one or two 128 KiB chunks without Oodle block
 //! headers; the NAPS record supplies the codec flags and the first chunk's stored length.
-//! Entropy this build reads: raw (memcpy) and Huffman two-/four-way. tANS, RLE and recursive
-//! entropy are reported as unsupported by name, never guessed (they arrive in W-KRAKEN).
+//! Entropy this build reads: raw, tANS, Huffman two-/four-way, RLE, and bounded recursive arrays.
 
 pub(crate) mod bits;
 pub mod census;

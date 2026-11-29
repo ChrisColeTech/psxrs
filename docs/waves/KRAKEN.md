@@ -96,6 +96,12 @@ value is a named error carrying package path, physical offset, and field until i
 7. The heavy run records total MiB, wall time, bounded worker count, aggregate MiB/s, and MiB/s per
    thread against the 55 MB/s/thread reference. Only one heavy run executes at a time.
 
+The completed opt-in VFS/hash run verified 123 files below 256 MiB plus `eboot.bin`: 2,180.5 MiB
+in 71.34 seconds with 16 workers, 30.6 MiB/s aggregate and 1.9 MiB/s/thread. A package range read
+crossed an inner block boundary in `data/ttdb/graphics/ttdb_graphics.ttpf`. The remaining 62 files
+total 578,278,740,160 bytes and were not hash-verified; complete package/folder equality is not
+claimed by this wave.
+
 ## Risks
 
 - Census must distinguish nested entropy arrays without trusting their declared sizes. A block that

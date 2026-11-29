@@ -107,6 +107,12 @@ fn recursive_arrays_concatenate_nested_outputs() {
     decode_block(&payload, 0, 0, &mut dst).expect("recursive");
     assert_eq!(&dst[..10], &[0x11; 10]);
     assert_eq!(&dst[10..], &[0x22; 10]);
+
+    let mut plain = vec![0x80];
+    plain.extend(coded(kraken::ENTROPY_RLE as u8, &[0x33], 20));
+    let payload = coded(kraken::ENTROPY_RECURSIVE as u8, &plain, 20);
+    decode_block(&payload, 0, 0, &mut dst).expect("plain multi-array recursive");
+    assert_eq!(dst, vec![0x33; 20]);
 }
 
 #[test]
