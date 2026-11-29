@@ -47,11 +47,10 @@ fn jump_table_requires_a_bound_and_reads_exact_targets() {
 }
 
 #[test]
-fn unsupported_and_dispatch_fail_by_name_and_exact_address() {
+fn simd_is_lowered_and_dispatch_still_fails_at_exact_address() {
     let simd = decode_function("simd", &[0x0f, 0x58, 0xc1], 0x3000, 0x3003).unwrap();
     let c = &emit_chunks(&[simd], &EmitOptions::default()).unwrap()[0].c;
-    assert!(c.contains("unsupported_addps"), "{c}");
-    assert!(c.contains("lx_unsupported(c,0x3000ull,1)"), "{c}");
+    assert!(c.contains("lx_add_ps128(c,0,0,0,1,0,0)"), "{c}");
 
     let one = decode_function("one", &[0xc3], 0x3001, 0x3002).unwrap();
     let table = emit_function_table(&[one]);
@@ -60,7 +59,40 @@ fn unsupported_and_dispatch_fail_by_name_and_exact_address() {
 }
 
 #[test]
-fn rex_excludes_high_bytes_and_x87_is_named_for_l2() {
+fn vex_width_and_upper_lane_rules_are_explicit() {
+    let ymm = decode_function("ymm", &[0xc5, 0xf4, 0x58, 0xc2], 0x6000, 0x6004).unwrap();
+    let c = &emit_chunks(&[ymm], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("lx_add_ps256(c,0,1,0,2,0,0)"), "{c}");
+
+    let xmm = decode_function("xmm", &[0xc5, 0xf0, 0x58, 0xc2], 0x6010, 0x6014).unwrap();
+    let c = &emit_chunks(&[xmm], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("lx_add_ps128(c,0,1,0,2,0,1)"), "{c}");
+}
+
+#[test]
+fn portable_header_has_wasm_aliasing_and_mxcsr_paths() {
+    let header = translator::runtime_header();
+    assert!(header.contains("defined(__wasm_simd128__)"));
+    assert!(header.contains("wasm_v128_load"));
+    assert!(header.contains("wasm_f32x4_add"));
+    assert!(header.contains("LX_DEFINE_BIN(add,ps"));
+    assert!(header.contains("base<n;base+=16"));
+    assert!(header.contains("for(int h=0;h<2;h++)"));
+    assert!(header.contains("memcpy(v,c->ymm[r].bytes,n)"));
+    assert!(header.contains("c->mxcsr&64"));
+    assert!(header.contains("c->mxcsr&0x8000"));
+}
+
+#[test]
+fn mmx_aliases_x87_and_emms_restores_empty_tags() {
+    let function = decode_function("mmx", &[0x0f, 0xfc, 0xc1, 0x0f, 0x77], 0x6100, 0x6105).unwrap();
+    let c = &emit_chunks(&[function], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("lx_vec_int(c,0,16,16,0,17,0,8,1,0)"), "{c}");
+    assert!(c.contains("lx_emms(c)"), "{c}");
+}
+
+#[test]
+fn rex_excludes_high_bytes_and_x87_constant_is_lowered() {
     // Without REX this is AH; with REX it is SPL. iced-x86 enforces the encoding restriction.
     let rex = decode_function("rex", &[0x40, 0xb4, 0x12], 0x4000, 0x4003).unwrap();
     let c = &emit_chunks(&[rex], &EmitOptions::default()).unwrap()[0].c;
@@ -69,6 +101,5 @@ fn rex_excludes_high_bytes_and_x87_is_named_for_l2() {
 
     let x87 = decode_function("x87", &[0xd9, 0xe8], 0x5000, 0x5002).unwrap();
     let c = &emit_chunks(&[x87], &EmitOptions::default()).unwrap()[0].c;
-    assert!(c.contains("unsupported_fld1"), "{c}");
-    assert!(c.contains("lx_unsupported(c,0x5000ull,2)"), "{c}");
+    assert!(c.contains("lx_x87_push(c,1.0L)"), "{c}");
 }

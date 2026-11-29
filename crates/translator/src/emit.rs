@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::c_header::HEADER;
+use crate::emit_class::{needs_fma, needs_fp};
 use crate::emit_flow::{direct_call, indirect, jump, sync_state};
 use crate::lower::{Lowered, lower};
 use crate::{DecodedFunction, JumpTable, TranslateError, recognize_jump_tables};
@@ -72,8 +73,19 @@ pub fn emit_function_table(functions: &[DecodedFunction]) -> String {
     out
 }
 
-pub fn runtime_header() -> &'static str {
-    HEADER
+pub fn runtime_header() -> String {
+    format!(
+        "{HEADER}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        crate::c_simd::SIMD_HEADER,
+        crate::c_fp_fast::FP_FAST_HEADER,
+        crate::c_permute::PERMUTE_HEADER,
+        crate::c_convert::CONVERT_HEADER,
+        crate::c_fma_fast::FMA_FAST_HEADER,
+        crate::c_integer_ext::INTEGER_EXT_HEADER,
+        crate::c_lane_ext::LANE_EXT_HEADER,
+        crate::c_remaining::REMAINING_HEADER,
+        crate::c_x87::X87_HEADER
+    )
 }
 
 fn emit_function(
@@ -91,7 +103,12 @@ fn emit_function(
             .flat_map(|table| table.targets.iter().copied())
             .filter(|target| function.start <= *target && *target < function.end),
     );
-    let mut out = format!("void f_{:x}(Cpu *c) {{\n", function.start);
+    let attribute = if function.instructions.iter().any(needs_fma) {
+        "LX_FMA_FUNCTION "
+    } else {
+        ""
+    };
+    let mut out = format!("{attribute}void f_{:x}(Cpu *c) {{\n", function.start);
     out.push_str("uint64_t ");
     out.push_str(
         &(0..16)
@@ -99,7 +116,17 @@ fn emit_function(
             .collect::<Vec<_>>()
             .join(","),
     );
-    out.push_str("; LazyFlags F={.old=c->rflags,.width=64,.defined=0};\n");
+    out.push_str("; LazyFlags F={.old=c->rflags,.width=64,.defined=0};");
+    let has_fp = function.instructions.iter().any(needs_fp);
+    out.push_str(&format!(
+        "const int LX_HAS_FP={};uint32_t LX_MXCSR={};\n",
+        has_fp as u8,
+        if has_fp {
+            "lx_mxcsr_enter(c)"
+        } else {
+            "UINT32_MAX"
+        }
+    ));
     for instruction in &function.instructions {
         if labels.contains(&instruction.ip()) {
             out.push_str(&format!("L_{:x}:;\n", instruction.ip()));
