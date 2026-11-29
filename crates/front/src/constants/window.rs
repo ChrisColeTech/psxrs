@@ -1,0 +1,9 @@
+pub const CLASS_NAME: &str = "psxrs_window";
+pub const TITLE_SUFFIX: &str = " - psxrs";
+pub const CONFIG_FILE: &str = "psxrs.ini";
+pub const LOG_FILE: &str = "run.log";
+pub const LOG_STARTED: &str = "psxrs shell started";
+pub const LOG_CLOSED: &str = "psxrs shell closed";
+pub const NO_DATA_DIR: &str = "source has no data/output directory";
+pub const INVALID_ICON: &str = "icon0.png is not a supported RGBA/RGB PNG";
+pub const WINDOW_ERROR: &str = "Win32 window operation failed";

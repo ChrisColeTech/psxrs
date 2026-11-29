@@ -26,33 +26,50 @@ fn unknown_verb_names_itself_and_exits_bad_arguments() {
 }
 
 #[test]
-fn verbs_that_have_not_landed_refuse_by_name() {
-    for verb in ["show", "contract"] {
-        let mut command = binary();
-        command.arg(verb);
-        if verb == "show" {
-            command.arg("some-source");
-        }
-        let output = command.output().expect("spawn psxrs-build");
-        assert_eq!(
-            output.status.code(),
-            Some(1),
-            "verb {verb} fails with exit 1"
-        );
-        let stderr = String::from_utf8(output.stderr).expect("stderr is utf-8");
-        assert!(
-            stderr.contains("not in this build yet"),
-            "verb {verb} says why"
-        );
+fn contract_that_has_not_landed_refuses_by_name() {
+    let output = binary().arg("contract").output().expect("spawn");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).expect("stderr is utf-8");
+    assert!(stderr.contains("not in this build yet"));
+}
+
+#[test]
+fn source_verbs_without_a_source_are_bad_invocations() {
+    for verb in ["info", "list", "show"] {
+        let output = binary().args([verb]).output().expect("spawn psxrs-build");
+        assert_eq!(output.status.code(), Some(2));
     }
 }
 
 #[test]
-fn info_and_list_without_a_source_are_bad_invocations() {
-    for verb in ["info", "list"] {
-        let output = binary().args([verb]).output().expect("spawn psxrs-build");
-        assert_eq!(output.status.code(), Some(2));
-    }
+fn show_names_a_missing_source_and_exits_failed_without_opening_a_window() {
+    let missing = std::env::temp_dir().join("psxrs-no-such-show-source.pkg");
+    let output = binary().arg("show").arg(&missing).output().expect("spawn");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).expect("stderr is utf-8");
+    assert!(stderr.contains(&missing.display().to_string()), "{stderr}");
+}
+
+#[test]
+fn info_process_probes_a_dump_layout_folder() {
+    let root = std::env::temp_dir().join(format!("psxrs-cli-folder-{}", std::process::id()));
+    let sys = root.join("sce_sys");
+    std::fs::create_dir_all(root.join("app0")).expect("app0");
+    std::fs::create_dir_all(root.join("source")).expect("source");
+    std::fs::create_dir_all(&sys).expect("sce_sys");
+    std::fs::write(root.join("source/eboot.bin"), b"self").expect("eboot");
+    std::fs::write(sys.join("icon0.png"), b"png").expect("icon");
+    std::fs::write(
+        sys.join("param.json"),
+        br#"{"titleId":"PPSA00001","contentId":"UP0000-PPSA00001_00-0000000000000000","contentVersion":"01.000.000","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Test Game"}}}"#,
+    )
+    .expect("param");
+    let output = binary().arg("info").arg(&root).output().expect("spawn");
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout).expect("stdout");
+    assert!(stdout.contains("title id: PPSA00001"), "{stdout}");
+    assert!(stdout.contains("title: Test Game"), "{stdout}");
+    std::fs::remove_dir_all(root).expect("remove");
 }
 
 #[test]

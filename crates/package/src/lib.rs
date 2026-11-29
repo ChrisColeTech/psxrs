@@ -13,3 +13,4 @@ pub mod model;
 pub mod services;
 
 pub use model::{Console, Error, Game, SourceKind};
+pub use services::probe;

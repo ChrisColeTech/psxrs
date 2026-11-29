@@ -2,6 +2,7 @@
 
 mod info;
 mod list;
+mod show;
 
 use crate::constants::{out, words};
 
@@ -20,6 +21,7 @@ pub fn run(arguments: &[String]) -> i32 {
             match verb.as_str() {
                 "info" => info::run(&arguments[1]),
                 "list" => list::run(&arguments[1]),
+                "show" => show::run(&arguments[1]),
                 _ => refuse(verb),
             }
         }

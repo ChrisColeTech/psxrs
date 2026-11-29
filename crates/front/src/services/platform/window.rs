@@ -1,0 +1,94 @@
+use std::ptr;
+
+use windows_sys::Win32::Foundation::RECT;
+use windows_sys::Win32::Graphics::Gdi::{COLOR_WINDOW, UpdateWindow};
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AdjustWindowRectEx, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DestroyIcon, ICON_BIG, ICON_SMALL,
+    IDC_ARROW, LoadCursorW, RegisterClassW, SW_SHOW, SendMessageW, ShowWindow, WM_SETICON,
+    WNDCLASSW, WS_OVERLAPPEDWINDOW,
+};
+
+use super::{icon, message_loop};
+use crate::constants::window;
+use crate::model::FrontHost;
+use crate::services::icon::Image;
+
+pub fn run(
+    title: &str,
+    image: &Image,
+    config: psxrs_config::Config,
+    host: &mut dyn FrontHost,
+) -> Result<psxrs_config::Config, String> {
+    let class = wide(window::CLASS_NAME);
+    let title = wide(title);
+    let mut state = message_loop::State {
+        host,
+        image,
+        config,
+        restore: None,
+        error: None,
+    };
+    // SAFETY: class/title are NUL-terminated for the duration of registration and creation; state
+    // remains live until the message loop receives WM_DESTROY.
+    unsafe {
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let instance = GetModuleHandleW(ptr::null());
+        let descriptor = WNDCLASSW {
+            style: CS_HREDRAW | CS_VREDRAW,
+            lpfnWndProc: Some(message_loop::procedure),
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: instance,
+            hIcon: ptr::null_mut(),
+            hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
+            hbrBackground: (COLOR_WINDOW + 1) as _,
+            lpszMenuName: ptr::null(),
+            lpszClassName: class.as_ptr(),
+        };
+        if RegisterClassW(&descriptor) == 0 {
+            return Err(window::WINDOW_ERROR.to_string());
+        }
+        let mut rect = RECT {
+            left: 0,
+            top: 0,
+            right: state.config.width as i32,
+            bottom: state.config.height as i32,
+        };
+        AdjustWindowRectEx(&mut rect, WS_OVERLAPPEDWINDOW, 0, 0);
+        let hwnd = CreateWindowExW(
+            0,
+            class.as_ptr(),
+            title.as_ptr(),
+            WS_OVERLAPPEDWINDOW,
+            i32::MIN,
+            i32::MIN,
+            rect.right - rect.left,
+            rect.bottom - rect.top,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            instance,
+            (&mut state as *mut message_loop::State<'_>).cast(),
+        );
+        if hwnd.is_null() {
+            return Err(window::WINDOW_ERROR.to_string());
+        }
+        let window_icon = icon::create(image)?;
+        SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, window_icon as isize);
+        SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, window_icon as isize);
+        ShowWindow(hwnd, SW_SHOW);
+        UpdateWindow(hwnd);
+        message_loop::initial_fullscreen(hwnd, &mut state);
+        let result = message_loop::run(&mut state);
+        DestroyIcon(window_icon);
+        result?;
+    }
+    Ok(state.config)
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}

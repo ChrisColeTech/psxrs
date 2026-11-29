@@ -3,6 +3,7 @@ pub mod cnt_embedded;
 pub mod dir_records;
 pub mod dirent;
 pub mod fih;
+pub mod folder;
 pub mod inner;
 pub mod inode;
 pub mod kraken;
