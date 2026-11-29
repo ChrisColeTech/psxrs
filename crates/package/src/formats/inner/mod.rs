@@ -23,6 +23,16 @@ pub struct InnerImage {
 }
 
 impl InnerImage {
+    #[cfg(test)]
+    pub(crate) fn test_image(blocks: Vec<UBlock>, mount: u64) -> Self {
+        Self {
+            blocks,
+            file_offsets: Vec::new(),
+            mount,
+            stats: BlockStats::default(),
+        }
+    }
+
     /// Resolves the image over the outer file's size from the NAPS layout. Exactly one
     /// CblockInfo placement must cover the mount size; two that fit are an error, and so is
     /// none.
@@ -95,6 +105,11 @@ impl InnerImage {
     /// The resolved block count.
     pub fn block_count(&self) -> usize {
         self.blocks.len()
+    }
+
+    /// Resolved blocks, exposed read-only for package diagnostics and bounded schedulers.
+    pub fn blocks(&self) -> &[UBlock] {
+        &self.blocks
     }
 
     /// Lists the regular files under uroot: the metadata after the last file boundary is

@@ -5,7 +5,7 @@
 //! were produced by the console's own encoder — the only faithful fixture for it.
 
 use psxrs_package::constants::kraken;
-use psxrs_package::formats::kraken::{Status, decode_block, rice};
+use psxrs_package::formats::kraken::{Status, decode_block, rice, tans};
 
 #[test]
 fn a_stored_block_copies() {
@@ -56,16 +56,63 @@ fn the_generated_rice_table_holds_its_format_facts() {
 }
 
 #[test]
-fn tans_rle_and_recursive_entropy_are_refused_by_name() {
-    for (codec, header) in [
-        (kraken::ENTROPY_TANS, [0x90u8, 0x04, 0x02, 0, 0]),
-        (kraken::ENTROPY_RLE, [0xB0u8, 0x04, 0x02, 0, 0]),
-        (kraken::ENTROPY_RECURSIVE, [0xD0u8, 0x04, 0x02, 0, 0]),
-    ] {
-        let mut dst = vec![0u8; 16];
-        let status = decode_block(&header, 0, 0, &mut dst).expect_err("refused");
-        assert_eq!(status, Status::UnsupportedEntropy(codec), "codec {codec}");
-    }
+fn tans_sparse_table_known_answers() {
+    // L=256; 'a' and 'b' each have weight 128. Five output bytes are the final states.
+    let table = [0x01, 0x0C, 0x30, 0x0C, 0x40];
+    let mut body = table.to_vec();
+    body.extend([10, 30, 50, 40, 20]);
+    let mut output = [0u8; 5];
+    tans::decode(&body, &mut output).expect("states");
+    assert_eq!(output, [10, 20, 30, 40, 50]);
+
+    let mut round = table.to_vec();
+    round.extend([10, 30, 50, 0x01, 40, 20]);
+    let mut output = [0u8; 6];
+    tans::decode(&round, &mut output).expect("one tANS round");
+    assert_eq!(output, [b'a', 21, 20, 30, 40, 50]);
+    round.push(99);
+    assert_eq!(tans::decode(&round, &mut output), Err(Status::Malformed));
+}
+
+fn coded(codec: u8, body: &[u8], output: usize) -> Vec<u8> {
+    let size = output - 1;
+    let bits = ((size & 0x3FFF) << 18) | body.len();
+    let mut framed = vec![(codec << 4) | (size >> 14) as u8];
+    framed.extend_from_slice(&(bits as u32).to_be_bytes());
+    framed.extend_from_slice(body);
+    framed
+}
+
+#[test]
+fn rle_one_byte_body_fills_exact_output() {
+    let payload = coded(kraken::ENTROPY_RLE as u8, &[0xA5], 32);
+    let mut dst = vec![0u8; 32];
+    decode_block(&payload, 0, 0, &mut dst).expect("RLE");
+    assert_eq!(dst, vec![0xA5; 32]);
+    assert_eq!(
+        decode_block(&payload[..payload.len() - 1], 0, 0, &mut dst),
+        Err(Status::Malformed)
+    );
+}
+
+#[test]
+fn recursive_arrays_concatenate_nested_outputs() {
+    let left = coded(kraken::ENTROPY_RLE as u8, &[0x11], 10);
+    let right = coded(kraken::ENTROPY_RLE as u8, &[0x22], 10);
+    let mut body = vec![2];
+    body.extend(left);
+    body.extend(right);
+    let payload = coded(kraken::ENTROPY_RECURSIVE as u8, &body, 20);
+    let mut dst = vec![0u8; 20];
+    decode_block(&payload, 0, 0, &mut dst).expect("recursive");
+    assert_eq!(&dst[..10], &[0x11; 10]);
+    assert_eq!(&dst[10..], &[0x22; 10]);
+
+    let mut plain = vec![0x80];
+    plain.extend(coded(kraken::ENTROPY_RLE as u8, &[0x33], 20));
+    let payload = coded(kraken::ENTROPY_RECURSIVE as u8, &plain, 20);
+    decode_block(&payload, 0, 0, &mut dst).expect("plain multi-array recursive");
+    assert_eq!(dst, vec![0x33; 20]);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! Kraken (Oodle newLZ) block constants (docs/02 section 2.10): the block framing a NAPS record
 //! selects, the entropy codec ids the stream headers carry, and the canonical Huffman prefix
-//! table. Entropy codecs 1, 3 and 5 are not implemented in this build and are refused by name.
+//! table and bounded decoder limits.
 
 /// A Kraken chunk decodes to at most 128 KiB.
 pub const CHUNK_MAX: usize = 0x20000;
@@ -26,20 +26,26 @@ pub const CHUNK1_RESTART: u32 = 0x40;
 /// Entropy codec id: raw bytes (memcpy).
 pub const ENTROPY_RAW: u32 = 0;
 
-/// Entropy codec id: tANS — not implemented in this build, refused by name.
+/// Entropy codec id: tANS.
 pub const ENTROPY_TANS: u32 = 1;
 
 /// Entropy codec id: Huffman, two-way split.
 pub const ENTROPY_HUFFMAN2: u32 = 2;
 
-/// Entropy codec id: RLE — not implemented in this build, refused by name.
+/// Entropy codec id: RLE.
 pub const ENTROPY_RLE: u32 = 3;
 
 /// Entropy codec id: Huffman, four-way split.
 pub const ENTROPY_HUFFMAN4: u32 = 4;
 
-/// Entropy codec id: recursive — not implemented in this build, refused by name.
+/// Entropy codec id: recursive arrays.
 pub const ENTROPY_RECURSIVE: u32 = 5;
+
+/// Maximum nested entropy-array depth accepted from untrusted input.
+pub const MAX_RECURSION: usize = 8;
+
+/// Hard bound on package decode workers, independent of untrusted package fields.
+pub const MAX_WORKERS: usize = 16;
 
 /// The canonical Huffman LUT indexes 11-bit prefixes.
 pub const HUFFMAN_LUT_BITS: u32 = 11;

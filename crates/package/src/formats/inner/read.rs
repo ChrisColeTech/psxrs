@@ -42,7 +42,7 @@ impl InnerImage {
         Ok(())
     }
 
-    fn find_block(&self, logical: u64) -> Option<usize> {
+    pub(crate) fn find_block(&self, logical: u64) -> Option<usize> {
         let at = self
             .blocks
             .partition_point(|block| block.logical + u64::from(block.uncomp) <= logical);

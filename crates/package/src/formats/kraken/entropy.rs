@@ -1,13 +1,24 @@
 //! The entropy-array framing (docs/02 section 2.10): one header byte's codec field selects raw
-//! bytes, Huffman entropy, or an entropy codec this build refuses by name. Returns the bytes
-//! consumed and the decoded bytes.
+//! bytes, tANS, Huffman, RLE, or bounded recursive arrays. Returns bytes consumed and decoded.
 
 use super::huffman;
 use super::{R, Status};
+use super::{recursive, rle, tans};
 use crate::constants::kraken;
 
 /// Decodes one entropy-coded byte array: `(bytes consumed, decoded bytes)`.
 pub(crate) fn decode_bytes(src: &[u8], output_cap: usize) -> R<(usize, Vec<u8>)> {
+    decode_bytes_depth(src, output_cap, 0)
+}
+
+pub(crate) fn decode_bytes_depth(
+    src: &[u8],
+    output_cap: usize,
+    depth: usize,
+) -> R<(usize, Vec<u8>)> {
+    if depth > kraken::MAX_RECURSION {
+        return Err(Status::Malformed);
+    }
     if src.len() < 2 {
         return Err(Status::Malformed);
     }
@@ -26,9 +37,12 @@ pub(crate) fn decode_bytes(src: &[u8], output_cap: usize) -> R<(usize, Vec<u8>)>
                 return Err(Status::Malformed);
             }
         }
-        kraken::ENTROPY_TANS => return Err(Status::UnsupportedEntropy(kraken::ENTROPY_TANS)),
-        kraken::ENTROPY_RLE => return Err(Status::UnsupportedEntropy(kraken::ENTROPY_RLE)),
-        _ => return Err(Status::UnsupportedEntropy(kraken::ENTROPY_RECURSIVE)),
+        kraken::ENTROPY_TANS => tans::decode(&src[sp..sp + src_size], &mut out)?,
+        kraken::ENTROPY_RLE => rle::decode(&src[sp..sp + src_size], &mut out, depth)?,
+        kraken::ENTROPY_RECURSIVE => {
+            recursive::decode(&src[sp..sp + src_size], &mut out, depth)?;
+        }
+        other => return Err(Status::UnsupportedEntropy(other)),
     }
     Ok((sp + src_size, out))
 }
