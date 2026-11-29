@@ -13,6 +13,7 @@ pub struct ModuleInput {
     pub bytes: Vec<u8>,
     pub image: ElfImage,
     pub code_extents: Vec<CodeExtent>,
+    pub protected_targets: Vec<u64>,
 }
 
 #[derive(Clone, Debug)]

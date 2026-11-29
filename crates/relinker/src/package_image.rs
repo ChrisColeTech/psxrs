@@ -53,6 +53,7 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
             original_base: module.original_base,
             selected_base: module.base,
             entry: module.entry,
+            tls_slot: module.tls_slot,
             output: name.clone(),
             sha256: hash(&bytes),
         });
@@ -78,6 +79,44 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
         bytes: manifest_bytes,
     });
     Ok(NativePackage { files, manifest })
+}
+
+/// Builds a synthetic conversion package whose PE executes every native-link boundary.
+pub fn build_trace_fixture(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
+    let mut package = build(input)?;
+    let has_tls = package
+        .manifest
+        .patches
+        .iter()
+        .any(|patch| patch.class == "fs-memory" && patch.action.starts_with("static-"));
+    let has_nid = package
+        .manifest
+        .imports
+        .iter()
+        .any(|import| import.resolution == crate::ImportResolution::BundledGuest);
+    if !has_tls || !has_nid {
+        return Err(RelinkError::new(
+            "synthetic fixture",
+            0,
+            "trace prerequisites",
+            "requires one static FS rewrite and one bundled NID",
+        ));
+    }
+    let executable = crate::fixture_pe::write()?;
+    package.manifest.image_sha256 = hash(&executable);
+    package.files.retain(|file| file.name != "manifest.json");
+    if let Some(file) = package.files.iter_mut().find(|file| file.name == "app.exe") {
+        file.bytes = executable;
+    }
+    let manifest = package
+        .manifest
+        .to_json()
+        .map_err(|error| RelinkError::new("manifest.json", 0, "JSON", error.to_string()))?;
+    package.files.push(OutputFile {
+        name: "manifest.json".to_owned(),
+        bytes: manifest,
+    });
+    Ok(package)
 }
 
 fn encode_module(module: &LaidOutModule) -> Result<Vec<u8>, RelinkError> {

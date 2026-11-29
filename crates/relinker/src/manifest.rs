@@ -21,6 +21,7 @@ pub struct ModuleManifest {
     pub original_base: u64,
     pub selected_base: u64,
     pub entry: u64,
+    pub tls_slot: Option<u64>,
     pub output: String,
     pub sha256: String,
 }

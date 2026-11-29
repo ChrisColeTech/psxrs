@@ -1,12 +1,17 @@
 //! Offline ELF and PRX to PE relinking for the secondary native backend.
 
+mod block;
 pub mod constants;
 mod decode;
 mod error;
+mod fixture_code;
+mod fixture_emit;
+mod fixture_pe;
 mod image;
 mod imports;
 mod input;
 mod layout;
+mod lower;
 mod manifest;
 mod model;
 mod package_image;
@@ -14,16 +19,19 @@ mod pe;
 mod red_zone;
 mod relocation;
 mod rewrite;
+mod rewrite_record;
 mod services;
+mod sse4a;
 
 pub use decode::plan_patches;
 pub use error::RelinkError;
+pub use fixture_pe::write as synthetic_trace_pe;
 pub use image::{CodeExtent, ModuleInput, RelinkInput};
 pub use input::load;
 pub use manifest::{
     FallbackManifest, ImportPlan, ImportResolution, ModuleManifest, NativeManifest, PatchManifest,
 };
 pub use model::{PatchAction, PatchClass, PatchError, PatchRecord};
-pub use package_image::{NativePackage, OutputFile, build};
+pub use package_image::{NativePackage, OutputFile, build, build_trace_fixture};
 pub use red_zone::{RedZoneAdjustment, RedZoneError, RedZonePlan, plan_red_zone};
 pub use services::publish;

@@ -13,3 +13,5 @@ pub const FILE_ALIGNMENT: u32 = 0x200;
 pub const PE_HEADER_OFFSET: usize = 0x80;
 pub const ENTRY_CODE: &[u8] = &[0x31, 0xC0, 0xC3];
 pub const MANIFEST_SCHEMA: u32 = 1;
+pub const TRACE_TEXT: &[u8] =
+    b"fixed-map\ndirect-call\nindirect-call\ntls-thunk\nnid-import\nred-zone\nclzero\nsse4a\n";

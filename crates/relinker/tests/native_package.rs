@@ -28,6 +28,7 @@ fn module(path: &str, main: bool, code: Vec<u8>, symbols: Vec<Symbol>) -> Module
             eh_frame_roots: Vec::new(),
         },
         code_extents: extents,
+        protected_targets: vec![address],
     }
 }
 
@@ -157,10 +158,39 @@ fn standard_tls_module_relocation_is_applied_offline() {
 #[test]
 fn synthetic_pe_starts_and_exits_zero_on_windows() {
     use std::process::Command;
-    let package = relinker::build(&fixture()).expect("build");
-    let path = std::env::temp_dir().join(format!("psxrs-native-{}.exe", std::process::id()));
-    std::fs::write(&path, &package.files[0].bytes).expect("write PE");
-    let status = Command::new(&path).status().expect("start PE");
-    let _ = std::fs::remove_file(path);
-    assert!(status.success());
+    let package = relinker::build_trace_fixture(&fixture()).expect("converted trace fixture");
+    let pe = &package
+        .files
+        .iter()
+        .find(|file| file.name == "app.exe")
+        .expect("fixture PE")
+        .bytes;
+    let retained = std::env::var_os("PSXRS_FIXTURE_PE").map(std::path::PathBuf::from);
+    let path = retained.clone().unwrap_or_else(|| {
+        std::env::temp_dir().join(format!("psxrs-native-{}.exe", std::process::id()))
+    });
+    std::fs::write(&path, pe).expect("write PE");
+    let output = Command::new(&path).output().expect("start PE");
+    assert!(output.status.success(), "status: {:?}", output.status);
+    assert_eq!(output.stdout, relinker::constants::TRACE_TEXT);
+    if let Some(inspector) = std::env::var_os("PSXRS_LLVM_READOBJ") {
+        let inspected = Command::new(inspector)
+            .args(["--file-headers", "--sections", "--coff-imports", "--unwind"])
+            .arg(&path)
+            .output()
+            .expect("inspect PE");
+        assert!(inspected.status.success());
+        let text = String::from_utf8(inspected.stdout).expect("llvm output");
+        for expected in [
+            "IMAGE_FILE_MACHINE_AMD64",
+            ".text",
+            "WriteFile",
+            "RuntimeFunction",
+        ] {
+            assert!(text.contains(expected), "missing {expected}: {text}");
+        }
+    }
+    if retained.is_none() {
+        let _ = std::fs::remove_file(path);
+    }
 }

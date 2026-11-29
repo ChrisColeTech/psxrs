@@ -1,111 +1,140 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use iced_x86::Instruction;
+
 use crate::layout::LaidOutModule;
-use crate::{FallbackManifest, ModuleInput, PatchAction, PatchManifest, RelinkError, plan_patches};
+use crate::{
+    FallbackManifest, ModuleInput, PatchClass, PatchManifest, PatchRecord, RelinkError, block,
+    lower, rewrite_record,
+};
 
 pub fn apply(
     input: &ModuleInput,
     output: &mut LaidOutModule,
 ) -> Result<Vec<PatchManifest>, RelinkError> {
-    let mut planned = Vec::new();
-    for extent in &input.code_extents {
-        let bytes = source_bytes(input, extent.address, extent.size)?;
-        let records = plan_patches(extent.address, bytes).map_err(|error| {
-            RelinkError::new(
-                &input.path,
-                extent.address + error.offset as u64,
-                "code extent",
-                error.to_string(),
-            )
-        })?;
-        planned.extend(records);
+    let instructions = block::decode(input)?;
+    let targets = block::targets(input, &instructions);
+    let records = rewrite_record::collect(input)?;
+    let by_address: BTreeMap<u64, PatchRecord> = records
+        .iter()
+        .cloned()
+        .map(|record| (record.address, record))
+        .collect();
+    let tls_slot = if records
+        .iter()
+        .any(|record| record.class == PatchClass::FsMemory && !rewrite_record::same_length(record))
+    {
+        let address = append(output, &[0; 8])?;
+        output.tls_slot = Some(address);
+        address
+    } else {
+        0
+    };
+    let mut consumed = BTreeSet::new();
+    let mut manifest = Vec::with_capacity(records.len());
+    for record in records {
+        if consumed.contains(&record.address) {
+            continue;
+        }
+        if rewrite_record::same_length(&record) {
+            let replacement = rewrite_record::same_length_bytes(&record);
+            replace(output, record.address, &replacement)?;
+            manifest.push(entry(input, output, &record, &replacement, "static-inline"));
+            continue;
+        }
+        if record.class == PatchClass::RawSystem {
+            let replacement = trap(record.original.len());
+            replace(output, record.address, &replacement)?;
+            manifest.push(entry(
+                input,
+                output,
+                &record,
+                &replacement,
+                "runtime-dispatch",
+            ));
+            continue;
+        }
+        let window = block::window(&input.path, record.address, &instructions, &targets)?;
+        let thunk_ip = executable_end(output)?;
+        let mut body = Vec::new();
+        for instruction in &window {
+            if let Some(site) = by_address.get(&instruction.ip()) {
+                let at = thunk_ip + body.len() as u64;
+                body.extend(lower::emit(
+                    site.class,
+                    instruction,
+                    &input.path,
+                    at,
+                    tls_slot,
+                )?);
+                consumed.insert(site.address);
+            } else {
+                let at = thunk_ip + body.len() as u64;
+                body.extend(block::relocate(*instruction, at, &input.path)?);
+            }
+        }
+        let return_ip = window.last().map_or(record.address, Instruction::next_ip);
+        body.extend_from_slice(&block::near_jump(
+            thunk_ip + body.len() as u64,
+            mapped(output, return_ip),
+            &input.path,
+        )?);
+        append(output, &body)?;
+        let window_size: usize = window.iter().map(Instruction::len).sum();
+        let jump = block::near_jump(mapped(output, window[0].ip()), thunk_ip, &input.path)?;
+        let mut replacement = vec![0x90; window_size];
+        replacement[..jump.len()].copy_from_slice(&jump);
+        replace(output, window[0].ip(), &replacement)?;
+        for instruction in &window {
+            if let Some(site) = by_address.get(&instruction.ip()) {
+                manifest.push(entry(
+                    input,
+                    output,
+                    site,
+                    &replacement,
+                    if window_size == site.original.len() {
+                        "static-thunk"
+                    } else {
+                        "static-block-copy"
+                    },
+                ));
+            }
+        }
     }
-    let mut manifest = Vec::with_capacity(planned.len());
-    for record in planned {
-        let replacement = match record.action {
-            PatchAction::ReplaceWithSameLengthNop => vec![0x90; record.original.len()],
-            PatchAction::RuntimeTrapRequired
-            | PatchAction::BlockCopyRequired
-            | PatchAction::Unsupported => trap(record.original.len()),
-            PatchAction::DirectJump => direct_jump(output, record.address, record.original.len())?,
-        };
-        replace(output, record.address, &replacement)?;
-        manifest.push(PatchManifest {
-            module: input.path.clone(),
-            address: record.address + (output.base - output.original_base),
-            size: replacement.len(),
-            class: record.class.name().to_owned(),
-            action: action_name(record.action).to_owned(),
-            original: hex(&record.original),
-            replacement: hex(&replacement),
-        });
-    }
+    manifest.sort_by_key(|patch| patch.address);
     Ok(manifest)
 }
 
 pub fn fallbacks() -> Vec<FallbackManifest> {
-    vec![
-        FallbackManifest {
-            class: "generated-code".to_owned(),
-            reason: "code created after relinking is outside loader-proven extents".to_owned(),
-            veh_class: "unknown-illegal-instruction".to_owned(),
-        },
-        FallbackManifest {
-            class: "short-static-site".to_owned(),
-            reason: "site cannot contain a five-byte branch without a proven enclosing block"
-                .to_owned(),
-            veh_class: "sse4a-or-amd-only".to_owned(),
-        },
-        FallbackManifest {
-            class: "static-thunk".to_owned(),
-            reason: "R2 must bind the emitted branch target to a native semantic thunk".to_owned(),
-            veh_class: "unknown-illegal-instruction".to_owned(),
-        },
-    ]
+    vec![FallbackManifest {
+        class: "generated-code".to_owned(),
+        reason: "code created after relinking is outside loader-proven extents".to_owned(),
+        veh_class: "unknown-illegal-instruction".to_owned(),
+    }]
 }
 
-fn direct_jump(
-    output: &mut LaidOutModule,
-    guest_address: u64,
-    length: usize,
-) -> Result<Vec<u8>, RelinkError> {
-    let delta = output.base - output.original_base;
-    let site = guest_address + delta;
+fn executable_end(output: &LaidOutModule) -> Result<u64, RelinkError> {
+    output
+        .segments
+        .iter()
+        .find(|segment| segment.flags & loader::constants::PF_X != 0)
+        .map(|segment| segment.mapped_address + segment.bytes.len() as u64)
+        .ok_or_else(|| RelinkError::new(&output.path, 0, "rewrite thunk", "no RX segment"))
+}
+
+fn append(output: &mut LaidOutModule, bytes: &[u8]) -> Result<u64, RelinkError> {
     let segment = output
         .segments
         .iter_mut()
         .find(|segment| segment.flags & loader::constants::PF_X != 0)
-        .ok_or_else(|| RelinkError::new(&output.path, site, "rewrite thunk", "no RX segment"))?;
-    let thunk = segment.mapped_address + segment.bytes.len() as u64;
-    segment.bytes.extend_from_slice(&[0xCC, 0xC3]);
-    let displacement = i64::try_from(thunk)
-        .ok()
-        .and_then(|target| i64::try_from(site + 5).ok().map(|next| target - next))
-        .and_then(|value| i32::try_from(value).ok())
-        .ok_or_else(|| {
-            RelinkError::new(
-                &output.path,
-                site,
-                "rewrite branch",
-                "thunk outside rel32 range",
-            )
-        })?;
-    let mut replacement = vec![0x90; length];
-    replacement[0] = 0xE9;
-    replacement[1..5].copy_from_slice(&displacement.to_le_bytes());
-    Ok(replacement)
+        .ok_or_else(|| RelinkError::new(&output.path, 0, "rewrite thunk", "no RX segment"))?;
+    let address = segment.mapped_address + segment.bytes.len() as u64;
+    segment.bytes.extend_from_slice(bytes);
+    Ok(address)
 }
 
-fn source_bytes(input: &ModuleInput, address: u64, size: usize) -> Result<&[u8], RelinkError> {
-    let size = u64::try_from(size).map_err(|_| {
-        RelinkError::new(&input.path, address, "code extent", "size does not fit u64")
-    })?;
-    loader::formats::address::virtual_bytes(
-        &input.image,
-        &input.bytes,
-        address,
-        size,
-        "code extent",
-    )
-    .map_err(RelinkError::from)
+fn mapped(output: &LaidOutModule, guest: u64) -> u64 {
+    guest + (output.base - output.original_base)
 }
 
 fn replace(
@@ -129,7 +158,7 @@ fn replace(
         &output.path,
         address,
         "rewrite site",
-        "outside mapped PT_LOAD ranges",
+        "outside PT_LOAD",
     ))
 }
 
@@ -143,13 +172,21 @@ fn trap(length: usize) -> Vec<u8> {
     bytes
 }
 
-fn action_name(action: PatchAction) -> &'static str {
-    match action {
-        PatchAction::DirectJump => "runtime-fallback-thunk",
-        PatchAction::BlockCopyRequired => "runtime-fallback-short-site",
-        PatchAction::ReplaceWithSameLengthNop => "same-length-nop",
-        PatchAction::RuntimeTrapRequired => "runtime-fallback-trap",
-        PatchAction::Unsupported => "unsupported",
+fn entry(
+    input: &ModuleInput,
+    output: &LaidOutModule,
+    record: &PatchRecord,
+    replacement: &[u8],
+    action: &str,
+) -> PatchManifest {
+    PatchManifest {
+        module: input.path.clone(),
+        address: mapped(output, record.address),
+        size: record.original.len(),
+        class: record.class.name().to_owned(),
+        action: action.to_owned(),
+        original: hex(&record.original),
+        replacement: hex(replacement),
     }
 }
 

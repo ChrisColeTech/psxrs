@@ -16,6 +16,7 @@ pub struct LaidOutModule {
     pub original_base: u64,
     pub base: u64,
     pub entry: u64,
+    pub tls_slot: Option<u64>,
     pub segments: Vec<SegmentImage>,
 }
 
@@ -77,6 +78,7 @@ pub fn select(module: &ModuleInput, next: u64) -> Result<LaidOutModule, RelinkEr
         original_base,
         base,
         entry,
+        tls_slot: None,
         segments,
     })
 }

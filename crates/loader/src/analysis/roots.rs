@@ -7,6 +7,17 @@ use crate::formats::address;
 use crate::model::ElfImage;
 
 pub fn discover(image: &ElfImage, data: &[u8]) -> Vec<u64> {
+    let mut roots = strong_set(image);
+    add_relocations(image, data, &mut roots);
+    executable(image, roots)
+}
+
+/// Roots backed by function metadata rather than pointers that may address data in an RX segment.
+pub fn strong(image: &ElfImage) -> Vec<u64> {
+    executable(image, strong_set(image))
+}
+
+fn strong_set(image: &ElfImage) -> BTreeSet<u64> {
     let mut roots = BTreeSet::new();
     roots.insert(image.entry);
     roots.extend(image.dynamic.init_roots.iter().copied());
@@ -19,6 +30,10 @@ pub fn discover(image: &ElfImage, data: &[u8]) -> Vec<u64> {
             .filter(|symbol| symbol.kind == STT_FUNC && symbol.section != SHN_UNDEF)
             .map(|symbol| symbol.value),
     );
+    roots
+}
+
+fn add_relocations(image: &ElfImage, data: &[u8], roots: &mut BTreeSet<u64>) {
     for relocation in &image.dynamic.relocations {
         if let Some(symbol) = image.dynamic.symbols.get(relocation.symbol as usize)
             && symbol.section != SHN_UNDEF
@@ -36,6 +51,9 @@ pub fn discover(image: &ElfImage, data: &[u8]) -> Vec<u64> {
             roots.insert(u64::from_le_bytes(value));
         }
     }
+}
+
+fn executable(image: &ElfImage, roots: BTreeSet<u64>) -> Vec<u64> {
     roots
         .into_iter()
         .filter(|address| image.executable_segment(*address).is_some())

@@ -2,7 +2,7 @@ mod support;
 
 use loader::analysis::{cfg, roots};
 use loader::formats;
-use loader::model::PatchCounts;
+use loader::model::{DynamicInfo, ElfImage, PatchCounts, Relocation, Segment};
 
 #[test]
 fn reachable_cfg_and_patch_classes_have_exact_counts() {
@@ -53,6 +53,35 @@ fn unknown_executable_bytes_are_retained() {
     let result = cfg::analyze(&image, &data, &[0x1000]).expect("analysis");
     assert_eq!(result.counts.instructions, 1);
     assert_eq!(result.counts.unknown_executable_bytes, 2);
+}
+
+#[test]
+fn relinker_roots_do_not_promote_relocation_addressed_rx_data() {
+    let image = ElfImage {
+        file: "roots.elf".to_owned(),
+        elf_type: 0xfe10,
+        entry: 0x1000,
+        segments: vec![Segment {
+            kind: loader::constants::PT_LOAD,
+            flags: loader::constants::PF_X,
+            offset: 0,
+            address: 0x1000,
+            file_size: 0x20,
+            memory_size: 0x20,
+        }],
+        dynamic: DynamicInfo {
+            relocations: vec![Relocation {
+                offset: 0x1000,
+                symbol: u32::MAX,
+                kind: 8,
+                addend: Some(0x1010),
+            }],
+            ..DynamicInfo::default()
+        },
+        eh_frame_roots: Vec::new(),
+    };
+    assert!(roots::discover(&image, &[0; 0x20]).contains(&0x1010));
+    assert!(!roots::strong(&image).contains(&0x1010));
 }
 
 #[test]

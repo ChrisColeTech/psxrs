@@ -9,7 +9,7 @@ description = "Offline ELF and PRX to PE relinker for the native backend"
 workspace = true
 
 [dependencies]
-iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "instr_info"] }
+iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "encoder", "block_encoder", "instr_info"] }
 loader = { path = "../loader" }
 package = { path = "../package" }
 serde = { version = "1.0", features = ["derive"] }

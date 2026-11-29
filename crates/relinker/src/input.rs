@@ -9,7 +9,7 @@ pub fn load(source: &Path) -> Result<RelinkInput, RelinkError> {
     let mut modules = Vec::with_capacity(source.files.len());
     for file in source.files {
         let image = loader::formats::parse(&file.path, &file.bytes)?;
-        let roots = loader::analysis::roots::discover(&image, &file.bytes);
+        let roots = loader::analysis::roots::strong(&image);
         let analysis = loader::analysis::cfg::analyze(&image, &file.bytes, &roots)?;
         modules.push(ModuleInput {
             path: file.path,
@@ -21,6 +21,7 @@ pub fn load(source: &Path) -> Result<RelinkInput, RelinkError> {
                 .into_iter()
                 .map(|(address, size)| CodeExtent { address, size })
                 .collect(),
+            protected_targets: roots,
         });
     }
     modules.sort_by(|left, right| (!left.main, &left.path).cmp(&(!right.main, &right.path)));
