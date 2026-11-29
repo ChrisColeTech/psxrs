@@ -6,7 +6,9 @@ with reimplemented system libraries, a Vulkan GPU stack for GNM (PS4) and AGC (P
 driving the result. A clean implementation in Rust: rps5e, AnyPS5, PS4Recomp, shadPS4 and pkg-to-anyps5
 are the references we read; the code here is written new. MIT licensed.
 
-Status: scaffold. Nothing runs a game yet. The plan and its verification lines: `docs/01-PLAN.md`.
+Status: package lane (PS4/PS5), loader/census, both CPU backends (C-lift and run in place) and the
+shader spike merged; W-X4 headless boot is in progress. Nothing runs a game yet. The plan and its
+verification lines: `docs/01-PLAN.md`.
 The study everything here came from: `docs/02-PS4-RECOMP-STUDY.md`.
 
 ## Build

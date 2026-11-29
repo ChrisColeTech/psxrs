@@ -160,3 +160,5 @@ verbs, updates/DLC, folder `info` (W-P1 owns the unified probe), PS4 crypto (mer
 - Real blocks may use entropy this wave refuses (tANS/RLE/recursive); the hash subset would then
   stop with `UnsupportedFeature` naming the block — recorded honestly, and the subset is the
   deliverable's boundary, not a guess.
+
+Lead rerun recorded in ledger: 87.6 MB/s/thread (this doc's own run measured 83.6 MB/s per thread).

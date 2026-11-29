@@ -7,20 +7,20 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
-| W-PKG4 | PS4 fake-package extraction (`info` + `list` on the Senran Kagura dump; retail refused) | `merged` (f4968e0) | docs/waves/PKG4.md; 59 tests; `info`/`list` re-run by the lead on the dump: PS4, CUSA03235, 209 files, eboot SELF magic ok | sfo entries 16 B (measured); eboot.bin 10,461,853 B; 209 inner files |
-| W-PKG5 | PS5 package extraction (FIH, PFS, NAPS, inner image, Kraken memcpy/Huffman, SELF) | `merged` (6ef8b5a) | docs/waves/PKG5.md; full suite re-run by lead; GTA VI pkg-folder oracle passed | 186 files; 107 small files + eboot hash-equal; eboot ELF 195,234,072 B; 87.6 MB/s/thread lead run |
+| W-PKG4 | PS4 fake-package extraction (`info` + `list` on the Senran Kagura dump; retail refused) | `merged` (cf3b195; history rewritten, original SHA f4968e0 orphaned) | docs/waves/PKG4.md; 57 tests at merge (49 package + 7 CLI + 1 style); `info`/`list` re-run by the lead on the dump: PS4, CUSA03235, 209 files, eboot SELF magic ok | sfo entries 16 B (measured); eboot.bin 10,461,853 B; 209 inner files |
+| W-PKG5 | PS5 package extraction (FIH, PFS, NAPS, inner image, Kraken memcpy/Huffman, SELF) | `merged` (e10c22c; history rewritten, original SHA 6ef8b5a orphaned) | docs/waves/PKG5.md; full suite re-run by lead; GTA VI pkg-folder oracle passed | 186 files; 107 small files + eboot hash-equal; eboot ELF 195,234,072 B; 87.6 MB/s/thread lead run |
 | W-P1 | Unified probe; nxrs-parity front and harness (input/control/metrics/capture/help/reports) | `merged` (97dd632) | docs/waves/P1.md; Rust/Python suites rerun; four final sheets/reports read by lead; all on-route, anomaly-free | four shell scenarios, 10/10 steps, exit 0; metrics/input/capture/report parity |
-| W-KRAKEN | Full Kraken (tANS/RLE/recursive), parallel decode, read-in-place VFS | `merged` | docs/waves/KRAKEN.md; full suite + lead benchmark/hash run passed | 2,180.5 MiB hash-equal; 1 worker 95.4 MiB/s vs 16 workers 510.2 MiB/s median; 62 files/578,278,740,160 B unverified |
-| W-NAMES | Remove redundant `psxrs-` library package prefixes; keep product binary name | `merged` | docs/waves/NAMES.md; full Rust/Python/release probes rerun by lead | no stale prefixed library names; `psxrs-build` and `native-probe` retained |
+| W-KRAKEN | Full Kraken (tANS/RLE/recursive), parallel decode, read-in-place VFS | `merged` (b83c6f8) | docs/waves/KRAKEN.md; full suite + lead benchmark/hash run passed | 2,180.5 MiB hash-equal; 1 worker 95.4 MiB/s vs 16 workers 510.2 MiB/s median; 62 files/578,278,740,160 B unverified |
+| W-NAMES | Remove redundant `psxrs-` library package prefixes; keep product binary name | `merged` (efa4b19) | docs/waves/NAMES.md; full Rust/Python/release probes rerun by lead | no stale prefixed library names; `psxrs-build` and `native-probe` retained |
 | W-L1 | lifter integer core | `merged` (6af22e6) | docs/waves/L1.md; full suite + llvm-mingw fixture/benchmark rerun by lead | generated C byte-identical; lead median 0.951 ns/instruction vs native 0.933 (1.019×), synthetic ALU corpus |
 | W-L2 | lifter SIMD/FP + wasm lowering | `merged` (c92571a) | docs/waves/L2.md; full suite/oracle/census/benchmark rerun by lead | lead: 5.85 ns scalar, 8.21 ns SIMD128, 7.06 ns SIMD256; GTA 5,240,155 implemented, 2,708 named crypto-extension gaps |
 | W-L3 | lifter exceptions/setjmp | `merged` (df5b27c) | docs/waves/L3.md; generated guest unwind/setjmp + four-source EH census rerun by lead | Senran 285 LSDA; inFAMOUS 228; GTA 799, package/folder identical |
 | W-R0 | native/run-in-place probes (address, sysv64, TLS, red zone, SIGILL) | `merged` (6c6c5c1) | docs/waves/R0.md; full suite and native-probe rerun by lead | exact PS4/PS5 reservations; ABI 0x4ee; TLS 0xc0de5a17d15ca11e; red-zone overlap removed; VEH lifecycle clean |
-| W-R1 | native relinker (ELF/PRX→PE, AMD lowering, NID imports) | `merged` | docs/waves/R1.md; suite/synthetic PE/LLVM inspection + four real conversions rerun by lead | GTA pkg/folder byte-identical, 302,120,567 B; 132,677 patches; 736 unresolved NIDs; all static AMD/TLS classes lowered |
+| W-R1 | native relinker (ELF/PRX→PE, AMD lowering, NID imports) | `merged` (68d9f41) | docs/waves/R1.md; suite/synthetic PE/LLVM inspection + four real conversions rerun by lead | GTA pkg/folder byte-identical, 302,120,567 B; 132,677 patches; 736 unresolved NIDs; all static AMD/TLS classes lowered |
 | W-R2 | native runtime package execution (synthetic headless main) | `merged` (d5f4c12) | docs/waves/R2.md; full suite + repeat execution/probe rerun by lead | deterministic two-thread trace; zero leaked mappings/handlers/TLS slots |
 | W-R3 | dual-backend build/harness parity | `not started` | — | — |
 | W-X2 | shared loader/census for C-lift and run-in-place backends | `merged` (5589c54) | docs/waves/X2.md; full suite + four real-source census runs rerun by lead | GTA VI pkg/folder identical: 3 executables, 326,535 functions, 32,671,894 instructions; 30–35 s real suite |
-| W-X3 | shader spike (GCN/RDNA slice 1) | `merged` | docs/waves/X3.md; full suite + GPU 1 + validation rerun by lead | RTX 5090 driver 616.92; exact 0..63; lead dispatch 0.510 ms, validation 0.319 ms; no VUIDs |
+| W-X3 | shader spike (GCN/RDNA slice 1) | `merged` (40830c6) | docs/waves/X3.md; full suite + GPU 1 + validation rerun by lead | RTX 5090 driver 616.92; exact 0..63; lead dispatch 0.510 ms, validation 0.319 ms; no VUIDs |
 | W-X4F | shared dual-backend boot foundation | `merged` | docs/waves/X4.md; full Rust/Python/release suite rerun by lead | inFAMOUS native build: 1,012 import records, 28 libraries, 421 unresolved slots; no boot claim |
 | W-X4-LIFT | production generated-C build/cache/link/runner | `briefed` | — | — |
 | W-X4-NATIVE | real native import binding/module/startup runtime | `briefed` | — | — |
@@ -38,3 +38,42 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | Id | Source | What | Status |
 |---|---|---|---|
 | — | — | none yet | — |
+
+## Audit 2026-11-29: discrepancies and gaps
+
+Audit of every merged wave against the repository (agent audit; tests, clippy, fmt and the release
+build were re-run green at `4d2950d`). No claim in the ledger was found false; the corrections below
+reconcile references and counts.
+
+### Discrepancies (resolved)
+
+- Orphaned merge SHAs: the W-PKG4 row named `f4968e0` and W-PKG5 `6ef8b5a`, neither an ancestor of
+  `main`; the true merges are `cf3b195` and `e10c22c` (identical trees; history around them was
+  rewritten). Rows corrected, originals kept in the parenthetical.
+- Missing merge SHAs: W-KRAKEN (`b83c6f8`), W-NAMES (`efa4b19`), W-R1 (`68d9f41`), W-X3 (`40830c6`)
+  were merged without a recorded SHA; rows now carry them.
+- W-PKG4 test count: ledger said "59 tests"; the merge commit `cf3b195` counts 57 `#[test]`
+  (49 package + 7 CLI + 1 style). Corrected.
+- W-R0 evidence: docs/waves/R0.md had no recorded-results section; its numbers existed only in the
+  ledger row. R0.md now carries a "Recorded results" section marked as ledger-sourced.
+
+### Gaps (open)
+
+| Id | Source | What | Status |
+|---|---|---|---|
+| G1 | docs/waves/KRAKEN.md (census: 0 tANS/RLE/recursive blocks in the owned package) | Kraken tANS/RLE/recursive codecs are exercised only by synthetic fixtures; no real-data coverage | open |
+| G2 | docs/waves/KRAKEN.md | 62 files / 578,278,740,160 B of the GTA VI package decoded but not hash-verified | open |
+| G3 | docs/waves/R1.md, docs/waves/X2.md | 736 unresolved NIDs in the GTA VI relink | open; frontier for W-X5 |
+| G4 | docs/waves/L2.md | Web (wasm SIMD128) execution path structurally gated but never run | open; blocked on W-L4 |
+| G5 | docs/waves/P1.md | Physical Sony pad button delivery unproven (real connect event only) | open; verify at W-X8 |
+| G6 | docs/05-LEDGER.md rows vs wave docs | Lead-rerun benchmark numbers not traceable to stored artifacts; wave docs must carry the rerun notes | open; notes added this audit |
+
+Benchmark-number pairs, ledger (lead rerun) vs wave doc, to reconcile when artifacts are stored:
+
+| Wave | Ledger | Wave doc |
+|---|---|---|
+| W-PKG5 | 87.6 MB/s/thread | 83.6 MB/s per thread |
+| W-KRAKEN | 1 worker 95.4 / 16 workers 510.2 MiB/s | 1 worker 96.6 / 16 workers 522.1 MiB/s |
+| W-L1 | 0.951 ns gen vs 0.933 native (1.019×) | 0.961 ns gen vs 0.839 native (1.145×) |
+| W-L2 | 8.21 ns SIMD128, 7.06 ns SIMD256 | 8.151 ns SIMD128, 7.233 ns SIMD256 |
+| W-X3 | dispatch 0.510 ms, validation 0.319 ms | dispatch 0.558 ms; validation run 0.502 ms dispatch |

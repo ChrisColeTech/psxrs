@@ -104,3 +104,6 @@ check, updates/DLC, PS5 Np entries.
   `sce_sys/param.sfo`, `sce_sys/icon0.png` present, counts sane).
 - RSA unpad strictness: a fake package's ciphertexts unpad cleanly under PKCS1 v1.5; a retail one
   does not. Both RSA failures name the package as retail in the error.
+
+Lead rerun recorded in ledger: 57 tests at merge (49 package + 7 CLI + 1 style); the ledger row
+previously said 59 (audit 2026-11-29).

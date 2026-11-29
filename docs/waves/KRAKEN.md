@@ -144,3 +144,6 @@ were not hash-verified; complete package/folder equality is not claimed by this 
   media. An uncached source on slower random-access storage may favor explicit one-worker mode.
 - The references do not provide tANS/RLE implementations. Missing normative facts are a blocker,
   not permission to produce plausible bytes.
+
+Lead rerun recorded in ledger: 1 worker 95.4 MiB/s vs 16 workers 510.2 MiB/s (this doc's medians:
+96.6 and 522.1 MiB/s).
