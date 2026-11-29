@@ -20,7 +20,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-R2 | native runtime and headless boot | `not started` | — | — |
 | W-R3 | dual-backend build/harness parity | `not started` | — | — |
 | W-X2 | shared loader/census for C-lift and run-in-place backends | `merged` (5589c54) | docs/waves/X2.md; full suite + four real-source census runs rerun by lead | GTA VI pkg/folder identical: 3 executables, 326,535 functions, 32,671,894 instructions; 30–35 s real suite |
-| W-X3 | shader spike (GCN slice 1) | `not started` | — | — |
+| W-X3 | shader spike (GCN/RDNA slice 1) | `briefed` | — | — |
 | W-X4 | headless boot (lifted C) | `not started` | — | — |
 | W-X5 | kernel/libc to first flip | `not started` | — | — |
 | W-X6 | PM4 + first frame | `not started` | — | — |
