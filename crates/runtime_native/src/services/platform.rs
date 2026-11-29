@@ -1,6 +1,10 @@
 //! Windows implementation of native backend probes.
 
 mod abi;
+pub(crate) mod execution;
+mod execution_fault;
+mod execution_mapping;
+mod execution_tls;
 mod mapping;
 mod memory;
 mod red_zone;

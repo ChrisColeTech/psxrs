@@ -9,9 +9,11 @@ pub struct NativeManifest {
     pub title_id: String,
     pub image_sha256: String,
     pub modules: Vec<ModuleManifest>,
+    pub exports: Vec<ExportManifest>,
     pub imports: Vec<ImportPlan>,
     pub patches: Vec<PatchManifest>,
     pub fallbacks: Vec<FallbackManifest>,
+    pub runtime: RuntimeHooks,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -24,6 +26,33 @@ pub struct ModuleManifest {
     pub tls_slot: Option<u64>,
     pub output: String,
     pub sha256: String,
+    pub segments: Vec<SegmentManifest>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct RuntimeHooks {
+    pub initializers: Vec<u64>,
+    pub finalizers: Vec<u64>,
+    pub tls_callbacks: Vec<u64>,
+    pub main: u64,
+    pub thread_entry: Option<u64>,
+    pub callback: Option<u64>,
+    pub red_zone_leaf: Option<u64>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct SegmentManifest {
+    pub address: u64,
+    pub size: u64,
+    pub flags: u32,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct ExportManifest {
+    pub module: String,
+    pub library: String,
+    pub nid: String,
+    pub address: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

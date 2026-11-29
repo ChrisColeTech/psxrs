@@ -3,7 +3,8 @@ use sha2::{Digest, Sha256};
 use crate::constants::{IMAGE_BASE, MANIFEST_SCHEMA};
 use crate::layout::{self, LaidOutModule};
 use crate::{
-    ModuleManifest, NativeManifest, RelinkError, RelinkInput, imports, pe, relocation, rewrite,
+    ModuleManifest, NativeManifest, RelinkError, RelinkInput, RuntimeHooks, SegmentManifest,
+    imports, pe, relocation, rewrite,
 };
 
 #[derive(Clone, Debug)]
@@ -56,6 +57,15 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
             tls_slot: module.tls_slot,
             output: name.clone(),
             sha256: hash(&bytes),
+            segments: module
+                .segments
+                .iter()
+                .map(|segment| SegmentManifest {
+                    address: segment.mapped_address,
+                    size: segment.bytes.len() as u64,
+                    flags: segment.flags,
+                })
+                .collect(),
         });
         files.push(OutputFile { name, bytes });
     }
@@ -67,9 +77,14 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
         title_id: input.title_id.clone(),
         image_sha256: hash(&executable),
         modules: module_manifests,
+        exports: crate::manifest_exports::collect(input, &outputs),
         imports: import_plans,
         patches,
         fallbacks: rewrite::fallbacks(),
+        runtime: RuntimeHooks {
+            main: main.entry,
+            ..RuntimeHooks::default()
+        },
     };
     let manifest_bytes = manifest
         .to_json()

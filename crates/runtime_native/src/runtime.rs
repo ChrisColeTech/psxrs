@@ -1,0 +1,139 @@
+use crate::runtime_validation::validate_hooks;
+use crate::{EntryTable, LoadedPackage, RawDispatcher, RuntimeError};
+
+#[derive(Clone, Debug)]
+pub struct SyntheticHooks {
+    pub initializers: Vec<u64>,
+    pub finalizers: Vec<u64>,
+    pub tls_callbacks: Vec<u64>,
+    pub main: u64,
+    pub thread_entry: u64,
+    pub callback: u64,
+    pub red_zone_leaf: u64,
+    pub thread_count: usize,
+    pub stack_size: usize,
+    pub host_library: String,
+    pub host_nid: String,
+    pub raw_trap: String,
+    pub raw_number: u64,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RunMetrics {
+    pub backend: &'static str,
+    pub mappings: usize,
+    pub threads_started: usize,
+    pub callbacks: usize,
+    pub faults: usize,
+    pub leaked_mappings: usize,
+    pub leaked_handlers: usize,
+    pub leaked_tls_slots: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct RunReport {
+    pub exit_status: u64,
+    pub trace: Vec<String>,
+    pub metrics: RunMetrics,
+}
+
+#[derive(Clone)]
+pub struct NativeRuntime {
+    package: LoadedPackage,
+    entries: EntryTable,
+    raw: RawDispatcher,
+}
+
+impl NativeRuntime {
+    pub fn new(package: LoadedPackage) -> Result<Self, RuntimeError> {
+        let entries = package.entries()?;
+        Ok(Self {
+            package,
+            entries,
+            raw: RawDispatcher::default(),
+        })
+    }
+
+    pub fn entries_mut(&mut self) -> &mut EntryTable {
+        &mut self.entries
+    }
+
+    pub fn raw_mut(&mut self) -> &mut RawDispatcher {
+        &mut self.raw
+    }
+
+    pub fn run(&self, hooks: &SyntheticHooks) -> Result<RunReport, RuntimeError> {
+        validate_hooks(&self.package, hooks)?;
+        self.run_platform(hooks)
+    }
+
+    #[cfg(windows)]
+    fn run_platform(&self, hooks: &SyntheticHooks) -> Result<RunReport, RuntimeError> {
+        use crate::services::platform::execution::{Session, counters};
+
+        let (before_mappings, before_handlers, before_tls, before_faults) = counters();
+        let (mut trace, exit_status, callbacks) = {
+            let session = Session::new(&self.package, &self.raw)?;
+            let mut trace = vec!["backend:native".to_owned()];
+            for address in &hooks.initializers {
+                session.call(*address)?;
+                trace.push(format!("init:{address:#x}"));
+            }
+            for address in &hooks.tls_callbacks {
+                session.call(*address)?;
+                trace.push(format!("tls:process-attach:{address:#x}"));
+            }
+            trace.push("main:enter".to_owned());
+            let exit_status = session.call(hooks.main)?;
+            let results = crate::runtime_threads::run_guest_threads(
+                &self.package,
+                &self.entries,
+                hooks,
+                session.tls_slot(),
+            )?;
+            for result in results {
+                trace.extend(result.trace);
+            }
+            trace.push(format!("main:return:{exit_status}"));
+            for address in hooks.tls_callbacks.iter().rev() {
+                session.call(*address)?;
+                trace.push(format!("tls:process-detach:{address:#x}"));
+            }
+            for address in hooks.finalizers.iter().rev() {
+                session.call(*address)?;
+                trace.push(format!("fini:{address:#x}"));
+            }
+            (
+                trace,
+                exit_status,
+                hooks.tls_callbacks.len() * 2
+                    + hooks.thread_count * (hooks.tls_callbacks.len() * 2 + 1),
+            )
+        };
+        let (after_mappings, after_handlers, after_tls, after_faults) = counters();
+        trace.push("cleanup:complete".to_owned());
+        Ok(RunReport {
+            exit_status,
+            trace,
+            metrics: RunMetrics {
+                backend: "native",
+                mappings: self.package.modules.len(),
+                threads_started: hooks.thread_count,
+                callbacks,
+                faults: after_faults.saturating_sub(before_faults),
+                leaked_mappings: after_mappings.saturating_sub(before_mappings),
+                leaked_handlers: after_handlers.saturating_sub(before_handlers),
+                leaked_tls_slots: after_tls.saturating_sub(before_tls),
+            },
+        })
+    }
+
+    #[cfg(not(windows))]
+    fn run_platform(&self, _hooks: &SyntheticHooks) -> Result<RunReport, RuntimeError> {
+        Err(RuntimeError::new(
+            "native execution",
+            std::env::consts::OS,
+            "unsupported host platform",
+        ))
+    }
+}
