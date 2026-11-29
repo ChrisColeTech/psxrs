@@ -106,6 +106,7 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
         );
     }
     let started = Instant::now();
+    let mut read_wall = std::time::Duration::ZERO;
     let mut decoded = 0u64;
     let mut checked = 0usize;
     let mut unchecked_bytes = 0u64;
@@ -130,7 +131,9 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
             unchecked_files += 1;
             continue;
         };
+        let read_started = Instant::now();
         let bytes = vfs.read_file(&file.path).expect("VFS reads");
+        read_wall += read_started.elapsed();
         assert_eq!(bytes.len() as u64, file.size, "{}", file.path);
         let elf = if unwrap && selfelf::is_self(&bytes) {
             let unwrapped = selfelf::unwrap(&file.path, &bytes).expect("unwraps");
@@ -157,7 +160,9 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
         checked += 1;
     }
     // eboot.bin specifically, at its full size.
+    let read_started = Instant::now();
     let eboot = vfs.read_file("eboot.bin").expect("VFS eboot.bin reads");
+    read_wall += read_started.elapsed();
     let eboot_elf = selfelf::unwrap("eboot.bin", &eboot).expect("eboot.bin unwraps");
     let expected = std::fs::read(oracle.get("source/eboot.bin").expect("source eboot"))
         .expect("the folder eboot reads");
@@ -190,9 +195,10 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
         crossed.0.path
     );
     let elapsed = started.elapsed().as_secs_f64().max(0.001);
-    let aggregate = decoded as f64 / elapsed / (1024.0 * 1024.0);
+    let read_secs = read_wall.as_secs_f64().max(0.001);
+    let aggregate = decoded as f64 / read_secs / (1024.0 * 1024.0);
     println!(
-        "hash subset: {checked} files + eboot.bin verified, {:.1} MiB in {elapsed:.2}s; workers {}, aggregate {aggregate:.1} MiB/s, {:.1} MiB/s/thread; unverified {unchecked_files} files, {unchecked_bytes} bytes",
+        "hash subset: {checked} files + eboot.bin verified, {:.1} MiB; package reads {read_secs:.2}s, full oracle verification {elapsed:.2}s; workers {}, aggregate {aggregate:.1} MiB/s, {:.1} MiB/s/thread; unverified {unchecked_files} files, {unchecked_bytes} bytes",
         decoded as f64 / (1024.0 * 1024.0),
         vfs.worker_count(),
         aggregate / vfs.worker_count() as f64,

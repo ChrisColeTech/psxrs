@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use psxrs_package::constants::{fih, magic, naps, pfs};
+use psxrs_package::constants::{fih, kraken, magic, naps, pfs};
 use psxrs_package::services::{Pkg5, Pkg5Vfs};
 
 mod pkg5_support;
@@ -35,7 +35,6 @@ fn build_package() -> Vec<u8> {
         edit(&mut superblock);
     }
     image[tail..tail + BLOCK as usize].copy_from_slice(&superblock);
-    // Flat inode table in the next block: uroot dir, hello.txt, root dir.
     let mut inodes = vec![0u8; BLOCK as usize];
     let mut write_inode = |index: usize, mode: u16, size: u64, logical: u64| {
         let at = index * pfs::INNER_INODE_SIZE as usize;
@@ -49,7 +48,6 @@ fn build_package() -> Vec<u8> {
     write_inode(1, 0x41ED, 0x20, HELLO_SIZE + 2 * BLOCK); // uroot
     write_inode(2, 0x81A4, HELLO_SIZE, 0); // hello.txt
     image[tail + BLOCK as usize..tail + 2 * BLOCK as usize].copy_from_slice(&inodes);
-    // Directory records: the image root names uroot; uroot holds hello.txt.
     let dirent = |ino: u32, kind: u32, name: &str| {
         let mut r = vec![0u8; 16 + name.len()];
         r[0..4].copy_from_slice(&ino.to_le_bytes());
@@ -109,7 +107,6 @@ fn build_package() -> Vec<u8> {
     for edit in fih_edits {
         edit(&mut pkg);
     }
-    // Outer superblock: plain + 64-bit mode (0x2), 3 inodes, table at block 1.
     let mut outer_sb = vec![0u8; pfs::SUPERBLOCK_SIZE];
     let outer_edits = [
         u64_le(0x00, 2),
@@ -163,7 +160,6 @@ fn build_package() -> Vec<u8> {
     pkg[image_at..image_at + MOUNT as usize].copy_from_slice(&image);
     let naps_at = (PFS_OFFSET + (3 + IMAGE_BLOCKS) * BLOCK) as usize;
     pkg[naps_at..naps_at + naps_blob.len()].copy_from_slice(&naps_blob);
-    // Embedded CNT: header 0x100, entry table at 0x100, param.json at 0x200.
     let cnt = cnt_offset as usize;
     pkg[cnt..cnt + 4].copy_from_slice(&magic::TITLE_DATA_MAGIC);
     let cnt_edits = [
@@ -234,7 +230,11 @@ fn the_synthetic_package_probes_lists_and_reads() {
         "both blocks stored"
     );
     let vfs = Pkg5Vfs::open_with_workers(&path, 4).expect("VFS opens");
-    assert_eq!(Pkg5Vfs::open(&path).expect("default VFS").worker_count(), 1);
+    let available = std::thread::available_parallelism().map_or(1, usize::from);
+    assert_eq!(
+        Pkg5Vfs::open(&path).expect("default VFS").worker_count(),
+        available.min(kraken::MAX_WORKERS)
+    );
     assert_eq!(vfs.list(), [vfs.stat("hello.txt").expect("stat")]);
     assert_eq!(vfs.list()[0].size, HELLO_SIZE);
     let range = vfs

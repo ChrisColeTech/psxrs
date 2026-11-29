@@ -15,7 +15,8 @@ pub struct Pkg5Vfs {
 
 impl Pkg5Vfs {
     pub fn open(path: &Path) -> Result<Self, Error> {
-        Self::open_with_workers(path, kraken::DEFAULT_WORKERS)
+        let workers = std::thread::available_parallelism().map_or(1, usize::from);
+        Self::open_with_workers(path, workers)
     }
 
     pub fn open_with_workers(path: &Path, workers: usize) -> Result<Self, Error> {

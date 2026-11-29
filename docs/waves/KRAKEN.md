@@ -96,11 +96,42 @@ value is a named error carrying package path, physical offset, and field until i
 7. The heavy run records total MiB, wall time, bounded worker count, aggregate MiB/s, and MiB/s per
    thread against the 55 MB/s/thread reference. Only one heavy run executes at a time.
 
-The completed opt-in VFS/hash run verified 123 files below 256 MiB plus `eboot.bin`: 2,180.5 MiB
-in 71.34 seconds with 16 workers, 30.6 MiB/s aggregate and 1.9 MiB/s/thread. A package range read
-crossed an inner block boundary in `data/ttdb/graphics/ttdb_graphics.ttpf`. The remaining 62 files
-total 578,278,740,160 bytes and were not hash-verified; complete package/folder equality is not
-claimed by this wave.
+### Worker comparison and diagnosis
+
+The apples-to-apples benchmark set is the merged PKG5 baseline: every inner file at most 16 MiB
+plus `eboot.bin`, in package list order. It is exactly 108 files, 295,297,060 logical bytes
+(281.6 MiB), 122,952,651 physical compressed bytes, 1,189 physical reads per trial. Four trials
+alternated order to balance cache state; every run produced the same aggregate SHA-256:
+
+| Trial | Order | Workers | Wall | Aggregate |
+|---:|---:|---:|---:|---:|
+| 1 | 1 | 1 | 2.928 s | 96.2 MiB/s |
+| 1 | 2 | 16 | 0.558 s | 504.8 MiB/s |
+| 2 | 1 | 16 | 0.544 s | 517.4 MiB/s |
+| 2 | 2 | 1 | 2.901 s | 97.1 MiB/s |
+| 3 | 1 | 1 | 2.947 s | 95.6 MiB/s |
+| 3 | 2 | 16 | 0.534 s | 526.9 MiB/s |
+| 4 | 1 | 16 | 0.533 s | 528.6 MiB/s |
+| 4 | 2 | 1 | 2.817 s | 100.0 MiB/s |
+
+Median: one worker 2.914 s / 96.6 MiB/s; 16 workers 0.539 s / 522.1 MiB/s aggregate
+(32.6 MiB/s/thread). The corresponding median focused stages were approximately 1.902 s physical
+read, 0.896 s decode, 0.087 s assembly for one worker; parallel worker-time sums were 2.317 s read,
+1.169 s decode, 0.088 s assembly. Parallel work costs more total CPU/I/O time but overlaps enough
+to reduce wall time 5.4x. The data was cache-resident from prior verification; alternating order
+prevents a systematic second-run advantage but does not establish cold-storage throughput.
+
+The original 71.34 s / 30.6 MiB/s figure timed package reads together with folder-oracle reads,
+two SHA-256 passes, and SELF handling, so it was not decoder throughput. The corrected default hash
+run verified 123 files below 256 MiB plus `eboot.bin` (2,180.5 MiB): package reads took 1.85 s,
+while complete oracle verification took 4.63 s. The measured automatic default is therefore
+`min(available_parallelism, 16)`; one worker remains explicit through `open_with_workers`.
+The default produced 1,176.6 MiB/s aggregate / 73.5 MiB/s/thread on that warm run, above PKG5's
+87.6 MiB/s single-thread aggregate baseline, but no cold-cache 55 MiB/s/thread claim is made.
+
+A package range read crossed an inner block boundary in
+`data/ttdb/graphics/ttdb_graphics.ttpf`. The remaining 62 files total 578,278,740,160 bytes and
+were not hash-verified; complete package/folder equality is not claimed by this wave.
 
 ## Risks
 
@@ -109,5 +140,7 @@ claimed by this wave.
 - Parallelism can multiply 256 KiB work buffers. The worker cap and one-block-per-job design bound
   live decode memory; full files are allocated only by explicit file-read, while range-read allocates
   exactly the caller's checked range.
+- The benchmark establishes the faster mode for the owner's current cache/storage state, not cold
+  media. An uncached source on slower random-access storage may favor explicit one-worker mode.
 - The references do not provide tANS/RLE implementations. Missing normative facts are a blocker,
   not permission to produce plausible bytes.

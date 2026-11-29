@@ -47,9 +47,6 @@ pub const MAX_RECURSION: usize = 8;
 /// Hard bound on package decode workers, independent of untrusted package fields.
 pub const MAX_WORKERS: usize = 16;
 
-/// Storage-safe default; parallel decoding is opt-in after source-specific measurement.
-pub const DEFAULT_WORKERS: usize = 1;
-
 /// The canonical Huffman LUT indexes 11-bit prefixes.
 pub const HUFFMAN_LUT_BITS: u32 = 11;
 
