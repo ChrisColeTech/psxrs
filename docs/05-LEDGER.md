@@ -12,14 +12,14 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-P1 | Unified probe; nxrs-parity front and harness (input/control/metrics/capture/help/reports) | `merged` (97dd632) | docs/waves/P1.md; Rust/Python suites rerun; four final sheets/reports read by lead; all on-route, anomaly-free | four shell scenarios, 10/10 steps, exit 0; metrics/input/capture/report parity |
 | W-KRAKEN | Full Kraken (tANS/RLE/recursive), parallel decode, read-in-place VFS | `merged` | docs/waves/KRAKEN.md; full suite + lead benchmark/hash run passed | 2,180.5 MiB hash-equal; 1 worker 95.4 MiB/s vs 16 workers 510.2 MiB/s median; 62 files/578,278,740,160 B unverified |
 | W-NAMES | Remove redundant `psxrs-` library package prefixes; keep product binary name | `merged` | docs/waves/NAMES.md; full Rust/Python/release probes rerun by lead | no stale prefixed library names; `psxrs-build` and `native-probe` retained |
-| W-L1 | lifter integer core | `briefed` | — | — |
+| W-L1 | lifter integer core | `merged` (6af22e6) | docs/waves/L1.md; full suite + llvm-mingw fixture/benchmark rerun by lead | generated C byte-identical; lead median 0.951 ns/instruction vs native 0.933 (1.019×), synthetic ALU corpus |
 | W-L2 | lifter SIMD/FP + wasm lowering | `not started` | — | — |
 | W-L3 | lifter exceptions/setjmp | `not started` | — | — |
 | W-R0 | native/run-in-place probes (address, sysv64, TLS, red zone, SIGILL) | `merged` (6c6c5c1) | docs/waves/R0.md; full suite and native-probe rerun by lead | exact PS4/PS5 reservations; ABI 0x4ee; TLS 0xc0de5a17d15ca11e; red-zone overlap removed; VEH lifecycle clean |
 | W-R1 | native relinker (ELF/PRX→PE, AMD lowering, NID imports) | `not started` | — | — |
 | W-R2 | native runtime and headless boot | `not started` | — | — |
 | W-R3 | dual-backend build/harness parity | `not started` | — | — |
-| W-X2 | shared loader/census for C-lift and run-in-place backends | `briefed` | — | — |
+| W-X2 | shared loader/census for C-lift and run-in-place backends | `merged` (5589c54) | docs/waves/X2.md; full suite + four real-source census runs rerun by lead | GTA VI pkg/folder identical: 3 executables, 326,535 functions, 32,671,894 instructions; 30–35 s real suite |
 | W-X3 | shader spike (GCN slice 1) | `not started` | — | — |
 | W-X4 | headless boot (lifted C) | `not started` | — | — |
 | W-X5 | kernel/libc to first flip | `not started` | — | — |
