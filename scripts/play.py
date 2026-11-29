@@ -52,6 +52,7 @@ class Run:
         self.started = time.monotonic()
         self.steps_done = 0
         self.shots = 0
+        self.quit_sent = False
         self.events = (folder / 'steps.jsonl').open('a', encoding='utf-8')
 
     def note(self, **values):
@@ -95,6 +96,8 @@ class Run:
                           else 'input replay file does not exist')
             else:
                 self.control(step)
+                if word == 'quit':
+                    self.quit_sent = True
             self.steps_done = index + 1
             if settle:
                 time.sleep(settle)
@@ -125,7 +128,7 @@ def start(arguments, scenario, name):
     process = subprocess.Popen([str(executable), 'show', str(source)], cwd=ROOT, env=env)
     run = Run(folder, process, expand(scenario['steps']), seconds)
     error = run.execute()
-    if process.poll() is None:
+    if process.poll() is None and not run.quit_sent:
         run.control('quit', 5)
     try:
         code = process.wait(timeout=5)

@@ -40,7 +40,12 @@ def record(folder, scenario, checks):
             mine[name] = dict(about=spec(checks[name])['about'], run=folder.name,
                               shot=path.name, **signature)
             stored.append(name)
-    CHECKPOINTS.write_text(json.dumps(references, indent=1) + '\n', encoding='utf-8')
+    text = ',\n'.join('%s: {\n%s\n}' % (
+        json.dumps(scenario_name),
+        ',\n'.join(' %s: %s' % (json.dumps(shot_name), json.dumps(value, separators=(',', ':')))
+                    for shot_name, value in sorted(scenario_shots.items())))
+        for scenario_name, scenario_shots in sorted(references.items()))
+    CHECKPOINTS.write_text('{\n' + text + '\n}\n', encoding='utf-8')
     return stored
 
 

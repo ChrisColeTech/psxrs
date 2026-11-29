@@ -40,7 +40,9 @@ fn load() -> Option<Api> {
             continue;
         };
         // SAFETY: the symbol was looked up by the exact XInputGetState export name.
-        let get_state = unsafe { std::mem::transmute::<_, GetState>(symbol) };
+        let get_state = unsafe {
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, GetState>(symbol)
+        };
         return Some(Api { get_state, dll });
     }
     None
