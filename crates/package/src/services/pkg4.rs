@@ -96,16 +96,13 @@ impl Pkg4 {
         let inode = &self.tree.inodes[entry.inode as usize];
         let mut handle = File::open(&self.path)
             .map_err(|_| Error::new(&self.path, 0, "file", Reason::NotASource))?;
-        pkg_read::read_file(
-            &mut handle,
-            &self.path,
-            &self.header,
-            self.pfsc_offset,
-            &self.sector_map,
-            &self.xts,
-            inode,
-            name,
-        )
+        let source = pkg_read::Source {
+            header: &self.header,
+            pfsc_offset: self.pfsc_offset,
+            sector_map: &self.sector_map,
+            xts: &self.xts,
+        };
+        pkg_read::read_file(&mut handle, &self.path, &source, inode, name)
     }
 }
 
@@ -117,7 +114,7 @@ fn decrypt_cache(
     xts: &Xts,
 ) -> Result<Vec<u8>, Error> {
     let size = header.pfs_cache_size as u64 * pfs::CACHE_SIZE_FACTOR;
-    if size == 0 || size % pfs::XTS_SECTOR_SIZE != 0 {
+    if size == 0 || !size.is_multiple_of(pfs::XTS_SECTOR_SIZE) {
         return Err(Error::new(
             name,
             crate::constants::pkg::OFFSET_PFS_CACHE_SIZE,

@@ -1,8 +1,8 @@
 pub mod cnt_ids;
 pub mod limits;
 pub mod magic;
-pub mod pkg;
 pub mod pfs;
+pub mod pkg;
 pub mod words;
 
 /// Entry ids a P1 probe needs: the entry that carries the file-name table and the well-known metadata files.

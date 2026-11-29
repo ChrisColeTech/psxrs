@@ -31,15 +31,16 @@ pub fn image_key(iv: &[u8; 32], encrypted: &[u8; 256]) -> [u8; 256] {
     previous.copy_from_slice(&iv[0..16]);
 
     let mut out = [0u8; 256];
-    for (index, block) in out.chunks_exact_mut(16).enumerate() {
+    for index in 0..16 {
+        let at = index * 16;
         let mut cipher_block = [0u8; 16];
-        cipher_block.copy_from_slice(&encrypted[index * 16..index * 16 + 16]);
+        cipher_block.copy_from_slice(&encrypted[at..at + 16]);
         let mut state = cipher_block;
         for (byte, prev) in state.iter_mut().zip(&previous) {
             *byte ^= prev;
         }
         cipher.decrypt_block((&mut state).into());
-        block.copy_from_slice(&state);
+        out[at..at + 16].copy_from_slice(&state);
         previous = cipher_block;
     }
     out

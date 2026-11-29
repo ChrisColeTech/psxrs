@@ -142,6 +142,6 @@ pub fn parse_entries(
 }
 
 /// Finds an entry by its well-known id.
-pub fn entry_by_id<'a>(entries: &'a [CntEntry], id: u32) -> Option<&'a CntEntry> {
+pub fn entry_by_id(entries: &[CntEntry], id: u32) -> Option<&CntEntry> {
     entries.iter().find(|entry| entry.id == id)
 }

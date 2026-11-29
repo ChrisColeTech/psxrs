@@ -3,8 +3,8 @@
 //! key; each 16-byte block decrypts under the data key with the tweak XORed in on both sides, and
 //! the tweak doubles in GF(2^128) per block (IEEE P1619, 0x87 reduction).
 
-use aes::Aes128;
 use aes::cipher::{BlockDecrypt, BlockEncrypt, KeyInit};
+use aes::{Aes128, Block};
 
 use crate::constants::pfs;
 
@@ -39,11 +39,13 @@ impl Xts {
         tweak[0..8].copy_from_slice(&number.to_le_bytes());
         self.tweak.encrypt_block((&mut tweak).into());
 
-        for block in sector.chunks_exact_mut(16) {
+        for index in 0..sector.len() / 16 {
+            let at = index * 16;
+            let block = &mut sector[at..at + 16];
             for (byte, t) in block.iter_mut().zip(&tweak) {
                 *byte ^= t;
             }
-            self.data.decrypt_block(block.into());
+            self.data.decrypt_block(Block::from_mut_slice(block));
             for (byte, t) in block.iter_mut().zip(&tweak) {
                 *byte ^= t;
             }
