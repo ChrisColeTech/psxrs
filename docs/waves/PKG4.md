@@ -44,6 +44,23 @@ magic 7F434E54; file_count 15; entry_count 27; entry table at 0x2A80; body 0x200
 0x2C6D90000; pkg_size 0x2C7810000 (equals the real file length); pfs_cache_size 0x880000
 (decrypted cache 0x1100000 bytes = 4352 sectors).
 
+## Recorded from the real run (2026-11-29)
+
+- `param.sfo` index entries are **16 bytes** (key offset u16, type u16, value length u32, value max
+  length u32, value offset u32), not the 20 the brief carried; keys sit before values in this
+  dump's image (`key_table 0x194 < data_table 0x300`). The reader accepts either table order and
+  was verified against the dump's own `param.sfo` (scratch copy in the temp dir).
+- `info` prints: console PS4; title id CUSA03235; title `SENRAN KAGURA ESTIVAL VERSUS` (the dump's
+  sfo carries it in capitals, not the mixed case the brief expected); version 01.00; content id
+  `UP1023-CUSA03235_00-0000000000000000`. Exit 0.
+- `list` prints 209 inner files (eboot.bin, sce_discmap.plt, session_image.png, Fnames/, Movie/,
+  saveicon/, sce_module/ with libc.prx et al, sce_sys/keystone and sce_sys/about/right.sprx,
+  sound/, system/, tpk/). Exit 0. This package keeps `param.sfo` and `icon0.png` as CNT entries
+  (read for the probe), not inside the inner tree — recorded as seen.
+- `eboot.bin` reads through the package: 0x400000 bytes starting `4F 15 3D 1D` (PS4 SELF);
+  `sce_module/libc.prx` likewise. The real-dump test runs in 0.09 s (only the 17 MB cache is
+  decrypted; file reads touch only their own blocks).
+
 ## Expected files
 
 New in `crates/package/src`: `constants/pkg.rs`, `constants/pfs.rs`, `model/cnt.rs`, `model/pfs.rs`,
@@ -67,12 +84,13 @@ check, updates/DLC, PS5 Np entries.
 2. Unit tests: CNT header/entries/names on synthetic bytes; SHA-256, HMAC-SHA256, AES-128-CBC and
    AES-128-XTS on published hard-coded vectors; the GF(2^128) doubling; sfo on a built fixture;
    zlib block decompress; error Display names file, offset and field; the dirent walk on synthetic
-   decompressed blocks.
-3. Opt-in real-dump test: `$env:PSXRS_DUMP_PS4 = '<path>'` then
-   `cargo test --release -p psxrs-package -- --ignored` — asserts console PS4, title id CUSA03235,
-   title, content id, the file list contents, and the SELF magic of `eboot.bin`'s first 4 bytes.
+   decompressed blocks; the retail refusal by name on a garbage-key synthetic package.
+3. Real-dump test (runs in every `cargo test`; without `PSXRS_DUMP_PS4` it reports and passes):
+   with `$env:PSXRS_DUMP_PS4` set, `cargo test --release -p psxrs-package --test dump_ps4_tests`
+   asserts console PS4, title id CUSA03235, the dump's title, content id, the file list contents,
+   and the SELF magic of `eboot.bin`'s and `libc.prx`'s first 4 bytes.
 4. The real CLI: `target\release\psxrs-build.exe info "<dump>"` (exit 0, the five info lines) and
-   `... list "<dump>"` (exit 0, every inner file). Outputs recorded verbatim in the report.
+   `... list "<dump>"` (exit 0, 209 inner files). Outputs recorded verbatim in the report.
 5. The style check stays green: every new file within 200/250 lines wrapped at 100 columns; the two
    key files are exactly two, one per keyset.
 

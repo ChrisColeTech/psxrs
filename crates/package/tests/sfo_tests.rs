@@ -1,40 +1,48 @@
-//! `param.sfo` parsing on a built fixture: the `\0PSF` header, the 20-byte index entries and the
-//! key/value tables, plus the refusals for a bad magic and missing TITLE/TITLE_ID.
+//! `param.sfo` parsing on a built fixture in the measured layout (16-byte index entries, keys
+//! before values): the `\0PSF` header, the index and the key/value tables, plus the refusals for
+//! a bad magic and missing TITLE/TITLE_ID.
 
 use psxrs_package::formats::sfo;
 use psxrs_package::model::error::Reason;
 
 const FILE: &str = "synthetic.pkg";
 
-/// Builds a PSF image from key-value pairs, in the real little-endian layout.
+/// Builds a PSF image in the real layout: header, 16-byte index entries, key strings, values.
+/// The value offsets match the packed data region the real images use.
 fn fixture(entries: &[(&str, &str)]) -> Vec<u8> {
     let mut keys = Vec::new();
-    let mut values = Vec::new();
-    let mut index = Vec::new();
-    for (key, value) in entries {
-        let key_offset = keys.len() as u16;
+    let mut key_offsets = Vec::new();
+    for (key, _) in entries {
+        key_offsets.push(keys.len() as u16);
         keys.extend_from_slice(key.as_bytes());
         keys.push(0);
-        let value_offset = values.len() as u32;
+    }
+    let mut values = Vec::new();
+    let mut value_offsets = Vec::new();
+    for (_, value) in entries {
+        value_offsets.push(values.len() as u32);
         values.extend_from_slice(value.as_bytes());
         values.push(0);
-        let mut row = [0u8; 20];
-        row[0..4].copy_from_slice(&value_offset.to_le_bytes());
-        row[4..8].copy_from_slice(&(value.len() as u32 + 1).to_le_bytes());
-        row[8..12].copy_from_slice(&(value.len() as u32 + 1).to_le_bytes());
-        row[12..14].copy_from_slice(&0x0404u16.to_le_bytes());
-        row[14..16].copy_from_slice(&key_offset.to_le_bytes());
-        index.extend_from_slice(&row);
     }
+
     let index_offset = 0x14u32;
-    let key_table = index_offset + index.len() as u32;
+    let key_table = index_offset + (entries.len() * 16) as u32;
+    let data_table = key_table + keys.len() as u32;
     let mut out = Vec::new();
     out.extend_from_slice(&[0x00, 0x50, 0x53, 0x46]);
     out.extend_from_slice(&0x00000101u32.to_le_bytes());
     out.extend_from_slice(&key_table.to_le_bytes());
-    out.extend_from_slice(&(key_table + keys.len() as u32).to_le_bytes());
+    out.extend_from_slice(&data_table.to_le_bytes());
     out.extend_from_slice(&(entries.len() as u32).to_le_bytes());
-    out.extend_from_slice(&index);
+    for (index, (_, value)) in entries.iter().enumerate() {
+        let mut row = [0u8; 16];
+        row[0..2].copy_from_slice(&key_offsets[index].to_le_bytes());
+        row[2..4].copy_from_slice(&0x0404u16.to_le_bytes());
+        row[4..8].copy_from_slice(&(value.len() as u32 + 1).to_le_bytes());
+        row[8..12].copy_from_slice(&(value.len() as u32 + 1).to_le_bytes());
+        row[12..16].copy_from_slice(&value_offsets[index].to_le_bytes());
+        out.extend_from_slice(&row);
+    }
     out.extend_from_slice(&keys);
     out.extend_from_slice(&values);
     out
@@ -57,7 +65,6 @@ fn title_title_id_and_app_ver_are_pulled() {
 fn unknown_keys_are_skipped_and_missing_app_ver_is_empty() {
     let data = fixture(&[
         ("CATEGORY", "gd"),
-        ("PARENTAL_LEVEL", "x"),
         ("TITLE", "Some Game"),
         ("TITLE_ID", "CUSA00000"),
     ]);

@@ -25,7 +25,7 @@ fn the_real_fake_package_probes_lists_and_reads() {
     let game = package.game();
     assert_eq!(game.console, psxrs_package::Console::Ps4);
     assert_eq!(game.title_id, "CUSA03235");
-    assert_eq!(game.title, "Senran Kagura Estival Versus");
+    assert_eq!(game.title, "SENRAN KAGURA ESTIVAL VERSUS");
     assert_eq!(game.content_id, "UP1023-CUSA03235_00-0000000000000000");
     assert!(!game.version.is_empty(), "param.sfo APP_VER is present");
     assert!(!game.icon_png.is_empty(), "icon0.png is present");
@@ -39,13 +39,20 @@ fn the_real_fake_package_probes_lists_and_reads() {
         paths.contains(&"eboot.bin"),
         "eboot.bin is listed; got {paths:?}"
     );
+    // This dump keeps param.sfo and icon0.png as CNT entries (read for the probe above), not in
+    // the inner tree; its sce_sys holds keystone and the about sprx. Recorded as seen.
     assert!(
-        paths.iter().any(|p| p.contains("param.sfo")),
-        "sce_sys/param.sfo is listed; got {paths:?}"
+        paths.iter().any(|p| p.contains("sce_sys/keystone")),
+        "sce_sys/keystone is listed; got {paths:?}"
     );
     assert!(
-        paths.iter().any(|p| p.contains("icon0.png")),
-        "sce_sys/icon0.png is listed; got {paths:?}"
+        paths.iter().any(|p| p.starts_with("sce_module/")),
+        "sce_module prxs are listed; got {paths:?}"
+    );
+    assert!(
+        paths.len() > 150,
+        "the tree is fully listed: {}",
+        paths.len()
     );
     println!("listed {} inner files", paths.len());
     for path in &paths {
@@ -60,13 +67,10 @@ fn the_real_fake_package_probes_lists_and_reads() {
     );
     println!("eboot.bin: {} bytes, SELF magic ok", eboot.len());
 
-    let param_sfo_path = paths.iter().copied().find(|p| p.contains("param.sfo"));
-    if let Some(name) = param_sfo_path {
-        let bytes = package.read(name).expect("param.sfo reads");
-        assert_eq!(
-            &bytes[0..4],
-            &constants::PSF_MAGIC,
-            "the inner param.sfo is a PSF image"
-        );
-    }
+    let libc = package.read("sce_module/libc.prx").expect("libc.prx reads");
+    assert_eq!(
+        &libc[0..4],
+        &constants::SELF_MAGIC_PS4,
+        "sce_module prxs are SELF containers too"
+    );
 }

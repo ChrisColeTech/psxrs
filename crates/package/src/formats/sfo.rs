@@ -1,5 +1,7 @@
-//! Pure `param.sfo` (PSF) parsing: the little-endian index of key-value pairs (docs/01-PLAN.md,
-//! the P1 slice rows). The reader pulls TITLE, TITLE_ID and APP_VER for the probe.
+//! Pure `param.sfo` (PSF) parsing: the little-endian index of key-value pairs. The index entries
+//! are 16 bytes (key offset u16, type u16, value length u32, value max length u32, value offset
+//! u32) — measured on the owner's real `param.sfo` (docs/waves/PKG4.md, verification runs). The
+//! reader pulls TITLE, TITLE_ID and APP_VER for the probe.
 
 use crate::constants::magic;
 use crate::model::error::{Error, Reason};
@@ -13,7 +15,7 @@ pub struct Sfo {
 }
 
 const INDEX_OFFSET: usize = 0x14;
-const ENTRY_SIZE: usize = 20;
+const ENTRY_SIZE: usize = 16;
 const TYPE_UTF8: u16 = 0x0204;
 const TYPE_UTF8_SPECIAL: u16 = 0x0404;
 
@@ -63,8 +65,7 @@ pub fn parse(file: &str, base: u64, data: &[u8]) -> Result<Sfo, Error> {
             Reason::FieldOutOfRange,
         ));
     }
-    // Real images lay the tables out header | index | data | keys; the index ends where the
-    // earlier table starts. Accept either order: the index ends at whichever table comes first.
+    // The index ends where the first table starts; either table order is accepted.
     let index_end = key_table.min(data_table);
     let count = (index_end - INDEX_OFFSET) / ENTRY_SIZE;
 
@@ -75,13 +76,13 @@ pub fn parse(file: &str, base: u64, data: &[u8]) -> Result<Sfo, Error> {
     };
     for index in 0..count {
         let at = INDEX_OFFSET + index * ENTRY_SIZE;
-        let entry_offset = u32_le(data, at) as usize;
-        let entry_len = u32_le(data, at + 4) as usize;
-        let kind = u16_le(data, at + 12);
-        let key_at = key_table + u16_le(data, at + 14) as usize;
+        let key_offset = u16_le(data, at) as usize;
+        let kind = u16_le(data, at + 2);
+        let data_offset = u32_le(data, at + 12) as usize;
+        let key_at = key_table + key_offset;
         let key = read_string(data, key_at, file, base + key_at as u64, "param.sfo key")?;
-        let value_at = data_table + entry_offset;
         if kind == TYPE_UTF8 || kind == TYPE_UTF8_SPECIAL {
+            let value_at = data_table + data_offset;
             let value = read_string(
                 data,
                 value_at,
@@ -96,7 +97,6 @@ pub fn parse(file: &str, base: u64, data: &[u8]) -> Result<Sfo, Error> {
                 _ => {}
             }
         }
-        let _ = entry_len;
     }
     finish(out, file, base)
 }
