@@ -8,13 +8,19 @@ pub type HostFunction = Arc<dyn Fn(&dyn Args) -> Result<Value, RuntimeError> + S
 #[derive(Clone)]
 enum Entry {
     Guest(u64),
-    Host(HostFunction),
+    Host(HostEntry),
+}
+
+#[derive(Clone)]
+enum HostEntry {
+    Local(HostFunction),
+    Shared(os::Registry),
 }
 
 #[derive(Clone, Default)]
 pub struct EntryTable {
     bundled: BTreeMap<(String, String), u64>,
-    host: BTreeMap<(String, String), HostFunction>,
+    host: BTreeMap<(String, String), HostEntry>,
 }
 
 impl EntryTable {
@@ -33,7 +39,28 @@ impl EntryTable {
         nid: &str,
         function: HostFunction,
     ) -> Result<(), RuntimeError> {
-        insert_unique(&mut self.host, library, nid, function, "host function")
+        insert_unique(
+            &mut self.host,
+            library,
+            nid,
+            HostEntry::Local(function),
+            "host function",
+        )
+    }
+
+    pub fn add_shared(
+        &mut self,
+        library: &str,
+        nid: &str,
+        registry: os::Registry,
+    ) -> Result<(), RuntimeError> {
+        insert_unique(
+            &mut self.host,
+            library,
+            nid,
+            HostEntry::Shared(registry),
+            "shared OS function",
+        )
     }
 
     fn resolve(&self, library: &str, nid: &str) -> Result<Entry, RuntimeError> {
@@ -66,7 +93,19 @@ impl EntryTable {
         args: &dyn Args,
     ) -> Result<Value, RuntimeError> {
         match self.resolve(library, nid)? {
-            Entry::Host(function) => function(args),
+            Entry::Host(HostEntry::Local(function)) => function(args),
+            Entry::Host(HostEntry::Shared(registry)) => registry
+                .call(os::Call {
+                    backend: os::Backend::Native,
+                    thread: 0,
+                    module: library,
+                    nid,
+                    caller: 0,
+                    args,
+                })
+                .map_err(|error| {
+                    RuntimeError::new("OS NID", format!("{library}:{nid}"), error.to_string())
+                }),
             Entry::Guest(address) => Err(RuntimeError::new(
                 "NID callback",
                 format!("{library}:{nid}"),

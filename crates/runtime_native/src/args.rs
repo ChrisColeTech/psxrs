@@ -1,10 +1,6 @@
 //! Backend-neutral HLE argument and return-value boundary.
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Value {
-    Integer(u64),
-    Float(f64),
-}
+pub use os::{Args, Value};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct NativeReturn {
@@ -19,12 +15,6 @@ impl NativeReturn {
             Value::Float(value) => self.xmm0 = value.to_bits() as u128,
         }
     }
-}
-
-pub trait Args {
-    fn integer(&self, index: usize) -> Option<u64>;
-    fn xmm(&self, index: usize) -> Option<u128>;
-    fn stack(&self, index: usize) -> Option<u64>;
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -44,7 +34,7 @@ impl NativeArgs {
     }
 }
 
-impl Args for NativeArgs {
+impl os::Args for NativeArgs {
     fn integer(&self, index: usize) -> Option<u64> {
         self.integers.get(index).copied()
     }
@@ -65,7 +55,7 @@ pub struct SysvCallFrame<'a> {
     pub stack: &'a [u64],
 }
 
-impl Args for SysvCallFrame<'_> {
+impl os::Args for SysvCallFrame<'_> {
     fn integer(&self, index: usize) -> Option<u64> {
         self.registers.get(index).copied()
     }

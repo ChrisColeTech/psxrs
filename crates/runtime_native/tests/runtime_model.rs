@@ -9,6 +9,51 @@ use runtime_native::{
 };
 
 #[test]
+fn native_args_use_shared_os_registry() {
+    let mut registry = runtime_native::Registry::default();
+    registry
+        .register(
+            "libKernel",
+            "shared",
+            "sharedCall",
+            Arc::new(|args| {
+                Ok(runtime_native::Value::Integer(
+                    args.integer(0).unwrap_or(0) + 1,
+                ))
+            }),
+        )
+        .expect("register");
+    let args = runtime_native::NativeArgs::new(vec![41], Vec::new(), Vec::new());
+    let value = registry
+        .call(runtime_native::Call {
+            backend: runtime_native::Backend::Native,
+            thread: 1,
+            module: "libKernel",
+            nid: "shared",
+            caller: 0x1000,
+            args: &args,
+        })
+        .expect("call");
+    assert_eq!(value, runtime_native::Value::Integer(42));
+    assert_eq!(registry.trace().expect("trace").len(), 1);
+
+    registry.clear_trace().expect("clear trace");
+    let mut entries = EntryTable::default();
+    entries
+        .add_shared("libKernel", "shared", registry.clone())
+        .expect("bind shared registry");
+    assert_eq!(
+        entries
+            .call_host("libKernel", "shared", &args)
+            .expect("native shared call"),
+        Value::Integer(42)
+    );
+    let trace = registry.trace().expect("native trace");
+    assert_eq!(trace.len(), 1);
+    assert_eq!(trace[0].backend, runtime_native::Backend::Native);
+}
+
+#[test]
 fn argument_view_reads_sysv_register_xmm_and_stack_shapes() {
     let args = NativeArgs::new(vec![2, 3], vec![1.25f64.to_bits() as u128], vec![5, 7]);
     assert_eq!(args.integer(1), Some(3));
@@ -140,6 +185,7 @@ fn malformed_manifest_mapping_import_tls_and_fallback_are_named() {
     let mut manifest = decode(&malformed);
     let import = ImportPlan {
         requester: "eboot.bin".to_owned(),
+        slot: 0x1000,
         nid: "NID_DUP".to_owned(),
         library: "libFixture".to_owned(),
         resolution: ImportResolution::Missing,

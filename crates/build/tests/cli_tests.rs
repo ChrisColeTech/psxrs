@@ -15,6 +15,19 @@ fn no_arguments_prints_usage_and_exits_bad_arguments() {
 }
 
 #[test]
+fn build_requires_the_shared_backend_and_outdir_grammar() {
+    let output = binary().arg("build").arg("source").output().expect("spawn");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--backend lift|native"));
+
+    let output = binary()
+        .args(["build", "source", "--backend", "other", "--outdir", "out"])
+        .output()
+        .expect("spawn");
+    assert_eq!(output.status.code(), Some(2));
+}
+
+#[test]
 fn unknown_verb_names_itself_and_exits_bad_arguments() {
     let output = binary()
         .args(["frobnicate"])
@@ -170,6 +183,15 @@ fn census_process_prints_stable_human_counts() {
     assert!(stdout.contains("executables: 1"), "{stdout}");
     assert!(stdout.contains("functions: 1"), "{stdout}");
     assert!(stdout.contains("instructions: 1"), "{stdout}");
+    let lift = binary()
+        .arg("build")
+        .arg(&root)
+        .args(["--backend", "lift", "--outdir", "unused"])
+        .output()
+        .expect("lift preflight");
+    assert_eq!(lift.status.code(), Some(1));
+    let stderr = String::from_utf8(lift.stderr).expect("lift stderr");
+    assert!(stderr.contains("title=PPSA00001 functions=1 instructions=1"));
     std::fs::remove_dir_all(root).expect("remove");
 }
 

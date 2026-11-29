@@ -126,25 +126,5 @@ fn parse_names(image: &mut ElfImage, strings: &[u8]) -> Result<(), Error> {
             .needed
             .push(bytes::c_string(&image.file, strings, offset, "DT_NEEDED")?);
     }
-    let tags = [
-        DT_SCE_NEEDED_MODULE,
-        DT_SCE_MODULE_INFO,
-        DT_SCE_EXPORT_LIB,
-        DT_SCE_IMPORT_LIB,
-        DT_SCE_NEEDED_MODULE_1,
-        DT_SCE_MODULE_INFO_1,
-        DT_SCE_EXPORT_LIB_1,
-        DT_SCE_IMPORT_LIB_1,
-    ];
-    let names: Vec<u64> = dynamic::values(image, &tags).collect();
-    for value in names {
-        let offset = value & 0xffff_ffff;
-        image.dynamic.module_names.push(bytes::c_string(
-            &image.file,
-            strings,
-            offset,
-            "SCE module name",
-        )?);
-    }
-    Ok(())
+    crate::formats::identifiers::parse(image, strings)
 }

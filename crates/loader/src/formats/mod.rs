@@ -8,6 +8,7 @@ pub mod eh_frame;
 mod eh_pointer;
 pub mod elf;
 pub mod hash;
+mod identifiers;
 pub mod lsda;
 mod lsda_tables;
 pub mod relocations;

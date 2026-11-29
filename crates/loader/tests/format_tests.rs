@@ -1,6 +1,7 @@
 mod support;
 
 use loader::formats;
+use loader::model::{DynamicInfo, SceIdentifier, Symbol};
 
 #[test]
 fn parses_ps4_and_ps5_sce_elf_types() {
@@ -18,12 +19,27 @@ fn standard_dynamic_symbols_hash_and_relocations_are_parsed() {
     let data = support::elf(0xfe10, &[0xc3], true);
     let image = formats::parse("dynamic.elf", &data).expect("dynamic ELF");
     assert_eq!(image.dynamic.symbols.len(), 3);
-    assert_eq!(image.dynamic.symbols[1].name, "nid#lib");
+    assert_eq!(image.dynamic.symbols[1].name, "NID#B#C");
     assert_eq!(image.dynamic.symbols[1].section, 0);
     assert_eq!(image.dynamic.symbols[2].value, 0x1000);
     assert_eq!(image.dynamic.relocations.len(), 1);
     assert_eq!(image.dynamic.relocations[0].symbol, 1);
     assert_eq!(image.dynamic.relocations[0].addend, Some(0x1000));
+    assert_eq!(image.dynamic.import_libraries[0].id, "B");
+    assert_eq!(image.dynamic.import_libraries[0].name, "libKernel");
+    assert_eq!(image.dynamic.import_modules[0].id, "C");
+    assert_eq!(image.dynamic.import_modules[0].name, "libkernel");
+    let identity = image
+        .dynamic
+        .symbol_identity(&image.dynamic.symbols[1])
+        .expect("symbol identity");
+    assert_eq!(identity.library, "libKernel");
+    assert_eq!(identity.module, "libkernel");
+    let imports = image.dynamic.imports("eboot.bin").expect("imports");
+    assert_eq!(imports[0].requester, "eboot.bin");
+    assert_eq!(imports[0].slot, 0x1000);
+    assert_eq!(imports[0].library, "libKernel");
+    assert_eq!(imports[0].nid, "NID");
 }
 
 #[test]
@@ -84,4 +100,34 @@ fn incomplete_dynamic_metadata_is_rejected() {
     support::put64(&mut data, 0x300 + 8, 0);
     let error = formats::parse("dynamic.elf", &data).expect_err("bad string table");
     assert!(error.field.contains("string") || error.field.contains("dynamic"));
+}
+
+#[test]
+fn symbol_identity_preserves_unknown_ids_and_names_malformed_shapes() {
+    let dynamic = DynamicInfo {
+        import_libraries: vec![SceIdentifier {
+            id: "B".to_owned(),
+            name: "libKernel".to_owned(),
+        }],
+        ..DynamicInfo::default()
+    };
+    let symbol = Symbol {
+        name: "NID#B#Z".to_owned(),
+        value: 0,
+        size: 0,
+        kind: 2,
+        section: 0,
+    };
+    let identity = dynamic.symbol_identity(&symbol).expect("identity");
+    assert_eq!(identity.library, "libKernel");
+    assert_eq!(identity.module, "unknown-module-id:Z");
+
+    let malformed = Symbol {
+        name: "NID#B".to_owned(),
+        ..symbol
+    };
+    let error = dynamic
+        .symbol_identity(&malformed)
+        .expect_err("malformed identity");
+    assert!(error.contains("malformed symbol identity 'NID#B'"));
 }

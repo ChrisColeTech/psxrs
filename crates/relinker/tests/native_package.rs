@@ -1,7 +1,8 @@
 use loader::constants::{ET_SCE_DYNAMIC, ET_SCE_EXEC, PF_X, PT_LOAD, SHN_UNDEF};
-use loader::model::{DynamicInfo, ElfImage, Generation, Relocation, Segment, Symbol};
+use loader::model::{
+    DynamicInfo, ElfImage, Generation, Relocation, SceIdentifier, Segment, Symbol,
+};
 use relinker::{CodeExtent, ImportResolution, ModuleInput, RelinkInput};
-
 fn module(path: &str, main: bool, code: Vec<u8>, symbols: Vec<Symbol>) -> ModuleInput {
     let address = if main { 0x40_0000 } else { 0 };
     let extents = instruction_extents(address, &code);
@@ -21,10 +22,7 @@ fn module(path: &str, main: bool, code: Vec<u8>, symbols: Vec<Symbol>) -> Module
                 file_size: code.len() as u64,
                 memory_size: code.len() as u64,
             }],
-            dynamic: DynamicInfo {
-                symbols,
-                ..DynamicInfo::default()
-            },
+            dynamic: dynamic(symbols),
             eh_frame_roots: Vec::new(),
             cies: Vec::new(),
             fdes: Vec::new(),
@@ -33,7 +31,25 @@ fn module(path: &str, main: bool, code: Vec<u8>, symbols: Vec<Symbol>) -> Module
         protected_targets: vec![address],
     }
 }
-
+fn dynamic(symbols: Vec<Symbol>) -> DynamicInfo {
+    let identifier = SceIdentifier {
+        id: "B".to_owned(),
+        name: "libTest".to_owned(),
+    };
+    let module = SceIdentifier {
+        id: "C".to_owned(),
+        name: "test.prx".to_owned(),
+    };
+    let imported = symbols.iter().any(|symbol| symbol.section == SHN_UNDEF);
+    DynamicInfo {
+        symbols,
+        import_libraries: imported.then(|| identifier.clone()).into_iter().collect(),
+        export_libraries: (!imported).then_some(identifier).into_iter().collect(),
+        import_modules: imported.then(|| module.clone()).into_iter().collect(),
+        export_modules: (!imported).then_some(module).into_iter().collect(),
+        ..DynamicInfo::default()
+    }
+}
 fn instruction_extents(base: u64, code: &[u8]) -> Vec<CodeExtent> {
     use iced_x86::{Decoder, DecoderOptions};
     let mut decoder = Decoder::with_ip(64, code, base, DecoderOptions::NONE);
@@ -48,7 +64,6 @@ fn instruction_extents(base: u64, code: &[u8]) -> Vec<CodeExtent> {
     }
     extents
 }
-
 fn fixture() -> RelinkInput {
     #[rustfmt::skip]
     let code = vec![
@@ -59,20 +74,20 @@ fn fixture() -> RelinkInput {
         0xC3,
     ];
     let import = Symbol {
-        name: "NID_TEST#mod#libTest".to_owned(),
+        name: "NID_TEST#B#C".to_owned(),
         value: 0,
         size: 0,
         kind: 2,
         section: SHN_UNDEF,
     };
     let export = Symbol {
-        name: "NID_TEST#mod#libTest".to_owned(),
+        name: "NID_TEST#B#C".to_owned(),
         value: 0,
         size: 1,
         kind: 2,
         section: 1,
     };
-    RelinkInput {
+    let mut input = RelinkInput {
         generation: Generation::Ps4,
         title: "Synthetic Native".to_owned(),
         title_id: "TEST00001".to_owned(),
@@ -80,9 +95,15 @@ fn fixture() -> RelinkInput {
             module("eboot.bin", true, code, vec![import]),
             module("sce_module/test.prx", false, vec![0xC3], vec![export]),
         ],
-    }
+    };
+    input.modules[0].image.dynamic.relocations.push(Relocation {
+        offset: 0x40_0000,
+        symbol: 0,
+        kind: 7,
+        addend: Some(0),
+    });
+    input
 }
-
 #[test]
 fn conversion_is_deterministic_and_records_bundled_nids() {
     let first = relinker::build(&fixture()).expect("first build");
@@ -94,7 +115,10 @@ fn conversion_is_deterministic_and_records_bundled_nids() {
     }
     assert_eq!(first.manifest.backend, "native");
     assert!(first.manifest.imports.iter().any(|import| {
-        import.nid == "NID_TEST" && import.resolution == ImportResolution::BundledGuest
+        import.nid == "NID_TEST"
+            && import.library == "libTest"
+            && import.slot == 0x40_0000
+            && import.resolution == ImportResolution::BundledGuest
     }));
     assert!(
         first
@@ -109,6 +133,34 @@ fn conversion_is_deterministic_and_records_bundled_nids() {
             .patches
             .iter()
             .any(|patch| patch.class == "cache-flush" && patch.replacement == "909090")
+    );
+}
+
+#[test]
+fn imports_are_library_qualified_and_preserve_unknown_ids() {
+    let mut different = fixture();
+    different.modules[0].image.dynamic.import_libraries[0].name = "libOther".to_owned();
+    let package = relinker::build(&different).expect("different library");
+    assert_eq!(package.manifest.imports.len(), 1);
+    assert_eq!(package.manifest.imports[0].library, "libOther");
+    assert_eq!(package.manifest.imports[0].slot, 0x40_0000);
+    assert_eq!(
+        package.manifest.imports[0].resolution,
+        ImportResolution::Missing
+    );
+
+    let mut unknown = fixture();
+    unknown.modules[0].image.dynamic.import_libraries.clear();
+    let package = relinker::build(&unknown).expect("unknown ID retained");
+    assert_eq!(package.manifest.imports[0].library, "unknown-library-id:B");
+
+    let mut malformed = fixture();
+    malformed.modules[0].image.dynamic.symbols[0].name = "NID_TEST#B".to_owned();
+    let error = relinker::build(&malformed).expect_err("malformed symbol");
+    assert!(
+        error
+            .to_string()
+            .contains("malformed symbol identity 'NID_TEST#B'")
     );
 }
 

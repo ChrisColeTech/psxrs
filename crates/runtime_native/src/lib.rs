@@ -24,6 +24,7 @@ pub use model::{
     AbiReport, AddressRange, ExceptionClass, NativeProbeReport, ProbeError, RedZoneReport,
     ReservationReport, TlsReport, VehReport,
 };
+pub use os::{Backend, Call, ImportTrace, Registry, RegistryError, TraceResult};
 pub use package::{LoadedPackage, PackageFiles, load_package};
 pub use runtime::{NativeRuntime, RunMetrics, RunReport, SyntheticHooks};
 pub use services::{classify_illegal_instruction, classify_manifest_fallback, run_native_probe};

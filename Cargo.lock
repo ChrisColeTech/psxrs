@@ -356,6 +356,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "os"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "package"
 version = "0.1.0"
 dependencies = [
@@ -516,6 +523,7 @@ version = "0.1.0"
 name = "runtime_native"
 version = "0.1.0"
 dependencies = [
+ "os",
  "relinker",
  "serde_json",
  "sha2",

@@ -1,5 +1,6 @@
 //! The verbs, their arguments and their exit codes (docs/03 is written fully at X10).
 
+mod build;
 mod census;
 mod info;
 mod list;
@@ -15,6 +16,7 @@ pub fn run(arguments: &[String]) -> i32 {
         return out::EXIT_BAD_ARGUMENTS;
     };
     match verb.as_str() {
+        "build" => build::run(&arguments[1..]),
         "native-relink" => {
             if arguments.len() != 3 {
                 eprint!("{}", words::USAGE);

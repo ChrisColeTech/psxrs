@@ -10,6 +10,7 @@ members = [
     "crates/runtime_native",
     "crates/runtime",
     "crates/translator",
+    "crates/os",
     "crates/shader",
     "crates/gpu",
 ]

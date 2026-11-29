@@ -1,21 +1,27 @@
 use crate::layout::LaidOutModule;
-use crate::{ExportManifest, RelinkInput};
+use crate::{ExportManifest, RelinkError, RelinkInput};
 
-pub(crate) fn collect(input: &RelinkInput, outputs: &[LaidOutModule]) -> Vec<ExportManifest> {
+pub(crate) fn collect(
+    input: &RelinkInput,
+    outputs: &[LaidOutModule],
+) -> Result<Vec<ExportManifest>, RelinkError> {
     let mut exports = Vec::new();
     for (source, output) in input.modules.iter().zip(outputs) {
         for symbol in &source.image.dynamic.symbols {
-            if symbol.section == loader::constants::SHN_UNDEF || symbol.name.is_empty() {
+            if symbol.section == loader::constants::SHN_UNDEF || !symbol.name.contains('#') {
                 continue;
             }
-            let mut parts = symbol.name.split('#');
-            let nid = parts.next().unwrap_or_default();
-            let _module = parts.next();
-            let library = parts.next().unwrap_or("unknown");
+            let identity = source
+                .image
+                .dynamic
+                .symbol_identity(symbol)
+                .map_err(|reason| {
+                    RelinkError::new(&source.path, symbol.value, "symbol identity", reason)
+                })?;
             exports.push(ExportManifest {
                 module: source.path.clone(),
-                library: library.to_owned(),
-                nid: nid.to_owned(),
+                library: identity.library,
+                nid: identity.nid,
                 address: symbol.value + (output.base - output.original_base),
             });
         }
@@ -23,5 +29,5 @@ pub(crate) fn collect(input: &RelinkInput, outputs: &[LaidOutModule]) -> Vec<Exp
     exports.sort_by(|left, right| {
         (&left.library, &left.nid, &left.module).cmp(&(&right.library, &right.nid, &right.module))
     });
-    exports
+    Ok(exports)
 }
