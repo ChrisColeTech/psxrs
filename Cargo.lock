@@ -359,6 +359,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "psxrs-input"
+version = "0.1.0"
+dependencies = [
+ "windows-sys",
+]
+
+[[package]]
 name = "psxrs-package"
 version = "0.1.0"
 dependencies = [

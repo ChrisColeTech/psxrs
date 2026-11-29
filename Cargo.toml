@@ -3,6 +3,7 @@ members = [
     "crates/package",
     "crates/front",
     "crates/config",
+    "crates/input",
     "crates/build",
 ]
 resolver = "2"

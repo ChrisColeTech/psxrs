@@ -1,1 +1,8 @@
 psxrs_path	nxrs_path	nxrs_commit
+crates/input/src/formats/keyboard.rs	src/front/src/keys.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/input/src/formats/sony.rs	src/os/src/input/sony.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/input/src/formats/xinput.rs	src/os/src/input/xinput.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/input/src/services/monitor.rs	src/os/src/input/mod.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/input/src/services/platform/hid_device.rs	src/os/src/input/hidio.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/input/src/services/platform/hid_discovery.rs	src/os/src/input/hidio.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/input/src/services/platform/xinput.rs	src/os/src/input/xinput.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
