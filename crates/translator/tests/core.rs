@@ -1,4 +1,4 @@
-use psxrs_translator::{
+use translator::{
     EmitOptions, decode_function, decode_function_in_image, emit_chunks, emit_function_table,
     recognize_jump_tables,
 };

@@ -1,4 +1,4 @@
-use psxrs_runtime::{
+use runtime::{
     ARITHMETIC_FLAGS, Cpu, DispatchTable, FLAG_AF, FLAG_CF, FLAG_OF, FLAG_PF, FLAG_SF, FLAG_ZF,
     ProbeMemory, add_flags, sub_flags,
 };

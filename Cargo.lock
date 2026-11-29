@@ -389,18 +389,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "psxrs-runtime"
-version = "0.1.0"
-
-[[package]]
-name = "psxrs-translator"
-version = "0.1.0"
-dependencies = [
- "iced-x86",
- "psxrs-runtime",
-]
-
-[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -464,6 +452,10 @@ dependencies = [
  "subtle",
  "zeroize",
 ]
+
+[[package]]
+name = "runtime"
+version = "0.1.0"
 
 [[package]]
 name = "runtime_native"
@@ -589,6 +581,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "translator"
+version = "0.1.0"
+dependencies = [
+ "iced-x86",
+ "runtime",
 ]
 
 [[package]]

@@ -1,11 +1,12 @@
 use std::path::Path;
 use std::process::Command;
 
-use psxrs_translator::{
+use translator::{
     EmitOptions, decode_function_in_image, emit_chunks, emit_function_table, runtime_header,
 };
 
 const CLANG: &str = r"D:\Projects\RecompLauncherEngine\build\tools\llvm-mingw\bin\clang.exe";
+const C_FLAGS: [&str; 3] = ["-O2", "-fno-vectorize", "-fno-slp-vectorize"];
 
 #[test]
 fn full_generated_c_fixture() {
@@ -25,15 +26,9 @@ fn full_generated_c_fixture() {
     let executable = output.join("fixture.exe");
     let compile = Command::new(CLANG)
         .current_dir(&output)
-        .args([
-            "-std=c11",
-            "-O2",
-            "chunk.c",
-            "table.c",
-            "harness.c",
-            "oracle.s",
-            "-o",
-        ])
+        .arg("-std=c11")
+        .args(C_FLAGS)
+        .args(["chunk.c", "table.c", "harness.c", "oracle.s", "-o"])
         .arg(&executable)
         .output()
         .unwrap();
@@ -41,6 +36,33 @@ fn full_generated_c_fixture() {
         compile.status.success(),
         "{}",
         String::from_utf8_lossy(&compile.stderr)
+    );
+    let chunk_compile = compile_assembly(&output, "chunk.c", "chunk.s").unwrap();
+    let harness_compile = compile_assembly(&output, "harness.c", "harness.s").unwrap();
+    assert!(
+        chunk_compile.status.success(),
+        "{}",
+        String::from_utf8_lossy(&chunk_compile.stderr)
+    );
+    assert!(
+        harness_compile.status.success(),
+        "{}",
+        String::from_utf8_lossy(&harness_compile.stderr)
+    );
+    let chunk_assembly = std::fs::read_to_string(output.join("chunk.s")).unwrap();
+    let harness_assembly = std::fs::read_to_string(output.join("harness.s")).unwrap();
+    assert!(
+        chunk_assembly.contains("f_1080"),
+        "generated corpus missing"
+    );
+    assert!(
+        harness_assembly.contains("native_case"),
+        "native corpus missing"
+    );
+    assert!(harness_assembly.contains("f_1080"), "lifted corpus missing");
+    assert!(
+        harness_assembly.matches("call").count() >= 4,
+        "timed calls missing"
     );
     let run = Command::new(&executable).output().unwrap();
     assert!(
@@ -51,10 +73,25 @@ fn full_generated_c_fixture() {
     let stdout = String::from_utf8_lossy(&run.stdout);
     assert!(stdout.contains("fixture=byte-identical"), "{stdout}");
     assert!(stdout.contains("generated_c_over_native="), "{stdout}");
+    assert!(stdout.contains("checksums=equal"), "{stdout}");
+    assert!(stdout.contains("assembly_corpus=retained"), "{stdout}");
     print!("{stdout}");
 }
 
-fn fixture() -> Result<Vec<psxrs_translator::DecodedFunction>, psxrs_translator::TranslateError> {
+fn compile_assembly(
+    output: &Path,
+    source: &str,
+    assembly: &str,
+) -> std::io::Result<std::process::Output> {
+    Command::new(CLANG)
+        .current_dir(output)
+        .arg("-std=c11")
+        .args(C_FLAGS)
+        .args(["-S", source, "-o", assembly])
+        .output()
+}
+
+fn fixture() -> Result<Vec<translator::DecodedFunction>, translator::TranslateError> {
     let mut image = vec![0u8; 0x200];
     let main = [
         0xb8, 1, 0, 0, 0, 0x83, 0xf8, 2, 0x75, 5, 0xb8, 99, 0, 0, 0, 0x50, 0x5b, 0xe8, 10, 0, 0, 0,
@@ -86,12 +123,19 @@ fn harness() -> &'static str {
 void f_1000(Cpu *c);
 void f_1080(Cpu *c);
 void native_case(Cpu *c);
-static double run(int lifted) {
-  LARGE_INTEGER hz,a,b; QueryPerformanceFrequency(&hz); QueryPerformanceCounter(&a);
-  Cpu c={0}; c.rflags=2;
-  for(unsigned i=0;i<2000000;i++) { c.gpr[0]+=i; c.gpr[1]=i*17+3; c.gpr[3]=i+9;
-    if(lifted) f_1080(&c); else native_case(&c); }
-  QueryPerformanceCounter(&b); return (double)(b.QuadPart-a.QuadPart)*1e9/hz.QuadPart/6000000.0;
+typedef struct Sample { double ns; uint64_t checksum; } Sample;
+static volatile uint64_t consumed;
+static uint64_t rol(uint64_t v,unsigned n){return (v<<n)|(v>>(64-n));}
+__declspec(noinline) static Sample run(GuestFn fn,uint64_t seed) {
+  LARGE_INTEGER hz,a,b; Cpu c={0}; uint64_t q=seed,sum=0;
+  QueryPerformanceFrequency(&hz); QueryPerformanceCounter(&a);
+  for(unsigned i=0;i<2000000;i++) {
+    q=q*0x9e3779b97f4a7c15ull+0xd1b54a32d192ed03ull;
+    c.gpr[0]=q;c.gpr[1]=q^(q>>17);c.gpr[2]=~q;c.gpr[3]=rol(q,23);c.rflags=2;
+    fn(&c);sum^=c.gpr[0]+rol(c.gpr[2],(i&31)+1)+(c.rflags&0x8c5)+c.rip;
+  }
+  QueryPerformanceCounter(&b);consumed^=sum;
+  Sample s={(double)(b.QuadPart-a.QuadPart)*1e9/hz.QuadPart/6000000.0,sum};return s;
 }
 int main(void) {
   uint8_t memory[0x2000]={0}; Cpu c={0};
@@ -111,13 +155,21 @@ int main(void) {
     n.gpr[1]=l.gpr[1]=vectors[i][2];n.gpr[2]=l.gpr[2]=0x55aa;
     native_case(&n);f_1080(&l);
     if(memcmp(n.gpr,l.gpr,sizeof(n.gpr))||((n.rflags^l.rflags)&0x8c5)) return 2;}
-  double native[5],lifted[5];for(int i=0;i<6;i++){double n=run(0),l=run(1);
-    if(i){native[i-1]=n;lifted[i-1]=l;}}
-  for(int i=0;i<5;i++)for(int j=i+1;j<5;j++){if(native[j]<native[i]){double q=native[i];native[i]=native[j];native[j]=q;}
+  Sample warmn=run(native_case,7),warml=run(f_1080,7);if(warmn.checksum!=warml.checksum)return 3;
+  double native[7],lifted[7];uint64_t checksum=0;
+  for(int i=0;i<7;i++){Sample n,l;if(i&1){l=run(f_1080,7);n=run(native_case,7);}
+    else{n=run(native_case,7);l=run(f_1080,7);}if(n.checksum!=l.checksum)return 4;
+    native[i]=n.ns;lifted[i]=l.ns;checksum^=n.checksum;}
+  for(int i=0;i<7;i++)for(int j=i+1;j<7;j++){if(native[j]<native[i]){double q=native[i];native[i]=native[j];native[j]=q;}
     if(lifted[j]<lifted[i]){double q=lifted[i];lifted[i]=lifted[j];lifted[j]=q;}}
-  puts("fixture=byte-identical");printf("native_ns_per_instruction=%.3f\n",native[2]);
-  printf("generated_c_ns_per_instruction=%.3f\n",lifted[2]);
-  printf("generated_c_over_native=%.3f\n",lifted[2]/native[2]);return 0;
+  puts("fixture=byte-identical");puts("benchmark_flags=-O2,-fno-vectorize,-fno-slp-vectorize");
+  puts("benchmark_method=noinline-function-pointer,same-inputs,consumed-checksum,alternating-order");
+  puts("benchmark_iterations=2000000");puts("benchmark_guest_instructions_per_iteration=3");
+  puts("benchmark_trials=7");puts("checksums=equal");puts("assembly_corpus=retained");
+  printf("checksum=%016llx\n",(unsigned long long)checksum);
+  printf("native_ns_per_instruction=%.3f\n",native[3]);
+  printf("generated_c_ns_per_instruction=%.3f\n",lifted[3]);
+  printf("generated_c_over_native=%.3f\n",lifted[3]/native[3]);return consumed==0x1234?5:0;
 }
 "#
 }
@@ -129,8 +181,6 @@ fn oracle() -> &'static str {
 native_case:
   push rbx
   mov r9, rcx
-  push qword ptr [r9+136]
-  popfq
   mov rax, [r9]
   mov rbx, [r9+24]
   mov rcx, [r9+8]
@@ -140,6 +190,7 @@ native_case:
   xor rdx, rax
   mov [r9], rax
   mov [r9+16], rdx
+  mov qword ptr [r9+128], 0x1089
   pushfq
   pop rax
   mov [r9+136], rax

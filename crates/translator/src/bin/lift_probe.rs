@@ -19,7 +19,7 @@ fn main() -> ExitCode {
             "test",
             "--release",
             "-p",
-            "psxrs-translator",
+            "translator",
             "--test",
             "generated_c",
             "--",
