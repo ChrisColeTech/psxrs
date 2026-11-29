@@ -7,7 +7,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
-| W-PKG4 | PS4 fake-package extraction (`info` + `list` on the Senran Kagura dump; retail refused) | `briefed` | — | — |
+| W-PKG4 | PS4 fake-package extraction (`info` + `list` on the Senran Kagura dump; retail refused) | `merged` (f4968e0) | docs/waves/PKG4.md; 59 tests; `info`/`list` re-run by the lead on the dump: PS4, CUSA03235, 209 files, eboot SELF magic ok | sfo entries 16 B (measured); eboot.bin 10,461,853 B; 209 inner files |
 | W-P1 | P1: probe folders + PS5 packages; window `show`; config | `not started` | — | — |
 | W-P2 | P2: PS5 package contents vs the extracted folder | `not started` | — | — |
 | W-P3 | P3: full Kraken, parallel, read-in-place VFS | `not started` | — | — |
