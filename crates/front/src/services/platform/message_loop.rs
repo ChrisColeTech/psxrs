@@ -4,11 +4,11 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     BeginPaint, DIB_RGB_COLORS, EndPaint, PAINTSTRUCT, SRCCOPY, StretchDIBits,
 };
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_ESCAPE, VK_F11, VK_MENU};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_F11};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW,
     MSG, PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_KEYDOWN, WM_KILLFOCUS,
-    WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE,
+    WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN,
 };
 
 use super::{fullscreen, icon};
@@ -20,15 +20,18 @@ pub struct State<'a> {
     pub image: &'a Image,
     pub config: psxrs_config::Config,
     pub restore: Option<fullscreen::Restore>,
+    pub resizing: bool,
     pub error: Option<String>,
 }
 
 pub fn initial_fullscreen(hwnd: HWND, state: &mut State<'_>) {
     if state.config.fullscreen {
+        state.resizing = true;
         match fullscreen::enter(hwnd) {
             Ok(restore) => state.restore = Some(restore),
             Err(error) => state.error = Some(error),
         }
+        state.resizing = false;
     }
 }
 
@@ -79,8 +82,10 @@ pub unsafe extern "system" fn procedure(
     match message {
         WM_SETFOCUS => state.host.focus_changed(true),
         WM_KILLFOCUS => state.host.focus_changed(false),
-        WM_KEYDOWN => key_down(hwnd, state, wparam as u16),
-        WM_SIZE if state.restore.is_none() => resize(state, lparam),
+        WM_KEYDOWN | WM_SYSKEYDOWN => {
+            key_down(hwnd, state, wparam as u16, message == WM_SYSKEYDOWN)
+        }
+        WM_SIZE if state.restore.is_none() && !state.resizing => resize(state, lparam),
         WM_PAINT => paint(hwnd, state.image),
         WM_CLOSE => {
             events::key(state.host, Key::Close);
@@ -99,7 +104,7 @@ pub unsafe extern "system" fn procedure(
     0
 }
 
-fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16) {
+fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16, system: bool) {
     if key == VK_ESCAPE {
         events::key(state.host, Key::Escape);
         // SAFETY: hwnd is live while processing its key message.
@@ -107,20 +112,20 @@ fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16) {
     } else if key == VK_F11 {
         events::key(state.host, Key::F11);
         toggle(hwnd, state);
-    } else if key == b'\r' as u16 {
-        // SAFETY: GetKeyState may be called while handling a keyboard message.
-        if unsafe { GetKeyState(VK_MENU as i32) } < 0 {
-            events::key(state.host, Key::AltEnter);
-            toggle(hwnd, state);
-        }
+    } else if key == b'\r' as u16 && system {
+        events::key(state.host, Key::AltEnter);
+        toggle(hwnd, state);
     }
 }
 
 fn toggle(hwnd: HWND, state: &mut State<'_>) {
     if let Some(restore) = state.restore.take() {
+        state.resizing = true;
         fullscreen::leave(hwnd, &restore);
+        state.resizing = false;
         state.config.fullscreen = false;
     } else {
+        state.resizing = true;
         match fullscreen::enter(hwnd) {
             Ok(restore) => {
                 state.restore = Some(restore);
@@ -128,6 +133,7 @@ fn toggle(hwnd: HWND, state: &mut State<'_>) {
             }
             Err(error) => state.error = Some(error),
         }
+        state.resizing = false;
     }
 }
 

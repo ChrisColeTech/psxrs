@@ -30,6 +30,7 @@ pub fn run(
         image,
         config,
         restore: None,
+        resizing: false,
         error: None,
     };
     // SAFETY: class/title are NUL-terminated for the duration of registration and creation; state

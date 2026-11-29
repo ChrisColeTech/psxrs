@@ -3,8 +3,9 @@ use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GWL_STYLE, GetWindowLongPtrW, GetWindowPlacement, SWP_FRAMECHANGED, SWP_NOOWNERZORDER,
-    SetWindowLongPtrW, SetWindowPlacement, SetWindowPos, WINDOWPLACEMENT, WS_OVERLAPPEDWINDOW,
+    GWL_STYLE, GetWindowLongPtrW, GetWindowPlacement, SWP_FRAMECHANGED, SWP_NOMOVE,
+    SWP_NOOWNERZORDER, SWP_NOSIZE, SetWindowLongPtrW, SetWindowPlacement, SetWindowPos,
+    WINDOWPLACEMENT, WS_OVERLAPPEDWINDOW,
 };
 
 pub struct Restore {
@@ -46,7 +47,7 @@ pub fn leave(hwnd: HWND, restore: &Restore) {
             0,
             0,
             0,
-            SWP_FRAMECHANGED | SWP_NOOWNERZORDER,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER,
         );
     }
 }
