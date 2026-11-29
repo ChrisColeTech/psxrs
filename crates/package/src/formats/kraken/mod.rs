@@ -15,7 +15,12 @@ pub(crate) mod huffman;
 pub(crate) mod lz;
 pub(crate) mod lz_offsets;
 pub(crate) mod lz_run;
+pub(crate) mod recursive;
 pub mod rice;
+pub(crate) mod rle;
+pub mod tans;
+pub(crate) mod tans_lut;
+pub(crate) mod tans_table;
 
 use crate::constants::kraken;
 use std::fmt;

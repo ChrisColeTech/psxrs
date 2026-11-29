@@ -1,12 +1,10 @@
-//! A synthetic PS5 mini-package (docs/00 §5): FIH + embedded CNT + outer PFS (64-bit plain
-//! inodes) + `pfs_image.dat` (stored blocks) + `naps_pkg_layout.dat` + an inner tree with a
-//! uroot directory, written to a temp file and read back through the whole `Pkg5` pipeline.
+//! Synthetic FIH, CNT, outer PFS, NAPS and inner tree through the complete PKG5 pipeline.
 
 use std::io::Write;
 use std::path::PathBuf;
 
 use psxrs_package::constants::{fih, magic, naps, pfs};
-use psxrs_package::services::Pkg5;
+use psxrs_package::services::{Pkg5, Pkg5Vfs};
 
 mod pkg5_support;
 use pkg5_support::*;
@@ -17,9 +15,7 @@ const MOUNT: u64 = 0x70000;
 const HELLO_SIZE: u64 = 0x30000;
 const IMAGE_BLOCKS: u64 = 7;
 
-/// Builds the whole package's bytes.
 fn build_package() -> Vec<u8> {
-    // --- Inner image: hello.txt at 0, then the metadata tail at HELLO_SIZE. ---
     let mut image = vec![0u8; MOUNT as usize];
     for (index, byte) in image.iter_mut().enumerate().take(HELLO_SIZE as usize) {
         *byte = (index % 251) as u8;
@@ -98,7 +94,6 @@ fn build_package() -> Vec<u8> {
         naps_blob[104 + index * 9..104 + (index + 1) * 9].copy_from_slice(&raw);
     }
 
-    // --- Package: FIH at 0, outer PFS at PFS_OFFSET, CNT at the end. ---
     let param = param_json().into_bytes();
     let pfs_blocks_total = 3 + IMAGE_BLOCKS + 1; // superblock, inode table, dirents, image, naps
     let cnt_offset = PFS_OFFSET + pfs_blocks_total * BLOCK;
@@ -148,7 +143,6 @@ fn build_package() -> Vec<u8> {
     let _ = write_outer_inode(2, naps_blob.len() as u64, &[3 + IMAGE_BLOCKS]);
     pkg[PFS_OFFSET as usize + BLOCK as usize..PFS_OFFSET as usize + 2 * BLOCK as usize]
         .copy_from_slice(&table);
-    // Outer dirent block at PFS_OFFSET + 2*BLOCK: the two metadata files.
     let dirent = |ino: u32, name: &str| {
         let mut r = vec![0u8; 16 + name.len()];
         r[0..4].copy_from_slice(&ino.to_le_bytes());
@@ -165,7 +159,6 @@ fn build_package() -> Vec<u8> {
     let naps_entry_offset = (PFS_OFFSET + 2 * BLOCK) as usize + image_entry.len();
     let naps_entry = dirent(2, "naps_pkg_layout.dat");
     pkg[naps_entry_offset..naps_entry_offset + naps_entry.len()].copy_from_slice(&naps_entry);
-    // Outer blocks 3..3+IMAGE_BLOCKS: the inner image's bytes, then the NAPS blob.
     let image_at = (PFS_OFFSET + 3 * BLOCK) as usize;
     pkg[image_at..image_at + MOUNT as usize].copy_from_slice(&image);
     let naps_at = (PFS_OFFSET + (3 + IMAGE_BLOCKS) * BLOCK) as usize;
@@ -241,5 +234,17 @@ fn the_synthetic_package_probes_lists_and_reads() {
         (2, 0, 0),
         "both blocks stored"
     );
+    let vfs = Pkg5Vfs::open_with_workers(&path, 4).expect("VFS opens");
+    assert_eq!(vfs.list(), [vfs.stat("hello.txt").expect("stat")]);
+    assert_eq!(vfs.list()[0].size, HELLO_SIZE);
+    let range = vfs
+        .read_range("hello.txt", BLOCK - 8, 24)
+        .expect("cross-block range");
+    assert_eq!(
+        range,
+        bytes[image_at + BLOCK as usize - 8..image_at + BLOCK as usize + 16]
+    );
+    assert_eq!(vfs.read_file("hello.txt").expect("whole file"), hello);
+    assert!(vfs.read_range("hello.txt", HELLO_SIZE - 1, 2).is_err());
     let _ = std::fs::remove_file(&path);
 }

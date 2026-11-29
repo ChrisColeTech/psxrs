@@ -41,6 +41,12 @@ pub const ENTROPY_HUFFMAN4: u32 = 4;
 /// Entropy codec id: recursive — not implemented in this build, refused by name.
 pub const ENTROPY_RECURSIVE: u32 = 5;
 
+/// Maximum nested entropy-array depth accepted from untrusted input.
+pub const MAX_RECURSION: usize = 8;
+
+/// Hard bound on package decode workers, independent of untrusted package fields.
+pub const MAX_WORKERS: usize = 16;
+
 /// The canonical Huffman LUT indexes 11-bit prefixes.
 pub const HUFFMAN_LUT_BITS: u32 = 11;
 
