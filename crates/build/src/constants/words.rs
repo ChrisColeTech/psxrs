@@ -6,6 +6,7 @@ pub const USAGE: &str = "usage: psxrs-build <verb> [arguments]
 verbs:
   info <source>     print console, id, title, version of a package or folder
   list <source>     print every inner file of a package
+  census <source>   print the offline executable, ISA, and patch census
   show <source>     open the developer window with a source's title and icon
   contract          print the launcher contract (written at X10)
 ";
@@ -20,3 +21,27 @@ pub const LABEL_TITLE_ID: &str = "title id:";
 pub const LABEL_TITLE: &str = "title:";
 pub const LABEL_VERSION: &str = "version:";
 pub const LABEL_CONTENT_ID: &str = "content id:";
+pub const LABEL_EXECUTABLES: &str = "executables:";
+pub const LABEL_MODULES: &str = "modules:";
+pub const LABEL_IMPORTS: &str = "imports:";
+pub const LABEL_EXPORTS: &str = "exports:";
+pub const LABEL_UNRESOLVED_IMPORTS: &str = "unresolved imports:";
+pub const LABEL_FUNCTIONS: &str = "functions:";
+pub const LABEL_INSTRUCTIONS: &str = "instructions:";
+pub const LABEL_BYTES: &str = "decoded bytes:";
+pub const LABEL_UNKNOWN_BYTES: &str = "unknown executable bytes:";
+pub const LABEL_FS: &str = "fs memory operands:";
+pub const LABEL_SSE4A: &str = "SSE4a EXTRQ/INSERTQ:";
+pub const LABEL_SYSTEM: &str = "syscall/sysenter/int:";
+pub const LABEL_CACHE: &str = "cache flush:";
+pub const LABEL_AMD: &str = "AMD-only:";
+pub const LABEL_SHORT: &str = "short sites:";
+pub const LABEL_RED_ZONE: &str = "red-zone leaves:";
+pub const LABEL_SSE: &str = "scalar/SSE:";
+pub const LABEL_AVX: &str = "AVX/AVX2:";
+pub const LABEL_AVX512: &str = "AVX-512:";
+pub const LABEL_X87: &str = "x87/MMX:";
+pub const LABEL_INDIRECT_CALLS: &str = "indirect calls:";
+pub const LABEL_INDIRECT_JUMPS: &str = "indirect jumps:";
+pub const LABEL_JUMP_TABLES: &str = "jump-table candidates:";
+pub const LABEL_FILE: &str = "file:";

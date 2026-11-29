@@ -5,6 +5,7 @@ members = [
     "crates/config",
     "crates/input",
     "crates/build",
+    "crates/loader",
     "crates/relinker",
     "crates/runtime_native",
     "crates/runtime",

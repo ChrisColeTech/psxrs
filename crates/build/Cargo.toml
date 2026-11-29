@@ -16,3 +16,4 @@ path = "src/main.rs"
 front = { path = "../front" }
 input = { path = "../input" }
 package = { path = "../package" }
+loader = { path = "../loader" }

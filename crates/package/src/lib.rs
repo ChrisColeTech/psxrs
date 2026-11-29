@@ -12,5 +12,5 @@ pub mod formats;
 pub mod model;
 pub mod services;
 
-pub use model::{Console, Error, Game, SourceKind};
-pub use services::probe;
+pub use model::{Console, Error, ExecutableFile, ExecutableSource, Game, SourceKind};
+pub use services::{open_executables, probe};

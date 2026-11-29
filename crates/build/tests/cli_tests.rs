@@ -35,7 +35,7 @@ fn contract_that_has_not_landed_refuses_by_name() {
 
 #[test]
 fn source_verbs_without_a_source_are_bad_invocations() {
-    for verb in ["info", "list", "show"] {
+    for verb in ["info", "list", "show", "census"] {
         let output = binary().args([verb]).output().expect("spawn psxrs-build");
         assert_eq!(output.status.code(), Some(2));
     }
@@ -120,4 +120,50 @@ fn info_refuses_bytes_that_are_not_a_cnt_header() {
 
 fn missing_magic_line() -> String {
     "at 0x0, field magic: not a PlayStation source this build reads".to_string()
+}
+
+#[test]
+fn census_process_prints_stable_human_counts() {
+    let root = std::env::temp_dir().join(format!("psxrs-cli-census-{}", std::process::id()));
+    let sys = root.join("sce_sys");
+    std::fs::create_dir_all(root.join("app0")).expect("app0");
+    std::fs::create_dir_all(root.join("source/sce_module")).expect("source");
+    std::fs::create_dir_all(&sys).expect("sys");
+    std::fs::write(root.join("source/eboot.bin"), census_elf()).expect("eboot");
+    std::fs::write(sys.join("icon0.png"), b"png").expect("icon");
+    std::fs::write(
+        sys.join("param.json"),
+        br#"{"titleId":"PPSA00001","contentId":"UP0000-PPSA00001_00-0000000000000000","contentVersion":"01.000.000","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Census Fixture"}}}"#,
+    )
+    .expect("param");
+    let output = binary().arg("census").arg(&root).output().expect("spawn");
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout).expect("stdout");
+    assert!(stdout.contains("console: PS5"), "{stdout}");
+    assert!(stdout.contains("title id: PPSA00001"), "{stdout}");
+    assert!(stdout.contains("executables: 1"), "{stdout}");
+    assert!(stdout.contains("functions: 1"), "{stdout}");
+    assert!(stdout.contains("instructions: 1"), "{stdout}");
+    std::fs::remove_dir_all(root).expect("remove");
+}
+
+fn census_elf() -> Vec<u8> {
+    let mut data = vec![0u8; 0x201];
+    data[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
+    data[0x10..0x12].copy_from_slice(&0xfe10u16.to_le_bytes());
+    data[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
+    data[0x14..0x18].copy_from_slice(&1u32.to_le_bytes());
+    data[0x18..0x20].copy_from_slice(&0x1000u64.to_le_bytes());
+    data[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
+    data[0x34..0x36].copy_from_slice(&64u16.to_le_bytes());
+    data[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+    data[0x38..0x3a].copy_from_slice(&1u16.to_le_bytes());
+    data[0x40..0x44].copy_from_slice(&1u32.to_le_bytes());
+    data[0x44..0x48].copy_from_slice(&5u32.to_le_bytes());
+    data[0x48..0x50].copy_from_slice(&0x200u64.to_le_bytes());
+    data[0x50..0x58].copy_from_slice(&0x1000u64.to_le_bytes());
+    data[0x60..0x68].copy_from_slice(&1u64.to_le_bytes());
+    data[0x68..0x70].copy_from_slice(&1u64.to_le_bytes());
+    data[0x200] = 0xc3;
+    data
 }
