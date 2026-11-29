@@ -1,0 +1,74 @@
+use psxrs_translator::{
+    EmitOptions, decode_function, decode_function_in_image, emit_chunks, emit_function_table,
+    recognize_jump_tables,
+};
+
+#[test]
+fn decode_enforces_exact_boundaries_and_invalid_bytes() {
+    let function = decode_function("ok", &[0x48, 0x01, 0xd8, 0xc3], 0x1000, 0x1004).unwrap();
+    assert_eq!(function.instructions.len(), 2);
+    let mismatch = decode_function("bad", &[0x90], 0x1000, 0x1002).unwrap_err();
+    assert!(mismatch.to_string().contains("boundary"));
+    let truncated = decode_function("bad", &[0x48], 0x1000, 0x1001).unwrap_err();
+    assert_eq!(truncated.address, 0x1000);
+    assert_eq!(truncated.field, "opcode");
+}
+
+#[test]
+fn generated_c_uses_locals_width_rules_and_lazy_flags() {
+    // mov eax, -1; mov ah, 0x12; add ax, 1; cmp eax, 0; setne cl; ret
+    let bytes = [
+        0xb8, 0xff, 0xff, 0xff, 0xff, 0xb4, 0x12, 0x66, 0x83, 0xc0, 0x01, 0x83, 0xf8, 0, 0x0f,
+        0x95, 0xc1, 0xc3,
+    ];
+    let function = decode_function("widths", &bytes, 0x2000, 0x2012).unwrap();
+    let c = &emit_chunks(&[function], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("r0=c->gpr[0]"), "{c}");
+    assert!(c.contains("r0=(0xffffffffull)&lx_mask(32)"), "{c}");
+    assert!(c.contains("lx_mask(8)<<8"), "{c}");
+    assert!(c.contains("lx_flags(&F,LX_ADD,16"), "{c}");
+    assert!(c.contains("lx_cond(&F,LX_NE)"), "{c}");
+}
+
+#[test]
+fn jump_table_requires_a_bound_and_reads_exact_targets() {
+    let mut image = vec![0u8; 0x120];
+    // cmp eax,1; ja ret; jmp qword ptr [rax*8+0x1100]; ret; ret
+    image[..13].copy_from_slice(&[
+        0x83, 0xf8, 1, 0x77, 7, 0xff, 0x24, 0xc5, 0x00, 0x11, 0, 0, 0xc3,
+    ]);
+    image[13] = 0xc3;
+    image[0x100..0x108].copy_from_slice(&0x100cu64.to_le_bytes());
+    image[0x108..0x110].copy_from_slice(&0x100du64.to_le_bytes());
+    let function = decode_function_in_image("table", &image, 0x1000, 0x1000, 0x100e).unwrap();
+    let tables = recognize_jump_tables(&function);
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].targets, vec![0x100c, 0x100d]);
+}
+
+#[test]
+fn unsupported_and_dispatch_fail_by_name_and_exact_address() {
+    let simd = decode_function("simd", &[0x0f, 0x58, 0xc1], 0x3000, 0x3003).unwrap();
+    let c = &emit_chunks(&[simd], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("unsupported_addps"), "{c}");
+    assert!(c.contains("lx_unsupported(c,0x3000ull,1)"), "{c}");
+
+    let one = decode_function("one", &[0xc3], 0x3001, 0x3002).unwrap();
+    let table = emit_function_table(&[one]);
+    assert!(table.contains("case 0x3001ull"));
+    assert!(table.contains("lx_unsupported(c,c->rip,6)"));
+}
+
+#[test]
+fn rex_excludes_high_bytes_and_x87_is_named_for_l2() {
+    // Without REX this is AH; with REX it is SPL. iced-x86 enforces the encoding restriction.
+    let rex = decode_function("rex", &[0x40, 0xb4, 0x12], 0x4000, 0x4003).unwrap();
+    let c = &emit_chunks(&[rex], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("r4=(r4&~(lx_mask(8)<<0))"), "{c}");
+    assert!(!c.contains("lx_mask(8)<<8"), "{c}");
+
+    let x87 = decode_function("x87", &[0xd9, 0xe8], 0x5000, 0x5002).unwrap();
+    let c = &emit_chunks(&[x87], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("unsupported_fld1"), "{c}");
+    assert!(c.contains("lx_unsupported(c,0x5000ull,2)"), "{c}");
+}

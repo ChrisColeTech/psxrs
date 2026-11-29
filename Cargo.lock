@@ -389,6 +389,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "psxrs-runtime"
+version = "0.1.0"
+
+[[package]]
+name = "psxrs-translator"
+version = "0.1.0"
+dependencies = [
+ "iced-x86",
+ "psxrs-runtime",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"

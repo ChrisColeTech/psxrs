@@ -1,0 +1,13 @@
+//! Lifted-C CPU ABI and probe-safe runtime primitives.
+
+mod cpu;
+mod dispatch;
+mod flags;
+mod memory;
+mod unsupported;
+
+pub use cpu::{Cpu, Gpr};
+pub use dispatch::{DispatchError, DispatchTable};
+pub use flags::*;
+pub use memory::{MemoryError, ProbeMemory};
+pub use unsupported::{UnsupportedClass, UnsupportedRecord};

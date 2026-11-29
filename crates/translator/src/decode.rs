@@ -1,0 +1,99 @@
+use iced_x86::{Decoder, DecoderOptions, Instruction};
+
+use crate::TranslateError;
+
+#[derive(Clone, Debug)]
+pub struct DecodedFunction {
+    pub name: String,
+    pub start: u64,
+    pub end: u64,
+    pub bytes: Vec<u8>,
+    pub image_base: u64,
+    pub image: Vec<u8>,
+    pub instructions: Vec<Instruction>,
+}
+
+pub fn decode_function(
+    name: impl Into<String>,
+    bytes: &[u8],
+    start: u64,
+    end: u64,
+) -> Result<DecodedFunction, TranslateError> {
+    if end.checked_sub(start) != Some(bytes.len() as u64) {
+        return Err(TranslateError::new(
+            start,
+            "boundary",
+            format!("range does not match {} input bytes", bytes.len()),
+        ));
+    }
+    decode_function_in_image(name, bytes, start, start, end)
+}
+
+pub fn decode_function_in_image(
+    name: impl Into<String>,
+    image: &[u8],
+    image_base: u64,
+    start: u64,
+    end: u64,
+) -> Result<DecodedFunction, TranslateError> {
+    let expected = end.checked_sub(start).ok_or_else(|| {
+        TranslateError::new(start, "boundary", format!("end {end:#x} precedes start"))
+    })?;
+    let offset = start
+        .checked_sub(image_base)
+        .ok_or_else(|| TranslateError::new(start, "boundary", "function precedes image"))?;
+    let offset = usize::try_from(offset)
+        .map_err(|_| TranslateError::new(start, "boundary", "image offset is too large"))?;
+    let byte_end = offset
+        .checked_add(expected as usize)
+        .ok_or_else(|| TranslateError::new(start, "boundary", "function byte range overflows"))?;
+    let bytes = image
+        .get(offset..byte_end)
+        .ok_or_else(|| TranslateError::new(start, "boundary", "function extends beyond image"))?;
+    if expected != bytes.len() as u64 {
+        return Err(TranslateError::new(
+            start,
+            "boundary",
+            format!("range has {expected} bytes but input has {}", bytes.len()),
+        ));
+    }
+    let mut decoder = Decoder::with_ip(64, bytes, start, DecoderOptions::NONE);
+    let mut instructions = Vec::new();
+    while decoder.can_decode() {
+        let instruction = decoder.decode();
+        if instruction.is_invalid() {
+            return Err(TranslateError::new(
+                instruction.ip(),
+                "opcode",
+                "invalid or truncated instruction",
+            ));
+        }
+        if instruction.next_ip() > end {
+            return Err(TranslateError::new(
+                instruction.ip(),
+                "boundary",
+                format!(
+                    "instruction ends at {:#x}, beyond {end:#x}",
+                    instruction.next_ip()
+                ),
+            ));
+        }
+        instructions.push(instruction);
+    }
+    if decoder.ip() != end {
+        return Err(TranslateError::new(
+            decoder.ip(),
+            "boundary",
+            format!("decoder stopped before {end:#x}"),
+        ));
+    }
+    Ok(DecodedFunction {
+        name: name.into(),
+        start,
+        end,
+        bytes: bytes.to_vec(),
+        image_base,
+        image: image.to_vec(),
+        instructions,
+    })
+}
