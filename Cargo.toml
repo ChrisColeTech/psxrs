@@ -5,6 +5,8 @@ members = [
     "crates/config",
     "crates/input",
     "crates/build",
+    "crates/relinker",
+    "crates/runtime_native",
 ]
 resolver = "2"
 
