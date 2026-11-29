@@ -227,6 +227,14 @@ fn census_process_prints_stable_human_counts() {
         assert_eq!(cached["cache_hits"], cached["objects"]);
         assert_eq!(cached["cache_misses"], 0);
         assert_eq!(cached["output_sha256"], first["output_sha256"]);
+        println!(
+            "synthetic lift: objects={} hits={} misses={} bytes={} sha256={}",
+            cached["objects"],
+            cached["cache_hits"],
+            cached["cache_misses"],
+            cached["output_bytes"],
+            cached["output_sha256"]
+        );
     }
     std::fs::remove_dir_all(root).expect("remove");
 }
