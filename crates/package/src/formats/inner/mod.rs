@@ -97,6 +97,11 @@ impl InnerImage {
         self.blocks.len()
     }
 
+    /// Resolved blocks, exposed read-only for package diagnostics and bounded schedulers.
+    pub fn blocks(&self) -> &[UBlock] {
+        &self.blocks
+    }
+
     /// Lists the regular files under uroot: the metadata after the last file boundary is
     /// decoded once, its superblock found against the mount size, and the directories walked.
     pub fn files(&self, read_block: &mut read::ReadBlock<'_>) -> Result<Vec<InnerFile>, Error> {

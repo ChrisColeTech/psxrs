@@ -13,7 +13,7 @@ use crate::model::game::Game;
 use crate::model::inner::InnerFile;
 use crate::model::naps::BlockStats;
 use crate::model::pfs_outer::OuterFileMap;
-use crate::services::{outer_read, pkg5_open, pkg5_outer};
+use crate::services::{outer_read, pkg5_census, pkg5_open, pkg5_outer};
 
 /// An opened PS5 package.
 pub struct Pkg5 {
@@ -111,6 +111,11 @@ impl Pkg5 {
     /// The image's logical size (the NAPS mount size) and its block count.
     pub fn image_extent(&self) -> (u64, usize) {
         (self.image.mount(), self.image.block_count())
+    }
+
+    /// Scans every block header and reports compression and entropy types without decoding files.
+    pub fn census(&self) -> Result<crate::formats::kraken::census::PackageCensus, Error> {
+        pkg5_census::scan(&self.path, self.pfs_offset, &self.image_map, &self.image)
     }
 
     /// Reads one inner file's bytes by its `/`-separated path.

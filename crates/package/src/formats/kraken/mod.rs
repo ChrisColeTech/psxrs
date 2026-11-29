@@ -5,6 +5,7 @@
 //! entropy are reported as unsupported by name, never guessed (they arrive in W-KRAKEN).
 
 pub(crate) mod bits;
+pub mod census;
 pub(crate) mod code_lengths_new;
 pub(crate) mod code_lengths_old;
 pub(crate) mod entropy;

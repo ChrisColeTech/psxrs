@@ -26,21 +26,27 @@ values remain named errors rather than guessed output.
 
 The first code change is a read-only census which visits every resolved compressed block in the
 owned package and reports block kind plus every entropy-array type. It does not decode unsupported
-arrays or allocate from unchecked array sizes. This table is intentionally recorded before codec
-implementation and will be replaced with the command's measured output in the census commit:
+arrays or allocate from unchecked array sizes. The complete pre-implementation run finished in
+5,964.55 seconds on 2026-11-29:
 
 | Kind | Blocks/arrays before implementation |
 |---|---:|
-| stored blocks | pending census |
-| sparse blocks | pending census |
-| Kraken blocks | pending census |
-| raw entropy (0) | pending census |
-| tANS entropy (1) | pending census |
-| Huffman two-way (2) | pending census |
-| RLE entropy (3) | pending census |
-| Huffman four-way (4) | pending census |
-| recursive entropy (5) | pending census |
-| unknown entropy (6/7) | pending census |
+| stored blocks | 53,944 |
+| sparse blocks | 0 |
+| Kraken blocks | 2,160,869 |
+| raw entropy (0) | 3,016,754 |
+| tANS entropy (1) | 0 |
+| Huffman two-way (2) | 14,166,082 |
+| RLE entropy (3) | 0 |
+| Huffman four-way (4) | 0 |
+| recursive entropy (5) | 0 |
+| unknown entropy (6/7) | 0 |
+
+Command: `PSXRS_DUMP_PS5=<pkg> cargo test -p psxrs-package --release --test
+dump_ps5_tests the_real_ps5_package_reports_a_complete_entropy_census -- --nocapture`. The counts
+sum to 2,214,813 resolved blocks and 17,182,836 entropy arrays. The owned package therefore cannot
+serve as a tANS/RLE/recursive correctness oracle; those codecs require independent documented
+fixtures and remain unproven on this package even after implementation.
 
 The opt-in test uses `PSXRS_DUMP_PS5`; absent input skips immediately. Any unsupported or unknown
 value is a named error carrying package path, physical offset, and field until its decoder lands.

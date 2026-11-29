@@ -2,6 +2,7 @@ pub mod keys_chain;
 pub mod outer_read;
 pub mod pkg4;
 pub mod pkg5;
+pub(crate) mod pkg5_census;
 pub mod pkg5_open;
 pub mod pkg5_outer;
 pub mod pkg_io;

@@ -181,3 +181,28 @@ fn sha256_of(bytes: &[u8]) -> [u8; 32] {
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
+
+#[test]
+fn the_real_ps5_package_reports_a_complete_entropy_census() {
+    let Ok(pkg) = std::env::var("PSXRS_DUMP_PS5") else {
+        println!("skipped census: set PSXRS_DUMP_PS5 to the owner's package");
+        return;
+    };
+    if pkg.is_empty() {
+        println!("skipped census: PSXRS_DUMP_PS5 is empty");
+        return;
+    }
+    let package = Pkg5::open(Path::new(&pkg)).expect("the package opens for census");
+    let census = package.census().expect("every block is censused");
+    println!(
+        "census blocks: stored={} kraken={} sparse={}",
+        census.stored_blocks, census.kraken_blocks, census.sparse_blocks
+    );
+    for (codec, count) in census.entropy.arrays.iter().enumerate() {
+        println!("census entropy {codec}: {count}");
+    }
+    assert_eq!(
+        census.stored_blocks + census.kraken_blocks + census.sparse_blocks,
+        package.image_extent().1 as u64
+    );
+}
