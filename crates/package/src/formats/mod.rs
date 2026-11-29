@@ -1,6 +1,17 @@
 pub mod cnt;
+pub mod cnt_embedded;
+pub mod dir_records;
 pub mod dirent;
+pub mod fih;
+pub mod inner;
 pub mod inode;
+pub mod kraken;
+pub mod naps;
+pub mod naps_cblock;
+pub mod param_json;
+pub mod pfs_blocks;
+pub mod pfs_outer;
 pub mod pfs_tree;
 pub mod pfsc;
+pub mod selfelf;
 pub mod sfo;

@@ -2,19 +2,19 @@
 
 use std::path::Path;
 
-use psxrs_package::services::Pkg4;
+use psxrs_package::services::Opened;
 
 use crate::constants::{out, words};
 
 pub fn run(source: &str) -> i32 {
-    let package = match Pkg4::open(Path::new(source)) {
-        Ok(package) => package,
+    let opened = match Opened::open(Path::new(source)) {
+        Ok(opened) => opened,
         Err(error) => {
             eprintln!("{}: {}", words::PROGRAM, error);
             return out::EXIT_FAILED;
         }
     };
-    let game = package.game();
+    let game = opened.game();
     println!("{} {}", words::LABEL_CONSOLE, game.console);
     println!("{} {}", words::LABEL_TITLE_ID, game.title_id);
     println!("{} {}", words::LABEL_TITLE, game.title);

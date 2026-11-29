@@ -88,6 +88,88 @@ pub const DIRENT_TYPE_SELF: i32 = 4;
 /// Dirent type: the parent directory ("..").
 pub const DIRENT_TYPE_PARENT: i32 = 5;
 
+/// Dirent kind of a file, as the PS5 directory records carry it (u32).
+pub const DIRENT_KIND_FILE: u32 = 2;
+
+/// Dirent kind of a directory, as the PS5 directory records carry it (u32).
+pub const DIRENT_KIND_DIR: u32 = 3;
+
 /// The seed is 16 bytes at `pfs_image_offset + 0x370` (the PFS superblock's seed field).
 pub const SEED_OFFSET_IN_IMAGE: u64 = 0x370;
 pub const SEED_SIZE: usize = 16;
+
+// --- The PFS superblock a PS5 package reads (docs/02 section 2.10). Both consoles share the
+// --- superblock shape; the PS4 fake package reads the same seed field above. Little-endian.
+
+/// Superblock version u64 at 0x00: 1 or 2.
+pub const SUPERBLOCK_OFFSET_VERSION: u64 = 0x00;
+
+/// Superblock magic u64 at 0x08: 20130315 (0x01332A0B).
+pub const SUPERBLOCK_OFFSET_MAGIC: u64 = 0x08;
+
+/// The PFS superblock magic value.
+pub const SUPERBLOCK_MAGIC: u64 = 20130315;
+
+/// Superblock mode u16 at 0x1C: bit 0 signed, bit 1 64-bit, bit 2 encrypted.
+pub const SUPERBLOCK_OFFSET_MODE: u64 = 0x1C;
+
+/// Mode bit: the image is signed; inode pointers carry 32-byte hashes.
+pub const MODE_SIGNED: u16 = 0x1;
+
+/// Mode bit: block pointers are 64-bit.
+pub const MODE_64BIT: u16 = 0x2;
+
+/// Mode bit: the image is encrypted; only the `PPRPLAIN-NOAUTH!` seed is readable here.
+pub const MODE_ENCRYPTED: u16 = 0x4;
+
+/// Superblock block size u32 at 0x20.
+pub const SUPERBLOCK_OFFSET_BLOCK_SIZE: u64 = 0x20;
+
+/// Superblock inode count u64 at 0x30.
+pub const SUPERBLOCK_OFFSET_INODE_COUNT: u64 = 0x30;
+
+/// Superblock inode-table block count u64 at 0x38 (the inner tail superblock matches the NAPS
+/// mount size through this field times the block size).
+pub const SUPERBLOCK_OFFSET_INODE_BLOCKS_SIZE: u64 = 0x38;
+
+/// Superblock inode-table block count u64 at 0x40.
+pub const SUPERBLOCK_OFFSET_INODE_BLOCKS: u64 = 0x40;
+
+/// Superblock inode-table start block u64 at 0xD8.
+pub const SUPERBLOCK_OFFSET_INODE_TABLE_BLOCK: u64 = 0xD8;
+
+/// Superblock seed: 16 bytes at 0x370.
+pub const SUPERBLOCK_OFFSET_SEED: u64 = 0x370;
+
+/// A superblock buffer is 0x400 bytes.
+pub const SUPERBLOCK_SIZE: usize = 0x400;
+
+/// The seed that marks an unauthenticated PFS: its only readable encrypted mode here.
+pub const PLAIN_NOAUTH_SEED: [u8; 16] = *b"PPRPLAIN-NOAUTH!";
+
+/// A PFS block size the superblock may claim; real images use 0x10000.
+pub const MAX_BLOCK_SIZE: u64 = 1 << 20;
+
+/// Direct block pointers an inode holds.
+pub const DIRECT_BLOCKS: usize = 12;
+
+/// Indirect block pointers an inode holds (triple indirection at most).
+pub const INDIRECT_LEVELS: usize = 5;
+
+/// An outer directory is a handful of entries; larger is a corrupt tree.
+pub const MAX_OUTER_DIR_SIZE: u64 = 8 << 20;
+
+/// The inner image's flat inode record is 0xA8 bytes.
+pub const INNER_INODE_SIZE: u64 = 0xA8;
+
+/// Inner flat inode: the data's logical byte address u64 at 0x60.
+pub const INNER_INODE_OFFSET_LOGICAL: u64 = 0x60;
+
+/// The inner superblock's flat mode: 0x10 with no signed/encrypted/64-bit bits.
+pub const INNER_MODE_FLAT: u16 = 0x10;
+
+/// The inner metadata (superblock, inodes, directories) after the last file; larger is corrupt.
+pub const MAX_INNER_TAIL: u64 = 1 << 30;
+
+/// A directory record may claim at most 0x1000 bytes.
+pub const MAX_DIR_RECORD_SIZE: usize = 0x1000;

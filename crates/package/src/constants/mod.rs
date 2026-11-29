@@ -1,6 +1,9 @@
 pub mod cnt_ids;
+pub mod fih;
+pub mod kraken;
 pub mod limits;
 pub mod magic;
+pub mod naps;
 pub mod pfs;
 pub mod pkg;
 pub mod words;
