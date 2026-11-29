@@ -1,0 +1,97 @@
+# 00 - Architecture and style guide
+
+The rules for this repository: how it is put together, how code is written, and how it is verified.
+`AGENTS.md` is the short version. psxrs is new code, so every rule applies to every crate from the first
+commit — unlike nxrs, where the engine predates the rules. Where this guide and an older document disagree,
+this one wins; where the owner's instructions disagree with both, they win.
+
+## 1. Architecture
+
+One Cargo workspace, edition 2024:
+
+| Crate | Holds | Depends on |
+|---|---|---|
+| `crates/package` | containers and metadata: `\x7FCNT`/`\x7FFIH` packages, folder layouts, SELF, `param.sfo`, `param.json` → `Game` | std (`serde_json` and the crypto crates arrive with their slices) |
+| `crates/config` | the per-game ini | std |
+| `crates/front` | window, log, ini-backed settings, capture; a `FrontHost` trait boundary, no console names | `config` |
+| `crates/build` | `psxrs-build`: the CLI (`info`, `show`, `list`, `contract`), later compile and link | `package`, `front`, `config` |
+
+Later crates, in dependency order (never the reverse): `runtime` → `loader` → `package`;
+`os` → `runtime`; `gpu` → `os`, `shader`; a `runtime`-carrying `front` library links them the way nxrs's
+`nxfront.lib` does.
+
+**Layer order inside every crate:** `constants` → `model` (pure) → `formats` (pure functions on byte
+slices) → `services` (file and OS access) → the crate's commands. `unsafe` lives only in a crate's
+`services/platform` module.
+
+**The one boundary (at X10).** The nxrs launcher runs psxrs only as a child process through
+`psxrs-build`'s launcher contract (docs/03), never by linking a psxrs crate. Until that wave, psxrs runs
+from its own CLI.
+
+**Console neutrality.** Nothing in `front` or `build` names a console; they take a `Game`. One
+`\x7FCNT` entry-table reader serves both consoles' packages; only the outer header differs
+(docs/02 section 2.10).
+
+## 2. Code rules
+
+Enforced by CI (`.github/workflows/ci.yml`) and by `crates/build/tests/style.rs`:
+
+- **200 lines per source file, 250 per test file**, counted wrapped at 100 columns. Split by concern, not
+  by count. The exemptions table (below) stays empty until a file earns a row, with its reason; long data
+  tables are data files (`.tsv`, `.bin`) read with `include_bytes!` or parsed in `build.rs`, so they never
+  need an exemption (docs/02 section 12.5).
+- `rustfmt` `max_width = 100`; `cargo clippy --all-targets -- -D warnings` clean.
+- **No `unwrap`, `expect`, `panic!`, `todo!` in production code.** Tests may (`clippy.toml`).
+- **`unsafe` only in `services/platform`**, each block with a `// SAFETY:` line
+  (`undocumented_unsafe_blocks` = deny).
+- No `utils`, `helpers`, `misc` or `common` modules. `snake_case` file names.
+- Words, sizes, magics and limits live in `constants/`; code never spells a user-facing sentence inline.
+- **No fake features, no stubs.** An unimplemented PlayStation function fails by name, the way AnyPS5's
+  `NotImplemented` does; nothing returns a made-up success. A CLI verb that has not landed refuses and says
+  why.
+- No per-file copyright, SPDX or "ported from" headers: credits live in the README's Credits table and
+  `LICENSES/`. Files ported from nxrs gain one row each in `PROVENANCE.tsv` (psxrs path, nxrs path, the
+  nxrs commit they were copied at).
+- **A failure the user sees says why**: errors name the file, the offset and the field (`package`'s
+  `Error`), the way pkg-to-anyps5's do.
+
+## 3. Data rules
+
+- A source is read by its own bytes, never by name order: a folder's layout (plain or a dump tool's
+  `app0` + `source` + `sce_sys`) is found by the files present (docs/02 section 2.10).
+- **Every inconsistency is an error; no partial or guessed output.** Sizes from headers are checked before
+  anything is allocated; paths that leave the container are refused.
+- Reading in place is the goal (Q4, open): the runtime's VFS serves `/app0` straight from the package.
+  Extraction (`psxrs-build extract`) is optional, for tools and the folder layout.
+- Retail packages are refused by name (the PFS key digest says fake or retail); only fake packages are
+  read. The two fake-package RSA keys are source constants in our own layout, split one per file
+  (docs/02 section 12.5, Q11 answered).
+
+## 4. Processes
+
+- **Never kill by image name**: kill by PID.
+- One heavy run at a time on this machine; test runs use GPU 1 when a GPU is chosen.
+
+## 5. Tests and verification
+
+- The default test run takes seconds: `cargo test`. Synthetic byte fixtures are built in test code; real
+  dumps are opt-in through environment variables naming the dump (`PSXRS_DUMP_PS4`,
+  `PSXRS_DUMP_PS5`), asserting their known title ids (`CUSA03235`, `PPSA38500`).
+- `psxrs-build` is tested by running the real binary (exit codes and lines).
+- A window is verified by a `PrintWindow` capture (this machine is at 3x scaling; never a screen copy),
+  closed by PID afterwards.
+- Heavy runs are opt-in and never part of `cargo test`.
+
+## 6. Exemptions
+
+| File | Limit | Reason |
+|---|---|---|
+| *(none)* | | |
+
+## 7. Machine rules (this machine)
+
+- GPU 1 for test runs (`ANYPS5_GPU`-style selection does not exist here yet; when the runtime arrives, a
+  GPU index env decides).
+- One heavy run at a time; builds may use every core.
+- Kill by PID. No throwaway temp builds of games; builds land in the normal `target/`.
+- `py` with `PYTHONDONTWRITEBYTECODE=1` for any Python.

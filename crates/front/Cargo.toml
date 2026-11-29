@@ -1,0 +1,11 @@
+[package]
+name = "psxrs-front"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Window, log, ini and capture for psxrs titles; a new module whose behaviour reference is the nxrs front end"
+
+[lints]
+workspace = true
+
+[dependencies]

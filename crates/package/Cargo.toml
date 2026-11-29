@@ -1,0 +1,11 @@
+[package]
+name = "psxrs-package"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PlayStation 4 and PlayStation 5 containers and metadata: packages, folders, SELF, param.sfo, param.json"
+
+[lints]
+workspace = true
+
+[dependencies]

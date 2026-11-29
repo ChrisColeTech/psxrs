@@ -1,0 +1,16 @@
+[package]
+name = "psxrs-build"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "psxrs-build: the CLI; `info` and `show` in P1, compile and link in later slices"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "psxrs-build"
+path = "src/main.rs"
+
+[dependencies]
+psxrs-package = { path = "../package" }

@@ -1,0 +1,129 @@
+# 04 - Delegation protocol: how the lead and agents divide work
+
+**Status: BINDING.** Adapted from nxrs's `docs/31-DELEGATION-PROTOCOL.md` (2026-11-26) for psxrs at
+creation. Every agent working on this repository reads this document before it starts, and the lead holds
+every brief, report, merge and commit to it. `00-ARCHITECTURE-AND-STYLE-GUIDE.md` governs the code itself;
+the owner's instructions govern both. The ledger is `05-LEDGER.md`; the plan and its slices are
+`01-PLAN.md`.
+
+## 1. Roles
+
+| Role | Who | Does | Never does |
+|---|---|---|---|
+| **Owner** | the person | sets scope and order, decides real choices, authorizes | - |
+| **Lead** | the main session | writes briefs, opens and removes worktrees, reviews reports, re-runs tests, merges and commits, keeps the ledger | attributes its own inferences to the owner; lets accepted work sit uncommitted |
+| **Wave agent** | a subagent, one per wave | owns a slice or step **end to end** in its own worktree: the implementation, its tests, its verification, the wave doc, commits on its own branch | touches another wave's worktree or branch, commits to `main`, pushes, edits the ledger, kills by image name |
+| **Audit agent** | a fresh subagent with no stake | compares built work with the spec and the references, writes a findings document; only when the owner asks for one | writes or changes code or tests |
+
+## 2. Parallel waves: one worktree each
+
+- **Each wave gets its own git worktree and branch**, opened by the lead from a committed `main`:
+  `git worktree add D:\Projects\psxrs-<wave> -b <wave> main`. The agent builds there (its own `target/`).
+  Nothing is shared but the machine, so there are no lock files and no waiting on other agents.
+- **Sources belong to one wave at a time.** The brief names them (the owner's three inputs: the Senran
+  Kagura `.pkg`, the GTA VI `.pkg`, the GTA VI folder, plus any folder dumps). Only the owning wave runs
+  its probe or build against a source.
+- Check disk (`duf`) before opening a worktree; each `target/` is large.
+- **One wave alone** may work in the main tree instead (no worktree); the rules below still hold.
+- **One heavy run at a time** on this machine; the brief names it. Builds use every core.
+- **Real-dump verification is opt-in** through `PSXRS_DUMP_PS4` / `PSXRS_DUMP_PS5` (docs/00 §5): a wave
+  names which dumps it needs and the lead makes sure two running waves do not race the same dump's
+  outputs (each wave reads its dumps from its own worktree's env).
+
+## 3. The brief (lead to agent)
+
+Every brief has these parts, in this order. A brief missing one is not sent.
+
+1. **Wave id and one-line goal**, the deliverable (a slice's verification lines from docs/01-PLAN.md §2,
+   never a diagnosis alone), the base commit, the worktree path and branch, the sources it owns.
+2. **Read first:** this document, `AGENTS.md`, docs/00, the plan rows it touches (docs/01), the relevant
+   wave docs and source, and the reference sections in docs/02.
+3. **Scope and hypothesis:** what is built, exclusions, decisions already made (cite them), and what would
+   disprove the approach. The references (PS4Recomp, shadPS4, pkg-to-anyps5, rps5e, AnyPS5 clones on this
+   machine) are evidence, not truth: facts are taken, code is not transcribed (docs/02 §2.8).
+4. **Wave doc first:** the agent writes `docs/waves/<id>.md` (plan, expected files) before any code.
+5. **Verification required:** the unit tests, the CLI lines and exit codes, the captures, and for
+   real-dump runs the exact commands and expected outputs (title ids, hash equality, throughput).
+6. **Deadline** and the **report shape** (§5).
+
+## 4. Rules the agent follows while working
+
+- **Edit only with the editor tools** (Edit, Write), one file at a time. No `sed`, no script that writes a
+  `.rs`, `.toml` or `.md`, no multi-file replace; `cargo fmt` is the only bulk rewrite. A slip is reported
+  and the lead checks the diff of every file it names.
+- **Fix the cause, in source.** Never fake a result, weaken a check, or return a made-up success for an
+  unimplemented function: it fails by name (docs/00 §2).
+- **Tests for every behaviour added**, run and passing (`cargo test`). Default test runs stay seconds-fast;
+  real-dump checks are opt-in through the environment variables. Fix the product, not the test.
+- **Verify the real thing:** the CLI by running it, the window by a `PrintWindow` capture closed by PID
+  afterwards, formats by hash equality against the oracle (the owner's extracted GTA VI folder for P2;
+  PS4Recomp's analyzer counts for X2 if the owner allows running it).
+- **Stay in scope.** Unrelated defects are reported, not fixed, unless they block the wave. Scratch work
+  stays outside the repo.
+- **Commits:** on the wave's own branch only, as work lands. Never `main`, never push.
+- **Python:** `py` with `PYTHONDONTWRITEBYTECODE=1`.
+- **Processes:** close only your own, by PID, never by image name.
+
+## 5. The report (agent to lead)
+
+Every report has these headings, in this order. A missing heading is a returned report.
+
+1. **Built:** what changed per item of the brief and why it is correct; diagnosis kept apart from
+   correction.
+2. **Tests:** each test and what it asserts, whether it failed before the change, and the run result.
+3. **Verified:** the runs and captures, CLI lines and exit codes, hash comparisons, throughput numbers
+   against the reference, and what the owner's dumps showed (if used).
+4. **Unproven:** what no test or run shows, and the next step.
+5. **Slips:** any §4 rule broken, with the files involved. "None" if none.
+6. **Questions:** only those that pass §6, each with the sources checked and a recommendation.
+
+## 6. Settling a question (before anyone asks the owner)
+
+In this order; stop at the first that answers: the owner's latest instructions; the ledger and recorded
+decisions; docs/00 and the plan; current source and reproducible evidence; the references and documented
+console behaviour. Then:
+
+- answered -> act on it;
+- promised behaviour not yet built -> owed work, done, not asked;
+- missing evidence -> run the smallest experiment that settles it;
+- excluded by an owner decision -> not raised again;
+- none of these -> a real question for the owner, stated with the sources checked and a recommendation.
+
+## 7. The lead's acceptance (before any merge)
+
+The lead merges a wave only when every line holds:
+
+- [ ] The report has all §5 headings.
+- [ ] Slips, if any, are checked in the diff.
+- [ ] The lead re-ran the tests of every changed crate in the wave's worktree: all pass, plus
+      `cargo fmt --all --check` and `cargo clippy --all-targets -- -D warnings`.
+- [ ] The lead read the wave's captures and its CLI outputs against the plan's verification lines.
+- [ ] Numbers against the wave's reference (hashes, throughput) are recorded in the ledger row.
+- [ ] Merge into `main` (`git merge --no-ff <wave>`); the ledger row updated and committed; the worktree
+      removed right after its merge. A next wave branches from the merged `main`, not from an unmerged
+      wave branch.
+- [ ] Push after each merge, once the CI checks pass locally. `main` is always green.
+
+Any unticked line sends the work back with the exact output and whether the product or the test is at
+fault.
+
+**The issue list.** The lead tracks every defect and side finding as one row in `05-LEDGER.md`, with its
+source: owner, seen in a run, or suspected from code. A wave's side findings are added there as rows; they
+do not become waves on their own. Waves go to owner issues first, then seen ones; suspected rows wait.
+
+## 8. Agents: reuse, fresh, size
+
+- **Send-backs** for a wave go to that wave's agent while its context is healthy.
+- **Fresh** agent for an audit the owner asks for, and for a new wave once an agent's context is large or
+  it repeats slips; the brief then carries the conventions it needs. Fresh agents complete ledger rows,
+  not open-ended problems.
+- **Split** a large wave when one part can be verified and merged alone.
+- **Few agents:** one per real sub-project; never split one doc set or one file's change between agents.
+
+## 9. Enforcement
+
+- `AGENTS.md` points here, and every brief's "Read first" names this document.
+- The lead returns a brief, report or merge that breaks §§3–5, and records the return in the ledger row.
+- Repeated slips of one rule end that agent's reuse.
+- The lead's own breaches are logged in the ledger when the owner points them out, and the rule that was
+  missed is added here.

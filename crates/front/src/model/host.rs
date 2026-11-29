@@ -1,0 +1,23 @@
+/// The window talks to its owner only through this trait, so the front never names a console.
+/// P1's `show` verb implements it to hold the window open; the runtime's control path implements it
+/// later. Called from the message loop, on the window's thread.
+pub trait FrontHost {
+    /// The window gained or lost the foreground.
+    fn focus_changed(&mut self, focused: bool);
+
+    /// A key or button went down while the window had focus.
+    fn key_down(&mut self, key: Key);
+
+    /// The user asked to close the window: the X, Escape, or the console's close.
+    fn quit_requested(&mut self);
+}
+
+/// Keys the front reports in P1. Grown by the input slice (Cross, Circle, Options, touchpad arrive
+/// with the pad layer); the names are the host's, and the mapping to console buttons lives above.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Escape,
+    F11,
+    AltEnter,
+    Close,
+}

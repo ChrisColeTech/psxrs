@@ -1,0 +1,11 @@
+[package]
+name = "psxrs-config"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The per-game ini: window size, fullscreen flag, and later the per-title settings"
+
+[lints]
+workspace = true
+
+[dependencies]

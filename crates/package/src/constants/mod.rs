@@ -1,0 +1,10 @@
+pub mod cnt_ids;
+pub mod limits;
+pub mod magic;
+
+/// Entry ids a P1 probe needs: the entry that carries the file-name table and the well-known metadata files.
+pub use cnt_ids::{ENTRY_ID_ICON0, ENTRY_ID_NAMES, ENTRY_ID_PARAM_JSON, ENTRY_ID_PARAM_SFO};
+/// Container magics for both consoles, checked before anything else is read.
+pub use magic::{
+    ELF_MAGIC, FIH_MAGIC, PSF_MAGIC, SELF_MAGIC_PS4, SELF_MAGIC_PS5, TITLE_DATA_MAGIC,
+};

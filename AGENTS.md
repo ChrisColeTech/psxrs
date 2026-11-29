@@ -1,0 +1,69 @@
+# Agent Guide — psxrs
+
+psxrs relinks PlayStation 4 and PlayStation 5 games into native programs with the game's x86-64 lifted
+to C (nxrs's translator techniques) against reimplemented system libraries and a Vulkan GPU stack for
+GNM (PS4) and AGC (PS5). It is a standalone, clean Rust implementation: the references
+(rps5e, AnyPS5, PS4Recomp, shadPS4, pkg-to-anyps5 — clones under `D:\Projects\`) are read for facts, never
+transcribed (docs/02 §2.8).
+
+The plan and its verification lines are `docs/01-PLAN.md`; the rules are `docs/00-ARCHITECTURE-AND-STYLE-GUIDE.md`;
+delegated work follows `docs/04-DELEGATION-PROTOCOL.md` (binding, strictly enforced — read it before any
+wave, send-back or audit). The ledger is `docs/05-LEDGER.md`; one doc per wave under `docs/waves/`.
+The full study behind every format fact is `docs/02-PS4-RECOMP-STUDY.md`.
+
+**Every rule applies to every crate from the first commit** — psxrs is new code; there is no legacy
+exemption like nxrs's engine has.
+
+## Layout
+
+- Root workspace: `crates/package` (containers and metadata → `Game`), `crates/front` (window, log, ini,
+  capture), `crates/config` (the per-game ini), `crates/build` (`psxrs-build`, the CLI and later the
+  compile/link step). Later crates in docs/01-PLAN.md §1.
+- Layer order inside a crate: `constants` → `model` → `formats` → `services` → commands. `unsafe` only in
+  `services/platform`, with `// SAFETY:` lines.
+- One boundary, at X10: the nxrs launcher drives `psxrs-build` as a child process, never a linked crate.
+- Files ported from nxrs get a `PROVENANCE.tsv` row (psxrs path, nxrs path, nxrs commit).
+
+## Commands
+
+```powershell
+cargo build --release        # the workspace, including psxrs-build
+cargo test                   # seconds-fast; real dumps opt-in via PSXRS_DUMP_PS4 / PSXRS_DUMP_PS5
+cargo fmt --all --check      # CI runs this, clippy --all-targets -- -D warnings, and cargo test
+```
+
+`crates/build/tests/style.rs` enforces the line limits (200 source, 250 test, wrapped at 100 columns) over
+the whole workspace; its exemptions table lives in docs/00 §6 and stays empty until a file earns a row.
+
+## Rules that bite (full text: docs/00)
+
+- 200 lines per source file, 250 per test, wrapped at 100 columns; split by concern.
+- `rustfmt` max_width 100; `cargo clippy --all-targets -- -D warnings` clean.
+- No `unwrap`/`expect`/`panic!`/`todo!` in production; tests may (`clippy.toml`).
+- `unsafe` only in `services/platform`.
+- No `utils`/`helpers`/`misc`/`common` modules; snake_case file names; words, sizes, magics and limits in
+  `constants/`.
+- **No fake features, no stubs**: an unimplemented PlayStation function fails by name; nothing returns a
+  made-up success. A verb that has not landed refuses and says why.
+- No per-file attribution headers; credits in README + `LICENSES/`; ported nxrs files in `PROVENANCE.tsv`.
+- Errors name the file, the offset and the field. Sources are read by their bytes, never by name order.
+- One `\x7FCNT` reader serves both consoles; nothing in `front` or `build` names a console.
+
+## How to edit this repository
+
+- Change files with the editor tools (Edit for existing, Write for new), one file at a time, so every
+  change is a readable diff.
+- **Never write a script to write a file** (no Python/Node/shell program that rewrites `.rs`, `.toml` or
+  `.md`; no multi-file replace batches). `cargo fmt` is the only bulk rewrite.
+- The shell runs things: builds, clippy, tests, the CLI.
+- Verify by running the real thing. Keep the default test run seconds-fast; heavy runs are opt-in.
+- Verify a window visibly: `PrintWindow` capture (3x scaling here; never a screen copy), close by PID.
+
+## Machine rules
+
+- Two GPUs; test runs use GPU 1. One heavy run at a time; builds use every core.
+- **Never kill by image name** (`taskkill /IM`): kill by PID.
+- No throwaway temp builds of games; builds land in the normal `target/`.
+- `py` (with `PYTHONDONTWRITEBYTECODE=1`) for Python. `rg`/`fd`/`bat`/`eza` are installed system-wide.
+- The owner's dumps live outside this repo (`P:\Games\PS4\DUMPS`, `E:\Games\PS5\...`); point the env
+  variables at them, never copy them into the repo.
