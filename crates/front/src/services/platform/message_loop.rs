@@ -1,27 +1,27 @@
 use std::ptr;
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{
-    BeginPaint, DIB_RGB_COLORS, EndPaint, PAINTSTRUCT, SRCCOPY, StretchDIBits,
-};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_F11};
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_F1, VK_F3, VK_F11};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CREATESTRUCTW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW,
-    MSG, PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_KEYDOWN, WM_KILLFOCUS,
-    WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN,
+    CREATESTRUCTW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW, MSG,
+    PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS,
+    WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 
-use super::{fullscreen, icon};
+use super::{commands, fullscreen, input_events, paint};
 use crate::model::{FrontHost, Key, events};
 use crate::services::icon::Image;
 
 pub struct State<'a> {
     pub host: &'a mut dyn FrontHost,
+    pub session: &'a mut crate::services::session::Session,
     pub image: &'a Image,
     pub config: psxrs_config::Config,
     pub restore: Option<fullscreen::Restore>,
     pub resizing: bool,
     pub error: Option<String>,
+    pub help: bool,
+    pub last_metrics: f64,
 }
 
 pub fn initial_fullscreen(hwnd: HWND, state: &mut State<'_>) {
@@ -80,15 +80,22 @@ pub unsafe extern "system" fn procedure(
     // SAFETY: State lives on run()'s stack until this window has received WM_DESTROY.
     let state = unsafe { &mut *state };
     match message {
-        WM_SETFOCUS => state.host.focus_changed(true),
-        WM_KILLFOCUS => state.host.focus_changed(false),
+        WM_SETFOCUS => input_events::focus(state, true),
+        WM_KILLFOCUS => input_events::focus(state, false),
         WM_KEYDOWN | WM_SYSKEYDOWN => {
             key_down(hwnd, state, wparam as u16, message == WM_SYSKEYDOWN)
         }
+        WM_KEYUP | WM_SYSKEYUP => input_events::keyboard(state, wparam as u32, false),
         WM_SIZE if state.restore.is_none() && !state.resizing => resize(state, lparam),
-        WM_PAINT => paint(hwnd, state.image),
+        WM_TIMER => commands::tick(hwnd, state),
+        WM_PAINT => paint::window(hwnd, state.image, state.help),
         WM_CLOSE => {
             events::key(state.host, Key::Close);
+            state
+                .session
+                .status
+                .closing
+                .store(true, std::sync::atomic::Ordering::Release);
             // SAFETY: hwnd is the live shell window receiving WM_CLOSE.
             unsafe { DestroyWindow(hwnd) };
         }
@@ -109,12 +116,20 @@ fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16, system: bool) {
         events::key(state.host, Key::Escape);
         // SAFETY: hwnd is live while processing its key message.
         unsafe { DestroyWindow(hwnd) };
+    } else if key == VK_F1 {
+        events::key(state.host, Key::F1);
+        commands::toggle_help(hwnd, state);
+    } else if key == VK_F3 {
+        events::key(state.host, Key::F3);
+        commands::hotkey_capture(hwnd, state);
     } else if key == VK_F11 {
         events::key(state.host, Key::F11);
         toggle(hwnd, state);
     } else if key == b'\r' as u16 && system {
         events::key(state.host, Key::AltEnter);
         toggle(hwnd, state);
+    } else {
+        input_events::keyboard(state, u32::from(key), true);
     }
 }
 
@@ -124,12 +139,22 @@ fn toggle(hwnd: HWND, state: &mut State<'_>) {
         fullscreen::leave(hwnd, &restore);
         state.resizing = false;
         state.config.fullscreen = false;
+        state
+            .session
+            .status
+            .fullscreen
+            .store(false, std::sync::atomic::Ordering::Release);
     } else {
         state.resizing = true;
         match fullscreen::enter(hwnd) {
             Ok(restore) => {
                 state.restore = Some(restore);
                 state.config.fullscreen = true;
+                state
+                    .session
+                    .status
+                    .fullscreen
+                    .store(true, std::sync::atomic::Ordering::Release);
             }
             Err(error) => state.error = Some(error),
         }
@@ -144,35 +169,15 @@ fn resize(state: &mut State<'_>, lparam: LPARAM) {
     if width > 0 && height > 0 {
         state.config.width = width;
         state.config.height = height;
-    }
-}
-
-fn paint(hwnd: HWND, image: &Image) {
-    // SAFETY: painting occurs only between BeginPaint and EndPaint for this live window; buffers
-    // and BITMAPINFO remain valid for the duration of StretchDIBits.
-    unsafe {
-        let mut paint: PAINTSTRUCT = std::mem::zeroed();
-        let dc = BeginPaint(hwnd, &mut paint);
-        let mut client: RECT = std::mem::zeroed();
-        GetClientRect(hwnd, &mut client);
-        let x = ((client.right - image.width as i32) / 2).max(0);
-        let y = ((client.bottom - image.height as i32) / 2).max(0);
-        let info = icon::bitmap_info(image);
-        StretchDIBits(
-            dc,
-            x,
-            y,
-            image.width as i32,
-            image.height as i32,
-            0,
-            0,
-            image.width as i32,
-            image.height as i32,
-            image.bgra.as_ptr().cast(),
-            &info,
-            DIB_RGB_COLORS,
-            SRCCOPY,
-        );
-        EndPaint(hwnd, &paint);
+        state
+            .session
+            .status
+            .width
+            .store(width, std::sync::atomic::Ordering::Release);
+        state
+            .session
+            .status
+            .height
+            .store(height, std::sync::atomic::Ordering::Release);
     }
 }

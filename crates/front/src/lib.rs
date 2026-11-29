@@ -6,8 +6,8 @@
 //! Alt+Enter fullscreen, Escape and close, the log file beside the game's data folder.
 //!
 //! Boundary: everything above `services/platform` talks to the window through the `FrontHost` trait, so
-//! nothing here names a console. P1 opens the window with a game's title and icon; input, the control
-//! pipe, metrics and capture arrive with later slices (docs/01-PLAN.md).
+//! nothing here names a console. P1 carries the operational shell: input, control pipe, metrics,
+//! capture, help, logging and graceful close.
 
 pub mod constants;
 pub mod model;
@@ -20,18 +20,23 @@ pub use model::{Display, FrontHost};
 /// Opens the shell window and runs its message loop until the host accepts a close request.
 pub fn run(display: &Display, host: &mut dyn FrontHost) -> Result<(), String> {
     let config_path = display.data_dir.join(constants::window::CONFIG_FILE);
-    let log_path = display.data_dir.join(constants::window::LOG_FILE);
     let config = psxrs_config::Config::load(&config_path).map_err(|error| error.to_string())?;
-    services::log::append(&log_path, constants::window::LOG_STARTED)?;
+    let mut session = services::session::Session::start(&display.data_dir, config)?;
     let image = services::icon::decode(&display.icon_png)?;
     let title = window_title(&display.title);
-    let final_config = services::platform::run(&title, &image, config, host)?;
+    let final_config = services::platform::run(&title, &image, config, host, &mut session)?;
+    session
+        .status
+        .closing
+        .store(true, std::sync::atomic::Ordering::Release);
+    session.metrics.tick(&session.status);
+    session.logger.line(constants::window::LOG_CLOSED);
     if final_config != config || !config_path.exists() {
         final_config
             .save(&config_path)
             .map_err(|error| error.to_string())?;
     }
-    services::log::append(&log_path, constants::window::LOG_CLOSED)
+    Ok(())
 }
 
 /// Formats the window caption without carrying any console-specific words into the front.

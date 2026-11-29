@@ -342,6 +342,7 @@ name = "psxrs-build"
 version = "0.1.0"
 dependencies = [
  "psxrs-front",
+ "psxrs-input",
  "psxrs-package",
 ]
 
@@ -355,6 +356,7 @@ version = "0.1.0"
 dependencies = [
  "png",
  "psxrs-config",
+ "psxrs-input",
  "windows-sys",
 ]
 

@@ -15,6 +15,10 @@ impl FrontHost for ShowHost {
 
     fn key_down(&mut self, _key: Key) {}
 
+    fn button_changed(&mut self, _device: &str, _button: psxrs_input::Button, _pressed: bool) {}
+
+    fn touch_changed(&mut self, _x: u32, _y: u32, _pressed: bool) {}
+
     fn quit_requested(&mut self) {}
 }
 

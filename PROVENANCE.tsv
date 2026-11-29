@@ -6,3 +6,11 @@ crates/input/src/services/monitor.rs	src/os/src/input/mod.rs	eef2eed3a816b552b94
 crates/input/src/services/platform/hid_device.rs	src/os/src/input/hidio.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
 crates/input/src/services/platform/hid_discovery.rs	src/os/src/input/hidio.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
 crates/input/src/services/platform/xinput.rs	src/os/src/input/xinput.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/front/src/services/control.rs	src/front/src/ctl.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/front/src/services/metrics.rs	src/front/src/metrics.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/front/src/services/capture.rs	src/front/src/capture.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/front/src/services/platform/capture.rs	src/front/src/capture.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/front/src/services/platform/help.rs	src/front/src/help.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/front/src/services/platform/input_events.rs	src/front/src/keys.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/front/src/services/platform/pipe.rs	src/front/src/ctl.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/front/src/services/platform/process.rs	src/front/src/metrics.rs	eef2eed3a816b552b9478a391a3b1d3c0cb2af75

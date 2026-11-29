@@ -1,0 +1,9 @@
+pub const PIPE_PREFIX: &str = r"\\.\pipe\psxrs_ctl_";
+pub const HELP: &str = "commands: status, focus, press <buttons>[~seconds], release <buttons>, touch <x> <y> [seconds], capture|shot <path>, help, quit";
+pub const BAD_BUTTON: &str = "unknown button";
+pub const BAD_PRESS: &str = "usage: press <button[+button...]>[~seconds]";
+pub const BAD_RELEASE: &str = "usage: release <button[+button...]>";
+pub const BAD_TOUCH: &str = "usage: touch <x> <y> [seconds]";
+pub const BAD_CAPTURE: &str = "usage: capture <path>";
+pub const UNKNOWN: &str = "unknown command";
+pub const RUNTIME_UNAVAILABLE: &str = "unavailable: runtime is not active in shell backend";

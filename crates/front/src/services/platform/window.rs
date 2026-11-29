@@ -8,8 +8,8 @@ use windows_sys::Win32::UI::HiDpi::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DestroyIcon, ICON_BIG, ICON_SMALL,
-    IDC_ARROW, LoadCursorW, RegisterClassW, SW_SHOW, SendMessageW, ShowWindow, WM_SETICON,
-    WNDCLASSW, WS_OVERLAPPEDWINDOW,
+    IDC_ARROW, KillTimer, LoadCursorW, RegisterClassW, SW_SHOW, SendMessageW, SetTimer, ShowWindow,
+    WM_SETICON, WNDCLASSW, WS_OVERLAPPEDWINDOW,
 };
 
 use super::{icon, message_loop};
@@ -22,16 +22,20 @@ pub fn run(
     image: &Image,
     config: psxrs_config::Config,
     host: &mut dyn FrontHost,
+    session: &mut crate::services::session::Session,
 ) -> Result<psxrs_config::Config, String> {
     let class = wide(window::CLASS_NAME);
     let title = wide(title);
     let mut state = message_loop::State {
         host,
+        session,
         image,
         config,
         restore: None,
         resizing: false,
         error: None,
+        help: false,
+        last_metrics: 0.0,
     };
     // SAFETY: class/title are NUL-terminated for the duration of registration and creation; state
     // remains live until the message loop receives WM_DESTROY.
@@ -82,8 +86,10 @@ pub fn run(
         SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, window_icon as isize);
         ShowWindow(hwnd, SW_SHOW);
         UpdateWindow(hwnd);
+        SetTimer(hwnd, 1, 16, None);
         message_loop::initial_fullscreen(hwnd, &mut state);
         let result = message_loop::run(&mut state);
+        KillTimer(hwnd, 1);
         DestroyIcon(window_icon);
         result?;
     }

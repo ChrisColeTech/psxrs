@@ -5,6 +5,8 @@ struct Recorder {
     focused: Option<bool>,
     keys: Vec<Key>,
     quit: bool,
+    buttons: Vec<(String, psxrs_input::Button, bool)>,
+    touches: Vec<(u32, u32, bool)>,
 }
 
 impl FrontHost for Recorder {
@@ -14,6 +16,14 @@ impl FrontHost for Recorder {
 
     fn key_down(&mut self, key: Key) {
         self.keys.push(key);
+    }
+
+    fn button_changed(&mut self, device: &str, button: psxrs_input::Button, pressed: bool) {
+        self.buttons.push((device.to_string(), button, pressed));
+    }
+
+    fn touch_changed(&mut self, x: u32, y: u32, pressed: bool) {
+        self.touches.push((x, y, pressed));
     }
 
     fn quit_requested(&mut self) {
@@ -36,8 +46,25 @@ fn host_receives_focus_keys_and_quit() {
 #[test]
 fn key_variants_are_distinct() {
     assert_ne!(Key::Escape, Key::F11);
+    assert_ne!(Key::F1, Key::F3);
     assert_ne!(Key::F11, Key::AltEnter);
     assert_ne!(Key::AltEnter, Key::Close);
+}
+
+#[test]
+fn host_receives_button_and_touch_events() {
+    let mut host = Recorder::default();
+    host.button_changed("control", psxrs_input::Button::Cross, true);
+    host.button_changed("control", psxrs_input::Button::Cross, false);
+    host.touch_changed(640, 360, true);
+    assert_eq!(
+        host.buttons,
+        vec![
+            ("control".to_string(), psxrs_input::Button::Cross, true),
+            ("control".to_string(), psxrs_input::Button::Cross, false),
+        ]
+    );
+    assert_eq!(host.touches, vec![(640, 360, true)]);
 }
 
 #[test]
