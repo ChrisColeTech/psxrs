@@ -5,7 +5,7 @@ use std::path::Path;
 use crate::constants::{out, words};
 
 pub fn run(source: &str) -> i32 {
-    let report = match psxrs_loader::census(Path::new(source)) {
+    let report = match loader::census(Path::new(source)) {
         Ok(report) => report,
         Err(error) => {
             eprintln!("{}: {}", words::PROGRAM, error);

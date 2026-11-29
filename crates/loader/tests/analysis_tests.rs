@@ -1,8 +1,8 @@
 mod support;
 
-use psxrs_loader::analysis::{cfg, roots};
-use psxrs_loader::formats;
-use psxrs_loader::model::PatchCounts;
+use loader::analysis::{cfg, roots};
+use loader::formats;
+use loader::model::PatchCounts;
 
 #[test]
 fn reachable_cfg_and_patch_classes_have_exact_counts() {
@@ -76,7 +76,7 @@ fn every_isa_patch_class_is_counted() {
     while decoder.can_decode() {
         let instruction = decoder.decode();
         assert!(!instruction.is_invalid(), "offset {}", instruction.ip());
-        psxrs_loader::analysis::patches::count(&instruction, &mut counts);
+        loader::analysis::patches::count(&instruction, &mut counts);
     }
     assert_eq!(counts.sse4a, 2);
     assert_eq!(counts.raw_system, 3);

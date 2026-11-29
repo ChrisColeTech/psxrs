@@ -10,7 +10,7 @@ use crate::constants::{ET_SCE_DYNAMIC, ET_SCE_DYNEXEC, ET_SCE_EXEC, SHN_UNDEF};
 use crate::model::{CensusReport, Counts, Error, ExecutableReport, Generation, PatchCounts};
 
 pub fn census(source: &Path) -> Result<CensusReport, Error> {
-    let source = psxrs_package::open_executables(source)?;
+    let source = package::open_executables(source)?;
     let generation = Generation::from(source.game.console);
     let mut pending = Vec::new();
     let mut exports = BTreeSet::new();

@@ -2,11 +2,11 @@
 
 use std::path::Path;
 
-fn census(variable: &str) -> Result<Option<psxrs_loader::CensusReport>, psxrs_loader::Error> {
+fn census(variable: &str) -> Result<Option<loader::CensusReport>, loader::Error> {
     let Ok(path) = std::env::var(variable) else {
         return Ok(None);
     };
-    psxrs_loader::census(Path::new(&path)).map(Some)
+    loader::census(Path::new(&path)).map(Some)
 }
 
 #[test]

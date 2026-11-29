@@ -37,8 +37,8 @@ impl std::fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-impl From<psxrs_package::Error> for Error {
-    fn from(value: psxrs_package::Error) -> Self {
+impl From<package::Error> for Error {
+    fn from(value: package::Error) -> Self {
         let reason = value.to_string();
         Self::new(value.file, value.offset, value.field, reason)
     }

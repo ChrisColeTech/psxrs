@@ -1,4 +1,4 @@
-use psxrs_loader::model::{CensusReport, Counts, Generation, PatchCounts};
+use loader::model::{CensusReport, Counts, Generation, PatchCounts};
 
 #[test]
 fn machine_report_has_a_stable_schema_and_fields() {

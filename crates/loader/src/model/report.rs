@@ -9,11 +9,11 @@ pub enum Generation {
     Ps5,
 }
 
-impl From<psxrs_package::Console> for Generation {
-    fn from(console: psxrs_package::Console) -> Self {
+impl From<package::Console> for Generation {
+    fn from(console: package::Console) -> Self {
         match console {
-            psxrs_package::Console::Ps4 => Self::Ps4,
-            psxrs_package::Console::Ps5 => Self::Ps5,
+            package::Console::Ps4 => Self::Ps4,
+            package::Console::Ps5 => Self::Ps5,
         }
     }
 }

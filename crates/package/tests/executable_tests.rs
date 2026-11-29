@@ -1,4 +1,4 @@
-use psxrs_package::{Console, open_executables};
+use package::{Console, open_executables};
 
 fn root(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!("psxrs-executables-{}-{name}", std::process::id()))

@@ -1,6 +1,6 @@
 mod support;
 
-use psxrs_loader::formats;
+use loader::formats;
 
 #[test]
 fn parses_ps4_and_ps5_sce_elf_types() {
