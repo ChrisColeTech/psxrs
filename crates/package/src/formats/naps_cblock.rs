@@ -8,7 +8,7 @@ use crate::model::naps::Cblock;
 /// Unpacks one 9-byte record. Bit 18 selects the row kind: 0 a data record, 1 a run base.
 pub fn decode_cblock(raw: &[u8; naps::CBLOCK_STRIDE]) -> Cblock {
     let mut lo = [0u8; 8];
-    lo.copy_from_slice(raw);
+    lo.copy_from_slice(&raw[0..8]);
     let lo = u64::from_le_bytes(lo);
     let hi = u64::from(raw[8]);
     let offset_mod = (lo & 0x3FFFF) as u32;

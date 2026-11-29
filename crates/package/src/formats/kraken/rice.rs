@@ -5,8 +5,14 @@
 //! carries its trailing-zero count into the next byte's first value. Values pack into byte
 //! slots 0..3 (low nibbles) and 4..6 (high nibbles); the carry takes the top nibble.
 
-/// Builds the table for one byte's bit pattern.
+/// Builds the table for one byte's bit pattern: the first value is the leading-zero count of
+/// the byte's highest set bit, the rest are the zero gaps between consecutive set bits, and
+/// the carry is the trailing-zero count below the lowest set bit. The zero byte is a format
+/// fact too (carry 8), though the decoder special-cases it before the table is consulted.
 const fn rice_byte(v: u8) -> u32 {
+    if v == 0 {
+        return 8 << 28;
+    }
     let mut nibbles = [0i32; 8];
     let mut previous = -1i32;
     let mut slot = 0usize;
@@ -14,7 +20,7 @@ const fn rice_byte(v: u8) -> u32 {
     while bit >= 0 {
         if v & (1 << bit) != 0 {
             let zeros = if previous < 0 {
-                bit
+                7 - bit
             } else {
                 previous - bit - 1
             };
@@ -51,11 +57,11 @@ const fn build() -> ([u32; 256], [u8; 256]) {
 static TABLE: ([u32; 256], [u8; 256]) = build();
 
 /// The generated value table: byte → packed nibble values plus the carry nibble.
-pub(crate) fn rice_val() -> [u32; 256] {
+pub fn rice_val() -> [u32; 256] {
     TABLE.0
 }
 
 /// How many values a byte yields: its population count.
-pub(crate) fn rice_len(v: usize) -> u8 {
+pub fn rice_len(v: usize) -> u8 {
     TABLE.1[v]
 }

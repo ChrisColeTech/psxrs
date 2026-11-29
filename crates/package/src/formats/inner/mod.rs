@@ -2,10 +2,10 @@
 //! live in 256 KiB blocks — stored, Kraken-compressed or sparse — as the NAPS layout describes.
 //! The read path is `inner::read`; the metadata tree is `inner::tree` and `inner::walk`.
 
-pub(crate) mod blocks;
+pub mod blocks;
 pub(crate) mod read;
-pub(crate) mod tree;
-pub(crate) mod walk;
+pub mod tree;
+pub mod walk;
 
 use crate::constants::pfs;
 use crate::formats::naps::Layout;

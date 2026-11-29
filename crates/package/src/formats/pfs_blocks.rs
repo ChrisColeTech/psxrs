@@ -67,7 +67,7 @@ fn walk_indirect(
         if out.len() as u64 >= count {
             break;
         }
-        let ptr = layout.pointer(&buf, index, file, block)?;
+        let ptr = layout.pointer(&buf, 0, index, file, block)?;
         if depth == 0 {
             out.push(ptr);
         } else {

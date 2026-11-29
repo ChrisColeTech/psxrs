@@ -14,7 +14,7 @@ pub(crate) mod huffman;
 pub(crate) mod lz;
 pub(crate) mod lz_offsets;
 pub(crate) mod lz_run;
-pub(crate) mod rice;
+pub mod rice;
 
 use crate::constants::kraken;
 use std::fmt;

@@ -27,14 +27,17 @@ pub struct InodeLayout {
 }
 
 impl InodeLayout {
+    /// The pointer `index` at `base`: inode records base at `first_ptr` (after the size and
+    /// mode fields), indirect blocks at 0. Signed images put a 32-byte hash before each.
     pub(crate) fn pointer(
         &self,
         buf: &[u8],
+        base: usize,
         index: usize,
         file: &str,
         at: u64,
     ) -> Result<u64, Error> {
-        let start = self.first_ptr + index * self.stride + self.hash_size;
+        let start = base + index * self.stride + self.hash_size;
         let width = if self.ptr64 { 8 } else { 4 };
         let raw = buf
             .get(start..start + width)
@@ -167,12 +170,19 @@ pub fn parse_inode_table(
         let size = u64_at(record, 8, file, table_at + at as u64, "inode size")?;
         let mut direct = [0u64; pfs::DIRECT_BLOCKS];
         for (slot_index, slot) in direct.iter_mut().enumerate() {
-            *slot = layout.pointer(record, slot_index, file, table_at + at as u64)?;
+            *slot = layout.pointer(
+                record,
+                layout.first_ptr,
+                slot_index,
+                file,
+                table_at + at as u64,
+            )?;
         }
         let mut indirect = [0u64; pfs::INDIRECT_LEVELS];
         for (slot_index, slot) in indirect.iter_mut().enumerate() {
             *slot = layout.pointer(
                 record,
+                layout.first_ptr,
                 pfs::DIRECT_BLOCKS + slot_index,
                 file,
                 table_at + at as u64,
