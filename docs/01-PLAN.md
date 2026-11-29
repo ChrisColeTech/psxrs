@@ -68,14 +68,16 @@ dependency). Everything else is written new against the references.
 
 ## 2. The slices
 
-**P-slices (packages; nothing runs a game).** Full file lists: docs/02 §12.3–12.4.
+**Package lane (PS4 and PS5).** Nothing runs a game until both consoles' packages read. Shared readers
+(`bytes`, `cnt`, `sfo`, `pkg` container) are owned by the PS4 wave; the PS5 wave builds on them at merge.
+Full file lists: docs/02 §12.3–12.4.
 
 | Slice | Builds | Verified by |
 |---|---|---|
-| **P1** | repo + workspace + CI; `package` `probe` (CNT + FIH header + folder layout + sfo + param.json) for all three owner inputs; `front` window (title, icon, Escape/F11, log); `config` ini (window size, fullscreen); `build` `info` + `show` verbs | `info` on the Senran Kagura `.pkg`, the GTA VI `.pkg` and the GTA VI folder; `show` opens the window with each icon (PrintWindow captures); `cargo fmt/clippy/test` green; the style check green |
-| **P2** | `pfs` (outer) + `naps` + `inner` (stored + sparse) + `kraken` (memcpy, Huffman) + `selfelf`; `build info --list` | every file of the GTA VI package listed and hash-equal to the owner's extracted folder; `source\eboot.bin` unwraps byte-equal (SHA-256) to the folder's copy |
-| **P3** | the rest of Kraken (tANS, RLE, recursive), parallel decode, the read-in-place VFS backend | every file of the GTA VI package decodes hash-equal; throughput measured against pkg-to-anyps5's 55 MB/s per thread |
-| **P4** | `pkg4`: the PS4 fake-package PFS (DK3 → IV key → image key → EKPFS → HMAC keys → AES-XTS → zlib PFSC), keys as source constants | the Senran Kagura package lists its files and its `eboot.bin` unwraps to an ELF; a retail package is refused by name |
+| **PKG4** (PS4) | `bytes` + `cnt` (the shared `\x7FCNT` reader) + `sfo` + `pkg` container + `crypto/` (DK3 keyset, image-key chain, FakeKeyset → EKPFS, HMAC PFS keys, AES-XTS sectors) + `pfsc` (zlib blocks) + `pfs_inner` (inodes, dirents, tree) + `selfelf` unwrap; `build info <pkg>` + `list <pkg>` | on the owner's Senran Kagura dump: `info` prints PS4, `CUSA03235`, title, version, content id; `list` names every inner file including `eboot.bin`; `eboot.bin` reads and unwraps to a plain ELF; a retail package (bad DK3/FakeKeyset decrypt) is refused by name |
+| **PKG5** (PS5) | `fih` + `naps` (two CblockInfo placements) + `inner` (tail superblock search) + `kraken` (memcpy, Huffman) + `param_json`; reuses `cnt`, `selfelf`, `pfs` core | on the owner's GTA VI dump: `info` prints PS5, `PPSA38500`, title, version; `list` names every file; every listed file hash-equal to the owner's extracted folder; `source\eboot.bin` byte-equal (SHA-256) |
+| **KRAKEN-FULL** | tANS, RLE, recursive entropy; parallel decode; read-in-place VFS backend | every GTA VI file decodes hash-equal; throughput vs pkg-to-anyps5's 55 MB/s per thread |
+| **P1** (shell) | probe for folders + both packages unified; `front` window (`show`); `config` ini | `info` on all three owner inputs; `show` opens the window with each icon (PrintWindow captures) |
 
 **X-steps (running a game).** From docs/02 §6.2, adjusted to the run-in-place decision:
 
@@ -103,15 +105,15 @@ overlap are marked. **PS4 pkg extraction goes first** (owner, 2026-11-29): the o
 
 | Wave | Slice/step | Depends on | Notes |
 |---|---|---|---|
-| **W-PKG4** | PS4 fake-package extraction: `\x7FCNT` container, DK3/image-key chain, AES-XTS, PFSC/zlib, inner PFS; `info` + `list` verbs | — | verified against the Senran Kagura dump; retail refused by name |
-| **W-P1** | probe for folders + PS5 packages (FIH + folder layouts + param.json), window (`show`), config | W-PKG4 | the launcher-facing shell |
-| **W-P2** | PS5 package contents vs the extracted folder (PFS/NAPS/inner/Kraken-memcpy+Huffman/SELF) | W-P1 | hash oracle: the extracted GTA VI folder |
-| **W-P3** | full Kraken (tANS, RLE, recursive), parallel decode, read-in-place VFS | W-P2 | throughput vs pkg-to-anyps5's 55 MB/s per thread |
-| **W-L1** | lifter: integer core (GPR, ALU, lazy flags, branches, calls, jump tables, dispatch) | — | differential oracle is free (this host is x86-64); can start beside the P-waves |
+| **W-PKG4** | PS4 fake-package extraction: `\x7FCNT` container, DK3/image-key chain, AES-XTS, PFSC/zlib, inner PFS; `info` + `list` verbs | — | **in progress now**; owns the shared readers (`bytes`, `cnt`, `sfo`, `pkg`) |
+| **W-PKG5** | PS5 package extraction: FIH + NAPS (two placements) + inner + Kraken (memcpy, Huffman) + param.json + SELF unwrap | W-PKG4 (shared readers) | verified against the GTA VI pkg ↔ folder oracle |
+| **W-P1** | probe unified for folders + both packages; window (`show`); config | W-PKG4, W-PKG5 | the launcher-facing shell |
+| **W-KRAKEN** | full Kraken (tANS, RLE, recursive), parallel decode, read-in-place VFS | W-PKG5 | throughput vs pkg-to-anyps5's 55 MB/s per thread |
+| **W-L1** | lifter: integer core (GPR, ALU, lazy flags, branches, calls, jump tables, dispatch) | — | differential oracle is free (this host is x86-64); can start beside the package waves |
 | **W-L2** | lifter: SSE/AVX/F16C/SSE4a, x87, MXCSR; the wasm SIMD128 lowering | W-L1 | per-opcode differential against the host CPU |
 | **W-L3** | lifter: exceptions and setjmp (resumable functions) | W-L1 | C++ throw/catch fixture |
 | **W-X2** | census (PS4 eboot; PS5 beside) | W-PKG4 or a folder dump | offline only |
-| **W-X3** | shader spike (GCN slice 1: decode → IR → SPIR-V → dispatch) | — | can start beside the P-waves; needs no game |
+| **W-X3** | shader spike (GCN slice 1: decode → IR → SPIR-V → dispatch) | — | can start beside the package waves; needs no game |
 | **W-X4** | headless boot to `main` (lifted C) | W-L1/L2, W-X2 | the first end-to-end run |
 | **W-X5** | kernel/libc to first flip, headless | W-X4 | the long HLE lane starts |
 | **W-X6** | PM4 executor + first frame | W-X5, W-X3 | |
