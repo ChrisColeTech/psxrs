@@ -454,6 +454,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "runtime"
+version = "0.1.0"
+
+[[package]]
 name = "runtime_native"
 version = "0.1.0"
 dependencies = [
@@ -577,6 +581,14 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "translator"
+version = "0.1.0"
+dependencies = [
+ "iced-x86",
+ "runtime",
 ]
 
 [[package]]

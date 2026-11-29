@@ -1,0 +1,86 @@
+pub const HEADER: &str = r#"#pragma once
+#include <stdint.h>
+#include <stddef.h>
+#include <string.h>
+
+typedef struct Cpu {
+  uint64_t gpr[16], rip, rflags, memory_base, memory_size, stack_base, stack_size;
+  uint64_t unsupported_address;
+  uint32_t unsupported_class, halted;
+} Cpu;
+typedef void (*GuestFn)(Cpu *);
+enum { LX_CF=1, LX_PF=4, LX_AF=16, LX_ZF=64, LX_SF=128, LX_OF=2048 };
+enum { LX_ADD, LX_SUB, LX_LOGIC, LX_SHIFT, LX_ROTATE, LX_MUL, LX_SCAN, LX_COUNT, LX_BIT };
+enum { LX_O, LX_NO, LX_B, LX_AE, LX_E, LX_NE, LX_BE, LX_A, LX_S, LX_NS,
+       LX_P, LX_NP, LX_L, LX_GE, LX_LE, LX_G };
+typedef struct LazyFlags {
+  uint64_t old, left, right, result, defined;
+  uint32_t width, kind;
+} LazyFlags;
+static inline uint64_t lx_materialize(const LazyFlags *f);
+
+static inline uint64_t lx_mask(uint32_t w) {
+  return w == 64 ? UINT64_MAX : ((1ull << w) - 1);
+}
+static inline uint64_t lx_parity(uint64_t v) {
+  v ^= v >> 4; return ((0x9669u >> (v & 15)) & 1) ? LX_PF : 0;
+}
+static inline void lx_flags(LazyFlags *f, uint32_t kind, uint32_t width,
+                            uint64_t a, uint64_t b, uint64_t r, uint64_t defined) {
+  f->old=lx_materialize(f);
+  f->kind=kind; f->width=width; f->left=a; f->right=b; f->result=r; f->defined=defined;
+}
+static inline uint64_t lx_materialize(const LazyFlags *f) {
+  uint64_t m=lx_mask(f->width), a=f->left&m, b=f->right&m, r=f->result&m;
+  uint64_t sign=1ull<<(f->width-1), n=(r&sign)?LX_SF:0, z=r?0:LX_ZF;
+  uint64_t out=n|z|lx_parity(r);
+  if (f->kind==LX_ADD) out|=((__uint128_t)a+b>m)?LX_CF:0,
+    out|=((~(a^b)&(a^r)&sign)?LX_OF:0), out|=((a^b^r)&16)?LX_AF:0;
+  if (f->kind==LX_SUB) out|=(a<b)?LX_CF:0,
+    out|=(((a^b)&(a^r)&sign)?LX_OF:0), out|=((a^b^r)&16)?LX_AF:0;
+  if (f->kind==LX_SHIFT || f->kind==LX_ROTATE || f->kind==LX_MUL ||
+      f->kind==LX_SCAN || f->kind==LX_COUNT || f->kind==LX_BIT) out|=f->right;
+  return (f->old&~f->defined)|(out&f->defined)|2;
+}
+static inline int lx_cond(const LazyFlags *f, int cc) {
+  uint64_t q=lx_materialize(f); int c=q&LX_CF, p=q&LX_PF, z=q&LX_ZF;
+  int s=q&LX_SF, o=q&LX_OF;
+  switch(cc) { case LX_O:return o; case LX_NO:return !o; case LX_B:return c;
+  case LX_AE:return !c; case LX_E:return z; case LX_NE:return !z;
+  case LX_BE:return c||z; case LX_A:return !c&&!z; case LX_S:return s;
+  case LX_NS:return !s; case LX_P:return p; case LX_NP:return !p;
+  case LX_L:return s!=o; case LX_GE:return s==o; case LX_LE:return z||s!=o;
+  default:return !z&&s==o; }
+}
+static inline int lx_range(Cpu *c, uint64_t a, uint32_t n) {
+  if (a>c->memory_size || n>c->memory_size-a) { c->unsupported_address=a;
+    c->unsupported_class=5; c->halted=1; return 0; } return 1;
+}
+static inline uint64_t lx_load(Cpu *c, uint64_t a, uint32_t n) {
+  uint64_t v=0; if (lx_range(c,a,n)) memcpy(&v,(void*)(uintptr_t)(c->memory_base+a),n); return v;
+}
+static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
+  if (lx_range(c,a,n)) memcpy((void*)(uintptr_t)(c->memory_base+a),&v,n);
+}
+static inline uint64_t lx_sx(uint64_t v, uint32_t w) {
+  uint64_t m=lx_mask(w), s=1ull<<(w-1); v&=m; return (v^s)-s;
+}
+static inline uint64_t lx_rol(uint64_t v,uint32_t n,uint32_t w) {
+  uint64_t m=lx_mask(w); n%=w; return n?((v<<n)|(v>>(w-n)))&m:v&m;
+}
+static inline uint64_t lx_ror(uint64_t v,uint32_t n,uint32_t w) {
+  uint64_t m=lx_mask(w); n%=w; return n?((v>>n)|(v<<(w-n)))&m:v&m;
+}
+static inline uint64_t lx_rcl(uint64_t v,uint32_t n,uint32_t w,uint64_t c) {
+  uint32_t z=w+1;n%=z;__uint128_t m=(((__uint128_t)1<<z)-1),q=(v&lx_mask(w))|((__uint128_t)c<<w);
+  q=n?((q<<n)|(q>>(z-n)))&m:q;return (uint64_t)q;
+}
+static inline uint64_t lx_rcr(uint64_t v,uint32_t n,uint32_t w,uint64_t c) {
+  uint32_t z=w+1;n%=z;__uint128_t m=(((__uint128_t)1<<z)-1),q=(v&lx_mask(w))|((__uint128_t)c<<w);
+  q=n?((q>>n)|(q<<(z-n)))&m:q;return (uint64_t)q;
+}
+static inline void lx_unsupported(Cpu *c,uint64_t a,uint32_t cls) {
+  c->rip=a; c->unsupported_address=a; c->unsupported_class=cls; c->halted=1;
+}
+void lx_dispatch(Cpu *c);
+"#;
