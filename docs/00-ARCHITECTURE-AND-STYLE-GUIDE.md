@@ -20,6 +20,16 @@ Later crates, in dependency order (never the reverse): `runtime` → `loader` �
 `os` → `runtime`; `gpu` → `os`, `shader`; a `runtime`-carrying `front` library links them the way nxrs's
 `nxfront.lib` does.
 
+Two CPU backends stay separate and meet at one HLE argument boundary:
+
+| Backend crate | Holds | Never |
+|---|---|---|
+| `translator` + `runtime` | x86-64 → C lift, generated-C ABI, dispatch and lifted state | Windows PE relinking or native fault patching |
+| `relinker` + `runtime_native` | run-in-place PE output, AMD-only lowering, identity memory, sysv64/TLS/red-zone/SIGILL path | C instruction semantics or generated-C state |
+
+`os`, `gpu`, `shader`, `front` and the harness are shared. HLE reads arguments through one `Args`
+interface implemented by both backends; no HLE function branches on a backend.
+
 **Layer order inside every crate:** `constants` → `model` (pure) → `formats` (pure functions on byte
 slices) → `services` (file and OS access) → the crate's commands. `unsafe` lives only in a crate's
 `services/platform` module.
@@ -52,6 +62,10 @@ Enforced by CI (`.github/workflows/ci.yml`) and by `crates/build/tests/style.rs`
 - No per-file copyright, SPDX or "ported from" headers: credits live in the README's Credits table and
   `LICENSES/`. Files ported from nxrs gain one row each in `PROVENANCE.tsv` (psxrs path, nxrs path, the
   nxrs commit they were copied at).
+- Git commits use the configured person's real identity, never an agent alias. The message ends with the
+  current session model's attribution trailer (`Co-Authored-By: OpenAI GPT-5.6-Sol
+  <noreply@openai.com>` for this session); a different model/session uses its own line, never one copied
+  from history.
 - **A failure the user sees says why**: errors name the file, the offset and the field (`package`'s
   `Error`), the way pkg-to-anyps5's do.
 
@@ -81,6 +95,13 @@ Enforced by CI (`.github/workflows/ci.yml`) and by `crates/build/tests/style.rs`
 - A window is verified by a `PrintWindow` capture (this machine is at 3x scaling; never a screen copy),
   closed by PID afterwards.
 - Heavy runs are opt-in and never part of `cargo test`.
+
+**Front/harness parity with nxrs is a product contract, not optional polish.** The psxrs front carries
+the same operational features: ini/log, keyboard and pads, control pipe, metrics/stats, captures, help,
+fullscreen and graceful exit. `scripts/play.py` keeps nxrs's command/scenario/report grammar:
+`scenarios.toml`, contact sheets, `report.md`, route checks, anomaly timelines and `--faults`. Console-
+specific button names and anomaly kinds extend the grammar; they do not replace it. Every run/report
+names the CPU backend (`lift` or `native`).
 
 ## 6. Exemptions
 

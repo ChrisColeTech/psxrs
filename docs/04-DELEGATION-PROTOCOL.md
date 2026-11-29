@@ -60,7 +60,14 @@ Every brief has these parts, in this order. A brief missing one is not sent.
   PS4Recomp's analyzer counts for X2 if the owner allows running it).
 - **Stay in scope.** Unrelated defects are reported, not fixed, unless they block the wave. Scratch work
   stays outside the repo.
-- **Commits:** on the wave's own branch only, as work lands. Never `main`, never push.
+- **Commits:** on the wave's own branch only, as work lands. Never `main`, never push. The author and
+  committer are the repository's configured person (`ChrisColeTech <chris@chriscole.tech>` on this
+  machine), never an invented agent identity. Every commit message ends with the attribution line for
+  the model in the current session:
+  `Co-Authored-By: OpenAI GPT-5.6-Sol <noreply@openai.com>`. Never copy a model/tool footer from an
+  older document or another session. Before merge, the lead checks
+  `git log --format=%(trailers:key=Co-Authored-By)`. If the correct line is not known, remove an
+  incorrect trailer instead of guessing.
 - **Python:** `py` with `PYTHONDONTWRITEBYTECODE=1`.
 - **Processes:** close only your own, by PID, never by image name.
 
@@ -99,9 +106,11 @@ The lead merges a wave only when every line holds:
       `cargo fmt --all --check` and `cargo clippy --all-targets -- -D warnings`.
 - [ ] The lead read the wave's captures and its CLI outputs against the plan's verification lines.
 - [ ] Numbers against the wave's reference (hashes, throughput) are recorded in the ledger row.
-- [ ] Merge into `main` (`git merge --no-ff <wave>`); the ledger row updated and committed; the worktree
-      removed right after its merge. A next wave branches from the merged `main`, not from an unmerged
-      wave branch.
+- [ ] Every wave commit has the configured person's author/committer and the current session's correct
+      `Co-Authored-By` trailer (checked with the command in §4).
+- [ ] Merge into `main` (`git merge --no-ff <wave>`), with the same correct trailer; the ledger row
+      updated and committed; the worktree removed right after its merge. A next wave branches from the
+      merged `main`, not from an unmerged wave branch.
 - [ ] Push after each merge, once the CI checks pass locally. `main` is always green.
 
 Any unticked line sends the work back with the exact output and whether the product or the test is at

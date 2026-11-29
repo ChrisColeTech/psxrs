@@ -16,9 +16,10 @@ exemption like nxrs's engine has.
 
 ## Layout
 
-- Root workspace: `crates/package` (containers and metadata → `Game`), `crates/front` (window, log, ini,
-  capture), `crates/config` (the per-game ini), `crates/build` (`psxrs-build`, the CLI and later the
-  compile/link step). Later crates in docs/01-PLAN.md §1.
+- Root workspace: `crates/package` (containers and metadata → `Game`), `crates/front` (nxrs-parity
+  window/input/control/metrics/capture/help), `crates/config`, `crates/build`; later: `loader`,
+  `translator` + `runtime` (C-lift primary), `relinker` + `runtime_native` (run-in-place secondary),
+  `os`, `gpu`, `shader`. Full graph: docs/01 §1 and docs/00 §1.
 - Layer order inside a crate: `constants` → `model` → `formats` → `services` → commands. `unsafe` only in
   `services/platform`, with `// SAFETY:` lines.
 - One boundary, at X10: the nxrs launcher drives `psxrs-build` as a child process, never a linked crate.
@@ -55,9 +56,16 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
   change is a readable diff.
 - **Never write a script to write a file** (no Python/Node/shell program that rewrites `.rs`, `.toml` or
   `.md`; no multi-file replace batches). `cargo fmt` is the only bulk rewrite.
+- Commits use the configured person's real identity (`ChrisColeTech <chris@chriscole.tech>` here), never
+  an invented agent identity. Every message ends with
+  `Co-Authored-By: OpenAI GPT-5.6-Sol <noreply@openai.com>`. Before merge, check
+  `git log --format=%(trailers:key=Co-Authored-By)`; never copy another session/model's footer.
 - The shell runs things: builds, clippy, tests, the CLI.
 - Verify by running the real thing. Keep the default test run seconds-fast; heavy runs are opt-in.
 - Verify a window visibly: `PrintWindow` capture (3x scaling here; never a screen copy), close by PID.
+- The shell and harness keep nxrs parity: control pipe, metrics/stats, captures, help, input, graceful
+  exit; `scripts/play.py` scenarios produce report.md, sheets, route checks, anomalies and `--faults`.
+  Every build/run/report names `lift` or `native` backend.
 
 ## Machine rules
 
