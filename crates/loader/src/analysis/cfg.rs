@@ -13,8 +13,8 @@ pub struct Analysis {
     pub counts: Counts,
     pub patches: PatchCounts,
     pub code_extents: BTreeMap<u64, usize>,
+    pub functions: BTreeSet<u64>,
 }
-
 pub fn analyze(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis, Error> {
     let mut functions: BTreeSet<u64> = seeds.iter().copied().collect();
     let mut queued: BTreeSet<u64> = functions.clone();
@@ -74,9 +74,9 @@ pub fn analyze(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis,
         counts,
         patches: patch_counts,
         code_extents: decoded,
+        functions,
     })
 }
-
 #[allow(clippy::too_many_arguments)]
 fn visit_edges(
     image: &ElfImage,

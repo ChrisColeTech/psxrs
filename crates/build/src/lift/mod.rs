@@ -1,0 +1,141 @@
+mod cache;
+mod generate;
+mod hash;
+mod model;
+mod publish;
+mod toolchain;
+mod translate;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::time::Instant;
+
+pub use model::{LiftError, Manifest};
+
+pub fn build(source: &Path, outdir: &Path) -> Result<Manifest, LiftError> {
+    let total = Instant::now();
+    let mut elapsed = BTreeMap::new();
+    let timer = Instant::now();
+    let program = loader::load_lift_program(source)?;
+    elapsed.insert("load".to_owned(), timer.elapsed().as_millis());
+
+    let timer = Instant::now();
+    let translation = translate::translate(&program)?;
+    elapsed.insert("translate".to_owned(), timer.elapsed().as_millis());
+    if !translation.unsupported.is_empty() {
+        return Err(unsupported_error(&translation.unsupported));
+    }
+
+    let stage = publish::staging(outdir)?;
+    let result = build_stage(&stage, &program, &translation, &mut elapsed);
+    let manifest = match result {
+        Ok(manifest) => manifest,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(stage);
+            return Err(error);
+        }
+    };
+    elapsed.insert("total".to_owned(), total.elapsed().as_millis());
+    let mut manifest = Manifest {
+        elapsed_ms: elapsed,
+        ..manifest
+    };
+    write_manifest(&stage, &manifest)?;
+    publish::commit(&stage, outdir)?;
+    manifest.hashes.insert(
+        "manifest".to_owned(),
+        hash::file(&outdir.join("manifest.json"))?,
+    );
+    Ok(manifest)
+}
+
+fn build_stage(
+    stage: &Path,
+    program: &loader::LiftProgram,
+    translation: &translate::Translation,
+    elapsed: &mut BTreeMap<String, u128>,
+) -> Result<Manifest, LiftError> {
+    let timer = Instant::now();
+    let generated = generate::write(stage, program, translation)?;
+    elapsed.insert("generate".to_owned(), timer.elapsed().as_millis());
+    let clang = toolchain::clang()?;
+    let identity = toolchain::identity(&clang)?;
+    let timer = Instant::now();
+    let compiled = cache::compile(
+        &clang,
+        &identity,
+        stage,
+        generated.sources,
+        &generated.header,
+    )?;
+    elapsed.insert("compile".to_owned(), timer.elapsed().as_millis());
+    let timer = Instant::now();
+    let executable = toolchain::link(&clang, stage, &compiled.objects)?;
+    elapsed.insert("link".to_owned(), timer.elapsed().as_millis());
+    let output_bytes = std::fs::metadata(&executable)?.len();
+    let output_sha256 = hash::file(&executable)?;
+    let mut hashes = BTreeMap::new();
+    hashes.insert("header".to_owned(), hash::bytes(&generated.header));
+    hashes.insert("output".to_owned(), output_sha256.clone());
+    Ok(Manifest {
+        schema: 1,
+        backend: "lift",
+        title_id: program.report.title_id.clone(),
+        functions: program.report.totals.functions,
+        instructions: program.report.totals.instructions,
+        chunks: generated.chunks,
+        objects: compiled.objects.len() as u64,
+        modules: program
+            .modules
+            .iter()
+            .map(|module| model::ModuleManifest {
+                path: module.path.clone(),
+                functions: module.functions.len() as u64,
+                instructions: module
+                    .functions
+                    .iter()
+                    .map(|function| function.instructions.len() as u64)
+                    .sum(),
+                resumable_functions: module
+                    .functions
+                    .iter()
+                    .filter(|function| function.resumable)
+                    .count() as u64,
+                imports: module.imports.len() as u64,
+                sha256: module.sha256.clone(),
+            })
+            .collect(),
+        unsupported: Vec::new(),
+        cache_hits: compiled.hits,
+        cache_misses: compiled.misses,
+        output_sha256,
+        output_bytes,
+        hashes,
+        elapsed_ms: BTreeMap::new(),
+    })
+}
+
+fn write_manifest(stage: &Path, manifest: &Manifest) -> Result<(), LiftError> {
+    let json = serde_json::to_vec_pretty(manifest)
+        .map_err(|error| LiftError(format!("manifest serialization failed: {error}")))?;
+    std::fs::write(stage.join("manifest.json"), json)?;
+    Ok(())
+}
+
+fn unsupported_error(values: &[model::Unsupported]) -> LiftError {
+    let sites: u64 = values.iter().map(|value| value.count).sum();
+    let details = values
+        .iter()
+        .map(|value| {
+            format!(
+                "{} RIP {:#x} {} count={}",
+                value.module, value.rip, value.name, value.count
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    LiftError(format!(
+        "unsupported lift instructions: records={} sites={sites}; {details}",
+        values.len()
+    ))
+}

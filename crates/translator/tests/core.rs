@@ -143,3 +143,18 @@ fn indirect_calls_push_guest_return_addresses_before_dispatch() {
     assert!(c.contains("lx_store(c,r4,8,0x7002ull)"), "{c}");
     assert!(c.contains("c->rip=t;lx_dispatch(c)"), "{c}");
 }
+
+#[test]
+fn sparse_instruction_extents_keep_addresses_and_module_bias() {
+    let function = translator::decode_instruction_extents(
+        "sparse",
+        0x1000,
+        &[(0x1000, vec![0x90]), (0x1010, vec![0xc3])],
+        0x1_0000,
+    )
+    .unwrap();
+    assert_eq!(function.start, 0x1_1000);
+    assert_eq!(function.end, 0x1_1011);
+    assert_eq!(function.instructions[0].ip(), 0x1_1000);
+    assert_eq!(function.instructions[1].ip(), 0x1_1010);
+}

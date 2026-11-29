@@ -13,7 +13,7 @@ pub fn run(arguments: &[String]) -> i32 {
     }
     match backend.as_str() {
         "native" => native(source, outdir),
-        "lift" => lift(source),
+        "lift" => lift(source, outdir),
         _ => {
             eprint!("{}", words::USAGE);
             out::EXIT_BAD_ARGUMENTS
@@ -50,18 +50,20 @@ fn native(source: &str, outdir: &str) -> i32 {
     }
 }
 
-fn lift(source: &str) -> i32 {
-    match loader::census(Path::new(source)) {
-        Ok(report) => {
-            eprintln!(
-                "{}: {}; title={} functions={} instructions={}",
-                words::PROGRAM,
-                words::LIFT_PIPELINE_BLOCKER,
-                report.title_id,
-                report.totals.functions,
-                report.totals.instructions
-            );
-            out::EXIT_FAILED
+fn lift(source: &str, outdir: &str) -> i32 {
+    match crate::lift::build(Path::new(source), Path::new(outdir)) {
+        Ok(manifest) => {
+            println!("{} lift", words::LABEL_BACKEND);
+            println!("{} {outdir}", words::LABEL_OUTPUT);
+            println!("{} {}", words::LABEL_FUNCTIONS, manifest.functions);
+            println!("{} {}", words::LABEL_INSTRUCTIONS, manifest.instructions);
+            println!("{} {}", words::LABEL_CHUNKS, manifest.chunks);
+            println!("{} {}", words::LABEL_OBJECTS, manifest.objects);
+            println!("{} {}", words::LABEL_CACHE_HITS, manifest.cache_hits);
+            println!("{} {}", words::LABEL_CACHE_MISSES, manifest.cache_misses);
+            println!("{} {}", words::LABEL_OUTPUT_HASH, manifest.output_sha256);
+            println!("{} {}", words::LABEL_OUTPUT_BYTES, manifest.output_bytes);
+            out::EXIT_OK
         }
         Err(error) => {
             eprintln!("{}: {error}", words::PROGRAM);

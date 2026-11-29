@@ -20,6 +20,22 @@ pub fn count(
     roots: &[u64],
     decoded: &BTreeMap<u64, usize>,
 ) -> ExceptionCounts {
+    let (lsda_roots, setjmp_roots) = resumable(image, data, roots, decoded);
+    let resumable_functions = lsda_roots.union(&setjmp_roots).count() as u64;
+    ExceptionCounts {
+        fdes: image.fdes.len() as u64,
+        lsdas: lsda_roots.len() as u64,
+        setjmp_roots: setjmp_roots.len() as u64,
+        resumable_functions,
+    }
+}
+
+pub fn resumable(
+    image: &ElfImage,
+    data: &[u8],
+    roots: &[u64],
+    decoded: &BTreeMap<u64, usize>,
+) -> (BTreeSet<u64>, BTreeSet<u64>) {
     let setjmp_targets: BTreeSet<u64> = image
         .dynamic
         .symbols
@@ -50,13 +66,7 @@ pub fn count(
         .filter(|fde| fde.lsda.is_some())
         .map(|fde| fde.start)
         .collect();
-    let resumable_functions = lsda_roots.union(&setjmp_roots).count() as u64;
-    ExceptionCounts {
-        fdes: image.fdes.len() as u64,
-        lsdas: lsda_roots.len() as u64,
-        setjmp_roots: setjmp_roots.len() as u64,
-        resumable_functions,
-    }
+    (lsda_roots, setjmp_roots)
 }
 
 fn setjmp_name(name: &str) -> bool {

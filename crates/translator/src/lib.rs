@@ -16,6 +16,7 @@ mod emit;
 mod emit_class;
 mod emit_flow;
 mod emit_resume;
+mod emit_table;
 mod error;
 mod flags;
 mod integer;
@@ -39,8 +40,11 @@ mod simd_remaining;
 mod tables;
 mod x87;
 
-pub use decode::{DecodedFunction, decode_function, decode_function_in_image};
-pub use emit::{Chunk, EmitOptions, emit_chunks, emit_function_table, runtime_header};
+pub use decode::{
+    DecodedFunction, decode_function, decode_function_in_image, decode_instruction_extents,
+};
+pub use emit::{Chunk, EmitOptions, emit_chunks, runtime_header};
+pub use emit_table::{emit_function_declarations, emit_function_table};
 pub use error::TranslateError;
 pub use resume::classify_resumable;
 pub use tables::{JumpTable, recognize_jump_tables};

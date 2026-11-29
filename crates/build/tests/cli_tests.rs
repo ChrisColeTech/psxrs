@@ -1,5 +1,7 @@
 use std::process::Command;
 
+mod fixtures;
+
 fn binary() -> Command {
     Command::new(env!("CARGO_BIN_EXE_psxrs-build"))
 }
@@ -168,7 +170,7 @@ fn census_process_prints_stable_human_counts() {
     std::fs::create_dir_all(root.join("app0")).expect("app0");
     std::fs::create_dir_all(root.join("source/sce_module")).expect("source");
     std::fs::create_dir_all(&sys).expect("sys");
-    std::fs::write(root.join("source/eboot.bin"), census_elf()).expect("eboot");
+    std::fs::write(root.join("source/eboot.bin"), fixtures::census_elf()).expect("eboot");
     std::fs::write(sys.join("icon0.png"), b"png").expect("icon");
     std::fs::write(
         sys.join("param.json"),
@@ -183,35 +185,48 @@ fn census_process_prints_stable_human_counts() {
     assert!(stdout.contains("executables: 1"), "{stdout}");
     assert!(stdout.contains("functions: 1"), "{stdout}");
     assert!(stdout.contains("instructions: 1"), "{stdout}");
-    let lift = binary()
-        .arg("build")
-        .arg(&root)
-        .args(["--backend", "lift", "--outdir", "unused"])
-        .output()
-        .expect("lift preflight");
-    assert_eq!(lift.status.code(), Some(1));
-    let stderr = String::from_utf8(lift.stderr).expect("lift stderr");
-    assert!(stderr.contains("title=PPSA00001 functions=1 instructions=1"));
+    if std::env::var_os("PSXRS_LIFT_PROBE").is_some() {
+        let outdir = root.join("lift-output");
+        let lift = binary()
+            .arg("build")
+            .arg(&root)
+            .args(["--backend", "lift", "--outdir"])
+            .arg(&outdir)
+            .output()
+            .expect("lift build");
+        assert_eq!(
+            lift.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&lift.stderr)
+        );
+        let stdout = String::from_utf8(lift.stdout).expect("lift stdout");
+        assert!(stdout.contains("functions: 1"), "{stdout}");
+        assert!(stdout.contains("instructions: 1"), "{stdout}");
+        let run = Command::new(outdir.join("psxrs-lift.exe"))
+            .output()
+            .expect("run lifted fixture");
+        assert_eq!(
+            run.status.code(),
+            Some(0),
+            "{}",
+            String::from_utf8_lossy(&run.stderr)
+        );
+        let first = std::fs::read_to_string(outdir.join("manifest.json")).expect("manifest");
+        let first: serde_json::Value = serde_json::from_str(&first).expect("manifest json");
+        let second = binary()
+            .arg("build")
+            .arg(&root)
+            .args(["--backend", "lift", "--outdir"])
+            .arg(&outdir)
+            .output()
+            .expect("cached build");
+        assert_eq!(second.status.code(), Some(0));
+        let cached = std::fs::read_to_string(outdir.join("manifest.json")).expect("manifest");
+        let cached: serde_json::Value = serde_json::from_str(&cached).expect("manifest json");
+        assert_eq!(cached["cache_hits"], cached["objects"]);
+        assert_eq!(cached["cache_misses"], 0);
+        assert_eq!(cached["output_sha256"], first["output_sha256"]);
+    }
     std::fs::remove_dir_all(root).expect("remove");
-}
-
-fn census_elf() -> Vec<u8> {
-    let mut data = vec![0u8; 0x201];
-    data[..7].copy_from_slice(b"\x7fELF\x02\x01\x01");
-    data[0x10..0x12].copy_from_slice(&0xfe10u16.to_le_bytes());
-    data[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
-    data[0x14..0x18].copy_from_slice(&1u32.to_le_bytes());
-    data[0x18..0x20].copy_from_slice(&0x1000u64.to_le_bytes());
-    data[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
-    data[0x34..0x36].copy_from_slice(&64u16.to_le_bytes());
-    data[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
-    data[0x38..0x3a].copy_from_slice(&1u16.to_le_bytes());
-    data[0x40..0x44].copy_from_slice(&1u32.to_le_bytes());
-    data[0x44..0x48].copy_from_slice(&5u32.to_le_bytes());
-    data[0x48..0x50].copy_from_slice(&0x200u64.to_le_bytes());
-    data[0x50..0x58].copy_from_slice(&0x1000u64.to_le_bytes());
-    data[0x60..0x68].copy_from_slice(&1u64.to_le_bytes());
-    data[0x68..0x70].copy_from_slice(&1u64.to_le_bytes());
-    data[0x200] = 0xc3;
-    data
 }

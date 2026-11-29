@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct EmitOptions {
     pub functions_per_chunk: usize,
     pub resumable_functions: BTreeSet<u64>,
+    pub declarations_per_chunk: bool,
 }
 
 impl Default for EmitOptions {
@@ -16,6 +17,7 @@ impl Default for EmitOptions {
         Self {
             functions_per_chunk: 128,
             resumable_functions: BTreeSet::new(),
+            declarations_per_chunk: true,
         }
     }
 }
@@ -42,8 +44,10 @@ pub fn emit_chunks(
     let mut chunks = Vec::new();
     for (number, group) in functions.chunks(options.functions_per_chunk).enumerate() {
         let mut c = String::from("#include \"psxrs_cpu.h\"\n\n");
-        for start in &starts {
-            c.push_str(&format!("void f_{start:x}(Cpu *c);\n"));
+        if options.declarations_per_chunk {
+            for start in &starts {
+                c.push_str(&format!("void f_{start:x}(Cpu *c);\n"));
+            }
         }
         c.push('\n');
         for function in group {
@@ -61,21 +65,6 @@ pub fn emit_chunks(
         });
     }
     Ok(chunks)
-}
-
-pub fn emit_function_table(functions: &[DecodedFunction]) -> String {
-    let mut sorted: Vec<u64> = functions.iter().map(|function| function.start).collect();
-    sorted.sort_unstable();
-    let mut out = String::from("#include \"psxrs_cpu.h\"\n");
-    for start in &sorted {
-        out.push_str(&format!("void f_{start:x}(Cpu *c);\n"));
-    }
-    out.push_str("void lx_dispatch(Cpu *c) { switch(c->rip) {\n");
-    for start in sorted {
-        out.push_str(&format!("case 0x{start:x}ull: f_{start:x}(c); return;\n"));
-    }
-    out.push_str("default: lx_unsupported(c,c->rip,6); return; } }\n");
-    out
 }
 
 pub fn runtime_header() -> String {
