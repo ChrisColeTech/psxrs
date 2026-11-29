@@ -3,14 +3,19 @@
 
 use std::fs::File;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use crate::constants::kraken;
 use crate::formats::inner::InnerImage;
+use crate::model::VfsReadProfile;
 use crate::model::error::{Error, Reason};
 use crate::model::pfs_outer::OuterFileMap;
 use crate::services::outer_read;
 
-pub(crate) fn read(
+type DecodedBlocks = Vec<(usize, Vec<u8>)>;
+type DecodeBatch = (DecodedBlocks, VfsReadProfile);
+
+pub(crate) fn read_profiled(
     path: &str,
     pfs_offset: u64,
     map: &OuterFileMap,
@@ -18,9 +23,9 @@ pub(crate) fn read(
     logical: u64,
     output: &mut [u8],
     requested_workers: usize,
-) -> Result<usize, Error> {
+) -> Result<VfsReadProfile, Error> {
     if output.is_empty() {
-        return Ok(0);
+        return Ok(VfsReadProfile::default());
     }
     let end = logical
         .checked_add(output.len() as u64)
@@ -47,8 +52,9 @@ pub(crate) fn read(
             joins.push(scope.spawn(move || decode_span(path, pfs_offset, map, image, start, stop)));
         }
         let mut all = Vec::with_capacity(count);
+        let mut profile = VfsReadProfile::default();
         for join in joins {
-            let batch = join.join().map_err(|_| {
+            let (batch, measured) = join.join().map_err(|_| {
                 Error::new(
                     path,
                     logical,
@@ -57,9 +63,12 @@ pub(crate) fn read(
                 )
             })??;
             all.extend(batch);
+            profile.add(measured);
         }
-        Ok::<_, Error>(all)
+        Ok::<_, Error>((all, profile))
     })?;
+    let (decoded, mut profile) = decoded;
+    let assembly = Instant::now();
     for (index, block) in decoded {
         let descriptor = image.blocks()[index];
         let from = logical.max(descriptor.logical);
@@ -69,7 +78,9 @@ pub(crate) fn read(
         let take = (to - from) as usize;
         output[target..target + take].copy_from_slice(&block[source..source + take]);
     }
-    Ok(workers)
+    profile.workers = workers;
+    profile.assembly = assembly.elapsed();
+    Ok(profile)
 }
 
 fn decode_span(
@@ -79,19 +90,29 @@ fn decode_span(
     image: &InnerImage,
     start: usize,
     stop: usize,
-) -> Result<Vec<(usize, Vec<u8>)>, Error> {
+) -> Result<DecodeBatch, Error> {
     let mut handle = File::open(Path::new(path))
         .map_err(|_| Error::new(path, 0, "VFS package", Reason::NotASource))?;
     let mut blocks = Vec::with_capacity(stop - start);
+    let mut profile = VfsReadProfile::default();
     for index in start..stop {
+        let block_started = Instant::now();
+        let mut read_time = Duration::ZERO;
         let decoded = image.decode_block(index, &mut |on_disk, comp| {
             let mut payload = vec![0u8; comp];
+            let read_started = Instant::now();
             outer_read::read_outer(&mut handle, path, pfs_offset, map, on_disk, &mut payload)?;
+            read_time += read_started.elapsed();
+            profile.physical_reads += 1;
+            profile.physical_bytes += comp as u64;
             Ok(payload)
         })?;
+        profile.blocks += 1;
+        profile.physical_read += read_time;
+        profile.decode += block_started.elapsed().saturating_sub(read_time);
         blocks.push((index, decoded));
     }
-    Ok(blocks)
+    Ok((blocks, profile))
 }
 
 #[cfg(test)]

@@ -13,16 +13,16 @@ use crate::model::game::Game;
 use crate::model::inner::InnerFile;
 use crate::model::naps::BlockStats;
 use crate::model::pfs_outer::OuterFileMap;
-use crate::services::{outer_read, pkg5_census, pkg5_open, pkg5_outer, pkg5_parallel};
+use crate::services::{outer_read, pkg5_census, pkg5_open, pkg5_outer};
 
 /// An opened PS5 package.
 pub struct Pkg5 {
-    path: String,
+    pub(crate) path: String,
     game: Game,
-    files: Vec<InnerFile>,
-    image: InnerImage,
-    image_map: OuterFileMap,
-    pfs_offset: u64,
+    pub(crate) files: Vec<InnerFile>,
+    pub(crate) image: InnerImage,
+    pub(crate) image_map: OuterFileMap,
+    pub(crate) pfs_offset: u64,
 }
 
 impl Pkg5 {
@@ -142,37 +142,6 @@ impl Pkg5 {
                 Ok(buf)
             })?;
         Ok(out)
-    }
-
-    pub(crate) fn path(&self) -> &str {
-        &self.path
-    }
-
-    pub(crate) fn read_inner_range(
-        &self,
-        inner_path: &str,
-        offset: u64,
-        output: &mut [u8],
-        workers: usize,
-    ) -> Result<usize, Error> {
-        let file = self
-            .files
-            .iter()
-            .find(|file| file.path == inner_path)
-            .ok_or_else(|| Error::new(&self.path, 0, inner_path, Reason::NotASource))?;
-        let logical = file
-            .logical
-            .checked_add(offset)
-            .ok_or_else(|| Error::new(&self.path, offset, inner_path, Reason::FieldOutOfRange))?;
-        pkg5_parallel::read(
-            &self.path,
-            self.pfs_offset,
-            &self.image_map,
-            &self.image,
-            logical,
-            output,
-            workers,
-        )
     }
 }
 

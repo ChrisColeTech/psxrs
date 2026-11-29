@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use crate::constants::kraken;
-use crate::model::VfsStat;
 use crate::model::error::{Error, Reason};
+use crate::model::{VfsReadProfile, VfsStat};
 use crate::services::Pkg5;
 
 pub struct Pkg5Vfs {
@@ -15,8 +15,7 @@ pub struct Pkg5Vfs {
 
 impl Pkg5Vfs {
     pub fn open(path: &Path) -> Result<Self, Error> {
-        let workers = std::thread::available_parallelism().map_or(1, usize::from);
-        Self::open_with_workers(path, workers)
+        Self::open_with_workers(path, kraken::DEFAULT_WORKERS)
     }
 
     pub fn open_with_workers(path: &Path, workers: usize) -> Result<Self, Error> {
@@ -53,10 +52,35 @@ impl Pkg5Vfs {
     }
 
     pub fn read_range(&self, path: &str, offset: u64, len: usize) -> Result<Vec<u8>, Error> {
+        let mut output = self.range_buffer(path, offset, len)?;
+        if !output.is_empty() {
+            self.package
+                .read_inner_range(path, offset, &mut output, self.workers)?;
+        }
+        Ok(output)
+    }
+
+    pub fn read_range_profiled(
+        &self,
+        path: &str,
+        offset: u64,
+        len: usize,
+    ) -> Result<(Vec<u8>, VfsReadProfile), Error> {
+        let mut output = self.range_buffer(path, offset, len)?;
+        let profile = if !output.is_empty() {
+            self.package
+                .read_inner_range_profiled(path, offset, &mut output, self.workers)?
+        } else {
+            VfsReadProfile::default()
+        };
+        Ok((output, profile))
+    }
+
+    fn range_buffer(&self, path: &str, offset: u64, len: usize) -> Result<Vec<u8>, Error> {
         let stat = self
             .stat(path)
             .ok_or_else(|| Error::new(self.package.path(), 0, path, Reason::NotASource))?;
-        let end = offset
+        offset
             .checked_add(len as u64)
             .filter(|end| *end <= stat.size)
             .ok_or_else(|| {
@@ -67,15 +91,14 @@ impl Pkg5Vfs {
                     Reason::FieldOutOfRange,
                 )
             })?;
-        let mut output = vec![0u8; len];
-        if end > offset {
-            self.package
-                .read_inner_range(path, offset, &mut output, self.workers)?;
-        }
-        Ok(output)
+        Ok(vec![0u8; len])
     }
 
     pub fn read_file(&self, path: &str) -> Result<Vec<u8>, Error> {
+        self.read_file_profiled(path).map(|(bytes, _)| bytes)
+    }
+
+    pub fn read_file_profiled(&self, path: &str) -> Result<(Vec<u8>, VfsReadProfile), Error> {
         let stat = self
             .stat(path)
             .ok_or_else(|| Error::new(self.package.path(), 0, path, Reason::NotASource))?;
@@ -87,6 +110,6 @@ impl Pkg5Vfs {
                 Reason::FieldOutOfRange,
             )
         })?;
-        self.read_range(path, 0, len)
+        self.read_range_profiled(path, 0, len)
     }
 }

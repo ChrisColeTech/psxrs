@@ -223,7 +223,6 @@ fn the_synthetic_package_probes_lists_and_reads() {
     assert_eq!(files.len(), 1, "one file under uroot: {files:?}");
     assert_eq!(files[0].path, "hello.txt");
     assert_eq!(files[0].size, HELLO_SIZE);
-
     let hello = package.read("hello.txt").expect("hello.txt reads");
     assert_eq!(hello.len() as u64, HELLO_SIZE);
     let image_at = (PFS_OFFSET + 3 * BLOCK) as usize;
@@ -235,6 +234,7 @@ fn the_synthetic_package_probes_lists_and_reads() {
         "both blocks stored"
     );
     let vfs = Pkg5Vfs::open_with_workers(&path, 4).expect("VFS opens");
+    assert_eq!(Pkg5Vfs::open(&path).expect("default VFS").worker_count(), 1);
     assert_eq!(vfs.list(), [vfs.stat("hello.txt").expect("stat")]);
     assert_eq!(vfs.list()[0].size, HELLO_SIZE);
     let range = vfs

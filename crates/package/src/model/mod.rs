@@ -14,4 +14,4 @@ pub use inner::{InnerFile, InnerInode, InnerTree};
 pub use naps::{BlockStats, Candidate, Cblock, Counts, FileOffset, UBlock};
 pub use pfs::{Dirent, PfsFile, PfsInode, PfscHeader};
 pub use pfs_outer::{Fih, OuterFileMap, OuterInode, Superblock};
-pub use vfs::VfsStat;
+pub use vfs::{VfsReadProfile, VfsStat};

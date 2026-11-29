@@ -2,7 +2,7 @@
 
 use std::io::Write;
 
-use super::read;
+use super::read_profiled;
 use crate::formats::inner::InnerImage;
 use crate::model::naps::UBlock;
 use crate::model::pfs_outer::OuterFileMap;
@@ -30,7 +30,7 @@ fn range_crosses_stored_compressed_and_sparse_blocks() {
         blocks: vec![0],
     };
     let mut one = vec![0u8; 36];
-    let used = read(
+    let used = read_profiled(
         path.to_str().expect("path"),
         0,
         &map,
@@ -39,10 +39,11 @@ fn range_crosses_stored_compressed_and_sparse_blocks() {
         &mut one,
         1,
     )
-    .expect("serial read");
+    .expect("serial read")
+    .workers;
     assert_eq!(used, 1);
     let mut parallel = vec![0u8; 36];
-    let used = read(
+    let used = read_profiled(
         path.to_str().expect("path"),
         0,
         &map,
@@ -51,7 +52,8 @@ fn range_crosses_stored_compressed_and_sparse_blocks() {
         &mut parallel,
         99,
     )
-    .expect("parallel read");
+    .expect("parallel read")
+    .workers;
     assert!((1..=3).contains(&used));
     assert_eq!(parallel, one);
     assert_eq!(&parallel[..8], &stored[8..]);

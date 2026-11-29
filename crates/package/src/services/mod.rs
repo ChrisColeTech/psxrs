@@ -7,6 +7,7 @@ pub(crate) mod pkg5_census;
 pub mod pkg5_open;
 pub mod pkg5_outer;
 pub(crate) mod pkg5_parallel;
+pub(crate) mod pkg5_range;
 pub mod pkg5_vfs;
 pub mod pkg_io;
 pub mod pkg_open;
