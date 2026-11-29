@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
+
 use translator::{
-    EmitOptions, decode_function, decode_function_in_image, emit_chunks, emit_function_table,
-    recognize_jump_tables,
+    EmitOptions, classify_resumable, decode_function, decode_function_in_image, emit_chunks,
+    emit_function_table, recognize_jump_tables,
 };
 
 #[test]
@@ -102,4 +104,42 @@ fn rex_excludes_high_bytes_and_x87_constant_is_lowered() {
     let x87 = decode_function("x87", &[0xd9, 0xe8], 0x5000, 0x5002).unwrap();
     let c = &emit_chunks(&[x87], &EmitOptions::default()).unwrap()[0].c;
     assert!(c.contains("lx_x87_push(c,1.0L)"), "{c}");
+}
+
+#[test]
+fn lsda_and_setjmp_callers_get_stable_resume_labels_and_published_state() {
+    let setjmp_caller = decode_function(
+        "setjmp_caller",
+        &[0xe8, 0xfb, 0x0f, 0, 0, 0x48, 0xff, 0xc0, 0xc3],
+        0x1000,
+        0x1009,
+    )
+    .unwrap();
+    let lsda = decode_function("lsda", &[0x90, 0xc3], 0x3000, 0x3002).unwrap();
+    let functions = vec![setjmp_caller, lsda];
+    let resumable = classify_resumable(
+        &functions,
+        &BTreeSet::from([0x3000]),
+        &BTreeSet::from([0x2000]),
+    );
+    assert_eq!(resumable, BTreeSet::from([0x1000, 0x3000]));
+    let options = EmitOptions {
+        resumable_functions: resumable,
+        ..EmitOptions::default()
+    };
+    let c = &emit_chunks(&functions, &options).unwrap()[0].c;
+    for label in ["L_1000", "L_1005", "L_1008", "L_3000", "L_3001"] {
+        assert!(c.contains(label), "missing {label}: {c}");
+    }
+    assert!(c.contains("c->rflags=lx_materialize(&F);c->rip=0x1005ull"));
+    assert!(c.contains("if(c->resume_owner==0x1000ull)goto LX_RESUME"));
+    assert!(c.contains("default:lx_unsupported(c,p,7)"));
+}
+
+#[test]
+fn indirect_calls_push_guest_return_addresses_before_dispatch() {
+    let function = decode_function("indirect", &[0xff, 0xd0, 0xc3], 0x7000, 0x7003).unwrap();
+    let c = &emit_chunks(&[function], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("lx_store(c,r4,8,0x7002ull)"), "{c}");
+    assert!(c.contains("c->rip=t;lx_dispatch(c)"), "{c}");
 }

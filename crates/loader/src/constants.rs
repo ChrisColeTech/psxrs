@@ -69,3 +69,10 @@ pub const MAX_SYMBOLS: usize = 1 << 24;
 pub const MAX_FUNCTIONS: usize = 1 << 22;
 pub const MAX_INSTRUCTIONS: u64 = 1 << 32;
 pub const MAX_JUMP_TABLE_ENTRIES: usize = 4096;
+pub const MAX_EH_RECORDS: usize = 1 << 22;
+pub const MAX_LSDA_ACTIONS: usize = 1 << 20;
+
+pub const DW_EH_PE_OMIT: u8 = 0xff;
+pub const DW_EH_PE_PCREL: u8 = 0x10;
+pub const DW_EH_PE_DATAREL: u8 = 0x30;
+pub const DW_EH_PE_INDIRECT: u8 = 0x80;

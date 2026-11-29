@@ -81,6 +81,8 @@ pub fn parse(file: &str, data: &[u8]) -> Result<ElfImage, Error> {
         segments,
         dynamic: DynamicInfo::default(),
         eh_frame_roots: Vec::new(),
+        cies: Vec::new(),
+        fdes: Vec::new(),
     })
 }
 

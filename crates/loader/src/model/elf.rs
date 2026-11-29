@@ -51,6 +51,8 @@ pub struct ElfImage {
     pub segments: Vec<Segment>,
     pub dynamic: DynamicInfo,
     pub eh_frame_roots: Vec<u64>,
+    pub cies: Vec<crate::model::Cie>,
+    pub fdes: Vec<crate::model::Fde>,
 }
 
 impl ElfImage {

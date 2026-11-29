@@ -12,7 +12,8 @@ pub enum Lowered {
     },
     Call(u64),
     Return,
-    Indirect(String),
+    IndirectJump(String),
+    IndirectCall(String),
     Unsupported(u32, String),
 }
 
@@ -109,7 +110,7 @@ fn branch(i: &Instruction) -> Result<Lowered, TranslateError> {
             target: i.near_branch_target(),
         })
     } else {
-        Ok(Lowered::Indirect(read(i, 0)?))
+        Ok(Lowered::IndirectJump(read(i, 0)?))
     }
 }
 
@@ -120,7 +121,7 @@ fn call(i: &Instruction) -> Result<Lowered, TranslateError> {
     ) {
         Ok(Lowered::Call(i.near_branch_target()))
     } else {
-        Ok(Lowered::Indirect(read(i, 0)?))
+        Ok(Lowered::IndirectCall(read(i, 0)?))
     }
 }
 

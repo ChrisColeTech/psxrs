@@ -1,9 +1,15 @@
 pub mod address;
 pub mod bytes;
+pub mod dwarf;
 pub mod dynamic;
+mod eh_cie;
+mod eh_fde;
 pub mod eh_frame;
+mod eh_pointer;
 pub mod elf;
 pub mod hash;
+pub mod lsda;
+mod lsda_tables;
 pub mod relocations;
 pub mod symbols;
 

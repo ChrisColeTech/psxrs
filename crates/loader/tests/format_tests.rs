@@ -41,6 +41,28 @@ fn eh_frame_header_contributes_fde_roots() {
     let data = support::eh_elf();
     let image = formats::parse("eh.elf", &data).expect("EH ELF");
     assert_eq!(image.eh_frame_roots, vec![0x1000]);
+    assert_eq!(image.cies.len(), 1);
+    assert_eq!(image.cies[0].augmentation, "zLR");
+    assert_eq!(image.cies[0].data_alignment, -8);
+    assert_eq!(image.fdes.len(), 1);
+    assert_eq!(image.fdes[0].start, 0x1000);
+    assert_eq!(image.fdes[0].size, 1);
+    let lsda = image.fdes[0].lsda.as_ref().expect("LSDA");
+    assert_eq!(lsda.call_sites[0].start, 0x1000);
+    assert_eq!(lsda.call_sites[0].landing_pad, Some(0x1008));
+}
+
+#[test]
+fn malformed_lsda_and_named_pointer_forms_are_rejected() {
+    let mut data = support::eh_elf();
+    data[0x273] = 9;
+    let error = formats::parse("bad-lsda.elf", &data).expect_err("truncated call sites");
+    assert_eq!(error.field, "LSDA call-site table");
+
+    let mut encoding = support::eh_elf();
+    encoding[0x232] = 0x5b;
+    let error = formats::parse("bad-encoding.elf", &encoding).expect_err("unsupported form");
+    assert!(error.reason.contains("unsupported DW_EH_PE application"));
 }
 
 #[test]

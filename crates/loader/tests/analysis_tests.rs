@@ -79,6 +79,8 @@ fn relinker_roots_do_not_promote_relocation_addressed_rx_data() {
             ..DynamicInfo::default()
         },
         eh_frame_roots: Vec::new(),
+        cies: Vec::new(),
+        fdes: Vec::new(),
     };
     assert!(roots::discover(&image, &[0; 0x20]).contains(&0x1010));
     assert!(!roots::strong(&image).contains(&0x1010));
