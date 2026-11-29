@@ -72,8 +72,8 @@ pub fn emit_function_table(functions: &[DecodedFunction]) -> String {
     out
 }
 
-pub fn runtime_header() -> &'static str {
-    HEADER
+pub fn runtime_header() -> String {
+    format!("{HEADER}\n{}", crate::c_simd::SIMD_HEADER)
 }
 
 fn emit_function(

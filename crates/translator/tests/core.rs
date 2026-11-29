@@ -47,16 +47,35 @@ fn jump_table_requires_a_bound_and_reads_exact_targets() {
 }
 
 #[test]
-fn unsupported_and_dispatch_fail_by_name_and_exact_address() {
+fn simd_is_lowered_and_dispatch_still_fails_at_exact_address() {
     let simd = decode_function("simd", &[0x0f, 0x58, 0xc1], 0x3000, 0x3003).unwrap();
     let c = &emit_chunks(&[simd], &EmitOptions::default()).unwrap()[0].c;
-    assert!(c.contains("unsupported_addps"), "{c}");
-    assert!(c.contains("lx_unsupported(c,0x3000ull,1)"), "{c}");
+    assert!(c.contains("lx_vec_fp(c,LX_VADD,0,0,0,1,0,16,4"), "{c}");
 
     let one = decode_function("one", &[0xc3], 0x3001, 0x3002).unwrap();
     let table = emit_function_table(&[one]);
     assert!(table.contains("case 0x3001ull"));
     assert!(table.contains("lx_unsupported(c,c->rip,6)"));
+}
+
+#[test]
+fn vex_width_and_upper_lane_rules_are_explicit() {
+    let ymm = decode_function("ymm", &[0xc5, 0xf4, 0x58, 0xc2], 0x6000, 0x6004).unwrap();
+    let c = &emit_chunks(&[ymm], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("lx_vec_fp(c,LX_VADD,0,1,0,2,0,32,4,0,0)"), "{c}");
+
+    let xmm = decode_function("xmm", &[0xc5, 0xf0, 0x58, 0xc2], 0x6010, 0x6014).unwrap();
+    let c = &emit_chunks(&[xmm], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("lx_vec_fp(c,LX_VADD,0,1,0,2,0,16,4,0,1)"), "{c}");
+}
+
+#[test]
+fn portable_header_has_wasm_aliasing_and_mxcsr_paths() {
+    let header = translator::runtime_header();
+    assert!(header.contains("defined(__wasm_simd128__)"));
+    assert!(header.contains("memcpy(v,c->ymm[r].bytes,n)"));
+    assert!(header.contains("c->mxcsr&64"));
+    assert!(header.contains("c->mxcsr&0x8000"));
 }
 
 #[test]

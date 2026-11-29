@@ -34,6 +34,10 @@ pub struct Cpu {
     pub unsupported_address: u64,
     pub unsupported_class: u32,
     pub halted: u32,
+    pub ymm: [crate::Ymm; 16],
+    pub mxcsr: u32,
+    pub vector_reserved: u32,
+    pub x87: crate::X87State,
 }
 
 impl Default for Cpu {
@@ -49,6 +53,10 @@ impl Default for Cpu {
             unsupported_address: 0,
             unsupported_class: 0,
             halted: 0,
+            ymm: [crate::Ymm::default(); 16],
+            mxcsr: crate::MXCSR_RESET,
+            vector_reserved: 0,
+            x87: crate::X87State::default(),
         }
     }
 }

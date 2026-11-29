@@ -1,12 +1,17 @@
 use runtime::{
     ARITHMETIC_FLAGS, Cpu, DispatchTable, FLAG_AF, FLAG_CF, FLAG_OF, FLAG_PF, FLAG_SF, FLAG_ZF,
-    ProbeMemory, add_flags, sub_flags,
+    MXCSR_RESET, ProbeMemory, add_flags, sub_flags,
 };
 
 #[test]
 fn cpu_abi_and_checked_memory_are_deterministic() {
     assert_eq!(std::mem::offset_of!(Cpu, rip), 128);
     assert_eq!(std::mem::offset_of!(Cpu, rflags), 136);
+    assert_eq!(std::mem::offset_of!(Cpu, ymm), 192);
+    assert_eq!(std::mem::offset_of!(Cpu, mxcsr), 704);
+    assert_eq!(Cpu::default().mxcsr, MXCSR_RESET);
+    assert_eq!(Cpu::default().x87.control, 0x037f);
+    assert_eq!(Cpu::default().x87.tag, 0xffff);
     let mut memory = ProbeMemory::new(0x1000, 16);
     memory.write(0x1003, 4, 0x4433_2211).unwrap();
     assert_eq!(memory.read(0x1003, 4).unwrap(), 0x4433_2211);

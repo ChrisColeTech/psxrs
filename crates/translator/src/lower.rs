@@ -17,6 +17,9 @@ pub enum Lowered {
 }
 
 pub fn lower(instruction: &Instruction) -> Result<Lowered, TranslateError> {
+    if let Some(lowered) = crate::simd::lower(instruction)? {
+        return Ok(lowered);
+    }
     let m = instruction.mnemonic();
     if let Some(cc) = flags::condition(m) {
         return Ok(Lowered::Branch {

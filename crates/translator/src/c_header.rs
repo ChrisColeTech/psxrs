@@ -2,12 +2,36 @@ pub const HEADER: &str = r#"#pragma once
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include <math.h>
+#include <fenv.h>
+
+#if defined(_MSC_VER)
+#define LX_ALIGN32 __declspec(align(32))
+#else
+#define LX_ALIGN32 __attribute__((aligned(32)))
+#endif
+
+typedef struct LX_ALIGN32 Ymm { uint8_t bytes[32]; } Ymm;
+typedef struct X87Register {
+  uint64_t significand; uint16_t exponent_sign; uint8_t reserved[6];
+} X87Register;
+typedef struct X87State {
+  X87Register registers[8];
+  uint16_t control, status, tag, opcode;
+  uint64_t instruction_pointer, data_pointer;
+  uint32_t mmx_active, reserved;
+} X87State;
 
 typedef struct Cpu {
   uint64_t gpr[16], rip, rflags, memory_base, memory_size, stack_base, stack_size;
   uint64_t unsupported_address;
   uint32_t unsupported_class, halted;
+  Ymm ymm[16];
+  uint32_t mxcsr, vector_reserved;
+  X87State x87;
 } Cpu;
+_Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
+_Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
 typedef void (*GuestFn)(Cpu *);
 enum { LX_CF=1, LX_PF=4, LX_AF=16, LX_ZF=64, LX_SF=128, LX_OF=2048 };
 enum { LX_ADD, LX_SUB, LX_LOGIC, LX_SHIFT, LX_ROTATE, LX_MUL, LX_SCAN, LX_COUNT, LX_BIT };
