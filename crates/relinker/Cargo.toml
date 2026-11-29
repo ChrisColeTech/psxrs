@@ -1,0 +1,12 @@
+[package]
+name = "psxrs-relinker"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Synthetic x86-64 census and rewrite planning for the native backend"
+
+[lints]
+workspace = true
+
+[dependencies]
+iced-x86 = { version = "1.21.0", default-features = false, features = ["std", "decoder", "instr_info"] }
