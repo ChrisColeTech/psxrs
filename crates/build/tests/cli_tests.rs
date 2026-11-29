@@ -42,6 +42,32 @@ fn source_verbs_without_a_source_are_bad_invocations() {
 }
 
 #[test]
+fn native_relink_requires_source_and_output() {
+    for arguments in [vec!["native-relink"], vec!["native-relink", "source"]] {
+        let output = binary()
+            .args(arguments)
+            .output()
+            .expect("spawn psxrs-build");
+        assert_eq!(output.status.code(), Some(2));
+    }
+}
+
+#[test]
+fn native_relink_names_backend_source_failures() {
+    let missing = std::env::temp_dir().join("psxrs-no-such-native-source.pkg");
+    let destination = std::env::temp_dir().join("psxrs-no-such-native-output");
+    let output = binary()
+        .arg("native-relink")
+        .arg(&missing)
+        .arg(destination)
+        .output()
+        .expect("spawn");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).expect("stderr");
+    assert!(stderr.contains(&missing.display().to_string()), "{stderr}");
+}
+
+#[test]
 fn show_names_a_missing_source_and_exits_failed_without_opening_a_window() {
     let missing = std::env::temp_dir().join("psxrs-no-such-show-source.pkg");
     let output = binary().arg("show").arg(&missing).output().expect("spawn");

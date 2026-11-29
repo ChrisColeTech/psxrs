@@ -70,6 +70,7 @@ dependencies = [
  "input",
  "loader",
  "package",
+ "relinker",
 ]
 
 [[package]]
@@ -443,6 +444,11 @@ name = "relinker"
 version = "0.1.0"
 dependencies = [
  "iced-x86",
+ "loader",
+ "package",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

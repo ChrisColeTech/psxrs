@@ -20,6 +20,15 @@ pub fn classify_illegal_instruction(exception_code: u32, code: &[u8]) -> Excepti
     ExceptionClass::UnknownIllegalInstruction
 }
 
+/// Maps relinker fallback manifest names to the same classes consumed by the VEH path.
+pub fn classify_manifest_fallback(name: &str) -> Option<ExceptionClass> {
+    match name {
+        "sse4a-or-amd-only" => Some(ExceptionClass::AmdOnly),
+        "unknown-illegal-instruction" => Some(ExceptionClass::UnknownIllegalInstruction),
+        _ => None,
+    }
+}
+
 #[cfg(windows)]
 pub fn run_native_probe() -> Result<NativeProbeReport, ProbeError> {
     platform::run()

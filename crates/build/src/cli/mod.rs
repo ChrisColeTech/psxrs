@@ -3,6 +3,7 @@
 mod census;
 mod info;
 mod list;
+mod native_relink;
 mod show;
 
 use crate::constants::{out, words};
@@ -14,6 +15,13 @@ pub fn run(arguments: &[String]) -> i32 {
         return out::EXIT_BAD_ARGUMENTS;
     };
     match verb.as_str() {
+        "native-relink" => {
+            if arguments.len() != 3 {
+                eprint!("{}", words::USAGE);
+                return out::EXIT_BAD_ARGUMENTS;
+            }
+            native_relink::run(&arguments[1], &arguments[2])
+        }
         "info" | "list" | "show" | "census" => {
             if arguments.len() != 2 {
                 eprint!("{}", words::USAGE);

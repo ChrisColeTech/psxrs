@@ -17,3 +17,4 @@ front = { path = "../front" }
 input = { path = "../input" }
 package = { path = "../package" }
 loader = { path = "../loader" }
+relinker = { path = "../relinker" }
