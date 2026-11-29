@@ -1,9 +1,10 @@
 pub const CONVERT_HEADER: &str = r#"
 enum { LX_I32_F32,LX_I32_F64,LX_F32_I32,LX_F64_I32,LX_F32_F64,LX_F64_F32 };
+static inline long double lx_round_value(Cpu*c,long double x,int truncate){if(truncate)return truncl(x);
+  switch((c->mxcsr>>13)&3){case 1:return floorl(x);case 2:return ceill(x);case 3:return truncl(x);default:return nearbyintl(x);}}
 static inline uint64_t lx_vec_to_int(Cpu*c,int sr,uint64_t sa,uint32_t ew,int truncate,uint32_t w){
   uint8_t a[8];long double x;lx_vec_get(c,sr,sa,ew,a);if(ew==4){float q;memcpy(&q,a,4);x=q;}
-  else{double q;memcpy(&q,a,8);x=q;}int old=fegetround();fesetround(truncate?FE_TOWARDZERO:lx_round_mode(c->mxcsr));
-  x=nearbyintl(x);fesetround(old);if(w==32){int32_t q=!isfinite(x)||x>INT32_MAX||x<INT32_MIN?INT32_MIN:(int32_t)x;
+  else{double q;memcpy(&q,a,8);x=q;}x=lx_round_value(c,x,truncate);if(w==32){int32_t q=!isfinite(x)||x>INT32_MAX||x<INT32_MIN?INT32_MIN:(int32_t)x;
     return(uint32_t)q;}int64_t q=!isfinite(x)||x>(long double)INT64_MAX||x<(long double)INT64_MIN?INT64_MIN:(int64_t)x;
   return(uint64_t)q;}
 static inline uint16_t lx_f32_f16(uint32_t x,uint32_t mode) {
@@ -31,9 +32,9 @@ static inline void lx_vec_cvt(Cpu*c,int op,int d,int sr,uint64_t sa,uint32_t sn,
   else count=sn/4<dn/4?sn/4:dn/4;if(scalar)count=1;for(uint32_t i=0;i<count;i++){
     if(op==LX_I32_F32){int32_t x;float y;memcpy(&x,a+i*4,4);y=(float)x;memcpy(z+i*4,&y,4);}
     else if(op==LX_I32_F64){int32_t x;double y;memcpy(&x,a+i*4,4);y=(double)x;memcpy(z+i*8,&y,8);}
-    else if(op==LX_F32_I32){float x;int32_t y;memcpy(&x,a+i*4,4);double q=truncate?truncf(x):nearbyintf(x);
+    else if(op==LX_F32_I32){float x;int32_t y;memcpy(&x,a+i*4,4);long double q=lx_round_value(c,x,truncate);
       y=!isfinite(q)||q>2147483647.0||q<-2147483648.0?(int32_t)0x80000000u:(int32_t)q;memcpy(z+i*4,&y,4);}
-    else if(op==LX_F64_I32){double x,q;int32_t y;memcpy(&x,a+i*8,8);q=truncate?trunc(x):nearbyint(x);
+    else if(op==LX_F64_I32){double x;long double q;int32_t y;memcpy(&x,a+i*8,8);q=lx_round_value(c,x,truncate);
       y=!isfinite(q)||q>2147483647.0||q<-2147483648.0?(int32_t)0x80000000u:(int32_t)q;memcpy(z+i*4,&y,4);}
     else if(op==LX_F32_F64){float x;double y;memcpy(&x,a+i*4,4);y=x;memcpy(z+i*8,&y,8);}
     else {double x;float y;memcpy(&x,a+i*8,8);y=(float)x;memcpy(z+i*4,&y,4);}}
@@ -42,7 +43,7 @@ static inline void lx_f16_to_f32(Cpu*c,int d,int sr,uint64_t sa,uint32_t n,int z
   lx_vec_get(c,sr,sa,n/2,a);for(uint32_t i=0;i<n/4;i++){uint16_t h;uint32_t q;memcpy(&h,a+i*2,2);
     q=lx_f16_f32(h);memcpy(z+i*4,&q,4);}lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_f32_to_f16(Cpu*c,int dr,uint64_t da,int sr,uint64_t sa,uint32_t n,uint32_t mode){uint8_t a[32],z[16];
-  lx_vec_get(c,sr,sa,n,a);for(uint32_t i=0;i<n/4;i++){uint32_t q;uint16_t h;memcpy(&q,a+i*4,4);
+  if(mode&4)mode=(c->mxcsr>>13)&3;lx_vec_get(c,sr,sa,n,a);for(uint32_t i=0;i<n/4;i++){uint32_t q;uint16_t h;memcpy(&q,a+i*4,4);
     h=lx_f32_f16(q,mode);memcpy(z+i*2,&h,2);}lx_vec_put(c,dr,da,n/2,z);}
 static inline void lx_vec_fma(Cpu*c,int kind,int form,int d,int br,uint64_t ba,int cr,uint64_t ca,
                               uint32_t n,uint32_t ew,int scalar){uint8_t a[32],b[32],v[32],z[32];

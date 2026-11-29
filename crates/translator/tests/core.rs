@@ -73,9 +73,19 @@ fn vex_width_and_upper_lane_rules_are_explicit() {
 fn portable_header_has_wasm_aliasing_and_mxcsr_paths() {
     let header = translator::runtime_header();
     assert!(header.contains("defined(__wasm_simd128__)"));
+    assert!(header.contains("wasm_v128_load"));
+    assert!(header.contains("base<n;base+=16"));
     assert!(header.contains("memcpy(v,c->ymm[r].bytes,n)"));
     assert!(header.contains("c->mxcsr&64"));
     assert!(header.contains("c->mxcsr&0x8000"));
+}
+
+#[test]
+fn mmx_aliases_x87_and_emms_restores_empty_tags() {
+    let function = decode_function("mmx", &[0x0f, 0xfc, 0xc1, 0x0f, 0x77], 0x6100, 0x6105).unwrap();
+    let c = &emit_chunks(&[function], &EmitOptions::default()).unwrap()[0].c;
+    assert!(c.contains("lx_vec_int(c,0,16,16,0,17,0,8,1,0)"), "{c}");
+    assert!(c.contains("lx_emms(c)"), "{c}");
 }
 
 #[test]

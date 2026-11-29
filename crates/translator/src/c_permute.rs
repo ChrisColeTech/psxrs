@@ -48,9 +48,13 @@ static inline int lx_cmp_truth(double a,double b,uint32_t p) {
 static inline void lx_vec_compare(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,
                                   uint32_t n,uint32_t ew,uint32_t scalar,uint32_t pred,int zu){
   uint8_t a[32],b[32],z[32];lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);memcpy(z,a,n);
-  uint32_t lanes=scalar?1:n/ew;for(uint32_t i=0;i<lanes;i++){int q;if(ew==4){float x,y;
-    memcpy(&x,a+i*4,4);memcpy(&y,b+i*4,4);q=lx_cmp_truth(x,y,pred);}else{double x,y;
-    memcpy(&x,a+i*8,8);memcpy(&y,b+i*8,8);q=lx_cmp_truth(x,y,pred);}
+  uint32_t lanes=scalar?1:n/ew;for(uint32_t i=0;i<lanes;i++){int q,u,sn=0;if(ew==4){float x,y;uint32_t xb,yb;
+    memcpy(&x,a+i*4,4);memcpy(&y,b+i*4,4);memcpy(&xb,&x,4);memcpy(&yb,&y,4);q=lx_cmp_truth(x,y,pred);u=isnan(x)||isnan(y);
+    sn=((xb&0x7f800000u)==0x7f800000u&&(xb&0x3fffffu))||((yb&0x7f800000u)==0x7f800000u&&(yb&0x3fffffu));}
+    else{double x,y;uint64_t xb,yb;memcpy(&x,a+i*8,8);memcpy(&y,b+i*8,8);memcpy(&xb,&x,8);memcpy(&yb,&y,8);
+    q=lx_cmp_truth(x,y,pred);u=isnan(x)||isnan(y);sn=((xb&0x7ff0000000000000ull)==0x7ff0000000000000ull&&(xb&0x7ffffffffffffull))||
+    ((yb&0x7ff0000000000000ull)==0x7ff0000000000000ull&&(yb&0x7ffffffffffffull));}
+    int signaling=pred<16?((pred&3)==1||(pred&3)==2):((pred&3)==0||(pred&3)==3);if(sn||(u&&signaling))c->mxcsr|=1;
     uint64_t bits=q?UINT64_MAX:0;memcpy(z+i*ew,&bits,ew);}lx_vec_put(c,d,0,n,z);
   if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_vec_horizontal(Cpu*c,int op,int d,int ar,uint64_t aa,int br,uint64_t ba,

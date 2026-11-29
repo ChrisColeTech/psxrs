@@ -3,7 +3,9 @@
 mod c_convert;
 mod c_header;
 mod c_integer_ext;
+mod c_lane_ext;
 mod c_permute;
+mod c_remaining;
 mod c_simd;
 mod c_x87;
 mod condition;
@@ -22,8 +24,13 @@ mod simd_core;
 mod simd_integer;
 mod simd_integer_ext;
 mod simd_lane;
+mod simd_lane_ext;
+mod simd_mask;
+mod simd_move_ext;
 mod simd_operand;
+mod simd_permutation_ext;
 mod simd_permute;
+mod simd_remaining;
 mod tables;
 mod x87;
 
@@ -43,8 +50,6 @@ pub fn instruction_support(instruction: &iced_x86::Instruction) -> InstructionSu
     match lower::lower(instruction) {
         Ok(lower::Lowered::Unsupported(_, name)) => InstructionSupport::NamedUnsupported(name),
         Ok(_) => InstructionSupport::Implemented,
-        Err(_) => InstructionSupport::NamedUnsupported(
-            format!("unsupported_{:?}", instruction.mnemonic()).to_ascii_lowercase(),
-        ),
+        Err(error) => InstructionSupport::Invalid(error.to_string()),
     }
 }

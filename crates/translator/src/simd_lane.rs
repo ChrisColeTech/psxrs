@@ -1,3 +1,4 @@
+use crate::operand::effective_address;
 use crate::simd_operand::{source, vector_bytes, vector_register};
 use crate::{TranslateError, lower::Lowered};
 use iced_x86::{Instruction, OpKind};
@@ -58,6 +59,8 @@ fn shift(i: &Instruction, name: &str, vex: bool, op: u32) -> Result<Lowered, Tra
     let count_op = if vex { 2 } else { 1 };
     let count = if i.op_kind(count_op) == OpKind::Immediate8 {
         i.immediate8().to_string()
+    } else if i.op_kind(count_op) == OpKind::Memory {
+        format!("(uint32_t)lx_load(c,{},8)", effective_address(i)?)
     } else {
         format!(
             "(uint32_t)lx_low_qword(c,{})",

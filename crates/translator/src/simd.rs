@@ -54,17 +54,23 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
             name.starts_with('u') as u8
         ))));
     }
-    for result in [
-        crate::simd_core::lower(i, name, vex)?,
-        crate::simd_integer::lower(i, name, vex)?,
-        crate::simd_integer_ext::lower(i, name, vex)?,
-        crate::simd_permute::lower(i, name, vex)?,
-        crate::simd_convert::lower(i, name, vex)?,
-    ] {
-        if result.is_some() {
-            return Ok(result);
-        }
+    macro_rules! family {
+        ($module:ident) => {
+            if let Some(q) = crate::$module::lower(i, name, vex)? {
+                return Ok(Some(q));
+            }
+        };
     }
+    family!(simd_core);
+    family!(simd_integer);
+    family!(simd_integer_ext);
+    family!(simd_lane_ext);
+    family!(simd_mask);
+    family!(simd_move_ext);
+    family!(simd_permute);
+    family!(simd_permutation_ext);
+    family!(simd_convert);
+    family!(simd_remaining);
     Ok(None)
 }
 

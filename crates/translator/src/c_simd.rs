@@ -35,11 +35,20 @@ static inline void lx_vec_approx(Cpu*c,int rsqrt,int d,int ar,uint64_t aa,uint32
 static inline void lx_fp_compare_flags(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,uint32_t ew,int quiet){
   uint8_t a[8],b[8];double x,y;lx_vec_get(c,ar,aa,ew,a);lx_vec_get(c,br,ba,ew,b);
   if(ew==4){float p,q;memcpy(&p,a,4);memcpy(&q,b,4);x=p;y=q;}else{memcpy(&x,a,8);memcpy(&y,b,8);}
-  int u=isnan(x)||isnan(y);c->rflags=(c->rflags&~0x45ull)|(u?0x45:(x<y?1:(x==y?0x40:0)));
-  if(u&&!quiet)c->mxcsr|=1;}
+  int u=isnan(x)||isnan(y),sn=0;if(ew==4){uint32_t p,q;memcpy(&p,a,4);memcpy(&q,b,4);
+    sn=((p&0x7f800000u)==0x7f800000u&&(p&0x3fffffu))||((q&0x7f800000u)==0x7f800000u&&(q&0x3fffffu));}
+  else{uint64_t p,q;memcpy(&p,a,8);memcpy(&q,b,8);sn=((p&0x7ff0000000000000ull)==0x7ff0000000000000ull&&(p&0x7ffffffffffffull))||
+    ((q&0x7ff0000000000000ull)==0x7ff0000000000000ull&&(q&0x7ffffffffffffull));}
+  c->rflags=(c->rflags&~0x45ull)|(u?0x45:(x<y?1:(x==y?0x40:0)));if(sn||(u&&!quiet))c->mxcsr|=1;}
 static inline void lx_vec_logic(Cpu *c,int op,int d,int ar,uint64_t aa,int br,uint64_t ba,
                                 uint32_t n,int zero_upper) {
   uint8_t x[32],y[32],z[32]; lx_vec_get(c,ar,aa,n,x); lx_vec_get(c,br,ba,n,y);
+#if defined(__wasm_simd128__)
+  if(n>=16){for(uint32_t base=0;base<n;base+=16){v128_t a=wasm_v128_load(x+base),b=wasm_v128_load(y+base),q;
+    if(op==LX_VAND)q=wasm_v128_and(a,b);else if(op==LX_VANDN)q=wasm_v128_and(wasm_v128_not(a),b);
+    else if(op==LX_VOR)q=wasm_v128_or(a,b);else q=wasm_v128_xor(a,b);wasm_v128_store(z+base,q);}}
+  else
+#endif
   for (uint32_t i=0;i<n;i++) {
     if (op==LX_VAND) z[i]=x[i]&y[i]; else if (op==LX_VANDN) z[i]=(~x[i])&y[i];
     else if (op==LX_VOR) z[i]=x[i]|y[i]; else z[i]=x[i]^y[i];
@@ -54,7 +63,7 @@ static inline void lx_vec_int(Cpu *c,int sub,int d,int ar,uint64_t aa,int br,uin
   lx_vec_put(c,d,0,n,z); if(zero_upper) lx_vec_zero_upper(c,d);
 }
 static inline uint64_t lx_low_qword(Cpu *c,int r) {
-  uint64_t v; memcpy(&v,c->ymm[r].bytes,8); return v;
+  uint64_t v=0;lx_vec_get(c,r,0,8,(uint8_t*)&v);return v;
 }
 static inline void lx_extrq(Cpu *c,int d,uint32_t length,uint32_t index) {
   uint64_t v=lx_low_qword(c,d); length&=63; index&=63; if(!length)length=64;
@@ -71,12 +80,12 @@ static inline float lx_bits_f32(uint32_t v) { float q; memcpy(&q,&v,4); return q
 static inline uint64_t lx_f64_bits(double v) { uint64_t q; memcpy(&q,&v,8); return q; }
 static inline double lx_bits_f64(uint64_t v) { double q; memcpy(&q,&v,8); return q; }
 static inline float lx_daz32(Cpu *c,float v) {
-  uint32_t q=lx_f32_bits(v); if ((c->mxcsr&64) && !(q&0x7f800000u) && (q&0x7fffffu))
-    return lx_bits_f32(q&0x80000000u); return v;
+  uint32_t q=lx_f32_bits(v);if(!(q&0x7f800000u)&&(q&0x7fffffu)){
+    if(c->mxcsr&64)return lx_bits_f32(q&0x80000000u);c->mxcsr|=2;}return v;
 }
 static inline double lx_daz64(Cpu *c,double v) {
-  uint64_t q=lx_f64_bits(v); if ((c->mxcsr&64) && !(q&0x7ff0000000000000ull) &&
-      (q&0xfffffffffffffull)) return lx_bits_f64(q&0x8000000000000000ull); return v;
+  uint64_t q=lx_f64_bits(v);if(!(q&0x7ff0000000000000ull)&&(q&0xfffffffffffffull)){
+    if(c->mxcsr&64)return lx_bits_f64(q&0x8000000000000000ull);c->mxcsr|=2;}return v;
 }
 static inline float lx_ftz32(Cpu *c,float v) {
   uint32_t q=lx_f32_bits(v); if ((c->mxcsr&0x8000) && !(q&0x7f800000u) && (q&0x7fffffu))

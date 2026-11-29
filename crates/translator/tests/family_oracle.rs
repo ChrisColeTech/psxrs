@@ -56,6 +56,21 @@ int main(void){Cpu c={0};c.mxcsr=0x1f80;uint32_t seed=9;
     if(!eq(&q,c.ymm[0].bytes,16))return 2;
     __m128i si=_mm_slli_epi32(_mm_castps_si128(a),7);lx_vec_shift(&c,0,0,1,0,16,4,7,0,0);
     if(!eq(&si,c.ymm[0].bytes,16))return 3;
+    q=_mm_unpacklo_ps(a,b);lx_vec_shuffle(&c,LX_UNPACK_LO,0,1,0,2,0,16,4,0,0);
+    if(!eq(&q,c.ymm[0].bytes,16))return 10;
+    q=_mm_blend_ps(a,b,5);lx_vec_blend(&c,0,1,0,2,0,16,4,5,0,0);
+    if(!eq(&q,c.ymm[0].bytes,16))return 11;
+    __m128i ia=_mm_castps_si128(a),ib=_mm_castps_si128(b),ie=_mm_cmpeq_epi32(ia,ib);
+    lx_vec_integer_ext(&c,LX_IEQ,0,0,1,0,2,0,16,4,0);if(!eq(&ie,c.ymm[0].bytes,16))return 12;
+    __m128i pk=_mm_packs_epi32(ia,ib);lx_vec_pack(&c,0,0,1,0,2,0,16,4,2,0);
+    if(!eq(&pk,c.ymm[0].bytes,16))return 13;
+    __m128i wz=_mm_cvtepu8_epi32(ia);lx_vec_widen(&c,0,0,1,0,16,1,4,0);
+    if(!eq(&wz,c.ymm[0].bytes,16))return 14;
+    int ix=_mm_cmpistri(ia,ib,0x08),gx=lx_pcmpstr(&c,1,0,2,0,INT_MIN,INT_MIN,0x08,0);
+    if(ix!=gx)return 17;__m128i sm=_mm_cmpistrm(ia,ib,0x48);lx_pcmpstr(&c,1,0,2,0,INT_MIN,INT_MIN,0x48,1);
+    if(!eq(&sm,c.ymm[0].bytes,16))return 18;
+    __m128 nrp=_mm_rcp_ps(a);lx_vec_approx(&c,0,0,1,0,16,0,0);float*n=(float*)&nrp,*g=(float*)c.ymm[0].bytes;
+    for(int j=0;j<4;j++)if(isfinite(n[j])&&isfinite(g[j])&&n[j]!=0&&fabsf((n[j]-g[j])/n[j])>0.001f)return 15;
     __m256 va=_mm256_loadu_ps((float*)c.ymm[1].bytes),vb=_mm256_loadu_ps((float*)c.ymm[2].bytes);
     __m256 vf=_mm256_fmadd_ps(va,vb,va);memcpy(c.ymm[0].bytes,c.ymm[1].bytes,32);
     lx_vec_fma(&c,0,213,0,2,0,1,0,32,4,0);if(!eq(&vf,c.ymm[0].bytes,32))return 4;
@@ -74,6 +89,18 @@ int main(void){Cpu c={0};c.mxcsr=0x1f80;uint32_t seed=9;
   __m128 dz=_mm_load_ss((float*)&zero);volatile __m128 nr=_mm_div_ss(nz,dz);(void)nr;
   uint32_t native_mxcsr=_mm_getcsr();lx_vec_fp(&c,LX_VDIV,0,1,0,2,0,16,4,1,0);
   if((native_mxcsr&0x3f)!=(c.mxcsr&0x3f))return 9;
+  volatile float roundv=1.75f;memcpy(c.ymm[1].bytes,(void*)&roundv,4);for(uint32_t mode=0;mode<4;mode++){uint32_t mx=0x1f80|(mode<<13);
+    _mm_setcsr(mx);int ni;__m128 rv=_mm_load_ss((float*)&roundv);__asm__ volatile("cvtss2si %1,%0":"=r"(ni):"x"(rv));
+    c.mxcsr=mx;uint64_t gi=lx_vec_to_int(&c,1,0,4,0,32);
+    if((int32_t)gi!=ni){printf("round mismatch %u %d %d\n",mode,ni,(int32_t)gi);return 17;}}
+  volatile uint32_t tiny=0x00800000,half=0x3f000000;memcpy(c.ymm[1].bytes,(void*)&tiny,4);memcpy(c.ymm[2].bytes,(void*)&half,4);
+  _mm_setcsr(0x9fc0);__m128 ft=_mm_castsi128_ps(_mm_cvtsi32_si128(tiny)),fh=_mm_castsi128_ps(_mm_cvtsi32_si128(half));
+  __asm__ volatile("mulss %1,%0":"+x"(ft):"x"(fh));
+  c.mxcsr=0x9fc0;lx_vec_fp(&c,LX_VMUL,0,1,0,2,0,16,4,1,0);if(memcmp(&ft,c.ymm[0].bytes,4)){
+    printf("ftz mismatch %08x %08x\n",*(uint32_t*)&ft,*(uint32_t*)c.ymm[0].bytes);return 18;}
+  c.x87.tag=0;c.x87.mmx_active=1;lx_emms(&c);if(c.x87.tag!=0xffff||c.x87.mmx_active)return 16;
+  uint64_t bits=0xfedcba9876543210ull,ex=(bits>>7)&0x1fff;memcpy(c.ymm[0].bytes,&bits,8);lx_extrq(&c,0,13,7);
+  uint64_t got;memcpy(&got,c.ymm[0].bytes,8);if(got!=ex)return 17;
   puts("families=edge+random-identical");return 0;}
 "#
 }

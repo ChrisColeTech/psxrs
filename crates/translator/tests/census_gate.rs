@@ -29,6 +29,30 @@ fn owned_executable_census_gate() {
     assert_eq!(senran.invalid, 0);
     assert_eq!(infamous.invalid, 0);
     assert_eq!(gta_folder.invalid, 0);
+    assert!(senran.unsupported_names.is_empty());
+    assert!(infamous.unsupported_names.is_empty());
+    assert_eq!(gta_folder.unsupported_names, expected_gta_unsupported());
+}
+
+fn expected_gta_unsupported() -> BTreeMap<String, u64> {
+    [
+        ("unsupported_aesdec", 182),
+        ("unsupported_aesdeclast", 14),
+        ("unsupported_aesenc", 559),
+        ("unsupported_aesenclast", 43),
+        ("unsupported_aeskeygenassist", 31),
+        ("unsupported_pclmulqdq", 171),
+        ("unsupported_sha256msg1", 48),
+        ("unsupported_sha256msg2", 48),
+        ("unsupported_sha256rnds2", 128),
+        ("unsupported_vaesenc", 962),
+        ("unsupported_vaesenclast", 74),
+        ("unsupported_vaesimc", 13),
+        ("unsupported_vpclmulqdq", 435),
+    ]
+    .into_iter()
+    .map(|(name, count)| (name.to_owned(), count))
+    .collect()
 }
 
 #[derive(Debug, Default, Eq, PartialEq)]

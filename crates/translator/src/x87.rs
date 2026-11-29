@@ -37,8 +37,14 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
         "fchs" => "lx_x87_set(c,0,-lx_x87_get(c,0));".into(),
         "fabs" => "lx_x87_set(c,0,fabsl(lx_x87_get(c,0)));".into(),
         "fsqrt" => "lx_x87_set(c,0,sqrtl(lx_x87_get(c,0)));".into(),
-        "frndint" => "lx_x87_set(c,0,nearbyintl(lx_x87_get(c,0)));".into(),
+        "frndint" => "{long double q=lx_x87_get(c,0);switch((c->x87.control>>10)&3){case 1:q=floorl(q);break;case 2:q=ceill(q);break;case 3:q=truncl(q);break;default:q=nearbyintl(q);}lx_x87_set(c,0,q);}".into(),
         "fscale" => "lx_x87_set(c,0,scalbnl(lx_x87_get(c,0),(int)truncl(lx_x87_get(c,1))));".into(),
+        "fxtract" => "{long double x=lx_x87_get(c,0);int e;long double s=frexpl(x,&e)*2;lx_x87_set(c,0,s);lx_x87_push(c,(long double)(e-1));}".into(),
+        "fcmovb"|"fcmove"|"fcmovbe"|"fcmovu"|"fcmovnb"|"fcmovne"|"fcmovnbe"|"fcmovnu" => fcmov(i,&name)?,
+        "fldenv" => format!("lx_x87_env(c,{},1);",effective_address(i)?),
+        "fnstenv"|"fstenv" => format!("lx_x87_env(c,{},0);c->x87.control|=0x3f;",effective_address(i)?),
+        "fxsave"|"fxsave64" => format!("lx_fxstate(c,{},0);",effective_address(i)?),
+        "fxrstor"|"fxrstor64" => format!("lx_fxstate(c,{},1);",effective_address(i)?),
         "fldcw" => format!(
             "c->x87.control=(uint16_t)lx_load(c,{},2);",
             effective_address(i)?
@@ -90,7 +96,7 @@ fn arithmetic(i: &Instruction, op: &str, name: &str) -> Result<String, Translate
     if i.op_count() > 0 && i.op0_kind() == OpKind::Memory {
         let integer = name.starts_with("fi");
         return Ok(format!(
-            "lx_x87_set(c,0,lx_x87_op({op},lx_x87_get(c,0),lx_x87_load(c,{},{},{})));",
+            "lx_x87_set(c,0,lx_x87_calc(c,{op},lx_x87_get(c,0),lx_x87_load(c,{},{},{})));",
             effective_address(i)?,
             memory_size(i),
             integer as u8
@@ -98,10 +104,7 @@ fn arithmetic(i: &Instruction, op: &str, name: &str) -> Result<String, Translate
     }
     let d = st_operand(i, 0).unwrap_or(if pop { 1 } else { 0 });
     let s = st_operand(i, 1).unwrap_or(if d == 0 { 1 } else { 0 });
-    Ok(format!(
-        "lx_x87_set(c,{d},lx_x87_op({op},lx_x87_get(c,{d}),lx_x87_get(c,{s})));{}",
-        if pop { "lx_x87_pop(c);" } else { "" }
-    ))
+    Ok(format!("lx_x87_arith(c,{op},{d},{s},{});", pop as u8))
 }
 
 fn compare(i: &Instruction, name: &str) -> Result<String, TranslateError> {
@@ -136,6 +139,23 @@ fn status(i: &Instruction) -> Result<String, TranslateError> {
             effective_address(i)?
         ))
     }
+}
+fn fcmov(i: &Instruction, name: &str) -> Result<String, TranslateError> {
+    let s = st_operand(i, 0).unwrap_or(1);
+    let cc = match name {
+        "fcmovb" => "LX_B",
+        "fcmove" => "LX_E",
+        "fcmovbe" => "LX_BE",
+        "fcmovu" => "LX_P",
+        "fcmovnb" => "LX_AE",
+        "fcmovne" => "LX_NE",
+        "fcmovnbe" => "LX_A",
+        "fcmovnu" => "LX_NP",
+        _ => return Err(TranslateError::new(i.ip(), "x87_condition", name)),
+    };
+    Ok(format!(
+        "if(lx_cond(&F,{cc}))lx_x87_set(c,0,lx_x87_get(c,{s}));"
+    ))
 }
 
 fn st_operand(i: &Instruction, operand: u32) -> Option<u32> {

@@ -1,10 +1,32 @@
-use iced_x86::{Instruction, OpKind};
+use iced_x86::Instruction;
 
 use crate::TranslateError;
 use crate::lower::Lowered;
 use crate::simd_operand::{source, vector_bytes, vector_register};
 
 pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, TranslateError> {
+    if matches!(name, "psllvd" | "psllvq" | "psrlvd" | "psrlvq" | "psravd") {
+        let op = if name.starts_with("psll") {
+            0
+        } else if name.starts_with("psrl") {
+            1
+        } else {
+            2
+        };
+        let d = vector_register(i.op0_register(), i.ip())?;
+        let a = source(i, 1)?;
+        let b = source(i, 2)?;
+        let n = vector_bytes(i);
+        let ew = if name.ends_with('q') { 8 } else { 4 };
+        return Ok(Some(Lowered::Code(format!(
+            "lx_vec_variable_shift(c,{op},{d},{},{},{},{},{n},{ew},{});",
+            a.register,
+            a.address,
+            b.register,
+            b.address,
+            (vex && n == 16) as u8
+        ))));
+    }
     if let Some((op, sign, ew)) = operation(name) {
         return binary(i, vex, op, sign, ew).map(Some);
     }
@@ -19,17 +41,35 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
             (vex && n == 16) as u8
         ))));
     }
-    if matches!(
-        name,
-        "extractf128" | "extracti128" | "insertf128" | "inserti128"
-    ) {
-        return lane(i, name).map(Some);
+    if matches!(name, "broadcastf128" | "broadcasti128") {
+        let d = vector_register(i.op0_register(), i.ip())?;
+        let s = source(i, 1)?;
+        return Ok(Some(Lowered::Code(format!(
+            "lx_vec_broadcast(c,{d},{},{},32,16,0);",
+            s.register, s.address
+        ))));
     }
-    if matches!(name, "permd" | "permps" | "permq" | "permpd") {
-        return permute(i, name, vex).map(Some);
+    if matches!(name, "phaddd" | "phaddw" | "phsubd" | "phsubw") {
+        let d = vector_register(i.op0_register(), i.ip())?;
+        let (a, b) = if vex {
+            (source(i, 1)?, source(i, 2)?)
+        } else {
+            (source(i, 0)?, source(i, 1)?)
+        };
+        let n = vector_bytes(i);
+        let ew = if name.ends_with('w') { 2 } else { 4 };
+        return Ok(Some(Lowered::Code(format!(
+            "lx_vec_horizontal_int(c,{},{d},{},{},{},{},{n},{ew},{});",
+            name.starts_with("phsub") as u8,
+            a.register,
+            a.address,
+            b.register,
+            b.address,
+            (vex && n == 16) as u8
+        ))));
     }
-    if matches!(name, "pmovmskb" | "movmskps" | "movmskpd") {
-        return movemask(i, name).map(Some);
+    if let Some(op) = special(name) {
+        return special_binary(i, vex, op).map(Some);
     }
     Ok(None)
 }
@@ -82,68 +122,6 @@ fn binary(
     )))
 }
 
-fn lane(i: &Instruction, name: &str) -> Result<Lowered, TranslateError> {
-    let insert = name.starts_with("insert");
-    let (d, s) = if insert {
-        (source(i, 0)?, source(i, 2)?)
-    } else {
-        (source(i, 0)?, source(i, 1)?)
-    };
-    Ok(Lowered::Code(format!(
-        "lx_vec_lane(c,{},{},{},{},{},{},{});",
-        insert as u8,
-        d.register,
-        d.address,
-        s.register,
-        s.address,
-        i.immediate8() & 1,
-        name.contains('i') as u8
-    )))
-}
-
-fn permute(i: &Instruction, name: &str, vex: bool) -> Result<Lowered, TranslateError> {
-    let d = vector_register(i.op0_register(), i.ip())?;
-    let vector_control = i.op_kind(2) != OpKind::Immediate8;
-    let (a, control, imm) = if vector_control {
-        (source(i, 2)?, source(i, 1)?, 0)
-    } else {
-        (source(i, 1)?, source(i, 1)?, i.immediate8() as u32)
-    };
-    let n = vector_bytes(i);
-    let ew = if name.ends_with('q') || name.ends_with("pd") {
-        8
-    } else {
-        4
-    };
-    Ok(Lowered::Code(format!(
-        "lx_vec_permute(c,{d},{},{},{},{},{n},{ew},{imm},{},{});",
-        a.register,
-        a.address,
-        control.register,
-        control.address,
-        vector_control as u8,
-        (vex && n == 16) as u8
-    )))
-}
-
-fn movemask(i: &Instruction, name: &str) -> Result<Lowered, TranslateError> {
-    let s = source(i, 1)?;
-    let n = if format!("{:?}", i.op1_register()).starts_with("YMM") {
-        32
-    } else {
-        16
-    };
-    let ew = if name.ends_with("pd") {
-        8
-    } else if name.ends_with("ps") {
-        4
-    } else {
-        1
-    };
-    let value = format!("lx_vec_movemask(c,{},{},{n},{ew})", s.register, s.address);
-    Ok(Lowered::Code(crate::lower::write(i, 0, &value, 32)?))
-}
-
 fn broadcast_width(name: &str) -> Option<u32> {
     if !name.starts_with("pbroadcast") && !name.starts_with("broadcast") {
         return None;
@@ -167,4 +145,33 @@ fn suffix_width(name: &str) -> Option<u32> {
 
 fn signed_suffix(name: &str) -> bool {
     name.ends_with("sb") || name.ends_with("sw") || name.ends_with("sd")
+}
+fn special(name: &str) -> Option<&'static str> {
+    match name {
+        "pmuldq" => Some("LX_MULDQ"),
+        "pmuludq" => Some("LX_MULUDQ"),
+        "pmulhw" => Some("LX_MULHW"),
+        "pmulhuw" => Some("LX_MULHUW"),
+        "pmaddwd" => Some("LX_MADDWD"),
+        "pmaddubsw" => Some("LX_MADDUBSW"),
+        "psadbw" => Some("LX_SADBW"),
+        _ => None,
+    }
+}
+fn special_binary(i: &Instruction, vex: bool, op: &str) -> Result<Lowered, TranslateError> {
+    let d = vector_register(i.op0_register(), i.ip())?;
+    let (a, b) = if vex {
+        (source(i, 1)?, source(i, 2)?)
+    } else {
+        (source(i, 0)?, source(i, 1)?)
+    };
+    let n = vector_bytes(i);
+    Ok(Lowered::Code(format!(
+        "lx_vec_special_int(c,{op},{d},{},{},{},{},{n},{});",
+        a.register,
+        a.address,
+        b.register,
+        b.address,
+        (vex && n == 16) as u8
+    )))
 }
