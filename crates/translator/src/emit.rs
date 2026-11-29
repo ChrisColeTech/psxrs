@@ -73,7 +73,14 @@ pub fn emit_function_table(functions: &[DecodedFunction]) -> String {
 }
 
 pub fn runtime_header() -> String {
-    format!("{HEADER}\n{}", crate::c_simd::SIMD_HEADER)
+    format!(
+        "{HEADER}\n{}\n{}\n{}\n{}\n{}",
+        crate::c_simd::SIMD_HEADER,
+        crate::c_permute::PERMUTE_HEADER,
+        crate::c_convert::CONVERT_HEADER,
+        crate::c_integer_ext::INTEGER_EXT_HEADER,
+        crate::c_x87::X87_HEADER
+    )
 }
 
 fn emit_function(

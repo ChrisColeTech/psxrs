@@ -28,19 +28,27 @@ pub fn source(i: &Instruction, operand: u32) -> Result<Source, TranslateError> {
 
 pub fn vector_register(register: Register, ip: u64) -> Result<i32, TranslateError> {
     let name = format!("{register:?}");
-    let digits = name
-        .strip_prefix("XMM")
-        .or_else(|| name.strip_prefix("YMM"))
-        .or_else(|| name.strip_prefix("MM"))
-        .ok_or_else(|| TranslateError::new(ip, "simd_register", name.clone()))?;
+    let (digits, offset) = if let Some(digits) = name.strip_prefix("XMM") {
+        (digits, 0)
+    } else if let Some(digits) = name.strip_prefix("YMM") {
+        (digits, 0)
+    } else if let Some(digits) = name.strip_prefix("MM") {
+        (digits, 16)
+    } else {
+        return Err(TranslateError::new(ip, "simd_register", name));
+    };
     digits
         .parse()
+        .map(|index: i32| index + offset)
         .map_err(|_| TranslateError::new(ip, "simd_register", name))
 }
 
 pub fn vector_bytes(i: &Instruction) -> u32 {
-    if format!("{:?}", i.op0_register()).starts_with("YMM") {
+    let name = format!("{:?}", i.op0_register());
+    if name.starts_with("YMM") {
         32
+    } else if name.starts_with("MM") {
+        8
     } else {
         16
     }

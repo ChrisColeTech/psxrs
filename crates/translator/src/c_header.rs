@@ -4,6 +4,8 @@ pub const HEADER: &str = r#"#pragma once
 #include <string.h>
 #include <math.h>
 #include <fenv.h>
+#include <float.h>
+#include <limits.h>
 
 #if defined(_MSC_VER)
 #define LX_ALIGN32 __declspec(align(32))

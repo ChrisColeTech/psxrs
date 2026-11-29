@@ -6,22 +6,37 @@ enum { LX_VADD, LX_VSUB, LX_VMUL, LX_VDIV, LX_VMIN, LX_VMAX, LX_VSQRT };
 enum { LX_VAND, LX_VANDN, LX_VOR, LX_VXOR };
 
 static inline void lx_vec_get(Cpu *c,int r,uint64_t a,uint32_t n,uint8_t *v) {
-  if (r>=0) memcpy(v,c->ymm[r].bytes,n);
+  if (r>=16) memcpy(v,&c->x87.registers[r-16].significand,n);
+  else if (r>=0) memcpy(v,c->ymm[r].bytes,n);
   else if (lx_range(c,a,n)) memcpy(v,(void*)(uintptr_t)(c->memory_base+a),n);
   else memset(v,0,n);
 }
 static inline void lx_vec_put(Cpu *c,int r,uint64_t a,uint32_t n,const uint8_t *v) {
-  if (r>=0) memcpy(c->ymm[r].bytes,v,n);
+  if (r>=16) { memcpy(&c->x87.registers[r-16].significand,v,n);c->x87.mmx_active=1;c->x87.tag=0; }
+  else if (r>=0) memcpy(c->ymm[r].bytes,v,n);
   else if (lx_range(c,a,n)) memcpy((void*)(uintptr_t)(c->memory_base+a),v,n);
 }
 static inline void lx_vec_zero_upper(Cpu *c,int r) {
-  if (r>=0) memset(c->ymm[r].bytes+16,0,16);
+  if (r>=0&&r<16) memset(c->ymm[r].bytes+16,0,16);
 }
 static inline void lx_vec_move(Cpu *c,int dr,uint64_t da,int sr,uint64_t sa,
                                uint32_t n,int zero_upper) {
   uint8_t v[32]; lx_vec_get(c,sr,sa,n,v); lx_vec_put(c,dr,da,n,v);
   if (zero_upper) lx_vec_zero_upper(c,dr);
 }
+static inline uint64_t lx_vec_u64(Cpu*c,int r){uint64_t v=0;lx_vec_get(c,r,0,8,(uint8_t*)&v);return v;}
+static inline void lx_vec_from_u64(Cpu*c,int r,uint64_t v,uint32_t n,int zu){
+  uint8_t q[8]={0};memcpy(q,&v,n);lx_vec_put(c,r,0,n,q);if(zu)lx_vec_zero_upper(c,r);}
+static inline void lx_vec_approx(Cpu*c,int rsqrt,int d,int ar,uint64_t aa,uint32_t n,int scalar,int zu){
+  uint8_t a[32],z[32];lx_vec_get(c,ar,aa,n,a);memcpy(z,a,n);for(uint32_t i=0;i<(scalar?1:n/4);i++){
+    float x,r;memcpy(&x,a+i*4,4);r=rsqrt?1.0f/sqrtf(x):1.0f/x;uint32_t q;memcpy(&q,&r,4);
+    q=(q+0x400u)&0xfffff800u;memcpy(&r,&q,4);memcpy(z+i*4,&r,4);}lx_vec_put(c,d,0,n,z);
+  if(zu)lx_vec_zero_upper(c,d);}
+static inline void lx_fp_compare_flags(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,uint32_t ew,int quiet){
+  uint8_t a[8],b[8];double x,y;lx_vec_get(c,ar,aa,ew,a);lx_vec_get(c,br,ba,ew,b);
+  if(ew==4){float p,q;memcpy(&p,a,4);memcpy(&q,b,4);x=p;y=q;}else{memcpy(&x,a,8);memcpy(&y,b,8);}
+  int u=isnan(x)||isnan(y);c->rflags=(c->rflags&~0x45ull)|(u?0x45:(x<y?1:(x==y?0x40:0)));
+  if(u&&!quiet)c->mxcsr|=1;}
 static inline void lx_vec_logic(Cpu *c,int op,int d,int ar,uint64_t aa,int br,uint64_t ba,
                                 uint32_t n,int zero_upper) {
   uint8_t x[32],y[32],z[32]; lx_vec_get(c,ar,aa,n,x); lx_vec_get(c,br,ba,n,y);

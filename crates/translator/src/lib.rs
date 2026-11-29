@@ -1,7 +1,11 @@
 //! Strict x86-64 decoder and generated-C integer lifter.
 
+mod c_convert;
 mod c_header;
+mod c_integer_ext;
+mod c_permute;
 mod c_simd;
+mod c_x87;
 mod condition;
 mod decode;
 mod emit;
@@ -13,11 +17,34 @@ mod lower;
 mod lower_alu;
 mod operand;
 mod simd;
+mod simd_convert;
+mod simd_core;
 mod simd_integer;
+mod simd_integer_ext;
+mod simd_lane;
 mod simd_operand;
+mod simd_permute;
 mod tables;
+mod x87;
 
 pub use decode::{DecodedFunction, decode_function, decode_function_in_image};
 pub use emit::{Chunk, EmitOptions, emit_chunks, emit_function_table, runtime_header};
 pub use error::TranslateError;
 pub use tables::{JumpTable, recognize_jump_tables};
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum InstructionSupport {
+    Implemented,
+    NamedUnsupported(String),
+    Invalid(String),
+}
+
+pub fn instruction_support(instruction: &iced_x86::Instruction) -> InstructionSupport {
+    match lower::lower(instruction) {
+        Ok(lower::Lowered::Unsupported(_, name)) => InstructionSupport::NamedUnsupported(name),
+        Ok(_) => InstructionSupport::Implemented,
+        Err(_) => InstructionSupport::NamedUnsupported(
+            format!("unsupported_{:?}", instruction.mnemonic()).to_ascii_lowercase(),
+        ),
+    }
+}

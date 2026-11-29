@@ -79,7 +79,7 @@ fn portable_header_has_wasm_aliasing_and_mxcsr_paths() {
 }
 
 #[test]
-fn rex_excludes_high_bytes_and_x87_is_named_for_l2() {
+fn rex_excludes_high_bytes_and_x87_constant_is_lowered() {
     // Without REX this is AH; with REX it is SPL. iced-x86 enforces the encoding restriction.
     let rex = decode_function("rex", &[0x40, 0xb4, 0x12], 0x4000, 0x4003).unwrap();
     let c = &emit_chunks(&[rex], &EmitOptions::default()).unwrap()[0].c;
@@ -88,6 +88,5 @@ fn rex_excludes_high_bytes_and_x87_is_named_for_l2() {
 
     let x87 = decode_function("x87", &[0xd9, 0xe8], 0x5000, 0x5002).unwrap();
     let c = &emit_chunks(&[x87], &EmitOptions::default()).unwrap()[0].c;
-    assert!(c.contains("unsupported_fld1"), "{c}");
-    assert!(c.contains("lx_unsupported(c,0x5000ull,2)"), "{c}");
+    assert!(c.contains("lx_x87_push(c,1.0L)"), "{c}");
 }
