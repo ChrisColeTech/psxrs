@@ -62,9 +62,11 @@ Every brief has these parts, in this order. A brief missing one is not sent.
   stays outside the repo.
 - **Commits:** on the wave's own branch only, as work lands. Never `main`, never push. The author and
   committer are the repository's configured person (`ChrisColeTech <chris@chriscole.tech>` on this
-  machine), never an invented agent identity. Commit messages carry no model attribution line of any
-  kind. Before merge, the lead checks `git log --format=%(trailers:key=Co-Authored-By)` is empty; an
-  incorrect trailer is removed, not guessed.
+  machine), never an invented agent identity. A commit message may end with one `Co-Authored-By: …`
+  trailer naming the model that actually did the work, as stated in the delegation prompt for that
+  session. No document hardcodes a model name; never copy a footer from an older document or another
+  session; unknown means omit. Before merge, the lead checks
+  `git log --format=%(trailers:key=Co-Authored-By)` against the session prompt.
 - **Python:** `py` with `PYTHONDONTWRITEBYTECODE=1`.
 - **Processes:** close only your own, by PID, never by image name.
 

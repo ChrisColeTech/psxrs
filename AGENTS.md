@@ -57,9 +57,11 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 - **Never write a script to write a file** (no Python/Node/shell program that rewrites `.rs`, `.toml` or
   `.md`; no multi-file replace batches). `cargo fmt` is the only bulk rewrite.
 - Commits use the configured person's real identity (`ChrisColeTech <chris@chriscole.tech>` here), never
-  an invented agent identity. Attribution trailers (`Co-Authored-By: …`) do not belong in this repo: do
-  not add one, and remove one if a commit message carries it. Before merge, check
-  `git log --format=%(trailers:key=Co-Authored-By)` is empty.
+  an invented agent identity. A commit may carry one `Co-Authored-By: …` trailer naming the model that
+  actually did the work, as given in the delegation prompt for that session. No document hardcodes a
+  model name, and a footer is never copied from a document or history; if the correct line is not known,
+  omit the trailer. Before merge, check `git log --format=%(trailers:key=Co-Authored-By)` matches the
+  session prompt.
 - The shell runs things: builds, clippy, tests, the CLI.
 - Verify by running the real thing. Keep the default test run seconds-fast; heavy runs are opt-in.
 - Verify a window visibly: `PrintWindow` capture (3x scaling here; never a screen copy), close by PID.
