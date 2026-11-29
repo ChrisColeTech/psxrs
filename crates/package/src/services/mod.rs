@@ -1,3 +1,4 @@
+pub mod executables;
 pub mod folder;
 pub mod keys_chain;
 pub mod outer_read;
@@ -14,6 +15,7 @@ pub mod pkg_open;
 pub mod pkg_read;
 pub mod probe;
 
+pub use executables::open as open_executables;
 pub use pkg4::Pkg4;
 pub use pkg5::Pkg5;
 pub use pkg5_vfs::Pkg5Vfs;

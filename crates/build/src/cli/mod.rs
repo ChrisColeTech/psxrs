@@ -1,5 +1,6 @@
 //! The verbs, their arguments and their exit codes (docs/03 is written fully at X10).
 
+mod census;
 mod info;
 mod list;
 mod show;
@@ -13,7 +14,7 @@ pub fn run(arguments: &[String]) -> i32 {
         return out::EXIT_BAD_ARGUMENTS;
     };
     match verb.as_str() {
-        "info" | "list" | "show" => {
+        "info" | "list" | "show" | "census" => {
             if arguments.len() != 2 {
                 eprint!("{}", words::USAGE);
                 return out::EXIT_BAD_ARGUMENTS;
@@ -22,6 +23,7 @@ pub fn run(arguments: &[String]) -> i32 {
                 "info" => info::run(&arguments[1]),
                 "list" => list::run(&arguments[1]),
                 "show" => show::run(&arguments[1]),
+                "census" => census::run(&arguments[1]),
                 _ => refuse(verb),
             }
         }
