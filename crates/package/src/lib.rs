@@ -3,10 +3,13 @@
 //! `probe(source) -> Game { console, title_id, title, version, icon, layout }`.
 //!
 //! Layer order inside this crate: `constants` (numbers and words), `model` (pure types),
-//! `formats` (pure functions on byte slices), `services` (file and OS access). `formats` and `services`
-//! arrive with the P1 slice; docs/01-PLAN.md holds the slice plan.
+//! `crypto` (keysets and pure key derivations), `formats` (pure functions on byte slices),
+//! `services` (file and OS access).
 
 pub mod constants;
+pub mod crypto;
+pub mod formats;
 pub mod model;
+pub mod services;
 
 pub use model::{Console, Error, Game, SourceKind};

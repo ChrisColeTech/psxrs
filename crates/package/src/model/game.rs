@@ -21,6 +21,15 @@ pub enum Console {
     Ps5,
 }
 
+impl std::fmt::Display for Console {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Console::Ps4 => write!(f, "PS4"),
+            Console::Ps5 => write!(f, "PS5"),
+        }
+    }
+}
+
 /// The kind of source a path was recognised as, by its own bytes, never by name order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceKind {

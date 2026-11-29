@@ -19,3 +19,6 @@ pub const ELF_MAGIC: [u8; 4] = [0x7F, 0x45, 0x4C, 0x46];
 
 /// `param.sfo` (PSF) header magic.
 pub const PSF_MAGIC: [u8; 4] = [0x00, 0x50, 0x53, 0x46];
+
+/// The compressed-block container inside a decrypted PS4 PFS image.
+pub const PFSC_MAGIC: [u8; 4] = [0x50, 0x46, 0x53, 0x43];

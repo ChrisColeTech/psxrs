@@ -11,6 +11,7 @@ fn no_arguments_prints_usage_and_exits_bad_arguments() {
     let usage = String::from_utf8(output.stderr).expect("usage is utf-8");
     assert!(usage.starts_with("usage: psxrs-build"));
     assert!(usage.contains("info <source>"));
+    assert!(usage.contains("list <source>"));
 }
 
 #[test]
@@ -25,16 +26,18 @@ fn unknown_verb_names_itself_and_exits_bad_arguments() {
 }
 
 #[test]
-fn p1_verbs_fail_honestly_until_the_p1_slice_lands() {
-    for verb in ["info", "show"] {
-        let output = binary()
-            .args([verb, "some-source"])
-            .output()
-            .expect("spawn psxrs-build");
+fn verbs_that_have_not_landed_refuse_by_name() {
+    for verb in ["show", "contract"] {
+        let mut command = binary();
+        command.arg(verb);
+        if verb == "show" {
+            command.arg("some-source");
+        }
+        let output = command.output().expect("spawn psxrs-build");
         assert_eq!(
             output.status.code(),
             Some(1),
-            "verb {verb} must fail with exit 1"
+            "verb {verb} fails with exit 1"
         );
         let stderr = String::from_utf8(output.stderr).expect("stderr is utf-8");
         assert!(
@@ -45,7 +48,56 @@ fn p1_verbs_fail_honestly_until_the_p1_slice_lands() {
 }
 
 #[test]
-fn info_without_a_source_is_a_bad_invocation() {
-    let output = binary().args(["info"]).output().expect("spawn psxrs-build");
-    assert_eq!(output.status.code(), Some(2));
+fn info_and_list_without_a_source_are_bad_invocations() {
+    for verb in ["info", "list"] {
+        let output = binary().args([verb]).output().expect("spawn psxrs-build");
+        assert_eq!(output.status.code(), Some(2));
+    }
+}
+
+#[test]
+fn info_names_a_missing_file_and_exits_failed() {
+    let missing = std::env::temp_dir().join("psxrs-no-such-source.pkg");
+    let output = binary()
+        .args(["info"])
+        .arg(&missing)
+        .output()
+        .expect("spawn psxrs-build");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).expect("stderr is utf-8");
+    assert!(
+        stderr.contains(&missing.display().to_string()),
+        "the error names the file: {stderr}"
+    );
+    assert!(stderr.contains("not a PlayStation source"), "got: {stderr}");
+}
+
+#[test]
+fn list_names_a_missing_file_and_exits_failed() {
+    let missing = std::env::temp_dir().join("psxrs-no-such-source.pkg");
+    let output = binary()
+        .args(["list"])
+        .arg(&missing)
+        .output()
+        .expect("spawn psxrs-build");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).expect("stderr is utf-8");
+    assert!(stderr.contains("psxrs-build: "), "got: {stderr}");
+}
+
+#[test]
+fn info_refuses_bytes_that_are_not_a_cnt_header() {
+    let path = std::env::temp_dir().join("psxrs-not-a-pkg.bin");
+    let mut bytes = vec![0u8; 0x1000];
+    bytes[0..4].copy_from_slice(&[0x7F, b'E', b'L', b'F']);
+    std::fs::write(&path, bytes).expect("writes");
+    let output = binary().args(["info"]).arg(&path).output().expect("spawn");
+    assert_eq!(output.status.code(), Some(1));
+    let stderr = String::from_utf8(output.stderr).expect("stderr is utf-8");
+    assert!(stderr.contains("bad magic"), "got: {stderr}");
+    assert!(
+        stderr.contains("7F434E54"),
+        "expected magic named: {stderr}"
+    );
+    let _ = std::fs::remove_file(&path);
 }
