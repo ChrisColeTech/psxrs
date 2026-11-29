@@ -1,11 +1,29 @@
-//! Windows probe boundary for the secondary native backend.
+//! Execution substrate for the secondary native backend.
 
+mod args;
 pub mod constants;
+mod dispatch;
+mod error;
+mod fault;
 pub mod model;
+mod module_image;
+mod package;
+mod package_validation;
+mod runtime;
+#[cfg(windows)]
+mod runtime_threads;
+mod runtime_validation;
 pub mod services;
+mod threads;
 
+pub use args::{Args, NativeArgs, NativeReturn, SysvCallFrame, Value};
+pub use dispatch::{EntryTable, HostFunction, RawDispatcher};
+pub use error::RuntimeError;
+pub use fault::{FaultKind, FaultReport, validate_fallbacks};
 pub use model::{
     AbiReport, AddressRange, ExceptionClass, NativeProbeReport, ProbeError, RedZoneReport,
     ReservationReport, TlsReport, VehReport,
 };
+pub use package::{LoadedPackage, PackageFiles, load_package};
+pub use runtime::{NativeRuntime, RunMetrics, RunReport, SyntheticHooks};
 pub use services::{classify_illegal_instruction, classify_manifest_fallback, run_native_probe};

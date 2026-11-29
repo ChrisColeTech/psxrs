@@ -13,6 +13,7 @@ mod input;
 mod layout;
 mod lower;
 mod manifest;
+mod manifest_exports;
 mod model;
 mod package_image;
 mod pe;
@@ -29,7 +30,8 @@ pub use fixture_pe::write as synthetic_trace_pe;
 pub use image::{CodeExtent, ModuleInput, RelinkInput};
 pub use input::load;
 pub use manifest::{
-    FallbackManifest, ImportPlan, ImportResolution, ModuleManifest, NativeManifest, PatchManifest,
+    ExportManifest, FallbackManifest, ImportPlan, ImportResolution, ModuleManifest, NativeManifest,
+    PatchManifest, RuntimeHooks, SegmentManifest,
 };
 pub use model::{PatchAction, PatchClass, PatchError, PatchRecord};
 pub use package_image::{NativePackage, OutputFile, build, build_trace_fixture};
