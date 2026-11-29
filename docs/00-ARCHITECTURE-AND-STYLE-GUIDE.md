@@ -62,10 +62,8 @@ Enforced by CI (`.github/workflows/ci.yml`) and by `crates/build/tests/style.rs`
 - No per-file copyright, SPDX or "ported from" headers: credits live in the README's Credits table and
   `LICENSES/`. Files ported from nxrs gain one row each in `PROVENANCE.tsv` (psxrs path, nxrs path, the
   nxrs commit they were copied at).
-- Git commits use the configured person's real identity, never an agent alias. The message ends with the
-  current session model's attribution trailer (`Co-Authored-By: opencode (GLM by Z.ai)
-  <noreply@z.ai>` for current sessions); a different model/session uses its own line, never one copied
-  from history or from a document.
+- Git commits use the configured person's real identity, never an agent alias. Commit messages carry no
+  attribution trailer of any kind (`Co-Authored-By: …`); an incorrect trailer is removed, not guessed.
 - **A failure the user sees says why**: errors name the file, the offset and the field (`package`'s
   `Error`), the way pkg-to-anyps5's do.
 
