@@ -14,5 +14,6 @@ pub const PE_HEADER_OFFSET: usize = 0x80;
 pub const ENTRY_CODE: &[u8] = &[0x31, 0xC0, 0xC3];
 pub const MANIFEST_SCHEMA: u32 = 1;
 pub const DEFAULT_MAIN_STACK_SIZE: u64 = 0x20_0000;
+pub const THUNK_SEGMENT_FLAGS: u32 = 5;
 pub const TRACE_TEXT: &[u8] =
     b"fixed-map\ndirect-call\nindirect-call\ntls-thunk\nnid-import\nred-zone\nclzero\nsse4a\n";

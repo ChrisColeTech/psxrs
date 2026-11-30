@@ -8,6 +8,7 @@ pub struct SegmentImage {
     pub flags: u32,
     pub file_size: usize,
     pub patch_ranges: Vec<(usize, usize)>,
+    pub append_cursor: Option<usize>,
     pub bytes: Vec<u8>,
 }
 
@@ -66,6 +67,7 @@ pub fn select(module: &ModuleInput, next: u64) -> Result<LaidOutModule, RelinkEr
             flags: segment.flags,
             file_size: source.len(),
             patch_ranges: Vec::new(),
+            append_cursor: None,
             bytes,
         });
     }

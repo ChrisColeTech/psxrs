@@ -44,6 +44,9 @@ fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePac
                 crate::startup_manifest::align_tls(tls_bytes + tls.memory_size, tls.alignment)?;
             tls.offset_from_tcb = -(tls_bytes as i64);
         }
+        if native_rewrites {
+            crate::rewrite_reserve::reserve(module, &mut output)?;
+        }
         next = layout::end(&output)?;
         outputs.push(output);
     }
@@ -166,7 +169,6 @@ fn encode_module(module: &LaidOutModule) -> Result<Vec<u8>, RelinkError> {
     }
     Ok(output)
 }
-
 fn check_overlap(existing: &[LaidOutModule], candidate: &LaidOutModule) -> Result<(), RelinkError> {
     for left in existing {
         for left_segment in &left.segments {

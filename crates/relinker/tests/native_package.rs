@@ -137,7 +137,29 @@ fn conversion_is_deterministic_and_records_bundled_nids() {
             .any(|patch| patch.class == "cache-flush" && patch.replacement == "909090")
     );
 }
-
+#[test]
+fn thunk_segment_does_not_overlap_rw_data() {
+    let mut input = fixture();
+    let main = &mut input.modules[0];
+    main.bytes.resize(0x108, 0);
+    main.bytes[0x100..0x108].copy_from_slice(&0x4800_0000u64.to_le_bytes());
+    main.image.segments[0].memory_size = 0x3000;
+    main.image.segments.push(Segment {
+        kind: PT_LOAD,
+        flags: 6,
+        offset: 0x100,
+        address: 0x401000,
+        file_size: 8,
+        memory_size: 0x1000,
+        alignment: 0x1000,
+    });
+    let package = relinker::build(&input).expect("overlapping load package");
+    let segments = &package.manifest.modules[0].segments;
+    let thunk = segments.last().expect("thunk segment");
+    assert_eq!(segments.len(), 3);
+    assert_eq!(thunk.flags, 5);
+    assert!(thunk.address >= 0x403000);
+}
 #[test]
 fn imports_are_library_qualified_and_preserve_unknown_ids() {
     let mut different = fixture();
@@ -165,7 +187,6 @@ fn imports_are_library_qualified_and_preserve_unknown_ids() {
             .contains("malformed symbol identity 'NID_TEST#B'")
     );
 }
-
 #[test]
 fn pe_has_fixed_base_sections_exception_directory_and_checksum() {
     let package = relinker::build(&fixture()).expect("build");
@@ -187,7 +208,6 @@ fn pe_has_fixed_base_sections_exception_directory_and_checksum() {
         0x2000
     );
 }
-
 #[cfg(windows)]
 #[test]
 fn synthetic_pe_starts_and_exits_zero_on_windows() {

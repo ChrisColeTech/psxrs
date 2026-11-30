@@ -25,6 +25,8 @@ mod relocation;
 mod relocation_value;
 mod rewrite;
 mod rewrite_record;
+mod rewrite_reserve;
+mod rewrite_thunks;
 mod services;
 mod sse4a;
 mod startup_manifest;
