@@ -5,6 +5,7 @@ use crate::{Registry, RegistryError, Value};
 
 const INVALID: u64 = 0x805a_1000;
 const UNLOADED: u64 = 0x805a_1001;
+const MODULES: &str = include_str!("../data/ps4_sysmodules.tsv");
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     let loaded = Arc::new(Mutex::new(BTreeMap::<u16, u32>::new()));
@@ -48,8 +49,19 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     )
 }
 
+/// Whether `id` is a system module in the sourced table (`data/ps4_sysmodules.tsv`, taken from
+/// shadPS4Plus `src/core/libraries/system/sysmodule.h:15-169`). Loading one records it; its
+/// library's functions are the HLE's, each implemented or refused by name when called.
+fn known(id: u16) -> bool {
+    MODULES
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split('\t').next()?.strip_prefix("0x"))
+        .any(|value| u16::from_str_radix(value, 16) == Ok(id))
+}
+
 fn validate(id: u16, function: &'static str) -> Result<(), RegistryError> {
-    if id != 0x00a4 {
+    if !known(id) {
         return Err(RegistryError::new(
             "Unimplemented",
             format!("{function}:module {id:#x}"),

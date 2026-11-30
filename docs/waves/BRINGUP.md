@@ -81,7 +81,20 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 
 | Title id | Census (executables/imports/unresolved) | Static diff before -> after | Real-run boundary | Evidence |
 |---|---|---|---|---|
-| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 -> 9 more and 177 `libSceLibcInternal` slots bound to the bundled libc in session 3 | lift: all module initializers run, main reaches game code (3,220 imports); stops at `sceUserServiceGetUserColor` (`lUoqwTQu4Go`), unimplemented by name | `docs/waves/evidence/bringup-milestone5-20261130.txt` |
+| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 -> 9 more and 177 `libSceLibcInternal` slots bound to the bundled libc in session 3 | lift: 3,223 imports; `sceKernelAllocateDirectMemory(0, 0x120000000, 0x6c000, ...)` returns EINVAL, then a host access violation (write to `0x18438e361`, inside `lift-image.exe`) in game code at `0x1403b2450` after a kind-4 dispatch from `0x1403b839e` (session 4) | `docs/waves/evidence/bringup-milestone5-20261130.txt` |
+
+## Session 4 (2026-11-30, after merge `cfdeb7b`): the file surface
+
+| Stop | Cause | Fix |
+|---|---|---|
+| inFAMOUS: `sceKernelOpen("/app0/playgo.pgm")` unimplemented | no file calls | `startup_files.rs` (open/close, descriptor table from 3, `/app0` read-only: EROFS/ENOENT/EISDIR/ENOTDIR/EEXIST as shadPS4 orders them; devices and writable mounts fail by name) and `startup_file_io.rs` (read, pread keeping the position, lseek, fstat, stat in the 120-byte layout); the lift manifest records its `source` and `lift-run` serves `/app0` from the probed folder (plain root or a dump's `app0`; package sources not served yet) |
+| inFAMOUS: `sceSysmoduleLoadModule(0x83)` outside the sourced subset | X5 accepted only `0xa4` | `data/ps4_sysmodules.tsv`: the 152 module ids of shadPS4Plus `sysmodule.h:15-169`, verified byte-equal against the header; unknown ids still fail by name |
+| Estival: `sceUserServiceGetUserColor`, `sceUserServiceGetUserName` unimplemented | missing HLE | `startup_user_service.rs` (AnyPS5-ps4 semantics) |
+
+inFAMOUS now reads `playgo.pgm` (128,318 bytes through open/lseek/read) and stops at
+`scePlayGoInitialize` (`ts6GlZOKRrE`), unimplemented: PlayGo needs a `sce_sys/playgo-chunk.dat`
+reader (chunk count, sizes, language mask; shadPS4Plus `playgo/playgo.cpp`,
+`core/file_format/playgo_chunk.*`). Estival stops as in the status row.
 
 ## Session 3 (2026-11-30): milestone 5, Estival past `0xa0020008`
 
@@ -239,18 +252,28 @@ PSXRS_X5_IMPORT_TRACE=1`, capped):
   (docs/waves/X5.md). The "seven imports past `sceSystemServiceParamGetString`" parity line in X5.md
   is from a different run; which commit and conditions produced it is the open question.
 
-## Handover (end of session 3, 2026-11-30)
+## Handover (end of session 4, 2026-11-30)
 
-State of `wave-bringup` (committed at milestone 5; gate green: fmt, workspace clippy -D warnings,
-cargo test 333 passed, release build, `PSXRS_LIFT_PROBE` translator fixtures 43 passed):
+State of `wave-bringup` (all committed; gate green: fmt, workspace clippy -D warnings, cargo test
+339 passed, release build). Milestone 5 merged as `cfdeb7b`; G12 closed and G14 opened by the lead.
 
-- Estival: past `0xa0020008` (see session 3). Runs 3,220 imports into game code and stops at
-  `sceUserServiceGetUserColor` (`lUoqwTQu4Go`), unimplemented. Next: implement it (and the
-  user-service calls that follow) and continue the fix loop toward VideoOut.
-- inFAMOUS: G12's idle is not reproduced; the continue run stops at `sceKernelOpen`
-  (`/app0/playgo.pgm`) from libSceFios2. The file surface (open/read/fstat/close over `os::Vfs`,
-  serving `/app0` from the source root) is the next shared worklist item; every title will need it.
-- Side findings for the ledger: (1) `sceSystemServiceParamGetInt` (X5) answers only ids 1 and 400;
+- Estival: 3,223 imports. Next, in order: (1) why `sceKernelAllocateDirectMemory(0,
+  0x120000000, 0x6c000, <alignment>, <type>)` returns EINVAL (print args 3-4 with the import
+  trace; compare `startup_memory.rs`'s checks with shadPS4Plus `kernel/memory.cpp`); (2) the host
+  access violation that follows: a write to `0x18438e361` (inside `lift-image.exe`, not guest
+  memory) at guest `0x1403b2450`, reached by a kind-4 dispatch from `0x1403b839e`
+  (`jmp 0x1403b0010`). `0x1403b2450` is not a function start, so check how the dispatcher
+  resolved it and which lifted store escaped `lx_range` (an x87/SIMD helper or the runtime).
+- inFAMOUS: reads `playgo.pgm`, stops at `scePlayGoInitialize`. Next: a `playgo-chunk.dat` reader
+  in `package::formats` and the PlayGo HLE (Initialize/Open/GetLocus/GetChunkId/GetProgress/
+  GetToDoList/GetLanguageMask/Close/Terminate) over it.
+- The other four DUMPS titles: not built yet (Gravity Rush 2 is two `.pkg` files; `/app0` from a
+  package source is not served yet and needs the package VFS).
+- Side findings (G14 holds the session-3 ones; new this session): the lift runner's `WRITE`/`READ`
+  requests do not bound-check the guest address (`runner_transport_c.rs`); a host write past guest
+  memory there would land in host memory. User name differs between `sceUserServiceGetUserName`
+  ("Player", AnyPS5-ps4) and X5's `sceSystemServiceParamGetString` fallback ("PS4User").
+- Session-3 side findings (now G14): (1) `sceSystemServiceParamGetInt` (X5) answers only ids 1 and 400;
   Estival asks 3, 4, 5 and continues on the error (shadPS4 answers 1-7 and 1000); (2) the native
   backend registers neither the module table nor process parameters nor flexible memory (lift-run
   only); (3) condition, condattr, rwlock and thread-attribute handles are still host addresses
@@ -309,3 +332,7 @@ reference path/line in the table added by the implementing commit.
 | `sceKernelMapNamedFlexibleMemory`, `sceKernelMapFlexibleMemory`, `sceKernelAvailableFlexibleMemorySize` | `mL8NDH86iQI`, `IWIBBdTHit4`, `aNz11fnnzi4` | reference-matched | shadPS4Plus `kernel/memory.cpp:260-291`, `memory.h:15`, `core/memory.cpp:52,357-364,475` |
 | `sceSystemServiceGetDisplaySafeAreaInfo` | `1n37q1Bvc5Y` | reference-matched | shadPS4Plus `systemservice.cpp:1724-1732`; AnyPS5-ps4 `libSceSystemService/Export.cpp:256-263`; PS4Recomp `ps4_system_service.c:119-126` |
 | `SETcc` / `CMOVcc` unconditional destination write | (instruction) | architectural | Intel SDM Vol. 2 SETcc, CMOVcc |
+| `sceKernelOpen`, `sceKernelClose` | `1G3lF1Gg1k8`, `UK2Tl2DWUns` | reference-matched | shadPS4Plus `kernel/file_system.cpp:75-248,251-284`, `file_system.h:53-66`, `kernel.cpp:93-95` |
+| `sceKernelRead`, `sceKernelPread`, `sceKernelLseek`, `sceKernelFstat`, `sceKernelStat` | `Cg4srZ6TKbU`, `+r3rMFwItV4`, `oib76F-12fk`, `kBwCPsYX-m4`, `eV9wAD2riIA` | reference-matched | shadPS4Plus `kernel/file_system.cpp:415-524,611-745,885-903`, `file_system.h:22-42` |
+| `sceSysmoduleLoadModule`/`UnloadModule` module table | `g8cM39EUZ6o`, `eR2bZFAAU0Q` | reference-matched | shadPS4Plus `system/sysmodule.h:15-169` (`data/ps4_sysmodules.tsv`) |
+| `sceUserServiceGetUserColor`, `sceUserServiceGetUserName` | `lUoqwTQu4Go`, `1xxcMiGu2fo` | reference-matched | AnyPS5-ps4 `libSceUserService/Export.cpp:128-141,213-219`, `UserService.hpp:23-26`; shadPS4Plus `userservice.cpp:1044-1053` |
