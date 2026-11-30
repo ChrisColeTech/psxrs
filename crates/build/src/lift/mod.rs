@@ -12,14 +12,12 @@ mod runner_transport_c;
 mod schedule;
 mod toolchain;
 mod translate;
+pub use hash::file as hash_file;
 pub use model::{LiftError, Manifest, Options};
 use publish::{stage_runner, write_manifest};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
-pub fn hash_file(path: &Path) -> Result<String, LiftError> {
-    hash::file(path)
-}
 pub fn build(source: &Path, outdir: &Path, options: Options) -> Result<Manifest, LiftError> {
     cache::confine(options)?;
     let total = Instant::now();
@@ -60,6 +58,7 @@ pub fn build(source: &Path, outdir: &Path, options: Options) -> Result<Manifest,
     elapsed.insert("total".to_owned(), total.elapsed().as_millis());
     let mut manifest = Manifest {
         elapsed_ms: elapsed,
+        source: source.display().to_string(),
         ..manifest
     };
     write_manifest(&stage, &manifest)?;
@@ -195,5 +194,6 @@ fn build_stage(
         output_bytes,
         hashes,
         elapsed_ms: BTreeMap::new(),
+        source: String::new(),
     })
 }

@@ -1,3 +1,4 @@
+mod app0;
 mod lift_protocol;
 mod modules;
 mod process_memory;
@@ -75,6 +76,11 @@ fn registry(manifest: &Manifest, memory: MemorySizes) -> Result<Registry, Regist
     os::register_flexible_memory(&mut registry, memory.flexible)?;
     os::register_modules(&mut registry, modules::records(manifest))?;
     os::register_process_parameters(&mut registry, manifest.runtime.process_parameters)?;
+    let app0 =
+        app0::root(manifest).map_err(|error| RegistryError::new("lift-run", "source", error))?;
+    if let Some(root) = app0 {
+        os::register_files(&mut registry, os::Vfs::new(root))?;
+    }
     for import in &manifest.imports {
         if import.symbol_kind == 2
             && import.resolution != relinker::ImportResolution::BundledGuest

@@ -42,6 +42,9 @@ pub struct Manifest {
     pub output_bytes: u64,
     pub hashes: BTreeMap<String, String>,
     pub elapsed_ms: BTreeMap<String, u128>,
+    /// The source the package was built from, as given; `lift-run` serves `/app0` from it.
+    #[serde(default)]
+    pub source: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
