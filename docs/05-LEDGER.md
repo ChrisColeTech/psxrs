@@ -11,7 +11,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-PKG5 | PS5 package extraction (FIH, PFS, NAPS, inner image, Kraken memcpy/Huffman, SELF) | `merged` (e10c22c; history rewritten, original SHA 6ef8b5a orphaned) | docs/waves/PKG5.md; full suite re-run by lead; GTA VI pkg-folder oracle passed | 186 files; 107 small files + eboot hash-equal; eboot ELF 195,234,072 B; 87.6 MB/s/thread lead run |
 | W-P1 | Unified probe; nxrs-parity front and harness (input/control/metrics/capture/help/reports) | `merged` (97dd632) | docs/waves/P1.md; Rust/Python suites rerun; four final sheets/reports read by lead; all on-route, anomaly-free | four shell scenarios, 10/10 steps, exit 0; metrics/input/capture/report parity |
 | W-KRAKEN | Full Kraken (tANS/RLE/recursive), parallel decode, read-in-place VFS | `merged` (b83c6f8) | docs/waves/KRAKEN.md; full suite + lead benchmark/hash run passed | 2,180.5 MiB hash-equal; 1 worker 95.4 MiB/s vs 16 workers 510.2 MiB/s median; 62 files/578,278,740,160 B unverified |
-| W-G12 | G1/G2 Kraken real-coverage and resumable full hash verification | `report missing` (branch `wave-g12`) | implementation commit rebased to current main; no wave doc/structured report received in this session | not accepted; do not merge |
+| W-G12 | G1/G2 Kraken real-coverage and resumable full hash verification | `report` (branch `wave-g12` at `3f161ff`) | docs/waves/KRAKEN-REAL.md; structured report received: gates 1-7 green except the full G2 run stopped at the 3-hour rule with an exact checkpoint | 27 files fully verified, 1 partial (402,653,184/4,495,458,304 B), 97,928,376,320 B (91.2 GiB) verified, ~450 GiB remain (~4.5 h); G1 fixture census 6/6 (tANS 2, RLE 2, recursive 1, raw 0), real-data census still zero (no owned source); lead acceptance pending |
 | W-NAMES | Remove redundant `psxrs-` library package prefixes; keep product binary name | `merged` (efa4b19) | docs/waves/NAMES.md; full Rust/Python/release probes rerun by lead | no stale prefixed library names; `psxrs-build` and `native-probe` retained |
 | W-L1 | lifter integer core | `merged` (6af22e6) | docs/waves/L1.md; full suite + llvm-mingw fixture/benchmark rerun by lead | generated C byte-identical; lead median 0.951 ns/instruction vs native 0.933 (1.019×), synthetic ALU corpus |
 | W-L2 | lifter SIMD/FP + wasm lowering | `merged` (c92571a) | docs/waves/L2.md; full suite/oracle/census/benchmark rerun by lead | lead: 5.85 ns scalar, 8.21 ns SIMD128, 7.06 ns SIMD256; GTA 5,240,155 implemented, 2,708 named crypto-extension gaps |
@@ -46,7 +46,12 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | G6 | audit | lead performance numbers lack committed evidence summaries | open; carrier: evidence convention + natural reruns |
 | G7 | X4-LIFT | conservative code ownership yielded 77,552 unsupported/data-like lift sites | closed by W-X4-LIFT; zero unsupported strong sites |
 | G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | closed by W-X4-NATIVE; evidence in docs/waves/X4-NATIVE.md |
-| G9 | owner correction, 2026-11-29 | Lead breach: the first W-KREAL brief instructed the wave agent to edit `docs/05-LEDGER.md`; per docs/04 §2 the ledger is lead-owned, and the agent also returned an empty report with no work done. Rule reaffirmed: agents never touch the ledger — the lead records rows at acceptance, and briefs must demand a structured report | logged; brief corrected |
+
+## Breach log
+
+| Date | Who | What | Outcome |
+|---|---|---|---|
+| 2026-11-29 | lead | The first W-KREAL brief instructed the wave agent to edit `docs/05-LEDGER.md` and returned no report. The prohibitions on agents editing the ledger (docs/04 §2) and the structured-report requirement (docs/04 §3) already existed; no rule change was needed | logged on owner correction; brief corrected, wave redone |
 
 ## Audit 2026-11-29: discrepancies and gaps
 
