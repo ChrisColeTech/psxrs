@@ -67,6 +67,16 @@ fn extents_without_an_image_recognize_nothing() {
 }
 
 #[test]
+fn entries_sharing_a_target_become_one_case() {
+    let mut function = function(0);
+    let mut image = image();
+    image[0x48..0x4c].copy_from_slice(&(0x1015i32 - 0x1040).to_le_bytes());
+    function = function.with_image(0x1000, Arc::from(image));
+    let c = &emit_chunks(&[function], &EmitOptions::default()).unwrap()[0].c;
+    assert_eq!(c.matches("case 0x1015ull:").count(), 1, "{c}");
+}
+
+#[test]
 fn the_switch_jumps_to_labels_and_dispatches_anything_else() {
     let c = &emit_chunks(&[function(0)], &EmitOptions::default()).unwrap()[0].c;
     assert!(c.contains("case 0x1015ull:goto L_1015;"), "{c}");

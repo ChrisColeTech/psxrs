@@ -81,7 +81,32 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 
 | Title id | Census (executables/imports/unresolved) | Static diff before -> after | Real-run boundary | Evidence |
 |---|---|---|---|---|
-| *(filled as run-time evidence lands)* | | | | |
+| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> in progress | lift: `Unimplemented libkernel:m5-2bsNfv7s` (`scePthreadCondattrInit`, rps5e merged exports), the next worklist item | `docs/waves/evidence/bringup-milestone1-20261130.txt` |
+
+## Session 2 (takeover, 2026-11-30)
+
+The previous session's uncommitted work was committed unchanged as a checkpoint (`6e6e13e`) and
+`main` merged in (`1af8024`: W-BP's capped compile and G13's demand bounding; the one conflict, the
+usage text, keeps both lines). Gate fixes: a constant assertion and two test files' `expect` allowances.
+
+Milestone 1, Estival lift (all builds through W-BP's scheduler at Below Normal inside the scratch
+job-object harness):
+
+1. **G13 proven on the real build.** With this wave's relocation-target seeding, the lift now emits
+   216.8 MB of C in 73 chunks (largest 3.18 MB) instead of 983 MB in 712, and 125,749 demand
+   instructions, equal to the unique demand addresses. Clean build 200 s, peak 4.9 GB, 24 compilers at
+   Below Normal, probe 0.75 ms late on average. The same seeding previously never finished (two runs
+   stopped after 20 and 31 minutes).
+2. **Structural fix: jump tables were never recognized in production.** The run stopped at a dispatch
+   to `0x14200fd99` from the indirect jump at `0x14200fa92` (libc `movsxd`/`add`/`jmp` switch). Two
+   causes: production functions were decoded from instruction extents with an empty image, so no table
+   could be read; and the bounding `cmp` sat five instructions before the `jmp`, outside the 4-wide
+   window. Now each module's virtual image (`loader::formats::virtual_image`) is attached to its
+   functions, the bound is searched six instructions back from the table load and refused if the
+   selector is written in between, duplicate targets give one case, and a value outside the table
+   dispatches rather than falling through. Tests: `translator/tests/jump_tables.rs` (5).
+3. **Boundary now:** the run reaches `scePthreadCondattrInit` (`libkernel:m5-2bsNfv7s`), unimplemented
+   by name. The static worklist continues from there.
 
 ## G12 status
 

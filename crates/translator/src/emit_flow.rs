@@ -36,8 +36,9 @@ pub fn indirect_jump(
         sync_state(ip)
     );
     if let Some(table) = table {
-        let cases = table
-            .targets
+        // Several entries often share a target (a switch's default); each case appears once.
+        let targets: BTreeSet<u64> = table.targets.iter().copied().collect();
+        let cases = targets
             .iter()
             .map(|target| format!("case 0x{target:x}ull:{}", jump(function, *target, ip)))
             .collect::<String>();
