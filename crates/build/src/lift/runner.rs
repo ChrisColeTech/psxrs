@@ -52,10 +52,14 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> String {
          memcpy(guest_base+params,\"eboot.bin\",10);uint64_t argv[4]={{1,params,0,0}};\
          memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;\
          c.gpr[6]=LX_SENTINEL;c.rip=0x{entry:x}ull;lx_dispatch(&c);\
-         printf(\"DONE %u %u %llx %llx %llx %u %llx\\n\",c.halted,c.boundary_hit,\
+         printf(\"DONE %u %u %llx %llx %llx %u %llx %llx %u\\n\",c.halted,c.boundary_hit,\
          (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,\
-         (unsigned long long)c.unsupported_address,c.unsupported_class,(unsigned long long)c.rip);fflush(stdout);\
-         if(c.halted==1&&c.unsupported_address<LX_GUEST_SIZE){{for(int i=-16;i<32;i++)\
+         (unsigned long long)c.unsupported_address,c.unsupported_class,(unsigned long long)c.rip,\
+         (unsigned long long)c.dispatch_source,c.dispatch_kind);fflush(stdout);\
+         if(c.halted==1&&c.unsupported_address<LX_GUEST_SIZE){{fprintf(stderr,\
+         \"demand target=%llx source=%llx kind=%u caller=%llx bytes=\",\
+         (unsigned long long)c.unsupported_address,(unsigned long long)c.dispatch_source,c.dispatch_kind,\
+         (unsigned long long)lx_load(&c,c.gpr[4],8));for(int i=0;i<16;i++)\
          fprintf(stderr,\"%02x\",guest_base[c.unsupported_address+i]);fputc('\\n',stderr);}}\
          VirtualFree(guest_base,0,MEM_RELEASE);return c.boundary_address?(c.boundary_hit?0:1):(c.halted?1:0);}}",
         stack = manifest.runtime.main_stack_size

@@ -169,10 +169,12 @@ fn emit_instruction(
     match lowered {
         Lowered::Code(code) => code,
         Lowered::Branch { condition, target } => {
-            let jump = jump(function, target);
+            let jump = jump(function, target, ip);
             condition.map_or(jump.clone(), |cc| format!("if(lx_cond(&F,{cc})){{{jump}}}"))
         }
-        Lowered::Call(target) => direct_call(target, next_ip, starts, function.start, resumable),
+        Lowered::Call(target) => {
+            direct_call(target, ip, next_ip, starts, function.start, resumable)
+        }
         Lowered::Return => format!(
             "{{uint64_t t=lx_load(c,r4,8);r4+=8;{}c->rip=t;return;}}",
             sync_state(ip)
@@ -182,7 +184,7 @@ fn emit_instruction(
             indirect_call(value, ip, next_ip, function.start, resumable)
         }
         Lowered::ExpressionBranch { expression, target } => {
-            format!("if({expression}){{{}}}", jump(function, target))
+            format!("if({expression}){{{}}}", jump(function, target, ip))
         }
         Lowered::Unsupported(class, name) => format!(
             "{} lx_unsupported(c,0x{ip:x}ull,{class}); /* {name} */ return;",

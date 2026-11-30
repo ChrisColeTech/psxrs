@@ -4,6 +4,7 @@ use crate::{DecodedFunction, JumpTable};
 
 pub fn direct_call(
     target: u64,
+    ip: u64,
     next_ip: u64,
     starts: &BTreeSet<u64>,
     owner: u64,
@@ -12,7 +13,9 @@ pub fn direct_call(
     let invoke = if starts.contains(&target) {
         format!("f_{target:x}(c)")
     } else {
-        format!("c->rip=0x{target:x}ull;lx_dispatch(c)")
+        format!(
+            "c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=1;c->rip=0x{target:x}ull;lx_dispatch(c)"
+        )
     };
     let resume = resume_check(owner, resumable);
     format!(
@@ -32,24 +35,28 @@ pub fn indirect_jump(
         let cases = table
             .targets
             .iter()
-            .map(|target| format!("case 0x{target:x}ull:{}", jump(function, *target)))
+            .map(|target| format!("case 0x{target:x}ull:{}", jump(function, *target, ip)))
             .collect::<String>();
         return format!("switch({value}){{{cases}default:break;}}");
     }
-    format!("{}c->rip={value};lx_dispatch(c);return;", sync_state(ip))
+    format!(
+        "{}c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=3;c->rip={value};lx_dispatch(c);return;",
+        sync_state(ip)
+    )
 }
 
 pub fn indirect_call(value: String, ip: u64, next_ip: u64, owner: u64, resumable: bool) -> String {
     let resume = resume_check(owner, resumable);
     format!(
         "{{uint64_t t={value};r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}\
-         c->rip=t;lx_dispatch(c);if(c->halted)return;{resume}{}}}",
+         c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=2;c->rip=t;lx_dispatch(c);\
+         if(c->halted)return;{resume}{}}}",
         sync_state(ip),
         reload_volatile()
     )
 }
 
-pub fn jump(function: &DecodedFunction, target: u64) -> String {
+pub fn jump(function: &DecodedFunction, target: u64, source: u64) -> String {
     if function
         .instructions
         .iter()
@@ -58,7 +65,8 @@ pub fn jump(function: &DecodedFunction, target: u64) -> String {
         format!("goto L_{target:x};")
     } else {
         format!(
-            "{}c->rip=0x{target:x}ull;lx_dispatch(c);return;",
+            "{}c->dispatch_source=0x{source:x}ull;c->dispatch_kind=4;\
+             c->rip=0x{target:x}ull;lx_dispatch(c);return;",
             sync_state(target)
         )
     }

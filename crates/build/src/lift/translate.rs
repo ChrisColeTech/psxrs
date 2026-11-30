@@ -17,6 +17,7 @@ pub fn translate(
     modules: &[relinker::ModuleManifest],
 ) -> Result<Translation, LiftError> {
     let mut functions = Vec::new();
+    let mut demand_functions = Vec::new();
     let mut resumable = BTreeSet::new();
     let mut failures = BTreeMap::<(String, String), (u64, u64)>::new();
     let mut entry = None;
@@ -57,28 +58,20 @@ pub fn translate(
                 .iter()
                 .map(|instruction| (instruction.address, instruction.bytes.clone()))
                 .collect();
-            let Ok(decoded) = translator::decode_instruction_extents(
+            let decoded = translator::decode_instruction_extents(
                 format!("{}:{:#x}:dynamic", module.path, function.start),
                 function.start,
                 &extents,
                 bias,
-            ) else {
-                continue;
-            };
-            if !decoded.instructions.is_empty()
-                && decoded.instructions.len() <= 1_024
-                && decoded.instructions.iter().all(|instruction| {
-                    !matches!(
-                        translator::instruction_support(instruction),
-                        InstructionSupport::Invalid(_)
-                    )
-                })
-            {
-                functions.push(decoded);
-            }
+            )
+            .map_err(|error| LiftError(format!("{} demand root: {error}", module.path)))?;
+            record_support(&module.path, bias, &decoded, &mut failures);
+            demand_functions.push(decoded);
         }
     }
     functions.sort_by_key(|function| function.start);
+    demand_functions.sort_by_key(|function| function.start);
+    functions.extend(demand_functions);
     let unsupported = failures
         .into_iter()
         .map(|((module, name), (rip, count))| Unsupported {

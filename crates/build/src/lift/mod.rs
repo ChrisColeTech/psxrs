@@ -28,7 +28,7 @@ pub fn build(source: &Path, outdir: &Path) -> Result<Manifest, LiftError> {
     let translation = translate::translate(&program, &native.manifest.modules)?;
     elapsed.insert("translate".to_owned(), timer.elapsed().as_millis());
     if !translation.unsupported.is_empty() {
-        let unsupported = unsupported_error(&translation.unsupported);
+        let unsupported = model::unsupported_error(&translation.unsupported);
         return Err(LiftError(format!(
             "strong functions={} instructions={}; excluded weak functions={} instructions={}; {}",
             program.ownership.strong_functions,
@@ -79,7 +79,7 @@ fn build_stage(
         &identity,
         stage,
         generated.sources,
-        &generated.header,
+        &generated.cache_header,
     )?;
     elapsed.insert("compile".to_owned(), timer.elapsed().as_millis());
     let timer = Instant::now();
@@ -93,7 +93,7 @@ fn build_stage(
     let runner = stage_runner(stage)?;
     hashes.insert("runner".to_owned(), hash::file(&runner)?);
     Ok(Manifest {
-        schema: 1,
+        schema: 2,
         backend: "lift".to_owned(),
         title_id: program.report.title_id.clone(),
         functions: program.ownership.strong_functions,
@@ -102,6 +102,17 @@ fn build_stage(
         conservative_instructions: program.ownership.conservative_instructions,
         excluded_weak_functions: program.ownership.excluded_weak_functions,
         excluded_weak_instructions: program.ownership.excluded_weak_instructions,
+        demand_functions: program
+            .modules
+            .iter()
+            .map(|module| module.dynamic_functions.len() as u64)
+            .sum(),
+        demand_instructions: program
+            .modules
+            .iter()
+            .flat_map(|module| &module.dynamic_functions)
+            .map(|function| function.instructions.len() as u64)
+            .sum(),
         exclusions: vec![
             model::ExclusionManifest {
                 reason: "unqualified-relocation-or-unbounded-indirect-candidate".to_owned(),
@@ -135,6 +146,12 @@ fn build_stage(
                     .iter()
                     .filter(|function| function.resumable)
                     .count() as u64,
+                demand_functions: module.dynamic_functions.len() as u64,
+                demand_instructions: module
+                    .dynamic_functions
+                    .iter()
+                    .map(|function| function.instructions.len() as u64)
+                    .sum(),
                 imports: module.imports.len() as u64,
                 sha256: module.sha256.clone(),
             })
@@ -179,22 +196,4 @@ fn write_manifest(stage: &Path, manifest: &Manifest) -> Result<(), LiftError> {
         .map_err(|error| LiftError(format!("manifest serialization failed: {error}")))?;
     std::fs::write(stage.join("manifest.json"), json)?;
     Ok(())
-}
-
-fn unsupported_error(values: &[model::Unsupported]) -> LiftError {
-    let sites: u64 = values.iter().map(|value| value.count).sum();
-    let details = values
-        .iter()
-        .map(|value| {
-            format!(
-                "{} RIP {:#x} {} count={}",
-                value.module, value.rip, value.name, value.count
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("; ");
-    LiftError(format!(
-        "unsupported lift instructions: records={} sites={sites}; {details}",
-        values.len()
-    ))
 }

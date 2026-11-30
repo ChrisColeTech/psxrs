@@ -1,6 +1,5 @@
 //! Conservative function roots from all required metadata sources.
 
-use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 use crate::constants::{SHN_UNDEF, STT_FUNC};
@@ -54,96 +53,62 @@ fn add_relocations(image: &ElfImage, data: &[u8], roots: &mut BTreeSet<u64>) {
     }
 }
 
-pub fn aligned_code_pointers(image: &ElfImage, data: &[u8]) -> Vec<u64> {
-    let mut roots = BTreeSet::new();
-    for segment in image
-        .segments
+pub fn legacy_init_roots(image: &ElfImage, data: &[u8]) -> Vec<u64> {
+    let Some(init) = image.dynamic.init_roots.first().copied() else {
+        return Vec::new();
+    };
+    let Some(bytes) = crate::formats::address::executable_bytes(image, data, init) else {
+        return Vec::new();
+    };
+    let mut decoder = iced_x86::Decoder::with_ip(64, bytes, init, iced_x86::DecoderOptions::NONE);
+    let table = decoder
         .iter()
-        .filter(|segment| segment.kind == crate::constants::PT_LOAD)
-    {
-        let Ok(start) = usize::try_from(segment.offset) else {
-            continue;
-        };
-        let Ok(size) = usize::try_from(segment.file_size) else {
-            continue;
-        };
-        let Some(bytes) = data.get(start..start.saturating_add(size)) else {
-            continue;
-        };
-        for value in bytes.as_chunks::<4>().0 {
-            let mut pointer = [0; 4];
-            pointer.copy_from_slice(value);
-            let address = u32::from_le_bytes(pointer) as u64;
-            if image.executable_segment(address).is_some() {
-                roots.insert(address);
-            }
-        }
-        for value in bytes.as_chunks::<8>().0 {
-            let mut pointer = [0; 8];
-            pointer.copy_from_slice(value);
-            let address = u64::from_le_bytes(pointer);
-            if image.executable_segment(address).is_some() {
-                roots.insert(address);
-            }
-        }
-        if segment.executable() {
-            for (offset, opcode) in bytes.iter().copied().enumerate() {
-                let (length, displacement) = match opcode {
-                    0xe9 if offset + 5 <= bytes.len() => {
-                        let mut value = [0; 4];
-                        value.copy_from_slice(&bytes[offset + 1..offset + 5]);
-                        (5usize, i32::from_le_bytes(value) as i64)
-                    }
-                    0xeb if offset + 2 <= bytes.len() => (2usize, bytes[offset + 1] as i8 as i64),
-                    _ => continue,
-                };
-                let address = segment.address + offset as u64 + length as u64;
-                if displacement.unsigned_abs() <= 0x1_0000
-                    && bytes.get(offset + length) == Some(&0xc7)
-                    && image.executable_segment(address).is_some()
-                {
-                    roots.insert(address);
-                }
-            }
-        }
-    }
-    roots.into_iter().collect()
+        .take(64)
+        .find(|instruction| {
+            instruction.mnemonic() == iced_x86::Mnemonic::Lea
+                && instruction.op0_register() == iced_x86::Register::R14
+                && instruction.is_ip_rel_memory_operand()
+        })
+        .map(|instruction| instruction.ip_rel_memory_address());
+    table.map_or_else(Vec::new, |end| reverse_pointer_table(image, data, end))
 }
 
-pub fn referenced_code(image: &ElfImage, data: &[u8], extents: &BTreeMap<u64, usize>) -> Vec<u64> {
-    let mut roots = BTreeSet::new();
-    for (&address, &size) in extents {
-        let Ok(bytes) = address::virtual_bytes(image, data, address, size as u64, "code pointer")
-        else {
-            continue;
+fn reverse_pointer_table(image: &ElfImage, data: &[u8], end: u64) -> Vec<u64> {
+    let mut roots = Vec::new();
+    for index in 0..4_096u64 {
+        let Some(address) = end.checked_sub(index * 8) else {
+            break;
         };
-        let mut decoder =
-            iced_x86::Decoder::with_ip(64, bytes, address, iced_x86::DecoderOptions::NONE);
-        let instruction = decoder.decode();
-        if instruction.mnemonic() == iced_x86::Mnemonic::Lea
-            && instruction.is_ip_rel_memory_operand()
-        {
-            let target = instruction.ip_rel_memory_address();
-            if image.executable_segment(target).is_some() {
-                roots.insert(target);
-            }
+        let Ok(bytes) = address::virtual_bytes(image, data, address, 8, "legacy init array") else {
+            break;
+        };
+        let mut value = [0; 8];
+        value.copy_from_slice(bytes);
+        let raw = u64::from_le_bytes(value);
+        let target = relocated_pointer(image, address, raw).unwrap_or(raw);
+        if target == u64::MAX {
+            break;
         }
-        if instruction.mnemonic() == iced_x86::Mnemonic::Jmp {
-            let target = instruction.next_ip();
-            if image.executable_segment(target).is_some() {
-                roots.insert(target);
-            }
-        }
-        for operand in 0..instruction.op_count() {
-            if instruction.op_kind(operand) == iced_x86::OpKind::Immediate64 {
-                let target = instruction.immediate64();
-                if image.executable_segment(target).is_some() {
-                    roots.insert(target);
-                }
-            }
+        if target != 0 && image.executable_segment(target).is_some() {
+            roots.push(target);
         }
     }
-    roots.into_iter().collect()
+    roots
+}
+
+fn relocated_pointer(image: &ElfImage, address: u64, raw: u64) -> Option<u64> {
+    let relocation = image
+        .dynamic
+        .relocations
+        .iter()
+        .find(|relocation| relocation.offset == address)?;
+    let symbol = image
+        .dynamic
+        .symbols
+        .get(relocation.symbol as usize)
+        .filter(|symbol| symbol.section != SHN_UNDEF)
+        .map_or(0, |symbol| symbol.value);
+    symbol.checked_add_signed(relocation.addend.unwrap_or(raw as i64))
 }
 
 fn executable(image: &ElfImage, roots: BTreeSet<u64>) -> Vec<u64> {

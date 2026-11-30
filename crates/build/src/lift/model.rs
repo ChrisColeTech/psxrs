@@ -22,6 +22,8 @@ pub struct Manifest {
     pub conservative_instructions: u64,
     pub excluded_weak_functions: u64,
     pub excluded_weak_instructions: u64,
+    pub demand_functions: u64,
+    pub demand_instructions: u64,
     pub exclusions: Vec<ExclusionManifest>,
     pub proven_jump_table_targets: u64,
     pub proven_only_functions: u64,
@@ -67,6 +69,8 @@ pub struct ModuleManifest {
     pub functions: u64,
     pub instructions: u64,
     pub resumable_functions: u64,
+    pub demand_functions: u64,
+    pub demand_instructions: u64,
     pub imports: u64,
     pub sha256: String,
 }
@@ -92,4 +96,22 @@ impl From<loader::Error> for LiftError {
     fn from(error: loader::Error) -> Self {
         Self(error.to_string())
     }
+}
+
+pub fn unsupported_error(values: &[Unsupported]) -> LiftError {
+    let sites: u64 = values.iter().map(|value| value.count).sum();
+    let details = values
+        .iter()
+        .map(|value| {
+            format!(
+                "{} RIP {:#x} {} count={}",
+                value.module, value.rip, value.name, value.count
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    LiftError(format!(
+        "unsupported lift instructions: records={} sites={sites}; {details}",
+        values.len()
+    ))
 }

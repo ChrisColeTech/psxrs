@@ -43,7 +43,7 @@ static int setup_tls(Cpu*c){uint64_t total=0,max=0;for(size_t i=0;tls[i].id;i++)
  *(uint64_t*)(guest_base+tls_slots[i])=gtcb;c->fs_base=gtcb;return 0;}
 static void run_at(Cpu*c,uint64_t a){c->gpr[4]-=8;lx_store(c,c->gpr[4],8,LX_SENTINEL);c->rip=a;lx_dispatch(c);}
 void lx_dynamic_dispatch(Cpu*c){unsigned char*p=guest_base+c->rip;if(p[0]==0xff&&p[1]==0x25){int32_t d;
- memcpy(&d,p+2,4);c->rip=lx_load(c,c->rip+6+d,8);lx_dispatch(c);return;}lx_unsupported(c,c->rip,6);}
+ memcpy(&d,p+2,4);c->dispatch_kind=5;c->rip=lx_load(c,c->rip+6+d,8);lx_dispatch(c);return;}lx_unsupported(c,c->rip,6);}
 static void bytes_out(const unsigned char*p,size_t n){for(size_t i=0;i<n;i++)printf("%02x",p[i]);putchar('\n');fflush(stdout);}
 void lx_host_import(Cpu*c,uint32_t x){uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8);printf("CALL %u %llx",x,(unsigned long long)caller);
  unsigned r[]={7,6,2,1,8,9};for(int i=0;i<6;i++)printf(" %llx",(unsigned long long)c->gpr[r[i]]);

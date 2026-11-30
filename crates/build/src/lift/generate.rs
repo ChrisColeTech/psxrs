@@ -8,6 +8,7 @@ use super::translate::Translation;
 pub struct Generated {
     pub sources: Vec<PathBuf>,
     pub header: Vec<u8>,
+    pub cache_header: Vec<u8>,
     pub chunks: u64,
 }
 
@@ -19,6 +20,7 @@ pub fn write(
     let generated = root.join("generated");
     std::fs::create_dir_all(&generated)?;
     let mut header = translator::runtime_header();
+    let cache_header = header.as_bytes().to_vec();
     header.push_str(&emit_function_declarations(&translation.functions));
     std::fs::write(root.join("psxrs_cpu.h"), header.as_bytes())?;
     let options = EmitOptions {
@@ -62,6 +64,7 @@ pub fn write(
     Ok(Generated {
         sources,
         header: header.into_bytes(),
+        cache_header,
         chunks: chunks.len() as u64,
     })
 }

@@ -44,7 +44,8 @@ typedef struct Cpu {
   uint64_t resume_owner, resume_pc, frame_generation, signal_mask;
   uint32_t unwind_status, control_reserved;
   uint64_t fs_base, boundary_address, boundary_callsite;
-  uint32_t boundary_hit, runtime_reserved;
+  uint32_t boundary_hit, dispatch_kind;
+  uint64_t dispatch_source;
 } Cpu;
 _Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
 _Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
