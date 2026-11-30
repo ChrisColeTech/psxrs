@@ -77,15 +77,26 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
     };
     let update = pointers(i.mnemonic(), bytes);
     let repeat = i.has_rep_prefix() || i.has_repe_prefix() || i.has_repne_prefix();
-    let stop = if i.has_repe_prefix() {
+    let checks_zf = matches!(
+        i.mnemonic(),
+        Mnemonic::Cmpsb
+            | Mnemonic::Cmpsw
+            | Mnemonic::Cmpsd
+            | Mnemonic::Cmpsq
+            | Mnemonic::Scasb
+            | Mnemonic::Scasw
+            | Mnemonic::Scasd
+            | Mnemonic::Scasq
+    );
+    let stop = if checks_zf && i.has_repe_prefix() {
         "if(!(lx_materialize(&F)&LX_ZF))break;"
-    } else if i.has_repne_prefix() {
+    } else if checks_zf && i.has_repne_prefix() {
         "if(lx_materialize(&F)&LX_ZF)break;"
     } else {
         ""
     };
     Ok(Lowered::Code(format!(
-        "{{uint64_t n={count};while(n--){{{body}{update}{stop}}}{}}}",
+        "{{uint64_t n={count};while(n){{n--;{body}{update}{stop}}}{}}}",
         if repeat { "r1=n;" } else { "" }
     )))
 }

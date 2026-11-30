@@ -33,6 +33,22 @@ fn generated_c_uses_locals_width_rules_and_lazy_flags() {
 }
 
 #[test]
+fn repeat_strings_use_count_and_only_compares_consult_zf() {
+    let movs = decode_function("movs", &[0xf3, 0x48, 0xa5, 0xc3], 0x2100, 0x2104).unwrap();
+    let movs = &emit_chunks(&[movs], &EmitOptions::default()).unwrap()[0].c;
+    assert!(movs.contains("while(n){n--;"), "{movs}");
+    assert!(movs.contains("r1=n;"), "{movs}");
+    assert!(!movs.contains("LX_ZF))break"), "{movs}");
+
+    let cmps = decode_function("cmps", &[0xf3, 0x48, 0xa7, 0xc3], 0x2200, 0x2204).unwrap();
+    let cmps = &emit_chunks(&[cmps], &EmitOptions::default()).unwrap()[0].c;
+    assert!(
+        cmps.contains("if(!(lx_materialize(&F)&LX_ZF))break;"),
+        "{cmps}"
+    );
+}
+
+#[test]
 fn jump_table_requires_a_bound_and_reads_exact_targets() {
     let mut image = vec![0u8; 0x120];
     // cmp eax,1; ja ret; jmp qword ptr [rax*8+0x1100]; ret; ret
