@@ -52,8 +52,11 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
     command.current_dir(root).args(FLAGS).arg("runner.c");
     let result = command
         .arg("@objects.rsp")
-        .args(["-Wl,--no-insert-timestamp", "-o"])
-        .arg(&output)
+        .args([
+            "-Wl,--no-insert-timestamp,--disable-dynamicbase,--image-base,0x180000000",
+            "-o",
+        ])
+        .arg("lift-image.exe")
         .output()?;
     if !result.status.success() {
         return Err(LiftError(format!(

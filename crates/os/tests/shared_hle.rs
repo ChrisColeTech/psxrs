@@ -107,6 +107,11 @@ fn both_backends_share_dispatch_state_and_semantic_trace() {
             .zip(&native)
             .all(|(left, right)| left.semantic_eq(right))
     );
+    assert!(
+        lift.iter()
+            .zip(&native)
+            .all(|(left, right)| left.parity_eq(right))
+    );
 }
 
 #[test]

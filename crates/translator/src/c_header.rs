@@ -43,6 +43,9 @@ typedef struct Cpu {
   X87State x87;
   uint64_t resume_owner, resume_pc, frame_generation, signal_mask;
   uint32_t unwind_status, control_reserved;
+  uint64_t fs_base, boundary_address, boundary_callsite;
+  uint32_t boundary_hit, dispatch_kind;
+  uint64_t dispatch_source;
 } Cpu;
 _Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
 _Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
@@ -130,5 +133,6 @@ static inline uint64_t lx_rcr(uint64_t v,uint32_t n,uint32_t w,uint64_t c) {
 static inline void lx_unsupported(Cpu *c,uint64_t a,uint32_t cls) {
   c->rip=a; c->unsupported_address=a; c->unsupported_class=cls; c->halted=1;
 }
+void lx_host_import(Cpu *c,uint32_t index);
 void lx_dispatch(Cpu *c);
 "#;

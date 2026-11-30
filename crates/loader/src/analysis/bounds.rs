@@ -15,6 +15,35 @@ pub fn function_bounds(image: &ElfImage, roots: &BTreeSet<u64>) -> BTreeMap<u64,
         .collect()
 }
 
+pub fn demand_end(image: &ElfImage, root: u64, strong: &BTreeSet<u64>) -> u64 {
+    let enclosing_fde = image
+        .fdes
+        .iter()
+        .filter_map(|fde| fde.start.checked_add(fde.size).map(|end| (fde.start, end)))
+        .filter(|(start, end)| *start <= root && root < *end)
+        .map(|(_, end)| end)
+        .min();
+    let enclosing_symbol = image
+        .dynamic
+        .symbols
+        .iter()
+        .filter(|symbol| symbol.size > 0 && symbol.kind == STT_FUNC && symbol.section != SHN_UNDEF)
+        .filter_map(|symbol| {
+            symbol
+                .value
+                .checked_add(symbol.size)
+                .map(|end| (symbol.value, end))
+        })
+        .filter(|(start, end)| *start <= root && root < *end)
+        .map(|(_, end)| end)
+        .min();
+    enclosing_fde
+        .into_iter()
+        .chain(enclosing_symbol)
+        .min()
+        .unwrap_or_else(|| next_end(image, strong, root))
+}
+
 fn metadata_end(image: &ElfImage, root: u64) -> Option<u64> {
     let fde = image
         .fdes

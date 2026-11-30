@@ -53,6 +53,64 @@ fn add_relocations(image: &ElfImage, data: &[u8], roots: &mut BTreeSet<u64>) {
     }
 }
 
+pub fn legacy_init_roots(image: &ElfImage, data: &[u8]) -> Vec<u64> {
+    let Some(init) = image.dynamic.init_roots.first().copied() else {
+        return Vec::new();
+    };
+    let Some(bytes) = crate::formats::address::executable_bytes(image, data, init) else {
+        return Vec::new();
+    };
+    let mut decoder = iced_x86::Decoder::with_ip(64, bytes, init, iced_x86::DecoderOptions::NONE);
+    let table = decoder
+        .iter()
+        .take(64)
+        .find(|instruction| {
+            instruction.mnemonic() == iced_x86::Mnemonic::Lea
+                && instruction.op0_register() == iced_x86::Register::R14
+                && instruction.is_ip_rel_memory_operand()
+        })
+        .map(|instruction| instruction.ip_rel_memory_address());
+    table.map_or_else(Vec::new, |end| reverse_pointer_table(image, data, end))
+}
+
+fn reverse_pointer_table(image: &ElfImage, data: &[u8], end: u64) -> Vec<u64> {
+    let mut roots = Vec::new();
+    for index in 0..4_096u64 {
+        let Some(address) = end.checked_sub(index * 8) else {
+            break;
+        };
+        let Ok(bytes) = address::virtual_bytes(image, data, address, 8, "legacy init array") else {
+            break;
+        };
+        let mut value = [0; 8];
+        value.copy_from_slice(bytes);
+        let raw = u64::from_le_bytes(value);
+        let target = relocated_pointer(image, address, raw).unwrap_or(raw);
+        if target == u64::MAX {
+            break;
+        }
+        if target != 0 && image.executable_segment(target).is_some() {
+            roots.push(target);
+        }
+    }
+    roots
+}
+
+fn relocated_pointer(image: &ElfImage, address: u64, raw: u64) -> Option<u64> {
+    let relocation = image
+        .dynamic
+        .relocations
+        .iter()
+        .find(|relocation| relocation.offset == address)?;
+    let symbol = image
+        .dynamic
+        .symbols
+        .get(relocation.symbol as usize)
+        .filter(|symbol| symbol.section != SHN_UNDEF)
+        .map_or(0, |symbol| symbol.value);
+    symbol.checked_add_signed(relocation.addend.unwrap_or(raw as i64))
+}
+
 fn executable(image: &ElfImage, roots: BTreeSet<u64>) -> Vec<u64> {
     roots
         .into_iter()

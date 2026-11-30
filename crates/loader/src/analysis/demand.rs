@@ -1,0 +1,27 @@
+const ROOTS: &str = include_str!("../../data/demand_roots.tsv");
+
+pub fn roots(module_sha256: &str) -> Vec<u64> {
+    ROOTS
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| {
+            let mut fields = line.split('\t');
+            let hash = fields.next()?;
+            let address = fields.next()?;
+            (hash == module_sha256)
+                .then(|| u64::from_str_radix(address.trim_start_matches("0x"), 16).ok())
+                .flatten()
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn demand_roots_are_module_hash_qualified() {
+        let roots =
+            super::roots("813af85c34dce1c4a1b2309bca033fa649bb2d0bb569887d8f8ee02d219d68cd");
+        assert_eq!(roots, [0xb4a640, 0xa06f2c]);
+        assert!(super::roots("different-module").is_empty());
+    }
+}

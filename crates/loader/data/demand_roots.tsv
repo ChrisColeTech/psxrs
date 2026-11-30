@@ -1,0 +1,3 @@
+# module_sha256	address	dispatch_source	evidence
+813af85c34dce1c4a1b2309bca033fa649bb2d0bb569887d8f8ee02d219d68cd	0xb4a640	indirect-runtime	554889e541574156: valid decoded function reached before startup imports
+813af85c34dce1c4a1b2309bca033fa649bb2d0bb569887d8f8ee02d219d68cd	0xa06f2c	jump-0xa06f06	c7431400000000c7: valid decoded indexed-dispatch target

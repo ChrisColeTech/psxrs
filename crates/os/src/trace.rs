@@ -38,4 +38,12 @@ impl ImportTrace {
             && self.args == other.args
             && self.result == other.result
     }
+
+    pub fn parity_eq(&self, other: &Self) -> bool {
+        self.sequence == other.sequence
+            && self.module == other.module
+            && self.nid == other.nid
+            && self.name == other.name
+            && self.result == other.result
+    }
 }

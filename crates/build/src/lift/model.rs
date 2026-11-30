@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Unsupported {
     pub module: String,
     pub rip: u64,
@@ -11,10 +11,10 @@ pub struct Unsupported {
     pub count: u64,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Manifest {
     pub schema: u32,
-    pub backend: &'static str,
+    pub backend: String,
     pub title_id: String,
     pub functions: u64,
     pub instructions: u64,
@@ -22,6 +22,8 @@ pub struct Manifest {
     pub conservative_instructions: u64,
     pub excluded_weak_functions: u64,
     pub excluded_weak_instructions: u64,
+    pub demand_functions: u64,
+    pub demand_instructions: u64,
     pub exclusions: Vec<ExclusionManifest>,
     pub proven_jump_table_targets: u64,
     pub proven_only_functions: u64,
@@ -30,6 +32,9 @@ pub struct Manifest {
     pub objects: u64,
     pub modules: Vec<ModuleManifest>,
     pub imports: Vec<ImportManifest>,
+    pub exports: Vec<relinker::ExportManifest>,
+    pub runtime: relinker::RuntimeHooks,
+    pub runtime_modules: Vec<relinker::ModuleManifest>,
     pub unsupported: Vec<Unsupported>,
     pub cache_hits: u64,
     pub cache_misses: u64,
@@ -39,28 +44,33 @@ pub struct Manifest {
     pub elapsed_ms: BTreeMap<String, u128>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ExclusionManifest {
-    pub reason: &'static str,
+    pub reason: String,
     pub functions: u64,
     pub instructions: u64,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ImportManifest {
     pub requester: String,
     pub slot: u64,
     pub nid: String,
     pub library: String,
     pub module: String,
+    pub resolution: relinker::ImportResolution,
+    pub provider: Option<String>,
+    pub symbol_kind: u8,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ModuleManifest {
     pub path: String,
     pub functions: u64,
     pub instructions: u64,
     pub resumable_functions: u64,
+    pub demand_functions: u64,
+    pub demand_instructions: u64,
     pub imports: u64,
     pub sha256: String,
 }
@@ -86,4 +96,22 @@ impl From<loader::Error> for LiftError {
     fn from(error: loader::Error) -> Self {
         Self(error.to_string())
     }
+}
+
+pub fn unsupported_error(values: &[Unsupported]) -> LiftError {
+    let sites: u64 = values.iter().map(|value| value.count).sum();
+    let details = values
+        .iter()
+        .map(|value| {
+            format!(
+                "{} RIP {:#x} {} count={}",
+                value.module, value.rip, value.name, value.count
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    LiftError(format!(
+        "unsupported lift instructions: records={} sites={sites}; {details}",
+        values.len()
+    ))
 }

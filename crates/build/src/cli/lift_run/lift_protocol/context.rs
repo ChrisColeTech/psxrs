@@ -1,0 +1,174 @@
+use std::io::{BufRead, BufReader, Write};
+use std::process::{ChildStdin, ChildStdout};
+use std::sync::{Arc, Mutex};
+
+use os::{Args, RegistryError};
+
+#[derive(Clone)]
+pub(super) struct Channel(Arc<Mutex<Streams>>);
+
+struct Streams {
+    input: ChildStdin,
+    output: BufReader<ChildStdout>,
+}
+
+impl Channel {
+    pub(super) fn new(input: ChildStdin, output: ChildStdout) -> Self {
+        Self(Arc::new(Mutex::new(Streams {
+            input,
+            output: BufReader::new(output),
+        })))
+    }
+
+    pub(super) fn write(&self, line: &str) -> Result<(), String> {
+        let mut stream = self
+            .0
+            .lock()
+            .map_err(|_| "protocol lock poisoned".to_owned())?;
+        writeln!(stream.input, "{line}")
+            .and_then(|_| stream.input.flush())
+            .map_err(|error| error.to_string())
+    }
+
+    pub(super) fn read(&self) -> Result<String, String> {
+        let mut stream = self
+            .0
+            .lock()
+            .map_err(|_| "protocol lock poisoned".to_owned())?;
+        let mut line = String::new();
+        stream
+            .output
+            .read_line(&mut line)
+            .map_err(|error| error.to_string())?;
+        Ok(line.trim_end().to_owned())
+    }
+
+    fn transact(&self, command: &str) -> Result<String, RegistryError> {
+        self.write(command)
+            .map_err(|error| protocol_error("write", error))?;
+        self.read().map_err(|error| protocol_error("read", error))
+    }
+}
+
+pub(super) struct Context {
+    index: usize,
+    caller: u64,
+    integers: [u64; 6],
+    xmm: [u128; 8],
+    stack: [u64; 4],
+    channel: Channel,
+}
+
+impl Context {
+    pub(super) fn parse(line: &str, channel: Channel) -> Result<Self, String> {
+        let values: Vec<_> = line.split_ascii_whitespace().collect();
+        if values.len() != 21 || values.first() != Some(&"CALL") {
+            return Err(format!("malformed lift import context: {line}"));
+        }
+        let index = values[1]
+            .parse::<usize>()
+            .map_err(|error| error.to_string())?;
+        let caller = hex(values[2])?;
+        let mut integers = [0; 6];
+        let mut xmm = [0; 8];
+        let mut stack = [0; 4];
+        for (output, value) in integers.iter_mut().zip(&values[3..9]) {
+            *output = hex(value)?;
+        }
+        for (output, value) in xmm.iter_mut().zip(&values[9..17]) {
+            *output = u128::from_str_radix(value, 16).map_err(|error| error.to_string())?;
+        }
+        for (output, value) in stack.iter_mut().zip(&values[17..21]) {
+            *output = hex(value)?;
+        }
+        Ok(Self {
+            index,
+            caller,
+            integers,
+            xmm,
+            stack,
+            channel,
+        })
+    }
+
+    pub(super) fn index(&self) -> usize {
+        self.index
+    }
+
+    pub(super) fn caller(&self) -> u64 {
+        self.caller
+    }
+}
+
+impl Args for Context {
+    fn integer(&self, index: usize) -> Option<u64> {
+        self.integers.get(index).copied()
+    }
+
+    fn xmm(&self, index: usize) -> Option<u128> {
+        self.xmm.get(index).copied()
+    }
+
+    fn trace_xmm(&self, _index: usize) -> Option<u128> {
+        None
+    }
+
+    fn stack(&self, index: usize) -> Option<u64> {
+        self.stack.get(index).copied()
+    }
+
+    fn read_memory(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
+        let line = self
+            .channel
+            .transact(&format!("READ {address:x} {:x}", bytes.len()))?;
+        decode(&line, bytes)
+    }
+
+    fn write_memory(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
+        let data: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+        let line = self
+            .channel
+            .transact(&format!("WRITE {address:x} {:x} {data}", bytes.len()))?;
+        if line == "OK" {
+            Ok(())
+        } else {
+            Err(protocol_error("write", line))
+        }
+    }
+
+    fn map_memory(
+        &self,
+        hint: u64,
+        size: u64,
+        protection: u32,
+        _flags: u64,
+        _physical: u64,
+        alignment: u64,
+    ) -> Result<u64, RegistryError> {
+        let line = self.channel.transact(&format!(
+            "MAP {hint:x} {size:x} {protection:x} {alignment:x}"
+        ))?;
+        line.strip_prefix("MAPPED ")
+            .ok_or_else(|| protocol_error("map", line.clone()))
+            .and_then(|value| hex(value).map_err(|error| protocol_error("map", error)))
+    }
+}
+
+fn hex(value: &str) -> Result<u64, String> {
+    u64::from_str_radix(value, 16).map_err(|error| error.to_string())
+}
+
+fn decode(value: &str, output: &mut [u8]) -> Result<(), RegistryError> {
+    if value.len() != output.len() * 2 {
+        return Err(protocol_error("read", "wrong byte count"));
+    }
+    for (index, byte) in output.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16)
+            .map_err(|error| protocol_error("read", error.to_string()))?;
+    }
+    Ok(())
+}
+
+fn protocol_error(import: &'static str, detail: impl Into<String>) -> RegistryError {
+    RegistryError::new("lift protocol", import, detail)
+}

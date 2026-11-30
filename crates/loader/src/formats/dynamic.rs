@@ -105,11 +105,29 @@ fn parse_init_roots(image: &mut ElfImage, data: &[u8]) -> Result<(), Error> {
         ));
     }
     let table = crate::formats::address::virtual_bytes(image, data, address, size, "init array")?;
-    for chunk in table.as_chunks::<8>().0 {
-        let root = u64::from_le_bytes(*chunk);
+    for (index, chunk) in table.as_chunks::<8>().0.iter().enumerate() {
+        let slot = address + index as u64 * 8;
+        let raw = u64::from_le_bytes(*chunk);
+        let root = relocated_root(image, slot, raw).unwrap_or(raw);
         if root != 0 {
             image.dynamic.init_roots.push(root);
         }
     }
     Ok(())
+}
+
+fn relocated_root(image: &ElfImage, slot: u64, raw: u64) -> Option<u64> {
+    let relocation = image
+        .dynamic
+        .relocations
+        .iter()
+        .find(|relocation| relocation.offset == slot)?;
+    let symbol = image
+        .dynamic
+        .symbols
+        .get(relocation.symbol as usize)
+        .filter(|symbol| symbol.section != SHN_UNDEF)
+        .map_or(0, |symbol| symbol.value);
+    let addend = relocation.addend.unwrap_or(raw as i64);
+    symbol.checked_add_signed(addend)
 }

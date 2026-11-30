@@ -15,7 +15,13 @@ pub(crate) fn dispatch(
     thread_pointer: u64,
 ) -> Result<(), ()> {
     // SAFETY: both records are live during the vectored exception callback.
-    let (address, registers, rsp) = unsafe {
+    let (address, registers, xmm, rsp) = unsafe {
+        let first = std::ptr::addr_of!((*context).Anonymous.Anonymous.Xmm0);
+        let mut xmm = [0; 8];
+        for (index, value) in xmm.iter_mut().enumerate() {
+            let register = std::ptr::read(first.add(index));
+            *value = register.Low as u128 | ((register.High as u64 as u128) << 64);
+        }
         (
             (*record).ExceptionAddress as u64,
             [
@@ -26,6 +32,7 @@ pub(crate) fn dispatch(
                 (*context).R8,
                 (*context).R9,
             ],
+            xmm,
             (*context).Rsp,
         )
     };
@@ -36,6 +43,7 @@ pub(crate) fn dispatch(
     let stack = unsafe { std::ptr::read((rsp + 8) as *const [u64; 4]) };
     let args = NativeCallArgs {
         registers,
+        xmm,
         stack,
         dynamic,
         thread_pointer,
@@ -49,15 +57,15 @@ pub(crate) fn dispatch(
         caller,
         args: &args,
     });
-    let Value::Integer(value) = result.map_err(|error| {
+    let value = result.map_err(|error| {
         eprintln!("native import trap: {error}");
-    })?
-    else {
-        return Err(());
-    };
+    })?;
     // SAFETY: resumes at the RET following this generated one-byte breakpoint stub.
     unsafe {
-        (*context).Rax = value;
+        match value {
+            Value::Integer(value) => (*context).Rax = value,
+            Value::Float(value) => (*context).Anonymous.Anonymous.Xmm0.Low = value.to_bits(),
+        }
         (*context).Rip = address + 1;
     }
     Ok(())
@@ -65,6 +73,7 @@ pub(crate) fn dispatch(
 
 struct NativeCallArgs {
     registers: [u64; 6],
+    xmm: [u128; 8],
     stack: [u64; 4],
     dynamic: DynamicMappings,
     thread_pointer: u64,
@@ -76,7 +85,11 @@ impl Args for NativeCallArgs {
         self.registers.get(index).copied()
     }
 
-    fn xmm(&self, _index: usize) -> Option<u128> {
+    fn xmm(&self, index: usize) -> Option<u128> {
+        self.xmm.get(index).copied()
+    }
+
+    fn trace_xmm(&self, _index: usize) -> Option<u128> {
         None
     }
 

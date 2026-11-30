@@ -5,7 +5,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::analysis::{bounds, cfg, exceptions, roots};
+use crate::analysis::{bounds, cfg, demand, exceptions, roots};
 use crate::formats::{address, parse};
 use crate::model::{
     Error, LiftFunction, LiftInstruction, LiftModule, LiftProgram, OwnershipCounts,
@@ -18,8 +18,11 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
     let mut ownership = OwnershipCounts::default();
     for file in source.files {
         let image = parse(&file.path, &file.bytes)?;
+        let module_hash = hash(&file.bytes);
         let seeds = roots::discover(&image, &file.bytes);
         let analysis = cfg::analyze(&image, &file.bytes, &seeds)?;
+        let mut demand_seeds = demand::roots(&module_hash);
+        demand_seeds.extend(roots::legacy_init_roots(&image, &file.bytes));
         ownership.conservative_functions += analysis.functions.len() as u64;
         ownership.conservative_instructions += analysis.code_extents.len() as u64;
         let strong_seeds = roots::strong(&image);
@@ -47,6 +50,8 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
             &strong.code_extents,
             &function_bounds,
         )?;
+        let dynamic_functions =
+            super::lift_demand::discover(&image, &file.bytes, demand_seeds, &strong.functions)?;
         let accepted: BTreeSet<u64> = functions
             .iter()
             .flat_map(|function| &function.instructions)
@@ -71,7 +76,7 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
         modules.push(LiftModule {
             path: file.path,
             main: file.is_main,
-            sha256: hash(&file.bytes),
+            sha256: module_hash,
             entry: image.entry,
             functions: functions
                 .into_iter()
@@ -80,6 +85,7 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
                     function
                 })
                 .collect(),
+            dynamic_functions,
             imports,
         });
     }

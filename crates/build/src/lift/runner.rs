@@ -1,0 +1,144 @@
+use std::fmt::Write;
+
+use relinker::{ImportResolution, NativeManifest};
+use translator::DecodedFunction;
+const HOST_BASE: u64 = 0x7fff_0000_0000_0000;
+pub fn function_table(functions: &[DecodedFunction], manifest: &NativeManifest) -> String {
+    let mut starts: Vec<_> = functions.iter().map(|function| function.start).collect();
+    starts.sort_unstable();
+    starts.dedup();
+    let hosts = host_imports(manifest);
+    let mut out = String::from("#include \"psxrs_cpu.h\"\n");
+    for start in &starts {
+        let _ = writeln!(out, "void f_{start:x}(Cpu *c);");
+    }
+    out.push_str("void lx_dynamic_dispatch(Cpu*c);\nvoid lx_dispatch(Cpu*c){switch(c->rip){\n");
+    for start in starts {
+        let _ = writeln!(out, "case 0x{start:x}ull:f_{start:x}(c);return;");
+    }
+    for (index, _) in hosts.iter().enumerate() {
+        let address = HOST_BASE + index as u64;
+        let _ = writeln!(
+            out,
+            "case 0x{address:x}ull:lx_host_import(c,{index});return;"
+        );
+    }
+    out.push_str("default:lx_dynamic_dispatch(c);return;}}\n");
+    out
+}
+pub fn source(manifest: &NativeManifest, entry: u64) -> String {
+    let hosts = host_imports(manifest);
+    let mut out = String::from(super::runner_c::PREFIX);
+    write_modules(&mut out, manifest);
+    write_tls(&mut out, manifest);
+    write_imports(&mut out, manifest, &hosts);
+    write_hosts(&mut out, &hosts);
+    let boundary = manifest.runtime.boundary.as_ref();
+    let address = boundary.map_or(0, |value| value.address);
+    let callsite = boundary.map_or(0, |value| value.callsite);
+    let _ = writeln!(out, "static const uint64_t inits[]={{");
+    for initializer in &manifest.runtime.initializers {
+        let _ = writeln!(out, "0x{initializer:x}ull,");
+    }
+    let _ = writeln!(out, "0}};");
+    let _ = writeln!(
+        out,
+        "int main(void){{Cpu c={{0}};set_root();if(reserve_guest())return 2;if(load_modules())return 3;if(bind_imports())return 4;\
+         if(setup_tls(&c))return 5;if(!commit_guest(LX_STACK,{stack},PAGE_READWRITE))return 6;\
+         c.memory_base=(uint64_t)(uintptr_t)guest_base;c.memory_size=LX_GUEST_SIZE;c.stack_base=LX_STACK;\
+         c.stack_size={stack};c.gpr[4]=c.stack_base+c.stack_size-16;c.mxcsr=0x1f80;\
+         c.boundary_address=0x{address:x}ull;c.boundary_callsite=0x{callsite:x}ull;\
+         for(size_t i=0;inits[i];i++)run_at(&c,inits[i]);uint64_t params=LX_STACK+0x100;\
+         memcpy(guest_base+params,\"eboot.bin\",10);uint64_t argv[4]={{1,params,0,0}};\
+         memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;\
+         c.gpr[6]=LX_SENTINEL;c.rip=0x{entry:x}ull;lx_dispatch(&c);\
+         printf(\"DONE %u %u %llx %llx %llx %u %llx %llx %u\\n\",c.halted,c.boundary_hit,\
+         (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,\
+         (unsigned long long)c.unsupported_address,c.unsupported_class,(unsigned long long)c.rip,\
+         (unsigned long long)c.dispatch_source,c.dispatch_kind);fflush(stdout);\
+         if(c.halted==1&&c.unsupported_address<LX_GUEST_SIZE){{fprintf(stderr,\
+         \"demand target=%llx source=%llx kind=%u caller=%llx bytes=\",\
+         (unsigned long long)c.unsupported_address,(unsigned long long)c.dispatch_source,c.dispatch_kind,\
+         (unsigned long long)lx_load(&c,c.gpr[4],8));for(int i=0;i<16;i++)\
+         fprintf(stderr,\"%02x\",guest_base[c.unsupported_address+i]);fputc('\\n',stderr);}}\
+         VirtualFree(guest_base,0,MEM_RELEASE);return c.boundary_address?(c.boundary_hit?0:1):(c.halted?1:0);}}",
+        stack = manifest.runtime.main_stack_size
+    );
+    out
+}
+fn write_modules(out: &mut String, manifest: &NativeManifest) {
+    out.push_str("static const char*modules[]={");
+    for module in &manifest.modules {
+        let _ = write!(out, "\"{}\",", module.output.replace('\\', "/"));
+    }
+    out.push_str("0};\n");
+}
+fn write_tls(out: &mut String, manifest: &NativeManifest) {
+    out.push_str("static const Tls tls[]={");
+    for tls in manifest
+        .modules
+        .iter()
+        .filter_map(|module| module.tls.as_ref())
+    {
+        let _ = write!(
+            out,
+            "{{{},0x{:x}ull,{}, {},{}, {}}},",
+            tls.module_id,
+            tls.image,
+            tls.file_size,
+            tls.memory_size,
+            tls.alignment,
+            tls.offset_from_tcb
+        );
+    }
+    out.push_str("{0}};\n");
+    out.push_str("static const uint64_t tls_slots[]={");
+    for slot in manifest.modules.iter().filter_map(|module| module.tls_slot) {
+        let _ = write!(out, "0x{slot:x}ull,");
+    }
+    out.push_str("0};\n");
+}
+fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &str)]) {
+    out.push_str("static const Import imports[]={");
+    for import in &manifest.imports {
+        let target = if import.resolution == ImportResolution::BundledGuest {
+            manifest
+                .exports
+                .iter()
+                .find(|export| export.library == import.library && export.nid == import.nid)
+                .map_or(0, |export| export.address)
+        } else if import.symbol_kind == 2 {
+            hosts
+                .iter()
+                .position(|value| *value == (&import.library, &import.nid))
+                .map_or(0, |index| HOST_BASE + index as u64)
+        } else {
+            0
+        };
+        let _ = write!(
+            out,
+            "{{0x{:x}ull,0x{target:x}ull,\"{}\"}},",
+            import.slot, import.nid
+        );
+    }
+    out.push_str("{0}};\n");
+}
+fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
+    out.push_str("static const Host hosts[]={");
+    for (library, nid) in hosts {
+        let _ = write!(out, "{{\"{library}\",\"{nid}\"}},");
+    }
+    out.push_str("{0}};\n");
+}
+fn host_imports(manifest: &NativeManifest) -> Vec<(&str, &str)> {
+    let mut values: Vec<_> = manifest
+        .imports
+        .iter()
+        .filter(|import| import.resolution != ImportResolution::BundledGuest)
+        .filter(|import| import.symbol_kind == 2)
+        .map(|import| (import.library.as_str(), import.nid.as_str()))
+        .collect();
+    values.sort_unstable();
+    values.dedup();
+    values
+}

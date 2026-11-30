@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction};
 
 use super::patches;
-use crate::constants::{MAX_FUNCTIONS, MAX_INSTRUCTIONS};
+use crate::constants::MAX_INSTRUCTIONS;
 use crate::formats::address;
 use crate::model::{Counts, ElfImage, Error, PatchCounts};
 
@@ -16,16 +16,20 @@ pub struct Analysis {
     pub functions: BTreeSet<u64>,
 }
 pub fn analyze(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis, Error> {
-    analyze_with_policy(image, data, seeds, true)
+    analyze_with_policy(image, data, seeds, true, true)
 }
 pub fn analyze_strong(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis, Error> {
-    analyze_with_policy(image, data, seeds, false)
+    analyze_with_policy(image, data, seeds, false, true)
+}
+pub fn analyze_function(image: &ElfImage, data: &[u8], root: u64) -> Result<Analysis, Error> {
+    analyze_with_policy(image, data, &[root], false, false)
 }
 fn analyze_with_policy(
     image: &ElfImage,
     data: &[u8],
     seeds: &[u64],
     conservative_tables: bool,
+    follow_calls: bool,
 ) -> Result<Analysis, Error> {
     let mut functions: BTreeSet<u64> = seeds.iter().copied().collect();
     let mut queued: BTreeSet<u64> = functions.clone();
@@ -72,6 +76,7 @@ fn analyze_with_policy(
                 &mut histories,
                 &history,
                 conservative_tables,
+                follow_calls,
             )?;
             if stop {
                 break;
@@ -109,14 +114,17 @@ fn visit_edges(
     histories: &mut BTreeMap<u64, Vec<Instruction>>,
     history: &[Instruction],
     conservative_tables: bool,
+    follow_calls: bool,
 ) -> Result<bool, Error> {
     match instruction.flow_control() {
         FlowControl::Call => {
             let target = instruction.near_branch_target();
-            add_target(image, target, blocks, queued, histories, &[]);
+            if follow_calls {
+                add_target(image, target, blocks, queued, histories, &[]);
+            }
             if image.executable_segment(target).is_some() {
                 functions.insert(target);
-                check_functions(image, functions.len(), instruction.ip())?;
+                super::cfg_limits::check_functions(image, functions.len(), instruction.ip())?;
             }
             counts.direct_edges += 1;
             Ok(false)
@@ -183,18 +191,5 @@ fn add_target(
             histories.insert(target, history.to_vec());
         }
         blocks.push_back(target);
-    }
-}
-
-fn check_functions(image: &ElfImage, count: usize, at: u64) -> Result<(), Error> {
-    if count > MAX_FUNCTIONS {
-        Err(Error::new(
-            &image.file,
-            at,
-            "function roots",
-            "function limit exceeded",
-        ))
-    } else {
-        Ok(())
     }
 }

@@ -26,6 +26,10 @@ pub trait Args {
     fn xmm(&self, index: usize) -> Option<u128>;
     fn stack(&self, index: usize) -> Option<u64>;
 
+    fn trace_xmm(&self, index: usize) -> Option<u128> {
+        self.xmm(index)
+    }
+
     fn read_memory(&self, _address: u64, _bytes: &mut [u8]) -> Result<(), RegistryError> {
         Err(RegistryError::new(
             "guest memory",
@@ -76,8 +80,10 @@ pub(crate) fn summary(args: &dyn Args, argument_count: usize) -> String {
         args.integer(index)
             .map(|value| format!("i{index}={}", args.describe_integer(index, value)))
     });
-    let vectors =
-        (0..8).filter_map(|index| args.xmm(index).map(|value| format!("x{index}={value:#x}")));
+    let vectors = (0..8).filter_map(|index| {
+        args.trace_xmm(index)
+            .map(|value| format!("x{index}={value:#x}"))
+    });
     let stack = (0..argument_count.saturating_sub(6).min(4)).filter_map(|index| {
         args.stack(index)
             .map(|value| format!("s{index}={value:#x}"))
