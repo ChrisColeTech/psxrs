@@ -1,3 +1,5 @@
+#![allow(clippy::expect_used)]
+
 use translator::{EmitOptions, decode_function, emit_chunks, instruction_support};
 
 fn emitted(bytes: &[u8]) -> String {
