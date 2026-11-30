@@ -42,16 +42,13 @@ pub fn recognize_jump_tables(function: &DecodedFunction) -> Vec<JumpTable> {
     out
 }
 
-/// How far back from the instruction that uses the selector a bounding `cmp` is searched for.
-const BOUND_WINDOW: usize = 6;
-
-/// The entry count proven by a `cmp reg, imm` shortly before instruction `at` (the one that
-/// indexes the table with `index`). The compared register is the selector itself, compared after
-/// its last write, or the source of a `mov selector, source` copy that neither side overwrote in
-/// between (`mov ecx,esi; cmp esi,16; ja ...; movsxd rcx,[rax+rcx*4]`).
+/// The entry count proven by a `cmp reg, imm` on the path into instruction `at` (the one that
+/// indexes the table with `index`; [`crate::table_path`]). The compared register is the selector
+/// itself, compared after its last write, or the source of a `mov selector, source` copy that
+/// neither side overwrote in between (`mov ecx,esi; cmp esi,16; ja ...; movsxd rcx,[rax+rcx*4]`).
 fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Option<usize> {
-    let first = at.saturating_sub(BOUND_WINDOW);
-    let window = &function.instructions[first..at];
+    let path = crate::table_path::path_before(function, at);
+    let window = path.as_slice();
     let selector = index.full_register();
     let copy = window
         .iter()
@@ -72,7 +69,8 @@ fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Opti
             _ => false,
         };
         if proves {
-            return immediate(instruction, 1).map(|value| value as usize + 1);
+            return immediate(instruction, 1)
+                .and_then(|last| usize::try_from(last).ok()?.checked_add(1));
         }
     }
     None

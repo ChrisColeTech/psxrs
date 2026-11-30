@@ -50,3 +50,56 @@ fn a_table_set_up_a_dozen_instructions_before_the_jump_is_proven() {
 fn a_table_beyond_the_history_is_not_guessed() {
     assert!(!arms_decoded(20));
 }
+
+/// The shape of Estival `0x1404601e9`: `cmp rcx,2` (or `cmp ecx,2`), then either
+/// `jbe in_range; ret` (the in-range path is the branch's *taken* edge) or `ja end` (the
+/// fall-through), then `lea rax,[rip+table] / movsxd rcx,[rax+rcx*4] / add rcx,rax / jmp rcx`,
+/// three `nop; ret` arms reached only through the table, and the out-of-range `end: ret`.
+fn bounded_switch_arms_decoded(wide: bool, taken: bool) -> bool {
+    let mut code = if wide {
+        vec![0x48, 0x83, 0xf9, 0x02]
+    } else {
+        vec![0x83, 0xf9, 0x02]
+    };
+    let branch = code.len();
+    if taken {
+        code.extend([0x76, 0x01, 0xc3]);
+    } else {
+        code.extend([0x77, 0x00]);
+    }
+    let lea = code.len();
+    code.extend([0x48, 0x8d, 0x05, 0, 0, 0, 0]);
+    code.extend([0x48, 0x63, 0x0c, 0x88, 0x48, 0x01, 0xc1, 0xff, 0xe1]);
+    let arms: Vec<usize> = (0..3).map(|n| code.len() + n * 2).collect();
+    code.extend([0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3]);
+    if !taken {
+        code[branch + 1] = (code.len() - (branch + 2)) as u8;
+    }
+    code.push(0xc3);
+    while code.len() % 4 != 0 {
+        code.push(0xcc);
+    }
+    let table = code.len();
+    let displacement = (table - (lea + 7)) as i32;
+    code[lea + 3..lea + 7].copy_from_slice(&displacement.to_le_bytes());
+    for arm in &arms {
+        code.extend((*arm as i32 - table as i32).to_le_bytes());
+    }
+    let data = support::elf(0xfe10, &code, false);
+    let image = loader::formats::parse("bounded.elf", &data).expect("parse");
+    let analysis =
+        loader::analysis::cfg::analyze_function(&image, &data, 0x1000).expect("analysis");
+    arms.iter()
+        .all(|arm| analysis.code_extents.contains_key(&(0x1000 + *arm as u64)))
+}
+
+#[test]
+fn a_bound_on_the_taken_edge_proves_the_table() {
+    assert!(bounded_switch_arms_decoded(false, true));
+}
+
+#[test]
+fn a_sixty_four_bit_bound_proves_the_table() {
+    assert!(bounded_switch_arms_decoded(true, false));
+    assert!(bounded_switch_arms_decoded(true, true));
+}

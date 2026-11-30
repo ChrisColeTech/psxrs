@@ -29,3 +29,28 @@ fn initializers_run_in_order_with_zero_arguments() {
     assert!(first < second);
     assert!(source.contains("{c.gpr[7]=0;c.gpr[6]=0;c.gpr[2]=0;run_at(&c,inits[i]);}"));
 }
+
+/// Main's stop is reported before the other guest threads are joined: a thread parked in a host
+/// wait is released only by `lift-run`'s lifecycle stop, which follows `DONE` (session 5:
+/// inFAMOUS's main halted while two threads sat in `scePthreadCondWait`, and the run hung idle
+/// without saying why).
+#[test]
+fn main_reports_done_before_joining_threads() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    let done = source.find("output(\"DONE").expect("DONE line");
+    let join = source.rfind("stop_threads();").expect("stop_threads call");
+    assert!(done < join);
+    assert!(source.contains(
+        "if(WaitForSingleObject(threads[i].handle,0)!=WAIT_OBJECT_0)TerminateThread(threads[i].handle,0);"
+    ));
+}
+
+/// A host fault names the faulting host instruction apart from the address it touched, and says
+/// whether that address lies inside the guest reservation (session 4: `address=` was the
+/// instruction and was read as an escaped write; the target was guest address 0).
+#[test]
+fn host_faults_name_the_instruction_and_the_target() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    assert!(source.contains("instruction=%p access=%llu target=%llx %s=%llx"));
+    assert!(source.contains("guest<LX_GUEST_SIZE?\"guest\":\"outside-guest\""));
+}

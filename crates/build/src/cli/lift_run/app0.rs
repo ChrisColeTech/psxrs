@@ -7,13 +7,12 @@ use std::path::PathBuf;
 use package::SourceKind;
 use package::model::Layout;
 
-use crate::lift::Manifest;
-
-pub(super) fn root(manifest: &Manifest) -> Result<Option<PathBuf>, String> {
-    if manifest.source.is_empty() {
+/// `/app0`'s host folder for the manifest's `source` (empty for a build that recorded none).
+pub(super) fn root(source: &str) -> Result<Option<PathBuf>, String> {
+    if source.is_empty() {
         return Ok(None);
     }
-    let source = PathBuf::from(&manifest.source);
+    let source = PathBuf::from(source);
     let game = package::probe(&source).map_err(|error| error.to_string())?;
     if game.source.kind != SourceKind::Folder {
         return Ok(None);
@@ -23,3 +22,7 @@ pub(super) fn root(manifest: &Manifest) -> Result<Option<PathBuf>, String> {
         Layout::Dumped => source.join("app0"),
     }))
 }
+
+#[cfg(test)]
+#[path = "tests/app0.rs"]
+mod tests;

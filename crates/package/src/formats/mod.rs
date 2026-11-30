@@ -14,5 +14,6 @@ pub mod pfs_blocks;
 pub mod pfs_outer;
 pub mod pfs_tree;
 pub mod pfsc;
+pub mod playgo;
 pub mod selfelf;
 pub mod sfo;

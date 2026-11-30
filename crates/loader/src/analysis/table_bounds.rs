@@ -19,9 +19,7 @@ fn compared(history: &[Instruction], register: Register) -> Option<usize> {
         {
             return None;
         }
-        immediate(instruction, 1)
-            .map(|value| value as usize + 1)
-            .filter(|count| *count <= MAX_JUMP_TABLE_ENTRIES)
+        immediate(instruction, 1).and_then(entries)
     })
 }
 
@@ -38,20 +36,28 @@ fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
         return None;
     }
     let source = mov.op1_register().full_register();
-    let after = &before[copy + 1..];
-    if after.iter().any(|value| writes(value, source)) {
-        return None;
-    }
-    after.iter().rev().find_map(|instruction| {
-        let names = instruction.mnemonic() == Mnemonic::Cmp
-            && instruction.op0_kind() == OpKind::Register
-            && instruction.op0_register().full_register() == source;
-        names
-            .then(|| immediate(instruction, 1))
-            .flatten()
-            .map(|value| value as usize + 1)
-            .filter(|count| *count <= MAX_JUMP_TABLE_ENTRIES)
-    })
+    // The compare on the source proves the copy when the source is not written between the two,
+    // on either side: `cmp r10d,7; ja; mov ecx,r10d; mov r10d,2` (inFAMOUS libSceFios2
+    // `0x14001cd90`) keeps the bounded value in ecx although r10d changes after the copy.
+    before
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(position, instruction)| {
+            let names = instruction.mnemonic() == Mnemonic::Cmp
+                && instruction.op0_kind() == OpKind::Register
+                && instruction.op0_register().full_register() == source;
+            let (low, high) = (position.min(copy), position.max(copy));
+            let kept = || {
+                before
+                    .get(low + 1..high)
+                    .is_some_and(|between| !between.iter().any(|value| writes(value, source)))
+            };
+            (names && kept())
+                .then(|| immediate(instruction, 1))
+                .flatten()
+                .and_then(entries)
+        })
 }
 
 fn writes(instruction: &Instruction, register: Register) -> bool {
@@ -60,13 +66,25 @@ fn writes(instruction: &Instruction, register: Register) -> bool {
         && !matches!(instruction.mnemonic(), Mnemonic::Cmp | Mnemonic::Test)
 }
 
+/// The compared immediate at its comparison width, including a 64-bit `cmp rcx, imm`'s
+/// sign-extended forms (Estival `0x1404601e9`: `cmp rcx,0xf`).
 fn immediate(instruction: &Instruction, operand: u32) -> Option<u64> {
     match instruction.op_kind(operand) {
         OpKind::Immediate8 => Some(instruction.immediate8().into()),
         OpKind::Immediate8to32 => Some(instruction.immediate8to32() as u32 as u64),
         OpKind::Immediate32 => Some(instruction.immediate32().into()),
+        OpKind::Immediate8to64 => Some(instruction.immediate8to64() as u64),
+        OpKind::Immediate32to64 => Some(instruction.immediate32to64() as u64),
         _ => None,
     }
+}
+
+/// Entries proven by a bound `cmp reg, last`: `last + 1`, within the table limit.
+fn entries(last: u64) -> Option<usize> {
+    usize::try_from(last)
+        .ok()?
+        .checked_add(1)
+        .filter(|count| *count <= MAX_JUMP_TABLE_ENTRIES)
 }
 
 #[cfg(test)]
@@ -100,6 +118,15 @@ mod tests {
         let mut code = vec![0x89, 0xf1, 0x83, 0xc6, 0x01, 0x83, 0xfe, 0x10];
         code.extend(LOAD);
         assert_eq!(super::bound(&history(&code), Register::RCX), None);
+    }
+
+    #[test]
+    fn a_source_written_after_its_bounded_copy_still_bounds_the_selector() {
+        // cmp esi,0x10 ; ja +0 ; mov ecx,esi ; mov esi,2 ; movsxd (inFAMOUS 0x14001cd90)
+        let mut code = vec![0x83, 0xfe, 0x10, 0x77, 0x00, 0x89, 0xf1];
+        code.extend([0xbe, 0x02, 0, 0, 0]);
+        code.extend(LOAD);
+        assert_eq!(super::bound(&history(&code), Register::RCX), Some(17));
     }
 
     #[test]

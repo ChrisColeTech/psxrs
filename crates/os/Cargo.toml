@@ -9,4 +9,5 @@ description = "Backend-neutral PlayStation startup services and HLE dispatch"
 workspace = true
 
 [dependencies]
+package = { path = "../package" }
 serde = { version = "1", features = ["derive"] }

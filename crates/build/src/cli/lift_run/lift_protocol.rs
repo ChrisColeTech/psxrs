@@ -12,6 +12,17 @@ use os::{Args, Backend, Call, ImportTrace, RegistryError, Value};
 
 use crate::lift::Manifest;
 
+/// Whether an import's error is the run's stop. A wait released by the lifecycle stop that
+/// follows main's `DONE` is a consequence of that stop, never the stop itself, so it must not
+/// hide main's own halt (session 5: inFAMOUS reported a released `scePthreadCondWait`).
+fn is_fault(error: &RegistryError) -> bool {
+    error.kind != os::LIFECYCLE_STOP
+}
+
+#[cfg(test)]
+#[path = "tests/lift_protocol.rs"]
+mod tests;
+
 pub(super) fn execute(
     root: &Path,
     manifest: &Manifest,
@@ -104,6 +115,7 @@ pub(super) fn execute(
                 );
             }
             if let Err(error) = &result
+                && is_fault(error)
                 && let Ok(mut fault) = worker_fault.lock()
                 && fault.is_none()
             {
