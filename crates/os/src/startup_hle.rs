@@ -16,6 +16,9 @@ pub fn register_startup(
     let sync = crate::startup_sync::register(registry)?;
     crate::startup_cond::register(registry, Arc::clone(&sync))?;
     crate::startup_condattr::register(registry)?;
+    crate::startup_signals::register(registry)?;
+    crate::startup_process::register(registry)?;
+    crate::startup_mmap::register(registry)?;
     crate::startup_sysmodule::register(registry)?;
     crate::startup_common_dialog::register(registry)?;
     crate::startup_system_service::register(registry)?;

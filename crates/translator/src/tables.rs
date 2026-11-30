@@ -45,24 +45,53 @@ pub fn recognize_jump_tables(function: &DecodedFunction) -> Vec<JumpTable> {
 /// How far back from the instruction that uses the selector a bounding `cmp` is searched for.
 const BOUND_WINDOW: usize = 6;
 
-/// The entry count proven by a `cmp selector, imm` shortly before instruction `at` (the one that
-/// indexes the table with `index`), provided nothing in between writes the selector.
+/// The entry count proven by a `cmp reg, imm` shortly before instruction `at` (the one that
+/// indexes the table with `index`). The compared register is the selector itself, compared after
+/// its last write, or the source of a `mov selector, source` copy that neither side overwrote in
+/// between (`mov ecx,esi; cmp esi,16; ja ...; movsxd rcx,[rax+rcx*4]`).
 fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Option<usize> {
     let first = at.saturating_sub(BOUND_WINDOW);
-    for instruction in function.instructions[first..at].iter().rev() {
-        let names_selector = instruction.op0_kind() == OpKind::Register
-            && instruction.op0_register().full_register() == index.full_register();
-        if !names_selector {
+    let window = &function.instructions[first..at];
+    let selector = index.full_register();
+    let copy = window
+        .iter()
+        .rposition(|instruction| writes(instruction, selector));
+    let source = copy.and_then(|position| copied_from(&window[position]));
+    for (position, instruction) in window.iter().enumerate().rev() {
+        if instruction.mnemonic() != Mnemonic::Cmp || instruction.op0_kind() != OpKind::Register {
             continue;
         }
-        if instruction.mnemonic() == Mnemonic::Cmp {
+        let compared = instruction.op0_register().full_register();
+        let proves = match (copy, source) {
+            (None, _) => compared == selector,
+            (Some(at_copy), _) if compared == selector => position > at_copy,
+            (Some(at_copy), Some(from)) if compared == from => {
+                let (low, high) = (position.min(at_copy), position.max(at_copy));
+                !window[low + 1..high].iter().any(|step| writes(step, from))
+            }
+            _ => false,
+        };
+        if proves {
             return immediate(instruction, 1).map(|value| value as usize + 1);
-        }
-        if instruction.mnemonic() != Mnemonic::Test {
-            return None;
         }
     }
     None
+}
+
+/// Whether `instruction` writes the full register `register` (compares and tests do not).
+fn writes(instruction: &iced_x86::Instruction, register: Register) -> bool {
+    instruction.op0_kind() == OpKind::Register
+        && instruction.op0_register().full_register() == register
+        && !matches!(instruction.mnemonic(), Mnemonic::Cmp | Mnemonic::Test)
+}
+
+/// The full source register of a register-to-register `mov` of 32 or 64 bits.
+fn copied_from(instruction: &iced_x86::Instruction) -> Option<Register> {
+    let copies = instruction.mnemonic() == Mnemonic::Mov
+        && instruction.op1_kind() == OpKind::Register
+        && instruction.op0_register().size() >= 4
+        && instruction.op0_register().size() == instruction.op1_register().size();
+    copies.then(|| instruction.op1_register().full_register())
 }
 
 fn recognize_relative(function: &DecodedFunction) -> Vec<JumpTable> {

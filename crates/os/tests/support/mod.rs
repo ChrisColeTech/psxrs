@@ -42,6 +42,19 @@ impl Args for QueryArgs {
         Ok(())
     }
 
+    /// Mappings land at the hint, or at 0x20_0000 without one.
+    fn map_memory(
+        &self,
+        hint: u64,
+        _size: u64,
+        _protection: u32,
+        _flags: u64,
+        _physical: u64,
+        _alignment: u64,
+    ) -> Result<u64, RegistryError> {
+        Ok(if hint == 0 { 0x20_0000 } else { hint })
+    }
+
     /// Queries run as guest thread 1.
     fn guest_call(&self, call: os::GuestCall) -> Result<os::GuestCallResult, RegistryError> {
         match call {
