@@ -42,7 +42,7 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | W-X5I | unresolved import partition and PS4 NID-name foundation | `merged` | docs/waves/X5.md inventory section; full suite/release rerun by lead | GTA 736 across 61 groups; inFAMOUS 404 across 28; zero unknown-library ids; no first-flip claim |
 | W-X5A | startup memory/TLS/libc/sysmodule/sync HLE | `merged` (abfaf0d) | docs/waves/X5.md active-HLE sections; full suite/release rerun by lead | fixed direct-memory corruption; real trace reaches `scePthreadCreate` with validated attrs |
 | W-THREAD | dual-backend guest-thread/callback transport | `merged` (8b19189) | docs/waves/THREAD.md; full suite and real boundary evidence rerun by lead | both backends execute worker entry/self/equal and reach `scePthreadCondWait`; no deadlock |
-| W-X5 | remaining kernel/libc to first flip on both backends | `briefed` | resume at `scePthreadCondWait` | — |
+| W-X5 | remaining kernel/libc to first flip on both backends | `in progress` (3466d16) | docs/waves/X5.md; both backends crossed thread/condwait/clock/NP/language and now the reference-matched system-name query | next boundary: first import past `sceSystemServiceParamGetString` on the real trace |
 | W-X6 | PM4 + first frame | `not started` | — | — |
 | W-X7 | real shaders | `not started` | — | — |
 | W-X8 | audio, pad, movies, saves; harness | `not started` | — | — |
