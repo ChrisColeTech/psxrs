@@ -42,8 +42,9 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | W-X5I | unresolved import partition and PS4 NID-name foundation | `merged` | docs/waves/X5.md inventory section; full suite/release rerun by lead | GTA 736 across 61 groups; inFAMOUS 404 across 28; zero unknown-library ids; no first-flip claim |
 | W-X5A | startup memory/TLS/libc/sysmodule/sync HLE | `merged` (abfaf0d) | docs/waves/X5.md active-HLE sections; full suite/release rerun by lead | fixed direct-memory corruption; real trace reaches `scePthreadCreate` with validated attrs |
 | W-THREAD | dual-backend guest-thread/callback transport | `merged` (8b19189) | docs/waves/THREAD.md; full suite and real boundary evidence rerun by lead | both backends execute worker entry/self/equal and reach `scePthreadCondWait`; no deadlock |
-| W-X5 | remaining kernel/libc to first flip on both backends | `in progress` (3df34db) | docs/waves/X5.md; teardown fix proven on both backends; 7-for-7 import parity past the string query (UserService, CommonDialog, NetCtl, Inet, SaveData), all reference-matched with provenance | sources (owner, 2026-11-30): the games in `P:\Games\PS4\DUMPS`, no single title with special status, traces tracked per title against a shared HLE; last measured runs (inFAMOUS, pre-reorg) recorded native boundary `libSceSaveData:ZkZhskCPXFw sceSaveDataInitialize` caller `0x5958bf` and a lift TLS/dlopen cycle after import 7; inFAMOUS folder now at `P:\Games\PS4\RECOMPS\inFAMOUS-Second-Son\CUSA00223` is historical evidence only |
-| W-X6 | PM4 + first frame | `not started` | — | — |
+| W-X5 | kernel/libc/startup HLE substrate | `merged` (520f507) | docs/waves/X5.md; condition waits, clock/NP/system-service/user-service/dialog/net/savedata HLE, teardown fix, 7-for-7 real-trace parity, provenance tables; sources now the games in `P:\Games\PS4\DUMPS` (owner, 2026-11-30, no special title) | first flip re-scoped to W-X6; the inFAMOUS folder at `P:\Games\PS4\RECOMPS\inFAMOUS-Second-Son\CUSA00223` is historical evidence only |
+| W-BRINGUP | DUMPS per-title bring-up (run-time enumeration, census or named fail-loud reason per title, per-title real-trace boundaries) | `not started` | — | — |
+| W-X6 | VideoOut HLE and PM4 executor to the first real flip | `not started` | — | — |
 | W-X7 | real shaders | `not started` | — | — |
 | W-X8 | audio, pad, movies, saves; harness | `not started` | — | — |
 | W-X9 | gameplay | `not started` | — | — |
@@ -62,6 +63,7 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | closed by W-X4-NATIVE; evidence in docs/waves/X4-NATIVE.md |
 | G9 | owner correction, 2026-11-29 | Lead breach: first G1/G2 brief gave an agent ledger ownership and accepted no report | logged; ledger remains lead-owned; branch remains pending report |
 | G10 | X5 real trace | lift had one synchronous import channel and could not service spawned-thread callbacks | closed by W-THREAD |
+| G12 | X5 lift trace | lift main loops a libc TLS/dlopen cycle (sixteen `__tls_get_addr` at caller `0x1402189c8` returning the same block under mutex lock/unlock cycles) and issues no further import, while native passes the region; evidence in docs/waves/X5.md | open; carrier: W-BRINGUP |
 
 ## Audit 2026-11-29: discrepancies and gaps
 
