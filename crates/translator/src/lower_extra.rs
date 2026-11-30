@@ -26,6 +26,7 @@ pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
         | Mnemonic::Prefetcht0
         | Mnemonic::Mfence
         | Mnemonic::Lfence
+        | Mnemonic::Sfence
         | Mnemonic::Clc
         | Mnemonic::Stc
         | Mnemonic::Cmc

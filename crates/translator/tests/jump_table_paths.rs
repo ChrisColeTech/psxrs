@@ -30,14 +30,23 @@ fn zero_extended(narrow: bool) -> (translator::DecodedFunction, Vec<u64>) {
 
 /// Appends `lea rax,[rip+table] / movsxd rcx,[rax+rcx*4] / add rcx,rax / jmp rcx` and three
 /// `nop; ret` arms to `code`, lays the relative table after them and decodes the function.
-fn assemble(mut code: Vec<Vec<u8>>) -> (translator::DecodedFunction, Vec<u64>) {
-    let lea = code.len();
-    code.push(vec![0x48, 0x8d, 0x05, 0, 0, 0, 0]);
-    code.extend([
+fn assemble(code: Vec<Vec<u8>>) -> (translator::DecodedFunction, Vec<u64>) {
+    let tail = [
+        vec![0x48, 0x8d, 0x05, 0, 0, 0, 0],
         vec![0x48, 0x63, 0x0c, 0x88],
         vec![0x48, 0x01, 0xc1],
         vec![0xff, 0xe1],
-    ]);
+    ];
+    assemble_tail(code, tail)
+}
+
+/// `assemble` with its own `lea` (displacement zero; patched), load, add and jump.
+fn assemble_tail(
+    mut code: Vec<Vec<u8>>,
+    tail: [Vec<u8>; 4],
+) -> (translator::DecodedFunction, Vec<u64>) {
+    let lea = code.len();
+    code.extend(tail);
     let first_arm = code.len();
     code.extend([
         vec![0x90],
@@ -94,6 +103,30 @@ fn a_zero_extending_copy_of_the_compared_register_is_bounded() {
     assert_eq!(tables[0].targets, arms);
     let (narrow, _) = zero_extended(true);
     assert!(recognize_jump_tables(&narrow).is_empty());
+}
+
+/// libc memcpy's shape (Peach Beach Splash `0x14154c0d5`): `cmp rdx,2; ja +0; lea rcx,[table];
+/// movsxd rdx,[rcx+rdx*4]; add rcx,rdx; jmp rcx`: the jump register holds the table base.
+#[test]
+fn a_table_added_to_its_base_register_is_recognized() {
+    let tail = [
+        vec![0x48, 0x8d, 0x0d, 0, 0, 0, 0],
+        vec![0x48, 0x63, 0x14, 0x91],
+        vec![0x48, 0x01, 0xd1],
+        vec![0xff, 0xe1],
+    ];
+    let code = vec![vec![0x48, 0x83, 0xfa, 0x02], vec![0x77, 0x00]];
+    let (function, arms) = assemble_tail(code, tail.clone());
+    let tables = recognize_jump_tables(&function);
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].targets, arms);
+    // memcpy's own test is "below": `cmp rdx,3; jae` proves three entries, not four (a fourth
+    // would read past the table).
+    let code = vec![vec![0x48, 0x83, 0xfa, 0x03], vec![0x73, 0x00]];
+    let (function, arms) = assemble_tail(code, tail);
+    let tables = recognize_jump_tables(&function);
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].targets, arms);
 }
 
 /// A write to the selector after the bound, on the path, proves nothing.

@@ -12,6 +12,14 @@ pub struct Segment {
 }
 
 impl Segment {
+    /// Whether the console maps the segment: `PT_LOAD` or `PT_SCE_RELRO`.
+    pub fn loaded(self) -> bool {
+        matches!(
+            self.kind,
+            crate::constants::PT_LOAD | crate::constants::PT_SCE_RELRO
+        )
+    }
+
     pub fn executable(self) -> bool {
         self.kind == crate::constants::PT_LOAD && self.flags & crate::constants::PF_X != 0
     }

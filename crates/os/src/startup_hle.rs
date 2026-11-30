@@ -19,6 +19,7 @@ pub fn register_startup(
     crate::startup_signals::register(registry)?;
     crate::startup_process::register(registry)?;
     crate::startup_heap_api::register(registry)?;
+    crate::startup_heap_trace::register(registry)?;
     crate::startup_mmap::register(registry)?;
     crate::startup_mmap::register_msync(registry)?;
     crate::startup_sysmodule::register(registry)?;

@@ -18,6 +18,7 @@ mod startup_file_io;
 mod startup_files;
 mod startup_flexible;
 mod startup_heap_api;
+mod startup_heap_trace;
 mod startup_hle;
 mod startup_libc;
 mod startup_memory;

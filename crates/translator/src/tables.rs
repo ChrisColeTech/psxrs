@@ -72,8 +72,17 @@ fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Opti
             _ => false,
         };
         if proves {
-            return immediate(instruction, 1)
-                .and_then(|last| usize::try_from(last).ok()?.checked_add(1));
+            let value = usize::try_from(immediate(instruction, 1)?).ok()?;
+            // "below" (`jae out` / `jb in`) proves `value` entries; "at most" proves one more.
+            let below = window[position + 1..]
+                .iter()
+                .find(|step| step.flow_control() == iced_x86::FlowControl::ConditionalBranch)
+                .is_some_and(|branch| matches!(branch.mnemonic(), Mnemonic::Jae | Mnemonic::Jb));
+            return if below {
+                Some(value)
+            } else {
+                value.checked_add(1)
+            };
         }
     }
     None
@@ -126,11 +135,17 @@ fn recognize_relative(function: &DecodedFunction) -> Vec<JumpTable> {
                 if instruction.op0_kind() == OpKind::Register
                     && instruction.op1_kind() == OpKind::Register =>
             {
+                // `add loaded, base` or `add base, loaded` (libc memcpy at Peach Beach Splash
+                // `0x14154c0e2`: `movsxd rdx,[rcx+rdx*4]; add rcx,rdx; jmp rcx`).
                 let target = instruction.op0_register();
-                if let Some((table, selector, base, load)) = loads.get(&target)
-                    && instruction.op1_register() == *base
-                {
-                    ready.insert(target, (*table, *selector, *load));
+                let other = instruction.op1_register();
+                let entry = match (loads.get(&target), loads.get(&other)) {
+                    (Some(load), _) if load.2 == other => Some(*load),
+                    (_, Some(load)) if load.2 == target => Some(*load),
+                    _ => None,
+                };
+                if let Some((table, selector, _, load)) = entry {
+                    ready.insert(target, (table, selector, load));
                 }
             }
             Mnemonic::Jmp if instruction.op0_kind() == OpKind::Register => {

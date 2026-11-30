@@ -3,7 +3,7 @@
 //! (`mov ecx,esi; cmp esi,N; ja ...; movsxd rcx,[rax+rcx*4]`) when that register is not written
 //! after the copy. `history` ends at the instruction that indexes the table.
 
-use iced_x86::{Instruction, Mnemonic, OpKind, Register};
+use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 
 use crate::constants::MAX_JUMP_TABLE_ENTRIES;
 
@@ -12,15 +12,20 @@ pub fn bound(history: &[Instruction], selector: Register) -> Option<usize> {
 }
 
 fn compared(history: &[Instruction], register: Register) -> Option<usize> {
-    history.iter().rev().skip(1).find_map(|instruction| {
-        if instruction.mnemonic() != Mnemonic::Cmp
-            || instruction.op0_kind() != OpKind::Register
-            || instruction.op0_register().full_register() != register
-        {
-            return None;
-        }
-        immediate(instruction, 1).and_then(entries)
-    })
+    let (_, before) = history.split_last()?;
+    before
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(position, instruction)| {
+            if instruction.mnemonic() != Mnemonic::Cmp
+                || instruction.op0_kind() != OpKind::Register
+                || instruction.op0_register().full_register() != register
+            {
+                return None;
+            }
+            immediate(instruction, 1).and_then(|value| entries(before, position, value))
+        })
 }
 
 fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
@@ -61,7 +66,7 @@ fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
             (names && kept())
                 .then(|| immediate(instruction, 1))
                 .flatten()
-                .and_then(entries)
+                .and_then(|value| entries(before, position, value))
         })
 }
 
@@ -86,12 +91,19 @@ fn immediate(instruction: &Instruction, operand: u32) -> Option<u64> {
     }
 }
 
-/// Entries proven by a bound `cmp reg, last`: `last + 1`, within the table limit.
-fn entries(last: u64) -> Option<usize> {
-    usize::try_from(last)
-        .ok()?
-        .checked_add(1)
-        .filter(|count| *count <= MAX_JUMP_TABLE_ENTRIES)
+/// Entries proven by `cmp reg, value` at `path[position]`, read from the first conditional
+/// branch after it: `value` when the range test is "below" (`jae out` / `jb in`: libc memcpy at
+/// Peach Beach Splash `0x14154c0d5`, `cmp rdx,0x11; jae`), otherwise `value + 1` ("at most",
+/// `ja`/`jbe`); within the table limit.
+fn entries(path: &[Instruction], position: usize, value: u64) -> Option<usize> {
+    let below = path
+        .get(position + 1..)?
+        .iter()
+        .find(|instruction| instruction.flow_control() == FlowControl::ConditionalBranch)
+        .is_some_and(|branch| matches!(branch.mnemonic(), Mnemonic::Jae | Mnemonic::Jb));
+    let value = usize::try_from(value).ok()?;
+    let count = if below { value } else { value.checked_add(1)? };
+    (count > 0 && count <= MAX_JUMP_TABLE_ENTRIES).then_some(count)
 }
 
 #[cfg(test)]
@@ -142,6 +154,17 @@ mod tests {
         let mut code = vec![0x66, 0x83, 0xfb, 0x25, 0x77, 0x00, 0x0f, 0xb7, 0xcb];
         code.extend(LOAD);
         assert_eq!(super::bound(&history(&code), Register::RCX), Some(0x26));
+    }
+
+    #[test]
+    fn a_below_test_bounds_one_entry_fewer() {
+        // cmp rcx,0x11 ; jae +0 ; movsxd  /  cmp rcx,0x11 ; ja +0 ; movsxd
+        let mut below = vec![0x48, 0x83, 0xf9, 0x11, 0x73, 0x00];
+        below.extend(LOAD);
+        assert_eq!(super::bound(&history(&below), Register::RCX), Some(0x11));
+        let mut at_most = vec![0x48, 0x83, 0xf9, 0x11, 0x77, 0x00];
+        at_most.extend(LOAD);
+        assert_eq!(super::bound(&history(&at_most), Register::RCX), Some(0x12));
     }
 
     #[test]

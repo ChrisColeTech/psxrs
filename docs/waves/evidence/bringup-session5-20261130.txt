@@ -1,0 +1,43 @@
+W-BRINGUP session 5 (base 4e45bae), 2026-11-30, host: Windows 10 Pro 19045, Core Ultra 9 285K,
+128 GB, builds Below Normal with affinity 0xFFFF (16 cores), one heavy job at a time.
+
+Commands (from D:\Projects\psxrs-bringup):
+  build:  target\release\psxrs-build.exe build "<source>" --backend lift --outdir target\bringup-lift-<id>
+  run:    PSXRS_X5_CONTINUE=1 PSXRS_X5_IMPORT_TRACE=1 target\release\psxrs-build.exe lift-run
+          target\bringup-lift-<id>   (bounded by a scratch watchdog; ends by itself now)
+
+Senran Kagura Estival Versus (CUSA03235), P:\Games\PS4\DUMPS\...\CUSA03235
+  before (4e45bae build, 4e45bae HLE): 3,223 imports; sceKernelAllocateDirectMemory(0,
+    0x120000000, 0x6c000, ...) = 0x80020016; then "lift host exception code=c0000005
+    address=000000018438E361 access=1 guest=0 ... rip=1403b2450 source=1403b839e kind=4"
+    address = host instruction in f_1403b2390 (lift-image.exe ImageBase 0x180000000, size
+    0x9f31000); guest = target - guest_base = 0: a guest null write, not an escape.
+  after the direct-memory fix (HLE only): 6,333 trace lines; DONE 1 0 0 0 14046023b 6 14046023b
+    140460239 3 (switch on a jbe taken edge, cmp rcx,0xf)
+  rebuild after the jump-table fixes: chunks 78, cache misses 78, compile 387,509 ms, total
+    417,043 ms; proven jump-table targets 6,188 -> 10,143; instructions 1,625,043 -> 1,700,287;
+    proven-only instructions 46,662 -> 121,906; demand 17,272 / 125,749 (unchanged);
+    output sha256 d1f4b8a1d830bd85d800c0ef8d1c8218fab358dae4a663cb578dad76e7d53028
+  run: 3,234 imports; "lift guest stopped at Unimplemented
+    libSceVideoOut:Up36PTk687E:sceVideoOutOpen"   -> GPU boundary
+
+inFAMOUS Second Son (CUSA00223), P:\Games\PS4\RECOMPS\... (historical evidence)
+  4e45bae: stops at scePlayGoInitialize (1,216 imports, session-3 record)
+  + PlayGo: 1,385 imports, then idle (lift-image 0.61 CPU-s over 20 s, no import in flight on
+    main; threads 2-3 in scePthreadCondWait); cause: stop_threads() joined guest threads before
+    DONE; after the teardown fix the hidden halt shows: kind-4 dispatch 0x14001cdba -> 0x14001ce15
+  + copied-bound fix: 1,616 imports, idle again (0.4375 CPU-s flat over 30 s, six threads in
+    scePthreadCondWait, main with no import in flight): transport slot id%256 deadlock
+  + slot fix: 1,630 imports; DONE 1 0 0 0 14000fba2 6 14000fba2 14000f60b 3 (movzx copy)
+  + movzx/width fix (7 chunks recompiled, 96 cache hits): 1,658 imports; stops at
+    Unimplemented libSceDiscMap:lbQKqsERhtE
+  + DiscMap: 2,709 imports; stops at Unimplemented libScePosix:dQHWEsJtoE4
+  + libScePosix aliases: 2,988 imports; "lift guest stopped at Unimplemented
+    libSceVideoOut:Up36PTk687E:sceVideoOutOpen"   -> GPU boundary
+
+PlayGo files (opt-in PSXRS_DUMP_PS4_PLAYGO=P:\Games\PS4\DUMPS, package playgo_tests):
+  real_files_parse ok (the four folder titles' sce_sys/playgo-chunk.dat; Estival 848 bytes,
+  10 chunks, 2 mchunks)
+
+Gate at d793333 and 91649f8: cargo fmt --all --check 0; cargo clippy --workspace --all-targets
+-- -D warnings 0; cargo test --workspace 0 (363, then 370 passed).

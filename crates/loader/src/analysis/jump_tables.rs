@@ -92,13 +92,22 @@ fn relative(
     else {
         return;
     };
-    let base = add.op1_register();
-    let Some(at) = history.iter().rposition(|value| {
-        value.mnemonic() == Mnemonic::Movsxd
-            && value.op0_register() == target
-            && value.memory_base() == base
-            && value.memory_index_scale() == 4
-    }) else {
+    // `add loaded, base` (the jump register holds the loaded offset) or `add base, loaded` (it
+    // holds the table base: libc memcpy at Peach Beach Splash `0x14154c0e2`,
+    // `movsxd rdx,[rcx+rdx*4]; add rcx,rdx; jmp rcx`).
+    let other = add.op1_register();
+    let loads = |loaded: Register, base: Register| {
+        history.iter().rposition(|value| {
+            value.mnemonic() == Mnemonic::Movsxd
+                && value.op0_register() == loaded
+                && value.memory_base() == base
+                && value.memory_index_scale() == 4
+        })
+    };
+    let Some((at, base)) = loads(target, other)
+        .map(|at| (at, other))
+        .or_else(|| loads(other, target).map(|at| (at, target)))
+    else {
         return;
     };
     let load = &history[at];
