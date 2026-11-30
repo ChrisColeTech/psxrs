@@ -300,7 +300,7 @@ reports zero mappings, threads, TLS slots, and VEH handlers retained. Full evide
 | G3 736 unresolved NIDs | W-X5 entry work (census partition first, at any time) | blocks real-title execution | L | 2 create + 8 update | open |
 | G4 Web execution unproven | W-L4 (on request) | hygiene; blocks W-L4 once requested | M | 1 create + 4 update | open |
 | G5 physical Sony pad delivery | W-X8 | quality | S | 1 create + 4 update | open |
-| G6 evidence artifacts | one-off convention + next natural reruns | hygiene | S | 1 create + 5 update | open |
+| G6 evidence artifacts | convention landed; next natural reruns close historical rows | hygiene | S | evidence README + per-run summaries | in progress |
 | G7 X4-LIFT unsupported/code ownership | W-X4-LIFT | blocks lift real build | L | loader/translator/build/tests | closed |
 | G8 X4-NATIVE imports/startup metadata | W-X4-NATIVE | blocks native real run | L | os/relinker/runtime_native/tests | closed |
 

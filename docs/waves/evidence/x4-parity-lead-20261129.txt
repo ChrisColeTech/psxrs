@@ -1,0 +1,19 @@
+wave: W-X4 final parity
+date: 2026-11-29
+host: Windows x86-64, Core Ultra 9 285K
+source: inFAMOUS Second Son CUSA00223 folder (owner dump; no game bytes stored)
+commands: release build --backend lift/native; lift-run; native-run with isolated app0/run roots
+lift: 45,194 base strong functions + 53 demand functions; 2,334,215 + 1,272 instructions
+lift objects: 708 hits, 0 misses (lead cached run)
+lift image: 227,031,552 bytes
+lift image sha256: 455cc48e43b76593a4d4180cf612c14920f6be7048e96999ff77bf14b270fe31
+native patches/imports: 3,849 / 1,012
+boundary: callsite 0x93908a -> user main 0x63b9c0
+lift calls: 663
+native calls: 663
+normalized differences: 0
+lead normalized sha256 (PowerShell projection): bebe66f7886f43a282f674542018d26a96c6ab5a786e378e36af34ea7f1e955d
+wave semantic sha256 (tool projection): 349dce8f7456cd050c2d774533560be1d014aacdcfeba680a8dd08426322728a
+lift metrics: status 0, leaked mappings/handlers/TLS 0/0/0
+native metrics: status 0, mappings 3, threads 1, faults 0, leaked mappings/handlers/TLS 0/0/0
+verdict: PASS; both backends reached the same deliberate boundary with semantically equal calls/results
