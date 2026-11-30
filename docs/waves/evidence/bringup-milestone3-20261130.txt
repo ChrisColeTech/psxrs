@@ -1,0 +1,26 @@
+W-BRINGUP milestone 3 - 2026-11-30, branch wave-bringup
+host: Core Ultra 9 285K, 128 GB; capped builds (W-BP scheduler, Below Normal) and capped runs
+
+diagnosis of the libc 0x55880 access violation (Estival CUSA03235, lift):
+  PSXRS_LIFT_INSTRUCTION_TRACE=142054360: rsp 0x3001fe6a0 before the call at 0x544f6 to
+    0x53f50, 0x3001fe650 after it (0x50 low); the epilogue at 0x544f1 then pops from the wrong slot
+  PSXRS_LIFT_INSTRUCTION_TRACE=142053f50: rsp drops 8 after each call into an import PLT stub
+    (0x53f73 sigfillset, 0x53f84 sigprocmask, 0x53f95 mutex lock, ...): 0x660 -> 0x610
+  cause: lx_host_import (runner_transport_c.rs) never popped the caller's return address
+  fix: rsp = rsp + 8, rip = return address after the import returns
+
+after the fix:
+  Estival: relink 20 s (74 cache hits); run stops at Unimplemented libkernel:f7KBOafysXo
+           (sceKernelGetModuleInfoFromAddr); mmap now called once (the second call came from the
+           corrupted stack)
+  inFAMOUS (historical): build 298 s, strong 45194 / 2334215 (unchanged), output 230706176 B;
+           run to boundary main-after-runtime-init 0x63b9c0 callsite 0x93908a, 663 calls, zero leaks
+           (X4 parity unchanged); with PSXRS_X5_CONTINUE=1: 889 imports, idle, threads 2-3 in
+           scePthreadCondWait, no busy __tls_get_addr loop (G12 symptom not seen)
+  census (psxrs-build census, inFAMOUS): 61651 functions / 2525652 instructions (unchanged)
+
+opt-in real-dump tests:
+  PSXRS_L2_CENSUS=1 cargo test -p translator --release --test census_gate: pass (paths updated);
+    gta 5240155 implemented / 2708 named unsupported (unchanged)
+  PSXRS_DUMP_PS4_FOLDER=<inFAMOUS> cargo test -p loader --release: pass
+gate: fmt --check, workspace clippy -D warnings, cargo test (306 passed), release build
