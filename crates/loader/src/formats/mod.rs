@@ -6,6 +6,7 @@ mod eh_cie;
 mod eh_fde;
 pub mod eh_frame;
 mod eh_pointer;
+pub mod eh_ranges;
 pub mod elf;
 pub mod hash;
 mod identifiers;

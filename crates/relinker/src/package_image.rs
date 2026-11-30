@@ -2,6 +2,7 @@ use sha2::{Digest, Sha256};
 
 use crate::constants::{DEFAULT_MAIN_STACK_SIZE, IMAGE_BASE, MANIFEST_SCHEMA};
 use crate::layout::{self, LaidOutModule};
+use crate::startup_manifest::dynamic_address;
 use crate::{
     ModuleManifest, NativeManifest, RelinkError, RelinkInput, RuntimeHooks, SegmentManifest,
     imports, pe, relocation, rewrite,
@@ -83,16 +84,9 @@ fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePac
                 tls.module_id = index as u64 + 1;
                 tls
             }),
-            initializer: crate::startup_manifest::dynamic_address(
-                source,
-                module,
-                loader::constants::DT_INIT,
-            ),
-            finalizer: crate::startup_manifest::dynamic_address(
-                source,
-                module,
-                loader::constants::DT_FINI,
-            ),
+            initializer: dynamic_address(source, module, loader::constants::DT_INIT),
+            finalizer: dynamic_address(source, module, loader::constants::DT_FINI),
+            eh_frame: crate::startup_manifest::eh_frame(source, module)?,
             output: name.clone(),
             sha256: hash(&bytes),
             segments: module

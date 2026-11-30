@@ -40,7 +40,5 @@ void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_f
  for(int i=0;i<8;i++){uint64_t lo=0,hi=0;memcpy(&lo,c->ymm[i].bytes,8);memcpy(&hi,c->ymm[i].bytes+8,8);n+=snprintf(command+n,sizeof(command)-n," %llx%016llx",(unsigned long long)hi,(unsigned long long)lo);}
  for(int i=0;i<4;i++)n+=snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)lx_load(c,rsp+8+i*8,8));snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)c->fs_base);
  if(transact(current_thread_id(),command,response)||!strncmp(response,"ERROR",5)){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}char kind;unsigned long long value;if(sscanf(response,"RETURN %c %llx",&kind,&value)!=2){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
- if(kind=='I')c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);
- /* The import returns like any guest function: pop the return address its caller pushed. */
- c->gpr[4]=rsp+8;c->rip=caller;}
+ if(kind=='I')c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);}
 "#;

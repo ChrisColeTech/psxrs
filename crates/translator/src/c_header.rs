@@ -113,6 +113,10 @@ static inline uint64_t lx_load(Cpu *c, uint64_t a, uint32_t n) {
 static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
   if (lx_range(c,a,n)) memcpy((void*)(uintptr_t)(c->memory_base+a),&v,n);
 }
+/* A host import returns like a guest function: pop the return address its caller pushed. */
+static inline void lx_import_return(Cpu *c) {
+  uint64_t rsp=c->gpr[4]; c->rip=lx_load(c,rsp,8); c->gpr[4]=rsp+8;
+}
 static inline uint64_t lx_sx(uint64_t v, uint32_t w) {
   uint64_t m=lx_mask(w), s=1ull<<(w-1); v&=m; return (v^s)-s;
 }

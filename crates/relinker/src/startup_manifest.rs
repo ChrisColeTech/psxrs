@@ -125,6 +125,23 @@ pub(crate) fn align_tls(value: u64, alignment: u64) -> Result<u64, RelinkError> 
         .ok_or_else(|| RelinkError::new("TLS", value, "layout", "overflow"))
 }
 
+/// The module's unwind header and records, relocated to where the module is mapped.
+pub(crate) fn eh_frame(
+    source: &crate::ModuleInput,
+    output: &LaidOutModule,
+) -> Result<Option<crate::EhManifest>, RelinkError> {
+    let Some(ranges) = loader::formats::eh_ranges::ranges(&source.image, &source.bytes)? else {
+        return Ok(None);
+    };
+    let bias = output.base.wrapping_sub(output.original_base);
+    Ok(Some(crate::EhManifest {
+        header_address: ranges.header_address.wrapping_add(bias),
+        header_size: ranges.header_size,
+        frame_address: ranges.frame_address.wrapping_add(bias),
+        frame_size: ranges.frame_size,
+    }))
+}
+
 pub(crate) fn dynamic_address(
     source: &crate::ModuleInput,
     output: &LaidOutModule,
