@@ -93,15 +93,17 @@ pub fn stop_text(success: bool, output: &str) -> String {
         .rev()
         .find_map(|line| line.trim_end().strip_prefix(play::ERROR_PREFIX))
         .unwrap_or("lift-run exited without a reason");
-    let stop = match reason.strip_prefix(play::STOPPED_AT) {
-        Some(at) if at.starts_with(play::UNIMPLEMENTED) && at.ends_with(play::GPU_BOUNDARY) => {
-            play::STOP_GPU.to_owned()
-        }
-        Some(at) if at.starts_with(play::UNIMPLEMENTED) => {
-            let name = at.rsplit(':').next().unwrap_or(at);
-            fill(play::STOP_UNIMPLEMENTED, name)
-        }
-        _ => fill(play::STOP_OTHER, reason),
+    // `Unimplemented <library>:<nid>:<name>[: <detail>]` names the function the run stopped at
+    let unimplemented = reason
+        .strip_prefix(play::STOPPED_AT)
+        .and_then(|at| at.strip_prefix(play::UNIMPLEMENTED))
+        .and_then(|at| at.split(':').nth(2))
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    let stop = match unimplemented {
+        Some(play::GPU_BOUNDARY) => play::STOP_GPU.to_owned(),
+        Some(name) => fill(play::STOP_UNIMPLEMENTED, name),
+        None => fill(play::STOP_OTHER, reason),
     };
     format!("{stop} {}", play::DETAILS)
 }

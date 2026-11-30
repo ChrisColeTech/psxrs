@@ -2,9 +2,14 @@ use super::stop_text;
 
 #[test]
 fn the_gpu_boundary_is_said_as_the_run_state_not_a_crash() {
+    // lift-run's line as a real run printed it (Burst Re:Newal through the launcher, X10)
     let output = "lift import: ...\npsxrs-build: lift guest stopped at Unimplemented \
-                  libSceVideoOut:Up36PTk687E:sceVideoOutOpen\n";
+                  libSceVideoOut:Up36PTk687E:sceVideoOutOpen: no sourced implementation\n";
     let text = stop_text(false, output);
+    assert!(text.starts_with("Stopped at sceVideoOutOpen: "), "{text}");
+    let bare = "psxrs-build: lift guest stopped at Unimplemented \
+                libSceVideoOut:Up36PTk687E:sceVideoOutOpen\n";
+    let text = stop_text(false, bare);
     assert!(text.starts_with("Stopped at sceVideoOutOpen: "), "{text}");
     assert!(
         text.contains("no graphics yet") && text.contains("not a crash"),
