@@ -15,6 +15,7 @@ pub(crate) use super::execution_tls::ThreadBinding;
 
 pub(crate) struct Session {
     guest_calls: GuestCalls,
+    registry: os::Registry,
     _handler: Handler,
     _mappings: Vec<Mapping>,
     _imports: ImportTargets,
@@ -47,6 +48,7 @@ impl Session {
             guest_calls.clone(),
             boundary,
             boundary_hit.clone(),
+            super::execution_stop::main_thread(),
         );
         let handler = Handler::install(package, raw, config)?;
         let mut bound = package.clone();
@@ -63,6 +65,7 @@ impl Session {
         }
         Ok(Self {
             guest_calls,
+            registry: registry.clone(),
             _handler: handler,
             _mappings: mappings,
             _imports: imports,
@@ -91,6 +94,8 @@ impl Session {
 
 impl Drop for Session {
     fn drop(&mut self) {
+        self.guest_calls.begin_stop();
+        self.registry.stop_lifecycle();
         self.guest_calls.shutdown();
     }
 }

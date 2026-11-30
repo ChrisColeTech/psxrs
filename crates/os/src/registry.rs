@@ -6,6 +6,10 @@ use crate::args::summary;
 use crate::{Args, Backend, ImportTrace, TraceResult, Value};
 
 pub type HostFunction = Arc<dyn Fn(&dyn Args) -> Result<Value, RegistryError> + Send + Sync>;
+pub type LifecycleStop = Arc<dyn Fn() + Send + Sync>;
+
+/// Kind carried by refusals raised while a lifecycle stop breaks blocked waiters.
+pub const LIFECYCLE_STOP: &str = "lifecycle-stop";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RegistryError {
@@ -53,9 +57,28 @@ struct Entry {
 pub struct Registry {
     entries: BTreeMap<(String, String), Entry>,
     trace: Arc<Mutex<Vec<ImportTrace>>>,
+    stop: Arc<Mutex<Option<LifecycleStop>>>,
 }
 
 impl Registry {
+    /// Installs the lifecycle stop invoked when a backend tears down a session.
+    pub fn set_lifecycle_stop(&self, stop: LifecycleStop) -> Result<(), RegistryError> {
+        self.stop
+            .lock()
+            .map_err(|_| RegistryError::new("lifecycle stop", "state", "lock poisoned"))?
+            .replace(stop);
+        Ok(())
+    }
+
+    /// Breaks every blocked HLE waiter with a named refusal; a registry without
+    /// blocking HLE has nothing to break and returns without action.
+    pub fn stop_lifecycle(&self) {
+        let stop = self.stop.lock().ok().and_then(|state| state.clone());
+        if let Some(stop) = stop {
+            stop();
+        }
+    }
+
     pub fn contains(&self, module: &str, nid: &str) -> bool {
         self.entries
             .contains_key(&(module.to_owned(), nid.to_owned()))

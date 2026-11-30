@@ -97,16 +97,21 @@ pub(super) fn execute(
             }
             if let Err(error) = &result
                 && let Ok(mut fault) = worker_fault.lock()
+                && fault.is_none()
             {
                 *fault = Some(error.to_string());
             }
-            respond(&worker_channel, context.request(), result)
+            // The response channel is advisory: after the lifecycle stop the child may
+            // already be gone, and the recorded fault plus its exit status carry the run
+            // result, so a failed write never becomes the reported boundary.
+            let _ = respond(&worker_channel, context.request(), result);
         }));
     }
+    registry.stop_lifecycle();
     for worker in workers {
         worker
             .join()
-            .map_err(|_| "lift import dispatcher panicked".to_owned())??;
+            .map_err(|_| "lift import dispatcher panicked".to_owned())?;
     }
     let status = child.wait().map_err(|error| error.to_string())?;
     if !reached_done {

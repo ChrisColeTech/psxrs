@@ -1,0 +1,69 @@
+W-X5 iteration evidence - lifecycle teardown plus seven imports - 2026-11-30
+Host: Windows, D:\Projects\psxrs-x5-final, branch wave-x5-final (base f4647be)
+Source: P:\Games\PS4\DUMPS\inFAMOUS-Second-Son\CUSA00223 (inFAMOUS Second Son, CUSA00223).
+That folder was removed from the drive by an external process during this session; the
+native evidence below was captured before the change, and the lift package built from the
+same source (cached, hash-equal) needs no app0 at run time, so its run was reproduced after.
+
+Commands
+- cargo build --workspace --release: pass.
+- target\release\psxrs-build.exe build P:\Games\PS4\DUMPS\inFAMOUS-Second-Son\CUSA00223
+  --backend native --outdir target\x5-native: 3,849 patches, 421 unresolved imports.
+  target\x5-native\manifest.json SHA-256
+  ab2d846b4bcb46df405c502a5bef800491021ffd968679f2b9e223b20f1ad878.
+- target\release\psxrs-build.exe build ... --backend lift --outdir target\x5-lift:
+  709 cache hits, 0 misses; lift-image.exe 227,599,360 bytes, SHA-256
+  7e525f1dcef1600754b40b88557f6b3a084876e351c2fe778cedd160120e303c (unchanged package).
+- PSXRS_NATIVE_EXEC=1 PSXRS_X5_CONTINUE=1 PSXRS_X5_IMPORT_TRACE=1 PSXRS_APP0=<dump>
+  PSXRS_RUN_ROOT=target\x5-run-native native-run target\x5-native: ends by itself at the
+  named SaveData boundary (exit recorded, no owned process left).
+- PSXRS_X5_CONTINUE=1 PSXRS_X5_IMPORT_TRACE=1 PSXRS_RUN_ROOT=target\x5-run-lift
+  psxrs-build lift-run target\x5-lift: run 1 completes; the workers blocked in
+  scePthreadCondWait are broken by the lifecycle stop with the named refusal
+  kind=lifecycle-stop; the run ends by itself with exit 1 and no owned process left.
+
+Per-backend imports crossed past sceSystemServiceParamGetString
+Both backends log the same sequence, callers, arguments and results (lift trace in
+target/x5-lift-run.err.log, native trace in the run transcript):
+1 libSceUserService:j3YMu1MVNNo sceUserServiceInitialize caller=0x522600 -> 0
+2 libSceUserService:CdWp0oHWGr0 sceUserServiceGetInitialUser caller=0x52260c -> 0
+3 libSceUserService:fPhymKNvK-A sceUserServiceGetLoginUserIdList caller=0x522618 -> 0
+4 libSceCommonDialog:uoUpLGNkygk sceCommonDialogInitialize caller=0x5226d1 -> 0
+5 libSceSysmodule:g8cM39EUZ6o sceSysmoduleLoadModule(0xA4) caller=0x5226db -> 0
+6 libSceNetCtl:obuxdTiwkF8 sceNetCtlGetInfo caller=0x9196c0 (code 12) and
+  caller=0x91973e (code 14) -> 0x80412108 (not connected) on both backends
+7 libSceNet:9vA2aW+CHuA sceNetInetNtop caller=0x919766 (af 2) -> the destination pointer
+
+Native end state: the next call libSceSaveData:ZkZhskCPXFw sceSaveDataInitialize
+caller=0x5958bf is still unimplemented at the time of the run; the named trap ends the
+process by itself (crash exit recorded; zero owned processes).
+Lift end state: main does not reach the SaveData call. After import 7 main repeats a
+libc TLS/dlopen cycle - sixteen libkernel:vNe1w4diLCs (__tls_get_addr) calls at
+caller=0x1402189c8 all returning the same block 0x200209360, wrapped in
+scePthreadMutexLock caller=0x140202442 / scePthreadMutexUnlock caller=0x14020583c - and
+no further import is issued. Native passes the same region to the SaveData call in
+milliseconds. This repeating cycle is the next lift defect; the smallest next step is an
+instruction-trace probe of that loop and a DTV state dump.
+
+Teardown proof
+- Lift real run: after DONE the dispatcher calls the registry lifecycle stop; workers
+  blocked in scePthreadCondWait (threads 2-7) each log
+  kind="lifecycle-stop" "stop requested while blocked in a wait" and exit their guest
+  frames; the dispatcher joins, the child status is waited for, and psxrs-build exits by
+  itself. No timeout, no PID cleanup.
+- Native opt-in Windows test (PSXRS_NATIVE_EXEC=1,
+  crates/runtime_native/tests/windows_lifecycle_stop.rs): a worker blocks in a real
+  condition wait while guest main returns; the session drop breaks the waiter by name,
+  ends the worker at the exit trampoline, and the run returns status 0 with
+  leaked-mappings=0 leaked-handlers=0 leaked-tls=0.
+- Native real run: ends by itself at the named import trap with the exit code recorded;
+  zero owned processes.
+
+Verification this iteration
+- cargo fmt --all -- --check: pass.
+- cargo clippy --workspace --all-targets -- -D warnings: pass.
+- cargo test --workspace: pass (includes style line limits).
+- cargo build --workspace --release: pass.
+- os startup-query tests: 9 tests over the new HLE groups, all pass.
+- NID name rows added to crates/os/data/ps4_nid_names.tsv verified byte-equal against
+  D:\Projects\rps5e\crates\ps5nid\data\merged_exports.tsv by scripted equality checks.

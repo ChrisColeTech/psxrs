@@ -17,6 +17,7 @@ pub(crate) struct Active {
     pub ranges: Vec<(u64, u64)>,
     pub boundary: Option<u64>,
     pub boundary_hit: Arc<AtomicBool>,
+    pub main_thread: u32,
 }
 
 pub(crate) struct HandlerConfig {
@@ -26,9 +27,11 @@ pub(crate) struct HandlerConfig {
     pub guest_calls: GuestCalls,
     pub boundary: Option<u64>,
     pub boundary_hit: Arc<AtomicBool>,
+    pub main_thread: u32,
 }
 
 impl HandlerConfig {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         registry: os::Registry,
         imports: BTreeMap<u64, (String, String)>,
@@ -36,6 +39,7 @@ impl HandlerConfig {
         guest_calls: GuestCalls,
         boundary: Option<u64>,
         boundary_hit: Arc<AtomicBool>,
+        main_thread: u32,
     ) -> Self {
         Self {
             registry,
@@ -44,6 +48,7 @@ impl HandlerConfig {
             guest_calls,
             boundary,
             boundary_hit,
+            main_thread,
         }
     }
 }

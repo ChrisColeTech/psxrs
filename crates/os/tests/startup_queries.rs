@@ -1,56 +1,18 @@
 #![allow(clippy::expect_used)]
 
-use std::sync::{Arc, Mutex};
+mod support;
 
-use os::{Args, Backend, Call, Registry, RegistryError, Value};
+use std::sync::Mutex;
 
-struct QueryArgs {
-    integers: Vec<u64>,
-    memory: Arc<Mutex<Vec<u8>>>,
-}
-
-impl Args for QueryArgs {
-    fn integer(&self, index: usize) -> Option<u64> {
-        self.integers.get(index).copied()
-    }
-
-    fn xmm(&self, _index: usize) -> Option<u128> {
-        None
-    }
-
-    fn stack(&self, _index: usize) -> Option<u64> {
-        None
-    }
-
-    fn read_memory(&self, address: u64, output: &mut [u8]) -> Result<(), RegistryError> {
-        let start = (address - 0x1000) as usize;
-        let memory = self.memory.lock().expect("query memory");
-        let source = memory
-            .get(start..start + output.len())
-            .ok_or_else(|| RegistryError::new("test memory", "read", "outside fixture"))?;
-        output.copy_from_slice(source);
-        Ok(())
-    }
-
-    fn write_memory(&self, address: u64, input: &[u8]) -> Result<(), RegistryError> {
-        let start = (address - 0x1000) as usize;
-        let mut memory = self.memory.lock().expect("query memory");
-        let output = memory
-            .get_mut(start..start + input.len())
-            .ok_or_else(|| RegistryError::new("test memory", "write", "outside fixture"))?;
-        output.copy_from_slice(input);
-        Ok(())
-    }
-}
+use support::{fixture_memory, fixture_registry, query};
 
 #[test]
 fn startup_queries_validate_inputs_and_write_sourced_values() {
-    let mut registry = Registry::default();
-    os::register_startup(&mut registry, 0x0001_2000_0000).expect("register startup");
-    let memory = Arc::new(Mutex::new(vec![0; 256]));
+    let registry = fixture_registry();
+    let memory = fixture_memory(256);
 
     assert_eq!(
-        call(
+        query(
             &registry,
             "libkernel",
             "QBi7HCK03hw",
@@ -62,7 +24,7 @@ fn startup_queries_validate_inputs_and_write_sourced_values() {
     let first = timespec(&memory, 0);
     assert!(first.1 < 1_000_000_000);
     assert_eq!(
-        call(
+        query(
             &registry,
             "libkernel",
             "QBi7HCK03hw",
@@ -73,7 +35,7 @@ fn startup_queries_validate_inputs_and_write_sourced_values() {
     );
     assert!(timespec(&memory, 16) >= first);
     assert_eq!(
-        call(
+        query(
             &registry,
             "libkernel",
             "QBi7HCK03hw",
@@ -83,11 +45,11 @@ fn startup_queries_validate_inputs_and_write_sourced_values() {
         0x8002_0016
     );
     assert_eq!(
-        call(&registry, "libkernel", "QBi7HCK03hw", vec![4, 0], &memory),
+        query(&registry, "libkernel", "QBi7HCK03hw", vec![4, 0], &memory),
         0x8002_000e
     );
     assert_eq!(
-        call(
+        query(
             &registry,
             "libSceNpManager",
             "Ec63y59l9tw",
@@ -97,7 +59,7 @@ fn startup_queries_validate_inputs_and_write_sourced_values() {
         0x8055_0003
     );
     assert_eq!(
-        call(
+        query(
             &registry,
             "libSceNpManager",
             "Ec63y59l9tw",
@@ -107,7 +69,7 @@ fn startup_queries_validate_inputs_and_write_sourced_values() {
         0
     );
     assert_eq!(
-        call(
+        query(
             &registry,
             "libSceSystemService",
             "fZo48un7LK4",
@@ -121,7 +83,7 @@ fn startup_queries_validate_inputs_and_write_sourced_values() {
         &1u32.to_le_bytes()
     );
     assert_eq!(
-        call(
+        query(
             &registry,
             "libSceSystemService",
             "fZo48un7LK4",
@@ -130,33 +92,6 @@ fn startup_queries_validate_inputs_and_write_sourced_values() {
         ),
         0x80a1_0003
     );
-}
-
-fn call(
-    registry: &Registry,
-    module: &str,
-    nid: &str,
-    integers: Vec<u64>,
-    memory: &Arc<Mutex<Vec<u8>>>,
-) -> u64 {
-    let args = QueryArgs {
-        integers,
-        memory: Arc::clone(memory),
-    };
-    match registry
-        .call(Call {
-            backend: Backend::Native,
-            thread: 1,
-            module,
-            nid,
-            caller: 0x4000,
-            args: &args,
-        })
-        .expect("query call")
-    {
-        Value::Integer(value) => value,
-        Value::Float(value) => value.to_bits(),
-    }
 }
 
 fn timespec(memory: &Mutex<Vec<u8>>, offset: usize) -> (u64, u64) {

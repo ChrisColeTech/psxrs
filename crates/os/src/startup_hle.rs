@@ -8,15 +8,20 @@ pub fn register_startup(
 ) -> Result<(), RegistryError> {
     crate::startup_libc::register(registry)?;
     crate::startup_memory::register(registry, direct_memory_size)?;
+    crate::startup_net::register(registry)?;
+    crate::startup_netctl::register(registry)?;
+    crate::startup_save_data::register(registry)?;
     crate::startup_np::register(registry)?;
     crate::startup_rwlock::register(registry)?;
     let sync = crate::startup_sync::register(registry)?;
-    crate::startup_cond::register(registry, sync)?;
+    crate::startup_cond::register(registry, Arc::clone(&sync))?;
     crate::startup_sysmodule::register(registry)?;
+    crate::startup_common_dialog::register(registry)?;
     crate::startup_system_service::register(registry)?;
+    crate::startup_user_service::register(registry)?;
     crate::startup_time::register(registry)?;
     let attributes = crate::startup_thread_attributes::register(registry)?;
-    crate::startup_threads::register(registry, attributes)?;
+    crate::startup_threads::register(registry, attributes, Arc::clone(&sync))?;
     crate::startup_tls::register(registry)?;
     registry.register(
         "libkernel",

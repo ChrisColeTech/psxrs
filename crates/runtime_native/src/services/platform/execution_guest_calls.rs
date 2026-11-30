@@ -1,9 +1,10 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::execution::{ThreadBinding, call_guest_args, verify_stack_limits};
+use super::execution_stop;
 use super::execution_thread_local::ThreadLocalAllocation;
 use crate::{RuntimeError, package::ThreadLocal};
 
@@ -11,24 +12,25 @@ thread_local! {
     static CURRENT: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
 }
 
-type ThreadResult = Result<u64, RuntimeError>;
-struct ThreadEntry {
-    handle: std::thread::JoinHandle<ThreadResult>,
-    detached: bool,
+pub(crate) type ThreadResult = Result<u64, RuntimeError>;
+pub(crate) struct ThreadEntry {
+    pub(crate) handle: std::thread::JoinHandle<ThreadResult>,
+    pub(crate) detached: bool,
 }
 type ThreadMap = BTreeMap<u64, ThreadEntry>;
 type ThreadGuard<'a> = std::sync::MutexGuard<'a, ThreadMap>;
 
 #[derive(Clone)]
 pub(crate) struct GuestCalls {
-    inner: Arc<Inner>,
+    pub(crate) inner: Arc<Inner>,
 }
 
-struct Inner {
+pub(crate) struct Inner {
     next: AtomicU64,
-    threads: Mutex<ThreadMap>,
+    pub(crate) threads: Mutex<ThreadMap>,
     tls: ThreadLocal,
     slot: u32,
+    pub(crate) stopped: AtomicBool,
 }
 
 impl GuestCalls {
@@ -39,6 +41,7 @@ impl GuestCalls {
                 threads: Mutex::new(BTreeMap::new()),
                 tls,
                 slot,
+                stopped: AtomicBool::new(false),
             }),
         }
     }
@@ -145,9 +148,16 @@ impl GuestCalls {
             .ok_or_else(|| os::RegistryError::new("native guest call", "join", "unknown thread"))?
             .handle;
         drop(threads);
-        let value = handle
-            .join()
-            .map_err(|_| os::RegistryError::new("native guest call", "join", "host panic"))?
+        let value = super::execution_guest_calls_stop::join_contained(handle);
+        if value.is_none() && self.inner.stopped.load(Ordering::SeqCst) {
+            return Err(execution_stop::refused(format!(
+                "join target {thread} ended during the lifecycle stop"
+            )));
+        }
+        let value = value
+            .ok_or_else(|| {
+                os::RegistryError::new("native guest call", "join", "worker ended without a result")
+            })?
             .map_err(guest_error)?;
         Ok(os::GuestCallResult { thread, value })
     }
@@ -166,18 +176,6 @@ impl GuestCalls {
         }
         entry.detached = true;
         Ok(os::GuestCallResult { thread, value: 0 })
-    }
-
-    pub(crate) fn shutdown(&self) {
-        let handles = self
-            .inner
-            .threads
-            .lock()
-            .map(|mut threads| std::mem::take(&mut *threads))
-            .unwrap_or_default();
-        for (_, entry) in handles {
-            let _ = entry.handle.join();
-        }
     }
 
     fn threads(&self) -> Result<ThreadGuard<'_>, os::RegistryError> {
