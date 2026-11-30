@@ -16,6 +16,7 @@ pub(crate) fn register(
 ) -> Result<(), RegistryError> {
     let records = ThreadRecords::default();
     crate::startup_thread_records::register(registry, attributes.clone(), records.clone())?;
+    crate::startup_thread_scheduling::register(registry, &attributes, &records)?;
     register_create(registry, attributes, records.clone())?;
     register_join(registry, records.clone())?;
     register_detach(registry)?;

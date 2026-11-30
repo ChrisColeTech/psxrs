@@ -1,6 +1,7 @@
 pub mod bounds;
 pub mod cfg;
 mod cfg_limits;
+pub mod cross_jumps;
 pub mod demand;
 pub mod exceptions;
 pub mod jump_tables;

@@ -81,10 +81,58 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 
 | Title id | Census (executables/imports/unresolved) | Static diff before -> after | Real-run boundary | Evidence |
 |---|---|---|---|---|
-| CUSA29604 | - | built this session (188 chunks) after `crc32` | lift: `gettimeofday` (`n88vx3C5nW8`) unimplemented after 314 imports (session 5); the fix loop continues | `docs/waves/evidence/bringup-session5-20261130.txt` |
+| CUSA29604 | 12 / 1,274 / 922 | 474 missing -> 422 after session 6's batches | lift: host write fault in eboot `f_14017ae10` (guest `0x3a4133018`, never committed) after 461 imports (session 6; past `gettimeofday` and a libc jump into another function's body); the fix loop continues | `docs/waves/evidence/bringup-session6-20261130.txt` |
+| CUSA03694 (Gravity Rush 2) | base 5 / 1,343 / 944; patch 1 / 863 / 855 | 654 / 770 missing -> 596 / 720 | not built: needs the patch-over-base executable overlay and `/app0` served from packages (handover) | `docs/waves/evidence/bringup-session6-20261130.txt` |
 | CUSA11712 | - | built this session (61 chunks), first time | lift: **GPU boundary**: `sceVideoOutOpen` after 439 imports (session 5) | `docs/waves/evidence/bringup-session5-20261130.txt` |
 | CUSA08373 | 3 / 702 / 590 (449 missing at the base) | built this session (68 chunks) after `PT_SCE_RELRO` and five instructions | lift: **GPU boundary**: `sceVideoOutOpen` after 449 imports (session 5) | `docs/waves/evidence/bringup-session5-20261130.txt` |
 | CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 -> 9 more and 177 `libSceLibcInternal` slots bound to the bundled libc in session 3 | lift: **GPU boundary**: `sceVideoOutOpen` (`libSceVideoOut:Up36PTk687E`) after 3,234 imports (session 5; before it: the direct-memory EINVAL and a switch on a `jbe` taken edge) | `docs/waves/evidence/bringup-session5-20261130.txt` |
+
+## Session 6 (2026-11-30, base `5d760fd`): the static worklist in batches
+
+The owner changed the method mid-session: stop leaving small functions unimplemented until a run
+reaches them; take the static import diff across every DUMPS source as the worklist, implement the
+small, well-defined functions in batches without running games, then rerun the titles.
+
+**The diff verb under-counted nothing but over-counted run-time families.** `psxrs-build bringup`
+registered only `register_startup`, so the per-run families (files, PlayGo, modules, process
+parameters, flexible memory) showed as missing (`sceKernelLseek` among them). It now registers
+them with placeholders (their handlers read run-time inputs only when called).
+
+Static diff, unique (library, NID) pairs missing across the six sources (Gravity Rush 2's base and
+patch counted as one title; the patch alone lists 171 libc NIDs its base's bundled libc provides):
+
+| Point | Registry entries | Missing per source (Estival / PBS / Burst / Neptunia / GR2 base / GR2 patch) | Unique missing |
+|---|---|---|---|
+| before batch 1 | 168 | 468 / 427 / 465 / 474 / 654 / 770 | 1,301 |
+| after batch 2 | 244 | 421 / 394 / 431 / 422 / 596 / 720 | 1,236 |
+
+| Batch | Implemented (by title count) | Commit |
+|---|---|---|
+| Neptunia | `gettimeofday` (both libraries) with the host zone, `sceKernelGettimeofday`, `sceKernelGettimezone`, `nanosleep`/`usleep` (both), `sceKernelNanosleep`, `sceKernelUsleep` | `63cba4f` |
+| 1 | thread-specific keys (4 sce + 4 POSIX names, both libraries); attribute getters (detachstate, stacksize, schedparam), setschedpolicy, setaffinity; live-thread get/set priority and affinity, `scePthreadGetthreadid`; `pthread_attr_destroy`/`setstacksize` aliases; process time, process counter and frequency, `sceKernelReadTsc`, `sceKernelSleep`, `getpid`, `sceKernelIsAddressSanitizerEnabled`, `_exit` and `__stack_chk_fail` (stop the run by name); libSceRtc current/network tick, clock local time, GetTick/SetTick with date-time checks, TickAdd seconds/minutes/hours/days, tick resolution; `sceSysmoduleIsLoaded`; SystemService GetStatus/ReceiveEvent/HideSplashScreen; UserService GetEvent/Terminate; AppContent Initialize/GetAddcontInfoList | `8cf787c` |
+| 2 | event flags (create/set/clear/wait/poll/cancel/delete), semaphores (create/wait/poll/signal/delete), event queues with user events (create/delete/wait, add/edge/trigger/delete, id/filter/udata readers); one shared handle table (ids, never host addresses) and one blocking step that honours the guest timeout and the lifecycle stop | `3a02077` |
+
+Deferred, with reasons (named gaps, not stubs):
+
+- needs design (owner's exclusions): GnmDriver (125), VideoOut (11), AudioOut/Audio3d/Ngs2,
+  AvPlayer, Net/Http/Ssl/Rudp/NpToolkit/Np* (some 400 NIDs), SaveData/SaveDataDialog, Pad,
+  Camera/Hand/HandTracker/Depth, Font/FontFt, Jpeg/Png decoders, Json2, VideoRecording,
+  ScreenShot, the dialogs.
+- needs a writable mount first: `sceKernelMkdir`, `...Rename`, `...Unlink`, `...Rmdir`,
+  `...Ftruncate`, `...Truncate`, `...Fsync`, `...Pwrite` (5 titles each): `/data` and `/temp`
+  are refused by name today; a host-backed writable mount is its own slice.
+- needs runtime work: `sceKernelMunmap`/`munmap` (no backend unmap in `Args`),
+  `sceKernelReleaseDirectMemory`, `scePthreadAttrSetstack` (the runner allocates its own
+  stacks), `scePthreadCondTimedwait`, `sceKernelGetdirentries` (directory reads over the VFS),
+  `sceKernelMlock`, `signal`/`sigreturn`, `__elf_phdr_match_addr`,
+  `sceKernelGetModuleInfoForUnwind`, `sceKernelInternalMemoryGetModuleSegmentInfo`,
+  `sceKernelPrintBacktraceWithModuleInfo`, `__pthread_cxa_finalize`, `getrusage`, libSceUlt
+  and libSceFiber (guest context switching).
+- references disagree or are wrong: `sceKernelConvertUtcToLocaltime` /
+  `...LocaltimeToUtc` (shadPS4 mixes seconds and minutes in `west_sec`; needs console
+  evidence), libScePosix socket names.
+- thread-key destructors are recorded but not called when a thread finishes: the lift runner
+  has no HLE call at thread finish (the `_sceKernelSetThreadDtors` hook is the guest's own).
 
 ## Session 5 (2026-11-30, base `4e45bae`; the lead's brief calls it session 4): Estival to VideoOut
 
@@ -293,6 +341,52 @@ PSXRS_X5_IMPORT_TRACE=1`, capped):
   (docs/waves/X5.md). The "seven imports past `sceSystemServiceParamGetString`" parity line in X5.md
   is from a different run; which commit and conditions produced it is the open question.
 
+## Handover (end of session 6, 2026-11-30)
+
+State of `wave-bringup`: commits `63cba4f` (time), `8cf787c` (batch 1), `3a02077` (batch 2),
+`cd711ef` (cross-function jumps) and this handover; gate green at each (403 tests at the last).
+Session-6 tables and deferred list: "Session 6" above. The wave is **not closed**: Neptunia and
+Gravity Rush 2 have not reached the GPU boundary, so no closing section is written yet.
+
+Run results this session: Neptunia 314 -> 351 (time HLE) -> 461 imports (cross-jump split);
+Estival 3,234, inFAMOUS 2,990, Peach Beach Splash 449, Burst Re:Newal 439 still stop at
+`sceVideoOutOpen` with the new HLE (their builds predate the split; rebuild each once to confirm
+the loader change, expected cache-mostly).
+
+Next, in order:
+
+1. **Neptunia's fault in `f_14017ae10`.** A guest store to `0x3a4133018` (inside the reservation,
+   never committed) at rip `0x14017af48`. Rebuild with `PSXRS_LIFT_INSTRUCTION_TRACE=14017ae10`
+   (one chunk) and read the base register's origin; the shape matches Estival's session-5 null
+   allocation (a call that answered success without committing what the guest then writes, or
+   an allocation answered by an unimplemented-but-tolerated path). Suspects in order: the
+   `sceKernelMapNamedFlexibleMemory(0x3001ffce0, 0x10000, 3)` two calls earlier (check the address
+   it wrote back and whether the store lands past it), then a direct-memory map the game computed.
+2. **Gravity Rush 2** (CUSA03694; `A0100-V0101` base 17.1 GB, `A0111-V0100` patch 1.6 GB). Two
+   pieces, both in `package`, then `lift-run`:
+   (a) executable overlay: `package::services::executables::open` takes one source; add an
+   overlay that, given a patch package (its `param.sfo` category marks a patch and its version
+   is the greater), finds the base beside it by bytes (same title id, application category) and
+   merges executables by path, patch winning (the patch carries only `eboot.bin`; `sce_module`
+   comes from the base). `build` then takes the patch path.
+   (b) `/app0` from packages: `lift_run/app0.rs` serves folders only; the file table holds
+   `std::fs::File` (`startup_files.rs`, `startup_file_io.rs`). Make the table entry an enum of
+   host file or package file, add a ranged read to `Pkg4` over its 64 KiB PFS blocks
+   (`pkg_read.rs` already reads block by block; never read a whole multi-GB file), and resolve
+   each path in the patch first, then the base.
+3. The deferred list above, by title count: the writable mount (`/data`, `/temp`: eight
+   5-title file calls), `munmap` (needs an `Args` unmap), `scePthreadCondTimedwait`,
+   `sceKernelGetdirentries`; then whatever the reruns name.
+4. New lowerings (`addsubpd`, saturating add/sub, `sfence`, `crc32`): no default test can
+   execute them, because executing the emitted C needs the llvm-mingw clang, which the
+   default run does not invoke (seconds-fast rule); add them to the opt-in `PSXRS_LIFT_PROBE`
+   fixtures next to `conditional_writes.rs`.
+
+Side findings (for G14): thread-key destructors are not called at thread finish (no HLE call
+at thread finish on the lift runner); semaphore waiters take tokens as they wake, not strictly
+FIFO; `sceKernelConvertUtcToLocaltime` is deferred because shadPS4's `west_sec` mixes units;
+PowerShell paths with `[CUSA…]` need `-LiteralPath` (a plain `Get-ChildItem` lists nothing).
+
 ## Handover (end of session 5, 2026-11-30)
 
 State of `wave-bringup`: committed through the session-5 checkpoints (`d793333`, `91649f8`,
@@ -413,5 +507,18 @@ reference path/line in the table added by the implementing commit.
 | POSIX aliases under both `libkernel` and `libScePosix`; cond/rwlock names | `mkx2fVhNMsg`, `Op8TBGY5KHg`, `EgmLo6EWgso`, `iGjsr1WAtI0`, `sIlRvQqsN2Y` | reference-matched | shadPS4Plus `kernel/threads/*.cpp` (each POSIX NID registered for both libraries) |
 | `PT_SCE_RELRO` mapped like `PT_LOAD` | (loader) | reference-matched | shadPS4Plus `core/loader/elf.h:278`, `core/module.cpp:33,148-149` |
 | `addsubpd`, `paddsb/w`, `psubsb/w`, `sfence`, `crc32`; unpack lane widths; switch count from the branch condition | (instructions) | architectural | Intel SDM Vol. 2 (ADDSUBPD, PADDSB/PADDSW, PSUBSB/PSUBSW, SFENCE, CRC32, PUNPCKLQDQ, UNPCKLPD, Jcc) |
+| `gettimeofday`, `sceKernelGettimeofday`, `sceKernelGettimezone` (host time; host zone as the Windows CRT `_tzset` derives it from `GetTimeZoneInformation`) | `n88vx3C5nW8`, `ejekcaNQNq0`, `kOcnerypnQA` | reference-matched | shadPS4Plus `kernel/time.cpp:394-453,544-545,562-563`, `time.h:20-28`; UCRT `tzset_from_system_nolock` |
+| `nanosleep`, `usleep`, `sceKernelNanosleep`, `sceKernelUsleep`, `sceKernelSleep` | `yS8U2TGCe1A`, `QcteRwbsnV0`, `QvsZxomvUHs`, `1jfXLRVzisc`, `-ZR+hG7aDHw` | reference-matched | shadPS4Plus `kernel/time.cpp:54-115,534-559` |
+| thread-specific keys (256, seqno), sce and POSIX names | `geDaqgH9lTg`, `PrdHuuDekhY`, `+BzXYkqYeLE`, `eoht7mQOCmo`, `mqULNdimTn0`, `6BpEZuDT7YI`, `WrOLvHU0yQM`, `0-KXaS70xy4` | reference-matched | shadPS4Plus `kernel/threads/pthread_spec.cpp:11-162` |
+| attribute getters, setschedpolicy, setaffinity; live priority/affinity; thread id | `JaRMy+QcpeU`, `-fA+7ZlGDQs`, `FXPWHNk8Of0`, `4+h9EzwKF4I`, `3qxgM4ezETA`, `1tKyG7RlMJo`, `W0Hpm2X0uPE`, `rcrVFJsQWRY`, `bt3CTBKmGyI`, `EI-5-jlq2dE` | reference-matched | shadPS4Plus `threads/pthread_attr.cpp:20-27,48-133,248-349`, `threads/pthread.cpp:310-312,471-498,582-691` |
+| process time/counter/frequency, ReadTsc, getpid, sanitizer query, `_exit`, `__stack_chk_fail` | `4J2sUJmuHZQ`, `fgxnMeTNUtY`, `BNowx2l588E`, `-2IRUCO--PM`, `HoLVWNanBBc`, `jh+8XiK4LeE`, `6Z83sYWFlA8`, `Ou3iL1abvng` | reference-matched | shadPS4Plus `kernel/time.cpp:37-52`, `memory.cpp:383-386`, `threads/pthread.cpp:339-341`, `kernel.cpp:79-81`, `process.cpp:220` |
+| libSceRtc ticks, date-time conversions, additions, resolution | `18B2NS1y9UU`, `zO9UL3qIINQ`, `ZPD1YOKI+Kw`, `8w-H19ip48I`, `ueega6v3GUw`, `07O525HgICs`, `mn-tf4QiFzk`, `MDc5cd8HfCA`, `NR1J0N7L2xY`, `jMNwqYr4R-k` | reference-matched | shadPS4Plus `rtc/rtc.cpp:16-60,429-523,600-639,933-1133`, `rtc.h:27-43`, `rtc_error.h` |
+| `sceSysmoduleIsLoaded` (from recorded loads) | `fMP5NHUOaMk` | reference-matched | shadPS4Plus `system/sysmodule.cpp:69-76`, `system_error.h:6-7` |
+| SystemService GetStatus/ReceiveEvent/HideSplashScreen; UserService GetEvent/Terminate | `rPo6tV8D9bM`, `656LMQSrg6U`, `Vo5V8KAwCmk`, `yH17Q6NWtVg`, `bwFjS+bX9mA` | reference-matched | AnyPS5-ps4 `SceTypes.hpp:2073-2079`, `tests/GuestSystemService.cpp:157-178`, `libSceUserService/Export.cpp:72-90,179-184`; shadPS4Plus `systemservice.cpp:1774-1805`, `userservice.cpp:108-121` |
+| AppContent Initialize, GetAddcontInfoList (no add-ons) | `R9lA82OraNs`, `xnd8BJzAxmk` | reference-matched | AnyPS5-ps4 `libSceAppContent/Export.cpp:16-18,98-104,151-163`; shadPS4Plus `app_content.cpp:225-294` |
+| event flags | `BpFoboUJoZU`, `IOnSvHzqu6A`, `7uhBFWRAS60`, `8mql9OcQnd4`, `PZku4ZrXJqg`, `JTvBflhYazQ`, `9lvj5DjHZiA` | reference-matched | shadPS4Plus `kernel/threads/event_flag.cpp:13-330` |
+| semaphores | `188x57JYp0g`, `4czppHBiriw`, `R1Jvn8bSCW8`, `Zxa0VhQVTsk`, `12wOHk8ywb0` | reference-matched | shadPS4Plus `kernel/threads/semaphore.cpp:22-90,192-260` |
+| event queues, user events, event readers | `D0OdFMjp46I`, `jpFjmgAC5AE`, `fzyMKs9kim0`, `4R6-OvI2cEA`, `WDszmSbWuDk`, `F6e0kwo4cnk`, `LJDwdSNTnDg`, `mJ7aghmgvfc`, `23CPPI1tyBY`, `vz+pg2zdopI` | reference-matched | shadPS4Plus `kernel/equeue.cpp:100-187,245-504`, `equeue.h` |
+| a direct jump into another function's body splits it | (analysis) | architectural | a lifted function is entered only at its start; Intel SDM Vol. 2 `JMP`, `Jcc` |
 | `playgo-chunk.dat` reader | (format) | reference-matched | shadPS4Plus `core/file_format/playgo_chunk.h:11-90`, `playgo_chunk.cpp:16-63`; checked on the four DUMPS folder titles' files (opt-in `PSXRS_DUMP_PS4_PLAYGO`) |
 | `scePlayGoInitialize/Terminate/Open/Close/GetChunkId/GetLocus/GetProgress/GetEta/GetToDoList/SetToDoList/Prefetch/GetInstallSpeed/SetInstallSpeed/GetLanguageMask/SetLanguageMask` | `ts6GlZOKRrE`, `MPe0EeBGM-E`, `M1Gma1ocrGE`, `Uco1I0dlDi8`, `73fF1MFU8hA`, `uWIYLFkkwqk`, `-RJWNMK3fC8`, `v6EZ-YWRdMs`, `Nn7zKwnA5q0`, `gUPGiOQ1tmQ`, `-Q1-u1a7p0g`, `rvBSfTimejE`, `4AAcTU9R3XM`, `3OMbYZBaa50`, `LosLlHOpNqQ` | reference-matched | shadPS4Plus `libraries/playgo/playgo.cpp:28-405`, `playgo_types.h:13-63`; names byte-equal in rps5e `merged_exports.tsv:1455-1469` |

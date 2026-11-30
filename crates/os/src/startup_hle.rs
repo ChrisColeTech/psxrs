@@ -15,6 +15,9 @@ pub fn register_startup(
     crate::startup_rwlock::register(registry)?;
     let sync = crate::startup_sync::register(registry)?;
     crate::startup_cond::register(registry, Arc::clone(&sync))?;
+    crate::startup_event_flags::register(registry, Arc::clone(&sync))?;
+    crate::startup_semaphores::register(registry, Arc::clone(&sync))?;
+    crate::startup_event_queues::register(registry, Arc::clone(&sync))?;
     crate::startup_condattr::register(registry)?;
     crate::startup_signals::register(registry)?;
     crate::startup_process::register(registry)?;
@@ -29,6 +32,12 @@ pub fn register_startup(
     crate::startup_system_service::register(registry)?;
     crate::startup_user_service::register(registry)?;
     crate::startup_time::register(registry)?;
+    crate::startup_time_zone::register(registry)?;
+    crate::startup_sleep::register(registry)?;
+    crate::startup_thread_specific::register(registry)?;
+    crate::startup_process_time::register(registry)?;
+    crate::startup_rtc::register(registry)?;
+    crate::startup_app_content::register(registry)?;
     let attributes = crate::startup_thread_attributes::register(registry)?;
     crate::startup_threads::register(registry, attributes, Arc::clone(&sync))?;
     crate::startup_tls::register(registry)?;

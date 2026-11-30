@@ -39,6 +39,26 @@ impl ThreadRecords {
         self.values("thread end")?.remove(&thread);
         Ok(())
     }
+
+    /// Applies `change` to a live thread's attributes and returns the result: the calling thread
+    /// without a record (main) starts from the defaults and keeps a record from then on; any other
+    /// thread without a record is not running (None).
+    pub(crate) fn update(
+        &self,
+        args: &dyn Args,
+        thread: u64,
+        change: impl FnOnce(&mut ThreadAttribute),
+    ) -> Result<Option<ThreadAttribute>, RegistryError> {
+        let current = current_thread(args)?;
+        let mut values = self.values("thread attributes")?;
+        let value = match values.get_mut(&thread) {
+            Some(value) => value,
+            None if thread == current => values.entry(thread).or_insert(ThreadAttribute::DEFAULT),
+            None => return Ok(None),
+        };
+        change(value);
+        Ok(Some(*value))
+    }
 }
 
 pub(crate) fn register(
@@ -87,9 +107,11 @@ fn attribute_get(
         None if thread == current_thread(args)? => ThreadAttribute::DEFAULT,
         None => return Ok(Value::Integer(NO_SUCH_THREAD)),
     };
-    Ok(Value::Integer(if attributes.set(handle, value)? {
-        0
-    } else {
-        INVALID
-    }))
+    Ok(Value::Integer(
+        if attributes.update(handle, |old| *old = value)?.is_some() {
+            0
+        } else {
+            INVALID
+        },
+    ))
 }

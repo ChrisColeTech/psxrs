@@ -19,7 +19,7 @@ pub fn run(source: &str) -> i32 {
         }
     };
     let mut registry = os::Registry::default();
-    if let Err(error) = os::register_startup(&mut registry, DIFF_DIRECT_MEMORY) {
+    if let Err(error) = register_all(&mut registry, source) {
         eprintln!("{}: {}", words::PROGRAM, error);
         return out::EXIT_FAILED;
     }
@@ -82,4 +82,17 @@ pub fn run(source: &str) -> i32 {
         );
     }
     out::EXIT_OK
+}
+
+/// Every family `lift-run` registers, including the ones it registers per run (flexible memory,
+/// modules, process parameters, files, PlayGo). Their handlers read their run-time inputs only
+/// when called, which this verb never does; the placeholders only let the names be enumerated.
+fn register_all(registry: &mut os::Registry, source: &str) -> Result<(), os::RegistryError> {
+    os::register_startup(registry, DIFF_DIRECT_MEMORY)?;
+    os::register_flexible_memory(registry, DIFF_DIRECT_MEMORY)?;
+    os::register_modules(registry, Vec::new())?;
+    os::register_process_parameters(registry, None)?;
+    let root = Path::new(source).to_path_buf();
+    os::register_files(registry, os::Vfs::new(root.clone()))?;
+    os::register_playgo(registry, os::Vfs::new(root), os::SYSTEM_LANGUAGE)
 }
