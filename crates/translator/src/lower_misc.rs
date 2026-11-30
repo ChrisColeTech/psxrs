@@ -45,8 +45,24 @@ pub fn has_segment_register(i: &Instruction) -> bool {
     })
 }
 
+/// `mov r/m, cs|ss|ds|es` reads the selector the process runs with: the lifted code runs in this
+/// host process, so it stores the host's own selector, exactly what the native backend executes
+/// (getcontext saves CS and SS this way). Loading a segment register and FS/GS stay traps.
 pub fn segment_trap(i: &Instruction) -> Result<Lowered, TranslateError> {
-    Ok(Lowered::Code(trap(i)))
+    let index = match i.op_register(1) {
+        Register::ES => 0,
+        Register::CS => 1,
+        Register::SS => 2,
+        Register::DS => 3,
+        _ => return Ok(Lowered::Code(trap(i))),
+    };
+    let width = width(i, 0);
+    Ok(Lowered::Code(write(
+        i,
+        0,
+        &format!("lx_segment_selector({index})"),
+        width,
+    )?))
 }
 
 fn flag(operation: &str) -> String {

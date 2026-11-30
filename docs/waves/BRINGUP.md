@@ -81,7 +81,7 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 
 | Title id | Census (executables/imports/unresolved) | Static diff before -> after | Real-run boundary | Evidence |
 |---|---|---|---|---|
-| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> in progress | lift: `Unimplemented libkernel:m5-2bsNfv7s` (`scePthreadCondattrInit`, rps5e merged exports), the next worklist item | `docs/waves/evidence/bringup-milestone1-20261130.txt` |
+| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 | lift: host access violation reading guest `0x40` in libc `0x55880` (called indirectly from `0x544a5`), after 457 imports; structural, under diagnosis | `docs/waves/evidence/bringup-milestone2-20261130.txt` |
 
 ## Session 2 (takeover, 2026-11-30)
 
@@ -105,8 +105,23 @@ job-object harness):
    functions, the bound is searched six instructions back from the table load and refused if the
    selector is written in between, duplicate targets give one case, and a value outside the table
    dispatches rather than falling through. Tests: `translator/tests/jump_tables.rs` (5).
-3. **Boundary now:** the run reaches `scePthreadCondattrInit` (`libkernel:m5-2bsNfv7s`), unimplemented
-   by name. The static worklist continues from there.
+3. **Boundary then:** the run reached `scePthreadCondattrInit` (`libkernel:m5-2bsNfv7s`),
+   unimplemented by name.
+
+Milestone 2, the fix loop on Estival (each stop fixed in source, with tests; HLE-only fixes rerun
+without rebuilding the game, since the HLE is served by `psxrs-build lift-run`):
+
+| Stop | Cause | Fix |
+|---|---|---|
+| `scePthreadCondattrInit` unimplemented | missing HLE | `startup_condattr.rs`: init/destroy/setclock |
+| `scePthreadMutexLock` returned EINVAL in libc, then a jump into libc `0x53d44` | PS4 libc locks statically initialized mutexes (handle 0 or 1) | `startup_mutex.rs`: static initializers, trylock, destroy, EDEADLK for error-checking relock |
+| `lx_unsupported` class 4 at libc `0x53d44` (`mov [rdi+0xe8],cs` in getcontext) | segment reads were traps | `mov r/m, cs/ss/ds/es` stores the host selector (native-backend parity); loads and FS/GS stay traps |
+| `sigfillset` unimplemented | missing HLE | `startup_signals.rs`: signal sets and per-thread masks |
+| `getpagesize` unimplemented | missing HLE | `startup_process.rs`: page size and yields |
+| `mmap` unimplemented | missing HLE | `startup_mmap.rs`: anonymous mmap through the backend map |
+| dispatch to `0x14205470a` from `0x1420546db` | switch bounded by a `cmp` on the register its selector was copied from (`mov ecx,esi; cmp esi,16`) | translator and loader bound searches follow the copy (`translator/src/tables.rs`, `loader/src/analysis/table_bounds.rs`); strong instructions 1,613,420 -> 1,619,786 |
+| two `mmap` calls returned the same address | the lift runtime mapped every hint-less request at `0x220000000` | `runner_transport_c.rs`: a free pointer over the map area, aligned, past hinted maps |
+| **now:** host access violation, guest address `0x40`, in libc `0x55880` | `[[rdi+8]+0x40]` with `[rdi+8]` zero; `rdi` comes from a structure returned through libc `0x546c0` (the switch above) | under diagnosis: either an HLE result the code depends on, or a lifted instruction; next step is an instruction trace of `0x546c0`/`0x544a5` (`PSXRS_LIFT_INSTRUCTION_TRACE`) |
 
 ## G12 status
 
@@ -119,3 +134,12 @@ when a run reproduces it.
 
 Every newly implemented behavior carries `console-sourced` or `reference-matched` with the
 reference path/line in the table added by the implementing commit.
+
+| Function(s) | NID(s) | Tag | Reference |
+|---|---|---|---|
+| `scePthreadCondattrInit/Destroy/Setclock` | `m5-2bsNfv7s`, `waPcxYiR3WA`, `c-bxj027czs` | reference-matched | shadPS4Plus `src/core/libraries/kernel/threads/condvar.cpp:19-22,282-318` |
+| `scePthreadMutexLock/Trylock/Unlock/Destroy` static initializers (0, 1, 2), EDEADLK/EBUSY | `9UK1vLZQft4`, `upoVrzMHFeE`, `tn3VlD0hG60`, `2Of0f+3mhhE` | reference-matched | shadPS4Plus `threads/mutex.cpp:17-35,82-116,248-306` |
+| `sigemptyset/fillset/addset/delset/ismember`, `sigprocmask`, `_sigprocmask`, `pthread_sigmask` | `+F7C-hdk7+E`, `VkTAsrZDcJ0`, `JUimFtKe0Kc`, `Nd-u09VFSCA`, `JnNl8Xr-z4Y`, `aPcyptbOiZs`, `6xVpy0Fdq+I`, `JZKw5+Wrnaw` | reference-matched | PS4Recomp `pkg/runtime/kernel/threading/ps4_signals.c:138-149,568-603,662-690`, `ps4_threading.h:69` |
+| `getpagesize`, `sched_yield`, `scePthreadYield` | `k+AXqu2-eBc`, `6XG4B33N09g`, `T72hz6ffq08` | reference-matched | shadPS4Plus `kernel.cpp:222-224,283`, `threads/pthread.cpp:330-337,683-688` |
+| `mmap` (anonymous; file-backed refused by name) | `BPE9s9vQQXo` | reference-matched | shadPS4Plus `memory.cpp:642-680,814` |
+| `mov r/m, cs/ss/ds/es` | (instruction) | native parity | the host process's selector, the value the native backend reads executing the same instruction |

@@ -31,4 +31,7 @@ static inline uint32_t lx_pcmpstr(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,in
  if((imm&0x30)==0x30)r=(r&valid)|(~valid&all);r&=all;c->rflags=(c->rflags&~0x8d5ull)|(r?1:0)|(r&1?0x800:0)|(la<max?0x80:0)|(lb<max?0x40:0);
  if(mask){if(imm&0x40){for(int i=0;i<max;i++)if(r&(1u<<i))memset(out+i*ew,0xff,ew);}else memcpy(out,&r,ew);lx_vec_put(c,0,0,16,out);return 0;}
  if(!r)return max;return imm&0x40?31-__builtin_clz(r):(uint32_t)__builtin_ctz(r);}
+static inline uint64_t lx_segment_selector(int n){uint16_t s=0;switch(n){
+ case 0:__asm__ volatile("mov %%es,%0":"=r"(s));break;case 1:__asm__ volatile("mov %%cs,%0":"=r"(s));break;
+ case 2:__asm__ volatile("mov %%ss,%0":"=r"(s));break;default:__asm__ volatile("mov %%ds,%0":"=r"(s));break;}return s;}
 "#;

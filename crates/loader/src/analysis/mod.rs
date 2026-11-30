@@ -7,3 +7,4 @@ pub mod jump_tables;
 pub mod patches;
 mod red_zone;
 pub mod roots;
+mod table_bounds;

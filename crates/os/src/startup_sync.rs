@@ -2,12 +2,11 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
-use crate::startup_attributes::{Attributes, read_pointer};
+use crate::startup_attributes::Attributes;
 use crate::{Args, GuestCall, LIFECYCLE_STOP, Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
 const INVALID: u64 = 0x8002_0016;
-const NOT_PERMITTED: u64 = 0x8002_0001;
 
 #[derive(Default)]
 pub(crate) struct MutexObject {
@@ -73,8 +72,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<State, RegistryError> 
         Arc::new(move || stop_state.stop())
     })?;
     register_mutex_init(registry, attributes, Arc::clone(&state))?;
-    register_mutex_lock(registry, Arc::clone(&state))?;
-    register_mutex_unlock(registry, Arc::clone(&state))?;
+    crate::startup_mutex::register(registry, Arc::clone(&state))?;
     Ok(state)
 }
 
@@ -105,60 +103,6 @@ fn register_mutex_init(
             objects(&state, "scePthreadMutexInit")?
                 .mutexes
                 .insert(address, object);
-            Ok(Value::Integer(0))
-        }),
-    )
-}
-
-fn register_mutex_lock(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
-    registry.register(
-        LIBKERNEL,
-        "9UK1vLZQft4",
-        "scePthreadMutexLock",
-        Arc::new(move |args| {
-            let address = read_pointer(args, args.integer(0).unwrap_or(0))?;
-            let thread = current_thread(args)?;
-            let mut values = objects(&state, "scePthreadMutexLock")?;
-            loop {
-                let Some(object) = values.mutexes.get_mut(&address) else {
-                    return Ok(Value::Integer(INVALID));
-                };
-                if object.owner == 0 {
-                    object.owner = thread;
-                    object.depth = 1;
-                    return Ok(Value::Integer(0));
-                }
-                if object.owner == thread && object.kind == 2 {
-                    object.depth = object.depth.saturating_add(1);
-                    return Ok(Value::Integer(0));
-                }
-                values = wait(&state, values, "scePthreadMutexLock")?;
-            }
-        }),
-    )
-}
-
-fn register_mutex_unlock(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
-    registry.register(
-        LIBKERNEL,
-        "tn3VlD0hG60",
-        "scePthreadMutexUnlock",
-        Arc::new(move |args| {
-            let address = read_pointer(args, args.integer(0).unwrap_or(0))?;
-            let thread = current_thread(args)?;
-            let mut values = objects(&state, "scePthreadMutexUnlock")?;
-            let Some(object) = values.mutexes.get_mut(&address) else {
-                return Ok(Value::Integer(INVALID));
-            };
-            if object.owner != thread {
-                return Ok(Value::Integer(NOT_PERMITTED));
-            }
-            object.depth -= 1;
-            if object.depth == 0 {
-                object.owner = 0;
-                drop(values);
-                state.wake.notify_all();
-            }
             Ok(Value::Integer(0))
         }),
     )
