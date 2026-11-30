@@ -8,9 +8,13 @@ pub fn register_startup(
 ) -> Result<(), RegistryError> {
     crate::startup_libc::register(registry)?;
     crate::startup_memory::register(registry, direct_memory_size)?;
+    crate::startup_np::register(registry)?;
     crate::startup_rwlock::register(registry)?;
-    crate::startup_sync::register(registry)?;
+    let sync = crate::startup_sync::register(registry)?;
+    crate::startup_cond::register(registry, sync)?;
     crate::startup_sysmodule::register(registry)?;
+    crate::startup_system_service::register(registry)?;
+    crate::startup_time::register(registry)?;
     let attributes = crate::startup_thread_attributes::register(registry)?;
     crate::startup_threads::register(registry, attributes)?;
     crate::startup_tls::register(registry)?;

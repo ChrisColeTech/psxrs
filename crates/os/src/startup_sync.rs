@@ -1,26 +1,54 @@
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use crate::startup_attributes::{Attributes, read_pointer};
-use crate::{Registry, RegistryError, Value};
+use crate::{Args, GuestCall, Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
 const INVALID: u64 = 0x8002_0016;
+const NOT_PERMITTED: u64 = 0x8002_0001;
 
-pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+#[derive(Default)]
+pub(crate) struct MutexObject {
+    pub(crate) kind: u32,
+    pub(crate) owner: u64,
+    pub(crate) depth: u32,
+}
+
+#[derive(Default)]
+pub(crate) struct ConditionObject {
+    pub(crate) waiters: u32,
+    pub(crate) wakes: u32,
+}
+
+#[derive(Default)]
+pub(crate) struct Objects {
+    pub(crate) mutexes: BTreeMap<u64, Box<MutexObject>>,
+    pub(crate) conditions: BTreeMap<u64, Box<ConditionObject>>,
+}
+
+#[derive(Default)]
+pub(crate) struct SyncState {
+    objects: Mutex<Objects>,
+    pub(crate) wake: Condvar,
+}
+
+pub(crate) type State = Arc<SyncState>;
+
+pub(crate) fn register(registry: &mut Registry) -> Result<State, RegistryError> {
     let attributes = Attributes::default();
     attributes.register(registry)?;
-    let mutexes = Arc::new(Mutex::new(BTreeMap::<u64, Box<[u32; 2]>>::new()));
-    register_mutex_init(registry, attributes, mutexes.clone())?;
-    register_mutex_lock(registry, mutexes.clone())?;
-    register_mutex_unlock(registry, mutexes)?;
-    register_cond_init(registry)
+    let state: State = Arc::default();
+    register_mutex_init(registry, attributes, Arc::clone(&state))?;
+    register_mutex_lock(registry, Arc::clone(&state))?;
+    register_mutex_unlock(registry, Arc::clone(&state))?;
+    Ok(state)
 }
 
 fn register_mutex_init(
     registry: &mut Registry,
     attributes: Attributes,
-    mutexes: Arc<Mutex<BTreeMap<u64, Box<[u32; 2]>>>>,
+    state: State,
 ) -> Result<(), RegistryError> {
     registry.register(
         LIBKERNEL,
@@ -35,99 +63,96 @@ fn register_mutex_init(
             let Some(kind) = attributes.kind(args, attribute)? else {
                 return Ok(Value::Integer(INVALID));
             };
-            let mut object = Box::new([kind, 0]);
-            let address = object.as_mut_ptr() as u64;
+            let mut object = Box::new(MutexObject {
+                kind,
+                ..MutexObject::default()
+            });
+            let address = (&mut *object as *mut MutexObject) as u64;
             args.write_memory(output, &address.to_le_bytes())?;
-            mutexes
-                .lock()
-                .map_err(|_| RegistryError::new("scePthreadMutexInit", "state", "lock poisoned"))?
+            objects(&state, "scePthreadMutexInit")?
+                .mutexes
                 .insert(address, object);
             Ok(Value::Integer(0))
         }),
     )
 }
 
-fn register_mutex_lock(
-    registry: &mut Registry,
-    mutexes: Arc<Mutex<BTreeMap<u64, Box<[u32; 2]>>>>,
-) -> Result<(), RegistryError> {
+fn register_mutex_lock(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
     registry.register(
         LIBKERNEL,
         "9UK1vLZQft4",
         "scePthreadMutexLock",
         Arc::new(move |args| {
-            let pointer = args.integer(0).unwrap_or(0);
-            if pointer == 0 {
-                return Ok(Value::Integer(INVALID));
+            let address = read_pointer(args, args.integer(0).unwrap_or(0))?;
+            let thread = current_thread(args)?;
+            let mut values = objects(&state, "scePthreadMutexLock")?;
+            loop {
+                let Some(object) = values.mutexes.get_mut(&address) else {
+                    return Ok(Value::Integer(INVALID));
+                };
+                if object.owner == 0 {
+                    object.owner = thread;
+                    object.depth = 1;
+                    return Ok(Value::Integer(0));
+                }
+                if object.owner == thread && object.kind == 2 {
+                    object.depth = object.depth.saturating_add(1);
+                    return Ok(Value::Integer(0));
+                }
+                values = wait(&state, values, "scePthreadMutexLock")?;
             }
-            let address = read_pointer(args, pointer)?;
-            let mut objects = mutexes
-                .lock()
-                .map_err(|_| RegistryError::new("scePthreadMutexLock", "state", "lock poisoned"))?;
-            let Some(object) = objects.get_mut(&address) else {
-                return Ok(Value::Integer(INVALID));
-            };
-            if object[1] == 0 {
-                object[1] = 1;
-                return Ok(Value::Integer(0));
-            }
-            if object[0] == 2 {
-                object[1] = object[1].saturating_add(1);
-                return Ok(Value::Integer(0));
-            }
-            Ok(Value::Integer(0x8002_0023))
         }),
     )
 }
 
-fn register_mutex_unlock(
-    registry: &mut Registry,
-    mutexes: Arc<Mutex<BTreeMap<u64, Box<[u32; 2]>>>>,
-) -> Result<(), RegistryError> {
+fn register_mutex_unlock(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
     registry.register(
         LIBKERNEL,
         "tn3VlD0hG60",
         "scePthreadMutexUnlock",
         Arc::new(move |args| {
-            let pointer = args.integer(0).unwrap_or(0);
-            if pointer == 0 {
-                return Ok(Value::Integer(INVALID));
-            }
-            let address = read_pointer(args, pointer)?;
-            let mut objects = mutexes.lock().map_err(|_| {
-                RegistryError::new("scePthreadMutexUnlock", "state", "lock poisoned")
-            })?;
-            let Some(object) = objects.get_mut(&address) else {
+            let address = read_pointer(args, args.integer(0).unwrap_or(0))?;
+            let thread = current_thread(args)?;
+            let mut values = objects(&state, "scePthreadMutexUnlock")?;
+            let Some(object) = values.mutexes.get_mut(&address) else {
                 return Ok(Value::Integer(INVALID));
             };
-            if object[1] == 0 {
-                return Ok(Value::Integer(0x8002_0001));
+            if object.owner != thread {
+                return Ok(Value::Integer(NOT_PERMITTED));
             }
-            object[1] -= 1;
+            object.depth -= 1;
+            if object.depth == 0 {
+                object.owner = 0;
+                drop(values);
+                state.wake.notify_all();
+            }
             Ok(Value::Integer(0))
         }),
     )
 }
 
-fn register_cond_init(registry: &mut Registry) -> Result<(), RegistryError> {
-    let conditions = Arc::new(Mutex::new(BTreeMap::<u64, Box<u64>>::new()));
-    registry.register(
-        LIBKERNEL,
-        "2Tb92quprl0",
-        "scePthreadCondInit",
-        Arc::new(move |args| {
-            let output = args.integer(0).unwrap_or(0);
-            if output == 0 {
-                return Ok(Value::Integer(INVALID));
-            }
-            let mut object = Box::new(0);
-            let address = (&mut *object as *mut u64) as u64;
-            args.write_memory(output, &address.to_le_bytes())?;
-            conditions
-                .lock()
-                .map_err(|_| RegistryError::new("scePthreadCondInit", "state", "lock poisoned"))?
-                .insert(address, object);
-            Ok(Value::Integer(0))
-        }),
-    )
+pub(crate) fn current_thread(args: &dyn Args) -> Result<u64, RegistryError> {
+    args.guest_call(GuestCall::Current)
+        .map(|result| result.thread)
+}
+
+pub(crate) fn objects<'a>(
+    state: &'a State,
+    name: &'static str,
+) -> Result<MutexGuard<'a, Objects>, RegistryError> {
+    state
+        .objects
+        .lock()
+        .map_err(|_| RegistryError::new(name, "state", "lock poisoned"))
+}
+
+pub(crate) fn wait<'a>(
+    state: &'a State,
+    values: MutexGuard<'a, Objects>,
+    name: &'static str,
+) -> Result<MutexGuard<'a, Objects>, RegistryError> {
+    state
+        .wake
+        .wait(values)
+        .map_err(|_| RegistryError::new(name, "state", "wait lock poisoned"))
 }

@@ -61,6 +61,18 @@ pub(super) fn execute(
         let worker_channel = channel.clone();
         let worker_fault = Arc::clone(&fault);
         workers.push(std::thread::spawn(move || {
+            if std::env::var_os("PSXRS_X5_IMPORT_TRACE").is_some()
+                && matches!(
+                    nid.as_str(),
+                    "6UgtwV+0zb4" | "9UK1vLZQft4" | "tn3VlD0hG60" | "WKAXJ4XBPQ4"
+                )
+            {
+                eprintln!(
+                    "lift import start: {library}:{nid} caller={:#x} thread={}",
+                    context.caller(),
+                    context.thread()
+                );
+            }
             let result = worker_registry.call(Call {
                 backend: Backend::Lift,
                 thread: context.thread(),
@@ -69,6 +81,13 @@ pub(super) fn execute(
                 caller: context.caller(),
                 args: &context,
             });
+            if std::env::var_os("PSXRS_X5_IMPORT_TRACE").is_some() {
+                eprintln!(
+                    "lift import: {library}:{nid} caller={:#x} thread={} result={result:?}",
+                    context.caller(),
+                    context.thread()
+                );
+            }
             if std::env::var_os("PSXRS_THREAD_TRACE").is_some() && lifecycle_nid(&nid) {
                 eprintln!(
                     "thread-lifecycle backend=lift thread={} nid={} result={result:?}",

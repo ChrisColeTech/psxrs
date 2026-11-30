@@ -26,6 +26,10 @@ mod tests {
             super::roots("fa0dd38e38bcaef2dd86efd6d3b48e6348fd80f0384e6beb1b90c1855a43cbaf"),
             [0x194a0]
         );
+        assert_eq!(
+            super::roots("34473f2bc6f3f0160cb8f43f7898d2a43d8eee1aaf2bda69df40ea82173f7246"),
+            [0x1cdb7, 0x1cd90, 0x1cdd7, 0x1ca83, 0x1c941]
+        );
         assert!(super::roots("different-module").is_empty());
     }
 }

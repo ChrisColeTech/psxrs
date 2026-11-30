@@ -134,5 +134,7 @@ static inline void lx_unsupported(Cpu *c,uint64_t a,uint32_t cls) {
   c->rip=a; c->unsupported_address=a; c->unsupported_class=cls; c->halted=1;
 }
 void lx_host_import(Cpu *c,uint32_t index);
+void lx_trace_instruction(Cpu *c,uint64_t rip,uint64_t flags,uint64_t r0,uint64_t r1,
+  uint64_t r2,uint64_t r3,uint64_t r4,uint64_t r5,uint64_t r6,uint64_t r7);
 void lx_dispatch(Cpu *c);
 "#;

@@ -78,7 +78,6 @@ fn sourced_startup_mutex_sequence_and_named_trap() {
     assert_eq!(call(&registry, "tn3VlD0hG60", vec![0x1008], &memory), 0);
     assert_eq!(call(&registry, "aI+OeCz8xrQ", Vec::new(), &memory), 0x1020);
     assert_eq!(call(&registry, "9BcDykPmo1I", Vec::new(), &memory), 0x1050);
-
     let tls_memory = Arc::new(Mutex::new(vec![0; 64]));
     {
         let mut bytes = tls_memory.lock().expect("TLS memory");
