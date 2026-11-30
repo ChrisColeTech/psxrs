@@ -33,6 +33,16 @@ fn owned_ps5_package_and_folder_match_when_present() {
         return;
     };
     assert_eq!(package.title_id, "PPSA38500");
+    assert_eq!(package.totals.unresolved_imports, 736);
+    assert_eq!(package.unknown_library_ids, 0);
+    assert_eq!(
+        package
+            .unresolved
+            .iter()
+            .map(|group| group.count)
+            .sum::<u64>(),
+        736
+    );
     assert_eq!(package.executables, folder.executables);
     assert_eq!(package.totals, folder.totals);
     assert_eq!(package.patches, folder.patches);

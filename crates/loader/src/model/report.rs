@@ -71,12 +71,21 @@ pub struct ExecutableReport {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct UnresolvedImports {
+    pub requester: String,
+    pub library: String,
+    pub count: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct CensusReport {
     pub schema: u32,
     pub console: Generation,
     pub title: String,
     pub title_id: String,
     pub executables: Vec<ExecutableReport>,
+    pub unresolved: Vec<UnresolvedImports>,
+    pub unknown_library_ids: u64,
     pub totals: Counts,
     pub patches: PatchCounts,
 }

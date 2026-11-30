@@ -1,6 +1,7 @@
 //! Backend-neutral startup services and the sole HLE argument/dispatch boundary.
 
 mod args;
+mod nid_names;
 mod registry;
 mod services;
 mod startup;
@@ -11,6 +12,7 @@ mod startup_sync;
 mod trace;
 
 pub use args::{Args, Callback, ReturnValue, Value};
+pub use nid_names::ps4_name;
 pub use registry::{Call, HostFunction, Registry, RegistryError};
 pub use startup::{GuestMemory, Process, Thread, Vfs};
 pub use startup_hle::register_startup;

@@ -185,6 +185,7 @@ fn census_process_prints_stable_human_counts() {
     assert!(stdout.contains("executables: 1"), "{stdout}");
     assert!(stdout.contains("functions: 1"), "{stdout}");
     assert!(stdout.contains("instructions: 1"), "{stdout}");
+    assert!(stdout.contains("unknown library ids: 0"), "{stdout}");
     if std::env::var_os("PSXRS_LIFT_PROBE").is_some() {
         let outdir = root.join("lift-output");
         let lift = binary()
