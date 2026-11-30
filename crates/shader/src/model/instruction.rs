@@ -1,0 +1,143 @@
+use crate::constants::opcodes::OPCODE_NAMES;
+
+/// Instruction families after decoding. VOP2, VOP1, VOPC and VOP3 share `Vop` and one opcode space.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Class {
+    Sop2,
+    Sopk,
+    Sop1,
+    Sopc,
+    Sopp,
+    Smrd,
+    Vop,
+    Vintrp,
+    Ds,
+    Mubuf,
+    Mtbuf,
+    Mimg,
+    Exp,
+}
+
+impl Class {
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Sop2 => "sop2",
+            Self::Sopk => "sopk",
+            Self::Sop1 => "sop1",
+            Self::Sopc => "sopc",
+            Self::Sopp => "sopp",
+            Self::Smrd => "smrd",
+            Self::Vop => "vop",
+            Self::Vintrp => "vintrp",
+            Self::Ds => "ds",
+            Self::Mubuf => "mubuf",
+            Self::Mtbuf => "mtbuf",
+            Self::Mimg => "mimg",
+            Self::Exp => "exp",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Operand {
+    None,
+    Sgpr(u8),
+    Vgpr(u8),
+    VccLo,
+    VccHi,
+    M0,
+    ExecLo,
+    ExecHi,
+    Vccz,
+    Execz,
+    Scc,
+    /// An inline integer, an inline float or the literal dword, as its 32 bits.
+    Constant(u32),
+    /// An operand number with no meaning assigned here.
+    Special(u16),
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct BufferControl {
+    pub offset: u16,
+    pub offset_enable: bool,
+    pub index_enable: bool,
+    pub globally_coherent: bool,
+    pub address64: bool,
+    pub system_coherent: bool,
+    pub texture_fail: bool,
+    pub data_format: u8,
+    pub number_format: u8,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ImageControl {
+    pub data_mask: u8,
+    pub unnormalized: bool,
+    pub globally_coherent: bool,
+    pub declare_array: bool,
+    pub short_descriptor: bool,
+    pub texture_fail: bool,
+    pub lod_warning: bool,
+    pub system_coherent: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ExportControl {
+    pub enable: u8,
+    pub target: u8,
+    pub compressed: bool,
+    pub done: bool,
+    pub valid_mask: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Control {
+    None,
+    /// SOPK and SOPP `simm16`.
+    Immediate(u16),
+    /// VOP3 source and result modifiers; `absolute` and `negate` hold one bit per source.
+    Modifiers {
+        absolute: u8,
+        negate: u8,
+        clamp: bool,
+        output: u8,
+    },
+    Interpolate {
+        attribute: u8,
+        channel: u8,
+    },
+    Buffer(BufferControl),
+    Image(ImageControl),
+    Export(ExportControl),
+}
+
+/// One decoded instruction. Memory classes use `destination` for the data register and
+/// `sources` for address, resource and sampler (or scalar offset), in that order.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Instruction {
+    pub offset: usize,
+    pub dwords: u8,
+    pub class: Class,
+    pub opcode: u16,
+    pub destination: Operand,
+    pub sources: [Operand; 4],
+    pub control: Control,
+}
+
+impl Instruction {
+    /// The mnemonic from the opcode table, or the class and number when the table has no row.
+    pub fn mnemonic(&self) -> String {
+        mnemonic(self.class, self.opcode)
+    }
+}
+
+pub fn mnemonic(class: Class, opcode: u16) -> String {
+    OPCODE_NAMES
+        .iter()
+        .find(|(tag, number, _)| *tag == class.tag() && *number == opcode)
+        .map_or_else(
+            || format!("{}#{opcode}", class.tag()),
+            |(_, _, name)| (*name).to_owned(),
+        )
+}

@@ -27,14 +27,24 @@ pub struct ShaderRegisters {
     pub user_sgprs: Vec<u32>,
     pub workgroup_size: [u32; 3],
     pub wave_size: u32,
+    /// `SPI_PS_INPUT_ENA`: which inputs the hardware loads into a pixel shader's first VGPRs.
+    pub ps_input_enable: u32,
 }
 
 impl ShaderRegisters {
+    pub fn graphics(user_sgprs: Vec<u32>, ps_input_enable: u32) -> Self {
+        Self {
+            ps_input_enable,
+            ..Self::compute(user_sgprs)
+        }
+    }
+
     pub fn compute(user_sgprs: Vec<u32>) -> Self {
         Self {
             user_sgprs,
             workgroup_size: SLICE_WORKGROUP_SIZE,
             wave_size: SLICE_WAVE_SIZE,
+            ps_input_enable: 0,
         }
     }
 }
