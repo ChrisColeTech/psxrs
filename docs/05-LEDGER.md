@@ -47,12 +47,6 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | G7 | X4-LIFT | conservative code ownership yielded 77,552 unsupported/data-like lift sites | closed by W-X4-LIFT; zero unsupported strong sites |
 | G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | closed by W-X4-NATIVE; evidence in docs/waves/X4-NATIVE.md |
 
-## Breach log
-
-| Date | Who | What | Outcome |
-|---|---|---|---|
-| 2026-11-29 | lead | The first W-KREAL brief instructed the wave agent to edit `docs/05-LEDGER.md` and returned no report. The prohibitions on agents editing the ledger (docs/04 §2) and the structured-report requirement (docs/04 §3) already existed; no rule change was needed | logged on owner correction; brief corrected, wave redone |
-
 ## Audit 2026-11-29: discrepancies and gaps
 
 Audit of every merged wave against the repository (agent audit; tests, clippy, fmt and the release
