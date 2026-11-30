@@ -4,6 +4,7 @@ use translator::{EmitOptions, emit_chunks, emit_function_declarations};
 
 use super::model::LiftError;
 use super::translate::Translation;
+use crate::constants::compile;
 
 pub struct Generated {
     pub sources: Vec<PathBuf>,
@@ -24,7 +25,9 @@ pub fn write(
     header.push_str(&emit_function_declarations(&translation.functions));
     std::fs::write(root.join("psxrs_cpu.h"), header.as_bytes())?;
     let options = EmitOptions {
-        functions_per_chunk: 64,
+        functions_per_chunk: compile::FUNCTIONS_PER_CHUNK,
+        chunk_bytes: compile::CHUNK_BYTES,
+        big_function_bytes: compile::BIG_FUNCTION_BYTES,
         resumable_functions: translation.resumable.clone(),
         traced_functions: traced_functions()?,
         declarations_per_chunk: false,

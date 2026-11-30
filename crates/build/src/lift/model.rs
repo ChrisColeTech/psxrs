@@ -98,6 +98,28 @@ impl From<loader::Error> for LiftError {
     }
 }
 
+/// How the compile runs: at most `jobs` clang processes, and at Below Normal priority or not.
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    pub jobs: usize,
+    pub below_normal: bool,
+}
+
+/// The build's refusal when the translator met instructions it cannot lift.
+pub fn unsupported_failure(
+    ownership: &loader::model::OwnershipCounts,
+    values: &[Unsupported],
+) -> LiftError {
+    LiftError(format!(
+        "strong functions={} instructions={}; excluded weak functions={} instructions={}; {}",
+        ownership.strong_functions,
+        ownership.strong_instructions,
+        ownership.excluded_weak_functions,
+        ownership.excluded_weak_instructions,
+        unsupported_error(values).0
+    ))
+}
+
 pub fn unsupported_error(values: &[Unsupported]) -> LiftError {
     let sites: u64 = values.iter().map(|value| value.count).sum();
     let details = values

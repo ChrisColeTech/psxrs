@@ -36,10 +36,3 @@ pub fn entry(function: &DecodedFunction) -> String {
         function.start
     )
 }
-
-pub fn publish(rip: u64) -> String {
-    let stores = (0..16)
-        .map(|index| format!("c->gpr[{index}]=r{index};"))
-        .collect::<String>();
-    format!("{stores}c->rflags=lx_materialize(&F);c->rip=0x{rip:x}ull;\n")
-}

@@ -64,6 +64,7 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | G9 | owner correction, 2026-11-29 | Lead breach: first G1/G2 brief gave an agent ledger ownership and accepted no report | logged; ledger remains lead-owned; branch remains pending report |
 | G10 | X5 real trace | lift had one synchronous import channel and could not service spawned-thread callbacks | closed by W-THREAD |
 | G12 | X5 lift trace | lift main loops a libc TLS/dlopen cycle (sixteen `__tls_get_addr` at caller `0x1402189c8` returning the same block under mutex lock/unlock cycles) and issues no further import, while native passes the region; evidence in docs/waves/X5.md | open; carrier: W-BRINGUP |
+| G13 | 07-BUILD-PERFORMANCE-PLAN (F1) | W-BRINGUP's uncommitted change adds a function at every relocation target, each running to the next *strong* function (`lift_demand.rs:23-25`), so overlapping demand functions repeat the same code: Estival's C grew 187 MB / 442 chunks -> 983 MB / 712 (chunks to 14.6 MB, ~20 min and 2.1 GB each), the main cause of builds freezing the machine. Fix: bound each demand function by every known root (strong or demand); no instruction emitted twice | fixed in W-BP (merged `89f2464`): every root bounds a demand function; reproduced bringup seeding on Estival gives demand instructions 7.84 M -> 125,749 (ratio 1.00 to unique addresses). Not verified on a real Estival build (the translator stops on 17 unsupported records first); W-BRINGUP proves it |
 
 ## Audit 2026-11-29: discrepancies and gaps
 

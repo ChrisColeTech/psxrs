@@ -1,9 +1,10 @@
 use std::path::Path;
 
-use crate::constants::{out, words};
+use crate::constants::{compile, out, words};
 
 pub fn run(arguments: &[String]) -> i32 {
-    let [source, backend_flag, backend, outdir_flag, outdir] = arguments else {
+    let (fixed, extra) = arguments.split_at(arguments.len().min(5));
+    let [source, backend_flag, backend, outdir_flag, outdir] = fixed else {
         eprint!("{}", words::USAGE);
         return out::EXIT_BAD_ARGUMENTS;
     };
@@ -11,9 +12,17 @@ pub fn run(arguments: &[String]) -> i32 {
         eprint!("{}", words::USAGE);
         return out::EXIT_BAD_ARGUMENTS;
     }
+    let options = match options(extra) {
+        Ok(options) => options,
+        Err(reason) => {
+            eprintln!("{}: {reason}", words::PROGRAM);
+            eprint!("{}", words::USAGE);
+            return out::EXIT_BAD_ARGUMENTS;
+        }
+    };
     match backend.as_str() {
         "native" => native(source, outdir),
-        "lift" => lift(source, outdir),
+        "lift" => lift(source, outdir, options),
         _ => {
             eprint!("{}", words::USAGE);
             out::EXIT_BAD_ARGUMENTS
@@ -50,8 +59,36 @@ fn native(source: &str, outdir: &str) -> i32 {
     }
 }
 
-fn lift(source: &str, outdir: &str) -> i32 {
-    match crate::lift::build(Path::new(source), Path::new(outdir)) {
+/// `[--jobs N] [--priority below|normal]`; `PSXRS_JOBS` stands in for `--jobs`.
+fn options(extra: &[String]) -> Result<crate::lift::Options, String> {
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    let mut jobs = match std::env::var(compile::JOBS_ENV) {
+        Ok(value) => jobs_value(&value)?,
+        Err(_) => cores,
+    };
+    let mut below_normal = true;
+    let mut rest = extra.iter();
+    while let Some(flag) = rest.next() {
+        let value = rest.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        match (flag.as_str(), value.as_str()) {
+            ("--jobs", value) => jobs = jobs_value(value)?,
+            ("--priority", "below") => below_normal = true,
+            ("--priority", "normal") => below_normal = false,
+            (flag, value) => return Err(format!("unknown option {flag} {value}")),
+        }
+    }
+    Ok(crate::lift::Options { jobs, below_normal })
+}
+
+fn jobs_value(value: &str) -> Result<usize, String> {
+    match value.parse::<usize>() {
+        Ok(jobs) if jobs >= 1 => Ok(jobs),
+        _ => Err(format!("{} (got {value:?})", words::BAD_JOBS)),
+    }
+}
+
+fn lift(source: &str, outdir: &str, options: crate::lift::Options) -> i32 {
+    match crate::lift::build(Path::new(source), Path::new(outdir), options) {
         Ok(manifest) => {
             println!("{} lift", words::LABEL_BACKEND);
             println!("{} {outdir}", words::LABEL_OUTPUT);
