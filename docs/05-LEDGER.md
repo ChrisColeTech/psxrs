@@ -49,7 +49,7 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | W-X7 | real shaders | `not started` | — | — |
 | W-X8 | audio, pad, movies, saves; harness | `not started` | — | — |
 | W-X9 | gameplay | `not started` | — | — |
-| W-X10 | launcher integration; docs/03 | `not started` | — | — |
+| W-X10 | launcher integration; docs/03 | `in progress` (owner, 2026-11-30): worktree `psxrs-x10`, branch `wave-x10`; done with the nxrs launcher's LAUNCH-ENGINES wave (psxrs-build selector, Build routed to psxrs-build for PS4/PS5 sources) | — | — |
 | W-L4 | web lane (on request) | `not started` | — | — |
 
 ## Issue list
