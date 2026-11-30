@@ -34,13 +34,24 @@ pub fn identity(clang: &Path) -> Result<String, LiftError> {
 }
 
 pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, LiftError> {
-    let output = root.join("psxrs-lift.exe");
+    let output = root.join("lift-image.exe");
+    let response = root.join("objects.rsp");
+    let inputs = objects
+        .iter()
+        .map(|object| {
+            object.strip_prefix(root).map_or_else(
+                |_| object.display().to_string(),
+                |path| path.display().to_string(),
+            )
+        })
+        .map(|path| format!("\"{}\"", path.replace('\\', "/")))
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&response, inputs)?;
     let mut command = Command::new(clang);
     command.current_dir(root).args(FLAGS).arg("runner.c");
-    for object in objects {
-        command.arg(object);
-    }
     let result = command
+        .arg("@objects.rsp")
         .args(["-Wl,--no-insert-timestamp", "-o"])
         .arg(&output)
         .output()?;

@@ -3,6 +3,39 @@ use crate::lower::Lowered;
 use crate::simd_operand::{source, vector_bytes, vector_register};
 use iced_x86::Instruction;
 pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, TranslateError> {
+    if matches!(name, "dpps" | "dppd") {
+        let d = vector_register(i.op0_register(), i.ip())?;
+        let (a, b) = if vex {
+            (source(i, 1)?, source(i, 2)?)
+        } else {
+            (source(i, 0)?, source(i, 1)?)
+        };
+        let n = vector_bytes(i);
+        return Ok(Some(Lowered::Code(format!(
+            "lx_vec_dot(c,{d},{},{},{},{},{n},{},{},{});",
+            a.register,
+            a.address,
+            b.register,
+            b.address,
+            if name == "dppd" { 8 } else { 4 },
+            i.immediate8(),
+            (vex && n == 16) as u8
+        ))));
+    }
+    if name == "lddqu" {
+        let d = vector_register(i.op0_register(), i.ip())?;
+        let source = source(i, 1)?;
+        let n = vector_bytes(i);
+        let upper = if vex && n == 16 {
+            format!("lx_vec_zero_upper(c,{d});")
+        } else {
+            String::new()
+        };
+        return Ok(Some(Lowered::Code(format!(
+            "{{uint8_t q[32];lx_vec_get(c,{},{},{n},q);lx_vec_put(c,{d},0,{n},q);{upper}}}",
+            source.register, source.address,
+        ))));
+    }
     if name == "addsubps" {
         let d = vector_register(i.op0_register(), i.ip())?;
         let (a, b) = if vex {
@@ -33,7 +66,7 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
             i.immediate8()
         ))));
     }
-    if name == "paddusb" {
+    if matches!(name, "paddusb" | "paddusw") {
         let d = vector_register(i.op0_register(), i.ip())?;
         let (a, b) = if vex {
             (source(i, 1)?, source(i, 2)?)
@@ -42,11 +75,12 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
         };
         let n = vector_bytes(i);
         return Ok(Some(Lowered::Code(format!(
-            "lx_vec_addus_b(c,{d},{},{},{},{},{n},{});",
+            "lx_vec_addus(c,{d},{},{},{},{},{n},{},{});",
             a.register,
             a.address,
             b.register,
             b.address,
+            if name == "paddusw" { 2 } else { 1 },
             (vex && n == 16) as u8
         ))));
     }

@@ -22,7 +22,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-X2 | shared loader/census for C-lift and run-in-place backends | `merged` (5589c54) | docs/waves/X2.md; full suite + four real-source census runs rerun by lead | GTA VI pkg/folder identical: 3 executables, 326,535 functions, 32,671,894 instructions; 30–35 s real suite |
 | W-X3 | shader spike (GCN/RDNA slice 1) | `merged` (40830c6) | docs/waves/X3.md; full suite + GPU 1 + validation rerun by lead | RTX 5090 driver 616.92; exact 0..63; lead dispatch 0.510 ms, validation 0.319 ms; no VUIDs |
 | W-X4F | shared dual-backend boot foundation | `merged` (2fde38b) | docs/waves/X4.md; full Rust/Python/release suite rerun by lead | inFAMOUS native build: 1,012 import records, 28 libraries, 421 unresolved slots; no boot claim |
-| W-X4-LIFT | production generated-C build/cache/link/runner | `blocked` (adb2736) | pipeline/synthetic artifact committed; real build refuses before publish | 61,651 funcs / 2,525,652 instructions assembled; 353 unsupported records / 77,552 sites (G7) |
+| W-X4-LIFT | production generated-C build/cache/link/runner | `report` (wave-x4-lift) | docs/waves/X4-LIFT.md; real build/cache/clean hash and shared-OS stop verified | X2 61,651/2,525,652 partitioned to strong 45,194/2,334,215; 354 chunks, 355 objects, 223,956,480 B, SHA-256 `c3060027...4e74ac7`; G7 resolved |
 | W-X4-NATIVE | real native import binding/module/startup runtime | `blocked` (795c3b3) | corrected binding substrate committed; real runner refuses before guest execution | 1,012 valid slots; 421 host imports; missing process/PRX/TLS/main metadata (G8) |
 | W-X4 | dual-backend real-title main/parity | `not started` | — | — |
 | W-X5 | kernel/libc to first flip | `not started` | — | — |
@@ -43,7 +43,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | G4 | L2 | wasm SIMD emitted but never executed | open; carrier: L4 when requested |
 | G5 | P1 | physical Sony pad button transition unproven | open; carrier: X8 |
 | G6 | audit | lead performance numbers lack committed evidence summaries | open; carrier: evidence convention + natural reruns |
-| G7 | X4-LIFT | conservative code ownership yields 77,552 unsupported/data-like lift sites | blocking X4-LIFT |
+| G7 | X4-LIFT | conservative code ownership yielded 77,552 unsupported/data-like lift sites | resolved on wave branch; zero unsupported strong sites |
 | G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | blocking X4-NATIVE |
 
 ## Audit 2026-11-29: discrepancies and gaps

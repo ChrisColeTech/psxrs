@@ -266,8 +266,10 @@ then implement every genuine instruction family through translator semantics. `N
 counts are separately measured; privileged I/O and malformed operand forms remain named until proven
 code. Re-run a clean build, cached build and deterministic output hash.
 
-Acceptance: zero unsupported records for the strong real function set; a complete inFAMOUS lift output
-publishes; second build hits the object cache; clean rebuild is byte-identical. Carrier: W-X4-LIFT.
+Acceptance: **resolved on `wave-x4-lift`.** The accepted 45,194-function/2,334,215-instruction strong
+set has zero unsupported records. The clean 355-object build and all-hit rebuild produce the identical
+223,956,480-byte image SHA-256 `c3060027038f1456c3839d51f977f499ed0afcdb50a2ba17b2ff2abfc4e74ac7`.
+The headless runner stops through shared `os` at `libc:zr094EQ39Ww`. Carrier: W-X4-LIFT.
 
 ## 8. G8 — X4-NATIVE real startup binding and metadata incomplete
 
@@ -293,7 +295,7 @@ Carrier: W-X4-NATIVE; shared HLE bodies later serve C-lift too.
 | G4 Web execution unproven | W-L4 (on request) | hygiene; blocks W-L4 once requested | M | 1 create + 4 update | open |
 | G5 physical Sony pad delivery | W-X8 | quality | S | 1 create + 4 update | open |
 | G6 evidence artifacts | one-off convention + next natural reruns | hygiene | S | 1 create + 5 update | open |
-| G7 X4-LIFT unsupported/code ownership | W-X4-LIFT | blocks lift real build | L | loader/translator/build/tests | blocked |
+| G7 X4-LIFT unsupported/code ownership | W-X4-LIFT | blocks lift real build | L | loader/translator/build/tests | resolved on wave branch |
 | G8 X4-NATIVE imports/startup metadata | W-X4-NATIVE | blocks native real run | L | os/relinker/runtime_native/tests | blocked |
 
 ## Sequencing

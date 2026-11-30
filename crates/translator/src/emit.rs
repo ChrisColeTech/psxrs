@@ -181,6 +181,9 @@ fn emit_instruction(
         Lowered::IndirectCall(value) => {
             indirect_call(value, ip, next_ip, function.start, resumable)
         }
+        Lowered::ExpressionBranch { expression, target } => {
+            format!("if({expression}){{{}}}", jump(function, target))
+        }
         Lowered::Unsupported(class, name) => format!(
             "{} lx_unsupported(c,0x{ip:x}ull,{class}); /* {name} */ return;",
             sync_state(ip)

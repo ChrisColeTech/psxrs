@@ -6,6 +6,9 @@ use crate::operand::effective_address;
 use crate::simd_operand::{source, vector_bytes, vector_register};
 
 pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
+    if crate::lower_string::is_string(i) {
+        return Ok(None);
+    }
     let original = format!("{:?}", i.mnemonic()).to_ascii_lowercase();
     let (name, vex) = original
         .strip_prefix('v')

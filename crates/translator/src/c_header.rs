@@ -8,6 +8,7 @@ pub const HEADER: &str = r#"#pragma once
 #include <limits.h>
 #if !defined(__wasm__) && (defined(__x86_64__) || defined(_M_X64))
 #include <immintrin.h>
+#include <cpuid.h>
 #define LX_NATIVE_X86 1
 #endif
 #if defined(LX_NATIVE_X86)

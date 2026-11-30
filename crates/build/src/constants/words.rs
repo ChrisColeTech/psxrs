@@ -9,6 +9,7 @@ verbs:
   census <source>   print the offline executable, ISA, and patch census
   build <source> --backend lift|native --outdir <dir>  build one headless backend
   native-relink <source> <output>  build the native PE image package
+  lift-run <package> run a lifted package headlessly through the shared OS registry
   show <source>     open the developer window with a source's title and icon
   contract          print the launcher contract (written at X10)
 ";

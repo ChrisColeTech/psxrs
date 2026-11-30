@@ -203,7 +203,7 @@ fn census_process_prints_stable_human_counts() {
         let stdout = String::from_utf8(lift.stdout).expect("lift stdout");
         assert!(stdout.contains("functions: 1"), "{stdout}");
         assert!(stdout.contains("instructions: 1"), "{stdout}");
-        let run = Command::new(outdir.join("psxrs-lift.exe"))
+        let run = Command::new(outdir.join("lift-image.exe"))
             .output()
             .expect("run lifted fixture");
         assert_eq!(

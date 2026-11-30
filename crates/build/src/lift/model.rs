@@ -18,9 +18,18 @@ pub struct Manifest {
     pub title_id: String,
     pub functions: u64,
     pub instructions: u64,
+    pub conservative_functions: u64,
+    pub conservative_instructions: u64,
+    pub excluded_weak_functions: u64,
+    pub excluded_weak_instructions: u64,
+    pub exclusions: Vec<ExclusionManifest>,
+    pub proven_jump_table_targets: u64,
+    pub proven_only_functions: u64,
+    pub proven_only_instructions: u64,
     pub chunks: u64,
     pub objects: u64,
     pub modules: Vec<ModuleManifest>,
+    pub imports: Vec<ImportManifest>,
     pub unsupported: Vec<Unsupported>,
     pub cache_hits: u64,
     pub cache_misses: u64,
@@ -28,6 +37,22 @@ pub struct Manifest {
     pub output_bytes: u64,
     pub hashes: BTreeMap<String, String>,
     pub elapsed_ms: BTreeMap<String, u128>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ExclusionManifest {
+    pub reason: &'static str,
+    pub functions: u64,
+    pub instructions: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ImportManifest {
+    pub requester: String,
+    pub slot: u64,
+    pub nid: String,
+    pub library: String,
+    pub module: String,
 }
 
 #[derive(Clone, Debug, Serialize)]

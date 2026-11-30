@@ -1,7 +1,7 @@
 # W-X4-LIFT - Production C-lift build and runner
 
 Wave agent doc (docs/04 sections 3-5). Branch `wave-x4-lift`, worktree
-`D:\Projects\psxrs-x4-lift`, base `4d2950d`. Source owned read-only: the inFAMOUS Second Son PS4
+`D:\Projects\psxrs-x4-lift`, corrected-main base `52e5932`. Source owned read-only: the inFAMOUS Second Son PS4
 folder (`CUSA00223`).
 
 ## Goal
@@ -72,16 +72,31 @@ wave consumes only the existing `os` interface.
   exits zero. Its second build has zero misses, all objects are cache hits, and the executable SHA-256
   is unchanged. Existing shared-OS tests prove the lift adapter's NID/callback trace and named unknown
   import, but generated-C-to-Registry import bridging is not yet present.
-- The real inFAMOUS preflight assembles the required 61,651 functions and 2,525,652 instructions in
-  5.229 seconds, then correctly publishes nothing. It finds 353 unsupported records at 77,552 sites in
-  the X2
-  conservative reachable set, including 45,394 `NOP`, 3,232 `VDPPS`, 5,010 `OUTSD`, 4,868 `OUTSB`,
-  3,096 `INSB`, 1,954 `INSD`, privileged/system forms, segment registers, and malformed SIMD operand
-  forms. Treating these as no-ops would violate the named-failure rule.
+- G7 partitions the original 77,552 unsupported sites exactly: 19,507 came only from X2's unqualified
+  relocation/addend or unbounded indirect candidates; 22,742 were outside an FDE, sized function symbol,
+  or next-strong-root bound; 35,303 were retained for semantics. The production graph additionally
+  proves 3,726 compare-bounded indexed jump-table targets, adding two function roots and 35,221 accepted
+  instructions that X2 had decoded only as anonymous blocks.
+- The accepted real set is 45,194 functions and 2,334,215 instructions. The manifest retains the full
+  X2 census (61,651/2,525,652), records 16,459 conservative-only functions and 226,658 excluded
+  instructions by the two reasons above, and records the two/35,221 strict-table-only additions.
+- Genuine coverage adds `NOP`/pause/prefetch/fence, BMI1, atomic exchange/compare-exchange, double shifts,
+  sign extension, byte swap/MOVBE, flag/stack operations, loops, string operations, `VDPPS`/`VDPPD`,
+  `VLDDQU`, and saturating word addition. Privileged I/O, segment access, `HLT`, `INT`, and `UD` sites
+  retain exact context in the G7 oracle and lower to explicit runtime exception outcomes, never no-ops.
+  The accepted strong set has zero unsupported records.
+- The clean real build took 330.414 seconds with 0 hits/355 misses. It emitted 354 deterministic C
+  chunks and 355 objects; `lift-image.exe` is 223,956,480 bytes with SHA-256
+  `c3060027038f1456c3839d51f977f499ed0afcdb50a2ba17b2ff2abfc4e74ac7`. A second identical build took
+  17.724 seconds with 355 hits/0 misses and the same size/hash. Cached manifest stages were load 8.962 s,
+  translate 2.003 s, generate 3.662 s, compile 1.689 s, link 0.483 s, total 16.981 s. Header SHA-256 is
+  `ed52603022eb902abb0be33b2513c4fabe3dc911cfb90b34432c4dcaa36247c5`.
+- The packaged runner validates the image hash, enters the existing shared `os::Registry`, and stops by
+  name at requester `eboot.bin`, slot `0x1093c50`, import `libc:zr094EQ39Ww` because it is not registered.
+  Exit 1 is the accepted split boundary; no guest result or HLE success is fabricated.
 
 ## Acceptance Status
 
-Synthetic generation, parallel compile, cache reuse, deterministic executable output, manifest, and
-atomic publication are verified. The real production build, its second cached build, clean rebuild,
-output size/hash, and headless unresolved-HLE stop remain blocked by uncovered translator semantics and
-X2's intentionally conservative code ownership. No real artifact or boot claim is made.
+G7 is closed on this branch. Synthetic and real generation, parallel compile, cache reuse, clean
+byte-identical output, manifest, atomic publication, and the named shared-OS boundary are verified. Real
+main/HLE parity remains deliberately outside this split and follows X4-NATIVE/shared-HLE integration.

@@ -1,0 +1,89 @@
+use iced_x86::{Instruction, Mnemonic, Register};
+
+use crate::TranslateError;
+use crate::lower::{Lowered, read, write};
+use crate::operand::width;
+
+pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
+    let code = match i.mnemonic() {
+        Mnemonic::Nop | Mnemonic::Pause | Mnemonic::Prefetchnta | Mnemonic::Prefetcht0 => String::new(),
+        Mnemonic::Mfence => "__atomic_thread_fence(__ATOMIC_SEQ_CST);".to_owned(),
+        Mnemonic::Clc => flag("&~LX_CF"),
+        Mnemonic::Stc => flag("|LX_CF"),
+        Mnemonic::Cmc => flag("^LX_CF"),
+        Mnemonic::Cld => flag("&~0x400ull"),
+        Mnemonic::Std => flag("|0x400ull"),
+        Mnemonic::Cdq => "r2=(r0&0x80000000ull)?0xffffffffull:0;".to_owned(),
+        Mnemonic::Cqo => "r2=(r0>>63)?UINT64_MAX:0;".to_owned(),
+        Mnemonic::Cwd => "r2=(r2&~0xffffull)|((r0&0x8000)?0xffff:0);".to_owned(),
+        Mnemonic::Cwde => "r0=(uint32_t)(int32_t)(int16_t)r0;".to_owned(),
+        Mnemonic::Bswap => swap(i)?,
+        Mnemonic::Movbe => movbe(i)?,
+        Mnemonic::Pushfq => "r4-=8;lx_store(c,r4,8,lx_materialize(&F));".to_owned(),
+        Mnemonic::Popfq => "F.old=lx_load(c,r4,8)|2;F.defined=0;r4+=8;".to_owned(),
+        Mnemonic::Rdtsc => "{uint64_t q=__rdtsc();r0=(uint32_t)q;r2=(uint32_t)(q>>32);}".to_owned(),
+        Mnemonic::Wait => String::new(),
+        Mnemonic::Leave => "r4=r5;{uint64_t q=lx_load(c,r4,8);r4+=8;r5=q;}".to_owned(),
+        Mnemonic::Enter => enter(i),
+        Mnemonic::Cpuid => "{int q[4];__cpuid_count((uint32_t)r0,(uint32_t)r1,q[0],q[1],q[2],q[3]);r0=(uint32_t)q[0];r3=(uint32_t)q[1];r1=(uint32_t)q[2];r2=(uint32_t)q[3];}".to_owned(),
+        _ => trap(i),
+    };
+    Ok(Lowered::Code(code))
+}
+
+pub fn has_segment_register(i: &Instruction) -> bool {
+    (0..i.op_count()).any(|operand| {
+        matches!(
+            i.op_register(operand),
+            Register::CS | Register::SS | Register::DS | Register::ES | Register::FS | Register::GS
+        )
+    })
+}
+
+pub fn segment_trap(i: &Instruction) -> Result<Lowered, TranslateError> {
+    Ok(Lowered::Code(trap(i)))
+}
+
+fn flag(operation: &str) -> String {
+    format!("F.old=lx_materialize(&F){operation};F.defined=0;")
+}
+
+fn swap(i: &Instruction) -> Result<String, TranslateError> {
+    let w = width(i, 0);
+    let value = read(i, 0)?;
+    let expression = if w == 64 {
+        "__builtin_bswap64(v)"
+    } else if w == 16 {
+        "((v>>8)|(v<<8))"
+    } else {
+        "__builtin_bswap32(v)"
+    };
+    let store = write(i, 0, expression, w)?;
+    Ok(format!("{{uint64_t v={value};{store}}}"))
+}
+
+fn movbe(i: &Instruction) -> Result<String, TranslateError> {
+    let w = width(i, 0);
+    let value = read(i, 1)?;
+    let expression = if w == 64 {
+        "__builtin_bswap64(v)"
+    } else if w == 16 {
+        "((v>>8)|(v<<8))"
+    } else {
+        "__builtin_bswap32(v)"
+    };
+    let store = write(i, 0, expression, w)?;
+    Ok(format!("{{uint64_t v={value};{store}}}"))
+}
+
+fn enter(i: &Instruction) -> String {
+    format!(
+        "{{uint64_t p=r5;r4-=8;lx_store(c,r4,8,p);uint64_t f=r4;uint32_t n={};for(uint32_t j=1;j<n;j++){{p-=8;r4-=8;lx_store(c,r4,8,lx_load(c,p,8));}}if(n){{r4-=8;lx_store(c,r4,8,f);}}r5=f;r4-={}ull;}}",
+        i.immediate8_2nd() & 31,
+        i.immediate16(),
+    )
+}
+
+fn trap(i: &Instruction) -> String {
+    format!("lx_unsupported(c,0x{:x}ull,4);return;", i.ip())
+}

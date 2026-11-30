@@ -14,7 +14,7 @@ pub fn staging(outdir: &Path) -> Result<PathBuf, LiftError> {
         std::fs::remove_dir_all(&path)?;
     }
     std::fs::create_dir(&path)?;
-    Ok(path)
+    Ok(std::fs::canonicalize(path)?)
 }
 
 pub fn commit(stage: &Path, outdir: &Path) -> Result<(), LiftError> {

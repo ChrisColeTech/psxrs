@@ -78,6 +78,7 @@ dependencies = [
  "front",
  "input",
  "loader",
+ "os",
  "package",
  "relinker",
  "serde",

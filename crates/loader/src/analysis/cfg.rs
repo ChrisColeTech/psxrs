@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction};
 
 use super::patches;
-use crate::constants::{MAX_FUNCTIONS, MAX_INSTRUCTIONS, MAX_JUMP_TABLE_ENTRIES};
+use crate::constants::{MAX_FUNCTIONS, MAX_INSTRUCTIONS};
 use crate::formats::address;
 use crate::model::{Counts, ElfImage, Error, PatchCounts};
 
@@ -16,13 +16,26 @@ pub struct Analysis {
     pub functions: BTreeSet<u64>,
 }
 pub fn analyze(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis, Error> {
+    analyze_with_policy(image, data, seeds, true)
+}
+pub fn analyze_strong(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis, Error> {
+    analyze_with_policy(image, data, seeds, false)
+}
+fn analyze_with_policy(
+    image: &ElfImage,
+    data: &[u8],
+    seeds: &[u64],
+    conservative_tables: bool,
+) -> Result<Analysis, Error> {
     let mut functions: BTreeSet<u64> = seeds.iter().copied().collect();
     let mut queued: BTreeSet<u64> = functions.clone();
     let mut blocks: VecDeque<u64> = seeds.iter().copied().collect();
+    let mut histories = BTreeMap::<u64, Vec<Instruction>>::new();
     let mut decoded = BTreeMap::<u64, usize>::new();
     let mut counts = Counts::default();
     let mut patch_counts = PatchCounts::default();
     while let Some(block) = blocks.pop_front() {
+        let mut history = histories.remove(&block).unwrap_or_default();
         let Some(code) = address::executable_bytes(image, data, block) else {
             continue;
         };
@@ -44,6 +57,10 @@ pub fn analyze(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis,
             counts.instructions += 1;
             counts.decoded_bytes += instruction.len() as u64;
             patches::count(&instruction, &mut patch_counts);
+            history.push(instruction);
+            if history.len() > 8 {
+                history.remove(0);
+            }
             let stop = visit_edges(
                 image,
                 data,
@@ -52,6 +69,9 @@ pub fn analyze(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis,
                 &mut functions,
                 &mut queued,
                 &mut blocks,
+                &mut histories,
+                &history,
+                conservative_tables,
             )?;
             if stop {
                 break;
@@ -68,7 +88,7 @@ pub fn analyze(image: &ElfImage, data: &[u8], seeds: &[u64]) -> Result<Analysis,
     counts.unknown_executable_bytes = executable_bytes.saturating_sub(counts.decoded_bytes);
     patch_counts.red_zone_leaves = functions
         .iter()
-        .filter(|root| red_zone_leaf(image, data, **root))
+        .filter(|root| super::red_zone::is_leaf(image, data, **root))
         .count() as u64;
     Ok(Analysis {
         counts,
@@ -86,11 +106,14 @@ fn visit_edges(
     functions: &mut BTreeSet<u64>,
     queued: &mut BTreeSet<u64>,
     blocks: &mut VecDeque<u64>,
+    histories: &mut BTreeMap<u64, Vec<Instruction>>,
+    history: &[Instruction],
+    conservative_tables: bool,
 ) -> Result<bool, Error> {
     match instruction.flow_control() {
         FlowControl::Call => {
             let target = instruction.near_branch_target();
-            add_target(image, target, blocks, queued);
+            add_target(image, target, blocks, queued, histories, &[]);
             if image.executable_segment(target).is_some() {
                 functions.insert(target);
                 check_functions(image, functions.len(), instruction.ip())?;
@@ -99,13 +122,34 @@ fn visit_edges(
             Ok(false)
         }
         FlowControl::ConditionalBranch => {
-            add_target(image, instruction.near_branch_target(), blocks, queued);
-            add_target(image, instruction.next_ip(), blocks, queued);
+            add_target(
+                image,
+                instruction.near_branch_target(),
+                blocks,
+                queued,
+                histories,
+                &[],
+            );
+            add_target(
+                image,
+                instruction.next_ip(),
+                blocks,
+                queued,
+                histories,
+                history,
+            );
             counts.direct_edges += 2;
             Ok(true)
         }
         FlowControl::UnconditionalBranch => {
-            add_target(image, instruction.near_branch_target(), blocks, queued);
+            add_target(
+                image,
+                instruction.near_branch_target(),
+                blocks,
+                queued,
+                histories,
+                &[],
+            );
             counts.direct_edges += 1;
             Ok(true)
         }
@@ -115,50 +159,30 @@ fn visit_edges(
         }
         FlowControl::IndirectBranch => {
             counts.indirect_jumps += 1;
-            jump_table(image, data, instruction, counts, queued, blocks);
+            if conservative_tables {
+                super::jump_tables::conservative(image, data, instruction, counts, queued, blocks);
+            } else {
+                super::jump_tables::proven(image, data, history, counts, queued, blocks);
+            }
             Ok(true)
         }
         FlowControl::Return | FlowControl::Interrupt | FlowControl::Exception => Ok(true),
         _ => Ok(false),
     }
 }
-
 fn add_target(
     image: &ElfImage,
     target: u64,
     blocks: &mut VecDeque<u64>,
     queued: &mut BTreeSet<u64>,
+    histories: &mut BTreeMap<u64, Vec<Instruction>>,
+    history: &[Instruction],
 ) {
     if image.executable_segment(target).is_some() && queued.insert(target) {
-        blocks.push_back(target);
-    }
-}
-
-fn jump_table(
-    image: &ElfImage,
-    data: &[u8],
-    instruction: &Instruction,
-    counts: &mut Counts,
-    queued: &mut BTreeSet<u64>,
-    blocks: &mut VecDeque<u64>,
-) {
-    if !instruction.is_ip_rel_memory_operand() {
-        return;
-    }
-    let table = instruction.ip_rel_memory_address();
-    for index in 0..MAX_JUMP_TABLE_ENTRIES {
-        let address_at = table.saturating_add((index * 8) as u64);
-        let Ok(raw) = address::virtual_bytes(image, data, address_at, 8, "jump table") else {
-            break;
-        };
-        let mut value = [0u8; 8];
-        value.copy_from_slice(raw);
-        let target = u64::from_le_bytes(value);
-        if image.executable_segment(target).is_none() {
-            break;
+        if !history.is_empty() {
+            histories.insert(target, history.to_vec());
         }
-        counts.jump_table_candidates += 1;
-        add_target(image, target, blocks, queued);
+        blocks.push_back(target);
     }
 }
 
@@ -173,28 +197,4 @@ fn check_functions(image: &ElfImage, count: usize, at: u64) -> Result<(), Error>
     } else {
         Ok(())
     }
-}
-
-fn red_zone_leaf(image: &ElfImage, data: &[u8], root: u64) -> bool {
-    let Some(code) = address::executable_bytes(image, data, root) else {
-        return false;
-    };
-    let mut decoder = Decoder::with_ip(64, code, root, DecoderOptions::NONE);
-    let mut uses = false;
-    for _ in 0..4096 {
-        if !decoder.can_decode() {
-            return false;
-        }
-        let instruction = decoder.decode();
-        if instruction.is_invalid() {
-            return false;
-        }
-        uses |= patches::red_zone_operand(&instruction);
-        match instruction.flow_control() {
-            FlowControl::Next => {}
-            FlowControl::Return => return uses,
-            _ => return false,
-        }
-    }
-    false
 }

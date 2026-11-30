@@ -12,6 +12,10 @@ use std::time::Instant;
 
 pub use model::{LiftError, Manifest};
 
+pub fn hash_file(path: &Path) -> Result<String, LiftError> {
+    hash::file(path)
+}
+
 pub fn build(source: &Path, outdir: &Path) -> Result<Manifest, LiftError> {
     let total = Instant::now();
     let mut elapsed = BTreeMap::new();
@@ -23,7 +27,15 @@ pub fn build(source: &Path, outdir: &Path) -> Result<Manifest, LiftError> {
     let translation = translate::translate(&program)?;
     elapsed.insert("translate".to_owned(), timer.elapsed().as_millis());
     if !translation.unsupported.is_empty() {
-        return Err(unsupported_error(&translation.unsupported));
+        let unsupported = unsupported_error(&translation.unsupported);
+        return Err(LiftError(format!(
+            "strong functions={} instructions={}; excluded weak functions={} instructions={}; {}",
+            program.ownership.strong_functions,
+            program.ownership.strong_instructions,
+            program.ownership.excluded_weak_functions,
+            program.ownership.excluded_weak_instructions,
+            unsupported.0
+        )));
     }
 
     let stage = publish::staging(outdir)?;
@@ -77,12 +89,33 @@ fn build_stage(
     let mut hashes = BTreeMap::new();
     hashes.insert("header".to_owned(), hash::bytes(&generated.header));
     hashes.insert("output".to_owned(), output_sha256.clone());
+    let runner = stage_runner(stage)?;
+    hashes.insert("runner".to_owned(), hash::file(&runner)?);
     Ok(Manifest {
         schema: 1,
         backend: "lift",
         title_id: program.report.title_id.clone(),
-        functions: program.report.totals.functions,
-        instructions: program.report.totals.instructions,
+        functions: program.ownership.strong_functions,
+        instructions: program.ownership.strong_instructions,
+        conservative_functions: program.ownership.conservative_functions,
+        conservative_instructions: program.ownership.conservative_instructions,
+        excluded_weak_functions: program.ownership.excluded_weak_functions,
+        excluded_weak_instructions: program.ownership.excluded_weak_instructions,
+        exclusions: vec![
+            model::ExclusionManifest {
+                reason: "unqualified-relocation-or-unbounded-indirect-candidate",
+                functions: program.ownership.conservative_only_functions,
+                instructions: program.ownership.conservative_only_instructions,
+            },
+            model::ExclusionManifest {
+                reason: "outside-fde-symbol-or-next-strong-root-bound",
+                functions: 0,
+                instructions: program.ownership.outside_metadata_instructions,
+            },
+        ],
+        proven_jump_table_targets: program.ownership.proven_jump_table_targets,
+        proven_only_functions: program.ownership.proven_only_functions,
+        proven_only_instructions: program.ownership.proven_only_instructions,
         chunks: generated.chunks,
         objects: compiled.objects.len() as u64,
         modules: program
@@ -105,6 +138,18 @@ fn build_stage(
                 sha256: module.sha256.clone(),
             })
             .collect(),
+        imports: program
+            .modules
+            .iter()
+            .flat_map(|module| &module.imports)
+            .map(|import| model::ImportManifest {
+                requester: import.requester.clone(),
+                slot: import.slot,
+                nid: import.nid.clone(),
+                library: import.library.clone(),
+                module: import.module.clone(),
+            })
+            .collect(),
         unsupported: Vec::new(),
         cache_hits: compiled.hits,
         cache_misses: compiled.misses,
@@ -113,6 +158,13 @@ fn build_stage(
         hashes,
         elapsed_ms: BTreeMap::new(),
     })
+}
+
+fn stage_runner(stage: &Path) -> Result<std::path::PathBuf, LiftError> {
+    let source = std::env::current_exe()?;
+    let runner = stage.join("psxrs-lift-run.exe");
+    std::fs::copy(source, &runner)?;
+    Ok(runner)
 }
 
 fn write_manifest(stage: &Path, manifest: &Manifest) -> Result<(), LiftError> {

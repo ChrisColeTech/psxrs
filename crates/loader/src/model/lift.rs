@@ -30,4 +30,21 @@ pub struct LiftModule {
 pub struct LiftProgram {
     pub report: CensusReport,
     pub modules: Vec<LiftModule>,
+    pub ownership: OwnershipCounts,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OwnershipCounts {
+    pub conservative_functions: u64,
+    pub conservative_instructions: u64,
+    pub strong_functions: u64,
+    pub strong_instructions: u64,
+    pub excluded_weak_functions: u64,
+    pub excluded_weak_instructions: u64,
+    pub conservative_only_functions: u64,
+    pub conservative_only_instructions: u64,
+    pub outside_metadata_instructions: u64,
+    pub proven_jump_table_targets: u64,
+    pub proven_only_functions: u64,
+    pub proven_only_instructions: u64,
 }

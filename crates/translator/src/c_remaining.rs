@@ -5,8 +5,16 @@ static inline void lx_vec_addsub(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t 
 static inline void lx_vec_perm2(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t imm){uint8_t a[32],b[32],z[32];
  lx_vec_get(c,ar,aa,32,a);lx_vec_get(c,br,ba,32,b);for(int h=0;h<2;h++){uint32_t q=imm>>(h*4);
  if(q&8)memset(z+h*16,0,16);else memcpy(z+h*16,(q&2?b:a)+(q&1)*16,16);}lx_vec_put(c,d,0,32,z);}
-static inline void lx_vec_addus_b(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,int zu){uint8_t a[32],b[32],z[32];
- lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);for(uint32_t i=0;i<n;i++){uint32_t q=a[i]+b[i];z[i]=(uint8_t)(q>255?255:q);}
+static inline void lx_vec_addus(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew,int zu){uint8_t a[32],b[32],z[32];
+ lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);for(uint32_t i=0;i<n;i+=ew){uint32_t q=lx_lane_read(a,i,ew)+lx_lane_read(b,i,ew),m=ew==1?255:65535;
+  q=q>m?m:q;memcpy(z+i,&q,ew);}
+ lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
+static inline void lx_vec_dot(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew,uint32_t imm,int zu){uint8_t a[32],b[32],z[32]={0};
+ lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);uint32_t lanes=16/ew;for(uint32_t h=0;h<n/16;h++){float pf[4]={0},sf=0;double pd[2]={0},sd=0;
+  for(uint32_t j=0;j<lanes;j++)if(imm&(1u<<(j+4))){if(ew==4){float x,y;memcpy(&x,a+h*16+j*ew,ew);memcpy(&y,b+h*16+j*ew,ew);volatile float p=x*y;pf[j]=p;}
+   else{double x,y;memcpy(&x,a+h*16+j*ew,ew);memcpy(&y,b+h*16+j*ew,ew);volatile double p=x*y;pd[j]=p;}}
+  if(ew==4){volatile float l=pf[0]+pf[1],r=pf[2]+pf[3];sf=l+r;}else sd=pd[0]+pd[1];
+  for(uint32_t j=0;j<lanes;j++)if(imm&(1u<<j)){if(ew==4)memcpy(z+h*16+j*ew,&sf,ew);else memcpy(z+h*16+j*ew,&sd,ew);}}
  lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_phminposuw(Cpu*c,int d,int sr,uint64_t sa,int zu){uint16_t a[8],z[8]={0};lx_vec_get(c,sr,sa,16,(uint8_t*)a);
  z[0]=a[0];for(uint16_t i=1;i<8;i++)if(a[i]<z[0])z[0]=a[i],z[1]=i;lx_vec_put(c,d,0,16,(uint8_t*)z);if(zu)lx_vec_zero_upper(c,d);}

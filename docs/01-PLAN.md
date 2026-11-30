@@ -122,7 +122,7 @@ overlap are marked. **PS4 pkg extraction goes first** (owner, 2026-11-29): the o
 | **W-X2** | shared loader/census | W-PKG4 or a folder dump | merged; all four owned sources measured |
 | **W-X3** | GCN/RDNA compute shader vertical slice | — | merged; SPIR-V + GPU 1 dispatch verified |
 | **W-X4F** | shared `os` Args/NID/trace/startup foundation and build grammar | W-L1, W-R2, W-X2 | merged; no real boot claim |
-| **W-X4-LIFT** | production C chunks/cache/link/runner | W-L3, W-X4F | blocked: 77,552 unsupported/data-like sites from conservative code ownership (G7) |
+| **W-X4-LIFT** | production C chunks/cache/link/runner | W-L3, W-X4F | report: G7 closed; real deterministic build and named shared-OS stop |
 | **W-X4-NATIVE** | real import binding and startup metadata | W-R2, W-X4F | blocked: 421 host imports plus process/PRX/TLS/main metadata (G8) |
 | **W-X4** | parity/main boundary | W-X4-LIFT, W-X4-NATIVE | both backends reach proven `main`/post-runtime boundary with comparable traces |
 | **W-X5** | kernel/libc to first flip, headless | W-X4 | the long HLE lane starts |
