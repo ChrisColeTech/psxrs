@@ -40,9 +40,23 @@ fn main_reports_done_before_joining_threads() {
     let done = source.find("output(\"DONE").expect("DONE line");
     let join = source.rfind("stop_threads();").expect("stop_threads call");
     assert!(done < join);
+    // Service threads may still answer requests after DONE; process exit releases the memory.
+    assert!(!source.contains("VirtualFree(guest_base"));
     assert!(source.contains(
         "if(WaitForSingleObject(threads[i].handle,0)!=WAIT_OBJECT_0)TerminateThread(threads[i].handle,0);"
     ));
+}
+
+/// A request claims any free transport slot and the reader finds it by id: with slots chosen as
+/// `id % LX_PENDING`, a request whose slot held a parked condition wait blocked forever before
+/// it was sent (session 5: inFAMOUS idled at 1,616 imports, main with no import in flight and
+/// six threads in `scePthreadCondWait`).
+#[test]
+fn requests_never_wait_on_a_parked_slot() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    assert!(!source.contains("&pending[id%LX_PENDING]"));
+    assert!(source.contains("while(!(p=find_slot(0)))"));
+    assert!(source.contains("Pending*p=find_slot(id);"));
 }
 
 /// A host fault names the faulting host instruction apart from the address it touched, and says

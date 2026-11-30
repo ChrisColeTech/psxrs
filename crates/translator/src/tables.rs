@@ -62,9 +62,12 @@ fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Opti
         let proves = match (copy, source) {
             (None, _) => compared == selector,
             (Some(at_copy), _) if compared == selector => position > at_copy,
+            // The compare covers every bit the copy reads: `cmp si,N` bounds nothing of esi.
             (Some(at_copy), Some(from)) if compared == from => {
                 let (low, high) = (position.min(at_copy), position.max(at_copy));
-                !window[low + 1..high].iter().any(|step| writes(step, from))
+                let read = window[at_copy].op1_register().size();
+                instruction.op0_register().size() >= read
+                    && !window[low + 1..high].iter().any(|step| writes(step, from))
             }
             _ => false,
         };
@@ -83,12 +86,17 @@ fn writes(instruction: &iced_x86::Instruction, register: Register) -> bool {
         && !matches!(instruction.mnemonic(), Mnemonic::Cmp | Mnemonic::Test)
 }
 
-/// The full source register of a register-to-register `mov` of 32 or 64 bits.
+/// The full source register of a register-to-register `mov` of 32 or 64 bits, or of a `movzx`
+/// from a register (zero extension keeps the compared register's unsigned bound).
 fn copied_from(instruction: &iced_x86::Instruction) -> Option<Register> {
-    let copies = instruction.mnemonic() == Mnemonic::Mov
+    let widths = match instruction.mnemonic() {
+        Mnemonic::Mov => instruction.op0_register().size() == instruction.op1_register().size(),
+        Mnemonic::Movzx => true,
+        _ => false,
+    };
+    let copies = widths
         && instruction.op1_kind() == OpKind::Register
-        && instruction.op0_register().size() >= 4
-        && instruction.op0_register().size() == instruction.op1_register().size();
+        && instruction.op0_register().size() >= 4;
     copies.then(|| instruction.op1_register().full_register())
 }
 

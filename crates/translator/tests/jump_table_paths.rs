@@ -13,6 +13,24 @@ fn switch() -> (translator::DecodedFunction, Vec<u64>) {
     let mut code: Vec<Vec<u8>> = vec![vec![0x48, 0x83, 0xf9, 0x02], vec![0x76, 0x05]];
     code.extend([vec![0x31, 0xff], vec![0x31, 0xff], vec![0xc3]]);
     code.extend(std::iter::repeat_n(vec![0x31, 0xff], 8));
+    assemble(code)
+}
+
+/// inFAMOUS libSceFios2 `0x14000f5f4`'s switch: `cmp bx,2; ja +0; movzx ecx,bx`, then the table
+/// load; with `narrow` the compare is `cmp bl,2`, which bounds only the low byte the copy reads.
+fn zero_extended(narrow: bool) -> (translator::DecodedFunction, Vec<u64>) {
+    let compare = if narrow {
+        vec![0x80, 0xfb, 0x02]
+    } else {
+        vec![0x66, 0x83, 0xfb, 0x02]
+    };
+    let code = vec![compare, vec![0x77, 0x00], vec![0x0f, 0xb7, 0xcb]];
+    assemble(code)
+}
+
+/// Appends `lea rax,[rip+table] / movsxd rcx,[rax+rcx*4] / add rcx,rax / jmp rcx` and three
+/// `nop; ret` arms to `code`, lays the relative table after them and decodes the function.
+fn assemble(mut code: Vec<Vec<u8>>) -> (translator::DecodedFunction, Vec<u64>) {
     let lea = code.len();
     code.push(vec![0x48, 0x8d, 0x05, 0, 0, 0, 0]);
     code.extend([
@@ -66,6 +84,16 @@ fn a_bound_on_the_taken_edge_is_found_along_the_path() {
         c.contains(&format!("case 0x{:x}ull:goto L_{:x};", arms[0], arms[0])),
         "{c}"
     );
+}
+
+#[test]
+fn a_zero_extending_copy_of_the_compared_register_is_bounded() {
+    let (function, arms) = zero_extended(false);
+    let tables = recognize_jump_tables(&function);
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].targets, arms);
+    let (narrow, _) = zero_extended(true);
+    assert!(recognize_jump_tables(&narrow).is_empty());
 }
 
 /// A write to the selector after the bound, on the path, proves nothing.

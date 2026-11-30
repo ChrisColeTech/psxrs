@@ -75,7 +75,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
          (unsigned long long)c.unsupported_address,(unsigned long long)c.dispatch_source,c.dispatch_kind,\
          (unsigned long long)lx_load(&c,c.gpr[4],8));for(int i=0;i<16;i++)\
          fprintf(stderr,\"%02x\",guest_base[c.unsupported_address+i]);fputc('\\n',stderr);}}\
-         VirtualFree(guest_base,0,MEM_RELEASE);return c.boundary_address?(c.boundary_hit?0:1):(c.halted?1:0);}}",
+         return c.boundary_address?(c.boundary_hit?0:1):(c.halted?1:0);}}",
         stack = manifest.runtime.main_stack_size
     );
     Ok(out)

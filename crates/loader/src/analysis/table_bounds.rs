@@ -28,11 +28,14 @@ fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
     let (_, before) = history.split_last()?;
     let copy = before.iter().rposition(|value| writes(value, selector))?;
     let mov = &before[copy];
-    if mov.mnemonic() != Mnemonic::Mov
-        || mov.op1_kind() != OpKind::Register
-        || mov.op0_register().size() < 4
-        || mov.op0_register().size() != mov.op1_register().size()
-    {
+    // A same-width `mov`, or a `movzx` from a register (`cmp bx,0x25; ja; movzx ecx,bx`, inFAMOUS
+    // libSceFios2 `0x14000f5f4`): zero extension keeps the unsigned bound.
+    let copies = match mov.mnemonic() {
+        Mnemonic::Mov => mov.op0_register().size() == mov.op1_register().size(),
+        Mnemonic::Movzx => true,
+        _ => false,
+    };
+    if !copies || mov.op1_kind() != OpKind::Register || mov.op0_register().size() < 4 {
         return None;
     }
     let source = mov.op1_register().full_register();
@@ -44,9 +47,11 @@ fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
         .enumerate()
         .rev()
         .find_map(|(position, instruction)| {
+            // The compare covers every bit the copy reads: `cmp si,N` bounds nothing of esi.
             let names = instruction.mnemonic() == Mnemonic::Cmp
                 && instruction.op0_kind() == OpKind::Register
-                && instruction.op0_register().full_register() == source;
+                && instruction.op0_register().full_register() == source
+                && instruction.op0_register().size() >= mov.op1_register().size();
             let (low, high) = (position.min(copy), position.max(copy));
             let kept = || {
                 before
@@ -71,6 +76,8 @@ fn writes(instruction: &Instruction, register: Register) -> bool {
 fn immediate(instruction: &Instruction, operand: u32) -> Option<u64> {
     match instruction.op_kind(operand) {
         OpKind::Immediate8 => Some(instruction.immediate8().into()),
+        OpKind::Immediate8to16 => Some(instruction.immediate8to16() as u16 as u64),
+        OpKind::Immediate16 => Some(instruction.immediate16().into()),
         OpKind::Immediate8to32 => Some(instruction.immediate8to32() as u32 as u64),
         OpKind::Immediate32 => Some(instruction.immediate32().into()),
         OpKind::Immediate8to64 => Some(instruction.immediate8to64() as u64),
@@ -130,9 +137,25 @@ mod tests {
     }
 
     #[test]
+    fn a_zero_extending_copy_bounds_the_selector() {
+        // cmp bx,0x25 ; ja +0 ; movzx ecx,bx ; movsxd (inFAMOUS 0x14000f5f4)
+        let mut code = vec![0x66, 0x83, 0xfb, 0x25, 0x77, 0x00, 0x0f, 0xb7, 0xcb];
+        code.extend(LOAD);
+        assert_eq!(super::bound(&history(&code), Register::RCX), Some(0x26));
+    }
+
+    #[test]
+    fn a_compare_narrower_than_the_copy_bounds_nothing() {
+        // cmp si,0x10 ; ja +0 ; mov ecx,esi ; movsxd
+        let mut code = vec![0x66, 0x83, 0xfe, 0x10, 0x77, 0x00, 0x89, 0xf1];
+        code.extend(LOAD);
+        assert_eq!(super::bound(&history(&code), Register::RCX), None);
+    }
+
+    #[test]
     fn a_selector_set_by_something_other_than_a_copy_bounds_nothing() {
-        // movzx ecx,sil ; cmp esi,0x10 ; movsxd
-        let mut code = vec![0x40, 0x0f, 0xb6, 0xce, 0x83, 0xfe, 0x10];
+        // add ecx,esi ; cmp esi,0x10 ; movsxd
+        let mut code = vec![0x01, 0xf1, 0x83, 0xfe, 0x10];
         code.extend(LOAD);
         assert_eq!(super::bound(&history(&code), Register::RCX), None);
     }

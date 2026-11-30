@@ -22,7 +22,8 @@ static const char*modules[];static const Import imports[];static const Tls tls[]
 static const LxDatum lx_data[];
 static uint64_t host_data(const char*n);
 static unsigned char*guest_base;
-typedef struct{CRITICAL_SECTION lock;CONDITION_VARIABLE changed;uint64_t id;int done;char text[8192];}Pending;
+typedef struct{CRITICAL_SECTION lock;CONDITION_VARIABLE changed;volatile uint64_t id;int done;char text[8192];}Pending;
+static CRITICAL_SECTION slot_lock;static CONDITION_VARIABLE slot_free;
 typedef struct{uint64_t id,entry,arg,stack,result;int detached,done;HANDLE handle;}GuestThread;
 static Pending pending[LX_PENDING];static GuestThread threads[LX_THREADS];
 static CRITICAL_SECTION output_lock,thread_lock;static volatile LONG64 next_request=0,next_thread=1;

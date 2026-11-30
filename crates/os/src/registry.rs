@@ -55,6 +55,15 @@ impl Registry {
         }
     }
 
+    /// The implemented function registered for `module:nid`, for an export that is another
+    /// library's same work (`libScePosix` over `libkernel`).
+    pub(crate) fn function(&self, module: &str, nid: &str) -> Option<HostFunction> {
+        self.entries
+            .get(&(module.to_owned(), nid.to_owned()))
+            .filter(|entry| entry.implemented)
+            .map(|entry| Arc::clone(&entry.function))
+    }
+
     pub fn contains(&self, module: &str, nid: &str) -> bool {
         self.entries
             .contains_key(&(module.to_owned(), nid.to_owned()))

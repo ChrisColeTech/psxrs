@@ -1,7 +1,11 @@
-pub const TRANSPORT: &str = r#"static int transact(uint64_t thread,const char*command,char*response){uint64_t id=(uint64_t)InterlockedIncrement64(&next_request);Pending*p=&pending[id%LX_PENDING];
- EnterCriticalSection(&p->lock);while(p->id&&!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);p->id=id;p->done=0;
+pub const TRANSPORT: &str = r#"/* A request claims any free slot (a waiting import such as a condition wait holds its slot until
+   answered, so slot id%LX_PENDING may stay taken); the reader finds the slot by its id. */
+static Pending*find_slot(uint64_t id){for(size_t i=0;i<LX_PENDING;i++){Pending*q=&pending[(id+i)%LX_PENDING];if(q->id==id)return q;}return 0;}
+static int transact(uint64_t thread,const char*command,char*response){uint64_t id=(uint64_t)InterlockedIncrement64(&next_request);Pending*p=0;
+ EnterCriticalSection(&slot_lock);while(!(p=find_slot(0)))SleepConditionVariableCS(&slot_free,&slot_lock,INFINITE);EnterCriticalSection(&p->lock);p->done=0;p->id=id;LeaveCriticalSection(&slot_lock);
  output("REQ %llx %llx %s\n",(unsigned long long)id,(unsigned long long)thread,command);
- while(!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);strcpy(response,p->text);p->id=0;WakeAllConditionVariable(&p->changed);LeaveCriticalSection(&p->lock);return 0;}
+ while(!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);strcpy(response,p->text);LeaveCriticalSection(&p->lock);
+ EnterCriticalSection(&slot_lock);EnterCriticalSection(&p->lock);p->id=0;LeaveCriticalSection(&p->lock);WakeAllConditionVariable(&slot_free);LeaveCriticalSection(&slot_lock);return 0;}
 static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=calloc(1,sizeof(Cpu));if(!c)return 1;ThreadContext context={t->id,c};if(!TlsSetValue(context_slot,&context)){free(c);return 1;}
  uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;if(!commit_guest(base,t->stack,PAGE_READWRITE)||setup_tls(c,t->id)){free(c);return 1;}
  c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_SIZE;c->stack_base=base;c->stack_size=t->stack;c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->mxcsr=0x1f80;run_at(c,t->entry);t->result=c->gpr[0];t->done=1;free(c);return 0;}
@@ -33,9 +37,9 @@ static unsigned __stdcall service_request(void*value){char*line=value,*cursor=li
  else if(!strcmp(op,"INVOKE")&&sscanf(cursor+7,"%llx %llx",&a,&b)==2&&!spawn_guest(a,b,0x100000,0,&a)&&!join_guest(a,&c))output("RES %llx CALL 0 %llx\n",request,c);
  else output("RES %llx ERROR\n",request);free(line);return 0;}
 static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16384];while(fgets(line,sizeof(line),stdin)){if(!strncmp(line,"RES ",4)){unsigned long long id;int used=0;
- if(sscanf(line,"RES %llx %n",&id,&used)==1){Pending*p=&pending[id%LX_PENDING];EnterCriticalSection(&p->lock);if(p->id==id){strncpy(p->text,line+used,sizeof(p->text)-1);p->text[strcspn(p->text,"\r\n")]=0;p->done=1;WakeAllConditionVariable(&p->changed);}LeaveCriticalSection(&p->lock);}}
+ if(sscanf(line,"RES %llx %n",&id,&used)==1&&id){Pending*p=find_slot(id);if(p){EnterCriticalSection(&p->lock);if(p->id==id){strncpy(p->text,line+used,sizeof(p->text)-1);p->text[strcspn(p->text,"\r\n")]=0;p->done=1;WakeAllConditionVariable(&p->changed);}LeaveCriticalSection(&p->lock);}}}
  else if(!strncmp(line,"REQ ",4)){char*copy=_strdup(line);if(copy)_beginthreadex(0,0,service_request,copy,0,0);}}return 0;}
-static int start_protocol(void){InitializeCriticalSection(&output_lock);InitializeCriticalSection(&thread_lock);for(size_t i=0;i<LX_PENDING;i++){InitializeCriticalSection(&pending[i].lock);InitializeConditionVariable(&pending[i].changed);}context_slot=TlsAlloc();if(context_slot==TLS_OUT_OF_INDEXES)return 1;
+static int start_protocol(void){InitializeCriticalSection(&output_lock);InitializeCriticalSection(&thread_lock);InitializeCriticalSection(&slot_lock);InitializeConditionVariable(&slot_free);for(size_t i=0;i<LX_PENDING;i++){InitializeCriticalSection(&pending[i].lock);InitializeConditionVariable(&pending[i].changed);}context_slot=TlsAlloc();if(context_slot==TLS_OUT_OF_INDEXES)return 1;
  exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);return 0;}
 /* Main has stopped and reported DONE, so the process ends, as the guest's exit ends every thread:
    a thread that has not finished (one waiting on a request lift-run no longer answers) is ended. */

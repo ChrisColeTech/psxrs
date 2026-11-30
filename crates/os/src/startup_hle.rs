@@ -23,6 +23,7 @@ pub fn register_startup(
     crate::startup_mmap::register_msync(registry)?;
     crate::startup_sysmodule::register(registry)?;
     crate::startup_common_dialog::register(registry)?;
+    crate::startup_disc_map::register(registry)?;
     crate::startup_system_service::register(registry)?;
     crate::startup_user_service::register(registry)?;
     crate::startup_time::register(registry)?;
@@ -53,5 +54,6 @@ pub fn register_startup(
         "1j3S3n-tTW4",
         "sceKernelGetTscFrequency",
         Arc::new(|_| Ok(Value::Integer(crate::services::platform::tsc_frequency()?))),
-    )
+    )?;
+    crate::startup_posix::register(registry)
 }
