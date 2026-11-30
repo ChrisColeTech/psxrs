@@ -16,6 +16,9 @@ pub struct State<'a> {
     pub host: &'a mut dyn FrontHost,
     pub session: &'a mut crate::services::session::Session,
     pub image: &'a Image,
+    /// the line under the icon, and the host's run state under it (`FrontHost::run_state`)
+    pub details: String,
+    pub run_state: Option<String>,
     pub config: config::Config,
     pub restore: Option<fullscreen::Restore>,
     pub resizing: bool,
@@ -88,7 +91,13 @@ pub unsafe extern "system" fn procedure(
         WM_KEYUP | WM_SYSKEYUP => input_events::keyboard(state, wparam as u32, false),
         WM_SIZE if state.restore.is_none() && !state.resizing => resize(state, lparam),
         WM_TIMER => commands::tick(hwnd, state),
-        WM_PAINT => paint::window(hwnd, state.image, state.help),
+        WM_PAINT => {
+            let lines = [
+                state.details.as_str(),
+                state.run_state.as_deref().unwrap_or(""),
+            ];
+            paint::window(hwnd, state.image, state.help, &lines);
+        }
         WM_CLOSE => {
             events::key(state.host, Key::Close);
             state

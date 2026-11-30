@@ -41,16 +41,16 @@ fn unknown_verb_names_itself_and_exits_bad_arguments() {
 }
 
 #[test]
-fn contract_that_has_not_landed_refuses_by_name() {
+fn contract_lists_the_launcher_verbs_without_a_version() {
     let output = binary().arg("contract").output().expect("spawn");
-    assert_eq!(output.status.code(), Some(1));
-    let stderr = String::from_utf8(output.stderr).expect("stderr is utf-8");
-    assert!(stderr.contains("not in this build yet"));
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout).expect("stdout is utf-8");
+    assert!(stdout.contains("docs/03-LAUNCHER-CONTRACT.md") && stdout.contains("--machine"));
 }
 
 #[test]
 fn source_verbs_without_a_source_are_bad_invocations() {
-    for verb in ["info", "list", "show", "census", "bringup"] {
+    for verb in ["info", "list", "show", "census", "bringup", "play"] {
         let output = binary().args([verb]).output().expect("spawn psxrs-build");
         assert_eq!(output.status.code(), Some(2));
     }

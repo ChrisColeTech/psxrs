@@ -24,10 +24,16 @@ mod window;
 #[cfg(windows)]
 pub use window::run;
 
+/// What the window shows: its caption, the icon, and the details line under the icon.
+pub struct Shown<'a> {
+    pub title: &'a str,
+    pub image: &'a super::icon::Image,
+    pub details: &'a str,
+}
+
 #[cfg(not(windows))]
 pub fn run(
-    _title: &str,
-    _image: &super::icon::Image,
+    _shown: &Shown<'_>,
     _config: config::Config,
     _host: &mut dyn crate::model::FrontHost,
     _session: &mut crate::services::session::Session,
