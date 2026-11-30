@@ -1,4 +1,5 @@
 mod lift_protocol;
+mod modules;
 
 use std::path::Path;
 
@@ -178,6 +179,7 @@ fn read_u32_at(bytes: &[u8], offset: usize) -> Result<u32, String> {
 fn registry(manifest: &Manifest, direct_memory: u64) -> Result<Registry, RegistryError> {
     let mut registry = Registry::default();
     os::register_startup(&mut registry, direct_memory)?;
+    os::register_modules(&mut registry, modules::records(manifest))?;
     for import in &manifest.imports {
         if import.symbol_kind == 2
             && import.resolution != relinker::ImportResolution::BundledGuest

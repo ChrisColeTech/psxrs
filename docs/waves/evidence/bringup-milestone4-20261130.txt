@@ -1,0 +1,22 @@
+W-BRINGUP milestone 4 - 2026-11-30, branch wave-bringup
+host: Core Ultra 9 285K, 128 GB; capped builds (W-BP scheduler, Below Normal) and capped runs
+
+import-return regression fixture (opt-in PSXRS_LIFT_PROBE=1, translator import_return_generated_c):
+  with lx_import_return: imports=3 rsp=108 rip=dead rbx=77 rax=3 (pass)
+  with the pop removed (scratch build, not committed): imports=3 rsp=f0 rip=0 rbx=0 rax=3
+
+Estival CUSA03235 lift, stops in order this milestone:
+  Unimplemented libkernel:f7KBOafysXo sceKernelGetModuleInfoFromAddr -> module table
+  dispatch 0x142057272 from 0x1420571e7 kind 4 -> loader block history 8 -> 16
+    (build 152 s clean of the affected units; strong instructions 1619786 -> 1625043)
+  Unimplemented libkernel:crb5j7mkk1c _is_signal_return -> 0
+  Unimplemented libkernel:tZY4+SZNFhA msync -> mapped-range check (runner QUERY / VirtualQuery)
+  now: guest-fatal libkernel:zE-wXIZjLoM sceKernelDebugRaiseExceptionOnReleaseMode,
+       guest raised error 0xa0020008, caller 0x1420603d0
+census (inFAMOUS): 61651 / 2525652 unchanged by the history change
+
+G12 (inFAMOUS, PSXRS_X5_CONTINUE=1, 60 s, capped): 889 imports; 70 __tls_get_addr at 0x1402189c8,
+  then 109 further imports; then idle (0.9 CPU-s), threads 2-3 in scePthreadCondWait, no
+  libSceSystemService/libSceNet call reached: not closed
+gate: fmt --check, workspace clippy -D warnings, cargo test (314 passed), release build,
+      PSXRS_LIFT_PROBE fixtures (translator, cli)

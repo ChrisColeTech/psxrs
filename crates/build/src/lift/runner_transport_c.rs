@@ -24,6 +24,9 @@ static unsigned __stdcall service_request(void*value){char*line=value,*cursor=li
  if(!strcmp(op,"READ")&&sscanf(cursor+5,"%llx %llx",&a,&b)==2){EnterCriticalSection(&output_lock);printf("RES %llx ",request);for(size_t i=0;i<b;i++)printf("%02x",guest_base[a+i]);printf("\n");fflush(stdout);LeaveCriticalSection(&output_lock);}
  else if(!strcmp(op,"WRITE")){char*data;if(sscanf(cursor+6,"%llx %llx",&a,&b)==2&&(data=strchr(strchr(cursor+6,' ')+1,' '))){data++;for(size_t i=0;i<b;i++){unsigned v;sscanf(data+i*2,"%2x",&v);guest_base[a+i]=(unsigned char)v;}output("RES %llx OK\n",request);}}
  else if(!strcmp(op,"MAP")&&sscanf(cursor+4,"%llx %llx %llx %llx",&a,&b,&c,&d)>=2){a=map_place(a,b,d);output("RES %llx MAPPED %llx\n",request,a&&commit_guest(a,b,PAGE_READWRITE)?a:0);}
+ else if(!strcmp(op,"QUERY")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2){int ok=a+b>=a&&a+b<=LX_GUEST_SIZE;uint64_t p=a;MEMORY_BASIC_INFORMATION m;
+  while(ok&&p<a+b){if(!VirtualQuery(guest_base+p,&m,sizeof m)||m.State!=MEM_COMMIT)ok=0;else p=(uint64_t)((unsigned char*)m.BaseAddress+m.RegionSize-guest_base);}
+  if(ok&&!b)ok=VirtualQuery(guest_base+a,&m,sizeof m)&&m.State==MEM_COMMIT;output("RES %llx MAPPED %d\n",request,ok);}
  else if(!strcmp(op,"SPAWN")){long priority;int detached;if(sscanf(cursor+6,"%llx %llx %llx %d %ld",&a,&b,&c,&detached,&priority)==5&&!spawn_guest(a,b,c,detached,&a))output("RES %llx CALL %llx 0\n",request,a);else output("RES %llx ERROR\n",request);}
  else if(!strcmp(op,"JOIN")&&sscanf(cursor+5,"%llx",&a)==1&&!join_guest(a,&b))output("RES %llx CALL %llx %llx\n",request,a,b);
  else if(!strcmp(op,"DETACH")&&sscanf(cursor+7,"%llx",&a)==1&&a<LX_THREADS&&threads[a].handle&&!threads[a].detached){threads[a].detached=1;output("RES %llx CALL %llx 0\n",request,a);}
@@ -40,7 +43,5 @@ void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_f
  for(int i=0;i<8;i++){uint64_t lo=0,hi=0;memcpy(&lo,c->ymm[i].bytes,8);memcpy(&hi,c->ymm[i].bytes+8,8);n+=snprintf(command+n,sizeof(command)-n," %llx%016llx",(unsigned long long)hi,(unsigned long long)lo);}
  for(int i=0;i<4;i++)n+=snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)lx_load(c,rsp+8+i*8,8));snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)c->fs_base);
  if(transact(current_thread_id(),command,response)||!strncmp(response,"ERROR",5)){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}char kind;unsigned long long value;if(sscanf(response,"RETURN %c %llx",&kind,&value)!=2){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
- if(kind=='I')c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);
- /* The import returns like any guest function: pop the return address its caller pushed. */
- c->gpr[4]=rsp+8;c->rip=caller;}
+ if(kind=='I')c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);}
 "#;

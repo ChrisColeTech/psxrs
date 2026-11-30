@@ -71,6 +71,9 @@ pub const MAX_SYMBOLS: usize = 1 << 24;
 pub const MAX_FUNCTIONS: usize = 1 << 22;
 pub const MAX_INSTRUCTIONS: u64 = 1 << 32;
 pub const MAX_JUMP_TABLE_ENTRIES: usize = 4096;
+/// Instructions of a block kept to prove a jump table: the bounding `cmp`, the table `lea`, the
+/// load and the `add` can sit a dozen instructions before the `jmp` (Estival libc 0x571e7).
+pub const JUMP_TABLE_HISTORY: usize = 16;
 pub const MAX_EH_RECORDS: usize = 1 << 22;
 pub const MAX_LSDA_ACTIONS: usize = 1 << 20;
 

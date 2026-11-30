@@ -81,7 +81,7 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 
 | Title id | Census (executables/imports/unresolved) | Static diff before -> after | Real-run boundary | Evidence |
 |---|---|---|---|---|
-| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 | lift: `Unimplemented libkernel:f7KBOafysXo` (`sceKernelGetModuleInfoFromAddr`), after the import-return fix | `docs/waves/evidence/bringup-milestone3-20261130.txt` |
+| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 | lift: guest-fatal `sceKernelDebugRaiseExceptionOnReleaseMode`, error `0xa0020008`, from libc `0x1420603d0` after an unwind walk | `docs/waves/evidence/bringup-milestone4-20261130.txt` |
 
 ## Session 2 (takeover, 2026-11-30)
 
@@ -122,7 +122,24 @@ without rebuilding the game, since the HLE is served by `psxrs-build lift-run`):
 | dispatch to `0x14205470a` from `0x1420546db` | switch bounded by a `cmp` on the register its selector was copied from (`mov ecx,esi; cmp esi,16`) | translator and loader bound searches follow the copy (`translator/src/tables.rs`, `loader/src/analysis/table_bounds.rs`); strong instructions 1,613,420 -> 1,619,786 |
 | two `mmap` calls returned the same address | the lift runtime mapped every hint-less request at `0x220000000` | `runner_transport_c.rs`: a free pointer over the map area, aligned, past hinted maps |
 | host access violation, guest address `0x40`, in libc `0x55880` | **host imports never popped their return address**: `lx_host_import` returned the value but left rsp 8 bytes low, so every import call leaked a stack slot. Instruction traces of libc `0x54360` and `0x53f50` showed rsp 0x50 low after five import calls; `0x53f50` (`add rsp,0x20; pop; pop; pop; ret`) then returned to a wrong address. rbp-framed code hid it, which is how the X4/X5 traces passed | `runner_transport_c.rs`: the import pops the return address and sets rip to it, as the guest's `ret` would |
-| **now:** `Unimplemented libkernel:f7KBOafysXo` (`sceKernelGetModuleInfoFromAddr`) | libc asks for the module containing an address (name, TLS, init/fini, eh_frame_hdr/eh_frame, segments) | next: a module table passed from the lift manifest into the os registry, then the call (shadPS4Plus `process.cpp:125-144`, `module.h:32-52`, `module.cpp:462-480`) |
+| `Unimplemented libkernel:f7KBOafysXo` (`sceKernelGetModuleInfoFromAddr`) | libc asks for the module containing an address | `loader::formats::eh_ranges` (unwind header and records), relinker `EhManifest`, `os::ModuleRecord`/`register_modules`, lift-run registers the manifest's modules |
+| dispatch to `0x142057272` from `0x1420571e7` (kind 4) | switch whose `cmp`/`lea`/load sit 14 instructions before `jmp r15`; the loader kept only 8 instructions of block history | `loader::constants::JUMP_TABLE_HISTORY` = 16; strong instructions 1,619,786 -> 1,625,043 |
+| `_is_signal_return` | missing HLE (libc unwinder) | returns 0: no guest signal trampoline exists (AnyPS5-ps4 `Signals.cpp:663`, PS4Recomp `ps4_kernel_sys.c:269`) |
+| `msync` | missing HLE (libc unwinder probes whether an address is mapped) | page-rounded range, EINVAL/ENOMEM, MS_INVALIDATE fails by name (AnyPS5-ps4 `PosixMemory.cpp:327-342`); new `Args::is_mapped` and a runner `QUERY` request over `VirtualQuery` |
+| **now:** `guest-fatal libkernel:zE-wXIZjLoM:sceKernelDebugRaiseExceptionOnReleaseMode: guest raised error 0xa0020008` (libc caller `0x1420603d0`) | the guest itself aborts after an unwind walk (getcontext, module info, `_is_signal_return`, `msync`); both raise functions now stop the run naming the guest's code (shadPS4Plus `exception.cpp:151-175`) | under diagnosis: which throw or check reached libc's fatal path, and whether the unwinder failed on a lifted frame |
+
+Regression fixture for the import return (milestone 4): `lx_import_return` lives in the runtime header
+and the runner calls it; `translator/tests/import_return_generated_c.rs` (opt-in `PSXRS_LIFT_PROBE`)
+lifts `push rbx; sub rsp,0x20; call import x3; add rsp,0x20; pop rbx; ret` and serves the import
+through `lx_import_return`: rsp, rip, rbx and rax come back right. Without the pop the same program
+ends with rsp `0xf0`, rip `0`, rbx `0`.
+
+G12 on inFAMOUS (milestone 4, not closed): the busy cycle is gone - 70 `__tls_get_addr` calls at
+`0x1402189c8`, then main moves on (109 more imports, thread creation). But within 60 s main issues no
+further import, CPU is idle, threads 2-3 sit in `scePthreadCondWait`, and no libSceSystemService or
+libSceNet call is reached, short of the X5 parity point (seven imports past
+`sceSystemServiceParamGetString`). The X5 parity was recorded with the leaking stack, so the next step
+is to locate main's wait (instruction trace of its last caller, `0x14002cc8f`).
 
 Regression checks after the import-return fix (milestone 3):
 
@@ -160,4 +177,8 @@ reference path/line in the table added by the implementing commit.
 | `sigemptyset/fillset/addset/delset/ismember`, `sigprocmask`, `_sigprocmask`, `pthread_sigmask` | `+F7C-hdk7+E`, `VkTAsrZDcJ0`, `JUimFtKe0Kc`, `Nd-u09VFSCA`, `JnNl8Xr-z4Y`, `aPcyptbOiZs`, `6xVpy0Fdq+I`, `JZKw5+Wrnaw` | reference-matched | PS4Recomp `pkg/runtime/kernel/threading/ps4_signals.c:138-149,568-603,662-690`, `ps4_threading.h:69` |
 | `getpagesize`, `sched_yield`, `scePthreadYield` | `k+AXqu2-eBc`, `6XG4B33N09g`, `T72hz6ffq08` | reference-matched | shadPS4Plus `kernel.cpp:222-224,283`, `threads/pthread.cpp:330-337,683-688` |
 | `mmap` (anonymous; file-backed refused by name) | `BPE9s9vQQXo` | reference-matched | shadPS4Plus `memory.cpp:642-680,814` |
+| `sceKernelGetModuleInfoFromAddr` | `f7KBOafysXo` | reference-matched | shadPS4Plus `kernel/process.cpp:125-144`, `core/module.h:14-52`, `core/module.cpp:130-140,377-380,462-480`, `core/linker.cpp:204-212` |
+| `_is_signal_return` | `crb5j7mkk1c` | reference-matched | AnyPS5-ps4 `libkernel/System/src/Signals.cpp:663-666`, PS4Recomp `ps4_kernel_sys.c:269-272` |
+| `msync` | `tZY4+SZNFhA` | reference-matched | AnyPS5-ps4 `libkernel/DirectMemory/PosixMemory.cpp:327-342` |
+| `sceKernelDebugRaiseException`, `...OnReleaseMode` | `OMDRKKAZ8I4`, `zE-wXIZjLoM` | reference-matched | shadPS4Plus `kernel/threads/exception.cpp:151-175` |
 | `mov r/m, cs/ss/ds/es` | (instruction) | native parity | the host process's selector, the value the native backend reads executing the same instruction |

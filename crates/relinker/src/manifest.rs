@@ -30,6 +30,17 @@ pub struct ModuleManifest {
     pub output: String,
     pub sha256: String,
     pub segments: Vec<SegmentManifest>,
+    /// The unwind header and records at their mapped addresses (`sceKernelGetModuleInfoFromAddr`).
+    #[serde(default)]
+    pub eh_frame: Option<EhManifest>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct EhManifest {
+    pub header_address: u64,
+    pub header_size: u64,
+    pub frame_address: u64,
+    pub frame_size: u64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]

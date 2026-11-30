@@ -62,7 +62,7 @@ fn analyze_with_policy(
             counts.decoded_bytes += instruction.len() as u64;
             patches::count(&instruction, &mut patch_counts);
             history.push(instruction);
-            if history.len() > 8 {
+            if history.len() > crate::constants::JUMP_TABLE_HISTORY {
                 history.remove(0);
             }
             let stop = visit_edges(

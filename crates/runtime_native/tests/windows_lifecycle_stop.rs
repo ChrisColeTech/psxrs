@@ -193,6 +193,7 @@ fn manifest(sha256: String) -> NativeManifest {
                 size: 0x1000,
                 flags: 7,
             }],
+            eh_frame: None,
         }],
         exports: vec![],
         imports: vec![ImportPlan {

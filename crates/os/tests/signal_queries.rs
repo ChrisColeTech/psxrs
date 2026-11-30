@@ -65,6 +65,7 @@ fn page_size_and_yields_return_their_modeled_values() {
     assert_eq!(call(&memory, "k+AXqu2-eBc", vec![]), 0x4000);
     assert_eq!(call(&memory, "6XG4B33N09g", vec![]), 0);
     assert_eq!(call(&memory, "T72hz6ffq08", vec![]), 0);
+    assert_eq!(call(&memory, "crb5j7mkk1c", vec![0x1_4200_1234]), 0);
 }
 
 #[test]
