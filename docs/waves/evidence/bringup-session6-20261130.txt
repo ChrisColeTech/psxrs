@@ -1,0 +1,42 @@
+W-BRINGUP session 6 (base 5d760fd), 2026-11-30, host: Windows 10 Pro 19045, Core Ultra 9 285K,
+128 GB; cargo and builds at Below Normal, one heavy job at a time.
+
+Commands (from D:\Projects\psxrs-bringup):
+  diff:   target\release\psxrs-build.exe bringup "<source root>"   (folder roots are the inner
+          CUSAxxxxx folders; Gravity Rush 2's two .pkg files separately)
+  build:  target\release\psxrs-build.exe build "<source>" --backend lift --outdir target\bringup-lift-<id>
+  run:    PSXRS_X5_CONTINUE=1 PSXRS_X5_IMPORT_TRACE=1 target\release\psxrs-build.exe lift-run
+          target\bringup-lift-<id>   (scratch watchdog: 120-150 s, Below Normal, kill by PID)
+
+Static diff (missing imports per source; registry entries):
+  before batch 1 (diff verb fixed to register run-time families): 168 entries
+    CUSA03235 468, CUSA08373 427, CUSA11712 465, CUSA29604 474, GR2 base 654, GR2 patch 770
+    unique (library, NID) across titles (GR2 = base + patch): 1,301
+  after batch 2: 244 entries
+    CUSA03235 421, CUSA08373 394, CUSA11712 431, CUSA29604 422, GR2 base 596, GR2 patch 720
+    unique: 1,236
+  (the GR2 patch alone lists 171 libc NIDs: it carries only eboot.bin; the base's bundled libc
+   provides them once overlaid)
+
+Neptunia x Senran Kagura (CUSA29604)
+  session 5: 314 imports, stop gettimeofday (n88vx3C5nW8)
+  + time batch (HLE only): 351 imports; "DONE 1 0 0 0 142042442 6 142042442 1420423df 4"
+    (demand target bytes 4889f84883fa1173... : libc 0x42442, inside the function at 0x42410,
+     FDE bound 0x42aeb; source 0x423df in the function at 0x423d0)
+  scratch probe (loader on the title's libc): roots 3,123 -> 3,124, target added, 0.18 s
+  rebuild after the split: 74.7 s, 14 cache misses / 175 hits, output sha256
+    3b6b6812e2a85eb7f8a8404ee5a9ac2a5eb7bc5043d2a33316b3f3b4f4f529de
+  run: 461 imports; "lift host exception code=c0000005 instruction=000000018390F337 access=1
+    target=53c433018 guest=3a4133018 thread=1 rip=14017af48 source=1420423df kind=4"
+    llvm-symbolizer: instruction in f_14017ae10 (eboot). A guest write to 0x3a4133018, inside the
+    reservation but never committed. Last non-lock imports before it: sceKernelMapNamedFlexibleMemory
+    (0x3001ffce0, 0x10000, 3) = 0, gettimeofday = 0, pthread mutexattr init/mutex init/destroy.
+
+Regression (existing builds, the new HLE; these builds predate the cross-jump split):
+  Estival     3,234 imports -> sceVideoOutOpen
+  inFAMOUS    2,990 imports -> sceVideoOutOpen   (2,988 in session 5)
+  PBS (CUSA08373) 449 imports -> sceVideoOutOpen
+  Burst (CUSA11712) 439 imports -> sceVideoOutOpen
+
+Gate at each commit: cargo fmt --all --check, cargo clippy --workspace --all-targets -D warnings,
+cargo test --workspace: 391 (63cba4f), 398 (8cf787c), 401 (3a02077), 403 (cd711ef) passed.
