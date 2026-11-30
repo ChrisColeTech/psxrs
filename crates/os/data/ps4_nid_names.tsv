@@ -43,3 +43,9 @@ libkernel	rTXw65xmLIA	sceKernelAllocateDirectMemory
 libkernel	smWEktiyyG0	scePthreadMutexattrDestroy
 libkernel	tn3VlD0hG60	scePthreadMutexUnlock
 libkernel	vNe1w4diLCs	__tls_get_addr
+libkernel	62KCwEMmzcM	scePthreadAttrDestroy
+libkernel	nsYoNRywwNg	scePthreadAttrInit
+libkernel	eXbUSpEaTsA	scePthreadAttrSetinheritsched
+libkernel	DzES9hQF4f4	scePthreadAttrSetschedparam
+libkernel	UTXzJbWhhTE	scePthreadAttrSetstacksize
+libkernel	-Wreprtu0Qs	scePthreadAttrSetdetachstate

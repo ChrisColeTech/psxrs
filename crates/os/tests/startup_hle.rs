@@ -141,6 +141,33 @@ fn sourced_startup_mutex_sequence_and_named_trap() {
     assert_eq!(call(&registry, "+L98PIbGttk", vec![0x1000], &rw_memory), 0);
     assert_eq!(call(&registry, "BB+kb08Tl9A", vec![0x1000], &rw_memory), 0);
 
+    let attr_memory = Arc::new(Mutex::new(vec![0; 32]));
+    assert_eq!(
+        call(&registry, "nsYoNRywwNg", vec![0x1000], &attr_memory),
+        0
+    );
+    assert_eq!(
+        call(&registry, "-Wreprtu0Qs", vec![0x1000, 1], &attr_memory),
+        0
+    );
+    assert_eq!(
+        call(&registry, "eXbUSpEaTsA", vec![0x1000, 0], &attr_memory),
+        0
+    );
+    attr_memory.lock().expect("schedule memory")[16..20].copy_from_slice(&256i32.to_le_bytes());
+    assert_eq!(
+        call(&registry, "DzES9hQF4f4", vec![0x1000, 0x1010], &attr_memory),
+        0
+    );
+    assert_eq!(
+        call(&registry, "UTXzJbWhhTE", vec![0x1000, 0x4000], &attr_memory),
+        0
+    );
+    assert_eq!(
+        call(&registry, "62KCwEMmzcM", vec![0x1000], &attr_memory),
+        0
+    );
+
     registry
         .register_unimplemented("libkernel", "unknown", "sceUnknown")
         .expect("register trap");

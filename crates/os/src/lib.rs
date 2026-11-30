@@ -12,6 +12,7 @@ mod startup_memory;
 mod startup_rwlock;
 mod startup_sync;
 mod startup_sysmodule;
+mod startup_thread_attributes;
 mod startup_tls;
 mod trace;
 

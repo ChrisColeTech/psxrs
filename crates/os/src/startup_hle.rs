@@ -11,6 +11,7 @@ pub fn register_startup(
     crate::startup_rwlock::register(registry)?;
     crate::startup_sync::register(registry)?;
     crate::startup_sysmodule::register(registry)?;
+    crate::startup_thread_attributes::register(registry)?;
     crate::startup_tls::register(registry)?;
     registry.register(
         "libkernel",
