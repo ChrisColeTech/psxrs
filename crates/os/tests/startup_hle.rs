@@ -1,5 +1,8 @@
 #![allow(clippy::expect_used)]
 
+#[path = "support/vec_memory.rs"]
+mod vec_memory;
+
 use std::sync::{Arc, Mutex};
 
 use os::{Args, Backend, Call, GuestCall, GuestCallResult, Registry, RegistryError, Value};
@@ -24,23 +27,23 @@ impl Args for MemoryArgs {
     }
 
     fn read_memory(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
-        let offset = usize::try_from(address - 0x1000).map_err(|_| memory_error(address))?;
-        let memory = self.memory.lock().map_err(|_| memory_error(address))?;
-        let source = memory
-            .get(offset..offset + bytes.len())
-            .ok_or_else(|| memory_error(address))?;
-        bytes.copy_from_slice(source);
-        Ok(())
+        vec_memory::read(&self.memory, address, bytes)
     }
 
     fn write_memory(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
-        let offset = usize::try_from(address - 0x1000).map_err(|_| memory_error(address))?;
-        let mut memory = self.memory.lock().map_err(|_| memory_error(address))?;
-        let output = memory
-            .get_mut(offset..offset + bytes.len())
-            .ok_or_else(|| memory_error(address))?;
-        output.copy_from_slice(bytes);
-        Ok(())
+        vec_memory::write(&self.memory, address, bytes)
+    }
+
+    fn map_memory(
+        &self,
+        hint: u64,
+        size: u64,
+        _protection: u32,
+        _flags: u64,
+        _physical: u64,
+        alignment: u64,
+    ) -> Result<u64, RegistryError> {
+        vec_memory::map(&self.memory, hint, size, alignment)
     }
 
     fn thread_pointer(&self) -> Option<u64> {
@@ -236,8 +239,4 @@ fn call_module(
 
 fn call_sysmodule(registry: &Registry, nid: &str, id: u64, memory: &Arc<Mutex<Vec<u8>>>) -> u64 {
     call_module(registry, "libSceSysmodule", nid, vec![id], memory)
-}
-
-fn memory_error(address: u64) -> RegistryError {
-    RegistryError::new("test memory", format!("{address:#x}"), "outside fixture")
 }

@@ -21,7 +21,8 @@ fn anonymous_mappings_return_the_backend_address() {
         vec![0, 100, 3, ANON, NO_FD, 0],
         &memory,
     );
-    assert_eq!(mapped, 0x20_0000);
+    // The fixture's first free 16 KiB page past its 0x10 bytes at 0x1000.
+    assert_eq!(mapped, 0x4000);
     let fixed = vec![0x4000_0000, 0x4000, 3, ANON | FIXED, NO_FD, 0];
     assert_eq!(
         query(&registry, "libkernel", MMAP, fixed, &memory),

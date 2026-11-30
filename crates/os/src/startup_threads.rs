@@ -3,6 +3,7 @@ use std::sync::Arc;
 use crate::startup_attributes::read_pointer;
 use crate::startup_sync::State;
 use crate::startup_thread_attributes::{ThreadAttribute, ThreadAttributes};
+use crate::startup_thread_records::ThreadRecords;
 use crate::{GuestCall, GuestThreadContext, LIFECYCLE_STOP, Registry, RegistryError, Value};
 
 const INVALID: u64 = 0x8002_0016;
@@ -13,16 +14,19 @@ pub(crate) fn register(
     attributes: ThreadAttributes,
     sync: State,
 ) -> Result<(), RegistryError> {
-    register_create(registry, attributes)?;
-    register_join(registry)?;
+    let records = ThreadRecords::default();
+    crate::startup_thread_records::register(registry, attributes.clone(), records.clone())?;
+    register_create(registry, attributes, records.clone())?;
+    register_join(registry, records.clone())?;
     register_detach(registry)?;
-    register_exit(registry)?;
+    register_exit(registry, records)?;
     register_once(registry, sync)
 }
 
 fn register_create(
     registry: &mut Registry,
     attributes: ThreadAttributes,
+    records: ThreadRecords,
 ) -> Result<(), RegistryError> {
     registry.register(
         "libkernel",
@@ -52,23 +56,25 @@ fn register_create(
                     "backend returned a null handle",
                 ));
             }
+            records.started(result.thread, options)?;
             args.write_memory(output, &result.thread.to_le_bytes())?;
             Ok(Value::Integer(0))
         }),
     )
 }
 
-fn register_join(registry: &mut Registry) -> Result<(), RegistryError> {
+fn register_join(registry: &mut Registry, records: ThreadRecords) -> Result<(), RegistryError> {
     registry.register(
         "libkernel",
         "onNY9Byn-W8",
         "scePthreadJoin",
-        Arc::new(|args| {
+        Arc::new(move |args| {
             let thread = args.integer(0).unwrap_or(0);
             if thread == 0 {
                 return Ok(Value::Integer(INVALID));
             }
             let result = args.guest_call(GuestCall::Join { thread })?;
+            records.ended(thread)?;
             let output = args.integer(1).unwrap_or(0);
             if output != 0 {
                 args.write_memory(output, &result.value.to_le_bytes())?;
@@ -94,13 +100,14 @@ fn register_detach(registry: &mut Registry) -> Result<(), RegistryError> {
     )
 }
 
-fn register_exit(registry: &mut Registry) -> Result<(), RegistryError> {
+fn register_exit(registry: &mut Registry, records: ThreadRecords) -> Result<(), RegistryError> {
     registry.register(
         "libkernel",
         "3kg7rT0NQIs",
         "scePthreadExit",
-        Arc::new(|args| {
+        Arc::new(move |args| {
             let value = args.integer(0).unwrap_or(0);
+            records.ended(crate::startup_sync::current_thread(args)?)?;
             args.guest_call(GuestCall::Exit { value })?;
             Err(RegistryError::new(
                 "scePthreadExit",
@@ -161,12 +168,7 @@ fn read_attribute(
     attributes: &ThreadAttributes,
 ) -> Result<ThreadAttribute, RegistryError> {
     if pointer == 0 {
-        return Ok(ThreadAttribute {
-            detached: false,
-            inherit_scheduler: true,
-            stack_size: 1 << 20,
-            priority: 700,
-        });
+        return Ok(ThreadAttribute::DEFAULT);
     }
     let handle = read_pointer(args, pointer)?;
     attributes

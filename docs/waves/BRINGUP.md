@@ -81,7 +81,63 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 
 | Title id | Census (executables/imports/unresolved) | Static diff before -> after | Real-run boundary | Evidence |
 |---|---|---|---|---|
-| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 | lift: guest-fatal `sceKernelDebugRaiseExceptionOnReleaseMode`, error `0xa0020008`, from libc `0x1420603d0` after an unwind walk | `docs/waves/evidence/bringup-milestone4-20261130.txt` |
+| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 -> 9 more and 177 `libSceLibcInternal` slots bound to the bundled libc in session 3 | lift: all module initializers run, main reaches game code (3,220 imports); stops at `sceUserServiceGetUserColor` (`lUoqwTQu4Go`), unimplemented by name | `docs/waves/evidence/bringup-milestone5-20261130.txt` |
+
+## Session 3 (2026-11-30): milestone 5, Estival past `0xa0020008`
+
+**Diagnosis of `0xa0020008`.** The import trace now prints the first three integer arguments
+and two stack words. The unwind walk was a C++ throw, not an unwinder failure: libc's
+`_Unwind_RaiseException` (`0x536b0`) walked `0x536fa`, `__cxa_throw` (`0x605d3`), libc
+`0x60545`/`0x5ec01`/`0x5febd` up to the game frame `0x1403c48ed`, the return of
+`operator new(0x648)`. `operator new` (`0x5fe80`) got null from `malloc` and threw `bad_alloc`;
+nothing caught it, so `_Unwind_RaiseException` returned `_URC_END_OF_STACK` (5) and libc's
+handler (`0x60750`) printed, backtraced (`0x53170`, the second walk) and terminated (`0x603c0`
+raises `0xa0020008`). `malloc` failed because **libc's heap was never initialized**: libc's
+init routine (its preinit array calls `_malloc_init`) never ran.
+
+**Root cause: no bundled module's initializer ever ran, on either backend.** Every PS4 module in
+every DUMPS title (and inFAMOUS) has `DT_INIT = 0`: the init routine is the module's first byte.
+`relinker::startup_manifest::dynamic_address` dropped tags whose value is 0, so `initializers`
+was always empty. FreeBSD rtld sets `obj->init = relocbase + d_ptr` whenever the tag exists and
+shadPS4's `Module::Start` calls `init_virtual_addr + base` unconditionally.
+
+| Stop | Cause | Fix |
+|---|---|---|
+| `0xa0020008` after the unwind walk | `DT_INIT = 0` read as absent; libc's heap uninitialized, `operator new` threw | `dynamic_address` keeps a present tag at 0; initializers libc first then by path (`relinker/tests/module_initializers.rs`) |
+| (latent) finalizers | `StartupFacts.finalizers` held the *initializer* addresses reversed; native teardown would re-run every init | finalizers are each module's `DT_FINI` in initializer order (native calls them reversed) |
+| libc init tail-called garbage | lift `run_at` passed leftover rdi/rsi/rdx; libc's init routine jumps to a non-zero rdx | lift runner clears rdi/rsi/rdx per initializer, as native passes zeros (`lift/tests/runner.rs`) |
+| `sceKernelGetProcParam` unimplemented | `_malloc_init` reads the libc parameters | `startup_process_param.rs` over the manifest's `PT_SCE_PROC_PARAM` address |
+| `_sceKernelRtldSetApplicationHeapAPI` unimplemented | `_malloc_init` registers its allocator table | `startup_heap_api.rs`: ten pointers copied, malloc/free required, no replacement |
+| class-5 halt in libc init (`or [m+0x20],0x100`) | mutex handles were host `Box` addresses; libc sets `PMUTEX_FLAG_PRIVATE` in the kernel mutex's `m_flags` | `guest_objects.rs`: mutex objects are 0x80-byte zeroed slots in guest pages mapped through the backend, `m_flags` = type at +0x20; state keyed by guest address, slots reused after destroy |
+| `scePthreadAttrGet` unimplemented | libc counts CPUs: AttrGet(self) then `scePthreadAttrGetaffinity`, popcount | `startup_thread_records.rs`: running threads' attributes (recorded at create, dropped at exit/join; the caller without a record is main, with defaults); affinity all ones while unset |
+| `libSceLibcInternal:__cxa_atexit` unimplemented (a PRX's init) | 177 import slots in the PRXs name the system library; 69 of its 70 NIDs are exported by the bundled libc under `libc` | `relinker::constants::LIBRARY_ALIASES` + `ExportManifest::provides`: such imports bind to the bundled libc (one heap, one exit list); both binders use `provides` (`relinker/tests/library_aliases.rs`) |
+| `sceKernelMapNamedFlexibleMemory` unimplemented | libc's heap grows with flexible memory | `startup_flexible.rs`: named/unnamed map and available size within the flexible budget (process flexible size less 64 MiB); `lift_run/process_memory.rs` passes the size |
+| `sceSystemServiceGetDisplaySafeAreaInfo` unimplemented | game code after main | 132 bytes zeroed, `ratio` 1.0 |
+
+Diagnostic aids kept: the `DONE` line in the lift-run error when the guest halts without a
+fault; arguments and stack words in `PSXRS_X5_IMPORT_TRACE` lines.
+
+**Lifter bug found through inFAMOUS: `SETcc`/`CMOVcc` wrote only when true.** With its libc
+init now running, inFAMOUS aborted (`sceKernelDebugRaiseException 0xa002000b`, libc `abort`
+called from libc's init entry `0x140209f00` because `_malloc_init` returned non-zero). Instruction
+traces (`PSXRS_LIFT_INSTRUCTION_TRACE` of `0x140200610`, `0x140201fb0`, `0x682dd0`) showed the
+mspace created (`0x220000020`) but the game's replacement init `0x682f00`
+(`cmp [mspace],0; sete al; movzx eax,al`) returning `0xb0`, the stale low byte of rax: the
+lowering was `if(cond){al=1;}`. `SETcc` always writes 0 or 1, and a 32-bit `CMOVcc` zero-extends
+its register even when false. `translator/src/condition.rs` now writes the selected value
+unconditionally (`translator/tests/conditional_writes.rs`: emitted-text check by default, an
+executed fixture under `PSXRS_LIFT_PROBE`; on the old lowering rax kept `0x88` and rbx its upper
+half). Every lifted title was affected wherever a false `SETcc`/`CMOVcc` mattered.
+
+**inFAMOUS (historical evidence) after session 3:** X4 boundary still reached
+(`main-after-runtime-init:0x63b9c0:callsite=0x93908a`, zero leaks, repeat runs equal) with 845
+calls instead of 663 (libc and libSceFios2 initializers now run first); clean rebuild 91 of 99
+units. **G12:** with `PSXRS_X5_CONTINUE=1` the idle after 889 calls no longer occurs; the run
+makes 858 calls (all libkernel) and stops at `sceKernelOpen("/app0/playgo.pgm")` from
+libSceFios2 (`0x14002bdd5`), unimplemented by name. The idle state of sessions 1-2 was reached
+with no module initializer having run (libSceFios2's included) and with the `SETcc` bug; it is
+not reproduced. G12 is closeable as "not reproduced on the corrected runtime" by the lead; the
+file surface is the next worklist item.
 
 ## Session 2 (takeover, 2026-11-30)
 
@@ -183,26 +239,32 @@ PSXRS_X5_IMPORT_TRACE=1`, capped):
   (docs/waves/X5.md). The "seven imports past `sceSystemServiceParamGetString`" parity line in X5.md
   is from a different run; which commit and conditions produced it is the open question.
 
-## Handover (end of session 2, 2026-11-30)
+## Handover (end of session 3, 2026-11-30)
 
-State of `wave-bringup` (all committed; gate green: fmt, workspace clippy -D warnings, cargo test
-314 passed, release build, `PSXRS_LIFT_PROBE` translator and CLI fixtures):
+State of `wave-bringup` (committed at milestone 5; gate green: fmt, workspace clippy -D warnings,
+cargo test 333 passed, release build, `PSXRS_LIFT_PROBE` translator fixtures 43 passed):
 
-- Estival (`P:\Games\PS4\DUMPS\Senran Kagura Estival Versus [CUSA03235]\CUSA03235`) builds in about
-  200 s clean through W-BP's scheduler and runs to **guest-fatal
-  `sceKernelDebugRaiseExceptionOnReleaseMode`, error `0xa0020008`, caller libc `0x1420603d0`**, right
-  after an unwind walk (getcontext at `0x53cd0` via `0x53f50`, `sceKernelGetModuleInfoFromAddr`,
-  `_is_signal_return`, `msync`). Next: find what raised it. Start with an instruction trace
-  (`PSXRS_LIFT_INSTRUCTION_TRACE=<function start hex>` at build and run time; it traces one function's
-  first 0x1000 bytes) of the function containing `0x1420603d0`, then walk back to the unwinder's
-  caller. Check whether the unwinder fails on a lifted frame (CFI vs. the guest stack the lifted code
-  keeps) or whether the game throws for a real reason (a failed earlier HLE result).
-- inFAMOUS: the idle stop above. Next: trace main past `0x14002cc8f` to find what it waits on
-  (it is not an import); compare with X5's commit history for the run that reached
-  `sceSystemServiceParamGetString`.
+- Estival: past `0xa0020008` (see session 3). Runs 3,220 imports into game code and stops at
+  `sceUserServiceGetUserColor` (`lUoqwTQu4Go`), unimplemented. Next: implement it (and the
+  user-service calls that follow) and continue the fix loop toward VideoOut.
+- inFAMOUS: G12's idle is not reproduced; the continue run stops at `sceKernelOpen`
+  (`/app0/playgo.pgm`) from libSceFios2. The file surface (open/read/fstat/close over `os::Vfs`,
+  serving `/app0` from the source root) is the next shared worklist item; every title will need it.
+- Side findings for the ledger: (1) `sceSystemServiceParamGetInt` (X5) answers only ids 1 and 400;
+  Estival asks 3, 4, 5 and continues on the error (shadPS4 answers 1-7 and 1000); (2) the native
+  backend registers neither the module table nor process parameters nor flexible memory (lift-run
+  only); (3) condition, condattr, rwlock and thread-attribute handles are still host addresses
+  (the mutex fix shows why that breaks once the guest touches one; convert them through
+  `guest_objects` when a title does); (4) flexible memory is never released (no munmap/release
+  accounting yet); (5) a detached thread that returns keeps its attribute record.
 
-How to work (scripts used in session 2 live in the session scratch folder and are not needed; the
-commands are):
+Diagnosis toolkit this session (all scratch, nothing committed): wrap a module image as an ELF for
+`llvm-objdump` (segments from `modules/NNNN.image`: count at +24, then per segment address, size,
+..., range count at +28, data, 16-byte ranges); `PSXRS_LIFT_INSTRUCTION_TRACE=<hex>` traces the
+function starting there (rebuild into `target\bringup-lift-trace`); the import trace's `stack=`
+words give the return address above a frame (`stack(1)` inside `push rbp` functions).
+
+How to work (the commands are):
 
 - build: `psxrs-build build <source> --backend lift --outdir target\bringup-lift-<title>` (it lowers
   itself to Below Normal and confines its compilers; wrap it in a memory-capped job if running beside
@@ -216,8 +278,10 @@ commands are):
   shadPS4Plus, AnyPS5-ps4, PS4Recomp under `D:\Projects`.
 
 Open items besides the two stops: absolute 8-byte jump tables (file bytes are pre-relocation), the
-other DUMPS titles (enumerate at run time; none started), the Web lane's version of the
-segment-selector reader (`lx_segment_selector` uses x86 inline assembly), and G12's close.
+other DUMPS titles (enumerated this session: Gravity Rush 2, Senran Kagura Burst Re Newal
+CUSA11712, Neptunia x Senran Kagura CUSA29604, Peach Beach Splash CUSA08373; none built yet; every
+one has `DT_INIT = 0` PRXs, so the initializer fix applies to all), the Web lane's version of the
+segment-selector reader (`lx_segment_selector` uses x86 inline assembly), and G12's close by the lead.
 
 ## Provenance for new functions
 
@@ -236,3 +300,12 @@ reference path/line in the table added by the implementing commit.
 | `msync` | `tZY4+SZNFhA` | reference-matched | AnyPS5-ps4 `libkernel/DirectMemory/PosixMemory.cpp:327-342` |
 | `sceKernelDebugRaiseException`, `...OnReleaseMode` | `OMDRKKAZ8I4`, `zE-wXIZjLoM` | reference-matched | shadPS4Plus `kernel/threads/exception.cpp:151-175` |
 | `mov r/m, cs/ss/ds/es` | (instruction) | native parity | the host process's selector, the value the native backend reads executing the same instruction |
+| module initializers at `DT_INIT = 0` | (loader) | reference-matched | FreeBSD rtld `digest_dynamic` (`obj->init = relocbase + d_ptr`), shadPS4Plus `src/core/module.cpp:96-100` |
+| `sceKernelGetProcParam` | `959qrazPIrg` | reference-matched | shadPS4Plus `kernel/process.cpp:34-37`, AnyPS5-ps4 `System/src/Process.cpp:442-444` |
+| `_sceKernelRtldSetApplicationHeapAPI` | `p5EcQeEeJAE` | reference-matched | AnyPS5-ps4 `System/src/Rtld.cpp:29,87-97,131-133`; shadPS4Plus `core/linker.h:56-70` |
+| mutex objects in guest memory (`m_flags` at +0x20) | `cmo1RIYva9o`, static initializers | reference-matched | shadPS4Plus `threads/pthread.h:27-58` (field order); libc's own `or [m+0x20],0x100` |
+| `scePthreadAttrGet`, `scePthreadAttrGetaffinity` (unset = all ones) | `x1X76arYMxU`, `8+s5BzZjxSg` | reference-matched | AnyPS5-ps4 `Pthread/src/Attr.cpp:89-111`; shadPS4Plus `threads/pthread_attr.cpp:213-246`; PS4Recomp `ps4_pthread_attr.c:42-50` |
+| `libSceLibcInternal` -> bundled `libc` binding | (177 slots) | reference-matched | PS4Recomp `pkg/emitter/asm_emitter.go:936` |
+| `sceKernelMapNamedFlexibleMemory`, `sceKernelMapFlexibleMemory`, `sceKernelAvailableFlexibleMemorySize` | `mL8NDH86iQI`, `IWIBBdTHit4`, `aNz11fnnzi4` | reference-matched | shadPS4Plus `kernel/memory.cpp:260-291`, `memory.h:15`, `core/memory.cpp:52,357-364,475` |
+| `sceSystemServiceGetDisplaySafeAreaInfo` | `1n37q1Bvc5Y` | reference-matched | shadPS4Plus `systemservice.cpp:1724-1732`; AnyPS5-ps4 `libSceSystemService/Export.cpp:256-263`; PS4Recomp `ps4_system_service.c:119-126` |
+| `SETcc` / `CMOVcc` unconditional destination write | (instruction) | architectural | Intel SDM Vol. 2 SETcc, CMOVcc |

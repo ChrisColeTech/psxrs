@@ -1,5 +1,8 @@
 #![allow(clippy::expect_used, clippy::panic)]
 
+#[path = "support/vec_memory.rs"]
+mod vec_memory;
+
 use std::sync::{Arc, Mutex, mpsc};
 
 use os::{Args, Backend, Call, GuestCall, GuestCallResult, Registry, RegistryError, Value};
@@ -25,31 +28,23 @@ impl Args for ThreadArgs {
     }
 
     fn read_memory(&self, address: u64, output: &mut [u8]) -> Result<(), RegistryError> {
-        let start = usize::try_from(address - 0x1000)
-            .map_err(|_| RegistryError::new("test memory", "read", "outside fixture"))?;
-        let memory = self
-            .memory
-            .lock()
-            .map_err(|_| RegistryError::new("test memory", "read", "lock poisoned"))?;
-        let source = memory
-            .get(start..start + output.len())
-            .ok_or_else(|| RegistryError::new("test memory", "read", "outside fixture"))?;
-        output.copy_from_slice(source);
-        Ok(())
+        vec_memory::read(&self.memory, address, output)
     }
 
     fn write_memory(&self, address: u64, input: &[u8]) -> Result<(), RegistryError> {
-        let start = usize::try_from(address - 0x1000)
-            .map_err(|_| RegistryError::new("test memory", "write", "outside fixture"))?;
-        let mut memory = self
-            .memory
-            .lock()
-            .map_err(|_| RegistryError::new("test memory", "write", "lock poisoned"))?;
-        let output = memory
-            .get_mut(start..start + input.len())
-            .ok_or_else(|| RegistryError::new("test memory", "write", "outside fixture"))?;
-        output.copy_from_slice(input);
-        Ok(())
+        vec_memory::write(&self.memory, address, input)
+    }
+
+    fn map_memory(
+        &self,
+        hint: u64,
+        size: u64,
+        _protection: u32,
+        _flags: u64,
+        _physical: u64,
+        alignment: u64,
+    ) -> Result<u64, RegistryError> {
+        vec_memory::map(&self.memory, hint, size, alignment)
     }
 
     fn guest_call(&self, call: GuestCall) -> Result<GuestCallResult, RegistryError> {

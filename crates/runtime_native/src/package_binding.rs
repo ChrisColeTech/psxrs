@@ -15,11 +15,7 @@ where
                 .manifest
                 .exports
                 .iter()
-                .find(|export| {
-                    export.library == import.library
-                        && export.nid == import.nid
-                        && Some(&export.module) == import.provider.as_ref()
-                })
+                .find(|export| export.provides(import))
                 .map(|export| export.address)
                 .ok_or_else(|| {
                     RuntimeError::new(

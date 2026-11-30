@@ -122,3 +122,39 @@ fn destroy_marks_the_handle_and_accepts_unused_static_mutexes() {
         INVALID
     );
 }
+
+fn flags(memory: &std::sync::Mutex<Vec<u8>>, object: u64) -> u32 {
+    let at = (object - 0x1000 + 0x20) as usize;
+    let memory = memory.lock().expect("memory");
+    u32::from_le_bytes(memory[at..at + 4].try_into().expect("m_flags"))
+}
+
+/// The handle names a guest-memory object laid out as the console's `pthread_mutex`, the type in
+/// `m_flags` at +0x20, which the guest itself updates (libc sets `PMUTEX_FLAG_PRIVATE` there); a
+/// destroyed object's slot comes back zeroed for the next mutex.
+#[test]
+fn a_mutex_handle_names_guest_memory_with_its_type_in_m_flags() {
+    let registry = fixture_registry();
+    let memory = fixture_memory(0x100);
+    let call = |nid, args| query(&registry, "libkernel", nid, args, &memory);
+    assert_eq!(call(INIT, vec![0x1000, 0]), 0);
+    let object = handle(&memory);
+    assert!(
+        object >= 0x1100,
+        "object {object:#x} is not past the fixture"
+    );
+    assert_eq!(flags(&memory, object), 1);
+    let at = (object - 0x1000 + 0x20) as usize;
+    memory.lock().expect("memory")[at..at + 4].copy_from_slice(&0x101u32.to_le_bytes());
+    assert_eq!(call(LOCK, vec![0x1000]), 0);
+    assert_eq!(call(UNLOCK, vec![0x1000]), 0);
+    assert_eq!(call(DESTROY, vec![0x1000]), 0);
+    assert_eq!(call(INIT, vec![0x1000, 0]), 0);
+    assert_eq!(handle(&memory), object);
+    assert_eq!(flags(&memory, object), 1);
+    set_handle(&memory, 1);
+    assert_eq!(call(LOCK, vec![0x1000]), 0);
+    let adaptive = handle(&memory);
+    assert_eq!(adaptive, object + 0x80);
+    assert_eq!(flags(&memory, adaptive), 4);
+}

@@ -24,8 +24,13 @@ pub fn plan(modules: &[ModuleInput]) -> Result<Vec<ImportPlan>, RelinkError> {
             .map_err(|reason| RelinkError::new(&module.path, 0, "import identity", reason))?;
         for import in imports {
             let key = (import.library.clone(), import.nid.clone());
+            let aliased = crate::constants::LIBRARY_ALIASES
+                .iter()
+                .filter(|(from, _)| *from == import.library)
+                .find_map(|(_, to)| exports.get(&((*to).to_owned(), import.nid.clone())));
             let (resolution, provider) = exports
                 .get(&key)
+                .or(aliased)
                 .map_or((ImportResolution::Missing, None), |provider| {
                     (ImportResolution::BundledGuest, Some(provider.clone()))
                 });

@@ -2,11 +2,14 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
+use crate::guest_objects::GuestObjects;
 use crate::startup_attributes::Attributes;
 use crate::{Args, GuestCall, LIFECYCLE_STOP, Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
 const INVALID: u64 = 0x8002_0016;
+/// `m_flags` in the guest's `pthread_mutex`, after the 0x20-byte `umutex`.
+const MUTEX_FLAGS: u64 = 0x20;
 
 #[derive(Default)]
 pub(crate) struct MutexObject {
@@ -23,12 +26,14 @@ pub(crate) struct ConditionObject {
 
 #[derive(Default)]
 pub(crate) struct Objects {
-    pub(crate) mutexes: BTreeMap<u64, Box<MutexObject>>,
+    /// Keyed by the guest address of the mutex's object (`guest_objects`).
+    pub(crate) mutexes: BTreeMap<u64, MutexObject>,
     pub(crate) conditions: BTreeMap<u64, Box<ConditionObject>>,
 }
 
 pub(crate) struct SyncState {
     objects: Mutex<Objects>,
+    pub(crate) memory: GuestObjects,
     pub(crate) wake: Condvar,
     pub(crate) once: Mutex<BTreeMap<u64, u8>>,
     pub(crate) once_wake: Condvar,
@@ -39,6 +44,7 @@ impl Default for SyncState {
     fn default() -> Self {
         Self {
             objects: Mutex::default(),
+            memory: GuestObjects::default(),
             wake: Condvar::new(),
             once: Mutex::default(),
             once_wake: Condvar::new(),
@@ -94,18 +100,34 @@ fn register_mutex_init(
             let Some(kind) = attributes.kind(args, attribute)? else {
                 return Ok(Value::Integer(INVALID));
             };
-            let mut object = Box::new(MutexObject {
-                kind,
-                ..MutexObject::default()
-            });
-            let address = (&mut *object as *mut MutexObject) as u64;
+            let name = "scePthreadMutexInit";
+            let mut values = objects(&state, name)?;
+            let address = create_mutex(args, &state, &mut values, kind, name)?;
             args.write_memory(output, &address.to_le_bytes())?;
-            objects(&state, "scePthreadMutexInit")?
-                .mutexes
-                .insert(address, object);
             Ok(Value::Integer(0))
         }),
     )
+}
+
+/// A new mutex of `kind` in guest memory, its `m_flags` (+0x20) holding the type as the console's
+/// `pthread_mutex` does (shadPS4Plus `threads/pthread.h:27-30,47-58`).
+pub(crate) fn create_mutex(
+    args: &dyn Args,
+    state: &State,
+    values: &mut Objects,
+    kind: u32,
+    name: &str,
+) -> Result<u64, RegistryError> {
+    let address = state.memory.allocate(args, name)?;
+    args.write_memory(address + MUTEX_FLAGS, &kind.to_le_bytes())?;
+    values.mutexes.insert(
+        address,
+        MutexObject {
+            kind,
+            ..MutexObject::default()
+        },
+    );
+    Ok(address)
 }
 
 pub(crate) fn current_thread(args: &dyn Args) -> Result<u64, RegistryError> {

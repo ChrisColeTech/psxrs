@@ -8,14 +8,14 @@ use std::sync::{Arc, Mutex};
 
 use channel::{Channel, Event};
 use context::Context;
-use os::{Backend, Call, ImportTrace, RegistryError, Value};
+use os::{Args, Backend, Call, ImportTrace, RegistryError, Value};
 
 use crate::lift::Manifest;
 
 pub(super) fn execute(
     root: &Path,
     manifest: &Manifest,
-    direct_memory: u64,
+    memory: super::MemorySizes,
 ) -> Result<Vec<ImportTrace>, String> {
     let mut child = Command::new(root.join("lift-image.exe"))
         .current_dir(root)
@@ -32,12 +32,12 @@ pub(super) fn execute(
         .take()
         .ok_or_else(|| "lift stdout missing".to_owned())?;
     let (channel, events) = Channel::new(stdin, stdout);
-    let registry = super::registry(manifest, direct_memory).map_err(|error| error.to_string())?;
+    let registry = super::registry(manifest, memory).map_err(|error| error.to_string())?;
     let hosts = host_imports(manifest);
     let fault = Arc::new(Mutex::new(None::<String>));
     let continuing = std::env::var_os("PSXRS_X5_CONTINUE").is_some();
     let mut workers = Vec::new();
-    let mut reached_done = false;
+    let mut done = None;
     loop {
         let line = match events.recv().map_err(|error| error.to_string())? {
             Event::Request(line) => line,
@@ -48,7 +48,7 @@ pub(super) fn execute(
             if !continuing && !line.starts_with("DONE 2 1 ") {
                 return Err(format!("lift did not reach deliberate boundary: {line}"));
             }
-            reached_done = true;
+            done = Some(line);
             break;
         }
         let context = Context::parse(&line, channel.clone())?;
@@ -82,10 +82,18 @@ pub(super) fn execute(
                 args: &context,
             });
             if std::env::var_os("PSXRS_X5_IMPORT_TRACE").is_some() {
+                let argument = |index| context.integer(index).unwrap_or_default();
+                let word = |index| context.stack(index).unwrap_or_default();
                 eprintln!(
-                    "lift import: {library}:{nid} caller={:#x} thread={} result={result:?}",
+                    "lift import: {library}:{nid} caller={:#x} thread={} args={:#x},{:#x},{:#x} \
+                     stack={:#x},{:#x} result={result:?}",
                     context.caller(),
-                    context.thread()
+                    context.thread(),
+                    argument(0),
+                    argument(1),
+                    argument(2),
+                    word(0),
+                    word(1)
                 );
             }
             if std::env::var_os("PSXRS_THREAD_TRACE").is_some() && lifecycle_nid(&nid) {
@@ -114,16 +122,17 @@ pub(super) fn execute(
             .map_err(|_| "lift import dispatcher panicked".to_owned())?;
     }
     let status = child.wait().map_err(|error| error.to_string())?;
-    if !reached_done {
+    let Some(done) = done else {
         return Err(format!("lift peer exited before DONE with {status}"));
-    }
+    };
     if !status.success() {
         if let Ok(fault) = fault.lock()
             && let Some(fault) = &*fault
         {
             return Err(format!("lift guest stopped at {fault}"));
         }
-        return Err(format!("lift-image exited {status}"));
+        // DONE halted boundary-hit boundary callsite unsupported class rip source kind.
+        return Err(format!("lift-image exited {status}: {}", done.trim_end()));
     }
     registry.trace().map_err(|error| error.to_string())
 }

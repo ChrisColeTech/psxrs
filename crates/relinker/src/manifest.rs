@@ -127,6 +127,19 @@ pub struct FallbackManifest {
     pub veh_class: String,
 }
 
+impl ExportManifest {
+    /// Whether this export is the one a bundled import binds to: the provider module's export of
+    /// the import's NID, from the import's library or the library it is aliased to
+    /// (`constants::LIBRARY_ALIASES`).
+    pub fn provides(&self, import: &ImportPlan) -> bool {
+        let library = self.library == import.library
+            || crate::constants::LIBRARY_ALIASES
+                .iter()
+                .any(|(from, to)| *from == import.library && *to == self.library);
+        library && self.nid == import.nid && Some(&self.module) == import.provider.as_ref()
+    }
+}
+
 impl NativeManifest {
     pub fn to_json(&self) -> Result<Vec<u8>, serde_json::Error> {
         let mut bytes = serde_json::to_vec_pretty(self)?;

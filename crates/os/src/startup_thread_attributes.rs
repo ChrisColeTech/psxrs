@@ -12,6 +12,20 @@ pub(crate) struct ThreadAttribute {
     pub inherit_scheduler: bool,
     pub stack_size: u64,
     pub priority: i32,
+    /// CPU mask; all ones while none was set (shadPS4Plus `threads/pthread_attr.cpp:232-246`,
+    /// PS4Recomp `kernel/threading/ps4_pthread_attr.c:42-50`).
+    pub affinity: u64,
+}
+
+impl ThreadAttribute {
+    /// `scePthreadAttrInit`'s values, also a thread's attributes when created without any.
+    pub(crate) const DEFAULT: Self = Self {
+        detached: false,
+        inherit_scheduler: true,
+        stack_size: 1 << 20,
+        priority: 700,
+        affinity: u64::MAX,
+    };
 }
 
 #[derive(Clone)]
@@ -23,6 +37,18 @@ impl ThreadAttributes {
             .lock()
             .map_err(|_| RegistryError::new("pthread attributes", "state", "lock poisoned"))
             .map(|attributes| attributes.get(&address).map(|value| **value))
+    }
+
+    /// Overwrites an existing attribute object; false if the handle names none.
+    pub(crate) fn set(&self, address: u64, value: ThreadAttribute) -> Result<bool, RegistryError> {
+        let mut attributes = self
+            .0
+            .lock()
+            .map_err(|_| RegistryError::new("pthread attributes", "state", "lock poisoned"))?;
+        Ok(attributes
+            .get_mut(&address)
+            .map(|attribute| **attribute = value)
+            .is_some())
     }
 }
 
@@ -42,12 +68,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<ThreadAttributes, Regi
             if output == 0 {
                 return Ok(Value::Integer(INVALID));
             }
-            let mut object = Box::new(ThreadAttribute {
-                detached: false,
-                inherit_scheduler: true,
-                stack_size: 1 << 20,
-                priority: 700,
-            });
+            let mut object = Box::new(ThreadAttribute::DEFAULT);
             let address = (&mut *object) as *mut ThreadAttribute as u64;
             args.write_memory(output, &address.to_le_bytes())?;
             init.lock()
