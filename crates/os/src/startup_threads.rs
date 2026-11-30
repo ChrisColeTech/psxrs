@@ -1,9 +1,9 @@
-use std::collections::BTreeMap;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::Arc;
 
 use crate::startup_attributes::read_pointer;
+use crate::startup_sync::State;
 use crate::startup_thread_attributes::{ThreadAttribute, ThreadAttributes};
-use crate::{GuestCall, GuestThreadContext, Registry, RegistryError, Value};
+use crate::{GuestCall, GuestThreadContext, LIFECYCLE_STOP, Registry, RegistryError, Value};
 
 const INVALID: u64 = 0x8002_0016;
 const NAME_CAPACITY: usize = 32;
@@ -11,12 +11,13 @@ const NAME_CAPACITY: usize = 32;
 pub(crate) fn register(
     registry: &mut Registry,
     attributes: ThreadAttributes,
+    sync: State,
 ) -> Result<(), RegistryError> {
     register_create(registry, attributes)?;
     register_join(registry)?;
     register_detach(registry)?;
     register_exit(registry)?;
-    register_once(registry)
+    register_once(registry, sync)
 }
 
 fn register_create(
@@ -110,8 +111,7 @@ fn register_exit(registry: &mut Registry) -> Result<(), RegistryError> {
     )
 }
 
-fn register_once(registry: &mut Registry) -> Result<(), RegistryError> {
-    let state = Arc::new((Mutex::new(BTreeMap::<u64, u8>::new()), Condvar::new()));
+fn register_once(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
     registry.register(
         "libkernel",
         "14bOACANTBo",
@@ -122,11 +122,18 @@ fn register_once(registry: &mut Registry) -> Result<(), RegistryError> {
             if control == 0 || entry == 0 {
                 return Ok(Value::Integer(INVALID));
             }
-            let (lock, changed) = &*state;
+            let (lock, changed) = (&state.once, &state.once_wake);
             let mut values = lock
                 .lock()
                 .map_err(|_| RegistryError::new("scePthreadOnce", "state", "lock poisoned"))?;
             while values.get(&control) == Some(&2) {
+                if state.stopped() {
+                    return Err(RegistryError::new(
+                        LIFECYCLE_STOP,
+                        "scePthreadOnce",
+                        "stop requested while blocked in a wait",
+                    ));
+                }
                 values = changed
                     .wait(values)
                     .map_err(|_| RegistryError::new("scePthreadOnce", "state", "lock poisoned"))?;

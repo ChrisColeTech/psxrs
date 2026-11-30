@@ -85,6 +85,7 @@ fn dispatch_import(
         &active.registry,
         active.dynamic,
         active.guest_calls,
+        active.main_thread,
     )
 }
 
@@ -126,6 +127,7 @@ impl Handler {
             ranges,
             boundary: config.boundary,
             boundary_hit: config.boundary_hit,
+            main_thread: config.main_thread,
         })?;
         // SAFETY: installs a runtime handler retained for removal by Self.
         let handle = unsafe { AddVectoredExceptionHandler(1, Some(handler)) };

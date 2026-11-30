@@ -14,6 +14,7 @@ pub(crate) fn dispatch(
     registry: &os::Registry,
     dynamic: DynamicMappings,
     guest_calls: GuestCalls,
+    main_thread: u32,
 ) -> Result<(), ()> {
     // SAFETY: both records are live during the vectored exception callback.
     let (address, registers, xmm, rsp) = unsafe {
@@ -72,9 +73,10 @@ pub(crate) fn dispatch(
             "native import: {library}:{nid} caller={caller:#x} tp={thread_pointer:#x} args={registers:x?} result={result:?}"
         );
     }
-    let value = result.map_err(|error| {
-        eprintln!("native import trap: {error}");
-    })?;
+    let value = match result {
+        Ok(value) => value,
+        Err(error) => return super::execution_stop::dispatch_refusal(context, &error, main_thread),
+    };
     // SAFETY: resumes at the RET following this generated one-byte breakpoint stub.
     unsafe {
         match value {

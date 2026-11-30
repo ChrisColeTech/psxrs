@@ -1,4 +1,4 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, clippy::panic)]
 
 use std::sync::{Arc, Mutex, mpsc};
 
@@ -151,23 +151,93 @@ fn call(
     nid: &str,
     integers: Vec<u64>,
 ) -> u64 {
+    match try_call(registry, memory, thread, nid, integers) {
+        Ok(value) => value,
+        Err(error) => panic!("condition call refused: {error}"),
+    }
+}
+
+#[test]
+fn lifecycle_stop_breaks_blocked_condition_and_mutex_waiters_by_name() {
+    let mut registry = Registry::default();
+    os::register_startup(&mut registry, 0x0001_2000_0000).expect("register startup");
+    let registry = Arc::new(registry);
+    let memory = Arc::new(Mutex::new(vec![0; 32]));
+    assert_eq!(
+        call(&registry, &memory, 1, "cmo1RIYva9o", vec![0x1000, 0]),
+        0
+    );
+    assert_eq!(
+        call(&registry, &memory, 1, "cmo1RIYva9o", vec![0x1010, 0]),
+        0
+    );
+    assert_eq!(
+        call(&registry, &memory, 1, "2Tb92quprl0", vec![0x1018, 0]),
+        0
+    );
+    assert_eq!(call(&registry, &memory, 1, "9UK1vLZQft4", vec![0x1000]), 0);
+
+    let cond_registry = Arc::clone(&registry);
+    let cond_memory = Arc::clone(&memory);
+    let cond_waiter = std::thread::spawn(move || {
+        assert_eq!(
+            call(&cond_registry, &cond_memory, 2, "9UK1vLZQft4", vec![0x1010]),
+            0
+        );
+        try_call(
+            &cond_registry,
+            &cond_memory,
+            2,
+            "WKAXJ4XBPQ4",
+            vec![0x1018, 0x1010],
+        )
+        .expect_err("lifecycle stop must break the condition waiter")
+        .kind
+    });
+    let lock_registry = Arc::clone(&registry);
+    let lock_memory = Arc::clone(&memory);
+    let lock_waiter = std::thread::spawn(move || {
+        try_call(&lock_registry, &lock_memory, 3, "9UK1vLZQft4", vec![0x1000])
+            .expect_err("lifecycle stop must break the mutex waiter")
+            .kind
+    });
+
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    registry.stop_lifecycle();
+    assert_eq!(
+        cond_waiter.join().expect("join condition waiter"),
+        os::LIFECYCLE_STOP
+    );
+    assert_eq!(
+        lock_waiter.join().expect("join mutex waiter"),
+        os::LIFECYCLE_STOP
+    );
+    assert_eq!(call(&registry, &memory, 1, "tn3VlD0hG60", vec![0x1000]), 0);
+    assert_eq!(call(&registry, &memory, 1, "9UK1vLZQft4", vec![0x1010]), 0);
+}
+
+fn try_call(
+    registry: &Registry,
+    memory: &Arc<Mutex<Vec<u8>>>,
+    thread: u64,
+    nid: &str,
+    integers: Vec<u64>,
+) -> Result<u64, RegistryError> {
     let args = ThreadArgs {
         thread,
         integers,
         memory: Arc::clone(memory),
     };
-    match registry
-        .call(Call {
-            backend: Backend::Lift,
-            thread,
-            module: "libkernel",
-            nid,
-            caller: 0x4000,
-            args: &args,
-        })
-        .expect("condition call")
-    {
-        Value::Integer(value) => value,
-        Value::Float(value) => value.to_bits(),
+    let value = registry.call(Call {
+        backend: Backend::Lift,
+        thread,
+        module: "libkernel",
+        nid,
+        caller: 0x4000,
+        args: &args,
+    })?;
+    match value {
+        Value::Integer(value) => Ok(value),
+        Value::Float(value) => Ok(value.to_bits()),
     }
 }

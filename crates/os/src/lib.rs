@@ -25,7 +25,7 @@ pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, ReturnValue, Value,
 };
 pub use nid_names::ps4_name;
-pub use registry::{Call, HostFunction, Registry, RegistryError};
+pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry, RegistryError};
 pub use startup::{GuestMemory, Process, Thread, Vfs};
 pub use startup_hle::register_startup;
 pub use trace::{Backend, ImportTrace, TraceResult};

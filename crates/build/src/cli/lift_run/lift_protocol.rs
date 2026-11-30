@@ -97,12 +97,14 @@ pub(super) fn execute(
             }
             if let Err(error) = &result
                 && let Ok(mut fault) = worker_fault.lock()
+                && fault.is_none()
             {
                 *fault = Some(error.to_string());
             }
             respond(&worker_channel, context.request(), result)
         }));
     }
+    registry.stop_lifecycle();
     for worker in workers {
         worker
             .join()
