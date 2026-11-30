@@ -1,0 +1,46 @@
+W-BRINGUP static diff baseline - 2026-11-30
+Host: Windows, D:\Projects\psxrs-bringup, branch wave-bringup (base c89ddd5)
+
+Enumeration (run time, PowerShell over the DUMPS folder contents; no title list):
+P:\Games\PS4\DUMPS held five title directories; readable source roots found by probing each
+child folder's bytes: eight roots total (two fake packages, one patch package, one patch
+package that fails to parse, four folder dumps). Full transcripts with per-NID missing lists:
+target/bringup-diff/root1..8.bringup.txt (ignored), produced by
+`target\release\psxrs-build.exe bringup <root>`.
+
+Per-root static diff (before any W-BRINGUP HLE work; implemented registry functions: 53):
+
+| Source root | Title id | Executables | Unresolved imports | Missing distinct (library, NID) |
+|---|---|---|---|---|
+| Gravity Rush 2\UP9000-CUSA03694_00-A0100-V0101.pkg | CUSA03694 | 5 | 944 | 718 |
+| Gravity Rush 2\UP9000-CUSA03694_00-A0111-V0100.pkg | CUSA03694 | 1 | 855 | 810 |
+| Senran Kagura Burst Re Newal [CUSA11712]\...[Update v1.0.3].pkg | CUSA11712 | 1 | 593 | 560 |
+| Senran Kagura Burst Re Newal [CUSA11712]\CUSA11712 | CUSA11712 | 3 | 630 | 512 |
+| Senran Kagura Estival Versus [CUSA03235]\CUSA03235 | CUSA03235 | 10 | 736 | 521 |
+| Senran Kagura Neptunia X Senran Kagura Ninja Wars [CUSA29604]\CUSA29604 | CUSA29604 | 12 | 922 | 523 |
+| Senran Kagura Peach Beach Splash [CUSA08373]\...PATCH.PS4-CUSA08373.pkg | (parse refused: pkg dirent at 0x10000, file ends inside this field) | | | |
+| Senran Kagura Peach Beach Splash [CUSA08373]\CUSA08373 | CUSA08373 | 3 | 590 | 471 |
+
+The Peach Beach Splash patch package is not readable by this build (the dirent at 0x10000 is
+truncated); the title's bring-up uses its folder dump. Both Gravity Rush 2 packages are fake
+and readable; the A0111 package's param.sfo reports the greater version (01.11 vs 01.00) and is
+the title's run source, chosen from the bytes at run time. The Burst Re:Newal update package
+(01.03) likewise out-versions its folder dump (01.00).
+
+Union worklist across the readable roots: 1411 distinct (library, NID) pairs; largest groups:
+libc 200, libkernel 156, libSceGnmDriver 125, libSceNpToolkit 92, libSceNpTus 56, libSceFios2
+48, libSceNpMatching2 43, libSceJson2 42, libSceNpManager 41, libSceNpScore 35, libSceNpWebApi
+33, libSceNet 31, libSceHttp 30, libScePosix 26, libSceRudp 22 (full per-library counts in the
+transcripts).
+
+Tooling this baseline required:
+- os::Registry::implemented(): the registry now separates refusal traps from implemented
+  entries and enumerates the implemented (module, NID, name) inventory.
+- loader census schema 4: CensusReport carries `missing` (requester, library, nid) per
+  unresolved import identity.
+- psxrs-build verb `bringup <source>`: census counts plus the missing-vs-implemented diff with
+  ps4_nid_names names; the direct-memory registration parameter is a placeholder never observed
+  by the verb (it changes no registration).
+
+Verification: cargo fmt --all --check, workspace clippy -D warnings, cargo test --workspace
+(including new bringup CLI tests and the census schema test), release build: all pass.

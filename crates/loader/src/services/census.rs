@@ -8,7 +8,8 @@ use sha2::{Digest, Sha256};
 use crate::analysis::{cfg, exceptions, roots};
 use crate::constants::{ET_SCE_DYNAMIC, ET_SCE_DYNEXEC, ET_SCE_EXEC, SHN_UNDEF};
 use crate::model::{
-    CensusReport, Counts, Error, ExecutableReport, Generation, PatchCounts, UnresolvedImports,
+    CensusReport, Counts, Error, ExecutableReport, Generation, MissingImport, PatchCounts,
+    UnresolvedImports,
 };
 
 type ImportIdentity = (String, String);
@@ -64,6 +65,7 @@ pub fn census(source: &Path) -> Result<CensusReport, Error> {
     }
     let mut executables = Vec::with_capacity(pending.len());
     let mut partition = BTreeMap::<(String, String), u64>::new();
+    let mut missing = Vec::new();
     let mut unknown_library_ids = 0;
     for (mut report, imports) in pending {
         let unresolved: Vec<_> = imports
@@ -71,10 +73,15 @@ pub fn census(source: &Path) -> Result<CensusReport, Error> {
             .filter(|(nid, _)| !exports.contains(*nid))
             .collect();
         report.counts.unresolved_imports = unresolved.len() as u64;
-        for (_, library) in unresolved {
+        for (nid, library) in unresolved {
             if library.starts_with(crate::constants::UNKNOWN_LIBRARY_ID) {
                 unknown_library_ids += 1;
             }
+            missing.push(MissingImport {
+                requester: report.path.clone(),
+                library: library.clone(),
+                nid: nid.clone(),
+            });
             *partition
                 .entry((report.path.clone(), library.clone()))
                 .or_default() += 1;
@@ -96,12 +103,13 @@ pub fn census(source: &Path) -> Result<CensusReport, Error> {
         add_patches(&mut patches, &executable.patches);
     }
     Ok(CensusReport {
-        schema: 3,
+        schema: 4,
         console: generation,
         title: source.game.title,
         title_id: source.game.title_id,
         executables,
         unresolved,
+        missing,
         unknown_library_ids,
         totals,
         patches,

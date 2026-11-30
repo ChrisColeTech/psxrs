@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
-use std::fmt::{Display, Formatter};
 use std::sync::{Arc, Mutex};
 
 use crate::args::summary;
+use crate::registry_error::RegistryError;
 use crate::{Args, Backend, ImportTrace, TraceResult, Value};
 
 pub type HostFunction = Arc<dyn Fn(&dyn Args) -> Result<Value, RegistryError> + Send + Sync>;
@@ -11,30 +11,13 @@ pub type LifecycleStop = Arc<dyn Fn() + Send + Sync>;
 /// Kind carried by refusals raised while a lifecycle stop breaks blocked waiters.
 pub const LIFECYCLE_STOP: &str = "lifecycle-stop";
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct RegistryError {
-    pub kind: &'static str,
-    pub import: String,
-    pub detail: String,
+#[derive(Clone)]
+struct Entry {
+    name: String,
+    function: HostFunction,
+    argument_count: usize,
+    implemented: bool,
 }
-
-impl RegistryError {
-    pub fn new(kind: &'static str, import: impl Into<String>, detail: impl Into<String>) -> Self {
-        Self {
-            kind,
-            import: import.into(),
-            detail: detail.into(),
-        }
-    }
-}
-
-impl Display for RegistryError {
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "{} {}: {}", self.kind, self.import, self.detail)
-    }
-}
-
-impl std::error::Error for RegistryError {}
 
 #[derive(Clone, Copy)]
 pub struct Call<'a> {
@@ -44,13 +27,6 @@ pub struct Call<'a> {
     pub nid: &'a str,
     pub caller: u64,
     pub args: &'a dyn Args,
-}
-
-#[derive(Clone)]
-struct Entry {
-    name: String,
-    function: HostFunction,
-    argument_count: usize,
 }
 
 #[derive(Clone, Default)]
@@ -91,17 +67,21 @@ impl Registry {
         name: &str,
     ) -> Result<(), RegistryError> {
         let identity = format!("{module}:{nid}:{name}");
-        self.register(
+        self.insert(
             module,
             nid,
-            name,
-            Arc::new(move |_| {
-                Err(RegistryError::new(
-                    "Unimplemented",
-                    &identity,
-                    "no sourced implementation",
-                ))
-            }),
+            Entry {
+                name: name.to_owned(),
+                function: Arc::new(move |_| {
+                    Err(RegistryError::new(
+                        "Unimplemented",
+                        &identity,
+                        "no sourced implementation",
+                    ))
+                }),
+                argument_count: 6,
+                implemented: false,
+            },
         )
     }
 
@@ -123,12 +103,31 @@ impl Registry {
         argument_count: usize,
         function: HostFunction,
     ) -> Result<(), RegistryError> {
+        self.insert(
+            module,
+            nid,
+            Entry {
+                name: name.to_owned(),
+                function,
+                argument_count,
+                implemented: true,
+            },
+        )
+    }
+
+    /// The (module, NID, name) inventory of implemented entries, excluding refusal traps;
+    /// the static bring-up diff compares a title's imports against exactly this set.
+    pub fn implemented(&self) -> Vec<(&str, &str, &str)> {
+        self.entries
+            .iter()
+            .filter(|(_, entry)| entry.implemented)
+            .map(|((module, nid), entry)| (module.as_str(), nid.as_str(), entry.name.as_str()))
+            .collect()
+    }
+
+    fn insert(&mut self, module: &str, nid: &str, entry: Entry) -> Result<(), RegistryError> {
         let key = (module.to_owned(), nid.to_owned());
-        let entry = Entry {
-            name: name.to_owned(),
-            function,
-            argument_count,
-        };
+        let name = entry.name.clone();
         if self.entries.insert(key, entry).is_some() {
             return Err(RegistryError::new(
                 "duplicate NID",
