@@ -74,7 +74,11 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
             .dynamic
             .imports(&file.path)
             .map_err(|reason| Error::new(&file.path, 0, "imports", reason))?;
+        let (image_base, flat) =
+            crate::formats::virtual_image::virtual_image(&file.path, &image, &file.bytes)?;
         modules.push(LiftModule {
+            image_base,
+            image: flat.into(),
             path: file.path,
             main: file.is_main,
             sha256: module_hash,

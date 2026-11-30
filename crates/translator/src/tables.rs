@@ -42,14 +42,24 @@ pub fn recognize_jump_tables(function: &DecodedFunction) -> Vec<JumpTable> {
     out
 }
 
+/// How far back from the instruction that uses the selector a bounding `cmp` is searched for.
+const BOUND_WINDOW: usize = 6;
+
+/// The entry count proven by a `cmp selector, imm` shortly before instruction `at` (the one that
+/// indexes the table with `index`), provided nothing in between writes the selector.
 fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Option<usize> {
-    let first = at.saturating_sub(4);
+    let first = at.saturating_sub(BOUND_WINDOW);
     for instruction in function.instructions[first..at].iter().rev() {
-        if instruction.mnemonic() == Mnemonic::Cmp
-            && instruction.op0_kind() == OpKind::Register
-            && instruction.op0_register().full_register() == index.full_register()
-        {
+        let names_selector = instruction.op0_kind() == OpKind::Register
+            && instruction.op0_register().full_register() == index.full_register();
+        if !names_selector {
+            continue;
+        }
+        if instruction.mnemonic() == Mnemonic::Cmp {
             return immediate(instruction, 1).map(|value| value as usize + 1);
+        }
+        if instruction.mnemonic() != Mnemonic::Test {
+            return None;
         }
     }
     None
@@ -73,7 +83,7 @@ fn recognize_relative(function: &DecodedFunction) -> Vec<JumpTable> {
                 if let Some(table) = bases.get(&base) {
                     loads.insert(
                         instruction.op0_register(),
-                        (*table, instruction.memory_index(), base),
+                        (*table, instruction.memory_index(), base, index),
                     );
                 }
             }
@@ -82,16 +92,16 @@ fn recognize_relative(function: &DecodedFunction) -> Vec<JumpTable> {
                     && instruction.op1_kind() == OpKind::Register =>
             {
                 let target = instruction.op0_register();
-                if let Some((table, selector, base)) = loads.get(&target)
+                if let Some((table, selector, base, load)) = loads.get(&target)
                     && instruction.op1_register() == *base
                 {
-                    ready.insert(target, (*table, *selector));
+                    ready.insert(target, (*table, *selector, *load));
                 }
             }
             Mnemonic::Jmp if instruction.op0_kind() == OpKind::Register => {
                 let reg = instruction.op0_register();
-                if let Some((table, selector)) = ready.get(&reg)
-                    && let Some(count) = bounded_count(function, index, *selector)
+                if let Some((table, selector, load)) = ready.get(&reg)
+                    && let Some(count) = bounded_count(function, *load, *selector)
                     && let Some(targets) = read_targets(function, *table, count, true)
                 {
                     out.push(JumpTable {

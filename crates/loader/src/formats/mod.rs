@@ -13,6 +13,7 @@ pub mod lsda;
 mod lsda_tables;
 pub mod relocations;
 pub mod symbols;
+pub mod virtual_image;
 
 use crate::model::{ElfImage, Error};
 

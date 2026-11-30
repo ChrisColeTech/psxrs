@@ -33,6 +33,7 @@ pub fn translate(
         if module.main {
             entry = module.entry.checked_add(bias);
         }
+        let image_base = module.image_base.wrapping_add(bias);
         for function in &module.functions {
             let extents: Vec<(u64, Vec<u8>)> = function
                 .instructions
@@ -45,7 +46,8 @@ pub fn translate(
                 &extents,
                 bias,
             )
-            .map_err(|error| LiftError(format!("{}: {error}", module.path)))?;
+            .map_err(|error| LiftError(format!("{}: {error}", module.path)))?
+            .with_image(image_base, module.image.clone());
             if function.resumable {
                 resumable.insert(decoded.start);
             }
@@ -64,7 +66,8 @@ pub fn translate(
                 &extents,
                 bias,
             )
-            .map_err(|error| LiftError(format!("{} demand root: {error}", module.path)))?;
+            .map_err(|error| LiftError(format!("{} demand root: {error}", module.path)))?
+            .with_image(image_base, module.image.clone());
             record_support(&module.path, bias, &decoded, &mut failures);
             demand_functions.push(decoded);
         }

@@ -31,18 +31,20 @@ pub fn indirect_jump(
     ip: u64,
     table: Option<&JumpTable>,
 ) -> String {
+    let dispatch = format!(
+        "{}c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=3;c->rip={value};lx_dispatch(c);return;",
+        sync_state(ip)
+    );
     if let Some(table) = table {
         let cases = table
             .targets
             .iter()
             .map(|target| format!("case 0x{target:x}ull:{}", jump(function, *target, ip)))
             .collect::<String>();
-        return format!("switch({value}){{{cases}default:break;}}");
+        // A value outside the proven table still goes where the guest sends it.
+        return format!("switch({value}){{{cases}default:{{{dispatch}}}}}");
     }
-    format!(
-        "{}c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=3;c->rip={value};lx_dispatch(c);return;",
-        sync_state(ip)
-    )
+    dispatch
 }
 
 pub fn indirect_call(value: String, ip: u64, next_ip: u64, owner: u64, resumable: bool) -> String {

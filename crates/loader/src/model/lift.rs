@@ -25,6 +25,10 @@ pub struct LiftModule {
     pub functions: Vec<LiftFunction>,
     pub dynamic_functions: Vec<LiftFunction>,
     pub imports: Vec<ImportRecord>,
+    /// The module's loaded file bytes laid out at their virtual addresses from `image_base`
+    /// (gaps and BSS zero), so jump tables can be read by address.
+    pub image_base: u64,
+    pub image: std::sync::Arc<[u8]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
