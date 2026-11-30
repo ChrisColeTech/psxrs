@@ -28,6 +28,20 @@ pub fn run(source: &str) -> i32 {
         words::LABEL_UNRESOLVED_IMPORTS,
         counts.unresolved_imports
     );
+    for unresolved in &report.unresolved {
+        println!(
+            "{} {} {} {}",
+            words::LABEL_UNRESOLVED_LIBRARY,
+            unresolved.requester,
+            unresolved.library,
+            unresolved.count
+        );
+    }
+    println!(
+        "{} {}",
+        words::LABEL_UNKNOWN_LIBRARY_IDS,
+        report.unknown_library_ids
+    );
     println!("{} {}", words::LABEL_FUNCTIONS, counts.functions);
     println!("{} {}", words::LABEL_INSTRUCTIONS, counts.instructions);
     println!("{} {}", words::LABEL_BYTES, counts.decoded_bytes);

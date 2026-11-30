@@ -89,9 +89,10 @@ fn runtime(
     )?;
     for (library, nid) in host_imports {
         if !runtime.registry_mut().contains(library, nid) {
+            let name = os::ps4_name(library, nid).unwrap_or(nid);
             runtime
                 .registry_mut()
-                .register_unimplemented(library, nid, nid)
+                .register_unimplemented(library, nid, name)
                 .map_err(|error| {
                     RuntimeError::new("OS registry", format!("{library}:{nid}"), error.to_string())
                 })?;

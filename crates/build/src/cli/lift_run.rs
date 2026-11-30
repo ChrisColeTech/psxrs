@@ -173,7 +173,8 @@ fn registry(manifest: &Manifest, direct_memory: u64) -> Result<Registry, Registr
             && import.resolution != relinker::ImportResolution::BundledGuest
             && !registry.contains(&import.library, &import.nid)
         {
-            registry.register_unimplemented(&import.library, &import.nid, &import.nid)?;
+            let name = os::ps4_name(&import.library, &import.nid).unwrap_or(&import.nid);
+            registry.register_unimplemented(&import.library, &import.nid, name)?;
         }
     }
     Ok(registry)

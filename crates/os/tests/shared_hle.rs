@@ -161,3 +161,13 @@ fn startup_memory_and_app0_vfs_are_strict() {
         std::path::PathBuf::from("temp/log")
     );
 }
+
+#[test]
+fn ps4_nid_facts_name_implemented_and_unimplemented_calls() {
+    assert_eq!(
+        os::ps4_name("libSceVideoOut", "Up36PTk687E"),
+        Some("sceVideoOutOpen")
+    );
+    assert_eq!(os::ps4_name("libSceVideoOut", "unknown-nid"), None);
+    assert_eq!(os::ps4_name("wrong-library", "Up36PTk687E"), None);
+}

@@ -1,13 +1,17 @@
 //! End-to-end source loading, ELF analysis, hashing, and report assembly.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
 use crate::analysis::{cfg, exceptions, roots};
 use crate::constants::{ET_SCE_DYNAMIC, ET_SCE_DYNEXEC, ET_SCE_EXEC, SHN_UNDEF};
-use crate::model::{CensusReport, Counts, Error, ExecutableReport, Generation, PatchCounts};
+use crate::model::{
+    CensusReport, Counts, Error, ExecutableReport, Generation, PatchCounts, UnresolvedImports,
+};
+
+type ImportIdentity = (String, String);
 
 pub fn census(source: &Path) -> Result<CensusReport, Error> {
     let source = package::open_executables(source)?;
@@ -25,22 +29,27 @@ pub fn census(source: &Path) -> Result<CensusReport, Error> {
         analysis.counts.lsdas = exception_counts.lsdas;
         analysis.counts.setjmp_roots = exception_counts.setjmp_roots;
         analysis.counts.resumable_functions = exception_counts.resumable_functions;
-        let imports: BTreeSet<String> = image
+        let imports: BTreeMap<String, String> = image
+            .dynamic
+            .imports(&file.path)
+            .map_err(|reason| Error::new(&file.path, 0, "import identity", reason))?
+            .into_iter()
+            .map(|import| (import.nid, import.library))
+            .collect();
+        let local_exports: BTreeSet<ImportIdentity> = image
+            .dynamic
+            .symbols
+            .iter()
+            .filter(|symbol| symbol.section != SHN_UNDEF && symbol.name.contains('#'))
+            .map(|symbol| identity(&image.dynamic, symbol))
+            .collect::<Result<_, _>>()?;
+        exports.extend(local_exports.iter().map(|(nid, _)| nid.clone()));
+        analysis.counts.imports = image
             .dynamic
             .symbols
             .iter()
             .filter(|symbol| symbol.section == SHN_UNDEF && !symbol.name.is_empty())
-            .map(|symbol| nid(&symbol.name).to_owned())
-            .collect();
-        let local_exports: BTreeSet<String> = image
-            .dynamic
-            .symbols
-            .iter()
-            .filter(|symbol| symbol.section != SHN_UNDEF && !symbol.name.is_empty())
-            .map(|symbol| nid(&symbol.name).to_owned())
-            .collect();
-        exports.extend(local_exports.iter().cloned());
-        analysis.counts.imports = imports.len() as u64;
+            .count() as u64;
         analysis.counts.exports = local_exports.len() as u64;
         pending.push((
             ExecutableReport {
@@ -54,10 +63,32 @@ pub fn census(source: &Path) -> Result<CensusReport, Error> {
         ));
     }
     let mut executables = Vec::with_capacity(pending.len());
+    let mut partition = BTreeMap::<(String, String), u64>::new();
+    let mut unknown_library_ids = 0;
     for (mut report, imports) in pending {
-        report.counts.unresolved_imports = imports.difference(&exports).count() as u64;
+        let unresolved: Vec<_> = imports
+            .iter()
+            .filter(|(nid, _)| !exports.contains(*nid))
+            .collect();
+        report.counts.unresolved_imports = unresolved.len() as u64;
+        for (_, library) in unresolved {
+            if library.starts_with(crate::constants::UNKNOWN_LIBRARY_ID) {
+                unknown_library_ids += 1;
+            }
+            *partition
+                .entry((report.path.clone(), library.clone()))
+                .or_default() += 1;
+        }
         executables.push(report);
     }
+    let unresolved = partition
+        .into_iter()
+        .map(|((requester, library), count)| UnresolvedImports {
+            requester,
+            library,
+            count,
+        })
+        .collect();
     let mut totals = Counts::default();
     let mut patches = PatchCounts::default();
     for executable in &executables {
@@ -65,11 +96,13 @@ pub fn census(source: &Path) -> Result<CensusReport, Error> {
         add_patches(&mut patches, &executable.patches);
     }
     Ok(CensusReport {
-        schema: 2,
+        schema: 3,
         console: generation,
         title: source.game.title,
         title_id: source.game.title_id,
         executables,
+        unresolved,
+        unknown_library_ids,
         totals,
         patches,
     })
@@ -109,8 +142,14 @@ fn hash(bytes: &[u8]) -> String {
     output
 }
 
-fn nid(name: &str) -> &str {
-    name.split_once('#').map_or(name, |(nid, _)| nid)
+fn identity(
+    dynamic: &crate::model::DynamicInfo,
+    symbol: &crate::model::Symbol,
+) -> Result<ImportIdentity, Error> {
+    dynamic
+        .symbol_identity(symbol)
+        .map(|value| (value.nid, value.library))
+        .map_err(|reason| Error::new("census", 0, "symbol identity", reason))
 }
 
 fn add_counts(total: &mut Counts, value: &Counts) {
