@@ -63,7 +63,6 @@ mod tests {
             cursor = (cursor + 7) & !7;
         }
         assert!(cursor <= 0xf00, "layout ends at {cursor:#x}");
-        assert!(0xf00 + 16 <= 0x1000);
     }
 
     #[test]
