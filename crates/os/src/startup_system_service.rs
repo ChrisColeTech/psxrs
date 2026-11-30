@@ -8,6 +8,7 @@ const SYSTEM_NAME: &[u8] = b"PS4";
 const FALLBACK_NAME: &[u8] = b"PS4User";
 const SYSTEM_NAME_ID: u64 = 6;
 const CHUNK: usize = 256;
+const SAFE_AREA_INFO_SIZE: usize = 132;
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register_with_arity(
@@ -50,6 +51,26 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             if write_padded(args, output, size, value).is_err() {
                 return Ok(Value::Integer(PARAMETER));
             }
+            Ok(Value::Integer(0))
+        }),
+    )?;
+    // The whole 132-byte info zeroed, its `ratio` (a float at 0) 1.0: no safe-area inset.
+    // reference-matched: shadPS4Plus `src/core/libraries/system/systemservice.cpp:1724-1732`,
+    // `systemservice.h:95-98`; AnyPS5-ps4 `libSceSystemService/Export.cpp:256-263`; PS4Recomp
+    // `modules/libSceSystemService/ps4_system_service.c:119-126`.
+    registry.register_with_arity(
+        "libSceSystemService",
+        "1n37q1Bvc5Y",
+        "sceSystemServiceGetDisplaySafeAreaInfo",
+        1,
+        Arc::new(|args| {
+            let output = args.integer(0).unwrap_or(0);
+            if output == 0 {
+                return Ok(Value::Integer(PARAMETER));
+            }
+            let mut info = [0u8; SAFE_AREA_INFO_SIZE];
+            info[..4].copy_from_slice(&1.0f32.to_le_bytes());
+            args.write_memory(output, &info)?;
             Ok(Value::Integer(0))
         }),
     )

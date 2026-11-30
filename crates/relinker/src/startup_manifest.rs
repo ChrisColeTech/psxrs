@@ -13,20 +13,17 @@ pub(crate) fn collect(
     outputs: &[LaidOutModule],
     modules: &[ModuleManifest],
 ) -> Result<StartupFacts, RelinkError> {
-    let mut initializers: Vec<_> = modules
+    // libc first, then by path: the order the runtime calls initializers in. Finalizers are
+    // each module's own DT_FINI in that same order; the runtime calls them in reverse.
+    let mut started: Vec<_> = modules.iter().filter(|module| !module.main).collect();
+    started.sort_by_key(|module| (!module.path.ends_with("/libc.prx"), module.path.clone()));
+    let initializers = started
         .iter()
-        .filter(|module| !module.main)
-        .filter_map(|module| {
-            module
-                .initializer
-                .map(|address| (module.path.clone(), address))
-        })
+        .filter_map(|module| module.initializer)
         .collect();
-    initializers.sort_by_key(|(path, _)| (!path.ends_with("/libc.prx"), path.clone()));
-    let finalizers = initializers
+    let finalizers = started
         .iter()
-        .rev()
-        .map(|(_, address)| *address)
+        .filter_map(|module| module.finalizer)
         .collect();
     let process_parameters = input
         .modules
@@ -42,7 +39,7 @@ pub(crate) fn collect(
                 .map(|segment| segment.address + output.base - output.original_base)
         });
     Ok(StartupFacts {
-        initializers: initializers.iter().map(|(_, address)| *address).collect(),
+        initializers,
         finalizers,
         process_parameters,
         boundary: find_main_boundary(input, outputs)?,
@@ -142,6 +139,9 @@ pub(crate) fn eh_frame(
     }))
 }
 
+/// The mapped address a pointer tag names. A present tag counts even when its value is 0: every
+/// PS4 module's `DT_INIT` is 0, its init routine sitting at the module's first byte, and the
+/// runtime linker calls `base + value` whenever the tag exists.
 pub(crate) fn dynamic_address(
     source: &crate::ModuleInput,
     output: &LaidOutModule,
@@ -152,6 +152,6 @@ pub(crate) fn dynamic_address(
         .dynamic
         .entries
         .iter()
-        .find_map(|(found, address)| (*found == tag && *address != 0).then_some(*address))
+        .find_map(|(found, address)| (*found == tag).then_some(*address))
         .map(|address| address + output.base - output.original_base)
 }

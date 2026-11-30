@@ -50,6 +50,9 @@ pub fn set(m: Mnemonic) -> Option<&'static str> {
     })
 }
 
+/// `SETcc` and `CMOVcc` write their destination whatever the condition: `SETcc` stores 1 or 0, and
+/// a 32-bit `CMOVcc` zero-extends its register even when the condition is false (Intel SDM Vol. 2,
+/// SETcc and CMOVcc). A source operand in memory is read in both cases, as the processor does.
 pub fn conditional_write(i: &Instruction, is_set: bool) -> Result<Lowered, TranslateError> {
     let cc = if is_set {
         set(i.mnemonic())
@@ -57,8 +60,10 @@ pub fn conditional_write(i: &Instruction, is_set: bool) -> Result<Lowered, Trans
         cmov(i.mnemonic())
     }
     .unwrap_or("LX_E");
-    let value = if is_set { "1".into() } else { read(i, 1)? };
-    let width = width(i, 0);
-    let store = write(i, 0, &value, width)?;
-    Ok(Lowered::Code(format!("if(lx_cond(&F,{cc})){{{store}}}")))
+    let value = if is_set {
+        format!("(lx_cond(&F,{cc})?1ull:0ull)")
+    } else {
+        format!("(lx_cond(&F,{cc})?({}):({}))", read(i, 1)?, read(i, 0)?)
+    };
+    Ok(Lowered::Code(write(i, 0, &value, width(i, 0))?))
 }

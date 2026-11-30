@@ -61,7 +61,8 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
          ThreadContext main_context={{1,&c}};if(!TlsSetValue(context_slot,&main_context))return 8;c.stack_size={stack};c.gpr[4]=c.stack_base+c.stack_size-16;c.mxcsr=0x1f80;\
          int continuing=getenv(\"PSXRS_X5_CONTINUE\")!=0;c.boundary_address=continuing?0:0x{address:x}ull;\
          c.boundary_callsite=continuing?0:0x{callsite:x}ull;\
-         for(size_t i=0;inits[i];i++)run_at(&c,inits[i]);uint64_t params=LX_STACK+0x100;\
+         for(size_t i=0;inits[i];i++){{c.gpr[7]=0;c.gpr[6]=0;c.gpr[2]=0;run_at(&c,inits[i]);}}\
+         uint64_t params=LX_STACK+0x100;\
          memcpy(guest_base+params,\"eboot.bin\",10);uint64_t argv[4]={{1,params,0,0}};\
          memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;\
          c.gpr[6]=LX_SENTINEL;c.rip=0x{entry:x}ull;lx_dispatch(&c);\
@@ -118,7 +119,7 @@ fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &s
             manifest
                 .exports
                 .iter()
-                .find(|export| export.library == import.library && export.nid == import.nid)
+                .find(|export| export.provides(import))
                 .map_or(0, |export| export.address)
         } else if import.symbol_kind == 2 {
             hosts
@@ -143,6 +144,10 @@ fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
     }
     out.push_str("{0}};\n");
 }
+
+#[cfg(test)]
+#[path = "tests/runner.rs"]
+mod tests;
 
 fn host_imports(manifest: &NativeManifest) -> Vec<(&str, &str)> {
     let mut values: Vec<_> = manifest

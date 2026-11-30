@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use crate::startup_attributes::read_pointer;
-use crate::startup_sync::{MutexObject, Objects, State, current_thread, objects, wait};
+use crate::startup_sync::{Objects, State, create_mutex, current_thread, objects, wait};
 use crate::{Args, Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
@@ -55,8 +55,10 @@ pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), Regi
 /// The mutex a handle names, creating it from a static initializer; `None` if destroyed.
 fn resolve(
     args: &dyn Args,
+    state: &State,
     values: &mut Objects,
     pointer: u64,
+    name: &str,
 ) -> Result<Option<u64>, RegistryError> {
     let handle = read_pointer(args, pointer)?;
     let kind = match handle {
@@ -65,13 +67,8 @@ fn resolve(
         STATIC_ADAPTIVE => ADAPTIVE,
         address => return Ok(Some(address)),
     };
-    let mut object = Box::new(MutexObject {
-        kind,
-        ..MutexObject::default()
-    });
-    let address = (&mut *object as *mut MutexObject) as u64;
+    let address = create_mutex(args, state, values, kind, name)?;
     args.write_memory(pointer, &address.to_le_bytes())?;
-    values.mutexes.insert(address, object);
     Ok(Some(address))
 }
 
@@ -87,7 +84,7 @@ fn lock(
     }
     let thread = current_thread(args)?;
     let mut values = objects(state, name)?;
-    let Some(address) = resolve(args, &mut values, pointer)? else {
+    let Some(address) = resolve(args, state, &mut values, pointer, name)? else {
         return Ok(Value::Integer(INVALID));
     };
     loop {
@@ -156,6 +153,7 @@ fn destroy(args: &dyn Args, state: &State) -> Result<Value, RegistryError> {
         Some(_) => {}
     }
     values.mutexes.remove(&address);
+    state.memory.release(address, "scePthreadMutexDestroy")?;
     args.write_memory(pointer, &DESTROYED.to_le_bytes())?;
     Ok(Value::Integer(0))
 }

@@ -1,0 +1,29 @@
+W-BRINGUP milestone 5 (session 3), 2026-11-30, host: Core Ultra 9 285K / 128 GB, branch wave-bringup
+Backend: lift. All builds: psxrs-build build <source> --backend lift --outdir target\bringup-lift-<t> --jobs 16
+(Below Normal, memory-gated). All runs: psxrs-build lift-run target\bringup-lift-<t>, bounded, PSXRS_X5_IMPORT_TRACE=1.
+
+Gate: cargo fmt --all --check 0; cargo clippy --workspace --all-targets -- -D warnings 0;
+cargo test 333 passed; PSXRS_LIFT_PROBE=1 cargo test -p translator 43 passed.
+
+Estival (P:\Games\PS4\DUMPS\Senran Kagura Estival Versus [CUSA03235]\CUSA03235)
+  before: guest-fatal sceKernelDebugRaiseExceptionOnReleaseMode 0xa0020008, libc 0x1420603d0
+          diagnosis: uncaught std::bad_alloc from operator new(0x648) at game 0x1403c48ed; malloc
+          null because libc's init (DT_INIT=0) never ran; _URC_END_OF_STACK -> terminate.
+  build:  instructions 1,625,043; 74 objects; clean rebuild after the SETcc change 300 s
+          (63 misses), output sha256 851ab051...a8503, 166,155,776 bytes
+  manifest initializers: 0x142000000 (libc) then 8 PRX inits; finalizers = each DT_FINI
+  run (PSXRS_X5_CONTINUE=1): 3,220 imports (libkernel 3,211, libSceSystemService 6,
+          libSceUserService 3); main reaches game code (eboot 0x1403b6xxx)
+  stop:   Unimplemented libSceUserService:lUoqwTQu4Go sceUserServiceGetUserColor (caller 0x1403b7a58)
+
+inFAMOUS (P:\Games\PS4\RECOMPS\inFAMOUS-Second-Son\CUSA00223, historical evidence only)
+  build:  instructions 2,342,138; 99 units, 91 misses after the SETcc change, sha256 f3e6cb7e...bc58
+  boundary run (no CONTINUE): boundary:main-after-runtime-init:0x63b9c0:callsite=0x93908a,
+          calls=845 (was 663: libc + libSceFios2 initializers now run), leaks 0, repeat equal, exit 0
+  before the SETcc fix: abort (sceKernelDebugRaiseException 0xa002000b) from libc init; replacement
+          malloc init 0x682f00 returned 0xb0 (stale al) instead of sete's 0
+  CONTINUE run: 858 imports (all libkernel), no idle; stop Unimplemented libkernel:1G3lF1Gg1k8
+          sceKernelOpen("/app0/playgo.pgm") from libSceFios2 0x14002bdd5. G12 idle not reproduced.
+
+Verdict: Estival past 0xa0020008 (root cause: module initializers never ran); lifter SETcc/CMOVcc
+false-condition writes fixed; G12 idle not reproduced on the corrected runtime.

@@ -1,5 +1,7 @@
 #![allow(clippy::expect_used)]
 
+pub(crate) mod vec_memory;
+
 use std::sync::{Arc, Mutex};
 
 use os::{Args, Backend, Call, Registry, RegistryError, Value};
@@ -23,36 +25,24 @@ impl Args for QueryArgs {
     }
 
     fn read_memory(&self, address: u64, output: &mut [u8]) -> Result<(), RegistryError> {
-        let start = (address - 0x1000) as usize;
-        let memory = self.memory.lock().expect("query memory");
-        let source = memory
-            .get(start..start + output.len())
-            .ok_or_else(|| RegistryError::new("test memory", "read", "outside fixture"))?;
-        output.copy_from_slice(source);
-        Ok(())
+        vec_memory::read(&self.memory, address, output)
     }
 
     fn write_memory(&self, address: u64, input: &[u8]) -> Result<(), RegistryError> {
-        let start = (address - 0x1000) as usize;
-        let mut memory = self.memory.lock().expect("query memory");
-        let output = memory
-            .get_mut(start..start + input.len())
-            .ok_or_else(|| RegistryError::new("test memory", "write", "outside fixture"))?;
-        output.copy_from_slice(input);
-        Ok(())
+        vec_memory::write(&self.memory, address, input)
     }
 
-    /// Mappings land at the hint, or at 0x20_0000 without one.
+    /// Mappings land at the hint, or past the fixture without one.
     fn map_memory(
         &self,
         hint: u64,
-        _size: u64,
+        size: u64,
         _protection: u32,
         _flags: u64,
         _physical: u64,
-        _alignment: u64,
+        alignment: u64,
     ) -> Result<u64, RegistryError> {
-        Ok(if hint == 0 { 0x20_0000 } else { hint })
+        vec_memory::map(&self.memory, hint, size, alignment)
     }
 
     /// The fixture memory (from 0x1000) is the only mapped range.

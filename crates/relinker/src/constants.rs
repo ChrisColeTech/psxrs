@@ -15,5 +15,11 @@ pub const ENTRY_CODE: &[u8] = &[0x31, 0xC0, 0xC3];
 pub const MANIFEST_SCHEMA: u32 = 1;
 pub const DEFAULT_MAIN_STACK_SIZE: u64 = 0x20_0000;
 pub const THUNK_SEGMENT_FLAGS: u32 = 5;
+/// `(imported library, bundled library)` pairs: an import from the first that no module exports
+/// binds to the same NID in the second. A game's bundled `libc.prx` is Sony's libc and exports the
+/// system `libSceLibcInternal` functions under `libc`; binding to it keeps one heap and one exit
+/// list in the process. reference-matched: PS4Recomp `pkg/emitter/asm_emitter.go:936` (one export
+/// set registered as both `libc.prx` and `libSceLibcInternal.prx`).
+pub const LIBRARY_ALIASES: &[(&str, &str)] = &[("libSceLibcInternal", "libc")];
 pub const TRACE_TEXT: &[u8] =
     b"fixed-map\ndirect-call\nindirect-call\ntls-thunk\nnid-import\nred-zone\nclzero\nsse4a\n";

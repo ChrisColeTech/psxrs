@@ -49,6 +49,10 @@ impl Args for LifecycleArgs {
             GuestCall::Detach { thread: 0x2000 } | GuestCall::Invoke { .. } => {
                 Ok(GuestCallResult::default())
             }
+            GuestCall::Current => Ok(GuestCallResult {
+                thread: 1,
+                value: 0,
+            }),
             _ => Err(RegistryError::new("test lifecycle", "call", "invalid")),
         }
     }
@@ -87,6 +91,26 @@ fn create_join_detach_and_once_use_the_shared_guest_boundary() {
     );
     assert_eq!(call(&registry, vec![2, 2], "3PtV6p3QNX4", &memory), 1);
     assert_eq!(call(&registry, vec![2, 3], "3PtV6p3QNX4", &memory), 0);
+}
+
+/// A created thread's attributes are recorded until it is joined; `scePthreadAttrGet` then reports
+/// ESRCH for it.
+#[test]
+fn a_created_thread_has_attributes_until_joined() {
+    let mut registry = Registry::default();
+    os::register_startup(&mut registry, 0x0001_2000_0000).expect("registry");
+    let memory = Arc::new(Mutex::new(vec![0; 128]));
+    memory.lock().expect("name")[32..39].copy_from_slice(b"worker\0");
+    let create = vec![0x1000, 0, 0x4000, 0x44, 0x1020];
+    assert_eq!(call(&registry, create, "6UgtwV+0zb4", &memory), 0);
+    assert_eq!(call(&registry, vec![0x1040], "nsYoNRywwNg", &memory), 0);
+    let get = || call(&registry, vec![0x2000, 0x1040], "x1X76arYMxU", &memory);
+    assert_eq!(get(), 0);
+    assert_eq!(
+        call(&registry, vec![0x2000, 0x1008], "onNY9Byn-W8", &memory),
+        0
+    );
+    assert_eq!(get(), 0x8002_0003);
 }
 
 fn call(registry: &Registry, integers: Vec<u64>, nid: &str, memory: &Arc<Mutex<Vec<u8>>>) -> u64 {
