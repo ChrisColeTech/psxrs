@@ -1,9 +1,12 @@
+mod channel;
 mod context;
+mod guest_call;
 
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use context::{Channel, Context};
+use channel::{Channel, Event};
+use context::Context;
 use os::{Backend, Call, ImportTrace, RegistryError, Value};
 
 use crate::lift::Manifest;
@@ -27,11 +30,16 @@ pub(super) fn execute(
         .stdout
         .take()
         .ok_or_else(|| "lift stdout missing".to_owned())?;
-    let channel = Channel::new(stdin, stdout);
+    let (channel, events) = Channel::new(stdin, stdout);
     let registry = super::registry(manifest, direct_memory).map_err(|error| error.to_string())?;
     let hosts = host_imports(manifest);
+    let mut workers = Vec::new();
     loop {
-        let line = channel.read()?;
+        let line = match events.recv().map_err(|error| error.to_string())? {
+            Event::Request(line) => line,
+            Event::PeerExit => return Err("lift peer exited before DONE".to_owned()),
+            Event::Error(error) => return Err(error),
+        };
         if line.starts_with("DONE ") {
             if !line.starts_with("DONE 2 1 ") {
                 return Err(format!("lift did not reach deliberate boundary: {line}"));
@@ -42,15 +50,26 @@ pub(super) fn execute(
         let (library, nid) = hosts
             .get(context.index())
             .ok_or_else(|| format!("import context index {} is invalid", context.index()))?;
-        let result = registry.call(Call {
-            backend: Backend::Lift,
-            thread: 0,
-            module: library,
-            nid,
-            caller: context.caller(),
-            args: &context,
-        });
-        respond(&channel, result)?;
+        let library = (*library).to_owned();
+        let nid = (*nid).to_owned();
+        let worker_registry = registry.clone();
+        let worker_channel = channel.clone();
+        workers.push(std::thread::spawn(move || {
+            let result = worker_registry.call(Call {
+                backend: Backend::Lift,
+                thread: context.thread(),
+                module: &library,
+                nid: &nid,
+                caller: context.caller(),
+                args: &context,
+            });
+            respond(&worker_channel, context.request(), result)
+        }));
+    }
+    for worker in workers {
+        worker
+            .join()
+            .map_err(|_| "lift import dispatcher panicked".to_owned())??;
     }
     let status = child.wait().map_err(|error| error.to_string())?;
     if !status.success() {
@@ -72,11 +91,15 @@ fn host_imports(manifest: &Manifest) -> Vec<(&str, &str)> {
     values
 }
 
-fn respond(channel: &Channel, result: Result<Value, RegistryError>) -> Result<(), String> {
+fn respond(
+    channel: &Channel,
+    request: u64,
+    result: Result<Value, RegistryError>,
+) -> Result<(), String> {
     let line = match result {
         Ok(Value::Integer(value)) => format!("RETURN I {value:x}"),
         Ok(Value::Float(value)) => format!("RETURN F {:x}", value.to_bits()),
         Err(_) => "ERROR".to_owned(),
     };
-    channel.write(&line)
+    channel.respond(request, &line)
 }

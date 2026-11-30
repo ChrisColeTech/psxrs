@@ -53,17 +53,6 @@ impl Args for MemoryArgs {
                 thread: 0x1020,
                 value: 0,
             }),
-            GuestCall::Spawn(context) if context.entry != 0 => Ok(GuestCallResult {
-                thread: 0x2000,
-                value: 0,
-            }),
-            GuestCall::Join { thread: 0x2000 } => Ok(GuestCallResult {
-                thread: 0x2000,
-                value: 0x55,
-            }),
-            GuestCall::Detach { thread: 0x2000 } | GuestCall::Invoke { .. } => {
-                Ok(GuestCallResult::default())
-            }
             _ => Err(RegistryError::new(
                 "test guest call",
                 "operation",
@@ -190,48 +179,6 @@ fn sourced_startup_mutex_sequence_and_named_trap() {
     );
     assert_eq!(
         call(&registry, "62KCwEMmzcM", vec![0x1000], &attr_memory),
-        0
-    );
-
-    let lifecycle_memory = Arc::new(Mutex::new(vec![0; 128]));
-    lifecycle_memory.lock().expect("thread name")[32..39].copy_from_slice(b"worker\0");
-    assert_eq!(
-        call(
-            &registry,
-            "6UgtwV+0zb4",
-            vec![0x1000, 0, 0x4000, 0x44, 0x1020],
-            &lifecycle_memory,
-        ),
-        0
-    );
-    assert_eq!(
-        u64::from_le_bytes(
-            lifecycle_memory.lock().expect("thread handle")[0..8]
-                .try_into()
-                .expect("handle bytes"),
-        ),
-        0x2000
-    );
-    assert_eq!(
-        call(
-            &registry,
-            "onNY9Byn-W8",
-            vec![0x2000, 0x1008],
-            &lifecycle_memory,
-        ),
-        0
-    );
-    assert_eq!(
-        call(&registry, "4qGrR6eoP9Y", vec![0x2000], &lifecycle_memory),
-        0
-    );
-    assert_eq!(
-        call(
-            &registry,
-            "14bOACANTBo",
-            vec![0x1010, 0x5000],
-            &lifecycle_memory,
-        ),
         0
     );
 

@@ -44,7 +44,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> String {
     let _ = writeln!(
         out,
         "int main(void){{Cpu c={{0}};set_root();if(reserve_guest())return 2;if(load_modules())return 3;if(bind_imports())return 4;\
-         if(setup_tls(&c))return 5;if(!commit_guest(LX_STACK,{stack},PAGE_READWRITE))return 6;\
+         if(start_protocol())return 5;if(setup_tls(&c,1))return 6;if(!commit_guest(LX_STACK,{stack},PAGE_READWRITE))return 7;\
          c.memory_base=(uint64_t)(uintptr_t)guest_base;c.memory_size=LX_GUEST_SIZE;c.stack_base=LX_STACK;\
          c.stack_size={stack};c.gpr[4]=c.stack_base+c.stack_size-16;c.mxcsr=0x1f80;\
          c.boundary_address=0x{address:x}ull;c.boundary_callsite=0x{callsite:x}ull;\
@@ -52,10 +52,10 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> String {
          memcpy(guest_base+params,\"eboot.bin\",10);uint64_t argv[4]={{1,params,0,0}};\
          memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;\
          c.gpr[6]=LX_SENTINEL;c.rip=0x{entry:x}ull;lx_dispatch(&c);\
-         printf(\"DONE %u %u %llx %llx %llx %u %llx %llx %u\\n\",c.halted,c.boundary_hit,\
+         stop_threads();output(\"DONE %u %u %llx %llx %llx %u %llx %llx %u\\n\",c.halted,c.boundary_hit,\
          (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,\
          (unsigned long long)c.unsupported_address,c.unsupported_class,(unsigned long long)c.rip,\
-         (unsigned long long)c.dispatch_source,c.dispatch_kind);fflush(stdout);\
+         (unsigned long long)c.dispatch_source,c.dispatch_kind);\
          if(c.halted==1&&c.unsupported_address<LX_GUEST_SIZE){{fprintf(stderr,\
          \"demand target=%llx source=%llx kind=%u caller=%llx bytes=\",\
          (unsigned long long)c.unsupported_address,(unsigned long long)c.dispatch_source,c.dispatch_kind,\
