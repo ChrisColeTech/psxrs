@@ -16,6 +16,12 @@ pub trait FrontHost {
 
     /// The user asked to close the window: the X, Escape, or the console's close.
     fn quit_requested(&mut self);
+
+    /// What the run behind the window is doing now, in a sentence (running, or where it stopped):
+    /// painted under the details and written to run.log each time it changes. None: no run.
+    fn run_state(&mut self) -> Option<String> {
+        None
+    }
 }
 
 /// Keys the front reports in P1. Grown by the input slice (Cross, Circle, Options, touchpad arrive

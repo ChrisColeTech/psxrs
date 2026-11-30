@@ -1,37 +1,49 @@
+//! The `build` verb (docs/03): one backend into `--outdir`; with `-o <name>` the lift build's player
+//! `<outdir>\<name>.exe` (this program, which plays the package beside it when started with no
+//! arguments); with `--machine` one closing `@result\tok\t<player or outdir>` or
+//! `@result\terror\t<reason>` line. The exit code still decides.
+
 use std::path::Path;
 
-use crate::constants::{compile, out, words};
+use super::build_args::{self, BuildArgs};
+use crate::constants::{out, words};
 
 pub fn run(arguments: &[String]) -> i32 {
-    let (fixed, extra) = arguments.split_at(arguments.len().min(5));
-    let [source, backend_flag, backend, outdir_flag, outdir] = fixed else {
-        eprint!("{}", words::USAGE);
-        return out::EXIT_BAD_ARGUMENTS;
-    };
-    if backend_flag != "--backend" || outdir_flag != "--outdir" {
-        eprint!("{}", words::USAGE);
-        return out::EXIT_BAD_ARGUMENTS;
-    }
-    let options = match options(extra) {
-        Ok(options) => options,
+    let request = match build_args::parse(arguments) {
+        Ok(request) => request,
         Err(reason) => {
-            eprintln!("{}: {reason}", words::PROGRAM);
+            if let Some(reason) = reason {
+                eprintln!("{}: {reason}", words::PROGRAM);
+            }
             eprint!("{}", words::USAGE);
             return out::EXIT_BAD_ARGUMENTS;
         }
     };
-    match backend.as_str() {
-        "native" => native(source, outdir),
-        "lift" => lift(source, outdir, options),
-        _ => {
-            eprint!("{}", words::USAGE);
-            out::EXIT_BAD_ARGUMENTS
+    let result = if request.backend == words::BACKEND_LIFT {
+        lift(&request)
+    } else {
+        native(&request.source, &request.outdir)
+    };
+    match result {
+        Ok(output) => {
+            if request.machine {
+                println!("{}\t{}\t{output}", words::RESULT, words::RESULT_OK);
+            }
+            out::EXIT_OK
+        }
+        Err(error) => {
+            eprintln!("{}: {error}", words::PROGRAM);
+            if request.machine {
+                let reason = error.replace(['\r', '\n'], " ");
+                println!("{}\t{}\t{reason}", words::RESULT, words::RESULT_ERROR);
+            }
+            out::EXIT_FAILED
         }
     }
 }
 
-fn native(source: &str, outdir: &str) -> i32 {
-    let result = relinker::load(Path::new(source))
+fn native(source: &str, outdir: &str) -> Result<String, String> {
+    let (patches, unresolved) = relinker::load(Path::new(source))
         .and_then(|input| relinker::build(&input))
         .and_then(|package| {
             let patches = package.manifest.patches.len();
@@ -43,68 +55,35 @@ fn native(source: &str, outdir: &str) -> i32 {
                 .count();
             relinker::publish(Path::new(outdir), &package)?;
             Ok((patches, unresolved))
-        });
-    match result {
-        Ok((patches, unresolved)) => {
-            println!("{} native", words::LABEL_BACKEND);
-            println!("{} {outdir}", words::LABEL_OUTPUT);
-            println!("{} {patches}", words::LABEL_PATCHES);
-            println!("{} {unresolved}", words::LABEL_UNRESOLVED_IMPORTS);
-            out::EXIT_OK
-        }
-        Err(error) => {
-            eprintln!("{}: {error}", words::PROGRAM);
-            out::EXIT_FAILED
-        }
-    }
+        })
+        .map_err(|error| error.to_string())?;
+    println!("{} native", words::LABEL_BACKEND);
+    println!("{} {outdir}", words::LABEL_OUTPUT);
+    println!("{} {patches}", words::LABEL_PATCHES);
+    println!("{} {unresolved}", words::LABEL_UNRESOLVED_IMPORTS);
+    Ok(outdir.to_owned())
 }
 
-/// `[--jobs N] [--priority below|normal]`; `PSXRS_JOBS` stands in for `--jobs`.
-fn options(extra: &[String]) -> Result<crate::lift::Options, String> {
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let mut jobs = match std::env::var(compile::JOBS_ENV) {
-        Ok(value) => jobs_value(&value)?,
-        Err(_) => cores,
+fn lift(request: &BuildArgs) -> Result<String, String> {
+    let outdir = Path::new(&request.outdir);
+    let manifest = crate::lift::build(Path::new(&request.source), outdir, request.options)
+        .map_err(|error| error.to_string())?;
+    println!("{} lift", words::LABEL_BACKEND);
+    println!("{} {}", words::LABEL_OUTPUT, request.outdir);
+    println!("{} {}", words::LABEL_FUNCTIONS, manifest.functions);
+    println!("{} {}", words::LABEL_INSTRUCTIONS, manifest.instructions);
+    println!("{} {}", words::LABEL_CHUNKS, manifest.chunks);
+    println!("{} {}", words::LABEL_OBJECTS, manifest.objects);
+    println!("{} {}", words::LABEL_CACHE_HITS, manifest.cache_hits);
+    println!("{} {}", words::LABEL_CACHE_MISSES, manifest.cache_misses);
+    println!("{} {}", words::LABEL_OUTPUT_HASH, manifest.output_sha256);
+    println!("{} {}", words::LABEL_OUTPUT_BYTES, manifest.output_bytes);
+    let Some(name) = &request.name else {
+        return Ok(request.outdir.clone());
     };
-    let mut below_normal = true;
-    let mut rest = extra.iter();
-    while let Some(flag) = rest.next() {
-        let value = rest.next().ok_or_else(|| format!("{flag} needs a value"))?;
-        match (flag.as_str(), value.as_str()) {
-            ("--jobs", value) => jobs = jobs_value(value)?,
-            ("--priority", "below") => below_normal = true,
-            ("--priority", "normal") => below_normal = false,
-            (flag, value) => return Err(format!("unknown option {flag} {value}")),
-        }
-    }
-    Ok(crate::lift::Options { jobs, below_normal })
-}
-
-fn jobs_value(value: &str) -> Result<usize, String> {
-    match value.parse::<usize>() {
-        Ok(jobs) if jobs >= 1 => Ok(jobs),
-        _ => Err(format!("{} (got {value:?})", words::BAD_JOBS)),
-    }
-}
-
-fn lift(source: &str, outdir: &str, options: crate::lift::Options) -> i32 {
-    match crate::lift::build(Path::new(source), Path::new(outdir), options) {
-        Ok(manifest) => {
-            println!("{} lift", words::LABEL_BACKEND);
-            println!("{} {outdir}", words::LABEL_OUTPUT);
-            println!("{} {}", words::LABEL_FUNCTIONS, manifest.functions);
-            println!("{} {}", words::LABEL_INSTRUCTIONS, manifest.instructions);
-            println!("{} {}", words::LABEL_CHUNKS, manifest.chunks);
-            println!("{} {}", words::LABEL_OBJECTS, manifest.objects);
-            println!("{} {}", words::LABEL_CACHE_HITS, manifest.cache_hits);
-            println!("{} {}", words::LABEL_CACHE_MISSES, manifest.cache_misses);
-            println!("{} {}", words::LABEL_OUTPUT_HASH, manifest.output_sha256);
-            println!("{} {}", words::LABEL_OUTPUT_BYTES, manifest.output_bytes);
-            out::EXIT_OK
-        }
-        Err(error) => {
-            eprintln!("{}: {error}", words::PROGRAM);
-            out::EXIT_FAILED
-        }
-    }
+    // the player: this program under the game's name, beside the package it plays
+    let player = outdir.join(format!("{name}.exe"));
+    let me = std::env::current_exe().map_err(|error| error.to_string())?;
+    std::fs::copy(&me, &player).map_err(|error| format!("{}: {error}", player.display()))?;
+    Ok(player.display().to_string())
 }

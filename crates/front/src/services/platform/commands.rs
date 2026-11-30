@@ -40,6 +40,15 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
         state.session.metrics.tick(&state.session.status);
         state.last_metrics = seconds;
     }
+    let now = state.host.run_state();
+    if now != state.run_state {
+        if let Some(text) = &now {
+            state.session.logger.line(&format!("run: {text}"));
+        }
+        state.run_state = now;
+        // SAFETY: hwnd is live; null rect repaints its whole client area with the new state.
+        unsafe { InvalidateRect(hwnd, std::ptr::null(), 1) };
+    }
 }
 
 fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {

@@ -1,12 +1,15 @@
-//! The verbs, their arguments and their exit codes (docs/03 is written fully at X10).
+//! The verbs, their arguments and their exit codes (the launcher's: docs/03).
 
 mod bringup;
 mod build;
+mod build_args;
 mod census;
+mod doctor;
 mod info;
 mod lift_run;
 mod list;
 mod native_relink;
+mod play;
 mod show;
 
 use crate::constants::{out, words};
@@ -33,13 +36,16 @@ pub fn run(arguments: &[String]) -> i32 {
             }
             lift_run::run(&arguments[1])
         }
-        "info" | "list" | "show" | "census" | "bringup" => {
+        "info" => info::run(&arguments[1..]),
+        "doctor" if arguments.len() == 1 => doctor::run(),
+        "contract" if arguments.len() == 1 => doctor::contract(),
+        "list" | "show" | "census" | "bringup" | "play" => {
             if arguments.len() != 2 {
                 eprint!("{}", words::USAGE);
                 return out::EXIT_BAD_ARGUMENTS;
             }
             match verb.as_str() {
-                "info" => info::run(&arguments[1]),
+                "play" => play::run(&arguments[1]),
                 "list" => list::run(&arguments[1]),
                 "show" => show::run(&arguments[1]),
                 "census" => census::run(&arguments[1]),
@@ -47,7 +53,6 @@ pub fn run(arguments: &[String]) -> i32 {
                 _ => refuse(verb),
             }
         }
-        "contract" => refuse(verb),
         other => {
             eprintln!("{}: {} {}", words::PROGRAM, words::UNKNOWN_VERB, other);
             eprint!("{}", words::USAGE);
