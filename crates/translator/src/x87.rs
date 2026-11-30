@@ -39,6 +39,12 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
         "fsqrt" => "lx_x87_set(c,0,sqrtl(lx_x87_get(c,0)));".into(),
         "frndint" => "{long double q=lx_x87_get(c,0);switch((c->x87.control>>10)&3){case 1:q=floorl(q);break;case 2:q=ceill(q);break;case 3:q=truncl(q);break;default:q=nearbyintl(q);}lx_x87_set(c,0,q);}".into(),
         "fscale" => "lx_x87_set(c,0,scalbnl(lx_x87_get(c,0),(int)truncl(lx_x87_get(c,1))));".into(),
+        "fsincos" => {
+            "{long double s,q;sincosl(lx_x87_get(c,0),&s,&q);lx_x87_push(c,s);lx_x87_set(c,0,q);}".into()
+        }
+        "fprem" | "fprem1" => partial_remainder(name == "fprem1"),
+        "fnsave" | "fsave" => format!("lx_x87_state(c,{},0);", effective_address(i)?),
+        "frstor" => format!("lx_x87_state(c,{},1);", effective_address(i)?),
         "fxtract" => "{long double x=lx_x87_get(c,0);int e;long double s=frexpl(x,&e)*2;lx_x87_set(c,0,s);lx_x87_push(c,(long double)(e-1));}".into(),
         "fcmovb"|"fcmove"|"fcmovbe"|"fcmovu"|"fcmovnb"|"fcmovne"|"fcmovnbe"|"fcmovnu" => fcmov(i,&name)?,
         "fldenv" => format!("lx_x87_env(c,{},1);",effective_address(i)?),
@@ -140,6 +146,19 @@ fn status(i: &Instruction) -> Result<String, TranslateError> {
             effective_address(i)?
         ))
     }
+}
+
+/// FPREM (truncating) and FPREM1 (round-to-nearest) partial remainders: ST0 = ST0 - Q*ST1 with
+/// the three low quotient bits in C0/C3/C1 and C2 clear (the reduction is always complete here).
+fn partial_remainder(rounded: bool) -> String {
+    let remainder = if rounded { "remainderl" } else { "fmodl" };
+    format!(
+        "{{long double a=lx_x87_get(c,0),b=lx_x87_get(c,1);\
+          long double r={remainder}(a,b);int64_t q=lrintl(a/b);\
+          c->x87.status&=~0x4700ull;c->x87.status|=(uint16_t)((q&1)?0x0100:0);\
+          c->x87.status|=(uint16_t)(((q>>1)&1)?0x4000:0);\
+          c->x87.status|=(uint16_t)(((q>>2)&1)?0x0200:0);lx_x87_set(c,0,r);}}"
+    )
 }
 fn fcmov(i: &Instruction, name: &str) -> Result<String, TranslateError> {
     let s = st_operand(i, 0).unwrap_or(1);

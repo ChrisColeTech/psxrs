@@ -41,10 +41,12 @@ pub fn run(source: &str) -> i32 {
     );
     let implemented = registry.implemented();
     println!("{} {}", words::LABEL_IMPLEMENTED, implemented.len());
+    println!("{} {}", words::LABEL_HOST_DATA, os::SYMBOLS.len());
     let mut missing: Vec<&loader::model::MissingImport> = report
         .missing
         .iter()
         .filter(|import| !registry.contains(&import.library, &import.nid))
+        .filter(|import| os::host_data_symbol(&import.library, &import.nid).is_none())
         .collect();
     missing.sort_by(|left, right| {
         (left.library.as_str(), left.nid.as_str())

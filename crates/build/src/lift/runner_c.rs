@@ -17,7 +17,10 @@ pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 typedef struct{uint64_t slot,target;const char*nid;}Import;
 typedef struct{const char*library,*nid;}Host;
 typedef struct{uint64_t id,image,file,memory,alignment;int64_t offset;}Tls;
+typedef struct{const char*nid;unsigned off,len;const char*init;int name_pointer;}LxDatum;
 static const char*modules[];static const Import imports[];static const Tls tls[];static const uint64_t tls_slots[];
+static const LxDatum lx_data[];
+static uint64_t host_data(const char*n);
 static unsigned char*guest_base;
 typedef struct{CRITICAL_SECTION lock;CONDITION_VARIABLE changed;uint64_t id;int done;char text[8192];}Pending;
 typedef struct{uint64_t id,entry,arg,stack,result;int detached,done;HANDLE handle;}GuestThread;
@@ -39,3 +42,8 @@ static LONG CALLBACK report_exception(EXCEPTION_POINTERS*info){ThreadContext*thr
  (unsigned long long)(fault-(uint64_t)(uintptr_t)guest_base),(unsigned long long)(thread?thread->id:0),
  (unsigned long long)(c?c->rip:0),(unsigned long long)(c?c->dispatch_source:0),c?c->dispatch_kind:0);fflush(stderr);return EXCEPTION_CONTINUE_SEARCH;}
 "#;
+
+/// The guest data-page size committed for the exported data objects.
+pub const LX_DATA_SIZE: u64 = 0x1000;
+/// The offset of the "eboot.bin" program-name string inside the data page.
+pub const LX_DATA_NAME: u64 = 0xf00;

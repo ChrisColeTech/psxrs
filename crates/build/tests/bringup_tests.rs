@@ -47,7 +47,11 @@ fn bringup_diff_prints_census_counts_and_the_registry_inventory() {
 #[test]
 fn bringup_names_a_missing_source_and_exits_failed() {
     let missing = std::env::temp_dir().join("psxrs-no-such-bringup-source.pkg");
-    let output = binary().arg("bringup").arg(&missing).output().expect("spawn");
+    let output = binary()
+        .arg("bringup")
+        .arg(&missing)
+        .output()
+        .expect("spawn");
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8(output.stderr).expect("stderr");
     assert!(

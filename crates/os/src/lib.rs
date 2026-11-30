@@ -1,6 +1,8 @@
 //! Backend-neutral startup services and the sole HLE argument/dispatch boundary.
 
 mod args;
+mod host_data;
+mod host_data_table;
 mod nid_names;
 mod registry;
 mod registry_error;
@@ -30,6 +32,8 @@ mod trace;
 pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, ReturnValue, Value,
 };
+pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
+pub use host_data_table::SYMBOLS;
 pub use nid_names::ps4_name;
 pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry};
 pub use registry_error::RegistryError;

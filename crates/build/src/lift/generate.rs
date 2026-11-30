@@ -60,7 +60,7 @@ pub fn write(
     write_modules(root, native)?;
     std::fs::write(
         root.join("runner.c"),
-        super::runner::source(&native.manifest, translation.entry).as_bytes(),
+        super::runner::source(&native.manifest, translation.entry)?,
     )?;
     Ok(Generated {
         sources,

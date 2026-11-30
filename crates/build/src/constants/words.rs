@@ -33,6 +33,7 @@ pub const LABEL_UNRESOLVED_IMPORTS: &str = "unresolved imports:";
 pub const LABEL_UNRESOLVED_LIBRARY: &str = "unresolved library:";
 pub const LABEL_UNKNOWN_LIBRARY_IDS: &str = "unknown library ids:";
 pub const LABEL_IMPLEMENTED: &str = "implemented functions:";
+pub const LABEL_HOST_DATA: &str = "host data objects:";
 pub const LABEL_MISSING_IMPORTS: &str = "missing imports:";
 pub const LABEL_DIFF_LIBRARY: &str = "diff library:";
 pub const LABEL_MISSING_NID: &str = "missing nid:";
