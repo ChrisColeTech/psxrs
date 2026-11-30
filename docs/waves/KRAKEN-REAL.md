@@ -1,7 +1,9 @@
 # W-KREAL - Kraken codec fixtures and full-package hash verification
 
 Wave agent doc (docs/04 sections 3-5). Branch `wave-g12`, worktree `D:\Projects\psxrs-g12`,
-base `925aeeb`. Status: **report** — the lead records the ledger rows and merges. This wave
+base `925aeeb` (the branch was rebased onto the lead's advanced main, `3064d7c`, mid-flight;
+all gates were re-run on the rebased history). Status: **report** — the lead records the
+ledger rows and merges. This wave
 carries remediation gaps G1 and G2 of docs/06 sections 1-2. Owned sources: the GTA VI package
 and extracted folder named in PKG5.md, opened positionally and read-only, never copied.
 
