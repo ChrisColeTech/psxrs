@@ -45,9 +45,11 @@ fn infamous_thread_jump_target_is_hash_qualified_code() {
     )
     .expect("table bytes");
     let targets: Vec<u64> = table
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|entry| {
-            let offset = i32::from_le_bytes(entry.try_into().expect("table entry"));
+            let offset = i32::from_le_bytes(*entry);
             TABLE.wrapping_add_signed(i64::from(offset))
         })
         .collect();
@@ -64,10 +66,10 @@ fn infamous_thread_jump_target_is_hash_qualified_code() {
     assert_eq!(target, [0x80, 0x7b, 0x52, 0x6c, 0x0f, 0x84, 0x3e, 0xfc]);
     let cfg = loader::analysis::cfg::analyze_function(&image, &module.bytes, TARGET).expect("CFG");
     assert!(cfg.code_extents.contains_key(&TARGET));
-    assert!(image.fdes.iter().any(|fde| {
-        fde.start <= SOURCE
-            && fde.start <= TARGET
-            && fde.start + fde.size > SOURCE
-            && fde.start + fde.size > TARGET
-    }));
+    assert!(
+        image
+            .fdes
+            .iter()
+            .any(|fde| { fde.start <= SOURCE && fde.start + fde.size > TARGET })
+    );
 }

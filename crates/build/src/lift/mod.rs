@@ -5,6 +5,8 @@ mod model;
 mod publish;
 mod runner;
 mod runner_c;
+mod runner_image_c;
+mod runner_transport_c;
 mod toolchain;
 mod translate;
 pub use model::{LiftError, Manifest};
@@ -23,7 +25,6 @@ pub fn build(source: &Path, outdir: &Path) -> Result<Manifest, LiftError> {
     let native =
         relinker::build_lift(&native_input).map_err(|error| LiftError(error.to_string()))?;
     elapsed.insert("load".to_owned(), timer.elapsed().as_millis());
-
     let timer = Instant::now();
     let translation = translate::translate(&program, &native.manifest.modules)?;
     elapsed.insert("translate".to_owned(), timer.elapsed().as_millis());
@@ -38,7 +39,6 @@ pub fn build(source: &Path, outdir: &Path) -> Result<Manifest, LiftError> {
             unsupported.0
         )));
     }
-
     let stage = publish::staging(outdir)?;
     let result = build_stage(&stage, &program, &native, &translation, &mut elapsed);
     let manifest = match result {

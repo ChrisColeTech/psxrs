@@ -82,31 +82,81 @@ not own reader progress, and timeout or peer exit completes pending callers with
 C starts Windows guest threads with independent `Cpu`, stack, TLS/DTV/TCB, resume, unwind, and return
 state; serialized output preserves complete frames while guest memory remains shared.
 
-## Real Evidence And Blocker
+## Demand Root Correction
+
+The original runtime target `0x1402194a0` is libc offset `0x194a0`, not a Fios2 offset: libc is selected
+at `0x140200000`. Its exact normalized module SHA-256 is
+`fa0dd38e38bcaef2dd86efd6d3b48e6348fd80f0384e6beb1b90c1855a43cbaf`. Source `0x140219172`
+is libc offset `0x19172`, a `jmp rax` fed by a bounded table: subtract `0x58` from the input character,
+require the unsigned result to be at most `0x20`, load one of 33 signed dwords from `0x198f8`, and add
+the table base. Every resulting target is executable; `0x194a0` has bytes
+`807b526c0f843efc`, decodes as valid CFG, and shares an enclosing FDE with the source. Native execution
+proved that exact table arm. The root is therefore qualified by libc hash in `demand_roots.tsv`.
+
+This added one demand function and 65 instructions: totals are now 54 functions and 1,337 instructions,
+with zero unsupported records. The first rebuild compiled only libc's changed chunk and the function table;
+the repeat rebuild had 708 cache hits and zero misses.
+
+The first corrected-root run exposed an independent existing translation defect rather than another root.
+Libc's 24-byte `va_copy` reaches bundled `memcpy`, whose `rep movsq` lowering incorrectly consulted ZF and
+stopped after one qword; its post-decrement loop also published `UINT64_MAX` instead of zero to RCX.
+`REP MOVS/STOS/LODS` is now count-only, while `REPE/REPNE CMPS/SCAS` alone applies the ZF stop condition,
+and RCX records the true remaining count. The real formatter then completed and execution reached pthread.
+
+## Real Evidence
 
 Release lift and native packages were rebuilt from the owned inFAMOUS folder. Lift emitted 45,194
-functions, 2,334,215 instructions, 707 chunks, and 708 objects. The cached rebuild had 708 hits and zero
-misses; `lift-image.exe` is 227,041,792 bytes with SHA-256
-`0a975458904c0edcc0ae7968fec3991e71fed7c89bac6a02dadfb840cd0cee9e`.
+functions, 2,334,215 instructions, 707 chunks, and 708 objects. The final cached rebuild had 708 hits and
+zero misses; `lift-image.exe` is 227,562,496 bytes with SHA-256
+`5ab39bdf3814b169b9c38dabd01b059ab25dc56a6d8cf0c25ff3a9d97766418b`.
 Native retained 3,849 patches and 421 host slots.
 
 Native passed the observed call at caller `0x14002d706`: output `0x305b1feb80`, attribute pointer
 `0x305b1feb88`, entry `0x14002d750`, argument `0x140050ef8`, and name `0x140050f10`. It returned zero,
 destroyed the attribute, executed the guest entry on thread handle 2 with a distinct TCB, passed repeated
 `scePthreadSelf` and `scePthreadEqual(2, 2)`, and reached the next named HLE boundary
-`scePthreadCondWait` (`libkernel:WKAXJ4XBPQ4`). No native first-flip claim is made.
+`scePthreadCondWait` (`libkernel:WKAXJ4XBPQ4`).
 
-Lift continuation does not reach `scePthreadCreate`. Before the next HLE call, demand dispatch fails at
-guest target `0x1402194a0`, reached from source `0x140219172` with dispatch kind 3 and bytes
-`807b526c0f843efcffff837b40000f88`. The target is outside X4's accepted/demand-generated function set.
-Returning success, redirecting the target, or claiming transport parity would be false; translation demand
-discovery must include and qualify this continuation path before lift can exercise the committed transport.
+Lift passed the same call with guest-relative output and attribute pointers, returned zero, destroyed the
+attribute, and ran entry `0x14002d750` on guest thread 2. The generated runner uses an explicit Windows TLS
+slot for `{thread_id, Cpu*}`; the main and worker retain IDs 1 and 2, separate `Cpu`, stacks, TLS/DTV/TCB,
+resume/unwind state, and multiplexed import waiters. The first worker fault cooperatively halts main guest
+execution, then every worker handle, VEH registration, TLS slot, and guest reservation is released.
 
-## Unproven
+## Lifecycle Parity
 
-Both real backends have not crossed pthread creation and therefore no standard completion report, parity
-trace, repeat-run determinism, or dual-backend leak claim is made. Lift's real concurrent import/callback
-path, native `scePthreadExit` nonlocal transfer, and the complete fault/timeout stress matrix remain
-unproven. Synthetic coverage proves request-ID routing, peer-exit propagation, shared lifecycle dispatch,
-native spawn/join/invoke/TLS cleanup, and the generated-C compile/run gate; it does not substitute for the
-blocked real lift run.
+Two independent real runs per backend produced the same ordered lifecycle projection and results:
+
+```text
+thread 1: scePthreadSelf=1, scePthreadCreate=0, scePthreadAttrDestroy=0
+thread 2: scePthreadSelf=2 x4, scePthreadEqual(2,2)=1,
+          scePthreadSelf=2, scePthreadEqual(2,2)=1,
+          scePthreadCondWait=Unimplemented libkernel:WKAXJ4XBPQ4
+```
+
+Concurrent main/worker scheduling may interleave main's attribute destruction with the worker's first
+`scePthreadSelf`; each thread's semantic order and all results are equal. Both stop at the same named HLE
+boundary without a fake condition-wait result. Lift joins and closes outstanding workers before exit;
+native synthetic fault cleanup retains zero mappings, handlers, TLS slots, or threads, and each real native
+run exits as a fresh process at the named VEH import trap without a deadlock or retained process resource.
+
+## Limits
+
+No first-flip claim is made. `scePthreadCondWait` remains the sourced next X5 implementation. Native
+`scePthreadExit` nonlocal transfer and cancellation remain unexercised by this real trace. Synthetic
+coverage retains out-of-order request routing, nested invoke, isolated TLS, join/detach cleanup, injected
+runtime fault, peer exit, timeout behavior, malformed frames, and generated-C compilation.
+
+## Verification Results
+
+- `cargo fmt --all --check`: pass.
+- `cargo clippy --all-targets -- -D warnings`: pass.
+- `cargo test`, including workspace style: pass.
+- `cargo build --release`: pass.
+- Python harness discovery: five tests pass.
+- Qualified real-source libc demand-root test: pass.
+- llvm-mingw generated-C differential fixture: pass, byte-identical final state.
+- Opt-in native Windows execution: three tests pass, including injected-fault cleanup and clean rerun.
+- Opt-in CLI generated-runner build/run/cache fixture: pass.
+- Two real lift and two real native lifecycle runs: equal lifecycle projection through
+  `scePthreadCondWait`; no deadlock.

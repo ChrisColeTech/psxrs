@@ -30,7 +30,9 @@ pub fn function_table(functions: &[DecodedFunction], manifest: &NativeManifest) 
 }
 pub fn source(manifest: &NativeManifest, entry: u64) -> String {
     let hosts = host_imports(manifest);
-    let mut out = String::from(super::runner_c::PREFIX);
+    let mut out = String::from(super::runner_c::HEADER);
+    out.push_str(super::runner_image_c::IMAGE);
+    out.push_str(super::runner_transport_c::TRANSPORT);
     write_modules(&mut out, manifest);
     write_tls(&mut out, manifest);
     write_imports(&mut out, manifest, &hosts);
