@@ -1,0 +1,24 @@
+W-BRINGUP milestone 2 - 2026-11-30, branch wave-bringup
+host: Core Ultra 9 285K, 128 GB; builds through W-BP's scheduler (Below Normal) inside the scratch
+job-object harness; runs PSXRS_X5_CONTINUE=1 PSXRS_X5_IMPORT_TRACE=1 psxrs-build lift-run, capped
+
+source: P:\Games\PS4\DUMPS\Senran Kagura Estival Versus [CUSA03235]\CUSA03235
+build (last clean compile after the loader table change): 134 s wall, 1469 clang CPU-s, peak 4.9 GB
+manifest: strong 28255 functions / 1619786 instructions (was 1613420); demand 17272 / 125749;
+          output sha256 2cce575a63ac381e...
+
+stops in order (each fixed in source with tests before the next run):
+  1 Unimplemented libkernel:m5-2bsNfv7s scePthreadCondattrInit
+  2 scePthreadMutexLock -> 0x80020016 on a static-initializer mutex; then lx_unsupported class 4 at
+    libc 0x53d44 (mov [rdi+0xe8],cs, getcontext), printed by the runner as a demand target
+  3 Unimplemented libkernel:VkTAsrZDcJ0 sigfillset
+  4 Unimplemented libkernel:k+AXqu2-eBc getpagesize
+  5 Unimplemented libkernel:BPE9s9vQQXo mmap
+  6 dispatch 0x14205470a from 0x1420546db kind 3, then kind 4 (copied-selector switch; arms unowned)
+  7 lift host exception c0000005 at guest 0x40, rip 0x142055880, source 0x1420544a5 kind 2;
+    the two mmap calls had both returned 0x220000000 (fixed: now 0x220000000 and 0x220004000);
+    the exception persists after that fix
+
+current boundary (457 imports): host access violation reading guest 0x40 in libc 0x55880
+gate: fmt --check, workspace clippy -D warnings, cargo test (306 passed), release build,
+      PSXRS_LIFT_PROBE translator fixtures and the CLI synthetic lift build
