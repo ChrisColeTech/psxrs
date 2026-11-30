@@ -78,10 +78,10 @@ pub fn scan(i: &Instruction) -> Result<Lowered, TranslateError> {
     let value = read(i, 1)?;
     let m = i.mnemonic();
     let expr = match m {
-        Mnemonic::Bsf | Mnemonic::Tzcnt => "__builtin_ctzll(v)",
-        Mnemonic::Bsr => "63-__builtin_clzll(v)",
-        Mnemonic::Lzcnt => "__builtin_clzll(v)-64+w",
-        _ => "__builtin_popcountll(v)",
+        Mnemonic::Bsf | Mnemonic::Tzcnt => "__builtin_ctzll(v)".to_owned(),
+        Mnemonic::Bsr => "63-__builtin_clzll(v)".to_owned(),
+        Mnemonic::Lzcnt => format!("__builtin_clzll(v)-64+{w}"),
+        _ => "__builtin_popcountll(v)".to_owned(),
     };
     let store = write(i, 0, "r", w)?;
     if m == Mnemonic::Popcnt {
@@ -114,5 +114,24 @@ pub fn pop(i: &Instruction) -> Result<Lowered, TranslateError> {
     let store = write(i, 0, "v", w)?;
     Ok(Lowered::Code(format!(
         "{{uint64_t v=lx_load(c,r4,{bytes});r4+={bytes};{store}}}"
+    )))
+}
+
+pub fn double_shift(i: &Instruction) -> Result<Lowered, TranslateError> {
+    let w = width(i, 0);
+    let destination = read(i, 0)?;
+    let source = read(i, 1)?;
+    let count = read(i, 2)?;
+    let left = i.mnemonic() == Mnemonic::Shld;
+    let expression = if left {
+        "(a<<n)|(b>>(w-n))"
+    } else {
+        "(a>>n)|(b<<(w-n))"
+    };
+    let carry = if left { "a>>(w-n)" } else { "a>>(n-1)" };
+    let store = write(i, 0, "r", w)?;
+    Ok(Lowered::Code(format!(
+        "{{uint32_t w={w},n=({count})&0x3f;if(n>w)n%=w;if(n){{uint64_t a={destination},b={source},r=({expression})&lx_mask(w);{store}uint64_t q=({carry})&1;lx_flags(&F,LX_SHIFT,w,a,q,r,{});}}}}",
+        crate::flags::CF | crate::flags::PF | crate::flags::ZF | crate::flags::SF
     )))
 }

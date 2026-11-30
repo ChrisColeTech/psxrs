@@ -29,8 +29,9 @@ fn edge_and_random_family_oracle() {
     let run = Command::new(executable).output().unwrap();
     assert!(
         run.status.success(),
-        "{}",
-        String::from_utf8_lossy(&run.stderr)
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr),
     );
     let stdout = String::from_utf8_lossy(&run.stdout);
     assert!(
@@ -54,6 +55,9 @@ int main(void){Cpu c={0};c.mxcsr=0x1f80;uint32_t seed=9;
     if(!eq(&q,c.ymm[0].bytes,16))return 1;
     q=_mm_shuffle_ps(a,b,0x1b);lx_vec_shuffle(&c,LX_SHUFPS,0,1,0,2,0,16,4,0x1b,0);
     if(!eq(&q,c.ymm[0].bytes,16))return 2;
+    q=_mm_dp_ps(a,b,0xf1);lx_vec_dot(&c,0,1,0,2,0,16,4,0xf1,0);
+    if(!eq(&q,c.ymm[0].bytes,16)){float nq,gq;memcpy(&nq,&q,4);memcpy(&gq,c.ymm[0].bytes,4);
+      if(!(isnan(nq)&&isnan(gq))){printf("dot mismatch %08x %08x\n",*(uint32_t*)&q,*(uint32_t*)c.ymm[0].bytes);return 19;}}
     __m128i si=_mm_slli_epi32(_mm_castps_si128(a),7);lx_vec_shift(&c,0,0,1,0,16,4,7,0,0);
     if(!eq(&si,c.ymm[0].bytes,16))return 3;
     q=_mm_unpacklo_ps(a,b);lx_vec_shuffle(&c,LX_UNPACK_LO,0,1,0,2,0,16,4,0,0);

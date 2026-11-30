@@ -1,0 +1,73 @@
+use iced_x86::{Instruction, Mnemonic};
+
+use crate::TranslateError;
+use crate::lower::Lowered;
+
+pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
+    let mnemonic = i.mnemonic();
+    if crate::lower_string::is_string(i) {
+        return Some(crate::lower_string::lower(i));
+    }
+    if mnemonic == Mnemonic::Mov && crate::lower_misc::has_segment_register(i) {
+        return Some(crate::lower_misc::segment_trap(i));
+    }
+    let lowered = match mnemonic {
+        Mnemonic::Andn | Mnemonic::Bextr | Mnemonic::Blsi | Mnemonic::Blsr => {
+            crate::lower_bmi::lower(i)
+        }
+        Mnemonic::Xchg | Mnemonic::Xadd | Mnemonic::Cmpxchg | Mnemonic::Cmpxchg16b => {
+            crate::lower_atomic::lower(i)
+        }
+        Mnemonic::Shld | Mnemonic::Shrd => crate::integer::double_shift(i),
+        Mnemonic::Jrcxz | Mnemonic::Loop | Mnemonic::Loope | Mnemonic::Loopne => loop_branch(i),
+        Mnemonic::Nop
+        | Mnemonic::Pause
+        | Mnemonic::Prefetchnta
+        | Mnemonic::Prefetcht0
+        | Mnemonic::Mfence
+        | Mnemonic::Clc
+        | Mnemonic::Stc
+        | Mnemonic::Cmc
+        | Mnemonic::Cld
+        | Mnemonic::Std
+        | Mnemonic::Cdq
+        | Mnemonic::Cqo
+        | Mnemonic::Cwd
+        | Mnemonic::Cwde
+        | Mnemonic::Bswap
+        | Mnemonic::Movbe
+        | Mnemonic::Pushfq
+        | Mnemonic::Popfq
+        | Mnemonic::Rdtsc
+        | Mnemonic::Wait
+        | Mnemonic::Leave
+        | Mnemonic::Enter
+        | Mnemonic::Cpuid
+        | Mnemonic::Hlt
+        | Mnemonic::In
+        | Mnemonic::Out
+        | Mnemonic::Cli
+        | Mnemonic::Sti
+        | Mnemonic::Int
+        | Mnemonic::Int1
+        | Mnemonic::Int3
+        | Mnemonic::Ud0
+        | Mnemonic::Ud2
+        | Mnemonic::Retf => crate::lower_misc::lower(i),
+        _ => return None,
+    };
+    Some(lowered)
+}
+
+fn loop_branch(i: &Instruction) -> Result<Lowered, TranslateError> {
+    let expression = match i.mnemonic() {
+        Mnemonic::Jrcxz => "r1==0".to_owned(),
+        Mnemonic::Loop => "(--r1)!=0".to_owned(),
+        Mnemonic::Loope => "(--r1)!=0&&(lx_materialize(&F)&LX_ZF)".to_owned(),
+        _ => "(--r1)!=0&&!(lx_materialize(&F)&LX_ZF)".to_owned(),
+    };
+    Ok(Lowered::ExpressionBranch {
+        expression,
+        target: i.near_branch_target(),
+    })
+}

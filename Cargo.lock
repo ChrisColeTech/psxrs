@@ -78,8 +78,13 @@ dependencies = [
  "front",
  "input",
  "loader",
+ "os",
  "package",
  "relinker",
+ "serde",
+ "serde_json",
+ "sha2",
+ "translator",
 ]
 
 [[package]]

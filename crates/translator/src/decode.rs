@@ -97,3 +97,44 @@ pub fn decode_function_in_image(
         instructions,
     })
 }
+
+pub fn decode_instruction_extents(
+    name: impl Into<String>,
+    start: u64,
+    extents: &[(u64, Vec<u8>)],
+    bias: u64,
+) -> Result<DecodedFunction, TranslateError> {
+    let relocated_start = start
+        .checked_add(bias)
+        .ok_or_else(|| TranslateError::new(start, "module bias", "function address overflows"))?;
+    let mut instructions = Vec::with_capacity(extents.len());
+    let mut bytes = Vec::new();
+    for (address, raw) in extents {
+        let ip = address.checked_add(bias).ok_or_else(|| {
+            TranslateError::new(*address, "module bias", "instruction address overflows")
+        })?;
+        let mut decoder = Decoder::with_ip(64, raw, ip, DecoderOptions::NONE);
+        let instruction = decoder.decode();
+        if instruction.is_invalid() || instruction.len() != raw.len() || decoder.can_decode() {
+            return Err(TranslateError::new(
+                *address,
+                "instruction extent",
+                format!("{} bytes do not contain exactly one instruction", raw.len()),
+            ));
+        }
+        bytes.extend_from_slice(raw);
+        instructions.push(instruction);
+    }
+    let end = instructions
+        .last()
+        .map_or(relocated_start, iced_x86::Instruction::next_ip);
+    Ok(DecodedFunction {
+        name: name.into(),
+        start: relocated_start,
+        end,
+        bytes,
+        image_base: 0,
+        image: Vec::new(),
+        instructions,
+    })
+}

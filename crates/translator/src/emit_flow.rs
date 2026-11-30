@@ -50,7 +50,11 @@ pub fn indirect_call(value: String, ip: u64, next_ip: u64, owner: u64, resumable
 }
 
 pub fn jump(function: &DecodedFunction, target: u64) -> String {
-    if function.start <= target && target < function.end {
+    if function
+        .instructions
+        .iter()
+        .any(|instruction| instruction.ip() == target)
+    {
         format!("goto L_{target:x};")
     } else {
         format!(

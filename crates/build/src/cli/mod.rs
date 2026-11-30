@@ -3,6 +3,7 @@
 mod build;
 mod census;
 mod info;
+mod lift_run;
 mod list;
 mod native_relink;
 mod show;
@@ -23,6 +24,13 @@ pub fn run(arguments: &[String]) -> i32 {
                 return out::EXIT_BAD_ARGUMENTS;
             }
             native_relink::run(&arguments[1], &arguments[2])
+        }
+        "lift-run" => {
+            if arguments.len() != 2 {
+                eprint!("{}", words::USAGE);
+                return out::EXIT_BAD_ARGUMENTS;
+            }
+            lift_run::run(&arguments[1])
         }
         "info" | "list" | "show" | "census" => {
             if arguments.len() != 2 {

@@ -51,7 +51,7 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
         0
     };
     Ok(Some(Lowered::Code(format!(
-        "lx_vec_partial(c,{op},{d},{},{},{},{},8,{})",
+        "lx_vec_partial(c,{op},{d},{},{},{},{},8,{});",
         a.register, a.address, b.register, b.address, vex as u8
     ))))
 }

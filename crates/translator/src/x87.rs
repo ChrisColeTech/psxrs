@@ -120,7 +120,8 @@ fn compare(i: &Instruction, name: &str) -> Result<String, TranslateError> {
         format!("lx_x87_get(c,{})", st_operand(i, 0).unwrap_or(1))
     };
     Ok(format!(
-        "lx_x87_compare(c,lx_x87_get(c,0),{rhs},{flags},{});{}",
+        "lx_x87_compare(c,lx_x87_get(c,0),{rhs},{},{});{}",
+        flags as u8,
         pop as u8,
         if flags {
             "F.old=c->rflags;F.defined=0;"

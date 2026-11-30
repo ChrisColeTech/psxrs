@@ -14,6 +14,10 @@ pub enum Lowered {
     Return,
     IndirectJump(String),
     IndirectCall(String),
+    ExpressionBranch {
+        expression: String,
+        target: u64,
+    },
     Unsupported(u32, String),
 }
 
@@ -23,6 +27,9 @@ pub fn lower(instruction: &Instruction) -> Result<Lowered, TranslateError> {
     }
     if let Some(lowered) = crate::x87::lower(instruction)? {
         return Ok(lowered);
+    }
+    if let Some(lowered) = crate::lower_extra::lower(instruction) {
+        return lowered;
     }
     let m = instruction.mnemonic();
     if let Some(cc) = flags::condition(m) {
@@ -74,9 +81,6 @@ pub fn lower(instruction: &Instruction) -> Result<Lowered, TranslateError> {
             crate::condition::conditional_write(instruction, true)
         }
         Mnemonic::Syscall | Mnemonic::Sysenter => unsupported(instruction, 3),
-        Mnemonic::Int | Mnemonic::Int1 | Mnemonic::Int3 | Mnemonic::Into => {
-            unsupported(instruction, 4)
-        }
         _ => unsupported(instruction, classify(instruction)),
     }
 }
