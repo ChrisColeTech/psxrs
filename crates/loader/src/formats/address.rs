@@ -1,6 +1,6 @@
 //! Virtual-address and SCE dynlib-relative file mapping.
 
-use crate::constants::{PT_LOAD, PT_SCE_DYNLIBDATA};
+use crate::constants::PT_SCE_DYNLIBDATA;
 use crate::formats::bytes;
 use crate::model::{ElfImage, Error};
 
@@ -15,13 +15,20 @@ pub fn virtual_bytes<'a>(
         .segments
         .iter()
         .find(|segment| {
-            segment.kind == PT_LOAD
+            segment.loaded()
                 && address >= segment.address
                 && address
                     .checked_add(size)
                     .is_some_and(|end| end <= segment.address.saturating_add(segment.file_size))
         })
-        .ok_or_else(|| Error::new(&image.file, address, field, "range leaves PT_LOAD"))?;
+        .ok_or_else(|| {
+            Error::new(
+                &image.file,
+                address,
+                field,
+                "range leaves the mapped segments",
+            )
+        })?;
     let offset = segment.offset + (address - segment.address);
     bytes::range(&image.file, data, offset, size, field)
 }

@@ -20,6 +20,33 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         "getpagesize",
         Arc::new(|_| Ok(Value::Integer(PAGE_SIZE))),
     )?;
+    // The runtime models a base PS4, not a PS4 Pro in Neo mode: 0. reference-matched (both
+    // default to the base console unless configured): shadPS4Plus `kernel/process.cpp:19-22`
+    // with `common/config.cpp:133` (`isPS4Pro` false); PS4Recomp
+    // `runtime/modules/libkernel/ps4_kernel_sys.c:31-42`.
+    registry.register_with_arity(
+        LIBKERNEL,
+        "WslcK1FQcGI",
+        "sceKernelIsNeoMode",
+        0,
+        Arc::new(|_| Ok(Value::Integer(0))),
+    )?;
+    // No address sanitizer runs, so there is no malloc/new replacement table: null (PS4Recomp
+    // `ps4_kernel_sys.c:274-282`; AnyPS5-ps4 `System/src/Sanitizer.cpp:13-21` returns a table of
+    // null entries, which libc treats the same way: Burst Re:Newal's libc `0x141422414` branches
+    // to one path on a null result or a null entry).
+    for (nid, name) in [
+        ("py6L8jiVAN8", "sceKernelGetSanitizerMallocReplaceExternal"),
+        ("bnZxYgAFeA0", "sceKernelGetSanitizerNewReplaceExternal"),
+    ] {
+        registry.register_with_arity(
+            LIBKERNEL,
+            nid,
+            name,
+            0,
+            Arc::new(|_| Ok(Value::Integer(0))),
+        )?;
+    }
     // No guest signal trampoline exists in this runtime, so no program counter is a signal return.
     // reference-matched: AnyPS5-ps4 `core/libs/prx/libkernel/System/src/Signals.cpp:663-666`,
     // PS4Recomp `pkg/runtime/modules/libkernel/ps4_kernel_sys.c:269-272`.

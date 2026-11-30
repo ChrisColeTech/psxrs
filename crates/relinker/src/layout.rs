@@ -29,7 +29,7 @@ pub fn select(module: &ModuleInput, next: u64) -> Result<LaidOutModule, RelinkEr
         .image
         .segments
         .iter()
-        .filter(|segment| segment.kind == loader::constants::PT_LOAD)
+        .filter(|segment| segment.loaded())
         .collect();
     loads.sort_by_key(|segment| segment.address);
     let Some(first) = loads.first() else {

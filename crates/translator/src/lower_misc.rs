@@ -7,7 +7,9 @@ use crate::operand::width;
 pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
     let code = match i.mnemonic() {
         Mnemonic::Nop | Mnemonic::Pause | Mnemonic::Prefetchnta | Mnemonic::Prefetcht0 => String::new(),
-        Mnemonic::Mfence | Mnemonic::Lfence => "__atomic_thread_fence(__ATOMIC_SEQ_CST);".to_owned(),
+        Mnemonic::Mfence | Mnemonic::Lfence | Mnemonic::Sfence => {
+            "__atomic_thread_fence(__ATOMIC_SEQ_CST);".to_owned()
+        }
         Mnemonic::Clc => flag("&~LX_CF"),
         Mnemonic::Stc => flag("|LX_CF"),
         Mnemonic::Cmc => flag("^LX_CF"),
@@ -24,6 +26,7 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         Mnemonic::Sldt | Mnemonic::Str => store_zero(i)?,
         Mnemonic::Bswap => swap(i)?,
         Mnemonic::Movbe => movbe(i)?,
+        Mnemonic::Crc32 => crc32(i)?,
         Mnemonic::Pushfq => "r4-=8;lx_store(c,r4,8,lx_materialize(&F));".to_owned(),
         Mnemonic::Popfq => "F.old=lx_load(c,r4,8)|2;F.defined=0;r4+=8;".to_owned(),
         Mnemonic::Rdtsc => "{uint64_t q=__rdtsc();r0=(uint32_t)q;r2=(uint32_t)(q>>32);}".to_owned(),
@@ -101,6 +104,20 @@ fn movbe(i: &Instruction) -> Result<String, TranslateError> {
     };
     let store = write(i, 0, expression, w)?;
     Ok(format!("{{uint64_t v={value};{store}}}"))
+}
+
+/// SSE4.2 `CRC32`: the destination's low 32 bits accumulate the source's bytes, low byte first,
+/// through CRC-32C (reflected polynomial 0x82F63B78, no inversion); the result is zero-extended
+/// into a 64-bit destination (Intel SDM Vol. 2, CRC32).
+fn crc32(i: &Instruction) -> Result<String, TranslateError> {
+    let bytes = width(i, 1) / 8;
+    let value = read(i, 1)?;
+    let accumulator = read(i, 0)?;
+    let store = write(i, 0, "(uint64_t)q", width(i, 0))?;
+    Ok(format!(
+        "{{uint64_t v={value};uint32_t q=(uint32_t)({accumulator});for(uint32_t k=0;k<{bytes};k++)\
+         {{q^=(uint8_t)(v>>(k*8));for(int b=0;b<8;b++)q=(q>>1)^(0x82F63B78u&(0u-(q&1u)));}}{store}}}"
+    ))
 }
 
 fn enter(i: &Instruction) -> String {

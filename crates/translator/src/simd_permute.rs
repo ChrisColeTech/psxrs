@@ -137,15 +137,19 @@ fn shuffle(i: &Instruction, vex: bool, op: &str, ew: u32) -> Result<Lowered, Tra
     )))
 }
 
+/// The interleaved lane width of an unpack: `bw` bytes, `wd` words, `dq`/`ps` dwords,
+/// `qdq`/`pd` qwords. The longer suffixes are tested first: `punpcklqdq` also ends in `dq` and
+/// `unpcklpd` in `d` (both were lowered as dword interleaves; Peach Beach Splash's libc built a
+/// pointer pair with `vpunpcklqdq` and read `0x415d91a8415d9168`).
 fn element_width(name: &str) -> Option<u32> {
-    if name.ends_with("bw") || name.ends_with('b') {
-        Some(1)
-    } else if name.ends_with("wd") || name.ends_with('w') {
-        Some(2)
-    } else if name.ends_with("dq") || name.ends_with("ps") || name.ends_with('d') {
-        Some(4)
-    } else if name.ends_with("qdq") || name.ends_with("pd") || name.ends_with('q') {
+    if name.ends_with("qdq") || name.ends_with("pd") {
         Some(8)
+    } else if name.ends_with("dq") || name.ends_with("ps") {
+        Some(4)
+    } else if name.ends_with("wd") {
+        Some(2)
+    } else if name.ends_with("bw") {
+        Some(1)
     } else {
         None
     }

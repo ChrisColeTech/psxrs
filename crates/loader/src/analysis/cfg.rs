@@ -130,13 +130,15 @@ fn visit_edges(
             Ok(false)
         }
         FlowControl::ConditionalBranch => {
+            // Both edges carry the path: a switch's bound (`cmp; jbe in_range`) may guard the
+            // table on either side of its branch.
             add_target(
                 image,
                 instruction.near_branch_target(),
                 blocks,
                 queued,
                 histories,
-                &[],
+                history,
             );
             add_target(
                 image,

@@ -58,11 +58,30 @@ fn register_wait(registry: &mut Registry, state: State) -> Result<(), RegistryEr
     )
 }
 
+/// The condition at `*pointer`, created on first use when it holds the static initializer (0):
+/// shadPS4Plus `threads/condvar.cpp` (`CHECK_AND_INIT_COND`, `init_static`). Neptunia x Senran
+/// Kagura's `__cxa_guard_release` broadcasts a static condition no thread ever waited on.
+fn condition(
+    args: &dyn Args,
+    values: &mut crate::startup_sync::Objects,
+    pointer: u64,
+) -> Result<u64, RegistryError> {
+    let address = read_pointer(args, pointer)?;
+    if address != 0 {
+        return Ok(address);
+    }
+    let mut object = Box::<ConditionObject>::default();
+    let address = (&mut *object as *mut ConditionObject) as u64;
+    args.write_memory(pointer, &address.to_le_bytes())?;
+    values.conditions.insert(address, object);
+    Ok(address)
+}
+
 fn cond_wait(args: &dyn Args, state: &State) -> Result<Value, RegistryError> {
-    let condition = read_pointer(args, args.integer(0).unwrap_or(0))?;
     let mutex = read_pointer(args, args.integer(1).unwrap_or(0))?;
     let thread = current_thread(args)?;
     let mut values = objects(state, "scePthreadCondWait")?;
+    let condition = condition(args, &mut values, args.integer(0).unwrap_or(0))?;
     if !values.conditions.contains_key(&condition) || !values.mutexes.contains_key(&mutex) {
         return Ok(Value::Integer(INVALID));
     }
@@ -115,8 +134,8 @@ fn register_wake(
         nid,
         name,
         Arc::new(move |args| {
-            let address = read_pointer(args, args.integer(0).unwrap_or(0))?;
             let mut values = objects(&state, name)?;
+            let address = condition(args, &mut values, args.integer(0).unwrap_or(0))?;
             let Some(object) = values.conditions.get_mut(&address) else {
                 return Ok(Value::Integer(INVALID));
             };

@@ -26,10 +26,24 @@ pub struct GuestThreadContext {
 pub enum GuestCall {
     Current,
     Spawn(GuestThreadContext),
-    Join { thread: u64 },
-    Detach { thread: u64 },
-    Exit { value: u64 },
-    Invoke { entry: u64, argument: u64 },
+    Join {
+        thread: u64,
+    },
+    Detach {
+        thread: u64,
+    },
+    Exit {
+        value: u64,
+    },
+    Invoke {
+        entry: u64,
+        argument: u64,
+    },
+    /// The guest function every guest thread calls, on itself, as it finishes
+    /// (`_sceKernelSetThreadDtors`).
+    ThreadExitHook {
+        entry: u64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

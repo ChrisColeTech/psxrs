@@ -81,7 +81,48 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 
 | Title id | Census (executables/imports/unresolved) | Static diff before -> after | Real-run boundary | Evidence |
 |---|---|---|---|---|
-| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 -> 9 more and 177 `libSceLibcInternal` slots bound to the bundled libc in session 3 | lift: 3,223 imports; `sceKernelAllocateDirectMemory(0, 0x120000000, 0x6c000, ...)` returns EINVAL, then a host access violation (write to `0x18438e361`, inside `lift-image.exe`) in game code at `0x1403b2450` after a kind-4 dispatch from `0x1403b839e` (session 4) | `docs/waves/evidence/bringup-milestone5-20261130.txt` |
+| CUSA29604 | - | built this session (188 chunks) after `crc32` | lift: `gettimeofday` (`n88vx3C5nW8`) unimplemented after 314 imports (session 5); the fix loop continues | `docs/waves/evidence/bringup-session5-20261130.txt` |
+| CUSA11712 | - | built this session (61 chunks), first time | lift: **GPU boundary**: `sceVideoOutOpen` after 439 imports (session 5) | `docs/waves/evidence/bringup-session5-20261130.txt` |
+| CUSA08373 | 3 / 702 / 590 (449 missing at the base) | built this session (68 chunks) after `PT_SCE_RELRO` and five instructions | lift: **GPU boundary**: `sceVideoOutOpen` after 449 imports (session 5) | `docs/waves/evidence/bringup-session5-20261130.txt` |
+| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 -> 9 more and 177 `libSceLibcInternal` slots bound to the bundled libc in session 3 | lift: **GPU boundary**: `sceVideoOutOpen` (`libSceVideoOut:Up36PTk687E`) after 3,234 imports (session 5; before it: the direct-memory EINVAL and a switch on a `jbe` taken edge) | `docs/waves/evidence/bringup-session5-20261130.txt` |
+
+## Session 5 (2026-11-30, base `4e45bae`; the lead's brief calls it session 4): Estival to VideoOut
+
+| Stop | Cause | Fix |
+|---|---|---|
+| Estival: `sceKernelAllocateDirectMemory(0, 0x120000000, 0x6c000, 0, ...)` EINVAL | our checks refused alignment 0 (shadPS4: 16 KiB), any alignment that is not a power of two, and a search end above the direct-memory size (both references clamp it); a full range answered ENOMEM where both answer EAGAIN | `startup_memory.rs::allocate`: shadPS4's checks in its order (negative bounds, length or non-zero alignment not a 16 KiB multiple, type > 10, null output: EINVAL), alignment 0 = 16 KiB, rounding by remainder, end clamped, a too-small or full range EAGAIN (`0x80020023`); the free-fit walk now also sees allocations that start before `start` (`os/tests/direct_memory_queries.rs`, 4 tests, all failed before) |
+| Estival: "host write to `0x18438e361`, inside `lift-image.exe`" | **not an escape.** The exception line's `address=` was `ExceptionAddress`, the faulting *host instruction* (in `f_1403b2390`, `lift-image.exe` image base `0x180000000`); its `guest=0` was the target: guest address 0, inside the reservation but never committed. The lifted store (`mov [rdx+r12],rax`, r12 = 0, value `0xffffffff`) passed `lx_range` correctly; the game wrote through the null its failed allocation left. No store left guest memory | the allocation fix removes it; the exception line now prints `instruction=`, `target=` and `guest=`/`outside-guest=` so a real escape is named (`lift/tests/runner.rs`) |
+| Estival: dispatch to `0x14046023b` from `0x140460239` (kind 3, not a function start) | a relative jump table (`cmp rcx,0xf; jbe in_range; <out-of-range path>; in_range: ... lea; movsxd rcx,[rax+rcx*4]; add rcx,rax; jmp rcx`) recognized by neither side: (1) the loader carried the path history only along a conditional branch's fall-through, and here the in-range path is the `jbe`'s taken edge; (2) the loader's bound reader did not accept a 64-bit `cmp r64, imm8` (`Immediate8to64`); (3) the translator searched six instructions back in address order, and the `cmp` is thirteen back across the out-of-range path | (1) `loader/analysis/cfg.rs`: both edges carry the history; (2) `table_bounds.rs` reads the sign-extended 64-bit immediates, with an overflow-safe count; (3) `translator/src/table_path.rs`: the bound is searched along the path (back through fall-throughs, across to the branch that targets a block whose predecessor cannot fall through), 16 instructions like the loader (`loader/tests/table_history_tests.rs` 2 new, `translator/tests/jump_table_paths.rs` 2 new; the positive ones failed on `4e45bae`, proved in a scratch copy) |
+| **Estival now:** `sceVideoOutOpen` (`libSceVideoOut:Up36PTk687E`), unimplemented | the GPU side | **boundary reached** (3,234 imports) |
+| inFAMOUS: `scePlayGoInitialize` unimplemented | no PlayGo | `package::formats::playgo` (`playgo-chunk.dat`: header, chunk/mchunk tables, labels, sizes; every table checked against the file; the four DUMPS folder titles' files parse) and `os::register_playgo` over `/app0` (`startup_playgo*.rs`: one handle, every chunk LocalFast, progress = the chunks' mchunk sizes, language mask from the system language, settable speed with the 30 s Suspended return; a title without the file "does not use PlayGo"; a malformed file stops the run by name). inFAMOUS: Initialize, Open, GetLocus, SetLanguageMask, Set/GetToDoList, 71 GetProgress, all 0 |
+| inFAMOUS then idled at 1,385 imports, 0.6 CPU-s: the G12 picture again (main's last import `scePthreadCondInit` at `0x14002cc8f`, threads 2-3 in `scePthreadCondWait`) | **a runner teardown bug, not a guest wait:** main had *halted*, but `stop_threads()` waited `INFINITE` on the guest threads before `DONE` was printed, and those threads were parked in host waits that only `lift-run`'s lifecycle stop (sent after `DONE`) releases; a thread that issued a request after `DONE` waited forever. Then `lift-run` reported the released `scePthreadCondWait` as the stop | `runner.rs`: `DONE` before the join; `runner_transport_c.rs`: threads not finished when main stops are ended with the process (the guest's `exit` ends every thread); `lift_protocol.rs::is_fault`: a lifecycle-stop release is never the stop (`lift/tests/runner.rs`, `lift_run/tests/lift_protocol.rs`). This is very likely what the session-1/2 G12 "idle" was: a hidden halt |
+| inFAMOUS: the hidden halt, a kind-4 dispatch to `0x14001ce15` from `0x14001cdba` (libSceFios2's printf) | switch `cmp r10d,7; ja; movsx; mov ecx,r10d; mov r10d,2; lea; movsxd rcx,[rax+rcx*4]; add; jmp rcx`: the loader refused a copied selector whose source is written *after* the copy, though the copy holds the bounded value (the translator already applied the right rule: no write between the `cmp` and the copy) | `table_bounds.rs::copied_bound`: the source must not be written between the `cmp` and the copy, on either side (unit test failed on `4e45bae`) |
+| inFAMOUS idled again at 1,616 imports (reaching SystemService, Net, NpManager, CommonDialog), 0.44 CPU-s, main with **no import in flight**, six threads in `scePthreadCondWait` | **a transport deadlock:** `transact()` used slot `pending[id % 256]` and waited while it was taken; a parked condition wait holds its slot until answered, so main's request blocked before it was even sent once its id collided with a parked one (six parked of 256: certain within a few hundred requests) | `runner_transport_c.rs`: a request claims any free slot under `slot_lock`, the reader finds the slot by id (`lift/tests/runner.rs`). inFAMOUS then ran on to 1,630 imports |
+| inFAMOUS: main halted on a kind-3 dispatch to `0x14000fba2` from `0x14000f60b` | switch `cmp bx,0x25; ja; movzx ecx,bx; lea; movsxd; add; jmp rcx`: neither side took a zero-extending `movzx` as a selector copy, and the loader had no 16-bit immediate forms. A copy must also be compared at least as wide as it reads (`cmp si,N; mov ecx,esi` bounds nothing; neither side checked) | loader and translator accept `movzx` from a register as a copy and require the compare to cover the bits the copy reads; loader reads `Immediate8to16`/`Immediate16` (tests on both sides; the translator one failed on `4e45bae`) |
+| the run then exited `0xc0000005` after `DONE` | `main` released the guest reservation while service threads could still answer requests against it | the release is dropped; process exit frees it |
+| inFAMOUS: `libSceDiscMap:lbQKqsERhtE` (`sceDiscMapIsRequestOnHDD`) unimplemented, at 1,658 imports | missing HLE | `startup_disc_map.rs`: `IsRequestOnHDD` and `ioKMruft1ek` answer NO_BITMAP_INFO (`0x81100004`) and write nothing, as both references do; the DiscMap calls they disagree on stay unimplemented by name (`os/tests/disc_map_queries.rs`) |
+| inFAMOUS: `libScePosix:dQHWEsJtoE4` (`pthread_mutexattr_init`), at 2,709 imports | the POSIX names of libkernel calls were not exported | `startup_posix.rs`: 14 `libScePosix` NIDs (pthread mutex/mutexattr/attr/create/join/self, `clock_gettime`) run the registered `sce` function: pthread forms return the errno, `pthread_self` its value, `clock_gettime` -1 with the thread's errno set (`Registry::function`; `os/tests/posix_queries.rs`) |
+| **inFAMOUS now:** `sceVideoOutOpen`, unimplemented | the GPU side | **boundary reached** (2,988 imports) |
+| Peach Beach Splash (CUSA08373) build: `eboot.bin at 0x898010, relocation target: outside mapped PT_LOAD ranges` | the eboot has a `PT_SCE_RELRO` segment (read-only-after-relocation data, which the console maps like `PT_LOAD`); the relinker laid out, and the loader read, `PT_LOAD` only | `loader::constants::PT_SCE_RELRO`, `Segment::loaded()`; relinker layout, the loader's virtual reads and the virtual image take both kinds (`relinker/tests/relro_segments.rs`, both failed on `4e45bae` with this exact error) |
+| Peach Beach Splash build: `unsupported lift instructions: records=4 sites=40` (`vaddsubpd` 1, `vpaddsw` 23, `vpsubsw` 13 in the eboot; `sfence` 3 in libc), all in strong functions | not lowered | `lx_vec_addsub` takes the lane width (`addsubpd`); `lx_vec_adds`: signed saturating byte/word add and subtract (`paddsb/w`, `psubsb/w`, legacy and VEX); `sfence` is the same ordering barrier as `lfence`/`mfence` (`translator/tests/saturating_lanes.rs`, emitted-text; no default test executes the C) |
+| Peach Beach Splash: `libSceLibcInternalExt:NWtTN10cJzE` (`sceLibcHeapGetTraceInfo`) after 7 imports | missing HLE | `startup_heap_trace.rs`: getSegmentInfo 0 and pointers to a zero mask and a zero 64-entry mstate table in one guest page mapped on first use (all three references agree; `os/tests/heap_trace_queries.rs`) |
+| Peach Beach Splash: dispatch to `0x14154c6e9` (mid libc memcpy) from `0x14154c0e9`, kind 3 (the `DONE` line's source was a stale earlier dispatch; `PSXRS_LIFT_DISPATCH_TRACE` showed the real one) | libc memcpy's switch `cmp rdx,0x11; jae; lea rcx,[table]; movsxd rdx,[rcx+rdx*4]; add rcx,rdx; jmp rcx` jumps through the *base* register; both sides recognized only `add loaded, base; jmp loaded` | both orders recognized on both sides (`translator/tests/jump_table_paths.rs`, `loader/tests/table_history_tests.rs`; both failed on `4e45bae`) |
+| the same switch still left its arms undecoded | **an off-by-one on both sides:** `cmp reg,N` was always counted N+1 entries, right for "at most" (`ja`/`jbe`) but one too many for "below" (`jae`/`jb`, memcpy's `cmp rdx,0x11; jae`); the loader then read an entry past the table, found it was not code, and dropped the whole table; the translator kept a bogus extra case | the count comes from the first conditional branch after the compare: "below" proves N, otherwise N+1 (`table_bounds.rs` unit test, `jump_table_paths.rs`). Every title's "below" tables were affected |
+| Peach Beach Splash: class-5 halt (guest access outside guest memory) at `0x415d91a8415d9168` after 158 imports, still in libc init | **lifter bug:** libc builds a pointer pair with `vmovq xmm0,rcx; vmovq xmm1,rax; vpunpcklqdq xmm0,xmm1,xmm0`; the result was the two pointers' low *dwords* interleaved. `simd_permute.rs::element_width` tested `"dq"` before `"qdq"` and `'d'` before `"pd"`, so `punpck[lh]qdq` and `unpck[lh]pd` interleaved 4-byte lanes. Every lifted title was affected wherever they occur | exact suffixes, longest first (`translator/tests/unpack_widths.rs`, nine forms; failed on `4e45bae` at `punpcklqdq`) |
+| Peach Beach Splash: `sceKernelIsNeoMode` (`WslcK1FQcGI`) unimplemented, at 426 imports | missing HLE | 0: the runtime models a base PS4, as both references do by default (`signal_queries.rs`) |
+| **Peach Beach Splash now:** `sceVideoOutOpen`, unimplemented | the GPU side | **boundary reached** (449 imports) |
+| Burst Re:Newal (CUSA11712): builds first time (61 chunks); first import `_sceKernelSetThreadDtors` (`rNhWz+lvOMU`) unimplemented | missing HLE, and no way to run guest code at thread finish | `startup_thread_exit.rs`: the callback registers once (null or twice fails by name) as a new `GuestCall::ThreadExitHook`; `lift-run` sends `DTORS`; the runner records it and calls it on each guest thread after its entry returns, keeping the entry's result (the lift runner's only thread-finish path); the native backend refuses it by name (`os/tests/thread_exit_queries.rs`, `lift/tests/runner.rs`) |
+| Burst Re:Newal: `_sceKernelSetThreadAtexitCount` (`pB-yGZ2nQ9o`), then `sceKernelGetSanitizerMallocReplaceExternal` (`py6L8jiVAN8`) | missing HLE | the atexit count/report hooks (`WhCc1w3EhSI` too) register once and are called by nothing, as in AnyPS5; the sanitizer replacement queries (malloc and new) return null: no sanitizer (this libc branches the same way on null and on a table of nulls) |
+| **Burst Re:Newal now:** `sceVideoOutOpen`, unimplemented | the GPU side | **boundary reached** (439 imports) |
+| Neptunia x Senran Kagura (CUSA29604) build: `unsupported lift instructions: records=1 sites=2; sce_module/libSceJobManager.prx RIP 0xea9 unsupported_crc32` (strong functions 39,208 / 2,420,117 instructions) | SSE4.2 `crc32` not lowered | `lower_misc.rs::crc32`: CRC-32C (reflected 0x82F63B78) over the source's bytes into the destination's low 32 bits, zero-extended (`translator/tests/crc32.rs`, emitted-text) |
+| Neptunia x Senran Kagura: builds (188 chunks); `pthread_mutex_lock` (`7H0iTOciTLo`) under **libkernel** unimplemented, at 63 imports; then `pthread_cond_broadcast` | the POSIX aliases were registered under `libScePosix` only; the console exports each POSIX NID from both libraries | `startup_posix.rs` registers every alias under both, plus `pthread_cond_broadcast/wait`, `pthread_rwlock_unlock/rdlock/wrlock` (`posix_queries.rs`) |
+| Neptunia: `_write(2, ..., 59)` (`FxVZqBAA7ks`) unimplemented | missing HLE | `startup_console_write.rs`: `sceKernelWrite`, `_write`, `write` on fds 1-2 copy to the host's stderr and return the count; other descriptors EBADF (`posix_queries.rs`) |
+| Neptunia then printed `__cxa_guard_release failed to broadcast condition variable` and trapped (`int 0x44`) | `pthread_cond_broadcast` on a **statically initialized** condition (handle 0) answered EINVAL: conditions were only ever created by `scePthreadCondInit` | `startup_cond.rs::condition`: a handle of 0 becomes a condition on first wait/signal/broadcast, under the objects lock (shadPS4 `CHECK_AND_INIT_COND`; `posix_queries.rs`) |
+| **Neptunia now:** `gettimeofday` (`n88vx3C5nW8`), unimplemented, at 314 imports | missing HLE (needs the host timezone for `tz`; shadPS4Plus `kernel/time.cpp:394-430`) | next session |
+
+Estival's lift after the table fixes: proven jump-table targets 6,188 -> 10,143, instructions
+1,625,043 -> 1,700,287 (proven-only 46,662 -> 121,906), demand unchanged (17,272 / 125,749),
+78 chunks, clean compile 388 s at Below Normal on 16 cores.
 
 ## Session 4 (2026-11-30, after merge `cfdeb7b`): the file surface
 
@@ -252,40 +293,65 @@ PSXRS_X5_IMPORT_TRACE=1`, capped):
   (docs/waves/X5.md). The "seven imports past `sceSystemServiceParamGetString`" parity line in X5.md
   is from a different run; which commit and conditions produced it is the open question.
 
-## Handover (end of session 4, 2026-11-30)
+## Handover (end of session 5, 2026-11-30)
 
-State of `wave-bringup` (all committed; gate green: fmt, workspace clippy -D warnings, cargo test
-339 passed, release build). Milestone 5 merged as `cfdeb7b`; G12 closed and G14 opened by the lead.
+State of `wave-bringup`: committed through the session-5 checkpoints (`d793333`, `91649f8`,
+`a2c7f09` and this handover's commit); gate green at each (fmt, workspace clippy -D warnings,
+`cargo test --workspace` 387 passed at the last). Base was `4e45bae`.
 
-- Estival: 3,223 imports. Next, in order: (1) why `sceKernelAllocateDirectMemory(0,
-  0x120000000, 0x6c000, <alignment>, <type>)` returns EINVAL (print args 3-4 with the import
-  trace; compare `startup_memory.rs`'s checks with shadPS4Plus `kernel/memory.cpp`); (2) the host
-  access violation that follows: a write to `0x18438e361` (inside `lift-image.exe`, not guest
-  memory) at guest `0x1403b2450`, reached by a kind-4 dispatch from `0x1403b839e`
-  (`jmp 0x1403b0010`). `0x1403b2450` is not a function start, so check how the dispatcher
-  resolved it and which lifted store escaped `lx_range` (an x87/SIMD helper or the runtime).
-- inFAMOUS: reads `playgo.pgm`, stops at `scePlayGoInitialize`. Next: a `playgo-chunk.dat` reader
-  in `package::formats` and the PlayGo HLE (Initialize/Open/GetLocus/GetChunkId/GetProgress/
-  GetToDoList/GetLanguageMask/Close/Terminate) over it.
-- The other four DUMPS titles: not built yet (Gravity Rush 2 is two `.pkg` files; `/app0` from a
-  package source is not served yet and needs the package VFS).
-- Side findings (G14 holds the session-3 ones; new this session): the lift runner's `WRITE`/`READ`
-  requests do not bound-check the guest address (`runner_transport_c.rs`); a host write past guest
-  memory there would land in host memory. User name differs between `sceUserServiceGetUserName`
-  ("Player", AnyPS5-ps4) and X5's `sceSystemServiceParamGetString` fallback ("PS4User").
-- Session-3 side findings (now G14): (1) `sceSystemServiceParamGetInt` (X5) answers only ids 1 and 400;
-  Estival asks 3, 4, 5 and continues on the error (shadPS4 answers 1-7 and 1000); (2) the native
-  backend registers neither the module table nor process parameters nor flexible memory (lift-run
-  only); (3) condition, condattr, rwlock and thread-attribute handles are still host addresses
-  (the mutex fix shows why that breaks once the guest touches one; convert them through
-  `guest_objects` when a title does); (4) flexible memory is never released (no munmap/release
-  accounting yet); (5) a detached thread that returns keeps its attribute record.
+**GPU boundary reached (`sceVideoOutOpen`) by four titles**: Estival (3,234 imports), inFAMOUS
+(2,988; historical evidence), Peach Beach Splash (449), Burst Re:Newal (439). Estival and inFAMOUS
+were rebuilt from clean on the final translator and re-run; Peach Beach Splash and Burst Re:Newal
+were built on it. The session-4 brief's item 1 ("Estival's escape") was not an escape: see the
+session-5 table.
 
-Diagnosis toolkit this session (all scratch, nothing committed): wrap a module image as an ELF for
+Next, in order:
+
+1. Neptunia x Senran Kagura (CUSA29604): built (188 chunks), runs 314 imports and stops at
+   `gettimeofday` (`n88vx3C5nW8`, libkernel; also exported from libScePosix). Implement it over the
+   host clock with `tz` (minutes west, DST flag) from the host timezone (shadPS4Plus
+   `kernel/time.cpp:394-430`), then continue the fix loop. `nanosleep` (`yS8U2TGCe1A`) is imported
+   next to it and has no `sce` counterpart registered yet.
+2. Gravity Rush 2: two packages (`A0100-V0101` base, `A0111-V0100` patch). Needs (a) `/app0`
+   served from a package: the file table holds `std::fs::File` today (`startup_files.rs`,
+   `startup_file_io.rs`); `package::services::Pkg4::read` returns whole files, so add a ranged
+   read over the 64 KiB PFS blocks (`pkg_read.rs` already reads block by block) and make the file
+   table's entry an enum of host file or package file; (b) the patch-over-base overlay (the run
+   source is the root with the greatest `param.sfo` version; the patch alone is not the game).
+3. The X5 slice's remaining line (docs/01 §2: "to `sceVideoOutOpen` and the first flip"): the
+   VideoOut family is the next lead decision (it belongs to the GPU waves, X6).
+
+Side findings this session (new rows for G14 or the issue list):
+
+- `DONE`'s `source`/`kind` can be stale: a dispatch that halts deeper than the last recorded
+  one (Peach Beach Splash's memcpy switch) leaves the earlier source; `PSXRS_LIFT_DISPATCH_TRACE`
+  shows the real one. And `lx_trace_dispatch` itself faults when `gpr[6]`/`gpr[3]+0x40` point at
+  uncommitted guest memory (it reads them with `lx_load`, whose range check passes).
+- A class-5 halt (guest access outside guest memory) records the address but not the
+  instruction; finding it took a disassembly search. Recording the host return address in
+  `lx_range` (symbolized to `f_<start>`) would name the guest function.
+- `gettimeofday` (`n88vx3C5nW8`, libScePosix and libkernel) is imported by inFAMOUS but not called
+  before the boundary; it needs the host timezone for `tz`. The DiscMap calls the references
+  disagree on (`fJgP+wqifno`, `fl1eoDnwQ4s`) stay unimplemented by name.
+- The lift build's progress shows the transport, runner and dispatcher paths are untested by
+  execution in `cargo test` (text assertions only); `PSXRS_LIFT_PROBE` fixtures exist for the
+  translator but not for the runner C.
+
+Session-4 side findings (G14, still open): the lift runner's `WRITE`/`READ` requests do not
+bound-check the guest address; user name "Player" vs "PS4User". Session-3 ones (G14): (1)
+`sceSystemServiceParamGetInt` answers only ids 1 and 400; (2) the native backend registers
+neither the module table nor process parameters nor flexible memory; (3) condition, condattr,
+rwlock and thread-attribute handles are host addresses; (4) flexible memory is never released;
+(5) a detached thread that returns keeps its attribute record.
+
+Diagnosis toolkit (scratch scripts, nothing committed): wrap a module image range as an ELF for
 `llvm-objdump` (segments from `modules/NNNN.image`: count at +24, then per segment address, size,
-..., range count at +28, data, 16-byte ranges); `PSXRS_LIFT_INSTRUCTION_TRACE=<hex>` traces the
-function starting there (rebuild into `target\bringup-lift-trace`); the import trace's `stack=`
-words give the return address above a frame (`stack(1)` inside `push rbp` functions).
+file size, ..., range count at +28, data, 16-byte ranges); search all loaded module bytes for a
+value (the same reader); disassemble a whole module's text and grep its RIP-relative references;
+`PSXRS_LIFT_DISPATCH_TRACE=<hex>` prints registers at a dispatch to that address (and the true
+source); `PSXRS_LIFT_INSTRUCTION_TRACE=<hex>` at build time traces the function starting there;
+an idle run is diagnosed by sampling `lift-image` CPU and listing `lift import start` lines with
+no completion.
 
 How to work (the commands are):
 
@@ -300,11 +366,9 @@ How to work (the commands are):
 - names of NIDs: `D:\Projects\rps5e\crates\ps5nid\data\merged_exports.tsv`; references:
   shadPS4Plus, AnyPS5-ps4, PS4Recomp under `D:\Projects`.
 
-Open items besides the two stops: absolute 8-byte jump tables (file bytes are pre-relocation), the
-other DUMPS titles (enumerated this session: Gravity Rush 2, Senran Kagura Burst Re Newal
-CUSA11712, Neptunia x Senran Kagura CUSA29604, Peach Beach Splash CUSA08373; none built yet; every
-one has `DT_INIT = 0` PRXs, so the initializer fix applies to all), the Web lane's version of the
-segment-selector reader (`lx_segment_selector` uses x86 inline assembly), and G12's close by the lead.
+Other open items: absolute 8-byte jump tables (file bytes are pre-relocation; none has stopped a
+title yet), the Web lane's version of the segment-selector reader (`lx_segment_selector` uses x86
+inline assembly).
 
 ## Provenance for new functions
 
@@ -336,3 +400,18 @@ reference path/line in the table added by the implementing commit.
 | `sceKernelRead`, `sceKernelPread`, `sceKernelLseek`, `sceKernelFstat`, `sceKernelStat` | `Cg4srZ6TKbU`, `+r3rMFwItV4`, `oib76F-12fk`, `kBwCPsYX-m4`, `eV9wAD2riIA` | reference-matched | shadPS4Plus `kernel/file_system.cpp:415-524,611-745,885-903`, `file_system.h:22-42` |
 | `sceSysmoduleLoadModule`/`UnloadModule` module table | `g8cM39EUZ6o`, `eR2bZFAAU0Q` | reference-matched | shadPS4Plus `system/sysmodule.h:15-169` (`data/ps4_sysmodules.tsv`) |
 | `sceUserServiceGetUserColor`, `sceUserServiceGetUserName` | `lUoqwTQu4Go`, `1xxcMiGu2fo` | reference-matched | AnyPS5-ps4 `libSceUserService/Export.cpp:128-141,213-219`, `UserService.hpp:23-26`; shadPS4Plus `userservice.cpp:1044-1053` |
+| `sceKernelAllocateDirectMemory` argument checks, alignment 0, end clamp, EAGAIN | `rTXw65xmLIA` | reference-matched | shadPS4Plus `kernel/memory.cpp:26-71`, `core/memory.cpp:188-225`, `common/alignment.h:12-16`, `orbis_error.h:44`; AnyPS5-ps4 `DirectMemory/Export.cpp:208-214`, `MemoryPool.cpp:25-45,60-85` |
+| jump-table bound on either branch edge, 64-bit `cmp` immediates | (analysis) | architectural | Intel SDM Vol. 2 `CMP` (imm8/imm32 sign-extended to 64 bits), `Jcc` |
+| `sceDiscMapIsRequestOnHDD`, `ioKMruft1ek` (NO_BITMAP_INFO) | `lbQKqsERhtE`, `ioKMruft1ek` | reference-matched | shadPS4Plus `libraries/disc_map/disc_map.cpp`, `disc_map_codes.h:6`; AnyPS5-ps4 `libSceDiscMap/Export.cpp` |
+| `libScePosix` pthread/clock aliases (errno forms) | `7H0iTOciTLo`, `2Z+PpY6CaJg`, `K-jXhbt2gn4`, `ttHNfU+qDBU`, `ltCfaGr2JGE`, `dQHWEsJtoE4`, `HF7lK46xzjY`, `mDmgMOGVUqg`, `wtkt-teR1so`, `E+tyo3lp5Lw`, `Jmi+9w9u0E4`, `h9CcP3J0oVM`, `EotR8a3ASf4`, `lLMT9vJAck0` | reference-matched | shadPS4Plus `kernel/threads/mutex.cpp:427-446`, `time.cpp:117-121,288-291,540-541` (one function per NID for both libraries; `ErrnoToSceKernelError`); names in rps5e `merged_exports.tsv` |
+| `sceLibcHeapGetTraceInfo` | `NWtTN10cJzE` | reference-matched | shadPS4Plus `kernel/kernel.cpp:146-161,285-286`; PS4Recomp `ps4_kernel_sys.c:626-650`; AnyPS5-ps4 `libSceLibcInternal/Export.cpp:116-118` |
+| `sceKernelIsNeoMode` (base PS4) | `WslcK1FQcGI` | reference-matched | shadPS4Plus `kernel/process.cpp:19-22`, `common/config.cpp:133`; PS4Recomp `ps4_kernel_sys.c:31-42` |
+| `_sceKernelSetThreadDtors` (called on thread finish), `_sceKernelSetThreadAtexitCount`, `_sceKernelSetThreadAtexitReport` | `rNhWz+lvOMU`, `pB-yGZ2nQ9o`, `WhCc1w3EhSI` | reference-matched | AnyPS5-ps4 `System/src/Rtld.cpp:115-125,143-153`, `Pthread/src/Thread.cpp:56-59,556-589`; shadPS4Plus `threads/pthread.cpp:27-32`; PS4Recomp `ps4_kernel_sys.c:231-244` |
+| `sceKernelGetSanitizerMallocReplaceExternal`, `...NewReplaceExternal` (null) | `py6L8jiVAN8`, `bnZxYgAFeA0` | reference-matched | PS4Recomp `ps4_kernel_sys.c:274-282`; AnyPS5-ps4 `System/src/Sanitizer.cpp:13-21` |
+| `sceKernelWrite`, `_write`, `write` (fds 1-2 to host stderr, else EBADF) | `4wSze92BhLI`, `FxVZqBAA7ks`, `FN4gaPmuFV8` | reference-matched | shadPS4Plus `kernel/file_system.cpp:287-322` |
+| static condition initializer (handle 0) created on first use | `WKAXJ4XBPQ4`, `kDh-NfxgMtE`, `JGgj7Uvrl+A` (+ POSIX aliases) | reference-matched | shadPS4Plus `kernel/threads/condvar.cpp` (`CHECK_AND_INIT_COND`, `init_static`) |
+| POSIX aliases under both `libkernel` and `libScePosix`; cond/rwlock names | `mkx2fVhNMsg`, `Op8TBGY5KHg`, `EgmLo6EWgso`, `iGjsr1WAtI0`, `sIlRvQqsN2Y` | reference-matched | shadPS4Plus `kernel/threads/*.cpp` (each POSIX NID registered for both libraries) |
+| `PT_SCE_RELRO` mapped like `PT_LOAD` | (loader) | reference-matched | shadPS4Plus `core/loader/elf.h:278`, `core/module.cpp:33,148-149` |
+| `addsubpd`, `paddsb/w`, `psubsb/w`, `sfence`, `crc32`; unpack lane widths; switch count from the branch condition | (instructions) | architectural | Intel SDM Vol. 2 (ADDSUBPD, PADDSB/PADDSW, PSUBSB/PSUBSW, SFENCE, CRC32, PUNPCKLQDQ, UNPCKLPD, Jcc) |
+| `playgo-chunk.dat` reader | (format) | reference-matched | shadPS4Plus `core/file_format/playgo_chunk.h:11-90`, `playgo_chunk.cpp:16-63`; checked on the four DUMPS folder titles' files (opt-in `PSXRS_DUMP_PS4_PLAYGO`) |
+| `scePlayGoInitialize/Terminate/Open/Close/GetChunkId/GetLocus/GetProgress/GetEta/GetToDoList/SetToDoList/Prefetch/GetInstallSpeed/SetInstallSpeed/GetLanguageMask/SetLanguageMask` | `ts6GlZOKRrE`, `MPe0EeBGM-E`, `M1Gma1ocrGE`, `Uco1I0dlDi8`, `73fF1MFU8hA`, `uWIYLFkkwqk`, `-RJWNMK3fC8`, `v6EZ-YWRdMs`, `Nn7zKwnA5q0`, `gUPGiOQ1tmQ`, `-Q1-u1a7p0g`, `rvBSfTimejE`, `4AAcTU9R3XM`, `3OMbYZBaa50`, `LosLlHOpNqQ` | reference-matched | shadPS4Plus `libraries/playgo/playgo.cpp:28-405`, `playgo_types.h:13-63`; names byte-equal in rps5e `merged_exports.tsv:1455-1469` |

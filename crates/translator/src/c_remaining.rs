@@ -1,7 +1,14 @@
 pub const REMAINING_HEADER: &str = r#"
-static inline void lx_vec_addsub(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,int zu){uint8_t a[32],b[32],z[32];
- lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);for(uint32_t i=0;i<n/4;i++){float x,y,q;memcpy(&x,a+i*4,4);memcpy(&y,b+i*4,4);
- q=i&1?x+y:x-y;memcpy(z+i*4,&q,4);}lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
+static inline void lx_vec_addsub(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew,int zu){uint8_t a[32],b[32],z[32];
+ lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);for(uint32_t i=0;i<n/ew;i++){if(ew==4){float x,y,q;memcpy(&x,a+i*4,4);memcpy(&y,b+i*4,4);
+ q=i&1?x+y:x-y;memcpy(z+i*4,&q,4);}else{double x,y,q;memcpy(&x,a+i*8,8);memcpy(&y,b+i*8,8);q=i&1?x+y:x-y;memcpy(z+i*8,&q,8);}}
+ lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
+/* PADDSB/PADDSW/PSUBSB/PSUBSW: signed lanes of ew bytes, the sum or difference saturated. */
+static inline void lx_vec_adds(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew,int sub,int zu){uint8_t a[32],b[32],z[32];
+ lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);int32_t hi=ew==1?127:32767,lo=-hi-1;for(uint32_t i=0;i<n;i+=ew){
+  int32_t x=(int32_t)lx_sign_extend(lx_lane_read(a,i,ew),ew*8),y=(int32_t)lx_sign_extend(lx_lane_read(b,i,ew),ew*8),q=sub?x-y:x+y;
+  q=q>hi?hi:q<lo?lo:q;memcpy(z+i,&q,ew);}
+ lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_vec_perm2(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t imm){uint8_t a[32],b[32],z[32];
  lx_vec_get(c,ar,aa,32,a);lx_vec_get(c,br,ba,32,b);for(int h=0;h<2;h++){uint32_t q=imm>>(h*4);
  if(q&8)memset(z+h*16,0,16);else memcpy(z+h*16,(q&2?b:a)+(q&1)*16,16);}lx_vec_put(c,d,0,32,z);}

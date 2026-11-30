@@ -22,3 +22,7 @@ pub const PSF_MAGIC: [u8; 4] = [0x00, 0x50, 0x53, 0x46];
 
 /// The compressed-block container inside a decrypted PS4 PFS image.
 pub const PFSC_MAGIC: [u8; 4] = [0x50, 0x46, 0x53, 0x43];
+
+/// `sce_sys/playgo-chunk.dat`: `plgo` (shadPS4Plus `core/file_format/playgo_chunk.h:11`, and the
+/// first bytes of every DUMPS title's file).
+pub const PLAYGO_MAGIC: [u8; 4] = *b"plgo";

@@ -5,8 +5,12 @@ use crate::{Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
 const ERROR_INVALID_ARGUMENT: u64 = 0x8002_0016;
-const ERROR_NO_MEMORY: u64 = 0x8002_000c;
+const ERROR_TRY_AGAIN: u64 = 0x8002_0023;
 const ERROR_BAD_ADDRESS: u64 = 0x8002_000e;
+/// The direct-memory page: lengths and alignments are multiples of it; alignment 0 means it.
+const DIRECT_PAGE: u64 = 0x4000;
+/// The largest memory type `sceKernelAllocateDirectMemory` accepts (shadPS4 `memory.cpp:40`).
+const MAX_MEMORY_TYPE: u32 = 10;
 
 #[derive(Clone)]
 struct DirectMemory {
@@ -31,46 +35,7 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<(), Registr
         LIBKERNEL,
         "rTXw65xmLIA",
         "sceKernelAllocateDirectMemory",
-        Arc::new(move |args| {
-            let start = args.integer(0).unwrap_or(0);
-            let end = args.integer(1).unwrap_or(0);
-            let length = args.integer(2).unwrap_or(0);
-            let alignment = args.integer(3).unwrap_or(0);
-            let memory_type = args.integer(4).unwrap_or(0) as u32;
-            let output = args.integer(5).unwrap_or(0);
-            if output == 0
-                || length == 0
-                || alignment < 0x4000
-                || !alignment.is_power_of_two()
-                || start >= end
-                || end > allocate_memory.size
-            {
-                return Ok(Value::Integer(ERROR_INVALID_ARGUMENT));
-            }
-            let mut allocations = allocate_memory.allocations.lock().map_err(|_| {
-                RegistryError::new("sceKernelAllocateDirectMemory", "state", "lock poisoned")
-            })?;
-            let mut candidate = align(start, alignment).ok_or_else(|| {
-                RegistryError::new("sceKernelAllocateDirectMemory", "alignment", "overflow")
-            })?;
-            for (&address, &(bytes, _)) in allocations.range(start..end) {
-                if candidate
-                    .checked_add(length)
-                    .is_some_and(|last| last <= address)
-                {
-                    break;
-                }
-                candidate = align(address.saturating_add(bytes), alignment).ok_or_else(|| {
-                    RegistryError::new("sceKernelAllocateDirectMemory", "range", "overflow")
-                })?;
-            }
-            if candidate.checked_add(length).is_none_or(|last| last > end) {
-                return Ok(Value::Integer(ERROR_NO_MEMORY));
-            }
-            allocations.insert(candidate, (length, memory_type));
-            args.write_memory(output, &candidate.to_le_bytes())?;
-            Ok(Value::Integer(0))
-        }),
+        Arc::new(move |args| allocate(&allocate_memory, args)),
     )?;
     registry.register(
         LIBKERNEL,
@@ -109,8 +74,59 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<(), Registr
     )
 }
 
-fn align(value: u64, alignment: u64) -> Option<u64> {
-    value
-        .checked_add(alignment - 1)
-        .map(|last| last & !(alignment - 1))
+/// `sceKernelAllocateDirectMemory(start, end, length, alignment, type, *out)`: arguments are
+/// checked in shadPS4's order (negative bounds, a length or a non-zero alignment that is not a
+/// 16 KiB multiple, a type above 10, a null output: EINVAL); alignment 0 is 16 KiB; the search
+/// end is clamped to the direct-memory size; a range too small or with no free fit is EAGAIN.
+fn allocate(memory: &DirectMemory, args: &dyn crate::Args) -> Result<Value, RegistryError> {
+    let start = args.integer(0).unwrap_or(0);
+    let end = args.integer(1).unwrap_or(0);
+    let length = args.integer(2).unwrap_or(0);
+    let alignment = args.integer(3).unwrap_or(0);
+    let memory_type = args.integer(4).unwrap_or(0) as u32;
+    let output = args.integer(5).unwrap_or(0);
+    if (start as i64) < 0
+        || (end as i64) < 0
+        || length == 0
+        || !length.is_multiple_of(DIRECT_PAGE)
+        || !alignment.is_multiple_of(DIRECT_PAGE)
+        || memory_type > MAX_MEMORY_TYPE
+        || output == 0
+    {
+        return Ok(Value::Integer(ERROR_INVALID_ARGUMENT));
+    }
+    let alignment = alignment.max(DIRECT_PAGE);
+    let end = end.min(memory.size);
+    if end <= start || end - start < length {
+        return Ok(Value::Integer(ERROR_TRY_AGAIN));
+    }
+    let mut allocations = memory.allocations.lock().map_err(|_| {
+        RegistryError::new("sceKernelAllocateDirectMemory", "state", "lock poisoned")
+    })?;
+    let mut candidate = align(start, alignment);
+    for (&address, &(bytes, _)) in allocations.iter() {
+        let finish = address.saturating_add(bytes);
+        if finish <= candidate {
+            continue;
+        }
+        if candidate.saturating_add(length) <= address {
+            break;
+        }
+        candidate = align(finish, alignment);
+    }
+    if candidate.saturating_add(length) > end {
+        return Ok(Value::Integer(ERROR_TRY_AGAIN));
+    }
+    allocations.insert(candidate, (length, memory_type));
+    args.write_memory(output, &candidate.to_le_bytes())?;
+    Ok(Value::Integer(0))
+}
+
+/// Rounds up by remainder, so any multiple of 16 KiB is a valid alignment (shadPS4's
+/// `Common::AlignUp`). Callers pass values below the direct-memory size.
+fn align(value: u64, alignment: u64) -> u64 {
+    match value % alignment {
+        0 => value,
+        rest => value.saturating_add(alignment - rest),
+    }
 }

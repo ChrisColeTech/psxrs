@@ -36,7 +36,7 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
             source.register, source.address,
         ))));
     }
-    if name == "addsubps" {
+    if matches!(name, "addsubps" | "addsubpd") {
         let d = vector_register(i.op0_register(), i.ip())?;
         let (a, b) = if vex {
             (source(i, 1)?, source(i, 2)?)
@@ -45,11 +45,31 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
         };
         let n = vector_bytes(i);
         return Ok(Some(Lowered::Code(format!(
-            "lx_vec_addsub(c,{d},{},{},{},{},{n},{});",
+            "lx_vec_addsub(c,{d},{},{},{},{},{n},{},{});",
             a.register,
             a.address,
             b.register,
             b.address,
+            if name == "addsubpd" { 8 } else { 4 },
+            (vex && n == 16) as u8
+        ))));
+    }
+    if matches!(name, "paddsb" | "paddsw" | "psubsb" | "psubsw") {
+        let d = vector_register(i.op0_register(), i.ip())?;
+        let (a, b) = if vex {
+            (source(i, 1)?, source(i, 2)?)
+        } else {
+            (source(i, 0)?, source(i, 1)?)
+        };
+        let n = vector_bytes(i);
+        return Ok(Some(Lowered::Code(format!(
+            "lx_vec_adds(c,{d},{},{},{},{},{n},{},{},{});",
+            a.register,
+            a.address,
+            b.register,
+            b.address,
+            if name.ends_with('w') { 2 } else { 1 },
+            name.starts_with("psub") as u8,
             (vex && n == 16) as u8
         ))));
     }

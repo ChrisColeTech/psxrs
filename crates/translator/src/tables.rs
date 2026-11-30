@@ -42,16 +42,13 @@ pub fn recognize_jump_tables(function: &DecodedFunction) -> Vec<JumpTable> {
     out
 }
 
-/// How far back from the instruction that uses the selector a bounding `cmp` is searched for.
-const BOUND_WINDOW: usize = 6;
-
-/// The entry count proven by a `cmp reg, imm` shortly before instruction `at` (the one that
-/// indexes the table with `index`). The compared register is the selector itself, compared after
-/// its last write, or the source of a `mov selector, source` copy that neither side overwrote in
-/// between (`mov ecx,esi; cmp esi,16; ja ...; movsxd rcx,[rax+rcx*4]`).
+/// The entry count proven by a `cmp reg, imm` on the path into instruction `at` (the one that
+/// indexes the table with `index`; [`crate::table_path`]). The compared register is the selector
+/// itself, compared after its last write, or the source of a `mov selector, source` copy that
+/// neither side overwrote in between (`mov ecx,esi; cmp esi,16; ja ...; movsxd rcx,[rax+rcx*4]`).
 fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Option<usize> {
-    let first = at.saturating_sub(BOUND_WINDOW);
-    let window = &function.instructions[first..at];
+    let path = crate::table_path::path_before(function, at);
+    let window = path.as_slice();
     let selector = index.full_register();
     let copy = window
         .iter()
@@ -65,14 +62,27 @@ fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Opti
         let proves = match (copy, source) {
             (None, _) => compared == selector,
             (Some(at_copy), _) if compared == selector => position > at_copy,
+            // The compare covers every bit the copy reads: `cmp si,N` bounds nothing of esi.
             (Some(at_copy), Some(from)) if compared == from => {
                 let (low, high) = (position.min(at_copy), position.max(at_copy));
-                !window[low + 1..high].iter().any(|step| writes(step, from))
+                let read = window[at_copy].op1_register().size();
+                instruction.op0_register().size() >= read
+                    && !window[low + 1..high].iter().any(|step| writes(step, from))
             }
             _ => false,
         };
         if proves {
-            return immediate(instruction, 1).map(|value| value as usize + 1);
+            let value = usize::try_from(immediate(instruction, 1)?).ok()?;
+            // "below" (`jae out` / `jb in`) proves `value` entries; "at most" proves one more.
+            let below = window[position + 1..]
+                .iter()
+                .find(|step| step.flow_control() == iced_x86::FlowControl::ConditionalBranch)
+                .is_some_and(|branch| matches!(branch.mnemonic(), Mnemonic::Jae | Mnemonic::Jb));
+            return if below {
+                Some(value)
+            } else {
+                value.checked_add(1)
+            };
         }
     }
     None
@@ -85,12 +95,17 @@ fn writes(instruction: &iced_x86::Instruction, register: Register) -> bool {
         && !matches!(instruction.mnemonic(), Mnemonic::Cmp | Mnemonic::Test)
 }
 
-/// The full source register of a register-to-register `mov` of 32 or 64 bits.
+/// The full source register of a register-to-register `mov` of 32 or 64 bits, or of a `movzx`
+/// from a register (zero extension keeps the compared register's unsigned bound).
 fn copied_from(instruction: &iced_x86::Instruction) -> Option<Register> {
-    let copies = instruction.mnemonic() == Mnemonic::Mov
+    let widths = match instruction.mnemonic() {
+        Mnemonic::Mov => instruction.op0_register().size() == instruction.op1_register().size(),
+        Mnemonic::Movzx => true,
+        _ => false,
+    };
+    let copies = widths
         && instruction.op1_kind() == OpKind::Register
-        && instruction.op0_register().size() >= 4
-        && instruction.op0_register().size() == instruction.op1_register().size();
+        && instruction.op0_register().size() >= 4;
     copies.then(|| instruction.op1_register().full_register())
 }
 
@@ -120,11 +135,17 @@ fn recognize_relative(function: &DecodedFunction) -> Vec<JumpTable> {
                 if instruction.op0_kind() == OpKind::Register
                     && instruction.op1_kind() == OpKind::Register =>
             {
+                // `add loaded, base` or `add base, loaded` (libc memcpy at Peach Beach Splash
+                // `0x14154c0e2`: `movsxd rdx,[rcx+rdx*4]; add rcx,rdx; jmp rcx`).
                 let target = instruction.op0_register();
-                if let Some((table, selector, base, load)) = loads.get(&target)
-                    && instruction.op1_register() == *base
-                {
-                    ready.insert(target, (*table, *selector, *load));
+                let other = instruction.op1_register();
+                let entry = match (loads.get(&target), loads.get(&other)) {
+                    (Some(load), _) if load.2 == other => Some(*load),
+                    (_, Some(load)) if load.2 == target => Some(*load),
+                    _ => None,
+                };
+                if let Some((table, selector, _, load)) = entry {
+                    ready.insert(target, (table, selector, load));
                 }
             }
             Mnemonic::Jmp if instruction.op0_kind() == OpKind::Register => {

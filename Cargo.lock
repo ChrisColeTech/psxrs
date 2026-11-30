@@ -365,6 +365,7 @@ dependencies = [
 name = "os"
 version = "0.1.0"
 dependencies = [
+ "package",
  "serde",
 ]
 

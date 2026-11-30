@@ -6,6 +6,7 @@ pub mod magic;
 pub mod naps;
 pub mod pfs;
 pub mod pkg;
+pub mod playgo;
 pub mod words;
 
 /// Entry ids a P1 probe needs: the entry that carries the file-name table and the well-known metadata files.

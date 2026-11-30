@@ -3,7 +3,9 @@ use std::sync::Arc;
 use crate::{Args, Registry, RegistryError, Value};
 
 const PARAMETER: u64 = 0x80a1_0003;
-const ENGLISH_US: u32 = 1;
+/// The system language (`sceSystemServiceParamGetInt` id 1): 1, English (US).
+pub const SYSTEM_LANGUAGE: u32 = 1;
+const ENGLISH_US: u32 = SYSTEM_LANGUAGE;
 const SYSTEM_NAME: &[u8] = b"PS4";
 const FALLBACK_NAME: &[u8] = b"PS4User";
 const SYSTEM_NAME_ID: u64 = 6;

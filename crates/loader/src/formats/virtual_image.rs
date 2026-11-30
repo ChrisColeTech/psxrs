@@ -1,7 +1,7 @@
-//! A module's loaded bytes laid out at their virtual addresses: every `PT_LOAD` segment's file bytes
-//! at `address - base`, gaps and the BSS tail zero. The translator reads jump tables from it.
+//! A module's loaded bytes laid out at their virtual addresses: every mapped segment's (`PT_LOAD`,
+//! `PT_SCE_RELRO`) file bytes at `address - base`, gaps and the BSS tail zero. The translator
+//! reads jump tables from it.
 
-use crate::constants::PT_LOAD;
 use crate::model::{ElfImage, Error};
 
 /// Refuses images whose loaded span is larger than this (a malformed header, not a module).
@@ -11,7 +11,7 @@ pub fn virtual_image(file: &str, image: &ElfImage, data: &[u8]) -> Result<(u64, 
     let loads: Vec<_> = image
         .segments
         .iter()
-        .filter(|segment| segment.kind == PT_LOAD && segment.file_size > 0)
+        .filter(|segment| segment.loaded() && segment.file_size > 0)
         .collect();
     let Some(base) = loads.iter().map(|segment| segment.address).min() else {
         return Ok((0, Vec::new()));

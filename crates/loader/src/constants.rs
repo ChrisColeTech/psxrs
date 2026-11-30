@@ -18,6 +18,9 @@ pub const PT_TLS: u32 = 7;
 pub const PT_GNU_EH_FRAME: u32 = 0x6474_e550;
 pub const PT_SCE_DYNLIBDATA: u32 = 0x6100_0000;
 pub const PT_SCE_PROC_PARAM: u32 = 0x6100_0001;
+/// Read-only-after-relocation data the console maps like `PT_LOAD` (shadPS4Plus
+/// `core/loader/elf.h:278`, `core/module.cpp:33,148-149`).
+pub const PT_SCE_RELRO: u32 = 0x6100_0010;
 pub const PF_X: u32 = 1;
 
 pub const DT_NULL: i64 = 0;
