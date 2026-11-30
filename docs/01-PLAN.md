@@ -128,7 +128,7 @@ overlap are marked. **PS4 pkg extraction goes first** (owner, 2026-11-29): the o
 | **W-X5A** | startup memory/TLS/libc/sysmodule/synchronization HLE | W-X4 | merged; real trace reaches pthread create |
 | **W-THREAD** | dual-backend guest-thread/callback transport | W-X5A | independent lift Cpu contexts + async import routing; native host-thread parity |
 | **W-X5** | kernel/libc/startup HLE substrate | W-THREAD | merged; real trace crossed threads, sync, time, NP, system/user service, dialog, net and savedata with teardown proven; first flip re-scoped to W-X6 |
-| **W-BRINGUP** | DUMPS per-title bring-up: enumerate `P:\Games\PS4\DUMPS` at run time, census or named fail-loud reason per title, per-title real-trace boundaries | W-X5 | every title has a recorded inventory or named failure; no hardcoded title list |
+| **W-BRINGUP** | DUMPS per-title bring-up with the fix loop: enumerate `P:\Games\PS4\DUMPS` at run time, census each title, statically diff its import inventory against the HLE registry, implement missing HLE with per-function unit tests, then run the title for real and fix what the run exposes; repeat until the title's boundary is the GPU, not missing HLE | W-X5 | every title either boots to a GPU-side boundary or has a named structural failure being fixed in-wave; no hardcoded title list; fast inner loop per docs/04 §4 |
 | **W-X6** | VideoOut HLE and PM4 executor to the first real flip | W-BRINGUP, W-X3 | |
 | **W-X7** | real shaders | W-X6 | slice 2 first |
 | **W-X8** | audio, physical pad, movies and saves through the existing P1 harness | W-X7 | closes physical-pad evidence gap; harness already exists |

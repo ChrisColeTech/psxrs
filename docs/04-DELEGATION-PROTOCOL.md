@@ -70,6 +70,11 @@ Every brief has these parts, in this order. A brief missing one is not sent.
   session. No document hardcodes a model name; never copy a footer from an older document or another
   session; unknown means omit. Before merge, the lead checks
   `git log --format=%(trailers:key=Co-Authored-By)` against the session prompt.
+- **Verification tiers:** iterate fast, gate at milestones. The inner loop is static: census/import
+  diffs against the registry and per-function unit tests with mock `Args` (seconds). Real-title runs
+  are discovery steps for dynamic boundaries, not re-verification of unit-tested semantics. The full
+  gate (`cargo fmt --all -- --check`, workspace clippy with warnings denied, `cargo test --workspace`,
+  release build, real runs) runs at commit and wave boundaries, not after every micro-iteration.
 - **Python:** `py` with `PYTHONDONTWRITEBYTECODE=1`.
 - **Processes:** close only your own, by PID, never by image name.
 
