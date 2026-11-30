@@ -1,0 +1,109 @@
+#![allow(clippy::expect_used)]
+
+use std::sync::{Arc, Mutex};
+
+use os::{Args, Backend, Call, Registry, RegistryError, Value};
+
+struct NameArgs {
+    integers: Vec<u64>,
+    memory: Arc<Mutex<Vec<u8>>>,
+}
+
+impl Args for NameArgs {
+    fn integer(&self, index: usize) -> Option<u64> {
+        self.integers.get(index).copied()
+    }
+
+    fn xmm(&self, _index: usize) -> Option<u128> {
+        None
+    }
+
+    fn stack(&self, _index: usize) -> Option<u64> {
+        None
+    }
+
+    fn read_memory(&self, _address: u64, _output: &mut [u8]) -> Result<(), RegistryError> {
+        Err(RegistryError::new("test memory", "read", "unused"))
+    }
+
+    fn write_memory(&self, address: u64, input: &[u8]) -> Result<(), RegistryError> {
+        let start = (address - 0x1000) as usize;
+        let mut memory = self.memory.lock().expect("name memory");
+        let output = memory
+            .get_mut(start..start + input.len())
+            .ok_or_else(|| RegistryError::new("test memory", "write", "outside fixture"))?;
+        output.copy_from_slice(input);
+        Ok(())
+    }
+}
+
+fn registry_with_startup() -> Registry {
+    let mut registry = Registry::default();
+    os::register_startup(&mut registry, 0x0001_2000_0000).expect("register startup");
+    registry
+}
+
+fn call(registry: &Registry, integers: Vec<u64>, memory: &Arc<Mutex<Vec<u8>>>) -> u64 {
+    let args = NameArgs {
+        integers,
+        memory: Arc::clone(memory),
+    };
+    match registry
+        .call(Call {
+            backend: Backend::Native,
+            thread: 1,
+            module: "libSceSystemService",
+            nid: "SsC-m-S9JTA",
+            caller: 0x5225d7,
+            args: &args,
+        })
+        .expect("system name call")
+    {
+        Value::Integer(value) => value,
+        Value::Float(value) => value.to_bits(),
+    }
+}
+
+#[test]
+fn system_name_writes_reference_matched_values_and_pads_the_buffer() {
+    let registry = registry_with_startup();
+    let memory = Arc::new(Mutex::new(vec![0xa5; 128]));
+
+    assert_eq!(call(&registry, vec![6, 0x1000, 65], &memory), 0);
+    {
+        let bytes = memory.lock().expect("system name memory");
+        assert_eq!(&bytes[..4], b"PS4\0");
+        assert!(bytes[4..65].iter().all(|byte| *byte == 0));
+        assert!(bytes[65..].iter().all(|byte| *byte == 0xa5));
+    }
+
+    assert_eq!(call(&registry, vec![7, 0x1000, 65], &memory), 0);
+    {
+        let bytes = memory.lock().expect("fallback name memory");
+        assert_eq!(&bytes[..8], b"PS4User\0");
+        assert!(bytes[8..65].iter().all(|byte| *byte == 0));
+    }
+
+    let trace = registry.trace().expect("system name trace");
+    assert_eq!(
+        trace[trace.len() - 1].name.as_deref(),
+        Some("sceSystemServiceParamGetString")
+    );
+}
+
+#[test]
+fn system_name_refuses_null_and_unfittable_buffers_without_writing() {
+    let registry = registry_with_startup();
+    let memory = Arc::new(Mutex::new(vec![0xa5; 128]));
+
+    assert_eq!(call(&registry, vec![6, 0, 65], &memory), 0x80a1_0003);
+    assert_eq!(call(&registry, vec![6, 0x1000, 0], &memory), 0x80a1_0003);
+    assert_eq!(call(&registry, vec![6, 0x1000, 3], &memory), 0x80a1_0003);
+    assert!(
+        memory
+            .lock()
+            .expect("system name memory")
+            .iter()
+            .all(|byte| *byte == 0xa5)
+    );
+}

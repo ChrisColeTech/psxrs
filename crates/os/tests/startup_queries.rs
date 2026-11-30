@@ -132,48 +132,6 @@ fn startup_queries_validate_inputs_and_write_sourced_values() {
     );
 }
 
-#[test]
-fn system_name_query_refuses_unsourced_ps4_output_without_writing() {
-    let mut registry = Registry::default();
-    os::register_startup(&mut registry, 0x0001_2000_0000).expect("register startup");
-    let memory = Arc::new(Mutex::new(vec![0xa5; 128]));
-    let args = QueryArgs {
-        integers: vec![6, 0x1000, 65],
-        memory: Arc::clone(&memory),
-    };
-
-    let error = registry
-        .call(Call {
-            backend: Backend::Native,
-            thread: 1,
-            module: "libSceSystemService",
-            nid: "SsC-m-S9JTA",
-            caller: 0x5225d7,
-            args: &args,
-        })
-        .expect_err("unsourced PS4 system name must fail loudly");
-
-    assert_eq!(error.kind, "Unimplemented");
-    assert_eq!(
-        error.import,
-        "libSceSystemService:SsC-m-S9JTA:sceSystemServiceParamGetString"
-    );
-    assert!(error.detail.contains("not console-sourced"));
-    assert!(
-        memory
-            .lock()
-            .expect("system name memory")
-            .iter()
-            .all(|byte| *byte == 0xa5)
-    );
-    let trace = registry.trace().expect("system name trace");
-    assert_eq!(
-        trace[0].name.as_deref(),
-        Some("sceSystemServiceParamGetString")
-    );
-    assert_eq!(trace[0].args, "i0=0x6,i1=0x1000,i2=0x41");
-}
-
 fn call(
     registry: &Registry,
     module: &str,
