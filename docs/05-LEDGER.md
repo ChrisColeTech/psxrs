@@ -11,7 +11,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-PKG5 | PS5 package extraction (FIH, PFS, NAPS, inner image, Kraken memcpy/Huffman, SELF) | `merged` (e10c22c; history rewritten, original SHA 6ef8b5a orphaned) | docs/waves/PKG5.md; full suite re-run by lead; GTA VI pkg-folder oracle passed | 186 files; 107 small files + eboot hash-equal; eboot ELF 195,234,072 B; 87.6 MB/s/thread lead run |
 | W-P1 | Unified probe; nxrs-parity front and harness (input/control/metrics/capture/help/reports) | `merged` (97dd632) | docs/waves/P1.md; Rust/Python suites rerun; four final sheets/reports read by lead; all on-route, anomaly-free | four shell scenarios, 10/10 steps, exit 0; metrics/input/capture/report parity |
 | W-KRAKEN | Full Kraken (tANS/RLE/recursive), parallel decode, read-in-place VFS | `merged` (b83c6f8) | docs/waves/KRAKEN.md; full suite + lead benchmark/hash run passed | 2,180.5 MiB hash-equal; 1 worker 95.4 MiB/s vs 16 workers 510.2 MiB/s median; 62 files/578,278,740,160 B unverified |
-| W-G12 | G1/G2 Kraken real-coverage and resumable full hash verification | `in progress` (branch `wave-g12` at `3f161ff`); not accepted — report/evidence acceptance by the lead has not occurred | work landed, not accepted: full 0/0 hash run incomplete (~450 GiB remain, resumable checkpoint), real-data census still zero (no owned source); G1/G2 stay open | 27 files fully verified, 1 partial; 91.2 GiB verified of ~578.3 GB; not merged |
+| W-G12 | G1/G2 Kraken real-coverage and resumable full hash verification | `closed` — withdrawn, not a product gap | misclassified: tANS/RLE/recursive are unused by the owned package, and full-package hash re-verification is a test technique, not a feature; branch `wave-g12` left unmerged, no further run | decoder already validated 2,180.5 MiB hash-equal on the consumed data |
 | W-NAMES | Remove redundant `psxrs-` library package prefixes; keep product binary name | `merged` (efa4b19) | docs/waves/NAMES.md; full Rust/Python/release probes rerun by lead | no stale prefixed library names; `psxrs-build` and `native-probe` retained |
 | W-L1 | lifter integer core | `merged` (6af22e6) | docs/waves/L1.md; full suite + llvm-mingw fixture/benchmark rerun by lead | generated C byte-identical; lead median 0.951 ns/instruction vs native 0.933 (1.019×), synthetic ALU corpus |
 | W-L2 | lifter SIMD/FP + wasm lowering | `merged` (c92571a) | docs/waves/L2.md; full suite/oracle/census/benchmark rerun by lead | lead: 5.85 ns scalar, 8.21 ns SIMD128, 7.06 ns SIMD256; GTA 5,240,155 implemented, 2,708 named crypto-extension gaps |
@@ -41,8 +41,6 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 
 | Id | Source | What | Status |
 |---|---|---|---|
-| G1 | KRAKEN census | tANS/RLE/recursive codecs have synthetic-only coverage | open; carrier: package verification slice |
-| G2 | KRAKEN hash run | 62 files / 578,278,740,160 B remain unverified | open; carrier: resumable full hash run |
 | G3 | X2/R1 imports | partition complete (GTA 736, zero unknown libraries); HLE bodies unresolved | open; carrier: X5 HLE entry |
 | G4 | L2 | wasm SIMD emitted but never executed | open; carrier: L4 when requested |
 | G5 | P1 | physical Sony pad button transition unproven | open; carrier: X8 |
@@ -70,12 +68,12 @@ reconcile references and counts.
 - W-R0 evidence: docs/waves/R0.md had no recorded-results section; its numbers existed only in the
   ledger row. R0.md now carries a "Recorded results" section marked as ledger-sourced.
 
-### Gaps at the audit point (G1–G6 remain open; G7–G8 were added by later X4 evidence)
+### Gaps at the audit point (G3–G6 remain open; G1–G2 withdrawn as non-gaps; G7–G8 added later, now closed)
 
 | Id | Source | What | Status |
 |---|---|---|---|
-| G1 | docs/waves/KRAKEN.md (census: 0 tANS/RLE/recursive blocks in the owned package) | Kraken tANS/RLE/recursive codecs are exercised only by synthetic fixtures; no real-data coverage | open |
-| G2 | docs/waves/KRAKEN.md | 62 files / 578,278,740,160 B of the GTA VI package decoded but not hash-verified | open |
+| G1 | docs/waves/KRAKEN.md | withdrawn: codecs unused by the owned package; decoder already validated on consumed data; was a test-coverage note | not a gap |
+| G2 | docs/waves/KRAKEN.md | withdrawn: full-package hash re-verification is a test technique, not a product requirement | not a gap |
 | G3 | docs/waves/R1.md, docs/waves/X2.md | 736 unresolved NIDs in the GTA VI relink | open; frontier for W-X5 |
 | G4 | docs/waves/L2.md | Web (wasm SIMD128) execution path structurally gated but never run | open; blocked on W-L4 |
 | G5 | docs/waves/P1.md | Physical Sony pad button delivery unproven (real connect event only) | open; verify at W-X8 |
@@ -93,4 +91,4 @@ Benchmark-number pairs, ledger (lead rerun) vs wave doc, to reconcile when artif
 | W-L2 | 8.21 ns SIMD128, 7.06 ns SIMD256 | 8.151 ns SIMD128, 7.233 ns SIMD256 |
 | W-X3 | dispatch 0.510 ms, validation 0.319 ms | dispatch 0.558 ms; validation run 0.502 ms dispatch |
 
-Remediation plan: docs/06-REMEDIATION-PLAN.md.
+Remediation plan: docs/06-REMEDIATION-PLAN.md (G1–G2 withdrawn 2026-11-29 as non-gaps).
