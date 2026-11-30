@@ -26,6 +26,7 @@ pub fn write(
     let options = EmitOptions {
         functions_per_chunk: 64,
         resumable_functions: translation.resumable.clone(),
+        traced_functions: traced_functions()?,
         declarations_per_chunk: false,
     };
     let chunks = emit_chunks(&translation.functions, &options)
@@ -67,6 +68,18 @@ pub fn write(
         cache_header,
         chunks: chunks.len() as u64,
     })
+}
+
+fn traced_functions() -> Result<std::collections::BTreeSet<u64>, LiftError> {
+    let Some(value) = std::env::var_os("PSXRS_LIFT_INSTRUCTION_TRACE") else {
+        return Ok(std::collections::BTreeSet::new());
+    };
+    let value = value
+        .to_str()
+        .ok_or_else(|| LiftError("PSXRS_LIFT_INSTRUCTION_TRACE is not UTF-8".to_owned()))?;
+    let address = u64::from_str_radix(value.trim_start_matches("0x"), 16)
+        .map_err(|error| LiftError(format!("PSXRS_LIFT_INSTRUCTION_TRACE: {error}")))?;
+    Ok(std::collections::BTreeSet::from([address]))
 }
 
 fn write_modules(root: &Path, native: &relinker::NativePackage) -> Result<(), LiftError> {

@@ -1,4 +1,8 @@
 # module_sha256	address	dispatch_source	evidence
 813af85c34dce1c4a1b2309bca033fa649bb2d0bb569887d8f8ee02d219d68cd	0xb4a640	indirect-runtime	554889e541574156: valid decoded function reached before startup imports
 813af85c34dce1c4a1b2309bca033fa649bb2d0bb569887d8f8ee02d219d68cd	0xa06f2c	jump-0xa06f06	c7431400000000c7: valid decoded indexed-dispatch target
+34473f2bc6f3f0160cb8f43f7898d2a43d8eee1aaf2bda69df40ea82173f7246	0x1cdb7	jump-0x1cdb5	signed-relative table target observed in lift with exact in-function control state
+34473f2bc6f3f0160cb8f43f7898d2a43d8eee1aaf2bda69df40ea82173f7246	0x1cd90	jump-0x1d023	direct formatter-state branch from the qualified 0x1cdb7 target
+34473f2bc6f3f0160cb8f43f7898d2a43d8eee1aaf2bda69df40ea82173f7246	0x1cdd7	jump-0x1cdb5	signed-relative formatter table arm selected for the reached percent directive
+34473f2bc6f3f0160cb8f43f7898d2a43d8eee1aaf2bda69df40ea82173f7246	0x1ca83	jump-0x1cf80	signed-relative percent-format table target observed with exact register state
 fa0dd38e38bcaef2dd86efd6d3b48e6348fd80f0384e6beb1b90c1855a43cbaf	0x194a0	jump-0x19172	807b526c0f843efc: bounded 33-entry signed-relative table target executed by native thread
