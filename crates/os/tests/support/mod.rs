@@ -41,6 +41,21 @@ impl Args for QueryArgs {
         output.copy_from_slice(input);
         Ok(())
     }
+
+    /// Queries run as guest thread 1.
+    fn guest_call(&self, call: os::GuestCall) -> Result<os::GuestCallResult, RegistryError> {
+        match call {
+            os::GuestCall::Current => Ok(os::GuestCallResult {
+                thread: 1,
+                value: 0,
+            }),
+            _ => Err(RegistryError::new(
+                "test guest call",
+                "operation",
+                "invalid",
+            )),
+        }
+    }
 }
 
 pub(crate) fn fixture_registry() -> Registry {
