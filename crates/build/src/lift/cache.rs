@@ -1,12 +1,13 @@
-use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
 use super::model::LiftError;
+use super::schedule::{self, Limits};
 use super::toolchain::FLAGS;
+use crate::constants::{compile as budget, words};
 
 pub struct CacheResult {
     pub objects: Vec<PathBuf>,
@@ -14,55 +15,64 @@ pub struct CacheResult {
     pub misses: u64,
 }
 
+/// Puts this process, and so every compiler it starts, in a kill-on-exit job (docs/07 F3).
+pub fn confine(options: super::Options) -> Result<(), LiftError> {
+    crate::services::platform::confine_children(options.below_normal)
+        .map_err(|error| LiftError(format!("{}: {error}", words::CONFINE_FAILED)))
+}
+
+/// Compiles every source whose object is not cached: at most `jobs` clang processes at once,
+/// admitted by free memory, largest first, stopping at the first failure.
 pub fn compile(
     clang: &Path,
     identity: &str,
     root: &Path,
     sources: Vec<PathBuf>,
     header: &[u8],
+    jobs: usize,
 ) -> Result<CacheResult, LiftError> {
     let cache = cache_root();
     std::fs::create_dir_all(&cache)?;
     let object_dir = root.join("objects");
     std::fs::create_dir_all(&object_dir)?;
-    let tasks = sources
-        .into_iter()
-        .map(|source| task(source, identity, header))
-        .collect::<Result<Vec<_>, _>>()?;
-    let queue = Arc::new(Mutex::new(VecDeque::from(tasks)));
-    let results = Arc::new(Mutex::new(Vec::new()));
-    let workers = std::thread::available_parallelism().map_or(1, usize::from);
-    std::thread::scope(|scope| {
-        for _ in 0..workers {
-            let queue = Arc::clone(&queue);
-            let results = Arc::clone(&results);
-            let cache = &cache;
-            let object_dir = &object_dir;
-            scope.spawn(move || {
-                loop {
-                    let task = queue.lock().ok().and_then(|mut values| values.pop_front());
-                    let Some(task) = task else { break };
-                    let result = compile_one(clang, root, cache, object_dir, task);
-                    if let Ok(mut values) = results.lock() {
-                        values.push(result);
-                    }
-                }
-            });
+    let total = sources.len();
+    let mut objects = Vec::with_capacity(total);
+    let mut misses = Vec::new();
+    for source in sources {
+        let task = task(source, identity, header)?;
+        let object = object_dir.join(format!("{}.o", task.key));
+        let cached = cache.join(format!("{}.o", task.key));
+        if cached.is_file() {
+            std::fs::copy(&cached, &object)?;
+            objects.push((task.source, object));
+        } else {
+            let bytes = std::fs::metadata(&task.source)?.len();
+            misses.push((task, bytes));
         }
-    });
-    let mut values = Arc::try_unwrap(results)
-        .map_err(|_| LiftError("object result workers are still active".to_owned()))?
-        .into_inner()
-        .map_err(|_| LiftError("object result lock is poisoned".to_owned()))?;
-    let mut compiled = Vec::with_capacity(values.len());
-    for value in values.drain(..) {
-        compiled.push(value?);
     }
-    compiled.sort_by(|left, right| left.0.cmp(&right.0));
+    let hits = objects.len();
+    super::progress::report("compile", hits, total);
+    let units = misses;
+    let miss_count = units.len();
+    let limits = Limits {
+        jobs,
+        reserve: budget::MEMORY_RESERVE_BYTES,
+        retry: Duration::from_millis(budget::ADMISSION_RETRY_MS),
+    };
+    let probe = || {
+        crate::services::platform::available_bytes()
+            .map_err(|error| format!("{}: {error}", words::MEMORY_QUERY_FAILED))
+    };
+    let work = |task: Task| compile_one(clang, root, &cache, &object_dir, task);
+    let done =
+        |finished: usize, _: usize| super::progress::report("compile", hits + finished, total);
+    let compiled = schedule::run(units, limits, &probe, &work, &done).map_err(LiftError)?;
+    objects.extend(compiled.into_iter().map(|(_, value)| value));
+    objects.sort_by(|left, right| left.0.cmp(&right.0));
     Ok(CacheResult {
-        hits: compiled.iter().filter(|value| value.2).count() as u64,
-        misses: compiled.iter().filter(|value| !value.2).count() as u64,
-        objects: compiled.into_iter().map(|value| value.1).collect(),
+        hits: hits as u64,
+        misses: miss_count as u64,
+        objects: objects.into_iter().map(|value| value.1).collect(),
     })
 }
 
@@ -94,13 +104,10 @@ fn compile_one(
     cache: &Path,
     object_dir: &Path,
     task: Task,
-) -> Result<(PathBuf, PathBuf, bool), LiftError> {
-    let cached = cache.join(format!("{}.o", task.key));
+) -> Result<(PathBuf, PathBuf), String> {
     let object = object_dir.join(format!("{}.o", task.key));
-    if cached.is_file() {
-        std::fs::copy(&cached, &object)?;
-        return Ok((task.source, object, true));
-    }
+    let cached = cache.join(format!("{}.o", task.key));
+    let failed = |error: std::io::Error| format!("compile {}: {error}", task.source.display());
     let result = Command::new(clang)
         .current_dir(root)
         .args(FLAGS)
@@ -108,23 +115,24 @@ fn compile_one(
         .args(["-c", "-o"])
         .arg(&object)
         .arg(&task.source)
-        .output()?;
+        .output()
+        .map_err(failed)?;
     if !result.status.success() {
-        return Err(LiftError(format!(
+        return Err(format!(
             "compile {} failed: {}",
             task.source.display(),
             String::from_utf8_lossy(&result.stderr).trim()
-        )));
+        ));
     }
     let temporary = cache.join(format!("{}.{}.tmp", task.key, std::process::id()));
-    std::fs::copy(&object, &temporary)?;
+    std::fs::copy(&object, &temporary).map_err(failed)?;
     if let Err(error) = std::fs::rename(&temporary, &cached)
         && !cached.is_file()
     {
-        return Err(error.into());
+        return Err(failed(error));
     }
     let _ = std::fs::remove_file(temporary);
-    Ok((task.source, object, false))
+    Ok((task.source, object))
 }
 
 fn cache_root() -> PathBuf {

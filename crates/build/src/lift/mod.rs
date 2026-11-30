@@ -2,21 +2,25 @@ mod cache;
 mod generate;
 mod hash;
 mod model;
+mod progress;
 mod publish;
 mod runner;
 mod runner_c;
 mod runner_image_c;
 mod runner_transport_c;
+mod schedule;
 mod toolchain;
 mod translate;
-pub use model::{LiftError, Manifest};
+pub use model::{LiftError, Manifest, Options};
+use publish::{stage_runner, write_manifest};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
 pub fn hash_file(path: &Path) -> Result<String, LiftError> {
     hash::file(path)
 }
-pub fn build(source: &Path, outdir: &Path) -> Result<Manifest, LiftError> {
+pub fn build(source: &Path, outdir: &Path, options: Options) -> Result<Manifest, LiftError> {
+    cache::confine(options)?;
     let total = Instant::now();
     let mut elapsed = BTreeMap::new();
     let timer = Instant::now();
@@ -25,22 +29,26 @@ pub fn build(source: &Path, outdir: &Path) -> Result<Manifest, LiftError> {
     let native =
         relinker::build_lift(&native_input).map_err(|error| LiftError(error.to_string()))?;
     elapsed.insert("load".to_owned(), timer.elapsed().as_millis());
+    progress::report("load", 1, 1);
     let timer = Instant::now();
     let translation = translate::translate(&program, &native.manifest.modules)?;
     elapsed.insert("translate".to_owned(), timer.elapsed().as_millis());
+    progress::report("translate", 1, 1);
     if !translation.unsupported.is_empty() {
-        let unsupported = model::unsupported_error(&translation.unsupported);
-        return Err(LiftError(format!(
-            "strong functions={} instructions={}; excluded weak functions={} instructions={}; {}",
-            program.ownership.strong_functions,
-            program.ownership.strong_instructions,
-            program.ownership.excluded_weak_functions,
-            program.ownership.excluded_weak_instructions,
-            unsupported.0
-        )));
+        return Err(model::unsupported_failure(
+            &program.ownership,
+            &translation.unsupported,
+        ));
     }
     let stage = publish::staging(outdir)?;
-    let result = build_stage(&stage, &program, &native, &translation, &mut elapsed);
+    let result = build_stage(
+        &stage,
+        &program,
+        &native,
+        &translation,
+        options.jobs,
+        &mut elapsed,
+    );
     let manifest = match result {
         Ok(manifest) => manifest,
         Err(error) => {
@@ -66,25 +74,30 @@ fn build_stage(
     program: &loader::LiftProgram,
     native: &relinker::NativePackage,
     translation: &translate::Translation,
+    jobs: usize,
     elapsed: &mut BTreeMap<String, u128>,
 ) -> Result<Manifest, LiftError> {
     let timer = Instant::now();
     let generated = generate::write(stage, native, translation)?;
     elapsed.insert("generate".to_owned(), timer.elapsed().as_millis());
+    progress::report("generate", 1, 1);
     let clang = toolchain::clang()?;
     let identity = toolchain::identity(&clang)?;
     let timer = Instant::now();
+    let sources = generated.sources;
     let compiled = cache::compile(
         &clang,
         &identity,
         stage,
-        generated.sources,
+        sources,
         &generated.cache_header,
+        jobs,
     )?;
     elapsed.insert("compile".to_owned(), timer.elapsed().as_millis());
     let timer = Instant::now();
     let executable = toolchain::link(&clang, stage, &compiled.objects)?;
     elapsed.insert("link".to_owned(), timer.elapsed().as_millis());
+    progress::report("link", 1, 1);
     let output_bytes = std::fs::metadata(&executable)?.len();
     let output_sha256 = hash::file(&executable)?;
     let mut hashes = BTreeMap::new();
@@ -182,18 +195,4 @@ fn build_stage(
         hashes,
         elapsed_ms: BTreeMap::new(),
     })
-}
-
-fn stage_runner(stage: &Path) -> Result<std::path::PathBuf, LiftError> {
-    let source = std::env::current_exe()?;
-    let runner = stage.join("psxrs-lift-run.exe");
-    std::fs::copy(source, &runner)?;
-    Ok(runner)
-}
-
-fn write_manifest(stage: &Path, manifest: &Manifest) -> Result<(), LiftError> {
-    let json = serde_json::to_vec_pretty(manifest)
-        .map_err(|error| LiftError(format!("manifest serialization failed: {error}")))?;
-    std::fs::write(stage.join("manifest.json"), json)?;
-    Ok(())
 }

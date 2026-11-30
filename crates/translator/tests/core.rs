@@ -147,7 +147,12 @@ fn lsda_and_setjmp_callers_get_stable_resume_labels_and_published_state() {
     for label in ["L_1000", "L_1005", "L_1008", "L_3000", "L_3001"] {
         assert!(c.contains(label), "missing {label}: {c}");
     }
-    assert!(c.contains("c->rflags=lx_materialize(&F);c->rip=0x1005ull"));
+    // State is published by the call itself (to the callee's RIP), not after every instruction.
+    assert!(c.contains("c->rflags=lx_materialize(&F);lx_mxcsr_leave(c,LX_MXCSR);c->rip=0x2000ull"));
+    assert!(
+        !c.contains("c->rflags=lx_materialize(&F);c->rip=0x1005ull"),
+        "{c}"
+    );
     assert!(c.contains("if(c->resume_owner==0x1000ull)goto LX_RESUME"));
     assert!(c.contains("default:lx_unsupported(c,p,7)"));
 }

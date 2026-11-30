@@ -13,6 +13,7 @@ mod c_x87;
 mod condition;
 mod decode;
 mod emit;
+mod emit_chunks;
 mod emit_class;
 mod emit_flow;
 mod emit_resume;
@@ -49,7 +50,8 @@ mod x87;
 pub use decode::{
     DecodedFunction, decode_function, decode_function_in_image, decode_instruction_extents,
 };
-pub use emit::{Chunk, EmitOptions, emit_chunks, runtime_header};
+pub use emit::runtime_header;
+pub use emit_chunks::{Chunk, EmitOptions, emit_chunks};
 pub use emit_table::{emit_function_declarations, emit_function_table};
 pub use error::TranslateError;
 pub use resume::classify_resumable;

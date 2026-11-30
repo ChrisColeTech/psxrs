@@ -1,0 +1,98 @@
+//! Grouping emitted functions into C files. A chunk closes at `functions_per_chunk` functions or
+//! before its C would pass `chunk_bytes`; a function of `big_function_bytes` or more gets a chunk of
+//! its own, so no compile unit is far larger than the budget (docs/07 F4). A budget of zero keeps
+//! the count-only grouping.
+
+use std::collections::BTreeSet;
+
+use crate::emit::emit_function;
+use crate::{DecodedFunction, TranslateError};
+
+#[derive(Clone, Debug)]
+pub struct EmitOptions {
+    pub functions_per_chunk: usize,
+    pub chunk_bytes: usize,
+    pub big_function_bytes: usize,
+    pub resumable_functions: BTreeSet<u64>,
+    pub traced_functions: BTreeSet<u64>,
+    pub declarations_per_chunk: bool,
+}
+
+impl Default for EmitOptions {
+    fn default() -> Self {
+        Self {
+            functions_per_chunk: 128,
+            chunk_bytes: 0,
+            big_function_bytes: 0,
+            resumable_functions: BTreeSet::new(),
+            traced_functions: BTreeSet::new(),
+            declarations_per_chunk: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Chunk {
+    pub number: usize,
+    pub functions: Vec<u64>,
+    pub c: String,
+}
+
+pub fn emit_chunks(
+    functions: &[DecodedFunction],
+    options: &EmitOptions,
+) -> Result<Vec<Chunk>, TranslateError> {
+    if options.functions_per_chunk == 0 {
+        return Err(TranslateError::new(
+            0,
+            "chunk",
+            "functions_per_chunk is zero",
+        ));
+    }
+    let starts: BTreeSet<u64> = functions.iter().map(|function| function.start).collect();
+    let mut prologue = String::from("#include \"psxrs_cpu.h\"\n\n");
+    if options.declarations_per_chunk {
+        for start in &starts {
+            prologue.push_str(&format!("void f_{start:x}(Cpu *c);\n"));
+        }
+    }
+    prologue.push('\n');
+    let mut chunks = Vec::new();
+    let mut open = Vec::new();
+    let mut body = String::new();
+    for function in functions {
+        let mut c = emit_function(
+            function,
+            &starts,
+            options.resumable_functions.contains(&function.start),
+            options.traced_functions.contains(&function.start),
+        )?;
+        c.push('\n');
+        let big = options.big_function_bytes > 0 && c.len() >= options.big_function_bytes;
+        let over = options.chunk_bytes > 0 && body.len() + c.len() > options.chunk_bytes;
+        if !open.is_empty() && (big || over || open.len() == options.functions_per_chunk) {
+            close(&mut chunks, &prologue, &mut open, &mut body);
+        }
+        open.push(function.start);
+        body.push_str(&c);
+        if big {
+            close(&mut chunks, &prologue, &mut open, &mut body);
+        }
+    }
+    if !open.is_empty() {
+        close(&mut chunks, &prologue, &mut open, &mut body);
+    }
+    Ok(chunks)
+}
+
+fn close(chunks: &mut Vec<Chunk>, prologue: &str, open: &mut Vec<u64>, body: &mut String) {
+    let mut c = String::with_capacity(prologue.len() + body.len());
+    c.push_str(prologue);
+    c.push_str(body);
+    chunks.push(Chunk {
+        number: chunks.len(),
+        functions: std::mem::take(open),
+        c,
+    });
+    body.clear();
+}
