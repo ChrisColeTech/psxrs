@@ -176,6 +176,21 @@ fn sparse_instruction_extents_keep_addresses_and_module_bias() {
 }
 
 #[test]
+fn instruction_trace_is_emitted_only_for_selected_functions() {
+    let traced = decode_function("traced", &[0x90, 0xc3], 0x1000, 0x1002).unwrap();
+    let plain = decode_function("plain", &[0x90, 0xc3], 0x2000, 0x2002).unwrap();
+    let options = EmitOptions {
+        traced_functions: BTreeSet::from([0x1000]),
+        ..EmitOptions::default()
+    };
+
+    let c = &emit_chunks(&[traced, plain], &options).unwrap()[0].c;
+    assert_eq!(c.matches("lx_trace_instruction").count(), 2);
+    assert!(c.contains("lx_trace_instruction(c,0x1000ull"));
+    assert!(!c.contains("lx_trace_instruction(c,0x2000ull"));
+}
+
+#[test]
 fn g7_integer_simd_and_string_families_are_covered() {
     let cases: &[&[u8]] = &[
         &[0x90],

@@ -17,6 +17,7 @@ mod emit_class;
 mod emit_flow;
 mod emit_resume;
 mod emit_table;
+mod emit_trace;
 mod error;
 mod flags;
 mod integer;

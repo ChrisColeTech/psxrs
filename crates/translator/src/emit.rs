@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct EmitOptions {
     pub functions_per_chunk: usize,
     pub resumable_functions: BTreeSet<u64>,
+    pub traced_functions: BTreeSet<u64>,
     pub declarations_per_chunk: bool,
 }
 
@@ -17,6 +18,7 @@ impl Default for EmitOptions {
         Self {
             functions_per_chunk: 128,
             resumable_functions: BTreeSet::new(),
+            traced_functions: BTreeSet::new(),
             declarations_per_chunk: true,
         }
     }
@@ -55,6 +57,7 @@ pub fn emit_chunks(
                 function,
                 &starts,
                 options.resumable_functions.contains(&function.start),
+                options.traced_functions.contains(&function.start),
             )?);
             c.push('\n');
         }
@@ -86,6 +89,7 @@ fn emit_function(
     function: &DecodedFunction,
     starts: &BTreeSet<u64>,
     resumable: bool,
+    traced: bool,
 ) -> Result<String, TranslateError> {
     let mut labels = crate::emit_resume::labels(function);
     let tables: BTreeMap<u64, JumpTable> = recognize_jump_tables(function)
@@ -140,6 +144,7 @@ fn emit_function(
         if resumable {
             out.push_str(&crate::emit_resume::publish(instruction.ip()));
         }
+        out.push_str(&crate::emit_trace::instruction(traced, instruction.ip()));
         let lowered = lower(instruction)?;
         out.push_str(&emit_instruction(
             function,
