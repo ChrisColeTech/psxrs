@@ -1,9 +1,13 @@
+mod channel;
 mod context;
+mod guest_call;
 
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 
-use context::{Channel, Context};
+use channel::{Channel, Event};
+use context::Context;
 use os::{Backend, Call, ImportTrace, RegistryError, Value};
 
 use crate::lift::Manifest;
@@ -27,33 +31,74 @@ pub(super) fn execute(
         .stdout
         .take()
         .ok_or_else(|| "lift stdout missing".to_owned())?;
-    let channel = Channel::new(stdin, stdout);
+    let (channel, events) = Channel::new(stdin, stdout);
     let registry = super::registry(manifest, direct_memory).map_err(|error| error.to_string())?;
     let hosts = host_imports(manifest);
+    let fault = Arc::new(Mutex::new(None::<String>));
+    let continuing = std::env::var_os("PSXRS_X5_CONTINUE").is_some();
+    let mut workers = Vec::new();
+    let mut reached_done = false;
     loop {
-        let line = channel.read()?;
+        let line = match events.recv().map_err(|error| error.to_string())? {
+            Event::Request(line) => line,
+            Event::PeerExit => break,
+            Event::Error(error) => return Err(error),
+        };
         if line.starts_with("DONE ") {
-            if !line.starts_with("DONE 2 1 ") {
+            if !continuing && !line.starts_with("DONE 2 1 ") {
                 return Err(format!("lift did not reach deliberate boundary: {line}"));
             }
+            reached_done = true;
             break;
         }
         let context = Context::parse(&line, channel.clone())?;
         let (library, nid) = hosts
             .get(context.index())
             .ok_or_else(|| format!("import context index {} is invalid", context.index()))?;
-        let result = registry.call(Call {
-            backend: Backend::Lift,
-            thread: 0,
-            module: library,
-            nid,
-            caller: context.caller(),
-            args: &context,
-        });
-        respond(&channel, result)?;
+        let library = (*library).to_owned();
+        let nid = (*nid).to_owned();
+        let worker_registry = registry.clone();
+        let worker_channel = channel.clone();
+        let worker_fault = Arc::clone(&fault);
+        workers.push(std::thread::spawn(move || {
+            let result = worker_registry.call(Call {
+                backend: Backend::Lift,
+                thread: context.thread(),
+                module: &library,
+                nid: &nid,
+                caller: context.caller(),
+                args: &context,
+            });
+            if std::env::var_os("PSXRS_THREAD_TRACE").is_some() && lifecycle_nid(&nid) {
+                eprintln!(
+                    "thread-lifecycle backend=lift thread={} nid={} result={result:?}",
+                    context.thread(),
+                    nid
+                );
+            }
+            if let Err(error) = &result
+                && let Ok(mut fault) = worker_fault.lock()
+            {
+                *fault = Some(error.to_string());
+            }
+            respond(&worker_channel, context.request(), result)
+        }));
+    }
+    for worker in workers {
+        worker
+            .join()
+            .map_err(|_| "lift import dispatcher panicked".to_owned())??;
     }
     let status = child.wait().map_err(|error| error.to_string())?;
+    if !reached_done {
+        return Err(format!("lift peer exited before DONE with {status}"));
+    }
     if !status.success() {
+        if let Ok(fault) = fault.lock()
+            && let Some(fault) = &*fault
+        {
+            return Err(format!("lift guest stopped at {fault}"));
+        }
         return Err(format!("lift-image exited {status}"));
     }
     registry.trace().map_err(|error| error.to_string())
@@ -72,11 +117,22 @@ fn host_imports(manifest: &Manifest) -> Vec<(&str, &str)> {
     values
 }
 
-fn respond(channel: &Channel, result: Result<Value, RegistryError>) -> Result<(), String> {
+fn respond(
+    channel: &Channel,
+    request: u64,
+    result: Result<Value, RegistryError>,
+) -> Result<(), String> {
     let line = match result {
         Ok(Value::Integer(value)) => format!("RETURN I {value:x}"),
         Ok(Value::Float(value)) => format!("RETURN F {:x}", value.to_bits()),
         Err(_) => "ERROR".to_owned(),
     };
-    channel.write(&line)
+    channel.respond(request, &line)
+}
+
+fn lifecycle_nid(nid: &str) -> bool {
+    matches!(
+        nid,
+        "6UgtwV+0zb4" | "62KCwEMmzcM" | "aI+OeCz8xrQ" | "3PtV6p3QNX4" | "WKAXJ4XBPQ4"
+    )
 }

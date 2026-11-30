@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use os::{Args, Backend, Call, Registry, RegistryError, Value};
+use os::{Args, Backend, Call, GuestCall, GuestCallResult, Registry, RegistryError, Value};
 
 #[derive(Clone)]
 struct MemoryArgs {
@@ -45,6 +45,20 @@ impl Args for MemoryArgs {
 
     fn thread_pointer(&self) -> Option<u64> {
         Some(0x1020)
+    }
+
+    fn guest_call(&self, call: GuestCall) -> Result<GuestCallResult, RegistryError> {
+        match call {
+            GuestCall::Current => Ok(GuestCallResult {
+                thread: 0x1020,
+                value: 0,
+            }),
+            _ => Err(RegistryError::new(
+                "test guest call",
+                "operation",
+                "invalid",
+            )),
+        }
     }
 }
 

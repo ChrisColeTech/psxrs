@@ -22,6 +22,10 @@ mod tests {
         let roots =
             super::roots("813af85c34dce1c4a1b2309bca033fa649bb2d0bb569887d8f8ee02d219d68cd");
         assert_eq!(roots, [0xb4a640, 0xa06f2c]);
+        assert_eq!(
+            super::roots("fa0dd38e38bcaef2dd86efd6d3b48e6348fd80f0384e6beb1b90c1855a43cbaf"),
+            [0x194a0]
+        );
         assert!(super::roots("different-module").is_empty());
     }
 }

@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use super::execution_active::HandlerConfig;
 use super::execution_dynamic::DynamicMappings;
 use super::execution_fault::{Handler, fault_count};
+use super::execution_guest_calls::GuestCalls;
 use super::execution_imports::ImportTargets;
 use super::execution_mapping::{Mapping, mapping_count};
 use super::execution_tls::{Slot, slot_count};
@@ -13,6 +14,7 @@ use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
 pub(crate) use super::execution_tls::ThreadBinding;
 
 pub(crate) struct Session {
+    guest_calls: GuestCalls,
     _handler: Handler,
     _mappings: Vec<Mapping>,
     _imports: ImportTargets,
@@ -31,6 +33,8 @@ impl Session {
     ) -> Result<Self, RuntimeError> {
         let imports = ImportTargets::new(&package.manifest.imports)?;
         let dynamic = DynamicMappings::new();
+        let slot = Slot::new()?;
+        let guest_calls = GuestCalls::new(package.thread_local()?, slot.index());
         let boundary_hit = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let boundary = startup_boundary
             .then_some(package.manifest.runtime.boundary.as_ref())
@@ -40,12 +44,11 @@ impl Session {
             registry.clone(),
             imports.sites.clone(),
             dynamic.clone(),
-            tcb.unwrap_or(0),
+            guest_calls.clone(),
             boundary,
             boundary_hit.clone(),
         );
         let handler = Handler::install(package, raw, config)?;
-        let slot = Slot::new()?;
         let mut bound = package.clone();
         bound.bind_imports(|import| imports.target(import))?;
         if let Some(tcb) = tcb {
@@ -59,6 +62,7 @@ impl Session {
             mappings.push(Mapping::new(module)?);
         }
         Ok(Self {
+            guest_calls,
             _handler: handler,
             _mappings: mappings,
             _imports: imports,
@@ -78,6 +82,16 @@ impl Session {
 
     pub(crate) fn call(&self, address: u64) -> Result<u64, RuntimeError> {
         call_guest(address)
+    }
+
+    pub(crate) fn bind_current(&self, handle: u64, thread_pointer: u64) {
+        self.guest_calls.bind_current(handle, thread_pointer);
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.guest_calls.shutdown();
     }
 }
 

@@ -1,0 +1,37 @@
+pub const TRANSPORT: &str = r#"static int transact(uint64_t thread,const char*command,char*response){uint64_t id=(uint64_t)InterlockedIncrement64(&next_request);Pending*p=&pending[id%LX_PENDING];
+ EnterCriticalSection(&p->lock);while(p->id&&!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);p->id=id;p->done=0;
+ output("REQ %llx %llx %s\n",(unsigned long long)id,(unsigned long long)thread,command);
+ while(!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);strcpy(response,p->text);p->id=0;WakeAllConditionVariable(&p->changed);LeaveCriticalSection(&p->lock);return 0;}
+static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=calloc(1,sizeof(Cpu));if(!c)return 1;ThreadContext context={t->id,c};if(!TlsSetValue(context_slot,&context)){free(c);return 1;}
+ uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;if(!commit_guest(base,t->stack,PAGE_READWRITE)||setup_tls(c,t->id)){free(c);return 1;}
+ c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_SIZE;c->stack_base=base;c->stack_size=t->stack;c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->mxcsr=0x1f80;run_at(c,t->entry);t->result=c->gpr[0];t->done=1;free(c);return 0;}
+static int spawn_guest(uint64_t entry,uint64_t arg,uint64_t stack,int detached,uint64_t*out){if(!entry||stack<0x4000)return 1;
+ EnterCriticalSection(&thread_lock);uint64_t id=(uint64_t)InterlockedIncrement64(&next_thread);if(id>=LX_THREADS){LeaveCriticalSection(&thread_lock);return 1;}
+ GuestThread*t=&threads[id];memset(t,0,sizeof(*t));t->id=id;t->entry=entry;t->arg=arg;t->stack=stack;t->detached=detached;
+ uintptr_t handle=_beginthreadex(0,(unsigned)stack,guest_start,t,CREATE_SUSPENDED,0);if(!handle){LeaveCriticalSection(&thread_lock);return 1;}t->handle=(HANDLE)handle;ResumeThread(t->handle);LeaveCriticalSection(&thread_lock);*out=id;return 0;}
+static int join_guest(uint64_t id,uint64_t*result){if(id>=LX_THREADS||id==current_thread_id())return 1;EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];
+ HANDLE h=t->handle;if(!h||t->detached){LeaveCriticalSection(&thread_lock);return 1;}LeaveCriticalSection(&thread_lock);if(WaitForSingleObject(h,INFINITE)!=WAIT_OBJECT_0)return 1;
+ EnterCriticalSection(&thread_lock);*result=t->result;CloseHandle(t->handle);memset(t,0,sizeof(*t));LeaveCriticalSection(&thread_lock);return 0;}
+static unsigned __stdcall service_request(void*value){char*line=value,*cursor=line;unsigned long long request,thread,a,b,c;char op[16];
+ if(sscanf(cursor,"REQ %llx %llx %15s",&request,&thread,op)!=3){free(line);return 1;}cursor=strchr(cursor,' ');cursor=strchr(cursor+1,' ');cursor=strchr(cursor+1,' ')+1;
+ if(!strcmp(op,"READ")&&sscanf(cursor+5,"%llx %llx",&a,&b)==2){EnterCriticalSection(&output_lock);printf("RES %llx ",request);for(size_t i=0;i<b;i++)printf("%02x",guest_base[a+i]);printf("\n");fflush(stdout);LeaveCriticalSection(&output_lock);}
+ else if(!strcmp(op,"WRITE")){char*data;if(sscanf(cursor+6,"%llx %llx",&a,&b)==2&&(data=strchr(strchr(cursor+6,' ')+1,' '))){data++;for(size_t i=0;i<b;i++){unsigned v;sscanf(data+i*2,"%2x",&v);guest_base[a+i]=(unsigned char)v;}output("RES %llx OK\n",request);}}
+ else if(!strcmp(op,"MAP")&&sscanf(cursor+4,"%llx %llx %llx",&a,&b,&c)>=2){if(!a)a=0x220000000ull;output("RES %llx MAPPED %llx\n",request,commit_guest(a,b,PAGE_READWRITE)?a:0);}
+ else if(!strcmp(op,"SPAWN")){long priority;int detached;if(sscanf(cursor+6,"%llx %llx %llx %d %ld",&a,&b,&c,&detached,&priority)==5&&!spawn_guest(a,b,c,detached,&a))output("RES %llx CALL %llx 0\n",request,a);else output("RES %llx ERROR\n",request);}
+ else if(!strcmp(op,"JOIN")&&sscanf(cursor+5,"%llx",&a)==1&&!join_guest(a,&b))output("RES %llx CALL %llx %llx\n",request,a,b);
+ else if(!strcmp(op,"DETACH")&&sscanf(cursor+7,"%llx",&a)==1&&a<LX_THREADS&&threads[a].handle&&!threads[a].detached){threads[a].detached=1;output("RES %llx CALL %llx 0\n",request,a);}
+ else if(!strcmp(op,"INVOKE")&&sscanf(cursor+7,"%llx %llx",&a,&b)==2&&!spawn_guest(a,b,0x100000,0,&a)&&!join_guest(a,&c))output("RES %llx CALL 0 %llx\n",request,c);
+ else output("RES %llx ERROR\n",request);free(line);return 0;}
+static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16384];while(fgets(line,sizeof(line),stdin)){if(!strncmp(line,"RES ",4)){unsigned long long id;int used=0;
+ if(sscanf(line,"RES %llx %n",&id,&used)==1){Pending*p=&pending[id%LX_PENDING];EnterCriticalSection(&p->lock);if(p->id==id){strncpy(p->text,line+used,sizeof(p->text)-1);p->text[strcspn(p->text,"\r\n")]=0;p->done=1;WakeAllConditionVariable(&p->changed);}LeaveCriticalSection(&p->lock);}}
+ else if(!strncmp(line,"REQ ",4)){char*copy=_strdup(line);if(copy)_beginthreadex(0,0,service_request,copy,0,0);}}return 0;}
+static int start_protocol(void){InitializeCriticalSection(&output_lock);InitializeCriticalSection(&thread_lock);for(size_t i=0;i<LX_PENDING;i++){InitializeCriticalSection(&pending[i].lock);InitializeConditionVariable(&pending[i].changed);}context_slot=TlsAlloc();if(context_slot==TLS_OUT_OF_INDEXES)return 1;
+ exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);return 0;}
+static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].handle){WaitForSingleObject(threads[i].handle,INFINITE);CloseHandle(threads[i].handle);threads[i].handle=0;}if(exception_handler){RemoveVectoredExceptionHandler(exception_handler);exception_handler=0;}if(context_slot!=TLS_OUT_OF_INDEXES){TlsFree(context_slot);context_slot=TLS_OUT_OF_INDEXES;}}
+void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){c->halted=1;return;}uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8);char command[4096],response[8192];int n=snprintf(command,sizeof(command),"CALL %u %llx",x,(unsigned long long)caller);
+ unsigned r[]={7,6,2,1,8,9};for(int i=0;i<6;i++)n+=snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)c->gpr[r[i]]);
+ for(int i=0;i<8;i++){uint64_t lo=0,hi=0;memcpy(&lo,c->ymm[i].bytes,8);memcpy(&hi,c->ymm[i].bytes+8,8);n+=snprintf(command+n,sizeof(command)-n," %llx%016llx",(unsigned long long)hi,(unsigned long long)lo);}
+ for(int i=0;i<4;i++)n+=snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)lx_load(c,rsp+8+i*8,8));snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)c->fs_base);
+ if(transact(current_thread_id(),command,response)||!strncmp(response,"ERROR",5)){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}char kind;unsigned long long value;if(sscanf(response,"RETURN %c %llx",&kind,&value)!=2){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
+ if(kind=='I')c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);}
+"#;

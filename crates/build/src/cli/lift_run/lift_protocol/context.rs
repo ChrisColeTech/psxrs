@@ -1,56 +1,11 @@
-use std::io::{BufRead, BufReader, Write};
-use std::process::{ChildStdin, ChildStdout};
-use std::sync::{Arc, Mutex};
+use os::{Args, GuestCall, GuestCallResult, RegistryError};
 
-use os::{Args, RegistryError};
-
-#[derive(Clone)]
-pub(super) struct Channel(Arc<Mutex<Streams>>);
-
-struct Streams {
-    input: ChildStdin,
-    output: BufReader<ChildStdout>,
-}
-
-impl Channel {
-    pub(super) fn new(input: ChildStdin, output: ChildStdout) -> Self {
-        Self(Arc::new(Mutex::new(Streams {
-            input,
-            output: BufReader::new(output),
-        })))
-    }
-
-    pub(super) fn write(&self, line: &str) -> Result<(), String> {
-        let mut stream = self
-            .0
-            .lock()
-            .map_err(|_| "protocol lock poisoned".to_owned())?;
-        writeln!(stream.input, "{line}")
-            .and_then(|_| stream.input.flush())
-            .map_err(|error| error.to_string())
-    }
-
-    pub(super) fn read(&self) -> Result<String, String> {
-        let mut stream = self
-            .0
-            .lock()
-            .map_err(|_| "protocol lock poisoned".to_owned())?;
-        let mut line = String::new();
-        stream
-            .output
-            .read_line(&mut line)
-            .map_err(|error| error.to_string())?;
-        Ok(line.trim_end().to_owned())
-    }
-
-    fn transact(&self, command: &str) -> Result<String, RegistryError> {
-        self.write(command)
-            .map_err(|error| protocol_error("write", error))?;
-        self.read().map_err(|error| protocol_error("read", error))
-    }
-}
+use super::channel::Channel;
+use super::guest_call::{encode, parse_result};
 
 pub(super) struct Context {
+    request: u64,
+    thread: u64,
     index: usize,
     caller: u64,
     integers: [u64; 6],
@@ -63,27 +18,31 @@ pub(super) struct Context {
 impl Context {
     pub(super) fn parse(line: &str, channel: Channel) -> Result<Self, String> {
         let values: Vec<_> = line.split_ascii_whitespace().collect();
-        if values.len() != 22 || values.first() != Some(&"CALL") {
+        if values.len() != 25 || values.first() != Some(&"REQ") || values.get(3) != Some(&"CALL") {
             return Err(format!("malformed lift import context: {line}"));
         }
-        let index = values[1]
+        let request = hex(values[1])?;
+        let thread = hex(values[2])?;
+        let index = values[4]
             .parse::<usize>()
             .map_err(|error| error.to_string())?;
-        let caller = hex(values[2])?;
+        let caller = hex(values[5])?;
         let mut integers = [0; 6];
         let mut xmm = [0; 8];
         let mut stack = [0; 4];
-        for (output, value) in integers.iter_mut().zip(&values[3..9]) {
+        for (output, value) in integers.iter_mut().zip(&values[6..12]) {
             *output = hex(value)?;
         }
-        for (output, value) in xmm.iter_mut().zip(&values[9..17]) {
+        for (output, value) in xmm.iter_mut().zip(&values[12..20]) {
             *output = u128::from_str_radix(value, 16).map_err(|error| error.to_string())?;
         }
-        for (output, value) in stack.iter_mut().zip(&values[17..21]) {
+        for (output, value) in stack.iter_mut().zip(&values[20..24]) {
             *output = hex(value)?;
         }
-        let thread_pointer = hex(values[21])?;
+        let thread_pointer = hex(values[24])?;
         Ok(Self {
+            request,
+            thread,
             index,
             caller,
             integers,
@@ -92,6 +51,14 @@ impl Context {
             thread_pointer,
             channel,
         })
+    }
+
+    pub(super) fn request(&self) -> u64 {
+        self.request
+    }
+
+    pub(super) fn thread(&self) -> u64 {
+        self.thread
     }
 
     pub(super) fn index(&self) -> usize {
@@ -123,7 +90,8 @@ impl Args for Context {
     fn read_memory(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
         let line = self
             .channel
-            .transact(&format!("READ {address:x} {:x}", bytes.len()))?;
+            .transact(self.thread, &format!("READ {address:x} {:x}", bytes.len()))
+            .map_err(|error| protocol_error("read", error))?;
         decode(&line, bytes)
     }
 
@@ -131,7 +99,11 @@ impl Args for Context {
         let data: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         let line = self
             .channel
-            .transact(&format!("WRITE {address:x} {:x} {data}", bytes.len()))?;
+            .transact(
+                self.thread,
+                &format!("WRITE {address:x} {:x} {data}", bytes.len()),
+            )
+            .map_err(|error| protocol_error("write", error))?;
         if line == "OK" {
             Ok(())
         } else {
@@ -148,9 +120,13 @@ impl Args for Context {
         _physical: u64,
         alignment: u64,
     ) -> Result<u64, RegistryError> {
-        let line = self.channel.transact(&format!(
-            "MAP {hint:x} {size:x} {protection:x} {alignment:x}"
-        ))?;
+        let line = self
+            .channel
+            .transact(
+                self.thread,
+                &format!("MAP {hint:x} {size:x} {protection:x} {alignment:x}"),
+            )
+            .map_err(|error| protocol_error("map", error))?;
         line.strip_prefix("MAPPED ")
             .ok_or_else(|| protocol_error("map", line.clone()))
             .and_then(|value| hex(value).map_err(|error| protocol_error("map", error)))
@@ -158,6 +134,21 @@ impl Args for Context {
 
     fn thread_pointer(&self) -> Option<u64> {
         Some(self.thread_pointer)
+    }
+
+    fn guest_call(&self, call: GuestCall) -> Result<GuestCallResult, RegistryError> {
+        if matches!(call, GuestCall::Current) {
+            return Ok(GuestCallResult {
+                thread: self.thread,
+                value: 0,
+            });
+        }
+        let command = encode(call);
+        let line = self
+            .channel
+            .transact(self.thread, &command)
+            .map_err(|error| protocol_error("guest call", error))?;
+        parse_result(&line)
     }
 }
 

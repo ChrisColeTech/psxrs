@@ -11,16 +11,26 @@ pub fn register_startup(
     crate::startup_rwlock::register(registry)?;
     crate::startup_sync::register(registry)?;
     crate::startup_sysmodule::register(registry)?;
-    crate::startup_thread_attributes::register(registry)?;
+    let attributes = crate::startup_thread_attributes::register(registry)?;
+    crate::startup_threads::register(registry, attributes)?;
     crate::startup_tls::register(registry)?;
+    registry.register(
+        "libkernel",
+        "3PtV6p3QNX4",
+        "scePthreadEqual",
+        Arc::new(|args| {
+            Ok(Value::Integer(u64::from(
+                args.integer(0) == args.integer(1),
+            )))
+        }),
+    )?;
     registry.register(
         "libkernel",
         "aI+OeCz8xrQ",
         "scePthreadSelf",
         Arc::new(|args| {
-            args.thread_pointer()
-                .map(Value::Integer)
-                .ok_or_else(|| RegistryError::new("scePthreadSelf", "thread", "not initialized"))
+            args.guest_call(crate::GuestCall::Current)
+                .map(|result| Value::Integer(result.thread))
         }),
     )?;
     registry.register(

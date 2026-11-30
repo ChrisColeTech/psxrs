@@ -13,10 +13,13 @@ mod startup_rwlock;
 mod startup_sync;
 mod startup_sysmodule;
 mod startup_thread_attributes;
+mod startup_threads;
 mod startup_tls;
 mod trace;
 
-pub use args::{Args, Callback, ReturnValue, Value};
+pub use args::{
+    Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, ReturnValue, Value,
+};
 pub use nid_names::ps4_name;
 pub use registry::{Call, HostFunction, Registry, RegistryError};
 pub use startup::{GuestMemory, Process, Thread, Vfs};

@@ -18,6 +18,7 @@ pub struct LoadedPackage {
     pub(crate) modules: Vec<ModuleImage>,
 }
 
+#[derive(Clone)]
 pub(crate) struct ThreadLocal {
     pub bytes: Vec<u8>,
     pub tcb_offset: usize,
