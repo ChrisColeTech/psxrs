@@ -170,4 +170,8 @@ fn ps4_nid_facts_name_implemented_and_unimplemented_calls() {
     );
     assert_eq!(os::ps4_name("libSceVideoOut", "unknown-nid"), None);
     assert_eq!(os::ps4_name("wrong-library", "Up36PTk687E"), None);
+    assert_eq!(
+        os::ps4_name("libSceSystemService", "SsC-m-S9JTA"),
+        Some("sceSystemServiceParamGetString")
+    );
 }

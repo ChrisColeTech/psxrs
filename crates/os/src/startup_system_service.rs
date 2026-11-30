@@ -25,5 +25,18 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             }
             Ok(Value::Integer(0))
         }),
+    )?;
+    registry.register_with_arity(
+        "libSceSystemService",
+        "SsC-m-S9JTA",
+        "sceSystemServiceParamGetString",
+        3,
+        Arc::new(|_| {
+            Err(RegistryError::new(
+                "Unimplemented",
+                "libSceSystemService:SsC-m-S9JTA:sceSystemServiceParamGetString",
+                "PS4 success bytes and output contract are not console-sourced",
+            ))
+        }),
     )
 }
