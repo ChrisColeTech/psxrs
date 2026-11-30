@@ -5,6 +5,8 @@ pub const CONTINUE_ENV: &str = "PSXRS_X5_CONTINUE";
 /// The lift run's own output, beside the window's run.log.
 pub const RUN_LOG: &str = "lift-run.log";
 pub const MANIFEST: &str = "manifest.json";
+/// A player `<name>.exe` plays the package in `<name>_data` beside it (nxrs's build layout).
+pub const DATA_SUFFIX: &str = "_data";
 /// How often the player looks at its run.
 pub const POLL_MS: u64 = 100;
 /// The line lift-run's error starts with, and the stop it names.

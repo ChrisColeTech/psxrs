@@ -127,10 +127,11 @@ fn a_player_with_no_arguments_plays_its_folder_and_names_a_bad_package() {
     let root = scratch("player");
     let player = root.join("Game.exe");
     std::fs::copy(env!("CARGO_BIN_EXE_psxrs-build"), &player).expect("copy");
-    // no manifest beside it: the player is psxrs-build under another name (usage, exit 2)
+    // no Game_data package beside it: psxrs-build under another name (usage, exit 2)
     let bare = Command::new(&player).output().expect("spawn");
     assert_eq!(bare.status.code(), Some(2));
-    std::fs::write(root.join("manifest.json"), b"{}").expect("manifest");
+    std::fs::create_dir_all(root.join("Game_data")).expect("package");
+    std::fs::write(root.join("Game_data/manifest.json"), b"{}").expect("manifest");
     let output = Command::new(&player).output().expect("spawn");
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8(output.stderr).expect("stderr");

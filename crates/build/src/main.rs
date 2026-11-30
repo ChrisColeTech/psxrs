@@ -1,7 +1,8 @@
 //! psxrs-build: the CLI and the compile and link step. The launcher reaches psxrs only through
 //! this executable (docs/00, the one boundary; docs/03, the verbs). The same program is a build's
-//! `psxrs-lift-run.exe` (a headless run of the package beside it) and its player `<name>.exe` (the
-//! game's window around that run), told apart by name when started with no arguments.
+//! `psxrs-lift-run.exe` (a headless run of the package it sits in) and its player `<name>.exe` (the
+//! game's window around a run of `<name>_data` beside it), told apart by name when started with no
+//! arguments.
 
 mod cli;
 mod constants;
@@ -21,11 +22,14 @@ fn main() {
         .and_then(|path| path.parent().map(|value| value.display().to_string()))
         .unwrap_or_else(|| ".".to_owned());
     if arguments.is_empty() {
-        let package = std::path::Path::new(&root).join(constants::play::MANIFEST);
+        let data = format!("{stem}{}", constants::play::DATA_SUFFIX);
+        let package = std::path::Path::new(&root).join(data);
         if stem == "psxrs-lift-run" {
             arguments = vec!["lift-run".to_owned(), root];
-        } else if stem != constants::words::PROGRAM && package.is_file() {
-            arguments = vec!["play".to_owned(), root];
+        } else if stem != constants::words::PROGRAM
+            && package.join(constants::play::MANIFEST).is_file()
+        {
+            arguments = vec!["play".to_owned(), package.display().to_string()];
         }
     }
     let code = cli::run(&arguments);

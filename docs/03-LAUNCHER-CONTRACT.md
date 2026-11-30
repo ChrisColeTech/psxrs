@@ -41,31 +41,36 @@ Cancel: the launcher ends the process tree; the job object ends the compilers wi
 
 ## 4. The build folder
 
-`build` stages into a sibling folder and renames it over `<buildDir>` when the build succeeds (a failed build leaves
-the previous one). A finished lift build holds:
+With `-o <outputName>` the lift package goes into `<buildDir>\<outputName>_data\` (nxrs's layout: `<name>.exe` beside
+`<name>_data`), so a build replaces only that folder and never the launcher's build log, `psxrs.ini` or the logs
+beside it. The package is staged into a sibling folder and renamed over `<outputName>_data` when the build succeeds
+(a failed build leaves the previous one). A finished build holds:
 
 | File | What |
 |---|---|
 | `<outputName>.exe` | the player: psxrs-build itself under the game's name (section 5) |
-| `lift-image.exe` | the lifted program (the game's x86-64 as C, compiled and linked) |
-| `manifest.json` | the build's manifest: backend `lift`, the source it was built from, hashes, modules, imports |
-| `psxrs-lift-run.exe` | the headless runner (`lift-run` of its folder; developer use and harness) |
-| `runner.c`, chunk sources and objects | the build's own inputs, kept for the compile cache |
+| `<outputName>_data\lift-image.exe` | the lifted program (the game's x86-64 as C, compiled and linked) |
+| `<outputName>_data\manifest.json` | the build's manifest: backend `lift`, the source it was built from, hashes, modules, imports |
+| `<outputName>_data\psxrs-lift-run.exe` | the headless runner (`lift-run` of its folder; developer use and harness) |
+| `<outputName>_data\runner.c`, chunk sources and objects | the build's own inputs |
+| `<outputName>.build.log` | the launcher's log of the build (written by the launcher, not by psxrs-build) |
 
-The launcher counts the build as there when `<outputName>.exe`, `lift-image.exe` and `manifest.json` are. The game's
-data is read in place from the source the manifest names (docs/01 Q4); the build folder holds no copy of it. The
-launcher writes no settings file into it: the player keeps its own `psxrs.ini`.
+Without `-o` (developer use) the package is `<buildDir>` itself, replaced whole. The launcher counts the build as
+there when `<outputName>.exe` and `<outputName>_data\` with `lift-image.exe` and `manifest.json` are. The game's data
+is read in place from the source the manifest names (docs/01 Q4); the build folder holds no copy of it. The launcher
+writes no settings file: the player keeps its own `psxrs.ini`.
 
 ## 5. Play
 
 The launcher starts `<buildDir>\<outputName>.exe` with no arguments, working directory `<buildDir>`, detached.
-Started with no arguments under a name other than `psxrs-build` and with `manifest.json` beside it, the program
-plays that folder (the same as `psxrs-build play <buildDir>`):
+Started with no arguments under a name other than `psxrs-build` and with `<its name>_data\manifest.json` beside it,
+the program plays that package (the same as `psxrs-build play <buildDir>\<outputName>_data`); `psxrs.ini`,
+`run.log` and `lift-run.log` go into the folder holding the package (`<buildDir>`):
 
 1. It reads the manifest and probes the source it names: the window's caption is the game's title, its icon the
    game's `icon0.png`, and under the icon the title ID and version, all from the package or folder.
 2. It opens the `front` window (docs/waves/P1.md: input, control pipe, metrics, captures, F1 help, F11 fullscreen,
-   `psxrs.ini`, `run.log`), backend `lift`, and runs `psxrs-build lift-run <buildDir>` inside a kill-on-close job
+   `psxrs.ini`, `run.log`), backend `lift`, and runs `psxrs-build lift-run <package>` inside a kill-on-close job
    past the startup boundary (`PSXRS_X5_CONTINUE=1`), its output in `lift-run.log`.
 3. The window states the run under the details, and `run.log` records each change (`run: ...`): "Running the game
    (lift backend)…", then where it stopped, read from lift-run's error line. Today every title stops at

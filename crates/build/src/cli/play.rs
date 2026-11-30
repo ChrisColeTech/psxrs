@@ -1,6 +1,8 @@
 //! `play <package>` (docs/03): the built game's window, its real metadata (title, title ID,
 //! version, icon, read from the source the package was built from), with the lifted package
-//! running inside it. A player `<name>.exe` started with no arguments does this for its folder.
+//! running inside it. A player `<name>.exe` started with no arguments does this for the
+//! `<name>_data` package beside it; psxrs.ini, run.log and lift-run.log go in the folder that holds
+//! the package.
 //! The window and its run.log say where the run stopped; nothing pretends a frame.
 
 mod run;
@@ -31,14 +33,16 @@ fn open(root: &Path) -> Result<(), String> {
         return Err(format!("{}: backend is not lift", path.display()));
     }
     let game = package::probe(Path::new(&manifest.source)).map_err(|error| error.to_string())?;
+    // the window's settings and logs live in the build folder that holds the package
+    let folder = root.parent().unwrap_or(root).to_path_buf();
     // every process of the run ends with this window, however it closes
     crate::services::platform::confine_children(false)?;
-    let mut host = run::RunHost::start(root);
+    let mut host = run::RunHost::start(root, &folder);
     let display = Display {
         details: super::show::details(&game),
         title: game.title,
         icon_png: game.icon_png,
-        data_dir: root.to_path_buf(),
+        data_dir: folder,
         backend: words::BACKEND_LIFT.to_owned(),
     };
     let shown = front::run(&display, &mut host);

@@ -18,12 +18,12 @@ pub struct RunHost {
 
 impl RunHost {
     /// Starts the run and a watcher that turns its end into the window's sentence.
-    pub fn start(root: &Path) -> RunHost {
+    pub fn start(root: &Path, logs: &Path) -> RunHost {
         let host = RunHost {
             state: Arc::new(Mutex::new(play::RUNNING.to_owned())),
             child: Arc::new(Mutex::new(None)),
         };
-        let log = root.join(play::RUN_LOG);
+        let log = logs.join(play::RUN_LOG);
         match spawn(root, &log) {
             Err(error) => set(&host.state, fill(play::NOT_STARTED, &error)),
             Ok(child) => {

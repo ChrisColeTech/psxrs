@@ -1,12 +1,12 @@
-//! The `build` verb (docs/03): one backend into `--outdir`; with `-o <name>` the lift build's player
-//! `<outdir>\<name>.exe` (this program, which plays the package beside it when started with no
-//! arguments); with `--machine` one closing `@result\tok\t<player or outdir>` or
+//! The `build` verb (docs/03): one backend into `--outdir`; with `-o <name>` the lift package goes
+//! into `<outdir>\<name>_data` and the player is `<outdir>\<name>.exe` (this program, which plays
+//! `<name>_data` when started with no arguments); with `--machine` one closing `@result\tok\t<player or outdir>` or
 //! `@result\terror\t<reason>` line. The exit code still decides.
 
 use std::path::Path;
 
 use super::build_args::{self, BuildArgs};
-use crate::constants::{out, words};
+use crate::constants::{out, play, words};
 
 pub fn run(arguments: &[String]) -> i32 {
     let request = match build_args::parse(arguments) {
@@ -66,10 +66,16 @@ fn native(source: &str, outdir: &str) -> Result<String, String> {
 
 fn lift(request: &BuildArgs) -> Result<String, String> {
     let outdir = Path::new(&request.outdir);
-    let manifest = crate::lift::build(Path::new(&request.source), outdir, request.options)
+    // with a player, the package is its `<name>_data` folder: the build replaces only that, never
+    // what else lives in the build folder (the launcher's build log, psxrs.ini, run.log)
+    let package = match &request.name {
+        Some(name) => outdir.join(format!("{name}{}", play::DATA_SUFFIX)),
+        None => outdir.to_path_buf(),
+    };
+    let manifest = crate::lift::build(Path::new(&request.source), &package, request.options)
         .map_err(|error| error.to_string())?;
     println!("{} lift", words::LABEL_BACKEND);
-    println!("{} {}", words::LABEL_OUTPUT, request.outdir);
+    println!("{} {}", words::LABEL_OUTPUT, package.display());
     println!("{} {}", words::LABEL_FUNCTIONS, manifest.functions);
     println!("{} {}", words::LABEL_INSTRUCTIONS, manifest.instructions);
     println!("{} {}", words::LABEL_CHUNKS, manifest.chunks);
@@ -81,7 +87,7 @@ fn lift(request: &BuildArgs) -> Result<String, String> {
     let Some(name) = &request.name else {
         return Ok(request.outdir.clone());
     };
-    // the player: this program under the game's name, beside the package it plays
+    // the player: this program under the game's name, beside the package folder it plays
     let player = outdir.join(format!("{name}.exe"));
     let me = std::env::current_exe().map_err(|error| error.to_string())?;
     std::fs::copy(&me, &player).map_err(|error| format!("{}: {error}", player.display()))?;
