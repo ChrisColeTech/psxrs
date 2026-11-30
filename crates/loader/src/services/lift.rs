@@ -5,7 +5,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::analysis::{bounds, cfg, demand, exceptions, roots};
+use crate::analysis::{bounds, cfg, cross_jumps, demand, exceptions, roots};
 use crate::formats::{address, parse};
 use crate::model::{
     Error, LiftFunction, LiftInstruction, LiftModule, LiftProgram, OwnershipCounts,
@@ -39,20 +39,22 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
             .filter(|address| !strong.code_extents.contains_key(address))
             .count() as u64;
         ownership.proven_jump_table_targets += strong.counts.jump_table_candidates;
-        let roots: Vec<u64> = strong.functions.iter().copied().collect();
+        let strong_roots =
+            cross_jumps::split(&image, &file.bytes, &strong.functions, &strong.code_extents)?;
+        let roots: Vec<u64> = strong_roots.iter().copied().collect();
         let (lsda, setjmp) =
             exceptions::resumable(&image, &file.bytes, &roots, &strong.code_extents);
         let resumable: BTreeSet<u64> = lsda.union(&setjmp).copied().collect();
-        let function_bounds = bounds::function_bounds(&image, &strong.functions);
+        let function_bounds = bounds::function_bounds(&image, &strong_roots);
         let functions = assemble(
             &image,
             &file.bytes,
-            &strong.functions,
+            &strong_roots,
             &strong.code_extents,
             &function_bounds,
         )?;
         let dynamic_functions =
-            super::lift_demand::discover(&image, &file.bytes, demand_seeds, &strong.functions)?;
+            super::lift_demand::discover(&image, &file.bytes, demand_seeds, &strong_roots)?;
         let accepted: BTreeSet<u64> = functions
             .iter()
             .flat_map(|function| &function.instructions)
