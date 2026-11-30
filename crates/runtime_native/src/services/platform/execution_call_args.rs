@@ -59,7 +59,7 @@ pub(crate) fn dispatch(
     });
     if std::env::var_os("PSXRS_X5_IMPORT_TRACE").is_some() {
         eprintln!(
-            "native import: {library}:{nid} caller={caller:#x} args={registers:x?} result={result:?}"
+            "native import: {library}:{nid} caller={caller:#x} tp={thread_pointer:#x} args={registers:x?} result={result:?}"
         );
     }
     let value = result.map_err(|error| {

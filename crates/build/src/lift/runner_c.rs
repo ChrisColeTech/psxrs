@@ -49,7 +49,7 @@ static void bytes_out(const unsigned char*p,size_t n){for(size_t i=0;i<n;i++)pri
 void lx_host_import(Cpu*c,uint32_t x){uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8);printf("CALL %u %llx",x,(unsigned long long)caller);
  unsigned r[]={7,6,2,1,8,9};for(int i=0;i<6;i++)printf(" %llx",(unsigned long long)c->gpr[r[i]]);
  for(int i=0;i<8;i++){uint64_t lo=0,hi=0;memcpy(&lo,c->ymm[i].bytes,8);memcpy(&hi,c->ymm[i].bytes+8,8);printf(" %llx%016llx",(unsigned long long)hi,(unsigned long long)lo);}
- for(int i=0;i<4;i++)printf(" %llx",(unsigned long long)lx_load(c,rsp+8+i*8,8));putchar('\n');fflush(stdout);
+ for(int i=0;i<4;i++)printf(" %llx",(unsigned long long)lx_load(c,rsp+8+i*8,8));printf(" %llx\n",(unsigned long long)c->fs_base);fflush(stdout);
  char op[16];for(;;){if(scanf("%15s",op)!=1){c->halted=1;return;}if(!strcmp(op,"RETURN")){char k;unsigned long long v;
   if(scanf(" %c %llx",&k,&v)!=2){c->halted=1;return;}if(k=='I')c->gpr[0]=v;else memcpy(c->ymm[0].bytes,&v,8);return;}
  if(!strcmp(op,"ERROR")){c->halted=1;return;}if(!strcmp(op,"READ")){unsigned long long a,n;scanf("%llx %llx",&a,&n);bytes_out(guest_base+a,(size_t)n);}

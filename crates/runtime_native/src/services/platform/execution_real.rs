@@ -87,8 +87,8 @@ impl ThreadLocalAllocation {
         // SAFETY: the mapping is writable for size bytes and the source vectors are disjoint.
         unsafe {
             std::ptr::copy_nonoverlapping(tls.bytes.as_ptr(), pointer, tls.bytes.len());
-            for value in &mut tls.dtv {
-                if *value != 0 {
+            for (value, present) in tls.dtv.iter_mut().zip(&tls.dtv_present) {
+                if *present {
                     *value += pointer as u64;
                 }
             }

@@ -44,7 +44,7 @@ impl Args for MemoryArgs {
     }
 
     fn thread_pointer(&self) -> Option<u64> {
-        Some(0x1234_5000)
+        Some(0x1020)
     }
 }
 
@@ -55,16 +55,91 @@ fn sourced_startup_mutex_sequence_and_named_trap() {
     let memory = Arc::new(Mutex::new(vec![0; 64]));
     assert_eq!(call(&registry, "F8bUHwAG284", vec![0x1000], &memory), 0);
     assert_eq!(call(&registry, "iMp8QpE+XO4", vec![0x1000, 2], &memory), 0);
+    assert_eq!(call(&registry, "1FGvU0i9saQ", vec![0x1000, 1], &memory), 0);
     assert_eq!(
         call(&registry, "cmo1RIYva9o", vec![0x1008, 0x1000, 0], &memory,),
         0
     );
     assert_eq!(call(&registry, "9UK1vLZQft4", vec![0x1008], &memory), 0);
     assert_eq!(call(&registry, "tn3VlD0hG60", vec![0x1008], &memory), 0);
+    assert_eq!(call(&registry, "aI+OeCz8xrQ", Vec::new(), &memory), 0x1020);
+    assert_eq!(call(&registry, "9BcDykPmo1I", Vec::new(), &memory), 0x1050);
+
+    let tls_memory = Arc::new(Mutex::new(vec![0; 64]));
+    {
+        let mut bytes = tls_memory.lock().expect("TLS memory");
+        bytes[0..8].copy_from_slice(&1u64.to_le_bytes());
+        bytes[8..16].copy_from_slice(&0x18u64.to_le_bytes());
+        bytes[0x28..0x30].copy_from_slice(&0x1030u64.to_le_bytes());
+        bytes[0x38..0x40].copy_from_slice(&0x1080u64.to_le_bytes());
+    }
     assert_eq!(
-        call(&registry, "aI+OeCz8xrQ", Vec::new(), &memory),
-        0x1234_5000
+        call(&registry, "vNe1w4diLCs", vec![0x1000], &tls_memory),
+        0x1098
     );
+    {
+        let mut bytes = tls_memory.lock().expect("TLS memory");
+        bytes[0..8].copy_from_slice(&0u64.to_le_bytes());
+    }
+    assert_eq!(
+        call(&registry, "vNe1w4diLCs", vec![0x1000], &tls_memory),
+        0x1038
+    );
+    assert_eq!(call_sysmodule(&registry, "g8cM39EUZ6o", 0xa4, &memory), 0);
+    assert_eq!(call_sysmodule(&registry, "eR2bZFAAU0Q", 0xa4, &memory), 0);
+    assert_eq!(
+        call_sysmodule(&registry, "eR2bZFAAU0Q", 0xa4, &memory),
+        0x805a_1001
+    );
+    assert_eq!(
+        call_sysmodule(&registry, "g8cM39EUZ6o", 0, &memory),
+        0x805a_1000
+    );
+    {
+        let mut bytes = memory.lock().expect("copy memory");
+        bytes[32..36].copy_from_slice(b"copy");
+    }
+    assert_eq!(
+        call_module(
+            &registry,
+            "libSceLibcInternal",
+            "Q3VBxCXhUHs",
+            vec![0x1010, 0x1020, 4],
+            &memory,
+        ),
+        0x1010
+    );
+    assert_eq!(&memory.lock().expect("copied memory")[16..20], b"copy");
+    assert_eq!(
+        call_module(
+            &registry,
+            "libSceLibcInternal",
+            "8zTFvBIAIN8",
+            vec![0x1018, 0x5a, 4],
+            &memory,
+        ),
+        0x1018
+    );
+    assert_eq!(&memory.lock().expect("filled memory")[24..28], b"ZZZZ");
+
+    let rw_memory = Arc::new(Mutex::new(vec![0; 16]));
+    assert_eq!(
+        call(&registry, "6ULAa0fq4jA", vec![0x1000, 0], &rw_memory),
+        0
+    );
+    assert_eq!(call(&registry, "Ox9i0c7L5w0", vec![0x1000], &rw_memory), 0);
+    assert_eq!(
+        call(&registry, "bIHoZCTomsI", vec![0x1000], &rw_memory),
+        0x8002_0010
+    );
+    assert_eq!(call(&registry, "+L98PIbGttk", vec![0x1000], &rw_memory), 0);
+    assert_eq!(call(&registry, "mqdNorrB+gI", vec![0x1000], &rw_memory), 0);
+    assert_eq!(
+        call(&registry, "XD3mDeybCnk", vec![0x1000], &rw_memory),
+        0x8002_0010
+    );
+    assert_eq!(call(&registry, "+L98PIbGttk", vec![0x1000], &rw_memory), 0);
+    assert_eq!(call(&registry, "BB+kb08Tl9A", vec![0x1000], &rw_memory), 0);
 
     registry
         .register_unimplemented("libkernel", "unknown", "sceUnknown")
@@ -88,6 +163,16 @@ fn sourced_startup_mutex_sequence_and_named_trap() {
 }
 
 fn call(registry: &Registry, nid: &str, integers: Vec<u64>, memory: &Arc<Mutex<Vec<u8>>>) -> u64 {
+    call_module(registry, "libkernel", nid, integers, memory)
+}
+
+fn call_module(
+    registry: &Registry,
+    module: &str,
+    nid: &str,
+    integers: Vec<u64>,
+    memory: &Arc<Mutex<Vec<u8>>>,
+) -> u64 {
     let args = MemoryArgs {
         integers,
         memory: Arc::clone(memory),
@@ -96,7 +181,7 @@ fn call(registry: &Registry, nid: &str, integers: Vec<u64>, memory: &Arc<Mutex<V
         .call(Call {
             backend: Backend::Native,
             thread: 0,
-            module: "libkernel",
+            module,
             nid,
             caller: 0x4000,
             args: &args,
@@ -107,6 +192,10 @@ fn call(registry: &Registry, nid: &str, integers: Vec<u64>, memory: &Arc<Mutex<V
         Value::Integer(value) => value,
         Value::Float(value) => value.to_bits(),
     }
+}
+
+fn call_sysmodule(registry: &Registry, nid: &str, id: u64, memory: &Arc<Mutex<Vec<u8>>>) -> u64 {
+    call_module(registry, "libSceSysmodule", nid, vec![id], memory)
 }
 
 fn memory_error(address: u64) -> RegistryError {
