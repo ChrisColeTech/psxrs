@@ -12,6 +12,7 @@ const TARGET: u64 = 0x1cdb7;
 const LOOP_TARGET: u64 = 0x1cd90;
 const FORMAT_TARGET: u64 = 0x1cdd7;
 const SPECIFIER_TARGET: u64 = 0x1ca83;
+const THREAD_FOUR_TARGET: u64 = 0x1c941;
 
 #[test]
 fn infamous_fios_dispatch_target_is_hash_qualified_code() {
@@ -53,4 +54,13 @@ fn infamous_fios_dispatch_target_is_hash_qualified_code() {
         loader::analysis::cfg::analyze_function(&image, &module.bytes, SPECIFIER_TARGET)
             .expect("specifier CFG");
     assert!(specifier_cfg.code_extents.contains_key(&SPECIFIER_TARGET));
+    assert!(image.executable_segment(THREAD_FOUR_TARGET).is_some());
+    let thread_four_cfg =
+        loader::analysis::cfg::analyze_function(&image, &module.bytes, THREAD_FOUR_TARGET)
+            .expect("thread four CFG");
+    assert!(
+        thread_four_cfg
+            .code_extents
+            .contains_key(&THREAD_FOUR_TARGET)
+    );
 }
