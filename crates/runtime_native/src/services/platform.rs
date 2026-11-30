@@ -7,10 +7,14 @@ mod execution_boundary;
 mod execution_call_args;
 mod execution_dynamic;
 mod execution_fault;
+pub(crate) mod execution_guest_calls;
+#[cfg(test)]
+mod execution_guest_calls_tests;
 mod execution_imports;
 mod execution_mapping;
 mod execution_raw;
 pub(crate) mod execution_real;
+pub(crate) mod execution_thread_local;
 mod execution_tls;
 mod mapping;
 mod memory;

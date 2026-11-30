@@ -84,7 +84,7 @@ fn dispatch_import(
         &active.imports,
         &active.registry,
         active.dynamic,
-        active.thread_pointer,
+        active.guest_calls,
     )
 }
 
@@ -122,7 +122,7 @@ impl Handler {
             imports: config.imports,
             registry: config.registry,
             dynamic: config.dynamic,
-            thread_pointer: config.thread_pointer,
+            guest_calls: config.guest_calls,
             ranges,
             boundary: config.boundary,
             boundary_hit: config.boundary_hit,

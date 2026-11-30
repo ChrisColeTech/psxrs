@@ -3,6 +3,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::execution_dynamic::DynamicMappings;
+use super::execution_guest_calls::GuestCalls;
 use crate::{RawDispatcher, RuntimeError};
 
 #[derive(Clone)]
@@ -12,7 +13,7 @@ pub(crate) struct Active {
     pub imports: BTreeMap<u64, (String, String)>,
     pub registry: os::Registry,
     pub dynamic: DynamicMappings,
-    pub thread_pointer: u64,
+    pub guest_calls: GuestCalls,
     pub ranges: Vec<(u64, u64)>,
     pub boundary: Option<u64>,
     pub boundary_hit: Arc<AtomicBool>,
@@ -22,7 +23,7 @@ pub(crate) struct HandlerConfig {
     pub registry: os::Registry,
     pub imports: BTreeMap<u64, (String, String)>,
     pub dynamic: DynamicMappings,
-    pub thread_pointer: u64,
+    pub guest_calls: GuestCalls,
     pub boundary: Option<u64>,
     pub boundary_hit: Arc<AtomicBool>,
 }
@@ -32,7 +33,7 @@ impl HandlerConfig {
         registry: os::Registry,
         imports: BTreeMap<u64, (String, String)>,
         dynamic: DynamicMappings,
-        thread_pointer: u64,
+        guest_calls: GuestCalls,
         boundary: Option<u64>,
         boundary_hit: Arc<AtomicBool>,
     ) -> Self {
@@ -40,7 +41,7 @@ impl HandlerConfig {
             registry,
             imports,
             dynamic,
-            thread_pointer,
+            guest_calls,
             boundary,
             boundary_hit,
         }

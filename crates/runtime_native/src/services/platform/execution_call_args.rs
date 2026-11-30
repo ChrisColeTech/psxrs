@@ -4,6 +4,7 @@ use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, EXCEPTION_RECORD};
 use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
 
 use super::execution_dynamic::DynamicMappings;
+use super::execution_guest_calls::GuestCalls;
 use crate::{Args, Value};
 
 pub(crate) fn dispatch(
@@ -12,7 +13,7 @@ pub(crate) fn dispatch(
     imports: &BTreeMap<u64, (String, String)>,
     registry: &os::Registry,
     dynamic: DynamicMappings,
-    thread_pointer: u64,
+    guest_calls: GuestCalls,
 ) -> Result<(), ()> {
     // SAFETY: both records are live during the vectored exception callback.
     let (address, registers, xmm, rsp) = unsafe {
@@ -41,12 +42,14 @@ pub(crate) fn dispatch(
     let caller = unsafe { *(rsp as *const u64) };
     // SAFETY: a SysV call places its return address at RSP and subsequent arguments above it.
     let stack = unsafe { std::ptr::read((rsp + 8) as *const [u64; 4]) };
+    let thread_pointer = GuestCalls::current().1;
     let args = NativeCallArgs {
         registers,
         xmm,
         stack,
         dynamic,
         thread_pointer,
+        guest_calls,
         stack_limits: stack_limits(),
     };
     let result = registry.call(os::Call {
@@ -82,6 +85,7 @@ struct NativeCallArgs {
     stack: [u64; 4],
     dynamic: DynamicMappings,
     thread_pointer: u64,
+    guest_calls: GuestCalls,
     stack_limits: (u64, u64),
 }
 
@@ -146,6 +150,10 @@ impl Args for NativeCallArgs {
 
     fn thread_pointer(&self) -> Option<u64> {
         Some(self.thread_pointer)
+    }
+
+    fn guest_call(&self, call: os::GuestCall) -> Result<os::GuestCallResult, os::RegistryError> {
+        self.guest_calls.call(call)
     }
 
     fn describe_integer(&self, _index: usize, value: u64) -> String {
