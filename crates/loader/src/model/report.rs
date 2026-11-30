@@ -77,6 +77,14 @@ pub struct UnresolvedImports {
     pub count: u64,
 }
 
+/// One unresolved import identity: the importing executable, the library it wants, and the NID.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct MissingImport {
+    pub requester: String,
+    pub library: String,
+    pub nid: String,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct CensusReport {
     pub schema: u32,
@@ -85,6 +93,7 @@ pub struct CensusReport {
     pub title_id: String,
     pub executables: Vec<ExecutableReport>,
     pub unresolved: Vec<UnresolvedImports>,
+    pub missing: Vec<MissingImport>,
     pub unknown_library_ids: u64,
     pub totals: Counts,
     pub patches: PatchCounts,

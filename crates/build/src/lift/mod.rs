@@ -6,6 +6,7 @@ mod progress;
 mod publish;
 mod runner;
 mod runner_c;
+mod runner_data_c;
 mod runner_image_c;
 mod runner_transport_c;
 mod schedule;

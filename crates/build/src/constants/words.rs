@@ -7,6 +7,7 @@ verbs:
   info <source>     print console, id, title, version of a package or folder
   list <source>     print every inner file of a package
   census <source>   print the offline executable, ISA, and patch census
+  bringup <source>  print the static HLE diff: census counts plus missing vs implemented imports
   build <source> --backend lift|native --outdir <dir> [--jobs N] [--priority below|normal]
                     build one headless backend; lift compiles at most N units at once
                     (default: the core count, or PSXRS_JOBS) at Below Normal priority
@@ -38,6 +39,11 @@ pub const LABEL_EXPORTS: &str = "exports:";
 pub const LABEL_UNRESOLVED_IMPORTS: &str = "unresolved imports:";
 pub const LABEL_UNRESOLVED_LIBRARY: &str = "unresolved library:";
 pub const LABEL_UNKNOWN_LIBRARY_IDS: &str = "unknown library ids:";
+pub const LABEL_IMPLEMENTED: &str = "implemented functions:";
+pub const LABEL_HOST_DATA: &str = "host data objects:";
+pub const LABEL_MISSING_IMPORTS: &str = "missing imports:";
+pub const LABEL_DIFF_LIBRARY: &str = "diff library:";
+pub const LABEL_MISSING_NID: &str = "missing nid:";
 pub const LABEL_FUNCTIONS: &str = "functions:";
 pub const LABEL_INSTRUCTIONS: &str = "instructions:";
 pub const LABEL_BYTES: &str = "decoded bytes:";

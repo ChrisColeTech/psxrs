@@ -1,0 +1,85 @@
+//! The per-title static bring-up diff verb: census plus implemented-vs-missing import inventory.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use crate::constants::{out, words};
+
+/// The registry is built only to enumerate registrations; the direct-memory size is a run-time
+/// value read from a built package's process parameters, never observed by this verb, so the
+/// placeholder zero changes no registered entry.
+const DIFF_DIRECT_MEMORY: u64 = 0;
+
+pub fn run(source: &str) -> i32 {
+    let report = match loader::census(Path::new(source)) {
+        Ok(report) => report,
+        Err(error) => {
+            eprintln!("{}: {}", words::PROGRAM, error);
+            return out::EXIT_FAILED;
+        }
+    };
+    let mut registry = os::Registry::default();
+    if let Err(error) = os::register_startup(&mut registry, DIFF_DIRECT_MEMORY) {
+        eprintln!("{}: {}", words::PROGRAM, error);
+        return out::EXIT_FAILED;
+    }
+    println!("{} {}", words::LABEL_CONSOLE, report.console);
+    println!("{} {}", words::LABEL_TITLE_ID, report.title_id);
+    println!("{} {}", words::LABEL_TITLE, report.title);
+    println!("{} {}", words::LABEL_EXECUTABLES, report.executables.len());
+    println!("{} {}", words::LABEL_MODULES, report.module_count());
+    println!("{} {}", words::LABEL_IMPORTS, report.totals.imports);
+    println!(
+        "{} {}",
+        words::LABEL_UNRESOLVED_IMPORTS,
+        report.totals.unresolved_imports
+    );
+    println!(
+        "{} {}",
+        words::LABEL_UNKNOWN_LIBRARY_IDS,
+        report.unknown_library_ids
+    );
+    let implemented = registry.implemented();
+    println!("{} {}", words::LABEL_IMPLEMENTED, implemented.len());
+    println!("{} {}", words::LABEL_HOST_DATA, os::SYMBOLS.len());
+    let mut missing: Vec<&loader::model::MissingImport> = report
+        .missing
+        .iter()
+        .filter(|import| !registry.contains(&import.library, &import.nid))
+        .filter(|import| os::host_data_symbol(&import.library, &import.nid).is_none())
+        .collect();
+    missing.sort_by(|left, right| {
+        (left.library.as_str(), left.nid.as_str())
+            .cmp(&(right.library.as_str(), right.nid.as_str()))
+    });
+    missing.dedup_by(|left, right| left.library == right.library && left.nid == right.nid);
+    println!("{} {}", words::LABEL_MISSING_IMPORTS, missing.len());
+    let mut per_library = BTreeMap::<&str, usize>::new();
+    for import in &missing {
+        *per_library.entry(import.library.as_str()).or_default() += 1;
+    }
+    for (library, count) in per_library {
+        let registered = implemented
+            .iter()
+            .filter(|(module, _, _)| *module == library)
+            .count();
+        println!(
+            "{} {} {} {}",
+            words::LABEL_DIFF_LIBRARY,
+            library,
+            count,
+            registered
+        );
+    }
+    for import in &missing {
+        let name = os::ps4_name(&import.library, &import.nid).unwrap_or("-");
+        println!(
+            "{} {} {} {}",
+            words::LABEL_MISSING_NID,
+            import.library,
+            import.nid,
+            name
+        );
+    }
+    out::EXIT_OK
+}

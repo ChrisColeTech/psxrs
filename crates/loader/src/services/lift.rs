@@ -23,6 +23,7 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
         let analysis = cfg::analyze(&image, &file.bytes, &seeds)?;
         let mut demand_seeds = demand::roots(&module_hash);
         demand_seeds.extend(roots::legacy_init_roots(&image, &file.bytes));
+        demand_seeds.extend(roots::relocated_code_roots(&image));
         ownership.conservative_functions += analysis.functions.len() as u64;
         ownership.conservative_instructions += analysis.code_extents.len() as u64;
         let strong_seeds = roots::strong(&image);
@@ -73,7 +74,11 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
             .dynamic
             .imports(&file.path)
             .map_err(|reason| Error::new(&file.path, 0, "imports", reason))?;
+        let (image_base, flat) =
+            crate::formats::virtual_image::virtual_image(&file.path, &image, &file.bytes)?;
         modules.push(LiftModule {
+            image_base,
+            image: flat.into(),
             path: file.path,
             main: file.is_main,
             sha256: module_hash,

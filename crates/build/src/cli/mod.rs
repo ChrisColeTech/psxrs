@@ -1,5 +1,6 @@
 //! The verbs, their arguments and their exit codes (docs/03 is written fully at X10).
 
+mod bringup;
 mod build;
 mod census;
 mod info;
@@ -32,7 +33,7 @@ pub fn run(arguments: &[String]) -> i32 {
             }
             lift_run::run(&arguments[1])
         }
-        "info" | "list" | "show" | "census" => {
+        "info" | "list" | "show" | "census" | "bringup" => {
             if arguments.len() != 2 {
                 eprint!("{}", words::USAGE);
                 return out::EXIT_BAD_ARGUMENTS;
@@ -42,6 +43,7 @@ pub fn run(arguments: &[String]) -> i32 {
                 "list" => list::run(&arguments[1]),
                 "show" => show::run(&arguments[1]),
                 "census" => census::run(&arguments[1]),
+                "bringup" => bringup::run(&arguments[1]),
                 _ => refuse(verb),
             }
         }

@@ -25,6 +25,7 @@ pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
         | Mnemonic::Prefetchnta
         | Mnemonic::Prefetcht0
         | Mnemonic::Mfence
+        | Mnemonic::Lfence
         | Mnemonic::Clc
         | Mnemonic::Stc
         | Mnemonic::Cmc
@@ -34,6 +35,9 @@ pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
         | Mnemonic::Cqo
         | Mnemonic::Cwd
         | Mnemonic::Cwde
+        | Mnemonic::Cdqe
+        | Mnemonic::Lahf
+        | Mnemonic::Sahf
         | Mnemonic::Bswap
         | Mnemonic::Movbe
         | Mnemonic::Pushfq
@@ -53,6 +57,13 @@ pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
         | Mnemonic::Int3
         | Mnemonic::Ud0
         | Mnemonic::Ud2
+        | Mnemonic::Iretq
+        | Mnemonic::Iretd
+        | Mnemonic::Xlatb
+        | Mnemonic::Sldt
+        | Mnemonic::Str
+        | Mnemonic::Lldt
+        | Mnemonic::Getsec
         | Mnemonic::Retf => crate::lower_misc::lower(i),
         _ => return None,
     };

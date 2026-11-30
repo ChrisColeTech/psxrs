@@ -35,7 +35,7 @@ impl ImportTargets {
             .filter(|import| import.resolution != relinker::ImportResolution::BundledGuest)
             .filter(|import| import.symbol_kind != 2)
         {
-            let address = data.address(&import.nid).ok_or_else(|| {
+            let address = data.address(&import.library, &import.nid).ok_or_else(|| {
                 RuntimeError::new(
                     "host data import",
                     format!("{}:{}", import.library, import.nid),
@@ -66,34 +66,44 @@ impl ImportTargets {
     }
 }
 
+/// One writable host allocation per exported data symbol (os::host_data), the way shadPS4
+/// gives every LIB_OBJ its own object; `__progname`'s slot holds the name string's address.
 struct HostData {
-    canary: Box<u64>,
     _name: Box<[u8]>,
-    progname: Box<u64>,
-    need: Box<u32>,
-    stdout: Box<[u8]>,
+    storage: Vec<(Box<[u8]>, &'static os::HostDataSymbol)>,
 }
 
 impl HostData {
     fn new() -> Self {
         let name: Box<[u8]> = b"eboot.bin\0".to_vec().into_boxed_slice();
-        let progname = Box::new(name.as_ptr() as u64);
+        let storage = os::SYMBOLS
+            .iter()
+            .map(|symbol| (Self::allocation(symbol, name.as_ptr() as u64), symbol))
+            .collect();
         Self {
-            canary: Box::new(0x595e_9fbd_94fd_a766),
             _name: name,
-            progname,
-            need: Box::new(1),
-            stdout: vec![0; 0x100].into_boxed_slice(),
+            storage,
         }
     }
 
-    fn address(&self, nid: &str) -> Option<u64> {
-        match nid {
-            "f7uOxY9mM1U" => Some((&*self.canary as *const u64) as u64),
-            "djxxOmW6-aw" => Some((&*self.progname as *const u64) as u64),
-            "ZT4ODD2Ts9o" => Some((&*self.need as *const u32) as u64),
-            "2sWzhYqFH4E" => Some(self.stdout.as_ptr() as u64),
-            _ => None,
+    fn allocation(symbol: &os::HostDataSymbol, name_address: u64) -> Box<[u8]> {
+        let mut bytes = vec![0u8; symbol.size as usize].into_boxed_slice();
+        match symbol.init {
+            os::HostDataInit::Bytes(values) => {
+                bytes.copy_from_slice(values);
+            }
+            os::HostDataInit::PrognamePointer => {
+                bytes[..8].copy_from_slice(&name_address.to_le_bytes());
+            }
+            os::HostDataInit::Identity => {}
         }
+        bytes
+    }
+
+    fn address(&self, library: &str, nid: &str) -> Option<u64> {
+        self.storage
+            .iter()
+            .find(|(_, symbol)| symbol.library == library && symbol.nid == nid)
+            .map(|(bytes, _)| bytes.as_ptr() as u64)
     }
 }

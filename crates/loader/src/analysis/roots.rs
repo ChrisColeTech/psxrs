@@ -53,6 +53,28 @@ fn add_relocations(image: &ElfImage, data: &[u8], roots: &mut BTreeSet<u64>) {
     }
 }
 
+/// Demand roots from relocations whose resolved target is executable guest code: the start
+/// walkers call through data-resident function-pointer arrays (init/fini arrays and their
+/// legacy lea-based forms) whose entries are exactly these relocations.
+pub fn relocated_code_roots(image: &ElfImage) -> Vec<u64> {
+    let mut roots = BTreeSet::new();
+    for relocation in &image.dynamic.relocations {
+        let symbol = image
+            .dynamic
+            .symbols
+            .get(relocation.symbol as usize)
+            .filter(|symbol| symbol.section != SHN_UNDEF)
+            .map_or(0, |symbol| symbol.value);
+        if let Some(target) = symbol
+            .checked_add_signed(relocation.addend.unwrap_or(0))
+            .filter(|target| image.executable_segment(*target).is_some())
+        {
+            roots.insert(target);
+        }
+    }
+    roots.into_iter().collect()
+}
+
 pub fn legacy_init_roots(image: &ElfImage, data: &[u8]) -> Vec<u64> {
     let Some(init) = image.dynamic.init_roots.first().copied() else {
         return Vec::new();

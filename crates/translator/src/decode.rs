@@ -8,9 +8,20 @@ pub struct DecodedFunction {
     pub start: u64,
     pub end: u64,
     pub bytes: Vec<u8>,
+    /// The module's virtual image from `image_base`, shared by all its functions: jump tables
+    /// are read from it.
     pub image_base: u64,
-    pub image: Vec<u8>,
+    pub image: std::sync::Arc<[u8]>,
     pub instructions: Vec<Instruction>,
+}
+
+impl DecodedFunction {
+    /// Attaches the module's virtual image (starting at the relocated `image_base`).
+    pub fn with_image(mut self, image_base: u64, image: std::sync::Arc<[u8]>) -> Self {
+        self.image_base = image_base;
+        self.image = image;
+        self
+    }
 }
 
 pub fn decode_function(
@@ -93,7 +104,7 @@ pub fn decode_function_in_image(
         end,
         bytes: bytes.to_vec(),
         image_base,
-        image: image.to_vec(),
+        image: image.into(),
         instructions,
     })
 }
@@ -134,7 +145,7 @@ pub fn decode_instruction_extents(
         end,
         bytes,
         image_base: 0,
-        image: Vec::new(),
+        image: std::sync::Arc::from(Vec::new()),
         instructions,
     })
 }

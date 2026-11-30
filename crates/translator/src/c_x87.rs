@@ -43,9 +43,15 @@ static inline void lx_x87_compare(Cpu*c,long double a,long double b,int flags,in
   if(pop)lx_x87_pop(c);}
 static inline void lx_emms(Cpu*c){c->x87.tag=0xffff;c->x87.mmx_active=0;}
 static inline void lx_x87_env(Cpu*c,uint64_t a,int load){uint8_t q[28]={0};if(!lx_range(c,a,28))return;
-  if(load){memcpy(q,(void*)(uintptr_t)(c->memory_base+a),28);memcpy(&c->x87.control,q,2);memcpy(&c->x87.status,q+4,2);
-    memcpy(&c->x87.tag,q+8,2);}else{memcpy(q,&c->x87.control,2);memcpy(q+4,&c->x87.status,2);memcpy(q+8,&c->x87.tag,2);
-    memcpy((void*)(uintptr_t)(c->memory_base+a),q,28);}}
+ if(load){memcpy(q,(void*)(uintptr_t)(c->memory_base+a),28);memcpy(&c->x87.control,q,2);memcpy(&c->x87.status,q+4,2);
+  memcpy(&c->x87.tag,q+8,2);}else{memcpy(q,&c->x87.control,2);memcpy(q+4,&c->x87.status,2);memcpy(q+8,&c->x87.tag,2);
+  memcpy((void*)(uintptr_t)(c->memory_base+a),q,28);}}
+static inline void lx_x87_state(Cpu*c,uint64_t a,int load){uint8_t q[108]={0};if(!lx_range(c,a,108))return;
+ if(load){memcpy(q,(void*)(uintptr_t)(c->memory_base+a),108);memcpy(&c->x87.control,q,2);
+  memcpy(&c->x87.status,q+4,2);memcpy(&c->x87.tag,q+8,2);for(int i=0;i<8;i++)memcpy(&c->x87.registers[i],q+28+i*10,10);}
+ else{memcpy(q,&c->x87.control,2);memcpy(q+4,&c->x87.status,2);memcpy(q+8,&c->x87.tag,2);
+  for(int i=0;i<8;i++)memcpy(q+28+i*10,&c->x87.registers[i],10);
+  memcpy((void*)(uintptr_t)(c->memory_base+a),q,108);c->x87.status=0;c->x87.tag=0xffff;}}
 static inline void lx_fxstate(Cpu*c,uint64_t a,int load){uint8_t q[512]={0};if(!lx_range(c,a,512))return;
   if(load){memcpy(q,(void*)(uintptr_t)(c->memory_base+a),512);memcpy(&c->x87.control,q,2);memcpy(&c->x87.status,q+2,2);
     uint8_t abr=q[4];c->x87.tag=0;for(int i=0;i<8;i++)if(!(abr&(1u<<i)))c->x87.tag|=(uint16_t)(3u<<(i*2));

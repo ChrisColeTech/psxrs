@@ -1,0 +1,21 @@
+W-BRINGUP milestone 1 - 2026-11-30, branch wave-bringup
+host: Core Ultra 9 285K, 128 GB; builds through W-BP's scheduler (24 jobs, Below Normal) inside a
+scratch job-object harness (40 GB commit cap, watchdog <6 GB available)
+
+source: P:\Games\PS4\DUMPS\Senran Kagura Estival Versus [CUSA03235]\CUSA03235 (folder dump)
+build:  psxrs-build build <source> --backend lift --outdir target\bringup-lift-estival
+run:    PSXRS_X5_CONTINUE=1 psxrs-build lift-run target\bringup-lift-estival
+
+G13 on the real build (clean cache):
+  strong 28255 functions / 1613420 instructions; demand 17272 functions / 125749 instructions
+  C 215.6 MB in 73 chunks, largest 3.18 MB (before G13: 983 MB in 712 chunks, largest 14.6 MB)
+  wall 200 s, clang CPU 1972 s, peak job 4.9 GB, max 24 compilers, probe 0.75 ms mean late
+  (before: two builds of the same seeding stopped unfinished after 20 and 31 minutes)
+
+run 1 (after merge, before the jump-table fix):
+  demand target=14200fd99 source=14200fa92 kind=3 -> lift-image exit 1
+run 2 (jump tables read from the module image): build stopped fail-fast after 60 s on duplicate
+  switch cases (clang error), fixed by one case per distinct target
+run 3: build 188 s (11 hits, 63 misses), output 165208576 B, sha256 9d82c4c0...dd46bc
+  psxrs-build: lift guest stopped at Unimplemented libkernel:m5-2bsNfv7s (scePthreadCondattrInit)
+gate: fmt --check, workspace clippy -D warnings, cargo test (284 passed), release build

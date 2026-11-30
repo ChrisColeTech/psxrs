@@ -1,5 +1,6 @@
 use std::fmt::Write;
 
+use super::model::LiftError;
 use relinker::{ImportResolution, NativeManifest};
 use translator::DecodedFunction;
 const HOST_BASE: u64 = 0x7fff_0000_0000_0000;
@@ -28,15 +29,22 @@ pub fn function_table(functions: &[DecodedFunction], manifest: &NativeManifest) 
     out.push_str("default:lx_dynamic_dispatch(c);return;}}\n");
     out
 }
-pub fn source(manifest: &NativeManifest, entry: u64) -> String {
+pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError> {
     let hosts = host_imports(manifest);
     let mut out = String::from(super::runner_c::HEADER);
+    let _ = writeln!(
+        out,
+        "#define LX_DATA_SIZE {:#x}ull\n#define LX_DATA_NAME {:#x}ull",
+        super::runner_c::LX_DATA_SIZE,
+        super::runner_c::LX_DATA_NAME
+    );
     out.push_str(super::runner_image_c::IMAGE);
     out.push_str(super::runner_transport_c::TRANSPORT);
     write_modules(&mut out, manifest);
     write_tls(&mut out, manifest);
     write_imports(&mut out, manifest, &hosts);
     write_hosts(&mut out, &hosts);
+    super::runner_data_c::write_host_data(&mut out)?;
     let boundary = manifest.runtime.boundary.as_ref();
     let address = boundary.map_or(0, |value| value.address);
     let callsite = boundary.map_or(0, |value| value.callsite);
@@ -69,7 +77,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> String {
          VirtualFree(guest_base,0,MEM_RELEASE);return c.boundary_address?(c.boundary_hit?0:1):(c.halted?1:0);}}",
         stack = manifest.runtime.main_stack_size
     );
-    out
+    Ok(out)
 }
 fn write_modules(out: &mut String, manifest: &NativeManifest) {
     out.push_str("static const char*modules[]={");
@@ -135,6 +143,7 @@ fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
     }
     out.push_str("{0}};\n");
 }
+
 fn host_imports(manifest: &NativeManifest) -> Vec<(&str, &str)> {
     let mut values: Vec<_> = manifest
         .imports

@@ -7,7 +7,7 @@ use crate::operand::width;
 pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
     let code = match i.mnemonic() {
         Mnemonic::Nop | Mnemonic::Pause | Mnemonic::Prefetchnta | Mnemonic::Prefetcht0 => String::new(),
-        Mnemonic::Mfence => "__atomic_thread_fence(__ATOMIC_SEQ_CST);".to_owned(),
+        Mnemonic::Mfence | Mnemonic::Lfence => "__atomic_thread_fence(__ATOMIC_SEQ_CST);".to_owned(),
         Mnemonic::Clc => flag("&~LX_CF"),
         Mnemonic::Stc => flag("|LX_CF"),
         Mnemonic::Cmc => flag("^LX_CF"),
@@ -17,6 +17,11 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         Mnemonic::Cqo => "r2=(r0>>63)?UINT64_MAX:0;".to_owned(),
         Mnemonic::Cwd => "r2=(r2&~0xffffull)|((r0&0x8000)?0xffff:0);".to_owned(),
         Mnemonic::Cwde => "r0=(uint32_t)(int32_t)(int16_t)r0;".to_owned(),
+        Mnemonic::Cdqe => "r0=(uint64_t)(int64_t)(int32_t)(uint32_t)r0;".to_owned(),
+        Mnemonic::Lahf => "{uint64_t q=lx_materialize(&F);r0=(r0&~0xff00ull)|(((q&0xd5)|2)<<8);}".to_owned(),
+        Mnemonic::Sahf => "F.old=(lx_materialize(&F)&~0xd5ull)|((r0>>8)&0xd5);F.defined=0;".to_owned(),
+        Mnemonic::Xlatb => "r0=(r0&~0xffull)|lx_load(c,r3+(r0&0xff),1);".to_owned(),
+        Mnemonic::Sldt | Mnemonic::Str => store_zero(i)?,
         Mnemonic::Bswap => swap(i)?,
         Mnemonic::Movbe => movbe(i)?,
         Mnemonic::Pushfq => "r4-=8;lx_store(c,r4,8,lx_materialize(&F));".to_owned(),
@@ -46,6 +51,12 @@ pub fn segment_trap(i: &Instruction) -> Result<Lowered, TranslateError> {
 
 fn flag(operation: &str) -> String {
     format!("F.old=lx_materialize(&F){operation};F.defined=0;")
+}
+
+/// SLDT and STR in a 64-bit process store a 16-bit selector; the host runs one flat user
+/// selector set, so the stored selector is zero.
+fn store_zero(i: &Instruction) -> Result<String, TranslateError> {
+    write(i, 0, "0", 16)
 }
 
 fn swap(i: &Instruction) -> Result<String, TranslateError> {
