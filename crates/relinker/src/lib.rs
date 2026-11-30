@@ -37,6 +37,7 @@ pub use manifest::{
 };
 pub use model::{PatchAction, PatchClass, PatchError, PatchRecord};
 pub use package_fixture::build_trace_fixture;
+pub use package_image::build_lift;
 pub use package_image::{NativePackage, OutputFile, build};
 pub use red_zone::{RedZoneAdjustment, RedZoneError, RedZonePlan, plan_red_zone};
 pub use services::publish;

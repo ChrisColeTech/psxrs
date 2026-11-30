@@ -16,7 +16,7 @@ pub fn direct_call(
     };
     let resume = resume_check(owner, resumable);
     format!(
-        "r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}{invoke};{resume}{}",
+        "r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}{invoke};if(c->halted)return;{resume}{}",
         sync_state(target),
         reload_volatile()
     )
@@ -43,7 +43,7 @@ pub fn indirect_call(value: String, ip: u64, next_ip: u64, owner: u64, resumable
     let resume = resume_check(owner, resumable);
     format!(
         "{{uint64_t t={value};r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}\
-         c->rip=t;lx_dispatch(c);{resume}{}}}",
+         c->rip=t;lx_dispatch(c);if(c->halted)return;{resume}{}}}",
         sync_state(ip),
         reload_volatile()
     )

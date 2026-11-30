@@ -44,6 +44,11 @@ pub struct Cpu {
     pub signal_mask: u64,
     pub unwind_status: u32,
     pub control_reserved: u32,
+    pub fs_base: u64,
+    pub boundary_address: u64,
+    pub boundary_callsite: u64,
+    pub boundary_hit: u32,
+    pub runtime_reserved: u32,
 }
 
 impl Default for Cpu {
@@ -69,6 +74,11 @@ impl Default for Cpu {
             signal_mask: 0,
             unwind_status: 0,
             control_reserved: 0,
+            fs_base: 0,
+            boundary_address: 0,
+            boundary_callsite: 0,
+            boundary_hit: 0,
+            runtime_reserved: 0,
         }
     }
 }

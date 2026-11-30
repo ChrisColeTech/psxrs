@@ -78,6 +78,9 @@ pub fn immediate(instruction: &Instruction, operand: u32) -> Option<u64> {
 
 pub fn effective_address(instruction: &Instruction) -> Result<String, TranslateError> {
     let mut terms = Vec::new();
+    if instruction.memory_segment() == Register::FS {
+        terms.push("c->fs_base".to_owned());
+    }
     if instruction.is_ip_rel_memory_operand() {
         terms.push(format!("0x{:x}ull", instruction.ip_rel_memory_address()));
     } else if instruction.memory_base() != Register::None {

@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use loader::LiftProgram;
-use translator::{EmitOptions, emit_chunks, emit_function_declarations, emit_function_table};
+use translator::{EmitOptions, emit_chunks, emit_function_declarations};
 
 use super::model::LiftError;
 use super::translate::Translation;
@@ -14,7 +13,7 @@ pub struct Generated {
 
 pub fn write(
     root: &Path,
-    program: &LiftProgram,
+    native: &relinker::NativePackage,
     translation: &Translation,
 ) -> Result<Generated, LiftError> {
     let generated = root.join("generated");
@@ -23,24 +22,42 @@ pub fn write(
     header.push_str(&emit_function_declarations(&translation.functions));
     std::fs::write(root.join("psxrs_cpu.h"), header.as_bytes())?;
     let options = EmitOptions {
-        functions_per_chunk: 128,
+        functions_per_chunk: 64,
         resumable_functions: translation.resumable.clone(),
         declarations_per_chunk: false,
     };
     let chunks = emit_chunks(&translation.functions, &options)
         .map_err(|error| LiftError(error.to_string()))?;
     let mut sources = Vec::with_capacity(chunks.len() + 1);
+    let boundary = native
+        .manifest
+        .runtime
+        .boundary
+        .as_ref()
+        .map(|value| value.address);
     for chunk in &chunks {
         let path = generated.join(format!("chunk_{:05}.c", chunk.number));
-        std::fs::write(&path, chunk.c.as_bytes())?;
+        let mut source = chunk.c.clone();
+        if let Some(address) = boundary.filter(|address| chunk.functions.contains(address)) {
+            let function = format!("void f_{address:x}(Cpu *c) {{");
+            let stop = format!(
+                "{function}if(c->boundary_address==0x{address:x}ull){{c->boundary_hit=1;c->halted=2;return;}}"
+            );
+            source = source.replacen(&function, &stop, 1);
+        }
+        std::fs::write(&path, source.as_bytes())?;
         sources.push(path);
     }
     let table = generated.join("functions.c");
-    std::fs::write(&table, emit_function_table(&translation.functions))?;
+    std::fs::write(
+        &table,
+        super::runner::function_table(&translation.functions, &native.manifest),
+    )?;
     sources.push(table);
+    write_modules(root, native)?;
     std::fs::write(
         root.join("runner.c"),
-        runner(program, translation.entry).as_bytes(),
+        super::runner::source(&native.manifest, translation.entry).as_bytes(),
     )?;
     Ok(Generated {
         sources,
@@ -49,21 +66,17 @@ pub fn write(
     })
 }
 
-fn runner(program: &LiftProgram, entry: u64) -> String {
-    let unresolved = program
-        .modules
+fn write_modules(root: &Path, native: &relinker::NativePackage) -> Result<(), LiftError> {
+    for file in native
+        .files
         .iter()
-        .flat_map(|module| &module.imports)
-        .next()
-        .map(|import| format!("{}:{}", import.library, import.nid))
-        .unwrap_or_else(|| "none".to_owned());
-    format!(
-        "#include \"psxrs_cpu.h\"\n#include <stdio.h>\n#include <stdlib.h>\n\
-         int main(void){{const uint64_t n=268435456;uint8_t*m=calloc(1,n);if(!m)return 2;\
-         Cpu c={{0}};c.memory_base=(uint64_t)(uintptr_t)m;c.memory_size=n;c.stack_base=n-0x100000;\
-         c.stack_size=0x100000;c.gpr[4]=n-16;c.rip=0x{entry:x}ull;c.mxcsr=0x1f80;\
-         lx_dispatch(&c);if(c.halted){{fprintf(stderr,\"unresolved HLE import {unresolved}; \
-         rip=0x%llx class=%u\\n\",(unsigned long long)c.unsupported_address,c.unsupported_class);\
-         free(m);return 1;}}free(m);return 0;}}\n"
-    )
+        .filter(|file| file.name.starts_with("modules/"))
+    {
+        let path = root.join(&file.name);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(path, &file.bytes)?;
+    }
+    Ok(())
 }

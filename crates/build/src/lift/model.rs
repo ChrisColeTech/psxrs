@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::fmt::{Display, Formatter};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Unsupported {
     pub module: String,
     pub rip: u64,
@@ -11,10 +11,10 @@ pub struct Unsupported {
     pub count: u64,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Manifest {
     pub schema: u32,
-    pub backend: &'static str,
+    pub backend: String,
     pub title_id: String,
     pub functions: u64,
     pub instructions: u64,
@@ -30,6 +30,9 @@ pub struct Manifest {
     pub objects: u64,
     pub modules: Vec<ModuleManifest>,
     pub imports: Vec<ImportManifest>,
+    pub exports: Vec<relinker::ExportManifest>,
+    pub runtime: relinker::RuntimeHooks,
+    pub runtime_modules: Vec<relinker::ModuleManifest>,
     pub unsupported: Vec<Unsupported>,
     pub cache_hits: u64,
     pub cache_misses: u64,
@@ -39,23 +42,26 @@ pub struct Manifest {
     pub elapsed_ms: BTreeMap<String, u128>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ExclusionManifest {
-    pub reason: &'static str,
+    pub reason: String,
     pub functions: u64,
     pub instructions: u64,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ImportManifest {
     pub requester: String,
     pub slot: u64,
     pub nid: String,
     pub library: String,
     pub module: String,
+    pub resolution: relinker::ImportResolution,
+    pub provider: Option<String>,
+    pub symbol_kind: u8,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ModuleManifest {
     pub path: String,
     pub functions: u64,

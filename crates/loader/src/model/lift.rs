@@ -23,6 +23,7 @@ pub struct LiftModule {
     pub sha256: String,
     pub entry: u64,
     pub functions: Vec<LiftFunction>,
+    pub dynamic_functions: Vec<LiftFunction>,
     pub imports: Vec<ImportRecord>,
 }
 

@@ -20,6 +20,14 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
         let image = parse(&file.path, &file.bytes)?;
         let seeds = roots::discover(&image, &file.bytes);
         let analysis = cfg::analyze(&image, &file.bytes, &seeds)?;
+        let mut runtime_seeds = seeds.clone();
+        runtime_seeds.extend(roots::aligned_code_pointers(&image, &file.bytes));
+        runtime_seeds.extend(roots::referenced_code(
+            &image,
+            &file.bytes,
+            &analysis.code_extents,
+        ));
+        let runtime_analysis = cfg::analyze(&image, &file.bytes, &runtime_seeds)?;
         ownership.conservative_functions += analysis.functions.len() as u64;
         ownership.conservative_instructions += analysis.code_extents.len() as u64;
         let strong_seeds = roots::strong(&image);
@@ -47,6 +55,22 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
             &strong.code_extents,
             &function_bounds,
         )?;
+        let dynamic_roots: BTreeSet<_> = runtime_analysis
+            .functions
+            .difference(&strong.functions)
+            .copied()
+            .collect();
+        let dynamic_bounds = bounds::function_bounds(&image, &runtime_analysis.functions);
+        let dynamic_functions = assemble(
+            &image,
+            &file.bytes,
+            &runtime_analysis.functions,
+            &runtime_analysis.code_extents,
+            &dynamic_bounds,
+        )?
+        .into_iter()
+        .filter(|function| dynamic_roots.contains(&function.start))
+        .collect();
         let accepted: BTreeSet<u64> = functions
             .iter()
             .flat_map(|function| &function.instructions)
@@ -80,6 +104,7 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
                     function
                 })
                 .collect(),
+            dynamic_functions,
             imports,
         });
     }

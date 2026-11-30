@@ -20,6 +20,14 @@ pub struct NativePackage {
 }
 
 pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
+    build_package(input, true)
+}
+
+pub fn build_lift(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
+    build_package(input, false)
+}
+
+fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePackage, RelinkError> {
     if input.modules.is_empty() {
         return Err(RelinkError::new("source", 0, "executables", "none present"));
     }
@@ -38,7 +46,9 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
             tls.offset_from_tcb = -(tls_bytes as i64);
         }
         relocation::apply(module, &mut output)?;
-        patches.extend(rewrite::apply(module, &mut output)?);
+        if native_rewrites {
+            patches.extend(rewrite::apply(module, &mut output)?);
+        }
         next = layout::end(&output)?;
         outputs.push(output);
     }

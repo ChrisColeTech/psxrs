@@ -12,13 +12,23 @@ pub struct Translation {
     pub unsupported: Vec<Unsupported>,
 }
 
-pub fn translate(program: &LiftProgram) -> Result<Translation, LiftError> {
+pub fn translate(
+    program: &LiftProgram,
+    modules: &[relinker::ModuleManifest],
+) -> Result<Translation, LiftError> {
     let mut functions = Vec::new();
     let mut resumable = BTreeSet::new();
     let mut failures = BTreeMap::<(String, String), (u64, u64)>::new();
     let mut entry = None;
-    for (module_index, module) in program.modules.iter().enumerate() {
-        let bias = module_bias(module_index)?;
+    for module in &program.modules {
+        let runtime = modules
+            .iter()
+            .find(|runtime| runtime.path == module.path)
+            .ok_or_else(|| LiftError(format!("{}: runtime module is missing", module.path)))?;
+        let bias = runtime
+            .selected_base
+            .checked_sub(runtime.original_base)
+            .ok_or_else(|| LiftError(format!("{}: negative runtime load bias", module.path)))?;
         if module.main {
             entry = module.entry.checked_add(bias);
         }
@@ -40,6 +50,32 @@ pub fn translate(program: &LiftProgram) -> Result<Translation, LiftError> {
             }
             record_support(&module.path, bias, &decoded, &mut failures);
             functions.push(decoded);
+        }
+        for function in &module.dynamic_functions {
+            let extents: Vec<_> = function
+                .instructions
+                .iter()
+                .map(|instruction| (instruction.address, instruction.bytes.clone()))
+                .collect();
+            let Ok(decoded) = translator::decode_instruction_extents(
+                format!("{}:{:#x}:dynamic", module.path, function.start),
+                function.start,
+                &extents,
+                bias,
+            ) else {
+                continue;
+            };
+            if !decoded.instructions.is_empty()
+                && decoded.instructions.len() <= 1_024
+                && decoded.instructions.iter().all(|instruction| {
+                    !matches!(
+                        translator::instruction_support(instruction),
+                        InstructionSupport::Invalid(_)
+                    )
+                })
+            {
+                functions.push(decoded);
+            }
         }
     }
     functions.sort_by_key(|function| function.start);
@@ -78,11 +114,4 @@ fn record_support(
             .or_insert((rip, 0));
         value.1 += 1;
     }
-}
-
-fn module_bias(index: usize) -> Result<u64, LiftError> {
-    u64::try_from(index)
-        .ok()
-        .and_then(|value| value.checked_mul(1 << 48))
-        .ok_or_else(|| LiftError("module address space overflows".to_owned()))
 }
