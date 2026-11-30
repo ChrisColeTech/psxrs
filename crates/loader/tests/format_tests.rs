@@ -112,6 +112,7 @@ fn symbol_identity_preserves_unknown_ids_and_names_malformed_shapes() {
         ..DynamicInfo::default()
     };
     let symbol = Symbol {
+        binding: 1,
         name: "NID#B#Z".to_owned(),
         value: 0,
         size: 0,
@@ -123,6 +124,7 @@ fn symbol_identity_preserves_unknown_ids_and_names_malformed_shapes() {
     assert_eq!(identity.module, "unknown-module-id:Z");
 
     let malformed = Symbol {
+        binding: 1,
         name: "NID#B".to_owned(),
         ..symbol
     };

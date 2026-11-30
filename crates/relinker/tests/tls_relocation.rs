@@ -16,6 +16,7 @@ fn standard_tls_module_id_relocation_is_applied_offline() {
         alignment: 8,
     });
     library.image.dynamic.symbols.push(Symbol {
+        binding: 1,
         name: String::new(),
         value: 0,
         size: 0,
@@ -46,14 +47,15 @@ fn standard_tls_module_id_relocation_is_applied_offline() {
         .iter()
         .find(|file| file.name == "modules/0001.image")
         .expect("PRX output");
-    assert_eq!(&module.bytes[48..56], &2u64.to_le_bytes());
-    assert_eq!(&module.bytes[56..64], &(-8i64 as u64).to_le_bytes());
+    assert_eq!(&module.bytes[60..68], &2u64.to_le_bytes());
+    assert_eq!(&module.bytes[68..76], &(-8i64 as u64).to_le_bytes());
 }
 
 #[test]
 fn fixed_main_relative_relocation_uses_zero_load_bias() {
     let mut main = module("eboot.bin", true, ET_SCE_EXEC, vec![0x90; 8]);
     main.image.dynamic.symbols.push(Symbol {
+        binding: 1,
         name: String::new(),
         value: 0,
         size: 0,
@@ -78,7 +80,7 @@ fn fixed_main_relative_relocation_uses_zero_load_bias() {
         .iter()
         .find(|file| file.name == "modules/0000.image")
         .expect("main output");
-    assert_eq!(&module.bytes[48..56], &0x1234u64.to_le_bytes());
+    assert_eq!(&module.bytes[60..68], &0x1234u64.to_le_bytes());
 }
 
 #[test]

@@ -1,5 +1,6 @@
 use crate::layout::LaidOutModule;
 use crate::{ModuleInput, RelinkError};
+use std::collections::BTreeMap;
 
 const R_X86_64_64: u32 = 1;
 const R_X86_64_PC32: u32 = 2;
@@ -12,7 +13,11 @@ const R_X86_64_DTPMOD64: u32 = 16;
 const R_X86_64_DTPOFF64: u32 = 17;
 const R_X86_64_TPOFF64: u32 = 18;
 
-pub fn apply(input: &ModuleInput, output: &mut LaidOutModule) -> Result<usize, RelinkError> {
+pub fn apply(
+    input: &ModuleInput,
+    output: &mut LaidOutModule,
+    plain_exports: &BTreeMap<String, u64>,
+) -> Result<usize, RelinkError> {
     let delta = output.base - output.original_base;
     for relocation in &input.image.dynamic.relocations {
         let width = match relocation.kind {
@@ -48,7 +53,7 @@ pub fn apply(input: &ModuleInput, output: &mut LaidOutModule) -> Result<usize, R
                 .offset_from_tcb as i128
                 + tls_symbol_offset(input, output, relocation.symbol)?
         } else {
-            resolve_symbol(input, relocation.symbol, delta)? as i128
+            resolve_symbol(input, relocation.symbol, delta, plain_exports)? as i128
         };
         let value = if relocation.kind == R_X86_64_PC32 {
             symbol + addend - place as i128
@@ -56,11 +61,10 @@ pub fn apply(input: &ModuleInput, output: &mut LaidOutModule) -> Result<usize, R
             symbol + addend
         };
         let (_, bytes) = target(output, relocation.offset, width)?;
-        write(input, relocation.offset, relocation.kind, bytes, value)?;
+        crate::relocation_value::write(input, relocation.offset, relocation.kind, bytes, value)?;
     }
     Ok(input.image.dynamic.relocations.len())
 }
-
 fn read_target(
     output: &LaidOutModule,
     address: u64,
@@ -71,7 +75,10 @@ fn read_target(
             continue;
         };
         if let Some(bytes) = segment.bytes.get(offset as usize..offset as usize + width) {
-            return Ok((segment.mapped_address + offset, read(bytes)));
+            return Ok((
+                segment.mapped_address + offset,
+                crate::relocation_value::read(bytes),
+            ));
         }
     }
     Err(RelinkError::new(
@@ -91,7 +98,7 @@ fn tls_symbol_offset(
         .tls
         .as_ref()
         .ok_or_else(|| tls_error(input, index as u64))?;
-    let symbol = resolve_symbol(input, index, 0)?;
+    let symbol = resolve_symbol(input, index, 0, &BTreeMap::new())?;
     symbol
         .checked_sub(tls.image - (output.base - output.original_base))
         .map(i128::from)
@@ -116,10 +123,11 @@ fn target(
         let Some(offset) = address.checked_sub(segment.guest_address) else {
             continue;
         };
-        if let Some(bytes) = segment
-            .bytes
-            .get_mut(offset as usize..offset as usize + width)
-        {
+        let start = offset as usize;
+        let end = start + width;
+        if end <= segment.bytes.len() {
+            segment.patch_ranges.push((start, end));
+            let bytes = &mut segment.bytes[start..end];
             return Ok((segment.mapped_address + offset, bytes));
         }
     }
@@ -131,7 +139,12 @@ fn target(
     ))
 }
 
-fn resolve_symbol(input: &ModuleInput, index: u32, delta: u64) -> Result<u64, RelinkError> {
+fn resolve_symbol(
+    input: &ModuleInput,
+    index: u32,
+    delta: u64,
+    plain_exports: &BTreeMap<String, u64>,
+) -> Result<u64, RelinkError> {
     let symbol = input
         .image
         .dynamic
@@ -146,7 +159,17 @@ fn resolve_symbol(input: &ModuleInput, index: u32, delta: u64) -> Result<u64, Re
             )
         })?;
     if symbol.section == loader::constants::SHN_UNDEF {
-        return Ok(0);
+        if symbol.name.contains('#') || symbol.binding == 2 {
+            return Ok(0);
+        }
+        return plain_exports.get(&symbol.name).copied().ok_or_else(|| {
+            RelinkError::new(
+                &input.path,
+                index as u64,
+                "relocation symbol",
+                format!("unresolved plain symbol {}", symbol.name),
+            )
+        });
     }
     symbol.value.checked_add(delta).ok_or_else(|| {
         RelinkError::new(
@@ -156,35 +179,4 @@ fn resolve_symbol(input: &ModuleInput, index: u32, delta: u64) -> Result<u64, Re
             "address overflow",
         )
     })
-}
-
-fn read(bytes: &[u8]) -> u64 {
-    let mut value = [0u8; 8];
-    value[..bytes.len()].copy_from_slice(bytes);
-    u64::from_le_bytes(value)
-}
-
-fn write(
-    input: &ModuleInput,
-    offset: u64,
-    kind: u32,
-    bytes: &mut [u8],
-    value: i128,
-) -> Result<(), RelinkError> {
-    let valid = match kind {
-        R_X86_64_PC32 | R_X86_64_32S => i32::try_from(value).is_ok(),
-        R_X86_64_32 => u32::try_from(value).is_ok(),
-        R_X86_64_TPOFF64 => i64::try_from(value).is_ok(),
-        _ => u64::try_from(value).is_ok(),
-    };
-    if !valid {
-        return Err(RelinkError::new(
-            &input.path,
-            offset,
-            "relocation value",
-            "does not fit destination field",
-        ));
-    }
-    bytes.copy_from_slice(&(value as u64).to_le_bytes()[..bytes.len()]);
-    Ok(())
 }

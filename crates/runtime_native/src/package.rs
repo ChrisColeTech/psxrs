@@ -22,6 +22,7 @@ pub(crate) struct ThreadLocal {
     pub bytes: Vec<u8>,
     pub tcb_offset: usize,
     pub dtv: Vec<u64>,
+    pub dtv_present: Vec<bool>,
 }
 
 pub fn load_package(files: &PackageFiles) -> Result<LoadedPackage, RuntimeError> {

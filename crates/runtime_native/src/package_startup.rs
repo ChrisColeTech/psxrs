@@ -21,6 +21,7 @@ pub(crate) fn thread_local(package: &LoadedPackage) -> Result<ThreadLocal, Runti
         .max()
         .unwrap_or(0);
     let mut dtv = vec![0; max_id as usize + 1];
+    let mut dtv_present = vec![false; max_id as usize + 1];
     for tls in package
         .manifest
         .modules
@@ -34,11 +35,13 @@ pub(crate) fn thread_local(package: &LoadedPackage) -> Result<ThreadLocal, Runti
         let image = read_guest(package, tls.image, file_size)?;
         bytes[start..start + file_size].copy_from_slice(image);
         dtv[tls.module_id as usize] = start as u64;
+        dtv_present[tls.module_id as usize] = true;
     }
     Ok(ThreadLocal {
         bytes,
         tcb_offset,
         dtv,
+        dtv_present,
     })
 }
 

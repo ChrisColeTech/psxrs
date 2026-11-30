@@ -25,10 +25,11 @@ static uint64_t host_data(const char*n){static int ready;if(!ready){if(!commit_g
 static int map_range(uint64_t a,uint64_t n){uint64_t p=a&~0xfffull,e=(a+n+0xfff)&~0xfffull;
  return!commit_guest(p,e-p,PAGE_EXECUTE_READWRITE);}
 static int load_one(const char*path){FILE*f=fopen(path,"rb");if(!f){fprintf(stderr,"open %s\n",path);return 1;}unsigned char h[28];
- if(fread(h,1,28,f)!=28||memcmp(h,"PSXNAT1",7)){fprintf(stderr,"header %s\n",path);fclose(f);return 1;}uint32_t count=*(uint32_t*)(h+24);
- for(uint32_t i=0;i<count;i++){unsigned char s[20];if(fread(s,1,20,f)!=20){fprintf(stderr,"segment header %s\n",path);return 1;}
-  uint64_t a=*(uint64_t*)s,n=*(uint64_t*)(s+8);if(map_range(a,n)){fprintf(stderr,"map %s %llx %llx\n",path,(unsigned long long)a,(unsigned long long)n);return 1;}
-  if(fread(guest_base+a,1,(size_t)n,f)!=(size_t)n){fprintf(stderr,"segment data %s\n",path);return 1;}}fclose(f);return 0;}
+ if(fread(h,1,28,f)!=28||memcmp(h,"PSXNAT3",7)){fprintf(stderr,"header %s\n",path);fclose(f);return 1;}uint32_t count=*(uint32_t*)(h+24);
+ for(uint32_t i=0;i<count;i++){unsigned char s[32];if(fread(s,1,32,f)!=32){fprintf(stderr,"segment header %s\n",path);return 1;}
+  uint64_t a=*(uint64_t*)s,n=*(uint64_t*)(s+8),z=*(uint64_t*)(s+16);uint32_t r=*(uint32_t*)(s+28);if(z>n||map_range(a,n)){fprintf(stderr,"map %s %llx %llx\n",path,(unsigned long long)a,(unsigned long long)n);return 1;}
+  unsigned char*b=malloc((size_t)n);if(!b||fread(b,1,(size_t)n,f)!=(size_t)n){free(b);fprintf(stderr,"segment data %s\n",path);return 1;}memcpy(guest_base+a,b,(size_t)z);
+  for(uint32_t j=0;j<r;j++){uint64_t q[2];if(fread(q,8,2,f)!=2||q[0]+q[1]>n){free(b);return 1;}memcpy(guest_base+a+q[0],b+q[0],(size_t)q[1]);}free(b);}fclose(f);return 0;}
 static int load_modules(void){for(size_t i=0;modules[i];i++)if(load_one(modules[i]))return 1;return 0;}
 static int bind_imports(void){for(size_t i=0;imports[i].slot;i++){uint64_t t=imports[i].target;
  if(!t)t=host_data(imports[i].nid);if(!t)return 1;*(uint64_t*)(guest_base+imports[i].slot)=t;}return 0;}
@@ -48,7 +49,7 @@ static void bytes_out(const unsigned char*p,size_t n){for(size_t i=0;i<n;i++)pri
 void lx_host_import(Cpu*c,uint32_t x){uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8);printf("CALL %u %llx",x,(unsigned long long)caller);
  unsigned r[]={7,6,2,1,8,9};for(int i=0;i<6;i++)printf(" %llx",(unsigned long long)c->gpr[r[i]]);
  for(int i=0;i<8;i++){uint64_t lo=0,hi=0;memcpy(&lo,c->ymm[i].bytes,8);memcpy(&hi,c->ymm[i].bytes+8,8);printf(" %llx%016llx",(unsigned long long)hi,(unsigned long long)lo);}
- for(int i=0;i<4;i++)printf(" %llx",(unsigned long long)lx_load(c,rsp+8+i*8,8));putchar('\n');fflush(stdout);
+ for(int i=0;i<4;i++)printf(" %llx",(unsigned long long)lx_load(c,rsp+8+i*8,8));printf(" %llx\n",(unsigned long long)c->fs_base);fflush(stdout);
  char op[16];for(;;){if(scanf("%15s",op)!=1){c->halted=1;return;}if(!strcmp(op,"RETURN")){char k;unsigned long long v;
   if(scanf(" %c %llx",&k,&v)!=2){c->halted=1;return;}if(k=='I')c->gpr[0]=v;else memcpy(c->ymm[0].bytes,&v,8);return;}
  if(!strcmp(op,"ERROR")){c->halted=1;return;}if(!strcmp(op,"READ")){unsigned long long a,n;scanf("%llx %llx",&a,&n);bytes_out(guest_base+a,(size_t)n);}

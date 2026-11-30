@@ -27,15 +27,14 @@ impl Session {
         raw: &RawDispatcher,
         registry: &os::Registry,
         tcb: Option<u64>,
+        startup_boundary: bool,
     ) -> Result<Self, RuntimeError> {
         let imports = ImportTargets::new(&package.manifest.imports)?;
         let dynamic = DynamicMappings::new();
         let boundary_hit = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let boundary = package
-            .manifest
-            .runtime
-            .boundary
-            .as_ref()
+        let boundary = startup_boundary
+            .then_some(package.manifest.runtime.boundary.as_ref())
+            .flatten()
             .map(|value| value.callsite);
         let config = HandlerConfig::new(
             registry.clone(),

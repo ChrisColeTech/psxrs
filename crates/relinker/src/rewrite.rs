@@ -24,7 +24,7 @@ pub fn apply(
         .iter()
         .any(|record| record.class == PatchClass::FsMemory && !rewrite_record::same_length(record))
     {
-        let address = append(output, &[0; 8])?;
+        let address = crate::rewrite_thunks::append(output, &[0; 8])?;
         output.tls_slot = Some(address);
         address
     } else {
@@ -55,7 +55,7 @@ pub fn apply(
             continue;
         }
         let window = block::window(&input.path, record.address, &instructions, &targets)?;
-        let thunk_ip = executable_end(output)?;
+        let thunk_ip = crate::rewrite_thunks::end(output)?;
         let mut body = Vec::new();
         for instruction in &window {
             if let Some(site) = by_address.get(&instruction.ip()) {
@@ -79,7 +79,7 @@ pub fn apply(
             mapped(output, return_ip),
             &input.path,
         )?);
-        append(output, &body)?;
+        crate::rewrite_thunks::append(output, &body)?;
         let window_size: usize = window.iter().map(Instruction::len).sum();
         let jump = block::near_jump(mapped(output, window[0].ip()), thunk_ip, &input.path)?;
         let mut replacement = vec![0x90; window_size];
@@ -113,26 +113,6 @@ pub fn fallbacks() -> Vec<FallbackManifest> {
     }]
 }
 
-fn executable_end(output: &LaidOutModule) -> Result<u64, RelinkError> {
-    output
-        .segments
-        .iter()
-        .find(|segment| segment.flags & loader::constants::PF_X != 0)
-        .map(|segment| segment.mapped_address + segment.bytes.len() as u64)
-        .ok_or_else(|| RelinkError::new(&output.path, 0, "rewrite thunk", "no RX segment"))
-}
-
-fn append(output: &mut LaidOutModule, bytes: &[u8]) -> Result<u64, RelinkError> {
-    let segment = output
-        .segments
-        .iter_mut()
-        .find(|segment| segment.flags & loader::constants::PF_X != 0)
-        .ok_or_else(|| RelinkError::new(&output.path, 0, "rewrite thunk", "no RX segment"))?;
-    let address = segment.mapped_address + segment.bytes.len() as u64;
-    segment.bytes.extend_from_slice(bytes);
-    Ok(address)
-}
-
 fn mapped(output: &LaidOutModule, guest: u64) -> u64 {
     guest + (output.base - output.original_base)
 }
@@ -146,10 +126,11 @@ fn replace(
         let Some(offset) = address.checked_sub(segment.guest_address) else {
             continue;
         };
-        if let Some(target) = segment
-            .bytes
-            .get_mut(offset as usize..offset as usize + replacement.len())
-        {
+        let start = offset as usize;
+        let end = start + replacement.len();
+        if end <= segment.bytes.len() {
+            segment.patch_ranges.push((start, end));
+            let target = &mut segment.bytes[start..end];
             target.copy_from_slice(replacement);
             return Ok(());
         }

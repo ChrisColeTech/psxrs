@@ -56,13 +56,14 @@ pub(super) struct Context {
     integers: [u64; 6],
     xmm: [u128; 8],
     stack: [u64; 4],
+    thread_pointer: u64,
     channel: Channel,
 }
 
 impl Context {
     pub(super) fn parse(line: &str, channel: Channel) -> Result<Self, String> {
         let values: Vec<_> = line.split_ascii_whitespace().collect();
-        if values.len() != 21 || values.first() != Some(&"CALL") {
+        if values.len() != 22 || values.first() != Some(&"CALL") {
             return Err(format!("malformed lift import context: {line}"));
         }
         let index = values[1]
@@ -81,12 +82,14 @@ impl Context {
         for (output, value) in stack.iter_mut().zip(&values[17..21]) {
             *output = hex(value)?;
         }
+        let thread_pointer = hex(values[21])?;
         Ok(Self {
             index,
             caller,
             integers,
             xmm,
             stack,
+            thread_pointer,
             channel,
         })
     }
@@ -151,6 +154,10 @@ impl Args for Context {
         line.strip_prefix("MAPPED ")
             .ok_or_else(|| protocol_error("map", line.clone()))
             .and_then(|value| hex(value).map_err(|error| protocol_error("map", error)))
+    }
+
+    fn thread_pointer(&self) -> Option<u64> {
+        Some(self.thread_pointer)
     }
 }
 

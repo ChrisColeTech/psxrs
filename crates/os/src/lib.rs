@@ -7,8 +7,13 @@ mod services;
 mod startup;
 mod startup_attributes;
 mod startup_hle;
+mod startup_libc;
 mod startup_memory;
+mod startup_rwlock;
 mod startup_sync;
+mod startup_sysmodule;
+mod startup_thread_attributes;
+mod startup_tls;
 mod trace;
 
 pub use args::{Args, Callback, ReturnValue, Value};

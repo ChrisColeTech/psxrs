@@ -32,13 +32,15 @@ pub fn files() -> PackageFiles {
     code[0x30..0x33].copy_from_slice(&[0x31, 0xC0, 0xC3]);
     code[0x60..0x68].copy_from_slice(&[0x48, 0x89, 0x44, 0x24, 0xF8, 0x31, 0xC0, 0xC3]);
     let mut image = Vec::new();
-    image.extend_from_slice(b"PSXNAT1\0");
+    image.extend_from_slice(b"PSXNAT3\0");
     image.extend_from_slice(&BASE.to_le_bytes());
     image.extend_from_slice(&MAIN.to_le_bytes());
     image.extend_from_slice(&1u32.to_le_bytes());
     image.extend_from_slice(&BASE.to_le_bytes());
     image.extend_from_slice(&(code.len() as u64).to_le_bytes());
+    image.extend_from_slice(&(code.len() as u64).to_le_bytes());
     image.extend_from_slice(&7u32.to_le_bytes());
+    image.extend_from_slice(&0u32.to_le_bytes());
     image.extend_from_slice(&code);
     let manifest = manifest(hash(&image));
     let manifest = manifest.to_json().expect("serialize fixture manifest");

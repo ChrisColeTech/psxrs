@@ -6,8 +6,13 @@ pub fn register_startup(
     registry: &mut Registry,
     direct_memory_size: u64,
 ) -> Result<(), RegistryError> {
+    crate::startup_libc::register(registry)?;
     crate::startup_memory::register(registry, direct_memory_size)?;
+    crate::startup_rwlock::register(registry)?;
     crate::startup_sync::register(registry)?;
+    crate::startup_sysmodule::register(registry)?;
+    crate::startup_thread_attributes::register(registry)?;
+    crate::startup_tls::register(registry)?;
     registry.register(
         "libkernel",
         "aI+OeCz8xrQ",

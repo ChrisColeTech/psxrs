@@ -13,7 +13,8 @@ impl Attributes {
     pub(crate) fn register(&self, registry: &mut Registry) -> Result<(), RegistryError> {
         self.register_init(registry)?;
         self.register_destroy(registry)?;
-        self.register_settype(registry)
+        self.register_settype(registry)?;
+        self.register_setprotocol(registry)
     }
 
     pub(crate) fn kind(&self, args: &dyn Args, pointer: u64) -> Result<Option<u32>, RegistryError> {
@@ -98,6 +99,31 @@ impl Attributes {
                     return Ok(Value::Integer(INVALID));
                 };
                 value[0] = kind;
+                Ok(Value::Integer(0))
+            }),
+        )
+    }
+
+    fn register_setprotocol(&self, registry: &mut Registry) -> Result<(), RegistryError> {
+        let state = self.clone();
+        registry.register(
+            LIBKERNEL,
+            "1FGvU0i9saQ",
+            "scePthreadMutexattrSetprotocol",
+            Arc::new(move |args| {
+                let pointer = args.integer(0).unwrap_or(0);
+                let protocol = args.integer(1).unwrap_or(u64::MAX) as u32;
+                if pointer == 0 || protocol > 2 {
+                    return Ok(Value::Integer(INVALID));
+                }
+                let address = read_pointer(args, pointer)?;
+                let mut objects = state.0.lock().map_err(|_| {
+                    RegistryError::new("scePthreadMutexattrSetprotocol", "state", "lock poisoned")
+                })?;
+                let Some(value) = objects.get_mut(&address) else {
+                    return Ok(Value::Integer(INVALID));
+                };
+                value[1] = protocol;
                 Ok(Value::Integer(0))
             }),
         )

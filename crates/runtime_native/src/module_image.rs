@@ -5,6 +5,8 @@ use crate::constants::{MAX_SEGMENTS, MODULE_HEADER_BYTES, MODULE_MAGIC, SEGMENT_
 pub(crate) struct Section {
     pub address: u64,
     pub flags: u32,
+    pub file_size: usize,
+    pub patch_ranges: Vec<(usize, usize)>,
     pub bytes: Vec<u8>,
 }
 
@@ -30,12 +32,23 @@ pub(crate) fn parse(name: &str, bytes: &[u8]) -> Result<ModuleImage, RuntimeErro
     for _ in 0..count {
         let address = read_u64(name, bytes, offset, "segment address")?;
         let size = read_u64(name, bytes, offset + 8, "segment size")?;
-        let flags = read_u32(name, bytes, offset + 16, "segment flags")?;
+        let file_size = read_u64(name, bytes, offset + 16, "segment file size")?;
+        let flags = read_u32(name, bytes, offset + 24, "segment flags")?;
+        let range_count = read_u32(name, bytes, offset + 28, "segment patch count")? as usize;
         if flags == 0 || flags & !7 != 0 {
             return Err(error(name, offset + 16, "invalid segment flags"));
         }
         let size =
             usize::try_from(size).map_err(|_| error(name, offset + 8, "segment overflow"))?;
+        let file_size = usize::try_from(file_size)
+            .map_err(|_| error(name, offset + 16, "segment file size overflow"))?;
+        if file_size > size {
+            return Err(error(
+                name,
+                offset + 16,
+                "segment file size exceeds memory size",
+            ));
+        }
         offset = offset
             .checked_add(SEGMENT_HEADER_BYTES)
             .ok_or_else(|| error(name, offset, "segment header overflow"))?;
@@ -45,12 +58,25 @@ pub(crate) fn parse(name: &str, bytes: &[u8]) -> Result<ModuleImage, RuntimeErro
         let data = bytes
             .get(offset..end)
             .ok_or_else(|| error(name, offset, "segment outside image"))?;
+        offset = end;
+        let mut patch_ranges = Vec::with_capacity(range_count);
+        for _ in 0..range_count {
+            let start = read_u64(name, bytes, offset, "patch start")?;
+            let size = read_u64(name, bytes, offset + 8, "patch size")?;
+            let end = start
+                .checked_add(size)
+                .filter(|end| *end <= data.len() as u64)
+                .ok_or_else(|| error(name, offset, "patch outside segment"))?;
+            patch_ranges.push((start as usize, end as usize));
+            offset += 16;
+        }
         sections.push(Section {
             address,
             flags,
+            file_size,
+            patch_ranges,
             bytes: data.to_vec(),
         });
-        offset = end;
     }
     if offset != bytes.len() {
         return Err(error(name, offset, "trailing module bytes"));

@@ -59,6 +59,7 @@ pub fn parse(image: &mut ElfImage, data: &[u8]) -> Result<(), Error> {
         let name = bytes::c_string(&image.file, strings, name_at, "symbol name")?;
         parsed.push(Symbol {
             name,
+            binding: record[4] >> 4,
             kind: record[4] & 0x0f,
             section: u16::from_le_bytes([record[6], record[7]]),
             value: u64::from_le_bytes(
