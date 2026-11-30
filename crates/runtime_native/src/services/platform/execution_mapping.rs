@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::sync::atomic::AtomicUsize;
 
@@ -14,6 +15,7 @@ use crate::RuntimeError;
 use crate::module_image::ModuleImage;
 
 static MAPPINGS: AtomicUsize = AtomicUsize::new(0);
+const PAGE_SIZE: u64 = 0x1000;
 
 pub(crate) struct Mapping {
     address: *mut c_void,
@@ -66,10 +68,16 @@ impl Mapping {
         let mapping = Self { address };
         increment(&MAPPINGS);
         for section in &module.sections {
-            mapping.copy(section.address, &section.bytes);
+            mapping.copy(section.address, &section.bytes[..section.file_size]);
         }
         for section in &module.sections {
-            mapping.protect(section.address, section.flags, section.bytes.len())?;
+            for &(start, end) in &section.patch_ranges {
+                mapping.copy(section.address + start as u64, &section.bytes[start..end]);
+            }
+        }
+        mapping.protect(start, 0, size)?;
+        for (page, flags) in page_flags(module) {
+            mapping.protect(page, flags, PAGE_SIZE as usize)?;
         }
         // SAFETY: publishes all copied executable bytes for this process.
         if unsafe { FlushInstructionCache(GetCurrentProcess(), address, size) } == 0 {
@@ -99,6 +107,19 @@ impl Mapping {
         }
         Ok(())
     }
+}
+
+fn page_flags(module: &ModuleImage) -> BTreeMap<u64, u32> {
+    let mut pages = BTreeMap::new();
+    for section in &module.sections {
+        let end = section.address + section.bytes.len() as u64;
+        let mut page = section.address & !(PAGE_SIZE - 1);
+        while page < end {
+            *pages.entry(page).or_default() |= section.flags;
+            page += PAGE_SIZE;
+        }
+    }
+    pages
 }
 
 impl Drop for Mapping {

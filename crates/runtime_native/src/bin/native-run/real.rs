@@ -83,6 +83,9 @@ fn runtime(
     vfs: Vfs,
 ) -> Result<NativeRuntime, RuntimeError> {
     let mut runtime = NativeRuntime::new(package)?;
+    if std::env::var_os("PSXRS_X5_CONTINUE").is_some() {
+        runtime.continue_past_startup();
+    }
     runtime.set_vfs(vfs);
     runtime_native::register_startup(runtime.registry_mut(), direct_memory_size).map_err(
         |error| RuntimeError::new("OS startup registry", "registration", error.to_string()),

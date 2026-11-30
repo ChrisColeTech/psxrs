@@ -22,6 +22,7 @@ pub struct Symbol {
     pub name: String,
     pub value: u64,
     pub size: u64,
+    pub binding: u8,
     pub kind: u8,
     pub section: u16,
 }

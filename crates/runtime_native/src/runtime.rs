@@ -44,6 +44,7 @@ pub struct NativeRuntime {
     pub(crate) raw: RawDispatcher,
     pub(crate) registry: os::Registry,
     vfs: Option<os::Vfs>,
+    pub(crate) startup_boundary: bool,
 }
 
 impl NativeRuntime {
@@ -55,6 +56,7 @@ impl NativeRuntime {
             raw: RawDispatcher::default(),
             registry: os::Registry::default(),
             vfs: None,
+            startup_boundary: true,
         })
     }
 
@@ -74,6 +76,10 @@ impl NativeRuntime {
         self.vfs = Some(vfs);
     }
 
+    pub fn continue_past_startup(&mut self) {
+        self.startup_boundary = false;
+    }
+
     pub fn run(&self, hooks: &SyntheticHooks) -> Result<RunReport, RuntimeError> {
         validate_hooks(&self.package, hooks)?;
         self.run_platform(hooks)
@@ -89,7 +95,7 @@ impl NativeRuntime {
 
         let (before_mappings, before_handlers, before_tls, before_faults) = counters();
         let (mut trace, exit_status, callbacks) = {
-            let session = Session::new(&self.package, &self.raw, &self.registry, None)?;
+            let session = Session::new(&self.package, &self.raw, &self.registry, None, true)?;
             let mut trace = vec!["backend:native".to_owned()];
             for address in &hooks.initializers {
                 session.call(*address)?;

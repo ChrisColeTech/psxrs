@@ -15,10 +15,17 @@ pub(crate) fn run_thread(
     raw: RawDispatcher,
     registry: os::Registry,
     stack_size: usize,
+    startup_boundary: bool,
 ) -> Result<(u64, Vec<String>), RuntimeError> {
     let tls = ThreadLocalAllocation::new(package.thread_local()?)?;
     let tcb = tls.tcb();
-    let session = Session::new(&package, &raw, &registry, Some(tcb as u64))?;
+    let session = Session::new(
+        &package,
+        &raw,
+        &registry,
+        Some(tcb as u64),
+        startup_boundary,
+    )?;
     let _binding = ThreadBinding::new(session.tls_slot(), tcb.cast())?;
     verify_stack_limits(stack_size)?;
     let mut trace = vec!["backend:native".to_owned(), "main-thread:ready".to_owned()];
@@ -36,14 +43,14 @@ pub(crate) fn run_thread(
         package.manifest.runtime.main,
         [address, guest_exit as *const () as u64, 0, 0, 0, 0],
     )?;
-    if !session.boundary_hit() {
+    if startup_boundary && !session.boundary_hit() {
         return Err(RuntimeError::new(
             "startup boundary",
             "main",
             "entry returned without hitting stop hook",
         ));
     }
-    if let Some(boundary) = &package.manifest.runtime.boundary {
+    if startup_boundary && let Some(boundary) = &package.manifest.runtime.boundary {
         trace.push(format!(
             "boundary:{}:{:#x}:callsite={:#x}",
             boundary.name, boundary.address, boundary.callsite

@@ -129,7 +129,9 @@ fn append(output: &mut LaidOutModule, bytes: &[u8]) -> Result<u64, RelinkError> 
         .find(|segment| segment.flags & loader::constants::PF_X != 0)
         .ok_or_else(|| RelinkError::new(&output.path, 0, "rewrite thunk", "no RX segment"))?;
     let address = segment.mapped_address + segment.bytes.len() as u64;
+    let start = segment.bytes.len();
     segment.bytes.extend_from_slice(bytes);
+    segment.patch_ranges.push((start, segment.bytes.len()));
     Ok(address)
 }
 
@@ -146,10 +148,11 @@ fn replace(
         let Some(offset) = address.checked_sub(segment.guest_address) else {
             continue;
         };
-        if let Some(target) = segment
-            .bytes
-            .get_mut(offset as usize..offset as usize + replacement.len())
-        {
+        let start = offset as usize;
+        let end = start + replacement.len();
+        if end <= segment.bytes.len() {
+            segment.patch_ranges.push((start, end));
+            let target = &mut segment.bytes[start..end];
             target.copy_from_slice(replacement);
             return Ok(());
         }

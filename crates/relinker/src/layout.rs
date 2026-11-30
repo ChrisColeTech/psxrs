@@ -6,6 +6,8 @@ pub struct SegmentImage {
     pub guest_address: u64,
     pub mapped_address: u64,
     pub flags: u32,
+    pub file_size: usize,
+    pub patch_ranges: Vec<(usize, usize)>,
     pub bytes: Vec<u8>,
 }
 
@@ -62,6 +64,8 @@ pub fn select(module: &ModuleInput, next: u64) -> Result<LaidOutModule, RelinkEr
                 RelinkError::new(&module.path, segment.address, "mapped address", "overflow")
             })?,
             flags: segment.flags,
+            file_size: source.len(),
+            patch_ranges: Vec::new(),
             bytes,
         });
     }

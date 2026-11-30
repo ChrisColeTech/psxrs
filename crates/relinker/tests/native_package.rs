@@ -75,6 +75,7 @@ fn fixture() -> RelinkInput {
         0xC3,
     ];
     let import = Symbol {
+        binding: 1,
         name: "NID_TEST#B#C".to_owned(),
         value: 0,
         size: 0,
@@ -82,6 +83,7 @@ fn fixture() -> RelinkInput {
         section: SHN_UNDEF,
     };
     let export = Symbol {
+        binding: 1,
         name: "NID_TEST#B#C".to_owned(),
         value: 0,
         size: 1,

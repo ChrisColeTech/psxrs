@@ -34,7 +34,6 @@ fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePac
     let mut import_plans = imports::plan(&input.modules)?;
     let mut next = IMAGE_BASE;
     let mut outputs = Vec::with_capacity(input.modules.len());
-    let mut patches = Vec::new();
     let mut tls_bytes = 0u64;
     for (index, module) in input.modules.iter().enumerate() {
         let mut output = layout::select(module, next)?;
@@ -45,12 +44,16 @@ fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePac
                 crate::startup_manifest::align_tls(tls_bytes + tls.memory_size, tls.alignment)?;
             tls.offset_from_tcb = -(tls_bytes as i64);
         }
-        relocation::apply(module, &mut output)?;
-        if native_rewrites {
-            patches.extend(rewrite::apply(module, &mut output)?);
-        }
         next = layout::end(&output)?;
         outputs.push(output);
+    }
+    let exports = crate::plain_exports::collect(&input.modules, &outputs)?;
+    let mut patches = Vec::new();
+    for (module, output) in input.modules.iter().zip(&mut outputs) {
+        relocation::apply(module, output, &exports)?;
+        if native_rewrites {
+            patches.extend(rewrite::apply(module, output)?);
+        }
     }
     imports::relocate_slots(&mut import_plans, &input.modules, &outputs)?;
     let main = outputs
@@ -136,7 +139,7 @@ fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePac
 
 fn encode_module(module: &LaidOutModule) -> Result<Vec<u8>, RelinkError> {
     let mut output = Vec::new();
-    output.extend_from_slice(b"PSXNAT1\0");
+    output.extend_from_slice(b"PSXNAT3\0");
     output.extend_from_slice(&module.base.to_le_bytes());
     output.extend_from_slice(&module.entry.to_le_bytes());
     output.extend_from_slice(&(module.segments.len() as u32).to_le_bytes());
@@ -151,8 +154,15 @@ fn encode_module(module: &LaidOutModule) -> Result<Vec<u8>, RelinkError> {
         })?;
         output.extend_from_slice(&segment.mapped_address.to_le_bytes());
         output.extend_from_slice(&size.to_le_bytes());
+        output.extend_from_slice(&(segment.file_size as u64).to_le_bytes());
         output.extend_from_slice(&segment.flags.to_le_bytes());
+        let ranges = crate::package_ranges::merge(&segment.patch_ranges);
+        output.extend_from_slice(&(ranges.len() as u32).to_le_bytes());
         output.extend_from_slice(&segment.bytes);
+        for (start, end) in ranges {
+            output.extend_from_slice(&(start as u64).to_le_bytes());
+            output.extend_from_slice(&((end - start) as u64).to_le_bytes());
+        }
     }
     Ok(output)
 }
