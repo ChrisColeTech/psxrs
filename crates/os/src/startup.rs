@@ -1,5 +1,3 @@
-use std::path::{Component, Path, PathBuf};
-
 use crate::RegistryError;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -57,58 +55,5 @@ impl GuestMemory {
             })?;
         self.next = end;
         Ok(start as u64)
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Vfs {
-    app0: PathBuf,
-    data: Option<PathBuf>,
-    temp: Option<PathBuf>,
-}
-
-impl Vfs {
-    pub fn new(app0: PathBuf) -> Self {
-        Self {
-            app0,
-            data: None,
-            temp: None,
-        }
-    }
-
-    pub fn isolated(app0: PathBuf, data: PathBuf, temp: PathBuf) -> Self {
-        Self {
-            app0,
-            data: Some(data),
-            temp: Some(temp),
-        }
-    }
-
-    pub fn host_path(&self, guest: &str) -> Result<PathBuf, RegistryError> {
-        let (root, relative) = if let Some(relative) = guest.strip_prefix("/app0/") {
-            (&self.app0, relative)
-        } else if let (Some(root), Some(relative)) = (&self.data, guest.strip_prefix("/data/")) {
-            (root, relative)
-        } else if let (Some(root), Some(relative)) = (&self.temp, guest.strip_prefix("/temp/")) {
-            (root, relative)
-        } else {
-            return Err(RegistryError::new(
-                "VFS path",
-                guest,
-                "mount is not configured",
-            ));
-        };
-        let path = Path::new(relative);
-        if path
-            .components()
-            .any(|part| !matches!(part, Component::Normal(_)))
-        {
-            return Err(RegistryError::new(
-                "VFS path",
-                guest,
-                "path traversal refused",
-            ));
-        }
-        Ok(root.join(path))
     }
 }

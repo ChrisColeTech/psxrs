@@ -81,14 +81,13 @@ pub fn walk_tree(
     })
 }
 
-/// Builds the `Game`: title id from the content id, title and version from `param.sfo`, and the
-/// `icon0.png` bytes from their fixed entries.
-pub fn probe_game(
+/// Reads and parses the package's `param.sfo` entry; its TITLE_ID must be the content id's.
+pub fn read_sfo(
     handle: &mut File,
     name: &str,
     header: &CntHeader,
     entries: &[CntEntry],
-) -> Result<Game, Error> {
+) -> Result<sfo::Sfo, Error> {
     let sfo_entry = cnt::entry_by_id(entries, cnt_ids::ENTRY_ID_PARAM_SFO)
         .ok_or_else(|| Error::new(name, 0, "param.sfo", Reason::NotASource))?;
     let sfo_bytes = pkg_io::read_vec(
@@ -107,6 +106,18 @@ pub fn probe_game(
             Reason::FieldOutOfRange,
         ));
     }
+    Ok(parsed)
+}
+
+/// Builds the `Game`: title id from the content id, title and version from `param.sfo`, and the
+/// `icon0.png` bytes from their fixed entries.
+pub fn probe_game(
+    handle: &mut File,
+    name: &str,
+    header: &CntHeader,
+    entries: &[CntEntry],
+) -> Result<Game, Error> {
+    let parsed = read_sfo(handle, name, header, entries)?;
     let icon = match cnt::entry_by_id(entries, cnt_ids::ENTRY_ID_ICON0) {
         Some(entry) if entry.size > 0 => pkg_io::read_vec(
             handle,

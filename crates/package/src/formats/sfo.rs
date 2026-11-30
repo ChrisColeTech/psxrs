@@ -13,6 +13,8 @@ pub struct Sfo {
     pub title_id: String,
     pub app_ver: String,
     pub content_id: String,
+    /// CATEGORY: what the package is (an application, a patch, ...); empty when absent.
+    pub category: String,
 }
 
 const INDEX_OFFSET: usize = 0x14;
@@ -75,6 +77,7 @@ pub fn parse(file: &str, base: u64, data: &[u8]) -> Result<Sfo, Error> {
         title_id: String::new(),
         app_ver: String::new(),
         content_id: String::new(),
+        category: String::new(),
     };
     for index in 0..count {
         let at = INDEX_OFFSET + index * ENTRY_SIZE;
@@ -97,6 +100,7 @@ pub fn parse(file: &str, base: u64, data: &[u8]) -> Result<Sfo, Error> {
                 "TITLE_ID" => out.title_id = value,
                 "APP_VER" => out.app_ver = value,
                 "CONTENT_ID" => out.content_id = value,
+                "CATEGORY" => out.category = value,
                 _ => {}
             }
         }

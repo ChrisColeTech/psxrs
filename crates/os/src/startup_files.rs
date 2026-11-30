@@ -7,9 +7,9 @@
 //! (flag checks and their order), `file_system.h:53-66` (flag values), `kernel.cpp:93-95`.
 
 use std::collections::BTreeMap;
-use std::fs::File;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::mount::{FileSource, Node};
 use crate::{Args, Registry, RegistryError, Value, Vfs};
 
 pub(crate) const BAD_DESCRIPTOR: u64 = 0x8002_0009;
@@ -29,8 +29,13 @@ const FIRST_DESCRIPTOR: u32 = 3;
 const PATH_LIMIT: usize = 1024;
 const PATH_STEP: usize = 64;
 
+/// An open descriptor: a file read by position (a host file or a package's inner file) with the
+/// descriptor's own offset, or a directory.
 pub(crate) enum Entry {
-    File(File),
+    File {
+        source: Box<dyn FileSource>,
+        position: u64,
+    },
     Directory,
 }
 
@@ -127,20 +132,20 @@ fn open(args: &dyn Args, vfs: &Vfs, table: &FileTable) -> Result<Value, Registry
             "writable mounts are not served",
         ));
     }
-    let host = vfs.host_path(&guest)?;
-    let exists = host.exists();
-    if flags & CREATE != 0 && exists && flags & EXCLUSIVE != 0 {
+    let node = vfs.node(&guest)?;
+    if flags & CREATE != 0 && node.is_some() && flags & EXCLUSIVE != 0 {
         return Ok(Value::Integer(EXISTS));
     }
-    if !exists {
+    let Some(node) = node else {
         return Ok(Value::Integer(if flags & CREATE != 0 {
             READ_ONLY
         } else {
             NOT_FOUND
         }));
-    }
-    let entry = if host.is_dir() || flags & DIRECTORY != 0 {
-        if !host.is_dir() {
+    };
+    let directory = matches!(node, Node::Directory { .. });
+    let entry = if directory || flags & DIRECTORY != 0 {
+        if !directory {
             return Ok(Value::Integer(NOT_DIRECTORY));
         }
         if writing {
@@ -150,10 +155,13 @@ fn open(args: &dyn Args, vfs: &Vfs, table: &FileTable) -> Result<Value, Registry
     } else if writing {
         return Ok(Value::Integer(READ_ONLY));
     } else {
-        Entry::File(
-            File::open(&host)
-                .map_err(|error| RegistryError::new(NAME, guest, error.to_string()))?,
-        )
+        let source = vfs
+            .open(&guest)?
+            .ok_or_else(|| RegistryError::new(NAME, guest, "the file went away"))?;
+        Entry::File {
+            source,
+            position: 0,
+        }
     };
     let mut files = table.lock(NAME)?;
     let descriptor = (FIRST_DESCRIPTOR..)

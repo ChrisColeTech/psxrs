@@ -6,9 +6,9 @@
 //! descriptor fails by name. reference-matched: shadPS4Plus
 //! `src/core/libraries/kernel/file_system.cpp:415-524,611-745,885-903`, `file_system.h:22-42`.
 
-use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
 
+use crate::mount::{FileSource, Node};
 use crate::startup_files::{BAD_DESCRIPTOR, Entry, FileTable, INVALID, NOT_FOUND, read_path};
 use crate::{Args, Registry, RegistryError, Value, Vfs};
 
@@ -54,7 +54,9 @@ pub(crate) fn register(
             let stat = match files.get(&(args.integer(0).unwrap_or(u64::MAX) as u32)) {
                 None => return Ok(Value::Integer(BAD_DESCRIPTOR)),
                 Some(Entry::Directory) => directory_stat(0),
-                Some(Entry::File(file)) => file_stat(file_length(file, "sceKernelFstat")?, 0),
+                Some(Entry::File { source, .. }) => {
+                    file_stat(file_length(source.as_ref(), "sceKernelFstat")?, 0)
+                }
             };
             args.write_memory(output, &stat)?;
             Ok(Value::Integer(0))
@@ -70,18 +72,10 @@ pub(crate) fn register(
                 return Ok(Value::Integer(FAULT));
             }
             let guest = read_path(args, path, "sceKernelStat")?;
-            let Ok(metadata) = vfs.host_path(&guest)?.metadata() else {
-                return Ok(Value::Integer(NOT_FOUND));
-            };
-            let modified = metadata
-                .modified()
-                .ok()
-                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |time| time.as_secs());
-            let stat = if metadata.is_dir() {
-                directory_stat(modified)
-            } else {
-                file_stat(metadata.len(), modified)
+            let stat = match vfs.node(&guest)? {
+                None => return Ok(Value::Integer(NOT_FOUND)),
+                Some(Node::Directory { modified }) => directory_stat(modified),
+                Some(Node::File { size, modified }) => file_stat(size, modified),
             };
             args.write_memory(output, &stat)?;
             Ok(Value::Integer(0))
@@ -98,7 +92,7 @@ fn read(
     let descriptor = args.integer(0).unwrap_or(u64::MAX) as u32;
     let (buffer, length) = (args.integer(1).unwrap_or(0), args.integer(2).unwrap_or(0));
     let mut files = table.lock(name)?;
-    let file = match files.get_mut(&descriptor) {
+    let (source, position) = match files.get_mut(&descriptor) {
         None => return Ok(Value::Integer(BAD_DESCRIPTOR)),
         Some(Entry::Directory) => {
             return Err(RegistryError::new(
@@ -107,33 +101,33 @@ fn read(
                 "directory reads are not served",
             ));
         }
-        Some(Entry::File(file)) => file,
+        Some(Entry::File { source, position }) => (source, position),
     };
-    let error = |error: std::io::Error| RegistryError::new(name, "file", error.to_string());
-    let restore = if positioned {
+    // A positioned read starts at its own offset and leaves the descriptor's where it was.
+    let start = if positioned {
         let offset = args.integer(3).unwrap_or(0) as i64;
         if offset < 0 {
             return Ok(Value::Integer(INVALID));
         }
-        let position = file.stream_position().map_err(error)?;
-        file.seek(SeekFrom::Start(offset as u64)).map_err(error)?;
-        Some(position)
+        offset as u64
     } else {
-        None
+        *position
     };
     let mut done = 0u64;
-    let mut chunk = [0u8; CHUNK];
+    let mut chunk = vec![0u8; CHUNK];
     while done < length {
         let want = (length - done).min(CHUNK as u64) as usize;
-        let got = file.read(&mut chunk[..want]).map_err(error)?;
+        let got = source
+            .read_at(start + done, &mut chunk[..want])
+            .map_err(|error| RegistryError::new(name, "file", error))?;
         if got == 0 {
             break;
         }
         args.write_memory(buffer + done, &chunk[..got])?;
         done += got as u64;
     }
-    if let Some(position) = restore {
-        file.seek(SeekFrom::Start(position)).map_err(error)?;
+    if !positioned {
+        *position = start + done;
     }
     Ok(Value::Integer(done))
 }
@@ -143,7 +137,7 @@ fn seek(args: &dyn Args, table: &FileTable) -> Result<Value, RegistryError> {
     let descriptor = args.integer(0).unwrap_or(u64::MAX) as u32;
     let offset = args.integer(1).unwrap_or(0) as i64;
     let mut files = table.lock(NAME)?;
-    let file = match files.get_mut(&descriptor) {
+    let (source, position) = match files.get_mut(&descriptor) {
         None => return Ok(Value::Integer(BAD_DESCRIPTOR)),
         Some(Entry::Directory) => {
             return Err(RegistryError::new(
@@ -152,27 +146,25 @@ fn seek(args: &dyn Args, table: &FileTable) -> Result<Value, RegistryError> {
                 "directory seeks are not served",
             ));
         }
-        Some(Entry::File(file)) => file,
+        Some(Entry::File { source, position }) => (source, position),
     };
-    let error = |error: std::io::Error| RegistryError::new(NAME, "file", error.to_string());
     let base = match args.integer(2).unwrap_or(u64::MAX) as u32 {
         0 => 0,
-        1 => file.stream_position().map_err(error)? as i64,
-        2 => file_length(file, NAME)? as i64,
+        1 => *position as i64,
+        2 => file_length(source.as_ref(), NAME)? as i64,
         3 | 4 => return Ok(Value::Integer(NO_TTY)),
         _ => return Ok(Value::Integer(INVALID)),
     };
     let Some(target) = base.checked_add(offset).filter(|target| *target >= 0) else {
         return Ok(Value::Integer(INVALID));
     };
-    file.seek(SeekFrom::Start(target as u64)).map_err(error)?;
+    *position = target as u64;
     Ok(Value::Integer(target as u64))
 }
 
-fn file_length(file: &std::fs::File, name: &'static str) -> Result<u64, RegistryError> {
-    file.metadata()
-        .map(|metadata| metadata.len())
-        .map_err(|error| RegistryError::new(name, "file", error.to_string()))
+fn file_length(file: &dyn FileSource, name: &'static str) -> Result<u64, RegistryError> {
+    file.size()
+        .map_err(|error| RegistryError::new(name, "file", error))
 }
 
 /// `struct stat`: mode at 8, mtime seconds at 40, size at 72, blocks at 80, block size at 88.

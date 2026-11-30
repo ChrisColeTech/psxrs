@@ -2,9 +2,10 @@
 
 use std::path::Path;
 
+use crate::formats::overlay::merge;
 use crate::formats::selfelf;
 use crate::model::{Error, ExecutableFile, ExecutableSource, Layout, Reason, SourceKind};
-use crate::services::{Opened, probe};
+use crate::services::{Opened, overlay, probe};
 
 const EBOOT: &str = "eboot.bin";
 const MODULE_DIR: &str = "sce_module";
@@ -14,7 +15,14 @@ pub fn open(path: &Path) -> Result<ExecutableSource, Error> {
     let game = probe(path)?;
     let mut files = match game.source.kind {
         SourceKind::Folder => read_folder(path, game.layout)?,
-        SourceKind::Pkg4 | SourceKind::Pkg5 => read_package(path)?,
+        SourceKind::Pkg4 | SourceKind::Pkg5 => {
+            // A patch holds only the executables it replaces; the rest are its application's.
+            let mut files = Vec::new();
+            for layer in overlay::layers(path)? {
+                files = merge(files, read_package(&layer)?, |file| &file.path);
+            }
+            files
+        }
     };
     files.sort_by(|left, right| left.path.cmp(&right.path));
     if let Some(at) = files.iter().position(|file| file.is_main) {

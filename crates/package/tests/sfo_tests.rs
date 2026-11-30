@@ -55,8 +55,10 @@ fn title_title_id_and_app_ver_are_pulled() {
         ("TITLE", "Senran Kagura Estival Versus"),
         ("TITLE_ID", "CUSA03235"),
         ("CONTENT_ID", "UP1023-CUSA03235_00-0000000000000000"),
+        ("CATEGORY", "gp"),
     ]);
     let parsed = sfo::parse(FILE, 0x2C00, &data).expect("parses");
+    assert_eq!(parsed.category, "gp");
     assert_eq!(parsed.title, "Senran Kagura Estival Versus");
     assert_eq!(parsed.title_id, "CUSA03235");
     assert_eq!(parsed.app_ver, "01.03");
