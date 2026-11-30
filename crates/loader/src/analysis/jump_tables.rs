@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, VecDeque};
 
 use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
+use super::table_bounds::bound;
 use crate::constants::MAX_JUMP_TABLE_ENTRIES;
 use crate::formats::address;
 use crate::model::{Counts, ElfImage};
@@ -92,7 +93,7 @@ fn relative(
         return;
     };
     let base = add.op1_register();
-    let Some(load) = history.iter().rev().find(|value| {
+    let Some(at) = history.iter().rposition(|value| {
         value.mnemonic() == Mnemonic::Movsxd
             && value.op0_register() == target
             && value.memory_base() == base
@@ -100,6 +101,7 @@ fn relative(
     }) else {
         return;
     };
+    let load = &history[at];
     let Some(lea) = history.iter().rev().find(|value| {
         value.mnemonic() == Mnemonic::Lea
             && value.op0_register() == base
@@ -107,26 +109,12 @@ fn relative(
     }) else {
         return;
     };
-    let Some(count) = bound(history, load.memory_index()) else {
+    let Some(count) = bound(&history[..=at], load.memory_index()) else {
         return;
     };
     if let Some(targets) = read_targets(image, data, lea.ip_rel_memory_address(), count, 4, true) {
         add_targets(targets, counts, queued, blocks);
     }
-}
-
-fn bound(history: &[Instruction], selector: Register) -> Option<usize> {
-    history.iter().rev().skip(1).find_map(|instruction| {
-        if instruction.mnemonic() != Mnemonic::Cmp
-            || instruction.op0_kind() != OpKind::Register
-            || instruction.op0_register().full_register() != selector.full_register()
-        {
-            return None;
-        }
-        immediate(instruction, 1)
-            .map(|value| value as usize + 1)
-            .filter(|count| *count <= MAX_JUMP_TABLE_ENTRIES)
-    })
 }
 
 fn read_targets(
@@ -163,14 +151,5 @@ fn add_targets(
         if queued.insert(target) {
             blocks.push_back(target);
         }
-    }
-}
-
-fn immediate(instruction: &Instruction, operand: u32) -> Option<u64> {
-    match instruction.op_kind(operand) {
-        OpKind::Immediate8 => Some(instruction.immediate8().into()),
-        OpKind::Immediate8to32 => Some(instruction.immediate8to32() as u32 as u64),
-        OpKind::Immediate32 => Some(instruction.immediate32().into()),
-        _ => None,
     }
 }
