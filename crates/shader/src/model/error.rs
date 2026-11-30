@@ -49,7 +49,8 @@ impl std::fmt::Display for Error {
             Self::InvalidIr(reason) => write!(formatter, "shader IR: {reason}"),
             Self::MissingUserSgpr { base, available } => write!(
                 formatter,
-                "shader resource at user SGPR s{base}: needs four words, only {available} available"
+                "shader resource at user SGPR s{base}: descriptor needs more than the {available} \
+                 words available"
             ),
             Self::Spirv(reason) => write!(formatter, "SPIR-V backend: {reason}"),
         }
