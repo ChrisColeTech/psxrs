@@ -24,6 +24,9 @@ pub struct ModuleManifest {
     pub selected_base: u64,
     pub entry: u64,
     pub tls_slot: Option<u64>,
+    pub tls: Option<TlsManifest>,
+    pub initializer: Option<u64>,
+    pub finalizer: Option<u64>,
     pub output: String,
     pub sha256: String,
     pub segments: Vec<SegmentManifest>,
@@ -38,6 +41,26 @@ pub struct RuntimeHooks {
     pub thread_entry: Option<u64>,
     pub callback: Option<u64>,
     pub red_zone_leaf: Option<u64>,
+    pub process_parameters: Option<u64>,
+    pub main_stack_size: u64,
+    pub boundary: Option<BoundaryManifest>,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct BoundaryManifest {
+    pub name: String,
+    pub address: u64,
+    pub callsite: u64,
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct TlsManifest {
+    pub module_id: u64,
+    pub image: u64,
+    pub file_size: u64,
+    pub memory_size: u64,
+    pub alignment: u64,
+    pub offset_from_tcb: i64,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -71,6 +94,8 @@ pub struct ImportPlan {
     pub library: String,
     pub resolution: ImportResolution,
     pub provider: Option<String>,
+    pub symbol_kind: u8,
+    pub relocation_kind: u32,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

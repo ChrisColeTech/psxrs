@@ -1,0 +1,89 @@
+use std::collections::BTreeMap;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use super::execution_dynamic::DynamicMappings;
+use crate::{RawDispatcher, RuntimeError};
+
+#[derive(Clone)]
+pub(crate) struct Active {
+    pub raw: RawDispatcher,
+    pub sites: BTreeMap<u64, (usize, String)>,
+    pub imports: BTreeMap<u64, (String, String)>,
+    pub registry: os::Registry,
+    pub dynamic: DynamicMappings,
+    pub thread_pointer: u64,
+    pub ranges: Vec<(u64, u64)>,
+    pub boundary: Option<u64>,
+    pub boundary_hit: Arc<AtomicBool>,
+}
+
+pub(crate) struct HandlerConfig {
+    pub registry: os::Registry,
+    pub imports: BTreeMap<u64, (String, String)>,
+    pub dynamic: DynamicMappings,
+    pub thread_pointer: u64,
+    pub boundary: Option<u64>,
+    pub boundary_hit: Arc<AtomicBool>,
+}
+
+impl HandlerConfig {
+    pub(crate) fn new(
+        registry: os::Registry,
+        imports: BTreeMap<u64, (String, String)>,
+        dynamic: DynamicMappings,
+        thread_pointer: u64,
+        boundary: Option<u64>,
+        boundary_hit: Arc<AtomicBool>,
+    ) -> Self {
+        Self {
+            registry,
+            imports,
+            dynamic,
+            thread_pointer,
+            boundary,
+            boundary_hit,
+        }
+    }
+}
+
+static ACTIVE: OnceLock<Mutex<Option<Active>>> = OnceLock::new();
+
+pub(crate) fn current() -> Result<Active, ()> {
+    ACTIVE
+        .get()
+        .ok_or(())?
+        .lock()
+        .map_err(|_| ())?
+        .clone()
+        .ok_or(())
+}
+
+pub(crate) fn set(value: Active) -> Result<(), RuntimeError> {
+    let active = ACTIVE.get_or_init(|| Mutex::new(None));
+    let mut guard = active
+        .lock()
+        .map_err(|_| RuntimeError::new("VEH", "state", "lock poisoned"))?;
+    if guard.is_some() {
+        return Err(RuntimeError::new("VEH", "state", "runtime already active"));
+    }
+    *guard = Some(value);
+    Ok(())
+}
+
+pub(crate) fn clear() {
+    if let Some(active) = ACTIVE.get()
+        && let Ok(mut guard) = active.lock()
+    {
+        *guard = None;
+    }
+}
+
+pub(crate) fn contains_rip(rip: u64) -> bool {
+    current().is_ok_and(|active| {
+        active
+            .ranges
+            .iter()
+            .any(|&(start, end)| rip >= start && rip < end)
+    })
+}

@@ -28,8 +28,9 @@ impl Mapping {
             .ok_or_else(|| RuntimeError::new("mapping", "module", "has no sections"))?;
         let end = module
             .sections
-            .last()
-            .and_then(|section| section.address.checked_add(section.bytes.len() as u64))
+            .iter()
+            .filter_map(|section| section.address.checked_add(section.bytes.len() as u64))
+            .max()
             .ok_or_else(|| RuntimeError::new("mapping", "module", "range overflow"))?;
         if start & 0xffff != 0
             || module
@@ -55,10 +56,20 @@ impl Mapping {
             }
             return Err(last_error("mapping", &format!("cannot reserve {start:#x}")).into());
         }
+        // SAFETY: commits the complete reservation once so overlapping ELF load segments can overlay it.
+        let committed = unsafe { VirtualAlloc(address, size, MEM_COMMIT, PAGE_READWRITE) };
+        if committed.is_null() {
+            // SAFETY: releases the reservation acquired above after commit failure.
+            unsafe { VirtualFree(address, 0, MEM_RELEASE) };
+            return Err(last_error("mapping", "module commit failed").into());
+        }
         let mapping = Self { address };
         increment(&MAPPINGS);
         for section in &module.sections {
-            mapping.commit(section.address, section.flags, &section.bytes)?;
+            mapping.copy(section.address, &section.bytes);
+        }
+        for section in &module.sections {
+            mapping.protect(section.address, section.flags, section.bytes.len())?;
         }
         // SAFETY: publishes all copied executable bytes for this process.
         if unsafe { FlushInstructionCache(GetCurrentProcess(), address, size) } == 0 {
@@ -67,27 +78,18 @@ impl Mapping {
         Ok(mapping)
     }
 
-    fn commit(&self, address: u64, flags: u32, bytes: &[u8]) -> Result<(), RuntimeError> {
-        // SAFETY: commits pages inside the reservation owned by self.
-        let committed = unsafe {
-            VirtualAlloc(
-                address as *const c_void,
-                bytes.len(),
-                MEM_COMMIT,
-                PAGE_READWRITE,
-            )
-        };
-        if committed.is_null() {
-            return Err(last_error("mapping", "section commit failed").into());
-        }
-        // SAFETY: committed is writable for bytes.len() bytes.
+    fn copy(&self, address: u64, bytes: &[u8]) {
+        // SAFETY: the complete module reservation is committed writable during segment overlay.
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), address as *mut u8, bytes.len()) };
+    }
+
+    fn protect(&self, address: u64, flags: u32, size: usize) -> Result<(), RuntimeError> {
         let mut previous = 0;
         // SAFETY: changes protection on the committed section range.
         if unsafe {
             VirtualProtect(
                 address as *const c_void,
-                bytes.len(),
+                size,
                 protection(flags),
                 &mut previous,
             )

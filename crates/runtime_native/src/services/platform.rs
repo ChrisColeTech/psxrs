@@ -2,8 +2,15 @@
 
 mod abi;
 pub(crate) mod execution;
+mod execution_active;
+mod execution_boundary;
+mod execution_call_args;
+mod execution_dynamic;
 mod execution_fault;
+mod execution_imports;
 mod execution_mapping;
+mod execution_raw;
+pub(crate) mod execution_real;
 mod execution_tls;
 mod mapping;
 mod memory;

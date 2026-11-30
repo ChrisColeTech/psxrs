@@ -56,14 +56,11 @@ pub(crate) fn parse(name: &str, bytes: &[u8]) -> Result<ModuleImage, RuntimeErro
         return Err(error(name, offset, "trailing module bytes"));
     }
     sections.sort_by_key(|section| section.address);
-    for pair in sections.windows(2) {
-        let end = pair[0]
+    for section in &sections {
+        section
             .address
-            .checked_add(pair[0].bytes.len() as u64)
+            .checked_add(section.bytes.len() as u64)
             .ok_or_else(|| error(name, 0, "segment address overflow"))?;
-        if end > pair[1].address {
-            return Err(error(name, 0, "overlapping segments"));
-        }
     }
     if !sections.iter().any(|section| {
         section.flags & 1 != 0

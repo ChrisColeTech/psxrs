@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::ffi::c_void;
 use std::sync::atomic::AtomicUsize;
-use std::sync::{Mutex, OnceLock};
 
 use windows_sys::Win32::System::Diagnostics::Debug::{
     AddVectoredExceptionHandler, EXCEPTION_CONTINUE_EXECUTION, EXCEPTION_CONTINUE_SEARCH,
@@ -9,21 +8,12 @@ use windows_sys::Win32::System::Diagnostics::Debug::{
 };
 
 use super::execution::{count, decrement, increment};
+use super::execution_active::{self, Active, HandlerConfig};
 use super::memory::last_error;
-use crate::{
-    LoadedPackage, NativeArgs, RawDispatcher, RuntimeError, Value, classify_illegal_instruction,
-};
+use crate::{LoadedPackage, RawDispatcher, RuntimeError, classify_illegal_instruction};
 
 static HANDLERS: AtomicUsize = AtomicUsize::new(0);
 static FAULTS: AtomicUsize = AtomicUsize::new(0);
-static ACTIVE: OnceLock<Mutex<Option<Active>>> = OnceLock::new();
-
-#[derive(Clone)]
-struct Active {
-    raw: RawDispatcher,
-    sites: BTreeMap<u64, (usize, String)>,
-}
-
 unsafe extern "system" fn handler(information: *mut EXCEPTION_POINTERS) -> i32 {
     if information.is_null() {
         return EXCEPTION_CONTINUE_SEARCH;
@@ -37,57 +27,72 @@ unsafe extern "system" fn handler(information: *mut EXCEPTION_POINTERS) -> i32 {
     }
     // SAFETY: record remains live during the callback.
     let code = unsafe { (*record).ExceptionCode } as u32;
+    if code == 0x8000_0003 && dispatch_boundary(record, context).is_ok() {
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if code == 0x8000_0003 && dispatch_import(record, context).is_ok() {
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
     if code == 0xC000_001D {
         // SAFETY: an illegal-instruction address identifies readable executable bytes.
         let bytes =
             unsafe { std::slice::from_raw_parts((*record).ExceptionAddress.cast::<u8>(), 8) };
         let _class = classify_illegal_instruction(code, bytes);
-        if dispatch(context).is_ok() {
+        if dispatch_raw(context).is_ok() {
             return EXCEPTION_CONTINUE_EXECUTION;
         }
         increment(&FAULTS);
     } else if code == 0xC000_0005 {
-        increment(&FAULTS);
+        // SAFETY: Windows supplies the fault context and exception parameters during this callback.
+        let (rip, address, operation) = unsafe {
+            (
+                (*context).Rip,
+                (*record).ExceptionInformation[1],
+                (*record).ExceptionInformation[0],
+            )
+        };
+        if active_guest_rip(rip) {
+            increment(&FAULTS);
+            eprintln!(
+                "native access trap: rip={rip:#x} address={address:#x} operation={operation}"
+            );
+        }
     }
     EXCEPTION_CONTINUE_SEARCH
 }
 
-fn dispatch(
+fn dispatch_boundary(
+    record: *mut windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_RECORD,
     context: *mut windows_sys::Win32::System::Diagnostics::Debug::CONTEXT,
 ) -> Result<(), ()> {
-    let active = ACTIVE
-        .get()
-        .ok_or(())?
-        .lock()
-        .map_err(|_| ())?
-        .clone()
-        .ok_or(())?;
-    // SAFETY: context is non-null and live for the active handler callback.
-    let (rip, number, registers) = unsafe {
-        (
-            (*context).Rip,
-            (*context).Rax,
-            [
-                (*context).Rdi,
-                (*context).Rsi,
-                (*context).Rdx,
-                (*context).Rcx,
-                (*context).R8,
-                (*context).R9,
-            ],
-        )
-    };
-    let (size, trap) = active.sites.get(&rip).ok_or(())?;
-    let args = NativeArgs::new(registers.to_vec(), Vec::new(), Vec::new());
-    let Value::Integer(result) = active.raw.call(trap, number, &args).map_err(|_| ())? else {
-        return Err(());
-    };
-    // SAFETY: updates the supplied guest context to resume after the declared patch site.
-    unsafe {
-        (*context).Rax = result;
-        (*context).Rip += *size as u64;
-    }
-    Ok(())
+    let active = execution_active::current()?;
+    super::execution_boundary::dispatch(record, context, active.boundary, &active.boundary_hit)
+}
+
+fn active_guest_rip(rip: u64) -> bool {
+    execution_active::contains_rip(rip)
+}
+
+fn dispatch_import(
+    record: *mut windows_sys::Win32::System::Diagnostics::Debug::EXCEPTION_RECORD,
+    context: *mut windows_sys::Win32::System::Diagnostics::Debug::CONTEXT,
+) -> Result<(), ()> {
+    let active = execution_active::current()?;
+    super::execution_call_args::dispatch(
+        record,
+        context,
+        &active.imports,
+        &active.registry,
+        active.dynamic,
+        active.thread_pointer,
+    )
+}
+
+fn dispatch_raw(
+    context: *mut windows_sys::Win32::System::Diagnostics::Debug::CONTEXT,
+) -> Result<(), ()> {
+    let active = execution_active::current()?;
+    super::execution_raw::dispatch(context, &active.sites, &active.raw)
 }
 
 pub(crate) struct Handler(*mut c_void);
@@ -96,25 +101,32 @@ impl Handler {
     pub(crate) fn install(
         package: &LoadedPackage,
         raw: &RawDispatcher,
+        config: HandlerConfig,
     ) -> Result<Self, RuntimeError> {
         let mut sites = BTreeMap::new();
+        let ranges = package
+            .manifest
+            .modules
+            .iter()
+            .flat_map(|module| &module.segments)
+            .map(|segment| (segment.address, segment.address + segment.size))
+            .collect();
         for patch in &package.manifest.patches {
             if patch.action == "runtime-dispatch" {
                 sites.insert(patch.address, (patch.size, trap_name(&patch.original)?));
             }
         }
-        let active = ACTIVE.get_or_init(|| Mutex::new(None));
-        let mut guard = active
-            .lock()
-            .map_err(|_| RuntimeError::new("VEH", "state", "lock poisoned"))?;
-        if guard.is_some() {
-            return Err(RuntimeError::new("VEH", "state", "runtime already active"));
-        }
-        *guard = Some(Active {
+        execution_active::set(Active {
             raw: raw.clone(),
             sites,
-        });
-        drop(guard);
+            imports: config.imports,
+            registry: config.registry,
+            dynamic: config.dynamic,
+            thread_pointer: config.thread_pointer,
+            ranges,
+            boundary: config.boundary,
+            boundary_hit: config.boundary_hit,
+        })?;
         // SAFETY: installs a runtime handler retained for removal by Self.
         let handle = unsafe { AddVectoredExceptionHandler(1, Some(handler)) };
         if handle.is_null() {
@@ -148,6 +160,8 @@ fn trap_name(original: &str) -> Result<String, RuntimeError> {
         value if value.starts_with("0f05") => Ok("syscall".to_owned()),
         value if value.starts_with("0f34") => Ok("sysenter".to_owned()),
         value if value.starts_with("cd") => Ok("int".to_owned()),
+        "cc" => Ok("int3".to_owned()),
+        "f1" => Ok("icebp".to_owned()),
         _ => Err(RuntimeError::new(
             "raw dispatcher",
             original,
@@ -157,11 +171,7 @@ fn trap_name(original: &str) -> Result<String, RuntimeError> {
 }
 
 fn clear_active() {
-    if let Some(active) = ACTIVE.get()
-        && let Ok(mut guard) = active.lock()
-    {
-        *guard = None;
-    }
+    execution_active::clear();
 }
 
 pub(crate) fn fault_count() -> usize {

@@ -18,6 +18,12 @@ pub struct LoadedPackage {
     pub(crate) modules: Vec<ModuleImage>,
 }
 
+pub(crate) struct ThreadLocal {
+    pub bytes: Vec<u8>,
+    pub tcb_offset: usize,
+    pub dtv: Vec<u64>,
+}
+
 pub fn load_package(files: &PackageFiles) -> Result<LoadedPackage, RuntimeError> {
     let manifest: NativeManifest = serde_json::from_slice(&files.manifest).map_err(|error| {
         RuntimeError::new(
@@ -70,12 +76,35 @@ pub fn load_package(files: &PackageFiles) -> Result<LoadedPackage, RuntimeError>
 }
 
 impl LoadedPackage {
+    pub(crate) fn thread_local(&self) -> Result<ThreadLocal, RuntimeError> {
+        crate::package_startup::thread_local(self)
+    }
+
+    pub fn direct_memory_size(&self) -> Result<u64, RuntimeError> {
+        crate::package_startup::direct_memory_size(self)
+    }
+
     pub fn entries(&self) -> Result<EntryTable, RuntimeError> {
         let mut table = EntryTable::default();
         for export in &self.manifest.exports {
             table.add_bundled(&export.library, &export.nid, export.address)?;
         }
         Ok(table)
+    }
+
+    pub fn bind_imports<F>(&mut self, host: F) -> Result<usize, RuntimeError>
+    where
+        F: FnMut(&relinker::ImportPlan) -> Result<u64, RuntimeError>,
+    {
+        crate::package_binding::bind_imports(self, host)
+    }
+
+    pub(crate) fn set_tls_base(&mut self, address: u64) -> Result<(), RuntimeError> {
+        crate::package_binding::set_tls_base(self, address)
+    }
+
+    pub(crate) fn install_boundary(&mut self, address: u64) -> Result<(), RuntimeError> {
+        crate::package_binding::install_boundary(self, address)
     }
 
     pub(crate) fn contains_executable(&self, address: u64) -> bool {

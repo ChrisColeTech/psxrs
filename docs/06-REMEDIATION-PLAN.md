@@ -283,6 +283,12 @@ Acceptance: no zero/unbound import slot; every unimplemented call is named; the 
 reaches the documented boundary twice with identical trace and no leaked mappings/threads/TLS/handlers.
 Carrier: W-X4-NATIVE; shared HLE bodies later serve C-lift too.
 
+Closed by W-X4-NATIVE: all 1,012 slots bind nonzero, the 421 host slots use sourced shared-`os`
+implementations or named traps, real process/TLS/stack metadata is consumed, and the release runner
+reaches callsite `0x93908a` for main `0x63b9c0` twice. Its 663-call semantic traces match and cleanup
+reports zero mappings, threads, TLS slots, and VEH handlers retained. Full evidence and inventory:
+`docs/waves/X4-NATIVE.md`.
+
 ## Summary
 
 | Gap | Carrier | Priority | Size | Files | Status |
@@ -294,7 +300,7 @@ Carrier: W-X4-NATIVE; shared HLE bodies later serve C-lift too.
 | G5 physical Sony pad delivery | W-X8 | quality | S | 1 create + 4 update | open |
 | G6 evidence artifacts | one-off convention + next natural reruns | hygiene | S | 1 create + 5 update | open |
 | G7 X4-LIFT unsupported/code ownership | W-X4-LIFT | blocks lift real build | L | loader/translator/build/tests | blocked |
-| G8 X4-NATIVE imports/startup metadata | W-X4-NATIVE | blocks native real run | L | os/relinker/runtime_native/tests | blocked |
+| G8 X4-NATIVE imports/startup metadata | W-X4-NATIVE | blocks native real run | L | os/relinker/runtime_native/tests | closed |
 
 ## Sequencing
 

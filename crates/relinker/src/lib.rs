@@ -15,6 +15,7 @@ mod lower;
 mod manifest;
 mod manifest_exports;
 mod model;
+mod package_fixture;
 mod package_image;
 mod pe;
 mod red_zone;
@@ -23,6 +24,7 @@ mod rewrite;
 mod rewrite_record;
 mod services;
 mod sse4a;
+mod startup_manifest;
 
 pub use decode::plan_patches;
 pub use error::RelinkError;
@@ -30,10 +32,11 @@ pub use fixture_pe::write as synthetic_trace_pe;
 pub use image::{CodeExtent, ModuleInput, RelinkInput};
 pub use input::load;
 pub use manifest::{
-    ExportManifest, FallbackManifest, ImportPlan, ImportResolution, ModuleManifest, NativeManifest,
-    PatchManifest, RuntimeHooks, SegmentManifest,
+    BoundaryManifest, ExportManifest, FallbackManifest, ImportPlan, ImportResolution,
+    ModuleManifest, NativeManifest, PatchManifest, RuntimeHooks, SegmentManifest, TlsManifest,
 };
 pub use model::{PatchAction, PatchClass, PatchError, PatchRecord};
-pub use package_image::{NativePackage, OutputFile, build, build_trace_fixture};
+pub use package_fixture::build_trace_fixture;
+pub use package_image::{NativePackage, OutputFile, build};
 pub use red_zone::{RedZoneAdjustment, RedZoneError, RedZonePlan, plan_red_zone};
 pub use services::publish;

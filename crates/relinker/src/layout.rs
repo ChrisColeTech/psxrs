@@ -17,6 +17,7 @@ pub struct LaidOutModule {
     pub base: u64,
     pub entry: u64,
     pub tls_slot: Option<u64>,
+    pub tls: Option<crate::TlsManifest>,
     pub segments: Vec<SegmentImage>,
 }
 
@@ -72,6 +73,19 @@ pub fn select(module: &ModuleInput, next: u64) -> Result<LaidOutModule, RelinkEr
             "overflow",
         )
     })?;
+    let tls = module
+        .image
+        .segments
+        .iter()
+        .find(|segment| segment.kind == loader::constants::PT_TLS)
+        .map(|segment| crate::TlsManifest {
+            module_id: 0,
+            image: segment.address + delta,
+            file_size: segment.file_size,
+            memory_size: segment.memory_size,
+            alignment: segment.alignment,
+            offset_from_tcb: 0,
+        });
     Ok(LaidOutModule {
         path: module.path.clone(),
         main: module.main,
@@ -79,6 +93,7 @@ pub fn select(module: &ModuleInput, next: u64) -> Result<LaidOutModule, RelinkEr
         base,
         entry,
         tls_slot: None,
+        tls,
         segments,
     })
 }

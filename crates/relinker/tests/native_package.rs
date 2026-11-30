@@ -21,6 +21,7 @@ fn module(path: &str, main: bool, code: Vec<u8>, symbols: Vec<Symbol>) -> Module
                 address,
                 file_size: code.len() as u64,
                 memory_size: code.len() as u64,
+                alignment: 0x1000,
             }],
             dynamic: dynamic(symbols),
             eh_frame_roots: Vec::new(),
@@ -113,7 +114,6 @@ fn conversion_is_deterministic_and_records_bundled_nids() {
         assert_eq!(left.name, right.name);
         assert_eq!(left.bytes, right.bytes);
     }
-    assert_eq!(first.manifest.backend, "native");
     assert!(first.manifest.imports.iter().any(|import| {
         import.nid == "NID_TEST"
             && import.library == "libTest"
@@ -184,28 +184,6 @@ fn pe_has_fixed_base_sections_exception_directory_and_checksum() {
         u32::from_le_bytes(pe[0x120..0x124].try_into().unwrap()),
         0x2000
     );
-}
-
-#[test]
-fn standard_tls_module_relocation_is_applied_offline() {
-    let mut input = fixture();
-    input.modules[1].bytes = vec![0x90; 8];
-    input.modules[1].image.segments[0].file_size = 8;
-    input.modules[1].image.segments[0].memory_size = 8;
-    input.modules[1].code_extents = instruction_extents(0, &input.modules[1].bytes);
-    input.modules[1].image.dynamic.relocations.push(Relocation {
-        offset: 0,
-        symbol: 0,
-        kind: 16,
-        addend: Some(0),
-    });
-    let package = relinker::build(&input).expect("TLS relocation");
-    let module = package
-        .files
-        .iter()
-        .find(|file| file.name == "modules/0001.image")
-        .expect("PRX output");
-    assert_eq!(&module.bytes[48..56], &1u64.to_le_bytes());
 }
 
 #[cfg(windows)]

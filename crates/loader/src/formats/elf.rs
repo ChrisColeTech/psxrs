@@ -55,6 +55,7 @@ pub fn parse(file: &str, data: &[u8]) -> Result<ElfImage, Error> {
             address: bytes::u64(file, data, at + 16, "segment address")?,
             file_size: bytes::u64(file, data, at + 32, "segment file size")?,
             memory_size: bytes::u64(file, data, at + 40, "segment memory size")?,
+            alignment: bytes::u64(file, data, at + 48, "segment alignment")?,
         };
         if segment.file_size > segment.memory_size && segment.kind == PT_LOAD {
             return Err(Error::new(

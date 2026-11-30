@@ -1,6 +1,6 @@
 use sha2::{Digest, Sha256};
 
-use crate::constants::{IMAGE_BASE, MANIFEST_SCHEMA};
+use crate::constants::{DEFAULT_MAIN_STACK_SIZE, IMAGE_BASE, MANIFEST_SCHEMA};
 use crate::layout::{self, LaidOutModule};
 use crate::{
     ModuleManifest, NativeManifest, RelinkError, RelinkInput, RuntimeHooks, SegmentManifest,
@@ -23,18 +23,26 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
     if input.modules.is_empty() {
         return Err(RelinkError::new("source", 0, "executables", "none present"));
     }
-    let import_plans = imports::plan(&input.modules)?;
+    let mut import_plans = imports::plan(&input.modules)?;
     let mut next = IMAGE_BASE;
     let mut outputs = Vec::with_capacity(input.modules.len());
     let mut patches = Vec::new();
-    for module in &input.modules {
+    let mut tls_bytes = 0u64;
+    for (index, module) in input.modules.iter().enumerate() {
         let mut output = layout::select(module, next)?;
         check_overlap(&outputs, &output)?;
+        if let Some(tls) = &mut output.tls {
+            tls.module_id = index as u64 + 1;
+            tls_bytes =
+                crate::startup_manifest::align_tls(tls_bytes + tls.memory_size, tls.alignment)?;
+            tls.offset_from_tcb = -(tls_bytes as i64);
+        }
         relocation::apply(module, &mut output)?;
         patches.extend(rewrite::apply(module, &mut output)?);
         next = layout::end(&output)?;
         outputs.push(output);
     }
+    imports::relocate_slots(&mut import_plans, &input.modules, &outputs)?;
     let main = outputs
         .iter()
         .find(|module| module.main)
@@ -45,7 +53,7 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
         bytes: executable.clone(),
     }];
     let mut module_manifests = Vec::with_capacity(outputs.len());
-    for (index, module) in outputs.iter().enumerate() {
+    for (index, (source, module)) in input.modules.iter().zip(&outputs).enumerate() {
         let name = format!("modules/{index:04}.image");
         let bytes = encode_module(module)?;
         module_manifests.push(ModuleManifest {
@@ -55,6 +63,20 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
             selected_base: module.base,
             entry: module.entry,
             tls_slot: module.tls_slot,
+            tls: module.tls.clone().map(|mut tls| {
+                tls.module_id = index as u64 + 1;
+                tls
+            }),
+            initializer: crate::startup_manifest::dynamic_address(
+                source,
+                module,
+                loader::constants::DT_INIT,
+            ),
+            finalizer: crate::startup_manifest::dynamic_address(
+                source,
+                module,
+                loader::constants::DT_FINI,
+            ),
             output: name.clone(),
             sha256: hash(&bytes),
             segments: module
@@ -69,6 +91,7 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
         });
         files.push(OutputFile { name, bytes });
     }
+    let startup = crate::startup_manifest::collect(input, &outputs, &module_manifests)?;
     let manifest = NativeManifest {
         schema: MANIFEST_SCHEMA,
         backend: "native".to_owned(),
@@ -82,7 +105,12 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
         patches,
         fallbacks: rewrite::fallbacks(),
         runtime: RuntimeHooks {
+            initializers: startup.initializers,
+            finalizers: startup.finalizers,
             main: main.entry,
+            process_parameters: startup.process_parameters,
+            main_stack_size: DEFAULT_MAIN_STACK_SIZE,
+            boundary: startup.boundary,
             ..RuntimeHooks::default()
         },
     };
@@ -94,44 +122,6 @@ pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
         bytes: manifest_bytes,
     });
     Ok(NativePackage { files, manifest })
-}
-
-/// Builds a synthetic conversion package whose PE executes every native-link boundary.
-pub fn build_trace_fixture(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
-    let mut package = build(input)?;
-    let has_tls = package
-        .manifest
-        .patches
-        .iter()
-        .any(|patch| patch.class == "fs-memory" && patch.action.starts_with("static-"));
-    let has_nid = package
-        .manifest
-        .imports
-        .iter()
-        .any(|import| import.resolution == crate::ImportResolution::BundledGuest);
-    if !has_tls || !has_nid {
-        return Err(RelinkError::new(
-            "synthetic fixture",
-            0,
-            "trace prerequisites",
-            "requires one static FS rewrite and one bundled NID",
-        ));
-    }
-    let executable = crate::fixture_pe::write()?;
-    package.manifest.image_sha256 = hash(&executable);
-    package.files.retain(|file| file.name != "manifest.json");
-    if let Some(file) = package.files.iter_mut().find(|file| file.name == "app.exe") {
-        file.bytes = executable;
-    }
-    let manifest = package
-        .manifest
-        .to_json()
-        .map_err(|error| RelinkError::new("manifest.json", 0, "JSON", error.to_string()))?;
-    package.files.push(OutputFile {
-        name: "manifest.json".to_owned(),
-        bytes: manifest,
-    });
-    Ok(package)
 }
 
 fn encode_module(module: &LaidOutModule) -> Result<Vec<u8>, RelinkError> {

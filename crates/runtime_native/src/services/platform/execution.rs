@@ -1,6 +1,10 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use super::execution_active::HandlerConfig;
+use super::execution_dynamic::DynamicMappings;
 use super::execution_fault::{Handler, fault_count};
+use super::execution_imports::ImportTargets;
 use super::execution_mapping::{Mapping, mapping_count};
 use super::execution_tls::{Slot, slot_count};
 use crate::{LoadedPackage, RawDispatcher, RuntimeError};
@@ -11,26 +15,66 @@ pub(crate) use super::execution_tls::ThreadBinding;
 pub(crate) struct Session {
     _handler: Handler,
     _mappings: Vec<Mapping>,
+    _imports: ImportTargets,
+    _dynamic: DynamicMappings,
+    boundary_hit: Arc<std::sync::atomic::AtomicBool>,
     slot: Slot,
 }
 
 impl Session {
-    pub(crate) fn new(package: &LoadedPackage, raw: &RawDispatcher) -> Result<Self, RuntimeError> {
-        let handler = Handler::install(package, raw)?;
+    pub(crate) fn new(
+        package: &LoadedPackage,
+        raw: &RawDispatcher,
+        registry: &os::Registry,
+        tcb: Option<u64>,
+    ) -> Result<Self, RuntimeError> {
+        let imports = ImportTargets::new(&package.manifest.imports)?;
+        let dynamic = DynamicMappings::new();
+        let boundary_hit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let boundary = package
+            .manifest
+            .runtime
+            .boundary
+            .as_ref()
+            .map(|value| value.callsite);
+        let config = HandlerConfig::new(
+            registry.clone(),
+            imports.sites.clone(),
+            dynamic.clone(),
+            tcb.unwrap_or(0),
+            boundary,
+            boundary_hit.clone(),
+        );
+        let handler = Handler::install(package, raw, config)?;
         let slot = Slot::new()?;
-        let mut mappings = Vec::with_capacity(package.modules.len());
-        for module in &package.modules {
+        let mut bound = package.clone();
+        bound.bind_imports(|import| imports.target(import))?;
+        if let Some(tcb) = tcb {
+            bound.set_tls_base(tcb)?;
+        }
+        if let Some(boundary) = boundary {
+            bound.install_boundary(boundary)?;
+        }
+        let mut mappings = Vec::with_capacity(bound.modules.len());
+        for module in &bound.modules {
             mappings.push(Mapping::new(module)?);
         }
         Ok(Self {
             _handler: handler,
             _mappings: mappings,
+            _imports: imports,
+            _dynamic: dynamic,
+            boundary_hit,
             slot,
         })
     }
 
     pub(crate) fn tls_slot(&self) -> u32 {
         self.slot.index()
+    }
+
+    pub(crate) fn boundary_hit(&self) -> bool {
+        self.boundary_hit.load(Ordering::SeqCst)
     }
 
     pub(crate) fn call(&self, address: u64) -> Result<u64, RuntimeError> {
@@ -47,6 +91,18 @@ pub(crate) fn call_guest(address: u64) -> Result<u64, RuntimeError> {
     let function: Guest = unsafe { std::mem::transmute(address as usize) };
     // SAFETY: function points at the validated synthetic SysV guest entry.
     Ok(unsafe { function() })
+}
+
+pub(crate) fn call_guest_args(address: u64, args: [u64; 6]) -> Result<u64, RuntimeError> {
+    if address == 0 {
+        return Err(RuntimeError::new("guest call", "0x0", "null target"));
+    }
+
+    type Guest = unsafe extern "sysv64" fn(u64, u64, u64, u64, u64, u64) -> u64;
+    // SAFETY: the manifest validates this mapped executable target and the console uses SysV64.
+    let function: Guest = unsafe { std::mem::transmute(address as usize) };
+    // SAFETY: the arguments are passed with the guest's declared SysV64 ABI.
+    Ok(unsafe { function(args[0], args[1], args[2], args[3], args[4], args[5]) })
 }
 
 pub(crate) fn verify_stack_limits(minimum: usize) -> Result<(), RuntimeError> {
@@ -66,7 +122,7 @@ pub(crate) fn verify_stack_limits(minimum: usize) -> Result<(), RuntimeError> {
 
 pub(crate) fn counters() -> (usize, usize, usize, usize) {
     (
-        mapping_count(),
+        mapping_count() + super::execution_dynamic::mapping_count(),
         Handler::count(),
         slot_count(),
         fault_count(),

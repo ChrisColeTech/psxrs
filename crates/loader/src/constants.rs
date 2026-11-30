@@ -17,6 +17,7 @@ pub const PT_DYNAMIC: u32 = 2;
 pub const PT_TLS: u32 = 7;
 pub const PT_GNU_EH_FRAME: u32 = 0x6474_e550;
 pub const PT_SCE_DYNLIBDATA: u32 = 0x6100_0000;
+pub const PT_SCE_PROC_PARAM: u32 = 0x6100_0001;
 pub const PF_X: u32 = 1;
 
 pub const DT_NULL: i64 = 0;
@@ -30,6 +31,7 @@ pub const DT_RELAENT: i64 = 9;
 pub const DT_STRSZ: i64 = 10;
 pub const DT_SYMENT: i64 = 11;
 pub const DT_INIT: i64 = 12;
+pub const DT_FINI: i64 = 13;
 pub const DT_REL: i64 = 17;
 pub const DT_RELSZ: i64 = 18;
 pub const DT_RELENT: i64 = 19;
