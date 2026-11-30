@@ -12,7 +12,55 @@ const SYSTEM_NAME_ID: u64 = 6;
 const CHUNK: usize = 256;
 const SAFE_AREA_INFO_SIZE: usize = 132;
 
+const NO_EVENT: u64 = 0x80a1_0004;
+/// `SceSystemServiceStatus`: event count, three flags, 127 reserved bytes, padded to 4.
+const STATUS_SIZE: usize = 136;
+
+/// The application's status and events: no system event is ever queued (no system UI, no
+/// background execution), so GetStatus reports zero events and every flag clear, ReceiveEvent
+/// answers NO_EVENT, and hiding the splash screen succeeds.
+/// reference-matched: AnyPS5-ps4 `core/libs/SceTypes.hpp:2073-2079`, `tests/GuestSystemService.cpp
+/// :157-178`; shadPS4Plus `system/systemservice.cpp:1774-1805,1960-1970`, `systemservice_error.h:10`
+/// (shadPS4 also sets byte 6, its `is_cpu_mode7_cpu_normal`, where AnyPS5 has reserved zero; the
+/// AnyPS5 layout is used).
+fn register_status(registry: &mut Registry) -> Result<(), RegistryError> {
+    registry.register_with_arity(
+        "libSceSystemService",
+        "rPo6tV8D9bM",
+        "sceSystemServiceGetStatus",
+        1,
+        Arc::new(|args| {
+            let output = args.integer(0).unwrap_or(0);
+            if output == 0 || args.write_memory(output, &[0; STATUS_SIZE]).is_err() {
+                return Ok(Value::Integer(PARAMETER));
+            }
+            Ok(Value::Integer(0))
+        }),
+    )?;
+    registry.register_with_arity(
+        "libSceSystemService",
+        "656LMQSrg6U",
+        "sceSystemServiceReceiveEvent",
+        1,
+        Arc::new(|args| {
+            Ok(Value::Integer(if args.integer(0).unwrap_or(0) == 0 {
+                PARAMETER
+            } else {
+                NO_EVENT
+            }))
+        }),
+    )?;
+    registry.register_with_arity(
+        "libSceSystemService",
+        "Vo5V8KAwCmk",
+        "sceSystemServiceHideSplashScreen",
+        0,
+        Arc::new(|_| Ok(Value::Integer(0))),
+    )
+}
+
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+    register_status(registry)?;
     registry.register_with_arity(
         "libSceSystemService",
         "fZo48un7LK4",

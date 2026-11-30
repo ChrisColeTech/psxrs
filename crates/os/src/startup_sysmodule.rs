@@ -27,6 +27,28 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             Ok(Value::Integer(0))
         }),
     )?;
+    let query_state = Arc::clone(&loaded);
+    // Loaded (0) while a load is outstanding, else NOT_LOADED; id 0 is INVALID (shadPS4Plus
+    // `system/sysmodule.cpp:69-76`, `sysmodule_error.h`; shadPS4 answers 0 for every id, this
+    // runtime answers from the loads it recorded).
+    registry.register_with_arity(
+        "libSceSysmodule",
+        "fMP5NHUOaMk",
+        "sceSysmoduleIsLoaded",
+        1,
+        Arc::new(move |args| {
+            let id = args.integer(0).unwrap_or(0) as u16;
+            if id == 0 {
+                return Ok(Value::Integer(INVALID));
+            }
+            validate(id, "sceSysmoduleIsLoaded")?;
+            let modules = query_state.lock().map_err(|_| {
+                RegistryError::new("sceSysmoduleIsLoaded", "state", "lock poisoned")
+            })?;
+            let loaded = modules.get(&id).is_some_and(|count| *count != 0);
+            Ok(Value::Integer(if loaded { 0 } else { UNLOADED }))
+        }),
+    )?;
     registry.register(
         "libSceSysmodule",
         "eR2bZFAAU0Q",

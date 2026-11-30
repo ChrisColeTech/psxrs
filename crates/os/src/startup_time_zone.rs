@@ -28,6 +28,20 @@ pub(crate) struct HostZone {
     pub(crate) standard_bias: i32,
     pub(crate) daylight_month: u16,
     pub(crate) daylight_bias: i32,
+    /// Whether daylight time is in effect now (`TIME_ZONE_ID_DAYLIGHT`).
+    pub(crate) daylight_now: bool,
+}
+
+impl HostZone {
+    /// The local time's offset from UTC now, in minutes east (local = UTC + offset).
+    pub(crate) fn offset_now(self) -> i64 {
+        let period = if self.daylight_now {
+            self.daylight_bias
+        } else {
+            self.standard_bias
+        };
+        -(i64::from(self.bias) + i64::from(period))
+    }
 }
 
 /// `OrbisKernelTimezone`: minutes west of UTC and the DST flag, as `_tzset` derives them.
@@ -131,8 +145,18 @@ mod tests {
             standard_bias: 0,
             daylight_month: 3,
             daylight_bias: -60,
+            daylight_now: true,
         };
         assert_eq!(guest_zone(zone), (-60, 1));
+        assert_eq!(zone.offset_now(), 120);
+        assert_eq!(
+            HostZone {
+                daylight_now: false,
+                ..zone
+            }
+            .offset_now(),
+            60
+        );
     }
 
     /// A standard bias counts only when the zone has a standard date; no daylight date, no flag.
@@ -144,6 +168,7 @@ mod tests {
             standard_bias: 15,
             daylight_month: 0,
             daylight_bias: -60,
+            daylight_now: false,
         };
         assert_eq!(guest_zone(zone), (300, 0));
         zone.standard_month = 11;

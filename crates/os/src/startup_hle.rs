@@ -31,6 +31,10 @@ pub fn register_startup(
     crate::startup_time::register(registry)?;
     crate::startup_time_zone::register(registry)?;
     crate::startup_sleep::register(registry)?;
+    crate::startup_thread_specific::register(registry)?;
+    crate::startup_process_time::register(registry)?;
+    crate::startup_rtc::register(registry)?;
+    crate::startup_app_content::register(registry)?;
     let attributes = crate::startup_thread_attributes::register(registry)?;
     crate::startup_threads::register(registry, attributes, Arc::clone(&sync))?;
     crate::startup_tls::register(registry)?;

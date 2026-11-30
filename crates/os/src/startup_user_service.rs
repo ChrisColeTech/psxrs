@@ -4,6 +4,8 @@ use std::sync::{Arc, Mutex};
 use crate::{Args, Registry, RegistryError, Value};
 
 const INVALID_ARGUMENT: u64 = 0x8096_0005;
+const NOT_INITIALIZED: u64 = 0x8096_0002;
+const NO_EVENT: u64 = 0x8096_0007;
 const INVALID_USER_ID: u32 = 0xFFFF_FFFF;
 const INITIAL_USER_ID: u32 = 0x1000_0000;
 const LOGIN_USERS: usize = 4;
@@ -18,6 +20,7 @@ const NAME_BUFFER_LIMIT: u64 = 4096;
 #[derive(Default)]
 struct UserService {
     initialized: AtomicBool,
+    login_reported: AtomicBool,
     priority: Mutex<i32>,
 }
 
@@ -38,6 +41,43 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             }
             init_state.initialized.store(true, Ordering::SeqCst);
             Ok(Value::Integer(0))
+        }),
+    )?;
+    // The initial user's login is reported once, then NO_EVENT; Terminate ends the session.
+    // reference-matched: AnyPS5-ps4 `libSceUserService/Export.cpp:72-90,179-184`, shadPS4Plus
+    // `system/userservice.cpp:108-121`, `userservice.h:50-58`, `userservice_error.h`.
+    let event_state = Arc::clone(&state);
+    registry.register_with_arity(
+        "libSceUserService",
+        "yH17Q6NWtVg",
+        "sceUserServiceGetEvent",
+        1,
+        Arc::new(move |args| {
+            let output = args.integer(0).unwrap_or(0);
+            if !event_state.initialized.load(Ordering::SeqCst) {
+                return Ok(Value::Integer(NOT_INITIALIZED));
+            }
+            if output == 0 {
+                return Ok(Value::Integer(INVALID_ARGUMENT));
+            }
+            if event_state.login_reported.swap(true, Ordering::SeqCst) {
+                return Ok(Value::Integer(NO_EVENT));
+            }
+            let mut event = [0u8; 8];
+            event[4..].copy_from_slice(&INITIAL_USER_ID.to_le_bytes());
+            args.write_memory(output, &event)?;
+            Ok(Value::Integer(0))
+        }),
+    )?;
+    let end_state = Arc::clone(&state);
+    registry.register_with_arity(
+        "libSceUserService",
+        "bwFjS+bX9mA",
+        "sceUserServiceTerminate",
+        0,
+        Arc::new(move |_| {
+            let was = end_state.initialized.swap(false, Ordering::SeqCst);
+            Ok(Value::Integer(if was { 0 } else { NOT_INITIALIZED }))
         }),
     )?;
     registry.register(

@@ -8,10 +8,13 @@ pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
     use windows_sys::Win32::System::Time::{
         GetTimeZoneInformation, TIME_ZONE_ID_INVALID, TIME_ZONE_INFORMATION,
     };
+    /// `winnt.h` `TIME_ZONE_ID_DAYLIGHT`: daylight time is in effect.
+    const TIME_ZONE_ID_DAYLIGHT: u32 = 2;
     // SAFETY: TIME_ZONE_INFORMATION is plain data (integers and arrays); all zero is valid.
     let mut info: TIME_ZONE_INFORMATION = unsafe { std::mem::zeroed() };
     // SAFETY: `info` is a valid, writable TIME_ZONE_INFORMATION for the call's duration.
-    if unsafe { GetTimeZoneInformation(&mut info) } == TIME_ZONE_ID_INVALID {
+    let period = unsafe { GetTimeZoneInformation(&mut info) };
+    if period == TIME_ZONE_ID_INVALID {
         return Err(RegistryError::new(
             "gettimeofday",
             "GetTimeZoneInformation",
@@ -24,6 +27,7 @@ pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
         standard_bias: info.StandardBias,
         daylight_month: info.DaylightDate.wMonth,
         daylight_bias: info.DaylightBias,
+        daylight_now: period == TIME_ZONE_ID_DAYLIGHT,
     })
 }
 
@@ -34,6 +38,12 @@ pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
         "host time zone",
         "only the Windows host zone reader exists",
     ))
+}
+
+/// The host's time-stamp counter.
+pub(crate) fn read_tsc() -> u64 {
+    // SAFETY: RDTSC reads a counter; it has no memory operands and x86-64 always provides it.
+    unsafe { std::arch::x86_64::_rdtsc() }
 }
 
 pub(crate) fn tsc_frequency() -> Result<u64, RegistryError> {
