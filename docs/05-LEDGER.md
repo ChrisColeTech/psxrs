@@ -26,7 +26,8 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-X4-LIFT | production generated-C build/cache/link/runner | `merged` (dfda6fe) | docs/waves/X4-LIFT.md; lead clean/cache/hash/HLE-stop rerun passed | strong 45,194/2,334,215; 354 chunks, 355 objects, 223,956,480 B, SHA-256 `c3060027...4e74ac7`; clean 316.2 s, cached 16.8 s |
 | W-X4-NATIVE | real native import binding/module/startup runtime | `merged` (0128f2a) | docs/waves/X4-NATIVE.md; lead real build/run reached boundary twice | 1,012 bound slots; 663-call equal trace; boundary `0x93908a` -> main `0x63b9c0`; zero leaks |
 | W-X4 | dual-backend real-title main/parity | `merged` (7ca9211) | docs/waves/X4-PARITY.md; lead real lift/native builds/runs compared | 663 calls each, 0 semantic differences, boundary `0x93908a` → `0x63b9c0`, zero leaks; evidence: docs/waves/evidence/x4-parity-lead-20261129.txt |
-| W-X5 | shared kernel/libc to first flip on both backends | `briefed` | — | — |
+| W-X5I | unresolved import partition and PS4 NID-name foundation | `merged` | docs/waves/X5.md inventory section; full suite/release rerun by lead | GTA 736 across 61 groups; inFAMOUS 404 across 28; zero unknown-library ids; no first-flip claim |
+| W-X5 | shared kernel/libc to first flip on both backends | `briefed` | inventory foundation merged; runtime/HLE trace continuation remains | — |
 | W-X6 | PM4 + first frame | `not started` | — | — |
 | W-X7 | real shaders | `not started` | — | — |
 | W-X8 | audio, pad, movies, saves; harness | `not started` | — | — |
@@ -40,7 +41,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 |---|---|---|---|
 | G1 | KRAKEN census | tANS/RLE/recursive codecs have synthetic-only coverage | open; carrier: package verification slice |
 | G2 | KRAKEN hash run | 62 files / 578,278,740,160 B remain unverified | open; carrier: resumable full hash run |
-| G3 | X2/R1 imports | 736 GTA VI NIDs unresolved | open; carrier: X5 HLE entry |
+| G3 | X2/R1 imports | partition complete (GTA 736, zero unknown libraries); HLE bodies unresolved | open; carrier: X5 HLE entry |
 | G4 | L2 | wasm SIMD emitted but never executed | open; carrier: L4 when requested |
 | G5 | P1 | physical Sony pad button transition unproven | open; carrier: X8 |
 | G6 | audit | lead performance numbers lack committed evidence summaries | convention landed; historical five close on natural reruns |
