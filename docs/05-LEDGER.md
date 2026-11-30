@@ -23,7 +23,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-X3 | shader spike (GCN/RDNA slice 1) | `merged` (40830c6) | docs/waves/X3.md; full suite + GPU 1 + validation rerun by lead | RTX 5090 driver 616.92; exact 0..63; lead dispatch 0.510 ms, validation 0.319 ms; no VUIDs |
 | W-X4F | shared dual-backend boot foundation | `merged` (2fde38b) | docs/waves/X4.md; full Rust/Python/release suite rerun by lead | inFAMOUS native build: 1,012 import records, 28 libraries, 421 unresolved slots; no boot claim |
 | W-X4-LIFT | production generated-C build/cache/link/runner | `blocked` (adb2736) | pipeline/synthetic artifact committed; real build refuses before publish | 61,651 funcs / 2,525,652 instructions assembled; 353 unsupported records / 77,552 sites (G7) |
-| W-X4-NATIVE | real native import binding/module/startup runtime | `blocked` (795c3b3) | corrected binding substrate committed; real runner refuses before guest execution | 1,012 valid slots; 421 host imports; missing process/PRX/TLS/main metadata (G8) |
+| W-X4-NATIVE | real native import binding/module/startup runtime | `report` | docs/waves/X4-NATIVE.md; release real runner reaches proven pre-main boundary twice | 1,012 bound slots; 663-call equal trace; boundary `0x93908a` -> main `0x63b9c0`; zero leaks |
 | W-X4 | dual-backend real-title main/parity | `not started` | — | — |
 | W-X5 | kernel/libc to first flip | `not started` | — | — |
 | W-X6 | PM4 + first frame | `not started` | — | — |
@@ -44,7 +44,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | G5 | P1 | physical Sony pad button transition unproven | open; carrier: X8 |
 | G6 | audit | lead performance numbers lack committed evidence summaries | open; carrier: evidence convention + natural reruns |
 | G7 | X4-LIFT | conservative code ownership yields 77,552 unsupported/data-like lift sites | blocking X4-LIFT |
-| G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | blocking X4-NATIVE |
+| G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | closed by W-X4-NATIVE; evidence in docs/waves/X4-NATIVE.md |
 
 ## Audit 2026-11-29: discrepancies and gaps
 

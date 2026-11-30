@@ -36,6 +36,8 @@ pub fn plan(modules: &[ModuleInput]) -> Result<Vec<ImportPlan>, RelinkError> {
                 library: import.library,
                 resolution,
                 provider,
+                symbol_kind: import.symbol_kind,
+                relocation_kind: import.relocation_kind,
             });
         }
     }
@@ -130,6 +132,7 @@ mod tests {
             base: 0x5000,
             entry: 0x5000,
             tls_slot: None,
+            tls: None,
             segments: Vec::new(),
         };
         let mut plans = vec![ImportPlan {
@@ -139,6 +142,8 @@ mod tests {
             library: "library".to_owned(),
             resolution: ImportResolution::Missing,
             provider: None,
+            symbol_kind: 2,
+            relocation_kind: 7,
         }];
         relocate_slots(&mut plans, &[module], &[output]).expect("relocate slots");
         assert_eq!(plans[0].slot, 0x5200);

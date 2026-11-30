@@ -63,17 +63,41 @@ impl GuestMemory {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Vfs {
     app0: PathBuf,
+    data: Option<PathBuf>,
+    temp: Option<PathBuf>,
 }
 
 impl Vfs {
     pub fn new(app0: PathBuf) -> Self {
-        Self { app0 }
+        Self {
+            app0,
+            data: None,
+            temp: None,
+        }
+    }
+
+    pub fn isolated(app0: PathBuf, data: PathBuf, temp: PathBuf) -> Self {
+        Self {
+            app0,
+            data: Some(data),
+            temp: Some(temp),
+        }
     }
 
     pub fn host_path(&self, guest: &str) -> Result<PathBuf, RegistryError> {
-        let relative = guest
-            .strip_prefix("/app0/")
-            .ok_or_else(|| RegistryError::new("VFS path", guest, "only /app0 is mounted"))?;
+        let (root, relative) = if let Some(relative) = guest.strip_prefix("/app0/") {
+            (&self.app0, relative)
+        } else if let (Some(root), Some(relative)) = (&self.data, guest.strip_prefix("/data/")) {
+            (root, relative)
+        } else if let (Some(root), Some(relative)) = (&self.temp, guest.strip_prefix("/temp/")) {
+            (root, relative)
+        } else {
+            return Err(RegistryError::new(
+                "VFS path",
+                guest,
+                "mount is not configured",
+            ));
+        };
         let path = Path::new(relative);
         if path
             .components()
@@ -85,6 +109,6 @@ impl Vfs {
                 "path traversal refused",
             ));
         }
-        Ok(self.app0.join(path))
+        Ok(root.join(path))
     }
 }

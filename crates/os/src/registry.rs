@@ -46,6 +46,7 @@ pub struct Call<'a> {
 struct Entry {
     name: String,
     function: HostFunction,
+    argument_count: usize,
 }
 
 #[derive(Clone, Default)]
@@ -55,6 +56,32 @@ pub struct Registry {
 }
 
 impl Registry {
+    pub fn contains(&self, module: &str, nid: &str) -> bool {
+        self.entries
+            .contains_key(&(module.to_owned(), nid.to_owned()))
+    }
+
+    pub fn register_unimplemented(
+        &mut self,
+        module: &str,
+        nid: &str,
+        name: &str,
+    ) -> Result<(), RegistryError> {
+        let identity = format!("{module}:{nid}:{name}");
+        self.register(
+            module,
+            nid,
+            name,
+            Arc::new(move |_| {
+                Err(RegistryError::new(
+                    "Unimplemented",
+                    &identity,
+                    "no sourced implementation",
+                ))
+            }),
+        )
+    }
+
     pub fn register(
         &mut self,
         module: &str,
@@ -62,10 +89,22 @@ impl Registry {
         name: &str,
         function: HostFunction,
     ) -> Result<(), RegistryError> {
+        self.register_with_arity(module, nid, name, 6, function)
+    }
+
+    pub fn register_with_arity(
+        &mut self,
+        module: &str,
+        nid: &str,
+        name: &str,
+        argument_count: usize,
+        function: HostFunction,
+    ) -> Result<(), RegistryError> {
         let key = (module.to_owned(), nid.to_owned());
         let entry = Entry {
             name: name.to_owned(),
             function,
+            argument_count,
         };
         if self.entries.insert(key, entry).is_some() {
             return Err(RegistryError::new(
@@ -105,7 +144,7 @@ impl Registry {
                 nid: call.nid.to_owned(),
                 name: entry.map(|value| value.name.clone()),
                 caller: call.caller,
-                args: summary(call.args),
+                args: summary(call.args, entry.map_or(6, |value| value.argument_count)),
                 result: trace_result,
             });
         }

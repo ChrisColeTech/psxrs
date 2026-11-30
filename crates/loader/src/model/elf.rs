@@ -8,6 +8,7 @@ pub struct Segment {
     pub address: u64,
     pub file_size: u64,
     pub memory_size: u64,
+    pub alignment: u64,
 }
 
 impl Segment {
@@ -67,6 +68,8 @@ pub struct ImportRecord {
     pub nid: String,
     pub library: String,
     pub module: String,
+    pub symbol_kind: u8,
+    pub relocation_kind: u32,
 }
 
 impl DynamicInfo {
@@ -120,6 +123,8 @@ impl DynamicInfo {
                 nid: identity.nid,
                 library: identity.library,
                 module: identity.module,
+                symbol_kind: symbol.kind,
+                relocation_kind: relocation.kind,
             });
         }
         imports.sort_by(|left, right| {

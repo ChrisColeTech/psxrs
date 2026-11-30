@@ -1,0 +1,148 @@
+use std::collections::BTreeMap;
+
+use windows_sys::Win32::System::Diagnostics::Debug::{CONTEXT, EXCEPTION_RECORD};
+use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
+
+use super::execution_dynamic::DynamicMappings;
+use crate::{Args, Value};
+
+pub(crate) fn dispatch(
+    record: *mut EXCEPTION_RECORD,
+    context: *mut CONTEXT,
+    imports: &BTreeMap<u64, (String, String)>,
+    registry: &os::Registry,
+    dynamic: DynamicMappings,
+    thread_pointer: u64,
+) -> Result<(), ()> {
+    // SAFETY: both records are live during the vectored exception callback.
+    let (address, registers, rsp) = unsafe {
+        (
+            (*record).ExceptionAddress as u64,
+            [
+                (*context).Rdi,
+                (*context).Rsi,
+                (*context).Rdx,
+                (*context).Rcx,
+                (*context).R8,
+                (*context).R9,
+            ],
+            (*context).Rsp,
+        )
+    };
+    let (library, nid) = imports.get(&address).ok_or(())?;
+    // SAFETY: RSP points at the guest return address for this indirect import call.
+    let caller = unsafe { *(rsp as *const u64) };
+    // SAFETY: a SysV call places its return address at RSP and subsequent arguments above it.
+    let stack = unsafe { std::ptr::read((rsp + 8) as *const [u64; 4]) };
+    let args = NativeCallArgs {
+        registers,
+        stack,
+        dynamic,
+        thread_pointer,
+        stack_limits: stack_limits(),
+    };
+    let result = registry.call(os::Call {
+        backend: os::Backend::Native,
+        thread: 0,
+        module: library,
+        nid,
+        caller,
+        args: &args,
+    });
+    let Value::Integer(value) = result.map_err(|error| {
+        eprintln!("native import trap: {error}");
+    })?
+    else {
+        return Err(());
+    };
+    // SAFETY: resumes at the RET following this generated one-byte breakpoint stub.
+    unsafe {
+        (*context).Rax = value;
+        (*context).Rip = address + 1;
+    }
+    Ok(())
+}
+
+struct NativeCallArgs {
+    registers: [u64; 6],
+    stack: [u64; 4],
+    dynamic: DynamicMappings,
+    thread_pointer: u64,
+    stack_limits: (u64, u64),
+}
+
+impl Args for NativeCallArgs {
+    fn integer(&self, index: usize) -> Option<u64> {
+        self.registers.get(index).copied()
+    }
+
+    fn xmm(&self, _index: usize) -> Option<u128> {
+        None
+    }
+
+    fn stack(&self, index: usize) -> Option<u64> {
+        self.stack.get(index).copied()
+    }
+
+    fn read_memory(&self, address: u64, bytes: &mut [u8]) -> Result<(), os::RegistryError> {
+        if address == 0 {
+            return Err(os::RegistryError::new(
+                "guest memory",
+                "read",
+                "null address",
+            ));
+        }
+        // SAFETY: native guest pointers are identity mapped and live for the import call.
+        unsafe {
+            std::ptr::copy_nonoverlapping(address as *const u8, bytes.as_mut_ptr(), bytes.len())
+        };
+        Ok(())
+    }
+
+    fn write_memory(&self, address: u64, bytes: &[u8]) -> Result<(), os::RegistryError> {
+        if address == 0 {
+            return Err(os::RegistryError::new(
+                "guest memory",
+                "write",
+                "null address",
+            ));
+        }
+        // SAFETY: native guest pointers are identity mapped and the HLE contract validates outputs.
+        unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), address as *mut u8, bytes.len()) };
+        Ok(())
+    }
+
+    fn map_memory(
+        &self,
+        hint: u64,
+        size: u64,
+        protection: u32,
+        _flags: u64,
+        _physical: u64,
+        alignment: u64,
+    ) -> Result<u64, os::RegistryError> {
+        self.dynamic
+            .map(hint, size, protection, alignment)
+            .map_err(|error| os::RegistryError::new("guest memory", "map", error.to_string()))
+    }
+
+    fn thread_pointer(&self) -> Option<u64> {
+        Some(self.thread_pointer)
+    }
+
+    fn describe_integer(&self, _index: usize, value: u64) -> String {
+        if value >= self.stack_limits.0 && value < self.stack_limits.1 {
+            "stack".to_owned()
+        } else {
+            format!("{value:#x}")
+        }
+    }
+}
+
+fn stack_limits() -> (u64, u64) {
+    let mut low = 0usize;
+    let mut high = 0usize;
+    // SAFETY: writes this thread's TEB stack limits into valid outputs.
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    (low as u64, high as u64)
+}

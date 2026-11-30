@@ -25,6 +25,7 @@ fn input(code: Vec<u8>, protected_targets: Vec<u64>) -> RelinkInput {
             address,
             file_size: code.len() as u64,
             memory_size: code.len() as u64,
+            alignment: 0x1000,
         }],
         dynamic: DynamicInfo::default(),
         eh_frame_roots: Vec::new(),

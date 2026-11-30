@@ -4,8 +4,8 @@ mod support;
 fn every_import_slot_requires_a_nonzero_library_qualified_target() {
     let mut package = support::package();
     let count = package
-        .bind_imports(|library, nid| {
-            assert_eq!((library, nid), ("libFixture", "NID_HOST"));
+        .bind_imports(|import| {
+            assert_eq!((&*import.library, &*import.nid), ("libFixture", "NID_HOST"));
             Ok(0x1234_5678)
         })
         .expect("bind imports");
@@ -13,16 +13,16 @@ fn every_import_slot_requires_a_nonzero_library_qualified_target() {
 
     let mut package = support::package();
     let error = package
-        .bind_imports(|_, _| Ok(0))
+        .bind_imports(|_| Ok(0))
         .expect_err("zero host target");
     assert!(error.to_string().contains("resolved to zero"));
 
     let mut package = support::package();
     let error = package
-        .bind_imports(|library, nid| {
+        .bind_imports(|import| {
             Err(runtime_native::RuntimeError::new(
                 "unknown import",
-                format!("{library}:{nid}"),
+                format!("{}:{}", import.library, import.nid),
                 "not registered",
             ))
         })

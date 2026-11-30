@@ -85,6 +85,9 @@ fn manifest(sha256: String) -> NativeManifest {
             selected_base: BASE,
             entry: MAIN,
             tls_slot: Some(BASE + 0x800),
+            tls: None,
+            initializer: Some(INIT),
+            finalizer: Some(FINI),
             output: "modules/0000.image".to_owned(),
             sha256,
             segments: vec![SegmentManifest {
@@ -107,6 +110,8 @@ fn manifest(sha256: String) -> NativeManifest {
                 library: "libFixture".to_owned(),
                 resolution: ImportResolution::BundledGuest,
                 provider: Some("eboot.bin".to_owned()),
+                symbol_kind: 2,
+                relocation_kind: 7,
             },
             ImportPlan {
                 requester: "eboot.bin".to_owned(),
@@ -115,6 +120,8 @@ fn manifest(sha256: String) -> NativeManifest {
                 library: "libFixture".to_owned(),
                 resolution: ImportResolution::Missing,
                 provider: None,
+                symbol_kind: 2,
+                relocation_kind: 7,
             },
         ],
         patches: vec![PatchManifest {
@@ -139,6 +146,9 @@ fn manifest(sha256: String) -> NativeManifest {
             thread_entry: Some(THREAD),
             callback: Some(CALLBACK),
             red_zone_leaf: Some(RED_ZONE),
+            process_parameters: None,
+            main_stack_size: 1024 * 1024,
+            boundary: None,
         },
     }
 }

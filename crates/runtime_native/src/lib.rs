@@ -8,9 +8,12 @@ mod fault;
 pub mod model;
 mod module_image;
 mod package;
+mod package_binding;
 mod package_patch_validation;
+mod package_startup;
 mod package_validation;
 mod runtime;
+mod runtime_real;
 #[cfg(windows)]
 mod runtime_threads;
 mod runtime_validation;
@@ -25,6 +28,8 @@ pub use model::{
     AbiReport, AddressRange, ExceptionClass, NativeProbeReport, ProbeError, RedZoneReport,
     ReservationReport, TlsReport, VehReport,
 };
+pub use os::Vfs;
+pub use os::register_startup;
 pub use os::{Backend, Call, ImportTrace, Registry, RegistryError, TraceResult};
 pub use package::{LoadedPackage, PackageFiles, load_package};
 pub use runtime::{NativeRuntime, RunMetrics, RunReport, SyntheticHooks};

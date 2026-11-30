@@ -14,7 +14,6 @@ const R_X86_64_TPOFF64: u32 = 18;
 
 pub fn apply(input: &ModuleInput, output: &mut LaidOutModule) -> Result<usize, RelinkError> {
     let delta = output.base - output.original_base;
-    let base = output.base;
     for relocation in &input.image.dynamic.relocations {
         let width = match relocation.kind {
             R_X86_64_PC32 | R_X86_64_32 | R_X86_64_32S => 4,
@@ -29,15 +28,25 @@ pub fn apply(input: &ModuleInput, output: &mut LaidOutModule) -> Result<usize, R
                 ));
             }
         };
-        let (place, bytes) = target(output, relocation.offset, width)?;
-        let implicit = read(bytes);
+        let (place, implicit) = read_target(output, relocation.offset, width)?;
         let addend = relocation.addend.unwrap_or(implicit as i64) as i128;
         let symbol = if relocation.kind == R_X86_64_DTPMOD64 {
-            1
+            output
+                .tls
+                .as_ref()
+                .map(|tls| tls.module_id as i128)
+                .ok_or_else(|| tls_error(input, relocation.offset))?
         } else if relocation.kind == R_X86_64_RELATIVE {
-            base as i128
-        } else if matches!(relocation.kind, R_X86_64_DTPOFF64 | R_X86_64_TPOFF64) {
-            resolve_symbol(input, relocation.symbol, 0)? as i128
+            delta as i128
+        } else if relocation.kind == R_X86_64_DTPOFF64 {
+            tls_symbol_offset(input, output, relocation.symbol)?
+        } else if relocation.kind == R_X86_64_TPOFF64 {
+            output
+                .tls
+                .as_ref()
+                .ok_or_else(|| tls_error(input, relocation.offset))?
+                .offset_from_tcb as i128
+                + tls_symbol_offset(input, output, relocation.symbol)?
         } else {
             resolve_symbol(input, relocation.symbol, delta)? as i128
         };
@@ -46,9 +55,56 @@ pub fn apply(input: &ModuleInput, output: &mut LaidOutModule) -> Result<usize, R
         } else {
             symbol + addend
         };
+        let (_, bytes) = target(output, relocation.offset, width)?;
         write(input, relocation.offset, relocation.kind, bytes, value)?;
     }
     Ok(input.image.dynamic.relocations.len())
+}
+
+fn read_target(
+    output: &LaidOutModule,
+    address: u64,
+    width: usize,
+) -> Result<(u64, u64), RelinkError> {
+    for segment in &output.segments {
+        let Some(offset) = address.checked_sub(segment.guest_address) else {
+            continue;
+        };
+        if let Some(bytes) = segment.bytes.get(offset as usize..offset as usize + width) {
+            return Ok((segment.mapped_address + offset, read(bytes)));
+        }
+    }
+    Err(RelinkError::new(
+        &output.path,
+        address,
+        "relocation target",
+        "outside mapped PT_LOAD ranges",
+    ))
+}
+
+fn tls_symbol_offset(
+    input: &ModuleInput,
+    output: &LaidOutModule,
+    index: u32,
+) -> Result<i128, RelinkError> {
+    let tls = output
+        .tls
+        .as_ref()
+        .ok_or_else(|| tls_error(input, index as u64))?;
+    let symbol = resolve_symbol(input, index, 0)?;
+    symbol
+        .checked_sub(tls.image - (output.base - output.original_base))
+        .map(i128::from)
+        .ok_or_else(|| tls_error(input, symbol))
+}
+
+fn tls_error(input: &ModuleInput, offset: u64) -> RelinkError {
+    RelinkError::new(
+        &input.path,
+        offset,
+        "TLS relocation",
+        "missing or invalid PT_TLS",
+    )
 }
 
 fn target(
@@ -118,6 +174,7 @@ fn write(
     let valid = match kind {
         R_X86_64_PC32 | R_X86_64_32S => i32::try_from(value).is_ok(),
         R_X86_64_32 => u32::try_from(value).is_ok(),
+        R_X86_64_TPOFF64 => i64::try_from(value).is_ok(),
         _ => u64::try_from(value).is_ok(),
     };
     if !valid {

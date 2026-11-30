@@ -144,6 +144,15 @@ fn startup_memory_and_app0_vfs_are_strict() {
         vfs.host_path("/data/file")
             .expect_err("mount")
             .to_string()
-            .contains("only /app0")
+            .contains("not configured")
+    );
+    let isolated = os::Vfs::isolated("game".into(), "save".into(), "temp".into());
+    assert_eq!(
+        isolated.host_path("/data/file").expect("data"),
+        std::path::PathBuf::from("save/file")
+    );
+    assert_eq!(
+        isolated.host_path("/temp/log").expect("temp"),
+        std::path::PathBuf::from("temp/log")
     );
 }

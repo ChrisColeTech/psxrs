@@ -2,10 +2,16 @@
 
 mod args;
 mod registry;
+mod services;
 mod startup;
+mod startup_attributes;
+mod startup_hle;
+mod startup_memory;
+mod startup_sync;
 mod trace;
 
 pub use args::{Args, Callback, ReturnValue, Value};
 pub use registry::{Call, HostFunction, Registry, RegistryError};
 pub use startup::{GuestMemory, Process, Thread, Vfs};
+pub use startup_hle::register_startup;
 pub use trace::{Backend, ImportTrace, TraceResult};

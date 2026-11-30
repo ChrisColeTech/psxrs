@@ -39,9 +39,11 @@ pub struct RunReport {
 
 #[derive(Clone)]
 pub struct NativeRuntime {
-    package: LoadedPackage,
+    pub(crate) package: LoadedPackage,
     entries: EntryTable,
-    raw: RawDispatcher,
+    pub(crate) raw: RawDispatcher,
+    pub(crate) registry: os::Registry,
+    vfs: Option<os::Vfs>,
 }
 
 impl NativeRuntime {
@@ -51,6 +53,8 @@ impl NativeRuntime {
             package,
             entries,
             raw: RawDispatcher::default(),
+            registry: os::Registry::default(),
+            vfs: None,
         })
     }
 
@@ -62,9 +66,21 @@ impl NativeRuntime {
         &mut self.raw
     }
 
+    pub fn registry_mut(&mut self) -> &mut os::Registry {
+        &mut self.registry
+    }
+
+    pub fn set_vfs(&mut self, vfs: os::Vfs) {
+        self.vfs = Some(vfs);
+    }
+
     pub fn run(&self, hooks: &SyntheticHooks) -> Result<RunReport, RuntimeError> {
         validate_hooks(&self.package, hooks)?;
         self.run_platform(hooks)
+    }
+
+    pub fn run_real(&self) -> Result<RunReport, RuntimeError> {
+        crate::runtime_real::run(self)
     }
 
     #[cfg(windows)]
@@ -73,7 +89,7 @@ impl NativeRuntime {
 
         let (before_mappings, before_handlers, before_tls, before_faults) = counters();
         let (mut trace, exit_status, callbacks) = {
-            let session = Session::new(&self.package, &self.raw)?;
+            let session = Session::new(&self.package, &self.raw, &self.registry, None)?;
             let mut trace = vec!["backend:native".to_owned()];
             for address in &hooks.initializers {
                 session.call(*address)?;

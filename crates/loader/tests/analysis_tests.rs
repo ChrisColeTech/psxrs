@@ -68,6 +68,7 @@ fn relinker_roots_do_not_promote_relocation_addressed_rx_data() {
             address: 0x1000,
             file_size: 0x20,
             memory_size: 0x20,
+            alignment: 0x1000,
         }],
         dynamic: DynamicInfo {
             relocations: vec![Relocation {

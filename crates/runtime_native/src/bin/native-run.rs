@@ -1,14 +1,14 @@
-//! Opt-in developer runner for R1 native packages.
-
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use runtime_native::constants::NATIVE_EXEC_ENV;
-use runtime_native::{
-    Args, NativeRuntime, PackageFiles, RuntimeError, SyntheticHooks, Value, load_package,
-};
+use runtime_native::{Args, NativeRuntime, RuntimeError, SyntheticHooks, Value};
+
+#[path = "native-run/package.rs"]
+mod package_reader;
+#[path = "native-run/real.rs"]
+mod real;
 
 fn main() -> ExitCode {
     match run() {
@@ -32,8 +32,11 @@ fn run() -> Result<u64, RuntimeError> {
     let root = std::env::args_os()
         .nth(1)
         .ok_or_else(|| RuntimeError::new("arguments", "package", "path is required"))?;
-    let package = read_package(Path::new(&root))?;
+    let package = package_reader::read(Path::new(&root))?;
     let manifest_hooks = package.manifest.runtime.clone();
+    if manifest_hooks.thread_entry.is_none() {
+        return real::run(package);
+    }
     let thread_entry = required(manifest_hooks.thread_entry, "thread-entry")?;
     let callback = required(manifest_hooks.callback, "callback")?;
     let red_zone_leaf = required(manifest_hooks.red_zone_leaf, "red-zone-leaf")?;
@@ -84,37 +87,6 @@ fn run() -> Result<u64, RuntimeError> {
         first.metrics.leaked_tls_slots,
     );
     Ok(first.exit_status)
-}
-
-fn read_package(root: &Path) -> Result<runtime_native::LoadedPackage, RuntimeError> {
-    let manifest_path = root.join("manifest.json");
-    let manifest = std::fs::read(&manifest_path).map_err(|error| {
-        RuntimeError::new(
-            "package read",
-            manifest_path.display().to_string(),
-            error.to_string(),
-        )
-    })?;
-    let parsed: relinker::NativeManifest = serde_json::from_slice(&manifest).map_err(|error| {
-        RuntimeError::new(
-            "manifest",
-            manifest_path.display().to_string(),
-            error.to_string(),
-        )
-    })?;
-    let mut modules = BTreeMap::new();
-    for module in &parsed.modules {
-        let path = root.join(&module.output);
-        let bytes = std::fs::read(&path).map_err(|error| {
-            RuntimeError::new(
-                "package read",
-                path.display().to_string(),
-                error.to_string(),
-            )
-        })?;
-        modules.insert(module.output.clone(), bytes);
-    }
-    load_package(&PackageFiles { manifest, modules })
 }
 
 fn host_fixture(args: &dyn Args) -> Result<Value, RuntimeError> {
