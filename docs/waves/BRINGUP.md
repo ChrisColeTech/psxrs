@@ -165,6 +165,60 @@ Open at wave start: lift main loops a libc TLS/dlopen cycle (sixteen `__tls_get_
 region. Suspected DTV-presence handling for dynamic modules. Diagnosis and fix recorded below
 when a run reproduces it.
 
+Session 2 measurements (inFAMOUS `P:\Games\PS4\RECOMPS\...\CUSA00223`, lift, `PSXRS_X5_CONTINUE=1
+PSXRS_X5_IMPORT_TRACE=1`, capped):
+
+- current `wave-bringup`: 889 imports, then idle for the rest of a 300 s bound (0.9 CPU-s total,
+  three processes alive); 70 `__tls_get_addr` at `0x1402189c8` within those 889 (no busy loop);
+  last main imports `scePthreadCreate` (`0x14002d706`) and `scePthreadCondInit` (`0x14002cc8f`);
+  threads 2-3 in `scePthreadCondWait` (`0x14002cd14`); libraries reached: libkernel 879,
+  libSceLibcInternal 9, libSceSysmodule 1 - no libSceSystemService or libSceNet call.
+- the same package built and run with the **pre-fix runner** (import return without the pop; a
+  scratch binary, source reverted, never committed): identical, 889 imports, same libraries, same
+  idle. **The stack fix did not cause the stop.**
+- X5's own record matches this state: "Lift run ... timed out after five minutes at the evidenced
+  two-waiter/three-thread boundary", and later "a bounded real run emitted the expected next
+  `scePthreadCreate` at caller `0x14002d706` ... Main completed one following `scePthreadCondInit` ...
+  The run did not reach `sceSystemServiceParamGetString` before the four-minute bound"
+  (docs/waves/X5.md). The "seven imports past `sceSystemServiceParamGetString`" parity line in X5.md
+  is from a different run; which commit and conditions produced it is the open question.
+
+## Handover (end of session 2, 2026-11-30)
+
+State of `wave-bringup` (all committed; gate green: fmt, workspace clippy -D warnings, cargo test
+314 passed, release build, `PSXRS_LIFT_PROBE` translator and CLI fixtures):
+
+- Estival (`P:\Games\PS4\DUMPS\Senran Kagura Estival Versus [CUSA03235]\CUSA03235`) builds in about
+  200 s clean through W-BP's scheduler and runs to **guest-fatal
+  `sceKernelDebugRaiseExceptionOnReleaseMode`, error `0xa0020008`, caller libc `0x1420603d0`**, right
+  after an unwind walk (getcontext at `0x53cd0` via `0x53f50`, `sceKernelGetModuleInfoFromAddr`,
+  `_is_signal_return`, `msync`). Next: find what raised it. Start with an instruction trace
+  (`PSXRS_LIFT_INSTRUCTION_TRACE=<function start hex>` at build and run time; it traces one function's
+  first 0x1000 bytes) of the function containing `0x1420603d0`, then walk back to the unwinder's
+  caller. Check whether the unwinder fails on a lifted frame (CFI vs. the guest stack the lifted code
+  keeps) or whether the game throws for a real reason (a failed earlier HLE result).
+- inFAMOUS: the idle stop above. Next: trace main past `0x14002cc8f` to find what it waits on
+  (it is not an import); compare with X5's commit history for the run that reached
+  `sceSystemServiceParamGetString`.
+
+How to work (scripts used in session 2 live in the session scratch folder and are not needed; the
+commands are):
+
+- build: `psxrs-build build <source> --backend lift --outdir target\bringup-lift-<title>` (it lowers
+  itself to Below Normal and confines its compilers; wrap it in a memory-capped job if running beside
+  other work);
+- run: `set PSXRS_X5_CONTINUE=1 & set PSXRS_X5_IMPORT_TRACE=1 & psxrs-build lift-run
+  target\bringup-lift-<title>` with a time bound; the last `lift import` line names the stop;
+- HLE-only fixes need no game rebuild: rebuild `psxrs-build` and rerun (`lift-run` serves the HLE);
+  translator, loader or runtime-header changes need a rebuild (cache keeps unaffected chunks);
+- a runner-only change (`build/src/lift/runner*_c.rs`) needs a rebuild that relinks (about 20 s);
+- names of NIDs: `D:\Projects\rps5e\crates\ps5nid\data\merged_exports.tsv`; references:
+  shadPS4Plus, AnyPS5-ps4, PS4Recomp under `D:\Projects`.
+
+Open items besides the two stops: absolute 8-byte jump tables (file bytes are pre-relocation), the
+other DUMPS titles (enumerate at run time; none started), the Web lane's version of the
+segment-selector reader (`lx_segment_selector` uses x86 inline assembly), and G12's close.
+
 ## Provenance for new functions
 
 Every newly implemented behavior carries `console-sourced` or `reference-matched` with the
