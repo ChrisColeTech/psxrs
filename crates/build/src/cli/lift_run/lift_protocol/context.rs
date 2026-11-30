@@ -132,6 +132,18 @@ impl Args for Context {
             .and_then(|value| hex(value).map_err(|error| protocol_error("map", error)))
     }
 
+    fn is_mapped(&self, address: u64, size: u64) -> Result<bool, RegistryError> {
+        let line = self
+            .channel
+            .transact(self.thread, &format!("QUERY {address:x} {size:x}"))
+            .map_err(|error| protocol_error("query", error))?;
+        match line.as_str() {
+            "MAPPED 1" => Ok(true),
+            "MAPPED 0" => Ok(false),
+            _ => Err(protocol_error("query", line)),
+        }
+    }
+
     fn thread_pointer(&self) -> Option<u64> {
         Some(self.thread_pointer)
     }

@@ -42,6 +42,19 @@ fn zero_length_and_misaligned_fixed_addresses_fail_with_minus_one() {
 }
 
 #[test]
+fn msync_reports_whether_the_range_is_mapped() {
+    let registry = fixture_registry();
+    // The fixture maps 0x1000..0x9000; ranges are rounded out to 16 KiB pages first.
+    let memory = fixture_memory(0x8000);
+    let msync = |args: Vec<u64>| query(&registry, "libkernel", "tZY4+SZNFhA", args, &memory);
+    assert_eq!(msync(vec![0x4000, 0x10, 1]), 0);
+    assert_eq!(msync(vec![0x4123, 0x100, 0]), 0);
+    assert_eq!(msync(vec![0x4123, 0x4000, 0]), u64::MAX);
+    assert_eq!(msync(vec![0x10_0000, 0x10, 1]), u64::MAX);
+    assert_eq!(msync(vec![0x4000, 0x10, 3]), u64::MAX);
+}
+
+#[test]
 fn file_backed_mappings_fail_by_name() {
     let registry = fixture_registry();
     let args = QueryArgs {

@@ -55,6 +55,12 @@ impl Args for QueryArgs {
         Ok(if hint == 0 { 0x20_0000 } else { hint })
     }
 
+    /// The fixture memory (from 0x1000) is the only mapped range.
+    fn is_mapped(&self, address: u64, size: u64) -> Result<bool, RegistryError> {
+        let length = self.memory.lock().expect("query memory").len() as u64;
+        Ok(address >= 0x1000 && address + size <= 0x1000 + length)
+    }
+
     /// Queries run as guest thread 1.
     fn guest_call(&self, call: os::GuestCall) -> Result<os::GuestCallResult, RegistryError> {
         match call {

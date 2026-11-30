@@ -88,6 +88,15 @@ pub trait Args {
         ))
     }
 
+    /// Whether every page of `[address, address + size)` is mapped (committed) guest memory.
+    fn is_mapped(&self, _address: u64, _size: u64) -> Result<bool, RegistryError> {
+        Err(RegistryError::new(
+            "guest memory",
+            "query",
+            "backend does not expose mapping queries",
+        ))
+    }
+
     fn thread_pointer(&self) -> Option<u64> {
         None
     }

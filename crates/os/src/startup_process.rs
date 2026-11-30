@@ -9,6 +9,9 @@ use crate::{Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
 const PAGE_SIZE: u64 = 0x4000;
+const INVALID: u64 = 0x8002_0016;
+/// The refusal kind of a guest-raised fatal exception.
+const GUEST_FATAL: &str = "guest-fatal";
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(
@@ -17,6 +20,39 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         "getpagesize",
         Arc::new(|_| Ok(Value::Integer(PAGE_SIZE))),
     )?;
+    // No guest signal trampoline exists in this runtime, so no program counter is a signal return.
+    // reference-matched: AnyPS5-ps4 `core/libs/prx/libkernel/System/src/Signals.cpp:663-666`,
+    // PS4Recomp `pkg/runtime/modules/libkernel/ps4_kernel_sys.c:269-272`.
+    registry.register(
+        LIBKERNEL,
+        "crb5j7mkk1c",
+        "_is_signal_return",
+        Arc::new(|_| Ok(Value::Integer(0))),
+    )?;
+    // The guest reports a fatal error: a nonzero second argument is EINVAL, otherwise the process
+    // stops here, naming the guest's error code. reference-matched: shadPS4Plus
+    // `src/core/libraries/kernel/threads/exception.cpp:151-165,173-175`.
+    for (nid, name) in [
+        ("OMDRKKAZ8I4", "sceKernelDebugRaiseException"),
+        ("zE-wXIZjLoM", "sceKernelDebugRaiseExceptionOnReleaseMode"),
+    ] {
+        registry.register(
+            LIBKERNEL,
+            nid,
+            name,
+            Arc::new(move |args| {
+                if args.integer(1).unwrap_or(0) != 0 {
+                    return Ok(Value::Integer(INVALID));
+                }
+                let error = args.integer(0).unwrap_or(0) as u32;
+                Err(RegistryError::new(
+                    GUEST_FATAL,
+                    format!("{LIBKERNEL}:{nid}:{name}"),
+                    format!("guest raised error {error:#x}"),
+                ))
+            }),
+        )?;
+    }
     for (nid, name) in [
         ("6XG4B33N09g", "sched_yield"),
         ("T72hz6ffq08", "scePthreadYield"),
