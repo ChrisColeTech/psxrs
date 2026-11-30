@@ -81,7 +81,7 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 
 | Title id | Census (executables/imports/unresolved) | Static diff before -> after | Real-run boundary | Evidence |
 |---|---|---|---|---|
-| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 | lift: host access violation reading guest `0x40` in libc `0x55880` (called indirectly from `0x544a5`), after 457 imports; structural, under diagnosis | `docs/waves/evidence/bringup-milestone2-20261130.txt` |
+| CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 | lift: `Unimplemented libkernel:f7KBOafysXo` (`sceKernelGetModuleInfoFromAddr`), after the import-return fix | `docs/waves/evidence/bringup-milestone3-20261130.txt` |
 
 ## Session 2 (takeover, 2026-11-30)
 
@@ -121,7 +121,25 @@ without rebuilding the game, since the HLE is served by `psxrs-build lift-run`):
 | `mmap` unimplemented | missing HLE | `startup_mmap.rs`: anonymous mmap through the backend map |
 | dispatch to `0x14205470a` from `0x1420546db` | switch bounded by a `cmp` on the register its selector was copied from (`mov ecx,esi; cmp esi,16`) | translator and loader bound searches follow the copy (`translator/src/tables.rs`, `loader/src/analysis/table_bounds.rs`); strong instructions 1,613,420 -> 1,619,786 |
 | two `mmap` calls returned the same address | the lift runtime mapped every hint-less request at `0x220000000` | `runner_transport_c.rs`: a free pointer over the map area, aligned, past hinted maps |
-| **now:** host access violation, guest address `0x40`, in libc `0x55880` | `[[rdi+8]+0x40]` with `[rdi+8]` zero; `rdi` comes from a structure returned through libc `0x546c0` (the switch above) | under diagnosis: either an HLE result the code depends on, or a lifted instruction; next step is an instruction trace of `0x546c0`/`0x544a5` (`PSXRS_LIFT_INSTRUCTION_TRACE`) |
+| host access violation, guest address `0x40`, in libc `0x55880` | **host imports never popped their return address**: `lx_host_import` returned the value but left rsp 8 bytes low, so every import call leaked a stack slot. Instruction traces of libc `0x54360` and `0x53f50` showed rsp 0x50 low after five import calls; `0x53f50` (`add rsp,0x20; pop; pop; pop; ret`) then returned to a wrong address. rbp-framed code hid it, which is how the X4/X5 traces passed | `runner_transport_c.rs`: the import pops the return address and sets rip to it, as the guest's `ret` would |
+| **now:** `Unimplemented libkernel:f7KBOafysXo` (`sceKernelGetModuleInfoFromAddr`) | libc asks for the module containing an address (name, TLS, init/fini, eh_frame_hdr/eh_frame, segments) | next: a module table passed from the lift manifest into the os registry, then the call (shadPS4Plus `process.cpp:125-144`, `module.h:32-52`, `module.cpp:462-480`) |
+
+Regression checks after the import-return fix (milestone 3):
+
+- inFAMOUS (`P:\Games\PS4\RECOMPS`, historical evidence) still runs to the X4 boundary unchanged:
+  663 calls, `boundary:main-after-runtime-init:0x63b9c0:callsite=0x93908a`, zero leaks. Strong totals
+  45,194 / 2,334,215 and the census (61,651 / 2,525,652) are unchanged by the jump-table work.
+- With `PSXRS_X5_CONTINUE=1` inFAMOUS now makes 889 imports and goes idle (0.9 CPU-s in 60 s) with
+  threads 2 and 3 in `scePthreadCondWait`; the busy `__tls_get_addr` loop recorded as G12 is no longer
+  seen. G12 is re-examined once Estival needs it; the observation is recorded, not a close.
+- The relocation-target seeding made inFAMOUS's demand functions decode data as code (`sgdt`, `sysret`,
+  `femms`, ...), which failed the build. Demand functions no longer fail the build on an instruction
+  they cannot lift: it lowers to the named runtime trap and stops a run only if reached
+  (`build/src/lift/translate.rs`). Strong functions still fail the build.
+- Opt-in real-dump tests rerun: `PSXRS_L2_CENSUS` census gate (its source paths updated to the
+  folders' current locations: Estival folder, inFAMOUS under RECOMPS) passes, GTA 5,240,155 implemented
+  and 2,708 named crypto gaps as recorded at W-L2; loader tests with `PSXRS_DUMP_PS4_FOLDER` (inFAMOUS)
+  pass. No count moved, so no recorded count changed.
 
 ## G12 status
 

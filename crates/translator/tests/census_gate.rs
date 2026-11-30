@@ -6,8 +6,8 @@ use std::path::Path;
 use iced_x86::{Decoder, DecoderOptions};
 use translator::{InstructionSupport, instruction_support};
 
-const SENRAN: &str = r"P:\Games\PS4\DUMPS\Senran Kagura Estival Versus [CUSA03235].pkg";
-const INFAMOUS: &str = r"P:\Games\PS4\DUMPS\inFAMOUS-Second-Son\CUSA00223";
+const SENRAN: &str = r"P:\Games\PS4\DUMPS\Senran Kagura Estival Versus [CUSA03235]\CUSA03235";
+const INFAMOUS: &str = r"P:\Games\PS4\RECOMPS\inFAMOUS-Second-Son\CUSA00223";
 const GTA_FOLDER: &str = r"E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001";
 const GTA_PACKAGE: &str = r"E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001.pkg";
 

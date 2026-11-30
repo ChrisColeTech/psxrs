@@ -68,7 +68,9 @@ pub fn translate(
             )
             .map_err(|error| LiftError(format!("{} demand root: {error}", module.path)))?
             .with_image(image_base, module.image.clone());
-            record_support(&module.path, bias, &decoded, &mut failures);
+            // Demand roots include relocation targets that may be data inside an executable
+            // segment; an instruction they cannot lift becomes the named runtime trap
+            // (`lx_unsupported`) rather than a build failure, so it stops a run only if reached.
             demand_functions.push(decoded);
         }
     }
