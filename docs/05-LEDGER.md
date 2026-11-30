@@ -3,6 +3,19 @@
 One row per slice or wave, and one per defect (docs/04 §7). Status: `not started`, `briefed`,
 `in progress`, `report`, `merged`, `blocked`. Verification lines come from docs/01-PLAN.md §2–3.
 
+## HLE provenance
+
+Every HLE behavior carries one of three tags, recorded beside it in the wave doc:
+
+- `console-sourced`: measured on real console hardware, or taken from a console-measured oracle.
+- `reference-matched`: taken from a reference implementation's behavior (a value, validation order or
+  output layout) because no console measurement exists; upgraded when a measurement lands.
+- `refused`: no defensible behavior exists; the import fails by library, NID, and name.
+
+A reference-matched value is a fact taken from a reference and reimplemented in our own Rust; it is not
+transcription (docs/02 §2.8). Forbidden regardless of tag: writing no output while returning success,
+inventing a value from nothing, or claiming verification that did not happen (docs/00 §2).
+
 ## Slices and steps
 
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |

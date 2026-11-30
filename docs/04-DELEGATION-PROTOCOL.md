@@ -40,7 +40,9 @@ Every brief has these parts, in this order. A brief missing one is not sent.
    wave docs and source, and the reference sections in docs/02.
 3. **Scope and hypothesis:** what is built, exclusions, decisions already made (cite them), and what would
    disprove the approach. The references (PS4Recomp, shadPS4, pkg-to-anyps5, rps5e, AnyPS5 clones on this
-   machine) are evidence, not truth: facts are taken, code is not transcribed (docs/02 §2.8).
+   machine) are evidence, not truth: their facts, values and behaviors are taken and reimplemented in our
+   own Rust with provenance recorded (docs/00 §2, docs/05 §HLE provenance); their code is not transcribed
+   (docs/02 §2.8). Reimplementation in another language is taking facts, not copying.
 4. **Wave doc first:** the agent writes `docs/waves/<id>.md` (plan, expected files) before any code.
 5. **Verification required:** the unit tests, the CLI lines and exit codes, the captures, and for
    real-dump runs the exact commands and expected outputs (title ids, hash equality, throughput).
@@ -51,8 +53,9 @@ Every brief has these parts, in this order. A brief missing one is not sent.
 - **Edit only with the editor tools** (Edit, Write), one file at a time. No `sed`, no script that writes a
   `.rs`, `.toml` or `.md`, no multi-file replace; `cargo fmt` is the only bulk rewrite. A slip is reported
   and the lead checks the diff of every file it names.
-- **Fix the cause, in source.** Never fake a result, weaken a check, or return a made-up success for an
-  unimplemented function: it fails by name (docs/00 §2).
+- **Fix the cause, in source.** Never fake a result, weaken a check, or claim verification that did not
+  happen. An unimplemented function fails by name; a function implemented with reference-matched values
+  does the real work and records its provenance (docs/00 §2).
 - **Tests for every behaviour added**, run and passing (`cargo test`). Default test runs stay seconds-fast;
   real-dump checks are opt-in through the environment variables. Fix the product, not the test.
 - **Verify the real thing:** the CLI by running it, the window by a `PrintWindow` capture closed by PID
