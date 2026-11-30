@@ -95,3 +95,7 @@ fn instructions(
 #[cfg(test)]
 #[path = "tests/lift_demand.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/lift_demand_dump.rs"]
+mod dump_tests;
