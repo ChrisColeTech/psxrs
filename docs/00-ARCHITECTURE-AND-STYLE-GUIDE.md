@@ -56,9 +56,13 @@ Enforced by CI (`.github/workflows/ci.yml`) and by `crates/build/tests/style.rs`
   (`undocumented_unsafe_blocks` = deny).
 - No `utils`, `helpers`, `misc` or `common` modules. `snake_case` file names.
 - Words, sizes, magics and limits live in `constants/`; code never spells a user-facing sentence inline.
-- **No fake features, no stubs.** An unimplemented PlayStation function fails by name, the way AnyPS5's
-  `NotImplemented` does; nothing returns a made-up success. A CLI verb that has not landed refuses and says
-  why.
+- **No silent stubs, no invented evidence.** An HLE function is implemented by doing the caller-visible
+  work: validate inputs, write outputs, return the modeled result. A constant no console measurement covers
+  is taken from the reference implementations and recorded as `reference-matched` beside the behavior
+  (docs/05 §HLE provenance); a console-measured one is recorded `console-sourced`. A value invented by
+  nothing is forbidden, as is writing no output while returning success, faking evidence, or claiming
+  verification that did not happen. A function with no defensible behavior at all fails by name, the way
+  AnyPS5's `NotImplemented` does; a CLI verb that has not landed refuses and says why.
 - No per-file copyright, SPDX or "ported from" headers: credits live in the README's Credits table and
   `LICENSES/`. Files ported from nxrs gain one row each in `PROVENANCE.tsv` (psxrs path, nxrs path, the
   nxrs commit they were copied at).

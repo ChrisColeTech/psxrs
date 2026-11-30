@@ -44,8 +44,11 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 - `unsafe` only in `services/platform`.
 - No `utils`/`helpers`/`misc`/`common` modules; snake_case file names; words, sizes, magics and limits in
   `constants/`.
-- **No fake features, no stubs**: an unimplemented PlayStation function fails by name; nothing returns a
-  made-up success. A verb that has not landed refuses and says why.
+- **No silent stubs, no invented evidence**: an HLE function does the real work (validate inputs, write
+  outputs, return the modeled result); constants without console measurement come from the references and
+  are recorded `reference-matched` in the ledger; a value invented by nothing, writing no output while
+  returning success, or faked verification is forbidden. A function with no defensible behavior fails by
+  name; a verb that has not landed refuses and says why.
 - No per-file attribution headers; credits in README + `LICENSES/`; ported nxrs files in `PROVENANCE.tsv`.
 - Errors name the file, the offset and the field. Sources are read by their bytes, never by name order.
 - One `\x7FCNT` reader serves both consoles; nothing in `front` or `build` names a console.
