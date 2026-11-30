@@ -28,8 +28,8 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-X4 | dual-backend real-title main/parity | `merged` (7ca9211) | docs/waves/X4-PARITY.md; lead real lift/native builds/runs compared | 663 calls each, 0 semantic differences, boundary `0x93908a` → `0x63b9c0`, zero leaks; evidence: docs/waves/evidence/x4-parity-lead-20261129.txt |
 | W-X5I | unresolved import partition and PS4 NID-name foundation | `merged` | docs/waves/X5.md inventory section; full suite/release rerun by lead | GTA 736 across 61 groups; inFAMOUS 404 across 28; zero unknown-library ids; no first-flip claim |
 | W-X5A | startup memory/TLS/libc/sysmodule/sync HLE | `merged` (abfaf0d) | docs/waves/X5.md active-HLE sections; full suite/release rerun by lead | fixed direct-memory corruption; real trace reaches `scePthreadCreate` with validated attrs |
-| W-THREAD | dual-backend guest-thread/callback transport | `briefed` | — | — |
-| W-X5 | remaining kernel/libc to first flip on both backends | `blocked` | waits on W-THREAD | — |
+| W-THREAD | dual-backend guest-thread/callback transport | `merged` (8b19189) | docs/waves/THREAD.md; full suite and real boundary evidence rerun by lead | both backends execute worker entry/self/equal and reach `scePthreadCondWait`; no deadlock |
+| W-X5 | remaining kernel/libc to first flip on both backends | `briefed` | resume at `scePthreadCondWait` | — |
 | W-X6 | PM4 + first frame | `not started` | — | — |
 | W-X7 | real shaders | `not started` | — | — |
 | W-X8 | audio, pad, movies, saves; harness | `not started` | — | — |
@@ -50,7 +50,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | G7 | X4-LIFT | conservative code ownership yielded 77,552 unsupported/data-like lift sites | closed by W-X4-LIFT; zero unsupported strong sites |
 | G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | closed by W-X4-NATIVE; evidence in docs/waves/X4-NATIVE.md |
 | G9 | owner correction, 2026-11-29 | Lead breach: first G1/G2 brief gave an agent ledger ownership and accepted no report | logged; ledger remains lead-owned; branch remains pending report |
-| G10 | X5 real trace | lift has one synchronous import channel and cannot service guest callbacks on spawned threads | blocking X5; carrier: W-THREAD |
+| G10 | X5 real trace | lift had one synchronous import channel and could not service spawned-thread callbacks | closed by W-THREAD |
 
 ## Audit 2026-11-29: discrepancies and gaps
 
