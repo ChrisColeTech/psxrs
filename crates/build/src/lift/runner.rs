@@ -12,7 +12,9 @@ pub fn function_table(functions: &[DecodedFunction], manifest: &NativeManifest) 
     for start in &starts {
         let _ = writeln!(out, "void f_{start:x}(Cpu *c);");
     }
-    out.push_str("void lx_dynamic_dispatch(Cpu*c);\nvoid lx_dispatch(Cpu*c){switch(c->rip){\n");
+    out.push_str(
+        "void lx_dynamic_dispatch(Cpu*c);\nvoid lx_trace_dispatch(Cpu*c);\nvoid lx_dispatch(Cpu*c){lx_trace_dispatch(c);switch(c->rip){\n",
+    );
     for start in starts {
         let _ = writeln!(out, "case 0x{start:x}ull:f_{start:x}(c);return;");
     }
@@ -46,7 +48,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> String {
         "int main(void){{Cpu c={{0}};set_root();if(reserve_guest())return 2;if(load_modules())return 3;if(bind_imports())return 4;\
          if(start_protocol())return 5;if(setup_tls(&c,1))return 6;if(!commit_guest(LX_STACK,{stack},PAGE_READWRITE))return 7;\
          c.memory_base=(uint64_t)(uintptr_t)guest_base;c.memory_size=LX_GUEST_SIZE;c.stack_base=LX_STACK;\
-         c.stack_size={stack};c.gpr[4]=c.stack_base+c.stack_size-16;c.mxcsr=0x1f80;\
+         ThreadContext main_context={{1,&c}};if(!TlsSetValue(context_slot,&main_context))return 8;c.stack_size={stack};c.gpr[4]=c.stack_base+c.stack_size-16;c.mxcsr=0x1f80;\
          int continuing=getenv(\"PSXRS_X5_CONTINUE\")!=0;c.boundary_address=continuing?0:0x{address:x}ull;\
          c.boundary_callsite=continuing?0:0x{callsite:x}ull;\
          for(size_t i=0;inits[i];i++)run_at(&c,inits[i]);uint64_t params=LX_STACK+0x100;\
@@ -57,7 +59,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> String {
          (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,\
          (unsigned long long)c.unsupported_address,c.unsupported_class,(unsigned long long)c.rip,\
          (unsigned long long)c.dispatch_source,c.dispatch_kind);\
-         if(c.halted==1&&c.unsupported_address<LX_GUEST_SIZE){{fprintf(stderr,\
+         if(c.halted==1&&c.unsupported_address&&c.unsupported_address<LX_GUEST_SIZE){{fprintf(stderr,\
          \"demand target=%llx source=%llx kind=%u caller=%llx bytes=\",\
          (unsigned long long)c.unsupported_address,(unsigned long long)c.dispatch_source,c.dispatch_kind,\
          (unsigned long long)lx_load(&c,c.gpr[4],8));for(int i=0;i<16;i++)\

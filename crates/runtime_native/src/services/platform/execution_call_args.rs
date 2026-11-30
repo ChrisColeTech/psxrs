@@ -60,6 +60,13 @@ pub(crate) fn dispatch(
         caller,
         args: &args,
     });
+    if std::env::var_os("PSXRS_THREAD_TRACE").is_some() && lifecycle_nid(nid) {
+        eprintln!(
+            "thread-lifecycle backend=native thread={} nid={} result={result:?}",
+            GuestCalls::current().0,
+            nid
+        );
+    }
     if std::env::var_os("PSXRS_X5_IMPORT_TRACE").is_some() {
         eprintln!(
             "native import: {library}:{nid} caller={caller:#x} tp={thread_pointer:#x} args={registers:x?} result={result:?}"
@@ -77,6 +84,13 @@ pub(crate) fn dispatch(
         (*context).Rip = address + 1;
     }
     Ok(())
+}
+
+fn lifecycle_nid(nid: &str) -> bool {
+    matches!(
+        nid,
+        "6UgtwV+0zb4" | "62KCwEMmzcM" | "aI+OeCz8xrQ" | "3PtV6p3QNX4" | "WKAXJ4XBPQ4"
+    )
 }
 
 struct NativeCallArgs {

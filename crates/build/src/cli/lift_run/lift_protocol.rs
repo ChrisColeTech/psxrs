@@ -37,16 +37,18 @@ pub(super) fn execute(
     let fault = Arc::new(Mutex::new(None::<String>));
     let continuing = std::env::var_os("PSXRS_X5_CONTINUE").is_some();
     let mut workers = Vec::new();
+    let mut reached_done = false;
     loop {
         let line = match events.recv().map_err(|error| error.to_string())? {
             Event::Request(line) => line,
-            Event::PeerExit => return Err("lift peer exited before DONE".to_owned()),
+            Event::PeerExit => break,
             Event::Error(error) => return Err(error),
         };
         if line.starts_with("DONE ") {
             if !continuing && !line.starts_with("DONE 2 1 ") {
                 return Err(format!("lift did not reach deliberate boundary: {line}"));
             }
+            reached_done = true;
             break;
         }
         let context = Context::parse(&line, channel.clone())?;
@@ -67,6 +69,13 @@ pub(super) fn execute(
                 caller: context.caller(),
                 args: &context,
             });
+            if std::env::var_os("PSXRS_THREAD_TRACE").is_some() && lifecycle_nid(&nid) {
+                eprintln!(
+                    "thread-lifecycle backend=lift thread={} nid={} result={result:?}",
+                    context.thread(),
+                    nid
+                );
+            }
             if let Err(error) = &result
                 && let Ok(mut fault) = worker_fault.lock()
             {
@@ -81,6 +90,9 @@ pub(super) fn execute(
             .map_err(|_| "lift import dispatcher panicked".to_owned())??;
     }
     let status = child.wait().map_err(|error| error.to_string())?;
+    if !reached_done {
+        return Err(format!("lift peer exited before DONE with {status}"));
+    }
     if !status.success() {
         if let Ok(fault) = fault.lock()
             && let Some(fault) = &*fault
@@ -116,4 +128,11 @@ fn respond(
         Err(_) => "ERROR".to_owned(),
     };
     channel.respond(request, &line)
+}
+
+fn lifecycle_nid(nid: &str) -> bool {
+    matches!(
+        nid,
+        "6UgtwV+0zb4" | "62KCwEMmzcM" | "aI+OeCz8xrQ" | "3PtV6p3QNX4" | "WKAXJ4XBPQ4"
+    )
 }

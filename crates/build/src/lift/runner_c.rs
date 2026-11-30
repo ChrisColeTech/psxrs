@@ -23,8 +23,18 @@ typedef struct{CRITICAL_SECTION lock;CONDITION_VARIABLE changed;uint64_t id;int 
 typedef struct{uint64_t id,entry,arg,stack,result;int detached,done;HANDLE handle;}GuestThread;
 static Pending pending[LX_PENDING];static GuestThread threads[LX_THREADS];
 static CRITICAL_SECTION output_lock,thread_lock;static volatile LONG64 next_request=0,next_thread=1;
-__declspec(thread) static uint64_t lx_thread_id=1;
+static volatile LONG lifecycle_fault;
+typedef struct{uint64_t id;Cpu*cpu;}ThreadContext;
+static DWORD context_slot=TLS_OUT_OF_INDEXES;
+static PVOID exception_handler;
+static ThreadContext*thread_context(void){return context_slot==TLS_OUT_OF_INDEXES?0:(ThreadContext*)TlsGetValue(context_slot);}
+static uint64_t current_thread_id(void){ThreadContext*value=thread_context();return value?value->id:0;}
 static void output(const char*format,...){va_list args;EnterCriticalSection(&output_lock);va_start(args,format);vprintf(format,args);va_end(args);fflush(stdout);LeaveCriticalSection(&output_lock);}
+void lx_trace_dispatch(Cpu*c){const char*value=getenv("PSXRS_LIFT_DISPATCH_TRACE");if(!value||strtoull(value,0,16)!=c->rip)return;fprintf(stderr,"lift dispatch thread=%llu rip=%llx gpr=",(unsigned long long)current_thread_id(),(unsigned long long)c->rip);for(int i=0;i<16;i++)fprintf(stderr,"%s%llx",i?",":"",(unsigned long long)c->gpr[i]);fprintf(stderr," r6mem=%llx,%llx,%llx r3state=%llx,%llx\n",(unsigned long long)lx_load(c,c->gpr[6],8),(unsigned long long)lx_load(c,c->gpr[6]+8,8),(unsigned long long)lx_load(c,c->gpr[6]+16,8),(unsigned long long)lx_load(c,c->gpr[3]+0x40,8),(unsigned long long)lx_load(c,c->gpr[3]+0x50,8));fflush(stderr);}
+static LONG CALLBACK report_exception(EXCEPTION_POINTERS*info){ThreadContext*thread=thread_context();Cpu*c=thread?thread->cpu:0;uint64_t fault=info->ExceptionRecord->ExceptionInformation[1];fprintf(stderr,"lift host exception code=%lx address=%p access=%llu guest=%llx thread=%llu rip=%llx source=%llx kind=%u\n",
+ (unsigned long)info->ExceptionRecord->ExceptionCode,info->ExceptionRecord->ExceptionAddress,(unsigned long long)info->ExceptionRecord->ExceptionInformation[0],
+ (unsigned long long)(fault-(uint64_t)(uintptr_t)guest_base),(unsigned long long)(thread?thread->id:0),
+ (unsigned long long)(c?c->rip:0),(unsigned long long)(c?c->dispatch_source:0),c?c->dispatch_kind:0);fflush(stderr);return EXCEPTION_CONTINUE_SEARCH;}
 static int reserve_guest(void){guest_base=VirtualAlloc(0,LX_GUEST_SIZE,MEM_RESERVE,PAGE_NOACCESS);return!guest_base;}
 static void*commit_guest(uint64_t a,uint64_t n,DWORD protection){return VirtualAlloc(guest_base+a,(size_t)n,MEM_COMMIT,protection);}
 static void set_root(void){char p[MAX_PATH];DWORD n=GetModuleFileNameA(0,p,MAX_PATH);while(n&&p[n]!='\\')n--;
@@ -61,14 +71,14 @@ static int transact(uint64_t thread,const char*command,char*response){uint64_t i
  EnterCriticalSection(&p->lock);while(p->id&&!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);p->id=id;p->done=0;
  output("REQ %llx %llx %s\n",(unsigned long long)id,(unsigned long long)thread,command);
  while(!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);strcpy(response,p->text);p->id=0;WakeAllConditionVariable(&p->changed);LeaveCriticalSection(&p->lock);return 0;}
-static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=calloc(1,sizeof(Cpu));if(!c)return 1;lx_thread_id=t->id;
+static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=calloc(1,sizeof(Cpu));if(!c)return 1;ThreadContext context={t->id,c};if(!TlsSetValue(context_slot,&context)){free(c);return 1;}
  uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;if(!commit_guest(base,t->stack,PAGE_READWRITE)||setup_tls(c,t->id)){free(c);return 1;}
  c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_SIZE;c->stack_base=base;c->stack_size=t->stack;c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->mxcsr=0x1f80;run_at(c,t->entry);t->result=c->gpr[0];t->done=1;free(c);return 0;}
 static int spawn_guest(uint64_t entry,uint64_t arg,uint64_t stack,int detached,uint64_t*out){if(!entry||stack<0x4000)return 1;
  EnterCriticalSection(&thread_lock);uint64_t id=(uint64_t)InterlockedIncrement64(&next_thread);if(id>=LX_THREADS){LeaveCriticalSection(&thread_lock);return 1;}
  GuestThread*t=&threads[id];memset(t,0,sizeof(*t));t->id=id;t->entry=entry;t->arg=arg;t->stack=stack;t->detached=detached;
  uintptr_t handle=_beginthreadex(0,(unsigned)stack,guest_start,t,CREATE_SUSPENDED,0);if(!handle){LeaveCriticalSection(&thread_lock);return 1;}t->handle=(HANDLE)handle;ResumeThread(t->handle);LeaveCriticalSection(&thread_lock);*out=id;return 0;}
-static int join_guest(uint64_t id,uint64_t*result){if(id>=LX_THREADS||id==lx_thread_id)return 1;EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];
+static int join_guest(uint64_t id,uint64_t*result){if(id>=LX_THREADS||id==current_thread_id())return 1;EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];
  HANDLE h=t->handle;if(!h||t->detached){LeaveCriticalSection(&thread_lock);return 1;}LeaveCriticalSection(&thread_lock);if(WaitForSingleObject(h,INFINITE)!=WAIT_OBJECT_0)return 1;
  EnterCriticalSection(&thread_lock);*result=t->result;CloseHandle(t->handle);memset(t,0,sizeof(*t));LeaveCriticalSection(&thread_lock);return 0;}
 static unsigned __stdcall service_request(void*value){char*line=value,*cursor=line;unsigned long long request,thread,a,b,c;char op[16];
@@ -84,13 +94,13 @@ static unsigned __stdcall service_request(void*value){char*line=value,*cursor=li
 static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16384];while(fgets(line,sizeof(line),stdin)){if(!strncmp(line,"RES ",4)){unsigned long long id;int used=0;
   if(sscanf(line,"RES %llx %n",&id,&used)==1){Pending*p=&pending[id%LX_PENDING];EnterCriticalSection(&p->lock);if(p->id==id){strncpy(p->text,line+used,sizeof(p->text)-1);p->text[strcspn(p->text,"\r\n")]=0;p->done=1;WakeAllConditionVariable(&p->changed);}LeaveCriticalSection(&p->lock);}}
  else if(!strncmp(line,"REQ ",4)){char*copy=_strdup(line);if(copy)_beginthreadex(0,0,service_request,copy,0,0);}}return 0;}
-static int start_protocol(void){InitializeCriticalSection(&output_lock);InitializeCriticalSection(&thread_lock);for(size_t i=0;i<LX_PENDING;i++){InitializeCriticalSection(&pending[i].lock);InitializeConditionVariable(&pending[i].changed);}
- uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);return 0;}
-static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].handle){WaitForSingleObject(threads[i].handle,INFINITE);CloseHandle(threads[i].handle);threads[i].handle=0;}}
-void lx_host_import(Cpu*c,uint32_t x){uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8);char command[4096],response[8192];int n=snprintf(command,sizeof(command),"CALL %u %llx",x,(unsigned long long)caller);
+static int start_protocol(void){InitializeCriticalSection(&output_lock);InitializeCriticalSection(&thread_lock);for(size_t i=0;i<LX_PENDING;i++){InitializeCriticalSection(&pending[i].lock);InitializeConditionVariable(&pending[i].changed);}context_slot=TlsAlloc();if(context_slot==TLS_OUT_OF_INDEXES)return 1;
+ exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);return 0;}
+static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].handle){WaitForSingleObject(threads[i].handle,INFINITE);CloseHandle(threads[i].handle);threads[i].handle=0;}if(exception_handler){RemoveVectoredExceptionHandler(exception_handler);exception_handler=0;}if(context_slot!=TLS_OUT_OF_INDEXES){TlsFree(context_slot);context_slot=TLS_OUT_OF_INDEXES;}}
+void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){c->halted=1;return;}uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8);char command[4096],response[8192];int n=snprintf(command,sizeof(command),"CALL %u %llx",x,(unsigned long long)caller);
  unsigned r[]={7,6,2,1,8,9};for(int i=0;i<6;i++)n+=snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)c->gpr[r[i]]);
  for(int i=0;i<8;i++){uint64_t lo=0,hi=0;memcpy(&lo,c->ymm[i].bytes,8);memcpy(&hi,c->ymm[i].bytes+8,8);n+=snprintf(command+n,sizeof(command)-n," %llx%016llx",(unsigned long long)hi,(unsigned long long)lo);}
  for(int i=0;i<4;i++)n+=snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)lx_load(c,rsp+8+i*8,8));snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)c->fs_base);
- if(transact(lx_thread_id,command,response)||!strncmp(response,"ERROR",5)){c->halted=1;return;}char kind;unsigned long long value;if(sscanf(response,"RETURN %c %llx",&kind,&value)!=2){c->halted=1;return;}
+ if(transact(current_thread_id(),command,response)||!strncmp(response,"ERROR",5)){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}char kind;unsigned long long value;if(sscanf(response,"RETURN %c %llx",&kind,&value)!=2){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
  if(kind=='I')c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);}
 "#;
