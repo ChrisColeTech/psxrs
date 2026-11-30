@@ -117,7 +117,8 @@ fn read_segments(root: &Path, manifest: &Manifest) -> Result<Vec<(u64, Vec<u8>)>
         for _ in 0..count {
             let address = read_u64_at(&bytes, offset)?;
             let size = read_u64_at(&bytes, offset + 8)? as usize;
-            offset += 20;
+            let ranges = read_u32_at(&bytes, offset + 28)? as usize;
+            offset += 32;
             let end = offset
                 .checked_add(size)
                 .ok_or_else(|| "module size overflow".to_owned())?;
@@ -125,7 +126,16 @@ fn read_segments(root: &Path, manifest: &Manifest) -> Result<Vec<(u64, Vec<u8>)>
                 .get(offset..end)
                 .ok_or_else(|| "truncated module segment".to_owned())?;
             segments.push((address, data.to_vec()));
-            offset = end;
+            offset = end
+                .checked_add(
+                    ranges
+                        .checked_mul(16)
+                        .ok_or_else(|| "module authored-range count overflow".to_owned())?,
+                )
+                .ok_or_else(|| "module authored-range size overflow".to_owned())?;
+            if offset > bytes.len() {
+                return Err("truncated module authored ranges".to_owned());
+            }
         }
     }
     Ok(segments)

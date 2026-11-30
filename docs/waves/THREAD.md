@@ -60,3 +60,53 @@ No first-flip, GPU, VideoOut, window, audio, pad, save, movie, or gameplay claim
 reported unless guest code ran with real lifecycle state. If either real backend cannot cross pthread
 creation, independently verified substrate is committed and the exact sourced blocker is recorded instead
 of producing the standard completion report.
+
+## Substrate Results
+
+Shared HLE now expresses `Current`, `Spawn`, `Join`, `Detach`, `Exit`, and synchronous `Invoke` guest
+operations with an explicit entry, argument, stack size, detach state, priority, and name context. The
+sourced PS4 lifecycle NIDs are registered for create, join, detach, exit, once, self, and equal. Attributes
+use the sourced one MiB default stack, priority 700, inherited scheduler value 4, explicit priority range
+256 through 767, and 16 KiB minimum stack. Null, stale, unterminated-name, duplicate lifecycle, and backend
+refusal paths do not report success.
+
+The native VEH path resolves the active thread handle and TCB from thread-local state rather than one
+process-wide main-thread value. A session-owned broker starts bounded Windows host threads, gives each an
+independent TLS image, DTV, TCB and host stack, calls an arbitrary SysV guest entry and argument, returns
+its value through join, retains detached handles for deterministic shutdown, and joins all outstanding
+work before removing VEH or mappings.
+
+The lift protocol is framed with request and guest-thread IDs. One reader owns child stdout, replies are
+routed to independent waiters, import dispatch runs concurrently, nested memory and guest-call requests do
+not own reader progress, and timeout or peer exit completes pending callers with a stable error. Generated
+C starts Windows guest threads with independent `Cpu`, stack, TLS/DTV/TCB, resume, unwind, and return
+state; serialized output preserves complete frames while guest memory remains shared.
+
+## Real Evidence And Blocker
+
+Release lift and native packages were rebuilt from the owned inFAMOUS folder. Lift emitted 45,194
+functions, 2,334,215 instructions, 707 chunks, and 708 objects. The cached rebuild had 708 hits and zero
+misses; `lift-image.exe` is 227,041,792 bytes with SHA-256
+`0a975458904c0edcc0ae7968fec3991e71fed7c89bac6a02dadfb840cd0cee9e`.
+Native retained 3,849 patches and 421 host slots.
+
+Native passed the observed call at caller `0x14002d706`: output `0x305b1feb80`, attribute pointer
+`0x305b1feb88`, entry `0x14002d750`, argument `0x140050ef8`, and name `0x140050f10`. It returned zero,
+destroyed the attribute, executed the guest entry on thread handle 2 with a distinct TCB, passed repeated
+`scePthreadSelf` and `scePthreadEqual(2, 2)`, and reached the next named HLE boundary
+`scePthreadCondWait` (`libkernel:WKAXJ4XBPQ4`). No native first-flip claim is made.
+
+Lift continuation does not reach `scePthreadCreate`. Before the next HLE call, demand dispatch fails at
+guest target `0x1402194a0`, reached from source `0x140219172` with dispatch kind 3 and bytes
+`807b526c0f843efcffff837b40000f88`. The target is outside X4's accepted/demand-generated function set.
+Returning success, redirecting the target, or claiming transport parity would be false; translation demand
+discovery must include and qualify this continuation path before lift can exercise the committed transport.
+
+## Unproven
+
+Both real backends have not crossed pthread creation and therefore no standard completion report, parity
+trace, repeat-run determinism, or dual-backend leak claim is made. Lift's real concurrent import/callback
+path, native `scePthreadExit` nonlocal transfer, and the complete fault/timeout stress matrix remain
+unproven. Synthetic coverage proves request-ID routing, peer-exit propagation, shared lifecycle dispatch,
+native spawn/join/invoke/TLS cleanup, and the generated-C compile/run gate; it does not substitute for the
+blocked real lift run.

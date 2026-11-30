@@ -16,6 +16,16 @@ pub fn register_startup(
     crate::startup_tls::register(registry)?;
     registry.register(
         "libkernel",
+        "3PtV6p3QNX4",
+        "scePthreadEqual",
+        Arc::new(|args| {
+            Ok(Value::Integer(u64::from(
+                args.integer(0) == args.integer(1),
+            )))
+        }),
+    )?;
+    registry.register(
+        "libkernel",
         "aI+OeCz8xrQ",
         "scePthreadSelf",
         Arc::new(|args| {

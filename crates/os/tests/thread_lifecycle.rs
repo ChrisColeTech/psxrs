@@ -85,6 +85,8 @@ fn create_join_detach_and_once_use_the_shared_guest_boundary() {
         call(&registry, vec![0x1010, 0x5000], "14bOACANTBo", &memory),
         0
     );
+    assert_eq!(call(&registry, vec![2, 2], "3PtV6p3QNX4", &memory), 1);
+    assert_eq!(call(&registry, vec![2, 3], "3PtV6p3QNX4", &memory), 0);
 }
 
 fn call(registry: &Registry, integers: Vec<u64>, nid: &str, memory: &Arc<Mutex<Vec<u8>>>) -> u64 {

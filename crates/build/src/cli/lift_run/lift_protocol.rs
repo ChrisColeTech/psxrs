@@ -4,6 +4,7 @@ mod guest_call;
 
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
 
 use channel::{Channel, Event};
 use context::Context;
@@ -33,6 +34,8 @@ pub(super) fn execute(
     let (channel, events) = Channel::new(stdin, stdout);
     let registry = super::registry(manifest, direct_memory).map_err(|error| error.to_string())?;
     let hosts = host_imports(manifest);
+    let fault = Arc::new(Mutex::new(None::<String>));
+    let continuing = std::env::var_os("PSXRS_X5_CONTINUE").is_some();
     let mut workers = Vec::new();
     loop {
         let line = match events.recv().map_err(|error| error.to_string())? {
@@ -41,7 +44,7 @@ pub(super) fn execute(
             Event::Error(error) => return Err(error),
         };
         if line.starts_with("DONE ") {
-            if !line.starts_with("DONE 2 1 ") {
+            if !continuing && !line.starts_with("DONE 2 1 ") {
                 return Err(format!("lift did not reach deliberate boundary: {line}"));
             }
             break;
@@ -54,6 +57,7 @@ pub(super) fn execute(
         let nid = (*nid).to_owned();
         let worker_registry = registry.clone();
         let worker_channel = channel.clone();
+        let worker_fault = Arc::clone(&fault);
         workers.push(std::thread::spawn(move || {
             let result = worker_registry.call(Call {
                 backend: Backend::Lift,
@@ -63,6 +67,11 @@ pub(super) fn execute(
                 caller: context.caller(),
                 args: &context,
             });
+            if let Err(error) = &result
+                && let Ok(mut fault) = worker_fault.lock()
+            {
+                *fault = Some(error.to_string());
+            }
             respond(&worker_channel, context.request(), result)
         }));
     }
@@ -73,6 +82,11 @@ pub(super) fn execute(
     }
     let status = child.wait().map_err(|error| error.to_string())?;
     if !status.success() {
+        if let Ok(fault) = fault.lock()
+            && let Some(fault) = &*fault
+        {
+            return Err(format!("lift guest stopped at {fault}"));
+        }
         return Err(format!("lift-image exited {status}"));
     }
     registry.trace().map_err(|error| error.to_string())

@@ -22,9 +22,14 @@ libSceVideoOut	uquVH4-Du78	sceVideoOutClose
 libSceVideoOut	w3BY+tAEiQY	sceVideoOutRegisterBuffers
 libSceVideoOut	zgXifHT9ErY	sceVideoOutIsFlipPending
 libkernel	1j3S3n-tTW4	sceKernelGetTscFrequency
+libkernel	14bOACANTBo	scePthreadOnce
 libkernel	1FGvU0i9saQ	scePthreadMutexattrSetprotocol
+libkernel	3PtV6p3QNX4	scePthreadEqual
+libkernel	3kg7rT0NQIs	scePthreadExit
+libkernel	4qGrR6eoP9Y	scePthreadDetach
 libkernel	2Tb92quprl0	scePthreadCondInit
 libkernel	6ULAa0fq4jA	scePthreadRwlockInit
+libkernel	6UgtwV+0zb4	scePthreadCreate
 libkernel	9UK1vLZQft4	scePthreadMutexLock
 libkernel	9BcDykPmo1I	__error
 libkernel	F8bUHwAG284	scePthreadMutexattrInit
@@ -45,6 +50,7 @@ libkernel	tn3VlD0hG60	scePthreadMutexUnlock
 libkernel	vNe1w4diLCs	__tls_get_addr
 libkernel	62KCwEMmzcM	scePthreadAttrDestroy
 libkernel	nsYoNRywwNg	scePthreadAttrInit
+libkernel	onNY9Byn-W8	scePthreadJoin
 libkernel	eXbUSpEaTsA	scePthreadAttrSetinheritsched
 libkernel	DzES9hQF4f4	scePthreadAttrSetschedparam
 libkernel	UTXzJbWhhTE	scePthreadAttrSetstacksize
