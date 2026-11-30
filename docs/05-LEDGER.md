@@ -26,7 +26,7 @@ One row per slice or wave, and one per defect (docs/04 §7). Status: `not starte
 | W-X4-LIFT | production generated-C build/cache/link/runner | `merged` (dfda6fe) | docs/waves/X4-LIFT.md; lead clean/cache/hash/HLE-stop rerun passed | strong 45,194/2,334,215; 354 chunks, 355 objects, 223,956,480 B, SHA-256 `c3060027...4e74ac7`; clean 316.2 s, cached 16.8 s |
 | W-X4-NATIVE | real native import binding/module/startup runtime | `merged` (0128f2a) | docs/waves/X4-NATIVE.md; lead real build/run reached boundary twice | 1,012 bound slots; 663-call equal trace; boundary `0x93908a` -> main `0x63b9c0`; zero leaks |
 | W-X4 | dual-backend real-title main/parity | `merged` (7ca9211) | docs/waves/X4-PARITY.md; lead real lift/native builds/runs compared | 663 calls each, 0 semantic differences, boundary `0x93908a` → `0x63b9c0`, zero leaks; evidence: docs/waves/evidence/x4-parity-lead-20261129.txt |
-| W-X5 | kernel/libc to first flip | `not started` | — | — |
+| W-X5 | shared kernel/libc to first flip on both backends | `briefed` | — | — |
 | W-X6 | PM4 + first frame | `not started` | — | — |
 | W-X7 | real shaders | `not started` | — | — |
 | W-X8 | audio, pad, movies, saves; harness | `not started` | — | — |
