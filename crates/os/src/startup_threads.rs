@@ -1,0 +1,182 @@
+use std::collections::BTreeMap;
+use std::sync::{Arc, Condvar, Mutex};
+
+use crate::startup_attributes::read_pointer;
+use crate::startup_thread_attributes::{ThreadAttribute, ThreadAttributes};
+use crate::{GuestCall, GuestThreadContext, Registry, RegistryError, Value};
+
+const INVALID: u64 = 0x8002_0016;
+const NAME_CAPACITY: usize = 32;
+
+pub(crate) fn register(
+    registry: &mut Registry,
+    attributes: ThreadAttributes,
+) -> Result<(), RegistryError> {
+    register_create(registry, attributes)?;
+    register_join(registry)?;
+    register_detach(registry)?;
+    register_exit(registry)?;
+    register_once(registry)
+}
+
+fn register_create(
+    registry: &mut Registry,
+    attributes: ThreadAttributes,
+) -> Result<(), RegistryError> {
+    registry.register(
+        "libkernel",
+        "6UgtwV+0zb4",
+        "scePthreadCreate",
+        Arc::new(move |args| {
+            let output = args.integer(0).unwrap_or(0);
+            let attribute = args.integer(1).unwrap_or(0);
+            let entry = args.integer(2).unwrap_or(0);
+            if output == 0 || entry == 0 {
+                return Ok(Value::Integer(INVALID));
+            }
+            let options = read_attribute(args, attribute, &attributes)?;
+            let context = GuestThreadContext {
+                entry,
+                argument: args.integer(3).unwrap_or(0),
+                stack_size: options.stack_size,
+                detached: options.detached,
+                priority: options.priority,
+                name: read_name(args, args.integer(4).unwrap_or(0))?,
+            };
+            let result = args.guest_call(GuestCall::Spawn(context))?;
+            if result.thread == 0 {
+                return Err(RegistryError::new(
+                    "scePthreadCreate",
+                    "thread",
+                    "backend returned a null handle",
+                ));
+            }
+            args.write_memory(output, &result.thread.to_le_bytes())?;
+            Ok(Value::Integer(0))
+        }),
+    )
+}
+
+fn register_join(registry: &mut Registry) -> Result<(), RegistryError> {
+    registry.register(
+        "libkernel",
+        "onNY9Byn-W8",
+        "scePthreadJoin",
+        Arc::new(|args| {
+            let thread = args.integer(0).unwrap_or(0);
+            if thread == 0 {
+                return Ok(Value::Integer(INVALID));
+            }
+            let result = args.guest_call(GuestCall::Join { thread })?;
+            let output = args.integer(1).unwrap_or(0);
+            if output != 0 {
+                args.write_memory(output, &result.value.to_le_bytes())?;
+            }
+            Ok(Value::Integer(0))
+        }),
+    )
+}
+
+fn register_detach(registry: &mut Registry) -> Result<(), RegistryError> {
+    registry.register(
+        "libkernel",
+        "4qGrR6eoP9Y",
+        "scePthreadDetach",
+        Arc::new(|args| {
+            let thread = args.integer(0).unwrap_or(0);
+            if thread == 0 {
+                return Ok(Value::Integer(INVALID));
+            }
+            args.guest_call(GuestCall::Detach { thread })?;
+            Ok(Value::Integer(0))
+        }),
+    )
+}
+
+fn register_exit(registry: &mut Registry) -> Result<(), RegistryError> {
+    registry.register(
+        "libkernel",
+        "3kg7rT0NQIs",
+        "scePthreadExit",
+        Arc::new(|args| {
+            let value = args.integer(0).unwrap_or(0);
+            args.guest_call(GuestCall::Exit { value })?;
+            Err(RegistryError::new(
+                "scePthreadExit",
+                "lifecycle",
+                "backend returned from thread exit",
+            ))
+        }),
+    )
+}
+
+fn register_once(registry: &mut Registry) -> Result<(), RegistryError> {
+    let state = Arc::new((Mutex::new(BTreeMap::<u64, u8>::new()), Condvar::new()));
+    registry.register(
+        "libkernel",
+        "14bOACANTBo",
+        "scePthreadOnce",
+        Arc::new(move |args| {
+            let control = args.integer(0).unwrap_or(0);
+            let entry = args.integer(1).unwrap_or(0);
+            if control == 0 || entry == 0 {
+                return Ok(Value::Integer(INVALID));
+            }
+            let (lock, changed) = &*state;
+            let mut values = lock
+                .lock()
+                .map_err(|_| RegistryError::new("scePthreadOnce", "state", "lock poisoned"))?;
+            while values.get(&control) == Some(&2) {
+                values = changed
+                    .wait(values)
+                    .map_err(|_| RegistryError::new("scePthreadOnce", "state", "lock poisoned"))?;
+            }
+            if values.get(&control) == Some(&1) {
+                return Ok(Value::Integer(0));
+            }
+            values.insert(control, 2);
+            drop(values);
+            let result = args.guest_call(GuestCall::Invoke { entry, argument: 0 });
+            let mut values = lock
+                .lock()
+                .map_err(|_| RegistryError::new("scePthreadOnce", "state", "lock poisoned"))?;
+            values.insert(control, if result.is_ok() { 1 } else { 0 });
+            changed.notify_all();
+            result?;
+            Ok(Value::Integer(0))
+        }),
+    )
+}
+
+fn read_attribute(
+    args: &dyn crate::Args,
+    pointer: u64,
+    attributes: &ThreadAttributes,
+) -> Result<ThreadAttribute, RegistryError> {
+    if pointer == 0 {
+        return Ok(ThreadAttribute {
+            detached: false,
+            inherit_scheduler: true,
+            stack_size: 1 << 20,
+            priority: 700,
+        });
+    }
+    let handle = read_pointer(args, pointer)?;
+    attributes
+        .get(handle)?
+        .ok_or_else(|| RegistryError::new("scePthreadCreate", "attribute", "invalid handle"))
+}
+
+fn read_name(args: &dyn crate::Args, address: u64) -> Result<String, RegistryError> {
+    if address == 0 {
+        return Ok(String::new());
+    }
+    let mut bytes = [0; NAME_CAPACITY];
+    args.read_memory(address, &mut bytes)?;
+    let end = bytes.iter().position(|byte| *byte == 0).ok_or_else(|| {
+        RegistryError::new("scePthreadCreate", "name", "not terminated within 32 bytes")
+    })?;
+    std::str::from_utf8(&bytes[..end])
+        .map(str::to_owned)
+        .map_err(|error| RegistryError::new("scePthreadCreate", "name", error.to_string()))
+}

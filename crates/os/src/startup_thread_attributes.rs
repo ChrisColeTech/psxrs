@@ -6,11 +6,32 @@ use crate::{Registry, RegistryError, Value};
 
 const INVALID: u64 = 0x8002_0016;
 
-pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    let attributes = Arc::new(Mutex::new(BTreeMap::<u64, Box<[u64; 6]>>::new()));
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct ThreadAttribute {
+    pub detached: bool,
+    pub inherit_scheduler: bool,
+    pub stack_size: u64,
+    pub priority: i32,
+}
+
+#[derive(Clone)]
+pub(crate) struct ThreadAttributes(Arc<Mutex<BTreeMap<u64, Box<ThreadAttribute>>>>);
+
+impl ThreadAttributes {
+    pub(crate) fn get(&self, address: u64) -> Result<Option<ThreadAttribute>, RegistryError> {
+        self.0
+            .lock()
+            .map_err(|_| RegistryError::new("pthread attributes", "state", "lock poisoned"))
+            .map(|attributes| attributes.get(&address).map(|value| **value))
+    }
+}
+
+pub(crate) fn register(registry: &mut Registry) -> Result<ThreadAttributes, RegistryError> {
+    let attributes = Arc::new(Mutex::new(BTreeMap::<u64, Box<ThreadAttribute>>::new()));
     let init = Arc::clone(&attributes);
     let destroy = Arc::clone(&attributes);
     let inherit = Arc::clone(&attributes);
+    let schedule = Arc::clone(&attributes);
     let stack = Arc::clone(&attributes);
     registry.register(
         "libkernel",
@@ -21,8 +42,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             if output == 0 {
                 return Ok(Value::Integer(INVALID));
             }
-            let mut object = Box::new([0, 0, 0, 0, u64::MAX, 0]);
-            let address = object.as_mut_ptr() as u64;
+            let mut object = Box::new(ThreadAttribute {
+                detached: false,
+                inherit_scheduler: true,
+                stack_size: 1 << 20,
+                priority: 700,
+            });
+            let address = (&mut *object) as *mut ThreadAttribute as u64;
             args.write_memory(output, &address.to_le_bytes())?;
             init.lock()
                 .map_err(|_| RegistryError::new("scePthreadAttrInit", "state", "lock poisoned"))?
@@ -48,7 +74,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             let Some(attribute) = objects.get_mut(&address) else {
                 return Ok(Value::Integer(INVALID));
             };
-            attribute[0] = value;
+            attribute.detached = value != 0;
             Ok(Value::Integer(0))
         }),
     )?;
@@ -81,7 +107,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         Arc::new(move |args| {
             let pointer = args.integer(0).unwrap_or(0);
             let value = args.integer(1).unwrap_or(u64::MAX);
-            if pointer == 0 || value > 1 {
+            if pointer == 0 || !matches!(value, 0 | 4) {
                 return Ok(Value::Integer(INVALID));
             }
             let address = read_pointer(args, pointer)?;
@@ -91,7 +117,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             let Some(attribute) = objects.get_mut(&address) else {
                 return Ok(Value::Integer(INVALID));
             };
-            attribute[1] = value;
+            attribute.inherit_scheduler = value == 4;
             Ok(Value::Integer(0))
         }),
     )?;
@@ -108,17 +134,17 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             let mut bytes = [0; 4];
             args.read_memory(parameter, &mut bytes)?;
             let priority = i32::from_le_bytes(bytes);
-            if !(0..=767).contains(&priority) {
+            if !(256..=767).contains(&priority) {
                 return Ok(Value::Integer(INVALID));
             }
             let address = read_pointer(args, pointer)?;
-            let mut objects = attributes.lock().map_err(|_| {
+            let mut objects = schedule.lock().map_err(|_| {
                 RegistryError::new("scePthreadAttrSetschedparam", "state", "lock poisoned")
             })?;
             let Some(attribute) = objects.get_mut(&address) else {
                 return Ok(Value::Integer(INVALID));
             };
-            attribute[3] = priority as u64;
+            attribute.priority = priority;
             Ok(Value::Integer(0))
         }),
     )?;
@@ -129,7 +155,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         Arc::new(move |args| {
             let pointer = args.integer(0).unwrap_or(0);
             let size = args.integer(1).unwrap_or(0);
-            if pointer == 0 || size < 0x4000 || size & 0x3fff != 0 {
+            if pointer == 0 || size < 0x4000 {
                 return Ok(Value::Integer(INVALID));
             }
             let address = read_pointer(args, pointer)?;
@@ -139,8 +165,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             let Some(attribute) = objects.get_mut(&address) else {
                 return Ok(Value::Integer(INVALID));
             };
-            attribute[2] = size;
+            attribute.stack_size = size;
             Ok(Value::Integer(0))
         }),
-    )
+    )?;
+    Ok(ThreadAttributes(attributes))
 }

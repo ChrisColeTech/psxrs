@@ -12,6 +12,32 @@ pub struct ReturnValue {
     pub vector: u128,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GuestThreadContext {
+    pub entry: u64,
+    pub argument: u64,
+    pub stack_size: u64,
+    pub detached: bool,
+    pub priority: i32,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum GuestCall {
+    Current,
+    Spawn(GuestThreadContext),
+    Join { thread: u64 },
+    Detach { thread: u64 },
+    Exit { value: u64 },
+    Invoke { entry: u64, argument: u64 },
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct GuestCallResult {
+    pub thread: u64,
+    pub value: u64,
+}
+
 impl ReturnValue {
     pub fn write(&mut self, value: Value) {
         match value {
@@ -64,6 +90,14 @@ pub trait Args {
 
     fn thread_pointer(&self) -> Option<u64> {
         None
+    }
+
+    fn guest_call(&self, _call: GuestCall) -> Result<GuestCallResult, RegistryError> {
+        Err(RegistryError::new(
+            "guest call",
+            "lifecycle",
+            "backend does not expose guest calls",
+        ))
     }
 
     fn describe_integer(&self, _index: usize, value: u64) -> String {
