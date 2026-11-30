@@ -3,7 +3,8 @@
 //! `cargo test -p package --release --test dump_ps5_tests -- --nocapture`. Without the
 //! variables the test reports and passes; with them every deliverable line is asserted: the
 //! probe, the file list against the folder tree, SHA-256 equality of every counterpart under
-//! 16 MiB plus `eboot.bin`, and the decode throughput.
+//! 16 MiB plus `eboot.bin`, the decode throughput, and each file's entropy kinds. The full
+//! 540.70 GiB verification lives in dump_ps5_full_tests.rs (docs/06 §2).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -56,9 +57,7 @@ fn folder_map(root: &Path) -> Result<HashMap<String, PathBuf>, String> {
 #[test]
 fn the_real_ps5_package_probes_lists_and_hash_verifies() {
     let Some((pkg, folder)) = dumps() else {
-        println!(
-            "skipped: set PSXRS_DUMP_PS5 and PSXRS_DUMP_PS5_FOLDER to the owner's dump and folder"
-        );
+        println!("skipped: set PSXRS_DUMP_PS5 and PSXRS_DUMP_PS5_FOLDER to the owner's dump");
         return;
     };
 
@@ -198,7 +197,10 @@ fn the_real_ps5_package_probes_lists_and_hash_verifies() {
     let read_secs = read_wall.as_secs_f64().max(0.001);
     let aggregate = decoded as f64 / read_secs / (1024.0 * 1024.0);
     println!(
-        "hash subset: {checked} files + eboot.bin verified, {:.1} MiB; package reads {read_secs:.2}s, full oracle verification {elapsed:.2}s; workers {}, aggregate {aggregate:.1} MiB/s, {:.1} MiB/s/thread; unverified {unchecked_files} files, {unchecked_bytes} bytes",
+        "hash subset: {checked} files + eboot.bin verified, {:.1} MiB; package reads \
+         {read_secs:.2}s, full oracle verification {elapsed:.2}s; workers {}, aggregate \
+         {aggregate:.1} MiB/s, {:.1} MiB/s/thread; unverified {unchecked_files} files, \
+         {unchecked_bytes} bytes",
         decoded as f64 / (1024.0 * 1024.0),
         vfs.worker_count(),
         aggregate / vfs.worker_count() as f64,
@@ -231,6 +233,15 @@ fn the_real_ps5_package_reports_a_complete_entropy_census() {
     );
     for (codec, count) in census.entropy.arrays.iter().enumerate() {
         println!("census entropy {codec}: {count}");
+    }
+    for file in census.files.iter().filter(|file| file.entropy.total() > 0) {
+        let mut kinds = String::new();
+        for (codec, count) in file.entropy.arrays.iter().enumerate() {
+            if *count > 0 {
+                kinds.push_str(&format!(" {codec}:{count}"));
+            }
+        }
+        println!("census file {}:{kinds}", file.path);
     }
     assert_eq!(
         census.stored_blocks + census.kraken_blocks + census.sparse_blocks,

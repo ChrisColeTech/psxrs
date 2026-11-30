@@ -113,9 +113,16 @@ impl Pkg5 {
         (self.image.mount(), self.image.block_count())
     }
 
-    /// Scans every block header and reports compression and entropy types without decoding files.
+    /// Scans every block header and reports compression and entropy types without decoding
+    /// files, with the per-file entropy-kind breakdown.
     pub fn census(&self) -> Result<crate::formats::kraken::census::PackageCensus, Error> {
-        pkg5_census::scan(&self.path, self.pfs_offset, &self.image_map, &self.image)
+        pkg5_census::scan(
+            &self.path,
+            self.pfs_offset,
+            &self.image_map,
+            &self.image,
+            &self.files,
+        )
     }
 
     /// Reads one inner file's bytes by its `/`-separated path.

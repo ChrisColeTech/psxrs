@@ -5,7 +5,9 @@ use std::path::Path;
 
 use crate::formats::inner::InnerImage;
 use crate::formats::kraken::census::{PackageCensus, inspect_block};
+use crate::formats::kraken::census_files;
 use crate::model::error::{Error, Reason};
+use crate::model::inner::InnerFile;
 use crate::model::pfs_outer::OuterFileMap;
 use crate::services::outer_read;
 
@@ -14,10 +16,13 @@ pub(crate) fn scan(
     pfs_offset: u64,
     image_map: &OuterFileMap,
     image: &InnerImage,
+    files: &[InnerFile],
 ) -> Result<PackageCensus, Error> {
     let mut handle = File::open(Path::new(path))
         .map_err(|_| Error::new(path, 0, "census package", Reason::NotASource))?;
     let mut result = PackageCensus::default();
+    let mut blocks = Vec::new();
+    let mut found = Vec::new();
     for block in image.blocks() {
         if block.comp == 0 {
             result.sparse_blocks += 1;
@@ -37,7 +42,7 @@ pub(crate) fn scan(
             block.on_disk,
             &mut payload,
         )?;
-        let found = inspect_block(
+        let census = inspect_block(
             &payload,
             block.flags,
             block.even_comp,
@@ -54,9 +59,12 @@ pub(crate) fn scan(
                 )),
             )
         })?;
-        for (total, count) in result.entropy.arrays.iter_mut().zip(found.arrays) {
+        for (total, count) in result.entropy.arrays.iter_mut().zip(census.arrays) {
             *total += count;
         }
+        blocks.push(*block);
+        found.push(census);
     }
+    result.files = census_files::assign(files, &blocks, &found);
     Ok(result)
 }

@@ -19,12 +19,13 @@ impl EntropyCensus {
 }
 
 /// Complete compression and entropy census of a resolved inner image.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PackageCensus {
     pub stored_blocks: u64,
     pub kraken_blocks: u64,
     pub sparse_blocks: u64,
     pub entropy: EntropyCensus,
+    pub files: Vec<super::census_files::FileCensus>,
 }
 
 /// Inspects every entropy array framed by one package block.

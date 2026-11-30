@@ -45,3 +45,89 @@ fn stored_chunks_have_no_entropy_arrays() {
     let found = inspect_block(&[1, 2, 3], 0, 0, 3).expect("stored");
     assert_eq!(found.total(), 0);
 }
+
+#[test]
+fn a_new_lz_chunk_census_counts_mixed_kinds_alongside_the_seed() {
+    // One newLZ-framed chunk (flags = CHUNK0_NEW_LZ): eight seed bytes, the 0x80 excess
+    // header, then the table's arrays in the order `inspect_chunk` walks: an RLE array, a
+    // tANS array, the 0x80 offsets-scaling byte, a recursive array of two raw children, and
+    // the trailing raw array.
+    let mut chunk = vec![0u8; kraken::SEED_SIZE];
+    chunk.push(0x80);
+    chunk.extend(short_array(kraken::ENTROPY_RLE as u8, &[0, 1, 2, 3], 1));
+    chunk.extend(short_array(kraken::ENTROPY_TANS as u8, &[4, 5, 6, 7], 1));
+    chunk.push(0x80);
+    let mut recursive_body = vec![2u8, 0x80, 0x02, 0x11, 0x22];
+    recursive_body.extend([0x80, 0x03, 0x33, 0x44, 0x55]);
+    chunk.extend(short_array(
+        kraken::ENTROPY_RECURSIVE as u8,
+        &recursive_body,
+        1,
+    ));
+    chunk.extend([0x80, 0x02, 0xAA, 0xBB]);
+    let found = inspect_block(&chunk, kraken::CHUNK0_NEW_LZ, 0, 64).expect("the chunk frames");
+    assert_eq!(found.arrays[kraken::ENTROPY_RLE as usize], 1);
+    assert_eq!(found.arrays[kraken::ENTROPY_TANS as usize], 1);
+    assert_eq!(found.arrays[kraken::ENTROPY_RECURSIVE as usize], 1);
+    assert_eq!(found.arrays[kraken::ENTROPY_RAW as usize], 3);
+    assert_eq!(found.total(), 6);
+}
+
+#[test]
+fn a_block_census_names_the_files_its_kinds_land_in() {
+    use package::formats::kraken::census::EntropyCensus;
+    use package::formats::kraken::census_files::assign;
+    use package::model::inner::InnerFile;
+    use package::model::naps::UBlock;
+
+    let files = vec![
+        InnerFile {
+            path: "data/a.rpf".to_string(),
+            logical: 0,
+            size: 0x4_0000,
+        },
+        InnerFile {
+            path: "data/b.rpf".to_string(),
+            logical: 0x4_0000,
+            size: 0x2_0000,
+        },
+        InnerFile {
+            path: "sparse.bin".to_string(),
+            logical: 0x6_0000,
+            size: 0x4_0000,
+        },
+    ];
+    let blocks = vec![
+        UBlock {
+            logical: 0,
+            on_disk: 0,
+            comp: 0x4_0000,
+            uncomp: 0x4_0000,
+            kraken: true,
+            even_comp: 0,
+            flags: kraken::CHUNK0_NEW_LZ,
+        },
+        UBlock {
+            logical: 0x4_0000,
+            on_disk: 0x1000,
+            comp: 0x1_0000,
+            uncomp: 0x2_0000,
+            kraken: true,
+            even_comp: 0,
+            flags: 0,
+        },
+    ];
+    let mut tans_only = EntropyCensus::default();
+    tans_only.arrays[kraken::ENTROPY_TANS as usize] = 1;
+    let mut rle_only = EntropyCensus::default();
+    rle_only.arrays[kraken::ENTROPY_RLE as usize] = 2;
+    let found = vec![tans_only, rle_only];
+    let per_file = assign(&files, &blocks, &found);
+    assert_eq!(per_file[0].path, "data/a.rpf");
+    assert_eq!(per_file[0].entropy.arrays[kraken::ENTROPY_TANS as usize], 1);
+    assert_eq!(per_file[0].entropy.total(), 1);
+    assert_eq!(per_file[1].path, "data/b.rpf");
+    assert_eq!(per_file[1].entropy.arrays[kraken::ENTROPY_RLE as usize], 2);
+    assert_eq!(per_file[2].path, "sparse.bin");
+    assert_eq!(per_file[2].entropy.total(), 0);
+}

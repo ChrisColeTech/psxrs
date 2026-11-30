@@ -5,6 +5,7 @@
 
 pub(crate) mod bits;
 pub mod census;
+pub mod census_files;
 pub(crate) mod code_lengths_new;
 pub(crate) mod code_lengths_old;
 pub(crate) mod entropy;
