@@ -1,57 +1,29 @@
-use super::{emit_slice, reject_trailing, word};
-use crate::model::{Error, Generation, Program};
+use super::{Dialect, Encoding, gfx7};
+use crate::constants::VOP2_BASE;
+use crate::constants::opcodes::{mubuf, sopp, vop};
+use crate::model::Generation;
 
-const GENERATION: Generation = Generation::Gfx10;
+pub(super) const DIALECT: Dialect = Dialect {
+    generation: Generation::Gfx10,
+    classify,
+    canonical,
+    wide_buffer_opcode: true,
+};
 
-pub(crate) fn decode(code: &[u8]) -> Result<Program, Error> {
-    let vop2 = word(code, 0, GENERATION)?;
-    let opcode = (vop2 >> 25) & 0x3f;
-    if opcode != 0x1a {
-        return Err(Error::decode(
-            GENERATION,
-            0,
-            "VOP2 opcode",
-            format!("unsupported opcode 0x{opcode:x}"),
-        ));
-    }
-    if vop2 & 0x01ff_ffff != 0x0002_0082 {
-        return Err(Error::decode(
-            GENERATION,
-            0,
-            "v_lshlrev_b32 operands",
-            format!("unsupported operand word 0x{vop2:08x}"),
-        ));
-    }
+/// RDNA2 keeps the gfx7 prefixes for the classes verified so far. SMRD does not exist there
+/// (SMEM replaced it), so its prefix is not an instruction.
+fn classify(word: u32) -> Option<Encoding> {
+    gfx7::classify(word).filter(|encoding| *encoding != Encoding::Smrd)
+}
 
-    let mubuf0 = word(code, 4, GENERATION)?;
-    let mubuf1 = word(code, 8, GENERATION)?;
-    let memory_opcode = ((mubuf0 >> 18) & 0x7f) | (((mubuf0 >> 25) & 1) << 7);
-    if memory_opcode != 0x1c {
-        return Err(Error::decode(
-            GENERATION,
-            4,
-            "MUBUF opcode",
-            format!("unsupported opcode 0x{memory_opcode:x}"),
-        ));
-    }
-    if mubuf0 != 0xe070_1000 || mubuf1 != 0x8000_0001 {
-        return Err(Error::decode(
-            GENERATION,
-            4,
-            "buffer_store_dword operands",
-            format!("unsupported words 0x{mubuf0:08x} 0x{mubuf1:08x}"),
-        ));
-    }
-
-    let sopp = word(code, 12, GENERATION)?;
-    if sopp != 0xbf81_0000 {
-        return Err(Error::decode(
-            GENERATION,
-            12,
-            "SOPP opcode",
-            format!("expected s_endpgm, found 0x{sopp:08x}"),
-        ));
-    }
-    reject_trailing(code, 16, GENERATION)?;
-    emit_slice()
+/// RDNA2 opcode numbers that have been checked against known machine code, mapped onto the
+/// canonical numbers. Everything else is refused until the PS5 lane verifies it.
+fn canonical(encoding: Encoding, raw: u16) -> Option<u16> {
+    let verified = match encoding {
+        Encoding::Vop2 => raw + VOP2_BASE == vop::V_LSHLREV_B32,
+        Encoding::Mubuf => raw == mubuf::BUFFER_STORE_DWORD,
+        Encoding::Sopp => raw == sopp::S_ENDPGM,
+        _ => false,
+    };
+    verified.then_some(raw)
 }

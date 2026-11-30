@@ -15,6 +15,8 @@ pub(crate) struct ThreadAttribute {
     /// CPU mask; all ones while none was set (shadPS4Plus `threads/pthread_attr.cpp:232-246`,
     /// PS4Recomp `kernel/threading/ps4_pthread_attr.c:42-50`).
     pub affinity: u64,
+    /// 1 FIFO (the default), 2 other, 3 round-robin (shadPS4Plus `pthread_attr.cpp:20-27`).
+    pub policy: u32,
 }
 
 impl ThreadAttribute {
@@ -25,6 +27,7 @@ impl ThreadAttribute {
         stack_size: 1 << 20,
         priority: 700,
         affinity: u64::MAX,
+        policy: 1,
     };
 }
 
@@ -33,22 +36,22 @@ pub(crate) struct ThreadAttributes(Arc<Mutex<BTreeMap<u64, Box<ThreadAttribute>>
 
 impl ThreadAttributes {
     pub(crate) fn get(&self, address: u64) -> Result<Option<ThreadAttribute>, RegistryError> {
-        self.0
-            .lock()
-            .map_err(|_| RegistryError::new("pthread attributes", "state", "lock poisoned"))
-            .map(|attributes| attributes.get(&address).map(|value| **value))
+        self.update(address, |value| *value)
     }
 
-    /// Overwrites an existing attribute object; false if the handle names none.
-    pub(crate) fn set(&self, address: u64, value: ThreadAttribute) -> Result<bool, RegistryError> {
+    /// Applies `change` to an existing attribute object; None if the handle names none.
+    pub(crate) fn update<T>(
+        &self,
+        address: u64,
+        change: impl FnOnce(&mut ThreadAttribute) -> T,
+    ) -> Result<Option<T>, RegistryError> {
         let mut attributes = self
             .0
             .lock()
             .map_err(|_| RegistryError::new("pthread attributes", "state", "lock poisoned"))?;
         Ok(attributes
             .get_mut(&address)
-            .map(|attribute| **attribute = value)
-            .is_some())
+            .map(|attribute| change(attribute)))
     }
 }
 

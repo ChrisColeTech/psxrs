@@ -86,6 +86,18 @@ const ALIASES: &[(&str, &str, &str, Form)] = &[
         Form::Errno,
     ),
     (
+        "zHchY8ft5pk",
+        "pthread_attr_destroy",
+        "62KCwEMmzcM",
+        Form::Errno,
+    ),
+    (
+        "2Q0z6rnBrTE",
+        "pthread_attr_setstacksize",
+        "UTXzJbWhhTE",
+        Form::Errno,
+    ),
+    (
         "E+tyo3lp5Lw",
         "pthread_attr_setdetachstate",
         "-Wreprtu0Qs",
