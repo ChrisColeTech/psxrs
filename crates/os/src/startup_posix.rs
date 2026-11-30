@@ -100,6 +100,36 @@ const ALIASES: &[(&str, &str, &str, Form)] = &[
     ("h9CcP3J0oVM", "pthread_join", "onNY9Byn-W8", Form::Errno),
     ("EotR8a3ASf4", "pthread_self", "aI+OeCz8xrQ", Form::Value),
     (
+        "mkx2fVhNMsg",
+        "pthread_cond_broadcast",
+        "JGgj7Uvrl+A",
+        Form::Errno,
+    ),
+    (
+        "Op8TBGY5KHg",
+        "pthread_cond_wait",
+        "WKAXJ4XBPQ4",
+        Form::Errno,
+    ),
+    (
+        "EgmLo6EWgso",
+        "pthread_rwlock_unlock",
+        "+L98PIbGttk",
+        Form::Errno,
+    ),
+    (
+        "iGjsr1WAtI0",
+        "pthread_rwlock_rdlock",
+        "Ox9i0c7L5w0",
+        Form::Errno,
+    ),
+    (
+        "sIlRvQqsN2Y",
+        "pthread_rwlock_wrlock",
+        "mqdNorrB+gI",
+        Form::Errno,
+    ),
+    (
         "lLMT9vJAck0",
         "clock_gettime",
         "QBi7HCK03hw",
@@ -117,7 +147,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
                 format!("libkernel:{kernel} missing"),
             )
         })?;
-        registry.register(POSIX, nid, name, wrap(inner, form))?;
+        // The console exports each POSIX NID from both libraries (Neptunia x Senran Kagura imports
+        // `pthread_mutex_lock` from libkernel, inFAMOUS from libScePosix).
+        for library in [POSIX, KERNEL] {
+            if !registry.contains(library, nid) {
+                registry.register(library, nid, name, wrap(Arc::clone(&inner), form))?;
+            }
+        }
     }
     Ok(())
 }

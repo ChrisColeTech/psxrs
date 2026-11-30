@@ -35,9 +35,47 @@ inFAMOUS Second Son (CUSA00223), P:\Games\PS4\RECOMPS\... (historical evidence)
   + libScePosix aliases: 2,988 imports; "lift guest stopped at Unimplemented
     libSceVideoOut:Up36PTk687E:sceVideoOutOpen"   -> GPU boundary
 
+Senran Kagura Peach Beach Splash (CUSA08373), P:\Games\PS4\DUMPS\...\CUSA08373
+  bringup census: executables 3, modules 2, imports 702, unresolved 590, missing 449
+  build 1: "eboot.bin at 0x898010, relocation target: outside mapped PT_LOAD ranges" (PT_SCE_RELRO)
+  build 2: strong functions=27511 instructions=1512482; unsupported lift instructions: records=4
+    sites=40 (vaddsubpd 1, vpaddsw 23, vpsubsw 13 in eboot; sfence 3 in libc)
+  build 3: 68 chunks, 69 objects, output sha256
+    581079e0e32f9abceb440f893fee17bae5ebc5556943858031a0df3b5171617e, 157,826,560 bytes
+  run: 7 imports, Unimplemented libSceLibcInternalExt:NWtTN10cJzE (sceLibcHeapGetTraceInfo)
+  + trace info: DONE 1 0 0 0 14154c6e9 6 ...; dispatch trace: source 14154c0e9 kind 3 (memcpy
+    switch, `add base, loaded; jmp base`, `cmp rdx,0x11; jae`)
+  + both table fixes: 158 imports; DONE 1 0 0 0 415d91a8415d9168 5 (vpunpcklqdq dword lanes)
+  + unpack widths (50 chunks recompiled): 426 imports; Unimplemented libkernel:WslcK1FQcGI
+  + sceKernelIsNeoMode: 449 imports; "lift guest stopped at Unimplemented
+    libSceVideoOut:Up36PTk687E:sceVideoOutOpen"   -> GPU boundary
+
+Estival and inFAMOUS rebuilt from clean on the session's final translator (a2c7f09 + RELRO,
+unpacks, table counts): Estival 78 chunks, 79 misses, run 3,234 imports -> sceVideoOutOpen;
+inFAMOUS 102 chunks, 103 misses, run 2,988 imports -> sceVideoOutOpen.
+
+Senran Kagura Burst Re Newal (CUSA11712), P:\Games\PS4\DUMPS\...\CUSA11712
+  build: 61 chunks, 62 misses, first time
+  run: 1 import, Unimplemented libkernel:rNhWz+lvOMU (_sceKernelSetThreadDtors)
+  + thread-exit hook: 2 imports, Unimplemented libkernel:pB-yGZ2nQ9o
+  + atexit hooks: 5 imports, Unimplemented libkernel:py6L8jiVAN8
+  + sanitizer queries: 439 imports; "lift guest stopped at Unimplemented
+    libSceVideoOut:Up36PTk687E:sceVideoOutOpen"   -> GPU boundary
+
+Neptunia x Senran Kagura Ninja Wars (CUSA29604)
+  build 1: strong functions=39208 instructions=2420117; unsupported lift instructions:
+    records=1 sites=2; sce_module/libSceJobManager.prx RIP 0xea9 unsupported_crc32 count=2
+  build 2 (crc32): 188 chunks, 189 misses
+  run: 63 imports, Unimplemented libkernel:7H0iTOciTLo (pthread_mutex_lock under libkernel)
+  + aliases under both libraries: 67 imports, Unimplemented libkernel:mkx2fVhNMsg
+  + cond/rwlock aliases: 74 imports, Unimplemented libkernel:FxVZqBAA7ks (_write fd 2, 59 bytes)
+  + console write: stderr "__cxa_guard_release failed to broadcast condition variable";
+    DONE 1 0 0 0 14204bc24 4 ... (int 0x44 abort trap); broadcast had returned 22
+  + static conditions: 314 imports; Unimplemented libkernel:n88vx3C5nW8 (gettimeofday)
+
 PlayGo files (opt-in PSXRS_DUMP_PS4_PLAYGO=P:\Games\PS4\DUMPS, package playgo_tests):
   real_files_parse ok (the four folder titles' sce_sys/playgo-chunk.dat; Estival 848 bytes,
   10 chunks, 2 mchunks)
 
-Gate at d793333 and 91649f8: cargo fmt --all --check 0; cargo clippy --workspace --all-targets
--- -D warnings 0; cargo test --workspace 0 (363, then 370 passed).
+Gate at d793333, 91649f8, a2c7f09 and the final commit: cargo fmt --all --check 0; cargo clippy
+--workspace --all-targets -- -D warnings 0; cargo test --workspace 0 (363, 370, 380, 387 passed).

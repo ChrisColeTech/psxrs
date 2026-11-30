@@ -41,6 +41,7 @@ pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
         | Mnemonic::Sahf
         | Mnemonic::Bswap
         | Mnemonic::Movbe
+        | Mnemonic::Crc32
         | Mnemonic::Pushfq
         | Mnemonic::Popfq
         | Mnemonic::Rdtsc

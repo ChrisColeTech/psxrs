@@ -76,6 +76,11 @@ impl GuestCalls {
                 "exit",
                 "nonlocal thread exit is not active",
             )),
+            os::GuestCall::ThreadExitHook { .. } => Err(os::RegistryError::new(
+                "native guest call",
+                "thread exit hook",
+                "thread finish callbacks are not active on the native backend",
+            )),
         }
     }
 

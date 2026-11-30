@@ -25,12 +25,14 @@ pub fn register_startup(
     crate::startup_sysmodule::register(registry)?;
     crate::startup_common_dialog::register(registry)?;
     crate::startup_disc_map::register(registry)?;
+    crate::startup_console_write::register(registry)?;
     crate::startup_system_service::register(registry)?;
     crate::startup_user_service::register(registry)?;
     crate::startup_time::register(registry)?;
     let attributes = crate::startup_thread_attributes::register(registry)?;
     crate::startup_threads::register(registry, attributes, Arc::clone(&sync))?;
     crate::startup_tls::register(registry)?;
+    crate::startup_thread_exit::register(registry)?;
     registry.register(
         "libkernel",
         "3PtV6p3QNX4",

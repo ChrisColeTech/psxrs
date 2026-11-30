@@ -59,6 +59,20 @@ fn requests_never_wait_on_a_parked_slot() {
     assert!(source.contains("Pending*p=find_slot(id);"));
 }
 
+/// The thread-destructor hook (`DTORS`) is recorded and called on each guest thread after its
+/// entry returns, keeping the entry's result (Burst Re:Newal's libc registers one first thing).
+#[test]
+fn the_thread_exit_hook_runs_on_the_finishing_thread() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    assert!(source.contains("!strcmp(op,\"DTORS\")"));
+    let start = source.find("guest_start(void*value)").expect("guest_start");
+    let body = &source[start..];
+    let result = body.find("t->result=c->gpr[0];").expect("result kept");
+    let hook = body.find("run_at(c,hook);").expect("hook runs");
+    let done = body.find("t->done=1;").expect("done");
+    assert!(result < hook && hook < done);
+}
+
 /// A host fault names the faulting host instruction apart from the address it touched, and says
 /// whether that address lies inside the guest reservation (session 4: `address=` was the
 /// instruction and was read as an escaped write; the target was guest address 0).
