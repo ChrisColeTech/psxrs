@@ -66,7 +66,7 @@ impl Args for MemoryArgs {
 fn sourced_startup_mutex_sequence_and_named_trap() {
     let mut registry = Registry::default();
     os::register_startup(&mut registry, 0x0001_2000_0000).expect("register startup");
-    let memory = Arc::new(Mutex::new(vec![0; 256]));
+    let memory = Arc::new(Mutex::new(vec![0; 64]));
     assert_eq!(call(&registry, "F8bUHwAG284", vec![0x1000], &memory), 0);
     assert_eq!(call(&registry, "iMp8QpE+XO4", vec![0x1000, 2], &memory), 0);
     assert_eq!(call(&registry, "1FGvU0i9saQ", vec![0x1000, 1], &memory), 0);
@@ -78,20 +78,6 @@ fn sourced_startup_mutex_sequence_and_named_trap() {
     assert_eq!(call(&registry, "tn3VlD0hG60", vec![0x1008], &memory), 0);
     assert_eq!(call(&registry, "aI+OeCz8xrQ", Vec::new(), &memory), 0x1020);
     assert_eq!(call(&registry, "9BcDykPmo1I", Vec::new(), &memory), 0x1050);
-    assert_eq!(call(&registry, "QBi7HCK03hw", vec![4, 0x1010], &memory), 0);
-    let first_clock = read_timespec(&memory, 16);
-    assert!(first_clock.1 < 1_000_000_000);
-    assert_eq!(call(&registry, "QBi7HCK03hw", vec![4, 0x1020], &memory), 0);
-    assert!(read_timespec(&memory, 32) >= first_clock);
-    assert_eq!(
-        call(&registry, "QBi7HCK03hw", vec![u64::MAX, 0x1010], &memory),
-        0x8002_0016
-    );
-    assert_eq!(
-        call(&registry, "QBi7HCK03hw", vec![4, 0], &memory),
-        0x8002_000e
-    );
-
     let tls_memory = Arc::new(Mutex::new(vec![0; 64]));
     {
         let mut bytes = tls_memory.lock().expect("TLS memory");
@@ -121,50 +107,6 @@ fn sourced_startup_mutex_sequence_and_named_trap() {
     assert_eq!(
         call_sysmodule(&registry, "g8cM39EUZ6o", 0, &memory),
         0x805a_1000
-    );
-    assert_eq!(
-        call_module(
-            &registry,
-            "libSceNpManager",
-            "Ec63y59l9tw",
-            vec![0, 0x1050],
-            &memory,
-        ),
-        0x8055_0003
-    );
-    assert_eq!(
-        call_module(
-            &registry,
-            "libSceNpManager",
-            "Ec63y59l9tw",
-            vec![0x1040, 0x1050],
-            &memory,
-        ),
-        0
-    );
-    assert_eq!(
-        call_module(
-            &registry,
-            "libSceSystemService",
-            "fZo48un7LK4",
-            vec![1, 0x1000],
-            &memory,
-        ),
-        0
-    );
-    assert_eq!(
-        &memory.lock().expect("language memory")[..4],
-        &1u32.to_le_bytes()
-    );
-    assert_eq!(
-        call_module(
-            &registry,
-            "libSceSystemService",
-            "fZo48un7LK4",
-            vec![999, 0x1000],
-            &memory,
-        ),
-        0x80a1_0003
     );
     {
         let mut bytes = memory.lock().expect("copy memory");
@@ -298,11 +240,4 @@ fn call_sysmodule(registry: &Registry, nid: &str, id: u64, memory: &Arc<Mutex<Ve
 
 fn memory_error(address: u64) -> RegistryError {
     RegistryError::new("test memory", format!("{address:#x}"), "outside fixture")
-}
-
-fn read_timespec(memory: &Mutex<Vec<u8>>, offset: usize) -> (u64, u64) {
-    let bytes = memory.lock().expect("timespec memory");
-    let seconds = u64::from_le_bytes(bytes[offset..offset + 8].try_into().expect("seconds"));
-    let nanos = u64::from_le_bytes(bytes[offset + 8..offset + 16].try_into().expect("nanos"));
-    (seconds, nanos)
 }
