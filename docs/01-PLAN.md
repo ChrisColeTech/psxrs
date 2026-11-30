@@ -125,7 +125,9 @@ overlap are marked. **PS4 pkg extraction goes first** (owner, 2026-11-29): the o
 | **W-X4-LIFT** | production C chunks/cache/link/runner | W-L3, W-X4F | report: G7 closed; real deterministic build and named shared-OS stop |
 | **W-X4-NATIVE** | real import binding and startup metadata | W-R2, W-X4F | blocked: 421 host imports plus process/PRX/TLS/main metadata (G8) |
 | **W-X4** | parity/main boundary | W-X4-LIFT, W-X4-NATIVE | both backends reach proven `main`/post-runtime boundary with comparable traces |
-| **W-X5** | kernel/libc to first flip, headless | W-X4 | the long HLE lane starts |
+| **W-X5A** | startup memory/TLS/libc/sysmodule/synchronization HLE | W-X4 | merged; real trace reaches pthread create |
+| **W-THREAD** | dual-backend guest-thread/callback transport | W-X5A | independent lift Cpu contexts + async import routing; native host-thread parity |
+| **W-X5** | remaining kernel/libc to first flip, headless | W-THREAD | continue the same real trace to VideoOut flip |
 | **W-X6** | PM4 executor + first frame | W-X5, W-X3 | |
 | **W-X7** | real shaders | W-X6 | slice 2 first |
 | **W-X8** | audio, physical pad, movies and saves through the existing P1 harness | W-X7 | closes physical-pad evidence gap; harness already exists |
