@@ -7,7 +7,9 @@ verbs:
   info <source>     print console, id, title, version of a package or folder
   list <source>     print every inner file of a package
   census <source>   print the offline executable, ISA, and patch census
-  build <source> --backend lift|native --outdir <dir>  build one headless backend
+  build <source> --backend lift|native --outdir <dir> [--jobs N] [--priority below|normal]
+                    build one headless backend; lift compiles at most N units at once
+                    (default: the core count, or PSXRS_JOBS) at Below Normal priority
   native-relink <source> <output>  build the native PE image package
   lift-run <package> run a lifted package headlessly through the shared OS registry
   show <source>     open the developer window with a source's title and icon
@@ -17,6 +19,11 @@ verbs:
 pub const VERB_NOT_IN_THIS_BUILD: &str =
     "is not in this build yet; it arrives with its slice (docs/01-PLAN.md)";
 pub const UNKNOWN_VERB: &str = "unknown verb";
+/// The machine progress line's tag (nxrs-build's contract form).
+pub const PROGRESS: &str = "@progress";
+pub const BAD_JOBS: &str = "--jobs takes a whole number of at least 1";
+pub const CONFINE_FAILED: &str = "cannot confine the compilers in a job object";
+pub const MEMORY_QUERY_FAILED: &str = "cannot read the free memory";
 
 /// The `info` line labels, printed in this order.
 pub const LABEL_CONSOLE: &str = "console:";

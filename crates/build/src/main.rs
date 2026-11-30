@@ -4,6 +4,7 @@
 mod cli;
 mod constants;
 mod lift;
+mod services;
 
 fn main() {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();

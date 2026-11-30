@@ -1,0 +1,19 @@
+//! Limits of the lift compile (docs/07 §2.4 measured them on real chunks).
+
+/// Memory a clang process needs before it reads any source: the measured floor at -O2.
+pub const UNIT_BASE_BYTES: u64 = 64 << 20;
+/// Peak memory per byte of C source. Measured: 0.64 MB → 115 MB, 1.82 MB → 300 MB, 3.0 MB of
+/// resumable code → 534 MB, 14.6 MB → 2.1 GB; 160 covers all of them.
+pub const UNIT_BYTES_PER_SOURCE_BYTE: u64 = 160;
+/// Memory kept free for the rest of the machine while compilers are admitted.
+pub const MEMORY_RESERVE_BYTES: u64 = 8 << 30;
+/// How long a worker waits before asking for memory again when its unit does not fit.
+pub const ADMISSION_RETRY_MS: u64 = 250;
+/// The byte budget of one C chunk and the size from which a function gets a chunk of its own
+/// (nxrs-build's `GenOptions` values).
+pub const CHUNK_BYTES: usize = 3_000_000;
+pub const BIG_FUNCTION_BYTES: usize = 300_000;
+/// The function-count cap per chunk; the byte budget normally closes a chunk first.
+pub const FUNCTIONS_PER_CHUNK: usize = 3_000;
+/// The environment form of `--jobs`.
+pub const JOBS_ENV: &str = "PSXRS_JOBS";

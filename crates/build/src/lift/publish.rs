@@ -1,6 +1,20 @@
 use std::path::{Path, PathBuf};
 
-use super::model::LiftError;
+use super::model::{LiftError, Manifest};
+
+pub fn stage_runner(stage: &Path) -> Result<PathBuf, LiftError> {
+    let source = std::env::current_exe()?;
+    let runner = stage.join("psxrs-lift-run.exe");
+    std::fs::copy(source, &runner)?;
+    Ok(runner)
+}
+
+pub fn write_manifest(stage: &Path, manifest: &Manifest) -> Result<(), LiftError> {
+    let json = serde_json::to_vec_pretty(manifest)
+        .map_err(|error| LiftError(format!("manifest serialization failed: {error}")))?;
+    std::fs::write(stage.join("manifest.json"), json)?;
+    Ok(())
+}
 
 pub fn staging(outdir: &Path) -> Result<PathBuf, LiftError> {
     let parent = outdir.parent().unwrap_or_else(|| Path::new("."));

@@ -5,71 +5,6 @@ use crate::lower::{Lowered, lower};
 use crate::{DecodedFunction, JumpTable, TranslateError, recognize_jump_tables};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Debug)]
-pub struct EmitOptions {
-    pub functions_per_chunk: usize,
-    pub resumable_functions: BTreeSet<u64>,
-    pub traced_functions: BTreeSet<u64>,
-    pub declarations_per_chunk: bool,
-}
-
-impl Default for EmitOptions {
-    fn default() -> Self {
-        Self {
-            functions_per_chunk: 128,
-            resumable_functions: BTreeSet::new(),
-            traced_functions: BTreeSet::new(),
-            declarations_per_chunk: true,
-        }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Chunk {
-    pub number: usize,
-    pub functions: Vec<u64>,
-    pub c: String,
-}
-
-pub fn emit_chunks(
-    functions: &[DecodedFunction],
-    options: &EmitOptions,
-) -> Result<Vec<Chunk>, TranslateError> {
-    if options.functions_per_chunk == 0 {
-        return Err(TranslateError::new(
-            0,
-            "chunk",
-            "functions_per_chunk is zero",
-        ));
-    }
-    let starts: BTreeSet<u64> = functions.iter().map(|function| function.start).collect();
-    let mut chunks = Vec::new();
-    for (number, group) in functions.chunks(options.functions_per_chunk).enumerate() {
-        let mut c = String::from("#include \"psxrs_cpu.h\"\n\n");
-        if options.declarations_per_chunk {
-            for start in &starts {
-                c.push_str(&format!("void f_{start:x}(Cpu *c);\n"));
-            }
-        }
-        c.push('\n');
-        for function in group {
-            c.push_str(&emit_function(
-                function,
-                &starts,
-                options.resumable_functions.contains(&function.start),
-                options.traced_functions.contains(&function.start),
-            )?);
-            c.push('\n');
-        }
-        chunks.push(Chunk {
-            number,
-            functions: group.iter().map(|function| function.start).collect(),
-            c,
-        });
-    }
-    Ok(chunks)
-}
-
 pub fn runtime_header() -> String {
     format!(
         "{HEADER}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
@@ -85,7 +20,7 @@ pub fn runtime_header() -> String {
     )
 }
 
-fn emit_function(
+pub(crate) fn emit_function(
     function: &DecodedFunction,
     starts: &BTreeSet<u64>,
     resumable: bool,
@@ -141,9 +76,9 @@ fn emit_function(
         if labels.contains(&instruction.ip()) {
             out.push_str(&format!("L_{:x}:;\n", instruction.ip()));
         }
-        if resumable {
-            out.push_str(&crate::emit_resume::publish(instruction.ip()));
-        }
+        // A resumable function needs no state published per instruction: a nonlocal transfer (a
+        // guest throw or longjmp) only starts inside a call, and every call already writes the
+        // registers, flags and RIP back to `Cpu` (`emit_flow::sync_state`) before it runs.
         out.push_str(&crate::emit_trace::instruction(traced, instruction.ip()));
         let lowered = lower(instruction)?;
         out.push_str(&emit_instruction(
