@@ -7,6 +7,14 @@
 //! last record runs to the next 512-byte boundary; only the children are listed). The file
 //! number is the entry's place in the listing, from 1 (the reference counts across
 //! directories; 0 would mark an unused record).
+//!
+//! **A record never crosses a 512-byte block:** one that would starts the next block, and the
+//! record before it runs to the end of its own. So a read of whole blocks is whole records.
+//! That reference packs across blocks; this is reference-matched: rps5e
+//! `ps5hle/filesystem.rs:1464-1498`, a PS5 source. For both consoles it rests on the lead's
+//! statement that FreeBSD's `getdirentries` works in blocks of `DIRBLKSIZ` (512), which was
+//! not checked: no FreeBSD source is here. A title reads the records in place, so one that
+//! crossed the end of its buffer gave Tetris Forever a name from past the buffer.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -19,7 +27,8 @@ pub type Listing = Vec<(String, bool)>;
 
 const RECORD_HEAD: usize = 8;
 const RECORD_ALIGNMENT: usize = 4;
-const IMAGE_ALIGNMENT: usize = 0x200;
+/// The unit a directory is read in.
+pub(crate) const BLOCK: usize = 0x200;
 const TYPE_DIRECTORY: u8 = 4;
 const TYPE_FILE: u8 = 8;
 /// A name longer than this does not fit a record's length byte.
@@ -99,6 +108,9 @@ pub(crate) fn image(listing: &Listing) -> Result<Vec<u8>, String> {
             return Err(format!("the name {name} is over {NAME_LIMIT} bytes"));
         }
         let length = (RECORD_HEAD + name.len() + 1).next_multiple_of(RECORD_ALIGNMENT);
+        if image.len() % BLOCK + length > BLOCK {
+            end_block(&mut image, last);
+        }
         last = image.len();
         image.extend_from_slice(&(index as u32 + 1).to_le_bytes());
         image.extend_from_slice(&(length as u16).to_le_bytes());
@@ -112,56 +124,18 @@ pub(crate) fn image(listing: &Listing) -> Result<Vec<u8>, String> {
         image.resize(last + length, 0);
     }
     if !image.is_empty() {
-        let whole = image.len().next_multiple_of(IMAGE_ALIGNMENT);
-        let length = (whole - last) as u16;
-        image.resize(whole, 0);
-        image[last + 4..last + 6].copy_from_slice(&length.to_le_bytes());
+        end_block(&mut image, last);
     }
     Ok(image)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{image, of_paths};
-
-    /// A package's directories are the prefixes of its files; a listing's image is records
-    /// padded to four bytes, the last one running to the 512-byte boundary.
-    #[test]
-    fn paths_list_their_children_and_a_listing_is_a_record_image() {
-        let paths = ["eboot.bin", "data/a.bin", "data/sub/b.bin", "data2/c"];
-        let root = of_paths(paths.iter().copied(), "").expect("root");
-        let named = |name: &str, directory: bool| (name.to_owned(), directory);
-        let expected = [
-            named("data", true),
-            named("data2", true),
-            named("eboot.bin", false),
-        ];
-        assert_eq!(root, expected);
-        let data = of_paths(paths.iter().copied(), "data").expect("data");
-        assert_eq!(data, [named("a.bin", false), named("sub", true)]);
-        assert_eq!(
-            of_paths(paths.iter().copied(), "dat"),
-            None,
-            "a prefix of a name"
-        );
-        assert_eq!(of_paths(std::iter::empty(), ""), Some(Vec::new()));
-
-        let bytes = image(&data).expect("image");
-        assert_eq!(bytes.len(), 0x200);
-        assert_eq!(
-            bytes[..16],
-            [
-                1, 0, 0, 0, 16, 0, 8, 5, b'a', b'.', b'b', b'i', b'n', 0, 0, 0
-            ]
-        );
-        assert_eq!(bytes[16..20], [2, 0, 0, 0]);
-        assert_eq!(
-            u16::from_le_bytes([bytes[20], bytes[21]]),
-            0x200 - 16,
-            "to the boundary"
-        );
-        assert_eq!(bytes[22..28], [4, 3, b's', b'u', b'b', 0]);
-        assert!(image(&Vec::new()).expect("empty").is_empty());
-        assert!(image(&vec![("n".repeat(256), false)]).is_err());
-    }
+/// Runs the last record (at `last`) to the end of its block.
+fn end_block(image: &mut Vec<u8>, last: usize) {
+    let end = image.len().next_multiple_of(BLOCK);
+    image.resize(end, 0);
+    let length = (end - last) as u16;
+    image[last + 4..last + 6].copy_from_slice(&length.to_le_bytes());
 }
+
+#[cfg(test)]
+mod tests;

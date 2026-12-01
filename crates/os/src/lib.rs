@@ -29,6 +29,7 @@ mod ngs2;
 mod nid_names;
 mod nid_names_ps5;
 mod pad;
+mod ps5_agc;
 mod ps5_args;
 mod ps5_arguments;
 mod ps5_direct_memory;
