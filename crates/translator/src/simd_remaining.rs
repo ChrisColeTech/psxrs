@@ -1,4 +1,5 @@
 use crate::TranslateError;
+use crate::flags::FROM_CPU;
 use crate::lower::Lowered;
 use crate::simd_operand::{source, vector_bytes, vector_register};
 use iced_x86::Instruction;
@@ -137,9 +138,11 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
             mask as u8
         );
         return Ok(Some(Lowered::Code(if mask {
-            format!("{call};F.old=c->rflags;F.defined=0;")
+            // The mask's register is XMM0, whose upper half the VEX form zeroes.
+            let upper = if vex { "lx_vec_zero_upper(c,0);" } else { "" };
+            format!("{call};{upper}{FROM_CPU}")
         } else {
-            format!("r1=(uint32_t){call};F.old=c->rflags;F.defined=0;")
+            format!("r1=(uint32_t){call};{FROM_CPU}")
         })));
     }
     Ok(None)

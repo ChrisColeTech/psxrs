@@ -93,9 +93,18 @@ static inline uint64_t lx_materialize(const LazyFlags *f) {
       f->kind==LX_SCAN || f->kind==LX_COUNT || f->kind==LX_BIT) out|=f->right;
   return (f->old&~f->defined)|(out&f->defined)|2;
 }
+/* CF, OF and AF of an addition or subtraction with a carry in, read from the top bits of all
+   three masked values. They are worked out here, not in lx_materialize: every function inlines
+   that, and stops when it grows. */
+static inline uint64_t lx_carry_bits(int sub,uint64_t a,uint64_t b,uint64_t r,uint32_t w) {
+  uint64_t sign=1ull<<(w-1), x=sub?~a:a;
+  uint64_t carry=sub?((x&b)|((x|b)&r)):((a&b)|((a|b)&~r));
+  uint64_t over=(sub?(a^b):~(a^b))&(a^r);
+  return ((carry&sign)?LX_CF:0)|((over&sign)?LX_OF:0)|(((a^b^r)&16)?LX_AF:0);
+}
 static inline int lx_cond(const LazyFlags *f, int cc) {
   uint64_t q=lx_materialize(f); int c=q&LX_CF, p=q&LX_PF, z=q&LX_ZF;
-  int s=q&LX_SF, o=q&LX_OF;
+  int s=(q&LX_SF)!=0, o=(q&LX_OF)!=0; /* compared with each other, so 0 or 1 */
   switch(cc) { case LX_O:return o; case LX_NO:return !o; case LX_B:return c;
   case LX_AE:return !c; case LX_E:return z; case LX_NE:return !z;
   case LX_BE:return c||z; case LX_A:return !c&&!z; case LX_S:return s;
@@ -126,13 +135,13 @@ static inline uint64_t lx_rol(uint64_t v,uint32_t n,uint32_t w) {
 static inline uint64_t lx_ror(uint64_t v,uint32_t n,uint32_t w) {
   uint64_t m=lx_mask(w); n%=w; return n?((v>>n)|(v<<(w-n)))&m:v&m;
 }
-static inline uint64_t lx_rcl(uint64_t v,uint32_t n,uint32_t w,uint64_t c) {
-  uint32_t z=w+1;n%=z;__uint128_t m=(((__uint128_t)1<<z)-1),q=(v&lx_mask(w))|((__uint128_t)c<<w);
-  q=n?((q<<n)|(q>>(z-n)))&m:q;return (uint64_t)q;
+/* Rotates through the carry: the carry is the bit above the value, in and out. */
+static inline uint64_t lx_rcl(uint64_t v,uint32_t n,uint32_t w,uint64_t *c) {
+  uint32_t z=w+1;n%=z;__uint128_t m=(((__uint128_t)1<<z)-1),q=(v&lx_mask(w))|((__uint128_t)*c<<w);
+  q=n?((q<<n)|(q>>(z-n)))&m:q;*c=(uint64_t)(q>>w)&1;return (uint64_t)q&lx_mask(w);
 }
-static inline uint64_t lx_rcr(uint64_t v,uint32_t n,uint32_t w,uint64_t c) {
-  uint32_t z=w+1;n%=z;__uint128_t m=(((__uint128_t)1<<z)-1),q=(v&lx_mask(w))|((__uint128_t)c<<w);
-  q=n?((q>>n)|(q<<(z-n)))&m:q;return (uint64_t)q;
+static inline uint64_t lx_rcr(uint64_t v,uint32_t n,uint32_t w,uint64_t *c) {
+  uint32_t z=w+1;return lx_rcl(v,z-n%z,w,c);
 }
 static inline void lx_unsupported(Cpu *c,uint64_t a,uint32_t cls) {
   c->rip=a; c->unsupported_address=a; c->unsupported_class=cls; c->halted=1;

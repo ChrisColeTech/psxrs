@@ -68,10 +68,13 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
             format!("uint64_t v=lx_load(c,r6,{bytes});lx_store(c,r7,{bytes},v);")
         }
         Mnemonic::Lodsb | Mnemonic::Lodsw | Mnemonic::Lodsd | Mnemonic::Lodsq => {
-            format!(
-                "uint64_t v=lx_load(c,r6,{bytes});r0=(r0&~lx_mask({}))|v;",
-                bytes * 8
-            )
+            // `lodsd` writes EAX, which clears the upper half of RAX.
+            let kept = if bytes < 4 {
+                format!("r0&~lx_mask({})", bytes * 8)
+            } else {
+                "0".to_owned()
+            };
+            format!("uint64_t v=lx_load(c,r6,{bytes});r0=({kept})|v;")
         }
         Mnemonic::Stosb | Mnemonic::Stosw | Mnemonic::Stosd | Mnemonic::Stosq => {
             format!("lx_store(c,r7,{bytes},r0);")

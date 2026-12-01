@@ -16,11 +16,19 @@ static inline void lx_vec_addus(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t b
  lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);for(uint32_t i=0;i<n;i+=ew){uint32_t q=lx_lane_read(a,i,ew)+lx_lane_read(b,i,ew),m=ew==1?255:65535;
   q=q>m?m:q;memcpy(z+i,&q,ew);}
  lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
+/* The first operand stays first: of two NaNs it is the result, and C's operators may swap them. */
+#if defined(LX_NATIVE_X86)
+#define LX_ORDERED(NAME,TYPE,OP,SIGN) static inline TYPE NAME(TYPE a,TYPE b){__asm__(OP " %1,%0":"+x"(a):"x"(b));return a;}
+#else
+#define LX_ORDERED(NAME,TYPE,OP,SIGN) static inline TYPE NAME(TYPE a,TYPE b){return a SIGN b;}
+#endif
+LX_ORDERED(lx_mul32,float,"mulss",*) LX_ORDERED(lx_add32,float,"addss",+)
+LX_ORDERED(lx_mul64,double,"mulsd",*) LX_ORDERED(lx_add64,double,"addsd",+)
 static inline void lx_vec_dot(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew,uint32_t imm,int zu){uint8_t a[32],b[32],z[32]={0};
  lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);uint32_t lanes=16/ew;for(uint32_t h=0;h<n/16;h++){float pf[4]={0},sf=0;double pd[2]={0},sd=0;
-  for(uint32_t j=0;j<lanes;j++)if(imm&(1u<<(j+4))){if(ew==4){float x,y;memcpy(&x,a+h*16+j*ew,ew);memcpy(&y,b+h*16+j*ew,ew);volatile float p=x*y;pf[j]=p;}
-   else{double x,y;memcpy(&x,a+h*16+j*ew,ew);memcpy(&y,b+h*16+j*ew,ew);volatile double p=x*y;pd[j]=p;}}
-  if(ew==4){volatile float l=pf[0]+pf[1],r=pf[2]+pf[3];sf=l+r;}else sd=pd[0]+pd[1];
+  for(uint32_t j=0;j<lanes;j++)if(imm&(1u<<(j+4))){if(ew==4){float x,y;memcpy(&x,a+h*16+j*ew,ew);memcpy(&y,b+h*16+j*ew,ew);pf[j]=lx_mul32(x,y);}
+   else{double x,y;memcpy(&x,a+h*16+j*ew,ew);memcpy(&y,b+h*16+j*ew,ew);pd[j]=lx_mul64(x,y);}}
+  if(ew==4)sf=lx_add32(lx_add32(pf[0],pf[1]),lx_add32(pf[2],pf[3]));else sd=lx_add64(pd[0],pd[1]);
   for(uint32_t j=0;j<lanes;j++)if(imm&(1u<<j)){if(ew==4)memcpy(z+h*16+j*ew,&sf,ew);else memcpy(z+h*16+j*ew,&sd,ew);}}
  lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_phminposuw(Cpu*c,int d,int sr,uint64_t sa,int zu){uint16_t a[8],z[8]={0};lx_vec_get(c,sr,sa,16,(uint8_t*)a);
@@ -33,10 +41,12 @@ static inline uint32_t lx_pcmpstr(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,in
   else if(kind==1){for(int i=0;i+1<la;i+=2){int64_t x=lx_lane_read(b,j*ew,ew),lo=lx_lane_read(a,i*ew,ew),hi=lx_lane_read(a,(i+1)*ew,ew);
    if(imm&2)x=lx_sign_extend(x,ew*8),lo=lx_sign_extend(lo,ew*8),hi=lx_sign_extend(hi,ew*8);hit|=j<lb&&x>=lo&&x<=hi;}}
   else if(kind==2)hit=(j>=la&&j>=lb)||(j<la&&j<lb&&lx_lane_read(a,j*ew,ew)==lx_lane_read(b,j*ew,ew));
-  else{hit=1;for(int i=0;i<la;i++)if(j+i>=lb||lx_lane_read(a,i*ew,ew)!=lx_lane_read(b,(j+i)*ew,ew)){hit=0;break;}}
-  if(hit)r|=1u<<j;}uint32_t all=(1u<<max)-1,valid=lb==max?all:(1u<<lb)-1;if(imm&0x10)r=~r;
- if((imm&0x30)==0x30)r=(r&valid)|(~valid&all);r&=all;c->rflags=(c->rflags&~0x8d5ull)|(r?1:0)|(r&1?0x800:0)|(la<max?0x80:0)|(lb<max?0x40:0);
- if(mask){if(imm&0x40){for(int i=0;i<max;i++)if(r&(1u<<i))memset(out+i*ew,0xff,ew);}else memcpy(out,&r,ew);lx_vec_put(c,0,0,16,out);return 0;}
+  /* A match that runs past the register's end counts; one that runs past the string's does not. */
+  else{hit=1;for(int i=0;i<la&&j+i<max;i++)if(j+i>=lb||lx_lane_read(a,i*ew,ew)!=lx_lane_read(b,(j+i)*ew,ew)){hit=0;break;}}
+  if(hit)r|=1u<<j;}uint32_t all=(1u<<max)-1,valid=lb==max?all:(1u<<lb)-1;
+ /* The masked negation leaves the elements past the second string's end alone. */
+ if(imm&0x10)r^=imm&0x20?valid:all;c->rflags=(c->rflags&~0x8d5ull)|(r?1:0)|(r&1?0x800:0)|(la<max?0x80:0)|(lb<max?0x40:0);
+ if(mask){if(imm&0x40){for(int i=0;i<max;i++)if(r&(1u<<i))memset(out+i*ew,0xff,ew);}else memcpy(out,&r,2);lx_vec_put(c,0,0,16,out);return 0;}
  if(!r)return max;return imm&0x40?31-__builtin_clz(r):(uint32_t)__builtin_ctz(r);}
 static inline uint64_t lx_segment_selector(int n){uint16_t s=0;switch(n){
  case 0:__asm__ volatile("mov %%es,%0":"=r"(s));break;case 1:__asm__ volatile("mov %%cs,%0":"=r"(s));break;

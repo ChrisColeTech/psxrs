@@ -1,4 +1,4 @@
-use iced_x86::Instruction;
+use iced_x86::{Instruction, OpKind};
 
 use crate::TranslateError;
 use crate::lower::Lowered;
@@ -48,19 +48,25 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
     };
     let d = vector_register(i.op0_register(), i.ip())?;
     let scalar = name.ends_with("ss") || name.ends_with("sd");
-    let source_op = if vex && scalar { 2 } else { 1 };
-    if vex && scalar {
-        let upper = source(i, 1)?;
-        let n = vector_bytes(i);
-        let copy = format!(
-            "lx_vec_move(c,{d},0,{},{},{n},1);",
-            upper.register, upper.address
-        );
-        let code = conversion(i, name, op, d, source_op, n, scalar, vex)?;
-        return Ok(Some(Lowered::Code(format!("{copy}{code}"))));
-    }
+    let three = vex && scalar;
+    // A scalar form keeps the other lanes of its destination, or of VEX's second operand, which
+    // the helper reads before it writes: the destination may be the source.
+    let merge = vector_register(i.op_register(three as u32), i.ip())?;
+    let s = source(i, if three { 2 } else { 1 })?;
     let n = vector_bytes(i);
-    conversion(i, name, op, d, source_op, n, scalar, vex).map(|code| Some(Lowered::Code(code)))
+    let (sn, dn) = if scalar {
+        (if name.ends_with("2sd") { 4 } else { 8 }, 16)
+    } else {
+        widths(i, name, n)
+    };
+    Ok(Some(Lowered::Code(format!(
+        "lx_vec_cvt(c,{op},{d},{merge},{},{},{sn},{dn},{},{},{});",
+        s.register,
+        s.address,
+        name.contains("cvtt") as u8,
+        scalar as u8,
+        (vex && n == 16) as u8
+    ))))
 }
 
 fn int_to_float(i: &Instruction, name: &str, vex: bool) -> Result<Lowered, TranslateError> {
@@ -109,38 +115,17 @@ fn operation(name: &str) -> Option<&'static str> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn conversion(
-    i: &Instruction,
-    name: &str,
-    op: &str,
-    d: i32,
-    source_op: u32,
-    n: u32,
-    scalar: bool,
-    vex: bool,
-) -> Result<String, TranslateError> {
-    let s = source(i, source_op)?;
-    let (sn, dn) = widths(name, n);
-    Ok(format!(
-        "lx_vec_cvt(c,{op},{d},{},{},{sn},{dn},{},{},{});",
-        s.register,
-        s.address,
-        name.contains("cvtt") as u8,
-        scalar as u8,
-        (vex && n == 16) as u8
-    ))
-}
-
-fn widths(name: &str, n: u32) -> (u32, u32) {
-    if name.contains("ps2pd") {
+/// The bytes a packed conversion reads and writes; `n` is its destination's width. A narrowing
+/// one writes a whole XMM register, zeroing what it does not fill, and its source may be a YMM.
+fn widths(i: &Instruction, name: &str, n: u32) -> (u32, u32) {
+    if name.contains("ps2pd") || name.contains("dq2pd") {
         (n / 2, n)
-    } else if name.contains("pd2ps") {
-        (n, n / 2)
-    } else if name.contains("dq2pd") {
-        (n / 2, n)
-    } else if name.contains("pd2dq") {
-        (n, n / 2)
+    } else if name.contains("pd2ps") || name.contains("pd2dq") {
+        let source = match i.op1_kind() {
+            OpKind::Register => i.op1_register().size(),
+            _ => i.memory_size().size(),
+        };
+        (source as u32, n)
     } else {
         (n, n)
     }
@@ -167,7 +152,12 @@ fn fma(i: &Instruction, name: &str) -> Result<Lowered, TranslateError> {
     } else {
         "ps"
     };
-    let tag = if name.starts_with("fnmadd") {
+    // The alternating forms start like the plain ones.
+    let tag = if name.starts_with("fmaddsub") {
+        "fmaddsub"
+    } else if name.starts_with("fmsubadd") {
+        "fmsubadd"
+    } else if name.starts_with("fnmadd") {
         "fnmadd"
     } else if name.starts_with("fnmsub") {
         "fnmsub"

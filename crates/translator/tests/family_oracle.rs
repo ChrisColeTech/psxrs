@@ -73,7 +73,7 @@ int main(void){Cpu c={0};c.mxcsr=0x1f80;uint32_t seed=9;
     int ix=_mm_cmpistri(ia,ib,0x08),gx=lx_pcmpstr(&c,1,0,2,0,INT_MIN,INT_MIN,0x08,0);
     if(ix!=gx)return 17;__m128i sm=_mm_cmpistrm(ia,ib,0x48);lx_pcmpstr(&c,1,0,2,0,INT_MIN,INT_MIN,0x48,1);
     if(!eq(&sm,c.ymm[0].bytes,16))return 18;
-    __m128 nrp=_mm_rcp_ps(a);lx_vec_approx(&c,0,0,1,0,16,0,0);float*n=(float*)&nrp,*g=(float*)c.ymm[0].bytes;
+    __m128 nrp=_mm_rcp_ps(a);lx_vec_approx(&c,0,0,0,1,0,16,0,0);float*n=(float*)&nrp,*g=(float*)c.ymm[0].bytes;
     for(int j=0;j<4;j++)if(isfinite(n[j])&&isfinite(g[j])&&n[j]!=0&&fabsf((n[j]-g[j])/n[j])>0.001f)return 15;
     __m256 va=_mm256_loadu_ps((float*)c.ymm[1].bytes),vb=_mm256_loadu_ps((float*)c.ymm[2].bytes);
     __m256 vf=_mm256_fmadd_ps(va,vb,va);memcpy(c.ymm[0].bytes,c.ymm[1].bytes,32);
@@ -83,7 +83,7 @@ int main(void){Cpu c={0};c.mxcsr=0x1f80;uint32_t seed=9;
       printf("half mismatch %04x %04x from %08x\n",x[0],y[0],*(uint32_t*)&a);return 5;}
     __m128 hf=_mm_cvtph_ps(h);lx_f16_to_f32(&c,0,0,0,16,0);
     if(!eq(&hf,c.ymm[0].bytes,16))return 6;
-    __m128i cv=_mm_cvttps_epi32(a);lx_vec_cvt(&c,LX_F32_I32,0,1,0,16,16,1,0,0);
+    __m128i cv=_mm_cvttps_epi32(a);lx_vec_cvt(&c,LX_F32_I32,0,0,1,0,16,16,1,0,0);
     if(!eq(&cv,c.ymm[0].bytes,16))return 7;}
   lx_x87_push(&c,1.25L);lx_x87_push(&c,-3.5L);long double native=-3.5L+1.25L;
   lx_x87_set(&c,0,lx_x87_op(LX_XADD,lx_x87_get(&c,0),lx_x87_get(&c,1)));

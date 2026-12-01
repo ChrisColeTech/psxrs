@@ -14,7 +14,7 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         let store = write(i, 0, "r", w)?;
         return Ok(Lowered::Code(format!(
             "{{uint64_t r=(~({left})&({right}))&lx_mask({w});{store}lx_flags(&F,LX_LOGIC,{w},0,0,r,{});}}",
-            ZF | SF
+            CF | ZF | SF | OF
         )));
     }
     if m == Mnemonic::Bextr {
@@ -22,7 +22,8 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         let control = read(i, 2)?;
         let store = write(i, 0, "r", w)?;
         return Ok(Lowered::Code(format!(
-            "{{uint64_t v={value},q={control};uint32_t s=q&255,n=(q>>8)&255;uint64_t r=(s>={w}?0:v>>s)&(n>={w}?lx_mask({w}):lx_mask(n));{store}lx_flags(&F,LX_LOGIC,{w},0,0,r,{ZF});}}"
+            "{{uint64_t v={value},q={control};uint32_t s=q&255,n=(q>>8)&255;uint64_t r=(s>={w}?0:v>>s)&(n>={w}?lx_mask({w}):lx_mask(n));{store}lx_flags(&F,LX_LOGIC,{w},0,0,r,{});}}",
+            CF | ZF | OF
         )));
     }
     let value = read(i, 1)?;
