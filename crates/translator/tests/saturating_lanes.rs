@@ -36,6 +36,22 @@ fn signed_saturating_lanes_lower_with_width_and_direction() {
     assert!(narrow.contains(",16,2,1,1);"), "{narrow}");
 }
 
+/// Tetris Forever uses `vpsubusb` and `vpsubusw`.
+#[test]
+fn unsigned_saturating_lanes_lower_with_width_and_direction() {
+    // paddusb / paddusw / psubusb / psubusw xmm0,xmm1
+    for (opcode, width, sub) in [(0xdc, 1, 0), (0xdd, 2, 0), (0xd8, 1, 1), (0xd9, 2, 1)] {
+        let c = emitted(&[0x66, 0x0f, opcode, 0xc1, 0xc3]);
+        assert!(c.contains("lx_vec_addus(c,0,"), "{c}");
+        assert!(c.contains(&format!(",16,{width},{sub},0);")), "{c}");
+    }
+    // vpsubusb ymm0,ymm1,ymm2 keeps 32 bytes; vpsubusw xmm0,xmm1,xmm2 clears the upper half
+    let wide = emitted(&[0xc5, 0xf5, 0xd8, 0xc2, 0xc3]);
+    assert!(wide.contains(",32,1,1,0);"), "{wide}");
+    let narrow = emitted(&[0xc5, 0xf1, 0xd9, 0xc2, 0xc3]);
+    assert!(narrow.contains(",16,2,1,1);"), "{narrow}");
+}
+
 #[test]
 fn addsubpd_uses_double_lanes() {
     // vaddsubpd xmm0,xmm1,xmm2 / addsubps xmm0,xmm1

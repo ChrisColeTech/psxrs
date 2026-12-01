@@ -1,6 +1,8 @@
 //! Where the lift runner puts what the process starts with (`lift/runner.rs` builds it at the
 //! bottom of the main stack area; `lift/tests/runner.rs` checks the two stay in step).
 
+/// The guest's address range starts at 0 and is this long (`LX_GUEST_SIZE`), on both consoles.
+pub const WINDOW_SIZE: u64 = 0x40_0000_0000;
 /// The main stack area's base in the guest (`LX_STACK`).
 pub const STACK_BASE: u64 = 0x3_0000_0000;
 /// The program name's offset in the stack area; the entry argument block follows 0x20 later:

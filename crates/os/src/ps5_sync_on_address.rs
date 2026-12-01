@@ -1,6 +1,7 @@
 //! `sceKernelSyncOnAddressWait(address, expected, SceKernelUseconds *timeout, name)` and
 //! `sceKernelSyncOnAddressWake(address, count)`: the PS5's futex-style wait on a 32-bit guest
-//! word.
+//! word. `...Wait32` is the same call, and `...Wait64` compares (and must be aligned to) 64 bits;
+//! reference-matched: rps5e `sync_on_address.rs:120-124,186-227,435-436`.
 //!
 //! A wait returns 0 at once when the word differs from `expected`; otherwise the caller sleeps
 //! until a wake names its word, the word is seen changed (a store without a wake also releases
@@ -55,14 +56,20 @@ struct Words {
 
 pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), RegistryError> {
     let words = Arc::new(Words::default());
-    let waiting = Arc::clone(&words);
-    registry.register_with_arity(
-        LIBRARY,
-        "Hc4CaR6JBL0",
-        WAIT,
-        4,
-        Arc::new(move |args| wait(args, &waiting, &sync).map(Value::Integer)),
-    )?;
+    for (nid, name, size) in [
+        ("Hc4CaR6JBL0", WAIT, 4),
+        ("B2n8aDorSH4", "sceKernelSyncOnAddressWait32", 4),
+        ("PZQhiiLXRFs", "sceKernelSyncOnAddressWait64", 8),
+    ] {
+        let (waiting, sync) = (Arc::clone(&words), Arc::clone(&sync));
+        registry.register_with_arity(
+            LIBRARY,
+            nid,
+            name,
+            4,
+            Arc::new(move |args| wait(args, &waiting, &sync, size).map(Value::Integer)),
+        )?;
+    }
     registry.register_with_arity(
         LIBRARY,
         "q2y-wDIVWZA",
@@ -76,24 +83,28 @@ fn poisoned() -> RegistryError {
     RegistryError::new(WAIT, "state", "lock poisoned")
 }
 
-/// The word at `address`, or None when it cannot be read.
-fn word(args: &dyn Args, address: u64) -> Option<u32> {
-    let mut bytes = [0u8; 4];
-    args.read_memory(address, &mut bytes).ok()?;
-    Some(u32::from_le_bytes(bytes))
+/// The word of `size` (4 or 8) bytes at `address`, or None when it cannot be read.
+fn word(args: &dyn Args, address: u64, size: usize) -> Option<u64> {
+    let mut bytes = [0u8; 8];
+    args.read_memory(address, &mut bytes[..size]).ok()?;
+    Some(u64::from_le_bytes(bytes))
 }
 
-fn wait(args: &dyn Args, words: &Words, sync: &State) -> Result<u64, RegistryError> {
+fn wait(args: &dyn Args, words: &Words, sync: &State, size: usize) -> Result<u64, RegistryError> {
     let address = args.integer(0).unwrap_or(0);
-    let expected = args.integer(1).unwrap_or(0) as u32;
-    if address == 0 || address & 3 != 0 {
+    let comparand = args.integer(1).unwrap_or(0);
+    let expected = match size {
+        8 => comparand,
+        _ => u64::from(comparand as u32),
+    };
+    if address == 0 || !address.is_multiple_of(size as u64) {
         return Ok(INVALID);
     }
     let Ok(timeout) = Timeout::read(args, args.integer(2).unwrap_or(0)) else {
         return Ok(FAULT);
     };
     let mut sleepers = words.sleepers.lock().map_err(|_| poisoned())?;
-    match word(args, address) {
+    match word(args, address, size) {
         None => return Ok(FAULT),
         Some(value) if value != expected => return Ok(0),
         Some(_) => {}
@@ -116,7 +127,7 @@ fn wait(args: &dyn Args, words: &Words, sync: &State) -> Result<u64, RegistryErr
         if sleepers.released.remove(&token) {
             return Ok(0);
         }
-        let changed = word(args, address) != Some(expected);
+        let changed = word(args, address, size) != Some(expected);
         if changed || expired {
             sleepers.leave(address, token);
             return Ok(if changed { 0 } else { TIMED_OUT });

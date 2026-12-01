@@ -36,9 +36,13 @@ pub(super) fn execute(
     let (sender, events) = mpsc::channel();
     let faults = Arc::new(Faults::new(sender.clone()));
     let channel = Channel::new(stdin, stdout, sender);
-    let access = Arc::new(guest_access::Access::open(channel.clone(), &child));
-    let registry =
-        super::registry(manifest, memory, devices, access).map_err(|error| error.to_string())?;
+    let access = Arc::new(guest_access::Access::open(channel.clone(), &child)?);
+    let gpu_access: Arc<dyn os::GuestAccess> = access.clone();
+    // Shared by every call's thread: a clone of the registry itself copies every function in it.
+    let registry = Arc::new(
+        super::registry(manifest, memory, devices, gpu_access)
+            .map_err(|error| error.to_string())?,
+    );
     let hosts = host_imports(manifest);
     let mut workers = workers::Workers::new();
     let mut done = None;
@@ -60,10 +64,10 @@ pub(super) fn execute(
             done = Some(line);
             break;
         }
-        let context = Context::parse(&line, channel.clone())?;
+        let context = Context::parse(&line, channel.clone(), Arc::clone(&access))?;
         let (library, nid) = import_of(&hosts, context.index())?;
         let (library, nid) = (library.to_owned(), nid.to_owned());
-        let worker_registry = registry.clone();
+        let worker_registry = Arc::clone(&registry);
         let worker_channel = channel.clone();
         let worker_faults = Arc::clone(&faults);
         workers.run(Box::new(move || {

@@ -58,7 +58,8 @@ static unsigned __stdcall service_request(void*value){char*line=value,*cursor=li
  else output("RES %llx ERROR\n",request);free(line);return 0;}
 static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16384];while(fgets(line,sizeof(line),stdin)){if(!strncmp(line,"RES ",4)){unsigned long long id;int used=0;
  if(sscanf(line,"RES %llx %n",&id,&used)==1&&id){Pending*p=find_slot(id);if(p){EnterCriticalSection(&p->lock);if(p->id==id){strncpy(p->text,line+used,sizeof(p->text)-1);p->text[strcspn(p->text,"\r\n")]=0;p->done=1;WakeAllConditionVariable(&p->changed);}LeaveCriticalSection(&p->lock);}}}
- else if(!strncmp(line,"REQ ",4)){char*copy=_strdup(line);if(copy)_beginthreadex(0,0,service_request,copy,0,0);}}return 0;}
+ /* The handle is closed at once: one kept per request keeps every finished thread in the process. */
+ else if(!strncmp(line,"REQ ",4)){char*copy=_strdup(line);uintptr_t service=copy?_beginthreadex(0,0,service_request,copy,0,0):0;if(service)CloseHandle((HANDLE)service);else free(copy);}}return 0;}
 static int start_protocol(void){InitializeCriticalSection(&output_lock);InitializeCriticalSection(&thread_lock);InitializeCriticalSection(&slot_lock);InitializeConditionVariable(&slot_free);for(size_t i=0;i<LX_PENDING;i++){InitializeCriticalSection(&pending[i].lock);InitializeConditionVariable(&pending[i].changed);}context_slot=TlsAlloc();if(context_slot==TLS_OUT_OF_INDEXES)return 1;
  exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);start_watch();return 0;}
 /* Main has stopped and reported DONE, so the process ends, as the guest's exit ends every thread:
