@@ -5,7 +5,8 @@
 //! reference-matched: rps5e `crates/ps5hle/src/audio/ngs2/mod.rs:271-300, 359-378, 687-730,
 //! 785-840` (argument order, a null output `INVALID_OUT_ADDRESS`, the sizes asked for, the
 //! handle written, the buffer info handed back on destroy). The reverb and custom racks stop
-//! the run by name; so does a null working buffer (the allocator forms are other imports).
+//! the run by name; so does a null working buffer. `allocator.rs` has the forms that take the
+//! title's allocator, and frees such buffers.
 
 use super::control::refuse;
 use super::layout::{
@@ -45,7 +46,7 @@ fn supplied(args: &dyn Args, address: u64, name: &str) -> Result<Result<u64, u64
 }
 
 /// The voices, matrices and ports a rack is created with: its option's, or the defaults.
-fn rack_shape(
+pub(super) fn rack_shape(
     args: &dyn Args,
     id: u32,
     option: u64,
@@ -91,6 +92,20 @@ pub(crate) fn system_create(engine: &mut Engine, args: &dyn Args) -> Result<u64,
         Ok(handle) => handle,
         Err(code) => return Ok(code),
     };
+    let system = system_option(args, option, NAME)?;
+    engine.remove_system(handle);
+    engine.allocated.remove(&handle);
+    engine.systems.insert(handle, system);
+    args.write_memory(out, &handle.to_le_bytes())?;
+    Ok(0)
+}
+
+/// The system that an option asks for, or the default one.
+pub(super) fn system_option(
+    args: &dyn Args,
+    option: u64,
+    name: &str,
+) -> Result<System, RegistryError> {
     let (mut grain, mut rate) = (DEFAULT_GRAIN, DEFAULT_RATE);
     if option != 0 {
         let mut bytes = [0u8; SYSTEM_OPTION_BYTES];
@@ -98,18 +113,11 @@ pub(crate) fn system_create(engine: &mut Engine, args: &dyn Args) -> Result<u64,
         (grain, rate) = (u32_at(&bytes, SYSTEM_GRAIN), u32_at(&bytes, SYSTEM_RATE));
     }
     if grain == 0 || grain > 0x1_0000 || rate == 0 {
-        return Err(refuse(format!(
-            "{NAME}: a grain of {grain} samples at {rate} Hz"
-        )));
+        let asked = format!("{name}: a grain of {grain} samples at {rate} Hz");
+        return Err(refuse(asked));
     }
-    engine.remove_system(handle);
-    let system = System {
-        grain: grain as usize,
-        rate,
-    };
-    engine.systems.insert(handle, system);
-    args.write_memory(out, &handle.to_le_bytes())?;
-    Ok(0)
+    let grain = grain as usize;
+    Ok(System { grain, rate })
 }
 
 pub(crate) fn system_destroy(engine: &mut Engine, args: &dyn Args) -> Result<u64, RegistryError> {
@@ -153,12 +161,13 @@ pub(crate) fn rack_create(engine: &mut Engine, args: &dyn Args) -> Result<u64, R
         kind,
         voices,
     };
+    engine.allocated.remove(&handle);
     engine.add_rack(handle, rack, ports, matrices);
     args.write_memory(out, &handle.to_le_bytes())?;
     Ok(0)
 }
 
-pub(crate) fn rack_destroy(engine: &mut Engine, args: &dyn Args) -> Result<u64, RegistryError> {
+pub(super) fn rack_destroy(engine: &mut Engine, args: &dyn Args) -> Result<u64, RegistryError> {
     let (handle, out) = (argument(args, 0), argument(args, 1));
     let Some(voices) = engine.racks.get(&handle).map(|rack| rack.voices) else {
         return Ok(INVALID_RACK_HANDLE);
