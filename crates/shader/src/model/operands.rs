@@ -1,0 +1,48 @@
+use super::{ValueId, ValueKind};
+
+impl ValueKind {
+    /// The values this one reads, in operand order.
+    pub fn operands(&self) -> Vec<ValueId> {
+        match self {
+            Self::Unary { value, .. }
+            | Self::LogicNot { value }
+            | Self::QuadLane { value, .. }
+            | Self::QuadDifference { value, .. } => vec![*value],
+            Self::PointerWord { bytes, .. } => vec![*bytes],
+            Self::Binary { left, right, .. }
+            | Self::Compare { left, right, .. }
+            | Self::Logic { left, right, .. } => vec![*left, *right],
+            Self::Ternary { operands, .. } => operands.to_vec(),
+            Self::Select {
+                condition,
+                if_true,
+                if_false,
+            } => vec![*condition, *if_true, *if_false],
+            Self::Sample {
+                image,
+                sampler,
+                coordinates,
+                level,
+                compare,
+                ..
+            } => [*image, *sampler]
+                .into_iter()
+                .chain(coordinates.iter().copied())
+                .chain(level.operands())
+                .chain(*compare)
+                .collect(),
+            Self::Texel {
+                image,
+                coordinates,
+                lod,
+            } => std::iter::once(*image)
+                .chain(coordinates.iter().copied())
+                .chain(*lod)
+                .collect(),
+            Self::Extract { vector, .. } => vec![*vector],
+            Self::BufferWord { buffer, dword } => vec![*buffer, *dword],
+            Self::ImageInfo { image, lod, .. } => vec![*image, *lod],
+            _ => Vec::new(),
+        }
+    }
+}

@@ -40,8 +40,12 @@ struct Coverage {
     slowest: (Duration, usize),
     /// FNV-1a over every module's words, in order: it changes when any module does.
     fingerprint: u64,
+    /// Each module that compiles, a line each: where its program was found, the stage, the
+    /// hash in the program's record, and the module's own fingerprint.
+    modules: String,
 }
 
+const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
 fn blocker(error: &Error) -> String {
@@ -67,7 +71,7 @@ fn stage_name(stage: ShaderStage) -> &'static str {
 }
 
 impl Coverage {
-    fn add(&mut self, kind: u8, code: &[u8]) {
+    fn add(&mut self, name: &str, (kind, hash): (u8, u64), code: &[u8]) {
         self.programs += 1;
         if let Ok(instructions) = disassemble(Generation::Gfx7, code) {
             self.instructions += instructions.len() as u64;
@@ -99,8 +103,14 @@ impl Coverage {
         let compiling = started.elapsed();
         self.compiling += compiling;
         self.slowest = self.slowest.max((compiling, code.len()));
+        let mut module = FNV_START;
         for word in compiled.iter().flat_map(|compiled| &compiled.spirv) {
             self.fingerprint = (self.fingerprint ^ u64::from(*word)).wrapping_mul(FNV_PRIME);
+            module = (module ^ u64::from(*word)).wrapping_mul(FNV_PRIME);
+        }
+        if compiled.is_ok() {
+            let stage = stage_name(stage);
+            writeln!(self.modules, "{name}\t{stage}\t{hash:016x}\t{module:016x}").expect("write");
         }
         let started = Instant::now();
         let validated = compiled.as_ref().ok().map(|c| support::validate(&c.spirv));
@@ -124,10 +134,12 @@ impl Coverage {
 #[test]
 fn coverage_of_every_distinct_program_in_the_dumps_when_enabled() {
     let mut coverage = Coverage {
-        fingerprint: 0xcbf2_9ce4_8422_2325,
+        fingerprint: FNV_START,
         ..Coverage::default()
     };
-    support::dumps::distinct_programs(&mut |_, program, code| coverage.add(program.kind, code));
+    support::dumps::distinct_programs(&mut |name, program, code| {
+        coverage.add(name, (program.kind, program.hash), code);
+    });
     if coverage.programs == 0 {
         return;
     }
@@ -176,6 +188,10 @@ fn coverage_of_every_distinct_program_in_the_dumps_when_enabled() {
     }
     println!("{out}");
     println!("fingerprint of all modules: {:016x}", coverage.fingerprint);
+    // Two of these lists show which modules a change of a rule changes.
+    if let Some(list) = std::env::var_os("PSXRS_MODULE_LIST") {
+        std::fs::write(list, &coverage.modules).expect("write the module list");
+    }
     // Timings vary from run to run, so they are printed and kept out of the evidence file.
     println!(
         "time: compile {:.1?}, spirv-val {:.1?}; slowest compile {:.1?} ({} bytes of code)",

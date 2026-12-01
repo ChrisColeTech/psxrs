@@ -12,6 +12,40 @@ use crate::constants::PHYSICAL_DEVICE_INDEX;
 use crate::services::platform::{Context, RenderDevice};
 use crate::services::renderer::request::{Bound, DrawRequest, StageRequest, TargetSpec};
 
+/// A vertex program with one triangle over the whole target: the toolkit's prologue, then
+/// corners (-1, 1), (-1, -3) and (3, 1). `llvm-mc -mcpu=gfx1013` assembled the words.
+pub const COVER: [u32; 29] = [
+    0xbfa0_0001,
+    0x93eb_ff03,
+    0x0008_0008,
+    0x8700_ff03,
+    0x0000_00ff,
+    0x8f6a_8c6b,
+    0x887c_6a00,
+    0xbf80_0000,
+    0xbf90_0009,
+    0x81ea_6bc0,
+    0x90fe_6ac1,
+    0xf800_0941,
+    0x0000_0000,
+    0x81ea_00c0,
+    0xbf8c_ff0f,
+    0x90fe_6ac1,
+    0x3600_0a81, // v_and_b32 v0, 1, v5
+    0x3602_0a82, // v_and_b32 v1, 2, v5
+    0x7e00_0b00, // v_cvt_f32_i32 v0, v0
+    0x7e02_0b01, // v_cvt_f32_i32 v1, v1
+    0xd541_0003, // v_mad_f32 v3, v1, 2.0, -1.0
+    0x03cd_e901,
+    0xd541_0004, // v_mad_f32 v4, v0, -4.0, 1.0
+    0x03c9_ef00,
+    0x7e0e_0280, // v_mov_b32 v7, 0
+    0x7e0c_02f2, // v_mov_b32 v6, 1.0
+    0xf800_08cf, // exp pos0, v3, v4, v7, v6 done
+    0x0607_0403,
+    0xbf81_0000, // s_endpgm
+];
+
 /// Set by the opt-in GPU runs.
 pub fn enabled() -> bool {
     std::env::var("PSXRS_VULKAN").as_deref() == Ok("1")
@@ -29,8 +63,10 @@ pub struct Draw<'a> {
     pub format: vk::Format,
     pub size: (u32, u32),
     pub topology: vk::PrimitiveTopology,
-    /// The first vertex and the number of vertices.
+    /// The first vertex, or what is added to every index, and the number of vertices.
     pub vertices: (i32, u32),
+    /// None for a draw without an index buffer.
+    pub indices: &'a [u16],
 }
 
 /// The memory a program's only buffer reads, from its first dword.
@@ -100,7 +136,10 @@ impl Device {
             vertex: stage(draw.vertex, 0, draw.vertex_bindings),
             pixel: stage(draw.pixel, 1, draw.pixel_bindings),
             streams: Vec::new(),
-            indices: None,
+            indices: (!draw.indices.is_empty()).then(|| {
+                let bytes = draw.indices.iter().flat_map(|index| index.to_le_bytes());
+                (bytes.collect(), vk::IndexType::UINT16)
+            }),
             topology: draw.topology,
             count: draw.vertices.1,
             instances: 1,

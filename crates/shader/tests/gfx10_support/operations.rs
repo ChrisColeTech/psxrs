@@ -44,7 +44,7 @@ const ZERO: u32 = 0x7e06_0280;
 const TAKE: u32 = 0x7e06_0204;
 const CHOOSE: u32 = 0x8504_8502;
 
-pub const CASES: [Case; 66] = [
+pub const CASES: [Case; 71] = [
     exact("v_cvt_f32_i32", &[0x7e06_0b00]),
     exact("v_cvt_u32_f32", &[0x7e06_0f00]),
     exact("v_cvt_i32_f32", &[0x7e06_1100]),
@@ -117,6 +117,11 @@ pub const CASES: [Case; 66] = [
     ),
     scalar("s_bfe_u32", &[0x9384_0100, TAKE]),
     scalar("s_bfe_u32 and SCC", &[0x9384_0100, CHOOSE, TAKE]),
+    scalar("s_bfe_u64, low word", &[0x9484_0200, TAKE]),
+    scalar("s_bfe_u64 vcc, high word", &[0x94ea_0200, 0x7e06_026b]),
+    scalar("s_bfe_u64 and SCC", &[0x9484_0200, CHOOSE, TAKE]),
+    scalar("s_lshl4_add_u32", &[0x9884_0100, TAKE]),
+    scalar("s_lshl4_add_u32 and SCC", &[0x9884_0100, CHOOSE, TAKE]),
     scalar("s_add_i32", &[0x8104_0100, TAKE]),
     scalar("s_add_i32 and SCC", &[0x8104_0100, CHOOSE, TAKE]),
     scalar("s_and_b32 and SCC", &[0x8704_0100, CHOOSE, TAKE]),

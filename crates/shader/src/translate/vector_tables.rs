@@ -5,7 +5,7 @@ use crate::model::{BinaryOp, UnaryOp};
 
 /// Two-source opcodes that are one IR operation. `true` marks the reversed forms, which take
 /// their operands as (source 1, source 0).
-pub(super) const BINARY: [(u16, BinaryOp, bool); 24] = [
+pub(super) const BINARY: [(u16, BinaryOp, bool); 23] = [
     (vop::V_MIN_I32, BinaryOp::SignedMinimum, false),
     (vop::V_MAX_I32, BinaryOp::SignedMaximum, false),
     (vop::V_MIN_U32, BinaryOp::UnsignedMinimum, false),
@@ -20,7 +20,6 @@ pub(super) const BINARY: [(u16, BinaryOp, bool); 24] = [
     (vop::V_MUL_LEGACY_F32, BinaryOp::LegacyMultiply, false),
     (vop::V_MIN_F32, BinaryOp::FloatMinimum, false),
     (vop::V_MAX_F32, BinaryOp::FloatMaximum, false),
-    (vop::V_CVT_PKRTZ_F16_F32, BinaryOp::PackHalf, false),
     (vop::V_LSHR_B32, BinaryOp::ShiftRightLogical, false),
     (vop::V_LSHRREV_B32, BinaryOp::ShiftRightLogical, true),
     (vop::V_ASHR_I32, BinaryOp::ShiftRightArithmetic, false),

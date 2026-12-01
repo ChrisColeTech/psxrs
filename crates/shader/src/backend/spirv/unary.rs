@@ -71,10 +71,6 @@ impl Emitter<'_> {
                 let (zero, one) = (self.float_constant(0.0), self.float_constant(1.0));
                 self.glsl(GLOp::NClamp, &[x, zero, one])?
             }
-            UnaryOp::QuantizeHalf => self
-                .builder
-                .quantize_to_f16(float, None, x)
-                .map_err(backend_error)?,
             other => {
                 return Err(Error::Spirv(format!("{other:?} is not a float operation")));
             }

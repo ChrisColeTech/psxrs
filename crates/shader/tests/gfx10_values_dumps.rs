@@ -61,6 +61,7 @@ fn compiled(named: &Named, user_data: usize) -> Option<Program> {
     }
     let mut binary = named.program.binary(vec![0; user_data]).ok()?;
     binary.registers.assume_2d_images = true;
+    binary.registers.target_layers = Some(2);
     compile(&binary).ok()?;
     Some(Program::new(binary))
 }

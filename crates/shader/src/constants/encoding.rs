@@ -110,6 +110,11 @@ pub const VERTEX_INSTANCE_REGISTER: usize = 3;
 /// A pointer fills two SGPRs.
 pub const POINTER_DWORDS: usize = 2;
 pub const BYTE_TO_DWORD_SHIFT: u32 = 2;
+/// Scalar loads ignore the low two bits of each part of an address.
+pub const DWORD_ADDRESS_MASK: u64 = !3;
+/// A formatted load's binding starts less than this before its buffer. No Vulkan device may
+/// ask for a larger storage buffer offset alignment.
+pub const MAX_FETCH_ALIGNMENT: u32 = 256;
 /// V# word 1, bits 16-29: the stride in bytes.
 pub const BUFFER_STRIDE_SHIFT: u32 = 16;
 pub const BUFFER_STRIDE_MASK: u32 = 0x3fff;

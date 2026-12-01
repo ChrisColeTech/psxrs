@@ -2,22 +2,21 @@
 //! the gfx10 opcode table; `formats/gfx10/lower` decides which ones get here.
 
 mod color;
-mod half;
+mod component;
+mod formatted;
 mod image;
+mod layer;
 mod pack;
+mod scalar;
 mod vector;
 
 use super::Translator;
-use crate::constants::gfx10_opcodes::{OPERATIONS, sop2, vop1, vop2, vop3, vopc};
-use crate::constants::{COMPARE_LESS, COMPARE_NOT_EQUAL, SHIFT_MASK};
-use crate::model::{BinaryOp, Control, Domain, Error, Instruction, ValueId};
+use crate::constants::gfx10_opcodes::{OPERATIONS, mubuf, sop2, vop1, vop2, vop3, vopc};
+use crate::model::{Control, Error, Instruction};
 
 /// Outcome masks of a compare, beside those in `constants`.
 const COMPARE_EQUAL: u8 = 0b010;
 const COMPARE_GREATER: u8 = 0b100;
-/// `s_bfe_u32`'s second source: the field's first bit (bits 0-4) and width (bits 16-22).
-const FIELD_WIDTH_SHIFT: u32 = 16;
-const FIELD_WIDTH_MASK: u32 = 0x7f;
 
 /// The class and number of a `Class::Gfx10` record's operation.
 pub(super) fn operation(instruction: &Instruction) -> Option<(&'static str, u16)> {
@@ -35,6 +34,8 @@ impl Translator<'_> {
         };
         match operation {
             ("sop2", sop2::S_BFE_U32) => self.scalar_field(instruction),
+            ("sop2", sop2::S_BFE_U64) => self.scalar_long_field(instruction),
+            ("sop2", sop2::S_LSHL4_ADD_U32) => self.shift_add(instruction),
             // gfx10 numbers these three as gfx7 does.
             (
                 "vopc",
@@ -60,40 +61,11 @@ impl Translator<'_> {
             ("vop1", vop1::V_FRACT_F32 | vop1::V_SIN_F32 | vop1::V_COS_F32)
             | ("vop2", vop2::V_FMAC_F32)
             | ("vop3", vop3::V_MED3_F32) => self.gfx10_vector(instruction, operation, true),
+            ("mubuf", mubuf::BUFFER_LOAD_FORMAT_X) => self.formatted_load(instruction, 1),
+            ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XY) => self.formatted_load(instruction, 2),
+            ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZ) => self.formatted_load(instruction, 3),
+            ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZW) => self.formatted_load(instruction, 4),
             _ => Err(self.untranslated(instruction)),
         }
-    }
-
-    /// `s_bfe_u32`: the bits of the field, and SCC when any is set. A width of 32 or more
-    /// takes the rest of the word.
-    fn scalar_field(&mut self, instruction: &Instruction) -> Result<(), Error> {
-        let value = self.read(instruction, instruction.sources[0])?;
-        let field = self.read(instruction, instruction.sources[1])?;
-        let first = self.masked(field, 0, SHIFT_MASK)?;
-        let width = self.masked(field, FIELD_WIDTH_SHIFT, FIELD_WIDTH_MASK)?;
-        let shifted = self.binary(BinaryOp::ShiftRightLogical, value, first)?;
-        let (one, word_bits) = (self.constant(1)?, self.constant(u32::BITS)?);
-        let bit = self.binary(BinaryOp::ShiftLeft, one, width)?;
-        let mask = self.binary(BinaryOp::Subtract, bit, one)?;
-        let part = self.binary(BinaryOp::And, shifted, mask)?;
-        let narrow = self.compare_values(Domain::Unsigned, COMPARE_LESS, width, word_bits)?;
-        let result = self.select(narrow, part, shifted)?;
-        self.write(instruction, instruction.destination, result)?;
-        let zero = self.constant(0)?;
-        let any = self.compare_values(Domain::Unsigned, COMPARE_NOT_EQUAL, result, zero)?;
-        self.set_scc(instruction, any)
-    }
-
-    /// The bits `mask` of `value >> shift`.
-    fn masked(&mut self, value: ValueId, shift: u32, mask: u32) -> Result<ValueId, Error> {
-        let mask = self.constant(mask)?;
-        let shifted = match shift {
-            0 => value,
-            _ => {
-                let shift = self.constant(shift)?;
-                self.binary(BinaryOp::ShiftRightLogical, value, shift)?
-            }
-        };
-        self.binary(BinaryOp::And, shifted, mask)
     }
 }

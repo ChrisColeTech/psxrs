@@ -13,7 +13,7 @@ mod gfx10_support;
 mod services;
 
 use ash::vk::{Format, PrimitiveTopology};
-use gfx10_device::{Device, Draw, enabled, user_words};
+use gfx10_device::{COVER, Device, Draw, enabled, user_words};
 use gfx10_outcome::{Outcome, agrees};
 use gfx10_support::compare::Program;
 use gfx10_support::operations::{CASES, Case, EDGES, PREPARE, inputs};
@@ -29,40 +29,6 @@ const UINT_16: u32 = 7;
 const EXPORT: [u32; 3] = [0xf800_1c0f, 0x0000_0303, 0xbf81_0000];
 /// How many inputs a scalar operation is drawn with, one draw each: every 31st.
 const SCALAR_STEP: usize = 31;
-
-/// One triangle over the whole target: the toolkit's prologue, then corners (-1, 1), (-1, -3)
-/// and (3, 1).
-const COVER: [u32; 29] = [
-    0xbfa0_0001,
-    0x93eb_ff03,
-    0x0008_0008,
-    0x8700_ff03,
-    0x0000_00ff,
-    0x8f6a_8c6b,
-    0x887c_6a00,
-    0xbf80_0000,
-    0xbf90_0009,
-    0x81ea_6bc0,
-    0x90fe_6ac1,
-    0xf800_0941,
-    0x0000_0000,
-    0x81ea_00c0,
-    0xbf8c_ff0f,
-    0x90fe_6ac1,
-    0x3600_0a81, // v_and_b32 v0, 1, v5
-    0x3602_0a82, // v_and_b32 v1, 2, v5
-    0x7e00_0b00, // v_cvt_f32_i32 v0, v0
-    0x7e02_0b01, // v_cvt_f32_i32 v1, v1
-    0xd541_0003, // v_mad_f32 v3, v1, 2.0, -1.0
-    0x03cd_e901,
-    0xd541_0004, // v_mad_f32 v4, v0, -4.0, 1.0
-    0x03c9_ef00,
-    0x7e0e_0280, // v_mov_b32 v7, 0
-    0x7e0c_02f2, // v_mov_b32 v6, 1.0
-    0xf800_08cf, // exp pos0, v3, v4, v7, v6 done
-    0x0607_0403,
-    0xbf81_0000, // s_endpgm
-];
 
 /// Sets v0, v1 and v2 to the edges whose numbers are the pixel's row, its column, and
 /// (row + column) & 31, as `inputs` has them, and v3 to v2.
@@ -122,6 +88,7 @@ impl Runner {
             size: (side, side),
             topology: PrimitiveTopology::TRIANGLE_LIST,
             vertices: (0, 3),
+            indices: &[],
         })
     }
 
