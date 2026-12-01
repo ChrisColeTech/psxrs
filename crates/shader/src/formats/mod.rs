@@ -1,51 +1,123 @@
+mod container;
+mod dialect;
 mod gfx10;
 mod gfx7;
+mod memory;
+mod operand;
+mod reader;
+mod scalar;
+mod vector;
 
-use crate::constants::DWORD_BYTES;
-use crate::model::{Error, Generation, Operation, Program, ValueKind, ValueType};
+use crate::constants::opcodes::sopp::S_ENDPGM;
+use crate::constants::{DWORD_BYTES, FIELD_CLASS, FIELD_PADDING, SOPP_BRANCHES};
+use crate::model::{Class, Control, Error, Generation, Instruction};
 
-pub(crate) use gfx7::decode as decode_gfx7;
-pub(crate) use gfx10::decode as decode_gfx10;
+pub(crate) use container::find_programs;
+pub(crate) use dialect::{Dialect, Encoding};
+use reader::Reader;
 
-fn word(code: &[u8], offset: usize, generation: Generation) -> Result<u32, Error> {
-    let bytes = code
-        .get(offset..offset + DWORD_BYTES)
-        .ok_or_else(|| Error::decode(generation, offset, "instruction", "truncated dword"))?;
-    let array = <[u8; DWORD_BYTES]>::try_from(bytes)
-        .map_err(|_| Error::decode(generation, offset, "instruction", "truncated dword"))?;
-    Ok(u32::from_le_bytes(array))
-}
-
-fn emit_slice() -> Result<Program, Error> {
-    let mut program = Program::default();
-    let invocation = program.add_value(ValueType::U32, ValueKind::InvocationId)?;
-    let shift = program.add_value(ValueType::U32, ValueKind::Constant(2))?;
-    let byte_offset = program.add_value(
-        ValueType::U32,
-        ValueKind::ShiftLeft {
-            value: invocation,
-            shift,
-        },
-    )?;
-    let resource = program.add_value(ValueType::Buffer, ValueKind::UserBuffer { sgpr_base: 0 })?;
-    program.block.push(Operation::StoreDword {
-        resource,
-        byte_offset,
-        value: invocation,
-    });
-    program.block.push(Operation::End);
-    Ok(program)
-}
-
-fn reject_trailing(code: &[u8], offset: usize, generation: Generation) -> Result<(), Error> {
-    if code.len() == offset {
-        Ok(())
-    } else {
-        Err(Error::decode(
-            generation,
+/// Decodes one instruction at the reader's position.
+fn decode_one(reader: &mut Reader<'_>, dialect: &Dialect) -> Result<Instruction, Error> {
+    let offset = reader.offset();
+    let word = reader.word()?;
+    let encoding = (dialect.classify)(word).ok_or_else(|| {
+        Error::decode(
+            dialect.generation,
             offset,
-            "padding",
-            format!("unexpected {} trailing bytes", code.len() - offset),
-        ))
+            FIELD_CLASS,
+            format!("word 0x{word:08x} matches no instruction class"),
+        )
+    })?;
+    let mut instruction = match encoding {
+        Encoding::Sop2
+        | Encoding::Sopk
+        | Encoding::Sop1
+        | Encoding::Sopc
+        | Encoding::Sopp
+        | Encoding::Smrd => scalar::decode(reader, dialect, encoding, word, offset)?,
+        Encoding::Vop2 | Encoding::Vop1 | Encoding::Vopc | Encoding::Vop3 | Encoding::Vintrp => {
+            vector::decode(reader, dialect, encoding, word, offset)?
+        }
+        _ => memory::decode(reader, dialect, encoding, word, offset)?,
+    };
+    instruction.dwords = u8::try_from((reader.offset() - offset) / DWORD_BYTES).map_err(|_| {
+        Error::decode(
+            dialect.generation,
+            offset,
+            FIELD_CLASS,
+            "instruction length",
+        )
+    })?;
+    Ok(instruction)
+}
+
+/// Where a branch instruction goes: the byte after it plus its signed dword displacement.
+/// `None` for anything that is not a branch, or a target before the start of the code.
+pub(crate) fn branch_target(instruction: &Instruction) -> Option<usize> {
+    let Control::Immediate(displacement) = instruction.control else {
+        return None;
+    };
+    if instruction.class != Class::Sopp || !SOPP_BRANCHES.contains(&instruction.opcode) {
+        return None;
     }
+    let bytes = isize::from(displacement.cast_signed()) * DWORD_BYTES as isize;
+    (instruction.offset + DWORD_BYTES).checked_add_signed(bytes)
+}
+
+/// Decodes every instruction in `code`, whatever follows `s_endpgm`.
+pub(crate) fn decode_all(generation: Generation, code: &[u8]) -> Result<Vec<Instruction>, Error> {
+    let dialect = Dialect::of(generation);
+    let mut reader = Reader::new(code, generation);
+    let mut instructions = Vec::new();
+    while reader.offset() < code.len() {
+        instructions.push(decode_one(&mut reader, dialect)?);
+    }
+    Ok(instructions)
+}
+
+/// Decodes one program from the start of `code` and returns it with its length in bytes. The
+/// program ends at the first `s_endpgm` that no earlier branch jumps past; bytes after it are
+/// not instructions.
+pub(crate) fn decode_extent(
+    generation: Generation,
+    code: &[u8],
+) -> Result<(Vec<Instruction>, usize), Error> {
+    let dialect = Dialect::of(generation);
+    let mut reader = Reader::new(code, generation);
+    let mut instructions = Vec::new();
+    let mut furthest = 0;
+    while reader.offset() < code.len() {
+        let instruction = decode_one(&mut reader, dialect)?;
+        if let Some(target) = branch_target(&instruction) {
+            furthest = furthest.max(target);
+        }
+        let ended = instruction.class == Class::Sopp
+            && instruction.opcode == S_ENDPGM
+            && instruction.offset >= furthest;
+        instructions.push(instruction);
+        if ended {
+            break;
+        }
+    }
+    Ok((instructions, reader.offset()))
+}
+
+/// Decodes one program that must fill `code` exactly.
+pub(crate) fn decode_program(
+    generation: Generation,
+    code: &[u8],
+) -> Result<Vec<Instruction>, Error> {
+    let (instructions, end) = decode_extent(generation, code)?;
+    if end != code.len() {
+        return Err(Error::decode(
+            generation,
+            end,
+            FIELD_PADDING,
+            format!(
+                "unexpected {} trailing bytes after s_endpgm",
+                code.len() - end
+            ),
+        ));
+    }
+    Ok(instructions)
 }

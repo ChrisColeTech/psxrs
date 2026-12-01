@@ -1,3 +1,22 @@
+mod encoding;
+
+pub use encoding::*;
+
+/// Generated from `data/gfx7_opcodes.tsv` by `build.rs`.
+pub mod opcodes {
+    include!(concat!(env!("OUT_DIR"), "/opcodes.rs"));
+}
+
+/// The record a PS4 shader binary carries after its code: "OrbShdr", a version byte, a packed
+/// type/length word, four usage bytes, a 64-bit hash and a CRC.
+pub const BINARY_INFO_SIGNATURE: &[u8] = b"OrbShdr";
+pub const BINARY_INFO_BYTES: usize = 28;
+/// `s_mov_b32 vcc_hi, <literal>`: the first instruction of a program; its literal locates the
+/// binary-info record.
+pub const PROGRAM_PROLOGUE_TOKEN: u32 = 0xbeeb_03ff;
+/// How far before a record its program may start.
+pub const PROGRAM_SEARCH_BYTES: usize = 0x2_0000;
+
 pub const DWORD_BYTES: usize = 4;
 pub const BUFFER_DESCRIPTOR_DWORDS: usize = 4;
 pub const SLICE_WORKGROUP_SIZE: [u32; 3] = [64, 1, 1];
@@ -6,7 +25,19 @@ pub const STORAGE_DESCRIPTOR_SET: u32 = 0;
 pub const SPIRV_MAJOR: u8 = 1;
 pub const SPIRV_MINOR: u8 = 3;
 
-pub const ERROR_COMPUTE_ONLY: &str = "the shader slice supports only compute metadata";
-pub const ERROR_WAVE64_ONLY: &str = "the shader slice requires wave size 64";
-pub const ERROR_WORKGROUP: &str = "the shader slice requires a 64 x 1 x 1 workgroup";
+pub const ERROR_WAVE64_ONLY: &str = "a compute shader requires wave size 64";
+pub const ERROR_WORKGROUP: &str = "a compute shader requires a 64 x 1 x 1 workgroup";
 pub const ENTRY_POINT: &str = "main";
+
+pub const FIELD_INSTRUCTION: &str = "instruction";
+pub const FIELD_CLASS: &str = "instruction class";
+pub const FIELD_LITERAL: &str = "literal constant";
+pub const FIELD_PADDING: &str = "padding";
+pub const FIELD_OPERAND: &str = "operand";
+pub const FIELD_REGISTER: &str = "register";
+pub const FIELD_OPCODE: &str = "opcode";
+pub const FIELD_MODIFIERS: &str = "modifiers";
+pub const FIELD_RESOURCE: &str = "resource descriptor";
+pub const FIELD_EXPORT: &str = "export target";
+pub const FIELD_FLAGS: &str = "flags";
+pub const FIELD_INTERPOLATION: &str = "interpolation";

@@ -35,9 +35,21 @@ pub fn run(source: &str) -> i32 {
 fn show(source: &Path) -> Result<(), String> {
     let game = package::probe(source).map_err(|error| error.to_string())?;
     let display = Display {
+        details: details(&game),
         title: game.title,
         icon_png: game.icon_png,
         data_dir: front::data_dir(source)?,
+        backend: words::BACKEND_SHELL.to_owned(),
     };
     front::run(&display, &mut ShowHost)
+}
+
+/// The window's line under the icon: the title ID and version the package or folder carries.
+pub fn details(game: &package::Game) -> String {
+    format!(
+        "{}  ·  {} {}",
+        game.title_id,
+        words::LABEL_VERSION,
+        game.version
+    )
 }

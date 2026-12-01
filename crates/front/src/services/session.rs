@@ -15,7 +15,7 @@ pub struct Session {
 }
 
 impl Session {
-    pub fn start(data_dir: &Path, config: config::Config) -> Result<Self, String> {
+    pub fn start(data_dir: &Path, config: config::Config, backend: &str) -> Result<Self, String> {
         let run_dir = std::env::var_os("PSXRS_RUN_DIR")
             .filter(|path| !path.is_empty())
             .map(PathBuf::from)
@@ -23,7 +23,8 @@ impl Session {
         std::fs::create_dir_all(&run_dir)
             .map_err(|error| format!("{}: create run directory: {error}", run_dir.display()))?;
         let logger = super::log::Logger::open(&run_dir.join(crate::constants::window::LOG_FILE))?;
-        let status = Arc::new(Status::new(config.width, config.height, config.fullscreen));
+        let size = (config.width, config.height);
+        let status = Arc::new(Status::new(size, config.fullscreen, backend));
         let metrics_dir = std::env::var_os("PSXRS_METRICS")
             .filter(|path| !path.is_empty())
             .map(PathBuf::from)
@@ -34,7 +35,7 @@ impl Session {
         let (input_sender, input) = mpsc::channel();
         let monitor = input::Monitor::start(input_sender);
         logger.line(crate::constants::window::LOG_STARTED);
-        logger.line("backend: shell (runtime and GPU unavailable)");
+        logger.line(&format!("backend: {backend} (GPU unavailable)"));
         logger.line(&format!("metrics: {}", metrics.path().display()));
         Ok(Self {
             logger,

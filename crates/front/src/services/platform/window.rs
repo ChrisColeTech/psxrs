@@ -18,18 +18,20 @@ use crate::model::FrontHost;
 use crate::services::icon::Image;
 
 pub fn run(
-    title: &str,
-    image: &Image,
+    shown: &super::Shown<'_>,
     config: config::Config,
     host: &mut dyn FrontHost,
     session: &mut crate::services::session::Session,
 ) -> Result<config::Config, String> {
     let class = wide(window::CLASS_NAME);
-    let title = wide(title);
+    let title = wide(shown.title);
+    let image: &Image = shown.image;
     let mut state = message_loop::State {
         host,
         session,
         image,
+        details: shown.details.to_string(),
+        run_state: None,
         config,
         restore: None,
         resizing: false,

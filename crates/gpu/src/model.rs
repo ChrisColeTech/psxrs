@@ -7,6 +7,7 @@ pub enum Error {
     Device { index: usize, reason: String },
     Driver(String),
     Shader(String),
+    Request(String),
 }
 
 impl std::fmt::Display for Error {
@@ -21,11 +22,35 @@ impl std::fmt::Display for Error {
             }
             Self::Driver(reason) => write!(formatter, "Vulkan driver: {reason}"),
             Self::Shader(reason) => write!(formatter, "Vulkan shader module: {reason}"),
+            Self::Request(reason) => write!(formatter, "GPU run request: {reason}"),
         }
     }
 }
 
 impl std::error::Error for Error {}
+
+/// A full-screen draw: three vertices through `vertex` and `pixel`, sampling one RGBA8 texture
+/// of `width` x `height` into a target of the same size.
+#[derive(Clone, Copy, Debug)]
+pub struct CopyRequest<'a> {
+    pub vertex: &'a [u32],
+    pub pixel: &'a [u32],
+    pub image_binding: u32,
+    pub sampler_binding: u32,
+    pub width: u32,
+    pub height: u32,
+    pub texels: &'a [u8],
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CopyReport {
+    pub physical_device_index: usize,
+    pub device_name: String,
+    pub driver_version: u32,
+    pub draw_time: Duration,
+    /// The render target read back, RGBA8, row 0 first.
+    pub pixels: Vec<u8>,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExecutionReport {

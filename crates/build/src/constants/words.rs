@@ -8,17 +8,44 @@ verbs:
   list <source>     print every inner file of a package
   census <source>   print the offline executable, ISA, and patch census
   bringup <source>  print the static HLE diff: census counts plus missing vs implemented imports
-  build <source> --backend lift|native --outdir <dir> [--jobs N] [--priority below|normal]
-                    build one headless backend; lift compiles at most N units at once
-                    (default: the core count, or PSXRS_JOBS) at Below Normal priority
+  info <source> --icon <png>  the same, and write the source's icon0.png to <png>
+  build <source> --outdir <dir> [--backend lift|native] [-o <name>] [--jobs N]
+        [--priority below|normal] [--machine]
+                    build one backend (lift by default); lift compiles at most N units at once
+                    (default: the core count, or PSXRS_JOBS) at Below Normal priority; -o names
+                    the player <dir>\\<name>.exe (lift only); --machine ends with an @result line
   native-relink <source> <output>  build the native PE image package
   lift-run <package> run a lifted package headlessly through the shared OS registry
+  play <package>    open the game's window and run its lifted package inside it (what a built
+                    player does when started with no arguments)
   show <source>     open the developer window with a source's title and icon
-  contract          print the launcher contract (written at X10)
+  doctor            check this machine for a lift build (ok/FAIL lines; exit 1 when one fails)
+  contract          print the verbs the nxrs launcher drives (docs/03; no version number)
 ";
 
 pub const VERB_NOT_IN_THIS_BUILD: &str =
     "is not in this build yet; it arrives with its slice (docs/01-PLAN.md)";
+/// `contract`: what the launcher drives, one verb a line (docs/03).
+pub const CONTRACT: &str = "psxrs launcher contract: docs/03-LAUNCHER-CONTRACT.md
+info <source> --icon <png>
+build <source> --outdir <dir> -o <name> --jobs <n> --machine
+doctor
+play: <name>.exe in the build folder, started with no arguments
+";
+/// The machine result line's tag and its two verdicts (nxrs-build's contract form).
+pub const RESULT: &str = "@result";
+pub const RESULT_OK: &str = "ok";
+pub const RESULT_ERROR: &str = "error";
+pub const LABEL_ICON: &str = "icon:";
+pub const BACKEND_SHELL: &str = "shell";
+pub const BACKEND_LIFT: &str = "lift";
+pub const NAME_NEEDS_LIFT: &str = "-o names the player, which only the lift backend builds";
+pub const NO_ICON: &str = "the source carries no icon0.png";
+/// `doctor`'s check lines (nxrs-build's `ok   ` / `FAIL ` form).
+pub const CHECK_OK: &str = "ok  ";
+pub const CHECK_FAIL: &str = "FAIL";
+pub const CHECK_COMPILER: &str = "compiler (lift builds):";
+pub const CHECK_MEMORY: &str = "free memory for compilers:";
 pub const UNKNOWN_VERB: &str = "unknown verb";
 /// The machine progress line's tag (nxrs-build's contract form).
 pub const PROGRESS: &str = "@progress";

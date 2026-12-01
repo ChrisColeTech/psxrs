@@ -1,57 +1,51 @@
-use super::{emit_slice, reject_trailing, word};
-use crate::model::{Error, Generation, Program};
+use super::{Dialect, Encoding};
+use crate::model::Generation;
 
-const GENERATION: Generation = Generation::Gfx7;
+pub(super) const DIALECT: Dialect = Dialect {
+    generation: Generation::Gfx7,
+    classify,
+    canonical,
+    wide_buffer_opcode: false,
+};
 
-pub(crate) fn decode(code: &[u8]) -> Result<Program, Error> {
-    let vop2 = word(code, 0, GENERATION)?;
-    let opcode = (vop2 >> 25) & 0x3f;
-    if opcode != 0x1a {
-        return Err(Error::decode(
-            GENERATION,
-            0,
-            "VOP2 opcode",
-            format!("unsupported opcode 0x{opcode:x}"),
-        ));
+/// The class prefixes, longest first: the nine-bit scalar prefixes sit inside SOPK's four bits,
+/// which sit inside SOP2's two.
+pub(super) fn classify(word: u32) -> Option<Encoding> {
+    match word >> 23 {
+        0x17d => return Some(Encoding::Sop1),
+        0x17e => return Some(Encoding::Sopc),
+        0x17f => return Some(Encoding::Sopp),
+        _ => {}
     }
-    if vop2 & 0x01ff_ffff != 0x0002_0082 {
-        return Err(Error::decode(
-            GENERATION,
-            0,
-            "v_lshlrev_b32 operands",
-            format!("unsupported operand word 0x{vop2:08x}"),
-        ));
+    if word >> 28 == 0xb {
+        return Some(Encoding::Sopk);
     }
+    if word >> 30 == 0b10 {
+        return Some(Encoding::Sop2);
+    }
+    if word >> 27 == 0x18 {
+        return Some(Encoding::Smrd);
+    }
+    if word >> 31 == 0 {
+        return Some(match word >> 25 {
+            0x3f => Encoding::Vop1,
+            0x3e => Encoding::Vopc,
+            _ => Encoding::Vop2,
+        });
+    }
+    match word >> 26 {
+        0x34 => Some(Encoding::Vop3),
+        0x32 => Some(Encoding::Vintrp),
+        0x36 => Some(Encoding::Ds),
+        0x38 => Some(Encoding::Mubuf),
+        0x3a => Some(Encoding::Mtbuf),
+        0x3c => Some(Encoding::Mimg),
+        0x3e => Some(Encoding::Exp),
+        _ => None,
+    }
+}
 
-    let mubuf0 = word(code, 4, GENERATION)?;
-    let mubuf1 = word(code, 8, GENERATION)?;
-    let memory_opcode = (mubuf0 >> 18) & 0x7f;
-    if memory_opcode != 0x1c {
-        return Err(Error::decode(
-            GENERATION,
-            4,
-            "MUBUF opcode",
-            format!("unsupported opcode 0x{memory_opcode:x}"),
-        ));
-    }
-    if mubuf0 != 0xe070_1000 || mubuf1 != 0x8000_0001 {
-        return Err(Error::decode(
-            GENERATION,
-            4,
-            "buffer_store_dword operands",
-            format!("unsupported words 0x{mubuf0:08x} 0x{mubuf1:08x}"),
-        ));
-    }
-
-    let sopp = word(code, 12, GENERATION)?;
-    if sopp != 0xbf81_0000 {
-        return Err(Error::decode(
-            GENERATION,
-            12,
-            "SOPP opcode",
-            format!("expected s_endpgm, found 0x{sopp:08x}"),
-        ));
-    }
-    reject_trailing(code, 16, GENERATION)?;
-    emit_slice()
+/// gfx7 numbers are the canonical ones.
+fn canonical(_encoding: Encoding, raw: u16) -> Option<u16> {
+    Some(raw)
 }

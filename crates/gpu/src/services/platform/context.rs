@@ -12,6 +12,10 @@ pub(super) fn vk_error(operation: &'static str, error: vk::Result) -> Error {
     }
 }
 
+/// One queue serves the compute dispatch and the graphics draw.
+const QUEUE_FLAGS: vk::QueueFlags =
+    vk::QueueFlags::from_raw(vk::QueueFlags::GRAPHICS.as_raw() | vk::QueueFlags::COMPUTE.as_raw());
+
 pub(super) struct Context {
     _entry: Entry,
     pub instance: Instance,
@@ -71,17 +75,20 @@ impl Context {
         let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
         let queue_family = families
             .iter()
-            .position(|family| family.queue_flags.contains(vk::QueueFlags::COMPUTE))
+            .position(|family| family.queue_flags.contains(QUEUE_FLAGS))
             .and_then(|family| u32::try_from(family).ok())
             .ok_or_else(|| Error::Device {
                 index,
-                reason: "no compute-capable queue family".into(),
+                reason: "no queue family with both graphics and compute".into(),
             })?;
         let priorities = [1.0];
         let queue_info = [vk::DeviceQueueCreateInfo::default()
             .queue_family_index(queue_family)
             .queue_priorities(&priorities)];
-        let device_info = vk::DeviceCreateInfo::default().queue_create_infos(&queue_info);
+        let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
+        let device_info = vk::DeviceCreateInfo::default()
+            .queue_create_infos(&queue_info)
+            .push_next(&mut vulkan13);
         // SAFETY: queue family belongs to physical and all pointed arrays live through the call.
         let device = unsafe { instance.create_device(physical, &device_info, None) }
             .map_err(|error| vk_error("logical-device creation", error))?;
@@ -98,6 +105,24 @@ impl Context {
             properties,
             memory,
         })
+    }
+
+    /// A memory type that satisfies `requirements` and has every flag in `flags`.
+    pub fn memory_type(
+        &self,
+        requirements: vk::MemoryRequirements,
+        flags: vk::MemoryPropertyFlags,
+    ) -> Result<u32, Error> {
+        (0..self.memory.memory_type_count)
+            .find(|index| {
+                let supported = requirements.memory_type_bits & (1 << index) != 0;
+                let available = self.memory.memory_types[*index as usize].property_flags;
+                supported && available.contains(flags)
+            })
+            .ok_or_else(|| Error::Device {
+                index: crate::constants::PHYSICAL_DEVICE_INDEX,
+                reason: format!("no memory type with {flags:?}"),
+            })
     }
 
     pub fn device_name(&self) -> Result<String, Error> {
