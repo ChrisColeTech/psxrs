@@ -33,6 +33,27 @@ fn the_mode_is_declared_only_where_the_device_has_it() {
     }
 }
 
+/// Vulkan requires it of a vertex or pixel stage's buffers on a device without stores there
+/// (VUID-RuntimeSpirv-NonWritable-06340 and 06341).
+#[test]
+fn a_gfx7_buffer_that_is_only_read_is_marked_read_only() {
+    // s_buffer_load_dword s4, s[0:3], 0; v_mov_b32 v3, s4; exp mrt0 (or param0), v3
+    for (stage, export) in [
+        (ShaderStage::Pixel, [0xf800_1801, 0x0000_0003]),
+        (ShaderStage::Vertex, [0xf800_0201, 0x0000_0003]),
+    ] {
+        let words = [0xc202_0100, 0x7e06_0204, export[0], export[1], 0xbf81_0000];
+        let spirv = compile(&support::binary(stage, &words))
+            .expect("compiles")
+            .spirv;
+        support::spirv_val(&spirv);
+        // OpDecorate (71) <id> NonWritable (24)
+        let mut decorations = spirv.windows(3);
+        let marked = decorations.any(|words| words[0] == 3 << 16 | 71 && words[2] == 24);
+        assert!(marked, "{stage:?}");
+    }
+}
+
 #[test]
 fn a_compute_module_never_declares_it() {
     let mut binary = exporting(&[]);
