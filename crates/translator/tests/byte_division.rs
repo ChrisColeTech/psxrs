@@ -52,7 +52,9 @@ fn byte_division_uses_ax_and_leaves_rdx_alone() {
         .collect();
     assert_eq!(divisions.len(), 3, "{chunk}");
     for line in divisions {
-        assert!(!line.contains("r2"), "rDX takes no part: {line}");
+        // The divide error publishes every register; the division itself never names rDX.
+        let division = line.replace("c->gpr[2]=r2;", "");
+        assert!(!division.contains("r2"), "rDX takes no part: {line}");
         assert!(line.contains("lx_mask(16)"), "the dividend is AX: {line}");
         assert!(
             line.contains("((rem&lx_mask(8))<<8)"),
