@@ -29,7 +29,18 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
                 button: input,
                 pressed,
             } => button(state, &device, input, pressed),
+            input::Event::Axes { device, axes } => {
+                state.host.axes_changed(&device, axes);
+                state
+                    .session
+                    .status
+                    .input_events
+                    .fetch_add(1, Ordering::AcqRel);
+            }
         }
+    }
+    if let Some(output) = state.host.pad_output() {
+        state.session.monitor.set_output(output);
     }
     while let Ok(request) = state.session.commands.try_recv() {
         let reply = command(hwnd, state, request.command);

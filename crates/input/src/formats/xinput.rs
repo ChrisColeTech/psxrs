@@ -44,6 +44,18 @@ pub fn buttons(gamepad: &Gamepad) -> u32 {
     out
 }
 
+/// The sticks and triggers in the pad grammar: XInput's sticks are signed with up positive.
+pub fn axes(gamepad: &Gamepad) -> crate::model::Axes {
+    let across = |value: i16| ((i32::from(value) + 32_768) >> 8) as u8;
+    let down = |value: i16| across(value.saturating_neg());
+    crate::model::Axes {
+        left: (across(gamepad.left_x), down(gamepad.left_y)),
+        right: (across(gamepad.right_x), down(gamepad.right_y)),
+        l2: gamepad.left_trigger,
+        r2: gamepad.right_trigger,
+    }
+}
+
 pub fn changes(before: u32, after: u32) -> impl Iterator<Item = (Button, bool)> {
     BUTTONS.into_iter().filter_map(move |button| {
         let mask = 1 << bit(button);

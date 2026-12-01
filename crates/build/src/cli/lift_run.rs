@@ -1,4 +1,5 @@
 mod app0;
+pub mod families;
 mod lift_protocol;
 mod modules;
 mod process_memory;
@@ -76,6 +77,7 @@ fn registry(manifest: &Manifest, memory: MemorySizes) -> Result<Registry, Regist
     os::register_flexible_memory(&mut registry, memory.flexible)?;
     os::register_modules(&mut registry, modules::records(manifest))?;
     os::register_process_parameters(&mut registry, manifest.runtime.process_parameters)?;
+    families::register(&mut registry, std::sync::Arc::new(os::PadInput::default()))?;
     let app0 = app0::root(&manifest.source)
         .map_err(|error| RegistryError::new("lift-run", "source", error))?;
     if let Some(root) = app0 {

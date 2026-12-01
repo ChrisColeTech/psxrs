@@ -92,6 +92,7 @@ fn register_all(registry: &mut os::Registry, source: &str) -> Result<(), os::Reg
     os::register_flexible_memory(registry, DIFF_DIRECT_MEMORY)?;
     os::register_modules(registry, Vec::new())?;
     os::register_process_parameters(registry, None)?;
+    super::lift_run::families::register(registry, Default::default())?;
     let root = Path::new(source).to_path_buf();
     os::register_files(registry, os::Vfs::new(root.clone()))?;
     os::register_np_trophy(registry, os::Vfs::new(root.clone()))?;

@@ -11,10 +11,18 @@ struct State {
     gamepad: Gamepad,
 }
 
+#[repr(C)]
+struct Vibration {
+    low: u16,
+    high: u16,
+}
+
 type GetState = unsafe extern "system" fn(u32, *mut State) -> u32;
+type SetState = unsafe extern "system" fn(u32, *mut Vibration) -> u32;
 
 struct Api {
     get_state: GetState,
+    set_state: Option<SetState>,
     dll: &'static str,
 }
 
@@ -43,9 +51,31 @@ fn load() -> Option<Api> {
         let get_state = unsafe {
             std::mem::transmute::<unsafe extern "system" fn() -> isize, GetState>(symbol)
         };
-        return Some(Api { get_state, dll });
+        // SAFETY: module is live; a library without the export leaves the motors unreachable.
+        let set_state = unsafe { GetProcAddress(module, c"XInputSetState".as_ptr().cast()) }.map(
+            // SAFETY: the symbol was looked up by the exact XInputSetState export name.
+            |symbol| unsafe {
+                std::mem::transmute::<unsafe extern "system" fn() -> isize, SetState>(symbol)
+            },
+        );
+        return Some(Api {
+            get_state,
+            set_state,
+            dll,
+        });
     }
     None
+}
+
+/// Sets a pad's motors (0 off, 65535 full): the low-frequency one, then the high. False: the
+/// pad is gone or the library has no motor call.
+pub fn vibrate(user: u32, low: u16, high: u16) -> bool {
+    let Some(set_state) = api().and_then(|api| api.set_state) else {
+        return false;
+    };
+    let mut motors = Vibration { low, high };
+    // SAFETY: motors points to the documented XINPUT_VIBRATION-compatible representation.
+    unsafe { set_state(user, &mut motors) == 0 }
 }
 
 pub fn state(user: u32) -> Option<Gamepad> {

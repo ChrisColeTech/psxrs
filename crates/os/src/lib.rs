@@ -9,6 +9,7 @@ mod mount;
 mod mount_layers;
 mod mount_packages;
 mod nid_names;
+mod pad;
 mod registry;
 mod registry_error;
 mod services;
@@ -87,6 +88,10 @@ pub use mount::{FileSource, HostMount, Mount, Node};
 pub use mount_layers::LayeredMount;
 pub use mount_packages::PackageMount;
 pub use nid_names::ps4_name;
+pub use pad::{
+    PadAxes, PadButton, PadInput, PadOutput, PadSample, STICK_CENTRE, TOUCH_HEIGHT, TOUCH_WIDTH,
+    register_pad,
+};
 pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry};
 pub use registry_error::RegistryError;
 pub use startup::{GuestMemory, Process, Thread};
