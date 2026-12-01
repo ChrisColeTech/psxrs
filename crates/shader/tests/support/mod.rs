@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod dispatch;
 pub mod dumps;
 pub mod program_cache;
 
