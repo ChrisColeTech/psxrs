@@ -9,7 +9,7 @@ use shader::{ImageShape, WordPath};
 use super::formats;
 use super::request::{Bound, TextureSpec, VertexStream};
 use super::stages::{Stage, read, words_at};
-use super::textures;
+use super::{attributes, samplers, textures};
 use crate::model::descriptors::{BufferView, Sampler, Texture};
 use crate::model::texture_format::element;
 use crate::model::{Draw, Error, Indices};
@@ -39,14 +39,23 @@ pub(super) fn streams(
         let view = BufferView::from_words(fixed(&words));
         // The index register is the vertex index (v0) or an instance index.
         let per_instance = attribute.index_register != 0;
-        streams.push(VertexStream {
+        let mut stream = VertexStream {
             location: u32::from(input.location),
-            format: formats::vertex(&view)?,
+            format: vk::Format::R32G32B32A32_SFLOAT,
             stride: view.stride,
             offset: u32::from(attribute.offset),
             per_instance,
             bytes: read(memory, view.address, view.bytes())?,
-        });
+        };
+        match attributes::integers(&view) {
+            Some(integers) => {
+                stream.bytes = integers.words(&stream.bytes, stream.stride, stream.offset);
+                stream.stride = stream.stride.min(1) * attributes::WORDS_STRIDE;
+                stream.offset = 0;
+            }
+            None => stream.format = formats::vertex(&view)?,
+        }
+        streams.push(stream);
     }
     Ok(streams)
 }
@@ -144,7 +153,7 @@ pub(super) fn bound(
     }
     for sampler in &plan.samplers {
         let described = Sampler::from_words(fixed(&words(&sampler.location, 4)?));
-        let spec = textures::sampler(&described)?;
+        let spec = samplers::sampler(&described)?;
         bound.push((sampler.binding, Bound::Sampler(spec)));
     }
     if let Some(binding) = plan.words_binding {

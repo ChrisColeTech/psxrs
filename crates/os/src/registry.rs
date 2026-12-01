@@ -1,11 +1,12 @@
+mod history;
 mod wrap;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use crate::args::summary;
 use crate::registry_error::RegistryError;
-use crate::{Args, Backend, ImportTrace, TraceResult, Value};
+use crate::{Args, Backend, Value};
+use history::History;
 
 pub type HostFunction = Arc<dyn Fn(&dyn Args) -> Result<Value, RegistryError> + Send + Sync>;
 pub type LifecycleStop = Arc<dyn Fn() + Send + Sync>;
@@ -34,7 +35,7 @@ pub struct Call<'a> {
 #[derive(Clone, Default)]
 pub struct Registry {
     entries: BTreeMap<(String, String), Entry>,
-    trace: Arc<Mutex<Vec<ImportTrace>>>,
+    history: Arc<History>,
     stop: Arc<Mutex<Option<LifecycleStop>>>,
 }
 
@@ -162,39 +163,7 @@ impl Registry {
             },
             |entry| (entry.function)(call.args),
         );
-        let trace_result = match &result {
-            Ok(Value::Integer(value)) => TraceResult::Return(format!("integer:{value:#x}")),
-            Ok(Value::Float(value)) => TraceResult::Return(format!("float:{:#x}", value.to_bits())),
-            Err(error) => TraceResult::Error(error.to_string()),
-        };
-        if let Ok(mut trace) = self.trace.lock() {
-            let sequence = trace.len() as u64;
-            trace.push(ImportTrace {
-                sequence,
-                backend: call.backend,
-                thread: call.thread,
-                module: call.module.to_owned(),
-                nid: call.nid.to_owned(),
-                name: entry.map(|value| value.name.clone()),
-                caller: call.caller,
-                args: summary(call.args, entry.map_or(6, |value| value.argument_count)),
-                result: trace_result,
-            });
-        }
+        self.history.record(&call, entry, &result);
         result
-    }
-
-    pub fn trace(&self) -> Result<Vec<ImportTrace>, RegistryError> {
-        self.trace
-            .lock()
-            .map(|trace| trace.clone())
-            .map_err(|_| RegistryError::new("import trace", "registry", "trace lock is poisoned"))
-    }
-
-    pub fn clear_trace(&self) -> Result<(), RegistryError> {
-        self.trace
-            .lock()
-            .map(|mut trace| trace.clear())
-            .map_err(|_| RegistryError::new("import trace", "registry", "trace lock is poisoned"))
     }
 }

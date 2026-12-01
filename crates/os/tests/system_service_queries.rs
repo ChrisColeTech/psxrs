@@ -44,6 +44,15 @@ fn registry_with_startup() -> Registry {
 }
 
 fn call(registry: &Registry, integers: Vec<u64>, memory: &Arc<Mutex<Vec<u8>>>) -> u64 {
+    call_nid(registry, "SsC-m-S9JTA", integers, memory)
+}
+
+fn call_nid(
+    registry: &Registry,
+    nid: &str,
+    integers: Vec<u64>,
+    memory: &Arc<Mutex<Vec<u8>>>,
+) -> u64 {
     let args = NameArgs {
         integers,
         memory: Arc::clone(memory),
@@ -53,7 +62,7 @@ fn call(registry: &Registry, integers: Vec<u64>, memory: &Arc<Mutex<Vec<u8>>>) -
             backend: Backend::Native,
             thread: 1,
             module: "libSceSystemService",
-            nid: "SsC-m-S9JTA",
+            nid,
             caller: 0x5225d7,
             args: &args,
         })
@@ -89,6 +98,22 @@ fn system_name_writes_reference_matched_values_and_pads_the_buffer() {
         trace[trace.len() - 1].name.as_deref(),
         Some("sceSystemServiceParamGetString")
     );
+}
+
+/// Cross confirms (1), the language is still English, and an unknown parameter or a null
+/// output is refused and writes nothing.
+#[test]
+fn the_enter_button_is_cross() {
+    let registry = registry_with_startup();
+    let memory = Arc::new(Mutex::new(vec![0xa5; 8]));
+    let get = |id, output| call_nid(&registry, "fZo48un7LK4", vec![id, output], &memory);
+    let written = || memory.lock().expect("memory").clone();
+    assert_eq!(get(999, 0x1000), 0x80a1_0003);
+    assert_eq!(get(1000, 0), 0x80a1_0003);
+    assert_eq!(written(), [0xa5; 8]);
+    assert_eq!(get(1000, 0x1000), 0);
+    assert_eq!(get(1, 0x1004), 0);
+    assert_eq!(written(), [1, 0, 0, 0, 1, 0, 0, 0]);
 }
 
 #[test]

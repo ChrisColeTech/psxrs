@@ -1,17 +1,17 @@
-//! T#s and S#s in the device's terms: a texture's format, channel selects and the view that
-//! has the program's image shape, and a sampler. What has no entry is refused by name.
+//! T#s in the device's terms: a texture's format, channel selects and the view that has the
+//! program's image shape. What has no entry is refused by name.
 //! reference-matched: shadPS4Plus `video_core/amdgpu/pixel_format.h:14-80` (the numbers; data
 //! formats 6, 9 and 16 hold their first channel in the low bits),
 //! `renderer_vulkan/liverpool_to_vk.cpp:562-727` (the device formats; BC6 is unsigned float as
-//! unorm, signed as snorm), `resource.h:357-478` (clamp modes, filters, levels).
+//! unorm, signed as snorm).
 
 use ash::vk;
 use shader::ImageShape;
 
-use super::request::{SamplerSpec, TextureKey, TextureView};
+use super::request::{TextureKey, TextureView};
 use crate::constants::tiling::*;
 use crate::model::Error;
-use crate::model::descriptors::{Sampler, Texture};
+use crate::model::descriptors::Texture;
 
 fn refuse<T>(what: String) -> Result<T, Error> {
     Err(Error::Unsupported(what))
@@ -153,37 +153,4 @@ pub(super) fn texture(
         layers: texture.shown_layers(&surface)?,
     };
     Ok((key, view))
-}
-
-pub(super) fn sampler(sampler: &Sampler) -> Result<SamplerSpec, Error> {
-    let filter = |number: u32| match number {
-        0 => Ok(vk::Filter::NEAREST),
-        1 => Ok(vk::Filter::LINEAR),
-        other => refuse::<vk::Filter>(format!("sampler filter {other} (anisotropic)")),
-    };
-    let address = |mode: u32| match mode {
-        0 => Ok(vk::SamplerAddressMode::REPEAT),
-        1 => Ok(vk::SamplerAddressMode::MIRRORED_REPEAT),
-        2 => Ok(vk::SamplerAddressMode::CLAMP_TO_EDGE),
-        other => refuse(format!("sampler clamp mode {other}")),
-    };
-    let [x, y, z] = sampler.clamp;
-    let [least, greatest] = sampler.levels.map(|level| level as f32 / 256.0);
-    // Without a mip filter only the first level is read; a greatest level below a half keeps
-    // the nearest one there and still tells magnifying from minifying.
-    let levels = match sampler.mip {
-        0 => [0.0, greatest.min(0.25)],
-        _ => [least, greatest.max(least)],
-    };
-    Ok(SamplerSpec {
-        magnify: filter(sampler.magnify)?,
-        minify: filter(sampler.minify)?,
-        mip: match sampler.mip {
-            2 => vk::SamplerMipmapMode::LINEAR,
-            _ => vk::SamplerMipmapMode::NEAREST,
-        },
-        address: [address(x)?, address(y)?, address(z)?],
-        levels,
-        bias: sampler.bias as f32 / 256.0,
-    })
 }

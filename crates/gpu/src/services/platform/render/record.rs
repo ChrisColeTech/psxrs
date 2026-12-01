@@ -122,15 +122,13 @@ pub(super) fn draw(
         },
     })];
     let graphics = vk::PipelineBindPoint::GRAPHICS;
-    let vertex_buffers: Vec<vk::Buffer> = objects
-        .vertex_buffers
-        .iter()
-        .map(|held| held.buffer)
-        .collect();
-    let offsets = vec![0; vertex_buffers.len()];
-    // SAFETY: the buffer is recording; the pipeline, sets, buffers and views are owned by
-    // `objects` and the targets, which outlive the submission; the arrays above live through
-    // the calls that read them; the targets are in the layouts the attachments name.
+    let streams = objects.vertex_buffers.iter();
+    let (vertex_buffers, offsets): (Vec<_>, Vec<_>) =
+        streams.map(|place| (place.buffer, place.offset)).unzip();
+    // SAFETY: the buffer is recording; the pipeline, sets and views are owned by `objects` and
+    // the targets, and the buffer by the draw memory, which all outlive the submission; the
+    // arrays above live through the calls that read them; the targets are in the layouts the
+    // attachments name.
     unsafe {
         device.cmd_begin_rendering(buffer, &rendering);
         if !clears.is_empty() {
@@ -144,7 +142,7 @@ pub(super) fn draw(
         let (count, instances) = (request.count, request.instances);
         match (&objects.index_buffer, &request.indices) {
             (Some(indices), Some((_, width))) => {
-                device.cmd_bind_index_buffer(buffer, indices.buffer, 0, *width);
+                device.cmd_bind_index_buffer(buffer, indices.buffer, indices.offset, *width);
                 device.cmd_draw_indexed(buffer, count, instances, 0, request.vertex_offset, 0);
             }
             _ => device.cmd_draw(buffer, count, instances, request.vertex_offset as u32, 0),

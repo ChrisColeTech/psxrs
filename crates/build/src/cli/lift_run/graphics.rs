@@ -8,6 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
+use super::graphics_rate::{Kind, measure};
 use crate::constants::play;
 
 pub struct Graphics {
@@ -88,7 +89,8 @@ impl GraphicsHost for Graphics {
         surface: Option<&Surface>,
         memory: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
-        self.host()?.present(surface, memory)
+        let host = self.host()?;
+        measure(Kind::Flip, || host.present(surface, memory))
     }
 
     fn submit(
@@ -97,7 +99,8 @@ impl GraphicsHost for Graphics {
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
         self.dump(buffers, memory)?;
-        self.host()?.submit(buffers, memory)
+        let host = self.host()?;
+        measure(Kind::Submit, || host.submit(buffers, memory))
     }
 
     fn execute(&self, words: &[u32], memory: &dyn GuestAccess) -> Result<(), RegistryError> {

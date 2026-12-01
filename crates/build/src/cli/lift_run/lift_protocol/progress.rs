@@ -1,14 +1,15 @@
 //! `PSXRS_LIFT_PROGRESS`: how far a long run has got, without a line per import. It prints each
 //! file open (by path), seek, read and close with its time, and about every ten seconds how many
-//! imports were answered. A run with no import in that time prints no count until its next one,
-//! and that line says how long it covers.
+//! imports were answered and which were called most, by guest thread. A run with no import in
+//! that time prints no count until its next one, and that line says how long it covers.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use os::{Args, RegistryError, Value};
 
+use super::called::Called;
 use super::trace;
 
 const INTERVAL_MS: u64 = 10_000;
@@ -18,12 +19,14 @@ static PROGRESS: LazyLock<Option<Progress>> = LazyLock::new(|| {
     std::env::var_os("PSXRS_LIFT_PROGRESS").map(|_| Progress {
         start: Instant::now(),
         answered: Answered::default(),
+        called: Mutex::default(),
     })
 });
 
 struct Progress {
     start: Instant,
     answered: Answered,
+    called: Mutex<Called>,
 }
 
 /// The imports answered since the last count line, and when that line was.
@@ -47,13 +50,14 @@ impl Answered {
     }
 }
 
-/// Reports one answered import, when the switch is set.
+/// Reports one import the host `took` this long to answer, when the switch is set.
 pub(super) fn record(
     library: &str,
     nid: &str,
     thread: u64,
     args: &dyn Args,
     result: &Result<Value, RegistryError>,
+    took: Duration,
 ) {
     let Some(progress) = PROGRESS.as_ref() else {
         return;
@@ -62,9 +66,17 @@ pub(super) fn record(
     if let Some(line) = file_line(library, nid, thread, args, result) {
         trace::write(&format!("lift progress {now} ms: {line}\n"));
     }
-    if let Some((count, length)) = progress.answered.one(now) {
+    let mut shown = String::new();
+    let counted = progress.answered.one(now);
+    if let Ok(mut called) = progress.called.lock() {
+        called.add(thread, library, nid, took);
+        if counted.is_some() {
+            shown = called.take();
+        }
+    }
+    if let Some((count, length)) = counted {
         trace::write(&format!(
-            "lift progress {now} ms: {count} imports answered in {length} ms\n"
+            "lift progress {now} ms: {count} imports answered in {length} ms; {shown}\n"
         ));
     }
 }
