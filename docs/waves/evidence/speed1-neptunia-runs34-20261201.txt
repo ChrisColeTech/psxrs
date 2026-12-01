@@ -13,7 +13,10 @@ NO COMPARISON WITH RUN 34 AFTER ITS FIRST 11 S IS CLEAN, the 60 s to 40 s one in
   now reads every log. What it did to the numbers or to what the title showed is not known.
   Run 34 had stopped by name (569 s) when its window was closed at 12:24:21, so a window that
   someone may have been looking at was closed. The rule about other people's runs is later
-other people's input in the other runs
+other people's input in the other runs. "No other input" here means no logged button or key
+  press. The player does not log sticks or trigger positions. Its metrics count them, but in
+  runs 34, 35 and 37 that count goes up by about 50 a second all the time, so it cannot show
+  whether anyone moved a stick
   runs 28 to 32: not recorded. They all wrote one run.log (target\run.log), which each run starts
     again, so only the last one's is left. RUN 31, WHICH RUN 34 IS COMPARED WITH, IS ONE OF THEM
   run 33: its log is the one that is left. No other input; the focus went at 437 s and came back
@@ -176,3 +179,32 @@ run 36: package 35 and a host built from 825b0da (wave-speed1 with main: the con
     further. No stop, refused draw, host exception or `not run:` line, and no battle. This
     says nothing about the constant engine, which no title screen uses
   its "Caution" notice (size-a.png) is not new: runs 33 and 35 have it (1.1 away)
+  its window size is not evidence that someone resized it: the player keeps it in
+    target\psxrs.ini, which every run and play of a package in that folder shares
+
+run 37: package 35 and a host built from 91bbb70 (4C17941C...CC22441: run 36's host and the unlock
+  fix), meant to look for the first battle. Started at 13:14:25 after three clear checks of GPU 1
+  in a row, with its own folders. The input script made its presses by itself, each only after a
+  match, with the limits unchanged. Differences: notice 0.87, create 0.73, title 4.12, first
+  dialogue 1.08
+  IT BECAME SOMEONE ELSE'S: a DualSense pressed L2 at 207.60 s (released at 210.61). run.ps1 left
+    the player running and ended itself, and the input script stopped for good. The script's last
+    press (Cross, the end of the first skip) went down at 207.33, before the L2, and was let
+    go at 208.55, after it. Nothing was pressed after the L2. Focus changes: lost at 121.67, on
+    at 202.20, off at 203.10, on at 214.05, off at 215.22; the window was minimised when asked
+    at 13:18:35 (a query only), so it could not be captured
+  medians of 10 s intervals before the L2 (load 34 to 63%; other builds ran: cargo, link and rustc,
+    then clang). From 13:17:03 to 13:17:25, in the dialogue, a picture comparison ran too.
+    Not a clean comparison with runs 34 and 35, and the host has R3, the constant engine and
+    other changes as well as the fix
+      logos     25.2 to 27.5 ms
+      title     83.6 to 86.3, 43 to 59%
+      dialogue  194.2 to 197.6, 52 to 63%
+    the first dialogue was seen at 154 s
+  no stop, refused draw, host exception or `not run:` line up to the L2. THE LOADING SCREEN AND
+    THE BATTLE WERE NOT REACHED on the script's input
+  pictures: create is 0.67 and title 3.97 from run 35's (runs 34 and 35, both without R3, are
+    2.24 apart on the title). Why the title differs more was not looked into, so R3 is neither
+    shown nor ruled out as the reason. The dialogue is 1.08 from run 34's; its difference from
+    run 35's was not worked out. By eye, nothing is obviously missing from run 37's title and
+    dialogue. The logos were not compared with run 35's one by one
