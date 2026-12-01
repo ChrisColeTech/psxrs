@@ -60,6 +60,12 @@ impl Graphics {
         self.host.get()?.as_ref().ok()?.last_frame()
     }
 
+    /// The frames the run has shown in its window; waits for nothing.
+    pub fn frames_shown(&self) -> u64 {
+        let host = self.host.get().and_then(|host| host.as_ref().ok());
+        host.map_or(0, gpu::Host::frames_shown)
+    }
+
     fn host(&self) -> Result<&gpu::Host, RegistryError> {
         self.host
             .get_or_init(|| {

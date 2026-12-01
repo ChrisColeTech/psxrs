@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use front::model::{FrontHost, Key, VideoFrame};
+use front::model::{Frames, FrontHost, Key, VideoFrame};
 
 use crate::cli::lift_run::{self, families::Devices, graphics, graphics::Graphics};
 use crate::cli::pad_route::PadRoute;
@@ -20,6 +20,8 @@ pub struct RunHost {
     log: PathBuf,
     /// The run's GPU, once the window exists.
     graphics: Option<Arc<Graphics>>,
+    /// The run's thread: it has finished when the run stopped, however it stopped.
+    thread: Option<std::thread::JoinHandle<()>>,
     /// The window's input onto the pad the game reads.
     route: PadRoute,
 }
@@ -32,6 +34,7 @@ impl RunHost {
             root: root.to_path_buf(),
             log: logs.join(play::RUN_LOG),
             graphics: None,
+            thread: None,
             route: PadRoute::default(),
         }
     }
@@ -59,8 +62,9 @@ impl RunHost {
                 }
                 set(&state, stop_text(result.is_ok(), &line));
             });
-        if let Err(error) = started {
-            set(&self.state, fill(play::NOT_STARTED, &error.to_string()));
+        match started {
+            Ok(thread) => self.thread = Some(thread),
+            Err(error) => set(&self.state, fill(play::NOT_STARTED, &error.to_string())),
         }
     }
 }
@@ -133,6 +137,13 @@ impl FrontHost for RunHost {
             height,
             bgra,
         })
+    }
+
+    fn frames(&mut self) -> Frames {
+        Frames {
+            shown: self.graphics.as_ref().map_or(0, |run| run.frames_shown()),
+            running: self.thread.as_ref().is_some_and(|run| !run.is_finished()),
+        }
     }
 
     fn run_state(&mut self) -> Option<String> {
