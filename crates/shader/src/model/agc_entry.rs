@@ -3,11 +3,11 @@
 
 use super::gfx10::WaveSize;
 use super::{
-    AgcProgram, AgcRegister, AgcStage, Error, Generation, ShaderBinary, ShaderRegisters,
-    ShaderStage,
+    AgcProgram, AgcRegister, AgcStage, DispatchEntry, Error, Generation, ShaderBinary,
+    ShaderRegisters, ShaderStage,
 };
-use crate::constants::ERROR_WAVE64_ONLY;
 use crate::constants::agc::*;
+use crate::constants::{ERROR_WAVE64_ONLY, FIELD_COMPUTE_RESOURCES};
 
 fn refuse(field: &'static str, reason: impl Into<String>) -> Error {
     Error::decode(Generation::Gfx10, 0, field, reason)
@@ -66,6 +66,14 @@ impl AgcProgram {
             AgcStage::Compute => {
                 let size = |axis| own(COMPUTE_GROUP_SIZE + axis, "COMPUTE_NUM_THREAD");
                 registers.workgroup_size = [size(0)?, size(1)?, size(2)?];
+                check_float_mode(own(COMPUTE_RESOURCES, "COMPUTE_PGM_RSRC1")?)?;
+                let resources = own(COMPUTE_RESOURCES + 1, FIELD_COMPUTE_RESOURCES)?;
+                registers.dispatch = Some(DispatchEntry {
+                    ends_inside_group: shader.specials.dispatch_modifier
+                        & DISPATCH_THREAD_DIMENSIONS
+                        != 0,
+                    ..DispatchEntry::of(Generation::Gfx10, resources)?
+                });
                 ShaderStage::Compute
             }
             AgcStage::Pixel => {

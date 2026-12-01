@@ -70,7 +70,7 @@ pub fn circle(turns: f32, function: fn(f64) -> f64) -> f32 {
 pub fn unary(name: &str, value: f32) -> Option<f32> {
     let wide = f64::from(value);
     Some(match name {
-        "v_rcp_f32" => (1.0 / wide) as f32,
+        "v_rcp_f32" | "v_rcp_iflag_f32" => (1.0 / wide) as f32,
         "v_rsq_f32" => (1.0 / wide.sqrt()) as f32,
         "v_sqrt_f32" => value.sqrt(),
         "v_exp_f32" => wide.exp2() as f32,

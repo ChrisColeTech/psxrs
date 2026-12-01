@@ -50,7 +50,7 @@ fn record(
         lowered.destination = operands::destination(instruction, destination)?;
     }
     for (slot, source) in lowered.sources.iter_mut().zip(&instruction.sources) {
-        *slot = operands::source(instruction, *source)?;
+        *slot = operands::source(*source);
     }
     Ok(lowered)
 }

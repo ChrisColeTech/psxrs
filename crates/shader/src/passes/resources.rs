@@ -118,7 +118,13 @@ pub(crate) fn discover(
     words.dedup();
     let first_words = (words.len()..).step_by(FetchedWord::COUNT);
     number(first_words.zip(plan.fetched.iter_mut().map(|r| &mut r.first_word)))?;
-    if !words.is_empty() || !plan.fetched.is_empty() {
+    if registers.dispatch.is_some_and(|d| d.ends_inside_group) {
+        let first = words.len() + plan.fetched.len() * FetchedWord::COUNT;
+        let mut limits = 0;
+        number(std::iter::once((first, &mut limits)))?;
+        plan.thread_limits = Some(limits);
+    }
+    if !words.is_empty() || !plan.fetched.is_empty() || plan.thread_limits.is_some() {
         let next =
             plan.buffers.len() + plan.images.len() + plan.samplers.len() + plan.fetched.len();
         let mut binding = 0;

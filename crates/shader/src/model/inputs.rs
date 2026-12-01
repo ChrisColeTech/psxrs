@@ -18,6 +18,9 @@ pub enum Input {
     InstanceId,
     /// Compute thread id inside its group; component 0, 1 or 2.
     ThreadId(u8),
+    /// Compute group number in the dispatch, with the dispatch's first group added; component
+    /// 0, 1 or 2. It is the same for a whole group.
+    GroupId(u8),
     /// One of the two barycentric weights (component 0 is I, 1 is J).
     Barycentric {
         mode: Interpolation,

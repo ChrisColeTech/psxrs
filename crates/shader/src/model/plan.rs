@@ -66,6 +66,9 @@ pub struct ResourcePlan {
     pub fetched: Vec<FetchedResource>,
     pub words: Vec<DrawWord>,
     pub words_binding: Option<u32>,
+    /// Where the word block holds a dispatch's size in threads, as three words (x, y, z),
+    /// when the dispatch may end inside a group. They come after every other word.
+    pub thread_limits: Option<u32>,
     /// The vertex input locations the compiled module declares.
     pub vertex_inputs: Vec<VertexInput>,
 }

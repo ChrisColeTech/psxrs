@@ -1,0 +1,131 @@
+//! Runs one compute module with any number of buffers and any number of groups.
+
+use std::sync::Arc;
+
+use ash::vk;
+
+use super::context::Context;
+use super::objects::Objects;
+use super::resources::{Commands, HostBuffer};
+use crate::model::Error;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Kind {
+    Storage,
+    /// The word block.
+    Uniform,
+}
+
+impl Kind {
+    fn descriptor(self) -> vk::DescriptorType {
+        match self {
+            Self::Storage => vk::DescriptorType::STORAGE_BUFFER,
+            Self::Uniform => vk::DescriptorType::UNIFORM_BUFFER,
+        }
+    }
+
+    fn usage(self) -> vk::BufferUsageFlags {
+        match self {
+            Self::Storage => vk::BufferUsageFlags::STORAGE_BUFFER,
+            Self::Uniform => vk::BufferUsageFlags::UNIFORM_BUFFER,
+        }
+    }
+}
+
+/// What a module reads or writes at a binding. A range inside a memory lets several bindings
+/// name the same bytes.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Binding {
+    pub binding: u32,
+    pub kind: Kind,
+    /// Which memory, and the bytes of it.
+    pub memory: usize,
+    pub offset: u64,
+    pub bytes: u64,
+}
+
+pub(crate) struct Compute {
+    context: Arc<Context>,
+    commands: Commands,
+}
+
+impl Compute {
+    pub fn create(context: Context) -> Result<Self, Error> {
+        let context = Arc::new(context);
+        let commands = Commands::create(&context)?;
+        Ok(Self { context, commands })
+    }
+
+    /// Dispatches `groups` with the memories as they are and returns them as they are after.
+    pub fn run(
+        &mut self,
+        spirv: &[u32],
+        bindings: &[Binding],
+        memories: &[Vec<u8>],
+        groups: [u32; 3],
+    ) -> Result<Vec<Vec<u8>>, Error> {
+        let mut buffers = Vec::new();
+        for (index, bytes) in memories.iter().enumerate() {
+            let mut users = bindings.iter().filter(|binding| binding.memory == index);
+            let usage = users.try_fold(vk::BufferUsageFlags::empty(), |usage, binding| {
+                let end = binding.offset + binding.bytes;
+                (end <= bytes.len() as u64).then(|| usage | binding.kind.usage())
+            });
+            let usage = usage.ok_or_else(|| Error::Driver("a binding past its memory".into()))?;
+            let mut buffer = HostBuffer::create(&self.context, bytes.len() as u64, usage)?;
+            buffer.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
+            buffers.push(buffer);
+        }
+        let kinds: Vec<_> = bindings
+            .iter()
+            .map(|binding| (binding.binding, binding.kind.descriptor()))
+            .collect();
+        let objects = Objects::create(&self.context, spirv, &kinds)?;
+        for binding in bindings {
+            let buffer = buffers
+                .get(binding.memory)
+                .ok_or_else(|| Error::Driver("a binding without a memory".into()))?;
+            let info = [vk::DescriptorBufferInfo::default()
+                .buffer(buffer.buffer)
+                .offset(binding.offset)
+                .range(binding.bytes)];
+            let write = [vk::WriteDescriptorSet::default()
+                .dst_set(objects.set)
+                .dst_binding(binding.binding)
+                .descriptor_type(binding.kind.descriptor())
+                .buffer_info(&info)];
+            // SAFETY: the set and the buffer are live, and no submitted work uses the set.
+            unsafe { self.context.device.update_descriptor_sets(&write, &[]) };
+        }
+        let device = &self.context.device;
+        let [x, y, z] = groups;
+        let written = [vk::MemoryBarrier::default()
+            .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+            .dst_access_mask(vk::AccessFlags::HOST_READ)];
+        self.commands.run(None, None, |command| {
+            // SAFETY: the command buffer is recording, and everything it names stays alive
+            // until `run` has waited for the device.
+            unsafe {
+                let point = vk::PipelineBindPoint::COMPUTE;
+                let sets = [objects.set];
+                device.cmd_bind_pipeline(command, point, objects.pipeline);
+                device.cmd_bind_descriptor_sets(command, point, objects.layout, 0, &sets, &[]);
+                device.cmd_dispatch(command, x, y, z);
+                device.cmd_pipeline_barrier(
+                    command,
+                    vk::PipelineStageFlags::COMPUTE_SHADER,
+                    vk::PipelineStageFlags::HOST,
+                    vk::DependencyFlags::empty(),
+                    &written,
+                    &[],
+                    &[],
+                );
+            }
+            Ok(())
+        })?;
+        let read = buffers.iter().zip(memories);
+        Ok(read
+            .map(|(buffer, bytes)| buffer.bytes()[..bytes.len()].to_vec())
+            .collect())
+    }
+}

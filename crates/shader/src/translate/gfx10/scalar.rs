@@ -110,6 +110,14 @@ impl Translator<'_> {
         self.binary(Op::Or, lower, upper)
     }
 
+    /// `s_mul_hi_u32`: the high word of the product. SCC stays as it is.
+    pub(super) fn scalar_high_product(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let a = self.read(instruction, instruction.sources[0])?;
+        let b = self.read(instruction, instruction.sources[1])?;
+        let high = self.binary(Op::MultiplyHighUnsigned, a, b)?;
+        self.write(instruction, instruction.destination, high)
+    }
+
     /// `s_lshl4_add_u32`: `(a << 4) + b`, and SCC when the exact sum needs more than 32 bits.
     pub(super) fn shift_add(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let a = self.read(instruction, instruction.sources[0])?;

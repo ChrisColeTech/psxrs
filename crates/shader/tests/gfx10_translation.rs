@@ -93,12 +93,13 @@ fn operands_and_forms_without_a_rule_are_refused() {
     for (words, field, part) in [
         // v_mul_f32_sdwa v0, v0, v1 dst_sel:WORD_1 dst_unused:UNUSED_PRESERVE
         (&[0x1000_02f9, 0x0606_1500][..], "SDWA", "a byte or word"),
-        // v_add_nc_u32_sdwa v0, s0, v1 src0_sel:WORD_1
-        (&[0x4a00_02f9, 0x0685_0600], "SDWA", "a byte or word"),
+        // v_add_nc_u32_sdwa v0, s0, v1 src0_sel:BYTE_1. Its words have a rule, and no other
+        // operation's do: v_mul_f32_sdwa v0, v0, v1 src0_sel:WORD_1 (the first case's words,
+        // with the selects changed).
+        (&[0x4a00_02f9, 0x0681_0600], "SDWA", "a byte or word"),
+        (&[0x1000_02f9, 0x0605_0600], "SDWA", "a byte or word"),
         // s_mov_b32 null, s0
         (&[0xbefd_0300], "operand", "null register"),
-        // v_xor3_b32 v0, src_scc, v1, v2
-        (&[0xd578_0000, 0x040a_02fd], "translation", "v_xor3_b32"),
         // exp pos1, off, off, v8, off, then a primitive export outside a prologue
         (
             &[0xf800_00d4, 0x0008_0000],
