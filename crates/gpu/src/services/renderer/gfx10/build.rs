@@ -82,7 +82,8 @@ pub(super) fn request(
     let rectangle_list = fixed::rectangles(reader, draw.count)?;
     let raster = fixed::raster(reader, rectangle_list)?;
     let clear = depth.as_ref().and_then(|depth| depth.clear);
-    let viewport = fixed::viewport(reader, &raster, clear, depth.is_some())?;
+    let unrestricted = draw.unrestricted_depth;
+    let viewport = fixed::viewport(reader, &raster, depth.as_ref(), unrestricted)?;
     let blend = fixed::blend(reader, written)?;
     let mut targets = Vec::new();
     targets.extend(color.map(|(_, target)| (target, blend.enabled)));
@@ -159,6 +160,9 @@ pub(super) fn request(
     }))
 }
 
+#[cfg(test)]
+#[path = "tests/range.rs"]
+mod range;
 #[cfg(test)]
 #[path = "tests/refusals.rs"]
 mod refusals;

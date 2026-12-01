@@ -108,15 +108,27 @@ not a guest write that stops a run.
 
 ## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
 
-Base `610bbab`, branch `wave-a6`, with main merged up to `ed785e4` (`75131f1`). **The title ran
-twice, headless, with neither change** (runs 24 and 25, below). It stops where run 23 did: the
-draw that tests depth on a surface with HTILE at `0x888938000`. It has no new picture. No title
-run uses the HTILE check yet.
+Base `610bbab`, branch `wave-a6`, with main merged up to `b821eb6` (`88a461f`). **The title ran
+three times, headless** (below). Runs 24 and 25 had neither change, and stop where run 23 did:
+the draw that tests depth on a surface with HTILE at `0x888938000`. Run 26 had both, and stops
+at the same draw for another reason, before it reaches the HTILE check. So the title has used
+neither change yet, and there is no new picture.
 
-**Device tests** (GPU 1). The textures (`54e8936`, on main as `3ab2407`): 12 of 12 pass on that
-exact commit, without and with the validation layer. The only message ID is `04441`, as in
-A5. **The HTILE check (`842f1ca`) and the rule after it: not run.** They don't go to main until
-they pass.
+**Device tests** (GPU 1; the only message ID is `04441`, as in A5):
+
+- The textures (`54e8936`, on main as `3ab2407`): 12 of 12 pass on that exact commit, without
+  and with the validation layer.
+- The HTILE check and the same-submit rule: 9 of 9 pass on exactly `d31d01e`, with the layer and
+  without it, none skipped. The first run that was meant to be without it had it on (the
+  settings of the run before were still set), so it was repeated. The loader's list of the
+  layers that it added shows that the layer wasn't there. A game build ran beside them. The
+  tests check exact pixels, not time.
+
+The HTILE check (`842f1ca`), the rule (`d31d01e`) and the frame option (`b309290`) are on main
+as `314493b`, after these tests. Some of the files in `842f1ca` and `b309290` now belong to
+other waves. The lead has passed on what W-BATCH must keep: `draw_counting` counts one
+finished draw and no other, the HTILE reads of the PS5 stay in order around it, and other
+draws make no query.
 
 **The package is now W-REBUILD's `D:\Projects\psxrs-x78\target\rebuild\tetris-relinked`** (the
 lead's decision), read-only: never changed, relinked or rebuilt, and hashed before and after
@@ -142,6 +154,100 @@ fault, refusal or `lift transfer stopped` line, and the package unchanged.
 Both stop in submit 33 (counted from 0). The first frame's draws weren't logged one by one, so
 their addresses weren't compared. The 8 saved flips of run 25 have one hash, and none was
 looked at.
+
+### Run 26 (headless, `tetris-relinked`, tool `a6-A868025D` with every change of A6)
+
+**It gets past A5's stop, and stops at another check of the same draw** (word 1395): "a depth
+test with depths from -1 to 1". 33 submits, 32 finished, 494 draws, 32 flips and labels, and
+**`htile_tests` 0**. The draw's viewport is checked before its HTILE, so neither the HTILE
+check nor the textures have been used by the title yet. No frame was saved: the first to
+save was flip 33, and the last flip was 31. The run ended by itself after 21 s, with no fault,
+no process left and the package unchanged. A game build ran beside it, so no speed is
+reported. All of `gpu`'s tests pass on `88a461f` with validation on (171 passed, 42 test
+programs). No test said that it was skipped, but the ones that need PS4 titles' files can
+return without saying so.
+
+**Why it stops.** The title clips depth from -w to w (clip control bit 19 is off), with a
+z scale of 1 and an offset of 0. So its window depth is z/w, from -1 to 1, and the console
+clamps it to 0 to 1 (registers `0xb4` and `0xb5`, required here). Both references make the
+same range (AnyPS5 `State.cpp:2042`, and rps5e passes it on, `state.rs:994`). Vulkan takes a
+viewport's range outside 0 to 1 only with `VK_EXT_depth_range_unrestricted`. Physical device
+1 has it. It is now on, and the next section is the rule that uses it.
+
+### Depths from -1 to 1 (approved by the lead; the title hasn't run with it)
+
+**The rule** (`gfx10/range.rs`). The viewport's range goes to the device as it is only when it
+is exactly -1 to 1 from a clip space of -w to w, the test is less or equal, depth isn't
+written, and the surface has HTILE. That is narrower than the proposal. Any other range outside
+0 to 1 stops by name. The stored depths are from 0 to 1, so a depth below 0 passes, clamped to
+0 or not.
+
+1. **Clipping.** The program's position reaches Vulkan unchanged (`interface.rs:109`, with no
+   rewrite). `depth_clip_control` makes clip space -w to w when bit 19 of `PA_CL_CLIP_CNTL`
+   (`0x204`) is off. The pipeline always clamps depth, and sets clipping apart from that with
+   `VK_EXT_depth_clip_enable`: **it is on for every gfx10 draw.** It is on for this draw on the
+   console too: its register is 0. Bit 16 turns clipping off (rps5e `state.rs:855,899`, AnyPS5
+   `State.cpp:329`), and 26 and 27 turn it off at the near and far planes (rps5e `:1059`,
+   AnyPS5 `:328`). Any bit but 19 stops by name, and so do other values than 0 and 1 in the
+   clamp registers (`0xb4`, `0xb5`) and any change to `DB_RENDER_OVERRIDE` (`0x3`), whose bit
+   16 turns the clamp off (rps5e `:1073`).
+2. **The window depth is z/w:** `(max - min) / 2 * z/w + (max + min) / 2`, where 1 and 0 add no
+   rounding. Other ranges would round, so they aren't allowed. **Rounding** is below.
+3. **The stored range is enforced.** Clears outside 0 to 1, or to NaN, stop by name. Vulkan
+   doesn't say what its clamp makes of NaN, so any draw that writes depth, or a clear that
+   isn't full, is recorded before it is drawn (`htile.rs`). This test then stops by name
+   until the next full clear. Full clears are only known with HTILE, so it needs HTILE. A draw
+   whose program exports depth stops by name (the decoder has no such export, and `0x1c4`
+   and `0x203` must say there is none), and so does one whose program reads its depth (bit 10
+   of `0x1b3`). So do depth bias (bits 11 to 13 of `0x205`) and its values (`0x2e0` was tested).
+4. **The PS4:** its viewport code isn't changed, and it clamps to 0 to 1. A test checks that
+   with the extension on. W-BATCH has been told to pass a viewport's depths on unchanged.
+5. **Without the extension** it stops by name, which is tested with the flag off. The flag comes
+   from the device's extension list, and the extension, which has no feature, is turned on
+   exactly when it is set. If the list can't be read, the extension counts as unsupported and
+   one line in the log has the error (the lead's decision: PS4 titles don't need it). Device
+   creation reads the list for nothing else. A test gives the function that decides a real
+   Vulkan error. The flag reaches a draw through `services/gfx10/device.rs`. The only files
+   changed outside this wave's are `context.rs` and `device_features.rs`, which the lead
+   approved, and the new `platform/tests/device_features.rs`, which tests the second.
+
+**Device tests** (`gfx10_depth_range`, 6, and `gfx10_ps4_depth_range`, 1). On tree `ee9b129`,
+with the validation layer (this commit differs from that tree only in this file and in what
+happens when the list of extensions can't be read, with its test): they,
+`gfx10_htile`, `gfx10_htile_points` and `gfx10_textured` pass, 24 tests with the shared modules'
+own, none skipped. The only message ID is `04441`. A game build ran beside them. The tests
+compare every pixel, except the sloped rounding test, which measures chosen ones:
+
+- **Both planes are cut exactly.** The triangles cross both, with z/w from -2 to 2, four pairs
+  of w (one is 5 to 0.5), both directions and three stored depths. The nearest pixel centres
+  are 1/32 of a depth unit apart, half of that on each side of a plane. Whole triangles
+  are kept at exactly -1 and 1, and not at the next value outside.
+- **With clipping off** (a scratch copy of that tree, where only `depth_clip_enable` is
+  `false`), exactly those two tests fail, the first at pixel 0, outside the near plane.
+- **On the old code** (a scratch copy of `88a461f` with the new tests), all six fail with the
+  stop of run 26. They were run without validation, as was the copy with clipping off.
+- **A clear with NaN as its z** didn't count as full on this device, so the test after it
+  stopped. That doesn't show what another device does.
+
+**Rounding, measured on physical device 1 only:**
+
+- With the same z/w at every corner and w of 0.5, 1 or 4, the depth is exactly z/w for the 6
+  stored depths tried (1e-6 to just under 1). The same value passes, and the next one up doesn't.
+- With slopes, 4 pixels were measured in each of 3 cases. From -1 to 1, with w of 1, or of 1
+  and 3, they were exact. From 0.1 to 0.9, with w from 5 to 0.5, they were up to 3.6e-8 from the
+  exact value. That includes rounding of the corners' own z. **It is not a bound.**
+
+**Open:**
+
+- **A sloped depth that is nearly equal to the stored one can pass on one and fail on the
+  other.** No console was measured. The values next to 0 weren't either: a device may make
+  those 0. This draw's surface was cleared to 1.0 in submit 33. Its constants (run 25's dump),
+  read in the same row order as draw 15's, give z as it is and w = 1. **Its vertices weren't
+  saved, so their z isn't known.** The draw log of the next run has their buffers. If every z
+  is the same and not next to 1.0, rounding can't change a result. If not, it stays open.
+- What the console does with NaN as a vertex's z in the test.
+- For later: `VK_EXT_depth_clamp_control`, which physical device 1 also has, could clamp to
+  ZMIN and ZMAX as the console does, so the other cases might not need to stop. Not looked into.
 
 ### What the dump shows
 
@@ -210,10 +316,9 @@ reach (a lower bound), none is a dispatch or DMA.
 
 ### Depth tests on a surface with HTILE: a read-only check
 
-Status: **its device tests haven't run, and no title has run with it.** Run 25's dump doesn't
-contradict it, and the lead accepted that. Since then, the lead has asked for the same-submit
-rule below, which is its own commit. No title runs with the check before that commit and
-before its device tests pass.
+Status: on main, with the same-submit rule below, and its device tests pass. Run 25's dump
+doesn't contradict it, and the lead accepted that. **No title's draw has reached it yet:** run
+26 had it, and stopped before it.
 
 **psxrs never writes guest HTILE** (the lead's decision). An earlier draft stored the expanded
 word (`0xfffc000f`) after a full clear, and was removed before any run. Both references have
@@ -320,13 +425,15 @@ options, for the owner of `crates/front`:
 
 GPU 1 is shared with another agent, so check it straight before each device or title run.
 
-1. Run the device tests of the HTILE check and of the same-submit rule, with and without
-   validation, then all of `gpu`'s. Nothing of either goes to main before they pass.
-2. Run the title headless with both changes. **The first new frame is expected to be plain
+1. `gpu`'s whole device suite with the depth range rule, with validation on. No message ID but
+   `04441` may appear.
+2. Run the title headless again, as run 26, and save frames from flip 0 at wide intervals, or
+   from flip 20. Look up the z of the new draw's vertices in its draw log. **The first new frame is expected to be plain
    black,** so a black picture shows neither success nor failure. Show from the draw log that
    the new draw ran, and how many `htile_tests` there were, and that flips go on. Save frames
-   from after the first new draw, at intervals. (A frame dump only saves the first 8 flips, so
-   this needs a small developer option.)
+   from after the first new draw, at intervals (`PSXRS_X6_FRAME_DUMP_FLIPS`). Its submit was
+   the 33rd in run 26, the 34th in run 24 and the 41st in run 23, so start well before that. If it
+   stops at a dispatch, the lead gets the program's hash, registers and user data.
 3. If frames go on, see whether the planes change. If they stay black, find out what feeds
    them. Video often follows audio, so the silent audio's clock could matter. Don't change
    any timing for it.
