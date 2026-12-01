@@ -1,9 +1,7 @@
 //! Evaluates a translated program's IR for one lane, loops included, in the same world as the
 //! interpreter.
 
-use shader::{
-    BinaryOp, ExportTarget, Input, Operation, Program, UnaryOp, ValueId, ValueKind, WordPath,
-};
+use shader::{BinaryOp, ExportTarget, Operation, Program, UnaryOp, ValueId, ValueKind, WordPath};
 
 use super::interpreter::{self, half_toward_zero};
 use super::world::World;
@@ -19,6 +17,22 @@ enum Value {
 pub struct Evaluation {
     pub exports: Vec<(ExportTarget, [Option<u32>; 4])>,
     pub discarded: bool,
+}
+
+/// An operation's result. The interpreter gives those that are not exactly defined.
+fn unary(op: UnaryOp, word: u32) -> u32 {
+    let named = match op {
+        UnaryOp::Reciprocal => "v_rcp_f32",
+        UnaryOp::ReciprocalSqrt => "v_rsq_f32",
+        UnaryOp::Sqrt => "v_sqrt_f32",
+        UnaryOp::Exp2 => "v_exp_f32",
+        UnaryOp::Log2 => "v_log_f32",
+        UnaryOp::SinTurns => "v_sin_f32",
+        UnaryOp::CosTurns => "v_cos_f32",
+        _ => return op.evaluate(word).expect("an exact operation"),
+    };
+    let value = interpreter::unary(named, f32::from_bits(word));
+    value.expect("an inexact operation").to_bits()
 }
 
 struct Evaluator<'a> {
@@ -54,43 +68,15 @@ impl Evaluator<'_> {
         }
     }
 
-    fn unary(op: UnaryOp, word: u32) -> u32 {
-        let named = match op {
-            UnaryOp::Reciprocal => "v_rcp_f32",
-            UnaryOp::ReciprocalSqrt => "v_rsq_f32",
-            UnaryOp::Sqrt => "v_sqrt_f32",
-            UnaryOp::Exp2 => "v_exp_f32",
-            UnaryOp::Log2 => "v_log_f32",
-            UnaryOp::SinTurns => "v_sin_f32",
-            UnaryOp::CosTurns => "v_cos_f32",
-            _ => return op.evaluate(word).expect("an exact operation"),
-        };
-        let value = interpreter::unary(named, f32::from_bits(word));
-        value.expect("an inexact operation").to_bits()
-    }
-
-    fn input(&self, input: Input) -> u32 {
-        match input {
-            Input::VertexId => self.world.vertex,
-            Input::InstanceId => self.world.instance,
-            Input::FragmentPosition(axis) => self.world.position[usize::from(axis)].to_bits(),
-            Input::Barycentric { component, .. } => {
-                self.world.weights[usize::from(component)].to_bits()
-            }
-            Input::PrimitiveMask => 0,
-            Input::ThreadId(_) => panic!("a graphics program has no thread id"),
-        }
-    }
-
     fn evaluate(&self, kind: &ValueKind) -> Value {
         let words = |ids: &[ValueId]| -> Vec<u32> { ids.iter().map(|id| self.word(*id)).collect() };
         Value::Word(match kind {
             ValueKind::Constant(word) => *word,
             ValueKind::Flag(bit) => return Value::Bit(*bit),
-            ValueKind::Input(input) => self.input(*input),
+            ValueKind::Input(input) => self.world.input(*input),
             ValueKind::UserData(register) => self.world.at(&WordPath::user_data(*register), 0),
             ValueKind::TableWord(path) => self.world.at(path, 0),
-            ValueKind::Unary { op, value } => Self::unary(*op, self.word(*value)),
+            ValueKind::Unary { op, value } => unary(*op, self.word(*value)),
             ValueKind::Binary { op, left, right } => {
                 let (left, right) = (self.word(*left), self.word(*right));
                 match op {
@@ -151,6 +137,22 @@ impl Evaluator<'_> {
                 Value::Vector(vector) => vector[usize::from(*component)].to_bits(),
                 other => panic!("{other:?}"),
             },
+            ValueKind::PointerWord {
+                pointer,
+                bytes,
+                dword,
+            } => self.world.behind(pointer, self.word(*bytes), *dword),
+            ValueKind::FetchedWord { load, word } => {
+                let fetched = &self.world.fetched[*load as usize];
+                let words = fetched.buffer.words(fetched.before).expect("its words");
+                words[*word as usize]
+            }
+            ValueKind::BufferWord { buffer, dword }
+                if let ValueKind::FetchedBuffer { load } =
+                    self.program.values[buffer.0 as usize].kind =>
+            {
+                self.world.bound(load, self.word(*dword))
+            }
             ValueKind::BufferWord { buffer, dword } => {
                 let (low, high) = self.descriptor(*buffer);
                 let base = u64::from(high & 0xffff) << 32 | u64::from(low);
@@ -158,6 +160,7 @@ impl Evaluator<'_> {
                 self.world.memory(address)
             }
             ValueKind::InterpolationSetup { .. }
+            | ValueKind::FetchedBuffer { .. }
             | ValueKind::Buffer { .. }
             | ValueKind::Image { .. }
             | ValueKind::Sampler { .. } => return Value::None,

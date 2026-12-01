@@ -402,6 +402,36 @@ file to `tests/services/mod.rs` the same way, and anything else it then names.
    source has 0.2125, 0.7154 and 0.0721. The translation equals the interpreter, so this is the
    title's. A GL source can't be assumed to match its effect's PS5 program.
 
+## Slice R3: the game vertex programs' fetch, and the gfx7 check
+
+**Goal:** the 22 game vertex programs compile and read the right vertices, `sprite` draws a
+textured quad on GPU 1, and each fault R2 suspects on gfx7 is shown or ruled out there.
+
+**What would disprove the approach:** a V# that depends on something only a lane knows, or a
+format rule on which the references disagree.
+
+### Plan
+
+1. **Lowering and scalar rules:** `s_bfe_u64`, `s_lshl4_add_u32`, a table load at a computed
+   byte offset (a new IR value, `PointerWord`), and `buffer_load_format_*`.
+2. **Design (a): evaluate per draw, then specialise.** The program's own scalar code becomes IR
+   like any other code. A formatted load keeps the IR values of its four V# words. For each
+   draw, `FetchPlan` evaluates them on the CPU. The module is compiled for the **shape** of each
+   V# (its format, component selects and range check). Its stride, record count and alignment
+   are run-time words.
+3. **Formats** (`model/gfx10/buffer_format.rs`): unified format numbers, checked with LLVM's
+   names. `translate/gfx10/` reads and converts them.
+4. **Tests.** Default: scalar rules with `llvm-mc`'s words, shapes, and range checks. The
+   interpreter gets its own loads. GPU: a value run for every format, and the textured quad.
+5. **The gfx7 check**, one commit per fault, with the fingerprint before and after.
+
+### Expected files
+
+`crates/shader/src`: `model/fetch_plan.rs`, `model/buffer_shape.rs`,
+`model/gfx10/buffer_format.rs`, `translate/gfx10/{scalar,formatted,component}.rs`, and changes
+in the lowering, the plan, the passes and the SPIR-V backend. `crates/shader/tests` and
+`crates/gpu/tests`: `gfx10_fetch*.rs` and their support.
+
 ### Side finding from R1 (gfx7, not changed)
 
 X7.md's two unknown encodings in a Gravity Rush 2 program, operand 249 and class prefix

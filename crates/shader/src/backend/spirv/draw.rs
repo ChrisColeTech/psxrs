@@ -6,7 +6,7 @@ use rspirv::spirv::{Decoration, StorageClass, Word};
 
 use super::{Emitter, backend_error};
 use crate::constants::{DWORD_BYTES, STORAGE_DESCRIPTOR_SET};
-use crate::model::{Error, ValueId, WordPath};
+use crate::model::{Error, FetchedWord, ValueId, WordPath};
 
 impl Emitter<'_> {
     /// One uniform block holding every draw word the program reads, in plan order.
@@ -19,13 +19,14 @@ impl Emitter<'_> {
         // One member per word, four bytes apart: an array of words in a uniform block would
         // have to be sixteen bytes apart.
         let word = self.types.word;
-        let block = self.builder.type_struct(vec![word; plan.words.len()]);
+        let count = plan.words.len() + plan.fetched.len() * FetchedWord::COUNT;
+        let block = self.builder.type_struct(vec![word; count]);
         self.builder.decorate(block, Decoration::Block, []);
-        for planned in &plan.words {
-            let offset = planned.index * DWORD_BYTES as u32;
+        for index in (0..).take(count) {
+            let offset = index * DWORD_BYTES as u32;
             self.builder.member_decorate(
                 block,
-                planned.index,
+                index,
                 Decoration::Offset,
                 [Operand::LiteralBit32(offset)],
             );
@@ -57,14 +58,28 @@ impl Emitter<'_> {
             .words
             .iter()
             .find(|word| &word.location == location);
-        let (Some(planned), Some(variable)) = (planned, self.words) else {
-            return Err(Error::Spirv(format!(
-                "draw word at {location} is not in the plan"
-            )));
-        };
+        let planned = planned
+            .ok_or_else(|| Error::Spirv(format!("draw word at {location} is not in the plan")))?;
+        self.block_word(planned.index)
+    }
+
+    /// Loads one of the words the draw supplies for a formatted load.
+    pub(super) fn fetched_word(&mut self, load: u32, word: FetchedWord) -> Result<Word, Error> {
+        let analysis = self.analysis;
+        let mut fetched = analysis.discovery.resources.fetched.iter();
+        let planned = fetched.find(|planned| planned.load == load);
+        let planned = planned
+            .ok_or_else(|| Error::Spirv(format!("formatted load {load} is not in the plan")))?;
+        self.block_word(planned.first_word + word as u32)
+    }
+
+    fn block_word(&mut self, member: u32) -> Result<Word, Error> {
+        let variable = self
+            .words
+            .ok_or_else(|| Error::Spirv("the word block was not declared".into()))?;
         let word = self.types.word;
         let element = self.builder.type_pointer(None, StorageClass::Uniform, word);
-        let index = self.builder.constant_bit32(word, planned.index);
+        let index = self.builder.constant_bit32(word, member);
         let pointer = self
             .builder
             .access_chain(element, None, variable, [index])

@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use gfx10_support::title::{self, Named};
-use shader::{AgcStage, Error, compile};
+use shader::{AgcStage, BufferShape, Error, compile, fetch_plan};
 
 #[derive(Default)]
 struct Stage {
@@ -42,6 +42,9 @@ fn translate(named: &Named, rejected: &mut Vec<String>) -> Result<(), Error> {
     let count = named.program.user_data_count()?;
     let mut binary = named.program.binary(vec![0; count])?;
     binary.registers.assume_2d_images = true;
+    // `gfx10_fetch_dumps` compiles and validates the other shapes.
+    let float = BufferShape::of([0, 16 << 16, 1, 77 << 12 | 0xfac])?;
+    binary.registers.buffer_shapes = vec![float; fetch_plan(&binary)?.loads()];
     let compiled = compile(&binary)?;
     match support::validate(&compiled.spirv) {
         Some(Ok(())) => {}
@@ -83,8 +86,8 @@ fn coverage_of_the_title() {
         out,
         "W-RDNA coverage. PSXRS_GFX10_TITLE=<title folder> cargo test -p shader --test \
          gfx10_coverage_dumps -- --nocapture\n\
-         Assumed: zero user data, and no T# checked against the shape its instruction \
-         addresses.\n\
+         Assumed: zero user data, no T# checked against the shape its instruction \
+         addresses, and V#s of four 32-bit floats.\n\
          compile and pass spirv-val: {} of {}; rejected modules: {}",
         passed - rejected.len(),
         programs.len(),

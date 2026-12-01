@@ -118,7 +118,11 @@ const SAME: [(Encoding, u16, Class, u16); 21] = [
 ];
 
 /// Operations gfx7 has no rule for. Adding one there would change what its programs give.
-const OWN: [(Encoding, u16); 1] = [(Encoding::Sop2, own2::S_BFE_U32)];
+const OWN: [(Encoding, u16); 3] = [
+    (Encoding::Sop2, own2::S_BFE_U32),
+    (Encoding::Sop2, own2::S_BFE_U64),
+    (Encoding::Sop2, own2::S_LSHL4_ADD_U32),
+];
 
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     let key = (instruction.encoding, instruction.opcode);

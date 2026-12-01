@@ -1,9 +1,11 @@
 //! gfx10 instructions. They have their own records because gfx10 gives numbers and fields
 //! other meanings than gfx7: nothing here is a gfx7 record with new values.
 
+mod buffer_format;
 mod control;
 mod operand;
 
+pub use buffer_format::{BufferFormat, NumberFormat};
 pub use control::{
     BufferControl, Control, Dimension, ExportTarget, ImageControl, SdwaControl, SdwaSelect,
     SdwaUnused,

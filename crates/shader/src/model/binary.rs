@@ -1,4 +1,4 @@
-use super::{FetchAttribute, WordPath};
+use super::{BufferShape, FetchAttribute, WordPath};
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
@@ -44,6 +44,9 @@ pub struct ShaderRegisters {
     pub assume_2d_images: bool,
     /// What the fetch shader a vertex program calls leaves in registers.
     pub fetch: Vec<FetchAttribute>,
+    /// The shape of each formatted load's V# (gfx10), in program order. `FetchPlan` works
+    /// them out for a draw. A load whose shape is missing is refused.
+    pub buffer_shapes: Vec<BufferShape>,
 }
 
 impl ShaderRegisters {
@@ -64,6 +67,7 @@ impl ShaderRegisters {
             tables: Vec::new(),
             assume_2d_images: false,
             fetch: Vec::new(),
+            buffer_shapes: Vec::new(),
         }
     }
 

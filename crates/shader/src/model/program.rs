@@ -1,4 +1,4 @@
-use super::{Error, ValueId, ValueKind, ValueType};
+use super::{Error, FormattedLoad, ValueId, ValueKind, ValueType};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Value {
@@ -85,6 +85,8 @@ pub struct Program {
     pub block: Vec<Operation>,
     /// The loops, each a range of `values` and of `block`; they nest or are disjoint.
     pub loops: Vec<Loop>,
+    /// The formatted loads, in program order.
+    pub formatted: Vec<FormattedLoad>,
 }
 
 impl Program {

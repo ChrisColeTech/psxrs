@@ -29,7 +29,8 @@ const HALF_INFINITE: u32 = 0x7c00;
 const HALF_NOT_A_NUMBER: u32 = 0x7e00;
 
 impl Translator<'_> {
-    fn with(&mut self, op: Op, value: ValueId, constant: u32) -> Result<ValueId, Error> {
+    /// `value op constant`.
+    pub(super) fn with(&mut self, op: Op, value: ValueId, constant: u32) -> Result<ValueId, Error> {
         let constant = self.constant(constant)?;
         self.binary(op, value, constant)
     }

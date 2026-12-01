@@ -39,13 +39,12 @@ fn scalar_load_offsets_are_in_bytes() {
     // s_buffer_load_dword s8, s[0:3], s4: a register of bytes, and no constant.
     agree(&[0xf420_0200, 0x0800_0000, 0x7e00_0208]);
     // ..., 0x6 (not a whole dword), s4 offset:0x8, then null glc; s_load_dwordx4 s[0:3],
-    // s[12:13], -0x8; and s_load_dword s8, s[0:1], s4.
+    // s[12:13], -0x8. A table load at a register's offset is in `gfx10_fetch.rs`.
     for (words, field, part) in [
         ([0xf420_0200, 0xfa00_0006], "operand", "6 bytes"),
         ([0xf420_0200, 0x0800_0008], "operand", "together"),
         ([0xf421_0200, 0xfa00_0000], "buffer flags", "glc"),
         ([0xf408_0006, 0xfa1f_fff8], "operand", "-8 bytes"),
-        ([0xf400_0200, 0x0800_0000], "operand", "register offset"),
     ] {
         let (found, text) = refused(&words);
         assert_eq!(found, field, "{text}");

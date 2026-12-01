@@ -58,18 +58,17 @@ impl Emitter<'_> {
     pub(super) fn declare_resources(&mut self) -> Result<(), Error> {
         let analysis = self.analysis;
         let plan = &analysis.discovery.resources;
-        for buffer in &plan.buffers {
+        let buffers = plan.buffers.iter();
+        let buffers = buffers.map(|buffer| (buffer.value, buffer.descriptor_set, buffer.binding));
+        let fetched = plan.fetched.iter();
+        let fetched = fetched.map(|buffer| (buffer.value, buffer.descriptor_set, buffer.binding));
+        for (value, set, binding) in buffers.chain(fetched) {
             let (block_pointer, _) = self.buffer_types();
             let variable =
                 self.builder
                     .variable(block_pointer, None, StorageClass::StorageBuffer, None);
-            self.bind(
-                variable,
-                buffer.value,
-                buffer.descriptor_set,
-                buffer.binding,
-            );
-            if self.only_read(buffer.value) {
+            self.bind(variable, value, set, binding);
+            if self.only_read(value) {
                 self.builder.decorate(variable, Decoration::NonWritable, []);
             }
         }
