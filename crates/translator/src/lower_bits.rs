@@ -7,6 +7,28 @@ use crate::flags::{AF, CF, OF, SF, ZF};
 use crate::lower::{Lowered, read, write};
 use crate::operand::{effective_address, width};
 
+/// Code that sets the bit's number `n`, and the address of the operand that holds it. A register
+/// index into memory is signed and reaches any bit of the string at `address`; an immediate
+/// stays inside the operand.
+pub fn bit_address(i: &Instruction, address: &str) -> Result<(String, String), TranslateError> {
+    let (w, bit) = (width(i, 0), read(i, 1)?);
+    let number = w - 1;
+    if i.op1_kind() != OpKind::Register {
+        return Ok((
+            format!("uint32_t n=(uint32_t)({bit})&{number};"),
+            address.to_owned(),
+        ));
+    }
+    Ok((
+        format!("int64_t s=(int64_t)lx_sx({bit},{w});uint32_t n=(uint32_t)s&{number};"),
+        format!(
+            "{address}+(uint64_t)((s>>{})*{})",
+            w.trailing_zeros(),
+            w / 8
+        ),
+    ))
+}
+
 pub fn bit(i: &Instruction) -> Result<Lowered, TranslateError> {
     let w = width(i, 0);
     let bit = read(i, 1)?;
@@ -17,17 +39,14 @@ pub fn bit(i: &Instruction) -> Result<Lowered, TranslateError> {
         _ => None,
     };
     let flags = format!("uint64_t q=((a>>n)&1)?LX_CF:0; lx_flags(&F,LX_BIT,{w},a,q,a,{CF});");
-    // A register index into memory is signed and reaches any bit of the string at the address.
-    // An immediate, or a register operand, stays inside the operand.
-    if i.op0_kind() == OpKind::Memory && i.op1_kind() == OpKind::Register {
-        let (bytes, address) = (w / 8, effective_address(i)?);
+    if i.op0_kind() == OpKind::Memory {
+        let bytes = w / 8;
+        let (start, address) = bit_address(i, &effective_address(i)?)?;
         let store = changed.map_or(String::new(), |expression| {
             format!("lx_store(c,at,{bytes},{expression});")
         });
         return Ok(Lowered::Code(format!(
-            "{{ int64_t s=(int64_t)lx_sx({bit},{w}); uint64_t at={address}+(uint64_t)((s>>{})*{bytes}),a=lx_load(c,at,{bytes}); uint32_t n=(uint32_t)s&{}; {store} {flags} }}",
-            w.trailing_zeros(),
-            w - 1
+            "{{ {start} uint64_t at={address},a=lx_load(c,at,{bytes}); {store} {flags} }}"
         )));
     }
     let value = read(i, 0)?;

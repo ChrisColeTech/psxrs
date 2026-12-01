@@ -6,7 +6,8 @@
 //! the host and as lifted C from one state. The default run only builds some cases; with
 //! `PSXRS_LIFT_PROBE` they are compiled with the production flags, run (`harness.rs`) and
 //! reported in `target/form-compare/results.tsv`. `PSXRS_FORM_FILTER=<text>` keeps the matching
-//! forms and `PSXRS_FORM_ROUNDS=<n>` sets the inputs a case gets.
+//! forms, `PSXRS_FORM_ROUNDS=<n>` sets the inputs a case gets, and `PSXRS_EVIDENCE=<label>` also
+//! writes the forms that differ or are not compared to the evidence folder.
 
 mod cases;
 mod harness;
@@ -68,6 +69,8 @@ fn the_forms_match_the_host() {
         }
     }
     let mut text = String::from("form\ttotal\tneptunia\tburst\tgta6\tcases\twrong\tmxcsr\tnote\n");
+    // For the evidence: the forms that differ and the forms not compared.
+    let mut kept = text.clone();
     let (mut sites, mut compared, mut wrong) = ([0; 3], [0; 3], 0);
     for (index, form) in forms.iter().enumerate() {
         let (cases, bad, status, note) = results.remove(&index).unwrap_or_default();
@@ -76,13 +79,21 @@ fn the_forms_match_the_host() {
         let (name, total) = (&form.name, form.total);
         let row = format!("{name}\t{total}\t{a}\t{b}\t{c}\t{cases}\t{bad}\t{status}\t{note}");
         writeln!(text, "{row}").unwrap();
+        if bad > 0 || cases == 0 {
+            writeln!(kept, "{row}").unwrap();
+        }
         wrong += u32::from(bad > 0);
         for title in 0..3 {
             sites[title] += form.sites[title];
             compared[title] += if cases > 0 { form.sites[title] } else { 0 };
         }
     }
-    std::fs::write(folder.join("results.tsv"), text).unwrap();
+    std::fs::write(folder.join("results.tsv"), &text).unwrap();
+    if let Ok(label) = std::env::var("PSXRS_EVIDENCE") {
+        let evidence = folder.join("../../docs/waves/evidence");
+        let name = format!("lift3-compare-{label}-20261201.tsv");
+        std::fs::write(evidence.join(name), kept).unwrap();
+    }
     let forms = forms.len();
     let summary = format!(
         "forms={forms} compared={} cases={} wrong={wrong} sites={sites:?} compared-sites={compared:?}",

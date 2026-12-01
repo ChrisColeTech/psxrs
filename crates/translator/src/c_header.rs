@@ -122,6 +122,32 @@ static inline uint64_t lx_load(Cpu *c, uint64_t a, uint32_t n) {
 static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
   if (lx_range(c,a,n)) memcpy((void*)(uintptr_t)(c->memory_base+a),&v,n);
 }
+/* Stores `value` if memory still holds `*seen`, in one atomic step; if not, reads what it holds
+   into `*seen` and returns 0. A bad address has stopped the run, so the caller's loop must end. */
+static inline int lx_cas(Cpu *c,uint64_t a,uint32_t n,uint64_t *seen,uint64_t value) {
+  if (!lx_range(c,a,n)) return 1;
+  void *p=(void*)(uintptr_t)(c->memory_base+a); int same;
+#define LX_CAS(T) {T e=(T)*seen;same=__atomic_compare_exchange_n((T*)p,&e,(T)value,0, \
+    __ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST);*seen=e;}
+  if (n==1) LX_CAS(uint8_t) else if (n==2) LX_CAS(uint16_t)
+  else if (n==4) LX_CAS(uint32_t) else LX_CAS(uint64_t)
+#undef LX_CAS
+  return same;
+}
+static inline int lx_cas16(Cpu *c,uint64_t a,uint64_t *low,uint64_t *high,uint64_t new_low,
+                           uint64_t new_high) {
+  if (!lx_range(c,a,16)) return 0;
+#if defined(LX_NATIVE_X86)
+  uint8_t same; __asm__ volatile("lock cmpxchg16b %1\n\tsete %0"
+    :"=q"(same),"+m"(*(unsigned __int128*)(uintptr_t)(c->memory_base+a)),"+a"(*low),"+d"(*high)
+    :"b"(new_low),"c"(new_high):"cc","memory");
+  return same;
+#else
+  uint64_t l=lx_load(c,a,8), h=lx_load(c,a+8,8); int same=l==*low&&h==*high;
+  if (same) { lx_store(c,a,8,new_low); lx_store(c,a+8,8,new_high); } else { *low=l; *high=h; }
+  return same;
+#endif
+}
 /* A host import returns like a guest function: pop the return address its caller pushed. */
 static inline void lx_import_return(Cpu *c) {
   uint64_t rsp=c->gpr[4]; c->rip=lx_load(c,rsp,8); c->gpr[4]=rsp+8;

@@ -1,0 +1,548 @@
+form	total	neptunia	burst	gta6	cases	wrong	mxcsr	note
+Call_rel32_64	1521985	186447	66271	1269267	0	0	0	control flow or a trap
+Je_rel8_64	1180452	77015	30650	1072787	0	0	0	control flow or a trap
+Jne_rel8_64	825800	53787	19962	752051	0	0	0	control flow or a trap
+Je_rel32_64	822471	26169	11435	784867	0	0	0	control flow or a trap
+Jmp_rel32_64	731469	25737	15665	690067	0	0	0	control flow or a trap
+Jne_rel32_64	523691	11616	7119	504956	0	0	0	control flow or a trap
+Jmp_rel8_64	444728	33348	18037	393343	0	0	0	control flow or a trap
+Retnq	357504	34813	20797	301894	0	0	0	control flow or a trap
+Call_rm64 m	173124	20670	16168	136286	0	0	0	control flow or a trap
+Shl_rm32_imm8	157180	3234	3214	150732	31	8	0	Shl_rm32_imm8 [plain] imm=0: 490 inputs, r3 lifted=d53329ff073eeaa7 host=73eeaa7 rax=8 rcx=21 rbx=d53329ff073eeaa7 mxcsr=1f80
+Shr_rm32_imm8	155615	2009	1997	151609	32	8	0	Shr_rm32_imm8 [plain] imm=0: 507 inputs, r3 lifted=15140bf307ba8433 host=7ba8433 rax=80 rcx=0 rbx=15140bf307ba8433 mxcsr=5f80
+VEX_Vucomiss_xmm_xmmm32	93804	3377	2079	88348	3	3	3	VEX_Vucomiss_xmm_xmmm32 [plain] imm=0: 857 inputs, flags0 lifted=c90 host=400 rax=ffffffffffffffef rcx=7a55279d0251a4d3 rbx=ae606682724aafe5 mxcsr=1f80
+Jb_rel8_64	78803	17777	4387	56639	0	0	0	control flow or a trap
+VEX_Vfmadd213ps_xmm_xmm_xmmm128	74216	0	0	74216	5	3	0	VEX_Vfmadd213ps_xmm_xmm_xmmm128 [plain] imm=0: 78 inputs, ymm301 lifted=7ff80000 host=fff00000 rax=7231b33a496a6cb6 rcx=ea1ee4cb83499884 rbx=8000000000000000 mxcsr=1f80
+Ud2	72527	10455	514	61558	0	0	0	control flow or a trap
+Jae_rel8_64	68386	5790	7257	55339	0	0	0	control flow or a trap
+VEX_Vfmadd231ps_xmm_xmm_xmmm128	68062	0	0	68062	5	1	0	VEX_Vfmadd231ps_xmm_xmm_xmmm128 [a=c] imm=0: 85 inputs, ymm302 lifted=fffbff80 host=ffff9977 rax=1f rcx=94a0f4259babe059 rbx=100000000 mxcsr=9fc0
+Ja_rel8_64	59418	4667	3271	51480	0	0	0	control flow or a trap
+VEX_Bextr_r32_rm32_r32	55432	902	590	53940	5	5	0	VEX_Bextr_r32_rm32_r32 [plain] imm=0: 758 inputs, flags0 lifted=41 host=40 rax=0 rcx=1f rbx=0 mxcsr=7f80
+Ja_rel32_64	53125	2563	1590	48972	0	0	0	control flow or a trap
+VEX_Vmulss_xmm_xmm_xmmm32 m	48303	4743	2746	40814	6	6	0	VEX_Vmulss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=ffffffffffffffba rcx=1 rbx=ffffffffffffff80 mxcsr=7f80
+Jae_rel32_64	47844	2758	785	44301	0	0	0	control flow or a trap
+Jbe_rel8_64	47261	5426	2132	39703	0	0	0	control flow or a trap
+Jb_rel32_64	44507	1921	1087	41499	0	0	0	control flow or a trap
+VEX_Vucomiss_xmm_xmmm32 m	39399	1451	2033	35915	5	5	5	VEX_Vucomiss_xmm_xmmm32 m [plain] imm=0: 871 inputs, flags0 lifted=455 host=445 rax=28 rcx=ffffffffffffffb6 rbx=ffffffffffffffff mxcsr=5f80
+Jbe_rel32_64	37312	1642	765	34905	0	0	0	control flow or a trap
+Call_rm64	35359	642	893	33824	0	0	0	control flow or a trap
+Jo_rel8_64	34160	2147	7426	24587	0	0	0	control flow or a trap
+VEX_Vfmsub213ps_xmm_xmm_xmmm128	33537	0	0	33537	5	3	0	VEX_Vfmsub213ps_xmm_xmm_xmmm128 [plain] imm=0: 79 inputs, ymm302 lifted=7fffffff host=ffffffff rax=20 rcx=7fffffffffffffff rbx=80000000 mxcsr=5f80
+Jle_rel8_64	31122	3388	3248	24486	0	0	0	control flow or a trap
+VEX_Vfmadd132ps_xmm_xmm_xmmm128	29936	0	0	29936	5	1	0	VEX_Vfmadd132ps_xmm_xmm_xmmm128 [b=c] imm=0: 70 inputs, ymm300 lifted=ffff8000 host=7fffffff rax=7fff rcx=40 rbx=40 mxcsr=ffc0
+Jg_rel8_64	28589	1176	1258	26155	0	0	0	control flow or a trap
+VEX_Andn_r32_r32_rm32 m	26254	36	27	26191	6	6	0	VEX_Andn_r32_r32_rm32 m [plain] imm=0: 730 inputs, flags0 lifted=401 host=400 rax=2004 rcx=1 rbx=f mxcsr=3f80
+Js_rel32_64	25470	1403	1091	22976	0	0	0	control flow or a trap
+VEX_Vaddss_xmm_xmm_xmmm32 m	25366	2606	2029	20731	6	6	0	VEX_Vaddss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=2 rcx=ffffffffffff8000 rbx=a24a0a1aee5dd10d mxcsr=3f80
+Int_imm8	24958	174	167	24617	0	0	0	control flow or a trap
+Js_rel8_64	24288	2972	2564	18752	0	0	0	control flow or a trap
+Jle_rel32_64	24012	1870	1717	20425	0	0	0	control flow or a trap
+VEX_Vfmadd132ps_xmm_xmm_xmmm128 m	22829	0	0	22829	6	2	0	VEX_Vfmadd132ps_xmm_xmm_xmmm128 m [a=b] imm=0: 85 inputs, ymm303 lifted=ffc400ff host=ffff0001 rax=3f rcx=3b rbx=ffffffffffffffc0 mxcsr=1f80
+VEX_Vfnmadd213ps_xmm_xmm_xmmm128	19353	0	0	19353	5	3	0	VEX_Vfnmadd213ps_xmm_xmm_xmmm128 [plain] imm=0: 78 inputs, ymm300 lifted=ffdb13eb host=ffc0001f rax=7f rcx=79b6daf40bfacc55 rbx=100 mxcsr=5f80
+Tzcnt_r32_rm32	19203	8	5	19190	3	3	0	Tzcnt_r32_rm32 [plain] imm=0: 525 inputs, flags0 lifted=0 host=40 rax=f7b66b66e5f8bff2 rcx=ffffffffffffffb9 rbx=ffffffffffffffd5 mxcsr=7f80
+Jl_rel8_64	19082	1422	2705	14955	0	0	0	control flow or a trap
+VEX_Vshufpd_xmm_xmm_xmmm128_imm8	16273	0	25	16248	30	27	0	VEX_Vshufpd_xmm_xmm_xmmm128_imm8 [plain] imm=0: 998 inputs, ymm300 lifted=ffc00001 host=ff800000 rax=ffffffffffffffd0 rcx=41 rbx=80 mxcsr=1f80
+VEX_Vpextrb_r32m8_xmm_imm8	15293	82	110	15101	33	6	0	VEX_Vpextrb_r32m8_xmm_imm8 [plain] imm=16: 919 inputs, r3 lifted=0 host=e8 rax=76e00014624b8387 rcx=100 rbx=ffffffffffffff80 mxcsr=7f80
+VEX_Vfnmadd231ps_xmm_xmm_xmmm128	15044	0	0	15044	5	1	0	VEX_Vfnmadd231ps_xmm_xmm_xmmm128 [a=c] imm=0: 80 inputs, ymm303 lifted=ffffffbe host=fff80000 rax=8000000000000000 rcx=1 rbx=ffffffffffffffd9 mxcsr=1f80
+Jmp_rm64	14971	1351	1455	12165	0	0	0	control flow or a trap
+Sar_rm64_imm8	14883	4658	611	9614	31	28	0	Sar_rm64_imm8 [plain] imm=1: 353 inputs, r3 lifted=5c2dbad9316e84c7 host=dc2dbad9316e84c7 rax=15 rcx=93a8cfdc5e0a319d rbx=b85b75b262dd098f mxcsr=3f80
+Jge_rel8_64	14571	1061	647	12863	0	0	0	control flow or a trap
+VEX_Vfmadd231ps_xmm_xmm_xmmm128 m	14011	0	0	14011	6	2	0	VEX_Vfmadd231ps_xmm_xmm_xmmm128 m [a=b] imm=0: 102 inputs, ymm302 lifted=ffffffff host=fffffffe rax=ff rcx=a0ef0454905782c6 rbx=a4e1ec9fc6e8f844 mxcsr=1f80
+VEX_Vtestps_xmm_xmmm128	13094	0	0	13094	3	3	0	VEX_Vtestps_xmm_xmmm128 [plain] imm=0: 716 inputs, flags0 lifted=400 host=401 rax=577af61539bf8308 rcx=e62f99a149dbdff2 rbx=45 mxcsr=7f80
+Sar_rm32_imm8	12398	687	1095	10616	31	8	0	Sar_rm32_imm8 [plain] imm=0: 511 inputs, r3 lifted=f861235ae5a41e4 host=ae5a41e4 rax=28de944141da3877 rcx=d90005557594ee4 rbx=f861235ae5a41e4 mxcsr=7f80
+VEX_Vfmadd213ss_xmm_xmm_xmmm32 m	12334	0	0	12334	6	6	0	VEX_Vfmadd213ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=7f7b06e9bf32a0c9 rcx=41 rbx=80 mxcsr=5f80
+Jg_rel32_64	12159	417	386	11356	0	0	0	control flow or a trap
+VEX_Vextracti128_xmmm128_ymm_imm8	11229	0	0	11229	24	24	0	VEX_Vextracti128_xmmm128_ymm_imm8 [plain] imm=0: 1000 inputs, ymm304 lifted=10 host=0 rax=0 rcx=ffffffffffffff80 rbx=ffffffffffffffc6 mxcsr=1f80
+VEX_Vsubss_xmm_xmm_xmmm32 m	10699	672	246	9781	6	6	0	VEX_Vsubss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=ff rcx=3d67266e63fb011d rbx=ffffffffffffffd8 mxcsr=7f80
+VEX_Vfmadd213ss_xmm_xmm_xmmm32	10640	0	0	10640	5	3	0	VEX_Vfmadd213ss_xmm_xmm_xmmm32 [plain] imm=0: 18 inputs, ymm300 lifted=ffe90007 host=ffffffff rax=ffffffffffff8000 rcx=4 rbx=a3d2cc5e5cd18e95 mxcsr=1f80
+Jl_rel32_64	10348	692	1023	8633	0	0	0	control flow or a trap
+Jge_rel32_64	10058	640	254	9164	0	0	0	control flow or a trap
+VEX_Vroundps_xmm_xmmm128_imm8	8426	4	344	8078	26	26	17	VEX_Vroundps_xmm_xmmm128_imm8 [plain] imm=0: 53 inputs, ymm302 lifted=7f800001 host=7fc00001 rax=ab5846efb16e0e92 rcx=26ba162e7a39d3a3 rbx=1f mxcsr=1f80
+VEX_Vfnmadd132ps_xmm_xmm_xmmm128	8237	0	0	8237	5	1	0	VEX_Vfnmadd132ps_xmm_xmm_xmmm128 [b=c] imm=0: 95 inputs, ymm301 lifted=ffe00000 host=ffca0011 rax=ffffffffffffffe3 rcx=8000000000000000 rbx=20 mxcsr=5f80
+Jno_rel8_64	7495	111	23	7361	0	0	0	control flow or a trap
+Shr_rm8_imm8	7263	187	188	6888	36	3	0	Shr_rm8_imm8 [plain] imm=32: 993 inputs, r3 lifted=7fffffffffffff00 host=7fffffffffffffff rax=a4fc0a600ff701ac rcx=f9ac90f09e6d4966 rbx=7fffffffffffffff mxcsr=5f80
+Jno_rel32_64	7044	0	0	7044	0	0	0	control flow or a trap
+Neg_rm32	6653	523	580	5550	2	2	0	Neg_rm32 [plain] imm=0: 508 inputs, flags0 lifted=401 host=411 rax=ffffffffffffffef rcx=7 rbx=18d68779edf1b9b4 mxcsr=1f80
+Adc_rm32_imm8	6321	37	36	6248	9	8	0	Adc_rm32_imm8 [plain] imm=1: 4 inputs, flags0 lifted=54 host=55 rax=ffffffffffffffe0 rcx=cb75ca4101a7eca8 rbx=fffffffffffffffe mxcsr=9fc0
+Jns_rel8_64	6231	1236	829	4166	0	0	0	control flow or a trap
+VEX_Vfmadd213ps_xmm_xmm_xmmm128 m	6060	0	0	6060	6	4	0	VEX_Vfmadd213ps_xmm_xmm_xmmm128 m [plain] imm=0: 82 inputs, ymm301 lifted=ffefffff host=7ff80000 rax=8 rcx=a76d9fb29a22dac rbx=7 mxcsr=9fc0
+Jmp_rm64 m	5977	1875	1195	2907	0	0	0	control flow or a trap
+VEX_Vrsqrtss_xmm_xmm_xmmm32	5767	0	36	5731	5	4	1	VEX_Vrsqrtss_xmm_xmm_xmmm32 [plain] imm=0: 1000 inputs, ymm301 lifted=1007f host=87dd9688 rax=fffffffffffffffe rcx=80 rbx=33 mxcsr=1f80
+VEX_Vfmadd132ss_xmm_xmm_xmmm32	5675	0	0	5675	5	1	0	VEX_Vfmadd132ss_xmm_xmm_xmmm32 [b=c] imm=0: 20 inputs, ymm300 lifted=7fffffff host=7fff000f rax=a2b4df395882cd95 rcx=58420062cbfc2d4 rbx=ffffffffffffffff mxcsr=7f80
+Cmovge_r32_rm32	5365	185	126	5054	3	2	0	Cmovge_r32_rm32 [plain] imm=0: 233 inputs, r3 lifted=7192ee9a host=3f rax=1 rcx=1 rbx=c210cf7d7192ee9a mxcsr=1f80
+Sbb_rm32_r32	5356	210	161	4985	3	3	0	Sbb_rm32_r32 [plain] imm=0: 5 inputs, flags0 lifted=494 host=495 rax=21 rcx=ffff rbx=ffffffffffffff80 mxcsr=1f80
+Outsb_DX_m8	5133	4329	804	0	0	0	0	system instruction
+Jnp_rel8_64	4835	425	121	4289	0	0	0	control flow or a trap
+VEX_Vcmpss_xmm_xmm_xmmm32_imm8 m	4635	50	38	4547	47	47	0	VEX_Vcmpss_xmm_xmm_xmmm32_imm8 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=d491066c09a7e530 rcx=ffffffff80000000 rbx=bd506486b6f6ba29 mxcsr=1f80
+VEX_Andn_r32_r32_rm32	4597	295	239	4063	5	5	0	VEX_Andn_r32_r32_rm32 [plain] imm=0: 773 inputs, flags0 lifted=c41 host=440 rax=6be8833b29848564 rcx=907165078d3fc244 rbx=153d7f489e86bdc7 mxcsr=5f80
+Neg_rm64	4459	562	207	3690	2	2	0	Neg_rm64 [plain] imm=0: 459 inputs, flags0 lifted=85 host=95 rax=ffffffffffffffee rcx=7f rbx=7f mxcsr=1f80
+Jp_rel32_64	4375	146	24	4205	0	0	0	control flow or a trap
+VEX_Vfnmsub213ps_xmm_xmm_xmmm128	4360	0	0	4360	5	3	0	VEX_Vfnmsub213ps_xmm_xmm_xmmm128 [plain] imm=0: 82 inputs, ymm302 lifted=ffffffff host=fffff6fd rax=ffffffffffffffe0 rcx=3f rbx=a2ba4fd1ba701b4a mxcsr=3f80
+Cmovl_r32_rm32	4353	287	284	3782	3	2	0	Cmovl_r32_rm32 [plain] imm=0: 259 inputs, r3 lifted=2 host=4f rax=0 rcx=758df7987a6b4d29 rbx=4f mxcsr=1f80
+Jns_rel32_64	4282	243	223	3816	0	0	0	control flow or a trap
+Jnp_rel32_64	4082	189	77	3816	0	0	0	control flow or a trap
+Setl_rm8	4018	112	120	3786	3	3	0	Setl_rm8 [plain] imm=0: 254 inputs, r3 lifted=7fffffffffffff01 host=7fffffffffffff00 rax=1f rcx=4a rbx=7fffffffffffffff mxcsr=9fc0
+VEX_Vfmadd231ss_xmm_xmm_xmmm32	3939	0	0	3939	5	1	0	VEX_Vfmadd231ss_xmm_xmm_xmmm32 [a=c] imm=0: 21 inputs, ymm300 lifted=fffffff7 host=fffffffe rax=ffffffffffffff80 rcx=993a7ebef4b23256 rbx=8dce61e528bda9de mxcsr=3f80
+VEX_Vfmsub132ps_xmm_xmm_xmmm128	3882	0	0	3882	5	1	0	VEX_Vfmsub132ps_xmm_xmm_xmmm128 [b=c] imm=0: 74 inputs, ymm303 lifted=fff00000 host=ffffffff rax=fd3c95a05672b831 rcx=ff rbx=7 mxcsr=9fc0
+VEX_Vfmsub231ps_xmm_xmm_xmmm128	3874	0	0	3874	5	1	0	VEX_Vfmsub231ps_xmm_xmm_xmmm128 [a=c] imm=0: 91 inputs, ymm301 lifted=ffff004c host=ffff0000 rax=808 rcx=f rbx=d mxcsr=1f80
+Adc_rm64_imm8	3733	10	7	3716	9	8	0	Adc_rm64_imm8 [plain] imm=1: 4 inputs, flags0 lifted=454 host=455 rax=8000 rcx=80000000 rbx=fffffffffffffffe mxcsr=1f80
+VEX_Vfmadd132ss_xmm_xmm_xmmm32 m	3705	0	0	3705	6	6	0	VEX_Vfmadd132ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=ffffffffffffffcd rcx=fb280f687e24bf23 rbx=f83f823f01997a8c mxcsr=7f80
+VEX_Vmaxss_xmm_xmm_xmmm32 m	3669	164	124	3381	6	6	0	VEX_Vmaxss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=80 rcx=3d rbx=7 mxcsr=1f80
+VEX_Vpextrd_rm32_xmm_imm8	3636	103	61	3472	24	5	0	VEX_Vpextrd_rm32_xmm_imm8 [plain] imm=15: 983 inputs, r3 lifted=2130000 host=4f000000 rax=d rcx=ffffffffffffffe9 rbx=ffffffffffff8000 mxcsr=5f80
+Outsd_DX_m32	3582	2846	732	4	0	0	0	system instruction
+Jp_rel8_64	3533	457	169	2907	0	0	0	control flow or a trap
+VEX_Bextr_r32_rm32_r32 m	3424	279	167	2978	7	7	0	VEX_Bextr_r32_rm32_r32 m [plain] imm=0: 788 inputs, flags0 lifted=41 host=40 rax=20 rcx=ffffffffffffffe7 rbx=6e446d174a0c111f mxcsr=1f80
+VEX_Vminss_xmm_xmm_xmmm32 m	3107	165	111	2831	6	6	0	VEX_Vminss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=fffffffffffffff6 rcx=20 rbx=1f mxcsr=5f80
+VEX_Vpinsrw_xmm_xmm_r32m16_imm8 m	2872	0	66	2806	37	7	0	VEX_Vpinsrw_xmm_xmm_r32m16_imm8 m [plain] imm=8: 979 inputs, ymm300 lifted=7f800001 host=7f803300 rax=2 rcx=d970178c377d0a54 rbx=34f72e391d22bba9 mxcsr=7f80
+VEX_Vfnmsub231ps_xmm_xmm_xmmm128	2869	0	0	2869	5	1	0	VEX_Vfnmsub231ps_xmm_xmm_xmmm128 [a=c] imm=0: 80 inputs, ymm301 lifted=ffff2a40 host=ffffffc2 rax=ffffffffffffffed rcx=c44830ebd30c1471 rbx=f mxcsr=3f80
+VEX_Vdivss_xmm_xmm_xmmm32 m	2867	525	237	2105	6	6	0	VEX_Vdivss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=bb32ab9b2955ec9 rcx=ffffffffffffffe8 rbx=c5cd026298547cc mxcsr=7f80
+VEX_Vextractps_rm32_xmm_imm8 m	2698	205	387	2106	33	5	0	VEX_Vextractps_rm32_xmm_imm8 m [plain] imm=15: 968 inputs, memory at -4 lifted=6c4a7948 host=0 rax=ffffffff80000000 rcx=47 rbx=ff mxcsr=7f80
+VEX_Vroundss_xmm_xmm_xmmm32_imm8	2683	52	14	2617	33	33	3	VEX_Vroundss_xmm_xmm_xmmm32_imm8 [plain] imm=0: 1000 inputs, ymm301 lifted=380fffff host=fba11a7c rax=7f rcx=8b5437c42bd9c733 rbx=ffffffffffffffd5 mxcsr=1f80
+VEX_Vfmadd231ss_xmm_xmm_xmmm32 m	2659	0	0	2659	6	6	0	VEX_Vfmadd231ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=3d rcx=2e rbx=10 mxcsr=7f80
+Cmovl_r64_rm64	2496	39	48	2409	3	2	0	Cmovl_r64_rm64 [plain] imm=0: 265 inputs, r3 lifted=ffffffff80000000 host=20 rax=9079ac4326830a3b rcx=a4a9684e332d92ea rbx=20 mxcsr=7f80
+VEX_Vmulsd_xmm_xmm_xmmm64 m	2465	537	475	1453	6	6	0	VEX_Vmulsd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=ffffffffffffffef rcx=ffffffffffffffee rbx=7f mxcsr=5f80
+VEX_Vinserti128_ymm_ymm_xmmm128_imm8	2425	0	0	2425	30	27	0	VEX_Vinserti128_ymm_ymm_xmmm128_imm8 [plain] imm=0: 1000 inputs, ymm304 lifted=917bde01 host=40490fdb rax=8 rcx=563fcdc6d3a6dd9e rbx=80000000 mxcsr=3f80
+Setge_rm8	2413	38	19	2356	3	3	0	Setge_rm8 [plain] imm=0: 236 inputs, r3 lifted=0 host=1 rax=7 rcx=ffffffffffffffc7 rbx=1 mxcsr=1f80
+VEX_Vinsertf128_ymm_ymm_xmmm128_imm8	2370	1000	416	954	30	27	0	VEX_Vinsertf128_ymm_ymm_xmmm128_imm8 [plain] imm=0: 1000 inputs, ymm304 lifted=ffffffff host=0 rax=8000 rcx=2004 rbx=f mxcsr=7f80
+Insd_m32_DX	2297	2001	294	2	0	0	0	system instruction
+Insb_m8_DX	2283	1888	392	3	0	0	0	system instruction
+Clzeroq	2278	0	0	2278	0	0	0	AMD only, this CPU cannot run it
+VEX_Vcvtps2ph_xmmm64_xmm_imm8	2246	0	0	2246	25	25	0	VEX_Vcvtps2ph_xmmm64_xmm_imm8 [plain] imm=0: 1000 inputs, ymm303 lifted=41e00000 host=0 rax=7ab4c2f9ce202056 rcx=85f381bd2fc2357d rbx=7f mxcsr=1f80
+Push_rm64 m	2218	405	259	1554	4	1	0	Push_rm64 m [base=rsp] imm=0: 1000 inputs, memory at -16 lifted=ffff0002 host=5d56ffd0 rax=f7d511778045660a rcx=a6c7b5d58bfadd9a rbx=45 mxcsr=1f80
+Sbb_r64_rm64 m	2206	2	2	2202	5	4	0	Sbb_r64_rm64 m [plain] imm=0: 1 inputs, flags0 lifted=494 host=495 rax=40 rcx=ff rbx=40 mxcsr=1f80
+VEX_Vfnmsub132ps_xmm_xmm_xmmm128 m	2198	0	0	2198	6	2	0	VEX_Vfnmsub132ps_xmm_xmm_xmmm128 m [a=b] imm=0: 108 inputs, ymm300 lifted=ffffffba host=fffffff5 rax=2004ffffffba rcx=41 rbx=40 mxcsr=5f80
+Jo_rel32_64	2189	0	0	2189	0	0	0	control flow or a trap
+VEX_Vfmadd213ps_ymm_ymm_ymmm256 m	2141	0	0	2141	6	4	0	VEX_Vfmadd213ps_ymm_ymm_ymmm256 m [plain] imm=0: 151 inputs, ymm300 lifted=fff48000 host=fffffffe rax=0 rcx=ffff rbx=ffffffff80000000 mxcsr=1f80
+VEX_Vextractf128_xmmm128_ymm_imm8	2079	547	244	1288	24	24	0	VEX_Vextractf128_xmmm128_ymm_imm8 [plain] imm=0: 1000 inputs, ymm304 lifted=200000 host=0 rax=fffffffffffffffa rcx=20 rbx=7fff mxcsr=7f80
+VEX_Vaddsd_xmm_xmm_xmmm64 m	2067	740	719	608	6	6	0	VEX_Vaddsd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=ffffffff80000000 rcx=ffffffffffffffb9 rbx=8000000000000000 mxcsr=5f80
+VEX_Vmovddup_xmm_xmmm64 m	2058	30	116	1912	5	5	0	VEX_Vmovddup_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=dee772944279c9de rcx=46 rbx=3f mxcsr=3f80
+Sar_rm64_1	2021	211	115	1695	2	2	0	Sar_rm64_1 [plain] imm=0: 328 inputs, r3 lifted=4804f788f69c92b9 host=c804f788f69c92b9 rax=2 rcx=ffffffffffffffe9 rbx=9009ef11ed392573 mxcsr=3f80
+VEX_Bextr_r64_rm64_r64	2018	89	54	1875	5	5	0	VEX_Bextr_r64_rm64_r64 [plain] imm=0: 720 inputs, flags0 lifted=41 host=40 rax=8 rcx=40 rbx=ffff mxcsr=1f80
+VEX_Andn_r64_r64_rm64	1954	19	29	1906	5	5	0	VEX_Andn_r64_r64_rm64 [plain] imm=0: 741 inputs, flags0 lifted=880 host=80 rax=ffffffffffffffc4 rcx=442f4ddc9b70d57a rbx=7fffffffffffffff mxcsr=1f80
+Ror_rm32_imm8	1930	4	3	1923	26	5	0	Ror_rm32_imm8 [plain] imm=0: 481 inputs, r3 lifted=eaf42ba45a913333 host=5a913333 rax=faba52bb9cb8e9be rcx=ffffffffffffffd2 rbx=eaf42ba45a913333 mxcsr=1f80
+VEX_Vpinsrd_xmm_xmm_rm32_imm8	1924	92	22	1810	30	5	0	VEX_Vpinsrd_xmm_xmm_rm32_imm8 [plain] imm=15: 996 inputs, ymm303 lifted=fcb025c5 host=7 rax=47 rcx=fffffffffffffffc rbx=21 mxcsr=1f80
+Sbb_rm32_imm8	1898	100	54	1744	9	8	0	Sbb_rm32_imm8 [plain] imm=1: 5 inputs, flags0 lifted=94 host=95 rax=100000000 rcx=0 rbx=1 mxcsr=1f80
+Shl_rm8_imm8	1891	47	40	1804	28	11	0	Shl_rm8_imm8 [plain] imm=9: 895 inputs, flags0 lifted=4c0 host=444 rax=ae0329f88af0dd45 rcx=92af05bfccc64be4 rbx=43 mxcsr=1f80
+Cmovg_r32_rm32	1859	363	296	1200	3	2	0	Cmovg_r32_rm32 [plain] imm=0: 131 inputs, r3 lifted=ffffffff host=ffff rax=ffffffffffffffde rcx=20 rbx=ffffffffffffffff mxcsr=1f80
+Shl_rm32_CL	1824	910	845	69	2	2	0	Shl_rm32_CL [plain] imm=0: 421 inputs, r3 lifted=0 host=1400 rax=7ee2e6e4b860e54d rcx=6987cbde21a7dba8 rbx=14 mxcsr=1f80
+Setg_rm8	1807	335	282	1190	3	3	0	Setg_rm8 [plain] imm=0: 137 inputs, r3 lifted=0 host=1 rax=100 rcx=9a83946175237025 rbx=1 mxcsr=9fc0
+VEX_Vucomisd_xmm_xmmm64	1698	206	186	1306	3	3	3	VEX_Vucomisd_xmm_xmmm64 [plain] imm=0: 868 inputs, flags0 lifted=480 host=400 rax=8000 rcx=c6beddfc27a8cb4 rbx=f mxcsr=5f80
+Cmovge_r64_rm64	1687	14	12	1661	3	2	0	Cmovge_r64_rm64 [plain] imm=0: 242 inputs, r3 lifted=3f host=c1984a3fe1b44454 rax=21 rcx=64f2cd13261b603e rbx=3f mxcsr=1f80
+VEX_Vpextrw_r32_xmm_imm8	1622	6	14	1602	28	7	0	VEX_Vpextrw_r32_xmm_imm8 [plain] imm=8: 951 inputs, r3 lifted=f host=ff74 rax=ffff rcx=264dd13882216b86 rbx=39 mxcsr=3f80
+VEX_Vpinsrd_xmm_xmm_rm32_imm8 m	1503	16	5	1482	33	5	0	VEX_Vpinsrd_xmm_xmm_rm32_imm8 m [plain] imm=15: 963 inputs, ymm303 lifted=260015 host=263c0100 rax=ffffffffffffffff rcx=8000000000000000 rbx=49 mxcsr=3f80
+Fxch_st0_sti	1491	476	496	519	2	2	0	Fxch_st0_sti [plain] imm=0: 1000 inputs, x87 register4 lifted=c000000000000000 host=cddb7ebd97f12aab rax=808 rcx=573022fe5ad7c4cc rbx=12 mxcsr=1f80
+VEX_Vpinsrb_xmm_xmm_r32m8_imm8 m	1449	84	139	1226	42	6	0	VEX_Vpinsrb_xmm_xmm_r32m8_imm8 m [plain] imm=16: 940 inputs, ymm300 lifted=80 host=7f rax=84d6c594af0b7729 rcx=7ef4f4a3922b4d50 rbx=5b178641e32a757b mxcsr=5f80
+Rol_rm32_CL	1431	26	58	1347	2	2	0	Rol_rm32_CL [plain] imm=0: 116 inputs, r3 lifted=b457b70ebf2e8637 host=bf2e8637 rax=ffffffffffffffed rcx=40 rbx=b457b70ebf2e8637 mxcsr=1f80
+Jrcxz_rel8_64	1251	562	676	13	0	0	0	control flow or a trap
+VEX_Vpextrw_r32m16_xmm_imm8 m	1250	0	0	1250	36	7	0	VEX_Vpextrw_r32m16_xmm_imm8 m [plain] imm=8: 950 inputs, memory at -4 lifted=0 host=7afe0000 rax=7fffffffffffffff rcx=21 rbx=fffffffffffffffe mxcsr=1f80
+VEX_Vcvtsd2ss_xmm_xmm_xmmm64	1238	191	53	994	5	1	1	VEX_Vcvtsd2ss_xmm_xmm_xmmm64 [a=c] imm=0: 758 inputs, ymm300 lifted=cf000001 host=0 rax=3f rcx=ffffffffffff8000 rbx=ff mxcsr=3f80
+VEX_Vtestpd_xmm_xmmm128	1230	0	0	1230	3	3	0	VEX_Vtestpd_xmm_xmmm128 [plain] imm=0: 925 inputs, flags0 lifted=0 host=40 rax=ffff rcx=80000000 rbx=12 mxcsr=1f80
+Cmovle_r32_rm32	1209	305	269	635	3	2	0	Cmovle_r32_rm32 [plain] imm=0: 103 inputs, r3 lifted=ff host=ffffffc2 rax=2 rcx=2d1018b763586351 rbx=ffffffffffffffc2 mxcsr=1f80
+Setle_rm8	1177	60	86	1031	3	3	0	Setle_rm8 [plain] imm=0: 127 inputs, r3 lifted=1 host=0 rax=100000000 rcx=cfd2773576d528df rbx=36 mxcsr=1f80
+VEX_Vfnmadd213ss_xmm_xmm_xmmm32	1143	0	0	1143	5	3	0	VEX_Vfnmadd213ss_xmm_xmm_xmmm32 [plain] imm=0: 28 inputs, ymm300 lifted=fffa0000 host=fffe0035 rax=24 rcx=80000000 rbx=185c7a5ac3ef670c mxcsr=9fc0
+VEX_Vcvtss2sd_xmm_xmm_xmmm32	1114	177	185	752	5	1	0	VEX_Vcvtss2sd_xmm_xmm_xmmm32 [a=c] imm=0: 963 inputs, ymm301 lifted=37501000 host=0 rax=7f rcx=2883d00c1b8974a9 rbx=3f mxcsr=3f80
+VEX_Vpinsrb_xmm_xmm_r32m8_imm8	1062	70	76	916	39	6	0	VEX_Vpinsrb_xmm_xmm_r32m8_imm8 [plain] imm=16: 959 inputs, ymm300 lifted=229d45c6 host=229d45ca rax=21 rcx=ffffffffffffffff rbx=74341ad5d44c87d2 mxcsr=3f80
+Sbb_rm64_r64	982	36	52	894	3	3	0	Sbb_rm64_r64 [plain] imm=0: 6 inputs, flags0 lifted=494 host=495 rax=7fffffffffffffff rcx=ffffffffffffffbb rbx=100 mxcsr=1f80
+VEX_Vblendps_ymm_ymm_ymmm256_imm8	946	83	1	862	40	29	0	VEX_Vblendps_ymm_ymm_ymmm256_imm8 [plain] imm=1: 980 inputs, ymm304 lifted=f07ed93c host=c0200000 rax=f5cd2c5faf30978c rcx=21 rbx=40 mxcsr=7f80
+VEX_Vpblendd_ymm_ymm_ymmm256_imm8	878	0	0	878	40	29	0	VEX_Vpblendd_ymm_ymm_ymmm256_imm8 [plain] imm=1: 976 inputs, ymm304 lifted=d0624b5a host=ddf7ff09 rax=ffffffffffffffcb rcx=ffffffffffff8000 rbx=5210f0dc7188555c mxcsr=7f80
+VEX_Vpextrq_rm64_xmm_imm8	850	18	151	681	24	9	0	VEX_Vpextrq_rm64_xmm_imm8 [plain] imm=2: 999 inputs, r3 lifted=ba50b67980000001 host=80000000c93672f0 rax=1f rcx=4 rbx=2ef7f4e249ed290b mxcsr=5f80
+VEX_Vextractps_rm32_xmm_imm8	799	50	1	748	24	5	0	VEX_Vextractps_rm32_xmm_imm8 [plain] imm=15: 961 inputs, r3 lifted=2da8e28a host=41004d rax=20 rcx=0 rbx=80000000 mxcsr=5f80
+VEX_Vblendpd_ymm_ymm_ymmm256_imm8	790	208	0	582	34	19	0	VEX_Vblendpd_ymm_ymm_ymmm256_imm8 [plain] imm=1: 1000 inputs, ymm304 lifted=29a9b22c host=ffa00000 rax=2f53f1001b5bc349 rcx=ec3a93ff3f6f1042 rbx=ffffffffffffffd9 mxcsr=3f80
+VEX_Vfmsub231ss_xmm_xmm_xmmm32	682	0	0	682	5	1	0	VEX_Vfmsub231ss_xmm_xmm_xmmm32 [a=c] imm=0: 25 inputs, ymm300 lifted=ffc00001 host=ffe00000 rax=3361ae440323c277 rcx=41 rbx=ffffffffffffffd6 mxcsr=1f80
+VEX_Vsubsd_xmm_xmm_xmmm64 m	672	12	15	645	6	6	0	VEX_Vsubsd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=10 rcx=f4dbca0c9f82f9c rbx=fffffffffffffff4 mxcsr=5f80
+VEX_Vucomisd_xmm_xmmm64 m	668	65	84	519	5	5	5	VEX_Vucomisd_xmm_xmmm64 m [plain] imm=0: 864 inputs, flags0 lifted=801 host=1 rax=23 rcx=21 rbx=ffffffffffffffd8 mxcsr=5f80
+VEX_Vbroadcastsd_ymm_m64 m	655	7	1	647	5	5	0	VEX_Vbroadcastsd_ymm_m64 m [plain] imm=0: 993 inputs, ymm301 lifted=800000 host=ffa00000 rax=ffffffffffffffb3 rcx=100 rbx=40 mxcsr=5f80
+Shr_rm32_CL	606	292	258	56	2	2	0	Shr_rm32_CL [plain] imm=0: 330 inputs, r3 lifted=0 host=d1bc8 rax=1 rcx=636db0c84dd5d52c rbx=f948955fd1bc8883 mxcsr=1f80
+VEX_Vfmadd231ps_ymm_ymm_ymmm256	576	0	0	576	5	1	0	VEX_Vfmadd231ps_ymm_ymm_ymmm256 [a=c] imm=0: 147 inputs, ymm300 lifted=ffffff80 host=ffffffd5 rax=1f rcx=f rbx=8000000000000000 mxcsr=9fc0
+VEX_Vfnmadd231ss_xmm_xmm_xmmm32	555	0	0	555	5	1	0	VEX_Vfnmadd231ss_xmm_xmm_xmmm32 [a=c] imm=0: 24 inputs, ymm300 lifted=ffffffff host=fffffff1 rax=733061418f076edc rcx=808 rbx=8 mxcsr=7f80
+VEX_Andn_r64_r64_rm64 m	551	0	0	551	6	6	0	VEX_Andn_r64_r64_rm64 m [plain] imm=0: 749 inputs, flags0 lifted=801 host=0 rax=68ba41c268addd9e rcx=fffffffffffffff6 rbx=fffffffffffffffe mxcsr=1f80
+Popcnt_r32_rm32	544	62	34	448	3	3	0	Popcnt_r32_rm32 [plain] imm=0: 969 inputs, flags0 lifted=880 host=0 rax=8000 rcx=f70559260026951 rbx=7fff mxcsr=5f80
+VEX_Vfmadd213sd_xmm_xmm_xmmm64 m	543	0	0	543	6	6	0	VEX_Vfmadd213sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=36d9349621103ae3 rcx=89e29442cce7ce52 rbx=f77b572c60a9d475 mxcsr=5f80
+Lzcnt_r32_rm32	519	57	37	425	3	3	0	Lzcnt_r32_rm32 [plain] imm=0: 413 inputs, flags0 lifted=400 host=440 rax=354d6f082ffa5834 rcx=37 rbx=407f5a76bb428edf mxcsr=1f80
+VEX_Vfnmsub132ps_xmm_xmm_xmmm128	517	0	0	517	5	1	0	VEX_Vfnmsub132ps_xmm_xmm_xmmm128 [b=c] imm=0: 90 inputs, ymm300 lifted=ffffff80 host=ffffffb0 rax=6723d0d39dfa9238 rcx=fffffffffffffffe rbx=8000 mxcsr=9fc0
+VEX_Vfmsub213ss_xmm_xmm_xmmm32	505	0	0	505	5	3	0	VEX_Vfmsub213ss_xmm_xmm_xmmm32 [plain] imm=0: 24 inputs, ymm300 lifted=ffde1a66 host=ffffffbe rax=21 rcx=7fffffff rbx=7 mxcsr=1f80
+Fucomip_st0_sti	497	171	167	159	2	2	0	Fucomip_st0_sti [plain] imm=0: 1000 inputs, flags0 lifted=450 host=400 rax=1f rcx=ff rbx=ffffffffffffffd5 mxcsr=7f80
+VEX_Vcvtss2sd_xmm_xmm_xmmm32 m	497	0	42	455	6	6	0	VEX_Vcvtss2sd_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=193eaffde908cbff rcx=f rbx=ffffffff80000000 mxcsr=1f80
+Cmovg_r64_rm64	454	124	98	232	3	2	0	Cmovg_r64_rm64 [plain] imm=0: 121 inputs, r3 lifted=2 host=e4744b09d3adca20 rax=1b1ecf1096d456d1 rcx=ffffffffffffffd8 rbx=2 mxcsr=9fc0
+Tzcnt_r64_rm64	454	7	6	441	3	3	0	Tzcnt_r64_rm64 [plain] imm=0: 487 inputs, flags0 lifted=0 host=40 rax=1 rcx=17 rbx=ffffffffffffffb7 mxcsr=7f80
+VEX_Vfmadd213ps_ymm_ymm_ymmm256	436	0	0	436	5	3	0	VEX_Vfmadd213ps_ymm_ymm_ymmm256 [plain] imm=0: 180 inputs, ymm303 lifted=ffffffde host=ffddb604 rax=7c8537399f9ac82b rcx=8 rbx=2 mxcsr=7f80
+VEX_Vfnmsub213ss_xmm_xmm_xmmm32	420	0	0	420	5	3	0	VEX_Vfnmsub213ss_xmm_xmm_xmmm32 [plain] imm=0: 19 inputs, ymm300 lifted=ffff0000 host=ffceffff rax=d2db34cbaa7fd65b rcx=64825f7c50340549 rbx=2004 mxcsr=1f80
+Sbb_rm64_imm8	415	14	12	389	9	8	0	Sbb_rm64_imm8 [plain] imm=1: 10 inputs, flags0 lifted=494 host=495 rax=2afa5efc70fe27c4 rcx=40 rbx=1 mxcsr=1f80
+Neg_rm8	402	43	4	355	3	3	0	Neg_rm8 [plain] imm=0: 585 inputs, flags0 lifted=401 host=411 rax=10 rcx=185071762bebbe78 rbx=ffffffffffffffdd mxcsr=1f80
+VEX_Vroundsd_xmm_xmm_xmmm64_imm8	383	9	7	367	33	33	21	VEX_Vroundsd_xmm_xmm_xmmm64_imm8 [plain] imm=0: 997 inputs, ymm302 lifted=80000000 host=69ca8dd7 rax=e9e6b2bc0709504e rcx=53d40f2410fc07cc rbx=ffffffffffffffe1 mxcsr=7f80
+VEX_Vcvtpd2ps_xmm_ymmm256	379	0	2	377	3	3	2	VEX_Vcvtpd2ps_xmm_ymmm256 [plain] imm=0: 998 inputs, ymm302 lifted=7f7fffff host=32affff8 rax=7f rcx=ffffffffffff8000 rbx=2d mxcsr=3f80
+VEX_Vinsertf128_ymm_ymm_xmmm128_imm8 m	369	32	3	334	33	27	0	VEX_Vinsertf128_ymm_ymm_xmmm128_imm8 m [plain] imm=0: 1000 inputs, ymm304 lifted=7f800001 host=c129e666 rax=fffffffffffffffe rcx=ffffffffffffff80 rbx=13 mxcsr=7f80
+Fucomi_st0_sti	366	115	124	127	2	2	0	Fucomi_st0_sti [plain] imm=0: 1000 inputs, flags0 lifted=40 host=0 rax=8 rcx=808 rbx=100 mxcsr=7f80
+Setl_rm8 m	349	0	7	342	4	4	0	Setl_rm8 m [plain] imm=0: 234 inputs, memory at -4 lifted=1ff8000 host=ff8000 rax=8000 rcx=2004 rbx=3f mxcsr=3f80
+Cmovle_r64_rm64	331	39	90	202	3	2	0	Cmovle_r64_rm64 [plain] imm=0: 113 inputs, r3 lifted=ffffffffffffff80 host=7fffffff rax=8000 rcx=995df375aa71ceea rbx=7fffffff mxcsr=1f80
+VEX_Vbroadcastf128_ymm_m128 m	331	40	1	290	5	5	0	VEX_Vbroadcastf128_ymm_m128 m [plain] imm=0: 1000 inputs, ymm302 lifted=3f host=ffffffdf rax=8 rcx=2a rbx=ea36dd01886484c0 mxcsr=1f80
+VEX_Vfnmadd132ss_xmm_xmm_xmmm32 m	317	0	0	317	6	6	0	VEX_Vfnmadd132ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=90ac47623e04eac4 rcx=ffffffffffffffff rbx=2 mxcsr=3f80
+VEX_Vfnmadd213ps_xmm_xmm_xmmm128 m	313	0	0	313	6	4	0	VEX_Vfnmadd213ps_xmm_xmm_xmmm128 m [plain] imm=0: 79 inputs, ymm303 lifted=ffc0ffb9 host=fff1ffd1 rax=100000000 rcx=14 rbx=19 mxcsr=bfc0
+VEX_Vfnmadd213ss_xmm_xmm_xmmm32 m	293	0	0	293	6	6	0	VEX_Vfnmadd213ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=10 rcx=7fffffffffffffff rbx=7f mxcsr=5f80
+VEX_Vcvtpd2ps_xmm_xmmm128	291	10	0	281	3	3	0	VEX_Vcvtpd2ps_xmm_xmmm128 [plain] imm=0: 994 inputs, ymm302 lifted=3e host=0 rax=235f43c58800f85 rcx=8000000000000000 rbx=40 mxcsr=3f80
+VEX_Vfmadd213pd_ymm_ymm_ymmm256	285	0	0	285	5	3	0	VEX_Vfmadd213pd_ymm_ymm_ymmm256 [plain] imm=0: 49 inputs, ymm302 lifted=fffffff6 host=ffffffc7 rax=1f rcx=ffffffffffffffea rbx=fa62dc319005e4a3 mxcsr=1f80
+VEX_Vfmsub231ss_xmm_xmm_xmmm32 m	281	0	0	281	6	6	0	VEX_Vfmsub231ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=ffffffffffffffff rcx=7 rbx=ffffffffffffff80 mxcsr=5f80
+VEX_Vpextrd_rm32_xmm_imm8 m	278	24	42	212	33	5	0	VEX_Vpextrd_rm32_xmm_imm8 m [plain] imm=15: 971 inputs, memory at -4 lifted=47800000 host=bf800000 rax=59a7d8de06d51130 rcx=100 rbx=10 mxcsr=5f80
+VEX_Vfnmsub231ps_xmm_xmm_xmmm128 m	272	0	0	272	6	2	0	VEX_Vfnmsub231ps_xmm_xmm_xmmm128 m [a=b] imm=0: 96 inputs, ymm302 lifted=ffffffb0 host=ffffffc0 rax=808 rcx=53b1536bd2da264b rbx=100000000 mxcsr=1f80
+VEX_Vfnmadd132ss_xmm_xmm_xmmm32	262	0	0	262	5	1	0	VEX_Vfnmadd132ss_xmm_xmm_xmmm32 [b=c] imm=0: 31 inputs, ymm300 lifted=ffffff80 host=ffffffc8 rax=8 rcx=ffffffffffffffff rbx=e0c947243bc26893 mxcsr=9fc0
+VEX_Vpinsrw_xmm_xmm_r32m16_imm8	256	0	1	255	34	7	0	VEX_Vpinsrw_xmm_xmm_r32m16_imm8 [plain] imm=8: 975 inputs, ymm300 lifted=800000 host=80001f rax=4721a9718d0beac4 rcx=ffffffffffff8000 rbx=8000000000000000 mxcsr=5f80
+VEX_Vfmadd213sd_xmm_xmm_xmmm64	249	0	0	249	5	3	0	VEX_Vfmadd213sd_xmm_xmm_xmmm64 [plain] imm=0: 12 inputs, ymm300 lifted=0 host=b220c538 rax=79de15b5942b5b2b rcx=3 rbx=7 mxcsr=9fc0
+VEX_Vfnmadd132ps_xmm_xmm_xmmm128 m	249	0	0	249	6	2	0	VEX_Vfnmadd132ps_xmm_xmm_xmmm128 m [a=b] imm=0: 87 inputs, ymm303 lifted=fffffff0 host=7fffffff rax=100 rcx=ffffffffffffffff rbx=20 mxcsr=1f80
+In_EAX_imm8	248	120	126	2	0	0	0	system instruction
+VEX_Vpinsrq_xmm_xmm_rm64_imm8 m	231	199	0	32	33	12	0	VEX_Vpinsrq_xmm_xmm_rm64_imm8 m [plain] imm=2: 997 inputs, ymm300 lifted=c200ff00 host=64d5e82d rax=7 rcx=69f3cc472c7744f4 rbx=20 mxcsr=7f80
+Shr_rm8_CL	230	4	6	220	3	3	0	Shr_rm8_CL [plain] imm=0: 71 inputs, r3 lifted=9fa8e081a0b04e00 host=9fa8e081a0b04e40 rax=80000000 rcx=20 rbx=9fa8e081a0b04e40 mxcsr=1f80
+VEX_Vcvtps2ph_xmmm128_ymm_imm8	229	0	0	229	24	24	0	VEX_Vcvtps2ph_xmmm128_ymm_imm8 [plain] imm=0: 1000 inputs, ymm304 lifted=80000001 host=0 rax=fffffffffffffffe rcx=21 rbx=1 mxcsr=7f80
+Outsw_DX_m16	224	85	139	0	0	0	0	system instruction
+VEX_Vfnmadd231ps_xmm_xmm_xmmm128 m	209	0	0	209	6	2	0	VEX_Vfnmadd231ps_xmm_xmm_xmmm128 m [a=b] imm=0: 74 inputs, ymm302 lifted=ffffffe6 host=ffff2004 rax=10 rcx=11 rbx=524b379555daefe3 mxcsr=1f80
+Sbb_AL_imm8	200	1	30	169	26	21	0	Sbb_AL_imm8 [plain] imm=0: 63 inputs, flags0 lifted=494 host=495 rax=ffffffffffff8000 rcx=ffffffffffffffff rbx=7fffffffffffffff mxcsr=1f80
+VEX_Vfmsub213ps_xmm_xmm_xmmm128 m	200	0	0	200	6	4	0	VEX_Vfmsub213ps_xmm_xmm_xmmm128 m [plain] imm=0: 82 inputs, ymm302 lifted=ffff0080 host=ffc7ffd9 rax=2 rcx=ffff rbx=5118974c9e8579c6 mxcsr=1f80
+VEX_Vcvtps2dq_xmm_xmmm128	198	0	0	198	3	3	3	VEX_Vcvtps2dq_xmm_xmmm128 [plain] imm=0: 7 inputs, ymm302 lifted=1 host=0 rax=148392fbe1976d4e rcx=44 rbx=fffffffffffffffe mxcsr=dfc0
+Pshufd_xmm_xmmm128_imm8	196	0	0	196	29	26	0	Pshufd_xmm_xmmm128_imm8 [plain] imm=0: 985 inputs, ymm300 lifted=10000 host=ff rax=8a39c529ce1e587 rcx=13 rbx=3e mxcsr=7f80
+Sbb_rm16_imm8	189	12	12	165	9	8	0	Sbb_rm16_imm8 [plain] imm=1: 7 inputs, flags0 lifted=94 host=95 rax=42 rcx=1c1b6c2c823fadd5 rbx=1 mxcsr=3f80
+Out_imm8_AL	187	79	101	7	0	0	0	system instruction
+Out_imm8_EAX	183	49	131	3	0	0	0	system instruction
+VEX_Vfnmsub213ps_xmm_xmm_xmmm128 m	182	0	0	182	6	4	0	VEX_Vfnmsub213ps_xmm_xmm_xmmm128 m [plain] imm=0: 78 inputs, ymm301 lifted=fffe0021 host=fffeffdc rax=8000ffb00031772d rcx=4 rbx=518e2eb83b3db821 mxcsr=1f80
+VEX_Vfnmsub231ss_xmm_xmm_xmmm32	173	0	0	173	5	1	0	VEX_Vfnmsub231ss_xmm_xmm_xmmm32 [a=c] imm=0: 21 inputs, ymm300 lifted=ffffffb5 host=ffc00020 rax=2021843968125445 rcx=ffffffffffffffbe rbx=fffffffffffffffc mxcsr=1f80
+VEX_Vtestps_ymm_ymmm256	168	0	0	168	3	3	0	VEX_Vtestps_ymm_ymmm256 [plain] imm=0: 382 inputs, flags0 lifted=400 host=401 rax=8 rcx=8000000000000000 rbx=8000000000000000 mxcsr=3f80
+Rol_rm32_imm8	166	76	74	16	33	5	0	Rol_rm32_imm8 [plain] imm=0: 490 inputs, r3 lifted=aff261fe4de0954e host=4de0954e rax=ffffffffffffffb2 rcx=ce26701344c79134 rbx=aff261fe4de0954e mxcsr=3f80
+VEX_Vfmsub213ss_xmm_xmm_xmmm32 m	166	0	0	166	6	6	0	VEX_Vfmsub213ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=95b944aae827316e rcx=35 rbx=47 mxcsr=1f80
+Shld_rm64_r64_imm8	165	0	0	165	25	4	0	Shld_rm64_r64_imm8 [plain] imm=1: 503 inputs, flags0 lifted=c81 host=481 rax=7 rcx=ffffffff80000000 rbx=ffffffffffffffca mxcsr=1f80
+VEX_Vshufpd_ymm_ymm_ymmm256_imm8	161	25	0	136	33	32	0	VEX_Vshufpd_ymm_ymm_ymmm256_imm8 [plain] imm=0: 1000 inputs, ymm300 lifted=0 host=ffd6 rax=7bc9a6f996910e62 rcx=ac5c26d065909497 rbx=ffff mxcsr=5f80
+Sldt_r32m16 m	160	151	9	0	0	0	0	system instruction
+Adc_rm32_r32	158	0	0	158	3	2	0	Adc_rm32_r32 [plain] imm=0: 2 inputs, flags0 lifted=54 host=55 rax=85076c43f9c29831 rcx=ffffffffffffffff rbx=ffffffffffffffff mxcsr=9fc0
+Lzcnt_r64_rm64	156	18	16	122	3	3	0	Lzcnt_r64_rm64 [plain] imm=0: 320 inputs, flags0 lifted=400 host=440 rax=f rcx=1 rbx=954b10a898de1e08 mxcsr=9fc0
+VEX_Vfmadd231sd_xmm_xmm_xmmm64 m	156	0	0	156	6	6	0	VEX_Vfmadd231sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=27 rcx=755f090bf35dfb6c rbx=242d1fd62cfa6169 mxcsr=3f80
+VEX_Vpblendd_ymm_ymm_ymmm256_imm8 m	156	0	0	156	43	34	0	VEX_Vpblendd_ymm_ymm_ymmm256_imm8 m [plain] imm=1: 981 inputs, ymm304 lifted=41 host=1 rax=808 rcx=0 rbx=ffffffffffffff80 mxcsr=5f80
+VEX_Vbroadcasti128_ymm_m128 m	150	0	0	150	5	5	0	VEX_Vbroadcasti128_ymm_m128 m [plain] imm=0: 999 inputs, ymm302 lifted=1bae44f0 host=7acbfcbd rax=9a22988d55180971 rcx=100000000 rbx=b mxcsr=5f80
+Rdtsc	148	74	74	0	0	0	0	system instruction
+VEX_Vfmadd231sd_xmm_xmm_xmmm64	144	0	0	144	5	1	0	VEX_Vfmadd231sd_xmm_xmm_xmmm64 [a=c] imm=0: 13 inputs, ymm301 lifted=ffffffe9 host=7ff81234 rax=fffffffffffffffe rcx=ffffffffffffffe6 rbx=7fffffffffffffff mxcsr=7f80
+Popcnt_r32_rm32 m	140	0	0	140	5	5	0	Popcnt_r32_rm32 m [plain] imm=0: 973 inputs, flags0 lifted=801 host=0 rax=ffffffffffffffb1 rcx=fffffffffffffff6 rbx=ffffffff80000000 mxcsr=7f80
+VEX_Vfnmadd231ss_xmm_xmm_xmmm32 m	139	0	0	139	6	6	0	VEX_Vfnmadd231ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=10 rcx=8 rbx=7d41610689d72afd mxcsr=5f80
+Adc_rm8_r8 m	131	39	32	60	6	6	0	Adc_rm8_r8 m [plain] imm=0: 23 inputs, flags0 lifted=54 host=55 rax=49 rcx=38 rbx=3ca40eb279aac36d mxcsr=1f80
+VEX_Vpsrlw_xmm_xmm_xmmm128	128	0	0	128	5	5	0	VEX_Vpsrlw_xmm_xmm_xmmm128 [plain] imm=0: 83 inputs, ymm301 lifted=bff80000 host=0 rax=ffffffffffffffeb rcx=ffffffffffffffdd rbx=14762e3d48ce6545 mxcsr=3f80
+Rol_rm16_imm8	125	49	6	70	22	2	0	Rol_rm16_imm8 [plain] imm=32: 490 inputs, flags0 lifted=84 host=85 rax=ffffffffffffffe2 rcx=7be084f7701cac38 rbx=2 mxcsr=1f80
+VEX_Vfnmsub231ss_xmm_xmm_xmmm32 m	123	0	0	123	6	6	0	VEX_Vfnmsub231ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=35 rcx=ff rbx=2004 mxcsr=1f80
+VEX_Vrcpss_xmm_xmm_xmmm32	123	0	0	123	5	4	1	VEX_Vrcpss_xmm_xmm_xmmm32 [plain] imm=0: 1000 inputs, ymm301 lifted=3fb1d138 host=3015f876 rax=8000000000000000 rcx=80 rbx=12 mxcsr=7f80
+Sbb_rm8_imm8	120	5	0	115	24	20	0	Sbb_rm8_imm8 [plain] imm=0: 68 inputs, flags0 lifted=94 host=95 rax=ffffffffffffffc2 rcx=ffffffffffffffea rbx=100000000 mxcsr=1f80
+VEX_Vtestpd_xmm_xmmm128 m	118	0	0	118	5	5	0	VEX_Vtestpd_xmm_xmmm128 m [plain] imm=0: 907 inputs, flags0 lifted=400 host=441 rax=2004 rcx=7fff rbx=a72d01f1b12eb01a mxcsr=5f80
+Fcmovne_st0_sti	114	38	41	35	2	2	0	Fcmovne_st0_sti [plain] imm=0: 518 inputs, x87 register4 lifted=dfbc5c2f0902aaab host=9da9507e80232800 rax=ffffffffffffffb4 rcx=ff rbx=0 mxcsr=1f80
+Lodsd_EAX_m32	114	39	74	1	1	1	0	Lodsd_EAX_m32 [plain] imm=0: 502 inputs, r0 lifted=9b3427938652142e host=8652142e rax=9b3427933be4f55b rcx=5 rbx=80 mxcsr=3f80
+VEX_Vfmsub132ss_xmm_xmm_xmmm32 m	112	0	0	112	6	6	0	VEX_Vfmsub132ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=2 rcx=21 rbx=ffffffffffffffff mxcsr=5f80
+VEX_Vcvttpd2dq_xmm_xmmm128	109	0	0	109	3	3	3	VEX_Vcvttpd2dq_xmm_xmmm128 [plain] imm=0: 997 inputs, ymm302 lifted=ff7fffff host=0 rax=10 rcx=f678c0a2266e6523 rbx=7fff mxcsr=1f80
+Sbb_rm8_r8	107	36	67	4	4	4	0	Sbb_rm8_r8 [plain] imm=0: 21 inputs, flags0 lifted=494 host=495 rax=ffff rcx=8337347cf98b32b4 rbx=8000000000000000 mxcsr=dfc0
+VEX_Vdivsd_xmm_xmm_xmmm64 m	105	40	17	48	6	6	0	VEX_Vdivsd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=7fffffffffffffff rcx=94a7774811ea50b7 rbx=100 mxcsr=5f80
+Sar_rm8_imm8	104	3	12	89	29	13	0	Sar_rm8_imm8 [plain] imm=9: 400 inputs, flags0 lifted=84 host=85 rax=ffffffffffffffc3 rcx=ffffffffffffffe3 rbx=fffffffffffffffc mxcsr=5f80
+Rol_rm8_imm8	103	0	0	103	35	2	0	Rol_rm8_imm8 [plain] imm=32: 470 inputs, flags0 lifted=804 host=805 rax=fffffffffffffffe rcx=8 rbx=cabee8d123991e94 mxcsr=1f80
+VEX_Vfmsub132ps_xmm_xmm_xmmm128 m	103	0	0	103	6	2	0	VEX_Vfmsub132ps_xmm_xmm_xmmm128 m [a=b] imm=0: 100 inputs, ymm303 lifted=ffffff80 host=ffe41753 rax=fffffffffffffffd rcx=862c82dd7f770de rbx=3e mxcsr=1f80
+Adc_rm8_imm8	102	0	1	101	27	22	0	Adc_rm8_imm8 [plain] imm=0: 61 inputs, flags0 lifted=54 host=55 rax=ffffffffffffff80 rcx=ffffffff rbx=ffff mxcsr=5f80
+Rol_rm8_CL	101	0	0	101	3	3	0	Rol_rm8_CL [plain] imm=0: 23 inputs, flags0 lifted=4c0 host=4c1 rax=49 rcx=20 rbx=28 mxcsr=9fc0
+Popcnt_r64_rm64	98	10	1	87	3	3	0	Popcnt_r64_rm64 [plain] imm=0: 968 inputs, flags0 lifted=85 host=0 rax=d84220d42eec787 rcx=808 rbx=ffffffff80000000 mxcsr=3f80
+VEX_Vinserti128_ymm_ymm_xmmm128_imm8 m	95	0	0	95	33	27	0	VEX_Vinserti128_ymm_ymm_xmmm128_imm8 m [plain] imm=0: 1000 inputs, ymm304 lifted=f host=ffffffc6 rax=f rcx=1f rbx=7fff mxcsr=3f80
+VEX_Vpextrb_r32m8_xmm_imm8 m	93	2	0	91	35	6	0	VEX_Vpextrb_r32m8_xmm_imm8 m [plain] imm=16: 930 inputs, memory at -4 lifted=a7d0ff80 host=fd0ff80 rax=c rcx=41 rbx=1a mxcsr=5f80
+VEX_Vcvtps2ph_xmmm128_ymm_imm8 m	92	0	0	92	33	23	33	VEX_Vcvtps2ph_xmmm128_ymm_imm8 m [plain] imm=1: 607 inputs, memory at -16 lifted=8001 host=8000 rax=950386eb3a00b681 rcx=fffffffffffffff3 rbx=80000000 mxcsr=5f80
+Sbb_rm8_r8 m	90	19	41	30	6	6	0	Sbb_rm8_r8 m [plain] imm=0: 17 inputs, flags0 lifted=94 host=95 rax=8000000000000000 rcx=d26262770a908eea rbx=8000000000000000 mxcsr=1f80
+Wait	90	50	31	9	0	0	0	system instruction
+Neg_rm16	88	3	3	82	2	2	0	Neg_rm16 [plain] imm=0: 545 inputs, flags0 lifted=85 host=95 rax=6a0b876b5422609b rcx=8000 rbx=3b mxcsr=3f80
+Shl_rm8_CL	86	0	1	85	3	3	0	Shl_rm8_CL [plain] imm=0: 78 inputs, r3 lifted=6b810bce3cf87000 host=6b810bce3cf87028 rax=d495977641e703b4 rcx=20 rbx=6b810bce3cf87028 mxcsr=1f80
+VEX_Vfnmsub132ss_xmm_xmm_xmmm32 m	86	0	0	86	6	6	0	VEX_Vfnmsub132ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=83007d6faf80c804 rcx=ffffffffffffffd5 rbx=a62c2bae11deea37 mxcsr=5f80
+VEX_Vtestps_xmm_xmmm128 m	86	0	0	86	5	5	0	VEX_Vtestps_xmm_xmmm128 m [plain] imm=0: 693 inputs, flags0 lifted=400 host=440 rax=31 rcx=aa829e4d1e912824 rbx=ffffffffffffffc0 mxcsr=7f80
+Setg_rm8 m	83	3	6	74	4	4	0	Setg_rm8 m [plain] imm=0: 123 inputs, memory at -4 lifted=7f91da host=17f91da rax=0 rcx=ffffffffffffffc8 rbx=1 mxcsr=1f80
+VEX_Vfmsub213ps_ymm_ymm_ymmm256	83	0	0	83	5	3	0	VEX_Vfmsub213ps_ymm_ymm_ymmm256 [plain] imm=0: 145 inputs, ymm300 lifted=fff24904 host=ffff002a rax=ffffffffffffffcb rcx=f7ad49cd3e47bbf4 rbx=6abe004f073e70c8 mxcsr=9fc0
+VEX_Vfmsub231ps_xmm_xmm_xmmm128 m	83	0	0	83	6	2	0	VEX_Vfmsub231ps_xmm_xmm_xmmm128 m [a=b] imm=0: 79 inputs, ymm302 lifted=ffff0007 host=ffc4ffff rax=43 rcx=ffffffffffffffcc rbx=ffffffffffffffc8 mxcsr=1f80
+VEX_Vmaxsd_xmm_xmm_xmmm64 m	83	0	0	83	6	6	0	VEX_Vmaxsd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=ffffffffffffffdd rcx=80 rbx=f mxcsr=3f80
+VEX_Vfmadd231ps_ymm_ymm_ymmm256 m	82	0	0	82	6	2	0	VEX_Vfmadd231ps_ymm_ymm_ymmm256 m [a=b] imm=0: 138 inputs, ymm305 lifted=ffe00000 host=ffffffff rax=31163d3c4a18c0e4 rcx=ffffffffffffffc5 rbx=1 mxcsr=1f80
+VEX_Vfnmadd231ps_ymm_ymm_ymmm256	82	0	0	82	5	1	0	VEX_Vfnmadd231ps_ymm_ymm_ymmm256 [a=c] imm=0: 146 inputs, ymm307 lifted=ffffffbe host=ffffffd6 rax=ffffffffffffffd7 rcx=10 rbx=ffffffffffffff80 mxcsr=1f80
+Adc_AL_imm8	81	5	16	60	29	23	0	Adc_AL_imm8 [plain] imm=0: 46 inputs, flags0 lifted=54 host=55 rax=ffff rcx=ffffffffffffffdc rbx=c506ff5375a2f123 mxcsr=1f80
+VEX_Vpblendvb_xmm_xmm_xmmm128_xmm	79	2	2	75	5	4	0	VEX_Vpblendvb_xmm_xmm_xmmm128_xmm [plain] imm=0: 932 inputs, ymm300 lifted=34000f04 host=34e29246 rax=21 rcx=7fffffffffffffff rbx=a88c4a6bcb107b5f mxcsr=5f80
+Mov_moffs32_EAX m	77	39	35	3	0	0	0	operands the generator does not make
+VEX_Vblendps_ymm_ymm_ymmm256_imm8 m	77	10	1	66	43	32	0	VEX_Vblendps_ymm_ymm_ymmm256_imm8 m [plain] imm=1: 981 inputs, ymm304 lifted=afb60000 host=ffc9ffbf rax=7fffffff rcx=ffffffff80000000 rbx=40 mxcsr=3f80
+VEX_Vfmadd132sd_xmm_xmm_xmmm64 m	75	0	0	75	6	6	0	VEX_Vfmadd132sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=80 rcx=8036d7e1bb530eae rbx=ffffffffffffffe0 mxcsr=5f80
+Insertq_xmm_xmm_imm8_imm8	74	0	0	74	0	0	0	AMD only, this CPU cannot run it
+VEX_Vpinsrq_xmm_xmm_rm64_imm8	74	1	0	73	30	11	0	VEX_Vpinsrq_xmm_xmm_rm64_imm8 [plain] imm=2: 999 inputs, ymm300 lifted=0 host=ffffffdd rax=ffffffff80000000 rcx=81714460a86e666c rbx=ffffffff80000000 mxcsr=1f80
+Int3	71	12	47	12	0	0	0	control flow or a trap
+VEX_Vpextrq_rm64_xmm_imm8 m	71	45	5	21	33	12	0	VEX_Vpextrq_rm64_xmm_imm8 m [plain] imm=2: 996 inputs, memory at -8 lifted=64cc3f21 host=4c rax=ffffffff80000000 rcx=ed289677dd50b9d5 rbx=1f26bc46364f0acf mxcsr=3f80
+Enterq_imm16_imm8	70	37	5	28	0	0	0	system instruction
+Shrd_rm64_r64_imm8	70	0	0	70	24	4	0	Shrd_rm64_r64_imm8 [plain] imm=1: 489 inputs, flags0 lifted=484 host=c84 rax=8000 rcx=40 rbx=8000 mxcsr=3f80
+Adc_rm32_r32 m	69	23	20	26	6	5	0	Adc_rm32_r32 m [plain] imm=0: 1 inputs, flags0 lifted=454 host=455 rax=f908ee548774e755 rcx=2 rbx=1 mxcsr=9fc0
+In_AL_imm8	69	11	56	2	0	0	0	system instruction
+Btr_rm32_r32 m lock	68	0	0	68	5	5	0	Btr_rm32_r32 m lock [plain] imm=0: 353 inputs, flags0 lifted=441 host=440 rax=ffffffffffffffd7 rcx=8 rbx=2004 mxcsr=1f80
+VEX_Vfmsub231sd_xmm_xmm_xmmm64	67	0	0	67	5	1	0	VEX_Vfmsub231sd_xmm_xmm_xmmm64 [a=c] imm=0: 16 inputs, ymm300 lifted=0 host=6bf rax=ffffffff rcx=49b5f92226b0e457 rbx=41 mxcsr=1f80
+Mov_moffs8_AL m	61	32	28	1	0	0	0	operands the generator does not make
+Adc_rm32_imm8 m	60	23	19	18	15	10	0	Adc_rm32_imm8 m [plain] imm=-1: 44 inputs, flags0 lifted=454 host=455 rax=3f rcx=4 rbx=fffffffffffffffe mxcsr=5f80
+Mov_EAX_moffs32 m	60	26	30	4	0	0	0	operands the generator does not make
+VEX_Vsqrtss_xmm_xmm_xmmm32 m	60	0	1	59	6	6	0	VEX_Vsqrtss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=2e rcx=ffffffff rbx=ffff mxcsr=5f80
+Mov_AL_moffs8 m	56	24	28	4	0	0	0	operands the generator does not make
+VEX_Vpsllq_xmm_xmm_xmmm128	56	32	24	0	5	5	0	VEX_Vpsllq_xmm_xmm_xmmm128 [plain] imm=0: 109 inputs, ymm301 lifted=7ff80000 host=0 rax=80000000 rcx=fa7576a8f02bd19c rbx=20 mxcsr=bfc0
+Sbb_rm32_r32 m	55	9	42	4	6	5	0	Sbb_rm32_r32 m [plain] imm=0: 4 inputs, flags0 lifted=494 host=495 rax=60759ad8fba9fc98 rcx=ffffffff80000000 rbx=7fff mxcsr=3f80
+Loop_rel8_64_RCX	54	21	5	28	0	0	0	control flow or a trap
+Sbb_rm32_imm8 m	54	22	22	10	15	14	0	Sbb_rm32_imm8 m [plain] imm=1: 3 inputs, flags0 lifted=494 host=495 rax=7 rcx=2 rbx=4 mxcsr=1f80
+VEX_Vbroadcastsd_ymm_xmm	54	0	0	54	3	3	0	VEX_Vbroadcastsd_ymm_xmm [plain] imm=0: 991 inputs, ymm301 lifted=4 host=21 rax=ffffffffffff8000 rcx=100000000 rbx=40 mxcsr=3f80
+Ror_rm8_imm8 m	52	0	0	52	30	2	0	Ror_rm8_imm8 m [plain] imm=32: 497 inputs, flags0 lifted=d5 host=d4 rax=5b7c45a10e49e77a rcx=10 rbx=750cc0af36e1cf9 mxcsr=3f80
+Ror_rm16_imm8	51	0	0	51	22	2	0	Ror_rm16_imm8 [plain] imm=32: 494 inputs, flags0 lifted=54 host=55 rax=cd74a72a07d19487 rcx=fd659cdcee304202 rbx=aac31fb49be06f6c mxcsr=3f80
+VEX_Vfmadd213pd_xmm_xmm_xmmm128 m	51	0	0	51	6	4	0	VEX_Vfmadd213pd_xmm_xmm_xmmm128 m [plain] imm=0: 29 inputs, ymm302 lifted=ffffffc4 host=ffffffb8 rax=ef5e1b793aa1bec rcx=8000000000000000 rbx=8000000000000000 mxcsr=1f80
+Out_DX_EAX	49	6	41	2	0	0	0	system instruction
+VEX_Vfmadd231pd_xmm_xmm_xmmm128	49	0	0	49	5	1	0	VEX_Vfmadd231pd_xmm_xmm_xmmm128 [a=c] imm=0: 29 inputs, ymm302 lifted=80 host=ffffffff rax=ffffffffffffffcf rcx=80 rbx=e8544cb405bd1ae0 mxcsr=1f80
+VEX_Vcmpsd_xmm_xmm_xmmm64_imm8 m	48	9	8	31	47	47	0	VEX_Vcmpsd_xmm_xmm_xmmm64_imm8 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=5b143cab2c840b3b rcx=ffffffffffffffc6 rbx=edab82c96cd25f23 mxcsr=3f80
+VEX_Vfmadd231pd_ymm_ymm_ymmm256	47	0	0	47	5	1	0	VEX_Vfmadd231pd_ymm_ymm_ymmm256 [a=c] imm=0: 58 inputs, ymm304 lifted=ffffffb1 host=ffffffff rax=80000000 rcx=2 rbx=fffffffffffffff2 mxcsr=bfc0
+VEX_Vfnmsub213ss_xmm_xmm_xmmm32 m	46	0	0	46	6	6	0	VEX_Vfnmsub213ss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=ffffffffffffffbb rcx=47 rbx=808 mxcsr=1f80
+Fcmovnbe_st0_sti	45	12	18	15	2	2	0	Fcmovnbe_st0_sti [plain] imm=0: 230 inputs, x87 register4 lifted=c000000000000800 host=a8961c54c850aaab rax=9fe198671c605a23 rcx=b49c5a814c5f4f73 rbx=7fff mxcsr=1f80
+Hlt	44	7	25	12	0	0	0	system instruction
+VEX_Vfmadd132ps_ymm_ymm_ymmm256	44	0	0	44	5	1	0	VEX_Vfmadd132ps_ymm_ymm_ymmm256 [b=c] imm=0: 150 inputs, ymm300 lifted=ffffffdb host=7fffde2d rax=cc94139fe2cc518b rcx=7fff rbx=0 mxcsr=1f80
+Sti	43	1	2	40	0	0	0	system instruction
+VEX_Vcvtpd2ps_xmm_ymmm256 m	41	0	0	41	5	5	3	VEX_Vcvtpd2ps_xmm_ymmm256 m [plain] imm=0: 998 inputs, ymm302 lifted=9a8423ab host=1 rax=ffffffffffffffea rcx=27 rbx=9a9b4104cef5d996 mxcsr=5f80
+Lzcnt_r64_rm64 m	40	20	11	9	5	5	0	Lzcnt_r64_rm64 m [plain] imm=0: 431 inputs, flags0 lifted=0 host=40 rax=8 rcx=80 rbx=5fa05b1c8362122c mxcsr=1f80
+Sbb_EAX_imm32	40	4	28	8	6	5	0	Sbb_EAX_imm32 [plain] imm=1: 8 inputs, flags0 lifted=494 host=495 rax=1 rcx=100 rbx=41 mxcsr=1f80
+Jmp_m1632 m	39	29	9	1	0	0	0	control flow or a trap
+Loopne_rel8_64_RCX	39	6	9	24	0	0	0	control flow or a trap
+VEX_Vcvtpd2ps_xmm_xmmm128 m	39	0	0	39	5	5	0	VEX_Vcvtpd2ps_xmm_xmmm128 m [plain] imm=0: 992 inputs, ymm302 lifted=1 host=0 rax=8000 rcx=7fffffffffffffff rbx=8000000000000000 mxcsr=3f80
+VEX_Vfmadd213pd_xmm_xmm_xmmm128	39	0	0	39	5	3	0	VEX_Vfmadd213pd_xmm_xmm_xmmm128 [plain] imm=0: 24 inputs, ymm300 lifted=7fff host=80 rax=f6acf6a57ef4476c rcx=ffffffff rbx=f86daa2762e2a353 mxcsr=9fc0
+VEX_Vfmaddsub231ps_xmm_xmm_xmmm128	39	0	0	39	5	5	0	VEX_Vfmaddsub231ps_xmm_xmm_xmmm128 [plain] imm=0: 664 inputs, ymm300 lifted=e355a0cf host=e351a0cf rax=28d77a060ce8f453 rcx=1 rbx=1 mxcsr=1f80
+VEX_Vpsrld_xmm_xmm_xmmm128	39	0	0	39	5	5	0	VEX_Vpsrld_xmm_xmm_xmmm128 [plain] imm=0: 82 inputs, ymm300 lifted=578b903 host=0 rax=7f rcx=90ddd55a82252c96 rbx=f mxcsr=3f80
+VEX_Vfnmadd132ps_ymm_ymm_ymmm256	37	0	0	37	5	1	0	VEX_Vfnmadd132ps_ymm_ymm_ymmm256 [b=c] imm=0: 145 inputs, ymm302 lifted=ffffffff host=ffffffb3 rax=f rcx=3b12990278547791 rbx=ffffffffffffffed mxcsr=7f80
+VEX_Vfnmadd231sd_xmm_xmm_xmmm64	35	0	0	35	5	1	0	VEX_Vfnmadd231sd_xmm_xmm_xmmm64 [a=c] imm=0: 17 inputs, ymm300 lifted=ffffffcc host=ffffffd3 rax=10 rcx=3b rbx=1f mxcsr=1f80
+Fstp_m64fp m	34	11	12	11	4	4	0	Fstp_m64fp m [plain] imm=0: 31 inputs, memory at -8 lifted=55555555 host=55555554 rax=7fffffff rcx=ffffffffffff8000 rbx=2004 mxcsr=1f80
+VEX_Bextr_r64_rm64_r64 m	34	1	0	33	7	7	0	VEX_Bextr_r64_rm64_r64 m [plain] imm=0: 764 inputs, flags0 lifted=c41 host=440 rax=2ea478f30f01d9ed rcx=ed0b4f85b553569c rbx=954d7af0f9480782 mxcsr=3f80
+Cvtsd2si_r32_xmmm64	33	11	11	11	3	3	3	Cvtsd2si_r32_xmmm64 [plain] imm=0: 4 inputs, r3 lifted=1 host=0 rax=ffffffffffffffb3 rcx=ffffffffffffffde rbx=1f mxcsr=dfc0
+Tzcnt_r32_rm32 m	33	0	0	33	5	5	0	Tzcnt_r32_rm32 m [plain] imm=0: 521 inputs, flags0 lifted=0 host=40 rax=4ac1e0283218999c rcx=1ec71a933212af0 rbx=ffffffff80000000 mxcsr=1f80
+Cmovge_r64_rm64 m	31	2	4	25	5	5	0	Cmovge_r64_rm64 m [plain] imm=0: 252 inputs, r3 lifted=ebc4a9357186d7ef host=aa4f3cf8c7bf125b rax=d436e675b6aa1692 rcx=82c7e7533e1514b3 rbx=ebc4a9357186d7ef mxcsr=5f80
+VEX_Vfnmadd213ps_ymm_ymm_ymmm256	31	0	0	31	5	3	0	VEX_Vfnmadd213ps_ymm_ymm_ymmm256 [plain] imm=0: 175 inputs, ymm302 lifted=7fc00000 host=7fc12345 rax=2e rcx=7fffffffffffffff rbx=fffffffffffffffe mxcsr=1f80
+VEX_Vfmsub231ps_ymm_ymm_ymmm256	30	0	0	30	5	1	0	VEX_Vfmsub231ps_ymm_ymm_ymmm256 [a=c] imm=0: 151 inputs, ymm303 lifted=7fffffff host=ffffffff rax=2 rcx=a595eba978b657ae rbx=25 mxcsr=7f80
+Mov_r32m16_Sreg m	29	7	15	7	0	0	0	operands the generator does not make
+VEX_Vcvttpd2dq_xmm_ymmm256	28	14	0	14	3	3	3	VEX_Vcvttpd2dq_xmm_ymmm256 [plain] imm=0: 995 inputs, ymm302 lifted=8 host=0 rax=1f rcx=100 rbx=ffffffffffffffb1 mxcsr=5f80
+VEX_Vfmsub231sd_xmm_xmm_xmmm64 m	28	0	0	28	6	6	0	VEX_Vfmsub231sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=f3a7745353b641c8 rcx=7 rbx=2004 mxcsr=1f80
+Sar_rm32_CL	26	17	9	0	2	2	0	Sar_rm32_CL [plain] imm=0: 347 inputs, r3 lifted=7fffffffffffffff host=ffffffff rax=fffffffffffffff5 rcx=0 rbx=7fffffffffffffff mxcsr=1f80
+VEX_Vroundpd_xmm_xmmm128_imm8	26	0	0	26	24	24	17	VEX_Vroundpd_xmm_xmmm128_imm8 [plain] imm=0: 17 inputs, ymm301 lifted=fff40000 host=fffc0000 rax=100 rcx=de5cf50a961050ea rbx=fffffffffffffffe mxcsr=5f80
+Adc_EAX_imm32	25	4	13	8	6	5	0	Adc_EAX_imm32 [plain] imm=1: 7 inputs, flags0 lifted=54 host=55 rax=fffffffffffffffe rcx=ffffffff rbx=ffffffff80000000 mxcsr=bfc0
+Fnstenv_m28byte m	25	8	8	9	4	4	0	Fnstenv_m28byte m [plain] imm=0: 1000 inputs, memory at -28 lifted=77f host=ffff077f rax=ffffffffffffffc9 rcx=1be042b564977054 rbx=ffffffffffffffff mxcsr=5f80
+Fstp_m32fp m	25	8	9	8	4	4	0	Fstp_m32fp m [plain] imm=0: 106 inputs, memory at -4 lifted=404c6492 host=404c6491 rax=ffffffff rcx=3f rbx=7f mxcsr=5f80
+Retfd	25	1	18	6	0	0	0	control flow or a trap
+VEX_Vroundps_xmm_xmmm128_imm8 m	25	0	8	17	32	32	23	VEX_Vroundps_xmm_xmmm128_imm8 m [plain] imm=0: 166 inputs, ymm300 lifted=3f800000 host=0 rax=41082b000007fe1f rcx=14 rbx=f93ce8c82532ac6e mxcsr=5f80
+Cli	24	4	2	18	0	0	0	system instruction
+Fcmove_st0_sti	24	6	8	10	2	2	0	Fcmove_st0_sti [plain] imm=0: 484 inputs, x87 register4 lifted=85cecb7d0700b800 host=fffffffe00000000 rax=1 rcx=41 rbx=ffffffff80000000 mxcsr=1f80
+Fdivr_m64fp m	24	6	6	12	4	4	0	Fdivr_m64fp m [plain] imm=0: 1 inputs, x87 register4 lifted=c000000000000800 host=c000000000000000 rax=7f rcx=80 rbx=ffff mxcsr=1f80
+Ror_rm32_CL	24	0	0	24	2	2	0	Ror_rm32_CL [plain] imm=0: 114 inputs, r3 lifted=5ac9b6fa6c31207d host=6c31207d rax=ffffffffffff8000 rcx=ffffffffffffff80 rbx=5ac9b6fa6c31207d mxcsr=1f80
+VEX_Vfmadd132ps_ymm_ymm_ymmm256 m	24	0	0	24	6	2	0	VEX_Vfmadd132ps_ymm_ymm_ymmm256 m [a=b] imm=0: 160 inputs, ymm307 lifted=ffffffff host=fffffffe rax=61df37d423dd496e rcx=ffffffffffffffbc rbx=ffffffffffffffdd mxcsr=5f80
+VEX_Vtestpd_ymm_ymmm256	24	0	0	24	3	3	0	VEX_Vtestpd_ymm_ymmm256 [plain] imm=0: 698 inputs, flags0 lifted=400 host=401 rax=8000 rcx=fffffffffffffff2 rbx=c169b712f6560955 mxcsr=3f80
+Call_m1632 m	23	20	3	0	0	0	0	control flow or a trap
+VEX_Vpcmpistri_xmm_xmmm128_imm8	23	10	3	10	77	28	0	VEX_Vpcmpistri_xmm_xmmm128_imm8 [plain] imm=12: 1 inputs, r1 lifted=10 host=9 rax=8 rcx=80000000 rbx=9ba2c0e7bfe39120 mxcsr=1f80
+Cmovg_r16_rm16	22	1	21	0	3	2	0	Cmovg_r16_rm16 [plain] imm=0: 143 inputs, r3 lifted=e1f57b6e7e399170 host=e1f57b6e7e390040 rax=ffffffffffff8000 rcx=100000000 rbx=e1f57b6e7e399170 mxcsr=5f80
+Fcmovnb_st0_sti	22	9	9	4	2	2	0	Fcmovnb_st0_sti [plain] imm=0: 513 inputs, x87 register4 lifted=9de0275b7be34800 host=ec603e890b7a5555 rax=24635735bc4704a1 rcx=ffffffffffff8000 rbx=8 mxcsr=5f80
+Fcmovu_st0_sti	22	10	10	2	2	2	0	Fcmovu_st0_sti [plain] imm=0: 476 inputs, x87 register4 lifted=922468e16b844000 host=84368fa1e0b12aab rax=ffffffffffffffe7 rcx=ffff rbx=3f mxcsr=3f80
+Loope_rel8_64_RCX	22	4	7	11	0	0	0	control flow or a trap
+Retnq_imm16	22	1	6	15	0	0	0	control flow or a trap
+VEX_Vroundss_xmm_xmm_xmmm32_imm8 m	22	0	1	21	36	36	0	VEX_Vroundss_xmm_xmm_xmmm32_imm8 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=35 rcx=a95c99bfb9985f2a rbx=3f mxcsr=5f80
+Cmovl_r16_rm16	21	1	20	0	3	2	0	Cmovl_r16_rm16 [plain] imm=0: 229 inputs, r3 lifted=d61c host=808 rax=38 rcx=fffffffffffffffc rbx=808 mxcsr=3f80
+Fldcw_m2byte m	21	7	7	7	4	4	0	Fldcw_m2byte m [plain] imm=0: 973 inputs, x87 control0 lifted=2981 host=941 rax=7fff rcx=18c562579cda64e6 rbx=8000000000000000 mxcsr=5f80
+Shr_rm32_CL m	21	6	8	7	4	4	0	Shr_rm32_CL m [plain] imm=0: 313 inputs, flags0 lifted=444 host=405 rax=58344fee72e01cae rcx=b154ba874c9360b9 rbx=40 mxcsr=5f80
+VEX_Vroundps_ymm_ymmm256_imm8	21	0	0	21	25	25	17	VEX_Vroundps_ymm_ymmm256_imm8 [plain] imm=0: 85 inputs, ymm300 lifted=7f800001 host=7fc00001 rax=7fffffff rcx=2004 rbx=b663041576bf4e84 mxcsr=1f80
+Adc_rm16_imm8	20	0	1	19	9	8	0	Adc_rm16_imm8 [plain] imm=1: 9 inputs, flags0 lifted=54 host=55 rax=e096a985777a553a rcx=0 rbx=fffffffffffffffe mxcsr=1f80
+Cpuid	20	0	0	20	0	0	0	system instruction
+Popcnt_r64_rm64 m	20	3	0	17	5	5	0	Popcnt_r64_rm64 m [plain] imm=0: 975 inputs, flags0 lifted=881 host=0 rax=ffffffffffffffe2 rcx=ffffffffffffffe1 rbx=f8b36d6d702b0a36 mxcsr=5f80
+Xlat_m8 m	20	3	9	8	0	0	0	operands the generator does not make
+Fldenv_m28byte m	19	6	7	6	4	4	0	Fldenv_m28byte m [plain] imm=0: 962 inputs, x87 control0 lifted=ffe5 host=1f65 rax=20 rcx=40 rbx=941924ed3ed2699f mxcsr=7f80
+Mov_r32m16_Sreg	19	6	13	0	0	0	0	operands the generator does not make
+Bts_rm32_r32 m lock	18	0	0	18	5	5	0	Bts_rm32_r32 m lock [plain] imm=0: 897 inputs, memory at -512 lifted=1 host=0 rax=ffffffff80000000 rcx=da5efb66cbea8604 rbx=4d mxcsr=1f80
+Fprem1	18	6	6	6	1	1	0	Fprem1 [plain] imm=0: 425 inputs, x87 C0 C2 C30 lifted=2000 host=2400 rax=21 rcx=100 rbx=f21802248e365768 mxcsr=1f80
+Sbb_r8_rm8 m	18	0	18	0	5	5	0	Sbb_r8_rm8 m [plain] imm=0: 21 inputs, flags0 lifted=94 host=95 rax=80 rcx=ffffffffffffff80 rbx=80000000 mxcsr=9fc0
+Setge_rm8 m	18	0	0	18	4	4	0	Setge_rm8 m [plain] imm=0: 246 inputs, memory at -4 lifted=efffff host=1efffff rax=7fffffff rcx=ffffffffffffffdc rbx=2 mxcsr=ffc0
+Shrd_rm64_r64_CL	18	0	18	0	3	3	0	Shrd_rm64_r64_CL [plain] imm=0: 17 inputs, flags0 lifted=4 host=804 rax=808 rcx=ffffffffffffffc1 rbx=fffffffffffffff4 mxcsr=1f80
+Adc_rm32_imm32 m	17	2	15	0	15	10	0	Adc_rm32_imm32 m [plain] imm=1: 1 inputs, flags0 lifted=54 host=55 rax=1f rcx=ffffffffffffffbd rbx=aef2b267380cd26f mxcsr=9fc0
+Cmovl_r64_rm64 m	17	0	2	15	5	5	0	Cmovl_r64_rm64 m [plain] imm=0: 254 inputs, r3 lifted=170000003c host=46 rax=a7553b4eed0267ee rcx=1 rbx=46 mxcsr=9fc0
+Cmovle_r16_rm16	17	1	16	0	3	2	0	Cmovle_r16_rm16 [plain] imm=0: 121 inputs, r3 lifted=ffef host=c rax=ffffffffffffff80 rcx=7f rbx=c mxcsr=1f80
+Rol_rm8_imm8 m	17	4	7	6	31	2	0	Rol_rm8_imm8 m [plain] imm=32: 482 inputs, flags0 lifted=490 host=491 rax=20 rcx=41 rbx=1f mxcsr=7f80
+Setle_rm8 m	17	0	1	16	4	4	0	Setle_rm8 m [plain] imm=0: 144 inputs, memory at -4 lifted=10cf980 host=cf980 rax=fffffffffffffffb rcx=3f rbx=20 mxcsr=1f80
+Shr_rm32_imm8 m	17	0	0	17	32	5	0	Shr_rm32_imm8 m [plain] imm=32: 995 inputs, memory at -4 lifted=0 host=ff rax=6f76f1d9ae544962 rcx=10 rbx=10 mxcsr=3f80
+VEX_Vfnmsub132ss_xmm_xmm_xmmm32	17	0	0	17	5	1	0	VEX_Vfnmsub132ss_xmm_xmm_xmmm32 [b=c] imm=0: 24 inputs, ymm300 lifted=ffffffbf host=ffffffcf rax=103bd9ec25878c7f rcx=c8ec9313fef0699e rbx=80 mxcsr=9fc0
+VEX_Vfmsub132ps_ymm_ymm_ymmm256	16	0	0	16	5	1	0	VEX_Vfmsub132ps_ymm_ymm_ymmm256 [b=c] imm=0: 162 inputs, ymm301 lifted=fff40000 host=ffff8000 rax=11 rcx=80000000 rbx=100 mxcsr=1f80
+VEX_Vfnmadd213sd_xmm_xmm_xmmm64	16	0	0	16	5	3	0	VEX_Vfnmadd213sd_xmm_xmm_xmmm64 [plain] imm=0: 16 inputs, ymm300 lifted=ffffffff host=ffffffe0 rax=ffffffff rcx=33544e456a087a6e rbx=ffff mxcsr=9fc0
+VEX_Vpsrld_ymm_ymm_xmmm128	16	0	0	16	5	5	0	VEX_Vpsrld_ymm_ymm_xmmm128 [plain] imm=0: 93 inputs, ymm302 lifted=1 host=0 rax=100000000 rcx=7fff rbx=0 mxcsr=1f80
+Adc_r32_rm32 m	15	3	11	1	5	4	0	Adc_r32_rm32 m [plain] imm=0: 5 inputs, flags0 lifted=54 host=55 rax=80 rcx=77071b7baf50dffe rbx=ffffffff mxcsr=bfc0
+Fsqrt	15	5	5	5	1	1	0	Fsqrt [plain] imm=0: 91 inputs, x87 register4 lifted=93cd3a2c8198e269 host=93cd3a2c8198e26a rax=1fe5ee98c63e8137 rcx=46 rbx=8000000000000000 mxcsr=3f80
+VEX_Vpsllq_ymm_ymm_xmmm128	15	0	0	15	5	5	0	VEX_Vpsllq_ymm_ymm_xmmm128 [plain] imm=0: 95 inputs, ymm300 lifted=387fc000 host=0 rax=100 rcx=40 rbx=38abf0e198b8f5f1 mxcsr=1f80
+VEX_Vfmsub132ss_xmm_xmm_xmmm32	14	0	0	14	5	1	0	VEX_Vfmsub132ss_xmm_xmm_xmmm32 [b=c] imm=0: 23 inputs, ymm300 lifted=ffffb75e host=ffde0007 rax=7fffffffffffffff rcx=2c rbx=ffffffffffffffc7 mxcsr=1f80
+Adc_r8_rm8 m	13	6	6	1	5	5	0	Adc_r8_rm8 m [plain] imm=0: 25 inputs, flags0 lifted=454 host=455 rax=20ff rcx=7f rbx=100000000 mxcsr=1f80
+Fdivr_st0_sti	13	12	0	1	2	2	0	Fdivr_st0_sti [plain] imm=0: 97 inputs, x87 register4 lifted=a65c2f659d24f7aa host=a65c2f659d24f7a9 rax=1 rcx=20 rbx=ffffffffffffffb2 mxcsr=1f80
+In_EAX_DX	13	4	2	7	0	0	0	system instruction
+Mov_Sreg_r32m16	13	9	4	0	0	0	0	operands the generator does not make
+Pshuflw_xmm_xmmm128_imm8	13	0	0	13	24	21	0	Pshuflw_xmm_xmmm128_imm8 [plain] imm=0: 1000 inputs, ymm300 lifted=5f6b5f6b host=fc2cfc2c rax=ff rcx=0 rbx=ffffffffffffffbf mxcsr=7f80
+VEX_Vfmsub213sd_xmm_xmm_xmmm64	13	0	0	13	5	3	0	VEX_Vfmsub213sd_xmm_xmm_xmmm64 [plain] imm=0: 16 inputs, ymm300 lifted=1 host=4f rax=b2cf74f3bb0fb332 rcx=45 rbx=7fff mxcsr=1f80
+VEX_Vpslld_xmm_xmm_xmmm128	13	0	0	13	5	5	0	VEX_Vpslld_xmm_xmm_xmmm128 [plain] imm=0: 95 inputs, ymm300 lifted=100 host=0 rax=1 rcx=2 rbx=ffffffff80000000 mxcsr=1f80
+Adc_rm64_r64 m	12	0	0	12	6	3	0	Adc_rm64_r64 m [plain] imm=0: 1 inputs, flags0 lifted=54 host=55 rax=d18c30037bbf859c rcx=980b0e2e8bebf06c rbx=ffffffffffffffe3 mxcsr=3f80
+Fdiv_m32fp m	12	2	4	6	4	4	0	Fdiv_m32fp m [plain] imm=0: 75 inputs, x87 register4 lifted=f800000000000000 host=c000000000000800 rax=3f rcx=6f6b337b19d07dd7 rbx=10 mxcsr=7f80
+Fst_m64fp m	12	4	4	4	4	4	0	Fst_m64fp m [plain] imm=0: 47 inputs, memory at -8 lifted=76881bdf host=76881bde rax=ffffffffffffffff rcx=87544782850a03b6 rbx=21 mxcsr=7f80
+Fsub_m64fp m	12	6	6	0	4	4	0	Fsub_m64fp m [plain] imm=0: 110 inputs, x87 register4 lifted=fffff8b2cba7c800 host=fffff8b2cba7c7ff rax=8000 rcx=ff rbx=ffffffffffffff80 mxcsr=3f80
+Adc_rm8_r8	11	0	2	9	4	3	0	Adc_rm8_r8 [plain] imm=0: 16 inputs, flags0 lifted=454 host=455 rax=7fff rcx=18 rbx=21 mxcsr=1f80
+Cmovle_r32_rm32 m	11	0	1	10	5	5	0	Cmovle_r32_rm32 m [plain] imm=0: 123 inputs, r3 lifted=42e98943 host=ffffffd2 rax=142e98943 rcx=7 rbx=ffffffffffffffd2 mxcsr=7f80
+Neg_rm32 m	11	2	3	6	4	4	0	Neg_rm32 m [plain] imm=0: 500 inputs, flags0 lifted=5 host=15 rax=ffffffff80000000 rcx=ffffffffffff8000 rbx=ffffffffffffffc9 mxcsr=3f80
+VEX_Vcvttpd2dq_xmm_xmmm128 m	11	0	0	11	5	5	5	VEX_Vcvttpd2dq_xmm_xmmm128 m [plain] imm=0: 995 inputs, ymm302 lifted=49 host=0 rax=3543413caea531ec rcx=626f8b2431496c4e rbx=7fff mxcsr=5f80
+Cmovg_r64_rm64 m	10	0	9	1	5	5	0	Cmovg_r64_rm64 m [plain] imm=0: 135 inputs, r3 lifted=981f839c775db3d0 host=ffd000440080eeb3 rax=5243e156f069d38c rcx=100000000 rbx=981f839c775db3d0 mxcsr=9fc0
+In_AL_DX	10	1	2	7	0	0	0	system instruction
+Pshufhw_xmm_xmmm128_imm8	10	0	0	10	24	21	0	Pshufhw_xmm_xmmm128_imm8 [plain] imm=0: 999 inputs, ymm300 lifted=bf02ff08 host=10049 rax=be479842c50fd3b3 rcx=25 rbx=20 mxcsr=7f80
+Sal_rm8_imm8 m	10	0	0	10	35	17	0	Sal_rm8_imm8 m [plain] imm=9: 879 inputs, flags0 lifted=c4 host=44 rax=ab182fbfb2114bcc rcx=8000000000000000 rbx=ffffffffffffffe5 mxcsr=5f80
+Sbb_r32_rm32 m	10	0	8	2	5	4	0	Sbb_r32_rm32 m [plain] imm=0: 6 inputs, flags0 lifted=494 host=495 rax=37 rcx=ffffffffffffffd5 rbx=0 mxcsr=1f80
+Sbb_rm32_imm32 m	10	1	9	0	15	14	0	Sbb_rm32_imm32 m [plain] imm=1: 5 inputs, flags0 lifted=494 host=495 rax=5a351c20ef92018e rcx=31 rbx=ffffffffffffffd8 mxcsr=1f80
+Sbb_rm64_r64 m	10	0	2	8	6	3	0	Sbb_rm64_r64 m [a=b] imm=0: 1 inputs, flags0 lifted=94 host=95 rax=7fffffffffffffff rcx=95bd31a2f516306a rbx=1f mxcsr=1f80
+VEX_Vrsqrtss_xmm_xmm_xmmm32 m	10	0	0	10	6	6	0	VEX_Vrsqrtss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=a4676bb16c4856fc rcx=3f rbx=ff mxcsr=3f80
+Fscale	9	3	3	3	1	1	0	Fscale [plain] imm=0: 166 inputs, x87 register4 lifted=0 host=8000000000000000 rax=7fff rcx=808 rbx=2a mxcsr=1f80
+Out_DX_AL	9	1	4	4	0	0	0	system instruction
+Sar_rm32_imm8 m	9	1	0	8	34	7	0	Sar_rm32_imm8 m [plain] imm=32: 993 inputs, flags0 lifted=454 host=451 rax=296ba15e315368c9 rcx=7fffffff rbx=10 mxcsr=7f80
+Shl_rm32_imm8 m	9	0	0	9	29	5	0	Shl_rm32_imm8 m [plain] imm=32: 998 inputs, flags0 lifted=c55 host=cd0 rax=6184c795e971ea05 rcx=ffffffffffffff80 rbx=ffffffffffff8000 mxcsr=5f80
+VEX_Vfnmadd213sd_xmm_xmm_xmmm64 m	9	0	0	9	6	6	0	VEX_Vfnmadd213sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=21 rcx=80000000 rbx=1 mxcsr=3f80
+VEX_Vmovhps_m64_xmm m	9	0	0	9	6	6	0	VEX_Vmovhps_m64_xmm m [plain] imm=0: 997 inputs, memory at -8 lifted=fff8ffec host=39ff3b6f rax=3f rcx=fffffffffffffffe rbx=10 mxcsr=5f80
+VEX_Vpermilpd_ymm_ymmm256_imm8	9	7	2	0	26	15	0	VEX_Vpermilpd_ymm_ymmm256_imm8 [plain] imm=1: 996 inputs, ymm304 lifted=1 host=364d68f9 rax=43 rcx=ffff rbx=80000000 mxcsr=1f80
+VEX_Vpslld_ymm_ymm_xmmm128	9	0	0	9	5	5	0	VEX_Vpslld_ymm_ymm_xmmm128 [plain] imm=0: 100 inputs, ymm300 lifted=4a host=0 rax=196cea03c22d8c56 rcx=95efc08d9ae6c94b rbx=ffffffffffffffee mxcsr=9fc0
+VEX_Vrcpss_xmm_xmm_xmmm32 m	9	0	0	9	6	6	0	VEX_Vrcpss_xmm_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=7 rcx=40 rbx=10 mxcsr=3f80
+VEX_Vshufpd_xmm_xmm_xmmm128_imm8 m	9	0	0	9	33	33	0	VEX_Vshufpd_xmm_xmm_xmmm128_imm8 m [plain] imm=0: 997 inputs, ymm300 lifted=ffffffcc host=2 rax=43 rcx=1 rbx=63782614e94fb3fa mxcsr=5f80
+Adc_rm64_imm8 m	8	0	0	8	15	13	0	Adc_rm64_imm8 m [plain] imm=1: 2 inputs, flags0 lifted=54 host=55 rax=fffffffffffffffe rcx=8000 rbx=6 mxcsr=1f80
+Fcmovb_st0_sti	8	2	3	3	2	2	0	Fcmovb_st0_sti [plain] imm=0: 500 inputs, x87 register4 lifted=aaaaaaac00000000 host=8b8e3a709056b000 rax=8000 rcx=ffffffffffffffd8 rbx=41 mxcsr=1f80
+Iretd	8	1	2	5	0	0	0	control flow or a trap
+Shufpd_xmm_xmmm128_imm8	8	0	0	8	24	21	0	Shufpd_xmm_xmmm128_imm8 [plain] imm=0: 997 inputs, ymm300 lifted=aae39200 host=a1b9eb45 rax=2004 rcx=fffffffffffffff8 rbx=b407c93c91b497d4 mxcsr=3f80
+VEX_Vfmadd132pd_ymm_ymm_ymmm256 m	8	0	0	8	6	2	0	VEX_Vfmadd132pd_ymm_ymm_ymmm256 m [a=b] imm=0: 56 inputs, ymm304 lifted=800040 host=14200080 rax=40 rcx=ffff rbx=f54487982f24285a mxcsr=7f80
+VEX_Vroundsd_xmm_xmm_xmmm64_imm8 m	8	0	2	6	36	36	0	VEX_Vroundsd_xmm_xmm_xmmm64_imm8 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=7f rcx=cd28dd2345162cea rbx=100000000 mxcsr=1f80
+Cmovg_r32_rm32 m	7	0	5	2	5	5	0	Cmovg_r32_rm32 m [plain] imm=0: 114 inputs, r3 lifted=2bcb0f24 host=100 rax=7 rcx=da5ebf8f3327ac58 rbx=74de06112bcb0f24 mxcsr=1f80
+Cmovge_r32_rm32 m	7	1	0	6	5	5	0	Cmovge_r32_rm32 m [plain] imm=0: 233 inputs, r3 lifted=dbb7adb8 host=0 rax=38 rcx=1e rbx=5337bcd5dbb7adb8 mxcsr=1f80
+Extrq_xmm_imm8_imm8	7	0	0	7	0	0	0	AMD only, this CPU cannot run it
+Lzcnt_r16_rm16	7	5	2	0	3	3	0	Lzcnt_r16_rm16 [plain] imm=0: 471 inputs, flags0 lifted=400 host=440 rax=100 rcx=2ff64c4477e5317d rbx=25 mxcsr=1f80
+Lzcnt_r32_rm32 m	7	0	0	7	5	5	0	Lzcnt_r32_rm32 m [plain] imm=0: 491 inputs, flags0 lifted=400 host=440 rax=ffffffffffffffb9 rcx=10 rbx=ffffffffffffffd8 mxcsr=1f80
+Neg_rm64 m	7	0	0	7	4	4	0	Neg_rm64 m [plain] imm=0: 393 inputs, flags0 lifted=91 host=81 rax=15 rcx=40 rbx=ffffffffffffffed mxcsr=5f80
+Ror_rm8_CL	7	0	0	7	3	3	0	Ror_rm8_CL [plain] imm=0: 19 inputs, flags0 lifted=d5 host=8d5 rax=ff rcx=ffffffffffffffe1 rbx=21 mxcsr=1f80
+Sar_rm64_CL	7	5	2	0	2	2	0	Sar_rm64_CL [plain] imm=0: 256 inputs, r3 lifted=3ffffff host=ffffffffffffffff rax=67c1df86d5190ba3 rcx=26 rbx=ffffffffffffff80 mxcsr=1f80
+Shld_rm32_r32_imm8	7	0	0	7	26	10	0	Shld_rm32_r32_imm8 [plain] imm=0: 515 inputs, r3 lifted=265e16ce999b6393 host=999b6393 rax=1f rcx=ff rbx=265e16ce999b6393 mxcsr=1f80
+VEX_Vcvtps2dq_ymm_ymmm256	7	0	0	7	3	3	3	VEX_Vcvtps2dq_ymm_ymmm256 [plain] imm=0: 13 inputs, ymm300 lifted=ffffffff host=0 rax=ffffffffffffffdb rcx=ffffffffffffffc8 rbx=33 mxcsr=bfc0
+VEX_Vpblendvb_ymm_ymm_ymmm256_ymm	7	0	0	7	5	4	0	VEX_Vpblendvb_ymm_ymm_ymmm256_ymm [plain] imm=0: 982 inputs, ymm304 lifted=b64c39 host=b60080 rax=1 rcx=ffffffff rbx=dc8210e63c711485 mxcsr=3f80
+Cmovge_r16_rm16	6	1	5	0	3	2	0	Cmovge_r16_rm16 [plain] imm=0: 261 inputs, r3 lifted=100000000 host=10000a232 rax=96eaeff6926bf0c6 rcx=4bdd5191b2bd54ca rbx=100000000 mxcsr=1f80
+Cvtsd2si_r64_xmmm64	6	2	2	2	3	3	3	Cvtsd2si_r64_xmmm64 [plain] imm=0: 6 inputs, r3 lifted=1 host=0 rax=928548d7f9f2953d rcx=d55701afbffff1a9 rbx=41 mxcsr=dfc0
+Cvtss2si_r64_xmmm32	6	2	2	2	3	3	3	Cvtss2si_r64_xmmm32 [plain] imm=0: 2 inputs, r3 lifted=1 host=0 rax=32 rcx=808 rbx=20 mxcsr=dfc0
+Int1	6	2	1	3	0	0	0	control flow or a trap
+Pinsrq_xmm_rm64_imm8	6	0	0	6	24	9	0	Pinsrq_xmm_rm64_imm8 [plain] imm=2: 1000 inputs, ymm300 lifted=95500997 host=2ffd4a5e rax=d7a107e896fb84b9 rcx=80000000 rbx=cbec058f7184d86d mxcsr=5f80
+Shld_rm64_r64_CL	6	0	6	0	3	3	0	Shld_rm64_r64_CL [plain] imm=0: 25 inputs, flags0 lifted=c00 host=400 rax=4a2efb007b63dc54 rcx=ffffffffffffffc1 rbx=eda0a46c3b16a84 mxcsr=1f80
+VEX_Vfmadd213pd_ymm_ymm_ymmm256 m	6	0	0	6	6	4	0	VEX_Vfmadd213pd_ymm_ymm_ymmm256 m [plain] imm=0: 62 inputs, ymm307 lifted=fffc0000 host=7ff80000 rax=a7df1467e6430ecf rcx=ffffffffffff8000 rbx=fffffffffffffff3 mxcsr=1f80
+VEX_Vfnmadd231sd_xmm_xmm_xmmm64 m	6	0	0	6	6	6	0	VEX_Vfnmadd231sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=ffffffffffffffc9 rcx=41 rbx=8 mxcsr=3f80
+VEX_Vmovhpd_m64_xmm m	6	0	0	6	6	6	0	VEX_Vmovhpd_m64_xmm m [plain] imm=0: 997 inputs, memory at -8 lifted=b6249a78 host=8af8508f rax=18 rcx=7fff rbx=99c67ce2d13a20af mxcsr=3f80
+VEX_Vpermilpd_ymm_ymmm256_imm8 m	6	5	0	1	31	18	0	VEX_Vpermilpd_ymm_ymmm256_imm8 m [plain] imm=1: 996 inputs, ymm304 lifted=38 host=48e6d09d rax=7d3f1e496f968e77 rcx=ffffffffffff8000 rbx=23 mxcsr=7f80
+Adc_r32_rm32	5	0	4	1	3	2	0	Adc_r32_rm32 [plain] imm=0: 8 inputs, flags0 lifted=54 host=55 rax=41 rcx=22 rbx=0 mxcsr=7f80
+Adc_rm64_imm32	5	0	0	5	9	8	0	Adc_rm64_imm32 [plain] imm=1: 10 inputs, flags0 lifted=54 host=55 rax=ff rcx=10 rbx=fffffffffffffffe mxcsr=7f80
+Cmovl_r32_rm32 m	5	0	0	5	5	5	0	Cmovl_r32_rm32 m [plain] imm=0: 265 inputs, r3 lifted=901d4f78 host=ffffffb0 rax=1f rcx=7 rbx=ffffffffffffffb0 mxcsr=5f80
+Cmovle_r64_rm64 m	5	0	0	5	5	5	0	Cmovle_r64_rm64 m [plain] imm=0: 125 inputs, r3 lifted=ca021f00ffb93200 host=2 rax=ff rcx=100000000 rbx=2 mxcsr=1f80
+Fdiv_st0_sti	5	2	2	1	2	2	0	Fdiv_st0_sti [plain] imm=0: 98 inputs, x87 register4 lifted=b23d6cb884f76f46 host=b23d6cb884f76f45 rax=100 rcx=1c6eb82099a33ecf rbx=8 mxcsr=3f80
+Fiadd_m16int m	5	2	1	2	4	4	0	Fiadd_m16int m [plain] imm=0: 62 inputs, x87 register4 lifted=f0be182a4705ae6d host=f0be182a4705ae6c rax=7fffffff rcx=3f rbx=6cf0d15e7bc7df81 mxcsr=3f80
+Mov_Sreg_r32m16 m	5	0	5	0	0	0	0	operands the generator does not make
+Neg_rm8 m	5	0	2	3	4	4	0	Neg_rm8 m [plain] imm=0: 699 inputs, flags0 lifted=81 host=881 rax=ffffffffffffffc0 rcx=2 rbx=50aaa26ca776c76a mxcsr=7f80
+Retfd_imm16	5	1	2	2	0	0	0	control flow or a trap
+Sal_rm8_imm8	5	0	0	5	24	11	0	Sal_rm8_imm8 [plain] imm=9: 879 inputs, flags0 lifted=440 host=444 rax=21 rcx=ffffffffffffffd1 rbx=2 mxcsr=3f80
+Sar_rm8_imm8 m	5	5	0	0	27	11	0	Sar_rm8_imm8 m [plain] imm=9: 380 inputs, flags0 lifted=484 host=485 rax=a5f60f68781e2799 rcx=7503211b73c609ad rbx=7fff mxcsr=1f80
+VEX_Vfmadd132sd_xmm_xmm_xmmm64	5	0	0	5	5	1	0	VEX_Vfmadd132sd_xmm_xmm_xmmm64 [b=c] imm=0: 21 inputs, ymm300 lifted=42 host=fffffffe rax=48 rcx=80 rbx=181c1b94c43bf370 mxcsr=3f80
+VEX_Vfnmadd231pd_xmm_xmm_xmmm128	5	0	0	5	5	1	0	VEX_Vfnmadd231pd_xmm_xmm_xmmm128 [a=c] imm=0: 41 inputs, ymm302 lifted=0 host=fffffffe rax=808 rcx=80 rbx=2c mxcsr=1f80
+VEX_Vfnmsub231ps_ymm_ymm_ymmm256	5	0	0	5	5	1	0	VEX_Vfnmsub231ps_ymm_ymm_ymmm256 [a=c] imm=0: 151 inputs, ymm302 lifted=ffffffff host=fffffffe rax=fffffffffffffff0 rcx=ffffffff rbx=ffffffff mxcsr=1f80
+VEX_Vfnmsub231sd_xmm_xmm_xmmm64	5	0	0	5	5	1	0	VEX_Vfnmsub231sd_xmm_xmm_xmmm64 [a=c] imm=0: 7 inputs, ymm300 lifted=adc5ff3f host=3f rax=2004 rcx=ffffffffffffffe5 rbx=0 mxcsr=1f80
+VEX_Vtestps_ymm_ymmm256 m	5	0	0	5	5	5	0	VEX_Vtestps_ymm_ymmm256 m [plain] imm=0: 332 inputs, flags0 lifted=400 host=401 rax=7fffffff rcx=3f rbx=fffffffffffffffe mxcsr=1f80
+Fcomp_m32fp m	4	0	0	4	4	4	0	Fcomp_m32fp m [plain] imm=0: 186 inputs, x87 C0 C2 C30 lifted=2d00 host=6d01 rax=bf39396df1769f5 rcx=ffffffffffffffd1 rbx=80 mxcsr=5f80
+Movhpd_m64_xmm m	4	0	0	4	6	6	0	Movhpd_m64_xmm m [plain] imm=0: 998 inputs, memory at -8 lifted=e2e85f77 host=2ffcbf57 rax=fffffffffffffffe rcx=af5168a1508e1963 rbx=3b mxcsr=7f80
+Rcl_rm32_CL	4	0	4	0	2	2	0	Rcl_rm32_CL [plain] imm=0: 502 inputs, r3 lifted=90000 host=120000 rax=ffffffffffffffd5 rcx=8b6d18a7e5ffa732 rbx=4 mxcsr=3f80
+Rol_rm32_imm8 m	4	1	1	2	29	2	0	Rol_rm32_imm8 m [plain] imm=32: 528 inputs, flags0 lifted=41 host=40 rax=ffffffff rcx=41 rbx=5187f8ffcc00e57 mxcsr=7f80
+Ror_rm8_CL m	4	0	0	4	4	4	0	Ror_rm8_CL m [plain] imm=0: 22 inputs, flags0 lifted=454 host=455 rax=40 rcx=ffffffffffffffe0 rbx=8f98d82ad9317d3e mxcsr=1f80
+Sbb_rm16_r16	4	1	3	0	3	3	0	Sbb_rm16_r16 [plain] imm=0: 6 inputs, flags0 lifted=494 host=495 rax=c907cd1c56a03b78 rcx=23945394f166c7c4 rbx=808 mxcsr=5f80
+VEX_Vfmsub132sd_xmm_xmm_xmmm64 m	4	0	0	4	6	6	0	VEX_Vfmsub132sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=100 rcx=17 rbx=ffffffffffffffb7 mxcsr=1f80
+VEX_Vfmsub231pd_xmm_xmm_xmmm128	4	0	0	4	5	1	0	VEX_Vfmsub231pd_xmm_xmm_xmmm128 [a=c] imm=0: 24 inputs, ymm300 lifted=7a650080 host=2ffff rax=40 rcx=7fffffff rbx=21 mxcsr=1f80
+VEX_Vfnmsub132ps_ymm_ymm_ymmm256	4	0	0	4	5	1	0	VEX_Vfnmsub132ps_ymm_ymm_ymmm256 [b=c] imm=0: 164 inputs, ymm303 lifted=7fffffff host=fffffffe rax=f rcx=ffffffff80000000 rbx=8000000000000000 mxcsr=1f80
+VEX_Vpsrad_xmm_xmm_xmmm128	4	0	0	4	5	5	0	VEX_Vpsrad_xmm_xmm_xmmm128 [plain] imm=0: 71 inputs, ymm300 lifted=a6ddfe6 host=0 rax=22d3e7f0eaeb3274 rcx=ffffffffffff8000 rbx=22 mxcsr=7f80
+Fdiv_m64fp m	3	0	1	2	4	4	0	Fdiv_m64fp m [plain] imm=0: 88 inputs, x87 register4 lifted=866c5f5702f06186 host=866c5f5702f06185 rax=417fff0041ff93 rcx=2004 rbx=ffff mxcsr=7f80
+Fimul_m16int m	3	0	0	3	4	4	0	Fimul_m16int m [plain] imm=0: 44 inputs, x87 register4 lifted=a070ddbf67cfaaa6 host=a070ddbf67cfaaa7 rax=ffffffffffffffe9 rcx=2004 rbx=ffffffffffffffe3 mxcsr=1f80
+Fst_m32fp m	3	1	1	1	4	4	0	Fst_m32fp m [plain] imm=0: 97 inputs, memory at -4 lifted=ce2aaaab host=ce2aaaaa rax=ffffffffffffffda rcx=fffffffffffffff6 rbx=8000 mxcsr=ffc0
+Fxrstor_m512byte m	3	1	1	1	0	0	0	system instruction
+Fxsave_m512byte m	3	1	1	1	4	4	0	Fxsave_m512byte m [plain] imm=0: 1000 inputs, memory at -480 lifted=0 host=b1c8000 rax=ffffffff80000000 rcx=17 rbx=ffffffffffffffff mxcsr=5f80
+Fxtract	3	1	1	1	1	1	0	Fxtract [plain] imm=0: 997 inputs, x87 register3 lifted=f580000000000000 host=89aecb4238a66000 rax=8 rcx=954c357e7e6c6b30 rbx=fffffffffffffff9 mxcsr=7f80
+Monitorxq	3	0	0	3	0	0	0	AMD only, this CPU cannot run it
+Mulss_xmm_xmmm32 m	3	1	1	1	5	5	0	Mulss_xmm_xmmm32 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffffc host=0 rax=41 rcx=9510be4a72c3fd3c rbx=ef81c58aafb35698 mxcsr=3f80
+Neg_rm16 m	3	1	1	1	4	4	0	Neg_rm16 m [plain] imm=0: 595 inputs, flags0 lifted=81 host=91 rax=ffffffffffffffb1 rcx=4c rbx=232517c75db8cde7 mxcsr=1f80
+Rcl_rm32_imm8 m	3	1	1	1	29	7	0	Rcl_rm32_imm8 m [plain] imm=32: 943 inputs, flags0 lifted=c45 host=c44 rax=80000000 rcx=2a rbx=f mxcsr=7f80
+Rcr_rm8_imm8	3	2	0	1	25	5	0	Rcr_rm8_imm8 [plain] imm=32: 900 inputs, r3 lifted=ffffffffffffffd7 host=fffffffffffffffd rax=3f rcx=d5235177acd85423 rbx=fffffffffffffffd mxcsr=1f80
+Rcr_rm8_imm8 m	3	0	0	3	29	6	0	Rcr_rm8_imm8 m [plain] imm=32: 792 inputs, flags0 lifted=8c4 host=8c5 rax=8a37b8fa346de498 rcx=ffffffffffffffff rbx=26 mxcsr=1f80
+Rol_rm8_CL m	3	0	0	3	4	4	0	Rol_rm8_CL m [plain] imm=0: 33 inputs, flags0 lifted=4d4 host=4d5 rax=3bfdb4e79eacc4bd rcx=20 rbx=1 mxcsr=1f80
+Ror_rm32_imm8 m	3	0	0	3	30	2	0	Ror_rm32_imm8 m [plain] imm=32: 514 inputs, flags0 lifted=8c0 host=8c1 rax=f6ffd161801ba286 rcx=8000 rbx=7fffffff mxcsr=1f80
+Sal_rm8_CL m	3	0	0	3	4	4	0	Sal_rm8_CL m [plain] imm=0: 95 inputs, flags0 lifted=c54 host=cd0 rax=fffffffffffffffe rcx=20 rbx=63aee1bb932c01b4 mxcsr=ffc0
+Sbb_r8_rm8	3	0	3	0	4	4	0	Sbb_r8_rm8 [plain] imm=0: 18 inputs, flags0 lifted=494 host=495 rax=34881e8d28f20a4b rcx=ffb93a6627766 rbx=80000000 mxcsr=1f80
+Sbb_rm8_imm8 m	3	2	0	1	29	27	0	Sbb_rm8_imm8 m [plain] imm=0: 111 inputs, flags0 lifted=494 host=495 rax=13 rcx=2004 rbx=100000000 mxcsr=7f80
+Shr_rm8_imm8 m	3	0	2	1	27	3	0	Shr_rm8_imm8 m [plain] imm=32: 989 inputs, flags0 lifted=c44 host=c04 rax=efe27aeb1e506d9c rcx=11517a7fbb24cfd3 rbx=8d24dbd2f1117d61 mxcsr=3f80
+Subsd_xmm_xmmm64 m	3	1	1	1	5	5	0	Subsd_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=3f rcx=7fffffffffffffff rbx=7fffffffffffffff mxcsr=3f80
+Tzcnt_r64_rm64 m	3	0	0	3	5	5	0	Tzcnt_r64_rm64 m [plain] imm=0: 467 inputs, flags0 lifted=400 host=440 rax=ffffffffffff8000 rcx=b8a49473ac534c66 rbx=ffffffffffffff80 mxcsr=5f80
+VEX_Vfnmadd132ps_ymm_ymm_ymmm256 m	3	0	0	3	6	2	0	VEX_Vfnmadd132ps_ymm_ymm_ymmm256 m [a=b] imm=0: 178 inputs, ymm304 lifted=fffffffe host=ffffffd4 rax=324bae1ef56d2e84 rcx=2004 rbx=e2863bf95c083169 mxcsr=7f80
+VEX_Vfnmadd132sd_xmm_xmm_xmmm64 m	3	0	0	3	6	6	0	VEX_Vfnmadd132sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=b286175bf9fc05c8 rcx=10 rbx=ffffffff mxcsr=3f80
+VEX_Vfnmadd231ps_ymm_ymm_ymmm256 m	3	0	0	3	6	2	0	VEX_Vfnmadd231ps_ymm_ymm_ymmm256 m [a=b] imm=0: 166 inputs, ymm302 lifted=ffffffff host=ffffff80 rax=74a289c510c9b74f rcx=20 rbx=738ac6681bdab864 mxcsr=1f80
+VEX_Vfnmsub213pd_ymm_ymm_ymmm256	3	0	0	3	5	3	0	VEX_Vfnmsub213pd_ymm_ymm_ymmm256 [plain] imm=0: 59 inputs, ymm302 lifted=ffffffe7 host=80e4f59f rax=0 rcx=ffffffffffffffff rbx=2004 mxcsr=3f80
+VEX_Vfnmsub213ps_ymm_ymm_ymmm256	3	0	0	3	5	3	0	VEX_Vfnmsub213ps_ymm_ymm_ymmm256 [plain] imm=0: 143 inputs, ymm300 lifted=7fd23694 host=ffff8000 rax=0 rcx=f rbx=7fffffff mxcsr=1f80
+VEX_Vfnmsub213sd_xmm_xmm_xmmm64	3	0	0	3	5	3	0	VEX_Vfnmsub213sd_xmm_xmm_xmmm64 [plain] imm=0: 20 inputs, ymm300 lifted=ffffffc3 host=ffffffbf rax=46 rcx=6de46221cec5792 rbx=0 mxcsr=3f80
+VEX_Vminsd_xmm_xmm_xmmm64 m	3	0	0	3	6	6	0	VEX_Vminsd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=2ec5985cc2f1ff80 rcx=8c0f984447b0847 rbx=8 mxcsr=1f80
+VEX_Vpblendvb_xmm_xmm_xmmm128_xmm m	3	0	0	3	6	6	0	VEX_Vpblendvb_xmm_xmm_xmmm128_xmm m [plain] imm=0: 916 inputs, ymm300 lifted=18d9c700 host=1800ff00 rax=ffffffffffffffce rcx=7fffffffffffffff rbx=ffffffffffffffff mxcsr=7f80
+VEX_Vpcmpistrm_xmm_xmmm128_imm8	3	1	1	1	77	77	0	VEX_Vpcmpistrm_xmm_xmmm128_imm8 [plain] imm=0: 1000 inputs, ymm0 lifted=0 host=2000 rax=7fff rcx=7f rbx=1f mxcsr=1f80
+VEX_Vsqrtsd_xmm_xmm_xmmm64 m	3	0	2	1	6	6	0	VEX_Vsqrtsd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=808 rcx=ffffffff80000000 rbx=ffffffff mxcsr=5f80
+Adc_rm32_imm32	2	0	0	2	9	8	0	Adc_rm32_imm32 [plain] imm=1: 9 inputs, flags0 lifted=54 host=55 rax=8000000000000000 rcx=30f85968ea875f75 rbx=fffffffffffffffe mxcsr=7f80
+Adc_rm8_imm8 m	2	1	1	0	29	23	0	Adc_rm8_imm8 m [plain] imm=0: 71 inputs, flags0 lifted=54 host=55 rax=ffffffff80000000 rcx=100000000 rbx=1e mxcsr=ffc0
+Fcom_m64fp m	2	2	0	0	4	4	0	Fcom_m64fp m [plain] imm=0: 147 inputs, x87 C0 C2 C30 lifted=2500 host=6501 rax=ffffffffffff8000 rcx=56849a784d2c46a4 rbx=80000000 mxcsr=1f80
+Ficomp_m32int m	2	0	1	1	4	4	0	Ficomp_m32int m [plain] imm=0: 51 inputs, x87 C0 C2 C30 lifted=2d00 host=6d01 rax=f25a60bdaaab4242 rcx=2233bf4da478c04e rbx=99998a44e755b5a1 mxcsr=9fc0
+Fsin	2	2	0	0	0	0	0	not lowered, a named stop: unsupported_fsin
+Lldt_r32m16 m	2	0	2	0	0	0	0	system instruction
+Mov_rm16_Sreg m	2	0	2	0	0	0	0	operands the generator does not make
+Mwaitx	2	0	0	2	0	0	0	AMD only, this CPU cannot run it
+Pinsrd_xmm_rm32_imm8	2	0	0	2	24	5	0	Pinsrd_xmm_rm32_imm8 [plain] imm=15: 998 inputs, ymm303 lifted=41dfffff host=2e5ac0b rax=8 rcx=7fffffffffffffff rbx=40 mxcsr=7f80
+Pinsrd_xmm_rm32_imm8 m	2	0	0	2	30	5	0	Pinsrd_xmm_rm32_imm8 m [plain] imm=15: 984 inputs, ymm303 lifted=8ffd85c host=e721f20a rax=2c rcx=ffffffff rbx=10 mxcsr=7f80
+Pinsrq_xmm_rm64_imm8 m	2	0	0	2	30	11	0	Pinsrq_xmm_rm64_imm8 m [plain] imm=2: 1000 inputs, ymm300 lifted=fde08 host=19f58e7f rax=1f rcx=252edd17fd8ece22 rbx=7f mxcsr=3f80
+Rcl_rm32_CL m	2	0	2	0	4	4	0	Rcl_rm32_CL m [plain] imm=0: 399 inputs, memory at -4 lifted=52703083 host=a4e06106 rax=1 rcx=fffffffffffffff0 rbx=21 mxcsr=1f80
+Sal_rm32_imm8 m	2	0	0	2	28	6	0	Sal_rm32_imm8 m [plain] imm=32: 998 inputs, flags0 lifted=44 host=80 rax=8000000000000000 rcx=ffffffffffffffed rbx=7 mxcsr=3f80
+Sar_rm16_imm8	2	0	2	0	21	8	0	Sar_rm16_imm8 [plain] imm=17: 394 inputs, flags0 lifted=84 host=85 rax=fb7f71ae20c1715f rcx=ffffffffffffffe5 rbx=fffffffffffffffe mxcsr=1f80
+Sar_rm32_CL m	2	0	0	2	4	4	0	Sar_rm32_CL m [plain] imm=0: 315 inputs, flags0 lifted=404 host=485 rax=333c0388442f4560 rcx=21 rbx=f mxcsr=1f80
+Sar_rm64_1 m	2	2	0	0	4	4	0	Sar_rm64_1 m [plain] imm=0: 420 inputs, flags0 lifted=5 host=85 rax=808 rcx=53f982766eae526 rbx=7fffffffffffffff mxcsr=1f80
+Sar_rm64_CL m	2	0	0	2	4	4	0	Sar_rm64_CL m [plain] imm=0: 309 inputs, flags0 lifted=0 host=80 rax=f3b15375cdf5e06d rcx=ffffffffffffffdc rbx=80000000 mxcsr=1f80
+Sar_rm64_imm8 m	2	2	0	0	27	22	0	Sar_rm64_imm8 m [plain] imm=1: 411 inputs, flags0 lifted=401 host=481 rax=2f rcx=ffff rbx=2ae937c7503af219 mxcsr=3f80
+Shl_rm32_CL m	2	0	0	2	4	4	0	Shl_rm32_CL m [plain] imm=0: 291 inputs, flags0 lifted=444 host=404 rax=2f rcx=408e167ea72e49b3 rbx=21 mxcsr=3f80
+Shld_rm16_r16_imm8	2	0	0	2	24	5	0	Shld_rm16_r16_imm8 [plain] imm=1: 504 inputs, flags0 lifted=881 host=81 rax=7fff rcx=2 rbx=ffff mxcsr=7f80
+Shr_rm8_CL m	2	1	1	0	4	4	0	Shr_rm8_CL m [plain] imm=0: 80 inputs, flags0 lifted=444 host=401 rax=10 rcx=eda440c12c8ffa66 rbx=ffffffff80000000 mxcsr=3f80
+Shrd_rm32_r32_imm8	2	0	0	2	25	10	0	Shrd_rm32_r32_imm8 [plain] imm=0: 506 inputs, r3 lifted=7701488d175adb1f host=175adb1f rax=7fffffff rcx=f33ae29f317afcdf rbx=7701488d175adb1f mxcsr=1f80
+VEX_Vblendpd_ymm_ymm_ymmm256_imm8 m	2	0	0	2	33	20	0	VEX_Vblendpd_ymm_ymm_ymmm256_imm8 m [plain] imm=1: 999 inputs, ymm304 lifted=bc10082e host=c9c1b69a rax=3f rcx=fffffffffffffffe rbx=fffffffffffffff8 mxcsr=5f80
+VEX_Vfmaddsub213pd_xmm_xmm_xmmm128	2	0	0	2	5	5	0	VEX_Vfmaddsub213pd_xmm_xmm_xmmm128 [plain] imm=0: 462 inputs, ymm301 lifted=6127f1c5 host=e127f1c5 rax=808 rcx=fffffffffffffffe rbx=da896b68c0836eae mxcsr=3f80
+VEX_Vfmaddsub231pd_ymm_ymm_ymmm256	2	0	0	2	5	5	0	VEX_Vfmaddsub231pd_ymm_ymm_ymmm256 [plain] imm=0: 681 inputs, ymm300 lifted=4c71668b host=4c71668d rax=ffffffff80000000 rcx=f1f6f647f3f85088 rbx=d507b632192b11a5 mxcsr=5f80
+VEX_Vfmsub213pd_xmm_xmm_xmmm128	2	0	0	2	5	3	0	VEX_Vfmsub213pd_xmm_xmm_xmmm128 [plain] imm=0: 33 inputs, ymm300 lifted=1f3116 host=8000eb26 rax=ffffffffffffffb0 rcx=b62eb26577ac70d3 rbx=d587bf34343a5c9b mxcsr=1f80
+VEX_Vfmsub213ps_ymm_ymm_ymmm256 m	2	0	0	2	6	4	0	VEX_Vfmsub213ps_ymm_ymm_ymmm256 m [plain] imm=0: 151 inputs, ymm307 lifted=7ff00000 host=ffefffff rax=7f rcx=2004 rbx=fffffffffffffffe mxcsr=1f80
+VEX_Vfmsub213sd_xmm_xmm_xmmm64 m	2	0	0	2	6	6	0	VEX_Vfmsub213sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=ffffffffffffffcf rcx=ffffffffffff8000 rbx=6b7105d4cbc5fc8c mxcsr=1f80
+VEX_Vfnmadd213pd_xmm_xmm_xmmm128	2	0	0	2	5	3	0	VEX_Vfnmadd213pd_xmm_xmm_xmmm128 [plain] imm=0: 24 inputs, ymm300 lifted=52dbb86b host=40 rax=fffffffffffffffe rcx=48 rbx=25 mxcsr=1f80
+VEX_Vfnmsub231pd_ymm_ymm_ymmm256	2	0	0	2	5	1	0	VEX_Vfnmsub231pd_ymm_ymm_ymmm256 [a=c] imm=0: 49 inputs, ymm300 lifted=31b7 host=1 rax=7f rcx=3b rbx=41 mxcsr=1f80
+VEX_Vpcmpestri_xmm_xmmm128_imm8	2	1	0	1	77	28	0	VEX_Vpcmpestri_xmm_xmmm128_imm8 [plain] imm=12: 21 inputs, r1 lifted=10 host=f rax=3e rcx=8000 rbx=ffffffffffffffff mxcsr=9fc0
+Adc_RAX_imm32	1	0	0	1	6	5	0	Adc_RAX_imm32 [plain] imm=1: 11 inputs, flags0 lifted=454 host=455 rax=fffffffffffffffe rcx=ffffffffffffffff rbx=80 mxcsr=7f80
+Adc_r8_rm8	1	1	0	0	4	3	0	Adc_r8_rm8 [plain] imm=0: 13 inputs, flags0 lifted=54 host=55 rax=8 rcx=ffffffffffffffe1 rbx=40 mxcsr=1f80
+Adc_rm16_imm16	1	0	0	1	9	8	0	Adc_rm16_imm16 [plain] imm=1: 8 inputs, flags0 lifted=454 host=455 rax=100000000 rcx=ffff rbx=fffffffffffffffe mxcsr=1f80
+Adc_rm16_imm8 m	1	0	0	1	15	14	0	Adc_rm16_imm8 m [plain] imm=1: 2 inputs, flags0 lifted=54 host=55 rax=2a rcx=ffffffffffffffba rbx=58cbb05257f8c28a mxcsr=1f80
+Adc_rm16_r16	1	0	0	1	3	2	0	Adc_rm16_r16 [plain] imm=0: 6 inputs, flags0 lifted=54 host=55 rax=f rcx=42 rbx=8000000000000000 mxcsr=1f80
+Btr_rm32_r32 m	1	0	1	0	5	5	0	Btr_rm32_r32 m [plain] imm=0: 363 inputs, memory at -568 lifted=b3699fa5 host=b3698fa5 rax=843067c7dd0443aa rcx=ffffffffffffffbe rbx=ffffffffffffffff mxcsr=3f80
+Fcmovbe_st0_sti	1	0	0	1	2	2	0	Fcmovbe_st0_sti [plain] imm=0: 744 inputs, x87 register4 lifted=9f5a95a8c57b3555 host=8000000100000000 rax=21 rcx=d580cfc0251919d9 rbx=b2bd9386437a01ab mxcsr=3f80
+Fcom_m32fp m	1	1	0	0	4	4	0	Fcom_m32fp m [plain] imm=0: 191 inputs, x87 C0 C2 C30 lifted=2500 host=6501 rax=309d7c1553c2e68e rcx=808 rbx=7 mxcsr=1f80
+Fcom_st0_sti_DCD0	1	0	1	0	2	2	0	Fcom_st0_sti_DCD0 [plain] imm=0: 999 inputs, x87 C0 C2 C30 lifted=6000 host=2000 rax=d3df5217fe78acdc rcx=ffffffffffffffe0 rbx=3f mxcsr=1f80
+Fldl2t	1	0	0	1	1	1	0	Fldl2t [plain] imm=0: 77 inputs, x87 register3 lifted=d49a784bcd1b8afe host=d49a784bcd1b8aff rax=8 rcx=4de974205a381c49 rbx=ffffffffffff8000 mxcsr=1f80
+Frstor_m108byte m	1	0	1	0	4	4	0	Frstor_m108byte m [plain] imm=0: 994 inputs, x87 control0 lifted=fff5 host=1f75 rax=ffffffffffffffe2 rcx=41 rbx=7 mxcsr=1f80
+Fsub_m32fp m	1	0	0	1	4	4	0	Fsub_m32fp m [plain] imm=0: 1 inputs, x87 register4 lifted=c087290000000000 host=c000000000000000 rax=7fff rcx=82ecfc404b0ac708 rbx=49 mxcsr=1f80
+Fucompp	1	0	0	1	1	1	0	Fucompp [plain] imm=0: 97 inputs, x87 C0 C2 C30 lifted=3500 host=7500 rax=21 rcx=a38b6ab9a330b3b1 rbx=fffffffffffffffb mxcsr=1f80
+Lar_r32_r32m16 m	1	0	0	1	0	0	0	system instruction
+Out_imm8_AX	1	0	1	0	0	0	0	system instruction
+Rcl_rm8_imm8 m	1	0	1	0	28	5	0	Rcl_rm8_imm8 m [plain] imm=32: 814 inputs, memory at -4 lifted=7130812e host=1b30812e rax=3f rcx=93c1767a2beed526 rbx=1 mxcsr=7f80
+Rcr_rm32_CL m	1	0	1	0	4	4	0	Rcr_rm32_CL m [plain] imm=0: 392 inputs, flags0 lifted=10 host=11 rax=7fffffff4d851e68 rcx=ff rbx=ffffffffffffffb1 mxcsr=5f80
+Rcr_rm32_imm8	1	0	0	1	22	9	0	Rcr_rm32_imm8 [plain] imm=0: 470 inputs, r3 lifted=93c21a27c3ecd0e5 host=c3ecd0e5 rax=ffffffffffffffd1 rcx=c27d9143be0cffa2 rbx=93c21a27c3ecd0e5 mxcsr=1f80
+Rcr_rm32_imm8 m	1	1	0	0	28	5	0	Rcr_rm32_imm8 m [plain] imm=32: 933 inputs, memory at -4 lifted=29de0037 host=94ef001b rax=4206b295a1580f15 rcx=100000000 rbx=3d mxcsr=1f80
+Rol_rm16_imm8 m	1	1	0	0	27	2	0	Rol_rm16_imm8 m [plain] imm=32: 517 inputs, flags0 lifted=c4 host=c5 rax=7fffffffffffffff rcx=fffffffffffffff4 rbx=100000000 mxcsr=3f80
+Rol_rm32_CL m	1	1	0	0	4	4	0	Rol_rm32_CL m [plain] imm=0: 16 inputs, flags0 lifted=404 host=c04 rax=507df3080bcb121c rcx=21 rbx=36 mxcsr=1f80
+Ror_rm32_CL m	1	0	0	1	4	4	0	Ror_rm32_CL m [plain] imm=0: 20 inputs, flags0 lifted=c90 host=490 rax=ffffffffffffffbd rcx=21 rbx=ffffffffffffffc3 mxcsr=1f80
+Ror_rm8_imm8	1	1	0	0	25	2	0	Ror_rm8_imm8 [plain] imm=32: 482 inputs, flags0 lifted=c51 host=c50 rax=ffffffffffffffff rcx=efde2daae2f919de rbx=24489631e7e10be4 mxcsr=1f80
+Sal_rm32_CL	1	0	0	1	2	2	0	Sal_rm32_CL [plain] imm=0: 424 inputs, r3 lifted=0 host=fc000000 rax=ffffffffffffffff rcx=3903771424482df9 rbx=fffffffffffffffe mxcsr=1f80
+Sal_rm8_CL	1	0	1	0	3	3	0	Sal_rm8_CL [plain] imm=0: 78 inputs, r3 lifted=0 host=f0 rax=fffffffffffffffe rcx=1939a27d9af81de4 rbx=7f mxcsr=7f80
+Sar_rm8_CL	1	0	0	1	3	3	0	Sar_rm8_CL [plain] imm=0: 310 inputs, r3 lifted=0 host=c rax=68ed7745471905f2 rcx=20 rbx=c mxcsr=1f80
+Sar_rm8_CL m	1	1	0	0	4	4	0	Sar_rm8_CL m [plain] imm=0: 276 inputs, flags0 lifted=444 host=400 rax=3f rcx=ed0079c0210ab426 rbx=25 mxcsr=1f80
+Sbb_r32_rm32	1	0	0	1	3	3	0	Sbb_r32_rm32 [plain] imm=0: 7 inputs, flags0 lifted=94 host=95 rax=bcfbc9924931051d rcx=799f00a4b328aa97 rbx=f mxcsr=1f80
+Shl_rm16_imm8 m	1	0	0	1	27	8	0	Shl_rm16_imm8 m [plain] imm=17: 869 inputs, flags0 lifted=4 host=44 rax=1b rcx=fdf878cb0ac4c44c rbx=1f mxcsr=1f80
+Shl_rm8_CL m	1	1	0	0	4	4	0	Shl_rm8_CL m [plain] imm=0: 75 inputs, flags0 lifted=44 host=880 rax=17a rcx=21 rbx=8000000000000000 mxcsr=1f80
+Shrd_rm16_r16_imm8	1	0	0	1	24	5	0	Shrd_rm16_r16_imm8 [plain] imm=1: 483 inputs, flags0 lifted=884 host=84 rax=8000000000000000 rcx=8000 rbx=8000 mxcsr=7f80
+VEX_Vfmsubadd231ps_xmm_xmm_xmmm128	1	0	0	1	5	5	0	VEX_Vfmsubadd231ps_xmm_xmm_xmmm128 [plain] imm=0: 640 inputs, ymm302 lifted=80000007 host=7 rax=20 rcx=71c0054203505dc5 rbx=36 mxcsr=1f80
+VEX_Vfmsubadd231ps_xmm_xmm_xmmm128 m	1	0	0	1	6	6	0	VEX_Vfmsubadd231ps_xmm_xmm_xmmm128 m [plain] imm=0: 647 inputs, ymm300 lifted=80103f00 host=103f00 rax=ff rcx=3f rbx=8 mxcsr=1f80
+VEX_Vfnmadd132sd_xmm_xmm_xmmm64	1	0	0	1	5	1	0	VEX_Vfnmadd132sd_xmm_xmm_xmmm64 [b=c] imm=0: 18 inputs, ymm300 lifted=7fffffff host=0 rax=b08366faa8566969 rcx=41 rbx=425871776e3bb690 mxcsr=1f80
+VEX_Vfnmsub213pd_xmm_xmm_xmmm128	1	0	0	1	5	3	0	VEX_Vfnmsub213pd_xmm_xmm_xmmm128 [plain] imm=0: 45 inputs, ymm302 lifted=ffffffd1 host=ffffff80 rax=894f41a44574c4b4 rcx=2d rbx=ffffffffffffff80 mxcsr=9fc0
+VEX_Vfnmsub231sd_xmm_xmm_xmmm64 m	1	0	0	1	6	6	0	VEX_Vfnmsub231sd_xmm_xmm_xmmm64 m [plain] imm=0: 1000 inputs, lifted stopped, class 5 lifted=fffffffffffffff8 host=0 rax=2011f1a601019137 rcx=fffffffffffffffa rbx=808 mxcsr=1f80
+VEX_Vpslld_ymm_ymm_xmmm128 m	1	0	0	1	6	6	0	VEX_Vpslld_ymm_ymm_xmmm128 m [plain] imm=0: 88 inputs, ymm300 lifted=ffffffff host=0 rax=80000000 rcx=ffffffffffff8000 rbx=80 mxcsr=1f80
+VEX_Vpsrld_ymm_ymm_xmmm128 m	1	0	0	1	6	6	0	VEX_Vpsrld_ymm_ymm_xmmm128 m [plain] imm=0: 89 inputs, ymm300 lifted=f0000000 host=0 rax=7f rcx=f2e17f7ef2af814b rbx=ffffffff80000000 mxcsr=1f80
+VEX_Vroundpd_ymm_ymmm256_imm8	1	0	0	1	24	24	17	VEX_Vroundpd_ymm_ymmm256_imm8 [plain] imm=0: 26 inputs, ymm305 lifted=7ff00000 host=7ff80000 rax=ff rcx=cdee3a7231913e7e rbx=ffff mxcsr=1f80
