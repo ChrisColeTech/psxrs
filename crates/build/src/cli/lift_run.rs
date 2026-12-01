@@ -1,9 +1,12 @@
 mod app0;
+pub mod families;
+pub mod graphics;
 mod lift_protocol;
 mod modules;
 mod process_memory;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use os::{Registry, RegistryError};
 
@@ -11,8 +14,15 @@ use crate::constants::{out, words};
 use crate::lift::Manifest;
 use process_memory::MemorySizes;
 
+/// The `lift-run` verb: no window; past the boundary when `PSXRS_X5_CONTINUE` is set.
 pub fn run(root: &str) -> i32 {
-    match execute(Path::new(root)) {
+    let continuing = std::env::var_os(crate::constants::play::CONTINUE_ENV).is_some();
+    // no window: nothing writes the pad, and the title reads one that is not connected
+    let devices = families::Devices {
+        graphics: graphics::create(None),
+        pad: Arc::default(),
+    };
+    match execute(Path::new(root), continuing, &devices) {
         Ok(()) => out::EXIT_OK,
         Err(error) => {
             eprintln!("{}: {error}", words::PROGRAM);
@@ -21,7 +31,9 @@ pub fn run(root: &str) -> i32 {
     }
 }
 
-fn execute(root: &Path) -> Result<(), String> {
+/// Runs the lifted package: `continuing` goes past the startup boundary into the game, to its
+/// first stop; `devices` is where the game's frames go and the pad it reads.
+pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Result<(), String> {
     let manifest = read_manifest(root)?;
     let image = root.join("lift-image.exe");
     let hash = crate::lift::hash_file(&image).map_err(|error| error.to_string())?;
@@ -29,8 +41,14 @@ fn execute(root: &Path) -> Result<(), String> {
         return Err(format!("{}: output SHA-256 mismatch", image.display()));
     }
     let memory = process_memory::sizes(root, &manifest)?;
-    let first = lift_protocol::execute(root, &manifest, memory)?;
-    let second = lift_protocol::execute(root, &manifest, memory)?;
+    let first = lift_protocol::execute(root, &manifest, memory, devices, continuing)?;
+    // The repeat proves the startup boundary's trace is deterministic; a run that continues
+    // past it into the game is one run.
+    let second = if continuing {
+        first.clone()
+    } else {
+        lift_protocol::execute(root, &manifest, memory, devices, false)?
+    };
     if first.len() != second.len()
         || first
             .iter()
@@ -70,18 +88,28 @@ fn read_manifest(root: &Path) -> Result<Manifest, String> {
     Ok(manifest)
 }
 
-fn registry(manifest: &Manifest, memory: MemorySizes) -> Result<Registry, RegistryError> {
+fn registry(
+    manifest: &Manifest,
+    memory: MemorySizes,
+    devices: &families::Devices,
+    access: Arc<dyn os::GuestAccess>,
+) -> Result<Registry, RegistryError> {
+    let graphics: Arc<dyn os::GraphicsHost> = devices.graphics.clone();
     let mut registry = Registry::default();
-    os::register_startup(&mut registry, memory.direct)?;
+    let kernel = os::register_kernel(&mut registry, memory.direct)?;
+    os::register_video_out(&mut registry, &kernel, graphics, access)?;
+    os::register_gnm_driver(&mut registry, &kernel)?;
     os::register_flexible_memory(&mut registry, memory.flexible)?;
     os::register_modules(&mut registry, modules::records(manifest))?;
     os::register_process_parameters(&mut registry, manifest.runtime.process_parameters)?;
+    families::register(&mut registry, Arc::clone(&devices.pad))?;
     let app0 = app0::root(&manifest.source)
         .map_err(|error| RegistryError::new("lift-run", "source", error))?;
     if let Some(root) = app0 {
         let vfs =
             app0::vfs(&root).map_err(|error| RegistryError::new("lift-run", "/app0", error))?;
         os::register_files(&mut registry, vfs.clone())?;
+        families::register_saves(&mut registry, vfs.clone(), &manifest.title_id)?;
         os::register_np_trophy(&mut registry, vfs.clone())?;
         os::register_app_parameters(&mut registry, vfs.clone())?;
         os::register_playgo(&mut registry, vfs, os::SYSTEM_LANGUAGE)?;

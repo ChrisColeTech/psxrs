@@ -43,6 +43,7 @@ static unsigned __stdcall service_request(void*value){char*line=value,*cursor=li
  else if(!strcmp(op,"QUERY")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2){int ok=a+b>=a&&a+b<=LX_GUEST_SIZE;uint64_t p=a;MEMORY_BASIC_INFORMATION m;
   while(ok&&p<a+b){if(!VirtualQuery(guest_base+p,&m,sizeof m)||m.State!=MEM_COMMIT)ok=0;else p=(uint64_t)((unsigned char*)m.BaseAddress+m.RegionSize-guest_base);}
   if(ok&&!b)ok=VirtualQuery(guest_base+a,&m,sizeof m)&&m.State==MEM_COMMIT;output("RES %llx MAPPED %d\n",request,ok);}
+ else if(!strcmp(op,"BASE"))output("RES %llx BASE %llx\n",request,(unsigned long long)(uintptr_t)guest_base);
  else if(!strcmp(op,"SPAWN")){long priority;int detached;if(sscanf(cursor+6,"%llx %llx %llx %d %ld",&a,&b,&c,&detached,&priority)==5&&!spawn_guest(a,b,c,detached,&a))output("RES %llx CALL %llx 0\n",request,a);else output("RES %llx ERROR\n",request);}
  else if(!strcmp(op,"JOIN")&&sscanf(cursor+5,"%llx",&a)==1&&!join_guest(a,&b))output("RES %llx CALL %llx %llx\n",request,a,b);
  else if(!strcmp(op,"DETACH")&&sscanf(cursor+7,"%llx",&a)==1&&a<LX_THREADS&&threads[a].handle&&!threads[a].detached){threads[a].detached=1;output("RES %llx CALL %llx 0\n",request,a);}

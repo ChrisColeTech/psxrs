@@ -9,7 +9,7 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DestroyIcon, ICON_BIG, ICON_SMALL,
     IDC_ARROW, KillTimer, LoadCursorW, RegisterClassW, SW_SHOW, SendMessageW, SetTimer, ShowWindow,
-    WM_SETICON, WNDCLASSW, WS_OVERLAPPEDWINDOW,
+    WM_SETICON, WNDCLASSW, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
 };
 
 use super::{icon, message_loop};
@@ -70,7 +70,8 @@ pub fn run(
             0,
             class.as_ptr(),
             title.as_ptr(),
-            WS_OVERLAPPEDWINDOW,
+            // a run may place its video window inside this one; painting leaves it alone
+            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             i32::MIN,
             i32::MIN,
             rect.right - rect.left,
@@ -89,6 +90,7 @@ pub fn run(
         ShowWindow(hwnd, SW_SHOW);
         UpdateWindow(hwnd);
         SetTimer(hwnd, 1, 16, None);
+        state.host.window_ready(hwnd as isize);
         message_loop::initial_fullscreen(hwnd, &mut state);
         let result = message_loop::run(&mut state);
         KillTimer(hwnd, 1);

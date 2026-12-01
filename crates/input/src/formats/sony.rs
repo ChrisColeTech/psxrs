@@ -9,6 +9,7 @@ pub const BLUETOOTH: u8 = 2;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct State {
     pub buttons: u32,
+    pub axes: crate::model::Axes,
 }
 
 pub fn model(vendor: u16, product: u16) -> u8 {
@@ -84,7 +85,17 @@ pub fn decode(model: u8, transport: u8, report: &[u8]) -> Option<State> {
     set(matches!(hat, 3..=5), bit(Button::Down));
     set(matches!(hat, 5..=7), bit(Button::Left));
     set(matches!(hat, 1..=3), bit(Button::Right));
-    Some(State { buttons })
+    // The sticks lead every report; the triggers sit before the buttons on a DualSense's full
+    // report and after them everywhere else.
+    let at = |index: usize| data.get(index).copied().unwrap_or(0);
+    let triggers = if button_offset == 7 { 4 } else { 7 };
+    let axes = crate::model::Axes {
+        left: (at(0), at(1)),
+        right: (at(2), at(3)),
+        l2: at(triggers),
+        r2: at(triggers + 1),
+    };
+    Some(State { buttons, axes })
 }
 
 pub fn crc(seed: u8, bytes: &[u8]) -> u32 {

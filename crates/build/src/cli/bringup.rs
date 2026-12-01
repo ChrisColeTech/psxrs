@@ -1,5 +1,7 @@
 //! The per-title static bring-up diff verb: census plus implemented-vs-missing import inventory.
 
+mod unreached;
+
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -103,12 +105,15 @@ pub fn run(source: &str) -> i32 {
 /// modules, process parameters, files, PlayGo). Their handlers read their run-time inputs only
 /// when called, which this verb never does; the placeholders only let the names be enumerated.
 fn register_all(registry: &mut os::Registry, source: &str) -> Result<(), os::RegistryError> {
-    os::register_startup(registry, DIFF_DIRECT_MEMORY)?;
+    let kernel = os::register_kernel(registry, DIFF_DIRECT_MEMORY)?;
+    unreached::register(registry, &kernel)?;
     os::register_flexible_memory(registry, DIFF_DIRECT_MEMORY)?;
     os::register_modules(registry, Vec::new())?;
     os::register_process_parameters(registry, None)?;
+    super::lift_run::families::register(registry, Default::default())?;
     let root = Path::new(source).to_path_buf();
     os::register_files(registry, os::Vfs::new(root.clone()))?;
+    super::lift_run::families::register_saves(registry, os::Vfs::new(root.clone()), "")?;
     os::register_np_trophy(registry, os::Vfs::new(root.clone()))?;
     os::register_app_parameters(registry, os::Vfs::new(root.clone()))?;
     os::register_playgo(registry, os::Vfs::new(root), os::SYSTEM_LANGUAGE)?;

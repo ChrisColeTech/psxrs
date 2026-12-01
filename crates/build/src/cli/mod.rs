@@ -9,6 +9,7 @@ mod info;
 mod lift_run;
 mod list;
 mod native_relink;
+mod pad_route;
 mod play;
 mod show;
 
