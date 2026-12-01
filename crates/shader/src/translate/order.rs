@@ -9,7 +9,7 @@
 
 use super::Translator;
 use crate::constants::FIELD_ORDER;
-use crate::model::{Error, Instruction, Operation, Value, ValueKind};
+use crate::model::{Error, Instruction, Value, ValueKind, writes_memory};
 
 /// Memory that is read while the module runs. User data and table words aren't here: the draw
 /// or dispatch copies them before it starts. A vertex input may be read before that too, so
@@ -21,14 +21,6 @@ fn reads_memory(value: &Value) -> bool {
             | ValueKind::Sample { .. }
             | ValueKind::Texel { .. }
             | ValueKind::VertexInput { .. }
-    )
-}
-
-/// Every effect but these may write memory, one added later included.
-fn writes_memory(operation: &Operation) -> bool {
-    !matches!(
-        operation,
-        Operation::Export { .. } | Operation::Discard { .. } | Operation::End
     )
 }
 

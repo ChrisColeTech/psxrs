@@ -1,0 +1,102 @@
+//! The memory a compute module loads and stores while it runs. Its words and descriptors
+//! aren't here: they are copied before it starts (`DispatchEntry`).
+
+use super::{Error, Operation, Program, ResourcePlan, ValueId, ValueKind};
+
+/// Where in its binding an access is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Place {
+    /// Dword number `0`.
+    Dword(ValueId),
+    /// A dword, from byte `0` on.
+    Byte(ValueId),
+    /// Anywhere in an image.
+    Image,
+}
+
+impl Place {
+    pub(super) fn value(self) -> Option<ValueId> {
+        match self {
+            Self::Dword(id) | Self::Byte(id) => Some(id),
+            Self::Image => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MemoryAccess {
+    /// The buffer's or the image's binding in `ResourcePlan`.
+    pub binding: u32,
+    pub stores: bool,
+    pub place: Place,
+}
+
+/// Whether an operation may write memory. Every one but these counts, one added later
+/// included.
+pub(crate) fn writes_memory(operation: &Operation) -> bool {
+    !matches!(
+        operation,
+        Operation::Export { .. } | Operation::Discard { .. } | Operation::End
+    )
+}
+
+/// Every access of a module. `live` marks the values it emits. An access with no rule is
+/// refused.
+pub(crate) fn accesses(
+    program: &Program,
+    plan: &ResourcePlan,
+    live: &[bool],
+) -> Result<Vec<MemoryAccess>, Error> {
+    let unknown = |id: ValueId| {
+        let text = format!("value {} isn't a buffer or an image with a rule", id.0);
+        Error::Dispatch(text)
+    };
+    let buffer = |id: ValueId| {
+        let found = plan.buffers.iter().find(|buffer| buffer.value == id);
+        found
+            .map(|buffer| buffer.binding)
+            .ok_or_else(|| unknown(id))
+    };
+    let image = |id: ValueId| {
+        let found = plan.images.iter().find(|image| image.value == id);
+        found.map(|image| image.binding).ok_or_else(|| unknown(id))
+    };
+    let mut found = Vec::new();
+    let emitted = program.values.iter().zip(live).filter(|(_, live)| **live);
+    for (value, _) in emitted {
+        let (binding, place) = match &value.kind {
+            ValueKind::BufferWord {
+                buffer: from,
+                dword,
+            } => (buffer(*from)?, Place::Dword(*dword)),
+            ValueKind::Sample { image: from, .. } | ValueKind::Texel { image: from, .. } => {
+                (image(*from)?, Place::Image)
+            }
+            ValueKind::VertexInput { .. } => {
+                return Err(Error::Dispatch("a dispatch has no vertex input".into()));
+            }
+            _ => continue,
+        };
+        found.push(MemoryAccess {
+            binding,
+            stores: false,
+            place,
+        });
+    }
+    for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
+        let Operation::StoreDword {
+            resource,
+            byte_offset,
+            ..
+        } = operation
+        else {
+            return Err(Error::Dispatch(format!("{operation:?} has no rule")));
+        };
+        found.push(MemoryAccess {
+            binding: buffer(*resource)?,
+            stores: true,
+            place: Place::Byte(*byte_offset),
+        });
+    }
+    Ok(found)
+}

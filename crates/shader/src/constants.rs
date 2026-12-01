@@ -36,6 +36,11 @@ pub const SPIRV_MAJOR: u8 = 1;
 pub const SPIRV_MINOR: u8 = 3;
 
 pub const ERROR_WAVE64_ONLY: &str = "a compute shader requires wave size 64";
+pub const ERROR_UNCHECKED_STORE: &str =
+    "the program stores to memory, so it needs a check of each dispatch (compile_dispatch)";
+pub const ERROR_NOT_COMPUTE: &str = "only a compute program can be dispatched";
+pub const ERROR_BUFFER_FORM: &str =
+    "a formatted access, idxen or addr64 has no bounds rule in a dispatch";
 /// `COMPUTE_PGM_RSRC2`: TGID_X_EN (bit 7; y and z follow) and TIDIG_COMP_CNT (bits 11-12).
 /// With USER_SGPR (bits 1-5) they are all that an entry state may use.
 pub const COMPUTE_GROUP_ID_SHIFT: u32 = 7;
