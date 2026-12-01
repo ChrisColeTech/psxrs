@@ -1,0 +1,4 @@
+# Bytes, never text: git guesses by content, and line ending conversion broke one on checkout.
+*.bin binary
+*.spv binary
+*.png binary
