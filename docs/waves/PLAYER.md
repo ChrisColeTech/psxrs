@@ -295,7 +295,9 @@ The order is not known. `ngs2/allocator.rs` and `ngs2/handlers.rs`:
   with its system (rps5e goes on, and AnyPS5-ps4 stops there).
 - **The handlers are called with nothing locked,** because they are the title's code and may
   call the library. The information is in a slot of a mapped guest page that no other call
-  uses.
+  uses. The slot is given back even when the call fails (a later commit, after the lead's
+  review: before, such a slot was lost). Its test makes more calls that fail than a page has
+  slots, and only one page is mapped.
 - **Tests:** `os/tests/ngs2_allocator_queries.rs` (5): what the handlers are given, for a
   system and three racks; the order of the freeing, and nothing freed twice; the checks that
   come before a handler; a handler that fails or gives nothing; a freeing that fails; a buffer
@@ -304,6 +306,36 @@ The order is not known. `ngs2/allocator.rs` and `ngs2/handlers.rs`:
 - **Skipped in X8's gaps, because the references differ:** `sceAudioOutGetPortState`. It always
   writes the volume, which is 127 in shadPS4Plus and AnyPS5-ps4, -1 in PS4Recomp, and 127 only
   for the controller's speaker in rps5e.
+
+### Batch 7: POSIX forms of calls that are already here (3 functions; order not known)
+
+- **`mkdir`** (Bullet Girls) **and `rename`** (Bullet Girls and Gravity Rush 2) are the
+  `sceKernel` calls in the POSIX form: -1, and errno. Like `rmdir`, which only libkernel had,
+  they are now in libkernel and libScePosix (`startup_file_tree.rs`). shadPS4Plus and rps5e also
+  use one function for both forms of `mkdir` and `rename`. **What fails with which errno is X8's
+  decision,** and shadPS4Plus differs in places (a null path to `mkdir` is ENOTDIR there and
+  EFAULT here).
+- **`sleep`** (Gal Gun; `startup_sleep.rs`): a u32 of seconds, and 0 at the end, since no sleep
+  here ends early. shadPS4Plus and rps5e agree.
+- **Skipped, because the references differ:** `sched_get_priority_max` and `...min` (256 and 767
+  are the other way round, and rps5e checks the policy, as a PS5 does). **Not done:** the
+  libScePosix sockets (`socket` to `select`), which need a decision about sockets (the list of
+  waves below).
+- **They stay in the mounts.** Both forms are one function, and `Vfs::resolve` checks each path
+  before any folder is touched. Tested with `mkdir`, `rmdir` and `rename`, both forms, and both
+  of `rename`'s paths (`os/tests/posix_tree_mounts.rs`):
+  - a path that would leave its mount (`..` with either slash, a drive, a full host path) is
+    refused by name, and so is a mount that is not there or not served;
+  - the game's own folder (`/app0`) is EROFS, for a rename in either direction;
+  - the game's folder, the mounted folder and one beside them are the same afterwards.
+
+  A test run's `/data`, `/temp` and `/temp0` (both calls) and its saves are in its own folder,
+  and a dump beside it does not change (`cli/lift_run/tests/families.rs`; the saves' folder is
+  now chosen in `save_root`, by the same rule). **Not covered: a link that is already inside a
+  mounted folder,** as in W-QUIET.
+- **Tests:** `os/tests/posix_tree_queries.rs` (2): the three tree calls from both libraries,
+  each with its errno, and `sleep`. Then the two above (1 each). Before, the three functions
+  stopped as "no sourced implementation" (not run on the old code).
 
 ### GnmDriver, for a wave of its own after W-BATCH (nothing was started)
 
