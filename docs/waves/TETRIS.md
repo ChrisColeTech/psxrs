@@ -185,9 +185,11 @@ translator was not edited here and the refusal was not worked around.
 
 38,457 functions, 3,003,667 instructions, 159 chunks, 160 objects, 0 cache hits, 160 misses,
 **0 unlifted jump targets** (0 sites, and 0 of decoded data). `lift-image.exe` is 340,240,896
-bytes (sha256 `f6857734...5f0447`). All compilers seen were Below Normal. The machine's load
-was 10 to 78% (62% on average). Another agent's build ran beside this one for most of it: 16
-compilers in all, free memory 88 GB or more. **One compiler ran from 10:08:56 until the last
+bytes (sha256 `f6857734...5f0447`). Over 186 samples, 10 s apart: the machine's load was 10
+to 78% (62% on average), and free memory at least 87 GB. In one sample a compiler (whose, is
+not recorded) was not Below Normal. A second `psxrs-build` was running in 183 of them, with up
+to 16 compilers in all seen when the log was read. This wave's own tests (cargo `-j 6`) ran
+beside it at times. **One compiler ran from 10:08:56 until the last
 unit was done, about 20 minutes, and for more than the last three it ran alone.** Which unit
 it was is not known (objects are named by hash). Not investigated.
 
