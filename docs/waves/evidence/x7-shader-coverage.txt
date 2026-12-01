@@ -1,21 +1,21 @@
 W-X7 shader coverage. PSXRS_SHADER_CENSUS=<dumps> cargo test --release -p shader --test coverage_dumps -- --nocapture
 assumed registers: zero user-data words, sixteen of them unless a pixel program moves an SGPR into m0 (that SGPR is the primitive mask, the first one after the user data); SPI_PS_INPUT_ENA = perspective center, then the position x, y, z, w floats (v0-v5); every image is 2D, or layers (an array, a cube's faces) where the instruction has da or its third coordinate is a v_cubeid_f32 result; a fetch shader leaves attribute k in v[4+4k .. 7+4k], sixteen attributes
 distinct programs 1615; other stages (not pixel, vertex or compute) 36
-compile and pass spirv-val: 1335 (82.7%); compiled but invalid: 0
-instructions 426411; with a translation rule 421546 (98.9%)
+compile and pass spirv-val: 1389 (86.0%); compiled but invalid: 0
+instructions 426411; with a translation rule 422583 (99.1%)
   compute: 14 of 65
-  pixel: 648 of 832
+  pixel: 702 of 832
   vertex: 673 of 682
 programs with a backward branch: 131 (644 loops in the translated shapes)
-   131  reducible, single entry; 24 compile and pass
+   131  reducible, single entry; 34 compile and pass
 first blocker per program (31 kinds):
-   107  ds_swizzle_b32 [opcode]
+    33  image_sample_cd [opcode]
+    22  v_bfe_u32 [register]
+    21  v_readfirstlane_b32 [opcode]
     14  v_interp_mov_f32 [opcode]
     13  image_store [opcode]
     13  s_bfe_u32 [opcode]
     12  image_sample [resource descriptor]
-    12  v_bfe_u32 [register]
-    11  v_readfirstlane_b32 [opcode]
      9  s_mul_i32 [register]
      8  v_med3_i32 [opcode]
      7  buffer_load_format_xyz [format]

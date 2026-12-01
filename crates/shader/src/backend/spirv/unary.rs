@@ -1,5 +1,5 @@
 use rspirv::dr::Operand;
-use rspirv::spirv::{Decoration, GLOp, Op, Word};
+use rspirv::spirv::{Capability, Decoration, GLOp, Op, Word};
 
 use super::{Emitter, backend_error};
 use crate::model::{Error, TernaryOp, UnaryOp, ValueId};
@@ -87,6 +87,32 @@ impl Emitter<'_> {
         }
         let operand = self.float(value)?;
         let id = self.float_unary(op, operand)?;
+        self.set_float(index, id)
+    }
+
+    /// The quad's one difference of a value between neighbouring pixels: a coarse
+    /// derivative, which like the hardware's lane 1 (or 2) minus lane 0 is the same for all
+    /// four pixels of the quad. The fine one would give the second row or column its own.
+    pub(super) fn quad_difference(
+        &mut self,
+        index: usize,
+        value: ValueId,
+        vertical: bool,
+    ) -> Result<(), Error> {
+        let control = Capability::DerivativeControl;
+        let declared = |instruction: &rspirv::dr::Instruction| {
+            instruction.operands.first() == Some(&Operand::Capability(control))
+        };
+        if !self.builder.module_ref().capabilities.iter().any(declared) {
+            self.builder.capability(control);
+        }
+        let op = if vertical {
+            Op::DPdyCoarse
+        } else {
+            Op::DPdxCoarse
+        };
+        let operand = self.float(value)?;
+        let id = self.instruction(op, self.types.float, &[operand])?;
         self.set_float(index, id)
     }
 

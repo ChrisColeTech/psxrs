@@ -68,6 +68,7 @@ impl Translator<'_> {
         self.program.loops.truncate(snapshot.loops);
         self.constants.retain(|_, id| kept(id));
         self.resources.retain(|_, id| kept(id));
+        self.bits.retain(|_, id| kept(id));
         self.faces.retain(kept);
         for flag in &mut self.flags {
             *flag = flag.filter(kept);

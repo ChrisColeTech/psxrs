@@ -26,7 +26,9 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         | ValueKind::Attribute { .. } => (WORD, vec![]),
         ValueKind::Flag(_) => (BIT, vec![]),
         ValueKind::Carried => (if value.ty == BIT { BIT } else { WORD }, vec![]),
-        ValueKind::Unary { .. } => (WORD, vec![WORD]),
+        ValueKind::Unary { .. } | ValueKind::QuadLane { .. } | ValueKind::QuadDifference { .. } => {
+            (WORD, vec![WORD])
+        }
         ValueKind::Binary { .. } => (WORD, vec![WORD, WORD]),
         ValueKind::Compare { .. } => (BIT, vec![WORD, WORD]),
         ValueKind::Logic { .. } => (BIT, vec![BIT, BIT]),

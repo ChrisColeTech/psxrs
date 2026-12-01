@@ -17,6 +17,7 @@ mod iterate;
 mod loops;
 mod masks;
 mod predicates;
+mod quad;
 mod registers;
 mod scalar;
 mod scalar_masks;
@@ -52,6 +53,8 @@ pub(crate) struct Translator<'a> {
     resources: HashMap<ValueKind, ValueId>,
     /// The two lane-bit constants, made on first use.
     flags: [Option<ValueId>; 2],
+    /// The lane bits computed so far, by their computation.
+    bits: HashMap<ValueKind, ValueId>,
     /// The predicate under which the instruction being translated runs.
     active: ValueId,
     /// Branch edges on their way to a target offset.
@@ -74,6 +77,7 @@ pub(crate) fn translate(
         constants: HashMap::new(),
         resources: HashMap::new(),
         flags: [None; 2],
+        bits: HashMap::new(),
         active: ValueId(0),
         pending: BTreeMap::new(),
         faces: HashSet::new(),
@@ -126,6 +130,7 @@ impl Translator<'_> {
             Class::Mubuf => self.buffer(instruction),
             Class::Mimg => self.image(instruction),
             Class::Exp => self.export(instruction),
+            Class::Ds => self.data_share(instruction),
             _ => Err(self.untranslated(instruction)),
         }
     }

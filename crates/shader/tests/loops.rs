@@ -93,20 +93,18 @@ fn a_counted_loop_carries_the_registers_its_body_changes() {
         );
         assert!(repeated.values.contains(&carry.next.0), "changed inside it");
     }
-    // The export after the loop reads what the last iteration left in v3: the sum, kept
-    // where the lane was off.
+    // The export after the loop reads what the last iteration left in v3. The lane that
+    // falls out of the loop was on in that iteration, so it reads the sum itself (the loop
+    // variable plus v1), not the select that keeps the old value for a lane that was off.
     let shader::Operation::Export { values, .. } = &compiled.ir.block[0] else {
         panic!("{:?}", compiled.ir.block);
     };
     let exported = values[0].expect("x");
     assert!(repeated.values.contains(&exported.0));
-    let ValueKind::Select { if_false, .. } = compiled.ir.values[exported.0 as usize].kind else {
+    let ValueKind::Binary { left, .. } = compiled.ir.values[exported.0 as usize].kind else {
         panic!("{:?}", compiled.ir.values[exported.0 as usize]);
     };
-    assert_eq!(
-        compiled.ir.values[if_false.0 as usize].kind,
-        ValueKind::Carried
-    );
+    assert_eq!(compiled.ir.values[left.0 as usize].kind, ValueKind::Carried);
     assert_eq!(loop_merges(&compiled.spirv), 1);
 }
 

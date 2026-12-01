@@ -116,7 +116,15 @@ impl Translator<'_> {
             } else {
                 (first, second)
             };
-            (self.binary(*op, left, right)?, op.is_float())
+            // A lane of the pixel quad minus another one is a derivative, not a subtraction.
+            let difference = match op {
+                BinaryOp::FloatSubtract => self.quad_difference(left, right)?,
+                _ => None,
+            };
+            match difference {
+                Some(difference) => (difference, true),
+                None => (self.binary(*op, left, right)?, op.is_float()),
+            }
         } else if let Some((_, op)) = UNARY.iter().find(|row| row.0 == opcode) {
             let value = self.source(instruction, 0, op.takes_float())?;
             (self.unary(*op, value)?, op.gives_float())
