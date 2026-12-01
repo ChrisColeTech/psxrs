@@ -95,7 +95,10 @@ fn check_header(file: &str, header: &CntHeader, file_len: u64) -> Result<(), Err
             Reason::FieldOutOfRange,
         ));
     }
-    if header.pfs_image_offset + header.pfs_image_size > file_len {
+    let image_end = header
+        .pfs_image_offset
+        .saturating_add(header.pfs_image_size);
+    if image_end > file_len {
         return Err(Error::new(
             file,
             pkg::OFFSET_PFS_IMAGE_OFFSET,

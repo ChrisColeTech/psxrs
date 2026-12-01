@@ -14,9 +14,6 @@ use crate::model::error::{Error, Reason};
 use crate::model::pfs::PfsInode;
 use crate::services::pkg_io::read_at;
 
-/// The bytes a single file read needs: one 0x10000 block plus one 0x1000 alignment slack.
-const READ_RUN: usize = 0x11000;
-
 /// Everything a read needs besides the file handle: the header's PFS positions, the sector map
 /// and the XTS context.
 pub struct Source<'a> {
@@ -35,6 +32,9 @@ pub fn read_file(
 ) -> Result<Vec<u8>, Error> {
     check(path, source, inode, field)?;
     let mut out: Vec<u8> = Vec::new();
+    if inode.size == 0 {
+        return Ok(out);
+    }
     for block in 0..u64::from(inode.blocks) {
         out.extend_from_slice(&read_block(handle, path, source, inode, block, field)?);
     }
@@ -42,7 +42,8 @@ pub fn read_file(
     Ok(out)
 }
 
-/// The inode's block run lies inside the sector map and its size needs every block.
+/// The inode's block run lies inside the sector map, and its size needs every block and no more.
+/// An empty file still has one block.
 pub fn check(path: &str, source: &Source<'_>, inode: &PfsInode, field: &str) -> Result<(), Error> {
     if inode.blocks == 0 || inode.blocks > limits::MAX_FILE_BLOCKS {
         return Err(Error::new(path, 0, field, Reason::FieldOutOfRange));
@@ -51,7 +52,11 @@ pub fn check(path: &str, source: &Source<'_>, inode: &PfsInode, field: &str) -> 
     if last >= source.sector_map.len() {
         return Err(Error::new(path, 0, field, Reason::FieldOutOfRange));
     }
-    if inode.size <= (inode.blocks as i64 - 1) * pfs::BLOCK_SIZE as i64 {
+    let blocks = u64::try_from(inode.size)
+        .map_err(|_| Error::new(path, 0, field, Reason::FieldOutOfRange))?
+        .div_ceil(pfs::BLOCK_SIZE)
+        .max(1);
+    if blocks != u64::from(inode.blocks) {
         return Err(Error::new(path, 0, field, Reason::FieldOutOfRange));
     }
     Ok(())
@@ -91,14 +96,13 @@ fn decode_block(
     let into_image = source.pfsc_offset + start;
     let aligned_back = into_image % pfs::XTS_SECTOR_SIZE;
     let run_at = source.header.pfs_image_offset + into_image - aligned_back;
-    let mut run = vec![0u8; READ_RUN];
+    // Only the sectors that hold the block: nothing need follow the package's last one.
+    let sectors = (aligned_back + size).next_multiple_of(pfs::XTS_SECTOR_SIZE);
+    let mut run = vec![0u8; sectors as usize];
     read_at(handle, path, run_at, &mut run, field)?;
     source
         .xts
         .decrypt_sectors(&mut run, into_image / pfs::XTS_SECTOR_SIZE);
-    if aligned_back as usize + size as usize > run.len() {
-        return Err(Error::new(path, run_at, field, Reason::Truncated));
-    }
     let from = aligned_back as usize;
     let stored = &run[from..from + size as usize];
     pfsc::decompress_block(stored, path, source.header.pfs_image_offset + into_image)

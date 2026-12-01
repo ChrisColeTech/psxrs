@@ -37,14 +37,12 @@ pub fn parse(
             .lsda_encoding
             .filter(|encoding| *encoding != DW_EH_PE_OMIT)
         {
-            lsda_address = Some(eh_pointer::parse(
-                image,
-                bytes,
-                &mut reader,
-                encoding,
-                data_base,
-                "FDE LSDA",
-            )?);
+            let from = reader.cursor;
+            let address =
+                eh_pointer::parse(image, bytes, &mut reader, encoding, data_base, "FDE LSDA")?;
+            // A stored 0 means that the function has no LSDA: no base is added to it.
+            let stored = &data[from..reader.cursor];
+            lsda_address = stored.iter().any(|&byte| byte != 0).then_some(address);
         }
         if reader.cursor != end {
             return Err(reader.error("FDE augmentation", "augmentation length mismatch"));

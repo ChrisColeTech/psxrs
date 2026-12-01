@@ -1,5 +1,7 @@
-//! A flipped surface written as a PNG (`PSXRS_X6_FRAME_DUMP`): the surface's own bytes, reordered
-//! to R, G, B, A and nothing else, for the harness and for reading a frame without a window.
+//! A surface written as a PNG (`PSXRS_X6_FRAME_DUMP`), for the harness and for reading a frame
+//! without a window: its own bytes, reordered to R, G, B, A. **Alpha is always written as 255.** A
+//! display ignores a surface's alpha, and a picture viewer doesn't: it would show another
+//! picture. So what a surface holds as alpha isn't saved.
 
 use std::fs::File;
 use std::io::BufWriter;
@@ -82,8 +84,12 @@ pub(crate) fn write(
     let mut writer = encoder
         .write_header()
         .map_err(|error| fail(error.to_string()))?;
+    let mut rgba = shape.to_rgba(bytes);
+    for texel in rgba.as_chunks_mut::<4>().0 {
+        texel[3] = u8::MAX;
+    }
     writer
-        .write_image_data(&shape.to_rgba(bytes))
+        .write_image_data(&rgba)
         .map_err(|error| fail(error.to_string()))
 }
 

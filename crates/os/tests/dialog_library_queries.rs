@@ -89,6 +89,46 @@ fn message_and_save_dialogs_start_and_end_but_show_nothing() {
     assert!(memory.lock().expect("memory").iter().all(|byte| *byte == 0));
 }
 
+/// Each library's status follows its start and end, and not the other's; an open that stops
+/// changes nothing.
+#[test]
+fn a_dialogs_status_is_the_one_its_update_answers() {
+    let registry = fixture_registry();
+    let memory = fixture_memory(16);
+    let call = |module: &str, nid: &str| query(&registry, module, nid, vec![], &memory);
+    assert_eq!(call("libSceCommonDialog", "uoUpLGNkygk"), 0);
+    // (library, initialize, terminate, open, update status, get status)
+    let libraries = [
+        (
+            "libSceMsgDialog",
+            ["lDqxaY1UbEo", "ePw-kqZmelo", "b06Hh0DPEaE"],
+            ["6fIC3XKt2k0", "CWVW78Qc3fI"],
+        ),
+        (
+            "libSceSaveDataDialog",
+            ["s9e3+YpRnzw", "YuH2FA7azqQ", "4tPhsP6FpDI"],
+            ["KK3Bdg1RWK0", "ERKzksauAJA"],
+        ),
+    ];
+    let statuses = || {
+        libraries.map(|(library, _, [update, get])| {
+            assert_eq!(call(library, update), call(library, get), "{library}");
+            call(library, get)
+        })
+    };
+    assert_eq!(statuses(), [0, 0]);
+    for (index, (library, [initialize, terminate, open], _)) in libraries.iter().enumerate() {
+        let mut started = [0, 0];
+        started[index] = 1;
+        assert_eq!(call(library, initialize), 0);
+        assert_eq!(statuses(), started);
+        stop(&registry, library, open, vec![0x1000]);
+        assert_eq!(statuses(), started, "an open that stops");
+        assert_eq!(call(library, terminate), 0);
+        assert_eq!(statuses(), [0, 0]);
+    }
+}
+
 /// The error dialog checks its state, then its 16-byte parameter, and stops naming the
 /// error it was asked to show.
 #[test]
