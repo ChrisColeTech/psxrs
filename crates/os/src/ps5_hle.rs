@@ -1,0 +1,33 @@
+//! Registration of the PS5 forms: the families a PS5 title imports beyond the PS4 surface.
+//! They are registered for every run (a PS4 title never imports their NIDs).
+
+use crate::startup_sync::State;
+use crate::{ModuleRecord, Registry, RegistryError};
+
+/// The families with no run-time input; called from `register_startup`.
+pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), RegistryError> {
+    crate::ps5_kernel_process::register(registry)?;
+    crate::ps5_direct_memory::register(registry)?;
+    crate::ps5_random::register(registry)?;
+    crate::ps5_system_service::register(registry)?;
+    crate::ps5_user_service::register(registry)?;
+    crate::ps5_sync_on_address::register(registry, sync)
+}
+
+/// The families that need the run's inputs: the module table, and the file family already
+/// registered (the POSIX file names run the registered `sceKernel*` functions). Call last.
+pub fn register_ps5(
+    registry: &mut Registry,
+    modules: Vec<ModuleRecord>,
+) -> Result<(), RegistryError> {
+    crate::ps5_kernel_process::register_thread_atexit(registry, modules)?;
+    crate::ps5_posix_files::register(registry)
+}
+
+/// `getargc`/`getargv`, for a backend that says what it started the process with.
+pub fn register_process_arguments(
+    registry: &mut Registry,
+    arguments: crate::ProcessArguments,
+) -> Result<(), RegistryError> {
+    crate::ps5_arguments::register(registry, arguments)
+}

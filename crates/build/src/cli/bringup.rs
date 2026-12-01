@@ -44,17 +44,24 @@ pub fn run(source: &str) -> i32 {
     let implemented = registry.implemented();
     println!("{} {}", words::LABEL_IMPLEMENTED, implemented.len());
     println!("{} {}", words::LABEL_HOST_DATA, os::SYMBOLS.len());
-    let mut missing: Vec<&loader::model::MissingImport> = report
-        .missing
-        .iter()
-        .filter(|import| !registry.contains(&import.library, &import.nid))
-        .filter(|import| os::host_data_symbol(&import.library, &import.nid).is_none())
-        .collect();
-    missing.sort_by(|left, right| {
+    let mut unresolved: Vec<&loader::model::MissingImport> = report.missing.iter().collect();
+    unresolved.sort_by(|left, right| {
         (left.library.as_str(), left.nid.as_str())
             .cmp(&(right.library.as_str(), right.nid.as_str()))
     });
-    missing.dedup_by(|left, right| left.library == right.library && left.nid == right.nid);
+    unresolved.dedup_by(|left, right| left.library == right.library && left.nid == right.nid);
+    let missing: Vec<&loader::model::MissingImport> = unresolved
+        .iter()
+        .copied()
+        .filter(|import| !registry.contains(&import.library, &import.nid))
+        .filter(|import| os::host_data_symbol(&import.library, &import.nid).is_none())
+        .collect();
+    println!("{} {}", words::LABEL_UNIQUE_IMPORTS, unresolved.len());
+    println!(
+        "{} {}",
+        words::LABEL_COVERED_IMPORTS,
+        unresolved.len() - missing.len()
+    );
     println!("{} {}", words::LABEL_MISSING_IMPORTS, missing.len());
     let mut per_library = BTreeMap::<&str, usize>::new();
     for import in &missing {
@@ -74,13 +81,21 @@ pub fn run(source: &str) -> i32 {
         );
     }
     for import in &missing {
-        let name = os::ps4_name(&import.library, &import.nid).unwrap_or("-");
+        let name = os::nid_name(&import.library, &import.nid).unwrap_or("-");
+        // Who asks for it: the executables that import this pair, in the census's order.
+        let requesters: Vec<&str> = report
+            .missing
+            .iter()
+            .filter(|other| other.library == import.library && other.nid == import.nid)
+            .map(|other| other.requester.as_str())
+            .collect();
         println!(
-            "{} {} {} {}",
+            "{} {} {} {} {}",
             words::LABEL_MISSING_NID,
             import.library,
             import.nid,
-            name
+            name,
+            requesters.join(",")
         );
     }
     out::EXIT_OK
@@ -102,5 +117,7 @@ fn register_all(registry: &mut os::Registry, source: &str) -> Result<(), os::Reg
     super::lift_run::families::register_movies(registry, os::Vfs::new(root.clone()))?;
     os::register_np_trophy(registry, os::Vfs::new(root.clone()))?;
     os::register_app_parameters(registry, os::Vfs::new(root.clone()))?;
-    os::register_playgo(registry, os::Vfs::new(root), os::SYSTEM_LANGUAGE)
+    os::register_playgo(registry, os::Vfs::new(root), os::SYSTEM_LANGUAGE)?;
+    os::register_ps5(registry, Vec::new())?;
+    os::register_process_arguments(registry, super::lift_run::started_with())
 }

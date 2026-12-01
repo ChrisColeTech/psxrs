@@ -105,3 +105,60 @@ fn host_faults_name_the_instruction_and_the_target() {
     assert!(source.contains("instruction=%p access=%llu target=%llx %s=%llx"));
     assert!(source.contains("guest<LX_GUEST_SIZE?\"guest\":\"outside-guest\""));
 }
+
+/// `getargc`/`getargv` answer from `constants::guest`; the runner must build the argument block
+/// where those constants say it is: the name at the stack base + 0x100, the block {count, vector}
+/// 0x20 after it, so `argv[0]`'s slot is 8 bytes into the block.
+#[test]
+fn the_argument_block_is_where_the_constants_say() {
+    use crate::constants::guest;
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    assert!(source.contains(&format!("#define LX_STACK {:#x}ull", guest::STACK_BASE)));
+    assert!(source.contains(&format!(
+        "uint64_t params=LX_STACK+{:#x};",
+        guest::PARAMETERS_OFFSET
+    )));
+    assert!(source.contains(&format!(
+        "uint64_t argv[4]={{{},params,0,0}};",
+        guest::ARGUMENT_COUNT
+    )));
+    assert!(source.contains("memcpy(guest_base+params+0x20,argv,sizeof(argv));"));
+    assert_eq!(guest::ARGUMENT_VECTOR, 0x3_0000_0128);
+}
+
+/// The guest window's regions do not overlap for every thread the runner admits, and the map
+/// area holds a PS5 title's 13,824 MiB. With 64 threads at a 16 MiB TLS stride from
+/// `0x200000000`, thread 17's TLS was the host-data page (`0x210000000`) and thread 33's the
+/// start of the map area (`0x220000000`), which itself had 3.5 GiB of room.
+#[test]
+fn the_guest_regions_do_not_overlap() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    let value = |name: &str| -> u64 {
+        let define = format!("#define {name} ");
+        let start = source.find(&define).expect("define") + define.len();
+        let text: String = source[start..]
+            .chars()
+            .take_while(|character| character.is_ascii_alphanumeric())
+            .collect();
+        let digits = text.trim_end_matches("ull");
+        match digits.strip_prefix("0x") {
+            Some(hex) => u64::from_str_radix(hex, 16).expect("hex"),
+            None => digits.parse().expect("decimal"),
+        }
+    };
+    let threads = value("LX_THREADS");
+    let (tls, data, stack) = (value("LX_TLS"), value("LX_DATA"), value("LX_STACK"));
+    let (map, size) = (value("LX_MAP"), value("LX_GUEST_SIZE"));
+    let tls_end = tls + threads * value("LX_TLS_STRIDE");
+    let stack_end = stack + threads * value("LX_STACK_STRIDE");
+    assert!(threads >= 256);
+    assert!(
+        data + crate::lift::runner_c::LX_DATA_SIZE <= tls,
+        "host data inside TLS"
+    );
+    assert!(tls_end <= stack, "TLS runs into the stacks");
+    assert!(stack_end <= map, "stacks run into the map area");
+    assert!(size - map >= 16 << 30, "map area under 16 GiB");
+    assert!(source.contains("static volatile LONG64 map_next=(LONG64)LX_MAP;"));
+    assert!(source.contains("if(end<base||end>LX_GUEST_SIZE)return 0;"));
+}

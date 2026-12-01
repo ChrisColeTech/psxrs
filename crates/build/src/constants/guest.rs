@@ -1,0 +1,12 @@
+//! Where the lift runner puts what the process starts with (`lift/runner.rs` builds it at the
+//! bottom of the main stack area; `lift/tests/runner.rs` checks the two stay in step).
+
+/// The main stack area's base in the guest (`LX_STACK`).
+pub const STACK_BASE: u64 = 0x3_0000_0000;
+/// The program name's offset in the stack area; the entry argument block follows 0x20 later:
+/// the count, then the argument vector.
+pub const PARAMETERS_OFFSET: u64 = 0x100;
+/// The process is started with its name only.
+pub const ARGUMENT_COUNT: u32 = 1;
+/// The guest address of `argv[0]`'s slot.
+pub const ARGUMENT_VECTOR: u64 = STACK_BASE + PARAMETERS_OFFSET + 0x20 + 8;

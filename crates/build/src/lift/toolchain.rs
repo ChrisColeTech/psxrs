@@ -2,8 +2,51 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::model::LiftError;
+use crate::constants::compile;
+
+pub mod parts;
+mod split_link;
 
 pub const FLAGS: [&str; 3] = ["-O2", "-fno-vectorize", "-fno-slp-vectorize"];
+
+/// Links the compiled objects: one image when they fit one, parts otherwise (`parts.rs`).
+/// `objects` are the chunk objects in chunk order followed by the dispatch table's;
+/// `functions` lists the guest functions each chunk defines.
+pub fn images(
+    clang: &Path,
+    root: &Path,
+    objects: &[PathBuf],
+    functions: &[Vec<u64>],
+) -> Result<PathBuf, LiftError> {
+    let (table, chunks) = objects
+        .split_last()
+        .ok_or_else(|| LiftError("lift link: no objects".to_owned()))?;
+    if chunks.len() != functions.len() {
+        return Err(LiftError(format!(
+            "lift link: {} chunk objects for {} chunks",
+            chunks.len(),
+            functions.len()
+        )));
+    }
+    let mut units = Vec::with_capacity(chunks.len());
+    for (object, functions) in chunks.iter().zip(functions) {
+        units.push(parts::Unit {
+            object: object.clone(),
+            bytes: std::fs::metadata(object)?.len(),
+            functions: functions.clone(),
+        });
+    }
+    let limits = parts::Limits {
+        single: compile::SINGLE_IMAGE_OBJECT_BYTES,
+        part: compile::PART_OBJECT_BYTES,
+        functions: compile::PART_FUNCTIONS,
+    };
+    let planned = parts::plan(&units, limits);
+    if planned.is_empty() {
+        return link(clang, root, objects);
+    }
+    split_link::link(clang, root, &planned, table)
+}
 
 pub fn clang() -> Result<PathBuf, LiftError> {
     let root = std::env::var_os("PSXRS_LLVM_MINGW")

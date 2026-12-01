@@ -43,6 +43,11 @@ fn bringup_diff_prints_census_counts_and_the_registry_inventory() {
         .and_then(|value| value.parse::<usize>().ok());
     assert!(implemented.is_some_and(|count| count > 0), "{stdout}");
     assert!(stdout.contains("missing imports: 0"), "{stdout}");
+    assert!(
+        stdout.contains("unresolved library:nid pairs: 0"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("covered imports: 0"), "{stdout}");
     std::fs::remove_dir_all(root).expect("remove");
 }
 
