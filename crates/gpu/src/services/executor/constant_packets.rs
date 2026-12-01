@@ -97,9 +97,10 @@ impl ConstantRam {
     }
 }
 
-/// `IT_INDIRECT_BUFFER_CNST`: the address and words of the buffer the packet points at. Which
-/// address space it is in (the top eight bits of the size word) does not matter: there is one.
-/// A chained buffer (bit 20), which does not return, is not run.
+/// `IT_INDIRECT_BUFFER_CNST`, and the draw stream's `IT_INDIRECT_BUFFER`, which has the same
+/// layout (shadPS4Plus `pm4_cmds.h:871-889`): the address and words of the buffer the packet
+/// points at. Which address space it is in (the top eight bits of the size word) does not
+/// matter: there is one. A chained buffer (bit 20), which does not return, is not run.
 pub(super) fn indirect(body: &[u32], memory: &dyn GuestAccess) -> Result<(u64, Vec<u32>), String> {
     let [low, high, size] = exactly(body)?;
     let address = address(

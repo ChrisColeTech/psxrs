@@ -21,7 +21,6 @@ mod stage;
 use os::GuestAccess;
 
 use super::{DeviceRenderer, draw_log, refuse};
-use crate::constants::DRAW_LOG_ENV;
 use crate::model::gfx10::DrawSource;
 use crate::model::{Error, SurfaceShape};
 use crate::services::gfx10::{Checked, State};
@@ -48,11 +47,7 @@ impl DeviceRenderer {
         let memory = Checked::new(guest, &check);
         let preserves = self.preserves_special_floats;
         let made = build::request(draw, rendered, preserves, &memory)?;
-        if std::env::var_os(DRAW_LOG_ENV).is_some() {
-            let line = made.as_ref().map(|made| draw_log::line(&made.request));
-            let line = line.unwrap_or_else(|| "nothing: its scissor is empty".to_owned());
-            eprintln!("draw log: {line}");
-        }
+        draw_log::log(made.as_ref().map(|made| &made.request));
         let Some(made) = made else {
             return Ok(false);
         };

@@ -109,6 +109,22 @@ class QuietPlay(unittest.TestCase):
                 self.assertNotIn('press Cross~0.1', commands)
                 self.assertIsNotNone(self.process.poll(), 'unused, so it was closed')
 
+    def test_the_help_for_at_names_sticks_triggers_and_release(self):
+        text = io.StringIO()
+        with mock.patch.object(sys, 'argv', ['quiet_play.py', '--help']), \
+                contextlib.redirect_stdout(text), self.assertRaises(SystemExit) as end:
+            quiet_play.main()
+        self.assertEqual(end.exception.code, 0)
+        shown = ' '.join(text.getvalue().split())
+        for words in ('press LUp~2', 'press R0.5/-0.25+L1~1', 'press L2:0.5~1', 'release L0/0'):
+            self.assertIn(words, shown)
+
+    def test_a_stick_command_is_sent_as_it_was_given(self):
+        line = 'press LUp+R0.5/-0.25+L2:0.5~0.1'
+        with mock.patch.object(play_control, 'pipe', return_value='ok\n') as pipe:
+            self.assertEqual(quiet_play.send(argparse.Namespace(pid=1234), line), 'ok')
+        self.assertEqual(pipe.call_args.args[1], line)
+
     def test_unknown_use_is_never_taken_for_unused(self):
         self.assertFalse(quiet_play.unused(None))
         self.assertFalse(quiet_play.unused({}))

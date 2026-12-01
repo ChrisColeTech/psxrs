@@ -4,12 +4,13 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_F1, VK_F3, VK_F11};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW, MSG,
-    PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS,
-    WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
+    PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN, WM_KEYUP,
+    WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    WM_TIMER,
 };
 
-use super::{commands, fullscreen, input_events, paint, test_window, title};
-use crate::model::{FrontHost, Key, events};
+use super::{commands, fullscreen, input_events, paint, sizing, test_window, title};
+use crate::model::{FrontHost, Key, Shows, events};
 use crate::services::icon::Image;
 
 pub struct State<'a> {
@@ -26,17 +27,9 @@ pub struct State<'a> {
     pub help: bool,
     pub last_metrics: f64,
     pub title: title::Title,
-}
-
-pub fn initial_fullscreen(hwnd: HWND, state: &mut State<'_>) {
-    if state.config.fullscreen {
-        state.resizing = true;
-        match fullscreen::enter(hwnd) {
-            Ok(restore) => state.restore = Some(restore),
-            Err(error) => state.error = Some(error),
-        }
-        state.resizing = false;
-    }
+    /// What the window showed at the last tick.
+    pub shows: Shows,
+    pub axes: super::presses::PadAxes,
 }
 
 pub fn run(state: &mut State<'_>) -> Result<(), String> {
@@ -93,15 +86,24 @@ pub unsafe extern "system" fn procedure(
             key_down(hwnd, state, wparam as u16, message == WM_SYSKEYDOWN)
         }
         WM_KEYUP | WM_SYSKEYUP => input_events::keyboard(state, wparam as u32, false),
-        WM_SIZE if state.restore.is_none() && !state.resizing => resize(state, lparam),
+        WM_SIZE if state.restore.is_none() && !state.resizing => sizing::resize(state, lparam),
+        // the panel's text follows the screen's scale
+        WM_DPICHANGED => commands::repaint(hwnd),
         WM_TIMER => commands::tick(hwnd, state),
         title::MESSAGE => title::show(hwnd, &state.title),
         WM_PAINT => {
-            let lines = [
-                state.details.as_str(),
-                state.run_state.as_deref().unwrap_or(""),
-            ];
-            paint::window(hwnd, state.image, state.help, &lines);
+            let run = state.run_state.as_deref().unwrap_or("");
+            let content = paint::Content {
+                image: state.image,
+                help: state.help,
+                lines: [&state.details, run],
+            };
+            let painted = paint::window(hwnd, &content);
+            if state.shows.takes_panel()
+                && let Some(panel) = painted
+            {
+                state.host.show_panel(panel);
+            }
         }
         WM_CLOSE => {
             events::key(state.host, Key::Close);
@@ -138,60 +140,11 @@ fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16, system: bool) {
         commands::hotkey_capture(hwnd, state);
     } else if key == VK_F11 {
         events::key(state.host, Key::F11);
-        toggle(hwnd, state);
+        sizing::toggle(hwnd, state);
     } else if key == b'\r' as u16 && system {
         events::key(state.host, Key::AltEnter);
-        toggle(hwnd, state);
+        sizing::toggle(hwnd, state);
     } else {
         input_events::keyboard(state, u32::from(key), true);
-    }
-}
-
-fn toggle(hwnd: HWND, state: &mut State<'_>) {
-    if let Some(restore) = state.restore.take() {
-        state.resizing = true;
-        fullscreen::leave(hwnd, &restore);
-        state.resizing = false;
-        state.config.fullscreen = false;
-        state
-            .session
-            .status
-            .fullscreen
-            .store(false, std::sync::atomic::Ordering::Release);
-    } else {
-        state.resizing = true;
-        match fullscreen::enter(hwnd) {
-            Ok(restore) => {
-                state.restore = Some(restore);
-                state.config.fullscreen = true;
-                state
-                    .session
-                    .status
-                    .fullscreen
-                    .store(true, std::sync::atomic::Ordering::Release);
-            }
-            Err(error) => state.error = Some(error),
-        }
-        state.resizing = false;
-    }
-}
-
-fn resize(state: &mut State<'_>, lparam: LPARAM) {
-    let packed = lparam as u32;
-    let width = packed & 0xffff;
-    let height = packed >> 16;
-    if width > 0 && height > 0 {
-        state.config.width = width;
-        state.config.height = height;
-        state
-            .session
-            .status
-            .width
-            .store(width, std::sync::atomic::Ordering::Release);
-        state
-            .session
-            .status
-            .height
-            .store(height, std::sync::atomic::Ordering::Release);
     }
 }
