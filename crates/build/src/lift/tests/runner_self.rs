@@ -7,15 +7,14 @@ use super::{LIMIT, Runner, request};
 
 const CALLS: usize = 3;
 /// Every thread, main too, calls `scePthreadSelf` `CALLS` times, passes the last answer to the
-/// other import in rdi, and ends with the sum of its answers.
+/// other import in rdi, and returns the sum of its answers.
 const GUEST: &str = r#"#include "psxrs_cpu.h"
 static void import(Cpu*c,unsigned x){c->gpr[4]-=8;lx_store(c,c->gpr[4],8,0x400010ull);lx_host_import(c,x);}
 void lx_dispatch(Cpu*c){
-  if(c->rip==0x400010ull)return;
   /* A request reads four stack arguments, so there must be stack above rsp. */
-  uint64_t sum=0;c->gpr[4]-=0x100;
+  uint64_t sum=0,top=c->gpr[4];c->gpr[4]-=0x100;
   for(int i=0;i<3;i++){import(c,0);if(c->halted)return;sum+=c->gpr[0];}
-  c->gpr[7]=c->gpr[0];import(c,1);c->gpr[0]=sum;}
+  c->gpr[7]=c->gpr[0];import(c,1);c->gpr[0]=sum;c->gpr[4]=top;lx_import_return(c);}
 "#;
 
 fn import(library: &str, nid: &str, slot: u64) -> serde_json::Value {

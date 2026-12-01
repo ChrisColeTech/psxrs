@@ -11,6 +11,7 @@ mod c_memory;
 mod c_permute;
 mod c_remaining;
 mod c_simd;
+mod c_unwind;
 mod c_x87;
 mod c_x87_math;
 mod condition;
@@ -57,6 +58,7 @@ mod tables;
 mod targets;
 mod x87;
 
+pub use c_unwind::emit_unwind;
 pub use decode::{
     DecodedFunction, decode_function, decode_function_in_image, decode_instruction_extents,
 };
@@ -64,7 +66,7 @@ pub use emit::runtime_header;
 pub use emit_chunks::{Chunk, EmitOptions, emit_chunks};
 pub use emit_table::{emit_function_declarations, emit_function_table};
 pub use error::TranslateError;
-pub use resume::classify_resumable;
+pub use resume::{points_in, resume_owners};
 pub use tables::{JumpTable, recognize_jump_tables};
 pub use targets::{end_after_call, leaving_targets};
 

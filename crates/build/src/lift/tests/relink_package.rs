@@ -94,10 +94,13 @@ pub fn build(name: &str, split: bool, old: bool, recorded: bool) -> Package {
     let native = native();
     let functions: Vec<_> = chunks
         .iter()
-        .map(|(start, _)| translator::decode_function("f", &[0xc3], *start, start + 1))
+        .map(|(start, _)| translator::decode_function("f", &[0x90, 0xc3], *start, start + 2))
         .collect::<Result<_, _>>()
         .expect("functions");
-    let table = runner::function_table(&functions, &native);
+    // a table with a resume point, as a title with landing pads has
+    let table = runner::function_table(&functions, &[ENTRY + 1].into(), &native);
+    let point = format!("{{{:#x}ull,f_{ENTRY:x}}},", ENTRY + 1);
+    assert!(table.contains(&point) && table.contains("int lx_return("));
     write("generated/functions.c", table.as_bytes());
     sources.push(data.join("generated/functions.c"));
     // one segment of 8 bytes at 0x1000, which holds the import's slot

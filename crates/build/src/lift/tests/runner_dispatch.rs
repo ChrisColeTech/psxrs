@@ -71,7 +71,9 @@ fn first_dispatches_on_many_threads_read_one_setting_and_trace_the_same_lines() 
     let begin = "#define LX_SENTINEL";
     let counted = source().replacen(begin, &format!("{COUNTED}#define main unused\n{begin}"), 1);
     let sizes = format!("#define THREADS {THREADS}\n#define ROUNDS {ROUNDS}\n");
-    std::fs::write(root.join("runner.c"), format!("{sizes}{counted}{PROBE}")).unwrap();
+    let unwind = translator::emit_unwind(&[]);
+    let runner = format!("{sizes}{counted}{PROBE}{unwind}");
+    std::fs::write(root.join("runner.c"), runner).unwrap();
     std::fs::write(root.join("psxrs_cpu.h"), translator::runtime_header()).unwrap();
     let image = toolchain::link(&clang, &root, &[]).unwrap();
     // A value that does not parse is address 0, as before, and so is an empty one.

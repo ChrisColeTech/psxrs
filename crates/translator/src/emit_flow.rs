@@ -2,14 +2,7 @@ use std::collections::BTreeSet;
 
 use crate::{DecodedFunction, JumpTable};
 
-pub fn direct_call(
-    target: u64,
-    ip: u64,
-    next_ip: u64,
-    starts: &BTreeSet<u64>,
-    owner: u64,
-    resumable: bool,
-) -> String {
+pub fn direct_call(target: u64, ip: u64, next_ip: u64, starts: &BTreeSet<u64>) -> String {
     let invoke = if starts.contains(&target) {
         format!("f_{target:x}(c)")
     } else {
@@ -17,10 +10,10 @@ pub fn direct_call(
             "c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=1;c->rip=0x{target:x}ull;lx_dispatch(c)"
         )
     };
-    let resume = resume_check(owner, resumable);
     format!(
-        "r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}{invoke};if(c->halted)return;{resume}{}",
+        "r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}{invoke};if(c->halted)return;{}{}",
         sync_state(target),
+        return_check(ip, next_ip),
         reload_volatile()
     )
 }
@@ -53,13 +46,13 @@ pub fn indirect_jump(
     dispatch
 }
 
-pub fn indirect_call(value: String, ip: u64, next_ip: u64, owner: u64, resumable: bool) -> String {
-    let resume = resume_check(owner, resumable);
+pub fn indirect_call(value: String, ip: u64, next_ip: u64) -> String {
     format!(
         "{{uint64_t t={value};r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}\
          c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=2;c->rip=t;lx_dispatch(c);\
-         if(c->halted)return;{resume}{}}}",
+         if(c->halted)return;{}{}}}",
         sync_state(ip),
+        return_check(ip, next_ip),
         reload_volatile()
     )
 }
@@ -95,10 +88,12 @@ fn reload_volatile() -> String {
     format!("{loads}if(LX_HAS_FP)LX_MXCSR=lx_mxcsr_enter(c);")
 }
 
-fn resume_check(owner: u64, resumable: bool) -> String {
-    if resumable {
-        format!("if(c->resume_owner){{if(c->resume_owner==0x{owner:x}ull)goto LX_RESUME;return;}}")
-    } else {
-        "if(c->resume_owner)return;".to_owned()
-    }
+/// The call returned only if the guest is at its return address with `rsp` just above the slot
+/// that held it, which is still in `r4`. If not, `lx_return` decides (`c_unwind.rs`). The address
+/// alone is not enough: a landing pad can be just after a call, in an older frame.
+fn return_check(ip: u64, next_ip: u64) -> String {
+    format!(
+        "if(__builtin_expect((c->rip!=0x{next_ip:x}ull)|(c->gpr[4]!=r4+8),0)&&\
+         lx_return(c,r4,0x{next_ip:x}ull,0x{ip:x}ull))return;"
+    )
 }

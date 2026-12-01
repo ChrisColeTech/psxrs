@@ -136,6 +136,7 @@ void f_1080(Cpu *c);
 void native_case(Cpu *c);
 typedef struct Sample { double ns; uint64_t checksum; } Sample;
 static volatile uint64_t consumed;
+int lx_return(Cpu *c,uint64_t slot,uint64_t back,uint64_t site){(void)slot;(void)back;lx_unsupported(c,site,8);return 1;}
 static uint64_t rol(uint64_t v,unsigned n){return (v<<n)|(v>>(64-n));}
 __declspec(noinline) static Sample run(GuestFn fn,uint64_t seed) {
   LARGE_INTEGER hz,a,b; Cpu c={0}; uint64_t q=seed,sum=0;

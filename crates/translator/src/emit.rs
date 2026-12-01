@@ -27,7 +27,7 @@ pub fn runtime_header() -> String {
 pub(crate) fn emit_function(
     function: &DecodedFunction,
     starts: &BTreeSet<u64>,
-    resumable: bool,
+    resume_points: &BTreeSet<u64>,
     traced: bool,
 ) -> Result<String, TranslateError> {
     let mut labels = crate::emit_resume::labels(function);
@@ -42,14 +42,8 @@ pub(crate) fn emit_function(
             .flat_map(|table| table.targets.iter().copied())
             .filter(|target| function.start <= *target && *target < function.end),
     );
-    if resumable {
-        labels.extend(
-            function
-                .instructions
-                .iter()
-                .map(|instruction| instruction.ip()),
-        );
-    }
+    let points = crate::resume::points_in(function, resume_points);
+    labels.extend(&points);
     let attribute = if function.instructions.iter().any(needs_fma) {
         "LX_FMA_FUNCTION "
     } else {
@@ -74,16 +68,16 @@ pub(crate) fn emit_function(
             "UINT32_MAX"
         }
     ));
-    if resumable {
-        out.push_str(&crate::emit_resume::entry(function));
+    if !points.is_empty() {
+        out.push_str(&crate::emit_resume::entry(&points));
     }
     for instruction in &function.instructions {
         if labels.contains(&instruction.ip()) {
             out.push_str(&format!("L_{:x}:;\n", instruction.ip()));
         }
-        // A resumable function needs no state published per instruction: a nonlocal transfer (a
-        // guest throw or longjmp) only starts inside a call, and every call already writes the
-        // registers, flags and RIP back to `Cpu` (`emit_flow::sync_state`) before it runs.
+        // No state is published per instruction: a nonlocal transfer (a guest throw or longjmp)
+        // only starts inside a call, and every call already writes the registers, flags and RIP
+        // back to `Cpu` (`emit_flow::sync_state`) before it runs.
         out.push_str(&crate::emit_trace::instruction(traced, instruction.ip()));
         let lowered = lower(instruction)?;
         out.push_str(&emit_instruction(
@@ -93,7 +87,6 @@ pub(crate) fn emit_function(
             lowered,
             starts,
             tables.get(&instruction.ip()),
-            resumable,
         ));
         out.push('\n');
     }
@@ -113,7 +106,6 @@ fn emit_instruction(
     lowered: Lowered,
     starts: &BTreeSet<u64>,
     table: Option<&JumpTable>,
-    resumable: bool,
 ) -> String {
     match lowered {
         Lowered::Code(code) | Lowered::Stop(code) => code,
@@ -121,17 +113,17 @@ fn emit_instruction(
             let jump = jump(function, target, ip);
             condition.map_or(jump.clone(), |cc| format!("if(lx_cond(&F,{cc})){{{jump}}}"))
         }
-        Lowered::Call(target) => {
-            direct_call(target, ip, next_ip, starts, function.start, resumable)
+        Lowered::Call(target) => direct_call(target, ip, next_ip, starts),
+        Lowered::Return(bytes) => {
+            // A return that also drops bytes leaves rsp above what its caller expects.
+            let slot = if bytes > 8 { "c->return_slot=r4;" } else { "" };
+            format!(
+                "{{{slot}uint64_t t=lx_load(c,r4,8);r4+={bytes};{}c->rip=t;return;}}",
+                sync_state(ip)
+            )
         }
-        Lowered::Return(bytes) => format!(
-            "{{uint64_t t=lx_load(c,r4,8);r4+={bytes};{}c->rip=t;return;}}",
-            sync_state(ip)
-        ),
         Lowered::IndirectJump(value) => indirect_jump(function, value, ip, table),
-        Lowered::IndirectCall(value) => {
-            indirect_call(value, ip, next_ip, function.start, resumable)
-        }
+        Lowered::IndirectCall(value) => indirect_call(value, ip, next_ip),
         Lowered::ExpressionBranch { expression, target } => {
             format!("if({expression}){{{}}}", jump(function, target, ip))
         }

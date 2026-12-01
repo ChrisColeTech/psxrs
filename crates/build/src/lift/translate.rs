@@ -4,10 +4,13 @@ use loader::LiftProgram;
 use translator::{DecodedFunction, InstructionSupport};
 
 use super::model::{LiftError, Unsupported};
+use super::resume_points::{self, ResumeCounts};
 
 pub struct Translation {
     pub functions: Vec<DecodedFunction>,
-    pub resumable: BTreeSet<u64>,
+    /// Where the guest can continue inside a function, and what was found.
+    pub resume_points: BTreeSet<u64>,
+    pub resume: ResumeCounts,
     pub entry: u64,
     pub unsupported: Vec<Unsupported>,
     pub unlifted: super::model::UnliftedJumps,
@@ -16,10 +19,13 @@ pub struct Translation {
 pub fn translate(
     program: &LiftProgram,
     modules: &[relinker::ModuleManifest],
+    exports: &[relinker::ExportManifest],
 ) -> Result<Translation, LiftError> {
     let mut functions = Vec::new();
     let mut demand_functions = Vec::new();
-    let mut resumable = BTreeSet::new();
+    let mut points = BTreeSet::new();
+    let mut resume = ResumeCounts::default();
+    let setjmps = resume_points::exported_setjmps(exports);
     let mut data = BTreeSet::new();
     let mut failures = BTreeMap::<(String, String), (u64, u64)>::new();
     let mut entry = None;
@@ -36,6 +42,12 @@ pub fn translate(
             entry = module.entry.checked_add(bias);
         }
         let image_base = module.image_base.wrapping_add(bias);
+        let code = resume_points::Module::new(module, bias, &setjmps);
+        let found = &module.landing_pads;
+        points.extend(found.pads.iter().map(|pad| pad.wrapping_add(bias)));
+        resume.landing_pads += found.pads.len() as u64;
+        resume.rejected_lsdas += found.rejected.len() as u64;
+        resume.removed_lsdas += module.fde_signs.removed_lsdas;
         for function in &module.functions {
             let extents: Vec<(u64, Vec<u8>)> = function
                 .instructions
@@ -51,9 +63,7 @@ pub fn translate(
             .map_err(|error| LiftError(format!("{}: {error}", module.path)))?
             .with_image(image_base, module.image.clone())
             .with_tables(tables(function, bias));
-            if function.resumable {
-                resumable.insert(decoded.start);
-            }
+            code.add(&decoded, &mut points, &mut resume);
             record_support(&module.path, bias, &decoded, &mut failures);
             functions.push(decoded);
         }
@@ -72,7 +82,9 @@ pub fn translate(
             .map_err(|error| LiftError(format!("{} demand root: {error}", module.path)))?
             .with_image(image_base, module.image.clone())
             .with_tables(tables(function, bias));
-            if !function.in_code {
+            if function.in_code {
+                code.add(&decoded, &mut points, &mut resume);
+            } else {
                 data.insert(decoded.start);
             }
             // Demand roots include relocation targets that may be data inside an executable
@@ -96,7 +108,8 @@ pub fn translate(
     Ok(Translation {
         unlifted: super::unlifted::count(&functions, &data),
         functions,
-        resumable,
+        resume_points: points,
+        resume,
         entry: entry.ok_or_else(|| LiftError("lift input has no main executable".to_owned()))?,
         unsupported,
     })

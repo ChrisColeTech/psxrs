@@ -12,14 +12,16 @@ const SECOND: u64 = FIRST + 0x8000;
 const HOST_IMPORT: u64 = 0x7fff_0000_0000_0000;
 
 /// The guest's only function, in place of the dispatch table: the import, the two reads (kept
-/// in rbx), and the write.
+/// in rbx), the write, and its return.
 fn guest() -> String {
+    let unwind = translator::emit_unwind(&[]);
     format!(
         "#include \"psxrs_cpu.h\"\nvoid lx_host_import(Cpu*c,uint32_t x);\n\
-         void lx_dispatch(Cpu*c){{if(c->rip!=0x400000ull)return;c->gpr[4]-=0x100;\
+         void lx_dispatch(Cpu*c){{uint64_t top=c->gpr[4];c->gpr[4]-=0x100;\
          lx_store(c,c->gpr[4],8,0x400010ull);lx_host_import(c,0);\
          c->gpr[3]=lx_load(c,{FIRST:#x}ull,8)+lx_load(c,{SECOND:#x}ull,8);\
-         if(!c->gpr[3])lx_store(c,{SECOND:#x}ull,8,1);}}\n"
+         if(!c->gpr[3])lx_store(c,{SECOND:#x}ull,8,1);\
+         c->gpr[4]=top;lx_import_return(c);}}\n{unwind}"
     )
 }
 

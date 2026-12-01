@@ -56,14 +56,13 @@ pub fn resolve(
     }
 }
 
-/// From the first proven function to the last proven instruction.
+/// From the first proven function to the last proven instruction. What only landing pads lead to
+/// does not count: data after the code would be followed as code if it reached past it.
 pub fn span(strong: &Analysis) -> std::ops::Range<u64> {
     let start = strong.functions.first().copied().unwrap_or(0);
-    let end = strong
-        .code_extents
-        .last_key_value()
-        .map_or(start, |(address, size)| address + *size as u64);
-    start..end
+    let last = strong.code_extents.last_key_value();
+    let last = last.map_or(start, |(address, size)| address + *size as u64);
+    start..strong.code_end.unwrap_or(last)
 }
 
 /// Where a function's direct jumps and table cases leave its instructions.

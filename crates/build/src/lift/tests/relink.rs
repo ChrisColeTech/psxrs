@@ -80,25 +80,24 @@ fn a_new_runner_is_linked_with_the_kept_objects() {
     }
 }
 
-/// A build from before the record: the entry point and the addends come from its `runner.c`. It
-/// does not say which runner its image holds, so it is linked once.
+/// A build from before the record has code version 1, so it needs a full build, by name. Its
+/// entry point and addends can still be read from its `runner.c`.
 #[test]
-fn a_build_without_a_record_is_linked_once_and_then_has_one() {
+fn a_build_without_a_record_is_refused() {
     if !probe() {
         return;
     }
     let game = build("unrecorded", false, true, false);
-    assert_eq!(game.relink_with(None), Ok(Some(3)), "without a player too");
-    assert_eq!(
-        std::fs::read(&game.player).expect("player"),
-        b"the first host"
-    );
-    let link = game.manifest().link.expect("recorded");
-    assert_eq!((link.entry, link.addends), (0x40_0000, vec![-16]));
+    let before = files(&game.root);
+    let error = game.relink_with(None).expect_err("an older build");
+    let says = |text| error.contains(text);
+    assert!(says(words::CODE_CHANGED) && says(words::FULL), "{error}");
+    assert_eq!(changed(&before, &files(&game.root)), [""; 0]);
     let runner = std::fs::read_to_string(game.data.join("runner.c")).expect("runner");
     assert!(runner.contains("{0x1000ull,0x7fff000000000000ull,-16ll,\"NID\"},"));
-    assert!(game.play().starts_with("DONE"));
-    assert_eq!(game.relink(), Ok(None));
+    let values = record::values(&game.manifest(), &runner);
+    assert_eq!(values, Some((0x40_0000, vec![-16])));
+    assert!(game.play().starts_with("OLD"));
 }
 
 /// An image the manifest does not name is never kept.
@@ -138,7 +137,7 @@ fn every_refusal_says_why_and_changes_nothing() {
         return;
     }
     type Change = fn(&Package);
-    let cases: [(&str, bool, &str, Change); 9] = [
+    let cases: [(&str, bool, &str, Change); 10] = [
         ("header", false, words::HEADER_CHANGED, |game| {
             edit(&game.data.join("psxrs_cpu.h"), |text| format!("//\n{text}"));
         }),
@@ -162,6 +161,10 @@ fn every_refusal_says_why_and_changes_nothing() {
         }),
         ("code", false, words::CODE_CHANGED, |game| {
             record(game, |link| link.code += 1);
+        }),
+        // from before every call was checked (W-LIFT7)
+        ("unchecked", true, words::CODE_CHANGED, |game| {
+            record(game, |link| link.code = 1);
         }),
         ("runner", false, words::RUNNER_UNREADABLE, |game| {
             let mut manifest = game.manifest();

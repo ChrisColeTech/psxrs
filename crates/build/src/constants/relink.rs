@@ -6,7 +6,9 @@
 pub const PROTOCOL: u32 = 1;
 /// What the generated code and the runner expect of each other beyond what `psxrs_cpu.h` and the
 /// dispatch table say. Raise it when that changes: older builds then need a full build.
-pub const CODE: u32 = 1;
+/// 2 (W-LIFT7): every guest call checks that it came back, through `lx_return`, and so does each
+/// call the runner makes into the guest (`lx_host_return`); `Cpu` has new fields for both.
+pub const CODE: u32 = 2;
 /// The versions of a build that names none (made before they were recorded).
 pub const UNRECORDED: u32 = 1;
 

@@ -69,6 +69,37 @@ pub fn resumable(
     (lsda_roots, setjmp_roots)
 }
 
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct LandingPads {
+    pub pads: BTreeSet<u64>,
+    /// The starts of the functions whose LSDA is not believed. One pad outside its function's own
+    /// range, or outside executable memory, rejects the whole LSDA. (A table or an action that
+    /// cannot be parsed has already failed the load, by name.)
+    pub rejected: Vec<u64>,
+}
+
+/// Where exceptions enter functions. The records of removed functions are already gone
+/// (`formats::eh_table`): their ranges and pads are fake, but agree with each other.
+pub fn landing_pads(image: &ElfImage) -> LandingPads {
+    let mut found = LandingPads::default();
+    for fde in &image.fdes {
+        let Some(lsda) = &fde.lsda else { continue };
+        let own = fde.start..fde.start.saturating_add(fde.size);
+        let of_function: Vec<u64> = lsda
+            .call_sites
+            .iter()
+            .filter_map(|site| site.landing_pad)
+            .collect();
+        let valid = |pad: &u64| own.contains(pad) && image.executable_segment(*pad).is_some();
+        if of_function.iter().all(valid) {
+            found.pads.extend(of_function);
+        } else {
+            found.rejected.push(fde.start);
+        }
+    }
+    found
+}
+
 fn setjmp_name(name: &str) -> bool {
     let name = name.split(['#', '@']).next().unwrap_or(name);
     matches!(name, "setjmp" | "_setjmp" | "sigsetjmp" | "__sigsetjmp")

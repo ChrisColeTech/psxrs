@@ -13,7 +13,8 @@ pub struct EmitOptions {
     pub functions_per_chunk: usize,
     pub chunk_bytes: usize,
     pub big_function_bytes: usize,
-    pub resumable_functions: BTreeSet<u64>,
+    /// Where the guest can continue inside a function (`resume_owners`).
+    pub resume_points: BTreeSet<u64>,
     pub traced_functions: BTreeSet<u64>,
     pub declarations_per_chunk: bool,
 }
@@ -24,7 +25,7 @@ impl Default for EmitOptions {
             functions_per_chunk: 128,
             chunk_bytes: 0,
             big_function_bytes: 0,
-            resumable_functions: BTreeSet::new(),
+            resume_points: BTreeSet::new(),
             traced_functions: BTreeSet::new(),
             declarations_per_chunk: true,
         }
@@ -64,7 +65,7 @@ pub fn emit_chunks(
         let mut c = emit_function(
             function,
             &starts,
-            options.resumable_functions.contains(&function.start),
+            &options.resume_points,
             options.traced_functions.contains(&function.start),
         )?;
         c.push('\n');

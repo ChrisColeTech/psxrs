@@ -1,5 +1,6 @@
 //! Whether what a build kept can be linked with this program's runner. Nothing is written here.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use relinker::NativeManifest;
@@ -52,7 +53,9 @@ pub fn objects(
         )));
     }
     let text = String::from_utf8_lossy(&read(&table)?).into_owned();
-    if !same_dispatch(&text, &runner::function_table(&[], native)) {
+    // Only to compare: the kept table, with its functions and its resume points, is what is linked.
+    let frame = runner::function_table(&[], &BTreeSet::new(), native);
+    if !same_dispatch(&text, &frame) {
         return refuse(words::TABLE_CHANGED);
     }
     let mut objects = Vec::with_capacity(sources.len());
@@ -71,8 +74,9 @@ pub fn objects(
     Ok(objects)
 }
 
-/// Whether two dispatch tables work the same way: they are equal without the rows for each guest
-/// function, and they hand the same numbers to `lx_host_import`.
+/// Whether two dispatch tables work the same way: they are equal, `lx_return` included, without
+/// the rows for each guest function and each resume point (`{0x`), and they hand the same numbers
+/// to `lx_host_import`.
 fn same_dispatch(kept: &str, current: &str) -> bool {
     let rows = ["void f_", "{0x"];
     let frame = |text: &str| -> Vec<String> {

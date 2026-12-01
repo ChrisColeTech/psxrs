@@ -69,6 +69,22 @@ fn eh_frame_header_contributes_fde_roots() {
     assert_eq!(lsda.call_sites[0].landing_pad, Some(0x1008));
 }
 
+/// The record of a function the linker removed: its start, relative to its own field, is 0. The
+/// header's one row no longer matches it, so the header is not used, and the 0 decides.
+#[test]
+fn the_record_of_a_removed_function_is_dropped_where_records_are_read() {
+    let mut data = support::eh_elf();
+    let signs = formats::fde_signs("eh.elf", &data).expect("signs");
+    assert_eq!((signs.records, signs.header_usable), (1, true));
+    assert_eq!((signs.zero_and_unlisted, signs.removed_lsdas), (0, 0));
+    support::put32(&mut data, 0x23b, 0);
+    let image = formats::parse("removed.elf", &data).expect("EH ELF");
+    assert!(image.fdes.is_empty());
+    let signs = formats::fde_signs("removed.elf", &data).expect("signs");
+    assert_eq!((signs.records, signs.header_usable), (1, false));
+    assert_eq!((signs.zero_and_unlisted, signs.removed_lsdas), (1, 1));
+}
+
 #[test]
 fn malformed_lsda_and_named_pointer_forms_are_rejected() {
     let mut data = support::eh_elf();

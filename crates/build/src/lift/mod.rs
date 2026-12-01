@@ -5,11 +5,13 @@ mod model;
 mod progress;
 mod publish;
 pub mod relink;
+mod resume_points;
 mod runner;
 mod runner_c;
 mod runner_data_c;
 mod runner_image_c;
 mod runner_transport_c;
+mod runner_unwind_c;
 mod schedule;
 mod toolchain;
 mod translate;
@@ -33,7 +35,8 @@ pub fn build(source: &Path, outdir: &Path, options: Options) -> Result<Manifest,
     elapsed.insert("load".to_owned(), timer.elapsed().as_millis());
     progress::report("load", 1, 1);
     let timer = Instant::now();
-    let translation = translate::translate(&program, &native.manifest.modules)?;
+    let linked = &native.manifest;
+    let translation = translate::translate(&program, &linked.modules, &linked.exports)?;
     elapsed.insert("translate".to_owned(), timer.elapsed().as_millis());
     progress::report("translate", 1, 1);
     if !translation.unsupported.is_empty() {
@@ -170,6 +173,7 @@ fn build_stage(
         runtime_modules: native.manifest.modules.clone(),
         unsupported: Vec::new(),
         unlifted_jumps: translation.unlifted,
+        resume: translation.resume,
         cache_hits: compiled.hits,
         cache_misses: compiled.misses,
         output_sha256,
