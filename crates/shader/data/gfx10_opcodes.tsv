@@ -1,0 +1,139 @@
+class	number	mnemonic	output	inputs	flags
+sop2	2	s_add_i32	1	1 1	-
+sop2	3	s_sub_i32	1	1 1	-
+sop2	10	s_cselect_b32	1	1 1	-
+sop2	11	s_cselect_b64	2	2 2	-
+sop2	14	s_and_b32	1	1 1	-
+sop2	15	s_and_b64	2	2 2	-
+sop2	16	s_or_b32	1	1 1	-
+sop2	17	s_or_b64	2	2 2	-
+sop2	18	s_xor_b32	1	1 1	-
+sop2	21	s_andn2_b64	2	2 2	-
+sop2	30	s_lshl_b32	1	1 1	-
+sop2	32	s_lshr_b32	1	1 1	-
+sop2	33	s_lshr_b64	2	2 1	-
+sop2	38	s_mul_i32	1	1 1	-
+sop2	39	s_bfe_u32	1	1 1	-
+sop2	41	s_bfe_u64	2	2 1	-
+sop2	49	s_lshl4_add_u32	1	1 1	-
+sop2	53	s_mul_hi_u32	1	1 1	-
+sop1	3	s_mov_b32	1	1	-
+sop1	4	s_mov_b64	2	2	-
+sop1	10	s_wqm_b64	2	2	-
+sop1	36	s_and_saveexec_b64	2	2	-
+sopc	4	s_cmp_lt_i32	-	1 1	-
+sopc	6	s_cmp_eq_u32	-	1 1	-
+sopc	7	s_cmp_lg_u32	-	1 1	-
+sopc	10	s_cmp_lt_u32	-	1 1	-
+sopp	0	s_nop	-	-	-
+sopp	1	s_endpgm	-	-	-
+sopp	2	s_branch	-	-	-
+sopp	4	s_cbranch_scc0	-	-	-
+sopp	5	s_cbranch_scc1	-	-	-
+sopp	6	s_cbranch_vccz	-	-	-
+sopp	8	s_cbranch_execz	-	-	-
+sopp	12	s_waitcnt	-	-	-
+sopp	16	s_sendmsg	-	-	-
+sopp	31	s_code_end	-	-	-
+sopp	32	s_inst_prefetch	-	-	-
+smem	0	s_load_dword	1	2	-
+smem	1	s_load_dwordx2	2	2	-
+smem	2	s_load_dwordx4	4	2	-
+smem	4	s_load_dwordx16	16	2	-
+smem	8	s_buffer_load_dword	1	4	-
+smem	9	s_buffer_load_dwordx2	2	4	-
+smem	10	s_buffer_load_dwordx4	4	4	-
+smem	11	s_buffer_load_dwordx8	8	4	-
+smem	12	s_buffer_load_dwordx16	16	4	-
+vop1	1	v_mov_b32	1	1	as
+vop1	2	v_readfirstlane_b32	1	1	r
+vop1	5	v_cvt_f32_i32	1	1	-
+vop1	6	v_cvt_f32_u32	1	1	-
+vop1	7	v_cvt_u32_f32	1	1	-
+vop1	8	v_cvt_i32_f32	1	1	-
+vop1	13	v_cvt_flr_i32_f32	1	1	-
+vop1	32	v_fract_f32	1	1	-
+vop1	33	v_trunc_f32	1	1	-
+vop1	34	v_ceil_f32	1	1	-
+vop1	36	v_floor_f32	1	1	-
+vop1	37	v_exp_f32	1	1	-
+vop1	39	v_log_f32	1	1	anos
+vop1	42	v_rcp_f32	1	1	-
+vop1	43	v_rcp_iflag_f32	1	1	-
+vop1	46	v_rsq_f32	1	1	-
+vop1	51	v_sqrt_f32	1	1	anos
+vop1	53	v_sin_f32	1	1	-
+vop1	54	v_cos_f32	1	1	-
+vop1	67	v_movrels_b32	1	1	-
+vop2	1	v_cndmask_b32	1	1 1 m	anls
+vop2	3	v_add_f32	1	1 1	anos
+vop2	4	v_sub_f32	1	1 1	anos
+vop2	8	v_mul_f32	1	1 1	anos
+vop2	15	v_min_f32	1	1 1	anos
+vop2	16	v_max_f32	1	1 1	anos
+vop2	22	v_lshrrev_b32	1	1 1	-
+vop2	24	v_ashrrev_i32	1	1 1	-
+vop2	26	v_lshlrev_b32	1	1 1	-
+vop2	27	v_and_b32	1	1 1	-
+vop2	28	v_or_b32	1	1 1	-
+vop2	29	v_xor_b32	1	1 1	-
+vop2	31	v_mac_f32	1	1 1	alno
+vop2	32	v_madmk_f32	1	1 1	K
+vop2	33	v_madak_f32	1	1 1	k
+vop2	37	v_add_nc_u32	1	1 1	s
+vop2	38	v_sub_nc_u32	1	1 1	-
+vop2	39	v_subrev_nc_u32	1	1 1	-
+vop2	40	v_add_co_ci_u32	1	1 1 m	cl
+vop2	43	v_fmac_f32	1	1 1	-
+vop2	45	v_fmaak_f32	1	1 1	k
+vop2	47	v_cvt_pkrtz_f16_f32	1	1 1	aln
+vopc	1	v_cmp_lt_f32	m	1 1	ans
+vopc	2	v_cmp_eq_f32	m	1 1	ans
+vopc	4	v_cmp_gt_f32	m	1 1	ans
+vopc	13	v_cmp_neq_f32	m	1 1	ans
+vopc	17	v_cmpx_lt_f32	m	1 1	x
+vopc	20	v_cmpx_gt_f32	m	1 1	x
+vopc	22	v_cmpx_ge_f32	m	1 1	x
+vopc	194	v_cmp_eq_u32	m	1 1	s
+vopc	195	v_cmp_le_u32	m	1 1	s
+vopc	197	v_cmp_ne_u32	m	1 1	s
+vopc	210	v_cmpx_eq_u32	m	1 1	x
+vopc	212	v_cmpx_gt_u32	m	1 1	x
+vop3	321	v_mad_f32	1	1 1 1	ano
+vop3	328	v_bfe_u32	1	1 1 1	-
+vop3	330	v_bfi_b32	1	1 1 1	-
+vop3	331	v_fma_f32	1	1 1 1	ano
+vop3	343	v_med3_f32	1	1 1 1	ano
+vop3	349	v_sad_u32	1	1 1 1	-
+vop3	361	v_mul_lo_u32	1	1 1	-
+vop3	362	v_mul_hi_u32	1	1 1	-
+vop3	364	v_mul_hi_i32	1	1 1	-
+vop3	376	v_xor3_b32	1	1 1 1	-
+vop3	837	v_xad_u32	1	1 1 1	-
+vop3	838	v_lshl_add_u32	1	1 1 1	-
+vop3	839	v_add_lshl_u32	1	1 1 1	-
+vop3	872	v_cvt_pknorm_i16_f32	1	1 1	an
+vop3	873	v_cvt_pknorm_u16_f32	1	1 1	an
+vop3	874	v_cvt_pk_u16_u32	1	1 1	-
+vop3	875	v_cvt_pk_i16_i32	1	1 1	-
+vop3	877	v_add3_u32	1	1 1 1	-
+vop3	879	v_lshl_or_b32	1	1 1 1	-
+vop3	881	v_and_or_b32	1	1 1 1	-
+vop3	882	v_or3_b32	1	1 1 1	-
+vintrp	0	v_interp_p1_f32	1	1	-
+vintrp	1	v_interp_p2_f32	1	1	-
+mubuf	0	buffer_load_format_x	1	4	-
+mubuf	1	buffer_load_format_xy	2	4	-
+mubuf	2	buffer_load_format_xyz	3	4	-
+mubuf	3	buffer_load_format_xyzw	4	4	-
+mubuf	4	buffer_store_format_x	1	4	w
+mubuf	5	buffer_store_format_xy	2	4	w
+mubuf	7	buffer_store_format_xyzw	4	4	w
+mubuf	12	buffer_load_dword	1	4	-
+mubuf	14	buffer_load_dwordx4	4	4	-
+mubuf	28	buffer_store_dword	1	4	w
+mubuf	30	buffer_store_dwordx4	4	4	w
+mimg	0	image_load	-	8	-
+mimg	8	image_store	-	8	w
+mimg	32	image_sample	-	8 4	-
+exp	0	exp	-	-	-

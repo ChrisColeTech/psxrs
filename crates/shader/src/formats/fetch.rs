@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use super::reader::Reader;
-use super::{Dialect, decode_one};
+use super::{gfx10, next};
 use crate::constants::FIELD_FETCH;
 use crate::constants::opcodes::{mtbuf, mubuf, smrd, sop1, sopp, vop};
 use crate::model::{
@@ -58,13 +58,15 @@ pub(crate) fn parse_fetch_shader(
     generation: Generation,
     code: &[u8],
 ) -> Result<FetchShader, Error> {
-    let dialect = Dialect::of(generation);
+    if generation == Generation::Gfx10 {
+        return Err(gfx10::no_fetch_shader());
+    }
     let mut reader = Reader::new(code, generation);
     let mut shader = FetchShader::default();
     // The table position each loaded V# came from, by the first SGPR it was loaded into.
     let mut loads = HashMap::new();
     while reader.offset() < code.len() {
-        let instruction = decode_one(&mut reader, dialect)?;
+        let instruction = next(&mut reader, generation)?;
         let refuse = |reason: &str| {
             let text = format!("{}: {reason}", instruction.mnemonic());
             Error::decode(generation, instruction.offset, FIELD_FETCH, text)

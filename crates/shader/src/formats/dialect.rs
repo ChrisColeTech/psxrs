@@ -1,4 +1,3 @@
-use super::{gfx7, gfx10};
 use crate::model::{Error, Generation};
 
 /// The bit layouts an instruction word can have. The vector ALU layouts all decode to
@@ -49,8 +48,8 @@ impl Encoding {
     }
 }
 
-/// What differs between console generations: how a word is classified and how its opcode number
-/// maps onto the canonical (gfx7) numbering.
+/// How a word is classified and how its opcode number maps onto the canonical numbering, for
+/// generations that share gfx7's field layouts. gfx10 does not: it has its own decoder.
 pub(crate) struct Dialect {
     pub generation: Generation,
     pub classify: fn(u32) -> Option<Encoding>,
@@ -59,13 +58,6 @@ pub(crate) struct Dialect {
 }
 
 impl Dialect {
-    pub fn of(generation: Generation) -> &'static Self {
-        match generation {
-            Generation::Gfx7 => &gfx7::DIALECT,
-            Generation::Gfx10 => &gfx10::DIALECT,
-        }
-    }
-
     /// The canonical opcode number for `raw` as read from an instruction at `offset`.
     pub fn opcode(&self, encoding: Encoding, raw: u32, offset: usize) -> Result<u16, Error> {
         u16::try_from(raw)

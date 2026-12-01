@@ -1,6 +1,8 @@
+mod agc;
 mod binary;
 mod error;
 mod evaluate;
+pub mod gfx10;
 mod image;
 mod inputs;
 mod instruction;
@@ -10,6 +12,7 @@ mod plan;
 mod program;
 mod vertex;
 
+pub use agc::{AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage};
 pub use binary::{EmbeddedProgram, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 pub use error::{Error, FlowRefusal};
 pub use image::{ImageShape, SampleLevel};

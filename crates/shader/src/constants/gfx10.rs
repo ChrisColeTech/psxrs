@@ -1,0 +1,67 @@
+//! gfx10 operand numbers and instruction fields. Numbers that gfx7 gives another meaning, or
+//! none, are defined here and never shared with the gfx7 constants.
+
+/// The scalar registers: two more than gfx7.
+pub const SGPR_LAST: u32 = 105;
+pub const VCC_LO: u32 = 106;
+pub const VCC_HI: u32 = 107;
+pub const M0: u32 = 124;
+/// Reads as 0 and drops writes. gfx7 has no such register.
+pub const NULL: u32 = 125;
+pub const EXEC_LO: u32 = 126;
+pub const EXEC_HI: u32 = 127;
+pub const INTEGER_ZERO: u32 = 128;
+pub const INTEGER_POSITIVE_LAST: u32 = 192;
+pub const INTEGER_NEGATIVE_LAST: u32 = 208;
+pub const FLOAT_FIRST: u32 = 240;
+pub const FLOAT_LAST: u32 = 248;
+/// Operands 240 to 248; the last, 1/(2 pi), is not an operand on gfx7.
+pub const FLOATS: [u32; 9] = [
+    0x3f00_0000,
+    0xbf00_0000,
+    0x3f80_0000,
+    0xbf80_0000,
+    0x4000_0000,
+    0xc000_0000,
+    0x4080_0000,
+    0xc080_0000,
+    0x3e22_f983,
+];
+pub const DPP8: u32 = 233;
+pub const DPP8_FETCH_INACTIVE: u32 = 234;
+pub const SDWA: u32 = 249;
+pub const DPP16: u32 = 250;
+pub const SCC: u32 = 253;
+pub const LITERAL: u32 = 255;
+pub const VGPR_FIRST: u32 = 256;
+pub const SOURCE_LAST: u32 = 511;
+
+/// A register width in the opcode table that depends on the wave size: one bit per lane.
+pub const MASK_WIDTH: u8 = u8::MAX;
+
+/// Where the short vector opcodes sit in the VOP3 opcode space: VOPC below 256, VOP2 from 256,
+/// VOP1 from 384 up to 512. The numbers from 320 to 383 and from 512 are VOP3's own.
+pub const VOP3_VOP2_BASE: u16 = 256;
+pub const VOP3_VOP2_END: u16 = 320;
+pub const VOP3_VOP1_BASE: u16 = 384;
+pub const VOP3_VOP1_END: u16 = 512;
+
+pub const EXPORT_COLOR_LAST: u8 = 7;
+pub const EXPORT_POSITION_FIRST: u8 = 12;
+pub const EXPORT_POSITION_LAST: u8 = 16;
+/// The primitive a geometry stage draws. gfx7 has no such target.
+pub const EXPORT_PRIMITIVE: u8 = 20;
+pub const EXPORT_PARAMETER_FIRST: u8 = 32;
+pub const EXPORT_PARAMETER_LAST: u8 = 63;
+
+pub const FIELD_DPP: &str = "DPP";
+pub const FIELD_SDWA: &str = "SDWA";
+pub const FIELD_FORM: &str = "encoding form";
+pub const FIELD_RESERVED: &str = "reserved bits";
+pub const FIELD_ADDRESS: &str = "address registers";
+pub const FIELD_DIMENSION: &str = "image dimension";
+pub const FIELD_IMAGE_FLAGS: &str = "image flags";
+pub const FIELD_BUFFER_FLAGS: &str = "buffer flags";
+pub const FIELD_LOWERING: &str = "translation";
+pub const NOT_LOWERED: &str = "no gfx10 translation rule";
+pub const NO_FETCH_SHADER: &str = "gfx10 programs have no fetch shader";
