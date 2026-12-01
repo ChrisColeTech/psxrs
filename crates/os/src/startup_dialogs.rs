@@ -11,6 +11,7 @@
 //! one; terminate frees the service; the save dialog is always ready to display),
 //! `system/commondialog.h:20-44` (statuses and codes).
 
+mod online;
 mod status;
 
 use std::sync::Arc;
@@ -139,6 +140,7 @@ pub(crate) fn register(
     registry: &mut Registry,
     service: Arc<CommonDialog>,
 ) -> Result<(), RegistryError> {
+    online::register(registry, &service)?;
     // Whether each library is started; neither can get past that status.
     let started = [MSG, SAVE].map(|library| (library, Arc::new(AtomicBool::new(false))));
     for (library, nid, name, arity, call) in CALLS.into_iter().chain(status::CALLS) {

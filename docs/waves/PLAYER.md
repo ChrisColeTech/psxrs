@@ -146,11 +146,11 @@ registered). It only reads the titles. The listing (name, size, time) of all 36,
 | Bullet Girls Phantasia | update (the base's counts are the same) | 313 | 304 | 96 |
 | Gal Gun Double Peace | update (the base's counts are the same) | 273 | 205 | 47 |
 | Tetris Forever (PS5) | folder | 247 | 228 | 210 |
-| Samurai Maiden | both packages | not read | not read | - |
+| Samurai Maiden | both packages | not read then | not read then | - |
 
-929 different functions are missing. Samurai Maiden's packages are refused at `0x10000`, field
-`dirent` (W-PKG is looking into the reader). Burst's and Peach Beach's updates need an application
-package beside them.
+929 different functions are missing. Samurai Maiden's packages were refused at `0x10000`, field
+`dirent`, until W-PKG's fixes (it is in "Where the import diff stands" below). Burst's and Peach
+Beach's updates need an application package beside them.
 
 **Order.** Only G14's ids 3 to 5 are recorded as asked for by a title (Estival). Burst's next
 stop is libSceDepth, which is left out. No order is known for the rest of any title, and no run
@@ -332,10 +332,212 @@ The order is not known. `ngs2/allocator.rs` and `ngs2/handlers.rs`:
   A test run's `/data`, `/temp` and `/temp0` (both calls) and its saves are in its own folder,
   and a dump beside it does not change (`cli/lift_run/tests/families.rs`; the saves' folder is
   now chosen in `save_root`, by the same rule). **Not covered: a link that is already inside a
-  mounted folder,** as in W-QUIET.
+  mounted folder,** as in W-QUIET. It would have to be there already: a search of `crates/os`
+  found no code that makes a link. Its calls to the host open, write, make, remove and rename
+  files and folders, and the only link call that is registered is `unlink` (with its `sceKernel`
+  form). That is a search of the source, not a test.
 - **Tests:** `os/tests/posix_tree_queries.rs` (2): the three tree calls from both libraries,
   each with its errno, and `sleep`. Then the two above (1 each). Before, the three functions
   stopped as "no sourced implementation" (not run on the old code).
+
+### Batch 8: the commerce and invitation dialogs' libraries (9 functions; order not known)
+
+`startup_dialogs/online.rs`: each library's start, end, status and result. **Nothing can show
+these dialogs, so their opens are not registered, and still fail by name.** No dialog ever runs,
+and so a started library stays at "initialized".
+
+- **Invitation** (6 titles: `Initialize`, `Terminate`, `UpdateStatus`, and `GetResult` or
+  `GetResultA`): as the message dialog, it needs the dialog service and holds it. The result
+  calls check for a start, then for a finished dialog. AnyPS5 and PS4Recomp agree (PS4Recomp's
+  says it is a port of shadPS4's, so it is not independent of that). AnyPS5-ps4's calls are
+  marked as not implemented, and a search of shadPS4Plus and rps5e found none of them.
+- **Commerce** (7 titles: `Initialize`, `Terminate`, `UpdateStatus` and `GetResult`): it does not
+  use the dialog service. rps5e, AnyPS5, AnyPS5-ps4 and PS4Recomp agree. They also agree on a
+  result after a start (a null pointer is ARG_NULL, and then NOT_FINISHED). Before a start they
+  differ, so it stops by name.
+- **Skipped, because the references differ:** `libSceSigninDialog` (rps5e's codes are
+  `0x8135....` and AnyPS5's `0x80b8....`, PS4Recomp accepts a second start, and shadPS4Plus's
+  are stubs) and `libSceNpProfileDialog` (PS4Recomp takes the dialog service and AnyPS5 does
+  not; shadPS4Plus only returns 0). **Not added:** the PS Store icon's three calls. There is no
+  icon to show, and the references differ on bad positions.
+- **Tests:** `os/tests/online_dialog_queries.rs` (3): both libraries' calls, in order, with
+  the message dialog before, during and after the invitation library; nothing is written; the
+  three opens are not registered. Before, the calls stopped as "no sourced implementation" (not
+  run on the old code). **No title has called them.**
+
+### Where the import diff stands (2026-12-01, after batch 8; 734 functions registered)
+
+The listing of 36,589 files was the same before and after each pass (SHA-256 `F3E7D3E9...`), and
+the same in all of them. "Unnamed" functions have a name neither in our tables nor in rps5e's
+`merged_exports.tsv` (no other source was searched for their names). All others have a name there
+but are not implemented. The counts of missing functions include both.
+
+| Title | Before | Batch 5 | Batches 6 and 7 | Batch 8 | Of those, GnmDriver or AGC | Unnamed |
+|---|---|---|---|---|---|---|
+| Neptunia | 258 | 256 | 256 | **248** | 96 | 0 |
+| Estival Versus | 216 | 213 | 213 | **205** | 40 | 0 |
+| Burst Re:Newal | 177 | 177 | 177 | **173** | 80 | 0 |
+| Peach Beach Splash | 144 | 144 | 144 | **140** | 77 | 0 |
+| Gravity Rush 2 | 406 | 399 | 396 | **388** | 65 | 9 |
+| Bullet Girls Phantasia | 304 | 300 | 298 | **290** | 96 | 0 |
+| Gal Gun Double Peace | 205 | 201 | 198 | **194** | 47 | 0 |
+| Tetris Forever (PS5) | 228 | 228 | 228 | **228** | 210 | 0 |
+| **Samurai Maiden (incomplete)** | - | - | 504 | **496** | 96 | 21 |
+
+- **Samurai Maiden's row is incomplete.** The diff reads 12 executables, and the 8 modules under
+  `Media/` that the lead named are not counted yet. W-MODULES gives the whole counts,
+  and has the module calls (`sceKernelLoadStartModule`, `StopUnloadModule`, `Dlsym`).
+- **The unnamed functions:** Gravity Rush 2's 9 are all in `libSceSecure`. Samurai Maiden's 21
+  are all in `Il2CppUserAssemblies` (which has 26 missing). That name looks like one of its own
+  modules and not a system library, but this was not checked; W-MODULES' diff will show it.
+- **Named, but not known:** `fJgP+wqifno` in `libSceDiscMap` (6 titles). Its name in our table is
+  a placeholder, and the references differ on what it does. `ulobjmgr`'s two calls (3 titles)
+  are named only in `merged_exports.tsv`. Only shadPS4Plus has code for them, which always gives
+  object 0.
+- 1,067 different functions (library and NID) are missing in all, with Samurai Maiden. Before
+  batch 8, it was 1,076, or 913 without Samurai Maiden (929 at the start).
+- **An import that is covered is not proven.** Its calls can still stop by name for some
+  arguments, and no title has run through any of these batches.
+
+**Missing functions by library** (after batch 7, except for the dialogs of batch 8, which are the
+current counts). GnmDriver and AGC are in the table above, and there are many other small ones.
+
+| Library | Neptunia | Estival | Burst | Peach | GR2 | Bullet | Gal Gun | Samurai | Tetris |
+|---|---|---|---|---|---|---|---|---|---|
+| libkernel | 12 | 11 | 9 | 11 | 21 | 12 | 12 | 21 | 11 |
+| NpTus | 41 | 19 | - | - | 17 | 41 | 12 | 41 | - |
+| NpMatching2 | 18 | 15 | 10 | 12 | 15 | 18 | 5 | 18 | - |
+| NpScore | 13 | 10 | 6 | 7 | 14 | 13 | - | 13 | - |
+| NpUtility | 10 | 17 | - | - | 17 | 10 | 10 | 10 | - |
+| NpWebApi | 11 | 16 | - | - | 14 | 11 | - | 11 | - |
+| NpManager | 8 | 9 | 1 | 1 | 15 | 8 | 4 | 8 | - |
+| NpAuth | 5 | 3 | 5 | 5 | 3 | 5 | 5 | 5 | - |
+| NpTrophy | 5 | 3 | 1 | 1 | 4 | 5 | - | 5 | - |
+| NpCommerce | 3 | 1 | 4 | 4 | 1 | 3 | - | 3 | - |
+| InvitationDialog | 1 | 1 | - | - | 1 | 1 | 1 | 1 | - |
+| ImeDialog | 6 | 5 | 5 | 5 | - | - | 4 | 5 | - |
+| SigninDialog | 5 | - | - | - | 6 | 5 | - | 5 | - |
+| NpProfileDialog | 5 | - | - | - | - | 5 | 5 | 5 | - |
+| WebBrowserDialog | - | - | 6 | 6 | - | - | - | 4 | - |
+| Net | - | 2 | - | - | 23 | 4 | 23 | 22 | - |
+| libScePosix | - | - | - | - | 8 | 13 | 12 | 23 | 1 |
+| Http and Ssl | 2 | 1 | - | - | 25 | 4 | 7 | 26 | - |
+| AppContent | - | 2 | 2 | 2 | 2 | 11 | 3 | 7 | - |
+| SystemService | - | 3 | 2 | 2 | - | - | - | 9 | - |
+| VideoOut | 2 | - | - | 2 | - | - | 2 | 3 | - |
+| Camera, Depth, Hand, HandTracker | - | 22 | 31 | - | - | - | - | 8 | - |
+
+### Proposed waves (nothing was started)
+
+**No order is known from runs,** except where one is given. Sizes are the number of different
+functions in the last import diff, then the evidence for how hard they are. Reference lines are
+counted with `wc` and include comments and, in rps5e's files, tests; "stubs" counts shadPS4Plus's
+STUBBED lines, and "marks" AnyPS5's and AnyPS5-ps4's "not implemented" marks, by a search.
+**This counts code. It doesn't show that the code is right or that the references agree.**
+Small, medium and large are judgements from those counts.
+
+1. **Signed-out online services.** NpTus 62 (6 titles), NpScore 29 (7), NpMatching2 26 (8),
+   NpWebApi 22 (5), NpUtility 22 (6) and NpManager 20 (8) different functions.
+   *Evidence:* all would answer "signed out", so each library needs its own order of checks.
+   shadPS4Plus's NpScore has 51 stubs in 364 lines and its NpWebApi 99 in 671. AnyPS5 has no
+   marks in NpTus (1,151 lines) and NpScore (588), and 39 in NpMatching2. AnyPS5-ps4 has 32
+   in NpTus and 29 in NpMatching2. *Size:* large; one library per batch, NpTus first (most
+   titles and functions). *Needs first:* one set of request states, as X8's NpManager has.
+2. **Sockets and HTTP without a network.** Net 31 different functions, `libScePosix`'s socket
+   calls 15, Http 29 and Ssl 11, mostly for Gravity Rush 2, Samurai Maiden and Gal Gun, and some
+   for Bullet Girls. *Decide first* whether a title gets host sockets, loopback sockets
+   inside psxrs, or only sockets that can't connect. X8 made the last choice for its four
+   calls. *Evidence:* rps5e's `net.rs` has 4,936 lines, and shadPS4Plus's `net.cpp` 182 stubs
+   in 1,916, its `http.cpp` 112 in 971. *Size:* large, and it also affects safety (a title
+   that could reach the network). Don't start it without the owner's decision on that.
+3. **Dialogs that are shown.** ImeDialog 6 (6 titles), and the opens of message, save, error,
+   commerce and invitation dialogs; Signin 6, NpProfile 6 and WebBrowser (3 titles). The missing
+   part is a surface to show a dialog on, and text entry. W-PLAYER's stop panel presents text
+   through the swapchain, but takes no input. *Evidence:* for ImeDialog alone, rps5e has 1,192
+   lines, AnyPS5 1,280 and shadPS4Plus 772. *Size:* large; the surface first. Then ImeDialog,
+   and the opens of the other libraries. *Settle first:* the sign-in and profile dialogs'
+   codes (batch 8).
+4. **Add-ons and temporary data.** AppContent 11 (Bullet Girls 11, Samurai Maiden 7). *First,*
+   a reader of installed DLC in `crates/package` (some titles have DLC packages beside them).
+   *Settle* `AddcontMount`/`Unmount` and what `/temp0`'s format option clears (batch 5).
+   *Evidence:* rps5e 669 lines; shadPS4Plus 31 stubs in 528. *Size:* medium. **Until then,
+   answering "no add-ons" stays right only because none are installed.**
+5. **One map of guest memory.** `sceKernelVirtualQuery` (Neptunia, Peach, Bullet Girls, Samurai
+   Maiden), `sceKernelBatchMap` (Neptunia and Peach), `ReserveVirtualRange`, `IsStack`,
+   `ReleaseFlexibleMemory`, `SetVirtualRangeName` and `munmap`, and `scePthreadAttrGetstack`/
+   `Setstack` (they need each thread's stack). *To check first:* which parts of psxrs keep
+   records of mapped memory, and whether these calls need them in one place. Neither that nor
+   the references were studied. *Size:* not estimated. No run is recorded as stopping at them.
+6. **GnmDriver:** the section below, after W-BATCH.
+7. **Trophies' text.** NpTrophy 5 (`GetGameInfo` in 7 titles). *Needs* each trophy set's text
+   from `TROPCONF.ESFM`, which is encrypted. *Evidence:* shadPS4Plus's has 1,257 lines (77
+   stubs). *Size:* not known until it is clear whether that file can be decrypted.
+8. **Fibers.** 6 functions (Bullet Girls and Gravity Rush 2): they switch stacks inside lifted
+   code. *Evidence:* shadPS4Plus 574 lines, rps5e 708, AnyPS5 805 (no marks). *Size:* few
+   functions, but probably changes to both backends' runtimes (not checked). Try it with one
+   small program first.
+9. **Media and text:** Gravity Rush 2's PngDec 5, JpegDec 5, JpegEnc 4, Json2 24, Font 19 and
+   FontFt 2; Gal Gun's Voice 12; and Audio3d 13 (Gravity Rush 2 imports 12 and Samurai Maiden 7,
+   6 of them the same). *Evidence:*
+   rps5e's PNG decoder has 1,304 lines, its JPEG ones 600 and 1,115, its Audio3d 920; AnyPS5's
+   Font has 7,057 (85 marks), and its Json2 4,134 (88 marks). shadPS4Plus's Voice has 30 stubs
+   in 202 lines. *Size:* PNG and JPEG are separate and medium. Audio3d, Font and Json2 are each
+   large. Do them when Gravity Rush 2 is the title that is worked on.
+10. **Samurai Maiden's own libraries, after W-MODULES:** Hmd 22 and VrTracker 15 (and it has Move
+    7), Ajm 12, 8 of AvPlayer's, save data memory 4, AudioIn 4 and Remoteplay 3. *Find out
+    first* whether the title can start without VR. *Size:* not estimated; no reference was
+    read for it.
+11. **Small ones:** VideoRecording 8, GameLiveStreaming 9, VideoOut's output mode (HDR, and
+    Neptunia's and Peach's two), DiscMap and `ulobjmgr` (above), `libSceSecure` 9 (no names),
+    and Camera 11 with Hand, HandTracker and Depth (Depth was left out of this wave).
+
+### What remains of this wave's list
+
+- **G14:** `ParamGetInt` id 7. Its other items (see the ledger) are still open.
+- **X8's gaps:** `docs/waves/X8.md`, "What is still missing (W-PLAYER)".
+- **libkernel calls that all nine titles import** (`signal`, `getrusage`, `sceKernelMlock`,
+  `__pthread_cxa_finalize`, `__elf_phdr_match_addr`): not studied, and they come after those that a
+  run stops at. **Being imported by all titles is no reason to return success.**
+- **Skipped, because the references differ:** what each batch above lists.
+- **Not settled:** `sceKernelReleaseFlexibleMemory`, and the two music player calls (every
+  reference that was read only returns 0).
+
+### G16: `CondDestroy` refused a condition that nobody was blocked on any more
+
+W-BATTLE's gate failed once at `a_condition_wait_frees_and_retakes_its_mutex`, where
+`scePthreadCondDestroy` answered `0x80020016`. **Our code had a fault, and the test could reach
+it because of a check that was wrong.**
+
+- **The fault:** a thread that a signal or broadcast had woken still counted as a waiter until it
+  ran, and so a destroy right after the signal was refused. In shadPS4Plus the signal takes the
+  thread out of the condition's queue, and in rps5e each waiter has a wake count of its own.
+  POSIX lets a condition be destroyed when no thread is blocked on it (what is said here about
+  POSIX is general knowledge, and its text was not fetched). shadPS4Plus, rps5e and AnyPS5
+  don't check for waiters at all. **The destroy alone could not be changed:** the woken
+  thread looked its condition up again. With it gone, its wait would have answered EINVAL
+  without the mutex, and with a new condition at the same address it could have slept on.
+- **The fix:** each wait has its own flag, which a signal sets as it takes the waiter out of
+  the queue. A woken thread never looks the condition up again (`startup_cond_waiters.rs`,
+  `startup_cond_wait.rs`). The order of the wakes and what a timeout does are as before.
+  **A condition with a blocked thread is still refused** (X6's rule, and its test is the same).
+  Neither POSIX (undefined there) nor the references settle that, and it was not changed.
+- **Wake-ups that nobody asked for:** a host wake-up of this kind never ended a wait, before or
+  now. POSIX allows a wait to return early. No path was found for it in shadPS4Plus's wait,
+  and rps5e's loops, as ours does. So a title does not see them.
+- **The test's fault:** it took the third sleep for the wait for the mutex, but a wake-up that
+  nobody asked for adds a sleep on the condition. The test then destroyed the condition before
+  the signalled thread ran. It now looks at where the last thread fell asleep, and fails if
+  that does not become the mutex in time (before, it went on).
+- **Made to happen:** in a scratch copy of the old code, a forced wake-up before the signal gave
+  the same answer in its second round. The same test body on the fixed code passed 5 times
+  200 rounds. **Not forced,** on the old code: 17 of 800 runs of the test program failed, all
+  with this test. With the fix and the new tests, 0 of 800 did (8 programs at a time, with the
+  destroy and stress tests beside it, Below Normal, on a PC that was also used by others).
+- **New tests** (`tests/sync_destroy.rs`, 2): a woken thread that has not run yet, its condition
+  destroyed and a new one at its address, with and without a time limit, for a signal and
+  for a broadcast (it fails on the old code with `0x80020016`); and 20 wake-ups that nobody
+  asked for, which end no wait, with the destroy refused (this one passes on both).
+- **No title is known to have met this fault.**
 
 ### No test ends a process by its ID (asked for by the lead)
 
