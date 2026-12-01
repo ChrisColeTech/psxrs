@@ -228,7 +228,7 @@ pub fn emitted(cases: &[Case]) -> Vec<Chunk> {
         .collect();
     let options = EmitOptions {
         functions_per_chunk: first,
-        resumable_functions: resumable,
+        resume_points: resumable,
         ..EmitOptions::default()
     };
     emit_chunks(&functions, &options).unwrap()

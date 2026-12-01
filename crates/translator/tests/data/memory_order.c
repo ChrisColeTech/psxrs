@@ -15,6 +15,9 @@ static _Alignas(64) uint8_t memory[0x1000];
 static const Case *current;
 static volatile LONG running, wrong_seen;
 void lx_dispatch(Cpu *c) { lx_unsupported(c, c->rip, 6); }
+int lx_return(Cpu *c, uint64_t slot, uint64_t back, uint64_t site) { /* every call returns */
+  (void)slot; (void)back; lx_unsupported(c, site, 8); return 1;
+}
 static volatile uint32_t *word(uint32_t at) { return (volatile uint32_t *)(memory + AT + at); }
 
 static DWORD WINAPI lifted_side(void *argument) {

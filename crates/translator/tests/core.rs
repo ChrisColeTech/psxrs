@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use translator::{
-    EmitOptions, classify_resumable, decode_function, decode_function_in_image, emit_chunks,
-    emit_function_table, recognize_jump_tables,
+    EmitOptions, decode_function, decode_function_in_image, emit_chunks, emit_function_table,
+    recognize_jump_tables, resume_owners,
 };
 
 #[test]
@@ -123,7 +123,7 @@ fn rex_excludes_high_bytes_and_x87_constant_is_lowered() {
 }
 
 #[test]
-fn lsda_and_setjmp_callers_get_stable_resume_labels_and_published_state() {
+fn only_the_listed_points_get_a_label_and_a_case() {
     let setjmp_caller = decode_function(
         "setjmp_caller",
         &[0xe8, 0xfb, 0x0f, 0, 0, 0x48, 0xff, 0xc0, 0xc3],
@@ -133,27 +133,35 @@ fn lsda_and_setjmp_callers_get_stable_resume_labels_and_published_state() {
     .unwrap();
     let lsda = decode_function("lsda", &[0x90, 0xc3], 0x3000, 0x3002).unwrap();
     let functions = vec![setjmp_caller, lsda];
-    let resumable = classify_resumable(
-        &functions,
-        &BTreeSet::from([0x3000]),
-        &BTreeSet::from([0x2000]),
-    );
-    assert_eq!(resumable, BTreeSet::from([0x1000, 0x3000]));
+    // A function's start needs no row, and 0x4000 is in no function.
+    let points = BTreeSet::from([0x1005, 0x3000, 0x3001, 0x4000]);
+    let owners = resume_owners(&functions, &points);
+    assert_eq!(owners, [(0x1005, 0x1000), (0x3001, 0x3000)]);
     let options = EmitOptions {
-        resumable_functions: resumable,
+        resume_points: points,
         ..EmitOptions::default()
     };
     let c = &emit_chunks(&functions, &options).unwrap()[0].c;
-    for label in ["L_1000", "L_1005", "L_1008", "L_3000", "L_3001"] {
-        assert!(c.contains(label), "missing {label}: {c}");
+    for point in ["1005", "3001"] {
+        assert!(
+            c.contains(&format!("case 0x{point}ull:goto L_{point};")),
+            "{c}"
+        );
     }
+    for point in ["1000", "1008"] {
+        assert!(!c.contains(&format!("L_{point}")), "{c}");
+    }
+    let plain = &emit_chunks(&functions, &EmitOptions::default()).unwrap()[0].c;
+    assert!(!plain.contains("resume_pc"), "{plain}");
     // State is published by the call itself (to the callee's RIP), not after every instruction.
     assert!(c.contains("c->rflags=lx_materialize(&F);lx_mxcsr_leave(c,LX_MXCSR);c->rip=0x2000ull"));
     assert!(
         !c.contains("c->rflags=lx_materialize(&F);c->rip=0x1005ull"),
         "{c}"
     );
-    assert!(c.contains("if(c->resume_owner==0x1000ull)goto LX_RESUME"));
+    // The call must come back to its return address, with rsp just above the slot it was in.
+    assert!(c.contains("(c->rip!=0x1005ull)|(c->gpr[4]!=r4+8)"), "{c}");
+    assert!(c.contains("lx_return(c,r4,0x1005ull,0x1000ull))return;"));
     assert!(c.contains("default:lx_unsupported(c,p,7)"));
 }
 

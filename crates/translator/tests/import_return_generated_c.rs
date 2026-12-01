@@ -66,6 +66,10 @@ void lx_dispatch(Cpu *c) {
   if (c->rip != 0x2000ull) { lx_unsupported(c, c->rip, 6); return; }
   imports++; c->gpr[0] += 1; c->gpr[3] = 0x5555; lx_import_return(c);
 }
+/* An import must come back to its caller, as the call checks. */
+int lx_return(Cpu *c, uint64_t slot, uint64_t back, uint64_t site) {
+  (void)slot; (void)back; lx_unsupported(c, site, 8); return 1;
+}
 int main(void) {
   uint8_t memory[0x200] = {0}; Cpu c = {0}; uint64_t back = 0xdead;
   memcpy(memory + 0x100, &back, 8); c.memory_base = (uint64_t)(uintptr_t)memory;

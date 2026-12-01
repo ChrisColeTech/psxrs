@@ -4,6 +4,7 @@
 //! `lx_dispatch`, its trace hook and `lx_dynamic_dispatch`, then to `B`, and back to `A`. The
 //! trace hook also measures the stack, and stops the run when it passes `BOUND`.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -178,7 +179,7 @@ fn a_loop_through_the_real_dispatchers_uses_a_fixed_amount_of_host_stack() {
         });
     }
     assert_eq!(parts.len(), 2);
-    let table = runner::function_table(&functions, &manifest());
+    let table = runner::function_table(&functions, &BTreeSet::new(), &manifest());
     let (table, assembly) = compile(&clang, &root, DISPATCH_TABLE, &table);
     for callee in ["f_", "lx_dynamic_dispatch"] {
         assert!(

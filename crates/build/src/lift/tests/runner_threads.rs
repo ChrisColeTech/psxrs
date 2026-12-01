@@ -15,13 +15,14 @@ const ALIGNMENT: u64 = 32;
 const LIMIT: Duration = Duration::from_secs(30);
 
 /// Main waits in its import. Each thread moves its whole `ymm` with aligned 32-byte moves, and
-/// answers with the address of its `Cpu`.
+/// answers with the address of its `Cpu`. Both return as guest code does: the runner checks it.
 const GUEST: &str = r#"#include "psxrs_cpu.h"
 void lx_dispatch(Cpu*c){
-  if(c->rip==0x400000ull){c->gpr[4]-=0x100;lx_store(c,c->gpr[4],8,0x400010ull);lx_host_import(c,0);return;}
+  if(c->rip==0x400000ull){uint64_t top=c->gpr[4];c->gpr[4]-=0x100;lx_store(c,c->gpr[4],8,0x400010ull);
+    lx_host_import(c,0);c->gpr[4]=top;lx_import_return(c);return;}
   for(int i=0;i<16;i++)__asm__ volatile("vmovdqa (%0),%%ymm0\n\tvmovdqa %%ymm0,(%0)\n\tvzeroupper"
     ::"r"(&c->ymm[i]):"xmm0","memory");
-  c->gpr[0]=(uint64_t)(uintptr_t)c;}
+  c->gpr[0]=(uint64_t)(uintptr_t)c;lx_import_return(c);}
 "#;
 
 /// Blocks at 16 past a multiple of 32. They are never given back, so `free` does nothing.
@@ -57,7 +58,10 @@ impl Runner {
         let source = super::source(&super::manifest(&[]), 0x40_0000).expect("source");
         let write = |name: &str, text: &str| std::fs::write(root.join(name), text).expect("file");
         write("runner.c", &change(source));
-        write("guest.c", GUEST);
+        write(
+            "guest.c",
+            &format!("{GUEST}{}", translator::emit_unwind(&[])),
+        );
         write("psxrs_cpu.h", &translator::runtime_header());
         let objects = [root.join("guest.c")];
         let image = crate::lift::toolchain::link(&clang, &root, &objects).expect("link");

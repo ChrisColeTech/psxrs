@@ -22,6 +22,22 @@ pub struct Fde {
     pub lsda: Option<Lsda>,
 }
 
+/// How many records there were, and the signs that a record's function was removed
+/// (`formats::eh_table`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FdeSigns {
+    pub records: u64,
+    /// The header's table passed every check, so what it lists decides. If not, a start of 0 does.
+    pub header_usable: bool,
+    pub zero_and_unlisted: u64,
+    pub zero_only: u64,
+    pub unlisted_only: u64,
+    /// Records that were removed and have an LSDA.
+    pub removed_lsdas: u64,
+    /// Records with neither deciding sign whose range is not all in executable memory. Dropped.
+    pub outside_code: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Lsda {
     pub address: u64,

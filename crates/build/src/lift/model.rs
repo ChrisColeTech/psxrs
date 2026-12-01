@@ -38,6 +38,8 @@ pub struct Manifest {
     pub unsupported: Vec<Unsupported>,
     #[serde(default)]
     pub unlifted_jumps: UnliftedJumps,
+    #[serde(default)]
+    pub resume: super::resume_points::ResumeCounts,
     pub cache_hits: u64,
     pub cache_misses: u64,
     pub output_sha256: String,

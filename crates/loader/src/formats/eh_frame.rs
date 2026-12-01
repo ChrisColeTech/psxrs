@@ -3,17 +3,18 @@
 use std::collections::BTreeMap;
 
 use crate::constants::{MAX_EH_RECORDS, MAX_FUNCTIONS, PT_GNU_EH_FRAME, PT_LOAD};
-use crate::formats::{address, bytes, dwarf, eh_cie, eh_fde, eh_pointer};
-use crate::model::{ElfImage, Error};
+use crate::formats::{address, bytes, dwarf, eh_cie, eh_fde, eh_pointer, eh_table};
+use crate::model::{ElfImage, Error, FdeSigns};
 
-pub fn parse(image: &mut ElfImage, data: &[u8]) -> Result<(), Error> {
+/// Reads the unwind records, and says which signs of removed functions they had.
+pub fn parse(image: &mut ElfImage, data: &[u8]) -> Result<FdeSigns, Error> {
     let Some(segment) = image
         .segments
         .iter()
         .find(|segment| segment.kind == PT_GNU_EH_FRAME)
         .copied()
     else {
-        return Ok(());
+        return Ok(FdeSigns::default());
     };
     let header = bytes::range(
         &image.file,
@@ -45,29 +46,20 @@ pub fn parse(image: &mut ElfImage, data: &[u8]) -> Result<(), Error> {
     if count > MAX_FUNCTIONS {
         return Err(reader.error("FDE count", "function limit exceeded"));
     }
-    let mut roots = Vec::with_capacity(count);
+    let mut table = Vec::with_capacity(count);
     for _ in 0..count {
-        roots.push(eh_pointer::parse(
-            image,
-            data,
-            &mut reader,
-            header[3],
-            segment.address,
-            "FDE table start",
-        )?);
-        let _ = eh_pointer::parse(
-            image,
-            data,
-            &mut reader,
-            header[3],
-            segment.address,
-            "FDE table address",
-        )?;
+        let mut field = |name: &str| {
+            let (encoding, base) = (header[3], segment.address);
+            eh_pointer::parse(image, data, &mut reader, encoding, base, name)
+        };
+        table.push((field("FDE table start")?, field("FDE table address")?));
     }
+    let mut roots: Vec<u64> = table.iter().map(|(start, _)| *start).collect();
     roots.sort_unstable();
     roots.dedup();
     image.eh_frame_roots = roots;
-    parse_records(image, data, frame, segment.address)
+    parse_records(image, data, frame, segment.address)?;
+    Ok(eh_table::keep_functions(image, &table, segment.address))
 }
 
 fn parse_records(

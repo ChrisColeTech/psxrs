@@ -25,6 +25,11 @@ void lx_dispatch(Cpu *c) {
   lx_unsupported(c, c->rip, 6);
 }
 
+void lx_host_return(Cpu *c, uint64_t slot, uint64_t back);
+void lx_lost(const Cpu *c, uint64_t slot, uint64_t back, uint64_t site, uint32_t class) {
+  (void)c; (void)slot; (void)back; (void)site; (void)class; /* the run is halted: that is wrong */
+}
+
 static int run(const Function *f, char *why, size_t n) {
   static uint8_t before[WINDOW], host_memory[WINDOW];
   static Cpu c;
@@ -48,7 +53,9 @@ static int run(const Function *f, char *why, size_t n) {
   memcpy(c.gpr, host_in.gpr, sizeof c.gpr);
   c.rflags = host_in.rflags; c.mxcsr = host_in.mxcsr; c.memory_size = ~0ull;
   c.x87.control = 0x37f; c.x87.tag = 0xffff;
+  c.stack_base = (uint64_t)(uintptr_t)memory; c.stack_size = WINDOW;
   f->lifted(&c);
+  lx_host_return(&c, host_in.gpr[4], back);
 #define DIFFERENT(what, at, a, b) { snprintf(why, n, what "%d lifted=%llx host=%llx", at, \
     (unsigned long long)(a), (unsigned long long)(b)); return 1; }
   if (f->rule == 5) {

@@ -12,7 +12,12 @@ use crate::lift::model::LiftError;
 const EXECUTABLE: &str = "lift-image.exe";
 const CORE: &str = "lift-core";
 /// What the parts call back into the executable for.
-const CORE_SYMBOLS: [&str; 3] = ["lx_dispatch", "lx_host_import", "lx_trace_instruction"];
+const CORE_SYMBOLS: [&str; 4] = [
+    "lx_dispatch",
+    "lx_host_import",
+    "lx_return",
+    "lx_trace_instruction",
+];
 const LINK_FLAGS: &str = "-Wl,--no-insert-timestamp";
 
 pub fn link(clang: &Path, root: &Path, parts: &[Part], table: &Path) -> Result<PathBuf, LiftError> {
@@ -123,3 +128,6 @@ mod dispatch_loop;
 #[cfg(test)]
 #[path = "../tests/split_link.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "../tests/unwinding/mod.rs"]
+mod unwinding;
