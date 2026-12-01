@@ -90,6 +90,24 @@ bits. `render/tests/depth_ranges.rs` draws two requests that
 differ only in their depth range (0 to 1 and -1 to 1), in both orders and again once both
 pipelines are kept. Each has its own picture.
 
+**The key's guards.** The request, its stage, stream, viewport, blend, depth-test, depth-target,
+target and stencil-face types are destructured without `..` (`pipeline_key.rs`, `key_parts.rs`).
+So are the key, `Raster` and `Stream` where the pipeline is made (`pipeline::create`). In a
+scratch copy, a `probe` field added to nine of these types was refused nine times (E0027). A key
+field that was named in `create` and not used failed clippy as an unused variable. A field
+named `_` on purpose, or state that isn't in the request, would still get past them.
+`pipeline_key.rs` says how to add a field, and what is read from `Context`: only its device.
+
+**Checked on exactly the guards' tree, `88bc400`** (step 3, the guards, and main up to
+`6df0a1f`): fmt exit 0 with no output, clippy exit 0 and 1,335 workspace tests. In the whole
+device suite with validation on, all 47 programs ran and 267 tests passed. The only kind of
+message was `04441`. The layer was named in the output of 24 programs. The scene test matched
+the base's pixels in all 300 scenes. The suite paused before its 32nd program for a title's
+run. Before it carried on, the staged tree was checked, and the saved programs were checked
+against SHA-256 hashes taken at the pause. They were the same again after the pixel comparison.
+An earlier gate run and suite run on this tree ended early, with exit code 1 and no failed test
+shown. The cause isn't known, and neither run is counted.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |

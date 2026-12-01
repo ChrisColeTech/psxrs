@@ -4,7 +4,9 @@
 mod buffer;
 mod commands;
 mod image;
+mod texels;
 
 pub(super) use buffer::HostBuffer;
 pub(super) use commands::Commands;
 pub(super) use image::{Image, Parts, layers, range, transition};
+pub(super) use texels::four_byte_texels;
