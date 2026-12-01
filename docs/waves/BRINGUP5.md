@@ -284,6 +284,24 @@ chunk objects exceed 1 GiB the link produces `lift-part-NN.dll` files beside `li
 Not rejected, just later: emitting far calls through a table (no export table, faster start)
 if the loader's binding of some 365,000 imports by name proves slow.
 
+### The lift guest window (fixed in-wave, commit `7697b09`)
+
+Found by reading the runner before the first run, not by a crash: the window was 16 GiB with
+thread-local blocks from `0x200000000` at a 16 MiB stride for up to 64 threads, the host-data
+page at `0x210000000` and the map area from `0x220000000` to the stacks at `0x300000000`.
+Thread 17's block is the host-data page, thread 33's the start of the map area, and the map
+area holds 3.5 GiB. No PS4 title had reached 17 threads; this title has 13,824 MiB of memory to
+map and a job system. Now (`lift/runner_c.rs`, `runner_transport_c.rs`): 256 GiB reserved
+(address space only), host data at `0x1f0000000` below the TLS area, 256 TLS blocks up to
+`0x300000000`, 256 stacks up to `0x700000000`, and the map area from `LX_MAP` `0x800000000` to
+the end of the window. `lift/tests/runner.rs::the_guest_regions_do_not_overlap` reads the
+runner's own constants and checks the regions for every admitted thread (on the old constants
+host data lies inside the TLS area and there is no map base to read). The synthetic lift
+build-and-run probe (`cli_tests.rs`, `PSXRS_LIFT_PROBE`) runs on the new layout.
+
+This is the smallest change that lets a PS5 run start; unmap, protect, query and reserve are
+still W-MEM5's (proposed below).
+
 ### The source drive dropped off the bus
 
 At 20:46:03 (system log: `disk` event 51 on four disks at once, then re-enumeration) the USB
