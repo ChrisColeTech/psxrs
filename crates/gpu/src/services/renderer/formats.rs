@@ -1,15 +1,14 @@
-//! Register and descriptor numbers as the device's formats and modes. What has no entry is
-//! refused by name.
+//! Register and buffer-descriptor numbers as the device's formats and modes. What has no
+//! entry is refused by name.
 //! reference-matched: shadPS4Plus `video_core/amdgpu/pixel_format.h:14-78` (data and number
 //! format numbers), `regs_color.h:16-44` (blend factors and functions), `:97-130` (a colour
 //! target's number types and component swap: 0 is R, G, B, A in memory; 1 is B, G, R, A),
-//! `regs_vertex.h:11-29` (primitive types), `resource.h:357-408` (clamp modes and filters).
+//! `regs_vertex.h:11-29` (primitive types).
 
 use ash::vk;
 
-use super::request::SamplerSpec;
 use crate::model::Error;
-use crate::model::descriptors::{BufferView, Sampler, Texture};
+use crate::model::descriptors::BufferView;
 use crate::model::draw_state::ColorTarget;
 
 const FORMAT_8_8_8_8: u32 = 10;
@@ -63,71 +62,6 @@ pub(super) fn vertex(view: &BufferView) -> Result<vk::Format, Error> {
             view.address
         )),
     }
-}
-
-/// A texture's format and channel mapping. Only linear 2D 8-bit RGBA textures are read.
-pub(super) fn texture(texture: &Texture) -> Result<(vk::Format, vk::ComponentMapping), Error> {
-    let at = texture.address;
-    let format = match (texture.data_format, texture.number_format) {
-        (FORMAT_8_8_8_8, 0) => vk::Format::R8G8B8A8_UNORM,
-        (FORMAT_8_8_8_8, 9) => vk::Format::R8G8B8A8_SRGB,
-        (data, number) => {
-            return refuse(format!(
-                "a texture of data format {data}, number format {number} at {at:#x}"
-            ));
-        }
-    };
-    if texture.kind != 9 {
-        return refuse(format!("a texture of type {} at {at:#x}", texture.kind));
-    }
-    // 8 is the aligned linear layout, 31 the general one; every other mode is tiled.
-    if !matches!(texture.tile_mode, 8 | 31) {
-        let mode = texture.tile_mode;
-        return refuse(format!(
-            "a tiled texture (tile mode {mode}) at {at:#x}: no detiler yet"
-        ));
-    }
-    let channel = |select: u32| match select {
-        0 => Ok(vk::ComponentSwizzle::ZERO),
-        1 => Ok(vk::ComponentSwizzle::ONE),
-        4 => Ok(vk::ComponentSwizzle::R),
-        5 => Ok(vk::ComponentSwizzle::G),
-        6 => Ok(vk::ComponentSwizzle::B),
-        7 => Ok(vk::ComponentSwizzle::A),
-        other => refuse(format!("texture channel select {other} at {at:#x}")),
-    };
-    let [r, g, b, a] = texture.channels;
-    let channels = vk::ComponentMapping {
-        r: channel(r)?,
-        g: channel(g)?,
-        b: channel(b)?,
-        a: channel(a)?,
-    };
-    Ok((format, channels))
-}
-
-pub(super) fn sampler(sampler: &Sampler) -> Result<SamplerSpec, Error> {
-    let filter = |number: u32| match number {
-        0 => Ok(vk::Filter::NEAREST),
-        1 => Ok(vk::Filter::LINEAR),
-        other => refuse::<vk::Filter>(format!("sampler filter {other} (anisotropic)")),
-    };
-    let address = |mode: u32| match mode {
-        0 => Ok(vk::SamplerAddressMode::REPEAT),
-        1 => Ok(vk::SamplerAddressMode::MIRRORED_REPEAT),
-        2 => Ok(vk::SamplerAddressMode::CLAMP_TO_EDGE),
-        other => refuse(format!("sampler clamp mode {other}")),
-    };
-    let [x, y, z] = sampler.clamp;
-    Ok(SamplerSpec {
-        magnify: filter(sampler.magnify)?,
-        minify: filter(sampler.minify)?,
-        mip: match sampler.mip {
-            2 => vk::SamplerMipmapMode::LINEAR,
-            _ => vk::SamplerMipmapMode::NEAREST,
-        },
-        address: [address(x)?, address(y)?, address(z)?],
-    })
 }
 
 pub(super) fn topology(primitive: u32) -> Result<vk::PrimitiveTopology, Error> {

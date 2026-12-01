@@ -1,6 +1,6 @@
 #![allow(clippy::expect_used)]
 
-use gpu::model::{fit, single_texel};
+use gpu::model::fit;
 use gpu::{DisplayFormat, SurfaceShape};
 
 #[test]
@@ -48,24 +48,4 @@ fn display_formats_and_row_padding() {
     assert!(narrow.byte_count().is_err(), "a pitch below the width");
     let empty = SurfaceShape { height: 0, ..shape };
     assert!(empty.byte_count().is_err());
-}
-
-/// A tiled display buffer nothing rendered into can be shown without a detiler only when its
-/// whole extent (rows rounded up to 64) holds one texel value.
-#[test]
-fn a_tiled_surface_of_one_value_needs_no_detiler() {
-    let shape = SurfaceShape {
-        format: DisplayFormat::Bgra8Srgb,
-        width: 1920,
-        height: 1080,
-        pitch: 1920,
-    };
-    assert_eq!(shape.tiled_byte_count().expect("bytes"), 1920 * 1088 * 4);
-    let black = [0u8, 0, 0, 255].repeat(6);
-    assert_eq!(single_texel(&black), Some([0, 0, 0, 255]));
-    let mut one_off = black.clone();
-    one_off[21] = 1;
-    assert_eq!(single_texel(&one_off), None);
-    assert_eq!(single_texel(&black[..22]), None, "a partial texel");
-    assert_eq!(single_texel(&[]), None);
 }

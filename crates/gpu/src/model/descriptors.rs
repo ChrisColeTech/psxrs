@@ -5,8 +5,10 @@
 //! of word 3, the number format in 12-14 and the data format in 15-18), `:141-170` (T#: the
 //! address in units of 256 bytes over 38 bits, the data format in bits 20-25 of word 1 and the
 //! number format in 26-29, width and height minus one in word 2, the channel selects, mip
-//! levels, tiling index in bits 20-24 and type in 28-31 of word 3, the pitch minus one in bits
-//! 13-26 of word 4), `:418-447` (S#: three clamp modes in word 0, the filters in word 2),
+//! levels, tiling index in bits 20-24, power-of-two padding in bit 25 and type in 28-31 of word
+//! 3, the depth minus one in bits 0-12 and the pitch minus one in bits 13-26 of word 4, the
+//! first and last layer in word 5), `:418-478` (S#: three clamp modes, the least and greatest
+//! level in bits 0-11 and 12-23 of word 1, the level bias in bits 0-13 and the filters of word 2),
 //! `regs_depth.h:186-250` (the depth target).
 
 use super::Registers;
@@ -51,9 +53,20 @@ pub struct Texture {
     pub channels: [u32; 4],
     pub base_level: u32,
     pub last_level: u32,
+    /// The least level a sample may read, in units of 1/256.
+    pub least_level: u32,
     pub tile_mode: u32,
-    /// 9 is a 2D image.
+    /// Every level's size in memory, and the slice count, is rounded up to a power of two.
+    pub padded: bool,
+    /// 9 is a 2D image, 10 a volume, 11 a cube, 13 a 2D array.
     pub kind: u32,
+    /// A volume's slices, an array's layers, or a cube's count of six faces.
+    pub depth: u32,
+    /// The layers (a cube's faces) the descriptor shows.
+    pub base_layer: u32,
+    pub last_layer: u32,
+    /// A PS4 Pro tile layout or compressed colour (word 6 bits 21 and 24): not read.
+    pub neo: bool,
 }
 
 impl Texture {
@@ -68,9 +81,15 @@ impl Texture {
             channels: [select(0), select(1), select(2), select(3)],
             base_level: words[3] >> 12 & 0xf,
             last_level: words[3] >> 16 & 0xf,
+            least_level: words[1] >> 8 & 0xfff,
             tile_mode: words[3] >> 20 & 0x1f,
+            padded: words[3] & 1 << 25 != 0,
             kind: words[3] >> 28,
+            depth: (words[4] & 0x1fff) + 1,
             pitch: (words[4] >> 13 & 0x3fff) + 1,
+            base_layer: words[5] & 0x1fff,
+            last_layer: words[5] >> 13 & 0x1fff,
+            neo: words[6] & (1 << 21 | 1 << 24) != 0,
         }
     }
 
@@ -92,6 +111,9 @@ pub struct Sampler {
     pub minify: u32,
     /// 0 none, 1 point, 2 linear.
     pub mip: u32,
+    /// The least and greatest level, and what is added to one, in units of 1/256.
+    pub levels: [u32; 2],
+    pub bias: i32,
 }
 
 impl Sampler {
@@ -101,6 +123,9 @@ impl Sampler {
             magnify: words[2] >> 20 & 3,
             minify: words[2] >> 22 & 3,
             mip: words[2] >> 26 & 3,
+            levels: [words[1] & 0xfff, words[1] >> 12 & 0xfff],
+            // A signed number of 14 bits.
+            bias: (words[2] << 18).cast_signed() >> 18,
         }
     }
 }

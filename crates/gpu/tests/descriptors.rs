@@ -86,6 +86,12 @@ fn a_texture_descriptor_reads_out() {
     assert_eq!(texture.channels, [4, 5, 6, 7]);
     assert_eq!((texture.base_level, texture.last_level), (0, 2));
     assert_eq!((texture.tile_mode, texture.kind), (14, 9));
+    assert!(!texture.padded && !texture.neo);
+    let third = 1 << 25 | 13 << 28;
+    let array = Texture::from_words([0, 5 << 8, 0, third, 11, 2 | 7 << 13, 1 << 24, 0]);
+    assert!(array.padded && array.neo);
+    assert_eq!((array.depth, array.least_level), (12, 5));
+    assert_eq!((array.base_layer, array.last_layer), (2, 7));
     // Over a render target padded to whole tiles the texture shows its own top-left part;
     // over one of its own size (or a smaller one) it shows the whole target.
     assert_eq!(texture.part_of((1280, 768)), Some((1280, 720)));
@@ -94,10 +100,14 @@ fn a_texture_descriptor_reads_out() {
     assert_eq!(texture.part_of((640, 360)), None);
 }
 
-/// An S#: three clamp modes in word 0, the filters in word 2.
+/// An S#: three clamp modes in word 0, the least and greatest level in word 1, the signed
+/// level bias and the filters in word 2.
 #[test]
 fn a_sampler_descriptor_reads_out() {
-    let sampler = Sampler::from_words([2 << 3 | 1 << 6, 0, 1 << 20 | 1 << 22 | 2 << 26, 0]);
+    let filters = 1 << 20 | 1 << 22 | 2 << 26;
+    let words = [2 << 3 | 1 << 6, 0x180 | 0xd00 << 12, filters | 0x3f80, 0];
+    let sampler = Sampler::from_words(words);
+    assert_eq!((sampler.levels, sampler.bias), ([0x180, 0xd00], -128));
     assert_eq!(sampler.clamp, [0, 2, 1]);
     assert_eq!((sampler.magnify, sampler.minify, sampler.mip), (1, 1, 2));
 }
