@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use ash::vk;
 
 use super::Target;
+use super::draw_memory::DrawMemory;
 use super::objects::DrawObjects;
 use super::textures::Textures;
 use crate::model::Error;
@@ -33,6 +34,7 @@ impl DrawObjects {
         flags: vk::ShaderStageFlags,
         targets: &HashMap<u64, Target>,
         textures: &mut Textures,
+        memory: &mut DrawMemory,
     ) -> Result<(), Error> {
         let context = std::sync::Arc::clone(&self.context);
         let device = &context.device;
@@ -76,13 +78,12 @@ impl DrawObjects {
             };
             let (buffers, images) = match bound {
                 Bound::Storage(bytes) | Bound::Words(bytes) => {
-                    let usage =
-                        vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER;
-                    let buffer = self.keep_buffer(bytes, usage)?;
-                    let whole = vk::DescriptorBufferInfo::default()
-                        .buffer(buffer)
-                        .range(vk::WHOLE_SIZE);
-                    (vec![whole], Vec::new())
+                    let place = memory.put(bytes)?;
+                    let part = vk::DescriptorBufferInfo::default()
+                        .buffer(place.buffer)
+                        .offset(place.offset)
+                        .range(place.size);
+                    (vec![part], Vec::new())
                 }
                 Bound::Texture(texture) => {
                     let view = self.texture(texture, textures)?;

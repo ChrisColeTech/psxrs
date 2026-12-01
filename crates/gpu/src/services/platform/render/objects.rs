@@ -6,11 +6,12 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::Target;
+use super::draw_memory::{DrawMemory, Place, lengths};
 use super::textures::Textures;
 use crate::model::Error;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::{Context, vk_error};
-use crate::services::platform::resources::{HostBuffer, Image};
+use crate::services::platform::resources::Image;
 use crate::services::renderer::request::DrawRequest;
 
 pub(super) struct DrawObjects {
@@ -23,39 +24,29 @@ pub(super) struct DrawObjects {
     pub pipeline: vk::Pipeline,
     pub samplers: Vec<vk::Sampler>,
     pub views: Vec<vk::ImageView>,
-    pub buffers: Vec<HostBuffer>,
     /// The textures the draw samples, shared with the ones kept between draws.
     pub textures: Vec<Arc<Image>>,
     /// Render targets this draw samples, by guest address.
     pub sampled_targets: Vec<u64>,
     /// The parts of render targets that smaller textures show.
     pub parts: Vec<super::parts::Part>,
-    pub vertex_buffers: Vec<HostBuffer>,
-    pub index_buffer: Option<HostBuffer>,
+    pub vertex_buffers: Vec<Place>,
+    pub index_buffer: Option<Place>,
 }
 
 /// How many descriptors of each kind one draw may bind.
 const POOL_DESCRIPTORS: u32 = 64;
 
-fn filled(
-    context: &Arc<Context>,
-    bytes: &[u8],
-    usage: vk::BufferUsageFlags,
-) -> Result<HostBuffer, Error> {
-    timed(Phase::Buffers, || {
-        let mut buffer = HostBuffer::create(context, bytes.len() as u64, usage)?;
-        buffer.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
-        Ok(buffer)
-    })
-}
-
 impl DrawObjects {
+    /// The draw's data goes into `memory`, which holds it until the next draw.
     pub fn build(
         context: &Arc<Context>,
         request: &DrawRequest,
         targets: &HashMap<u64, Target>,
         textures: &mut Textures,
+        memory: &mut DrawMemory,
     ) -> Result<Self, Error> {
+        memory.begin(lengths(request))?;
         let device = &context.device;
         let kinds = [
             vk::DescriptorType::STORAGE_BUFFER,
@@ -84,7 +75,6 @@ impl DrawObjects {
             pipeline: vk::Pipeline::null(),
             samplers: Vec::new(),
             views: Vec::new(),
-            buffers: Vec::new(),
             textures: Vec::new(),
             sampled_targets: Vec::new(),
             parts: Vec::new(),
@@ -92,35 +82,20 @@ impl DrawObjects {
             index_buffer: None,
         };
         let (vertex, pixel) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
-        objects.stage_set(&request.vertex, vertex, targets, textures)?;
-        objects.stage_set(&request.pixel, pixel, targets, textures)?;
+        objects.stage_set(&request.vertex, vertex, targets, textures, memory)?;
+        objects.stage_set(&request.pixel, pixel, targets, textures, memory)?;
         let layout_info = vk::PipelineLayoutCreateInfo::default().set_layouts(&objects.set_layouts);
         // SAFETY: the set layouts are live and belong to this device.
         objects.layout = unsafe { device.create_pipeline_layout(&layout_info, None) }
             .map_err(|error| vk_error("pipeline-layout creation", error))?;
         timed(Phase::Pipelines, || objects.create_pipeline(request))?;
-        let vertex = vk::BufferUsageFlags::VERTEX_BUFFER;
         for stream in &request.streams {
-            let buffer = filled(context, &stream.bytes, vertex)?;
-            objects.vertex_buffers.push(buffer);
+            objects.vertex_buffers.push(memory.put(&stream.bytes)?);
         }
         if let Some((bytes, _)) = &request.indices {
-            let index = vk::BufferUsageFlags::INDEX_BUFFER;
-            objects.index_buffer = Some(filled(context, bytes, index)?);
+            objects.index_buffer = Some(memory.put(bytes)?);
         }
         Ok(objects)
-    }
-
-    /// A buffer holding `bytes`, kept until the draw is over.
-    pub(super) fn keep_buffer(
-        &mut self,
-        bytes: &[u8],
-        usage: vk::BufferUsageFlags,
-    ) -> Result<vk::Buffer, Error> {
-        let buffer = filled(&self.context, bytes, usage)?;
-        let handle = buffer.buffer;
-        self.buffers.push(buffer);
-        Ok(handle)
     }
 }
 

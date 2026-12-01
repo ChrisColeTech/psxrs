@@ -1,7 +1,9 @@
 //! The device side of a draw: render targets as host images keyed by guest address, and one
-//! draw at a time recorded, submitted and waited for. Textures are kept between draws; a
-//! draw's pipeline, descriptor sets and buffers are built for it and released after it.
+//! draw at a time recorded, submitted and waited for. Textures are kept between draws, and so
+//! is the buffer each draw puts its data in; a draw's pipeline and descriptor sets are built
+//! for it and released after it.
 
+mod draw_memory;
 mod objects;
 mod parts;
 mod pipeline;
@@ -19,6 +21,7 @@ use super::resources::{Commands, HostBuffer, Image, layers};
 use crate::model::Error;
 use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::{DrawRequest, TargetSpec};
+use draw_memory::DrawMemory;
 use objects::DrawObjects;
 use textures::Textures;
 
@@ -32,6 +35,7 @@ struct Target {
 pub(crate) struct RenderDevice {
     targets: HashMap<u64, Target>,
     textures: Textures,
+    memory: DrawMemory,
     commands: Commands,
     context: Arc<Context>,
 }
@@ -41,6 +45,7 @@ impl RenderDevice {
         Ok(Self {
             targets: HashMap::new(),
             textures: Textures::create(context)?,
+            memory: DrawMemory::create(context),
             commands: Commands::create(context)?,
             context: Arc::clone(context),
         })
@@ -113,8 +118,8 @@ impl RenderDevice {
         if let Some(depth) = &request.depth {
             self.ensure(depth.target, true)?;
         }
-        let (targets, textures) = (&self.targets, &mut self.textures);
-        let objects = DrawObjects::build(&self.context, request, targets, textures)?;
+        let (targets, textures, memory) = (&self.targets, &mut self.textures, &mut self.memory);
+        let objects = DrawObjects::build(&self.context, request, targets, textures, memory)?;
         let (context, targets) = (Arc::clone(&self.context), &mut self.targets);
         let drawn = timed(Phase::Draws, || {
             self.commands.run(None, None, |buffer| {
