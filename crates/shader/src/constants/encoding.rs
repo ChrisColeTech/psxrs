@@ -10,6 +10,11 @@ pub const OPERAND_ZERO: u32 = 128;
 pub const OPERAND_POSITIVE_LAST: u32 = 192;
 pub const OPERAND_NEGATIVE_LAST: u32 = 208;
 pub const OPERAND_FLOAT_FIRST: u32 = 240;
+/// An operand number LLVM's tables leave unused. In the one program that has it, every
+/// instruction using it is followed by a dword, the way a literal is.
+pub const OPERAND_TAGGED: u32 = 249;
+/// The bits below the six-bit class prefix.
+pub const EXTENDED_PAYLOAD_MASK: u32 = 0x03ff_ffff;
 pub const OPERAND_VCCZ: u32 = 251;
 pub const OPERAND_EXECZ: u32 = 252;
 pub const OPERAND_SCC: u32 = 253;

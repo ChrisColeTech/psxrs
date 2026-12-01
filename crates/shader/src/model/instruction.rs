@@ -16,6 +16,8 @@ pub enum Class {
     Mtbuf,
     Mimg,
     Exp,
+    /// A two-dword class in no public table (prefix 110011); nothing translates it.
+    Extended,
 }
 
 impl Class {
@@ -34,6 +36,7 @@ impl Class {
             Self::Mtbuf => "mtbuf",
             Self::Mimg => "mimg",
             Self::Exp => "exp",
+            Self::Extended => "extended",
         }
     }
 }
@@ -53,6 +56,9 @@ pub enum Operand {
     Scc,
     /// An inline integer, an inline float or the literal dword, as its 32 bits.
     Constant(u32),
+    /// Operand 249 and the dword that follows the instruction for it. One compute program in
+    /// the dumps uses it; no table says what it denotes, so nothing translates it.
+    Tagged(u32),
     /// An operand number with no meaning assigned here.
     Special(u16),
 }

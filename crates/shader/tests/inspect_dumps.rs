@@ -18,8 +18,26 @@ fn listing(out: &mut String, code: &[u8]) {
     let instructions = match disassemble(Generation::Gfx7, code) {
         Ok(instructions) => instructions,
         Err(error) => {
+            // Show what decodes before the stop, then the raw dwords around it.
             writeln!(out, "  undecoded: {error}").expect("write");
-            return;
+            let shader::Error::Decode { offset, .. } = error else {
+                return;
+            };
+            let dwords: Vec<String> = code[offset.saturating_sub(16)..]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .take(16)
+                .map(|word| format!("{:08x}", u32::from_le_bytes(*word)))
+                .collect();
+            writeln!(
+                out,
+                "  dwords from 0x{:x}: {}",
+                offset - 16,
+                dwords.join(" ")
+            )
+            .expect("write");
+            disassemble(Generation::Gfx7, &code[..offset]).unwrap_or_default()
         }
     };
     for instruction in instructions {

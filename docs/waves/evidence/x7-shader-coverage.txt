@@ -2,7 +2,7 @@ W-X7 shader coverage. PSXRS_SHADER_CENSUS=<dumps> cargo test --release -p shader
 assumed registers: zero user-data words, sixteen of them unless a pixel program moves an SGPR into m0 (that SGPR is the primitive mask, the first one after the user data); SPI_PS_INPUT_ENA = perspective center, then the position x, y, z, w floats (v0-v5); every image is 2D; a fetch shader leaves attribute k in v[4+4k .. 7+4k], sixteen attributes
 distinct programs 1615; other stages (not pixel, vertex or compute) 36
 compile and pass spirv-val: 1128 (69.8%); compiled but invalid: 0
-instructions 424615; with a translation rule 418530 (98.6%)
+instructions 426411; with a translation rule 419780 (98.4%)
   compute: 3 of 65
   pixel: 522 of 832
   vertex: 603 of 682
@@ -44,4 +44,4 @@ first blocker per program (38 kinds):
      1  v_cvt_pkrtz_f16_f32 [register]
      1  v_div_scale_f32 [opcode]
      1  v_readfirstlane_b32 [opcode]
-     1  word 0xcc105014 matches no instruction class [instruction class]
+     1  vop#350 [opcode]
