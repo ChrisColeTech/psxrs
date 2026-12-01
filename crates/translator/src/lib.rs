@@ -7,6 +7,7 @@ mod c_fp_fast;
 mod c_header;
 mod c_integer_ext;
 mod c_lane_ext;
+mod c_memory;
 mod c_permute;
 mod c_remaining;
 mod c_simd;

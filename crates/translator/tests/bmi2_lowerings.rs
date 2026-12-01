@@ -48,7 +48,7 @@ fn every_form_is_lowered_without_a_trap() {
         // clzero: the 64-byte line holding rax
         (&[0x0f, 0x01, 0xfc], &["uint64_t a=r0&~63ull;for(int k=0;k<64;k+=8)lx_store(c,a+k,8,0);"]),
         // mwaitx ends its wait at once
-        (&[0x0f, 0x01, 0xfb], &["_mm_pause();"]),
+        (&[0x0f, 0x01, 0xfb], &["lx_pause();"]),
         // ficomp word ptr [rsi+0x28]; ffree st(0)
         (&[0xde, 0x5e, 0x28], &["lx_x87_compare(c,lx_x87_get(c,0),lx_x87_load(c,", ",2,1),0,1);"]),
         (&[0xdd, 0xc0], &["lx_x87_tag(c,lx_x87_slot(c,0),3);"]),

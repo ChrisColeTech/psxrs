@@ -6,7 +6,8 @@ use crate::operand::width;
 
 pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
     let code = match i.mnemonic() {
-        Mnemonic::Nop | Mnemonic::Pause | Mnemonic::Prefetchnta | Mnemonic::Prefetcht0 => String::new(),
+        Mnemonic::Nop | Mnemonic::Prefetchnta | Mnemonic::Prefetcht0 => String::new(),
+        Mnemonic::Pause => "lx_pause();".to_owned(),
         Mnemonic::Mfence | Mnemonic::Lfence | Mnemonic::Sfence => {
             "__atomic_thread_fence(__ATOMIC_SEQ_CST);".to_owned()
         }
