@@ -1,0 +1,128 @@
+//! Flips: `sceVideoOutSubmitFlip` shows a registered buffer (index -1: a blank frame) and queues
+//! the flip; a vblank completes the oldest queued flip (`video_out_vblank.rs`), which is when the
+//! flip status, the flip event and the labels change. `sceVideoOutIsFlipPending` and
+//! `sceVideoOutSetFlipRate` beside it. The GnmDriver's submit-and-flip enters through `submit`
+//! with `end_of_pipe` set.
+//! reference-matched: shadPS4Plus `videoout/video_out.cpp:117-155` (index outside -1..=15 or an
+//! unregistered slot INVALID_INDEX; a full queue FLIP_QUEUE_FULL; any flip mode is taken),
+//! `driver.cpp:157-197` (completion: count, process time, tsc, argument, current buffer, the
+//! GPU-queue and pending counts, the flip event with `6 | argument << 16`, the previous
+//! buffer's label reset), `:213-247` (queue full when the pending flips reach the registered
+//! buffers; a blank flip is never refused).
+
+use std::sync::Arc;
+
+use crate::event_queue_system::{FILTER_VIDEO_OUT, trigger};
+use crate::services::platform;
+use crate::video_out_constants::*;
+use crate::video_out_port::{PendingFlip, Service, State, is_port, process_time};
+use crate::{Registry, RegistryError, Value};
+
+pub(crate) fn register(registry: &mut Registry, state: &State) -> Result<(), RegistryError> {
+    let service = Arc::clone(state);
+    registry.register(
+        LIBRARY,
+        "U46NwOiJpys",
+        "sceVideoOutSubmitFlip",
+        Arc::new(move |args| {
+            if !is_port(args, 0) {
+                return Ok(Value::Integer(INVALID_HANDLE));
+            }
+            let index = args.integer(1).unwrap_or(0) as u32 as i32;
+            let argument = args.integer(3).unwrap_or(0) as i64;
+            submit(&service, index, argument, false).map(Value::Integer)
+        }),
+    )?;
+    let service = Arc::clone(state);
+    registry.register(
+        LIBRARY,
+        "zgXifHT9ErY",
+        "sceVideoOutIsFlipPending",
+        Arc::new(move |args| {
+            if !is_port(args, 0) {
+                return Ok(Value::Integer(INVALID_HANDLE));
+            }
+            Ok(Value::Integer(service.port()?.pending.len() as u64))
+        }),
+    )?;
+    let service = Arc::clone(state);
+    registry.register(
+        LIBRARY,
+        "CBiu4mCE1DA",
+        "sceVideoOutSetFlipRate",
+        Arc::new(move |args| {
+            if !is_port(args, 0) {
+                return Ok(Value::Integer(INVALID_HANDLE));
+            }
+            service.port()?.flip_rate = args.integer(1).unwrap_or(0) as u32 as i32;
+            Ok(Value::Integer(0))
+        }),
+    )
+}
+
+/// Presents slot `index` (or a blank frame) and queues its flip for the next vblank.
+pub(crate) fn submit(
+    service: &Service,
+    index: i32,
+    argument: i64,
+    end_of_pipe: bool,
+) -> Result<u64, RegistryError> {
+    if !(-1..BUFFERS as i32).contains(&index) {
+        return Ok(INVALID_INDEX);
+    }
+    let surface = {
+        let port = service.port()?;
+        let surface = usize::try_from(index)
+            .ok()
+            .and_then(|slot| port.surface(slot));
+        if index != -1 && surface.is_none() {
+            return Ok(INVALID_INDEX);
+        }
+        if index != -1 && port.pending.len() >= port.registered() {
+            return Ok(FLIP_QUEUE_FULL);
+        }
+        surface
+    };
+    service.host.present(surface.as_ref(), &*service.memory)?;
+    let mut port = service.port()?;
+    port.gpu_queued += i32::from(end_of_pipe);
+    port.submit_tsc = platform::read_tsc();
+    port.pending.push_back(PendingFlip {
+        index,
+        argument,
+        end_of_pipe,
+    });
+    Ok(0)
+}
+
+/// A vblank completes the oldest queued flip, if any.
+pub(crate) fn complete(service: &Service) -> Result<(), RegistryError> {
+    let mut port = service.port()?;
+    let Some(flip) = port.pending.pop_front() else {
+        return Ok(());
+    };
+    port.flip_count += 1;
+    port.flip_time = process_time();
+    port.flip_tsc = platform::read_tsc();
+    port.flip_argument = flip.argument;
+    port.current = flip.index;
+    port.gpu_queued -= i32::from(flip.end_of_pipe);
+    let previous = port.previous;
+    port.previous = flip.index;
+    if previous != -1 {
+        service.set_label(&port, previous, 0)?;
+    }
+    let queues = port.flip_queues.clone();
+    drop(port);
+    let hint = EVENT_FLIP | (flip.argument as u64) << 16;
+    for queue in queues {
+        trigger(
+            &service.kernel.queues,
+            queue,
+            EVENT_FLIP,
+            FILTER_VIDEO_OUT,
+            hint,
+        )?;
+    }
+    Ok(())
+}

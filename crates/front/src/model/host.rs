@@ -17,6 +17,16 @@ pub trait FrontHost {
     /// The user asked to close the window: the X, Escape, or the console's close.
     fn quit_requested(&mut self);
 
+    /// The window exists: `handle` is its native handle, for a run that shows its frames inside
+    /// it. Called once, before the first message is dispatched.
+    fn window_ready(&mut self, _handle: isize) {}
+
+    /// The frame the run last presented in the window, when it shows video there; a capture
+    /// then saves this frame instead of asking the system for the window's picture.
+    fn video_frame(&mut self) -> Option<VideoFrame> {
+        None
+    }
+
     /// What the run behind the window is doing now, in a sentence (running, or where it stopped):
     /// painted under the details and written to run.log each time it changes. None: no run.
     fn run_state(&mut self) -> Option<String> {
@@ -30,6 +40,14 @@ pub trait FrontHost {
     fn pad_output(&mut self) -> Option<input::Output> {
         None
     }
+}
+
+/// A presented frame: `width` x `height` texels, four bytes each in B, G, R, A order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VideoFrame {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
 }
 
 /// Keys the front reports in P1. Grown by the input slice (Cross, Circle, Options, touchpad arrive

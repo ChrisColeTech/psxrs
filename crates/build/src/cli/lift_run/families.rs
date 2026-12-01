@@ -6,6 +6,12 @@ use std::sync::Arc;
 
 use os::{Registry, RegistryError};
 
+/// What a run is given by whoever starts it: where its frames go and the pad it reads.
+pub struct Devices {
+    pub graphics: Arc<super::graphics::Graphics>,
+    pub pad: Arc<os::PadInput>,
+}
+
 /// Registers the families over `pad`, the pad the window's input writes. A run without a
 /// window passes a pad nothing writes: the title then reads a pad that is not connected.
 pub fn register(registry: &mut Registry, pad: Arc<os::PadInput>) -> Result<(), RegistryError> {

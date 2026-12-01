@@ -1,0 +1,69 @@
+//! The run's GPU: created on the first graphics call (a run that never opens its video output
+//! needs no device), inside the player's window when the player passed one
+//! (`PSXRS_FRONT_WINDOW`), with the first flips written as PNG files when `PSXRS_X6_FRAME_DUMP`
+//! names a folder.
+
+use std::sync::{Arc, OnceLock};
+
+use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
+
+use crate::constants::play;
+
+pub struct Graphics {
+    window: Option<isize>,
+    host: OnceLock<Result<gpu::Host, String>>,
+}
+
+pub fn create(window: Option<isize>) -> Arc<Graphics> {
+    Arc::new(Graphics {
+        window,
+        host: OnceLock::new(),
+    })
+}
+
+impl Graphics {
+    /// The frame the run last presented (width, height, B, G, R, A bytes), once it has one.
+    pub fn last_frame(&self) -> Option<(u32, u32, Vec<u8>)> {
+        self.host.get()?.as_ref().ok()?.last_frame()
+    }
+
+    fn host(&self) -> Result<&gpu::Host, RegistryError> {
+        self.host
+            .get_or_init(|| {
+                let options = gpu::HostOptions {
+                    window: self.window,
+                    frame_dump: std::env::var_os(play::FRAME_DUMP_ENV).map(Into::into),
+                };
+                let host = gpu::Host::create(options).map_err(|error| error.to_string())?;
+                eprintln!(
+                    "graphics: {}",
+                    host.describe().map_err(|error| error.to_string())?
+                );
+                Ok(host)
+            })
+            .as_ref()
+            .map_err(|error| RegistryError::new("gpu", "device", error.clone()))
+    }
+}
+
+impl GraphicsHost for Graphics {
+    fn register_surface(&self, surface: &Surface) -> Result<(), RegistryError> {
+        self.host()?.register_surface(surface)
+    }
+
+    fn present(
+        &self,
+        surface: Option<&Surface>,
+        memory: &dyn GuestAccess,
+    ) -> Result<(), RegistryError> {
+        self.host()?.present(surface, memory)
+    }
+
+    fn submit(
+        &self,
+        buffers: &[(CommandBuffer, CommandBuffer)],
+        memory: &dyn GuestAccess,
+    ) -> Result<Vec<GraphicsEvent>, RegistryError> {
+        self.host()?.submit(buffers, memory)
+    }
+}

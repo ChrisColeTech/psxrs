@@ -149,8 +149,17 @@ fn capture(hwnd: HWND, state: &mut State<'_>, path: std::path::PathBuf) -> Strin
     } else {
         state.session.run_dir.join(path)
     };
-    let result = super::capture::grab(hwnd)
-        .and_then(|frame| crate::services::capture::write_png(&path, &frame));
+    // A run that shows video hands over the frame it last presented: the window's swapchain is
+    // not something PrintWindow can read while the desktop is not being composed.
+    let frame = match state.host.video_frame() {
+        Some(video) => Ok(crate::services::capture::Frame {
+            width: video.width,
+            height: video.height,
+            bgra: video.bgra,
+        }),
+        None => super::capture::grab(hwnd),
+    };
+    let result = frame.and_then(|frame| crate::services::capture::write_png(&path, &frame));
     match result {
         Ok(()) => {
             state.session.status.captures.fetch_add(1, Ordering::AcqRel);

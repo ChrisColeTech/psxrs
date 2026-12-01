@@ -1,13 +1,37 @@
+mod surface;
+
 use std::time::Duration;
+
+pub use surface::{DisplayFormat, SurfaceShape, fit};
 
 #[derive(Debug)]
 pub enum Error {
     Loader(String),
-    Vulkan { operation: &'static str, code: i32 },
-    Device { index: usize, reason: String },
+    Vulkan {
+        operation: &'static str,
+        code: i32,
+    },
+    Device {
+        index: usize,
+        reason: String,
+    },
     Driver(String),
     Shader(String),
     Request(String),
+    /// A malformed command stream: the word offset of the packet and what is wrong with it.
+    Command {
+        offset: usize,
+        reason: String,
+    },
+}
+
+impl Error {
+    pub fn command(offset: usize, reason: impl Into<String>) -> Self {
+        Self::Command {
+            offset,
+            reason: reason.into(),
+        }
+    }
 }
 
 impl std::fmt::Display for Error {
@@ -23,6 +47,9 @@ impl std::fmt::Display for Error {
             Self::Driver(reason) => write!(formatter, "Vulkan driver: {reason}"),
             Self::Shader(reason) => write!(formatter, "Vulkan shader module: {reason}"),
             Self::Request(reason) => write!(formatter, "GPU run request: {reason}"),
+            Self::Command { offset, reason } => {
+                write!(formatter, "PM4 packet at word {offset}: {reason}")
+            }
         }
     }
 }

@@ -1,21 +1,35 @@
 use super::stop_text;
 
 #[test]
-fn the_gpu_boundary_is_said_as_the_run_state_not_a_crash() {
+fn an_unimplemented_function_is_named_with_or_without_its_detail() {
     // lift-run's line as a real run printed it (Burst Re:Newal through the launcher, X10)
     let output = "lift import: ...\npsxrs-build: lift guest stopped at Unimplemented \
-                  libSceVideoOut:Up36PTk687E:sceVideoOutOpen: no sourced implementation\n";
+                  libSceNgs2:pgFAiLR5qT4:sceNgs2SystemQueryBufferSize: no sourced \
+                  implementation\n";
     let text = stop_text(false, output);
-    assert!(text.starts_with("Stopped at sceVideoOutOpen: "), "{text}");
-    let bare = "psxrs-build: lift guest stopped at Unimplemented \
-                libSceVideoOut:Up36PTk687E:sceVideoOutOpen\n";
-    let text = stop_text(false, bare);
-    assert!(text.starts_with("Stopped at sceVideoOutOpen: "), "{text}");
     assert!(
-        text.contains("no graphics yet") && text.contains("not a crash"),
+        text.starts_with("Stopped at sceNgs2SystemQueryBufferSize: "),
+        "{text}"
+    );
+    let bare = "psxrs-build: lift guest stopped at Unimplemented \
+                libSceNgs2:pgFAiLR5qT4:sceNgs2SystemQueryBufferSize\n";
+    let text = stop_text(false, bare);
+    assert!(
+        text.starts_with("Stopped at sceNgs2SystemQueryBufferSize: "),
         "{text}"
     );
     assert!(text.ends_with("lift-run.log beside the game."), "{text}");
+}
+
+#[test]
+fn a_stop_in_the_gpu_carries_its_reason() {
+    let output = "psxrs-build: lift guest stopped at gpu shader: program 0x1234abcd: \
+                  s_swappc_b64 has no translation\n";
+    let text = stop_text(false, output);
+    assert!(
+        text.starts_with("Stopped: lift guest stopped at gpu shader: program 0x1234abcd"),
+        "{text}"
+    );
 }
 
 #[test]
