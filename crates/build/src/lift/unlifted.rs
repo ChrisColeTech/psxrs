@@ -1,5 +1,6 @@
-//! Direct jumps and switch cases whose target no lifted function holds or starts at: a certain
-//! stop when one is reached, so the build counts them (GTA VI's first run ended at one).
+//! Direct jumps, switch cases and function ends that continue where no lifted function holds or
+//! starts: a certain stop when one is reached, so the build counts them (GTA VI's first run ended
+//! at one). An end after a call that never returns is counted too, because nothing proves that.
 
 use std::collections::{BTreeSet, HashSet};
 

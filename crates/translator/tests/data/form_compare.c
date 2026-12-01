@@ -21,7 +21,9 @@ static uint8_t *end, *code;
 static struct { int hit; DWORD kind; uint64_t rip; } fault;
 static uint64_t seed = 0x243f6a8885a308d3ull;
 static uint64_t next(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return seed; }
-void lx_dispatch(Cpu *c) { lx_unsupported(c, c->rip, 6); }
+/* A case has no `ret`: both sides are done when they reach its end. */
+static uint64_t lifted_end;
+void lx_dispatch(Cpu *c) { if (c->rip != lifted_end) lx_unsupported(c, c->rip, 6); }
 
 static LONG CALLBACK on_fault(EXCEPTION_POINTERS *e) {
   CONTEXT *x = e->ContextRecord;

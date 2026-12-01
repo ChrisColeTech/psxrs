@@ -71,7 +71,10 @@ fn generated_simd_matches_native_destination_bytes() {
         .split(".seh_endproc")
         .next()
         .unwrap();
-    assert!(!fma_body.contains("callq"), "FMA helper did not inline");
+    // The only call is the dispatch at the end.
+    let calls = fma_body.lines().filter(|line| line.contains("callq"));
+    let calls: Vec<_> = calls.filter(|line| !line.contains("lx_dispatch")).collect();
+    assert!(calls.is_empty(), "FMA helper did not inline: {calls:?}");
     assert!(assembly.contains("stmxcsr") && assembly.contains("ldmxcsr"));
     for forbidden in ["fegetround", "fesetround", "feclearexcept", "fetestexcept"] {
         assert!(
@@ -94,8 +97,12 @@ fn generated_simd_matches_native_destination_bytes() {
 fn harness() -> &'static str {
     r#"#include "psxrs_cpu.h"
 #include <stdio.h>
+#include <stdlib.h>
 void f_2000(Cpu*);void f_2010(Cpu*);void f_2020(Cpu*);void f_2030(Cpu*);void f_2040(Cpu*);void f_2050(Cpu*);void f_2060(Cpu*);
 void native_addps(Cpu *c);void native_addps256(Cpu *c);void native_fmadd(Cpu *c);
+/* A case has no `ret`: it is done when it reaches its end. */
+void lx_dispatch(Cpu *c){switch(c->rip){case 0x2003:case 0x2014:case 0x2024:case 0x2034:case 0x2042:
+  case 0x2053:case 0x2065:return;default:printf("left for %llx\n",(unsigned long long)c->rip);exit(10);}}
 static uint32_t next(uint32_t *q){*q=*q*1664525u+1013904223u;return *q;}
 int main(void){uint32_t seed=7;for(unsigned k=0;k<20000;k++){Cpu n={0},l={0};
   n.mxcsr=l.mxcsr=0x1f80;for(unsigned i=0;i<32;i++){uint8_t q=(uint8_t)next(&seed);
