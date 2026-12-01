@@ -2,7 +2,7 @@ use crate::c_header::HEADER;
 use crate::emit_class::{needs_fma, needs_fp};
 use crate::emit_flow::{direct_call, indirect_call, indirect_jump, jump, sync_state};
 use crate::lower::{Lowered, lower};
-use crate::{DecodedFunction, JumpTable, TranslateError, recognize_jump_tables};
+use crate::{DecodedFunction, JumpTable, TranslateError};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn runtime_header() -> String {
@@ -28,7 +28,8 @@ pub(crate) fn emit_function(
     traced: bool,
 ) -> Result<String, TranslateError> {
     let mut labels = crate::emit_resume::labels(function);
-    let tables: BTreeMap<u64, JumpTable> = recognize_jump_tables(function)
+    let tables: BTreeMap<u64, JumpTable> = function
+        .jump_tables()
         .into_iter()
         .map(|table| (table.branch, table))
         .collect();

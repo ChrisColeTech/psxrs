@@ -6,19 +6,17 @@ mod support;
 /// before `jmp r15` (the shape of Estival libc 0x571e7): the arms are reached only through the
 /// table, so they are code only if the table is proven.
 fn switch(fillers: usize) -> Vec<u8> {
-    let mut code = vec![0x83, 0xf9, 0x02, 0x77, 0x00];
+    let mut code = vec![0x83, 0xf9, 0x02, 0x0f, 0x87, 0, 0, 0, 0];
     let lea = code.len();
     code.extend([0x48, 0x8d, 0x35, 0, 0, 0, 0]);
     code.extend([0x4c, 0x63, 0x3c, 0x8e, 0x49, 0x01, 0xf7]);
-    for _ in 0..fillers {
-        code.extend([0x31, 0xff]);
-    }
+    code.extend(vec![0x90; fillers]);
     code.extend([0x41, 0xff, 0xe7]);
     let arms: Vec<usize> = (0..3).map(|n| code.len() + n * 2).collect();
     code.extend([0x90, 0xc3, 0x90, 0xc3, 0x90, 0xc3]);
     let end = code.len();
     code.push(0xc3);
-    code[4] = (end - 5) as u8;
+    code[5..9].copy_from_slice(&((end - 9) as i32).to_le_bytes());
     while code.len() % 4 != 0 {
         code.push(0xcc);
     }
@@ -37,7 +35,7 @@ fn arms_decoded(fillers: usize) -> bool {
     let image = loader::formats::parse("switch.elf", &data).expect("parse");
     let analysis =
         loader::analysis::cfg::analyze_function(&image, &data, 0x1000).expect("analysis");
-    let first_arm = 0x1000 + 5 + 7 + 7 + fillers as u64 * 2 + 3;
+    let first_arm = 0x1000 + 9 + 7 + 7 + fillers as u64 + 3;
     analysis.code_extents.contains_key(&first_arm)
 }
 
@@ -46,9 +44,17 @@ fn a_table_set_up_a_dozen_instructions_before_the_jump_is_proven() {
     assert!(arms_decoded(8));
 }
 
+/// GTA VI `0x14173dc97` and `0x145e670a4`: vector code scheduled between the load and the
+/// jump, on one line of code, so the registers' last writes still prove the table.
+#[test]
+fn a_table_loaded_a_hundred_instructions_before_the_jump_is_proven() {
+    assert!(arms_decoded(20));
+    assert!(arms_decoded(100));
+}
+
 #[test]
 fn a_table_beyond_the_history_is_not_guessed() {
-    assert!(!arms_decoded(20));
+    assert!(!arms_decoded(140));
 }
 
 /// The shape of Estival `0x1404601e9`: `cmp rcx,2` (or `cmp ecx,2`), then either

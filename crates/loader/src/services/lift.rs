@@ -5,10 +5,10 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::analysis::{bounds, cfg, cross_jumps, demand, exceptions, roots};
+use crate::analysis::{bounds, cfg, demand, exceptions, roots};
 use crate::formats::{address, parse};
 use crate::model::{
-    Error, LiftFunction, LiftInstruction, LiftModule, LiftProgram, OwnershipCounts,
+    Error, LiftFunction, LiftInstruction, LiftModule, LiftProgram, LiftTable, OwnershipCounts,
 };
 
 pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
@@ -39,8 +39,8 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
             .filter(|address| !strong.code_extents.contains_key(address))
             .count() as u64;
         ownership.proven_jump_table_targets += strong.counts.jump_table_candidates;
-        let strong_roots =
-            cross_jumps::split(&image, &file.bytes, &strong.functions, &strong.code_extents)?;
+        let (strong_roots, dynamic_functions) =
+            super::lift_roots::resolve(&image, &file.bytes, &strong, demand_seeds)?;
         let roots: Vec<u64> = strong_roots.iter().copied().collect();
         let (lsda, setjmp) =
             exceptions::resumable(&image, &file.bytes, &roots, &strong.code_extents);
@@ -50,11 +50,9 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
             &image,
             &file.bytes,
             &strong_roots,
-            &strong.code_extents,
+            &strong,
             &function_bounds,
         )?;
-        let dynamic_functions =
-            super::lift_demand::discover(&image, &file.bytes, demand_seeds, &strong_roots)?;
         let accepted: BTreeSet<u64> = functions
             .iter()
             .flat_map(|function| &function.instructions)
@@ -126,12 +124,12 @@ fn assemble(
     image: &crate::model::ElfImage,
     data: &[u8],
     roots: &BTreeSet<u64>,
-    decoded: &BTreeMap<u64, usize>,
+    strong: &cfg::Analysis,
     bounds: &BTreeMap<u64, u64>,
 ) -> Result<Vec<LiftFunction>, Error> {
     let mut owned: BTreeMap<u64, Vec<LiftInstruction>> =
         roots.iter().map(|root| (*root, Vec::new())).collect();
-    for (&address, &size) in decoded {
+    for (&address, &size) in &strong.code_extents {
         let segment = image.executable_segment(address).ok_or_else(|| {
             Error::new(
                 &image.file,
@@ -164,9 +162,30 @@ fn assemble(
                 instruction.address + instruction.bytes.len() as u64
             }),
             resumable: false,
+            in_code: true,
+            tables: tables_of(&instructions, &strong.tables),
             instructions,
         })
         .collect())
+}
+
+/// The tables whose jumps are among `instructions` (in address order).
+pub(super) fn tables_of(
+    instructions: &[LiftInstruction],
+    tables: &BTreeMap<u64, LiftTable>,
+) -> Vec<LiftTable> {
+    let (Some(first), Some(last)) = (instructions.first(), instructions.last()) else {
+        return Vec::new();
+    };
+    tables
+        .range(first.address..=last.address)
+        .filter(|(jump, _)| {
+            instructions
+                .binary_search_by_key(*jump, |instruction| instruction.address)
+                .is_ok()
+        })
+        .map(|(_, table)| table.clone())
+        .collect()
 }
 
 pub(crate) fn hash(bytes: &[u8]) -> String {

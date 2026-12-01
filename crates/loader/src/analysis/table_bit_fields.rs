@@ -8,7 +8,59 @@
 
 use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
-use super::table_bounds::{entries, immediate, writes};
+use super::table_bounds::immediate;
+use super::table_compare::{entries, excludes_equal, writes};
+
+/// The entry count of a selector that is the low bits of a register:
+/// `mov eax,ecx; and al,7; cmp al,7; je out; mov eax,ecx; and eax,7; movsxd rax,[r8+rax*4]`
+/// (libc, Burst Re:Newal `0x14147465b`: seven entries, 28 bytes from table to table). A compare
+/// of the same bits proves the count: one that bounds them, or one with the mask itself whose
+/// equal edge the path did not take. The bits are copied from the register the selector was
+/// copied from, or from the selector before its `and` (libc `0x14149fdc9`: `mov r9d,eax;
+/// and r9b,0xf; cmp r9b,0xc; ja out; and eax,0xf`). The mask alone proves nothing: a table may
+/// end before it.
+pub(super) fn masked_bound(history: &[Instruction], selector: Register) -> Option<usize> {
+    let (_, before) = history.split_last()?;
+    let selector = selector.full_register();
+    let last = before.iter().rposition(|step| writes(step, selector))?;
+    let and = &before[last];
+    if and.mnemonic() != Mnemonic::And || and.op0_register().size() < 4 {
+        return None;
+    }
+    let mask = immediate(and, 1)?;
+    if mask == 0 || mask > 0xfff || !(mask + 1).is_power_of_two() {
+        return None;
+    }
+    let copy = before[..last]
+        .iter()
+        .rposition(|step| writes(step, selector));
+    let source = copy
+        .map(|at| &before[at])
+        .filter(|step| step.mnemonic() == Mnemonic::Mov && step.op1_kind() == OpKind::Register)
+        .map(|step| step.op1_register().full_register());
+    let proves = |source: Register, position: usize| {
+        let step = &before[position];
+        if step.mnemonic() != Mnemonic::Cmp
+            || step.op0_kind() != OpKind::Register
+            || before[position..last].iter().any(|at| writes(at, source))
+        {
+            return None;
+        }
+        let field = step.op0_register().full_register();
+        holds_field(&before[..position], field, source, 0, mask)?;
+        let value = immediate(step, 1)?;
+        entries(history, position, value)
+            .filter(|count| *count as u64 <= mask + 1)
+            .or_else(|| {
+                (value == mask && excludes_equal(history, position)).then_some(mask as usize)
+            })
+    };
+    source.into_iter().chain([selector]).find_map(|source| {
+        (0..last)
+            .rev()
+            .find_map(|position| proves(source, position))
+    })
+}
 
 /// `before` is the path into the instruction that indexes the table, oldest first.
 pub fn bit_field_bound(before: &[Instruction], selector: Register) -> Option<usize> {

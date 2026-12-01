@@ -1,0 +1,122 @@
+W-CFG5: direct-jump and switch-case targets that were not lifted, before and after, three titles
+date: 2026-12-01
+host: Core Ultra 9 285K, Windows 10; runs at Below Normal; another wave worked on this machine
+branch: wave-bringup5; "before" is f210413 (main), a scratch copy made with git archive;
+  "after" is this branch's loader and translator
+
+how measured (scratch programs, not committed; analysis only, nothing was compiled or run):
+  loader::load_lift_program and relinker::build_lift on the source, each function decoded at its
+  relocated addresses as lift/translate.rs does ("after" with the loader's tables), then
+  translator::emit_chunks with the build's chunk limits. Rows: every lifted instruction,
+  function, emitted table, direct jump or switch case that leaves its function for no function
+  start, and a SHA-256 per unit. E: was present before and after each GTA VI run the script
+  checked, with no disk event in the system log (the runs made by final.ps1 and measure.ps1).
+  Not a check: the instrumented run that produced the old loader's verdicts recorded only that
+  the source was present before and after.
+
+the run's stop (0x1441c5942 to 0x1441c5944)
+  It is not a direct jmp. 0x1441c5942 is `jmp rax`, a six-entry switch (cmp r15b,5; ja;
+  movsxd rax,[rsi+r15*4]; add rax,rsi). The emitter sends a case without code through the same
+  code as a direct jump, so it is traced as kind 4. Build 12's tool did not have
+  table_bases.rs (f4e1a03); the base `lea` is the 17th instruction back, one past the
+  16-instruction path. The "before" probe proves this table and has no unlifted row there.
+  The counts 69,115 / 21,915 / 2,435 / 2,828 in BRINGUP5.md mix direct jumps and switch cases.
+
+unlifted targets in code (sites)           before               after
+  GTA VI                                 1,108 (1,430)          0 (0)
+    switch cases                           812 (812)            0
+    direct jumps                           297 (618)            0
+  Burst Re:Newal (CUSA11712)                54 (54) cases       0
+  Neptunia x SK (CUSA29604)                239 (239) cases      0
+unlifted targets of decoded data (not changed, not code; reported apart by the build)
+  Burst 14,047 (14,129 sites)   Neptunia 9,551 (9,837)   GTA VI 0
+  Evidence, per jump: every one comes from a demand function (a relocation target) outside
+  the strong code (first strong root to last strong instruction). The source's bytes are a
+  string for 13,255 of 14,129 (Burst) and 9,119 of 9,837 (Neptunia); samples of the rest are
+  UTF-8 text (e3 81 82 ...) and constants (00 00 c8 42 ...); not every one was read. On GTA VI all 595 jumps
+  of demand functions come from inside the strong code (594 of them in an unwind record).
+
+GTA VI's 1,108 missing targets by cause (one address is in two rows; "after" here is the
+  version before the overrun pass, whose two overruns do not touch these rows' causes)
+  real switch cases                                                     686
+    no bound on the 16-instruction path kept                            389
+    the base loaded out of the search's reach                           166
+    table proven, with too few entries or cases in another function      68
+    the add outside the 16-instruction path                              45
+    the load outside it                                                  18
+  real jumps of demand functions, to no function                        275
+  not cases (126): one entry too many 80, more too many 15, another table's base 31
+  not jumps (22): the jump was decoded inside another instruction
+
+causes and fixes
+  1 a demand function is cut at the next root and only its calls became roots: its jumps'
+    targets are rooted, or split the strong function they enter, when the function and the
+    target both lie in the strong code (services/lift_roots.rs)
+  2 a bound was read from the first branch after a compare, whichever edge was taken, and from
+    a compare made before the selector was overwritten (table_compare.rs, table_bounds.rs)
+  3 a table not proven on the first path that reached it was never proven, except for a base
+    loaded elsewhere: now tried in its whole function, on every path, with the base's reaching
+    definitions, through copies (table_view.rs, table_bases.rs)
+  4 a switch whose range check the compiler removed: its entries run to the next known table,
+    or while they lead to consistent code in the jump's unwind record (table_extent.rs)
+  5 two provers disagreed: the translator now uses the loader's tables and does not search
+    (DecodedFunction::with_tables)
+  6 a case in another function's body was not a root (cross_jumps.rs)
+  7 a table that runs past the start of another is cut there and the analysis runs again
+    (cfg_limits::overruns)
+
+instructions decoded inside other instructions of the same strong function (false code that
+  the emitter puts in address order, so it could run)
+  GTA VI 2,540 pairs in 184 functions -> 0;  Burst 7 -> 0;  Neptunia 0 -> 0
+
+                                    GTA VI                   Burst                 Neptunia
+                               before      after       before     after       before     after
+  strong functions            325,228    325,070       23,749    23,749       39,408    39,408
+  strong instructions      34,644,514 34,811,550    1,252,703 1,258,457    2,424,387 2,429,087
+  demand functions                596        957       10,371    10,371        4,910     4,910
+  lifted addresses         34,677,098 34,845,443    1,321,766 1,327,520    2,503,091 2,507,791
+  instructions lost / gained     2,495 / 170,840          8 / 5,762            0 / 4,700
+  roots lost / gained               171 / 374              0 / 0                0 / 0
+  emitted tables                7,027      7,740          734       730          780       815
+  tables lost / gained / changed    32 / 745 / 250       30 / 26 / 2          10 / 45 / 1
+  loader proven targets        78,050     81,569       12,037    12,630       11,460    12,512
+
+every loss, explained
+  instructions: each of the 2,495 and the 8 begins inside an instruction that is still lifted
+  roots: 164 of GTA VI's 171 are still lifted inside a function; 7 are not lifted (false
+    code). No root was lost on the other titles
+  tables: all of them were indirect calls the old translator gave an earlier switch's table,
+    not switches. The jump register was loaded from memory (GTA VI 30, Burst 28, Neptunia
+    10); the other 4 were read by hand: Burst 0x1401b36d0 and 0x14026ce45 (a method saved
+    across a call), GTA VI 0x1481d49b1 and 0x140af4df2 (a pointer compared with a known
+    function, then jumped to)
+  tables changed: GTA VI 203 shorter, 42 longer, 5 another base (counted on the version before
+    the overrun pass); 202 of the 203 end exactly where another table begins, and the last,
+    0x1443f7b40 (55 entries, 12 of them outside the image or not decodable), has the old
+    loader's 36. Burst's 2 were read by hand (0x14008ffcd, libSceFios2 0x14123fdd2: the old
+    base was another table's). Neptunia's (0x1407950af, another base) and GTA VI's 5 other
+    bases and 42 longer tables were not read one by one
+  proven targets: the loader's proven tables were not compared one by one (the old one does not
+    export them); those the old loader proved and the translator did not emit (66 on GTA VI,
+    5 on Burst, 1 on Neptunia, from a log of the old loader) are not checked individually
+
+independent check of the table lengths (no rule of proof by compares or unwind records uses
+  it; the next-table rule and the overrun pass do use table starts, so it is not independent
+  of the tables they prove)
+  ends exactly where another table begins: GTA VI 7,676 of 7,740; Burst 449 of 730;
+  Neptunia 438 of 815. Runs past the start of another: 0, 0, 0 (2, 0, 1 before fixes 4 and 7
+  were completed)
+
+load time (loader::load_lift_program; the load stage adds the relinker's share)
+  GTA VI, runs one after the other: before 94.8 s (stage 116.7 s); after 121.8 s (143.8 s).
+    Without the overrun pass it was 94.6 s before and 100.3 s after: the two overruns make the
+    analysis run again, which costs about 20 s. The machine was not idle (10-76% load)
+  Burst 6.0 s -> 6.2 s. Neptunia 8.1-8.8 s -> 8.6 s, when nothing of this wave ran beside it
+
+units (C text, not objects)
+  GTA VI: 2,257 units from f210413, 2,276 from this branch: 1,672 have the same text and 604
+  do not. Build 12's 2,234 cached objects (2,233 chunks and the function table) all miss in
+  any case: the key includes the shared header, which f4e1a03 changed after build 12
+  (lx_vec_clear_from is not in its psxrs_cpu.h). This wave does not change that header.
+
+tests: see CFG5.md

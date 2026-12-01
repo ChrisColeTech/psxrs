@@ -34,6 +34,8 @@ pub fn discover(
                 instruction.address + instruction.bytes.len() as u64
             }),
             resumable: false,
+            in_code: false,
+            tables: super::lift::tables_of(&instructions, &analysis.tables),
             instructions,
         });
     }

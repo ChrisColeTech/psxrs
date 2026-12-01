@@ -3,9 +3,9 @@
 //! (`mov ecx,esi; cmp esi,N; ja ...; movsxd rcx,[rax+rcx*4]`) when that register is not written
 //! after the copy. `history` ends at the instruction that indexes the table.
 
-use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
+use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
-use crate::constants::MAX_JUMP_TABLE_ENTRIES;
+use super::table_compare::{entries, writes};
 
 pub fn bound(history: &[Instruction], selector: Register) -> Option<usize> {
     compared(history, selector.full_register())
@@ -14,23 +14,27 @@ pub fn bound(history: &[Instruction], selector: Register) -> Option<usize> {
             let (_, before) = history.split_last()?;
             super::table_bit_fields::bit_field_bound(before, selector)
         })
+        .or_else(|| super::table_bit_fields::masked_bound(history, selector))
 }
 
+/// A compare on the selector itself, after its last write: an older one bounded another value
+/// (`cmp eax,4; jg out; ...; cmp ebx,3; ja out; mov eax,ebx`: Burst Re:Newal `0x1401e9339`).
 fn compared(history: &[Instruction], register: Register) -> Option<usize> {
     let (_, before) = history.split_last()?;
-    before
+    let from = before
         .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(position, instruction)| {
-            if instruction.mnemonic() != Mnemonic::Cmp
-                || instruction.op0_kind() != OpKind::Register
-                || instruction.op0_register().full_register() != register
-            {
-                return None;
-            }
-            immediate(instruction, 1).and_then(|value| entries(before, position, value))
-        })
+        .rposition(|value| writes(value, register))
+        .map_or(0, |write| write + 1);
+    (from..before.len()).rev().find_map(|position| {
+        let instruction = &before[position];
+        if instruction.mnemonic() != Mnemonic::Cmp
+            || instruction.op0_kind() != OpKind::Register
+            || instruction.op0_register().full_register() != register
+        {
+            return None;
+        }
+        immediate(instruction, 1).and_then(|value| entries(history, position, value))
+    })
 }
 
 fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
@@ -38,17 +42,7 @@ fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
     let (_, before) = history.split_last()?;
     let copy = before.iter().rposition(|value| writes(value, selector))?;
     let mov = &before[copy];
-    // A same-width `mov`, or a `movzx` from a register (`cmp bx,0x25; ja; movzx ecx,bx`, inFAMOUS
-    // libSceFios2 `0x14000f5f4`): zero extension keeps the unsigned bound.
-    let copies = match mov.mnemonic() {
-        Mnemonic::Mov => mov.op0_register().size() == mov.op1_register().size(),
-        Mnemonic::Movzx => true,
-        _ => false,
-    };
-    if !copies || mov.op1_kind() != OpKind::Register || mov.op0_register().size() < 4 {
-        return None;
-    }
-    let source = mov.op1_register().full_register();
+    let (source, width) = copied_from(mov)?;
     // The compare on the source proves the copy when the source is not written between the two,
     // on either side: `cmp r10d,7; ja; mov ecx,r10d; mov r10d,2` (inFAMOUS libSceFios2
     // `0x14001cd90`) keeps the bounded value in ecx although r10d changes after the copy.
@@ -61,7 +55,7 @@ fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
             let names = instruction.mnemonic() == Mnemonic::Cmp
                 && instruction.op0_kind() == OpKind::Register
                 && instruction.op0_register().full_register() == source
-                && instruction.op0_register().size() >= mov.op1_register().size();
+                && instruction.op0_register().size() >= width;
             let (low, high) = (position.min(copy), position.max(copy));
             let kept = || {
                 before
@@ -71,14 +65,26 @@ fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
             (names && kept())
                 .then(|| immediate(instruction, 1))
                 .flatten()
-                .and_then(|value| entries(before, position, value))
+                .and_then(|value| entries(history, position, value))
         })
 }
 
-pub(super) fn writes(instruction: &Instruction, register: Register) -> bool {
-    instruction.op0_kind() == OpKind::Register
-        && instruction.op0_register().full_register() == register
-        && !matches!(instruction.mnemonic(), Mnemonic::Cmp | Mnemonic::Test)
+/// The full register a copy reads, and how many of its bytes: a same-width `mov`, a `movzx`
+/// from a register (`cmp bx,0x25; ja; movzx ecx,bx`, inFAMOUS libSceFios2 `0x14000f5f4`: zero
+/// extension keeps the unsigned bound), or a sign extension of 32 bits (`movsxd`, `cdqe`), which
+/// keeps a bound below 2^31.
+fn copied_from(copy: &Instruction) -> Option<(Register, usize)> {
+    if copy.mnemonic() == Mnemonic::Cdqe {
+        return Some((Register::RAX, 4));
+    }
+    let copies = match copy.mnemonic() {
+        Mnemonic::Mov => copy.op0_register().size() == copy.op1_register().size(),
+        Mnemonic::Movzx | Mnemonic::Movsxd => true,
+        _ => false,
+    };
+    let kept = copies && copy.op1_kind() == OpKind::Register && copy.op0_register().size() >= 4;
+    let source = copy.op1_register();
+    kept.then(|| (source.full_register(), source.size()))
 }
 
 /// The compared immediate at its comparison width, including a 64-bit `cmp rcx, imm`'s
@@ -94,21 +100,6 @@ pub(super) fn immediate(instruction: &Instruction, operand: u32) -> Option<u64> 
         OpKind::Immediate32to64 => Some(instruction.immediate32to64() as u64),
         _ => None,
     }
-}
-
-/// Entries proven by `cmp reg, value` at `path[position]`, read from the first conditional
-/// branch after it: `value` when the range test is "below" (`jae out` / `jb in`: libc memcpy at
-/// Peach Beach Splash `0x14154c0d5`, `cmp rdx,0x11; jae`), otherwise `value + 1` ("at most",
-/// `ja`/`jbe`); within the table limit.
-pub(super) fn entries(path: &[Instruction], position: usize, value: u64) -> Option<usize> {
-    let below = path
-        .get(position + 1..)?
-        .iter()
-        .find(|instruction| instruction.flow_control() == FlowControl::ConditionalBranch)
-        .is_some_and(|branch| matches!(branch.mnemonic(), Mnemonic::Jae | Mnemonic::Jb));
-    let value = usize::try_from(value).ok()?;
-    let count = if below { value } else { value.checked_add(1)? };
-    (count > 0 && count <= MAX_JUMP_TABLE_ENTRIES).then_some(count)
 }
 
 #[cfg(test)]
