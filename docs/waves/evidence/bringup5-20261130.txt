@@ -1,0 +1,72 @@
+W-BRINGUP5 evidence, 2026-11-30 (branch wave-bringup5, worktree D:\Projects\psxrs-bringup5)
+Host: Core Ultra 9 285K (24 threads), 128 GB, Windows 10 19045, llvm-mingw clang 23.
+Source: E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001 (folder, dump-tool layout),
+enumerated from E:\Games\PS5 at run time; read-only. No game bytes below.
+
+== static diff ==
+> psxrs-build bringup "<folder>"                     (27 s)
+console: PS5 / title id: PPSA38500 / executables: 3 / modules: 2 / imports: 948
+unresolved imports: 736 / unknown library ids: 0
+unresolved library:nid pairs: 672
+base 9b92221:      implemented functions 268, covered 156, missing 516
+after batch 1:     implemented functions 300, covered 181, missing 491
+after batch 2:     implemented functions 302, covered 183, missing 489
+after batch 3 and the merge of main (W-X6 milestone 1, W-X8 pad/saves/Ngs2), rerun 21:38:
+                   implemented functions 379, covered 206, missing 466
+  missing by library: Agc 78, Json2 43, libkernel 34, Ampr 20, AudioOut2 19, SaveData_native 17,
+  NpManager 16, AvPlayer 15, NpWebApi2 15, NpUniversalDataSystem 14, Ajm 13, Posix 13, Net 12,
+  NpEntitlementAccess 9, Psml_mfsr2 9, VideoOut 9, AppContent 8, NpTrophy2 8, NpCommerce 7,
+  Share 7, TextToSpeech2 7, Acm 6, AgcDriver 6, Coredump 6, NpAuth 6, WebBrowserDialog 6,
+  ImeDialog 5, MsgDialog 5, NetCtl 5, Rtc 5, NpGameIntent 4, SaveDataDialog 4, SigninDialog 4,
+  Http 3, Ime 3, Pad 3, Voice 3, and 2 or 1 each in eleven more
+
+== loader bounds, before and after (scratch copy of base 9b92221, release) ==
+OLD function_bounds 150000 roots: 99.5389914s      (test old_scan_scale: FAILED, limit 5 s)
+new: analysis::bounds::tests::bounds_of_a_large_image_do_not_scan_every_record_per_root ok
+     (whole loader test binary 0.38 s in debug)
+
+== empty PT_TLS, before and after ==
+base: test an_empty_tls_header_is_a_module_without_tls ... FAILED (relinker/tests/empty_tls.rs)
+real build, base tool: "psxrs-build: TLS at 0x1340, alignment: 0" after 127 s
+now: both tests ok
+
+== translator refusals on the real title ==
+build 3 (after the loader and TLS fixes, crypto lowered):
+  strong functions=325019 instructions=34598255
+  excluded weak functions=1532 instructions=35764
+  unsupported lift instructions: records=26 sites=34727
+  eboot.bin: adcx 1374, adox 1237, bzhi 1473, clflush 1, clwb 10, clzero 2278, ffree 1,
+    ficomp 1, lar 1, monitorx 3, mulx 3803, mwaitx 2, pext 626, prefetcht1 136, prefetchw 5,
+    rorx 2466, sarx 54, shlx 16073, shrx 3435
+  libc.prx: bzhi 72, mulx 22, rorx 2, sarx 20, shlx 362, shrx 205
+  libSceNpCppWebApi.prx: mulx 1065
+build 6 onward: no refusal; @progress load, translate, generate complete
+
+== executed lowerings (PSXRS_LIFT_PROBE=1, host CPU as the oracle) ==
+> cargo test -p translator --test executed_crypto     crypto=ok rounds=2000 outputs=24
+> cargo test -p translator --test executed_bmi2       bmi2=ok rounds=2000 fields=37
+> cargo test -p cli --bin psxrs-build toolchain       4 passed (parts planning 3, split link 1)
+> cargo test -p cli --test cli_tests census_process   synthetic lift builds and runs (new layout)
+
+== generated output of the real title (build 6, stage directory) ==
+generated/: 2,233 chunk_NNNNN.c + functions.c (22,518,895 bytes), 3.3 GB in all
+psxrs_cpu.h 8,532,508 bytes (runtime header and every function's prototype)
+load + translate + generate: about 225 s; peak working set of psxrs-build 8.1 GB
+
+== compile rate (Below Normal, other waves compiling on the same machine) ==
+build 7, --jobs 16: 91 units in about 420 s (13/min)
+build 8, --jobs 18: 110 -> 146 -> 187 units at 21:16:23, 21:19:02, 21:22:03 (13.6/min)
+build 9, --jobs 20: 231 at 21:30:20, 297 at 21:36:42 (10/min; 216 of the first were cache hits)
+peak process tree 13.3 GB; object cache target\psxrs-lift-cache (content-addressed)
+
+== source drive ==
+System log: disk 51 "error ... during a paging operation" on Harddisk9-12 at 20:46:03;
+Ntfs 98 "Volume E: ... is healthy" at 20:26:51 and 20:51:16. E: absent 20:46:03-20:51:16.
+
+== gate at the last commit before this file ==
+cargo fmt --all -- --check: ok; cargo clippy --workspace --all-targets -- -D warnings: ok;
+cargo test --workspace: 578 passed, 0 failed.
+
+Verdict: the title loads, translates and generates with no refused instruction and compiles
+at 10-14 units a minute; the link (as parts) and the first run had not happened when this file
+was written. See docs/waves/BRINGUP5.md, Handover.

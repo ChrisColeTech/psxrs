@@ -123,6 +123,8 @@ is the root diffed and built here). `psxrs-build bringup <folder>`, 27 s:
 |---|---|---|---|
 | base `9b92221` (after W-BRINGUP, W-X8 milestone 1) | 268 | 156 | 516 |
 | after batch 1 | 300 | 181 | 491 |
+| after batch 2 | 302 | 183 | 489 |
+| after batch 3 and the merge of `main` (W-X6 milestone 1, W-X8 pad/saves/Ngs2) | 379 | 206 | 466 |
 
 What W-BRINGUP's PS4 work already covers: 156 pairs, almost all libkernel/libScePosix (threads,
 mutexes, conditions, rwlocks, event flags, semaphores, event queues, TLS, time, files, direct and
@@ -329,6 +331,48 @@ recommendation: nothing after the first two can be reached by a run before they 
 | **W-DIALOG5** | The system dialogs and small services (64 pairs: MsgDialog, Ime, SigninDialog, WebBrowserDialog, Share, TextToSpeech2, Content*, Coredump, AppContent, SaveData_native 17 + SaveDataDialog 4 with W-X8's saves) | static diff |
 | side findings (rows, not waves) | W-L2's census gate counted only vector and x87 instructions, so the integer extensions were invisible until a build; `census` should count every instruction the translator refuses. `psxrs-build` gives no progress during its two-minute load. The source drive's enclosure drops off the bus under read load. `getargc`/`getargv` need the runner's `argv` address in the manifest. A `\x7FFIH` package source has no `/app0` and no memory budget (refused by name) | this doc |
 
-## Handover
+## Handover (written 2026-11-30 21:40, build 9 compiling)
 
-(Kept current; see the end of the doc for the latest state.)
+**State.** Branch `wave-bringup5`, last code commit `7697b09`, `main` merged at `14b0835`; gate
+green there (fmt, clippy `-D warnings`, 578 tests). Nothing is uncommitted but this doc and the
+evidence file's commit.
+
+**What runs right now, detached from any session.** A watchdog script (in the session scratch
+folder: `b5-build-watch.ps1`, a `pwsh` process) runs
+`target\b5-tools\psxrs-build.exe build "E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001"
+--backend lift --outdir target\bringup5-lift-gta --jobs 20` at Below Normal and stops the whole
+tree above 70 GB or under 12 GB free. Its files: `%TEMP%\b5-build9.status` (first line: the
+`psxrs-build` PID; a line every half minute; a last line `exit <code> secs <n> peakMB <n>`),
+`%TEMP%\b5-build9.err` (`@progress` lines, then the error or nothing), `%TEMP%\b5-build9.out`
+(the build's summary). At 21:36 it had compiled 297 of 2,234 units at about 10 a minute:
+**expect the compile to end between 00:15 and 01:00**, then the link as parts (never yet done
+at this size). To stop it: `Stop-Process -Id <the PID in the status file>` (its compilers die
+with it); never by image name. Compiled objects are kept in `target\psxrs-lift-cache`, so a
+restart of the same tool on the same source only compiles what is missing.
+
+**The tool copy** `target\b5-tools\psxrs-build.exe` is commit `7697b09`'s release build. A
+later change to the translator or loader changes the generated C and so invalidates the cache
+(the merge of `main` did); a change to `os`, `lift-run` or the runner does not (the runner only
+relinks).
+
+**Next steps, in order.**
+
+1. When the status file ends with `exit 0`: record the build's summary (`.out`), the part
+   count and sizes (`target\bringup5-lift-gta\lift-part-*.dll`, `lift-image.exe`) and the link
+   time. If it ends otherwise, the `.err` file names the stage: a link failure is the split
+   link's first real test (`lift/toolchain/split_link.rs`); the likely classes are a part over
+   2 GiB (lower `PART_OBJECT_BYTES`), an export count over 65,535 (lower `PART_FUNCTIONS`), or
+   an undefined symbol (a function the chunk lists do not carry: compare with `llvm-nm`).
+2. First run, one at a time, the source drive present:
+   `$env:PSXRS_X5_CONTINUE=1; $env:PSXRS_X5_IMPORT_TRACE=1;
+   target\release\psxrs-build.exe lift-run target\bringup5-lift-gta 2> run.log`, with a time
+   limit and a kill by PID. Watch the start time (the loader binds about 365,000 imports by
+   name) and the working set. The last `import` line and the error name the boundary.
+3. Fix what is small in source with a test; write the boundary into "Build and run"; keep the
+   proposed-waves table in step with what the run shows (memory and AMPR are expected first).
+4. Not done and owed if reached: `scePthreadGetname`, `AttrGetstackaddr`, `AttrSetguardsize`,
+   the timed mutex and rwlock forms, the libSceRtc conversions (5), `signal`, `getrusage`, the
+   module-unwind queries, `sceKernelDebugWriteCppExceptionInfo`, `__pthread_cxa_finalize`.
+
+**Do not** build or run a DUMPS title from this worktree (those sources belong to W-X6/W-X8),
+write into `E:\Games\PS5`, or touch `psxrs-x6` / `psxrs-x78`.
