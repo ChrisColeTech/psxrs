@@ -27,6 +27,7 @@ use crate::constants::DRAW_LOG_ENV;
 use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
+use gfx10::htile::Cleared;
 use request::{DrawRequest, StageRequest};
 use targets::Targets;
 
@@ -34,6 +35,8 @@ pub(crate) struct DeviceRenderer {
     device: RenderDevice,
     /// The targets that PS5 draws have drawn into. A PS4 draw neither reads nor adds to them.
     rendered: Rendered,
+    /// The PS5 depth surfaces with HTILE that a draw has cleared in full.
+    cleared: Cleared,
     /// Whether the device has the property. Every module is told, the PS4's and the PS5's.
     preserves_special_floats: bool,
 }
@@ -47,6 +50,7 @@ impl DeviceRenderer {
         Ok(Self {
             device: RenderDevice::create(context)?,
             rendered: Rendered::default(),
+            cleared: Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
         })
     }
