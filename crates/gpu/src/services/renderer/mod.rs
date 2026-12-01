@@ -6,6 +6,7 @@
 mod attributes;
 mod bindings;
 mod draw_log;
+mod float_pairs;
 mod formats;
 pub(crate) mod gfx10;
 mod module_key;
@@ -15,6 +16,7 @@ mod samplers;
 mod sources;
 mod stages;
 mod stencil;
+mod target_dump;
 mod targets;
 pub(crate) mod textures;
 
@@ -23,12 +25,12 @@ use std::sync::Arc;
 use os::GuestAccess;
 
 use super::executor::Renderer;
-use super::frame_dump;
 use super::phases::{Phase, timed};
 use super::platform::{Context, Presenter, RenderDevice};
 use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
-use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
+use crate::model::{Draw, Error, Registers, SurfaceShape, pipeline_state};
+use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
 use request::{DrawRequest, StageRequest};
@@ -38,6 +40,7 @@ pub(crate) struct DeviceRenderer {
     device: RenderDevice,
     /// The PS4 programs' modules.
     modules: Modules,
+    float_pairs: FloatPairs,
     /// The targets that PS5 draws have drawn into. A PS4 draw neither reads nor adds to them.
     rendered: Rendered,
     /// The PS5 depth surfaces with HTILE that a draw has cleared in full.
@@ -55,6 +58,7 @@ impl DeviceRenderer {
         Ok(Self {
             device: RenderDevice::create(context)?,
             modules: Modules::new(context.supported.preserves_special_floats),
+            float_pairs: FloatPairs::new(context.format_features(float_pairs::FORMAT)),
             rendered: Rendered::default(),
             cleared: Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
@@ -69,32 +73,6 @@ impl DeviceRenderer {
         shape: SurfaceShape,
     ) -> Result<bool, Error> {
         presenter.present_target(&mut self.device, address, shape)
-    }
-
-    /// A frame in progress, for the frame dump: every 8-bit colour target drawn into so far,
-    /// as `submit-<n>-<address>.png`.
-    pub fn dump_targets(&mut self, folder: &std::path::Path, submit: u64) -> Result<(), Error> {
-        use ash::vk::Format;
-        for spec in self.device.drawn_targets() {
-            let format = match spec.format {
-                Format::B8G8R8A8_UNORM | Format::B8G8R8A8_SRGB => DisplayFormat::Bgra8Srgb,
-                Format::R8G8B8A8_UNORM | Format::R8G8B8A8_SRGB => DisplayFormat::Rgba8Srgb,
-                _ => continue,
-            };
-            let (width, height) = (spec.width, spec.height);
-            let Some(rows) = self.device.read_target(spec.address, width, height)? else {
-                continue;
-            };
-            let shape = SurfaceShape {
-                format,
-                width,
-                height,
-                pitch: width,
-            };
-            let name = format!("submit-{submit:04}-{:x}", spec.address);
-            frame_dump::write(folder, &name, &shape, &rows)?;
-        }
-        Ok(())
     }
 
     /// The draw in the device's terms; `None` when it has no target or its scissor leaves
@@ -129,6 +107,8 @@ impl DeviceRenderer {
             return Ok(None);
         }
         let mut blend = pipeline_state::blend(registers, 0);
+        // A target of two floats is drawn only when blending would change nothing.
+        blend.enabled &= color.is_none_or(|target| target.format != float_pairs::FORMAT);
         if !blend.enabled {
             // The equation is not read: source * one + target * zero stands in for it.
             (blend.color, blend.alpha) = ((1, 0, 0), (1, 0, 0));
@@ -192,9 +172,11 @@ impl Renderer for DeviceRenderer {
     ) -> Result<(), Error> {
         let request = self.request(registers, draw, memory)?;
         draw_log::log(request.as_ref());
-        match request {
-            Some(request) => self.device.draw(&request),
-            None => Ok(()),
-        }
+        let Some(request) = request else {
+            return Ok(());
+        };
+        let pairs = &mut self.float_pairs;
+        pairs.check(&request, registers, &mut self.modules, memory)?;
+        self.device.draw(&request)
     }
 }
