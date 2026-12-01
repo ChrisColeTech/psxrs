@@ -1,6 +1,5 @@
 use super::*;
 use std::fmt::Write;
-use std::time::{Duration, Instant};
 
 #[test]
 fn only_the_dispatch_table_gets_the_table_flags() {
@@ -11,9 +10,22 @@ fn only_the_dispatch_table_gets_the_table_flags() {
     assert_eq!(flags(Path::new("generated/functions.c.bak")), FLAGS);
 }
 
-/// Opt-in (`PSXRS_LIFT_PROBE`: it runs clang for about ten seconds): a 20,000-case table compiles
-/// in less than half the time the ordinary flags take (6 to 8 s against 1.9 s measured; a ratio,
-/// so a loaded machine slows both sides).
+/// The pass that the table flags leave out, as clang's time report names it.
+const PLACEMENT: &str = "Branch Probability Basic Block Placement";
+
+/// The processor seconds of a whole compile in clang's time report.
+fn processor_seconds(report: &str) -> Option<f64> {
+    let (_, whole) = report.split_once("Clang time report")?;
+    let (_, total) = whole.split_once("Total Execution Time: ")?;
+    total.split_once(" seconds")?.0.parse().ok()
+}
+
+/// Opt-in (`PSXRS_LIFT_PROBE`: it runs clang for about half a minute): only the ordinary flags
+/// run the pass on a 20,000-case table, and the whole compile takes less than half as long
+/// without it. (Another pass could take that time instead, so the first does not show the
+/// second.) 6.8 s against 2.1 s were measured. Both are clang's own processor time, which does
+/// not count the time it waits for a processor. The compiles take turns, and the best of three
+/// counts for each, so a short load cannot slow only one side.
 #[test]
 fn the_table_flags_avoid_the_quadratic_pass() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
@@ -35,21 +47,26 @@ fn the_table_flags_avoid_the_quadratic_pass() {
     );
     let source = root.join(compile::DISPATCH_TABLE);
     std::fs::write(&source, text).unwrap();
-    let time = |flags: &[&str]| -> Duration {
-        let start = Instant::now();
+    let time = |flags: &[&str], places: bool| -> f64 {
         let output = Command::new(&clang)
             .args(flags)
-            .args(["-c", "-o"])
+            .args(["-ftime-report", "-c", "-o"])
             .arg(root.join("functions.o"))
             .arg(&source)
             .output()
             .unwrap();
-        let errors = String::from_utf8_lossy(&output.stderr);
-        assert!(output.status.success(), "{errors}");
-        start.elapsed()
+        let report = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{report}");
+        assert_eq!(report.contains(PLACEMENT), places, "{flags:?}: {report}");
+        processor_seconds(&report).unwrap_or_else(|| panic!("no whole time: {report}"))
     };
-    let ordinary = time(&FLAGS);
-    let table = time(&flags(&source));
+    let (mut ordinary, mut table) = (f64::INFINITY, f64::INFINITY);
+    for _ in 0..3 {
+        ordinary = ordinary.min(time(&FLAGS, true));
+        table = table.min(time(&flags(&source), false));
+    }
     std::fs::remove_dir_all(&root).unwrap();
-    assert!(table * 2 < ordinary, "{table:?} against {ordinary:?}");
+    println!("processor time: {table} s against {ordinary} s");
+    assert!(table > 0.0, "the report has no times");
+    assert!(table * 2.0 < ordinary, "{table} s against {ordinary} s");
 }
