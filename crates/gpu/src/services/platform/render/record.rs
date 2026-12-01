@@ -127,7 +127,7 @@ pub(super) fn draw(
     if let Some(samples) = &objects.samples {
         samples.begin(buffer);
     }
-    let graphics = vk::PipelineBindPoint::GRAPHICS;
+    let (graphics, pipeline) = (vk::PipelineBindPoint::GRAPHICS, &objects.pipeline);
     let streams = objects.vertex_buffers.iter();
     let (vertex_buffers, offsets): (Vec<_>, Vec<_>) =
         streams.map(|place| (place.buffer, place.offset)).unzip();
@@ -140,8 +140,10 @@ pub(super) fn draw(
         if !clears.is_empty() {
             device.cmd_clear_attachments(buffer, &clears, &cleared);
         }
-        device.cmd_bind_pipeline(buffer, graphics, objects.pipeline);
-        device.cmd_bind_descriptor_sets(buffer, graphics, objects.layout, 0, &objects.sets, &[]);
+        device.cmd_bind_pipeline(buffer, graphics, pipeline.pipeline);
+        device.cmd_set_scissor(buffer, 0, &[cleared[0].rect]);
+        device.cmd_set_blend_constants(buffer, &request.blend_constants);
+        device.cmd_bind_descriptor_sets(buffer, graphics, pipeline.layout, 0, &objects.sets, &[]);
         if !vertex_buffers.is_empty() {
             device.cmd_bind_vertex_buffers(buffer, 0, &vertex_buffers, &offsets);
         }

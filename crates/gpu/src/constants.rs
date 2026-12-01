@@ -35,6 +35,9 @@ pub const KEPT_PROGRAMS: usize = 1024;
 /// The most compiled modules kept, and the most that are fitted to a pipeline.
 pub const KEPT_MODULES: usize = 4096;
 
+/// The most pipelines kept, each with its layouts.
+pub const KEPT_PIPELINES: usize = 1024;
+
 /// The full-screen copy: RGBA8 in, RGBA8 out, one triangle.
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;
 pub const COPY_TEXEL_BYTES: u64 = 4;

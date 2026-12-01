@@ -5,9 +5,10 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use super::Target;
-use super::draw_memory::{DrawMemory, Place, lengths};
-use super::textures::Textures;
+use super::draw_memory::{Place, lengths};
+use super::layouts::Pipeline;
+use super::pipeline_key::PipelineKey;
+use super::{Held, Target};
 use crate::model::Error;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::{Context, vk_error};
@@ -16,12 +17,10 @@ use crate::services::renderer::request::DrawRequest;
 
 pub(super) struct DrawObjects {
     pub(super) context: Arc<Context>,
-    pub set_layouts: Vec<vk::DescriptorSetLayout>,
     pub pool: vk::DescriptorPool,
     pub sets: Vec<vk::DescriptorSet>,
-    pub layout: vk::PipelineLayout,
-    pub modules: Vec<vk::ShaderModule>,
-    pub pipeline: vk::Pipeline,
+    /// Shared with the ones kept between draws.
+    pub pipeline: Arc<Pipeline>,
     pub samplers: Vec<vk::Sampler>,
     pub views: Vec<vk::ImageView>,
     /// The textures the draw samples, shared with the ones kept between draws.
@@ -42,15 +41,18 @@ pub(super) struct DrawObjects {
 const POOL_DESCRIPTORS: u32 = 64;
 
 impl DrawObjects {
-    /// The draw's data goes into `memory`, which holds it until the next draw.
+    /// The draw's data goes into the held memory, which holds it until the next draw.
     pub fn build(
         context: &Arc<Context>,
         request: &DrawRequest,
         targets: &HashMap<u64, Target>,
-        textures: &mut Textures,
-        memory: &mut DrawMemory,
+        held: &mut Held,
     ) -> Result<Self, Error> {
-        memory.begin(lengths(request))?;
+        held.memory.begin(lengths(request))?;
+        let pipeline = timed(Phase::Pipelines, || {
+            let make = |key: &PipelineKey| Pipeline::create(context, key);
+            held.pipelines.get_or(PipelineKey::new(request), make)
+        })?;
         let rectangles = super::rectangles::Count::create(context, request)?;
         let device = &context.device;
         let kinds = [
@@ -72,12 +74,9 @@ impl DrawObjects {
             .map_err(|error| vk_error("descriptor-pool creation", error))?;
         let mut objects = Self {
             context: Arc::clone(context),
-            set_layouts: Vec::new(),
             pool,
             sets: Vec::new(),
-            layout: vk::PipelineLayout::null(),
-            modules: Vec::new(),
-            pipeline: vk::Pipeline::null(),
+            pipeline,
             samplers: Vec::new(),
             views: Vec::new(),
             textures: Vec::new(),
@@ -88,21 +87,16 @@ impl DrawObjects {
             rectangles,
             samples: None,
         };
-        let (vertex, pixel) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
-        objects.stage_set(&request.vertex, vertex, targets, textures, memory)?;
-        if let Some(stage) = &request.pixel {
-            objects.stage_set(stage, pixel, targets, textures, memory)?;
+        let layouts = objects.pipeline.set_layouts.clone();
+        let stages = [Some(&request.vertex), request.pixel.as_ref()];
+        for (stage, layout) in stages.into_iter().flatten().zip(layouts) {
+            objects.stage_set(stage, layout, targets, held)?;
         }
-        let layout_info = vk::PipelineLayoutCreateInfo::default().set_layouts(&objects.set_layouts);
-        // SAFETY: the set layouts are live and belong to this device.
-        objects.layout = unsafe { device.create_pipeline_layout(&layout_info, None) }
-            .map_err(|error| vk_error("pipeline-layout creation", error))?;
-        timed(Phase::Pipelines, || objects.create_pipeline(request))?;
         for stream in &request.streams {
-            objects.vertex_buffers.push(memory.put(&stream.bytes)?);
+            objects.vertex_buffers.push(held.memory.put(&stream.bytes)?);
         }
         if let Some((bytes, _)) = &request.indices {
-            objects.index_buffer = Some(memory.put(bytes)?);
+            objects.index_buffer = Some(held.memory.put(bytes)?);
         }
         Ok(objects)
     }
@@ -114,15 +108,7 @@ impl Drop for DrawObjects {
         // SAFETY: the handles are owned here or null, and the draw's submission was waited
         // for before this runs; destroying the pool frees its sets.
         unsafe {
-            device.destroy_pipeline(self.pipeline, None);
-            for module in &self.modules {
-                device.destroy_shader_module(*module, None);
-            }
-            device.destroy_pipeline_layout(self.layout, None);
             device.destroy_descriptor_pool(self.pool, None);
-            for layout in &self.set_layouts {
-                device.destroy_descriptor_set_layout(*layout, None);
-            }
             for view in &self.views {
                 device.destroy_image_view(*view, None);
             }
