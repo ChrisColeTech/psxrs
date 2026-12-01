@@ -43,7 +43,10 @@ pub fn register_kernel(
     crate::startup_mmap::register(registry)?;
     crate::startup_mmap::register_msync(registry)?;
     crate::startup_sysmodule::register(registry)?;
-    crate::startup_common_dialog::register(registry)?;
+    let dialogs = crate::startup_common_dialog::register(registry)?;
+    crate::startup_dialogs::register(registry, dialogs)?;
+    crate::startup_error_dialog::register(registry)?;
+    crate::startup_remoteplay::register(registry)?;
     crate::startup_disc_map::register(registry)?;
     crate::startup_console_write::register(registry)?;
     crate::startup_system_service::register(registry)?;

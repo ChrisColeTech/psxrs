@@ -20,5 +20,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     crate::startup_np_matching2::register(registry)?;
     crate::startup_rudp::register(registry)?;
     crate::startup_np_score::register(registry)?;
+    let web_api = crate::startup_np_web_api::register(registry)?;
+    crate::startup_np_web_api_requests::register(registry, web_api)?;
+    crate::startup_np_web_api_np_id::register(registry)?;
     crate::startup_np_account::register(registry)
 }
