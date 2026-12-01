@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::model::LiftError;
 use super::schedule::{self, Limits};
-use super::toolchain::flags;
+use super::toolchain::{failure, flags};
 use crate::constants::{compile as budget, words};
 
 pub struct CacheResult {
@@ -119,7 +119,7 @@ fn compile_one(
         return Err(format!(
             "compile {} failed: {}",
             task.source.display(),
-            String::from_utf8_lossy(&result.stderr).trim()
+            failure(&result)
         ));
     }
     let temporary = cache.join(format!("{}.{}.tmp", task.key, std::process::id()));
@@ -146,3 +146,7 @@ fn cache_root() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("target"))
         .join("psxrs-lift-cache")
 }
+
+#[cfg(test)]
+#[path = "tests/cache.rs"]
+mod tests;
