@@ -235,3 +235,13 @@ Rush 2 import `sceRtcParseDateTime` only from their NP toolkit, and Estival from
 - **Not added:** `sceNetCtlInit`, which would only return 0.
 - **Tests:** `os/tests/np_older_queries.rs` (2). Before, the three calls stopped as "no sourced
   implementation" (not run on the old code).
+
+### Batch 4: the dialogs' status (2 functions, for Gravity Rush 2; order not known)
+
+- **`sceMsgDialogGetStatus` and `sceSaveDataDialogGetStatus`** (`startup_dialogs/status.rs`)
+  answer what the two `UpdateStatus` calls do: 0, or 1 once the library is started. The
+  references differ only on how a running dialog goes on. None runs here, because an open stops
+  by name.
+- **Test:** one in `dialog_library_queries.rs`: both calls, through each library's start, an
+  open that stops, and its end. Before, both stopped as "no sourced implementation" (not run on
+  the old code).
