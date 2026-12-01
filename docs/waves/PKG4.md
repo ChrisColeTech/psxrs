@@ -105,5 +105,85 @@ check, updates/DLC, PS5 Np entries.
 - RSA unpad strictness: a fake package's ciphertexts unpad cleanly under PKCS1 v1.5; a retail one
   does not. Both RSA failures name the package as retail in the error.
 
+## W-PKG: directories of several blocks (2026-12-01, branch `wave-pkg`, from main 7384c38)
+
+**Problem.** Both Samurai Maiden packages (CUSA35122) were refused at `0x10000`, field `dirent`
+("file ends inside this field"). Peach Beach Splash's update failed `list` the same way.
+
+**Cause (read from the decrypted trees).** They are fake packages: the fake-package keys open
+them. Their outer PFS is like that of the packages we read (version 1, mode `0xd`, 64 KiB
+blocks), and so is the inner one (version 1, mode `0x8`, 64 KiB blocks in a PFSC). Each has one
+directory of more than one block, and no package read before has any. In every block of that
+directory except the last, the last entry ends exactly at the block's end, so no entry with
+inode 0 follows it. The walk stopped only at inode 0, and read an entry's header past the block.
+
+| Package | Inodes | The directory | Entries in each of its blocks |
+|---|---|---|---|
+| Samurai Maiden 1.00 | 3,177 | inode 10, blocks 21 to 26 | 554, 471, 525, 494, 692, 47 |
+| Samurai Maiden update | 1,077 | inode 10, blocks 15 and 16 | 542, 475 |
+| Peach Beach Splash update | 2,420 | inode 9, 2 blocks from 18 | 1638, 74 |
+
+**Layout, and its sources.** A directory is a run of blocks. An entry never crosses a block, and
+a block's entries end at inode 0 or at the block's end. Only a directory's first block has "."
+and "..". The inode gives the directory's first block and block count. Facts from
+`rps5e/crates/ps5pkg/src/pfs.rs` (the notes on directories), `pkg-to-anyps5/src/pfs.rs`
+(`Dirents`) and shadPS4Plus `pkg.cpp` (its loop also ends with the block), checked against the
+three packages' own inodes.
+
+**Plan.** `formats/dirent.rs` says where a block's entries end (fewer than 16 bytes left, all
+zero). `formats/pfs_tree.rs` uses it for directories. A block that does not start with "." must
+be a later block of the current directory, inside its inode's block count and size. More names than the
+superblock's inode count is an error as soon as it happens. Errors inside a tree block give the
+offset in the decompressed tree, not in the block. The super-root's listing must still end at
+inode 0, because the root's inode number comes from its count. `formats/cnt.rs`: the check of
+the PFS image's end cannot overflow. New tests: `tests/directory_blocks_tests.rs`, and the
+opt-in `tests/directory_blocks_dump_tests.rs`, over the package in `PSXRS_DUMP_PS4`.
+
+**Empty files.** Samurai Maiden's update has 132 regular files of size 0. Each has one block in
+its inode, and the reader refused them. A file now needs exactly the blocks its size fills, and
+one if it is empty, so an empty file opens with size 0. A size with too few blocks (or none), or
+too many, is refused. Nothing in the 132 inodes marks them as anything but files: their flags
+(`0x10`) are those of other files, and 86 of them are not in the base, so they do not stand for
+base files. The other 46 have the path of a base file that is not empty (274,091,031 bytes
+together). As for any file, the update's copy wins. No run of the title has shown that this is
+what it expects. Tests: `tests/file_size_tests.rs`.
+
+**The last blocks of a package.** Each block was read with 0x11000 bytes, whatever its size, so a
+block near the package's end was refused: the read went past the file. The reader now reads only
+the whole 0x1000-byte sectors that hold the block. A file that ends inside them is still refused.
+Five files did not read whole before: one in each of Bullet Girls' two packages, one in Burst
+Re:Newal's update and two in Peach Beach Splash's. They now read in full, at the sizes in their
+inodes (the largest is 4,572,323,400 bytes). The CPK and AWB files start with their formats'
+signatures. The three CAT files have none that we know. Tests: `tests/block_read_tests.rs`.
+
+**Checked** on the 318 packages, read-only: `info` and `list` are the same as before, except that
+the three packages' lists now read (3,161, 1,061 and 2,344 files; with the directories and the
+path table, that is every inode). In the ten packages over 16 MiB, five 4 KiB reads of every
+file gave 41,742 results identical without and with the block-read change. The 13 that failed
+without it now read. Every package's stored digests match what was checked: the image's first
+64 KiB (header `0x460`), the plain metadata entries (entry `0x1`), and up to 263 sampled 64 KiB
+blocks of the image, with its last 64 (`playgo-chunk.sha`, 4 bytes of SHA-256 for each block).
+Those digests cover the stored bytes, not the decoded files.
+
+**Not read:** the 308 add-on packages. They are refused as before: 285 at the PFS cache size, and
+23 at the PFS image's range. The updates of Burst Re:Newal and Peach Beach Splash, which have
+only folder dumps beside them, are refused by `bringup` as before. That is correct, as an update
+is not the whole game, and the error says that the application package must be in the same folder.
+
+**Samurai Maiden's import diff** then stopped in `libc.prx`, at `0xf2b12` ("unsupported
+DW_EH_PE format"). That address is in `.eh_frame`, right after a record whose stored LSDA pointer
+is 0: its function has no LSDA. The loader added the pointer's base to the 0, and read unwind
+data as an LSDA. A stored 0 is now no LSDA (`crates/loader/src/formats/eh_fde.rs`, the one change
+outside this crate; the fact is from AnyPS5 `55106ef002`, `Unwind.hpp:87`). `bringup` and
+`census` print the same with and without the change for the eight other packages over 16 MiB
+and the four folder dumps. No title was built, so lifted output was not compared.
+
+For the base, and for the update over it, the diff gives 876 library and NID pairs, 370 covered
+and 506 missing. The two outputs are identical, although all 12 executables in the update differ
+from the base's. **These counts are not the whole game:** the census reads `eboot.bin` and
+`sce_module`, and not the 8 modules under `Media`, one of them `Il2CppUserAssemblies.prx`
+(64 MB). Those modules' own imports are not counted, and 26 of the 506 are from the library
+`Il2CppUserAssemblies`, which has the name of that module and is not a system library.
+
 Lead rerun recorded in ledger: 57 tests at merge (49 package + 7 CLI + 1 style); the ledger row
 previously said 59 (audit 2026-11-29).
