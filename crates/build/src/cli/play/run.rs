@@ -86,7 +86,8 @@ impl RunHost {
                 if let Err(error) = std::fs::write(&log, opening + &line) {
                     eprintln!("{}: {error}", log.display());
                 }
-                set(&state, stop_text(result.is_ok(), &line));
+                let details = details(devices.test.is_some().then_some(log.as_path()));
+                set(&state, stop_text(result.is_ok(), &line, &details));
             });
         match started {
             Ok(thread) => self.thread = Some(thread),
@@ -95,10 +96,18 @@ impl RunHost {
     }
 }
 
-/// The window's sentence for a finished run: where it stopped, by the run's last error line.
-pub fn stop_text(success: bool, output: &str) -> String {
+/// Where the run's output is: beside the game, or in a test run's `log`.
+fn details(log: Option<&Path>) -> String {
+    log.map_or(play::DETAILS.to_owned(), |log| {
+        fill(play::TEST_RUN_DETAILS, &log.display().to_string())
+    })
+}
+
+/// The window's sentence for a finished run: where it stopped, by the run's last error line,
+/// then `details`.
+pub fn stop_text(success: bool, output: &str, details: &str) -> String {
     if success {
-        return format!("{} {}", play::ENDED, play::DETAILS);
+        return format!("{} {details}", play::ENDED);
     }
     let reason = output
         .lines()
@@ -116,7 +125,7 @@ pub fn stop_text(success: bool, output: &str) -> String {
         Some(name) => fill(play::STOP_UNIMPLEMENTED, name),
         None => fill(play::STOP_OTHER, reason),
     };
-    format!("{stop} {}", play::DETAILS)
+    format!("{stop} {details}")
 }
 
 fn fill(template: &str, value: &str) -> String {
