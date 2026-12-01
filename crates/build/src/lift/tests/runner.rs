@@ -60,6 +60,15 @@ fn requests_never_wait_on_a_parked_slot() {
     assert!(source.contains("Pending*p=find_slot(id);"));
 }
 
+/// A request's thread handle is closed at once. Kept, it kept the finished thread's object until
+/// the process's end: one per request, so a run's end and every process query slowed with them.
+#[test]
+fn a_request_thread_leaves_no_handle_behind() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    assert!(source.contains("_beginthreadex(0,0,service_request,copy,0,0)"));
+    assert!(source.contains("if(service)CloseHandle((HANDLE)service);else free(copy);"));
+}
+
 /// The thread-destructor hook (`DTORS`) is recorded and called on each guest thread after its
 /// entry returns, keeping the entry's result (Burst Re:Newal's libc registers one first thing).
 #[test]

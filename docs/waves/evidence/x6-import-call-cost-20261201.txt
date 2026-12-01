@@ -73,9 +73,10 @@ what two processes pay at least (a separate C program, 20,000 rounds, two runs, 
 
 other requests: the runner still starts a thread for each MAP, UNMAP, QUERY, SPAWN, JOIN and
   guest call. Of run 26's 2,073,026 traced answers, 568,383 are locks and 568,301 unlocks. The
-  40 most frequent imports (the last has 234 calls) have no function that maps memory or
-  starts a thread. Some of them may still send such a request (a mutex's creation can map
-  memory): the requests themselves were not counted, and the probes do not measure them
+  mapping calls counted are sceKernelMapDirectMemory (234), sceKernelMapNamedFlexibleMemory
+  (166) and sceKernelMunmap (8). Other imports may still send such a request (a mutex's
+  creation can map memory): the requests themselves were not counted, and the probes do not
+  measure them
 what it implies: the long frame's 28,809 lock and unlock pairs cost 11.3 to 13.8 s at the old
   391 to 478 us and 2.3 to 2.5 s at the new one. Both assume that frame makes as many calls as
   run 23 did. It is not measured on the title
