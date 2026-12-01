@@ -81,6 +81,29 @@ PS5-only subsystem is recorded and proposed as a wave, not worked around.
 
 Recorded as they are made, each with the sources checked.
 
+1. **PS5 names live in a data table generated from the reference's export table and verified
+   by hashing.** `crates/os/data/ps5_nid_names.tsv` was produced by joining the missing NIDs
+   with rps5e's `merged_exports.tsv` in the shell (a data file, not source); every row is then
+   checked by `nid_name_hashes.rs` against the NID scheme itself, which is independent of the
+   reference. Sources: docs/00 section 2 (data tables are data files), W-BRINGUP's method 5.
+2. **Crypto lowerings are portable C**, not host intrinsics (see Batches). Sources: the wasm
+   lane in docs/01; SHA-NI's absence from many x86-64-v3 hosts.
+3. **`mwaitx` ends its wait at once; `lar` is a run-time trap; flushes and prefetches emit
+   nothing.** Sources: AMD's and Intel's manuals (a monitor wait may end for unseen reasons);
+   docs/02 section 2.11 (AnyPS5 replaces the flushes with NOPs).
+4. **The oversized output is split at the link** (see Build and run), keeping the object cache
+   valid. Sources: the PE format's limits; the chunk function lists already known at
+   generation.
+5. **The PS5 memory budget comes from `param.json` through `package`**, so nothing in `build`
+   names a console (docs/00 section 1). A PS5 package source is refused by name there.
+6. **The build was restarted three times for tool changes** (loader fix, lowerings, split link,
+   the merge of `main`) rather than left to finish on a stale tool: each restart costs four
+   minutes of load and generation plus the compile already done.
+7. **This wave did not build or run a PS4 title.** The DUMPS sources belong to W-X6/W-X8 now
+   (docs/04 section 2); the changes that touch every title (the bounds index, the empty-TLS
+   rule, the link split's single-image path, the new lowerings) are covered by tests, and a
+   DUMPS rebuild on the merged `main` is the lead's check at acceptance.
+
 ## Static diff
 
 Enumerated on 2026-11-30: one title, PPSA38500 (Grand Theft Auto VI 01.002.001), as a dump-tool
@@ -185,6 +208,32 @@ are lowered now, with the SHA-1 forms and `aesimc`, which the title does not use
 | the title's memory budget | a source with `param.json`: 13,824 MiB of title memory, flexible = `kernel.flexibleMemorySize` (GTA VI: 312,475,648) or 1 GiB, direct = the rest; `lift-run` uses it before the PS4 process-parameter formula; a `\x7FFIH` package source is refused by name here | reference-matched: rps5e `memory.rs:35-47,104-113` | `package/tests/memory_budget_tests.rs` (4) |
 
 Registry after batch 2: 302 entries; GTA VI 183 of 672 covered, 489 missing.
+
+### Batch 3 (commit `029f318`)
+
+`getargc()` / `getargv()` (the eboot imports both): the count and the address of the argument
+vector the process was started with. The lift runner builds `{1, "eboot.bin", 0, 0}` at the
+bottom of the main stack area; `build/src/constants/guest.rs` names that address, `lift-run`
+registers it through `os::register_process_arguments`, and `lift/tests/runner.rs` checks that
+the runner's source still builds the block where the constants say. reference-matched: rps5e
+`kernel_ext.rs:131-140,1252-1253`. Test: `ps5_service_queries.rs`.
+
+### The diff names who asks
+
+`psxrs-build bringup` now ends each `missing nid:` line with the executables that import the
+pair. For this title that shows libc.prx's own missing set is not a startup set (file
+maintenance, the unwinder's module queries, timed locks, `signal`): its startup surface is
+covered by W-BRINGUP's PS4 work. The eboot's missing kernel set is memory (reserve, query,
+protect, release), the APR file loader, sockets and two thread-attribute calls.
+
+### Merge of `main` (commit `14b0835`)
+
+`main` had moved by 140 files (W-X6 milestone 1: VideoOut, the run inside the player's process;
+W-X8: pad, saves, Ngs2, writable mounts). The only conflicts were registration lines
+(`os/lib.rs` module and export lists, the `ps5_hle::register` line in `startup_hle.rs`). Gate
+after the merge: fmt, clippy, 575 tests. The merge changes the generated C (two more
+jump-table forms in the loader) and the runner (a `BASE` request), so the game build was
+restarted on the merged tool rather than finished on the old one.
 
 ## Build and run
 
