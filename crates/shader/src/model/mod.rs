@@ -5,7 +5,7 @@ mod ir;
 mod ops;
 mod plan;
 
-pub use binary::{Generation, ShaderBinary, ShaderRegisters, ShaderStage};
+pub use binary::{EmbeddedProgram, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 pub use error::Error;
 pub use instruction::{
     BufferControl, Class, Control, ExportControl, ImageControl, Instruction, Operand, mnemonic,

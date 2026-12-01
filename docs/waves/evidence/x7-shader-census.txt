@@ -1,0 +1,414 @@
+W-X7 shader census. command: PSXRS_SHADER_CENSUS=P:\Games\PS4\DUMPS PSXRS_EVIDENCE=1 cargo test --release -p shader --test census_dumps -- --nocapture
+host CCOLE-GOOD1, unix time 1796083366. Counts only; decoder: shader::Census (gfx7).
+
+== Gravity Rush 2
+files 21 (2.0 GiB), with programs 2, skipped 2
+    391 records in UP9000-CUSA03694_00-A0100-V0101.pkg!eboot.bin
+    392 records in UP9000-CUSA03694_00-A0111-V0100.pkg!eboot.bin
+  skipped P:\Games\PS4\DUMPS\Gravity Rush 2\UP9000-CUSA03694_00-A0100-V0101.pkg!Gravite2_Chunk0.psarc: 9973715711 bytes
+  skipped P:\Games\PS4\DUMPS\Gravity Rush 2\UP9000-CUSA03694_00-A0100-V0101.pkg!Gravite2_Chunk1.psarc: 15791940122 bytes
+records 783, unlocated 0, distinct programs 395, undecoded 1 {"instruction class": 1}
+instructions 155821, distinct opcodes 206, tail bytes 0
+type field vs exports: {(0, "exports only colour or depth"): 178, (1, "exports a position"): 126, (2, "exports nothing"): 9, (3, "exports nothing"): 2, (4, "exports nothing"): 55, (5, "exports nothing"): 11, (6, "exports a position"): 11, (7, "exports nothing"): 3}
+     276 programs: VOP3 abs/neg
+     190 programs: VOP3 clamp
+      61 programs: VOP3 output modifier
+      68 programs: backward branch (loop)
+     245 programs: branch
+      37 programs: data share op
+     177 programs: export: compressed
+       5 programs: export: depth
+     137 programs: export: parameter
+     137 programs: export: position
+     177 programs: export: render target
+     122 programs: fetch-shader call (s_swappc_b64)
+     232 programs: image op
+     169 programs: interpolation
+     371 programs: scalar memory load (s_load_dword*)
+     275 programs: scalar op on VCC or EXEC
+      88 programs: typed buffer op
+     129 programs: untyped buffer op
+     254 programs: vector compare
+
+== Senran Kagura Burst Re Newal [CUSA11712]
+files 10124 (21.8 GiB), with programs 2, skipped 1
+    463 records in eboot.bin
+    463 records in Senran Kagura Burst Re Newal [CUSA11712][Update v1.0.3].pkg!eboot.bin
+  skipped P:\Games\PS4\DUMPS\Senran Kagura Burst Re Newal [CUSA11712]\Senran Kagura Burst Re Newal [CUSA11712][Update v1.0.3].pkg!LocNaEu/FR/Ui/kbr_top_menu_ui.cat: P:\Games\PS4\DUMPS\Senran Kagura Burst Re Newal [CUSA11712]\Senran Kagura Burst Re Newal [CUSA11712][Update v1.0.3].pkg: at 0x24d4000, field LocNaEu/FR/Ui/kbr_top_menu_ui.cat: file ends inside this field
+records 926, unlocated 0, distinct programs 267, undecoded 0 {}
+instructions 57918, distinct opcodes 120, tail bytes 0
+type field vs exports: {(0, "exports only colour or depth"): 141, (1, "exports a position"): 125, (4, "exports nothing"): 1}
+     165 programs: VOP3 abs/neg
+     114 programs: VOP3 clamp
+      52 programs: VOP3 output modifier
+      34 programs: backward branch (loop)
+     107 programs: branch
+      28 programs: data share op
+     134 programs: export: compressed
+       1 programs: export: other target
+     125 programs: export: parameter
+     125 programs: export: position
+     140 programs: export: render target
+     118 programs: fetch-shader call (s_swappc_b64)
+     137 programs: image op
+     139 programs: interpolation
+     248 programs: scalar memory load (s_load_dword*)
+     143 programs: scalar op on VCC or EXEC
+      77 programs: typed buffer op
+     125 programs: vector compare
+
+== Senran Kagura Estival Versus [CUSA03235]
+files 236 (13.8 GiB), with programs 2, skipped 0
+    325 records in eboot.bin
+      2 records in libSceS3DConversion.prx
+records 327, unlocated 0, distinct programs 266, undecoded 0 {}
+instructions 68159, distinct opcodes 90, tail bytes 0
+type field vs exports: {(0, "exports only colour or depth"): 142, (1, "exports a position"): 124}
+     185 programs: VOP3 abs/neg
+      61 programs: VOP3 clamp
+     157 programs: VOP3 output modifier
+       1 programs: backward branch (loop)
+     110 programs: branch
+      43 programs: data share op
+     134 programs: export: compressed
+     124 programs: export: parameter
+     124 programs: export: position
+     142 programs: export: render target
+     117 programs: fetch-shader call (s_swappc_b64)
+     133 programs: image op
+     140 programs: interpolation
+     242 programs: scalar memory load (s_load_dword*)
+     134 programs: scalar op on VCC or EXEC
+      82 programs: typed buffer op
+     117 programs: vector compare
+
+== Senran Kagura Neptunia X Senran Kagura Ninja Wars [CUSA29604]
+files 4583 (9.3 GiB), with programs 19, skipped 0
+      1 records in eboot.bin
+      1 records in libSceJobManager.prx
+      2 records in libSceS3DConversion.prx
+      5 records in cshader.cat
+    128 records in fxed.tshd
+     33 records in fxedps.cat
+     33 records in fxedvs.cat
+     36 records in hmkps.cat
+     36 records in hmkvs.cat
+      1 records in imgui_p.sb
+      1 records in imgui_vv.sb
+     64 records in pshader.cat
+records 852, unlocated 0, distinct programs 591, undecoded 0 {}
+instructions 109725, distinct opcodes 146, tail bytes 0
+type field vs exports: {(0, "exports only colour or depth"): 316, (1, "exports a position"): 268, (4, "exports nothing"): 7}
+     307 programs: VOP3 abs/neg
+     257 programs: VOP3 clamp
+      88 programs: VOP3 output modifier
+      12 programs: backward branch (loop)
+     259 programs: branch
+     309 programs: export: compressed
+       2 programs: export: depth
+     268 programs: export: parameter
+     268 programs: export: position
+     316 programs: export: render target
+     250 programs: fetch-shader call (s_swappc_b64)
+     310 programs: image op
+     313 programs: interpolation
+     565 programs: scalar memory load (s_load_dword*)
+     336 programs: scalar op on VCC or EXEC
+      76 programs: typed buffer op
+      13 programs: untyped buffer op
+     305 programs: vector compare
+
+== Senran Kagura Peach Beach Splash [CUSA08373]
+files 19901 (20.0 GiB), with programs 1, skipped 237
+    490 records in eboot.bin
+  skipped P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000006-A0000-V0100.pkg: P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000006-A0000-V0100.pkg: at 0x43c, field pfs cache size: value out of range for this file
+  skipped P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000007-A0000-V0100.pkg: P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000007-A0000-V0100.pkg: at 0x43c, field pfs cache size: value out of range for this file
+  skipped P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000017-A0000-V0100.pkg: P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000017-A0000-V0100.pkg: at 0x43c, field pfs cache size: value out of range for this file
+  skipped P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000046-A0000-V0100.pkg: P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000046-A0000-V0100.pkg: at 0x43c, field pfs cache size: value out of range for this file
+  skipped P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000105-A0000-V0100.pkg: P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000105-A0000-V0100.pkg: at 0x43c, field pfs cache size: value out of range for this file
+  skipped P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000106-A0000-V0100.pkg: P:\Games\PS4\DUMPS\Senran Kagura Peach Beach Splash [CUSA08373]\DLC\UP1023-CUSA08373_00-ACC0000000000106-A0000-V0100.pkg: at 0x43c, field pfs cache size: value out of range for this file
+records 490, unlocated 0, distinct programs 259, undecoded 0 {}
+instructions 54601, distinct opcodes 118, tail bytes 0
+type field vs exports: {(0, "exports only colour or depth"): 133, (1, "exports a position"): 125, (4, "exports nothing"): 1}
+     161 programs: VOP3 abs/neg
+     111 programs: VOP3 clamp
+      53 programs: VOP3 output modifier
+      28 programs: backward branch (loop)
+     104 programs: branch
+      26 programs: data share op
+     125 programs: export: compressed
+       1 programs: export: other target
+     125 programs: export: parameter
+     125 programs: export: position
+     132 programs: export: render target
+     118 programs: fetch-shader call (s_swappc_b64)
+     130 programs: image op
+     131 programs: interpolation
+     240 programs: scalar memory load (s_load_dword*)
+     135 programs: scalar op on VCC or EXEC
+      76 programs: typed buffer op
+     123 programs: vector compare
+
+== all titles (programs distinct across titles)
+files 0 (0.0 GiB), with programs 0, skipped 0
+records 3378, unlocated 0, distinct programs 1614, undecoded 1 {"instruction class": 1}
+instructions 424615, distinct opcodes 234, tail bytes 0
+type field vs exports: {(0, "exports only colour or depth"): 832, (1, "exports a position"): 682, (2, "exports nothing"): 9, (3, "exports nothing"): 2, (4, "exports nothing"): 64, (5, "exports nothing"): 11, (6, "exports a position"): 11, (7, "exports nothing"): 3}
+    1018 programs: VOP3 abs/neg
+     680 programs: VOP3 clamp
+     386 programs: VOP3 output modifier
+     135 programs: backward branch (loop)
+     772 programs: branch
+     127 programs: data share op
+     808 programs: export: compressed
+       7 programs: export: depth
+       1 programs: export: other target
+     693 programs: export: parameter
+     693 programs: export: position
+     830 programs: export: render target
+     646 programs: fetch-shader call (s_swappc_b64)
+     871 programs: image op
+     816 programs: interpolation
+    1518 programs: scalar memory load (s_load_dword*)
+     948 programs: scalar op on VCC or EXEC
+     366 programs: typed buffer op
+     142 programs: untyped buffer op
+     856 programs: vector compare
+
+== opcodes, all titles, most used first
+   71288  v_mac_f32
+   64408  v_mul_f32
+   33278  v_mov_b32
+   29102  v_mad_f32
+   21520  s_waitcnt
+   10528  v_interp_p1_f32
+   10528  v_interp_p2_f32
+    9499  v_sub_f32
+    8891  v_cndmask_b32
+    8516  v_add_f32
+    8384  s_mov_b64
+    7633  s_mov_b32
+    6453  exp
+    5764  s_load_dwordx4
+    5099  s_cbranch_execz
+    4432  tbuffer_load_format_xyzw
+    4314  s_andn2_b64
+    4042  image_sample
+    3916  v_madmk_f32
+    3846  s_and_saveexec_b64
+    3846  v_max_f32
+    3756  v_rcp_f32
+    3615  s_buffer_load_dwordx4
+    3198  v_fract_f32
+    2969  s_load_dwordx8
+    2762  v_add_i32
+    2722  v_exp_f32
+    2488  v_cvt_pkrtz_f16_f32
+    2468  v_rsq_f32
+    2358  buffer_load_dword
+    2252  v_sad_u32
+    2206  v_cmp_eq_i32
+    2171  v_log_f32
+    2162  v_cmp_gt_f32
+    2116  v_madak_f32
+    2104  v_and_b32
+    2069  s_endpgm
+    1986  buffer_store_dword
+    1937  s_buffer_load_dwordx16
+    1913  v_cmp_ge_f32
+    1901  v_cvt_f32_u32
+    1891  v_lshlrev_b32
+    1593  s_cbranch_scc0
+    1554  s_wqm_b64
+    1550  s_buffer_load_dword
+    1541  v_mul_legacy_f32
+    1447  s_buffer_load_dwordx8
+    1306  v_cmp_le_f32
+    1291  v_movrels_b32
+    1238  s_and_b64
+    1211  v_sin_f32
+    1100  v_min_f32
+    1062  v_subrev_f32
+    1037  ds_swizzle_b32
+    1028  v_ashrrev_i32
+    1003  v_sqrt_f32
+     921  s_cbranch_vccz
+     826  v_cmp_ne_u32
+     807  v_cvt_i32_f32
+     767  v_cvt_off_f32_i4
+     765  v_cmp_ne_i32
+     739  buffer_load_dwordx4
+     720  s_branch
+     720  v_cmp_nge_f32
+     706  s_buffer_load_dwordx2
+     670  s_cbranch_scc1
+     646  s_swappc_b64
+     630  image_sample_lz
+     617  v_bfe_u32
+     613  v_cvt_f32_i32
+     607  v_bcnt_u32_b32
+     594  v_cmp_lt_f32
+     578  v_sub_i32
+     568  v_lshrrev_b32
+     555  v_cmpx_eq_u32
+     546  v_mul_lo_i32
+     546  v_readfirstlane_b32
+     541  s_cmp_lg_i32
+     528  v_mac_legacy_f32
+     514  v_fma_f32
+     507  s_mul_i32
+     505  s_bfe_u32
+     489  v_addc_u32
+     457  tbuffer_load_format_x
+     438  v_xor_b32
+     432  v_cmp_le_i32
+     402  v_rsq_clamp_f32
+     390  s_ttracedata
+     380  v_mul_hi_u32
+     376  v_cos_f32
+     371  v_cvt_u32_f32
+     370  s_nor_b64
+     370  v_bfi_b32
+     358  v_cmp_eq_u32
+     347  v_floor_f32
+     340  v_trunc_f32
+     316  s_add_i32
+     304  v_cmp_eq_f32
+     267  v_cmp_ge_u32
+     264  v_mul_lo_u32
+     260  v_cmp_neq_f32
+     253  v_cmpx_ge_u32
+     252  v_cmp_class_f32
+     219  s_or_b64
+     196  v_mad_legacy_f32
+     172  image_sample_b
+     166  v_cmp_lt_u32
+     147  v_cmpx_nlt_f32
+     143  s_cbranch_vccnz
+     141  v_cmp_nlt_f32
+     135  v_or_b32
+     132  buffer_load_dwordx3
+     130  s_movk_i32
+     127  image_load_mip
+     122  s_sendmsg
+     121  s_cmp_gt_u32
+     120  v_rcp_iflag_f32
+     119  s_load_dwordx16
+     117  image_load
+     116  v_cmpx_nge_f32
+     114  buffer_load_dwordx2
+     111  v_cmpx_nle_f32
+     109  image_sample_d
+     107  s_cmp_lt_u32
+     105  v_cmp_nle_f32
+     104  v_rndne_f32
+     101  s_and_b32
+     100  v_max_i32
+      97  v_cmpx_ne_u32
+      95  v_cubeid_f32
+      95  v_cubesc_f32
+      95  v_cubetc_f32
+      95  v_cubema_f32
+      94  image_sample_cd
+      93  v_max3_f32
+      92  buffer_store_dwordx4
+      88  s_cselect_b64
+      85  s_add_u32
+      85  s_addc_u32
+      85  s_getpc_b64
+      77  image_sample_c_lz
+      74  v_med3_f32
+      69  s_orn2_b64
+      68  v_interp_mov_f32
+      63  s_nop
+      62  v_min3_f32
+      53  tbuffer_load_format_xyz
+      52  v_cmpx_neq_f32
+      52  v_mul_i32_i24
+      50  v_cmpx_ngt_f32
+      48  image_sample_l
+      47  v_cvt_f32_f16
+      46  s_not_b64
+      44  image_get_resinfo
+      42  s_cmp_lt_i32
+      40  image_store
+      39  v_cmpx_gt_u32
+      37  v_cmpx_ne_i32
+      36  v_readlane_b32
+      35  v_writelane_b32
+      34  s_bfm_b32
+      34  v_cmpx_lt_f32
+      30  v_cmp_ge_i32
+      29  v_cmp_gt_u32
+      29  buffer_load_format_xyzw
+      28  v_med3_i32
+      28  ds_read2_b32
+      26  s_lshl_b32
+      26  ds_write_b32
+      25  s_cmp_lg_u32
+      25  v_mad_u32_u24
+      23  v_cmpx_lt_i32
+      21  v_cmpx_lt_u32
+      20  v_movreld_b32
+      19  ds_read_b32
+      17  image_sample_l_o
+      16  v_cmp_le_u32
+      16  v_ashr_i32
+      15  s_barrier
+      15  buffer_load_format_xyz
+      15  image_sample_lz_o
+      14  v_cmpx_gt_f32
+      13  s_cmp_eq_i32
+      13  v_cvt_f16_f32
+      12  s_cselect_b32
+      12  v_cmpx_ge_f32
+      10  s_nand_b64
+      10  v_min_i32
+      10  buffer_store_dwordx3
+       9  v_min_u32
+       8  s_lshr_b32
+       8  s_mulk_i32
+       8  v_lshr_b32
+       8  v_mad_i32_i24
+       7  v_cmp_lt_i32
+       7  v_div_scale_f32
+       7  ds_write2_b32
+       7  buffer_load_format_xy
+       6  buffer_store_dwordx2
+       5  sop2#13
+       5  v_mul_u32_u24
+       5  v_not_b32
+       5  buffer_store_format_x
+       4  s_ashr_i32
+       4  v_cmp_gt_i32
+       4  v_cvt_flr_i32_f32
+       3  s_brev_b32
+       3  s_cmp_gt_i32
+       3  s_cmp_eq_u32
+       3  v_cmpx_eq_i32
+       3  v_subrev_i32
+       3  ds_add_rtn_u32
+       3  buffer_load_format_x
+       2  s_cmp_le_i32
+       2  v_cmp_ngt_f32
+       2  v_cmpx_le_f32
+       2  v_cmpx_le_u32
+       2  v_mad_u64_u32
+       2  ds_max_u32
+       2  ds_write_b64
+       2  ds_read_b64
+       2  image_gather4_lz
+       2  image_gather4_lz_o
+       1  s_addk_i32
+       1  s_load_dword
+       1  v_subbrev_u32
+       1  v_cvt_f32_ubyte0
+       1  v_cvt_f32_ubyte1
+       1  v_cvt_f32_ubyte2
+       1  v_cvt_f32_ubyte3
+       1  v_bfrev_b32
+       1  buffer_store_format_xyz
+       1  tbuffer_load_format_xy
+       1  image_store_mip
+
+verdict: 1614 distinct programs decoded to their end, 1 not decoded, 0 records without code

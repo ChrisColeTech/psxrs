@@ -602,6 +602,8 @@ dependencies = [
 name = "shader"
 version = "0.1.0"
 dependencies = [
+ "memchr",
+ "package",
  "rspirv",
 ]
 

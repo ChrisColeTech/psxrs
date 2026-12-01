@@ -5,7 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+memchr = "2"
 rspirv = "0.12"
+
+[dev-dependencies]
+package = { path = "../package" }
 
 [lints]
 workspace = true

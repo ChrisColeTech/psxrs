@@ -1,16 +1,19 @@
 mod backend;
+mod census;
 mod constants;
 mod formats;
 mod model;
 mod passes;
 mod translate;
 
+pub use census::Census;
 pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::{
-    BinaryOp, BufferControl, BufferResource, Class, CompiledShader, Control, Error, ExportControl,
-    ExportTarget, Generation, ImageControl, ImageResource, Input, Instruction, Interpolation,
-    Operand, Operation, Program, ResourcePlan, SamplerResource, ShaderBinary, ShaderRegisters,
-    ShaderStage, UnaryOp, Value, ValueId, ValueKind, ValueType, mnemonic,
+    BinaryOp, BufferControl, BufferResource, Class, CompiledShader, Control, EmbeddedProgram,
+    Error, ExportControl, ExportTarget, Generation, ImageControl, ImageResource, Input,
+    Instruction, Interpolation, Operand, Operation, Program, ResourcePlan, SamplerResource,
+    ShaderBinary, ShaderRegisters, ShaderStage, UnaryOp, Value, ValueId, ValueKind, ValueType,
+    mnemonic,
 };
 
 use constants::{ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
@@ -18,6 +21,11 @@ use constants::{ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
 /// Decodes every instruction in `code`, including whatever follows `s_endpgm`.
 pub fn disassemble(generation: Generation, code: &[u8]) -> Result<Vec<Instruction>, Error> {
     formats::decode_all(generation, code)
+}
+
+/// Finds the shader binary-info records in a file's bytes and the code before each.
+pub fn find_programs(bytes: &[u8]) -> Vec<EmbeddedProgram> {
+    formats::find_programs(bytes)
 }
 
 /// Decodes one program and translates it to IR, before any pass runs.
