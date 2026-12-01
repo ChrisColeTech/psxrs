@@ -8,6 +8,7 @@ use ash::vk;
 use super::Target;
 use super::textures::Textures;
 use crate::model::Error;
+use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::{Context, vk_error};
 use crate::services::platform::resources::{HostBuffer, Image};
 use crate::services::renderer::request::DrawRequest;
@@ -95,7 +96,7 @@ impl DrawObjects {
         // SAFETY: the set layouts are live and belong to this device.
         objects.layout = unsafe { device.create_pipeline_layout(&layout_info, None) }
             .map_err(|error| vk_error("pipeline-layout creation", error))?;
-        objects.create_pipeline(request)?;
+        timed(Phase::Pipelines, || objects.create_pipeline(request))?;
         let vertex = vk::BufferUsageFlags::VERTEX_BUFFER;
         for stream in &request.streams {
             let buffer = filled(context, &stream.bytes, vertex)?;

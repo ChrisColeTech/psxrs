@@ -9,6 +9,7 @@ use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError,
 
 use super::executor::Executor;
 use super::frame_dump;
+use super::phases::{Phase, timed};
 use super::platform::Presenter;
 use super::renderer::DeviceRenderer;
 use crate::constants::{FRAME_DUMP_LIMIT, HOST};
@@ -121,28 +122,27 @@ impl GraphicsHost for Host {
         };
         // What was rendered into the buffer is what the flip shows; memory holds it only
         // when nothing was.
-        let mut picture = renderer
-            .read_surface(surface)
+        let mut picture = timed(Phase::ReadBack, || renderer.read_surface(surface))
             .map_err(|error| refuse("present", error))?;
         let shape = shape(surface).map_err(|error| refuse("present", error))?;
         if picture.is_none() && surface.tiled {
             picture = Some(super::tiled_display::read(surface, &shape, memory)?);
         }
         let mut failure = None;
-        let bytes = presenter
-            .present_surface(shape, |bytes| {
-                let row = surface.width as usize * 4;
-                match &picture {
-                    Some(rows) => {
-                        let padded = bytes.chunks_mut(surface.pitch as usize * 4);
-                        for (target, source) in padded.zip(rows.chunks(row)) {
-                            target[..row].copy_from_slice(source);
-                        }
+        let fill = |bytes: &mut [u8]| {
+            let row = surface.width as usize * 4;
+            match &picture {
+                Some(rows) => {
+                    let padded = bytes.chunks_mut(surface.pitch as usize * 4);
+                    for (target, source) in padded.zip(rows.chunks(row)) {
+                        target[..row].copy_from_slice(source);
                     }
-                    None => failure = memory.read(surface.address, bytes).err(),
                 }
-                Ok(())
-            })
+                None => failure = memory.read(surface.address, bytes).err(),
+            }
+            Ok(())
+        };
+        let bytes = timed(Phase::Present, || presenter.present_surface(shape, fill))
             .map_err(|error| refuse("present", error));
         if let Some(error) = failure {
             return Err(error);

@@ -1,6 +1,7 @@
 mod app0;
 pub mod families;
 pub mod graphics;
+mod graphics_rate;
 mod lift_protocol;
 mod modules;
 mod process_memory;

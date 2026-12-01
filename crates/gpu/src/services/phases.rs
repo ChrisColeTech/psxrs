@@ -1,0 +1,62 @@
+//! Where the renderer's time goes: each phase's count and total since they were last taken,
+//! for a developer's progress line. Phases do not overlap.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+#[derive(Clone, Copy)]
+pub(crate) enum Phase {
+    /// Reading a draw's two programs from guest memory and compiling them.
+    Programs,
+    /// Reading the draw's buffers and textures from guest memory.
+    Reads,
+    /// Comparing a texture with its kept bytes, and making its image when they differ.
+    Textures,
+    /// Creating the pipeline.
+    Pipelines,
+    /// Recording a draw, submitting it and waiting for the device.
+    Draws,
+    /// Reading a flip's picture back from its render target.
+    ReadBack,
+    /// Copying a flip's picture to the swapchain and presenting it.
+    Present,
+}
+
+const NAMES: [&str; 7] = [
+    "programs",
+    "reads",
+    "textures",
+    "pipelines",
+    "draws",
+    "read-back",
+    "present",
+];
+
+static TOTALS: [(AtomicU64, AtomicU64); NAMES.len()] =
+    [const { (AtomicU64::new(0), AtomicU64::new(0)) }; NAMES.len()];
+
+/// Does `work` and adds its time to `phase`.
+pub(crate) fn timed<T>(phase: Phase, work: impl FnOnce() -> T) -> T {
+    let start = Instant::now();
+    let result = work();
+    let (count, nanoseconds) = &TOTALS[phase as usize];
+    count.fetch_add(1, Ordering::Relaxed);
+    nanoseconds.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    result
+}
+
+/// Each phase's name, count and total time since the last call.
+pub fn take_phases() -> Vec<(&'static str, u64, Duration)> {
+    NAMES
+        .iter()
+        .zip(&TOTALS)
+        .map(|(name, (count, nanoseconds))| {
+            let total = Duration::from_nanos(nanoseconds.swap(0, Ordering::Relaxed));
+            (*name, count.swap(0, Ordering::Relaxed), total)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+#[path = "tests/phases.rs"]
+mod tests;

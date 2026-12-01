@@ -1,3 +1,4 @@
+mod called;
 mod channel;
 mod context;
 mod faults;
@@ -10,7 +11,7 @@ mod workers;
 
 use std::path::Path;
 use std::sync::{Arc, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use channel::{Channel, Event};
 use context::Context;
@@ -90,6 +91,7 @@ pub(super) fn execute(
                     &trace::Site::of(&context),
                 ));
             }
+            let start = Instant::now();
             let result = worker_registry.call(Call {
                 backend: Backend::Lift,
                 thread: context.thread(),
@@ -98,11 +100,12 @@ pub(super) fn execute(
                 caller: context.caller(),
                 args: &context,
             });
+            let (took, thread) = (start.elapsed(), context.thread());
             if trace::imports() {
                 let site = trace::Site::of(&context);
                 trace::write(&trace::import_line(&library, &nid, &site, &result));
             }
-            progress::record(&library, &nid, context.thread(), &context, &result);
+            progress::record(&library, &nid, thread, &context, &result, took);
             if trace::threads() && lifecycle_nid(&nid) {
                 trace::write(&trace::thread_line(&nid, context.thread(), &result));
             }

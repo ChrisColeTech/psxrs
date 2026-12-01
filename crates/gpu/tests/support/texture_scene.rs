@@ -19,7 +19,7 @@ pub const OTHER: u64 = 0x300_0000;
 /// Where textures start; programs and packets are below.
 pub const TEXTURES: u64 = BASE + 0x1_0000;
 
-const VERTEX: [u32; 17] = [
+pub const VERTEX: [u32; 17] = [
     0x3602_0081, // v_and_b32 v1, 1, v0
     0x2c04_0081, // v_lshrrev_b32 v2, 1, v0
     0x7e02_0d01, // v_cvt_f32_u32 v1, v1
@@ -117,9 +117,21 @@ pub fn draw_with(
     (texture, sampler): ([u32; 8], [u32; 4]),
     pixel: &[u32],
 ) {
+    let resources = [&texture[..], &sampler].concat();
+    draw_programs(host, memory, target, (&VERTEX, &[]), (pixel, &resources));
+}
+
+/// Draws three vertices over the target with two programs, each with its user data.
+pub fn draw_programs(
+    host: &gpu::Host,
+    memory: &Memory,
+    target: u64,
+    (vertex_code, vertex_user): (&[u32], &[u32]),
+    (pixel_code, pixel_user): (&[u32], &[u32]),
+) {
     let (vertex, fragment, packets) = (BASE, BASE + 0x1000, BASE + 0x2000);
-    memory.words(vertex, &program(&VERTEX));
-    memory.words(fragment, &program(pixel));
+    memory.words(vertex, &program(vertex_code));
+    memory.words(fragment, &program(pixel_code));
     let bind = |base: u32, address: u64, user: &[u32]| {
         let head = [(address >> 8) as u32, 0, 0, (user.len() as u32) << 1];
         set(base, &[&head, user].concat())
@@ -144,8 +156,8 @@ pub fn draw_with(
         set(0xa191, &[0]),
         set(0xa1b3, &[2]),
         set(0xc242, &[4]),
-        bind(0x2c48, vertex, &[]),
-        bind(0x2c08, fragment, &[&texture[..], &sampler].concat()),
+        bind(0x2c48, vertex, vertex_user),
+        bind(0x2c08, fragment, pixel_user),
         // Three vertices, counted by the draw itself.
         operation(0x2d, &[3, 2]),
     ]

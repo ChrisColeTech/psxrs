@@ -17,6 +17,7 @@ use ash::vk;
 use super::context::Context;
 use super::resources::{Commands, HostBuffer, Image, layers};
 use crate::model::Error;
+use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::{DrawRequest, TargetSpec};
 use objects::DrawObjects;
 use textures::Textures;
@@ -108,8 +109,10 @@ impl RenderDevice {
         let (targets, textures) = (&self.targets, &mut self.textures);
         let objects = DrawObjects::build(&self.context, request, targets, textures)?;
         let (context, targets) = (Arc::clone(&self.context), &mut self.targets);
-        self.commands.run(None, None, |buffer| {
-            record::draw(&context.device, buffer, request, &objects, targets)
+        timed(Phase::Draws, || {
+            self.commands.run(None, None, |buffer| {
+                record::draw(&context.device, buffer, request, &objects, targets)
+            })
         })
     }
 

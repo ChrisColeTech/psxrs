@@ -10,6 +10,7 @@ use super::objects::DrawObjects;
 use super::textures::Textures;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
+use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::vk_error;
 use crate::services::platform::resources::range;
 use crate::services::renderer::request::{Bound, SamplerSpec, StageRequest, TextureSpec};
@@ -119,7 +120,7 @@ impl DrawObjects {
         texture: &TextureSpec,
         textures: &mut Textures,
     ) -> Result<vk::ImageView, Error> {
-        let image = textures.image(texture)?;
+        let image = timed(Phase::Textures, || textures.image(texture))?;
         let ((level, levels), (layer, layers)) = (texture.view.levels, texture.view.layers);
         let shown = vk::ImageSubresourceRange::default()
             .aspect_mask(vk::ImageAspectFlags::COLOR)
