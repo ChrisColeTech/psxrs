@@ -14,6 +14,18 @@ in the title (the host's own times, registry.call only, no pipes; thread 3's lin
   run 35, start-up (9 to 31 s, 30 s)
     lock      6130            2.2 us            1.3%
     unlock    6130            60.1 us           36.9%
+  run 37, start-up (9 to 31 s, 30 s): AFTER the change (host 91bbb70), same package 35
+    lock      8477            3.1 us            2.6%
+    unlock    8477            1.9 us            1.6%
+    thread 3's calls in all: 9.9%. Load 34 to 46%, with other builds running (cargo, link, rustc)
+  run 37, first dialogue (160 to 200 s): lock 1384 a second, 5.7 us; unlock 1384, 2.1 us. No
+    figure for that phase was taken from run 35
+  limits of run 37 against run 35: one run each. Load at 15 and 30 s: 63 and 74% (run 35; no
+    cargo, rustc, link or clang in its list) and 34 and 46% (run 37, with builds). Run 37's host
+    also has R3, the constant engine and other changes, so the fix alone is not shown to make the
+    whole difference. Locks did not get cheaper. Neither log has a button or key press, or a focus
+    change after the window opened, in those 9 to 31 s. Stick movement is not logged. THE
+    PARSER'S PHASE WAS NOT REACHED AFTER THE CHANGE, so its unlock and frame times are not measured
 
   someone used the windows of runs 34 and 35 (see speed1-neptunia-runs34-20261201.txt), so these
   are the host's times in runs that were not undisturbed. Their calls a second are the runs' own
