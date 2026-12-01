@@ -42,9 +42,11 @@ fn filled(
     bytes: &[u8],
     usage: vk::BufferUsageFlags,
 ) -> Result<HostBuffer, Error> {
-    let mut buffer = HostBuffer::create(context, bytes.len() as u64, usage)?;
-    buffer.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
-    Ok(buffer)
+    timed(Phase::Buffers, || {
+        let mut buffer = HostBuffer::create(context, bytes.len() as u64, usage)?;
+        buffer.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
+        Ok(buffer)
+    })
 }
 
 impl DrawObjects {

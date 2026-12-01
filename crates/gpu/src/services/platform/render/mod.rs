@@ -51,6 +51,13 @@ impl RenderDevice {
         self.targets.contains_key(&address)
     }
 
+    /// The colour target at this address, when something was rendered into it.
+    pub(in crate::services::platform) fn shown(&mut self, address: u64) -> Option<&mut Image> {
+        let target = self.targets.get_mut(&address)?;
+        let rendered = !target.fresh && target.image.aspect == vk::ImageAspectFlags::COLOR;
+        rendered.then_some(&mut target.image)
+    }
+
     /// The colour targets something has drawn into, in address order.
     pub fn drawn_targets(&self) -> Vec<TargetSpec> {
         let color = vk::ImageAspectFlags::COLOR;
@@ -109,11 +116,13 @@ impl RenderDevice {
         let (targets, textures) = (&self.targets, &mut self.textures);
         let objects = DrawObjects::build(&self.context, request, targets, textures)?;
         let (context, targets) = (Arc::clone(&self.context), &mut self.targets);
-        timed(Phase::Draws, || {
+        let drawn = timed(Phase::Draws, || {
             self.commands.run(None, None, |buffer| {
                 record::draw(&context.device, buffer, request, &objects, targets)
             })
-        })
+        });
+        timed(Phase::Releases, || drop(objects));
+        drawn
     }
 
     /// The top-left `width` x `height` texels of the colour target at `address`, as tight rows
@@ -136,7 +145,7 @@ impl RenderDevice {
             height: height.min(target.spec.height),
         };
         let bytes = u64::from(extent.width) * u64::from(extent.height) * 4;
-        let staging = HostBuffer::create(&self.context, bytes, vk::BufferUsageFlags::TRANSFER_DST)?;
+        let staging = HostBuffer::read_back(&self.context, bytes)?;
         let (device, image) = (self.context.device.clone(), &mut target.image);
         self.commands.run(None, None, |buffer| {
             let reading = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;

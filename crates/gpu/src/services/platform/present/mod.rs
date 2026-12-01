@@ -4,6 +4,7 @@
 //! Without a window the surface is still uploaded, and nothing is shown.
 
 mod blit;
+mod from_target;
 mod surface_choice;
 mod swapchain;
 
@@ -21,6 +22,8 @@ struct Upload {
     shape: SurfaceShape,
     staging: HostBuffer,
     image: Image,
+    /// The image was copied from a render target, and the staging buffer does not hold it.
+    from_target: bool,
 }
 
 pub(crate) struct Presenter {
@@ -61,13 +64,8 @@ impl Presenter {
         self.swapchain.is_some()
     }
 
-    /// Uploads a surface whose bytes `fill` writes (pitch x height texels) and shows it.
-    /// Returns the bytes that were uploaded.
-    pub fn present_surface(
-        &mut self,
-        shape: SurfaceShape,
-        fill: impl FnOnce(&mut [u8]) -> Result<(), Error>,
-    ) -> Result<&[u8], Error> {
+    /// Makes sure the image and its staging buffer are for surfaces of this shape.
+    fn hold(&mut self, shape: SurfaceShape) -> Result<(), Error> {
         let bytes = shape.byte_count()?;
         if self.upload.as_ref().is_none_or(|held| held.shape != shape) {
             self.upload = None;
@@ -85,8 +83,27 @@ impl Presenter {
                     vk::BufferUsageFlags::TRANSFER_SRC,
                 )?,
                 image: Image::create(&self.context, format(shape.format), extent, usage, color)?,
+                from_target: false,
             });
         }
+        Ok(())
+    }
+
+    /// Shows the image in the window, when there is one.
+    fn show(&mut self) -> Result<(), Error> {
+        if let (Some(swapchain), Some(upload)) = (self.swapchain.as_mut(), self.upload.as_mut()) {
+            swapchain.present(&mut self.commands, Some(&mut upload.image))?;
+        }
+        Ok(())
+    }
+
+    /// Uploads a surface whose bytes `fill` writes (pitch x height texels) and shows it.
+    pub fn present_surface(
+        &mut self,
+        shape: SurfaceShape,
+        fill: impl FnOnce(&mut [u8]) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        self.hold(shape)?;
         let Some(upload) = self.upload.as_mut() else {
             return Err(Error::Driver("the upload image was not created".into()));
         };
@@ -107,20 +124,8 @@ impl Presenter {
             };
             Ok(())
         })?;
-        if let Some(swapchain) = self.swapchain.as_mut() {
-            swapchain.present(&mut self.commands, Some(&mut upload.image))?;
-        }
-        Ok(self
-            .upload
-            .as_ref()
-            .map_or(&[], |held| held.staging.bytes()))
-    }
-
-    /// The surface last uploaded: its shape and its bytes as they were presented.
-    pub fn last_surface(&self) -> Option<(SurfaceShape, &[u8])> {
-        self.upload
-            .as_ref()
-            .map(|held| (held.shape, held.staging.bytes()))
+        upload.from_target = false;
+        self.show()
     }
 
     /// Shows a black frame.

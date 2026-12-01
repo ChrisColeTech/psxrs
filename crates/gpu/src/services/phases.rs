@@ -16,13 +16,19 @@ pub(crate) enum Phase {
     Pipelines,
     /// Recording a draw, submitting it and waiting for the device.
     Draws,
-    /// Reading a flip's picture back from its render target.
+    /// Reading the frame last shown back, for a capture or a frame dump.
     ReadBack,
     /// Copying a flip's picture to the swapchain and presenting it.
     Present,
+    /// Waiting for the renderer, which a submit or a flip on another thread has.
+    Waits,
+    /// Making a draw's buffers, each with memory of its own.
+    Buffers,
+    /// Releasing what a draw owned.
+    Releases,
 }
 
-const NAMES: [&str; 7] = [
+const NAMES: [&str; 10] = [
     "programs",
     "reads",
     "textures",
@@ -30,6 +36,9 @@ const NAMES: [&str; 7] = [
     "draws",
     "read-back",
     "present",
+    "waits",
+    "buffers",
+    "releases",
 ];
 
 static TOTALS: [(AtomicU64, AtomicU64); NAMES.len()] =

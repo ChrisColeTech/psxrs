@@ -68,9 +68,10 @@ impl Host {
 
     /// The frame last presented: width, height and its texels as B, G, R, A bytes.
     pub fn last_frame(&self) -> Option<(u32, u32, Vec<u8>)> {
-        let presenter = self.lock().ok()?;
-        let (shape, bytes) = presenter.last_surface()?;
-        Some((shape.width, shape.height, shape.to_bgra(bytes)))
+        let mut presenter = self.lock().ok()?;
+        let (shape, bytes) = presenter.last_surface().ok()??;
+        drop(presenter);
+        Some((shape.width, shape.height, shape.to_bgra(&bytes)))
     }
 
     pub(super) fn renderer(&self) -> Result<std::sync::MutexGuard<'_, DeviceRenderer>, Error> {
@@ -100,6 +101,37 @@ fn shape(surface: &Surface) -> Result<SurfaceShape, Error> {
     shape.byte_count().map(|_| shape)
 }
 
+/// Shows a display buffer as guest memory holds it, detiled when it is tiled.
+fn from_memory(
+    presenter: &mut Presenter,
+    surface: &Surface,
+    shape: SurfaceShape,
+    memory: &dyn GuestAccess,
+) -> Result<(), RegistryError> {
+    let picture = match surface.tiled {
+        true => Some(super::tiled_display::read(surface, &shape, memory)?),
+        false => None,
+    };
+    let mut failure = None;
+    let shown = presenter.present_surface(shape, |bytes| {
+        let row = surface.width as usize * 4;
+        match &picture {
+            Some(rows) => {
+                let padded = bytes.chunks_mut(surface.pitch as usize * 4);
+                for (target, source) in padded.zip(rows.chunks(row)) {
+                    target[..row].copy_from_slice(source);
+                }
+            }
+            None => failure = memory.read(surface.address, bytes).err(),
+        }
+        Ok(())
+    });
+    match failure {
+        Some(error) => Err(error),
+        None => shown.map_err(|error| refuse("present", error)),
+    }
+}
+
 impl GraphicsHost for Host {
     fn register_surface(&self, surface: &Surface) -> Result<(), RegistryError> {
         shape(surface)
@@ -113,45 +145,28 @@ impl GraphicsHost for Host {
         memory: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
         let flip = self.flips.fetch_add(1, Ordering::Relaxed);
-        let mut renderer = self.renderer().map_err(|error| refuse("present", error))?;
-        let mut presenter = self.lock().map_err(|error| refuse("present", error))?;
+        let failed = |error: Error| refuse("present", error);
+        let mut renderer = timed(Phase::Waits, || self.renderer()).map_err(failed)?;
+        let mut presenter = self.lock().map_err(failed)?;
         let Some(surface) = surface else {
-            return presenter
-                .present_blank()
-                .map_err(|error| refuse("present", error));
+            return presenter.present_blank().map_err(failed);
         };
         // What was rendered into the buffer is what the flip shows; memory holds it only
         // when nothing was.
-        let mut picture = timed(Phase::ReadBack, || renderer.read_surface(surface))
-            .map_err(|error| refuse("present", error))?;
-        let shape = shape(surface).map_err(|error| refuse("present", error))?;
-        if picture.is_none() && surface.tiled {
-            picture = Some(super::tiled_display::read(surface, &shape, memory)?);
+        let shape = shape(surface).map_err(failed)?;
+        let rendered = timed(Phase::Present, || {
+            renderer.present(&mut presenter, surface.address, shape)
+        });
+        if !rendered.map_err(failed)? {
+            timed(Phase::Present, || {
+                from_memory(&mut presenter, surface, shape, memory)
+            })?;
         }
-        let mut failure = None;
-        let fill = |bytes: &mut [u8]| {
-            let row = surface.width as usize * 4;
-            match &picture {
-                Some(rows) => {
-                    let padded = bytes.chunks_mut(surface.pitch as usize * 4);
-                    for (target, source) in padded.zip(rows.chunks(row)) {
-                        target[..row].copy_from_slice(source);
-                    }
-                }
-                None => failure = memory.read(surface.address, bytes).err(),
-            }
-            Ok(())
-        };
-        let bytes = timed(Phase::Present, || presenter.present_surface(shape, fill))
-            .map_err(|error| refuse("present", error));
-        if let Some(error) = failure {
-            return Err(error);
-        }
-        let bytes = bytes?;
         if let Some(folder) = &self.frame_dump
             && flip < FRAME_DUMP_LIMIT
+            && let Some((shape, bytes)) = presenter.last_surface().map_err(failed)?
         {
-            frame_dump::write(folder, &format!("flip-{flip:04}"), &shape, bytes)
+            frame_dump::write(folder, &format!("flip-{flip:04}"), &shape, &bytes)
                 .map_err(|error| refuse("frame dump", error))?;
         }
         Ok(())

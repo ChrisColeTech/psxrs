@@ -21,7 +21,7 @@ use os::GuestAccess;
 use super::executor::Renderer;
 use super::frame_dump;
 use super::phases::{Phase, timed};
-use super::platform::{Context, RenderDevice};
+use super::platform::{Context, Presenter, RenderDevice};
 use crate::constants::DRAW_LOG_ENV;
 use crate::constants::registers::*;
 use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
@@ -43,22 +43,14 @@ impl DeviceRenderer {
         })
     }
 
-    /// What was rendered into a display buffer: `width` x `height` texels as tight rows of
-    /// the target's own bytes (as guest memory would hold them); `None` when nothing was.
-    pub fn read_surface(&mut self, surface: &os::Surface) -> Result<Option<Vec<u8>>, Error> {
-        let (width, height) = (surface.width, surface.height);
-        let rows = self.device.read_target(surface.address, width, height)?;
-        if rows
-            .as_ref()
-            .is_some_and(|rows| rows.len() as u64 != u64::from(width) * u64::from(height) * 4)
-        {
-            return refuse(format!(
-                "the {width} x {height} display buffer at {:#x} is larger than the target \
-                 rendered there",
-                surface.address
-            ));
-        }
-        Ok(rows)
+    /// Shows what was rendered into a display buffer; false when nothing was.
+    pub fn present(
+        &mut self,
+        presenter: &mut Presenter,
+        address: u64,
+        shape: SurfaceShape,
+    ) -> Result<bool, Error> {
+        presenter.present_target(&mut self.device, address, shape)
     }
 
     /// A frame in progress, for the frame dump: every 8-bit colour target drawn into so far,
