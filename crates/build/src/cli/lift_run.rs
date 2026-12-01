@@ -24,7 +24,10 @@ pub fn run(arguments: &super::run_args::RunArgs) -> i32 {
         pad: Arc::default(),
         silent_audio: arguments.silent_audio,
     };
-    match execute(Path::new(&arguments.package), continuing, &devices) {
+    // A guest goes on when its input ends, so it has to end with this process, however that
+    // ends. (`play` does the same.)
+    let run = || execute(Path::new(&arguments.package), continuing, &devices);
+    match crate::services::platform::confine_children(false).and_then(|()| run()) {
         Ok(()) => out::EXIT_OK,
         Err(error) => {
             eprintln!("{}: {error}", words::PROGRAM);
