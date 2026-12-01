@@ -53,3 +53,47 @@ Cases, machine code and measurements: `evidence/lift4-memory-order-20261201.txt`
   now run the instruction itself.
 
 `bmi2_lowerings.rs` now expects `mwaitx` to emit `lx_pause()`, which is `_mm_pause()` on x86.
+
+Item 4 changed the masked moves again: on x86 they are now the instruction itself.
+
+Items 2 to 4, with every number, site count and limit: `evidence/lift4-flow-cost-20261201.txt`.
+
+### 2. Control flow
+
+- 36,068 conditional jumps after the titles' flag-setting forms, short and near, `jrcxz`, the
+  loops, and 15 call, return and tail-jump cases: none wrong.
+- **`ret imm16` dropped its immediate**, so `rsp` was wrong after it. GTA VI has 15 sites in proven
+  code. Fixed in `lower.rs` and `emit.rs`.
+- Indirect far jumps and calls now stop at their address, as `retf` does.
+- **Reported, in `emit_flow.rs`, not changed:** after a call, the caller does not see `rbx`, `rbp`
+  or `r12` to `r15` changed by its callee, or the callee's flags. `call_compare` prints both. Only
+  code that breaks the calling convention can be affected.
+
+### 3. `fsin` and `fsincos`
+
+Both run the host's instruction and match it. `fsincos` did leave the old angle in ST1.
+`extension_coverage.rs` checked its old text and now checks the corrected order. An AMD CPU may
+differ from this one in the last bits, most near multiples of pi.
+
+### 4. Cost
+
+- Guest memory order costs nothing on the mixed loops. Compile time shows no change beyond its
+  spread, and the mixed loops' code is 2% smaller than after W-LIFT3.
+- **W-LIFT3 made `fst` to memory about 226 times slower and `fsqrt` 12 times.** Both are fixed.
+  This wave made masked loads 5.5 times slower, and they are fixed too.
+- **Locked updates cost 5 to 12 times what they did**, because they are now atomic. This wave's
+  `cmpxchg` change added 2 ns, cause not found. Not fixed.
+- `haddps` from memory went from 0.8 to 2.2 ns. The horizontal adds and subtracts have 124,311
+  sites in GTA VI. A shuffle and one add took the same time. Not fixed.
+
+### `psubusb` and `psubusw`
+
+Asked for by the lead for Tetris Forever. They are in their own commit, `f1aa82a`, which does not
+need item 1. 12 forms were added to `form_compare`, and none is wrong.
+
+### Not proved
+
+- Nothing here ran in a game, and no title's code was searched for a loop that could hang.
+- The order cases show faults that were there. They do not prove that no other shape is broken.
+  The design covers every access because volatile accesses keep their number and order.
+- The runner's and the host libraries' own accesses to guest memory are not covered.

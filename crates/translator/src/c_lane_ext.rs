@@ -38,10 +38,25 @@ static inline void lx_vec_partial(Cpu*c,int op,int d,int ar,uint64_t aa,int br,u
   uint8_t a[16],b[16],z[16];lx_vec_get(c,ar,aa,16,a);lx_vec_get(c,br,ba,op==3?16:ew,b);memcpy(z,a,16);
   if(op==0)memcpy(z,b,ew);else if(op==1||op==2)memcpy(z+16-ew,b,ew);else memcpy(z,b+16-ew,ew);
   lx_vec_put(c,d,0,16,z);if(zu)lx_vec_zero_upper(c,d);}
-/* Only the selected lanes are accessed: another thread may own the others, or they may not exist. */
+/* Only the selected lanes are accessed: another thread may own the others, or they may not exist.
+   On x86 that is the instruction itself, 16 bytes at a time, unless the operand passes the end of
+   guest memory. */
 static inline void lx_vec_mask_move(Cpu*c,int store,int dr,uint64_t da,int mr,uint64_t ma,int sr,uint64_t sa,
                                     uint32_t n,uint32_t ew,int zu){uint8_t m[32],z[32]={0};
-  lx_vec_get(c,mr,ma,n,m);for(uint32_t i=0;i<n;i+=ew)if(m[i+ew-1]&0x80){
+  lx_vec_get(c,mr,ma,n,m);
+#if defined(LX_NATIVE_X86)
+#define LX_MASK_LOAD(OP) __asm__ volatile(OP " %2,%1,%0":"=x"(q):"x"(k),"m"(*p):"memory")
+#define LX_MASK_STORE(OP) __asm__ volatile(OP " %1,%2,%0":"+m"(*p):"x"(q),"x"(k):"memory")
+  uint64_t at=store?da:sa;if(at<=c->memory_size&&n<=c->memory_size-at){
+    for(uint32_t i=0;i<n;i+=16){__m128 k,q;__m128_u*p=(__m128_u*)(uintptr_t)(c->memory_base+at+i);
+      memcpy(&k,m+i,16);if(store){memcpy(&q,c->ymm[sr].bytes+i,16);
+        if(ew==4)LX_MASK_STORE("vmaskmovps");else LX_MASK_STORE("vmaskmovpd");}
+      else{if(ew==4)LX_MASK_LOAD("vmaskmovps");else LX_MASK_LOAD("vmaskmovpd");memcpy(z+i,&q,16);}}
+    if(!store){lx_vec_put(c,dr,0,n,z);if(zu)lx_vec_zero_upper(c,dr);}return;}
+#undef LX_MASK_LOAD
+#undef LX_MASK_STORE
+#endif
+  for(uint32_t i=0;i<n;i+=ew)if(m[i+ew-1]&0x80){
     if(sr<0)lx_vec_get(c,sr,sa+i,ew,z+i);else memcpy(z+i,c->ymm[sr].bytes+i,ew);
     if(store)lx_vec_put(c,dr,da+i,ew,z+i);}
   if(!store){lx_vec_put(c,dr,0,n,z);if(zu)lx_vec_zero_upper(c,dr);}}

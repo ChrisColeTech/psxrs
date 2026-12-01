@@ -91,8 +91,8 @@ fn clang(folder: &Path, arguments: &[&str]) {
     assert!(run.status.success(), "{errors}");
 }
 
-/// Emits, compiles and runs the cases; returns the harness's report.
-pub fn run(folder: &Path, cases: &[Case]) -> String {
+/// Emits, compiles and runs the cases, which are `stride` bytes apart; returns the report.
+pub fn run(folder: &Path, cases: &[Case], stride: u64) -> String {
     let _ = std::fs::remove_dir_all(folder);
     std::fs::create_dir_all(folder).unwrap();
     let functions: Vec<_> = cases.iter().map(decoded).collect();
@@ -112,6 +112,8 @@ pub fn run(folder: &Path, cases: &[Case]) -> String {
     let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
     let round = include_str!("../data/form_compare_round.h");
     write("cases.h", &table);
+    write("stride.h", &format!("enum {{ STRIDE = {stride} }};\n"));
+    write("host_state.h", include_str!("../data/host_state.h"));
     write("psxrs_cpu.h", &runtime_header());
     write("form_compare_round.h", round);
     write("harness.c", include_str!("../data/form_compare.c"));
