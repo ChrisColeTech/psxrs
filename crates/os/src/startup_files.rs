@@ -2,7 +2,9 @@
 //! title's read-only package root: opening a file there for writing, creating or truncating is
 //! EROFS; a missing file is ENOENT; a directory opens (O_DIRECTORY or not) only for reading. Errors
 //! are `0x80020000 | errno`. Descriptors start at 3 (0-2 are the standard streams) and the lowest
-//! free one is reused. Device paths (`/dev/...`) and writes to other mounts fail by name.
+//! free one is reused. A mount that takes writes (a save directory) opens through its store
+//! (`startup_file_store.rs`). Device paths (`/dev/...`) and writes to a mount that is neither
+//! `/app0` nor writable fail by name.
 //! reference-matched: shadPS4Plus `src/core/libraries/kernel/file_system.cpp:75-248,251-284`
 //! (flag checks and their order), `file_system.h:53-66` (flag values), `kernel.cpp:93-95`.
 
@@ -15,16 +17,16 @@ use crate::{Args, Registry, RegistryError, Value, Vfs};
 pub(crate) const BAD_DESCRIPTOR: u64 = 0x8002_0009;
 pub(crate) const INVALID: u64 = 0x8002_0016;
 pub(crate) const NOT_FOUND: u64 = 0x8002_0002;
-const NOT_PERMITTED: u64 = 0x8002_0001;
-const EXISTS: u64 = 0x8002_0011;
-const NOT_DIRECTORY: u64 = 0x8002_0014;
-const IS_DIRECTORY: u64 = 0x8002_0015;
-const READ_ONLY: u64 = 0x8002_001e;
-const ACCESS: u64 = 0x3;
-const CREATE: u64 = 0x200;
-const TRUNCATE: u64 = 0x400;
-const EXCLUSIVE: u64 = 0x800;
-const DIRECTORY: u64 = 0x2_0000;
+pub(crate) const NOT_PERMITTED: u64 = 0x8002_0001;
+pub(crate) const EXISTS: u64 = 0x8002_0011;
+pub(crate) const NOT_DIRECTORY: u64 = 0x8002_0014;
+pub(crate) const IS_DIRECTORY: u64 = 0x8002_0015;
+pub(crate) const READ_ONLY: u64 = 0x8002_001e;
+pub(crate) const ACCESS: u64 = 0x3;
+pub(crate) const CREATE: u64 = 0x200;
+pub(crate) const TRUNCATE: u64 = 0x400;
+pub(crate) const EXCLUSIVE: u64 = 0x800;
+pub(crate) const DIRECTORY: u64 = 0x2_0000;
 const FIRST_DESCRIPTOR: u32 = 3;
 const PATH_LIMIT: usize = 1024;
 const PATH_STEP: usize = 64;
@@ -82,7 +84,19 @@ pub fn register_files(registry: &mut Registry, vfs: Vfs) -> Result<(), RegistryE
             }))
         }),
     )?;
+    crate::startup_file_write::register(registry, table.clone())?;
+    crate::startup_file_tree::register(registry, vfs.clone())?;
     crate::startup_file_io::register(registry, table, vfs)
+}
+
+/// `/data` and `/temp` are writable on the console and served read-only here: a write there
+/// has no true answer yet and fails by name. Every other read-only mount answers EROFS.
+pub(crate) fn refuse_unserved_write(name: &'static str, guest: &str) -> Result<(), RegistryError> {
+    if guest.starts_with("/data/") || guest.starts_with("/temp/") {
+        let reason = "writes to this mount are not served";
+        return Err(RegistryError::new(name, guest, reason));
+    }
+    Ok(())
 }
 
 /// The NUL-terminated guest string at `address`, at most `PATH_LIMIT` bytes.
@@ -125,42 +139,48 @@ fn open(args: &dyn Args, vfs: &Vfs, table: &FileTable) -> Result<Value, Registry
     }
     // Write access or truncation; creating an existing entry is neither.
     let writing = flags & ACCESS != 0 || flags & TRUNCATE != 0;
-    if (writing || flags & CREATE != 0) && !guest.starts_with("/app0/") {
-        return Err(RegistryError::new(
-            NAME,
-            guest,
-            "writable mounts are not served",
-        ));
-    }
-    let node = vfs.node(&guest)?;
-    if flags & CREATE != 0 && node.is_some() && flags & EXCLUSIVE != 0 {
-        return Ok(Value::Integer(EXISTS));
-    }
-    let Some(node) = node else {
-        return Ok(Value::Integer(if flags & CREATE != 0 {
-            READ_ONLY
-        } else {
-            NOT_FOUND
-        }));
-    };
-    let directory = matches!(node, Node::Directory { .. });
-    let entry = if directory || flags & DIRECTORY != 0 {
-        if !directory {
-            return Ok(Value::Integer(NOT_DIRECTORY));
+    let (mount, relative) = vfs.resolve(&guest)?;
+    let node = mount
+        .node(&relative)
+        .map_err(|error| RegistryError::new(NAME, &guest, error))?;
+    let entry = if let Some(store) = mount.store() {
+        match crate::startup_file_store::open(store, &relative, node, flags) {
+            Ok(entry) => entry,
+            Err(error) => return crate::startup_file_store::answer(NAME, &guest, error),
         }
-        if writing {
-            return Ok(Value::Integer(IS_DIRECTORY));
-        }
-        Entry::Directory
-    } else if writing {
-        return Ok(Value::Integer(READ_ONLY));
     } else {
-        let source = vfs
-            .open(&guest)?
-            .ok_or_else(|| RegistryError::new(NAME, guest, "the file went away"))?;
-        Entry::File {
-            source,
-            position: 0,
+        if writing || flags & CREATE != 0 {
+            refuse_unserved_write(NAME, &guest)?;
+        }
+        if flags & CREATE != 0 && node.is_some() && flags & EXCLUSIVE != 0 {
+            return Ok(Value::Integer(EXISTS));
+        }
+        let Some(node) = node else {
+            return Ok(Value::Integer(if flags & CREATE != 0 {
+                READ_ONLY
+            } else {
+                NOT_FOUND
+            }));
+        };
+        let directory = matches!(node, Node::Directory { .. });
+        if directory || flags & DIRECTORY != 0 {
+            if !directory {
+                return Ok(Value::Integer(NOT_DIRECTORY));
+            }
+            if writing {
+                return Ok(Value::Integer(IS_DIRECTORY));
+            }
+            Entry::Directory
+        } else if writing {
+            return Ok(Value::Integer(READ_ONLY));
+        } else {
+            let source = vfs
+                .open(&guest)?
+                .ok_or_else(|| RegistryError::new(NAME, guest, "the file went away"))?;
+            Entry::File {
+                source,
+                position: 0,
+            }
         }
     };
     let mut files = table.lock(NAME)?;

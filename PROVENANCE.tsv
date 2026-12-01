@@ -24,3 +24,4 @@ scripts/play_sheet.py	scripts/play_sheet.py	eef2eed3a816b552b9478a391a3b1d3c0cb2
 scripts/test_play.py	scripts/test_play.py	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
 scripts/scenarios.toml	scripts/scenarios.toml	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
 scripts/checkpoints.json	scripts/checkpoints.json	eef2eed3a816b552b9478a391a3b1d3c0cb2af75
+crates/input/src/formats/sony_output.rs	src/os/src/input/sony.rs	0ceac933386bc05d2fdddf15810357c4368dd9d6

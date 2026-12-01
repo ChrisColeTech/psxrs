@@ -1,7 +1,7 @@
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
-use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent};
+use windows_sys::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
 
 use super::hid_discovery::DeviceInfo;
 
@@ -16,8 +16,12 @@ pub struct Device {
     overlapped: Box<OVERLAPPED>,
     buffer: Vec<u8>,
     pending: bool,
+    writable: bool,
     pub info: DeviceInfo,
 }
+
+/// How long one output report may take before it is given up.
+const WRITE_WAIT_MS: u32 = 30;
 
 // SAFETY: the handle and OVERLAPPED are owned by Device and used only on its polling thread.
 unsafe impl Send for Device {}
@@ -26,15 +30,23 @@ impl Device {
     pub fn open(info: DeviceInfo) -> Option<Self> {
         // SAFETY: path is NUL-terminated; the handle and event are owned by the returned Device.
         unsafe {
-            let handle = CreateFileW(
-                info.path.as_ptr(),
-                GENERIC_READ,
-                FILE_SHARE_READ | FILE_SHARE_WRITE,
-                std::ptr::null(),
-                OPEN_EXISTING,
-                FILE_FLAG_OVERLAPPED,
-                std::ptr::null_mut(),
-            );
+            let open = |access| {
+                CreateFileW(
+                    info.path.as_ptr(),
+                    access,
+                    FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    std::ptr::null(),
+                    OPEN_EXISTING,
+                    FILE_FLAG_OVERLAPPED,
+                    std::ptr::null_mut(),
+                )
+            };
+            // Writing drives the motors and the light bar; a pad that refuses it is still read.
+            let mut handle = open(GENERIC_READ | GENERIC_WRITE);
+            let writable = handle != INVALID_HANDLE_VALUE;
+            if !writable {
+                handle = open(GENERIC_READ);
+            }
             if handle == INVALID_HANDLE_VALUE {
                 return None;
             }
@@ -50,8 +62,38 @@ impl Device {
                 overlapped,
                 buffer: vec![0; length],
                 pending: false,
+                writable,
                 info,
             })
+        }
+    }
+
+    /// Sends one output report, waiting at most `WRITE_WAIT_MS`. False: not sent.
+    pub fn write(&mut self, report: &[u8]) -> bool {
+        if !self.writable {
+            return false;
+        }
+        let mut packet = report.to_vec();
+        packet.resize(packet.len().max(usize::from(self.info.output_len)), 0);
+        // SAFETY: the handle is live; the OVERLAPPED and its event live until the write has
+        // completed or been cancelled and reaped, both before this block ends.
+        unsafe {
+            let mut overlapped: OVERLAPPED = std::mem::zeroed();
+            overlapped.hEvent = CreateEventW(std::ptr::null(), 1, 0, std::ptr::null());
+            if overlapped.hEvent.is_null() {
+                return false;
+            }
+            let (pointer, length) = (packet.as_ptr(), packet.len() as u32);
+            let mut done = 0u32;
+            let mut sent = WriteFile(self.handle, pointer, length, &mut done, &mut overlapped) != 0;
+            if !sent && GetLastError() == ERROR_IO_PENDING {
+                if WaitForSingleObject(overlapped.hEvent, WRITE_WAIT_MS) != WAIT_OBJECT_0 {
+                    CancelIoEx(self.handle, &overlapped);
+                }
+                sent = GetOverlappedResult(self.handle, &overlapped, &mut done, 1) != 0;
+            }
+            CloseHandle(overlapped.hEvent);
+            sent
         }
     }
 

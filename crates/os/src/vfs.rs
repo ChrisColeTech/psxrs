@@ -1,13 +1,16 @@
 //! The guest's mount points: `/app0` (the title's read-only root, a host folder or packages
-//! served in place) and, when configured, `/data` and `/temp` on host folders. A guest path is
-//! resolved to its mount and a relative path; anything but plain names (`..`, a root, a prefix)
-//! is refused.
+//! served in place), when configured `/data` and `/temp` on host folders, and the mounts a
+//! family adds while the title runs (`/savedata0`...: writable save directories). A guest
+//! path is resolved to its mount and a relative path; anything but plain names (`..`, a root,
+//! a prefix) is refused. Every clone of a `Vfs` sees the same added mounts.
 
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 use crate::RegistryError;
 use crate::mount::{FileSource, HostMount, Mount, Node};
+
+type Added = Arc<RwLock<Vec<(String, Arc<dyn Mount>)>>>;
 
 #[derive(Clone, Debug)]
 pub struct Vfs {
@@ -15,16 +18,15 @@ pub struct Vfs {
     app0_host: Option<PathBuf>,
     data: Option<HostMount>,
     temp: Option<HostMount>,
+    added: Added,
 }
 
 impl Vfs {
     /// `/app0` on a host folder.
     pub fn new(app0: PathBuf) -> Self {
         Self {
-            app0: Arc::new(HostMount::new(app0.clone())),
-            app0_host: Some(app0),
-            data: None,
-            temp: None,
+            app0_host: Some(app0.clone()),
+            ..Self::mounted(Arc::new(HostMount::new(app0)))
         }
     }
 
@@ -35,6 +37,7 @@ impl Vfs {
             app0_host: None,
             data: None,
             temp: None,
+            added: Added::default(),
         }
     }
 
@@ -44,6 +47,25 @@ impl Vfs {
             temp: Some(HostMount::new(temp)),
             ..Self::new(app0)
         }
+    }
+
+    /// Serves `mount` under the guest mount point `point` (`/savedata0`). False: the point
+    /// is taken.
+    pub fn add_mount(&self, point: &str, mount: Arc<dyn Mount>) -> Result<bool, RegistryError> {
+        let mut added = self.added.write().map_err(|_| poisoned(point))?;
+        if added.iter().any(|(taken, _)| taken == point) {
+            return Ok(false);
+        }
+        added.push((point.to_owned(), mount));
+        Ok(true)
+    }
+
+    /// Stops serving the mount point. False: nothing was mounted there.
+    pub fn remove_mount(&self, point: &str) -> Result<bool, RegistryError> {
+        let mut added = self.added.write().map_err(|_| poisoned(point))?;
+        let before = added.len();
+        added.retain(|(taken, _)| taken != point);
+        Ok(added.len() != before)
     }
 
     /// The host path of a guest path on a host-folder mount.
@@ -68,7 +90,7 @@ impl Vfs {
     pub fn node(&self, guest: &str) -> Result<Option<Node>, RegistryError> {
         let (mount, relative) = self.resolve(guest)?;
         mount
-            .node(relative)
+            .node(&relative)
             .map_err(|error| RegistryError::new("VFS path", guest, error))
     }
 
@@ -76,29 +98,39 @@ impl Vfs {
     pub fn open(&self, guest: &str) -> Result<Option<Box<dyn FileSource>>, RegistryError> {
         let (mount, relative) = self.resolve(guest)?;
         mount
-            .open(relative)
+            .open(&relative)
             .map_err(|error| RegistryError::new("VFS path", guest, error))
     }
 
-    fn resolve<'a>(&'a self, guest: &'a str) -> Result<(&'a dyn Mount, &'a str), RegistryError> {
+    /// The mount a guest path is served from and the path inside it.
+    pub fn resolve(&self, guest: &str) -> Result<(Arc<dyn Mount>, String), RegistryError> {
         let under = |point: &str| {
             guest
                 .strip_prefix(point)
                 .filter(|rest| rest.is_empty() || rest.starts_with('/'))
                 .map(|rest| rest.trim_matches('/'))
         };
-        let (mount, relative): (&dyn Mount, &str) = if let Some(relative) = under("/app0") {
-            (self.app0.as_ref(), relative)
+        let host = |mount: &HostMount| Arc::new(mount.clone()) as Arc<dyn Mount>;
+        let (mount, relative) = if let Some(relative) = under("/app0") {
+            (Arc::clone(&self.app0), relative)
         } else if let (Some(mount), Some(relative)) = (&self.data, under("/data")) {
-            (mount, relative)
+            (host(mount), relative)
         } else if let (Some(mount), Some(relative)) = (&self.temp, under("/temp")) {
-            (mount, relative)
+            (host(mount), relative)
         } else {
-            return Err(unconfigured(guest));
+            let added = self.added.read().map_err(|_| poisoned(guest))?;
+            let found = added
+                .iter()
+                .find_map(|(point, mount)| under(point).map(|rest| (Arc::clone(mount), rest)));
+            found.ok_or_else(|| unconfigured(guest))?
         };
         checked(guest, relative)?;
-        Ok((mount, relative))
+        Ok((mount, relative.to_owned()))
     }
+}
+
+fn poisoned(guest: &str) -> RegistryError {
+    RegistryError::new("VFS path", guest, "mount table lock poisoned")
 }
 
 fn unconfigured(guest: &str) -> RegistryError {

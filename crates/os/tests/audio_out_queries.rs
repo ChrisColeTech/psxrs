@@ -179,6 +179,47 @@ fn output_plays_the_guest_buffer_with_each_channel_volume() {
     );
 }
 
+/// `sceAudioOutOutputs`: a list of (handle, buffer) entries played in order.
+#[test]
+fn outputs_plays_every_entry_and_stops_at_the_first_failure() {
+    const OUTPUTS: &str = "w3PdaSTSwGE";
+    let (registry, recorder) = fixture();
+    let memory = fixture_memory(4096);
+    query(&registry, LIBRARY, INIT, vec![], &memory);
+    assert_eq!(open(&registry, 0, 256, 48_000, S16_STEREO), 1);
+    assert_eq!(open(&registry, 1, 256, 48_000, 0), 2);
+    let list = BUFFER + 3072;
+    {
+        let mut bytes = memory.lock().expect("memory");
+        bytes[..2].copy_from_slice(&7_i16.to_le_bytes());
+        let entries = [(1u64, BUFFER), (2, BUFFER), (9, BUFFER), (1, BUFFER)];
+        for (index, (handle, buffer)) in entries.into_iter().enumerate() {
+            let at = 3072 + index * 16;
+            bytes[at..at + 8].copy_from_slice(&handle.to_le_bytes());
+            bytes[at + 8..at + 16].copy_from_slice(&buffer.to_le_bytes());
+        }
+    }
+    // two entries: the stereo port, then the mono one, whose count is returned
+    assert_eq!(
+        query(&registry, LIBRARY, OUTPUTS, vec![list, 2], &memory),
+        256
+    );
+    let lengths = |recorder: &Recorder| -> Vec<usize> {
+        let buffers = recorder.buffers.lock().expect("buffers");
+        buffers.iter().map(Vec::len).collect()
+    };
+    assert_eq!(lengths(&recorder), [512, 256]);
+    assert_eq!(recorder.buffers.lock().expect("buffers")[1][0], 7);
+    // the third entry names no port: its code comes back and the fourth is not played
+    let code = query(&registry, LIBRARY, OUTPUTS, vec![list, 4], &memory);
+    assert_eq!(code, 0x8026_0003);
+    assert_eq!(lengths(&recorder).len(), 4);
+    assert_eq!(
+        query(&registry, LIBRARY, OUTPUTS, vec![0, 1], &memory),
+        0x8026_0004
+    );
+}
+
 #[test]
 fn float_buffers_become_sixteen_bit_samples() {
     let (registry, recorder) = fixture();

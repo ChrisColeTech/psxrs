@@ -24,7 +24,7 @@ struct Port {
 
 type Slot = Option<Arc<Mutex<Port>>>;
 
-struct AudioOut {
+pub(crate) struct AudioOut {
     host: Arc<dyn AudioHost>,
     initialized: AtomicBool,
     ports: Mutex<Vec<Slot>>,
@@ -81,10 +81,15 @@ impl AudioOut {
         Ok(Value::Integer(index as u64 + 1))
     }
 
-    /// Plays one buffer and blocks as the sink does. A null buffer plays nothing.
-    fn output(&self, args: &dyn Args) -> Result<Value, RegistryError> {
+    /// Plays one buffer on a port and blocks as the sink does: `sceAudioOutOutput`'s work.
+    /// A null buffer plays nothing.
+    pub(crate) fn play(
+        &self,
+        args: &dyn Args,
+        handle: u64,
+        pointer: u64,
+    ) -> Result<Value, RegistryError> {
         const NAME: &str = "sceAudioOutOutput";
-        let (handle, pointer) = (args.integer(0).unwrap_or(0), args.integer(1).unwrap_or(0));
         let port = match self.port(NAME, handle & 0xffff_ffff)? {
             Ok(port) => port,
             Err(code) => return Ok(Value::Integer(code)),
@@ -168,14 +173,7 @@ pub fn register_audio_out(
         "sceAudioOutOpen",
         Arc::new(move |args| open.open(args)),
     )?;
-    let output = Arc::clone(&state);
-    registry.register_with_arity(
-        LIBRARY,
-        "QOQtbeDqsT4",
-        "sceAudioOutOutput",
-        2,
-        Arc::new(move |args| output.output(args)),
-    )?;
+    crate::startup_audio_outputs::register(registry, &state)?;
     let volume = Arc::clone(&state);
     registry.register_with_arity(
         LIBRARY,
