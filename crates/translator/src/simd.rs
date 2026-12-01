@@ -78,6 +78,7 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
     family!(simd_permutation_ext);
     family!(simd_convert);
     family!(simd_remaining);
+    family!(simd_crypto);
     Ok(None)
 }
 
