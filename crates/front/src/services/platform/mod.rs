@@ -19,12 +19,23 @@ pub mod pipe;
 #[cfg(windows)]
 pub mod process;
 #[cfg(windows)]
+mod screenshot;
+#[cfg(windows)]
+mod test_window;
+#[cfg(windows)]
 mod title;
 #[cfg(windows)]
 mod window;
 
 #[cfg(windows)]
+pub use process::prepare_test_run;
+#[cfg(windows)]
 pub use window::run;
+
+#[cfg(not(windows))]
+pub fn prepare_test_run() -> Result<(), String> {
+    Err(crate::constants::test_run::NOT_WINDOWS.to_string())
+}
 
 /// What the window shows: its caption, the icon, and the details line under the icon.
 pub struct Shown<'a> {

@@ -2,7 +2,7 @@
 //! version, icon, read from the source the package was built from), with the lifted package
 //! running inside it. A player `<name>.exe` started with no arguments does this for the
 //! `<name>_data` package beside it; psxrs.ini, run.log and lift-run.log go in the folder that holds
-//! the package.
+//! the package. A test run (`--test-run <folder>`) keeps all of them in its own folder.
 //! The window and its run.log say where the run stopped; nothing pretends a frame.
 
 mod run;
@@ -16,7 +16,7 @@ use crate::constants::{out, play, words};
 use crate::lift::Manifest;
 
 pub fn run(arguments: &RunArgs) -> i32 {
-    match open(Path::new(&arguments.package), arguments.silent_audio) {
+    match open(Path::new(&arguments.package), arguments) {
         Ok(()) => out::EXIT_OK,
         Err(error) => {
             eprintln!("{}: {error}", words::PROGRAM);
@@ -25,7 +25,8 @@ pub fn run(arguments: &RunArgs) -> i32 {
     }
 }
 
-fn open(root: &Path, silent_audio: bool) -> Result<(), String> {
+fn open(root: &Path, arguments: &RunArgs) -> Result<(), String> {
+    let test = super::test_run::open(arguments)?;
     let path = root.join(play::MANIFEST);
     let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     let manifest: Manifest =
@@ -38,7 +39,7 @@ fn open(root: &Path, silent_audio: bool) -> Result<(), String> {
     let folder = root.parent().unwrap_or(root).to_path_buf();
     // every process of the run ends with this window, however it closes
     crate::services::platform::confine_children(false)?;
-    let mut host = run::RunHost::start(root, &folder, silent_audio);
+    let mut host = run::RunHost::start(root, &folder, arguments.silent_audio, test.clone())?;
     let display = Display {
         details: super::show::details(&game),
         title: game.title,
@@ -47,5 +48,5 @@ fn open(root: &Path, silent_audio: bool) -> Result<(), String> {
         backend: words::BACKEND_LIFT.to_owned(),
     };
     // the window closed: the process ends, and the run's guest process with it
-    front::run(&display, &mut host)
+    front::run_with(&display, &mut host, test)
 }

@@ -14,15 +14,32 @@ pub mod model;
 mod services;
 
 use std::path::Path;
+use std::sync::Arc;
 
 pub use model::{Display, FrontHost};
+pub use services::platform::prepare_test_run;
+pub use services::test_run::{Shared, TestRun};
 
 /// Opens the shell window and runs its message loop until the host accepts a close request.
 pub fn run(display: &Display, host: &mut dyn FrontHost) -> Result<(), String> {
-    let config_path = display.data_dir.join(constants::window::CONFIG_FILE);
-    let config = config::Config::load(&config_path).map_err(|error| error.to_string())?;
-    let mut session =
-        services::session::Session::start(&display.data_dir, config, &display.backend)?;
+    run_with(display, host, None)
+}
+
+/// `run`, or a test run in its own folder: nothing but the control pipe reaches the host, the
+/// window never takes the focus or comes to the front, and nothing is written elsewhere.
+pub fn run_with(
+    display: &Display,
+    host: &mut dyn FrontHost,
+    test: Option<Arc<TestRun>>,
+) -> Result<(), String> {
+    let config_path = match &test {
+        Some(test) => test.settings(),
+        None => display.data_dir.join(constants::window::CONFIG_FILE),
+    };
+    let mut config = config::Config::load(&config_path).map_err(|error| error.to_string())?;
+    config.fullscreen &= test.is_none();
+    let (folder, backend) = (&display.data_dir, &display.backend);
+    let mut session = services::session::Session::start(folder, config, backend, test)?;
     let image = services::icon::decode(&display.icon_png)?;
     let title = window_title(&display.title);
     let shown = services::platform::Shown {
