@@ -3,7 +3,7 @@ use rspirv::spirv::{Decoration, StorageClass, Word};
 
 use super::Emitter;
 use crate::constants::DWORD_BYTES;
-use crate::model::{Error, Generation, Operation, ValueId};
+use crate::model::{Error, Operation, ValueId};
 
 impl Emitter<'_> {
     fn bind(&mut self, variable: Word, value: ValueId, set: u32, binding: u32) {
@@ -46,30 +46,29 @@ impl Emitter<'_> {
         (block_pointer, element_pointer)
     }
 
-    /// Whether a gfx10 program never stores to a buffer. Vulkan requires a graphics stage to
-    /// say so, unless a device feature is on (VUID-RuntimeSpirv-NonWritable-06340 for a pixel
-    /// stage). gfx7 modules do not say it.
+    /// Whether a program never stores to a buffer. Vulkan requires a graphics stage to say
+    /// so, unless a device feature is on (VUID-RuntimeSpirv-NonWritable-06340 for a pixel
+    /// stage, 06341 for a vertex stage).
     fn only_read(&self, buffer: ValueId) -> bool {
         let stores = |operation: &Operation| matches!(operation, Operation::StoreDword { resource, .. } if *resource == buffer);
-        self.binary.generation == Generation::Gfx10 && !self.program.block.iter().any(stores)
+        !self.program.block.iter().any(stores)
     }
 
     /// One variable per planned resource, bound as the plan says.
     pub(super) fn declare_resources(&mut self) -> Result<(), Error> {
         let analysis = self.analysis;
         let plan = &analysis.discovery.resources;
-        for buffer in &plan.buffers {
+        let buffers = plan.buffers.iter();
+        let buffers = buffers.map(|buffer| (buffer.value, buffer.descriptor_set, buffer.binding));
+        let fetched = plan.fetched.iter();
+        let fetched = fetched.map(|buffer| (buffer.value, buffer.descriptor_set, buffer.binding));
+        for (value, set, binding) in buffers.chain(fetched) {
             let (block_pointer, _) = self.buffer_types();
             let variable =
                 self.builder
                     .variable(block_pointer, None, StorageClass::StorageBuffer, None);
-            self.bind(
-                variable,
-                buffer.value,
-                buffer.descriptor_set,
-                buffer.binding,
-            );
-            if self.only_read(buffer.value) {
+            self.bind(variable, value, set, binding);
+            if self.only_read(value) {
                 self.builder.decorate(variable, Decoration::NonWritable, []);
             }
         }

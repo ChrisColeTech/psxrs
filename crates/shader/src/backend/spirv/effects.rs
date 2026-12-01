@@ -100,6 +100,13 @@ impl Emitter<'_> {
             };
             return self.store(variable, depth, guard);
         }
+        if target == ExportTarget::Layer {
+            let layer = match values[0] {
+                Some(value) => self.id(value)?,
+                None => return Err(Error::Spirv("a layer export without channel x".into())),
+            };
+            return self.store(variable, layer, guard);
+        }
         let integer = self.integer_channel(target);
         let mut channels = [0; 4];
         for (channel, value) in channels.iter_mut().zip(values) {

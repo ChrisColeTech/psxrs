@@ -58,6 +58,21 @@ fn multiply_add_family() {
     assert_eq!(folded(3.0, 0.5, 1.0, &[vop2(263, 3, v(1), 2)]), 1.5);
 }
 
+/// `v_med3_f32`: with a NaN in any place, the smallest number (Sea Islands ISA, revision 1.3).
+#[test]
+fn the_median_with_a_nan_is_the_smallest_number() {
+    let median = |a, b, c| folded(a, b, c, &vop3(343, 3, [v(1), v(2), v(3)], [0, 0]));
+    let nan = f32::NAN;
+    for [a, b, c] in [[1.0, 2.0, nan], [nan, 2.0, 1.0], [2.0, nan, 1.0]] {
+        assert_eq!(median(a, b, c), 1.0, "{a}, {b}, {c}");
+    }
+    assert_eq!(median(nan, nan, 5.0), 5.0);
+    assert!(median(nan, nan, nan).is_nan());
+    for [a, b, c] in [[1.0, 2.0, 3.0], [3.0, 1.0, 2.0], [2.0, 3.0, 1.0]] {
+        assert_eq!(median(a, b, c), 2.0);
+    }
+}
+
 #[test]
 fn minimum_maximum_and_rounding() {
     let binary = |opcode: u32, a: f32, b: f32| folded(a, b, 0.0, &[vop2(opcode, 3, v(1), 2)]);
@@ -154,6 +169,30 @@ fn compressed(values: [f32; 4], pack_second: bool) -> Result<Vec<ValueKind>, Err
                 .clone()
         })
         .collect())
+}
+
+/// SPIR-V leaves the rounding of these two to the driver, and one rounded to nearest: they
+/// are `OpQuantizeToF16` (opcode 116), and `PackHalf2x16` (instruction 58 of `OpExtInst`).
+#[test]
+fn no_packing_leaves_the_rounding_to_the_driver() {
+    // v_mov_b32 v1, s0; v_mov_b32 v2, s1; v_cvt_pkrtz_f16_f32 v5, v1, v2;
+    // exp mrt0 v5, v5, v5, v5 done compr vm
+    let words = [
+        vop1(V_MOV_B32, 1, 0),
+        vop1(V_MOV_B32, 2, 1),
+        vop2(303, 5, v(1), 2),
+        0xf800_1c0f,
+        0x0000_0505,
+        S_ENDPGM,
+    ];
+    let compiled = compile(&support::binary(ShaderStage::Pixel, &words)).expect("compiles");
+    let mut at = 5;
+    while at < compiled.spirv.len() {
+        let (count, opcode) = (compiled.spirv[at] >> 16, compiled.spirv[at] & 0xffff);
+        assert_ne!(opcode, 116, "OpQuantizeToF16");
+        assert!(opcode != 12 || compiled.spirv[at + 4] != 58, "PackHalf2x16");
+        at += count as usize;
+    }
 }
 
 #[test]

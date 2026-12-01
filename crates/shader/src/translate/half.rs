@@ -1,4 +1,4 @@
-//! `v_cvt_pkrtz_f16_f32` in integer operations. SPIR-V's conversions to 16-bit floats leave
+//! `v_cvt_pkrtz_f16_f32`, the same on gfx7 and gfx10, in integer operations. SPIR-V's conversions to 16-bit floats leave
 //! the rounding to the driver, and make a value that is too large an infinity, where this
 //! instruction rounds toward zero and stops at the largest finite value.
 
@@ -29,13 +29,21 @@ const HALF_INFINITE: u32 = 0x7c00;
 const HALF_NOT_A_NUMBER: u32 = 0x7e00;
 
 impl Translator<'_> {
-    fn with(&mut self, op: Op, value: ValueId, constant: u32) -> Result<ValueId, Error> {
+    /// `value op constant`.
+    pub(super) fn with(&mut self, op: Op, value: ValueId, constant: u32) -> Result<ValueId, Error> {
         let constant = self.constant(constant)?;
         self.binary(op, value, constant)
     }
 
+    /// Two floats as 16-bit floats in one word, the first one in the low half.
+    pub(super) fn packed_halves(&mut self, [low, high]: [ValueId; 2]) -> Result<ValueId, Error> {
+        let (low, high) = (self.half_toward_zero(low)?, self.half_toward_zero(high)?);
+        let high = self.with(Op::ShiftLeft, high, HALF_BITS)?;
+        self.binary(Op::Or, low, high)
+    }
+
     /// The float as the 16 bits of the nearest 16-bit float on the side of zero.
-    pub(super) fn half_toward_zero(&mut self, value: ValueId) -> Result<ValueId, Error> {
+    fn half_toward_zero(&mut self, value: ValueId) -> Result<ValueId, Error> {
         let sign = self.with(Op::ShiftRightLogical, value, HALF_BITS)?;
         let sign = self.with(Op::And, sign, HALF_SIGN)?;
         let magnitude = self.with(Op::And, value, MAGNITUDE)?;

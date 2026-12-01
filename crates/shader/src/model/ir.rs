@@ -19,6 +19,21 @@ pub enum ValueType {
     Sampler,
 }
 
+/// The words a draw supplies for each formatted load, in the order they are stored in.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum FetchedWord {
+    /// How many bytes into its binding the buffer starts.
+    Start,
+    /// From the V#.
+    Stride,
+    Records,
+}
+
+impl FetchedWord {
+    /// How many there are.
+    pub const COUNT: usize = 3;
+}
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum ValueKind {
     Constant(u32),
@@ -29,6 +44,23 @@ pub enum ValueKind {
     UserData(u8),
     /// A word behind a pointer the draw call put in user data (`s_load_dword*`).
     TableWord(WordPath),
+    /// Dword `dword` from byte offset `bytes` on behind the pointer at `pointer`. Only the
+    /// draw reads it, to work out a V# (`FetchPlan`).
+    PointerWord {
+        pointer: WordPath,
+        bytes: ValueId,
+        dword: u8,
+    },
+    /// The memory formatted load `load` reads. Its V# is `Program::formatted`'s, which the
+    /// draw evaluates: no lane computes it, so those values are not operands here.
+    FetchedBuffer {
+        load: u32,
+    },
+    /// What the draw supplies for formatted load `load`.
+    FetchedWord {
+        load: u32,
+        word: FetchedWord,
+    },
     Unary {
         op: UnaryOp,
         value: ValueId,
@@ -142,50 +174,4 @@ pub enum ValueKind {
     Sampler {
         descriptor: WordPath,
     },
-}
-
-impl ValueKind {
-    /// The values this one reads, in operand order.
-    pub fn operands(&self) -> Vec<ValueId> {
-        match self {
-            Self::Unary { value, .. }
-            | Self::LogicNot { value }
-            | Self::QuadLane { value, .. }
-            | Self::QuadDifference { value, .. } => vec![*value],
-            Self::Binary { left, right, .. }
-            | Self::Compare { left, right, .. }
-            | Self::Logic { left, right, .. } => vec![*left, *right],
-            Self::Ternary { operands, .. } => operands.to_vec(),
-            Self::Select {
-                condition,
-                if_true,
-                if_false,
-            } => vec![*condition, *if_true, *if_false],
-            Self::Sample {
-                image,
-                sampler,
-                coordinates,
-                level,
-                compare,
-                ..
-            } => [*image, *sampler]
-                .into_iter()
-                .chain(coordinates.iter().copied())
-                .chain(level.operands())
-                .chain(*compare)
-                .collect(),
-            Self::Texel {
-                image,
-                coordinates,
-                lod,
-            } => std::iter::once(*image)
-                .chain(coordinates.iter().copied())
-                .chain(*lod)
-                .collect(),
-            Self::Extract { vector, .. } => vec![*vector],
-            Self::BufferWord { buffer, dword } => vec![*buffer, *dword],
-            Self::ImageInfo { image, lod, .. } => vec![*image, *lod],
-            _ => Vec::new(),
-        }
-    }
 }

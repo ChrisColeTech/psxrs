@@ -7,25 +7,6 @@ use crate::constants::SHIFT_MASK;
 
 const HALF_EXPONENT_BIAS: i32 = 15;
 const HALF_MANTISSA_BITS: u32 = 10;
-const HALF_MAX_FINITE: f32 = 65504.0;
-
-/// A float after conversion to a 16-bit float with rounding toward zero, and back.
-fn quantize_half(value: f32) -> f32 {
-    if value.is_nan() || value.is_infinite() || value == 0.0 {
-        return value;
-    }
-    let magnitude = value.abs();
-    if magnitude > HALF_MAX_FINITE {
-        // Rounding toward zero never reaches infinity.
-        return HALF_MAX_FINITE.copysign(value);
-    }
-    // The spacing of 16-bit floats at this magnitude: 2^(exponent - 10), with the exponent held
-    // at the smallest normal one (-14) for subnormals.
-    let exponent = (magnitude.to_bits() >> 23).cast_signed() - 127;
-    let exponent = exponent.max(1 - HALF_EXPONENT_BIAS);
-    let step = 2.0_f32.powi(exponent - HALF_MANTISSA_BITS.cast_signed());
-    ((magnitude / step).trunc() * step).copysign(value)
-}
 
 /// The value of a 16-bit float.
 fn half_to_float(half: u16) -> f32 {
@@ -73,7 +54,6 @@ impl UnaryOp {
             Self::Trunc => float(x.trunc()),
             Self::RoundEven => float(x.round_ties_even()),
             Self::Saturate => float(if x.is_nan() { 0.0 } else { x.clamp(0.0, 1.0) }),
-            Self::QuantizeHalf => float(quantize_half(x)),
             Self::FloatToHalf
             | Self::Reciprocal
             | Self::ReciprocalSqrt
@@ -146,7 +126,6 @@ impl BinaryOp {
             Self::FloatMinimum => float(a.min(b)),
             Self::FloatMaximum => float(a.max(b)),
             Self::LegacyMultiply => float(if a == 0.0 || b == 0.0 { 0.0 } else { a * b }),
-            Self::PackHalf => None,
         }
     }
 }

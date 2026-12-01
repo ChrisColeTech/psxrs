@@ -89,6 +89,8 @@ impl AgcProgram {
                 check_float_mode(own(GEOMETRY_RESOURCES, "SPI_SHADER_PGM_RSRC1_GS")?)?;
                 let resources = own(GEOMETRY_RESOURCES + 1, "SPI_SHADER_PGM_RSRC2_GS")?;
                 check_geometry(shader.specials.stages_enable.value, resources)?;
+                registers.position_control =
+                    context(GEOMETRY_POSITION_CONTROL, "PA_CL_VS_OUT_CNTL")?;
                 ShaderStage::Vertex
             }
         };
