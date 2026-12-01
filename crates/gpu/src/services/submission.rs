@@ -5,12 +5,29 @@ use os::{CommandBuffer, GraphicsEvent, GuestAccess};
 use super::executor::Renderer;
 use super::host::Host;
 use super::phases::{Phase, timed};
+use super::programs;
 use super::renderer::DeviceRenderer;
 use std::sync::atomic::Ordering;
 
+use crate::constants::registers::{PIXEL_PROGRAM, VERTEX_PROGRAM};
 use crate::constants::{DRAW_SURVEY_ENV, FRAME_DUMP_LIMIT};
 use crate::formats::pm4;
-use crate::model::{Draw, Error, Registers, draw_state};
+use crate::model::{Draw, Error, Registers, color_state, draw_state};
+
+/// What the survey adds to a refused draw: its colour output state and its programs' hashes,
+/// read from guest memory.
+fn surveyed(registers: &Registers, memory: &dyn GuestAccess) -> String {
+    let hash = |base: u32| {
+        let address = draw_state::stage_program(registers, base).address;
+        match programs::load(address, memory) {
+            Ok(program) => format!("{:016x}", program.hash),
+            Err(error) => format!("unknown ({error})"),
+        }
+    };
+    let (vertex, pixel) = (hash(VERTEX_PROGRAM), hash(PIXEL_PROGRAM));
+    let state = color_state::describe(registers);
+    format!("{state}; vertex program {vertex}, pixel program {pixel}")
+}
 
 /// The device renderer, with what the draw used added to a refusal.
 struct Describing<'a>(&'a mut DeviceRenderer);
@@ -30,7 +47,7 @@ impl Renderer for Describing<'_> {
             // A developer's survey of what a frame needs: the refusal is printed, the draw is
             // left out, and the run goes on to the next one.
             Err(error) if std::env::var_os(DRAW_SURVEY_ENV).is_some() => {
-                eprintln!("draw survey: {error}");
+                eprintln!("draw survey: {error}; {}", surveyed(registers, memory));
                 Ok(())
             }
             other => other,

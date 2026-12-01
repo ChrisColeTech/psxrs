@@ -60,3 +60,16 @@ pub const PIXEL_INPUT_CONTROL_0: u32 = 0xa191;
 pub const PIXEL_INPUT_ENABLE: u32 = 0xa1b3;
 /// `CB_COLOR_CONTROL`: bits 4-6 the mode (0 no colour output, 1 normal).
 pub const COLOR_CONTROL: u32 = 0xa202;
+/// `CB_SHADER_MASK` and `SPI_SHADER_COL_FORMAT`: four bits a target (reference-matched:
+/// `regs.cpp:73,87`).
+pub const COLOR_SHADER_MASK: u32 = 0xa08f;
+pub const COLOR_EXPORT_FORMAT: u32 = 0xa1c5;
+
+/// A colour target's info word's fields (reference-matched: `regs_color.h:150-174`).
+pub const COLOR_INFO_ENDIAN: u32 = 3;
+pub const COLOR_INFO_FAST_CLEAR: u32 = 1 << 13;
+pub const COLOR_INFO_COMPRESSION: u32 = 1 << 14;
+pub const COLOR_INFO_BLEND_CLAMP: u32 = 1 << 15;
+pub const COLOR_INFO_BLEND_BYPASS: u32 = 1 << 16;
+pub const COLOR_INFO_DCC: u32 = 1 << 28;
+pub const COLOR_INFO_ALTERNATE: u32 = 1 << 31;
