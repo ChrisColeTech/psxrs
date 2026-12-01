@@ -502,6 +502,43 @@ Small, medium and large are judgements from those counts.
 - **Not settled:** `sceKernelReleaseFlexibleMemory`, and the two music player calls (every
   reference that was read only returns 0).
 
+### G16: `CondDestroy` refused a condition that nobody was blocked on any more
+
+W-BATTLE's gate failed once at `a_condition_wait_frees_and_retakes_its_mutex`, where
+`scePthreadCondDestroy` answered `0x80020016`. **Our code had a fault, and the test could reach
+it because of a check that was wrong.**
+
+- **The fault:** a thread that a signal or broadcast had woken still counted as a waiter until it
+  ran, and so a destroy right after the signal was refused. In shadPS4Plus the signal takes the
+  thread out of the condition's queue, and in rps5e each waiter has a wake count of its own.
+  POSIX lets a condition be destroyed when no thread is blocked on it (what is said here about
+  POSIX is general knowledge, and its text was not fetched). shadPS4Plus, rps5e and AnyPS5
+  don't check for waiters at all. **The destroy alone could not be changed:** the woken
+  thread looked its condition up again. With it gone, its wait would have answered EINVAL
+  without the mutex, and with a new condition at the same address it could have slept on.
+- **The fix:** each wait has its own flag, which a signal sets as it takes the waiter out of
+  the queue. A woken thread never looks the condition up again (`startup_cond_waiters.rs`,
+  `startup_cond_wait.rs`). The order of the wakes and what a timeout does are as before.
+  **A condition with a blocked thread is still refused** (X6's rule, and its test is the same).
+  Neither POSIX (undefined there) nor the references settle that, and it was not changed.
+- **Wake-ups that nobody asked for:** a host wake-up of this kind never ended a wait, before or
+  now. POSIX allows a wait to return early. No path was found for it in shadPS4Plus's wait,
+  and rps5e's loops, as ours does. So a title does not see them.
+- **The test's fault:** it took the third sleep for the wait for the mutex, but a wake-up that
+  nobody asked for adds a sleep on the condition. The test then destroyed the condition before
+  the signalled thread ran. It now looks at where the last thread fell asleep, and fails if
+  that does not become the mutex in time (before, it went on).
+- **Made to happen:** in a scratch copy of the old code, a forced wake-up before the signal gave
+  the same answer in its second round. The same test body on the fixed code passed 5 times
+  200 rounds. **Not forced,** on the old code: 17 of 800 runs of the test program failed, all
+  with this test. With the fix and the new tests, 0 of 800 did (8 programs at a time, with the
+  destroy and stress tests beside it, Below Normal, on a PC that was also used by others).
+- **New tests** (`tests/sync_destroy.rs`, 2): a woken thread that has not run yet, its condition
+  destroyed and a new one at its address, with and without a time limit, for a signal and
+  for a broadcast (it fails on the old code with `0x80020016`); and 20 wake-ups that nobody
+  asked for, which end no wait, with the destroy refused (this one passes on both).
+- **No title is known to have met this fault.**
+
 ### No test ends a process by its ID (asked for by the lead)
 
 `lift_child_end.rs` ended its guest with `taskkill /F /PID`, and by then that ID could have

@@ -4,50 +4,59 @@
 //! waiters may go) let a late waiter take an earlier one's wake: Neptunia x SK's main thread
 //! posts a job, broadcasts and waits on the same condition for the result; it took the wakes
 //! meant for its two job threads, and all three slept for ever.
+//!
+//! **A woken thread is not one of the condition's waiters any more,** also while it has not run
+//! yet. The wake is the thread's own, so a title may then destroy the condition, and another
+//! condition may get its address. reference-matched: shadPS4Plus `kernel/threads/condvar.cpp`
+//! (a signal takes the thread out of the sleep queue) and rps5e `pthread/sync.rs:1177-1260`
+//! (each waiter has a wake count of its own).
 
-use std::collections::BTreeSet;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar};
+
+/// One thread's wait, which outlives the condition. It changes only under the state lock.
+#[derive(Default)]
+pub(crate) struct Waiter(AtomicBool);
+
+impl Waiter {
+    /// Whether a signal or a broadcast has reached it.
+    pub(crate) fn woken(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct ConditionObject {
-    next: u64,
-    waiting: BTreeSet<u64>,
-    woken: BTreeSet<u64>,
+    /// The longest waiter first.
+    waiting: VecDeque<Arc<Waiter>>,
     /// Where its waiters sleep; used as a mutex's is (`MutexObject`).
     pub(crate) wake: Arc<Condvar>,
 }
 
 impl ConditionObject {
-    /// A thread begins to wait; the ticket names it in the calls below.
-    pub(crate) fn enter(&mut self) -> u64 {
-        let ticket = self.next;
-        self.next += 1;
-        self.waiting.insert(ticket);
-        ticket
+    /// A thread begins to wait.
+    pub(crate) fn enter(&mut self) -> Arc<Waiter> {
+        let waiter = Arc::<Waiter>::default();
+        self.waiting.push_back(Arc::clone(&waiter));
+        waiter
     }
 
     /// Wakes the longest waiter (`scePthreadCondSignal`), or everyone waiting now.
     pub(crate) fn wake(&mut self, everyone: bool) {
-        if everyone {
-            self.woken.append(&mut self.waiting);
-        } else if let Some(first) = self.waiting.pop_first() {
-            self.woken.insert(first);
+        let count = if everyone { self.waiting.len() } else { 1 };
+        for waiter in self.waiting.drain(..count.min(self.waiting.len())) {
+            waiter.0.store(true, Ordering::SeqCst);
         }
     }
 
-    /// Whether the waiter was woken; it is no longer a waiter then.
-    pub(crate) fn take(&mut self, ticket: u64) -> bool {
-        self.woken.remove(&ticket)
+    /// The waiter stops waiting without having been woken (its deadline passed).
+    pub(crate) fn leave(&mut self, waiter: &Arc<Waiter>) {
+        self.waiting.retain(|other| !Arc::ptr_eq(other, waiter));
     }
 
-    /// The waiter stops waiting (its deadline passed); true when a wake had reached it.
-    pub(crate) fn leave(&mut self, ticket: u64) -> bool {
-        self.waiting.remove(&ticket);
-        self.woken.remove(&ticket)
-    }
-
-    /// Threads inside a wait, woken or not.
+    /// The threads that are blocked on it: the woken ones are not.
     pub(crate) fn waiters(&self) -> usize {
-        self.waiting.len() + self.woken.len()
+        self.waiting.len()
     }
 }
