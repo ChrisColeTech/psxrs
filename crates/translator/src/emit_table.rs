@@ -8,7 +8,9 @@ pub fn emit_function_table(functions: &[DecodedFunction]) -> String {
     }
     out.push_str("void lx_dispatch(Cpu *c) { switch(c->rip) {\n");
     for start in sorted {
-        out.push_str(&format!("case 0x{start:x}ull: f_{start:x}(c); return;\n"));
+        out.push_str(&format!(
+            "case 0x{start:x}ull: LX_TAIL return f_{start:x}(c);\n"
+        ));
     }
     out.push_str("default: lx_unsupported(c,c->rip,6); return; } }\n");
     out
