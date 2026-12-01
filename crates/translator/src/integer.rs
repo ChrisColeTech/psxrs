@@ -29,50 +29,69 @@ pub fn multiply(i: &Instruction) -> Result<Lowered, TranslateError> {
     } else {
         format!("(__uint128_t)(r0&lx_mask({w}))*({value}&lx_mask({w}))")
     };
+    // CF and OF say the high half carries information: for `mul` it is not zero, for `imul` it
+    // is not the sign of the low half.
+    let carry = if signed {
+        format!("(__int128)p!=(__int128)(int64_t)lx_sx(lo,{w})")
+    } else {
+        "hi".to_owned()
+    };
     Ok(Lowered::Code(format!(
-        "{{ __uint128_t p=(__uint128_t)({product}); uint64_t lo=(uint64_t)p&lx_mask({w}),hi=(uint64_t)(p>>{w})&lx_mask({w}); r0=(r0&~lx_mask({w}))|lo; r2=(r2&~lx_mask({w}))|hi; uint64_t q=hi?(LX_CF|LX_OF):0; lx_flags(&F,LX_MUL,{w},0,q,lo,{}); }}",
+        "{{ __uint128_t p=(__uint128_t)({product}); uint64_t lo=(uint64_t)p&lx_mask({w}),hi=(uint64_t)(p>>{w})&lx_mask({w}); {} uint64_t q=({carry})?(LX_CF|LX_OF):0; lx_flags(&F,LX_MUL,{w},0,q,lo,{}); }}",
+        write_pair("lo", "hi", w),
         CF | OF
     )))
 }
 
+/// Writes a masked low and high result to the registers a one-operand multiplication or division
+/// uses: AL and AH for the byte forms, else rAX and rDX, whose 32-bit forms zero the upper half.
+fn write_pair(low: &str, high: &str, w: u32) -> String {
+    match w {
+        8 => format!("r0=(r0&~lx_mask(16))|{low}|({high}<<8);"),
+        32 | 64 => format!("r0={low}; r2={high};"),
+        _ => format!("r0=(r0&~lx_mask({w}))|{low}; r2=(r2&~lx_mask({w}))|{high};"),
+    }
+}
+
+/// The byte forms divide AX (quotient to AL, remainder to AH; rDX takes no part), the wider ones
+/// rDX:rAX. A zero divisor and a quotient that does not fit are the same divide error: it stops
+/// the run at the instruction, with the registers published as they were before it.
 pub fn divide(i: &Instruction) -> Result<Lowered, TranslateError> {
     let w = width(i, 0);
     let divisor = read(i, 0)?;
-    let signed = i.mnemonic() == Mnemonic::Idiv;
-    if w == 8 {
-        return Ok(Lowered::Code(divide_byte(&divisor, signed, i.ip())));
-    }
-    let operation = if signed {
+    let operation = if i.mnemonic() == Mnemonic::Idiv {
+        let dividend = if w == 8 {
+            "(__int128)(int64_t)lx_sx(r0,16)".to_owned()
+        } else {
+            format!("((__int128)(int64_t)lx_sx(r2,{w})<<{w})|(r0&lx_mask({w}))")
+        };
+        // A divisor of -1 is checked before dividing: -2^127 / -1 does not fit `__int128` either.
         format!(
-            "__int128 d=((__int128)(int64_t)lx_sx(r2,{w})<<{w})|(r0&lx_mask({w})); int64_t s=(int64_t)lx_sx(v,{w}); q=(uint64_t)(d/s); rem=(uint64_t)(d%s);"
+            "__int128 d={dividend}; int64_t s=(int64_t)lx_sx(v,{w}); fault=!s||(s==-1&&d<-(__int128)lx_mask({})); if(!fault){{__int128 t=d/s; q=(uint64_t)t; rem=(uint64_t)(d%s); fault=t!=(__int128)(int64_t)lx_sx(q,{w});}}",
+            w - 1
         )
     } else {
+        let dividend = if w == 8 {
+            "r0&lx_mask(16)".to_owned()
+        } else {
+            format!("((__uint128_t)(r2&lx_mask({w}))<<{w})|(r0&lx_mask({w}))")
+        };
+        // The quotient fits exactly when the dividend's high half is below the divisor, which
+        // also refuses a divisor of zero.
         format!(
-            "__uint128_t d=((__uint128_t)(r2&lx_mask({w}))<<{w})|(r0&lx_mask({w})); q=(uint64_t)(d/v); rem=(uint64_t)(d%v);"
+            "__uint128_t d={dividend}; fault=(uint64_t)(d>>{w})>=v; if(!fault){{q=(uint64_t)(d/v); rem=(uint64_t)(d%v);}}"
         )
     };
+    let ip = i.ip();
     Ok(Lowered::Code(format!(
-        "{{ uint64_t v={divisor}&lx_mask({w}),q=0,rem=0; if(!v){{lx_unsupported(c,0x{:x}ull,4);return;}} {operation} r0=(r0&~lx_mask({w}))|(q&lx_mask({w})); r2=(r2&~lx_mask({w}))|(rem&lx_mask({w})); }}",
-        i.ip()
+        "{{ uint64_t v={divisor}&lx_mask({w}),q=0,rem=0; int fault; {operation} if(fault){{{}lx_unsupported(c,0x{ip:x}ull,4);return;}} {} }}",
+        crate::emit_flow::sync_state(ip),
+        write_pair(
+            &format!("(q&lx_mask({w}))"),
+            &format!("(rem&lx_mask({w}))"),
+            w
+        )
     )))
-}
-
-/// The byte forms divide AX: the quotient goes to AL and the remainder to AH, and rDX takes no
-/// part (the wider forms divide rDX:rAX and leave the remainder in rDX). A quotient that does
-/// not fit AL is the same divide error as a zero divisor, so it stops the run the same way.
-fn divide_byte(divisor: &str, signed: bool, ip: u64) -> String {
-    let operation = if signed {
-        "int64_t d=(int64_t)lx_sx(r0,16),s=(int64_t)lx_sx(v,8),t=d/s; over=t>127||t<-128; \
-         q=(uint64_t)t; rem=(uint64_t)(d%s);"
-    } else {
-        "uint64_t d=r0&lx_mask(16); q=d/v; rem=d%v; over=q>lx_mask(8);"
-    };
-    format!(
-        "{{ uint64_t v={divisor}&lx_mask(8),q=0,rem=0; int over=0; \
-         if(!v){{lx_unsupported(c,0x{ip:x}ull,4);return;}} {operation} \
-         if(over){{lx_unsupported(c,0x{ip:x}ull,4);return;}} \
-         r0=(r0&~lx_mask(16))|(q&lx_mask(8))|((rem&lx_mask(8))<<8); }}"
-    )
 }
 
 pub fn bit(i: &Instruction) -> Result<Lowered, TranslateError> {

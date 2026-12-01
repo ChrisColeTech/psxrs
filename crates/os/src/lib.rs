@@ -67,6 +67,7 @@ mod startup_event_queues;
 mod startup_event_readers;
 mod startup_file_io;
 mod startup_file_list;
+mod startup_file_reach;
 mod startup_file_store;
 mod startup_file_tree;
 mod startup_file_write;

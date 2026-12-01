@@ -14,6 +14,8 @@ const PREAD: &str = "+r3rMFwItV4";
 const SEEK: &str = "oib76F-12fk";
 const FSTAT: &str = "kBwCPsYX-m4";
 const STAT: &str = "eV9wAD2riIA";
+const REACHABLE: &str = "uWyW3v98sU4";
+const NAME_TOO_LONG: u64 = 0x8002_003f;
 const NOT_FOUND: u64 = 0x8002_0002;
 const BAD_DESCRIPTOR: u64 = 0x8002_0009;
 const READ_ONLY: u64 = 0x8002_001e;
@@ -97,5 +99,33 @@ fn app0_refuses_writes_and_reports_missing_files() {
     assert_eq!(call(STAT, vec![PATH, STATS]), 0);
     let stat = get(&memory, STATS, 120);
     assert_eq!(u16::from_le_bytes([stat[8], stat[9]]), 0o040_777);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// `sceKernelCheckReachability` answers 0 for a file or a directory that is there, and the
+/// error for a path that is missing, empty, null or longer than 255 bytes.
+#[test]
+fn reachability_is_whether_the_path_exists() {
+    let root = app0("reach");
+    let registry = registry(root.clone());
+    let memory = fixture_memory(0x300);
+    let reach = |path: &[u8]| {
+        put(&memory, PATH, path);
+        query(&registry, "libkernel", REACHABLE, vec![PATH], &memory)
+    };
+    assert_eq!(reach(b"/app0/data.bin\0"), 0);
+    assert_eq!(reach(b"/app0/dir\0"), 0);
+    assert_eq!(reach(b"/app0/missing.bin\0"), NOT_FOUND);
+    assert_eq!(reach(b"\0"), NOT_FOUND);
+    let path_of = |length: usize| {
+        let mut path = b"/app0/".to_vec();
+        path.resize(length, b'a');
+        path.push(0);
+        path
+    };
+    assert_eq!(reach(&path_of(255)), NOT_FOUND);
+    assert_eq!(reach(&path_of(256)), NAME_TOO_LONG);
+    let null = query(&registry, "libkernel", REACHABLE, vec![0], &memory);
+    assert_eq!(null, INVALID);
     let _ = std::fs::remove_dir_all(root);
 }

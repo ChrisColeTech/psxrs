@@ -1,0 +1,82 @@
+W-X6: what Neptunia x SK (CUSA29604) waited for behind its black frames, lift backend
+date: 2026-12-01
+host: Core Ultra 9 285K, NVIDIA GeForce RTX 5090 (physical device 1), Windows 10, desktop unlocked
+branch: wave-render
+package: target\bringup-lift-neptunia-fixed, as built for x6-neptunia-first-flip-20261201.txt
+  (no relink: imports are answered by psxrs-build, not by the package)
+
+runs (Below Normal, ended by PID)
+  23  the last session's traced run, read again (run.err, 1,643,910 lines)
+  24  headless, psxrs-build lift-run, before the fix, no import trace: PSXRS_X5_CONTINUE,
+      PSXRS_X6_DRAW_SURVEY, PSXRS_X6_DRAW_LOG, PSXRS_LIFT_DYNAMIC_TRACE, PSXRS_LIFT_WHERE=15,
+      PSXRS_X6_FRAME_DUMP, PSXRS_X6_SUBMIT_DUMP; 07:22:41, found stopped at 07:28:38
+  25  window, psxrs-build play, with the fix: the same switches and PSXRS_X5_IMPORT_TRACE;
+      07:31:16 to 07:42:18. The one rerun. lift-image took up to 40 s to go after Stop-Process
+
+the title's state (generated C, chunk_00013.c, f_1400ae3e0)
+  the job of each frame is the title's update. It keeps a start-up state number at
+  this + 0x5ae8 and jumps on it (0x1400ae425, a table with 19 distinct targets). A case that
+  is done goes to 0x1400aeba2, one that is not goes to 0x1400aeba6 and is tried next frame
+  (for example 0x1400ae905 asks 0x1400cf930, which asks the loader object at 0x14101c2f0).
+  The state number itself was not read from memory; the case is known from the return
+  addresses of thread 3's samples
+it advances
+  run 24's samples of thread 3, in order: returns 0x1400ae8e6, 0x1400ae8fc (after these, idle
+    between frames), 0x1400ae929
+  run 23: thread 5 reads the title's files in 64 KiB reads while the black frames are shown
+    (1,098 sceKernelRead by the snapshot) and closes the last at line 1,225,770. The next
+    frame spans lines 1,225,719 to 1,642,917 (flip to flip): thread 3 makes 28,809
+    allocations (heap lock and unlock each) below 0x1400ae929. Then new files are opened by
+    thread 3 and by a new thread, 85
+
+why it then went no further: run 23's errors, all of them
+   1  Unimplemented  libkernel uWyW3v98sU4 = sceKernelCheckReachability, line 1,643,823,
+      thread 74, caller 0x140849e89, the call after sceKernelStat (0) of the same path
+  75  lifecycle-stop scePthreadCondWait: the waits released when the run was ended
+  The last session listed main's calls. This one is not main's.
+why nothing said so (read in build/src/lift/runner_transport_c.rs)
+  an import answered ERROR sets lifecycle_fault. Every thread then halts at its next import,
+  and the halt report is left out on purpose when that flag is set. lift-run prints the
+  fault only after main's DONE, and main is in a condition wait for thread 3's job
+run 24 stops the same way (not traced, so the import is not named there)
+  234 submits, the last at 07:25:24 after the long frame (the one before it in 07:24:4x).
+  Threads 3, 5, 72, 73, 77, 78, 83 and 84 are in the samples up to then and in none after;
+  main is in scePthreadCondWait (0x1406f5d6c from 0x1406f4fb9); no halt line; both processes
+  used no processor time over 3 s
+
+the fix: sceKernelCheckReachability (os/src/startup_file_reach.rs)
+  test os/tests/file_queries.rs reachability_is_whether_the_path_exists
+    before: "unknown import" ... "not registered", 2 passed, 1 failed
+    after: 3 passed
+
+run 25, with the fix
+  the call is answered 0 six times (lines 1,728,288 to 1,757,496); no import failed in the
+    run and no thread reported a halt
+  new title lines after it: "make audio track [app_bgm]" and eight more tracks
+  thread 3 goes on to the cases with returns 0x1400aea2d and 0x1400ae7f8, then to code whose
+    scanned stack names no case. 84 guest threads become 86 to 89
+  293 submits: 249 before the first call, 44 after it, the last at 07:36:51
+  the draws did not change: 2,053 (9 in submit 0, 7 in each other), every one a four-vertex
+    strip, and after the call the same four groups of target, depth and topology in the same
+    proportions. The bindings were not compared draw by draw
+  window, PrintWindow flag 2 from a second process, desktop unlocked, at 07:36:38 and
+    07:42:15: 1316 x 823, client area black. Both are byte-identical to
+    x6-neptunia-first-flip-window-20261201.png (SHA-256 FC80B1B1...D57057C54), so no new
+    picture is added
+
+the speed (run 25, imports a second between 15 s samples, traced)
+  usually 3,200 to 6,500. Dips: 688 and 1,003 at 75 and 90 s, 74 at 210 s, 664 and 95 at 240
+  and 255 s, each followed by a recovery. From 405 s to the end at 660 s: 1 to 168, except
+  951 in the last interval. Over 20 s at 07:41: 27 a second, 2 of them thread 3's;
+  psxrs-build used 0.02 of a core and lift-image 0.77
+  confounded: another worktree's build wrote files from 07:37 on (929 in that minute), and
+    the rate fell at 390 s = 07:37:46. At 07:43:32 the machine was 97% busy (24 cores).
+    Nothing separates the two causes for the crawl
+  the earlier dips have no such file writes in their minutes. That does not show the
+    machine was idle (a compiler writes at its end), so they are not explained either
+  not the runner's request slots: 256 (LX_PENDING), and at most 89 guest threads in a sample
+
+verdict
+  the cause of the stop behind the black frames is found and fixed. The title still draws
+  only black at the end of run 25. Whether it was still loading or waits for something else
+  is not established

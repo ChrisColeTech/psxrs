@@ -58,6 +58,9 @@ fn move_instruction(i: &Instruction, name: &str, vex: bool) -> Result<Lowered, T
             size,
         )?));
     }
+    if i.op_count() == 3 {
+        return scalar_merge(i, if name == "movss" { 4 } else { 8 });
+    }
     let destination = source(i, 0)?;
     let value = source(i, 1)?;
     let size = match name {
@@ -78,6 +81,18 @@ fn move_instruction(i: &Instruction, name: &str, vex: bool) -> Result<Lowered, T
         code += &format!("lx_vec_clear_from(c,{},{size});", destination.register);
     }
     Ok(Lowered::Code(code))
+}
+
+/// `vmovss`/`vmovsd` between registers: the scalar comes from the third operand, the rest of the
+/// low 128 bits from the second, and the upper half is zeroed. The scalar is read first because
+/// the destination may be either source.
+fn scalar_merge(i: &Instruction, size: u32) -> Result<Lowered, TranslateError> {
+    let d = vector_register(i.op0_register(), i.ip())?;
+    let rest = vector_register(i.op1_register(), i.ip())?;
+    let scalar = vector_register(i.op2_register(), i.ip())?;
+    Ok(Lowered::Code(format!(
+        "{{uint64_t v=lx_vec_u64(c,{scalar});lx_vec_move(c,{d},0,{rest},0,16,1);lx_vec_from_u64(c,{d},v,{size},1);}}"
+    )))
 }
 
 fn fp_operation(name: &str) -> Option<&'static str> {
