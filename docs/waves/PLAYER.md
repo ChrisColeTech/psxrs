@@ -539,6 +539,31 @@ it because of a check that was wrong.**
   asked for, which end no wait, with the destroy refused (this one passes on both).
 - **No title is known to have met this fault.**
 
+### G17: `a_wake_releases_the_count_it_names` could hang for ever
+
+**The test was wrong, and not our code.**
+
+- **Our wait cannot lose a wake.** It compares the word, joins the queue and falls asleep in
+  one hold of the sleepers' lock, and a wake takes the same lock. AnyPS5 does this with one lock
+  too (`WaitOnKeyLocked`), and rps5e uses the host's wait-on-address, which compares and sleeps
+  in one step. A thread that comes after the only wake, with the word unchanged, sleeps on in
+  all three.
+- **The test** gave three threads 100 ms to fall asleep, woke them once, and joined them without
+  a limit. One that came later slept for ever. **Made to happen:** with the old test's second
+  half in a scratch copy, and one of its threads 500 ms late, two ended and the third never
+  did (stopped at 30 s). The new test passes with the same delay.
+- **Now** each thread's arguments say when the wait reads the word for the first time. That is
+  under the sleepers' lock, so a wake after it finds the thread asleep. Each result comes
+  through a channel with a limit of 20 s, so a failure is reported and cannot hang. After the
+  wake, a stop ends the others' waits. A wait looks for its release first, so one that was
+  released too many would answer 0. It does this for 1, 2 and all of three, with and without
+  a timeout (the old test's timed half relied on 400 ms). The timeouts running out is still
+  tested by `an_equal_word_times_out`.
+- **It still finds the fault that it is for:** with a product (in the scratch copy) that wakes
+  everyone, it fails in 0.5 s with "only the stop ends it: Integer(0)".
+- **Under load:** 800 of 800 runs passed, 8 at a time at Below Normal, with other agents' builds
+  running. The old test was not run in that way.
+
 ### No test ends a process by its ID (asked for by the lead)
 
 `lift_child_end.rs` ended its guest with `taskkill /F /PID`, and by then that ID could have
