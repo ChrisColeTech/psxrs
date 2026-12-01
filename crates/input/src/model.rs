@@ -77,8 +77,42 @@ impl fmt::Display for Button {
     }
 }
 
+/// A pad's sticks (0 left or up, 128 at rest, 255 right or down) and triggers (0 released).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Axes {
+    pub left: (u8, u8),
+    pub right: (u8, u8),
+    pub l2: u8,
+    pub r2: u8,
+}
+
+impl Default for Axes {
+    fn default() -> Self {
+        Self {
+            left: (128, 128),
+            right: (128, 128),
+            l2: 0,
+            r2: 0,
+        }
+    }
+}
+
+/// What a title asks of the pads: the two motors (0 off, 255 full) and the light bar's colour
+/// (None: the pad's own).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Output {
+    pub large_motor: u8,
+    pub small_motor: u8,
+    pub light_bar: Option<[u8; 3]>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    /// A pad's sticks or triggers moved.
+    Axes {
+        device: String,
+        axes: Axes,
+    },
     Connected {
         device: String,
     },

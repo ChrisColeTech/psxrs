@@ -28,14 +28,14 @@ pub(super) fn execute(
     root: &Path,
     manifest: &Manifest,
     memory: super::MemorySizes,
-    graphics: &Arc<super::graphics::Graphics>,
+    devices: &super::families::Devices,
     continuing: bool,
 ) -> Result<Vec<ImportTrace>, String> {
     let (mut child, stdin, stdout) = image::spawn(root, continuing)?;
     let (channel, events) = Channel::new(stdin, stdout);
     let access = Arc::new(guest_access::Access::open(channel.clone(), &child));
-    let registry = super::registry(manifest, memory, graphics.clone(), access)
-        .map_err(|error| error.to_string())?;
+    let registry =
+        super::registry(manifest, memory, devices, access).map_err(|error| error.to_string())?;
     let hosts = host_imports(manifest);
     let fault = Arc::new(Mutex::new(None::<String>));
     let mut workers = Vec::new();

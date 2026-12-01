@@ -20,6 +20,11 @@ pub trait FileSource: Send {
 
     /// Fills `out` from byte `offset`; the count is short only at the file's end.
     fn read_at(&mut self, offset: u64, out: &mut [u8]) -> Result<usize, String>;
+
+    /// The file's write side; None for a file that was not opened for writing.
+    fn store(&mut self) -> Option<&mut dyn crate::mount_store::FileStore> {
+        None
+    }
 }
 
 /// A tree served under a guest mount point; paths are relative to it, `/`-separated, and
@@ -29,6 +34,11 @@ pub trait Mount: Send + Sync + std::fmt::Debug {
 
     /// Opens a file; `None` when the path names no file.
     fn open(&self, relative: &str) -> Result<Option<Box<dyn FileSource>>, String>;
+
+    /// The mount's write side; None for a read-only tree.
+    fn store(&self) -> Option<&dyn crate::mount_store::Store> {
+        None
+    }
 }
 
 /// A host folder as a mount.

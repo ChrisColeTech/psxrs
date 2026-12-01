@@ -32,6 +32,14 @@ pub trait FrontHost {
     fn run_state(&mut self) -> Option<String> {
         None
     }
+
+    /// A real pad's sticks or triggers moved.
+    fn axes_changed(&mut self, _device: &str, _axes: input::Axes) {}
+
+    /// The motors and light bar the run wants on the player's pads now. None: nothing asked.
+    fn pad_output(&mut self) -> Option<input::Output> {
+        None
+    }
 }
 
 /// A presented frame: `width` x `height` texels, four bytes each in B, G, R, A order.

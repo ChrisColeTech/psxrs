@@ -4,5 +4,5 @@ pub mod formats;
 pub mod model;
 pub mod services;
 
-pub use model::{Button, Event};
+pub use model::{Axes, Button, Event, Output};
 pub use services::Monitor;

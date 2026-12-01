@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex};
 
 use front::model::{FrontHost, Key, VideoFrame};
 
-use crate::cli::lift_run::{self, graphics, graphics::Graphics};
+use crate::cli::lift_run::{self, families::Devices, graphics, graphics::Graphics};
+use crate::cli::pad_route::PadRoute;
 use crate::constants::play;
 
 pub struct RunHost {
@@ -19,6 +20,8 @@ pub struct RunHost {
     log: PathBuf,
     /// The run's GPU, once the window exists.
     graphics: Option<Arc<Graphics>>,
+    /// The window's input onto the pad the game reads.
+    route: PadRoute,
 }
 
 impl RunHost {
@@ -29,6 +32,7 @@ impl RunHost {
             root: root.to_path_buf(),
             log: logs.join(play::RUN_LOG),
             graphics: None,
+            route: PadRoute::default(),
         }
     }
 
@@ -38,10 +42,14 @@ impl RunHost {
         let (state, root, log) = (Arc::clone(&self.state), self.root.clone(), self.log.clone());
         let graphics = graphics::create(Some(window));
         self.graphics = Some(Arc::clone(&graphics));
+        let devices = Devices {
+            graphics,
+            pad: self.route.pad(),
+        };
         let started = std::thread::Builder::new()
             .name("lift-run".to_owned())
             .spawn(move || {
-                let result = lift_run::execute(&root, true, &graphics);
+                let result = lift_run::execute(&root, true, &devices);
                 let line = match &result {
                     Ok(()) => String::new(),
                     Err(error) => format!("{}{error}\n", play::ERROR_PREFIX),
@@ -96,11 +104,23 @@ impl FrontHost for RunHost {
 
     fn key_down(&mut self, _key: Key) {}
 
-    fn button_changed(&mut self, _device: &str, _button: input::Button, _pressed: bool) {}
+    fn button_changed(&mut self, _device: &str, button: input::Button, pressed: bool) {
+        self.route.button(button, pressed);
+    }
 
-    fn touch_changed(&mut self, _x: u32, _y: u32, _pressed: bool) {}
+    fn touch_changed(&mut self, x: u32, y: u32, pressed: bool) {
+        self.route.touch(x, y, pressed);
+    }
 
     fn quit_requested(&mut self) {}
+
+    fn axes_changed(&mut self, _device: &str, axes: input::Axes) {
+        self.route.axes(axes);
+    }
+
+    fn pad_output(&mut self) -> Option<input::Output> {
+        Some(self.route.output())
+    }
 
     fn window_ready(&mut self, handle: isize) {
         self.launch(handle);

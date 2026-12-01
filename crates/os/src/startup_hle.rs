@@ -61,9 +61,6 @@ pub fn register_kernel(
     crate::startup_tls::register(registry)?;
     crate::startup_thread_exit::register(registry)?;
     crate::ult_threads::register(registry)?;
-    // Provisional (W-X6): a pad that is not connected. W-X8 delivers the real libScePad; the
-    // merge that brings it from main removes `pad_port.rs` and this line.
-    crate::pad_port::register(registry)?;
     registry.register(
         "libkernel",
         "3PtV6p3QNX4",
