@@ -11,6 +11,16 @@ const PAIRS: u32 = 20_000;
 /// Above every object that the fixture's memory hands out.
 const HANDLES: u64 = 0x4000_0000;
 
+/// Ends the busy threads as it goes, also when a check fails: the scope waits for them before it
+/// lets the failure out.
+struct Ends<'a>(&'a AtomicBool);
+
+impl Drop for Ends<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
 /// The mean microseconds of a lock and of an unlock, and the parked threads' returns.
 fn cost(parked: u64, busy: usize) -> (f64, f64, u64) {
     let fixture = Fixture::new();
@@ -34,6 +44,7 @@ fn cost(parked: u64, busy: usize) -> (f64, f64, u64) {
     fixture.asleep(parked);
     let (end, elsewhere) = (AtomicBool::new(false), (Mutex::new(0u64), Condvar::new()));
     let (took, returned) = std::thread::scope(|scope| {
+        let _ends = Ends(&end);
         for index in 0..busy {
             let (end, elsewhere) = (&end, &elsewhere);
             scope.spawn(move || {
@@ -62,9 +73,7 @@ fn cost(parked: u64, busy: usize) -> (f64, f64, u64) {
                 *time += start.elapsed();
             }
         }
-        let returned = fixture.woken() - before;
-        end.store(true, Ordering::SeqCst);
-        (took, returned)
+        (took, fixture.woken() - before)
     });
     fixture.1.stop();
     for (index, waiter) in waiting.iter().enumerate() {
