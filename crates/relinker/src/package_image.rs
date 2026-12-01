@@ -20,7 +20,13 @@ pub struct NativePackage {
     pub manifest: NativeManifest,
 }
 
+/// The native backend cannot load a module while the title runs, so it has no late modules.
 pub fn build(input: &RelinkInput) -> Result<NativePackage, RelinkError> {
+    if input.modules.iter().any(|module| module.late) {
+        let mut input = input.clone();
+        input.modules.retain(|module| !module.late);
+        return build_package(&input, true);
+    }
     build_package(input, true)
 }
 

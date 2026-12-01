@@ -117,6 +117,7 @@ mod tests {
         let module = ModuleInput {
             path: "module.prx".to_owned(),
             main: false,
+            late: false,
             bytes: Vec::new(),
             image: ElfImage {
                 file: "module.prx".to_owned(),

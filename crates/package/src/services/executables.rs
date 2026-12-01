@@ -1,30 +1,32 @@
 //! Console-neutral executable discovery over packages and recognized folder layouts.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::formats::overlay::merge;
-use crate::formats::selfelf;
+use crate::formats::{overlay as overlay_paths, selfelf};
 use crate::model::{Error, ExecutableFile, ExecutableSource, Layout, Reason, SourceKind};
-use crate::services::{Opened, overlay, probe};
+use crate::services::{Opened, module_search, overlay, probe};
 
 const EBOOT: &str = "eboot.bin";
 const MODULE_DIR: &str = "sce_module";
 
-/// Opens metadata and normalizes the main executable and bundled modules to plain ELF bytes.
+/// Opens metadata and normalizes the main executable and the title's modules to plain ELF bytes:
+/// the main executable, the modules in `sce_module`, then the late ones, each in path order.
 pub fn open(path: &Path) -> Result<ExecutableSource, Error> {
     let game = probe(path)?;
     let mut files = match game.source.kind {
         SourceKind::Folder => read_folder(path, game.layout)?,
         SourceKind::Pkg4 | SourceKind::Pkg5 => {
-            // A patch holds only the executables it replaces; the rest are its application's.
+            // A patch's file hides its application's at the same path, whatever either one is.
             let mut files = Vec::new();
+            let mut held = BTreeSet::new();
             for layer in overlay::layers(path)? {
-                files = merge(files, read_package(&layer)?, |file| &file.path);
+                files.extend(read_package(&layer, &mut held)?);
             }
             files
         }
     };
-    files.sort_by(|left, right| left.path.cmp(&right.path));
+    files.sort_by(|left, right| (left.late, &left.path).cmp(&(right.late, &right.path)));
     if let Some(at) = files.iter().position(|file| file.is_main) {
         files.swap(0, at);
     } else {
@@ -38,28 +40,27 @@ pub fn open(path: &Path) -> Result<ExecutableSource, Error> {
     Ok(ExecutableSource { game, files })
 }
 
-fn read_package(path: &Path) -> Result<Vec<ExecutableFile>, Error> {
+/// The package's executables at paths not in `held`, which then also holds all of its paths.
+fn read_package(path: &Path, held: &mut BTreeSet<String>) -> Result<Vec<ExecutableFile>, Error> {
     let opened = Opened::open(path)?;
-    let mut names: Vec<String> = opened
-        .file_paths()
-        .into_iter()
-        .filter(|name| name == EBOOT || is_module(name))
-        .collect();
-    names.sort();
-    names
-        .into_iter()
-        .map(|name| {
+    let mut files = Vec::new();
+    for name in overlay_paths::uncovered(held, opened.file_paths()) {
+        let late = name != EBOOT && !is_module(&name);
+        if !late || module_search::in_package(&opened, &name)? {
             let bytes = opened.read(&name)?;
-            executable(name, bytes)
-        })
-        .collect()
+            files.push(executable(name, late, bytes)?);
+        }
+    }
+    Ok(files)
 }
 
 fn read_folder(path: &Path, layout: Layout) -> Result<Vec<ExecutableFile>, Error> {
-    let root = match layout {
-        Layout::Plain => path.to_path_buf(),
-        Layout::Dumped => path.join("source"),
+    // A dump tool's `source` has the executables it could read, and `app0` the other files.
+    let roots = match layout {
+        Layout::Plain => vec![path.to_path_buf()],
+        Layout::Dumped => vec![path.join("source"), path.join("app0")],
     };
+    let root = &roots[0];
     let mut paths = vec![(EBOOT.to_string(), root.join(EBOOT))];
     let modules = root.join(MODULE_DIR);
     if modules.is_dir() {
@@ -73,17 +74,29 @@ fn read_folder(path: &Path, layout: Layout) -> Result<Vec<ExecutableFile>, Error
             }
         }
     }
-    paths.sort_by(|left, right| left.0.cmp(&right.0));
+    let mut held: BTreeSet<String> = paths.iter().map(|(name, _)| name.clone()).collect();
+    let started = held.clone();
+    for root in &roots {
+        // As in a package, a file in an earlier root hides a later root's at the same path.
+        let files = module_search::files_below(root, &|name| held.contains(name))?;
+        for (name, file) in files {
+            if !is_module(&name) && module_search::in_folder(&name, &file)? {
+                paths.push((name.clone(), file));
+            }
+            held.insert(name);
+        }
+    }
     paths
         .into_iter()
         .map(|(name, file)| {
             let bytes = std::fs::read(&file).map_err(|_| io_error(&file, &name))?;
-            executable(name, bytes)
+            let late = !started.contains(&name);
+            executable(name, late, bytes)
         })
         .collect()
 }
 
-fn executable(path: String, bytes: Vec<u8>) -> Result<ExecutableFile, Error> {
+fn executable(path: String, late: bool, bytes: Vec<u8>) -> Result<ExecutableFile, Error> {
     let is_main = path == EBOOT;
     let bytes = if selfelf::is_self(&bytes) {
         selfelf::unwrap(&path, &bytes)?
@@ -95,6 +108,7 @@ fn executable(path: String, bytes: Vec<u8>) -> Result<ExecutableFile, Error> {
     Ok(ExecutableFile {
         path,
         is_main,
+        late,
         bytes,
     })
 }

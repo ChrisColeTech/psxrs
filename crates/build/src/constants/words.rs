@@ -86,6 +86,7 @@ pub const LABEL_DIFF_LIBRARY: &str = "diff library:";
 pub const LABEL_MISSING_NID: &str = "missing nid:";
 pub const LABEL_FUNCTIONS: &str = "functions:";
 pub const LABEL_INSTRUCTIONS: &str = "instructions:";
+pub const LATE: &str = "the title loads this module while it runs, which is not supported yet";
 pub const LABEL_BYTES: &str = "decoded bytes:";
 pub const LABEL_UNKNOWN_BYTES: &str = "unknown executable bytes:";
 pub const LABEL_FS: &str = "fs memory operands:";

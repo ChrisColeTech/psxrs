@@ -4,6 +4,7 @@ pub mod kraken;
 pub mod limits;
 pub mod magic;
 pub mod memory;
+pub mod module;
 pub mod naps;
 pub mod pfs;
 pub mod pkg;

@@ -46,6 +46,7 @@ fn module(path: &str, main: bool, library: &str, imported: bool) -> ModuleInput 
     ModuleInput {
         path: path.to_owned(),
         main,
+        late: false,
         bytes: code.clone(),
         image: ElfImage {
             file: path.to_owned(),

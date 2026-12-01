@@ -16,6 +16,7 @@ mod schedule;
 mod toolchain;
 mod translate;
 mod unlifted;
+use crate::constants::words;
 pub use hash::file as hash_file;
 pub use model::{LiftError, Manifest, Options};
 use publish::{stage_runner, write_manifest};
@@ -30,6 +31,9 @@ pub fn build(source: &Path, outdir: &Path, options: Options) -> Result<Manifest,
     let timer = Instant::now();
     let program = loader::load_lift_program(source)?;
     let native_input = relinker::load(source).map_err(|error| LiftError(error.to_string()))?;
+    if let Some(module) = native_input.modules.iter().find(|module| module.late) {
+        return Err(LiftError(format!("{}: {}", module.path, words::LATE)));
+    }
     let native =
         relinker::build_lift(&native_input).map_err(|error| LiftError(error.to_string()))?;
     elapsed.insert("load".to_owned(), timer.elapsed().as_millis());
