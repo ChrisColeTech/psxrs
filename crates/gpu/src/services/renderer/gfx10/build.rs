@@ -166,6 +166,9 @@ pub(super) fn request(
 }
 
 #[cfg(test)]
+#[path = "tests/lanes.rs"]
+mod lanes;
+#[cfg(test)]
 #[path = "tests/range.rs"]
 mod range;
 #[cfg(test)]

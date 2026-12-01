@@ -18,6 +18,10 @@ use crate::formats::{rectangles, spirv};
 use crate::model::Error;
 use crate::services::renderer::request::StageRequest;
 
+/// `DB_SHADER_CONTROL` in the title's draw without colour whose program needs its translation
+/// to be asked: only the order of the depth test, early and then late (bits 4 and 5).
+const TITLE_CONTROL: u32 = 0x10;
+
 /// Compiles for the device. `preserves` says whether it can keep special floats. If it isn't
 /// said, every gfx10 module asks for that, and is invalid on a device that can't.
 fn compile(binary: &mut ShaderBinary, preserves: bool) -> Result<CompiledShader, Error> {
@@ -80,12 +84,30 @@ pub(super) fn vertex(
 
 /// Whether the translated pixel program exports colour and has no other effect. The
 /// translation follows which lanes are on. A program that turns on helper lanes (`s_wqm`) and
-/// then puts back the lanes it saved has no discard, and one that loses a lane has one.
+/// then puts back the lanes it saved has no discard, and one that loses a lane has one. A
+/// discard that may or may not happen is one, so a lane that depends on data is never kept.
+///
+/// **This also needs:**
+/// - the title's own `DB_SHADER_CONTROL`. So nothing in it asks for a kill, a coverage mask, a
+///   depth or stencil export or ordered access, and the order of the depth test is the only one
+///   that a title was seen to use. `programs::pixel` needs no depth export format either;
+/// - code whose lanes the translation may be asked about (`code::unfollowed`).
+///
+/// The rest is refused before any draw is made: alpha to coverage (`0x2dc`) and the sample
+/// counter's control (`0x001`), which aren't among the known registers, and the events that
+/// start or write a count, which the decoder doesn't have. The samples a draw passes don't
+/// depend on a program that does none of this, so leaving it out can't change a count.
+/// Helper lanes are never pixels that are drawn, and without the program there are none.
 fn only_exports_colour(
     reader: Reader<'_>,
     preserves: bool,
     memory: &dyn GuestAccess,
+    code: &[u8],
 ) -> Result<bool, Error> {
+    reader.equals(SHADER_CONTROL, TITLE_CONTROL, "what the pixel program does")?;
+    if let Some(what) = code::unfollowed(code)? {
+        return refuse(what);
+    }
     let program = compile(&mut programs::pixel(reader, memory)?, preserves)?;
     Ok(program.ir.block.iter().all(|operation| match operation {
         Operation::Export { target, .. } => matches!(target, ExportTarget::RenderTarget(_)),
@@ -115,11 +137,15 @@ pub(super) fn pixel(
         };
         let what =
             format!("a draw with no colour output whose pixel program could do something: {what}");
-        return match only_exports_colour(reader, preserves, memory) {
-            Ok(true) => Ok(None),
-            Ok(false) => refuse(format!("{what}, and its translation does too")),
-            Err(error) => refuse(format!("{what}, and it can't be translated: {error}")),
+        // Only a clear answer counts. Without a reason, it has another effect.
+        let why = match only_exports_colour(reader, preserves, memory, &bytes) {
+            Ok(true) => return Ok(None),
+            Ok(false) => String::new(),
+            Err(error) => format!(": {error}"),
         };
+        return refuse(format!(
+            "{what}, and its translation can't rule that out{why}"
+        ));
     }
     let mut binary = programs::pixel(reader, memory)?;
     let program = compile(&mut binary, preserves)?;
