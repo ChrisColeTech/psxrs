@@ -39,6 +39,15 @@ pub trait FrontHost {
         None
     }
 
+    /// What the window shows now. Asked every timer tick, so it must not wait for anything.
+    fn window_shows(&mut self) -> super::Shows {
+        super::Shows::default()
+    }
+
+    /// The panel as it was just painted, at the window's size, to be shown in place of the last
+    /// frame. Called on each paint while `window_shows` takes it; it must not wait for the device.
+    fn show_panel(&mut self, _panel: VideoFrame) {}
+
     /// A real pad's sticks or triggers moved.
     fn axes_changed(&mut self, _device: &str, _axes: input::Axes) {}
 
