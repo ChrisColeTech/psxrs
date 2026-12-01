@@ -2,9 +2,21 @@
 //! guest buffer to what a sink takes. Values are reference-matched: shadPS4
 //! `core/libraries/audio/audioout.{h,cpp}` and `audioout_error.h` (docs/waves/X8.md).
 
+pub(crate) mod silent;
 pub(crate) mod usage;
 
 use crate::RegistryError;
+
+/// Buffers that may wait in the device before a write blocks, and how many frames may when
+/// that is more. The device says that buffers are done a few at a time: with only two of the
+/// shortest (256 frames, 5.3 ms) waiting, it played for 40% of the time and was idle between.
+const QUEUE_DEPTH: usize = 2;
+const QUEUE_FRAMES: usize = 2048;
+
+/// How many buffers of `frames` may wait.
+pub(crate) fn depth(frames: usize) -> usize {
+    (QUEUE_FRAMES / frames.max(1)).max(QUEUE_DEPTH)
+}
 
 pub(crate) const INVALID_PORT: u64 = 0x8026_0003;
 pub(crate) const INVALID_POINTER: u64 = 0x8026_0004;

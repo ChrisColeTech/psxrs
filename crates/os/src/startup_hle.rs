@@ -23,8 +23,17 @@ pub fn register_kernel(
     registry: &mut Registry,
     direct_memory_size: u64,
 ) -> Result<KernelServices, RegistryError> {
-    crate::startup_libc::register(registry)?;
     let audio = crate::services::platform::audio_host();
+    register_kernel_with(registry, direct_memory_size, audio)
+}
+
+/// `register_kernel` with the host every audio port plays on, in place of the machine's device.
+pub fn register_kernel_with(
+    registry: &mut Registry,
+    direct_memory_size: u64,
+    audio: Arc<dyn crate::AudioHost>,
+) -> Result<KernelServices, RegistryError> {
+    crate::startup_libc::register(registry)?;
     crate::startup_audio_out::register_audio_out(registry, audio)?;
     let direct = crate::startup_memory::register(registry, direct_memory_size)?;
     crate::startup_online::register(registry)?;
