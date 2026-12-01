@@ -4,7 +4,7 @@ use ash::vk;
 
 use super::RenderDevice;
 use crate::model::Error;
-use crate::services::platform::resources::{HostBuffer, Image, layers};
+use crate::services::platform::resources::{HostBuffer, Image, four_byte_texels, layers};
 use crate::services::renderer::request::TargetSpec;
 
 pub(super) struct Target {
@@ -14,17 +14,31 @@ pub(super) struct Target {
     pub fresh: bool,
 }
 
+/// How many bytes a read-back of `extent` texels takes. Its readers expect four bytes a
+/// texel, so any other format is refused by name: its copy would go past the buffer's end.
+fn read_bytes(format: vk::Format, extent: vk::Extent2D) -> Result<u64, Error> {
+    if !four_byte_texels(format) {
+        let reason = format!("reading back a target of format {format:?}");
+        return Err(Error::Unsupported(reason));
+    }
+    Ok(u64::from(extent.width) * u64::from(extent.height) * 4)
+}
+
 impl RenderDevice {
     /// Whether a render target lives at this guest address.
     pub fn has_target(&self, address: u64) -> bool {
         self.targets.contains_key(&address)
     }
 
-    /// The colour target at this address, when something was rendered into it.
-    pub(in crate::services::platform) fn shown(&mut self, address: u64) -> Option<&mut Image> {
+    /// The colour target at this address, with its format, when something was rendered into
+    /// it.
+    pub(in crate::services::platform) fn shown(
+        &mut self,
+        address: u64,
+    ) -> Option<(vk::Format, &mut Image)> {
         let target = self.targets.get_mut(&address)?;
         let rendered = !target.fresh && target.image.aspect == vk::ImageAspectFlags::COLOR;
-        rendered.then_some(&mut target.image)
+        rendered.then_some((target.spec.format, &mut target.image))
     }
 
     /// The colour targets something has drawn into, in address order.
@@ -93,7 +107,7 @@ impl RenderDevice {
             width: width.min(target.spec.width),
             height: height.min(target.spec.height),
         };
-        let bytes = u64::from(extent.width) * u64::from(extent.height) * 4;
+        let bytes = read_bytes(target.spec.format, extent)?;
         let staging = HostBuffer::read_back(&self.context, bytes)?;
         let (device, image) = (self.context.device.clone(), &mut target.image);
         self.commands.run(None, None, |buffer| {
@@ -103,7 +117,7 @@ impl RenderDevice {
                 .image_subresource(layers(color))
                 .image_extent(extent.into())];
             // SAFETY: the image is in the transfer layout, the region is inside it, and the
-            // staging buffer holds width x height four-byte texels.
+            // staging buffer holds width x height texels of its format (`read_bytes`).
             unsafe {
                 device.cmd_copy_image_to_buffer(
                     buffer,
@@ -118,3 +132,7 @@ impl RenderDevice {
         Ok(Some(staging.bytes()[..bytes as usize].to_vec()))
     }
 }
+
+#[cfg(test)]
+#[path = "tests/targets.rs"]
+mod tests;

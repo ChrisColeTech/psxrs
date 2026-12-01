@@ -5,6 +5,15 @@
 //! To add state: give `DrawRequest` (or a type it holds) the field. Nothing compiles until
 //! `PipelineKey::new` or `key_parts` names it: put it in `PipelineKey`, as its exact bits. Then
 //! nothing compiles until `pipeline::create` names it, and the gate refuses it unused.
+//!
+//! Nothing stops these two, so look for them in review:
+//! - **A field that is named and left out on purpose** (`field: _`). Say why beside it.
+//! - **State that isn't in the request**, such as a constant in `create` or something read
+//!   from `Context`. A constant is the same for every pipeline. Of `Context`, making a
+//!   pipeline and its layouts reads only `device`, the device that makes them. It can't change
+//!   during a run: a `RenderDevice` is given its `Context` once, and nothing replaces it or
+//!   its device. **Read something else there only if it's fixed when the device is created.**
+//!   What can differ from draw to draw belongs in the request.
 
 use ash::vk;
 
