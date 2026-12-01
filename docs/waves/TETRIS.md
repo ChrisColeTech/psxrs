@@ -1,7 +1,7 @@
 # W-TETRIS - PS5 bring-up on Tetris Forever
 
 Wave agent doc (docs/04 sections 3-5). Branch `wave-bringup5`, worktree
-`D:\Projects\psxrs-bringup5`, base `a2f6276` (in sync with `main` `71ea603`).
+`D:\Projects\psxrs-bringup5`, base `71ea603` (the same commit as `main`).
 
 Source, read-only: `E:\Games\PS5\PS5JBPINAS-PPSA25646_TetrisForever-A0107-V0107` (folder;
 PPSA25646, 01.007.000). It is the PS5 test title in place of GTA VI (owner, 2026-12-01: "we
@@ -77,7 +77,7 @@ Left out (21; each fails by name if it is called):
 
 ## 2. Build
 
-Build 1 (tool at `a2f6276`, `--jobs 10`, Below Normal): **exit 1 after 12 s.** Load and
+Build 1 (tool at `71ea603`, `--jobs 10`, Below Normal): **exit 1 after 12 s.** Load and
 translate ran and no unit was compiled, so there is no compile time, unit count, output size or
 unlifted-target count yet. The title has 38,457 strong functions and 3,003,667 instructions (a
 twelfth of GTA VI's 34.6 M). Only two forms are refused, at 21 sites: `vpsubusb` (1, RIP

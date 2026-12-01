@@ -3,11 +3,11 @@ E: was present before and after every command. No game bytes below.
 
 1. psxrs-build bringup <folder> (exit 0, 1.8 s)
    executables 2, imports 751, unresolved library:nid pairs 475, unknown library ids 0
-   before (a2f6276):  covered 154, missing 321 (253 AGC, 68 others)
+   before (71ea603):  covered 154, missing 321 (253 AGC, 68 others)
    batch 1 (e0ce792): covered 198, missing 277 (253 AGC, 24 others)
    batch 2:           covered 201, missing 274 (253 AGC, 21 others)
 
-2. psxrs-build build <folder> --backend lift --outdir target\tetris-lift --jobs 10 (tool a2f6276)
+2. psxrs-build build <folder> --backend lift --outdir target\tetris-lift --jobs 10 (tool 71ea603)
    exit 1 after 12 s (load and translate; no unit compiled), source present before and after
    strong functions=38457 instructions=3003667; excluded weak functions=707 instructions=2425
    unsupported lift instructions: records=2 sites=21
