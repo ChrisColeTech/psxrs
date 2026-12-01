@@ -1,7 +1,12 @@
+mod draw;
+pub mod draw_state;
+mod registers;
 mod surface;
 
 use std::time::Duration;
 
+pub use draw::{Draw, Indices};
+pub use registers::Registers;
 pub use surface::{DisplayFormat, SurfaceShape, fit};
 
 #[derive(Debug)]
@@ -23,6 +28,12 @@ pub enum Error {
         offset: usize,
         reason: String,
     },
+    /// Guest memory could not be read or written.
+    Guest(String),
+    /// Something the GPU stack does not do yet, named.
+    Unsupported(String),
+    /// A failure inside a submitted command buffer, with the buffer named.
+    Submitted(String),
 }
 
 impl Error {
@@ -50,6 +61,9 @@ impl std::fmt::Display for Error {
             Self::Command { offset, reason } => {
                 write!(formatter, "PM4 packet at word {offset}: {reason}")
             }
+            Self::Guest(reason) => write!(formatter, "guest memory: {reason}"),
+            Self::Unsupported(what) => write!(formatter, "not supported yet: {what}"),
+            Self::Submitted(what) => formatter.write_str(what),
         }
     }
 }

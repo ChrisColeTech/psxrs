@@ -1,0 +1,28 @@
+//! The type-3 opcodes the executor acts on (the names of all of them are in
+//! `data/pm4_opcodes.tsv`).
+
+pub const NOP: u8 = 0x10;
+pub const CLEAR_STATE: u8 = 0x12;
+pub const INDEX_BUFFER_SIZE: u8 = 0x13;
+pub const INDEX_BASE: u8 = 0x26;
+pub const DRAW_INDEX_2: u8 = 0x27;
+pub const CONTEXT_CONTROL: u8 = 0x28;
+pub const INDEX_TYPE: u8 = 0x2a;
+pub const DRAW_INDEX_AUTO: u8 = 0x2d;
+pub const NUM_INSTANCES: u8 = 0x2f;
+pub const DRAW_INDEX_OFFSET_2: u8 = 0x35;
+pub const WRITE_DATA: u8 = 0x37;
+pub const WAIT_REGISTER_OR_MEMORY: u8 = 0x3c;
+pub const INDIRECT_BUFFER: u8 = 0x3f;
+pub const PFP_SYNC_ME: u8 = 0x42;
+pub const EVENT_WRITE: u8 = 0x46;
+pub const EVENT_WRITE_END_OF_PIPE: u8 = 0x47;
+pub const EVENT_WRITE_END_OF_SHADER: u8 = 0x48;
+pub const ACQUIRE_MEMORY: u8 = 0x58;
+pub const INCREMENT_DRAW_COUNTER: u8 = 0x85;
+pub const WAIT_ON_CONSTANT_COUNTER: u8 = 0x86;
+
+/// The GraphicsCore event an end-of-pipe interrupt raises.
+pub const END_OF_PIPE_EVENT: u64 = 0x40;
+/// How long a wait packet may stay unsatisfied before the run stops by name.
+pub const WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
