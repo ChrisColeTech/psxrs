@@ -1,5 +1,5 @@
 /* One input of one case: builds the state, runs both, compares. Bit 0 of the result is a
-   difference; bit 1 says only MXCSR's status flags differ, which are counted, not judged. */
+   difference; bit 1 says only MXCSR's status flags differ (`status.rs` judges those). */
 
 static int hex(char *why, size_t n, const char *what, int at, uint64_t lifted, uint64_t host) {
   snprintf(why, n, "%s%d lifted=%llx host=%llx rax=%llx rcx=%llx rbx=%llx mxcsr=%x", what, at,
@@ -56,8 +56,10 @@ static void prepare(const Case *k, int round) {
   if (k->rule == POPF) for (int i = 0; i < WINDOW; i += 8) {
     uint64_t v = (next() & FLAGS) | 2; memcpy(window + i, &v, 8);
   }
-  /* Rounding in all four modes, and the flush-to-zero setting games use. */
+  /* Rounding in all four modes, the flush-to-zero setting games use, either half of it alone,
+     and flags that are already set. */
   host_in.mxcsr = 0x1f80 | (round % 3 ? 0 : (uint32_t)(next() & 0x6000)) | (round % 5 == 4 ? 0x8040 : 0);
+  if (round % 5 == 2) host_in.mxcsr |= (uint32_t)(next() & 0x807f);
   if (k->rule == MXCSR) { uint32_t v = 0x1f80 | (next() & 0xe07f); memcpy(end - 4, &v, 4); }
   uint16_t control = round % 3 ? 0x37f : (uint16_t)(0x37f | (next() & 0xc00)), status = 4 << 11;
   uint32_t fx_mxcsr = 0x1f80;
@@ -146,5 +148,5 @@ static int run_round(const Case *k, int round, char *why, size_t n) {
   }
   if (k->rule == X87 && compare_x87(&c, why, n)) return 1;
   if ((c.mxcsr ^ host_out.mxcsr) & ~0x3fu) return hex(why, n, "mxcsr", 0, c.mxcsr, host_out.mxcsr);
-  return c.mxcsr != host_out.mxcsr ? 2 : 0;
+  return c.mxcsr != host_out.mxcsr ? 2 * hex(why, n, "mxcsr flags", 0, c.mxcsr, host_out.mxcsr) : 0;
 }

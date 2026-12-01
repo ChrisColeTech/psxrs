@@ -3,7 +3,9 @@
 //! the IR evaluator use the same world, and a texture read hashes its coordinates: a
 //! difference in one bit of a coordinate changes every later result.
 
-use shader::WordPath;
+use std::collections::BTreeMap;
+
+use shader::{FetchedBuffer, Input, WordPath};
 
 pub struct World {
     pub seed: u64,
@@ -14,11 +16,26 @@ pub struct World {
     pub position: [f32; 4],
     pub vertex: u32,
     pub instance: u32,
+    /// Dwords that are not made up, by address.
+    pub set: BTreeMap<u64, u32>,
+    /// The memory of each formatted load.
+    pub fetched: Vec<Fetched>,
 }
 
+/// A formatted load's binding: what it is for, how many bytes before the buffer it starts,
+/// and its length.
+pub struct Fetched {
+    pub buffer: FetchedBuffer,
+    pub before: u32,
+    pub bytes: u32,
+}
+
+/// From here on memory holds any bits, not only reasonable floats, in a world with formatted
+/// loads. Other worlds' programs count loops with words from any address.
+pub const ANY_BITS: u64 = 1 << 47;
 const ADDRESS_MASK: u64 = 0xffff_ffff_fffc;
 
-fn scramble(value: u64) -> u64 {
+pub fn scramble(value: u64) -> u64 {
     let mut mixed = value.wrapping_add(0x9e37_79b9_7f4a_7c15);
     mixed = (mixed ^ mixed >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     mixed = (mixed ^ mixed >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
@@ -46,6 +63,8 @@ impl World {
             position: [0.0; 4],
             vertex: 0,
             instance: 0,
+            set: BTreeMap::new(),
+            fetched: Vec::new(),
         };
         let count = user_data as u64;
         world.user_data = (0..count)
@@ -83,7 +102,36 @@ impl World {
     }
 
     pub fn memory(&self, address: u64) -> u32 {
-        self.float(4, address & ADDRESS_MASK).to_bits()
+        let address = address & ADDRESS_MASK;
+        match self.set.get(&address) {
+            Some(word) => *word,
+            None if address >= ANY_BITS && !self.fetched.is_empty() => self.hash(8, address) as u32,
+            None => self.float(4, address).to_bits(),
+        }
+    }
+
+    /// What the hardware loads at entry.
+    pub fn input(&self, input: Input) -> u32 {
+        match input {
+            Input::VertexId => self.vertex,
+            Input::InstanceId => self.instance,
+            Input::FragmentPosition(axis) => self.position[usize::from(axis)].to_bits(),
+            Input::Barycentric { component, .. } => self.weights[usize::from(component)].to_bits(),
+            Input::PrimitiveMask => 0,
+            Input::ThreadId(_) => panic!("a graphics program has no thread id"),
+        }
+    }
+
+    /// One dword of a formatted load's binding. Outside the binding is a fault here.
+    pub fn bound(&self, load: u32, dword: u32) -> u32 {
+        let fetched = &self.fetched[load as usize];
+        let offset = u64::from(dword) * 4;
+        assert!(
+            offset + 4 <= u64::from(fetched.bytes),
+            "load {load} reads dword {dword} of {} bytes",
+            fetched.bytes
+        );
+        self.memory(fetched.buffer.address() - u64::from(fetched.before) + offset)
     }
 
     /// The draw word at a path, `skip` dwords on: a user word, or a word behind pointers.
@@ -100,6 +148,13 @@ impl World {
             base = wide(self.memory(next), self.memory(next.wrapping_add(4)));
         }
         self.memory(base.wrapping_add(4 * u64::from(*last)))
+    }
+
+    /// What a scalar load at a register's offset reads: each part drops its low two bits.
+    pub fn behind(&self, pointer: &WordPath, bytes: u32, dword: u8) -> u32 {
+        let (low, high) = (self.at(pointer, 0), self.at(pointer, 1));
+        let base = (u64::from(high & 0xffff) << 32 | u64::from(low)) & !3;
+        self.memory(base + u64::from(bytes & !3) + 4 * u64::from(dword))
     }
 
     /// An attribute channel's value at the first vertex, and its change along each weight.

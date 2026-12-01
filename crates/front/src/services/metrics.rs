@@ -41,7 +41,9 @@ impl Metrics {
         let elapsed = (now - self.last_time).max(0.001);
         let cpu_percent = (cpu - self.last_cpu) / elapsed * 100.0;
         let row = format!(
-            "{now:.1},0,0.0,{cpu_percent:.1},{:.1},0,{},{},{},{},{},{},{},{},0,0",
+            "{now:.1},{},{:.1},{cpu_percent:.1},{:.1},0,{},{},{},{},{},{},{},{},0,0",
+            status.frames.load(Ordering::Acquire),
+            status.fps(),
             crate::services::platform::process::private_mb(),
             u8::from(!status.closing.load(Ordering::Acquire)),
             status.input_events.load(Ordering::Acquire),

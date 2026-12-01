@@ -38,6 +38,7 @@ pub fn run(
         error: None,
         help: false,
         last_metrics: 0.0,
+        title: super::title::Title::new(shown.title),
     };
     // SAFETY: class/title are NUL-terminated for the duration of registration and creation; state
     // remains live until the message loop receives WM_DESTROY.

@@ -5,7 +5,16 @@ static inline long double lx_round_value(Cpu*c,long double x,int truncate){if(tr
 /* A value about to be rounded to an integer; MXCSR's denormals-are-zero applies to it. */
 static inline float lx_source32(Cpu*c,const uint8_t*a){uint32_t q;memcpy(&q,a,4);return lx_bits_f32(lx_daz_bits32(c,q));}
 static inline double lx_source64(Cpu*c,const uint8_t*a){uint64_t q;memcpy(&q,a,8);return lx_bits_f64(lx_daz_bits64(c,q));}
+/* On x86 a conversion to an integer is the instruction itself: it sets MXCSR's flags. */
 static inline uint64_t lx_vec_to_int(Cpu*c,int sr,uint64_t sa,uint32_t ew,int truncate,uint32_t w){
+#if defined(LX_NATIVE_X86)
+  uint8_t s[16]={0};__m128 v;uint64_t r;lx_vec_get(c,sr,sa,ew,s);memcpy(&v,s,16);
+#define LX_TO_INT(OP) {if(w==32)__asm__ volatile(OP " %1,%k0":"=r"(r):"x"(v)); \
+    else __asm__ volatile(OP " %1,%q0":"=r"(r):"x"(v));return r;}
+  if(ew==4&&truncate)LX_TO_INT("cvttss2si") else if(ew==4)LX_TO_INT("cvtss2si")
+  else if(truncate)LX_TO_INT("cvttsd2si") else LX_TO_INT("cvtsd2si")
+#undef LX_TO_INT
+#endif
   uint8_t a[8];long double x;lx_vec_get(c,sr,sa,ew,a);if(ew==4)x=lx_source32(c,a);else x=lx_source64(c,a);x=lx_round_value(c,x,truncate);if(w==32){int32_t q=!isfinite(x)||x>INT32_MAX||x<INT32_MIN?INT32_MIN:(int32_t)x;
     return(uint32_t)q;}int64_t q=!isfinite(x)||x>(long double)INT64_MAX||x<(long double)INT64_MIN?INT64_MIN:(int64_t)x;
   return(uint64_t)q;}
@@ -30,6 +39,16 @@ static inline uint32_t lx_f16_f32(uint16_t h) {
 /* `mr` gives a scalar form's other lanes; a packed one zeroes the lanes it does not fill. */
 static inline void lx_vec_cvt(Cpu*c,int op,int d,int mr,int sr,uint64_t sa,uint32_t sn,uint32_t dn,
                               int truncate,int scalar,int zu){uint8_t a[32],z[32];lx_vec_get(c,sr,sa,sn,a);
+#if defined(LX_NATIVE_X86)
+  if(op==LX_F32_I32||op==LX_F64_I32){uint32_t part=op==LX_F32_I32?16:8;memset(z,0,32);
+    for(uint32_t h=0;h<sn;h+=16){__m128 v;memcpy(&v,a+h,16);
+      if(part==16&&truncate)__asm__ volatile("cvttps2dq %0,%0":"+x"(v));
+      else if(part==16)__asm__ volatile("cvtps2dq %0,%0":"+x"(v));
+      else if(truncate)__asm__ volatile("cvttpd2dq %0,%0":"+x"(v));
+      else __asm__ volatile("cvtpd2dq %0,%0":"+x"(v));
+      memcpy(z+h/16*part,&v,part);}
+    lx_vec_put(c,d,0,dn,z);if(zu)lx_vec_zero_upper(c,d);return;}
+#endif
   if(scalar)lx_vec_get(c,mr,0,dn,z);else memset(z,0,dn);uint32_t count;
   if(op==LX_I32_F64||op==LX_F32_F64)count=sn/4<dn/8?sn/4:dn/8;
   else if(op==LX_F64_I32||op==LX_F64_F32)count=sn/8<dn/4?sn/8:dn/4;

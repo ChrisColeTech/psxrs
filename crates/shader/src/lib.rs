@@ -11,15 +11,17 @@ pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{
     AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage, BinaryOp,
-    BufferControl, BufferResource, Carry, Class, ColorFormat, CompiledShader, Control, Domain,
-    DrawWord, EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchShader,
-    FlowRefusal, Generation, ImageControl, ImageResource, ImageShape, Input, Instruction,
-    Interpolation, LogicOp, Loop, Operand, Operation, Program, ResourcePlan, SampleLevel,
-    SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp,
-    Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, mnemonic,
+    BufferControl, BufferResource, BufferShape, Carry, ChannelSelect, Class, ColorFormat,
+    CompiledShader, Control, Domain, DrawWord, EmbeddedProgram, Error, ExportControl, ExportTarget,
+    FetchAttribute, FetchPlan, FetchShader, FetchedBuffer, FetchedResource, FetchedWord,
+    FlowRefusal, FormattedLoad, Generation, ImageControl, ImageResource, ImageShape, IndexSource,
+    Input, Instruction, Interpolation, LogicOp, Loop, Operand, Operation, Program, RangeCheck,
+    ReadDword, ResourcePlan, SampleLevel, SamplerResource, ShaderBinary, ShaderRegisters,
+    ShaderStage, ShapedImage, TernaryOp, UnaryOp, Value, ValueId, ValueKind, ValueType,
+    VertexInput, WordPath, mnemonic,
 };
 
-use constants::{ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
+use constants::{DWORD_BYTES, ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
 
 /// Decodes every instruction in `code`, including whatever follows `s_endpgm`.
 pub fn disassemble(generation: Generation, code: &[u8]) -> Result<Vec<Instruction>, Error> {
@@ -76,6 +78,18 @@ pub fn decode(binary: &ShaderBinary) -> Result<Program, Error> {
     validate_metadata(binary)?;
     let instructions = formats::decode_program(binary.generation, binary.stage, &binary.code)?;
     translate::translate(binary, &instructions)
+}
+
+/// What a draw must work out before `compile` can translate a gfx10 program's formatted
+/// loads. It needs only the number of user-data words, not their values or any shape.
+pub fn fetch_plan(binary: &ShaderBinary) -> Result<FetchPlan, Error> {
+    let mut planned = binary.clone();
+    // A shape never changes how a later V# is worked out, so any one does. There are fewer
+    // loads than dwords.
+    planned.registers.buffer_shapes = vec![BufferShape::PLANNING; binary.code.len() / DWORD_BYTES];
+    let program = decode(&planned)?;
+    verify(&program)?;
+    Ok(FetchPlan::new(program))
 }
 
 /// Checks a program's block shape, definition order and operand types.

@@ -37,6 +37,15 @@ static inline void lx_vec_approx(Cpu*c,int rsqrt,int d,int mr,int ar,uint64_t aa
     q=(q+0x400u)&0xfffff800u;memcpy(&r,&q,4);memcpy(z+i*4,&r,4);}lx_vec_put(c,d,0,n,z);
   if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_fp_compare_flags(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,uint32_t ew,int quiet){
+#if defined(LX_NATIVE_X86) /* the instruction itself, which also sets MXCSR's flags */
+  uint8_t l[16]={0},r[16]={0};__m128 v,w;int zf,pf,cf;lx_vec_get(c,ar,aa,ew,l);lx_vec_get(c,br,ba,ew,r);
+  memcpy(&v,l,16);memcpy(&w,r,16);
+#define LX_COMIS(OP) __asm__ volatile(OP " %4,%3":"=@ccz"(zf),"=@ccp"(pf),"=@ccc"(cf):"x"(v),"x"(w))
+  if(ew==4&&quiet)LX_COMIS("ucomiss");else if(ew==4)LX_COMIS("comiss");
+  else if(quiet)LX_COMIS("ucomisd");else LX_COMIS("comisd");
+#undef LX_COMIS
+  c->rflags=(c->rflags&~0x8d5ull)|(zf?0x40:0)|(pf?4:0)|(cf?1:0);return;
+#endif
   uint8_t a[8],b[8];double x,y;lx_vec_get(c,ar,aa,ew,a);lx_vec_get(c,br,ba,ew,b);
   if(ew==4){float p,q;memcpy(&p,a,4);memcpy(&q,b,4);x=p;y=q;}else{memcpy(&x,a,8);memcpy(&y,b,8);}
   int u=isnan(x)||isnan(y),sn=0;if(ew==4){uint32_t p,q;memcpy(&p,a,4);memcpy(&q,b,4);

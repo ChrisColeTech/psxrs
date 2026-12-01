@@ -25,15 +25,17 @@ impl Emitter<'_> {
             }
             ShaderStage::Vertex => {}
         }
-        if self.binary.generation == Generation::Gfx10 && self.binary.stage != ShaderStage::Compute
-        {
+        let (binary, earlier) = (self.binary, self.binary.generation == Generation::Gfx10);
+        let preserves = binary.registers.preserves_special_floats;
+        if binary.stage != ShaderStage::Compute && preserves.unwrap_or(earlier) {
             self.keep_special_floats(function);
         }
     }
 
     /// Without this a driver may compile as if no float were NaN, an infinity or -0.0, and
-    /// one did (docs/waves/RDNA.md, "What the GPU showed"). It needs the Vulkan 1.2 property
-    /// `shaderSignedZeroInfNanPreserveFloat32`. gfx7 and compute modules do not declare it.
+    /// one did, for gfx7 and gfx10 modules (docs/waves/RDNA.md, "What the GPU showed" and
+    /// "The gfx7 check"). It needs the Vulkan 1.2 property
+    /// `shaderSignedZeroInfNanPreserveFloat32`. Compute modules do not declare it.
     fn keep_special_floats(&mut self, function: Word) {
         let mode = ExecutionMode::SignedZeroInfNanPreserve;
         self.builder.extension(FLOAT_CONTROLS);

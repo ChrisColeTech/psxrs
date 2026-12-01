@@ -16,6 +16,7 @@ use super::context::Context;
 use super::resources::{Commands, HostBuffer, Image, layers};
 use crate::constants::PHYSICAL_DEVICE_INDEX;
 use crate::model::{DisplayFormat, Error, SurfaceShape};
+use crate::services::shown::Shown;
 use swapchain::Swapchain;
 
 struct Upload {
@@ -31,6 +32,8 @@ pub(crate) struct Presenter {
     upload: Option<Upload>,
     swapchain: Option<Swapchain>,
     context: Arc<Context>,
+    /// The frames that reached the window.
+    pub shown: Shown,
 }
 
 impl Presenter {
@@ -48,6 +51,7 @@ impl Presenter {
             upload: None,
             swapchain,
             context,
+            shown: Shown::default(),
         })
     }
 
@@ -91,8 +95,10 @@ impl Presenter {
 
     /// Shows the image in the window, when there is one.
     fn show(&mut self) -> Result<(), Error> {
-        if let (Some(swapchain), Some(upload)) = (self.swapchain.as_mut(), self.upload.as_mut()) {
-            swapchain.present(&mut self.commands, Some(&mut upload.image))?;
+        if let (Some(swapchain), Some(upload)) = (self.swapchain.as_mut(), self.upload.as_mut())
+            && swapchain.present(&mut self.commands, Some(&mut upload.image))?
+        {
+            self.shown.add();
         }
         Ok(())
     }

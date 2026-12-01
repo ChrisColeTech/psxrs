@@ -1,4 +1,4 @@
-use super::{FetchAttribute, WordPath};
+use super::{BufferShape, FetchAttribute, WordPath};
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
@@ -34,6 +34,17 @@ pub struct ShaderRegisters {
     /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. gfx7 translation
     /// does not use it.
     pub color_formats: u32,
+    /// Whether the device has Vulkan's `shaderSignedZeroInfNanPreserveFloat32`. A graphics
+    /// module then declares that mode, without which a driver may compile as if there were
+    /// no NaN, infinity or -0.0. A module that declares it is invalid on any other device.
+    /// `None` is what the modules did before this was an input: on for gfx10, off for gfx7.
+    pub preserves_special_floats: Option<bool>,
+    /// `PA_CL_VS_OUT_CNTL`, which says what a gfx10 vertex program's second position export
+    /// holds. The draw's own value replaces the program's when they differ.
+    pub position_control: u32,
+    /// How many layers the view of the draw's target has. A gfx10 vertex program that exports
+    /// a layer is refused without it.
+    pub target_layers: Option<u32>,
     /// Descriptor words the caller read from the tables user data points to: the location of
     /// the first word and the words from there.
     pub tables: Vec<(WordPath, Vec<u32>)>,
@@ -44,6 +55,9 @@ pub struct ShaderRegisters {
     pub assume_2d_images: bool,
     /// What the fetch shader a vertex program calls leaves in registers.
     pub fetch: Vec<FetchAttribute>,
+    /// The shape of each formatted load's V# (gfx10), in program order. `FetchPlan` works
+    /// them out for a draw. A load whose shape is missing is refused.
+    pub buffer_shapes: Vec<BufferShape>,
 }
 
 impl ShaderRegisters {
@@ -61,9 +75,13 @@ impl ShaderRegisters {
             wave_size: SLICE_WAVE_SIZE,
             ps_input_enable: 0,
             color_formats: 0,
+            preserves_special_floats: None,
+            position_control: 0,
+            target_layers: None,
             tables: Vec::new(),
             assume_2d_images: false,
             fetch: Vec::new(),
+            buffer_shapes: Vec::new(),
         }
     }
 

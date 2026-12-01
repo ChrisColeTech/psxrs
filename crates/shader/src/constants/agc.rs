@@ -93,6 +93,8 @@ pub const VERTEX_INPUTS_SHIFT: u32 = 16;
 pub const VERTEX_INPUTS_MASK: u32 = 3;
 pub const VERTEX_INPUTS_ALL: u32 = 3;
 
+/// `PA_CL_VS_OUT_CNTL`, in the context register space.
+pub const GEOMETRY_POSITION_CONTROL: u32 = 0x207;
 pub const PIXEL_INPUT_ENABLE: u32 = 0x1b3;
 pub const PIXEL_INPUT_ADDRESS: u32 = 0x1b4;
 pub const PIXEL_BARYCENTRIC_CONTROL: u32 = 0x1b8;

@@ -7,7 +7,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow, SetForegroundWi
 use crate::constants::control;
 use crate::model::control::Command;
 
-use super::message_loop::State;
+use super::{message_loop::State, title};
 
 pub fn tick(hwnd: HWND, state: &mut State<'_>) {
     while let Ok(event) = state.session.input.try_recv() {
@@ -46,6 +46,7 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
         let reply = command(hwnd, state, request.command);
         let _ = request.reply.send(reply);
     }
+    title::tick(hwnd, state);
     let seconds = state.session.status.seconds();
     if seconds - state.last_metrics >= 1.0 {
         state.session.metrics.tick(&state.session.status);

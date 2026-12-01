@@ -42,6 +42,16 @@ const BODIES: &[(&str, &[u8])] = &[
     ),
     // fld1; fstp st0
     ("x87", &[0xd9, 0xe8, 0xdd, 0xd8]),
+    // addps xmm0,xmm1; then roundps xmm2,xmm0,1, or fld1; fadd st0,st0; fstp st0. These come
+    // last, so nothing raises again the MXCSR flags that they must keep.
+    (
+        "round",
+        &[0x0f, 0x58, 0xc1, 0x66, 0x0f, 0x3a, 8, 0xd0, 1],
+    ),
+    (
+        "float and x87",
+        &[0x0f, 0x58, 0xc1, 0xd9, 0xe8, 0xd8, 0xc0, 0xdd, 0xd8],
+    ),
 ];
 
 const KINDS: [&str; 9] = [

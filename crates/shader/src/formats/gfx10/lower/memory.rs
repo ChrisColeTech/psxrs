@@ -1,4 +1,4 @@
-use super::{no_rule, record, refuse};
+use super::{no_rule, own_record, record, refuse};
 use crate::constants::gfx10::FIELD_BUFFER_FLAGS;
 use crate::constants::gfx10_opcodes::{mubuf as own_mubuf, smem};
 use crate::constants::opcodes::{mubuf, smrd};
@@ -91,6 +91,31 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
                 index_enable: control.index_enable,
                 globally_coherent: control.globally_coherent,
                 system_coherent: control.system_coherent,
+                ..BufferControl::default()
+            });
+            Ok(lowered)
+        }
+        // The translator reads the format from the V# the draw works out.
+        (
+            Encoding::Mubuf,
+            own_mubuf::BUFFER_LOAD_FORMAT_X
+            | own_mubuf::BUFFER_LOAD_FORMAT_XY
+            | own_mubuf::BUFFER_LOAD_FORMAT_XYZ
+            | own_mubuf::BUFFER_LOAD_FORMAT_XYZW,
+            gfx10::Control::Buffer(control),
+        ) => {
+            if !control.index_enable || control.offset_enable {
+                let reason = "only the form with an index and no offset register has a rule";
+                return Err(refuse(instruction, FIELD_BUFFER_FLAGS, reason));
+            }
+            if control.globally_coherent || control.device_coherent || control.system_coherent {
+                let reason = "glc, dlc and slc have no rule";
+                return Err(refuse(instruction, FIELD_BUFFER_FLAGS, reason));
+            }
+            let mut lowered = own_record(instruction)?;
+            lowered.control = Control::Buffer(BufferControl {
+                offset: control.offset,
+                index_enable: true,
                 ..BufferControl::default()
             });
             Ok(lowered)

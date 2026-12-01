@@ -1,4 +1,4 @@
-use super::{Error, ValueId, ValueKind, ValueType};
+use super::{Error, FormattedLoad, ValueId, ValueKind, ValueType};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Value {
@@ -12,6 +12,8 @@ pub enum ExportTarget {
     /// The pixel's depth, in channel x.
     Depth,
     Position(u8),
+    /// The layer of the target to draw to, an integer in channel x.
+    Layer,
     Parameter(u8),
 }
 
@@ -85,6 +87,8 @@ pub struct Program {
     pub block: Vec<Operation>,
     /// The loops, each a range of `values` and of `block`; they nest or are disjoint.
     pub loops: Vec<Loop>,
+    /// The formatted loads, in program order.
+    pub formatted: Vec<FormattedLoad>,
 }
 
 impl Program {

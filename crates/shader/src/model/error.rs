@@ -21,6 +21,13 @@ pub enum Error {
         base: u8,
         available: usize,
     },
+    /// Nothing is mapped at an address the draw's scalar loads read.
+    UnmappedAddress(u64),
+    /// A formatted load can read further than a module can count.
+    FetchReach {
+        address: u64,
+        bytes: u64,
+    },
     Spirv(String),
 }
 
@@ -74,6 +81,16 @@ impl std::fmt::Display for Error {
                 formatter,
                 "shader resource at user SGPR s{base}: descriptor needs more than the {available} \
                  words available"
+            ),
+            Self::UnmappedAddress(address) => {
+                write!(
+                    formatter,
+                    "a scalar load reads unmapped memory at 0x{address:x}"
+                )
+            }
+            Self::FetchReach { address, bytes } => write!(
+                formatter,
+                "a formatted load from 0x{address:x} can reach 0x{bytes:x} bytes"
             ),
             Self::Spirv(reason) => write!(formatter, "SPIR-V backend: {reason}"),
         }

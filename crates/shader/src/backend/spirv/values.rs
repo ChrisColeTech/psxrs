@@ -113,8 +113,14 @@ impl Emitter<'_> {
                     self.quad_difference(index, *value, *vertical)?;
                 }
                 ValueKind::QuadLane { .. } => return Err(Error::Spirv(QUAD_LANE_UNUSED.into())),
+                ValueKind::FetchedWord { load, word } => {
+                    self.ids[index] = Some(self.fetched_word(*load, *word)?);
+                }
                 // Resources were declared as variables before the function.
-                ValueKind::Buffer { .. } | ValueKind::Image { .. } | ValueKind::Sampler { .. } => {}
+                ValueKind::Buffer { .. }
+                | ValueKind::FetchedBuffer { .. }
+                | ValueKind::Image { .. }
+                | ValueKind::Sampler { .. } => {}
                 // A loop variable was loaded at the top of its loop's body.
                 ValueKind::Carried => {}
                 other => {

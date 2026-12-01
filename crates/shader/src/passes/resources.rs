@@ -3,8 +3,8 @@ use crate::constants::{
     SAMPLER_DESCRIPTOR_DWORDS, STORAGE_DESCRIPTOR_SET,
 };
 use crate::model::{
-    BufferResource, DrawWord, Error, ImageResource, Program, ResourcePlan, SamplerResource,
-    ShaderRegisters, ValueId, ValueKind, VertexInput, WordPath,
+    BufferResource, DrawWord, Error, FetchedResource, FetchedWord, ImageResource, Program,
+    ResourcePlan, SamplerResource, ShaderRegisters, ValueId, ValueKind, VertexInput, WordPath,
 };
 
 pub(crate) struct Discovery {
@@ -55,6 +55,13 @@ pub(crate) fn discover(
             ValueKind::UserData(register) => words.push(WordPath::user_data(*register)),
             ValueKind::TableWord(location) => words.push(location.clone()),
             ValueKind::VertexInput { attribute, .. } => sources.push(*attribute),
+            ValueKind::FetchedBuffer { load } => plan.fetched.push(FetchedResource {
+                value: id,
+                load: *load,
+                descriptor_set,
+                binding,
+                first_word: 0,
+            }),
             ValueKind::Buffer {
                 descriptor: location,
             } => plan.buffers.push(BufferResource {
@@ -104,12 +111,16 @@ pub(crate) fn discover(
         .iter_mut()
         .map(|resource| &mut resource.binding)
         .chain(plan.images.iter_mut().map(|resource| &mut resource.binding))
-        .chain(plan.samplers.iter_mut().map(|r| &mut r.binding));
+        .chain(plan.samplers.iter_mut().map(|r| &mut r.binding))
+        .chain(plan.fetched.iter_mut().map(|r| &mut r.binding));
     number(bindings.enumerate())?;
     words.sort();
     words.dedup();
-    if !words.is_empty() {
-        let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
+    let first_words = (words.len()..).step_by(FetchedWord::COUNT);
+    number(first_words.zip(plan.fetched.iter_mut().map(|r| &mut r.first_word)))?;
+    if !words.is_empty() || !plan.fetched.is_empty() {
+        let next =
+            plan.buffers.len() + plan.images.len() + plan.samplers.len() + plan.fetched.len();
         let mut binding = 0;
         number(std::iter::once((next, &mut binding)))?;
         plan.words_binding = Some(binding);

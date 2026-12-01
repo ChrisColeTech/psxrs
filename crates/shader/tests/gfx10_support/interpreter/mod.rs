@@ -3,10 +3,12 @@
 //! registers, a vertex program's primitive prologue is run, and 16-bit exports stay packed.
 
 mod float;
+mod formatted;
 mod scalar;
 mod vector;
 
 pub use float::{flushed, half_to_float, half_toward_zero, normalized, unary};
+pub use formatted::layout;
 
 use std::collections::BTreeSet;
 
@@ -180,6 +182,10 @@ impl<'a> Machine<'a> {
                 "s_endpgm" => return,
                 "s_nop" | "s_waitcnt" | "s_inst_prefetch" | "s_sendmsg" => {}
                 "exp" => self.export(instruction),
+                "buffer_load_format_x" => self.formatted_load(instruction, 1),
+                "buffer_load_format_xy" => self.formatted_load(instruction, 2),
+                "buffer_load_format_xyz" => self.formatted_load(instruction, 3),
+                "buffer_load_format_xyzw" => self.formatted_load(instruction, 4),
                 _ if name.starts_with("s_branch") || name.starts_with("s_cbranch") => {
                     let taken = match name {
                         "s_branch" => true,

@@ -101,18 +101,35 @@ impl Translator<'_> {
         Ok((self.resource(ValueType::Buffer, kind)?, descriptor))
     }
 
-    /// `s_load_dword*`: words behind the pointer in an SGPR pair, at a constant dword offset.
+    /// `s_load_dword*`: words behind the pointer in an SGPR pair, at a constant dword offset,
+    /// or on gfx10 also at an offset in bytes from a register.
     fn table_load(&mut self, instruction: &Instruction, count: u8) -> Result<(), Error> {
         let pointer = self.descriptor(instruction, instruction.sources[0], POINTER_DWORDS)?;
-        let (Operand::Constant(first), Operand::Sgpr(destination)) =
-            (instruction.sources[1], instruction.destination)
-        else {
-            let reason = "a table load with a register offset is not translated";
+        let (offset, generation) = (instruction.sources[1], self.binary.generation);
+        let bytes = match (offset, generation) {
+            (Operand::Constant(_), _) => None,
+            (register, Generation::Gfx10) => Some(self.read(instruction, register)?),
+            _ => {
+                let reason = "a table load with a register offset is not translated";
+                return Err(self.error(instruction, FIELD_OPERAND, reason));
+            }
+        };
+        let Operand::Sgpr(destination) = instruction.destination else {
+            let reason = "a table load into something other than SGPRs is not translated";
             return Err(self.error(instruction, FIELD_OPERAND, reason));
         };
         for index in 0..count {
-            let location = pointer.behind(first + u32::from(index));
-            let value = self.draw_value(location)?;
+            let value = match (bytes, offset) {
+                (None, Operand::Constant(first)) => {
+                    self.draw_value(pointer.behind(first + u32::from(index)))?
+                }
+                (Some(bytes), _) => self.word(ValueKind::PointerWord {
+                    pointer: pointer.clone(),
+                    bytes,
+                    dword: index,
+                })?,
+                _ => return Err(self.untranslated(instruction)),
+            };
             let register = Operand::Sgpr(destination.saturating_add(index));
             self.write(instruction, register, value)?;
         }

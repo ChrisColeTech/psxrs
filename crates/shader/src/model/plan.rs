@@ -43,13 +43,27 @@ pub struct DrawWord {
     pub index: u32,
 }
 
+/// A formatted load's memory. The draw binds the bytes its `FetchedBuffer` reaches, and
+/// stores its words in the word block from `first_word` on.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FetchedResource {
+    pub value: ValueId,
+    /// The load's place in `FetchPlan::evaluate`'s list.
+    pub load: u32,
+    pub descriptor_set: u32,
+    pub binding: u32,
+    pub first_word: u32,
+}
+
 /// Bindings are assigned in one descriptor set: buffers, then images, then samplers, each
-/// group ordered by location, then the block of draw words when the program reads any.
+/// group ordered by location, then formatted loads in program order, then the word block
+/// when there are any words: the draw words, then each formatted load's.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ResourcePlan {
     pub buffers: Vec<BufferResource>,
     pub images: Vec<ImageResource>,
     pub samplers: Vec<SamplerResource>,
+    pub fetched: Vec<FetchedResource>,
     pub words: Vec<DrawWord>,
     pub words_binding: Option<u32>,
     /// The vertex input locations the compiled module declares.

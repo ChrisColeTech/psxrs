@@ -6,6 +6,8 @@ use crate::model::{
     ColorFormat, Error, ExportTarget, Generation, Interpolation, Operation, ShaderStage, ValueKind,
 };
 
+const LAYER_EXTENSION: &str = "SPV_EXT_shader_viewport_index_layer";
+
 impl Emitter<'_> {
     fn variable(&mut self, class: StorageClass, pointee: Word) -> Word {
         let pointer = self.builder.type_pointer(None, class, pointee);
@@ -105,6 +107,13 @@ impl Emitter<'_> {
             }
             (ShaderStage::Vertex, ExportTarget::Position(0)) => {
                 self.built_in(StorageClass::Output, self.types.vec4, BuiltIn::Position)
+            }
+            // Vulkan's `shaderOutputLayer`, by its name in SPIR-V before 1.5.
+            (ShaderStage::Vertex, ExportTarget::Layer) => {
+                self.builder.extension(LAYER_EXTENSION);
+                self.builder
+                    .capability(Capability::ShaderViewportIndexLayerEXT);
+                self.built_in(StorageClass::Output, self.types.word, BuiltIn::Layer)
             }
             _ => {
                 return Err(Error::Spirv(format!(

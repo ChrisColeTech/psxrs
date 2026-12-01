@@ -8,9 +8,8 @@ use super::phases::{Phase, timed};
 use super::renderer::DeviceRenderer;
 use std::sync::atomic::Ordering;
 
-use crate::constants::opcodes::NOP;
 use crate::constants::{DRAW_SURVEY_ENV, FRAME_DUMP_LIMIT};
-use crate::formats::pm4::{self, Packet};
+use crate::formats::pm4;
 use crate::model::{Draw, Error, Registers, draw_state};
 
 /// The device renderer, with what the draw used added to a refusal.
@@ -47,19 +46,18 @@ fn read(buffer: &CommandBuffer, memory: &dyn GuestAccess) -> Result<Vec<u32>, Er
     pm4::words(&bytes)
 }
 
-/// A constant command buffer that holds anything but fillers is not executed yet.
-fn check_constants(words: &[u32]) -> Result<(), Error> {
-    for packet in pm4::packets(words) {
-        let (offset, packet) = packet?;
-        if let Packet::Operation { opcode, .. } = packet
-            && opcode != NOP
-        {
-            let name = pm4::opcode_name(opcode).unwrap_or("an unknown operation");
-            let reason = format!("{name} ({opcode:#04x}) in a constant command buffer");
-            return Err(Error::command(offset, reason));
-        }
+/// A constant command buffer's words; none for one that is not there.
+fn read_constants(buffer: &CommandBuffer, memory: &dyn GuestAccess) -> Result<Vec<u32>, Error> {
+    let address = buffer.address;
+    if !address.is_multiple_of(4) {
+        let reason = format!("the constant command buffer's address {address:#x} is unaligned");
+        return Err(Error::Submitted(reason));
     }
-    Ok(())
+    match buffer.bytes {
+        0 => Ok(Vec::new()),
+        _ => read(buffer, memory)
+            .map_err(|error| Error::Submitted(format!("constant buffer at {address:#x}: {error}"))),
+    }
 }
 
 impl Host {
@@ -78,11 +76,16 @@ impl Host {
                     "draw command buffer {index} at {address:#x}: {error}"
                 ))
             };
-            check_constants(&read(constant, memory)?).map_err(named)?;
+            let constants = read_constants(constant, memory).map_err(named)?;
             let words = read(draw, memory)?;
-            executor
-                .run(&words, memory, &mut Describing(&mut renderer))
-                .map_err(named)?;
+            let pair = (constant.address, constants);
+            let ran = executor.run_pair(&words, pair, memory, &mut Describing(&mut renderer));
+            if ran.is_err() {
+                for line in executor.take_remaining(memory) {
+                    eprintln!("not run: {line}");
+                }
+            }
+            ran.map_err(named)?;
         }
         let submit = self.submits.fetch_add(1, Ordering::Relaxed);
         if let Some(folder) = &self.frame_dump
