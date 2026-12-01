@@ -1,4 +1,4 @@
-//! The synthetic guest's memory: one run of bytes from `BASE`, read-only for the GPU.
+//! The synthetic guest's memory: one run of bytes from `BASE`.
 
 use std::sync::Mutex;
 
@@ -43,7 +43,13 @@ impl GuestAccess for Memory {
         Ok(())
     }
 
-    fn write(&self, _: u64, _: &[u8]) -> Result<(), RegistryError> {
-        Err(RegistryError::new("test memory", "write", "read-only"))
+    fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
+        let mut memory = self.0.lock().expect("memory");
+        let start = address.wrapping_sub(BASE) as usize;
+        memory
+            .get_mut(start..start.saturating_add(bytes.len()))
+            .ok_or_else(|| RegistryError::new("test memory", "write", format!("{address:#x}")))?
+            .copy_from_slice(bytes);
+        Ok(())
     }
 }

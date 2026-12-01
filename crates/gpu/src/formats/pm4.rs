@@ -6,8 +6,10 @@
 //! The four register-set operations carry a register offset and values; each kind of register
 //! has its own base: config 0x2000, shader 0x2C00, context 0xA000, user config 0xC000.
 //! reference-matched: shadPS4Plus `video_core/amdgpu/pm4_cmds.h:27-62` (header fields),
-//! `pm4_opcodes.h` (the opcode numbers in `data/pm4_opcodes.tsv`); the register bases are the
-//! AMD driver's `PACKET3_SET_*_REG_START` values (`sid.h`), in words.
+//! `pm4_opcodes.h` (the opcode numbers in `data/pm4_opcodes.tsv`; 0x82, 0x87, 0x89 and 0x8a
+//! are Southern Islands', from Linux's `sid.h`, and not in Sea Islands' `cikd.h`: they are
+//! there to be named, not run); the register bases are the AMD driver's
+//! `PACKET3_SET_*_REG_START` values (`sid.h`), in words.
 
 use crate::model::Error;
 
@@ -33,6 +35,17 @@ pub enum Packet<'a> {
         compute: bool,
         body: &'a [u32],
     },
+}
+
+impl Packet<'_> {
+    /// How many words the packet takes, its header included.
+    pub fn size(&self) -> usize {
+        1 + match self {
+            Self::Registers { values, .. } => values.len(),
+            Self::Filler => 0,
+            Self::Operation { body, .. } => body.len(),
+        }
+    }
 }
 
 /// The packets of a command buffer in order, each with the word offset of its header. The
@@ -107,6 +120,28 @@ pub fn opcode_name(opcode: u8) -> Option<&'static str> {
         let (number, name) = row.split_once('\t')?;
         (number.parse() == Ok(opcode)).then_some(name)
     })
+}
+
+/// What a packet is, for a message: its name and number, and the header bits that are set.
+pub fn describe(packet: &Packet<'_>) -> String {
+    match packet {
+        Packet::Registers { register, values } => {
+            let count = values.len();
+            format!("a type 0 packet ({count} registers from {register:#x})")
+        }
+        Packet::Filler => "a filler".to_owned(),
+        Packet::Operation {
+            opcode,
+            predicated,
+            compute,
+            ..
+        } => {
+            let name = opcode_name(*opcode).unwrap_or("an unknown operation");
+            let predicated = if *predicated { ", predicated" } else { "" };
+            let compute = if *compute { ", compute" } else { "" };
+            format!("{name} ({opcode:#04x}{predicated}{compute})")
+        }
+    }
 }
 
 /// For a register-set operation: the first register it writes (base plus the body's offset

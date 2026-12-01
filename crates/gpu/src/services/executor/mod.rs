@@ -5,8 +5,12 @@
 //! reference-matched: shadPS4Plus `video_core/amdgpu/liverpool.cpp:230-800` (what each packet
 //! does), `pm4_cmds.h` (the packet layouts cited beside each handler).
 
+mod constant_engine;
+mod constant_packets;
 mod draws;
 mod memory;
+mod pair;
+mod remaining;
 mod transfers;
 
 use os::{GraphicsEvent, GuestAccess};
@@ -14,6 +18,7 @@ use os::{GraphicsEvent, GuestAccess};
 use crate::constants::opcodes::*;
 use crate::formats::pm4::{self, Packet};
 use crate::model::{Draw, Error, Registers};
+use constant_engine::{ConstantEngine, Frame};
 
 /// What turns a draw into pixels.
 pub trait Renderer {
@@ -36,6 +41,12 @@ pub struct Executor {
     instances: u32,
     /// The interrupts raised since they were last taken.
     events: Vec<GraphicsEvent>,
+    /// The constant RAM and the two counters; they outlive submits, frames and flips.
+    constants: ConstantEngine,
+    /// What the last run left when it stopped: the draw stream's buffers, innermost first
+    /// (depth, words, first word not run), and the constant stream's, outermost first.
+    stopped: Vec<(u32, Vec<u32>, usize)>,
+    left: Vec<Frame>,
 }
 
 impl Executor {
@@ -46,6 +57,9 @@ impl Executor {
             index_base: 0,
             instances: 1,
             events: Vec::new(),
+            constants: ConstantEngine::new(),
+            stopped: Vec::new(),
+            left: Vec::new(),
         })
     }
 
@@ -58,13 +72,16 @@ impl Executor {
         std::mem::take(&mut self.events)
     }
 
-    /// Executes a command buffer's packets.
+    /// Executes a command buffer's packets. It has no constant buffer, so waits for one are
+    /// already satisfied and the counters stay as they are.
     pub fn run(
         &mut self,
         words: &[u32],
         memory: &dyn GuestAccess,
         renderer: &mut dyn Renderer,
     ) -> Result<(), Error> {
+        self.stopped.clear();
+        self.left.clear();
         self.run_nested(words, memory, renderer, 0)
     }
 
@@ -75,36 +92,57 @@ impl Executor {
         renderer: &mut dyn Renderer,
         depth: u32,
     ) -> Result<(), Error> {
+        let mut next = 0;
         for packet in pm4::packets(words) {
-            let (offset, packet) = packet?;
-            let at = |reason: String| Error::command(offset, reason);
-            match packet {
-                Packet::Filler => {}
-                Packet::Registers { register, values } => self
-                    .registers
-                    .write(register, values)
-                    .ok_or_else(|| at(format!("registers from {register:#x} leave the file")))?,
-                Packet::Operation { opcode, body, .. } if opcode == INDIRECT_BUFFER => {
-                    if depth == NESTING_LIMIT {
-                        return Err(at("indirect buffers nest too deep".to_owned()));
-                    }
-                    let inner = memory::indirect(body, memory).map_err(at)?;
-                    self.run_nested(&inner, memory, renderer, depth + 1)?;
-                }
-                Packet::Operation {
-                    opcode,
-                    predicated,
-                    body,
-                    ..
-                } => self
-                    .operation(opcode, predicated, body, memory, renderer)
-                    .map_err(|error| match error {
-                        Error::Command { reason, .. } => at(reason),
-                        other => at(other.to_string()),
-                    })?,
+            let size = packet.as_ref().map_or(0, |(_, packet)| packet.size());
+            let ran = packet.and_then(|(offset, packet)| {
+                self.packet((offset, packet), memory, renderer, depth)
+            });
+            if let Err(error) = ran {
+                // A buffer inside this one has its own entry; this one goes on after it.
+                let inside = !self.stopped.is_empty();
+                let at = if inside { next + size } else { next };
+                self.stopped.push((depth, words.to_vec(), at));
+                return Err(error);
             }
+            next += size;
         }
         Ok(())
+    }
+
+    fn packet(
+        &mut self,
+        (offset, packet): (usize, Packet<'_>),
+        memory: &dyn GuestAccess,
+        renderer: &mut dyn Renderer,
+        depth: u32,
+    ) -> Result<(), Error> {
+        let at = |reason: String| Error::command(offset, reason);
+        match packet {
+            Packet::Filler => Ok(()),
+            Packet::Registers { register, values } => self
+                .registers
+                .write(register, values)
+                .ok_or_else(|| at(format!("registers from {register:#x} leave the file"))),
+            Packet::Operation { opcode, body, .. } if opcode == INDIRECT_BUFFER => {
+                if depth == NESTING_LIMIT {
+                    return Err(at("indirect buffers nest too deep".to_owned()));
+                }
+                let inner = memory::indirect(body, memory).map_err(at)?;
+                self.run_nested(&inner, memory, renderer, depth + 1)
+            }
+            Packet::Operation {
+                opcode,
+                predicated,
+                body,
+                ..
+            } => self
+                .operation(opcode, predicated, body, memory, renderer)
+                .map_err(|error| match error {
+                    Error::Command { reason, .. } => at(reason),
+                    other => at(other.to_string()),
+                }),
+        }
     }
 
     fn operation(
@@ -127,11 +165,12 @@ impl Executor {
             NOP => Ok(()),
             // Which register blocks a context switch loads and shadows: there is one context.
             CONTEXT_CONTROL => Ok(()),
-            // Waits between the GPU's engines and cache flushes: packets run here in order,
+            // Waits inside the draw engine and cache flushes: its packets run here in order,
             // one at a time, so each is already satisfied when it is reached.
-            ACQUIRE_MEMORY | PFP_SYNC_ME | INCREMENT_DRAW_COUNTER | WAIT_ON_CONSTANT_COUNTER => {
-                Ok(())
-            }
+            ACQUIRE_MEMORY | PFP_SYNC_ME => Ok(()),
+            // The draws before the increment are done: each was waited for.
+            INCREMENT_DRAW_COUNTER => self.constants.draws_done(memory),
+            WAIT_ON_CONSTANT_COUNTER => self.constants.catch_up(memory),
             CLEAR_STATE => self.registers.clear_context(),
             INDEX_TYPE | INDEX_BASE | INDEX_BUFFER_SIZE | NUM_INSTANCES => {
                 self.index_state(opcode, body).map_err(stop)

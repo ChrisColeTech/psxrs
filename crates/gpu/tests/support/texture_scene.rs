@@ -81,7 +81,7 @@ fn program(code: &[u32]) -> Vec<u32> {
     words
 }
 
-fn operation(opcode: u32, body: &[u32]) -> Vec<u32> {
+pub fn operation(opcode: u32, body: &[u32]) -> Vec<u32> {
     let header = 3 << 30 | (body.len() as u32 - 1) << 16 | opcode << 8;
     [&[header], body].concat()
 }
@@ -126,10 +126,35 @@ pub fn draw_programs(
     host: &gpu::Host,
     memory: &Memory,
     target: u64,
+    vertex: (&[u32], &[u32]),
+    pixel: (&[u32], &[u32]),
+) {
+    let mut words = state(memory, target, vertex, pixel);
+    // Three vertices, counted by the draw itself.
+    words.extend(operation(0x2d, &[3, 2]));
+    let none = CommandBuffer {
+        address: 0,
+        bytes: 0,
+    };
+    let commands = place(memory, BASE + 0x2000, &words);
+    host.submit(&[(commands, none)], memory).expect("submit");
+}
+
+/// Writes a command buffer's words at `address`.
+pub fn place(memory: &Memory, address: u64, words: &[u32]) -> CommandBuffer {
+    memory.words(address, words);
+    let bytes = words.len() as u32 * 4;
+    CommandBuffer { address, bytes }
+}
+
+/// The packets before a draw over the target with two programs, each with its user data.
+pub fn state(
+    memory: &Memory,
+    target: u64,
     (vertex_code, vertex_user): (&[u32], &[u32]),
     (pixel_code, pixel_user): (&[u32], &[u32]),
-) {
-    let (vertex, fragment, packets) = (BASE, BASE + 0x1000, BASE + 0x2000);
+) -> Vec<u32> {
+    let (vertex, fragment) = (BASE, BASE + 0x1000);
     memory.words(vertex, &program(vertex_code));
     memory.words(fragment, &program(pixel_code));
     let bind = |base: u32, address: u64, user: &[u32]| {
@@ -139,7 +164,7 @@ pub fn draw_programs(
     let half = (SIZE as f32 / 2.0).to_bits();
     let tiles = SIZE * SIZE / 64 - 1;
     let color = 10 << 2 | 1 << 11;
-    let words = [
+    [
         set(
             0xa318,
             &[(target >> 8) as u32, SIZE / 8 - 1, tiles, 0, color, 10],
@@ -158,23 +183,8 @@ pub fn draw_programs(
         set(0xc242, &[4]),
         bind(0x2c48, vertex, vertex_user),
         bind(0x2c08, fragment, pixel_user),
-        // Three vertices, counted by the draw itself.
-        operation(0x2d, &[3, 2]),
     ]
-    .concat();
-    memory.words(packets, &words);
-    let (none, bytes) = (
-        CommandBuffer {
-            address: 0,
-            bytes: 0,
-        },
-        words.len() as u32 * 4,
-    );
-    let commands = CommandBuffer {
-        address: packets,
-        bytes,
-    };
-    host.submit(&[(commands, none)], memory).expect("submit");
+    .concat()
 }
 
 /// The screen's red, green and blue, row after row.
