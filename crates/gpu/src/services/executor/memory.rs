@@ -9,17 +9,17 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use os::GuestAccess;
 
-use crate::constants::opcodes::WAIT_LIMIT;
+use crate::constants::opcodes::{GPU_CORE_CLOCK_HZ, WAIT_LIMIT};
 use crate::formats::pm4;
 use crate::model::Registers;
 
-fn words<const N: usize>(body: &[u32]) -> Result<[u32; N], String> {
+pub(super) fn words<const N: usize>(body: &[u32]) -> Result<[u32; N], String> {
     body.get(..N)
         .and_then(|words| words.try_into().ok())
         .ok_or_else(|| format!("the packet has {} words, {N} are needed", body.len()))
 }
 
-fn store(memory: &dyn GuestAccess, address: u64, bytes: &[u8]) -> Result<(), String> {
+pub(super) fn store(memory: &dyn GuestAccess, address: u64, bytes: &[u8]) -> Result<(), String> {
     memory
         .write(address, bytes)
         .map_err(|error| error.to_string())
@@ -61,9 +61,14 @@ pub(super) fn end_of_pipe(body: &[u32], memory: &dyn GuestAccess) -> Result<bool
         0 => {}
         1 => store(memory, address, &data_low.to_le_bytes())?,
         2 => store(memory, address, &data.to_le_bytes())?,
-        3 => {
+        3 | 4 => {
             let now = SystemTime::now().duration_since(UNIX_EPOCH);
-            let clock = now.map_err(|error| error.to_string())?.as_nanos() as u64;
+            let nanoseconds = now.map_err(|error| error.to_string())?.as_nanos();
+            // 3 is the clock in nanoseconds; 4 counts cycles of the GPU's core clock.
+            let clock = match select {
+                3 => nanoseconds,
+                _ => nanoseconds * GPU_CORE_CLOCK_HZ / 1_000_000_000,
+            } as u64;
             store(memory, address, &clock.to_le_bytes())?;
         }
         other => return Err(format!("an end-of-pipe data select of {other}")),

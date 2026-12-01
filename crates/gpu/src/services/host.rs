@@ -10,6 +10,7 @@ use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError,
 use super::executor::Executor;
 use super::frame_dump;
 use super::platform::Presenter;
+use super::renderer::DeviceRenderer;
 use crate::constants::{FRAME_DUMP_LIMIT, HOST};
 use crate::model::{DisplayFormat, Error, SurfaceShape};
 
@@ -22,20 +23,28 @@ pub struct HostOptions {
     pub frame_dump: Option<PathBuf>,
 }
 
+/// Locks are taken in the order executor, renderer, presenter; whoever uses the device's
+/// queue holds the presenter's.
 pub struct Host {
     presenter: Mutex<Presenter>,
     executor: Mutex<Executor>,
-    frame_dump: Option<PathBuf>,
+    renderer: Mutex<DeviceRenderer>,
+    pub(super) frame_dump: Option<PathBuf>,
     flips: AtomicU64,
+    pub(super) submits: AtomicU64,
 }
 
 impl Host {
     pub fn create(options: HostOptions) -> Result<Self, Error> {
+        let presenter = Presenter::create(options.window)?;
+        let renderer = DeviceRenderer::create(presenter.context())?;
         Ok(Self {
-            presenter: Mutex::new(Presenter::create(options.window)?),
+            presenter: Mutex::new(presenter),
             executor: Mutex::new(Executor::new()?),
+            renderer: Mutex::new(renderer),
             frame_dump: options.frame_dump,
             flips: AtomicU64::new(0),
+            submits: AtomicU64::new(0),
         })
     }
 
@@ -63,7 +72,13 @@ impl Host {
         Some((shape.width, shape.height, shape.to_bgra(bytes)))
     }
 
-    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Presenter>, Error> {
+    pub(super) fn renderer(&self) -> Result<std::sync::MutexGuard<'_, DeviceRenderer>, Error> {
+        self.renderer
+            .lock()
+            .map_err(|_| Error::Driver("the renderer lock is poisoned".into()))
+    }
+
+    pub(super) fn lock(&self) -> Result<std::sync::MutexGuard<'_, Presenter>, Error> {
         self.presenter
             .lock()
             .map_err(|_| Error::Driver("the presenter lock is poisoned".into()))
@@ -97,13 +112,19 @@ impl GraphicsHost for Host {
         memory: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
         let flip = self.flips.fetch_add(1, Ordering::Relaxed);
+        let mut renderer = self.renderer().map_err(|error| refuse("present", error))?;
         let mut presenter = self.lock().map_err(|error| refuse("present", error))?;
         let Some(surface) = surface else {
             return presenter
                 .present_blank()
                 .map_err(|error| refuse("present", error));
         };
-        if surface.tiled {
+        // What was rendered into the buffer is what the flip shows; memory holds it only
+        // when nothing was.
+        let rendered = renderer
+            .read_surface(surface)
+            .map_err(|error| refuse("present", error))?;
+        if rendered.is_none() && surface.tiled {
             return Err(RegistryError::new(
                 HOST,
                 "present",
@@ -118,8 +139,15 @@ impl GraphicsHost for Host {
         let mut failure = None;
         let bytes = presenter
             .present_surface(shape, |bytes| {
-                if let Err(error) = memory.read(surface.address, bytes) {
-                    failure = Some(error);
+                let row = surface.width as usize * 4;
+                match &rendered {
+                    Some(rows) => {
+                        let padded = bytes.chunks_mut(surface.pitch as usize * 4);
+                        for (target, source) in padded.zip(rows.chunks(row)) {
+                            target[..row].copy_from_slice(source);
+                        }
+                    }
+                    None => failure = memory.read(surface.address, bytes).err(),
                 }
                 Ok(())
             })
@@ -131,7 +159,7 @@ impl GraphicsHost for Host {
         if let Some(folder) = &self.frame_dump
             && flip < FRAME_DUMP_LIMIT
         {
-            frame_dump::write(folder, flip, &shape, bytes)
+            frame_dump::write(folder, &format!("flip-{flip:04}"), &shape, bytes)
                 .map_err(|error| refuse("frame dump", error))?;
         }
         Ok(())

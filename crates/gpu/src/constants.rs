@@ -12,6 +12,8 @@ pub const SPIRV_MAGIC: u32 = 0x0723_0203;
 pub const HOST: &str = "gpu";
 /// How many of a run's first flips `PSXRS_X6_FRAME_DUMP` writes.
 pub const FRAME_DUMP_LIMIT: u64 = 8;
+/// A developer's switch: a draw the renderer refuses is printed and left out, not a stop.
+pub const DRAW_SURVEY_ENV: &str = "PSXRS_X6_DRAW_SURVEY";
 
 /// The full-screen copy: RGBA8 in, RGBA8 out, one triangle.
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;

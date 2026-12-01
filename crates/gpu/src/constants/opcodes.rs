@@ -18,10 +18,14 @@ pub const PFP_SYNC_ME: u8 = 0x42;
 pub const EVENT_WRITE: u8 = 0x46;
 pub const EVENT_WRITE_END_OF_PIPE: u8 = 0x47;
 pub const EVENT_WRITE_END_OF_SHADER: u8 = 0x48;
+pub const DMA_DATA: u8 = 0x50;
 pub const ACQUIRE_MEMORY: u8 = 0x58;
 pub const INCREMENT_DRAW_COUNTER: u8 = 0x85;
 pub const WAIT_ON_CONSTANT_COUNTER: u8 = 0x86;
 
+/// The base console's GPU core clock, which an end-of-pipe fence can sample as a cycle count
+/// (reference-matched: shadPS4Plus `gnmdriver.cpp:913-917`, `pm4_cmds.h:346-354, 485-487`).
+pub const GPU_CORE_CLOCK_HZ: u128 = 800_000_000;
 /// The GraphicsCore event an end-of-pipe interrupt raises.
 pub const END_OF_PIPE_EVENT: u64 = 0x40;
 /// How long a wait packet may stay unsatisfied before the run stops by name.

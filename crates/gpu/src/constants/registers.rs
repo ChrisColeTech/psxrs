@@ -39,3 +39,24 @@ pub const PRIMITIVE_TYPE: u32 = 0xc242;
 
 /// The primitive type number of a rectangle list.
 pub const RECT_LIST: u32 = 17;
+
+/// `DB_RENDER_CONTROL` (bit 0: this draw clears depth) and the depth it clears to (a float).
+pub const DEPTH_RENDER_CONTROL: u32 = 0xa000;
+pub const DEPTH_CLEAR: u32 = 0xa00b;
+/// `DB_STENCIL_CLEAR`: the value bit 1 of the render control clears the stencil plane to.
+pub const STENCIL_CLEAR: u32 = 0xa00a;
+/// `DB_Z_WRITE_BASE` and `DB_DEPTH_SIZE` (reference-matched: `regs_depth.h:186-250`).
+pub const DEPTH_WRITE_BASE: u32 = 0xa014;
+pub const DEPTH_SIZE: u32 = 0xa016;
+/// `DB_STENCIL_INFO` (bit 0: the depth target has a stencil plane).
+pub const STENCIL_INFO: u32 = 0xa011;
+/// `DB_STENCIL_CONTROL`, then the front and the back reference words.
+pub const STENCIL_CONTROL: u32 = 0xa10b;
+/// Red, green, blue, alpha blend constants (floats).
+pub const BLEND_CONSTANTS: u32 = 0xa105;
+/// `SPI_PS_INPUT_CNTL_0`: one word per pixel input (reference-matched: `regs.cpp:81-83`,
+/// `regs_shader.h:97-103`), and `SPI_PS_INPUT_ENA`.
+pub const PIXEL_INPUT_CONTROL_0: u32 = 0xa191;
+pub const PIXEL_INPUT_ENABLE: u32 = 0xa1b3;
+/// `CB_COLOR_CONTROL`: bits 4-6 the mode (0 no colour output, 1 normal).
+pub const COLOR_CONTROL: u32 = 0xa202;

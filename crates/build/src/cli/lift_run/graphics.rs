@@ -3,6 +3,7 @@
 //! (`PSXRS_FRONT_WINDOW`), with the first flips written as PNG files when `PSXRS_X6_FRAME_DUMP`
 //! names a folder.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
@@ -12,16 +13,47 @@ use crate::constants::play;
 pub struct Graphics {
     window: Option<isize>,
     host: OnceLock<Result<gpu::Host, String>>,
+    submits: AtomicU32,
 }
 
 pub fn create(window: Option<isize>) -> Arc<Graphics> {
     Arc::new(Graphics {
         window,
         host: OnceLock::new(),
+        submits: AtomicU32::new(0),
     })
 }
 
 impl Graphics {
+    /// With `PSXRS_X6_SUBMIT_DUMP`: each draw command buffer's bytes as
+    /// `submit-<n>-<index>.bin` in that folder, written before anything executes.
+    fn dump(
+        &self,
+        buffers: &[(CommandBuffer, CommandBuffer)],
+        memory: &dyn GuestAccess,
+    ) -> Result<(), RegistryError> {
+        let submit = self.submits.fetch_add(1, Ordering::Relaxed);
+        let Some(folder) = std::env::var_os(play::SUBMIT_DUMP_ENV) else {
+            return Ok(());
+        };
+        let folder = std::path::PathBuf::from(folder);
+        let failed = |error: std::io::Error| {
+            RegistryError::new(
+                "gpu",
+                "submit dump",
+                format!("{}: {error}", folder.display()),
+            )
+        };
+        std::fs::create_dir_all(&folder).map_err(failed)?;
+        for (index, (draw, _)) in buffers.iter().enumerate() {
+            let mut bytes = vec![0u8; draw.bytes as usize];
+            memory.read(draw.address, &mut bytes)?;
+            let name = format!("submit-{submit:04}-{index}.bin");
+            std::fs::write(folder.join(name), bytes).map_err(failed)?;
+        }
+        Ok(())
+    }
+
     /// The frame the run last presented (width, height, B, G, R, A bytes), once it has one.
     pub fn last_frame(&self) -> Option<(u32, u32, Vec<u8>)> {
         self.host.get()?.as_ref().ok()?.last_frame()
@@ -64,6 +96,7 @@ impl GraphicsHost for Graphics {
         buffers: &[(CommandBuffer, CommandBuffer)],
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
+        self.dump(buffers, memory)?;
         self.host()?.submit(buffers, memory)
     }
 

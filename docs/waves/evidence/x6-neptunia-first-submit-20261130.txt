@@ -1,0 +1,85 @@
+W-X6 renderer: Neptunia x SK (CUSA29604), the first submitted command buffer, lift backend
+date: 2026-11-30
+host: Core Ultra 9 285K, NVIDIA GeForce RTX 5090 (physical device 1), Windows 10
+branch: wave-render (main at 8820e17 merged)
+package: the relinked image of D:\Projects\psxrs-x6\target\bringup-lift-neptunia (lift-image.exe,
+  manifest.json, modules), copied to this worktree's target and run from there
+
+command (Below Normal, headless, about one minute each)
+  PSXRS_X5_CONTINUE=1 PSXRS_X6_DRAW_SURVEY=1 PSXRS_X6_SUBMIT_DUMP=<folder> PSXRS_X6_FRAME_DUMP=<folder>
+  psxrs-build lift-run target\bringup-lift-neptunia
+
+the dumped buffer (submit 0, draw command buffer 0, 13,512 bytes), packets by kind
+  SetContextReg 310, Nop 182, SetShReg 109, DmaData 18, SetUconfigReg 10, IndexType 9,
+  DrawIndexAuto 9, AcquireMem 7, EventWriteEop 5, ContextControl 2, ClearState 2, NumInstances 2,
+  EventWriteEos 1, WaitRegMem 1
+  every DmaData: control 0x60000000, destination 0x3022c, command 0x282000xx (source memory
+    through L2, destination register space, destination does not advance, 100 to 172 bytes)
+  four EventWriteEop with data select 4 and one with select 2, none with an interrupt
+  draws: primitive type 6 (triangle strip), 4 vertices, 1 instance, no index buffer
+  targets: 0x803410000 (the display buffer, BGRA8, tile mode 10), 0x80d658000, 0x80f188000,
+    0x80f980000 (8-bit), 0x810178000 (one 32-bit float channel); depth 0x803c08000 and
+    0x80de50000, Z32F with a stencil plane, 2048 x 1152 under 1920 x 1088 colour targets
+  first draw: no colour target, depth control 0x777, stencil control 0x333, render control 1,
+    depth clear 1.0, clipper control 0 (clip-space depth from -w to w)
+
+runs
+  1  DmaData as a memory copy: host exception, write to guest 0x3022c (the destination is a
+     register offset, not memory)
+  2  DmaData into register space, end-of-pipe select 4, depth-only draws, stencil, clip control:
+     the buffer runs to its end; survey: 1 draw refused (colour target data format 4, number
+     type 7 at 0x810178000), 8 drawn
+  4  with the R32F target: 9 of 9 draws, no survey line, no refusal
+     target dump after the submit: four 1920 x 1088 pictures, each one colour; the display
+     buffer is opaque black over rows 0-1079 and untouched below (read by eye, one picture)
+
+the stop (every run from 2 on, before any flip)
+  imports after the submit: libSceGnmDriver yvZ73uQUqrk (sceGnmSubmitDone), then kernel calls only
+  thread 3 reads Sound/snn.acf (6,432 bytes), initialises a mutex at 0x811ad7ca0, prints
+    [perid message] : ===== Start initialize context in perid::audio::device =====
+    and creates thread 73 (scePthreadCreate, entry 0x14205f6e0)
+  lift host exception code=c0000005 access=0 guest=4 thread=73 rip=1406c1c30 source=1406c2077
+  guest bytes at 0x1406c1c30: ... b8 a0 bb 0d 00 (mov eax, 900000) 48 8b 4f 18 (mov rcx, [rdi+0x18])
+    f7 71 04 (div dword [rcx+4]); rdi is the object at 0x811ad7ca0 (the caller at 0x1406c2077
+    is call rax with the pair at 0x811ad7ce0: object 0x811ad7ca0, function 0x1406c1c30)
+  no libSceAudioOut or libSceNgs2 import was called before the fault
+  psxrs-build: lift peer exited before DONE with exit code: 0xc0000005
+
+the fault's cause (read in the title's code and the lifted C)
+  0x1406c0182 vmovq xmm0,[rip -> 0x140c39228] (the function's address); 0x1406c0190 vmovdqu
+    [rax+8],xmm0 stores sixteen bytes: a member-function pair, address and adjustment
+  lifted: lx_vec_move(c,0,0,-1,0x140c39228,8,1) wrote eight bytes of xmm0 and zeroed only
+    bits 128-255; bits 64-127 kept the allocator's fill, 0xafafafafafafafaf
+  the fault's rdi = 0xafafafb7c15d2c4f = 0x811ad7ca0 + 0xafafafafafafafaf
+  fix: translator/src/simd_core.rs, c_simd.rs (lx_vec_clear_from); test scalar_moves.rs
+    PSXRS_LIFT_PROBE=1 cargo test -p translator --test scalar_moves
+    before: movq-load 8877665544332211 ffffffffffffffff (5 of 6 forms wrong; both tests FAILED)
+    after:  movq-load 8877665544332211 0000000000000000 (2 passed)
+
+runs on the relinked title (psxrs-build build <dump> --outdir target\bringup-lift-neptunia-fixed
+  --backend lift --jobs 10 --priority below; 189 objects, 0 cache hits, 21 minutes)
+  5  past the fault: [perid message] : using process style : auto process.
+     then no further line; the process idles (8% of one core); main thread in
+     scePthreadCondWait on 0x80004fb98 after sceGnmSubmitDone; thread 3 silent
+  6  PSXRS_LIFT_DYNAMIC_TRACE=1: 65 lines "lift dynamic unsupported", kind=4:
+     thread 3  target=14203ad37 source=14203ad35
+     threads 6-69  target=14203ae27 source=14203ae25
+     both in libc.prx: jmp rdx at the end of printf's length-modifier switch, the target the
+     instruction after the jump; the lifted switch had a case for it that dispatched to a
+     function nobody had decoded (the loader had not proven the table: its base register is
+     loaded in another block, reached by an unconditional jump)
+  fix: loader/src/analysis/table_bases.rs (+ jump_tables.rs, cfg.rs); test table_base_tests.rs
+    before: the table's arms are not decoded (1 of 2 tests FAILED); after: 2 passed
+  relink: instructions 2,420,117 -> 2,424,305; cache hits 153, misses 36; about 5 minutes
+  7  one "lift dynamic unsupported" line in the whole run:
+     thread=3 target=140788524 source=140787eb2 kind=3
+     before it the title prints: maximum cooperation source : 48, output channel : 2,
+     sampling rate : 48000, base system update frequency : 30, config file are available.,
+     allocator using default.
+     the jump: cmp esi,97; jg; cmp esi,4; ja; lea rsi,[rip+table]; movsxd rax,[rsi+rax*4];
+     add rax,rsi; jmp rax (function 0x1407879f0); rax was copied from esi at the function's
+     top, beyond both 16-instruction path windows: unproven in the loader and the translator
+
+verdict: the executor and the device renderer take the title's whole first submit. No frame
+  is presented yet: the main thread waits for the start-up job on thread 3, which now stops
+  at the unproven jump table at 0x140787eb2 (not graphics).

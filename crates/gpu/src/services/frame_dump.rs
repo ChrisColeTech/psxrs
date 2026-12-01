@@ -9,11 +9,11 @@ use crate::model::{Error, SurfaceShape};
 
 pub(crate) fn write(
     folder: &Path,
-    flip: u64,
+    name: &str,
     shape: &SurfaceShape,
     bytes: &[u8],
 ) -> Result<(), Error> {
-    let path = folder.join(format!("flip-{flip:04}.png"));
+    let path = folder.join(format!("{name}.png"));
     let fail = |error: String| Error::Request(format!("{}: {error}", path.display()));
     std::fs::create_dir_all(folder).map_err(|error| fail(error.to_string()))?;
     let file = File::create(&path).map_err(|error| fail(error.to_string()))?;
