@@ -18,11 +18,7 @@ pub(crate) struct MutexObject {
     pub(crate) depth: u32,
 }
 
-#[derive(Default)]
-pub(crate) struct ConditionObject {
-    pub(crate) waiters: u32,
-    pub(crate) wakes: u32,
-}
+pub(crate) use crate::startup_cond_waiters::ConditionObject;
 
 #[derive(Default)]
 pub(crate) struct Objects {
