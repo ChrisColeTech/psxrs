@@ -3,6 +3,7 @@ mod agc_entry;
 mod binary;
 mod buffer_shape;
 mod color;
+mod dispatch;
 mod draw_values;
 mod error;
 mod evaluate;
@@ -23,6 +24,8 @@ pub use agc::{AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpe
 pub use binary::{EmbeddedProgram, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 pub use buffer_shape::{BufferShape, ChannelSelect, RangeCheck};
 pub use color::ColorFormat;
+pub use dispatch::DispatchEntry;
+pub(crate) use dispatch::check_group;
 pub use draw_values::ReadDword;
 pub use error::{Error, FlowRefusal};
 pub use fetch_plan::FetchPlan;

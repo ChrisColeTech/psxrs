@@ -12,16 +12,16 @@ pub use model::gfx10;
 pub use model::{
     AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage, BinaryOp,
     BufferControl, BufferResource, BufferShape, Carry, ChannelSelect, Class, ColorFormat,
-    CompiledShader, Control, Domain, DrawWord, EmbeddedProgram, Error, ExportControl, ExportTarget,
-    FetchAttribute, FetchPlan, FetchShader, FetchedBuffer, FetchedResource, FetchedWord,
-    FlowRefusal, FormattedLoad, Generation, ImageControl, ImageResource, ImageShape, IndexSource,
-    Input, Instruction, Interpolation, LogicOp, Loop, Operand, Operation, Program, RangeCheck,
-    ReadDword, ResourcePlan, SampleLevel, SamplerResource, ShaderBinary, ShaderRegisters,
-    ShaderStage, ShapedImage, TernaryOp, UnaryOp, Value, ValueId, ValueKind, ValueType,
-    VertexInput, WordPath, mnemonic,
+    CompiledShader, Control, DispatchEntry, Domain, DrawWord, EmbeddedProgram, Error,
+    ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader, FetchedBuffer,
+    FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation, ImageControl,
+    ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation, LogicOp, Loop,
+    Operand, Operation, Program, RangeCheck, ReadDword, ResourcePlan, SampleLevel, SamplerResource,
+    ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp, Value, ValueId,
+    ValueKind, ValueType, VertexInput, WordPath, mnemonic,
 };
 
-use constants::{DWORD_BYTES, ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
+use constants::{DWORD_BYTES, ERROR_WAVE64_ONLY};
 
 /// Decodes every instruction in `code`, including whatever follows `s_endpgm`.
 pub fn disassemble(generation: Generation, code: &[u8]) -> Result<Vec<Instruction>, Error> {
@@ -117,8 +117,5 @@ fn validate_metadata(binary: &ShaderBinary) -> Result<(), Error> {
     if binary.registers.wave_size != SLICE_WAVE_SIZE {
         return Err(Error::InvalidMetadata(ERROR_WAVE64_ONLY));
     }
-    if binary.registers.workgroup_size != SLICE_WORKGROUP_SIZE {
-        return Err(Error::InvalidMetadata(ERROR_WORKGROUP));
-    }
-    Ok(())
+    model::check_group(binary.generation, binary.registers.workgroup_size)
 }

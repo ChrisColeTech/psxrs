@@ -36,7 +36,17 @@ pub const SPIRV_MAJOR: u8 = 1;
 pub const SPIRV_MINOR: u8 = 3;
 
 pub const ERROR_WAVE64_ONLY: &str = "a compute shader requires wave size 64";
-pub const ERROR_WORKGROUP: &str = "a compute shader requires a 64 x 1 x 1 workgroup";
+/// `COMPUTE_PGM_RSRC2`: TGID_X_EN (bit 7; y and z follow) and TIDIG_COMP_CNT (bits 11-12).
+/// With USER_SGPR (bits 1-5) they are all that an entry state may use.
+pub const COMPUTE_GROUP_ID_SHIFT: u32 = 7;
+pub const COMPUTE_THREAD_IDS_SHIFT: u32 = 11;
+pub const COMPUTE_THREAD_IDS_MASK: u32 = 3;
+pub const COMPUTE_ENTRY_BITS: u32 = 0x1bbe;
+/// Vulkan's least `maxComputeWorkGroupSize` and `maxComputeWorkGroupInvocations`.
+pub const GROUP_SIZE_LIMIT: [u32; 3] = [128, 128, 64];
+pub const GROUP_INVOCATIONS_LIMIT: u32 = 128;
+pub const FIELD_COMPUTE_RESOURCES: &str = "COMPUTE_PGM_RSRC2";
+pub const FIELD_GROUP_SIZE: &str = "COMPUTE_NUM_THREAD";
 pub const ENTRY_POINT: &str = "main";
 
 pub const FIELD_INSTRUCTION: &str = "instruction";

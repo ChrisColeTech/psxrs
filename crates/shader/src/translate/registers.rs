@@ -108,9 +108,16 @@ impl Registers {
                 vgpr[instance] = Slot::Entry(ValueKind::Input(Input::InstanceId));
             }
             ShaderStage::Compute => {
-                for component in 0..3 {
+                let dispatch = registers.dispatch;
+                let threads = dispatch.map_or(3, |dispatch| dispatch.thread_ids.min(3));
+                for component in 0..threads {
                     vgpr[usize::from(component)] =
                         Slot::Entry(ValueKind::Input(Input::ThreadId(component)));
+                }
+                let loaded = dispatch.map_or([false; 3], |dispatch| dispatch.group_ids);
+                let groups = (0_u8..).zip(loaded).filter(|(_, loaded)| *loaded);
+                for (slot, (component, _)) in sgpr.iter_mut().skip(user.into()).zip(groups) {
+                    *slot = Slot::Entry(ValueKind::Input(Input::GroupId(component)));
                 }
             }
             ShaderStage::Pixel => Self::pixel_inputs(&mut vgpr, registers.ps_input_enable),

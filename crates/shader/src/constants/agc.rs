@@ -70,6 +70,8 @@ pub const STAGES_GEOMETRY_WAVE32: u32 = 1 << 22;
 pub const PIXEL_INPUT_CONTROL: u32 = 0x1b6;
 pub const PIXEL_WAVE32: u32 = 1 << 15;
 pub const DISPATCH_WAVE32: u32 = 1 << 15;
+/// `USE_THREAD_DIMENSIONS`: a dispatch's size is in threads, not groups.
+pub const DISPATCH_THREAD_DIMENSIONS: u32 = 1 << 5;
 
 /// `VGT_SHADER_STAGES_EN` of a program that passes its primitives through: PRIMGEN_EN (bit
 /// 13) and PRIMGEN_PASSTHRU_EN (bit 25), and no other stage.

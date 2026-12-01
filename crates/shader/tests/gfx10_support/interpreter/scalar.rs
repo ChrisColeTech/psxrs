@@ -40,6 +40,8 @@ impl Machine<'_> {
             let (a, b) = (self.word(&sources[0]), self.word(&sources[1]));
             self.scc = match compare {
                 "eq_u32" => a == b,
+                "lg_u32" => a != b,
+                "lt_u32" => a < b,
                 "lt_i32" => (a as i32) < b as i32,
                 other => panic!("s_cmp_{other}"),
             };
@@ -66,6 +68,7 @@ impl Machine<'_> {
                     let chosen = if self.scc { a } else { self.long(&sources[1]) };
                     return self.set_wide(number, chosen);
                 }
+                "s_or_b64" => a | self.long(&sources[1]),
                 "s_and_b64" => a & self.long(&sources[1]),
                 "s_andn2_b64" => a & !self.long(&sources[1]),
                 other => panic!("{other}"),
@@ -89,6 +92,10 @@ impl Machine<'_> {
                 let sum = (u64::from(a) << 4) + u64::from(b);
                 (sum as u32, sum >> 32 != 0)
             }
+            "s_mul_i32" => (a.wrapping_mul(b), self.scc),
+            "s_mul_hi_u32" => (((u64::from(a) * u64::from(b)) >> 32) as u32, self.scc),
+            "s_xor_b32" => (a ^ b, a ^ b != 0),
+            "s_lshr_b32" => (a >> (b & 31), a >> (b & 31) != 0),
             "s_mov_b32" => (a, self.scc),
             "s_cselect_b32" => (if self.scc { a } else { b }, self.scc),
             "s_add_i32" => {

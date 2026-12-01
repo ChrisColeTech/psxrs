@@ -4,6 +4,7 @@
 use rspirv::dr::Operand;
 use rspirv::spirv::{Decoration, StorageClass, Word};
 
+use super::threads::THREAD_LIMIT_WORDS;
 use super::{Emitter, backend_error};
 use crate::constants::{DWORD_BYTES, STORAGE_DESCRIPTOR_SET};
 use crate::model::{Error, FetchedWord, ValueId, WordPath};
@@ -19,7 +20,8 @@ impl Emitter<'_> {
         // One member per word, four bytes apart: an array of words in a uniform block would
         // have to be sixteen bytes apart.
         let word = self.types.word;
-        let count = plan.words.len() + plan.fetched.len() * FetchedWord::COUNT;
+        let limits = plan.thread_limits.map_or(0, |_| THREAD_LIMIT_WORDS);
+        let count = plan.words.len() + plan.fetched.len() * FetchedWord::COUNT + limits;
         let block = self.builder.type_struct(vec![word; count]);
         self.builder.decorate(block, Decoration::Block, []);
         for index in (0..).take(count) {
@@ -73,7 +75,7 @@ impl Emitter<'_> {
         self.block_word(planned.first_word + word as u32)
     }
 
-    fn block_word(&mut self, member: u32) -> Result<Word, Error> {
+    pub(super) fn block_word(&mut self, member: u32) -> Result<Word, Error> {
         let variable = self
             .words
             .ok_or_else(|| Error::Spirv("the word block was not declared".into()))?;

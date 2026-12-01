@@ -44,7 +44,7 @@ const ZERO: u32 = 0x7e06_0280;
 const TAKE: u32 = 0x7e06_0204;
 const CHOOSE: u32 = 0x8504_8502;
 
-pub const CASES: [Case; 71] = [
+pub const CASES: [Case; 105] = [
     exact("v_cvt_f32_i32", &[0x7e06_0b00]),
     exact("v_cvt_u32_f32", &[0x7e06_0f00]),
     exact("v_cvt_i32_f32", &[0x7e06_1100]),
@@ -132,6 +132,55 @@ pub const CASES: [Case; 71] = [
     scalar(
         "s_cmp_eq_u32 and s_cselect_b64",
         &[0xbf06_0100, 0x8586_807e, 0xd501_0003, 0x001a_0500],
+    ),
+    // The compute programs'.
+    exact("v_cvt_f32_u32", &[0x7e06_0d00]),
+    exact("v_lshrrev_b32", &[0x2c06_0300]),
+    exact("v_or_b32", &[0x3806_0300]),
+    exact("v_xor_b32", &[0x3a06_0300]),
+    exact("v_bfe_u32", &[0xd548_0003, 0x040a_0300]),
+    exact("v_bfi_b32", &[0xd54a_0003, 0x040a_0300]),
+    exact("v_mul_lo_u32", &[0xd569_0003, 0x0202_0300]),
+    exact("v_mul_hi_u32", &[0xd56a_0003, 0x0202_0300]),
+    exact("v_and_or_b32", &[0xd771_0003, 0x040a_0300]),
+    exact("v_or3_b32", &[0xd772_0003, 0x040a_0300]),
+    exact("v_xor3_b32", &[0xd578_0003, 0x040a_0300]),
+    exact("v_add3_u32", &[0xd76d_0003, 0x040a_0300]),
+    exact("v_lshl_or_b32", &[0xd76f_0003, 0x040a_0300]),
+    exact("v_add_lshl_u32", &[0xd747_0003, 0x040a_0300]),
+    exact("v_xad_u32", &[0xd745_0003, 0x040a_0300]),
+    exact("v_cmp_le_u32", &[0x7d86_0300, PICK]),
+    exact("v_cmpx_gt_u32", &[ZERO, 0x7da8_0300, ONE, ALL_LANES]),
+    exact("v_cmpx_eq_u32", &[ZERO, 0x7da4_0300, ONE, ALL_LANES]),
+    // The first compare is the carry that comes in, and the carry that goes out is picked by.
+    exact("v_add_co_ci_u32", &[0x7d86_0300, 0x5006_0300]),
+    exact(
+        "v_add_co_ci_u32, the carry out",
+        &[0x7d86_0300, 0x5006_0300, PICK],
+    ),
+    // s[4:5] = v0 == v2, then v3 = 0 + v1 + s[4:5].
+    exact(
+        "v_add_co_ci_u32_e64",
+        &[0x7d84_04f9, 0x0606_8400, 0xd528_6a03, 0x0012_0280],
+    ),
+    scalar("v_add_nc_u32_sdwa WORD_1", &[0x4a06_02f9, 0x0685_0600]),
+    scalar("v_add_nc_u32_sdwa WORD_0", &[0x4a06_02f9, 0x0684_0600]),
+    // s4 = the first lane of a value that is the same in every lane.
+    scalar("v_readfirstlane_b32", &[0x7e02_0201, 0x7e08_0501, TAKE]),
+    scalar("s_mul_hi_u32", &[0x9a84_0100, TAKE]),
+    scalar("s_mul_i32", &[0x9304_0100, TAKE]),
+    scalar("s_sub_i32 and SCC", &[0x8184_0100, CHOOSE, TAKE]),
+    scalar("s_xor_b32", &[0x8904_0100, TAKE]),
+    scalar("s_lshr_b32 and SCC", &[0x9004_0100, CHOOSE, TAKE]),
+    scalar("s_cmp_lg_u32", &[0xbf07_0100, CHOOSE, TAKE]),
+    scalar("s_cmp_lt_u32", &[0xbf0a_0100, CHOOSE, TAKE]),
+    scalar("s_or_b32 src_scc", &[0xbf0a_0100, 0x8804_02fd, TAKE]),
+    // s_cbranch_scc0 over v3 = 1.0.
+    scalar("s_cbranch_scc0", &[0xbf0a_0100, 0xbf84_0001, ONE]),
+    // s[4:5] = v0 == v2, then vcc = s[4:5] | (v0 <= v1).
+    exact(
+        "s_or_b64",
+        &[0x7d84_04f9, 0x0606_8400, 0x7d86_0300, 0x88ea_6a04, PICK],
     ),
 ];
 

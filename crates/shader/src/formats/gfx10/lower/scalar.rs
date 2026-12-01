@@ -6,7 +6,50 @@ use crate::model::{Class, Control, Error, Instruction};
 
 /// The same operation on gfx7, SCC included. Every one names its 64-bit operands by their low
 /// register, and with 64 lanes a mask is 64 bits on both.
-const SAME: [(Encoding, u16, Class, u16); 21] = [
+const SAME: [(Encoding, u16, Class, u16); 29] = [
+    (
+        Encoding::Sop2,
+        own2::S_SUB_I32,
+        Class::Sop2,
+        sop2::S_SUB_I32,
+    ),
+    (
+        Encoding::Sop2,
+        own2::S_XOR_B32,
+        Class::Sop2,
+        sop2::S_XOR_B32,
+    ),
+    (
+        Encoding::Sop2,
+        own2::S_LSHR_B32,
+        Class::Sop2,
+        sop2::S_LSHR_B32,
+    ),
+    (
+        Encoding::Sop2,
+        own2::S_MUL_I32,
+        Class::Sop2,
+        sop2::S_MUL_I32,
+    ),
+    (Encoding::Sop2, own2::S_OR_B64, Class::Sop2, sop2::S_OR_B64),
+    (
+        Encoding::Sopc,
+        ownc::S_CMP_LG_U32,
+        Class::Sopc,
+        sopc::S_CMP_LG_U32,
+    ),
+    (
+        Encoding::Sopc,
+        ownc::S_CMP_LT_U32,
+        Class::Sopc,
+        sopc::S_CMP_LT_U32,
+    ),
+    (
+        Encoding::Sopp,
+        ownp::S_CBRANCH_SCC0,
+        Class::Sopp,
+        sopp::S_CBRANCH_SCC0,
+    ),
     (
         Encoding::Sop2,
         own2::S_ADD_I32,
@@ -118,7 +161,8 @@ const SAME: [(Encoding, u16, Class, u16); 21] = [
 ];
 
 /// Operations gfx7 has no rule for. Adding one there would change what its programs give.
-const OWN: [(Encoding, u16); 3] = [
+const OWN: [(Encoding, u16); 4] = [
+    (Encoding::Sop2, own2::S_MUL_HI_U32),
     (Encoding::Sop2, own2::S_BFE_U32),
     (Encoding::Sop2, own2::S_BFE_U64),
     (Encoding::Sop2, own2::S_LSHL4_ADD_U32),

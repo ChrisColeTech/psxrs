@@ -51,8 +51,7 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         } else {
             (addresses.first(), index as u8)
         };
-        let register = operand.map(|operand| operands::source(instruction, *operand));
-        *coordinate = match register.transpose()? {
+        *coordinate = match operand.map(|operand| operands::source(*operand)) {
             Some(Operand::Vgpr(register)) => register.checked_add(step),
             _ => None,
         }
@@ -64,7 +63,7 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     let mut lowered = own_record(instruction)?;
     lowered.sources = [Operand::None; 4];
     for (slot, descriptor) in lowered.sources.iter_mut().zip(descriptors) {
-        *slot = operands::source(instruction, *descriptor)?;
+        *slot = operands::source(*descriptor);
     }
     lowered.control = Control::ShapedImage(ShapedImage {
         shape,

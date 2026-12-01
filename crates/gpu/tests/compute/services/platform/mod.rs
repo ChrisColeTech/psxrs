@@ -1,0 +1,13 @@
+mod compute;
+#[path = "../../../../src/services/platform/context.rs"]
+mod context;
+#[path = "../../../../src/services/platform/device_features.rs"]
+mod device_features;
+mod objects;
+// It also names images, which no test here uses.
+#[allow(unused_imports)]
+#[path = "../../../../src/services/platform/resources/mod.rs"]
+mod resources;
+
+pub(crate) use compute::{Binding, Compute, Kind};
+pub(crate) use context::Context;
