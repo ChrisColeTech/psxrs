@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use super::root;
+use super::{App0, root, vfs};
 
 fn folder(name: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!("psxrs-app0-{}-{name}", std::process::id()));
@@ -33,7 +33,20 @@ fn no_source_serves_nothing() {
 fn a_plain_folder_is_its_own_app0() {
     let path = folder("plain");
     write(&path.join("eboot.bin"), b"self");
-    assert_eq!(root(&path.to_string_lossy()), Ok(Some(path.clone())));
+    let app0 = root(&path.to_string_lossy())
+        .expect("probes")
+        .expect("served");
+    assert_eq!(app0, App0::Folder(path.clone()));
+    // The VFS over it serves the folder's own files.
+    let served = vfs(&app0).expect("vfs");
+    assert_eq!(
+        served.host_path("/app0/eboot.bin").expect("host path"),
+        path.join("eboot.bin")
+    );
+    assert!(matches!(
+        served.node("/app0/eboot.bin"),
+        Ok(Some(os::Node::File { size: 4, .. }))
+    ));
     std::fs::remove_dir_all(path).expect("remove");
 }
 
@@ -43,7 +56,10 @@ fn a_dumped_folder_serves_its_app0() {
     let path = folder("dumped");
     std::fs::create_dir_all(path.join("app0")).expect("app0");
     write(&path.join("source/eboot.bin"), b"self");
-    assert_eq!(root(&path.to_string_lossy()), Ok(Some(path.join("app0"))));
+    assert_eq!(
+        root(&path.to_string_lossy()),
+        Ok(Some(App0::Folder(path.join("app0"))))
+    );
     std::fs::remove_dir_all(path).expect("remove");
 }
 
@@ -55,4 +71,60 @@ fn an_unreadable_source_fails() {
     write(&file, b"junk");
     assert!(root(&file.to_string_lossy()).is_err());
     std::fs::remove_dir_all(path).expect("remove");
+}
+
+/// The owner's real patch package (`PSXRS_DUMP_PS4_PATCH`, its application beside it) serves
+/// `/app0` from both packages: the patch's files first, the application's under them, and the
+/// metadata entries under `sce_sys`.
+#[test]
+fn a_real_patch_package_serves_app0_over_its_application() {
+    let Some(source) = std::env::var_os("PSXRS_DUMP_PS4_PATCH").filter(|value| !value.is_empty())
+    else {
+        println!("skipped: set PSXRS_DUMP_PS4_PATCH to a patch .pkg beside its application");
+        return;
+    };
+    let app0 = root(&source.to_string_lossy())
+        .expect("probes")
+        .expect("served");
+    let App0::Packages(layers) = &app0 else {
+        panic!("a package source is served from packages: {app0:?}");
+    };
+    assert_eq!(layers.len(), 2);
+    let served = vfs(&app0).expect("both packages open");
+    let size = |vfs: &os::Vfs, path: &str| match vfs.node(path).expect("node") {
+        Some(os::Node::File { size, .. }) => Some(size),
+        _ => None,
+    };
+    let alone = |layer: &std::path::Path| {
+        os::Vfs::mounted(std::sync::Arc::new(
+            os::PackageMount::open(layer).expect("layer opens"),
+        ))
+    };
+    let (upper, lower) = (alone(&layers[0]), alone(&layers[1]));
+    // The patch's eboot wins; the application's module shows through.
+    let (eboot, module) = ("/app0/eboot.bin", "/app0/sce_module/libc.prx");
+    assert!(size(&served, eboot).is_some());
+    assert_eq!(size(&served, eboot), size(&upper, eboot));
+    assert_ne!(size(&upper, eboot), size(&lower, eboot));
+    assert_eq!(size(&upper, module), None);
+    assert!(size(&lower, module).is_some());
+    assert_eq!(size(&served, module), size(&lower, module));
+    assert!(matches!(
+        served.node("/app0/sce_module"),
+        Ok(Some(os::Node::Directory { .. }))
+    ));
+    assert!(served.node("/app0/no/such/file").expect("node").is_none());
+    let mut file = served
+        .open("/app0/sce_sys/param.sfo")
+        .expect("open")
+        .expect("metadata");
+    let mut magic = [0u8; 4];
+    assert_eq!(file.read_at(0, &mut magic), Ok(4));
+    assert_eq!(magic, package::constants::PSF_MAGIC);
+    let mut module = served
+        .open("/app0/sce_module/libc.prx")
+        .expect("open")
+        .expect("file");
+    assert_eq!(module.read_at(0, &mut magic), Ok(4));
+    assert_eq!(magic, package::constants::SELF_MAGIC_PS4);
 }

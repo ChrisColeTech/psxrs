@@ -94,5 +94,7 @@ fn register_all(registry: &mut os::Registry, source: &str) -> Result<(), os::Reg
     os::register_process_parameters(registry, None)?;
     let root = Path::new(source).to_path_buf();
     os::register_files(registry, os::Vfs::new(root.clone()))?;
+    os::register_np_trophy(registry, os::Vfs::new(root.clone()))?;
+    os::register_app_parameters(registry, os::Vfs::new(root.clone()))?;
     os::register_playgo(registry, os::Vfs::new(root), os::SYSTEM_LANGUAGE)
 }

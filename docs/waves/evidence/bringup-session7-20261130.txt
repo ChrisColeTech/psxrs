@@ -1,0 +1,75 @@
+W-BRINGUP session 7 (base 6601d8f), 2026-11-30, host: Windows 10 Pro 19045, Core Ultra 9 285K,
+128 GB; cargo, builds and runs at Below Normal, one game build at a time; lift backend throughout.
+
+Commands (from D:\Projects\psxrs-bringup):
+  diff:   target\release\psxrs-build.exe bringup "<source root>"
+  build:  psxrs-build.exe build "<source>" --backend lift --outdir target\bringup-lift-<id>
+          (Gravity Rush 2's source is its patch package; the base is found beside it)
+  run:    PSXRS_X5_CONTINUE=1 PSXRS_X5_IMPORT_TRACE=1 target\release\psxrs-build.exe lift-run
+          target\bringup-lift-<id>   (scratch watchdog: 120-180 s, kill by PID)
+  trace:  PSXRS_LIFT_INSTRUCTION_TRACE=14017ae10 at build and at run (one chunk rebuilt)
+
+Neptunia x Senran Kagura (CUSA29604)
+  before: 461 imports; "lift host exception code=c0000005 ... guest=3a4133018 thread=1
+    rip=14017af48"
+  instruction trace of f_14017ae10 (67 lines): after the call at 0x14017af43 (f_1400d15a0) rax =
+    0xc208eb5c0, expected 0; rdx = 0x220015960 + 4 * (rax >> 5) = 0x3a4133018, the faulting store.
+  generated C: "lx_vec_move(c,0,0,-1,(r5 + 0xffffffffffffffb0ull),32,0);" then
+    "lx_vec_move(c,-1,(r4),0,0,16,0);" for vmovups ymm0,[rbp-0x50]; vmovups [rsp],ymm0:
+    the store moved 16 of 32 bytes; the callee read [rbp+0x20] (the upper half) stale.
+  test before the fix: vector_store_widths: "[c5, fc, 11, 04, 24] expected 32 bytes:
+    lx_vec_move(c,-1,(r4),0,0,16,0);" FAILED; after: passed.
+  rebuild after the fix: 174 cache misses / 15 hits of 189 objects.
+  run: 1,215 imports, stop "Unimplemented libSceNpTrophy:q7U6tEAQf7c" (sceNpTrophyCreateHandle)
+  + NpTrophy HLE: 1,240 imports, stop "Unimplemented libSceVideoOut:Up36PTk687E:sceVideoOutOpen"
+  rebuilt on the new runner (189 hits, relink): 1,240 imports, same stop.
+
+Boundary titles rebuilt (cross-jump loader change, store fix, key-destructor runner) and rerun
+  title            functions  instructions  chunks  misses/objects  imports  stop
+  Estival            28,259     1,705,260      78      60 / 79       3,234   sceVideoOutOpen
+  Peach Beach Splash 27,511     1,512,624      68      65 / 69         449   sceVideoOutOpen
+  Burst Re:Newal     23,658     1,248,678      61      54 / 62         439   sceVideoOutOpen
+  inFAMOUS (RECOMPS) 45,203     2,401,570     102       8 / 103      2,989   sceVideoOutOpen
+  (inFAMOUS's import count moves by one or two between runs with thread timing: 2,988-2,990.)
+
+Opt-in real-source tests (release profile)
+  PSXRS_DUMP_PS4_PATCH = Gravity Rush 2 A0111-V0100.pkg:
+    package overlay_tests the_real_patch_finds_its_application_beside_it: ok (layers = patch,
+      A0100-V0101.pkg; versions 01.11 over 01.00; merged = patch eboot + the base's 4 modules)
+    cli app0 a_real_patch_package_serves_app0_over_its_application: ok
+  PSXRS_DUMP_PS4 = the same patch package:
+    package dump_ps4_tests the_real_package_reads_by_range_what_it_reads_whole: ok (eboot.bin in
+      100,003-byte steps equals the whole read; param.sfo entry reads plain)
+  PSXRS_DUMP_PS4_TRP = Neptunia sce_sys\trophy\trophy00.trp: trp_tests: ok, 50 entries
+  PSXRS_LIFT_PROBE: translator executed_lowerings: ok
+    addsubpd=000000000000f03f0000000000000440  paddsw=ffff x8  psubsw=0080 x8  paddsb=ff x16
+    psubsb=80 x16  crc32=6110ad93  crc32q=70654a0500000000
+    ymmstore=000000000000f83f0000000000000240000000000000e03f000000000000d03f
+    maskmovdqu=10ee12ee14ee16ee18ee1aee1cee1eee  rip=dead
+
+Gravity Rush 2 (CUSA03694), source = UP9000-CUSA03694_00-A0111-V0100.pkg (patch 01.11); its
+base UP9000-CUSA03694_00-A0100-V0101.pkg (01.00) is found beside it.
+  build 1: "strong functions=44550 instructions=4958920; ... unsupported lift instructions:
+    records=2 sites=99; eboot.bin RIP 0xb21e0 unsupported_rdtscp count=1; eboot.bin RIP 0x7d88a1
+    unsupported_vmaskmovdqu count=98" (exit 1, 38 s)
+  build 2 (lowerings added): "chunk_00008.c:12042:24: error: call to undeclared function
+    '__rdtscp'" (exit 1, 500 s; 161 objects cached)
+  build 3 (__builtin_ia32_rdtscp): exit 0, 156 s; functions 44,550, instructions 4,958,920,
+    chunks 251, objects 252, 161 hits / 91 misses, output 458,425,344 bytes, sha256
+    e8ab07d78e259850aef53ce0f5075e54c15f0ea2f3c93222dff361f090e9b2fe
+  run 1: 7,826 imports, stop "Unimplemented libkernel:ca7v6Cxulzs" (sceKernelSetGPO, arg 0xff)
+  run 2: 7,855, stop libSceAppContent:99b82IKXpH4 (sceAppContentAppParamGetInt(1, out)); before
+    it sceKernelOpen/Read/Close on descriptor 3: 107 bytes read out of the package
+  run 3: 7,858, stop libSceNpManager:A2CQ3kgSopQ (sceNpSetContentRestriction)
+  run 4: 7,864, stop libSceSaveData:TywrFKCoLGY (sceSaveDataInitialize3)
+  run 5: 7,878, stop "Unimplemented libSceVideoOut:Up36PTk687E:sceVideoOutOpen" (args 0xff,0,0)
+    imports by library: libkernel 7,786, libScePosix 72, libSceSysmodule 10, libSceAppContent 3,
+    libSceSaveData 2, one each of CommonDialog, LibcInternalExt, NpManager, SystemService,
+    VideoOut; each run about 35 s (the two packages are opened and validated per run).
+
+Static diff (missing imports per source; 263 registry entries at the closing commit)
+  CUSA03235 409, CUSA08373 386, CUSA11712 423, CUSA29604 408, CUSA03694 582 (patch over base:
+  one source, 5 executables); 903 unique "missing nid" lines across the five sources.
+
+Gate at the closing commit: cargo fmt --all -- --check, cargo clippy --workspace --all-targets
+-- -D warnings, cargo test --workspace: 473 passed (after merging main: W-X10, W-X7 census).

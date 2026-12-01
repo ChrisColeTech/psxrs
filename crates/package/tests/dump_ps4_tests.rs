@@ -74,3 +74,53 @@ fn the_real_fake_package_probes_lists_and_reads() {
         "sce_module prxs are SELF containers too"
     );
 }
+
+/// Positioned reads equal the whole-file read: odd-sized steps across block borders, a jump
+/// back, the tail and past the end. The metadata entries read plain.
+#[test]
+fn the_real_package_reads_by_range_what_it_reads_whole() {
+    let Some(path) = dump() else {
+        println!("skipped: set PSXRS_DUMP_PS4 to the owner's .pkg to run this");
+        return;
+    };
+    let package = std::sync::Arc::new(Pkg4::open(Path::new(&path)).expect("the package opens"));
+    let whole = package.read("eboot.bin").expect("eboot.bin reads");
+    let mut reader = package::services::Pkg4Reader::open(&package, "eboot.bin")
+        .expect("opens")
+        .expect("eboot.bin is in the tree");
+    assert_eq!(reader.size(), whole.len() as u64);
+    let mut joined = Vec::new();
+    let mut chunk = vec![0u8; 100_003];
+    loop {
+        let count = reader
+            .read_at(joined.len() as u64, &mut chunk)
+            .expect("range");
+        if count == 0 {
+            break;
+        }
+        joined.extend_from_slice(&chunk[..count]);
+    }
+    assert!(joined == whole, "ranges join to the whole file");
+    let mut early = [0u8; 4];
+    assert_eq!(reader.read_at(0, &mut early).expect("jump back"), 4);
+    assert_eq!(early, constants::SELF_MAGIC_PS4);
+    let tail = whole.len() as u64 - 3;
+    assert_eq!(reader.read_at(tail, &mut chunk).expect("tail"), 3);
+    assert_eq!(chunk[..3], whole[whole.len() - 3..]);
+    assert_eq!(
+        reader.read_at(whole.len() as u64, &mut chunk).expect("end"),
+        0
+    );
+    assert!(
+        package::services::Pkg4Reader::open(&package, "no/such/file")
+            .expect("a missing file is not an error")
+            .is_none()
+    );
+
+    let sfo = package
+        .metadata(constants::ENTRY_ID_PARAM_SFO)
+        .expect("param.sfo entry")
+        .expect("param.sfo is present");
+    assert_eq!(sfo[..4], constants::PSF_MAGIC);
+    assert!(package.metadata(0x7fff_0000).expect("no entry").is_none());
+}

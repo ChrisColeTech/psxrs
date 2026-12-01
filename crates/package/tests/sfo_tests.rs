@@ -55,8 +55,10 @@ fn title_title_id_and_app_ver_are_pulled() {
         ("TITLE", "Senran Kagura Estival Versus"),
         ("TITLE_ID", "CUSA03235"),
         ("CONTENT_ID", "UP1023-CUSA03235_00-0000000000000000"),
+        ("CATEGORY", "gp"),
     ]);
     let parsed = sfo::parse(FILE, 0x2C00, &data).expect("parses");
+    assert_eq!(parsed.category, "gp");
     assert_eq!(parsed.title, "Senran Kagura Estival Versus");
     assert_eq!(parsed.title_id, "CUSA03235");
     assert_eq!(parsed.app_ver, "01.03");
@@ -99,6 +101,24 @@ fn a_missing_title_or_title_id_is_an_error() {
     let no_id = fixture(&[("TITLE", "A Game")]);
     let error = sfo::parse(FILE, 0, &no_id).expect_err("refused");
     assert_eq!(error.field, "param.sfo TITLE_ID");
+}
+
+/// A four-byte entry of the integer format reads as its little-endian value; an entry of
+/// another length, or a key the image does not hold, is not an integer.
+#[test]
+fn integer_entries_read_by_key() {
+    let data = fixture(&[
+        ("TITLE", "t"),
+        ("TITLE_ID", "x"),
+        ("USER_DEFINED_PARAM_1", "\u{7}\0\0"),
+        ("USER_DEFINED_PARAM_2", "\u{1}\u{2}\0"),
+    ]);
+    let read = |key| sfo::integer(FILE, 0, &data, key).expect("parses");
+    assert_eq!(read("USER_DEFINED_PARAM_1"), Some(7));
+    assert_eq!(read("USER_DEFINED_PARAM_2"), Some(0x201));
+    assert_eq!(read("USER_DEFINED_PARAM_3"), None);
+    assert_eq!(read("TITLE"), None);
+    assert!(sfo::integer(FILE, 0, &data[..10], "TITLE").is_err());
 }
 
 #[test]

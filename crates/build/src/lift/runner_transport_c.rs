@@ -6,11 +6,21 @@ static int transact(uint64_t thread,const char*command,char*response){uint64_t i
  output("REQ %llx %llx %s\n",(unsigned long long)id,(unsigned long long)thread,command);
  while(!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);strcpy(response,p->text);LeaveCriticalSection(&p->lock);
  EnterCriticalSection(&slot_lock);EnterCriticalSection(&p->lock);p->id=0;LeaveCriticalSection(&p->lock);WakeAllConditionVariable(&slot_free);LeaveCriticalSection(&slot_lock);return 0;}
+/* A finishing thread's key destructors: the runtime's own call (import index LX_KEY_NEXT) writes
+   one (destructor, value) pair at `out` per request and answers 1, until it answers 0; each
+   destructor runs on this thread with its value. */
+static void run_key_destructors(Cpu*c,uint64_t out){char command[256],response[8192];char kind;unsigned long long more;
+ while(!c->halted&&!InterlockedCompareExchange(&lifecycle_fault,0,0)){
+  snprintf(command,sizeof(command),"CALL %u 0 %llx 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 %llx",LX_KEY_NEXT,(unsigned long long)out,(unsigned long long)c->fs_base);
+  if(transact(current_thread_id(),command,response)||sscanf(response,"RETURN %c %llx",&kind,&more)!=2){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
+  if(!more)return;uint64_t destructor=lx_load(c,out,8);c->gpr[7]=lx_load(c,out+8,8);run_at(c,destructor);}}
 static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=calloc(1,sizeof(Cpu));if(!c)return 1;ThreadContext context={t->id,c};if(!TlsSetValue(context_slot,&context)){free(c);return 1;}
  uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;if(!commit_guest(base,t->stack,PAGE_READWRITE)||setup_tls(c,t->id)){free(c);return 1;}
  c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_SIZE;c->stack_base=base;c->stack_size=t->stack;c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->mxcsr=0x1f80;run_at(c,t->entry);t->result=c->gpr[0];
  /* The thread finishes: the registered thread-destructor hook runs on it, without arguments. */
- uint64_t hook=(uint64_t)thread_exit_hook;if(hook&&!c->halted){c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}t->done=1;free(c);return 0;}
+ uint64_t hook=(uint64_t)thread_exit_hook;if(hook&&!c->halted){c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}
+ /* Then its thread-specific destructors; the pair lands in the lowest bytes of its stack. */
+ run_key_destructors(c,base);t->done=1;free(c);return 0;}
 static int spawn_guest(uint64_t entry,uint64_t arg,uint64_t stack,int detached,uint64_t*out){if(!entry||stack<0x4000)return 1;
  EnterCriticalSection(&thread_lock);uint64_t id=(uint64_t)InterlockedIncrement64(&next_thread);if(id>=LX_THREADS){LeaveCriticalSection(&thread_lock);return 1;}
  GuestThread*t=&threads[id];memset(t,0,sizeof(*t));t->id=id;t->entry=entry;t->arg=arg;t->stack=stack;t->detached=detached;

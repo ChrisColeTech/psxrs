@@ -8,7 +8,7 @@ use std::path::Path;
 use crate::constants::limits;
 use crate::crypto::xts::Xts;
 use crate::formats::cnt;
-use crate::model::cnt::CntHeader;
+use crate::model::cnt::{CntEntry, CntHeader};
 use crate::model::error::{Error, Reason};
 use crate::model::game::Game;
 use crate::model::pfs::{PfsFile, PfsInode};
@@ -18,6 +18,7 @@ use crate::services::{keys_chain, pkg_io, pkg_open, pkg_read};
 pub struct Pkg4 {
     path: String,
     header: CntHeader,
+    entries: Vec<CntEntry>,
     game: Game,
     inodes: Vec<PfsInode>,
     files: Vec<PfsFile>,
@@ -68,6 +69,7 @@ impl Pkg4 {
         Ok(Self {
             path: name,
             header,
+            entries,
             game,
             inodes: tree.inodes,
             files: tree.files,
@@ -89,23 +91,46 @@ impl Pkg4 {
 
     /// Reads one inner file's bytes by its `/`-separated path.
     pub fn read(&self, name: &str) -> Result<Vec<u8>, Error> {
-        let entry = self
-            .files
-            .iter()
-            .find(|file| file.path == name)
-            .ok_or_else(|| Error::new(&self.path, 0, name, Reason::NotASource))?;
         let inode = self
-            .inodes
+            .inode(name)?
+            .ok_or_else(|| Error::new(&self.path, 0, name, Reason::NotASource))?;
+        let mut handle = self.handle()?;
+        pkg_read::read_file(&mut handle, &self.path, &self.source(), &inode, name)
+    }
+
+    /// The package's path, as errors name it.
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// The entry table, for the metadata reader.
+    pub(crate) fn entries(&self) -> &[CntEntry] {
+        &self.entries
+    }
+
+    /// A fresh positional handle on the package file.
+    pub(crate) fn handle(&self) -> Result<File, Error> {
+        File::open(&self.path).map_err(|_| Error::new(&self.path, 0, "file", Reason::NotASource))
+    }
+
+    /// The inode of the inner file at `name`; `None` when the tree holds no such file.
+    pub(crate) fn inode(&self, name: &str) -> Result<Option<PfsInode>, Error> {
+        let Some(entry) = self.files.iter().find(|file| file.path == name) else {
+            return Ok(None);
+        };
+        self.inodes
             .get(entry.inode as usize)
-            .ok_or_else(|| Error::new(&self.path, 0, "inode table", Reason::FieldOutOfRange))?;
-        let mut handle = File::open(&self.path)
-            .map_err(|_| Error::new(&self.path, 0, "file", Reason::NotASource))?;
-        let source = pkg_read::Source {
+            .copied()
+            .map(Some)
+            .ok_or_else(|| Error::new(&self.path, 0, "inode table", Reason::FieldOutOfRange))
+    }
+
+    pub(crate) fn source(&self) -> pkg_read::Source<'_> {
+        pkg_read::Source {
             header: &self.header,
             pfsc_offset: self.pfsc_offset,
             sector_map: &self.sector_map,
             xts: &self.xts,
-        };
-        pkg_read::read_file(&mut handle, &self.path, &source, inode, name)
+        }
     }
 }

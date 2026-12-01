@@ -1,16 +1,15 @@
 use std::sync::Arc;
 
 use crate::startup_attributes::read_pointer;
-use crate::startup_sync::{ConditionObject, State, current_thread, objects, wait};
+use crate::startup_sync::{ConditionObject, State, objects};
 use crate::{Args, Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
 const INVALID: u64 = 0x8002_0016;
-const NOT_PERMITTED: u64 = 0x8002_0001;
 
 pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
     register_init(registry, Arc::clone(&state))?;
-    register_wait(registry, Arc::clone(&state))?;
+    crate::startup_cond_wait::register(registry, Arc::clone(&state))?;
     register_wake(
         registry,
         "kDh-NfxgMtE",
@@ -49,19 +48,10 @@ fn register_init(registry: &mut Registry, state: State) -> Result<(), RegistryEr
     )
 }
 
-fn register_wait(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
-    registry.register(
-        LIBKERNEL,
-        "WKAXJ4XBPQ4",
-        "scePthreadCondWait",
-        Arc::new(move |args| cond_wait(args, &state)),
-    )
-}
-
 /// The condition at `*pointer`, created on first use when it holds the static initializer (0):
 /// shadPS4Plus `threads/condvar.cpp` (`CHECK_AND_INIT_COND`, `init_static`). Neptunia x Senran
 /// Kagura's `__cxa_guard_release` broadcasts a static condition no thread ever waited on.
-fn condition(
+pub(crate) fn condition(
     args: &dyn Args,
     values: &mut crate::startup_sync::Objects,
     pointer: u64,
@@ -75,51 +65,6 @@ fn condition(
     args.write_memory(pointer, &address.to_le_bytes())?;
     values.conditions.insert(address, object);
     Ok(address)
-}
-
-fn cond_wait(args: &dyn Args, state: &State) -> Result<Value, RegistryError> {
-    let mutex = read_pointer(args, args.integer(1).unwrap_or(0))?;
-    let thread = current_thread(args)?;
-    let mut values = objects(state, "scePthreadCondWait")?;
-    let condition = condition(args, &mut values, args.integer(0).unwrap_or(0))?;
-    if !values.conditions.contains_key(&condition) || !values.mutexes.contains_key(&mutex) {
-        return Ok(Value::Integer(INVALID));
-    }
-    let Some(object) = values.mutexes.get_mut(&mutex) else {
-        return Ok(Value::Integer(INVALID));
-    };
-    if object.owner != thread {
-        return Ok(Value::Integer(NOT_PERMITTED));
-    }
-    let depth = object.depth;
-    object.owner = 0;
-    object.depth = 0;
-    if let Some(object) = values.conditions.get_mut(&condition) {
-        object.waiters += 1;
-    }
-    state.wake.notify_all();
-    loop {
-        let Some(object) = values.conditions.get_mut(&condition) else {
-            return Ok(Value::Integer(INVALID));
-        };
-        if object.wakes != 0 {
-            object.wakes -= 1;
-            object.waiters -= 1;
-            break;
-        }
-        values = wait(state, values, "scePthreadCondWait")?;
-    }
-    loop {
-        let Some(object) = values.mutexes.get_mut(&mutex) else {
-            return Ok(Value::Integer(INVALID));
-        };
-        if object.owner == 0 {
-            object.owner = thread;
-            object.depth = depth;
-            return Ok(Value::Integer(0));
-        }
-        values = wait(state, values, "scePthreadCondWait")?;
-    }
 }
 
 fn register_wake(

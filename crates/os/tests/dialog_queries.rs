@@ -48,4 +48,9 @@ fn save_data_initialize_models_the_service_without_output() {
         ),
         0
     );
+    // Initialize2 and Initialize3 are the same operation (Gravity Rush 2 calls the third).
+    for nid in ["l1NmDeDpNGU", "TywrFKCoLGY"] {
+        assert_eq!(query(&registry, "libSceSaveData", nid, vec![0], &memory), 0);
+        assert!(memory.lock().expect("memory").iter().all(|byte| *byte == 0));
+    }
 }

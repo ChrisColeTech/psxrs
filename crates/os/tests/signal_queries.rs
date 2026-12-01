@@ -68,6 +68,9 @@ fn page_size_and_yields_return_their_modeled_values() {
     assert_eq!(call(&memory, "crb5j7mkk1c", vec![0x1_4200_1234]), 0);
     // sceKernelIsNeoMode: the runtime models a base PS4.
     assert_eq!(call(&memory, "WslcK1FQcGI", vec![]), 0);
+    // A retail console has no general-purpose pins: output bits are accepted, no input is set.
+    assert_eq!(call(&memory, "ca7v6Cxulzs", vec![0xff]), 0);
+    assert_eq!(call(&memory, "4oXYe9Xmk0Q", vec![]), 0);
     // No sanitizer: no malloc or new replacement table.
     assert_eq!(call(&memory, "py6L8jiVAN8", vec![]), 0);
     assert_eq!(call(&memory, "bnZxYgAFeA0", vec![]), 0);

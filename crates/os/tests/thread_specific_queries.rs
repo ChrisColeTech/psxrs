@@ -156,3 +156,74 @@ fn scheduling_attributes_and_live_threads_read_back() {
         0
     );
 }
+
+/// One `thread_specific_next` request of the finishing `thread`: the pair it wrote, if any.
+fn next(registry: &Registry, memory: &Arc<Mutex<Vec<u8>>>, thread: u64) -> Option<(u64, u64)> {
+    let args = OnThread {
+        thread,
+        integers: vec![0x1020],
+        memory: Arc::clone(memory),
+    };
+    let call = Call {
+        backend: Backend::Lift,
+        thread,
+        module: os::RUNTIME_LIBRARY,
+        nid: os::THREAD_SPECIFIC_NEXT,
+        caller: 0,
+        args: &args,
+    };
+    match registry.call(call).expect("next") {
+        Value::Integer(0) => None,
+        Value::Integer(1) => Some((read(memory, 0x20, 8), read(memory, 0x28, 8))),
+        other => unreachable!("{other:?}"),
+    }
+}
+
+/// A finishing thread is handed each of its keys' destructors once with the value, in key order,
+/// the value cleared first; no call for a null value, a key without a destructor, a deleted key
+/// or another thread's value. A value a destructor sets again is served by a later pass, four
+/// passes at most; afterwards the thread has no values.
+#[test]
+fn a_finishing_thread_is_handed_its_key_destructors() {
+    let registry = fixture_registry();
+    let memory = fixture_memory(0x40);
+    let key = |destructor: u64| {
+        assert_eq!(
+            on(&registry, &memory, 1, "geDaqgH9lTg", &[0x1000, destructor]),
+            0
+        );
+        read(&memory, 0, 4)
+    };
+    let set = |thread, key, value| on(&registry, &memory, thread, "+BzXYkqYeLE", &[key, value]);
+    let get = |thread, key| on(&registry, &memory, thread, "eoht7mQOCmo", &[key]);
+    let (first, plain, second, deleted) = (key(0xd100), key(0), key(0xd200), key(0xd300));
+    let null = key(0xd400);
+    for (key, value) in [
+        (second, 0x22),
+        (first, 0x11),
+        (plain, 0x33),
+        (deleted, 0x44),
+    ] {
+        assert_eq!(set(2, key, value), 0);
+    }
+    assert_eq!(set(2, null, 0), 0);
+    assert_eq!(set(3, first, 0x99), 0);
+    assert_eq!(on(&registry, &memory, 1, "PrdHuuDekhY", &[deleted]), 0);
+    assert_eq!(next(&registry, &memory, 2), Some((0xd100, 0x11)));
+    assert_eq!(get(2, first), 0, "cleared before its destructor runs");
+    // The first destructor sets its key again: served by the next pass, after the others.
+    assert_eq!(set(2, first, 0x12), 0);
+    assert_eq!(next(&registry, &memory, 2), Some((0xd200, 0x22)));
+    assert_eq!(next(&registry, &memory, 2), Some((0xd100, 0x12)));
+    assert_eq!(next(&registry, &memory, 2), None);
+    assert_eq!(get(2, plain), 0);
+    assert_eq!(get(3, first), 0x99, "another thread's value is untouched");
+    // A destructor that always sets its value again is called in four passes, then dropped.
+    for pass in 0..4 {
+        assert_eq!(next(&registry, &memory, 3), Some((0xd100, 0x99 + pass)));
+        assert_eq!(set(3, first, 0x9a + pass), 0);
+    }
+    assert_eq!(next(&registry, &memory, 3), None);
+    assert_eq!(get(3, first), 0);
+    assert_eq!(next(&registry, &memory, 3), None);
+}
