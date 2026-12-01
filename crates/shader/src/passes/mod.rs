@@ -1,6 +1,7 @@
 mod cfg;
 mod fold;
 mod liveness;
+mod loops;
 mod resources;
 mod ssa;
 
@@ -17,7 +18,8 @@ pub(crate) struct Analysis {
 /// The block ends once, values are defined before use, and operand types match.
 pub(crate) fn verify(program: &Program) -> Result<(), Error> {
     cfg::validate(program)?;
-    ssa::validate(program)
+    ssa::validate(program)?;
+    loops::validate(program)
 }
 
 /// Checks the program, folds constants in place, then finds the live values and resources.

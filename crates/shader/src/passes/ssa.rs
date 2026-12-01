@@ -25,6 +25,7 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         | ValueKind::InterpolationSetup { .. }
         | ValueKind::Attribute { .. } => (WORD, vec![]),
         ValueKind::Flag(_) => (BIT, vec![]),
+        ValueKind::Carried => (if value.ty == BIT { BIT } else { WORD }, vec![]),
         ValueKind::Unary { .. } => (WORD, vec![WORD]),
         ValueKind::Binary { .. } => (WORD, vec![WORD, WORD]),
         ValueKind::Compare { .. } => (BIT, vec![WORD, WORD]),

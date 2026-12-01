@@ -64,6 +64,9 @@ pub enum ValueKind {
         if_true: ValueId,
         if_false: ValueId,
     },
+    /// What a loop variable holds at the start of an iteration (`Program::loops` says which
+    /// values feed it). A word or a lane bit.
+    Carried,
     /// `v_interp_p1_f32`: the half-evaluated channel only its `p2` partner may consume.
     InterpolationSetup {
         index: u8,

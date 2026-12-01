@@ -59,10 +59,32 @@ impl Operation {
     }
 }
 
+/// A loop variable: `variable` (a `ValueKind::Carried`) holds `initial` in the first
+/// iteration and the previous iteration's `next` in every later one.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Carry {
+    pub variable: ValueId,
+    pub initial: ValueId,
+    pub next: ValueId,
+}
+
+/// A loop whose body always runs once and runs again while `again` holds. The body is the
+/// values and the effects in the two ranges; what it computes in its last iteration stays
+/// readable after the loop.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Loop {
+    pub values: std::ops::Range<u32>,
+    pub effects: std::ops::Range<u32>,
+    pub again: ValueId,
+    pub carried: Vec<Carry>,
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct Program {
     pub values: Vec<Value>,
     pub block: Vec<Operation>,
+    /// The loops, each a range of `values` and of `block`; they nest or are disjoint.
+    pub loops: Vec<Loop>,
 }
 
 impl Program {

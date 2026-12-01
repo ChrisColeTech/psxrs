@@ -147,11 +147,19 @@ fn if_else(value: u32) -> f32 {
 }
 
 #[test]
-fn forward_branches_are_if_converted_and_backward_ones_refused() {
+fn forward_branches_are_if_converted_and_a_loop_with_two_entries_refused() {
     assert_eq!(if_else(5), 7.0);
     assert_eq!(if_else(4), 9.0);
-    // s_branch -1 jumps to itself.
-    let error = compile(&vertex([0; 3], &[sopp(S_BRANCH, 0xffff)])).expect_err("a loop");
+    // The first branch jumps past the second nop's predecessor, into the loop the last
+    // branch closes on the first nop.
+    let nop = sopp(0, 0);
+    let body = [
+        sopp(S_CBRANCH_SCC0, 1),
+        nop,
+        nop,
+        sopp(S_CBRANCH_SCC0, 0xfffd),
+    ];
+    let error = compile(&vertex([0; 3], &body)).expect_err("an irreducible loop");
     assert!(
         matches!(
             error,
@@ -162,7 +170,7 @@ fn forward_branches_are_if_converted_and_backward_ones_refused() {
         ),
         "{error}"
     );
-    assert!(error.to_string().contains("backward branch"));
+    assert!(error.to_string().contains("irreducible"), "{error}");
 }
 
 #[test]

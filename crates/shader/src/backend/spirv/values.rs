@@ -54,11 +54,12 @@ impl Emitter<'_> {
         }))
     }
 
-    /// Emits every live value in arena order, which is a valid definition order.
-    pub(super) fn values(&mut self) -> Result<(), Error> {
+    /// Emits the live values of a stretch of the arena in its order, which is a valid
+    /// definition order.
+    pub(super) fn values(&mut self, range: std::ops::Range<usize>) -> Result<(), Error> {
         let program = self.program;
-        for (index, value) in program.values.iter().enumerate() {
-            if !self.is_live(index) {
+        for (index, value) in program.values.iter().enumerate().take(range.end) {
+            if index < range.start || !self.is_live(index) {
                 continue;
             }
             if let Some(id) = self.bit(value)? {
@@ -109,6 +110,8 @@ impl Emitter<'_> {
                 }
                 // Resources were declared as variables before the function.
                 ValueKind::Buffer { .. } | ValueKind::Image { .. } | ValueKind::Sampler { .. } => {}
+                // A loop variable was loaded at the top of its loop's body.
+                ValueKind::Carried => {}
                 other => {
                     return Err(Error::Spirv(format!(
                         "value {index} ({other:?}) is live but has no emission"
