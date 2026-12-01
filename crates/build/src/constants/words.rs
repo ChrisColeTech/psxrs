@@ -97,6 +97,7 @@ pub const LABEL_OUTPUT: &str = "output:";
 pub const LABEL_PATCHES: &str = "patches:";
 pub const LABEL_UNLIFTED: &str = "unlifted jump targets:";
 pub const LABEL_UNLIFTED_DATA: &str = "unlifted jump targets of decoded data:";
+pub const LABEL_UNLIFTED_CALLS: &str = "unlifted ends reached only if a call returns:";
 pub const LABEL_SITES: &str = "sites:";
 pub const LABEL_CHUNKS: &str = "chunks:";
 pub const LABEL_OBJECTS: &str = "objects:";

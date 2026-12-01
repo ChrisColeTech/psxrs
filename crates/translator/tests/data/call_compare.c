@@ -8,7 +8,8 @@
 typedef struct Function {
   const char *name; void (*lifted)(Cpu *); uint64_t address;
   int rule; /* 0: only called by others. 1: compared. 2: compared without the status flags.
-               3: emit_flow.rs decides it; a difference is printed, not counted. */
+               3: emit_flow.rs decides it; a difference is printed, not counted.
+               4: ends where the next one starts; compared. 5: must stop at its end. */
   int length; uint8_t code[64];
 } Function;
 #include "call_cases.h" /* functions[], and LEAF, the address of the function they call */
@@ -42,7 +43,7 @@ static int run(const Function *f, char *why, size_t n) {
   memcpy(host_in.fx, &control, 2); memcpy(host_in.fx + 24, &mxcsr, 4);
   memcpy(before, memory, WINDOW);
   host_code = f->address;
-  host_run();
+  if (f->rule != 5) host_run();
   memcpy(host_memory, memory, WINDOW); memcpy(memory, before, WINDOW);
   memcpy(c.gpr, host_in.gpr, sizeof c.gpr);
   c.rflags = host_in.rflags; c.mxcsr = host_in.mxcsr; c.memory_size = ~0ull;
@@ -50,6 +51,11 @@ static int run(const Function *f, char *why, size_t n) {
   f->lifted(&c);
 #define DIFFERENT(what, at, a, b) { snprintf(why, n, what "%d lifted=%llx host=%llx", at, \
     (unsigned long long)(a), (unsigned long long)(b)); return 1; }
+  if (f->rule == 5) {
+    uint64_t end = f->address + f->length;
+    if (c.halted && c.unsupported_class == 6 && c.unsupported_address == end) return 0;
+    DIFFERENT("did not stop at its end, halted ", (int)c.halted, c.unsupported_address, end)
+  }
   if (c.halted) DIFFERENT("stopped, class ", (int)c.unsupported_class, c.unsupported_address, 0)
   if (c.rip != back) DIFFERENT("returns to ", 0, c.rip, back)
   for (int i = 0; i < 16; i++)

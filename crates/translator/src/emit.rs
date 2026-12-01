@@ -2,6 +2,7 @@ use crate::c_header::HEADER;
 use crate::emit_class::{needs_fma, needs_fp};
 use crate::emit_flow::{direct_call, indirect_call, indirect_jump, jump, sync_state};
 use crate::lower::{Lowered, lower};
+use crate::targets::continues_at;
 use crate::{DecodedFunction, JumpTable, TranslateError};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -96,8 +97,12 @@ pub(crate) fn emit_function(
         ));
         out.push('\n');
     }
-    out.push_str(&sync_state(function.end));
-    out.push_str("return;\n}\n");
+    // The next instruction can belong to another function, such as the rest of a split one.
+    match (continues_at(function), function.instructions.last()) {
+        (Some(end), Some(last)) => out.push_str(&jump(function, end, last.ip())),
+        _ => out.push_str(&format!("{}return;", sync_state(function.end))),
+    }
+    out.push_str("\n}\n");
     Ok(out)
 }
 
@@ -111,7 +116,7 @@ fn emit_instruction(
     resumable: bool,
 ) -> String {
     match lowered {
-        Lowered::Code(code) => code,
+        Lowered::Code(code) | Lowered::Stop(code) => code,
         Lowered::Branch { condition, target } => {
             let jump = jump(function, target, ip);
             condition.map_or(jump.clone(), |cc| format!("if(lx_cond(&F,{cc})){{{jump}}}"))

@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use crate::{Registry, RegistryError, Value};
 
-/// The kernel state other families build on: the event queues their events go to and the
-/// lifecycle state their waits and threads end with.
+/// The kernel state other families build on: the event queues their events go to, the
+/// lifecycle state their waits and threads end with, and the direct memory.
 #[derive(Clone)]
 pub struct KernelServices {
+    pub(crate) direct: crate::startup_memory::DirectMemory,
     pub(crate) queues: crate::startup_event_queues::Queues,
     pub(crate) sync: crate::startup_sync::State,
 }
@@ -25,7 +26,7 @@ pub fn register_kernel(
     crate::startup_libc::register(registry)?;
     let audio = crate::services::platform::audio_host();
     crate::startup_audio_out::register_audio_out(registry, audio)?;
-    crate::startup_memory::register(registry, direct_memory_size)?;
+    let direct = crate::startup_memory::register(registry, direct_memory_size)?;
     crate::startup_online::register(registry)?;
     crate::startup_save_data::register(registry)?;
     crate::startup_rwlock::register(registry)?;
@@ -90,5 +91,9 @@ pub fn register_kernel(
         Arc::new(|_| Ok(Value::Integer(crate::services::platform::tsc_frequency()?))),
     )?;
     crate::startup_posix::register(registry)?;
-    Ok(KernelServices { queues, sync })
+    Ok(KernelServices {
+        direct,
+        queues,
+        sync,
+    })
 }

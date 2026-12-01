@@ -49,14 +49,18 @@ pub struct Manifest {
     pub source: String,
 }
 
-/// Direct jumps and switch cases to addresses that are not lifted (`unlifted.rs`): jumps and
-/// distinct targets, in code and in demand functions that are decoded data.
+/// Direct jumps, switch cases and function ends that continue at addresses that are not lifted
+/// (`unlifted.rs`): sites and distinct targets, in code, in demand functions that are decoded
+/// data, and for the ends in code that are reached only if a call returns.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default)]
 pub struct UnliftedJumps {
     pub sites: u64,
     pub targets: u64,
     pub data_sites: u64,
     pub data_targets: u64,
+    pub call_sites: u64,
+    pub call_targets: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
