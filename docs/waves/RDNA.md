@@ -927,6 +927,23 @@ register (`PointerWord`) is never emitted.
 `the_first_lane_of_a_table_word_is_that_word` checks that the module has the table's word and
 no binding for the table.
 
+### Step 4: loads after stores, and what still isn't checked (2026-12-01)
+
+X7.md, milestone 9 has the rule for a load after a store. It covers gfx10 too. No compiled PS5
+module has a store, so none changes. These are still open, and **the first must be settled
+before any PS5 compute program compiles:**
+
+- **Threads of one group.** A console runs a wave's lanes in lockstep, so every lane loads
+  before any lane's next store. Here each thread runs by itself, and one's store can reach
+  another's load. Vulkan leaves such a race undefined. A program where it can't be ruled out
+  must not compile. Any two bindings may be the same memory, and a group of unknown size has
+  more than one thread. This includes branches on loaded values and a partial dword's two
+  atomic operations. It matters for the gfx7 compute programs too, `147594c0` among them. I
+  found no path that runs a title's dispatch today.
+- **A program that stores to its own table and then loads from it** reads the dispatch's
+  earlier copy. The order rule doesn't count table words. I haven't checked which programs
+  could do this. `DispatchEntry` says so too.
+
 ### Side finding from R1 (gfx7, not changed)
 
 X7.md's two unknown encodings in a Gravity Rush 2 program, operand 249 and class prefix

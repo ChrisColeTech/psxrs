@@ -8,6 +8,11 @@ use crate::constants::{
 
 /// The registers a compute program starts with, from `COMPUTE_PGM_RSRC2`, and how its
 /// dispatch counts.
+///
+/// **Whoever runs a dispatch must copy its words (`ResourcePlan::words`) once, before it
+/// starts, and give every thread that one copy.** `v_readfirstlane_b32`'s rule needs that. A
+/// program that stores to its own table and then loads from it would read the old copy. That
+/// isn't checked yet (RDNA.md, step 4).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DispatchEntry {
     /// Which of the group's x, y and z numbers are loaded. They are in the SGPRs after the
