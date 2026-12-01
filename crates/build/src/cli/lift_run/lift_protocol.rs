@@ -1,5 +1,6 @@
 mod channel;
 mod context;
+mod faults;
 mod guest_access;
 mod guest_call;
 mod image;
@@ -7,20 +8,18 @@ mod trace;
 mod workers;
 
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use channel::{Channel, Event};
 use context::Context;
+use faults::Faults;
 use os::{Backend, Call, ImportTrace, RegistryError, Value};
 
 use crate::lift::Manifest;
 
-/// Whether an import's error is the run's stop. A wait released by the lifecycle stop that
-/// follows main's `DONE` is a consequence of that stop, never the stop itself, so it must not
-/// hide main's own halt (session 5: inFAMOUS reported a released `scePthreadCondWait`).
-fn is_fault(error: &RegistryError) -> bool {
-    error.kind != os::LIFECYCLE_STOP
-}
+/// How long a run that ends on a failed import waits for the calls still running.
+const FAULT_LEAVE: Duration = Duration::from_secs(2);
 
 #[cfg(test)]
 #[path = "tests/lift_protocol.rs"]
@@ -34,19 +33,25 @@ pub(super) fn execute(
     continuing: bool,
 ) -> Result<Vec<ImportTrace>, String> {
     let (mut child, stdin, stdout) = image::spawn(root, continuing)?;
-    let (channel, events) = Channel::new(stdin, stdout);
+    let (sender, events) = mpsc::channel();
+    let faults = Arc::new(Faults::new(sender.clone()));
+    let channel = Channel::new(stdin, stdout, sender);
     let access = Arc::new(guest_access::Access::open(channel.clone(), &child));
     let registry =
         super::registry(manifest, memory, devices, access).map_err(|error| error.to_string())?;
     let hosts = host_imports(manifest);
-    let fault = Arc::new(Mutex::new(None::<String>));
     let mut workers = workers::Workers::new();
     let mut done = None;
+    let mut fault = None;
     loop {
         let line = match events.recv().map_err(|error| error.to_string())? {
             Event::Request(line) => line,
             Event::PeerExit => break,
             Event::Error(error) => return Err(error),
+            Event::Fault(error) => {
+                fault = Some(error);
+                break;
+            }
         };
         if line.starts_with("DONE ") {
             if !continuing && !line.starts_with("DONE 2 1 ") {
@@ -60,7 +65,7 @@ pub(super) fn execute(
         let (library, nid) = (library.to_owned(), nid.to_owned());
         let worker_registry = registry.clone();
         let worker_channel = channel.clone();
-        let worker_fault = Arc::clone(&fault);
+        let worker_faults = Arc::clone(&faults);
         workers.run(Box::new(move || {
             if trace::imports()
                 && matches!(
@@ -89,18 +94,30 @@ pub(super) fn execute(
             if trace::threads() && lifecycle_nid(&nid) {
                 trace::write(&trace::thread_line(&nid, context.thread(), &result));
             }
-            if let Err(error) = &result
-                && is_fault(error)
-                && let Ok(mut fault) = worker_fault.lock()
-                && fault.is_none()
-            {
-                *fault = Some(error.to_string());
+            if let Err(error) = &result {
+                let site = trace::Site::of(&context);
+                worker_faults.record(&library, &nid, &site, error);
             }
             // The response channel is advisory: after the lifecycle stop the child may
-            // already be gone, and the recorded fault plus its exit status carry the run
+            // already be gone, and the reported fault plus its exit status carry the run
             // result, so a failed write never becomes the reported boundary.
             let _ = respond(&worker_channel, context.request(), result);
         }))?;
+    }
+    faults.end();
+    if done.is_some() {
+        // A thread that failed while main's end was being read is still the run's result. (After
+        // a guest that went away, it is only what that did to the calls it had open.)
+        fault = fault.or_else(|| events.try_iter().find_map(Event::fault));
+    }
+    if let Some(fault) = fault {
+        // The guest cannot be asked to stop: main may wait for the thread that failed. A guest
+        // that is already going cannot be ended and needs no more than the wait.
+        let _ = child.kill();
+        registry.stop_lifecycle();
+        workers.leave(FAULT_LEAVE);
+        child.wait().map_err(|error| error.to_string())?;
+        return Err(format!("lift guest stopped at {fault}"));
     }
     registry.stop_lifecycle();
     workers.finish()?;
@@ -109,11 +126,6 @@ pub(super) fn execute(
         return Err(format!("lift peer exited before DONE with {status}"));
     };
     if !status.success() {
-        if let Ok(fault) = fault.lock()
-            && let Some(fault) = &*fault
-        {
-            return Err(format!("lift guest stopped at {fault}"));
-        }
         // DONE halted boundary-hit boundary callsite unsupported class rip source kind.
         return Err(format!("lift-image exited {status}: {}", done.trim_end()));
     }

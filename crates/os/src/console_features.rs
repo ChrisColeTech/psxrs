@@ -11,6 +11,8 @@
 //! argument. `sceVideoRecordingSetInfo` has no reference body; it is the same kind of call
 //! (an info id, a buffer the system reads, a size).
 
+mod razor;
+
 use std::sync::Arc;
 
 use crate::{Registry, RegistryError, Value};
@@ -65,7 +67,7 @@ const CALLS: [(&str, &str, &str, usize); 10] = [
 ];
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    for (library, nid, name, arity) in CALLS {
+    for (library, nid, name, arity) in CALLS.into_iter().chain(razor::CALLS) {
         registry.register_with_arity(
             library,
             nid,

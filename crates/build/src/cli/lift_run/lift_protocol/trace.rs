@@ -61,6 +61,16 @@ pub(super) fn import_line(
     )
 }
 
+/// The line of a failed import, printed whether imports are traced or not.
+pub(super) fn fault_line(library: &str, nid: &str, site: &Site, error: &RegistryError) -> String {
+    let name = os::nid_name(library, nid).unwrap_or(nid);
+    format!(
+        "lift import failed: library={library} function={name} nid={nid} thread={} \
+         caller={:#x} reason={error}\n",
+        site.thread, site.caller
+    )
+}
+
 /// The line of a thread-lifecycle import.
 pub(super) fn thread_line(nid: &str, thread: u64, result: &Result<Value, RegistryError>) -> String {
     format!("thread-lifecycle backend=lift thread={thread} nid={nid} result={result:?}\n")

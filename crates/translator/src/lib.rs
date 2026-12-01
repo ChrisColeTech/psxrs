@@ -53,6 +53,7 @@ mod simd_remaining;
 mod table_bound;
 mod table_path;
 mod tables;
+mod targets;
 mod x87;
 
 pub use decode::{
@@ -64,6 +65,7 @@ pub use emit_table::{emit_function_declarations, emit_function_table};
 pub use error::TranslateError;
 pub use resume::classify_resumable;
 pub use tables::{JumpTable, recognize_jump_tables};
+pub use targets::leaving_targets;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum InstructionSupport {

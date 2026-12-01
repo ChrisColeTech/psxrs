@@ -36,6 +36,8 @@ pub struct Manifest {
     pub runtime: relinker::RuntimeHooks,
     pub runtime_modules: Vec<relinker::ModuleManifest>,
     pub unsupported: Vec<Unsupported>,
+    #[serde(default)]
+    pub unlifted_jumps: UnliftedJumps,
     pub cache_hits: u64,
     pub cache_misses: u64,
     pub output_sha256: String,
@@ -45,6 +47,16 @@ pub struct Manifest {
     /// The source the package was built from, as given; `lift-run` serves `/app0` from it.
     #[serde(default)]
     pub source: String,
+}
+
+/// Direct jumps and switch cases to addresses that are not lifted (`unlifted.rs`): jumps and
+/// distinct targets, in code and in demand functions that are decoded data.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct UnliftedJumps {
+    pub sites: u64,
+    pub targets: u64,
+    pub data_sites: u64,
+    pub data_targets: u64,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -76,6 +88,28 @@ pub struct ModuleManifest {
     pub demand_instructions: u64,
     pub imports: u64,
     pub sha256: String,
+}
+
+impl From<&loader::model::LiftModule> for ModuleManifest {
+    fn from(module: &loader::model::LiftModule) -> Self {
+        let instructions = |functions: &[loader::model::LiftFunction]| {
+            functions
+                .iter()
+                .map(|function| function.instructions.len() as u64)
+                .sum()
+        };
+        let resumable = module.functions.iter().filter(|value| value.resumable);
+        Self {
+            path: module.path.clone(),
+            functions: module.functions.len() as u64,
+            instructions: instructions(&module.functions),
+            resumable_functions: resumable.count() as u64,
+            demand_functions: module.dynamic_functions.len() as u64,
+            demand_instructions: instructions(&module.dynamic_functions),
+            imports: module.imports.len() as u64,
+            sha256: module.sha256.clone(),
+        }
+    }
 }
 
 #[derive(Debug)]

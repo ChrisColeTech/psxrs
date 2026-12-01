@@ -20,6 +20,16 @@ const PLUS_FEATURES: std::ops::RangeInclusive<u64> = 1..=3;
 
 pub(crate) fn register(registry: &mut Registry, requests: Shared) -> Result<(), RegistryError> {
     let shared = Arc::clone(&requests);
+    // The request the synchronous checks below are asked through (shadPS4Plus
+    // `np/np_manager.cpp:71-74`).
+    registry.register_with_arity(
+        LIB,
+        "GpLQDNKICac",
+        "sceNpCreateRequest",
+        0,
+        Arc::new(move |_| Ok(Value::Integer(lock(&shared).create(false)))),
+    )?;
+    let shared = Arc::clone(&requests);
     registry.register_with_arity(
         LIB,
         "8Z2Jc5GvGDI",

@@ -80,6 +80,11 @@ pub const JUMP_TABLE_HISTORY: usize = 16;
 /// Decoded instructions searched below a table jump for the `lea` of a base register that was
 /// loaded in another block.
 pub const JUMP_TABLE_BASE_SEARCH: usize = 256;
+/// Instructions between a table's load and its jump that are searched on a line of code with
+/// one way in (GTA VI `0x145e670a4`: 99 instructions of vector code between the two).
+pub const JUMP_TABLE_SETUP: usize = 128;
+/// How many paths into one table load are looked at.
+pub const JUMP_TABLE_PATHS: usize = 32;
 pub const MAX_EH_RECORDS: usize = 1 << 22;
 pub const MAX_LSDA_ACTIONS: usize = 1 << 20;
 

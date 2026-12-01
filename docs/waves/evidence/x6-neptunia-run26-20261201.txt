@@ -1,0 +1,62 @@
+W-X6: Neptunia x SK (CUSA29604), run 26, lift backend
+date: 2026-12-01
+host: Core Ultra 9 285K, NVIDIA GeForce RTX 5090 (physical device 1), Windows 10, desktop unlocked
+branch: wave-render at 1a51307 (the fault report, the 22 imports, main c1fe5b5 with W-LIFT2)
+
+package: target\bringup-lift-neptunia-fixed, relinked 08:02:45 to 08:13:38 outside the
+  session's process tree (psxrs-build build <dump> --outdir ... --backend lift --jobs 8
+  --priority below): exit 0, 39,208 functions, 2,424,387 instructions, 104 cache hits,
+  85 misses, lift-image.exe SHA-256 e8e8c778...9549e (the same in the manifest). So the run
+  has W-LIFT2's multiply, divide and scalar move fixes. runner.c is byte-identical to the
+  one before: the fault report is in lift-run, so no title needs a relink for it
+
+run: 08:14:06 to 08:25:56 (710 s), psxrs-build play, Below Normal from the start, with run 25's
+  switches: PSXRS_X5_CONTINUE, PSXRS_X5_IMPORT_TRACE, PSXRS_X6_DRAW_SURVEY,
+  PSXRS_X6_DRAW_LOG, PSXRS_X6_FRAME_DUMP, PSXRS_X6_SUBMIT_DUMP, PSXRS_LIFT_DYNAMIC_TRACE,
+  PSXRS_LIFT_WHERE=15. Ended by PID. The trace has 3,227,757 lines
+
+no import failed: 0 "lift import failed" lines, 0 result=Err, 0 halted threads, 0 host
+  exceptions. None of the 22 new functions was called, so the run shows nothing about them
+
+how far it got (run 25 in brackets; its last submit was at 07:36:51, 335 s after its start)
+  submits               326 (293), the last at 08:23:36, 570 s after the start
+  sceKernelCheckReachability   6 calls (6)
+  "make audio track"    9 lines (9)
+  sceKernelRead         4,358 (2,755)
+  sceKernelOpen         300 (244)
+  submits after the first reachability call: 93 (44)
+  highest guest thread  102 (102)
+  thread 3, samples that show a title-update return on the stack, by address:
+    0x1400aefc3 10, 0x1400ae929 3, 0x1400ae8e6 3, 0x1400ae8fc 2, one each of 0x1400aeeae,
+    0x1400ae7f8, 0x1400ae781, 0x1400ae1ab. The last 12 samples show none. The final three are
+    in libc below 0x1403ec83f and 0x1403eb9d3. What that code does is not established
+  nothing in the trace shows a wait that never ends. Nothing shows that it would finish loading
+  these counts compare two runs on machines with different other work, and with different code
+    (W-LIFT2), so they say nothing about speed or the cause
+
+the draws did not change
+  2,284 draws (2,053): 9 in the first submit and 7 in each other. Every one is a four-vertex
+  strip (2,284 of 2,284), into the same targets and depth buffers. The first eight flips'
+  PNGs have the same two hashes as run 25's. Bindings were not compared draw by draw
+  four "draw log:" prefixes in the trace are cut off by a thread report (the two writers share
+    the log, and the draw logger writes in pieces). All four texts follow on later lines
+
+window: PrintWindow flag 2, at 30, 180, 360, 540 and 700 s: 1316 x 823, client area black. All
+  five are byte-identical to x6-neptunia-first-flip-window-20261201.png (SHA-256
+  FC80B1B1...D57057C54), so no new picture is added. The run did not end in a fault, so the
+  window's sentence after one was not seen
+
+the guest process did not go away
+  the player (4439220) was gone by 08:31:07. lift-image (4441712, started 08:14:07 by it,
+  this package's path) was still there at 08:38:51, 13 minutes after the run was ended. Its
+  exit code is 0, but the process has not finished exiting (a wait on it answers "not yet").
+  It has 0 handles and one running thread, and its working set stays at 1,487 MB, with
+  2,962 MB private and 266,767 MB virtual. It used 12.8 s of CPU between two samples 20 s
+  apart, and 1,081 s in total by 08:38:51. A second stop could not find its PID. So it is
+  past anything a stop can do, and its cause is not known. Earlier runs took up to 40 s
+  tasklist and CIM process queries hung for minutes meanwhile. Whether this process is why
+    is not known
+
+verdict
+  with W-LIFT2 and no failed import, the title goes further and still draws only black. What
+  keeps it black is not established

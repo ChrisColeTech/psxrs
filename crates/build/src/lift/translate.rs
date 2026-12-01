@@ -10,6 +10,7 @@ pub struct Translation {
     pub resumable: BTreeSet<u64>,
     pub entry: u64,
     pub unsupported: Vec<Unsupported>,
+    pub unlifted: super::model::UnliftedJumps,
 }
 
 pub fn translate(
@@ -19,6 +20,7 @@ pub fn translate(
     let mut functions = Vec::new();
     let mut demand_functions = Vec::new();
     let mut resumable = BTreeSet::new();
+    let mut data = BTreeSet::new();
     let mut failures = BTreeMap::<(String, String), (u64, u64)>::new();
     let mut entry = None;
     for module in &program.modules {
@@ -47,7 +49,8 @@ pub fn translate(
                 bias,
             )
             .map_err(|error| LiftError(format!("{}: {error}", module.path)))?
-            .with_image(image_base, module.image.clone());
+            .with_image(image_base, module.image.clone())
+            .with_tables(tables(function, bias));
             if function.resumable {
                 resumable.insert(decoded.start);
             }
@@ -67,7 +70,11 @@ pub fn translate(
                 bias,
             )
             .map_err(|error| LiftError(format!("{} demand root: {error}", module.path)))?
-            .with_image(image_base, module.image.clone());
+            .with_image(image_base, module.image.clone())
+            .with_tables(tables(function, bias));
+            if !function.in_code {
+                data.insert(decoded.start);
+            }
             // Demand roots include relocation targets that may be data inside an executable
             // segment; an instruction they cannot lift becomes the named runtime trap
             // (`lx_unsupported`) rather than a build failure, so it stops a run only if reached.
@@ -87,11 +94,29 @@ pub fn translate(
         })
         .collect();
     Ok(Translation {
+        unlifted: super::unlifted::count(&functions, &data),
         functions,
         resumable,
         entry: entry.ok_or_else(|| LiftError("lift input has no main executable".to_owned()))?,
         unsupported,
     })
+}
+
+/// The loader's tables for a function, at its relocated addresses.
+fn tables(function: &loader::model::LiftFunction, bias: u64) -> Vec<translator::JumpTable> {
+    function
+        .tables
+        .iter()
+        .map(|table| translator::JumpTable {
+            branch: table.jump.wrapping_add(bias),
+            table: table.table.wrapping_add(bias),
+            targets: table
+                .targets
+                .iter()
+                .map(|target| target.wrapping_add(bias))
+                .collect(),
+        })
+        .collect()
 }
 
 fn record_support(
