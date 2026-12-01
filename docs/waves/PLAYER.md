@@ -129,3 +129,44 @@ buttons, so the new tests cannot pass on it (not run: their functions do not exi
 released 0.1 s later. `press L0.5/-0.5` was still held 0.3 s after its client had gone, until its
 release. `press Cross+L2:2` changed nothing. `status` said `pads none`, and every change came
 from the pipe. **No title has read these values.**
+
+## 3. Missing functions
+
+**The import diff** (`psxrs-build bringup`, at main 9d79963, before the batches; 705 functions
+registered). It only reads the titles. The listing (name, size, time) of all 36,589 files in
+`P:\Games\PS4\DUMPS` and in Tetris's folder on `E:` was the same before and after.
+
+| Title | Source | Covered | Missing | Of those, GnmDriver or AGC |
+|---|---|---|---|---|
+| Neptunia | folder | 313 | 258 | 96 |
+| Estival Versus | folder | 354 | 216 | 40 |
+| Burst Re:Newal | folder | 381 | 177 | 80 |
+| Peach Beach Splash | folder | 374 | 144 | 77 |
+| Gravity Rush 2 | patch over base (the base's counts are the same) | 361 | 406 | 65 |
+| Bullet Girls Phantasia | update (the base's counts are the same) | 313 | 304 | 96 |
+| Gal Gun Double Peace | update (the base's counts are the same) | 273 | 205 | 47 |
+| Tetris Forever (PS5) | folder | 247 | 228 | 210 |
+| Samurai Maiden | both packages | not read | not read | - |
+
+929 different functions are missing. Samurai Maiden's packages are refused at `0x10000`, field
+`dirent` (W-PKG is looking into the reader). Burst's and Peach Beach's updates need an application
+package beside them.
+
+**Order.** Only G14's ids 3 to 5 are recorded as asked for by a title (Estival). Burst's next
+stop is libSceDepth, which is left out. No order is known for the rest of any title, and no run
+is recorded for Bullet Girls or Gal Gun, so the rest goes by the number of titles.
+
+### Batch 1: G14's `sceSystemServiceParamGetInt` (no import fewer: it was already registered)
+
+- **2, 3, 4 and 5 are answered** (`startup_system_service/parameters.rs`): day, month, year; 24
+  hours; the zone's minutes east of UTC without summer time; and whether it is summer time now.
+  rps5e, AnyPS5-ps4 and PS4Recomp agree on the units and on the summer time rule, and titles add
+  them up as UTC + zone + 60 minutes. The sum is the offset that Rtc's local clock uses. While a
+  host zone's summer time is not one hour, 4 and 5 stop by name, because the references differ.
+- **7 (parental level) is still refused:** the PS4 references answer 0, and rps5e (a PS5's)
+  refuses it.
+- **The two user names were not changed.** `PS4User` is not a user's name: it is what
+  `sceSystemServiceParamGetString` gives for ids it does not know, from PS4Recomp (X5's recorded
+  decision). rps5e and AnyPS5-ps4 refuse those ids (the former measured a PS5).
+- **Tests:** three beside the code, with zones that are given to them (New York, Berlin, India,
+  UTC and Lord Howe), and one through the registry. The last one fails on the old code.
