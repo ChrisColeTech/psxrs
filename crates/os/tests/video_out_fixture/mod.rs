@@ -24,6 +24,11 @@ pub(crate) struct Recorder {
     pub(crate) frames: Mutex<u32>,
     /// What the next submits answer.
     pub(crate) events: Mutex<Vec<GraphicsEvent>>,
+    /// The PS5 display buffers something was rendered into, and each flip that showed one.
+    #[allow(dead_code)]
+    pub(crate) rendered: Mutex<Vec<u64>>,
+    #[allow(dead_code)]
+    pub(crate) shown_rendered: Mutex<Vec<Surface>>,
 }
 
 impl GraphicsHost for Recorder {
@@ -35,6 +40,14 @@ impl GraphicsHost for Recorder {
     fn present(&self, surface: Option<&Surface>, _: &dyn GuestAccess) -> Result<(), RegistryError> {
         self.presented.lock().expect("p").push(surface.copied());
         Ok(())
+    }
+
+    fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {
+        let rendered = self.rendered.lock().expect("d").contains(&surface.address);
+        if rendered {
+            self.shown_rendered.lock().expect("sr").push(*surface);
+        }
+        Ok(rendered)
     }
 
     fn submit(

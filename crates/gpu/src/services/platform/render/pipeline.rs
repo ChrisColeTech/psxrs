@@ -28,22 +28,19 @@ impl DrawObjects {
     }
 
     pub(super) fn create_pipeline(&mut self, request: &DrawRequest) -> Result<(), Error> {
-        let stages = [
-            (
-                vk::ShaderStageFlags::VERTEX,
-                self.module(&request.vertex.spirv, "vertex")?,
-            ),
-            (
-                vk::ShaderStageFlags::FRAGMENT,
-                self.module(&request.pixel.spirv, "pixel")?,
-            ),
-        ]
-        .map(|(stage, module)| {
-            vk::PipelineShaderStageCreateInfo::default()
-                .stage(stage)
-                .module(module)
-                .name(ENTRY_POINT)
-        });
+        use vk::ShaderStageFlags as Flags;
+        let (geometry, pixel) = (request.geometry.as_ref(), request.pixel.as_ref());
+        let mut stages = Vec::new();
+        for (flag, spirv, name) in [
+            (Flags::VERTEX, Some(&request.vertex.spirv), "vertex"),
+            (Flags::GEOMETRY, geometry, "rectangle"),
+            (Flags::FRAGMENT, pixel.map(|stage| &stage.spirv), "pixel"),
+        ] {
+            let Some(spirv) = spirv else { continue };
+            let module = self.module(spirv, name)?;
+            let info = vk::PipelineShaderStageCreateInfo::default();
+            stages.push(info.stage(flag).module(module).name(ENTRY_POINT));
+        }
         let streams = request.streams.iter().enumerate();
         let bindings: Vec<_> = streams
             .clone()

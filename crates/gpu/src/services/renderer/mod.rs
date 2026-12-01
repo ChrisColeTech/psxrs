@@ -7,6 +7,7 @@ mod attributes;
 mod bindings;
 mod draw_log;
 mod formats;
+pub(crate) mod gfx10;
 pub(crate) mod request;
 mod samplers;
 mod stages;
@@ -24,12 +25,17 @@ use super::phases::{Phase, timed};
 use super::platform::{Context, Presenter, RenderDevice};
 use crate::constants::DRAW_LOG_ENV;
 use crate::constants::registers::*;
+use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
 use request::{DrawRequest, StageRequest};
 use targets::Targets;
 
 pub(crate) struct DeviceRenderer {
     device: RenderDevice,
+    /// The targets that PS5 draws have drawn into. A PS4 draw neither reads nor adds to them.
+    rendered: Rendered,
+    /// Whether the device has the property. Every module is told, the PS4's and the PS5's.
+    preserves_special_floats: bool,
 }
 
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
@@ -40,6 +46,8 @@ impl DeviceRenderer {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
             device: RenderDevice::create(context)?,
+            rendered: Rendered::default(),
+            preserves_special_floats: context.supported.preserves_special_floats,
         })
     }
 
@@ -117,7 +125,10 @@ impl DeviceRenderer {
         }
         let (source, function, target) = blend.color;
         let (alpha_source, alpha_function, alpha_target) = blend.alpha;
-        let programs = timed(Phase::Programs, || stages::load(registers, memory));
+        let preserves = self.preserves_special_floats;
+        let programs = timed(Phase::Programs, || {
+            stages::load(registers, preserves, memory)
+        });
         let [vertex, pixel] = programs?;
         let is_target = |address: u64| self.device.has_target(address);
         timed(Phase::Reads, || {
@@ -153,10 +164,11 @@ impl DeviceRenderer {
                     bound: bindings::bound(&vertex, memory, &is_target)?,
                     spirv: vertex.spirv,
                 },
-                pixel: StageRequest {
+                geometry: None,
+                pixel: Some(StageRequest {
                     bound: bindings::bound(&pixel, memory, &is_target)?,
                     spirv: pixel.spirv,
-                },
+                }),
             }))
         })
     }

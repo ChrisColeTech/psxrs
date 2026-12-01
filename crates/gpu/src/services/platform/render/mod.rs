@@ -8,6 +8,7 @@ mod objects;
 mod parts;
 mod pipeline;
 mod record;
+mod rectangles;
 mod sets;
 mod textures;
 
@@ -126,8 +127,12 @@ impl RenderDevice {
                 record::draw(&context.device, buffer, request, &objects, targets)
             })
         });
+        let counted = match (&drawn, &objects.rectangles) {
+            (Ok(()), Some(count)) => count.check(request),
+            _ => Ok(()),
+        };
         timed(Phase::Releases, || drop(objects));
-        drawn
+        drawn.and(counted)
     }
 
     /// The top-left `width` x `height` texels of the colour target at `address`, as tight rows
