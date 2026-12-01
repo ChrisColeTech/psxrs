@@ -8,53 +8,21 @@
 
 #[path = "support/grey_host.rs"]
 mod grey_host;
+#[path = "support/quiet_window.rs"]
+mod quiet_window;
 
-use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use grey_host::{FRAMES, Host, KEYS, PRESSES, STOP, VIDEO, WINDOW, control, icon};
+use quiet_window::{foreground, guard, title_runs, wait};
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const SETTINGS: &str = "[window]\nwidth=1234\nheight=777\nfullscreen=true\n";
-
-fn wait(milliseconds: u64) {
-    std::thread::sleep(Duration::from_millis(milliseconds));
-}
-
-fn foreground() -> isize {
-    // SAFETY: a plain query.
-    unsafe { GetForegroundWindow() as isize }
-}
-
-/// Whether a lifted title runs: the owner may be using it.
-fn title_runs() -> bool {
-    let output = std::process::Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq lift-image.exe", "/NH"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .expect("tasklist");
-    let found = String::from_utf8_lossy(&output.stdout).contains("lift-image");
-    found || !output.status.success()
-}
-
-/// Ends this process as soon as the foreground window is not `before`.
-fn guard(before: isize) {
-    std::thread::spawn(move || {
-        loop {
-            if foreground() != before {
-                eprintln!("the foreground window changed: the test ends itself");
-                std::process::exit(99);
-            }
-            wait(2);
-        }
-    });
-}
 
 fn post(window: HWND, message: u32, wparam: usize) {
     // SAFETY: the window is this process's own, and the message carries no pointer.

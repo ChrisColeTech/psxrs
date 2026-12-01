@@ -59,16 +59,33 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
             state.session.logger.line(&format!("run: {text}"));
         }
         state.run_state = now;
-        // SAFETY: hwnd is live; null rect repaints its whole client area with the new state.
-        unsafe { InvalidateRect(hwnd, std::ptr::null(), 1) };
+        repaint(hwnd);
     }
+    let shows = state.host.window_shows();
+    if shows != state.shows {
+        let line = format!("window shows: {}", shows.text());
+        state.session.logger.line(&line);
+        let repaints = shows.takes_panel() && !state.shows.takes_panel();
+        state.shows = shows;
+        if repaints {
+            repaint(hwnd);
+        }
+    }
+}
+
+/// The whole window is painted again (and the host is given the picture when it takes it).
+pub fn repaint(hwnd: HWND) {
+    // SAFETY: hwnd is the live shell window; a null rect is its whole client area.
+    unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
 }
 
 fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
     match command {
         Command::Status => {
             let test = test_window::status(hwnd, state);
-            state.session.status.text(&state.session.monitor.devices()) + &test
+            let shows = state.host.window_shows().text();
+            let text = state.session.status.text(&state.session.monitor.devices());
+            format!("{text}window_shows {shows}\n{test}")
         }
         Command::Focus if state.session.test.is_some() => {
             crate::constants::test_run::FOCUS_REFUSED.to_string()
@@ -158,8 +175,7 @@ pub fn toggle_help(hwnd: HWND, state: &mut State<'_>) {
     } else {
         "F1: controls help closed"
     });
-    // SAFETY: hwnd is live; null rect invalidates its full client area without erasing first.
-    unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
+    repaint(hwnd);
 }
 
 pub fn hotkey_capture(hwnd: HWND, state: &mut State<'_>) {

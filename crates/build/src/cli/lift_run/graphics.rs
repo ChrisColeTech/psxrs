@@ -66,6 +66,20 @@ impl Graphics {
         host.map_or(0, gpu::Host::frames_shown)
     }
 
+    /// Whether the run's swapchain covers what its window paints; waits for nothing.
+    pub fn covers_window(&self) -> bool {
+        let host = self.host.get().and_then(|host| host.as_ref().ok());
+        host.is_some_and(gpu::Host::covers_window)
+    }
+
+    /// Shows the window's painted panel over the last frame (`gpu::Host::show_panel`).
+    pub fn show_panel(&self, width: u32, height: u32, bgra: &[u8]) -> Result<bool, String> {
+        let host = self.host.get().and_then(|host| host.as_ref().ok());
+        let host = host.ok_or("there is no graphics device")?;
+        host.show_panel(width, height, bgra)
+            .map_err(|error| error.to_string())
+    }
+
     fn host(&self) -> Result<&gpu::Host, RegistryError> {
         self.host
             .get_or_init(|| {
