@@ -14,7 +14,11 @@ pub const LINEAR: u32 = 0;
 pub const DEPTH_BLOCKS: u32 = 24;
 pub const COLOR_BLOCKS: u32 = 27;
 pub const BLOCK_BYTES: u64 = 0x1_0000;
-const ROW_ALIGNMENT: u64 = 256;
+pub const ROW_ALIGNMENT: u64 = 256;
+/// The texels one block of HTILE is for, and its bytes. reference-matched, the same in both:
+/// rps5e `ps5gpu/src/backend.rs:608` (`htile_metadata_bytes`), AnyPS5 `DepthSurface.cpp:5019`.
+const HTILE_TEXELS: (u32, u32) = (1024, 512);
+const HTILE_BLOCK_BYTES: u64 = 0x8000;
 
 /// What a target's texels are. The numbers are the registers' own.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -45,6 +49,12 @@ impl Layout {
         let side = if texel == 4 { 128 } else { 256 };
         width.div_ceil(side) * height.div_ceil(side) * BLOCK_BYTES
     }
+
+    fn htile_bytes(&self) -> u64 {
+        let (width, height) = HTILE_TEXELS;
+        let blocks = self.width.div_ceil(width) * self.height.div_ceil(height);
+        u64::from(blocks) * HTILE_BLOCK_BYTES
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -54,16 +64,22 @@ pub struct Target {
 }
 
 impl Target {
-    /// The memory it covers: its first plane, and its stencil plane. The second is empty
-    /// without one.
-    fn ranges(&self) -> [(u64, u64); 2] {
-        let stencil = self.layout.stencil;
-        let size = if stencil == 0 {
-            0
-        } else {
-            self.layout.plane(1)
-        };
-        [(self.address, self.layout.plane(4)), (stencil, size)]
+    /// The memory it covers: its first plane, its stencil plane and its HTILE. The last two
+    /// are empty without one.
+    fn ranges(&self) -> [(u64, u64); 3] {
+        let present = |address: u64, bytes: u64| (address, if address == 0 { 0 } else { bytes });
+        let Layout { stencil, htile, .. } = self.layout;
+        [
+            (self.address, self.layout.plane(4)),
+            present(stencil, self.layout.plane(1)),
+            present(htile, self.layout.htile_bytes()),
+        ]
+    }
+
+    /// Its HTILE: the address and the bytes. `None` without one.
+    pub fn htile(&self) -> Option<(u64, u64)> {
+        let [.., htile] = self.ranges();
+        (htile.1 != 0).then_some(htile)
     }
 
     /// Whether a display buffer of this size shows the target: blue, green, red, alpha bytes
