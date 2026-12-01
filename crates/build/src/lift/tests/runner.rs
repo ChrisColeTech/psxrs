@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "runner_protect.rs"]
 mod protect;
+#[path = "runner_threads.rs"]
+mod threads;
 
 fn manifest(initializers: &[u64]) -> NativeManifest {
     let json = serde_json::json!({
@@ -162,7 +164,7 @@ fn a_halted_thread_reports_where_it_stopped() {
     assert!(body.contains("report_thread(\"running\",i,threads[i].cpu)"));
     assert!(source.contains("threads[1].cpu=&c;"), "main is watched too");
     let end = "EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;\
-               LeaveCriticalSection(&thread_lock);free(c);";
+               LeaveCriticalSection(&thread_lock);_aligned_free(c);";
     assert!(source.contains(end));
 }
 

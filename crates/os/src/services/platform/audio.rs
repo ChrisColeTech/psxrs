@@ -1,6 +1,6 @@
 //! The Windows audio sink: one `waveOut` device per port, fed 16-bit PCM. A write returns
-//! while at most `QUEUE_DEPTH` buffers are waiting, and otherwise waits for the device to
-//! finish one, so a caller is paced at the rate the device plays.
+//! while at most `depth` buffers are waiting, and otherwise waits for the device to finish
+//! one, so a caller is paced at the rate the device plays.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -14,10 +14,14 @@ use windows_sys::Win32::Media::Audio::{
 use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
 use crate::RegistryError;
+use crate::audio_out::usage::Device;
 use crate::audio_out::{AudioHost, AudioSink};
 
-/// Buffers that may wait in the device before a write blocks.
+/// Buffers that may wait in the device before a write blocks, and how many frames may when
+/// that is more. The device says that buffers are done a few at a time: with only two of the
+/// shortest (256 frames, 5.3 ms) waiting, it played for 40% of the time and was idle between.
 const QUEUE_DEPTH: usize = 2;
+const QUEUE_FRAMES: usize = 2048;
 /// How long one wait for the device lasts before the queue is looked at again.
 const WAIT_MILLISECONDS: u32 = 100;
 const BITS_PER_SAMPLE: u16 = 16;
@@ -25,6 +29,11 @@ const HEADER_BYTES: u32 = size_of::<WAVEHDR>() as u32;
 
 fn failed(call: &'static str, code: u32) -> RegistryError {
     RegistryError::new("host audio", call, format!("MMRESULT {code}"))
+}
+
+/// How many buffers of `frames` may wait.
+fn depth(frames: usize) -> usize {
+    (QUEUE_FRAMES / frames.max(1)).max(QUEUE_DEPTH)
 }
 
 /// A buffer the device holds: its header and samples stay at one address until it is done.
@@ -37,6 +46,8 @@ struct WaveOut {
     device: HWAVEOUT,
     event: HANDLE,
     queued: VecDeque<Box<Block>>,
+    channels: u16,
+    usage: Device,
 }
 
 // SAFETY: the device and event handles are owned by this value alone and Windows allows
@@ -83,6 +94,8 @@ impl WaveOut {
             device,
             event,
             queued: VecDeque::new(),
+            channels,
+            usage: Device::opened(channels),
         })
     }
 
@@ -120,15 +133,18 @@ impl AudioSink for WaveOut {
         if code != 0 {
             return Err(failed("waveOutPrepareHeader", code));
         }
+        self.reap();
+        self.usage.given(samples, self.queued.len());
         // SAFETY: as above; the header was just prepared for this device.
         let code = unsafe { waveOutWrite(self.device, &raw mut block.header, HEADER_BYTES) };
         if code != 0 {
             return Err(failed("waveOutWrite", code));
         }
         self.queued.push_back(block);
+        let depth = depth(samples.len() / usize::from(self.channels).max(1));
         loop {
             self.reap();
-            if self.queued.len() <= QUEUE_DEPTH {
+            if self.queued.len() <= depth {
                 return Ok(());
             }
             // SAFETY: the event handle is open for the life of `self`.
@@ -164,3 +180,7 @@ impl AudioHost for WaveOutHost {
 pub(crate) fn host() -> Arc<dyn AudioHost> {
     Arc::new(WaveOutHost)
 }
+
+#[cfg(test)]
+#[path = "tests/audio.rs"]
+mod tests;

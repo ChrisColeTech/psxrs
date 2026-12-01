@@ -14,9 +14,11 @@ libSceAgc	0fWWK5uG9rQ	sceAgcQueueEndOfPipeActionPatchAddress
 libSceAgc	1q1titRBL6o	sceAgcDcbDrawIndirect
 libSceAgc	23LRUSvYu1M	sceAgcInit_0090
 libSceAgc	2JtWUUiYBXs	sceAgcGetRegisterDefaults2
+libSceAgc	3KDcnM3lrcU	sceAgcWaitRegMemPatchAddress
 libSceAgc	57labkp+rSQ	sceAgcDcbAcquireMem
 libSceAgc	6lNcCp+fxi4	sceAgcSetUcRegIndirectPatchSetAddress
 libSceAgc	8N2tmT3jmC8	sceAgcDcbSetIndexCount
+libSceAgc	B+aG9DUnTKA	sceAgcDcbDrawIndexOffset
 libSceAgc	BIPexNBSGog	sceAgcDcbCondExec
 libSceAgc	BfBDZGbti7A	sceAgcGetIsTrinityMode
 libSceAgc	C4l9fB17t8w	sceAgcDcbEventWriteGetSize
@@ -31,8 +33,10 @@ libSceAgc	MWiElSNE8j8	sceAgcDcbWaitUntilSafeForRendering
 libSceAgc	MlEw1feXcjg	sceAgcQueueEndOfPipeActionPatchData
 libSceAgc	ORWsxIbk4TE	sceAgcCondExecPatchSetEnd
 libSceAgc	QIXCsbipds0	sceAgcDcbRewindGetSize
+libSceAgc	Qrj4c+61z4A	sceAgcSetShRegIndirectPatchSetAddress
 libSceAgc	RmaJwLtc8rY	sceAgcDcbSetBaseIndirectArgs
 libSceAgc	T6xuVw0KUJo	sceAgcDebugRaiseException
+libSceAgc	TRO721eVt4g	sceAgcDcbResetQueue
 libSceAgc	UZbQjYAwwXM	sceAgcCbSetShRegistersDirect
 libSceAgc	V++UgBtQhn0	sceAgcGetDataPacketPayloadAddress_0090
 libSceAgc	VEGu4dixjUg	sceAgcDcbJumpGetSize
@@ -45,6 +49,7 @@ libSceAgc	Yw0jKSqop+E	sceAgcDcbDrawIndexAuto
 libSceAgc	ZvwO9euwYzc	sceAgcDcbSetCxRegistersIndirect
 libSceAgc	aJf+j5yntiU	sceAgcDcbEventWrite
 libSceAgc	b-oySn+G2tE	sceAgcAcbJumpGetSize
+libSceAgc	bxGoVxpdSPQ	sceAgcCbSetShRegisterRangeDirectGetSize
 libSceAgc	cFazmnXpJOE	sceAgcAcbEventWrite
 libSceAgc	d-6uF9sZDIU	sceAgcSetCxRegIndirectPatchAddRegisters
 libSceAgc	da1Sm8-QDoU	sceAgcAcbAtomicMemGetSize
@@ -54,6 +59,7 @@ libSceAgc	e1DFTg+Sd8U	sceAgcAcbJump
 libSceAgc	eZ4+17OQz4Q	sceAgcAcbWriteData
 libSceAgc	ewobAQeMo5k	sceAgcAcbAcquireMemGetSize
 libSceAgc	f3dg2CSgRKY	sceAgcCreateShader
+libSceAgc	fPSCdQxgpSw	sceAgcWriteDataPatchSetAddressOrOffset
 libSceAgc	fd5Bp5tGTgo	sceAgcFuseShaderHalves_0200
 libSceAgc	h9z6+0hEydk	sceAgcSuspendPoint
 libSceAgc	hL7C0IRpWZI	sceAgcCbQueueEndOfPipeActionGetSize
@@ -81,8 +87,10 @@ libSceAgc	w4-d0n60hdo	sceAgcDcbSetUcRegisterDirect
 libSceAgc	wRbq6ZjNop4	sceAgcGetRegisterDefaults2Internal
 libSceAgc	wr23dPKyWc0	sceAgcCbReleaseMem
 libSceAgc	xSAR0LTcRKM	sceAgcDcbJump
+libSceAgc	z2duB-hHQSM	sceAgcSetShRegIndirectPatchAddRegisters
 libSceAgc	zfcxg-ewMK8	sceAgcDcbRewind
 libSceAgc	ziVA3whp3p4	sceAgcRewindPatchSetRewindState
+libSceAgcDriver	AhGvpITrf4M	sceAgcDriverAgrSubmitDcb
 libSceAgcDriver	MM4IZSEYytQ	sceAgcDriverSetHsOffchipParam
 libSceAgcDriver	UglJIZjGssM	sceAgcDriverSubmitDcb
 libSceAgcDriver	W5z4eZrjEas	sceAgcDriverRegisterResource

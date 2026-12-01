@@ -45,6 +45,11 @@ pub(crate) fn opened(args: &dyn Args, port: &Port) -> bool {
     port.open && word(args, 0) == HANDLE
 }
 
+/// Whether `scePadInit` has been called.
+pub(crate) fn initialized(port: &Port) -> bool {
+    port.initialized
+}
+
 fn open(args: &dyn Args, pad: &Pad, port: &mut Port) -> Result<u64, RegistryError> {
     if !port.initialized {
         return Ok(NOT_INITIALIZED);
@@ -137,6 +142,7 @@ pub fn register_pad(registry: &mut Registry, input: Arc<PadInput>) -> Result<(),
         port: Mutex::new(Port::default()),
     });
     let functions = FUNCTIONS.into_iter().chain(super::outputs::FUNCTIONS);
+    let functions = functions.chain([crate::ps5_hle::VIBRATION_MODE]);
     for (nid, name, function) in functions {
         let pad = Arc::clone(&pad);
         registry.register_with_arity(

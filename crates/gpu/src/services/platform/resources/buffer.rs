@@ -18,11 +18,50 @@ pub(in crate::services::platform) struct HostBuffer {
 // `&self` methods that copy; Vulkan handles are plain identifiers.
 unsafe impl Send for HostBuffer {}
 
+/// Coherent memory the CPU writes; it may be write-combined, which the CPU reads very slowly.
+const WRITTEN: vk::MemoryPropertyFlags = vk::MemoryPropertyFlags::from_raw(
+    vk::MemoryPropertyFlags::HOST_VISIBLE.as_raw()
+        | vk::MemoryPropertyFlags::HOST_COHERENT.as_raw(),
+);
+/// Coherent memory behind the CPU's cache, for what the CPU reads.
+const READ: vk::MemoryPropertyFlags = vk::MemoryPropertyFlags::from_raw(
+    WRITTEN.as_raw() | vk::MemoryPropertyFlags::HOST_CACHED.as_raw(),
+);
+
+/// What memory for a buffer the CPU reads must have: cached memory, when a type in `bits`
+/// has it.
+fn for_reading(memory: &vk::PhysicalDeviceMemoryProperties, bits: u32) -> vk::MemoryPropertyFlags {
+    let types = memory.memory_types_as_slice().iter().enumerate();
+    let mut usable = types.filter(|(index, _)| bits & (1 << index) != 0);
+    match usable.any(|(_, kind)| kind.property_flags.contains(READ)) {
+        true => READ,
+        false => WRITTEN,
+    }
+}
+
 impl HostBuffer {
+    /// A buffer the CPU fills.
     pub fn create(
         context: &Arc<Context>,
         size: u64,
         usage: vk::BufferUsageFlags,
+    ) -> Result<Self, Error> {
+        Self::with(context, size, usage, |_| WRITTEN)
+    }
+
+    /// A buffer the device fills and the CPU reads.
+    pub fn read_back(context: &Arc<Context>, size: u64) -> Result<Self, Error> {
+        let usage = vk::BufferUsageFlags::TRANSFER_DST;
+        Self::with(context, size, usage, |bits| {
+            for_reading(&context.memory, bits)
+        })
+    }
+
+    fn with(
+        context: &Arc<Context>,
+        size: u64,
+        usage: vk::BufferUsageFlags,
+        flags: impl FnOnce(u32) -> vk::MemoryPropertyFlags,
     ) -> Result<Self, Error> {
         let device = &context.device;
         let size = size.max(1);
@@ -42,7 +81,7 @@ impl HostBuffer {
         };
         // SAFETY: the buffer was just created on this device.
         let requirements = unsafe { device.get_buffer_memory_requirements(buffer) };
-        let flags = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+        let flags = flags(requirements.memory_type_bits);
         let allocation = vk::MemoryAllocateInfo::default()
             .allocation_size(requirements.size)
             .memory_type_index(context.memory_type(requirements, flags)?);
@@ -83,3 +122,7 @@ impl Drop for HostBuffer {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/buffer.rs"]
+mod tests;

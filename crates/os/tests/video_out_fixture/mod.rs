@@ -73,6 +73,8 @@ pub(crate) struct Fixture {
     pub(crate) registry: Registry,
     pub(crate) memory: Arc<Mutex<Vec<u8>>>,
     pub(crate) host: Arc<Recorder>,
+    #[allow(dead_code)]
+    pub(crate) video: os::VideoOut,
 }
 
 /// Where the fixture's process parameters are; the SDK version is the word at +0x10.
@@ -98,6 +100,7 @@ pub(crate) fn fixture_of(size: usize) -> Fixture {
         registry,
         memory,
         host,
+        video,
     }
 }
 

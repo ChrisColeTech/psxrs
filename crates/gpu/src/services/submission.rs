@@ -4,6 +4,7 @@ use os::{CommandBuffer, GraphicsEvent, GuestAccess};
 
 use super::executor::Renderer;
 use super::host::Host;
+use super::phases::{Phase, timed};
 use super::renderer::DeviceRenderer;
 use std::sync::atomic::Ordering;
 
@@ -68,7 +69,7 @@ impl Host {
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, Error> {
         let mut executor = self.executor()?;
-        let mut renderer = self.renderer()?;
+        let mut renderer = timed(Phase::Waits, || self.renderer())?;
         let _queue = self.lock()?;
         for (index, (draw, constant)) in buffers.iter().enumerate() {
             let named = |error: Error| {

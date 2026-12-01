@@ -1,0 +1,109 @@
+//! The one buffer every draw's data goes into. A draw is waited for before the next is built,
+//! so each starts again at its beginning. Making and releasing a buffer with memory of its own
+//! takes about 0.15 ms, and a draw needs several.
+
+use std::sync::Arc;
+
+use ash::vk;
+
+use crate::model::Error;
+use crate::services::phases::{Phase, timed};
+use crate::services::platform::context::Context;
+use crate::services::platform::resources::HostBuffer;
+use crate::services::renderer::request::{Bound, DrawRequest};
+
+/// The least the buffer is made with, and the least each place in it is aligned to.
+const LEAST_BYTES: u64 = 1 << 20;
+const LEAST_ALIGNMENT: u64 = 16;
+
+/// Where some of a draw's bytes are.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) struct Place {
+    pub buffer: vk::Buffer,
+    pub offset: u64,
+    pub size: u64,
+}
+
+pub(super) struct DrawMemory {
+    buffer: Option<HostBuffer>,
+    used: u64,
+    alignment: u64,
+    context: Arc<Context>,
+}
+
+/// The lengths of everything the draw puts in its buffer.
+pub(super) fn lengths(request: &DrawRequest) -> impl Iterator<Item = usize> {
+    let bound = request.vertex.bound.iter().chain(&request.pixel.bound);
+    let bound = bound.filter_map(|(_, bound)| match bound {
+        Bound::Storage(bytes) | Bound::Words(bytes) => Some(bytes.len()),
+        Bound::Texture(_) | Bound::Target(..) | Bound::Sampler(_) => None,
+    });
+    let streams = request.streams.iter().map(|stream| stream.bytes.len());
+    let indices = request.indices.iter().map(|(bytes, _)| bytes.len());
+    bound.chain(streams).chain(indices)
+}
+
+impl DrawMemory {
+    pub fn create(context: &Arc<Context>) -> Self {
+        let limits = &context.properties.limits;
+        let storage = limits.min_storage_buffer_offset_alignment;
+        let uniform = limits.min_uniform_buffer_offset_alignment;
+        Self {
+            buffer: None,
+            used: 0,
+            alignment: storage.max(uniform).max(LEAST_ALIGNMENT),
+            context: Arc::clone(context),
+        }
+    }
+
+    /// The room `length` bytes take: no place is empty, and the next one is aligned.
+    fn room(&self, length: usize) -> u64 {
+        (length as u64).max(1).next_multiple_of(self.alignment)
+    }
+
+    /// Starts a draw whose data has these lengths: what the last one put here may be
+    /// overwritten (it was waited for).
+    pub fn begin(&mut self, lengths: impl Iterator<Item = usize>) -> Result<(), Error> {
+        self.used = 0;
+        let wanted: u64 = lengths.map(|length| self.room(length)).sum();
+        if self.buffer.as_ref().is_some_and(|held| held.size >= wanted) {
+            return Ok(());
+        }
+        let usage = vk::BufferUsageFlags::STORAGE_BUFFER
+            | vk::BufferUsageFlags::UNIFORM_BUFFER
+            | vk::BufferUsageFlags::VERTEX_BUFFER
+            | vk::BufferUsageFlags::INDEX_BUFFER;
+        let size = wanted.next_power_of_two().max(LEAST_BYTES);
+        // The smaller one goes first: nothing uses it any more.
+        self.buffer = None;
+        self.buffer = Some(HostBuffer::create(&self.context, size, usage)?);
+        Ok(())
+    }
+
+    /// Puts `bytes` at the draw's next place.
+    pub fn put(&mut self, bytes: &[u8]) -> Result<Place, Error> {
+        timed(Phase::Buffers, || {
+            let (offset, room) = (self.used, self.room(bytes.len()));
+            let held = self
+                .buffer
+                .as_mut()
+                .filter(|held| offset + room <= held.size);
+            let held = held.ok_or_else(|| {
+                let length = bytes.len();
+                Error::Driver(format!("{length} bytes the draw did not count"))
+            })?;
+            let start = offset as usize;
+            held.bytes_mut()[start..start + bytes.len()].copy_from_slice(bytes);
+            self.used += room;
+            Ok(Place {
+                buffer: held.buffer,
+                offset,
+                size: (bytes.len() as u64).max(1),
+            })
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/draw_memory.rs"]
+mod tests;

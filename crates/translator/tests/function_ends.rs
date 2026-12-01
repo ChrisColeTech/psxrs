@@ -10,6 +10,8 @@ use iced_x86::{Decoder, DecoderOptions};
 use translator::{EmitOptions, decode_function, emit_chunks, end_after_call, leaving_targets};
 
 const START: u64 = 0x7000;
+/// How a function leaves for another one, without the semicolon.
+const TRANSFER: &str = "LX_TAIL return lx_dispatch(c)";
 
 /// Whether the end is a target, and the last instruction's line. The emitted last line must
 /// agree: a dispatch to the end, or else exactly the old ending.
@@ -25,7 +27,7 @@ fn end_of(name: &str, bytes: &[u8]) -> Option<(bool, String)> {
     let registers: String = (0..16).map(|r| format!("c->gpr[{r}]=r{r};")).collect();
     let flags = "c->rflags=lx_materialize(&F);lx_mxcsr_leave(c,LX_MXCSR);";
     let old = format!("{registers}{flags}c->rip=0x{end:x}ull;return;");
-    let dispatch = format!("c->dispatch_kind=4;c->rip=0x{end:x}ull;lx_dispatch(c);return;");
+    let dispatch = format!("c->dispatch_kind=4;c->rip=0x{end:x}ull;{TRANSFER};");
     assert_eq!(last == old, !target, "{name}: {last}");
     assert_eq!(last.ends_with(&dispatch), target, "{name}: {last}");
     Some((target, lines.next().unwrap().to_owned()))
@@ -45,7 +47,7 @@ fn always_returns(line: &str) -> bool {
             ';' => {
                 // A named stop has its name in a comment before the `return`.
                 let last = statement.rsplit("*/").next().unwrap().trim();
-                if last == "return" && !guarded.last().unwrap() {
+                if ["return", TRANSFER].contains(&last) && !guarded.last().unwrap() {
                     return true;
                 }
             }

@@ -1,5 +1,7 @@
 use super::*;
+use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{Sender, channel};
 
 const MIB: u64 = 1 << 20;
 const GIB: u64 = 1 << 30;
@@ -117,9 +119,26 @@ fn largest_units_start_first_and_indexes_are_kept() {
     assert_eq!(out, vec![(0, "a"), (1, "b"), (2, "c"), (3, "d"), (4, "e")]);
 }
 
+/// Sends when its thread ends.
+struct Ended(Sender<()>);
+
+impl Drop for Ended {
+    fn drop(&mut self) {
+        let _ = self.0.send(());
+    }
+}
+
+thread_local! {
+    static ENDED: RefCell<Option<Ended>> = const { RefCell::new(None) };
+}
+
+/// Unit 0 runs until the worker whose unit failed has ended. That worker records the error
+/// first, so unit 0's worker must see it and start nothing more, whatever the machine's load.
 #[test]
 fn no_unit_starts_after_the_first_error() {
     let started = AtomicUsize::new(0);
+    let (send, ended) = channel();
+    let ended = Mutex::new(ended);
     let units: Vec<(u64, u64)> = (0..50).map(|n| (n, 1000 - n)).collect();
     let error = run(
         units,
@@ -127,21 +146,24 @@ fn no_unit_starts_after_the_first_error() {
         &|| Ok(u64::MAX),
         &|n| {
             started.fetch_add(1, Ordering::SeqCst);
-            if n == 1 {
-                Err(format!("unit {n} failed"))
-            } else {
-                Ok(n)
+            match n {
+                0 => {
+                    let wait = Duration::from_secs(30);
+                    ended.lock().unwrap().recv_timeout(wait).unwrap();
+                    Ok(n)
+                }
+                1 => {
+                    ENDED.set(Some(Ended(send.clone())));
+                    Err(format!("unit {n} failed"))
+                }
+                _ => Ok(n),
             }
         },
         &|_, _| {},
     )
     .unwrap_err();
     assert_eq!(error, "unit 1 failed");
-    assert!(
-        started.load(Ordering::SeqCst) <= 3,
-        "{}",
-        started.load(Ordering::SeqCst)
-    );
+    assert_eq!(started.load(Ordering::SeqCst), 2);
 }
 
 #[test]

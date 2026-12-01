@@ -80,6 +80,8 @@ pub(crate) struct SamplerSpec {
     /// The least and greatest level, and what is added to one.
     pub levels: [f32; 2],
     pub bias: f32,
+    /// The most samples along a footprint's longer side, before the device's limit.
+    pub anisotropy: Option<f32>,
 }
 
 /// What a binding of a stage's descriptor set holds.

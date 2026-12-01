@@ -29,6 +29,7 @@ mod ngs2;
 mod nid_names;
 mod nid_names_ps5;
 mod pad;
+mod ps5_agc;
 mod ps5_args;
 mod ps5_arguments;
 mod ps5_direct_memory;
@@ -152,7 +153,7 @@ mod video_out_vblank;
 pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, Protections, ReturnValue, Value,
 };
-pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB};
+pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB, usage::AudioUse};
 pub use av_player::{
     AudioBlock, MediaDecoder, MediaHost, MediaStream, MovieClock, OpenError, StreamKind,
     VideoFrame, host_decoders, register_av_player, register_av_player_with,
@@ -175,6 +176,7 @@ pub use pad::{
     PadAxes, PadButton, PadInput, PadOutput, PadSample, STICK_CENTRE, TOUCH_HEIGHT, TOUCH_WIDTH,
     register_pad,
 };
+pub use ps5_agc::{AgcDisplay, AgcQueue, register_agc_submit};
 pub use ps5_arguments::ProcessArguments;
 pub use ps5_hle::{register_process_arguments, register_ps5};
 pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry};
