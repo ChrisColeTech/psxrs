@@ -1,4 +1,5 @@
 use super::{FetchAttribute, WordPath};
+use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -30,6 +31,9 @@ pub struct ShaderRegisters {
     pub wave_size: u32,
     /// `SPI_PS_INPUT_ENA`: which inputs the hardware loads into a pixel shader's first VGPRs.
     pub ps_input_enable: u32,
+    /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. gfx7 translation
+    /// does not use it.
+    pub color_formats: u32,
     /// Descriptor words the caller read from the tables user data points to: the location of
     /// the first word and the words from there.
     pub tables: Vec<(WordPath, Vec<u32>)>,
@@ -56,6 +60,7 @@ impl ShaderRegisters {
             workgroup_size: SLICE_WORKGROUP_SIZE,
             wave_size: SLICE_WAVE_SIZE,
             ps_input_enable: 0,
+            color_formats: 0,
             tables: Vec::new(),
             assume_2d_images: false,
             fetch: Vec::new(),
@@ -98,4 +103,15 @@ pub struct ShaderBinary {
     pub stage: ShaderStage,
     pub code: Vec<u8>,
     pub registers: ShaderRegisters,
+}
+
+impl ShaderBinary {
+    /// The SGPR that holds the first word of user data. A gfx10 vertex program runs in a
+    /// merged stage, whose first eight SGPRs the hardware fills.
+    pub(crate) fn first_user_sgpr(&self) -> u8 {
+        match (self.generation, self.stage) {
+            (Generation::Gfx10, ShaderStage::Vertex) => GEOMETRY_USER_SGPR,
+            _ => 0,
+        }
+    }
 }

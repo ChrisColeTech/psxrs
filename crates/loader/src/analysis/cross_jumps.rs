@@ -4,7 +4,7 @@
 //! at. Libc does this (Neptunia x Senran Kagura: a jump from `0x1420423df` into `0x142042442`,
 //! the body of a copy routine), and so do switch cases the compiler moved to a cold part. Each
 //! such target becomes a root of its own, which splits the function that held it there; the
-//! split-off front ends by setting `rip` to the new root, so a fall-through still reaches it.
+//! emitted front ends by dispatching to the new root, so a fall-through still reaches it.
 //! Repeated until no transfer crosses an owner.
 
 use std::collections::{BTreeMap, BTreeSet};

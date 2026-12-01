@@ -2,7 +2,9 @@ use rspirv::dr::Operand;
 use rspirv::spirv::{BuiltIn, Capability, Decoration, StorageClass, Word};
 
 use super::Emitter;
-use crate::model::{Error, ExportTarget, Interpolation, Operation, ShaderStage, ValueKind};
+use crate::model::{
+    ColorFormat, Error, ExportTarget, Generation, Interpolation, Operation, ShaderStage, ValueKind,
+};
 
 impl Emitter<'_> {
     fn variable(&mut self, class: StorageClass, pointee: Word) -> Word {
@@ -24,8 +26,28 @@ impl Emitter<'_> {
         variable
     }
 
+    /// The channel type of a colour output that a gfx10 program exports integers to.
+    pub(super) fn integer_channel(&self, target: ExportTarget) -> Option<Word> {
+        let ExportTarget::RenderTarget(index) = target else {
+            return None;
+        };
+        let format = match self.binary.generation {
+            Generation::Gfx7 => None,
+            Generation::Gfx10 => ColorFormat::of(self.binary.registers.color_formats, index),
+        };
+        match format? {
+            ColorFormat::Uint16 => Some(self.types.word),
+            ColorFormat::Sint16 => Some(self.types.int),
+            _ => None,
+        }
+    }
+
     pub(super) fn located(&mut self, class: StorageClass, location: u8) -> Word {
-        let variable = self.variable(class, self.types.vec4);
+        self.located_as(class, location, self.types.vec4)
+    }
+
+    fn located_as(&mut self, class: StorageClass, location: u8, ty: Word) -> Word {
+        let variable = self.variable(class, ty);
         self.builder.decorate(
             variable,
             Decoration::Location,
@@ -67,7 +89,13 @@ impl Emitter<'_> {
         let stage = self.binary.stage;
         let variable = match (stage, target) {
             (ShaderStage::Pixel, ExportTarget::RenderTarget(index)) => {
-                self.located(StorageClass::Output, index)
+                match self.integer_channel(target) {
+                    Some(channel) => {
+                        let vector = self.builder.type_vector(channel, 4);
+                        self.located_as(StorageClass::Output, index, vector)
+                    }
+                    None => self.located(StorageClass::Output, index),
+                }
             }
             (ShaderStage::Vertex, ExportTarget::Parameter(index)) => {
                 self.located(StorageClass::Output, index)

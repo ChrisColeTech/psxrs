@@ -8,6 +8,7 @@ mod cube;
 mod descriptors;
 mod export;
 mod flow;
+mod gfx10;
 mod image_address;
 mod image_forms;
 mod image_info;
@@ -32,10 +33,11 @@ mod vertex_input;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::constants::opcodes::sopp;
-use crate::constants::{FIELD_BRANCH, FIELD_OPCODE, SOPP_BRANCHES};
+use crate::constants::{DWORD_BYTES, FIELD_BRANCH, FIELD_OPCODE, SOPP_BRANCHES};
 use crate::formats::typed_load_components;
 use crate::model::{
-    Class, Error, Instruction, Operation, Program, ShaderBinary, ValueId, ValueKind, ValueType,
+    Class, Error, Generation, Instruction, Operation, Program, ShaderBinary, ValueId, ValueKind,
+    ValueType,
 };
 
 pub(crate) use coverage::has_translation;
@@ -73,7 +75,7 @@ pub(crate) fn translate(
     let mut translator = Translator {
         program: Program::default(),
         binary,
-        registers: Registers::entry(binary.stage, &binary.registers),
+        registers: Registers::entry(binary),
         constants: HashMap::new(),
         resources: HashMap::new(),
         flags: [None; 2],
@@ -131,6 +133,7 @@ impl Translator<'_> {
             Class::Mimg => self.image(instruction),
             Class::Exp => self.export(instruction),
             Class::Ds => self.data_share(instruction),
+            Class::Gfx10 => self.gfx10(instruction),
             _ => Err(self.untranslated(instruction)),
         }
     }
@@ -141,12 +144,13 @@ impl Translator<'_> {
         field: &'static str,
         reason: impl std::fmt::Display,
     ) -> Error {
-        Error::decode(
-            self.binary.generation,
-            instruction.offset,
-            field,
-            format!("{}: {reason}", instruction.mnemonic()),
-        )
+        let generation = self.binary.generation;
+        let mut text = format!("{}: {reason}", instruction.mnemonic());
+        // gfx10's listings count words, and so do its decoder's refusals.
+        if generation == Generation::Gfx10 {
+            text += &format!(" (word 0x{:x})", instruction.offset / DWORD_BYTES);
+        }
+        Error::decode(generation, instruction.offset, field, text)
     }
 
     pub(super) fn untranslated(&self, instruction: &Instruction) -> Error {

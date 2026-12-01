@@ -95,6 +95,9 @@ fn registry(
     let graphics: Arc<dyn os::GraphicsHost> = devices.graphics.clone();
     let mut registry = Registry::default();
     let kernel = os::register_kernel(&mut registry, memory.direct)?;
+    if memory.any_direct_type {
+        kernel.accept_any_direct_memory_type();
+    }
     let video = os::register_video_out(&mut registry, &kernel, graphics, access)?;
     let driver = os::register_gnm_driver(&mut registry, &kernel)?;
     let parameters = manifest.runtime.process_parameters;

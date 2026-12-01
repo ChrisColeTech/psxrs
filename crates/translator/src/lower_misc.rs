@@ -38,7 +38,7 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         Mnemonic::Leave => "r4=r5;{uint64_t q=lx_load(c,r4,8);r4+=8;r5=q;}".to_owned(),
         Mnemonic::Enter => enter(i),
         Mnemonic::Cpuid => "{int q[4];__cpuid_count((uint32_t)r0,(uint32_t)r1,q[0],q[1],q[2],q[3]);r0=(uint32_t)q[0];r3=(uint32_t)q[1];r1=(uint32_t)q[2];r2=(uint32_t)q[3];}".to_owned(),
-        _ => trap(i),
+        _ => return Ok(trap(i)),
     };
     Ok(Lowered::Code(code))
 }
@@ -61,7 +61,7 @@ pub fn segment_trap(i: &Instruction) -> Result<Lowered, TranslateError> {
         Register::CS => 1,
         Register::SS => 2,
         Register::DS => 3,
-        _ => return Ok(Lowered::Code(trap(i))),
+        _ => return Ok(trap(i)),
     };
     let width = width(i, 0);
     Ok(Lowered::Code(write(
@@ -132,6 +132,8 @@ fn enter(i: &Instruction) -> String {
     )
 }
 
-fn trap(i: &Instruction) -> String {
-    format!("lx_unsupported(c,0x{:x}ull,4);return;", i.ip())
+/// The stop for an instruction the lifted program cannot run.
+pub fn trap(i: &Instruction) -> Lowered {
+    let ip = i.ip();
+    Lowered::Stop(format!("lx_unsupported(c,0x{ip:x}ull,4);return;"))
 }

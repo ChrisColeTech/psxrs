@@ -6,6 +6,7 @@ mod guest_access;
 mod guest_call;
 mod image;
 mod progress;
+mod protect;
 mod trace;
 mod workers;
 

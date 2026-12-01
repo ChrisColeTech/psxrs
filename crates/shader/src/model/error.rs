@@ -8,6 +8,13 @@ pub enum Error {
         field: &'static str,
         reason: String,
     },
+    /// A file that holds shaders is not laid out as expected at byte `offset`.
+    Container {
+        file: String,
+        offset: usize,
+        field: &'static str,
+        reason: String,
+    },
     InvalidMetadata(&'static str),
     InvalidIr(String),
     MissingUserSgpr {
@@ -51,6 +58,15 @@ impl std::fmt::Display for Error {
             } => write!(
                 formatter,
                 "{generation} shader at byte 0x{offset:x}, field {field}: {reason}"
+            ),
+            Self::Container {
+                file,
+                offset,
+                field,
+                reason,
+            } => write!(
+                formatter,
+                "{file} at byte 0x{offset:x}, field {field}: {reason}"
             ),
             Self::InvalidMetadata(reason) => write!(formatter, "shader metadata: {reason}"),
             Self::InvalidIr(reason) => write!(formatter, "shader IR: {reason}"),

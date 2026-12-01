@@ -41,29 +41,43 @@ const NAMES: [&str; 10] = [
     "releases",
 ];
 
-static TOTALS: [(AtomicU64, AtomicU64); NAMES.len()] =
-    [const { (AtomicU64::new(0), AtomicU64::new(0)) }; NAMES.len()];
+/// Each phase's count and nanoseconds.
+struct Totals([(AtomicU64, AtomicU64); NAMES.len()]);
+
+impl Totals {
+    const fn new() -> Self {
+        Self([const { (AtomicU64::new(0), AtomicU64::new(0)) }; NAMES.len()])
+    }
+
+    fn timed<T>(&self, phase: Phase, work: impl FnOnce() -> T) -> T {
+        let start = Instant::now();
+        let result = work();
+        let (count, nanoseconds) = &self.0[phase as usize];
+        count.fetch_add(1, Ordering::Relaxed);
+        nanoseconds.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        result
+    }
+
+    fn take(&self) -> Vec<(&'static str, u64, Duration)> {
+        let each = NAMES.iter().zip(&self.0);
+        let each = each.map(|(name, (count, nanoseconds))| {
+            let total = Duration::from_nanos(nanoseconds.swap(0, Ordering::Relaxed));
+            (*name, count.swap(0, Ordering::Relaxed), total)
+        });
+        each.collect()
+    }
+}
+
+static TOTALS: Totals = Totals::new();
 
 /// Does `work` and adds its time to `phase`.
 pub(crate) fn timed<T>(phase: Phase, work: impl FnOnce() -> T) -> T {
-    let start = Instant::now();
-    let result = work();
-    let (count, nanoseconds) = &TOTALS[phase as usize];
-    count.fetch_add(1, Ordering::Relaxed);
-    nanoseconds.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
-    result
+    TOTALS.timed(phase, work)
 }
 
 /// Each phase's name, count and total time since the last call.
 pub fn take_phases() -> Vec<(&'static str, u64, Duration)> {
-    NAMES
-        .iter()
-        .zip(&TOTALS)
-        .map(|(name, (count, nanoseconds))| {
-            let total = Duration::from_nanos(nanoseconds.swap(0, Ordering::Relaxed));
-            (*name, count.swap(0, Ordering::Relaxed), total)
-        })
-        .collect()
+    TOTALS.take()
 }
 
 #[cfg(test)]

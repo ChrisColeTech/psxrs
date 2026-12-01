@@ -1,0 +1,66 @@
+//! Opt-in: writes every program of a PS5 title as a listing, with its registers, to
+//! `target/shader-gfx10-listings/`. Set `PSXRS_GFX10_TITLE` to the extracted title folder. The
+//! listings hold game code: they stay under `target`.
+#![allow(clippy::expect_used, clippy::panic)]
+
+mod gfx10_support;
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use gfx10_support::text;
+use gfx10_support::title::{self, Named};
+use shader::{AgcRegister, AgcSemantic, disassemble_gfx10};
+
+fn registers(list: &mut String, name: &str, registers: &[AgcRegister]) {
+    for register in registers {
+        let AgcRegister { index, value } = register;
+        writeln!(list, "; {name} 0x{index:03x} = 0x{value:08x}").expect("write");
+    }
+}
+
+fn semantics(list: &mut String, name: &str, semantics: &[AgcSemantic]) {
+    for semantic in semantics {
+        let (id, register, elements) = (
+            semantic.id(),
+            semantic.hardware_mapping(),
+            semantic.elements(),
+        );
+        writeln!(
+            list,
+            "; {name} id {id} at {register}, {elements} elements (0x{:08x})",
+            semantic.0
+        )
+        .expect("write");
+    }
+}
+
+fn listing(named: &Named) -> String {
+    let shader = &named.program.shader;
+    let mut list = format!("; {} {:?} {:?}\n", named.name, shader.stage, shader.wave);
+    registers(&mut list, "context", &shader.context);
+    registers(&mut list, "shader", &shader.shader);
+    writeln!(list, "; {:x?}", shader.specials).expect("write");
+    semantics(&mut list, "input", &shader.inputs);
+    semantics(&mut list, "output", &shader.outputs);
+    let decoded = disassemble_gfx10(shader.wave, &named.program.code).expect("decodes");
+    for instruction in &decoded {
+        let word = instruction.offset / 4;
+        writeln!(list, "{word:04x}  {}", text::print(instruction)).expect("write");
+    }
+    list
+}
+
+#[test]
+fn list_the_title() {
+    let Some(folder) = title::folder() else {
+        println!("skipped: set PSXRS_GFX10_TITLE to an extracted PS5 title");
+        return;
+    };
+    let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shader-gfx10-listings");
+    std::fs::create_dir_all(&target).expect("create the folder");
+    for named in title::programs(&folder) {
+        let name = named.name.replace([':', '@'], "_");
+        std::fs::write(target.join(name + ".txt"), listing(&named)).expect("write a listing");
+    }
+}

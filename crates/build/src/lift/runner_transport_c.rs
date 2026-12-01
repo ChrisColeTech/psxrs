@@ -39,12 +39,19 @@ static uint64_t map_place(uint64_t hint,uint64_t size,uint64_t align){if(align<0
  size=(size+0x3fffull)&~0x3fffull;for(;;){uint64_t next=(uint64_t)map_next,base=hint?hint:(next+align-1)&~(align-1),end=base+size;
   if(end<base||end>LX_GUEST_SIZE)return 0;uint64_t want=end>next&&base>=LX_MAP?end:next;
   if(want==next||InterlockedCompareExchange64(&map_next,(LONG64)want,(LONG64)next)==(LONG64)next)return base;}}
+/* Gives every committed page of a range its access (1: read, 2: write) and skips the others. Never
+   an executable protection: WriteProcessMemory writes through PAGE_EXECUTE_READ, not PAGE_READONLY. */
+static int protect_guest(uint64_t a,uint64_t n,unsigned access){DWORD old,protection=access&2?PAGE_READWRITE:access?PAGE_READONLY:PAGE_NOACCESS;
+ uint64_t end=a+n;MEMORY_BASIC_INFORMATION m;if(end<a)return 0;if(end>LX_GUEST_SIZE)end=LX_GUEST_SIZE;
+ while(a<end){if(!VirtualQuery(guest_base+a,&m,sizeof m))return 0;uint64_t next=(uint64_t)((unsigned char*)m.BaseAddress+m.RegionSize-guest_base);if(next>end)next=end;
+  if(m.State==MEM_COMMIT&&!VirtualProtect(guest_base+a,(size_t)(next-a),protection,&old))return 0;a=next;}return 1;}
 static unsigned __stdcall service_request(void*value){char*line=value,*cursor=line;unsigned long long request,thread,a,b,c,d=0;char op[16];
  if(sscanf(cursor,"REQ %llx %llx %15s",&request,&thread,op)!=3){free(line);return 1;}cursor=strchr(cursor,' ');cursor=strchr(cursor+1,' ');cursor=strchr(cursor+1,' ')+1;
  if(!strcmp(op,"READ")&&sscanf(cursor+5,"%llx %llx",&a,&b)==2){EnterCriticalSection(&output_lock);printf("RES %llx ",request);for(size_t i=0;i<b;i++)printf("%02x",guest_base[a+i]);printf("\n");fflush(stdout);LeaveCriticalSection(&output_lock);}
  else if(!strcmp(op,"WRITE")){char*data;if(sscanf(cursor+6,"%llx %llx",&a,&b)==2&&(data=strchr(strchr(cursor+6,' ')+1,' '))){data++;for(size_t i=0;i<b;i++){unsigned v;sscanf(data+i*2,"%2x",&v);guest_base[a+i]=(unsigned char)v;}output("RES %llx OK\n",request);}}
  else if(!strcmp(op,"MAP")&&sscanf(cursor+4,"%llx %llx %llx %llx",&a,&b,&c,&d)>=2){a=map_place(a,b,d);output("RES %llx MAPPED %llx\n",request,a&&commit_guest(a,b,PAGE_READWRITE)?a:0);}
  else if(!strcmp(op,"UNMAP")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2&&b&&a+b>=a&&a+b<=LX_GUEST_SIZE&&VirtualFree(guest_base+a,(size_t)b,MEM_DECOMMIT))output("RES %llx OK\n",request);
+ else if(!strcmp(op,"PROTECT")&&sscanf(cursor+8,"%llx %llx %llx",&a,&b,&c)==3&&protect_guest(a,b,(unsigned)c))output("RES %llx OK\n",request);
  else if(!strcmp(op,"QUERY")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2){int ok=a+b>=a&&a+b<=LX_GUEST_SIZE;uint64_t p=a;MEMORY_BASIC_INFORMATION m;
   while(ok&&p<a+b){if(!VirtualQuery(guest_base+p,&m,sizeof m)||m.State!=MEM_COMMIT)ok=0;else p=(uint64_t)((unsigned char*)m.BaseAddress+m.RegionSize-guest_base);}
   if(ok&&!b)ok=VirtualQuery(guest_base+a,&m,sizeof m)&&m.State==MEM_COMMIT;output("RES %llx MAPPED %d\n",request,ok);}

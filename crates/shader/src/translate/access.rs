@@ -132,6 +132,7 @@ impl Translator<'_> {
         if let Some(slot) = self.slot(operand) {
             *slot = Slot::Value(stored);
         }
+        self.drop_split_mask(operand);
         Ok(())
     }
 

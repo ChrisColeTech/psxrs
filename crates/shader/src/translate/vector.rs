@@ -49,7 +49,7 @@ impl Translator<'_> {
     }
 
     /// Applies the VOP3 result modifiers: the output multiplier, then the clamp to 0..1.
-    fn modified(
+    pub(super) fn modified(
         &mut self,
         instruction: &Instruction,
         float: bool,

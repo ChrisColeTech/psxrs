@@ -1,3 +1,5 @@
+use super::ImageShape;
+use crate::constants::gfx10_opcodes::OPERATIONS;
 use crate::constants::opcodes::OPCODE_NAMES;
 
 /// Instruction families after decoding. VOP2, VOP1, VOPC and VOP3 share `Vop` and one opcode space.
@@ -18,6 +20,9 @@ pub enum Class {
     Exp,
     /// A two-dword class in no public table (prefix 110011); nothing translates it.
     Extended,
+    /// An operation gfx7 lacks or defines differently. `opcode` is its row in the gfx10
+    /// opcode table.
+    Gfx10,
 }
 
 impl Class {
@@ -37,6 +42,7 @@ impl Class {
             Self::Mimg => "mimg",
             Self::Exp => "exp",
             Self::Extended => "extended",
+            Self::Gfx10 => "gfx10",
         }
     }
 }
@@ -115,7 +121,18 @@ pub enum Control {
     },
     Buffer(BufferControl),
     Image(ImageControl),
+    ShapedImage(ShapedImage),
     Export(ExportControl),
+}
+
+/// A gfx10 image access. The instruction says which shape it addresses, and each coordinate
+/// is in a vector register of its own.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ShapedImage {
+    pub shape: ImageShape,
+    pub data_mask: u8,
+    /// One register per coordinate of `shape`; the rest are unused.
+    pub coordinates: [u8; 3],
 }
 
 /// One decoded instruction. Memory classes use `destination` for the data register and
@@ -139,6 +156,11 @@ impl Instruction {
 }
 
 pub fn mnemonic(class: Class, opcode: u16) -> String {
+    if class == Class::Gfx10
+        && let Some(row) = OPERATIONS.get(usize::from(opcode))
+    {
+        return row.mnemonic.to_owned();
+    }
     OPCODE_NAMES
         .iter()
         .find(|(tag, number, _)| *tag == class.tag() && *number == opcode)

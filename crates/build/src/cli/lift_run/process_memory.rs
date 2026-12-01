@@ -11,6 +11,9 @@ use crate::lift::Manifest;
 pub(super) struct MemorySizes {
     pub direct: u64,
     pub flexible: u64,
+    /// Direct memory may have any memory type: the rule of the console whose budget
+    /// `param.json` gives (the PS5).
+    pub any_direct_type: bool,
 }
 
 pub(super) fn sizes(root: &Path, manifest: &Manifest) -> Result<MemorySizes, String> {
@@ -21,6 +24,7 @@ pub(super) fn sizes(root: &Path, manifest: &Manifest) -> Result<MemorySizes, Str
             return Ok(MemorySizes {
                 direct: budget.direct,
                 flexible: budget.flexible,
+                any_direct_type: true,
             });
         }
     }
@@ -65,6 +69,7 @@ pub(super) fn sizes(root: &Path, manifest: &Manifest) -> Result<MemorySizes, Str
     Ok(MemorySizes {
         direct: total.saturating_sub((flexible >> 20) + 64) << 20,
         flexible,
+        any_direct_type: false,
     })
 }
 

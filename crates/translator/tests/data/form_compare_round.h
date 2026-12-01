@@ -112,6 +112,7 @@ static int run_round(const Case *k, int round, char *why, size_t n) {
   memcpy(host_memory, window, WINDOW);
   memcpy(window, before, WINDOW);
   load_lifted(&c);
+  lifted_end = k->address + k->length;
   k->lifted(&c);
   if (fault.hit) {
     if (fault.rip != k->address) return hex(why, n, "host fault elsewhere", 0, 0, fault.rip);

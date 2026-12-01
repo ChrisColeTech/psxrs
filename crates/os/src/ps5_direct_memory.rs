@@ -10,14 +10,18 @@
 //!   value must be below `0x1000000` and the alignment 0 or a power of two from 16 KiB to 1 GiB,
 //!   else EINVAL before anything else is looked at; then `sceKernelMapDirectMemory`.
 //!   console-sourced through rps5e `memory.rs:2759-2777` (the checks libkernel 13.42 makes
-//!   before the system call). The memory type argument re-types the mapped range on the
-//!   console; this runtime keeps the type given at allocation (types are not yet read back by
-//!   any implemented call: `sceKernelVirtualQuery` is unimplemented by name).
+//!   before the system call). The type argument is the mapping's own, which only
+//!   `sceKernelVirtualQuery` reports (unimplemented by name), so it is not kept. The
+//!   allocation keeps the type it was given, which `sceKernelDirectMemoryQuery` reports
+//!   (rps5e `memory.rs:933-951,2137-2141`: the type goes on the mapping; AnyPS5
+//!   `DirectMemory/Export.cpp:390-400` ignores it).
+//! - A PS5 allocation may have any memory type (`accept_any_direct_memory_type`), and keeps it.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use crate::ps5_args::Rearranged;
-use crate::{HostFunction, Registry, RegistryError, Value};
+use crate::{HostFunction, KernelServices, Registry, RegistryError, Value};
 
 const LIBRARY: &str = "libkernel";
 const ALLOCATE: &str = "rTXw65xmLIA";
@@ -28,6 +32,16 @@ const SMALLEST_ALIGNMENT: u64 = 0x4000;
 const LARGEST_ALIGNMENT: u64 = 1 << 30;
 /// The greatest search end `sceKernelAllocateDirectMemory` accepts; it clamps it to the size.
 const WHOLE_RANGE: u64 = i64::MAX as u64;
+
+impl KernelServices {
+    /// Direct memory may be allocated with any memory type, as on the PS5; every other check
+    /// stays. Without this call a type above the PS4's limit is EINVAL.
+    /// reference-matched: rps5e `ps5hle/memory.rs:2374-2380,2650-2680` and AnyPS5
+    /// `DirectMemory/Export.cpp:314-330`, which do not check the type.
+    pub fn accept_any_direct_memory_type(&self) {
+        self.direct.any_type.store(true, Ordering::SeqCst);
+    }
+}
 
 fn kernel(registry: &Registry, nid: &str, name: &str) -> Result<HostFunction, RegistryError> {
     registry.function(LIBRARY, nid).ok_or_else(|| {

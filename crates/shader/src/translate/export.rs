@@ -4,8 +4,8 @@ use crate::constants::{
     EXPORT_POSITION_LAST, EXPORT_RENDER_TARGET_LAST, FIELD_EXPORT, FIELD_FLAGS, HALF_BITS,
 };
 use crate::model::{
-    BinaryOp, Control, Error, ExportTarget, Instruction, Operation, ShaderStage, UnaryOp, ValueId,
-    ValueKind,
+    BinaryOp, ColorFormat, Control, Error, ExportTarget, Generation, Instruction, Operation,
+    ShaderStage, UnaryOp, ValueId, ValueKind,
 };
 
 fn target(number: u8) -> Option<ExportTarget> {
@@ -30,6 +30,7 @@ impl Translator<'_> {
         &mut self,
         instruction: &Instruction,
         enable: u8,
+        format: ColorFormat,
     ) -> Result<[Option<ValueId>; 4], Error> {
         let mut values = [None; 4];
         for pair in 0..2 {
@@ -37,6 +38,11 @@ impl Translator<'_> {
                 continue;
             }
             let packed = self.read(instruction, instruction.sources[pair])?;
+            if format != ColorFormat::Float16 {
+                let [low, high] = self.packed_channels(format, packed)?;
+                (values[2 * pair], values[2 * pair + 1]) = (Some(low), Some(high));
+                continue;
+            }
             // A register written while the lane might be off holds a select; the export
             // runs under the same predicate, so the written arm is the one it sees.
             let mut kind = self.program.value(packed)?.kind.clone();
@@ -78,12 +84,19 @@ impl Translator<'_> {
             let reason = format!("target {} is not translated", control.target);
             self.error(instruction, FIELD_EXPORT, reason)
         })?;
+        // A gfx7 compressed export holds 16-bit floats in every program seen.
+        let format = match (self.binary.generation, target) {
+            (Generation::Gfx10, ExportTarget::RenderTarget(_)) if control.enable != 0 => {
+                self.color_format(instruction, control)?
+            }
+            _ => ColorFormat::Float16,
+        };
         let values = if control.compressed {
             if !matches!(target, ExportTarget::RenderTarget(_)) {
                 let reason = "a compressed export to something other than a render target";
                 return Err(self.error(instruction, FIELD_FLAGS, reason));
             }
-            self.compressed(instruction, control.enable)?
+            self.compressed(instruction, control.enable, format)?
         } else {
             let mut values = [None; 4];
             for (index, value) in values.iter_mut().enumerate() {

@@ -8,6 +8,7 @@ mod inputs;
 mod interface;
 mod logic;
 mod loops;
+mod modes;
 mod resources;
 mod unary;
 mod values;
@@ -17,7 +18,7 @@ use std::collections::HashMap;
 use rspirv::binary::Assemble;
 use rspirv::dr::Builder;
 use rspirv::spirv::{
-    AddressingModel, Capability, ExecutionMode, ExecutionModel, FunctionControl, MemoryModel, Word,
+    AddressingModel, Capability, ExecutionModel, FunctionControl, MemoryModel, Word,
 };
 
 use crate::constants::{ENTRY_POINT, SPIRV_MAJOR, SPIRV_MINOR};
@@ -178,23 +179,6 @@ pub(crate) fn emit(
     emitter
         .builder
         .entry_point(model, function, ENTRY_POINT, interface);
-    match binary.stage {
-        ShaderStage::Compute => emitter.builder.execution_mode(
-            function,
-            ExecutionMode::LocalSize,
-            binary.registers.workgroup_size,
-        ),
-        ShaderStage::Pixel => {
-            emitter
-                .builder
-                .execution_mode(function, ExecutionMode::OriginUpperLeft, []);
-            if emitter.outputs.contains_key(&ExportTarget::Depth) {
-                emitter
-                    .builder
-                    .execution_mode(function, ExecutionMode::DepthReplacing, []);
-            }
-        }
-        ShaderStage::Vertex => {}
-    }
+    emitter.execution_modes(function);
     Ok(emitter.builder.module().assemble())
 }

@@ -8,13 +8,15 @@ mod translate;
 
 pub use census::Census;
 pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
+pub use model::gfx10;
 pub use model::{
-    BinaryOp, BufferControl, BufferResource, Carry, Class, CompiledShader, Control, Domain,
+    AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage, BinaryOp,
+    BufferControl, BufferResource, Carry, Class, ColorFormat, CompiledShader, Control, Domain,
     DrawWord, EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchShader,
     FlowRefusal, Generation, ImageControl, ImageResource, ImageShape, Input, Instruction,
     Interpolation, LogicOp, Loop, Operand, Operation, Program, ResourcePlan, SampleLevel,
-    SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, TernaryOp, UnaryOp, Value,
-    ValueId, ValueKind, ValueType, VertexInput, WordPath, mnemonic,
+    SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp,
+    Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, mnemonic,
 };
 
 use constants::{ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
@@ -22,6 +24,30 @@ use constants::{ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
 /// Decodes every instruction in `code`, including whatever follows `s_endpgm`.
 pub fn disassemble(generation: Generation, code: &[u8]) -> Result<Vec<Instruction>, Error> {
     formats::decode_all(generation, code)
+}
+
+/// Decodes every instruction in a gfx10 program's code as gfx10 records, including whatever
+/// follows `s_endpgm`. The wave size comes from the program's shader object.
+pub fn disassemble_gfx10(
+    wave: gfx10::WaveSize,
+    code: &[u8],
+) -> Result<Vec<gfx10::Instruction>, Error> {
+    formats::gfx10::decode_all(wave, code)
+}
+
+/// Reads the program in an `.ags` file. `file` names it in errors.
+pub fn read_agc_elf(file: &str, bytes: &[u8]) -> Result<AgcProgram, Error> {
+    formats::agc::read_elf(file, bytes)
+}
+
+/// Reads the PS5 programs of a RIFF `SHDR` file. `file` names it in errors.
+pub fn read_agc_effect(file: &str, bytes: &[u8]) -> Result<AgcEffect, Error> {
+    formats::agc::read_effect(file, bytes)
+}
+
+/// Finds the PS5 programs an executable holds. `file` names it in errors.
+pub fn find_agc_programs(file: &str, bytes: &[u8]) -> Result<Vec<AgcProgram>, Error> {
+    formats::agc::find_programs(file, bytes)
 }
 
 /// Whether the translator has a rule for this instruction's opcode.
@@ -48,7 +74,7 @@ pub fn parse_fetch_shader(generation: Generation, code: &[u8]) -> Result<FetchSh
 /// Decodes one program and translates it to IR, before any pass runs.
 pub fn decode(binary: &ShaderBinary) -> Result<Program, Error> {
     validate_metadata(binary)?;
-    let instructions = formats::decode_program(binary.generation, &binary.code)?;
+    let instructions = formats::decode_program(binary.generation, binary.stage, &binary.code)?;
     translate::translate(binary, &instructions)
 }
 
