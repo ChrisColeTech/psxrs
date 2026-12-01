@@ -1,6 +1,7 @@
 //! Backend-neutral startup services and the sole HLE argument/dispatch boundary.
 
 mod args;
+mod audio_out;
 mod guest_objects;
 mod host_data;
 mod host_data_table;
@@ -15,6 +16,7 @@ mod startup;
 mod startup_app_content;
 mod startup_app_param;
 mod startup_attributes;
+mod startup_audio_out;
 mod startup_blocking;
 mod startup_common_dialog;
 mod startup_cond;
@@ -78,6 +80,7 @@ mod vfs;
 pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, ReturnValue, Value,
 };
+pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB};
 pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
 pub use host_data_table::SYMBOLS;
 pub use mount::{FileSource, HostMount, Mount, Node};
@@ -88,6 +91,7 @@ pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry};
 pub use registry_error::RegistryError;
 pub use startup::{GuestMemory, Process, Thread};
 pub use startup_app_param::register_app_parameters;
+pub use startup_audio_out::register_audio_out;
 pub use startup_files::register_files;
 pub use startup_flexible::register_flexible_memory;
 pub use startup_hle::register_startup;
