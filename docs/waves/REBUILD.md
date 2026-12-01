@@ -275,3 +275,42 @@ word. **These are the recommended packages**, and they have not been run. They k
 A copy of package 28 was refused with exit code 1 (`Cannot relink ...: what its generated code
 expects of the runner changed since it was built. Build the game in full once ...`). None of its 398
 files changed, and the copy was deleted. The read-only check refuses `tetris-lift-2` the same way.
+
+### 5. Headless runs: skipped, because GPU 1 was not free
+
+**Neither title was run, from any of the four packages.** From the first check at 14:19:21 to the
+last at 14:29:25 (the brief's 10 minutes), Neptunia run 37's player (PID 4840088, maybe the owner's)
+had GPU 1 open. It was not touched. The host tool from main and the rehearsal on a small package
+were not made, as only the runs needed them. Main's `PROTOCOL` is 1, and so is each package's, so
+main's host should accept them: read from the source, not tried.
+
+**When GPU 1 is free:** build a host tool from main in its own folder. Rehearse on a small package
+that the guest ends with its `lift-run`. Then, the relinked packages first, run `lift-run <package>
+--test-run <new full-path folder>` with `PSXRS_X5_CONTINUE=1`, without the folder variables
+(`PSXRS_RUN_DIR`, `_METRICS`, `_SAVE_DIR`, `_DATA_DIR`), started with `CREATE_NO_WINDOW`, for at
+most 5 minutes. End it at once if its silent line is not on stderr before the guest starts. If a
+relinked package behaves differently from its unmodified build, run both.
+
+### 6. Findings for later
+
+| Finding | Evidence | Needs |
+|---|---|---|
+| `Lowered::Stop` and an unknown resume point return without putting the host's MXCSR back (1c) | shown by the test without the guard | a full build: fix at the next one; the guard covers it |
+| the guest's x87 precision control is ignored (1b) | read in the code | `lx_x87_enter` is in the header, so a full build |
+| the Rust `Cpu` default still has MXCSR `0x1f80` | read in the code | its own decision; the runner does not use it |
+| Tetris `chunk_00030` takes 180 s to compile and `chunk_00055` 92 s; no other sampled unit took over 49 s | section 2 | a look at the functions in them |
+| a failed build removes its staging folder, so the source that failed is lost | `lift/mod.rs` | its own change |
+| what the consoles' kernels set for a new thread | not measured (1) | a console |
+
+### 7. Gates and commits
+
+| Commit | What | Workspace tests; lift probes |
+|---|---|---|
+| `fb50fae` | x87 starting state (both full builds) | 1,117 passed; 60 of 60 |
+| `4bb4d8d` | host x87 precision | 1,118 passed; 61 of 61 |
+| `88aa158` | MXCSR `0x9fc0` and the guard (both relinks) | 1,119 passed; 62 of 62 |
+| `0e3c7eb` | main (`9ab62b7`) merged, after both builds and relinks | 1,144 passed; 62 of 62 |
+
+Each gate also had `cargo fmt --all --check` and workspace clippy with `-D warnings`, with no
+failures. The header did not change, so the translator's other opt-in tests were not needed. Its
+form comparison and `stack_growth` ran for 1c. Later commits here change only this document.
