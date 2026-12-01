@@ -9,6 +9,7 @@ mod build;
 mod code;
 mod color;
 mod depth;
+mod depth_log;
 mod fetch;
 mod fixed;
 pub(super) mod htile;
@@ -51,6 +52,7 @@ impl DeviceRenderer {
         let Some(made) = made else {
             return Ok(false);
         };
+        depth_log::log(&made);
         // Only this reads a target's memory, and only its HTILE, so it needs the memory
         // without the check. It never writes it.
         let (device, request) = (&mut self.device, &made.request);
