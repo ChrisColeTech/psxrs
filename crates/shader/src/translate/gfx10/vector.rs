@@ -21,6 +21,7 @@ impl Translator<'_> {
         let float_sources = float_result
             || [
                 ("vop1", vop1::V_CVT_FLR_I32_F32),
+                ("vop2", vop2::V_CVT_PKRTZ_F16_F32),
                 ("vop3", vop3::V_CVT_PKNORM_I16_F32),
                 ("vop3", vop3::V_CVT_PKNORM_U16_F32),
             ]
@@ -59,17 +60,26 @@ impl Translator<'_> {
             (("vop1", vop1::V_SIN_F32), [x, ..]) => self.turns(UnaryOp::SinTurns, x)?,
             (("vop1", vop1::V_COS_F32), [x, ..]) => self.turns(UnaryOp::CosTurns, x)?,
             (("vop1", vop1::V_CVT_FLR_I32_F32), [x, ..]) => self.floor_to_signed(x)?,
+            (("vop2", vop2::V_CVT_PKRTZ_F16_F32), [low, high, _]) => {
+                let halves = [self.half_toward_zero(low)?, self.half_toward_zero(high)?];
+                self.halves(halves)?
+            }
             (("vop3", number), [low, high, _]) => {
                 let low = self.packed_half(instruction, number, low)?;
                 let high = self.packed_half(instruction, number, high)?;
-                let shift = self.constant(HALF_BITS)?;
-                let high = self.binary(Op::ShiftLeft, high, shift)?;
-                self.binary(Op::Or, low, high)?
+                self.halves([low, high])?
             }
             _ => return Err(self.untranslated(instruction)),
         };
         let result = self.modified(instruction, float_result, result)?;
         self.write(instruction, instruction.destination, result)
+    }
+
+    /// Two 16-bit values as the low and high half of a word.
+    fn halves(&mut self, [low, high]: [ValueId; 2]) -> Result<ValueId, Error> {
+        let shift = self.constant(HALF_BITS)?;
+        let high = self.binary(Op::ShiftLeft, high, shift)?;
+        self.binary(Op::Or, low, high)
     }
 
     pub(super) fn is_nan(&mut self, value: ValueId) -> Result<ValueId, Error> {

@@ -92,15 +92,29 @@ pub fn unary(name: &str, value: f32) -> Option<f32> {
     })
 }
 
+/// A denormal as a zero of its sign.
+pub fn flushed(word: u32) -> u32 {
+    if f32::from_bits(word).is_subnormal() {
+        word & 0x8000_0000
+    } else {
+        word
+    }
+}
+
 /// Two- and three-source float operations. `c` is the destination for `v_mac` and `v_fmac`.
-pub fn combine(name: &str, [a, b, c]: [f32; 3]) -> Option<f32> {
+/// With `flush`, so is the product that the unfused ones round.
+pub fn combine(name: &str, [a, b, c]: [f32; 3], flush: bool) -> Option<f32> {
+    let product = match flush {
+        true => f32::from_bits(flushed((a * b).to_bits())),
+        false => a * b,
+    };
     Some(match name {
         "v_add_f32" => a + b,
         "v_sub_f32" => a - b,
         "v_mul_f32" => a * b,
         "v_min_f32" => a.min(b),
         "v_max_f32" => a.max(b),
-        "v_mad_f32" | "v_mac_f32" | "v_madmk_f32" | "v_madak_f32" => a * b + c,
+        "v_mad_f32" | "v_mac_f32" | "v_madmk_f32" | "v_madak_f32" => product + c,
         "v_fma_f32" | "v_fmac_f32" | "v_fmaak_f32" => a.mul_add(b, c),
         "v_med3_f32" => median([a, b, c]),
         _ => return None,

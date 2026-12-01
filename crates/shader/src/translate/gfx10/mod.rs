@@ -2,6 +2,7 @@
 //! the gfx10 opcode table; `formats/gfx10/lower` decides which ones get here.
 
 mod color;
+mod half;
 mod image;
 mod pack;
 mod vector;
@@ -40,7 +41,13 @@ impl Translator<'_> {
                 number @ (vopc::V_CMPX_LT_F32 | vopc::V_CMPX_GT_F32 | vopc::V_CMPX_GE_F32),
             ) => self.compare_exec(instruction, number),
             ("vop1", vop1::V_CVT_FLR_I32_F32)
-            | ("vop2", vop2::V_ADD_NC_U32 | vop2::V_SUB_NC_U32 | vop2::V_SUBREV_NC_U32)
+            | (
+                "vop2",
+                vop2::V_ADD_NC_U32
+                | vop2::V_SUB_NC_U32
+                | vop2::V_SUBREV_NC_U32
+                | vop2::V_CVT_PKRTZ_F16_F32,
+            )
             | (
                 "vop3",
                 vop3::V_MUL_HI_I32

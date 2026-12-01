@@ -1,13 +1,12 @@
 //! Runs a decoded gfx10 program for one lane of a 64-lane wave whose other lanes are off. It
 //! was written from AMD's ISA text and shares nothing with the translator: masks are 64-bit
 //! registers, a vertex program's primitive prologue is run, and 16-bit exports stay packed.
-//! 32-bit denormals are kept, as the translator does (docs/waves/RDNA.md, "Not proven").
 
 mod float;
 mod scalar;
 mod vector;
 
-pub use float::{half_to_float, half_toward_zero, normalized, unary};
+pub use float::{flushed, half_to_float, half_toward_zero, normalized, unary};
 
 use std::collections::BTreeSet;
 
@@ -33,6 +32,9 @@ pub struct Machine<'a> {
     pub scalar: [u32; 128],
     pub vector: [u32; 256],
     pub scc: bool,
+    /// Flush 32-bit denormals, as the hardware does in the programs' float mode. The IR has
+    /// no such mode, so comparisons with it leave this off.
+    pub flush: bool,
     /// What the lane exported while it was on. A lane that is off at an export with the
     /// valid mask is a discarded pixel.
     pub exports: Vec<Export>,
@@ -48,6 +50,7 @@ impl<'a> Machine<'a> {
             scalar: [0xdead_beef; 128],
             vector: [0xdead_beef; 256],
             scc: false,
+            flush: false,
             exports: Vec::new(),
             discarded: false,
             met: BTreeSet::new(),

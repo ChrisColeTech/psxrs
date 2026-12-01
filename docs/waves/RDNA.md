@@ -233,7 +233,176 @@ descriptors,export,images,registers,coverage}.rs`, `backend/spirv/{interface,eff
 `model/{binary,instruction,mod}.rs` (gfx7 behaviour unchanged). `crates/shader/tests`:
 `gfx10_*.rs`. `crates/gpu/tests`: `gfx10_draw.rs`, `gfx10_arithmetic.rs` and their support.
 
-### Side finding (gfx7, not changed)
+### Result (2026-12-01)
+
+Set `PSXRS_GFX10_TITLE=<title folder>` for the runs marked T, and `PSXRS_VULKAN=1` for the
+ones marked V. All use `cargo test --release -p <crate> --test <name> -- --nocapture`.
+
+| Run | Result |
+|---|---|
+| T `shader gfx10_coverage_dumps` (evidence: `rdna-shader-coverage.txt`) | **44 of 128 compile and pass `spirv-val`, 0 rejected: pixel 42 of 42, vertex 2 of 25, compute 0 of 61** |
+| T `shader gfx10_values_dumps` (6.6 s) | the IR of all 44 equals the interpreter's exports in 20,000 made-up inputs each, and the lane ran every instruction |
+| T `shader gfx10_gl_dumps` | `sprite` and `sprite_saturation`: 0 of 5,000 results differ from the GL source |
+| T V `gpu gfx10_draw` | `vex_clear_vv` and `pix_clear_p` draw the right pixels (below) |
+| V `gpu gfx10_arithmetic` | 66 operation cases, 0 wrong, and 12 of them with denormal differences; 16-bit float exports, 0 of 1,296 wrong |
+| T `shader gfx10_dumps` (R1's) | still 128 of 128 equal LLVM |
+| gfx7 coverage from the program cache | 1,389 of 1,615, 0 rejected. **The fingerprint over all modules is the same before and after: `0867de6bd88666e3`** |
+
+The two GPU runs used physical device 1 (RTX 5090, raw driver version 2585198592). The loader
+inserted `VK_LAYER_KHRONOS_validation`, and it printed **0 messages**. The older GPU tests
+(`copy`, `vulkan`) print none either.
+
+**First blockers.**
+
+- **The 22 game vertex programs stop at their fetch (R3).** The first instruction without a
+  rule is `s_lshl4_add_u32` (word `0x2e` in most). It is part of the scalar code that rebuilds
+  each V#'s format. No format is guessed. Their prologue is accepted. Two more parts of the
+  fetch have no rule: the V# load with a register offset before it, and
+  `buffer_load_format_*`.
+- The eboot's vertex program stops at `exp pos1`, which carries a layer number.
+- Of the 61 compute programs, 30 stop at the existing 64 x 1 x 1 workgroup limit, 8 at 1D
+  images, and 23 at opcodes only compute uses. No compute rule was written.
+
+### The draw
+
+`pix_clear_p` reads its colour with `s_buffer_load_dwordx4 s[4:7], s[0:3], null`: user words
+0-3 are a V#, and the colour is the first 16 bytes of its buffer. The test supplies that V# and
+that memory, with other values after the colour. `vex_clear_vv` gives vertices 0-3 the corners
+(-1, -1), (1, -1), (-1, 1) and (1, 1). Into a cleared 16 x 10 RGBA8 target, with two colours:
+
+| Draw | Pixels drawn |
+|---|---|
+| Strip, vertices 0-3 | all 160 |
+| List, vertices 0-2 | the 80 with x + y < 0 |
+| List, vertices 1-3 (first vertex 1) | the other 80 |
+
+Every drawn texel has the colour's exact bytes, and every other texel is 0. **Interpolation:**
+with `vexbg_vv` (w is 1) the largest difference from the formula is 6e-8. For a triangle with
+w = 1, 2 and 3 it is 2.4e-7, where a linear interpolation would be off by 0.49. The title's own
+topology and y direction come from draw state, which these tests choose themselves.
+
+### The entry state
+
+| What | How sure, and why |
+|---|---|
+| **`v5` is the vertex index and `v8` the instance index** | Sure. rps5e enters merged vertex programs this way. `RSRC2`'s ES_VGPR_COMP_CNT is 3 in all 25, which loads `v5`-`v8`. `vex_clear_vv` makes its corners from `v5`, and the draw shows it. No drawn program reads `v8`, so its use is only checked against the interpreter |
+| **User data starts at `s8`** | Sure. rps5e and AnyPS5 agree. The game programs have ten user words, and the first registers they read without writing, apart from `s3`, are between `s8` and `s17` |
+| **`s16` and `s17` are the draw's first vertex and first instance** | Very likely. AnyPS5 names draw-modifier bits 0 and 2 "start vertex offset" and "start instance offset". All 22 game programs set both, and none of the other three sets either. They are the last two user words. No running draw has shown it yet |
+| Pixel user data is followed by the primitive mask | Sure, as on gfx7: the programs that move it into `m0` use that register, also after 32 words |
+
+**How this maps to Vulkan.** `v5` is `VertexIndex` and `v8` is `InstanceIndex`. Vulkan's
+include the draw's first vertex (`firstVertex`, or `vertexOffset` when indexed) and
+`firstInstance`. The game shape adds `s16` and `s17` itself. **So a draw puts its base vertex
+and base instance either in the user words the program adds, or in Vulkan's parameters, never
+in both.** Vulkan's are for what the hardware adds before the program starts, such as its
+index offset register. A program with no such words, such as `vex_clear_vv`, has only Vulkan's.
+
+The user-data count is `RSRC2` bits 1-5 and bit 27 (compute has no bit 27; `video_blur`'s 32
+words need it). A program is refused by the register's name when `SPI_PS_INPUT_ENA` and
+`_ADDR` differ, when `SPI_BARYC_CNTL` moves a position or weight off the pixel center, when a
+vertex program's `VGT_SHADER_STAGES_EN` is not exactly `0x2002000` (primitive generation and
+pass-through), or when its float mode is not the one all 67 graphics programs have.
+
+### The rules
+
+Nearly every gfx7 rule that is reused was run through the interpreter comparison. **These have
+their own rule**, because gfx7's lacks the operation or differs:
+
+| Form | Rule on gfx10 |
+|---|---|
+| `v_cmpx_*` | writes EXEC only |
+| Scalar loads | byte offsets; a constant or a register. A negative offset, one that is not a whole dword, or both kinds together is refused. `vcc_lo` and `vcc_hi` can be loaded as words |
+| Null register | 0 as a source, refused as a destination |
+| SDWA | whole-dword selects are the same as the short form with more operand kinds and modifiers. Byte and word selects, which only compute uses, are refused |
+| VOP3 literal, 1/(2 pi) | the bits of the operand |
+| Image shape | from the instruction: 2D and 3D. Coordinates may be in separate registers (NSA). A supplied T# of another type is refused. Descriptor words are passed on as they are: **the draw must read them in gfx10's layout** |
+| `s_waitcnt`, `s_inst_prefetch` | nothing for one lane to do |
+| `s_code_end` | dropped after the last `s_endpgm`, and refused anywhere else |
+| Colour exports | by `SPI_SHADER_COL_FORMAT`: 32_R, _GR, _AR, _ABGR; 16-bit float, unorm, snorm, uint and sint. An export that its format does not describe is refused. uint and sint give integer outputs |
+| `v_med3_f32` | the smallest number when an input is NaN |
+| `v_fract_f32` | at most `0x3f7fffff` |
+| `v_cvt_flr_i32_f32` | NaN gives the largest integer of its sign |
+| `v_cvt_pknorm_*` | the exact product, rounded once |
+| `v_cvt_pkrtz_f16_f32` | toward zero, in integer operations |
+| `v_sin_f32`, `v_cos_f32` | any number of turns: `x - round(x)` first, which is exact |
+| New operations | the `_nc_` adds and subtracts, `v_fmac_f32` (one rounding), `v_mul_hi_i32`, `v_lshl_add_u32`, the integer packs, `s_bfe_u32` |
+| A mask and a word in one register pair | writing either half's word drops the mask, and a mask drops the high word. Reading the dropped one is refused |
+
+A lane mask is still one bit for one lane, as in X7.md. SCC as a source is refused; only
+compute uses it. gfx10 modules mark a buffer `NonWritable` when nothing stores to it.
+
+### What the GPU showed
+
+The interpreter comparison stops at the IR, and these two were right there:
+
+- **16-bit float exports were wrong for 671 of 1,296 input pairs.** `OpQuantizeToF16` rounded
+  to nearest on this driver, and a large value became infinity instead of 65504. The rule is
+  now in integer operations. Nearly every pixel program exports this way.
+- **`v_fract_f32` of infinity or NaN gave 0.99999994.** Without a float-controls mode a driver
+  may assume there is no NaN, infinity or -0.0, and it had also given -0.0 for 0.0. gfx10
+  graphics modules now declare `SignedZeroInfNanPreserve` for 32 bits. **This needs Vulkan's
+  `shaderSignedZeroInfNanPreserveFloat32`**, which all three devices here have.
+
+Before that, the IR comparison found the double rounding in `v_cvt_pknorm_*`. Validation found
+the missing `NonWritable` in the first draw (VUID-RuntimeSpirv-NonWritable-06340).
+
+Not all inputs show a fault. The first two values I used to test that double rounding were
+guesses and were not near a half. The ones used now were found with exact fractions, and the
+test fails on them with the old rule.
+
+### Not proven
+
+- **32-bit denormals.** The console flushes them in this float mode. This device flushes most
+  of them, but not all: it can't be asked to (`shaderDenormFlushToZeroFloat32` is false). 12 of
+  the 66 cases differ, all explained by which inputs were flushed, or by one product that
+  rounds up to the smallest normal float. The most are in `v_min`, `v_max`, `v_med3` and
+  `v_ceil`. That the console flushes the inputs of all four is rps5e's, or assumed for
+  `v_ceil`.
+- **Only the two clear programs were run as whole programs on a GPU.** The other 42 were
+  checked as IR, and their operations one by one on the GPU. No GPU run used a texture, and no
+  CPU or GPU run checks a pixel quad's derivatives. The values run's world answers each
+  texture read with a hash.
+- **The interpreter is independent of the translator, not of its sources.** If the ISA text or
+  a reference is wrong, both can be. Nothing ran on gfx10 hardware. It follows one lane, with
+  the others off, so it doesn't check what the "one lane" design approximates (X7.md).
+- Inputs for which Vulkan leaves `log2` undefined (0 and below) matched on this driver only.
+- A 32-bit export to an integer target needs the target's format, which is draw state. Today
+  its output is always a float, so a clear of an integer target with `pix_clear_p` is wrong.
+
+### Building the draw test
+
+`crates/gpu/tests/services` compiles gpu's own device layer into the test through `#[path]`.
+gpu's public API can't draw with a buffer bound, and `unsafe` may only be in
+`services/platform`. **It depends on which modules of `gpu/src` that layer uses.** The branch
+in `D:\Projects\psxrs-render` makes it use `services::phases`. When both are merged, add that
+file to `tests/services/mod.rs` the same way, and anything else it then names.
+
+### Provenance (R2)
+
+| Fact | Tag | Source |
+|---|---|---|
+| Entry registers, pass-through bit, user-data count | reference-matched, and seen | rps5e `ps5gpu/src/shader/mod.rs:619-637`, `pipeline/provider.rs:1729-1744`, `pipeline/created.rs:154`; AnyPS5 `DrawDecode.cpp:27,130`; the programs |
+| Draw-modifier bits 0 and 2 | reference-matched, and seen | AnyPS5 `SceShaders.hpp:30-41`; the programs |
+| `v_mad`, `v_mac`, `v_madmk`, `v_madak` round twice; `v_fma`, `v_fmac`, `v_fmaak` once | reference-matched | rps5e `ps5shader/src/translate/float.rs:1631-1674` |
+| `v_med3_f32` with NaN; the `v_fract_f32` limit; NaN in `v_cvt_flr_i32_f32` | reference-matched | rps5e `float.rs:1708-1724`, `:836-842`, `:1354-1363` |
+| Integer packs saturate; `pknorm` rounds the exact product once | reference-matched | rps5e `translate/vector.rs:999-1017`, `float.rs:1365-1390` |
+| A flushed product that rounds up to the smallest normal float stays it | reference-matched | rps5e `translate/mod.rs:213-215` |
+| Scalar-load address parts each ignore their low two bits | reference-matched | AMD's RDNA ISA text, from memory and not looked up in this wave |
+| `SPI_SHADER_COL_FORMAT` values | reference-matched, and seen | Mesa `sid.h`, from memory; all nine values from 1 to 9 occur, and every export fits its value. AnyPS5's test uses 7 for uint |
+| T# types 9 and 10 | reference-matched | as on gfx7. Not compared with a gfx10 T#: the title's files hold none |
+
+### Side findings (not changed)
+
+1. **The gfx7 modules have the same faults in 16-bit float exports, NaN and infinity, and
+   `NonWritable`.** gfx7 `v_med3_f32` and `v_fract_f32` also ignore NaN and the limit. The
+   brief keeps the gfx7 modules as they are. These are from the code and the gfx10 runs: no
+   gfx7 program was run to see them.
+2. **`grayscale` is not the same effect on PS5 as in its GL source.** It multiplies the texel
+   by the vertex colour first, and its weights are 0.2126, 0.7152 and 0.0722, where the GL
+   source has 0.2125, 0.7154 and 0.0721. The translation equals the interpreter, so this is the
+   title's. A GL source can't be assumed to match its effect's PS5 program.
+
+### Side finding from R1 (gfx7, not changed)
 
 X7.md's two unknown encodings in a Gravity Rush 2 program, operand 249 and class prefix
 110011, have the numbers of SDWA and of gfx10's VOP3P. Not checked any further.

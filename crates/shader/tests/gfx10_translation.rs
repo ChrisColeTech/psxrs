@@ -6,7 +6,7 @@
 mod gfx10_support;
 
 use gfx10_support::pixel::{EXPORT_ONE, S_ENDPGM, agree, exporting, pixel, refused};
-use shader::{Error, Input, ValueKind, WordPath, compile};
+use shader::{Error, Input, ShaderStage, ValueKind, WordPath, compile};
 
 const S_CODE_END: u32 = 0xbf9f_0000;
 /// exp mrt0, v0, v1, v2, v3 done vm
@@ -154,6 +154,27 @@ fn interpolation_hints_and_padding() {
             other => panic!("{tail:08x?}: {other:?}"),
         }
     }
+}
+
+/// A buffer that is never stored to is `NonWritable`, as Vulkan requires of a graphics stage.
+/// One that is stored to is not.
+#[test]
+fn only_a_buffer_that_is_never_stored_to_is_marked_read_only() {
+    // OpDecorate <id> NonWritable: three words, opcode 71, decoration 24.
+    let read_only = |spirv: &[u32]| {
+        let decorations = spirv.windows(3);
+        decorations
+            .filter(|words| words[0] == 3 << 16 | 71 && words[2] == 24)
+            .count()
+    };
+    // s_buffer_load_dword s8, s[0:3], s4; v0 = s8.
+    let read = agree(&[0xf420_0200, 0x0800_0000, 0x7e00_0208]);
+    assert_eq!(read_only(&read.compiled.spirv), 1);
+    // The first slice: v_lshlrev_b32 v1, 2, v0; buffer_store_dword v0, v1, s[0:3], 0 offen.
+    let mut store = pixel(&[0x3402_0082, 0xe070_1000, 0x8000_0001, S_ENDPGM], 4);
+    store.stage = ShaderStage::Compute;
+    let store = compile(&store).expect("compiles");
+    assert_eq!(read_only(&store.spirv), 0);
 }
 
 /// gfx7 has sixteen user-data words. The mask register follows the last one here too.

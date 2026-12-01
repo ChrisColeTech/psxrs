@@ -9,7 +9,7 @@ use crate::model::{Class, Control, Error, Instruction};
 
 /// The opcode's class and number in the table, whatever form it was read from, and the gfx7
 /// opcode that does the same.
-const SAME: [(&str, u16, u16); 35] = [
+const SAME: [(&str, u16, u16); 34] = [
     ("vop1", own1::V_MOV_B32, vop::V_MOV_B32),
     ("vop1", own1::V_CVT_F32_I32, vop::V_CVT_F32_I32),
     ("vop1", own1::V_CVT_U32_F32, vop::V_CVT_U32_F32),
@@ -37,7 +37,6 @@ const SAME: [(&str, u16, u16); 35] = [
     ("vop2", own2::V_MADMK_F32, vop::V_MAD_F32),
     ("vop2", own2::V_MADAK_F32, vop::V_MAD_F32),
     ("vop2", own2::V_FMAAK_F32, vop::V_FMA_F32),
-    ("vop2", own2::V_CVT_PKRTZ_F16_F32, vop::V_CVT_PKRTZ_F16_F32),
     ("vopc", ownc::V_CMP_LT_F32, vop::V_CMP_LT_F32),
     ("vopc", ownc::V_CMP_EQ_F32, vop::V_CMP_EQ_F32),
     ("vopc", ownc::V_CMP_GT_F32, vop::V_CMP_GT_F32),
@@ -50,7 +49,7 @@ const SAME: [(&str, u16, u16); 35] = [
 ];
 
 /// Operations with a rule in `translate/gfx10`, which says how each differs.
-const OWN: [(&str, u16); 18] = [
+const OWN: [(&str, u16); 19] = [
     ("vop1", own1::V_FRACT_F32),
     ("vop1", own1::V_SIN_F32),
     ("vop1", own1::V_COS_F32),
@@ -59,6 +58,7 @@ const OWN: [(&str, u16); 18] = [
     ("vop2", own2::V_SUB_NC_U32),
     ("vop2", own2::V_SUBREV_NC_U32),
     ("vop2", own2::V_FMAC_F32),
+    ("vop2", own2::V_CVT_PKRTZ_F16_F32),
     ("vopc", ownc::V_CMPX_LT_F32),
     ("vopc", ownc::V_CMPX_GT_F32),
     ("vopc", ownc::V_CMPX_GE_F32),

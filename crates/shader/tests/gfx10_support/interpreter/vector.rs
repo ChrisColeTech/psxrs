@@ -1,6 +1,6 @@
 use shader::gfx10::{Control, Instruction, Operand, Register, SdwaSelect};
 
-use super::float::{self, combine, half_toward_zero, normalized};
+use super::float::{self, combine, flushed, half_toward_zero, normalized};
 use super::{EXEC, Machine};
 
 /// A source with its modifiers: the absolute value first, then the sign.
@@ -12,6 +12,16 @@ fn modified(operand: &Operand, mut word: u32) -> u32 {
         word ^= 0x8000_0000;
     }
     word
+}
+
+/// Whether an operation reads its sources as floats and so flushes their denormals. A move or
+/// a select passes bits on, and the conversions to integers lose a denormal anyway, apart
+/// from the one that takes the floor.
+fn reads_floats(name: &str) -> bool {
+    name == "v_cvt_flr_i32_f32"
+        || (name.starts_with("v_cmp") && name.ends_with("_f32"))
+        || float::unary(name, 0.0).is_some()
+        || combine(name, [0.0; 3], false).is_some()
 }
 
 /// The result's scale and clamp, from either long form.
@@ -127,6 +137,10 @@ impl Machine<'_> {
                 *word = modified(source, self.word(source));
             }
         }
+        let flush = self.flush && reads_floats(name);
+        if flush {
+            words = words.map(flushed);
+        }
         if let Some(outcome) = name.strip_prefix("v_cmpx_") {
             let holds = self.on() && compare(outcome, words[0], words[1]);
             return self.set_wide(EXEC, u64::from(holds));
@@ -156,12 +170,15 @@ impl Machine<'_> {
             return self.set_vector(&destination, 0, result(instruction, chosen));
         }
         if ["v_mac_f32", "v_fmac_f32"].contains(&name) {
-            words[2] = old;
+            words[2] = if flush { flushed(old) } else { old };
         }
         let floats = words.map(f32::from_bits);
-        let value = float::unary(name, floats[0])
-            .or_else(|| combine(name, floats))
-            .map_or_else(|| integer(name, words), f32::to_bits);
-        self.set_vector(&destination, 0, result(instruction, value));
+        let float = float::unary(name, floats[0]).or_else(|| combine(name, floats, flush));
+        let value = match float {
+            Some(value) if flush => flushed(result(instruction, flushed(value.to_bits()))),
+            Some(value) => result(instruction, value.to_bits()),
+            None => result(instruction, integer(name, words)),
+        };
+        self.set_vector(&destination, 0, value);
     }
 }

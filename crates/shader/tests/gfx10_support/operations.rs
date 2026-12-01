@@ -3,26 +3,33 @@
 //! result in v3, which starts as the third input. `llvm-mc -mcpu=gfx1013` assembled the words.
 
 /// `inexact` operations are not exactly defined, so a GPU may round them differently.
+/// `scalar` ones read s0-s2, which hold one value for a whole draw.
 pub struct Case {
     pub name: &'static str,
     pub words: &'static [u32],
     pub inexact: bool,
+    pub scalar: bool,
+}
+
+const fn case(name: &'static str, words: &'static [u32], inexact: bool, scalar: bool) -> Case {
+    Case {
+        name,
+        words,
+        inexact,
+        scalar,
+    }
 }
 
 const fn exact(name: &'static str, words: &'static [u32]) -> Case {
-    Case {
-        name,
-        words,
-        inexact: false,
-    }
+    case(name, words, false, false)
 }
 
 const fn inexact(name: &'static str, words: &'static [u32]) -> Case {
-    Case {
-        name,
-        words,
-        inexact: true,
-    }
+    case(name, words, true, false)
+}
+
+const fn scalar(name: &'static str, words: &'static [u32]) -> Case {
+    case(name, words, false, true)
 }
 
 /// v0 = s0, v1 = s1, v2 = s2, v3 = v2.
@@ -84,7 +91,7 @@ pub const CASES: [Case; 66] = [
         "v_mul_f32_sdwa -v0, |v1| clamp mul:2",
         &[0x1006_02f9, 0x2616_6600],
     ),
-    exact("v_mul_f32_sdwa s0, v1 div:2", &[0x1006_02f9, 0x0686_c600]),
+    scalar("v_mul_f32_sdwa s0, v1 div:2", &[0x1006_02f9, 0x0686_c600]),
     exact(
         "v_mad_f32 pi, -|v0|, v1 clamp (a literal in VOP3)",
         &[0xd541_8203, 0x4406_00ff, 0x4049_0fdb],
@@ -108,16 +115,16 @@ pub const CASES: [Case; 66] = [
         "v_cndmask_b32_e64 -v0, |v2|, vcc",
         &[0x7c02_0300, 0xd501_0203, 0x21aa_0500],
     ),
-    exact("s_bfe_u32", &[0x9384_0100, TAKE]),
-    exact("s_bfe_u32 and SCC", &[0x9384_0100, CHOOSE, TAKE]),
-    exact("s_add_i32", &[0x8104_0100, TAKE]),
-    exact("s_add_i32 and SCC", &[0x8104_0100, CHOOSE, TAKE]),
-    exact("s_and_b32 and SCC", &[0x8704_0100, CHOOSE, TAKE]),
-    exact("s_or_b32", &[0x8804_0100, TAKE]),
-    exact("s_lshl_b32", &[0x8f04_0100, TAKE]),
-    exact("s_cmp_lt_i32", &[0xbf04_0100, CHOOSE, TAKE]),
+    scalar("s_bfe_u32", &[0x9384_0100, TAKE]),
+    scalar("s_bfe_u32 and SCC", &[0x9384_0100, CHOOSE, TAKE]),
+    scalar("s_add_i32", &[0x8104_0100, TAKE]),
+    scalar("s_add_i32 and SCC", &[0x8104_0100, CHOOSE, TAKE]),
+    scalar("s_and_b32 and SCC", &[0x8704_0100, CHOOSE, TAKE]),
+    scalar("s_or_b32", &[0x8804_0100, TAKE]),
+    scalar("s_lshl_b32", &[0x8f04_0100, TAKE]),
+    scalar("s_cmp_lt_i32", &[0xbf04_0100, CHOOSE, TAKE]),
     // s_cselect_b64 s[6:7], exec, 0, then v3 = s[6:7] ? v2 : v0.
-    exact(
+    scalar(
         "s_cmp_eq_u32 and s_cselect_b64",
         &[0xbf06_0100, 0x8586_807e, 0xd501_0003, 0x001a_0500],
     ),
@@ -168,11 +175,12 @@ pub const EDGES: [u32; 36] = [
     0x0040_0000,
 ];
 
-/// The input triples: every pair of edges, with a third that goes round them.
+/// The input triples: every pair of edges. The third is number (first + second) & 31, which
+/// the GPU test's program works out from its pixel.
 pub fn inputs() -> impl Iterator<Item = [u32; 3]> {
     let count = EDGES.len();
     (0..count * count).map(move |index| {
         let (first, second) = (index / count, index % count);
-        [first, second, (7 * first + 3 * second) % count].map(|edge| EDGES[edge])
+        [first, second, (first + second) & 31].map(|edge| EDGES[edge])
     })
 }
