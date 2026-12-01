@@ -96,7 +96,7 @@ fn build_stage(
     )?;
     elapsed.insert("compile".to_owned(), timer.elapsed().as_millis());
     let timer = Instant::now();
-    let executable = toolchain::link(&clang, stage, &compiled.objects)?;
+    let executable = toolchain::images(&clang, stage, &compiled.objects, &generated.functions)?;
     elapsed.insert("link".to_owned(), timer.elapsed().as_millis());
     progress::report("link", 1, 1);
     let output_bytes = std::fs::metadata(&executable)?.len();

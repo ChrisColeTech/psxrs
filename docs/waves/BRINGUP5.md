@@ -176,9 +176,44 @@ are lowered now, with the SHA-1 forms and `aesimc`, which the title does not use
   The portable helpers never use the host extensions, so the host is an independent oracle.
 - `census_gate.rs` (opt-in `PSXRS_L2_CENSUS`) now expects no named gap in GTA VI.
 
+### Batch 2 (commit `144c8db`)
+
+| Function(s) | Behavior | Provenance | Test |
+|---|---|---|---|
+| `sceKernelAllocateMainDirectMemory(length, alignment, type, *out)` | null output EINVAL; else `sceKernelAllocateDirectMemory` over the whole direct range, through the registered function (one allocator) | reference-matched: rps5e `memory.rs:2668-2680` | `ps5_direct_memory_queries.rs` |
+| `sceKernelMapDirectMemory2(*inout, length, type, prot, flags, physical, alignment)` | flags as u32 below `0x1000000`, alignment 0 or a power of two 16 KiB..1 GiB (seventh argument, on the stack), else EINVAL first; then `sceKernelMapDirectMemory` | console-sourced through rps5e `memory.rs:2759-2777` (libkernel 13.42's checks) | same |
+| the title's memory budget | a source with `param.json`: 13,824 MiB of title memory, flexible = `kernel.flexibleMemorySize` (GTA VI: 312,475,648) or 1 GiB, direct = the rest; `lift-run` uses it before the PS4 process-parameter formula; a `\x7FFIH` package source is refused by name here | reference-matched: rps5e `memory.rs:35-47,104-113` | `package/tests/memory_budget_tests.rs` (4) |
+
+Registry after batch 2: 302 entries; GTA VI 183 of 672 covered, 489 missing.
+
 ## Build and run
 
-(filled from the first build)
+Every build ran through `psxrs-build build <folder> --backend lift --outdir
+target\bringup5-lift-gta --jobs N` at Below Normal, from a copy of the tool under
+`target\b5-tools\` (so the workspace can be rebuilt meanwhile), under a watchdog that stops the
+whole process tree above 70 GB or below 12 GB of free memory.
+
+### What the first builds stopped on (each fixed in source, with a test that failed before)
+
+| # | Stop | Cause | Fix |
+|---|---|---|---|
+| 1 | no output after 10 minutes of one busy thread (stopped by PID) | **a quadratic scan in the loader.** `analysis::bounds::function_bounds` looked through every unwind record and every symbol for every root, and `cross_jumps::split` calls it once per round; `demand_end` did the same per demand root. Unnoticed on PS4 titles (28,000-45,000 roots); this title has 325,019 strong functions | `bounds::Extents`: the records indexed once (exact starts in a map; ranges sorted by start with a running greatest end for the enclosing-range query). `loader/src/analysis/tests/bounds.rs`: the index against a scan of every record on overlapping, nested, repeated-start and empty records, and a scale test (150,000 records and roots under 5 s; measured on the base commit in a scratch copy: **99.5 s** in release, the new code well under a second in debug). The load stage is now about 130 s for the three executables |
+| 2 | `TLS at 0x1340, alignment: 0` (127 s) | `sce_module/libSceNpCppWebApi.prx` has a PT_TLS header with every field 0: a module without TLS. The relinker gave it a TLS block and refused the alignment (0x1340 is the main executable's TLS size before it) | `relinker/src/layout.rs`: a PT_TLS of no size is no TLS block (rps5e `ps5core/src/lib.rs:564-572` does the same). `relinker/tests/empty_tls.rs` (the empty-header test failed on the base commit with this error; a sized block with alignment 0 is still refused) |
+| 3 | `unsupported lift instructions: records=26 sites=34727` | the integer side of a Zen 2 build, never censused (W-L2's gate counted vector and x87 instructions only): BMI2 `shlx` 16,435, `mulx` 4,890, `shrx` 3,640, `rorx` 2,468, `bzhi` 1,545, `pext` 626, `sarx` 74; ADX `adcx` 1,374, `adox` 1,237; `clzero` 2,278; `prefetcht1` 136, `clwb` 10, `prefetchw` 5, `clflush` 1; `monitorx` 3, `mwaitx` 2; `lar` 1; x87 `ffree` 1, `ficomp` 1 | `translator/src/lower_bmi2.rs` (BMI2 with `pdep`, ADX: one flag in, the same flag out, every other flag kept) and `lower_cache.rs` (hints and flushes emit nothing; `clzero` zeroes the 64-byte line holding rax; `mwaitx` ends its wait at once after a `pause`, inside its contract; `lar` is the named run-time trap; `ffree`, `ficom`, `ficomp`). Tests: `bmi2_lowerings.rs` (default, emitted code) and `executed_bmi2.rs` (opt-in): **the same code bytes run on the host CPU from executable memory** and compared with the lifted run, 37 fields (values, the flags each instruction defines, x87 condition codes, top and tag word), 2,000 random inputs, all equal. `clzero` is AMD-only, so the host copy has it replaced by NOPs and the harness zeroes the line as AMD's manual defines it |
+
+With the crypto lowerings (above) no instruction of a strong function is refused: **325,019 strong
+functions, 34,598,255 instructions** (1,532 weak functions / 35,764 instructions excluded). The
+brief's "about 5.2 M instructions" is W-L2's count of vector and x87 instructions only; the whole
+title is 6.6 times that, seven times Gravity Rush 2 (4,958,920).
+
+### The source drive dropped off the bus
+
+At 20:46:03 (system log: `disk` event 51 on four disks at once, then re-enumeration) the USB
+enclosure that holds `E:` disconnected for five minutes while build 4 was reading the
+executables; `E:` came back at 20:51:16 by itself (the log shows an earlier re-mount at 20:26).
+Nothing was written to it at any time. The build was restarted when it returned. A build needs
+the source for its first two minutes only (the executables are read whole); a run needs it
+throughout (`/app0`).
 
 ## Proposed follow-up waves
 

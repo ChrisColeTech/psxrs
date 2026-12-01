@@ -15,5 +15,12 @@ pub const CHUNK_BYTES: usize = 3_000_000;
 pub const BIG_FUNCTION_BYTES: usize = 300_000;
 /// The function-count cap per chunk; the byte budget normally closes a chunk first.
 pub const FUNCTIONS_PER_CHUNK: usize = 3_000;
+/// Object bytes that still link as one Windows image (an image cannot pass 2 GiB; objects carry
+/// relocations and symbols on top of their code, so this leaves a wide margin).
+pub const SINGLE_IMAGE_OBJECT_BYTES: u64 = 1 << 30;
+/// Object bytes per part when the output is linked as parts (`lift/toolchain/parts.rs`).
+pub const PART_OBJECT_BYTES: u64 = 512 << 20;
+/// Functions a part may export: a DLL's export ordinals are 16 bits.
+pub const PART_FUNCTIONS: usize = 60_000;
 /// The environment form of `--jobs`.
 pub const JOBS_ENV: &str = "PSXRS_JOBS";

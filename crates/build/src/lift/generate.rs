@@ -11,6 +11,8 @@ pub struct Generated {
     pub header: Vec<u8>,
     pub cache_header: Vec<u8>,
     pub chunks: u64,
+    /// The guest functions each chunk defines, in chunk order (what a part exports).
+    pub functions: Vec<Vec<u64>>,
 }
 
 pub fn write(
@@ -70,6 +72,7 @@ pub fn write(
         header: header.into_bytes(),
         cache_header,
         chunks: chunks.len() as u64,
+        functions: chunks.into_iter().map(|chunk| chunk.functions).collect(),
     })
 }
 
