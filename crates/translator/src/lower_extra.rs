@@ -18,6 +18,30 @@ pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
         Mnemonic::Xchg | Mnemonic::Xadd | Mnemonic::Cmpxchg | Mnemonic::Cmpxchg16b => {
             crate::lower_atomic::lower(i)
         }
+        Mnemonic::Mulx
+        | Mnemonic::Rorx
+        | Mnemonic::Sarx
+        | Mnemonic::Shlx
+        | Mnemonic::Shrx
+        | Mnemonic::Bzhi
+        | Mnemonic::Pext
+        | Mnemonic::Pdep
+        | Mnemonic::Adcx
+        | Mnemonic::Adox => crate::lower_bmi2::lower(i),
+        Mnemonic::Clflush
+        | Mnemonic::Clflushopt
+        | Mnemonic::Clwb
+        | Mnemonic::Clzero
+        | Mnemonic::Prefetcht1
+        | Mnemonic::Prefetcht2
+        | Mnemonic::Prefetchw
+        | Mnemonic::Prefetchwt1
+        | Mnemonic::Monitorx
+        | Mnemonic::Mwaitx
+        | Mnemonic::Lar
+        | Mnemonic::Ffree
+        | Mnemonic::Ficom
+        | Mnemonic::Ficomp => crate::lower_cache::lower(i),
         Mnemonic::Shld | Mnemonic::Shrd => crate::integer::double_shift(i),
         Mnemonic::Jrcxz | Mnemonic::Loop | Mnemonic::Loope | Mnemonic::Loopne => loop_branch(i),
         Mnemonic::Nop

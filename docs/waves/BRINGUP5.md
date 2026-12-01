@@ -83,11 +83,98 @@ Recorded as they are made, each with the sources checked.
 
 ## Static diff
 
-(filled from the first run of the verb)
+Enumerated on 2026-11-30: one title, PPSA38500 (Grand Theft Auto VI 01.002.001), as a dump-tool
+folder and as a `\x7FFIH` package (X2 recorded their executables as byte-identical; the folder
+is the root diffed and built here). `psxrs-build bringup <folder>`, 27 s:
+
+- 3 executables (`eboot.bin`, `sce_module/libc.prx`, `sce_module/libSceNpCppWebApi.prx`), 948
+  imports, **736 unresolved NIDs** counted per requester (ledger G3), which are **672 unique
+  `(library, NID)` pairs**; zero unknown library ids.
+- The verb now prints the unique pair count and how many the registry covers, and names PS5
+  imports from `crates/os/data/ps5_nid_names.tsv` (516 rows: the 515 missing names taken from
+  rps5e's `merged_exports.tsv` and `sceKernelHasTrinityMode` from its `kernel_ext.rs:1216`).
+  Every row is verified by the NID scheme itself: `os/tests/nid_name_hashes.rs` hashes each name
+  (SHA-1 of the name and the fixed suffix) and compares it with the row's NID.
+
+| Point | Registry entries | Covered of 672 | Missing |
+|---|---|---|---|
+| base `9b92221` (after W-BRINGUP, W-X8 milestone 1) | 268 | 156 | 516 |
+| after batch 1 | 300 | 181 | 491 |
+
+What W-BRINGUP's PS4 work already covers: 156 pairs, almost all libkernel/libScePosix (threads,
+mutexes, conditions, rwlocks, event flags, semaphores, event queues, TLS, time, files, direct and
+flexible memory, process queries), libSceRtc (10), SystemService (6), UserService (7),
+AudioOut (5), AppContent (3), Sysmodule (3).
+
+The 491 still missing, by owner (library: missing count):
+
+| Group | Libraries | Missing | Owner |
+|---|---|---|---|
+| PS5 graphics | libSceAgc 78, libSceAgcDriver 6, libSceVideoOut 17, libScePsml_mfsr2 9 (the PSSR/MFSR upscaler) | 110 | proposed W-AGC (VideoOut shared with W-X6) |
+| PS5 memory and file loader | libSceAmpr 20 (AMM maps, APR file reads), and libkernel's `sceKernelApr*` 6 | 26 | proposed W-AMPR |
+| kernel memory | `sceKernelAllocateMainDirectMemory`, `MapDirectMemory2`, `ReserveVirtualRange`, `VirtualQuery`, `Mprotect`, `Mtypeprotect`, `Munmap`, `ReleaseDirectMemory`, `Mlock` | 9 | proposed W-MEM5 (needs backend unmap/protect; G14) |
+| kernel files (writable mount) | `sceKernelMkdir`, `Rename`, `Unlink`/`unlink`, `Rmdir`/`rmdir`, `Truncate`, `Pwrite`, `Chmod`, `Utimes`, `Getdents` | 12 | W-X8's saves slice / a writable mount |
+| kernel, small | `getargc`, `getargv`, `signal`, `getrusage`, `scePthreadAttrSetguardsize`, `AttrGetstackaddr`, `Getname`, `MutexTimedlock`, `RwlockTimedrdlock/wrlock`, `pthread_get/setschedparam`, time conversions, module unwind info, `__elf_phdr_match_addr`, `__pthread_cxa_finalize`, `sceKernelDebugWriteCppExceptionInfo` | 22 | this wave's batches, as reached |
+| audio | libSceAudioOut2 19, libSceAudioOut 1, libSceAjm 13, libSceAcm 6 (convolution/FFT), libSceVoice 3 | 42 | W-X8 (AudioOut2/Ajm/Acm are PS5 forms) |
+| movies | libSceAvPlayer 15 | 15 | W-X8 |
+| input | libScePad 11 | 11 | W-X8 |
+| saves | libSceSaveData_native 17, SaveDataDialog 4 | 21 | W-X8 |
+| network and PSN | libSceNet 12, libScePosix sockets 11, NetCtl 5, Http 3, Http2 1, Ssl 2, NpManager 16, NpWebApi2 15, NpUniversalDataSystem 14, NpEntitlementAccess 9, NpTrophy2 8, NpCommerce 7, NpAuth 6, NpGameIntent 4 | 113 | proposed W-NET5/W-NP5 (offline answers) |
+| data and text | libSceJson2 43, libSceFont 2, libSceRtc 5, libSceRandom 0 (done) | 50 | Json2 its own slice; Rtc this wave |
+| system dialogs and services | MsgDialog 5, ImeDialog 5, Ime 3, SigninDialog 4, WebBrowserDialog 6, Share 7, SharePlay 2, GameLiveStreaming 2, TextToSpeech2 7, ContentDelete/Export/Search 6, Coredump 6, AppContent 8, Sysmodule 1, LibcInternalExt 2 | 64 | small answers, as reached |
 
 ## Batches
 
-(filled as they land)
+All in new files (`crates/os/src/ps5_*.rs`), registered through `ps5_hle.rs`: `register` from
+`register_startup` (one line added to `startup_hle.rs`), and the public `os::register_ps5`
+for the families that need the run's module table or the file family (called last by `lift-run`
+and by the `bringup` verb). A PS4 title never imports these NIDs, so they are registered for
+every run.
+
+### Batch 1 (commit `8db98ef`): 25 pairs, 32 registry entries
+
+| Function(s) | Behavior | Provenance | Test |
+|---|---|---|---|
+| `sceSystemServiceGetNoticeScreenSkipFlag` / `Set...` / `DisableNoticeScreenSkipFlagAutoSet` | a process flag, false until Set (no arguments) sets it; Get writes one byte, null is `0x80a10003` | reference-matched: AnyPS5 `libSceSystemService/Export.cpp:337,453-463,671-674`; rps5e `system_service.rs:129-135,501` | `ps5_service_queries.rs` |
+| `sceSystemServicePowerTick` | 0: no console idle timer exists on the host | reference-matched: AnyPS5 `Export.cpp:650-652`, rps5e `system_service.rs:512` | same |
+| `sceSystemServiceGetHdrToneMapLuminance` | three floats 80 / 1000 / 0 nits; null is the parameter error | reference-matched: rps5e `system_service.rs:217-228` | same |
+| `sceUserServiceGetAccessibility{ChatTranscription, PressAndHoldDelay, ZoomEnabled, ZoomFollowFocus}` = 0, `{TriggerEffect, Vibration}` = 1, `GetAgeLevel` = 9 | pointer checked before the user (`0x80960005`), a user other than the signed-in one `0x80960009` | reference-matched: rps5e `user_service.rs:209-234,361-368` | same |
+| `sceUserServiceGetGamePresets` | the caller's size (0 or over 40 = 40, at least 8) cleared, first field 40 | reference-matched: rps5e `user_service.rs:64-65,184-207` | same |
+| `sceRandomGetRandomNumber` | up to 64 bytes from `BCryptGenRandom` (system-preferred RNG; `services/platform/random.rs`); null or over 64 is `0x817c0016` | reference-matched: rps5e `misc_services.rs:18-19,35-53` | same (two draws differ, bounds, zero size) |
+| `sceKernelHasTrinityMode`, `sceKernelIsTrinityMode` | 0: a base PS5, not a Pro | reference-matched: rps5e `kernel_ext.rs:59-61,1215-1216` | same |
+| `_sceKernelRtldThreadAtexitIncrement` / `Decrement` | 0 inside a loaded module, -1 outside every module; Decrement always 0 | console-sourced through rps5e `modules.rs:846-864` ("measured on hardware") | same |
+| `sceKernelSyncOnAddressWait` / `Wake` | futex-style wait on a 32-bit word: returns at once when the word differs, sleeps in a per-word queue, ETIMEDOUT `0x8002003c`, wakes oldest first (`INT_MAX` = all), a changed word releases without a wake, lifecycle stop breaks it | reference-matched: rps5e `sync/sync_on_address.rs:132-214,231-234`, `sync/mod.rs:127-133`; own queue because the HLE has no direct view of lift memory | `ps5_sync_on_address_queries.rs` (5) |
+| `_open`, `_read`, `_close`, `lseek`, `stat`, `_nanosleep` (libkernel and libScePosix) | run the registered `sceKernel*` function; `0x80020000 \| errno` becomes -1 with the thread's errno | reference-matched: rps5e `filesystem.rs:4994-5028`, `kernel.rs:732` | `ps5_posix_file_queries.rs` |
+
+Not implemented in this batch although small, with the reason (each fails by name if reached):
+`sceKernelDebugWriteCppExceptionInfo` and `__pthread_cxa_finalize` (rps5e answers 0 without
+doing anything: no defensible behavior recorded); `getargc`/`getargv` (the lift runner builds
+`argv` on the guest stack but does not tell the HLE where: needs a manifest field);
+`scePthreadGetname`, `AttrGetstackaddr`, `AttrSetguardsize` and the timed locks (thread and lock
+records live in files W-BRINGUP owns; done when reached); the libSceRtc conversions (`GetTime_t`,
+`SetTime_t`, RFC 3339 format/parse, `GetCurrentClock`).
+
+### Crypto instruction lowerings (commit `8db98ef`)
+
+W-L2 left 2,708 sites in named gaps (by linear sweep: `aesenc` 559, `aesenclast` 43, `aesdec`
+182, `aesdeclast` 14, `aeskeygenassist` 31, `vaesenc` 962, `vaesenclast` 74, `vaesimc` 13,
+`pclmulqdq` 171, `vpclmulqdq` 435, `sha256rnds2` 128, `sha256msg1` 48, `sha256msg2` 48). All
+are lowered now, with the SHA-1 forms and `aesimc`, which the title does not use:
+
+- `translator/src/simd_crypto.rs` reads the operand forms (legacy two-operand, VEX
+  three-operand, 128- and 256-bit, memory sources, immediates, implicit XMM0);
+  `c_crypto.rs` holds the runtime C, written portably (no host intrinsic: SHA-NI is absent from
+  many hosts, and the wasm lane needs the same code). The S-box is computed in Rust from its
+  definition (GF(2^8) inverse and affine map) and emitted as a table with its inverse.
+- Decision (owner away, docs/04 section 6): portable C first; a host-intrinsic fast path behind
+  a CPU check is a later optimization if a profile asks for it (RPF archive decryption may).
+- Tests: `translator/tests/crypto_lowerings.rs` (default: every form's emitted call, the
+  FIPS-197 S-box entries, the inverse table); `translator/tests/executed_crypto.rs` (opt-in,
+  `PSXRS_LIFT_PROBE`): the lifted fixture (`tests/data/crypto_fixture.s`, assembled with
+  llvm-mingw's clang into `crypto_fixture.bin`) against the host CPU's own instructions through
+  the compiler intrinsics: 23 outputs, 2,000 random inputs, every byte equal on first run.
+  The portable helpers never use the host extensions, so the host is an independent oracle.
+- `census_gate.rs` (opt-in `PSXRS_L2_CENSUS`) now expects no named gap in GTA VI.
 
 ## Build and run
 

@@ -27,6 +27,8 @@ mod lower;
 mod lower_alu;
 mod lower_atomic;
 mod lower_bmi;
+mod lower_bmi2;
+mod lower_cache;
 mod lower_extra;
 mod lower_misc;
 mod lower_string;
