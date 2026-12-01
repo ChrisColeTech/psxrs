@@ -21,8 +21,10 @@ anything. Normal play is not changed.
   XInput and HID are not touched: no read, rumble, light bar, trigger, motion or touch pad. Keys
   and mouse presses are dropped before the code that acts on them. The close button, Alt+F4 and
   the pipe's `quit` work. The pipe works as before: buttons (L2 and R2 among them) and touch. It
-  has never had a command for the sticks or for part of a trigger. (In a normal run Alt+F4 does
-  nothing, because the window keeps the key from Windows. Not changed here.)
+  has never had a command for the sticks or for part of a trigger. (In a normal run Alt+F4 did
+  nothing, because the window kept the key from Windows. Fixed apart, as nxrs does it: only
+  Alt+F4 goes on to Windows. Alt alone or F10 would open the window menu and hold the keyboard.
+  Every other key does what it did, keys pressed with Alt included.)
 - **Window.** `WS_EX_NOACTIVATE` and `WS_EX_TOOLWINDOW`: no taskbar button, not in Alt+Tab, no
   minimise, maximise or sizing. It is first shown by `SetWindowPos` at the bottom without
   activation; `ShowWindow`'s first call can follow the process's start-up settings instead. Each

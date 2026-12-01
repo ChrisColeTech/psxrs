@@ -5,9 +5,9 @@
 use std::sync::atomic::Ordering;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_F4;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+use super::input_events;
 use super::message_loop::State;
 
 /// What becomes of a message.
@@ -28,8 +28,7 @@ fn rule(message: u32, wparam: WPARAM) -> Rule {
         // the answer is "do not activate" for a pen or touch (PA_NOACTIVATE) too
         WM_MOUSEACTIVATE | WM_POINTERACTIVATE => Rule::Answer(MA_NOACTIVATE as LRESULT),
         WM_WINDOWPOSCHANGING => Rule::Behind,
-        // Alt+F4: Windows turns it into WM_CLOSE
-        WM_SYSKEYDOWN if wparam == usize::from(VK_F4) => Rule::Windows,
+        WM_SYSKEYDOWN if input_events::is_alt_f4(message, wparam) => Rule::Windows,
         WM_KEYFIRST..=WM_KEYLAST | WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_CONTEXTMENU => {
             Rule::Answer(0)
         }
