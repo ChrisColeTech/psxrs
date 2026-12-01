@@ -65,4 +65,45 @@ in the evidence. GTA VI was not counted.
 
 ### Item 2: the one-unit compile
 
-Filled in when it lands.
+Evidence: `docs/waves/evidence/lift2-one-unit-20261201.txt`.
+
+**The log does not show 217 compiles in turn.** It shows one compiler at each of its 94 samples,
+about 35 s apart, and a process tree whose memory stays within 7 MB for the last hour. Many compiles
+in turn would move that figure. It fits one long compile, with the other units finished earlier.
+There is no sample between t=183 and t=341 s, and the peak in the log by then is 2.4 GB above the
+tree at 341 s, so a parallel burst there is possible but not recorded.
+
+**The launch is not the cause in any run here.** A process started by `Win32_Process.Create` sees
+the same cores, priority, free memory and commit as one started from an agent's shell, and is in no
+job. Under that launch the new tool built Burst Re:Newal with all 8 of its `--jobs 8` slots in use
+from t=12 to t=253 s. The scheduler, the memory gate and the job object are unchanged. The old tool
+was not run this way, and no run used `--jobs 22`.
+
+**The likely cause, fixed: the dispatch table.** `functions.c` is one function with a `switch` case
+per guest function. At 22.5 MB it is GTA VI's largest source, so it starts first. LLVM's block
+placement pass is quadratic in a function's blocks: each doubling of the table takes about four
+times as long (25 to 30 s at 40,000 cases; GTA VI has about 365,000). `lift/toolchain.rs::flags` now
+adds `-mllvm -disable-block-placement` for `functions.c` alone, and the flags are part of its cache
+key, so no other unit's key changes. `runner.rs`, which writes the table, was left alone because
+another wave may own it.
+
+- Synthetic 40,000 cases: 25-30 s before, 5 s after. 365,000 cases: 460 s after. Burst's real table:
+  39.4 s before, 14.9 s after. A dispatch is no slower (37-39 ns against 41 ns).
+- The compile is still worse than linear, so the table stays a long unit. Splitting the `switch`
+  (in `runner.rs`) would fix that.
+
+**Not proved:** that the lone compiler of build 12 was the table. The log does not name it. Burst's
+own one-compiler tail (80 s) was `chunk_00049.c`, resumable code, not the table; GTA VI could have
+such a unit too. Build 12's object times in `psxrs-bringup5\target\psxrs-lift-cache` would settle
+it; this wave did not read that folder. The evidence file's section 6 has the memory comparison.
+
+**Launch:** keep `Win32_Process.Create`; it keeps a build outside a tool call's process tree, and
+nothing here calls for another command. To name the long unit next time, a watchdog should log the
+source file of each running `clang.exe`, not only a count.
+
+Tests: `lift/tests/toolchain.rs` (2: the flags per unit; opt-in, the table's compile time against
+the ordinary flags). Neither can run on the old code, which has no `flags` function; the old flags'
+times are the comparison the second one makes.
+
+Side findings: units are ordered by source size, but resumable code compiles far slower per byte,
+so a slow unit can start late and leave a one-compiler tail (Burst: 80 s of 367 s).
