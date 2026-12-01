@@ -123,15 +123,16 @@ impl Swapchain {
         Ok(true)
     }
 
-    /// Blits `source` (or black, without one) into the next back buffer and presents it.
+    /// Blits `source` (or black, without one) into the next back buffer and presents it; false
+    /// when the window could not show it (no area, or its size changed meanwhile).
     pub fn present(
         &mut self,
         commands: &mut Commands,
         mut source: Option<&mut Image>,
-    ) -> Result<(), Error> {
+    ) -> Result<bool, Error> {
         for _ in 0..2 {
             if !self.ensure()? {
-                return Ok(());
+                return Ok(false);
             }
             let forever = u64::MAX;
             let none = vk::Fence::null();
@@ -161,11 +162,12 @@ impl Swapchain {
                 .image_indices(&indices);
             // SAFETY: the image was acquired above and its commands have completed.
             match unsafe { self.swapchains.queue_present(self.context.queue, &info) } {
-                Ok(_) | Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(()),
+                Ok(_) => return Ok(true),
+                Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(false),
                 Err(error) => return Err(vk_error("present", error)),
             }
         }
-        Ok(())
+        Ok(false)
     }
 }
 
