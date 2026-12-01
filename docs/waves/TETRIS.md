@@ -106,6 +106,167 @@ service). The host's check is unchanged.
 The native guest fault was not run: the native tests check the pages and the host's access,
 not a guest write that stops a run.
 
+## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
+
+Base `610bbab`, branch `wave-a6`, with main merged up to `673149c`. **The title has not been run
+in this slice.** There are no new counts, flips or captures. Its last run is A5's run 23, which
+stopped at the draw with HTILE at `0x888938000`. Headless runs wait for GPU 1, and runs with a
+window wait for quiet mode's window test.
+
+**The device tests of the textures and of the HTILE check haven't been run.** Both were
+committed like that, at the lead's decision, so that the work isn't left uncommitted. Neither
+goes to main until its device tests pass. The full gate on each commit's exact tree skips them.
+
+**The package is now W-REBUILD's `D:\Projects\psxrs-x78\target\rebuild\tetris-relinked`** (the
+lead's decision), read-only: never changed, relinked or rebuilt, and hashed before and after
+each run. Its image's sha256 is `7fb6f32f...0983d`, the same as in its manifest. It speaks
+protocol 1, as the host does, and its `CODE` is 2. `tetris-lift-2` lacks several fixes that it
+has (REBUILD.md), and isn't run for a comparison unless the lead says so. The first headless
+run is also this package's first run. Report against runs 20 to 23: start-up and any fault or
+refusal, the times to `manuals` and the first submit, the first frame's draws and whether
+their addresses match, the counts, and the first stop. **Take every dump address from that
+run's own draw report.** If it does worse than `tetris-lift-2`, stop after that run.
+
+### Known so far
+
+- **The pixel program** `b34eec4f` was looked up again, with `E:` checked before and after. Of
+  45 files (`.shader`, `.ags` and `eboot.bin`), only `video.shader` has it (footer at `0x9024`,
+  `0xbc` bytes of code). That doesn't show that the draw plays a movie.
+- **What keeps a frame's memory from being reused too early** (generated code, not seen in a
+  run): frame start (`0x1400b1eb0`, `chunk_00009.c:6657`) picks a 32-byte slot by the frame
+  index (`+0xd4b50`) and loops until that slot's label is 2, then stores 0. **That covers
+  memory used once per frame slot. It doesn't show that the planes are used that way.** Their
+  addresses were the same in runs 22 and 23, so they may be one set that another thread fills.
+  Here a draw has finished when its submit returns, so a plane is only read during that call. A
+  console's GPU may read it later. **What keeps a plane from changing while it is read is not
+  known.** The code that writes the planes wasn't traced.
+- **Not known:** what the planes, HTILE, constants and vertices hold, and their real row pitch.
+  Each needs the dump below.
+
+### Built
+
+- **The dump** (`51e5d21`): a range that can't be read gets a `.unreadable` file with the error,
+  and the run goes on. A range may be up to `0x200000` bytes, so it can hold a whole plane. For
+  the HTILE, also save at least 64 KiB on each side of its `0xa0000` bytes.
+- **Linear textures from memory (device tests not run):** 2D, one level, one layer, formats 1 (R8 unorm) and 56. R8
+  takes only the selects R, 0 and 1. A row is padded to 256 bytes, and word 4 must be 0. Both
+  references say so (rps5e `tiling_layout.rs:143-168`, AnyPS5 `TextureTiling.cpp:26-28,
+  166-200`). **The title's data hasn't confirmed it.** The PS4's texture code reads them as its
+  general linear mode, which has the same rows, and its cache compares all the bytes on each
+  use. Its address-only match with targets isn't used. A write during a read isn't detected.
+- **Overlaps:** a texture uses a target's image only if it is exactly that colour target. Any
+  other overlap with a target, its stencil or its HTILE stops by name, also when the target is
+  new in the same draw. HTILE's range is 32 KiB for each 1024 x 512 texels. It's now among the
+  ranges that the queue and draws may not use.
+
+### Depth tests on a surface with HTILE: a read-only check
+
+Status: written, and its tests without a device pass. **Its device tests haven't run, and no
+title has run with it.** Before one does, the dump must be checked against it: the HTILE range,
+with at least 64 KiB on each side, what it holds, and what else writes it. Anything
+unexpected stops by name.
+
+**psxrs never writes guest HTILE** (the lead's decision). An earlier draft stored the expanded
+word (`0xfffc000f`) after a full clear, and was removed before any run. Both references have
+the same size rule, but no alignment rule was found in either for a surface without samples.
+Even a range that fits the size wouldn't show that a write is safe.
+
+The host's depth image answers a test only while all of this holds (`gfx10/htile.rs`):
+
+- One of our draws cleared the whole surface: one rectangle, and an exact count of the samples
+  that it passed equals the surface's texels. A clear of one plane alone is refused.
+- Every depth since then is from our own draws, with the same layout.
+- No packet wrote the depth, stencil or HTILE memory. Every write or release there is refused,
+  even of the same bytes. DMA, fills and compute aren't built, so they stop by name.
+- HTILE holds what it did at that clear. It is read before and after the clear, and the two
+  must be the same. **Every test compares all of it:** another guest thread could write at any
+  time, so it can't be shown that fewer checks are enough.
+
+What HTILE says is never taken as a clear. A test is refused if stencil is kept in HTILE. The
+size, 32 KiB for each 1024 x 512 texels, is `reference-matched` (rps5e `backend.rs:608`, AnyPS5
+`DepthSurface.cpp:5019`). A wrong size would weaken the check, and can't damage memory.
+`PSXRS_GFX10_COUNTS` has `htile_tests`, the number of these tests. **If a picture is wrong and
+it isn't 0, look here first.**
+
+**Open gaps. The comparison finds changes, and never shows that there were none:**
+
+1. **A CPU write of the bytes that HTILE already holds isn't seen.** If a title clears a
+   surface that way, an old depth image is used where the console would have a cleared one.
+   **The lead accepts this** only while every change that is seen stops the run. rps5e has the
+   same gap: where it decides whether HTILE clears a surface (`backend.rs:1525`,
+   `htile_slice_cleared`), it uses only fills and compute stores that it recorded
+   (`backend.rs:2258, 2482, 2825`). No check of CPU writes to HTILE was found there. That is
+   from reading and searching, not from every path.
+2. **CPU writes to the depth and stencil planes aren't checked,** because of the cost. Reading
+   and comparing made-up data of a 4K surface's size (CPU only, Below Normal, with the machine
+   at 63% load): **9.0 ms (median; 11.5 ms at the 90th percentile) for the two planes
+   (42.3 MB)**, and **0.05 ms for HTILE**. The test read its own memory with
+   `ReadProcessMemory`. A guest's may cost more, and recording the planes at each clear adds
+   more. The references track writes to the planes' pages, and don't compare their bytes in
+   the code read (rps5e `images/mod.rs:294`, AnyPS5 `DepthSurface.cpp:1099`, for stencil).
+   **The same here would be write tracking in the runner. That needs a relink, so it isn't
+   part of this slice** (the lead).
+3. **A CPU write after a test's comparison, and before its draw has finished, isn't seen by
+   that test.** Only the next one can find it, if its bytes still differ then. Whether the
+   title's own synchronisation rules this out isn't known.
+
+### `lift-run` could leave its game running (fixed, `dff9cae`)
+
+**This was a problem in psxrs, not only for test scripts.** A lifted guest goes on when its
+input closes: the runner's reader thread just returns. When `lift-run` was ended, `lift-image`
+kept running. Only `play` put its children in a job, and now `lift-run` uses the same one.
+`build/tests/lift_child_end.rs` runs the real `lift-run` with a guest that also goes on when
+its input closes. On the old code it fails: "the guest outlived lift-run". It also ends the
+guest by PID, and `lift-run` then ends with code 1. Packages linked before this have an older
+`psxrs-lift-run.exe`, which isn't fixed.
+
+### Headless runs (read from the code, not run)
+
+`lift-run <package> --test-run <new full-path folder>` with `PSXRS_X5_CONTINUE=1` draws on the
+device without a window, opens no controllers or audio device, and keeps its files in that
+folder (`QUIET.md`). It must be started with `CREATE_NO_WINDOW`, and stderr must have its lines,
+the silent one among them, when the guest is seen. The title's pad **isn't connected**, which
+may change what it does.
+
+**The order was tried on a stand-in package**, whose guest goes on when its input ends and draws
+nothing: the script ended the guest first, and `lift-run` then stopped by itself with code 1.
+Both had exited and no child was left. It did the same when the run's time was up and when a
+required line was missing while the guest ran. A tool from before `--test-run` refused
+(exit 2) and started no guest. The script also hashes the package's image and manifest before
+and after the run, and refuses another image. **No title has run headless.**
+
+**The dump-only tool for the first run** is `target\tetris-tools\a6-17343C4B`, built from
+`673149c`, with neither the textures nor the HTILE check. It accepts the new package's
+protocol: the stand-in was run with that package's own `link` record. The same record with
+protocol 2 was refused by name, and no guest started. The title itself wasn't started.
+
+### The missing stop panel (a likely cause, from the code)
+
+The panel is drawn with GDI on the window that the Vulkan swapchain presents to. The swapchain
+stays after the stop, because the player keeps the run's host. **Its last frame most likely
+covers the panel.** The swapchain is made at the first present, which fits run 21 (no flip, a
+panel) and run 23 (40 flips, no panel). PS4 runs use the same code, so they should have the
+same problem. No window was tested and nothing was changed. Releasing the swapchain may not be
+enough, because Windows may keep GDI off a window that has had a flip-model swapchain. The
+options, for the owner of `crates/front`:
+
+1. Present the panel through the swapchain.
+2. Give the video its own child window.
+3. Draw the panel into memory with GDI, and present that through the swapchain as a surface.
+
+### What the next slice needs
+
+When the lead says that GPU 1 is free, and a check shows that no player, game or other
+emulator is using it:
+
+1. Run the textures' device tests. Nothing goes to main before they pass.
+2. Run headless with the dump-only tool above and `--test-run`, check its lines first, and
+   answer item 1 from the dump. Look at each plane as a grey picture before saying what it is.
+   A first run without dump ranges may be needed, to get the addresses from its draw report.
+3. Compare the dump with the HTILE check above before any title run uses that check. Then run
+   the check's device tests, and all of `gpu`'s with `PSXRS_VULKAN=1`.
+4. Runs with a window, once quiet mode's window test has passed.
+
 ## W-AGC: A5, the first frame's draws (started 2026-12-01, 12:01)
 
 ### Plan

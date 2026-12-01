@@ -4,6 +4,7 @@ use ash::vk;
 use os::GuestAccess;
 
 use super::fetch::Indices;
+use super::htile::Use;
 use super::reader::Reader;
 use super::resources::Guest;
 use super::{Draw, color, depth, fixed, refuse, resources, stage};
@@ -17,6 +18,8 @@ use crate::services::renderer::request::{Bound, DrawRequest, StageRequest};
 pub(super) struct Made {
     pub request: DrawRequest,
     pub targets: Vec<Target>,
+    /// How it uses a depth surface with HTILE.
+    pub htile: Option<Use>,
 }
 
 /// Refuses a texture in memory that shares any with the draw's own targets, which aren't among
@@ -114,6 +117,7 @@ pub(super) fn request(
     for (index, constant) in constants.iter_mut().enumerate() {
         *constant = reader.float(BLEND_CONSTANTS + index)?;
     }
+    let htile = depth.as_ref().and_then(|depth| depth.htile);
     let request = DrawRequest {
         color: color.map(|(spec, _)| spec),
         depth: depth.as_ref().map(|depth| depth.spec),
@@ -148,7 +152,11 @@ pub(super) fn request(
         blend_constants: constants,
         depth_test: depth.map_or(depth::OFF, |depth| depth.test),
     };
-    Ok(Some(Made { request, targets }))
+    Ok(Some(Made {
+        request,
+        targets,
+        htile,
+    }))
 }
 
 #[cfg(test)]
