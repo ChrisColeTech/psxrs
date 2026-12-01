@@ -45,13 +45,18 @@ pub fn walk(
         if uroot_marker_at(&block) {
             state.uroot = true;
         }
+        // The scans' errors give offsets in the block; the tree's offset is what names it.
+        let in_tree = |error: Error| Error {
+            offset: index * pfs::BLOCK_SIZE + error.offset,
+            ..error
+        };
         if state.uroot {
-            state.scan_uroot(&block, file)?;
+            state.scan_uroot(&block, file).map_err(in_tree)?;
         }
         if !state.dinode && is_listing_start(&block) {
             state.dinode = true;
         }
-        if state.dinode && state.scan_listing(&block, file)? {
+        if state.dinode && state.scan_listing(&block, index, file).map_err(in_tree)? {
             break;
         }
     }
@@ -82,6 +87,7 @@ struct WalkState {
     dinode: bool,
     root_inode: Option<u32>,
     current_dir: String,
+    current_inode: u32,
 }
 
 impl WalkState {
@@ -103,11 +109,11 @@ impl WalkState {
     }
 
     /// The name walk: "." resets the current directory, entries join it, files are recorded.
-    /// Returns whether every claimed inode is now named.
-    fn scan_listing(&mut self, block: &[u8], file: &str) -> Result<bool, Error> {
+    /// Returns whether every claimed inode is now named. Block `index` ends at inode 0 or full.
+    fn scan_listing(&mut self, block: &[u8], index: u64, file: &str) -> Result<bool, Error> {
         let mut end = false;
         let mut at = 0usize;
-        loop {
+        while !dirent::at_block_end(block, at, file)? {
             let entry = dirent::read(block, at, file)?;
             if entry.inode == 0 {
                 break;
@@ -116,6 +122,10 @@ impl WalkState {
                 self.current_dir = self.paths.get(&entry.inode).cloned().ok_or_else(|| {
                     Error::new(file, at as u64, "dirent parent", Reason::FieldOutOfRange)
                 })?;
+                self.current_inode = entry.inode;
+            } else if at == 0 && !self.continues(index) {
+                let reason = Reason::FieldOutOfRange;
+                return Err(Error::new(file, 0, "directory block", reason));
             }
             let path = join(&self.current_dir, &entry.name);
             self.paths.insert(entry.inode, path.clone());
@@ -128,13 +138,26 @@ impl WalkState {
             }
             if entry.kind == pfs::DIRENT_TYPE_FILE || entry.kind == pfs::DIRENT_TYPE_DIR {
                 self.counter += 1;
-                if self.counter + 1 == self.ndinode {
-                    end = true;
+                if self.counter + 1 > self.ndinode {
+                    let reason = Reason::FieldOutOfRange;
+                    return Err(Error::new(file, at as u64, "dirent count", reason));
                 }
+                end = self.counter + 1 == self.ndinode;
             }
             at += entry.entsize;
         }
         Ok(end)
+    }
+
+    /// Whether block `index` is a later block of the current directory: inside both the block
+    /// count and the size that its own inode gives.
+    fn continues(&self, index: u64) -> bool {
+        let inode = self.inodes.get(self.current_inode as usize);
+        inode.is_some_and(|dir| {
+            let part = index.saturating_sub(u64::from(dir.loc));
+            let sized = u64::try_from(dir.size).map_or(0, |size| size.div_ceil(pfs::BLOCK_SIZE));
+            part > 0 && part < u64::from(dir.blocks).min(sized)
+        })
     }
 
     /// The walk must have found the uroot and named all but one inode (the image root).
