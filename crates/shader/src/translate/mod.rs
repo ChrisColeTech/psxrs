@@ -18,6 +18,7 @@ mod interpolate;
 mod iterate;
 mod loops;
 mod masks;
+mod median;
 mod predicates;
 mod quad;
 mod registers;

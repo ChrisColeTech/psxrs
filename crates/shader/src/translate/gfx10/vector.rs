@@ -1,7 +1,7 @@
 use super::{COMPARE_EQUAL, COMPARE_GREATER};
 use crate::constants::gfx10::FRACT_LIMIT;
 use crate::constants::gfx10_opcodes::{vop1, vop2, vop3};
-use crate::constants::{COMPARE_UNORDERED_BIT, HALF_BITS, SIGN_BIT};
+use crate::constants::{HALF_BITS, SIGN_BIT};
 use crate::model::{
     BinaryOp as Op, Domain, Error, Instruction, TernaryOp, UnaryOp, ValueId, ValueKind,
 };
@@ -79,24 +79,6 @@ impl Translator<'_> {
         let shift = self.constant(HALF_BITS)?;
         let high = self.binary(Op::ShiftLeft, high, shift)?;
         self.binary(Op::Or, low, high)
-    }
-
-    pub(super) fn is_nan(&mut self, value: ValueId) -> Result<ValueId, Error> {
-        self.compare_values(Domain::Float, COMPARE_UNORDERED_BIT, value, value)
-    }
-
-    /// The middle of three, or the smallest number when any is NaN. The gfx7 rule does not
-    /// treat NaN apart.
-    fn median(&mut self, [a, b, c]: [ValueId; 3]) -> Result<ValueId, Error> {
-        let low = self.binary(Op::FloatMinimum, a, b)?;
-        let high = self.binary(Op::FloatMaximum, a, b)?;
-        let capped = self.binary(Op::FloatMinimum, high, c)?;
-        let median = self.binary(Op::FloatMaximum, low, capped)?;
-        let smallest = self.binary(Op::FloatMinimum, low, c)?;
-        let (first, second, third) = (self.is_nan(a)?, self.is_nan(b)?, self.is_nan(c)?);
-        let any = self.or(first, second)?;
-        let any = self.or(any, third)?;
-        self.select(any, smallest, median)
     }
 
     /// x - floor(x), which stays below 1.0: a tiny negative x would otherwise round up to

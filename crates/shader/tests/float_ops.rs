@@ -58,6 +58,21 @@ fn multiply_add_family() {
     assert_eq!(folded(3.0, 0.5, 1.0, &[vop2(263, 3, v(1), 2)]), 1.5);
 }
 
+/// `v_med3_f32`: with a NaN in any place, the smallest number (Sea Islands ISA, revision 1.3).
+#[test]
+fn the_median_with_a_nan_is_the_smallest_number() {
+    let median = |a, b, c| folded(a, b, c, &vop3(343, 3, [v(1), v(2), v(3)], [0, 0]));
+    let nan = f32::NAN;
+    for [a, b, c] in [[1.0, 2.0, nan], [nan, 2.0, 1.0], [2.0, nan, 1.0]] {
+        assert_eq!(median(a, b, c), 1.0, "{a}, {b}, {c}");
+    }
+    assert_eq!(median(nan, nan, 5.0), 5.0);
+    assert!(median(nan, nan, nan).is_nan());
+    for [a, b, c] in [[1.0, 2.0, 3.0], [3.0, 1.0, 2.0], [2.0, 3.0, 1.0]] {
+        assert_eq!(median(a, b, c), 2.0);
+    }
+}
+
 #[test]
 fn minimum_maximum_and_rounding() {
     let binary = |opcode: u32, a: f32, b: f32| folded(a, b, 0.0, &[vop2(opcode, 3, v(1), 2)]);

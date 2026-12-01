@@ -72,13 +72,7 @@ impl Translator<'_> {
                 let first = self.op(op, a, b)?;
                 self.op(op, first, c)
             }
-            // The middle of three: max(min(a, b), min(max(a, b), c)).
-            vop::V_MED3_F32 => {
-                let low = self.op(min, a, b)?;
-                let high = self.op(max, a, b)?;
-                let capped = self.op(min, high, c)?;
-                self.op(max, low, capped)
-            }
+            vop::V_MED3_F32 => self.median([a, b, c]),
             // 1/sqrt(x) held inside the finite floats.
             _ => {
                 let root = self.unary(UnaryOp::ReciprocalSqrt, a)?;
