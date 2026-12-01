@@ -2,6 +2,7 @@ use std::ffi::CStr;
 
 use ash::{Entry, Instance, vk};
 
+use super::device_features::Supported;
 use crate::constants::APPLICATION_NAME;
 use crate::model::Error;
 
@@ -27,6 +28,7 @@ pub(crate) struct Context {
     pub memory: vk::PhysicalDeviceMemoryProperties,
     /// The greatest anisotropy a sampler may have; `None` when the device has none.
     pub max_anisotropy: Option<f32>,
+    pub supported: Supported,
 }
 
 struct DeviceParts {
@@ -37,6 +39,7 @@ struct DeviceParts {
     properties: vk::PhysicalDeviceProperties,
     memory: vk::PhysicalDeviceMemoryProperties,
     max_anisotropy: Option<f32>,
+    supported: Supported,
 }
 
 impl Context {
@@ -72,6 +75,7 @@ impl Context {
                 properties: parts.properties,
                 memory: parts.memory,
                 max_anisotropy: parts.max_anisotropy,
+                supported: parts.supported,
             }),
             Err(error) => {
                 // SAFETY: instance was created above and no device escaped on failure.
@@ -113,13 +117,8 @@ impl Context {
             vk::PhysicalDeviceDepthClipControlFeaturesEXT::default().depth_clip_control(true);
         let mut clip_enable =
             vk::PhysicalDeviceDepthClipEnableFeaturesEXT::default().depth_clip_enable(true);
-        // SAFETY: physical belongs to instance and the features are returned by value.
-        let supported = unsafe { instance.get_physical_device_features(physical) };
-        let anisotropic = supported.sampler_anisotropy == vk::TRUE;
-        let features = vk::PhysicalDeviceFeatures::default()
-            .depth_clamp(true)
-            .sampler_anisotropy(anisotropic)
-            .texture_compression_bc(true);
+        let supported = Supported::query(instance, physical);
+        let features = supported.features();
         let mut extensions = vec![
             ash::ext::depth_clip_control::NAME.as_ptr(),
             ash::ext::depth_clip_enable::NAME.as_ptr(),
@@ -148,7 +147,10 @@ impl Context {
             device,
             queue,
             queue_family,
-            max_anisotropy: anisotropic.then_some(properties.limits.max_sampler_anisotropy),
+            max_anisotropy: supported
+                .anisotropic
+                .then_some(properties.limits.max_sampler_anisotropy),
+            supported,
             properties,
             memory,
         })

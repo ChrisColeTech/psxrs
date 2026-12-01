@@ -1,4 +1,5 @@
 pub mod gfx10;
+pub mod gfx10_draw;
 pub mod opcodes;
 pub mod registers;
 pub mod tiling;

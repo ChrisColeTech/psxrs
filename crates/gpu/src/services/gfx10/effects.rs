@@ -1,6 +1,6 @@
 //! The commands that do something outside the GPU's own state: memory writes, releases, waits,
 //! and the display's safe-buffer wait and flip, which happen at their place in the buffer.
-//! **A draw is refused by name until slice A5.**
+//! Every draw before one of them has finished on the device by then.
 
 use std::time::{Duration, Instant};
 
@@ -15,7 +15,9 @@ fn failed(error: RegistryError) -> String {
 }
 
 pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), String> {
-    let Outside { display, memory } = outside;
+    let Outside {
+        display, memory, ..
+    } = outside;
     match *command {
         Command::Nothing | Command::Ordering => Ok(()),
         Command::WaitSafe { port, buffer } => display.wait_safe(port, buffer).map_err(failed),
@@ -56,9 +58,9 @@ pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Str
                 _ => value > reference,
             }
         }),
-        Command::Draw { .. } => Err("a gfx10 draw is not executed yet".to_owned()),
-        // The state takes these before this is reached.
-        Command::ContextState(_)
+        // The state and the draws take these before this is reached.
+        Command::Draw { .. }
+        | Command::ContextState(_)
         | Command::Registers { .. }
         | Command::Table { .. }
         | Command::IndexBase(_)

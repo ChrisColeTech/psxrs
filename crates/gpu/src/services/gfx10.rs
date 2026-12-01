@@ -2,21 +2,28 @@
 //! given is gfx10, whatever its packets look like. The PS4's executor is never given one, since
 //! it skips every `NOP` and would drop the flips.
 //!
-//! A buffer runs in order on the calling thread, before the submit returns. Draws are refused,
-//! so no GPU work is ever outstanding: a release's value is written when its packet is reached.
-//! The queue's own lock is the only one held. A flip takes the renderer and presenter locks, so
-//! a draw (slice A5) must not be holding either of them when its buffer reaches a flip.
+//! A buffer runs in order on the calling thread, before the submit returns. **A draw has
+//! finished on the device when its packet is done** (`RenderDevice::draw` waits for it), so
+//! whatever the CPU can see after it (a label, a write, a wait that is met, a flip) comes
+//! after the draw. If draws are ever batched, everything outstanding must be finished before
+//! each of those.
+//!
+//! **Locks:** a buffer holds the queue's own. A draw, or a check of memory, also takes the
+//! renderer's (a draw then takes the presenter's too) and lets them go before its packet is
+//! done. A flip takes the same two, so none is held when its packet is reached.
 //!
 //! The state carries over from one buffer to the next, until the frame ends
 //! (`sceAgcSuspendPoint`). It then starts again. reference-matched: rps5e
 //! `agc/pm4/queue.rs` (`FrameBoundary`), AnyPS5 `PacketExecution.cpp` (`resetGraphics`).
 
+mod checked;
 mod describe;
+mod device;
 mod effects;
 mod report;
 mod state;
 
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use os::{AgcDisplay, AgcQueue, CommandBuffer, GuestAccess, RegistryError};
 
@@ -25,11 +32,15 @@ use crate::formats::gfx10::decode;
 use crate::formats::pm4;
 use crate::model::Error;
 use crate::model::gfx10::Command;
-use state::State;
+pub(crate) use checked::Checked;
+pub use device::HostSource;
+pub(crate) use state::State;
 
 pub struct Gfx10Queue {
     /// The state of the next buffer; `None` starts a frame.
     state: Mutex<Option<State>>,
+    /// Where draws run. Without one, a draw is refused.
+    source: Option<Arc<dyn HostSource>>,
 }
 
 impl Default for Gfx10Queue {
@@ -38,17 +49,31 @@ impl Default for Gfx10Queue {
     }
 }
 
-/// What a run needs from outside the queue.
+/// What a run needs from outside the queue. `memory` refuses what is in a render target, and
+/// `guest` is the same memory without that check, for draws: they make their own, under the
+/// renderer's lock, which this one would take again.
 #[derive(Clone, Copy)]
 struct Outside<'a> {
     display: &'a dyn AgcDisplay,
     memory: &'a dyn GuestAccess,
+    guest: &'a dyn GuestAccess,
+    source: Option<&'a dyn HostSource>,
 }
 
 impl Gfx10Queue {
+    /// A queue with no device: it runs everything but draws.
     pub const fn new() -> Self {
         Self {
             state: Mutex::new(None),
+            source: None,
+        }
+    }
+
+    /// A queue whose draws run on this host. It must be the one the flips go to.
+    pub fn drawing(source: Arc<dyn HostSource>) -> Self {
+        Self {
+            source: Some(source),
+            ..Self::new()
         }
     }
 
@@ -77,6 +102,9 @@ fn step(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Resul
     if state.apply(command, outside.memory)? {
         return Ok(());
     }
+    if let Command::Draw { source, count, .. } = *command {
+        return device::draw(outside, state, source, count);
+    }
     effects::run(command, outside)
 }
 
@@ -85,13 +113,16 @@ impl AgcQueue for Gfx10Queue {
         &self,
         buffer: CommandBuffer,
         display: &dyn AgcDisplay,
-        memory: &dyn GuestAccess,
+        guest: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
         let mut held = self.lock()?;
         let refuse = |error: Error| {
             let name = format!("the gfx10 buffer at {:#x}", buffer.address);
             RegistryError::new(HOST, "gfx10 submit", format!("{name}: {error}"))
         };
+        let source = self.source.as_deref();
+        let check = |address, bytes| device::check_memory(source, address, bytes);
+        let memory = Checked::new(guest, &check);
         let mut bytes = vec![0; buffer.bytes as usize];
         memory.read(buffer.address, &mut bytes)?;
         let words = pm4::words(&bytes).map_err(refuse)?;
@@ -99,7 +130,13 @@ impl AgcQueue for Gfx10Queue {
             Some(state) => state,
             empty => empty.insert(State::new().map_err(refuse)?),
         };
-        run(&words, state, Outside { display, memory }).map_err(refuse)
+        let outside = Outside {
+            display,
+            memory: &memory,
+            guest,
+            source,
+        };
+        run(&words, state, outside).map_err(refuse)
     }
 
     fn frame_done(&self) -> Result<(), RegistryError> {

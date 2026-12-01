@@ -5,7 +5,24 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 
+use super::platform::Presenter;
+use crate::constants::FRAME_DUMP_LIMIT;
 use crate::model::{Error, SurfaceShape};
+
+/// Writes the frame just shown, when there is a folder for it and it is one of the first.
+pub(super) fn write_flip(
+    folder: Option<&Path>,
+    flip: u64,
+    presenter: &mut Presenter,
+) -> Result<(), Error> {
+    if let Some(folder) = folder
+        && flip < FRAME_DUMP_LIMIT
+        && let Some((shape, bytes)) = presenter.last_surface()?
+    {
+        write(folder, &format!("flip-{flip:04}"), &shape, &bytes)?;
+    }
+    Ok(())
+}
 
 pub(crate) fn write(
     folder: &Path,

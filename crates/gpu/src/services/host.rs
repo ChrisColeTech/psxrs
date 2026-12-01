@@ -12,7 +12,7 @@ use super::frame_dump;
 use super::phases::{Phase, timed};
 use super::platform::Presenter;
 use super::renderer::DeviceRenderer;
-use crate::constants::{FRAME_DUMP_LIMIT, HOST};
+use crate::constants::HOST;
 use crate::model::{DisplayFormat, Error, SurfaceShape};
 
 /// How a run shows its frames.
@@ -31,7 +31,7 @@ pub struct Host {
     executor: Mutex<Executor>,
     renderer: Mutex<DeviceRenderer>,
     pub(super) frame_dump: Option<PathBuf>,
-    flips: AtomicU64,
+    pub(super) flips: AtomicU64,
     pub(super) submits: AtomicU64,
 }
 
@@ -162,14 +162,14 @@ impl GraphicsHost for Host {
                 from_memory(&mut presenter, surface, shape, memory)
             })?;
         }
-        if let Some(folder) = &self.frame_dump
-            && flip < FRAME_DUMP_LIMIT
-            && let Some((shape, bytes)) = presenter.last_surface().map_err(failed)?
-        {
-            frame_dump::write(folder, &format!("flip-{flip:04}"), &shape, &bytes)
-                .map_err(|error| refuse("frame dump", error))?;
-        }
-        Ok(())
+        frame_dump::write_flip(self.frame_dump.as_deref(), flip, &mut presenter)
+            .map_err(|error| refuse("frame dump", error))
+    }
+
+    fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {
+        let failed = |error: Error| refuse("present rendered", error);
+        let shape = shape(surface).map_err(failed)?;
+        self.show_rendered(surface, shape).map_err(failed)
     }
 
     fn submit(

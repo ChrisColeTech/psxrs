@@ -102,7 +102,8 @@ fn registry(
     let driver = os::register_gnm_driver(&mut registry, &kernel)?;
     let parameters = manifest.runtime.process_parameters;
     os::register_gnm_submit(&mut registry, &driver, &video, parameters)?;
-    os::register_agc_submit(&mut registry, &video, Arc::new(gpu::Gfx10Queue::new()))?;
+    let queue = gpu::Gfx10Queue::drawing(devices.graphics.clone());
+    os::register_agc_submit(&mut registry, &video, Arc::new(queue))?;
     os::register_flexible_memory(&mut registry, memory.flexible)?;
     os::register_modules(&mut registry, modules::records(manifest))?;
     os::register_process_parameters(&mut registry, manifest.runtime.process_parameters)?;

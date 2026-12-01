@@ -156,7 +156,8 @@ fn only_the_context_is_saved_and_the_report_says_so() {
     ];
     let error = title.submit(&queue, &packets).expect_err("a draw");
     let text = &error.detail;
-    assert!(text.contains("a gfx10 draw is not executed yet"), "{text}");
+    let refused = "a gfx10 draw with no device to draw on";
+    assert!(text.contains(refused), "{text}");
     let draws: Vec<&str> = text.split("\ndraw ").skip(1).collect();
     assert_eq!(draws.len(), 2, "{text}");
     for draw in &draws {

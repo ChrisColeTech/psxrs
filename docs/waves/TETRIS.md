@@ -106,6 +106,36 @@ service). The host's check is unchanged.
 The native guest fault was not run: the native tests check the pages and the host's access,
 not a guest write that stops a run.
 
+## W-AGC: A5, the first frame's draws (started 2026-12-01, 12:01)
+
+### Plan
+
+Base `6adfded`, branch `wave-a5`. The package is `target\tetris-lift-2`, unchanged.
+
+1. **State to draw request** (`gpu/src/services/renderer/gfx10/`): targets, depth, fixed state,
+   programs and user data. A context register that differs from its cleared value and is not in
+   the list of known ones (`data/gfx10_draw_registers.tsv`) stops the draw by name, with its
+   value. A register without a settled value stops the draw only where the draw's own state
+   reads it.
+2. **Rectangle lists** (primitive type 7): a geometry stage makes the fourth corner from the
+   program's own three, not a fourth run of the program.
+3. **Draws with no colour output:** the pixel program is left out only if its decoded
+   instructions could change nothing here. Anything else stops by name.
+4. **Targets** (`gpu/src/services/gfx10/`): each has a memory range and a layout. The same
+   address with another layout, ranges that partly overlap, and any read or write of that
+   memory by the queue stop by name.
+5. **Flips:** a new `GraphicsHost` call shows what was rendered, before any memory is looked
+   at. Its default is an error, so a host that doesn't have it can't show old memory.
+6. **Draws 1 to 14 need R3** (their vertex program exports a layer). Draw 15 needs it too.
+
+Expected files: those above; `gpu/src/services/{gfx10,host}.rs`, `renderer/request.rs`,
+`platform/context.rs` and `platform/render/`, where the pixel program becomes optional and a
+geometry program can be added (the PS4's draws always have the first and never the second);
+`os/src/graphics_host.rs`, `video_out_flip.rs` and `ps5_hle/shown_buffers.rs`; two lines of
+wiring in `build/src/cli/lift_run`; tests.
+
+Disproved if a draw needs a value the references disagree on, or a target's bytes.
+
 ## W-AGC: A4, the first submitted buffer (2026-12-01, 11:27 to 12:00)
 
 **The title stops at its first draw, by name, about 24 s in: word `0x4c` of its first submit.

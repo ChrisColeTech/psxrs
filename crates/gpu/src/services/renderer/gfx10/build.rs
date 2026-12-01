@@ -1,0 +1,129 @@
+//! Putting a draw's request together.
+
+use ash::vk;
+use os::GuestAccess;
+
+use super::reader::Reader;
+use super::{Draw, color, depth, fixed, refuse, resources, stage};
+use crate::constants::gfx10_draw::*;
+use crate::model::Error;
+use crate::model::gfx10::surfaces::{Rendered, Target};
+use crate::services::renderer::formats;
+use crate::services::renderer::request::DrawRequest;
+
+/// A draw in the device's terms, and the targets it draws into.
+pub(super) struct Made {
+    pub request: DrawRequest,
+    pub targets: Vec<Target>,
+}
+
+/// Checks that the targets may be drawn into. With each is whether the draw uses what it held
+/// before. Nothing is known about that for a new target, because its memory isn't read.
+fn check(targets: &[(Target, bool)], rendered: &Rendered) -> Result<(), Error> {
+    let mut together = Rendered::default();
+    for (target, uses_contents) in targets {
+        together.check(target).map_err(Error::Unsupported)?;
+        together.add(*target);
+        let new = rendered.check(target).map_err(Error::Unsupported)?;
+        if new && *uses_contents {
+            return refuse(format!(
+                "a draw that uses what the target at {:#x} held, and nothing was drawn there",
+                target.address
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// How many layers the view of the draw's target has. More than one needs the device's
+/// `shaderOutputLayer`, which isn't turned on.
+fn layers(reader: Reader<'_>, writes_color: bool) -> Result<u32, Error> {
+    let register = if writes_color { COLOR_VIEW } else { DEPTH_VIEW };
+    match color::layers(reader.get(register)?) {
+        1 => Ok(1),
+        layers => refuse(format!(
+            "a view of {layers} layers (context register {register:#x})"
+        )),
+    }
+}
+
+/// The draw's request; `None` when its scissor leaves nothing to draw.
+pub(super) fn request(
+    draw: Draw<'_>,
+    rendered: &Rendered,
+    memory: &dyn GuestAccess,
+) -> Result<Option<Made>, Error> {
+    let reader = Reader(draw.state);
+    reader.check_known()?;
+    let written = color::written(reader)?;
+    let (color, depth) = (color::target(reader)?, depth::depth(reader)?);
+    let rectangle_list = fixed::rectangles(reader, draw.count)?;
+    let raster = fixed::raster(reader, rectangle_list)?;
+    let clear = depth.as_ref().and_then(|depth| depth.clear);
+    let viewport = fixed::viewport(reader, &raster, clear, depth.is_some())?;
+    let blend = fixed::blend(reader, written)?;
+    let mut targets = Vec::new();
+    targets.extend(color.map(|(_, target)| (target, blend.enabled)));
+    targets.extend(depth.as_ref().map(|depth| (depth.target, clear.is_none())));
+    check(&targets, rendered)?;
+    let targets: Vec<Target> = targets.into_iter().map(|(target, _)| target).collect();
+    let sizes = targets.iter().map(|it| (it.layout.width, it.layout.height));
+    let Some(extent) = sizes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1))) else {
+        return refuse("a draw that writes neither colour nor depth");
+    };
+    let scissor = fixed::scissor(reader, extent)?;
+    if scissor.right <= scissor.left || scissor.bottom <= scissor.top {
+        return Ok(None);
+    }
+    let writes_color = color.is_some();
+    let layers = layers(reader, writes_color)?;
+    let (vertex, geometry) = stage::vertex(reader, layers, rectangle_list, memory)?;
+    let pixel = stage::pixel(reader, writes_color, memory)?;
+    let (source, function, target) = blend.color;
+    let (alpha_source, alpha_function, alpha_target) = blend.alpha;
+    let mut constants = [0.0; 4];
+    for (index, constant) in constants.iter_mut().enumerate() {
+        *constant = reader.float(BLEND_CONSTANTS + index)?;
+    }
+    let request = DrawRequest {
+        color: color.map(|(spec, _)| spec),
+        depth: depth.as_ref().map(|depth| depth.spec),
+        extent: vk::Extent2D {
+            width: extent.0,
+            height: extent.1,
+        },
+        stencil: depth.as_ref().and_then(|depth| depth.stencil),
+        vertex,
+        geometry,
+        pixel,
+        streams: Vec::new(),
+        indices: resources::indices(draw, memory)?,
+        topology: vk::PrimitiveTopology::TRIANGLE_LIST,
+        count: draw.count,
+        instances: draw.state.instances,
+        // What the hardware adds to an index before the program starts. The bases that the
+        // program itself adds are in its user words.
+        vertex_offset: draw.state.user_config(INDEX_OFFSET).cast_signed(),
+        viewport,
+        scissor,
+        raster,
+        blend,
+        blend_factors: [
+            formats::blend_factor(source)?,
+            formats::blend_factor(target)?,
+            formats::blend_factor(alpha_source)?,
+            formats::blend_factor(alpha_target)?,
+        ],
+        blend_functions: [
+            formats::blend_function(function)?,
+            formats::blend_function(alpha_function)?,
+        ],
+        blend_constants: constants,
+        depth_test: depth.map_or(depth::OFF, |depth| depth.test),
+    };
+    Ok(Some(Made { request, targets }))
+}
+
+#[cfg(test)]
+#[path = "tests/build.rs"]
+mod tests;

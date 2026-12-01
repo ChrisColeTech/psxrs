@@ -160,6 +160,26 @@ fn a_flip_of_another_buffer_stops_by_name() {
     assert_eq!(title.word(LABEL), 0, "nothing after the flip ran");
 }
 
+/// What was rendered into a buffer is shown, whatever its memory holds: here one value, which
+/// would be shown if nothing had been rendered, and then others that the CPU wrote later,
+/// which would be refused. Its memory is never given to the host.
+#[test]
+fn a_rendered_buffer_is_shown_before_its_memory_is_looked_at() {
+    let title = title();
+    title.host.rendered.lock().expect("rendered").push(DISPLAY);
+    for shown in 1..=2 {
+        frame(&title);
+        assert_eq!(submit(&title), Ok(0));
+        let rendered = title.host.shown_rendered.lock().expect("shown").clone();
+        assert_eq!(rendered.len(), shown);
+        assert_eq!(rendered[shown - 1].address, DISPLAY);
+        assert_eq!(title.word(LABEL), 2, "after the flip");
+        put(&title, LABEL, &[0]);
+        put(&title, DISPLAY + 0x40, &[0x1234_5678_9abc_def0]);
+    }
+    assert!(title.host.presented.lock().expect("shown").is_empty());
+}
+
 struct NoDraws;
 
 impl Renderer for NoDraws {

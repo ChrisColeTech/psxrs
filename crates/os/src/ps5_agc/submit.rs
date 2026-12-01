@@ -35,6 +35,11 @@ const SUSPEND: &str = "sceAgcSuspendPoint";
 /// The folder the first submitted buffers are written to. Their contents are the title's, so it
 /// belongs under the ignored `target`.
 const DUMP: &str = "PSXRS_AGC_DUMP";
+/// More memory to save with each of them, which no packet names: `<address>:<bytes>` pairs in
+/// hexadecimal, with commas between them.
+const DUMP_MEMORY: &str = "PSXRS_AGC_DUMP_MEMORY";
+/// The most one of those may ask for.
+const DUMP_MEMORY_LIMIT: usize = 0x10_0000;
 const DUMP_LIMIT: u32 = 8;
 /// The most words a command buffer may have (its size has 20 bits in a jump packet).
 const WORD_LIMIT: u32 = 0xf_ffff;
@@ -94,7 +99,9 @@ impl Submits {
         {
             let folder = Path::new(&folder).join(format!("submit-{submit:04}"));
             let listing = listing::list(args, address, count)?;
-            save(&folder, &listing).map_err(|error| {
+            let wanted = std::env::var(DUMP_MEMORY).unwrap_or_default();
+            let memory = memory(args, &wanted)?;
+            save(&folder, &listing, &memory).map_err(|error| {
                 let detail = format!("{}: {error}", folder.display());
                 RegistryError::new(DCB, DUMP, detail)
             })?;
@@ -107,8 +114,32 @@ impl Submits {
     }
 }
 
-fn save(folder: &Path, listing: &listing::Listing) -> std::io::Result<()> {
+type Memory = Vec<(u64, Vec<u8>)>;
+
+/// The memory `DUMP_MEMORY` names.
+fn memory(args: &dyn Args, wanted: &str) -> Result<Memory, RegistryError> {
+    let pairs = wanted.split(',').filter(|pair| !pair.is_empty());
+    pairs
+        .map(|pair| {
+            let bad = || RegistryError::new(DCB, DUMP_MEMORY, format!("{pair} is not a range"));
+            let (address, bytes) = pair.split_once(':').ok_or_else(bad)?;
+            let address = u64::from_str_radix(address, 16).map_err(|_| bad())?;
+            let count = usize::from_str_radix(bytes, 16).map_err(|_| bad())?;
+            if count > DUMP_MEMORY_LIMIT {
+                return Err(bad());
+            }
+            let mut bytes = vec![0; count];
+            args.read_memory(address, &mut bytes)?;
+            Ok((address, bytes))
+        })
+        .collect()
+}
+
+fn save(folder: &Path, listing: &listing::Listing, memory: &Memory) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
+    for (address, bytes) in memory {
+        std::fs::write(folder.join(format!("memory-{address:012x}.bin")), bytes)?;
+    }
     std::fs::write(folder.join("packets.txt"), &listing.text)?;
     for (address, words) in &listing.memory {
         let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();

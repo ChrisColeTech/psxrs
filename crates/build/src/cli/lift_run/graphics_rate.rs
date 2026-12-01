@@ -105,11 +105,24 @@ fn audio(used: &os::AudioUse) -> String {
 
 /// Does `work`, and counts it with its time when the switch is set.
 pub(super) fn measure<T>(kind: Kind, work: impl FnOnce() -> T) -> T {
+    measure_when(kind, work, |_| true)
+}
+
+/// As `measure`, but counts only a result that is `counted`: work that found nothing to do is
+/// not one.
+pub(super) fn measure_when<T>(
+    kind: Kind,
+    work: impl FnOnce() -> T,
+    counted: impl FnOnce(&T) -> bool,
+) -> T {
     let Some(rate) = RATE.as_ref() else {
         return work();
     };
     let start = Instant::now();
     let result = work();
+    if !counted(&result) {
+        return result;
+    }
     let line = rate.lock().ok().and_then(|mut rate| {
         let now = Instant::now();
         rate.add(kind, now - start, now)
