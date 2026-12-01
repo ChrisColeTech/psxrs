@@ -102,3 +102,10 @@ impl RenderDevice {
         drawn.and(counted).and(passed)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/depth_ranges.rs"]
+mod depth_ranges;
+#[cfg(test)]
+#[path = "tests/requests.rs"]
+mod requests;

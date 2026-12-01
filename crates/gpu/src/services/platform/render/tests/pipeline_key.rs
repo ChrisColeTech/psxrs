@@ -119,7 +119,8 @@ const IN_THE_KEY: &[Change] = &[
     |it| it.viewport.y = 1.0,
     |it| it.viewport.width = 32.0,
     |it| it.viewport.height = -64.0,
-    |it| it.viewport.min_depth = -1.0,
+    // A PS5 range of -1 to 1: the PS4's is 0 to 1.
+    |it| (it.viewport.min_depth, it.viewport.max_depth) = (-1.0, 1.0),
     |it| it.viewport.min_depth = -0.0,
     |it| it.viewport.max_depth = 2.0,
     |it| it.raster.cull_front = true,
