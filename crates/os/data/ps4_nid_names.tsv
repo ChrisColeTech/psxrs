@@ -68,3 +68,8 @@ libkernel	eXbUSpEaTsA	scePthreadAttrSetinheritsched
 libkernel	DzES9hQF4f4	scePthreadAttrSetschedparam
 libkernel	UTXzJbWhhTE	scePthreadAttrSetstacksize
 libkernel	-Wreprtu0Qs	scePthreadAttrSetdetachstate
+libSceNpTrophy	YYP3f2W09og	sceNpTrophyGetGameInfo
+libSceNpTrophy	wTUwGfspKic	sceNpTrophyGetGroupInfo
+libSceNpTrophy	qqUVGDgQBm0	sceNpTrophyGetTrophyInfo
+libSceNpTrophy	d9jpdPz5f-8	sceNpTrophyShowTrophyList
+libSceNpTrophy	cqGkYAN-gRw	sceNpTrophyCaptureScreenshot

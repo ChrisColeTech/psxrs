@@ -82,6 +82,7 @@ fn registry(manifest: &Manifest, memory: MemorySizes) -> Result<Registry, Regist
         let vfs =
             app0::vfs(&root).map_err(|error| RegistryError::new("lift-run", "/app0", error))?;
         os::register_files(&mut registry, vfs.clone())?;
+        os::register_np_trophy(&mut registry, vfs.clone())?;
         os::register_playgo(&mut registry, vfs, os::SYSTEM_LANGUAGE)?;
     }
     for import in &manifest.imports {

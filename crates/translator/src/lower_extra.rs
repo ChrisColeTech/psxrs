@@ -45,6 +45,7 @@ pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
         | Mnemonic::Pushfq
         | Mnemonic::Popfq
         | Mnemonic::Rdtsc
+        | Mnemonic::Rdtscp
         | Mnemonic::Wait
         | Mnemonic::Leave
         | Mnemonic::Enter
