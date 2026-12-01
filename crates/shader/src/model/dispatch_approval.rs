@@ -1,0 +1,64 @@
+//! The approval of one dispatch, and everything that dispatch binds.
+//!
+//! **What the types ensure.** Only a check that passes makes a `CheckedDispatch`. It can't be
+//! cloned or built by hand, and `run` uses it up, so one check gives one run. The inputs are
+//! lent only to that run's closure, which can't keep the loan. The words, descriptors and
+//! memory are the ones that were checked: they were read once, and nobody has to read them
+//! again. The approval also borrows the `OtherWork` it was checked against, so the caller's
+//! record of that work can't change until the approval is used or dropped.
+//!
+//! **What they can't ensure,** so the caller must:
+//!
+//! - bind exactly these inputs, run them once, and record no second dispatch in the closure.
+//!   Plain data can always be copied out, and Rust can't see what Vulkan commands do;
+//! - give ranges, sizes and other work that are true, and complete;
+//! - record the dispatch before any new work that isn't in `OtherWork`, and separate work
+//!   that comes later from it, or include it. The guest's own threads aren't borrowed;
+//! - keep each binding on the memory that was checked until the dispatch has finished.
+
+use super::{BoundMemory, OtherWork, ResourcePlan};
+
+/// What a dispatch binds and runs. Only a check makes one.
+#[derive(Debug)]
+#[non_exhaustive]
+pub struct DispatchInputs<'a> {
+    pub spirv: &'a [u32],
+    pub resources: &'a ResourcePlan,
+    pub first_group: [u32; 3],
+    /// How many groups to run, rounded up when the size was in threads.
+    pub groups: [u32; 3],
+    pub user_data: Vec<u32>,
+    /// The whole word block, with its thread limits, to copy once and share between all
+    /// threads (`DispatchEntry`). It is empty when the module has none.
+    pub words: Vec<u32>,
+    /// The memory of every buffer and image, by binding.
+    pub memory: Vec<BoundMemory>,
+    /// The descriptors, by binding. A short T# leaves its upper four words zero.
+    pub buffers: Vec<(u32, [u32; 4])>,
+    pub images: Vec<(u32, [u32; 8])>,
+    pub samplers: Vec<(u32, [u32; 4])>,
+}
+
+/// One checked dispatch, good for one run.
+#[derive(Debug)]
+#[must_use = "it approves one run and nothing else"]
+pub struct CheckedDispatch<'a> {
+    inputs: DispatchInputs<'a>,
+    others: &'a OtherWork,
+}
+
+impl<'a> CheckedDispatch<'a> {
+    pub(super) fn new(inputs: DispatchInputs<'a>, others: &'a OtherWork) -> Self {
+        Self { inputs, others }
+    }
+
+    /// The other work this dispatch was checked against.
+    pub fn others(&self) -> &OtherWork {
+        self.others
+    }
+
+    /// Lends the inputs to `record`, which must bind them and run the dispatch once.
+    pub fn run<T>(self, record: impl FnOnce(&DispatchInputs<'_>) -> T) -> T {
+        record(&self.inputs)
+    }
+}

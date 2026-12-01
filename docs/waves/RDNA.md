@@ -944,6 +944,29 @@ before any PS5 compute program compiles:**
   earlier copy. The order rule doesn't count table words. I haven't checked which programs
   could do this. `DispatchEntry` says so too.
 
+### Step 5: every dispatch that stores is checked (W-BUFFERS, 2026-12-01)
+
+X7.md, milestone 10 has the rule, which covers both consoles and settles step 4's two open
+points. `compile` refuses a program with a store, and `compile_dispatch` gives its module's
+words only to a dispatch that passed the check. **No PS5 compute program gets as far as the
+check yet,** because their buffer loads and stores have no rule. The PS5 coverage is still 67
+of 128 (0 of 61 compute), and the modules are the same: the fingerprint over all 67 is
+`250ba8c7d6bdb8a3` before and after. `gfx10_coverage_dumps` now prints it.
+
+**What the programs' listings show** (read, not traced):
+
+- The nine programs that only store use `index = group x * 64 + thread x`, with `idxen`. So
+  each needs a dispatch with one group on y and z, and a V# whose stride is at least what one
+  thread stores. Neither is in the shader.
+- **In-place programs, where each thread loads and stores its own element:** 13eeb30, 13eec60,
+  13f1148, 13f1278, 13f14d8 and 13f1608 load and store through the same registers. I read
+  the listings of 13eeb30 and 13f1148, and both use the same index for the load and the
+  store. The others come from W-SHADERS' table. The check refuses all six, because what they
+  load and store overlaps. To accept one, a check would have to show all of these: the load
+  and the store use the same V# and the same address; nothing else reaches that memory; each
+  thread's dwords are its own, for loads as well as stores, so no dword is shared; and the
+  module loads before it stores. None of this is built.
+
 ### Side finding from R1 (gfx7, not changed)
 
 X7.md's two unknown encodings in a Gravity Rush 2 program, operand 249 and class prefix

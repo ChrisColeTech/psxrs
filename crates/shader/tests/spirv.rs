@@ -2,20 +2,24 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use rspirv::spirv::{MAGIC_NUMBER, Op};
-use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
+use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile_dispatch};
+
+#[path = "support/dispatch.rs"]
+mod dispatch;
 
 const SLICE: [u8; 16] = [
     0x82, 0x00, 0x02, 0x34, 0x00, 0x10, 0x70, 0xe0, 0x01, 0x00, 0x00, 0x80, 0x00, 0x00, 0x81, 0xbf,
 ];
 
 fn module() -> Result<Vec<u32>, shader::Error> {
-    Ok(compile(&ShaderBinary {
+    let user_data = vec![0, 0, 256, 0];
+    let module = compile_dispatch(&ShaderBinary {
         generation: Generation::Gfx7,
         stage: ShaderStage::Compute,
         code: SLICE.to_vec(),
-        registers: ShaderRegisters::compute(vec![0, 0, 256, 0]),
-    })?
-    .spirv)
+        registers: ShaderRegisters::compute(user_data.clone()),
+    })?;
+    Ok(dispatch::spirv(&module, &user_data))
 }
 
 fn opcodes(words: &[u32]) -> Vec<u16> {

@@ -3,7 +3,7 @@
 //! (`-mcpu=bonaire`, and `-mcpu=gfx1013` for gfx10).
 #![allow(clippy::expect_used, clippy::panic)]
 
-use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
+use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, decode};
 
 const S_ENDPGM: u32 = 0xbf81_0000;
 /// buffer_store_dword v0, v1, s[0:3], 0 offen, on both consoles.
@@ -17,7 +17,8 @@ const ELSE: &[u32] = &[0x8afe_7e12, 0xbf88_0002];
 /// s_mov_b64 exec, s[18:19]
 const END_IF: &[u32] = &[0xbefe_0412];
 
-/// Compiles `parts` after `v1 = v2 = v0`, with a 2D image's T# in s[8:15].
+/// Translates `parts` after `v1 = v2 = v0`, with a 2D image's T# in s[8:15]. A program with
+/// a store needs a dispatch's check before its module can run, but not to be translated.
 fn result(generation: Generation, parts: &[&[u32]]) -> Result<(), String> {
     let start = [0x7e02_0300, 0x7e04_0300];
     let words = [&start[..], &parts.concat(), &[S_ENDPGM]].concat();
@@ -29,7 +30,7 @@ fn result(generation: Generation, parts: &[&[u32]]) -> Result<(), String> {
         code: words.iter().flat_map(|word| word.to_le_bytes()).collect(),
         registers: ShaderRegisters::compute(user_data),
     };
-    compile(&binary)
+    decode(&binary)
         .map(|_| ())
         .map_err(|error| error.to_string())
 }

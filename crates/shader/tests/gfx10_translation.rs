@@ -3,10 +3,12 @@
 //! words, except where a comment says otherwise.
 #![allow(clippy::expect_used, clippy::panic)]
 
+#[path = "support/dispatch.rs"]
+mod dispatch;
 mod gfx10_support;
 
 use gfx10_support::pixel::{EXPORT_ONE, S_ENDPGM, agree, exporting, pixel, refused};
-use shader::{Error, Input, ShaderStage, ValueKind, WordPath, compile};
+use shader::{Error, Input, ShaderStage, ValueKind, WordPath, compile, compile_dispatch};
 
 const S_CODE_END: u32 = 0xbf9f_0000;
 /// exp mrt0, v0, v1, v2, v3 done vm
@@ -173,8 +175,9 @@ fn only_a_buffer_that_is_never_stored_to_is_marked_read_only() {
     // The first slice: v_lshlrev_b32 v1, 2, v0; buffer_store_dword v0, v1, s[0:3], 0 offen.
     let mut store = pixel(&[0x3402_0082, 0xe070_1000, 0x8000_0001, S_ENDPGM], 4);
     store.stage = ShaderStage::Compute;
-    let store = compile(&store).expect("compiles");
-    assert_eq!(read_only(&store.spirv), 0);
+    let module = compile_dispatch(&store).expect("compiles");
+    let spirv = dispatch::spirv(&module, &store.registers.user_sgprs);
+    assert_eq!(read_only(&spirv), 0);
 }
 
 /// gfx7 has sixteen user-data words. The mask register follows the last one here too.

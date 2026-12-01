@@ -28,6 +28,9 @@ pub enum Error {
         address: u64,
         bytes: u64,
     },
+    /// A module stores to memory, and nothing shows that its threads, and whatever else runs
+    /// with it, can't race.
+    Dispatch(String),
     Spirv(String),
 }
 
@@ -92,6 +95,7 @@ impl std::fmt::Display for Error {
                 formatter,
                 "a formatted load from 0x{address:x} can reach 0x{bytes:x} bytes"
             ),
+            Self::Dispatch(reason) => write!(formatter, "dispatch check: {reason}"),
             Self::Spirv(reason) => write!(formatter, "SPIR-V backend: {reason}"),
         }
     }
