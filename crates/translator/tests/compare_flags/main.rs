@@ -161,6 +161,18 @@ fn run(harness: &Path) -> String {
     report
 }
 
+/// The compiler may put other instructions between an assembly block and its flag outputs
+/// (`=@cc...`), and they can change the flags. So a block stores each flag itself.
+#[test]
+fn no_header_assembly_has_a_flag_output() {
+    let header = runtime_header();
+    let found: Vec<_> = header
+        .lines()
+        .filter(|line| line.contains("=@cc"))
+        .collect();
+    assert!(found.is_empty(), "{found:#?}");
+}
+
 #[test]
 fn every_synthetic_function_is_lifted_whole() {
     let functions = decoded(&shapes());
@@ -186,13 +198,19 @@ fn the_flags_after_a_compare_match_the_host() {
     assert!(report.contains(&right), "{report}");
 }
 
-/// What the tests above are for. If a new compiler makes this fail, they may no longer find it.
+/// Whether these functions can still find the fault. That depends on the compiler, so a failure
+/// is about the tests and not about the product.
 #[test]
 fn the_old_helper_fails_on_these_functions() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
     let (reads, report) = compiled("old", &old_header());
-    assert!(reads.changed > 3, "{reads:?}");
-    assert!(report.matches("WRONG ").count() > 3, "{report}");
+    let wrong = report.matches("WRONG ").count();
+    assert!(
+        reads.changed > 3 && wrong > 3,
+        "this compiler builds the old helper well enough here, so these functions may no longer \
+         find its fault. The product is not at fault: the functions need other shapes. \
+         {reads:?}, {wrong} wrong"
+    );
 }
