@@ -5,9 +5,10 @@ use crate::flags::ALL;
 use crate::lower::Lowered;
 
 pub fn is_string(i: &Instruction) -> bool {
-    // SSE2's scalar `movsd` has the string move's mnemonic, but a register operand.
+    // SSE2's scalar `movsd` and `cmpsd` have the string instructions' mnemonics, but a register
+    // operand: one operand of the move, the first of the compare.
     let register = i.op0_kind() == OpKind::Register || i.op1_kind() == OpKind::Register;
-    if i.mnemonic() == Mnemonic::Movsd && register {
+    if matches!(i.mnemonic(), Mnemonic::Movsd | Mnemonic::Cmpsd) && register {
         return false;
     }
     matches!(
