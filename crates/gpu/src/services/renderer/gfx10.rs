@@ -13,6 +13,7 @@ mod fetch;
 mod fixed;
 pub(super) mod htile;
 mod programs;
+mod range;
 mod reader;
 mod resources;
 mod stage;
@@ -34,6 +35,8 @@ pub(crate) struct Draw<'a> {
     pub count: u32,
     /// The last point before it where the CPU could act (`Gfx10Queue::points`).
     pub point: u64,
+    /// Whether the device takes a viewport whose depths go outside 0 to 1.
+    pub unrestricted_depth: bool,
 }
 
 impl DeviceRenderer {

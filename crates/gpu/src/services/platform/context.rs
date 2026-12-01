@@ -123,6 +123,9 @@ impl Context {
             ash::ext::depth_clip_control::NAME.as_ptr(),
             ash::ext::depth_clip_enable::NAME.as_ptr(),
         ];
+        if supported.unrestricted_depth_range {
+            extensions.push(ash::ext::depth_range_unrestricted::NAME.as_ptr());
+        }
         if presenting {
             extensions.push(ash::khr::swapchain::NAME.as_ptr());
         }
