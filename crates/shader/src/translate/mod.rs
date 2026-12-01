@@ -19,6 +19,7 @@ mod iterate;
 mod loops;
 mod masks;
 mod median;
+mod order;
 mod predicates;
 mod quad;
 mod registers;
@@ -71,6 +72,8 @@ pub(crate) struct Translator<'a> {
     plan: LoopPlan,
     /// The loops whose bodies are being translated, outermost first.
     frames: Vec<Frame>,
+    /// The first effect since the last start or end of a loop (`order.rs`).
+    stretch: usize,
 }
 
 pub(crate) fn translate(
@@ -91,6 +94,7 @@ pub(crate) fn translate(
         faces: HashSet::new(),
         plan: LoopPlan::default(),
         frames: Vec::new(),
+        stretch: 0,
     };
     // Every lane the hardware starts a program on is on.
     let on = translator.flag(true)?;

@@ -35,12 +35,13 @@ impl Translator<'_> {
     }
 
     /// Whether a value is the same in every lane that could be read: it is made only of
-    /// constants, the dispatch's words, the group's numbers, memory read at such an address,
-    /// and selects whose old value can be dropped. Any other select counts with its condition
-    /// and both of its values.
+    /// constants, the dispatch's words, the group's numbers, and selects whose old value can
+    /// be dropped. Any other select counts with its condition and both of its values.
     ///
-    /// A wave loads a constant once, and each thread here loads it itself. They differ only
-    /// if the dispatch writes its own constants, which other waves could then see as well.
+    /// Memory doesn't count, whatever its address. A wave loads a word once, and each thread
+    /// here loads it itself. Another thread, or other work on the GPU, can write it between
+    /// two of those loads, and nothing here shows that a buffer isn't written: another
+    /// binding may be the same memory. A `TableWord` is the dispatch's, read before it starts.
     fn same_in_every_lane(&self, value: ValueId, exec: ValueId) -> Result<bool, Error> {
         let mut open = vec![value];
         let mut seen = HashSet::new();
@@ -54,7 +55,6 @@ impl Translator<'_> {
                 | ValueKind::Flag(_)
                 | ValueKind::UserData(_)
                 | ValueKind::TableWord(_)
-                | ValueKind::Buffer { .. }
                 | ValueKind::Input(Input::GroupId(_)) => {}
                 // Condition 3 is the second half.
                 ValueKind::Select {
@@ -70,8 +70,7 @@ impl Translator<'_> {
                 | ValueKind::Compare { .. }
                 | ValueKind::Logic { .. }
                 | ValueKind::LogicNot { .. }
-                | ValueKind::Select { .. }
-                | ValueKind::BufferWord { .. } => open.extend(kind.operands()),
+                | ValueKind::Select { .. } => open.extend(kind.operands()),
                 _ => return Ok(false),
             }
         }

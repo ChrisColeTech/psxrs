@@ -162,6 +162,63 @@ fn the_first_lane_of_a_value_that_differs_between_lanes_is_refused() {
     assert!(compile(&binary(&same, 4)).is_ok());
 }
 
+/// A wave loads a word once. Each thread here loads it itself, and another thread's store can
+/// come between two of those loads.
+#[test]
+fn the_first_lane_of_a_loaded_value_is_refused() {
+    let cases: [(&str, &[u32]); 5] = [
+        // s_buffer_load_dword s4, s[0:3], 0
+        ("the store's own V#", &[0xf420_0100, 0xfa00_0000]),
+        // s_buffer_load_dword s4, s[4:7], 0
+        (
+            "another V#, perhaps the same memory",
+            &[0xf420_0102, 0xfa00_0000],
+        ),
+        // s_load_dwordx4 s[8:11], s[4:5], 0; s_buffer_load_dword s4, s[8:11], 0
+        (
+            "a V# from a table",
+            &[0xf408_0202, 0xfa00_0000, 0xf420_0104, 0xfa00_0000],
+        ),
+        // s_load_dword s4, s[4:5], s6
+        (
+            "a table word at an offset in a register",
+            &[0xf400_0102, 0x0c00_0000],
+        ),
+        // s_buffer_load_dword s4, s[4:7], 0; s_mul_i32 s4, s4, 5
+        (
+            "a loaded value after arithmetic",
+            &[0xf420_0102, 0xfa00_0000, 0x9304_8504],
+        ),
+    ];
+    // v_mov_b32 v1, s4; v_readfirstlane_b32 s5, v1; v_mov_b32 v0, s5.
+    let read = [0x7e02_0204, 0x7e0a_0501, 0x7e00_0205];
+    let taken = |load: &[u32]| compile(&binary(&[load, &read, &STORE_V0].concat(), 8));
+    let accepted = cases.iter().filter(|case| match taken(case.1) {
+        Ok(_) => true,
+        Err(error) => !error.to_string().contains("may differ between lanes"),
+    });
+    let accepted: Vec<&str> = accepted.map(|case| case.0).collect();
+    assert!(accepted.is_empty(), "not refused by name: {accepted:?}");
+}
+
+/// The dispatch reads a table word before it starts, so every thread has the same one. The
+/// module loads it from the dispatch's words and has no binding for the table.
+#[test]
+fn the_first_lane_of_a_table_word_is_that_word() {
+    // s_load_dword s4, s[4:5], 0; then as above.
+    let load = [0xf400_0102, 0xfa00_0000];
+    let read = [0x7e02_0204, 0x7e0a_0501, 0x7e00_0205];
+    let compiled = compile(&binary(&[&load[..], &read, &STORE_V0].concat(), 8));
+    let compiled = compiled.expect("compiles");
+    let kinds = || compiled.ir.values.iter().map(|value| &value.kind);
+    assert!(kinds().any(|kind| matches!(kind, ValueKind::TableWord(_))));
+    assert!(!kinds().any(|kind| matches!(kind, ValueKind::BufferWord { .. })));
+    // The only buffer is the one it stores to.
+    assert_eq!(compiled.resources.buffers.len(), 1);
+    let words = &compiled.resources.words;
+    assert!(words.iter().any(|word| !word.location.hops.is_empty()));
+}
+
 /// The first lane that is on can be one that was off before, and never ran the block that the
 /// followed lane did.
 #[test]
