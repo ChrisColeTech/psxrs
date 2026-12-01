@@ -2,17 +2,60 @@
 //! draws, how, and what each stage binds, so a frame that comes out one colour can be traced
 //! to the draws that made it: whether the title drew that colour or a draw was lost.
 
-use super::request::{Bound, DrawRequest, StageRequest};
+use super::request::{Bound, DrawRequest, StageRequest, VertexStream};
 
-/// How many leading dwords of a buffer are shown.
-const SHOWN_WORDS: usize = 8;
+/// How many leading dwords of a buffer are shown: a small one, with its matrices, is whole.
+const SHOWN_WORDS: usize = 64;
+/// How many leading vertices of a stream and indices are shown: a quad's corners.
+const SHOWN_VERTICES: usize = 6;
+/// How many dwords of each vertex are shown: no attribute has more.
+const VERTEX_WORDS: usize = 4;
 
-fn words(bytes: &[u8]) -> String {
-    let shown = bytes.as_chunks::<4>().0.iter().take(SHOWN_WORDS);
+fn floats(bytes: &[u8], count: usize) -> String {
+    let shown = bytes.as_chunks::<4>().0.iter().take(count);
     let floats: Vec<String> = shown
         .map(|word| format!("{}", f32::from_le_bytes(*word)))
         .collect();
-    format!("{} bytes [{}]", bytes.len(), floats.join(" "))
+    floats.join(" ")
+}
+
+fn words(bytes: &[u8]) -> String {
+    format!("{} bytes [{}]", bytes.len(), floats(bytes, SHOWN_WORDS))
+}
+
+/// A stream's layout and its first vertices, each from its attribute's place, as floats.
+fn vertices(stream: &VertexStream) -> String {
+    let starts = (0..SHOWN_VERTICES).map(|vertex| vertex * stream.stride as usize);
+    let shown: Vec<String> = starts
+        .filter_map(|start| stream.bytes.get(start + stream.offset as usize..))
+        .filter(|bytes| !bytes.is_empty())
+        .map(|bytes| format!("({})", floats(bytes, VERTEX_WORDS)))
+        .collect();
+    format!(
+        "{}: {:?} stride {} offset {} {}",
+        stream.location,
+        stream.format,
+        stream.stride,
+        stream.offset,
+        shown.join(" ")
+    )
+}
+
+fn indices(request: &DrawRequest) -> String {
+    let Some((bytes, width)) = &request.indices else {
+        return "none".to_owned();
+    };
+    let shown: Vec<u32> = match *width {
+        ash::vk::IndexType::UINT32 => {
+            let words = bytes.as_chunks::<4>().0.iter();
+            words.map(|word| u32::from_le_bytes(*word)).collect()
+        }
+        _ => {
+            let words = bytes.as_chunks::<2>().0.iter();
+            words.map(|word| u16::from_le_bytes(*word).into()).collect()
+        }
+    };
+    format!("{:?}", &shown[..shown.len().min(SHOWN_VERTICES)])
 }
 
 fn stage(name: &str, stage: &StageRequest) -> String {
@@ -60,14 +103,23 @@ pub(super) fn line(request: &DrawRequest) -> String {
             depth.target.address, depth.clear, depth.stencil_clear
         )
     });
+    let streams: Vec<String> = request.streams.iter().map(vertices).collect();
     format!(
-        "{color}{depth}; {:?} x{} ({} instances); scissor {:?}; blend {:?}; {}; {}",
+        "{color}{depth}; {:?} x{} ({} instances); scissor {:?}; viewport {:?}; blend {:?}; {}; {}; \
+         streams [{}]; indices {}",
         request.topology,
         request.count,
         request.instances,
         request.scissor,
+        request.viewport,
         request.blend,
         stage("vertex", &request.vertex),
-        stage("pixel", &request.pixel)
+        stage("pixel", &request.pixel),
+        streams.join("; "),
+        indices(request)
     )
 }
+
+#[cfg(test)]
+#[path = "tests/draw_log.rs"]
+mod tests;
