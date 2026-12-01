@@ -5,3 +5,4 @@ pub mod log;
 pub mod metrics;
 pub mod platform;
 pub mod session;
+pub mod test_run;

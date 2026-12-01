@@ -19,12 +19,15 @@ verbs:
                     <name>_data, or the package <dir> without -o) from the objects it kept:
                     no source, nothing translated; says when only a full build is right
   native-relink <source> <output>  build the native PE image package
-  lift-run <package> [--silent-audio]
+  lift-run <package> [--silent-audio] [--test-run <folder> [--sound]]
                     run a lifted package headlessly through the shared OS registry
-  play <package> [--silent-audio]
+  play <package> [--silent-audio] [--test-run <folder> [--sound]]
                     open the game's window and run its lifted package inside it (what a built
                     player does when started with no arguments); --silent-audio opens no audio
-                    device and keeps the timing
+                    device and keeps the timing; --test-run takes input from the control pipe
+                    alone, keeps the window behind the others without the focus, writes only
+                    in <folder> (new, empty or an earlier test run's), and is silent unless
+                    --sound is given
   show <source>     open the developer window with a source's title and icon
   doctor            check this machine for a lift build (ok/FAIL lines; exit 1 when one fails)
   contract          print the verbs the nxrs launcher drives (docs/03; no version number)

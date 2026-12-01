@@ -1,4 +1,24 @@
-use super::stop_text;
+use std::path::Path;
+
+use super::details;
+
+/// A normal run's text.
+fn stop_text(success: bool, output: &str) -> String {
+    super::stop_text(success, output, &details(None))
+}
+
+#[test]
+fn a_test_run_names_its_own_log() {
+    let log = Path::new("D:\\runs\\1").join("lift-run.log");
+    let text = super::stop_text(true, "", &details(Some(&log)));
+    let wanted = format!("The run's output is in {}.", log.display());
+    assert!(text.ends_with(&wanted), "{text}");
+    let text = super::stop_text(false, "psxrs-build: a reason\n", &details(Some(&log)));
+    assert!(
+        text.ends_with(&wanted) && !text.contains("beside"),
+        "{text}"
+    );
+}
 
 #[test]
 fn an_unimplemented_function_is_named_with_or_without_its_detail() {

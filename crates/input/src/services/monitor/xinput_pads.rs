@@ -1,6 +1,6 @@
 //! The four XInput pads: polled for buttons, sticks and triggers; driven with the motors.
 
-use super::Link;
+use super::{Link, PadSource};
 use crate::formats::xinput;
 use crate::model::{Axes, Output};
 use crate::services::platform::xinput as platform;
@@ -22,8 +22,8 @@ pub(crate) struct XinputPads {
     pads: [Option<Pad>; USERS as usize],
 }
 
-impl XinputPads {
-    pub fn poll(&mut self, link: &Link, wanted: &Output) {
+impl PadSource for XinputPads {
+    fn poll(&mut self, link: &Link, wanted: &Output) {
         for user in 0..USERS {
             let name = format!("XInput pad {}", user + 1);
             let slot = &mut self.pads[user as usize];
@@ -57,8 +57,7 @@ impl XinputPads {
         }
     }
 
-    /// Gives every present pad `output` now.
-    pub fn deliver(&mut self, output: &Output) {
+    fn deliver(&mut self, output: &Output) {
         let asked = (output.large_motor, output.small_motor);
         for (user, slot) in self.pads.iter_mut().enumerate() {
             if let Some(pad) = slot

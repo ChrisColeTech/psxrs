@@ -1,0 +1,203 @@
+"""Plays a package as a test run that leaves the owner alone (docs/waves/QUIET.md).
+
+    py scripts/quiet_play.py <psxrs-build.exe> <package> --folder <new folder> --seconds N
+        [--every S] [--at S "press Cross~0.1"]...
+    py scripts/quiet_play.py --close <pid>
+
+It starts the player without a console window at Below Normal priority, and goes on only when
+the player's status says that it is a silent test run in that folder which nobody has used, and
+the foreground window has not changed. It captures a frame every S seconds and sends the --at
+commands. At the end it closes its own player, unless somebody used the window or that cannot be
+known: then it leaves it running and says how to close it. The program's output goes beside the
+folder, as <folder>-<time>.out.txt. If this script itself is ended, the player keeps running:
+close it with --close. --close only asks a test run to quit; it never ends a process.
+Exit code: 0 done, 1 stopped early or left running, 2 bad arguments.
+"""
+import argparse
+import ctypes
+import os
+import subprocess
+import sys
+import time
+from ctypes import wintypes
+from pathlib import Path
+
+import play_control
+
+START_LIMIT = 30.0
+QUIT_LIMIT = 10.0
+FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(
+    subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
+
+
+def foreground():
+    """The foreground window and the process it belongs to. Only reads them."""
+    user = ctypes.WinDLL('user32')
+    user.GetForegroundWindow.restype = wintypes.HWND
+    user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    window, owner = user.GetForegroundWindow() or 0, wintypes.DWORD()
+    user.GetWindowThreadProcessId(window, ctypes.byref(owner))
+    return window, owner.value
+
+
+def command(arguments):
+    return [arguments.exe, 'play', arguments.package, '--test-run', arguments.folder]
+
+
+def fields(pid, timeout=5.0):
+    """The player's status as a dictionary, or None when it does not answer."""
+    try:
+        reply = play_control.pipe(pid, 'status', timeout)
+    except (OSError, TimeoutError):
+        return None
+    return dict(line.split(' ', 1) for line in reply.splitlines() if ' ' in line)
+
+
+def unused(status):
+    """Whether a status shows that nobody has used the window. An unknown one does not."""
+    return (status is not None and status.get('test_run_used') == '0'
+            and status.get('focused') == '0')
+
+
+def problem(status, folder):
+    """Why the player is not the test run that was asked for, or None when it is."""
+    if status is None:
+        return 'the player does not answer'
+    if 'test_run' not in status:
+        return 'the player is not in a test run'
+    if os.path.normcase(status['test_run']) != os.path.normcase(folder):
+        return 'the test run is in another folder: %s' % status['test_run']
+    if status.get('test_run_audio') != 'silent':
+        return 'the test run is not silent'
+    if not unused(status):
+        return 'the window has been used'
+    return None
+
+
+class Player:
+    def __init__(self, process):
+        self.process, self.pid = process, process.pid
+
+    def running(self):
+        return self.process.poll() is None
+
+    def close(self):
+        """Closes this script's own player, unless its window was used or that is not known."""
+        if not self.running():
+            return True
+        if not unused(fields(self.pid)):
+            print('LEFT RUNNING: player %d was used, or does not say. To close it: '
+                  'py scripts/quiet_play.py --close %d' % (self.pid, self.pid), flush=True)
+            return False
+        try:
+            play_control.pipe(self.pid, 'quit', 5.0)
+        except (OSError, TimeoutError) as error:
+            print('quit: %s' % error, flush=True)
+        try:
+            self.process.wait(QUIT_LIMIT)
+        except subprocess.TimeoutExpired:
+            # The process object's own handle, so it can only be this script's player. Its
+            # job ends the game's process with it.
+            print('player %d ignored quit: ending it' % self.pid, flush=True)
+            self.process.terminate()
+            self.process.wait(QUIT_LIMIT)
+        return True
+
+
+def check_start(player, folder, before):
+    """Waits for the player's first status: why it must not go on, or None."""
+    deadline = time.monotonic() + START_LIMIT
+    while player.running() and time.monotonic() < deadline:
+        if foreground() != before:
+            return 'the foreground window changed while the player started'
+        status = fields(player.pid, 1.0)
+        if status is not None:
+            if foreground() != before:
+                return 'the foreground window changed while the player started'
+            return problem(status, folder)
+    if not player.running():
+        return 'the player ended with exit code %s (see the output file)' % player.process.poll()
+    return 'the player does not answer'
+
+
+def drive(player, arguments, started):
+    """Captures and sends commands until the limit: why it stopped early, or None."""
+    due = sorted((float(at), line) for at, line in arguments.at)
+    captures, next_capture = 0, arguments.every
+    while (now := time.monotonic() - started) < arguments.seconds:
+        if not player.running():
+            return 'the player ended with exit code %s' % player.process.poll()
+        if foreground()[1] == player.pid:
+            return "the player's window is in front"
+        if not unused(fields(player.pid)):
+            return 'the window has been used, or the player does not answer'
+        while due and due[0][0] <= now:
+            line = due.pop(0)[1]
+            print('%6.1f %s: %s' % (now, line, send(player, line)), flush=True)
+        if now >= next_capture:
+            captures, next_capture = captures + 1, now + arguments.every
+            line = 'capture captures\\%03d.png' % captures
+            print('%6.1f %s' % (now, send(player, line)), flush=True)
+        time.sleep(0.25)
+    return None
+
+
+def send(player, line):
+    try:
+        return play_control.pipe(player.pid, line, 20.0).strip()
+    except (OSError, TimeoutError) as error:
+        return 'error: %s' % error
+
+
+def play(arguments):
+    arguments.folder = os.path.abspath(arguments.folder)
+    output = Path('%s-%s.out.txt' % (arguments.folder, time.strftime('%Y%m%d-%H%M%S')))
+    output.parent.mkdir(parents=True, exist_ok=True)
+    before = foreground()
+    with output.open('xb') as stream:
+        process = subprocess.Popen(command(arguments), stdin=subprocess.DEVNULL, stdout=stream,
+                                   stderr=subprocess.STDOUT, creationflags=FLAGS)
+    player, started = Player(process), time.monotonic()
+    print('player %d, output %s, limit %s s' % (player.pid, output, arguments.seconds), flush=True)
+    error = None
+    try:
+        error = check_start(player, arguments.folder, before)
+        if error is None:
+            print('silent test run, unused; the foreground window has not changed', flush=True)
+            error = drive(player, arguments, started)
+    finally:
+        closed = player.close()
+    if error:
+        print('STOPPED: %s' % error, flush=True)
+    return 0 if closed and not error else 1
+
+
+def close(pid):
+    status = fields(pid)
+    if status is None or 'test_run' not in status:
+        print('process %d is not a test run that answers: nothing was done' % pid)
+        return 1
+    print(play_control.pipe(pid, 'quit', 5.0).strip())
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('exe', nargs='?')
+    parser.add_argument('package', nargs='?')
+    parser.add_argument('--folder')
+    parser.add_argument('--seconds', type=float)
+    parser.add_argument('--every', type=float, default=10.0)
+    parser.add_argument('--at', nargs=2, action='append', default=[], metavar=('S', 'COMMAND'))
+    parser.add_argument('--close', type=int, metavar='PID')
+    arguments = parser.parse_args()
+    if arguments.close is not None:
+        return close(arguments.close)
+    if not (arguments.exe and arguments.package and arguments.folder and arguments.seconds):
+        parser.error('an exe, a package, --folder and --seconds are needed')
+    return play(arguments)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

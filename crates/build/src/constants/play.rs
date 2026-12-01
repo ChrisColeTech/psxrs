@@ -8,9 +8,35 @@ pub const FRAME_DUMP_ENV: &str = "PSXRS_X6_FRAME_DUMP";
 pub const SUBMIT_DUMP_ENV: &str = "PSXRS_X6_SUBMIT_DUMP";
 /// `play` and `lift-run`: no audio device is opened.
 pub const SILENT_AUDIO: &str = "--silent-audio";
-/// What such a run prints on stderr before the game's process starts; run scripts look for it.
+/// What such a run prints on stderr before the game's process starts (a player also begins its
+/// lift-run.log with it); run scripts look for it.
 pub const AUDIO_IS_SILENT: &str = "audio is silent: --silent-audio was given, so no audio device \
      is opened; buffers are taken at the rate a device would play them";
+/// The same in a test run, which is silent without the switch.
+pub const TEST_RUN_IS_SILENT: &str = "audio is silent: this is a test run, so no audio device is \
+     opened; buffers are taken at the rate a device would play them";
+/// `play` and `lift-run`: a run in a folder of its own that leaves the owner alone.
+pub const TEST_RUN: &str = "--test-run";
+pub const TEST_RUN_NEEDS_FOLDER: &str = "test run refused: --test-run needs a folder of its own, \
+     as a full path; nothing was started";
+/// A test run that can be heard.
+pub const SOUND: &str = "--sound";
+pub const SOUND_IS_FOR_TEST_RUNS: &str =
+    "--sound is for a test run (--test-run) without --silent-audio; nothing was started";
+/// Variables that would send a run's files elsewhere. A test run refuses them: its folder has
+/// a place for each.
+pub const PLACE_ENVS: [&str; 4] = [
+    "PSXRS_RUN_DIR",
+    "PSXRS_METRICS",
+    "PSXRS_SAVE_DIR",
+    "PSXRS_DATA_DIR",
+];
+/// Variables that name a developer's dump folder. In a test run it must be in the run's folder.
+pub const DUMP_ENVS: [&str; 3] = [FRAME_DUMP_ENV, SUBMIT_DUMP_ENV, "PSXRS_AGC_DUMP"];
+pub const ENV_REFUSED: &str =
+    "test run refused: a test run keeps its files in its own folder, but this variable is set:";
+pub const NO_LOCAL_DATA: &str = "test run refused: LOCALAPPDATA is not set, so the shared saves' \
+     place is not known";
 /// The lift run's own output, beside the window's run.log.
 pub const RUN_LOG: &str = "lift-run.log";
 pub const MANIFEST: &str = "manifest.json";
@@ -27,3 +53,4 @@ pub const STOP_OTHER: &str = "Stopped: {}";
 pub const ENDED: &str = "The run ended without a stop.";
 pub const NOT_STARTED: &str = "The run did not start: {}";
 pub const DETAILS: &str = "The run's output is in lift-run.log beside the game.";
+pub const TEST_RUN_DETAILS: &str = "The run's output is in {}.";

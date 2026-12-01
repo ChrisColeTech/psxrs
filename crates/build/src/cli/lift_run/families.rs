@@ -2,16 +2,18 @@
 //! movies and synthesis. One place, so `lift-run` and the static import diff register the same
 //! set.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use os::{Registry, RegistryError};
 
-/// What a run is given by whoever starts it: where its frames go, the pad it reads, and whether
-/// it opens no audio device.
+/// What a run is given by whoever starts it: where its frames go, the pad it reads, whether it
+/// opens no audio device, and the test run whose folder holds its saves and data, if it is one.
 pub struct Devices {
     pub graphics: Arc<super::graphics::Graphics>,
     pub pad: Arc<os::PadInput>,
     pub silent_audio: bool,
+    pub test: Option<Arc<front::TestRun>>,
 }
 
 /// Registers the families over `pad`, the pad the window's input writes. A run without a
@@ -34,15 +36,19 @@ const DATA_DIR_ENV: &str = "PSXRS_DATA_DIR";
 const STORAGE: [(&str, &str); 3] = [("/data", "data"), ("/temp", "temp"), ("/temp0", "temp")];
 
 /// Serves `/data`, `/temp` and `/temp0` read-write from `<root>\data\<title id>` and
-/// `<root>\temp\<title id>`, where the root is `%LOCALAPPDATA%\psxrs` or `PSXRS_DATA_DIR`.
-/// Nothing is emptied between runs.
-pub fn mount_storage(vfs: &os::Vfs, title_id: &str) -> Result<(), RegistryError> {
+/// `<root>\temp\<title id>`, where the root is `own` (a test run's folder), or without one
+/// `%LOCALAPPDATA%\psxrs` or `PSXRS_DATA_DIR`. Nothing is emptied between runs.
+pub fn mount_storage(
+    vfs: &os::Vfs,
+    title_id: &str,
+    own: Option<&Path>,
+) -> Result<(), RegistryError> {
     let failed = |what: &str, detail: String| RegistryError::new("title storage", what, detail);
     if title_id.is_empty() || !title_id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
         return Err(failed(title_id, "not a title id".to_owned()));
     }
-    let root = match std::env::var_os(DATA_DIR_ENV).filter(|path| !path.is_empty()) {
-        Some(path) => std::path::PathBuf::from(path),
+    let root = match given(own, DATA_DIR_ENV) {
+        Some(path) => path,
         None => std::env::var_os("LOCALAPPDATA")
             .map(|local| std::path::PathBuf::from(local).join(SAVE_FOLDER[0]))
             .ok_or_else(|| failed("LOCALAPPDATA", "the variable is not set".to_owned()))?,
@@ -60,18 +66,27 @@ pub fn mount_storage(vfs: &os::Vfs, title_id: &str) -> Result<(), RegistryError>
 
 /// Overrides where saves are kept (tests, the harness).
 const SAVE_DIR_ENV: &str = "PSXRS_SAVE_DIR";
-const SAVE_FOLDER: [&str; 2] = ["psxrs", "savedata"];
+pub const SAVE_FOLDER: [&str; 2] = ["psxrs", "savedata"];
+
+/// The folder a test run has, or the one a variable names.
+fn given(own: Option<&Path>, variable: &str) -> Option<PathBuf> {
+    let named = || std::env::var_os(variable).filter(|path| !path.is_empty());
+    own.map(Path::to_path_buf)
+        .or_else(|| named().map(PathBuf::from))
+}
 
 /// Registers the save family for `title_id` over `vfs`, where mounted save directories
 /// appear. Saves live under the player's local application data, so they outlive a rebuild
-/// of the game; `PSXRS_SAVE_DIR` puts them elsewhere.
+/// of the game; `PSXRS_SAVE_DIR` puts them elsewhere, and a test run keeps them in `own`.
 pub fn register_saves(
     registry: &mut Registry,
     vfs: os::Vfs,
     title_id: &str,
+    own: Option<&Path>,
 ) -> Result<(), RegistryError> {
-    let root = match std::env::var_os(SAVE_DIR_ENV).filter(|path| !path.is_empty()) {
-        Some(path) => std::path::PathBuf::from(path),
+    let own = own.map(|folder| folder.join(SAVE_FOLDER[1]));
+    let root = match given(own.as_deref(), SAVE_DIR_ENV) {
+        Some(path) => path,
         None => {
             let local = std::env::var_os("LOCALAPPDATA").ok_or_else(|| {
                 RegistryError::new("save folder", "LOCALAPPDATA", "the variable is not set")

@@ -19,8 +19,30 @@ pub struct Monitor {
     output: Arc<Mutex<Output>>,
 }
 
+/// Pads the polling thread reads and drives. A source opens nothing before its first `poll`.
+pub trait PadSource {
+    /// Reports what changed, and gives the pads `wanted` when they have something else.
+    fn poll(&mut self, link: &Link, wanted: &Output);
+
+    /// Gives every pad that was driven `output` now.
+    fn deliver(&mut self, output: &Output);
+}
+
+pub type PadSources = Vec<Box<dyn PadSource>>;
+
 impl Monitor {
+    /// Reads and drives this machine's pads.
     pub fn start(sender: Sender<Event>) -> Self {
+        Self::start_with(sender, true, pads)
+    }
+
+    /// With `read`, polls what `open` makes, on the polling thread. Without it, `open` is never
+    /// called and there is no thread: no pad is opened, read or driven.
+    pub fn start_with(
+        sender: Sender<Event>,
+        read: bool,
+        open: impl FnOnce() -> PadSources + Send + 'static,
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let devices = Arc::new(Mutex::new(Vec::new()));
         let output = Arc::new(Mutex::new(Output::default()));
@@ -29,10 +51,13 @@ impl Monitor {
             devices: devices.clone(),
         };
         let (thread_stop, thread_output) = (stop.clone(), output.clone());
-        let thread = std::thread::Builder::new()
-            .name("input monitor".to_string())
-            .spawn(move || run(&link, &thread_stop, &thread_output))
-            .ok();
+        let start = move || {
+            std::thread::Builder::new()
+                .name("input monitor".to_string())
+                .spawn(move || run(open(), &link, &thread_stop, &thread_output))
+                .ok()
+        };
+        let thread = if read { start() } else { None };
         Self {
             stop,
             thread,
@@ -67,7 +92,7 @@ impl Drop for Monitor {
 }
 
 /// Where the polling thread reports: the event channel and the list of present devices.
-pub(crate) struct Link {
+pub struct Link {
     sender: Sender<Event>,
     devices: Arc<Mutex<Vec<String>>>,
 }
@@ -114,27 +139,33 @@ impl Link {
     }
 }
 
+/// This machine's pads.
 #[cfg(windows)]
-fn run(link: &Link, stop: &AtomicBool, output: &Mutex<Output>) {
-    let mut xinput = xinput_pads::XinputPads::default();
-    let mut sony = sony_pads::SonyPads::default();
+pub fn pads() -> PadSources {
+    vec![
+        Box::new(xinput_pads::XinputPads::default()),
+        Box::new(sony_pads::SonyPads::default()),
+    ]
+}
+
+/// No pad reader exists for this host yet.
+#[cfg(not(windows))]
+pub fn pads() -> PadSources {
+    Vec::new()
+}
+
+fn run(mut pads: PadSources, link: &Link, stop: &AtomicBool, output: &Mutex<Output>) {
     while !stop.load(Ordering::Acquire) {
         let wanted = output
             .lock()
             .map_or_else(|poisoned| *poisoned.into_inner(), |slot| *slot);
-        xinput.poll(link, &wanted);
-        sony.poll(link, &wanted);
+        for source in &mut pads {
+            source.poll(link, &wanted);
+        }
         std::thread::sleep(std::time::Duration::from_millis(8));
     }
     // The monitor ends: no pad is left running its motors.
-    let quiet = Output::default();
-    xinput.deliver(&quiet);
-    sony.deliver(&quiet);
-}
-
-#[cfg(not(windows))]
-fn run(_link: &Link, stop: &AtomicBool, _output: &Mutex<Output>) {
-    while !stop.load(Ordering::Acquire) {
-        std::thread::sleep(std::time::Duration::from_millis(50));
+    for source in &mut pads {
+        source.deliver(&Output::default());
     }
 }

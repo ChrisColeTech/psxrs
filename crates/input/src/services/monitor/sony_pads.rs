@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::Link;
+use super::{Link, PadSource};
 use crate::formats::{sony, sony_output};
 use crate::model::{Axes, Output};
 use crate::services::platform::{hid_device, hid_discovery};
@@ -28,8 +28,8 @@ pub(crate) struct SonyPads {
     next_scan: Option<Instant>,
 }
 
-impl SonyPads {
-    pub fn poll(&mut self, link: &Link, wanted: &Output) {
+impl PadSource for SonyPads {
+    fn poll(&mut self, link: &Link, wanted: &Output) {
         if self.next_scan.is_none_or(|due| Instant::now() >= due) {
             self.scan(link);
             self.next_scan = Some(Instant::now() + SCAN_EVERY);
@@ -62,15 +62,16 @@ impl SonyPads {
         }
     }
 
-    /// Gives every pad that was driven `output` now.
-    pub fn deliver(&mut self, output: &Output) {
+    fn deliver(&mut self, output: &Output) {
         for pad in &mut self.pads {
             if pad.sent.is_some_and(|sent| sent != *output) {
                 pad.send(output);
             }
         }
     }
+}
 
+impl SonyPads {
     fn scan(&mut self, link: &Link) {
         for info in hid_discovery::enumerate() {
             if self
