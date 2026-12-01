@@ -6,6 +6,7 @@ use ash::vk;
 use crate::model::descriptors::Texture;
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
 use crate::model::tiling::Surface;
+use crate::services::kept::Shared;
 
 /// A render target: a host image keyed by the guest address the registers give it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -99,7 +100,7 @@ pub(crate) enum Bound {
 
 /// A stage's module and its descriptor set, by binding number.
 pub(crate) struct StageRequest {
-    pub spirv: Vec<u32>,
+    pub spirv: Shared<u32>,
     pub bound: Vec<(u32, Bound)>,
 }
 
