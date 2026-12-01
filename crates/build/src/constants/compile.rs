@@ -24,5 +24,7 @@ pub const PART_OBJECT_BYTES: u64 = 512 << 20;
 pub const PART_FUNCTIONS: usize = 60_000;
 /// The generated file holding the dispatch table: one `switch` with a case per guest function.
 pub const DISPATCH_TABLE: &str = "functions.c";
+/// After how a failed tool ended, when its error output is empty.
+pub const PRINTED_NOTHING: &str = "and it printed no error";
 /// The environment form of `--jobs`.
 pub const JOBS_ENV: &str = "PSXRS_JOBS";
