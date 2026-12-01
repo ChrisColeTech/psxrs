@@ -66,6 +66,32 @@ fn the_toolkit_is_told_the_state_once() {
     assert_eq!((check(), taken(&title)), (0, vec![]));
 }
 
+/// A callback is registered until it is removed, whether it has been told or not, and once
+/// removed it is not told.
+#[test]
+fn the_toolkits_state_callback_is_removed_once() {
+    let title = Title::new();
+    let register = |function| title.call(NP_TOOLKIT, "0c7HbXRKUt4", &[function, 7]);
+    let remove = || title.call(NP_TOOLKIT, "YIvqqvJyjEc", &[]);
+    let check = || title.call(NP_TOOLKIT, "JELHf4xPufo", &[]);
+    const NOT_REGISTERED: u64 = 0x8055_0009;
+    assert_eq!(remove(), NOT_REGISTERED);
+    assert_eq!(
+        (register(0x5000), remove(), remove()),
+        (0, 0, NOT_REGISTERED)
+    );
+    assert_eq!(
+        (check(), taken(&title)),
+        (0, vec![]),
+        "removed before it was told"
+    );
+    assert_eq!((register(0x5000), check()), (0, 0));
+    assert_eq!(taken(&title), [(0x5000, [USER, 1, 7, 0])]);
+    assert_eq!((remove(), remove()), (0, NOT_REGISTERED), "told");
+    assert_eq!((register(0x5000), register(0)), (0, 0));
+    assert_eq!(remove(), NOT_REGISTERED, "a null function registers none");
+}
+
 /// The toolkit's connection callbacks work as the plain ones do, in a table of their own.
 #[test]
 fn the_toolkit_has_its_own_connection_callbacks() {

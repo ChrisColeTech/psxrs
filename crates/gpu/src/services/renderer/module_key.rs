@@ -1,0 +1,100 @@
+//! Every input of a PS4 module's compile. `docs/waves/BATCH.md` lists what a gfx7 module
+//! depends on and why.
+
+use shader::{
+    FetchAttribute, FetchShader, Generation, ShaderBinary, ShaderRegisters, ShaderStage, WordPath,
+};
+
+use crate::services::kept::Shared;
+
+/// The bits of a descriptor word that a module can depend on: a T#'s type, in its fourth
+/// word. Every word keeps them, because any word may be a T#'s fourth. The others only say
+/// what the draw binds, which each draw reads for itself.
+pub(super) const SHAPE_BITS: u32 = 0xf000_0000;
+
+#[derive(Clone, Eq, Hash, PartialEq)]
+pub(super) struct Key {
+    pub vertex: bool,
+    code: Shared<u8>,
+    input_enable: u32,
+    pub preserves_special_floats: bool,
+    user_data: Vec<u32>,
+    /// A fetch attribute's registers, components and index register, then its table's dword
+    /// and its offset.
+    fetch: Vec<([u8; 4], u32, u16)>,
+    tables: Vec<(WordPath, Vec<u32>)>,
+    assume_2d_images: bool,
+}
+
+impl Key {
+    /// The first compile, which finds where the program's image descriptors are.
+    pub fn new(
+        (vertex, code): (bool, &Shared<u8>),
+        (input_enable, preserves_special_floats): (u32, bool),
+        user_data: &[u32],
+        fetch: Option<&FetchShader>,
+    ) -> Self {
+        let attributes = fetch.map_or(&[][..], |fetch| &fetch.attributes);
+        let fields = |attribute: &FetchAttribute| {
+            let FetchAttribute {
+                register,
+                components,
+                table_register,
+                table_dword,
+                index_register,
+                offset,
+            } = *attribute;
+            let bytes = [register, components, table_register, index_register];
+            (bytes, table_dword, offset)
+        };
+        Self {
+            vertex,
+            code: code.clone(),
+            input_enable,
+            preserves_special_floats,
+            user_data: user_data.iter().map(|word| word & SHAPE_BITS).collect(),
+            fetch: attributes.iter().map(fields).collect(),
+            tables: Vec::new(),
+            assume_2d_images: true,
+        }
+    }
+
+    /// The second compile, which is given the image descriptors behind pointers.
+    pub fn with_tables(mut self, mut tables: Vec<(WordPath, Vec<u32>)>) -> Self {
+        for (_, words) in &mut tables {
+            words.iter_mut().for_each(|word| *word &= SHAPE_BITS);
+        }
+        self.tables = tables;
+        self.assume_2d_images = false;
+        self
+    }
+
+    /// What is compiled: nothing that isn't in the key.
+    pub fn binary(&self) -> ShaderBinary {
+        let mut registers = ShaderRegisters::graphics(self.user_data.clone(), self.input_enable);
+        registers.preserves_special_floats = Some(self.preserves_special_floats);
+        registers.assume_2d_images = self.assume_2d_images;
+        registers.tables = self.tables.clone();
+        let attribute = |(bytes, table_dword, offset): &([u8; 4], u32, u16)| {
+            let [register, components, table_register, index_register] = *bytes;
+            FetchAttribute {
+                register,
+                components,
+                table_register,
+                table_dword: *table_dword,
+                index_register,
+                offset: *offset,
+            }
+        };
+        registers.fetch = self.fetch.iter().map(attribute).collect();
+        ShaderBinary {
+            generation: Generation::Gfx7,
+            stage: match self.vertex {
+                true => ShaderStage::Vertex,
+                false => ShaderStage::Pixel,
+            },
+            code: self.code.to_vec(),
+            registers,
+        }
+    }
+}

@@ -21,6 +21,9 @@ impl Emitter<'_> {
             Input::ThreadId(_) if self.thread_id.is_none() => {
                 self.thread_id = Some(self.built_in(class, word3, BuiltIn::LocalInvocationId));
             }
+            Input::GroupId(_) if self.group_id.is_none() => {
+                self.group_id = Some(self.built_in(class, word3, BuiltIn::WorkgroupId));
+            }
             Input::VertexId if self.vertex_index.is_none() => {
                 self.vertex_index = Some(self.built_in(class, int, BuiltIn::VertexIndex));
             }
@@ -87,8 +90,12 @@ impl Emitter<'_> {
     /// Emits value `index`, an entry register.
     pub(super) fn input(&mut self, index: usize, input: Input) -> Result<(), Error> {
         let word = match input {
-            Input::ThreadId(component) => {
-                let variable = self.thread_id.ok_or_else(|| Self::missing("thread id"))?;
+            Input::ThreadId(component) | Input::GroupId(component) => {
+                let variable = match input {
+                    Input::GroupId(_) => self.group_id,
+                    _ => self.thread_id,
+                };
+                let variable = variable.ok_or_else(|| Self::missing("thread or group id"))?;
                 let vector = self
                     .builder
                     .load(self.types.word3, None, variable, None, [])

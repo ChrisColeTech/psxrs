@@ -1,0 +1,71 @@
+//! How the hardware starts a compute program's threads.
+
+use super::{Error, Generation};
+use crate::constants::{
+    COMPUTE_ENTRY_BITS, COMPUTE_GROUP_ID_SHIFT, COMPUTE_THREAD_IDS_MASK, COMPUTE_THREAD_IDS_SHIFT,
+    FIELD_COMPUTE_RESOURCES, FIELD_GROUP_SIZE, GROUP_INVOCATIONS_LIMIT, GROUP_SIZE_LIMIT,
+};
+
+/// The registers a compute program starts with, from `COMPUTE_PGM_RSRC2`, and how its
+/// dispatch counts.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DispatchEntry {
+    /// Which of the group's x, y and z numbers are loaded. They are in the SGPRs after the
+    /// user data, with no gap for one that isn't loaded.
+    pub group_ids: [bool; 3],
+    /// How many of the thread's x, y and z numbers inside its group are in v0 to v2.
+    pub thread_ids: u8,
+    /// Whether the dispatch's size is in threads (`USE_THREAD_DIMENSIONS`) and may end inside
+    /// a group. The threads past its end don't run: the module compares each thread's number
+    /// in the whole dispatch with three words the dispatch supplies
+    /// (`ResourcePlan::thread_limits`).
+    pub ends_inside_group: bool,
+}
+
+impl DispatchEntry {
+    /// The entry state of a dispatch that ends with a whole group. Only the user-data count,
+    /// the group numbers and the thread numbers have a rule; any other bit is refused.
+    pub fn of(generation: Generation, resources: u32) -> Result<Self, Error> {
+        let refuse = |reason: &str| {
+            let text = format!("0x{resources:08x}: {reason}");
+            Err(Error::decode(generation, 0, FIELD_COMPUTE_RESOURCES, text))
+        };
+        if resources & !COMPUTE_ENTRY_BITS != 0 {
+            return refuse("scratch, traps, the group size word, exceptions and LDS have no rule");
+        }
+        let last = resources >> COMPUTE_THREAD_IDS_SHIFT & COMPUTE_THREAD_IDS_MASK;
+        if last == COMPUTE_THREAD_IDS_MASK {
+            return refuse("thread number count 3 is reserved");
+        }
+        Ok(Self {
+            group_ids: [0, 1, 2].map(|axis| resources >> (COMPUTE_GROUP_ID_SHIFT + axis) & 1 != 0),
+            thread_ids: last as u8 + 1,
+            ends_inside_group: false,
+        })
+    }
+}
+
+/// Checks a group against the limits every Vulkan device has. A dispatch is never split to
+/// fit, because that isn't the same for a program whose threads share anything.
+pub(crate) fn check_group(generation: Generation, size: [u32; 3]) -> Result<(), Error> {
+    let refuse = |reason: String| {
+        let [x, y, z] = size;
+        let text = format!("{x} x {y} x {z}: {reason}");
+        Err(Error::decode(generation, 0, FIELD_GROUP_SIZE, text))
+    };
+    for (count, limit) in size.into_iter().zip(GROUP_SIZE_LIMIT) {
+        if count == 0 || count > limit {
+            return refuse(format!(
+                "{count} threads on an axis that takes 1 to {limit}"
+            ));
+        }
+    }
+    let threads: u32 = size.into_iter().product();
+    if threads > GROUP_INVOCATIONS_LIMIT {
+        return refuse(format!(
+            "{threads} threads, {} over the {GROUP_INVOCATIONS_LIMIT} every device takes",
+            threads - GROUP_INVOCATIONS_LIMIT
+        ));
+    }
+    Ok(())
+}

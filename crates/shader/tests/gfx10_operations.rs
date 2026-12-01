@@ -51,6 +51,18 @@ fn every_operation_agrees_with_the_interpreter() {
     }
 }
 
+/// The flag that `v_rcp_iflag_f32` can raise isn't read here. Its module is `v_rcp_f32`'s, so
+/// what the device gives for that one holds for both.
+#[test]
+fn a_reciprocal_that_can_raise_a_flag_is_the_plain_one() {
+    let [flagged, plain] = [0x7e06_5700, 0x7e06_5500].map(|word| {
+        let words = [&PREPARE[..], &[word], &EXPORT].concat();
+        Program::new(pixel(&words, 3, RED_32))
+    });
+    assert_eq!(flagged.compiled.spirv, plain.compiled.spirv);
+    assert!(check("v_rcp_iflag_f32", &flagged) > 1);
+}
+
 #[test]
 fn every_colour_format_exports_what_its_registers_hold() {
     // A 16-bit format takes v0 and v1 as they are: exp mrt0, v0, v0, v1, v1 done compr vm.

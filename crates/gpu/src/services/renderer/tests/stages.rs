@@ -4,7 +4,7 @@
 
 use os::{GuestAccess, RegistryError};
 
-use super::load;
+use super::{Modules, load};
 use crate::constants::registers::{PIXEL_PROGRAM, VERTEX_PROGRAM};
 use crate::model::Registers;
 
@@ -60,8 +60,9 @@ fn both_modules_keep_special_floats_only_on_a_device_that_can() {
     }
     let memory = Memory(memory);
     for preserves in [true, false] {
-        for stage in load(&registers, preserves, &memory).expect("two modules") {
-            let mut modes = stage.spirv.windows(4);
+        let mut modules = Modules::new(preserves);
+        for (_, spirv) in load(&registers, &mut modules, &memory).expect("two modules") {
+            let mut modes = spirv.windows(4);
             let asks = modes.any(|it| it[0] == 4 << 16 | 16 && it[2..] == [4461, 32]);
             assert_eq!(asks, preserves);
         }

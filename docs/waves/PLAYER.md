@@ -129,3 +129,83 @@ buttons, so the new tests cannot pass on it (not run: their functions do not exi
 released 0.1 s later. `press L0.5/-0.5` was still held 0.3 s after its client had gone, until its
 release. `press Cross+L2:2` changed nothing. `status` said `pads none`, and every change came
 from the pipe. **No title has read these values.**
+
+## 3. Missing functions
+
+**The import diff** (`psxrs-build bringup`, at main 9d79963, before the batches; 705 functions
+registered). It only reads the titles. The listing (name, size, time) of all 36,589 files in
+`P:\Games\PS4\DUMPS` and in Tetris's folder on `E:` was the same before and after.
+
+| Title | Source | Covered | Missing | Of those, GnmDriver or AGC |
+|---|---|---|---|---|
+| Neptunia | folder | 313 | 258 | 96 |
+| Estival Versus | folder | 354 | 216 | 40 |
+| Burst Re:Newal | folder | 381 | 177 | 80 |
+| Peach Beach Splash | folder | 374 | 144 | 77 |
+| Gravity Rush 2 | patch over base (the base's counts are the same) | 361 | 406 | 65 |
+| Bullet Girls Phantasia | update (the base's counts are the same) | 313 | 304 | 96 |
+| Gal Gun Double Peace | update (the base's counts are the same) | 273 | 205 | 47 |
+| Tetris Forever (PS5) | folder | 247 | 228 | 210 |
+| Samurai Maiden | both packages | not read | not read | - |
+
+929 different functions are missing. Samurai Maiden's packages are refused at `0x10000`, field
+`dirent` (W-PKG is looking into the reader). Burst's and Peach Beach's updates need an application
+package beside them.
+
+**Order.** Only G14's ids 3 to 5 are recorded as asked for by a title (Estival). Burst's next
+stop is libSceDepth, which is left out. No order is known for the rest of any title, and no run
+is recorded for Bullet Girls or Gal Gun, so the rest goes by the number of titles.
+
+### Batch 1: G14's `sceSystemServiceParamGetInt` (no import fewer: it was already registered)
+
+- **2, 3, 4 and 5 are answered** (`startup_system_service/parameters.rs`): day, month, year; 24
+  hours; the zone's minutes east of UTC without summer time; and whether it is summer time now.
+  rps5e, AnyPS5-ps4 and PS4Recomp agree on the units and on the summer time rule, and titles add
+  them up as UTC + zone + 60 minutes. The sum is the offset that Rtc's local clock uses. While a
+  host zone's summer time is not one hour, 4 and 5 stop by name, because the references differ.
+- **7 (parental level) is still refused:** the PS4 references answer 0, and rps5e (a PS5's)
+  refuses it.
+- **The two user names were not changed.** `PS4User` is not a user's name: it is what
+  `sceSystemServiceParamGetString` gives for ids it does not know, from PS4Recomp (X5's recorded
+  decision). rps5e and AnyPS5-ps4 refuse those ids (the former measured a PS5).
+- **Tests:** three beside the code, with zones that are given to them (New York, Berlin, India,
+  UTC and Lord Howe), and one through the registry. The last one fails on the old code.
+
+### Batch 2: Rtc's texts, and what else Neptunia needs (4 functions)
+
+The order in which titles would reach these is not known. Neptunia, Bullet Girls and Gravity
+Rush 2 import `sceRtcParseDateTime` only from their NP toolkit, and Estival from its eboot.
+
+- **`sceRtcParseDateTime`** (`startup_rtc/date_text.rs`, `date_text/`, `text_calls.rs`): the
+  standard RFC 3339, RFC 2822 and asctime texts as a UTC tick. **The zone is subtracted.**
+  shadPS4Plus adds it. Against that: rps5e, AnyPS5, AnyPS5-ps4 and PS4Recomp subtract it;
+  pspautotests' expected results
+  ([convert.expected](https://github.com/hrydgard/pspautotests/blob/master/tests/rtc/convert.expected))
+  have `07:12:15.00+01:00` as `06:12:15`; a PS5 (13.60) subtracts it from an RFC 3339 text
+  (AnyPS5's notes); and both RFCs define it so. **The RFC 2822 offset has no console result of
+  its own.** It is settled by the RFC and by those four, and shadPS4Plus's sign is wrong in its
+  RFC 3339 code in the same way. The same results settle the refusals (no zone, a space for the
+  `T`, no weekday, extra spaces) and the whole weekday. A shadPS4 fork also made this change,
+  without console evidence ([kaaburgh/shadPS4 #24](https://github.com/kaaburgh/shadPS4/pull/24)).
+  Looser forms stop by name (the list is in the module), because the references differ on them.
+- **`sceRtcGetDayOfWeek`:** the four references that were read agree, for years 1 to 9999.
+  Later ones depend on the title's SDK version, and stop by name.
+- **`sceRtcFormatRFC2822`:** the four agree, and so does the one format in pspautotests. Zones
+  that they write in other ways or refuse, and years outside 1000 to 9999, stop by name.
+- **Skipped in Rtc, because the references differ:** `sceRtcTickAddMonths` and `...AddYears`
+  (shadPS4Plus starts from the destination's tick, and 29 February and results out of range
+  differ); `sceRtcConvertUtcToLocalTime`, `...LocalTimeToUtc` and `sceRtcFormatRFC2822LocalTime`
+  (shadPS4Plus applies the zone's summer rule at all times, and rps5e and AnyPS5-ps4 take the
+  offset at that moment).
+- **`sceNpUnregisterStateCallbackForToolkit`** (`startup_np_account/toolkit.rs`): AnyPS5 and
+  PS4Recomp agree (0, or `0x80550009` when nothing is registered). A callback now stays
+  registered after it has been told once. Before, the module only kept it until then.
+- **Left failing by name:** the in-game message calls (only PS4Recomp has code for them, and its
+  `Terminate` and `Prepare` answer 0 and do nothing); `scePthreadAttrGetstack` (a running
+  thread's stack address is not kept); `sceKernelChmod` and `sceKernelUtimes` (our mounts keep
+  no modes, and no times that can be set); `sceKernelMlock` (not studied).
+- **Tests:** `rtc_date_text_queries.rs` (5: each settled form, with pspautotests' texts among
+  them; the refusals and pointers; 24 forms that stop by name and write nothing; the formatted
+  text, parsed back; the day of the week), and one more in `np_toolkit_queries.rs`. Before, the
+  four calls stopped as "no sourced implementation" (not run on the old code).
+- **Outside this wave's files:** `ps5_rtc.rs`'s `guest_text` is now `pub(crate)`.

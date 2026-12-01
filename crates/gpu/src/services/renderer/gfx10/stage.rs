@@ -62,7 +62,7 @@ pub(super) fn vertex(
     let sources = guest.with(&binary.registers.user_sgprs);
     let stage = StageRequest {
         bound: resources::bound(&program, sources, Some((&loads, indices)))?,
-        spirv: spirv::relink(&program.spirv, 0, &Some)?,
+        spirv: spirv::relink(&program.spirv, 0, &Some)?.into(),
     };
     let planned = program.resources.fetched.iter();
     let fetched = planned.filter_map(|planned| {
@@ -116,7 +116,7 @@ pub(super) fn pixel(
     };
     let sources = guest.with(&binary.registers.user_sgprs);
     Ok(Some(StageRequest {
-        spirv: spirv::relink(&program.spirv, 1, &route)?,
+        spirv: spirv::relink(&program.spirv, 1, &route)?.into(),
         bound: resources::bound(&program, sources, None)?,
     }))
 }

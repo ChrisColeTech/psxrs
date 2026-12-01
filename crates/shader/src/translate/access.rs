@@ -59,6 +59,11 @@ impl Translator<'_> {
         operand: Operand,
     ) -> Result<ValueId, Error> {
         let id = self.fetch(instruction, operand)?;
+        // As a source, SCC is the word 0 or 1 on both consoles.
+        if operand == Operand::Scc {
+            let (one, zero) = (self.constant(1)?, self.constant(0)?);
+            return self.select(id, one, zero);
+        }
         if self.program.value(id)?.ty == ValueType::Bool {
             let reason = format!("reads {operand:?} as an integer, but it holds a lane mask");
             return Err(self.error(instruction, FIELD_REGISTER, reason));
