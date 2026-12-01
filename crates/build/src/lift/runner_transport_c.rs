@@ -28,12 +28,13 @@ static int spawn_guest(uint64_t entry,uint64_t arg,uint64_t stack,int detached,u
 static int join_guest(uint64_t id,uint64_t*result){if(id>=LX_THREADS||id==current_thread_id())return 1;EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];
  HANDLE h=t->handle;if(!h||t->detached){LeaveCriticalSection(&thread_lock);return 1;}LeaveCriticalSection(&thread_lock);if(WaitForSingleObject(h,INFINITE)!=WAIT_OBJECT_0)return 1;
  EnterCriticalSection(&thread_lock);*result=t->result;CloseHandle(t->handle);memset(t,0,sizeof(*t));LeaveCriticalSection(&thread_lock);return 0;}
-static volatile LONG64 map_next=0x220000000ll;
-/* A mapping without an address gets the next free range of the map area (0x220000000 up to the
-   stacks), aligned; a mapping at an address moves the free pointer past it. 0 when full. */
+static volatile LONG64 map_next=(LONG64)LX_MAP;
+/* A mapping without an address gets the next free range of the map area (LX_MAP up to the end
+   of the guest window), aligned; a mapping at an address moves the free pointer past it. 0 when
+   full. */
 static uint64_t map_place(uint64_t hint,uint64_t size,uint64_t align){if(align<0x4000||(align&(align-1)))align=0x4000;
  size=(size+0x3fffull)&~0x3fffull;for(;;){uint64_t next=(uint64_t)map_next,base=hint?hint:(next+align-1)&~(align-1),end=base+size;
-  if(end<base||(!hint&&end>LX_STACK))return 0;uint64_t want=end>next&&base<LX_STACK?end:next;
+  if(end<base||end>LX_GUEST_SIZE)return 0;uint64_t want=end>next&&base>=LX_MAP?end:next;
   if(want==next||InterlockedCompareExchange64(&map_next,(LONG64)want,(LONG64)next)==(LONG64)next)return base;}}
 static unsigned __stdcall service_request(void*value){char*line=value,*cursor=line;unsigned long long request,thread,a,b,c,d=0;char op[16];
  if(sscanf(cursor,"REQ %llx %llx %15s",&request,&thread,op)!=3){free(line);return 1;}cursor=strchr(cursor,' ');cursor=strchr(cursor+1,' ');cursor=strchr(cursor+1,' ')+1;

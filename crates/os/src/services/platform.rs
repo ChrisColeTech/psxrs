@@ -1,5 +1,10 @@
 #[cfg(windows)]
 mod audio;
+#[cfg(windows)]
+mod random;
+
+#[cfg(windows)]
+pub(crate) use random::fill as fill_random;
 
 use std::sync::Arc;
 

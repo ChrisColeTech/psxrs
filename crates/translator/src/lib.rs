@@ -1,6 +1,7 @@
 //! Strict x86-64 decoder and generated-C integer lifter.
 
 mod c_convert;
+mod c_crypto;
 mod c_fma_fast;
 mod c_fp_fast;
 mod c_header;
@@ -26,6 +27,8 @@ mod lower;
 mod lower_alu;
 mod lower_atomic;
 mod lower_bmi;
+mod lower_bmi2;
+mod lower_cache;
 mod lower_extra;
 mod lower_misc;
 mod lower_string;
@@ -34,6 +37,7 @@ mod resume;
 mod simd;
 mod simd_convert;
 mod simd_core;
+mod simd_crypto;
 mod simd_integer;
 mod simd_integer_ext;
 mod simd_lane;

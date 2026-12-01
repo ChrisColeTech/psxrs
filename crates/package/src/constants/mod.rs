@@ -3,6 +3,7 @@ pub mod fih;
 pub mod kraken;
 pub mod limits;
 pub mod magic;
+pub mod memory;
 pub mod naps;
 pub mod pfs;
 pub mod pkg;

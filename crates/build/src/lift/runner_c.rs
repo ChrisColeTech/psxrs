@@ -7,12 +7,13 @@ pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #include <string.h>
 #define LX_SENTINEL 0x7ffeffffffffffffull
 #define LX_KEY_NEXT 0xffffffffu
-#define LX_GUEST_SIZE 0x400000000ull
+#define LX_GUEST_SIZE 0x4000000000ull
 #define LX_TLS 0x200000000ull
-#define LX_DATA 0x210000000ull
+#define LX_DATA 0x1f0000000ull
 #define LX_STACK 0x300000000ull
+#define LX_MAP 0x800000000ull
 #define LX_PENDING 256
-#define LX_THREADS 64
+#define LX_THREADS 256
 #define LX_TLS_STRIDE 0x1000000ull
 #define LX_STACK_STRIDE 0x4000000ull
 typedef struct{uint64_t slot,target;const char*nid;}Import;

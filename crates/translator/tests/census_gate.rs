@@ -31,28 +31,13 @@ fn owned_executable_census_gate() {
     assert_eq!(gta_folder.invalid, 0);
     assert!(senran.unsupported_names.is_empty());
     assert!(infamous.unsupported_names.is_empty());
-    assert_eq!(gta_folder.unsupported_names, expected_gta_unsupported());
-}
-
-fn expected_gta_unsupported() -> BTreeMap<String, u64> {
-    [
-        ("unsupported_aesdec", 182),
-        ("unsupported_aesdeclast", 14),
-        ("unsupported_aesenc", 559),
-        ("unsupported_aesenclast", 43),
-        ("unsupported_aeskeygenassist", 31),
-        ("unsupported_pclmulqdq", 171),
-        ("unsupported_sha256msg1", 48),
-        ("unsupported_sha256msg2", 48),
-        ("unsupported_sha256rnds2", 128),
-        ("unsupported_vaesenc", 962),
-        ("unsupported_vaesenclast", 74),
-        ("unsupported_vaesimc", 13),
-        ("unsupported_vpclmulqdq", 435),
-    ]
-    .into_iter()
-    .map(|(name, count)| (name.to_owned(), count))
-    .collect()
+    // The crypto extensions (2,708 sites: AES-NI 829, VAES 1,049, SHA-NI 224, PCLMULQDQ 171,
+    // VPCLMULQDQ 435) were the named gaps until W-BRINGUP5 lowered them (`simd_crypto.rs`).
+    assert!(
+        gta_folder.unsupported_names.is_empty(),
+        "{:?}",
+        gta_folder.unsupported_names
+    );
 }
 
 #[derive(Debug, Default, Eq, PartialEq)]

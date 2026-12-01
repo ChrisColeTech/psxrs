@@ -17,10 +17,13 @@ pub fn discover(
 ) -> Result<Vec<LiftFunction>, Error> {
     let demand = demand_roots(image, data, initial, strong)?;
     let every_root: BTreeSet<u64> = strong.union(&demand).copied().collect();
+    let extents = bounds::Extents::new(image);
     let mut functions = Vec::new();
     for &root in &demand {
         let analysis = cfg::analyze_function(image, data, root)?;
-        let end = bounds::demand_end(image, root, strong).min(next_root(&every_root, root));
+        let end = extents
+            .demand_end(image, root, strong)
+            .min(next_root(&every_root, root));
         let instructions = instructions(image, data, root, end, &analysis.code_extents)?;
         if instructions.is_empty() {
             continue;

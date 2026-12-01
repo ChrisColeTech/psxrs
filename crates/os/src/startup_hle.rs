@@ -36,6 +36,7 @@ pub fn register_kernel(
     crate::startup_event_flags::register(registry, Arc::clone(&sync))?;
     crate::startup_semaphores::register(registry, Arc::clone(&sync))?;
     let queues = crate::startup_event_queues::register(registry, Arc::clone(&sync))?;
+    crate::ps5_hle::register(registry, Arc::clone(&sync))?;
     crate::startup_condattr::register(registry)?;
     crate::startup_signals::register(registry)?;
     crate::startup_process::register(registry)?;
