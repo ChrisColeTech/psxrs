@@ -5,12 +5,14 @@ pub mod pipeline_state;
 mod registers;
 pub mod stencil_state;
 mod surface;
+pub mod texture_format;
+pub mod tiling;
 
 use std::time::Duration;
 
 pub use draw::{Draw, Indices};
 pub use registers::Registers;
-pub use surface::{DisplayFormat, SurfaceShape, fit, single_texel};
+pub use surface::{DisplayFormat, SurfaceShape, fit};
 
 #[derive(Debug)]
 pub enum Error {

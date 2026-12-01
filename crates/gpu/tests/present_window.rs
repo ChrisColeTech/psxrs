@@ -1,12 +1,13 @@
 #![allow(clippy::expect_used)]
 
-//! Opt-in (`PSXRS_VULKAN=1`): presents a known linear surface through `gpu::Host` on physical
-//! device 1. With `PSXRS_FRONT_WINDOW=<hex handle>` (a `psxrs-build show` window) the frames
+//! Opt-in (`PSXRS_VULKAN=1`): presents a known surface, linear and then tiled, through
+//! `gpu::Host` on physical device 1. With `PSXRS_FRONT_WINDOW=<hex handle>` (a `psxrs-build show` window) the frames
 //! appear inside that window for `PSXRS_PRESENT_SECONDS`, to be captured from outside; with
 //! `PSXRS_X6_FRAME_DUMP=<folder>` the first flip is also written as a PNG and checked here.
 
 use std::time::{Duration, Instant};
 
+use gpu::model::tiling::{Surface as Surface2d, TileMode};
 use os::{GraphicsHost, GuestAccess, RegistryError, Surface};
 
 const BASE: u64 = 0x10_0000;
@@ -50,8 +51,35 @@ fn surface_bytes() -> Vec<u8> {
     bytes
 }
 
+/// The same texels in the 2D display mode (10): rows of 384 texels, 192 of them.
+fn tiled_bytes() -> Vec<u8> {
+    let surface = Surface2d {
+        mode: TileMode::from_index(10).expect("mode"),
+        element_bytes: 4,
+        block: 1,
+        width: WIDTH,
+        height: HEIGHT,
+        pitch: PITCH,
+        depth: 1,
+        layers: 1,
+        levels: 1,
+        padded: false,
+    };
+    let layout = surface.layout().expect("layout");
+    assert_eq!(layout.bytes, 384 * 192 * 4, "whole macro tiles");
+    let (linear, mut tiled) = (surface_bytes(), vec![0x55; layout.bytes as usize]);
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let offset = surface.element_offset(&layout.levels[0], [x, y, 0], 0);
+            let (from, to) = (((y * PITCH + x) * 4) as usize, offset as usize);
+            tiled[to..to + 4].copy_from_slice(&linear[from..from + 4]);
+        }
+    }
+    tiled
+}
+
 #[test]
-fn a_linear_surface_is_presented() {
+fn surfaces_are_presented_linear_and_tiled() {
     if std::env::var_os("PSXRS_VULKAN").is_none() {
         return;
     }
@@ -93,18 +121,16 @@ fn a_linear_surface_is_presented() {
         tiled: true,
         ..surface
     };
-    // A tiled surface's memory covers whole macro tiles: 192 rows for these 180.
-    let texels = PITCH as usize * 192;
-    let mut picture = surface_bytes();
-    picture.resize(texels * 4, 0);
-    let refusal = host
-        .present(Some(&tiled), &Memory(picture))
-        .expect_err("a tiled picture");
-    let reason = "detiling display memory is not implemented";
-    assert!(refusal.to_string().contains(reason), "{refusal}");
-    let black = Memory([0, 0, 0, 255].repeat(texels));
-    host.present(Some(&tiled), &black)
-        .expect("one value throughout needs no detiler");
+    // The same picture tiled: what nothing was rendered into is shown detiled.
+    host.present(Some(&tiled), &Memory(tiled_bytes()))
+        .expect("a tiled picture");
+    let (width, height, bgra) = host.last_frame().expect("a frame");
+    assert_eq!((width, height), (WIDTH, HEIGHT));
+    let linear = surface_bytes();
+    for (y, row) in bgra.chunks(WIDTH as usize * 4).enumerate() {
+        let start = y * PITCH as usize * 4;
+        assert_eq!(row, &linear[start..start + row.len()], "row {y}");
+    }
     if let Some(folder) = frame_dump {
         let file = std::fs::File::open(folder.join("flip-0000.png")).expect("dump");
         let mut reader = png::Decoder::new(std::io::BufReader::new(file))
