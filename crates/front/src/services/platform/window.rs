@@ -9,10 +9,10 @@ use windows_sys::Win32::UI::HiDpi::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DestroyIcon, ICON_BIG, ICON_SMALL,
     IDC_ARROW, KillTimer, LoadCursorW, RegisterClassW, SW_SHOW, SendMessageW, SetTimer, ShowWindow,
-    WM_SETICON, WNDCLASSW, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
+    WM_SETICON, WNDCLASSW, WS_CLIPCHILDREN,
 };
 
-use super::{icon, message_loop};
+use super::{icon, message_loop, test_window};
 use crate::constants::window;
 use crate::model::FrontHost;
 use crate::services::icon::Image;
@@ -66,13 +66,15 @@ pub fn run(
             right: state.config.width as i32,
             bottom: state.config.height as i32,
         };
-        AdjustWindowRectEx(&mut rect, WS_OVERLAPPEDWINDOW, 0, 0);
+        let test = state.session.test.is_some();
+        let (extended, style) = test_window::styles(test);
+        AdjustWindowRectEx(&mut rect, style, 0, extended);
         let hwnd = CreateWindowExW(
-            0,
+            extended,
             class.as_ptr(),
             title.as_ptr(),
             // a run may place its video window inside this one; painting leaves it alone
-            WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+            style | WS_CLIPCHILDREN,
             i32::MIN,
             i32::MIN,
             rect.right - rect.left,
@@ -88,7 +90,12 @@ pub fn run(
         let window_icon = icon::create(image)?;
         SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, window_icon as isize);
         SendMessageW(hwnd, WM_SETICON, ICON_SMALL as usize, window_icon as isize);
-        ShowWindow(hwnd, SW_SHOW);
+        match test {
+            true => test_window::show(hwnd),
+            false => {
+                ShowWindow(hwnd, SW_SHOW);
+            }
+        }
         UpdateWindow(hwnd);
         SetTimer(hwnd, 1, 16, None);
         state.host.window_ready(hwnd as isize);

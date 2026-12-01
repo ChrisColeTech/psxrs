@@ -28,6 +28,25 @@ fn a_silent_run_says_so_first_and_a_normal_one_does_not() {
     assert!(!text.contains("audio is silent"), "{text}");
 }
 
+/// Without a folder, or with one that is not a full path, nothing starts and nothing is made.
+#[test]
+fn a_test_run_needs_a_folder_of_its_own() {
+    for verb in ["lift-run", "play"] {
+        let (code, text) = run(&[verb, "--test-run", ""]);
+        assert_eq!(code, Some(2), "{verb}");
+        assert!(
+            text.contains("--test-run needs a folder of its own"),
+            "{text}"
+        );
+        let (code, text) = run(&[verb, "--sound"]);
+        assert_eq!(code, Some(2), "{verb}");
+        assert!(text.contains("--sound is for a test run"), "{text}");
+        let (code, _) = run(&[verb, "--test-run", "relative-run"]);
+        assert_eq!(code, Some(1), "{verb}");
+        assert!(!std::path::Path::new("relative-run").exists());
+    }
+}
+
 #[test]
 fn a_misspelt_switch_runs_nothing() {
     for verb in ["lift-run", "play"] {

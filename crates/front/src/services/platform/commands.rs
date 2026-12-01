@@ -7,7 +7,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow, SetForegroundWi
 use crate::constants::control;
 use crate::model::control::Command;
 
-use super::{message_loop::State, title};
+use super::screenshot::capture;
+use super::{message_loop::State, test_window, title};
 
 pub fn tick(hwnd: HWND, state: &mut State<'_>) {
     while let Ok(event) = state.session.input.try_recv() {
@@ -65,7 +66,13 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
 
 fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
     match command {
-        Command::Status => state.session.status.text(&state.session.monitor.devices()),
+        Command::Status => {
+            let test = test_window::status(hwnd, state);
+            state.session.status.text(&state.session.monitor.devices()) + &test
+        }
+        Command::Focus if state.session.test.is_some() => {
+            crate::constants::test_run::FOCUS_REFUSED.to_string()
+        }
         Command::Focus => {
             // SAFETY: hwnd is the live shell window and this merely requests foreground activation.
             let focused = unsafe { SetForegroundWindow(hwnd) } != 0;
@@ -142,36 +149,6 @@ fn button(state: &mut State<'_>, device: &str, button: input::Button, pressed: b
         "input: {device} {button} {}",
         if pressed { "pressed" } else { "released" }
     ));
-}
-
-fn capture(hwnd: HWND, state: &mut State<'_>, path: std::path::PathBuf) -> String {
-    let path = if path.is_absolute() {
-        path
-    } else {
-        state.session.run_dir.join(path)
-    };
-    // A run that shows video hands over the frame it last presented: the window's swapchain is
-    // not something PrintWindow can read while the desktop is not being composed.
-    let frame = match state.host.video_frame() {
-        Some(video) => Ok(crate::services::capture::Frame {
-            width: video.width,
-            height: video.height,
-            bgra: video.bgra,
-        }),
-        None => super::capture::grab(hwnd),
-    };
-    let result = frame.and_then(|frame| crate::services::capture::write_png(&path, &frame));
-    match result {
-        Ok(()) => {
-            state.session.status.captures.fetch_add(1, Ordering::AcqRel);
-            state
-                .session
-                .logger
-                .line(&format!("screenshot: {}", path.display()));
-            format!("{}\n", path.display())
-        }
-        Err(error) => format!("error: {error}\n"),
-    }
 }
 
 pub fn toggle_help(hwnd: HWND, state: &mut State<'_>) {
