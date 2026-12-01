@@ -92,6 +92,18 @@ fn every_kind_of_stop_keeps_its_old_ending() {
     }
 }
 
+/// A far target has a selector, which the lifted program cannot load: it stops at its address.
+#[test]
+fn an_indirect_far_jump_or_call_stops() {
+    // jmp far [rax]; call far [rax]
+    for bytes in [[0xff, 0x28], [0xff, 0x18]] {
+        let function = decode_function("far", &bytes, 0x7000, 0x7002).unwrap();
+        let text = &emit_chunks(&[function], &EmitOptions::default()).unwrap()[0].c;
+        assert!(text.contains("lx_unsupported(c,0x7000ull,4);return;"));
+        assert!(!text.contains("lx_load(c,(r0), 6)"));
+    }
+}
+
 /// The first bytes of the opcode maps: legacy with each prefix, and VEX.
 fn maps() -> Vec<Vec<u8>> {
     let mut maps = Vec::new();
