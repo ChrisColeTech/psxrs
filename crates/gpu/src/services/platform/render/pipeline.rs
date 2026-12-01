@@ -2,9 +2,11 @@
 
 use ash::vk;
 
-use super::pipeline_key::{Face, PipelineKey};
+use super::key_parts::{Face, Stream};
+use super::pipeline_key::PipelineKey;
 use crate::constants::ENTRY_POINT;
 use crate::model::Error;
+use crate::model::pipeline_state::Raster;
 use crate::services::platform::context::{Context, vk_error};
 
 fn compare(number: u32) -> vk::CompareOp {
@@ -38,34 +40,60 @@ pub(super) fn create(
         info.stage(*flag).module(*module).name(ENTRY_POINT)
     };
     let stages: Vec<_> = modules.iter().map(stage).collect();
-    let streams = key.streams.iter().enumerate();
-    let bindings: Vec<_> = streams
-        .clone()
-        .map(|(index, stream)| {
-            vk::VertexInputBindingDescription::default()
-                .binding(index as u32)
-                .stride(stream.stride)
-                .input_rate(if stream.per_instance {
-                    vk::VertexInputRate::INSTANCE
-                } else {
-                    vk::VertexInputRate::VERTEX
-                })
-        })
-        .collect();
-    let attributes: Vec<_> = streams
-        .map(|(index, stream)| {
-            vk::VertexInputAttributeDescription::default()
-                .location(stream.location)
-                .binding(index as u32)
-                .format(stream.format)
-                .offset(stream.offset)
-        })
-        .collect();
+    // **Every field is named, never `..`**: one that is added to the key doesn't compile
+    // until it's here, and one that is here and isn't used is a warning, which the gate
+    // refuses. A new one belongs in the state below.
+    let PipelineKey {
+        // Made into `modules` and `layout` (`layouts`).
+        vertex: _,
+        geometry: _,
+        pixel: _,
+        streams,
+        topology,
+        viewport,
+        raster,
+        blend_enabled,
+        write_mask,
+        blend_factors,
+        blend_functions,
+        depth_test,
+        stencil,
+        color,
+        depth,
+        has_stencil,
+    } = key;
+    let Raster {
+        cull_front,
+        cull_back,
+        front_clockwise,
+        clip_disabled,
+        depth_minus_one_to_one,
+        // Always 2, filled: both renderers refuse the others.
+        polygon_mode: _,
+    } = *raster;
+    let (mut bindings, mut attributes) = (Vec::new(), Vec::new());
+    for (binding, stream) in (0..).zip(streams) {
+        let Stream {
+            location,
+            format,
+            stride,
+            offset,
+            per_instance,
+        } = *stream;
+        let rate = match per_instance {
+            true => vk::VertexInputRate::INSTANCE,
+            false => vk::VertexInputRate::VERTEX,
+        };
+        let buffer = vk::VertexInputBindingDescription::default().binding(binding);
+        bindings.push(buffer.stride(stride).input_rate(rate));
+        let attribute = vk::VertexInputAttributeDescription::default().binding(binding);
+        attributes.push(attribute.location(location).format(format).offset(offset));
+    }
     let vertex_input = vk::PipelineVertexInputStateCreateInfo::default()
         .vertex_binding_descriptions(&bindings)
         .vertex_attribute_descriptions(&attributes);
-    let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(key.topology);
-    let [x, y, width, height, min_depth, max_depth] = key.viewport.map(f32::from_bits);
+    let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(*topology);
+    let [x, y, width, height, min_depth, max_depth] = viewport.map(f32::from_bits);
     let viewports = [vk::Viewport {
         x,
         y,
@@ -74,9 +102,8 @@ pub(super) fn create(
         min_depth,
         max_depth,
     }];
-    let state = &key.raster;
     let mut clip_range = vk::PipelineViewportDepthClipControlCreateInfoEXT::default()
-        .negative_one_to_one(state.depth_minus_one_to_one);
+        .negative_one_to_one(depth_minus_one_to_one);
     let viewport = vk::PipelineViewportStateCreateInfo::default()
         .viewports(&viewports)
         .scissor_count(1)
@@ -84,18 +111,18 @@ pub(super) fn create(
     // Depth is always clamped to the viewport's range; clipping at the near and far
     // planes is the title's choice.
     let mut clipping = vk::PipelineRasterizationDepthClipStateCreateInfoEXT::default()
-        .depth_clip_enable(!state.clip_disabled);
+        .depth_clip_enable(!clip_disabled);
     let mut cull = vk::CullModeFlags::NONE;
-    if state.cull_front {
+    if cull_front {
         cull |= vk::CullModeFlags::FRONT;
     }
-    if state.cull_back {
+    if cull_back {
         cull |= vk::CullModeFlags::BACK;
     }
     let raster = vk::PipelineRasterizationStateCreateInfo::default()
         .polygon_mode(vk::PolygonMode::FILL)
         .cull_mode(cull)
-        .front_face(match state.front_clockwise {
+        .front_face(match front_clockwise {
             true => vk::FrontFace::CLOCKWISE,
             false => vk::FrontFace::COUNTER_CLOCKWISE,
         })
@@ -104,39 +131,37 @@ pub(super) fn create(
         .push_next(&mut clipping);
     let multisample = vk::PipelineMultisampleStateCreateInfo::default()
         .rasterization_samples(vk::SampleCountFlags::TYPE_1);
-    let [color_source, color_target, alpha_source, alpha_target] = key.blend_factors;
+    let [color_source, color_target, alpha_source, alpha_target] = *blend_factors;
     let attachments = [vk::PipelineColorBlendAttachmentState::default()
-        .blend_enable(key.blend_enabled)
+        .blend_enable(*blend_enabled)
         .src_color_blend_factor(color_source)
         .dst_color_blend_factor(color_target)
-        .color_blend_op(key.blend_functions[0])
+        .color_blend_op(blend_functions[0])
         .src_alpha_blend_factor(alpha_source)
         .dst_alpha_blend_factor(alpha_target)
-        .alpha_blend_op(key.blend_functions[1])
-        .color_write_mask(vk::ColorComponentFlags::from_raw(key.write_mask))];
-    let formats = key.color.as_slice();
+        .alpha_blend_op(blend_functions[1])
+        .color_write_mask(vk::ColorComponentFlags::from_raw(*write_mask))];
+    let formats = color.as_slice();
     let blending =
         vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachments[..formats.len()]);
-    let (test, write, comparison) = key.depth_test;
-    let faces = key.stencil.as_ref();
-    let [front, back] = faces.map_or([vk::StencilOpState::default(); 2], |it| {
-        it.each_ref().map(face)
-    });
-    let depth = vk::PipelineDepthStencilStateCreateInfo::default()
+    let (test, write, comparison) = *depth_test;
+    let faces = stencil.as_ref().map(|faces| faces.each_ref().map(face));
+    let [front, back] = faces.unwrap_or_default();
+    let depth_state = vk::PipelineDepthStencilStateCreateInfo::default()
         .depth_test_enable(test)
         .depth_write_enable(write)
         .depth_compare_op(compare(comparison))
-        .stencil_test_enable(faces.is_some())
+        .stencil_test_enable(stencil.is_some())
         .front(front)
         .back(back);
     let changing = [vk::DynamicState::SCISSOR, vk::DynamicState::BLEND_CONSTANTS];
     let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&changing);
     let none = vk::Format::UNDEFINED;
-    let stencil = key.depth.filter(|_| key.has_stencil);
+    let stencil_format = depth.filter(|_| *has_stencil);
     let mut rendering = vk::PipelineRenderingCreateInfo::default()
         .color_attachment_formats(formats)
-        .depth_attachment_format(key.depth.unwrap_or(none))
-        .stencil_attachment_format(stencil.unwrap_or(none));
+        .depth_attachment_format(depth.unwrap_or(none))
+        .stencil_attachment_format(stencil_format.unwrap_or(none));
     let info = [vk::GraphicsPipelineCreateInfo::default()
         .stages(&stages)
         .vertex_input_state(&vertex_input)
@@ -145,7 +170,7 @@ pub(super) fn create(
         .rasterization_state(&raster)
         .multisample_state(&multisample)
         .color_blend_state(&blending)
-        .depth_stencil_state(&depth)
+        .depth_stencil_state(&depth_state)
         .dynamic_state(&dynamic)
         .layout(layout)
         .push_next(&mut rendering)];

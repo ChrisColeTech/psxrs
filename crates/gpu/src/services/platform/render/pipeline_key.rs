@@ -1,30 +1,17 @@
 //! Everything that a draw's pipeline and its layout are made from. **`Pipeline::create` is
 //! given this and no request**, so a pipeline can't have anything that its key leaves out.
 //! The draw sets its scissor and blend constants as it is recorded (`record`).
+//!
+//! To add state: give `DrawRequest` (or a type it holds) the field. Nothing compiles until
+//! `PipelineKey::new` or `key_parts` names it: put it in `PipelineKey`, as its exact bits. Then
+//! nothing compiles until `pipeline::create` names it, and the gate refuses it unused.
 
 use ash::vk;
 
+use super::key_parts::{Bindings, Face, Stream, depth_target, face, format, stage, stream};
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Viewport};
 use crate::services::kept::Shared;
-use crate::services::renderer::request::{
-    Bound, DrawRequest, StageRequest, TargetSpec, VertexStream,
-};
-
-/// A stage's set: each binding's number and type.
-pub(super) type Bindings = Vec<(u32, vk::DescriptorType)>;
-
-/// A vertex stream's layout, without its bytes.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(super) struct Stream {
-    pub location: u32,
-    pub format: vk::Format,
-    pub stride: u32,
-    pub offset: u32,
-    pub per_instance: bool,
-}
-
-/// A face's stencil operations, then its masks and reference.
-pub(super) type Face = ([vk::StencilOp; 3], vk::CompareOp, [u32; 3]);
+use crate::services::renderer::request::{DrawRequest, TargetSpec};
 
 #[derive(Clone, Eq, Hash, PartialEq)]
 pub(super) struct PipelineKey {
@@ -36,6 +23,7 @@ pub(super) struct PipelineKey {
     /// The viewport's six numbers, as their bits: x, y, width, height, least and greatest
     /// depth. Nothing limits them here.
     pub viewport: [u32; 6],
+    /// Whole, so a new field of it is in the key as soon as there is one.
     pub raster: Raster,
     pub blend_enabled: bool,
     pub write_mask: u32,
@@ -50,55 +38,9 @@ pub(super) struct PipelineKey {
     pub has_stencil: bool,
 }
 
-pub(super) fn kind(bound: &Bound) -> vk::DescriptorType {
-    match bound {
-        Bound::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
-        Bound::Words(_) => vk::DescriptorType::UNIFORM_BUFFER,
-        Bound::Texture(_) | Bound::Target(..) => vk::DescriptorType::SAMPLED_IMAGE,
-        Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
-    }
-}
-
-fn stage(stage: &StageRequest) -> (Shared<u32>, Bindings) {
-    let StageRequest { spirv, bound } = stage;
-    let bindings = bound.iter().map(|(number, bound)| (*number, kind(bound)));
-    (spirv.clone(), bindings.collect())
-}
-
-fn face(state: &vk::StencilOpState) -> Face {
-    let vk::StencilOpState {
-        fail_op,
-        pass_op,
-        depth_fail_op,
-        compare_op,
-        compare_mask,
-        write_mask,
-        reference,
-    } = *state;
-    let numbers = [compare_mask, write_mask, reference];
-    ([fail_op, pass_op, depth_fail_op], compare_op, numbers)
-}
-
-fn stream(stream: &VertexStream) -> Stream {
-    let VertexStream {
-        location,
-        format,
-        stride,
-        offset,
-        per_instance,
-        bytes: _,
-    } = *stream;
-    Stream {
-        location,
-        format,
-        stride,
-        offset,
-        per_instance,
-    }
-}
-
 impl PipelineKey {
-    /// Every field is named, so a new one can't be left out without a decision.
+    /// **Every field of the request is named here, never `..`.** One that isn't in the key is
+    /// named as left out, with the reason.
     pub fn new(request: &DrawRequest) -> Self {
         let DrawRequest {
             color,
@@ -146,7 +88,7 @@ impl PipelineKey {
             compare,
             stencil: _,
         } = *depth_test;
-        let depth = depth.map(|depth| depth.target);
+        let depth = depth.map(depth_target);
         Self {
             vertex: stage(vertex),
             geometry: geometry.clone().map(Shared::from),
@@ -161,8 +103,8 @@ impl PipelineKey {
             blend_functions: *blend_functions,
             depth_test: (test, write, compare),
             stencil: stencil.map(|(front, back)| [face(&front), face(&back)]),
-            color: color.map(|spec| spec.format),
-            depth: depth.map(|spec| spec.format),
+            color: color.map(format),
+            depth: depth.map(format),
             has_stencil: depth.as_ref().is_some_and(TargetSpec::has_stencil),
         }
     }

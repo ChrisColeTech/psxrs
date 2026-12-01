@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use ash::vk;
 
+use super::key_parts::kind;
 use super::objects::DrawObjects;
-use super::pipeline_key::kind;
 use super::textures::Textures;
 use super::{Held, Target};
 use crate::model::Error;

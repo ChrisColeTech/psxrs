@@ -3,6 +3,7 @@
 //! draw's descriptor sets, views and samplers are made for it and released after it.
 
 mod draw_memory;
+mod key_parts;
 mod layouts;
 mod objects;
 mod parts;

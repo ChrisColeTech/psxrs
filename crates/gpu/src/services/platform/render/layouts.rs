@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use super::pipeline_key::{Bindings, PipelineKey};
+use super::key_parts::Bindings;
+use super::pipeline_key::PipelineKey;
 use crate::constants::SPIRV_MAGIC;
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
