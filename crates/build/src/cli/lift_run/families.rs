@@ -16,7 +16,8 @@ pub struct Devices {
 /// window passes a pad nothing writes: the title then reads a pad that is not connected.
 pub fn register(registry: &mut Registry, pad: Arc<os::PadInput>) -> Result<(), RegistryError> {
     os::register_pad(registry, pad)?;
-    os::register_ngs2(registry)
+    os::register_ngs2(registry)?;
+    os::register_json2(registry)
 }
 
 /// Registers the system movie player over `vfs` (where a movie is read from when the title
