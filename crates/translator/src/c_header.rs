@@ -5,6 +5,17 @@ pub const HEADER: &str = r#"
 #define LX_FMA_FUNCTION
 #endif
 
+/* `LX_TAIL return f(c);` replaces this function with f: a jump, after its host stack is given
+   back. clang makes it one or reports an error, at any optimisation level. f must have this
+   function's signature, and nothing may still point to a local. The calls around MXCSR use their
+   locals' addresses only before the jump. WebAssembly has the jump only with -mtail-call; without
+   it the call is an ordinary one, and a long enough loop of jumps can overflow the host stack. */
+#if defined(__wasm__) && !defined(__wasm_tail_call__)
+#define LX_TAIL
+#else
+#define LX_TAIL __attribute__((musttail))
+#endif
+
 #if defined(_MSC_VER)
 #define LX_ALIGN32 __declspec(align(32))
 #else

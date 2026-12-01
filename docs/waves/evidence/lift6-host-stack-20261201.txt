@@ -1,0 +1,138 @@
+W-LIFT6, first slice: host stack use of jumps between lifted functions; and the Cpu alignment fix
+date: 2026-12-01
+host: Core Ultra 9 285K, Windows 10; llvm-mingw clang 23.1.5 -O2 -fno-vectorize -fno-slp-vectorize
+branch: wave-lift6. Base for every "old" number: 5c7d699, in a scratch copy with its own target
+folder. All processes at Below Normal; cargo -j 4; other agents were running.
+
+Commands
+  cargo test -p translator --test stack_growth
+  PSXRS_LIFT_PROBE=1 cargo test -p translator --test stack_growth -- --nocapture
+  PSXRS_LIFT_PROBE=1 cargo test -p cli --bin psxrs-build -- split_link --nocapture
+  PSXRS_LIFT_PROBE=1 cargo test -p cli --bin psxrs-build -- lift::runner --nocapture
+
+1. Every way control leaves for another lifted function without returning
+   Two emitters write them all: `jump` and `indirect_jump` in emit_flow.rs. No other lowering
+   dispatches (search of every lowering file for lx_dispatch). "Before" is what the compiler did
+   at the base; nothing required it.
+     direct or conditional jump, `loop`   jump            a call in functions that use MXCSR, a
+                                                          jump in the others tested
+     end that continues                   jump            the same
+     jump-table case that leaves          jump            the same
+     indirect jump; a switch's default    indirect_jump   the same
+     all of these in a resumable function                 the same
+     lx_dispatch to a function            runner.rs       a jump (all 38,719 in Tetris's table)
+     lx_dispatch to lx_dynamic_dispatch   runner.rs       a jump
+     lx_dynamic_dispatch, for an import stub, to lx_dispatch   runner_image_c.rs. Its machine code
+                                                          was not checked at the base
+     emit_table.rs's lx_dispatch          tests only      not checked
+     DLL boundary (split images)          an import thunk, itself a jump
+   Why they were calls: the MXCSR functions take the address of a local, and LLVM then does not
+   mark the last call as `tail` (W-LIFT5). `musttail` does not depend on that analysis: in C, a
+   function's locals end before a musttail call. Nothing points to the MXCSR slots by then, so
+   they did not have to be restructured, and the code for MXCSR is as it was.
+   Not transfers, and still calls: direct and indirect guest calls, run_at, main's first
+   dispatch, and lx_trace_dispatch (it returns before the jump). lx_host_import has another
+   signature, so musttail cannot be used for it. It returns and never dispatches, so it uses a
+   fixed amount. Guest callbacks run on a thread of their own. It is unchanged.
+
+2. Tests, new code
+   stack_growth: 9 kinds of transfer (direct, indirect, table, table's default, loop, runs on,
+   resumable, after a call, called directly) x 7 bodies (integer, addps, vaddps 256, vfmadd 256,
+   an FMA loop whose code saves an xmm register, stmxcsr/ldmxcsr, x87) = 63 cases. Each runs 10,
+   1,000 and 1,000,000 rounds, with guest MXCSR 0x1f80 and 0xffc0 (toward zero, FTZ, DAZ).
+     all 63 pass: the same stack at every round count and control. Bytes: 112 (49 cases), 256
+     ("called directly", 7), 272 to 384 ("after a call", 7). The bound is 2,048.
+   Each result is compared with the host CPU running the same bytes at the same addresses:
+   registers, all of ymm, MXCSR with its flags, the status flags, rip and memory. x87 state is
+   not compared. At each dispatch and after the run, the host's whole MXCSR must be 0x3fa0 (round
+   down, one old flag). Each case is a process limited to 30 s; the harness exits by itself when
+   it passes the bound, so a failure cannot overflow the stack. Compiles are limited to 120 s.
+   The saved xmm register is checked in the assembly, except in the resumable kind, where clang
+   saves none. In "called directly", all 7 callers hold an inlined copy of the lone `jmp`.
+   Machine code: 133 functions with transfers, every one with a jump and none with a call. Written
+   as before, 45 of the 70 in the first chunk have a call, so the check can fail.
+   Real runner (dispatch_loop.rs): the generated functions.c and runner.c, with the runner's own
+   lx_trace_dispatch and lx_dynamic_dispatch. Each round goes A, import stub, B. Changes to
+   runner.c: the trace hook measures the stack first, load_modules is replaced by one page of
+   guest data, and the result is printed. 10, 1,000 and 1,000,000 rounds (29, 2,999 and 2,999,999
+   dispatches, counted by the hook and checked): 0 bytes more than at the first dispatch, as one
+   image and as two DLLs and an executable. Runs are limited to 60 s. The clang, dlltool and
+   link steps in this test have no limit of their own; they use the build's own link code.
+
+3. Old code, same tests (scratch copy; LX_TAIL defined as nothing in the harness)
+   This was the 56-case set, before "called directly" was added: 40 grow past 2,048 bytes, in 14
+   to 29 dispatches (all 8 kinds of every body that uses MXCSR). The 16 integer and x87 cases stay
+   fixed. With the bound raised in scratch, "direct, float" used 2,128 bytes after 10 rounds and
+   223,888 after 1,000.
+   dispatch_loop (its assembly checks removed there): 3,600 bytes after 10 rounds, and past the
+   4,096 bound by 1,000, both as one image and as two DLLs. Both its chunks call lx_dispatch once.
+
+4. Real generated C
+   Generated with builders that exit before they look for clang or the cache. The files on E: (1,434
+   files, 5,617,238,495 bytes) and P: (Neptunia, 4,583 and 10,010,291,959) had the same count and
+   size before and after, except that Neptunia's base run was not checked that way. The checked
+   runs had no disk events in the system log. (Two first attempts failed: a wrong option, and
+   Neptunia's outer folder instead of its CUSA29604 folder.)
+                         Tetris       Neptunia
+     chunks              159          189
+     chunks changed      120          157
+     transfers in the C  5,434        26,901
+   functions.c, psxrs_cpu.h and runner.c change too. (runner.c's changes include the alignment
+   fix, which the base does not have.) psxrs_cpu.h is part of every object's cache key, so a
+   title's next build compiles all of its chunks and its table again, not only the changed ones.
+   One chunk of each, compiled with the build's flags, old and new in turn, 3 times:
+                                        Tetris 00151     Neptunia 00159
+     functions / with floating point    1 / 1            515 / 275
+     compile, s, old                    14.88 13.54 12.20   34.49 35.03 40.43
+     compile, s, new                    13.56 13.29 14.04   35.72 36.87 40.10
+     .text bytes, old / new             759,281 / 759,233   2,787,544 / 2,787,550
+     transfers in the C                 11               106, in 105 functions
+     transfers as jumps / calls         1 / 0            154 / 142
+     the same, lifted functions noinline  1 / 0          154 / 0
+     written as before                  0 jumps, 1 call  129 jumps, 167 calls
+   Tetris 00151 is the emulator loop body at 0x14033d1e9; its 11 transfers share one jump.
+   Transfers were compiled under another name, so that guest calls through lx_dispatch are not
+   counted with them. Neptunia's 142 calls are not musttail transfers compiled as calls. clang
+   inlined functions into their direct guest callers, and the transfer in such a copy must return
+   to that caller, so LLVM makes it an ordinary call. With the lifted functions noinline there are
+   none. It costs one frame for the pending guest call, as the guest's own call does.
+   "Called directly" shows the same shape at 1,000,000 rounds. All 105 functions have a jump.
+   Tetris's whole table: 38,719 function cases, all jumps, old and new. Compile time 15.5 and 17.4 s
+   old, 18.5 and 15.4 s new; object 3,077,015 and 3,068,464 bytes. Tables of other titles and
+   their compile times were not measured.
+
+5. Run time
+   lift_cost: its workloads have no transfers. Their C and .text are the same in both versions
+   (the forms' C is too), so it shows only noise: -3.2% to +3.5% over 5 interleaved runs at about
+   41 to 44% load. "calls" was +3.5%. All memory hashes are the same.
+   The transfers: "direct" loops of 1,000 rounds (2 dispatches each), ns a round, the median [and
+   range] of 5 interleaved runs, 29 to 30% load, with a scratch harness and a small dispatcher:
+     integer      old 5.72 [5.47-5.92]    new 5.75 [5.64-5.90]    +0.5%
+     addps        old 27.88 [27.50-28.43] new 13.36 [13.05-14.01] -52.1%
+     FMA 256      old 28.74 [28.44-29.43] new 14.12 [14.06-14.34] -50.9%
+     saves an xmm old 50.01 [49.61-51.89] new 35.19 [34.42-35.32] -29.6%
+   Longer loops, other kinds of transfer and real titles were not timed.
+
+6. Hosts that are not x86-64
+   WebAssembly (emsdk clang 24): the header does not compile, before or after, because emscripten
+   does not define FE_INVALID. With the missing FE_ definitions supplied, the first stack_growth
+   chunk of that time compiles. Without -mtail-call it has no return_call, as before. With it, it
+   has 70. So the result is the same guarantee with that feature, and ordinary calls without it: a
+   documented limit, in which a long enough loop can overflow the stack. Nothing was run as
+   WebAssembly, and it was not checked that every call there comes back as a return_call.
+   aarch64 (llvm-mingw): does not compile, before or after, with the same first error.
+
+7. Side finding, not fixed: `roundps` loses MXCSR flags
+   With guest MXCSR 0x1f80, a body of `addps; roundps` ended with 0x1f80 and the host CPU with
+   0x1fa2 (the denormal and precision flags). 8 of 8 kinds, at the base and here, with the same
+   values in the cases compared. At 0xffc0 the printed case matches. Likely cause, not proved:
+   `lx_vec_round` calls fesetround, which may clear the flags. The test body was changed because
+   of it; the MXCSR check was not weakened.
+
+8. The Cpu alignment fix (e520b62, its own commit on 5c7d699)
+   guest_start's calloc was the only heap allocation of a Cpu found, and all three exits give the
+   block back. Old code with the new test failed 5 of 5 runs; four showed c0000005 with target
+   ffffffffffffffff, on thread 2 or 3. New code: 32 live threads, all 32-byte aligned.
+   Its gate, on that exact tree in its own target folder: 844 workspace tests, 86 opt-in cli tests
+   and 101 opt-in translator tests pass. An earlier gate was thrown away: it shared a target folder
+   with the old copy, so cargo reused the old test binary.

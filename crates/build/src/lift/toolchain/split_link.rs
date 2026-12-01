@@ -118,5 +118,8 @@ fn inputs(root: &Path, objects: &[PathBuf]) -> String {
 }
 
 #[cfg(test)]
+#[path = "../tests/dispatch_loop.rs"]
+mod dispatch_loop;
+#[cfg(test)]
 #[path = "../tests/split_link.rs"]
 mod tests;

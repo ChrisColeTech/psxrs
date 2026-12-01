@@ -177,7 +177,7 @@ fn an_end_that_can_continue_is_dispatched() {
             "{name}"
         );
         let text = &emit_chunks(&[function], &EmitOptions::default()).unwrap()[0].c;
-        let jump = format!("c->dispatch_kind=4;c->rip=0x{end:x}ull;lx_dispatch(c);return;\n}}");
+        let jump = format!("c->rip=0x{end:x}ull;LX_TAIL return lx_dispatch(c);\n}}");
         assert_eq!(text.contains(&jump), continues, "{name}");
     }
 }

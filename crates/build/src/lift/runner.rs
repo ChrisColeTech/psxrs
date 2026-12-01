@@ -17,7 +17,7 @@ pub fn function_table(functions: &[DecodedFunction], manifest: &NativeManifest) 
         "void lx_dynamic_dispatch(Cpu*c);\nvoid lx_trace_dispatch(Cpu*c);\nvoid lx_dispatch(Cpu*c){lx_trace_dispatch(c);switch(c->rip){\n",
     );
     for start in starts {
-        let _ = writeln!(out, "case 0x{start:x}ull:f_{start:x}(c);return;");
+        let _ = writeln!(out, "case 0x{start:x}ull:LX_TAIL return f_{start:x}(c);");
     }
     for (index, _) in hosts.iter().enumerate() {
         let address = HOST_BASE + index as u64;
@@ -26,7 +26,7 @@ pub fn function_table(functions: &[DecodedFunction], manifest: &NativeManifest) 
             "case 0x{address:x}ull:lx_host_import(c,{index});return;"
         );
     }
-    out.push_str("default:lx_dynamic_dispatch(c);return;}}\n");
+    out.push_str("default:LX_TAIL return lx_dynamic_dispatch(c);}}\n");
     out
 }
 pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError> {
