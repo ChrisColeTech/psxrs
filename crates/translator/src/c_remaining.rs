@@ -12,8 +12,10 @@ static inline void lx_vec_adds(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba
 static inline void lx_vec_perm2(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t imm){uint8_t a[32],b[32],z[32];
  lx_vec_get(c,ar,aa,32,a);lx_vec_get(c,br,ba,32,b);for(int h=0;h<2;h++){uint32_t q=imm>>(h*4);
  if(q&8)memset(z+h*16,0,16);else memcpy(z+h*16,(q&2?b:a)+(q&1)*16,16);}lx_vec_put(c,d,0,32,z);}
-static inline void lx_vec_addus(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew,int zu){uint8_t a[32],b[32],z[32];
- lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);for(uint32_t i=0;i<n;i+=ew){uint32_t q=lx_lane_read(a,i,ew)+lx_lane_read(b,i,ew),m=ew==1?255:65535;
+/* PADDUSB/PADDUSW/PSUBUSB/PSUBUSW: unsigned lanes of ew bytes, the sum or difference saturated. */
+static inline void lx_vec_addus(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew,int sub,int zu){uint8_t a[32],b[32],z[32];
+ lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);for(uint32_t i=0;i<n;i+=ew){
+  uint32_t x=(uint32_t)lx_lane_read(a,i,ew),y=(uint32_t)lx_lane_read(b,i,ew),m=ew==1?255:65535,q=sub?(x>y?x-y:0):x+y;
   q=q>m?m:q;memcpy(z+i,&q,ew);}
  lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_vec_dot(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew,uint32_t imm,int zu){uint8_t a[32],b[32],z[32]={0};
