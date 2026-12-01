@@ -95,6 +95,7 @@ fn register_all(registry: &mut os::Registry, source: &str) -> Result<(), os::Reg
     super::lift_run::families::register(registry, Default::default())?;
     let root = Path::new(source).to_path_buf();
     os::register_files(registry, os::Vfs::new(root.clone()))?;
+    super::lift_run::families::register_saves(registry, os::Vfs::new(root.clone()), "")?;
     os::register_np_trophy(registry, os::Vfs::new(root.clone()))?;
     os::register_app_parameters(registry, os::Vfs::new(root.clone()))?;
     os::register_playgo(registry, os::Vfs::new(root), os::SYSTEM_LANGUAGE)
