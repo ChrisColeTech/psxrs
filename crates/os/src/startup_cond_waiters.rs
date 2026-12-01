@@ -6,12 +6,15 @@
 //! meant for its two job threads, and all three slept for ever.
 
 use std::collections::BTreeSet;
+use std::sync::{Arc, Condvar};
 
 #[derive(Default)]
 pub(crate) struct ConditionObject {
     next: u64,
     waiting: BTreeSet<u64>,
     woken: BTreeSet<u64>,
+    /// Where its waiters sleep; used as a mutex's is (`MutexObject`).
+    pub(crate) wake: Arc<Condvar>,
 }
 
 impl ConditionObject {
