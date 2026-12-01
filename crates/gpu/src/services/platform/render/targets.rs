@@ -30,11 +30,15 @@ impl RenderDevice {
         self.targets.contains_key(&address)
     }
 
-    /// The colour target at this address, when something was rendered into it.
-    pub(in crate::services::platform) fn shown(&mut self, address: u64) -> Option<&mut Image> {
+    /// The colour target at this address, with its format, when something was rendered into
+    /// it.
+    pub(in crate::services::platform) fn shown(
+        &mut self,
+        address: u64,
+    ) -> Option<(vk::Format, &mut Image)> {
         let target = self.targets.get_mut(&address)?;
         let rendered = !target.fresh && target.image.aspect == vk::ImageAspectFlags::COLOR;
-        rendered.then_some(&mut target.image)
+        rendered.then_some((target.spec.format, &mut target.image))
     }
 
     /// The colour targets something has drawn into, in address order.
