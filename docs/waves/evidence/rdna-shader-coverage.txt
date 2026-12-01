@@ -1,6 +1,6 @@
 W-RDNA coverage. PSXRS_GFX10_TITLE=<title folder> cargo test -p shader --test gfx10_coverage_dumps -- --nocapture
-Assumed: zero user data, no T# checked against the shape its instruction addresses, and V#s of four 32-bit floats.
-compile and pass spirv-val: 66 of 128; rejected modules: 0
+Assumed: zero user data, no T# checked against the shape its instruction addresses, V#s of four 32-bit floats, and targets with six layers.
+compile and pass spirv-val: 67 of 128; rejected modules: 0
 compute: 0 of 61 compile; first blockers:
      2  buffer_store_format_x: no gfx10 translation rule [translation]
      6  buffer_store_format_xyzw: no gfx10 translation rule [translation]
@@ -14,5 +14,4 @@ compute: 0 of 61 compile; first blockers:
      2  v_cvt_f32_u32: no gfx10 translation rule [translation]
      3  v_mul_hi_u32: no gfx10 translation rule [translation]
 pixel: 42 of 42 compile; first blockers:
-vertex: 24 of 25 compile; first blockers:
-     1  exp: position export 1 has no rule [export target]
+vertex: 25 of 25 compile; first blockers:

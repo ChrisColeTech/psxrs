@@ -34,6 +34,12 @@ pub struct ShaderRegisters {
     /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. gfx7 translation
     /// does not use it.
     pub color_formats: u32,
+    /// `PA_CL_VS_OUT_CNTL`, which says what a gfx10 vertex program's second position export
+    /// holds. The draw's own value replaces the program's when they differ.
+    pub position_control: u32,
+    /// How many layers the view of the draw's target has. A gfx10 vertex program that exports
+    /// a layer is refused without it.
+    pub target_layers: Option<u32>,
     /// Descriptor words the caller read from the tables user data points to: the location of
     /// the first word and the words from there.
     pub tables: Vec<(WordPath, Vec<u32>)>,
@@ -64,6 +70,8 @@ impl ShaderRegisters {
             wave_size: SLICE_WAVE_SIZE,
             ps_input_enable: 0,
             color_formats: 0,
+            position_control: 0,
+            target_layers: None,
             tables: Vec::new(),
             assume_2d_images: false,
             fetch: Vec::new(),

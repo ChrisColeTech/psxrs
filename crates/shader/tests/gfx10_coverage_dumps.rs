@@ -42,6 +42,8 @@ fn translate(named: &Named, rejected: &mut Vec<String>) -> Result<(), Error> {
     let count = named.program.user_data_count()?;
     let mut binary = named.program.binary(vec![0; count])?;
     binary.registers.assume_2d_images = true;
+    // More than one, so that a layer the program exports is translated.
+    binary.registers.target_layers = Some(6);
     // `gfx10_fetch_dumps` compiles and validates the other shapes.
     let float = BufferShape::of([0, 16 << 16, 1, 77 << 12 | 0xfac])?;
     binary.registers.buffer_shapes = vec![float; fetch_plan(&binary)?.loads()];
@@ -87,7 +89,7 @@ fn coverage_of_the_title() {
         "W-RDNA coverage. PSXRS_GFX10_TITLE=<title folder> cargo test -p shader --test \
          gfx10_coverage_dumps -- --nocapture\n\
          Assumed: zero user data, no T# checked against the shape its instruction \
-         addresses, and V#s of four 32-bit floats.\n\
+         addresses, V#s of four 32-bit floats, and targets with six layers.\n\
          compile and pass spirv-val: {} of {}; rejected modules: {}",
         passed - rejected.len(),
         programs.len(),

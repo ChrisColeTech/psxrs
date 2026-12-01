@@ -51,7 +51,8 @@ fn pixel() -> AgcProgram {
 
 fn geometry() -> AgcProgram {
     let shader = [register(0x08a, 0x622c_0143), register(0x08b, 0x0003_0014)];
-    program(AgcStage::Geometry, &[], &shader)
+    let context = [register(0x207, 0x0124_0000)];
+    program(AgcStage::Geometry, &context, &shader)
 }
 
 #[test]

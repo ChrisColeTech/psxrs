@@ -84,6 +84,9 @@ impl Translator<'_> {
             let reason = format!("target {} is not translated", control.target);
             self.error(instruction, FIELD_EXPORT, reason)
         })?;
+        if (self.binary.generation, target) == (Generation::Gfx10, ExportTarget::Position(1)) {
+            return self.layer(instruction, control);
+        }
         // A gfx7 compressed export holds 16-bit floats in every program seen.
         let format = match (self.binary.generation, target) {
             (Generation::Gfx10, ExportTarget::RenderTarget(_)) if control.enable != 0 => {

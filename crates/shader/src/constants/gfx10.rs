@@ -80,6 +80,13 @@ pub const V_RANGE_SHIFT: u32 = 28;
 pub const V_TWO_BITS: u32 = 3;
 pub const V_TYPE_SHIFT: u32 = 30;
 
+/// `PA_CL_VS_OUT_CNTL` when the second position export is the misc vector (bits 21 and 24)
+/// and its z is the target's layer (bit 18).
+pub const POSITION_LAYER: u32 = 0x0124_0000;
+/// The bits of that channel that are the layer.
+pub const LAYER_MASK: u32 = 0x7ff;
+
+pub const FIELD_LAYER: &str = "layer export";
 pub const FIELD_BUFFER: &str = "buffer descriptor";
 pub const FIELD_BUFFER_SHAPE: &str = "buffer shape";
 pub const FIELD_PROLOGUE: &str = "primitive prologue";

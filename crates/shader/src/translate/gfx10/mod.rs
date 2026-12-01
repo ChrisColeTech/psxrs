@@ -6,6 +6,7 @@ mod component;
 mod formatted;
 mod half;
 mod image;
+mod layer;
 mod pack;
 mod scalar;
 mod vector;

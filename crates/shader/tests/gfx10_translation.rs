@@ -102,7 +102,7 @@ fn operands_and_forms_without_a_rule_are_refused() {
         // exp pos1, off, off, v8, off, then a primitive export outside a prologue
         (
             &[0xf800_00d4, 0x0008_0000],
-            "export target",
+            "layer export",
             "position export 1",
         ),
         (&[0xf800_0941, 0], "export target", "outside the prologue"),

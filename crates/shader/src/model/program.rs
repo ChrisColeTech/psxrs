@@ -12,6 +12,8 @@ pub enum ExportTarget {
     /// The pixel's depth, in channel x.
     Depth,
     Position(u8),
+    /// The layer of the target to draw to, an integer in channel x.
+    Layer,
     Parameter(u8),
 }
 
