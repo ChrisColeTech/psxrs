@@ -55,10 +55,14 @@
 121	SetUconfigReg
 128	LoadConstRam
 129	WriteConstRam
+130	WriteConstRamOffset
 131	DumpConstRam
 132	IncrementCeCounter
 133	IncrementDeCounter
 134	WaitOnCeCounter
+135	WaitOnDeCounter
 136	WaitOnDeCounterDiff
+137	SetCeDeCounters
+138	WaitOnAvailBuffer
 142	GetLodStats
 157	DrawIndexIndirectCountMulti
