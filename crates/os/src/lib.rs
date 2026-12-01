@@ -150,7 +150,7 @@ mod video_out_status;
 mod video_out_vblank;
 
 pub use args::{
-    Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, ReturnValue, Value,
+    Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, Protections, ReturnValue, Value,
 };
 pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB};
 pub use av_player::{

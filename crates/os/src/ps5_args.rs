@@ -44,6 +44,14 @@ impl Args for Rearranged<'_> {
             .map_memory(hint, size, protection, flags, physical, alignment)
     }
 
+    fn protect_memory(&self, start: u64, size: u64, bits: u32) -> Result<(), RegistryError> {
+        self.caller.protect_memory(start, size, bits)
+    }
+
+    fn memory_protection(&self, address: u64) -> Result<Option<u32>, RegistryError> {
+        self.caller.memory_protection(address)
+    }
+
     fn is_mapped(&self, address: u64, size: u64) -> Result<bool, RegistryError> {
         self.caller.is_mapped(address, size)
     }

@@ -1,5 +1,5 @@
 use std::ffi::c_void;
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex};
 
 use windows_sys::Win32::System::Memory::{
@@ -14,25 +14,49 @@ use crate::RuntimeError;
 const GUEST_MAP_START: u64 = 0x10_0000_0000;
 static MAPPINGS: AtomicUsize = AtomicUsize::new(0);
 
+/// The guest's mappings, and the protection it asked for.
 #[derive(Clone)]
-pub(crate) struct DynamicMappings(Arc<Mutex<State>>);
+pub(crate) struct DynamicMappings(Arc<Mutex<State>>, Arc<Protected>);
 
 struct State {
     next: u64,
     mappings: Vec<Mapping>,
 }
 
-struct Mapping(*mut c_void);
+#[derive(Default)]
+pub(crate) struct Protected {
+    pub(crate) asked: os::Protections,
+    /// Set by the first protect call: before it, the host looks at no page it touches.
+    pub(crate) any: AtomicBool,
+}
+
+/// A reservation and its size.
+struct Mapping(*mut c_void, u64);
 
 // SAFETY: Mapping only owns an address released under the enclosing mutex; no pointee is accessed.
 unsafe impl Send for Mapping {}
 
 impl DynamicMappings {
     pub(crate) fn new() -> Self {
-        Self(Arc::new(Mutex::new(State {
+        let state = State {
             next: GUEST_MAP_START,
             mappings: Vec::new(),
-        })))
+        };
+        Self(Arc::new(Mutex::new(state)), Arc::default())
+    }
+
+    pub(crate) fn protected(&self) -> &Protected {
+        &self.1
+    }
+
+    /// The start and end of every mapping.
+    pub(crate) fn ranges(&self) -> Result<Vec<(u64, u64)>, RuntimeError> {
+        let state = self
+            .0
+            .lock()
+            .map_err(|_| RuntimeError::new("guest mapping", "state", "lock poisoned"))?;
+        let range = |mapping: &Mapping| (mapping.0 as u64, mapping.0 as u64 + mapping.1);
+        Ok(state.mappings.iter().map(range).collect())
     }
 
     pub(crate) fn map(
@@ -86,8 +110,12 @@ impl DynamicMappings {
         state.next = address
             .checked_add(size)
             .ok_or_else(|| RuntimeError::new("guest mapping", "end", "overflow"))?;
-        state.mappings.push(Mapping(pointer));
+        state.mappings.push(Mapping(pointer, size));
         increment(&MAPPINGS);
+        self.1
+            .asked
+            .set(address, size, protection)
+            .map_err(|error| RuntimeError::new("guest mapping", "record", error.to_string()))?;
         Ok(address)
     }
 }
