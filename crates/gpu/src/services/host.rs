@@ -1,6 +1,8 @@
 //! The GPU stack as the system libraries see it: `os::GraphicsHost` over the presenter and the
 //! command executor. One lock orders everything the device does.
 
+mod from_memory;
+
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,7 +15,8 @@ use super::phases::{Phase, timed};
 use super::platform::Presenter;
 use super::renderer::DeviceRenderer;
 use crate::constants::HOST;
-use crate::model::{DisplayFormat, Error, SurfaceShape};
+use crate::model::Error;
+use from_memory::shape;
 
 /// How a run shows its frames.
 #[derive(Clone, Debug, Default)]
@@ -93,47 +96,6 @@ fn refuse(operation: &str, error: Error) -> RegistryError {
     RegistryError::new(HOST, operation, error.to_string())
 }
 
-fn shape(surface: &Surface) -> Result<SurfaceShape, Error> {
-    let shape = SurfaceShape {
-        format: DisplayFormat::from_word(surface.pixel_format)?,
-        width: surface.width,
-        height: surface.height,
-        pitch: surface.pitch,
-    };
-    shape.byte_count().map(|_| shape)
-}
-
-/// Shows a display buffer as guest memory holds it, detiled when it is tiled.
-fn from_memory(
-    presenter: &mut Presenter,
-    surface: &Surface,
-    shape: SurfaceShape,
-    memory: &dyn GuestAccess,
-) -> Result<(), RegistryError> {
-    let picture = match surface.tiled {
-        true => Some(super::tiled_display::read(surface, &shape, memory)?),
-        false => None,
-    };
-    let mut failure = None;
-    let shown = presenter.present_surface(shape, |bytes| {
-        let row = surface.width as usize * 4;
-        match &picture {
-            Some(rows) => {
-                let padded = bytes.chunks_mut(surface.pitch as usize * 4);
-                for (target, source) in padded.zip(rows.chunks(row)) {
-                    target[..row].copy_from_slice(source);
-                }
-            }
-            None => failure = memory.read(surface.address, bytes).err(),
-        }
-        Ok(())
-    });
-    match failure {
-        Some(error) => Err(error),
-        None => shown.map_err(|error| refuse("present", error)),
-    }
-}
-
 impl GraphicsHost for Host {
     fn register_surface(&self, surface: &Surface) -> Result<(), RegistryError> {
         shape(surface)
@@ -161,7 +123,7 @@ impl GraphicsHost for Host {
         });
         if !rendered.map_err(failed)? {
             timed(Phase::Present, || {
-                from_memory(&mut presenter, surface, shape, memory)
+                from_memory::present(&mut presenter, surface, shape, memory)
             })?;
         }
         frame_dump::write_flip(self.frame_dump.as_deref(), flip, &mut presenter)

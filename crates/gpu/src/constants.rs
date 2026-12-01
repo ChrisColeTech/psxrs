@@ -19,6 +19,8 @@ pub const FRAME_DUMP_LIMIT: u64 = 8;
 pub const DRAW_SURVEY_ENV: &str = "PSXRS_X6_DRAW_SURVEY";
 /// A developer's switch: every draw is printed as the device is given it.
 pub const DRAW_LOG_ENV: &str = "PSXRS_X6_DRAW_LOG";
+/// A developer's switch: what the PS5's queue has done is printed as it goes.
+pub const GFX10_COUNTS_ENV: &str = "PSXRS_GFX10_COUNTS";
 
 /// The most guest bytes the textures kept between draws may have been made from.
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;

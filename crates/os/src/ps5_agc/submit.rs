@@ -13,11 +13,13 @@
 //! `sceAgcDriverAgrSubmitDcb` stops by name: rps5e refuses it unless asynchronous graphics was
 //! set up, and AnyPS5 does not.
 //!
-//! With a dump folder set, the first buffers and their packet lists (`listing`) are saved there
-//! before they run. reference-matched for the description: rps5e `agc/driver.rs:107-140`,
-//! AnyPS5 `Submit/src/Dcb.cpp:160-180`.
+//! With a dump folder set, some buffers (the first ones, unless told otherwise) and their
+//! packet lists (`listing`) are saved there before they run. reference-matched for the
+//! description: rps5e `agc/driver.rs:107-140`, AnyPS5 `Submit/src/Dcb.cpp:160-180`.
 
 mod listing;
+#[cfg(test)]
+mod tests;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -32,12 +34,14 @@ use crate::{Args, CommandBuffer, Registry, RegistryError, Value};
 const DCB: &str = "sceAgcDriverSubmitDcb";
 const AGR: &str = "sceAgcDriverAgrSubmitDcb";
 const SUSPEND: &str = "sceAgcSuspendPoint";
-/// The folder the first submitted buffers are written to. Their contents are the title's, so it
+/// The folder some submitted buffers are written to. Their contents are the title's, so it
 /// belongs under the ignored `target`.
 const DUMP: &str = "PSXRS_AGC_DUMP";
 /// More memory to save with each of them, which no packet names: `<address>:<bytes>` pairs in
 /// hexadecimal, with commas between them.
 const DUMP_MEMORY: &str = "PSXRS_AGC_DUMP_MEMORY";
+/// The number of the first buffer to save (0 without it), for a stop that comes later.
+const DUMP_FROM: &str = "PSXRS_AGC_DUMP_FROM";
 /// The most one of those may ask for.
 const DUMP_MEMORY_LIMIT: usize = 0x10_0000;
 const DUMP_LIMIT: u32 = 8;
@@ -94,8 +98,8 @@ impl Submits {
             return Err(refuse(DCB, format!("{count} words at {address:#x}")));
         }
         let submit = self.count.fetch_add(1, Ordering::Relaxed);
-        if submit < DUMP_LIMIT
-            && let Some(folder) = std::env::var_os(DUMP)
+        if let Some(folder) = std::env::var_os(DUMP)
+            && is_saved(submit, &std::env::var(DUMP_FROM).unwrap_or("0".into()))?
         {
             let folder = Path::new(&folder).join(format!("submit-{submit:04}"));
             let listing = listing::list(args, address, count)?;
@@ -112,6 +116,15 @@ impl Submits {
             .submit(CommandBuffer { address, bytes }, &self.display, memory)?;
         Ok(0)
     }
+}
+
+/// Whether this buffer is one to save: `wanted` is what `DUMP_FROM` says.
+fn is_saved(submit: u32, wanted: &str) -> Result<bool, RegistryError> {
+    let first: u32 = wanted.parse().map_err(|_| {
+        let detail = format!("{wanted:?} is not a number");
+        RegistryError::new(DCB, DUMP_FROM, detail)
+    })?;
+    Ok(submit >= first && submit - first < DUMP_LIMIT)
 }
 
 type Memory = Vec<(u64, Vec<u8>)>;

@@ -5,7 +5,7 @@
 
 use std::sync::Mutex;
 
-use gpu::Gfx10Queue;
+use gpu::{Gfx10Counts, Gfx10Queue};
 use os::{AgcDisplay, AgcQueue, CommandBuffer, GuestAccess, RegistryError};
 
 const BASE: u64 = 0x1000;
@@ -119,6 +119,27 @@ fn effects_happen_in_order() {
     let expected = [("wait 1 2", 0), ("flip 1 2 1 7", 0x14)];
     assert_eq!(calls, expected.map(|(name, label)| (name.into(), label)));
     assert_eq!(title.label(), 6, "the release is after the flip");
+}
+
+/// Only what has been done is counted. A buffer that stops at its draw has drawn nothing, and
+/// hasn't finished. What came before the draw is counted, and what comes after isn't. A
+/// release that writes nothing is no label.
+#[test]
+fn only_what_was_done_is_counted() {
+    let (title, queue) = (Title::new(), Gfx10Queue::new());
+    let silent = packet(0x49, &[0x514, 0, LABEL as u32, 0, 9, 0, 0]);
+    let whole = [write(1), flip(), release(6), silent];
+    title.submit(&queue, &whole).expect("submit");
+    let stopped = [release(7), packet(0x2d, &DRAW), flip(), release(8)];
+    title.submit(&queue, &stopped).expect_err("a draw");
+    let counted = Gfx10Counts {
+        submits: 2,
+        finished: 1,
+        draws: 0,
+        flips: 1,
+        labels: 2,
+    };
+    assert_eq!(queue.counts(), counted);
 }
 
 /// An unknown packet stops the buffer by name at its word. What was before it has happened.

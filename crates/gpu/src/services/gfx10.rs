@@ -17,6 +17,7 @@
 //! `agc/pm4/queue.rs` (`FrameBoundary`), AnyPS5 `PacketExecution.cpp` (`resetGraphics`).
 
 mod checked;
+mod counts;
 mod describe;
 mod device;
 mod effects;
@@ -33,6 +34,8 @@ use crate::formats::pm4;
 use crate::model::Error;
 use crate::model::gfx10::Command;
 pub(crate) use checked::Checked;
+use counts::Counts;
+pub use counts::Gfx10Counts;
 pub use device::HostSource;
 pub(crate) use state::State;
 
@@ -41,6 +44,7 @@ pub struct Gfx10Queue {
     state: Mutex<Option<State>>,
     /// Where draws run. Without one, a draw is refused.
     source: Option<Arc<dyn HostSource>>,
+    counts: Counts,
 }
 
 impl Default for Gfx10Queue {
@@ -58,15 +62,22 @@ struct Outside<'a> {
     memory: &'a dyn GuestAccess,
     guest: &'a dyn GuestAccess,
     source: Option<&'a dyn HostSource>,
+    counts: &'a Counts,
 }
 
 impl Gfx10Queue {
     /// A queue with no device: it runs everything but draws.
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             state: Mutex::new(None),
             source: None,
+            counts: Counts::default(),
         }
+    }
+
+    /// What it has done so far.
+    pub fn counts(&self) -> Gfx10Counts {
+        self.counts.now()
     }
 
     /// A queue whose draws run on this host. It must be the one the flips go to.
@@ -102,10 +113,12 @@ fn step(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Resul
     if state.apply(command, outside.memory)? {
         return Ok(());
     }
-    if let Command::Draw { source, count, .. } = *command {
-        return device::draw(outside, state, source, count);
+    match *command {
+        Command::Draw { source, count, .. } => device::draw(outside, state, source, count)?,
+        _ => effects::run(command, outside)?,
     }
-    effects::run(command, outside)
+    outside.counts.done(command);
+    Ok(())
 }
 
 impl AgcQueue for Gfx10Queue {
@@ -116,6 +129,7 @@ impl AgcQueue for Gfx10Queue {
         guest: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
         let mut held = self.lock()?;
+        self.counts.submitted();
         let refuse = |error: Error| {
             let name = format!("the gfx10 buffer at {:#x}", buffer.address);
             RegistryError::new(HOST, "gfx10 submit", format!("{name}: {error}"))
@@ -135,8 +149,11 @@ impl AgcQueue for Gfx10Queue {
             memory: &memory,
             guest,
             source,
+            counts: &self.counts,
         };
-        run(&words, state, outside).map_err(refuse)
+        let ended = run(&words, state, outside).map_err(refuse);
+        self.counts.ended(ended.is_ok());
+        ended
     }
 
     fn frame_done(&self) -> Result<(), RegistryError> {
