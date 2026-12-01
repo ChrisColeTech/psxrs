@@ -15,6 +15,8 @@ const HTILE: u64 = 0x3_0000;
 /// For any surface of up to 1024 x 512.
 const HTILE_BYTES: usize = 0x8000;
 const END: usize = 0x3_8000;
+/// The last point before the clears and tests here where the CPU could act.
+const POINT: u64 = 7;
 
 fn target(htile: u64) -> Target {
     Target {
@@ -64,11 +66,11 @@ impl GuestAccess for Memory {
 
 /// A full clear of `target` with nothing written during it.
 fn clear(cleared: &mut Cleared, target: &Target, memory: &Memory) {
-    cleared.add(target, read(target, memory), read(target, memory));
+    cleared.add(target, POINT, read(target, memory), read(target, memory));
 }
 
 fn refused(cleared: &Cleared, target: &Target, memory: &Memory, parts: &[&str]) {
-    let error = cleared.check(target, memory).expect_err("refused");
+    let error = cleared.check(target, POINT, memory).expect_err("refused");
     let error = error.to_string();
     for part in ["with HTILE at 0x3"].iter().chain(parts) {
         assert!(error.contains(part), "{part}: {error}");
@@ -82,7 +84,7 @@ fn only_a_surface_that_was_cleared_in_full_may_be_tested() {
     refused(&cleared, &target, &memory, &["no draw has cleared in full"]);
     clear(&mut cleared, &target, &memory);
     let before = memory.all();
-    assert!(cleared.check(&target, &memory).is_ok());
+    assert!(cleared.check(&target, POINT, &memory).is_ok());
     assert_eq!(memory.all(), before, "nothing is written");
 }
 
@@ -119,15 +121,35 @@ fn a_changed_byte_is_found_with_its_address() {
         refused(&cleared, &target, &memory, &["wrote after", &place, &now]);
         // A new full clear starts again.
         clear(&mut cleared, &target, &memory);
-        assert!(cleared.check(&target, &memory).is_ok());
+        assert!(cleared.check(&target, POINT, &memory).is_ok());
     }
     let (memory, mut cleared) = (Memory::new(), Cleared::default());
     clear(&mut cleared, &target, &memory);
     memory.put(HTILE - 1, 0x99);
-    assert!(cleared.check(&target, &memory).is_ok());
+    assert!(cleared.check(&target, POINT, &memory).is_ok());
 }
 
-/// The gap that is left open: a CPU write of the same bytes looks like no write.
+/// Any later point ends it, with HTILE as it was. A full clear after the point starts again.
+#[test]
+fn a_point_after_the_clear_refuses_a_test_with_unchanged_htile() {
+    let (memory, mut cleared) = (Memory::new(), Cleared::default());
+    let target = target(HTILE);
+    clear(&mut cleared, &target, &memory);
+    for (point, count) in [(POINT + 1, "1 of them"), (POINT + 40, "40 of them")] {
+        let error = cleared.check(&target, point, &memory).expect_err("later");
+        let error = error.to_string();
+        for part in ["could have let the CPU clear it again", count] {
+            assert!(error.contains(part), "{part}: {error}");
+        }
+    }
+    let held = read(&target, &memory);
+    cleared.add(&target, POINT + 1, held.clone(), held);
+    assert!(cleared.check(&target, POINT + 1, &memory).is_ok());
+    assert!(cleared.check(&target, POINT + 2, &memory).is_err());
+}
+
+/// The gap that is left open: without a point in between, a CPU write of the same bytes looks
+/// like no write.
 #[test]
 fn a_write_of_the_same_bytes_is_not_found() {
     let (memory, mut cleared) = (Memory::new(), Cleared::default());
@@ -135,7 +157,7 @@ fn a_write_of_the_same_bytes_is_not_found() {
     clear(&mut cleared, &target, &memory);
     let held = memory.all();
     (HTILE..END as u64).for_each(|at| memory.put(at, held[at as usize]));
-    assert!(cleared.check(&target, &memory).is_ok());
+    assert!(cleared.check(&target, POINT, &memory).is_ok());
 }
 
 #[test]
@@ -144,7 +166,7 @@ fn a_clear_whose_htile_changed_or_cannot_be_read_allows_no_test() {
     let whole = target(HTILE);
     let before = read(&whole, &memory);
     memory.put(HTILE + 5, !memory.all()[HTILE as usize + 5]);
-    cleared.add(&whole, before, read(&whole, &memory));
+    cleared.add(&whole, POINT, before, read(&whole, &memory));
     refused(&cleared, &whole, &memory, &["changed during the clear"]);
     // Its last byte isn't mapped.
     let past = target(HTILE + 0x100);

@@ -12,12 +12,17 @@
 //!   those ranges is refused before it happens, whatever it would put there
 //!   (`Rendered::check_memory`). DMA, copies, fills, dispatches, and depth copy, resummarise
 //!   and decompress draws aren't built, so they stop by name too.
+//! - **That clear is in the same buffer, with no point between it and the test where the CPU
+//!   could act on what the GPU did:** no write, release, wait, safe wait or flip
+//!   (`Gfx10Queue::points`). So a title that waits for the GPU before it clears HTILE from the
+//!   CPU, with any bytes, can't do it unseen in between.
 //! - **The HTILE holds what it did at that clear.** It is read before and after the clear,
 //!   and both must be the same. Every test compares all of it.
 //!
 //! **What this can't show (open in docs/waves/TETRIS.md):**
-//! - A CPU write of the bytes that HTILE already holds. If the title clears a surface that way,
-//!   an old depth image is used where the console would have a cleared one. rps5e has the same
+//! - A CPU write of the bytes that HTILE already holds, between the clear and the test, that
+//!   waits for nothing from the GPU. If the title clears a surface that way, an old depth image
+//!   is used where the console might have a cleared one. rps5e has the same
 //!   gap: where it decides that HTILE clears a surface, it uses only fills and compute stores
 //!   that it recorded (`backend.rs:1525`, `htile_slice_cleared`).
 //! - Any CPU write to the depth or stencil plane. Comparing a 4K surface's planes took 9 ms
@@ -51,10 +56,17 @@ pub(super) enum Use {
     Tests(Target),
 }
 
-/// What each surface's HTILE held at its last full clear, by the surface's address, or why that
-/// isn't known.
+/// A surface's last full clear.
+struct Clear {
+    /// The last point before it where the CPU could act.
+    point: u64,
+    /// What the HTILE held, or why that isn't known.
+    held: Result<Vec<u8>, String>,
+}
+
+/// The last full clear of each surface, by the surface's address.
 #[derive(Default)]
-pub(in crate::services::renderer) struct Cleared(HashMap<u64, Result<Vec<u8>, String>>);
+pub(in crate::services::renderer) struct Cleared(HashMap<u64, Clear>);
 
 /// Whether a clear that `passed` this many samples covered the whole surface.
 pub(super) fn covers(request: &DrawRequest, target: &Target, passed: Option<u64>) -> bool {
@@ -71,26 +83,27 @@ fn read(target: &Target, memory: &dyn GuestAccess) -> Result<Vec<u8>, String> {
 }
 
 impl Cleared {
-    /// Draws, and answers whether it tested depth with HTILE. `memory` is the guest's, without
-    /// the check for targets.
+    /// Draws, and answers whether it tested depth with HTILE. `used` has the last point before
+    /// the draw where the CPU could act. `memory` is the guest's, without the check for
+    /// targets.
     pub(super) fn draw(
         &mut self,
         device: &mut RenderDevice,
         request: &DrawRequest,
-        htile: Option<Use>,
+        used: Option<(Use, u64)>,
         memory: &dyn GuestAccess,
     ) -> Result<bool, Error> {
-        match htile {
+        match used {
             None => device.draw(request).map(|()| false),
-            Some(Use::Tests(target)) => {
-                self.check(&target, memory)?;
+            Some((Use::Tests(target), point)) => {
+                self.check(&target, point, memory)?;
                 device.draw(request).map(|()| true)
             }
-            Some(Use::Clears(target)) => {
+            Some((Use::Clears(target), point)) => {
                 let before = read(&target, memory);
                 let passed = device.draw_counting(request)?;
                 if covers(request, &target, passed) {
-                    self.add(&target, before, read(&target, memory));
+                    self.add(&target, point, before, read(&target, memory));
                 }
                 Ok(false)
             }
@@ -101,6 +114,7 @@ impl Cleared {
     fn add(
         &mut self,
         target: &Target,
+        point: u64,
         before: Result<Vec<u8>, String>,
         after: Result<Vec<u8>, String>,
     ) {
@@ -109,20 +123,29 @@ impl Cleared {
             (Ok(_), Ok(_)) => Err("it changed during the clear".to_owned()),
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
-        self.0.insert(target.address, held);
+        self.0.insert(target.address, Clear { point, held });
     }
 
     /// Refuses a test that the host's image might not answer as the console would.
-    fn check(&self, target: &Target, memory: &dyn GuestAccess) -> Result<(), Error> {
+    fn check(&self, target: &Target, point: u64, memory: &dyn GuestAccess) -> Result<(), Error> {
         let htile = target.layout.htile;
         let what = format!("a depth test on a surface with HTILE at {htile:#x}");
-        let held = match self.0.get(&target.address) {
-            None => return refuse(format!("{what}, which no draw has cleared in full")),
-            Some(Err(reason)) => {
+        let Some(clear) = self.0.get(&target.address) else {
+            return refuse(format!("{what}, which no draw has cleared in full"));
+        };
+        if clear.point != point {
+            return refuse(format!(
+                "{what}. Since its last full clear, a submit, write, release, wait or flip could \
+                 have let the CPU clear it again: {} of them",
+                point - clear.point
+            ));
+        }
+        let held = match &clear.held {
+            Err(reason) => {
                 let when = "at its last full clear, which isn't known";
                 return refuse(format!("{what}, and what that held {when}: {reason}"));
             }
-            Some(Ok(held)) => held,
+            Ok(held) => held,
         };
         let now = match read(target, memory) {
             Ok(now) => now,

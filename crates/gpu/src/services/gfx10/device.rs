@@ -39,6 +39,7 @@ pub(super) fn draw(
         state,
         source,
         count,
+        point: outside.points.load(Ordering::Relaxed),
     };
     let run = || -> Result<bool, Error> {
         let mut renderer = timed(Phase::Waits, || host.renderer())?;

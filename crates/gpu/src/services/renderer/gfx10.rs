@@ -32,6 +32,8 @@ pub(crate) struct Draw<'a> {
     pub state: &'a State,
     pub source: DrawSource,
     pub count: u32,
+    /// The last point before it where the CPU could act (`Gfx10Queue::points`).
+    pub point: u64,
 }
 
 impl DeviceRenderer {
@@ -54,7 +56,8 @@ impl DeviceRenderer {
         // Only this reads a target's memory, and only its HTILE, so it needs the memory
         // without the check. It never writes it.
         let (device, request) = (&mut self.device, &made.request);
-        let tested = self.cleared.draw(device, request, made.htile, guest)?;
+        let used = made.htile.map(|htile| (htile, draw.point));
+        let tested = self.cleared.draw(device, request, used, guest)?;
         for target in made.targets {
             self.rendered.add(target);
         }

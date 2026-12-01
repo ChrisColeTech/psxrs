@@ -71,6 +71,7 @@ pub fn build_on(packets: &[Vec<u32>], preserves: bool) -> Result<Option<Made>, S
         state: &state,
         source: DrawSource::Generated,
         count: 3,
+        point: 1,
     };
     let rendered = Rendered::default();
     request(draw, &rendered, preserves, &memory).map_err(|error| error.to_string())
