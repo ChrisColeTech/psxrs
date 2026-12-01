@@ -53,7 +53,7 @@ pub(crate) fn register(
             let files = table.lock("sceKernelFstat")?;
             let stat = match files.get(&(args.integer(0).unwrap_or(u64::MAX) as u32)) {
                 None => return Ok(Value::Integer(BAD_DESCRIPTOR)),
-                Some(Entry::Directory) => directory_stat(0),
+                Some(Entry::Directory(_)) => directory_stat(0),
                 Some(Entry::File { source, .. }) => {
                     file_stat(file_length(source.as_ref(), "sceKernelFstat")?, 0)
                 }
@@ -94,7 +94,7 @@ fn read(
     let mut files = table.lock(name)?;
     let (source, position) = match files.get_mut(&descriptor) {
         None => return Ok(Value::Integer(BAD_DESCRIPTOR)),
-        Some(Entry::Directory) => {
+        Some(Entry::Directory(_)) => {
             return Err(RegistryError::new(
                 name,
                 "descriptor",
@@ -139,7 +139,7 @@ fn seek(args: &dyn Args, table: &FileTable) -> Result<Value, RegistryError> {
     let mut files = table.lock(NAME)?;
     let (source, position) = match files.get_mut(&descriptor) {
         None => return Ok(Value::Integer(BAD_DESCRIPTOR)),
-        Some(Entry::Directory) => {
+        Some(Entry::Directory(_)) => {
             return Err(RegistryError::new(
                 NAME,
                 "descriptor",

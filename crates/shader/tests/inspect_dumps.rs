@@ -2,8 +2,10 @@
 //! Opt-in: `PSXRS_SHADER_CENSUS` names the dumps folder and `PSXRS_SHADER_INSPECT` a substring
 //! of the compile error to look for (`ok` lists programs that compile, an empty value lists
 //! any). `PSXRS_SHADER_INSPECT_COUNT` bounds the listings (default 2), and
-//! `PSXRS_SHADER_INSPECT_STAGE` (`pixel`, `vertex`, `compute`) narrows them. The listings go to
-//! `target/shader-inspect.txt`; they are game-derived and never committed.
+//! `PSXRS_SHADER_INSPECT_STAGE` (`pixel`, `vertex`, `compute`) narrows them, as does
+//! `PSXRS_SHADER_INSPECT_MNEMONIC` (programs with that instruction) and
+//! `PSXRS_SHADER_INSPECT_HASH` (hex digits found in the program's 16-digit hash). The
+//! listings go to `target/shader-inspect.txt`; they are game-derived and never committed.
 
 #![allow(clippy::expect_used, clippy::panic)]
 
@@ -60,6 +62,29 @@ fn listing(out: &mut String, code: &[u8]) {
     }
 }
 
+/// What each discard of a translated program waits on: the value a pixel is kept for.
+fn discards(program: &shader::Program) -> String {
+    let mut out = String::new();
+    for operation in &program.block {
+        if let shader::Operation::Discard { unless } = operation {
+            let kind = &program.values[unless.0 as usize].kind;
+            write!(out, "; discard unless {kind:?}").expect("write");
+        }
+    }
+    out
+}
+
+/// Whether the program has an instruction with this mnemonic (any program when none is asked).
+fn uses(code: &[u8], mnemonic: Option<&str>) -> bool {
+    let Some(mnemonic) = mnemonic else {
+        return true;
+    };
+    disassemble(Generation::Gfx7, code).is_ok_and(|all| {
+        all.iter()
+            .any(|instruction| instruction.mnemonic() == mnemonic)
+    })
+}
+
 #[test]
 fn lists_programs_matching_a_compile_error_when_enabled() {
     let Some(wanted) = std::env::var_os("PSXRS_SHADER_INSPECT") else {
@@ -71,10 +96,13 @@ fn lists_programs_matching_a_compile_error_when_enabled() {
         .and_then(|count| count.parse().ok())
         .unwrap_or(2);
     let stage_wanted = std::env::var("PSXRS_SHADER_INSPECT_STAGE").ok();
+    let mnemonic_wanted = std::env::var("PSXRS_SHADER_INSPECT_MNEMONIC").ok();
+    let hash_wanted = std::env::var("PSXRS_SHADER_INSPECT_HASH").ok();
     let mut out = String::new();
     let mut shown = 0;
     support::dumps::distinct_programs(&mut |name, program, code| {
-        if shown >= limit {
+        let hash = format!("{:016x}", program.hash);
+        if shown >= limit || hash_wanted.as_ref().is_some_and(|h| !hash.contains(h)) {
             return;
         }
         let Some(stage) = support::dumps::stage(program.kind) else {
@@ -85,10 +113,10 @@ fn lists_programs_matching_a_compile_error_when_enabled() {
             return;
         }
         let verdict = match compile(&support::dumps::assumed(stage, code)) {
-            Ok(_) => "ok".to_owned(),
+            Ok(compiled) => format!("ok{}", discards(&compiled.ir)),
             Err(error) => error.to_string(),
         };
-        if !verdict.contains(&wanted) {
+        if !verdict.contains(&wanted) || !uses(code, mnemonic_wanted.as_deref()) {
             return;
         }
         shown += 1;

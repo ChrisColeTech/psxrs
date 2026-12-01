@@ -42,8 +42,9 @@ fn move_instruction(i: &Instruction, name: &str, vex: bool) -> Result<Lowered, T
         let d = vector_register(i.op0_register(), i.ip())?;
         let value = crate::lower::read(i, 1)?;
         let size = if name == "movd" { 4 } else { 8 };
+        // The rest of the 128-bit register is zeroed, with or without VEX.
         return Ok(Lowered::Code(format!(
-            "lx_vec_from_u64(c,{d},{value},{size},{});",
+            "lx_vec_from_u64(c,{d},{value},{size},{});lx_vec_clear_from(c,{d},{size});",
             vex as u8
         )));
     }
@@ -64,11 +65,19 @@ fn move_instruction(i: &Instruction, name: &str, vex: bool) -> Result<Lowered, T
         "movsd" | "movq" => 8,
         _ => vector_bytes(i),
     };
-    let zero = i.op0_kind() == OpKind::Register && vex && size <= 16;
-    Ok(Lowered::Code(format!(
+    let to_register = i.op0_kind() == OpKind::Register;
+    let zero = to_register && vex && size <= 16;
+    let mut code = format!(
         "lx_vec_move(c,{},{},{},{},{size},{});",
         destination.register, destination.address, value.register, value.address, zero as u8
-    )))
+    );
+    // A scalar loaded from memory, and `movq` between registers, zero the rest of the 128-bit
+    // register; `movss` and `movsd` between registers keep it.
+    let scalar = matches!(name, "movss" | "movsd" | "movd" | "movq");
+    if scalar && to_register && (i.op1_kind() == OpKind::Memory || name == "movq") {
+        code += &format!("lx_vec_clear_from(c,{},{size});", destination.register);
+    }
+    Ok(Lowered::Code(code))
 }
 
 fn fp_operation(name: &str) -> Option<&'static str> {

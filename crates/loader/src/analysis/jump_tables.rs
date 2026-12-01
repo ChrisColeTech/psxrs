@@ -39,17 +39,25 @@ pub fn conservative(
     }
 }
 
+/// Where a proven table's targets go: the counts, the queued set and the block queue.
+pub type Found<'a> = (&'a mut Counts, &'a mut BTreeSet<u64>, &'a mut VecDeque<u64>);
+
+/// Proves the table behind the indirect jump that ends `history` and queues its targets.
+/// False when the jump has a relative table's shape but its base register was loaded off the
+/// path and `base_elsewhere` does not know it: the caller asks again later
+/// (`table_bases::retry`).
 pub fn proven(
     image: &ElfImage,
     data: &[u8],
     history: &[Instruction],
-    counts: &mut Counts,
-    queued: &mut BTreeSet<u64>,
-    blocks: &mut VecDeque<u64>,
-) {
-    let Some(branch) = history.last() else { return };
+    base_elsewhere: &dyn Fn(Register) -> Option<u64>,
+    (counts, queued, blocks): Found<'_>,
+) -> bool {
+    let Some(branch) = history.last() else {
+        return true;
+    };
     if branch.mnemonic() != Mnemonic::Jmp {
-        return;
+        return true;
     }
     if branch.op0_kind() == OpKind::Memory
         && branch.memory_index() != Register::None
@@ -60,19 +68,14 @@ pub fn proven(
         if let Some(targets) = read_targets(image, data, table, count, 8, false) {
             add_targets(targets, counts, queued, blocks);
         }
-        return;
+        return true;
     }
-    if branch.op0_kind() == OpKind::Register {
-        relative(
-            image,
-            data,
-            history,
-            branch.op0_register(),
-            counts,
-            queued,
-            blocks,
-        );
+    if branch.op0_kind() != OpKind::Register {
+        return true;
     }
+    let target = branch.op0_register();
+    let found = (counts, queued, blocks);
+    relative(image, data, history, target, base_elsewhere, found)
 }
 
 fn relative(
@@ -80,17 +83,16 @@ fn relative(
     data: &[u8],
     history: &[Instruction],
     target: Register,
-    counts: &mut Counts,
-    queued: &mut BTreeSet<u64>,
-    blocks: &mut VecDeque<u64>,
-) {
+    base_elsewhere: &dyn Fn(Register) -> Option<u64>,
+    (counts, queued, blocks): Found<'_>,
+) -> bool {
     let Some(add) = history
         .iter()
         .rev()
         .skip(1)
         .find(|value| value.mnemonic() == Mnemonic::Add && value.op0_register() == target)
     else {
-        return;
+        return true;
     };
     // `add loaded, base` (the jump register holds the loaded offset) or `add base, loaded` (it
     // holds the table base: libc memcpy at Peach Beach Splash `0x14154c0e2`,
@@ -108,22 +110,30 @@ fn relative(
         .map(|at| (at, other))
         .or_else(|| loads(other, target).map(|at| (at, target)))
     else {
-        return;
+        return true;
     };
     let load = &history[at];
-    let Some(lea) = history.iter().rev().find(|value| {
-        value.mnemonic() == Mnemonic::Lea
-            && value.op0_register() == base
-            && value.is_ip_rel_memory_operand()
-    }) else {
-        return;
+    let lea = history.iter().rev().find(|value| is_base(value, base));
+    let Some(table) = lea
+        .map(Instruction::ip_rel_memory_address)
+        .or_else(|| base_elsewhere(base))
+    else {
+        return false;
     };
     let Some(count) = bound(&history[..=at], load.memory_index()) else {
-        return;
+        return true;
     };
-    if let Some(targets) = read_targets(image, data, lea.ip_rel_memory_address(), count, 4, true) {
+    if let Some(targets) = read_targets(image, data, table, count, 4, true) {
         add_targets(targets, counts, queued, blocks);
     }
+    true
+}
+
+/// `lea base, [rip + table]`.
+pub(super) fn is_base(instruction: &Instruction, base: Register) -> bool {
+    instruction.mnemonic() == Mnemonic::Lea
+        && instruction.op0_register() == base
+        && instruction.is_ip_rel_memory_operand()
 }
 
 fn read_targets(

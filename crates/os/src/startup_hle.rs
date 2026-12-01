@@ -26,10 +26,8 @@ pub fn register_kernel(
     let audio = crate::services::platform::audio_host();
     crate::startup_audio_out::register_audio_out(registry, audio)?;
     crate::startup_memory::register(registry, direct_memory_size)?;
-    crate::startup_net::register(registry)?;
-    crate::startup_netctl::register(registry)?;
+    crate::startup_online::register(registry)?;
     crate::startup_save_data::register(registry)?;
-    crate::startup_np::register(registry)?;
     crate::startup_rwlock::register(registry)?;
     let sync = crate::startup_sync::register(registry)?;
     crate::startup_cond::register(registry, Arc::clone(&sync))?;
@@ -45,7 +43,10 @@ pub fn register_kernel(
     crate::startup_mmap::register(registry)?;
     crate::startup_mmap::register_msync(registry)?;
     crate::startup_sysmodule::register(registry)?;
-    crate::startup_common_dialog::register(registry)?;
+    let dialogs = crate::startup_common_dialog::register(registry)?;
+    crate::startup_dialogs::register(registry, dialogs)?;
+    crate::startup_error_dialog::register(registry)?;
+    crate::startup_remoteplay::register(registry)?;
     crate::startup_disc_map::register(registry)?;
     crate::startup_console_write::register(registry)?;
     crate::startup_system_service::register(registry)?;
@@ -62,6 +63,8 @@ pub fn register_kernel(
     crate::startup_tls::register(registry)?;
     crate::startup_thread_exit::register(registry)?;
     crate::ult_threads::register(registry)?;
+    crate::console_features::register(registry)?;
+    crate::thread_names::register(registry)?;
     registry.register(
         "libkernel",
         "3PtV6p3QNX4",

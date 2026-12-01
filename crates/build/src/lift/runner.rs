@@ -39,6 +39,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
         super::runner_c::LX_DATA_NAME
     );
     out.push_str(super::runner_image_c::IMAGE);
+    out.push_str(super::runner_c::fault::FAULT);
     out.push_str(super::runner_transport_c::TRANSPORT);
     write_modules(&mut out, manifest);
     write_tls(&mut out, manifest);

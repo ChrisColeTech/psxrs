@@ -27,6 +27,7 @@ sha2 = "0.10"
 
 [dev-dependencies]
 png = "0.18"
+shader = { path = "../shader" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [

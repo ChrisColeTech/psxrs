@@ -39,6 +39,9 @@ pub fn divide(i: &Instruction) -> Result<Lowered, TranslateError> {
     let w = width(i, 0);
     let divisor = read(i, 0)?;
     let signed = i.mnemonic() == Mnemonic::Idiv;
+    if w == 8 {
+        return Ok(Lowered::Code(divide_byte(&divisor, signed, i.ip())));
+    }
     let operation = if signed {
         format!(
             "__int128 d=((__int128)(int64_t)lx_sx(r2,{w})<<{w})|(r0&lx_mask({w})); int64_t s=(int64_t)lx_sx(v,{w}); q=(uint64_t)(d/s); rem=(uint64_t)(d%s);"
@@ -52,6 +55,24 @@ pub fn divide(i: &Instruction) -> Result<Lowered, TranslateError> {
         "{{ uint64_t v={divisor}&lx_mask({w}),q=0,rem=0; if(!v){{lx_unsupported(c,0x{:x}ull,4);return;}} {operation} r0=(r0&~lx_mask({w}))|(q&lx_mask({w})); r2=(r2&~lx_mask({w}))|(rem&lx_mask({w})); }}",
         i.ip()
     )))
+}
+
+/// The byte forms divide AX: the quotient goes to AL and the remainder to AH, and rDX takes no
+/// part (the wider forms divide rDX:rAX and leave the remainder in rDX). A quotient that does
+/// not fit AL is the same divide error as a zero divisor, so it stops the run the same way.
+fn divide_byte(divisor: &str, signed: bool, ip: u64) -> String {
+    let operation = if signed {
+        "int64_t d=(int64_t)lx_sx(r0,16),s=(int64_t)lx_sx(v,8),t=d/s; over=t>127||t<-128; \
+         q=(uint64_t)t; rem=(uint64_t)(d%s);"
+    } else {
+        "uint64_t d=r0&lx_mask(16); q=d/v; rem=d%v; over=q>lx_mask(8);"
+    };
+    format!(
+        "{{ uint64_t v={divisor}&lx_mask(8),q=0,rem=0; int over=0; \
+         if(!v){{lx_unsupported(c,0x{ip:x}ull,4);return;}} {operation} \
+         if(over){{lx_unsupported(c,0x{ip:x}ull,4);return;}} \
+         r0=(r0&~lx_mask(16))|(q&lx_mask(8))|((rem&lx_mask(8))<<8); }}"
+    )
 }
 
 pub fn bit(i: &Instruction) -> Result<Lowered, TranslateError> {

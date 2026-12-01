@@ -18,6 +18,12 @@ const KERNEL: &str = "libkernel";
 pub(crate) struct Recorder {
     pub(crate) registered: Mutex<Vec<Surface>>,
     pub(crate) presented: Mutex<Vec<Option<Surface>>>,
+    /// Every submit's buffer pairs, the driver's own word runs, and the frames ended.
+    pub(crate) submitted: Mutex<Vec<Vec<(CommandBuffer, CommandBuffer)>>>,
+    pub(crate) executed: Mutex<Vec<Vec<u32>>>,
+    pub(crate) frames: Mutex<u32>,
+    /// What the next submits answer.
+    pub(crate) events: Mutex<Vec<GraphicsEvent>>,
 }
 
 impl GraphicsHost for Recorder {
@@ -33,10 +39,21 @@ impl GraphicsHost for Recorder {
 
     fn submit(
         &self,
-        _: &[(CommandBuffer, CommandBuffer)],
+        buffers: &[(CommandBuffer, CommandBuffer)],
         _: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
-        Ok(Vec::new())
+        self.submitted.lock().expect("s").push(buffers.to_vec());
+        Ok(self.events.lock().expect("e").clone())
+    }
+
+    fn execute(&self, words: &[u32], _: &dyn GuestAccess) -> Result<(), RegistryError> {
+        self.executed.lock().expect("x").push(words.to_vec());
+        Ok(())
+    }
+
+    fn frame_done(&self) -> Result<(), RegistryError> {
+        *self.frames.lock().expect("f") += 1;
+        Ok(())
     }
 }
 
@@ -58,13 +75,25 @@ pub(crate) struct Fixture {
     pub(crate) host: Arc<Recorder>,
 }
 
+/// Where the fixture's process parameters are; the SDK version is the word at +0x10.
+pub(crate) const PROCESS_PARAMETERS: u64 = 0x13c0;
+
 pub(crate) fn fixture() -> Fixture {
+    fixture_of(0x400)
+}
+
+/// A fixture over `size` bytes of memory, with the GnmDriver family on the same host.
+pub(crate) fn fixture_of(size: usize) -> Fixture {
     let mut registry = Registry::default();
     let kernel = os::register_kernel(&mut registry, 0x0001_2000_0000).expect("kernel");
-    let memory = fixture_memory(0x400);
+    let memory = fixture_memory(size);
     let host = Arc::new(Recorder::default());
     let access = Arc::new(Shared(Arc::clone(&memory)));
-    os::register_video_out(&mut registry, &kernel, host.clone(), access).expect("video out");
+    let video =
+        os::register_video_out(&mut registry, &kernel, host.clone(), access).expect("video out");
+    let driver = os::register_gnm_driver(&mut registry, &kernel).expect("gnm");
+    os::register_gnm_submit(&mut registry, &driver, &video, Some(PROCESS_PARAMETERS))
+        .expect("gnm submit");
     Fixture {
         registry,
         memory,

@@ -96,11 +96,18 @@ impl Translator<'_> {
         let lane = self.lane()?;
         let mut guard = (self.known(lane) != Some(true)).then_some(lane);
         // The valid mask tells the hardware which pixels the export covers: a pixel whose
-        // lane is off there is discarded.
-        let pixel = self.binary.stage == ShaderStage::Pixel;
-        if let (Some(unless), true, true) = (guard, pixel, control.valid_mask) {
-            self.program.block.push(Operation::Discard { unless });
-            guard = None;
+        // lane reaches the export out of EXEC is discarded. A lane that is not here (it
+        // ended at an earlier `s_endpgm`, or took the other arm) is not this export's to
+        // discard: a kill tail discards the lanes that branched to it and no others.
+        if self.binary.stage == ShaderStage::Pixel && control.valid_mask {
+            let exec = self.in_exec()?;
+            let elsewhere = self.not(self.active)?;
+            let unless = self.or(elsewhere, exec)?;
+            if self.known(unless) != Some(true) {
+                self.program.block.push(Operation::Discard { unless });
+                // The lanes left here are in EXEC; only a lane elsewhere skips the export.
+                guard = (self.known(self.active) != Some(true)).then_some(self.active);
+            }
         }
         // An export with no channel enabled only carries its flags.
         if control.enable != 0 {

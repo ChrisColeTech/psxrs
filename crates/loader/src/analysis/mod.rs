@@ -8,5 +8,6 @@ pub mod jump_tables;
 pub mod patches;
 mod red_zone;
 pub mod roots;
+mod table_bases;
 pub mod table_bit_fields;
 mod table_bounds;

@@ -97,8 +97,10 @@ fn registry(
     let graphics: Arc<dyn os::GraphicsHost> = devices.graphics.clone();
     let mut registry = Registry::default();
     let kernel = os::register_kernel(&mut registry, memory.direct)?;
-    os::register_video_out(&mut registry, &kernel, graphics, access)?;
-    os::register_gnm_driver(&mut registry, &kernel)?;
+    let video = os::register_video_out(&mut registry, &kernel, graphics, access)?;
+    let driver = os::register_gnm_driver(&mut registry, &kernel)?;
+    let parameters = manifest.runtime.process_parameters;
+    os::register_gnm_submit(&mut registry, &driver, &video, parameters)?;
     os::register_flexible_memory(&mut registry, memory.flexible)?;
     os::register_modules(&mut registry, modules::records(manifest))?;
     os::register_process_parameters(&mut registry, manifest.runtime.process_parameters)?;
@@ -110,6 +112,10 @@ fn registry(
             app0::vfs(&root).map_err(|error| RegistryError::new("lift-run", "/app0", error))?;
         os::register_files(&mut registry, vfs.clone())?;
         families::register_saves(&mut registry, vfs.clone(), &manifest.title_id)?;
+        families::register_movies(&mut registry, vfs.clone())?;
+        if !manifest.title_id.is_empty() {
+            families::mount_storage(&vfs, &manifest.title_id)?;
+        }
         os::register_np_trophy(&mut registry, vfs.clone())?;
         os::register_app_parameters(&mut registry, vfs.clone())?;
         os::register_playgo(&mut registry, vfs, os::SYSTEM_LANGUAGE)?;

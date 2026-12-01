@@ -109,6 +109,7 @@ pub(super) fn has_translation(opcode: u16) -> bool {
         || super::compare::decode(opcode).is_some()
         || super::vector_composite::result_is_float(opcode).is_some()
         || super::vector_carry::has_translation(opcode)
+        || super::cube::has_translation(opcode)
         || BINARY.iter().any(|row| row.0 == opcode)
         || UNARY.iter().any(|row| row.0 == opcode)
         || MULTIPLY_ADD.iter().any(|row| row.0 == opcode)

@@ -6,18 +6,18 @@ use super::registers::Slot;
 use crate::constants::{FIELD_OPERAND, FIELD_REGISTER};
 use crate::model::{Error, Input, Instruction, Operand, ValueId, ValueKind, ValueType};
 
+/// Values that exist only to be consumed by an interpolation; they have no value to keep.
+pub(super) fn transient(kind: &ValueKind) -> bool {
+    matches!(
+        kind,
+        ValueKind::InterpolationSetup { .. }
+            | ValueKind::Input(Input::Barycentric { .. } | Input::PrimitiveMask)
+    )
+}
+
 impl Translator<'_> {
     fn slot(&mut self, operand: Operand) -> Option<&mut Slot> {
-        match operand {
-            Operand::Sgpr(index) => self.registers.sgpr.get_mut(usize::from(index)),
-            Operand::Vgpr(index) => self.registers.vgpr.get_mut(usize::from(index)),
-            Operand::M0 => Some(&mut self.registers.m0),
-            Operand::VccHi => Some(&mut self.registers.vcc_hi),
-            Operand::VccLo => Some(&mut self.registers.vcc),
-            Operand::ExecLo => Some(&mut self.registers.exec),
-            Operand::Scc => Some(&mut self.registers.scc),
-            _ => None,
-        }
+        self.registers.slot(operand)
     }
 
     /// The value a register or constant operand holds, whatever its type.
@@ -63,6 +63,32 @@ impl Translator<'_> {
             let reason = format!("reads {operand:?} as an integer, but it holds a lane mask");
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
+        self.seen(operand, id)
+    }
+
+    /// What a lane that is on reads from a vector register whose last write ran under a
+    /// predicate that holds wherever the reader's does: the value written. The older value
+    /// the register kept is for the lanes that were off, and what the reader computes for
+    /// those is never used.
+    fn seen(&mut self, operand: Operand, mut id: ValueId) -> Result<ValueId, Error> {
+        if !matches!(operand, Operand::Vgpr(_)) {
+            return Ok(id);
+        }
+        let mut lane = None;
+        while let ValueKind::Select {
+            condition, if_true, ..
+        } = &self.program.value(id)?.kind
+        {
+            let (condition, written) = (*condition, *if_true);
+            let lane = match lane {
+                Some(lane) => lane,
+                None => *lane.insert(self.lane()?),
+            };
+            if !self.implies(lane, condition) {
+                break;
+            }
+            id = written;
+        }
         Ok(id)
     }
 
@@ -70,14 +96,6 @@ impl Translator<'_> {
     /// interpolation pair is only ever read by its partner.
     fn replaces(&self, value: ValueId, old: ValueId) -> Result<bool, Error> {
         let (new, old) = (self.program.value(value)?, self.program.value(old)?);
-        // These exist only to be consumed by an interpolation; they have no value to keep.
-        let transient = |kind: &ValueKind| {
-            matches!(
-                kind,
-                ValueKind::InterpolationSetup { .. }
-                    | ValueKind::Input(Input::Barycentric { .. } | Input::PrimitiveMask)
-            )
-        };
         Ok(transient(&new.kind) || transient(&old.kind) || new.ty != old.ty)
     }
 

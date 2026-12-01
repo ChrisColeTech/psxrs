@@ -1,0 +1,9 @@
+W-X8 AvPlayer over this machine's decoders (Windows Media Foundation). PSXRS_AVPLAYER_MOVIE=<file> PSXRS_AVPLAYER_EXPECT=<ffprobe's counts> cargo test --release -p os --test av_player_movie -- --nocapture
+movie: ad01_00100m.mp4 (59271983 bytes)
+stream 0: video 1920 1088, 52318 ms
+pictures timed before their predecessor: 0
+pictures: 1568, each 1920 x 1080
+timestamps: 33 .. 52318 ms, apart Some(33) .. Some(34) ms
+audio frames: 0
+decoded in 56.3 s of calls
+verdict: equal to the expected [1568, 1920, 1080, 0]

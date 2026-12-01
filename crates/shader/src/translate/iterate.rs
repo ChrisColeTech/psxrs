@@ -1,0 +1,154 @@
+//! Loops. The body of a loop is if-converted like the rest of the program and becomes one
+//! IR loop that runs at least once: `active` at the header is a loop variable that starts as
+//! the predicate the lane arrives with and continues as the predicate of the backward
+//! branches. A lane that leaves (a branch past the end, or EXEC cleared) has `active` false
+//! for the rest of that iteration, so its registers keep their values and the loop ends; what
+//! the body computed in that last iteration is what the code after the loop reads.
+//!
+//! A register the body changes is a loop variable too. Which registers those are is found
+//! by translating the body, comparing the register file with the one at the header, and
+//! translating again with the changed registers carried, until none is left over.
+
+use std::collections::BTreeMap;
+use std::ops::Range;
+
+use super::Translator;
+use super::access::transient;
+use super::registers::{Registers, Slot};
+use crate::constants::{FIELD_BRANCH, LOOP_PASS_LIMIT, LOOP_UNSETTLED};
+use crate::model::{Error, Instruction, Operand, ValueId};
+
+/// A loop being translated: its header's byte offset and the predicate under which the lane
+/// goes round again, the OR of the backward branches met so far.
+pub(super) struct Frame {
+    pub header: usize,
+    pub again: ValueId,
+}
+
+struct Snapshot {
+    values: usize,
+    effects: usize,
+    loops: usize,
+    registers: Registers,
+    pending: BTreeMap<usize, Vec<ValueId>>,
+    active: ValueId,
+}
+
+impl Translator<'_> {
+    /// Translates the instructions in `range`. `inside` says the range is a loop's body, whose
+    /// first instruction is the header of the loop already open.
+    pub(super) fn run(
+        &mut self,
+        instructions: &[Instruction],
+        range: Range<usize>,
+        inside: bool,
+    ) -> Result<(), Error> {
+        let mut index = range.start;
+        while index < range.end {
+            match self.plan.latches.get(&index).copied() {
+                Some(latch) if !(inside && index == range.start) => {
+                    self.iterate(instructions, index, latch)?;
+                    index = latch + 1;
+                }
+                _ => {
+                    let instruction = &instructions[index];
+                    self.arrive(instruction.offset)?;
+                    self.instruction(instruction, index + 1 == instructions.len())?;
+                    index += 1;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn restore(&mut self, snapshot: Snapshot) {
+        let kept = |id: &ValueId| (id.0 as usize) < snapshot.values;
+        self.program.values.truncate(snapshot.values);
+        self.program.block.truncate(snapshot.effects);
+        self.program.loops.truncate(snapshot.loops);
+        self.constants.retain(|_, id| kept(id));
+        self.resources.retain(|_, id| kept(id));
+        self.bits.retain(|_, id| kept(id));
+        self.faces.retain(kept);
+        for flag in &mut self.flags {
+            *flag = flag.filter(kept);
+        }
+        self.registers = snapshot.registers;
+        self.pending = snapshot.pending;
+        self.active = snapshot.active;
+    }
+
+    fn iterate(
+        &mut self,
+        instructions: &[Instruction],
+        head: usize,
+        latch: usize,
+    ) -> Result<(), Error> {
+        let header = &instructions[head];
+        self.arrive(header.offset)?;
+        if !self.reachable() {
+            return Ok(());
+        }
+        // The registers the body changes: those carried round, and those with nothing to
+        // carry (undefined before the loop, consumed by interpolation, or changing type).
+        let (mut carried, mut fresh): (Vec<Operand>, Vec<Operand>) = (Vec::new(), Vec::new());
+        for _ in 0..LOOP_PASS_LIMIT {
+            // A variable's first value is defined before the loop.
+            for key in &carried {
+                if let Some(Slot::Entry(kind)) = self.registers.slot(*key).cloned() {
+                    let id = self.word(kind)?;
+                    if let Some(slot) = self.registers.slot(*key) {
+                        *slot = Slot::Value(id);
+                    }
+                }
+            }
+            let snapshot = Snapshot {
+                values: self.program.values.len(),
+                effects: self.program.block.len(),
+                loops: self.program.loops.len(),
+                registers: self.registers.clone(),
+                pending: self.pending.clone(),
+                active: self.active,
+            };
+            let changed = self.pass(instructions, head..latch + 1, &carried, &fresh)?;
+            if changed.is_empty() {
+                return Ok(());
+            }
+            self.restore(snapshot);
+            for (key, retyped) in changed {
+                let keeps = match self.registers.slot(key).cloned() {
+                    Some(Slot::Value(id)) => !transient(&self.program.value(id)?.kind),
+                    Some(Slot::Entry(kind)) => !transient(&kind),
+                    _ => false,
+                };
+                carried.retain(|other| *other != key);
+                if keeps && !retyped {
+                    carried.push(key);
+                } else {
+                    fresh.push(key);
+                }
+            }
+        }
+        Err(self.error(header, FIELD_BRANCH, LOOP_UNSETTLED))
+    }
+
+    /// Translates the body once and returns the registers it changed that were not expected
+    /// to change (with `true` for a variable whose type changed). When there is none, the
+    /// loop is complete and recorded.
+    fn pass(
+        &mut self,
+        instructions: &[Instruction],
+        body: Range<usize>,
+        carried: &[Operand],
+        fresh: &[Operand],
+    ) -> Result<Vec<(Operand, bool)>, Error> {
+        let opened = self.open(carried, fresh)?;
+        let again = self.flag(false)?;
+        let header = instructions[body.start].offset;
+        self.frames.push(Frame { header, again });
+        let ran = self.run(instructions, body, true);
+        let again = self.frames.pop().map_or(again, |frame| frame.again);
+        ran?;
+        self.close(opened, again, carried, fresh)
+    }
+}

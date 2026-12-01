@@ -19,6 +19,10 @@ static inline void lx_vec_put(Cpu *c,int r,uint64_t a,uint32_t n,const uint8_t *
 static inline void lx_vec_zero_upper(Cpu *c,int r) {
   if (r>=0&&r<16) memset(c->ymm[r].bytes+16,0,16);
 }
+/* A scalar move into an XMM register zeroes the register's bytes from n up to 16. */
+static inline void lx_vec_clear_from(Cpu *c,int r,uint32_t n) {
+  if (r>=0&&r<16&&n<16) memset(c->ymm[r].bytes+n,0,16-n);
+}
 static inline void lx_vec_move(Cpu *c,int dr,uint64_t da,int sr,uint64_t sa,
                                uint32_t n,int zero_upper) {
   uint8_t v[32]; lx_vec_get(c,sr,sa,n,v); lx_vec_put(c,dr,da,n,v);

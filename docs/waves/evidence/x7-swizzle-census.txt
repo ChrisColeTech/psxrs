@@ -1,0 +1,22 @@
+W-X7 ds_swizzle_b32 census. PSXRS_SHADER_CENSUS=<dumps> cargo test --release -p shader --test swizzle_dumps -- --nocapture
+distinct programs 1615; with ds_swizzle_b32: 111; uses 1037
+programs by stage (1 kinds):
+   111  Pixel
+uses by pattern (3 kinds):
+   403  0x8000 quad lanes 0,0,0,0 (other bits 0x0000)
+   317  0x8055 quad lanes 1,1,1,1 (other bits 0x0000)
+   317  0x80aa quad lanes 2,2,2,2 (other bits 0x0000)
+programs by the set of patterns they use (1 kinds):
+   111  0x8000 0x8055 0x80aa
+readers of each result (4 kinds):
+   317  0x8000 read by v_sub_f32(swizzle 0x8055 of same source, swizzle 0x8000)
+   317  0x8000 read by v_sub_f32(swizzle 0x80aa of same source, swizzle 0x8000)
+   317  0x8055 read by v_sub_f32(swizzle 0x8055, swizzle 0x8000 of same source)
+   317  0x80aa read by v_sub_f32(swizzle 0x80aa, swizzle 0x8000 of same source)
+what reads each difference, by instruction (6 kinds):
+   376  image_sample_cd
+   172  v_mov_b32
+    88  image_sample_d
+    32  image_sample
+     6  v_mac_f32
+     6  v_mul_f32

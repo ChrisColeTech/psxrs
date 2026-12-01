@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction};
 
+use super::cfg_limits::add_target;
 use super::patches;
 use crate::constants::MAX_INSTRUCTIONS;
 use crate::formats::address;
@@ -38,7 +39,14 @@ fn analyze_with_policy(
     let mut decoded = BTreeMap::<u64, usize>::new();
     let mut counts = Counts::default();
     let mut patch_counts = PatchCounts::default();
-    while let Some(block) = blocks.pop_front() {
+    // Table jumps whose base was not on the path that reached them: looked at again, with
+    // everything decoded so far, each time the queue runs dry.
+    let mut waiting = Vec::new();
+    while let Some(block) = blocks.pop_front().or_else(|| {
+        let late = (&mut waiting, &mut counts, &mut queued, &mut blocks);
+        super::table_bases::retry(image, data, &decoded, late);
+        blocks.pop_front()
+    }) {
         let mut history = histories.remove(&block).unwrap_or_default();
         let Some(code) = address::executable_bytes(image, data, block) else {
             continue;
@@ -74,7 +82,7 @@ fn analyze_with_policy(
                 &mut queued,
                 &mut blocks,
                 &mut histories,
-                &history,
+                (&history, &mut waiting),
                 conservative_tables,
                 follow_calls,
             )?;
@@ -112,7 +120,7 @@ fn visit_edges(
     queued: &mut BTreeSet<u64>,
     blocks: &mut VecDeque<u64>,
     histories: &mut BTreeMap<u64, Vec<Instruction>>,
-    history: &[Instruction],
+    (history, waiting): (&[Instruction], &mut Vec<Vec<Instruction>>),
     conservative_tables: bool,
     follow_calls: bool,
 ) -> Result<bool, Error> {
@@ -172,26 +180,14 @@ fn visit_edges(
             if conservative_tables {
                 super::jump_tables::conservative(image, data, instruction, counts, queued, blocks);
             } else {
-                super::jump_tables::proven(image, data, history, counts, queued, blocks);
+                let found = (&mut *counts, &mut *queued, &mut *blocks);
+                if !super::jump_tables::proven(image, data, history, &|_| None, found) {
+                    waiting.push(history.to_vec());
+                }
             }
             Ok(true)
         }
         FlowControl::Return | FlowControl::Interrupt | FlowControl::Exception => Ok(true),
         _ => Ok(false),
-    }
-}
-fn add_target(
-    image: &ElfImage,
-    target: u64,
-    blocks: &mut VecDeque<u64>,
-    queued: &mut BTreeSet<u64>,
-    histories: &mut BTreeMap<u64, Vec<Instruction>>,
-    history: &[Instruction],
-) {
-    if image.executable_segment(target).is_some() && queued.insert(target) {
-        if !history.is_empty() {
-            histories.insert(target, history.to_vec());
-        }
-        blocks.push_back(target);
     }
 }

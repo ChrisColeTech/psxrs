@@ -41,7 +41,8 @@ fn main_reports_done_before_joining_threads() {
     let join = source.rfind("stop_threads();").expect("stop_threads call");
     assert!(done < join);
     // Service threads may still answer requests after DONE; process exit releases the memory.
-    assert!(!source.contains("VirtualFree(guest_base"));
+    // (`UNMAP` decommits a range at `guest_base+a`; the reservation itself is never freed.)
+    assert!(!source.contains("VirtualFree(guest_base,"));
     assert!(source.contains(
         "if(WaitForSingleObject(threads[i].handle,0)!=WAIT_OBJECT_0)TerminateThread(threads[i].handle,0);"
     ));
@@ -104,6 +105,27 @@ fn host_faults_name_the_instruction_and_the_target() {
     let source = source(&manifest(&[]), 0x40_0000).expect("source");
     assert!(source.contains("instruction=%p access=%llu target=%llx %s=%llx"));
     assert!(source.contains("guest<LX_GUEST_SIZE?\"guest\":\"outside-guest\""));
+}
+
+/// A host fault says where the guest was: the registers, the top of the guest stack and the
+/// return addresses on it, read without faulting again. The report leaves in one write, after
+/// the handler is defined and before the transport installs it (W-X6: the old line was printed
+/// in pieces, landed inside `lift-run`'s trace lines, and named no caller).
+#[test]
+fn host_faults_report_the_guest_callers_in_one_write() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    let handler = source.find("report_exception(EXCEPTION_POINTERS*info){");
+    let installed = source.find("AddVectoredExceptionHandler(0,report_exception)");
+    assert!(handler.expect("handler") < installed.expect("installation"));
+    assert!(source.contains("lift fault registers"));
+    assert!(source.contains("lift fault stack rsp=%llx words="));
+    assert!(source.contains("lift fault returns (rsp offset:address)"));
+    assert!(source.contains("if(fault_after_call(word))"));
+    assert!(source.contains("ReadProcessMemory(GetCurrentProcess(),guest_base+a,out,n,&got)"));
+    let body = &source[handler.expect("handler")..installed.expect("installation")];
+    let body = &body[..body.find("EXCEPTION_CONTINUE_SEARCH").expect("handler end")];
+    assert_eq!(body.matches("WriteFile(").count(), 1);
+    assert!(!body.contains("fprintf("));
 }
 
 /// `getargc`/`getargv` answer from `constants::guest`; the runner must build the argument block

@@ -25,7 +25,10 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         | ValueKind::InterpolationSetup { .. }
         | ValueKind::Attribute { .. } => (WORD, vec![]),
         ValueKind::Flag(_) => (BIT, vec![]),
-        ValueKind::Unary { .. } => (WORD, vec![WORD]),
+        ValueKind::Carried => (if value.ty == BIT { BIT } else { WORD }, vec![]),
+        ValueKind::Unary { .. } | ValueKind::QuadLane { .. } | ValueKind::QuadDifference { .. } => {
+            (WORD, vec![WORD])
+        }
         ValueKind::Binary { .. } => (WORD, vec![WORD, WORD]),
         ValueKind::Compare { .. } => (BIT, vec![WORD, WORD]),
         ValueKind::Logic { .. } => (BIT, vec![BIT, BIT]),
@@ -35,10 +38,18 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
             let arm = if value.ty == BIT { BIT } else { WORD };
             (arm, vec![BIT, arm, arm])
         }
-        ValueKind::Sample { .. } => (
-            ValueType::Vector4,
-            vec![ValueType::Image, ValueType::Sampler, WORD, WORD],
-        ),
+        // After the resources every operand is a word: coordinates, level, reference.
+        ValueKind::Sample { .. } => {
+            let mut operands = vec![ValueType::Image, ValueType::Sampler];
+            operands.resize(value.kind.operands().len(), WORD);
+            (ValueType::Vector4, operands)
+        }
+        ValueKind::Texel { .. } => {
+            let mut operands = vec![ValueType::Image];
+            operands.resize(value.kind.operands().len(), WORD);
+            (ValueType::Vector4, operands)
+        }
+        ValueKind::ImageInfo { .. } => (WORD, vec![ValueType::Image, WORD]),
         ValueKind::Extract { .. } => (WORD, vec![ValueType::Vector4]),
         ValueKind::Ternary { .. } => (WORD, vec![WORD, WORD, WORD]),
         ValueKind::BufferWord { .. } => (WORD, vec![ValueType::Buffer, WORD]),

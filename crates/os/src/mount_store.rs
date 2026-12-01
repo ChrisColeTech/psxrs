@@ -90,6 +90,10 @@ impl Mount for HostStore {
     fn store(&self) -> Option<&dyn Store> {
         Some(self)
     }
+
+    fn list(&self, relative: &str) -> Result<Option<crate::mount_list::Listing>, String> {
+        self.host.list(relative)
+    }
 }
 
 fn refused(error: std::io::Error) -> StoreError {

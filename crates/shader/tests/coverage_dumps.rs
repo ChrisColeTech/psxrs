@@ -12,7 +12,9 @@ mod support;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
+use shader::natural_loops;
 use shader::{Error, Generation, ShaderStage, compile, disassemble, has_translation};
 
 const BLOCKERS_SHOWN: usize = 40;
@@ -28,6 +30,14 @@ struct Coverage {
     instructions_with_rule: u64,
     /// The first thing that stopped a program, to the number of programs it stopped.
     blockers: BTreeMap<String, u64>,
+    /// Programs with a backward branch by the shape of their loops: how many, and how many
+    /// of those compile and validate.
+    loop_shapes: BTreeMap<String, (u64, u64)>,
+    loops: u64,
+    /// Time spent in `compile` and in `spirv-val`, and the slowest compile with its code size.
+    compiling: Duration,
+    validating: Duration,
+    slowest: (Duration, usize),
 }
 
 fn blocker(error: &Error) -> String {
@@ -65,9 +75,37 @@ impl Coverage {
             return;
         };
         *self.by_stage.entry(stage_name(stage)).or_default() += 1;
-        match compile(&support::dumps::assumed(stage, code)) {
-            Ok(compiled) => match support::validate(&compiled.spirv) {
-                Some(Ok(())) => *self.validated.entry(stage_name(stage)).or_default() += 1,
+        // The shape of the loops of the pixel, vertex and compute programs that have any.
+        let shape = match disassemble(Generation::Gfx7, code)
+            .as_deref()
+            .map(natural_loops)
+        {
+            Ok(Ok(0)) | Err(_) => None,
+            Ok(Ok(loops)) => {
+                self.loops += loops as u64;
+                Some("reducible, single entry".to_owned())
+            }
+            Ok(Err(refusal)) => Some(refusal.reason.to_owned()),
+        };
+        if let Some(shape) = &shape {
+            self.loop_shapes.entry(shape.clone()).or_default().0 += 1;
+        }
+        let started = Instant::now();
+        let compiled = compile(&support::dumps::assumed(stage, code));
+        let compiling = started.elapsed();
+        self.compiling += compiling;
+        self.slowest = self.slowest.max((compiling, code.len()));
+        let started = Instant::now();
+        let validated = compiled.as_ref().ok().map(|c| support::validate(&c.spirv));
+        self.validating += started.elapsed();
+        match compiled {
+            Ok(_) => match validated.flatten() {
+                Some(Ok(())) => {
+                    *self.validated.entry(stage_name(stage)).or_default() += 1;
+                    if let Some(shape) = shape {
+                        self.loop_shapes.entry(shape).or_default().1 += 1;
+                    }
+                }
                 Some(Err(message)) => self.invalid.push(message),
                 None => panic!("spirv-val is required for the coverage run"),
             },
@@ -107,6 +145,16 @@ fn coverage_of_every_distinct_program_in_the_dumps_when_enabled() {
         let passed = coverage.validated.get(stage).copied().unwrap_or(0);
         writeln!(out, "  {stage}: {passed} of {programs}").expect("write");
     }
+    let looping: u64 = coverage.loop_shapes.values().map(|counts| counts.0).sum();
+    writeln!(
+        out,
+        "programs with a backward branch: {looping} ({} loops in the translated shapes)",
+        coverage.loops
+    )
+    .expect("write");
+    for (shape, (programs, passed)) in &coverage.loop_shapes {
+        writeln!(out, "{programs:>6}  {shape}; {passed} compile and pass").expect("write");
+    }
     let mut blockers: Vec<_> = coverage.blockers.iter().collect();
     blockers.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     writeln!(out, "first blocker per program ({} kinds):", blockers.len()).expect("write");
@@ -117,6 +165,11 @@ fn coverage_of_every_distinct_program_in_the_dumps_when_enabled() {
         writeln!(out, "invalid: {}", message.lines().next().unwrap_or("")).expect("write");
     }
     println!("{out}");
+    // Timings vary from run to run, so they are printed and kept out of the evidence file.
+    println!(
+        "time: compile {:.1?}, spirv-val {:.1?}; slowest compile {:.1?} ({} bytes of code)",
+        coverage.compiling, coverage.validating, coverage.slowest.0, coverage.slowest.1
+    );
     if std::env::var_os("PSXRS_EVIDENCE").is_some() {
         let evidence = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../docs/waves/evidence/x7-shader-coverage.txt");

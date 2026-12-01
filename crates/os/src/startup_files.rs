@@ -38,7 +38,7 @@ pub(crate) enum Entry {
         source: Box<dyn FileSource>,
         position: u64,
     },
-    Directory,
+    Directory(crate::startup_file_list::Cursor),
 }
 
 #[derive(Clone, Default)]
@@ -85,6 +85,7 @@ pub fn register_files(registry: &mut Registry, vfs: Vfs) -> Result<(), RegistryE
         }),
     )?;
     crate::startup_file_write::register(registry, table.clone())?;
+    crate::startup_file_list::register(registry, table.clone())?;
     crate::startup_file_tree::register(registry, vfs.clone())?;
     crate::startup_file_io::register(registry, table, vfs)
 }
@@ -143,7 +144,7 @@ fn open(args: &dyn Args, vfs: &Vfs, table: &FileTable) -> Result<Value, Registry
     let node = mount
         .node(&relative)
         .map_err(|error| RegistryError::new(NAME, &guest, error))?;
-    let entry = if let Some(store) = mount.store() {
+    let mut entry = if let Some(store) = mount.store() {
         match crate::startup_file_store::open(store, &relative, node, flags) {
             Ok(entry) => entry,
             Err(error) => return crate::startup_file_store::answer(NAME, &guest, error),
@@ -170,7 +171,7 @@ fn open(args: &dyn Args, vfs: &Vfs, table: &FileTable) -> Result<Value, Registry
             if writing {
                 return Ok(Value::Integer(IS_DIRECTORY));
             }
-            Entry::Directory
+            Entry::Directory(Default::default())
         } else if writing {
             return Ok(Value::Integer(READ_ONLY));
         } else {
@@ -183,6 +184,9 @@ fn open(args: &dyn Args, vfs: &Vfs, table: &FileTable) -> Result<Value, Registry
             }
         }
     };
+    if let Entry::Directory(cursor) = &mut entry {
+        *cursor = crate::startup_file_list::Cursor::new(mount, &relative);
+    }
     let mut files = table.lock(NAME)?;
     let descriptor = (FIRST_DESCRIPTOR..)
         .find(|candidate| !files.contains_key(candidate))

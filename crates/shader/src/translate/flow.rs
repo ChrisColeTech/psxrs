@@ -1,4 +1,4 @@
-//! Forward branches, if-converted. The program stays one sequence of instructions; `active`
+//! Branches, if-converted (a loop's body too: `iterate.rs`). The program stays one sequence of instructions; `active`
 //! is the predicate under which the current one runs (docs/waves/X7.md, "masks and control
 //! flow"). A branch sends `active AND taken` to its target and leaves `active AND NOT taken`
 //! to fall through; a target ORs in the edges that arrive there.
@@ -10,8 +10,8 @@ use crate::formats::branch_target;
 use crate::model::{Class, Error, Instruction, Operand, ValueId};
 
 impl Translator<'_> {
-    /// Refuses what if-conversion cannot express: a backward branch, or a target that is not
-    /// the start of an instruction.
+    /// Refuses a branch whose target is not the start of an instruction. Backward branches
+    /// are checked by the loop plan (`loops.rs`).
     pub(super) fn check_branches(&self, instructions: &[Instruction]) -> Result<(), Error> {
         let end = instructions.last().map_or(0, |last| {
             last.offset + usize::from(last.dwords) * DWORD_BYTES
@@ -24,10 +24,6 @@ impl Translator<'_> {
                 let reason = "the target is before the start of the program";
                 return Err(self.error(instruction, FIELD_BRANCH, reason));
             };
-            if target <= instruction.offset {
-                let reason = "a backward branch (a loop) is not translated";
-                return Err(self.error(instruction, FIELD_BRANCH, reason));
-            }
             let lands = instructions.iter().any(|other| other.offset == target);
             if !lands && target != end {
                 let reason = format!("target 0x{target:x} is not the start of an instruction");
@@ -75,7 +71,17 @@ impl Translator<'_> {
         };
         let taken = self.taken(instruction)?;
         let edge = self.and(self.active, taken)?;
-        self.pending.entry(target).or_default().push(edge);
+        if target <= instruction.offset {
+            // A backward branch sends the lane round the loop whose header it names.
+            let Some(depth) = self.frames.iter().rposition(|open| open.header == target) else {
+                let reason = "a backward branch to a loop that is not open";
+                return Err(self.error(instruction, FIELD_BRANCH, reason));
+            };
+            let again = self.or(self.frames[depth].again, edge)?;
+            self.frames[depth].again = again;
+        } else {
+            self.pending.entry(target).or_default().push(edge);
+        }
         let stays = self.not(taken)?;
         self.active = self.and(self.active, stays)?;
         Ok(())
