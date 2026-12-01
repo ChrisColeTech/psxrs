@@ -26,8 +26,7 @@ impl Translator<'_> {
     }
 
     fn logic(&mut self, op: LogicOp, left: ValueId, right: ValueId) -> Result<ValueId, Error> {
-        let kind = ValueKind::Logic { op, left, right };
-        self.program.add_value(ValueType::Bool, kind)
+        self.bit(ValueKind::Logic { op, left, right })
     }
 
     fn kind(&self, id: ValueId) -> Option<&ValueKind> {
@@ -49,6 +48,15 @@ impl Translator<'_> {
             } => Some([*left, *right]),
             _ => None,
         }
+    }
+
+    /// Whether `bit` can only be set where `other` is: it is `other`, or an AND one of whose
+    /// sides can only be set there. A lane inside a nested block was on in the enclosing one.
+    pub(super) fn implies(&self, bit: ValueId, other: ValueId) -> bool {
+        bit == other
+            || self
+                .conjunction(bit)
+                .is_some_and(|parts| parts.iter().any(|part| self.implies(*part, other)))
     }
 
     /// `x OR NOT x` is true (`None`), and `(a AND x) OR (a AND NOT x)` is `a`: what the two
@@ -120,8 +128,7 @@ impl Translator<'_> {
         if let ValueKind::LogicNot { value: inner } = self.program.value(value)?.kind {
             return Ok(inner);
         }
-        self.program
-            .add_value(ValueType::Bool, ValueKind::LogicNot { value })
+        self.bit(ValueKind::LogicNot { value })
     }
 
     /// `condition ? if_true : if_false`, for two words or two lane bits.
@@ -137,12 +144,47 @@ impl Translator<'_> {
             None if if_true == if_false => return Ok(if_true),
             None => {}
         }
+        // An arm that is itself a select on this predicate is the arm it would pick: a write
+        // over a write made under the same predicate lets the value before both show
+        // through, and a copy of such a write is what was written.
+        let inner = |arm: ValueId, picks_true: bool| match self.kind(arm) {
+            Some(ValueKind::Select {
+                condition: earlier,
+                if_true,
+                if_false,
+            }) if *earlier == condition => {
+                if picks_true {
+                    *if_true
+                } else {
+                    *if_false
+                }
+            }
+            _ => arm,
+        };
+        let (if_true, if_false) = (inner(if_true, true), inner(if_false, false));
+        if if_true == if_false {
+            return Ok(if_true);
+        }
         let ty = self.program.value(if_true)?.ty;
         let kind = ValueKind::Select {
             condition,
             if_true,
             if_false,
         };
+        if ty == ValueType::Bool {
+            return self.bit(kind);
+        }
         self.program.add_value(ty, kind)
+    }
+
+    /// A lane bit computed from other values: one IR value per distinct computation, so two
+    /// predicates that are the same computation are the same value.
+    fn bit(&mut self, kind: ValueKind) -> Result<ValueId, Error> {
+        if let Some(id) = self.bits.get(&kind) {
+            return Ok(*id);
+        }
+        let id = self.program.add_value(ValueType::Bool, kind.clone())?;
+        self.bits.insert(kind, id);
+        Ok(id)
     }
 }

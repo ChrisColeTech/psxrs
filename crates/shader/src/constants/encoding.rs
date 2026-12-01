@@ -93,6 +93,18 @@ pub const NUMBER_FORMAT_UINT: u8 = 4;
 pub const NUMBER_FORMAT_SINT: u8 = 5;
 pub const NUMBER_FORMAT_FLOAT: u8 = 7;
 
+/// `ds_swizzle_b32` offset field: bit 15 selects the quad permute, whose low byte holds the
+/// lane (two bits each) that lanes 0-3 of every 2x2 pixel quad read.
+pub const SWIZZLE_QUAD_MODE: u16 = 0x8000;
+pub const SWIZZLE_QUAD_PATTERN: u16 = 0x00ff;
+pub const QUAD_LANES: u16 = 4;
+pub const QUAD_LANE_BITS: u16 = 2;
+pub const QUAD_LANE_MASK: u16 = 3;
+/// A quad's lanes: its first pixel, the pixel to the right of it, the pixel below it.
+pub const QUAD_ORIGIN_LANE: u8 = 0;
+pub const QUAD_RIGHT_LANE: u8 = 1;
+pub const QUAD_BELOW_LANE: u8 = 2;
+
 /// A vertex program starts with the vertex index in v0 and the instance index in v3.
 pub const VERTEX_INSTANCE_REGISTER: usize = 3;
 /// A pointer fills two SGPRs.

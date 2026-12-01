@@ -63,6 +63,32 @@ impl Translator<'_> {
             let reason = format!("reads {operand:?} as an integer, but it holds a lane mask");
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
+        self.seen(operand, id)
+    }
+
+    /// What a lane that is on reads from a vector register whose last write ran under a
+    /// predicate that holds wherever the reader's does: the value written. The older value
+    /// the register kept is for the lanes that were off, and what the reader computes for
+    /// those is never used.
+    fn seen(&mut self, operand: Operand, mut id: ValueId) -> Result<ValueId, Error> {
+        if !matches!(operand, Operand::Vgpr(_)) {
+            return Ok(id);
+        }
+        let mut lane = None;
+        while let ValueKind::Select {
+            condition, if_true, ..
+        } = &self.program.value(id)?.kind
+        {
+            let (condition, written) = (*condition, *if_true);
+            let lane = match lane {
+                Some(lane) => lane,
+                None => *lane.insert(self.lane()?),
+            };
+            if !self.implies(lane, condition) {
+                break;
+            }
+            id = written;
+        }
         Ok(id)
     }
 

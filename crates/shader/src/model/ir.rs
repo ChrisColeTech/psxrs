@@ -64,6 +64,18 @@ pub enum ValueKind {
         if_true: ValueId,
         if_false: ValueId,
     },
+    /// What `value` holds in lane `lane` of this pixel's 2x2 quad (0 top left, 1 right of
+    /// it, 2 below it): a `ds_swizzle_b32` broadcast. Only a `QuadDifference` is emitted.
+    QuadLane {
+        value: ValueId,
+        lane: u8,
+    },
+    /// Lane 1 minus lane 0 of `value` (or lane 2 minus lane 0 when `vertical`), as floats:
+    /// one difference for the whole quad.
+    QuadDifference {
+        value: ValueId,
+        vertical: bool,
+    },
     /// What a loop variable holds at the start of an iteration (`Program::loops` says which
     /// values feed it). A word or a lane bit.
     Carried,
@@ -136,7 +148,10 @@ impl ValueKind {
     /// The values this one reads, in operand order.
     pub fn operands(&self) -> Vec<ValueId> {
         match self {
-            Self::Unary { value, .. } | Self::LogicNot { value } => vec![*value],
+            Self::Unary { value, .. }
+            | Self::LogicNot { value }
+            | Self::QuadLane { value, .. }
+            | Self::QuadDifference { value, .. } => vec![*value],
             Self::Binary { left, right, .. }
             | Self::Compare { left, right, .. }
             | Self::Logic { left, right, .. } => vec![*left, *right],

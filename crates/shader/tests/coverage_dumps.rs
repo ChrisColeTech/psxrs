@@ -12,6 +12,7 @@ mod support;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use shader::natural_loops;
 use shader::{Error, Generation, ShaderStage, compile, disassemble, has_translation};
@@ -33,6 +34,10 @@ struct Coverage {
     /// of those compile and validate.
     loop_shapes: BTreeMap<String, (u64, u64)>,
     loops: u64,
+    /// Time spent in `compile` and in `spirv-val`, and the slowest compile with its code size.
+    compiling: Duration,
+    validating: Duration,
+    slowest: (Duration, usize),
 }
 
 fn blocker(error: &Error) -> String {
@@ -85,8 +90,16 @@ impl Coverage {
         if let Some(shape) = &shape {
             self.loop_shapes.entry(shape.clone()).or_default().0 += 1;
         }
-        match compile(&support::dumps::assumed(stage, code)) {
-            Ok(compiled) => match support::validate(&compiled.spirv) {
+        let started = Instant::now();
+        let compiled = compile(&support::dumps::assumed(stage, code));
+        let compiling = started.elapsed();
+        self.compiling += compiling;
+        self.slowest = self.slowest.max((compiling, code.len()));
+        let started = Instant::now();
+        let validated = compiled.as_ref().ok().map(|c| support::validate(&c.spirv));
+        self.validating += started.elapsed();
+        match compiled {
+            Ok(_) => match validated.flatten() {
                 Some(Ok(())) => {
                     *self.validated.entry(stage_name(stage)).or_default() += 1;
                     if let Some(shape) = shape {
@@ -152,6 +165,11 @@ fn coverage_of_every_distinct_program_in_the_dumps_when_enabled() {
         writeln!(out, "invalid: {}", message.lines().next().unwrap_or("")).expect("write");
     }
     println!("{out}");
+    // Timings vary from run to run, so they are printed and kept out of the evidence file.
+    println!(
+        "time: compile {:.1?}, spirv-val {:.1?}; slowest compile {:.1?} ({} bytes of code)",
+        coverage.compiling, coverage.validating, coverage.slowest.0, coverage.slowest.1
+    );
     if std::env::var_os("PSXRS_EVIDENCE").is_some() {
         let evidence = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../docs/waves/evidence/x7-shader-coverage.txt");
