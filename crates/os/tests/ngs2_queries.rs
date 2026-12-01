@@ -178,3 +178,23 @@ fn a_wave_image_parses_into_one_block() {
         0x804a_8432
     );
 }
+
+/// Burst Re:Newal's first two calls on its mastering voice: a two-channel setup, then an
+/// event block naming no event. The list succeeds and the voice stays as it was (not
+/// playing: a grain is silence); an event id that is no event at all still stops by name.
+#[test]
+fn an_event_block_without_an_event_leaves_the_voice_as_it_is() {
+    let fixture = Fixture::new();
+    fixture.graph();
+    let voice = MASTERING + 0x400;
+    let setup = (0x3000_0000, words(&[2, 0]));
+    assert_eq!(fixture.control(voice, &[setup]), Ok(OK));
+    assert_eq!(fixture.control(voice, &[(6, words(&[0]))]), Ok(OK));
+    assert!(fixture.render(0x12, 2).iter().all(|byte| *byte == 0));
+    assert_eq!(fixture.control(voice, &[(6, words(&[1]))]), Ok(OK), "play");
+    assert_eq!(fixture.control(voice, &[(6, words(&[0]))]), Ok(OK));
+    let error = fixture
+        .control(voice, &[(6, words(&[3]))])
+        .expect_err("no such event");
+    assert!(format!("{error:?}").contains("event 0x3 on a Mastering voice"));
+}

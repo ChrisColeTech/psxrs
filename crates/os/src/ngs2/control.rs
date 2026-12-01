@@ -21,6 +21,11 @@ const BODY_BYTES: usize = 40;
 const LIST_LIMIT: usize = 4096;
 const EVENT: u32 = 6;
 const EVENT_PLAY: u32 = 1;
+/// An event block that names no event: Burst Re:Newal sends one to its mastering voice
+/// before anything else. The voice is left as it is and the list goes on, as the reference
+/// does for an id it does not know (rps5e `engine.rs:1053`); the code the console answers
+/// is not measured, and success is what a title that ships this call is sure to accept.
+const NO_EVENT: u32 = 0;
 const MASTERING_GAIN_LIMIT: f32 = 32.0;
 const PITCH_LIMIT: f32 = 4.0;
 const LEVELS_LIMIT: usize = CHANNELS * CHANNELS;
@@ -115,9 +120,11 @@ fn apply(
                 (4 | 8, _) => Play::Empty,
                 (16, Play::Playing) => Play::Paused,
                 (32, Play::Paused) => Play::Playing,
-                (1 | 2 | 16 | 32, state) => state,
+                (NO_EVENT | 1 | 2 | 16 | 32, state) => state,
                 (event, _) => {
-                    let what = format!("{NAME}: event {event:#x} on a {kind:?} voice");
+                    let what = format!(
+                        "{NAME}: event {event:#x} on a {kind:?} voice (block {block:02x?})"
+                    );
                     return Err(refuse(what));
                 }
             };
