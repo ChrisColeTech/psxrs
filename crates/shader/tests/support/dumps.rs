@@ -101,6 +101,10 @@ pub fn assumed(stage: ShaderStage, code: &[u8]) -> ShaderBinary {
     };
     let mut registers = ShaderRegisters::graphics(vec![0; user], PS_INPUTS);
     registers.assume_2d_images = true;
+    // What a draw says on a device that has the mode.
+    if std::env::var_os("PSXRS_PRESERVES_FLOATS").is_some() {
+        registers.preserves_special_floats = Some(true);
+    }
     registers.fetch = (0..FETCH_ATTRIBUTES)
         .map(|index| FetchAttribute {
             register: 4 + 4 * index,

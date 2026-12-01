@@ -34,6 +34,11 @@ pub struct ShaderRegisters {
     /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. gfx7 translation
     /// does not use it.
     pub color_formats: u32,
+    /// Whether the device has Vulkan's `shaderSignedZeroInfNanPreserveFloat32`. A graphics
+    /// module then declares that mode, without which a driver may compile as if there were
+    /// no NaN, infinity or -0.0. A module that declares it is invalid on any other device.
+    /// `None` is what the modules did before this was an input: on for gfx10, off for gfx7.
+    pub preserves_special_floats: Option<bool>,
     /// `PA_CL_VS_OUT_CNTL`, which says what a gfx10 vertex program's second position export
     /// holds. The draw's own value replaces the program's when they differ.
     pub position_control: u32,
@@ -70,6 +75,7 @@ impl ShaderRegisters {
             wave_size: SLICE_WAVE_SIZE,
             ps_input_enable: 0,
             color_formats: 0,
+            preserves_special_floats: None,
             position_control: 0,
             target_layers: None,
             tables: Vec::new(),

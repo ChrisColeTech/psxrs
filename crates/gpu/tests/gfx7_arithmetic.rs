@@ -30,17 +30,20 @@ const EXPORT_HALVES: [u32; 3] = [0xf800_1c0f, 0x0000_0303, 0xbf81_0000];
 /// v_cvt_pkrtz_f16_f32 v3, v0, v1
 const PACK: u32 = 0x5e06_0300;
 
+/// `preserves` is whether the device keeps NaN, infinity and -0.0, as a draw says it.
 fn program(
     stage: ShaderStage,
     generation: Generation,
-    words: &[u32],
-    user_data: Vec<u32>,
+    (words, user_data): (&[u32], Vec<u32>),
+    preserves: Option<bool>,
 ) -> CompiledShader {
+    let mut registers = ShaderRegisters::graphics(user_data, 0);
+    registers.preserves_special_floats = preserves;
     compile(&ShaderBinary {
         generation,
         stage,
         code: words.iter().flat_map(|word| word.to_le_bytes()).collect(),
-        registers: ShaderRegisters::graphics(user_data, 0),
+        registers,
     })
     .unwrap_or_else(|error| panic!("{error}"))
 }
@@ -59,7 +62,7 @@ impl Runner {
         let device = Device::create();
         println!("{}", device.name);
         let (stage, generation) = (ShaderStage::Vertex, Generation::Gfx10);
-        let cover = program(stage, generation, &COVER, Vec::new());
+        let cover = program(stage, generation, (&COVER, Vec::new()), None);
         Some(Self { device, cover })
     }
 
@@ -89,9 +92,10 @@ impl Runner {
 }
 
 /// A gfx7 pixel program: the inputs, the operation, then an export.
-fn pixel(operation: &[u32], export: &[u32]) -> CompiledShader {
+fn pixel(operation: &[u32], export: &[u32], preserves: Option<bool>) -> CompiledShader {
     let words = [&PREPARE[..], operation, export].concat();
-    program(ShaderStage::Pixel, Generation::Gfx7, &words, vec![0; 3])
+    let (stage, generation) = (ShaderStage::Pixel, Generation::Gfx7);
+    program(stage, generation, (&words, vec![0; 3]), preserves)
 }
 
 /// The same bits, where any NaN is as good as another. Zeros keep their sign.
@@ -99,14 +103,11 @@ fn equal(left: f32, right: f32) -> bool {
     left.to_bits() == right.to_bits() || (left.is_nan() && right.is_nan())
 }
 
-#[test]
-fn operations_give_the_isas_results_for_nan_infinity_and_signed_zero() {
-    let Some(mut runner) = Runner::new() else {
-        return;
-    };
+/// The operations that differ from the ISA.
+fn failures(runner: &mut Runner, preserves: Option<bool>) -> Vec<&'static str> {
     let mut failures = Vec::new();
     for (name, words, result) in CASES {
-        let pixel = pixel(words, &EXPORT);
+        let pixel = pixel(words, &EXPORT, preserves);
         let (mut checked, mut wrong) = (0, 0);
         for input in inputs() {
             let expected = result(input);
@@ -122,15 +123,31 @@ fn operations_give_the_isas_results_for_nan_infinity_and_signed_zero() {
                 }
             }
         }
-        println!("{name}: {wrong} of {checked} wrong");
+        println!("{name}, {preserves:?}: {wrong} of {checked} wrong");
         if wrong != 0 {
             failures.push(name);
         }
     }
-    let fraction = pixel(FRACT, &EXPORT);
+    failures
+}
+
+/// With the mode, every result is the ISA's. Without it, a module still works, but a driver
+/// may change the one sequence that depends on it.
+#[test]
+fn operations_give_the_isas_results_for_nan_infinity_and_signed_zero() {
+    let Some(mut runner) = Runner::new() else {
+        return;
+    };
+    let without = failures(&mut runner, Some(false));
+    let with = failures(&mut runner, Some(true));
+    let fraction = pixel(FRACT, &EXPORT, Some(true));
     let tiny = runner.draw(&fraction, [-1e-30, 0.0, 0.0], Format::R32_SFLOAT);
     println!("not judged: v_fract_f32 of -1e-30 gives 0x{tiny:08x}");
-    assert!(failures.is_empty(), "{failures:?}");
+    assert!(with.is_empty(), "{with:?}");
+    assert!(
+        without.iter().all(|name| *name == "a limited fraction"),
+        "{without:?}"
+    );
 }
 
 /// A pixel program's buffer that is only read. `shader`'s tests check that it is marked so.
@@ -142,7 +159,8 @@ fn a_buffer_is_read() {
     // s_buffer_load_dword s4, s[0:3], 0x0; v_mov_b32 v3, s4
     let words = [&[0xc202_0100, 0x7e06_0204][..], &EXPORT].concat();
     let descriptor = vec![0, 4 << 16, 1, 0];
-    let pixel = program(ShaderStage::Pixel, Generation::Gfx7, &words, descriptor);
+    let (stage, generation) = (ShaderStage::Pixel, Generation::Gfx7);
+    let pixel = program(stage, generation, (&words, descriptor), None);
     let bindings = vec![buffer(&pixel, &[2.5_f32.to_bits()])];
     let found = runner.draw_with(&pixel, bindings, Format::R32_SFLOAT);
     assert_eq!(f32::from_bits(found), 2.5);
@@ -154,9 +172,9 @@ fn packed_halves_are_rounded_toward_zero() {
     let Some(mut runner) = Runner::new() else {
         return;
     };
-    let exported = pixel(&[PACK], &EXPORT_HALVES);
+    let exported = pixel(&[PACK], &EXPORT_HALVES, None);
     // v_cvt_f32_f16 v3, v3
-    let used = pixel(&[PACK, 0x7e06_1703], &EXPORT);
+    let used = pixel(&[PACK, 0x7e06_1703], &EXPORT, None);
     let (mut checked, mut wrong) = (0, [0, 0]);
     for input in inputs() {
         let halves = [input[0], input[1]].map(|value| half_toward_zero(value.to_bits()));
