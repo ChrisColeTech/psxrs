@@ -206,6 +206,35 @@ functions, 34,598,255 instructions** (1,532 weak functions / 35,764 instructions
 brief's "about 5.2 M instructions" is W-L2's count of vector and x87 instructions only; the whole
 title is 6.6 times that, seven times Gravity Rush 2 (4,958,920).
 
+### The output does not fit one Windows image (fixed in-wave, commit `6157367`)
+
+Build 6 generated **3.3 GB of C in 2,233 chunks** (plus the 22.5 MB dispatch table: about
+365,000 functions with the demand roots), against Gravity Rush 2's 251 chunks and 458 MB image.
+At the DUMPS titles' density (about 92 image bytes per guest instruction) the image would be
+about 3.2 GB. A PE image cannot pass 2 GiB (32-bit relative references; the format's own limit
+is 4 GiB) and a DLL exports at most 65,535 symbols, so no single `lift-image.exe` can hold this
+title, whatever the compiler does.
+
+Decision (owner away, docs/04 section 6): split at the link, not in the emitter. The generated
+C, the objects (and so the object cache) and the runner stay exactly as they are; when the
+chunk objects exceed 1 GiB the link produces `lift-part-NN.dll` files beside `lift-image.exe`:
+
+- `lift/toolchain/parts.rs` (pure): consecutive chunk objects per part, at most 512 MiB of
+  objects and 60,000 exported functions; nothing when everything fits one image, so the PS4
+  titles link as before.
+- `lift/toolchain/split_link.rs`: every part's exports are known before anything is linked
+  (the chunks' function lists), so the import libraries are made first from `.def` files with
+  `llvm-dlltool` and the circular references (part to part, part to the executable's
+  `lx_dispatch` / `lx_host_import` / `lx_trace_instruction`, executable to every function for
+  the dispatch table) need one pass. Calls across images go through the linker's import thunks;
+  the Windows loader binds everything when the program starts.
+- Tests: `lift/tests/parts.rs` (3, default) and `lift/tests/split_link.rs` (opt-in
+  `PSXRS_LIFT_PROBE`): a program linked as two parts and an executable with calls in all three
+  directions runs and computes the expected sum.
+
+Not rejected, just later: emitting far calls through a table (no export table, faster start)
+if the loader's binding of some 365,000 imports by name proves slow.
+
 ### The source drive dropped off the bus
 
 At 20:46:03 (system log: `disk` event 51 on four disks at once, then re-enumeration) the USB
@@ -217,9 +246,22 @@ throughout (`/app0`).
 
 ## Proposed follow-up waves
 
-(filled as the run names them)
+The lead owns the ledger; these are proposals with scope and evidence. Order is this wave's
+recommendation: nothing after the first two can be reached by a run before they exist.
+
+| Proposed wave | Scope | Evidence |
+|---|---|---|
+| **W-BUILD5** (build scale) | A PS5 open-world title through the build in reasonable time and a start in reasonable time: the full compile's wall time and peak memory at this size (2,233 chunks, 3.3 GB of C; every chunk parses an 8.5 MB header of 365,000 prototypes, since `psxrs_cpu.h` carries every function's declaration), a dispatch table of 365,000 cases in one function, the loader binding some 365,000 imports by name at each start (far calls through a table would remove the export tables), and the per-site cost of the generated code (16 register stores and reloads around every call) | this wave's build numbers below; `lift/generate.rs`, `translator/src/emit_flow.rs::sync_state` |
+| **W-MEM5** (PS5 address space and memory manager) | The lift runner's guest window is 16 GiB with 3.5 GiB of mapping room (`runner_c.rs`: `LX_GUEST_SIZE 0x400000000`, map area `0x220000000`..`0x300000000`) and 64 threads; a PS5 title has 13,824 MiB of title memory. A window sized for it, a real mapping table (unmap, protect, type-protect, virtual query, reserve, release: 9 libkernel imports missing, none expressible through today's `Args`, which can only map), the same on the native backend (G14) | `sceKernelReserveVirtualRange`, `VirtualQuery`, `Mprotect`, `Mtypeprotect`, `Munmap`, `ReleaseDirectMemory`, `Mlock` in the static diff; rps5e `ps5hle/memory.rs` (3,500 lines) is the reference |
+| **W-AMPR** (AMM and APR) | libSceAmpr 20 and `sceKernelApr*` 6: command buffers that map and unmap memory (AMM: `MapAsPrt`, `UnmapToPrt`, `AllocatePaForPrt`, `GiveDirectMemory`, `GetVirtualAddressRanges`) and that read files by id into memory (APR: `ResolveFilepathsToIds...`, `ReadFile`, submit/wait). GTA VI ships `app0/ampr_emu.index`; its archives are read through APR. Depends on W-MEM5. The lift transport moves guest memory as hex text over a pipe (`runner_transport_c.rs` READ/WRITE), which a title reading gigabytes cannot use: a shared-memory view of the guest is part of this | static diff; rps5e `ps5hle/ampr/`; the folder's 200 GB of `.rpf` |
+| **W-AGC** (PS5 graphics) | libSceAgc 78 (DCB/ACB command builders, register defaults, shader creation and fusing), libSceAgcDriver 6 (submit, resource registration), libSceVideoOut 17 (PS5 forms on W-X6's VideoOut), on W-X6's PM4 executor with the gfx10 register maps | static diff; docs/02 sections 2.9 and 2.11 |
+| **W-RDNA** (PS5 shaders) | A gfx10 (RDNA2) decoder feeding W-X7's IR and SPIR-V backend | W-X7's design note (one pipeline, per-generation decoder); rps5e `ps5shader`, AnyPS5 `RdnaDecoder` |
+| **W-PSML** | libScePsml_mfsr2 9 (the PSSR/MFSR upscaler: `param.json` names `psml.mfsrVersion 13.60`): contexts and dispatch packets; a pass-through or bilinear scale first | static diff |
+| **W-AUDIO5** | libSceAudioOut2 19, libSceAjm 13, libSceAcm 6 (convolution reverb, FFT batches), libSceVoice 3, on W-X8's sink | static diff |
+| **W-NP5** | Offline answers for the PSN and network surface: NpManager 16, NpWebApi2 15, NpUniversalDataSystem 14, NpEntitlementAccess 9, NpTrophy2 8, NpCommerce 7, NpAuth 6, NpGameIntent 4, Net 12 + sockets 11, NetCtl 5, Http/Http2/Ssl 6; and libSceJson2 43 for the bundled `libSceNpCppWebApi.prx` | static diff |
+| **W-DIALOG5** | The system dialogs and small services (64 pairs: MsgDialog, Ime, SigninDialog, WebBrowserDialog, Share, TextToSpeech2, Content*, Coredump, AppContent, SaveData_native 17 + SaveDataDialog 4 with W-X8's saves) | static diff |
+| side findings (rows, not waves) | W-L2's census gate counted only vector and x87 instructions, so the integer extensions were invisible until a build; `census` should count every instruction the translator refuses. `psxrs-build` gives no progress during its two-minute load. The source drive's enclosure drops off the bus under read load. `getargc`/`getargv` need the runner's `argv` address in the manifest. A `\x7FFIH` package source has no `/app0` and no memory budget (refused by name) | this doc |
 
 ## Handover
 
-Nothing built yet. Next step: run `psxrs-build bringup` on each enumerated root and record the
-diff.
+(Kept current; see the end of the doc for the latest state.)

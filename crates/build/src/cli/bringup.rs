@@ -80,12 +80,20 @@ pub fn run(source: &str) -> i32 {
     }
     for import in &missing {
         let name = os::nid_name(&import.library, &import.nid).unwrap_or("-");
+        // Who asks for it: the executables that import this pair, in the census's order.
+        let requesters: Vec<&str> = report
+            .missing
+            .iter()
+            .filter(|other| other.library == import.library && other.nid == import.nid)
+            .map(|other| other.requester.as_str())
+            .collect();
         println!(
-            "{} {} {} {}",
+            "{} {} {} {} {}",
             words::LABEL_MISSING_NID,
             import.library,
             import.nid,
-            name
+            name,
+            requesters.join(",")
         );
     }
     out::EXIT_OK
