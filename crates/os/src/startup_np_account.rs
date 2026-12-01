@@ -9,6 +9,8 @@
 //! checks and the code). The game presence callback is kept and never called: nothing
 //! reports presence to a signed-out user (rps5e answers 0 for the older call of the pair).
 
+mod toolkit;
+
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::startup_np_requests::{INVALID_ARGUMENT, INVALID_ID, SIGNED_OUT};
@@ -26,6 +28,8 @@ const CALLBACKS: usize = 8;
 /// `SceNpId`: a 20-byte online id, 8 option bytes, 8 reserved.
 const NP_ID_BYTES: usize = 36;
 const ACCOUNT_ID_BYTES: usize = 8;
+/// `SceNpOnlineId`: 16 characters, a terminator, padding.
+const ONLINE_ID_BYTES: usize = 20;
 
 #[derive(Clone, Copy)]
 struct Callback {
@@ -47,6 +51,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for (nid, name, bytes) in [
         ("p-o74CnoNzY", "sceNpGetNpId", NP_ID_BYTES),
         ("rbknaUjpqWo", "sceNpGetAccountIdA", ACCOUNT_ID_BYTES),
+        ("XDncXQIJUSk", "sceNpGetOnlineId", ONLINE_ID_BYTES),
     ] {
         registry.register_with_arity(
             LIB,
@@ -67,6 +72,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             }),
         )?;
     }
+    toolkit::register(registry)?;
     let callbacks = Shared::default();
     let shared = Arc::clone(&callbacks);
     registry.register_with_arity(

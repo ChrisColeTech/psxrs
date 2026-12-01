@@ -1,3 +1,5 @@
+mod query;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -28,6 +30,7 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<(), Registr
         mappings: Arc::new(Mutex::new(BTreeMap::new())),
     };
     crate::startup_memory_release::register(registry, &memory)?;
+    query::register(registry, memory.clone())?;
     let allocate_memory = memory.clone();
     let map_memory = memory.clone();
     registry.register(

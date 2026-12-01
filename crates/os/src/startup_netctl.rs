@@ -13,7 +13,40 @@ const LAST_CODE: u64 = 21;
 const INFO_BYTES: usize = 256;
 const CHUNK: usize = 64;
 
+const INVALID_ARGUMENT: u64 = 0x8002_0016;
+const FAULT: u64 = 0x8002_000e;
+/// `SceNetCtlNatInfo`: size, STUN status, NAT type, mapped address.
+const NAT_INFO_BYTES: usize = 16;
+
+/// `sceNetCtlGetNatInfo(info)`: no NAT was ever looked up, so everything after the size is
+/// cleared; a structure of another size is refused. reference-matched: rps5e
+/// `ps5hle/netctl.rs:76-90`.
+fn nat_info(args: &dyn Args) -> u64 {
+    let info = args.integer(0).unwrap_or(0);
+    let mut size = [0; 4];
+    if info == 0 {
+        return INVALID_ADDR;
+    }
+    if args.read_memory(info, &mut size).is_err() {
+        return FAULT;
+    }
+    if u32::from_le_bytes(size) as usize != NAT_INFO_BYTES {
+        return INVALID_ARGUMENT;
+    }
+    match args.write_memory(info + 4, &[0; NAT_INFO_BYTES - 4]) {
+        Ok(()) => 0,
+        Err(_) => FAULT,
+    }
+}
+
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+    registry.register_with_arity(
+        "libSceNetCtl",
+        "JO4yuTuMoKI",
+        "sceNetCtlGetNatInfo",
+        1,
+        Arc::new(|args| Ok(Value::Integer(nat_info(args)))),
+    )?;
     registry.register(
         "libSceNetCtl",
         "obuxdTiwkF8",
