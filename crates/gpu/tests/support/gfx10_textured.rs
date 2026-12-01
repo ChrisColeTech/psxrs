@@ -105,20 +105,30 @@ fn buffer(address: u64, stride: u32, format: u32) -> [u32; 4] {
     [address as u32, high, 0x4_0000, 0xfac | format << 12]
 }
 
-/// Puts the programs, the vertices and the indices in memory. The quad covers the whole
-/// target, with (0, 0) at its top left. **Its last position ends exactly where the memory
-/// does,** so reading even one byte past the last vertex is an error.
-pub fn prepare(title: &Title) {
-    title.put(FETCH_AT, &words::program(&FETCH, 5));
-    title.put(SAMPLED_AT, &words::program(&SAMPLED, 6));
-    let corners = [[0.0_f32, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+/// The quad's corners as shares of the target: top left, top right, bottom left, bottom right.
+pub const CORNERS: [[f32; 2]; 4] = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]];
+
+/// Puts the quad's positions (x, y, z, w) in memory, and answers where. **The last one ends
+/// exactly where the memory does,** so reading even one byte past it is an error.
+pub fn positions(title: &Title, corners: [[f32; 4]; 4]) -> u64 {
     let count = FIRST + corners.len() as u32;
     let bytes = u64::from((count - 1) * POSITION_STRIDE + 16);
     let positions = title.memory_end() - bytes;
-    for (vertex, [x, y]) in (FIRST..).zip(corners) {
-        let position = [2.0 * x - 1.0, 1.0 - 2.0 * y, 0.5, 1.0];
+    for (vertex, position) in (FIRST..).zip(corners) {
         let place = positions + u64::from(vertex * POSITION_STRIDE);
-        title.put(place, bytes_of(&position.map(f32::to_bits)).as_slice());
+        title.put(place, &bytes_of(&position.map(f32::to_bits)));
+    }
+    positions
+}
+
+/// Puts the programs, the vertices and the indices in memory. The quad covers the whole
+/// target, with (0, 0) at its top left.
+pub fn prepare(title: &Title) {
+    title.put(FETCH_AT, &words::program(&FETCH, 5));
+    title.put(SAMPLED_AT, &words::program(&SAMPLED, 6));
+    let corners = CORNERS.map(|[x, y]| [2.0 * x - 1.0, 1.0 - 2.0 * y, 0.5, 1.0]);
+    let positions = positions(title, corners);
+    for (vertex, [x, y]) in (FIRST..).zip(CORNERS) {
         let unit = |value: f32| (value as u16).wrapping_mul(u16::MAX).to_le_bytes();
         let place = ATTRIBUTES + u64::from(vertex * ATTRIBUTE_STRIDE);
         title.put(place, &[unit(x), unit(y)].concat());
