@@ -1,8 +1,8 @@
 use rspirv::dr::Operand;
-use rspirv::spirv::{Decoration, GLOp, Word};
+use rspirv::spirv::{Decoration, GLOp, Op, Word};
 
 use super::{Emitter, backend_error};
-use crate::model::{Error, UnaryOp, ValueId};
+use crate::model::{Error, TernaryOp, UnaryOp, ValueId};
 
 const GLSL_STD_450: &str = "GLSL.std.450";
 
@@ -12,8 +12,13 @@ impl Emitter<'_> {
             .constant_bit32(self.types.float, value.to_bits())
     }
 
-    /// One `GLSL.std.450` instruction on floats.
-    pub(super) fn glsl(&mut self, op: GLOp, operands: &[Word]) -> Result<Word, Error> {
+    /// One `GLSL.std.450` instruction with a result of type `ty`.
+    pub(super) fn glsl_typed(
+        &mut self,
+        ty: Word,
+        op: GLOp,
+        operands: &[Word],
+    ) -> Result<Word, Error> {
         let set = match self.glsl {
             Some(set) => set,
             None => {
@@ -24,8 +29,13 @@ impl Emitter<'_> {
         };
         let operands: Vec<Operand> = operands.iter().map(|id| Operand::IdRef(*id)).collect();
         self.builder
-            .ext_inst(self.types.float, None, set, op as u32, operands)
+            .ext_inst(ty, None, set, op as u32, operands)
             .map_err(backend_error)
+    }
+
+    /// One `GLSL.std.450` instruction on floats.
+    pub(super) fn glsl(&mut self, op: GLOp, operands: &[Word]) -> Result<Word, Error> {
+        self.glsl_typed(self.types.float, op, operands)
     }
 
     fn float_unary(&mut self, op: UnaryOp, x: Word) -> Result<Word, Error> {
@@ -33,9 +43,7 @@ impl Emitter<'_> {
         Ok(match op {
             UnaryOp::Reciprocal => {
                 let one = self.float_constant(1.0);
-                self.builder
-                    .f_div(float, None, one, x)
-                    .map_err(backend_error)?
+                self.instruction(Op::FDiv, float, &[one, x])?
             }
             UnaryOp::ReciprocalSqrt => self.glsl(GLOp::InverseSqrt, &[x])?,
             UnaryOp::Sqrt => self.glsl(GLOp::Sqrt, &[x])?,
@@ -48,10 +56,7 @@ impl Emitter<'_> {
             UnaryOp::Log2 => self.glsl(GLOp::Log2, &[x])?,
             UnaryOp::SinTurns | UnaryOp::CosTurns => {
                 let turn = self.float_constant(std::f32::consts::TAU);
-                let radians = self
-                    .builder
-                    .f_mul(float, None, x, turn)
-                    .map_err(backend_error)?;
+                let radians = self.instruction(Op::FMul, float, &[x, turn])?;
                 self.builder
                     .decorate(radians, Decoration::NoContraction, []);
                 let function = if op == UnaryOp::SinTurns {
@@ -70,49 +75,32 @@ impl Emitter<'_> {
                 .builder
                 .quantize_to_f16(float, None, x)
                 .map_err(backend_error)?,
-            UnaryOp::Not | UnaryOp::UnsignedToFloat | UnaryOp::SignedToFloat => {
-                return Err(Error::Spirv(format!("{op:?} is not a float operation")));
+            other => {
+                return Err(Error::Spirv(format!("{other:?} is not a float operation")));
             }
         })
     }
 
     pub(super) fn unary(&mut self, index: usize, op: UnaryOp, value: ValueId) -> Result<(), Error> {
-        let (word, float) = (self.types.word, self.types.float);
-        match op {
-            UnaryOp::Not => {
-                let operand = self.id(value)?;
-                let id = self
-                    .builder
-                    .not(word, None, operand)
-                    .map_err(backend_error)?;
-                self.ids[index] = Some(id);
-                Ok(())
-            }
-            UnaryOp::UnsignedToFloat => {
-                let operand = self.id(value)?;
-                let id = self
-                    .builder
-                    .convert_u_to_f(float, None, operand)
-                    .map_err(backend_error)?;
-                self.set_float(index, id)
-            }
-            UnaryOp::SignedToFloat => {
-                let operand = self.id(value)?;
-                let signed = self
-                    .builder
-                    .bitcast(self.types.int, None, operand)
-                    .map_err(backend_error)?;
-                let id = self
-                    .builder
-                    .convert_s_to_f(float, None, signed)
-                    .map_err(backend_error)?;
-                self.set_float(index, id)
-            }
-            _ => {
-                let operand = self.float(value)?;
-                let id = self.float_unary(op, operand)?;
-                self.set_float(index, id)
-            }
+        if self.integer_unary(index, op, value)?.is_some() {
+            return Ok(());
         }
+        let operand = self.float(value)?;
+        let id = self.float_unary(op, operand)?;
+        self.set_float(index, id)
+    }
+
+    pub(super) fn ternary(
+        &mut self,
+        index: usize,
+        op: TernaryOp,
+        operands: [ValueId; 3],
+    ) -> Result<(), Error> {
+        let [a, b, c] = operands;
+        let floats = [self.float(a)?, self.float(b)?, self.float(c)?];
+        let id = match op {
+            TernaryOp::FusedMultiplyAdd => self.glsl(GLOp::Fma, &floats)?,
+        };
+        self.set_float(index, id)
     }
 }

@@ -1,6 +1,10 @@
 mod arithmetic;
+mod convert;
+mod draw;
 mod effects;
+mod inputs;
 mod interface;
+mod logic;
 mod resources;
 mod unary;
 mod values;
@@ -48,6 +52,12 @@ pub(super) struct Emitter<'a> {
     pub attributes: HashMap<u8, Word>,
     pub outputs: HashMap<ExportTarget, Word>,
     pub buffer_types: Option<(Word, Word)>,
+    /// The uniform block of draw words, when the program reads any.
+    pub words: Option<Word>,
+    pub fragment_position: Option<Word>,
+    pub instance_index: Option<Word>,
+    /// Vertex input variables by location.
+    pub vertex_inputs: HashMap<u8, Word>,
     /// The `GLSL.std.450` instruction set, imported on first use.
     pub glsl: Option<Word>,
 }
@@ -86,6 +96,11 @@ impl Emitter<'_> {
         self.floats.insert(index as u32, float);
         self.ids[index] = Some(word);
         Ok(())
+    }
+
+    /// The lane-bit type, declared when a program first needs it.
+    pub fn boolean(&mut self) -> Word {
+        self.builder.type_bool()
     }
 
     pub fn is_live(&self, index: usize) -> bool {
@@ -128,9 +143,15 @@ pub(crate) fn emit(
         attributes: HashMap::new(),
         outputs: HashMap::new(),
         buffer_types: None,
+        words: None,
+        fragment_position: None,
+        instance_index: None,
+        vertex_inputs: HashMap::new(),
         glsl: None,
     };
     emitter.declare_resources()?;
+    emitter.declare_words()?;
+    emitter.declare_vertex_inputs();
     emitter.declare_interface()?;
     let void = emitter.types.void;
     let function_type = emitter.builder.type_function(void, Vec::<Word>::new());
@@ -161,6 +182,11 @@ pub(crate) fn emit(
             emitter
                 .builder
                 .execution_mode(function, ExecutionMode::OriginUpperLeft, []);
+            if emitter.outputs.contains_key(&ExportTarget::Depth) {
+                emitter
+                    .builder
+                    .execution_mode(function, ExecutionMode::DepthReplacing, []);
+            }
         }
         ShaderStage::Vertex => {}
     }

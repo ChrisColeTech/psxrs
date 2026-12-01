@@ -1,41 +1,57 @@
-use super::{Program, ValueId};
+use super::{Program, ValueId, VertexInput, WordPath};
 
+/// A V#. `descriptor` holds its words when the caller supplied them: inline user data always,
+/// a table only when `ShaderRegisters::tables` covers it. Otherwise the draw reads them at
+/// `location`.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct BufferResource {
     pub value: ValueId,
-    pub user_sgpr_base: u8,
-    pub descriptor: [u32; 4],
+    pub location: WordPath,
+    pub descriptor: Option<[u32; 4]>,
     pub descriptor_set: u32,
     pub binding: u32,
 }
 
-/// A T# found in user data. A short (128-bit) descriptor leaves the upper four words zero.
+/// A T#. A short (128-bit) descriptor leaves the upper four words zero.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ImageResource {
     pub value: ValueId,
-    pub user_sgpr_base: u8,
-    pub descriptor: [u32; 8],
+    pub location: WordPath,
+    pub short_descriptor: bool,
+    pub descriptor: Option<[u32; 8]>,
     pub descriptor_set: u32,
     pub binding: u32,
 }
 
-/// An S# found in user data.
+/// An S#.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SamplerResource {
     pub value: ValueId,
-    pub user_sgpr_base: u8,
-    pub descriptor: [u32; 4],
+    pub location: WordPath,
+    pub descriptor: Option<[u32; 4]>,
     pub descriptor_set: u32,
     pub binding: u32,
 }
 
-/// Bindings are assigned in one descriptor set: buffers, then images, then samplers, each group
-/// ordered by its user-data position.
+/// A user-data or table word the program computes with. The draw copies it into the word
+/// block at `index`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DrawWord {
+    pub location: WordPath,
+    pub index: u32,
+}
+
+/// Bindings are assigned in one descriptor set: buffers, then images, then samplers, each
+/// group ordered by location, then the block of draw words when the program reads any.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ResourcePlan {
     pub buffers: Vec<BufferResource>,
     pub images: Vec<ImageResource>,
     pub samplers: Vec<SamplerResource>,
+    pub words: Vec<DrawWord>,
+    pub words_binding: Option<u32>,
+    /// The vertex input locations the compiled module declares.
+    pub vertex_inputs: Vec<VertexInput>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

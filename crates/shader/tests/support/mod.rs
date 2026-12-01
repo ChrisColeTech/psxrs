@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod dumps;
+pub mod program_cache;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -91,6 +92,46 @@ pub fn vop3(opcode: u32, destination: u32, sources: [u32; 3], flags: [u32; 2]) -
         0xd000_0000 | opcode << 17 | absolute << 8 | destination,
         negate << 29 | sources[2] << 18 | sources[1] << 9 | sources[0],
     ]
+}
+
+/// Scalar operand numbers.
+pub const VCC: u32 = 106;
+pub const EXEC: u32 = 126;
+/// The inline integer constant `value` (0..=64).
+pub const fn int(value: u32) -> u32 {
+    128 + value
+}
+
+pub fn sop2(opcode: u32, destination: u32, source0: u32, source1: u32) -> u32 {
+    0x8000_0000 | opcode << 23 | destination << 16 | source1 << 8 | source0
+}
+
+pub fn sop1(opcode: u32, destination: u32, source: u32) -> u32 {
+    0xbe80_0000 | destination << 16 | opcode << 8 | source
+}
+
+pub fn sopc(opcode: u32, source0: u32, source1: u32) -> u32 {
+    0xbf00_0000 | opcode << 16 | source1 << 8 | source0
+}
+
+pub fn sopk(opcode: u32, destination: u32, immediate: u16) -> u32 {
+    0xb000_0000 | opcode << 23 | destination << 16 | u32::from(immediate)
+}
+
+/// A SOPP instruction; for a branch the immediate is the dword distance past the next one.
+pub fn sopp(opcode: u32, immediate: u16) -> u32 {
+    0xbf80_0000 | opcode << 16 | u32::from(immediate)
+}
+
+/// A short-form compare into VCC: `source0 <op> v[source1]`.
+pub fn vopc(opcode: u32, source0: u32, source1: u32) -> u32 {
+    0x7c00_0000 | opcode << 17 | source1 << 9 | source0
+}
+
+/// `s_load_dword*` / `s_buffer_load_dword*` with an immediate dword offset; `base` is the
+/// first SGPR of the pointer or V#.
+pub fn smrd(opcode: u32, destination: u32, base: u32, dword: u32) -> u32 {
+    0xc000_0000 | opcode << 22 | destination << 15 | (base / 2) << 9 | 1 << 8 | dword
 }
 
 /// `exp param0 vN, vN, vN, vN` with only channel x enabled.

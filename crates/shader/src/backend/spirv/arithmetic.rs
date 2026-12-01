@@ -1,4 +1,4 @@
-use rspirv::spirv::{Decoration, GLOp, Word};
+use rspirv::spirv::{Decoration, GLOp, Op, Word};
 
 use super::{Emitter, backend_error};
 use crate::constants::SHIFT_MASK;
@@ -54,10 +54,16 @@ impl Emitter<'_> {
                 let id = self.legacy_multiply(left, right)?;
                 return self.set_float(index, id);
             }
+            // Two floats as 16-bit floats in one word, the left one in the low half. The
+            // packing rounds as the implementation does where the hardware rounds toward zero.
             _ => {
-                return Err(Error::Spirv(format!(
-                    "value {index}: {op:?} is only emitted as the source of a compressed export"
-                )));
+                let pair = self
+                    .builder
+                    .composite_construct(self.types.vec2, None, [left, right])
+                    .map_err(backend_error)?;
+                let packed = self.glsl_typed(self.types.word, GLOp::PackHalf2x16, &[pair])?;
+                self.ids[index] = Some(packed);
+                return Ok(());
             }
         }
         .map_err(backend_error)?;
@@ -78,6 +84,50 @@ impl Emitter<'_> {
             .map_err(backend_error)
     }
 
+    /// The high half of a 64-bit product, and the integer minimum and maximum.
+    fn wide_or_ordered(
+        &mut self,
+        op: BinaryOp,
+        left: Word,
+        right: Word,
+    ) -> Result<Option<Word>, Error> {
+        let (word, int) = (self.types.word, self.types.int);
+        let signed = matches!(
+            op,
+            BinaryOp::MultiplyHighSigned | BinaryOp::SignedMinimum | BinaryOp::SignedMaximum
+        );
+        let (ty, operands) = if signed {
+            let left = self.instruction(Op::Bitcast, int, &[left])?;
+            let right = self.instruction(Op::Bitcast, int, &[right])?;
+            (int, [left, right])
+        } else {
+            (word, [left, right])
+        };
+        let result = match op {
+            BinaryOp::MultiplyHighUnsigned | BinaryOp::MultiplyHighSigned => {
+                let pair = self.builder.type_struct(vec![ty, ty]);
+                let multiply = if signed {
+                    Op::SMulExtended
+                } else {
+                    Op::UMulExtended
+                };
+                let product = self.instruction(multiply, pair, &operands)?;
+                self.builder
+                    .composite_extract(ty, None, product, [1])
+                    .map_err(backend_error)?
+            }
+            BinaryOp::SignedMinimum => self.glsl_typed(ty, GLOp::SMin, &operands)?,
+            BinaryOp::SignedMaximum => self.glsl_typed(ty, GLOp::SMax, &operands)?,
+            BinaryOp::UnsignedMinimum => self.glsl_typed(ty, GLOp::UMin, &operands)?,
+            BinaryOp::UnsignedMaximum => self.glsl_typed(ty, GLOp::UMax, &operands)?,
+            _ => return Ok(None),
+        };
+        if signed {
+            return self.instruction(Op::Bitcast, word, &[result]).map(Some);
+        }
+        Ok(Some(result))
+    }
+
     pub(super) fn binary(
         &mut self,
         index: usize,
@@ -90,12 +140,18 @@ impl Emitter<'_> {
         }
         let word = self.types.word;
         let (left, right) = (self.id(left)?, self.id(right)?);
+        if let Some(id) = self.wide_or_ordered(op, left, right)? {
+            self.ids[index] = Some(id);
+            return Ok(());
+        }
         let builder = &mut self.builder;
         let id = match op {
             BinaryOp::And => builder.bitwise_and(word, None, left, right),
             BinaryOp::Or => builder.bitwise_or(word, None, left, right),
             BinaryOp::Xor => builder.bitwise_xor(word, None, left, right),
             BinaryOp::Add => builder.i_add(word, None, left, right),
+            BinaryOp::Subtract => builder.i_sub(word, None, left, right),
+            BinaryOp::Multiply => builder.i_mul(word, None, left, right),
             _ => {
                 let amount = self.shift_amount(right)?;
                 let builder = &mut self.builder;

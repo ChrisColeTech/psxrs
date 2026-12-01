@@ -1,15 +1,17 @@
 use super::Translator;
 use crate::constants::{
-    EXPORT_PARAMETER_FIRST, EXPORT_PARAMETER_LAST, EXPORT_POSITION_FIRST, EXPORT_POSITION_LAST,
-    EXPORT_RENDER_TARGET_LAST, FIELD_EXPORT, FIELD_FLAGS,
+    EXPORT_DEPTH, EXPORT_PARAMETER_FIRST, EXPORT_PARAMETER_LAST, EXPORT_POSITION_FIRST,
+    EXPORT_POSITION_LAST, EXPORT_RENDER_TARGET_LAST, FIELD_EXPORT, FIELD_FLAGS, HALF_BITS,
 };
 use crate::model::{
-    BinaryOp, Control, Error, ExportTarget, Instruction, Operation, UnaryOp, ValueId, ValueKind,
+    BinaryOp, Control, Error, ExportTarget, Instruction, Operation, ShaderStage, UnaryOp, ValueId,
+    ValueKind,
 };
 
 fn target(number: u8) -> Option<ExportTarget> {
     Some(match number {
         0..=EXPORT_RENDER_TARGET_LAST => ExportTarget::RenderTarget(number),
+        EXPORT_DEPTH => ExportTarget::Depth,
         EXPORT_POSITION_FIRST..=EXPORT_POSITION_LAST => {
             ExportTarget::Position(number - EXPORT_POSITION_FIRST)
         }
@@ -35,19 +37,34 @@ impl Translator<'_> {
                 continue;
             }
             let packed = self.read(instruction, instruction.sources[pair])?;
-            let kind = self.program.value(packed)?.kind.clone();
-            let ValueKind::Binary {
+            // A register written while the lane might be off holds a select; the export
+            // runs under the same predicate, so the written arm is the one it sees.
+            let mut kind = self.program.value(packed)?.kind.clone();
+            while let ValueKind::Select { if_true, .. } = kind {
+                kind = self.program.value(if_true)?.kind.clone();
+            }
+            // Either enable bit of a pair turns on the whole register, both halves.
+            let halves = if let ValueKind::Binary {
                 op: BinaryOp::PackHalf,
                 left,
                 right,
             } = kind
-            else {
-                let reason = "a compressed source was not written by v_cvt_pkrtz_f16_f32";
-                return Err(self.error(instruction, FIELD_EXPORT, reason));
+            {
+                [
+                    self.unary(UnaryOp::QuantizeHalf, left)?,
+                    self.unary(UnaryOp::QuantizeHalf, right)?,
+                ]
+            } else {
+                // Any other word is two 16-bit floats as they are, low half first.
+                let shift = self.constant(HALF_BITS)?;
+                let high = self.binary(BinaryOp::ShiftRightLogical, packed, shift)?;
+                [
+                    self.unary(UnaryOp::HalfToFloat, packed)?,
+                    self.unary(UnaryOp::HalfToFloat, high)?,
+                ]
             };
-            // Either enable bit of a pair turns on the whole register, both halves.
-            for (half, float) in [left, right].into_iter().enumerate() {
-                values[2 * pair + half] = Some(self.unary(UnaryOp::QuantizeHalf, float)?);
+            for (half, float) in halves.into_iter().enumerate() {
+                values[2 * pair + half] = Some(float);
             }
         }
         Ok(values)
@@ -76,9 +93,23 @@ impl Translator<'_> {
             }
             values
         };
-        self.program
-            .block
-            .push(Operation::Export { target, values });
+        let lane = self.lane()?;
+        let mut guard = (self.known(lane) != Some(true)).then_some(lane);
+        // The valid mask tells the hardware which pixels the export covers: a pixel whose
+        // lane is off there is discarded.
+        let pixel = self.binary.stage == ShaderStage::Pixel;
+        if let (Some(unless), true, true) = (guard, pixel, control.valid_mask) {
+            self.program.block.push(Operation::Discard { unless });
+            guard = None;
+        }
+        // An export with no channel enabled only carries its flags.
+        if control.enable != 0 {
+            self.program.block.push(Operation::Export {
+                target,
+                values,
+                guard,
+            });
+        }
         Ok(())
     }
 }

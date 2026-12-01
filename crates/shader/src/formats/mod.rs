@@ -1,5 +1,6 @@
 mod container;
 mod dialect;
+mod fetch;
 mod gfx10;
 mod gfx7;
 mod memory;
@@ -14,6 +15,7 @@ use crate::model::{Class, Control, Error, Generation, Instruction};
 
 pub(crate) use container::find_programs;
 pub(crate) use dialect::{Dialect, Encoding};
+pub(crate) use fetch::{parse_fetch_shader, typed_load_components};
 use reader::Reader;
 
 /// Decodes one instruction at the reader's position.

@@ -1,43 +1,9 @@
 use rspirv::spirv::Word;
 
 use super::{Emitter, backend_error};
-use crate::model::{Error, Input, ShaderStage, ValueId, ValueKind};
+use crate::model::{Error, ShaderStage, ValueId, ValueKind, ValueType, WordPath};
 
 impl Emitter<'_> {
-    fn missing(what: &str) -> Error {
-        Error::Spirv(format!("{what} was not declared"))
-    }
-
-    fn input(&mut self, input: Input) -> Result<Word, Error> {
-        match input {
-            Input::ThreadId(component) => {
-                let variable = self.thread_id.ok_or_else(|| Self::missing("thread id"))?;
-                let vector = self
-                    .builder
-                    .load(self.types.word3, None, variable, None, [])
-                    .map_err(backend_error)?;
-                self.builder
-                    .composite_extract(self.types.word, None, vector, [u32::from(component)])
-                    .map_err(backend_error)
-            }
-            Input::VertexId => {
-                let variable = self
-                    .vertex_index
-                    .ok_or_else(|| Self::missing("vertex index"))?;
-                let index = self
-                    .builder
-                    .load(self.types.int, None, variable, None, [])
-                    .map_err(backend_error)?;
-                self.builder
-                    .bitcast(self.types.word, None, index)
-                    .map_err(backend_error)
-            }
-            Input::Barycentric { .. } => Err(Error::Spirv(
-                "a barycentric weight is used outside a v_interp pair; not emitted".into(),
-            )),
-        }
-    }
-
     fn sample(
         &mut self,
         image: ValueId,
@@ -95,6 +61,47 @@ impl Emitter<'_> {
         self.set_float(index, float)
     }
 
+    fn interpolated(&mut self, index: usize, attribute: u8, channel: u8) -> Result<(), Error> {
+        let variable = self
+            .attributes
+            .get(&attribute)
+            .copied()
+            .ok_or_else(|| Error::Spirv(format!("attribute {attribute} was not declared")))?;
+        let vector = self
+            .builder
+            .load(self.types.vec4, None, variable, None, [])
+            .map_err(backend_error)?;
+        self.channel(index, vector, channel)
+    }
+
+    /// The lane-bit values.
+    fn bit(&mut self, value: &crate::model::Value) -> Result<Option<Word>, Error> {
+        Ok(Some(match &value.kind {
+            ValueKind::Flag(flag) => self.flag(*flag),
+            ValueKind::Compare {
+                domain,
+                mask,
+                left,
+                right,
+            } => self.compare(*domain, *mask, *left, *right)?,
+            ValueKind::Logic { op, left, right } => self.logic(*op, *left, *right)?,
+            ValueKind::LogicNot { value } => self.logic_not(*value)?,
+            ValueKind::Select {
+                condition,
+                if_true,
+                if_false,
+            } => {
+                let ty = if value.ty == ValueType::Bool {
+                    self.boolean()
+                } else {
+                    self.types.word
+                };
+                self.select(ty, *condition, *if_true, *if_false)?
+            }
+            _ => return Ok(None),
+        }))
+    }
+
     /// Emits every live value in arena order, which is a valid definition order.
     pub(super) fn values(&mut self) -> Result<(), Error> {
         let program = self.program;
@@ -102,30 +109,24 @@ impl Emitter<'_> {
             if !self.is_live(index) {
                 continue;
             }
+            if let Some(id) = self.bit(value)? {
+                self.ids[index] = Some(id);
+                continue;
+            }
             match &value.kind {
                 ValueKind::Constant(constant) => {
                     let id = self.builder.constant_bit32(self.types.word, *constant);
                     self.ids[index] = Some(id);
                 }
-                ValueKind::Input(input) => self.ids[index] = Some(self.input(*input)?),
+                ValueKind::Input(input) => self.input(index, *input)?,
                 ValueKind::Unary { op, value } => self.unary(index, *op, *value)?,
                 ValueKind::Binary { op, left, right } => self.binary(index, *op, *left, *right)?,
+                ValueKind::Ternary { op, operands } => self.ternary(index, *op, *operands)?,
                 ValueKind::Attribute {
                     index: attribute,
                     channel,
                     ..
-                } => {
-                    let variable = self
-                        .attributes
-                        .get(attribute)
-                        .copied()
-                        .ok_or_else(|| Self::missing("attribute"))?;
-                    let vector = self
-                        .builder
-                        .load(self.types.vec4, None, variable, None, [])
-                        .map_err(backend_error)?;
-                    self.channel(index, vector, *channel)?;
-                }
+                } => self.interpolated(index, *attribute, *channel)?,
                 ValueKind::Sample {
                     image,
                     sampler,
@@ -135,13 +136,24 @@ impl Emitter<'_> {
                     let vector = self.id(*vector)?;
                     self.channel(index, vector, *component)?;
                 }
-                ValueKind::UserBuffer { .. }
-                | ValueKind::UserImage { .. }
-                | ValueKind::UserSampler { .. } => {}
-                ValueKind::UserData(_) | ValueKind::InterpolationSetup { .. } => {
+                ValueKind::UserData(register) => {
+                    let location = WordPath::user_data(*register);
+                    self.ids[index] = Some(self.draw_word(&location)?);
+                }
+                ValueKind::TableWord(location) => {
+                    self.ids[index] = Some(self.draw_word(location)?);
+                }
+                ValueKind::VertexInput { attribute, channel } => {
+                    self.vertex_input(index, *attribute, *channel)?;
+                }
+                ValueKind::BufferWord { buffer, dword } => {
+                    self.ids[index] = Some(self.buffer_word(*buffer, *dword)?);
+                }
+                // Resources were declared as variables before the function.
+                ValueKind::Buffer { .. } | ValueKind::Image { .. } | ValueKind::Sampler { .. } => {}
+                other => {
                     return Err(Error::Spirv(format!(
-                        "value {index} ({:?}) is live but has no emission",
-                        value.kind
+                        "value {index} ({other:?}) is live but has no emission"
                     )));
                 }
             }

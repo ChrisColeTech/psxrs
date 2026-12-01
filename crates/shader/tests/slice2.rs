@@ -32,7 +32,7 @@ fn vertex_shader_builds_positions_from_the_vertex_id() {
     let [position, parameter, Operation::End] = program.block.as_slice() else {
         panic!("{:?}", program.block);
     };
-    let Operation::Export { target, values } = position else {
+    let Operation::Export { target, values, .. } = position else {
         panic!("{position:?}");
     };
     assert_eq!(*target, ExportTarget::Position(0));
@@ -73,7 +73,7 @@ fn vertex_shader_builds_positions_from_the_vertex_id() {
 #[test]
 fn pixel_shader_samples_the_user_data_texture() {
     let compiled = compile(&support::copy_pixel()).expect("compiles");
-    let [Operation::Export { target, values }, Operation::End] = compiled.ir.block.as_slice()
+    let [Operation::Export { target, values, .. }, Operation::End] = compiled.ir.block.as_slice()
     else {
         panic!("{:?}", compiled.ir.block);
     };
@@ -108,9 +108,9 @@ fn pixel_shader_samples_the_user_data_texture() {
     let (images, samplers) = (&compiled.resources.images, &compiled.resources.samplers);
     assert!(compiled.resources.buffers.is_empty());
     assert_eq!((images.len(), samplers.len()), (1, 1));
-    assert_eq!((images[0].user_sgpr_base, images[0].binding), (0, 0));
-    assert_eq!(images[0].descriptor[3], 0x9000_0000);
-    assert_eq!((samplers[0].user_sgpr_base, samplers[0].binding), (8, 1));
+    assert_eq!((images[0].location.register, images[0].binding), (0, 0));
+    assert_eq!(images[0].descriptor.expect("inline T#")[3], 0x9000_0000);
+    assert_eq!((samplers[0].location.register, samplers[0].binding), (8, 1));
 }
 
 #[test]

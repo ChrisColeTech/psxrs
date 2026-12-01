@@ -1,3 +1,4 @@
+use super::{FetchAttribute, WordPath};
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,6 +30,14 @@ pub struct ShaderRegisters {
     pub wave_size: u32,
     /// `SPI_PS_INPUT_ENA`: which inputs the hardware loads into a pixel shader's first VGPRs.
     pub ps_input_enable: u32,
+    /// Descriptor words the caller read from the tables user data points to: the location of
+    /// the first word and the words from there.
+    pub tables: Vec<(WordPath, Vec<u32>)>,
+    /// For runs with no draw call, where the user data is made up: every T# is taken to be a
+    /// 2D image, whatever its words say and whether or not they were supplied.
+    pub assume_2d_images: bool,
+    /// What the fetch shader a vertex program calls leaves in registers.
+    pub fetch: Vec<FetchAttribute>,
 }
 
 impl ShaderRegisters {
@@ -45,7 +54,24 @@ impl ShaderRegisters {
             workgroup_size: SLICE_WORKGROUP_SIZE,
             wave_size: SLICE_WAVE_SIZE,
             ps_input_enable: 0,
+            tables: Vec::new(),
+            assume_2d_images: false,
+            fetch: Vec::new(),
         }
+    }
+
+    /// `count` words at `location`: user data itself, or a table the caller supplied.
+    pub fn words(&self, location: &WordPath, count: usize) -> Option<&[u32]> {
+        if location.hops.is_empty() {
+            let start = usize::from(location.register);
+            return self.user_sgprs.get(start..start + count);
+        }
+        self.tables.iter().find_map(|(first, words)| {
+            let same_table = first.register == location.register
+                && first.hops.split_last()?.1 == location.hops.split_last()?.1;
+            let skip = location.hops.last()?.checked_sub(*first.hops.last()?)? as usize;
+            words.get(skip..skip + count).filter(|_| same_table)
+        })
     }
 }
 

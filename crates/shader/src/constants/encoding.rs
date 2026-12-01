@@ -41,6 +41,19 @@ pub const VOP1_BASE: u16 = 384;
 pub const VOP2_MADMK: u16 = 32;
 pub const VOP2_MADAK: u16 = 33;
 
+/// The vector opcodes below this are the compares. Their number is a group (bits 4 and up)
+/// and an outcome mask (bits 0-3); the integer groups use eight of the sixteen masks.
+pub const VOP_COMPARE_END: u16 = 256;
+pub const COMPARE_GROUP_SHIFT: u16 = 4;
+pub const COMPARE_MASK_BITS: u16 = 0xf;
+pub const COMPARE_INTEGER_MASKS: u8 = 8;
+/// Outcome masks: bit 0 less, bit 1 equal, bit 2 greater, bit 3 unordered.
+pub const COMPARE_LESS: u8 = 0b001;
+pub const COMPARE_NOT_EQUAL: u8 = 0b101;
+pub const COMPARE_UNORDERED_BIT: u8 = 0b1000;
+/// A 64-bit mask constant with every lane set, as its low word.
+pub const MASK_ALL_LANES: u32 = u32::MAX;
+
 /// SOPP opcodes that branch: `s_branch` and the six conditional forms.
 pub const SOPP_BRANCHES: [u16; 7] = [2, 4, 5, 6, 7, 8, 9];
 pub const EXPORT_DEPTH: u8 = 8;
@@ -57,6 +70,30 @@ pub const IMAGE_TYPE_2D: u32 = 9;
 pub const IMAGE_DESCRIPTOR_DWORDS: usize = 8;
 pub const IMAGE_DESCRIPTOR_SHORT_DWORDS: usize = 4;
 pub const SAMPLER_DESCRIPTOR_DWORDS: usize = 4;
+
+/// The width of a 16-bit float: the shift to the high half of a packed pair.
+pub const HALF_BITS: u32 = 16;
+/// Buffer data formats whose components are whole dwords, with their component counts:
+/// 32, 32_32, 32_32_32 and 32_32_32_32.
+pub const DATA_FORMAT_WORDS: [(u8, u8); 4] = [(4, 1), (11, 2), (13, 3), (14, 4)];
+pub const NUMBER_FORMAT_USCALED: u8 = 2;
+pub const NUMBER_FORMAT_SSCALED: u8 = 3;
+pub const NUMBER_FORMAT_UINT: u8 = 4;
+pub const NUMBER_FORMAT_SINT: u8 = 5;
+pub const NUMBER_FORMAT_FLOAT: u8 = 7;
+
+/// A vertex program starts with the vertex index in v0 and the instance index in v3.
+pub const VERTEX_INSTANCE_REGISTER: usize = 3;
+/// A pointer fills two SGPRs.
+pub const POINTER_DWORDS: usize = 2;
+pub const BYTE_TO_DWORD_SHIFT: u32 = 2;
+/// V# word 1, bits 16-29: the stride in bytes.
+pub const BUFFER_STRIDE_SHIFT: u32 = 16;
+pub const BUFFER_STRIDE_MASK: u32 = 0x3fff;
+
+/// `SPI_PS_INPUT_ENA` bits 8-11: the window position as floats (x, y, z, w).
+pub const PS_INPUT_POSITION_FIRST: u32 = 8;
+pub const PS_INPUT_POSITION_LAST: u32 = 11;
 
 /// `SPI_PS_INPUT_ENA` bits, in the order the hardware packs the enabled inputs into VGPRs.
 pub const PS_INPUT_BITS: u32 = 16;

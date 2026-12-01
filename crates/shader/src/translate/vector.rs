@@ -1,7 +1,7 @@
-use super::Translator;
 use super::vector_tables::{BINARY, MULTIPLY_ADD, OUTPUT_SCALE, Term, UNARY};
+use super::{Translator, vector_carry, vector_composite};
 use crate::constants::opcodes::vop;
-use crate::constants::{FIELD_MODIFIERS, SIGN_BIT};
+use crate::constants::{FIELD_MODIFIERS, SIGN_BIT, VOP_COMPARE_END};
 use crate::model::{BinaryOp, Control, Error, Instruction, UnaryOp, ValueId, ValueKind};
 
 impl Translator<'_> {
@@ -19,7 +19,7 @@ impl Translator<'_> {
     }
 
     /// Reads source `index`, applying the VOP3 absolute-value and negate bits when `float`.
-    fn source(
+    pub(super) fn source(
         &mut self,
         instruction: &Instruction,
         index: usize,
@@ -84,6 +84,20 @@ impl Translator<'_> {
 
     pub(super) fn vector(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let opcode = instruction.opcode;
+        if opcode < VOP_COMPARE_END {
+            return self.compare(instruction);
+        }
+        if opcode == vop::V_CNDMASK_B32 {
+            return self.conditional_move(instruction);
+        }
+        if let Some(float) = vector_composite::result_is_float(opcode) {
+            let result = self.composite(instruction)?;
+            let result = self.modified(instruction, float, result)?;
+            return self.write(instruction, instruction.destination, result);
+        }
+        if vector_carry::has_translation(opcode) {
+            return self.carry(instruction);
+        }
         let (result, float) = if let Some((_, op, reversed)) =
             BINARY.iter().find(|row| row.0 == opcode)
         {
@@ -96,8 +110,8 @@ impl Translator<'_> {
             };
             (self.binary(*op, left, right)?, op.is_float())
         } else if let Some((_, op)) = UNARY.iter().find(|row| row.0 == opcode) {
-            let value = self.source(instruction, 0, op.is_float())?;
-            (self.unary(*op, value)?, op.is_float())
+            let value = self.source(instruction, 0, op.takes_float())?;
+            (self.unary(*op, value)?, op.gives_float())
         } else if let Some((_, terms, legacy)) = MULTIPLY_ADD.iter().find(|row| row.0 == opcode) {
             // Multiply, round, then add: the hardware does not fuse these.
             let first = self.term(instruction, terms[0])?;
@@ -111,7 +125,8 @@ impl Translator<'_> {
             let product = self.binary(multiply, first, second)?;
             (self.binary(BinaryOp::FloatAdd, product, third)?, true)
         } else if opcode == vop::V_MOV_B32 {
-            (self.source(instruction, 0, false)?, false)
+            // The long form's absolute-value and negate bits act on the moved word's sign bit.
+            (self.source(instruction, 0, true)?, false)
         } else {
             return Err(self.untranslated(instruction));
         };

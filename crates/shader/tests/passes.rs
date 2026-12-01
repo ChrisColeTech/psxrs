@@ -5,7 +5,7 @@ mod support;
 
 use shader::{
     BinaryOp, Error, ExportTarget, Operation, Program, ShaderStage, Value, ValueId, ValueKind,
-    ValueType, compile, verify,
+    ValueType, WordPath, compile, verify,
 };
 use support::{S_ENDPGM, export_x, vop1, vop2};
 
@@ -20,6 +20,7 @@ fn export(value: u32) -> Operation {
     Operation::Export {
         target: ExportTarget::Parameter(0),
         values: [Some(ValueId(value)), None, None, None],
+        guard: None,
     }
 }
 
@@ -76,7 +77,9 @@ fn values_are_defined_before_use_with_matching_types() {
     // A buffer handle is not a register word.
     let buffer = Value {
         ty: ValueType::Buffer,
-        kind: ValueKind::UserBuffer { sgpr_base: 0 },
+        kind: ValueKind::Buffer {
+            descriptor: WordPath::user_data(0),
+        },
     };
     let mistyped = Program {
         values: vec![buffer.clone(), add(0, 0)],
@@ -103,8 +106,8 @@ fn values_are_defined_before_use_with_matching_types() {
         values: vec![
             Value {
                 ty: ValueType::Image,
-                kind: ValueKind::UserImage {
-                    sgpr_base: 0,
+                kind: ValueKind::Image {
+                    descriptor: WordPath::user_data(0),
                     short_descriptor: false,
                 },
             },

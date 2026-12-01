@@ -169,17 +169,13 @@ fn compressed_export_carries_sixteen_bit_floats_rounded_toward_zero() {
     // 0.1 is between the halves 0x2e66 and 0x2e67; toward zero picks 0x2e66 for both signs.
     // 70000 is above the largest half, 65504, and toward zero stays finite.
     assert_eq!(floats, [1.0, 0.099_975_586, 65504.0, -0.099_975_586]);
-    // A source that v_cvt_pkrtz_f16_f32 did not write is refused by name.
-    let error = compressed([0.0; 4], false).expect_err("v6 is a plain copy");
-    assert!(
-        matches!(
-            error,
-            Error::Decode {
-                field: "export target",
-                ..
-            }
-        ),
-        "{error}"
-    );
-    assert!(error.to_string().contains("v_cvt_pkrtz_f16_f32"));
+    // A source that v_cvt_pkrtz_f16_f32 did not write is two 16-bit floats as they are, the
+    // low half first: real programs move literals such as 0x3c003c00 into the register.
+    let packed = f32::from_bits(0x3c00_4000);
+    let channels = compressed([0.0, 0.0, packed, 0.0], false).expect("v6 is a plain copy");
+    let float = |kind: &ValueKind| match kind {
+        ValueKind::Constant(bits) => f32::from_bits(*bits),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((float(&channels[2]), float(&channels[3])), (2.0, 1.0));
 }

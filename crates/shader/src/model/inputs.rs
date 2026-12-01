@@ -1,0 +1,78 @@
+//! What a program receives from outside: the registers the hardware loads at entry, and the
+//! words a draw call supplies through user data and the tables it points to.
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Interpolation {
+    PerspectiveSample,
+    PerspectiveCenter,
+    PerspectiveCentroid,
+    LinearSample,
+    LinearCenter,
+    LinearCentroid,
+}
+
+/// Values the hardware loads into registers before the first instruction.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Input {
+    VertexId,
+    InstanceId,
+    /// Compute thread id inside its group; component 0, 1 or 2.
+    ThreadId(u8),
+    /// One of the two barycentric weights (component 0 is I, 1 is J).
+    Barycentric {
+        mode: Interpolation,
+        component: u8,
+    },
+    /// The scalar a pixel shader moves into `m0` for its interpolations. Only its presence
+    /// matters here: the interpolation itself is emitted as an attribute load.
+    PrimitiveMask,
+    /// The pixel's window position as floats: x, y, depth, and w (components 0-3). The
+    /// hardware supplies w itself, where a fragment coordinate carries 1/w.
+    FragmentPosition(u8),
+}
+
+/// Where a draw-time word lives. With no hops it is user-data SGPR `register` itself.
+/// Otherwise SGPRs `register` and `register + 1` hold a pointer, each hop but the last is the
+/// dword offset of the next pointer behind the current one, and the last hop is the dword
+/// offset of the word.
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct WordPath {
+    pub register: u8,
+    pub hops: Vec<u32>,
+}
+
+impl WordPath {
+    pub fn user_data(register: u8) -> Self {
+        Self {
+            register,
+            hops: Vec::new(),
+        }
+    }
+
+    /// The word `count` dwords after this one, in the same register file or table.
+    pub fn offset(&self, count: u32) -> Option<Self> {
+        let mut next = self.clone();
+        match next.hops.last_mut() {
+            Some(last) => *last = last.checked_add(count)?,
+            None => next.register = next.register.checked_add(u8::try_from(count).ok()?)?,
+        }
+        Some(next)
+    }
+
+    /// The word `dword` behind the pointer this word (and the next) holds.
+    pub fn behind(&self, dword: u32) -> Self {
+        let mut next = self.clone();
+        next.hops.push(dword);
+        next
+    }
+}
+
+impl std::fmt::Display for WordPath {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "user SGPR s{}", self.register)?;
+        for hop in &self.hops {
+            write!(formatter, " -> dword {hop}")?;
+        }
+        Ok(())
+    }
+}
