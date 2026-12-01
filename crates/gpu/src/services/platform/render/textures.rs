@@ -10,6 +10,7 @@ use ash::vk;
 
 use crate::constants::TEXTURE_CACHE_BYTES;
 use crate::model::Error;
+use crate::services::measured::{self, Compared};
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::{Commands, HostBuffer, Image, Parts, layers};
 use crate::services::renderer::request::{TextureKey, TextureSpec};
@@ -51,8 +52,11 @@ impl Textures {
             && held.source == texture.bytes
         {
             held.used = self.uses;
+            measured::texture(&texture.key, || Compared::Same);
             return Ok(Arc::clone(&held.image));
         }
+        let kept = || Compared::different(self.held.contains_key(&texture.key));
+        measured::texture(&texture.key, kept);
         let image = Arc::new(self.upload(texture)?);
         let held = Held {
             image: Arc::clone(&image),

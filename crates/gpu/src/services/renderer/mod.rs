@@ -193,7 +193,7 @@ impl Renderer for DeviceRenderer {
         let request = self.request(registers, draw, memory)?;
         draw_log::log(request.as_ref());
         match request {
-            Some(request) => self.device.draw(&request),
+            Some(request) => super::measured::draw(request, |it| self.device.draw(it)),
             None => Ok(()),
         }
     }

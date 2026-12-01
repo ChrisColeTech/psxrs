@@ -9,5 +9,5 @@ pub use model::{
 };
 pub use services::{
     Executor, Gfx10Counts, Gfx10Queue, Host, HostOptions, HostSource, Renderer, execute_compute,
-    execute_copy, programs, take_phases,
+    execute_copy, programs, start_measuring, take_measures, take_phases,
 };
