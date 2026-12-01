@@ -52,10 +52,7 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
             | Mnemonic::Outsw
             | Mnemonic::Outsd
     ) {
-        return Ok(Lowered::Code(format!(
-            "lx_unsupported(c,0x{:x}ull,4);return;",
-            i.ip()
-        )));
+        return Ok(crate::lower_misc::trap(i));
     }
     let bytes = element_bytes(i.mnemonic());
     let count = if i.has_rep_prefix() || i.has_repe_prefix() || i.has_repne_prefix() {

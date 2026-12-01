@@ -5,7 +5,10 @@ use crate::flags;
 use crate::operand::{effective_address, immediate, register, width};
 
 pub enum Lowered {
+    /// Code that can go on to the next instruction. It may also stop, under a condition.
     Code(String),
+    /// Code that always ends the function.
+    Stop(String),
     Branch {
         condition: Option<&'static str>,
         target: u64,
@@ -97,12 +100,8 @@ fn mov(i: &Instruction) -> Result<Lowered, TranslateError> {
 }
 
 fn lea(i: &Instruction) -> Result<Lowered, TranslateError> {
-    Ok(Lowered::Code(write(
-        i,
-        0,
-        &effective_address(i)?,
-        width(i, 0),
-    )?))
+    let address = effective_address(i)?;
+    Ok(Lowered::Code(write(i, 0, &address, width(i, 0))?))
 }
 
 fn branch(i: &Instruction) -> Result<Lowered, TranslateError> {
