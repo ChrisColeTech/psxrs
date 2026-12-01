@@ -43,7 +43,7 @@ const DUMP_MEMORY: &str = "PSXRS_AGC_DUMP_MEMORY";
 /// The number of the first buffer to save (0 without it), for a stop that comes later.
 const DUMP_FROM: &str = "PSXRS_AGC_DUMP_FROM";
 /// The most one of those may ask for.
-const DUMP_MEMORY_LIMIT: usize = 0x10_0000;
+const DUMP_MEMORY_LIMIT: usize = 0x20_0000;
 const DUMP_LIMIT: u32 = 8;
 /// The most words a command buffer may have (its size has 20 bits in a jump packet).
 const WORD_LIMIT: u32 = 0xf_ffff;
@@ -127,9 +127,10 @@ fn is_saved(submit: u32, wanted: &str) -> Result<bool, RegistryError> {
     Ok(submit >= first && submit - first < DUMP_LIMIT)
 }
 
-type Memory = Vec<(u64, Vec<u8>)>;
+type Memory = Vec<(u64, Result<Vec<u8>, RegistryError>)>;
 
-/// The memory `DUMP_MEMORY` names.
+/// The memory `DUMP_MEMORY` names. A range that can't be read has its error instead, so the
+/// others are still saved and the run goes on.
 fn memory(args: &dyn Args, wanted: &str) -> Result<Memory, RegistryError> {
     let pairs = wanted.split(',').filter(|pair| !pair.is_empty());
     pairs
@@ -142,16 +143,20 @@ fn memory(args: &dyn Args, wanted: &str) -> Result<Memory, RegistryError> {
                 return Err(bad());
             }
             let mut bytes = vec![0; count];
-            args.read_memory(address, &mut bytes)?;
-            Ok((address, bytes))
+            let read = args.read_memory(address, &mut bytes);
+            Ok((address, read.map(|()| bytes)))
         })
         .collect()
 }
 
 fn save(folder: &Path, listing: &listing::Listing, memory: &Memory) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
-    for (address, bytes) in memory {
-        std::fs::write(folder.join(format!("memory-{address:012x}.bin")), bytes)?;
+    for (address, read) in memory {
+        let name = folder.join(format!("memory-{address:012x}"));
+        match read {
+            Ok(bytes) => std::fs::write(name.with_extension("bin"), bytes)?,
+            Err(error) => std::fs::write(name.with_extension("unreadable"), error.to_string())?,
+        }
     }
     std::fs::write(folder.join("packets.txt"), &listing.text)?;
     for (address, words) in &listing.memory {
