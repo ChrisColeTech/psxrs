@@ -1,0 +1,56 @@
+//! A draw command buffer run with its constant command buffer.
+
+use os::GuestAccess;
+
+use super::constant_engine::Frame;
+use super::{Executor, Renderer, remaining};
+use crate::model::Error;
+
+impl Executor {
+    /// Runs a draw buffer with the constant buffer at `address`; one with no words is none.
+    /// After an error, `take_remaining` lists what neither stream ran.
+    pub fn run_pair(
+        &mut self,
+        draw: &[u32],
+        (address, constant): (u64, Vec<u32>),
+        memory: &dyn GuestAccess,
+        renderer: &mut dyn Renderer,
+    ) -> Result<(), Error> {
+        if constant.is_empty() {
+            return self.run(draw, memory, renderer);
+        }
+        self.stopped.clear();
+        self.left.clear();
+        let ran = match self.constants.begin(address, constant) {
+            Ok(()) => self
+                .run_nested(draw, memory, renderer, 0)
+                .and_then(|()| self.constants.finish(memory)),
+            Err(error) => {
+                self.stopped.push((0, draw.to_vec(), 0));
+                Err(error)
+            }
+        };
+        let left = self.constants.end();
+        if ran.is_err() {
+            self.left = left;
+        }
+        ran
+    }
+
+    /// Lists the packets that neither stream ran when the last run stopped, each stream's
+    /// innermost buffer first, starting with the packet it stopped at. They are listed once.
+    pub fn take_remaining(&mut self, memory: &dyn GuestAccess) -> Vec<String> {
+        let mut lines = Vec::new();
+        for (depth, words, at) in std::mem::take(&mut self.stopped) {
+            let name = format!("draw stream, level {depth},");
+            remaining::list(&mut lines, &name, (&words, at), depth, memory);
+        }
+        let levels = (0..).zip(std::mem::take(&mut self.left));
+        let levels: Vec<(u32, Frame)> = levels.collect();
+        for (depth, Frame { address, words, at }) in levels.into_iter().rev() {
+            let name = format!("constant stream, level {depth} at {address:#x},");
+            remaining::list(&mut lines, &name, (&words, at), depth, memory);
+        }
+        lines
+    }
+}

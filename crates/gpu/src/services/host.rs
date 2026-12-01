@@ -32,6 +32,7 @@ pub struct Host {
     renderer: Mutex<DeviceRenderer>,
     pub(super) frame_dump: Option<PathBuf>,
     pub(super) flips: AtomicU64,
+    pub(super) shown: super::shown::Shown,
     pub(super) submits: AtomicU64,
 }
 
@@ -40,6 +41,7 @@ impl Host {
         let presenter = Presenter::create(options.window)?;
         let renderer = DeviceRenderer::create(presenter.context())?;
         Ok(Self {
+            shown: presenter.shown.clone(),
             presenter: Mutex::new(presenter),
             executor: Mutex::new(Executor::new()?),
             renderer: Mutex::new(renderer),

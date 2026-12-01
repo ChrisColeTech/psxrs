@@ -6,6 +6,7 @@ mod phases;
 mod platform;
 pub mod programs;
 mod renderer;
+mod shown;
 mod submission;
 mod tiled_display;
 

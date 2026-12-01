@@ -6,7 +6,7 @@ use iced_x86::{Code, Decoder, DecoderOptions, FlowControl, Instruction, OpKind, 
 use translator::{InstructionSupport, instruction_support};
 
 use crate::operands::{CHOICES, encode, immediate_kind};
-
+use crate::status::{ROUND_FORMS, round_immediates};
 pub const BASE: u64 = 0x2_0000_0000;
 pub const STRIDE: u64 = 64;
 
@@ -49,7 +49,7 @@ pub struct Case {
 const EXTRA: [&str; 13] = [
     "Fsincos",
     "Psubusb_xmm_xmmm128",
-    "Psubusb_xmm_xmmm128 m",
+    "Psubusb_xmm_xmmm128 m", // the round forms are in `status.rs`
     "Psubusw_xmm_xmmm128",
     "Psubusw_xmm_xmmm128 m",
     "VEX_Vpsubusb_xmm_xmm_xmmm128",
@@ -71,7 +71,7 @@ fn every_extra_form_gets_a_case() {
 }
 
 fn extra() -> impl Iterator<Item = Form> {
-    EXTRA.iter().map(|name| Form {
+    EXTRA.iter().chain(&ROUND_FORMS).map(|name| Form {
         name: (*name).to_owned(),
         total: 0,
         sites: [0; 3],
@@ -187,6 +187,8 @@ fn immediates(code: Code, form: &Form) -> Vec<i64> {
     let name = format!("{:?}", code.mnemonic()).to_lowercase();
     if name.contains("cmp") && ["ps", "pd", "ss", "sd"].iter().any(|s| name.ends_with(s)) {
         values = (0..if name.starts_with('v') { 32 } else { 8 }).collect();
+    } else if name.contains("round") {
+        values = round_immediates();
     } else if name.contains("pcmpistr") || name.contains("pcmpestr") {
         values = (0..128)
             .step_by(2)

@@ -10,6 +10,9 @@ pub struct Status {
     pub captures: AtomicU64,
     pub touch_down: AtomicBool,
     pub closing: AtomicBool,
+    /// the frames the run has shown, and its frames per second (the bits of an f64)
+    pub frames: AtomicU64,
+    fps: AtomicU64,
     /// `shell` (the developer window) or the backend running the game (`lift`)
     backend: String,
 }
@@ -27,7 +30,17 @@ impl Status {
             captures: AtomicU64::new(0),
             touch_down: AtomicBool::new(false),
             closing: AtomicBool::new(false),
+            frames: AtomicU64::new(0),
+            fps: AtomicU64::new(0),
         }
+    }
+
+    pub fn fps(&self) -> f64 {
+        f64::from_bits(self.fps.load(Ordering::Acquire))
+    }
+
+    pub fn set_fps(&self, fps: f64) {
+        self.fps.store(fps.to_bits(), Ordering::Release);
     }
 
     pub fn seconds(&self) -> f64 {
@@ -35,8 +48,9 @@ impl Status {
     }
 
     pub fn text(&self, devices: &[String]) -> String {
+        let frames = self.frames.load(Ordering::Acquire);
         format!(
-            "backend {}\nlifecycle {}\nseconds {:.1}\nframe 0\nframes_reason runtime unavailable\n\
+            "backend {}\nlifecycle {}\nseconds {:.1}\nframe {frames}\nfps {:.1}\nframes_reason {}\n\
              gpu_reason runtime unavailable\nfocused {}\nfullscreen {}\nwindow {}x{}\ninput_events {}\n\
              touch {}\ncaptures {}\npads {}\n",
             self.backend,
@@ -46,6 +60,11 @@ impl Status {
                 "running"
             },
             self.seconds(),
+            self.fps(),
+            match frames {
+                0 => "no frame has been shown",
+                _ => "none",
+            },
             u8::from(self.focused.load(Ordering::Acquire)),
             u8::from(self.fullscreen.load(Ordering::Acquire)),
             self.width.load(Ordering::Acquire),

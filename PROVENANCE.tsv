@@ -27,3 +27,5 @@ scripts/checkpoints.json	scripts/checkpoints.json	eef2eed3a816b552b9478a391a3b1d
 crates/input/src/formats/sony_output.rs	src/os/src/input/sony.rs	0ceac933386bc05d2fdddf15810357c4368dd9d6
 crates/os/src/services/platform/media.rs	src/os/src/media/mf.rs	0ceac933386bc05d2fdddf15810357c4368dd9d6
 crates/os/src/services/platform/media_types.rs	src/os/src/media/mf.rs	0ceac933386bc05d2fdddf15810357c4368dd9d6
+crates/front/src/model/frame_rate.rs	src/front/src/lib.rs	c68b7c227da3a1c41cbe416a579e6c7d051d702b
+crates/front/src/services/platform/title.rs	src/front/src/window.rs	c68b7c227da3a1c41cbe416a579e6c7d051d702b
