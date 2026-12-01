@@ -46,6 +46,9 @@ const CODE: &[u8] = &[
     0xf3, 0x0f, 0x6f, 0x8e, 0xd0, 0x00, 0x00, 0x00, // movdqu xmm1,[rsi+0xd0]   the mask
     0xf3, 0x0f, 0x6f, 0x86, 0xe0, 0x00, 0x00, 0x00, // movdqu xmm0,[rsi+0xe0]   0x10..0x1f
     0x66, 0x0f, 0xf7, 0xc1,                         // maskmovdqu xmm0,xmm1
+    0x48, 0x83, 0xc8, 0xff,                         // or rax,-1
+    0x48, 0x83, 0xc9, 0xff,                         // or rcx,-1
+    0x0f, 0x01, 0xf9,                               // rdtscp
     0xc3,
 ];
 
@@ -95,7 +98,10 @@ fn the_lowerings_compute_what_the_instructions_do() {
     assert!(run.status.success(), "{stdout}");
 
     let doubles = |values: &[f64]| -> String {
-        values.iter().map(|value| hex(&value.to_le_bytes())).collect()
+        values
+            .iter()
+            .map(|value| hex(&value.to_le_bytes()))
+            .collect()
     };
     let first = crc32c(0, &[0x61]);
     let second = crc32c(first, &0x0807_0605_0403_0201u64.to_le_bytes());
@@ -112,6 +118,7 @@ fn the_lowerings_compute_what_the_instructions_do() {
         ("crc32q", hex(&u64::from(second).to_le_bytes())),
         ("ymmstore", doubles(&[1.5, 2.25, 0.5, 0.25])),
         ("maskmovdqu", hex(&masked)),
+        ("rdtscp", "counter-and-zero-extended".to_owned()),
         ("rip", "dead".to_owned()),
     ] {
         let line = format!("{name}={expected}");
@@ -140,6 +147,8 @@ int main(void) {
   show("addsubpd", 0x240, 16); show("paddsw", 0x250, 16); show("psubsw", 0x260, 16);
   show("paddsb", 0x270, 16); show("psubsb", 0x280, 16); show("crc32", 0x290, 4);
   show("crc32q", 0x298, 8); show("ymmstore", 0x2a0, 32); show("maskmovdqu", 0x2c0, 16);
+  int counted = (c.gpr[0] | c.gpr[2]) != 0 && !(c.gpr[0] >> 32) && !(c.gpr[1] >> 32) && !(c.gpr[2] >> 32);
+  printf("rdtscp=%s\n", counted ? "counter-and-zero-extended" : "wrong");
   printf("rip=%llx\n", (unsigned long long)c.rip);
   return c.halted ? 1 : 0;
 }

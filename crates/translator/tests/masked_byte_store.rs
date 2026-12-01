@@ -32,11 +32,12 @@ fn maskmovdqu_stores_the_selected_bytes_at_rdi() {
 }
 
 /// `rdtscp` (one site in Gravity Rush 2's eboot) reads the counter into edx:eax and the
-/// processor id into ecx, each zero-extended.
+/// processor id into ecx, each zero-extended. The compiler builtin is used: `__rdtscp` is not
+/// declared by the headers the runtime includes (the first Gravity Rush 2 build failed on it).
 #[test]
 fn rdtscp_writes_the_counter_and_the_processor_id() {
     let c = emitted(&[0x0f, 0x01, 0xf9]);
-    assert!(c.contains("uint64_t q=__rdtscp(&k);"), "{c}");
+    assert!(c.contains("uint64_t q=__builtin_ia32_rdtscp(&k);"), "{c}");
     assert!(
         c.contains("r0=(uint32_t)q;r2=(uint32_t)(q>>32);r1=k;"),
         "{c}"

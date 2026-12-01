@@ -1,18 +1,24 @@
 //! A PS4 package served in place as a mount: files are read by position, a 64 KiB block at a
 //! time. The metadata a title reads under `sce_sys` (`param.sfo`, `playgo-chunk.dat`,
-//! `icon0.png`) lives in the package's entry table and is served from there. Directories are the
+//! `icon0.png`, `trophy/trophyNN.trp`) lives in the package's entry table and is served from
+//! there, whole (an encrypted entry is refused by name). Directories are the
 //! prefixes of the file paths. A file's time is the package's, as the host reports it. A patch
 //! over its application is two of these in a `LayeredMount`.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use package::constants::cnt_ids::{ENTRY_ID_ICON0, ENTRY_ID_PARAM_SFO, ENTRY_ID_PLAYGO_CHUNK_DAT};
+use package::constants::cnt_ids::{
+    ENTRY_ID_ICON0, ENTRY_ID_PARAM_SFO, ENTRY_ID_PLAYGO_CHUNK_DAT, ENTRY_ID_TROPHY_FIRST,
+    TROPHY_ENTRIES,
+};
 use package::services::{Pkg4, Pkg4Reader};
 
 use crate::mount::{FileSource, Mount, Node, epoch_seconds};
 
 const METADATA_FOLDER: &str = "sce_sys";
+const TROPHY_PREFIX: &str = "sce_sys/trophy/trophy";
+const TROPHY_SUFFIX: &str = ".trp";
 const METADATA: [(&str, u32); 3] = [
     ("sce_sys/param.sfo", ENTRY_ID_PARAM_SFO),
     ("sce_sys/playgo-chunk.dat", ENTRY_ID_PLAYGO_CHUNK_DAT),
@@ -43,11 +49,26 @@ impl PackageMount {
 
     /// The bytes of the metadata entry served at `relative`.
     fn metadata(&self, relative: &str) -> Result<Option<Vec<u8>>, String> {
-        let Some((_, id)) = METADATA.iter().find(|(path, _)| *path == relative) else {
+        let Some(id) = metadata_id(relative) else {
             return Ok(None);
         };
-        self.package.metadata(*id).map_err(|e| e.to_string())
+        self.package.metadata(id).map_err(|e| e.to_string())
     }
+}
+
+/// The entry id served at `relative`: a fixed metadata file, or `sce_sys/trophy/trophyNN.trp`.
+fn metadata_id(relative: &str) -> Option<u32> {
+    if let Some((_, id)) = METADATA.iter().find(|(path, _)| *path == relative) {
+        return Some(*id);
+    }
+    let number = relative
+        .strip_prefix(TROPHY_PREFIX)?
+        .strip_suffix(TROPHY_SUFFIX)?;
+    if number.len() != 2 || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let number: u32 = number.parse().ok()?;
+    (number < TROPHY_ENTRIES).then_some(ENTRY_ID_TROPHY_FIRST + number)
 }
 
 impl Mount for PackageMount {
@@ -87,5 +108,29 @@ impl FileSource for Pkg4Reader {
 
     fn read_at(&mut self, offset: u64, out: &mut [u8]) -> Result<usize, String> {
         Pkg4Reader::read_at(self, offset, out).map_err(|error| error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::metadata_id;
+
+    /// Metadata paths name their entry ids; anything else is the inner tree's.
+    #[test]
+    fn metadata_paths_name_their_entry_ids() {
+        assert_eq!(metadata_id("sce_sys/param.sfo"), Some(0x1000));
+        assert_eq!(metadata_id("sce_sys/playgo-chunk.dat"), Some(0x1001));
+        assert_eq!(metadata_id("sce_sys/trophy/trophy00.trp"), Some(0x1400));
+        assert_eq!(metadata_id("sce_sys/trophy/trophy99.trp"), Some(0x1463));
+        for other in [
+            "sce_sys/trophy/trophy100.trp",
+            "sce_sys/trophy/trophy0.trp",
+            "sce_sys/trophy/trophy+1.trp",
+            "sce_sys/trophy/trophy00.trp.bak",
+            "sce_sys/keystone",
+            "eboot.bin",
+        ] {
+            assert_eq!(metadata_id(other), None, "{other}");
+        }
     }
 }

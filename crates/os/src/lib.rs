@@ -17,6 +17,7 @@ mod startup_attributes;
 mod startup_blocking;
 mod startup_common_dialog;
 mod startup_cond;
+mod startup_cond_wait;
 mod startup_condattr;
 mod startup_console_write;
 mod startup_disc_map;

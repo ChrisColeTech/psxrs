@@ -17,6 +17,11 @@ pub const ENTRY_ID_PARAM_SFO: u32 = 0x1000;
 /// `playgo-chunk.dat`.
 pub const ENTRY_ID_PLAYGO_CHUNK_DAT: u32 = 0x1001;
 
+/// `trophy/trophy00.trp`; the next 99 ids are `trophy01.trp` to `trophy99.trp`
+/// (reference-matched: shadPS4Plus `core/file_format/pkg_type.cpp:210-309`).
+pub const ENTRY_ID_TROPHY_FIRST: u32 = 0x1400;
+pub const TROPHY_ENTRIES: u32 = 100;
+
 /// `license.dat`.
 pub const ENTRY_ID_LICENSE_DAT: u32 = 0x0400;
 
