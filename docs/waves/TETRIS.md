@@ -106,6 +106,159 @@ service). The host's check is unchanged.
 The native guest fault was not run: the native tests check the pages and the host's access,
 not a guest write that stops a run.
 
+## W-AGC: A1 to A3 (2026-12-01, 10:42 to 11:25)
+
+**Where the title stops now: not known past its loading.** No run has used the directory fix
+below: the five runs after it (9-13) all ended in the known crash. The furthest runs, 7 and 8,
+stopped on that bug while loading. **Its three display buffers are registered** (run 4 on).
+**It has not submitted a command buffer, and has called none of A3's functions.**
+
+| Slice | Commit | Status |
+|---|---|---|
+| A1 | `625132a` | Done. Run 3: every call works, and 62 of 62 `CreateShader` calls answer 0 |
+| A2 | `ee4cfb0` | Done. Run 4: `RegisterBuffers2` answers 0. A flip of these buffers stops by name |
+| A3 | `87944e6` | With A1, 41 of the 42. A3's are tested word by word, **and the title has not called any of them yet**. `SuspendPoint` stays unimplemented: it waits for submitted work, and submits do not run. `CbNopGetSize` is extra |
+| Refused paths | `47a7ddd` | `_open` and the other POSIX file calls show the bytes of a path they refuse |
+| Directory reads | `8674705` | Records never cross a 512-byte block (shared files, approved by the lead) |
+
+Main was merged in `3e1873e` (it has the cheap guest write, `1884b45`). The title was not built
+or relinked.
+
+### The runs
+
+All use build 2's package, on GPU 1, Below Normal, one copy at a time. The source was there
+before and after each. "Crash" is the known one: the runner aligns a new thread's `Cpu` to 16
+bytes and the code needs 32 (found by the lead, being fixed in W-LIFT6). It is host instruction
+`0x1809A75B5`, target `ffffffffffffffff`, on the audio thread, about a second in.
+
+| Run | Host tool | End |
+|---|---|---|
+| 3 | `625132a` | stopped by name at `sceVideoOutRegisterBuffers2`, after 1,160 calls |
+| 4 | `ee4cfb0` | 60 s limit while loading; 25,477 calls |
+| 5 | `ee4cfb0`, the same file as run 4 | crash |
+| 6 | `87944e6` | crash |
+| 7 | `87944e6` | stopped at the bad path after 101 s; 38,513 calls (full trace) |
+| 8 | `87944e6` and the path error | stopped at the bad path after 83 s (light log) |
+| 9-13 | `3e1873e` (light log) | crash, all five |
+
+**Crashes: 7 of the 12 runs from run 2 on; all 5 with the merged tool, and 2 of the 7 before
+it.** Whether the merged tool makes the crash more likely is not known. Run 7 and run 8 were
+counted with the reruns the lead allowed (6), as was reported to the lead at the time; counting
+only runs started again after a crash, fewer were used.
+
+**The stop in runs 7 and 8.** `sceKernelOpen` (through `_open`) was given
+`/app0//assets/museum/manuals/`, then sixteen `0xAF` bytes and `f0 78 58 78 58 08`. The title
+reads directory records in place in a 4096-byte buffer (`0x1400aa130`). `manuals` (249 files)
+is the only one of the 33 directories it read that needs more than one read. Our records
+crossed the buffer's end: rebuilt from the real names, the first read ends 8 bytes into the
+record at 4088, so that name starts at the first byte past the buffer. The real folder was then
+read with the real code and the title's buffer, outside the title (scratch tests, not
+committed). The old code runs on to byte 4128; the fixed code reads 4096, 4096 and 1024 bytes,
+and all 249 names are right. **The title itself has not run with the fix.** `lseek` on a
+directory is still not served and stops by name (`startup_file_io.rs`, not changed).
+
+**Loading speed** (before the cheap guest write):
+
+| | Run 7, full trace | Run 8, light log |
+|---|---|---|
+| `manuals` opened | not timed | 63.1 s |
+| The stop | 101.3 s | 83.4 s |
+| Imports every 10 s | not measured | 4,073 to 5,774 |
+| File reads | 1,860, 114 MB | not measured |
+| Host tool CPU | 67 s at 77 s | 81.9 s |
+
+So the host tool used about one core all the time, and loading was limited by it. The cause was
+not looked into. Run 8's comparison with the cheap guest write was **not made**: no run with it
+got that far. No run seemed to wait on audio, but that was not measured.
+
+### The call order seen
+
+1. Run 3, all on thread 1, at the addresses that section 4 gives: the direct memory, the two
+   `Mprotect` calls, **`Init_0090`(`0x141925db0`, 13), `GetRegisterDefaults2`(13),
+   `...Internal`(13), `GetIsTrinityMode`(`0x141925db8`)**, 62 `CreateShader` calls in the
+   toolkit (`0x140a958a4` to `0x140a960ae`; objects `0x1413ec000` on, code `0x1413f4000` on),
+   `DriverRegisterOwner`. The owner is refused, and the toolkit then skips every
+   `DriverRegisterResource` (`0x140a9610c` tests the result and goes to `0x140a96c49`).
+2. `sceVideoOutOpen`, `SetBufferAttribute2`, `RegisterBuffers2` (`0x1400b10f3`), `SetFlipRate`
+   (run 4). Files are then loaded, directory by directory, under `assets/museum`.
+3. **Run 7 made 67 AGC calls in all, the ones in 1.** So no game shader was created, and no
+   frame was started, before the stop. The order after that is still from the code (section 4).
+
+### The display buffers
+
+From the calls in runs 3 and 4: set 0, slots 0 to 2, category 0, no option:
+
+| Fact | Value | What the references call it, and how sure it is |
+|---|---|---|
+| Format | `0x8000000000000000` | Both name the byte order B, G, R, A: rps5e `FMT2_B8G8R8A8_SRGB` (`ps5gpu/src/format.rs:23`), AnyPS5 `PixelFormatB8G8R8A8` (`DisplayBuffer.cpp:29`). AnyPS5 also maps the PS4's `0x80000000` to it, which is shadPS4Plus's `A8R8G8B8` sRGB. **sRGB is in rps5e's name and the PS4's, not AnyPS5's.** Not seen in a picture |
+| Tiling mode | 0 | rps5e: `SW_64KB_R_X`, gfx10 mode 27 (`ps5gpu/src/tiling.rs:38`). It says its tiling equations match a console library's, not that display mode 0 is mode 27. AnyPS5 gives it no name, but has 64 KiB blocks, 128 pixels wide, and its own equation. **The two equations were not compared, so the name is rps5e's alone** |
+| Size | 1920 x 1080 | from the title's call |
+| Row length | 1920 texels | not in the attribute (its pitch is 0). rps5e uses the width, which is also 15 blocks |
+| Buffers | 3, in 64 KiB units | Run 4 accepted the addresses, so they are 64 KiB aligned (AnyPS5 requires that). They are not in the trace |
+| Compression (DCC) | none | the control word, the clear colour and the metadata addresses are 0 |
+
+**The shared files changed for A2**, all additively: `video_out_port.rs` (`Ps5Display`, and
+`Attribute::ps5`, in the host's record of a group), `video_out_buffers.rs` (the PS4 call leaves
+it empty), `video_out.rs` and `video_out_flip.rs` (one call each). The record is never copied
+to the guest, and goes with its group. `GraphicsHost::present` would read a tiled buffer with
+the PS4's tiling, so a flip of a PS5 group stops by name until A4 and A5 can show one.
+
+### Decisions where the references differ
+
+| What | rps5e | AnyPS5 | Used |
+|---|---|---|---|
+| Version 13's defaults (`data/agc_defaults_13.tsv`) | a table | an older table, changed in code | The same in both: all 18 tables were compared word by word. Other versions stop by name |
+| The driver's table at `0xfe0040000` | one function entry set, with a program | all eight set, with another program | **Not mapped.** It would be made up. That address's low half is in the eboot three times, never at an aligned address, and not in the shader files (every match was checked). A shader that computes the address would stop with it |
+| `GetIsTrinityMode` | false | false | false: psxrs is a base console, whatever `param.json` says |
+| Owner and resource registration | handles, and 0 | `0x8a6c9018` | `0x8a6c9018`, with nothing written. obSCEne measured that code on a PS5 for a related call (through AnyPS5), not for these two |
+| `CreateShader` | error codes; a second create is refused | stops; a second create moves the program | rps5e's codes. Code that is not 256-byte aligned, or past 48 bits, stops by name |
+| Wait before rendering | builder 7 words, its own driver call 4 | 4 | 4 words |
+| Release | a `NOP` subtype (`0x18`) | `RELEASE_MEM` (`0x49`) | `0x49`; the other words are the same |
+| `CbNop` data | left as it is | cleared | left as it is |
+| A buffer with no room, or no callback | answers 0 | stops | 0. With room from the callback, the positions are read again |
+| `AcquireMem` that flushes depth or covers all memory by its flags | changes cache bits | does not | stops by name |
+| Half-float pixel inputs | one set of bits | another | stops by name |
+| Other arguments one masks and the other refuses | | | stop by name |
+
+The object layout is in `os` as its own constants: `os` may not depend on `shader`.
+`crates/build/tests/agc_object_layout.rs` gives R1's synthetic objects to both and compares
+them.
+
+### What A4 needs for the first frame
+
+**No submit has been seen, so this list is from the code and the builders, not from a run.**
+`DriverSubmitDcb` and `DriverAgrSubmitDcb` read every packet's header and stop by name with the
+list: each packet's offset, opcode, length, `NOP` subtype and words, and the register tables
+it refers to. They never run a packet or answer success. Jumps are listed, not followed. The
+list ends, and says so, at a packet that does not fit. With `PSXRS_AGC_DUMP=<folder>` the
+buffer, its tables and the list are saved there. **No dump exists yet.** The first one replaces
+this list:
+
+1. The buffer is gfx10 and must not go to the gfx7 executor, which skips every `NOP`. Subtypes
+   `0x06` (wait before rendering, 4 words), `0x17` (flip, 6 words) and `0x1a` (context state,
+   in the first packet of its group; the group's other `NOP`s are filler) must be run, or
+   refused by name if unknown.
+2. `SET_{CONTEXT,SH,UCONFIG}_REG_INDIRECT` (`0x9f`, `0x63`, `0x64`; 5 words: header, address
+   low and high, `0x80000000`, count): tables of register and value pairs, read when the
+   packet runs, not at the submit.
+3. `CLEAR_STATE` (`0x12`) with gfx10 defaults. Version 13's public tables are the start-up
+   data, but nothing shows they are what `CLEAR_STATE` loads.
+4. `RELEASE_MEM` (`0x49`, 8 words): its fence write and its interrupt.
+5. `WAIT_REG_MEM` (`0x3c`) and its 64-bit form (`0x93`), each between two writes of user-config
+   register `0x342` (header low byte 4). Those notes are for the driver and set no state.
+6. `SET_SH_REG` runs, index state (`0x26`, `0x2f`, `0x7a`) and draws (`0x2d`, `0x35`).
+7. The flip itself: showing a PS5 buffer. `check_flip` (`ps5_hle/display_buffers.rs`) stops it
+   until then.
+8. `SuspendPoint`.
+
+### Next, when the runner's alignment is fixed
+
+1. Relink or rebuild the title, when the lead says to. **This also changes the package, so
+   run 8's times can't be compared with it exactly.**
+2. Run it with the light log and `PSXRS_AGC_DUMP`. Record whether it gets past `manuals`, its
+   loading time and host CPU, and the first call of each A3 function.
+3. Give A4 the first submit's dump.
+
 ## Known faults to check each run against (from the lead, 2026-12-01)
 
 Neither is debugged or worked around in this wave.
@@ -163,7 +316,7 @@ Left out (21; each fails by name if it is called):
 |---|---|
 | `sceKernelMprotect` | **Done since, in M1** (it needed a protect operation in `Args` and the runner) |
 | `sceKernelMlock` | W-MEM5 |
-| `sceVideoOutRegisterBuffers2` | needs the 64-bit PS5 format words in `gpu`'s surface type (slice A2 below). Expected to stop the start-up after AGC's own calls |
+| `sceVideoOutRegisterBuffers2` | **Done since, in A2.** It needed the 64-bit PS5 format words in `gpu`'s surface type (slice A2 below). Expected to stop the start-up after AGC's own calls |
 | `scePadSetVibrationMode` | needs the pad port's state, which is private to the `pad` module |
 | `flock` | needs per-file locks in the shared file table |
 | `sceSaveDataSaveIconByPath` | needs the mounts, which are private to `save_data` |
@@ -319,8 +472,9 @@ the direct allocation and named mapping, then the two `Mprotect` calls and `Init
 allocation and the mapping are in `0xb0710` (return addresses `0x1400b07a0` and `0x1400b07cd`).
 In the generated code, `0xb0b60` calls `0xb0710`, then the AGC start-up (`0xa7c730`), then the
 toolkit (`0xa95870`), and is the only direct caller of the first two. The trace does not
-record `0xb0b60` itself. Everything after `Init` is still code order inside each function,
-not traced. **The run does not show which AGC call follows `Init`.** `0xb0b60`, `0xb1eb0`
+record `0xb0b60` itself. **Update (W-AGC): runs 3 and 4 traced all of step 1 in this order,
+except that no resource is registered, because the owner is refused.** Steps 2 to 5 are still
+code order inside each function, not traced. `0xb0b60`, `0xb1eb0`
 and `0xb20f0` have no direct caller, so "start", "frame start" and "frame end" are read from
 what they call.
 
@@ -353,7 +507,7 @@ Packet numbers are from rps5e `ps5hle/agc/pm4/mod.rs:60-140` and `builders.rs`.
 | T#, V# and S# descriptors | gfx7 layouts | **New**: gfx10 has its own layouts and unified formats |
 | Submit, events, end-of-pipe | `GraphicsHost::submit` (command and constant buffer pairs) | Shared, with no constant buffer |
 | VideoOut port, flips, vblank, present | `os` VideoOut and the `gpu` host | Shared, but for `RegisterBuffers2` |
-| Display buffers | `Surface.pixel_format` is 32 bits and two formats are known; a tiled buffer that was rendered to is presented from its image | **New:** 64-bit format words. This title's format and tiling are not known yet |
+| Display buffers | `Surface.pixel_format` is 32 bits and two formats are known; a tiled buffer that was rendered to is presented from its image | **Registered (A2); showing them is new.** This title's are in "The display buffers" above |
 | Textures | no gfx10 detiler (W-TILE is PS4 modes) | **New**; not needed for a clear |
 
 ### The shaders
@@ -416,17 +570,16 @@ programs it uses, is not known until it runs. The smallest candidates are the to
 | Slice | Scope | Done when |
 |---|---|---|
 | M1 (W-MEM5) | protect memory through both backends; `sceKernelMprotect` | **done (`e1b0e54`):** the tests see the write refused, and run 2 reaches `sceAgcInit` |
-| **A1, next** (W-AGC) | **`Init_0090` first (the title's current stop: arguments `0x141925db0`, `0xd`)**, register defaults, Trinity mode, owner and resource registration, `CreateShader` (relocates the shader object) | tests over a synthetic shader object; the title gets to `sceVideoOutOpen` |
-| A2 (W-AGC, VideoOut) | `RegisterBuffers2`, 64-bit format words, the title's tiling mode | its buffers are registered |
-| A3 (W-AGC) | the rest of the 42: writers, patches, primitive state and interpolants, submit, suspend point | each builder's packets are tested word by word; the title submits |
-| A4 (W-AGC, executor) | gfx10 state per generation: indirect register tables, defaults, `RELEASE_MEM`, **`NOP` flip, wait and context subtypes** | synthetic buffers: flips happen, and an unknown subtype stops by name. **A title that only flips shows its (blank) frames here** |
+| A1 (W-AGC) | `Init_0090`, register defaults, Trinity mode, owner and resource registration, `CreateShader` (relocates the shader object) | **done (`625132a`):** tests over a synthetic shader object; run 3 gets past `sceVideoOutOpen` |
+| A2 (W-AGC, VideoOut) | `RegisterBuffers2`, 64-bit format words, the title's tiling mode | **done (`ee4cfb0`):** run 4 registers its buffers |
+| A3 (W-AGC) | the rest of the 42: writers, patches, primitive state and interpolants, submit, suspend point | **partly done (`87944e6`):** each builder's packets are tested word by word. **Not done: the title has not submitted, and `SuspendPoint` waits for A4** |
+| **A4, next** (W-AGC, executor) | gfx10 state per generation: indirect register tables, defaults, `RELEASE_MEM`, **`NOP` flip, wait and context subtypes** | synthetic buffers: flips happen, and an unknown subtype stops by name. **A title that only flips shows its (blank) frames here** |
 | R1 (W-RDNA) | gfx10 decoding for all 66 programs, every length and operand checked against `llvm-objdump`; SDWA included | 66 of 66 decode to their end, and the list equals LLVM's |
 | R2 (W-RDNA) | translate a pass-through NGG prologue, then `vex_clear_vv` and `pix_clear_p` | `spirv-val` clean, and drawn on GPU 1 with the expected colour |
 | A5 (W-AGC, renderer) | gfx10 colour target, viewport and user-data registers; buffer descriptors | **the milestone, if the first frame is a clear** |
 | R3 + A6 | per-draw vertex fetch (point 2), gfx10 T#/S#, indexed draws | `sprite` draws: the first real picture. Compare it with the same effect's GL source |
 | T1 | a gfx10 detiler, if the title's textures or display buffers are tiled | textures checked against the title's own image files |
 
-A1 to A4 and R1 don't need a picture, and R1 can be done beside A1. Runs take under a second
-to reach `sceAgcInit`, so run the title after each function of A1, and before A3: that shows
-which of the 42 (or others, reached through pointers) come first. A1 changes only the host
-side, so it needs no relink. The order of the slices is unchanged.
+A1 to A4 and R1 don't need a picture. A1 to A3 changed only the host side. **Update (W-AGC):**
+A4 is next, but its list should come from the first submit's dump, which needs a run that gets
+past loading. The order of the slices is unchanged.
