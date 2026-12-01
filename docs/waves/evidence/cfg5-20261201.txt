@@ -9,10 +9,9 @@ how measured (scratch programs, not committed; analysis only, nothing was compil
   relocated addresses as lift/translate.rs does ("after" with the loader's tables), then
   translator::emit_chunks with the build's chunk limits. Rows: every lifted instruction,
   function, emitted table, direct jump or switch case that leaves its function for no function
-  start, and a SHA-256 per unit. E: was present before and after each GTA VI run the script
-  checked, with no disk event in the system log (the runs made by final.ps1 and measure.ps1).
-  Not a check: the instrumented run that produced the old loader's verdicts recorded only that
-  the source was present before and after.
+  start, and a SHA-256 per unit. E: was present before and after both final GTA VI "after" runs
+  and the old-loader timing run, and the baseline had no disk events. For the run behind the
+  cause table, only its presence was checked.
 
 the run's stop (0x1441c5942 to 0x1441c5944)
   It is not a direct jmp. 0x1441c5942 is `jmp rax`, a six-entry switch (cmp r15b,5; ja;
@@ -120,3 +119,128 @@ units (C text, not objects)
   (lx_vec_clear_from is not in its psxrs_cpu.h). This wave does not change that header.
 
 tests: see CFG5.md
+
+=== second slice: every loader-proven table, old against new (2026-12-01)
+The sections above are the first slice's, before the fix below. With it, GTA VI's "after" is
+  34,811,557 strong instructions, 34,845,450 lifted addresses and 81,570 proven targets; the
+  tables are still 7,740.
+
+how measured (scratch programs, not committed; analysis only)
+  Copies of f210413 ("old") and of this branch ("new"), made with git archive, log every proven
+  table: jump, base, entry size, entries, how. The log does not change the analysis: the proven
+  targets are those of the first slice (GTA VI 78,050 / 81,569, Burst 12,037 / 12,630,
+  Neptunia 11,460 / 12,512). Every table the translator is given equals the loader's proof.
+  A separate checker shares no code with the loader. It runs the loop-free paths into each jump
+  (40 instructions, then 200, at most 400 paths) on symbolic values, and gives the range of the
+  index on every path, the base on every definition, whether every target is lifted and in the
+  jump's unwind record, whether the table runs past an address the code refers to, where it
+  ends, and what the next entry is. It stops at 400 paths on 429 of GTA VI's tables, 3 of
+  Burst's and 10 of Neptunia's, and follows no loop. Where a loop's constant ruled out every
+  path, it looked again without ruling any out.
+  GTA VI, 4 runs (old dump, new dump, new dump with the fix, the first slice's probe with the
+  fix): E: was present before and after each one, with no disk event. Burst and Neptunia (P:)
+  the same. One title at a time, Below Normal, beside other waves' work.
+  Rows: target/cfg5b/<title>-rows.tsv and -check.txt in the wave's worktree (ignored, not
+  committed). Addresses there are the module's own; GTA VI's main module is loaded at
+  0x140000000.
+
+one wrong table, fixed: GTA VI 0x14842f1ba, 12 entries instead of 13 (a missing case)
+  movzx edx,cl; cmp dl,0xb; ja ...: a first switch on the value. Where its arms and its default
+  meet: cmp cl,0xc; ja out; lea rcx,[0x149d4b28c]; movsxd rdx,[rcx+rdx*4]. The table has 13
+  entries and ends at the next address the code refers to (0x149d4b2c0). Case 12 (0x14842f2ad)
+  was not lifted, so it would have gone to the dispatcher and stopped the game.
+  Cause: `bound` used a compare on the selector itself, however old, before one on the register
+  the selector was copied from; on the path through the first switch it took that switch's
+  compare. Now the nearest compare is used. The test gives Some(2) on the old code, 5 now.
+  With the fix, the final tables of the three titles differ in this one only, and GTA VI has 7
+  more instructions. 0x143304c9d keeps its 4 entries, now without the overrun pass.
+  Unlifted targets in code and overlapping pairs in strong functions: 0 on all three titles
+  (GTA VI has no unlifted row at all; Burst's 14,129 and Neptunia's 9,837 are the jumps of
+  decoded data as before). The loop that checks the overruns still runs twice on GTA VI
+  (0x143686eb1). Load time was not studied.
+  Not changed: a count still comes from one path: the first that has one, or the path that
+  reached the jump. The checker found no other table where that is wrong.
+
+                                    GTA VI      Burst   Neptunia
+1. tables, old -> new            6,966 -> 7,740  704 -> 730  765 -> 815
+  (GTA VI's include one in a demand function, unchanged)
+  same                                6,665        696        753
+  changed: another base                   7          1          1
+  changed: longer                        70          1          4
+  changed: shorter                      221          5          0
+  gone                                    3          1          7
+  gained                                777         27         57
+  gone: all 11 read. Each jump register is loaded from memory or with a constant, not a switch
+    (mov rax,[rax+0x18]; jmp rax); the old loader gave them an earlier switch's table
+    (GTA VI 0x141c9ef3a, 0x1465d2a52, 0x14736e6ee; Burst 0x1400c34d5; Neptunia 0x1406a64f8,
+    0x1406a6520, 0x14073d988, 97, a5, b3, c1).
+  shorter: GTA VI's 221 and 3 of Burst's old counts ran past the start of another table. Burst's
+    other two are libc 0x74731 and 0x762a6 (module addresses): and 7, with cmp 7; je before
+    it, so seven entries; the old one counted 8. The checker gives the new count on all 5 of
+    Burst's and on 206 of GTA VI's 221; 14 are by the next-table rule, and 0x143686eb1 was read.
+  longer: the checker gives the new count on 36 of GTA VI's 70, and on all of Burst's and
+    Neptunia's. The other 34 were read near the jump: 0x142085e1b has its own compare (cmp
+    eax,0x15), and 0x142e25ab7 and 0x146fcddf1 take a 2-bit field. The other 31 counts are by
+    the next-table rule. What the old count came from was not traced for each of them; the
+    old loader took the first branch after a compare whatever it tested (cause 2; for example
+    0x14714181e: 35 from cmp edi,0x22; jne, which limits nothing).
+  bases: the new base is the one `lea` on every definition that reaches the load, on all 9. The
+    checker gives the count on 7; 0x140b199b9 and 0x142ff6003 end by the next-table rule.
+  proven by the old loader, not emitted then: GTA VI 66 (22 same, 18 longer, 20 shorter, 5
+    another base, 1 gone), Burst 5 (1 same, 4 shorter), Neptunia 1 (longer). They are in the
+    rows above.
+
+2. the tables not read in the first slice (GTA VI: 110 jumps, and Neptunia's changed base)
+  Its 42 longer are 41 in the final tables: the overrun pass made 0x143686eb1 shorter (so 204
+    are shorter, not 203). It is checked here too. Two jumps are in two groups: 0x1443f7b40 is
+    one of the 64, and 0x14842f1ba is longer and one of the 64.
+                                 right   wrong   not decidable
+  41 longer                        14       1 (*)     26
+  0x143686eb1                       1       0          0
+  5 changed bases                   5       0          0
+  64 with another end (including    63       1 (*)      0
+    0x1443f7b40: 36, by its compare on all 32 paths)
+  Neptunia 0x1407950af              1       0          0
+  (*) the same table, 0x14842f1ba: 110 jumps are 83 right, 1 wrong and 26 not decidable.
+  right: the checker's bound on every path, or the widest one, is the count, the base is right
+    and every target is lifted in the unwind record; except two that were read: 0x143686eb1 and
+    0x1443b4762 (a table from layout, 7 equal steps of a loop's tail, then zero padding).
+  not decidable: the code near the jump does not limit the index, so the count is from layout.
+    Every one has one base, only lifted targets in its unwind record, and ends where another
+    table starts. 12 of them are alike (six entries; 0, 4 and 5 the same case; most after the
+    same compares, so probably one inlined switch), which agrees with the count but does not
+    prove it.
+
+3. tables inferred from layout (the two last kinds of evidence; cause 4 in the list above, the
+   brief calls it fix 3)
+                                 GTA VI      Burst   Neptunia
+  up to the next table              693         11         24
+  while they stay in the function    10          2         15
+  the checker agrees (its widest
+    path is the count)              161         10         28
+  not settled by the checker        542          3         11
+  Burst's 3 and Neptunia's 11 were read: all are right (compares on spilled or copied values
+    the checker does not follow, or a computed range).
+  GTA VI, 10 "while in the function": the checker agrees on 9, and 0x1443b4762 was read.
+  GTA VI, 30 at random (Python random.seed(20261201) on the 703, sorted by module and address
+    text): the code supports the count on 20 (14 masks or bit fields, 4 compares, 2 computed
+    ranges: 0x14264d583 and 0x143819206) and does not decide it on 10: the index is a
+    parameter, a global, a spilled value or set far back (0x142beadcd, 25faa5c, 28c249a,
+    2ff5f07, 37a3964, 3c3784e, 4a0d648, 5230327, 656a30e, 842f5ef). None contradicts its
+    count. 0x142beadcd is also one of the 26 in 2.
+  GTA VI, 22 inferred tables not settled by the checker whose last entry's target can also be
+    reached by falling into it, which a false last entry could cause: all read, none found.
+
+the checker on every table
+                                 GTA VI      Burst   Neptunia
+  proven by a compare (tables)    7,037        717        776
+    it gives the same count       6,995        715        772
+    a smaller range                  35          2          2
+    a larger range, or none           7          0          2
+  inferred (tables)                 703         13         39
+  a target out of range or not lifted, a table past a referenced address, another base:
+    0, 0, 0
+  "a smaller range": another branch or a known value rules out entries the compiler still
+    emitted. Burst's 2 and Neptunia's 2 were read; GTA VI's 35 all end where another table
+    begins and were not all read. "A larger range, or none" were read and are right
+    (0x1441c5942 is the run's stop, above).

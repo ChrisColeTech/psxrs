@@ -77,6 +77,10 @@ const CASES: &[(&str, &[u8])] = &[
     ("movss xmm0,xmm1", &[0xf3, 0x0f, 0x10, 0xc1]), ("movsd xmm0,xmm1", &[0xf2, 0x0f, 0x10, 0xc1]),
     ("movsd xmm0,[rsi+0x40]", &[0xf2, 0x0f, 0x10, 0x46, 0x40]),
     ("movsd [rsi+0x100],xmm1", &[0xf2, 0x0f, 0x11, 0x8e, 0x00, 0x01, 0x00, 0x00]),
+    ("cmpeqsd xmm0,xmm1", &[0xf2, 0x0f, 0xc2, 0xc1, 0]),
+    ("cmpltsd xmm0,[rsi+0x40]", &[0xf2, 0x0f, 0xc2, 0x46, 0x40, 1]),
+    ("cmpunordsd xmm0,xmm1", &[0xf2, 0x0f, 0xc2, 0xc1, 3]),
+    ("cmpnlesd xmm0,xmm1", &[0xf2, 0x0f, 0xc2, 0xc1, 6]),
     ("vmovd xmm0,ecx", &[0xc5, 0xf9, 0x6e, 0xc1]), ("vmovd ecx,xmm1", &[0xc5, 0xf9, 0x7e, 0xc9]),
     ("vmovq xmm0,rcx", &[0xc4, 0xe1, 0xf9, 0x6e, 0xc1]),
     ("vmovq xmm0,xmm1", &[0xc5, 0xfa, 0x7e, 0xc1]),
@@ -123,6 +127,10 @@ fn the_emitted_text_has_each_corrected_form() {
     let signed = line_of("imul ecx", "LX_MUL");
     assert!(signed.contains("(__int128)p!="), "imul's CF: {signed}");
     line_of("movsd xmm0,xmm1", "lx_vec_move(c,0,0,1,0,8,0)");
+    line_of(
+        "cmpeqsd xmm0,xmm1",
+        "lx_vec_compare(c,0,0,0,1,0,16,8,1,0,0)",
+    );
     let scalar = line_of("vmovss xmm0,xmm1,xmm2", "lx_vec_from_u64");
     assert!(scalar.contains("v=lx_vec_u64(c,2)"), "{scalar}");
     assert!(scalar.contains("lx_vec_move(c,0,0,1,0,16,1)"), "{scalar}");

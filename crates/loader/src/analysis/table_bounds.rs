@@ -7,19 +7,29 @@ use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
 use super::table_compare::{entries, writes};
 
+/// The nearest compare that bounds the value is the table's guard. An older one can hold on this
+/// path and not on the others (GTA VI `0x14842f1ba`, where a first switch's `cmp dl,0xb` left
+/// one entry of the second one's `cmp cl,0xc` out).
 pub fn bound(history: &[Instruction], selector: Register) -> Option<usize> {
-    compared(history, selector.full_register())
-        .or_else(|| copied_bound(history, selector))
-        .or_else(|| {
-            let (_, before) = history.split_last()?;
-            super::table_bit_fields::bit_field_bound(before, selector)
-        })
-        .or_else(|| super::table_bit_fields::masked_bound(history, selector))
+    [
+        compared(history, selector.full_register()),
+        copied_bound(history, selector),
+    ]
+    .into_iter()
+    .flatten()
+    .max_by_key(|(position, _)| *position)
+    .map(|(_, count)| count)
+    .or_else(|| {
+        let (_, before) = history.split_last()?;
+        super::table_bit_fields::bit_field_bound(before, selector)
+    })
+    .or_else(|| super::table_bit_fields::masked_bound(history, selector))
 }
 
 /// A compare on the selector itself, after its last write: an older one bounded another value
 /// (`cmp eax,4; jg out; ...; cmp ebx,3; ja out; mov eax,ebx`: Burst Re:Newal `0x1401e9339`).
-fn compared(history: &[Instruction], register: Register) -> Option<usize> {
+/// Returns where it is and the entries it proves.
+fn compared(history: &[Instruction], register: Register) -> Option<(usize, usize)> {
     let (_, before) = history.split_last()?;
     let from = before
         .iter()
@@ -33,11 +43,13 @@ fn compared(history: &[Instruction], register: Register) -> Option<usize> {
         {
             return None;
         }
-        immediate(instruction, 1).and_then(|value| entries(history, position, value))
+        let count = entries(history, position, immediate(instruction, 1)?)?;
+        Some((position, count))
     })
 }
 
-fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
+/// A compare on the register the selector was copied from; returns the same as `compared`.
+fn copied_bound(history: &[Instruction], selector: Register) -> Option<(usize, usize)> {
     let selector = selector.full_register();
     let (_, before) = history.split_last()?;
     let copy = before.iter().rposition(|value| writes(value, selector))?;
@@ -66,6 +78,7 @@ fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
                 .then(|| immediate(instruction, 1))
                 .flatten()
                 .and_then(|value| entries(history, position, value))
+                .map(|count| (position, count))
         })
 }
 

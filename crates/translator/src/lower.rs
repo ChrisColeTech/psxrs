@@ -64,10 +64,10 @@ pub fn lower(instruction: &Instruction) -> Result<Lowered, TranslateError> {
         Mnemonic::Imul | Mnemonic::Mul => crate::integer::multiply(instruction),
         Mnemonic::Div | Mnemonic::Idiv => crate::integer::divide(instruction),
         Mnemonic::Bt | Mnemonic::Btc | Mnemonic::Btr | Mnemonic::Bts => {
-            crate::integer::bit(instruction)
+            crate::lower_bits::bit(instruction)
         }
         Mnemonic::Bsf | Mnemonic::Bsr | Mnemonic::Lzcnt | Mnemonic::Tzcnt | Mnemonic::Popcnt => {
-            crate::integer::scan(instruction)
+            crate::lower_bits::scan(instruction)
         }
         Mnemonic::Push => crate::integer::push(instruction),
         Mnemonic::Pop => crate::integer::pop(instruction),

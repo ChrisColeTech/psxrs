@@ -1,7 +1,7 @@
 use iced_x86::{Instruction, Mnemonic};
 
 use crate::TranslateError;
-use crate::flags::{CF, OF, ZF};
+use crate::flags::{CF, OF};
 use crate::lower::{Lowered, read, write};
 use crate::operand::width;
 
@@ -94,57 +94,12 @@ pub fn divide(i: &Instruction) -> Result<Lowered, TranslateError> {
     )))
 }
 
-pub fn bit(i: &Instruction) -> Result<Lowered, TranslateError> {
-    let w = width(i, 0);
-    let value = read(i, 0)?;
-    let bit = read(i, 1)?;
-    let changed = match i.mnemonic() {
-        Mnemonic::Btc => Some("a^(1ull<<n)"),
-        Mnemonic::Btr => Some("a&~(1ull<<n)"),
-        Mnemonic::Bts => Some("a|(1ull<<n)"),
-        _ => None,
-    };
-    let store = match changed {
-        Some(expr) => write(i, 0, expr, w)?,
-        None => String::new(),
-    };
-    Ok(Lowered::Code(format!(
-        "{{ uint64_t a={value}; uint32_t n=({bit})%{w}; {store} uint64_t q=((a>>n)&1)?LX_CF:0; lx_flags(&F,LX_BIT,{w},a,q,a,{CF}); }}"
-    )))
-}
-
-pub fn scan(i: &Instruction) -> Result<Lowered, TranslateError> {
-    let w = width(i, 0);
-    let value = read(i, 1)?;
-    let m = i.mnemonic();
-    let expr = match m {
-        Mnemonic::Bsf | Mnemonic::Tzcnt => "__builtin_ctzll(v)".to_owned(),
-        Mnemonic::Bsr => "63-__builtin_clzll(v)".to_owned(),
-        Mnemonic::Lzcnt => format!("__builtin_clzll(v)-64+{w}"),
-        _ => "__builtin_popcountll(v)".to_owned(),
-    };
-    let store = write(i, 0, "r", w)?;
-    if m == Mnemonic::Popcnt {
-        return Ok(Lowered::Code(format!(
-            "{{ uint64_t v={value}&lx_mask({w}),r={expr}; {store} lx_flags(&F,LX_LOGIC,{w},0,0,r,{ZF}); }}"
-        )));
-    }
-    let defined = if matches!(m, Mnemonic::Lzcnt | Mnemonic::Tzcnt) {
-        CF | ZF
-    } else {
-        ZF
-    };
-    Ok(Lowered::Code(format!(
-        "{{ uint64_t v={value}&lx_mask({w}); if(v){{uint64_t r={expr};{store}}} uint64_t q=(!v?LX_ZF:0)|((!v&&{})?LX_CF:0); lx_flags(&F,LX_SCAN,{w},v,q,v,{defined}); }}",
-        matches!(m, Mnemonic::Lzcnt | Mnemonic::Tzcnt) as u8
-    )))
-}
-
+/// The operand is read with rsp as it was before the push, whether it is rsp or addressed by it.
 pub fn push(i: &Instruction) -> Result<Lowered, TranslateError> {
     let value = read(i, 0)?;
     let bytes = if width(i, 0) == 16 { 2 } else { 8 };
     Ok(Lowered::Code(format!(
-        "r4-={bytes}; lx_store(c,r4,{bytes},{value});"
+        "{{uint64_t v={value}; r4-={bytes}; lx_store(c,r4,{bytes},v);}}"
     )))
 }
 
@@ -170,8 +125,12 @@ pub fn double_shift(i: &Instruction) -> Result<Lowered, TranslateError> {
     };
     let carry = if left { "a>>(w-n)" } else { "a>>(n-1)" };
     let store = write(i, 0, "r", w)?;
+    let mask = crate::lower_alu::count_mask(w);
+    let zero = crate::lower_alu::shift_by_zero(i, &destination)?;
+    // A count past a 16-bit operand's width has no defined result. OF, the sign's change, is
+    // defined for a count of one.
     Ok(Lowered::Code(format!(
-        "{{uint32_t w={w},n=({count})&0x3f;if(n>w)n%=w;if(n){{uint64_t a={destination},b={source},r=({expression})&lx_mask(w);{store}uint64_t q=({carry})&1;lx_flags(&F,LX_SHIFT,w,a,q,r,{});}}}}",
+        "{{uint32_t w={w},n=({count})&{mask};if(n>w)n%=w;if(n){{uint64_t a={destination},b={source},r=({expression})&lx_mask(w);{store}uint64_t q=((({carry})&1)?LX_CF:0)|(((a^r)>>(w-1)&1)?LX_OF:0);lx_flags(&F,LX_SHIFT,w,a,q,r,{}|(n==1?LX_OF:0));}}{zero}}}",
         crate::flags::CF | crate::flags::PF | crate::flags::ZF | crate::flags::SF
     )))
 }

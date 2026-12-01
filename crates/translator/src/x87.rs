@@ -1,6 +1,7 @@
 use iced_x86::{Instruction, OpKind, Register};
 
 use crate::TranslateError;
+use crate::flags::FROM_CPU;
 use crate::lower::{Lowered, write};
 use crate::operand::effective_address;
 
@@ -10,11 +11,11 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
         "fld" | "fild" => load(i, name == "fild")?,
         "fld1" => "lx_x87_push(c,1.0L);".into(),
         "fldz" => "lx_x87_push(c,0.0L);".into(),
-        "fldpi" => "lx_x87_push(c,3.141592653589793238462643383279502884L);".into(),
-        "fldl2e" => "lx_x87_push(c,1.442695040888963407359924681001892137L);".into(),
-        "fldl2t" => "lx_x87_push(c,3.321928094887362347870319429489390176L);".into(),
-        "fldlg2" => "lx_x87_push(c,0.301029995663981195213738894724493027L);".into(),
-        "fldln2" => "lx_x87_push(c,0.693147180559945309417232121458176568L);".into(),
+        "fldpi" => constant(&name, "3.141592653589793238462643383279502884L"),
+        "fldl2e" => constant(&name, "1.442695040888963407359924681001892137L"),
+        "fldl2t" => constant(&name, "3.321928094887362347870319429489390176L"),
+        "fldlg2" => constant(&name, "0.301029995663981195213738894724493027L"),
+        "fldln2" => constant(&name, "0.693147180559945309417232121458176568L"),
         "fst" | "fstp" | "fist" | "fistp" | "fisttp" => store(i, &name)?,
         "fadd" | "faddp" | "fiadd" => arithmetic(i, "LX_XADD", &name)?,
         "fmul" | "fmulp" | "fimul" => arithmetic(i, "LX_XMUL", &name)?,
@@ -29,30 +30,30 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
             "lx_x87_compare(c,lx_x87_get(c,0),lx_x87_get(c,1),0,1);lx_x87_pop(c);".into()
         }
         "fxch" => {
-            let s = st_operand(i, 0).unwrap_or(1);
+            let s = other_operand(i);
             format!(
                 "{{long double q=lx_x87_get(c,0);lx_x87_set(c,0,lx_x87_get(c,{s}));lx_x87_set(c,{s},q);}}"
             )
         }
         "fchs" => "lx_x87_set(c,0,-lx_x87_get(c,0));".into(),
         "fabs" => "lx_x87_set(c,0,fabsl(lx_x87_get(c,0)));".into(),
-        "fsqrt" => "lx_x87_set(c,0,sqrtl(lx_x87_get(c,0)));".into(),
+        "fsqrt" => "lx_x87_sqrt(c);".into(),
         "frndint" => "{long double q=lx_x87_get(c,0);switch((c->x87.control>>10)&3){case 1:q=floorl(q);break;case 2:q=ceill(q);break;case 3:q=truncl(q);break;default:q=nearbyintl(q);}lx_x87_set(c,0,q);}".into(),
-        "fscale" => "lx_x87_set(c,0,scalbnl(lx_x87_get(c,0),(int)truncl(lx_x87_get(c,1))));".into(),
+        "fscale" => "lx_x87_scale(c);".into(),
         "fsincos" => {
             "{long double s,q;sincosl(lx_x87_get(c,0),&s,&q);lx_x87_push(c,s);lx_x87_set(c,0,q);}".into()
         }
-        "fprem" | "fprem1" => partial_remainder(name == "fprem1"),
+        "fprem" | "fprem1" => format!("lx_x87_remainder(c,{});", (name == "fprem1") as u8),
         "fnsave" | "fsave" => format!("lx_x87_state(c,{},0);", effective_address(i)?),
         "frstor" => format!("lx_x87_state(c,{},1);", effective_address(i)?),
-        "fxtract" => "{long double x=lx_x87_get(c,0);int e;long double s=frexpl(x,&e)*2;lx_x87_set(c,0,s);lx_x87_push(c,(long double)(e-1));}".into(),
+        "fxtract" => "lx_x87_extract(c);".into(),
         "fcmovb"|"fcmove"|"fcmovbe"|"fcmovu"|"fcmovnb"|"fcmovne"|"fcmovnbe"|"fcmovnu" => fcmov(i,&name)?,
         "fldenv" => format!("lx_x87_env(c,{},1);",effective_address(i)?),
         "fnstenv"|"fstenv" => format!("lx_x87_env(c,{},0);c->x87.control|=0x3f;",effective_address(i)?),
         "fxsave"|"fxsave64" => format!("lx_fxstate(c,{},0);",effective_address(i)?),
         "fxrstor"|"fxrstor64" => format!("lx_fxstate(c,{},1);",effective_address(i)?),
         "fldcw" => format!(
-            "c->x87.control=(uint16_t)lx_load(c,{},2);",
+            "c->x87.control=lx_x87_control(lx_load(c,{},2));",
             effective_address(i)?
         ),
         "fnstcw" | "fstcw" => format!("lx_store(c,{},2,c->x87.control);", effective_address(i)?),
@@ -102,7 +103,7 @@ fn arithmetic(i: &Instruction, op: &str, name: &str) -> Result<String, Translate
     if i.op_count() > 0 && i.op0_kind() == OpKind::Memory {
         let integer = name.starts_with("fi");
         return Ok(format!(
-            "lx_x87_set(c,0,lx_x87_calc(c,{op},lx_x87_get(c,0),lx_x87_load(c,{},{},{})));",
+            "lx_x87_set(c,0,lx_x87_calc(c,{op},lx_x87_get(c,0),lx_x87_operand(c,{},{},{})));",
             effective_address(i)?,
             memory_size(i),
             integer as u8
@@ -123,17 +124,13 @@ fn compare(i: &Instruction, name: &str) -> Result<String, TranslateError> {
             memory_size(i)
         )
     } else {
-        format!("lx_x87_get(c,{})", st_operand(i, 0).unwrap_or(1))
+        format!("lx_x87_get(c,{})", other_operand(i))
     };
     Ok(format!(
         "lx_x87_compare(c,lx_x87_get(c,0),{rhs},{},{});{}",
         flags as u8,
         pop as u8,
-        if flags {
-            "F.old=c->rflags;F.defined=0;"
-        } else {
-            ""
-        },
+        if flags { FROM_CPU } else { "" },
     ))
 }
 
@@ -148,20 +145,12 @@ fn status(i: &Instruction) -> Result<String, TranslateError> {
     }
 }
 
-/// FPREM (truncating) and FPREM1 (round-to-nearest) partial remainders: ST0 = ST0 - Q*ST1 with
-/// the three low quotient bits in C0/C3/C1 and C2 clear (the reduction is always complete here).
-fn partial_remainder(rounded: bool) -> String {
-    let remainder = if rounded { "remainderl" } else { "fmodl" };
-    format!(
-        "{{long double a=lx_x87_get(c,0),b=lx_x87_get(c,1);\
-          long double r={remainder}(a,b);int64_t q=lrintl(a/b);\
-          c->x87.status&=~0x4700ull;c->x87.status|=(uint16_t)((q&1)?0x0100:0);\
-          c->x87.status|=(uint16_t)(((q>>1)&1)?0x4000:0);\
-          c->x87.status|=(uint16_t)(((q>>2)&1)?0x0200:0);lx_x87_set(c,0,r);}}"
-    )
+/// A constant the processor rounds to the current mode.
+fn constant(name: &str, value: &str) -> String {
+    format!("lx_x87_push(c,LX_X87_CONSTANT(\"{name}\",{value}));")
 }
 fn fcmov(i: &Instruction, name: &str) -> Result<String, TranslateError> {
-    let s = st_operand(i, 0).unwrap_or(1);
+    let s = other_operand(i);
     let cc = match name {
         "fcmovb" => "LX_B",
         "fcmove" => "LX_E",
@@ -176,6 +165,11 @@ fn fcmov(i: &Instruction, name: &str) -> Result<String, TranslateError> {
     Ok(format!(
         "if(lx_cond(&F,{cc}))lx_x87_set(c,0,lx_x87_get(c,{s}));"
     ))
+}
+
+/// The register `fxch`, `fcmovcc` and the compares use with ST0, which iced names first.
+fn other_operand(i: &Instruction) -> u32 {
+    st_operand(i, i.op_count().saturating_sub(1)).unwrap_or(1)
 }
 
 fn st_operand(i: &Instruction, operand: u32) -> Option<u32> {

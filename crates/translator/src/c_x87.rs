@@ -1,5 +1,9 @@
 pub const X87_HEADER: &str = r#"
 enum { LX_XADD,LX_XMUL,LX_XSUB,LX_XSUBR,LX_XDIV,LX_XDIVR };
+/* A loaded control word: bits 7 and 13 to 15 read as zero and bit 6 as one. */
+static inline uint16_t lx_x87_control(uint64_t v){return(uint16_t)((v&0x1f3f)|0x40);}
+static inline int lx_x87_round(const Cpu*c){int mode=(c->x87.control>>10)&3;
+  return mode==1?FE_DOWNWARD:mode==2?FE_UPWARD:mode==3?FE_TOWARDZERO:FE_TONEAREST;}
 static inline uint32_t lx_x87_top(Cpu*c){return(c->x87.status>>11)&7;}
 static inline uint32_t lx_x87_slot(Cpu*c,uint32_t i){return(lx_x87_top(c)+i)&7;}
 static inline long double lx_x87_get(Cpu*c,uint32_t i){long double v=0;
@@ -18,45 +22,64 @@ static inline long double lx_x87_load(Cpu*c,uint64_t a,uint32_t n,int integer){u
     if(n==4){float v;memcpy(&v,q,4);return v;}if(n==8){double v;memcpy(&v,q,8);return v;}
     long double v=0;memcpy(&v,q,10);return v;}if(n==2){int16_t v;memcpy(&v,q,2);return v;}
   if(n==4){int32_t v;memcpy(&v,q,4);return v;}int64_t v;memcpy(&v,q,8);return(long double)v;}
+/* A memory operand of an arithmetic instruction: unlike a load, it keeps a NaN signaling, and
+   the choice between two NaNs depends on that. */
+static inline long double lx_x87_operand(Cpu*c,uint64_t a,uint32_t n,int integer){
+  long double v=lx_x87_load(c,a,n,integer);if(integer||!isnan(v))return v;uint64_t q=lx_load(c,a,n);
+  uint16_t sign=(uint16_t)((q>>(n*8-1)&1)<<15|0x7fff);q=1ull<<63|(n==4?q<<40:q<<11);
+  memcpy(&v,&q,8);memcpy((uint8_t*)&v+8,&sign,2);return v;}
 static inline void lx_x87_store(Cpu*c,uint64_t a,uint32_t n,int integer,int truncate,int pop){
   long double v=lx_x87_get(c,0);if(integer){long double q;if(truncate)q=truncl(v);else switch((c->x87.control>>10)&3){
     case 1:q=floorl(v);break;case 2:q=ceill(v);break;case 3:q=truncl(v);break;default:q=nearbyintl(v);}
     if(n==2){int16_t x=(q>32767||q<-32768||isnan(q))?INT16_MIN:(int16_t)q;lx_store(c,a,2,(uint16_t)x);}
     else if(n==4){int32_t x=(q>2147483647.L||q<-2147483648.L||isnan(q))?INT32_MIN:(int32_t)q;lx_store(c,a,4,(uint32_t)x);}
     else{int64_t x=(q>9223372036854775807.L||q<-9223372036854775808.L||isnan(q))?INT64_MIN:(int64_t)q;lx_store(c,a,8,(uint64_t)x);}
-  }else if(n==4){float x=(float)v;uint32_t q;memcpy(&q,&x,4);lx_store(c,a,4,q);}
-  else if(n==8){double x=(double)v;uint64_t q;memcpy(&q,&x,8);lx_store(c,a,8,q);}
+  }else if(n<=8){/* volatile: the rounding happens between the two mode changes */
+    volatile long double s=v;int old=fegetround();fesetround(lx_x87_round(c));
+    if(n==4){volatile float x=(float)s;float y=x;uint32_t q;memcpy(&q,&y,4);lx_store(c,a,4,q);}
+    else{volatile double x=(double)s;double y=x;uint64_t q;memcpy(&q,&y,8);lx_store(c,a,8,q);}fesetround(old);}
   else if(lx_range(c,a,10))memcpy((void*)(uintptr_t)(c->memory_base+a),&v,10);if(pop)lx_x87_pop(c);}
 static inline long double lx_x87_op(int op,long double a,long double b){switch(op){case LX_XADD:return a+b;
   case LX_XMUL:return a*b;case LX_XSUB:return a-b;case LX_XSUBR:return b-a;case LX_XDIV:return a/b;
   default:return b/a;}}
-static inline long double lx_x87_calc(Cpu*c,int op,long double a,long double b){int old=fegetround();int mode=(c->x87.control>>10)&3;
-  fesetround(mode==1?FE_DOWNWARD:mode==2?FE_UPWARD:mode==3?FE_TOWARDZERO:FE_TONEAREST);feclearexcept(FE_ALL_EXCEPT);
-  long double q=lx_x87_op(op,a,b);int e=fetestexcept(FE_ALL_EXCEPT);if(e&FE_INVALID)c->x87.status|=1;
+static inline long double lx_x87_calc(Cpu*c,int op,long double left,long double right){
+  volatile long double a=left,b=right,q;int old=fegetround();fesetround(lx_x87_round(c));feclearexcept(FE_ALL_EXCEPT);
+  q=lx_x87_op(op,a,b);int e=fetestexcept(FE_ALL_EXCEPT);if(e&FE_INVALID)c->x87.status|=1;
   if(e&FE_DIVBYZERO)c->x87.status|=4;if(e&FE_OVERFLOW)c->x87.status|=8;if(e&FE_UNDERFLOW)c->x87.status|=16;
   if(e&FE_INEXACT)c->x87.status|=32;fesetround(old);return q;}
 static inline void lx_x87_arith(Cpu*c,int op,uint32_t d,uint32_t s,int pop){
   lx_x87_set(c,d,lx_x87_calc(c,op,lx_x87_get(c,d),lx_x87_get(c,s)));if(pop)lx_x87_pop(c);}
 static inline void lx_x87_compare(Cpu*c,long double a,long double b,int flags,int pop){int u=isnan(a)||isnan(b);
-  int z=!u&&a==b,p=u,carry=u||a<b;if(flags){c->rflags=(c->rflags&~0x45ull)|(z?0x40:0)|(p?4:0)|(carry?1:0);}
+  int z=u||a==b,p=u,carry=u||a<b;if(flags){c->rflags=(c->rflags&~0x8d5ull)|(z?0x40:0)|(p?4:0)|(carry?1:0);}
   else{c->x87.status=(uint16_t)((c->x87.status&~0x4500)|(z?0x4000:0)|(p?0x400:0)|(carry?0x100:0));}
   if(pop)lx_x87_pop(c);}
 static inline void lx_emms(Cpu*c){c->x87.tag=0xffff;c->x87.mmx_active=0;}
-static inline void lx_x87_env(Cpu*c,uint64_t a,int load){uint8_t q[28]={0};if(!lx_range(c,a,28))return;
- if(load){memcpy(q,(void*)(uintptr_t)(c->memory_base+a),28);memcpy(&c->x87.control,q,2);memcpy(&c->x87.status,q+4,2);
-  memcpy(&c->x87.tag,q+8,2);}else{memcpy(q,&c->x87.control,2);memcpy(q+4,&c->x87.status,2);memcpy(q+8,&c->x87.tag,2);
-  memcpy((void*)(uintptr_t)(c->memory_base+a),q,28);}}
-static inline void lx_x87_state(Cpu*c,uint64_t a,int load){uint8_t q[108]={0};if(!lx_range(c,a,108))return;
- if(load){memcpy(q,(void*)(uintptr_t)(c->memory_base+a),108);memcpy(&c->x87.control,q,2);
-  memcpy(&c->x87.status,q+4,2);memcpy(&c->x87.tag,q+8,2);for(int i=0;i<8;i++)memcpy(&c->x87.registers[i],q+28+i*10,10);}
- else{memcpy(q,&c->x87.control,2);memcpy(q+4,&c->x87.status,2);memcpy(q+8,&c->x87.tag,2);
-  for(int i=0;i<8;i++)memcpy(q+28+i*10,&c->x87.registers[i],10);
-  memcpy((void*)(uintptr_t)(c->memory_base+a),q,108);c->x87.status=0;c->x87.tag=0xffff;}}
+/* The 28-byte environment; the unused upper halves of its words are stored as ones. */
+static inline void lx_x87_env_put(Cpu*c,uint8_t*q){
+ /* The tags say what each register in use holds now: a number, zero, or something special. */
+ for(uint32_t s=0;s<8;s++)if((c->x87.tag>>(s*2)&3)!=3){X87Register*r=&c->x87.registers[s];uint32_t e=r->exponent_sign&0x7fff;
+  lx_x87_tag(c,s,!e&&!r->significand?1:!e||e==0x7fff||!(r->significand>>63)?2:0);}
+ memset(q,0,28);memset(q+2,0xff,2);memset(q+6,0xff,2);
+ memset(q+10,0xff,2);memset(q+26,0xff,2);memcpy(q,&c->x87.control,2);memcpy(q+4,&c->x87.status,2);memcpy(q+8,&c->x87.tag,2);}
+static inline void lx_x87_env_get(Cpu*c,const uint8_t*q){memcpy(&c->x87.control,q,2);
+ c->x87.control=lx_x87_control(c->x87.control);memcpy(&c->x87.status,q+4,2);memcpy(&c->x87.tag,q+8,2);}
+static inline void lx_x87_env(Cpu*c,uint64_t a,int load){if(!lx_range(c,a,28))return;
+ uint8_t q[28],*p=(uint8_t*)(uintptr_t)(c->memory_base+a);
+ if(load){memcpy(q,p,28);lx_x87_env_get(c,q);}else{lx_x87_env_put(c,q);memcpy(p,q,28);}}
+/* The saved images hold the registers in stack order: ST0 first. */
+static inline void lx_x87_stack(Cpu*c,uint8_t*q,uint32_t step,int load){for(uint32_t i=0;i<8;i++){
+ X87Register*r=&c->x87.registers[lx_x87_slot(c,i)];if(load)memcpy(r,q+i*step,10);else memcpy(q+i*step,r,10);}}
+static inline void lx_x87_state(Cpu*c,uint64_t a,int load){if(!lx_range(c,a,108))return;
+ uint8_t q[108],*p=(uint8_t*)(uintptr_t)(c->memory_base+a);
+ if(load){memcpy(q,p,108);lx_x87_env_get(c,q);lx_x87_stack(c,q+28,10,1);}
+ else{lx_x87_env_put(c,q);lx_x87_stack(c,q+28,10,0);memcpy(p,q,108);
+  c->x87.control=0x37f;c->x87.status=0;c->x87.tag=0xffff;}}
 static inline void lx_fxstate(Cpu*c,uint64_t a,int load){uint8_t q[512]={0};if(!lx_range(c,a,512))return;
   if(load){memcpy(q,(void*)(uintptr_t)(c->memory_base+a),512);memcpy(&c->x87.control,q,2);memcpy(&c->x87.status,q+2,2);
     uint8_t abr=q[4];c->x87.tag=0;for(int i=0;i<8;i++)if(!(abr&(1u<<i)))c->x87.tag|=(uint16_t)(3u<<(i*2));
-    memcpy(&c->mxcsr,q+24,4);memcpy(c->x87.registers,q+32,128);for(int i=0;i<16;i++)memcpy(c->ymm[i].bytes,q+160+i*16,16);}
+    memcpy(&c->mxcsr,q+24,4);lx_x87_stack(c,q+32,16,1);for(int i=0;i<16;i++)memcpy(c->ymm[i].bytes,q+160+i*16,16);}
   else{memcpy(q,&c->x87.control,2);memcpy(q+2,&c->x87.status,2);for(int i=0;i<8;i++)if(((c->x87.tag>>(i*2))&3)!=3)q[4]|=1u<<i;
-    memcpy(q+24,&c->mxcsr,4);uint32_t mask=0xffff;memcpy(q+28,&mask,4);memcpy(q+32,c->x87.registers,128);
-    for(int i=0;i<16;i++)memcpy(q+160+i*16,c->ymm[i].bytes,16);memcpy((void*)(uintptr_t)(c->memory_base+a),q,512);}}
+    memcpy(q+24,&c->mxcsr,4);uint32_t mask=0xffff;memcpy(q+28,&mask,4);lx_x87_stack(c,q+32,16,0);
+    for(int i=0;i<16;i++)memcpy(q+160+i*16,c->ymm[i].bytes,16);
+    memcpy((void*)(uintptr_t)(c->memory_base+a),q,416);/* the rest is not written */}}
 "#;

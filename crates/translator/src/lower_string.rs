@@ -5,9 +5,10 @@ use crate::flags::ALL;
 use crate::lower::Lowered;
 
 pub fn is_string(i: &Instruction) -> bool {
-    // SSE2's scalar `movsd` has the string move's mnemonic, but a register operand.
+    // SSE2's scalar `movsd` and `cmpsd` have the string instructions' mnemonics, but a register
+    // operand: one operand of the move, the first of the compare.
     let register = i.op0_kind() == OpKind::Register || i.op1_kind() == OpKind::Register;
-    if i.mnemonic() == Mnemonic::Movsd && register {
+    if matches!(i.mnemonic(), Mnemonic::Movsd | Mnemonic::Cmpsd) && register {
         return false;
     }
     matches!(
@@ -67,10 +68,13 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
             format!("uint64_t v=lx_load(c,r6,{bytes});lx_store(c,r7,{bytes},v);")
         }
         Mnemonic::Lodsb | Mnemonic::Lodsw | Mnemonic::Lodsd | Mnemonic::Lodsq => {
-            format!(
-                "uint64_t v=lx_load(c,r6,{bytes});r0=(r0&~lx_mask({}))|v;",
-                bytes * 8
-            )
+            // `lodsd` writes EAX, which clears the upper half of RAX.
+            let kept = if bytes < 4 {
+                format!("r0&~lx_mask({})", bytes * 8)
+            } else {
+                "0".to_owned()
+            };
+            format!("uint64_t v=lx_load(c,r6,{bytes});r0=({kept})|v;")
         }
         Mnemonic::Stosb | Mnemonic::Stosw | Mnemonic::Stosd | Mnemonic::Stosq => {
             format!("lx_store(c,r7,{bytes},r0);")

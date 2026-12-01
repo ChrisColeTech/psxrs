@@ -1,0 +1,1859 @@
+form	total	neptunia-code	neptunia-demand	burst-code	burst-demand	gta6-code	gta6-demand	immediates
+Mov_r64_rm64 m	3377350	228077	3	94006	3	3052637	2624	
+Mov_rm64_r64	2175510	205749	1	86603	1	1881320	1836	
+Lea_r64_m m	1619756	170813	1	59908	2	1388040	992	
+Call_rel32_64	1521985	186410	37	66197	74	1269016	251	
+Mov_rm64_r64 m	1303017	86315	0	29443	0	1186567	692	
+Mov_r32_rm32 m	1186213	34497	3	26639	14	1124773	287	
+Je_rel8_64	1180452	73490	3525	29794	856	1072638	149	
+Test_rm64_r64	1105052	46277	3	18445	3	1040239	85	
+Pop_r64	1044876	100599	4173	53556	7559	878852	137	
+Push_r64	1016081	101574	4974	53506	1954	853945	128	
+Mov_rm32_r32	869454	40306	9	31471	37	796214	1417	
+Jne_rel8_64	825800	51961	1826	19641	321	751975	76	
+Je_rel32_64	822471	26169	0	11435	0	784820	47	
+Xor_rm32_r32	812814	67812	2	38207	34	704080	2679	
+Mov_r32_imm32	804970	68429	337	42517	461	693157	69	
+Jmp_rel32_64	731469	25674	63	15606	59	689494	573	
+Jne_rel32_64	523691	11616	0	7119	0	504896	60	
+Mov_rm32_r32 m	513413	26313	11	19653	18	467320	98	
+Jmp_rel8_64	444728	33346	2	18032	5	393282	61	
+Add_rm64_imm8	420497	33905	1	17066	1	369320	204	
+Retnq	357504	34808	5	20789	8	301864	30	
+VEX_Vmovss_xmm_m32 m	352823	17387	0	11720	0	323543	173	
+VEX_Vmovups_xmmm128_xmm m	321425	28383	0	12444	0	280569	29	
+Cmp_rm64_r64	320617	28934	0	4727	1	286836	119	
+Mov_rm32_imm32 m	307678	18190	0	20895	0	268583	10	
+VEX_Vxorps_xmm_xmm_xmmm128	296391	20544	0	5500	0	270278	69	
+VEX_Vmovups_ymmm256_ymm m	293892	27393	0	10101	0	256391	7	
+VEX_Vmulps_xmm_xmm_xmmm128	280699	1772	0	14499	0	264238	190	
+Test_rm32_r32	277477	15746	6	12295	12	249394	24	
+VEX_Vbroadcastss_xmm_m32 m	264862	230	0	338	0	264185	109	
+Cmp_rm32_imm8	249969	23033	18	14206	0	212697	15	
+Movzx_r32_rm16 m	221774	4605	0	4284	0	212632	253	
+VEX_Vmovups_xmm_xmmm128 m	214490	13139	0	10911	0	190379	61	
+Test_rm8_r8	213864	18334	3	8126	13	187370	18	
+Add_rm64_r64	211987	9570	0	4741	0	196033	1643	
+Cmp_rm32_r32	208549	5322	0	4362	6	198840	19	
+Mov_rm8_imm8 m	204560	13000	1	6894	1	184644	20	1,0,128,255,2,5,4,3,14,6,10,8,9,13,7,16
+Mov_rm64_imm32 m	193688	20726	0	6184	0	166758	20	
+Shl_rm64_imm8	191786	5965	0	2974	0	182814	33	4,5,3,32,2,6,7,48,8,16,9,40,56,10,12,36
+Cmp_rm8_imm8 m	187590	8477	165	4147	20	174769	12	0,1,3,2,4,6,255,12,5,13,8,7,17,9,11,10
+Call_rm64 m	173124	20651	19	16166	2	136280	6	
+VEX_Vmovups_ymm_ymmm256 m	168986	11291	0	2641	0	155053	1	
+Shl_rm32_imm8	157180	3234	0	3214	0	150650	82	4,5,3,10,6,7,8,2,16,17,15,24,18,12,21,20
+Shr_rm32_imm8	155615	2009	0	1997	0	151564	45	4,16,22,7,6,5,3,2,8,13,24,11,31,12,23,29
+VEX_Vshufps_xmm_xmm_xmmm128_imm8	154608	255	0	535	0	153631	187	85,170,201,210,255,24,229,177,216,27,72,8,146,132,161,1
+Mov_rm8_r8 m	153567	3615	46	2925	15	146954	12	
+Lea_r32_m m	152655	8380	6	7655	10	136561	43	
+Mov_r8_rm8 m	144827	3819	8	2491	15	138468	26	
+And_rm32_imm32	143617	1644	5	1448	21	140404	95	
+Mov_r64_imm64	138238	8780	0	1659	0	127657	142	
+VEX_Vmovss_m32_xmm m	134473	11942	0	7125	0	115370	36	
+VEX_Vmovaps_xmm_xmmm128 m	134185	3324	0	2146	0	128713	2	
+VEX_Vmovaps_xmmm128_xmm m	130886	4492	0	3363	0	123025	6	
+Cmp_rm64_imm8 m	125715	5843	2	3425	2	116435	8	
+Sete_rm8	125353	1781	0	1201	0	122362	9	
+VEX_Vhaddps_xmm_xmm_xmmm128	124657	228	0	1409	0	122940	80	
+Cmp_rm32_imm8 m	120554	7168	30	5794	13	107531	18	
+Movzx_r32_rm8 m	120305	6272	0	4379	0	109617	37	
+Test_rm8_imm8 m	112056	9035	0	1399	2	101597	23	1,2,4,32,16,8,64,128,6,12,3,24,48,7,10,96
+Cmp_r64_rm64 m	111789	13443	0	4990	0	93326	30	
+VEX_Vblendps_xmm_xmm_xmmm128_imm8	108977	465	0	1063	0	107379	70	8,3,2,1,4,10,9,12,6,13,11,14,7,5
+Cmp_rm32_imm32	106605	2202	0	2499	11	101880	13	
+Mov_rm16_r16 m	105566	2193	0	2524	0	100839	10	
+Inc_rm64	102911	8101	0	3967	0	90814	29	
+And_rm32_imm8	98410	3864	22	2870	19	91603	32	
+VEX_Vucomiss_xmm_xmmm32	93804	3377	0	2079	0	88329	19	
+And_rm32_r32	88370	436	2	376	10	86904	642	
+Imul_r64_rm64_imm32	87868	1571	0	1746	0	84551	0	
+Mov_r8_imm8	86683	2680	178	2160	207	81455	3	1,255,2,3,4,5,62,6,8,16,50,56,48,7,227,11
+VEX_Vcmpps_xmm_xmm_xmmm128_imm8	86604	40	0	1088	0	85442	34	1,2,0,5,17,6,4,3,12,7,8
+Shr_rm64_imm8	86222	3748	0	2736	0	79640	98	32,4,33,3,2,9,63,37,16,47,36,8,48,5,24,35
+Movzx_r32_rm16	86014	1950	0	2199	0	81782	83	
+Or_rm8_r8	83059	345	0	315	2	82373	24	
+Or_rm32_r32	81529	2795	0	3028	1	75695	10	
+Add_rm32_r32	81011	3354	1	3142	29	72855	1630	
+Inc_rm32	80880	2730	7	2650	3	75486	4	
+Dec_rm32	78858	1965	5	1332	8	75539	9	
+Jb_rel8_64	78803	15418	2359	3400	987	56598	41	
+VEX_Vblendvps_xmm_xmm_xmmm128_xmm	75608	340	0	2339	0	72909	20	
+Sub_rm64_imm8	75060	7870	0	3996	0	63157	37	
+VEX_Vfmadd213ps_xmm_xmm_xmmm128	74216	0	0	0	0	74185	31	
+Ud2	72527	10455	0	514	0	61558	0	
+Setne_rm8	72235	3806	0	1409	0	67005	15	
+Cmp_rm32_r32 m	71434	2083	190	1520	389	67217	35	
+Jae_rel8_64	68386	2703	3087	2195	5062	55332	7	
+VEX_Vfmadd231ps_xmm_xmm_xmmm128	68062	0	0	0	0	68047	15	
+Cmp_r32_rm32 m	67747	1543	5	1250	4	64910	35	
+VEX_Vaddps_xmm_xmm_xmmm128	66818	1301	0	6451	0	59029	37	
+VEX_Vandps_xmm_xmm_xmmm128	66053	315	0	1408	0	64305	25	
+Add_rm64_imm32	66047	5745	0	3185	0	57099	18	
+Cmp_rm64_imm8	62705	5877	0	2700	0	54090	38	
+VEX_Vmulss_xmm_xmm_xmmm32	62031	7183	0	3177	0	51610	61	
+Test_rm8_imm8	61594	2104	0	1353	0	58119	18	1,2,7,4,32,8,16,64,3,6,15,28,48,12,24,10
+Movsxd_r64_rm32 m	59910	3986	9	4033	6	51862	14	
+Ja_rel8_64	59418	4293	374	3143	128	51473	7	
+Or_rm64_r64	58404	2510	0	858	0	55031	5	
+Sub_rm64_r64	58273	13228	0	2472	0	42434	139	
+Or_rm8_imm8 m	57666	500	1	665	2	56495	3	16,32,1,2,8,4,128,64,31,7,3,12,6,5,48,96
+Mov_rm16_imm16 m	55632	2823	0	1670	0	51139	0	
+VEX_Bextr_r32_rm32_r32	55432	902	0	590	0	53939	1	
+VEX_Vbroadcastss_xmm_xmm	54382	0	0	0	0	54358	24	
+Cmp_rm8_imm8	53837	1917	3	761	1	51134	21	1,2,30,3,255,4,46,7,5,26,6,254,45,253,12,8
+Ja_rel32_64	53125	2563	0	1590	0	48966	6	
+Cmp_rm64_r64 m	52784	2242	447	1068	0	49027	0	
+VEX_Vmovdqu_xmm_xmmm128 m	52718	823	0	1464	0	50387	44	
+VEX_Vsubps_xmm_xmm_xmmm128	51482	602	0	2831	0	48027	22	
+VEX_Vmovaps_xmm_xmmm128	50376	1474	0	1727	0	47172	3	
+Movzx_r32_rm8	49461	2705	0	2252	0	44288	216	
+Imul_r32_rm32 m	49127	577	0	289	0	48245	16	
+Add_r64_rm64 m	48723	2003	0	1880	7	44595	238	
+VEX_Vmulss_xmm_xmm_xmmm32 m	48303	4743	0	2746	0	40801	13	
+VEX_Vmovsd_xmm_m64 m	48218	3184	0	1084	0	43860	90	
+Jae_rel32_64	47844	2758	0	785	0	44290	11	
+Jbe_rel8_64	47261	4360	1066	1980	152	39701	2	
+Cmp_r8_rm8 m	46946	178	300	146	129	46193	0	
+And_EAX_imm32	45437	550	306	559	331	43686	5	
+Cmp_rm16_imm8 m	44608	769	0	479	0	43360	0	
+Jb_rel32_64	44507	1921	0	1087	0	41492	7	
+Cmp_rm64_imm32	44421	1498	1	718	0	42183	21	
+And_rm64_imm8	44371	3784	0	849	0	39729	9	
+Cmp_EAX_imm32	43133	1138	42	1215	33	40703	2	
+Test_AL_imm8	41491	1330	16	829	23	39289	4	1,7,2,4,32,8,16,6,64,127,3,15,28,12,10,24
+VEX_Vpxor_xmm_xmm_xmmm128	41194	626	0	1276	0	39082	210	
+And_rm8_imm8	40656	365	22	472	19	39774	4	127,1,7,3,254,15,2,248,252,253,4,128,8,16,32,251
+VEX_Vsubss_xmm_xmm_xmmm32	39777	3138	0	1392	0	35225	22	
+VEX_Vucomiss_xmm_xmmm32 m	39399	1451	0	2033	0	35905	10	
+Sub_rm32_r32	38800	2877	0	2534	1	33384	4	
+Add_rm8_r8 m	37636	3	23716	6	13503	408	0	
+Movsxd_r64_rm32	37396	3496	0	4694	0	29180	26	
+Jbe_rel32_64	37312	1642	0	765	0	34897	8	
+VEX_Vcmpss_xmm_xmm_xmmm32_imm8	37234	372	0	317	0	36542	3	2,1,0,6,5,4,3,12,7
+Pushq_imm8	36088	161	90	520	152	35163	2	
+VEX_Vmovdqu_xmmm128_xmm m	35718	841	0	1418	0	33395	64	
+VEX_Vcvtdq2ps_xmm_xmmm128	35402	50	0	25	0	35327	0	
+Call_rm64	35359	624	18	885	8	33816	8	
+Jo_rel8_64	34160	0	2147	0	7426	24587	0	
+VEX_Vfmsub213ps_xmm_xmm_xmmm128	33537	0	0	0	0	33504	33	
+Cmpxchg_rm64_r64 m lock	32861	88	0	24	0	32749	0	
+And_rm64_r64	32260	458	0	529	0	30860	413	
+Dec_rm64	31735	1788	0	977	0	28938	32	
+VEX_Vaddss_xmm_xmm_xmmm32	31607	7121	0	2029	0	22447	10	
+VEX_Vpmovmskb_r32_xmm	31545	0	0	0	0	31545	0	
+Cmp_rm32_imm32 m	31242	237	0	261	9	30723	12	
+Jle_rel8_64	31122	3386	2	3225	23	24486	0	
+VEX_Vfmadd132ps_xmm_xmm_xmmm128	29936	0	0	0	0	29907	29	
+Imul_r32_rm32	29872	1250	0	649	0	27970	3	
+VEX_Vpcmpeqd_xmm_xmm_xmmm128	28680	151	0	1846	0	26681	2	
+Jg_rel8_64	28589	1158	18	1249	9	26120	35	
+VEX_Vpsrad_xmm_xmm_imm8	28471	70	0	66	0	28335	0	16,31,1,12,5,24,2,20,23,6,4,3,7,9,8
+And_rm8_r8	27651	431	5	414	1	26779	21	
+VEX_Vrsqrtps_xmm_xmmm128	27131	3	0	547	0	26550	31	
+Sub_rm64_imm32	26583	3235	0	1616	0	21723	9	
+VEX_Vinsertps_xmm_xmm_xmmm32_imm8	26560	1317	0	1745	0	23422	76	48,16,32,28,52,29,76,113,114,43,176,40,112,107,78,80
+VEX_Andn_r32_r32_rm32 m	26254	36	0	27	0	26191	0	
+Cmove_r64_rm64	26173	1439	0	608	0	24122	4	
+Sub_r64_rm64 m	25899	1282	0	199	0	24371	47	
+Test_rm16_r16	25590	657	0	761	0	24166	6	
+Js_rel32_64	25470	1403	0	1090	1	22965	11	
+VEX_Vaddss_xmm_xmm_xmmm32 m	25366	2606	0	2029	0	20721	10	
+Imul_r64_rm64	25331	5306	0	529	0	19492	4	
+Int_imm8	24958	164	10	164	3	24613	4	65,68,69,204,36,118,148
+Js_rel8_64	24288	2658	314	2372	192	18750	2	
+Add_rm32_imm8	24280	1608	0	1735	0	20916	21	
+Bt_rm32_imm8	24157	1	0	2	0	24151	3	9,19,11,28,10,8,14,12,25,13,16,17,21,24,18,30
+Jle_rel32_64	24012	1870	0	1717	0	20425	0	
+And_r32_rm32 m	23800	961	10	522	36	22271	0	
+VEX_Vmulps_xmm_xmm_xmmm128 m	23384	376	0	2568	0	20431	9	
+VEX_Vmovdqu_ymmm256_ymm m	23275	542	0	49	0	22628	56	
+VEX_Vpackssdw_xmm_xmm_xmmm128	23120	78	0	8	0	23034	0	
+Cmp_rm16_imm8	23032	712	0	16	0	22304	0	
+VEX_Vfmadd132ps_xmm_xmm_xmmm128 m	22829	0	0	0	0	22828	1	
+Shr_rm64_1	22111	2277	0	409	0	19389	36	1
+Cmp_RAX_imm32	21928	4832	0	172	0	16915	9	
+Cmpxchg_rm32_r32 m lock	21504	91	0	24	0	21389	0	
+Imul_r32_rm32_imm32	21504	351	1	542	3	20606	1	
+Cmp_AL_imm8	21487	523	128	407	17	20412	0	2,1,3,127,4,7,255,5,6,10,253,8,12,254,11,45
+VEX_Vpshufb_xmm_xmm_xmmm128 m	21418	7	0	8	0	21398	5	
+And_AL_imm8	21324	269	72	348	42	20591	2	3,1,127,254,2,7,253,248,4,32,15,8,252,128,16,64
+Cmovne_r64_rm64	21323	891	0	578	0	19846	8	
+Dec_rm32 m lock	20522	10	0	5	0	20507	0	
+VEX_Vminss_xmm_xmm_xmmm32	19977	276	0	145	0	19556	0	
+Div_rm64	19884	128	0	105	0	19651	0	
+VEX_Vmaxss_xmm_xmm_xmmm32	19658	274	0	158	0	19219	7	
+VEX_Vcvtsi2ss_xmm_xmm_rm32	19549	1354	0	1457	0	16738	0	
+Not_rm8	19531	67	0	50	0	19412	2	
+VEX_Vfnmadd213ps_xmm_xmm_xmmm128	19353	0	0	0	0	19339	14	
+Tzcnt_r32_rm32	19203	8	0	5	0	19190	0	
+Jl_rel8_64	19082	1414	8	2684	21	14955	0	
+VEX_Vunpcklps_xmm_xmm_xmmm128	19033	139	0	523	0	18367	4	
+VEX_Vmovd_xmm_rm32	18961	685	0	462	0	17813	1	
+Shr_rm32_1	18710	268	0	259	0	18181	2	1
+VEX_Vmovsd_m64_xmm m	18546	405	0	350	0	17785	6	
+Imul_r64_rm64_imm8	18314	543	0	377	0	17312	82	
+VEX_Vmovmskps_r32_xmm	18276	17	0	14	0	18243	2	
+VEX_Vdivss_xmm_xmm_xmmm32	18210	1970	0	809	0	15428	3	
+Cmovb_r32_rm32	17967	378	0	339	0	17247	3	
+Cmovb_r64_rm64	17827	1797	0	193	0	15807	30	
+Setae_rm8	17718	99	0	120	0	17457	42	
+And_rm32_imm8 m	17469	15	10	7	41	17396	0	
+Not_rm32	17377	347	0	163	0	16856	11	
+Cmove_r32_rm32	17336	918	0	604	0	15807	7	
+And_rm8_imm8 m	17280	134	0	282	1	16860	3	254,253,252,251,127,192,247,191,239,223,248,240,224,15,249,63
+Xor_rm64_r64	17218	1645	0	155	0	13894	1524	
+Cmovae_r64_rm64	17091	945	0	75	0	16033	38	
+VEX_Vpsignb_xmm_xmm_xmmm128	16959	0	0	0	0	16959	0	
+VEX_Vrcpps_xmm_xmmm128	16891	1	0	103	0	16780	7	
+Test_rm32_imm32	16549	435	0	64	0	16050	0	
+Not_rm64	16366	184	0	36	0	16107	39	
+VEX_Vshufpd_xmm_xmm_xmmm128_imm8	16273	0	0	25	0	16231	17	1,3
+Nop_rm16 m	16186	6199	1	3647	0	6339	0	
+VEX_Vmovlps_m64_xmm m	16144	207	0	57	0	15867	13	
+Cmovne_r32_rm32	15596	723	0	502	0	14368	3	
+And_rm64_imm32	15461	47	0	81	0	15321	12	
+VEX_Vmovq_xmm_rm64	15354	375	0	1174	0	13803	2	
+VEX_Vpextrb_r32m8_xmm_imm8	15293	82	0	110	0	15101	0	4,12,8,6,2,14,10,7,5,1,3,15,13,11,9,0
+Bt_rm32_r32	15155	444	0	560	0	14151	0	
+Inc_rm32 m lock	15109	13	0	7	0	15089	0	
+VEX_Vfnmadd231ps_xmm_xmm_xmmm128	15044	0	0	0	0	15032	12	
+Setb_rm8	14978	531	0	136	0	14288	23	
+Jmp_rm64	14971	1343	8	1443	12	12164	1	
+Cmp_rm16_r16	14948	179	0	121	0	14648	0	
+Sar_rm64_imm8	14883	4658	0	611	0	9606	8	3,2,4,63,5,32,6,37,7,29,38,34,33,8,35,40
+Cmp_rm8_r8	14661	144	0	104	3	14410	0	
+Jge_rel8_64	14571	1054	7	634	13	12863	0	
+VEX_Blsr_r32_rm32	14429	2	0	0	0	14427	0	
+VEX_Vpand_xmm_xmm_xmmm128	14307	405	0	1862	0	12040	0	
+Cmp_r16_rm16 m	14020	185	0	123	0	13712	0	
+VEX_Vfmadd231ps_xmm_xmm_xmmm128 m	14011	0	0	0	0	14011	0	
+Mov_rm64_imm32	13833	3457	0	593	0	9544	239	
+Cmovae_r32_rm32	13568	227	0	113	0	13228	0	
+VEX_Vpcmpeqb_xmm_xmm_xmmm128	13527	39	0	16	0	13472	0	
+VEX_Vmovshdup_xmm_xmmm128	13493	1288	0	789	0	11408	8	
+Movsx_r32_rm16 m	13358	761	0	1352	0	11232	13	
+VEX_Vmovd_rm32_xmm	13195	343	0	200	0	12651	1	
+VEX_Vcvttps2dq_xmm_xmmm128	13187	33	0	362	0	12792	0	
+VEX_Vtestps_xmm_xmmm128	13094	0	0	0	0	13090	4	
+VEX_Vblendps_xmm_xmm_xmmm128_imm8 m	12993	267	0	199	0	12526	1	8,7,14,4,11,12,3,13,1,2,5,6,10,9
+Inc_rm32 m	12894	1018	43	753	11	11063	6	
+Or_rm32_imm32	12638	521	0	328	0	11787	2	
+Div_rm32	12501	235	0	173	0	12093	0	
+Sar_rm32_imm8	12398	687	0	1095	0	10615	1	31,24,25,5,29,21,2,8,3,16,4,27,6,11,28,10
+And_rm64_imm8 m	12390	0	0	0	0	12390	0	
+VEX_Vfmadd213ss_xmm_xmm_xmmm32 m	12334	0	0	0	0	12322	12	
+Jg_rel32_64	12159	417	0	386	0	11356	0	
+Test_EAX_imm32	12079	277	37	31	30	11704	0	
+VEX_Vmovdqa_xmm_xmmm128 m	12025	252	0	216	0	11472	85	
+Mov_r16_imm16	11964	223	0	382	0	11359	0	
+VEX_Vunpckhps_xmm_xmm_xmmm128	11812	119	0	265	0	11428	0	
+Cmpxchg_rm8_r8 m lock	11764	11	0	11	0	11742	0	
+VEX_Vextracti128_xmmm128_ymm_imm8	11229	0	0	0	0	11229	0	1
+VEX_Vpbroadcastb_xmm_xmmm8	11203	0	0	0	0	11202	1	
+VEX_Vsubps_xmm_xmm_xmmm128 m	11177	31	0	245	0	10899	2	
+Xor_rm8_r8 m	11168	6	1594	3	9493	72	0	
+Dec_rm32 m	11131	391	17	436	3	10276	8	
+VEX_Vpxor_ymm_ymm_ymmm256	11059	0	0	0	0	10857	202	
+VEX_Vandnps_xmm_xmm_xmmm128	10866	156	0	229	0	10481	0	
+Nop_rm32 m	10825	3871	0	2437	1	4516	0	
+Add_r32_rm32 m	10816	1025	37	764	316	8329	345	
+VEX_Vsubss_xmm_xmm_xmmm32 m	10699	672	0	246	0	9778	3	
+VEX_Vfmadd213ss_xmm_xmm_xmmm32	10640	0	0	0	0	10638	2	
+Jl_rel32_64	10348	692	0	1023	0	8633	0	
+And_RAX_imm32	10331	16	0	10	1	10304	0	
+VEX_Vorps_xmm_xmm_xmmm128	10118	64	0	1145	0	8909	0	
+Jge_rel32_64	10058	640	0	254	0	9162	2	
+VEX_Vaddps_xmm_xmm_xmmm128 m	10007	146	0	1865	0	7995	1	
+VEX_Vmaxps_xmm_xmm_xmmm128	9984	72	0	29	0	9882	1	
+VEX_Vpbroadcastd_xmm_xmmm32 m	9821	0	0	0	0	9819	2	
+Or_rm32_imm8	9689	721	0	753	0	8215	0	
+VEX_Vminps_xmm_xmm_xmmm128	9565	57	0	25	0	9482	1	
+Cmpxchg_rm16_r16 m lock	9521	8	0	8	0	9505	0	
+Cmp_rm16_r16 m	9472	293	0	71	0	9108	0	
+Or_rm32_r32 m	9362	74	7	164	23	9093	1	
+VEX_Shlx_r32_rm32_r32	9349	0	0	0	0	9349	0	
+Sub_r32_rm32 m	9311	585	28	315	34	8342	7	
+VEX_Vpshufb_xmm_xmm_xmmm128	9084	250	0	115	0	8643	76	
+Add_RAX_imm32	8962	398	0	148	0	8416	0	
+VEX_Vmovd_xmm_rm32 m	8815	208	0	142	0	8462	3	
+VEX_Vmovdqa_xmmm128_xmm m	8771	148	0	177	0	8446	0	
+Or_rm64_r64 m	8552	41	0	6	0	8504	1	
+VEX_Vroundps_xmm_xmmm128_imm8	8426	4	0	344	0	8078	0	3,0,9,1,10,11,2
+VEX_Vcvtsi2ss_xmm_xmm_rm64	8255	953	0	477	0	6822	3	
+VEX_Vfnmadd132ps_xmm_xmm_xmmm128	8237	0	0	0	0	8230	7	
+VEX_Vcvttss2si_r32_xmmm32	8191	546	0	394	0	7251	0	
+Dec_rm8	8176	32	0	37	0	8106	1	
+VEX_Vxorps_xmm_xmm_xmmm128 m	7987	473	0	360	0	7154	0	
+Or_AL_imm8	7765	87	14	85	40	7539	0	128,1,2,4,5,8,3,32,16,192,224,64,6,9,48,0
+VEX_Vpsubd_xmm_xmm_xmmm128	7599	115	0	22	0	7462	0	
+VEX_Vmovaps_xmmm128_xmm	7596	82	0	115	0	7399	0	
+VEX_Vinsertps_xmm_xmm_xmmm32_imm8 m	7563	757	0	669	0	6134	3	16,32,48,28,43,40,29,52,12,42,55,20,53,6,21,35
+Jno_rel8_64	7495	1	110	0	23	7361	0	
+VEX_Vpackssdw_ymm_ymm_ymmm256	7492	0	0	0	0	7492	0	
+VEX_Vpermilps_xmm_xmmm128_imm8	7484	673	0	6803	0	8	0	0,170,85,255,201,57,231,147,225,210,54,78,229,36,73,177
+Seta_rm8	7387	494	0	334	0	6554	5	
+VEX_Vmovq_xmm_xmmm64 m	7270	174	0	294	0	6796	6	
+Shr_rm8_imm8	7263	187	0	188	0	6888	0	4,2,5,3,6,7,9,17,78,79,116,130,135,136,138,149
+Cmp_rm64_imm32 m	7242	5780	0	16	0	1446	0	
+Nopd	7107	1609	10	4700	35	753	0	
+VEX_Vpor_ymm_ymm_ymmm256	7090	0	0	0	0	6984	106	
+VEX_Shlx_r64_rm64_r64	7070	0	0	0	0	7064	6	
+Jno_rel32_64	7044	0	0	0	0	7044	0	
+Xchg_rm32_r32 m	6738	71	4	5	12	6646	0	
+Neg_rm32	6653	523	0	580	0	5546	4	
+Mov_r16_rm16 m	6644	16	0	354	0	6274	0	
+VEX_Vmovdqu_ymm_ymmm256 m	6518	133	0	105	0	6270	10	
+Cmp_rm8_r8 m	6498	135	141	37	232	5953	0	
+Setbe_rm8	6374	75	0	125	0	6157	17	
+Xor_rm8_imm8	6325	207	0	108	0	6010	0	1,15,3,2,7,5,16,128,4,6,8,10,224,31,88,13
+Adc_rm32_imm8	6321	37	0	36	0	6248	0	
+Jns_rel8_64	6231	698	538	530	299	4166	0	
+VEX_Vcmpps_xmm_xmm_xmmm128_imm8 m	6213	7	0	15	0	6191	0	0,2,4,1,5,6,7
+VEX_Vpshufd_xmm_xmmm128_imm8	6192	317	0	768	0	5059	48	216,170,85,78,238,0,233,232,68,80,225,36,255,147,245,201
+VEX_Vfmadd213ps_xmm_xmm_xmmm128 m	6060	0	0	0	0	6059	1	
+Movsx_r64_rm16 m	6055	202	0	555	0	5298	0	
+Jmp_rm64 m	5977	1851	24	1190	5	2904	3	
+VEX_Vpbroadcastd_xmm_xmmm32	5976	0	0	0	0	5976	0	
+VEX_Vpbroadcastq_xmm_xmmm64 m	5942	0	0	0	0	5942	0	
+Or_rm8_imm8	5859	104	0	56	17	5682	0	128,2,4,1,3,32,8,16,48,224,5,64,192,12,88,6
+VEX_Vrsqrtss_xmm_xmm_xmmm32	5767	0	0	36	0	5723	8	
+VEX_Vpcmpgtq_ymm_ymm_ymmm256	5708	0	0	0	0	5707	1	
+VEX_Vpbroadcastq_ymm_xmmm64	5696	0	0	0	0	5694	2	
+VEX_Vfmadd132ss_xmm_xmm_xmmm32	5675	0	0	0	0	5673	2	
+Add_rm64_imm8 m	5642	891	2	317	1	4371	60	
+VEX_Vpmovsxbq_ymm_xmmm32 m	5394	0	0	0	0	5393	1	
+Cmovge_r32_rm32	5365	185	0	126	0	5054	0	
+Sbb_rm32_r32	5356	207	3	161	0	4985	0	
+Bts_rm64_imm8	5294	0	0	0	0	5294	0	32,33,34,63,31,56,49,48,37,35,38,41,36,58,62,44
+Movsx_r32_rm8 m	5230	427	0	464	0	4326	13	
+Pause	5141	2	0	0	0	5139	0	
+Outsb_DX_m8	5133	0	4329	0	804	0	0	
+Add_rm32_imm32	5110	570	0	764	0	3776	0	
+Movsx_r32_rm8	5008	883	0	186	0	3939	0	
+Movups_xmmm128_xmm m	4950	0	0	0	0	4950	0	
+Jnp_rel8_64	4835	400	25	112	9	4289	0	
+Or_EAX_imm32	4729	153	17	204	24	4331	0	
+VEX_Vpunpcklqdq_xmm_xmm_xmmm128	4641	153	0	341	0	4147	0	
+VEX_Vcmpss_xmm_xmm_xmmm32_imm8 m	4635	50	0	38	0	4545	2	1,2,0,4,6,5,3
+Inc_rm8	4602	102	0	41	0	4459	0	
+VEX_Andn_r32_r32_rm32	4597	295	0	239	0	4063	0	
+VEX_Vpbroadcastb_xmm_xmmm8 m	4571	0	0	0	0	4571	0	
+Xor_rm32_r32 m	4522	1	952	10	3548	10	1	
+VEX_Vpaddw_xmm_xmm_xmmm128	4505	135	0	6	0	4364	0	
+Or_rm64_imm32	4468	8	0	3	0	4457	0	
+Neg_rm64	4459	562	0	207	0	3665	25	
+Jp_rel32_64	4375	146	0	24	0	4205	0	
+VEX_Vfnmsub213ps_xmm_xmm_xmmm128	4360	0	0	0	0	4358	2	
+VEX_Vpcmpgtq_xmm_xmm_xmmm128	4359	21	0	46	0	4292	0	
+Cmovl_r32_rm32	4353	287	0	284	0	3779	3	
+Jns_rel32_64	4282	243	0	223	0	3815	1	
+VEX_Vandps_xmm_xmm_xmmm128 m	4210	210	0	309	0	3691	0	
+Imul_r32_rm32_imm32 m	4099	13	2683	15	805	583	0	
+VEX_Vmovd_rm32_xmm m	4095	134	0	77	0	3884	0	
+Jnp_rel32_64	4082	189	0	77	0	3816	0	
+VEX_Vxorpd_xmm_xmm_xmmm128	4074	227	0	215	0	3632	0	
+VEX_Vpcmpeqd_ymm_ymm_ymmm256	4058	0	0	0	0	4057	1	
+Setl_rm8	4018	112	0	120	0	3785	1	
+Add_AL_imm8	4000	51	52	42	98	3757	0	247,251,244,253,254,249,208,252,0,48,8,32,16,24,40,56
+Xadd_rm32_r32 m lock	3971	21	0	17	0	3933	0	
+VEX_Vfmadd231ss_xmm_xmm_xmmm32	3939	0	0	0	0	3914	25	
+VEX_Vfmsub132ps_xmm_xmm_xmmm128	3882	0	0	0	0	3882	0	
+VEX_Vfmsub231ps_xmm_xmm_xmmm128	3874	0	0	0	0	3866	8	
+Cmova_r32_rm32	3826	268	0	213	0	3344	1	
+VEX_Vpor_xmm_xmm_xmmm128	3817	168	0	142	0	3395	112	
+VEX_Mulx_r64_r64_rm64	3784	0	0	0	0	3784	0	
+VEX_Vmovlhps_xmm_xmm_xmm	3780	789	0	0	0	2929	62	
+Cdqe	3738	668	0	818	0	2249	3	
+Adc_rm64_imm8	3733	10	0	7	0	3127	589	
+VEX_Vfmadd132ss_xmm_xmm_xmmm32 m	3705	0	0	0	0	3702	3	
+VEX_Vmaxss_xmm_xmm_xmmm32 m	3669	164	0	124	0	3378	3	
+And_r64_rm64 m	3655	373	0	22	0	3260	0	
+VEX_Vmovq_xmmm64_xmm m	3649	137	0	319	0	3188	5	
+VEX_Vpextrd_rm32_xmm_imm8	3636	103	0	61	0	3472	0	1,2,3,0
+Outsd_DX_m32	3582	0	2846	0	732	4	0	
+Xor_AL_imm8	3581	80	187	127	392	2795	0	1,0,48,67,3,5,36,95,83,31,15,69,2,4,77,100
+Cmp_rm16_imm16	3534	2	0	1	0	3531	0	
+Jp_rel8_64	3533	338	119	100	69	2907	0	
+VEX_Vptest_xmm_xmmm128	3463	50	0	8	0	3405	0	
+Or_r8_rm8 m	3430	70	91	55	106	3108	0	
+VEX_Bextr_r32_rm32_r32 m	3424	279	0	167	0	2978	0	
+And_rm8_r8 m	3410	34	2012	39	1155	170	0	
+Add_rm8_r8	3408	56	255	23	473	2601	0	
+VEX_Vcvttss2si_r64_xmmm32	3407	263	0	159	0	2985	0	
+VEX_Vpbroadcastq_ymm_xmmm64 m	3402	0	0	0	0	3401	1	
+Or_rm64_imm8	3390	741	0	114	0	2534	1	
+VEX_Vbroadcastss_ymm_m32 m	3293	41	0	0	0	3252	0	
+Shr_rm8_1	3261	335	0	45	0	2877	4	1
+Cmovbe_r32_rm32	3187	142	0	128	0	2917	0	
+VEX_Vminss_xmm_xmm_xmmm32 m	3107	165	0	111	0	2826	5	
+Xor_r32_rm32 m	3060	99	384	101	892	1584	0	
+And_r8_rm8 m	3030	77	25	40	9	2879	0	
+Xor_rm32_imm8	2982	133	0	131	0	2718	0	
+Dec_rm16 m lock	2980	0	0	0	0	2980	0	
+Bt_rm64_imm8	2960	11	0	11	0	2938	0	34,44,33,38,35,32,41,36,46,39,55,37,42,40,43,50
+VEX_Vpinsrw_xmm_xmm_r32m16_imm8 m	2872	0	0	66	0	2806	0	0,2,1,3,4,6,7,5
+Or_r64_rm64 m	2871	64	0	59	0	2748	0	
+VEX_Vfnmsub231ps_xmm_xmm_xmmm128	2869	0	0	0	0	2866	3	
+VEX_Vdivss_xmm_xmm_xmmm32 m	2867	525	0	237	0	2104	1	
+VEX_Vpacksswb_xmm_xmm_xmmm128	2809	13	0	72	0	2724	0	
+Bt_rm64_r64	2789	102	0	145	0	2542	0	
+Movdqu_xmm_xmmm128 m	2751	0	0	0	0	2743	8	
+VEX_Vpcmpeqq_ymm_ymm_ymmm256	2749	0	0	0	0	2749	0	
+VEX_Vpand_ymm_ymm_ymmm256	2745	0	0	0	0	2745	0	
+Fld_m80fp m	2743	875	0	895	0	973	0	
+Xchg_rm8_r8 m	2738	13	2	12	17	2694	0	
+VEX_Vextractps_rm32_xmm_imm8 m	2698	205	0	387	0	2094	12	2,1,3,0
+VEX_Vroundss_xmm_xmm_xmmm32_imm8	2683	52	0	14	0	2614	3	9,11,10,4
+VEX_Vmulsd_xmm_xmm_xmmm64	2670	938	0	853	0	879	0	
+VEX_Vblendvps_xmm_xmm_xmmm128_xmm m	2661	19	0	31	0	2609	2	
+Xor_r8_rm8 m	2661	13	440	4	1255	949	0	
+VEX_Vfmadd231ss_xmm_xmm_xmmm32 m	2659	0	0	0	0	2659	0	
+VEX_Vpaddd_xmm_xmm_xmmm128	2637	558	0	623	0	1360	96	
+Movsxd_r32_rm32 m	2627	0	1962	0	661	4	0	
+VEX_Vpxor_xmm_xmm_xmmm128 m	2627	35	0	27	0	2560	5	
+VEX_Vpermq_ymm_ymmm256_imm8	2626	0	0	0	0	2618	8	85,216,208,80,232,78,147,170,212,57,84,144,246,96,136,221
+Por_xmm_xmmm128	2617	0	0	0	0	2617	0	
+Add_rm8_imm8	2591	137	0	152	0	2302	0	251,247,244,254,253,48,252,249,2,4,3,208,159,224,5,7
+Pand_xmm_xmmm128	2585	0	0	0	0	2585	0	
+Movups_xmm_xmmm128 m	2554	0	0	0	0	2554	0	
+Adc_rm64_r64	2549	3	0	4	0	1662	880	
+Movsx_r32_rm16	2529	200	0	305	0	2024	0	
+Or_r32_rm32 m	2520	153	8	158	10	2191	0	
+Cmovl_r64_rm64	2496	39	0	48	0	2407	2	
+VEX_Vmulsd_xmm_xmm_xmmm64 m	2465	537	0	475	0	1452	1	
+VEX_Vinserti128_ymm_ymm_xmmm128_imm8	2425	0	0	0	0	2421	4	1
+VEX_Vmovupd_ymmm256_ymm m	2422	178	0	104	0	2140	0	
+Inc_rm8 m	2420	11	0	18	0	2391	0	
+Setge_rm8	2413	38	0	19	0	2355	1	
+VEX_Vmovupd_xmmm128_xmm m	2394	84	0	123	0	2187	0	
+VEX_Vmovaps_ymm_ymmm256 m	2381	308	0	124	0	1949	0	
+VEX_Vinsertf128_ymm_ymm_xmmm128_imm8	2370	1000	0	416	0	954	0	1
+Add_rm64_r64 m	2361	323	0	235	5	1755	43	
+VEX_Vmovaps_ymmm256_ymm m	2355	311	0	203	0	1841	0	
+Movsx_r64_rm8 m	2346	91	0	121	0	2134	0	
+Nopw	2334	929	0	463	0	942	0	
+Pushq_imm32	2298	8	500	557	299	934	0	
+Insd_m32_DX	2297	0	2001	0	294	2	0	
+VEX_Vmovq_rm64_xmm	2287	209	0	358	0	1717	3	
+Insb_m8_DX	2283	0	1888	0	392	3	0	
+Clzeroq	2278	0	0	0	0	2278	0	
+VEX_Shrx_r32_rm32_r32	2275	0	0	0	0	2275	0	
+Test_rm64_r64 m	2256	55	0	18	0	2183	0	
+VEX_Vcvtps2ph_xmmm64_xmm_imm8	2246	0	0	0	0	2246	0	3,4
+VEX_Vpaddd_ymm_ymm_ymmm256	2230	0	0	0	0	2134	96	
+Push_rm64 m	2218	375	30	249	10	1554	0	
+VEX_Vmovapd_xmm_xmmm128 m	2208	93	0	120	0	1995	0	
+Sbb_r64_rm64 m	2206	2	0	2	0	2145	57	
+VEX_Vfnmsub132ps_xmm_xmm_xmmm128 m	2198	0	0	0	0	2198	0	
+Jo_rel32_64	2189	0	0	0	0	2189	0	
+VEX_Vmovupd_xmm_xmmm128 m	2185	80	0	198	0	1907	0	
+VEX_Vfmadd213ps_ymm_ymm_ymmm256 m	2141	0	0	0	0	2141	0	
+VEX_Vpcmpeqq_xmm_xmm_xmmm128	2126	16	0	69	0	2041	0	
+VEX_Vmovdqa_ymm_ymmm256 m	2083	18	0	5	0	2053	7	
+VEX_Vextractf128_xmmm128_ymm_imm8	2079	547	0	244	0	1288	0	1
+VEX_Vaddsd_xmm_xmm_xmmm64 m	2067	740	0	719	0	605	3	
+Movsx_r64_rm16	2062	94	0	111	0	1857	0	
+VEX_Vpermilps_xmm_xmmm128_imm8 m	2062	126	0	83	0	1853	0	36,255,170,85,225,0,201,216,78,4,245,80,210,231,27,57
+VEX_Vmovddup_xmm_xmmm64 m	2058	30	0	116	0	1911	1	
+VEX_Vpblendd_xmm_xmm_xmmm128_imm8	2049	0	0	0	0	2049	0	8,12,1,2,4,10,6,9,3,7,11,13
+VEX_Vpand_xmm_xmm_xmmm128 m	2047	82	0	328	0	1637	0	
+VEX_Vpmovzxwd_ymm_xmmm128	2023	0	0	0	0	2023	0	
+Sar_rm64_1	2021	211	0	115	0	1695	0	1
+VEX_Bextr_r64_rm64_r64	2018	89	0	54	0	1875	0	
+VEX_Vsqrtss_xmm_xmm_xmmm32	2011	464	0	33	0	1513	1	
+Or_rm32_imm32 m	1997	74	4	57	29	1833	0	
+Cmova_r64_rm64	1996	372	0	168	0	1447	9	
+Idiv_rm32	1994	159	0	100	2	1733	0	
+VEX_Vpslld_xmm_xmm_imm8	1987	116	0	263	0	1559	49	31,23,14,5,10,16,25,19,1,2,13,11,30,15,4,3
+Cdq	1968	213	31	110	24	1588	2	
+Dec_rm16 m	1967	12	0	28	0	1927	0	
+VEX_Vmovapd_xmmm128_xmm m	1962	47	0	89	0	1826	0	
+VEX_Vaddps_ymm_ymm_ymmm256 m	1956	123	0	29	0	1804	0	
+VEX_Vcvtph2ps_xmm_xmmm64	1955	0	0	0	0	1955	0	
+Add_rm32_r32 m	1954	194	49	157	478	1059	17	
+VEX_Andn_r64_r64_rm64	1954	19	0	29	0	1904	2	
+VEX_Vcvtsi2ss_xmm_xmm_rm32 m	1948	329	0	257	0	1361	1	
+Cmovns_r32_rm32	1934	195	0	124	0	1615	0	
+Ror_rm32_imm8	1930	4	0	3	0	3	1920	2,5,6,9,11,14,7
+VEX_Vpinsrd_xmm_xmm_rm32_imm8	1924	92	0	22	0	1810	0	1,2,3,0
+Imul_r64_rm64 m	1910	199	0	127	0	1583	1	
+Fstp_m80fp m	1909	601	0	604	0	704	0	
+Sete_rm8 m	1905	144	0	66	0	1695	0	
+VEX_Vpslld_ymm_ymm_imm8	1903	0	0	0	0	1855	48	31,25,14,16,3,23,2,8,15,18,20
+Sbb_rm32_imm8	1898	100	0	54	0	1744	0	
+Shl_rm8_imm8	1891	47	0	40	0	1804	0	2,4,3,5,6,7
+Fstp_sti	1883	613	0	638	0	632	0	
+And_rm64_r64 m	1876	34	0	0	0	1841	1	
+Cmovg_r32_rm32	1859	363	0	296	0	1199	1	
+Cmovs_r32_rm32	1852	72	0	63	0	1716	1	
+Inc_rm16 m	1834	45	0	108	0	1681	0	
+Shl_rm32_CL	1824	910	0	845	0	69	0	
+Dec_rm8 m	1815	0	0	2	1	1812	0	
+VEX_Vpsubw_xmm_xmm_xmmm128	1808	86	0	0	0	1722	0	
+Setg_rm8	1807	335	0	282	0	1188	2	
+Cmovs_r64_rm64	1743	14	0	13	0	1715	1	
+Mov_rm8_r8	1743	123	16	584	54	966	0	
+Imul_r32_rm32_imm8	1724	62	2	222	0	1438	0	
+Setne_rm8 m	1702	113	0	149	0	1440	0	
+VEX_Vucomisd_xmm_xmmm64	1698	206	0	186	0	1306	0	
+VEX_Vxorps_ymm_ymm_ymmm256	1689	14	0	1614	0	61	0	
+Cmovge_r64_rm64	1687	14	0	12	0	1660	1	
+Test_rm32_r32 m	1677	75	3	30	11	1558	0	
+VEX_Vpbroadcastd_ymm_xmmm32 m	1659	0	0	0	0	1659	0	
+Mul_rm64 m	1649	2	0	2	0	1107	538	
+And_rm16_imm16 m	1634	0	0	0	0	1634	0	
+VEX_Vpextrw_r32_xmm_imm8	1622	6	0	14	0	1601	1	0,1,2,3,6,4,7,5
+VEX_Vaddsd_xmm_xmm_xmmm64	1610	487	0	428	0	695	0	
+Or_rm8_r8 m lock	1606	0	0	0	0	1606	0	
+VEX_Vpsrld_xmm_xmm_imm8	1589	110	0	261	0	1098	120	23,16,9,7,6,1,10,5,18,31,3,2,8,11,20,24
+VEX_Vphaddd_xmm_xmm_xmmm128	1588	108	0	16	0	1464	0	
+Inc_rm64 m	1587	88	0	52	0	1447	0	
+Add_EAX_imm32	1576	166	15	274	69	1052	0	
+Sar_rm32_1	1574	222	1	168	0	1183	0	1
+VEX_Rorx_r32_rm32_imm8	1559	0	0	0	0	1559	0	16,2,27,4,31,24,1,18,17,19,25,21,28,11,7,22
+Div_rm32 m	1551	113	0	65	0	1371	2	
+VEX_Vorps_xmm_xmm_xmmm128 m	1544	38	0	281	0	1225	0	
+And_rm32_r32 m	1533	53	29	67	20	1363	1	
+VEX_Vsubsd_xmm_xmm_xmmm64	1518	366	0	371	0	781	0	
+Dec_rm64 m	1505	214	0	19	0	1272	0	
+VEX_Vpinsrd_xmm_xmm_rm32_imm8 m	1503	16	0	5	0	1482	0	1,2,3,0
+Fxch_st0_sti	1491	476	0	496	0	519	0	
+VEX_Vpaddq_ymm_ymm_ymmm256	1459	0	0	0	0	1419	40	
+VEX_Vpinsrb_xmm_xmm_r32m8_imm8 m	1449	84	0	139	0	1226	0	1,2,3,4,5,6,7,8,12,9,10,13,15,11,14,0
+Rol_rm32_CL	1431	26	0	58	0	1347	0	
+VEX_Vpacksswb_ymm_ymm_ymmm256	1413	0	0	0	0	1413	0	
+VEX_Vpermpd_ymm_ymmm256_imm8	1402	0	0	0	0	1402	0	96,255,230,165,36,80,216,78,136,212,196,208,68,170,100,27
+VEX_Vmulps_ymm_ymm_ymmm256	1395	239	0	68	0	1088	0	
+Sub_rm32_imm8	1382	23	0	13	0	1345	1	
+VEX_Vdivps_xmm_xmm_xmmm128	1380	242	0	12	0	1126	0	
+VEX_Vaddps_ymm_ymm_ymmm256	1376	194	0	39	0	1143	0	
+Adcx_r64_rm64	1374	0	0	0	0	1374	0	
+Add_rm32_imm32 m lock	1370	0	0	0	0	1370	0	
+Xor_rm8_r8	1345	42	0	19	7	1277	0	
+VEX_Vmovdqa_xmm_xmmm128	1332	141	0	184	0	1007	0	
+VEX_Vpaddq_ymm_ymm_ymmm256 m	1321	0	0	0	0	1297	24	
+Bt_rm32_imm8 m	1318	0	0	0	0	1318	0	30,25,10,8,6,18,19,11,9,17,28,13,24,12,23,14
+Setns_rm8	1318	34	0	77	0	1207	0	
+Or_rm8_r8 m	1281	172	72	105	67	865	0	
+Inc_rm16 m lock	1275	2	0	0	0	1273	0	
+VEX_Vcvttsd2si_r64_xmmm64	1273	14	0	39	0	1219	1	
+Jrcxz_rel8_64	1251	0	562	0	676	13	0	
+VEX_Vpextrw_r32m16_xmm_imm8 m	1250	0	0	0	0	1250	0	0,4,2,6,1,3,7
+Or_rm32_imm8 m	1244	28	31	16	27	1141	1	
+VEX_Vdivsd_xmm_xmm_xmmm64	1239	206	0	161	0	872	0	
+VEX_Vcvtsd2ss_xmm_xmm_xmmm64	1238	191	0	53	0	993	1	
+Adox_r64_rm64	1237	0	0	0	0	1237	0	
+VEX_Vtestpd_xmm_xmmm128	1230	0	0	0	0	1230	0	
+VEX_Vpcmpeqb_xmm_xmm_xmmm128 m	1211	4	0	0	0	1207	0	
+Cmovle_r32_rm32	1209	305	0	269	0	635	0	
+Setle_rm8	1177	60	0	86	0	1030	1	
+Adc_r64_rm64 m	1171	0	0	0	0	1114	57	
+VEX_Vmovdqa_ymmm256_ymm m	1158	11	0	5	0	1142	0	
+VEX_Vpbroadcastd_ymm_xmmm32	1154	0	0	0	0	1154	0	
+Fld_sti	1148	367	0	388	0	393	0	
+VEX_Vfnmadd213ss_xmm_xmm_xmmm32	1143	0	0	0	0	1140	3	
+VEX_Vpshufhw_ymm_ymmm256_imm8	1141	0	0	0	0	1141	0	132
+VEX_Vcvtss2sd_xmm_xmm_xmmm32	1114	177	0	185	0	752	0	
+VEX_Vblendvps_ymm_ymm_ymmm256_ymm	1110	15	0	5	0	1090	0	
+Or_rm64_r64 m lock	1107	0	0	0	0	1107	0	
+VEX_Mulx_r64_r64_rm64 m	1107	0	0	0	0	1107	0	
+Cmp_AX_imm16	1103	0	0	0	0	1103	0	
+And_rm16_imm8 m	1096	2	0	3	0	1091	0	
+Xor_rm64_imm8	1094	65	0	39	0	990	0	
+VEX_Vpermilpd_xmm_xmmm128_imm8 m	1074	22	0	14	0	1038	0	1,3
+VEX_Vmovshdup_xmm_xmmm128 m	1063	90	0	34	0	939	0	
+VEX_Vpinsrb_xmm_xmm_r32m8_imm8	1062	70	0	76	0	916	0	2,1,3,4,8,0,6,12,7,5,13,14,11,15,9,10
+VEX_Vpslldq_xmm_xmm_imm8	1053	126	0	725	0	202	0	8,3,1,12,4,7,14,15,2,6,10
+And_rm32_imm32 m	1028	26	2	37	96	866	1	
+VEX_Vmovddup_xmm_xmmm64	987	41	0	15	0	931	0	
+Imul_r64_rm64_imm32 m	986	291	307	60	13	315	0	
+VEX_Vmovq_xmm_xmmm64	984	44	0	103	0	837	0	
+Sbb_rm64_r64	982	36	0	52	0	865	29	
+VEX_Bzhi_r64_rm64_r64	982	0	0	0	0	981	1	
+VEX_Vpermilpd_xmm_xmmm128_imm8	982	183	0	797	0	2	0	1,3
+Sets_rm8	974	30	0	28	0	916	0	
+VEX_Vpmaskmovd_m256_ymm_ymm m	974	0	0	0	0	974	0	
+Pxor_xmm_xmmm128	955	0	0	0	0	955	0	
+VEX_Vblendps_ymm_ymm_ymmm256_imm8	946	83	0	1	0	862	0	128,204,192,136,12,32,36,15,240,64,3,48,16,8,146,73
+VEX_Vmovntps_m256_ymm m	930	0	0	0	0	930	0	
+VEX_Vpmovsxdq_xmm_xmmm64	928	52	0	8	0	868	0	
+Sub_rm8_r8	923	132	2	10	13	766	0	
+VEX_Vpshuflw_xmm_xmmm128_imm8	897	20	0	18	0	859	0	36,232,225,224,85,132,255,237,170,233,0,37,96,177,193,226
+Xchg_rm16_r16 m	892	4	0	0	0	888	0	
+VEX_Vpblendd_ymm_ymm_ymmm256_imm8	878	0	0	0	0	870	8	170,192,15,128,64,16,32,240,3,48,12,60,1,96,204,36
+VEX_Vcvtsi2sd_xmm_xmm_rm64	873	35	0	26	0	811	1	
+VEX_Vpor_ymm_ymm_ymmm256 m	872	0	0	0	0	872	0	
+VEX_Vcvttss2si_r32_xmmm32 m	869	140	0	55	0	673	1	
+Ror_rm64_imm8	866	2	0	0	0	0	864	6,4,5,14,23,28
+Test_rm32_imm32 m	866	16	0	6	0	844	0	
+VEX_Vpextrq_rm64_xmm_imm8	850	18	0	151	0	681	0	1
+Or_RAX_imm32	840	6	0	2	0	832	0	
+Or_rm64_imm32 m lock	834	0	0	0	0	834	0	
+VEX_Vpmovzxwd_xmm_xmmm64	828	60	0	25	0	743	0	
+Xor_rm64_r64 m	824	0	756	0	11	39	18	
+Fldz	822	290	0	283	0	249	0	
+VEX_Vunpckhpd_xmm_xmm_xmmm128	820	123	0	59	0	638	0	
+Test_rm8_r8 m	806	44	2	13	8	739	0	
+Cmovbe_r64_rm64	802	95	0	226	0	472	9	
+VEX_Vmovdqa_ymm_ymmm256	800	2	0	1	0	797	0	
+Xor_EAX_imm32	800	1	94	8	337	360	0	
+VEX_Vextractps_rm32_xmm_imm8	799	50	0	1	0	748	0	3,1,0,2
+VEX_Vmovapd_xmm_xmmm128	795	102	0	147	0	546	0	
+VEX_Vblendpd_ymm_ymm_ymmm256_imm8	790	208	0	0	0	582	0	4,2,6,12,8,10,1,3,9
+VEX_Vpsubd_xmm_xmm_xmmm128 m	785	38	0	0	0	747	0	
+Add_rm64_imm32 m	759	83	0	18	0	657	1	
+VEX_Vpsrlq_ymm_ymm_imm8	747	0	0	0	0	567	180	44,2,3,19,32,17,1,5,6,4,7,8,61,9,12,47
+VEX_Vshufps_xmm_xmm_xmmm128_imm8 m	734	14	0	1	0	719	0	51,233,230,4,164,136,88,255,8,76,20,0,224,18,72,73
+Add_r8_rm8 m	726	3	54	1	367	301	0	
+Xor_rm32_imm32	726	22	0	34	0	670	0	
+VEX_Vpxor_ymm_ymm_ymmm256 m	724	0	0	0	0	724	0	
+VEX_Vbroadcastss_ymm_xmm	715	0	0	0	0	715	0	
+VEX_Vpunpckldq_xmm_xmm_xmmm128	712	39	0	35	0	638	0	
+Imul_r32_rm32_imm8 m	711	16	227	41	192	235	0	
+VEX_Vpbroadcastq_xmm_xmmm64	710	0	0	0	0	710	0	
+Or_rm16_imm16 m	708	1	0	1	0	706	0	
+VEX_Vpmovsxwd_xmm_xmmm64	699	11	0	2	0	686	0	
+Btr_rm64_imm8	697	0	0	0	0	697	0	63,54,34,33,36,31,35,37,32,48,43,56,46,42,45,39
+Or_rm32_r32 m lock	691	2	0	0	0	689	0	
+VEX_Vmovmskpd_r32_xmm	688	52	0	1	0	635	0	
+VEX_Vfmsub231ss_xmm_xmm_xmmm32	682	0	0	0	0	672	10	
+Paddd_xmm_xmmm128	673	0	0	0	0	645	28	
+VEX_Vsubsd_xmm_xmm_xmmm64 m	672	12	0	15	0	644	1	
+Faddp_sti_st0	669	214	0	232	4	219	0	
+VEX_Vucomisd_xmm_xmmm64 m	668	65	0	84	0	510	9	
+VEX_Rorx_r64_rm64_imm8	663	0	0	0	0	663	0	37,33,43,18,30,32,25,4,1,8,14,19,28,34,39,41
+Xchg_rm64_r64 m	658	44	0	2	0	612	0	
+VEX_Vbroadcastsd_ymm_m64 m	655	7	0	1	0	647	0	
+VEX_Vsubps_ymm_ymm_ymmm256	653	101	0	30	0	522	0	
+VEX_Vhsubps_xmm_xmm_xmmm128	651	3	0	0	0	648	0	
+VEX_Vmovlpd_m64_xmm m	651	10	0	308	0	332	1	
+VEX_Vmulps_ymm_ymm_ymmm256 m	646	359	0	51	0	236	0	
+Pcmpeqd_xmm_xmmm128	645	0	0	0	0	645	0	
+VEX_Vcmpps_ymm_ymm_ymmm256_imm8	644	86	0	11	0	547	0	1,2,4,5,0,15,6,17,3,12
+Movdqu_xmm_xmmm128	642	0	0	0	0	642	0	
+VEX_Vorps_ymm_ymm_ymmm256 m	642	0	0	0	0	642	0	
+VEX_Vpsubd_ymm_ymm_ymmm256	635	0	0	0	0	635	0	
+VEX_Vhaddpd_xmm_xmm_xmmm128	633	43	0	16	0	573	1	
+VEX_Vaesenc_xmm_xmm_xmmm128	631	0	0	0	0	631	0	
+VEX_Shrx_r32_rm32_r32 m	628	0	0	0	0	628	0	
+VEX_Vpcmpgtd_xmm_xmm_xmmm128	628	55	0	24	0	549	0	
+VEX_Pext_r64_r64_rm64	626	0	0	0	0	626	0	
+Or_rm32_imm8 m lock	616	0	0	0	0	616	0	
+Shr_rm32_CL	606	292	0	258	0	56	0	
+VEX_Vpblendw_xmm_xmm_xmmm128_imm8	598	63	0	100	0	435	0	170,204,240,1,15,2,4,128,8,12,5,14,32,192,10,3
+Fmul_st0_sti	589	185	0	212	2	190	0	
+VEX_Vpmovsxbd_xmm_xmmm32 m	586	20	0	0	0	566	0	
+VEX_Vshufps_ymm_ymm_ymmm256_imm8	584	354	0	2	0	228	0	36,136,226,3,152,0,51,17,34,255,85,170,216,196,221,240
+VEX_Vpsrld_ymm_ymm_imm8	583	0	0	0	0	463	120	16,31,29,10,7,5,3,18,1,11,12,23,24,4,6,8
+And_rm8_r8 m lock	578	0	0	0	0	578	0	
+VEX_Vpshufb_ymm_ymm_ymmm256	577	0	0	0	0	513	64	
+VEX_Vfmadd231ps_ymm_ymm_ymmm256	576	0	0	0	0	576	0	
+VEX_Vpmaskmovd_ymm_ymm_m256 m	574	0	0	0	0	574	0	
+VEX_Vsubpd_xmm_xmm_xmmm128 m	574	20	0	16	0	537	1	
+Movdqa_xmm_xmmm128	566	0	0	0	0	506	60	
+Shl_rm64_CL	565	369	0	187	0	9	0	
+VEX_Vpunpckldq_xmm_xmm_xmmm128 m	565	12	0	16	0	537	0	
+VEX_Vfnmadd231ss_xmm_xmm_xmmm32	555	0	0	0	0	549	6	
+VEX_Andn_r64_r64_rm64 m	551	0	0	0	0	551	0	
+VEX_Vmovsldup_xmm_xmmm128	550	485	0	10	0	55	0	
+VEX_Vmovaps_ymm_ymmm256	548	36	0	16	0	496	0	
+VEX_Shrx_r64_rm64_r64	545	0	0	0	0	545	0	
+Popcnt_r32_rm32	544	62	0	34	0	448	0	
+VEX_Vfmadd213sd_xmm_xmm_xmmm64 m	543	0	0	0	0	543	0	
+VEX_Vpshufhw_xmm_xmmm128_imm8	536	24	0	16	0	496	0	132,216,170,196
+VEX_Vcvttss2si_r64_xmmm32 m	534	27	0	48	0	458	1	
+And_rm32_imm8 m lock	530	0	0	0	0	530	0	
+VEX_Vpcmpeqd_xmm_xmm_xmmm128 m	530	7	0	94	0	429	0	
+VEX_Vperm2f128_ymm_ymm_ymmm256_imm8	528	383	0	105	0	40	0	49,32,33,1,35,17,40,0
+VEX_Vmaxps_xmm_xmm_xmmm128 m	524	1	0	11	0	510	2	
+VEX_Vmovupd_ymm_ymmm256 m	523	36	0	42	0	445	0	
+Sub_rm32_r32 m	522	89	117	53	39	223	1	
+Lzcnt_r32_rm32	519	57	0	37	0	425	0	
+Seta_rm8 m	519	35	0	12	0	472	0	
+VEX_Vfnmsub132ps_xmm_xmm_xmmm128	517	0	0	0	0	515	2	
+VEX_Vpmovzxbd_xmm_xmmm32 m	517	101	0	5	0	411	0	
+VEX_Vfmsub213ss_xmm_xmm_xmmm32	505	0	0	0	0	505	0	
+Fucomip_st0_sti	497	171	0	167	0	159	0	
+VEX_Vcvtss2sd_xmm_xmm_xmmm32 m	497	0	0	42	0	454	1	
+VEX_Vcvtsi2sd_xmm_xmm_rm32	496	63	0	49	0	384	0	
+VEX_Vpshuflw_ymm_ymmm256_imm8	494	0	0	0	0	494	0	232
+Sub_rm64_r64 m	493	32	0	28	0	418	15	
+VEX_Vandps_ymm_ymm_ymmm256	491	132	0	17	0	342	0	
+Sfence	489	3	0	3	0	483	0	
+VEX_Vandpd_xmm_xmm_xmmm128	489	34	0	48	0	407	0	
+VEX_Vpaddd_xmm_xmm_xmmm128 m	489	49	0	17	0	391	32	
+VEX_Vpmovsxbd_ymm_xmmm64 m	480	0	0	0	0	480	0	
+Lahf	479	0	36	2	439	2	0	
+Movsx_r64_rm8	468	17	0	34	0	413	4	
+VEX_Vpunpcklwd_xmm_xmm_xmmm128	466	29	0	13	0	424	0	
+Rol_rm64_CL	463	1	0	0	0	462	0	
+VEX_Vblendvpd_ymm_ymm_ymmm256_ymm	463	0	0	4	0	459	0	
+VEX_Vunpcklps_ymm_ymm_ymmm256	457	66	0	9	0	382	0	
+Shl_rm64_imm8 m	455	4	0	4	0	447	0	32,3,2,4,5,6,44,7,46
+Cmovg_r64_rm64	454	124	0	98	0	230	2	
+Tzcnt_r64_rm64	454	7	0	6	0	441	0	
+VEX_Vpmovzxbd_xmm_xmmm32	453	64	0	1	0	388	0	
+Xchg_rm64_r64	453	1	0	1	0	451	0	
+VEX_Vpcmpeqw_xmm_xmm_xmmm128	447	55	0	17	0	375	0	
+VEX_Vpandn_xmm_xmm_xmmm128	445	31	0	35	0	379	0	
+Cmovns_r64_rm64	442	80	0	16	0	346	0	
+Mul_rm64	442	91	0	43	0	78	230	
+Xor_r64_rm64 m	442	36	71	34	1	292	8	
+VEX_Vfmadd213ps_ymm_ymm_ymmm256	436	0	0	0	0	436	0	
+Cmovb_r64_rm64 m	435	0	0	1	0	434	0	
+VEX_Vpaddq_xmm_xmm_xmmm128	428	187	0	143	0	50	48	
+VEX_Vmaskmovps_ymm_ymm_m256 m	426	22	0	2	0	402	0	
+VEX_Vpclmulqdq_xmm_xmm_xmmm128_imm8	421	0	0	0	0	421	0	0,17,16,1
+VEX_Vfnmsub213ss_xmm_xmm_xmmm32	420	0	0	0	0	420	0	
+VEX_Vpmovzxdq_xmm_xmmm64	417	67	0	20	0	330	0	
+Sbb_rm64_imm8	415	14	0	12	0	330	59	
+VEX_Vpsraw_xmm_xmm_imm8	405	8	0	16	0	381	0	4,2,3,5,1,6,15,7,12,8
+Neg_rm8	402	43	0	4	0	355	0	
+And_rm32_r32 m lock	396	0	0	0	0	396	0	
+VEX_Vminps_xmm_xmm_xmmm128 m	396	2	0	12	0	380	2	
+VEX_Bzhi_r64_rm64_r64 m	394	0	0	0	0	394	0	
+Cwde	390	69	3	74	14	230	0	
+Cmp_rm16_imm16 m	388	0	0	0	0	388	0	
+VEX_Vpminud_xmm_xmm_xmmm128	387	0	0	0	0	387	0	
+VEX_Vxorpd_xmm_xmm_xmmm128 m	386	87	0	87	0	212	0	
+VEX_Vcvtdq2pd_ymm_xmmm128	385	16	0	6	0	363	0	
+VEX_Vpcmpeqq_ymm_ymm_ymmm256 m	385	0	0	0	0	385	0	
+Cqo	383	50	0	46	0	285	2	
+VEX_Vroundsd_xmm_xmm_xmmm64_imm8	383	9	0	7	0	367	0	9,11,10,4
+VEX_Vunpckhps_ymm_ymm_ymmm256	383	66	0	9	0	308	0	
+VEX_Vpmaxsd_xmm_xmm_xmmm128	380	1	0	12	0	367	0	
+VEX_Vcvtpd2ps_xmm_ymmm256	379	0	0	2	0	377	0	
+Setb_rm8 m	375	136	0	2	0	237	0	
+Idiv_rm64	372	46	0	42	0	284	0	
+VEX_Vpsrldq_xmm_xmm_imm8	370	12	0	212	0	146	0	1,8,3,4,12,10,15,2,14
+Or_rm16_r16	369	5	0	4	0	360	0	
+VEX_Vinsertf128_ymm_ymm_xmmm128_imm8 m	369	32	0	3	0	334	0	1,0
+Fucomi_st0_sti	366	115	0	124	0	127	0	
+VEX_Vpand_ymm_ymm_ymmm256 m	364	0	0	0	0	364	0	
+VEX_Vpshufd_ymm_ymmm256_imm8	361	0	0	0	0	313	48	245,80,250,238,255,85,68,170,27,196,232
+VEX_Vptest_ymm_ymmm256	357	10	0	0	0	347	0	
+Setl_rm8 m	349	0	0	7	0	342	0	
+Add_rm32_imm8 m	347	27	8	19	40	253	0	
+VEX_Vpsllw_xmm_xmm_imm8	347	0	0	10	0	337	0	4,2,15,7,8,3,5,11,12
+Fmulp_sti_st0	346	110	0	124	1	111	0	
+VEX_Vcvtsi2sd_xmm_xmm_rm32 m	345	31	0	12	0	300	2	
+Cmove_r64_rm64 m	342	12	0	46	0	284	0	
+VEX_Vunpcklpd_xmm_xmm_xmmm128 m	335	64	0	4	0	267	0	
+Cmovle_r64_rm64	331	39	0	90	0	201	1	
+VEX_Vaesenc_xmm_xmm_xmmm128 m	331	0	0	0	0	331	0	
+VEX_Vbroadcastf128_ymm_m128 m	331	40	0	1	0	290	0	
+VEX_Vpbroadcastw_xmm_xmmm16	329	0	0	0	0	329	0	
+VEX_Vpmulld_ymm_ymm_ymmm256	325	0	0	0	0	325	0	
+VEX_Vpor_xmm_xmm_xmmm128 m	324	10	0	58	0	256	0	
+Xchg_r32_EAX	323	0	146	0	154	23	0	
+Mfence	322	47	0	29	0	246	0	
+VEX_Vcvttsd2si_r32_xmmm64	321	43	0	33	0	244	1	
+VEX_Vpmovsxwd_xmm_xmmm64 m	320	8	0	15	0	297	0	
+VEX_Vfnmadd132ss_xmm_xmm_xmmm32 m	317	0	0	0	0	317	0	
+VEX_Vfnmadd213ps_xmm_xmm_xmmm128 m	313	0	0	0	0	313	0	
+VEX_Vpsrad_ymm_ymm_imm8	312	0	0	0	0	312	0	5,7,31,8,1,11,15,16,2,23
+Imul_rm64	303	47	0	30	0	198	28	
+VEX_Shrx_r64_rm64_r64 m	302	0	0	0	0	302	0	
+VEX_Vpsllq_xmm_xmm_imm8	300	49	0	12	0	175	64	63,2,32,3,45,56,1,16,5,9,38
+VEX_Vpermps_ymm_ymm_ymmm256	298	0	0	0	0	298	0	
+VEX_Vmaxsd_xmm_xmm_xmmm64	297	4	0	4	0	289	0	
+Dec_rm8 m lock	296	0	0	0	0	296	0	
+VEX_Vpaddd_ymm_ymm_ymmm256 m	296	0	0	0	0	264	32	
+VEX_Vpmovzxbw_xmm_xmmm64 m	296	25	0	8	0	263	0	
+VEX_Vfnmadd213ss_xmm_xmm_xmmm32 m	293	0	0	0	0	293	0	
+VEX_Vcvtpd2ps_xmm_xmmm128	291	10	0	0	0	281	0	
+VEX_Vmovlps_xmm_xmm_m64 m	291	3	0	0	0	288	0	
+Aesenc_xmm_xmmm128	290	0	0	0	0	290	0	
+Setnp_rm8	290	4	0	0	0	286	0	
+Setae_rm8 m	288	4	0	11	0	273	0	
+VEX_Vsubpd_xmm_xmm_xmmm128	288	41	0	8	0	239	0	
+VEX_Vcvtps2pd_ymm_xmmm128	286	2	0	0	0	284	0	
+VEX_Vpunpckhdq_xmm_xmm_xmmm128	286	24	0	38	0	224	0	
+VEX_Vunpcklpd_xmm_xmm_xmmm128	286	16	0	131	0	139	0	
+VEX_Vfmadd213pd_ymm_ymm_ymmm256	285	0	0	0	0	285	0	
+VEX_Vpcmpeqd_ymm_ymm_ymmm256 m	285	0	0	0	0	285	0	
+VEX_Vfmsub231ss_xmm_xmm_xmmm32 m	281	0	0	0	0	281	0	
+Cmpxchg16b_m128 m lock	279	6	0	6	0	267	0	
+VEX_Vpextrd_rm32_xmm_imm8 m	278	24	0	42	0	212	0	1,2,3,0
+Or_r16_rm16 m	276	26	0	30	0	220	0	
+Cmove_r32_rm32 m	274	4	0	66	0	204	0	
+VEX_Vpmuldq_ymm_ymm_ymmm256	273	0	0	0	0	273	0	
+VEX_Vfnmsub231ps_xmm_xmm_xmmm128 m	272	0	0	0	0	272	0	
+Aesenc_xmm_xmmm128 m	269	0	0	0	0	269	0	
+Shr_rm64_CL	269	156	0	110	0	2	1	
+Xor_rm8_imm8 m	269	46	0	57	0	166	0	1,128,64,4,32,8,16
+VEX_Vmovhps_xmm_xmm_m64 m	268	31	0	0	0	237	0	
+Bswap_r64	266	4	0	2	0	260	0	
+Fchs	266	83	0	94	0	89	0	
+VEX_Vmaskmovps_m256_ymm_ymm m	265	17	0	2	0	246	0	
+Or_rm16_imm8 m	264	5	0	29	0	230	0	
+VEX_Vfnmadd132ss_xmm_xmm_xmmm32	262	0	0	0	0	262	0	
+Add_r16_rm16 m	261	20	0	17	0	224	0	
+VEX_Vpminsd_xmm_xmm_xmmm128	260	1	0	0	0	259	0	
+Fld1	259	92	0	92	0	75	0	
+Or_rm16_r16 m	258	30	0	0	0	228	0	
+VEX_Vpbroadcastw_xmm_xmmm16 m	258	0	0	0	0	258	0	
+Idiv_rm32 m	257	55	0	14	0	186	2	
+VEX_Vpinsrw_xmm_xmm_r32m16_imm8	256	0	0	1	0	255	0	1,0,2,3,4,5,7,6
+VEX_Vpackuswb_xmm_xmm_xmmm128	254	15	0	38	0	201	0	
+Btr_rm32_r32	253	7	0	0	0	246	0	
+Or_rm32_imm32 m lock	253	0	0	0	0	253	0	
+VEX_Vblendvpd_xmm_xmm_xmmm128_xmm	250	16	0	36	0	198	0	
+VEX_Vcvtph2ps_ymm_xmmm128 m	250	0	0	0	0	250	0	
+VEX_Vfmadd213sd_xmm_xmm_xmmm64	249	0	0	0	0	249	0	
+VEX_Vfnmadd132ps_xmm_xmm_xmmm128 m	249	0	0	0	0	249	0	
+In_EAX_imm8	248	0	120	0	126	2	0	164,143,191,183,174,186,137,138,190,144,133,156,136,129,150,159
+Fld_m32fp m	240	93	0	67	0	80	0	
+VEX_Vpunpckhwd_xmm_xmm_xmmm128	240	64	0	30	0	146	0	
+VEX_Vpandn_ymm_ymm_ymmm256	239	0	0	0	0	239	0	
+VEX_Vpcmpeqq_xmm_xmm_xmmm128 m	239	6	0	0	0	233	0	
+VEX_Vpsrlq_xmm_xmm_imm8	236	0	0	1	0	43	192	19,17,32,1,6,7,8,61,16,63,24,3,28,31,40,48
+VEX_Vpsrlw_xmm_xmm_imm8	236	121	0	2	0	113	0	1,8,2,7,4,3,11,5,15
+Dec_rm16	235	0	0	3	0	232	0	
+Setp_rm8	234	4	0	0	0	230	0	
+VEX_Vpblendd_xmm_xmm_xmmm128_imm8 m	233	0	0	0	0	233	0	8,7,14,3,11,13,12,5,4,10,1,2,6
+VEX_Vpinsrq_xmm_xmm_rm64_imm8 m	231	199	0	0	0	32	0	0,1
+VEX_Vpsubq_ymm_ymm_ymmm256	231	0	0	0	0	231	0	
+Shr_rm8_CL	230	4	0	6	0	220	0	
+VEX_Vcvtps2ph_xmmm128_ymm_imm8	229	0	0	0	0	229	0	3
+Movbe_m32_r32 m	227	147	0	22	0	58	0	
+Shl_rm64_1 m	227	0	0	0	0	227	0	1
+Movbe_r32_m32 m	226	162	0	0	0	64	0	
+Movdqu_xmmm128_xmm m	226	0	0	0	0	226	0	
+Or_rm64_imm8 m lock	226	0	0	0	0	226	0	
+Outsw_DX_m16	224	0	85	0	139	0	0	
+VEX_Vmaxps_ymm_ymm_ymmm256	223	6	0	23	0	194	0	
+VEX_Vpmaskmovq_ymm_ymm_m256 m	223	0	0	0	0	222	1	
+Btr_rm64_r64	222	0	0	0	0	222	0	
+Imul_r64_rm64_imm8 m	222	53	0	6	1	162	0	
+VEX_Vcvtph2ps_xmm_xmmm64 m	222	0	0	0	0	222	0	
+VEX_Vpmaskmovq_m256_ymm_ymm m	220	0	0	0	0	219	1	
+VEX_Vpmaxsw_xmm_xmm_xmmm128	219	0	0	0	0	219	0	
+VEX_Vpminsw_xmm_xmm_xmmm128	219	0	0	0	0	219	0	
+Movbe_r64_m64 m	218	7	0	0	0	211	0	
+Sub_EAX_imm32	218	14	95	0	98	11	0	
+VEX_Vpblendw_xmm_xmm_xmmm128_imm8 m	218	4	0	0	0	214	0	85,170,252,17,1,2,248,253
+VEX_Vpsllvd_ymm_ymm_ymmm256	217	0	0	0	0	217	0	
+VEX_Vpavgb_xmm_xmm_xmmm128	216	77	0	123	0	16	0	
+Div_rm64 m	214	14	0	6	0	192	2	
+Add_rm32_r32 m lock	213	1	0	1	0	211	0	
+VEX_Rorx_r32_rm32_imm8 m	213	0	0	0	0	213	0	17,18,15,2,24,21,20,12,1,31
+And_rm16_r16 m	212	57	0	1	0	154	0	
+VEX_Vfnmadd231ps_xmm_xmm_xmmm128 m	209	0	0	0	0	209	0	
+Bswap_r32	208	41	11	25	0	131	0	
+VEX_Vandnps_xmm_xmm_xmmm128 m	208	4	0	120	0	84	0	
+VEX_Vpminud_ymm_ymm_ymmm256	207	0	0	0	0	207	0	
+VEX_Vpmovsxwq_xmm_xmmm32	206	1	0	0	0	205	0	
+VEX_Vmulpd_xmm_xmm_xmmm128	205	20	0	18	0	167	0	
+VEX_Vpminud_ymm_ymm_ymmm256 m	204	0	0	0	0	204	0	
+VEX_Vpmovzxdq_ymm_xmmm128	203	0	0	0	0	203	0	
+VEX_Vpmulld_ymm_ymm_ymmm256 m	203	0	0	0	0	203	0	
+Bts_rm32_r32	202	9	0	0	0	193	0	
+VEX_Vpmovsxdq_xmm_xmmm64 m	201	0	0	0	0	201	0	
+Sbb_AL_imm8	200	1	0	0	30	169	0	0,255,4,137,1,3,33,50,65,69,72,76,158,220
+VEX_Vfmsub213ps_xmm_xmm_xmmm128 m	200	0	0	0	0	200	0	
+VEX_Vpaddq_xmm_xmm_xmmm128 m	200	9	0	46	0	113	32	
+Fadd_m64fp m	198	63	1	56	14	64	0	
+VEX_Vcvtps2dq_xmm_xmmm128	198	0	0	0	0	198	0	
+VEX_Vpmovsxbq_xmm_xmmm16 m	197	0	0	0	0	197	0	
+Pshufd_xmm_xmmm128_imm8	196	0	0	0	0	156	40	78,14,0,27,255,85,238,170
+VEX_Vandpd_ymm_ymm_ymmm256	193	12	0	1	0	180	0	
+Cmovne_r32_rm32 m	189	5	0	21	0	163	0	
+Sbb_rm16_imm8	189	12	0	12	0	165	0	
+Div_rm16	188	51	0	37	0	100	0	
+Out_imm8_AL	187	0	79	0	101	7	0	
+VEX_Vblendpd_xmm_xmm_xmmm128_imm8	187	69	0	81	0	37	0	1
+VEX_Vpsllq_ymm_ymm_imm8	186	0	0	0	0	130	56	32,63,3,45,56,6,16,8
+Xorps_xmm_xmmm128	185	0	0	0	0	185	0	
+Out_imm8_EAX	183	0	49	0	131	3	0	
+Bt_rm64_imm8 m	182	0	0	0	0	182	0	56,54,34,49,50,48,36,43,59,32,40,37,44,51,33,38
+VEX_Vfnmsub213ps_xmm_xmm_xmmm128 m	182	0	0	0	0	182	0	
+VEX_Bzhi_r32_rm32_r32	180	0	0	0	0	180	0	
+VEX_Vpsrlvd_ymm_ymm_ymmm256	176	0	0	0	0	176	0	
+Cmovne_r64_rm64 m	175	2	0	15	0	158	0	
+Xadd_rm16_r16 m lock	174	3	0	2	0	169	0	
+VEX_Vfnmsub231ss_xmm_xmm_xmmm32	173	0	0	0	0	173	0	
+Mov_r32_rm32	172	0	23	0	148	1	0	
+Pclmulqdq_xmm_xmmm128_imm8	171	0	0	0	0	171	0	0,17,16,1
+Add_rm16_r16 m	168	7	0	1	0	160	0	
+VEX_Vtestps_ymm_ymmm256	168	0	0	0	0	168	0	
+VEX_Vpmovzxbw_xmm_xmmm64	167	110	0	2	0	50	5	
+Rol_rm32_imm8	166	76	0	74	0	16	0	4,29,22,7,10,14,15,21,5,6,9,11,12,16,17,20
+VEX_Vfmsub213ss_xmm_xmm_xmmm32 m	166	0	0	0	0	166	0	
+Shld_rm64_r64_imm8	165	0	0	0	0	65	100	1,32,4
+VEX_Vcmpsd_xmm_xmm_xmmm64_imm8	163	10	0	16	0	137	0	1,2,0,3,4,5,6,7
+Mov_rm16_r16	162	10	0	136	0	16	0	
+Movaps_xmm_xmmm128 m	162	0	0	0	0	162	0	
+VEX_Vshufpd_ymm_ymm_ymmm256_imm8	161	25	0	0	0	136	0	2,5,8,1,3,4,9,14,15
+Fsubrp_sti_st0	160	48	0	54	0	58	0	
+Inc_rm8 m lock	160	0	0	0	0	160	0	
+Sldt_r32m16 m	160	0	151	0	9	0	0	
+VEX_Vminps_ymm_ymm_ymmm256	160	0	0	21	0	139	0	
+VEX_Vpmovsxwd_ymm_xmmm128 m	160	0	0	0	0	160	0	
+Adc_rm32_r32	158	0	0	0	0	158	0	
+Xadd_rm8_r8 m lock	158	2	0	2	0	154	0	
+Add_rm16_r16	157	5	0	0	0	152	0	
+Movdqa_xmm_xmmm128 m	157	0	0	0	0	155	2	
+Sub_rm8_r8 m	157	3	116	0	25	13	0	
+VEX_Vcvtdq2ps_ymm_ymmm256	157	22	0	17	0	118	0	
+VEX_Vpsllvd_xmm_xmm_xmmm128 m	157	0	0	0	0	157	0	
+Aesdec_xmm_xmmm128	156	0	0	0	0	156	0	
+Fld_m64fp m	156	48	1	55	0	52	0	
+Lzcnt_r64_rm64	156	18	0	16	0	122	0	
+VEX_Vfmadd231sd_xmm_xmm_xmmm64 m	156	0	0	0	0	156	0	
+VEX_Vpalignr_xmm_xmm_xmmm128_imm8	156	59	0	8	0	9	80	4,14,8,12,15,1,2,3,13
+VEX_Vpblendd_ymm_ymm_ymmm256_imm8 m	156	0	0	0	0	156	0	240,252,254,2,3,128,207,32,192,243,15,8,60,63,195,238
+VEX_Vpmovzxdq_xmm_xmmm64 m	156	7	0	23	0	126	0	
+Or_rm64_imm8 m	155	0	0	7	0	148	0	
+VEX_Vmovmskps_r32_ymm	154	0	0	0	0	154	0	
+VEX_Vpermd_ymm_ymm_ymmm256	154	0	0	0	0	154	0	
+Sub_AL_imm8	152	0	67	0	64	21	0	32,1,10,108,111,112,2,3,4,225,0,7,35,65,72,97
+VEX_Vcvtps2pd_xmm_xmmm64	152	7	0	0	0	145	0	
+VEX_Vbroadcasti128_ymm_m128 m	150	0	0	0	0	150	0	
+VEX_Vpmulld_xmm_xmm_xmmm128	149	36	0	14	0	99	0	
+Movbe_m16_r16 m	148	78	0	10	0	60	0	
+Rdtsc	148	74	0	74	0	0	0	
+VEX_Vpackusdw_xmm_xmm_xmmm128	148	10	0	4	0	134	0	
+Movbe_r16_m16 m	146	99	0	0	0	47	0	
+VEX_Blsi_r32_rm32	146	7	0	3	0	136	0	
+Sub_r8_rm8 m	144	0	7	1	5	131	0	
+VEX_Vandpd_xmm_xmm_xmmm128 m	144	31	0	26	0	87	0	
+VEX_Vfmadd231sd_xmm_xmm_xmmm64	144	0	0	0	0	144	0	
+VEX_Vmovntdq_m256_ymm m	144	0	0	0	0	144	0	
+VEX_Vorps_ymm_ymm_ymmm256	143	35	0	31	0	77	0	
+VEX_Vpmovsxwq_ymm_xmmm64	141	0	0	0	0	141	0	
+VEX_Vpsrlvd_xmm_xmm_xmmm128	141	0	0	0	0	141	0	
+Add_rm64_r64 m lock	140	13	0	6	0	121	0	
+Cmova_r64_rm64 m	140	2	0	122	0	16	0	
+Popcnt_r32_rm32 m	140	0	0	0	0	140	0	
+Prefetcht1_m8 m	140	0	0	0	0	140	0	
+VEX_Vfnmadd231ss_xmm_xmm_xmmm32 m	139	0	0	0	0	137	2	
+VEX_Vpsllvd_xmm_xmm_xmmm128	139	0	0	0	0	139	0	
+VEX_Vorpd_xmm_xmm_xmmm128	138	13	0	10	0	115	0	
+Bts_rm32_imm8 m lock	137	0	0	0	0	137	0	0,1,2,3,4,5,6,7
+VEX_Vpmuludq_ymm_ymm_ymmm256	137	0	0	0	0	137	0	
+Movaps_xmmm128_xmm m	136	0	0	0	0	136	0	
+VEX_Vunpcklps_xmm_xmm_xmmm128 m	135	20	0	12	0	102	1	
+VEX_Vmovntdq_m128_xmm m	133	43	0	43	0	47	0	
+VEX_Vmovapd_ymm_ymmm256 m	132	7	0	1	0	124	0	
+Adc_rm8_r8 m	131	0	39	0	32	60	0	
+And_rm32_imm32 m lock	131	0	0	0	0	131	0	
+Imul_r16_rm16_imm16 m	131	0	83	0	48	0	0	
+VEX_Vpsrlw_xmm_xmm_xmmm128	128	0	0	0	0	128	0	
+VEX_Vmovapd_ymmm256_ymm m	127	26	0	5	0	96	0	
+Rol_rm16_imm8	125	49	0	6	0	70	0	8,10
+Scasd_EAX_m32	125	0	79	0	45	1	0	
+VEX_Vpsubb_xmm_xmm_xmmm128	125	34	0	18	0	73	0	
+Xor_RAX_imm32	125	0	117	0	0	8	0	
+Fsubp_sti_st0	124	45	0	43	0	36	0	
+VEX_Vfnmsub231ss_xmm_xmm_xmmm32 m	123	0	0	0	0	123	0	
+VEX_Vmovdqa_xmmm128_xmm	123	6	0	9	0	108	0	
+VEX_Vrcpss_xmm_xmm_xmmm32	123	0	0	0	0	123	0	
+VEX_Vsqrtsd_xmm_xmm_xmmm64	123	35	0	23	0	65	0	
+VEX_Vminsd_xmm_xmm_xmmm64	121	1	0	1	0	119	0	
+Sbb_rm8_imm8	120	4	1	0	0	115	0	0,255,15
+Stosd_m32_EAX	118	0	40	1	77	0	0	
+VEX_Vhaddps_ymm_ymm_ymmm256	118	56	0	59	0	3	0	
+VEX_Vtestpd_xmm_xmmm128 m	118	0	0	0	0	118	0	
+Pslld_xmm_imm8	116	0	0	0	0	116	0	25,30,31,1
+Psrld_xmm_imm8	116	0	0	0	0	116	0	1,2,7,31
+VEX_Vxorps_ymm_ymm_ymmm256 m	116	49	0	2	0	65	0	
+Bsf_r32_rm32	115	0	0	0	0	115	0	
+Bsr_r32_rm32	114	0	0	0	0	114	0	
+Fcmovne_st0_sti	114	38	0	41	0	35	0	
+Lodsd_EAX_m32	114	0	39	0	74	1	0	
+VEX_Vsubps_ymm_ymm_ymmm256 m	113	25	0	0	0	88	0	
+VEX_Vfmsub132ss_xmm_xmm_xmmm32 m	112	0	0	0	0	112	0	
+VEX_Vhsubps_ymm_ymm_ymmm256	112	56	0	56	0	0	0	
+VEX_Vunpcklpd_ymm_ymm_ymmm256	111	63	0	10	0	38	0	
+VEX_Vcvttpd2dq_xmm_xmmm128	109	0	0	0	0	109	0	
+Fadd_st0_sti	108	32	0	36	0	40	0	
+Pslldq_xmm_imm8	108	0	0	0	0	108	0	8,4,12
+VEX_Vpmaddwd_xmm_xmm_xmmm128	108	52	0	0	0	56	0	
+VEX_Vpminuw_xmm_xmm_xmmm128	108	4	0	0	0	104	0	
+Sbb_rm8_r8	107	31	5	64	3	4	0	
+Fsub_st0_sti	105	34	0	34	1	36	0	
+VEX_Vdivsd_xmm_xmm_xmmm64 m	105	40	0	17	0	47	1	
+VEX_Vpbroadcastw_ymm_xmmm16 m	105	0	0	0	0	105	0	
+VEX_Vpmaxuw_xmm_xmm_xmmm128	105	4	0	0	0	101	0	
+Sar_rm8_imm8	104	1	2	11	1	89	0	7,4,5,2,255,3,93,117
+Btr_rm32_imm8 m lock	103	0	0	0	0	103	0	0
+Fdivrp_sti_st0	103	34	0	34	0	35	0	
+Rol_rm8_imm8	103	0	0	0	0	103	0	4,3,2,252,226,248,5,98,122,208,216,232,250
+VEX_Vfmsub132ps_xmm_xmm_xmmm128 m	103	0	0	0	0	103	0	
+Adc_rm8_imm8	102	0	0	0	1	101	0	1,0,255,3,5,13,31,250
+VEX_Vpsadbw_ymm_ymm_ymmm256	102	0	0	0	0	102	0	
+Rol_rm8_CL	101	0	0	0	0	101	0	
+VEX_Vmovdqa_ymmm256_ymm	101	0	0	0	0	101	0	
+Or_rm64_imm32 m	100	0	0	8	0	92	0	
+VEX_Vpmaxud_xmm_xmm_xmmm128	100	8	0	0	0	92	0	
+VEX_Vpsllvq_xmm_xmm_xmmm128	100	0	0	0	0	100	0	
+Sub_rm32_imm8 m	99	0	41	0	53	0	5	
+Xor_r16_rm16 m	99	9	5	14	0	71	0	
+Popcnt_r64_rm64	98	10	0	1	0	87	0	
+VEX_Vandps_ymm_ymm_ymmm256 m	98	47	0	4	0	47	0	
+VEX_Vpshufd_xmm_xmmm128_imm8 m	97	2	0	27	0	68	0	216,78,177,225,0,36,238,232,85,210,27,57,80,100,170,180
+VEX_Vpunpcklwd_xmm_xmm_xmmm128 m	97	0	0	0	0	97	0	
+Prefetchnta_m8 m	96	4	0	4	0	88	0	
+Fadd_sti_st0	95	31	0	31	0	33	0	
+VEX_Vinserti128_ymm_ymm_xmmm128_imm8 m	95	0	0	0	0	87	8	1,0
+VEX_Vpmovsxdq_ymm_xmmm128	95	0	0	0	0	95	0	
+VEX_Vpsrlvd_xmm_xmm_xmmm128 m	94	0	0	0	0	94	0	
+Div_rm8	93	4	0	1	0	88	0	
+VEX_Vpextrb_r32m8_xmm_imm8 m	93	2	0	0	0	91	0	0,4,8,1,2,10,3
+VEX_Vcvtps2ph_xmmm128_ymm_imm8 m	92	0	0	0	0	92	0	3
+Sbb_rm8_r8 m	90	0	19	0	41	30	0	
+VEX_Vpaddb_ymm_ymm_ymmm256	90	0	0	0	0	90	0	
+VEX_Vpaddw_xmm_xmm_xmmm128 m	90	20	0	8	0	62	0	
+Wait	90	8	42	8	23	9	0	
+Xadd_rm64_r64 m lock	89	21	0	7	0	61	0	
+Neg_rm16	88	3	0	3	0	82	0	
+VEX_Vdivps_xmm_xmm_xmmm128 m	87	27	0	2	0	58	0	
+Shl_rm8_CL	86	0	0	0	1	85	0	
+VEX_Vfnmsub132ss_xmm_xmm_xmmm32 m	86	0	0	0	0	86	0	
+VEX_Vtestps_xmm_xmmm128 m	86	0	0	0	0	86	0	
+VEX_Vptest_xmm_xmmm128 m	85	0	0	0	0	85	0	
+VEX_Vsqrtps_xmm_xmmm128	85	21	0	2	0	62	0	
+Fabs	84	31	0	31	0	22	0	
+Psrldq_xmm_imm8	83	0	0	0	0	83	0	8,4,12
+Setg_rm8 m	83	3	0	6	0	74	0	
+VEX_Vaddpd_xmm_xmm_xmmm128	83	8	0	7	0	68	0	
+VEX_Vfmsub213ps_ymm_ymm_ymmm256	83	0	0	0	0	83	0	
+VEX_Vfmsub231ps_xmm_xmm_xmmm128 m	83	0	0	0	0	83	0	
+VEX_Vmaxsd_xmm_xmm_xmmm64 m	83	0	0	0	0	83	0	
+Cmovp_r32_rm32	82	0	0	0	0	82	0	
+VEX_Vfmadd231ps_ymm_ymm_ymmm256 m	82	0	0	0	0	82	0	
+VEX_Vfnmadd231ps_ymm_ymm_ymmm256	82	0	0	0	0	82	0	
+VEX_Vmovhpd_xmm_xmm_m64 m	82	3	0	4	0	75	0	
+Adc_AL_imm8	81	1	4	0	16	60	0	1,0,255,8,2,6,25,36,43,146,150,159,193,202,233,247
+Cmpsb_m8_m8	81	0	38	0	42	1	0	
+VEX_Vcmpps_ymm_ymm_ymmm256_imm8 m	81	2	0	0	0	79	0	1,4,2,0,5,254
+VEX_Vpblendw_ymm_ymm_ymmm256_imm8	81	0	0	0	0	81	0	170,238,1,2,4,8,16,32,64,128
+VEX_Vcvtsi2ss_xmm_xmm_rm64 m	80	7	0	4	0	68	1	
+VEX_Vpmaxud_xmm_xmm_xmmm128 m	80	0	0	0	0	80	0	
+VEX_Vpmovsxbw_xmm_xmmm64 m	80	0	0	0	0	80	0	
+VEX_Vpunpckhqdq_xmm_xmm_xmmm128	80	12	0	64	0	4	0	
+Test_rm16_r16 m	79	2	0	2	0	75	0	
+VEX_Vpblendvb_xmm_xmm_xmmm128_xmm	79	2	0	2	0	75	0	
+Mov_moffs32_EAX m	77	0	39	0	35	3	0	
+VEX_Vblendps_ymm_ymm_ymmm256_imm8 m	77	10	0	1	0	66	0	3,240,254,127,36,119,63,15,64,109,128,136,146,16,32,68
+VEX_Vpsrlw_ymm_ymm_imm8	77	0	0	0	0	77	0	4,8
+Cmovs_r16_rm16	76	1	0	8	0	67	0	
+VEX_Vpsllvq_ymm_ymm_ymmm256	76	0	0	0	0	76	0	
+Add_rm8_imm8 m	75	0	43	0	23	9	0	0,131,1,2,128,129,227,3,15,40,46,65,67,183,185,249
+VEX_Vcvtdq2ps_xmm_xmmm128 m	75	2	0	2	0	71	0	
+VEX_Vfmadd132sd_xmm_xmm_xmmm64 m	75	0	0	0	0	75	0	
+Fmul_sti_st0	74	26	0	26	0	22	0	
+Insertq_xmm_xmm_imm8_imm8	74	0	0	0	0	74	0	
+Setbe_rm8 m	74	2	0	21	0	51	0	
+VEX_Vaesenclast_xmm_xmm_xmmm128	74	0	0	0	0	74	0	
+VEX_Vpinsrq_xmm_xmm_rm64_imm8	74	1	0	0	0	73	0	1,0
+VEX_Vpmulhw_xmm_xmm_xmmm128	74	8	0	8	0	58	0	
+VEX_Vpunpckldq_ymm_ymm_ymmm256	72	0	0	0	0	72	0	
+Cld	71	3	16	3	29	20	0	
+Int3	71	0	12	0	47	12	0	
+Prefetcht0_m8 m	71	0	0	0	0	67	4	
+VEX_Vpextrq_rm64_xmm_imm8 m	71	45	0	5	0	21	0	1
+VEX_Vpmulld_xmm_xmm_xmmm128 m	71	1	0	6	0	64	0	
+VEX_Vrcpps_ymm_ymmm256	71	0	0	1	0	70	0	
+Enterq_imm16_imm8	70	0	37	1	4	28	0	
+Inc_rm16	70	2	0	4	0	64	0	
+Shrd_rm64_r64_imm8	70	0	0	0	0	70	0	1,32
+VEX_Shlx_r32_rm32_r32 m	70	0	0	0	0	70	0	
+VEX_Vpalignr_ymm_ymm_ymmm256_imm8	70	0	0	0	0	6	64	4,8,5,12
+VEX_Vpmovsxbd_xmm_xmmm32	70	1	0	0	0	69	0	
+Adc_rm32_r32 m	69	0	23	0	20	26	0	
+In_AL_imm8	69	0	11	0	56	2	0	184,186,2,189,7,187,1,24,45,0,4,57,157,191,248,250
+Or_rm8_imm8 m lock	69	0	0	0	0	69	0	1,4,2,8,0,16,32
+VEX_Vpunpckhdq_ymm_ymm_ymmm256	69	0	0	0	0	69	0	
+Btr_rm32_r32 m lock	68	0	0	0	0	68	0	
+Fadd_m32fp m	68	22	0	21	1	24	0	
+VEX_Vcmppd_xmm_xmm_xmmm128_imm8	68	4	0	5	0	59	0	1,3,5,0,2,4,6
+Cmpsd_m32_m32	67	0	27	0	39	1	0	
+Scasb_AL_m8	67	0	34	0	32	1	0	
+VEX_Vfmsub231sd_xmm_xmm_xmmm64	67	0	0	0	0	67	0	
+VEX_Vpavgw_xmm_xmm_xmmm128	67	0	0	0	0	67	0	
+Xor_rm16_r16	67	0	0	0	0	67	0	
+VEX_Vhaddps_xmm_xmm_xmmm128 m	66	0	0	0	0	66	0	
+VEX_Vmovapd_xmmm128_xmm	66	2	0	2	0	62	0	
+Fmul_m32fp m	65	19	0	25	0	21	0	
+Fmul_m64fp m	64	21	0	21	0	22	0	
+Movsxd_r16_rm16 m	64	0	64	0	0	0	0	
+Sha256rnds2_xmm_xmmm128	64	0	0	0	0	0	64	
+Stosb_m8_AL	64	0	29	0	30	5	0	
+And_r16_rm16 m	63	3	0	5	0	55	0	
+Sub_r16_rm16 m	63	0	0	9	0	54	0	
+Sub_rm8_imm8	63	0	0	0	1	62	0	1,2,10,161
+VEX_Vmovntdqa_xmm_m128 m	63	21	0	21	0	21	0	
+VEX_Vpbroadcastb_ymm_xmmm8 m	62	0	0	0	0	62	0	
+Mov_moffs8_AL m	61	0	32	0	28	1	0	
+Paddd_xmm_xmmm128 m	61	0	0	0	0	29	32	
+VEX_Blsi_r64_rm64	61	0	0	0	0	61	0	
+VEX_Vblendpd_xmm_xmm_xmmm128_imm8 m	61	0	0	54	0	7	0	2,1
+VEX_Vpmaddwd_xmm_xmm_xmmm128 m	61	4	0	32	0	25	0	
+Adc_rm32_imm8 m	60	1	22	0	19	18	0	
+Mov_EAX_moffs32 m	60	0	26	0	30	4	0	
+VEX_Vmovaps_ymmm256_ymm	60	3	0	5	0	52	0	
+VEX_Vsqrtss_xmm_xmm_xmmm32 m	60	0	0	1	0	58	1	
+Rol_rm8_1	58	0	0	0	0	58	0	1
+And_rm16_imm8	57	4	0	2	0	51	0	
+Clc	57	0	12	0	10	35	0	
+VEX_Vcvtph2ps_ymm_xmmm128	57	0	0	0	0	57	0	
+VEX_Vpermilps_ymm_ymmm256_imm8	57	34	0	19	0	4	0	27,177
+Mov_AL_moffs8 m	56	0	24	0	28	4	0	
+Movsb_m8_m8	56	0	33	0	22	1	0	
+VEX_Vpcmpeqw_xmm_xmm_xmmm128 m	56	4	0	0	0	52	0	
+VEX_Vpsllq_xmm_xmm_xmmm128	56	32	0	24	0	0	0	
+Movsq_m64_m64 rep	55	39	0	0	0	16	0	
+Sbb_rm32_r32 m	55	0	9	0	42	4	0	
+VEX_Vmulpd_xmm_xmm_xmmm128 m	55	15	0	13	0	27	0	
+VEX_Vpminsd_xmm_xmm_xmmm128 m	55	0	0	0	0	55	0	
+VEX_Vpunpcklbw_xmm_xmm_xmmm128	55	2	0	0	0	53	0	
+VEX_Vunpckhpd_xmm_xmm_xmmm128 m	55	15	0	0	0	40	0	
+VEX_Vunpckhpd_ymm_ymm_ymmm256	55	24	0	10	0	21	0	
+Add_rm32_imm32 m	54	12	0	8	8	26	0	
+Loop_rel8_64_RCX	54	0	21	0	5	28	0	
+Sbb_rm32_imm8 m	54	1	21	0	22	10	0	
+VEX_Vbroadcastsd_ymm_xmm	54	0	0	0	0	54	0	
+VEX_Vcvttsd2si_r32_xmmm64 m	54	2	0	2	0	49	1	
+VEX_Vmulpd_ymm_ymm_ymmm256	54	12	0	2	0	40	0	
+Sub_rm16_r16	53	0	0	0	0	53	0	
+Pushfq	52	0	20	1	28	3	0	
+Ror_rm8_imm8 m	52	0	0	0	0	52	0	132,16,182,194
+VEX_Vcvttps2dq_ymm_ymmm256	52	0	0	0	0	52	0	
+VEX_Vpminuw_xmm_xmm_xmmm128 m	52	0	0	0	0	52	0	
+VEX_Vpmovzxbd_ymm_xmmm64	52	0	0	0	0	52	0	
+VEX_Vpunpckhbw_xmm_xmm_xmmm128	52	11	0	2	0	39	0	
+Ror_rm16_imm8	51	0	0	0	0	51	0	4,2
+Stmxcsr_m32 m	51	17	0	17	0	17	0	
+VEX_Vcvtdq2pd_xmm_xmmm64	51	2	0	0	0	49	0	
+VEX_Vfmadd213pd_xmm_xmm_xmmm128 m	51	0	0	0	0	51	0	
+VEX_Vrsqrtps_ymm_ymmm256	51	0	0	0	0	51	0	
+Inc_rm64 m lock	50	20	0	4	0	26	0	
+VEX_Vpcmpgtd_ymm_ymm_ymmm256	50	0	0	0	0	50	0	
+Bts_rm64_r64	49	5	0	0	0	44	0	
+Fdivp_sti_st0	49	17	0	14	0	18	0	
+Out_DX_EAX	49	0	6	0	41	2	0	
+Popfq	49	0	15	0	33	1	0	
+VEX_Vaddpd_ymm_ymm_ymmm256	49	30	0	4	0	15	0	
+VEX_Vfmadd231pd_xmm_xmm_xmmm128	49	0	0	0	0	49	0	
+VEX_Vpmaxub_xmm_xmm_xmmm128	49	0	0	0	0	49	0	
+Movdqa_xmmm128_xmm m	48	0	0	0	0	48	0	
+VEX_Vcmpsd_xmm_xmm_xmmm64_imm8 m	48	9	0	8	0	29	2	1,0,4,6
+VEX_Vextractf128_xmmm128_ymm_imm8 m	48	2	0	0	0	46	0	1
+VEX_Vpmaxud_ymm_ymm_ymmm256	48	0	0	0	0	48	0	
+VEX_Vfmadd231pd_ymm_ymm_ymmm256	47	0	0	0	0	47	0	
+VEX_Vmovmskpd_r32_ymm	47	1	0	0	0	46	0	
+VEX_Vpshuflw_xmm_xmmm128_imm8 m	47	27	0	16	0	4	0	216,225,232
+VEX_Vfnmsub213ss_xmm_xmm_xmmm32 m	46	0	0	0	0	46	0	
+VEX_Vpackuswb_ymm_ymm_ymmm256	46	0	0	0	0	46	0	
+VEX_Vpaddsw_xmm_xmm_xmmm128	46	23	0	23	0	0	0	
+VEX_Vperm2i128_ymm_ymm_ymmm256_imm8	46	0	0	0	0	38	8	49,8,129,32,2,33,40
+VEX_Vpmaxsd_xmm_xmm_xmmm128 m	46	2	0	0	0	44	0	
+VEX_Vpmovmskb_r32_ymm	46	0	0	0	0	46	0	
+Add_r32_rm32	45	0	0	0	36	9	0	
+Cmovne_r16_rm16	45	9	0	34	0	2	0	
+Fcmovnbe_st0_sti	45	12	0	18	0	15	0	
+VEX_Vpcmpgtd_xmm_xmm_xmmm128 m	45	4	0	2	0	39	0	
+Hlt	44	5	2	5	20	12	0	
+Mov_r8_rm8	44	0	10	0	34	0	0	
+Pshufb_xmm_xmmm128 m	44	0	0	0	0	44	0	
+Stc	44	0	8	0	5	31	0	
+VEX_Vfmadd132ps_ymm_ymm_ymmm256	44	0	0	0	0	44	0	
+VEX_Vpminud_xmm_xmm_xmmm128 m	44	9	0	0	0	35	0	
+VEX_Vpsrlvq_ymm_ymm_ymmm256	44	0	0	0	0	44	0	
+Aesenclast_xmm_xmmm128	43	0	0	0	0	43	0	
+And_rm16_r16	43	15	0	10	0	18	0	
+Fisttp_m32int m	43	8	13	8	1	13	0	
+Lodsb_AL_m8	43	0	21	0	21	1	0	
+Sti	43	0	1	0	2	40	0	
+VEX_Sarx_r32_rm32_r32	43	0	0	0	0	43	0	
+VEX_Vpmovzxwd_ymm_xmmm128 m	43	0	0	0	0	43	0	
+Leaveq	42	0	18	0	4	20	0	
+VEX_Vmovq_xmmm64_xmm	42	0	0	0	0	42	0	
+VEX_Vunpckhps_xmm_xmm_xmmm128 m	42	0	0	8	0	34	0	
+And_rm8_imm8 m lock	41	0	0	0	0	41	0	253,254,14,223,247
+VEX_Shlx_r64_rm64_r64 m	41	0	0	0	0	41	0	
+VEX_Vcvtpd2ps_xmm_ymmm256 m	41	0	0	0	0	41	0	
+Fsubr_sti_st0	40	14	0	12	0	14	0	
+Lzcnt_r64_rm64 m	40	20	0	11	0	9	0	
+Pshufb_xmm_xmmm128	40	0	0	0	0	32	8	
+Sbb_EAX_imm32	40	0	4	0	28	8	0	
+Sub_rm32_imm32	40	30	0	0	0	8	2	
+VEX_Vdivps_ymm_ymm_ymmm256	40	31	0	0	0	9	0	
+Jmp_m1632 m	39	0	29	0	9	1	0	
+Ldmxcsr_m32 m	39	13	0	13	0	13	0	
+Loopne_rel8_64_RCX	39	0	6	0	9	24	0	
+VEX_Vcvtpd2ps_xmm_xmmm128 m	39	0	0	0	0	39	0	
+VEX_Vcvttsd2si_r64_xmmm64 m	39	0	0	0	0	38	1	
+VEX_Vfmadd213pd_xmm_xmm_xmmm128	39	0	0	0	0	39	0	
+VEX_Vfmaddsub231ps_xmm_xmm_xmmm128	39	0	0	0	0	39	0	
+VEX_Vpaddb_xmm_xmm_xmmm128	39	16	0	0	0	23	0	
+VEX_Vpmaxuw_xmm_xmm_xmmm128 m	39	0	0	0	0	39	0	
+VEX_Vpsrld_xmm_xmm_xmmm128	39	0	0	0	0	39	0	
+Add_rm16_imm8	38	1	0	0	0	37	0	
+And_rm64_imm32 m	38	0	0	0	0	38	0	
+Cmovs_r64_rm64 m	38	0	0	0	0	38	0	
+Std	38	0	15	0	15	8	0	
+Test_AX_imm16	38	3	0	32	0	3	0	
+VEX_Vandnps_ymm_ymm_ymmm256 m	38	0	0	0	0	38	0	
+VEX_Vpermq_ymm_ymmm256_imm8 m	38	0	0	0	0	38	0	236,208,233
+Push_rm64	37	0	6	0	29	2	0	
+VEX_Vfnmadd132ps_ymm_ymm_ymmm256	37	0	0	0	0	37	0	
+VEX_Vpcmpeqw_ymm_ymm_ymmm256	37	0	0	0	0	37	0	
+VEX_Vpmovzxbd_ymm_xmmm64 m	37	0	0	0	0	37	0	
+VEX_Vpsadbw_xmm_xmm_xmmm128	37	0	0	0	0	37	0	
+VEX_Vandnpd_xmm_xmm_xmmm128	36	3	0	2	0	31	0	
+VEX_Vpmovsxbd_ymm_xmmm64	36	0	0	0	0	36	0	
+VEX_Vxorpd_ymm_ymm_ymmm256	36	8	0	10	0	18	0	
+Cmp_r8_rm8	35	0	31	0	3	1	0	
+VEX_Rorx_r64_rm64_imm8 m	35	0	0	0	0	35	0	32,33
+VEX_Vfnmadd231sd_xmm_xmm_xmmm64	35	0	0	0	0	35	0	
+VEX_Vpminub_xmm_xmm_xmmm128	35	0	0	0	0	35	0	
+VEX_Vpmovzxwd_xmm_xmmm64 m	35	1	0	0	0	34	0	
+VEX_Vrcpps_xmm_xmmm128 m	35	0	0	1	0	34	0	
+Cmovae_r32_rm32 m	34	0	0	0	0	34	0	
+Fstp_m64fp m	34	11	0	12	0	11	0	
+Test_rm16_imm16	34	0	0	34	0	0	0	
+VEX_Bextr_r64_rm64_r64 m	34	1	0	0	0	33	0	
+VEX_Vpmovsxwq_ymm_xmmm64 m	34	0	0	0	0	34	0	
+VEX_Vpsubq_xmm_xmm_xmmm128	34	0	0	11	0	23	0	
+And_rm16_imm16	33	3	0	12	0	18	0	
+Cvtsd2si_r32_xmmm64	33	11	0	11	0	11	0	
+Fsub_sti_st0	33	11	0	12	0	10	0	
+Tzcnt_r32_rm32 m	33	0	0	0	0	33	0	
+VEX_Vblendvps_ymm_ymm_ymmm256_ymm m	33	1	0	0	0	32	0	
+VEX_Vdivpd_xmm_xmm_xmmm128	33	2	0	4	0	27	0	
+VEX_Vzeroupper	33	0	0	0	0	29	4	
+Div_rm16 m	32	11	0	19	0	2	0	
+Sub_rm32_imm32 m	32	0	21	0	9	0	2	
+VEX_Vpandn_xmm_xmm_xmmm128 m	32	3	0	5	0	24	0	
+Aeskeygenassist_xmm_xmmm128_imm8	31	0	0	0	0	31	0	0,1,2,4,8,16,32,64,128,27,54
+Cmovge_r64_rm64 m	31	2	0	4	0	25	0	
+Movsd_m32_m32	31	0	5	0	25	1	0	
+Or_rm16_imm8 m lock	31	0	0	0	0	31	0	
+Pop_r16	31	0	19	0	12	0	0	
+VEX_Vfnmadd213ps_ymm_ymm_ymmm256	31	0	0	0	0	31	0	
+VEX_Vpunpcklqdq_xmm_xmm_xmmm128 m	31	2	0	6	0	23	0	
+Xchg_rm8_r8	31	0	8	0	23	0	0	
+And_rm16_imm8 m lock	30	0	0	0	0	30	0	
+Sahf	30	0	21	2	6	1	0	
+Seto_rm8	30	16	0	2	0	12	0	
+VEX_Vfmsub231ps_ymm_ymm_ymmm256	30	0	0	0	0	30	0	
+VEX_Vmovsldup_xmm_xmmm128 m	30	26	0	2	0	2	0	
+Xor_rm64_imm32	30	3	0	7	0	20	0	
+Mov_r32m16_Sreg m	29	0	7	0	15	7	0	
+Test_rm64_imm32	29	2	0	2	0	25	0	
+VEX_Vaddpd_xmm_xmm_xmmm128 m	29	1	0	2	0	26	0	
+VEX_Vpermilps_ymm_ymmm256_imm8 m	29	4	0	12	0	13	0	27,78,177,216
+Fild_m64int m	28	9	0	9	1	9	0	
+Fsubr_st0_sti	28	7	0	14	0	7	0	
+VEX_Vcvttpd2dq_xmm_ymmm256	28	14	0	0	0	14	0	
+VEX_Vcvttps2dq_xmm_xmmm128 m	28	0	0	0	0	28	0	
+VEX_Vfmsub231sd_xmm_xmm_xmmm64 m	28	0	0	0	0	28	0	
+VEX_Vpmovsxdq_ymm_xmmm128 m	28	0	0	0	0	28	0	
+Fisttp_m64int m	27	9	0	9	0	9	0	
+Fnstcw_m2byte m	27	9	0	9	0	9	0	
+VEX_Sarx_r64_rm64_r64	27	0	0	0	0	27	0	
+VEX_Vptest_ymm_ymmm256 m	27	0	0	0	0	27	0	
+Aesdec_xmm_xmmm128 m	26	0	0	0	0	26	0	
+Btc_rm64_r64	26	0	0	0	0	26	0	
+Cmovno_r64_rm64	26	5	0	2	0	19	0	
+Cmovns_r16_rm16	26	0	0	26	0	0	0	
+Sar_rm32_CL	26	16	1	9	0	0	0	
+Stosb_m8_AL rep	26	2	0	2	0	22	0	
+VEX_Vpsubsw_xmm_xmm_xmmm128	26	13	0	13	0	0	0	
+VEX_Vpunpcklqdq_ymm_ymm_ymmm256	26	0	0	0	0	26	0	
+VEX_Vroundpd_xmm_xmmm128_imm8	26	0	0	0	0	26	0	9
+Adc_EAX_imm32	25	0	4	0	13	8	0	
+Fnstenv_m28byte m	25	8	0	8	0	9	0	
+Fstp_m32fp m	25	8	0	9	0	8	0	
+Movq_xmm_xmmm64 m	25	0	0	0	0	21	4	
+Retfd	25	0	1	0	18	6	0	
+Ror_rm8_1	25	0	0	0	0	25	0	1
+VEX_Vpermpd_ymm_ymmm256_imm8 m	25	0	0	0	0	25	0	27,147,216,57,120,198
+VEX_Vpmovsxwd_ymm_xmmm128	25	0	0	0	0	25	0	
+VEX_Vroundps_xmm_xmmm128_imm8 m	25	0	0	8	0	17	0	3,11,1,2,9,10
+Xor_r8_rm8	25	0	0	0	25	0	0	
+Bsr_r64_rm64	24	0	0	0	0	24	0	
+Cli	24	0	4	0	2	18	0	
+Fcmove_st0_sti	24	6	0	8	0	10	0	
+Fdivr_m64fp m	24	6	0	6	0	12	0	
+Fdivr_sti_st0	24	8	0	8	0	8	0	
+Fild_m32int m	24	6	0	8	1	9	0	
+Palignr_xmm_xmmm128_imm8	24	0	0	0	0	0	24	4
+Ror_rm32_CL	24	0	0	0	0	24	0	
+Sha256msg1_xmm_xmmm128	24	0	0	0	0	0	24	
+Sha256msg2_xmm_xmmm128	24	0	0	0	0	0	24	
+VEX_Vfmadd132ps_ymm_ymm_ymmm256 m	24	0	0	0	0	24	0	
+VEX_Vpcmpgtw_xmm_xmm_xmmm128	24	0	0	0	0	24	0	
+VEX_Vtestpd_ymm_ymmm256	24	0	0	0	0	24	0	
+Add_rm16_imm8 m	23	3	0	10	0	10	0	
+Call_m1632 m	23	0	20	0	3	0	0	
+Cmovb_r32_rm32 m	23	1	0	1	0	21	0	
+Movq_xmm_rm64	23	1	0	1	0	21	0	
+Ror_rm32_1	23	5	0	18	0	0	0	1
+Shl_rm64_1	23	0	0	0	0	21	2	1
+Sub_rm64_imm8 m	23	5	0	1	0	17	0	
+VEX_Vpcmpistri_xmm_xmmm128_imm8	23	10	0	3	0	10	0	56,24,0,64
+VEX_Vpmullw_xmm_xmm_xmmm128	23	4	0	0	0	14	5	
+Add_rm16_r16 m lock	22	0	0	0	0	22	0	
+Cmovg_r16_rm16	22	1	0	21	0	0	0	
+Fcmovnb_st0_sti	22	9	0	9	0	4	0	
+Fcmovu_st0_sti	22	10	0	10	0	2	0	
+Loope_rel8_64_RCX	22	0	4	1	6	11	0	
+Retnq_imm16	22	0	1	0	6	15	0	
+VEX_Vroundss_xmm_xmm_xmmm32_imm8 m	22	0	0	1	0	19	2	9,11,10,4
+VEX_Vsqrtpd_xmm_xmmm128	22	0	0	0	0	22	0	
+Cmove_r16_rm16	21	5	0	13	0	3	0	
+Cmovl_r16_rm16	21	1	0	20	0	0	0	
+Cmovp_r64_rm64	21	4	0	0	0	15	2	
+Fldcw_m2byte m	21	7	0	7	0	7	0	
+Movbe_m64_r64 m	21	7	0	0	0	14	0	
+Movd_xmm_rm32	21	1	0	1	0	19	0	
+Setns_rm8 m	21	1	0	5	0	15	0	
+Shr_rm32_CL m	21	4	2	4	4	6	1	
+VEX_Vandnps_ymm_ymm_ymmm256	21	3	0	2	0	16	0	
+VEX_Vmovapd_ymm_ymmm256	21	4	0	0	0	17	0	
+VEX_Vpshufb_ymm_ymm_ymmm256 m	21	0	0	0	0	21	0	
+VEX_Vroundps_ymm_ymmm256_imm8	21	0	0	0	0	21	0	1,9,10
+Xchg_rm32_r32	21	0	10	0	11	0	0	
+Adc_rm16_imm8	20	0	0	1	0	19	0	
+Cpuid	20	0	0	0	0	20	0	
+Popcnt_r64_rm64 m	20	3	0	0	0	17	0	
+VEX_Vcmppd_ymm_ymm_ymmm256_imm8	20	18	0	0	0	2	0	1,5
+VEX_Vpmovzxbq_ymm_xmmm32 m	20	0	0	0	0	20	0	
+VEX_Vrsqrtps_xmm_xmmm128 m	20	0	0	3	0	17	0	
+Xlat_m8 m	20	0	3	0	9	8	0	
+Xor_rm32_imm8 m	20	3	8	0	4	5	0	
+Fldenv_m28byte m	19	6	0	6	1	6	0	
+Idiv_rm8	19	0	0	0	12	7	0	
+Mov_r32m16_Sreg	19	0	6	0	13	0	0	
+VEX_Vpcmpgtq_ymm_ymm_ymmm256 m	19	0	0	0	0	19	0	
+Bts_rm32_r32 m lock	18	0	0	0	0	18	0	
+Cmovae_r64_rm64 m	18	0	0	0	0	18	0	
+Fnstsw_AX	18	6	0	6	0	6	0	
+Fprem1	18	6	0	6	0	6	0	
+Or_rm16_r16 m lock	18	0	0	0	0	18	0	
+Punpcklwd_xmm_xmmm128	18	0	0	0	0	18	0	
+Sbb_r8_rm8 m	18	0	0	0	18	0	0	
+Setge_rm8 m	18	0	0	0	0	18	0	
+Shrd_rm64_r64_CL	18	0	0	18	0	0	0	
+VEX_Vaddsubps_xmm_xmm_xmmm128	18	3	0	1	0	14	0	
+VEX_Vmovntps_m128_xmm m	18	0	0	0	0	18	0	
+VEX_Vpmaddubsw_xmm_xmm_xmmm128	18	0	0	0	0	18	0	
+VEX_Vpmovsxbw_xmm_xmmm64	18	6	0	4	0	8	0	
+Xorps_xmm_xmmm128 m	18	0	0	0	0	18	0	
+Adc_rm32_imm32 m	17	0	2	0	15	0	0	
+Cmovl_r64_rm64 m	17	0	0	2	0	15	0	
+Cmovle_r16_rm16	17	1	0	16	0	0	0	
+Push_r16	17	0	15	0	2	0	0	
+Rol_rm8_imm8 m	17	0	4	0	7	6	0	0,5,9,102,137,196,255
+Setle_rm8 m	17	0	0	1	0	16	0	
+Shr_rm32_imm8 m	17	0	0	0	0	17	0	2,3,7,16,24,10,12,20
+Sub_rm16_r16 m lock	17	0	0	0	0	17	0	
+Sub_rm64_r64 m lock	17	6	0	0	0	11	0	
+VEX_Vfnmsub132ss_xmm_xmm_xmmm32	17	0	0	0	0	17	0	
+VEX_Vpermps_ymm_ymm_ymmm256 m	17	0	0	0	0	17	0	
+Fdivr_m32fp m	16	4	0	7	0	5	0	
+Sub_rm32_r32 m lock	16	0	0	0	0	16	0	
+VEX_Vfmsub132ps_ymm_ymm_ymmm256	16	0	0	0	0	16	0	
+VEX_Vfnmadd213sd_xmm_xmm_xmmm64	16	0	0	0	0	16	0	
+VEX_Vminpd_xmm_xmm_xmmm128	16	0	0	0	0	16	0	
+VEX_Vpabsd_xmm_xmmm128	16	0	0	0	0	16	0	
+VEX_Vpackuswb_xmm_xmm_xmmm128 m	16	4	0	4	0	8	0	
+VEX_Vpaddb_xmm_xmm_xmmm128 m	16	12	0	4	0	0	0	
+VEX_Vperm2f128_ymm_ymm_ymmm256_imm8 m	16	2	0	0	0	14	0	2,32,49
+VEX_Vpmaskmovd_xmm_xmm_m128 m	16	0	0	0	0	16	0	
+VEX_Vpmovsxbq_xmm_xmmm16	16	1	0	0	0	15	0	
+VEX_Vpsrld_ymm_ymm_xmmm128	16	0	0	0	0	16	0	
+Xor_rm32_imm32 m	16	0	2	0	10	3	1	
+Adc_r32_rm32 m	15	0	3	0	11	1	0	
+Cmc	15	2	0	2	4	7	0	
+Cmovns_r32_rm32 m	15	0	0	2	0	13	0	
+Fsqrt	15	5	0	5	0	5	0	
+Movsd_xmmm64_xmm m	15	5	0	5	0	5	0	
+Movss_xmmm32_xmm m	15	5	0	5	0	5	0	
+VEX_Blsr_r64_rm64	15	6	0	0	0	9	0	
+VEX_Vdivps_ymm_ymm_ymmm256 m	15	14	0	0	0	1	0	
+VEX_Vpcmpgtb_xmm_xmm_xmmm128	15	2	0	0	0	13	0	
+VEX_Vpermilps_ymm_ymm_ymmm256 m	15	1	0	0	0	14	0	
+VEX_Vpslldq_ymm_ymm_imm8	15	0	0	0	0	15	0	4,8,11
+VEX_Vpsllq_ymm_ymm_xmmm128	15	0	0	0	0	15	0	
+Aesdeclast_xmm_xmmm128	14	0	0	0	0	14	0	
+And_AX_imm16	14	5	0	6	0	3	0	
+Cmova_r16_rm16	14	0	0	14	0	0	0	
+Lfence	14	0	0	0	0	14	0	
+Sub_rm16_imm8	14	0	0	0	0	14	0	
+VEX_Vcvtsi2sd_xmm_xmm_rm64 m	14	3	0	0	0	8	3	
+VEX_Vfmsub132ss_xmm_xmm_xmmm32	14	0	0	0	0	14	0	
+VEX_Vmaskmovps_xmm_xmm_m128 m	14	4	0	4	0	6	0	
+VEX_Vminps_ymm_ymm_ymmm256 m	14	4	0	2	0	8	0	
+VEX_Vpclmulqdq_xmm_xmm_xmmm128_imm8 m	14	0	0	0	0	14	0	16
+VEX_Vsubpd_ymm_ymm_ymmm256	14	4	0	2	0	8	0	
+Adc_r8_rm8 m	13	0	6	0	6	1	0	
+Cmova_r32_rm32 m	13	0	0	3	0	10	0	
+Dec_rm64 m lock	13	5	0	0	0	8	0	
+Fdivr_st0_sti	13	0	12	0	0	1	0	
+Idiv_rm64 m	13	4	0	4	0	3	2	
+In_EAX_DX	13	0	4	0	2	7	0	
+Mov_Sreg_r32m16	13	0	9	0	4	0	0	
+Pshuflw_xmm_xmmm128_imm8	13	0	0	0	0	13	0	27,0
+Ror_rm32_1 m	13	0	0	0	0	13	0	1
+Test_RAX_imm32	13	0	0	0	0	13	0	
+VEX_Vaesimc_xmm_xmmm128 m	13	0	0	0	0	13	0	
+VEX_Vcvtps2pd_xmm_xmmm64 m	13	0	0	0	0	13	0	
+VEX_Vfmsub213sd_xmm_xmm_xmmm64	13	0	0	0	0	13	0	
+VEX_Vmaxps_ymm_ymm_ymmm256 m	13	0	0	0	0	13	0	
+VEX_Vpackusdw_ymm_ymm_ymmm256	13	0	0	0	0	13	0	
+VEX_Vpslld_xmm_xmm_xmmm128	13	0	0	0	0	13	0	
+VEX_Vpsrlvq_xmm_xmm_xmmm128 m	13	0	0	0	0	13	0	
+VEX_Vpsrlvq_ymm_ymm_ymmm256 m	13	0	0	0	0	13	0	
+Adc_rm64_r64 m	12	0	0	0	0	12	0	
+Cmovs_r32_rm32 m	12	1	0	1	0	10	0	
+Fdiv_m32fp m	12	2	0	4	0	6	0	
+Fst_m64fp m	12	4	0	4	0	4	0	
+Fsub_m64fp m	12	6	0	6	0	0	0	
+Not_rm32 m	12	0	0	2	0	9	1	
+VEX_Vdpps_xmm_xmm_xmmm128_imm8 m	12	12	0	0	0	0	0	241
+VEX_Vmaxpd_xmm_xmm_xmmm128	12	0	0	0	0	12	0	
+VEX_Vpabsw_xmm_xmmm128	12	0	0	0	0	12	0	
+VEX_Vpaddw_ymm_ymm_ymmm256	12	0	0	0	0	12	0	
+VEX_Vpavgb_xmm_xmm_xmmm128 m	12	0	0	0	0	12	0	
+VEX_Vpmovzxdq_ymm_xmmm128 m	12	0	0	0	0	12	0	
+VEX_Vpmuldq_xmm_xmm_xmmm128	12	0	0	12	0	0	0	
+Xchg_rm8_r8 m lock	12	4	0	4	0	4	0	
+Adc_rm8_r8	11	0	0	0	2	9	0	
+Add_rm8_r8 m lock	11	0	3	0	1	7	0	
+Cmovle_r32_rm32 m	11	0	0	1	0	10	0	
+Fistp_m64int m	11	2	1	2	1	5	0	
+Neg_rm32 m	11	2	0	3	0	5	1	
+VEX_Bzhi_r32_rm32_r32 m	11	0	0	0	0	11	0	
+VEX_Vcmppd_xmm_xmm_xmmm128_imm8 m	11	2	0	3	0	6	0	5,0
+VEX_Vcvttpd2dq_xmm_xmmm128 m	11	0	0	0	0	11	0	
+VEX_Vpbroadcastw_ymm_xmmm16	11	0	0	0	0	11	0	
+VEX_Vpmovsxbw_ymm_xmmm128 m	11	0	0	0	0	11	0	
+VEX_Vpsravd_xmm_xmm_xmmm128 m	11	0	0	0	0	11	0	
+Clwb_m8 m	10	0	0	0	0	10	0	
+Cmovb_r16_rm16	10	1	0	8	0	1	0	
+Cmovg_r64_rm64 m	10	0	0	9	0	1	0	
+Cmovo_r32_rm32	10	0	0	0	0	10	0	
+Fild_m16int m	10	2	0	0	0	8	0	
+Fnstsw_m2byte m	10	3	0	3	0	4	0	
+In_AL_DX	10	0	1	0	2	7	0	
+Pshufhw_xmm_xmmm128_imm8	10	0	0	0	0	10	0	27
+Pxor_xmm_xmmm128 m	10	0	0	0	0	10	0	
+Ror_rm8_1 m	10	0	0	0	0	10	0	1
+Sal_rm8_imm8 m	10	0	0	0	0	10	0	139,0,72,76,137,141,184,192,250
+Sbb_r32_rm32 m	10	0	0	0	8	2	0	
+Sbb_rm32_imm32 m	10	0	1	0	9	0	0	
+Sbb_rm64_r64 m	10	0	0	0	2	8	0	
+VEX_Vcvtps2pd_ymm_xmmm128 m	10	0	0	0	0	10	0	
+VEX_Vdivpd_ymm_ymm_ymmm256	10	0	0	2	0	8	0	
+VEX_Vorpd_ymm_ymm_ymmm256	10	7	0	0	0	3	0	
+VEX_Vorpd_ymm_ymm_ymmm256 m	10	0	0	0	0	10	0	
+VEX_Vpandn_ymm_ymm_ymmm256 m	10	0	0	0	0	10	0	
+VEX_Vphminposuw_xmm_xmmm128	10	0	0	0	0	10	0	
+VEX_Vpmaxsb_xmm_xmm_xmmm128	10	0	0	0	0	10	0	
+VEX_Vpminsb_xmm_xmm_xmmm128	10	0	0	0	0	10	0	
+VEX_Vpmovzxwq_xmm_xmmm32 m	10	0	0	2	0	8	0	
+VEX_Vpmovzxwq_ymm_xmmm64	10	0	0	0	0	10	0	
+VEX_Vpmullw_xmm_xmm_xmmm128 m	10	0	0	0	0	10	0	
+VEX_Vpmuludq_xmm_xmm_xmmm128	10	0	0	0	0	10	0	
+VEX_Vrsqrtss_xmm_xmm_xmmm32 m	10	0	0	0	0	10	0	
+Add_r8_rm8	9	0	0	0	3	6	0	
+Bt_rm16_imm8	9	3	0	3	0	3	0	10
+Cmovbe_r16_rm16	9	1	0	8	0	0	0	
+Cmpsb_m8_m8 rep	9	3	0	3	0	3	0	
+Fscale	9	3	0	3	0	3	0	
+Movsd_xmm_xmmm64 m	9	3	0	3	0	3	0	
+Movss_xmm_xmmm32 m	9	3	0	3	0	3	0	
+Out_DX_AL	9	0	1	0	4	4	0	
+Sar_rm32_imm8 m	9	0	1	0	0	8	0	32,47,56,64,70,77,85,89,148
+Shl_rm32_imm8 m	9	0	0	0	0	9	0	8,22,2,3,4
+Shr_rm64_imm8 m	9	0	0	0	0	9	0	33,3,4,6,18,28,35
+VEX_Vdpps_xmm_xmm_xmmm128_imm8	9	9	0	0	0	0	0	241
+VEX_Vfnmadd213sd_xmm_xmm_xmmm64 m	9	0	0	0	0	9	0	
+VEX_Vmovhps_m64_xmm m	9	0	0	0	0	9	0	
+VEX_Vpbroadcastb_ymm_xmmm8	9	0	0	0	0	9	0	
+VEX_Vpermilpd_ymm_ymmm256_imm8	9	7	0	2	0	0	0	5,12,1
+VEX_Vpmaskmovd_m128_xmm_xmm m	9	0	0	0	0	9	0	
+VEX_Vpslld_ymm_ymm_xmmm128	9	0	0	0	0	9	0	
+VEX_Vpsllvq_xmm_xmm_xmmm128 m	9	0	0	0	0	9	0	
+VEX_Vrcpss_xmm_xmm_xmmm32 m	9	0	0	0	0	9	0	
+VEX_Vshufpd_xmm_xmm_xmmm128_imm8 m	9	0	0	0	0	9	0	1
+Xchg_rm32_r32 m lock	9	3	0	3	0	3	0	
+Xchg_rm64_r64 m lock	9	4	0	1	0	4	0	
+Adc_rm64_imm8 m	8	0	0	0	0	8	0	
+Div_rm8 m	8	0	2	0	0	6	0	
+Fcmovb_st0_sti	8	2	0	2	1	3	0	
+Fisttp_m16int m	8	0	0	0	1	7	0	
+Imul_rm64 m	8	0	0	0	0	8	0	
+Iretd	8	0	1	0	2	5	0	
+Not_rm8 m	8	1	0	1	2	4	0	
+Sar_rm8_1	8	0	0	0	0	8	0	1
+Setno_rm8	8	0	0	0	0	8	0	
+Shufpd_xmm_xmmm128_imm8	8	0	0	0	0	8	0	0,1
+VEX_Vfmadd132pd_ymm_ymm_ymmm256 m	8	0	0	0	0	8	0	
+VEX_Vmovshdup_ymm_ymmm256	8	0	0	2	0	6	0	
+VEX_Vpcmpgtd_ymm_ymm_ymmm256 m	8	0	0	0	0	8	0	
+VEX_Vpermilps_ymm_ymm_ymmm256	8	0	0	0	0	8	0	
+VEX_Vpsubq_ymm_ymm_ymmm256 m	8	0	0	0	0	8	0	
+VEX_Vroundsd_xmm_xmm_xmmm64_imm8 m	8	0	0	2	0	6	0	11,10,4,9
+Btc_rm64_imm8	7	0	0	0	0	7	0	31,37,32,41
+Cmovg_r32_rm32 m	7	0	0	0	5	2	0	
+Cmovge_r32_rm32 m	7	1	0	0	0	6	0	
+Extrq_xmm_imm8_imm8	7	0	0	0	0	7	0	
+Lzcnt_r16_rm16	7	5	0	2	0	0	0	
+Lzcnt_r32_rm32 m	7	0	0	0	0	7	0	
+Neg_rm64 m	7	0	0	0	0	6	1	
+Or_r8_rm8	7	0	2	0	4	1	0	
+Packuswb_xmm_xmmm128	7	0	0	0	0	7	0	
+Ror_rm8_CL	7	0	0	0	0	7	0	
+Sar_rm64_CL	7	5	0	2	0	0	0	
+Shld_rm32_r32_imm8	7	0	0	0	0	7	0	16,30,5,31
+Shr_rm32_1 m	7	0	0	0	0	7	0	1
+Sub_RAX_imm32	7	1	1	1	0	4	0	
+VEX_Vblendvpd_xmm_xmm_xmmm128_xmm m	7	0	0	0	0	7	0	
+VEX_Vcvtps2dq_ymm_ymmm256	7	0	0	0	0	7	0	
+VEX_Vmulpd_ymm_ymm_ymmm256 m	7	0	0	0	0	7	0	
+VEX_Vorpd_xmm_xmm_xmmm128 m	7	0	0	0	0	7	0	
+VEX_Vpblendvb_ymm_ymm_ymmm256_ymm	7	0	0	0	0	7	0	
+VEX_Vpmovzxbq_xmm_xmmm16 m	7	5	0	1	0	1	0	
+VEX_Vpmovzxwq_xmm_xmmm32	7	0	0	0	0	7	0	
+VEX_Vpsllw_ymm_ymm_imm8	7	0	0	0	0	7	0	7,8
+And_rm16_r16 m lock	6	0	0	0	0	6	0	
+Cmovge_r16_rm16	6	1	0	5	0	0	0	
+Cmovno_r32_rm32	6	0	0	0	0	6	0	
+Cmpsq_m64_m64 rep	6	2	0	2	0	2	0	
+Cvtsd2si_r64_xmmm64	6	2	0	2	0	2	0	
+Cvtsi2ss_xmm_rm64	6	2	0	2	0	2	0	
+Cvtss2si_r64_xmmm32	6	2	0	2	0	2	0	
+Fisub_m32int m	6	0	0	0	0	6	0	
+Fnclex	6	2	0	2	0	2	0	
+Imul_r16_rm16 m	6	2	0	1	0	3	0	
+Int1	6	0	2	0	1	3	0	
+Movq_xmmm64_xmm m	6	0	0	0	0	2	4	
+Movzx_r64_rm8	6	2	0	2	0	2	0	
+Pinsrq_xmm_rm64_imm8	6	0	0	0	0	6	0	0,1
+Punpcklbw_xmm_xmmm128	6	0	0	0	0	6	0	
+Rol_rm8_1 m	6	0	0	0	2	4	0	1
+Shld_rm64_r64_CL	6	0	0	6	0	0	0	
+Shr_rm64_1 m	6	0	0	0	0	6	0	1
+Sub_rm16_imm8 m lock	6	0	0	0	0	6	0	
+Test_rm8_imm8_F6r1 m	6	0	0	0	0	6	0	132,198,4
+VEX_Vfmadd213pd_ymm_ymm_ymmm256 m	6	0	0	0	0	6	0	
+VEX_Vfnmadd231sd_xmm_xmm_xmmm64 m	6	0	0	0	0	6	0	
+VEX_Vmovddup_ymm_ymmm256	6	1	0	0	0	5	0	
+VEX_Vmovhpd_m64_xmm m	6	0	0	0	0	6	0	
+VEX_Vmovsldup_ymm_ymmm256	6	0	0	0	0	6	0	
+VEX_Vpblendw_ymm_ymm_ymmm256_imm8 m	6	0	0	0	0	6	0	17,170
+VEX_Vpcmpeqw_ymm_ymm_ymmm256 m	6	0	0	0	0	6	0	
+VEX_Vpermilpd_ymm_ymmm256_imm8 m	6	5	0	0	0	1	0	5,9
+VEX_Vpmaxsw_ymm_ymm_ymmm256	6	0	0	0	0	6	0	
+VEX_Vpminsw_ymm_ymm_ymmm256	6	0	0	0	0	6	0	
+VEX_Vpmovsxwq_xmm_xmmm32 m	6	0	0	0	0	6	0	
+VEX_Vunpcklpd_ymm_ymm_ymmm256 m	6	4	0	0	0	2	0	
+Xchg_rm16_r16 m lock	6	2	0	2	0	2	0	
+Adc_r32_rm32	5	0	0	0	4	1	0	
+Adc_rm64_imm32	5	0	0	0	0	5	0	
+Add_rm32_imm8 m lock	5	0	0	0	0	5	0	
+And_rm16_imm16 m lock	5	0	0	0	0	5	0	
+Cmovbe_r64_rm64 m	5	2	0	1	0	2	0	
+Cmovl_r32_rm32 m	5	0	0	0	0	5	0	
+Cmovle_r64_rm64 m	5	0	0	0	0	5	0	
+Fdiv_st0_sti	5	2	0	2	0	1	0	
+Fiadd_m16int m	5	1	1	0	1	2	0	
+Mov_Sreg_r32m16 m	5	0	0	0	5	0	0	
+Neg_rm8 m	5	0	0	0	2	3	0	
+Pop_rm64 m	5	0	2	1	2	0	0	
+Prefetchw_m8 m	5	0	0	0	0	5	0	
+Retfd_imm16	5	0	1	0	2	2	0	
+Sal_rm8_imm8	5	0	0	0	0	5	0	0,255
+Sar_rm8_imm8 m	5	0	5	0	0	0	0	0
+Sets_rm8 m	5	0	0	0	0	5	0	
+Shl_rm32_1 m	5	1	1	1	0	2	0	1
+Sub_rm16_r16 m	5	2	1	0	0	2	0	
+VEX_Vfmadd132sd_xmm_xmm_xmmm64	5	0	0	0	0	5	0	
+VEX_Vfnmadd231pd_xmm_xmm_xmmm128	5	0	0	0	0	5	0	
+VEX_Vfnmsub231ps_ymm_ymm_ymmm256	5	0	0	0	0	5	0	
+VEX_Vfnmsub231sd_xmm_xmm_xmmm64	5	0	0	0	0	5	0	
+VEX_Vmovlpd_xmm_xmm_m64 m	5	0	0	3	0	2	0	
+VEX_Vpcmpgtq_xmm_xmm_xmmm128 m	5	0	0	0	0	5	0	
+VEX_Vpermd_ymm_ymm_ymmm256 m	5	0	0	0	0	5	0	
+VEX_Vphaddw_xmm_xmm_xmmm128	5	0	0	0	0	5	0	
+VEX_Vphsubd_xmm_xmm_xmmm128	5	0	0	0	0	5	0	
+VEX_Vpmovzxbw_ymm_xmmm128	5	0	0	0	0	5	0	
+VEX_Vpsubw_ymm_ymm_ymmm256	5	0	0	0	0	5	0	
+VEX_Vsqrtps_ymm_ymmm256	5	3	0	0	0	2	0	
+VEX_Vtestps_ymm_ymmm256 m	5	0	0	0	0	5	0	
+And_rm64_r64 m lock	4	0	0	0	0	4	0	
+Cmovbe_r32_rm32 m	4	0	0	0	0	4	0	
+Cmovo_r64_rm64	4	0	0	0	0	4	0	
+Fcomp_m32fp m	4	0	0	0	0	4	0	
+Movhpd_m64_xmm m	4	0	0	0	0	0	4	
+Movhpd_xmm_m64 m	4	0	0	0	0	0	4	
+Mul_rm32	4	4	0	0	0	0	0	
+Mul_rm8	4	0	0	0	0	4	0	
+Punpckhbw_xmm_xmmm128	4	0	0	0	0	4	0	
+Rcl_rm32_CL	4	0	0	0	4	0	0	
+Rol_rm32_imm8 m	4	0	1	0	1	2	0	0,57,196
+Ror_rm8_CL m	4	0	0	0	0	4	0	
+Sbb_rm16_r16	4	1	0	3	0	0	0	
+Test_rm32_imm32_F7r1 m	4	0	0	0	0	4	0	
+VEX_Blsr_r32_rm32 m	4	0	0	0	0	4	0	
+VEX_Sarx_r32_rm32_r32 m	4	0	0	0	0	4	0	
+VEX_Vaddsubpd_xmm_xmm_xmmm128	4	1	0	3	0	0	0	
+VEX_Vandnpd_ymm_ymm_ymmm256	4	4	0	0	0	0	0	
+VEX_Vextracti128_xmmm128_ymm_imm8 m	4	0	0	0	0	4	0	1
+VEX_Vfmsub132sd_xmm_xmm_xmmm64 m	4	0	0	0	0	4	0	
+VEX_Vfmsub231pd_xmm_xmm_xmmm128	4	0	0	0	0	4	0	
+VEX_Vfnmsub132ps_ymm_ymm_ymmm256	4	0	0	0	0	4	0	
+VEX_Vmaskmovps_m128_xmm_xmm m	4	0	0	0	0	4	0	
+VEX_Vmovapd_ymmm256_ymm	4	4	0	0	0	0	0	
+VEX_Vpaddb_ymm_ymm_ymmm256 m	4	0	0	0	0	4	0	
+VEX_Vpcmpeqb_ymm_ymm_ymmm256 m	4	0	0	0	0	4	0	
+VEX_Vpmaxuw_ymm_ymm_ymmm256	4	0	0	0	0	4	0	
+VEX_Vpmovsxbw_ymm_xmmm128	4	0	0	0	0	4	0	
+VEX_Vpmovzxbq_ymm_xmmm32	4	0	0	0	0	4	0	
+VEX_Vpmuludq_ymm_ymm_ymmm256 m	4	0	0	0	0	4	0	
+VEX_Vpsrad_xmm_xmm_xmmm128	4	0	0	0	0	4	0	
+VEX_Vpsrlvq_xmm_xmm_xmmm128	4	0	0	0	0	4	0	
+VEX_Vpsubq_xmm_xmm_xmmm128 m	4	4	0	0	0	0	0	
+VEX_Vpunpcklwd_ymm_ymm_ymmm256	4	0	0	0	0	4	0	
+Xor_rm16_r16 m	4	0	0	0	0	4	0	
+Xor_rm32_r32 m lock	4	0	0	0	0	4	0	
+Add_rm64_imm8 m lock	3	0	0	0	0	3	0	
+Addsd_xmm_xmmm64	3	1	0	1	0	1	0	
+And_r32_rm32	3	0	0	0	3	0	0	
+And_r8_rm8	3	0	0	0	0	3	0	
+Btc_rm32_r32	3	0	0	0	0	3	0	
+Fdiv_m64fp m	3	0	0	0	1	2	0	
+Fimul_m16int m	3	0	0	0	0	3	0	
+Frndint	3	1	0	1	0	1	0	
+Fst_m32fp m	3	1	0	1	0	1	0	
+Fxrstor_m512byte m	3	1	0	1	0	1	0	
+Fxsave_m512byte m	3	1	0	1	0	1	0	
+Fxtract	3	1	0	1	0	1	0	
+Idiv_rm16	3	0	0	0	0	3	0	
+Monitorxq	3	0	0	0	0	3	0	
+Mov_rm8_imm8	3	0	0	0	0	3	0	152,177,216
+Mulss_xmm_xmmm32 m	3	1	0	1	0	1	0	
+Neg_rm16 m	3	1	0	1	0	1	0	
+Not_rm64 m	3	0	0	0	0	2	1	
+Or_rm16_imm16 m lock	3	0	0	0	0	3	0	
+Orpd_xmm_xmmm128 m	3	1	0	1	0	1	0	
+Rcl_rm32_imm8 m	3	0	1	0	1	1	0	64,102,124
+Rcl_rm8_1 m	3	0	0	0	1	2	0	1
+Rcr_rm8_1 m	3	0	0	0	0	3	0	1
+Rcr_rm8_imm8	3	0	2	0	0	1	0	15,197
+Rcr_rm8_imm8 m	3	0	0	0	0	3	0	196,226
+Rol_rm32_1	3	0	0	0	1	2	0	1
+Rol_rm8_CL m	3	0	0	0	0	3	0	
+Ror_rm32_imm8 m	3	0	0	0	0	3	0	132,196,208
+Sal_rm8_CL m	3	0	0	0	0	3	0	
+Sar_rm32_1 m	3	0	0	0	0	3	0	1
+Sbb_r8_rm8	3	0	0	0	3	0	0	
+Sbb_rm8_imm8 m	3	0	2	0	0	1	0	0,105,227
+Shr_rm64_CL m	3	0	0	1	0	1	1	
+Shr_rm8_1 m	3	0	0	0	2	1	0	1
+Shr_rm8_imm8 m	3	0	0	0	2	1	0	0,2
+Sqrtsd_xmm_xmmm64	3	1	0	1	0	1	0	
+Sqrtss_xmm_xmmm32	3	1	0	1	0	1	0	
+Stosq_m64_RAX rep	3	1	0	1	0	1	0	
+Sub_r8_rm8	3	0	0	0	1	2	0	
+Sub_rm16_imm16 m lock	3	0	0	0	0	3	0	
+Subsd_xmm_xmmm64 m	3	1	0	1	0	1	0	
+Tzcnt_r64_rm64 m	3	0	0	0	0	3	0	
+VEX_Blsi_r32_rm32 m	3	0	0	0	0	3	0	
+VEX_Vaddsubps_ymm_ymm_ymmm256	3	0	0	0	0	3	0	
+VEX_Vcmppd_ymm_ymm_ymmm256_imm8 m	3	3	0	0	0	0	0	5,0
+VEX_Vcvtdq2ps_ymm_ymmm256 m	3	0	0	0	0	3	0	
+VEX_Vfnmadd132ps_ymm_ymm_ymmm256 m	3	0	0	0	0	3	0	
+VEX_Vfnmadd132sd_xmm_xmm_xmmm64 m	3	0	0	0	0	3	0	
+VEX_Vfnmadd231ps_ymm_ymm_ymmm256 m	3	0	0	0	0	3	0	
+VEX_Vfnmsub213pd_ymm_ymm_ymmm256	3	0	0	0	0	3	0	
+VEX_Vfnmsub213ps_ymm_ymm_ymmm256	3	0	0	0	0	3	0	
+VEX_Vfnmsub213sd_xmm_xmm_xmmm64	3	0	0	0	0	3	0	
+VEX_Vminsd_xmm_xmm_xmmm64 m	3	0	0	0	0	3	0	
+VEX_Vpblendvb_xmm_xmm_xmmm128_xmm m	3	0	0	0	0	3	0	
+VEX_Vpcmpeqb_ymm_ymm_ymmm256	3	0	0	0	0	3	0	
+VEX_Vpcmpistrm_xmm_xmmm128_imm8	3	1	0	1	0	1	0	120
+VEX_Vphaddd_xmm_xmm_xmmm128 m	3	0	0	0	0	3	0	
+VEX_Vpmaddwd_ymm_ymm_ymmm256 m	3	0	0	0	0	3	0	
+VEX_Vpmulhuw_xmm_xmm_xmmm128	3	0	0	0	0	3	0	
+VEX_Vrcpps_ymm_ymmm256 m	3	0	0	0	0	3	0	
+VEX_Vsqrtsd_xmm_xmm_xmmm64 m	3	0	0	2	0	1	0	
+Xchg_r64_RAX	3	0	0	0	2	1	0	
+Xor_r32_rm32	3	0	0	0	2	1	0	
+Adc_rm32_imm32	2	0	0	0	0	2	0	
+Adc_rm8_imm8 m	2	0	1	0	1	0	0	128,130
+Cmove_r16_rm16 m	2	0	0	2	0	0	0	
+Cmovno_r32_rm32 m	2	0	2	0	0	0	0	
+Cmovnp_r64_rm64	2	0	0	0	0	2	0	
+Cmovns_r64_rm64 m	2	0	0	1	0	1	0	
+Crc32_r64_rm64	2	2	0	0	0	0	0	
+Fcom_m64fp m	2	0	2	0	0	0	0	
+Ffree_sti	2	0	0	0	0	2	0	
+Ficomp_m32int m	2	0	0	0	1	1	0	
+Fidiv_m16int m	2	0	0	0	2	0	0	
+Fsin	2	0	2	0	0	0	0	
+Imul_rm8	2	0	0	0	0	2	0	
+Lldt_r32m16 m	2	0	0	0	2	0	0	
+Mov_rm16_Sreg m	2	0	0	2	0	0	0	
+Mwaitx	2	0	0	0	0	2	0	
+Or_r32_rm32	2	0	0	0	1	1	0	
+Pand_xmm_xmmm128 m	2	0	0	0	0	2	0	
+Pinsrd_xmm_rm32_imm8	2	0	0	0	0	2	0	3
+Pinsrd_xmm_rm32_imm8 m	2	0	0	0	0	2	0	2
+Pinsrq_xmm_rm64_imm8 m	2	0	0	0	0	2	0	0
+Psllq_xmm_imm8	2	0	0	0	0	2	0	1
+Psrad_xmm_imm8	2	0	0	0	0	2	0	31
+Psrlq_xmm_imm8	2	0	0	0	0	2	0	63
+Push_imm16	2	0	1	0	1	0	0	
+Rcl_rm32_CL m	2	0	0	0	2	0	0	
+Sal_rm32_1 m	2	0	0	0	0	2	0	1
+Sal_rm32_imm8 m	2	0	0	0	0	2	0	1,124
+Sal_rm8_1 m	2	0	0	0	1	1	0	1
+Sar_rm16_imm8	2	0	0	2	0	0	0	15
+Sar_rm32_CL m	2	0	0	0	0	1	1	
+Sar_rm64_1 m	2	2	0	0	0	0	0	1
+Sar_rm64_CL m	2	0	0	0	0	1	1	
+Sar_rm64_imm8 m	2	2	0	0	0	0	0	32
+Setp_rm8 m	2	1	0	0	0	1	0	
+Shl_rm32_CL m	2	0	0	0	0	1	1	
+Shl_rm64_CL m	2	0	0	0	0	1	1	
+Shld_rm16_r16_imm8	2	0	0	0	0	2	0	8
+Shr_rm16_1	2	2	0	0	0	0	0	1
+Shr_rm8_CL m	2	0	1	0	1	0	0	
+Shrd_rm32_r32_imm8	2	0	0	0	0	2	0	16,25
+Stosd_m32_EAX rep	2	0	0	0	0	2	0	
+VEX_Vblendpd_ymm_ymm_ymmm256_imm8 m	2	0	0	0	0	2	0	1,3
+VEX_Vblendvpd_ymm_ymm_ymmm256_ymm m	2	0	0	0	0	2	0	
+VEX_Vcvtdq2pd_xmm_xmmm64 m	2	0	0	1	0	1	0	
+VEX_Vdivpd_xmm_xmm_xmmm128 m	2	0	0	0	0	2	0	
+VEX_Vfmaddsub213pd_xmm_xmm_xmmm128	2	0	0	0	0	2	0	
+VEX_Vfmaddsub231pd_ymm_ymm_ymmm256	2	0	0	0	0	2	0	
+VEX_Vfmsub213pd_xmm_xmm_xmmm128	2	0	0	0	0	2	0	
+VEX_Vfmsub213ps_ymm_ymm_ymmm256 m	2	0	0	0	0	2	0	
+VEX_Vfmsub213sd_xmm_xmm_xmmm64 m	2	0	0	0	0	2	0	
+VEX_Vfnmadd213pd_xmm_xmm_xmmm128	2	0	0	0	0	2	0	
+VEX_Vfnmsub231pd_ymm_ymm_ymmm256	2	0	0	0	0	2	0	
+VEX_Vmaskmovpd_ymm_ymm_m256 m	2	0	0	0	0	2	0	
+VEX_Vmovdqu_xmm_xmmm128	2	0	0	0	0	2	0	
+VEX_Vpackssdw_xmm_xmm_xmmm128 m	2	0	0	0	0	2	0	
+VEX_Vpaddusb_xmm_xmm_xmmm128	2	0	0	0	0	2	0	
+VEX_Vpcmpestri_xmm_xmmm128_imm8	2	1	0	0	0	1	0	8
+VEX_Vperm2i128_ymm_ymm_ymmm256_imm8 m	2	0	0	0	0	2	0	32
+VEX_Vpmaxsd_ymm_ymm_ymmm256	2	0	0	0	0	2	0	
+VEX_Vpminsd_ymm_ymm_ymmm256	2	0	0	0	0	2	0	
+VEX_Vpmovzxwq_ymm_xmmm64 m	2	0	0	0	0	2	0	
+VEX_Vpmulhw_xmm_xmm_xmmm128 m	2	0	0	0	0	2	0	
+VEX_Vpmullw_ymm_ymm_ymmm256	2	0	0	0	0	2	0	
+VEX_Vpmullw_ymm_ymm_ymmm256 m	2	0	0	0	0	2	0	
+VEX_Vpsadbw_xmm_xmm_xmmm128 m	2	0	0	0	0	2	0	
+VEX_Vpshufd_ymm_ymmm256_imm8 m	2	0	0	0	0	2	0	27
+VEX_Vpsllvd_ymm_ymm_ymmm256 m	2	0	0	0	0	2	0	
+VEX_Vpsravd_xmm_xmm_xmmm128	2	0	0	0	0	2	0	
+VEX_Vpsrlvd_ymm_ymm_ymmm256 m	2	0	0	0	0	2	0	
+VEX_Vpsubw_xmm_xmm_xmmm128 m	2	0	0	0	0	2	0	
+VEX_Vpunpckhqdq_ymm_ymm_ymmm256	2	0	0	0	0	2	0	
+VEX_Vpunpckhwd_ymm_ymm_ymmm256	2	0	0	0	0	2	0	
+VEX_Vpunpcklbw_xmm_xmm_xmmm128 m	2	0	0	0	0	2	0	
+VEX_Vsqrtps_xmm_xmmm128 m	2	1	0	0	0	1	0	
+VEX_Vsqrtps_ymm_ymmm256 m	2	2	0	0	0	0	0	
+VEX_Vunpckhps_ymm_ymm_ymmm256 m	2	0	0	0	0	2	0	
+Xor_rm16_imm8 m	2	0	0	1	0	1	0	
+Adc_RAX_imm32	1	0	0	0	0	1	0	
+Adc_r8_rm8	1	0	1	0	0	0	0	
+Adc_rm16_imm16	1	0	0	0	0	1	0	
+Adc_rm16_imm8 m	1	0	0	0	0	1	0	
+Adc_rm16_r16	1	0	0	0	0	1	0	
+Add_rm64_imm32 m lock	1	0	0	0	0	1	0	
+Btr_rm32_r32 m	1	0	0	0	1	0	0	
+Clflush_m8 m	1	0	0	0	0	1	0	
+Cmovae_r16_rm16	1	0	0	1	0	0	0	
+Cmovae_r16_rm16 m	1	0	0	0	0	1	0	
+Cmovne_r16_rm16 m	1	0	0	1	0	0	0	
+Cmovnp_r32_rm32	1	0	0	0	0	1	0	
+Cmovns_r16_rm16 m	1	0	0	1	0	0	0	
+Cwd	1	0	0	0	0	1	0	
+Fcmovbe_st0_sti	1	0	0	0	0	1	0	
+Fcom_m32fp m	1	0	1	0	0	0	0	
+Fcom_st0_sti_DCD0	1	0	0	0	1	0	0	
+Fiadd_m32int m	1	0	0	0	1	0	0	
+Fimul_m32int m	1	0	0	0	1	0	0	
+Fist_m32int m	1	0	0	0	1	0	0	
+Fistp_m32int m	1	0	0	0	0	1	0	
+Fldl2t	1	0	0	0	0	1	0	
+Frstor_m108byte m	1	0	0	0	1	0	0	
+Fsub_m32fp m	1	0	0	0	0	1	0	
+Fucompp	1	0	0	0	0	1	0	
+Getsecd	1	0	0	0	1	0	0	
+Idiv_rm8 m	1	0	0	0	0	1	0	
+Imul_r16_rm16	1	1	0	0	0	0	0	
+Imul_rm32	1	0	0	0	0	1	0	
+Imul_rm32 m	1	0	1	0	0	0	0	
+Imul_rm8 m	1	0	1	0	0	0	0	
+Lar_r32_r32m16 m	1	0	0	0	0	1	0	
+Mov_rm32_imm32	1	0	0	0	0	1	0	
+Mul_rm8 m	1	0	0	0	0	1	0	
+Not_rm16 m	1	0	0	0	0	1	0	
+Out_imm8_AX	1	0	0	0	1	0	0	
+Pcmpeqb_xmm_xmmm128	1	0	0	0	0	1	0	
+Pmovmskb_r32_xmm	1	0	0	0	0	1	0	
+Pop_rm64	1	0	1	0	0	0	0	
+Rcl_rm8_imm8 m	1	0	0	0	1	0	0	154
+Rcr_rm32_CL m	1	0	0	0	1	0	0	
+Rcr_rm32_imm8	1	0	0	0	0	1	0	34
+Rcr_rm32_imm8 m	1	0	1	0	0	0	0	85
+Rol_rm16_imm8 m	1	1	0	0	0	0	0	8
+Rol_rm32_1 m	1	0	0	0	0	1	0	1
+Rol_rm32_CL m	1	0	1	0	0	0	0	
+Rol_rm64_imm8 m	1	0	0	0	0	1	0	32
+Ror_rm16_1	1	0	0	0	0	1	0	1
+Ror_rm32_CL m	1	0	0	0	0	1	0	
+Ror_rm64_1 m	1	0	0	0	0	1	0	1
+Ror_rm8_imm8	1	0	1	0	0	0	0	216
+Sal_rm32_CL	1	0	0	0	0	1	0	
+Sal_rm8_CL	1	0	0	0	1	0	0	
+Sar_rm8_CL	1	0	0	0	0	1	0	
+Sar_rm8_CL m	1	0	1	0	0	0	0	
+Sbb_r32_rm32	1	0	0	0	0	1	0	
+Setnp_rm8 m	1	0	0	0	0	1	0	
+Shl_rm16_imm8 m	1	0	0	0	0	1	0	8
+Shl_rm8_CL m	1	0	1	0	0	0	0	
+Shrd_rm16_r16_imm8	1	0	0	0	0	1	0	8
+Sub_AX_imm16	1	0	1	0	0	0	0	
+Test_rm64_imm32 m	1	0	0	0	0	1	0	
+Unpcklps_xmm_xmmm128 m	1	0	0	0	0	1	0	
+VEX_Blsi_r64_rm64 m	1	0	0	0	0	1	0	
+VEX_Vaddpd_ymm_ymm_ymmm256 m	1	0	0	0	0	1	0	
+VEX_Vandnpd_xmm_xmm_xmmm128 m	1	1	0	0	0	0	0	
+VEX_Vandpd_ymm_ymm_ymmm256 m	1	1	0	0	0	0	0	
+VEX_Vfmsubadd231ps_xmm_xmm_xmmm128	1	0	0	0	0	1	0	
+VEX_Vfmsubadd231ps_xmm_xmm_xmmm128 m	1	0	0	0	0	1	0	
+VEX_Vfnmadd132sd_xmm_xmm_xmmm64	1	0	0	0	0	1	0	
+VEX_Vfnmsub213pd_xmm_xmm_xmmm128	1	0	0	0	0	1	0	
+VEX_Vfnmsub231sd_xmm_xmm_xmmm64 m	1	0	0	0	0	1	0	
+VEX_Vldmxcsr_m32 m	1	0	0	0	0	1	0	
+VEX_Vmaskmovpd_m256_ymm_ymm m	1	0	0	0	0	1	0	
+VEX_Vmaxpd_ymm_ymm_ymmm256	1	0	0	0	0	1	0	
+VEX_Vmovdqu_ymmm256_ymm	1	0	0	0	0	1	0	
+VEX_Vmovss_xmm_xmm_xmm	1	0	0	1	0	0	0	
+VEX_Vpmaxub_ymm_ymm_ymmm256 m	1	0	0	0	0	1	0	
+VEX_Vpmaxud_ymm_ymm_ymmm256 m	1	0	0	0	0	1	0	
+VEX_Vpminub_ymm_ymm_ymmm256 m	1	0	0	0	0	1	0	
+VEX_Vpmulhuw_xmm_xmm_xmmm128 m	1	0	0	0	0	1	0	
+VEX_Vpslld_ymm_ymm_xmmm128 m	1	0	0	0	0	1	0	
+VEX_Vpsrld_ymm_ymm_xmmm128 m	1	0	0	0	0	1	0	
+VEX_Vpsrldq_ymm_ymm_imm8	1	0	0	0	0	1	0	5
+VEX_Vpsubb_ymm_ymm_ymmm256 m	1	0	0	0	0	1	0	
+VEX_Vpsubd_ymm_ymm_ymmm256 m	1	0	0	0	0	1	0	
+VEX_Vpunpckhbw_ymm_ymm_ymmm256	1	0	0	0	0	1	0	
+VEX_Vpunpckhwd_xmm_xmm_xmmm128 m	1	0	0	0	0	1	0	
+VEX_Vpunpcklbw_ymm_ymm_ymmm256	1	0	0	0	0	1	0	
+VEX_Vroundpd_ymm_ymmm256_imm8	1	0	0	0	0	1	0	9
+VEX_Vsqrtpd_ymm_ymmm256	1	0	0	0	0	1	0	
+VEX_Vstmxcsr_m32 m	1	0	0	0	0	1	0	
+Xor_rm32_imm8 m lock	1	0	0	0	0	1	0	

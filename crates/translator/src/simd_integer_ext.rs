@@ -126,6 +126,10 @@ fn broadcast_width(name: &str) -> Option<u32> {
     if !name.starts_with("pbroadcast") && !name.starts_with("broadcast") {
         return None;
     }
+    // Here `sd` is a double; in the integer names `suffix_width` reads it is a signed dword.
+    if name == "broadcastsd" {
+        return Some(8);
+    }
     suffix_width(name)
 }
 
