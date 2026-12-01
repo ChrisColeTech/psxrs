@@ -5,7 +5,7 @@ use crate::constants::{
 };
 use crate::model::{
     BinaryOp, ColorFormat, Control, Error, ExportTarget, Generation, Instruction, Operation,
-    ShaderStage, UnaryOp, ValueId, ValueKind,
+    ShaderStage, UnaryOp, ValueId,
 };
 
 fn target(number: u8) -> Option<ExportTarget> {
@@ -23,9 +23,8 @@ fn target(number: u8) -> Option<ExportTarget> {
 }
 
 impl Translator<'_> {
-    /// A compressed export carries four 16-bit floats in two registers, each written by
-    /// `v_cvt_pkrtz_f16_f32`. The channel value is the packed float as the target receives
-    /// it: the original float after its trip through 16 bits.
+    /// A compressed export carries four 16-bit values in two registers, usually floats that
+    /// `v_cvt_pkrtz_f16_f32` wrote. A channel's value is what the target receives.
     fn compressed(
         &mut self,
         instruction: &Instruction,
@@ -43,34 +42,11 @@ impl Translator<'_> {
                 (values[2 * pair], values[2 * pair + 1]) = (Some(low), Some(high));
                 continue;
             }
-            // A register written while the lane might be off holds a select; the export
-            // runs under the same predicate, so the written arm is the one it sees.
-            let mut kind = self.program.value(packed)?.kind.clone();
-            while let ValueKind::Select { if_true, .. } = kind {
-                kind = self.program.value(if_true)?.kind.clone();
-            }
-            // Either enable bit of a pair turns on the whole register, both halves.
-            let halves = if let ValueKind::Binary {
-                op: BinaryOp::PackHalf,
-                left,
-                right,
-            } = kind
-            {
-                [
-                    self.unary(UnaryOp::QuantizeHalf, left)?,
-                    self.unary(UnaryOp::QuantizeHalf, right)?,
-                ]
-            } else {
-                // Any other word is two 16-bit floats as they are, low half first.
-                let shift = self.constant(HALF_BITS)?;
-                let high = self.binary(BinaryOp::ShiftRightLogical, packed, shift)?;
-                [
-                    self.unary(UnaryOp::HalfToFloat, packed)?,
-                    self.unary(UnaryOp::HalfToFloat, high)?,
-                ]
-            };
-            for (half, float) in halves.into_iter().enumerate() {
-                values[2 * pair + half] = Some(float);
+            // Either enable bit of a pair turns on the whole register, low half first.
+            let shift = self.constant(HALF_BITS)?;
+            let high = self.binary(BinaryOp::ShiftRightLogical, packed, shift)?;
+            for (half, word) in [packed, high].into_iter().enumerate() {
+                values[2 * pair + half] = Some(self.unary(UnaryOp::HalfToFloat, word)?);
             }
         }
         Ok(values)

@@ -4,7 +4,8 @@ use super::Translator;
 use crate::constants::opcodes::vop;
 use crate::model::{BinaryOp, Error, Instruction, TernaryOp, UnaryOp, ValueId, ValueKind};
 
-const INTEGER: [u16; 13] = [
+const INTEGER: [u16; 14] = [
+    vop::V_CVT_PKRTZ_F16_F32,
     vop::V_SAD_U32,
     vop::V_BFE_U32,
     vop::V_BFI_B32,
@@ -96,6 +97,7 @@ impl Translator<'_> {
     ) -> Result<ValueId, Error> {
         let one = self.constant(1)?;
         match opcode {
+            vop::V_CVT_PKRTZ_F16_F32 => self.packed_halves([a, b]),
             // |a - b| + c, unsigned.
             vop::V_SAD_U32 => {
                 let high = self.op(BinaryOp::UnsignedMaximum, a, b)?;
@@ -159,14 +161,19 @@ impl Translator<'_> {
         let float = FLOAT.contains(&opcode);
         let used = match opcode {
             vop::V_RSQ_CLAMP_F32 | vop::V_CVT_OFF_F32_I4 => 1,
-            vop::V_MUL_I32_I24 | vop::V_MUL_U32_U24 | vop::V_BCNT_U32_B32 => 2,
+            vop::V_MUL_I32_I24
+            | vop::V_MUL_U32_U24
+            | vop::V_BCNT_U32_B32
+            | vop::V_CVT_PKRTZ_F16_F32 => 2,
             byte if (vop::V_CVT_F32_UBYTE0..=vop::V_CVT_F32_UBYTE3).contains(&byte) => 1,
             _ => 3,
         };
-        let first = self.source(instruction, 0, float)?;
+        // Two floats become one packed word.
+        let float_sources = float || opcode == vop::V_CVT_PKRTZ_F16_F32;
+        let first = self.source(instruction, 0, float_sources)?;
         let mut operands = [first; 3];
         for (index, operand) in operands.iter_mut().enumerate().take(used).skip(1) {
-            *operand = self.source(instruction, index, float)?;
+            *operand = self.source(instruction, index, float_sources)?;
         }
         if float {
             self.float_composite(opcode, operands)

@@ -9,6 +9,7 @@ mod descriptors;
 mod export;
 mod flow;
 mod gfx10;
+mod half;
 mod image_address;
 mod image_forms;
 mod image_info;

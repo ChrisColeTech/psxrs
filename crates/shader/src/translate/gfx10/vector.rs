@@ -61,8 +61,7 @@ impl Translator<'_> {
             (("vop1", vop1::V_COS_F32), [x, ..]) => self.turns(UnaryOp::CosTurns, x)?,
             (("vop1", vop1::V_CVT_FLR_I32_F32), [x, ..]) => self.floor_to_signed(x)?,
             (("vop2", vop2::V_CVT_PKRTZ_F16_F32), [low, high, _]) => {
-                let halves = [self.half_toward_zero(low)?, self.half_toward_zero(high)?];
-                self.halves(halves)?
+                self.packed_halves([low, high])?
             }
             (("vop3", number), [low, high, _]) => {
                 let low = self.packed_half(instruction, number, low)?;

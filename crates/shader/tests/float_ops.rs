@@ -156,6 +156,30 @@ fn compressed(values: [f32; 4], pack_second: bool) -> Result<Vec<ValueKind>, Err
         .collect())
 }
 
+/// SPIR-V leaves the rounding of these two to the driver, and one rounded to nearest: they
+/// are `OpQuantizeToF16` (opcode 116), and `PackHalf2x16` (instruction 58 of `OpExtInst`).
+#[test]
+fn no_packing_leaves_the_rounding_to_the_driver() {
+    // v_mov_b32 v1, s0; v_mov_b32 v2, s1; v_cvt_pkrtz_f16_f32 v5, v1, v2;
+    // exp mrt0 v5, v5, v5, v5 done compr vm
+    let words = [
+        vop1(V_MOV_B32, 1, 0),
+        vop1(V_MOV_B32, 2, 1),
+        vop2(303, 5, v(1), 2),
+        0xf800_1c0f,
+        0x0000_0505,
+        S_ENDPGM,
+    ];
+    let compiled = compile(&support::binary(ShaderStage::Pixel, &words)).expect("compiles");
+    let mut at = 5;
+    while at < compiled.spirv.len() {
+        let (count, opcode) = (compiled.spirv[at] >> 16, compiled.spirv[at] & 0xffff);
+        assert_ne!(opcode, 116, "OpQuantizeToF16");
+        assert!(opcode != 12 || compiled.spirv[at + 4] != 58, "PackHalf2x16");
+        at += count as usize;
+    }
+}
+
 #[test]
 fn compressed_export_carries_sixteen_bit_floats_rounded_toward_zero() {
     let channels = compressed([1.0, 0.1, 70000.0, -0.1], true).expect("compiles");

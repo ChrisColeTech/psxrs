@@ -1,9 +1,9 @@
 //! Evaluates a translated program's IR for one lane, loops included, in the same world as the
 //! interpreter.
 
-use shader::{BinaryOp, ExportTarget, Operation, Program, UnaryOp, ValueId, ValueKind, WordPath};
+use shader::{ExportTarget, Operation, Program, UnaryOp, ValueId, ValueKind, WordPath};
 
-use super::interpreter::{self, half_toward_zero};
+use super::interpreter;
 use super::world::World;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -79,13 +79,7 @@ impl Evaluator<'_> {
             ValueKind::Unary { op, value } => unary(*op, self.word(*value)),
             ValueKind::Binary { op, left, right } => {
                 let (left, right) = (self.word(*left), self.word(*right));
-                match op {
-                    BinaryOp::PackHalf => {
-                        let half = |word| half_toward_zero(f32::from_bits(word));
-                        half(left) | half(right) << 16
-                    }
-                    _ => op.evaluate(left, right).expect("an exact operation"),
-                }
+                op.evaluate(left, right).expect("an exact operation")
             }
             ValueKind::Ternary { op, operands } => op
                 .evaluate(operands.map(|id| self.word(id)))

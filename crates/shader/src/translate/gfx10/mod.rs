@@ -4,7 +4,6 @@
 mod color;
 mod component;
 mod formatted;
-mod half;
 mod image;
 mod layer;
 mod pack;
