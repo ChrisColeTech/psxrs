@@ -4,11 +4,25 @@
 //! Start-up is here: the register defaults (`defaults`), the shader objects (`shader`), the
 //! console's mode, and the resource registration a retail console does not have
 //! (`registration`).
+//!
+//! Then what a frame uses: the state that joins shaders for a draw (`linkage`), and the
+//! packets, built word by word in the title's command buffers (`packets`, `registers`, `draws`,
+//! `memory`, `waits`) and changed in place (`patches`). A submit lists its packets and stops by name
+//! (`submit`). `sceAgcSuspendPoint` waits for submitted work, so it stays unimplemented, and
+//! stops by name, until submits run.
 
 mod defaults;
+mod draws;
+mod linkage;
+mod memory;
 mod object;
+mod packets;
+mod patches;
+mod registers;
 mod registration;
 mod shader;
+mod submit;
+mod waits;
 
 use std::sync::Arc;
 
@@ -28,7 +42,15 @@ type Row = (&'static str, &'static str, usize, Function);
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     defaults::register(registry)?;
     add(registry, DRIVER, &registration::FUNCTIONS)?;
+    add(registry, DRIVER, &submit::FUNCTIONS)?;
     add(registry, LIBRARY, &shader::FUNCTIONS)?;
+    add(registry, LIBRARY, &linkage::FUNCTIONS)?;
+    add(registry, LIBRARY, &packets::FUNCTIONS)?;
+    add(registry, LIBRARY, &registers::FUNCTIONS)?;
+    add(registry, LIBRARY, &draws::FUNCTIONS)?;
+    add(registry, LIBRARY, &memory::FUNCTIONS)?;
+    add(registry, LIBRARY, &waits::FUNCTIONS)?;
+    add(registry, LIBRARY, &patches::FUNCTIONS)?;
     add(registry, LIBRARY, &MODE)
 }
 
