@@ -158,15 +158,16 @@ fn what_the_title_does_not_use_is_refused_by_name() {
     }
 }
 
+/// A PS5 buffer is shown only once its memory has been read, which this fixture does not have
+/// (`gpu/tests/gfx10_submit.rs` has one that can be shown, and one that stops by name).
 #[test]
-fn a_ps5_flip_stops_by_name_and_a_later_ps4_group_flips() {
+fn a_ps5_flip_needs_its_memory_and_a_later_ps4_group_flips() {
     let fixture = title();
     let flip = |index| call(&fixture, FLIP, [1, index, 1, 0, 0, 0], [0, 0]);
     let presented = || fixture.host.presented.lock().expect("shown").len();
     assert_eq!(register(&fixture), Ok(0));
     let error = flip(0).expect_err("a PS5 buffer");
-    assert_eq!(error.kind, "Unimplemented");
-    assert!(error.detail.contains("flip of buffer 0"), "{error}");
+    assert!(error.detail.contains("0x820000000"), "{error}");
     assert_eq!(presented(), 0, "the host was not asked to show it");
     assert_eq!(flip(0xffff_ffff), Ok(0), "a blank frame needs no buffer");
     assert_eq!(presented(), 1);

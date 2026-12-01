@@ -8,8 +8,11 @@ mod pad_modes;
 mod posix_semaphores;
 mod posix_threads;
 mod save_forms;
+mod shown_buffers;
 mod unwind_info;
 mod video_out;
+
+pub(crate) use pad_modes::VIBRATION_MODE;
 
 use crate::startup_sync::State;
 use crate::{ModuleRecord, Registry, RegistryError};
@@ -40,7 +43,6 @@ pub fn register_ps5(
     crate::ps5_kernel_process::register_thread_atexit(registry, modules)?;
     named_memory::register_flexible(registry)?;
     posix_threads::register(registry)?;
-    pad_modes::register(registry)?;
     save_forms::register(registry)?;
     crate::ps5_posix_files::register(registry)
 }
@@ -53,12 +55,13 @@ pub(crate) fn register_display_buffers(
     display_buffers::register(registry, port)
 }
 
-/// Called before a buffer is shown: a PS5 buffer's flip stops by name.
-pub(crate) fn check_flip(
+/// What a flip of slot `index` shows: a PS4 buffer's own surface, or what a PS5 buffer may show.
+pub(crate) fn shown(
     port: &crate::video_out_port::Service,
     index: i32,
-) -> Result<(), RegistryError> {
-    display_buffers::check_flip(port, index)
+    surface: Option<crate::Surface>,
+) -> Result<Option<crate::Surface>, RegistryError> {
+    shown_buffers::shown(port, index, surface)
 }
 
 /// `getargc`/`getargv`, for a backend that says what it started the process with.

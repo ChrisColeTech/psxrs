@@ -10,8 +10,8 @@
 //! option, category or metadata is refused by name, before anything is registered.
 //!
 //! The group's record keeps what is the PS5's own (`Attribute::ps5`), and goes with the group.
-//! **A flip of these buffers stops by name** (`check_flip`, which reads that record). Their
-//! tiling is not the PS4's, and the graphics host reads a tiled buffer with the PS4's.
+//! `shown_buffers.rs` reads that record to say what a flip of one of these buffers may show.
+//! Their tiling is not the PS4's.
 //!
 //! reference-matched: rps5e `videoout/exports.rs:1228-1342` (the checks, their order and codes;
 //! the 32-byte entries; the row length is the width) and AnyPS5
@@ -22,7 +22,7 @@
 use std::sync::Arc;
 
 use crate::video_out_constants::*;
-use crate::video_out_port::{Attribute, Ps5Display, Service, State, is_port};
+use crate::video_out_port::{Attribute, Ps5Display, State, is_port};
 use crate::{Args, Registry, RegistryError, Value};
 
 const NAME: &str = "sceVideoOutRegisterBuffers2";
@@ -45,23 +45,6 @@ pub(super) fn register(registry: &mut Registry, state: &State) -> Result<(), Reg
         8,
         Arc::new(move |args| register_buffers(args, &service).map(Value::Integer)),
     )
-}
-
-/// Refuses a flip of a PS5 buffer by name.
-pub(super) fn check_flip(service: &Service, index: i32) -> Result<(), RegistryError> {
-    let port = service.port()?;
-    let slot = usize::try_from(index)
-        .ok()
-        .and_then(|index| port.slots.get(index).copied().flatten());
-    let group = slot.and_then(|(group, _)| port.groups.get(group).copied().flatten());
-    match group.and_then(|group| group.ps5) {
-        Some(display) => Err(refuse(format!(
-            "a flip of buffer {index}: PS5 display buffers (format {:#018x}, tiling mode {}) \
-             are not shown yet",
-            display.pixel_format, display.tiling_mode
-        ))),
-        None => Ok(()),
-    }
 }
 
 fn refuse(detail: String) -> RegistryError {

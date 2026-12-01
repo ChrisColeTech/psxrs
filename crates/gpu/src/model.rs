@@ -1,6 +1,7 @@
 pub mod descriptors;
 mod draw;
 pub mod draw_state;
+pub mod gfx10;
 pub mod pipeline_state;
 mod registers;
 pub mod stencil_state;

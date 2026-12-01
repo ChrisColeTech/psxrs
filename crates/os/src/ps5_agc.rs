@@ -7,9 +7,10 @@
 //!
 //! Then what a frame uses: the state that joins shaders for a draw (`linkage`), and the
 //! packets, built word by word in the title's command buffers (`packets`, `registers`, `draws`,
-//! `memory`, `waits`) and changed in place (`patches`). A submit lists its packets and stops by name
-//! (`submit`). `sceAgcSuspendPoint` waits for submitted work, so it stays unimplemented, and
-//! stops by name, until submits run.
+//! `memory`, `waits`) and changed in place (`patches`). A submit runs its buffer on the gfx10
+//! queue (`queue`, which the GPU stack implements), and `sceAgcSuspendPoint` ends the frame
+//! (`submit`). Those three calls need VideoOut, so `register_agc_submit` registers them apart
+//! from the rest.
 
 mod defaults;
 mod draws;
@@ -18,6 +19,7 @@ mod memory;
 mod object;
 mod packets;
 mod patches;
+mod queue;
 mod registers;
 mod registration;
 mod shader;
@@ -27,6 +29,9 @@ mod waits;
 use std::sync::Arc;
 
 use crate::{Args, Registry, RegistryError, Value};
+
+pub use queue::{AgcDisplay, AgcQueue};
+pub use submit::register_agc_submit;
 
 const LIBRARY: &str = "libSceAgc";
 const DRIVER: &str = "libSceAgcDriver";
@@ -42,7 +47,6 @@ type Row = (&'static str, &'static str, usize, Function);
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     defaults::register(registry)?;
     add(registry, DRIVER, &registration::FUNCTIONS)?;
-    add(registry, DRIVER, &submit::FUNCTIONS)?;
     add(registry, LIBRARY, &shader::FUNCTIONS)?;
     add(registry, LIBRARY, &linkage::FUNCTIONS)?;
     add(registry, LIBRARY, &packets::FUNCTIONS)?;
