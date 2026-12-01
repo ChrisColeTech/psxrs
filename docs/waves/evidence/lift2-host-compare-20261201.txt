@@ -1,0 +1,49 @@
+W-LIFT2 item 1: the suspected mistranslations against the host CPU
+date: 2026-12-01
+host: Core Ultra 9 285K, Windows 10; llvm-mingw clang -O2
+branch: wave-lift2 (base 699ef8d)
+command: PSXRS_LIFT_PROBE=1 cargo test -p translator --test host_compare
+  Each case runs the same bytes on the host and as lifted C, 4,000 inputs a case (edge values and
+  random ones). Compared: rax, rdx, rcx (64 bits), ymm0-2 (256 bits), a 16-byte store, CF and OF
+  for the multiplications, and at a divide error its address, class 4, and rax, rdx, rcx there.
+  Not compared: flags after div/idiv (undefined) and after the moves; SF, ZF, AF and PF after a
+  multiplication (undefined).
+
+Before (a scratch copy of 699ef8d with the new test): cases=52 wrong=32 host-faults=25710
+  inputs that differ, of 4,000, and what the first one shows:
+  mul cl 3581, imul cl 3583, mul ah 3234, imul byte [mem] 3579: AH is not written
+  mul ecx 2711, imul ecx 3105, mul dword [mem] 2714, mul edx 2752: rDX keeps its upper half
+  imul cx 990, imul rcx 1037: CF and OF set where the host clears them
+  div cl 2162, idiv cl 1704, div ah 3998, div byte [mem] 2168: the byte forms stop by address, but
+    the registers at the stop are not published (0 where the host has the guest values)
+  div cx 1685, idiv cx 1464, div eax 2998, div edx 3998: the same at the first input
+  div ecx 2936, idiv ecx 2895, div dword [mem] 2899: rDX keeps its upper half
+  div rcx 1457, idiv rcx 1235: the host raises the divide error, the lifted code runs on
+  vmovss and vmovsd reg,reg,reg, opcodes 0x10 and 0x11, destination also a source (6 cases):
+    4000 each, the scalar is the second operand's
+  movsd xmm,xmm / xmm,[mem] / [mem],xmm (SSE2, no VEX): 4000 each, run as the string movsd
+  Only the first difference of a case is printed, so a case can hide a second fault: the 16-bit
+  and 32-bit truncated quotients are behind the differences above. The check `the quotient fits`
+  did not exist at 16, 32 or 64 bits (read in integer.rs).
+  Already right: mul cx, mul rcx, the two- and three-operand imul at 16, 32 and 64 bits,
+    vmovss/vmovsd loads and stores, movss xmm,xmm, vmovd/vmovq both ways, vmovaps xmm and ymm
+    (20 cases)
+
+After: cases=52 wrong=0 rounds=4000 host-faults=25710
+
+Sites in Neptunia x SK, counted in the C of an existing build (psxrs-x6\target\
+bringup-lift-neptunia\generated, 2026-11-30 22:47, read only; lines matching the old lowering's
+text, so emitted sites). This build predates later W-X6 loader fixes: the current count can differ.
+  one-operand byte mul/imul                     1
+  one-operand 32-bit mul/imul                   5
+  one-operand imul, any width (CF and OF)      48
+  div/idiv: 8-bit 6, 16-bit 62, 32-bit 562, 64-bit 189
+    zero-extension: the 562; quotient overflow: the 813 that are not bytes; registers at the
+    error: all 819. A site is affected at run time only if its inputs reach the faulty case.
+  vmovss reg,reg,reg 0; vmovsd reg,reg,reg     44
+  SSE2 movsd lowered as the string move        at most 13 (the text is the same as a real
+                                               unrepeated string movsd, so this is a bound)
+  cmpsd lowered as the string compare          at most 27 (same ambiguity, and repeated string
+                                               compares match too; not fixed, see LIFT2.md)
+GTA VI: not counted. The existing tools report no counts per instruction, and its generated C is
+  in psxrs-bringup5\target, which this wave does not touch.

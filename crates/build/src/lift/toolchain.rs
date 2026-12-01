@@ -9,6 +9,23 @@ mod split_link;
 
 pub const FLAGS: [&str; 3] = ["-O2", "-fno-vectorize", "-fno-slp-vectorize"];
 
+/// Added for the dispatch table alone. LLVM's block placement takes time quadratic in a function's
+/// blocks, and the table is one function with a block per guest function (40,000 cases took 25 to
+/// 30 s with the pass and 5 s without; GTA VI has 365,000). Lookups are no slower without it (W-LIFT2).
+const TABLE_FLAGS: [&str; 2] = ["-mllvm", "-disable-block-placement"];
+
+/// The flags one source is compiled with; they are part of its object's cache key.
+pub fn flags(source: &Path) -> Vec<&'static str> {
+    let mut flags = FLAGS.to_vec();
+    if source
+        .file_name()
+        .is_some_and(|name| name == compile::DISPATCH_TABLE)
+    {
+        flags.extend(TABLE_FLAGS);
+    }
+    flags
+}
+
 /// Links the compiled objects: one image when they fit one, parts otherwise (`parts.rs`).
 /// `objects` are the chunk objects in chunk order followed by the dispatch table's;
 /// `functions` lists the guest functions each chunk defines.
@@ -109,3 +126,7 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
     }
     Ok(output)
 }
+
+#[cfg(test)]
+#[path = "tests/toolchain.rs"]
+mod tests;

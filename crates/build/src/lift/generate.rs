@@ -56,7 +56,7 @@ pub fn write(
         std::fs::write(&path, source.as_bytes())?;
         sources.push(path);
     }
-    let table = generated.join("functions.c");
+    let table = generated.join(compile::DISPATCH_TABLE);
     std::fs::write(
         &table,
         super::runner::function_table(&translation.functions, &native.manifest),
