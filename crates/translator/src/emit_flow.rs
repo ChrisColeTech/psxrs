@@ -25,6 +25,11 @@ pub fn direct_call(
     )
 }
 
+/// Leaves the function for the one at `c->rip` and never comes back, so it must give up its host
+/// stack first: guest code jumps between functions round a loop any number of times. The compiler
+/// makes it a jump or stops with an error (`LX_TAIL`, `c_header.rs`).
+const TRANSFER: &str = "LX_TAIL return lx_dispatch(c);";
+
 pub fn indirect_jump(
     function: &DecodedFunction,
     value: String,
@@ -32,7 +37,7 @@ pub fn indirect_jump(
     table: Option<&JumpTable>,
 ) -> String {
     let dispatch = format!(
-        "{}c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=3;c->rip={value};lx_dispatch(c);return;",
+        "{}c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=3;c->rip={value};{TRANSFER}",
         sync_state(ip)
     );
     if let Some(table) = table {
@@ -69,7 +74,7 @@ pub fn jump(function: &DecodedFunction, target: u64, source: u64) -> String {
     } else {
         format!(
             "{}c->dispatch_source=0x{source:x}ull;c->dispatch_kind=4;\
-             c->rip=0x{target:x}ull;lx_dispatch(c);return;",
+             c->rip=0x{target:x}ull;{TRANSFER}",
             sync_state(target)
         )
     }
