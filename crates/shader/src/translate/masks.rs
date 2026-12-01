@@ -14,11 +14,16 @@ impl Translator<'_> {
     /// The predicate vector writes and effects run under: the block is active and the lane is
     /// in EXEC.
     pub(super) fn lane(&mut self) -> Result<ValueId, Error> {
-        let exec = match self.registers.exec {
-            Slot::Value(id) => id,
-            _ => self.flag(true)?,
-        };
+        let exec = self.in_exec()?;
         self.and(self.active, exec)
+    }
+
+    /// The lane's bit of EXEC as it stands; a lane starts in it.
+    pub(super) fn in_exec(&mut self) -> Result<ValueId, Error> {
+        match self.registers.exec {
+            Slot::Value(id) => Ok(id),
+            _ => self.flag(true),
+        }
     }
 
     /// Reads a 64-bit mask operand as this lane's bit. The constants 0 and -1 are the two

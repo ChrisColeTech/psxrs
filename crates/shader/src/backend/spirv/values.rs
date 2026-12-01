@@ -1,6 +1,7 @@
 use rspirv::spirv::Word;
 
 use super::{Emitter, backend_error};
+use crate::constants::QUAD_LANE_UNUSED;
 use crate::model::{Error, ValueKind, ValueType, WordPath};
 
 impl Emitter<'_> {
@@ -108,6 +109,10 @@ impl Emitter<'_> {
                 ValueKind::BufferWord { buffer, dword } => {
                     self.ids[index] = Some(self.buffer_word(*buffer, *dword)?);
                 }
+                ValueKind::QuadDifference { value, vertical } => {
+                    self.quad_difference(index, *value, *vertical)?;
+                }
+                ValueKind::QuadLane { .. } => return Err(Error::Spirv(QUAD_LANE_UNUSED.into())),
                 // Resources were declared as variables before the function.
                 ValueKind::Buffer { .. } | ValueKind::Image { .. } | ValueKind::Sampler { .. } => {}
                 // A loop variable was loaded at the top of its loop's body.

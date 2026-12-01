@@ -44,6 +44,9 @@ pub const FIELD_INTERPOLATION: &str = "interpolation";
 pub const FIELD_BRANCH: &str = "branch";
 pub const FIELD_FETCH: &str = "fetch shader";
 pub const FIELD_FORMAT: &str = "format";
+pub const FIELD_PATTERN: &str = "swizzle pattern";
+pub const QUAD_LANE_UNUSED: &str =
+    "a ds_swizzle_b32 result is used outside a difference of two quad lanes; not emitted";
 
 /// How many times a loop body is translated while the set of registers it changes still
 /// grows. Two passes settle an ordinary loop.

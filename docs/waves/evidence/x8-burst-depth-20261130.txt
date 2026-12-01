@@ -1,0 +1,45 @@
+W-X8 milestone 10: Burst Re:Newal (CUSA11712), lift backend, 2026-11-30 23:53.
+
+Package: rebuilt once in this worktree (the translator's byte-division fix is in it):
+  psxrs-build build "P:\Games\PS4\DUMPS\Senran Kagura Burst Re Newal [CUSA11712]\CUSA11712"
+    --backend lift --outdir target\bringup-lift-burst --jobs 8      (Below Normal)
+  exit 0; 23,658 functions, 1,248,707 instructions, 61 chunks, 62 objects, 62 cache misses,
+  output 134,999,552 bytes, sha256 ce13215bc603c489b919b628707c4cffae6313226232f64b88ea7dfbf5082c1c
+
+Command (PowerShell, Below Normal priority):
+  PSXRS_X5_CONTINUE=1 PSXRS_X5_IMPORT_TRACE=1
+  target\release\psxrs-build.exe lift-run target\bringup-lift-burst
+Lines copied from each run's standard error, with their line numbers.
+
+Run 1 (libSceNpWebApi's nine calls added), exit 1, 1,321 trace lines, 741 completed imports:
+1303:lift import: libSceNpWebApi:zk6c65xoyO0 caller=0x1402e4af7 thread=1 args=0x1,0x10000000,... result=Ok(Integer(65537))
+1319:lift import: libSceRemoteplay:k1SwgkMSOM8 caller=0x1403055ec thread=1 args=0x803fc2000,0x1800,... result=Err(RegistryError { kind: "Unimplemented", import: "libSceRemoteplay:k1SwgkMSOM8:k1SwgkMSOM8", detail: "no sourced implementation" })
+
+Run 2 (libSceRemoteplay, libSceMsgDialog, libSceSaveDataDialog, libSceErrorDialog added),
+exit 1, 4,738 trace lines, 3,011 completed imports, guest threads 1 to 6:
+813:graphics: NVIDIA GeForce RTX 5090; no window was given: flips are executed and counted, not shown
+1302:lift import: libSceNpWebApi:G3AnLNdRBjE caller=0x1402e4add thread=1 args=0x10000,0x20000,0x0,... result=Ok(Integer(1))
+1303:lift import: libSceNpWebApi:zk6c65xoyO0 caller=0x1402e4af7 thread=1 args=0x1,0x10000000,0x0,... result=Ok(Integer(65537))
+1319:lift import: libSceRemoteplay:k1SwgkMSOM8 caller=0x1403055ec thread=1 args=0x803fc2000,0x1800,0x803fc3800,... result=Ok(Integer(0))
+1322:lift import: libSceGameLiveStreaming:kvYEw2lBndk caller=0x1402f3abc thread=1 args=0x4000,... result=Ok(Integer(0))
+4730:lift import: libSceSysmodule:g8cM39EUZ6o caller=0x14006c7ca thread=1 args=0x92,0x0,0x0,... result=Ok(Integer(0))
+4732:lift import: libSceDepth:5MwxIk3-gLo caller=0x14006c8af thread=1 args=0x3001ffdc0,0x3001ffdb0,0x3001ffe1c,0x1405814a0,0x1408310c8,0xe00000 stack=0x300fac00a,0x595e9fbd94fda766 result=Err(RegistryError { kind: "Unimplemented", import: "libSceDepth:5MwxIk3-gLo:5MwxIk3-gLo", detail: "no sourced implementation" })
+4738:psxrs-build: lift guest stopped at Unimplemented libSceDepth:5MwxIk3-gLo:5MwxIk3-gLo: no sourced implementation
+
+System modules loaded after libSceJson2 (0xe7), in order: 0xad (NpTrophy), 0xa0 (SaveDataDialog),
+0xb4 (AppContent), 0x96 (ImeDialog), 0xa8 (NpCommerce), 0x9c (ScreenShot), 0xb6 (Remoteplay),
+0x85 (VideoRecording), 0x81 (GameLiveStreaming), 0xac (ErrorDialog), 0xa4 (MsgDialog),
+0xab (WebBrowserDialog), 0x92 (Depth). No libSceGnmDriver import appears in the trace (0 lines).
+
+The stop: 5MwxIk3-gLo is sceDepthQueryMemory (the NID scheme reproduces it). The caller at
+0x14006c8af (generated\chunk_00004.c) passes rdi = rsp+0x60, a block it has just filled (its
+first word 0x50, then two pairs of values from earlier calls), and rsi = rsp+0x50; it treats a negative answer as
+a failed assertion, reads three 32-bit values back from rsp+0x50, +0x54 and +0x58, keeps them
+at +0x268, +0x26c and +0x270 of its object and allocates memory with them. The answer the
+title needs is three working-memory sizes of the PlayStation Camera depth library; neither
+AnyPS5 nor AnyPS5-ps4 implements the call (both stop "not implemented"), and shadPS4Plus and
+rps5e have no libSceDepth.
+
+Verdict: Burst passes libSceNpWebApi and libSceRemoteplay and stops at the camera depth
+library (libSceDepth, with libSceCamera, libSceHand and libSceHandTracker: 31 imports, none
+carried, no reference to take them from). It has not reached sceGnmSubmit*.
