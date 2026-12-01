@@ -785,7 +785,7 @@ buffer load or store, 34 at an image load or store, and `eboot.bin@13f1868` at
 | Scratch, traps, the group size word, exceptions and LDS in RSRC2 are refused. No program has them | |
 | **`USE_THREAD_DIMENSIONS` (dispatch initiator bit 5): the size is in threads.** The group count is rounded up, and threads past the end don't run | rps5e `render/mod.rs:977-1001`; AnyPS5 `IndirectDispatch.cpp:54` |
 | A group may be up to 128 x 128 x 64 and 128 threads, which every Vulkan device takes. A larger one is refused with its numbers and never split. The largest here is 64 threads | Vulkan's required limits |
-| `v_readfirstlane_b32` of a value made only of constants, dispatch words, group numbers and memory read at such an address is that value. Anything else is refused | follows from the value being the same in every lane |
+| `v_readfirstlane_b32` of a value made only of constants, dispatch words, group numbers and memory read at such an address is that value. Anything else is refused. **This rule had a fault in `fce8818`, fixed in step 2** | follows from the value being the same in every lane |
 | SCC as a source is the word 0 or 1. An SDWA addition can take either half of a source | ISA text, checked against the interpreter |
 
 **The dispatch modifier in a program's object says which kind of dispatch to expect:** 41 of
@@ -827,6 +827,75 @@ the dispatches with gpu's own context and buffers. `crates/gpu/src` is unchanged
 Each test stops at its first wrong size, so the sizes after it didn't run with a broken limit.
 The two device runs above were repeated after main (`68c7d48`) was merged, with the same
 results.
+
+### Step 2: the first lane can be another one (2026-12-01)
+
+**`fce8818`'s rule for `v_readfirstlane_b32` was wrong: it could accept a value that differs
+between lanes.** Only six of the title's programs have the instruction. All are compute
+programs, and none compiled, so no module was affected. Two things were missing:
+
+- **The register was read as the followed lane sees it.** That drops the old value of a masked
+  write, because the followed lane ran the block. The hardware reads the first lane that is on
+  in EXEC, which can be one that skipped the block (`v_cmpx`, `s_cbranch_execz`, a write, then
+  `s_mov_b64 exec, -1`).
+- **EXEC can be empty, and then lane 0 is read.** A block can even be entered with no lane on,
+  if its branch tested another mask.
+
+**The rule now** (`translate/gfx10/lanes.rs` says the same). A masked write's old value can be
+dropped only when all of these hold:
+
+1. EXEC has a lane: an `s_cbranch_execz` that wasn't taken tested this same EXEC value, with no
+   join and no loop boundary since (`Translator::not_empty`).
+2. EXEC alone implies the write's condition. The block's predicate is the followed lane's and
+   shows nothing about other lanes.
+3. For a write inside the value, the block's predicate implies its condition too.
+
+What is left must be the same in the whole wave. Anything else is refused. A register that was
+never written before a masked write has no old value to keep, so a program that reads that
+register in a lane that never wrote it isn't refused. What the hardware gives there isn't
+defined.
+
+`gfx10_support/wave.rs` is a new interpreter for all 64 lanes at once.
+`gfx10_support/lane_shapes.rs` has 13 shapes, and `lane_masks.rs` 144 sets of masks: none, one
+lane, all but lane 0, halves and mixed ones.
+
+| Shape | |
+|---|---|
+| Only the lanes that ran the block are on (as in `cs_set_uint_c`) | accepted |
+| Nested branches | accepted |
+| A value from before a branch, read after it | accepted |
+| An inverted mask, and a value from its own lanes | accepted |
+| A shared value in a loop that lanes leave at different times | accepted |
+| A lane that skipped the block is on again (`exec = -1`) | refused |
+| No lane may be on | refused |
+| After the block, where the branch that skips it also arrives | refused |
+| Two masks that may share no lane | refused |
+| EXEC from a saved mask, after the block | refused |
+| An inverted mask, and a value from the other lanes | refused |
+| A loop's own count | refused |
+| A branch on VCC, which says nothing about EXEC | refused |
+
+- **Accepted:** `shader gfx10_lanes` compares all 64 lanes in every set, 46,080 values, and all
+  are equal.
+- **Refused:** for each of the eight, some set makes the 64-lane interpreter give a lane a
+  value that is neither the shared one nor the lane's start value. So none is refused only to
+  be safe.
+- **On GPU 1** (RTX 5090, validation layer loaded, 0 messages): `gpu gfx10_lanes` runs the
+  accepted shapes as groups of 64 threads. 46,080 threads, 0 wrong. It uses no subgroup
+  operation, so the device's subgroup size doesn't matter.
+
+**With the rule broken in a scratch copy:**
+
+| Broken rule | Shape it wrongly takes first |
+|---|---|
+| `fce8818`'s rule | A lane that skipped the block is on again. It also refuses the first accepted shape |
+| No condition 1 | No lane may be on |
+| `active` in place of EXEC in condition 2 | A lane that skipped the block is on again |
+| `not_empty` isn't cleared at a join | After the block, where the branch that skips it also arrives |
+
+Condition 3 and the clearing at loop boundaries weren't broken on their own. Clearing there is
+only to be safe: a loop that leaves EXEC alone leaves it with the same lanes. I haven't found a
+shape that needs condition 3.
 
 ### Side finding from R1 (gfx7, not changed)
 

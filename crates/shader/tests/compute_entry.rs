@@ -161,3 +161,24 @@ fn the_first_lane_of_a_value_that_differs_between_lanes_is_refused() {
     let same = [&[0x7e00_0200][..], &read, &STORE_V0].concat();
     assert!(compile(&binary(&same, 4)).is_ok());
 }
+
+/// The first lane that is on can be one that was off before, and never ran the block that the
+/// followed lane did.
+#[test]
+fn the_first_lane_can_be_one_that_skipped_the_block() {
+    // v_cmpx_gt_u32 0x20, v0; s_cbranch_execz over the rest but the store; v_mov_b32 v0, s0;
+    // s_mov_b64 exec, -1; v_readfirstlane_b32 s4, v0; v_mov_b32 v0, s4.
+    let block = [0x7e00_0200, 0xbefe_04c1, 0x7e08_0500, 0x7e00_0204];
+    let start = [0x7da8_00ff, 0x20, 0xbf88_0004];
+    let error = compile(&binary(&[&start[..], &block, &STORE_V0].concat(), 4));
+    let error = error.expect_err("a lane that was off").to_string();
+    assert!(error.contains("may differ between lanes"), "{error}");
+    // Here only the lanes that ran the block are on. s4 is the group's number before it:
+    // s_mov_b32 s4, s0; v_mov_b32 v1, s4; v_readfirstlane_b32 s5, v1; v_mov_b32 v0, s5.
+    let block = [0xbe84_0300, 0x7e02_0204, 0x7e0a_0501, 0x7e00_0205];
+    let mut accepted = binary(&[&start[..], &block, &STORE_V0].concat(), 4);
+    accepted.registers.dispatch = Some(entry(0x88));
+    if let Err(error) = compile(&accepted) {
+        panic!("{error}");
+    }
+}
