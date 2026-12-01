@@ -103,6 +103,24 @@ fn a_missing_title_or_title_id_is_an_error() {
     assert_eq!(error.field, "param.sfo TITLE_ID");
 }
 
+/// A four-byte entry of the integer format reads as its little-endian value; an entry of
+/// another length, or a key the image does not hold, is not an integer.
+#[test]
+fn integer_entries_read_by_key() {
+    let data = fixture(&[
+        ("TITLE", "t"),
+        ("TITLE_ID", "x"),
+        ("USER_DEFINED_PARAM_1", "\u{7}\0\0"),
+        ("USER_DEFINED_PARAM_2", "\u{1}\u{2}\0"),
+    ]);
+    let read = |key| sfo::integer(FILE, 0, &data, key).expect("parses");
+    assert_eq!(read("USER_DEFINED_PARAM_1"), Some(7));
+    assert_eq!(read("USER_DEFINED_PARAM_2"), Some(0x201));
+    assert_eq!(read("USER_DEFINED_PARAM_3"), None);
+    assert_eq!(read("TITLE"), None);
+    assert!(sfo::integer(FILE, 0, &data[..10], "TITLE").is_err());
+}
+
 #[test]
 fn a_truncated_image_is_an_error() {
     let data = fixture(&[("TITLE", "t"), ("TITLE_ID", "x")]);

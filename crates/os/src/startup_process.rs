@@ -31,6 +31,22 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         0,
         Arc::new(|_| Ok(Value::Integer(0))),
     )?;
+    // The general-purpose output and input pins exist on development kits only (front-panel
+    // LEDs and switches): a retail console accepts the output bits and does nothing with them,
+    // and reads no input bits. reference-matched: shadPS4Plus `kernel/kernel.cpp:226-236`,
+    // PS4Recomp `ps4_kernel_sys.c:92-96,179-183` (both: 0 on non-devkit consoles).
+    for (nid, name, arity) in [
+        ("ca7v6Cxulzs", "sceKernelSetGPO", 1),
+        ("4oXYe9Xmk0Q", "sceKernelGetGPI", 0),
+    ] {
+        registry.register_with_arity(
+            LIBKERNEL,
+            nid,
+            name,
+            arity,
+            Arc::new(|_| Ok(Value::Integer(0))),
+        )?;
+    }
     // No address sanitizer runs, so there is no malloc/new replacement table: null (PS4Recomp
     // `ps4_kernel_sys.c:274-282`; AnyPS5-ps4 `System/src/Sanitizer.cpp:13-21` returns a table of
     // null entries, which libc treats the same way: Burst Re:Newal's libc `0x141422414` branches

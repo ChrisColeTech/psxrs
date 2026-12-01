@@ -47,6 +47,29 @@ Opt-in real-source tests (release profile)
     ymmstore=000000000000f83f0000000000000240000000000000e03f000000000000d03f
     maskmovdqu=10ee12ee14ee16ee18ee1aee1cee1eee  rip=dead
 
-Static diff (missing imports per source; 256 registry entries at the trophy commit)
-  CUSA03235 411, CUSA08373 389, CUSA11712 426, CUSA29604 411, CUSA03694 587 (base or patch:
-  one source, 5 executables); 908 unique "missing nid" lines across the six source roots.
+Gravity Rush 2 (CUSA03694), source = UP9000-CUSA03694_00-A0111-V0100.pkg (patch 01.11); its
+base UP9000-CUSA03694_00-A0100-V0101.pkg (01.00) is found beside it.
+  build 1: "strong functions=44550 instructions=4958920; ... unsupported lift instructions:
+    records=2 sites=99; eboot.bin RIP 0xb21e0 unsupported_rdtscp count=1; eboot.bin RIP 0x7d88a1
+    unsupported_vmaskmovdqu count=98" (exit 1, 38 s)
+  build 2 (lowerings added): "chunk_00008.c:12042:24: error: call to undeclared function
+    '__rdtscp'" (exit 1, 500 s; 161 objects cached)
+  build 3 (__builtin_ia32_rdtscp): exit 0, 156 s; functions 44,550, instructions 4,958,920,
+    chunks 251, objects 252, 161 hits / 91 misses, output 458,425,344 bytes, sha256
+    e8ab07d78e259850aef53ce0f5075e54c15f0ea2f3c93222dff361f090e9b2fe
+  run 1: 7,826 imports, stop "Unimplemented libkernel:ca7v6Cxulzs" (sceKernelSetGPO, arg 0xff)
+  run 2: 7,855, stop libSceAppContent:99b82IKXpH4 (sceAppContentAppParamGetInt(1, out)); before
+    it sceKernelOpen/Read/Close on descriptor 3: 107 bytes read out of the package
+  run 3: 7,858, stop libSceNpManager:A2CQ3kgSopQ (sceNpSetContentRestriction)
+  run 4: 7,864, stop libSceSaveData:TywrFKCoLGY (sceSaveDataInitialize3)
+  run 5: 7,878, stop "Unimplemented libSceVideoOut:Up36PTk687E:sceVideoOutOpen" (args 0xff,0,0)
+    imports by library: libkernel 7,786, libScePosix 72, libSceSysmodule 10, libSceAppContent 3,
+    libSceSaveData 2, one each of CommonDialog, LibcInternalExt, NpManager, SystemService,
+    VideoOut; each run about 35 s (the two packages are opened and validated per run).
+
+Static diff (missing imports per source; 263 registry entries at the closing commit)
+  CUSA03235 409, CUSA08373 386, CUSA11712 423, CUSA29604 408, CUSA03694 582 (patch over base:
+  one source, 5 executables); 903 unique "missing nid" lines across the five sources.
+
+Gate at the closing commit: cargo fmt --all -- --check, cargo clippy --workspace --all-targets
+-- -D warnings, cargo test --workspace: 473 passed (after merging main: W-X10, W-X7 census).

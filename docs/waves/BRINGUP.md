@@ -82,7 +82,7 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 | Title id | Census (executables/imports/unresolved) | Static diff before -> after | Real-run boundary | Evidence |
 |---|---|---|---|---|
 | CUSA29604 | 12 / 1,274 / 922 | 474 missing -> 422 after session 6's batches -> 411 | lift: **GPU boundary**: `sceVideoOutOpen` after 1,240 imports (session 7; before it: a 32-byte `ymm` store that wrote 16 bytes, then NpTrophy) | `docs/waves/evidence/bringup-session7-20261130.txt` |
-| CUSA03694 (Gravity Rush 2) | base 5 / 1,343 / 944; patch 1 / 863 / 855 | 654 / 770 missing -> 596 / 720 | not built: needs the patch-over-base executable overlay and `/app0` served from packages (handover) | `docs/waves/evidence/bringup-session6-20261130.txt` |
+| CUSA03694 (Gravity Rush 2) | patch over base: 5 / 1,343 / 944 | 654 / 770 missing -> 596 / 720 -> 582 (one source) | lift: **GPU boundary**: `sceVideoOutOpen` after 7,878 imports (session 7: built from the patch package over its base, 251 chunks; `/app0` read from the two packages in place) | `docs/waves/evidence/bringup-session7-20261130.txt` |
 | CUSA11712 | - | built this session (61 chunks), first time | lift: **GPU boundary**: `sceVideoOutOpen` after 439 imports (session 5) | `docs/waves/evidence/bringup-session5-20261130.txt` |
 | CUSA08373 | 3 / 702 / 590 (449 missing at the base) | built this session (68 chunks) after `PT_SCE_RELRO` and five instructions | lift: **GPU boundary**: `sceVideoOutOpen` after 449 imports (session 5) | `docs/waves/evidence/bringup-session5-20261130.txt` |
 | CUSA03235 | 10 / - / 736 | 521 missing (baseline) -> 518 at milestone 1 -> 21 more implemented in session 2 -> 9 more and 177 `libSceLibcInternal` slots bound to the bundled libc in session 3 | lift: **GPU boundary**: `sceVideoOutOpen` (`libSceVideoOut:Up36PTk687E`) after 3,234 imports (session 5; before it: the direct-memory EINVAL and a switch on a `jbe` taken edge) | `docs/waves/evidence/bringup-session5-20261130.txt` |
@@ -97,9 +97,20 @@ real-run boundary, commands, package stats); the row set is evidence, not a sour
 | Gravity Rush 2 could not be built: the patch package holds only `eboot.bin` | a patch is not the game alone | `package::services::overlay::layers`: a package whose `param.sfo` CATEGORY starts `gp` finds its application in the same folder by bytes (a `\x7FCNT` file with the same title id and a `gd` category; the greatest version of several) and is refused by name without one (`Reason::MissingBase`); `open_executables` merges the layers by path, the patch winning (`formats/overlay.rs`, `package/tests/overlay_tests.rs`; on the real pair: the patch's eboot over the base's four modules) |
 | Gravity Rush 2: `/app0` was served from folders only | the file table held `std::fs::File` | `os::Mount` (what a path is, open for positioned reads) with `HostMount`, `PackageMount` (a `Pkg4` read in place: `Pkg4Reader` decodes one 64 KiB PFS block at a time and keeps the last, `formats/block_range.rs`; `sce_sys/param.sfo`, `playgo-chunk.dat`, `icon0.png` from the entry table) and `LayeredMount` (patch first). A descriptor is a `FileSource` plus its own offset; PlayGo reads its table through the same mount. `lift-run` serves a package source's layers (`lift_run/app0.rs`). Tests: `package/tests/block_range_tests.rs` (6), `os/tests/mount_queries.rs` (4, the guest file calls over two layers), real pair opt-in (`PSXRS_DUMP_PS4_PATCH`: ranged reads of the 100 MB eboot equal the whole read) |
 | Gravity Rush 2 build: `unsupported lift instructions: records=2 sites=99` (`rdtscp` 1, `vmaskmovdqu` 98, eboot, strong; 44,550 functions / 4,958,920 instructions) | not lowered | `simd_mask.rs`: `maskmovdqu` (legacy and VEX) stores at `[rdi+k]` each byte whose mask byte has its top bit set; `lower_misc.rs`: `rdtscp` = the host's counter and processor id (`translator/tests/masked_byte_store.rs`; executed in `executed_lowerings.rs`) |
+| Gravity Rush 2 build: `chunk_00008.c: call to undeclared function '__rdtscp'` | the runtime header's includes do not declare it | `__builtin_ia32_rdtscp`; `rdtscp` now runs in the executed fixture, which compiles it |
+| Gravity Rush 2: builds (251 chunks, 458 MB image), runs 7,826 imports into the game's `main`; `sceKernelSetGPO(0xff)` (`ca7v6Cxulzs`) unimplemented | missing HLE | `startup_process.rs`: `sceKernelSetGPO` / `sceKernelGetGPI` answer 0: the pins exist on development kits only (`signal_queries.rs`) |
+| Gravity Rush 2: `sceAppContentAppParamGetInt(1, out)` (`99b82IKXpH4`) unimplemented, at 7,855 imports (after reading `args.txt`, 107 bytes, out of the package) | missing HLE | `startup_app_param.rs`: id 0 = the full-application SKU flag, ids 1-4 = `USER_DEFINED_PARAM_n` from `/app0/sce_sys/param.sfo` through the VFS (`package::formats::sfo::integer`, the `0x0404` four-byte entries), else the parameter error (`os/tests/app_param_queries.rs`, `package/tests/sfo_tests.rs`) |
+| Gravity Rush 2: `sceNpSetContentRestriction` (`A2CQ3kgSopQ`) unimplemented | missing HLE | `startup_np.rs`: the 24-byte structure checked field by field (size, default age, count, table) (`os/tests/np_manager_queries.rs`) |
+| Gravity Rush 2: `sceSaveDataInitialize3` (`TywrFKCoLGY`) unimplemented | missing HLE | `startup_save_data.rs`: Initialize, Initialize2 and Initialize3 are one operation (`dialog_queries.rs`); mounts stay with the saves slice |
+| **Gravity Rush 2 now:** `sceVideoOutOpen` (`libSceVideoOut:Up36PTk687E`), unimplemented | the GPU side | **boundary reached** (7,878 imports) |
 
 Also landed:
 
+- **`scePthreadCondTimedwait`** (`BmMjYxmew1w`, imported by all five titles): the wait split out
+  into `startup_cond_wait.rs` with a deadline; ETIMEDOUT after the microseconds, the mutex held
+  again (`os/tests/cond_timedwait_queries.rs`).
+- **Trophy packages of a package source**: `PackageMount` serves
+  `sce_sys/trophy/trophyNN.trp` from entry ids `0x1400 + NN`.
 - **Thread-key destructors run when a thread finishes** (G14 item). The lift runner, on the
   finishing thread and after the `_sceKernelSetThreadDtors` hook, asks the runtime's own
   `thread_specific_next` (a request shaped like an import's, under index `0xffffffff`) until it
@@ -117,10 +128,57 @@ Also landed:
   runner: Estival 3,234, Peach Beach Splash 449, Burst Re:Newal 439 imports, each stopping at
   `sceVideoOutOpen` as before.
 
-Static diff after this session (256 registry entries: 244 + 11 trophy + the runtime call):
-Estival 411, Peach Beach Splash 389, Burst Re:Newal 426, Neptunia 411, Gravity Rush 2 587
-missing (base and patch are one source now, 5 executables); 908 unique `(library, NID)` lines
-across the sources.
+Static diff after this session (263 registry entries: 244 + 11 trophy + the runtime call + 7
+from the Gravity Rush 2 loop and the timed wait): Estival 409, Peach Beach Splash 386, Burst
+Re:Newal 423, Neptunia 408, Gravity Rush 2 582 missing (base and patch are one source now, 5
+executables); 903 unique `(library, NID)` lines across the five sources.
+
+## Closing (end of session 7, 2026-11-30)
+
+**Every DUMPS title reaches the GPU boundary on the lift backend**: each stops by name at
+`sceVideoOutOpen` (`libSceVideoOut:Up36PTk687E`), unimplemented, the first call of the VideoOut
+family, which is W-X6's.
+
+| Title | Source run | Build (functions / instructions / chunks) | Imports before the boundary | Result |
+|---|---|---|---|---|
+| Senran Kagura Estival Versus (CUSA03235) | folder | 28,259 / 1,705,260 / 78 | 3,234 | `sceVideoOutOpen` |
+| Senran Kagura Peach Beach Splash (CUSA08373) | folder | 27,511 / 1,512,624 / 68 | 449 | `sceVideoOutOpen` |
+| Senran Kagura Burst Re:Newal (CUSA11712) | folder | 23,658 / 1,248,678 / 61 | 439 | `sceVideoOutOpen` |
+| Neptunia x Senran Kagura: Ninja Wars (CUSA29604) | folder | 39,208 / 2,420,117 / 188 | 1,240 | `sceVideoOutOpen` |
+| Gravity Rush 2 (CUSA03694) | patch package 01.11 over base package 01.00 | 44,550 / 4,958,920 / 251 | 7,878 | `sceVideoOutOpen` |
+| inFAMOUS Second Son (CUSA00223; RECOMPS, historical evidence) | folder | 45,203 / 2,401,570 / 102 | 2,989 | `sceVideoOutOpen` |
+
+All six were built or rebuilt this session on the final loader, translator and runner and run to
+the boundary (evidence: `docs/waves/evidence/bringup-session7-20261130.txt`). No title stops at a
+structural failure. Nothing past the boundary is claimed: no VideoOut, PM4, shader, audio, pad,
+save or gameplay behavior was exercised (see Limits).
+
+What the wave leaves open, by owner:
+
+- **W-X6:** the VideoOut family and GnmDriver (the boundary itself).
+- **W-X8:** SaveData mounts and dialogs, Pad, AudioOut/Audio3d/Ngs2, AvPlayer.
+- **Named gaps in `os` (unimplemented by name, none reached before the boundary):** the
+  writable mount (`/data`, `/temp`: mkdir, rename, unlink, rmdir, truncate, fsync, pwrite);
+  `munmap` and direct-memory release; `sceKernelGetdirentries`; `signal`/`sigreturn`; the
+  module-unwind queries; libSceFiber and libSceUlt; `sceKernelLoadStartModule` (Gravity Rush 2
+  imports it and ships `sysdata/libSceSecure.prx` outside `sce_module`); the NpTrophy calls that
+  need the encrypted trophy configuration; the Net/Http/Ssl/Np* families; Font, Json2, the
+  image codecs. The static diff lists every one: 903 unique lines across the five sources.
+- **G14 side findings still open:** the native backend has no thread-finish request, module
+  table, process parameters or flexible memory; condition, condattr, rwlock and thread-attribute
+  handles are host addresses; the lift runner's READ/WRITE requests do not range-check; a
+  stale `DONE` source; `lx_trace_dispatch` faults on unmapped memory; class-5 halts do not name
+  the instruction; trophy unlocks do not persist across runs. New this session: `param.sfo`'s
+  string reader accepts the integer format code (`0x0404`) for its string keys (W-PKG4's
+  reader and its test fixture; harmless for the keys it reads); a folder dump in the dump-tool
+  layout keeps `sce_sys` outside `app0`, so `/app0/sce_sys/param.sfo` is not served for it;
+  `PackageMount` reads a whole metadata entry to report its size; a `\x7FFIH` package source
+  still has no `/app0`; Burst Re:Newal and Peach Beach Splash have update packages beside
+  their folder dumps that this wave did not layer over the folders.
+
+Session-7 commits on `wave-bringup`: `f035b4e`, `1320d19`, `0041b94`, `3a8740f`, a merge of
+`main` (W-X10, W-X7 census) and the closing commit; gate green at the last (fmt check, workspace
+clippy `-D warnings`, `cargo test --workspace`).
 
 ## Session 6 (2026-11-30, base `5d760fd`): the static worklist in batches
 
@@ -558,6 +616,12 @@ reference path/line in the table added by the implementing commit.
 | a vector store's width is its source register's; `maskmovdqu`; `rdtscp` | (instructions) | architectural | Intel SDM Vol. 2 (VMOVUPS/VMOVAPS/VMOVDQA/VMOVDQU/VMOVNTPS/VMOVNTDQ store forms, MASKMOVDQU, RDTSCP); `rdtscp`'s values are the host's, as the native backend reads them |
 | `sceNpTrophyCreateHandle/DestroyHandle/AbortHandle/CreateContext/DestroyContext` | `q7U6tEAQf7c`, `GNcF4oidY0Y`, `aTnHs7W-9Uk`, `XbkjbobZlCY`, `E1Wrwd07Lr8` | reference-matched | shadPS4Plus `libraries/np/np_trophy.cpp:21-36,97-100,152-234`, `np_trophy.h:28-34`, `np_trophy_error.h`; AnyPS5-ps4 `libSceNpTrophy/Export.cpp:107-116,135-163` |
 | `sceNpTrophyRegisterContext/GetTrophyUnlockState/UnlockTrophy/GetGameIcon/GetGroupIcon/GetTrophyIcon` | `TJCAxto9SEU`, `LHuSmO3SLd8`, `28xmRUFao68`, `HLwz1fRIycA`, `w4uMPmErD4I`, `eBL+l6HG9xk` | reference-matched | AnyPS5-ps4 `libSceNpTrophy/Export.cpp:33,38-40,107-131,165-248` (unlock state kept for the run only: no writable mount yet) |
+| `scePthreadCondTimedwait` | `BmMjYxmew1w` | reference-matched | shadPS4Plus `kernel/threads/condvar.cpp:173-178,367-368` |
+| `sceKernelSetGPO`, `sceKernelGetGPI` (retail: 0) | `ca7v6Cxulzs`, `4oXYe9Xmk0Q` | reference-matched | shadPS4Plus `kernel/kernel.cpp:226-236`; PS4Recomp `ps4_kernel_sys.c:92-96,179-183` |
+| `sceAppContentAppParamGetInt` | `99b82IKXpH4` | reference-matched | shadPS4Plus `app_content/app_content.cpp:128-155`, `app_content.h:20-21`, `core/file_format/psf.h:38-40`; AnyPS5-ps4 `libSceAppContent/Export.cpp:23,106-119` |
+| `sceNpSetContentRestriction` | `A2CQ3kgSopQ` | reference-matched | AnyPS5-ps4 `libSceNpManager/Export.cpp:12,17,875-889` |
+| `sceSaveDataInitialize2`, `sceSaveDataInitialize3` | `l1NmDeDpNGU`, `TywrFKCoLGY` | reference-matched | shadPS4Plus `save_data/savedata.cpp:1187-1203,1808-1810` |
+| trophy entries of a package (`0x1400 + NN`) | (format) | reference-matched | shadPS4Plus `core/file_format/pkg_type.cpp:210-309` |
 | trophy package directory | (format) | reference-matched | AnyPS5-ps4 `libSceNpTrophy/Export.cpp:34-36,71-86`; checked on Neptunia's `trophy00.trp` (opt-in `PSXRS_DUMP_PS4_TRP`) |
 | thread-specific destructors at thread finish | (runtime call `thread_specific_next`) | reference-matched | shadPS4Plus `kernel/threads/pthread_spec.cpp:12,44-91`; AnyPS5-ps4 `Pthread/src/Thread.cpp:556-577` |
 | patch over application (`param.sfo` CATEGORY `gp`/`gd`), entry flag `0x80000000` = encrypted | (format) | reference-matched | shadPS4Plus `qt_gui/pkg_viewer.cpp:141`; pkg-to-anyps5 `src/fih.rs:15,74-75`; read from Gravity Rush 2's two packages |

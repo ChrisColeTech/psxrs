@@ -21,6 +21,10 @@ const INDEX_OFFSET: usize = 0x14;
 const ENTRY_SIZE: usize = 16;
 const TYPE_UTF8: u16 = 0x0204;
 const TYPE_UTF8_SPECIAL: u16 = 0x0404;
+/// A 32-bit integer entry: format `0x0404` with a length of four bytes (shadPS4Plus
+/// `core/file_format/psf.h` `PSFEntryFmt::Integer`). `parse` above also accepts this code for
+/// its string keys, which no integer entry carries.
+const TYPE_INT32: u16 = 0x0404;
 
 fn u32_le(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
@@ -106,6 +110,29 @@ pub fn parse(file: &str, base: u64, data: &[u8]) -> Result<Sfo, Error> {
         }
     }
     finish(out, file, base)
+}
+
+/// The value of the 32-bit integer entry `key` (index type `0x0404`, four bytes), or `None` when
+/// the image has no such entry. The image is validated as `parse` validates it.
+pub fn integer(file: &str, base: u64, data: &[u8], key: &str) -> Result<Option<u32>, Error> {
+    parse(file, base, data)?;
+    let (key_table, data_table) = (u32_le(data, 8) as usize, u32_le(data, 12) as usize);
+    let count = (key_table.min(data_table) - INDEX_OFFSET) / ENTRY_SIZE;
+    for index in 0..count {
+        let at = INDEX_OFFSET + index * ENTRY_SIZE;
+        let key_at = key_table + u16_le(data, at) as usize;
+        let name = read_string(data, key_at, file, base + key_at as u64, "param.sfo key")?;
+        if name != key || u16_le(data, at + 2) != TYPE_INT32 || u32_le(data, at + 4) != 4 {
+            continue;
+        }
+        let value_at = data_table + u32_le(data, at + 12) as usize;
+        let bytes = data
+            .get(value_at..value_at + 4)
+            .and_then(|bytes| <[u8; 4]>::try_from(bytes).ok())
+            .ok_or_else(|| Error::new(file, base + value_at as u64, key, Reason::Truncated))?;
+        return Ok(Some(u32::from_le_bytes(bytes)));
+    }
+    Ok(None)
 }
 
 /// A missing TITLE or TITLE_ID is an inconsistency, not a default.
