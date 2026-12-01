@@ -8,7 +8,11 @@
 //! flush), `:326-346` (status), `:348-419` (contexts: ids from 0 counting up, terminate,
 //! bind, packets to read, readable and writable sizes), `:421-496` (options 1 to 19 of four
 //! bytes, 12 to 14 unreadable; initiate; context status; read and write). The polls are in
-//! `startup_rudp_poll.rs`.
+//! `startup_rudp/poll.rs`.
+
+mod idle;
+mod options;
+mod poll;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -46,7 +50,7 @@ pub(crate) struct Rudp {
     next: u32,
     /// Each live context's options by id.
     pub(crate) contexts: BTreeMap<u32, BTreeMap<u32, u32>>,
-    pub(crate) polls: crate::startup_rudp_poll::Polls,
+    pub(crate) polls: poll::Polls,
 }
 
 /// The library's state and the signal its poll waits sleep on.
@@ -69,7 +73,7 @@ impl Rudp {
 pub(crate) type Call = fn(&dyn Args, &Shared) -> u64;
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    use crate::startup_rudp_idle::{idle, initiate, size, status, transfer};
+    use self::idle::{idle, initiate, size, status, transfer};
     let rudp = Shared::default();
     let calls: [(&str, &str, usize, Call); 15] = [
         ("amuBfI-AQc4", "sceRudpInit", 2, init),
@@ -99,8 +103,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             Arc::new(move |args| Ok(Value::Integer(call(args, &shared)))),
         )?;
     }
-    crate::startup_rudp_options::register(registry, Arc::clone(&rudp))?;
-    crate::startup_rudp_poll::register(registry, rudp)
+    options::register(registry, Arc::clone(&rudp))?;
+    poll::register(registry, rudp)
 }
 
 fn init(args: &dyn Args, rudp: &Shared) -> u64 {
