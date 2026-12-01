@@ -113,3 +113,12 @@ where it is now (the final build)
     and one every few seconds a minute later, with the same seven draws per frame
   the import trace costs enough that a traced run (run 22, 210 s, 940,662 lines) was still in
     the start-up job at its end
+  run 23 (traced, a quieter machine) reached the loop: 142 frames at the snapshot. Main's
+    calls per frame are the second frame's (one sceUserServiceGetEvent). The job a frame
+    posts runs on thread 3: sceKernelClockGettime, scePthreadYield (caller 0x14204c349),
+    sceKernelClockGettime, scePthreadCondBroadcast, scePthreadCondWait. Threads 72, 73, 83
+    and 84 loop on gettimeofday and nanosleep; 83 and 84 made 201 sceKernelRead and 35
+    sceKernelLseek calls in the run. Non-kernel calls in the whole run besides the Gnm,
+    VideoOut, Pad, UserService and SystemService ones: sceAudioOutOutputs 7,688 (thread 78)
+  frame times in run 21 (the submit dumps' file times, frames per 10 s from the loop's
+    start): 5, 62, 72, 29, 7, 2, 4, 2, 2, 2, 1, 2, 1, 27
