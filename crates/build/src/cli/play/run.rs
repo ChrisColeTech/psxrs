@@ -12,6 +12,7 @@ use front::model::{Frames, FrontHost, Key, VideoFrame};
 
 use crate::cli::lift_run::{self, families::Devices, graphics, graphics::Graphics};
 use crate::cli::pad_route::PadRoute;
+use crate::cli::test_run::silent_line;
 use crate::constants::play;
 
 pub struct RunHost {
@@ -25,20 +26,40 @@ pub struct RunHost {
     /// The window's input onto the pad the game reads.
     route: PadRoute,
     silent_audio: bool,
+    test: Option<Arc<front::TestRun>>,
+    /// What lift-run.log begins with; the run's end is written after it.
+    opening: String,
 }
 
 impl RunHost {
     /// The host of a run that starts when the window exists (`window_ready`).
-    pub fn start(root: &Path, logs: &Path, silent_audio: bool) -> RunHost {
-        RunHost {
+    /// Its lift-run.log goes in `logs`, or in a test run's own folder. A silent run's log says
+    /// so from the start.
+    pub fn start(
+        root: &Path,
+        logs: &Path,
+        silent_audio: bool,
+        test: Option<Arc<front::TestRun>>,
+    ) -> Result<RunHost, String> {
+        let logs = test.as_ref().map_or(logs, |test| test.folder());
+        let log = logs.join(play::RUN_LOG);
+        let mut opening = String::new();
+        if silent_audio {
+            opening = format!("{}\n", silent_line(test.is_some()));
+            std::fs::write(&log, &opening)
+                .map_err(|error| format!("{}: {error}", log.display()))?;
+        }
+        Ok(RunHost {
             silent_audio,
+            test,
+            opening,
             state: Arc::new(Mutex::new(play::RUNNING.to_owned())),
             root: root.to_path_buf(),
-            log: logs.join(play::RUN_LOG),
+            log,
             graphics: None,
             thread: None,
             route: PadRoute::default(),
-        }
+        })
     }
 
     /// Starts the run, which shows its frames inside `window`; its end becomes the window's
@@ -51,7 +72,9 @@ impl RunHost {
             graphics,
             pad: self.route.pad(),
             silent_audio: self.silent_audio,
+            test: self.test.clone(),
         };
+        let opening = self.opening.clone();
         let started = std::thread::Builder::new()
             .name("lift-run".to_owned())
             .spawn(move || {
@@ -60,7 +83,7 @@ impl RunHost {
                     Ok(()) => String::new(),
                     Err(error) => format!("{}{error}\n", play::ERROR_PREFIX),
                 };
-                if let Err(error) = std::fs::write(&log, &line) {
+                if let Err(error) = std::fs::write(&log, opening + &line) {
                     eprintln!("{}: {error}", log.display());
                 }
                 set(&state, stop_text(result.is_ok(), &line));

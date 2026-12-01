@@ -8,7 +8,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 
-use super::{commands, fullscreen, input_events, paint, title};
+use super::{commands, fullscreen, input_events, paint, test_window, title};
 use crate::model::{FrontHost, Key, events};
 use crate::services::icon::Image;
 
@@ -83,6 +83,9 @@ pub unsafe extern "system" fn procedure(
     }
     // SAFETY: State lives on run()'s stack until this window has received WM_DESTROY.
     let state = unsafe { &mut *state };
+    if let Some(answer) = test_window::message(hwnd, state, message, wparam, lparam) {
+        return answer;
+    }
     match message {
         WM_SETFOCUS => input_events::focus(state, true),
         WM_KILLFOCUS => input_events::focus(state, false),

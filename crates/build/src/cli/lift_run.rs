@@ -18,13 +18,20 @@ use process_memory::MemorySizes;
 /// The `lift-run` verb: no window; past the boundary when `PSXRS_X5_CONTINUE` is set.
 pub fn run(arguments: &super::run_args::RunArgs) -> i32 {
     let continuing = std::env::var_os(play::CONTINUE_ENV).is_some();
-    // no window: nothing writes the pad, and the title reads one that is not connected
-    let devices = families::Devices {
-        graphics: graphics::create(None),
-        pad: Arc::default(),
-        silent_audio: arguments.silent_audio,
-    };
-    match execute(Path::new(&arguments.package), continuing, &devices) {
+    let run = super::test_run::open(arguments).and_then(|test| {
+        for line in test.iter().flat_map(|test| test.lines()) {
+            eprintln!("{line}");
+        }
+        // no window: nothing writes the pad, and the title reads one that is not connected
+        let devices = families::Devices {
+            graphics: graphics::create(None),
+            pad: Arc::default(),
+            silent_audio: arguments.silent_audio,
+            test,
+        };
+        execute(Path::new(&arguments.package), continuing, &devices)
+    });
+    match run {
         Ok(()) => out::EXIT_OK,
         Err(error) => {
             eprintln!("{}: {error}", words::PROGRAM);
@@ -37,7 +44,7 @@ pub fn run(arguments: &super::run_args::RunArgs) -> i32 {
 /// first stop; `devices` is where the game's frames go and the pad it reads.
 pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Result<(), String> {
     if devices.silent_audio {
-        eprintln!("{}", play::AUDIO_IS_SILENT);
+        eprintln!("{}", super::test_run::silent_line(devices.test.is_some()));
     }
     let manifest = read_manifest(root)?;
     let image = root.join("lift-image.exe");
@@ -83,7 +90,7 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
     Ok(())
 }
 
-fn read_manifest(root: &Path) -> Result<Manifest, String> {
+pub fn read_manifest(root: &Path) -> Result<Manifest, String> {
     let path = root.join("manifest.json");
     let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     let manifest: Manifest =
@@ -125,10 +132,11 @@ fn registry(
         let vfs =
             app0::vfs(&root).map_err(|error| RegistryError::new("lift-run", "/app0", error))?;
         os::register_files(&mut registry, vfs.clone())?;
-        families::register_saves(&mut registry, vfs.clone(), &manifest.title_id)?;
+        let own = devices.test.as_ref().map(|test| test.folder());
+        families::register_saves(&mut registry, vfs.clone(), &manifest.title_id, own)?;
         families::register_movies(&mut registry, vfs.clone())?;
         if !manifest.title_id.is_empty() {
-            families::mount_storage(&vfs, &manifest.title_id)?;
+            families::mount_storage(&vfs, &manifest.title_id, own)?;
         }
         os::register_np_trophy(&mut registry, vfs.clone())?;
         os::register_app_parameters(&mut registry, vfs.clone())?;

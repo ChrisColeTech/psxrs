@@ -14,6 +14,7 @@ mod play;
 mod relink;
 mod run_args;
 mod show;
+mod test_run;
 
 use crate::constants::{out, words};
 
@@ -34,9 +35,15 @@ pub fn run(arguments: &[String]) -> i32 {
             native_relink::run(&arguments[1], &arguments[2])
         }
         "lift-run" | "play" => {
-            let Some(run) = run_args::parse(&arguments[1..]) else {
-                eprint!("{}", words::USAGE);
-                return out::EXIT_BAD_ARGUMENTS;
+            let run = match run_args::parse(&arguments[1..]) {
+                Ok(run) => run,
+                Err(reason) => {
+                    if !reason.is_empty() {
+                        eprintln!("{}: {reason}", words::PROGRAM);
+                    }
+                    eprint!("{}", words::USAGE);
+                    return out::EXIT_BAD_ARGUMENTS;
+                }
             };
             match verb.as_str() {
                 "play" => play::run(&run),
