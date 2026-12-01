@@ -1,6 +1,6 @@
 use iced_x86::{Decoder, DecoderOptions, Instruction};
 
-use crate::TranslateError;
+use crate::{JumpTable, TranslateError};
 
 #[derive(Clone, Debug)]
 pub struct DecodedFunction {
@@ -13,9 +13,25 @@ pub struct DecodedFunction {
     pub image_base: u64,
     pub image: std::sync::Arc<[u8]>,
     pub instructions: Vec<Instruction>,
+    /// The jump tables the loader proved, when it did the analysis: their cases are the ones it
+    /// decoded and rooted, so a switch has no case without code.
+    pub tables: Option<Vec<JumpTable>>,
 }
 
 impl DecodedFunction {
+    /// Attaches the loader's proven tables, at relocated addresses.
+    pub fn with_tables(mut self, tables: Vec<JumpTable>) -> Self {
+        self.tables = Some(tables);
+        self
+    }
+
+    /// The loader's tables, or without them the ones recognised in this function alone.
+    pub fn jump_tables(&self) -> Vec<JumpTable> {
+        self.tables
+            .clone()
+            .unwrap_or_else(|| crate::recognize_jump_tables(self))
+    }
+
     /// Attaches the module's virtual image (starting at the relocated `image_base`).
     pub fn with_image(mut self, image_base: u64, image: std::sync::Arc<[u8]>) -> Self {
         self.image_base = image_base;
@@ -106,6 +122,7 @@ pub fn decode_function_in_image(
         image_base,
         image: image.into(),
         instructions,
+        tables: None,
     })
 }
 
@@ -147,5 +164,6 @@ pub fn decode_instruction_extents(
         image_base: 0,
         image: std::sync::Arc::from(Vec::new()),
         instructions,
+        tables: None,
     })
 }

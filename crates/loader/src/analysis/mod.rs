@@ -11,3 +11,6 @@ pub mod roots;
 mod table_bases;
 pub mod table_bit_fields;
 mod table_bounds;
+mod table_compare;
+mod table_extent;
+mod table_view;

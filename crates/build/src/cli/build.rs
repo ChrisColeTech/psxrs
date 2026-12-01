@@ -78,6 +78,17 @@ fn lift(request: &BuildArgs) -> Result<String, String> {
     println!("{} {}", words::LABEL_OUTPUT, package.display());
     println!("{} {}", words::LABEL_FUNCTIONS, manifest.functions);
     println!("{} {}", words::LABEL_INSTRUCTIONS, manifest.instructions);
+    let unlifted = manifest.unlifted_jumps;
+    for (label, targets, sites) in [
+        (words::LABEL_UNLIFTED, unlifted.targets, unlifted.sites),
+        (
+            words::LABEL_UNLIFTED_DATA,
+            unlifted.data_targets,
+            unlifted.data_sites,
+        ),
+    ] {
+        println!("{label} {targets} ({} {sites})", words::LABEL_SITES);
+    }
     println!("{} {}", words::LABEL_CHUNKS, manifest.chunks);
     println!("{} {}", words::LABEL_OBJECTS, manifest.objects);
     println!("{} {}", words::LABEL_CACHE_HITS, manifest.cache_hits);

@@ -8,12 +8,27 @@ pub struct LiftInstruction {
     pub bytes: Vec<u8>,
 }
 
+/// A proven jump table: the indirect jump, the table's address, the size of an entry, and
+/// where its entries lead, in order.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LiftTable {
+    pub jump: u64,
+    pub table: u64,
+    pub entry_bytes: u64,
+    pub targets: Vec<u64>,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LiftFunction {
     pub start: u64,
     pub end: u64,
     pub resumable: bool,
+    /// Whether it begins among the proven code. A demand function that does not is a pointer
+    /// into the data beside the code (strings, constants) that happens to decode.
+    pub in_code: bool,
     pub instructions: Vec<LiftInstruction>,
+    /// The proven tables of its indirect jumps, in jump order.
+    pub tables: Vec<LiftTable>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
