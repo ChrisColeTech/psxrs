@@ -129,5 +129,7 @@ buffers of the same submit are not listed.
   buffers on both sides, every stop without progress, unequal counters, and the listing.
 - `os/tests/gnm_submit_queries.rs`: both submit calls.
 - `device_constants.rs` (opt-in, GPU 1): two draws and one texture address, every pixel checked,
-  in two submits, so a kept texture that missed a dump would fail it. It waits for W-SPEED1's
-  run to leave the GPU.
+  in two submits, so a kept texture that missed a dump would fail it. **It passes on GPU 1 (RTX
+  5090).** On `6b1539b` it fails at the submit with run 34's refusal. The whole opt-in `gpu`
+  suite passed after it (123 tests); the tests that also need a title's files had none, so they
+  checked nothing.
