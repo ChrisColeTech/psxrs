@@ -1,0 +1,36 @@
+W-X7 shader coverage. PSXRS_SHADER_CENSUS=<dumps> cargo test --release -p shader --test coverage_dumps -- --nocapture
+assumed registers: 16 zero user-data words, SPI_PS_INPUT_ENA = perspective center only
+distinct programs 1615; other stages (not pixel, vertex or compute) 36
+compile and pass spirv-val: 26 (1.6%); compiled but invalid: 0
+instructions 424615; with a translation rule 324499 (76.4%)
+first blocker per program (34 kinds):
+   640  s_swappc_b64 [opcode]
+   291  s_load_dwordx4 [opcode]
+   223  s_mov_b64 [opcode]
+   139  s_mov_b32 [register]
+    73  s_load_dwordx8 [opcode]
+    53  s_buffer_load_dwordx4 [opcode]
+    37  s_buffer_load_dword [opcode]
+    17  s_mul_i32 [opcode]
+    11  s_buffer_load_dwordx2 [opcode]
+    10  s_buffer_load_dwordx8 [opcode]
+     8  v_mul_f32 [register]
+     4  image_get_resinfo [opcode]
+     4  s_load_dwordx16 [opcode]
+     4  v_cvt_i32_f32 [opcode]
+     4  v_cvt_u32_f32 [opcode]
+     4  v_mad_u32_u24 [opcode]
+     3  exp [export target]
+     3  s_lshl_b32 [opcode]
+     3  v_bfe_u32 [opcode]
+     3  v_cmp_ne_u32 [opcode]
+     2  s_mov_b32 [operand]
+     2  v_add_i32 [opcode]
+     2  v_cmp_ge_f32 [opcode]
+     2  v_cmp_gt_u32 [opcode]
+     2  v_mad_i32_i24 [opcode]
+     1  buffer_load_format_xyz [opcode]
+     1  image_sample_l [opcode]
+     1  s_andn2_b64 [opcode]
+     1  s_buffer_load_dwordx16 [opcode]
+     1  s_load_dword [opcode]

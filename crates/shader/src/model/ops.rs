@@ -1,11 +1,32 @@
-use crate::constants::SHIFT_MASK;
-
 /// One-source operations on a 32-bit register word.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum UnaryOp {
     Not,
     UnsignedToFloat,
     SignedToFloat,
+    /// 1.0 / x.
+    Reciprocal,
+    /// 1.0 / sqrt(x).
+    ReciprocalSqrt,
+    Sqrt,
+    /// x - floor(x).
+    Fract,
+    Floor,
+    Ceil,
+    Trunc,
+    /// Round to nearest, ties to even.
+    RoundEven,
+    /// 2 to the power x.
+    Exp2,
+    Log2,
+    /// sin(x * 2 pi): the hardware takes its angle in turns.
+    SinTurns,
+    /// cos(x * 2 pi).
+    CosTurns,
+    /// Clamp to 0.0..=1.0; NaN becomes 0.0. The VOP3 clamp bit.
+    Saturate,
+    /// The value after a round trip through a 16-bit float, rounding toward zero.
+    QuantizeHalf,
 }
 
 /// Two-source operations on 32-bit register words. Shifts use the low five bits of the amount,
@@ -22,43 +43,36 @@ pub enum BinaryOp {
     FloatAdd,
     FloatSubtract,
     FloatMultiply,
+    /// The smaller operand; a NaN operand loses to a number.
+    FloatMinimum,
+    FloatMaximum,
+    /// Multiply where a zero operand gives 0.0 whatever the other is (even infinity or NaN).
+    LegacyMultiply,
+    /// `v_cvt_pkrtz_f16_f32`: two floats as 16-bit floats in one word, left in the low half.
+    PackHalf,
 }
 
 impl UnaryOp {
-    pub fn evaluate(self, value: u32) -> u32 {
-        match self {
-            Self::Not => !value,
-            Self::UnsignedToFloat => (value as f32).to_bits(),
-            Self::SignedToFloat => (value.cast_signed() as f32).to_bits(),
-        }
+    /// Whether the source and result are floats, so VOP3 source and result modifiers apply.
+    pub fn is_float(self) -> bool {
+        !matches!(
+            self,
+            Self::Not | Self::UnsignedToFloat | Self::SignedToFloat
+        )
     }
 }
 
 impl BinaryOp {
-    pub fn evaluate(self, left: u32, right: u32) -> u32 {
-        let float = |operation: fn(f32, f32) -> f32| {
-            operation(f32::from_bits(left), f32::from_bits(right)).to_bits()
-        };
-        match self {
-            Self::And => left & right,
-            Self::Or => left | right,
-            Self::Xor => left ^ right,
-            Self::ShiftLeft => left << (right & SHIFT_MASK),
-            Self::ShiftRightLogical => left >> (right & SHIFT_MASK),
-            Self::ShiftRightArithmetic => {
-                (left.cast_signed() >> (right & SHIFT_MASK)).cast_unsigned()
-            }
-            Self::Add => left.wrapping_add(right),
-            Self::FloatAdd => float(|a, b| a + b),
-            Self::FloatSubtract => float(|a, b| a - b),
-            Self::FloatMultiply => float(|a, b| a * b),
-        }
-    }
-
     pub fn is_float(self) -> bool {
         matches!(
             self,
-            Self::FloatAdd | Self::FloatSubtract | Self::FloatMultiply
+            Self::FloatAdd
+                | Self::FloatSubtract
+                | Self::FloatMultiply
+                | Self::FloatMinimum
+                | Self::FloatMaximum
+                | Self::LegacyMultiply
+                | Self::PackHalf
         )
     }
 }

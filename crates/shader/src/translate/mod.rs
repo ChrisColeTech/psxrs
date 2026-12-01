@@ -1,8 +1,10 @@
+mod coverage;
 mod export;
 mod interpolate;
 mod memory;
 mod registers;
 mod vector;
+mod vector_tables;
 
 use std::collections::HashMap;
 
@@ -13,6 +15,7 @@ use crate::model::{
     ValueType,
 };
 
+pub(crate) use coverage::has_translation;
 use registers::{Registers, Slot};
 
 /// Turns decoded instructions into IR, tracking which value every register holds.
@@ -48,6 +51,8 @@ impl Translator<'_> {
                 self.program.block.push(Operation::End);
                 Ok(())
             }
+            // Waits, no-ops and trace markers do nothing a single lane can observe.
+            (Class::Sopp, sopp::S_NOP | sopp::S_WAITCNT | sopp::S_TTRACEDATA) => Ok(()),
             (Class::Sop1, sop1::S_MOV_B32) => {
                 let value = self.read(instruction, instruction.sources[0])?;
                 self.write(instruction, instruction.destination, value)
@@ -107,6 +112,7 @@ impl Translator<'_> {
             Operand::Sgpr(index) => self.registers.sgpr.get_mut(usize::from(index)),
             Operand::Vgpr(index) => self.registers.vgpr.get_mut(usize::from(index)),
             Operand::M0 => Some(&mut self.registers.m0),
+            Operand::VccHi => Some(&mut self.registers.vcc_hi),
             _ => None,
         }
     }

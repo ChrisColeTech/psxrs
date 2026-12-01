@@ -2,6 +2,7 @@ mod arithmetic;
 mod effects;
 mod interface;
 mod resources;
+mod unary;
 mod values;
 
 use std::collections::HashMap;
@@ -47,6 +48,8 @@ pub(super) struct Emitter<'a> {
     pub attributes: HashMap<u8, Word>,
     pub outputs: HashMap<ExportTarget, Word>,
     pub buffer_types: Option<(Word, Word)>,
+    /// The `GLSL.std.450` instruction set, imported on first use.
+    pub glsl: Option<Word>,
 }
 
 impl Emitter<'_> {
@@ -125,6 +128,7 @@ pub(crate) fn emit(
         attributes: HashMap::new(),
         outputs: HashMap::new(),
         buffer_types: None,
+        glsl: None,
     };
     emitter.declare_resources()?;
     emitter.declare_interface()?;
