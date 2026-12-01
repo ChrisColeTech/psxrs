@@ -24,7 +24,7 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
             "{uint64_t a=r0&~63ull;for(int k=0;k<64;k+=8)lx_store(c,a+k,8,0);}".to_owned()
         }
         Mnemonic::Mwaitx => "lx_pause();".to_owned(),
-        Mnemonic::Lar => format!("lx_unsupported(c,0x{:x}ull,4);return;", i.ip()),
+        Mnemonic::Lar => return Ok(crate::lower_misc::trap(i)),
         Mnemonic::Ffree => {
             let slot = stack_register(i).unwrap_or(0);
             format!("lx_x87_tag(c,lx_x87_slot(c,{slot}),3);")

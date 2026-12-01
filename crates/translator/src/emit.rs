@@ -116,7 +116,7 @@ fn emit_instruction(
     resumable: bool,
 ) -> String {
     match lowered {
-        Lowered::Code(code) => code,
+        Lowered::Code(code) | Lowered::Stop(code) => code,
         Lowered::Branch { condition, target } => {
             let jump = jump(function, target, ip);
             condition.map_or(jump.clone(), |cc| format!("if(lx_cond(&F,{cc})){{{jump}}}"))

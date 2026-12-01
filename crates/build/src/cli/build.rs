@@ -86,6 +86,11 @@ fn lift(request: &BuildArgs) -> Result<String, String> {
             unlifted.data_targets,
             unlifted.data_sites,
         ),
+        (
+            words::LABEL_UNLIFTED_CALLS,
+            unlifted.call_targets,
+            unlifted.call_sites,
+        ),
     ] {
         println!("{label} {targets} ({} {sites})", words::LABEL_SITES);
     }
