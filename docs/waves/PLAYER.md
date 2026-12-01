@@ -337,6 +337,25 @@ The order is not known. `ngs2/allocator.rs` and `ngs2/handlers.rs`:
   each with its errno, and `sleep`. Then the two above (1 each). Before, the three functions
   stopped as "no sourced implementation" (not run on the old code).
 
+### No test ends a process by its ID (asked for by the lead)
+
+`lift_child_end.rs` ended its guest with `taskkill /F /PID`, and by then that ID could have
+been another process's. Nothing shows that this ever happened. Now:
+
+- **The guest ends itself.** The test makes `guest-end` in the package's folder, and a thread
+  of the guest calls `std::process::exit(1)`. Main is still waiting then and doesn't return,
+  and nothing is written to `lift-run`. **This is `ExitProcess`, and not the forced
+  `TerminateProcess` of before:** the file system and the pipe still see it end at once, but
+  the end of a process from outside is not tested in this direction any more. The other
+  direction (`lift-run` is ended and the guest goes too) still uses the child's own handle.
+- **The same things are checked:** `lift-run` ends with code 1, and the guest is gone (its
+  program can be removed, and that fails before it is asked to end).
+- **`style.rs` refuses the program's name** in any `.rs`, `.c`, `.cpp`, `.h`, `.py`, `.ps1` or
+  `.yml` file, in any case.
+- **Both fail when they should.** In a scratch copy where `lift-run` goes on after its guest's
+  end (`Event::PeerExit`), the first says "lift-run went on". A script there with the name
+  in it fails the second.
+
 ### GnmDriver, for a wave of its own after W-BATCH (nothing was started)
 
 These 65 functions are missing in at least five of the seven PS4 titles that were read. The

@@ -16,7 +16,7 @@ fn repo_root() -> PathBuf {
     }
 }
 
-fn collect_sources(dir: &Path, found: &mut Vec<PathBuf>) {
+fn collect_sources(dir: &Path, extensions: &[&str], found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -26,8 +26,11 @@ fn collect_sources(dir: &Path, found: &mut Vec<PathBuf>) {
             if path.file_name().is_some_and(|n| n == "target") {
                 continue;
             }
-            collect_sources(&path, found);
-        } else if path.extension().is_some_and(|e| e == "rs") {
+            collect_sources(&path, extensions, found);
+        } else if path
+            .extension()
+            .is_some_and(|e| extensions.iter().any(|known| e == *known))
+        {
             found.push(path);
         }
     }
@@ -60,11 +63,29 @@ fn is_test_file(path: &Path) -> bool {
         .any(|a| a.file_name() == Some(std::ffi::OsStr::new("tests")))
 }
 
+/// That program ends processes by name or by ID, and either can be somebody else's. End a child
+/// through its own handle, or let it end itself. Its name is in two parts here, because this
+/// file is checked too.
+#[test]
+fn nothing_names_the_program_that_ends_processes_by_name_or_id() {
+    let name = concat!("task", "kill");
+    let mut files = Vec::new();
+    let kinds = ["rs", "c", "cpp", "h", "py", "ps1", "yml"];
+    collect_sources(&repo_root(), &kinds, &mut files);
+    files.retain(|path| {
+        let bytes = std::fs::read(path).expect("a source");
+        String::from_utf8_lossy(&bytes)
+            .to_ascii_lowercase()
+            .contains(name)
+    });
+    assert!(files.is_empty(), "{name} is named in {files:?}");
+}
+
 #[test]
 fn every_source_file_is_within_its_line_limit() {
     let root = repo_root();
     let mut sources = Vec::new();
-    collect_sources(&root, &mut sources);
+    collect_sources(&root, &["rs"], &mut sources);
     assert!(
         sources.len() > 10,
         "the workspace has sources; found {}",
