@@ -1,0 +1,98 @@
+W-SPEED1: what an unlock costs in the host, and who it wakes
+date: 2026-12-01. Core Ultra 9 285K (24 cores), Windows 10 (19045). Every process Below Normal
+
+in the title (the host's own times, registry.call only, no pipes; thread 3's lines of
+  PSXRS_LIFT_PROGRESS)
+              a second        a call            of the time
+  run 34, parser phase (429 to 461 s, 40 s of lines)
+    lock      6265            2.2 us            1.4%
+    unlock    6265            61.0 us           38.2%
+    thread 3's calls in all: 42.6%
+  run 35, parser phase (419 to 431 s, 20 s; after someone used its window)
+    lock      6161            2.4 us            1.4%
+    unlock    6161            62.1 us           38.3%
+  run 35, start-up (9 to 31 s, 30 s)
+    lock      6130            2.2 us            1.3%
+    unlock    6130            60.1 us           36.9%
+
+  someone used the windows of runs 34 and 35 (see speed1-neptunia-runs34-20261201.txt), so these
+  are the host's times in runs that were not undisturbed. Their calls a second are the runs' own
+
+before the change, with the first version of the timing (scratch, not kept; 825b0da, release). An
+  uncontended lock and unlock of one mutex through the registry, 20,000 pairs after 500, with
+  threads parked on other mutexes and conditions, half on each. Three rounds, load 23 to 29%
+    parked    lock                     unlock
+    0         0.29 to 0.30 us          0.35 to 0.37 us
+    1         0.32 to 0.34             0.43 to 0.45
+    10        1.62 to 1.69             45.2, 97.8, 118.2
+    70        3.18 to 3.56             50.7, 121.4, 127.2
+  so it grows with threads that wait for something else. That the title's 60 us has this cause
+  follows from this and from the code (one condition variable for them all). It was not split
+  in the title itself
+
+  the same first version on both builds, two interleaved turns of three rounds, nothing being
+  played, load 20 to 48% (one sample after each):
+    parked    old unlock               new unlock
+    0         0.34 to 1.51 us          0.34 to 0.39 us
+    1         0.41 to 0.53             0.35 to 0.38
+    10        29 to 210                0.36 to 0.39
+    70        50 to 119                0.36 to 0.39
+
+the version that is kept (os/src/tests/sync_cost.rs: PSXRS_UNLOCK_COST=1, release, alone) also
+  counts how often the parked threads returned. With 4 busy threads, unrelated threads use a
+  mutex and a condition variable of their own. Both builds, the old one with only the probe's
+  two calls in `wait`. Two interleaved turns of three rounds, load 3 to 7%. An unlock in us, and
+  the returns in 20,000 lock and unlock pairs:
+    parked busy   old                                  new
+    0      0      0.30 to 0.32   0                     0.31 to 0.32   0
+    0      4      0.30 to 0.32   0                     0.31 to 0.34   0
+    1      0      0.37 to 1.39   19497 to 20000        0.31 to 0.34   0
+    1      4      0.38 to 0.55   18979 to 19997        0.32 to 0.34   0
+    10     0      3.47 to 4.37   144426 to 204480      0.31 to 0.33   0
+    10     4      3.53 to 6.44   149789 to 353318      0.32 to 0.35   0, and 8650 in one round
+                                                       (one round 1.32 us, with no returns)
+    70     0      18.5 to 45.8   529566 to 1127210     0.32 to 0.34   0
+    70     4      13.4 to 29.4   405824 to 778666      0.32 to 0.81   0, 0, 13975, 16112, 25891
+                                                       (0.43 us) and 47338 (0.81 us)
+  so the gain is clear at 10 and 70 parked threads. The returns nobody asked for do happen in the
+  new code, only beside busy condition variables that have nothing to do with it. The worst
+  round had 47338 of them, and its unlock still took 0.81 us, against 13.4 at the least before
+  (0.32 to 0.34 without them), so they do not take back most of the gain. These
+  are small tests: what share of the title's time this is has not been measured
+
+the tests (os/src/tests, 7), and the old code (825b0da, with only the probe's two calls in `wait`)
+  nobody is woken for another thread's mutex or condition: at most 4 wake-ups are allowed. The
+    old code made 30,579 and 26,804
+  a stop made between an untimed waiter's look at the flag and its sleep: the old code leaves the
+    waiter asleep. A pause in the probe holds the waiter there
+  both run in processes of their own. With all seven tests at once, the old code failed both of
+    them in 8 of 8 runs, and the new code passed all seven in 40 of 40
+  the other five pass on both, as they must: nothing the guest can see changed. They are the
+    condition wait's release and retake at depth 2 and after a timeout; a condition with a waiter
+    is not destroyed; a mutex freed, destroyed and made again under its waiter (24 of 300 at the
+    same address in one run); 200 stops, each with four kinds of wait; and 12 threads on 4 types
+    of mutex with a queue of signals, broadcasts, untimed and timed waits
+
+why two tests need a process of their own
+  the wake count's first version failed in 2 of 10 runs, and then in 15 of 30, when the other
+    tests ran beside it in the same process (5 to 5,444 wake-ups of waiters nobody notified). It
+    passed 30 of 30 alone. The stop test failed on the old code 4 times of 4 alone or one test at
+    a time, and passed once beside the others: something woke its waiter, as here, and it
+    looked at the flag again. Both now start themselves alone. The wake count's limit of 4 is
+    the same, and neither is tried again
+  the standard library alone does this (scratch program, no code of ours): 16 threads each wait
+    on a Condvar of their own with one Mutex, and nobody notifies any of them. How often they
+    returned in 400 ms, five runs each:
+      no load                                                      0 0 0 0 0
+      1 thread taking that mutex, notifying a Condvar nobody uses  0 0 0 0 0
+      4 such threads                                               0 0 0 0 0
+      4 others, on a mutex and a Condvar of their own              356005 0 224429 0 0
+      12 others                                                    0 0 81882 0 0
+      4 of the first kind and 12 of the second                     0 0 0 0 0
+    the cause was not isolated. It comes and goes between runs of the same program
+  a Condvar may return by itself, and every waiter here looks again, so this is not a fault of
+    correctness. What it costs after the change is in the table above
+  what else could be used, not tried: Windows' own CONDITION_VARIABLE with an SRWLOCK (through
+    windows-sys, behind `services/platform`), or one event per waiting thread, set only for the
+    threads that are woken. To compare: this timing, with the same busy threads and the
+    returns counted, and the standard-library program above with the other kind in its place

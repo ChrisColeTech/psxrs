@@ -130,7 +130,8 @@ fn lock(
         if !blocking {
             return Ok(Value::Integer(BUSY));
         }
-        let (next, late) = wait_until(state, values, deadline, name)?;
+        let wake = Arc::clone(&object.wake);
+        let (next, late) = wait_until(state, &wake, values, deadline, name)?;
         if late {
             return Ok(Value::Integer(TIMED_OUT));
         }
@@ -157,8 +158,9 @@ fn unlock_mutex(args: &dyn Args, state: &State) -> Result<Value, RegistryError> 
     object.depth -= 1;
     if object.depth == 0 {
         object.owner = 0;
+        let wake = Arc::clone(&object.wake);
         drop(values);
-        state.wake.notify_all();
+        wake.notify_all();
     }
     Ok(Value::Integer(0))
 }

@@ -85,8 +85,10 @@ fn register_wake(
                 return Ok(Value::Integer(INVALID));
             };
             object.wake(broadcast);
+            // Every waiter of this condition looks whether it is one of those just woken.
+            let wake = Arc::clone(&object.wake);
             drop(values);
-            state.wake.notify_all();
+            wake.notify_all();
             Ok(Value::Integer(0))
         }),
     )
