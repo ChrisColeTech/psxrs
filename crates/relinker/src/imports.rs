@@ -43,6 +43,7 @@ pub fn plan(modules: &[ModuleInput]) -> Result<Vec<ImportPlan>, RelinkError> {
                 provider,
                 symbol_kind: import.symbol_kind,
                 relocation_kind: import.relocation_kind,
+                addend: import.addend,
             });
         }
     }
@@ -149,6 +150,7 @@ mod tests {
             provider: None,
             symbol_kind: 2,
             relocation_kind: 7,
+            addend: 0,
         }];
         relocate_slots(&mut plans, &[module], &[output]).expect("relocate slots");
         assert_eq!(plans[0].slot, 0x5200);

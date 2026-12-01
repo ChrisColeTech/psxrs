@@ -192,6 +192,7 @@ fn malformed_manifest_mapping_import_tls_and_fallback_are_named() {
         provider: None,
         symbol_kind: 2,
         relocation_kind: 7,
+        addend: 0,
     };
     manifest.imports = vec![import.clone(), import];
     encode(&mut malformed, &manifest);

@@ -43,8 +43,8 @@ fn analyze_with_policy(
     // everything decoded so far, each time the queue runs dry.
     let mut waiting = Vec::new();
     while let Some(block) = blocks.pop_front().or_else(|| {
-        let late = (&mut waiting, &mut counts, &mut queued, &mut blocks);
-        super::table_bases::retry(image, data, &decoded, late);
+        let found = (&mut counts, &mut queued, &mut blocks, &mut histories);
+        super::table_bases::retry(image, data, &decoded, &mut waiting, found);
         blocks.pop_front()
     }) {
         let mut history = histories.remove(&block).unwrap_or_default();
@@ -180,7 +180,7 @@ fn visit_edges(
             if conservative_tables {
                 super::jump_tables::conservative(image, data, instruction, counts, queued, blocks);
             } else {
-                let found = (&mut *counts, &mut *queued, &mut *blocks);
+                let found = (&mut *counts, &mut *queued, &mut *blocks, &mut *histories);
                 if !super::jump_tables::proven(image, data, history, &|_| None, found) {
                     waiting.push(history.to_vec());
                 }

@@ -16,7 +16,7 @@ fn kind(bound: &Bound) -> vk::DescriptorType {
     match bound {
         Bound::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
         Bound::Words(_) => vk::DescriptorType::UNIFORM_BUFFER,
-        Bound::Texture(_) | Bound::Target(_) => vk::DescriptorType::SAMPLED_IMAGE,
+        Bound::Texture(_) | Bound::Target(..) => vk::DescriptorType::SAMPLED_IMAGE,
         Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
     }
 }
@@ -80,12 +80,13 @@ impl DrawObjects {
                     (vec![whole], Vec::new())
                 }
                 Bound::Texture(texture) => (Vec::new(), image(self.upload(texture)?).to_vec()),
-                Bound::Target(address) => {
+                Bound::Target(address, texture) => {
                     let target = targets.get(address).ok_or_else(|| {
                         Error::Driver(format!("no render target at {address:#x}"))
                     })?;
                     self.sampled_targets.push(*address);
-                    (Vec::new(), image(target.image.view()).to_vec())
+                    let view = self.shown_part(target, texture)?;
+                    (Vec::new(), image(view).to_vec())
                 }
                 Bound::Sampler(sampler) => {
                     let sampler = self.sampler(sampler)?;

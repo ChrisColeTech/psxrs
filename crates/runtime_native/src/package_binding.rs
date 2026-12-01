@@ -39,7 +39,7 @@ where
             package,
             &import.requester,
             import.slot,
-            &target.to_le_bytes(),
+            &target.wrapping_add_signed(import.addend).to_le_bytes(),
         )?;
     }
     Ok(package.manifest.imports.len())

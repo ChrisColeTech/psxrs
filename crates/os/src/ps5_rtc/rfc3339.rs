@@ -11,9 +11,9 @@
 //!   stored before the zone is read, so a bad zone fails with the local tick written.
 //!
 //! reference-matched: rps5e `ps5hle/src/rtc.rs:771-797` (format), `:905-976` (parse and its
-//! store-then-fail order), `:22,42` (codes, the greatest tick); the scans are `ps5_rtc_scan`.
+//! store-then-fail order), `:22,42` (codes, the greatest tick); the scans are `scan.rs`.
 
-use crate::ps5_rtc_scan::Cursor;
+use super::scan::Cursor;
 use crate::startup_rtc_calendar::DateTime;
 
 pub(crate) const INVALID_VALUE: u64 = 0x80b5_0003;

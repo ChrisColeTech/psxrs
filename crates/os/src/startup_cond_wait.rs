@@ -62,29 +62,25 @@ fn cond_wait(
     let depth = object.depth;
     object.owner = 0;
     object.depth = 0;
-    if let Some(object) = values.conditions.get_mut(&condition) {
-        object.waiters += 1;
-    }
+    let entered = values.conditions.get_mut(&condition);
+    let Some(ticket) = entered.map(|object| object.enter()) else {
+        return Ok(Value::Integer(INVALID));
+    };
     state.wake.notify_all();
     loop {
         let Some(object) = values.conditions.get_mut(&condition) else {
             return Ok(Value::Integer(INVALID));
         };
-        if object.wakes != 0 {
-            object.wakes -= 1;
-            object.waiters -= 1;
+        if object.take(ticket) {
             break;
         }
         let (held, timed_out) = wait_until(state, values, deadline, name)?;
         values = held;
         if timed_out {
             // A wake that arrived with the deadline still belongs to this waiter.
-            match values.conditions.get_mut(&condition) {
-                Some(object) if object.wakes != 0 => object.wakes -= 1,
-                _ => result = TIMED_OUT,
-            }
-            if let Some(object) = values.conditions.get_mut(&condition) {
-                object.waiters -= 1;
+            let left = values.conditions.get_mut(&condition);
+            if !left.is_some_and(|object| object.leave(ticket)) {
+                result = TIMED_OUT;
             }
             break;
         }

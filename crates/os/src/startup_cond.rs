@@ -84,11 +84,7 @@ fn register_wake(
             let Some(object) = values.conditions.get_mut(&address) else {
                 return Ok(Value::Integer(INVALID));
             };
-            object.wakes = if broadcast {
-                object.waiters
-            } else {
-                object.wakes.saturating_add(1).min(object.waiters)
-            };
+            object.wake(broadcast);
             drop(values);
             state.wake.notify_all();
             Ok(Value::Integer(0))
@@ -108,7 +104,7 @@ fn register_destroy(registry: &mut Registry, state: State) -> Result<(), Registr
             if values
                 .conditions
                 .get(&address)
-                .is_some_and(|object| object.waiters != 0)
+                .is_some_and(|object| object.waiters() != 0)
             {
                 return Ok(Value::Integer(INVALID));
             }

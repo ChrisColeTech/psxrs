@@ -60,6 +60,20 @@ pub fn fit(source: (u32, u32), target: (u32, u32)) -> (u32, u32, u32, u32) {
     )
 }
 
+/// The height of a macro tile of a tiled display surface, in rows. reference-matched: AMD's
+/// address library gives the 2D display tile mode 64-texel macro tiles on this GPU, and
+/// Neptunia x SK's own targets for its 1920 x 1080 buffers are 1088 rows.
+pub const TILED_ROWS: u64 = 64;
+
+/// The one texel a buffer holds throughout, if it holds only one. Tiling arranges texels and
+/// changes none, so a tiled surface of a single value is that value at every position, in any
+/// tile mode: the one tiled picture that can be read without a detiler.
+pub fn single_texel(bytes: &[u8]) -> Option<[u8; 4]> {
+    let (texels, rest) = bytes.as_chunks::<4>();
+    let first = *texels.first()?;
+    (rest.is_empty() && texels.iter().all(|texel| *texel == first)).then_some(first)
+}
+
 /// A display surface's shape in memory.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct SurfaceShape {
@@ -80,6 +94,13 @@ impl SurfaceShape {
             )));
         }
         Ok(u64::from(self.pitch) * u64::from(self.height) * self.format.texel_bytes())
+    }
+
+    /// The bytes the surface occupies when it is tiled: its rows rounded up to whole macro
+    /// tiles, where any of its texels may lie.
+    pub fn tiled_byte_count(&self) -> Result<u64, Error> {
+        let rows = u64::from(self.height).next_multiple_of(TILED_ROWS);
+        Ok(self.byte_count()? / u64::from(self.height) * rows)
     }
 
     /// The surface's rows without their padding, as R, G, B, A bytes.

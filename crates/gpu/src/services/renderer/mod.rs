@@ -4,6 +4,7 @@
 //! stage's descriptor set from its resource plan. State that is not built is refused by name.
 
 mod bindings;
+mod draw_log;
 mod formats;
 pub(crate) mod request;
 mod stages;
@@ -17,6 +18,7 @@ use os::GuestAccess;
 use super::executor::Renderer;
 use super::frame_dump;
 use super::platform::{Context, RenderDevice};
+use crate::constants::DRAW_LOG_ENV;
 use crate::constants::registers::*;
 use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
 use request::{DrawRequest, StageRequest};
@@ -168,7 +170,13 @@ impl Renderer for DeviceRenderer {
         draw: &Draw,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
-        match self.request(registers, draw, memory)? {
+        let request = self.request(registers, draw, memory)?;
+        if std::env::var_os(DRAW_LOG_ENV).is_some() {
+            let line = request.as_ref().map(draw_log::line);
+            let line = line.unwrap_or_else(|| "nothing: its scissor is empty".to_owned());
+            eprintln!("draw log: {line}");
+        }
+        match request {
             Some(request) => self.device.draw(&request),
             None => Ok(()),
         }

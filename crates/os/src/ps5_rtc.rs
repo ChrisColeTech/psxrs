@@ -7,15 +7,18 @@
 //!   unrepresentable time being the invalid value.
 //! - `sceRtcFormatRFC3339(*text, *utcTick, zoneMinutes)`: at most 31 characters and the
 //!   terminator; a null tick formats the current time. `sceRtcParseRFC3339(*utcTick, *text)`:
-//!   the text (up to 4096 bytes) parsed; see `ps5_rtc_rfc3339`.
+//!   the text (up to 4096 bytes) parsed; see `ps5_rtc/rfc3339.rs`.
 //!
 //! reference-matched: rps5e `ps5hle/src/rtc.rs:459-467` (current clock), `:582-591,731-750`
 //! (time_t both ways), `:979-1021` (the RFC 3339 calls), `:20-22,46` (codes, the input limit).
 
+mod rfc3339;
+mod scan;
+
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::ps5_rtc_rfc3339::{self as rfc3339, GREATEST_TICK, INVALID_VALUE};
+use self::rfc3339::{GREATEST_TICK, INVALID_VALUE};
 use crate::startup_rtc_calendar::{DateTime, UNIX_EPOCH_TICKS};
 use crate::{Args, Registry, RegistryError, Value};
 

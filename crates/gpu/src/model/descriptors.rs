@@ -73,6 +73,14 @@ impl Texture {
             pitch: (words[4] >> 13 & 0x3fff) + 1,
         }
     }
+
+    /// The part of a `target`-sized render target this texture shows, when it is smaller than
+    /// the target: texture coordinates span the texture's own width and height, and a target
+    /// is padded to whole tiles (a 1920 x 1080 view of a 1920 x 1088 target).
+    pub fn part_of(&self, target: (u32, u32)) -> Option<(u32, u32)> {
+        let part = (self.width.min(target.0), self.height.min(target.1));
+        (part != target).then_some(part)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -40,6 +40,7 @@ fn standard_dynamic_symbols_hash_and_relocations_are_parsed() {
     assert_eq!(imports[0].slot, 0x1000);
     assert_eq!(imports[0].library, "libKernel");
     assert_eq!(imports[0].nid, "NID");
+    assert_eq!(imports[0].addend, 0x1000);
 }
 
 #[test]

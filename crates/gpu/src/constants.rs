@@ -14,6 +14,8 @@ pub const HOST: &str = "gpu";
 pub const FRAME_DUMP_LIMIT: u64 = 8;
 /// A developer's switch: a draw the renderer refuses is printed and left out, not a stop.
 pub const DRAW_SURVEY_ENV: &str = "PSXRS_X6_DRAW_SURVEY";
+/// A developer's switch: every draw is printed as the device is given it.
+pub const DRAW_LOG_ENV: &str = "PSXRS_X6_DRAW_LOG";
 
 /// The full-screen copy: RGBA8 in, RGBA8 out, one triangle.
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;

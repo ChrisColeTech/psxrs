@@ -1,0 +1,64 @@
+W-X6 chained jump tables: recognition counts before and after, two titles
+date: 2026-12-01
+host: Core Ultra 9 285K, Windows 10
+branch: wave-render; "before" is main at 3c5dd53 (a scratch copy of crates/loader and
+  crates/translator made with git archive), "after" is this branch's loader and translator
+
+how measured (a scratch program, not committed: loader::load_lift_program on the dump, then
+  translator::decode_instruction_extents + recognize_jump_tables on every lifted function; it
+  writes one row per lifted instruction and one per recognised table, and the two row sets are
+  compared with comm)
+
+Neptunia x SK (CUSA29604), P:\Games\PS4\DUMPS\...[CUSA29604]\CUSA29604
+                                        before       after
+  loader strong functions               39,208      39,208
+  loader strong instructions         2,424,305   2,424,387   (+82)
+  loader proven table targets           11,377      11,460   (+83)
+  lifted functions (strong + demand)    44,318      44,318
+  lifted instructions                2,503,009   2,503,091   (+82)
+  translator tables                        775         780   (+5)
+  translator table targets              11,738      11,775   (+37)
+  rows only in "before": 0 (no instruction and no table lost)
+  tables gained (module, function, jump, table, entries):
+    eboot.bin 7879f0 787eb2 911ecc 5      (the stop: thread 3, target 140788524)
+    eboot.bin 7a5320 7a5bca 914534 6
+    eboot.bin b8970 b89ed 8af340 6
+    eboot.bin b8970 b8bb6 8af358 16
+    libSceNpToolkit2.prx 1f2a0 1fab2 873ec 4
+
+Burst Re:Newal (CUSA11712), P:\Games\PS4\DUMPS\...[CUSA11712]\CUSA11712
+                                        before       after
+  loader strong functions               23,658      23,658
+  loader strong instructions         1,252,703   1,252,703
+  loader proven table targets           12,032      12,037   (+5, targets decoded already)
+  lifted functions (strong + demand)    34,120      34,120
+  lifted instructions                1,321,766   1,321,766
+  translator tables                        735         735
+  translator table targets              12,481      12,481
+  rows only in "before": 0; rows only in "after": 0
+
+a first version of the change lost a table and was corrected before this measurement:
+  with the late base search begun below the jump (it used to begin below the path's first
+  instruction) Burst lost 42 instructions: the table at 0x14007d76e has its lea 259
+  instructions below the jump, three past the 256 searched. The search now reaches
+  256 + 16 (the path's length) below the jump, which covers everything it reached before.
+
+translator tables with a target outside their function's decoded instructions (the lifted
+  switch has a case the loader gave nowhere to go; a side finding, see the wave doc):
+  Neptunia 14 before, 15 after (new: libSceNpToolkit2.prx 1f2a0, jump 1fab2, 4 of 4);
+  Burst 8 before, 8 after
+
+tests (both fail on the scratch copy of the old code, pass here)
+  cargo test -p loader --test table_chain_tests
+    before: a_table_in_an_arm_is_bounded_by_the_path_through_the_first_table FAILED
+            left (true, false), right (true, true); 1 passed, 1 failed
+    after:  2 passed
+  cargo test -p translator --test jump_table_chain
+    before: the same test name FAILED, 1 table of 2; 1 passed, 1 failed
+    after:  2 passed
+
+relink: psxrs-build build <dump> --outdir target\bringup-lift-neptunia-fixed --backend lift
+  --jobs 10 --priority below: instructions 2,424,305 -> 2,424,387; cache hits 185, misses 4
+
+verdict: the second table is proven on the path through the first; nothing proven before is
+  lost on either title.

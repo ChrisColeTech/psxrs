@@ -86,6 +86,12 @@ fn a_texture_descriptor_reads_out() {
     assert_eq!(texture.channels, [4, 5, 6, 7]);
     assert_eq!((texture.base_level, texture.last_level), (0, 2));
     assert_eq!((texture.tile_mode, texture.kind), (14, 9));
+    // Over a render target padded to whole tiles the texture shows its own top-left part;
+    // over one of its own size (or a smaller one) it shows the whole target.
+    assert_eq!(texture.part_of((1280, 768)), Some((1280, 720)));
+    assert_eq!(texture.part_of((1344, 720)), Some((1280, 720)));
+    assert_eq!(texture.part_of((1280, 720)), None);
+    assert_eq!(texture.part_of((640, 360)), None);
 }
 
 /// An S#: three clamp modes in word 0, the filters in word 2.

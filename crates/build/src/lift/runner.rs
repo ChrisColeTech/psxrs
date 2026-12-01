@@ -40,6 +40,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
     );
     out.push_str(super::runner_image_c::IMAGE);
     out.push_str(super::runner_c::fault::FAULT);
+    out.push_str(super::runner_c::halt::HALT);
     out.push_str(super::runner_transport_c::TRANSPORT);
     write_modules(&mut out, manifest);
     write_tls(&mut out, manifest);
@@ -59,7 +60,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
         "int main(void){{Cpu c={{0}};set_root();if(reserve_guest())return 2;if(load_modules())return 3;if(bind_imports())return 4;\
          if(start_protocol())return 5;if(setup_tls(&c,1))return 6;if(!commit_guest(LX_STACK,{stack},PAGE_READWRITE))return 7;\
          c.memory_base=(uint64_t)(uintptr_t)guest_base;c.memory_size=LX_GUEST_SIZE;c.stack_base=LX_STACK;\
-         ThreadContext main_context={{1,&c}};if(!TlsSetValue(context_slot,&main_context))return 8;c.stack_size={stack};c.gpr[4]=c.stack_base+c.stack_size-16;c.mxcsr=0x1f80;\
+         ThreadContext main_context={{1,&c}};if(!TlsSetValue(context_slot,&main_context))return 8;threads[1].cpu=&c;c.stack_size={stack};c.gpr[4]=c.stack_base+c.stack_size-16;c.mxcsr=0x1f80;\
          int continuing=getenv(\"PSXRS_X5_CONTINUE\")!=0;c.boundary_address=continuing?0:0x{address:x}ull;\
          c.boundary_callsite=continuing?0:0x{callsite:x}ull;\
          for(size_t i=0;inits[i];i++){{c.gpr[7]=0;c.gpr[6]=0;c.gpr[2]=0;run_at(&c,inits[i]);}}\
@@ -132,8 +133,8 @@ fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &s
         };
         let _ = write!(
             out,
-            "{{0x{:x}ull,0x{target:x}ull,\"{}\"}},",
-            import.slot, import.nid
+            "{{0x{:x}ull,0x{target:x}ull,{}ll,\"{}\"}},",
+            import.slot, import.addend, import.nid
         );
     }
     out.push_str("{0}};\n");

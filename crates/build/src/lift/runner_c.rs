@@ -1,4 +1,5 @@
 pub mod fault;
+pub mod halt;
 
 pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #include <windows.h>
@@ -18,7 +19,7 @@ pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #define LX_THREADS 256
 #define LX_TLS_STRIDE 0x1000000ull
 #define LX_STACK_STRIDE 0x4000000ull
-typedef struct{uint64_t slot,target;const char*nid;}Import;
+typedef struct{uint64_t slot,target;int64_t addend;const char*nid;}Import;
 typedef struct{const char*library,*nid;}Host;
 typedef struct{uint64_t id,image,file,memory,alignment;int64_t offset;}Tls;
 typedef struct{const char*nid;unsigned off,len;const char*init;int name_pointer;}LxDatum;
@@ -29,7 +30,7 @@ static unsigned char*guest_base;
 typedef struct{CRITICAL_SECTION lock;CONDITION_VARIABLE changed;volatile uint64_t id;int done;char text[8192];}Pending;
 static CRITICAL_SECTION slot_lock;static CONDITION_VARIABLE slot_free;
 static volatile LONG64 thread_exit_hook;
-typedef struct{uint64_t id,entry,arg,more[3],stack,result;int detached,done;HANDLE handle;}GuestThread;
+typedef struct{uint64_t id,entry,arg,more[3],stack,result;int detached,done;HANDLE handle;Cpu*cpu;}GuestThread;
 static Pending pending[LX_PENDING];static GuestThread threads[LX_THREADS];
 static CRITICAL_SECTION output_lock,thread_lock;static volatile LONG64 next_request=0,next_thread=1;
 static volatile LONG lifecycle_fault;
