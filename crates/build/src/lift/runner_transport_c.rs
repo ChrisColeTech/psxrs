@@ -35,6 +35,8 @@ static Cpu*cpu_create(uint64_t thread){Cpu*c=_aligned_malloc(sizeof(Cpu),_Aligno
 static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);if(!c)return 1;ThreadContext context={t->id,c};if(!TlsSetValue(context_slot,&context)){_aligned_free(c);return 1;}
  uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;if(!commit_guest(base,t->stack,PAGE_READWRITE)||setup_tls(c,t->id)){_aligned_free(c);return 1;}
  c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_SIZE;c->stack_base=base;c->stack_size=t->stack;c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->gpr[6]=t->more[0];c->gpr[2]=t->more[1];c->gpr[1]=t->more[2];t->cpu=c;run_at(c,t->entry);t->result=c->gpr[0];
+ /* Whether its own function came back, and not the hook or the destructors that run after it. */
+ t->halted=c->halted!=0;
  /* A thread that halted by itself (not because the run is ending) says where and why. */
  if(c->halted&&!InterlockedCompareExchange(&lifecycle_fault,0,0))report_thread("halted",t->id,c);
  /* The thread finishes: the registered thread-destructor hook runs on it, without arguments. */
@@ -46,9 +48,11 @@ static int spawn_guest(uint64_t entry,uint64_t arg,const uint64_t*more,uint64_t 
  EnterCriticalSection(&thread_lock);uint64_t id=(uint64_t)InterlockedIncrement64(&next_thread);if(id>=LX_THREADS){LeaveCriticalSection(&thread_lock);return 1;}
  GuestThread*t=&threads[id];memset(t,0,sizeof(*t));t->id=id;t->entry=entry;t->arg=arg;if(more)memcpy(t->more,more,sizeof(t->more));t->stack=stack;t->detached=detached;
  uintptr_t handle=_beginthreadex(0,(unsigned)stack,guest_start,t,CREATE_SUSPENDED,0);if(!handle){LeaveCriticalSection(&thread_lock);return 1;}t->handle=(HANDLE)handle;ResumeThread(t->handle);LeaveCriticalSection(&thread_lock);*out=id;return 0;}
-static int join_guest(uint64_t id,uint64_t*result){if(id>=LX_THREADS||id==current_thread_id())return 1;EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];
+/* `halted`, unless it is null, says whether the thread's function halted: `result` is then only
+   what was in rax. */
+static int join_guest(uint64_t id,uint64_t*result,int*halted){if(id>=LX_THREADS||id==current_thread_id())return 1;EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];
  HANDLE h=t->handle;if(!h||t->detached){LeaveCriticalSection(&thread_lock);return 1;}LeaveCriticalSection(&thread_lock);if(WaitForSingleObject(h,INFINITE)!=WAIT_OBJECT_0)return 1;
- EnterCriticalSection(&thread_lock);*result=t->result;CloseHandle(t->handle);memset(t,0,sizeof(*t));LeaveCriticalSection(&thread_lock);return 0;}
+ EnterCriticalSection(&thread_lock);*result=t->result;if(halted)*halted=t->halted;CloseHandle(t->handle);memset(t,0,sizeof(*t));LeaveCriticalSection(&thread_lock);return 0;}
 static const Host hosts[];static void start_self(void);
 "#,
     mappings!(),
@@ -64,11 +68,12 @@ static const Host hosts[];static void start_self(void);
   if(ok&&!b)ok=VirtualQuery(guest_base+a,&m,sizeof m)&&m.State==MEM_COMMIT;output("RES %llx MAPPED %d\n",request,ok);}
  else if(!strcmp(op,"BASE"))output("RES %llx BASE %llx\n",request,(unsigned long long)(uintptr_t)guest_base);
  else if(!strcmp(op,"SPAWN")){long priority;int detached;if(sscanf(cursor+6,"%llx %llx %llx %d %ld",&a,&b,&c,&detached,&priority)==5&&!spawn_guest(a,b,0,c,detached,&a))output("RES %llx CALL %llx 0\n",request,a);else output("RES %llx ERROR\n",request);}
- else if(!strcmp(op,"JOIN")&&sscanf(cursor+5,"%llx",&a)==1&&!join_guest(a,&b))output("RES %llx CALL %llx %llx\n",request,a,b);
+ else if(!strcmp(op,"JOIN")&&sscanf(cursor+5,"%llx",&a)==1&&!join_guest(a,&b,0))output("RES %llx CALL %llx %llx\n",request,a,b);
  else if(!strcmp(op,"DETACH")&&sscanf(cursor+7,"%llx",&a)==1&&a<LX_THREADS&&threads[a].handle&&!threads[a].detached){threads[a].detached=1;output("RES %llx CALL %llx 0\n",request,a);}
  else if(!strcmp(op,"DTORS")&&sscanf(cursor+6,"%llx",&a)==1&&a){InterlockedExchange64(&thread_exit_hook,(LONG64)a);output("RES %llx CALL 0 0\n",request);}
- else if(!strcmp(op,"INVOKE")&&sscanf(cursor+7,"%llx %llx",&a,&b)==2&&!spawn_guest(a,b,0,0x100000,0,&a)&&!join_guest(a,&c))output("RES %llx CALL 0 %llx\n",request,c);
- else if(!strcmp(op,"FUNCTION")){uint64_t more[3];unsigned long long m0,m1,m2;if(sscanf(cursor+9,"%llx %llx %llx %llx %llx",&a,&b,&m0,&m1,&m2)==5&&(more[0]=m0,more[1]=m1,more[2]=m2,!spawn_guest(a,b,more,0x100000,0,&a))&&!join_guest(a,&c))output("RES %llx CALL 0 %llx\n",request,c);else output("RES %llx ERROR\n",request);}
+ else if(!strcmp(op,"INVOKE")&&sscanf(cursor+7,"%llx %llx",&a,&b)==2&&!spawn_guest(a,b,0,0x100000,0,&a)&&!join_guest(a,&c,0))output("RES %llx CALL 0 %llx\n",request,c);
+ /* A function that halts has no result, so its answer is ERROR. Its thread says why on stderr. */
+ else if(!strcmp(op,"FUNCTION")){int halted=1;uint64_t more[3];unsigned long long m0,m1,m2;if(sscanf(cursor+9,"%llx %llx %llx %llx %llx",&a,&b,&m0,&m1,&m2)==5&&(more[0]=m0,more[1]=m1,more[2]=m2,!spawn_guest(a,b,more,0x100000,0,&a))&&!join_guest(a,&c,&halted)&&!halted)output("RES %llx CALL 0 %llx\n",request,c);else output("RES %llx ERROR\n",request);}
  else output("RES %llx ERROR\n",request);free(line);return 0;}
 static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16384];while(fgets(line,sizeof(line),stdin)){if(!strncmp(line,"RES ",4)){unsigned long long id;int used=0;
  if(sscanf(line,"RES %llx %n",&id,&used)==1&&id){Pending*p=find_slot(id);if(p){EnterCriticalSection(&p->lock);if(p->id==id){strncpy(p->text,line+used,sizeof(p->text)-1);p->text[strcspn(p->text,"\r\n")]=0;p->done=1;WakeAllConditionVariable(&p->changed);}LeaveCriticalSection(&p->lock);}}}

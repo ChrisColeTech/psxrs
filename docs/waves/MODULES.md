@@ -80,6 +80,66 @@ Read from their headers and decoded code. Nothing was run.
   **Calls through pointers were not followed, so an earlier use is not ruled out.** What the guest
   maps near address 0 has not been checked yet.
 
+## 3. A guest function that halts (its own commit)
+
+**Problem.** `FUNCTION` calls a title's function on a thread of its own, and answered with rax even
+if that thread had halted. A caller took that value for the function's result, so a module whose
+start halted would have been reported as loaded. The full-path test of late modules showed it.
+
+**Change (the runner's C only).** A thread records whether it halted as soon as its function
+returns, before the exit hook and the key destructors run. `FUNCTION` then answers `ERROR`. Every
+call has its own thread, so each is judged by itself. The reason and the address still go to
+stderr: putting them in the answer would change its form. `INVOKE` and `JOIN` did not change.
+
+| How it stops | What happens |
+|---|---|
+| an instruction that cannot be lifted, such as `ud2` (class 4), memory outside the guest's (5), a target that is not lifted (6), and lost returns (8 and 9): tested | only its thread halts, and the answer is now `ERROR` |
+| an unknown resume point (7; the flush test), and a return to a place that cannot be entered (10; not tested here) | the same |
+| an import that fails, or a call made while the run ends (not tested here) | the import's own error is reported first; the answer is now `ERROR` |
+| unmapped memory in the guest's range (tested), and the host's stack running out (not tested) | a host exception, which ends the process without an answer |
+
+**Who uses `FUNCTION`:** Json2 (allocator and callbacks), AvPlayer (allocator, file reader and
+events), Ngs2 (allocator handlers), Agc (command buffers), NetCtl and Np, including its toolkit and
+older callbacks. Thread starts do not. Each passes the error on, so the run stops and the report
+names the import that made the call. None turns it into a result. AvPlayer still frees its
+buffer and closes its file, and Ngs2 gives its slot back. NetCtl and Np mark a callback as
+told before they call it, and the run ends there. **Not changed:** NetCtl and `sceNpCheckCallback`
+write `for x in untold(&mut lock(&table))`, and Rust keeps that lock until the loop ends. So,
+from the code, they call the title with it held, although their comments say that they do not.
+
+**`PROTOCOL` stays 1.** The rule: "Raise it when a message's form or meaning changes". No form
+changed, and `relink_protocol.rs` passes. `ERROR` has always meant that a call has no result, and a
+function that halted has none. A host at version 1 needs `CALL` and two values for a result, and
+takes any other answer as an error. `parse_result` has not changed since version 1 (`0c7607a`).
+An old package does as before with a new host, as no host code changed. A new package stops with an
+old host, which does not misread the answer. **`CODE` stays 2:** nothing that makes the generated
+code, `psxrs_cpu.h` or the dispatch table changed.
+
+**Relink.** An old package keeps its behaviour until it is relinked, and needs no full build. The
+relink test starts with a runner without the check. After the relink, `runner.c` has it, both
+versions are the same, and the objects and generated code are not written again. Every title's
+`runner.c` changes.
+
+**What to look for in a title's log:** `lift thread halted`, with its thread, class, address and
+registers, and then `lift guest stopped at lift protocol guest call: ERROR`. The `lift import
+failed` line names the import. The title went on past these before. No title was run.
+
+**Tests.** `runner_halt.rs` (opt-in, the real runner): five ways to halt, a good call after each,
+nested calls both ways, two calls at once, a halt in the exit hook, and an access violation. Three
+changes made on purpose each made tests fail: no check, the flag recorded after the hook, and one
+flag for the whole run.
+
+**`INVOKE` (not changed):** `scePthreadOnce` uses it. If its function halts, `INVOKE` still
+answers with rax. The control is then marked as done, and the other threads go on as if it had
+run. If it answered `ERROR`, the control would go back to not done, the waiting threads would be
+woken, and the import would stop the run by name. So none would wait for ever. (Read from
+`startup_threads.rs`.) **Recommended:** make the same change there, as its own step.
+
+**Also found:** the host waits 30 s for an answer (`channel.rs`), so a longer call fails while its
+thread goes on.
+
+## 4. Size
+
 **Size:** the lift plan gives Samurai Maiden (with its update) 15,169,472 strong instructions.
 9,286,985 are in late modules (il2cpp has 8,871,404), and 5,882,487 in the others. The same plan
 gives Neptunia 2,712,337, as its build recorded (REBUILD.md). At that build's rate, compiling
