@@ -2,6 +2,7 @@ mod executor;
 mod frame_dump;
 mod gfx10;
 mod host;
+mod kept;
 mod phases;
 mod platform;
 pub mod programs;
