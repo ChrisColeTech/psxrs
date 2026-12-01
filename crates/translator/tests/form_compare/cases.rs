@@ -43,6 +43,40 @@ pub struct Case {
     pub base: u32,
 }
 
+/// Forms that titles outside the census use: Tetris Forever's unsigned saturating subtracts, with
+/// a register and (`m`) a memory source. They follow the census's forms and have no sites.
+const EXTRA: [&str; 12] = [
+    "Psubusb_xmm_xmmm128",
+    "Psubusb_xmm_xmmm128 m",
+    "Psubusw_xmm_xmmm128",
+    "Psubusw_xmm_xmmm128 m",
+    "VEX_Vpsubusb_xmm_xmm_xmmm128",
+    "VEX_Vpsubusb_xmm_xmm_xmmm128 m",
+    "VEX_Vpsubusw_xmm_xmm_xmmm128",
+    "VEX_Vpsubusw_xmm_xmm_xmmm128 m",
+    "VEX_Vpsubusb_ymm_ymm_ymmm256",
+    "VEX_Vpsubusb_ymm_ymm_ymmm256 m",
+    "VEX_Vpsubusw_ymm_ymm_ymmm256",
+    "VEX_Vpsubusw_ymm_ymm_ymmm256 m",
+];
+
+#[test]
+fn every_extra_form_gets_a_case() {
+    for (index, form) in extra().enumerate() {
+        let mut out = Vec::new();
+        assert_eq!(cases(index, &form, &mut out), Ok(()), "{}", form.name);
+    }
+}
+
+fn extra() -> impl Iterator<Item = Form> {
+    EXTRA.iter().map(|name| Form {
+        name: (*name).to_owned(),
+        total: 0,
+        sites: [0; 3],
+        immediates: Vec::new(),
+    })
+}
+
 pub fn forms(table: &str) -> Vec<Form> {
     let parse = |text: &str| text.parse::<u64>().unwrap();
     let rows = table.lines().skip(1).map(|line| {
@@ -55,7 +89,7 @@ pub fn forms(table: &str) -> Vec<Form> {
             immediates: values.collect(),
         }
     });
-    rows.collect()
+    rows.chain(extra()).collect()
 }
 
 const AMD_ONLY: [&str; 7] = ["SSE4A", "CLZERO", "MONITORX", "XOP", "FMA4", "TBM", "D3NOW"];
