@@ -15,6 +15,9 @@ static const struct { const char *name; void (*lifted)(Cpu *); uint64_t rounds; 
 enum { RUNS = 7, BUFFER = 0x1000, MEMORY = 0x4000 };
 static _Alignas(4096) uint8_t memory[MEMORY];
 void lx_dispatch(Cpu *c) { lx_unsupported(c, c->rip, 6); }
+int lx_return(Cpu *c, uint64_t slot, uint64_t back, uint64_t site) { /* every call returns */
+  (void)slot; (void)back; lx_unsupported(c, site, 8); return 1;
+}
 
 int main(void) {
   LARGE_INTEGER hz, start, end;

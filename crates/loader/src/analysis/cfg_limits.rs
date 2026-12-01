@@ -33,6 +33,8 @@ pub struct Discovery {
     pub loaded: BTreeSet<u64>,
     /// The most entries a jump's table can have, from an earlier discovery (`overruns`).
     pub most: BTreeMap<u64, usize>,
+    /// Where the code decoded without the landing pads ends, once they are queued.
+    pub code_end: Option<u64>,
 }
 
 /// The tables that run past the start of another one, by their jump, with the entries before
@@ -53,6 +55,30 @@ pub fn overruns(tables: &BTreeMap<u64, LiftTable>) -> BTreeMap<u64, usize> {
 }
 
 impl Discovery {
+    /// From the functions at `seeds`; `most` is what an earlier discovery learned.
+    pub fn start(seeds: &[u64], most: &BTreeMap<u64, usize>) -> Self {
+        Self {
+            queued: seeds.iter().copied().collect(),
+            blocks: seeds.iter().copied().collect(),
+            most: most.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// When nothing else is left, queues the landing pads as blocks of the functions that hold
+    /// them: only the unwinder goes there, so no jump or call leads to one. Last, so that what
+    /// they lead to changes no table proven without them, nor where the code ends.
+    pub fn start_landing_pads(&mut self, image: &ElfImage, decoded: &BTreeMap<u64, usize>) {
+        if !self.blocks.is_empty() || self.code_end.is_some() {
+            return;
+        }
+        let last = decoded.last_key_value();
+        self.code_end = Some(last.map_or(0, |(address, size)| address + *size as u64));
+        for pad in super::exceptions::landing_pads(image).pads {
+            self.add_target(image, pad, &[]);
+        }
+    }
+
     /// Queues a block that was not queued before; it starts with the path that led to it.
     pub fn add_target(&mut self, image: &ElfImage, target: u64, history: &[Instruction]) {
         if image.executable_segment(target).is_some() && self.queued.insert(target) {

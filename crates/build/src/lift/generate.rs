@@ -30,7 +30,7 @@ pub fn write(
         functions_per_chunk: compile::FUNCTIONS_PER_CHUNK,
         chunk_bytes: compile::CHUNK_BYTES,
         big_function_bytes: compile::BIG_FUNCTION_BYTES,
-        resumable_functions: translation.resumable.clone(),
+        resume_points: translation.resume_points.clone(),
         traced_functions: traced_functions()?,
         declarations_per_chunk: false,
     };
@@ -59,7 +59,11 @@ pub fn write(
     let table = generated.join(compile::DISPATCH_TABLE);
     std::fs::write(
         &table,
-        super::runner::function_table(&translation.functions, &native.manifest),
+        super::runner::function_table(
+            &translation.functions,
+            &translation.resume_points,
+            &native.manifest,
+        ),
     )?;
     sources.push(table);
     write_modules(root, native)?;

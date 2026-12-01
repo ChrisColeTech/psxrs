@@ -44,7 +44,8 @@ typedef struct Cpu {
   uint32_t unwind_status, control_reserved;
   uint64_t fs_base, boundary_address, boundary_callsite;
   uint32_t boundary_hit, dispatch_kind;
-  uint64_t dispatch_source;
+  uint64_t dispatch_source, return_slot;
+  uint64_t left_slot, left_back, left_site; /* the newest call the guest left (c_unwind.rs) */
 } Cpu;
 _Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
 _Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
@@ -180,4 +181,7 @@ void lx_host_import(Cpu *c,uint32_t index);
 void lx_trace_instruction(Cpu *c,uint64_t rip,uint64_t flags,uint64_t r0,uint64_t r1,
   uint64_t r2,uint64_t r3,uint64_t r4,uint64_t r5,uint64_t r6,uint64_t r7);
 void lx_dispatch(Cpu *c);
+/* After a guest call that did not come back to `back` with rsp just above `slot`, where its return
+   address was (c_unwind.rs). 0: it came back after all. 1: the calling function must return. */
+__attribute__((cold)) int lx_return(Cpu *c,uint64_t slot,uint64_t back,uint64_t site);
 "#;

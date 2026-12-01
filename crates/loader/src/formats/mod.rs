@@ -7,6 +7,7 @@ mod eh_fde;
 pub mod eh_frame;
 mod eh_pointer;
 pub mod eh_ranges;
+mod eh_table;
 pub mod elf;
 pub mod hash;
 mod identifiers;
@@ -16,7 +17,7 @@ pub mod relocations;
 pub mod symbols;
 pub mod virtual_image;
 
-use crate::model::{ElfImage, Error};
+use crate::model::{ElfImage, Error, FdeSigns};
 
 /// Parses and validates one normalized SCE ELF image and all supported metadata tables.
 pub fn parse(file: &str, data: &[u8]) -> Result<ElfImage, Error> {
@@ -24,4 +25,9 @@ pub fn parse(file: &str, data: &[u8]) -> Result<ElfImage, Error> {
     dynamic::parse(&mut image, data)?;
     eh_frame::parse(&mut image, data)?;
     Ok(image)
+}
+
+/// What `parse` found among the unwind records, before it dropped those of removed functions.
+pub fn fde_signs(file: &str, data: &[u8]) -> Result<FdeSigns, Error> {
+    eh_frame::parse(&mut elf::parse(file, data)?, data)
 }

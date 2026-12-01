@@ -35,6 +35,11 @@ void lx_dispatch(Cpu *c) {
   lx_unsupported(c, c->rip, 6);
 }
 
+/* Every call here returns normally. */
+int lx_return(Cpu *c, uint64_t slot, uint64_t back, uint64_t site) {
+  (void)slot; (void)back; lx_unsupported(c, site, 8); return 1;
+}
+
 static void start(const Case *k, uint64_t rounds, uint32_t mxcsr) {
   uint64_t back = (uint64_t)(uintptr_t)host_exit;
   uint16_t control = 0x37f;

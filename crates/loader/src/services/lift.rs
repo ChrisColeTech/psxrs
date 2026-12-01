@@ -77,6 +77,8 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
         let (image_base, flat) =
             crate::formats::virtual_image::virtual_image(&file.path, &image, &file.bytes)?;
         modules.push(LiftModule {
+            landing_pads: exceptions::landing_pads(&image),
+            fde_signs: crate::formats::fde_signs(&file.path, &file.bytes)?,
             image_base,
             image: flat.into(),
             path: file.path,

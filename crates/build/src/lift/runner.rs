@@ -1,10 +1,15 @@
+use std::collections::BTreeSet;
 use std::fmt::Write;
 
 use super::model::LiftError;
 use relinker::{ImportResolution, NativeManifest};
 use translator::DecodedFunction;
 const HOST_BASE: u64 = 0x7fff_0000_0000_0000;
-pub fn function_table(functions: &[DecodedFunction], manifest: &NativeManifest) -> String {
+pub fn function_table(
+    functions: &[DecodedFunction],
+    points: &BTreeSet<u64>,
+    manifest: &NativeManifest,
+) -> String {
     let mut starts: Vec<_> = functions.iter().map(|function| function.start).collect();
     starts.sort_unstable();
     starts.dedup();
@@ -27,7 +32,7 @@ pub fn function_table(functions: &[DecodedFunction], manifest: &NativeManifest) 
         );
     }
     out.push_str("default:LX_TAIL return lx_dynamic_dispatch(c);}}\n");
-    out
+    out + &translator::emit_unwind(&translator::resume_owners(functions, points))
 }
 pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError> {
     let hosts = host_imports(manifest);
@@ -38,6 +43,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
         super::runner_c::LX_DATA_SIZE,
         super::runner_c::LX_DATA_NAME
     );
+    out.push_str(super::runner_unwind_c::UNWIND);
     out.push_str(super::runner_image_c::IMAGE);
     out.push_str(super::runner_c::fault::FAULT);
     out.push_str(super::runner_c::halt::HALT);
@@ -67,7 +73,8 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
          uint64_t params=LX_STACK+0x100;\
          memcpy(guest_base+params,\"eboot.bin\",10);uint64_t argv[4]={{1,params,0,0}};\
          memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;\
-         c.gpr[6]=LX_SENTINEL;c.rip=0x{entry:x}ull;lx_dispatch(&c);\
+         c.gpr[6]=LX_SENTINEL;c.rip=0x{entry:x}ull;\
+         uint64_t top=c.gpr[4],back=lx_load(&c,top,8);lx_dispatch(&c);lx_host_return(&c,top,back);\
          output(\"DONE %u %u %llx %llx %llx %u %llx %llx %u\\n\",c.halted,c.boundary_hit,\
          (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,\
          (unsigned long long)c.unsupported_address,c.unsupported_class,(unsigned long long)c.rip,\

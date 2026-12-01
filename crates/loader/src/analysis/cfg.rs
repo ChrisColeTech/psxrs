@@ -17,6 +17,7 @@ pub struct Analysis {
     pub functions: BTreeSet<u64>,
     /// The proven jump tables by their jump; none under the conservative policy.
     pub tables: BTreeMap<u64, LiftTable>,
+    pub code_end: Option<u64>, // without what only landing pads reach: the strong policy
 }
 
 #[derive(Clone, Copy)]
@@ -64,12 +65,7 @@ fn discover(
     most: &BTreeMap<u64, usize>,
 ) -> Result<Analysis, Error> {
     let mut functions: BTreeSet<u64> = seeds.iter().copied().collect();
-    let mut found = Discovery {
-        queued: functions.clone(),
-        blocks: seeds.iter().copied().collect(),
-        most: most.clone(),
-        ..Discovery::default()
-    };
+    let mut found = Discovery::start(seeds, most);
     let mut decoded = BTreeMap::<u64, usize>::new();
     let mut patch_counts = PatchCounts::default();
     // Table jumps the path that reached them does not prove: looked at again, with everything
@@ -78,6 +74,9 @@ fn discover(
     while let Some(block) = found.blocks.pop_front().or_else(|| {
         let code = (image, data);
         super::table_bases::retry(code, &decoded, &functions, &mut waiting, &mut found);
+        if policy.follow_calls && !policy.conservative_tables {
+            found.start_landing_pads(image, &decoded);
+        }
         found.blocks.pop_front()
     }) {
         let mut history = found.histories.remove(&block).unwrap_or_default();
@@ -151,6 +150,7 @@ fn discover(
         code_extents: decoded,
         functions,
         tables: found.tables,
+        code_end: found.code_end,
     })
 }
 
