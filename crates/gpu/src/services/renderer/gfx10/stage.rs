@@ -5,7 +5,7 @@
 //! `DB_SHADER_CONTROL` asks for nothing more. Whether the hardware does isn't known. The
 //! program is left out only if its instructions also show that running it would change nothing.
 
-use shader::{CompiledShader, ExportTarget, Operation, ShaderBinary};
+use shader::{CompiledShader, ExportTarget, FetchedBuffer, Operation, ShaderBinary};
 
 use super::fetch::{self, Indices};
 use super::reader::Reader;
@@ -39,15 +39,22 @@ fn attributes(program: &CompiledShader) -> Vec<u32> {
     locations
 }
 
-/// The vertex stage, and the module that makes rectangles of its triangles in a rectangle
-/// list. `layers` is how many layers the view of the draw's target has.
+/// The vertex stage, with the module that makes rectangles of its triangles in a rectangle
+/// list, and each formatted load with its binding.
+pub(super) struct Vertex {
+    pub stage: StageRequest,
+    pub geometry: Option<Vec<u32>>,
+    pub fetched: Vec<(u32, FetchedBuffer)>,
+}
+
+/// The vertex stage. `layers` is how many layers the view of the draw's target has.
 pub(super) fn vertex(
     reader: Reader<'_>,
     (layers, rectangle_list): (u32, bool),
     indices: &Indices,
     preserves: bool,
     guest: Guest<'_>,
-) -> Result<(StageRequest, Option<Vec<u32>>), Error> {
+) -> Result<Vertex, Error> {
     let mut binary = programs::vertex(reader, layers, guest.memory)?;
     let loads = fetch::plan(&mut binary, guest.memory)?;
     let program = compile(&mut binary, preserves)?;
@@ -57,7 +64,16 @@ pub(super) fn vertex(
         bound: resources::bound(&program, sources, Some((&loads, indices)))?,
         spirv: spirv::relink(&program.spirv, 0, &Some)?,
     };
-    Ok((stage, geometry))
+    let planned = program.resources.fetched.iter();
+    let fetched = planned.filter_map(|planned| {
+        let load = loads.get(planned.load as usize)?;
+        Some((planned.binding, load.clone()))
+    });
+    Ok(Vertex {
+        stage,
+        geometry,
+        fetched: fetched.collect(),
+    })
 }
 
 /// The pixel stage. It is `None` when the draw writes no colour and the program bound, if
