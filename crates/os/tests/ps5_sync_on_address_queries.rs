@@ -71,6 +71,24 @@ fn an_equal_word_times_out() {
     assert!(started.elapsed() >= Duration::from_millis(30));
 }
 
+/// `Wait32` is the plain wait; `Wait64` compares all eight bytes and needs their alignment.
+#[test]
+fn the_sized_waits_compare_their_own_width() {
+    const WAIT32: &str = "B2n8aDorSH4";
+    const WAIT64: &str = "PZQhiiLXRFs";
+    let registry = fixture_registry();
+    let memory = fixture_memory(0x40);
+    set(&memory, WORD, 7);
+    set(&memory, WORD + 4, 1);
+    set(&memory, TIMEOUT, 1_000);
+    let wait = |nid, address, value| call(&registry, &memory, nid, vec![address, value, TIMEOUT]);
+    assert_eq!(wait(WAIT32, WORD, 7), TIMED_OUT);
+    assert_eq!(wait(WAIT32, WORD + 4, 7), 0);
+    assert_eq!(wait(WAIT64, WORD, 7), 0);
+    assert_eq!(wait(WAIT64, WORD, 0x1_0000_0007), TIMED_OUT);
+    assert_eq!(wait(WAIT64, WORD + 4, 1), INVALID);
+}
+
 /// Three sleepers on one word: a wake of one releases exactly one, a wake of all the rest.
 #[test]
 fn a_wake_releases_the_count_it_names() {

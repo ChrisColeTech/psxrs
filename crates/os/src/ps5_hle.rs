@@ -1,6 +1,13 @@
 //! Registration of the PS5 forms: the families a PS5 title imports beyond the PS4 surface.
 //! They are registered for every run (a PS4 title never imports their NIDs).
 
+mod data_system;
+mod named_memory;
+mod posix_semaphores;
+mod posix_threads;
+mod save_forms;
+mod video_out;
+
 use crate::startup_sync::State;
 use crate::{ModuleRecord, Registry, RegistryError};
 
@@ -12,6 +19,10 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     crate::ps5_rtc::register(registry)?;
     crate::ps5_system_service::register(registry)?;
     crate::ps5_user_service::register(registry)?;
+    data_system::register(registry)?;
+    named_memory::register(registry)?;
+    posix_semaphores::register(registry, &sync)?;
+    video_out::register(registry)?;
     crate::ps5_sync_on_address::register(registry, sync)
 }
 
@@ -22,6 +33,9 @@ pub fn register_ps5(
     modules: Vec<ModuleRecord>,
 ) -> Result<(), RegistryError> {
     crate::ps5_kernel_process::register_thread_atexit(registry, modules)?;
+    named_memory::register_flexible(registry)?;
+    posix_threads::register(registry)?;
+    save_forms::register(registry)?;
     crate::ps5_posix_files::register(registry)
 }
 
