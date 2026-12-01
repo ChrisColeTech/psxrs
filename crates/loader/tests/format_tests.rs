@@ -69,6 +69,18 @@ fn eh_frame_header_contributes_fde_roots() {
     assert_eq!(lsda.call_sites[0].landing_pad, Some(0x1008));
 }
 
+/// A stored LSDA pointer of 0 says that the function has none, though the pointer's encoding is
+/// relative to its own field. What follows the field is not an LSDA.
+#[test]
+fn a_stored_lsda_pointer_of_zero_is_no_lsda() {
+    let mut data = support::eh_elf();
+    support::put32(&mut data, 0x244, 0);
+    let image = formats::parse("no-lsda.elf", &data).expect("EH ELF");
+    assert_eq!(image.fdes.len(), 1);
+    assert_eq!(image.fdes[0].lsda_address, None);
+    assert!(image.fdes[0].lsda.is_none());
+}
+
 /// The record of a function the linker removed: its start, relative to its own field, is 0. The
 /// header's one row no longer matches it, so the header is not used, and the 0 decides.
 #[test]

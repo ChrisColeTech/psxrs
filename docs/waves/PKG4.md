@@ -170,5 +170,20 @@ Those digests cover the stored bytes, not the decoded files.
 only folder dumps beside them, are refused by `bringup` as before. That is correct, as an update
 is not the whole game, and the error says that the application package must be in the same folder.
 
+**Samurai Maiden's import diff** then stopped in `libc.prx`, at `0xf2b12` ("unsupported
+DW_EH_PE format"). That address is in `.eh_frame`, right after a record whose stored LSDA pointer
+is 0: its function has no LSDA. The loader added the pointer's base to the 0, and read unwind
+data as an LSDA. A stored 0 is now no LSDA (`crates/loader/src/formats/eh_fde.rs`, the one change
+outside this crate; the fact is from AnyPS5 `55106ef002`, `Unwind.hpp:87`). `bringup` and
+`census` print the same with and without the change for the eight other packages over 16 MiB
+and the four folder dumps. No title was built, so lifted output was not compared.
+
+For the base, and for the update over it, the diff gives 876 library and NID pairs, 370 covered
+and 506 missing. The two outputs are identical, although all 12 executables in the update differ
+from the base's. **These counts are not the whole game:** the census reads `eboot.bin` and
+`sce_module`, and not the 8 modules under `Media`, one of them `Il2CppUserAssemblies.prx`
+(64 MB). Those modules' own imports are not counted, and 26 of the 506 are from the library
+`Il2CppUserAssemblies`, which has the name of that module and is not a system library.
+
 Lead rerun recorded in ledger: 57 tests at merge (49 package + 7 CLI + 1 style); the ledger row
 previously said 59 (audit 2026-11-29).
