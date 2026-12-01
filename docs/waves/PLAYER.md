@@ -263,6 +263,48 @@ Rush 2 import `sceRtcParseDateTime` only from their NP toolkit, and Estival from
 - **Test:** `os/tests/app_content_queries.rs` (1). Before, both stopped as "no sourced
   implementation" (not run on the old code).
 
+- **Imports fewer, measured after batch 5** (missing before batch 2, after it, and after batch 5;
+  716 functions registered; the titles' files did not change):
+
+| Title | Before | Batch 2 | Batch 5 |
+|---|---|---|---|
+| Neptunia | 258 | 256 | 256 |
+| Estival Versus | 216 | 215 | 213 |
+| Burst Re:Newal | 177 | 177 | 177 |
+| Peach Beach Splash | 144 | 144 | 144 |
+| Gravity Rush 2 | 406 | 403 | 399 |
+| Bullet Girls Phantasia | 304 | 302 | 300 |
+| Gal Gun Double Peace | 205 | 204 | 201 |
+| Tetris Forever | 228 | 228 | 228 |
+
+### Batch 6: Ngs2 with the title's allocator (2 functions, for Gravity Rush 2 and Gal Gun)
+
+The order is not known. `ngs2/allocator.rs` and `ngs2/handlers.rs`:
+
+- **`sceNgs2SystemCreateWithAllocator` and `sceNgs2RackCreateWithAllocator`** get their buffer
+  from the title's handler. It is given the size (the same as the `QueryBufferSize` calls answer;
+  each reference has its own sizes) and the title's data. **There is no alignment field,** and
+  so nothing asks for one.
+- **The two destroy calls** now free such buffers through the other handler, with the
+  information as the first one left it. A system's racks go first, and then the system. rps5e
+  and AnyPS5-ps4 agree on that, on clearing the caller's output, and on the handler's answer
+  being the call's. They free the racks in different orders; here it is by handle.
+- **Stops by name** (rps5e answers with a code, and AnyPS5-ps4 throws): no allocator or a
+  missing handler, a handler that fails, and one that gives no buffer. Nothing is made then, no
+  handle is written, and the freeing handler is not called. So does a rack that cannot be freed
+  with its system (rps5e goes on, and AnyPS5-ps4 stops there).
+- **The handlers are called with nothing locked,** because they are the title's code and may
+  call the library. The information is in a slot of a mapped guest page that no other call
+  uses.
+- **Tests:** `os/tests/ngs2_allocator_queries.rs` (5): what the handlers are given, for a
+  system and three racks; the order of the freeing, and nothing freed twice; the checks that
+  come before a handler; a handler that fails or gives nothing; a freeing that fails; a buffer
+  that the title supplied. In each, the handlers call the library. Before, both calls stopped
+  as "no sourced implementation" (not run on the old code). **No title has called them.**
+- **Skipped in X8's gaps, because the references differ:** `sceAudioOutGetPortState`. It always
+  writes the volume, which is 127 in shadPS4Plus and AnyPS5-ps4, -1 in PS4Recomp, and 127 only
+  for the controller's speaker in rps5e.
+
 ### GnmDriver, for a wave of its own after W-BATCH (nothing was started)
 
 These 65 functions are missing in at least five of the seven PS4 titles that were read. The
@@ -282,6 +324,20 @@ numbers before the names are how many titles import them. The references are sha
     `DrawIndexIndirect` 479, `DrawIndirect` 594, `ResetVgtControl` 1280,
     `SetCsShaderWithModifier` 1372, `SetVgtControl` 1757, and
     `SubmitAndFlipCommandBuffersForWorkload` 2146 and `SubmitCommandBuffersForWorkload` 2165
+- **Start with these 21 of the 27: in shadPS4Plus they only write command packets.** The packets
+  define them completely, so they can be checked against the executor. This is from a search of
+  each function for what it writes and what else it uses. They were not read one by one.
+  - the markers: `InsertPushMarker`, `InsertPushColorMarker`, `InsertSetMarker`,
+    `InsertPopMarker`
+  - the shaders: `SetEsShader`, `SetGsShader`, `SetHsShader`, `SetLsShader`, `UpdateGsShader`,
+    `UpdateHsShader`, `SetEmbeddedPsShader`, `SetEmbeddedVsShader`, `SetCsShaderWithModifier`
+  - the dispatches: `DispatchDirect`, `DispatchIndirect`, `DispatchIndirectOnMec`,
+    `DispatchInitDefaultHardwareState`
+  - `DrawIndirect`, `DrawIndexIndirect`, `SetVgtControl` and `ResetVgtControl`
+
+  Of the other 6, `InsertWaitFlipDone` writes packets with the address of a VideoOut label.
+  `DingDong`, `MapComputeQueue` and the two workload submits use the queues, and
+  `GetTheTessellationFactorRingBufferBaseAddress` answers an address.
 - **8 lines or fewer, mostly one fixed answer (21). This is not evidence of what a console
   does:**
   - 7: `sceRazorCaptureImmediate`, `IsUserPaEnabled`, `DriverTriggerCapture`,

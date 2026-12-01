@@ -30,6 +30,10 @@ pub(crate) const VOICE_STRIDE: u64 = 0x100;
 
 /// `SceNgs2ContextBufferInfo`: the buffer at 0, its size at 8, user data at 56.
 pub(crate) const BUFFER_INFO_BYTES: usize = 64;
+pub(crate) const BUFFER_SIZE: usize = 8;
+pub(crate) const BUFFER_USER_DATA: usize = 56;
+/// `SceNgs2BufferAllocator`: the handlers that allocate and free, and the title's data.
+pub(crate) const ALLOCATOR_BYTES: usize = 24;
 /// `SceNgs2SystemOption` (144 bytes): grain samples at 112, sample rate at 116.
 pub(crate) const SYSTEM_OPTION_BYTES: usize = 144;
 pub(crate) const SYSTEM_GRAIN: usize = 112;
