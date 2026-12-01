@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use os::{Registry, RegistryError};
 
-use crate::constants::{out, words};
+use crate::constants::{out, relink, words};
 use crate::lift::Manifest;
 use process_memory::MemorySizes;
 
@@ -40,6 +40,10 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
     let hash = crate::lift::hash_file(&image).map_err(|error| error.to_string())?;
     if hash != manifest.output_sha256 {
         return Err(format!("{}: output SHA-256 mismatch", image.display()));
+    }
+    let recorded = manifest.link.as_ref().map(|record| record.protocol);
+    if recorded.unwrap_or(relink::UNRECORDED) != relink::PROTOCOL {
+        return Err(format!("{}: {}", root.display(), relink::OTHER_PROTOCOL));
     }
     let memory = process_memory::sizes(root, &manifest)?;
     let (first, calls) = lift_protocol::execute(root, &manifest, memory, devices, continuing)?;

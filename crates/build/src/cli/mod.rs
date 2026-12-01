@@ -11,6 +11,7 @@ mod list;
 mod native_relink;
 mod pad_route;
 mod play;
+mod relink;
 mod show;
 
 use crate::constants::{out, words};
@@ -23,6 +24,7 @@ pub fn run(arguments: &[String]) -> i32 {
     };
     match verb.as_str() {
         "build" => build::run(&arguments[1..]),
+        "relink" => relink::run(&arguments[1..]),
         "native-relink" => {
             if arguments.len() != 3 {
                 eprint!("{}", words::USAGE);

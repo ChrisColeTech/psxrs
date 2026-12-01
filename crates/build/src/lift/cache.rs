@@ -39,7 +39,8 @@ pub fn compile(
     let mut objects = Vec::with_capacity(total);
     let mut misses = Vec::new();
     for source in sources {
-        let task = task(source, identity, header)?;
+        let key = key(&source, identity, header)?;
+        let task = Task { source, key };
         let object = object_dir.join(format!("{}.o", task.key));
         let cached = cache.join(format!("{}.o", task.key));
         if cached.is_file() {
@@ -81,21 +82,18 @@ struct Task {
     key: String,
 }
 
-fn task(source: PathBuf, identity: &str, header: &[u8]) -> Result<Task, LiftError> {
-    let content = std::fs::read(&source)?;
+/// The name of a source's object: everything the object depends on.
+pub fn key(source: &Path, identity: &str, header: &[u8]) -> Result<String, LiftError> {
+    let content = std::fs::read(source)?;
     let mut hash = Sha256::new();
     hash.update(b"psxrs-lift-object-v1\0");
     hash.update(identity.as_bytes());
-    hash.update(flags(&source).join("\0").as_bytes());
+    hash.update(flags(source).join("\0").as_bytes());
     hash.update(b"-I.");
     hash.update(header);
     hash.update(content);
-    let key = hash
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect();
-    Ok(Task { source, key })
+    let bytes = hash.finalize();
+    Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 fn compile_one(

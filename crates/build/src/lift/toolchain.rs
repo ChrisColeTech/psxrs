@@ -5,9 +5,13 @@ use super::model::LiftError;
 use crate::constants::compile;
 
 pub mod parts;
-mod split_link;
+pub mod split_link;
+pub use split_link::kept as kept_parts;
 
 pub const FLAGS: [&str; 3] = ["-O2", "-fno-vectorize", "-fno-slp-vectorize"];
+/// How `lift-image.exe` is linked, as one image or beside parts.
+pub const IMAGE_FLAGS: &str =
+    "-Wl,--no-insert-timestamp,--disable-dynamicbase,--image-base,0x180000000";
 
 /// Added for the dispatch table alone. LLVM's block placement takes time quadratic in a function's
 /// blocks, and the table is one function with a block per guest function (40,000 cases took 25 to
@@ -65,6 +69,21 @@ pub fn images(
     split_link::link(clang, root, &planned, table)
 }
 
+/// Links `lift-image.exe` again in `stage` (which holds `runner.c` and its header) from the
+/// objects, and the parts (`kept_parts`), that the build in `root` kept. Parts stay as they are.
+pub fn relink(
+    clang: &Path,
+    root: &Path,
+    stage: &Path,
+    parts: &[String],
+    objects: &[PathBuf],
+) -> Result<PathBuf, LiftError> {
+    match objects.last() {
+        Some(table) if !parts.is_empty() => split_link::relink(clang, root, stage, parts, table),
+        _ => link(clang, stage, objects),
+    }
+}
+
 pub fn clang() -> Result<PathBuf, LiftError> {
     let root = std::env::var_os("PSXRS_LLVM_MINGW")
         .map(PathBuf::from)
@@ -112,10 +131,7 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
     command.current_dir(root).args(FLAGS).arg("runner.c");
     let result = command
         .arg("@objects.rsp")
-        .args([
-            "-Wl,--no-insert-timestamp,--disable-dynamicbase,--image-base,0x180000000",
-            "-o",
-        ])
+        .args([IMAGE_FLAGS, "-o"])
         .arg("lift-image.exe")
         .output()?;
     if !result.status.success() {
