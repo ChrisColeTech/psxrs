@@ -142,4 +142,19 @@ impl GraphicsHost for Host {
             ),
         ))
     }
+
+    fn execute(&self, words: &[u32], _memory: &dyn GuestAccess) -> Result<(), RegistryError> {
+        Err(RegistryError::new(
+            HOST,
+            "execute",
+            format!(
+                "{} driver words were sent and the executor has not landed",
+                words.len()
+            ),
+        ))
+    }
+
+    fn frame_done(&self) -> Result<(), RegistryError> {
+        Ok(())
+    }
 }

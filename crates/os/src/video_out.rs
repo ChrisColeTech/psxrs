@@ -17,6 +17,10 @@ use crate::{Args, Registry, RegistryError, Value};
 
 const READ_WRITE: u32 = 3;
 
+/// The VideoOut family as registered: what the GnmDriver's submit calls flip through.
+#[derive(Clone)]
+pub struct VideoOut(pub(crate) State);
+
 /// Registers the VideoOut family against the kernel's event queues; `host` shows the flips and
 /// `memory` is the guest memory the labels live in.
 pub fn register_video_out(
@@ -24,7 +28,7 @@ pub fn register_video_out(
     kernel: &KernelServices,
     host: Arc<dyn GraphicsHost>,
     memory: Arc<dyn GuestAccess>,
-) -> Result<(), RegistryError> {
+) -> Result<VideoOut, RegistryError> {
     let state = Service::new(host, memory, kernel.clone());
     let service = Arc::clone(&state);
     registry.register(
@@ -53,7 +57,8 @@ pub fn register_video_out(
     crate::video_out_flip::register(registry, &state)?;
     crate::video_out_status::register(registry, &state)?;
     crate::video_out_events::register(registry, &state)?;
-    crate::video_out_vblank::register(registry, &state)
+    crate::video_out_vblank::register(registry, &state)?;
+    Ok(VideoOut(state))
 }
 
 fn open(args: &dyn Args, service: &State) -> Result<u64, RegistryError> {

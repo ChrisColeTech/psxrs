@@ -12,6 +12,33 @@ use crate::{Args, RegistryError};
 const SEQUENCES: &str = include_str!("../data/gnm_sequences.tsv");
 
 pub(crate) const NOP: u32 = 0x10;
+pub(crate) const SET_CONTEXT_REGISTER: u32 = 0x69;
+pub(crate) const SET_SHADER_REGISTER: u32 = 0x76;
+/// What a writer answers when it refuses its arguments (the SDK's `int` -1).
+pub(crate) const REFUSED: u64 = 0xffff_ffff;
+/// The first data word of a NOP that carries a deferred context-register update: the register
+/// offset is in its low 16 bits (the `sceGnmUpdate*Shader` writers).
+const REGISTER_UPDATE: u32 = 0xc01e_0000;
+
+/// A register-set packet: `values` from register `offset` of the opcode's block.
+pub(crate) fn set(opcode: u32, offset: u32, values: &[u32]) -> Vec<u32> {
+    let mut words = vec![header(opcode, values.len() as u32 + 1, 0), offset];
+    words.extend_from_slice(values);
+    words
+}
+
+/// A NOP carrying a context-register update the driver applies itself.
+pub(crate) fn update(offset: u32, values: &[u32]) -> Vec<u32> {
+    set(NOP, REGISTER_UPDATE | offset, values)
+}
+
+/// Reads `count` words at `address`.
+pub(crate) fn read(args: &dyn Args, address: u64, count: usize) -> Result<Vec<u32>, RegistryError> {
+    let mut bytes = vec![0u8; count * 4];
+    args.read_memory(address, &mut bytes)?;
+    let words = bytes.as_chunks::<4>().0.iter();
+    Ok(words.map(|word| u32::from_le_bytes(*word)).collect())
+}
 
 /// A type-3 header for `data_words` words of data (at least one).
 pub(crate) fn header(opcode: u32, data_words: u32, flags: u32) -> u32 {
