@@ -20,10 +20,17 @@ const STATS_BYTES: usize = 24;
 
 /// The size of each live pool, by id less one.
 type Pools = [Option<u32>; POOLS];
-type Shared = Arc<Mutex<Pools>>;
+pub(crate) type Shared = Arc<Mutex<Pools>>;
 
-pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+/// Whether `id` names a live pool (libSceHttp is handed one at its start).
+pub(crate) fn lives(pools: &Shared, id: u64) -> bool {
+    slot(&mut lock(pools), id).is_some_and(|pool| pool.is_some())
+}
+
+/// Registers the pool calls and hands back the table they share.
+pub(crate) fn register(registry: &mut Registry) -> Result<Shared, RegistryError> {
     let pools = Shared::default();
+    let stats = Arc::clone(&pools);
     let shared = Arc::clone(&pools);
     registry.register(
         "libSceNet",
@@ -53,7 +60,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             let id = args.integer(0).unwrap_or(0);
             let output = args.integer(1).unwrap_or(0);
             // The pool is checked before the output.
-            let Some(size) = slot(&mut lock(&pools), id).and_then(|pool| *pool) else {
+            let Some(size) = slot(&mut lock(&stats), id).and_then(|pool| *pool) else {
                 return Ok(Value::Integer(BAD_ID));
             };
             if output == 0 {
@@ -73,7 +80,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             let host = args.integer(0).unwrap_or(0) as u16;
             Ok(Value::Integer(u64::from(host.swap_bytes())))
         }),
-    )
+    )?;
+    Ok(pools)
 }
 
 /// The lowest free id, or the table-full error; a pool of no bytes is refused first.

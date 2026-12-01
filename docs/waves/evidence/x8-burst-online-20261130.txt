@@ -1,0 +1,27 @@
+W-X8 milestone 8: Burst Re:Newal (CUSA11712), lift backend, 2026-11-30 22:56-23:01.
+
+Command (PowerShell, Below Normal priority):
+  PSXRS_X5_CONTINUE=1 PSXRS_X5_IMPORT_TRACE=1 PSXRS_NGS2_REPORT=1
+  target\release\psxrs-build.exe lift-run D:\Projects\psxrs-x6\target\bringup-lift-burst
+Exit code 1 at the stop. 1,348 trace lines, 752 completed imports. Lines copied from the
+run's standard error, with their line numbers.
+
+813:graphics: NVIDIA GeForce RTX 5090; no window was given: flips are executed and counted, not shown
+1245:ngs2 render: system 0x22001a0a0, 257 voices, 0 other voices playing, mastering [0x22001a8c0 Empty sounding=false], output peak 0
+1283:lift import: libSceNpScore:GWnWQNXZH5M caller=0x1403000fc thread=1 args=0x0,0x10000000,0x0 stack=0x595e9fbd94fda766,0x3001ffc20 result=Ok(Integer(2153054214))
+1337:lift import: libSceSsl:hdpVEUDFW3s caller=0x1402f8026 thread=1 args=0x80000,0x1405f3d54,0x4 stack=0x0,0x0 result=Ok(Integer(131072))
+1338:lift import: libSceHttp:A9cVMUtEp4Y caller=0x1402f8049 thread=1 args=0x1,0x20000,0x40000 stack=0x0,0x0 result=Ok(Integer(65536))
+1339:lift import: libSceSysmodule:g8cM39EUZ6o caller=0x1402e49f8 thread=1 args=0xe7,0x20000,0x40000 stack=0x0,0x0 result=Ok(Integer(0))
+1342:lift import: libSceAudioOut:QOQtbeDqsT4 caller=0x1402ea910 thread=2 args=0x1,0x304017f80,0x1 stack=0x800000008000,0x800000008000 result=Ok(Integer(512))
+1344:ngs2 render: system 0x22001a0a0, 257 voices, 0 other voices playing, mastering [0x22001a8c0 Empty sounding=false], output peak 0
+1346:lift import: libSceJson2:-hJRce8wn1U caller=0x1402e4a42 thread=1 args=0x220018da0,0x210000000,0x0 stack=0x0,0x0 result=Err(RegistryError { kind: "Unimplemented", import: "libSceJson2:-hJRce8wn1U:_ZN3sce4Json12MemAllocatorC2Ev", detail: "no sourced implementation" })
+1348:psxrs-build: lift guest stopped at Unimplemented libSceJson2:-hJRce8wn1U:_ZN3sce4Json12MemAllocatorC2Ev: no sourced implementation
+
+Counts over the whole trace:
+  17 "ngs2 render" lines, all identical to line 1245.
+  17 libSceNgs2:i0VnXM-C9fc (sceNgs2SystemRender) calls; 16 answered 0, the last was cut by the stop.
+  16 libSceAudioOut:QOQtbeDqsT4 (sceAudioOutOutput) calls, each answering 512.
+
+From the run before it (same command without the report variable, 22:47-22:49):
+1247:lift import: libSceNpManager:p-o74CnoNzY caller=0x1402df845 thread=1 args=0x10000000,0x3001ffd20,0x0 stack=0x1100007375,0x1000006267 result=Ok(Integer(2153054214))
+1250:lift import: libSceNpMatching2:10t3e5+JPnU caller=0x1402f8985 thread=1 args=0x3001ffac0,0x0,0x0 stack=0x0,0x0 result=Ok(Integer(0))

@@ -10,6 +10,7 @@ mod control;
 mod layout;
 mod model;
 mod render;
+mod report;
 mod sampler;
 mod sampler_control;
 mod waveform;
