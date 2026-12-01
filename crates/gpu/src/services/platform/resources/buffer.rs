@@ -1,0 +1,85 @@
+use std::sync::Arc;
+
+use ash::vk;
+
+use crate::model::Error;
+use crate::services::platform::context::{Context, vk_error};
+
+/// A host-visible buffer, mapped for its whole life.
+pub(in crate::services::platform) struct HostBuffer {
+    context: Arc<Context>,
+    pub buffer: vk::Buffer,
+    memory: vk::DeviceMemory,
+    pointer: *mut u8,
+    pub size: u64,
+}
+
+// SAFETY: the mapping belongs to this buffer alone and is only reached through `&mut self` or
+// `&self` methods that copy; Vulkan handles are plain identifiers.
+unsafe impl Send for HostBuffer {}
+
+impl HostBuffer {
+    pub fn create(
+        context: &Arc<Context>,
+        size: u64,
+        usage: vk::BufferUsageFlags,
+    ) -> Result<Self, Error> {
+        let device = &context.device;
+        let size = size.max(1);
+        let info = vk::BufferCreateInfo::default()
+            .size(size)
+            .usage(usage)
+            .sharing_mode(vk::SharingMode::EXCLUSIVE);
+        // SAFETY: info has no pointers; the buffer is released below or in Drop.
+        let buffer = unsafe { device.create_buffer(&info, None) }
+            .map_err(|error| vk_error("buffer creation", error))?;
+        let mut created = Self {
+            context: Arc::clone(context),
+            buffer,
+            memory: vk::DeviceMemory::null(),
+            pointer: std::ptr::null_mut(),
+            size,
+        };
+        // SAFETY: the buffer was just created on this device.
+        let requirements = unsafe { device.get_buffer_memory_requirements(buffer) };
+        let flags = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+        let allocation = vk::MemoryAllocateInfo::default()
+            .allocation_size(requirements.size)
+            .memory_type_index(context.memory_type(requirements, flags)?);
+        // SAFETY: the memory type was chosen from this buffer's requirements.
+        created.memory = unsafe { device.allocate_memory(&allocation, None) }
+            .map_err(|error| vk_error("buffer memory allocation", error))?;
+        // SAFETY: the memory satisfies the requirements; offset zero is aligned.
+        unsafe { device.bind_buffer_memory(buffer, created.memory, 0) }
+            .map_err(|error| vk_error("buffer memory binding", error))?;
+        let map = vk::MemoryMapFlags::empty();
+        // SAFETY: the memory is host-visible and bound; it stays mapped until Drop frees it.
+        created.pointer = unsafe { device.map_memory(created.memory, 0, size, map) }
+            .map_err(|error| vk_error("buffer memory mapping", error))?
+            .cast();
+        Ok(created)
+    }
+
+    /// The mapped bytes, for the CPU to fill.
+    pub fn bytes_mut(&mut self) -> &mut [u8] {
+        // SAFETY: the mapping covers `size` bytes for the buffer's life and `&mut self` makes
+        // this the only reference; the device reads it only inside a submitted command.
+        unsafe { std::slice::from_raw_parts_mut(self.pointer, self.size as usize) }
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        // SAFETY: as in `bytes_mut`; shared reads of memory the device is not writing.
+        unsafe { std::slice::from_raw_parts(self.pointer, self.size as usize) }
+    }
+}
+
+impl Drop for HostBuffer {
+    fn drop(&mut self) {
+        // SAFETY: the handles are owned here; freeing the memory unmaps it; callers wait for
+        // their submissions before dropping a buffer.
+        unsafe {
+            self.context.device.destroy_buffer(self.buffer, None);
+            self.context.device.free_memory(self.memory, None);
+        }
+    }
+}

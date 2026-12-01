@@ -17,8 +17,9 @@ const QUEUE_FLAGS: vk::QueueFlags =
     vk::QueueFlags::from_raw(vk::QueueFlags::GRAPHICS.as_raw() | vk::QueueFlags::COMPUTE.as_raw());
 
 pub(super) struct Context {
-    _entry: Entry,
+    pub entry: Entry,
     pub instance: Instance,
+    pub physical: vk::PhysicalDevice,
     pub device: ash::Device,
     pub queue: vk::Queue,
     pub queue_family: u32,
@@ -27,6 +28,7 @@ pub(super) struct Context {
 }
 
 struct DeviceParts {
+    physical: vk::PhysicalDevice,
     device: ash::Device,
     queue: vk::Queue,
     queue_family: u32,
@@ -36,19 +38,31 @@ struct DeviceParts {
 
 impl Context {
     pub fn create(index: usize) -> Result<Self, Error> {
+        Self::create_for(index, false)
+    }
+
+    /// `presenting` adds the surface and swapchain extensions a window needs.
+    pub fn create_for(index: usize, presenting: bool) -> Result<Self, Error> {
         // SAFETY: ash loads the process Vulkan loader and owns its function table.
         let entry = unsafe { Entry::load() }.map_err(|error| Error::Loader(error.to_string()))?;
         let application = vk::ApplicationInfo::default()
             .application_name(APPLICATION_NAME)
             .api_version(vk::API_VERSION_1_3);
-        let create = vk::InstanceCreateInfo::default().application_info(&application);
-        // SAFETY: create points to live Rust values and has no extension chains.
+        let surface = [
+            ash::khr::surface::NAME.as_ptr(),
+            ash::khr::win32_surface::NAME.as_ptr(),
+        ];
+        let create = vk::InstanceCreateInfo::default()
+            .application_info(&application)
+            .enabled_extension_names(if presenting { &surface } else { &[] });
+        // SAFETY: create points to live Rust values and static extension names.
         let instance = unsafe { entry.create_instance(&create, None) }
             .map_err(|error| vk_error("instance creation", error))?;
-        match Self::create_device(&instance, index) {
+        match Self::create_device(&instance, index, presenting) {
             Ok(parts) => Ok(Self {
-                _entry: entry,
+                entry,
                 instance,
+                physical: parts.physical,
                 device: parts.device,
                 queue: parts.queue,
                 queue_family: parts.queue_family,
@@ -63,7 +77,11 @@ impl Context {
         }
     }
 
-    fn create_device(instance: &Instance, index: usize) -> Result<DeviceParts, Error> {
+    fn create_device(
+        instance: &Instance,
+        index: usize,
+        presenting: bool,
+    ) -> Result<DeviceParts, Error> {
         // SAFETY: instance is live for the enumeration.
         let physicals = unsafe { instance.enumerate_physical_devices() }
             .map_err(|error| vk_error("physical-device enumeration", error))?;
@@ -86,8 +104,10 @@ impl Context {
             .queue_family_index(queue_family)
             .queue_priorities(&priorities)];
         let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
+        let swapchain = [ash::khr::swapchain::NAME.as_ptr()];
         let device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queue_info)
+            .enabled_extension_names(if presenting { &swapchain } else { &[] })
             .push_next(&mut vulkan13);
         // SAFETY: queue family belongs to physical and all pointed arrays live through the call.
         let device = unsafe { instance.create_device(physical, &device_info, None) }
@@ -99,6 +119,7 @@ impl Context {
         // SAFETY: physical belongs to instance and output structs are returned by value.
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
         Ok(DeviceParts {
+            physical,
             device,
             queue,
             queue_family,

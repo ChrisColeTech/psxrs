@@ -1,9 +1,10 @@
 mod channel;
 mod context;
+mod guest_access;
 mod guest_call;
+mod image;
 
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 
 use channel::{Channel, Event};
@@ -27,26 +28,16 @@ pub(super) fn execute(
     root: &Path,
     manifest: &Manifest,
     memory: super::MemorySizes,
+    graphics: &Arc<super::graphics::Graphics>,
+    continuing: bool,
 ) -> Result<Vec<ImportTrace>, String> {
-    let mut child = Command::new(root.join("lift-image.exe"))
-        .current_dir(root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|error| error.to_string())?;
-    let stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| "lift stdin missing".to_owned())?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| "lift stdout missing".to_owned())?;
+    let (mut child, stdin, stdout) = image::spawn(root, continuing)?;
     let (channel, events) = Channel::new(stdin, stdout);
-    let registry = super::registry(manifest, memory).map_err(|error| error.to_string())?;
+    let access = Arc::new(guest_access::Access::open(channel.clone(), &child));
+    let registry = super::registry(manifest, memory, graphics.clone(), access)
+        .map_err(|error| error.to_string())?;
     let hosts = host_imports(manifest);
     let fault = Arc::new(Mutex::new(None::<String>));
-    let continuing = std::env::var_os("PSXRS_X5_CONTINUE").is_some();
     let mut workers = Vec::new();
     let mut done = None;
     loop {

@@ -5,6 +5,11 @@ pub const ENTRY_POINT: &std::ffi::CStr = c"main";
 pub const APPLICATION_NAME: &std::ffi::CStr = c"psxrs";
 pub const SPIRV_MAGIC: u32 = 0x0723_0203;
 
+/// The name the GPU stack's refusals carry.
+pub const HOST: &str = "gpu";
+/// How many of a run's first flips `PSXRS_X6_FRAME_DUMP` writes.
+pub const FRAME_DUMP_LIMIT: u64 = 8;
+
 /// The full-screen copy: RGBA8 in, RGBA8 out, one triangle.
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;
 pub const COPY_TEXEL_BYTES: u64 = 4;

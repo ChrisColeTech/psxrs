@@ -5,5 +5,5 @@ pub mod host;
 pub mod status;
 
 pub use display::Display;
-pub use host::{FrontHost, Key};
+pub use host::{FrontHost, Key, VideoFrame};
 pub use status::Status;

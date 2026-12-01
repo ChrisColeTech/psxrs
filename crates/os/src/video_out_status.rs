@@ -1,0 +1,98 @@
+//! The port's status structures, written into guest memory: `sceVideoOutGetFlipStatus` (64
+//! bytes: count, process time, tsc, flip argument, submit tsc, reserved, GPU-queued flips,
+//! pending flips, current buffer), `sceVideoOutGetVblankStatus` (40 bytes: count, process time,
+//! tsc), `sceVideoOutGetResolutionStatus` (48 bytes: full and pane size, refresh-rate code,
+//! screen size in inches) and `sceVideoOutGetDeviceCapabilityInfo` (capability 0: no HDR
+//! output).
+//! reference-matched: shadPS4Plus `videoout/video_out.h:74-112` (layouts and defaults: flip
+//! argument and current buffer start at -1), `video_out.cpp:203-250, 308-321` (null output
+//! INVALID_ADDRESS before the handle check; the resolution needs an open port).
+
+use std::sync::Arc;
+
+use crate::video_out_constants::*;
+use crate::video_out_port::{Port, State, is_port};
+use crate::{Registry, RegistryError, Value};
+
+type Writer = fn(&Port) -> Vec<u8>;
+
+pub(crate) fn register(registry: &mut Registry, state: &State) -> Result<(), RegistryError> {
+    let statuses: [(&str, &str, bool, Writer); 4] = [
+        ("SbU3dwp80lQ", "sceVideoOutGetFlipStatus", false, flip),
+        ("1FZBKy8HeNU", "sceVideoOutGetVblankStatus", false, vblank),
+        (
+            "6kPnj51T62Y",
+            "sceVideoOutGetResolutionStatus",
+            true,
+            resolution,
+        ),
+        (
+            "kGVLc3htQE8",
+            "sceVideoOutGetDeviceCapabilityInfo",
+            false,
+            |_| 0u64.to_le_bytes().to_vec(),
+        ),
+    ];
+    for (nid, name, needs_open, writer) in statuses {
+        let service = Arc::clone(state);
+        registry.register_with_arity(
+            LIBRARY,
+            nid,
+            name,
+            2,
+            Arc::new(move |args| {
+                let output = args.integer(1).unwrap_or(0);
+                if output == 0 {
+                    return Ok(Value::Integer(INVALID_ADDRESS));
+                }
+                let bytes = {
+                    let port = service.port()?;
+                    if !is_port(args, 0) || (needs_open && !port.open) {
+                        return Ok(Value::Integer(INVALID_HANDLE));
+                    }
+                    writer(&port)
+                };
+                args.write_memory(output, &bytes)?;
+                Ok(Value::Integer(0))
+            }),
+        )?;
+    }
+    Ok(())
+}
+
+fn flip(port: &Port) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(64);
+    for value in [
+        port.flip_count,
+        port.flip_time,
+        port.flip_tsc,
+        port.flip_argument as u64,
+        port.submit_tsc,
+        0,
+    ] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    for value in [port.gpu_queued, port.pending.len() as i32, port.current, 0] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes
+}
+
+fn vblank(port: &Port) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(40);
+    for value in [port.vblank_count, port.vblank_time, port.vblank_tsc, 0, 0] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes
+}
+
+fn resolution(_port: &Port) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(48);
+    for value in [WIDTH, HEIGHT, WIDTH, HEIGHT] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    bytes.extend_from_slice(&REFRESH_59_94.to_le_bytes());
+    bytes.extend_from_slice(&SCREEN_INCHES.to_le_bytes());
+    bytes.resize(48, 0);
+    bytes
+}

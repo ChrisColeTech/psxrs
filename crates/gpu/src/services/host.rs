@@ -1,0 +1,145 @@
+//! The GPU stack as the system libraries see it: `os::GraphicsHost` over the presenter and the
+//! command executor. One lock orders everything the device does.
+
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
+
+use super::frame_dump;
+use super::platform::Presenter;
+use crate::constants::{FRAME_DUMP_LIMIT, HOST};
+use crate::model::{DisplayFormat, Error, SurfaceShape};
+
+/// How a run shows its frames.
+#[derive(Clone, Debug, Default)]
+pub struct HostOptions {
+    /// The player's window handle; `None` runs without a window.
+    pub window: Option<isize>,
+    /// A folder that receives the first flips as PNG files.
+    pub frame_dump: Option<PathBuf>,
+}
+
+pub struct Host {
+    presenter: Mutex<Presenter>,
+    frame_dump: Option<PathBuf>,
+    flips: AtomicU64,
+}
+
+impl Host {
+    pub fn create(options: HostOptions) -> Result<Self, Error> {
+        Ok(Self {
+            presenter: Mutex::new(Presenter::create(options.window)?),
+            frame_dump: options.frame_dump,
+            flips: AtomicU64::new(0),
+        })
+    }
+
+    /// The device's name and whether frames reach a window, for the run's log.
+    pub fn describe(&self) -> Result<String, Error> {
+        let presenter = self.lock()?;
+        let shown = if presenter.has_window() {
+            "frames are shown in the player's window"
+        } else {
+            "no window was given: flips are executed and counted, not shown"
+        };
+        Ok(format!("{}; {shown}", presenter.device_name()?))
+    }
+
+    /// The frame last presented: width, height and its texels as B, G, R, A bytes.
+    pub fn last_frame(&self) -> Option<(u32, u32, Vec<u8>)> {
+        let presenter = self.lock().ok()?;
+        let (shape, bytes) = presenter.last_surface()?;
+        Some((shape.width, shape.height, shape.to_bgra(bytes)))
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Presenter>, Error> {
+        self.presenter
+            .lock()
+            .map_err(|_| Error::Driver("the presenter lock is poisoned".into()))
+    }
+}
+
+fn refuse(operation: &str, error: Error) -> RegistryError {
+    RegistryError::new(HOST, operation, error.to_string())
+}
+
+fn shape(surface: &Surface) -> Result<SurfaceShape, Error> {
+    let shape = SurfaceShape {
+        format: DisplayFormat::from_word(surface.pixel_format)?,
+        width: surface.width,
+        height: surface.height,
+        pitch: surface.pitch,
+    };
+    shape.byte_count().map(|_| shape)
+}
+
+impl GraphicsHost for Host {
+    fn register_surface(&self, surface: &Surface) -> Result<(), RegistryError> {
+        shape(surface)
+            .map(|_| ())
+            .map_err(|error| refuse("register surface", error))
+    }
+
+    fn present(
+        &self,
+        surface: Option<&Surface>,
+        memory: &dyn GuestAccess,
+    ) -> Result<(), RegistryError> {
+        let flip = self.flips.fetch_add(1, Ordering::Relaxed);
+        let mut presenter = self.lock().map_err(|error| refuse("present", error))?;
+        let Some(surface) = surface else {
+            return presenter
+                .present_blank()
+                .map_err(|error| refuse("present", error));
+        };
+        if surface.tiled {
+            return Err(RegistryError::new(
+                HOST,
+                "present",
+                format!(
+                    "the display buffer at {:#x} is tiled and nothing was rendered into it: \
+                     reading tiled display memory is not implemented",
+                    surface.address
+                ),
+            ));
+        }
+        let shape = shape(surface).map_err(|error| refuse("present", error))?;
+        let mut failure = None;
+        let bytes = presenter
+            .present_surface(shape, |bytes| {
+                if let Err(error) = memory.read(surface.address, bytes) {
+                    failure = Some(error);
+                }
+                Ok(())
+            })
+            .map_err(|error| refuse("present", error));
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        let bytes = bytes?;
+        if let Some(folder) = &self.frame_dump
+            && flip < FRAME_DUMP_LIMIT
+        {
+            frame_dump::write(folder, flip, &shape, bytes)
+                .map_err(|error| refuse("frame dump", error))?;
+        }
+        Ok(())
+    }
+
+    fn submit(
+        &self,
+        buffers: &[(CommandBuffer, CommandBuffer)],
+        _memory: &dyn GuestAccess,
+    ) -> Result<Vec<GraphicsEvent>, RegistryError> {
+        Err(RegistryError::new(
+            HOST,
+            "submit",
+            format!(
+                "{} command buffers were submitted and the executor has not landed",
+                buffers.len()
+            ),
+        ))
+    }
+}
