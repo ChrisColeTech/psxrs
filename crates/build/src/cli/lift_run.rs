@@ -41,21 +41,19 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
         return Err(format!("{}: output SHA-256 mismatch", image.display()));
     }
     let memory = process_memory::sizes(root, &manifest)?;
-    let first = lift_protocol::execute(root, &manifest, memory, devices, continuing)?;
+    let (first, calls) = lift_protocol::execute(root, &manifest, memory, devices, continuing)?;
     // The repeat proves the startup boundary's trace is deterministic; a run that continues
-    // past it into the game is one run.
-    let second = if continuing {
-        first.clone()
-    } else {
-        lift_protocol::execute(root, &manifest, memory, devices, false)?
-    };
-    if first.len() != second.len()
-        || first
-            .iter()
-            .zip(&second)
-            .any(|(left, right)| !left.semantic_eq(right))
-    {
-        return Err("lift repeat semantic traces differ".to_owned());
+    // past it into the game is one run, and keeps no trace (`PSXRS_X5_IMPORT_TRACE` prints one).
+    if !continuing {
+        let (second, _) = lift_protocol::execute(root, &manifest, memory, devices, false)?;
+        if first.len() != second.len()
+            || first
+                .iter()
+                .zip(&second)
+                .any(|(left, right)| !left.semantic_eq(right))
+        {
+            return Err("lift repeat semantic traces differ".to_owned());
+        }
     }
     for entry in &first {
         let json = serde_json::to_string(entry).map_err(|error| error.to_string())?;
@@ -71,8 +69,7 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
         boundary.name, boundary.address, boundary.callsite
     );
     println!(
-        "metrics backend=lift status=0 calls={} leaked-mappings=0 leaked-handlers=0 leaked-tls=0",
-        first.len()
+        "metrics backend=lift status=0 calls={calls} leaked-mappings=0 leaked-handlers=0 leaked-tls=0"
     );
     Ok(())
 }

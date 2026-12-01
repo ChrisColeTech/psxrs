@@ -26,13 +26,14 @@ const FAULT_LEAVE: Duration = Duration::from_secs(2);
 #[path = "tests/lift_protocol.rs"]
 mod tests;
 
+/// Runs the package once: its calls, and how many there were. A `continuing` run keeps none.
 pub(super) fn execute(
     root: &Path,
     manifest: &Manifest,
     memory: super::MemorySizes,
     devices: &super::families::Devices,
     continuing: bool,
-) -> Result<Vec<ImportTrace>, String> {
+) -> Result<(Vec<ImportTrace>, u64), String> {
     let (mut child, stdin, stdout) = image::spawn(root, continuing)?;
     let (sender, events) = mpsc::channel();
     let faults = Arc::new(Faults::new(sender.clone()));
@@ -44,6 +45,11 @@ pub(super) fn execute(
         super::registry(manifest, memory, devices, gpu_access)
             .map_err(|error| error.to_string())?,
     );
+    if continuing {
+        // The run goes on into the game, and its calls are compared with nothing. A failed one
+        // is reported as it happens.
+        registry.forget_calls().map_err(|error| error.to_string())?;
+    }
     let hosts = host_imports(manifest);
     let mut workers = workers::Workers::new();
     let mut done = None;
@@ -135,7 +141,8 @@ pub(super) fn execute(
         // DONE halted boundary-hit boundary callsite unsupported class rip source kind.
         return Err(format!("lift-image exited {status}: {}", done.trim_end()));
     }
-    registry.trace().map_err(|error| error.to_string())
+    let trace = registry.trace().map_err(|error| error.to_string())?;
+    Ok((trace, registry.calls()))
 }
 
 /// The runner's index for the runtime's own thread-finish call (`LX_KEY_NEXT`), which is no
