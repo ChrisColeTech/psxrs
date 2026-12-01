@@ -146,7 +146,10 @@ impl Translator<'_> {
         let again = self.flag(false)?;
         let header = instructions[body.start].offset;
         self.frames.push(Frame { header, again });
+        // The header and the end of the loop are joins.
+        self.not_empty = None;
         let ran = self.run(instructions, body, true);
+        self.not_empty = None;
         let again = self.frames.pop().map_or(again, |frame| frame.again);
         ran?;
         self.close(opened, again, carried, fresh)

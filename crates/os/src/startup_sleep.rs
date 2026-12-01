@@ -41,6 +41,20 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
                 Ok(Value::Integer(0))
             }),
         )?;
+        // It answers the seconds that are left, and no sleep here ends early.
+        // reference-matched: shadPS4Plus `time.cpp:101-111`, rps5e `ps5hle/src/kernel.rs:
+        // 289-292` (both count a u32 of seconds).
+        registry.register_with_arity(
+            library,
+            "0wu33hunNdE",
+            "sleep",
+            1,
+            Arc::new(|args| {
+                let seconds = args.integer(0).unwrap_or(0) & u64::from(u32::MAX);
+                std::thread::sleep(Duration::from_secs(seconds));
+                Ok(Value::Integer(0))
+            }),
+        )?;
     }
     registry.register_with_arity(
         "libkernel",

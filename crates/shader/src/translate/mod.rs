@@ -61,6 +61,9 @@ pub(crate) struct Translator<'a> {
     bits: HashMap<ValueKind, ValueId>,
     /// The predicate under which the instruction being translated runs.
     active: ValueId,
+    /// The value of EXEC that some lane of the wave is known to be on in: what the last
+    /// `s_cbranch_execz` that wasn't taken tested, with no join or loop boundary since.
+    not_empty: Option<ValueId>,
     /// Branch edges on their way to a target offset.
     pending: BTreeMap<usize, Vec<ValueId>>,
     /// The cube face numbers computed so far (`v_cubeid_f32` results).
@@ -83,6 +86,7 @@ pub(crate) fn translate(
         flags: [None; 2],
         bits: HashMap::new(),
         active: ValueId(0),
+        not_empty: None,
         pending: BTreeMap::new(),
         faces: HashSet::new(),
         plan: LoopPlan::default(),

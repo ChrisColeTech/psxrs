@@ -22,6 +22,21 @@ fn le32(bytes: &[u8]) -> i32 {
     i32::from_le_bytes(raw)
 }
 
+/// Whether `block`'s entries end at byte `at` because no header fits after it: an entry never
+/// crosses a block, so a full block has no terminator. The bytes left over must be zero.
+pub fn at_block_end(block: &[u8], at: usize, file: &str) -> Result<bool, Error> {
+    let left = block
+        .get(at..)
+        .ok_or_else(|| Error::new(file, at as u64, "dirent", Reason::Truncated))?;
+    if left.len() >= pfs::DIRENT_HEADER_SIZE as usize {
+        return Ok(false);
+    }
+    if left.iter().any(|&byte| byte != 0) {
+        return Err(Error::new(file, at as u64, "dirent", Reason::Truncated));
+    }
+    Ok(true)
+}
+
 /// Reads the dirent at byte `at` of `block`. The header must fit the block; a named dirent's
 /// name and entry size must sit inside it too. Every inconsistency is an error.
 pub fn read(block: &[u8], at: usize, file: &str) -> Result<RawDirent, Error> {

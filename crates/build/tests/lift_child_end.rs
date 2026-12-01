@@ -24,8 +24,8 @@ fn within<T>(mut answer: impl FnMut() -> Option<T>) -> Option<T> {
     None
 }
 
-/// A run of the guest's package, and the guest's process ID once it is running.
-fn start(root: &Path) -> (Child, String) {
+/// A run of the guest's package, once the guest is running.
+fn start(root: &Path) -> Child {
     let mut run = Command::new(env!("CARGO_BIN_EXE_psxrs-build"))
         .args(["lift-run".as_ref(), root.as_os_str()])
         .env("PSXRS_X5_CONTINUE", "1")
@@ -33,12 +33,13 @@ fn start(root: &Path) -> (Child, String) {
         .stderr(Stdio::null())
         .spawn()
         .expect("psxrs-build");
-    let guest = within(|| std::fs::read_to_string(root.join("guest-pid")).ok());
-    if guest.is_none() {
+    let started = within(|| root.join("guest-started").exists().then_some(()));
+    if started.is_none() {
         let _ = run.kill();
         let _ = run.wait();
     }
-    (run, guest.expect("the guest started"))
+    started.expect("the guest started");
+    run
 }
 
 /// Whether the guest has ended: Windows doesn't let a running program's file be removed.
@@ -58,27 +59,25 @@ fn package(test: &str) -> PathBuf {
 #[test]
 fn lift_run_and_its_guest_end_together() {
     let root = package("host");
-    let (mut run, _) = start(&root);
+    let mut run = start(&root);
     assert!(std::fs::remove_file(root.join("lift-image.exe")).is_err());
     run.kill().expect("end lift-run");
     run.wait().expect("lift-run's end");
     assert!(guest_ended(&root), "the guest outlived lift-run");
     std::fs::remove_dir_all(&root).expect("remove the package");
 
-    // The other way round: the guest is ended by its own process ID.
+    // The other way round: the guest ends itself, without a word to lift-run. Nothing here ends
+    // a process by its ID: that could be another process's by then.
     let root = package("guest");
-    let (mut run, guest) = start(&root);
-    let ended = Command::new("taskkill")
-        .args(["/F", "/PID", guest.trim()])
-        .stdout(Stdio::null())
-        .status()
-        .expect("taskkill");
+    let mut run = start(&root);
+    assert!(std::fs::remove_file(root.join("lift-image.exe")).is_err());
+    let asked = std::fs::write(root.join("guest-end"), "");
     let status = within(|| run.try_wait().expect("status"));
     if status.is_none() {
         let _ = run.kill();
         let _ = run.wait();
     }
-    assert!(ended.success(), "the guest was ended");
+    asked.expect("the guest was asked to end");
     assert_eq!(status.expect("lift-run went on").code(), Some(1));
     assert!(guest_ended(&root));
     std::fs::remove_dir_all(&root).expect("remove the package");

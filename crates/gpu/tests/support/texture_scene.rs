@@ -70,7 +70,7 @@ pub fn own_level() -> Vec<u32> {
 }
 
 /// A program as a title's file holds one: the prologue says where the binary-info record is.
-fn program(code: &[u32]) -> Vec<u32> {
+pub fn program(code: &[u32]) -> Vec<u32> {
     let literal = code.len() as u32 / 2 + 2;
     let mut words = [&[0xbeeb_03ff, literal], code].concat();
     words.resize((literal as usize + 1) * 2, 0);
@@ -86,7 +86,7 @@ pub fn operation(opcode: u32, body: &[u32]) -> Vec<u32> {
     [&[header], body].concat()
 }
 
-fn set(register: u32, values: &[u32]) -> Vec<u32> {
+pub fn set(register: u32, values: &[u32]) -> Vec<u32> {
     let (opcode, base) = match register {
         0xa000..0xc000 => (0x69, 0xa000),
         0xc000.. => (0x79, 0xc000),

@@ -8,6 +8,8 @@
 //! `app_content/app_content.cpp:225-251,280-294` (no add-on directory: zero contents; a null list
 //! with a null count is PARAMETER).
 
+mod entitlements;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -20,6 +22,7 @@ const BOOT_PARAMETER_SIZE: usize = 40;
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     let initialized = Arc::new(AtomicBool::new(false));
+    entitlements::register(registry, &initialized)?;
     let open = Arc::clone(&initialized);
     registry.register_with_arity(
         "libSceAppContent",

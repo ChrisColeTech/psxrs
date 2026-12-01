@@ -170,3 +170,244 @@ is recorded for Bullet Girls or Gal Gun, so the rest goes by the number of title
   decision). rps5e and AnyPS5-ps4 refuse those ids (the former measured a PS5).
 - **Tests:** three beside the code, with zones that are given to them (New York, Berlin, India,
   UTC and Lord Howe), and one through the registry. The last one fails on the old code.
+
+### Batch 2: Rtc's texts, and what else Neptunia needs (4 functions)
+
+The order in which titles would reach these is not known. Neptunia, Bullet Girls and Gravity
+Rush 2 import `sceRtcParseDateTime` only from their NP toolkit, and Estival from its eboot.
+
+- **`sceRtcParseDateTime`** (`startup_rtc/date_text.rs`, `date_text/`, `text_calls.rs`): the
+  standard RFC 3339, RFC 2822 and asctime texts as a UTC tick. **The zone is subtracted.**
+  shadPS4Plus adds it. Against that: rps5e, AnyPS5, AnyPS5-ps4 and PS4Recomp subtract it;
+  pspautotests' expected results
+  ([convert.expected](https://github.com/hrydgard/pspautotests/blob/master/tests/rtc/convert.expected))
+  have `07:12:15.00+01:00` as `06:12:15`; a PS5 (13.60) subtracts it from an RFC 3339 text
+  (AnyPS5's notes); and both RFCs define it so. **The RFC 2822 offset has no console result of
+  its own.** It is settled by the RFC and by those four, and shadPS4Plus's sign is wrong in its
+  RFC 3339 code in the same way. The same results settle the refusals (no zone, a space for the
+  `T`, no weekday, extra spaces) and the whole weekday. A shadPS4 fork also made this change,
+  without console evidence ([kaaburgh/shadPS4 #24](https://github.com/kaaburgh/shadPS4/pull/24)).
+  Looser forms stop by name (the list is in the module), because the references differ on them.
+- **`sceRtcGetDayOfWeek`:** the four references that were read agree, for years 1 to 9999.
+  Later ones depend on the title's SDK version, and stop by name.
+- **`sceRtcFormatRFC2822`:** the four agree, and so does the one format in pspautotests. Zones
+  that they write in other ways or refuse, and years outside 1000 to 9999, stop by name.
+- **Skipped in Rtc, because the references differ:** `sceRtcTickAddMonths` and `...AddYears`
+  (shadPS4Plus starts from the destination's tick, and 29 February and results out of range
+  differ); `sceRtcConvertUtcToLocalTime`, `...LocalTimeToUtc` and `sceRtcFormatRFC2822LocalTime`
+  (shadPS4Plus applies the zone's summer rule at all times, and rps5e and AnyPS5-ps4 take the
+  offset at that moment).
+- **`sceNpUnregisterStateCallbackForToolkit`** (`startup_np_account/toolkit.rs`): AnyPS5 and
+  PS4Recomp agree (0, or `0x80550009` when nothing is registered). A callback now stays
+  registered after it has been told once. Before, the module only kept it until then.
+- **Left failing by name:** the in-game message calls (only PS4Recomp has code for them, and its
+  `Terminate` and `Prepare` answer 0 and do nothing); `scePthreadAttrGetstack` (a running
+  thread's stack address is not kept); `sceKernelChmod` and `sceKernelUtimes` (our mounts keep
+  no modes, and no times that can be set); `sceKernelMlock` (not studied).
+- **Tests:** `rtc_date_text_queries.rs` (5: each settled form, with pspautotests' texts among
+  them; the refusals and pointers; 24 forms that stop by name and write nothing; the formatted
+  text, parsed back; the day of the week), and one more in `np_toolkit_queries.rs`. Before, the
+  four calls stopped as "no sourced implementation" (not run on the old code).
+- **Outside this wave's files:** `ps5_rtc.rs`'s `guest_text` is now `pub(crate)`.
+- **Imports fewer:** Gravity Rush 2 3, Neptunia 2, Bullet Girls 2, Estival 1, Gal Gun 1, the
+  others 0 (705 to 709 functions registered; the titles' files did not change).
+
+- **Public sources read for this batch** (2026-12-01, through a page reader that quotes them):
+
+| URL | What it shows |
+|---|---|
+| https://raw.githubusercontent.com/hrydgard/pspautotests/master/tests/rtc/convert.expected | the expected results of PSP tests: `sceRtcParseDateTime`'s texts and results named above, and the form `Mon, 30 Jan 2012 02:12:15 +0000` |
+| https://github.com/kaaburgh/shadPS4/pull/24 | a shadPS4 fork changes the sign, because of the RFCs and the formatter; no console result |
+| https://github.com/boykopovar/AnyPS5/pull/782 | AnyPS5 subtracts because of RFC 2822 and its own RFC 3339 parser; no console result |
+
+### Batch 3: NP's older calls (3 functions; order not known)
+
+- **`sceNpRegisterStateCallback` and `sceNpUnregisterStateCallback`** (Estival and Gal Gun;
+  `startup_np_account/older.rs`): one callback, told once by `sceNpCheckCallback` that the user
+  is signed out, before the `A` callbacks, and with no id. rps5e, AnyPS5 and PS4Recomp agree;
+  shadPS4Plus does not have them.
+- **`sceNpCmpOnlineId`** (Gravity Rush 2): shadPS4Plus, AnyPS5 and PS4Recomp agree.
+- **Skipped, because the references differ:** `sceNpCmpNpId` (AnyPS5 refuses ids without its
+  flag byte, such as the cleared id of a signed-out user, and compares the platform in another
+  way); `sceNpCheckNpAvailability`, `sceNpGetParentalControlInfo`, `sceNpGetAccountId`,
+  `...Country` and `...Language` (signed out or user not found); the reachability callbacks
+  (told or never told); `sceNetCtlTerm` (whether it drops the callbacks).
+- **Not added:** `sceNetCtlInit`, which would only return 0.
+- **Tests:** `os/tests/np_older_queries.rs` (2). Before, the three calls stopped as "no sourced
+  implementation" (not run on the old code).
+
+### Batch 4: the dialogs' status (2 functions, for Gravity Rush 2; order not known)
+
+- **`sceMsgDialogGetStatus` and `sceSaveDataDialogGetStatus`** (`startup_dialogs/status.rs`)
+  answer what the two `UpdateStatus` calls do: 0, or 1 once the library is started. The
+  references differ only on how a running dialog goes on. None runs here, because an open stops
+  by name.
+- **Test:** one in `dialog_library_queries.rs`: both calls, through each library's start, an
+  open that stops, and its end. Before, both stopped as "no sourced implementation" (not run on
+  the old code).
+
+### Batch 5: AppContent with nothing installed (2 functions; order not known)
+
+- **`sceAppContentGetEntitlementKey`** (Bullet Girls, Gravity Rush 2 and Gal Gun) **and
+  `sceAppContentGetAddcontInfo`** (Bullet Girls; `startup_app_content/entitlements.rs`): no
+  entitlement (`0x80d90007`), and PARAMETER for a null pointer. shadPS4Plus, rps5e and PS4Recomp
+  agree on both, and AnyPS5-ps4 on the second. Before Initialize they differ, so it stops by
+  name.
+- **This is right only while psxrs installs no add-ons.** Some of these titles have DLC
+  packages beside them in `DUMPS`. Nothing reads those, and `sceAppContentGetAddcontInfoList`
+  already says that there are none. Installing add-ons would be a wave of its own.
+- **Skipped, because the references differ:** `sceAppContentAddcontMount` (rps5e answers no
+  entitlement, the others not found) and `...AddcontUnmount` (all differ).
+- **Not done:** `sceAppContentTemporaryDataMount2`. Three references clear `/temp0` when asked to
+  format it, and shadPS4Plus ignores that option. A second mount differs too.
+- **Test:** `os/tests/app_content_queries.rs` (1). Before, both stopped as "no sourced
+  implementation" (not run on the old code).
+
+- **Imports fewer, measured after batch 5** (missing before batch 2, after it, and after batch 5;
+  716 functions registered; the titles' files did not change):
+
+| Title | Before | Batch 2 | Batch 5 |
+|---|---|---|---|
+| Neptunia | 258 | 256 | 256 |
+| Estival Versus | 216 | 215 | 213 |
+| Burst Re:Newal | 177 | 177 | 177 |
+| Peach Beach Splash | 144 | 144 | 144 |
+| Gravity Rush 2 | 406 | 403 | 399 |
+| Bullet Girls Phantasia | 304 | 302 | 300 |
+| Gal Gun Double Peace | 205 | 204 | 201 |
+| Tetris Forever | 228 | 228 | 228 |
+
+### Batch 6: Ngs2 with the title's allocator (2 functions, for Gravity Rush 2 and Gal Gun)
+
+The order is not known. `ngs2/allocator.rs` and `ngs2/handlers.rs`:
+
+- **`sceNgs2SystemCreateWithAllocator` and `sceNgs2RackCreateWithAllocator`** get their buffer
+  from the title's handler. It is given the size (the same as the `QueryBufferSize` calls answer;
+  each reference has its own sizes) and the title's data. **There is no alignment field,** and
+  so nothing asks for one.
+- **The two destroy calls** now free such buffers through the other handler, with the
+  information as the first one left it. A system's racks go first, and then the system. rps5e
+  and AnyPS5-ps4 agree on that, on clearing the caller's output, and on the handler's answer
+  being the call's. They free the racks in different orders; here it is by handle.
+- **Stops by name** (rps5e answers with a code, and AnyPS5-ps4 throws): no allocator or a
+  missing handler, a handler that fails, and one that gives no buffer. Nothing is made then, no
+  handle is written, and the freeing handler is not called. So does a rack that cannot be freed
+  with its system (rps5e goes on, and AnyPS5-ps4 stops there).
+- **The handlers are called with nothing locked,** because they are the title's code and may
+  call the library. The information is in a slot of a mapped guest page that no other call
+  uses. The slot is given back even when the call fails (a later commit, after the lead's
+  review: before, such a slot was lost). Its test makes more calls that fail than a page has
+  slots, and only one page is mapped.
+- **Tests:** `os/tests/ngs2_allocator_queries.rs` (5): what the handlers are given, for a
+  system and three racks; the order of the freeing, and nothing freed twice; the checks that
+  come before a handler; a handler that fails or gives nothing; a freeing that fails; a buffer
+  that the title supplied. In each, the handlers call the library. Before, both calls stopped
+  as "no sourced implementation" (not run on the old code). **No title has called them.**
+- **Skipped in X8's gaps, because the references differ:** `sceAudioOutGetPortState`. It always
+  writes the volume, which is 127 in shadPS4Plus and AnyPS5-ps4, -1 in PS4Recomp, and 127 only
+  for the controller's speaker in rps5e.
+
+### Batch 7: POSIX forms of calls that are already here (3 functions; order not known)
+
+- **`mkdir`** (Bullet Girls) **and `rename`** (Bullet Girls and Gravity Rush 2) are the
+  `sceKernel` calls in the POSIX form: -1, and errno. Like `rmdir`, which only libkernel had,
+  they are now in libkernel and libScePosix (`startup_file_tree.rs`). shadPS4Plus and rps5e also
+  use one function for both forms of `mkdir` and `rename`. **What fails with which errno is X8's
+  decision,** and shadPS4Plus differs in places (a null path to `mkdir` is ENOTDIR there and
+  EFAULT here).
+- **`sleep`** (Gal Gun; `startup_sleep.rs`): a u32 of seconds, and 0 at the end, since no sleep
+  here ends early. shadPS4Plus and rps5e agree.
+- **Skipped, because the references differ:** `sched_get_priority_max` and `...min` (256 and 767
+  are the other way round, and rps5e checks the policy, as a PS5 does). **Not done:** the
+  libScePosix sockets (`socket` to `select`), which need a decision about sockets (the list of
+  waves below).
+- **They stay in the mounts.** Both forms are one function, and `Vfs::resolve` checks each path
+  before any folder is touched. Tested with `mkdir`, `rmdir` and `rename`, both forms, and both
+  of `rename`'s paths (`os/tests/posix_tree_mounts.rs`):
+  - a path that would leave its mount (`..` with either slash, a drive, a full host path) is
+    refused by name, and so is a mount that is not there or not served;
+  - the game's own folder (`/app0`) is EROFS, for a rename in either direction;
+  - the game's folder, the mounted folder and one beside them are the same afterwards.
+
+  A test run's `/data`, `/temp` and `/temp0` (both calls) and its saves are in its own folder,
+  and a dump beside it does not change (`cli/lift_run/tests/families.rs`; the saves' folder is
+  now chosen in `save_root`, by the same rule). **Not covered: a link that is already inside a
+  mounted folder,** as in W-QUIET.
+- **Tests:** `os/tests/posix_tree_queries.rs` (2): the three tree calls from both libraries,
+  each with its errno, and `sleep`. Then the two above (1 each). Before, the three functions
+  stopped as "no sourced implementation" (not run on the old code).
+
+### No test ends a process by its ID (asked for by the lead)
+
+`lift_child_end.rs` ended its guest with `taskkill /F /PID`, and by then that ID could have
+been another process's. Nothing shows that this ever happened. Now:
+
+- **The guest ends itself.** The test makes `guest-end` in the package's folder, and a thread
+  of the guest calls `std::process::exit(1)`. Main is still waiting then and doesn't return,
+  and nothing is written to `lift-run`. **This is `ExitProcess`, and not the forced
+  `TerminateProcess` of before:** the file system and the pipe still see it end at once, but
+  the end of a process from outside is not tested in this direction any more. The other
+  direction (`lift-run` is ended and the guest goes too) still uses the child's own handle.
+- **The same things are checked:** `lift-run` ends with code 1, and the guest is gone (its
+  program can be removed, and that fails before it is asked to end).
+- **`style.rs` refuses the program's name** in any `.rs`, `.c`, `.cpp`, `.h`, `.py`, `.ps1` or
+  `.yml` file, in any case.
+- **Both fail when they should.** In a scratch copy where `lift-run` goes on after its guest's
+  end (`Event::PeerExit`), the first says "lift-run went on". A script there with the name
+  in it fails the second.
+
+### GnmDriver, for a wave of its own after W-BATCH (nothing was started)
+
+These 65 functions are missing in at least five of the seven PS4 titles that were read. The
+numbers before the names are how many titles import them. The references are shadPS4Plus
+`gnmdriver/gnmdriver.cpp` (the line of each is given) and PS4Recomp
+`libSceGnmDriver/ps4_gnmdriver.c` (which was only searched for nine of them, and has all nine).
+**Only whether shadPS4Plus has code was checked, and not whether the two agree.**
+
+- **Code of more than 8 lines (27), which is where a wave could start:**
+  - 7: `DingDong` 287, `DispatchInitDefaultHardwareState` 410,
+    `GetTheTessellationFactorRingBufferBaseAddress` 1001, `InsertPopMarker` 1028,
+    `InsertPushColorMarker` 1040, `InsertPushMarker` 1063, `InsertSetMarker` 1089,
+    `InsertWaitFlipDone` 1116, `MapComputeQueue` 1164, `SetEsShader` 1526, `SetGsShader` 1562,
+    `SetHsShader` 1590, `SetLsShader` 1620, `UpdateGsShader` 2315, `UpdateHsShader` 2346
+  - 6: `SetEmbeddedPsShader` 1405, `SetEmbeddedVsShader` 1474
+  - 5: `DispatchDirect` 365, `DispatchIndirect` 382, `DispatchIndirectOnMec` 398,
+    `DrawIndexIndirect` 479, `DrawIndirect` 594, `ResetVgtControl` 1280,
+    `SetCsShaderWithModifier` 1372, `SetVgtControl` 1757, and
+    `SubmitAndFlipCommandBuffersForWorkload` 2146 and `SubmitCommandBuffersForWorkload` 2165
+- **Start with these 21 of the 27: in shadPS4Plus they only write command packets.** The packets
+  define them completely, so they can be checked against the executor. This is from a search of
+  each function for what it writes and what else it uses. They were not read one by one.
+  - the markers: `InsertPushMarker`, `InsertPushColorMarker`, `InsertSetMarker`,
+    `InsertPopMarker`
+  - the shaders: `SetEsShader`, `SetGsShader`, `SetHsShader`, `SetLsShader`, `UpdateGsShader`,
+    `UpdateHsShader`, `SetEmbeddedPsShader`, `SetEmbeddedVsShader`, `SetCsShaderWithModifier`
+  - the dispatches: `DispatchDirect`, `DispatchIndirect`, `DispatchIndirectOnMec`,
+    `DispatchInitDefaultHardwareState`
+  - `DrawIndirect`, `DrawIndexIndirect`, `SetVgtControl` and `ResetVgtControl`
+
+  Of the other 6, `InsertWaitFlipDone` writes packets with the address of a VideoOut label.
+  `DingDong`, `MapComputeQueue` and the two workload submits use the queues, and
+  `GetTheTessellationFactorRingBufferBaseAddress` answers an address.
+- **8 lines or fewer, mostly one fixed answer (21). This is not evidence of what a console
+  does:**
+  - 7: `sceRazorCaptureImmediate`, `IsUserPaEnabled`, `DriverTriggerCapture`,
+    `DriverCaptureInProgress`, `UnmapComputeQueue`, `MapComputeQueueWithPriority` (calls
+    `MapComputeQueue`)
+  - 6: `DriverTraceInProgress`
+  - 5: `GetGpuInfoStatus`, `GetGpuBlockStatus`, `GetShaderProgramBaseAddress`,
+    `GetShaderStatus`, `GetLastWaitedAddress`, `GetProtectionFaultTimeStamp`,
+    `ValidateOnSubmitEnabled`, `ValidateGetVersion`, `ValidateResetState`,
+    `ValidationRegisterMemoryCheckCallback`, `CreateWorkloadStream`, `BeginWorkload`,
+    `EndWorkload`, `DingDongForWorkload` (calls `DingDong`)
+- **Stubs in shadPS4Plus (17), which need another source:**
+  - 7: `DebugHardwareStatus`, `DisableMipStatsReport`, `FlushGarlic`, `GetEqTimeStamp`,
+    `InsertSetColorMarker`, `LogicalCuIndexToPhysicalCuIndex`,
+    `LogicalCuMaskToPhysicalCuMask`, `RequestFlipAndSubmitDone`,
+    `RequestMipStatsReportAndReset`, `SetGsRingSizes`, `SetupMipStatsReport`
+  - 5: `DestroyWorkloadStream`, `DrawIndexMultiInstanced`, `DrawOpaqueAuto`,
+    `GetNumTcaUnits`, `RequestFlipAndSubmitDoneForWorkload`, `SetWaveLimitMultipliers`
+
+A packet writer is only useful once the executor runs its packets. So compute queues, the
+tessellation and geometry stages, and indirect draws need work in the executor and renderer
+too.

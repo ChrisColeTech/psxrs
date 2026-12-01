@@ -119,7 +119,7 @@ impl Device {
         // As the renderer does: the vertex program's resources are in set 0, the pixel
         // program's in set 1.
         let stage = |program: &CompiledShader, set: u32, bound: Bindings| StageRequest {
-            spirv: relink(&program.spirv, set, &Some).expect("a module"),
+            spirv: relink(&program.spirv, set, &Some).expect("a module").into(),
             bound,
         };
         let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);

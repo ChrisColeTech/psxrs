@@ -11,6 +11,8 @@
 //! one; terminate frees the service; the save dialog is always ready to display),
 //! `system/commondialog.h:20-44` (statuses and codes).
 
+mod status;
+
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -139,7 +141,7 @@ pub(crate) fn register(
 ) -> Result<(), RegistryError> {
     // Whether each library is started; neither can get past that status.
     let started = [MSG, SAVE].map(|library| (library, Arc::new(AtomicBool::new(false))));
-    for (library, nid, name, arity, call) in CALLS {
+    for (library, nid, name, arity, call) in CALLS.into_iter().chain(status::CALLS) {
         let Some((_, started)) = started.iter().find(|(owner, _)| *owner == library) else {
             continue;
         };
