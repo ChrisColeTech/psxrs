@@ -23,7 +23,6 @@ use super::executor::Renderer;
 use super::frame_dump;
 use super::phases::{Phase, timed};
 use super::platform::{Context, Presenter, RenderDevice};
-use crate::constants::DRAW_LOG_ENV;
 use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
@@ -186,11 +185,7 @@ impl Renderer for DeviceRenderer {
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
         let request = self.request(registers, draw, memory)?;
-        if std::env::var_os(DRAW_LOG_ENV).is_some() {
-            let line = request.as_ref().map(draw_log::line);
-            let line = line.unwrap_or_else(|| "nothing: its scissor is empty".to_owned());
-            eprintln!("draw log: {line}");
-        }
+        draw_log::log(request.as_ref());
         match request {
             Some(request) => self.device.draw(&request),
             None => Ok(()),
