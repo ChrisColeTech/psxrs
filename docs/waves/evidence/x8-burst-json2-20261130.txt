@@ -1,0 +1,24 @@
+W-X8 milestone 9: Burst Re:Newal (CUSA11712), lift backend, 2026-11-30 23:18.
+
+Command (PowerShell, Below Normal priority):
+  PSXRS_X5_CONTINUE=1 PSXRS_X5_IMPORT_TRACE=1
+  target\release\psxrs-build.exe lift-run D:\Projects\psxrs-x6\target\bringup-lift-burst
+Exit code 1 at the stop. 1,348 trace lines, 768 completed imports. Lines copied from the
+run's standard error, with their line numbers.
+
+813:graphics: NVIDIA GeForce RTX 5090; no window was given: flips are executed and counted, not shown
+1332:lift import: libSceJson2:-hJRce8wn1U caller=0x1402e4a42 thread=1 args=0x220018da0,0x210000000,0x0 stack=0x0,0x0 result=Ok(Integer(9126907296))
+1340:lift import: libSceJson2:6qFqND4iwPA caller=0x1402e4aa8 thread=1 args=0x220018d40,0x210000000,0x0 stack=0x0,0x220018da0 result=Ok(Integer(9126907200))
+1343:lift import: libSceJson2:Cxwy7wHq4J0 caller=0x1402e4ac2 thread=1 args=0x220018d40,0x3001ffad8,0x0 stack=0x0,0x220018da0 result=Ok(Integer(0))
+1345:lift import: libSceNpWebApi:G3AnLNdRBjE caller=0x1402e4add thread=1 args=0x10000,0x20000,0x0 stack=0x0,0x220018da0 result=Ok(Integer(1))
+1346:lift import: libSceNpWebApi:zk6c65xoyO0 caller=0x1402e4af7 thread=1 args=0x1,0x10000000,0x0 stack=0x0,0x220018da0 result=Err(RegistryError { kind: "Unimplemented", import: "libSceNpWebApi:zk6c65xoyO0:sceNpWebApiCreateContextA", detail: "no sourced implementation" })
+1347:lift import: libSceAudioOut:QOQtbeDqsT4 caller=0x1402ea910 thread=2 args=0x1,0x30400ff80,0x1 stack=0x800000008000,0x800000008000 result=Ok(Integer(2149974020))
+1348:psxrs-build: lift guest stopped at Unimplemented libSceNpWebApi:zk6c65xoyO0:sceNpWebApiCreateContextA: no sourced implementation
+
+The three libSceJson2 calls of the run: MemAllocator's base constructor on 0x220018da0
+(answering the object, 0x220018da0), Initializer's constructor on 0x220018d40, and
+Initializer::initialize(0x220018d40, parameter 0x3001ffad8) answering 0. No other libSceJson2
+call was made before the stop: no parse, so the title's allocate was not called in this run.
+
+Before (the same package, the binary of 23:04 without libSceJson2), exit 1:
+1333:lift import: libSceJson2:-hJRce8wn1U caller=0x1402e4a42 thread=1 args=0x220018da0,0x210000000,0x0 stack=0x0,0x0 result=Err(RegistryError { kind: "Unimplemented", import: "libSceJson2:-hJRce8wn1U:_ZN3sce4Json12MemAllocatorC2Ev", detail: "no sourced implementation" })
