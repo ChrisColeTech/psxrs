@@ -138,6 +138,7 @@ fn only_what_was_done_is_counted() {
         draws: 0,
         flips: 1,
         labels: 2,
+        htile_tests: 0,
     };
     assert_eq!(queue.counts(), counted);
 }

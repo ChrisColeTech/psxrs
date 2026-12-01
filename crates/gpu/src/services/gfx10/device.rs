@@ -23,7 +23,8 @@ impl HostSource for Host {
     }
 }
 
-/// Runs a draw to its end. Every lock it takes is free again when it returns.
+/// Runs a draw to its end. Every lock it takes is free again when it returns. It counts a
+/// depth test on a surface with HTILE.
 pub(super) fn draw(
     outside: Outside<'_>,
     state: &State,
@@ -38,13 +39,17 @@ pub(super) fn draw(
         state,
         source,
         count,
+        point: outside.points.load(Ordering::Relaxed),
     };
-    let run = || -> Result<(), Error> {
+    let run = || -> Result<bool, Error> {
         let mut renderer = timed(Phase::Waits, || host.renderer())?;
         let _queue = host.lock()?;
         renderer.draw_gfx10(draw, outside.guest)
     };
-    run().map_err(|error| error.to_string())
+    if run().map_err(|error| error.to_string())? {
+        outside.counts.tested_with_htile();
+    }
+    Ok(())
 }
 
 /// Why the queue must not use this memory. Nothing is drawn without a device.

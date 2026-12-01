@@ -34,6 +34,8 @@ pub(super) struct DrawObjects {
     pub index_buffer: Option<Place>,
     /// What a rectangle list's rectangles are counted with.
     pub rectangles: Option<super::rectangles::Count>,
+    /// What the draw's samples are counted with, when they are.
+    pub samples: Option<super::samples::Samples>,
 }
 
 /// How many descriptors of each kind one draw may bind.
@@ -84,6 +86,7 @@ impl DrawObjects {
             vertex_buffers: Vec::new(),
             index_buffer: None,
             rectangles,
+            samples: None,
         };
         let (vertex, pixel) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
         objects.stage_set(&request.vertex, vertex, targets, textures, memory)?;
