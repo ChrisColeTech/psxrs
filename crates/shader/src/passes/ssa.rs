@@ -1,4 +1,4 @@
-use crate::model::{Error, Operation, Program, ValueId, ValueKind, ValueType};
+use crate::model::{Error, Operation, Program, Value, ValueId, ValueKind, ValueType};
 
 fn require(program: &Program, id: ValueId, expected: ValueType) -> Result<(), Error> {
     let actual = program.value(id)?.ty;
@@ -12,32 +12,74 @@ fn require(program: &Program, id: ValueId, expected: ValueType) -> Result<(), Er
     }
 }
 
-/// The type a value kind produces and the types it needs from its operands, in operand order.
-fn signature(kind: &ValueKind) -> (ValueType, &'static [ValueType]) {
+/// The type a value produces and the types it needs from its operands, in operand order.
+fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
     const WORD: ValueType = ValueType::U32;
-    match kind {
+    const BIT: ValueType = ValueType::Bool;
+    match &value.kind {
         ValueKind::Constant(_)
         | ValueKind::Input(_)
         | ValueKind::UserData(_)
+        | ValueKind::TableWord(_)
+        | ValueKind::VertexInput { .. }
         | ValueKind::InterpolationSetup { .. }
-        | ValueKind::Attribute { .. } => (WORD, &[]),
-        ValueKind::Unary { .. } => (WORD, &[WORD]),
-        ValueKind::Binary { .. } => (WORD, &[WORD, WORD]),
+        | ValueKind::Attribute { .. } => (WORD, vec![]),
+        ValueKind::Flag(_) => (BIT, vec![]),
+        ValueKind::Unary { .. } => (WORD, vec![WORD]),
+        ValueKind::Binary { .. } => (WORD, vec![WORD, WORD]),
+        ValueKind::Compare { .. } => (BIT, vec![WORD, WORD]),
+        ValueKind::Logic { .. } => (BIT, vec![BIT, BIT]),
+        ValueKind::LogicNot { .. } => (BIT, vec![BIT]),
+        // A select yields what its arms are: words or lane bits.
+        ValueKind::Select { .. } => {
+            let arm = if value.ty == BIT { BIT } else { WORD };
+            (arm, vec![BIT, arm, arm])
+        }
         ValueKind::Sample { .. } => (
             ValueType::Vector4,
-            &[ValueType::Image, ValueType::Sampler, WORD, WORD],
+            vec![ValueType::Image, ValueType::Sampler, WORD, WORD],
         ),
-        ValueKind::Extract { .. } => (WORD, &[ValueType::Vector4]),
-        ValueKind::UserBuffer { .. } => (ValueType::Buffer, &[]),
-        ValueKind::UserImage { .. } => (ValueType::Image, &[]),
-        ValueKind::UserSampler { .. } => (ValueType::Sampler, &[]),
+        ValueKind::Extract { .. } => (WORD, vec![ValueType::Vector4]),
+        ValueKind::Ternary { .. } => (WORD, vec![WORD, WORD, WORD]),
+        ValueKind::BufferWord { .. } => (WORD, vec![ValueType::Buffer, WORD]),
+        ValueKind::Buffer { .. } => (ValueType::Buffer, vec![]),
+        ValueKind::Image { .. } => (ValueType::Image, vec![]),
+        ValueKind::Sampler { .. } => (ValueType::Sampler, vec![]),
+    }
+}
+
+fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
+    let guarded = |guard: &Option<ValueId>| match guard {
+        Some(guard) => require(program, *guard, ValueType::Bool),
+        None => Ok(()),
+    };
+    match operation {
+        Operation::StoreDword {
+            resource,
+            byte_offset,
+            value,
+            guard,
+        } => {
+            require(program, *resource, ValueType::Buffer)?;
+            require(program, *byte_offset, ValueType::U32)?;
+            require(program, *value, ValueType::U32)?;
+            guarded(guard)
+        }
+        Operation::Export { values, guard, .. } => {
+            for value in values.iter().flatten() {
+                require(program, *value, ValueType::U32)?;
+            }
+            guarded(guard)
+        }
+        Operation::Discard { unless } => require(program, *unless, ValueType::Bool),
+        Operation::End => Ok(()),
     }
 }
 
 /// Every value is defined before it is used and every operand has the type its user needs.
 pub(crate) fn validate(program: &Program) -> Result<(), Error> {
     for (index, value) in program.values.iter().enumerate() {
-        let (result, operand_types) = signature(&value.kind);
+        let (result, operand_types) = signature(value);
         if value.ty != result {
             return Err(Error::InvalidIr(format!(
                 "value {index} has type {:?}, its kind produces {result:?}",
@@ -50,7 +92,7 @@ pub(crate) fn validate(program: &Program) -> Result<(), Error> {
                     "value {index} is not in topological SSA order"
                 )));
             }
-            require(program, operand, *expected)?;
+            require(program, operand, expected)?;
         }
         if let ValueKind::Extract { component, .. } = value.kind
             && component > 3
@@ -60,24 +102,8 @@ pub(crate) fn validate(program: &Program) -> Result<(), Error> {
             )));
         }
     }
-    for operation in &program.block {
-        match operation {
-            Operation::StoreDword {
-                resource,
-                byte_offset,
-                value,
-            } => {
-                require(program, *resource, ValueType::Buffer)?;
-                require(program, *byte_offset, ValueType::U32)?;
-                require(program, *value, ValueType::U32)?;
-            }
-            Operation::Export { values, .. } => {
-                for value in values.iter().flatten() {
-                    require(program, *value, ValueType::U32)?;
-                }
-            }
-            Operation::End => {}
-        }
-    }
-    Ok(())
+    program
+        .block
+        .iter()
+        .try_for_each(|effect| operation(program, effect))
 }

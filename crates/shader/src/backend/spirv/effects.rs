@@ -1,3 +1,5 @@
+use rspirv::spirv::{SelectionControl, Word};
+
 use super::{Emitter, backend_error};
 use crate::model::{Error, ExportTarget, Operation, ValueId};
 
@@ -5,11 +7,62 @@ use crate::model::{Error, ExportTarget, Operation, ValueId};
 const BYTE_TO_DWORD_SHIFT: u32 = 2;
 
 impl Emitter<'_> {
+    /// Stores `object` through `pointer`, only when the guard holds. Everything the store
+    /// needs is computed before the branch, so no value is defined inside the guarded block.
+    fn store(&mut self, pointer: Word, object: Word, guard: Option<ValueId>) -> Result<(), Error> {
+        let Some(guard) = guard else {
+            return self
+                .builder
+                .store(pointer, object, None, [])
+                .map_err(backend_error);
+        };
+        let condition = self.id(guard)?;
+        let (then, merge) = (self.builder.id(), self.builder.id());
+        self.builder
+            .selection_merge(merge, SelectionControl::NONE)
+            .map_err(backend_error)?;
+        self.builder
+            .branch_conditional(condition, then, merge, [])
+            .map_err(backend_error)?;
+        self.builder
+            .begin_block(Some(then))
+            .map_err(backend_error)?;
+        self.builder
+            .store(pointer, object, None, [])
+            .map_err(backend_error)?;
+        self.builder.branch(merge).map_err(backend_error)?;
+        self.builder
+            .begin_block(Some(merge))
+            .map_err(backend_error)?;
+        Ok(())
+    }
+
+    /// Ends the invocation without writing anything unless `unless` holds.
+    fn discard(&mut self, unless: ValueId) -> Result<(), Error> {
+        let condition = self.id(unless)?;
+        let (kill, merge) = (self.builder.id(), self.builder.id());
+        self.builder
+            .selection_merge(merge, SelectionControl::NONE)
+            .map_err(backend_error)?;
+        self.builder
+            .branch_conditional(condition, merge, kill, [])
+            .map_err(backend_error)?;
+        self.builder
+            .begin_block(Some(kill))
+            .map_err(backend_error)?;
+        self.builder.kill().map_err(backend_error)?;
+        self.builder
+            .begin_block(Some(merge))
+            .map_err(backend_error)?;
+        Ok(())
+    }
+
     fn store_dword(
         &mut self,
         resource: ValueId,
         byte_offset: ValueId,
         value: ValueId,
+        guard: Option<ValueId>,
     ) -> Result<(), Error> {
         let word = self.types.word;
         let (_, element_pointer) = self.buffer_types();
@@ -25,18 +78,28 @@ impl Emitter<'_> {
             .builder
             .access_chain(element_pointer, None, buffer, [zero, index])
             .map_err(backend_error)?;
-        self.builder
-            .store(pointer, stored, None, [])
-            .map_err(backend_error)
+        self.store(pointer, stored, guard)
     }
 
     /// Channels the export leaves out are written as 0.0.
-    fn export(&mut self, target: ExportTarget, values: [Option<ValueId>; 4]) -> Result<(), Error> {
+    fn export(
+        &mut self,
+        target: ExportTarget,
+        values: [Option<ValueId>; 4],
+        guard: Option<ValueId>,
+    ) -> Result<(), Error> {
         let variable = self
             .outputs
             .get(&target)
             .copied()
             .ok_or_else(|| Error::Spirv(format!("export {target:?} was not declared")))?;
+        if target == ExportTarget::Depth {
+            let depth = match values[0] {
+                Some(value) => self.float(value)?,
+                None => return Err(Error::Spirv("a depth export without channel x".into())),
+            };
+            return self.store(variable, depth, guard);
+        }
         let mut channels = [0; 4];
         for (channel, value) in channels.iter_mut().zip(values) {
             *channel = match value {
@@ -48,9 +111,7 @@ impl Emitter<'_> {
             .builder
             .composite_construct(self.types.vec4, None, channels)
             .map_err(backend_error)?;
-        self.builder
-            .store(variable, vector, None, [])
-            .map_err(backend_error)
+        self.store(variable, vector, guard)
     }
 
     /// Emits the block's effects in order and returns at `End`.
@@ -62,8 +123,14 @@ impl Emitter<'_> {
                     resource,
                     byte_offset,
                     value,
-                } => self.store_dword(*resource, *byte_offset, *value)?,
-                Operation::Export { target, values } => self.export(*target, *values)?,
+                    guard,
+                } => self.store_dword(*resource, *byte_offset, *value, *guard)?,
+                Operation::Export {
+                    target,
+                    values,
+                    guard,
+                } => self.export(*target, *values, *guard)?,
+                Operation::Discard { unless } => self.discard(*unless)?,
                 Operation::End => self.builder.ret().map_err(backend_error)?,
             }
         }

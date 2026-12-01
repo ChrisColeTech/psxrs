@@ -1,5 +1,6 @@
 mod container;
 mod dialect;
+mod fetch;
 mod gfx10;
 mod gfx7;
 mod memory;
@@ -9,11 +10,14 @@ mod scalar;
 mod vector;
 
 use crate::constants::opcodes::sopp::S_ENDPGM;
-use crate::constants::{DWORD_BYTES, FIELD_CLASS, FIELD_PADDING, SOPP_BRANCHES};
-use crate::model::{Class, Control, Error, Generation, Instruction};
+use crate::constants::{
+    DWORD_BYTES, EXTENDED_PAYLOAD_MASK, FIELD_CLASS, FIELD_PADDING, SOPP_BRANCHES,
+};
+use crate::model::{Class, Control, Error, Generation, Instruction, Operand};
 
 pub(crate) use container::find_programs;
 pub(crate) use dialect::{Dialect, Encoding};
+pub(crate) use fetch::{parse_fetch_shader, typed_load_components};
 use reader::Reader;
 
 /// Decodes one instruction at the reader's position.
@@ -37,6 +41,13 @@ fn decode_one(reader: &mut Reader<'_>, dialect: &Dialect) -> Result<Instruction,
         | Encoding::Smrd => scalar::decode(reader, dialect, encoding, word, offset)?,
         Encoding::Vop2 | Encoding::Vop1 | Encoding::Vopc | Encoding::Vop3 | Encoding::Vintrp => {
             vector::decode(reader, dialect, encoding, word, offset)?
+        }
+        // Only the length is known: the instruction keeps its payload bits and second dword.
+        Encoding::Extended => {
+            let mut instruction = scalar::blank(offset, Class::Extended, 0);
+            instruction.sources[0] = Operand::Constant(word & EXTENDED_PAYLOAD_MASK);
+            instruction.sources[1] = Operand::Tagged(reader.word()?);
+            instruction
         }
         _ => memory::decode(reader, dialect, encoding, word, offset)?,
     };

@@ -1,0 +1,107 @@
+//! Prints listings of real programs, for working out what a blocker looks like in context.
+//! Opt-in: `PSXRS_SHADER_CENSUS` names the dumps folder and `PSXRS_SHADER_INSPECT` a substring
+//! of the compile error to look for (`ok` lists programs that compile, an empty value lists
+//! any). `PSXRS_SHADER_INSPECT_COUNT` bounds the listings (default 2), and
+//! `PSXRS_SHADER_INSPECT_STAGE` (`pixel`, `vertex`, `compute`) narrows them. The listings go to
+//! `target/shader-inspect.txt`; they are game-derived and never committed.
+
+#![allow(clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use shader::{Generation, compile, disassemble};
+
+fn listing(out: &mut String, code: &[u8]) {
+    let instructions = match disassemble(Generation::Gfx7, code) {
+        Ok(instructions) => instructions,
+        Err(error) => {
+            // Show what decodes before the stop, then the raw dwords around it.
+            writeln!(out, "  undecoded: {error}").expect("write");
+            let shader::Error::Decode { offset, .. } = error else {
+                return;
+            };
+            let dwords: Vec<String> = code[offset.saturating_sub(16)..]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .take(16)
+                .map(|word| format!("{:08x}", u32::from_le_bytes(*word)))
+                .collect();
+            writeln!(
+                out,
+                "  dwords from 0x{:x}: {}",
+                offset - 16,
+                dwords.join(" ")
+            )
+            .expect("write");
+            disassemble(Generation::Gfx7, &code[..offset]).unwrap_or_default()
+        }
+    };
+    for instruction in instructions {
+        let sources: Vec<String> = instruction
+            .sources
+            .iter()
+            .filter(|source| **source != shader::Operand::None)
+            .map(|source| format!("{source:?}"))
+            .collect();
+        writeln!(
+            out,
+            "  {:05x} {:<24} {:?} <- {} {:?}",
+            instruction.offset,
+            instruction.mnemonic(),
+            instruction.destination,
+            sources.join(", "),
+            instruction.control
+        )
+        .expect("write");
+    }
+}
+
+#[test]
+fn lists_programs_matching_a_compile_error_when_enabled() {
+    let Some(wanted) = std::env::var_os("PSXRS_SHADER_INSPECT") else {
+        return;
+    };
+    let wanted = wanted.to_string_lossy().into_owned();
+    let limit: usize = std::env::var("PSXRS_SHADER_INSPECT_COUNT")
+        .ok()
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(2);
+    let stage_wanted = std::env::var("PSXRS_SHADER_INSPECT_STAGE").ok();
+    let mut out = String::new();
+    let mut shown = 0;
+    support::dumps::distinct_programs(&mut |name, program, code| {
+        if shown >= limit {
+            return;
+        }
+        let Some(stage) = support::dumps::stage(program.kind) else {
+            return;
+        };
+        let stage_name = format!("{stage:?}").to_lowercase();
+        if stage_wanted.as_ref().is_some_and(|s| *s != stage_name) {
+            return;
+        }
+        let verdict = match compile(&support::dumps::assumed(stage, code)) {
+            Ok(_) => "ok".to_owned(),
+            Err(error) => error.to_string(),
+        };
+        if !verdict.contains(&wanted) {
+            return;
+        }
+        shown += 1;
+        let short = name.rsplit(['\\', '/']).next().unwrap_or(name);
+        writeln!(
+            out,
+            "== {stage_name} hash {:016x} bytes {} in {short}\n   {verdict}",
+            program.hash, program.code_bytes
+        )
+        .expect("write");
+        listing(&mut out, code);
+    });
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shader-inspect.txt");
+    std::fs::write(&path, &out).expect("write listing");
+    println!("{shown} listings written to {}", path.display());
+}

@@ -41,3 +41,6 @@ pub const FIELD_RESOURCE: &str = "resource descriptor";
 pub const FIELD_EXPORT: &str = "export target";
 pub const FIELD_FLAGS: &str = "flags";
 pub const FIELD_INTERPOLATION: &str = "interpolation";
+pub const FIELD_BRANCH: &str = "branch";
+pub const FIELD_FETCH: &str = "fetch shader";
+pub const FIELD_FORMAT: &str = "format";

@@ -2,7 +2,7 @@ use super::reader::Reader;
 use crate::constants::{
     OPERAND_EXEC_HI, OPERAND_EXEC_LO, OPERAND_EXECZ, OPERAND_FLOAT_FIRST, OPERAND_FLOATS,
     OPERAND_LAST, OPERAND_LITERAL, OPERAND_M0, OPERAND_NEGATIVE_LAST, OPERAND_POSITIVE_LAST,
-    OPERAND_SCC, OPERAND_SGPR_LAST, OPERAND_VCC_HI, OPERAND_VCC_LO, OPERAND_VCCZ,
+    OPERAND_SCC, OPERAND_SGPR_LAST, OPERAND_TAGGED, OPERAND_VCC_HI, OPERAND_VCC_LO, OPERAND_VCCZ,
     OPERAND_VGPR_FIRST, OPERAND_ZERO,
 };
 use crate::model::{Error, Operand};
@@ -77,6 +77,10 @@ impl<'r, 'a> Sources<'r, 'a> {
     pub fn operand(&mut self, number: u32) -> Result<Operand, Error> {
         if number == OPERAND_LITERAL {
             return self.literal().map(Operand::Constant);
+        }
+        // Like the literal, operand 249 is followed by one dword; what it denotes is unknown.
+        if number == OPERAND_TAGGED {
+            return self.literal().map(Operand::Tagged);
         }
         Ok(fixed(number))
     }

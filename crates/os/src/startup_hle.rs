@@ -7,6 +7,8 @@ pub fn register_startup(
     direct_memory_size: u64,
 ) -> Result<(), RegistryError> {
     crate::startup_libc::register(registry)?;
+    let audio = crate::services::platform::audio_host();
+    crate::startup_audio_out::register_audio_out(registry, audio)?;
     crate::startup_memory::register(registry, direct_memory_size)?;
     crate::startup_net::register(registry)?;
     crate::startup_netctl::register(registry)?;

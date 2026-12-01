@@ -1,4 +1,4 @@
-use super::{BinaryOp, Error, UnaryOp};
+use super::{BinaryOp, Domain, Input, Interpolation, LogicOp, TernaryOp, UnaryOp, WordPath};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct ValueId(pub u32);
@@ -7,6 +7,8 @@ pub struct ValueId(pub u32);
 pub enum ValueType {
     /// A 32-bit register word; the consuming operation decides how the bits are read.
     U32,
+    /// One lane's bit of a 64-lane mask (VCC, EXEC, a saved mask), or SCC.
+    Bool,
     /// Four floats, the result of an image sample.
     Vector4,
     Buffer,
@@ -14,35 +16,16 @@ pub enum ValueType {
     Sampler,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum Interpolation {
-    PerspectiveSample,
-    PerspectiveCenter,
-    PerspectiveCentroid,
-    LinearSample,
-    LinearCenter,
-    LinearCentroid,
-}
-
-/// Values the hardware loads into registers before the first instruction.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum Input {
-    VertexId,
-    /// Compute thread id inside its group; component 0, 1 or 2.
-    ThreadId(u8),
-    /// One of the two barycentric weights (component 0 is I, 1 is J).
-    Barycentric {
-        mode: Interpolation,
-        component: u8,
-    },
-}
-
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum ValueKind {
     Constant(u32),
+    /// A lane bit known when translating.
+    Flag(bool),
     Input(Input),
     /// A user-data SGPR as the draw call set it.
     UserData(u8),
+    /// A word behind a pointer the draw call put in user data (`s_load_dword*`).
+    TableWord(WordPath),
     Unary {
         op: UnaryOp,
         value: ValueId,
@@ -51,6 +34,32 @@ pub enum ValueKind {
         op: BinaryOp,
         left: ValueId,
         right: ValueId,
+    },
+    Ternary {
+        op: TernaryOp,
+        operands: [ValueId; 3],
+    },
+    /// `mask` picks the outcomes that give true: bit 0 less, bit 1 equal, bit 2 greater, and
+    /// for floats bit 3 unordered. This is the hardware's own numbering of its compares.
+    Compare {
+        domain: Domain,
+        mask: u8,
+        left: ValueId,
+        right: ValueId,
+    },
+    Logic {
+        op: LogicOp,
+        left: ValueId,
+        right: ValueId,
+    },
+    LogicNot {
+        value: ValueId,
+    },
+    /// Both arms have the same type, words or lane bits.
+    Select {
+        condition: ValueId,
+        if_true: ValueId,
+        if_false: ValueId,
     },
     /// `v_interp_p1_f32`: the half-evaluated channel only its `p2` partner may consume.
     InterpolationSetup {
@@ -73,15 +82,27 @@ pub enum ValueKind {
         vector: ValueId,
         component: u8,
     },
-    UserBuffer {
-        sgpr_base: u8,
+    /// One channel of entry `attribute` of the fetch shader's table, as the draw's vertex
+    /// input state delivers it.
+    VertexInput {
+        attribute: u8,
+        channel: u8,
     },
-    UserImage {
-        sgpr_base: u8,
+    /// Dword `dword` of the memory a V# describes.
+    BufferWord {
+        buffer: ValueId,
+        dword: ValueId,
+    },
+    /// A V#, T# or S#, named by where its first word lives.
+    Buffer {
+        descriptor: WordPath,
+    },
+    Image {
+        descriptor: WordPath,
         short_descriptor: bool,
     },
-    UserSampler {
-        sgpr_base: u8,
+    Sampler {
+        descriptor: WordPath,
     },
 }
 
@@ -89,78 +110,24 @@ impl ValueKind {
     /// The values this one reads, in operand order.
     pub fn operands(&self) -> Vec<ValueId> {
         match self {
-            Self::Unary { value, .. } => vec![*value],
-            Self::Binary { left, right, .. } => vec![*left, *right],
+            Self::Unary { value, .. } | Self::LogicNot { value } => vec![*value],
+            Self::Binary { left, right, .. }
+            | Self::Compare { left, right, .. }
+            | Self::Logic { left, right, .. } => vec![*left, *right],
+            Self::Ternary { operands, .. } => operands.to_vec(),
+            Self::Select {
+                condition,
+                if_true,
+                if_false,
+            } => vec![*condition, *if_true, *if_false],
             Self::Sample {
                 image,
                 sampler,
                 coordinates,
             } => vec![*image, *sampler, coordinates[0], coordinates[1]],
             Self::Extract { vector, .. } => vec![*vector],
+            Self::BufferWord { buffer, dword } => vec![*buffer, *dword],
             _ => Vec::new(),
         }
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Value {
-    pub ty: ValueType,
-    pub kind: ValueKind,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum ExportTarget {
-    RenderTarget(u8),
-    Position(u8),
-    Parameter(u8),
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Operation {
-    StoreDword {
-        resource: ValueId,
-        byte_offset: ValueId,
-        value: ValueId,
-    },
-    /// Channels the instruction's enable mask leaves out are `None`.
-    Export {
-        target: ExportTarget,
-        values: [Option<ValueId>; 4],
-    },
-    End,
-}
-
-impl Operation {
-    pub fn operands(&self) -> Vec<ValueId> {
-        match self {
-            Self::StoreDword {
-                resource,
-                byte_offset,
-                value,
-            } => vec![*resource, *byte_offset, *value],
-            Self::Export { values, .. } => values.iter().flatten().copied().collect(),
-            Self::End => Vec::new(),
-        }
-    }
-}
-
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct Program {
-    pub values: Vec<Value>,
-    pub block: Vec<Operation>,
-}
-
-impl Program {
-    pub(crate) fn add_value(&mut self, ty: ValueType, kind: ValueKind) -> Result<ValueId, Error> {
-        let index = u32::try_from(self.values.len())
-            .map_err(|_| Error::InvalidIr("value arena exceeds u32 indices".into()))?;
-        self.values.push(Value { ty, kind });
-        Ok(ValueId(index))
-    }
-
-    pub fn value(&self, id: ValueId) -> Result<&Value, Error> {
-        self.values
-            .get(id.0 as usize)
-            .ok_or_else(|| Error::InvalidIr(format!("value {} is outside the arena", id.0)))
     }
 }

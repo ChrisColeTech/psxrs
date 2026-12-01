@@ -1,0 +1,76 @@
+//! Mask registers. The translator follows one lane of the wave, so VCC, EXEC, a saved mask in
+//! an SGPR pair and SCC each hold one `Bool` (docs/waves/X7.md, "masks and control flow").
+
+use super::Translator;
+use super::registers::Slot;
+use crate::constants::{FIELD_REGISTER, MASK_ALL_LANES};
+use crate::model::{Error, Instruction, Operand, ValueId, ValueKind, ValueType};
+
+impl Translator<'_> {
+    pub(super) fn exec(&mut self, instruction: &Instruction) -> Result<ValueId, Error> {
+        self.mask(instruction, Operand::ExecLo)
+    }
+
+    /// The predicate vector writes and effects run under: the block is active and the lane is
+    /// in EXEC.
+    pub(super) fn lane(&mut self) -> Result<ValueId, Error> {
+        let exec = match self.registers.exec {
+            Slot::Value(id) => id,
+            _ => self.flag(true)?,
+        };
+        self.and(self.active, exec)
+    }
+
+    /// Reads a 64-bit mask operand as this lane's bit. The constants 0 and -1 are the two
+    /// masks whose lane bit does not depend on which lane this is.
+    pub(super) fn mask(
+        &mut self,
+        instruction: &Instruction,
+        operand: Operand,
+    ) -> Result<ValueId, Error> {
+        let id = self.fetch(instruction, operand)?;
+        let value = self.program.value(id)?;
+        match (value.ty, &value.kind) {
+            (ValueType::Bool, _) => Ok(id),
+            (_, ValueKind::Constant(0)) => self.flag(false),
+            (_, ValueKind::Constant(MASK_ALL_LANES)) => self.flag(true),
+            _ => {
+                let reason = format!("reads {operand:?} as a lane mask, but it holds an integer");
+                Err(self.error(instruction, FIELD_REGISTER, reason))
+            }
+        }
+    }
+
+    /// Whether a register currently holds a lane bit.
+    pub(super) fn holds_mask(&self, operand: Operand) -> bool {
+        let slot = match operand {
+            Operand::Sgpr(index) => self.registers.sgpr.get(usize::from(index)),
+            Operand::VccLo => Some(&self.registers.vcc),
+            Operand::ExecLo => Some(&self.registers.exec),
+            _ => None,
+        };
+        match slot {
+            Some(Slot::Value(id)) => self
+                .program
+                .values
+                .get(id.0 as usize)
+                .is_some_and(|value| value.ty == ValueType::Bool),
+            _ => false,
+        }
+    }
+
+    /// Writes a lane bit to a 64-bit destination. The bit lives in the low register of an
+    /// SGPR pair; the high one no longer holds anything readable.
+    pub(super) fn write_mask(
+        &mut self,
+        instruction: &Instruction,
+        operand: Operand,
+        value: ValueId,
+    ) -> Result<(), Error> {
+        self.write(instruction, operand, value)?;
+        if let Operand::Sgpr(index) = operand {
+            self.forget(Operand::Sgpr(index.saturating_add(1)));
+        }
+        Ok(())
+    }
+}

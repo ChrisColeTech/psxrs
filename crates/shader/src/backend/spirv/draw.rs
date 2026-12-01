@@ -1,0 +1,91 @@
+//! Draw-call data the program computes with: the block of user-data and table words, and
+//! dword reads from the buffers its V#s describe.
+
+use rspirv::dr::Operand;
+use rspirv::spirv::{Decoration, StorageClass, Word};
+
+use super::{Emitter, backend_error};
+use crate::constants::{DWORD_BYTES, STORAGE_DESCRIPTOR_SET};
+use crate::model::{Error, ValueId, WordPath};
+
+impl Emitter<'_> {
+    /// One uniform block holding every draw word the program reads, in plan order.
+    pub(super) fn declare_words(&mut self) -> Result<(), Error> {
+        let analysis = self.analysis;
+        let plan = &analysis.discovery.resources;
+        let Some(binding) = plan.words_binding else {
+            return Ok(());
+        };
+        // One member per word, four bytes apart: an array of words in a uniform block would
+        // have to be sixteen bytes apart.
+        let word = self.types.word;
+        let block = self.builder.type_struct(vec![word; plan.words.len()]);
+        self.builder.decorate(block, Decoration::Block, []);
+        for planned in &plan.words {
+            let offset = planned.index * DWORD_BYTES as u32;
+            self.builder.member_decorate(
+                block,
+                planned.index,
+                Decoration::Offset,
+                [Operand::LiteralBit32(offset)],
+            );
+        }
+        let pointer = self
+            .builder
+            .type_pointer(None, StorageClass::Uniform, block);
+        let variable = self
+            .builder
+            .variable(pointer, None, StorageClass::Uniform, None);
+        let set = [Operand::LiteralBit32(STORAGE_DESCRIPTOR_SET)];
+        self.builder
+            .decorate(variable, Decoration::DescriptorSet, set);
+        self.builder.decorate(
+            variable,
+            Decoration::Binding,
+            [Operand::LiteralBit32(binding)],
+        );
+        self.words = Some(variable);
+        Ok(())
+    }
+
+    /// Loads the draw word at `location` from the block.
+    pub(super) fn draw_word(&mut self, location: &WordPath) -> Result<Word, Error> {
+        let analysis = self.analysis;
+        let planned = analysis
+            .discovery
+            .resources
+            .words
+            .iter()
+            .find(|word| &word.location == location);
+        let (Some(planned), Some(variable)) = (planned, self.words) else {
+            return Err(Error::Spirv(format!(
+                "draw word at {location} is not in the plan"
+            )));
+        };
+        let word = self.types.word;
+        let element = self.builder.type_pointer(None, StorageClass::Uniform, word);
+        let index = self.builder.constant_bit32(word, planned.index);
+        let pointer = self
+            .builder
+            .access_chain(element, None, variable, [index])
+            .map_err(backend_error)?;
+        self.builder
+            .load(word, None, pointer, None, [])
+            .map_err(backend_error)
+    }
+
+    /// Loads one dword of a buffer.
+    pub(super) fn buffer_word(&mut self, buffer: ValueId, dword: ValueId) -> Result<Word, Error> {
+        let word = self.types.word;
+        let (_, element_pointer) = self.buffer_types();
+        let (buffer, index) = (self.id(buffer)?, self.id(dword)?);
+        let zero = self.builder.constant_bit32(word, 0);
+        let pointer = self
+            .builder
+            .access_chain(element_pointer, None, buffer, [zero, index])
+            .map_err(backend_error)?;
+        self.builder
+            .load(word, None, pointer, None, [])
+            .map_err(backend_error)
+    }
+}
