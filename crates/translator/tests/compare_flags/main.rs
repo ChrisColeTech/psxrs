@@ -54,8 +54,18 @@ struct Reads {
     compares: usize,
     /// `sete`, `setp` and `setb` come straight after the compare.
     together: usize,
-    /// An instruction that changes the flags comes before the `setb`.
+    /// `sete` and `setp` come straight after the compare, and an instruction that changes the
+    /// flags comes before the `setb`. Anything that could give the `setb` to other code ends the
+    /// search uncounted: a jump, a call, a return, another compare or another carry reader.
     changed: usize,
+}
+
+/// Whether the search for a compare's `setb` ends at this instruction.
+fn ends(name: &str) -> bool {
+    ["j", "call", "ret", "cmov", "set", "adc", "sbb"]
+        .iter()
+        .any(|start| name.starts_with(start))
+        || name.contains("comis")
 }
 
 fn reads(disassembly: &str) -> Reads {
@@ -78,14 +88,33 @@ fn reads(disassembly: &str) -> Reads {
         found.compares += 1;
         found.together +=
             usize::from(after.starts_with(&["sete", "setp", "setb"].map(String::from)));
-        let until = after.iter().position(|it| it == "setb").unwrap_or(0);
         let changes = |it: &String| {
             let base = it.trim_end_matches(['b', 'w', 'l', 'q']);
             WRITES.contains(&it.as_str()) || WRITES.contains(&base)
         };
-        found.changed += usize::from(after[..until].iter().any(changes));
+        if let Some(rest) = after.strip_prefix(&["sete", "setp"].map(String::from)) {
+            let until = rest.iter().position(|it| ends(it));
+            let own = until.filter(|&at| rest[at] == "setb");
+            found.changed += usize::from(own.is_some_and(|at| rest[..at].iter().any(changes)));
+        }
     }
     found
+}
+
+#[test]
+fn only_a_compares_own_setb_counts_as_changed() {
+    let changed = |names: &str| {
+        let line = |(at, name): (usize, &str)| format!("{at:x}: {name}\n");
+        let text: String = names.split(' ').enumerate().map(line).collect();
+        reads(&text).changed
+    };
+    assert_eq!(changed("ucomisd sete setp setb"), 0);
+    assert_eq!(changed("ucomisd sete setp movq xorl setb"), 1);
+    for other in ["jmp", "callq", "retq", "comiss", "cmovaeq", "setae", "sbbq"] {
+        let names = format!("ucomisd sete setp xorl {other} addq setb");
+        assert_eq!(changed(&names), 0, "{names}");
+    }
+    assert_eq!(changed("ucomisd movq addq setb"), 0);
 }
 
 /// The functions compiled with `header`: their object code's reads, and the harness's report.
