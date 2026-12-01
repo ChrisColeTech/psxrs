@@ -11,11 +11,12 @@ use std::path::Path;
 
 use front::Display;
 
+use super::run_args::RunArgs;
 use crate::constants::{out, play, words};
 use crate::lift::Manifest;
 
-pub fn run(root: &str) -> i32 {
-    match open(Path::new(root)) {
+pub fn run(arguments: &RunArgs) -> i32 {
+    match open(Path::new(&arguments.package), arguments.silent_audio) {
         Ok(()) => out::EXIT_OK,
         Err(error) => {
             eprintln!("{}: {error}", words::PROGRAM);
@@ -24,7 +25,7 @@ pub fn run(root: &str) -> i32 {
     }
 }
 
-fn open(root: &Path) -> Result<(), String> {
+fn open(root: &Path, silent_audio: bool) -> Result<(), String> {
     let path = root.join(play::MANIFEST);
     let bytes = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     let manifest: Manifest =
@@ -37,7 +38,7 @@ fn open(root: &Path) -> Result<(), String> {
     let folder = root.parent().unwrap_or(root).to_path_buf();
     // every process of the run ends with this window, however it closes
     crate::services::platform::confine_children(false)?;
-    let mut host = run::RunHost::start(root, &folder);
+    let mut host = run::RunHost::start(root, &folder, silent_audio);
     let display = Display {
         details: super::show::details(&game),
         title: game.title,

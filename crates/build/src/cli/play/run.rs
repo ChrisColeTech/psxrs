@@ -24,12 +24,14 @@ pub struct RunHost {
     thread: Option<std::thread::JoinHandle<()>>,
     /// The window's input onto the pad the game reads.
     route: PadRoute,
+    silent_audio: bool,
 }
 
 impl RunHost {
     /// The host of a run that starts when the window exists (`window_ready`).
-    pub fn start(root: &Path, logs: &Path) -> RunHost {
+    pub fn start(root: &Path, logs: &Path, silent_audio: bool) -> RunHost {
         RunHost {
+            silent_audio,
             state: Arc::new(Mutex::new(play::RUNNING.to_owned())),
             root: root.to_path_buf(),
             log: logs.join(play::RUN_LOG),
@@ -48,6 +50,7 @@ impl RunHost {
         let devices = Devices {
             graphics,
             pad: self.route.pad(),
+            silent_audio: self.silent_audio,
         };
         let started = std::thread::Builder::new()
             .name("lift-run".to_owned())

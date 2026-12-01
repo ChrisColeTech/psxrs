@@ -6,10 +6,12 @@ use std::sync::Arc;
 
 use os::{Registry, RegistryError};
 
-/// What a run is given by whoever starts it: where its frames go and the pad it reads.
+/// What a run is given by whoever starts it: where its frames go, the pad it reads, and whether
+/// it opens no audio device.
 pub struct Devices {
     pub graphics: Arc<super::graphics::Graphics>,
     pub pad: Arc<os::PadInput>,
+    pub silent_audio: bool,
 }
 
 /// Registers the families over `pad`, the pad the window's input writes. A run without a

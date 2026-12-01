@@ -11,19 +11,20 @@ use std::sync::Arc;
 
 use os::{Registry, RegistryError};
 
-use crate::constants::{out, relink, words};
+use crate::constants::{out, play, relink, words};
 use crate::lift::Manifest;
 use process_memory::MemorySizes;
 
 /// The `lift-run` verb: no window; past the boundary when `PSXRS_X5_CONTINUE` is set.
-pub fn run(root: &str) -> i32 {
-    let continuing = std::env::var_os(crate::constants::play::CONTINUE_ENV).is_some();
+pub fn run(arguments: &super::run_args::RunArgs) -> i32 {
+    let continuing = std::env::var_os(play::CONTINUE_ENV).is_some();
     // no window: nothing writes the pad, and the title reads one that is not connected
     let devices = families::Devices {
         graphics: graphics::create(None),
         pad: Arc::default(),
+        silent_audio: arguments.silent_audio,
     };
-    match execute(Path::new(root), continuing, &devices) {
+    match execute(Path::new(&arguments.package), continuing, &devices) {
         Ok(()) => out::EXIT_OK,
         Err(error) => {
             eprintln!("{}: {error}", words::PROGRAM);
@@ -35,6 +36,9 @@ pub fn run(root: &str) -> i32 {
 /// Runs the lifted package: `continuing` goes past the startup boundary into the game, to its
 /// first stop; `devices` is where the game's frames go and the pad it reads.
 pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Result<(), String> {
+    if devices.silent_audio {
+        eprintln!("{}", play::AUDIO_IS_SILENT);
+    }
     let manifest = read_manifest(root)?;
     let image = root.join("lift-image.exe");
     let hash = crate::lift::hash_file(&image).map_err(|error| error.to_string())?;
@@ -98,7 +102,10 @@ fn registry(
 ) -> Result<Registry, RegistryError> {
     let graphics: Arc<dyn os::GraphicsHost> = devices.graphics.clone();
     let mut registry = Registry::default();
-    let kernel = os::register_kernel(&mut registry, memory.direct)?;
+    let kernel = match devices.silent_audio {
+        true => os::register_kernel_with(&mut registry, memory.direct, os::silent_audio())?,
+        false => os::register_kernel(&mut registry, memory.direct)?,
+    };
     if memory.any_direct_type {
         kernel.accept_any_direct_memory_type();
     }
