@@ -60,13 +60,24 @@ static inline void lx_vec_compare(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t
     int signaling=pred<16?((pred&3)==1||(pred&3)==2):((pred&3)==0||(pred&3)==3);if(sn||(u&&signaling))c->mxcsr|=1;
     uint64_t bits=q?UINT64_MAX:0;memcpy(z+i*ew,&bits,ew);}lx_vec_put(c,d,0,n,z);
   if(zu)lx_vec_zero_upper(c,d);}
+/* On x86 this is the instruction itself: in C the compiler may swap an addition's operands, and
+   their order decides which of two NaNs is the result. */
 static inline void lx_vec_horizontal(Cpu*c,int op,int d,int ar,uint64_t aa,int br,uint64_t ba,
                                      uint32_t n,uint32_t ew,int zu){uint8_t a[32],b[32],z[32];
-  lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);for(uint32_t base=0;base<n;base+=16){uint32_t half=8/ew;
-    for(uint32_t j=0;j<half;j++){if(ew==4){float x,y,r;memcpy(&x,a+base+j*8,4);memcpy(&y,a+base+j*8+4,4);
+  lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);for(uint32_t base=0;base<n;base+=16){
+#if defined(LX_NATIVE_X86)
+#define LX_HORIZONTAL(T,OP) {T x,y;memcpy(&x,a+base,16);memcpy(&y,b+base,16); \
+    __asm__(OP " %1,%0":"+x"(x):"x"(y));memcpy(z+base,&x,16);}
+    if(ew==4&&!op)LX_HORIZONTAL(__m128,"haddps") else if(ew==4)LX_HORIZONTAL(__m128,"hsubps")
+    else if(!op)LX_HORIZONTAL(__m128d,"haddpd") else LX_HORIZONTAL(__m128d,"hsubpd")
+#undef LX_HORIZONTAL
+#else
+    uint32_t half=8/ew;for(uint32_t j=0;j<half;j++){if(ew==4){float x,y,r;memcpy(&x,a+base+j*8,4);memcpy(&y,a+base+j*8+4,4);
       r=op==0?x+y:x-y;memcpy(z+base+j*4,&r,4);memcpy(&x,b+base+j*8,4);memcpy(&y,b+base+j*8+4,4);
       r=op==0?x+y:x-y;memcpy(z+base+8+j*4,&r,4);}else{double x,y,r;memcpy(&x,a+base,8);memcpy(&y,a+base+8,8);
-      r=op==0?x+y:x-y;memcpy(z+base,&r,8);memcpy(&x,b+base,8);memcpy(&y,b+base+8,8);r=op==0?x+y:x-y;memcpy(z+base+8,&r,8);}}}
+      r=op==0?x+y:x-y;memcpy(z+base,&r,8);memcpy(&x,b+base,8);memcpy(&y,b+base+8,8);r=op==0?x+y:x-y;memcpy(z+base+8,&r,8);}}
+#endif
+  }
   lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 /* Rounds to an integer; `mr` gives a scalar form's other lanes. The C library's rounding knows
    neither denormals-are-zero nor that a signaling NaN comes out quiet. */

@@ -38,10 +38,11 @@ static inline void lx_vec_partial(Cpu*c,int op,int d,int ar,uint64_t aa,int br,u
   uint8_t a[16],b[16],z[16];lx_vec_get(c,ar,aa,16,a);lx_vec_get(c,br,ba,op==3?16:ew,b);memcpy(z,a,16);
   if(op==0)memcpy(z,b,ew);else if(op==1||op==2)memcpy(z+16-ew,b,ew);else memcpy(z,b+16-ew,ew);
   lx_vec_put(c,d,0,16,z);if(zu)lx_vec_zero_upper(c,d);}
+/* Only the selected lanes are accessed: another thread may own the others, or they may not exist. */
 static inline void lx_vec_mask_move(Cpu*c,int store,int dr,uint64_t da,int mr,uint64_t ma,int sr,uint64_t sa,
-                                    uint32_t n,uint32_t ew,int zu){uint8_t m[32],v[32],z[32];
-  lx_vec_get(c,mr,ma,n,m);lx_vec_get(c,sr,sa,n,v);if(store){if(!lx_range(c,da,n))return;
-    memcpy(z,(void*)(uintptr_t)(c->memory_base+da),n);}else memset(z,0,n);
-  for(uint32_t i=0;i<n;i+=ew)if(m[i+ew-1]&0x80)memcpy(z+i,v+i,ew);
-  if(store)memcpy((void*)(uintptr_t)(c->memory_base+da),z,n);else{lx_vec_put(c,dr,0,n,z);if(zu)lx_vec_zero_upper(c,dr);}}
+                                    uint32_t n,uint32_t ew,int zu){uint8_t m[32],z[32]={0};
+  lx_vec_get(c,mr,ma,n,m);for(uint32_t i=0;i<n;i+=ew)if(m[i+ew-1]&0x80){
+    if(sr<0)lx_vec_get(c,sr,sa+i,ew,z+i);else memcpy(z+i,c->ymm[sr].bytes+i,ew);
+    if(store)lx_vec_put(c,dr,da+i,ew,z+i);}
+  if(!store){lx_vec_put(c,dr,0,n,z);if(zu)lx_vec_zero_upper(c,dr);}}
 "#;
