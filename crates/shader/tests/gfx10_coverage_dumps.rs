@@ -16,7 +16,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use gfx10_support::title::{self, Named};
-use shader::{AgcStage, BufferShape, Error, compile, fetch_plan};
+use shader::{AgcStage, BufferShape, Error, compile, compile_dispatch, fetch_plan};
 
 #[derive(Default)]
 struct Stage {
@@ -37,8 +37,18 @@ fn blocker(error: &Error) -> String {
     }
 }
 
+const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
+
 /// Compiles and validates one program. The error is the reason it does not compile.
-fn translate(named: &Named, rejected: &mut Vec<String>) -> Result<(), Error> {
+/// `need_check` gets the programs that compile only with a dispatch check, and `fingerprint`
+/// (FNV-1a) every other module's words.
+fn translate(
+    named: &Named,
+    rejected: &mut Vec<String>,
+    need_check: &mut Vec<String>,
+    fingerprint: &mut u64,
+) -> Result<(), Error> {
     let count = named.program.user_data_count()?;
     let mut binary = named.program.binary(vec![0; count])?;
     binary.registers.assume_2d_images = true;
@@ -47,7 +57,17 @@ fn translate(named: &Named, rejected: &mut Vec<String>) -> Result<(), Error> {
     // `gfx10_fetch_dumps` compiles and validates the other shapes.
     let float = BufferShape::of([0, 16 << 16, 1, 77 << 12 | 0xfac])?;
     binary.registers.buffer_shapes = vec![float; fetch_plan(&binary)?.loads()];
-    let compiled = compile(&binary)?;
+    let compiled = match compile(&binary) {
+        Err(error @ Error::Dispatch(_)) if compile_dispatch(&binary).is_ok() => {
+            // Only a checked dispatch can have its words, so nothing validates them here.
+            need_check.push(named.name.clone());
+            return Err(error);
+        }
+        compiled => compiled?,
+    };
+    for word in &compiled.spirv {
+        *fingerprint = (*fingerprint ^ u64::from(*word)).wrapping_mul(FNV_PRIME);
+    }
     match support::validate(&compiled.spirv) {
         Some(Ok(())) => {}
         Some(Err(message)) => rejected.push(format!("{}: {message}", named.name)),
@@ -65,6 +85,8 @@ fn coverage_of_the_title() {
     let programs = title::programs(&folder);
     let mut stages: BTreeMap<&str, Stage> = BTreeMap::new();
     let mut rejected = Vec::new();
+    let mut need_check = Vec::new();
+    let mut fingerprint = FNV_START;
     for named in &programs {
         let stage = match named.program.shader.stage {
             AgcStage::Pixel => "pixel",
@@ -73,7 +95,7 @@ fn coverage_of_the_title() {
         };
         let counts = stages.entry(stage).or_default();
         counts.programs += 1;
-        match translate(named, &mut rejected) {
+        match translate(named, &mut rejected, &mut need_check, &mut fingerprint) {
             Ok(()) => counts.passed += 1,
             Err(error) => {
                 println!("{}: {error}", named.name);
@@ -90,10 +112,13 @@ fn coverage_of_the_title() {
          gfx10_coverage_dumps -- --nocapture\n\
          Assumed: zero user data, no T# checked against the shape its instruction \
          addresses, V#s of four 32-bit floats, and targets with six layers.\n\
-         compile and pass spirv-val: {} of {}; rejected modules: {}",
+         compile and pass spirv-val: {} of {}; rejected modules: {}\n\
+         compile only with a dispatch check, not validated: {}\n\
+         fingerprint of the modules that pass: {fingerprint:016x}",
         passed - rejected.len(),
         programs.len(),
-        rejected.len()
+        rejected.len(),
+        need_check.len()
     )
     .expect("write");
     for (name, stage) in &stages {

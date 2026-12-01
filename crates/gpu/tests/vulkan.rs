@@ -1,7 +1,12 @@
 use std::time::Instant;
 
 use gpu::execute_compute;
-use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
+use shader::{
+    DispatchSize, Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile_dispatch,
+};
+
+#[path = "../../shader/tests/support/dispatch.rs"]
+mod dispatch;
 
 const SLICE: [u8; 16] = [
     0x82, 0x00, 0x02, 0x34, 0x00, 0x10, 0x70, 0xe0, 0x01, 0x00, 0x00, 0x80, 0x00, 0x00, 0x81, 0xbf,
@@ -13,14 +18,19 @@ fn dispatches_wave64_slice_on_physical_device_one_when_enabled()
     if std::env::var("PSXRS_VULKAN").as_deref() != Ok("1") {
         return Ok(());
     }
-    let compiled = compile(&ShaderBinary {
+    let user_data = vec![0, 0, 256, 0];
+    let module = compile_dispatch(&ShaderBinary {
         generation: Generation::Gfx10,
         stage: ShaderStage::Compute,
         code: SLICE.to_vec(),
-        registers: ShaderRegisters::compute(vec![0, 0, 256, 0]),
+        registers: ShaderRegisters::compute(user_data.clone()),
     })?;
     let started = Instant::now();
-    let report = execute_compute(&compiled.spirv)?;
+    // `execute_compute` runs one group, with 256 bytes of its own and nothing else.
+    let one = DispatchSize::Groups([1; 3]);
+    let report = dispatch::run(&module, one, &user_data, |inputs| {
+        execute_compute(inputs.spirv)
+    })??;
     let expected: Vec<u32> = (0..64).collect();
     assert_eq!(report.physical_device_index, 1);
     assert_eq!(report.values, expected);

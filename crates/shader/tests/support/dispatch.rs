@@ -1,0 +1,74 @@
+//! Runs the one dispatch a test makes, through the check that every dispatch needs.
+#![allow(dead_code, clippy::panic)]
+
+use shader::{
+    BoundMemory, DispatchInputs, DispatchMemory, DispatchModule, DispatchSize, Error, MemoryRange,
+    OtherWork, Work,
+};
+
+/// Each buffer's bytes.
+pub const BUFFER_BYTES: u32 = 0x1000;
+/// Range check 3 of a gfx10 V#. gfx7 doesn't use these bits.
+const RAW: u32 = 3 << 28;
+
+/// No other work at all. These tests run nothing else.
+pub fn nothing_else() -> OtherWork {
+    let none = || Work::Known(Vec::new());
+    OtherWork {
+        same_queue: none(),
+        other_queues: none(),
+        gpu_copies: none(),
+        cpu: none(),
+    }
+}
+
+/// The address of the module's buffer `index`.
+pub fn address(index: usize) -> u64 {
+    0x10_0000 * (index as u64 + 1)
+}
+
+/// Checks a dispatch whose buffers are raw ones of `BUFFER_BYTES` each, all apart, with their
+/// V#s written over `user_data`. Then it lends the dispatch's inputs to `record`.
+pub fn run<T>(
+    module: &DispatchModule,
+    size: DispatchSize,
+    user_data: &[u32],
+    record: impl FnOnce(&DispatchInputs<'_>) -> T,
+) -> Result<T, Error> {
+    let mut user_data = user_data.to_vec();
+    let mut bindings = Vec::new();
+    for (index, buffer) in module.resources().buffers.iter().enumerate() {
+        assert!(buffer.location.hops.is_empty(), "{}", buffer.location);
+        let range = MemoryRange {
+            address: address(index),
+            bytes: BUFFER_BYTES.into(),
+        };
+        let first = usize::from(buffer.location.register);
+        let descriptor = [range.address as u32, 0, BUFFER_BYTES, RAW];
+        user_data[first..first + 4].copy_from_slice(&descriptor);
+        bindings.push(BoundMemory {
+            binding: buffer.binding,
+            range,
+        });
+    }
+    let others = nothing_else();
+    let dispatch = DispatchMemory {
+        first_group: [0; 3],
+        size,
+        user_data: &user_data,
+        bindings: &bindings,
+        others: &others,
+    };
+    let approved = module.check(&dispatch, &mut |_| None)?;
+    Ok(approved.run(record))
+}
+
+/// The module's words, for a dispatch of one group.
+pub fn spirv(module: &DispatchModule, user_data: &[u32]) -> Vec<u32> {
+    let size = match module.resources().thread_limits {
+        Some(_) => DispatchSize::Threads([1; 3]),
+        None => DispatchSize::Groups([1; 3]),
+    };
+    let words = run(module, size, user_data, |inputs| inputs.spirv.to_vec());
+    words.unwrap_or_else(|error| panic!("{error}"))
+}

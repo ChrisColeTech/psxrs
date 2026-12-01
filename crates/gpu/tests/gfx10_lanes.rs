@@ -4,6 +4,8 @@
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
 mod constants;
+#[path = "../../shader/tests/support/dispatch.rs"]
+mod dispatch;
 #[path = "../../shader/tests/gfx10_support/mod.rs"]
 mod gfx10_support;
 #[path = "compute/services/mod.rs"]
@@ -17,8 +19,8 @@ use gpu::model;
 use services::platform::{Binding, Compute, Context, Kind};
 use shader::gfx10::WaveSize;
 use shader::{
-    CompiledShader, Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile,
-    disassemble_gfx10,
+    DispatchModule, DispatchSize, Generation, ShaderBinary, ShaderRegisters, ShaderStage,
+    compile_dispatch, disassemble_gfx10,
 };
 
 /// v_lshlrev_b32 v10, 2, v0; buffer_store_dword v9, v10, s[4:7], 0 offen; s_endpgm
@@ -27,9 +29,9 @@ const STORE: [u32; 4] = [0x3414_0082, 0xe070_1000, 0x8001_090a, 0xbf81_0000];
 const USER_WORDS: usize = 8;
 const POISON: u8 = 0xcc;
 
-fn translated(shape: &Shape) -> CompiledShader {
+fn translated(shape: &Shape) -> DispatchModule {
     let words = [&PROLOGUE[..], shape.words, &STORE].concat();
-    let program = compile(&ShaderBinary {
+    let program = compile_dispatch(&ShaderBinary {
         generation: Generation::Gfx10,
         stage: ShaderStage::Compute,
         code: words.iter().flat_map(|word| word.to_le_bytes()).collect(),
@@ -47,34 +49,36 @@ fn interpreted(shape: &Shape, input: &[u32]) -> Vec<u32> {
     wave.register(9).to_vec()
 }
 
-fn run(device: &mut Compute, program: &CompiledShader, input: &[u32; 4]) -> Vec<u32> {
-    let plan = &program.resources;
-    let [buffer] = plan.buffers.as_slice() else {
-        panic!("{:?}", plan.buffers);
-    };
-    let mut block = vec![0_u32; plan.words.len()];
-    for word in &plan.words {
-        assert!(word.location.hops.is_empty(), "{}", word.location);
-        block[word.index as usize] = input[usize::from(word.location.register)];
-    }
-    let words: Vec<u8> = block.iter().flat_map(|word| word.to_le_bytes()).collect();
-    let binding = |binding, kind, memory, bytes| Binding {
-        binding,
-        kind,
-        memory,
-        offset: 0,
-        bytes,
-    };
-    let results = vec![POISON; 4 * LANES];
-    let words_binding = plan.words_binding.expect("a word block");
-    let bindings = [
-        binding(buffer.binding, Kind::Storage, 0, results.len() as u64),
-        binding(words_binding, Kind::Uniform, 1, words.len() as u64),
-    ];
-    let after = device.run(&program.spirv, &bindings, &[results, words], [1; 3]);
-    let after = after.expect("a dispatch");
-    let dwords = after[0].as_chunks::<4>().0.iter();
-    dwords.map(|bytes| u32::from_le_bytes(*bytes)).collect()
+fn run(device: &mut Compute, program: &DispatchModule, input: &[u32; 4]) -> Vec<u32> {
+    let mut user_data = [0; USER_WORDS];
+    user_data[..4].copy_from_slice(input);
+    let one = DispatchSize::Groups([1; 3]);
+    let after = dispatch::run(program, one, &user_data, |inputs| {
+        let [buffer] = inputs.memory.as_slice() else {
+            panic!("{:?}", inputs.memory);
+        };
+        let words: Vec<u8> = inputs.words.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let binding = |binding, kind, memory, bytes| Binding {
+            binding,
+            kind,
+            memory,
+            offset: 0,
+            bytes,
+        };
+        let results = vec![POISON; buffer.range.bytes as usize];
+        let words_binding = inputs.resources.words_binding.expect("a word block");
+        let bindings = [
+            binding(buffer.binding, Kind::Storage, 0, buffer.range.bytes),
+            binding(words_binding, Kind::Uniform, 1, words.len() as u64),
+        ];
+        device.run(inputs.spirv, &bindings, &[results, words], inputs.groups)
+    });
+    let after = after.expect("a checked dispatch").expect("a dispatch");
+    let mut dwords = after[0].as_chunks::<4>().0.iter();
+    let lanes = dwords.by_ref().take(LANES);
+    let lanes = lanes.map(|bytes| u32::from_le_bytes(*bytes)).collect();
+    assert!(dwords.all(|bytes| *bytes == [POISON; 4]), "past the lanes");
+    lanes
 }
 
 #[test]

@@ -11,17 +11,21 @@ pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{
     AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage, BinaryOp,
-    BufferControl, BufferResource, BufferShape, Carry, ChannelSelect, Class, ColorFormat,
-    CompiledShader, Control, DispatchEntry, Domain, DrawWord, EmbeddedProgram, Error,
-    ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader, FetchedBuffer,
-    FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation, ImageControl,
-    ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation, LogicOp, Loop,
-    Operand, Operation, Program, RangeCheck, ReadDword, ResourcePlan, SampleLevel, SamplerResource,
-    ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp, Value, ValueId,
-    ValueKind, ValueType, VertexInput, WordPath, mnemonic,
+    BoundMemory, BufferControl, BufferResource, BufferShape, Carry, ChannelSelect, CheckedDispatch,
+    Class, ColorFormat, CompiledShader, Control, DispatchEntry, DispatchInputs, DispatchMemory,
+    DispatchModule, DispatchSize, Domain, DrawWord, EmbeddedProgram, Error, ExportControl,
+    ExportTarget, FetchAttribute, FetchPlan, FetchShader, FetchedBuffer, FetchedResource,
+    FetchedWord, FlowRefusal, FormattedLoad, Generation, ImageControl, ImageResource, ImageShape,
+    IndexSource, Input, Instruction, Interpolation, LogicOp, Loop, MemoryAccess, MemoryRange,
+    Operand, Operation, OtherAccess, OtherWork, Place, Program, RangeCheck, ReadDword,
+    ResourcePlan, SampleLevel, SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage,
+    ShapedImage, TernaryOp, UnaryOp, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath,
+    Work, mnemonic,
 };
 
-use constants::{DWORD_BYTES, ERROR_WAVE64_ONLY};
+use constants::{
+    DWORD_BYTES, ERROR_BUFFER_FORM, ERROR_NOT_COMPUTE, ERROR_UNCHECKED_STORE, ERROR_WAVE64_ONLY,
+};
 
 /// Decodes every instruction in `code`, including whatever follows `s_endpgm`.
 pub fn disassemble(generation: Generation, code: &[u8]) -> Result<Vec<Instruction>, Error> {
@@ -97,10 +101,47 @@ pub fn verify(program: &Program) -> Result<(), Error> {
     passes::verify(program)
 }
 
-/// Decodes, translates, runs the passes and emits a Vulkan SPIR-V module.
+/// Decodes, translates, runs the passes and emits a Vulkan SPIR-V module. A program of any
+/// stage that stores to memory is refused: only `compile_dispatch` takes one.
 pub fn compile(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
     let mut ir = decode(binary)?;
     let analysis = passes::run(&mut ir, &binary.registers)?;
+    if ir.block.iter().any(model::writes_memory) {
+        return Err(Error::Dispatch(ERROR_UNCHECKED_STORE.into()));
+    }
+    emit(binary, ir, analysis)
+}
+
+/// Compiles a compute program that may store to memory. Its words can only be had for a
+/// dispatch that `DispatchModule::check` accepts.
+pub fn compile_dispatch(binary: &ShaderBinary) -> Result<DispatchModule, Error> {
+    if binary.stage != ShaderStage::Compute {
+        return Err(Error::Dispatch(ERROR_NOT_COMPUTE.into()));
+    }
+    validate_metadata(binary)?;
+    let instructions = formats::decode_program(binary.generation, binary.stage, &binary.code)?;
+    if let Some(found) = instructions.iter().find(|found| !formats::is_raw(found)) {
+        let text = format!(
+            "{} at byte 0x{:x}: {ERROR_BUFFER_FORM}",
+            found.mnemonic(),
+            found.offset
+        );
+        return Err(Error::Dispatch(text));
+    }
+    let mut ir = translate::translate(binary, &instructions)?;
+    let analysis = passes::run(&mut ir, &binary.registers)?;
+    let accesses = model::accesses(&ir, &analysis.discovery.resources, &analysis.live)?;
+    let shader = emit(binary, ir, analysis)?;
+    let size = binary.registers.workgroup_size;
+    let generation = binary.generation;
+    Ok(DispatchModule::new(shader, accesses, size, generation))
+}
+
+fn emit(
+    binary: &ShaderBinary,
+    ir: Program,
+    analysis: passes::Analysis,
+) -> Result<CompiledShader, Error> {
     let spirv = backend::emit(binary, &ir, &analysis)?;
     Ok(CompiledShader {
         ir,

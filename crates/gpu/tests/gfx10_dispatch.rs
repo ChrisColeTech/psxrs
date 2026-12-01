@@ -3,6 +3,8 @@
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
 mod constants;
+#[path = "../../shader/tests/support/dispatch.rs"]
+mod dispatch;
 #[path = "compute/services/mod.rs"]
 mod services;
 
@@ -10,8 +12,8 @@ use constants::PHYSICAL_DEVICE_INDEX;
 use gpu::model;
 use services::platform::{Binding, Compute, Context, Kind};
 use shader::{
-    CompiledShader, DispatchEntry, FetchedWord, Generation, ShaderBinary, ShaderRegisters,
-    ShaderStage, compile,
+    DispatchEntry, DispatchModule, DispatchSize, Generation, ShaderBinary, ShaderRegisters,
+    ShaderStage, compile_dispatch,
 };
 
 /// A group of 4 x 2 x 2 threads. Each thread stores its group's numbers and its own in the
@@ -66,7 +68,7 @@ fn device() -> Compute {
     Compute::create(context).expect("a compute device")
 }
 
-fn places(ends_inside_group: bool) -> CompiledShader {
+fn places(ends_inside_group: bool) -> DispatchModule {
     let mut registers = ShaderRegisters::compute(vec![0; 4]);
     registers.workgroup_size = GROUP;
     registers.dispatch = Some(DispatchEntry {
@@ -75,7 +77,7 @@ fn places(ends_inside_group: bool) -> CompiledShader {
     });
     let words = PLACES.iter().chain(&[S_ENDPGM]);
     let code = words.flat_map(|word| word.to_le_bytes()).collect();
-    let program = compile(&ShaderBinary {
+    let program = compile_dispatch(&ShaderBinary {
         generation: Generation::Gfx10,
         stage: ShaderStage::Compute,
         code,
@@ -84,40 +86,38 @@ fn places(ends_inside_group: bool) -> CompiledShader {
     program.unwrap_or_else(|error| panic!("{error}"))
 }
 
-/// Dispatches `groups`, with the size in threads when the module compares it, and returns the
-/// places, x first.
-fn run(device: &mut Compute, limits: Option<[u32; 3]>, groups: [u32; 3]) -> Vec<u32> {
-    let program = places(limits.is_some());
-    let plan = &program.resources;
-    let [buffer] = plan.buffers.as_slice() else {
-        panic!("{:?}", plan.buffers);
-    };
+/// Dispatches `size` and returns the places, x first.
+fn run(device: &mut Compute, size: DispatchSize) -> Vec<u32> {
+    let program = places(matches!(size, DispatchSize::Threads(_)));
     let count: u32 = PLACE_COUNT.iter().product();
-    let mut memories = vec![vec![POISON as u8; 4 * count as usize]];
-    let mut bindings = vec![Binding {
-        binding: buffer.binding,
-        kind: Kind::Storage,
-        memory: 0,
-        offset: 0,
-        bytes: 4 * u64::from(count),
-    }];
-    assert_eq!(plan.thread_limits.is_some(), limits.is_some());
-    if let (Some(limits), Some(first)) = (limits, plan.thread_limits) {
-        // The word block, as docs/waves/RDNA.md says a dispatch fills it.
-        let mut block = vec![0; plan.words.len() + plan.fetched.len() * FetchedWord::COUNT + 3];
-        block[first as usize..][..3].copy_from_slice(&limits);
-        let bytes: Vec<u8> = block.iter().flat_map(|word| word.to_le_bytes()).collect();
-        bindings.push(Binding {
-            binding: plan.words_binding.expect("a word block"),
-            kind: Kind::Uniform,
-            memory: 1,
+    assert_eq!(dispatch::BUFFER_BYTES, 4 * count);
+    let after = dispatch::run(&program, size, &[0; 4], |inputs| {
+        let [buffer] = inputs.memory.as_slice() else {
+            panic!("{:?}", inputs.memory);
+        };
+        let bytes = buffer.range.bytes;
+        let mut memories = vec![vec![POISON as u8; bytes as usize]];
+        let mut bindings = vec![Binding {
+            binding: buffer.binding,
+            kind: Kind::Storage,
+            memory: 0,
             offset: 0,
-            bytes: bytes.len() as u64,
-        });
-        memories.push(bytes);
-    }
-    let after = device.run(&program.spirv, &bindings, &memories, groups);
-    let after = after.expect("a dispatch");
+            bytes,
+        }];
+        if let Some(binding) = inputs.resources.words_binding {
+            let words: Vec<u8> = inputs.words.iter().flat_map(|w| w.to_le_bytes()).collect();
+            bindings.push(Binding {
+                binding,
+                kind: Kind::Uniform,
+                memory: 1,
+                offset: 0,
+                bytes: words.len() as u64,
+            });
+            memories.push(words);
+        }
+        device.run(inputs.spirv, &bindings, &memories, inputs.groups)
+    });
+    let after = after.expect("a checked dispatch").expect("a dispatch");
     let dwords = after[0].as_chunks::<4>().0.iter();
     dwords.map(|bytes| u32::from_le_bytes(*bytes)).collect()
 }
@@ -167,7 +167,7 @@ fn whole_groups_get_their_group_and_thread_numbers() {
     let mut device = device();
     for groups in [[4, 4, 4], [1, 1, 1], [4, 1, 1], [1, 3, 1], [2, 1, 4]] {
         let size = [0, 1, 2].map(|axis| groups[axis] * GROUP[axis]);
-        let found = run(&mut device, None, groups);
+        let found = run(&mut device, DispatchSize::Groups(groups));
         check("whole groups", size, &found);
     }
 }
@@ -194,8 +194,7 @@ fn a_dispatch_sized_in_threads_runs_exactly_those_threads() {
         [3, 1, 1],
     ];
     for size in sizes {
-        let groups = [0, 1, 2].map(|axis: usize| size[axis].div_ceil(GROUP[axis]));
-        let found = run(&mut device, Some(size), groups);
+        let found = run(&mut device, DispatchSize::Threads(size));
         check("sized in threads", size, &found);
     }
 }

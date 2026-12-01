@@ -5,11 +5,16 @@ mod gfx10_support;
 mod support;
 
 use gfx10_support::pixel::exporting;
-use shader::{Generation, ShaderBinary, ShaderStage, compile};
+use shader::{Generation, ShaderBinary, ShaderStage, compile, compile_dispatch};
 
 /// Execution mode 4461, `SignedZeroInfNanPreserve`, of 32 bits: `OpExecutionMode` (16).
 fn declares(binary: &ShaderBinary) -> bool {
-    let spirv = compile(binary).expect("compiles").spirv;
+    let spirv = if binary.stage == ShaderStage::Compute {
+        let module = compile_dispatch(binary).expect("compiles");
+        support::dispatch::spirv(&module, &binary.registers.user_sgprs)
+    } else {
+        compile(binary).expect("compiles").spirv
+    };
     support::spirv_val(&spirv);
     let mut modes = spirv.windows(4);
     modes.any(|words| words[0] == 4 << 16 | 16 && words[2..] == [4461, 32])

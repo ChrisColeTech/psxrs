@@ -6,7 +6,7 @@ mod support;
 
 use shader::{
     DispatchEntry, Error, Generation, Input, ShaderBinary, ShaderRegisters, ShaderStage, ValueKind,
-    compile,
+    compile, compile_dispatch,
 };
 
 const S_ENDPGM: u32 = 0xbf81_0000;
@@ -32,17 +32,26 @@ fn inputs(register: u32, dispatch: DispatchEntry) -> Result<Vec<Input>, Error> {
     // v_mov_b32 v0, s<register>
     let mut binary = binary(&[&[0x7e00_0200 | register][..], &STORE_V0].concat(), 4);
     binary.registers.dispatch = Some(dispatch);
-    let compiled = compile(&binary)?;
-    if let Some(Err(message)) = support::validate(&compiled.spirv) {
-        panic!("{message}");
-    }
-    let values = compiled.ir.values.into_iter();
+    // Every thread here stores to the same dword, so only one may run.
+    binary.registers.workgroup_size = [1; 3];
+    let module = compile_dispatch(&binary)?;
+    valid(&support::dispatch::spirv(
+        &module,
+        &binary.registers.user_sgprs,
+    ));
+    let values = module.program().values.iter();
     Ok(values
         .filter_map(|value| match value.kind {
             ValueKind::Input(input) => Some(input),
             _ => None,
         })
         .collect())
+}
+
+fn valid(spirv: &[u32]) {
+    if let Some(Err(message)) = support::validate(spirv) {
+        panic!("{message}");
+    }
 }
 
 #[test]
@@ -69,7 +78,7 @@ fn only_the_enabled_thread_numbers_are_loaded() {
     for (resources, loaded) in [(0x88, false), (0x888, true), (0x1088, true)] {
         let mut binary = binary(&words, 4);
         binary.registers.dispatch = Some(entry(resources));
-        assert_eq!(compile(&binary).is_ok(), loaded, "0x{resources:x}");
+        assert_eq!(compile_dispatch(&binary).is_ok(), loaded, "0x{resources:x}");
     }
 }
 
@@ -89,15 +98,13 @@ fn other_bits_of_the_resource_register_are_refused() {
 #[test]
 fn a_group_every_device_takes_compiles_and_a_larger_one_is_refused_with_its_numbers() {
     let size = |size| {
-        let mut binary = binary(&STORE_V0, 4);
+        let mut binary = binary(&[], 4);
         binary.registers.workgroup_size = size;
         compile(&binary).map(|compiled| compiled.spirv)
     };
     for group in [[1, 1, 1], [32, 1, 1], [8, 8, 1], [4, 4, 4], [128, 1, 1]] {
         let spirv = size(group).expect("compiles");
-        if let Some(Err(message)) = support::validate(&spirv) {
-            panic!("{message}");
-        }
+        valid(&spirv);
         // OpExecutionMode <main> LocalSize: six words, opcode 16, mode 17.
         let mode = spirv
             .windows(6)
@@ -123,26 +130,27 @@ fn a_dispatch_that_ends_inside_a_group_has_its_size_in_the_word_block() {
     // v_add_nc_u32 v0, s4, v0: user word 4 is a draw word.
     let mut binary = binary(&[&[0x4a00_0004][..], &STORE_V0].concat(), 5);
     binary.registers.dispatch = Some(entry(0x8a));
-    let whole = compile(&binary).expect("compiles");
-    assert_eq!(whole.resources.thread_limits, None);
+    let words = [0; 5];
+    let whole = compile_dispatch(&binary).expect("compiles");
+    assert_eq!(whole.resources().thread_limits, None);
+    let whole = support::dispatch::spirv(&whole, &words);
     binary.registers.dispatch = Some(DispatchEntry {
         ends_inside_group: true,
         ..entry(0x8a)
     });
-    let partial = compile(&binary).expect("compiles");
-    let words = u32::try_from(partial.resources.words.len()).expect("a few words");
-    assert_eq!(words, 1);
-    assert_eq!(partial.resources.thread_limits, Some(words));
-    if let Some(Err(message)) = support::validate(&partial.spirv) {
-        panic!("{message}");
-    }
+    let partial = compile_dispatch(&binary).expect("compiles");
+    let count = u32::try_from(partial.resources().words.len()).expect("a few words");
+    assert_eq!(count, 1);
+    assert_eq!(partial.resources().thread_limits, Some(count));
+    let partial = support::dispatch::spirv(&partial, &words);
+    valid(&partial);
     // OpDecorate <id> BuiltIn GlobalInvocationId: four words, opcode 71, 11 and 28.
     let has_number = |spirv: &[u32]| {
         let mut decorations = spirv.windows(4);
         decorations.any(|words| words[0] == 4 << 16 | 71 && words[2..] == [11, 28])
     };
-    assert!(has_number(&partial.spirv));
-    assert!(!has_number(&whole.spirv));
+    assert!(has_number(&partial));
+    assert!(!has_number(&whole));
 }
 
 #[test]
@@ -153,13 +161,13 @@ fn the_first_lane_of_a_value_that_differs_between_lanes_is_refused() {
     let read = [0x7e08_0500, 0x7e00_0204];
     let masked = [0x7da8_00ff, 0x20, 0x7e00_0200, 0xbefe_04c1];
     for start in [&[][..], &masked] {
-        let error = compile(&binary(&[start, &read, &STORE_V0].concat(), 4));
+        let error = compile_dispatch(&binary(&[start, &read, &STORE_V0].concat(), 4));
         let error = error.expect_err("differs").to_string();
         assert!(error.contains("may differ between lanes"), "{error}");
     }
     // In all of them it's the same: v_mov_b32 v0, s0.
     let same = [&[0x7e00_0200][..], &read, &STORE_V0].concat();
-    assert!(compile(&binary(&same, 4)).is_ok());
+    assert!(compile_dispatch(&binary(&same, 4)).is_ok());
 }
 
 /// A wave loads a word once. Each thread here loads it itself, and another thread's store can
@@ -192,7 +200,7 @@ fn the_first_lane_of_a_loaded_value_is_refused() {
     ];
     // v_mov_b32 v1, s4; v_readfirstlane_b32 s5, v1; v_mov_b32 v0, s5.
     let read = [0x7e02_0204, 0x7e0a_0501, 0x7e00_0205];
-    let taken = |load: &[u32]| compile(&binary(&[load, &read, &STORE_V0].concat(), 8));
+    let taken = |load: &[u32]| compile_dispatch(&binary(&[load, &read, &STORE_V0].concat(), 8));
     let accepted = cases.iter().filter(|case| match taken(case.1) {
         Ok(_) => true,
         Err(error) => !error.to_string().contains("may differ between lanes"),
@@ -208,14 +216,14 @@ fn the_first_lane_of_a_table_word_is_that_word() {
     // s_load_dword s4, s[4:5], 0; then as above.
     let load = [0xf400_0102, 0xfa00_0000];
     let read = [0x7e02_0204, 0x7e0a_0501, 0x7e00_0205];
-    let compiled = compile(&binary(&[&load[..], &read, &STORE_V0].concat(), 8));
-    let compiled = compiled.expect("compiles");
-    let kinds = || compiled.ir.values.iter().map(|value| &value.kind);
+    let module = compile_dispatch(&binary(&[&load[..], &read, &STORE_V0].concat(), 8));
+    let module = module.expect("compiles");
+    let kinds = || module.program().values.iter().map(|value| &value.kind);
     assert!(kinds().any(|kind| matches!(kind, ValueKind::TableWord(_))));
     assert!(!kinds().any(|kind| matches!(kind, ValueKind::BufferWord { .. })));
     // The only buffer is the one it stores to.
-    assert_eq!(compiled.resources.buffers.len(), 1);
-    let words = &compiled.resources.words;
+    assert_eq!(module.resources().buffers.len(), 1);
+    let words = &module.resources().words;
     assert!(words.iter().any(|word| !word.location.hops.is_empty()));
 }
 
@@ -227,7 +235,7 @@ fn the_first_lane_can_be_one_that_skipped_the_block() {
     // s_mov_b64 exec, -1; v_readfirstlane_b32 s4, v0; v_mov_b32 v0, s4.
     let block = [0x7e00_0200, 0xbefe_04c1, 0x7e08_0500, 0x7e00_0204];
     let start = [0x7da8_00ff, 0x20, 0xbf88_0004];
-    let error = compile(&binary(&[&start[..], &block, &STORE_V0].concat(), 4));
+    let error = compile_dispatch(&binary(&[&start[..], &block, &STORE_V0].concat(), 4));
     let error = error.expect_err("a lane that was off").to_string();
     assert!(error.contains("may differ between lanes"), "{error}");
     // Here only the lanes that ran the block are on. s4 is the group's number before it:
@@ -235,7 +243,7 @@ fn the_first_lane_can_be_one_that_skipped_the_block() {
     let block = [0xbe84_0300, 0x7e02_0204, 0x7e0a_0501, 0x7e00_0205];
     let mut accepted = binary(&[&start[..], &block, &STORE_V0].concat(), 4);
     accepted.registers.dispatch = Some(entry(0x88));
-    if let Err(error) = compile(&accepted) {
+    if let Err(error) = compile_dispatch(&accepted) {
         panic!("{error}");
     }
 }
