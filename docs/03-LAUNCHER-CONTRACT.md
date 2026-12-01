@@ -33,7 +33,7 @@ Program: psxrs-build; working directory: its folder; stdout and stderr merged; n
 | Card (Add game) | `info <source> --icon <png>` (20 s limit) | `title id: <id>`, `title: <title>` (also `console:`, `version:`, `content id:`); the source's `icon0.png` written to `<png>`, then `icon: <png>`. Exit 1 with `psxrs-build: <reason>` when the source cannot be read or carries no icon |
 | Build | `build <source> --outdir <buildDir> -o <outputName> --jobs <n> --machine` | `@progress\t<stage>\t<done>\t<total>` on stderr, stages `load`, `translate`, `generate`, `compile` (units done of all, cache hits counted), `link`; the summary lines (`backend: lift`, `output:`, `functions:`, ... `output sha256:`); one final `@result\tok\t<buildDir>\<outputName>.exe` or `@result\terror\t<reason>` (with `--machine` only). The exit code decides |
 | Relink host | `relink --outdir <buildDir> -o <outputName> --machine` | section 8: `@progress\tlink\t<done>\t<total>`, then what was linked, and the same closing `@result` line as a build. The exit code decides |
-| Whether it has Relink host | `contract` (10 s limit) | a line starting `relink ` (a psxrs-build from before the verb has none) |
+| Whether it has Relink host | `contract` (3 s limit, after `doctor`) | a line starting `relink ` (a psxrs-build from before the verb has none) |
 | Status (Settings) | `doctor` (10 s limit) | one `ok   <check>` / `FAIL <check>` line per check: the lift compiler (llvm-mingw clang and its version), free memory for compilers; exit 1 when one fails |
 
 `build` also takes `--backend lift|native` (lift by default; `-o` only with lift) and `--priority below|normal`

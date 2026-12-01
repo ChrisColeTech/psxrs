@@ -37,6 +37,16 @@ with the translator and the runner from before W-LIFT6, Neptunia `-28`, `-34` an
 objects each, 9 to 13 s in a debug build); that run did not link them. W-LIFT7 changes `Cpu`, so every build from
 before its merge will need a full build too.
 
+## 3. The launcher (`b70ef92` on `PSXRELINK`)
+
+Relink host in the card menu, and `--select-title "<title>" --relink`, run the chosen psxrs-build's `relink` for a
+psxrs game. It can run when that psxrs-build's `contract` lists the verb; whether the objects can be used, psxrs-build
+says when it runs. The real launcher, headless on scratch data: with this psxrs-build it printed and logged the
+refusal of a made-up build, with item 1's it said that there is no relink, and neither changed the build. A relink
+that succeeds was run only with the fake engine, and the window was not looked at.
+
+## Notes
+
 **For the merges:**
 - W-LIFT7 adds an argument to `function_table`: update `lift/relink/kept.rs` and `lift/tests/relink_package.rs`. It
   also edits `CORE_SYMBOLS` in `split_link.rs`, next to a change here. `MESSAGES` in
