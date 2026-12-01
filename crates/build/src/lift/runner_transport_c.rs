@@ -14,15 +14,20 @@ static void run_key_destructors(Cpu*c,uint64_t out){char command[256],response[8
   snprintf(command,sizeof(command),"CALL %u 0 %llx 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 %llx",LX_KEY_NEXT,(unsigned long long)out,(unsigned long long)c->fs_base);
   if(transact(current_thread_id(),command,response)||sscanf(response,"RETURN %c %llx",&kind,&more)!=2){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
   if(!more)return;uint64_t destructor=lx_load(c,out,8);c->gpr[7]=lx_load(c,out+8,8);run_at(c,destructor);}}
-static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=calloc(1,sizeof(Cpu));if(!c)return 1;ThreadContext context={t->id,c};if(!TlsSetValue(context_slot,&context)){free(c);return 1;}
- uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;if(!commit_guest(base,t->stack,PAGE_READWRITE)||setup_tls(c,t->id)){free(c);return 1;}
+/* The compiler uses aligned 32-byte moves on `Cpu.ymm`, and calloc promises only 16 bytes. A block
+   that is not aligned ends the run here, by name, not at some later move. */
+static Cpu*cpu_create(uint64_t thread){Cpu*c=_aligned_malloc(sizeof(Cpu),_Alignof(Cpu));
+ if((uintptr_t)c%_Alignof(Cpu)){fprintf(stderr,"lift thread misaligned thread=%llu cpu=%p alignment=%u\n",(unsigned long long)thread,(void*)c,(unsigned)_Alignof(Cpu));fflush(stderr);ExitProcess(9);}
+ if(c)memset(c,0,sizeof(Cpu));return c;}
+static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);if(!c)return 1;ThreadContext context={t->id,c};if(!TlsSetValue(context_slot,&context)){_aligned_free(c);return 1;}
+ uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;if(!commit_guest(base,t->stack,PAGE_READWRITE)||setup_tls(c,t->id)){_aligned_free(c);return 1;}
  c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_SIZE;c->stack_base=base;c->stack_size=t->stack;c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->gpr[6]=t->more[0];c->gpr[2]=t->more[1];c->gpr[1]=t->more[2];c->mxcsr=0x1f80;t->cpu=c;run_at(c,t->entry);t->result=c->gpr[0];
  /* A thread that halted by itself (not because the run is ending) says where and why. */
  if(c->halted&&!InterlockedCompareExchange(&lifecycle_fault,0,0))report_thread("halted",t->id,c);
  /* The thread finishes: the registered thread-destructor hook runs on it, without arguments. */
  uint64_t hook=(uint64_t)thread_exit_hook;if(hook&&!c->halted){c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}
  /* Then its thread-specific destructors; the pair lands in the lowest bytes of its stack. */
- run_key_destructors(c,base);EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;LeaveCriticalSection(&thread_lock);free(c);return 0;}
+ run_key_destructors(c,base);EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;LeaveCriticalSection(&thread_lock);_aligned_free(c);return 0;}
 /* `more` is the second to fourth argument of a called guest function, or null. */
 static int spawn_guest(uint64_t entry,uint64_t arg,const uint64_t*more,uint64_t stack,int detached,uint64_t*out){if(!entry||stack<0x4000)return 1;
  EnterCriticalSection(&thread_lock);uint64_t id=(uint64_t)InterlockedIncrement64(&next_thread);if(id>=LX_THREADS){LeaveCriticalSection(&thread_lock);return 1;}
