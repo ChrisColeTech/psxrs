@@ -12,6 +12,7 @@ mod native_relink;
 mod pad_route;
 mod play;
 mod relink;
+mod run_args;
 mod show;
 
 use crate::constants::{out, words};
@@ -32,23 +33,25 @@ pub fn run(arguments: &[String]) -> i32 {
             }
             native_relink::run(&arguments[1], &arguments[2])
         }
-        "lift-run" => {
-            if arguments.len() != 2 {
+        "lift-run" | "play" => {
+            let Some(run) = run_args::parse(&arguments[1..]) else {
                 eprint!("{}", words::USAGE);
                 return out::EXIT_BAD_ARGUMENTS;
+            };
+            match verb.as_str() {
+                "play" => play::run(&run),
+                _ => lift_run::run(&run),
             }
-            lift_run::run(&arguments[1])
         }
         "info" => info::run(&arguments[1..]),
         "doctor" if arguments.len() == 1 => doctor::run(),
         "contract" if arguments.len() == 1 => doctor::contract(),
-        "list" | "show" | "census" | "bringup" | "play" => {
+        "list" | "show" | "census" | "bringup" => {
             if arguments.len() != 2 {
                 eprint!("{}", words::USAGE);
                 return out::EXIT_BAD_ARGUMENTS;
             }
             match verb.as_str() {
-                "play" => play::run(&arguments[1]),
                 "list" => list::run(&arguments[1]),
                 "show" => show::run(&arguments[1]),
                 "census" => census::run(&arguments[1]),

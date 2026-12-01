@@ -153,7 +153,7 @@ mod video_out_vblank;
 pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, Protections, ReturnValue, Value,
 };
-pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB, usage::AudioUse};
+pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB, silent::silent_audio, usage::AudioUse};
 pub use av_player::{
     AudioBlock, MediaDecoder, MediaHost, MediaStream, MovieClock, OpenError, StreamKind,
     VideoFrame, host_decoders, register_av_player, register_av_player_with,
@@ -187,7 +187,7 @@ pub use startup_app_param::register_app_parameters;
 pub use startup_audio_out::register_audio_out;
 pub use startup_files::register_files;
 pub use startup_flexible::register_flexible_memory;
-pub use startup_hle::{KernelServices, register_kernel, register_startup};
+pub use startup_hle::{KernelServices, register_kernel, register_kernel_with, register_startup};
 pub use startup_modules::{ModuleRecord, register_modules};
 pub use startup_np_trophy::register_np_trophy;
 pub use startup_playgo::register_playgo;
