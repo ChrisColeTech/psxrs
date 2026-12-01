@@ -146,5 +146,5 @@ do not become waves on their own. Waves go to owner issues first, then seen ones
 - `AGENTS.md` points here, and every brief's "Read first" names this document.
 - The lead returns a brief, report or merge that breaks §§3–5, and records the return in the ledger row.
 - Repeated slips of one rule end that agent's reuse.
-- The lead's own breaches are logged in the ledger when the owner points them out, and the rule that was
-  missed is added here.
+- The lead's own breaches are logged in the lead's memory when the owner points them out, never in the
+  ledger or a plan (owner, 2026-12-01: keep them clean), and the rule that was missed is added here.
