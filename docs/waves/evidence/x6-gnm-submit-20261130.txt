@@ -1,0 +1,39 @@
+W-X6 session 2: GnmDriver submit path and PM4 executor core
+date: 2026-11-30
+host: Core Ultra 9 285K, NVIDIA GeForce RTX 5090 (physical device 1), Windows 10
+branch: wave-x6 (run made at a11d56f's tree, before main's W-BRINGUP5 merge)
+
+Synthetic proof (default tests, no title):
+  os  gnm_init_queries 2, gnm_writer_queries 3, gnm_submit_queries 3, gnm_flip_request unit 3,
+      direct_memory_release 2
+  gpu executor_packets 3, guest_programs 3, spirv_relink 2, pipeline_state 3
+  cargo test --workspace: 184 suites, 560 passed, 0 failed (before the merge of main)
+
+Real run:
+  command: psxrs-build lift-run target\bringup-lift-neptunia
+           (PSXRS_X5_CONTINUE=1, PSXRS_X5_IMPORT_TRACE=1, Below Normal, 16 cores)
+  title:   Neptunia x SENRAN KAGURA: Ninja Wars (CUSA29604), lift backend
+  imports: 26,349 (25,957 at the start of the session)
+  libSceGnmDriver calls reached, in order, all answered:
+    sceGnmAddEqEvent(queue 1, 0x40, 0)                        -> 0
+    sceGnmDrawInitDefaultHardwareState350(0x220be6148, 0xfffff) -> 0x100
+    sceGnmDrawInitToDefaultContextState400(0x220be6548, 0x100)  -> 0x100
+    sceGnmSetVsShader(0x220be6b8c, 0x1d, 0x22c3e0008, 0)        -> 0
+    sceGnmSetPsShader350(0x220be6c10, 0x28, 0x22c3e5208)        -> 0
+  stop: the guest faulted before any sceGnmSubmit* call.
+    lift host exception code=c0000005 access=0 (read) guest address 0xc thread=1
+    rip=0x1408616e0 source=0x1408a3d50 kind=3
+    psxrs-build: lift peer exited before DONE with exit code: 0xc0000005
+  reading of the stop (lifted C, chunk_00151.c):
+    0x1408a3d50 is the import thunk of sceGnmSetPsShader350 (its return address 0x1408601b5).
+    0x1408616e0 is title code: it writes a marker NOP (0x6875000d) and a shader-register set
+    into the command buffer and copies N words from the pointer in its fourth argument,
+    highest word first; with N = 4 the first read is at pointer + 0xc. The pointer was null.
+  verdict: NOT reached. No command buffer was submitted, so the executor ran no real packet.
+           Which title call passed the null pointer, and why it is null, is not known.
+  note: the run took about 50 minutes; two other waves' title builds held the machine at
+        100 % and the run is Below Normal.
+
+The three Senran titles (rerun after W-X8's libSceNgs2 landed), all stop at
+  libSceNgs2 sceNgs2VoiceControl: parameter 0x6 on a Mastering voice
+  Burst Re:Newal 667 imports, Peach Beach Splash 679, Estival Versus 3,451.

@@ -28,6 +28,14 @@ impl GraphicsHost for Unreached {
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
         Err(unreached())
     }
+
+    fn execute(&self, _: &[u32], _: &dyn GuestAccess) -> Result<(), RegistryError> {
+        Err(unreached())
+    }
+
+    fn frame_done(&self) -> Result<(), RegistryError> {
+        Err(unreached())
+    }
 }
 
 impl GuestAccess for Unreached {
@@ -45,6 +53,7 @@ pub(super) fn register(
     registry: &mut os::Registry,
     kernel: &os::KernelServices,
 ) -> Result<(), RegistryError> {
-    os::register_video_out(registry, kernel, Arc::new(Unreached), Arc::new(Unreached))?;
-    os::register_gnm_driver(registry, kernel)
+    let video = os::register_video_out(registry, kernel, Arc::new(Unreached), Arc::new(Unreached))?;
+    let driver = os::register_gnm_driver(registry, kernel)?;
+    os::register_gnm_submit(registry, &driver, &video, None)
 }

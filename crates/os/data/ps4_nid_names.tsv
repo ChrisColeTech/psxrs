@@ -20,6 +20,15 @@ libSceUserService	yH17Q6NWtVg	sceUserServiceGetEvent
 libSceCommonDialog	uoUpLGNkygk	sceCommonDialogInitialize
 libSceNetCtl	obuxdTiwkF8	sceNetCtlGetInfo
 libSceNet	9vA2aW+CHuA	sceNetInetNtop
+libSceNet	dgJBaeJnGpo	sceNetPoolCreate
+libSceNet	K7RlrTkI-mw	sceNetPoolDestroy
+libSceNet	rMyh97BU5pY	sceNetGetMemoryPoolStats
+libSceNet	iWQWrwiSt8A	sceNetHtons
+libSceNetCtl	uBPlr0lbuiI	sceNetCtlGetState
+libSceNetCtl	0cBgduPRR+M	sceNetCtlGetResult
+libSceNetCtl	UJ+Z7Q+4ck0	sceNetCtlRegisterCallback
+libSceNetCtl	Rqm2OnZMCz0	sceNetCtlUnregisterCallback
+libSceNetCtl	iQw3iQPhvUQ	sceNetCtlCheckCallback
 libSceSaveData	ZkZhskCPXFw	sceSaveDataInitialize
 libSceVideoOut	CBiu4mCE1DA	sceVideoOutSetFlipRate
 libSceVideoOut	N5KDtkIjjJ4	sceVideoOutUnregisterBuffers
