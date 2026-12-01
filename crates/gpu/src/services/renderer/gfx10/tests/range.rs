@@ -1,12 +1,16 @@
 //! Which depth ranges outside 0 to 1 a draw may test, with no device
 //! (`tests/gfx10_depth_range.rs` draws them).
 
+use shader::{BufferShape, FetchedBuffer, IndexSource, Input};
+
+use super::super::depth_log::line;
 use super::super::htile::Use;
 use super::scene::words::*;
 use super::scene::{
     EXPORTING_AT, SIZE, and, build, build_over, colored, rectangle, refused as alone,
 };
 use crate::model::gfx10::surfaces::Rendered;
+use crate::services::renderer::request::Bound;
 
 const DEPTH: u64 = 0x1_8201_0000;
 const STENCIL: u64 = 0x1_8301_0000;
@@ -60,6 +64,38 @@ fn the_titles_range_reaches_the_device_as_it_is_with_clipping_on() {
     let made = build(&untested).expect("a request").expect("pixels");
     let view = made.request.viewport;
     assert_eq!((view.min_depth, view.max_depth), (0.0, 1.0));
+}
+
+/// The log's line has the z of all the draw's vertices, or says that it isn't known. Only a
+/// load of three or four floats can be a position.
+#[test]
+fn the_draw_log_has_a_line_for_the_draws_z() {
+    let cleared = build(&clear(0.5)).expect("a clear").expect("pixels");
+    let mut rendered = Rendered::default();
+    rendered.add(cleared.targets[0]);
+    let made = build_over(&tested(), &rendered, (true, true)).expect("a request");
+    let mut made = made.expect("pixels");
+    let unknown = "vertex z of the draw above: z isn't known: no load has three or four floats";
+    assert_eq!(line(&made.request, &made.fetched), unknown);
+    let load = |format: u32| {
+        let descriptor = [0x1000, 12 << 16, 100, 0x3ac | format << 12];
+        let input = Input::VertexId;
+        FetchedBuffer {
+            shape: BufferShape::of(descriptor).expect("a buffer"),
+            descriptor,
+            offset: 0,
+            scalar_offset: 0,
+            index: Some(IndexSource { input, base: 0 }),
+        }
+    };
+    let positions = [9f32, 9.0, 0.5, 9.0, 9.0, -0.25, 9.0, 9.0, 1.0];
+    let bytes = positions.into_iter().flat_map(f32::to_le_bytes).collect();
+    made.request.vertex.bound.push((7, Bound::Storage(bytes)));
+    // 8_8_8_8 and 32_32 can't hold a position.
+    made.fetched = vec![(5, load(56)), (6, load(64)), (7, load(74))];
+    let found = line(&made.request, &made.fetched);
+    let wanted = "above: binding 7: 3 vertices, z from -0.25 to 1.0, 0 NaN, 0 not bound";
+    assert!(found.ends_with(wanted), "{found}");
 }
 
 #[test]
