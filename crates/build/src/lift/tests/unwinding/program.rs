@@ -183,8 +183,8 @@ impl Program {
         for function in &functions {
             module.add(function, &mut self.points, &mut counts);
         }
-        // set_and_leap, set_and_tail, set_and_fly, guest_low and guest_case
-        assert_eq!((counts.setjmp_calls, counts.setjmp_unlisted), (5, 0));
+        // set_and_leap, set_and_tail, set_and_fly, restores_controls, guest_low and guest_case
+        assert_eq!((counts.setjmp_calls, counts.setjmp_unlisted), (6, 0));
         functions
     }
 }

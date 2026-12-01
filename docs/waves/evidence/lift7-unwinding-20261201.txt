@@ -52,8 +52,12 @@ Commands
    linked by ld.lld; only the ELF type is changed, for the loader. A small unwinder compiled for the
    guest takes the place of a title's: no libunwind source was found on this machine. It ends as
    libunwind does: rdi and rip are written below the new rsp, every register is loaded, then
-   `pop rdi; ret`. That sequence is from knowledge of libunwind; no title's was disassembled for
-   it, and no title's throw path was run. Built without jump tables: the loader does not prove one
+   `pop rdi; ret`. Neptunia's libc.prx was then disassembled (the call search's SHOW option, read
+   only, P: present before and after). Its restore at 278b8 has the same steps in the same order,
+   with an fxrstor before `mov rsp` when two words of its context ask for it. Its longjmp forms,
+   a7790 and b0070, keep MXCSR's flags and restore its controls; what the test's does was changed to
+   match. No title code is in the repository, and no title's throw path was run. Built without jump
+   tables: the loader does not prove one
    that clang makes for the unwinder, and a run stopped there by name (class 6).
    The real runner and dispatchers, 4 ways: one image and two DLLs, each with whole functions and
    with one started at every eighth instruction, switch case and direct jump target.
@@ -63,8 +67,9 @@ Commands
    recursion; a pad just after a call that is not its own, in an older frame; longjmp over 0, 1 and
    40 frames and back into code that calls again; after a tail jump; ending in a jump and not a ret;
    `push; ret` as a jump; calls through a pointer; a call and its returns on another stack; setjmp
-   with a lower rsp. All the same, alone and on 8 guest threads at once. The host's MXCSR is the
-   same after every case.
+   with a lower rsp; and MXCSR and the x87 control word, changed in a skipped frame, after a longjmp
+   (both restored, the MXCSR flags kept) and after a throw (neither). All the same, alone and on 8
+   guest threads at once. The host's MXCSR is the same after every case.
    Stops, each with its report (thread, class, rip, rsp, the call the guest left and the one that
    decided, with the slot and return address of both): a longjmp past the host code that made the
    call (class 8); to another stack, and an exception on another stack (9); to a place that is not
@@ -76,7 +81,12 @@ Commands
      longjmp after a tail jump, 10 to 100,000        928 /   816 (fixed)
      longjmp that ends in a jump, 10 to 100,000      832 /   720 (fixed)
      setjmp with a lower rsp: the known limit        +352 / +288 a round
-   The test now uses fewer rounds (up to 500, and 20,000), as that run took 200 s.
+   The test now uses fewer rounds (up to 500, and 20,000), as that run took 200 s; it takes 20 s.
+   After the control words were added: exceptions 3,232 / 2,224, longjmp 1,376 / 1,152, after a tail
+   jump 912 / 784, ending in a jump 832 / 688, all fixed; with a lower rsp +352 / +320 a round.
+   With the pads decoded, the call search on Neptunia's eboot finds 6,255 functions with tables
+   (12,549 in W-LIFT5, less the 6,294 removed), 4,570 _Unwind_Resume sites (10 before) and 370
+   __cxa_rethrow sites (1 before). __cxa_throw is still 113 sites, 8 of them reached from the entry.
    Copies broken on purpose, each failing the first check:
      the old check after a call    stops in the first throw (the trap after the call to the thrower)
      only rip compared             nothing stops, but `1 1`, `1 9` and `4 0` end with other values
@@ -151,4 +161,20 @@ Commands
      Tetris                  239 (8)                              2,598,229   2,634,046   +1.4%
      Neptunia                159 (65)                             3,654,983   2,414,162  -33.9%
    Neptunia's functions with a table had a label on every instruction, which nothing used and which
-   limits the compiler. That is the likely reason for its size. Compile times: section 8.
+   limits the compiler. That is the likely reason for its size and its compile time.
+   Objects: Tetris 2,844,263 -> 2,764,180 bytes, Neptunia 4,551,529 -> 2,565,357.
+   "Old" here is 6705e72, which has item 1 and not the rest; the calls in section 2 used 6adfded.
+
+8. Compile times of the same two pieces, old and new in turn, 3 rounds, at Below Normal. Nothing
+   else of this wave's ran. THE LOAD WAS NOT STEADY: 39% to 77% before or after each compile, from
+   the other agents. The times are steady within each version, but do not rely on the percentages
+   to better than that. A fourfold difference is not noise; Tetris's is less sure.
+     Tetris    old 36.2 36.1 35.5 s   new 27.8 28.7 27.4 s   medians 36.1 and 27.8 (-22.9%)
+     Neptunia  old 128.5 126.5 122.3  new 28.1 31.9 26.3     medians 126.5 and 28.1 (-77.8%)
+   One chunk of each; other chunks, the tables, links and whole builds were not timed.
+
+9. Gates (fmt, clippy, the workspace's tests, and the opt-in translator and cli `lift::` tests)
+     6705e72, item 1            968 workspace, 104 translator, cli passed
+     before ed8b895             977, 103, 37: passed, after two runs that failed on test programs
+                                without the new functions (memory_order; then 4 in cli)
+     eda8227, with main         1,070, 103, 58: passed (58 with the relink tests)

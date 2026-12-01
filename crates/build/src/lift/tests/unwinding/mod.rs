@@ -17,7 +17,7 @@ use crate::constants::compile::DISPATCH_TABLE;
 use crate::lift::{runner, toolchain};
 
 const CASES: &str = "0 0 0 1 1 0 1 1 1 9 2 0 2 6 3 0 3 6 4 0 5 0 6 0 7 0 8 200 9 0 9 1 9 40 \
-                     10 200 11 200 12 0 13 0 14 0 15 20 16 200 17 1 17 4";
+                     10 200 11 200 12 0 13 0 14 0 15 20 16 200 17 1 17 4 18 0 18 1";
 /// Each loop, and the most rounds it runs: these use the same host stack for any number.
 const LOOPS: [(u32, u32); 4] = [(8, 500), (10, 20_000), (11, 20_000), (16, 20_000)];
 /// Cases that must stop, in one process; the class, and what the report says.

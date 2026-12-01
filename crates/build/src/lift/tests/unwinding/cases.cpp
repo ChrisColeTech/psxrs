@@ -5,7 +5,7 @@ typedef unsigned long u64;
 #define NOINLINE __attribute__((noinline))
 #define LANE ((u64)__builtin_frame_address(0) >> 26 & 15)
 extern "C" {
-typedef struct { u64 words[8]; } Jump;
+typedef struct { u64 words[9]; } Jump; // the last word: the x87 control word, then MXCSR
 int guest_setjmp(Jump *) __attribute__((returns_twice));
 __attribute__((noreturn)) void guest_longjmp(Jump *, int);
 __attribute__((noreturn)) void guest_fly(Jump *, int);     // a longjmp that ends in `jmp *%rcx`
@@ -117,6 +117,44 @@ static NOINLINE u64 set_and_fly(u64 rounds) { // the last transfer is a jump
   if (round <= rounds) guest_fly(&jump, (int)round);
   return round;
 }
+static unsigned controls() { // the x87 control word, then MXCSR
+  unsigned short word; unsigned mxcsr;
+  __asm__ volatile("fnstcw %0\nstmxcsr %1" : "=m"(word), "=m"(mxcsr));
+  return (unsigned)word << 16 | (mxcsr & 0xffff);
+}
+static void usual_controls() {
+  unsigned short word = 0x37f; unsigned mxcsr = 0x1f80;
+  __asm__ volatile("fldcw %0\nldmxcsr %1" : : "m"(word), "m"(mxcsr));
+}
+static NOINLINE void third() { // rounds as MXCSR says, and sets its inexact flag
+  volatile float one = 1, three = 3, result = one / three;
+  unsigned bits;
+  __builtin_memcpy(&bits, (const void *)&result, 4);
+  note(bits);
+}
+// A skipped frame changes both control words, and sets a flag. longjmp gives the controls back and
+// keeps the flag. An exception keeps what the thrower left: the unwinder here restores neither.
+static NOINLINE void change_and_leave(Jump *jump, bool thrown) {
+  unsigned short word = 0x77f; unsigned mxcsr = 0x3f80; // x87 and MXCSR: round down
+  __asm__ volatile("fldcw %0\nldmxcsr %1" : : "m"(word), "m"(mxcsr));
+  third();
+  note(controls());
+  if (thrown) throw 4;
+  leap(jump, 2, 1);
+}
+static NOINLINE void restores_controls(bool thrown) {
+  Jump jump;
+  usual_controls(); // the runner starts a guest with an x87 control word of 0
+  third();
+  if (thrown) {
+    try { change_and_leave(&jump, true); } catch (int value) { note(value); }
+  } else if (guest_setjmp(&jump) == 0) {
+    change_and_leave(&jump, false);
+  }
+  note(controls());
+  third();
+  usual_controls();
+}
 static NOINLINE u64 plain(u64 n) { return n < 2 ? n : plain(n - 1) + plain(n - 2); }
 static NOINLINE u64 catches(u64 n) { across(n, 0); return n; }
 static u64 (*volatile pointer)(u64) = plain;
@@ -146,6 +184,7 @@ extern "C" u64 guest_case(u64 number, u64 n) {
     case 15: result = guest_low(n); break;
     case 16: result = set_and_fly(n); break;
     case 17: result = older_frame(n); break;
+    case 18: restores_controls(n != 0); break;
     case 32: fall(2, 0); break; // nothing catches it: the guest's terminate
     case 33: return guest_setjmp(&stale); // the caller is the host
     case 34: guest_longjmp(&stale, 1);
@@ -159,15 +198,18 @@ extern "C" u64 guest_case(u64 number, u64 n) {
 
 #define FUNCTION(name, code) __asm__(".text\n.globl " #name "\n.type " #name ",@function\n" #name \
   ":\n" code "\n.size " #name ",.-" #name "\n")
-// The return address, rbx, rsp, rbp and r12 to r15. longjmp ends in a `ret`, after it writes the
-// return address back at the new stack pointer.
+// The return address, rbx, rsp, rbp, r12 to r15, and the two control words. As in the titles'
+// libc, longjmp restores MXCSR's controls but keeps its present flags. It ends in a `ret`, after
+// it writes the return address back at the new stack pointer.
 FUNCTION(guest_setjmp, "mov (%rsp),%rdx\nmov %rdx,(%rdi)\nmov %rbx,8(%rdi)\nmov %rsp,16(%rdi)\n"
   "mov %rbp,24(%rdi)\nmov %r12,32(%rdi)\nmov %r13,40(%rdi)\nmov %r14,48(%rdi)\n"
-  "mov %r15,56(%rdi)\nxor %eax,%eax\nret");
-FUNCTION(guest_longjmp, "mov %rdi,%rdx\nmov %esi,%eax\ntest %eax,%eax\njne 1f\ninc %eax\n"
-  "1: mov (%rdx),%rcx\nmov 8(%rdx),%rbx\nmov 16(%rdx),%rsp\nmov 24(%rdx),%rbp\n"
+  "mov %r15,56(%rdi)\nfnstcw 64(%rdi)\nstmxcsr 68(%rdi)\nxor %eax,%eax\nret");
+FUNCTION(guest_longjmp, "mov %rdi,%rdx\nstmxcsr -4(%rsp)\nmov 68(%rdx),%eax\n"
+  "and $0xffffffc0,%eax\nmov -4(%rsp),%edi\nand $0x3f,%edi\nxor %eax,%edi\nmov %edi,-4(%rsp)\n"
+  "ldmxcsr -4(%rsp)\nmov %esi,%eax\n"
+  "mov (%rdx),%rcx\nmov 8(%rdx),%rbx\nmov 16(%rdx),%rsp\nmov 24(%rdx),%rbp\n"
   "mov 32(%rdx),%r12\nmov 40(%rdx),%r13\nmov 48(%rdx),%r14\nmov 56(%rdx),%r15\n"
-  "mov %rcx,(%rsp)\nret");
+  "fldcw 64(%rdx)\ntest %eax,%eax\njne 1f\ninc %eax\n1: mov %rcx,(%rsp)\nret");
 FUNCTION(guest_fly, "mov %esi,%eax\nmov (%rdi),%rcx\nmov 8(%rdi),%rbx\nmov 16(%rdi),%rsp\n"
   "mov 24(%rdi),%rbp\nmov 32(%rdi),%r12\nmov 40(%rdi),%r13\nmov 48(%rdi),%r14\n"
   "mov 56(%rdi),%r15\nadd $8,%rsp\njmp *%rcx");
@@ -175,9 +217,9 @@ FUNCTION(guest_leave, "jmp guest_longjmp");
 FUNCTION(guest_on_stack, "push %rbp\nmov %rsp,%rbp\nmov %rsi,%rsp\nmov %rdi,%rax\n"
   "mov %rdx,%rdi\ncall *%rax\nmov %rbp,%rsp\npop %rbp\nret");
 FUNCTION(guest_push_ret, "mov %rdi,%rax\nmov %rsi,%rdi\npush %rax\nret");
-FUNCTION(guest_low, "push %rbx\nsub $96,%rsp\nmov %rdi,80(%rsp)\nmovq $0,72(%rsp)\n"
-  "mov %rsp,%rdi\nsub $16,%rsp\ncall guest_setjmp\nadd $16,%rsp\nincq 72(%rsp)\n"
-  "mov 72(%rsp),%rax\ncmp 80(%rsp),%rax\nja 1f\nmov %rsp,%rdi\nmov $1,%esi\n"
+FUNCTION(guest_low, "push %rbx\nsub $96,%rsp\nmov %rdi,88(%rsp)\nmovq $0,80(%rsp)\n"
+  "mov %rsp,%rdi\nsub $16,%rsp\ncall guest_setjmp\nadd $16,%rsp\nincq 80(%rsp)\n"
+  "mov 80(%rsp),%rax\ncmp 88(%rsp),%rax\nja 1f\nmov %rsp,%rdi\nmov $1,%esi\n"
   "call guest_longjmp\nud2\n1: add $96,%rsp\npop %rbx\nret");
 FUNCTION(guest_skip, "addq $2,(%rsp)\nmov $9,%eax\nret");
 FUNCTION(guest_switch, "mov %rdi,%rsp\nmov $9,%edi\nsub $8,%rsp\npush %rsi\nret");
