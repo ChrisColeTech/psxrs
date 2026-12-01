@@ -26,12 +26,8 @@ pub fn register_kernel(
     let audio = crate::services::platform::audio_host();
     crate::startup_audio_out::register_audio_out(registry, audio)?;
     crate::startup_memory::register(registry, direct_memory_size)?;
-    crate::startup_net::register(registry)?;
-    crate::startup_net_pool::register(registry)?;
-    crate::startup_netctl::register(registry)?;
-    crate::startup_netctl_callbacks::register(registry)?;
+    crate::startup_online::register(registry)?;
     crate::startup_save_data::register(registry)?;
-    crate::startup_np::register(registry)?;
     crate::startup_rwlock::register(registry)?;
     let sync = crate::startup_sync::register(registry)?;
     crate::startup_cond::register(registry, Arc::clone(&sync))?;

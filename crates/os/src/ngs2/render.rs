@@ -77,6 +77,7 @@ pub(crate) fn render(
             }
         }
     }
+    super::report::line(engine, system, &handles, &mixes);
     for (output, mix) in outputs.iter().zip(&mixes) {
         write(args, output, mix)?;
     }
