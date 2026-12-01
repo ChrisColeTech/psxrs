@@ -67,6 +67,7 @@ pub(crate) fn discover(
             ValueKind::Image {
                 descriptor: location,
                 short_descriptor,
+                shape,
             } => {
                 let count = if *short_descriptor {
                     IMAGE_DESCRIPTOR_SHORT_DWORDS
@@ -76,6 +77,7 @@ pub(crate) fn discover(
                 plan.images.push(ImageResource {
                     value: id,
                     short_descriptor: *short_descriptor,
+                    shape: *shape,
                     descriptor: descriptor(registers, location, count),
                     location: location.clone(),
                     descriptor_set,

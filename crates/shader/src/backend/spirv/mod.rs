@@ -2,6 +2,8 @@ mod arithmetic;
 mod convert;
 mod draw;
 mod effects;
+mod image_queries;
+mod images;
 mod inputs;
 mod interface;
 mod logic;

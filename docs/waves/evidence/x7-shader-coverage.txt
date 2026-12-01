@@ -1,47 +1,39 @@
 W-X7 shader coverage. PSXRS_SHADER_CENSUS=<dumps> cargo test --release -p shader --test coverage_dumps -- --nocapture
-assumed registers: zero user-data words, sixteen of them unless a pixel program moves an SGPR into m0 (that SGPR is the primitive mask, the first one after the user data); SPI_PS_INPUT_ENA = perspective center, then the position x, y, z, w floats (v0-v5); every image is 2D; a fetch shader leaves attribute k in v[4+4k .. 7+4k], sixteen attributes
+assumed registers: zero user-data words, sixteen of them unless a pixel program moves an SGPR into m0 (that SGPR is the primitive mask, the first one after the user data); SPI_PS_INPUT_ENA = perspective center, then the position x, y, z, w floats (v0-v5); every image is 2D, or layers (an array, a cube's faces) where the instruction has da or its third coordinate is a v_cubeid_f32 result; a fetch shader leaves attribute k in v[4+4k .. 7+4k], sixteen attributes
 distinct programs 1615; other stages (not pixel, vertex or compute) 36
-compile and pass spirv-val: 1128 (69.8%); compiled but invalid: 0
-instructions 426411; with a translation rule 419780 (98.4%)
-  compute: 3 of 65
-  pixel: 522 of 832
-  vertex: 603 of 682
-first blocker per program (38 kinds):
-    92  image_sample_lz [opcode]
+compile and pass spirv-val: 1311 (81.2%); compiled but invalid: 0
+instructions 426411; with a translation rule 421546 (98.9%)
+  compute: 6 of 65
+  pixel: 634 of 832
+  vertex: 671 of 682
+first blocker per program (30 kinds):
     74  s_branch [branch]
-    58  v_cubema_f32 [opcode]
     57  s_cbranch_scc1 [branch]
-    34  ds_swizzle_b32 [opcode]
-    16  image_load_mip [opcode]
-    13  image_sample_l_o [opcode]
+    44  ds_swizzle_b32 [opcode]
+    12  image_sample [resource descriptor]
+    11  image_store [opcode]
     10  v_bfe_u32 [register]
-     8  image_get_resinfo [opcode]
      8  v_interp_mov_f32 [opcode]
      7  buffer_load_format_xyz [format]
-     7  image_sample [resource descriptor]
      7  s_bfe_u32 [opcode]
      6  s_mul_i32 [register]
-     6  v_cubesc_f32 [opcode]
-     5  image_sample_b [opcode]
-     4  image_load [opcode]
-     4  v_cubetc_f32 [opcode]
      3  ds_write_b32 [opcode]
-     3  image_sample_c_lz [opcode]
      3  s_brev_b32 [opcode]
      2  backend: a barycentric weight is used outside a v_interp pair; not emitted
      2  buffer_load_format_x [format]
      2  buffer_load_format_xyzw [format]
      2  buffer_store_format_x [opcode]
      2  image_gather4_lz_o [opcode]
-     2  image_sample_l [opcode]
-     2  image_sample_lz_o [opcode]
      2  v_cmp_class_f32 [opcode]
      2  v_interp_p1_f32 [interpolation]
+     2  v_med3_i32 [opcode]
      1  exp [export target]
-     1  image_sample [flags]
+     1  image_get_resinfo [flags]
+     1  image_store_mip [opcode]
      1  v_cvt_f32_u32 [register]
      1  v_cvt_flr_i32_f32 [opcode]
      1  v_cvt_pkrtz_f16_f32 [register]
      1  v_div_scale_f32 [opcode]
+     1  v_mad_u64_u32 [opcode]
      1  v_readfirstlane_b32 [opcode]
      1  vop#350 [opcode]

@@ -109,6 +109,7 @@ fn values_are_defined_before_use_with_matching_types() {
                 kind: ValueKind::Image {
                     descriptor: WordPath::user_data(0),
                     short_descriptor: false,
+                    shape: shader::ImageShape::Plane,
                 },
             },
             word(ValueKind::Extract {

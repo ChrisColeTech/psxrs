@@ -1,6 +1,7 @@
 mod binary;
 mod error;
 mod evaluate;
+mod image;
 mod inputs;
 mod instruction;
 mod ir;
@@ -11,6 +12,7 @@ mod vertex;
 
 pub use binary::{EmbeddedProgram, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 pub use error::Error;
+pub use image::{ImageShape, SampleLevel};
 pub use inputs::{Input, Interpolation, WordPath};
 pub use instruction::{
     BufferControl, Class, Control, ExportControl, ImageControl, Instruction, Operand, mnemonic,
