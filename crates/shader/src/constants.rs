@@ -1,6 +1,16 @@
+pub mod agc;
 mod encoding;
+pub mod gfx10;
 
 pub use encoding::*;
+
+/// Generated from `data/gfx10_opcodes.tsv` by `build.rs`.
+pub mod gfx10_opcodes {
+    use super::gfx10::MASK_WIDTH;
+    use crate::model::gfx10::Operation;
+
+    include!(concat!(env!("OUT_DIR"), "/gfx10_opcodes.rs"));
+}
 
 /// Generated from `data/gfx7_opcodes.tsv` by `build.rs`.
 pub mod opcodes {
