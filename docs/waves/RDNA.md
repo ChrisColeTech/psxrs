@@ -821,7 +821,12 @@ the dispatches with gpu's own context and buffers. `crates/gpu/src` is unchanged
 | `v_readfirstlane_b32` takes any value | `the_first_lane_of_a_value_...` |
 | `v_xad_u32` adds first; the halves swapped; SCC inverted (one at a time) | the operation cases, with a wrong value |
 | A carry's mask is always VCC | the operation cases: the translation stops, because nothing wrote VCC |
-| No thread limit, and y's limit read from x's word | **not run yet:** both are built, and GPU 1 was in use |
+| No thread limit (GPU 1) | `gfx10_dispatch` at 13 x 6 x 4: 72 extra threads ran, all of those up to 16 on x. The two sizes before it, which fill their groups, and all five whole-group dispatches pass |
+| y's limit read from x's word (GPU 1) | `gfx10_dispatch` at 12 x 5 x 4: 48 extra threads ran, the sixth row. 13 x 6 x 4 before it passes, because it ends inside a group only on x |
+
+Each test stops at its first wrong size, so the sizes after it didn't run with a broken limit.
+The two device runs above were repeated after main (`68c7d48`) was merged, with the same
+results.
 
 ### Side finding from R1 (gfx7, not changed)
 
