@@ -1,4 +1,7 @@
-use super::{BinaryOp, Domain, Input, Interpolation, LogicOp, TernaryOp, UnaryOp, WordPath};
+use super::{
+    BinaryOp, Domain, ImageShape, Input, Interpolation, LogicOp, SampleLevel, TernaryOp, UnaryOp,
+    WordPath,
+};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct ValueId(pub u32);
@@ -73,10 +76,29 @@ pub enum ValueKind {
         channel: u8,
         mode: Interpolation,
     },
+    /// A filtered read: as many float coordinates as the image's shape has. With `compare`
+    /// the texel is tested against that reference first and channel 0 holds the outcome.
+    /// `offset` moves the read by whole texels, one count per coordinate.
     Sample {
         image: ValueId,
         sampler: ValueId,
-        coordinates: [ValueId; 2],
+        coordinates: Vec<ValueId>,
+        level: SampleLevel,
+        compare: Option<ValueId>,
+        offset: Option<[i8; 3]>,
+    },
+    /// One texel by its integer coordinates (`image_load`), from mip `lod` or from mip 0.
+    Texel {
+        image: ValueId,
+        coordinates: Vec<ValueId>,
+        lod: Option<ValueId>,
+    },
+    /// One integer `image_get_resinfo` gives: the width, height or depth (components 0-2)
+    /// of mip `lod`, or the number of mip levels (component 3).
+    ImageInfo {
+        image: ValueId,
+        lod: ValueId,
+        component: u8,
     },
     Extract {
         vector: ValueId,
@@ -100,6 +122,7 @@ pub enum ValueKind {
     Image {
         descriptor: WordPath,
         short_descriptor: bool,
+        shape: ImageShape,
     },
     Sampler {
         descriptor: WordPath,
@@ -124,9 +147,26 @@ impl ValueKind {
                 image,
                 sampler,
                 coordinates,
-            } => vec![*image, *sampler, coordinates[0], coordinates[1]],
+                level,
+                compare,
+                ..
+            } => [*image, *sampler]
+                .into_iter()
+                .chain(coordinates.iter().copied())
+                .chain(level.operands())
+                .chain(*compare)
+                .collect(),
+            Self::Texel {
+                image,
+                coordinates,
+                lod,
+            } => std::iter::once(*image)
+                .chain(coordinates.iter().copied())
+                .chain(*lod)
+                .collect(),
             Self::Extract { vector, .. } => vec![*vector],
             Self::BufferWord { buffer, dword } => vec![*buffer, *dword],
+            Self::ImageInfo { image, lod, .. } => vec![*image, *lod],
             _ => Vec::new(),
         }
     }

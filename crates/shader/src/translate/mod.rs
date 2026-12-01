@@ -2,9 +2,13 @@ mod access;
 mod buffers;
 mod compare;
 mod coverage;
+mod cube;
 mod descriptors;
 mod export;
 mod flow;
+mod image_address;
+mod image_forms;
+mod image_info;
 mod images;
 mod interpolate;
 mod masks;
@@ -20,7 +24,7 @@ mod vector_composite;
 mod vector_tables;
 mod vertex_input;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::constants::opcodes::sopp;
 use crate::constants::{FIELD_OPCODE, SOPP_BRANCHES};
@@ -45,6 +49,8 @@ pub(crate) struct Translator<'a> {
     active: ValueId,
     /// Branch edges on their way to a target offset.
     pending: BTreeMap<usize, Vec<ValueId>>,
+    /// The cube face numbers computed so far (`v_cubeid_f32` results).
+    faces: HashSet<ValueId>,
 }
 
 pub(crate) fn translate(
@@ -60,6 +66,7 @@ pub(crate) fn translate(
         flags: [None; 2],
         active: ValueId(0),
         pending: BTreeMap::new(),
+        faces: HashSet::new(),
     };
     // Every lane the hardware starts a program on is on.
     let on = translator.flag(true)?;

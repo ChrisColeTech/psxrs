@@ -134,6 +134,19 @@ pub fn smrd(opcode: u32, destination: u32, base: u32, dword: u32) -> u32 {
     0xc000_0000 | opcode << 22 | destination << 15 | (base / 2) << 9 | 1 << 8 | dword
 }
 
+/// MIMG flag bits of the first dword.
+pub const MIMG_UNORM: u32 = 1 << 12;
+pub const MIMG_DA: u32 = 1 << 14;
+
+/// A MIMG instruction with its data in `v0` on, its address from `v[address]` on, the T# in
+/// `s[0:7]` and the S# in `s[8:11]`.
+pub fn mimg(opcode: u32, data_mask: u32, flags: u32, address: u32) -> [u32; 2] {
+    [
+        0xf000_0000 | opcode << 18 | flags | data_mask << 8,
+        2 << 21 | address,
+    ]
+}
+
 /// `exp param0 vN, vN, vN, vN` with only channel x enabled.
 pub fn export_x(register: u32) -> [u32; 2] {
     [0xf800_0201, register * 0x0101_0101]

@@ -11,9 +11,10 @@ pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::{
     BinaryOp, BufferControl, BufferResource, Class, CompiledShader, Control, Domain, DrawWord,
     EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchShader, Generation,
-    ImageControl, ImageResource, Input, Instruction, Interpolation, LogicOp, Operand, Operation,
-    Program, ResourcePlan, SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, TernaryOp,
-    UnaryOp, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, mnemonic,
+    ImageControl, ImageResource, ImageShape, Input, Instruction, Interpolation, LogicOp, Operand,
+    Operation, Program, ResourcePlan, SampleLevel, SamplerResource, ShaderBinary, ShaderRegisters,
+    ShaderStage, TernaryOp, UnaryOp, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath,
+    mnemonic,
 };
 
 use constants::{ERROR_WAVE64_ONLY, ERROR_WORKGROUP};

@@ -34,7 +34,9 @@ pub struct ShaderRegisters {
     /// the first word and the words from there.
     pub tables: Vec<(WordPath, Vec<u32>)>,
     /// For runs with no draw call, where the user data is made up: every T# is taken to be a
-    /// 2D image, whatever its words say and whether or not they were supplied.
+    /// 2D image, whatever its words say and whether or not they were supplied. An instruction
+    /// that addresses layers (`da`, or a cube face number as third coordinate) makes it a 2D
+    /// array instead.
     pub assume_2d_images: bool,
     /// What the fetch shader a vertex program calls leaves in registers.
     pub fetch: Vec<FetchAttribute>,

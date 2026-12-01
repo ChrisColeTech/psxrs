@@ -1,4 +1,4 @@
-use super::{Program, ValueId, VertexInput, WordPath};
+use super::{ImageShape, Program, ValueId, VertexInput, WordPath};
 
 /// A V#. `descriptor` holds its words when the caller supplied them: inline user data always,
 /// a table only when `ShaderRegisters::tables` covers it. Otherwise the draw reads them at
@@ -18,6 +18,8 @@ pub struct ImageResource {
     pub value: ValueId,
     pub location: WordPath,
     pub short_descriptor: bool,
+    /// The shape the module declares, which is the view the draw binds.
+    pub shape: ImageShape,
     pub descriptor: Option<[u32; 8]>,
     pub descriptor_set: u32,
     pub binding: u32,

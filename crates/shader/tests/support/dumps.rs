@@ -65,8 +65,9 @@ pub fn stage(kind: u8) -> Option<ShaderStage> {
 pub const ASSUMPTION: &str = "assumed registers: zero user-data words, sixteen of them unless a \
     pixel program moves an SGPR into m0 (that SGPR is the primitive mask, the first one after \
     the user data); SPI_PS_INPUT_ENA = perspective center, then the position x, y, z, w \
-    floats (v0-v5); every image is 2D; a fetch shader leaves attribute k in v[4+4k .. 7+4k], \
-    sixteen attributes";
+    floats (v0-v5); every image is 2D, or layers (an array, a cube's faces) where the \
+    instruction has da or its third coordinate is a v_cubeid_f32 result; a fetch shader leaves \
+    attribute k in v[4+4k .. 7+4k], sixteen attributes";
 
 const FETCH_ATTRIBUTES: u8 = 16;
 
