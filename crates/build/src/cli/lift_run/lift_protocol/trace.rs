@@ -3,19 +3,29 @@
 //! the same log from another process, so the pieces of the two landed inside each other.
 
 use std::io::Write;
+use std::sync::LazyLock;
 
 use os::{Args, RegistryError, Value};
 
 use super::context::Context;
 
+// Every import asks these questions, so each variable is read once, at the first: reading the
+// environment each time took several microseconds a call.
+static IMPORTS: LazyLock<bool> = LazyLock::new(|| is_set("PSXRS_X5_IMPORT_TRACE"));
+static THREADS: LazyLock<bool> = LazyLock::new(|| is_set("PSXRS_THREAD_TRACE"));
+
+fn is_set(name: &str) -> bool {
+    std::env::var_os(name).is_some()
+}
+
 /// Whether `PSXRS_X5_IMPORT_TRACE` asks for a line per import.
 pub(super) fn imports() -> bool {
-    std::env::var_os("PSXRS_X5_IMPORT_TRACE").is_some()
+    *IMPORTS
 }
 
 /// Whether `PSXRS_THREAD_TRACE` asks for a line per thread-lifecycle import.
 pub(super) fn threads() -> bool {
-    std::env::var_os("PSXRS_THREAD_TRACE").is_some()
+    *THREADS
 }
 
 /// What a trace line says of an import's call site: the caller, the thread, the six integer

@@ -214,6 +214,8 @@ fn the_guest_regions_do_not_overlap() {
     let threads = value("LX_THREADS");
     let (tls, data, stack) = (value("LX_TLS"), value("LX_DATA"), value("LX_STACK"));
     let (map, size) = (value("LX_MAP"), value("LX_GUEST_SIZE"));
+    // lift-run accesses no address outside the window
+    assert_eq!(size, crate::constants::guest::WINDOW_SIZE);
     let tls_end = tls + threads * value("LX_TLS_STRIDE");
     let stack_end = stack + threads * value("LX_STACK_STRIDE");
     assert!(threads >= 256);

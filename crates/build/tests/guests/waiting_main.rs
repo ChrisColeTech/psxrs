@@ -20,6 +20,11 @@ fn main() {
         let line = line.expect("line");
         let words: Vec<&str> = line.split(' ').collect();
         match words.as_slice() {
+            // like an image linked before BASE existed: its memory is written over the pipe
+            ["REQ", request, _, "BASE"] => {
+                println!("RES {request} ERROR");
+                std::io::stdout().flush().expect("flush");
+            }
             ["REQ", request, _, "WRITE", _, _, data] => {
                 let byte = |at: usize| u8::from_str_radix(&data[at..at + 2], 16).expect("hex");
                 let bytes: Vec<u8> = (0..data.len()).step_by(2).map(byte).collect();

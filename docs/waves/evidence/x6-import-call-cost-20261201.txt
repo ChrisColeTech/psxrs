@@ -1,0 +1,84 @@
+W-X6: where an import call's time went, and the cost after the change
+date: 2026-12-01, 08:57 to 09:11
+host: Core Ultra 9 285K (24 cores), Windows 10, all processes at Below Normal
+branch: wave-render; "before" is the release psxrs-build the earlier probe used (1a51307, SHA-256
+  fc619b5a...; crates/os and lift-run are the same at 55b10ba), "after" is this change's
+
+the probes (scratch, not in the repository; no game code runs)
+  the guest is the earlier probe's: its transport.inc (the runner.c text up to its tables) is
+    unchanged before and after, because the runner is not changed. One thread and one mutex,
+    500 pairs to warm up, then 20,000 timed. Then four threads at once, each with its own
+    mutex: 100 pairs to warm up, then 5,000 timed each
+  the split probe is the same transport with its C calls (fgets, fflush, _beginthreadex, the
+    condition wait, sscanf) wrapped in time stamps, 5,000 locks, and 5,000 scePthreadSelf
+    calls, which read no guest memory. The stamps add a little to each call
+  the host steps are from an instrumented scratch copy of the crates, after both changes below
+    but before the trace switches were read once
+  other load: sampled for 2 s before and after each run, not during it (below)
+
+the split before (us, mean; one run, 8.4 then 3.2 of 24 cores used by others, six of them
+rustc in the first sample. Two earlier runs agree, but their load samples were wrong: they
+divided by 2 s instead of the time that had passed)
+  guest: build the CALL text                                2.9
+  write CALL -> the runner has the host's READ request    152.7
+  the runner starts a thread for it -> that thread runs    46.7
+  it parses READ and builds its hex (and copies the line)   4.2
+  it writes the answer -> the runner has RETURN            43.4
+  the caller wakes, reads the answer and leaves             6.8
+  a whole lock                                            256.7
+  a whole scePthreadSelf (no READ)                        169.0
+
+what the 152.7 was: lift-run cloned its whole registry for every call, a map with every
+  function and its names. Sharing it instead, with nothing else changed (one run, 2.1 to 2.6
+  cores): that step 26.1, a lock 102.1, scePthreadSelf 42.6. So about 126 us of every call was
+  the clone. The rest of a lock's extra time over scePthreadSelf, about 60 us, was its READ.
+  About 35 of those were the thread it starts
+
+the changes (all in lift-run; the runner and the titles are unchanged)
+  1. the registry is shared, not cloned, per call
+  2. an import reads and writes guest memory with ReadProcessMemory and WriteProcessMemory, at
+     the base the runner already reports (BASE), like the GPU's reads. An image too old to
+     answer BASE still uses READ and WRITE
+  3. the two trace switches are read once, not with every call
+
+after, per pair (us), 1.0 to 1.1 of 24 cores used by others in all samples
+  run   one thread: mean   lock mean/p50/p90   unlock mean/p50/p90   four threads: one pair per
+   1         86.5          43.2/45.3/50.9      43.2/45.0/51.2              24.1
+   2         82.5          41.1/32.9/51.4      41.3/33.0/51.7              27.2
+   3         81.1          40.5/32.6/51.3      40.5/32.7/51.5              24.4
+before
+   1        469.3         234.7/207.0/271.3   234.5/207.3/270.9            188.2
+   2        469.6         235.5/230.7/260.2   234.0/230.9/261.6            200.0
+   3        478.0         238.6/231.8/264.2   239.4/232.1/262.9            192.1
+   4        390.9         196.0/197.5/230.5   194.8/197.3/225.5            176.0
+  runs 1 to 3 had 1.2 to 2.3 cores used by others. Run 4 came right after the three above, with
+  1.0 before it and 1.3 after. "Four threads" is the whole process's time divided by all its
+  pairs; each thread's own pair took 704 to 799 before and 96 to 109 after. Every answer was
+  0, every run exited 0, and no guest was left over
+
+what the remaining 40 to 50 per call is (us, mean; run 2 of 2 of the instrumented copy, whose
+run 1 agrees, 1.0 to 1.2 cores; about 50 in all for a call here)
+  from the answer's write to the host having the next line: 29.8 (both pipe crossings and the
+    guest side: about 3 to build the text, 6 for the reader to wake the caller and leave)
+  host: reader to loop 4.2, parsing 1.7, loop to worker 3.4, registry.call and its trace entry
+    8.6 (with one environment read), the other trace switches 3.9, building and writing the
+    answer 5.7. Change 3 was made after this, so the 3.9 and part of the 8.6 are gone
+  registry.call keeps one trace entry per call, with its argument text, until the run ends. Its
+    share of the 8.6 was not timed, and its memory was not measured
+
+what two processes pay at least (a separate C program, 20,000 rounds, two runs, us mean)
+  two anonymous pipes, 340 bytes there and 20 back, one thread each side    14.7, 14.9
+  the same with three hand-offs between threads                             17.3, 17.3
+  shared memory with an event each way                                       4.1, 4.1
+
+other requests: the runner still starts a thread for each MAP, UNMAP, QUERY, SPAWN, JOIN and
+  guest call. Of run 26's 2,073,026 traced answers, 568,383 are locks and 568,301 unlocks. The
+  40 most frequent imports (the last has 234 calls) have no function that maps memory or
+  starts a thread. Some of them may still send such a request (a mutex's creation can map
+  memory): the requests themselves were not counted, and the probes do not measure them
+what it implies: the long frame's 28,809 lock and unlock pairs cost 11.3 to 13.8 s at the old
+  391 to 478 us and 2.3 to 2.5 s at the new one. Both assume that frame makes as many calls as
+  run 23 did. It is not measured on the title
+verdict
+  a pair went from 391 to 478 us to 81 to 87 us, and four threads together from one pair per
+  176 to 200 us to one per 24 to 27 us
