@@ -11,9 +11,36 @@ The cause, read in the lifted C of the build that faulted
       r0=(r0&~lx_mask(8))|(q&lx_mask(8)); r2=(r2&~lx_mask(8))|(rem&lx_mask(8)); }
   The dividend takes DL as its high byte and the remainder goes to DL. The instruction divides
   AX and writes AL (quotient) and AH (remainder). Here DL is the input slot's usage type, AL its
-  API slot, r10b the slots per chunk: a sampler (type 1) at slot 0 gives 0x100 / 8 = chunk 32 and
-  type 0, where the instruction gives chunk 0 and leaves the type alone.
+  API slot, r10b the slots per chunk: a constant buffer (type 2) at slot 0 gives 0x200 / 8 =
+  chunk 64 and type 0, where the instruction gives chunk 0 and leaves the type alone.
   Six byte divisions in five of the title's 188 chunks (153 twice, 168, 170, 185, 187).
+
+The rerun with the fix (relinked: 125 cache hits, 64 misses; lift-run, PSXRS_X5_CONTINUE=1,
+PSXRS_X5_IMPORT_TRACE=1, Below Normal, headless, 19 min 46 s)
+  imports: 26,428; libSceGnmDriver calls: 43 (b0xyllnVY-I 1, yb2cRhagD1I 1, im2ZuItabu4 1,
+    gAhCn6UiU4Y 2, 5uFKckiJYRM 6, mLVL7N7BVBg 9, V31V01UiScY 13, GGsn7jMTxw4 9, zwY0YV91TTI 1)
+  no host exception. First submit: zwY0YV91TTI (sceGnmSubmitCommandBuffers), count 1.
+  graphics: NVIDIA GeForce RTX 5090; no window was given: flips are executed and counted, not shown
+  stop: psxrs-build: lift guest stopped at gpu submit: draw command buffer 0 at 0x800be6148:
+        PM4 packet at word 738: DmaData (0x50) is not executed yet
+
+The faulting process, dumped at the access violation
+  the build that faulted (old runner), lift-run with cdb attached to lift-image.exe:
+    sxe -c ".dump /ma ..." av      (the same five GnmDriver calls, then the fault)
+  exception c0000005, read of host 0x1983b000c = guest 0xc (guest base 0x1983b0000)
+  guest stack, the frame under setUserDataRegion (f_1408616e0), saved by its prologue:
+    return 0x14088b517 at 0x3001ffbe0 (applyInputUsageData, f_14088b3b0)
+    r13 = 0x2201ccd00 the engine; rbx = 0x2201cd5a0 = engine + 2 * 0x450, the vertex stage record
+    r12 = 0x2201d1ba0 the stage's input cache; r14 = 0 the entry index
+  the cache: counts 1,1,1,1,1; entry 0: slot mask 1, chunk offset 0x600, slot bit 0x8000,
+    start register 0, 4 words, API slot 0
+  chunk state at stage record + 0x20 + 0x600 (beyond the 0x450-byte record): slots 0, chunks null
+  chunk state at stage record + 0x20 + 0x1b0: current slots 0x8000, current chunk 0x2210e614c
+    (the constant buffer the title set; chunk 0 of its type, where 0 / 8 points)
+  stack words above the frame that follow a call: 14088b517, 14088c156, 14088992c*, 1408601b5*,
+    140889ad8*, 14070ab01, 140887b61, 140750c12, 14075083a, 140753ca9, 1406f4f78
+    (* not on the live chain: left in an outer frame's unused words by the shader-setting
+    calls, which had returned; 1408601b5 is sceGnmSetPsShader350's return address)
 
 The test, before and after (PSXRS_LIFT_PROBE=1 cargo test -p translator --test byte_division)
   code: mov eax,0x105; mov edx,7; mov cl,8; div cl; store eax, edx;

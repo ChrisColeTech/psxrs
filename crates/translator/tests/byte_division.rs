@@ -3,8 +3,8 @@
 //! The byte forms of `div` and `idiv` divide AX and leave the quotient in AL and the remainder
 //! in AH; rDX takes no part. They were lowered like the wider forms (rDX:rAX, remainder in rDX),
 //! so Gnmx's `initializeInputsCache` in Neptunia x SK (`div r10b` at 0x14088b1f1, DL holding the
-//! usage type) computed chunk 32 for sampler slot 0 and overwrote the type with the remainder;
-//! the draw then read the sampler from a null chunk (W-X6: the read of guest address 0xc).
+//! usage type) computed chunk 64 for constant-buffer slot 0 and overwrote the type with the
+//! remainder; the draw then read the buffer from a null chunk (W-X6: the read of guest 0xc).
 //! The default run checks the emitted text; with `PSXRS_LIFT_PROBE` the C is compiled and run.
 
 use std::path::Path;
