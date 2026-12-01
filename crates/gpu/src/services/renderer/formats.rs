@@ -42,7 +42,7 @@ pub(super) fn depth(format: u32) -> Result<vk::Format, Error> {
     }
 }
 
-/// A vertex attribute's format. Integer formats are refused: the modules read floats.
+/// A vertex attribute's format, when it is no integer (`attributes`): the modules read floats.
 pub(super) fn vertex(view: &BufferView) -> Result<vk::Format, Error> {
     use vk::Format as F;
     match (view.data_format, view.number_format) {

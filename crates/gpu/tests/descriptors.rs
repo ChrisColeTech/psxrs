@@ -100,13 +100,14 @@ fn a_texture_descriptor_reads_out() {
     assert_eq!(texture.part_of((640, 360)), None);
 }
 
-/// An S#: three clamp modes in word 0, the least and greatest level in word 1, the signed
-/// level bias and the filters in word 2.
+/// An S#: three clamp modes and the anisotropy ratio in word 0, the least and greatest level
+/// in word 1, the signed level bias and the filters in word 2.
 #[test]
 fn a_sampler_descriptor_reads_out() {
     let filters = 1 << 20 | 1 << 22 | 2 << 26;
-    let words = [2 << 3 | 1 << 6, 0x180 | 0xd00 << 12, filters | 0x3f80, 0];
-    let sampler = Sampler::from_words(words);
+    let axes = 2 << 3 | 1 << 6 | 3 << 9 | 7 << 12;
+    let sampler = Sampler::from_words([axes, 0x180 | 0xd00 << 12, filters | 0x3f80, 0]);
+    assert_eq!(sampler.ratio, 3);
     assert_eq!((sampler.levels, sampler.bias), ([0x180, 0xd00], -128));
     assert_eq!(sampler.clamp, [0, 2, 1]);
     assert_eq!((sampler.magnify, sampler.minify, sampler.mip), (1, 1, 2));

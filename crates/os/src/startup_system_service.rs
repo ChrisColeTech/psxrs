@@ -6,6 +6,11 @@ const PARAMETER: u64 = 0x80a1_0003;
 /// The system language (`sceSystemServiceParamGetInt` id 1): 1, English (US).
 pub const SYSTEM_LANGUAGE: u32 = 1;
 const ENGLISH_US: u32 = SYSTEM_LANGUAGE;
+/// Which button confirms (id 1000): 0 is Circle, 1 is Cross, the answer here.
+/// reference-matched: shadPS4Plus `system/systemservice.h:25,54-57`, `systemservice.cpp:1933-1935`;
+/// AnyPS5-ps4 `libSceSystemService/Export.cpp:313`.
+const ENTER_BUTTON_ID: u64 = 1000;
+const CROSS: u32 = 1;
 const SYSTEM_NAME: &[u8] = b"PS4";
 const FALLBACK_NAME: &[u8] = b"PS4User";
 const SYSTEM_NAME_ID: u64 = 6;
@@ -67,15 +72,13 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         "sceSystemServiceParamGetInt",
         2,
         Arc::new(|args| {
-            let id = args.integer(0).unwrap_or(u64::MAX);
             let output = args.integer(1).unwrap_or(0);
-            if output == 0 || !matches!(id, 1 | 400) {
-                return Ok(Value::Integer(PARAMETER));
-            }
-            if args
-                .write_memory(output, &ENGLISH_US.to_le_bytes())
-                .is_err()
-            {
+            let value = match args.integer(0) {
+                Some(1 | 400) => ENGLISH_US,
+                Some(ENTER_BUTTON_ID) => CROSS,
+                _ => return Ok(Value::Integer(PARAMETER)),
+            };
+            if output == 0 || args.write_memory(output, &value.to_le_bytes()).is_err() {
                 return Ok(Value::Integer(PARAMETER));
             }
             Ok(Value::Integer(0))

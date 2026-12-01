@@ -1,7 +1,9 @@
 //! The device side of a draw: render targets as host images keyed by guest address, and one
-//! draw at a time recorded, submitted and waited for. Textures are kept between draws; a
-//! draw's pipeline, descriptor sets and buffers are built for it and released after it.
+//! draw at a time recorded, submitted and waited for. Textures are kept between draws, and so
+//! is the buffer each draw puts its data in; a draw's pipeline and descriptor sets are built
+//! for it and released after it.
 
+mod draw_memory;
 mod objects;
 mod parts;
 mod pipeline;
@@ -17,7 +19,9 @@ use ash::vk;
 use super::context::Context;
 use super::resources::{Commands, HostBuffer, Image, layers};
 use crate::model::Error;
+use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::{DrawRequest, TargetSpec};
+use draw_memory::DrawMemory;
 use objects::DrawObjects;
 use textures::Textures;
 
@@ -31,6 +35,7 @@ struct Target {
 pub(crate) struct RenderDevice {
     targets: HashMap<u64, Target>,
     textures: Textures,
+    memory: DrawMemory,
     commands: Commands,
     context: Arc<Context>,
 }
@@ -40,6 +45,7 @@ impl RenderDevice {
         Ok(Self {
             targets: HashMap::new(),
             textures: Textures::create(context)?,
+            memory: DrawMemory::create(context),
             commands: Commands::create(context)?,
             context: Arc::clone(context),
         })
@@ -48,6 +54,13 @@ impl RenderDevice {
     /// Whether a render target lives at this guest address.
     pub fn has_target(&self, address: u64) -> bool {
         self.targets.contains_key(&address)
+    }
+
+    /// The colour target at this address, when something was rendered into it.
+    pub(in crate::services::platform) fn shown(&mut self, address: u64) -> Option<&mut Image> {
+        let target = self.targets.get_mut(&address)?;
+        let rendered = !target.fresh && target.image.aspect == vk::ImageAspectFlags::COLOR;
+        rendered.then_some(&mut target.image)
     }
 
     /// The colour targets something has drawn into, in address order.
@@ -105,12 +118,16 @@ impl RenderDevice {
         if let Some(depth) = &request.depth {
             self.ensure(depth.target, true)?;
         }
-        let (targets, textures) = (&self.targets, &mut self.textures);
-        let objects = DrawObjects::build(&self.context, request, targets, textures)?;
+        let (targets, textures, memory) = (&self.targets, &mut self.textures, &mut self.memory);
+        let objects = DrawObjects::build(&self.context, request, targets, textures, memory)?;
         let (context, targets) = (Arc::clone(&self.context), &mut self.targets);
-        self.commands.run(None, None, |buffer| {
-            record::draw(&context.device, buffer, request, &objects, targets)
-        })
+        let drawn = timed(Phase::Draws, || {
+            self.commands.run(None, None, |buffer| {
+                record::draw(&context.device, buffer, request, &objects, targets)
+            })
+        });
+        timed(Phase::Releases, || drop(objects));
+        drawn
     }
 
     /// The top-left `width` x `height` texels of the colour target at `address`, as tight rows
@@ -133,7 +150,7 @@ impl RenderDevice {
             height: height.min(target.spec.height),
         };
         let bytes = u64::from(extent.width) * u64::from(extent.height) * 4;
-        let staging = HostBuffer::create(&self.context, bytes, vk::BufferUsageFlags::TRANSFER_DST)?;
+        let staging = HostBuffer::read_back(&self.context, bytes)?;
         let (device, image) = (self.context.device.clone(), &mut target.image);
         self.commands.run(None, None, |buffer| {
             let reading = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;

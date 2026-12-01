@@ -3,10 +3,12 @@
 //! state and the two guest programs, vertex data from the fetch shader's table, and each
 //! stage's descriptor set from its resource plan. State that is not built is refused by name.
 
+mod attributes;
 mod bindings;
 mod draw_log;
 mod formats;
 pub(crate) mod request;
+mod samplers;
 mod stages;
 mod stencil;
 mod targets;
@@ -18,7 +20,8 @@ use os::GuestAccess;
 
 use super::executor::Renderer;
 use super::frame_dump;
-use super::platform::{Context, RenderDevice};
+use super::phases::{Phase, timed};
+use super::platform::{Context, Presenter, RenderDevice};
 use crate::constants::DRAW_LOG_ENV;
 use crate::constants::registers::*;
 use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
@@ -40,22 +43,14 @@ impl DeviceRenderer {
         })
     }
 
-    /// What was rendered into a display buffer: `width` x `height` texels as tight rows of
-    /// the target's own bytes (as guest memory would hold them); `None` when nothing was.
-    pub fn read_surface(&mut self, surface: &os::Surface) -> Result<Option<Vec<u8>>, Error> {
-        let (width, height) = (surface.width, surface.height);
-        let rows = self.device.read_target(surface.address, width, height)?;
-        if rows
-            .as_ref()
-            .is_some_and(|rows| rows.len() as u64 != u64::from(width) * u64::from(height) * 4)
-        {
-            return refuse(format!(
-                "the {width} x {height} display buffer at {:#x} is larger than the target \
-                 rendered there",
-                surface.address
-            ));
-        }
-        Ok(rows)
+    /// Shows what was rendered into a display buffer; false when nothing was.
+    pub fn present(
+        &mut self,
+        presenter: &mut Presenter,
+        address: u64,
+        shape: SurfaceShape,
+    ) -> Result<bool, Error> {
+        presenter.present_target(&mut self.device, address, shape)
     }
 
     /// A frame in progress, for the frame dump: every 8-bit colour target drawn into so far,
@@ -122,45 +117,48 @@ impl DeviceRenderer {
         }
         let (source, function, target) = blend.color;
         let (alpha_source, alpha_function, alpha_target) = blend.alpha;
-        let [vertex, pixel] = stages::load(registers, memory)?;
+        let programs = timed(Phase::Programs, || stages::load(registers, memory));
+        let [vertex, pixel] = programs?;
         let is_target = |address: u64| self.device.has_target(address);
-        Ok(Some(DrawRequest {
-            color,
-            depth,
-            extent,
-            stencil,
-            streams: bindings::streams(&vertex, memory)?,
-            indices: bindings::indices(draw, memory)?,
-            topology: formats::topology(registers.get(PRIMITIVE_TYPE))?,
-            count: draw.count,
-            instances: draw.instances,
-            vertex_offset: bindings::vertex_offset(&vertex)?,
-            viewport,
-            scissor,
-            raster,
-            blend,
-            blend_factors: [
-                formats::blend_factor(source)?,
-                formats::blend_factor(target)?,
-                formats::blend_factor(alpha_source)?,
-                formats::blend_factor(alpha_target)?,
-            ],
-            blend_functions: [
-                formats::blend_function(function)?,
-                formats::blend_function(alpha_function)?,
-            ],
-            blend_constants: [0, 1, 2, 3]
-                .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
-            depth_test,
-            vertex: StageRequest {
-                bound: bindings::bound(&vertex, memory, &is_target)?,
-                spirv: vertex.spirv,
-            },
-            pixel: StageRequest {
-                bound: bindings::bound(&pixel, memory, &is_target)?,
-                spirv: pixel.spirv,
-            },
-        }))
+        timed(Phase::Reads, || {
+            Ok(Some(DrawRequest {
+                color,
+                depth,
+                extent,
+                stencil,
+                streams: bindings::streams(&vertex, memory)?,
+                indices: bindings::indices(draw, memory)?,
+                topology: formats::topology(registers.get(PRIMITIVE_TYPE))?,
+                count: draw.count,
+                instances: draw.instances,
+                vertex_offset: bindings::vertex_offset(&vertex)?,
+                viewport,
+                scissor,
+                raster,
+                blend,
+                blend_factors: [
+                    formats::blend_factor(source)?,
+                    formats::blend_factor(target)?,
+                    formats::blend_factor(alpha_source)?,
+                    formats::blend_factor(alpha_target)?,
+                ],
+                blend_functions: [
+                    formats::blend_function(function)?,
+                    formats::blend_function(alpha_function)?,
+                ],
+                blend_constants: [0, 1, 2, 3]
+                    .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
+                depth_test,
+                vertex: StageRequest {
+                    bound: bindings::bound(&vertex, memory, &is_target)?,
+                    spirv: vertex.spirv,
+                },
+                pixel: StageRequest {
+                    bound: bindings::bound(&pixel, memory, &is_target)?,
+                    spirv: pixel.spirv,
+                },
+            }))
+        })
     }
 }
 

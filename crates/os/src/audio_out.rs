@@ -2,6 +2,8 @@
 //! guest buffer to what a sink takes. Values are reference-matched: shadPS4
 //! `core/libraries/audio/audioout.{h,cpp}` and `audioout_error.h` (docs/waves/X8.md).
 
+pub(crate) mod usage;
+
 use crate::RegistryError;
 
 pub(crate) const INVALID_PORT: u64 = 0x8026_0003;

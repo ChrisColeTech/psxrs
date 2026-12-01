@@ -6,10 +6,12 @@ use std::collections::HashMap;
 use ash::vk;
 
 use super::Target;
+use super::draw_memory::DrawMemory;
 use super::objects::DrawObjects;
 use super::textures::Textures;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
+use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::vk_error;
 use crate::services::platform::resources::range;
 use crate::services::renderer::request::{Bound, SamplerSpec, StageRequest, TextureSpec};
@@ -32,6 +34,7 @@ impl DrawObjects {
         flags: vk::ShaderStageFlags,
         targets: &HashMap<u64, Target>,
         textures: &mut Textures,
+        memory: &mut DrawMemory,
     ) -> Result<(), Error> {
         let context = std::sync::Arc::clone(&self.context);
         let device = &context.device;
@@ -75,13 +78,12 @@ impl DrawObjects {
             };
             let (buffers, images) = match bound {
                 Bound::Storage(bytes) | Bound::Words(bytes) => {
-                    let usage =
-                        vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::UNIFORM_BUFFER;
-                    let buffer = self.keep_buffer(bytes, usage)?;
-                    let whole = vk::DescriptorBufferInfo::default()
-                        .buffer(buffer)
-                        .range(vk::WHOLE_SIZE);
-                    (vec![whole], Vec::new())
+                    let place = memory.put(bytes)?;
+                    let part = vk::DescriptorBufferInfo::default()
+                        .buffer(place.buffer)
+                        .offset(place.offset)
+                        .range(place.size);
+                    (vec![part], Vec::new())
                 }
                 Bound::Texture(texture) => {
                     let view = self.texture(texture, textures)?;
@@ -119,7 +121,7 @@ impl DrawObjects {
         texture: &TextureSpec,
         textures: &mut Textures,
     ) -> Result<vk::ImageView, Error> {
-        let image = textures.image(texture)?;
+        let image = timed(Phase::Textures, || textures.image(texture))?;
         let ((level, levels), (layer, layers)) = (texture.view.levels, texture.view.layers);
         let shown = vk::ImageSubresourceRange::default()
             .aspect_mask(vk::ImageAspectFlags::COLOR)
@@ -160,7 +162,11 @@ impl DrawObjects {
     }
 
     fn sampler(&mut self, sampler: &SamplerSpec) -> Result<vk::Sampler, Error> {
+        let greatest = self.context.max_anisotropy;
+        let anisotropy = sampler.anisotropy.zip(greatest);
         let info = vk::SamplerCreateInfo::default()
+            .anisotropy_enable(anisotropy.is_some())
+            .max_anisotropy(anisotropy.map_or(1.0, |(wanted, greatest)| wanted.min(greatest)))
             .mag_filter(sampler.magnify)
             .min_filter(sampler.minify)
             .mipmap_mode(sampler.mip)

@@ -19,7 +19,7 @@ pub const OTHER: u64 = 0x300_0000;
 /// Where textures start; programs and packets are below.
 pub const TEXTURES: u64 = BASE + 0x1_0000;
 
-const VERTEX: [u32; 17] = [
+pub const VERTEX: [u32; 17] = [
     0x3602_0081, // v_and_b32 v1, 1, v0
     0x2c04_0081, // v_lshrrev_b32 v2, 1, v0
     0x7e02_0d01, // v_cvt_f32_u32 v1, v1
@@ -62,6 +62,13 @@ fn pixel(rest: [f32; 2], layered: bool) -> Vec<u32> {
     ]
 }
 
+/// Samples at the coordinates; the level is the hardware's own choice.
+pub fn own_level() -> Vec<u32> {
+    let mut words = pixel([0.0; 2], false);
+    words[9] = 0xf080_0f00; // image_sample v[0:3], v[2:3], s[0:7], s[8:11] dmask:0xf
+    words
+}
+
 /// A program as a title's file holds one: the prologue says where the binary-info record is.
 fn program(code: &[u32]) -> Vec<u32> {
     let literal = code.len() as u32 / 2 + 2;
@@ -90,16 +97,45 @@ fn set(register: u32, values: &[u32]) -> Vec<u32> {
 
 /// Draws the texture over the BGRA target at `target`: `rest` follows its coordinates.
 pub fn draw(host: &gpu::Host, memory: &Memory, target: u64, texture: [u32; 8], rest: [f32; 2]) {
-    let (vertex, fragment, packets) = (BASE, BASE + 0x1000, BASE + 0x2000);
     let layered = matches!(texture[3] >> 28, 11 | 13);
-    memory.words(vertex, &program(&VERTEX));
-    memory.words(fragment, &program(&pixel(rest, layered)));
+    // Clamped, point filters, every level allowed.
+    let sampler = [0x92, 0xfff << 12, 1 << 26, 0];
+    draw_with(
+        host,
+        memory,
+        target,
+        (texture, sampler),
+        &pixel(rest, layered),
+    );
+}
+
+/// Draws the texture over the target through a sampler and a pixel program.
+pub fn draw_with(
+    host: &gpu::Host,
+    memory: &Memory,
+    target: u64,
+    (texture, sampler): ([u32; 8], [u32; 4]),
+    pixel: &[u32],
+) {
+    let resources = [&texture[..], &sampler].concat();
+    draw_programs(host, memory, target, (&VERTEX, &[]), (pixel, &resources));
+}
+
+/// Draws three vertices over the target with two programs, each with its user data.
+pub fn draw_programs(
+    host: &gpu::Host,
+    memory: &Memory,
+    target: u64,
+    (vertex_code, vertex_user): (&[u32], &[u32]),
+    (pixel_code, pixel_user): (&[u32], &[u32]),
+) {
+    let (vertex, fragment, packets) = (BASE, BASE + 0x1000, BASE + 0x2000);
+    memory.words(vertex, &program(vertex_code));
+    memory.words(fragment, &program(pixel_code));
     let bind = |base: u32, address: u64, user: &[u32]| {
         let head = [(address >> 8) as u32, 0, 0, (user.len() as u32) << 1];
         set(base, &[&head, user].concat())
     };
-    // Clamped, point filters, every level allowed.
-    let sampler = [0x92, 0xfff << 12, 1 << 26, 0];
     let half = (SIZE as f32 / 2.0).to_bits();
     let tiles = SIZE * SIZE / 64 - 1;
     let color = 10 << 2 | 1 << 11;
@@ -120,8 +156,8 @@ pub fn draw(host: &gpu::Host, memory: &Memory, target: u64, texture: [u32; 8], r
         set(0xa191, &[0]),
         set(0xa1b3, &[2]),
         set(0xc242, &[4]),
-        bind(0x2c48, vertex, &[]),
-        bind(0x2c08, fragment, &[&texture[..], &sampler].concat()),
+        bind(0x2c48, vertex, vertex_user),
+        bind(0x2c08, fragment, pixel_user),
         // Three vertices, counted by the draw itself.
         operation(0x2d, &[3, 2]),
     ]
