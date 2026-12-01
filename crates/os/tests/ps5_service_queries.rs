@@ -146,3 +146,21 @@ fn thread_atexit_pins_only_addresses_inside_a_module() {
     assert_eq!(call("Tz4RNUCBbGI", vec![0x50_2000]), u64::MAX);
     assert_eq!(call("8OnWXlgQlvo", vec![0]), 0);
 }
+
+#[test]
+fn the_argument_queries_answer_what_the_backend_started_with() {
+    let mut registry = fixture_registry();
+    let memory = fixture_memory(0x10);
+    // Unregistered until a backend says what it started the process with.
+    assert!(!registry.contains(KERNEL, "iKJMWrAumPE"));
+    let started = os::ProcessArguments {
+        count: 3,
+        vector: 0x3_0000_0128,
+    };
+    os::register_process_arguments(&mut registry, started).expect("arguments");
+    assert_eq!(query(&registry, KERNEL, "iKJMWrAumPE", vec![], &memory), 3);
+    assert_eq!(
+        query(&registry, KERNEL, "FJmglmTMdr4", vec![], &memory),
+        0x3_0000_0128
+    );
+}

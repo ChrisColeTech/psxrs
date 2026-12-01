@@ -23,3 +23,11 @@ pub fn register_ps5(
     crate::ps5_kernel_process::register_thread_atexit(registry, modules)?;
     crate::ps5_posix_files::register(registry)
 }
+
+/// `getargc`/`getargv`, for a backend that says what it started the process with.
+pub fn register_process_arguments(
+    registry: &mut Registry,
+    arguments: crate::ProcessArguments,
+) -> Result<(), RegistryError> {
+    crate::ps5_arguments::register(registry, arguments)
+}

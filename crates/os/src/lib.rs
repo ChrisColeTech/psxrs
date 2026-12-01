@@ -18,6 +18,7 @@ mod nid_names;
 mod nid_names_ps5;
 mod pad;
 mod ps5_args;
+mod ps5_arguments;
 mod ps5_direct_memory;
 mod ps5_hle;
 mod ps5_kernel_process;
@@ -127,7 +128,8 @@ pub use pad::{
     PadAxes, PadButton, PadInput, PadOutput, PadSample, STICK_CENTRE, TOUCH_HEIGHT, TOUCH_WIDTH,
     register_pad,
 };
-pub use ps5_hle::register_ps5;
+pub use ps5_arguments::ProcessArguments;
+pub use ps5_hle::{register_process_arguments, register_ps5};
 pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry};
 pub use registry_error::RegistryError;
 pub use save_data::{SaveFolder, register_save_data};

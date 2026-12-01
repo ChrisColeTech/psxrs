@@ -115,6 +115,7 @@ fn registry(
         os::register_playgo(&mut registry, vfs, os::SYSTEM_LANGUAGE)?;
     }
     os::register_ps5(&mut registry, modules::records(manifest))?;
+    os::register_process_arguments(&mut registry, started_with())?;
     for import in &manifest.imports {
         if import.symbol_kind == 2
             && import.resolution != relinker::ImportResolution::BundledGuest
@@ -125,4 +126,12 @@ fn registry(
         }
     }
     Ok(registry)
+}
+
+/// What the lift runner starts the process with (`getargc`/`getargv`).
+pub(super) fn started_with() -> os::ProcessArguments {
+    os::ProcessArguments {
+        count: crate::constants::guest::ARGUMENT_COUNT,
+        vector: crate::constants::guest::ARGUMENT_VECTOR,
+    }
 }

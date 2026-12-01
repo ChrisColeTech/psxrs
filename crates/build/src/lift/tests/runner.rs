@@ -105,3 +105,23 @@ fn host_faults_name_the_instruction_and_the_target() {
     assert!(source.contains("instruction=%p access=%llu target=%llx %s=%llx"));
     assert!(source.contains("guest<LX_GUEST_SIZE?\"guest\":\"outside-guest\""));
 }
+
+/// `getargc`/`getargv` answer from `constants::guest`; the runner must build the argument block
+/// where those constants say it is: the name at the stack base + 0x100, the block {count, vector}
+/// 0x20 after it, so `argv[0]`'s slot is 8 bytes into the block.
+#[test]
+fn the_argument_block_is_where_the_constants_say() {
+    use crate::constants::guest;
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    assert!(source.contains(&format!("#define LX_STACK {:#x}ull", guest::STACK_BASE)));
+    assert!(source.contains(&format!(
+        "uint64_t params=LX_STACK+{:#x};",
+        guest::PARAMETERS_OFFSET
+    )));
+    assert!(source.contains(&format!(
+        "uint64_t argv[4]={{{},params,0,0}};",
+        guest::ARGUMENT_COUNT
+    )));
+    assert!(source.contains("memcpy(guest_base+params+0x20,argv,sizeof(argv));"));
+    assert_eq!(guest::ARGUMENT_VECTOR, 0x3_0000_0128);
+}

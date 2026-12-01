@@ -117,5 +117,6 @@ fn register_all(registry: &mut os::Registry, source: &str) -> Result<(), os::Reg
     os::register_np_trophy(registry, os::Vfs::new(root.clone()))?;
     os::register_app_parameters(registry, os::Vfs::new(root.clone()))?;
     os::register_playgo(registry, os::Vfs::new(root), os::SYSTEM_LANGUAGE)?;
-    os::register_ps5(registry, Vec::new())
+    os::register_ps5(registry, Vec::new())?;
+    os::register_process_arguments(registry, super::lift_run::started_with())
 }
