@@ -9,7 +9,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use translator::{EmitOptions, decode_function, emit_chunks, leaving_targets, runtime_header};
+use translator::{
+    EmitOptions, decode_function, emit_chunks, end_after_call, leaving_targets, runtime_header,
+};
 
 const CLANG: &str = r"D:\Projects\RecompLauncherEngine\build\tools\llvm-mingw\bin\clang.exe";
 const FLAGS: [&str; 3] = ["-O2", "-fno-vectorize", "-fno-slp-vectorize"];
@@ -160,7 +162,7 @@ fn an_end_that_can_continue_is_dispatched() {
         let function = decode_function(*name, bytes, *start, end).unwrap();
         let continues = [RUNS_ON, STOPS].contains(rule);
         assert_eq!(
-            leaving_targets(&function).contains(&end),
+            leaving_targets(&function).contains(&end) || end_after_call(&function) == Some(end),
             continues,
             "{name}"
         );

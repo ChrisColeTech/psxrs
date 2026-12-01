@@ -66,7 +66,7 @@ pub use emit_table::{emit_function_declarations, emit_function_table};
 pub use error::TranslateError;
 pub use resume::classify_resumable;
 pub use tables::{JumpTable, recognize_jump_tables};
-pub use targets::leaving_targets;
+pub use targets::{end_after_call, leaving_targets};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum InstructionSupport {
