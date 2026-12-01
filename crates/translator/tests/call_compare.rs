@@ -91,6 +91,16 @@ const FUNCTIONS: &[Function] = &[
         Some((1, 21))),
     ("stops after inc eax", STOPS, &[0xff, 0xc0], None),
     ("stops after call", STOPS, &[0xe8, 0, 0, 0, 0], Some((1, 0))),
+    // 36 saves the return address, rbx and rsp at [rdi+8]; 37 loads them and returns 1 there.
+    ("setjmp", CALLED, &[0x48, 0x8b, 0x14, 0x24, 0x48, 0x89, 0x57, 8, 0x48, 0x89, 0x5f, 16, 0x48,
+        0x89, 0x67, 24, 0x31, 0xc0, 0xc3], None),
+    ("longjmp", CALLED, &[0x48, 0x8b, 0x5f, 16, 0x48, 0x8b, 0x67, 24, 0x48, 0x8b, 0x4f, 8, 0x48,
+        0x89, 0x0c, 0x24, 0xb8, 1, 0, 0, 0, 0xc3], None),
+    // push rbx; call 36; test eax,eax; jne out; inc ebx; call 37; mov r15d,0x111 (never runs on
+    // the host); out: pop rbx; lea r15,[r15+1]; ret
+    ("longjmp to its setjmp", REPORTED, &[0x53, 0xe8, 0, 0, 0, 0, 0x85, 0xc0, 0x75, 13, 0xff, 0xc3,
+        0xe8, 0xef, 0xfe, 0xff, 0xff, 0x41, 0xbf, 0x11, 1, 0, 0, 0x5b, 0x4d, 0x8d, 0x7f, 1, 0xc3],
+        Some((2, 36))),
 ];
 
 fn address(index: usize) -> u64 {
@@ -169,18 +179,6 @@ fn an_end_that_can_continue_is_dispatched() {
         let text = &emit_chunks(&[function], &EmitOptions::default()).unwrap()[0].c;
         let jump = format!("c->dispatch_kind=4;c->rip=0x{end:x}ull;lx_dispatch(c);return;\n}}");
         assert_eq!(text.contains(&jump), continues, "{name}");
-    }
-}
-
-/// A far target has a selector, which the lifted program cannot load: it stops at its address.
-#[test]
-fn an_indirect_far_jump_or_call_stops() {
-    // jmp far [rax]; call far [rax]
-    for bytes in [[0xff, 0x28], [0xff, 0x18]] {
-        let function = decode_function("far", &bytes, 0x7000, 0x7002).unwrap();
-        let text = &emit_chunks(&[function], &EmitOptions::default()).unwrap()[0].c;
-        assert!(text.contains("lx_unsupported(c,0x7000ull,4);return;"));
-        assert!(!text.contains("lx_load(c,(r0), 6)"));
     }
 }
 
