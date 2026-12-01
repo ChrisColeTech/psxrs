@@ -70,15 +70,17 @@ fn a_linear_target_is_sampled_into_the_display_buffer() {
     }
 }
 
-/// A texture that isn't exactly a target that was drawn into is refused, even if its memory
-/// could be read. So is memory in a target, for any other use.
+/// A texture that shares memory with a target and isn't exactly that target is refused, even
+/// if its memory could be read. So is memory in a target, for any other use, and a texture in
+/// memory that isn't linear. (`gfx10_linear` has the linear ones, which are read.)
 #[test]
 fn a_texture_that_is_not_a_whole_target_stops_by_name() {
     let Some(title) = Title::new() else { return };
     prepare(&title);
     let whole = texture(FREE, SIZE, IDENTITY, 0);
-    let error = title.submit(&textured(whole)).expect_err("not drawn");
-    assert!(error.detail.contains("a texture in memory"), "{error}");
+    let tiled = texture(FREE, SIZE, IDENTITY, 27);
+    let error = title.submit(&textured(tiled)).expect_err("not drawn");
+    assert!(error.detail.contains("which isn't linear"), "{error}");
     pattern(&title, 0);
     let mut levels = whole;
     levels[3] |= 1 << 16;
@@ -95,7 +97,7 @@ fn a_texture_that_is_not_a_whole_target_stops_by_name() {
         ),
         (
             texture(FREE + 0x100, SIZE, IDENTITY, 0),
-            "a texture in memory",
+            "are in the render target at 0x40000",
         ),
     ] {
         let error = title.submit(&textured(words)).expect_err(named);
