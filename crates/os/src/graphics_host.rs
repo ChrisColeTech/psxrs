@@ -58,4 +58,11 @@ pub trait GraphicsHost: Send + Sync {
         buffers: &[(CommandBuffer, CommandBuffer)],
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError>;
+
+    /// Executes packets the driver itself owns: the hardware defaults it sends before a
+    /// frame's first submitted buffer.
+    fn execute(&self, words: &[u32], memory: &dyn GuestAccess) -> Result<(), RegistryError>;
+
+    /// The frame's submits are over (`sceGnmSubmitDone`).
+    fn frame_done(&self) -> Result<(), RegistryError>;
 }

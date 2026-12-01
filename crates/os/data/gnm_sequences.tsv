@@ -1,0 +1,82 @@
+# The fixed PM4 word runs libSceGnmDriver's initialisation writers put into a title's command
+# buffer (base console). One packet per row; rows of one sequence are written in file order.
+# Words are hexadecimal. reference-matched: shadPS4Plus gnmdriver/gnmdriver.cpp:108-117
+# (clear_state), gnmdriver_init.h:254-301 (hardware_350, after its two-word preamble),
+# gnmdriver_init.h:428-463 (context_400).
+# sequence	words
+clear_state	c0012800 80000000 80000000
+clear_state	c0001200 0
+clear_state	c0055800 2ec47fc0 ffffffff 0 0 0 a
+hardware_350	c0017600 216 ffffffff
+hardware_350	c0017600 217 ffffffff
+hardware_350	c0017600 215 0
+hardware_350	c0016900 2f9 2d
+hardware_350	c0016900 282 8
+hardware_350	c0016900 280 80008
+hardware_350	c0016900 281 ffff0000
+hardware_350	c0016900 204 0
+hardware_350	c0016900 206 43f
+hardware_350	c0016900 83 ffff
+hardware_350	c0016900 317 10
+hardware_350	c0016900 2fa 3f800000
+hardware_350	c0016900 2fc 3f800000
+hardware_350	c0016900 2fb 3f800000
+hardware_350	c0016900 2fd 3f800000
+hardware_350	c0016900 202 cc0010
+hardware_350	c0016900 30e ffffffff
+hardware_350	c0016900 30f ffffffff
+hardware_350	c0002f00 1
+hardware_350	c0017600 7 1701ff
+hardware_350	c0017600 46 1701fd
+hardware_350	c0017600 87 1701ff
+hardware_350	c0017600 c7 1701fd
+hardware_350	c0017600 107 17
+hardware_350	c0017600 147 1701fd
+hardware_350	c0017600 47 1c
+hardware_350	c0016900 1b1 2
+hardware_350	c0016900 101 0
+hardware_350	c0016900 100 ffffffff
+hardware_350	c0016900 103 0
+hardware_350	c0016900 284 0
+hardware_350	c0016900 290 0
+hardware_350	c0016900 2ae 0
+hardware_350	c0016900 102 0
+hardware_350	c0016900 292 0
+hardware_350	c0016900 293 6020000
+hardware_350	c0016900 2f8 0
+hardware_350	c0016900 2de 1e9
+hardware_350	c0036900 295 100 100 4
+hardware_350	c0017900 200 e0000000
+hardware_350	c0016900 2aa ff
+context_400	c0012800 80000000 80000000
+context_400	c0001200 0
+context_400	c0016900 2f9 2d
+context_400	c0016900 282 8
+context_400	c0016900 280 80008
+context_400	c0016900 281 ffff0000
+context_400	c0016900 204 0
+context_400	c0016900 206 43f
+context_400	c0016900 83 ffff
+context_400	c0016900 317 10
+context_400	c0016900 2fa 3f800000
+context_400	c0016900 2fc 3f800000
+context_400	c0016900 2fb 3f800000
+context_400	c0016900 2fd 3f800000
+context_400	c0016900 202 cc0010
+context_400	c0016900 30e ffffffff
+context_400	c0016900 30f ffffffff
+context_400	c0002f00 1
+context_400	c0016900 1b1 2
+context_400	c0016900 101 0
+context_400	c0016900 100 ffffffff
+context_400	c0016900 103 0
+context_400	c0016900 284 0
+context_400	c0016900 290 0
+context_400	c0016900 2ae 0
+context_400	c0016900 102 0
+context_400	c0016900 292 0
+context_400	c0016900 293 6020000
+context_400	c0016900 2f8 0
+context_400	c0016900 2de 1e9
+context_400	c0036900 295 100 100 4
+context_400	c0016900 2aa ff

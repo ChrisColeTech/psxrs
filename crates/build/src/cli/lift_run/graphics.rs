@@ -66,4 +66,12 @@ impl GraphicsHost for Graphics {
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
         self.host()?.submit(buffers, memory)
     }
+
+    fn execute(&self, words: &[u32], memory: &dyn GuestAccess) -> Result<(), RegistryError> {
+        self.host()?.execute(words, memory)
+    }
+
+    fn frame_done(&self) -> Result<(), RegistryError> {
+        self.host()?.frame_done()
+    }
 }

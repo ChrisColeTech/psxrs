@@ -3,8 +3,16 @@
 mod args;
 mod audio_out;
 mod av_player;
+mod console_features;
 mod event_queue_system;
+mod gnm_draws;
 mod gnm_events;
+mod gnm_flip_request;
+mod gnm_init;
+mod gnm_packets;
+mod gnm_shaders;
+mod gnm_submit;
+mod gnm_submit_buffers;
 mod graphics_host;
 mod guest_objects;
 mod host_data;
@@ -63,6 +71,7 @@ mod startup_heap_trace;
 mod startup_hle;
 mod startup_libc;
 mod startup_memory;
+mod startup_memory_release;
 mod startup_mmap;
 mod startup_modules;
 mod startup_mutex;
@@ -102,6 +111,7 @@ mod startup_time;
 mod startup_time_zone;
 mod startup_tls;
 mod startup_user_service;
+mod thread_names;
 mod trace;
 mod ult_threads;
 mod vfs;
@@ -122,7 +132,8 @@ pub use av_player::{
     AudioBlock, MediaDecoder, MediaHost, MediaStream, MovieClock, OpenError, StreamKind,
     VideoFrame, host_decoders, register_av_player, register_av_player_with,
 };
-pub use gnm_events::register_gnm_driver;
+pub use gnm_events::{GnmDriver, register_gnm_driver};
+pub use gnm_submit::register_gnm_submit;
 pub use graphics_host::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, Surface};
 pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
 pub use host_data_table::SYMBOLS;
@@ -157,4 +168,4 @@ pub use startup_system_service::SYSTEM_LANGUAGE;
 pub use startup_thread_specific_finish::{RUNTIME_LIBRARY, THREAD_SPECIFIC_NEXT};
 pub use trace::{Backend, ImportTrace, TraceResult};
 pub use vfs::Vfs;
-pub use video_out::register_video_out;
+pub use video_out::{VideoOut, register_video_out};

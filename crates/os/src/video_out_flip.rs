@@ -16,7 +16,7 @@ use crate::event_queue_system::{FILTER_VIDEO_OUT, trigger};
 use crate::services::platform;
 use crate::video_out_constants::*;
 use crate::video_out_port::{PendingFlip, Service, State, is_port, process_time};
-use crate::{Registry, RegistryError, Value};
+use crate::{Registry, RegistryError, Surface, Value};
 
 pub(crate) fn register(registry: &mut Registry, state: &State) -> Result<(), RegistryError> {
     let service = Arc::clone(state);
@@ -60,6 +60,28 @@ pub(crate) fn register(registry: &mut Registry, state: &State) -> Result<(), Reg
     )
 }
 
+/// Whether a flip of slot `index` would be taken now: its surface (none for a blank frame), or
+/// the error code `sceVideoOutSubmitFlip` answers.
+pub(crate) fn accepted(
+    service: &Service,
+    index: i32,
+) -> Result<Result<Option<Surface>, u64>, RegistryError> {
+    if !(-1..BUFFERS as i32).contains(&index) {
+        return Ok(Err(INVALID_INDEX));
+    }
+    let port = service.port()?;
+    let surface = usize::try_from(index)
+        .ok()
+        .and_then(|slot| port.surface(slot));
+    if index != -1 && surface.is_none() {
+        return Ok(Err(INVALID_INDEX));
+    }
+    if index != -1 && port.pending.len() >= port.registered() {
+        return Ok(Err(FLIP_QUEUE_FULL));
+    }
+    Ok(Ok(surface))
+}
+
 /// Presents slot `index` (or a blank frame) and queues its flip for the next vblank.
 pub(crate) fn submit(
     service: &Service,
@@ -67,21 +89,9 @@ pub(crate) fn submit(
     argument: i64,
     end_of_pipe: bool,
 ) -> Result<u64, RegistryError> {
-    if !(-1..BUFFERS as i32).contains(&index) {
-        return Ok(INVALID_INDEX);
-    }
-    let surface = {
-        let port = service.port()?;
-        let surface = usize::try_from(index)
-            .ok()
-            .and_then(|slot| port.surface(slot));
-        if index != -1 && surface.is_none() {
-            return Ok(INVALID_INDEX);
-        }
-        if index != -1 && port.pending.len() >= port.registered() {
-            return Ok(FLIP_QUEUE_FULL);
-        }
-        surface
+    let surface = match accepted(service, index)? {
+        Ok(surface) => surface,
+        Err(code) => return Ok(code),
     };
     service.host.present(surface.as_ref(), &*service.memory)?;
     let mut port = service.port()?;
