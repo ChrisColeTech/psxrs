@@ -235,3 +235,72 @@ Rush 2 import `sceRtcParseDateTime` only from their NP toolkit, and Estival from
 - **Not added:** `sceNetCtlInit`, which would only return 0.
 - **Tests:** `os/tests/np_older_queries.rs` (2). Before, the three calls stopped as "no sourced
   implementation" (not run on the old code).
+
+### Batch 4: the dialogs' status (2 functions, for Gravity Rush 2; order not known)
+
+- **`sceMsgDialogGetStatus` and `sceSaveDataDialogGetStatus`** (`startup_dialogs/status.rs`)
+  answer what the two `UpdateStatus` calls do: 0, or 1 once the library is started. The
+  references differ only on how a running dialog goes on. None runs here, because an open stops
+  by name.
+- **Test:** one in `dialog_library_queries.rs`: both calls, through each library's start, an
+  open that stops, and its end. Before, both stopped as "no sourced implementation" (not run on
+  the old code).
+
+### Batch 5: AppContent with nothing installed (2 functions; order not known)
+
+- **`sceAppContentGetEntitlementKey`** (Bullet Girls, Gravity Rush 2 and Gal Gun) **and
+  `sceAppContentGetAddcontInfo`** (Bullet Girls; `startup_app_content/entitlements.rs`): no
+  entitlement (`0x80d90007`), and PARAMETER for a null pointer. shadPS4Plus, rps5e and PS4Recomp
+  agree on both, and AnyPS5-ps4 on the second. Before Initialize they differ, so it stops by
+  name.
+- **This is right only while psxrs installs no add-ons.** Some of these titles have DLC
+  packages beside them in `DUMPS`. Nothing reads those, and `sceAppContentGetAddcontInfoList`
+  already says that there are none. Installing add-ons would be a wave of its own.
+- **Skipped, because the references differ:** `sceAppContentAddcontMount` (rps5e answers no
+  entitlement, the others not found) and `...AddcontUnmount` (all differ).
+- **Not done:** `sceAppContentTemporaryDataMount2`. Three references clear `/temp0` when asked to
+  format it, and shadPS4Plus ignores that option. A second mount differs too.
+- **Test:** `os/tests/app_content_queries.rs` (1). Before, both stopped as "no sourced
+  implementation" (not run on the old code).
+
+### GnmDriver, for a wave of its own after W-BATCH (nothing was started)
+
+These 65 functions are missing in at least five of the seven PS4 titles that were read. The
+numbers before the names are how many titles import them. The references are shadPS4Plus
+`gnmdriver/gnmdriver.cpp` (the line of each is given) and PS4Recomp
+`libSceGnmDriver/ps4_gnmdriver.c` (which was only searched for nine of them, and has all nine).
+**Only whether shadPS4Plus has code was checked, and not whether the two agree.**
+
+- **Code of more than 8 lines (27), which is where a wave could start:**
+  - 7: `DingDong` 287, `DispatchInitDefaultHardwareState` 410,
+    `GetTheTessellationFactorRingBufferBaseAddress` 1001, `InsertPopMarker` 1028,
+    `InsertPushColorMarker` 1040, `InsertPushMarker` 1063, `InsertSetMarker` 1089,
+    `InsertWaitFlipDone` 1116, `MapComputeQueue` 1164, `SetEsShader` 1526, `SetGsShader` 1562,
+    `SetHsShader` 1590, `SetLsShader` 1620, `UpdateGsShader` 2315, `UpdateHsShader` 2346
+  - 6: `SetEmbeddedPsShader` 1405, `SetEmbeddedVsShader` 1474
+  - 5: `DispatchDirect` 365, `DispatchIndirect` 382, `DispatchIndirectOnMec` 398,
+    `DrawIndexIndirect` 479, `DrawIndirect` 594, `ResetVgtControl` 1280,
+    `SetCsShaderWithModifier` 1372, `SetVgtControl` 1757, and
+    `SubmitAndFlipCommandBuffersForWorkload` 2146 and `SubmitCommandBuffersForWorkload` 2165
+- **8 lines or fewer, mostly one fixed answer (21). This is not evidence of what a console
+  does:**
+  - 7: `sceRazorCaptureImmediate`, `IsUserPaEnabled`, `DriverTriggerCapture`,
+    `DriverCaptureInProgress`, `UnmapComputeQueue`, `MapComputeQueueWithPriority` (calls
+    `MapComputeQueue`)
+  - 6: `DriverTraceInProgress`
+  - 5: `GetGpuInfoStatus`, `GetGpuBlockStatus`, `GetShaderProgramBaseAddress`,
+    `GetShaderStatus`, `GetLastWaitedAddress`, `GetProtectionFaultTimeStamp`,
+    `ValidateOnSubmitEnabled`, `ValidateGetVersion`, `ValidateResetState`,
+    `ValidationRegisterMemoryCheckCallback`, `CreateWorkloadStream`, `BeginWorkload`,
+    `EndWorkload`, `DingDongForWorkload` (calls `DingDong`)
+- **Stubs in shadPS4Plus (17), which need another source:**
+  - 7: `DebugHardwareStatus`, `DisableMipStatsReport`, `FlushGarlic`, `GetEqTimeStamp`,
+    `InsertSetColorMarker`, `LogicalCuIndexToPhysicalCuIndex`,
+    `LogicalCuMaskToPhysicalCuMask`, `RequestFlipAndSubmitDone`,
+    `RequestMipStatsReportAndReset`, `SetGsRingSizes`, `SetupMipStatsReport`
+  - 5: `DestroyWorkloadStream`, `DrawIndexMultiInstanced`, `DrawOpaqueAuto`,
+    `GetNumTcaUnits`, `RequestFlipAndSubmitDoneForWorkload`, `SetWaveLimitMultipliers`
+
+A packet writer is only useful once the executor runs its packets. So compute queues, the
+tessellation and geometry stages, and indirect draws need work in the executor and renderer
+too.
