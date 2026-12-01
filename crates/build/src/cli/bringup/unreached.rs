@@ -48,12 +48,13 @@ impl GuestAccess for Unreached {
     }
 }
 
-/// Registers the VideoOut and GnmDriver names.
+/// Registers the VideoOut, GnmDriver and AGC submit names.
 pub(super) fn register(
     registry: &mut os::Registry,
     kernel: &os::KernelServices,
 ) -> Result<(), RegistryError> {
     let video = os::register_video_out(registry, kernel, Arc::new(Unreached), Arc::new(Unreached))?;
     let driver = os::register_gnm_driver(registry, kernel)?;
-    os::register_gnm_submit(registry, &driver, &video, None)
+    os::register_gnm_submit(registry, &driver, &video, None)?;
+    os::register_agc_submit(registry, &video, Arc::new(gpu::Gfx10Queue::new()))
 }

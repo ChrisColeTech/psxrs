@@ -14,6 +14,7 @@ use std::sync::Mutex;
 pub use button::PadButton;
 pub use data::{TOUCH_HEIGHT, TOUCH_WIDTH};
 pub use port::register_pad;
+pub(crate) use port::{Function, INVALID_ARG, INVALID_HANDLE, Pad, Port, initialized, opened};
 
 /// Samples `scePadRead` can hand back in one call.
 pub(crate) const HISTORY: usize = 64;

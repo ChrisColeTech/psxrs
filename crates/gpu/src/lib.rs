@@ -8,5 +8,6 @@ pub use model::{
     SurfaceShape,
 };
 pub use services::{
-    Executor, Host, HostOptions, Renderer, execute_compute, execute_copy, programs, take_phases,
+    Executor, Gfx10Queue, Host, HostOptions, Renderer, execute_compute, execute_copy, programs,
+    take_phases,
 };

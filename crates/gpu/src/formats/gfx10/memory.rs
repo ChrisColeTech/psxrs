@@ -1,0 +1,122 @@
+//! The gfx10 packets that order, wait for or write memory, field by field.
+//!
+//! - **Acquire** (8 words): engine and colour/depth operations, size and base in 256-byte
+//!   blocks (40 bits each), the poll interval, and the cache control. The fields AnyPS5 allows
+//!   are taken; a cache discard is not.
+//! - **Release** (8 words): word 1 has the event (bits 0-5), its index (8-11: 6 from event
+//!   `0x2f`, else 5), the cache control (12-23) and the cache policy (25-26). Word 2 has the
+//!   destination (16-17; 0 and 1 are both memory), the interrupt (24-26) and the data kind
+//!   (29-31: 0 none, 1 32 bits, 2 64 bits). Then the address, the data and the interrupt
+//!   context, which is used only with an interrupt. Interrupts, clocks (kinds 3 and 4) and GDS
+//!   (kind 5) are refused.
+//! - **Wait** (7 or 9 words): the comparison (bits 0-2), memory (bit 4) and the cache policy
+//!   (25-26). Any other operation is refused.
+//! - **Write**: destinations 2 and 5 (memory), the write confirmation (bit 20), the cache
+//!   policy and the engine (bit 30). A write that does not move on (bit 16) is refused.
+//!
+//! reference-matched: rps5e `agc/pm4/interp.rs` (`release_mem_native`, `wait_reg_mem`,
+//! `write_data_native`), AnyPS5 `Execution/src/Pm4.cpp` (`Validate`).
+
+use super::wide;
+use crate::model::gfx10::Command;
+
+const POLICY: u32 = 3 << 25;
+
+fn refuse<T>(name: &str, body: &[u32]) -> Result<T, String> {
+    Err(format!("{name} with words {body:x?}"))
+}
+
+pub(super) fn acquire(body: &[u32]) -> Result<Command<'_>, String> {
+    let &[control, _, size_high, _, base_high, poll, cache] = body else {
+        return refuse("ACQUIRE_MEM", body);
+    };
+    let known = control & !0x8628_7fc3 == 0
+        && size_high <= 0xff
+        && base_high <= 0xff
+        && poll <= 0xffff
+        && cache & !0x3_dfff == 0;
+    if !known {
+        return refuse("ACQUIRE_MEM", body);
+    }
+    Ok(Command::Ordering)
+}
+
+pub(super) fn release(body: &[u32]) -> Result<Command<'_>, String> {
+    let &[event, control, low, high, data_low, data_high, _context] = body else {
+        return refuse("RELEASE_MEM", body);
+    };
+    let index = if event & 0x3f >= 0x2f { 6 } else { 5 };
+    let (destination, interrupt) = (control >> 16 & 3, control >> 24 & 7);
+    if interrupt != 0 {
+        return Err(format!("RELEASE_MEM with interrupt {interrupt}: {body:x?}"));
+    }
+    let value = wide(data_low, data_high);
+    let (bytes, value) = match control >> 29 {
+        0 => (0, 0),
+        1 => (4, value & 0xffff_ffff),
+        2 => (8, value),
+        kind => return Err(format!("RELEASE_MEM with data kind {kind}: {body:x?}")),
+    };
+    let address = wide(low, high);
+    let known = event & !(0xff_ff3f | POLICY) == 0
+        && event >> 8 & 0xf == index
+        && control & !0xe703_0000 == 0
+        && destination <= 1
+        && high <= 0xffff
+        && (bytes == 0 || (address != 0 && address.is_multiple_of(bytes as u64)));
+    if !known {
+        return refuse("RELEASE_MEM", body);
+    }
+    Ok(Command::Release {
+        address,
+        value,
+        bytes,
+    })
+}
+
+pub(super) fn write(body: &[u32]) -> Result<Command<'_>, String> {
+    let [control, low, high, values @ ..] = body else {
+        return refuse("WRITE_DATA", body);
+    };
+    let known = control & !(0x4010_0f00 | POLICY) == 0
+        && matches!(control >> 8 & 0xf, 2 | 5)
+        && low & 3 == 0
+        && *high <= 0xffff
+        && !values.is_empty();
+    if !known {
+        return refuse("WRITE_DATA", body);
+    }
+    Ok(Command::Write {
+        address: wide(*low, *high),
+        values,
+    })
+}
+
+pub(super) fn wait(body: &[u32], double: bool) -> Result<Command<'_>, String> {
+    let (control, low, high, reference, mask, poll) = match *body {
+        [control, low, high, reference, mask, poll] if !double => {
+            (control, low, high, reference.into(), mask.into(), poll)
+        }
+        [control, low, high, r0, r1, m0, m1, poll] if double => {
+            (control, low, high, wide(r0, r1), wide(m0, m1), poll)
+        }
+        _ => return refuse("WAIT_REG_MEM", body),
+    };
+    let known = control & !(0x17 | POLICY) == 0
+        && control & 0x10 != 0
+        && control & 7 <= 6
+        && low & if double { 7 } else { 3 } == 0
+        && high <= 0xffff
+        && wide(low, high) != 0
+        && poll <= 0xffff;
+    if !known {
+        return refuse("WAIT_REG_MEM", body);
+    }
+    Ok(Command::Wait {
+        address: wide(low, high),
+        function: control & 7,
+        reference,
+        mask,
+        wide: double,
+    })
+}

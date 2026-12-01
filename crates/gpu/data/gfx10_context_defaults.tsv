@@ -1,0 +1,21 @@
+# The gfx10 context registers a clear leaves other than 0: first register, then its values.
+# reference-matched, the same in both: rps5e ps5gpu/src/render/regfile.rs
+# (initial_context_registers) and AnyPS5 Execution/include/QueueState.hpp
+# (BuildInitialContextRegisters). rps5e alone gives 0 to the registers AnyPS5 does not list.
+# The registers they set differently are not here (constants/gfx10.rs, UNSETTLED).
+# Two rules more, both references: each of the 16 scissors from 094 is 80000000 40004000, and
+# each of the 16 viewports from 10f is 3f800000 0 three times (services/gfx10/state.rs).
+009	3f800000
+00d	40004000
+081	80000000 40004000 ffff
+08c	aa99aaaa
+090	80000000 40004000
+1e0	20010001 20010001 20010001 20010001 20010001 20010001 20010001 20010001
+202	00cc0010
+206	0000043f
+280	00080008 ffff0000
+292	00000002
+2dc	0000aa00
+2f9	0000002d
+30e	ffffffff ffffffff
+313	00006000
