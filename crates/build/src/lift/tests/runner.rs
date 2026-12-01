@@ -107,6 +107,27 @@ fn host_faults_name_the_instruction_and_the_target() {
     assert!(source.contains("guest<LX_GUEST_SIZE?\"guest\":\"outside-guest\""));
 }
 
+/// A host fault says where the guest was: the registers, the top of the guest stack and the
+/// return addresses on it, read without faulting again. The report leaves in one write, after
+/// the handler is defined and before the transport installs it (W-X6: the old line was printed
+/// in pieces, landed inside `lift-run`'s trace lines, and named no caller).
+#[test]
+fn host_faults_report_the_guest_callers_in_one_write() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    let handler = source.find("report_exception(EXCEPTION_POINTERS*info){");
+    let installed = source.find("AddVectoredExceptionHandler(0,report_exception)");
+    assert!(handler.expect("handler") < installed.expect("installation"));
+    assert!(source.contains("lift fault registers"));
+    assert!(source.contains("lift fault stack rsp=%llx words="));
+    assert!(source.contains("lift fault returns (rsp offset:address)"));
+    assert!(source.contains("if(fault_after_call(word))"));
+    assert!(source.contains("ReadProcessMemory(GetCurrentProcess(),guest_base+a,out,n,&got)"));
+    let body = &source[handler.expect("handler")..installed.expect("installation")];
+    let body = &body[..body.find("EXCEPTION_CONTINUE_SEARCH").expect("handler end")];
+    assert_eq!(body.matches("WriteFile(").count(), 1);
+    assert!(!body.contains("fprintf("));
+}
+
 /// `getargc`/`getargv` answer from `constants::guest`; the runner must build the argument block
 /// where those constants say it is: the name at the stack base + 0x100, the block {count, vector}
 /// 0x20 after it, so `argv[0]`'s slot is 8 bytes into the block.
