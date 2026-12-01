@@ -22,5 +22,7 @@ pub const SINGLE_IMAGE_OBJECT_BYTES: u64 = 1 << 30;
 pub const PART_OBJECT_BYTES: u64 = 512 << 20;
 /// Functions a part may export: a DLL's export ordinals are 16 bits.
 pub const PART_FUNCTIONS: usize = 60_000;
+/// The generated file holding the dispatch table: one `switch` with a case per guest function.
+pub const DISPATCH_TABLE: &str = "functions.c";
 /// The environment form of `--jobs`.
 pub const JOBS_ENV: &str = "PSXRS_JOBS";

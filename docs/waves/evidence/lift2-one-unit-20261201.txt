@@ -1,0 +1,62 @@
+W-LIFT2 item 2: one compiler for 75 minutes in build 12
+date: 2026-12-01
+host: Core Ultra 9 285K (24 cores), 128 GB, Windows 10; llvm-mingw clang. Two other agents were
+  working, and some of these runs overlapped each other: every time here is indicative.
+
+1. The launch does not change what the scheduler sees (a probe script, run both ways)
+                     agent shell                     Win32_Process.Create
+   parent            pwsh                            WmiPrvSE
+   cores, priority   24, Normal                      24, Normal
+   free RAM          88,804 MB                       88,646 MB
+   commit available  78,894 MB                       78,626 MB
+   job object        yes, no memory/process limit    none
+   These are today's values, not the values at 00:25 when build 12 ran.
+
+2. What build 12's log holds (%TEMP%\b5-build12.status, .err; read only)
+   t=183 s: 0 compilers. Next line t=341 s: 2 (a clang driver and its clang-23). Every one of the
+   94 lines from there to t=4869 s says 2. No sample falls in the 158 s between.
+   Peak tree by t=341 s: 7,993 MB, against 5,597 MB at t=341 s and 6,662 MB at t=183 s.
+   Tree: 5,597 MB for t=341-683, 6,571-6,582 MB for t=719-1011, 7,277-7,284 MB for t=1235-4869.
+   Compilers that start and end would move that figure. A line is written about every 35 s.
+   The progress lines in .err have no times, so the log cannot name the unit or date the other 216.
+
+3. The dispatch table (functions.c: one switch, a case per function), one clang at a time,
+   -O2 -fno-vectorize -fno-slp-vectorize, synthetic tables of the generated shape:
+     cases      source    with block placement      with -mllvm -disable-block-placement
+     5,000      0.3 MB    0.5 s                     -
+     10,000     0.7 MB    1.6 s                     -
+     20,000     1.4 MB    5.9-7.7 s                 1.9 s
+     40,000     2.7 MB    25-30 s                   5.0 s
+     160,000    10.8 MB   not run                   57.7 s
+     365,000    24.7 MB   see section 6             459.9 s
+   -ftime-report at 20,000: "Branch Probability Basic Block Placement" 4.56 of 6.22 s.
+   -O1: no better (7.0 and 30.1 s at 20,000 and 40,000). -O0: 0.6 and 1.2 s, but slow code.
+   No tail merging: no better. The new flag is still worse than linear, so a second cost remains.
+   Burst Re:Newal's real functions.c (34,675 cases, 2.4 MB): 39.4 s before, 14.9 s after.
+
+4. Lookups (40,000 cases, 21 million random dispatches a run, three runs)
+   with block placement 41.0, 40.8, 41.1 ns; without 37.8, 37.0, 39.0 ns.
+   Same sum, no lookup missed, in both. Text size equal at 20,000 cases (llvm-size).
+
+5. The scheduler under Win32_Process.Create (new tool, Burst Re:Newal CUSA11712, 62 units)
+   WmiPrvSE -> pwsh script -> psxrs-build build <folder> --backend lift
+     --outdir target\lift2-wmi-burst --jobs 8, set to Below Normal,
+     CARGO_TARGET_DIR=target\lift2-wmi (an empty cache).
+   exit 0, 367 s; 0 hits, 62 misses; compile 354.3 s, link 0.9 s; output 135,542,784 bytes,
+   sha256 7adb59777e14e6131e5f9def259ab93afaac18eee2b3011ea2cd4b006b5ea7fd
+   Sampled about once a second: 8 units from t=12 s to t=253 s, then 7, 6, 5, 4, 2, and one
+   alone from t=275 s to t=355 s. That one is chunk_00049.c (seen t=194-355 s; 278 functions and
+   15,540 resume cases), not the table (seen t=234-248 s). Resumable code is slow to compile, and
+   the queue is ordered by source size, so such a unit can start late.
+   Not run: the old tool under this launch, a run at --jobs 22, and lift-run on the output.
+
+6. Is the lone compiler of build 12 the table? INCONCLUSIVE.
+   The parent's tree is 4,812 MB in the first line after the last compiler ended (t=4909 s). If it
+   was the same before, the lone compiler held about 785 MB, then 1,760-1,770, then 2,465-2,472.
+   One compile of the synthetic 365,000-case table with the old flags (every 15 s): 861 MB at
+   t=16 s, 1,018 at t=31 s, then 993-998 MB up to t=336 s. It was stopped by PID soon after that
+   sample, still compiling. The flat shape is alike, the level is not (998 against 785 MB), and
+   the run was too short to reach any later step. The synthetic source also has no psxrs_cpu.h.
+   Scaling 25-30 s at 40,000 cases by the square of the size gives 2,100-2,500 s at 365,000,
+   against about 4,600 s for the lone compiler: long enough to be a candidate, not a match.
+   The old flags were never run to the end at 365,000 cases, so the saving there is not measured.

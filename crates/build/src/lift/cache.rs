@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::model::LiftError;
 use super::schedule::{self, Limits};
-use super::toolchain::FLAGS;
+use super::toolchain::flags;
 use crate::constants::{compile as budget, words};
 
 pub struct CacheResult {
@@ -86,7 +86,7 @@ fn task(source: PathBuf, identity: &str, header: &[u8]) -> Result<Task, LiftErro
     let mut hash = Sha256::new();
     hash.update(b"psxrs-lift-object-v1\0");
     hash.update(identity.as_bytes());
-    hash.update(FLAGS.join("\0").as_bytes());
+    hash.update(flags(&source).join("\0").as_bytes());
     hash.update(b"-I.");
     hash.update(header);
     hash.update(content);
@@ -110,7 +110,7 @@ fn compile_one(
     let failed = |error: std::io::Error| format!("compile {}: {error}", task.source.display());
     let result = Command::new(clang)
         .current_dir(root)
-        .args(FLAGS)
+        .args(flags(&task.source))
         .arg("-I.")
         .args(["-c", "-o"])
         .arg(&object)
