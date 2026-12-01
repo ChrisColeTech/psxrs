@@ -79,11 +79,13 @@ pub fn select(module: &ModuleInput, next: u64) -> Result<LaidOutModule, RelinkEr
             "overflow",
         )
     })?;
+    // A PT_TLS header of no size is a module without a TLS block (GTA VI's
+    // `libSceNpCppWebApi.prx` carries one: every field 0, alignment included).
     let tls = module
         .image
         .segments
         .iter()
-        .find(|segment| segment.kind == loader::constants::PT_TLS)
+        .find(|segment| segment.kind == loader::constants::PT_TLS && segment.memory_size != 0)
         .map(|segment| crate::TlsManifest {
             module_id: 0,
             image: segment.address + delta,

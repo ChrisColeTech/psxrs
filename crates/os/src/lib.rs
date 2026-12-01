@@ -15,7 +15,18 @@ mod mount_store;
 mod mount_store_file;
 mod ngs2;
 mod nid_names;
+mod nid_names_ps5;
 mod pad;
+mod ps5_args;
+mod ps5_arguments;
+mod ps5_direct_memory;
+mod ps5_hle;
+mod ps5_kernel_process;
+mod ps5_posix_files;
+mod ps5_random;
+mod ps5_sync_on_address;
+mod ps5_system_service;
+mod ps5_user_service;
 mod registry;
 mod registry_error;
 mod save_data;
@@ -112,10 +123,13 @@ pub use mount_packages::PackageMount;
 pub use mount_store::{FileStore, HostStore, OpenMode, Store, StoreError};
 pub use ngs2::register_ngs2;
 pub use nid_names::ps4_name;
+pub use nid_names_ps5::{nid_name, ps5_rows};
 pub use pad::{
     PadAxes, PadButton, PadInput, PadOutput, PadSample, STICK_CENTRE, TOUCH_HEIGHT, TOUCH_WIDTH,
     register_pad,
 };
+pub use ps5_arguments::ProcessArguments;
+pub use ps5_hle::{register_process_arguments, register_ps5};
 pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry};
 pub use registry_error::RegistryError;
 pub use save_data::{SaveFolder, register_save_data};

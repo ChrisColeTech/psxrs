@@ -114,14 +114,24 @@ fn registry(
         os::register_app_parameters(&mut registry, vfs.clone())?;
         os::register_playgo(&mut registry, vfs, os::SYSTEM_LANGUAGE)?;
     }
+    os::register_ps5(&mut registry, modules::records(manifest))?;
+    os::register_process_arguments(&mut registry, started_with())?;
     for import in &manifest.imports {
         if import.symbol_kind == 2
             && import.resolution != relinker::ImportResolution::BundledGuest
             && !registry.contains(&import.library, &import.nid)
         {
-            let name = os::ps4_name(&import.library, &import.nid).unwrap_or(&import.nid);
+            let name = os::nid_name(&import.library, &import.nid).unwrap_or(&import.nid);
             registry.register_unimplemented(&import.library, &import.nid, name)?;
         }
     }
     Ok(registry)
+}
+
+/// What the lift runner starts the process with (`getargc`/`getargv`).
+pub(super) fn started_with() -> os::ProcessArguments {
+    os::ProcessArguments {
+        count: crate::constants::guest::ARGUMENT_COUNT,
+        vector: crate::constants::guest::ARGUMENT_VECTOR,
+    }
 }
