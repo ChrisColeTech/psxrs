@@ -62,6 +62,8 @@ typedef __m128 lx_ps; typedef __m128d lx_pd;
 #endif
 
 #if defined(__wasm_simd128__) || defined(LX_NATIVE_X86)
+/* A scalar form reads only its own bytes of a memory operand. */
+enum { LX_BYTES_ss=4,LX_BYTES_sd=8 };
 #define LX_DEFINE_BIN(TAG,SUFFIX,TYPE,PACKED,SCALAR_PREFIX,SCALAR_NAME) \
 static inline void lx_##TAG##_##SUFFIX##128(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){ \
   uint8_t a[16],b[16],z[16];TYPE x,y,q;lx_vec_get(c,ar,aa,16,a);lx_vec_get(c,br,ba,16,b); \
@@ -70,7 +72,7 @@ static inline void lx_##TAG##_##SUFFIX##256(Cpu*c,int d,int ar,uint64_t aa,int b
   uint8_t a[32],b[32],z[32];lx_vec_get(c,ar,aa,32,a);lx_vec_get(c,br,ba,32,b);for(int h=0;h<2;h++){ \
   TYPE x,y,q;memcpy(&x,a+h*16,16);memcpy(&y,b+h*16,16);q=PACKED(x,y);memcpy(z+h*16,&q,16);}lx_vec_put(c,d,0,32,z);(void)zu;} \
 static inline void lx_##TAG##_##SCALAR_NAME(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){ \
-  uint8_t a[16],b[16],z[16];TYPE x,y,q;lx_vec_get(c,ar,aa,16,a);lx_vec_get(c,br,ba,16,b); \
+  uint8_t a[16],b[16]={0},z[16];TYPE x,y,q;lx_vec_get(c,ar,aa,16,a);lx_vec_get(c,br,ba,LX_BYTES_##SCALAR_NAME,b); \
   memcpy(&x,a,16);memcpy(&y,b,16);q=SCALAR_PREFIX##_##TAG(x,y);memcpy(z,&q,16);lx_vec_put(c,d,0,16,z);if(zu)lx_vec_zero_upper(c,d);}
 LX_DEFINE_BIN(add,ps,lx_ps,LX_PS_ADD,LX_SS,ss)
 LX_DEFINE_BIN(sub,ps,lx_ps,LX_PS_SUB,LX_SS,ss)
@@ -90,8 +92,8 @@ static inline void lx_sqrt_##SUFFIX##128(Cpu*c,int d,int ar,uint64_t aa,int br,u
   (void)ar;(void)aa;lx_vec_get(c,br,ba,16,b);memcpy(&y,b,16);q=PACKED(y);memcpy(z,&q,16);lx_vec_put(c,d,0,16,z);if(zu)lx_vec_zero_upper(c,d);} \
 static inline void lx_sqrt_##SUFFIX##256(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){uint8_t b[32],z[32]; \
   (void)ar;(void)aa;(void)zu;lx_vec_get(c,br,ba,32,b);for(int h=0;h<2;h++){TYPE y,q;memcpy(&y,b+h*16,16);q=PACKED(y);memcpy(z+h*16,&q,16);}lx_vec_put(c,d,0,32,z);} \
-static inline void lx_sqrt_##SCALAR_NAME(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){uint8_t a[16],b[16],z[16];TYPE x,y,q; \
-  lx_vec_get(c,ar,aa,16,a);lx_vec_get(c,br,ba,16,b);memcpy(&x,a,16);memcpy(&y,b,16);q=SCALAR(x,y);memcpy(z,&q,16);lx_vec_put(c,d,0,16,z);if(zu)lx_vec_zero_upper(c,d);}
+static inline void lx_sqrt_##SCALAR_NAME(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){uint8_t a[16],b[16]={0},z[16];TYPE x,y,q; \
+  lx_vec_get(c,ar,aa,16,a);lx_vec_get(c,br,ba,LX_BYTES_##SCALAR_NAME,b);memcpy(&x,a,16);memcpy(&y,b,16);q=SCALAR(x,y);memcpy(z,&q,16);lx_vec_put(c,d,0,16,z);if(zu)lx_vec_zero_upper(c,d);}
 LX_DEFINE_SQRT(ps,lx_ps,LX_PS_SQRT,LX_SSQRT,ss)
 LX_DEFINE_SQRT(pd,lx_pd,LX_PD_SQRT,LX_DSQRT,sd)
 #undef LX_DEFINE_SQRT

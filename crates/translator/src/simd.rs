@@ -1,6 +1,7 @@
 use iced_x86::Instruction;
 
 use crate::TranslateError;
+use crate::flags::FROM_CPU;
 use crate::lower::Lowered;
 use crate::operand::effective_address;
 use crate::simd_operand::{source, vector_bytes, vector_register};
@@ -37,10 +38,13 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
     }
     if matches!(name, "rcpps" | "rcpss" | "rsqrtps" | "rsqrtss") {
         let d = vector_register(i.op0_register(), i.ip())?;
-        let s = source(i, if vex && i.op_count() > 2 { 2 } else { 1 })?;
+        // A scalar form keeps the other lanes of its destination, or of VEX's second operand.
+        let three = vex && i.op_count() > 2;
+        let merge = vector_register(i.op_register(three as u32), i.ip())?;
+        let s = source(i, if three { 2 } else { 1 })?;
         let n = vector_bytes(i);
         return Ok(Some(Lowered::Code(format!(
-            "lx_vec_approx(c,{},{d},{},{},{n},{},{});",
+            "lx_vec_approx(c,{},{d},{merge},{},{},{n},{},{});",
             name.starts_with("rsqrt") as u8,
             s.register,
             s.address,
@@ -53,7 +57,7 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
         let b = source(i, 1)?;
         let ew = if name.ends_with("sd") { 8 } else { 4 };
         return Ok(Some(Lowered::Code(format!(
-            "lx_fp_compare_flags(c,{},{},{},{},{ew},{});F.old=c->rflags;F.defined=0;",
+            "lx_fp_compare_flags(c,{},{},{},{},{ew},{});{FROM_CPU}",
             a.register,
             a.address,
             b.register,

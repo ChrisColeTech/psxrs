@@ -21,22 +21,21 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
     Ok(None)
 }
 fn lane(i: &Instruction, name: &str) -> Result<Lowered, TranslateError> {
-    let insert = name.starts_with("insert");
-    let (d, s) = if insert {
-        (source(i, 0)?, source(i, 2)?)
+    let d = source(i, 0)?;
+    let whole = vector_register(i.op1_register(), i.ip())?;
+    let lane = i.immediate8() & 1;
+    Ok(Lowered::Code(if name.starts_with("insert") {
+        let s = source(i, 2)?;
+        format!(
+            "lx_vec_insert_lane(c,{},{whole},{},{},{lane});",
+            d.register, s.register, s.address
+        )
     } else {
-        (source(i, 0)?, source(i, 1)?)
-    };
-    Ok(Lowered::Code(format!(
-        "lx_vec_lane(c,{},{},{},{},{},{},{});",
-        insert as u8,
-        d.register,
-        d.address,
-        s.register,
-        s.address,
-        i.immediate8() & 1,
-        name.contains('i') as u8
-    )))
+        format!(
+            "lx_vec_extract_lane(c,{},{},{whole},{lane});",
+            d.register, d.address
+        )
+    }))
 }
 fn permute(i: &Instruction, name: &str, vex: bool) -> Result<Lowered, TranslateError> {
     let d = vector_register(i.op0_register(), i.ip())?;

@@ -13,12 +13,13 @@ static inline void lx_vec_integer_ext(Cpu*c,int op,int sign,int d,int ar,uint64_
     else if(op==LX_IMULLO)r=(x*y)&m;else{int64_t q=lx_sign_extend(x,ew*8);r=(uint64_t)(q<0?-q:q)&m;}
     memcpy(z+i,&r,ew);}lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_vec_broadcast(Cpu*c,int d,int sr,uint64_t sa,uint32_t n,uint32_t ew,int zu){
-  uint8_t a[8],z[32];lx_vec_get(c,sr,sa,ew,a);for(uint32_t i=0;i<n;i+=ew)memcpy(z+i,a,ew);
+  uint8_t a[16],z[32];lx_vec_get(c,sr,sa,ew,a);for(uint32_t i=0;i<n;i+=ew)memcpy(z+i,a,ew);
   lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
-static inline void lx_vec_lane(Cpu*c,int insert,int dr,uint64_t da,int sr,uint64_t sa,uint32_t lane,int integer){
-  (void)integer;if(insert){uint8_t z[32],q[16];lx_vec_get(c,dr,da,32,z);lx_vec_get(c,sr,sa,16,q);
-    memcpy(z+(lane&1)*16,q,16);lx_vec_put(c,dr,da,32,z);}else{uint8_t q[32];lx_vec_get(c,sr,sa,32,q);
-    lx_vec_put(c,dr,da,16,q+(lane&1)*16);}}
+/* The first source with one half replaced; and one half, which zeroes a register's other half. */
+static inline void lx_vec_insert_lane(Cpu*c,int d,int ar,int sr,uint64_t sa,uint32_t lane){uint8_t z[32],q[16];
+  lx_vec_get(c,ar,0,32,z);lx_vec_get(c,sr,sa,16,q);memcpy(z+lane*16,q,16);lx_vec_put(c,d,0,32,z);}
+static inline void lx_vec_extract_lane(Cpu*c,int dr,uint64_t da,int s,uint32_t lane){uint8_t q[32];
+  lx_vec_get(c,s,0,32,q);lx_vec_put(c,dr,da,16,q+lane*16);lx_vec_zero_upper(c,dr);}
 static inline void lx_vec_permute(Cpu*c,int d,int ar,uint64_t aa,int cr,uint64_t ca,uint32_t n,
                                   uint32_t ew,uint32_t imm,int control_vector,int zu){uint8_t a[32],v[32],z[32];
   lx_vec_get(c,ar,aa,n,a);if(control_vector)lx_vec_get(c,cr,ca,n,v);uint32_t lanes=n/ew;
@@ -36,8 +37,8 @@ static inline void lx_vec_variable_shift(Cpu*c,int op,int d,int ar,uint64_t aa,i
 static inline void lx_vec_permute_lane(Cpu*c,int d,int ar,uint64_t aa,int cr,uint64_t ca,uint32_t n,
                                        uint32_t ew,uint32_t imm,int vector,int zu){uint8_t a[32],v[32],z[32];
   lx_vec_get(c,ar,aa,n,a);if(vector)lx_vec_get(c,cr,ca,n,v);for(uint32_t base=0;base<n;base+=16)
-    for(uint32_t i=0;i<16/ew;i++){uint32_t k;if(vector){k=(ew==8?v[base+i*ew+1]>>1:v[base+i*ew])&((16/ew)-1);}
-      else k=(imm>>(i*(ew==8?1:2)))&((16/ew)-1);memcpy(z+base+i*ew,a+base+k*ew,ew);}
+    for(uint32_t i=0;i<16/ew;i++){uint32_t k;if(vector){k=(ew==8?v[base+i*ew]>>1:v[base+i*ew])&((16/ew)-1);}
+      else k=(ew==8?imm>>(base/8+i):imm>>(i*2))&((16/ew)-1);memcpy(z+base+i*ew,a+base+k*ew,ew);}
   lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_vec_horizontal_int(Cpu*c,int sub,int d,int ar,uint64_t aa,int br,uint64_t ba,
                                          uint32_t n,uint32_t ew,int zu){uint8_t a[32],b[32],z[32];

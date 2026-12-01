@@ -40,6 +40,8 @@ fn blend(i: &Instruction, name: &str, vex: bool) -> Result<Lowered, TranslateErr
         8
     } else if name.ends_with('w') {
         2
+    } else if name.ends_with('b') {
+        1
     } else {
         4
     };
@@ -60,10 +62,10 @@ fn shift(i: &Instruction, name: &str, vex: bool, op: u32) -> Result<Lowered, Tra
     let count = if i.op_kind(count_op) == OpKind::Immediate8 {
         i.immediate8().to_string()
     } else if i.op_kind(count_op) == OpKind::Memory {
-        format!("(uint32_t)lx_load(c,{},8)", effective_address(i)?)
+        format!("lx_shift_count(lx_load(c,{},8))", effective_address(i)?)
     } else {
         format!(
-            "(uint32_t)lx_low_qword(c,{})",
+            "lx_shift_count(lx_low_qword(c,{}))",
             vector_register(i.op_register(count_op), i.ip())?
         )
     };

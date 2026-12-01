@@ -1,6 +1,7 @@
 use iced_x86::{Instruction, OpKind};
 
 use crate::TranslateError;
+use crate::flags::FROM_CPU;
 use crate::lower::Lowered;
 use crate::simd_operand::{source, vector_bytes, vector_register};
 
@@ -35,7 +36,10 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
     }
     if name.starts_with("round") {
         let d = vector_register(i.op0_register(), i.ip())?;
-        let s = source(i, if vex && i.op_count() > 3 { 2 } else { 1 })?;
+        // A scalar form keeps the other lanes of its destination, or of VEX's second operand.
+        let three = vex && i.op_count() > 3;
+        let merge = vector_register(i.op_register(three as u32), i.ip())?;
+        let s = source(i, if three { 2 } else { 1 })?;
         let n = vector_bytes(i);
         let ew = if name.ends_with("pd") || name.ends_with("sd") {
             8
@@ -43,7 +47,7 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
             4
         };
         return Ok(Some(Lowered::Code(format!(
-            "lx_vec_round(c,{d},{},{},{n},{ew},{},{},{});",
+            "lx_vec_round(c,{d},{merge},{},{},{n},{ew},{},{},{});",
             s.register,
             s.address,
             (name.ends_with("ss") || name.ends_with("sd")) as u8,
@@ -55,8 +59,13 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
         let a = source(i, 0)?;
         let b = source(i, 1)?;
         let n = vector_bytes(i);
+        let ew = match name {
+            "testps" => 4,
+            "testpd" => 8,
+            _ => 1,
+        };
         return Ok(Some(Lowered::Code(format!(
-            "lx_vec_test(c,{},{},{},{},{n});F.old=c->rflags;F.defined=0;",
+            "lx_vec_test(c,{},{},{},{},{n},{ew});{FROM_CPU}",
             a.register, a.address, b.register, b.address
         ))));
     }
@@ -119,7 +128,10 @@ fn shuffle(i: &Instruction, vex: bool, op: &str, ew: u32) -> Result<Lowered, Tra
     let (a, b, imm_op) = if three {
         (source(i, 1)?, source(i, 2)?, 3)
     } else {
-        (source(i, if vex { 1 } else { 0 })?, source(i, 1)?, 2)
+        // The one-source shuffles (`pshufd`) read operand 1 in both encodings; the two-source
+        // legacy ones also read their destination.
+        let one_source = op.starts_with("LX_PSHUF") && op != "LX_PSHUFB";
+        (source(i, (vex || one_source) as u32)?, source(i, 1)?, 2)
     };
     let n = vector_bytes(i);
     let imm = if i.op_count() > imm_op {

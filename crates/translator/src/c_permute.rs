@@ -8,7 +8,7 @@ static inline void lx_vec_shuffle(Cpu*c,int op,int d,int ar,uint64_t aa,int br,u
     if(op==LX_SHUFPS) for(uint32_t j=0;j<4;j++) memcpy(z+base+j*4,
       (j<2?a:b)+base+(((imm>>(j*2))&3)*4),4);
     else if(op==LX_SHUFPD) for(uint32_t j=0;j<2;j++) memcpy(z+base+j*8,
-      (j?a:b)+base+(((imm>>j)&1)*8),8);
+      (j?b:a)+base+(((imm>>(base/8+j))&1)*8),8);
     else if(op==LX_PSHUFD) for(uint32_t j=0;j<4;j++)
       memcpy(z+base+j*4,a+base+(((imm>>(j*2))&3)*4),4);
     else if(op==LX_PSHUFLW||op==LX_PSHUFHW) { memcpy(z+base,a+base,16);
@@ -25,9 +25,12 @@ static inline void lx_vec_blend(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t b
                                 uint32_t n,uint32_t ew,uint32_t mask,int variable,int zu) {
   uint8_t a[32],b[32],z[32],m[32];lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);
   if(variable)lx_vec_get(c,mask,0,n,m);for(uint32_t i=0;i<n/ew;i++){
-    int pick=variable?(m[(i+1)*ew-1]&0x80):((mask>>(i%(16/ew)))&1);
+    /* Only the word blend repeats its immediate in the upper half. */
+    int pick=variable?(m[(i+1)*ew-1]&0x80):((mask>>(i%8))&1);
     memcpy(z+i*ew,(pick?b:a)+i*ew,ew);}lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);
 }
+/* A vector shift's count is its source's whole low quadword; any past the width act alike. */
+static inline uint32_t lx_shift_count(uint64_t q){return q>255?255:(uint32_t)q;}
 static inline void lx_vec_shift(Cpu*c,int op,int d,int ar,uint64_t aa,uint32_t n,
                                 uint32_t ew,uint32_t count,int bytes,int zu) {
   uint8_t a[32],z[32];lx_vec_get(c,ar,aa,n,a);memset(z,0,n);
@@ -47,7 +50,7 @@ static inline int lx_cmp_truth(double a,double b,uint32_t p) {
   case 14:return !u&&a>b;default:return 1;}}
 static inline void lx_vec_compare(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,
                                   uint32_t n,uint32_t ew,uint32_t scalar,uint32_t pred,int zu){
-  uint8_t a[32],b[32],z[32];lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);memcpy(z,a,n);
+  uint8_t a[32],b[32],z[32];lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,scalar?ew:n,b);memcpy(z,a,n);
   uint32_t lanes=scalar?1:n/ew;for(uint32_t i=0;i<lanes;i++){int q,u,sn=0;if(ew==4){float x,y;uint32_t xb,yb;
     memcpy(&x,a+i*4,4);memcpy(&y,b+i*4,4);memcpy(&xb,&x,4);memcpy(&yb,&y,4);q=lx_cmp_truth(x,y,pred);u=isnan(x)||isnan(y);
     sn=((xb&0x7f800000u)==0x7f800000u&&(xb&0x3fffffu))||((yb&0x7f800000u)==0x7f800000u&&(yb&0x3fffffu));}
@@ -65,12 +68,19 @@ static inline void lx_vec_horizontal(Cpu*c,int op,int d,int ar,uint64_t aa,int b
       r=op==0?x+y:x-y;memcpy(z+base+8+j*4,&r,4);}else{double x,y,r;memcpy(&x,a+base,8);memcpy(&y,a+base+8,8);
       r=op==0?x+y:x-y;memcpy(z+base,&r,8);memcpy(&x,b+base,8);memcpy(&y,b+base+8,8);r=op==0?x+y:x-y;memcpy(z+base+8,&r,8);}}}
   lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
-static inline void lx_vec_round(Cpu*c,int d,int sr,uint64_t sa,uint32_t n,uint32_t ew,uint32_t scalar,uint32_t mode,int zu){
-  uint8_t a[32],z[32];lx_vec_get(c,sr,sa,n,a);memcpy(z,a,n);int old=fegetround();int rm=mode&4?lx_round_mode(c->mxcsr):
+/* Rounds to an integer; `mr` gives a scalar form's other lanes. The C library's rounding knows
+   neither denormals-are-zero nor that a signaling NaN comes out quiet. */
+static inline void lx_vec_round(Cpu*c,int d,int mr,int sr,uint64_t sa,uint32_t n,uint32_t ew,uint32_t scalar,uint32_t mode,int zu){
+  uint8_t a[32],z[32];lx_vec_get(c,sr,sa,scalar?ew:n,a);lx_vec_get(c,mr,0,n,z);int old=fegetround();int rm=mode&4?lx_round_mode(c->mxcsr):
     ((mode&3)==1?FE_DOWNWARD:(mode&3)==2?FE_UPWARD:(mode&3)==3?FE_TOWARDZERO:FE_TONEAREST);fesetround(rm);
-  for(uint32_t i=0;i<(scalar?1:n/ew);i++)if(ew==4){float x;memcpy(&x,a+i*4,4);x=nearbyintf(x);memcpy(z+i*4,&x,4);}
-  else{double x;memcpy(&x,a+i*8,8);x=nearbyint(x);memcpy(z+i*8,&x,8);}fesetround(old);lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
-static inline void lx_vec_test(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n){uint8_t a[32],b[32];
-  lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);int z=1,cflag=1;for(uint32_t i=0;i<n;i++){z&=!(a[i]&b[i]);cflag&=!((~a[i])&b[i]);}
+  for(uint32_t i=0;i<(scalar?1:n/ew);i++)if(ew==4){float x;uint32_t q;memcpy(&q,a+i*4,4);
+    if((q&0x7fffffffu)>0x7f800000u)q|=0x400000u;else{q=lx_daz_bits32(c,q);memcpy(&x,&q,4);x=nearbyintf(x);memcpy(&q,&x,4);}memcpy(z+i*4,&q,4);}
+  else{double x;uint64_t q;memcpy(&q,a+i*8,8);
+    if((q&INT64_MAX)>0x7ff0000000000000ull)q|=0x8000000000000ull;else{q=lx_daz_bits64(c,q);memcpy(&x,&q,8);x=nearbyint(x);memcpy(&q,&x,8);}memcpy(z+i*8,&q,8);}
+  fesetround(old);lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
+/* `ptest` (ew 1) tests every bit, `vtestps` and `vtestpd` only each lane's sign. */
+static inline void lx_vec_test(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew){uint8_t a[32],b[32];
+  lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);int z=1,cflag=1;uint8_t m=ew==1?0xff:0x80;
+  for(uint32_t i=ew-1;i<n;i+=ew){z&=!(a[i]&b[i]&m);cflag&=!((~a[i])&b[i]&m);}
   c->rflags=(c->rflags&~0x8d5ull)|(z?0x40:0)|(cflag?1:0);}
 "#;

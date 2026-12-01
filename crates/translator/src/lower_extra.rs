@@ -8,6 +8,9 @@ pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
     if crate::lower_string::is_string(i) {
         return Some(crate::lower_string::lower(i));
     }
+    if crate::lower_atomic::is_locked(i) {
+        return Some(crate::lower_atomic::locked(i));
+    }
     if mnemonic == Mnemonic::Mov && crate::lower_misc::has_segment_register(i) {
         return Some(crate::lower_misc::segment_trap(i));
     }

@@ -29,10 +29,11 @@ pub fn lower(i: &Instruction, name: &str, vex: bool) -> Result<Option<Lowered>, 
     }
     if i.op0_kind() == OpKind::Memory {
         let d = source(i, 0)?;
-        let s = source(i, 1)?;
+        let s = vector_register(i.op1_register(), i.ip())?;
+        let high = name.starts_with("movh") as u8;
         return Ok(Some(Lowered::Code(format!(
-            "lx_vec_move(c,{},{},{},{},8,0);",
-            d.register, d.address, s.register, s.address
+            "lx_vec_put(c,{},{},8,c->ymm[{s}].bytes+{high}*8);",
+            d.register, d.address
         ))));
     }
     let d = vector_register(i.op0_register(), i.ip())?;

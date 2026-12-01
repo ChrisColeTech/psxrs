@@ -31,8 +31,8 @@ static inline void lx_vec_move(Cpu *c,int dr,uint64_t da,int sr,uint64_t sa,
 static inline uint64_t lx_vec_u64(Cpu*c,int r){uint64_t v=0;lx_vec_get(c,r,0,8,(uint8_t*)&v);return v;}
 static inline void lx_vec_from_u64(Cpu*c,int r,uint64_t v,uint32_t n,int zu){
   uint8_t q[8]={0};memcpy(q,&v,n);lx_vec_put(c,r,0,n,q);if(zu)lx_vec_zero_upper(c,r);}
-static inline void lx_vec_approx(Cpu*c,int rsqrt,int d,int ar,uint64_t aa,uint32_t n,int scalar,int zu){
-  uint8_t a[32],z[32];lx_vec_get(c,ar,aa,n,a);memcpy(z,a,n);for(uint32_t i=0;i<(scalar?1:n/4);i++){
+static inline void lx_vec_approx(Cpu*c,int rsqrt,int d,int mr,int ar,uint64_t aa,uint32_t n,int scalar,int zu){
+  uint8_t a[32],z[32];lx_vec_get(c,ar,aa,scalar?4:n,a);lx_vec_get(c,mr,0,n,z);for(uint32_t i=0;i<(scalar?1:n/4);i++){
     float x,r;memcpy(&x,a+i*4,4);r=rsqrt?1.0f/sqrtf(x):1.0f/x;uint32_t q;memcpy(&q,&r,4);
     q=(q+0x400u)&0xfffff800u;memcpy(&r,&q,4);memcpy(z+i*4,&r,4);}lx_vec_put(c,d,0,n,z);
   if(zu)lx_vec_zero_upper(c,d);}
@@ -43,7 +43,7 @@ static inline void lx_fp_compare_flags(Cpu*c,int ar,uint64_t aa,int br,uint64_t 
     sn=((p&0x7f800000u)==0x7f800000u&&(p&0x3fffffu))||((q&0x7f800000u)==0x7f800000u&&(q&0x3fffffu));}
   else{uint64_t p,q;memcpy(&p,a,8);memcpy(&q,b,8);sn=((p&0x7ff0000000000000ull)==0x7ff0000000000000ull&&(p&0x7ffffffffffffull))||
     ((q&0x7ff0000000000000ull)==0x7ff0000000000000ull&&(q&0x7ffffffffffffull));}
-  c->rflags=(c->rflags&~0x45ull)|(u?0x45:(x<y?1:(x==y?0x40:0)));if(sn||(u&&!quiet))c->mxcsr|=1;}
+  c->rflags=(c->rflags&~0x8d5ull)|(u?0x45:(x<y?1:(x==y?0x40:0)));if(sn||(u&&!quiet))c->mxcsr|=1;}
 static inline void lx_vec_logic(Cpu *c,int op,int d,int ar,uint64_t aa,int br,uint64_t ba,
                                 uint32_t n,int zero_upper) {
   uint8_t x[32],y[32],z[32]; lx_vec_get(c,ar,aa,n,x); lx_vec_get(c,br,ba,n,y);
@@ -90,6 +90,13 @@ static inline float lx_daz32(Cpu *c,float v) {
 static inline double lx_daz64(Cpu *c,double v) {
   uint64_t q=lx_f64_bits(v);if(!(q&0x7ff0000000000000ull)&&(q&0xfffffffffffffull)){
     if(c->mxcsr&64)return lx_bits_f64(q&0x8000000000000000ull);c->mxcsr|=2;}return v;
+}
+/* The same for the operations that do not report a denormal. */
+static inline uint32_t lx_daz_bits32(Cpu *c,uint32_t q) {
+  return (c->mxcsr&64)&&!(q&0x7f800000u)?q&0x80000000u:q;
+}
+static inline uint64_t lx_daz_bits64(Cpu *c,uint64_t q) {
+  return (c->mxcsr&64)&&!(q&0x7ff0000000000000ull)?q&0x8000000000000000ull:q;
 }
 static inline float lx_ftz32(Cpu *c,float v) {
   uint32_t q=lx_f32_bits(v); if ((c->mxcsr&0x8000) && !(q&0x7f800000u) && (q&0x7fffffu))

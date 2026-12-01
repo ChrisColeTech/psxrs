@@ -33,10 +33,12 @@ static inline uint32_t lx_pcmpstr(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,in
   else if(kind==1){for(int i=0;i+1<la;i+=2){int64_t x=lx_lane_read(b,j*ew,ew),lo=lx_lane_read(a,i*ew,ew),hi=lx_lane_read(a,(i+1)*ew,ew);
    if(imm&2)x=lx_sign_extend(x,ew*8),lo=lx_sign_extend(lo,ew*8),hi=lx_sign_extend(hi,ew*8);hit|=j<lb&&x>=lo&&x<=hi;}}
   else if(kind==2)hit=(j>=la&&j>=lb)||(j<la&&j<lb&&lx_lane_read(a,j*ew,ew)==lx_lane_read(b,j*ew,ew));
-  else{hit=1;for(int i=0;i<la;i++)if(j+i>=lb||lx_lane_read(a,i*ew,ew)!=lx_lane_read(b,(j+i)*ew,ew)){hit=0;break;}}
-  if(hit)r|=1u<<j;}uint32_t all=(1u<<max)-1,valid=lb==max?all:(1u<<lb)-1;if(imm&0x10)r=~r;
- if((imm&0x30)==0x30)r=(r&valid)|(~valid&all);r&=all;c->rflags=(c->rflags&~0x8d5ull)|(r?1:0)|(r&1?0x800:0)|(la<max?0x80:0)|(lb<max?0x40:0);
- if(mask){if(imm&0x40){for(int i=0;i<max;i++)if(r&(1u<<i))memset(out+i*ew,0xff,ew);}else memcpy(out,&r,ew);lx_vec_put(c,0,0,16,out);return 0;}
+  /* A match that runs past the register's end counts; one that runs past the string's does not. */
+  else{hit=1;for(int i=0;i<la&&j+i<max;i++)if(j+i>=lb||lx_lane_read(a,i*ew,ew)!=lx_lane_read(b,(j+i)*ew,ew)){hit=0;break;}}
+  if(hit)r|=1u<<j;}uint32_t all=(1u<<max)-1,valid=lb==max?all:(1u<<lb)-1;
+ /* The masked negation leaves the elements past the second string's end alone. */
+ if(imm&0x10)r^=imm&0x20?valid:all;c->rflags=(c->rflags&~0x8d5ull)|(r?1:0)|(r&1?0x800:0)|(la<max?0x80:0)|(lb<max?0x40:0);
+ if(mask){if(imm&0x40){for(int i=0;i<max;i++)if(r&(1u<<i))memset(out+i*ew,0xff,ew);}else memcpy(out,&r,2);lx_vec_put(c,0,0,16,out);return 0;}
  if(!r)return max;return imm&0x40?31-__builtin_clz(r):(uint32_t)__builtin_ctz(r);}
 static inline uint64_t lx_segment_selector(int n){uint16_t s=0;switch(n){
  case 0:__asm__ volatile("mov %%es,%0":"=r"(s));break;case 1:__asm__ volatile("mov %%cs,%0":"=r"(s));break;
