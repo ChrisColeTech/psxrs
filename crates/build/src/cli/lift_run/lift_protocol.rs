@@ -3,13 +3,14 @@ mod context;
 mod guest_access;
 mod guest_call;
 mod image;
+mod trace;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use channel::{Channel, Event};
 use context::Context;
-use os::{Args, Backend, Call, ImportTrace, RegistryError, Value};
+use os::{Backend, Call, ImportTrace, RegistryError, Value};
 
 use crate::lift::Manifest;
 
@@ -60,17 +61,17 @@ pub(super) fn execute(
         let worker_channel = channel.clone();
         let worker_fault = Arc::clone(&fault);
         workers.push(std::thread::spawn(move || {
-            if std::env::var_os("PSXRS_X5_IMPORT_TRACE").is_some()
+            if trace::imports()
                 && matches!(
                     nid.as_str(),
                     "6UgtwV+0zb4" | "9UK1vLZQft4" | "tn3VlD0hG60" | "WKAXJ4XBPQ4"
                 )
             {
-                eprintln!(
-                    "lift import start: {library}:{nid} caller={:#x} thread={}",
-                    context.caller(),
-                    context.thread()
-                );
+                trace::write(&trace::start_line(
+                    &library,
+                    &nid,
+                    &trace::Site::of(&context),
+                ));
             }
             let result = worker_registry.call(Call {
                 backend: Backend::Lift,
@@ -80,27 +81,12 @@ pub(super) fn execute(
                 caller: context.caller(),
                 args: &context,
             });
-            if std::env::var_os("PSXRS_X5_IMPORT_TRACE").is_some() {
-                let argument = |index| context.integer(index).unwrap_or_default();
-                let word = |index| context.stack(index).unwrap_or_default();
-                eprintln!(
-                    "lift import: {library}:{nid} caller={:#x} thread={} args={:#x},{:#x},{:#x} \
-                     stack={:#x},{:#x} result={result:?}",
-                    context.caller(),
-                    context.thread(),
-                    argument(0),
-                    argument(1),
-                    argument(2),
-                    word(0),
-                    word(1)
-                );
+            if trace::imports() {
+                let site = trace::Site::of(&context);
+                trace::write(&trace::import_line(&library, &nid, &site, &result));
             }
-            if std::env::var_os("PSXRS_THREAD_TRACE").is_some() && lifecycle_nid(&nid) {
-                eprintln!(
-                    "thread-lifecycle backend=lift thread={} nid={} result={result:?}",
-                    context.thread(),
-                    nid
-                );
+            if trace::threads() && lifecycle_nid(&nid) {
+                trace::write(&trace::thread_line(&nid, context.thread(), &result));
             }
             if let Err(error) = &result
                 && is_fault(error)
