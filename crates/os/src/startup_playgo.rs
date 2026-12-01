@@ -16,6 +16,8 @@ use crate::{Args, Registry, RegistryError, Value, Vfs};
 const LIBRARY: &str = "libScePlayGo";
 pub(crate) const HANDLE: u64 = 1;
 const CHUNK_FILE: &str = "/app0/sce_sys/playgo-chunk.dat";
+/// Checked before the table is read whole: real ones are a few kilobytes.
+const CHUNK_FILE_LIMIT: u64 = 16 << 20;
 /// `OrbisPlayGoInitParams`: buffer address (u64), buffer size (u32), reserved (u32).
 const INIT_PARAMS: usize = 16;
 const MINIMUM_BUFFER: u64 = 0x20_0000;
@@ -139,18 +141,18 @@ fn initialize(
     if guard.is_some() {
         return Ok(Value::Integer(ALREADY_INITIALIZED));
     }
-    let path = vfs.host_path(CHUNK_FILE)?;
-    let table = match std::fs::read(&path) {
-        Ok(bytes) => playgo::parse(&path.to_string_lossy(), &bytes).map_err(|error| {
-            RegistryError::new("scePlayGoInitialize", CHUNK_FILE, error.to_string())
-        })?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => PlayGo::default(),
-        Err(error) => {
-            return Err(RegistryError::new(
-                "scePlayGoInitialize",
-                CHUNK_FILE,
-                error.to_string(),
-            ));
+    let failed = |error: String| RegistryError::new("scePlayGoInitialize", CHUNK_FILE, error);
+    let table = match vfs.open(CHUNK_FILE)? {
+        None => PlayGo::default(),
+        Some(mut file) => {
+            let size = file.size().map_err(failed)?;
+            if size > CHUNK_FILE_LIMIT {
+                return Err(failed(format!("{size} bytes is not a chunk table")));
+            }
+            let mut bytes = vec![0u8; size as usize];
+            let read = file.read_at(0, &mut bytes).map_err(failed)?;
+            bytes.truncate(read);
+            playgo::parse(CHUNK_FILE, &bytes).map_err(|error| failed(error.to_string()))?
         }
     };
     *guard = Some(PlayGoState {

@@ -6,6 +6,7 @@ pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #include <stdlib.h>
 #include <string.h>
 #define LX_SENTINEL 0x7ffeffffffffffffull
+#define LX_KEY_NEXT 0xffffffffu
 #define LX_GUEST_SIZE 0x400000000ull
 #define LX_TLS 0x200000000ull
 #define LX_DATA 0x210000000ull

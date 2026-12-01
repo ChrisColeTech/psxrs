@@ -73,6 +73,29 @@ fn the_thread_exit_hook_runs_on_the_finishing_thread() {
     assert!(result < hook && hook < done);
 }
 
+/// After the hook, a finishing thread asks the runtime for its key destructors (a request shaped
+/// like an import's, 25 fields, under the runtime's own index) and runs each on itself with its
+/// value, before it is marked done.
+#[test]
+fn key_destructors_run_on_the_finishing_thread_after_the_hook() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    assert!(source.contains("#define LX_KEY_NEXT 0xffffffffu"));
+    let request = format!("\"CALL %u 0 %llx{} %llx\",LX_KEY_NEXT", " 0".repeat(17));
+    assert!(
+        source.contains(&request),
+        "the request has an import's shape"
+    );
+    assert!(source.contains("c->gpr[7]=lx_load(c,out+8,8);run_at(c,destructor);"));
+    let start = source.find("guest_start(void*value)").expect("guest_start");
+    let body = &source[start..];
+    let hook = body.find("run_at(c,hook);").expect("hook runs");
+    let keys = body
+        .find("run_key_destructors(c,base);")
+        .expect("destructors");
+    let done = body.find("t->done=1;").expect("done");
+    assert!(hook < keys && keys < done);
+}
+
 /// A host fault names the faulting host instruction apart from the address it touched, and says
 /// whether that address lies inside the guest reservation (session 4: `address=` was the
 /// instruction and was read as an escaped write; the target was guest address 0).

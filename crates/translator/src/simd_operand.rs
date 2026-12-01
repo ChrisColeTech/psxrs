@@ -43,8 +43,15 @@ pub fn vector_register(register: Register, ip: u64) -> Result<i32, TranslateErro
         .map_err(|_| TranslateError::new(ip, "simd_register", name))
 }
 
+/// The bytes a vector instruction moves: its destination register's width, or, for a store
+/// (a memory destination), its source register's.
 pub fn vector_bytes(i: &Instruction) -> u32 {
-    let name = format!("{:?}", i.op0_register());
+    let register = if i.op0_kind() == OpKind::Memory {
+        i.op1_register()
+    } else {
+        i.op0_register()
+    };
+    let name = format!("{register:?}");
     if name.starts_with("YMM") {
         32
     } else if name.starts_with("MM") {

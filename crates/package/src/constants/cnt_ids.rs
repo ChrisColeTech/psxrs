@@ -17,6 +17,11 @@ pub const ENTRY_ID_PARAM_SFO: u32 = 0x1000;
 /// `playgo-chunk.dat`.
 pub const ENTRY_ID_PLAYGO_CHUNK_DAT: u32 = 0x1001;
 
+/// `trophy/trophy00.trp`; the next 99 ids are `trophy01.trp` to `trophy99.trp`
+/// (reference-matched: shadPS4Plus `core/file_format/pkg_type.cpp:210-309`).
+pub const ENTRY_ID_TROPHY_FIRST: u32 = 0x1400;
+pub const TROPHY_ENTRIES: u32 = 100;
+
 /// `license.dat`.
 pub const ENTRY_ID_LICENSE_DAT: u32 = 0x0400;
 
@@ -25,6 +30,15 @@ pub const ENTRY_ID_ICON0: u32 = 0x1200;
 
 /// `param.json`: title, title id, version (PS5).
 pub const ENTRY_ID_PARAM_JSON: u32 = 0x2000;
+
+/// `flags1` bit: the entry's bytes are encrypted with an entry key (reference-matched:
+/// pkg-to-anyps5 `src/fih.rs:15,74-75`). Metadata a title reads under `sce_sys` is stored plain.
+pub const ENTRY_FLAG_ENCRYPTED: u32 = 0x8000_0000;
+
+/// `param.sfo` CATEGORY values (reference-matched: shadPS4Plus `qt_gui/pkg_viewer.cpp:141`; read
+/// from Gravity Rush 2's two packages): an application starts with `gd`, its patch with `gp`.
+pub const CATEGORY_APPLICATION: &str = "gd";
+pub const CATEGORY_PATCH: &str = "gp";
 
 /// The fixed name of a CNT entry whose id names no metadata file.
 pub const UNNAMED_ENTRY: &str = "unnamed.bin";

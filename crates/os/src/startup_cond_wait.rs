@@ -1,0 +1,103 @@
+//! Condition waits: `scePthreadCondWait` releases the caller's mutex, sleeps until a signal or
+//! broadcast reaches it and takes the mutex again; `scePthreadCondTimedwait` also ends after
+//! `usec` microseconds (argument 2) with ETIMEDOUT, the mutex held again. A mutex the caller
+//! does not hold is EPERM. reference-matched: shadPS4Plus `kernel/threads/condvar.cpp:173-178,
+//! 367-368` (`THR_RELTIME`), `orbis_error.h` (ETIMEDOUT = 60).
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use crate::startup_attributes::read_pointer;
+use crate::startup_cond::condition;
+use crate::startup_sync::{State, current_thread, objects, wait, wait_until};
+use crate::{Args, Registry, RegistryError, Value};
+
+const LIBKERNEL: &str = "libkernel";
+const INVALID: u64 = 0x8002_0016;
+const TIMED_OUT: u64 = 0x8002_003c;
+const NOT_PERMITTED: u64 = 0x8002_0001;
+
+pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
+    registry.register(
+        LIBKERNEL,
+        "WKAXJ4XBPQ4",
+        "scePthreadCondWait",
+        Arc::new({
+            let state = Arc::clone(&state);
+            move |args| cond_wait(args, &state, None, "scePthreadCondWait")
+        }),
+    )?;
+    registry.register(
+        LIBKERNEL,
+        "BmMjYxmew1w",
+        "scePthreadCondTimedwait",
+        Arc::new(move |args| {
+            let wait = Duration::from_micros(args.integer(2).unwrap_or(0));
+            let deadline = Instant::now().checked_add(wait);
+            cond_wait(args, &state, deadline, "scePthreadCondTimedwait")
+        }),
+    )
+}
+
+fn cond_wait(
+    args: &dyn Args,
+    state: &State,
+    deadline: Option<Instant>,
+    name: &'static str,
+) -> Result<Value, RegistryError> {
+    let mutex = read_pointer(args, args.integer(1).unwrap_or(0))?;
+    let thread = current_thread(args)?;
+    let mut values = objects(state, name)?;
+    let mut result = 0;
+    let condition = condition(args, &mut values, args.integer(0).unwrap_or(0))?;
+    if !values.conditions.contains_key(&condition) || !values.mutexes.contains_key(&mutex) {
+        return Ok(Value::Integer(INVALID));
+    }
+    let Some(object) = values.mutexes.get_mut(&mutex) else {
+        return Ok(Value::Integer(INVALID));
+    };
+    if object.owner != thread {
+        return Ok(Value::Integer(NOT_PERMITTED));
+    }
+    let depth = object.depth;
+    object.owner = 0;
+    object.depth = 0;
+    if let Some(object) = values.conditions.get_mut(&condition) {
+        object.waiters += 1;
+    }
+    state.wake.notify_all();
+    loop {
+        let Some(object) = values.conditions.get_mut(&condition) else {
+            return Ok(Value::Integer(INVALID));
+        };
+        if object.wakes != 0 {
+            object.wakes -= 1;
+            object.waiters -= 1;
+            break;
+        }
+        let (held, timed_out) = wait_until(state, values, deadline, name)?;
+        values = held;
+        if timed_out {
+            // A wake that arrived with the deadline still belongs to this waiter.
+            match values.conditions.get_mut(&condition) {
+                Some(object) if object.wakes != 0 => object.wakes -= 1,
+                _ => result = TIMED_OUT,
+            }
+            if let Some(object) = values.conditions.get_mut(&condition) {
+                object.waiters -= 1;
+            }
+            break;
+        }
+    }
+    loop {
+        let Some(object) = values.mutexes.get_mut(&mutex) else {
+            return Ok(Value::Integer(INVALID));
+        };
+        if object.owner == 0 {
+            object.owner = thread;
+            object.depth = depth;
+            return Ok(Value::Integer(result));
+        }
+        values = wait(state, values, name)?;
+    }
+}

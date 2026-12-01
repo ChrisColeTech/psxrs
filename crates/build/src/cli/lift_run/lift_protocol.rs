@@ -63,11 +63,8 @@ pub(super) fn execute(
             break;
         }
         let context = Context::parse(&line, channel.clone())?;
-        let (library, nid) = hosts
-            .get(context.index())
-            .ok_or_else(|| format!("import context index {} is invalid", context.index()))?;
-        let library = (*library).to_owned();
-        let nid = (*nid).to_owned();
+        let (library, nid) = import_of(&hosts, context.index())?;
+        let (library, nid) = (library.to_owned(), nid.to_owned());
         let worker_registry = registry.clone();
         let worker_channel = channel.clone();
         let worker_fault = Arc::clone(&fault);
@@ -147,6 +144,21 @@ pub(super) fn execute(
         return Err(format!("lift-image exited {status}: {}", done.trim_end()));
     }
     registry.trace().map_err(|error| error.to_string())
+}
+
+/// The runner's index for the runtime's own thread-finish call (`LX_KEY_NEXT`), which is no
+/// title's import.
+const KEY_NEXT_INDEX: usize = u32::MAX as usize;
+
+/// The (library, NID) a request's import index names.
+fn import_of<'a>(hosts: &[(&'a str, &'a str)], index: usize) -> Result<(&'a str, &'a str), String> {
+    if index == KEY_NEXT_INDEX {
+        return Ok((os::RUNTIME_LIBRARY, os::THREAD_SPECIFIC_NEXT));
+    }
+    hosts
+        .get(index)
+        .copied()
+        .ok_or_else(|| format!("import context index {index} is invalid"))
 }
 
 fn host_imports(manifest: &Manifest) -> Vec<(&str, &str)> {

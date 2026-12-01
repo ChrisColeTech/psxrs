@@ -162,3 +162,16 @@ pub(crate) fn wait<'a>(
         .wait(values)
         .map_err(|_| RegistryError::new(name, "state", "wait lock poisoned"))
 }
+
+/// `wait` that also ends at `deadline`: true when it has passed.
+pub(crate) fn wait_until<'a>(
+    state: &'a State,
+    values: MutexGuard<'a, Objects>,
+    deadline: Option<std::time::Instant>,
+    name: &'static str,
+) -> Result<(MutexGuard<'a, Objects>, bool), RegistryError> {
+    let Some(deadline) = deadline else {
+        return wait(state, values, name).map(|values| (values, false));
+    };
+    crate::startup_blocking::step(state, &state.wake, values, Some(deadline), name)
+}

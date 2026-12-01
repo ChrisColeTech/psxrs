@@ -1,3 +1,4 @@
+pub mod block_range;
 pub mod cnt;
 pub mod cnt_embedded;
 pub mod dir_records;
@@ -9,6 +10,7 @@ pub mod inode;
 pub mod kraken;
 pub mod naps;
 pub mod naps_cblock;
+pub mod overlay;
 pub mod param_json;
 pub mod pfs_blocks;
 pub mod pfs_outer;
@@ -17,3 +19,4 @@ pub mod pfsc;
 pub mod playgo;
 pub mod selfelf;
 pub mod sfo;
+pub mod trp;

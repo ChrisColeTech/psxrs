@@ -30,6 +30,9 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         Mnemonic::Pushfq => "r4-=8;lx_store(c,r4,8,lx_materialize(&F));".to_owned(),
         Mnemonic::Popfq => "F.old=lx_load(c,r4,8)|2;F.defined=0;r4+=8;".to_owned(),
         Mnemonic::Rdtsc => "{uint64_t q=__rdtsc();r0=(uint32_t)q;r2=(uint32_t)(q>>32);}".to_owned(),
+        // The host's counter and its processor id (IA32_TSC_AUX) in ecx, as the native backend
+        // reads executing the same instruction.
+        Mnemonic::Rdtscp => "{unsigned k;uint64_t q=__builtin_ia32_rdtscp(&k);r0=(uint32_t)q;r2=(uint32_t)(q>>32);r1=k;}".to_owned(),
         Mnemonic::Wait => String::new(),
         Mnemonic::Leave => "r4=r5;{uint64_t q=lx_load(c,r4,8);r4+=8;r5=q;}".to_owned(),
         Mnemonic::Enter => enter(i),

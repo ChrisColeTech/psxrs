@@ -33,6 +33,17 @@ pub fn read_file(
     inode: &PfsInode,
     field: &str,
 ) -> Result<Vec<u8>, Error> {
+    check(path, source, inode, field)?;
+    let mut out: Vec<u8> = Vec::new();
+    for block in 0..u64::from(inode.blocks) {
+        out.extend_from_slice(&read_block(handle, path, source, inode, block, field)?);
+    }
+    out.truncate(inode.size as usize);
+    Ok(out)
+}
+
+/// The inode's block run lies inside the sector map and its size needs every block.
+pub fn check(path: &str, source: &Source<'_>, inode: &PfsInode, field: &str) -> Result<(), Error> {
     if inode.blocks == 0 || inode.blocks > limits::MAX_FILE_BLOCKS {
         return Err(Error::new(path, 0, field, Reason::FieldOutOfRange));
     }
@@ -43,28 +54,40 @@ pub fn read_file(
     if inode.size <= (inode.blocks as i64 - 1) * pfs::BLOCK_SIZE as i64 {
         return Err(Error::new(path, 0, field, Reason::FieldOutOfRange));
     }
-    let mut out: Vec<u8> = Vec::new();
-    for block in 0..inode.blocks as usize {
-        let start = source.sector_map[inode.loc as usize + block];
-        let size = source.sector_map[inode.loc as usize + block + 1] - start;
-        if size == 0 || size > pfs::BLOCK_SIZE {
-            return Err(Error::new(path, start, field, Reason::FieldOutOfRange));
-        }
-        append_block(handle, path, source, start, size, &mut out, field)?;
-    }
-    out.truncate(inode.size as usize);
-    Ok(out)
+    Ok(())
 }
 
-fn append_block(
+/// One whole decoded block of a checked inode's file, by its index in the file.
+pub fn read_block(
+    handle: &mut File,
+    path: &str,
+    source: &Source<'_>,
+    inode: &PfsInode,
+    block: u64,
+    field: &str,
+) -> Result<Vec<u8>, Error> {
+    if block >= u64::from(inode.blocks) {
+        return Err(Error::new(path, block, field, Reason::FieldOutOfRange));
+    }
+    let at = inode.loc as usize + block as usize;
+    let bounds = source.sector_map.get(at).zip(source.sector_map.get(at + 1));
+    let (start, end) =
+        bounds.ok_or_else(|| Error::new(path, block, field, Reason::FieldOutOfRange))?;
+    let size = end.saturating_sub(*start);
+    if size == 0 || size > pfs::BLOCK_SIZE {
+        return Err(Error::new(path, *start, field, Reason::FieldOutOfRange));
+    }
+    decode_block(handle, path, source, *start, size, field)
+}
+
+fn decode_block(
     handle: &mut File,
     path: &str,
     source: &Source<'_>,
     start: u64,
     size: u64,
-    out: &mut Vec<u8>,
     field: &str,
-) -> Result<(), Error> {
+) -> Result<Vec<u8>, Error> {
     let into_image = source.pfsc_offset + start;
     let aligned_back = into_image % pfs::XTS_SECTOR_SIZE;
     let run_at = source.header.pfs_image_offset + into_image - aligned_back;
@@ -78,7 +101,5 @@ fn append_block(
     }
     let from = aligned_back as usize;
     let stored = &run[from..from + size as usize];
-    let block = pfsc::decompress_block(stored, path, source.header.pfs_image_offset + into_image)?;
-    out.extend_from_slice(&block);
-    Ok(())
+    pfsc::decompress_block(stored, path, source.header.pfs_image_offset + into_image)
 }

@@ -28,6 +28,9 @@ pub enum Reason {
     UnsupportedFeature(String),
     /// The path is not a source any reader recognises.
     NotASource,
+    /// A patch package without its application package (same title id) in the same folder: the
+    /// patch alone is not the game.
+    MissingBase,
 }
 
 impl Error {
@@ -74,6 +77,10 @@ impl fmt::Display for Error {
             Reason::Unsupported(what) => write!(f, "unsupported in this build: {what}"),
             Reason::UnsupportedFeature(what) => write!(f, "unsupported in this build: {what}"),
             Reason::NotASource => write!(f, "not a PlayStation source this build reads"),
+            Reason::MissingBase => write!(
+                f,
+                "a patch package needs its application package in the same folder"
+            ),
         }
     }
 }
