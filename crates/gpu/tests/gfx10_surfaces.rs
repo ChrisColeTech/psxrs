@@ -74,6 +74,30 @@ fn a_targets_memory_is_refused_from_its_first_byte_to_its_last() {
     }
 }
 
+/// HTILE is the surface's memory too: 32 KiB for each 1024 x 512 texels, or part of them.
+#[test]
+fn a_surfaces_htile_is_refused_from_its_first_byte_to_its_last() {
+    let htile = 0x8_8893_8000;
+    let mut rendered = Rendered::default();
+    let surface = depth(htile);
+    let bytes = 2 * 3 * 0x8000;
+    assert_eq!(surface.htile(), Some((htile, bytes)));
+    assert_eq!(depth(0).htile(), None);
+    rendered.add(surface);
+    for (address, refused) in [
+        (htile - 1, false),
+        (htile, true),
+        (htile + bytes - 1, true),
+        (htile + bytes, false),
+    ] {
+        let checked = rendered.check_memory(address, 1);
+        assert_eq!(checked.is_err(), refused, "{address:#x}: {checked:?}");
+    }
+    let inside = color(htile + 0x1_0000, (64, 64), LINEAR, 0);
+    let error = rendered.check(&inside).expect_err("a target in the HTILE");
+    assert!(error.contains("overlaps"), "{error}");
+}
+
 #[test]
 fn another_layout_or_a_partial_overlap_is_refused() {
     let mut rendered = Rendered::default();

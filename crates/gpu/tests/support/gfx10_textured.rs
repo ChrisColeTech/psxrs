@@ -1,5 +1,6 @@
 //! Synthetic programs and descriptors for an indexed, textured PS5 draw. `llvm-mc
 //! -mcpu=gfx1013` assembled the programs. It is used with `gfx10_words` and `gfx10_title`.
+#![allow(dead_code)]
 
 use crate::title::Title;
 use crate::words;
@@ -87,6 +88,14 @@ pub fn texture(address: u64, (width, height): (u32, u32), selects: u32, swizzle:
     [(address >> 8) as u32, second, size, third, 0, unread, 0, 0]
 }
 
+/// The T# of a linear 8-bit texture of one channel, with the title's selects: that channel,
+/// zero, zero and one.
+pub fn plane(address: u64, size: (u32, u32)) -> [u32; 8] {
+    let mut words = texture(address, size, 4 | 1 << 9, 0);
+    words[1] -= 55 << 20;
+    words
+}
+
 /// The title's S#: clamp to edge, linear filters.
 pub const LINEAR: [u32; 4] = [0x92, 0x00ff_f000, 0x0950_0000, 0];
 
@@ -130,9 +139,14 @@ fn bytes_of(words: &[u32]) -> Vec<u8> {
 /// The draw's state: both programs, this T#, the indices, and a hardware index offset.
 pub fn state(texture: [u32; 8]) -> Vec<u32> {
     let user = [&texture[..], &LINEAR].concat();
+    state_with(words::pixel(SAMPLED_AT, 6, 4, &user))
+}
+
+/// As `state`, with the words that bind another pixel program.
+pub fn state_with(pixel: Vec<u32>) -> Vec<u32> {
     [
         words::vertex(FETCH_AT, 5, &[TABLE as u32, 0]),
-        words::pixel(SAMPLED_AT, 6, 4, &user),
+        pixel,
         words::context(0x191, &[0]),
         // No layer export, one position export, and triangles.
         words::context(0x207, &[0]),
