@@ -11,7 +11,8 @@ pub enum Lowered {
         target: u64,
     },
     Call(u64),
-    Return,
+    /// How far the return moves rsp: the return address, and `ret imm16`'s immediate.
+    Return(u64),
     IndirectJump(String),
     IndirectCall(String),
     ExpressionBranch {
@@ -73,7 +74,7 @@ pub fn lower(instruction: &Instruction) -> Result<Lowered, TranslateError> {
         Mnemonic::Pop => crate::integer::pop(instruction),
         Mnemonic::Jmp => branch(instruction),
         Mnemonic::Call => call(instruction),
-        Mnemonic::Ret => Ok(Lowered::Return),
+        Mnemonic::Ret => Ok(Lowered::Return(8 + immediate(instruction, 0).unwrap_or(0))),
         _ if crate::condition::cmov(m).is_some() => {
             crate::condition::conditional_write(instruction, false)
         }
