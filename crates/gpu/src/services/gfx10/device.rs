@@ -54,6 +54,32 @@ pub(super) fn draw(
     Ok(())
 }
 
+/// For a report, with the draw log on: the vertex z of a draw, which isn't run. `None` without a
+/// device or with the log off.
+pub(super) fn report_depths(
+    outside: Outside<'_>,
+    state: &State,
+    source: DrawSource,
+    count: u32,
+) -> Option<String> {
+    let draw = Draw {
+        state,
+        source,
+        count,
+        point: outside.points.load(Ordering::Relaxed),
+        // It isn't made, so nothing asks.
+        unrestricted_depth: false,
+    };
+    let host = match outside.source?.host() {
+        Ok(host) => host,
+        Err(error) => return Some(format!("isn't known: {error}")),
+    };
+    match host.renderer() {
+        Ok(renderer) => renderer.report_depths(draw, outside.guest),
+        Err(error) => Some(format!("isn't known: {error}")),
+    }
+}
+
 /// Why the queue must not use this memory. Nothing is drawn without a device.
 pub(super) fn check_memory(
     source: Option<&dyn HostSource>,

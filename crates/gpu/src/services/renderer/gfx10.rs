@@ -64,6 +64,18 @@ impl DeviceRenderer {
         Ok(tested)
     }
 
+    /// For a report, with the draw log on: the vertex z of a draw that isn't made, or why it
+    /// isn't known. It only reads memory, through the same check as a draw.
+    pub fn report_depths(&self, draw: Draw<'_>, guest: &dyn GuestAccess) -> Option<String> {
+        let rendered = &self.rendered;
+        let check = |address, bytes| rendered.check_memory(address, bytes);
+        let memory = Checked::new(guest, &check);
+        depth_log::wanted().then(|| {
+            let found = depth_log::unmade(draw, rendered, &memory);
+            found.unwrap_or_else(|error| format!("isn't known: {error}"))
+        })
+    }
+
     /// Why guest memory must not be used: it belongs to a PS5 target that was drawn into.
     pub fn check_memory(&self, address: u64, bytes: u64) -> Result<(), String> {
         self.rendered.check_memory(address, bytes)
