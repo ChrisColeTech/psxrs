@@ -171,3 +171,107 @@ were compared.
 **Open, from 1b:** the guest's own precision control is still ignored. In the C generated for each title,
 7 `fldcw` sites, 6 that load an x87 environment and 1 `fxrstor` can change it (upper limits:
 what they load was not looked at). No title's results were compared.
+
+### 2. The two full builds
+
+One tool for both: release `psxrs-build` at `fb50fae`, copied to `target\rebuild\tool` (SHA-256
+`27cf3c3a...6ece1a`). `build <source> --backend lift --outdir target\rebuild\<title> --jobs 8
+--priority below`, one at a time, each from a scheduled task (`conhost --headless`, so no window;
+both tasks are deleted). `CARGO_TARGET_DIR` was `target\rebuild`, so the object cache (593 MB) is
+there. Beside them this wave ran no compiler, only hashing, `llvm-readobj` and searches at times.
+Other agents' processes were not recorded. Each source was there before, at
+every sample and after. Every 10 s the load, free memory and compilers were sampled. A game
+(Neptunia run 37, not touched) was open throughout; the load was never above 85% in a sample.
+
+| | Neptunia x SK | Tetris Forever |
+|---|---|---|
+| started, 2026-12-01 | 13:49:47 | 13:58:38 |
+| **time (watcher)** | **516 s (8 min 36 s)** | **501 s (8 min 21 s)** |
+| load, translate, generate (ms) | 10,211; 2,943; 5,599 | 8,621; 3,353; 5,251 |
+| **compile (ms)** | **496,210** | **481,944** |
+| link; total (ms) | 918; 516,147 | 942; 500,355 |
+| functions; instructions | 39,212; 2,712,337 | 38,463; 3,062,451 |
+| chunks; objects | 191; 192 | 154; 155 |
+| cache hits; misses | 0; 192 | 0; 155 |
+| **unlifted targets in code** | **0** | **0** |
+| in decoded data | 12,995 (13,533 sites) | 0 |
+| ends reached only if a call returns | 871 | 0 |
+| `lift-image.exe` (bytes) | 307,422,208 | 288,037,376 |
+| its SHA-256 | `a03eab4d...b86baec` | `6787234c...970eae6` |
+| package (bytes) | 1,057,528,778 | 997,468,620 |
+| sampled load, % | 29 to 62, average 51 | 35 to 67, average 48 |
+| sampled peak, all processes | 2,262 MB (from about 75 s in) | 2,491 MB |
+| free memory, at least | 95 GB | 96 GB |
+
+- **Slowest units** (a unit's time is its compiler's start to its object's last write; only units
+  seen in a sample count: 176 of 192 and 143 of 155). Neptunia: `chunk_00167` 43.8 s, `00126`
+  40.4 s, `00068` 39.9 s, `00122` 38.9 s. Tetris: **`chunk_00030` 180 s, `chunk_00055` 92 s**, then
+  `00054` 48.6 s and `00009` 48.0 s. Tetris's old build had one compiler that ran for about 20
+  minutes, of an unknown unit; whether it is one of these was not looked into.
+- Neptunia's first memory samples, which counted only `clang.exe` and not the compiler it starts,
+  are not used. The second sampler counted the whole tree, and so did Tetris's.
+- **A failed compile** would have lost its source with the staging folder. The sources were
+  copied for each build, and the copies were deleted after it succeeded.
+
+**Old builds.** These ran together, so these times **do not show what the new code gained**:
+
+| | Package 28 | Tetris build 2 |
+|---|---|---|
+| time | 1,801 s: compile 1,781 s | 1,901 s: compile 1,882 s |
+| jobs; cache | 8; 0 hits | 8; 0 hits |
+| when | 09:56:11 to 10:26:13 | 09:57:56 to 10:29:38 |
+| load | 38 to 52% before it; during it, a second `psxrs-build` and 16 compilers, its own included | 10 to 78%, average 62% |
+
+Sources: `evidence/x6-neptunia-runs28-33-20261201.txt` lines 6 to 15, and TETRIS.md section 2. Nearly
+all of the change is in compiling. The new lifter probably helps (LIFT7's chunk timings, at a
+load that was not steady), and the other build's load probably does too. How much each does is
+not known. **For planning:** both took 8 to 9 minutes at `--jobs 8` on this machine, at these loads.
+
+### 3. The packages against the ones before them
+
+Not run. The modules, imports (3,402 and 1,578), exports (5,551 and 2,926), runtime modules and
+entries (`0x1404de750`, `0x140000070`) are the same as in package 28 and in `tetris-lift-2`. Each
+package's file hashes match its manifest. Each `link` record has `PROTOCOL` 1, `CODE` 2, its entry
+and an addend for each import. `relink`'s read-only check (`PSXRS_RELINK_CHECK`, which works out
+every object's key again from its source, and checks the header and the table) accepts both: 192
+and 155 objects, no parts, recorded. They took 9.1 and 8.0 s in a debug build.
+
+| Difference | Neptunia | Tetris | Why |
+|---|---|---|---|
+| instructions | +283,250 | +58,784 | probably LIFT7's landing pads (37,966 and 12,200 listed); not traced. Also in `proven_only_instructions`: +283,246 and +58,784 |
+| functions | +4 (from the excluded ones) | +6 | not traced |
+| removed unwind records | 6,381 | 0 | LIFT7 drops them |
+| `setjmp` calls | 0 | 12 | LIFT7 lists them |
+| `data_sites`; `data_targets` | +3,696; +3,444 | 0 | not traced; none is in code |
+| `call_sites` | 871 (new field) | 0 | counted apart since `0533954` |
+| chunks | +2 | -5 | the generated C changed |
+| header, image, host hashes | changed | changed | `psxrs_cpu.h`, the generated C and the host changed |
+| image size | -25% | -15% | below |
+
+**Why Neptunia's image is smaller:** `.text` is 82.4 MB less (385.7 to 303.3) and `.rdata` 18.1 MB
+less (20.2 to 2.1). Together they are the 100.4 MB, apart from small changes elsewhere. The
+generated C is 1% larger and the objects 30% smaller. A label on every instruction of a
+resumable function, with a jump table for it, would fit both, and LIFT7 removed them: **likely,
+not proved**. Tetris's sections were not compared.
+
+### 4. Relink on real titles
+
+Full copies, `neptunia-relinked` and `tetris-relinked`, with every file hashed before and after
+each step. The first host tool is `fb50fae` with one word changed in `doctor`'s output, built from
+a scratch copy. The second is `88aa158` (items 1b and 1c), kept at `target\rebuild\tool-relink`.
+
+| Relink | Neptunia | Tetris | What changed |
+|---|---|---|---|
+| host only | 0.71 s | 0.61 s | `manifest.json`, `psxrs-lift-run.exe`; the image "already holds this runner" |
+| new runner | 1.61 s | 1.51 s | those, `runner.c` and `lift-image.exe` (linked from the 192 and 155 kept objects) |
+
+Every other file kept its hash: all the objects, chunk sources, the table, the header and the
+modules. The two original packages did not change, and no leftover file was found. Both
+relinked packages' manifests name their images (SHA-256 `68e728cd...2310c` and `7fb6f32f...0983d`)
+with `PROTOCOL` 1 and `CODE` 2, and each `runner.c` has `0x9fc0`, `enter_guest` and the host's
+word. **These are the recommended packages**, and they have not been run. They keep the
+`fb50fae` builds' code. The unmodified packages stay beside them, to compare the starting values.
+
+A copy of package 28 was refused with exit code 1 (`Cannot relink ...: what its generated code
+expects of the runner changed since it was built. Build the game in full once ...`). None of its 398
+files changed, and the copy was deleted. The read-only check refuses `tetris-lift-2` the same way.
