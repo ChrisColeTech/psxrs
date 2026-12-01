@@ -29,12 +29,12 @@ impl DrawObjects {
 
     pub(super) fn create_pipeline(&mut self, request: &DrawRequest) -> Result<(), Error> {
         use vk::ShaderStageFlags as Flags;
-        let (geometry, pixel) = (request.geometry.as_ref(), request.pixel.as_ref());
+        let (geometry, pixel) = (request.geometry.as_deref(), request.pixel.as_ref());
         let mut stages = Vec::new();
         for (flag, spirv, name) in [
-            (Flags::VERTEX, Some(&request.vertex.spirv), "vertex"),
+            (Flags::VERTEX, Some(&request.vertex.spirv[..]), "vertex"),
             (Flags::GEOMETRY, geometry, "rectangle"),
-            (Flags::FRAGMENT, pixel.map(|stage| &stage.spirv), "pixel"),
+            (Flags::FRAGMENT, pixel.map(|it| &it.spirv[..]), "pixel"),
         ] {
             let Some(spirv) = spirv else { continue };
             let module = self.module(spirv, name)?;
