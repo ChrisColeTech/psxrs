@@ -48,7 +48,21 @@ static inline int lx_cmp_truth(double a,double b,uint32_t p) {
   case 6:return u||a>b;case 7:return !u;case 8:return u||a==b;case 9:return u||a<b;
   case 10:return u||a<=b;case 11:return 0;case 12:return !u&&a!=b;case 13:return !u&&a>=b;
   case 14:return !u&&a>b;default:return 1;}}
-static inline void lx_vec_compare(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,
+/* On x86 the eight predicates that SSE has are the instruction itself, so `pred` must be a
+   literal. AVX's other 24 stay in C, which does not need a host with AVX; their flags can differ. */
+#if defined(LX_NATIVE_X86)
+#define LX_COMPARE(OP,PRED,h) {__m128 x,y;memcpy(&x,z+(h),16);memcpy(&y,b+(h),16); \
+  __asm__ volatile(OP " $" #PRED ",%1,%0":"+x"(x):"x"(y));memcpy(z+(h),&x,16);}
+#define lx_vec_compare(c,d,ar,aa,br,ba,n,ew,scalar,pred,zu) {if((pred)<8){uint8_t b[32]={0},z[32]; \
+  lx_vec_get(c,ar,aa,n,z);lx_vec_get(c,br,ba,(scalar)?(ew):(n),b); \
+  if((scalar)&&(ew)==4)LX_COMPARE("cmpss",pred,0) else if(scalar)LX_COMPARE("cmpsd",pred,0) \
+  else for(uint32_t h=0;h<(n);h+=16){if((ew)==4)LX_COMPARE("cmpps",pred,h) else LX_COMPARE("cmppd",pred,h)} \
+  lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);} \
+  else lx_vec_compare_any(c,d,ar,aa,br,ba,n,ew,scalar,pred,zu);}
+#else
+#define lx_vec_compare lx_vec_compare_any
+#endif
+static inline void lx_vec_compare_any(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,
                                   uint32_t n,uint32_t ew,uint32_t scalar,uint32_t pred,int zu){
   uint8_t a[32],b[32],z[32];lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,scalar?ew:n,b);memcpy(z,a,n);
   uint32_t lanes=scalar?1:n/ew;for(uint32_t i=0;i<lanes;i++){int q,u,sn=0;if(ew==4){float x,y;uint32_t xb,yb;
@@ -79,8 +93,19 @@ static inline void lx_vec_horizontal(Cpu*c,int op,int d,int ar,uint64_t aa,int b
 #endif
   }
   lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
-/* Rounds to an integer; `mr` gives a scalar form's other lanes. The C library's rounding knows
+/* Rounds to an integer; `mr` gives a scalar form's other lanes. On x86 this is the instruction
+   itself, so `mode` must be a literal. The C library's fesetround clears MXCSR's flags and leaves
+   the x87 rounding mode changed, and its nearbyint never reports an inexact result. It also knows
    neither denormals-are-zero nor that a signaling NaN comes out quiet. */
+#if defined(LX_NATIVE_X86)
+#define LX_ROUND(OP,MODE,h) {__m128 x,y;memcpy(&x,z+(h),16);memcpy(&y,a+(h),16); \
+  __asm__ volatile(OP " $" #MODE ",%1,%0":"+x"(x):"x"(y));memcpy(z+(h),&x,16);}
+#define lx_vec_round(c,d,mr,sr,sa,n,ew,scalar,mode,zu) {uint8_t a[32]={0},z[32]; \
+  lx_vec_get(c,sr,sa,(scalar)?(ew):(n),a);lx_vec_get(c,mr,0,n,z); \
+  if((scalar)&&(ew)==4)LX_ROUND("roundss",mode,0) else if(scalar)LX_ROUND("roundsd",mode,0) \
+  else for(uint32_t h=0;h<(n);h+=16){if((ew)==4)LX_ROUND("roundps",mode,h) else LX_ROUND("roundpd",mode,h)} \
+  lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
+#else
 static inline void lx_vec_round(Cpu*c,int d,int mr,int sr,uint64_t sa,uint32_t n,uint32_t ew,uint32_t scalar,uint32_t mode,int zu){
   uint8_t a[32],z[32];lx_vec_get(c,sr,sa,scalar?ew:n,a);lx_vec_get(c,mr,0,n,z);int old=fegetround();int rm=mode&4?lx_round_mode(c->mxcsr):
     ((mode&3)==1?FE_DOWNWARD:(mode&3)==2?FE_UPWARD:(mode&3)==3?FE_TOWARDZERO:FE_TONEAREST);fesetround(rm);
@@ -89,6 +114,7 @@ static inline void lx_vec_round(Cpu*c,int d,int mr,int sr,uint64_t sa,uint32_t n
   else{double x;uint64_t q;memcpy(&q,a+i*8,8);
     if((q&INT64_MAX)>0x7ff0000000000000ull)q|=0x8000000000000ull;else{q=lx_daz_bits64(c,q);memcpy(&x,&q,8);x=nearbyint(x);memcpy(&q,&x,8);}memcpy(z+i*8,&q,8);}
   fesetround(old);lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
+#endif
 /* `ptest` (ew 1) tests every bit, `vtestps` and `vtestpd` only each lane's sign. */
 static inline void lx_vec_test(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew){uint8_t a[32],b[32];
   lx_vec_get(c,ar,aa,n,a);lx_vec_get(c,br,ba,n,b);int z=1,cflag=1;uint8_t m=ew==1?0xff:0x80;
