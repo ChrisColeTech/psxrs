@@ -1,8 +1,8 @@
 use rspirv::dr::Operand;
-use rspirv::spirv::{Decoration, Dim, ImageFormat, StorageClass, Word};
+use rspirv::spirv::{Decoration, StorageClass, Word};
 
 use super::Emitter;
-use crate::constants::{DWORD_BYTES, IMAGE_TYPE_2D, IMAGE_TYPE_SHIFT};
+use crate::constants::DWORD_BYTES;
 use crate::model::{Error, ValueId};
 
 impl Emitter<'_> {
@@ -63,28 +63,8 @@ impl Emitter<'_> {
             );
         }
         for image in &plan.images {
-            // The T#'s type field decides the image's shape. Without the words (a T# behind a
-            // table the caller did not read) the caller must have said to assume 2D.
-            match image.descriptor.map(|words| words[3] >> IMAGE_TYPE_SHIFT) {
-                _ if self.binary.registers.assume_2d_images => {}
-                Some(IMAGE_TYPE_2D) => {}
-                Some(kind) => {
-                    return Err(Error::Spirv(format!(
-                        "image at {} has T# type {kind}; only 2D (9) is emitted",
-                        image.location
-                    )));
-                }
-                None => {
-                    return Err(Error::Spirv(format!(
-                        "the T# at {} was not supplied, so its image type is unknown",
-                        image.location
-                    )));
-                }
-            }
-            let float = self.types.float;
-            let image_type =
-                self.builder
-                    .type_image(float, Dim::Dim2D, 0, 0, 0, 1, ImageFormat::Unknown, None);
+            // The translator took the shape from the T#'s type field and the instruction.
+            let image_type = self.image_type(image.shape);
             let pointer =
                 self.builder
                     .type_pointer(None, StorageClass::UniformConstant, image_type);

@@ -1,5 +1,5 @@
 use super::vector_tables::{BINARY, MULTIPLY_ADD, OUTPUT_SCALE, Term, UNARY};
-use super::{Translator, vector_carry, vector_composite};
+use super::{Translator, cube, vector_carry, vector_composite};
 use crate::constants::opcodes::vop;
 use crate::constants::{FIELD_MODIFIERS, SIGN_BIT, VOP_COMPARE_END};
 use crate::model::{BinaryOp, Control, Error, Instruction, UnaryOp, ValueId, ValueKind};
@@ -97,6 +97,14 @@ impl Translator<'_> {
         }
         if vector_carry::has_translation(opcode) {
             return self.carry(instruction);
+        }
+        if cube::has_translation(opcode) {
+            let result = self.cube(instruction)?;
+            let result = self.modified(instruction, true, result)?;
+            if opcode == vop::V_CUBEID_F32 {
+                self.faces.insert(result);
+            }
+            return self.write(instruction, instruction.destination, result);
         }
         let (result, float) = if let Some((_, op, reversed)) =
             BINARY.iter().find(|row| row.0 == opcode)
