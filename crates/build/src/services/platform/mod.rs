@@ -5,6 +5,6 @@ mod guest_process;
 mod job;
 mod memory;
 
-pub use guest_process::ProcessReader;
+pub use guest_process::ProcessMemory;
 pub use job::confine_children;
 pub use memory::available_bytes;

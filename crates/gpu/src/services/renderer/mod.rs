@@ -10,6 +10,7 @@ pub(crate) mod request;
 mod stages;
 mod stencil;
 mod targets;
+pub(crate) mod textures;
 
 use std::sync::Arc;
 

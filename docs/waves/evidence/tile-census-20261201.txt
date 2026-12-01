@@ -1,0 +1,183 @@
+The titles' textures, from the GNF headers in their files
+
+== Gravity Rush 2
+0 files, 0.0 GB read; 0 T#s in GNF headers; 0 data sizes differ from the layout
+files by extension: files, MB, files holding a GNF
+packages (\x7fCNT) not read: 2
+
+== Senran Kagura Burst Re Newal [CUSA11712]
+10115 files, 23.3 GB read; 59865 T#s in GNF headers; 0 data sizes differ from the layout
+    12  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (512, 256) to (512, 512)
+    11  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [6, 5, 4, 1]  packed  (1, 256) to (256, 256)
+     6  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [6, 5, 4, 7]  loose  (512, 512) to (512, 512)
+  7422  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [6, 5, 4, 7]  packed  (4, 4) to (4, 4)
+     2  tile mode 13  data format 10  number format 0  type  9  levels  4  depth   1  layers 1  padded true   selects [6, 5, 4, 1]  packed  (512, 512) to (512, 512)
+ 32410  tile mode 13  data format 35  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (1, 1) to (3840, 2160)
+     5  tile mode 13  data format 35  number format 0  type  9  levels  3  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (4, 4) to (512, 512)
+   147  tile mode 13  data format 35  number format 0  type  9  levels  4  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (1024, 1024)
+   321  tile mode 13  data format 35  number format 0  type  9  levels  5  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (16, 16) to (16, 16)
+   322  tile mode 13  data format 35  number format 0  type  9  levels  6  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (32, 32) to (2048, 2048)
+    88  tile mode 13  data format 35  number format 0  type  9  levels  7  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (64, 64) to (96, 16)
+   195  tile mode 13  data format 35  number format 0  type  9  levels  8  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (128, 16) to (512, 512)
+   250  tile mode 13  data format 35  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (128, 256) to (256, 256)
+   609  tile mode 13  data format 35  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (64, 512) to (512, 512)
+  2261  tile mode 13  data format 35  number format 0  type  9  levels 11  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (128, 1024) to (1920, 1024)
+   407  tile mode 13  data format 35  number format 0  type  9  levels 12  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (512, 2048) to (2400, 1440)
+    11  tile mode 13  data format 35  number format 0  type  9  levels 13  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (4096, 1024) to (4096, 4096)
+   304  tile mode 13  data format 35  number format 0  type 11  levels  1  depth   1  layers 6  padded false  selects [4, 5, 6, 7]  packed  (8, 8) to (512, 512)
+     1  tile mode 13  data format 35  number format 0  type 11  levels  4  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  packed  (8, 8) to (8, 8)
+     4  tile mode 13  data format 35  number format 0  type 11  levels  5  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  packed  (16, 16) to (16, 16)
+     1  tile mode 13  data format 35  number format 0  type 11  levels  7  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  packed  (64, 64) to (64, 64)
+     5  tile mode 13  data format 35  number format 0  type 11  levels  8  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  packed  (128, 128) to (128, 128)
+    16  tile mode 13  data format 35  number format 0  type 11  levels  9  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (256, 256)
+   101  tile mode 13  data format 35  number format 9  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (16, 16) to (2048, 2048)
+     4  tile mode 13  data format 35  number format 9  type  9  levels  8  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (512, 512)
+   169  tile mode 13  data format 36  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (64, 64) to (2048, 1024)
+     4  tile mode 13  data format 36  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (256, 256)
+     3  tile mode 13  data format 36  number format 0  type  9  levels 11  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (1024, 1024) to (1024, 1024)
+    76  tile mode 13  data format 37  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (512, 512) to (512, 512)
+ 12717  tile mode 13  data format 37  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (4, 4) to (4096, 4096)
+     3  tile mode 13  data format 37  number format 0  type  9  levels  3  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (512, 512) to (512, 512)
+    12  tile mode 13  data format 37  number format 0  type  9  levels  4  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (512, 512) to (1024, 1024)
+    24  tile mode 13  data format 37  number format 0  type  9  levels  6  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (128, 512) to (512, 1024)
+     4  tile mode 13  data format 37  number format 0  type  9  levels  7  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (8, 64) to (64, 64)
+    24  tile mode 13  data format 37  number format 0  type  9  levels  8  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (128, 128) to (512, 256)
+    84  tile mode 13  data format 37  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 64) to (256, 256)
+   132  tile mode 13  data format 37  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (64, 512) to (512, 512)
+   208  tile mode 13  data format 37  number format 0  type  9  levels 11  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 1024) to (1024, 1024)
+     3  tile mode 13  data format 37  number format 0  type  9  levels 12  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (2048, 1024) to (2048, 2048)
+    88  tile mode 13  data format 37  number format 9  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (64, 64) to (512, 512)
+     2  tile mode 13  data format 37  number format 9  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (256, 256) to (256, 256)
+    32  tile mode 13  data format 40  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 1]  packed  (64, 64) to (1920, 1080)
+     8  tile mode 13  data format 41  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (512, 64) to (512, 512)
+  1291  tile mode 13  data format 41  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (4, 32) to (4096, 4096)
+     4  tile mode 13  data format 41  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (256, 256)
+     1  tile mode 13  data format 41  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (512, 512) to (512, 512)
+    16  tile mode 13  data format 41  number format 0  type  9  levels 11  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (1024, 1024) to (1024, 1024)
+     6  tile mode 13  data format 41  number format 0  type  9  levels 12  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (2048, 2048) to (2048, 2048)
+     7  tile mode 13  data format 41  number format 0  type  9  levels 13  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (4096, 1024) to (4096, 1024)
+    32  tile mode 19  data format 10  number format 0  type 10  levels  1  depth  16  layers 1  padded false  selects [4, 5, 6, 7]  packed  (16, 16) to (16, 16)
+files by extension: files, MB, files holding a GNF
+  .acb: 140, 369, 0
+  .awb: 116, 1803, 0
+  .bin: 3218, 33, 0
+  .cat: 6532, 19281, 5355
+  .gnf: 19, 50, 19
+  .usm: 6, 1747, 0
+packages (\x7fCNT) not read: 1
+
+== Senran Kagura Estival Versus [CUSA03235]
+236 files, 14.9 GB read; 52 T#s in GNF headers; 0 data sizes differ from the layout
+     6  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [6, 5, 4, 7]  loose  (512, 256) to (512, 512)
+     4  tile mode 13  data format 37  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (512, 256) to (512, 512)
+    42  tile mode 13  data format 37  number format 9  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (256, 256) to (512, 512)
+files by extension: files, MB, files holding a GNF
+  .awb: 102, 1922, 0
+  .bin: 24, 12, 0
+  .gnf: 4, 17, 4
+  .tpk: 16, 9443, 0
+  .usm: 8, 3443, 0
+packages (\x7fCNT) not read: 0
+
+== Senran Kagura Neptunia X Senran Kagura Ninja Wars [CUSA29604]
+4583 files, 10.0 GB read; 13225 T#s in GNF headers; 0 data sizes differ from the layout
+    74  tile mode 13  data format  1  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [0, 0, 0, 4]  loose  (1200, 120) to (2048, 2048)
+    57  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (48, 48) to (2043, 96)
+    35  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [6, 5, 4, 1]  loose  (128, 128) to (4096, 4096)
+     2  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [6, 5, 4, 7]  loose  (2048, 2688) to (8000, 3072)
+     1  tile mode 13  data format 10  number format 0  type  9  levels  7  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (64, 16) to (64, 16)
+     1  tile mode 13  data format 10  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (256, 256) to (256, 256)
+     4  tile mode 13  data format 10  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (160, 560) to (512, 512)
+     1  tile mode 13  data format 14  number format 7  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (128, 128) to (128, 128)
+  2365  tile mode 13  data format 35  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (4, 4) to (2048, 2048)
+   416  tile mode 13  data format 35  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (4, 4) to (2048, 2048)
+     4  tile mode 13  data format 35  number format 0  type  9  levels  3  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (4, 4) to (4, 4)
+    89  tile mode 13  data format 35  number format 0  type  9  levels  5  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (16, 16) to (16, 16)
+    10  tile mode 13  data format 35  number format 0  type  9  levels  6  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (4, 32) to (32, 32)
+    37  tile mode 13  data format 35  number format 0  type  9  levels  7  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (16, 64) to (64, 64)
+   114  tile mode 13  data format 35  number format 0  type  9  levels  8  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (64, 128) to (128, 128)
+     2  tile mode 13  data format 35  number format 0  type  9  levels  8  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (128, 128) to (128, 128)
+   309  tile mode 13  data format 35  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (32, 256) to (256, 256)
+   662  tile mode 13  data format 35  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (64, 512) to (512, 512)
+     1  tile mode 13  data format 35  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (512, 512) to (512, 512)
+  1428  tile mode 13  data format 35  number format 0  type  9  levels 11  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (64, 1024) to (1026, 4)
+   160  tile mode 13  data format 35  number format 0  type  9  levels 12  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (128, 2048) to (2048, 2048)
+    13  tile mode 13  data format 35  number format 0  type  9  levels 13  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (4096, 4096) to (4096, 4096)
+    18  tile mode 13  data format 35  number format 0  type 11  levels  9  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  loose  (256, 256) to (256, 256)
+     1  tile mode 13  data format 35  number format 9  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (64, 64) to (64, 64)
+     1  tile mode 13  data format 36  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (256, 256) to (256, 256)
+     2  tile mode 13  data format 36  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (256, 256) to (256, 256)
+    18  tile mode 13  data format 37  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (256, 256) to (1024, 1024)
+   188  tile mode 13  data format 37  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (32, 32) to (1024, 512)
+     6  tile mode 13  data format 37  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (256, 256) to (256, 256)
+    39  tile mode 13  data format 37  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (512, 512) to (512, 512)
+   302  tile mode 13  data format 37  number format 0  type  9  levels 11  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (512, 1024) to (1024, 1024)
+    11  tile mode 13  data format 37  number format 0  type  9  levels 12  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (2048, 512) to (3118, 3118)
+     1  tile mode 13  data format 37  number format 0  type  9  levels 13  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (4096, 1024) to (4096, 1024)
+    14  tile mode 13  data format 40  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 1]  packed  (128, 128) to (1872, 1872)
+     3  tile mode 13  data format 40  number format 1  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 1]  loose  (256, 256) to (256, 256)
+   386  tile mode 13  data format 41  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (4, 4) to (12000, 3072)
+  6376  tile mode 13  data format 41  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (8, 8) to (3840, 2160)
+    11  tile mode 13  data format 41  number format 0  type  9  levels  8  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (128, 128) to (128, 128)
+     3  tile mode 13  data format 41  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (256, 256) to (256, 256)
+     1  tile mode 13  data format 41  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (128, 512) to (128, 512)
+    12  tile mode 13  data format 41  number format 0  type  9  levels 11  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (1024, 1024) to (1024, 1024)
+     3  tile mode 13  data format 41  number format 0  type  9  levels 12  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (2048, 512) to (4000, 3072)
+     6  tile mode 13  data format 41  number format 0  type  9  levels 13  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  loose  (4096, 4096) to (4096, 4096)
+    17  tile mode 13  data format 41  number format 0  type 11  levels  9  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  loose  (256, 256) to (256, 256)
+     1  tile mode 13  data format 41  number format 0  type 11  levels 10  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  loose  (512, 512) to (512, 512)
+    20  tile mode 19  data format 10  number format 0  type 10  levels  1  depth  16  layers 1  padded false  selects [4, 5, 6, 7]  loose  (16, 16) to (16, 16)
+files by extension: files, MB, files holding a GNF
+  .acb: 26, 59, 0
+  .awb: 4, 384, 0
+  .bin: 429, 91, 20
+  .cat: 1156, 2822, 833
+  .gnf: 953, 5148, 953
+  .tactpkg: 39, 176, 0
+  .tch: 282, 29, 0
+  .tdemopkg: 43, 42, 0
+  .tmd2: 902, 684, 0
+  .tmo2: 182, 10, 0
+  .usm: 2, 519, 0
+packages (\x7fCNT) not read: 0
+
+== Senran Kagura Peach Beach Splash [CUSA08373]
+19901 files, 21.4 GB read; 66500 T#s in GNF headers; 0 data sizes differ from the layout
+     9  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [6, 5, 4, 1]  packed  (256, 256) to (1024, 1024)
+    12  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [6, 5, 4, 7]  loose  (512, 64) to (512, 512)
+ 10924  tile mode 13  data format 10  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [6, 5, 4, 7]  packed  (4, 4) to (4, 4)
+     5  tile mode 13  data format 10  number format 0  type  9  levels  8  depth   1  layers 1  padded true   selects [6, 5, 4, 1]  packed  (128, 128) to (128, 128)
+     2  tile mode 13  data format 10  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [6, 5, 4, 1]  packed  (256, 256) to (256, 256)
+ 33302  tile mode 13  data format 35  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (4, 4) to (4096, 1024)
+   188  tile mode 13  data format 35  number format 0  type  9  levels  4  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (2048, 2048)
+     5  tile mode 13  data format 35  number format 0  type  9  levels  5  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (16, 16) to (16, 16)
+  4117  tile mode 13  data format 35  number format 0  type  9  levels  6  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (32, 32) to (4096, 1024)
+     6  tile mode 13  data format 35  number format 0  type  9  levels  7  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (64, 64) to (64, 64)
+    62  tile mode 13  data format 35  number format 0  type  9  levels  8  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (128, 64) to (128, 128)
+    80  tile mode 13  data format 35  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 32) to (256, 256)
+   125  tile mode 13  data format 35  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (64, 512) to (512, 512)
+   471  tile mode 13  data format 35  number format 0  type  9  levels 11  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 1024) to (1024, 1024)
+    34  tile mode 13  data format 35  number format 0  type  9  levels 12  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (2048, 1024) to (2048, 2048)
+   296  tile mode 13  data format 35  number format 0  type 11  levels  1  depth   1  layers 6  padded false  selects [4, 5, 6, 7]  packed  (8, 8) to (1000, 1000)
+     3  tile mode 13  data format 35  number format 0  type 11  levels  6  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (256, 256)
+     5  tile mode 13  data format 35  number format 0  type 11  levels  9  depth   1  layers 6  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (256, 256)
+   252  tile mode 13  data format 36  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (64, 64) to (2048, 1024)
+     1  tile mode 13  data format 36  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (256, 256)
+     4  tile mode 13  data format 36  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 512) to (256, 512)
+    82  tile mode 13  data format 37  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (512, 512) to (512, 512)
+ 16097  tile mode 13  data format 37  number format 0  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  packed  (4, 64) to (2048, 2048)
+     2  tile mode 13  data format 37  number format 0  type  9  levels  4  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (512, 512) to (512, 512)
+   180  tile mode 13  data format 37  number format 0  type  9  levels  6  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (2048, 1024)
+     5  tile mode 13  data format 37  number format 0  type  9  levels  8  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (128, 64) to (128, 128)
+    45  tile mode 13  data format 37  number format 0  type  9  levels  9  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 256) to (256, 256)
+    32  tile mode 13  data format 37  number format 0  type  9  levels 10  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (512, 128) to (512, 512)
+    66  tile mode 13  data format 37  number format 0  type  9  levels 11  depth   1  layers 1  padded true   selects [4, 5, 6, 7]  packed  (256, 1024) to (1024, 1024)
+    88  tile mode 13  data format 37  number format 9  type  9  levels  1  depth   1  layers 1  padded false  selects [4, 5, 6, 7]  loose  (64, 64) to (512, 512)
+files by extension: files, MB, files holding a GNF
+  .acb: 122, 148, 0
+  .awb: 66, 564, 0
+  .bin: 2595, 28, 0
+  .cat: 17051, 17119, 6588
+  .gnf: 13, 43, 13
+  .usm: 7, 3524, 0
+packages (\x7fCNT) not read: 237

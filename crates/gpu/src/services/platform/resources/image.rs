@@ -5,7 +5,16 @@ use ash::vk;
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 
-/// A 2D device image with its memory and a whole-image view; `layout` is where the last command
+/// How many levels and layers an image has, and a volume's depth.
+#[derive(Clone, Copy)]
+pub(in crate::services::platform) struct Parts {
+    pub levels: u32,
+    pub layers: u32,
+    /// `None` is a 2D image.
+    pub depth: Option<u32>,
+}
+
+/// A device image with its memory and a whole-image view; `layout` is where the last command
 /// left it.
 pub(in crate::services::platform) struct Image {
     context: Arc<Context>,
@@ -25,13 +34,38 @@ impl Image {
         usage: vk::ImageUsageFlags,
         aspect: vk::ImageAspectFlags,
     ) -> Result<Self, Error> {
+        let one = Parts {
+            levels: 1,
+            layers: 1,
+            depth: None,
+        };
+        Self::with_parts(context, format, extent, one, usage, aspect)
+    }
+
+    pub fn with_parts(
+        context: &Arc<Context>,
+        format: vk::Format,
+        extent: vk::Extent2D,
+        parts: Parts,
+        usage: vk::ImageUsageFlags,
+        aspect: vk::ImageAspectFlags,
+    ) -> Result<Self, Error> {
         let device = &context.device;
+        let (image_type, view_type) = match (parts.depth, parts.layers) {
+            (Some(_), _) => (vk::ImageType::TYPE_3D, vk::ImageViewType::TYPE_3D),
+            (None, 1) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D),
+            (None, _) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D_ARRAY),
+        };
         let info = vk::ImageCreateInfo::default()
-            .image_type(vk::ImageType::TYPE_2D)
+            .image_type(image_type)
             .format(format)
-            .extent(extent.into())
-            .mip_levels(1)
-            .array_layers(1)
+            .extent(vk::Extent3D {
+                width: extent.width,
+                height: extent.height,
+                depth: parts.depth.unwrap_or(1),
+            })
+            .mip_levels(parts.levels)
+            .array_layers(parts.layers)
             .samples(vk::SampleCountFlags::TYPE_1)
             .tiling(vk::ImageTiling::OPTIMAL)
             .usage(usage)
@@ -62,10 +96,10 @@ impl Image {
             .map_err(|error| vk_error("image memory binding", error))?;
         let view = vk::ImageViewCreateInfo::default()
             .image(image)
-            .view_type(vk::ImageViewType::TYPE_2D)
+            .view_type(view_type)
             .format(format)
             .subresource_range(range(aspect));
-        // SAFETY: the image is bound and the view matches its format and one subresource.
+        // SAFETY: the image is bound and the view has its type, its format and all of it.
         created.view = unsafe { device.create_image_view(&view, None) }
             .map_err(|error| vk_error("image-view creation", error))?;
         Ok(created)
@@ -90,13 +124,14 @@ impl Image {
     }
 }
 
+/// Every level and layer of an image.
 pub(in crate::services::platform) fn range(
     aspect: vk::ImageAspectFlags,
 ) -> vk::ImageSubresourceRange {
     vk::ImageSubresourceRange::default()
         .aspect_mask(aspect)
-        .level_count(1)
-        .layer_count(1)
+        .level_count(vk::REMAINING_MIP_LEVELS)
+        .layer_count(vk::REMAINING_ARRAY_LAYERS)
 }
 
 pub(in crate::services::platform) fn layers(

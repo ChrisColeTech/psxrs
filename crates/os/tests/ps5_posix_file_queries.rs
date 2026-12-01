@@ -139,6 +139,40 @@ fn the_posix_names_read_a_file_and_fail_with_errno() {
     std::fs::remove_dir_all(root).expect("remove");
 }
 
+/// The names without an underscore, and the two calls that take a descriptor.
+#[test]
+fn the_plain_names_open_stat_and_close_a_file() {
+    let root = app0("plain");
+    let mut registry = fixture_registry();
+    os::register_files(&mut registry, os::Vfs::new(root.clone())).expect("files");
+    os::register_ps5(&mut registry, Vec::new()).expect("ps5");
+    let memory = fixture_memory(0x400);
+    put(&memory, PATH, b"/app0/data.bin\0");
+    let posix = |nid, arguments| call(&registry, &memory, "libScePosix", nid, arguments);
+    let fd = posix("wuCroIGjt2g", vec![PATH, 0, 0]);
+    assert!((3..16).contains(&fd), "{fd:#x}");
+    assert_eq!(posix("mqQMh1zPPT8", vec![fd, BUFFER]), 0);
+    assert_eq!(memory.lock().expect("memory")[0x200 + 72], 10);
+    // `/app0` takes no writes: the file keeps its size.
+    assert_eq!(posix("ih4CD9-gghM", vec![fd, 4]), u64::MAX);
+    assert_ne!(errno(&memory), 0);
+    let size = std::fs::metadata(root.join("data.bin"))
+        .expect("file")
+        .len();
+    assert_eq!(size, 10);
+    assert_eq!(posix("bY-PO6JhzhQ", vec![fd]), 0);
+    for (nid, arguments) in [
+        ("bY-PO6JhzhQ", vec![fd]),
+        ("mqQMh1zPPT8", vec![fd, BUFFER]),
+        ("ih4CD9-gghM", vec![fd, 4]),
+    ] {
+        put(&memory, 0x1030, &[0; 4]);
+        assert_eq!(posix(nid, arguments), u64::MAX, "{nid}");
+        assert_eq!(errno(&memory), 9, "{nid}");
+    }
+    std::fs::remove_dir_all(root).expect("remove");
+}
+
 #[test]
 fn nanosleep_keeps_its_posix_result_under_the_underscore_name() {
     let mut registry = fixture_registry();

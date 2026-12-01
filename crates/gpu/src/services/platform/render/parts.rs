@@ -22,26 +22,26 @@ pub(super) struct Part {
 }
 
 impl DrawObjects {
-    /// The view the draw samples for `texture` over `target`: the target's own, or a copy of
+    /// The image the draw samples for `texture` over `target`: the target's own, or a copy of
     /// the part the texture shows (filled when the draw is recorded).
     pub(super) fn shown_part(
         &mut self,
         target: &Target,
         texture: &Texture,
-    ) -> Result<vk::ImageView, Error> {
+    ) -> Result<vk::Image, Error> {
         let color = vk::ImageAspectFlags::COLOR;
         let whole = target.image.extent;
         let part = texture.part_of((whole.width, whole.height));
         let (Some((width, height)), true) = (part, target.image.aspect == color) else {
-            return Ok(target.image.view());
+            return Ok(target.image.image);
         };
         let extent = vk::Extent2D { width, height };
         let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
         let image = Image::create(&self.context, target.spec.format, extent, usage, color)?;
-        let view = image.view();
+        let handle = image.image;
         let source = target.spec.address;
         self.parts.push(Part { image, source });
-        Ok(view)
+        Ok(handle)
     }
 }
 

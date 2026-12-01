@@ -101,11 +101,42 @@ synthetic build.
 
 - GTA VI's load takes 121.8 s against 94.8 s: the overruns make the analysis run twice. Cutting
   only the affected functions would save it; not done here.
-- 64 of GTA VI's 7,740 tables do not end where another table begins, and most of Burst's and
-  Neptunia's that do not were not read. The 42 tables that grew on GTA VI were not read one by
-  one.
+- The tables this slice left unread were checked in the second slice (below).
 - Indirect jumps that no table is proven for still go to the dispatcher; the build does not
-  count them, because their targets are not known. Tables that only the old loader proved
-  (66 on GTA VI) were never emitted as switches and were not compared one by one.
+  count them, because their targets are not known.
 - Nothing was compiled or run. That the stop is gone, and what comes after it, is for the
   recompile: all 2,234 units miss the cache (main's `f4e1a03` changed the shared header).
+
+## Second slice: every table before the recompile (2026-12-01)
+
+Numbers, method and limits: the second half of `docs/waves/evidence/cfg5-20261201.txt`.
+
+- **One wrong table, fixed: `0x14842f1ba` had 12 entries instead of 13.** Case 12 was not
+  lifted, so it would have stopped the game. `bound` used an older compare on the selector
+  before the nearer one that guards the table. The nearest compare now counts
+  (`table_bounds.rs`). No other table changed on the three titles.
+- **Every old table is accounted for** (same, changed or gone), including the ones the old
+  translator never emitted (66 on GTA VI, 5 on Burst, 1 on Neptunia). All 11 gone ones were
+  not switches. For 31 of GTA VI's 70 longer ones, the old count's origin was not traced; the
+  new count is from layout.
+- **GTA VI's 110 unread jumps: 83 right, 1 wrong (the one above), 26 not decidable.**
+  Neptunia's changed base is right.
+- **Inferred from layout: 703 tables on GTA VI, 13 on Burst, 39 on Neptunia.** The code
+  supports the count on 20 of GTA VI's 30 sampled, and does not decide it on 10. None
+  contradicts it. A separate checker agrees on 161 of the 703; the other 542 were not all read.
+- **Unlifted targets in code and overlapping pairs: still 0 on all three titles.**
+
+Test: `the_nearest_compare_bounds_the_selector_not_an_older_one` (`table_proof_tests.rs`)
+proves 2 entries instead of 5 on the old code.
+
+### Open
+
+- For the 542 inferred tables the checker does not settle, the count is from layout, and only
+  the ones named in the evidence file were read. A count is too short only if another table's
+  code loads an address inside this table, and too long only if an unfound table lies between
+  it and the next one and its entries, read from the wrong base, look like code.
+- A count still comes from one path (the first with a bound), not from all of them. The
+  checker found no other table where that is wrong, but it follows no loop and stops at 400
+  paths (429 of GTA VI's tables reach that).
+- A missing case goes to the dispatcher and stops by address, as the first run did, so one
+  would be found by name, at the cost of another compile.

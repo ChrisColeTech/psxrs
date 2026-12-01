@@ -1,0 +1,65 @@
+W-X6: why run 26's lift-image took so long to exit: what was ruled out, and a leak that was found
+date: 2026-12-01, 08:56 to 09:24
+host: Core Ultra 9 285K (24 cores), Windows 10, all processes at Below Normal
+
+run 26's lift-image (PID 4441712), observed read-only with time limits, never touched
+  08:38:51 (run 26's record) 1,081 s of CPU in total, 08:56:57 1,740 s. A query by name and
+  OpenProcess still found it at 08:56:57 (Get-Process -Id did not list it, so that shows
+  nothing). A by-name query found no lift-image at 09:02:16. The load samples from about 09:00
+  list none either, so it went between 08:59 and 09:01: about 34 minutes after the run's end
+  (08:25:56), not stuck for ever. Nobody stopped it. Between those two records it used 0.6 of
+  a core. Its earlier working set was constant, with 0 handles and one running thread
+
+1. the memory window (a C program: parent and child, the time from asking for the end to the
+   process having gone)
+   the child reserves 256 GiB, commits 64 MiB to 14 GiB of it in 1 to 4,096 pieces, writes up to
+   3 GiB, and starts 4 to 102 waiting threads, with readable or executable pages. It is ended by
+   TerminateProcess, by closing the job it is in (as play does) or by its own exit: 13 runs,
+   6 to 365 ms. A 1 GiB and a 256 GiB reservation, the rest equal: 6.2 and 6.3 ms
+   ruled out for these shapes: the size of the reservation, the commits and the pages
+
+2. the leak: the runner starts a thread for each request and dropped the handle of it, so it
+   was never closed. A finished thread whose handle is open stays in its process
+   the real runner, 10,000 lock and unlock imports with the old lift-run: 62 handles, then
+   10,062. With this wave's lift-run (no READ or WRITE is sent): 58, then 58. With the fixed
+   runner and the old lift-run: 56, then 56
+   run 26 traced 568,383 locks and 568,301 unlocks, each with a READ, so at least about 1.1
+   million handles were kept. Other imports' READ and WRITE requests were not counted
+
+3. what keeping handles does (a child starts the threads one after another; 8 s later the
+   parent times a process query, NtQuerySystemInformation, then ends the child. The child also
+   has the 256 GiB window with 3 GiB committed and 1.5 GiB written, and 102 waiting threads)
+   threads   handles   one query   exit, no queries beside it   exit, one thread querying
+   100,000   kept          82 ms                       307 ms                          -
+   100,000   closed        13 ms                       155 ms                          -
+   200,000   kept         140 ms                            -                   1,803 ms
+   200,000   closed        13 ms                            -                     155 ms
+   400,000   kept         266 ms                            -                  23,010 ms
+   800,000   kept         450 and 517 ms             1,909 ms                   8,219 ms
+   with no child the query takes 12 to 13 ms. Each cell is one run. The 400,000 and 800,000
+   rows have no closed control
+   the same without the 8 s pause took 1,152 ms at 100,000 kept, 2,665 ms at 200,000 and
+   4,622 ms at 400,000 with a query thread, and 770, 1,240 and 1,204 ms without one. Those
+   runs' "closed" control is not used: the finished threads had not been freed when it ran
+   (its query was as slow as with kept handles)
+   kept handles with no window and no queries: 565 ms at 100,000, 1,412 at 200,000 and 2,330
+   at 400,000 (about 6 us each, in proportion)
+   setting up the 800,000 threads took about two minutes in the second 800,000 run, on several
+   cores. This was first mistaken for a slow exit while it ran, but its exit took 1.9 s
+
+what it means
+  a kept handle per request is our defect. It makes every process query slower, and the
+  exit slower when such queries run beside it. In run 26, Task Manager was busy and tasklist
+  and CIM hung, which fits this
+  the 34 minutes were not reproduced. The largest test has 800,000 kept handles, and its exit
+  took 1.9 and 8.2 s. The single 23 s exit (400,000 handles, one thread querying) is the
+  slowest seen, and the cost is not steady. Whether more handles, longer-lived ones or
+  several programs querying explain the rest is not established. Larger runs were not made:
+  setup alone holds several cores, and nothing can stop an exit that has begun
+  not tested: a guest that had its memory read from another process at the time, the pipes, the
+  title's own image and modules, and paging
+the fix: the runner closes the handle of each request's thread when it starts it. A title
+  needs a relink for that. This wave's lift-run sends no READ or WRITE, so even an unrelinked
+  title that answers BASE now keeps a handle only for the requests that are left (MAP, SPAWN
+  and the like)
+every process these tests started has gone
