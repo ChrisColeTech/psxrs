@@ -171,7 +171,7 @@ pub(crate) fn wait<'a>(
         ));
     }
     #[cfg(test)]
-    state.probe.sleeping();
+    state.probe.sleeping(wake);
     let values = wake.wait(values);
     #[cfg(test)]
     state.probe.woke();
