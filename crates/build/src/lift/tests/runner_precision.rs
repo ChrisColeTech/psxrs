@@ -31,7 +31,7 @@ void lx_dispatch(Cpu*c){
 
 /// What a thread started by `start` returns. Its import, its destructors and the answer to its
 /// start can come in any order.
-fn returned(runner: &mut Runner, start: &str) -> u64 {
+pub(super) fn returned(runner: &mut Runner, start: &str) -> u64 {
     runner.say(&format!("REQ 77 1 {start}"));
     let spawned = start.starts_with("SPAWN");
     let (mut id, mut finished, mut joined) = (None, false, false);
