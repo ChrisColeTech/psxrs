@@ -1,14 +1,14 @@
-//! A stage's descriptor set: its layout from what the stage binds, the buffers, textures and
-//! samplers behind each binding, and the writes that join them.
+//! A stage's descriptor set: the buffers, textures and samplers behind each binding, and the
+//! writes that join them.
 
 use std::collections::HashMap;
 
 use ash::vk;
 
-use super::Target;
-use super::draw_memory::DrawMemory;
 use super::objects::DrawObjects;
+use super::pipeline_key::kind;
 use super::textures::Textures;
+use super::{Held, Target};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::phases::{Phase, timed};
@@ -17,43 +17,18 @@ use crate::services::platform::resources::range;
 use crate::services::renderer::request::{Bound, SamplerSpec, StageRequest, TextureSpec};
 use crate::services::renderer::textures::target_channels;
 
-fn kind(bound: &Bound) -> vk::DescriptorType {
-    match bound {
-        Bound::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
-        Bound::Words(_) => vk::DescriptorType::UNIFORM_BUFFER,
-        Bound::Texture(_) | Bound::Target(..) => vk::DescriptorType::SAMPLED_IMAGE,
-        Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
-    }
-}
-
 impl DrawObjects {
-    /// Adds the stage's set layout and set, in stage order (vertex is set 0, pixel set 1).
+    /// Adds the stage's set, in stage order (vertex is set 0, pixel set 1). Its layout is the
+    /// pipeline's, whose key has what the stage binds.
     pub(super) fn stage_set(
         &mut self,
         stage: &StageRequest,
-        flags: vk::ShaderStageFlags,
+        layout: vk::DescriptorSetLayout,
         targets: &HashMap<u64, Target>,
-        textures: &mut Textures,
-        memory: &mut DrawMemory,
+        held: &mut Held,
     ) -> Result<(), Error> {
         let context = std::sync::Arc::clone(&self.context);
         let device = &context.device;
-        let bindings: Vec<_> = stage
-            .bound
-            .iter()
-            .map(|(binding, bound)| {
-                vk::DescriptorSetLayoutBinding::default()
-                    .binding(*binding)
-                    .descriptor_type(kind(bound))
-                    .descriptor_count(1)
-                    .stage_flags(flags)
-            })
-            .collect();
-        let layout_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
-        // SAFETY: layout_info points at the live bindings; the layout is released in Drop.
-        let layout = unsafe { device.create_descriptor_set_layout(&layout_info, None) }
-            .map_err(|error| vk_error("descriptor-set layout creation", error))?;
-        self.set_layouts.push(layout);
         let layouts = [layout];
         let allocation = vk::DescriptorSetAllocateInfo::default()
             .descriptor_pool(self.pool)
@@ -78,7 +53,7 @@ impl DrawObjects {
             };
             let (buffers, images) = match bound {
                 Bound::Storage(bytes) | Bound::Words(bytes) => {
-                    let place = memory.put(bytes)?;
+                    let place = held.memory.put(bytes)?;
                     let part = vk::DescriptorBufferInfo::default()
                         .buffer(place.buffer)
                         .offset(place.offset)
@@ -86,7 +61,7 @@ impl DrawObjects {
                     (vec![part], Vec::new())
                 }
                 Bound::Texture(texture) => {
-                    let view = self.texture(texture, textures)?;
+                    let view = self.texture(texture, &mut held.textures)?;
                     (Vec::new(), image(view).to_vec())
                 }
                 Bound::Target(address, texture) => {
