@@ -17,6 +17,9 @@ pub(super) struct Registers {
     pub sgpr: Vec<Slot>,
     pub vgpr: Vec<Slot>,
     pub m0: Slot,
+    /// The upper half of VCC as a plain word: a program's first instruction parks a literal
+    /// there. Lane masks themselves are not kept in it.
+    pub vcc_hi: Slot,
 }
 
 /// `SPI_PS_INPUT_ENA` bits 0..=6 select barycentric pairs; bit 3 is the three-register pull model.
@@ -54,6 +57,7 @@ impl Registers {
             sgpr,
             vgpr,
             m0: Slot::Undefined,
+            vcc_hi: Slot::Undefined,
         }
     }
 

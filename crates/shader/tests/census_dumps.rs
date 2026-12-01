@@ -5,14 +5,12 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+mod support;
+
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use package::services::probe::Opened;
 use shader::{Census, Generation, mnemonic};
-
-/// Inner package files larger than this are skipped and counted, not read into memory.
-const INNER_FILE_LIMIT: u64 = 6 << 30;
 
 #[derive(Default)]
 struct Walk {
@@ -39,48 +37,12 @@ fn scan(pair: &mut Pair<'_>, walk: &mut Walk, name: &str, bytes: &[u8]) {
     }
 }
 
-fn scan_package(census: &mut Pair<'_>, walk: &mut Walk, path: &Path) {
-    let opened = match Opened::open(path) {
-        Ok(opened) => opened,
-        Err(error) => {
-            walk.skipped.push(format!("{}: {error}", path.display()));
-            return;
-        }
-    };
-    let Opened::Pkg4(package) = &opened else {
-        walk.skipped
-            .push(format!("{}: not a PS4 package", path.display()));
-        return;
-    };
-    for file in package.files() {
-        let name = format!("{}!{}", path.display(), file.path);
-        if file.size.cast_unsigned() > INNER_FILE_LIMIT {
-            walk.skipped.push(format!("{name}: {} bytes", file.size));
-            continue;
-        }
-        match opened.read(&file.path) {
-            Ok(bytes) => scan(census, walk, &name, &bytes),
-            Err(error) => walk.skipped.push(format!("{name}: {error}")),
-        }
-    }
-}
-
 fn scan_tree(census: &mut Pair<'_>, walk: &mut Walk, directory: &Path) {
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(directory)
-        .expect("readable directory")
-        .map(|entry| entry.expect("directory entry").path())
-        .collect();
-    entries.sort();
-    for path in entries {
-        if path.is_dir() {
-            scan_tree(census, walk, &path);
-        } else if path.extension().is_some_and(|extension| extension == "pkg") {
-            scan_package(census, walk, &path);
-        } else {
-            let bytes = std::fs::read(&path).expect("readable file");
-            scan(census, walk, &path.display().to_string(), &bytes);
-        }
-    }
+    let mut skipped = Vec::new();
+    support::dumps::walk(directory, &mut skipped, &mut |name, bytes| {
+        scan(census, walk, name, bytes);
+    });
+    walk.skipped = skipped;
 }
 
 fn report(out: &mut String, title: &str, census: &Census, walk: &Walk) {
@@ -132,15 +94,10 @@ fn opcode_table(out: &mut String, census: &Census) {
 
 #[test]
 fn census_of_every_title_under_the_dumps_folder_when_enabled() {
-    let Some(root) = std::env::var_os("PSXRS_SHADER_CENSUS") else {
+    let Some(titles) = support::dumps::titles() else {
         return;
     };
-    let mut titles: Vec<PathBuf> = std::fs::read_dir(&root)
-        .expect("PSXRS_SHADER_CENSUS names a readable folder")
-        .map(|entry| entry.expect("directory entry").path())
-        .filter(|path| path.is_dir())
-        .collect();
-    titles.sort();
+    let root = std::env::var_os("PSXRS_SHADER_CENSUS").unwrap_or_default();
     let mut out = String::new();
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

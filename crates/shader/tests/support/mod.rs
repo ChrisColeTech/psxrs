@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod dumps;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -107,12 +109,10 @@ fn validator() -> Option<PathBuf> {
 
 static MODULES: AtomicU32 = AtomicU32::new(0);
 
-/// Runs `spirv-val --target-env vulkan1.3` on a module. Returns false when no validator is
-/// installed, so a caller can tell "validated" from "skipped".
-pub fn spirv_val(words: &[u32]) -> bool {
-    let Some(validator) = validator() else {
-        return false;
-    };
+/// Runs `spirv-val --target-env vulkan1.3` on a module: `None` when no validator is installed,
+/// otherwise its verdict with the validator's message on failure.
+pub fn validate(words: &[u32]) -> Option<Result<(), String>> {
+    let validator = validator()?;
     let serial = MODULES.fetch_add(1, Ordering::Relaxed);
     let name = format!("psxrs-x7-{}-{serial}.spv", std::process::id());
     let path = std::env::temp_dir().join(name);
@@ -123,10 +123,19 @@ pub fn spirv_val(words: &[u32]) -> bool {
         .output()
         .expect("run spirv-val");
     let _ = std::fs::remove_file(&path);
-    assert!(
-        output.status.success(),
-        "spirv-val failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    true
+    Some(if output.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&output.stderr).into_owned())
+    })
+}
+
+/// Asserts a module validates. Returns false when no validator is installed, so a caller can
+/// tell "validated" from "skipped".
+pub fn spirv_val(words: &[u32]) -> bool {
+    match validate(words) {
+        None => false,
+        Some(Ok(())) => true,
+        Some(Err(message)) => panic!("spirv-val failed: {message}"),
+    }
 }

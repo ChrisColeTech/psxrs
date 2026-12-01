@@ -1,5 +1,6 @@
 mod binary;
 mod error;
+mod evaluate;
 mod instruction;
 mod ir;
 mod ops;
