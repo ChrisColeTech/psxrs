@@ -27,6 +27,12 @@ pub trait FrontHost {
         None
     }
 
+    /// The frames the run has shown in the window, and whether it is still going, for the rate
+    /// in the title. Asked every timer tick, so it must not wait for anything.
+    fn frames(&mut self) -> super::Frames {
+        super::Frames::default()
+    }
+
     /// What the run behind the window is doing now, in a sentence (running, or where it stopped):
     /// painted under the details and written to run.log each time it changes. None: no run.
     fn run_state(&mut self) -> Option<String> {

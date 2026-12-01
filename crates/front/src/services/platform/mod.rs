@@ -19,6 +19,8 @@ pub mod pipe;
 #[cfg(windows)]
 pub mod process;
 #[cfg(windows)]
+mod title;
+#[cfg(windows)]
 mod window;
 
 #[cfg(windows)]
