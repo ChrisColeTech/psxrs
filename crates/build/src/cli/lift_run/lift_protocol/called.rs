@@ -20,6 +20,16 @@ fn add(total: &mut (u64, Duration), count: u64, took: Duration) {
     total.1 += took;
 }
 
+type Function = ((u64, String, String), (u64, Duration));
+
+fn named<'a>(functions: impl Iterator<Item = &'a Function>) -> String {
+    let each = functions.map(|((thread, library, nid), (count, took))| {
+        let name = os::nid_name(library, nid).unwrap_or(nid);
+        format!("{count} {name} (thread {thread}, {} ms)", took.as_millis())
+    });
+    each.collect::<Vec<_>>().join(", ")
+}
+
 impl Called {
     pub(super) fn add(&mut self, thread: u64, library: &str, nid: &str, took: Duration) {
         let function = (thread, library.to_owned(), nid.to_owned());
@@ -37,12 +47,13 @@ impl Called {
         all.sort_by(|left, right| {
             (Reverse(left.1.0), &left.0).cmp(&(Reverse(right.1.0), &right.0))
         });
-        let functions = all.iter().take(SHOWN);
-        let functions = functions.map(|((thread, library, nid), (count, took))| {
-            let name = os::nid_name(library, nid).unwrap_or(nid);
-            format!("{count} {name} (thread {thread}, {} ms)", took.as_millis())
+        let functions = named(all.iter().take(SHOWN));
+        // What the first threads wait for: few calls, so not among the most called.
+        all.retain(|((thread, _, _), _)| *thread <= FIRST_THREADS);
+        all.sort_by(|left, right| {
+            (Reverse(left.1.1), &left.0).cmp(&(Reverse(right.1.1), &right.0))
         });
-        let functions = functions.collect::<Vec<_>>().join(", ");
+        let longest = named(all.iter().take(SHOWN));
         let mut busiest: Vec<_> = threads.into_iter().collect();
         busiest.sort_by_key(|(thread, (count, _))| (Reverse(*count), *thread));
         let threads = busiest.iter().enumerate();
@@ -52,7 +63,7 @@ impl Called {
             format!("{thread}: {count} calls {} ms", took.as_millis())
         });
         let threads = threads.collect::<Vec<_>>().join(", ");
-        format!("most: {functions}; threads: {threads}")
+        format!("most: {functions}; longest of the first threads: {longest}; threads: {threads}")
     }
 }
 

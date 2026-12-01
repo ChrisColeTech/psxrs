@@ -26,9 +26,13 @@ fn the_most_called_imports_are_named_once() {
     let start = "most: 3 sceVideoOutOpen (thread 70, 300 ms), 2 a-unnamed (thread 3, 2 ms), \
                  2 z-unnamed (thread 3, 20 ms), 1 main (thread 1, 5 ms), ";
     assert!(line.starts_with(start), "{line}");
-    let (_, threads) = line.split_once("; threads: ").unwrap_or_default();
+    let (functions, threads) = line.split_once("; threads: ").unwrap_or_default();
+    let longest = "; longest of the first threads: 2 z-unnamed (thread 3, 20 ms), \
+                   1 main (thread 1, 5 ms), 2 a-unnamed (thread 3, 2 ms)";
+    assert!(functions.ends_with(longest), "{functions}");
     assert!(threads.starts_with("100: 6 calls 0 ms, 101: 6 calls 0 ms, "));
     let last = "107: 6 calls 0 ms, 3: 4 calls 22 ms, 1: 1 calls 5 ms";
     assert!(threads.ends_with(last), "{threads}");
-    assert_eq!(called.take(), "most: ; threads: ");
+    let nothing = "most: ; longest of the first threads: ; threads: ";
+    assert_eq!(called.take(), nothing);
 }

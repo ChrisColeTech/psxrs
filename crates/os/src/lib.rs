@@ -152,7 +152,7 @@ mod video_out_vblank;
 pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, ReturnValue, Value,
 };
-pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB};
+pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB, usage::AudioUse};
 pub use av_player::{
     AudioBlock, MediaDecoder, MediaHost, MediaStream, MovieClock, OpenError, StreamKind,
     VideoFrame, host_decoders, register_av_player, register_av_player_with,

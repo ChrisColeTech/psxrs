@@ -1,6 +1,22 @@
 use std::time::{Duration, Instant};
 
-use super::{Kind, Rate, phases};
+use super::{Kind, Rate, audio, phases};
+
+#[test]
+fn the_audio_devices_use_is_one_line() {
+    let used = os::AudioUse {
+        opened: 2,
+        buffers: 940,
+        silent: 11,
+        empty: 3,
+        milliseconds: 10_026,
+    };
+    assert_eq!(
+        audio(&used),
+        "lift progress audio: 2 devices opened so far; 940 buffers (11 silent), 10026 ms of \
+         sound; 3 found their device with nothing left to play\n"
+    );
+}
 
 #[test]
 fn the_renderers_phases_are_one_line() {

@@ -14,6 +14,7 @@ use windows_sys::Win32::Media::Audio::{
 use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
 use crate::RegistryError;
+use crate::audio_out::usage::Device;
 use crate::audio_out::{AudioHost, AudioSink};
 
 /// Buffers that may wait in the device before a write blocks.
@@ -37,6 +38,7 @@ struct WaveOut {
     device: HWAVEOUT,
     event: HANDLE,
     queued: VecDeque<Box<Block>>,
+    usage: Device,
 }
 
 // SAFETY: the device and event handles are owned by this value alone and Windows allows
@@ -83,6 +85,7 @@ impl WaveOut {
             device,
             event,
             queued: VecDeque::new(),
+            usage: Device::opened(channels),
         })
     }
 
@@ -120,6 +123,8 @@ impl AudioSink for WaveOut {
         if code != 0 {
             return Err(failed("waveOutPrepareHeader", code));
         }
+        self.reap();
+        self.usage.given(samples, self.queued.len());
         // SAFETY: as above; the header was just prepared for this device.
         let code = unsafe { waveOutWrite(self.device, &raw mut block.header, HEADER_BYTES) };
         if code != 0 {

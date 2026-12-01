@@ -60,6 +60,15 @@ fn phases(taken: &[(&str, u64, Duration)]) -> String {
     format!("lift progress renderer: {each}\n")
 }
 
+/// What the audio devices were given in the same interval.
+fn audio(used: &os::AudioUse) -> String {
+    format!(
+        "lift progress audio: {} devices opened so far; {} buffers ({} silent), {} ms of sound; \
+         {} found their device with nothing left to play\n",
+        used.opened, used.buffers, used.silent, used.milliseconds, used.empty
+    )
+}
+
 /// Does `work`, and counts it with its time when the switch is set.
 pub(super) fn measure<T>(kind: Kind, work: impl FnOnce() -> T) -> T {
     let Some(rate) = RATE.as_ref() else {
@@ -73,6 +82,7 @@ pub(super) fn measure<T>(kind: Kind, work: impl FnOnce() -> T) -> T {
     });
     if let Some(mut line) = line {
         line.push_str(&phases(&gpu::take_phases()));
+        line.push_str(&audio(&os::AudioUse::take()));
         // One write, so another writer of the log cannot land inside the line.
         let _ = std::io::stderr().write_all(line.as_bytes());
     }
