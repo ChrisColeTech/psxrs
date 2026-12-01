@@ -9,6 +9,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     crate::ps5_kernel_process::register(registry)?;
     crate::ps5_direct_memory::register(registry)?;
     crate::ps5_random::register(registry)?;
+    crate::ps5_rtc::register(registry)?;
     crate::ps5_system_service::register(registry)?;
     crate::ps5_user_service::register(registry)?;
     crate::ps5_sync_on_address::register(registry, sync)
