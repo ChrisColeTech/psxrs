@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
-use super::graphics_rate::{Kind, measure};
+use super::graphics_rate::{Kind, measure, measure_when};
 use crate::constants::play;
 
 pub struct Graphics {
@@ -85,6 +85,13 @@ impl Graphics {
     }
 }
 
+/// The PS5's queue draws on the same device, also made when it is first needed.
+impl gpu::HostSource for Graphics {
+    fn host(&self) -> Result<&gpu::Host, RegistryError> {
+        Graphics::host(self)
+    }
+}
+
 impl GraphicsHost for Graphics {
     fn register_surface(&self, surface: &Surface) -> Result<(), RegistryError> {
         self.host()?.register_surface(surface)
@@ -97,6 +104,13 @@ impl GraphicsHost for Graphics {
     ) -> Result<(), RegistryError> {
         let host = self.host()?;
         measure(Kind::Flip, || host.present(surface, memory))
+    }
+
+    fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {
+        let host = self.host()?;
+        // When it shows nothing, the flip goes on to `present`, which counts it.
+        let counted = |shown: &Result<bool, RegistryError>| *shown != Ok(false);
+        measure_when(Kind::Flip, || host.present_rendered(surface), counted)
     }
 
     fn submit(

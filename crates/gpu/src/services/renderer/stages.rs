@@ -79,8 +79,8 @@ fn compile(binary: &ShaderBinary, hash: u64) -> Result<CompiledShader, Error> {
 /// Loads and compiles the program bound at `base` (a stage's program registers).
 fn stage(
     registers: &Registers,
-    base: u32,
-    kind: ShaderStage,
+    (base, kind): (u32, ShaderStage),
+    preserves_special_floats: bool,
     memory: &dyn GuestAccess,
 ) -> Result<Stage, Error> {
     let bound = stage_program(registers, base);
@@ -101,6 +101,7 @@ fn stage(
     }
     let input_enable = registers.get(PIXEL_INPUT_ENABLE);
     let mut shader_registers = ShaderRegisters::graphics(user_data.clone(), input_enable);
+    shader_registers.preserves_special_floats = Some(preserves_special_floats);
     if let Some(fetch) = &fetch {
         shader_registers.fetch = fetch.attributes.clone();
     }
@@ -139,16 +140,22 @@ fn stage(
 
 /// The vertex and pixel stages, their modules fitted to one pipeline: the vertex stage's
 /// resources in set 0, the pixel stage's in set 1, and each pixel input at the vertex output
-/// the input-control registers route to it.
-pub(super) fn load(registers: &Registers, memory: &dyn GuestAccess) -> Result<[Stage; 2], Error> {
+/// the input-control registers route to it. `preserves_special_floats` says whether the device
+/// has that property, which the modules are then made to use.
+pub(super) fn load(
+    registers: &Registers,
+    preserves_special_floats: bool,
+    memory: &dyn GuestAccess,
+) -> Result<[Stage; 2], Error> {
     let enabled = registers.get(SHADER_STAGES);
     if enabled != 0 {
         return Err(Error::Unsupported(format!(
             "shader stages {enabled:#x} (tessellation or geometry)"
         )));
     }
-    let mut vertex = stage(registers, VERTEX_PROGRAM, ShaderStage::Vertex, memory)?;
-    let mut pixel = stage(registers, PIXEL_PROGRAM, ShaderStage::Pixel, memory)?;
+    let load = |place| stage(registers, place, preserves_special_floats, memory);
+    let mut vertex = load((VERTEX_PROGRAM, ShaderStage::Vertex))?;
+    let mut pixel = load((PIXEL_PROGRAM, ShaderStage::Pixel))?;
     vertex.spirv = spirv::relink(&vertex.spirv, 0, &Some)?;
     let route = |input: u32| {
         let control = registers.get(PIXEL_INPUT_CONTROL_0 + input);
@@ -158,3 +165,7 @@ pub(super) fn load(registers: &Registers, memory: &dyn GuestAccess) -> Result<[S
     pixel.spirv = spirv::relink(&pixel.spirv, 1, &route)?;
     Ok([vertex, pixel])
 }
+
+#[cfg(test)]
+#[path = "tests/stages.rs"]
+mod tests;

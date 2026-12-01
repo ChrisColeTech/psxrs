@@ -32,6 +32,8 @@ pub(super) struct DrawObjects {
     pub parts: Vec<super::parts::Part>,
     pub vertex_buffers: Vec<Place>,
     pub index_buffer: Option<Place>,
+    /// What a rectangle list's rectangles are counted with.
+    pub rectangles: Option<super::rectangles::Count>,
 }
 
 /// How many descriptors of each kind one draw may bind.
@@ -47,6 +49,7 @@ impl DrawObjects {
         memory: &mut DrawMemory,
     ) -> Result<Self, Error> {
         memory.begin(lengths(request))?;
+        let rectangles = super::rectangles::Count::create(context, request)?;
         let device = &context.device;
         let kinds = [
             vk::DescriptorType::STORAGE_BUFFER,
@@ -80,10 +83,13 @@ impl DrawObjects {
             parts: Vec::new(),
             vertex_buffers: Vec::new(),
             index_buffer: None,
+            rectangles,
         };
         let (vertex, pixel) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
         objects.stage_set(&request.vertex, vertex, targets, textures, memory)?;
-        objects.stage_set(&request.pixel, pixel, targets, textures, memory)?;
+        if let Some(stage) = &request.pixel {
+            objects.stage_set(stage, pixel, targets, textures, memory)?;
+        }
         let layout_info = vk::PipelineLayoutCreateInfo::default().set_layouts(&objects.set_layouts);
         // SAFETY: the set layouts are live and belong to this device.
         objects.layout = unsafe { device.create_pipeline_layout(&layout_info, None) }

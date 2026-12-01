@@ -121,6 +121,9 @@ pub(super) fn draw(
             height: (area.bottom - area.top) as u32,
         },
     })];
+    if let Some(count) = &objects.rectangles {
+        count.begin(buffer);
+    }
     let graphics = vk::PipelineBindPoint::GRAPHICS;
     let streams = objects.vertex_buffers.iter();
     let (vertex_buffers, offsets): (Vec<_>, Vec<_>) =
@@ -148,6 +151,9 @@ pub(super) fn draw(
             _ => device.cmd_draw(buffer, count, instances, request.vertex_offset as u32, 0),
         }
         device.cmd_end_rendering(buffer);
+    }
+    if let Some(count) = &objects.rectangles {
+        count.end(buffer);
     }
     Ok(())
 }

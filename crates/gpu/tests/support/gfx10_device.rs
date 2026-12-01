@@ -134,7 +134,8 @@ impl Device {
             extent: vk::Extent2D { width, height },
             stencil: None,
             vertex: stage(draw.vertex, 0, draw.vertex_bindings),
-            pixel: stage(draw.pixel, 1, draw.pixel_bindings),
+            geometry: None,
+            pixel: Some(stage(draw.pixel, 1, draw.pixel_bindings)),
             streams: Vec::new(),
             indices: (!draw.indices.is_empty()).then(|| {
                 let bytes = draw.indices.iter().flat_map(|index| index.to_le_bytes());
