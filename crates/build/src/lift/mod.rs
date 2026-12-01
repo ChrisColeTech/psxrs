@@ -18,6 +18,7 @@ use publish::{stage_runner, write_manifest};
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::Instant;
+pub use toolchain::{clang, identity};
 pub fn build(source: &Path, outdir: &Path, options: Options) -> Result<Manifest, LiftError> {
     cache::confine(options)?;
     let total = Instant::now();

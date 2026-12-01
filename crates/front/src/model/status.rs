@@ -10,11 +10,14 @@ pub struct Status {
     pub captures: AtomicU64,
     pub touch_down: AtomicBool,
     pub closing: AtomicBool,
+    /// `shell` (the developer window) or the backend running the game (`lift`)
+    backend: String,
 }
 
 impl Status {
-    pub fn new(width: u32, height: u32, fullscreen: bool) -> Self {
+    pub fn new((width, height): (u32, u32), fullscreen: bool, backend: &str) -> Self {
         Self {
+            backend: backend.to_string(),
             started: std::time::Instant::now(),
             focused: AtomicBool::new(false),
             fullscreen: AtomicBool::new(fullscreen),
@@ -33,9 +36,10 @@ impl Status {
 
     pub fn text(&self, devices: &[String]) -> String {
         format!(
-            "backend shell\nlifecycle {}\nseconds {:.1}\nframe 0\nframes_reason runtime unavailable\n\
+            "backend {}\nlifecycle {}\nseconds {:.1}\nframe 0\nframes_reason runtime unavailable\n\
              gpu_reason runtime unavailable\nfocused {}\nfullscreen {}\nwindow {}x{}\ninput_events {}\n\
              touch {}\ncaptures {}\npads {}\n",
+            self.backend,
             if self.closing.load(Ordering::Acquire) {
                 "closing"
             } else {

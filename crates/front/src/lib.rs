@@ -21,10 +21,16 @@ pub use model::{Display, FrontHost};
 pub fn run(display: &Display, host: &mut dyn FrontHost) -> Result<(), String> {
     let config_path = display.data_dir.join(constants::window::CONFIG_FILE);
     let config = config::Config::load(&config_path).map_err(|error| error.to_string())?;
-    let mut session = services::session::Session::start(&display.data_dir, config)?;
+    let mut session =
+        services::session::Session::start(&display.data_dir, config, &display.backend)?;
     let image = services::icon::decode(&display.icon_png)?;
     let title = window_title(&display.title);
-    let final_config = services::platform::run(&title, &image, config, host, &mut session)?;
+    let shown = services::platform::Shown {
+        title: &title,
+        image: &image,
+        details: &display.details,
+    };
+    let final_config = services::platform::run(&shown, config, host, &mut session)?;
     session
         .status
         .closing
