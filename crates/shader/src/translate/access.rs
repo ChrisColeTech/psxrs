@@ -6,18 +6,18 @@ use super::registers::Slot;
 use crate::constants::{FIELD_OPERAND, FIELD_REGISTER};
 use crate::model::{Error, Input, Instruction, Operand, ValueId, ValueKind, ValueType};
 
+/// Values that exist only to be consumed by an interpolation; they have no value to keep.
+pub(super) fn transient(kind: &ValueKind) -> bool {
+    matches!(
+        kind,
+        ValueKind::InterpolationSetup { .. }
+            | ValueKind::Input(Input::Barycentric { .. } | Input::PrimitiveMask)
+    )
+}
+
 impl Translator<'_> {
     fn slot(&mut self, operand: Operand) -> Option<&mut Slot> {
-        match operand {
-            Operand::Sgpr(index) => self.registers.sgpr.get_mut(usize::from(index)),
-            Operand::Vgpr(index) => self.registers.vgpr.get_mut(usize::from(index)),
-            Operand::M0 => Some(&mut self.registers.m0),
-            Operand::VccHi => Some(&mut self.registers.vcc_hi),
-            Operand::VccLo => Some(&mut self.registers.vcc),
-            Operand::ExecLo => Some(&mut self.registers.exec),
-            Operand::Scc => Some(&mut self.registers.scc),
-            _ => None,
-        }
+        self.registers.slot(operand)
     }
 
     /// The value a register or constant operand holds, whatever its type.
@@ -70,14 +70,6 @@ impl Translator<'_> {
     /// interpolation pair is only ever read by its partner.
     fn replaces(&self, value: ValueId, old: ValueId) -> Result<bool, Error> {
         let (new, old) = (self.program.value(value)?, self.program.value(old)?);
-        // These exist only to be consumed by an interpolation; they have no value to keep.
-        let transient = |kind: &ValueKind| {
-            matches!(
-                kind,
-                ValueKind::InterpolationSetup { .. }
-                    | ValueKind::Input(Input::Barycentric { .. } | Input::PrimitiveMask)
-            )
-        };
         Ok(transient(&new.kind) || transient(&old.kind) || new.ty != old.ty)
     }
 

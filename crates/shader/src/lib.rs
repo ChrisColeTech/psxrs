@@ -9,12 +9,12 @@ mod translate;
 pub use census::Census;
 pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::{
-    BinaryOp, BufferControl, BufferResource, Class, CompiledShader, Control, Domain, DrawWord,
-    EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchShader, Generation,
-    ImageControl, ImageResource, ImageShape, Input, Instruction, Interpolation, LogicOp, Operand,
-    Operation, Program, ResourcePlan, SampleLevel, SamplerResource, ShaderBinary, ShaderRegisters,
-    ShaderStage, TernaryOp, UnaryOp, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath,
-    mnemonic,
+    BinaryOp, BufferControl, BufferResource, Carry, Class, CompiledShader, Control, Domain,
+    DrawWord, EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchShader,
+    FlowRefusal, Generation, ImageControl, ImageResource, ImageShape, Input, Instruction,
+    Interpolation, LogicOp, Loop, Operand, Operation, Program, ResourcePlan, SampleLevel,
+    SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, TernaryOp, UnaryOp, Value,
+    ValueId, ValueKind, ValueType, VertexInput, WordPath, mnemonic,
 };
 
 use constants::{ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
@@ -27,6 +27,12 @@ pub fn disassemble(generation: Generation, code: &[u8]) -> Result<Vec<Instructio
 /// Whether the translator has a rule for this instruction's opcode.
 pub fn has_translation(instruction: &Instruction) -> bool {
     translate::has_translation(instruction)
+}
+
+/// The number of loops in a decoded program (headers that a backward branch names), or the
+/// branch that makes a loop the translator refuses and why.
+pub fn natural_loops(instructions: &[Instruction]) -> Result<usize, FlowRefusal> {
+    translate::loop_plan(instructions).map(|plan| plan.latches.len())
 }
 
 /// Finds the shader binary-info records in a file's bytes and the code before each.
