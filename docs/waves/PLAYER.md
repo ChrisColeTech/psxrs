@@ -209,3 +209,29 @@ Rush 2 import `sceRtcParseDateTime` only from their NP toolkit, and Estival from
   text, parsed back; the day of the week), and one more in `np_toolkit_queries.rs`. Before, the
   four calls stopped as "no sourced implementation" (not run on the old code).
 - **Outside this wave's files:** `ps5_rtc.rs`'s `guest_text` is now `pub(crate)`.
+- **Imports fewer:** Gravity Rush 2 3, Neptunia 2, Bullet Girls 2, Estival 1, Gal Gun 1, the
+  others 0 (705 to 709 functions registered; the titles' files did not change).
+
+- **Public sources read for this batch** (2026-12-01, through a page reader that quotes them):
+
+| URL | What it shows |
+|---|---|
+| https://raw.githubusercontent.com/hrydgard/pspautotests/master/tests/rtc/convert.expected | the expected results of PSP tests: `sceRtcParseDateTime`'s texts and results named above, and the form `Mon, 30 Jan 2012 02:12:15 +0000` |
+| https://github.com/kaaburgh/shadPS4/pull/24 | a shadPS4 fork changes the sign, because of the RFCs and the formatter; no console result |
+| https://github.com/boykopovar/AnyPS5/pull/782 | AnyPS5 subtracts because of RFC 2822 and its own RFC 3339 parser; no console result |
+
+### Batch 3: NP's older calls (3 functions; order not known)
+
+- **`sceNpRegisterStateCallback` and `sceNpUnregisterStateCallback`** (Estival and Gal Gun;
+  `startup_np_account/older.rs`): one callback, told once by `sceNpCheckCallback` that the user
+  is signed out, before the `A` callbacks, and with no id. rps5e, AnyPS5 and PS4Recomp agree;
+  shadPS4Plus does not have them.
+- **`sceNpCmpOnlineId`** (Gravity Rush 2): shadPS4Plus, AnyPS5 and PS4Recomp agree.
+- **Skipped, because the references differ:** `sceNpCmpNpId` (AnyPS5 refuses ids without its
+  flag byte, such as the cleared id of a signed-out user, and compares the platform in another
+  way); `sceNpCheckNpAvailability`, `sceNpGetParentalControlInfo`, `sceNpGetAccountId`,
+  `...Country` and `...Language` (signed out or user not found); the reachability callbacks
+  (told or never told); `sceNetCtlTerm` (whether it drops the callbacks).
+- **Not added:** `sceNetCtlInit`, which would only return 0.
+- **Tests:** `os/tests/np_older_queries.rs` (2). Before, the three calls stopped as "no sourced
+  implementation" (not run on the old code).
