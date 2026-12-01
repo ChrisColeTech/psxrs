@@ -63,12 +63,23 @@ impl Emitter<'_> {
             );
         }
         for image in &plan.images {
-            let kind = image.descriptor[3] >> IMAGE_TYPE_SHIFT;
-            if kind != IMAGE_TYPE_2D {
-                return Err(Error::Spirv(format!(
-                    "image at user SGPR s{} has T# type {kind}; only 2D (9) is emitted",
-                    image.user_sgpr_base
-                )));
+            // The T#'s type field decides the image's shape. Without the words (a T# behind a
+            // table the caller did not read) the caller must have said to assume 2D.
+            match image.descriptor.map(|words| words[3] >> IMAGE_TYPE_SHIFT) {
+                _ if self.binary.registers.assume_2d_images => {}
+                Some(IMAGE_TYPE_2D) => {}
+                Some(kind) => {
+                    return Err(Error::Spirv(format!(
+                        "image at {} has T# type {kind}; only 2D (9) is emitted",
+                        image.location
+                    )));
+                }
+                None => {
+                    return Err(Error::Spirv(format!(
+                        "the T# at {} was not supplied, so its image type is unknown",
+                        image.location
+                    )));
+                }
             }
             let float = self.types.float;
             let image_type =

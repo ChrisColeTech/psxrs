@@ -4,6 +4,17 @@ pub enum UnaryOp {
     Not,
     UnsignedToFloat,
     SignedToFloat,
+    /// Float to signed integer, toward zero; out of range saturates and NaN gives 0.
+    FloatToSigned,
+    /// Float to unsigned integer, toward zero; out of range saturates and NaN gives 0.
+    FloatToUnsigned,
+    /// The number of set bits.
+    BitCount,
+    BitReverse,
+    /// The low 16 bits read as a 16-bit float.
+    HalfToFloat,
+    /// The float as a 16-bit float in the low 16 bits, rounded to nearest even.
+    FloatToHalf,
     /// 1.0 / x.
     Reciprocal,
     /// 1.0 / sqrt(x).
@@ -40,6 +51,17 @@ pub enum BinaryOp {
     ShiftRightLogical,
     ShiftRightArithmetic,
     Add,
+    Subtract,
+    /// The low 32 bits of the product, the same for signed and unsigned operands.
+    Multiply,
+    /// The high 32 bits of the 64-bit unsigned product.
+    MultiplyHighUnsigned,
+    /// The high 32 bits of the 64-bit signed product.
+    MultiplyHighSigned,
+    SignedMinimum,
+    SignedMaximum,
+    UnsignedMinimum,
+    UnsignedMaximum,
     FloatAdd,
     FloatSubtract,
     FloatMultiply,
@@ -52,12 +74,53 @@ pub enum BinaryOp {
     PackHalf,
 }
 
+/// Three-source operations.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum TernaryOp {
+    /// a * b + c with one rounding.
+    FusedMultiplyAdd,
+}
+
+/// How a compare reads its two words.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum Domain {
+    Float,
+    Signed,
+    Unsigned,
+}
+
+/// Operations on lane bits.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum LogicOp {
+    And,
+    Or,
+    Xor,
+}
+
 impl UnaryOp {
-    /// Whether the source and result are floats, so VOP3 source and result modifiers apply.
-    pub fn is_float(self) -> bool {
+    /// Whether the source is a float, so the VOP3 source modifiers apply.
+    pub fn takes_float(self) -> bool {
         !matches!(
             self,
-            Self::Not | Self::UnsignedToFloat | Self::SignedToFloat
+            Self::Not
+                | Self::UnsignedToFloat
+                | Self::SignedToFloat
+                | Self::BitCount
+                | Self::BitReverse
+                | Self::HalfToFloat
+        )
+    }
+
+    /// Whether the result is a float, so the VOP3 result modifiers apply.
+    pub fn gives_float(self) -> bool {
+        !matches!(
+            self,
+            Self::Not
+                | Self::FloatToSigned
+                | Self::FloatToUnsigned
+                | Self::BitCount
+                | Self::BitReverse
+                | Self::FloatToHalf
         )
     }
 }

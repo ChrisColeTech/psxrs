@@ -5,7 +5,14 @@ use crate::model::{BinaryOp, UnaryOp};
 
 /// Two-source opcodes that are one IR operation. `true` marks the reversed forms, which take
 /// their operands as (source 1, source 0).
-pub(super) const BINARY: [(u16, BinaryOp, bool); 17] = [
+pub(super) const BINARY: [(u16, BinaryOp, bool); 24] = [
+    (vop::V_MIN_I32, BinaryOp::SignedMinimum, false),
+    (vop::V_MAX_I32, BinaryOp::SignedMaximum, false),
+    (vop::V_MIN_U32, BinaryOp::UnsignedMinimum, false),
+    (vop::V_MAX_U32, BinaryOp::UnsignedMaximum, false),
+    (vop::V_MUL_LO_U32, BinaryOp::Multiply, false),
+    (vop::V_MUL_LO_I32, BinaryOp::Multiply, false),
+    (vop::V_MUL_HI_U32, BinaryOp::MultiplyHighUnsigned, false),
     (vop::V_ADD_F32, BinaryOp::FloatAdd, false),
     (vop::V_SUB_F32, BinaryOp::FloatSubtract, false),
     (vop::V_SUBREV_F32, BinaryOp::FloatSubtract, true),
@@ -25,7 +32,14 @@ pub(super) const BINARY: [(u16, BinaryOp, bool); 17] = [
     (vop::V_XOR_B32, BinaryOp::Xor, false),
 ];
 
-pub(super) const UNARY: [(u16, UnaryOp); 15] = [
+pub(super) const UNARY: [(u16, UnaryOp); 21] = [
+    (vop::V_CVT_U32_F32, UnaryOp::FloatToUnsigned),
+    (vop::V_CVT_I32_F32, UnaryOp::FloatToSigned),
+    (vop::V_CVT_F16_F32, UnaryOp::FloatToHalf),
+    (vop::V_CVT_F32_F16, UnaryOp::HalfToFloat),
+    (vop::V_BFREV_B32, UnaryOp::BitReverse),
+    // The flag the `iflag` form would raise for a zero divisor is not observable here.
+    (vop::V_RCP_IFLAG_F32, UnaryOp::Reciprocal),
     (vop::V_CVT_F32_I32, UnaryOp::SignedToFloat),
     (vop::V_CVT_F32_U32, UnaryOp::UnsignedToFloat),
     (vop::V_NOT_B32, UnaryOp::Not),
@@ -91,6 +105,10 @@ pub(super) const OUTPUT_SCALE: [f32; 3] = [2.0, 4.0, 0.5];
 
 pub(super) fn has_translation(opcode: u16) -> bool {
     opcode == vop::V_MOV_B32
+        || opcode == vop::V_CNDMASK_B32
+        || super::compare::decode(opcode).is_some()
+        || super::vector_composite::result_is_float(opcode).is_some()
+        || super::vector_carry::has_translation(opcode)
         || BINARY.iter().any(|row| row.0 == opcode)
         || UNARY.iter().any(|row| row.0 == opcode)
         || MULTIPLY_ADD.iter().any(|row| row.0 == opcode)

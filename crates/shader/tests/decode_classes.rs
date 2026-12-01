@@ -190,4 +190,19 @@ fn malformed_code_names_offset_and_field() {
     assert_eq!(mnemonic(Class::Mimg, 111), "mimg#111");
 }
 
+/// Two encodings no assembler knows, read off the one Gravity Rush 2 compute program that
+/// uses them: they are decoded for their length only, so the program reads to its end.
+#[test]
+fn encodings_outside_the_public_tables_keep_their_length() {
+    // v_mov_b32 v19, <operand 249> and the dword that follows it.
+    let tagged = one(&[0x7e26_02f9, 0x0004_1515]);
+    assert_eq!((tagged.class, tagged.opcode), (Class::Vop, 385));
+    assert_eq!(tagged.sources[0], Operand::Tagged(0x0004_1515));
+    // Class prefix 110011: two dwords.
+    let extended = one(&[0xcc10_5014, 0x0002_0315]);
+    assert_eq!(extended.class, Class::Extended);
+    assert_eq!(extended.sources[1], Operand::Tagged(0x0002_0315));
+    assert_eq!(extended.mnemonic(), "extended#0");
+}
+
 const S_ENDPGM: u32 = support::S_ENDPGM;

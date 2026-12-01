@@ -3,8 +3,8 @@ use crate::constants::{
     SAMPLER_DESCRIPTOR_DWORDS, STORAGE_DESCRIPTOR_SET,
 };
 use crate::model::{
-    BufferResource, Error, ImageResource, Program, ResourcePlan, SamplerResource, ShaderRegisters,
-    ValueId, ValueKind,
+    BufferResource, DrawWord, Error, ImageResource, Program, ResourcePlan, SamplerResource,
+    ShaderRegisters, ValueId, ValueKind, VertexInput, WordPath,
 };
 
 pub(crate) struct Discovery {
@@ -12,28 +12,29 @@ pub(crate) struct Discovery {
     pub resources: ResourcePlan,
 }
 
-/// `count` descriptor words from user data at `base`, zero-extended to `N`.
+/// `count` descriptor words at `location` when the caller supplied them, zero-extended to `N`.
 fn descriptor<const N: usize>(
     registers: &ShaderRegisters,
-    base: u8,
+    location: &WordPath,
     count: usize,
-) -> Result<[u32; N], Error> {
-    let start = usize::from(base);
-    let words = registers
-        .user_sgprs
-        .get(start..start + count)
-        .ok_or(Error::MissingUserSgpr {
-            base,
-            available: registers.user_sgprs.len().saturating_sub(start),
-        })?;
+) -> Option<[u32; N]> {
+    let words = registers.words(location, count)?;
     let mut descriptor = [0; N];
     for (slot, word) in descriptor.iter_mut().zip(words) {
         *slot = *word;
     }
-    Ok(descriptor)
+    Some(descriptor)
 }
 
-/// Finds the live constants and resources and gives every resource its binding.
+fn number<'a>(bindings: impl Iterator<Item = (usize, &'a mut u32)>) -> Result<(), Error> {
+    for (next, binding) in bindings {
+        *binding = u32::try_from(next)
+            .map_err(|_| Error::InvalidIr("resource bindings exceed u32".into()))?;
+    }
+    Ok(())
+}
+
+/// Finds the live constants, resources and draw words, and gives every resource its binding.
 pub(crate) fn discover(
     program: &Program,
     registers: &ShaderRegisters,
@@ -41,62 +42,95 @@ pub(crate) fn discover(
 ) -> Result<Discovery, Error> {
     let mut constants = Vec::new();
     let mut plan = ResourcePlan::default();
+    let mut words = Vec::new();
+    let mut sources = Vec::new();
     let (descriptor_set, binding) = (STORAGE_DESCRIPTOR_SET, 0);
     for (index, value) in program.values.iter().enumerate() {
         if !live.get(index).copied().unwrap_or(false) {
             continue;
         }
         let id = ValueId(index as u32);
-        match value.kind {
-            ValueKind::Constant(constant) => constants.push((id, constant)),
-            ValueKind::UserBuffer { sgpr_base } => plan.buffers.push(BufferResource {
+        match &value.kind {
+            ValueKind::Constant(constant) => constants.push((id, *constant)),
+            ValueKind::UserData(register) => words.push(WordPath::user_data(*register)),
+            ValueKind::TableWord(location) => words.push(location.clone()),
+            ValueKind::VertexInput { attribute, .. } => sources.push(*attribute),
+            ValueKind::Buffer {
+                descriptor: location,
+            } => plan.buffers.push(BufferResource {
                 value: id,
-                user_sgpr_base: sgpr_base,
-                descriptor: descriptor(registers, sgpr_base, BUFFER_DESCRIPTOR_DWORDS)?,
+                descriptor: descriptor(registers, location, BUFFER_DESCRIPTOR_DWORDS),
+                location: location.clone(),
                 descriptor_set,
                 binding,
             }),
-            ValueKind::UserImage {
-                sgpr_base,
+            ValueKind::Image {
+                descriptor: location,
                 short_descriptor,
             } => {
-                let count = if short_descriptor {
+                let count = if *short_descriptor {
                     IMAGE_DESCRIPTOR_SHORT_DWORDS
                 } else {
                     IMAGE_DESCRIPTOR_DWORDS
                 };
                 plan.images.push(ImageResource {
                     value: id,
-                    user_sgpr_base: sgpr_base,
-                    descriptor: descriptor(registers, sgpr_base, count)?,
+                    short_descriptor: *short_descriptor,
+                    descriptor: descriptor(registers, location, count),
+                    location: location.clone(),
                     descriptor_set,
                     binding,
                 });
             }
-            ValueKind::UserSampler { sgpr_base } => plan.samplers.push(SamplerResource {
+            ValueKind::Sampler {
+                descriptor: location,
+            } => plan.samplers.push(SamplerResource {
                 value: id,
-                user_sgpr_base: sgpr_base,
-                descriptor: descriptor(registers, sgpr_base, SAMPLER_DESCRIPTOR_DWORDS)?,
+                descriptor: descriptor(registers, location, SAMPLER_DESCRIPTOR_DWORDS),
+                location: location.clone(),
                 descriptor_set,
                 binding,
             }),
             _ => {}
         }
     }
-    plan.buffers.sort_by_key(|resource| resource.user_sgpr_base);
-    plan.images.sort_by_key(|resource| resource.user_sgpr_base);
-    plan.samplers
-        .sort_by_key(|resource| resource.user_sgpr_base);
+    plan.buffers.sort_by(|a, b| a.location.cmp(&b.location));
+    plan.images.sort_by(|a, b| a.location.cmp(&b.location));
+    plan.samplers.sort_by(|a, b| a.location.cmp(&b.location));
     let bindings = plan
         .buffers
         .iter_mut()
         .map(|resource| &mut resource.binding)
         .chain(plan.images.iter_mut().map(|resource| &mut resource.binding))
         .chain(plan.samplers.iter_mut().map(|r| &mut r.binding));
-    for (next, binding) in bindings.enumerate() {
-        *binding = u32::try_from(next)
-            .map_err(|_| Error::InvalidIr("resource bindings exceed u32".into()))?;
+    number(bindings.enumerate())?;
+    words.sort();
+    words.dedup();
+    if !words.is_empty() {
+        let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
+        let mut binding = 0;
+        number(std::iter::once((next, &mut binding)))?;
+        plan.words_binding = Some(binding);
     }
+    for (index, location) in words.into_iter().enumerate() {
+        let mut number_of = 0;
+        number(std::iter::once((index, &mut number_of)))?;
+        plan.words.push(DrawWord {
+            location,
+            index: number_of,
+        });
+    }
+    // An attribute's location is its position in the fetch shader's table, so the table alone
+    // tells the draw what to bind where.
+    sources.sort_unstable();
+    sources.dedup();
+    plan.vertex_inputs = sources
+        .into_iter()
+        .map(|fetch_index| VertexInput {
+            location: fetch_index,
+            fetch_index,
+        })
+        .collect();
     Ok(Discovery {
         constants,
         resources: plan,

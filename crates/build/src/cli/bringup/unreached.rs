@@ -1,4 +1,4 @@
-//! Stand-ins for the run-time services the graphics and audio families register against. The
+//! Stand-ins for the run-time services the graphics families register against. The
 //! diff verb only enumerates the registered names; it never calls an import, so none of these
 //! is ever reached, and each says so if it were.
 
@@ -40,15 +40,11 @@ impl GuestAccess for Unreached {
     }
 }
 
-/// Registers the VideoOut and AudioOut names.
+/// Registers the VideoOut and GnmDriver names.
 pub(super) fn register(
     registry: &mut os::Registry,
     kernel: &os::KernelServices,
 ) -> Result<(), RegistryError> {
     os::register_video_out(registry, kernel, Arc::new(Unreached), Arc::new(Unreached))?;
-    os::register_gnm_driver(registry, kernel)?;
-    os::register_audio_out(
-        registry,
-        Arc::new(|_| Err("the diff verb opens no device".to_owned())),
-    )
+    os::register_gnm_driver(registry, kernel)
 }

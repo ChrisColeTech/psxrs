@@ -1,7 +1,37 @@
-pub(crate) mod audio;
+#[cfg(windows)]
+mod audio;
+
+use std::sync::Arc;
 
 use crate::RegistryError;
+use crate::audio_out::AudioHost;
 use crate::startup_time_zone::HostZone;
+
+/// The machine's default audio device.
+#[cfg(windows)]
+pub(crate) fn audio_host() -> Arc<dyn AudioHost> {
+    audio::host()
+}
+
+/// No audio sink exists for this host yet: opening a port says so.
+#[cfg(not(windows))]
+pub(crate) fn audio_host() -> Arc<dyn AudioHost> {
+    struct NoHost;
+    impl AudioHost for NoHost {
+        fn open(
+            &self,
+            _sample_rate: u32,
+            _channels: u16,
+        ) -> Result<Box<dyn crate::audio_out::AudioSink>, RegistryError> {
+            Err(RegistryError::new(
+                "host audio",
+                "open",
+                "only the Windows audio sink exists",
+            ))
+        }
+    }
+    Arc::new(NoHost)
+}
 
 /// The host's time zone rules as Windows reports them (`GetTimeZoneInformation`): the fields the
 /// C runtime's `_tzset` reads.

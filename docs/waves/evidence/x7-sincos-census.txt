@@ -1,0 +1,10 @@
+W-X7 sine/cosine feeder census. PSXRS_SHADER_CENSUS=<dumps> cargo test --release -p shader --test sincos_dumps -- --nocapture
+distinct programs 1615; with v_sin_f32 or v_cos_f32: 104; uses 1587
+the instruction that last wrote the source register of each use:
+  1462  v_fract_f32 of: v_mul_f32 by 1/(2 pi)
+   101  v_fract_f32 of: v_fma_f32 of registers only
+    18  v_fract_f32 of: v_mul_f32 by another constant
+     2  v_fract_f32 of: v_mul_f32 by 1/pi
+     2  v_mul_f32 by 1/(2 pi)
+     2  v_or_b32 of registers only
+fed by a multiply by 1/(2 pi): 1464 of 1587 (92.2%)

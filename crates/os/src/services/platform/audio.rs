@@ -1,125 +1,166 @@
-//! The host's audio output for one AudioOut port: a 48 kHz, 16-bit stereo wave-out device with
-//! two buffers in rotation. `play` hands one buffer of frames to the device and returns when the
-//! other buffer can be refilled, so a caller that plays buffer after buffer runs at the device's
-//! rate, as `sceAudioOutOutput` does on the console.
+//! The Windows audio sink: one `waveOut` device per port, fed 16-bit PCM. A write returns
+//! while at most `QUEUE_DEPTH` buffers are waiting, and otherwise waits for the device to
+//! finish one, so a caller is paced at the rate the device plays.
 
-#[cfg(windows)]
-mod device {
-    use std::time::Duration;
+use std::collections::VecDeque;
+use std::sync::Arc;
 
-    use windows_sys::Win32::Media::Audio::{
-        HWAVEOUT, WAVE_FORMAT_PCM, WAVE_MAPPER, WAVEFORMATEX, WAVEHDR, WHDR_DONE, WHDR_PREPARED,
-        waveOutClose, waveOutOpen, waveOutPrepareHeader, waveOutReset, waveOutUnprepareHeader,
-        waveOutWrite,
-    };
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+use windows_sys::Win32::Media::Audio::{
+    CALLBACK_EVENT, HWAVEOUT, WAVE_FORMAT_PCM, WAVE_MAPPER, WAVEFORMATEX, WAVEHDR, WHDR_DONE,
+    waveOutClose, waveOutOpen, waveOutPrepareHeader, waveOutReset, waveOutUnprepareHeader,
+    waveOutWrite,
+};
+use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
-    const HEADER_BYTES: u32 = std::mem::size_of::<WAVEHDR>() as u32;
-    const POLL: Duration = Duration::from_millis(1);
+use crate::RegistryError;
+use crate::audio_out::{AudioHost, AudioSink};
 
-    struct Slot {
-        header: Box<WAVEHDR>,
-        samples: Vec<i16>,
-    }
+/// Buffers that may wait in the device before a write blocks.
+const QUEUE_DEPTH: usize = 2;
+/// How long one wait for the device lasts before the queue is looked at again.
+const WAIT_MILLISECONDS: u32 = 100;
+const BITS_PER_SAMPLE: u16 = 16;
+const HEADER_BYTES: u32 = size_of::<WAVEHDR>() as u32;
 
-    pub(crate) struct AudioDevice {
-        handle: HWAVEOUT,
-        slots: [Slot; 2],
-        next: usize,
-    }
+fn failed(call: &'static str, code: u32) -> RegistryError {
+    RegistryError::new("host audio", call, format!("MMRESULT {code}"))
+}
 
-    // SAFETY: the device handle and its headers are used only through `&mut self`.
-    unsafe impl Send for AudioDevice {}
+/// A buffer the device holds: its header and samples stay at one address until it is done.
+struct Block {
+    header: WAVEHDR,
+    samples: Vec<i16>,
+}
 
-    impl AudioDevice {
-        pub(crate) fn open(sample_rate: u32) -> Result<Self, String> {
-            let format = WAVEFORMATEX {
-                wFormatTag: WAVE_FORMAT_PCM as u16,
-                nChannels: 2,
-                nSamplesPerSec: sample_rate,
-                nAvgBytesPerSec: sample_rate * 4,
-                nBlockAlign: 4,
-                wBitsPerSample: 16,
-                cbSize: 0,
-            };
-            let mut handle: HWAVEOUT = std::ptr::null_mut();
-            // SAFETY: `handle` and `format` are valid for the call; no callback is installed.
-            let code = unsafe { waveOutOpen(&mut handle, WAVE_MAPPER, &format, 0, 0, 0) };
-            if code != 0 {
-                return Err(format!("waveOutOpen failed with code {code}"));
-            }
-            let slot = || Slot {
-                // SAFETY: an all-zero WAVEHDR is the documented initial state.
-                header: Box::new(unsafe { std::mem::zeroed() }),
-                samples: Vec::new(),
-            };
-            Ok(Self {
-                handle,
-                slots: [slot(), slot()],
-                next: 0,
-            })
+struct WaveOut {
+    device: HWAVEOUT,
+    event: HANDLE,
+    queued: VecDeque<Box<Block>>,
+}
+
+// SAFETY: the device and event handles are owned by this value alone and Windows allows
+// their use from any thread; the blocks' pointers point into heap memory the value owns.
+unsafe impl Send for WaveOut {}
+
+impl WaveOut {
+    fn open(sample_rate: u32, channels: u16) -> Result<Self, RegistryError> {
+        let block_align = channels * (BITS_PER_SAMPLE / 8);
+        let format = WAVEFORMATEX {
+            wFormatTag: WAVE_FORMAT_PCM as u16,
+            nChannels: channels,
+            nSamplesPerSec: sample_rate,
+            nAvgBytesPerSec: sample_rate * u32::from(block_align),
+            nBlockAlign: block_align,
+            wBitsPerSample: BITS_PER_SAMPLE,
+            cbSize: 0,
+        };
+        // SAFETY: no attributes, no name; the result is checked below.
+        let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
+        if event.is_null() {
+            let error = std::io::Error::last_os_error().to_string();
+            return Err(RegistryError::new("host audio", "CreateEventW", error));
         }
-
-        /// Queues interleaved stereo frames; blocks while the buffer it reuses still plays.
-        pub(crate) fn play(&mut self, stereo: &[i16]) -> Result<(), String> {
-            let handle = self.handle;
-            let slot = &mut self.slots[self.next];
-            self.next ^= 1;
-            let header: *mut WAVEHDR = &mut *slot.header;
-            // SAFETY: the header is boxed (its address is stable) and stays alive, with the
-            // samples it points at, until it is unprepared here or in Drop after a reset; the
-            // device only reads the samples.
-            unsafe {
-                if (*header).dwFlags & WHDR_PREPARED != 0 {
-                    while std::ptr::read_volatile(&raw const (*header).dwFlags) & WHDR_DONE == 0 {
-                        std::thread::sleep(POLL);
-                    }
-                    waveOutUnprepareHeader(handle, header, HEADER_BYTES);
-                }
-                slot.samples.clear();
-                slot.samples.extend_from_slice(stereo);
-                *header = std::mem::zeroed();
-                (*header).lpData = slot.samples.as_mut_ptr().cast();
-                (*header).dwBufferLength = (slot.samples.len() * 2) as u32;
-                let code = match waveOutPrepareHeader(handle, header, HEADER_BYTES) {
-                    0 => waveOutWrite(handle, header, HEADER_BYTES),
-                    code => code,
-                };
-                if code != 0 {
-                    return Err(format!("wave-out write failed with code {code}"));
-                }
-            }
-            Ok(())
+        let mut device: HWAVEOUT = std::ptr::null_mut();
+        // SAFETY: `device` and `format` are valid for the call; with CALLBACK_EVENT the
+        // callback argument is the event handle, which outlives the device (see `Drop`).
+        let code = unsafe {
+            waveOutOpen(
+                &mut device,
+                WAVE_MAPPER,
+                &format,
+                event as usize,
+                0,
+                CALLBACK_EVENT,
+            )
+        };
+        if code != 0 {
+            // SAFETY: the event was created above and nothing else holds it.
+            unsafe { CloseHandle(event) };
+            return Err(failed("waveOutOpen", code));
         }
+        Ok(Self {
+            device,
+            event,
+            queued: VecDeque::new(),
+        })
     }
 
-    impl Drop for AudioDevice {
-        fn drop(&mut self) {
-            // SAFETY: reset returns every queued header, after which they may be unprepared and
-            // the device closed; the boxes outlive these calls.
-            unsafe {
-                waveOutReset(self.handle);
-                for slot in &mut self.slots {
-                    waveOutUnprepareHeader(self.handle, &mut *slot.header, HEADER_BYTES);
-                }
-                waveOutClose(self.handle);
+    /// Releases the buffers the device has finished, oldest first.
+    fn reap(&mut self) {
+        while let Some(block) = self.queued.front_mut() {
+            // SAFETY: the header is a live WAVEHDR; the driver sets its flags from another
+            // thread, so the read is volatile.
+            let flags = unsafe { std::ptr::read_volatile(&raw const block.header.dwFlags) };
+            if flags & WHDR_DONE == 0 {
+                return;
             }
+            // SAFETY: the header was prepared for this device and the device is done with it.
+            unsafe { waveOutUnprepareHeader(self.device, &raw mut block.header, HEADER_BYTES) };
+            self.queued.pop_front();
         }
     }
 }
 
-#[cfg(windows)]
-pub(crate) use device::AudioDevice;
-
-#[cfg(not(windows))]
-pub(crate) struct AudioDevice;
-
-#[cfg(not(windows))]
-impl AudioDevice {
-    pub(crate) fn open(_sample_rate: u32) -> Result<Self, String> {
-        Err("audio output is implemented for Windows only".to_owned())
+impl AudioSink for WaveOut {
+    fn write(&mut self, samples: &[i16]) -> Result<(), RegistryError> {
+        // SAFETY: WAVEHDR is plain data (integers and pointers); all zero is a valid start.
+        let header: WAVEHDR = unsafe { std::mem::zeroed() };
+        let mut block = Box::new(Block {
+            header,
+            samples: samples.to_vec(),
+        });
+        block.header.lpData = block.samples.as_mut_ptr().cast();
+        block.header.dwBufferLength = u32::try_from(size_of_val(samples))
+            .map_err(|_| RegistryError::new("host audio", "buffer", "over 4 GiB"))?;
+        // SAFETY: the header and the samples it points to live in `block`, which is kept in
+        // `queued` at a fixed heap address until the device reports it done.
+        let code =
+            unsafe { waveOutPrepareHeader(self.device, &raw mut block.header, HEADER_BYTES) };
+        if code != 0 {
+            return Err(failed("waveOutPrepareHeader", code));
+        }
+        // SAFETY: as above; the header was just prepared for this device.
+        let code = unsafe { waveOutWrite(self.device, &raw mut block.header, HEADER_BYTES) };
+        if code != 0 {
+            return Err(failed("waveOutWrite", code));
+        }
+        self.queued.push_back(block);
+        loop {
+            self.reap();
+            if self.queued.len() <= QUEUE_DEPTH {
+                return Ok(());
+            }
+            // SAFETY: the event handle is open for the life of `self`.
+            unsafe { WaitForSingleObject(self.event, WAIT_MILLISECONDS) };
+        }
     }
+}
 
-    pub(crate) fn play(&mut self, _stereo: &[i16]) -> Result<(), String> {
-        Err("audio output is implemented for Windows only".to_owned())
+impl Drop for WaveOut {
+    fn drop(&mut self) {
+        // SAFETY: the device is open; a reset returns every queued buffer as done, after
+        // which each is unprepared before its memory is freed, then the handles are closed.
+        unsafe {
+            waveOutReset(self.device);
+            for block in &mut self.queued {
+                waveOutUnprepareHeader(self.device, &raw mut block.header, HEADER_BYTES);
+            }
+            waveOutClose(self.device);
+            CloseHandle(self.event);
+        }
     }
+}
+
+struct WaveOutHost;
+
+impl AudioHost for WaveOutHost {
+    fn open(&self, sample_rate: u32, channels: u16) -> Result<Box<dyn AudioSink>, RegistryError> {
+        Ok(Box::new(WaveOut::open(sample_rate, channels)?))
+    }
+}
+
+/// The default audio device of this machine.
+pub(crate) fn host() -> Arc<dyn AudioHost> {
+    Arc::new(WaveOutHost)
 }

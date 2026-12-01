@@ -1,5 +1,6 @@
 use shader::{
-    Error as ShaderError, Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile, decode,
+    Error as ShaderError, Generation, ShaderBinary, ShaderRegisters, ShaderStage, WordPath,
+    compile, decode,
 };
 
 const SLICE: [u8; 16] = [
@@ -20,7 +21,9 @@ fn known_generation_bytes_normalize_to_identical_ir() -> Result<(), ShaderError>
     let gfx7 = decode(&binary(Generation::Gfx7, SLICE.to_vec()))?;
     let gfx10 = decode(&binary(Generation::Gfx10, SLICE.to_vec()))?;
     assert_eq!(gfx7, gfx10);
-    assert_eq!(gfx7.values.len(), 4);
+    // The lane-on flag every program starts with, then the constant 2, the thread id, the
+    // shifted offset and the buffer.
+    assert_eq!(gfx7.values.len(), 5);
     assert_eq!(gfx7.block.len(), 2);
     Ok(())
 }
@@ -32,8 +35,8 @@ fn discovers_constant_descriptor_and_binding() -> Result<(), ShaderError> {
     assert_eq!(compiled.constants[0].1, 2);
     assert_eq!(compiled.resources.buffers.len(), 1);
     let buffer = &compiled.resources.buffers[0];
-    assert_eq!(buffer.user_sgpr_base, 0);
-    assert_eq!(buffer.descriptor, [0x0060_0000, 0, 4096, 0x0002_491c]);
+    assert_eq!(buffer.location, WordPath::user_data(0));
+    assert_eq!(buffer.descriptor, Some([0x0060_0000, 0, 4096, 0x0002_491c]));
     assert_eq!((buffer.descriptor_set, buffer.binding), (0, 0));
     Ok(())
 }

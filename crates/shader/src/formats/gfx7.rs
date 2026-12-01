@@ -36,6 +36,7 @@ pub(super) fn classify(word: u32) -> Option<Encoding> {
     match word >> 26 {
         0x34 => Some(Encoding::Vop3),
         0x32 => Some(Encoding::Vintrp),
+        0x33 => Some(Encoding::Extended),
         0x36 => Some(Encoding::Ds),
         0x38 => Some(Encoding::Mubuf),
         0x3a => Some(Encoding::Mtbuf),

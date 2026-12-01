@@ -1,0 +1,128 @@
+//! The registers the hardware loads at entry, as SPIR-V inputs.
+
+use rspirv::spirv::{BuiltIn, Op, StorageClass, Word};
+
+use super::{Emitter, backend_error};
+use crate::model::{Error, Input};
+
+/// The component of a fragment coordinate that holds 1/w.
+const RECIPROCAL_W: u8 = 3;
+
+impl Emitter<'_> {
+    fn missing(what: &str) -> Error {
+        Error::Spirv(format!("{what} was not declared"))
+    }
+
+    /// Declares the variable a live input needs, once.
+    pub(super) fn declare_input(&mut self, input: Input) {
+        let (word3, int, vec4) = (self.types.word3, self.types.int, self.types.vec4);
+        let class = StorageClass::Input;
+        match input {
+            Input::ThreadId(_) if self.thread_id.is_none() => {
+                self.thread_id = Some(self.built_in(class, word3, BuiltIn::LocalInvocationId));
+            }
+            Input::VertexId if self.vertex_index.is_none() => {
+                self.vertex_index = Some(self.built_in(class, int, BuiltIn::VertexIndex));
+            }
+            Input::InstanceId if self.instance_index.is_none() => {
+                self.instance_index = Some(self.built_in(class, int, BuiltIn::InstanceIndex));
+            }
+            Input::FragmentPosition(_) if self.fragment_position.is_none() => {
+                self.fragment_position = Some(self.built_in(class, vec4, BuiltIn::FragCoord));
+            }
+            _ => {}
+        }
+    }
+
+    /// One four-float input variable per vertex input location in the plan.
+    pub(super) fn declare_vertex_inputs(&mut self) {
+        let analysis = self.analysis;
+        for input in &analysis.discovery.resources.vertex_inputs {
+            let variable = self.located(StorageClass::Input, input.location);
+            self.vertex_inputs.insert(input.location, variable);
+        }
+    }
+
+    /// Emits value `index`, one channel of a vertex attribute.
+    pub(super) fn vertex_input(
+        &mut self,
+        index: usize,
+        attribute: u8,
+        channel: u8,
+    ) -> Result<(), Error> {
+        let analysis = self.analysis;
+        let planned = analysis
+            .discovery
+            .resources
+            .vertex_inputs
+            .iter()
+            .find(|input| input.fetch_index == attribute)
+            .and_then(|input| self.vertex_inputs.get(&input.location).copied());
+        let variable = planned.ok_or_else(|| Self::missing("vertex attribute"))?;
+        let float = self.channel_of(variable, channel)?;
+        self.set_float(index, float)
+    }
+
+    /// A signed built-in as a register word.
+    fn index(&mut self, variable: Option<Word>, what: &str) -> Result<Word, Error> {
+        let variable = variable.ok_or_else(|| Self::missing(what))?;
+        let index = self
+            .builder
+            .load(self.types.int, None, variable, None, [])
+            .map_err(backend_error)?;
+        self.instruction(Op::Bitcast, self.types.word, &[index])
+    }
+
+    /// One channel of a four-float input variable, as a float.
+    fn channel_of(&mut self, variable: Word, channel: u8) -> Result<Word, Error> {
+        let vector = self
+            .builder
+            .load(self.types.vec4, None, variable, None, [])
+            .map_err(backend_error)?;
+        self.builder
+            .composite_extract(self.types.float, None, vector, [u32::from(channel)])
+            .map_err(backend_error)
+    }
+
+    /// Emits value `index`, an entry register.
+    pub(super) fn input(&mut self, index: usize, input: Input) -> Result<(), Error> {
+        let word = match input {
+            Input::ThreadId(component) => {
+                let variable = self.thread_id.ok_or_else(|| Self::missing("thread id"))?;
+                let vector = self
+                    .builder
+                    .load(self.types.word3, None, variable, None, [])
+                    .map_err(backend_error)?;
+                self.builder
+                    .composite_extract(self.types.word, None, vector, [u32::from(component)])
+                    .map_err(backend_error)?
+            }
+            Input::VertexId => self.index(self.vertex_index, "vertex index")?,
+            Input::InstanceId => self.index(self.instance_index, "instance index")?,
+            Input::FragmentPosition(component) => {
+                let variable = self
+                    .fragment_position
+                    .ok_or_else(|| Self::missing("fragment position"))?;
+                let mut float = self.channel_of(variable, component)?;
+                if component == RECIPROCAL_W {
+                    // The hardware register holds w; the fragment coordinate holds 1/w.
+                    let one = self.float_constant(1.0);
+                    float = self.instruction(Op::FDiv, self.types.float, &[one, float])?;
+                }
+                return self.set_float(index, float);
+            }
+            Input::Barycentric { .. } => {
+                return Err(Error::Spirv(
+                    "a barycentric weight is used outside a v_interp pair; not emitted".into(),
+                ));
+            }
+            Input::PrimitiveMask => {
+                return Err(Error::Spirv(
+                    "the primitive mask is used as a value; not emitted".into(),
+                ));
+            }
+        };
+        self.ids[index] = Some(word);
+        Ok(())
+    }
+}

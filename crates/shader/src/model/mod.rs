@@ -1,18 +1,24 @@
 mod binary;
 mod error;
 mod evaluate;
+mod inputs;
 mod instruction;
 mod ir;
 mod ops;
 mod plan;
+mod program;
+mod vertex;
 
 pub use binary::{EmbeddedProgram, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 pub use error::Error;
+pub use inputs::{Input, Interpolation, WordPath};
 pub use instruction::{
     BufferControl, Class, Control, ExportControl, ImageControl, Instruction, Operand, mnemonic,
 };
-pub use ir::{
-    ExportTarget, Input, Interpolation, Operation, Program, Value, ValueId, ValueKind, ValueType,
+pub use ir::{ValueId, ValueKind, ValueType};
+pub use ops::{BinaryOp, Domain, LogicOp, TernaryOp, UnaryOp};
+pub use plan::{
+    BufferResource, CompiledShader, DrawWord, ImageResource, ResourcePlan, SamplerResource,
 };
-pub use ops::{BinaryOp, UnaryOp};
-pub use plan::{BufferResource, CompiledShader, ImageResource, ResourcePlan, SamplerResource};
+pub use program::{ExportTarget, Operation, Program, Value};
+pub use vertex::{FetchAttribute, FetchShader, VertexInput};

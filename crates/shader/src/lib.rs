@@ -9,11 +9,11 @@ mod translate;
 pub use census::Census;
 pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::{
-    BinaryOp, BufferControl, BufferResource, Class, CompiledShader, Control, EmbeddedProgram,
-    Error, ExportControl, ExportTarget, Generation, ImageControl, ImageResource, Input,
-    Instruction, Interpolation, Operand, Operation, Program, ResourcePlan, SamplerResource,
-    ShaderBinary, ShaderRegisters, ShaderStage, UnaryOp, Value, ValueId, ValueKind, ValueType,
-    mnemonic,
+    BinaryOp, BufferControl, BufferResource, Class, CompiledShader, Control, Domain, DrawWord,
+    EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchShader, Generation,
+    ImageControl, ImageResource, Input, Instruction, Interpolation, LogicOp, Operand, Operation,
+    Program, ResourcePlan, SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, TernaryOp,
+    UnaryOp, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, mnemonic,
 };
 
 use constants::{ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
@@ -31,6 +31,11 @@ pub fn has_translation(instruction: &Instruction) -> bool {
 /// Finds the shader binary-info records in a file's bytes and the code before each.
 pub fn find_programs(bytes: &[u8]) -> Vec<EmbeddedProgram> {
     formats::find_programs(bytes)
+}
+
+/// Reads the attribute table of a fetch shader from its code, which ends at `s_setpc_b64`.
+pub fn parse_fetch_shader(generation: Generation, code: &[u8]) -> Result<FetchShader, Error> {
+    formats::parse_fetch_shader(generation, code)
 }
 
 /// Decodes one program and translates it to IR, before any pass runs.

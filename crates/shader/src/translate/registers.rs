@@ -1,6 +1,7 @@
 use crate::constants::{
-    PS_INPUT_BITS, PS_INPUT_PULL_MODEL_BIT, PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT,
-    USER_DATA_SGPRS, VGPR_COUNT,
+    PS_INPUT_BITS, PS_INPUT_POSITION_FIRST, PS_INPUT_POSITION_LAST, PS_INPUT_PULL_MODEL_BIT,
+    PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT, USER_DATA_SGPRS, VERTEX_INSTANCE_REGISTER,
+    VGPR_COUNT,
 };
 use crate::model::{Input, Interpolation, ShaderRegisters, ShaderStage, ValueId, ValueKind};
 
@@ -20,6 +21,10 @@ pub(super) struct Registers {
     /// The upper half of VCC as a plain word: a program's first instruction parks a literal
     /// there. Lane masks themselves are not kept in it.
     pub vcc_hi: Slot,
+    /// This lane's bit of VCC, of EXEC, and SCC.
+    pub vcc: Slot,
+    pub exec: Slot,
+    pub scc: Slot,
 }
 
 /// `SPI_PS_INPUT_ENA` bits 0..=6 select barycentric pairs; bit 3 is the three-register pull model.
@@ -38,13 +43,26 @@ fn barycentric_mode(bit: u32) -> Option<Interpolation> {
 impl Registers {
     /// The register file as the hardware hands it to the first instruction of `stage`.
     pub fn entry(stage: ShaderStage, registers: &ShaderRegisters) -> Self {
+        // The draw call says how many SGPRs carry user data; the scalars the hardware loads
+        // itself follow them.
+        let user = u8::try_from(registers.user_sgprs.len())
+            .unwrap_or(USER_DATA_SGPRS)
+            .min(USER_DATA_SGPRS);
         let mut sgpr = vec![Slot::Undefined; SGPR_COUNT];
-        for index in 0..USER_DATA_SGPRS {
+        for index in 0..user {
             sgpr[usize::from(index)] = Slot::Entry(ValueKind::UserData(index));
+        }
+        if stage == ShaderStage::Pixel {
+            sgpr[usize::from(user)] = Slot::Entry(ValueKind::Input(Input::PrimitiveMask));
         }
         let mut vgpr = vec![Slot::Undefined; VGPR_COUNT];
         match stage {
-            ShaderStage::Vertex => vgpr[0] = Slot::Entry(ValueKind::Input(Input::VertexId)),
+            // v1 and v2 hold the instance index divided by a step rate the draw sets; they
+            // stay undefined until the draw's rates are an input here.
+            ShaderStage::Vertex => {
+                vgpr[0] = Slot::Entry(ValueKind::Input(Input::VertexId));
+                vgpr[VERTEX_INSTANCE_REGISTER] = Slot::Entry(ValueKind::Input(Input::InstanceId));
+            }
             ShaderStage::Compute => {
                 for component in 0..3 {
                     vgpr[usize::from(component)] =
@@ -58,6 +76,9 @@ impl Registers {
             vgpr,
             m0: Slot::Undefined,
             vcc_hi: Slot::Undefined,
+            vcc: Slot::Undefined,
+            exec: Slot::Undefined,
+            scc: Slot::Undefined,
         }
     }
 
@@ -75,6 +96,10 @@ impl Registers {
                         Slot::Entry(ValueKind::Input(Input::Barycentric { mode, component }));
                     next += 1;
                 }
+            } else if (PS_INPUT_POSITION_FIRST..=PS_INPUT_POSITION_LAST).contains(&bit) {
+                let component = (bit - PS_INPUT_POSITION_FIRST) as u8;
+                vgpr[next] = Slot::Entry(ValueKind::Input(Input::FragmentPosition(component)));
+                next += 1;
             } else if bit == PS_INPUT_PULL_MODEL_BIT {
                 next += usize::from(PS_INPUT_PULL_MODEL_REGISTERS);
             } else {

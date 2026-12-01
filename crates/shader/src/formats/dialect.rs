@@ -21,6 +21,8 @@ pub(crate) enum Encoding {
     Mtbuf,
     Mimg,
     Exp,
+    /// Prefix 110011: two dwords, in no public table. One compute program in the dumps has it.
+    Extended,
 }
 
 impl Encoding {
@@ -42,6 +44,7 @@ impl Encoding {
             Self::Mtbuf => "MTBUF opcode",
             Self::Mimg => "MIMG opcode",
             Self::Exp => "EXP opcode",
+            Self::Extended => "extended opcode",
         }
     }
 }

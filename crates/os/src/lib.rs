@@ -2,8 +2,6 @@
 
 mod args;
 mod audio_out;
-mod audio_out_device;
-mod audio_out_mix;
 mod event_queue_system;
 mod gnm_events;
 mod graphics_host;
@@ -22,6 +20,7 @@ mod startup;
 mod startup_app_content;
 mod startup_app_param;
 mod startup_attributes;
+mod startup_audio_out;
 mod startup_blocking;
 mod startup_common_dialog;
 mod startup_cond;
@@ -94,8 +93,7 @@ mod video_out_vblank;
 pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, ReturnValue, Value,
 };
-pub use audio_out::{AudioOpener, AudioSink, register_audio_out};
-pub use audio_out_device::host_audio;
+pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB};
 pub use gnm_events::register_gnm_driver;
 pub use graphics_host::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, Surface};
 pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
@@ -108,6 +106,7 @@ pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry};
 pub use registry_error::RegistryError;
 pub use startup::{GuestMemory, Process, Thread};
 pub use startup_app_param::register_app_parameters;
+pub use startup_audio_out::register_audio_out;
 pub use startup_files::register_files;
 pub use startup_flexible::register_flexible_memory;
 pub use startup_hle::{KernelServices, register_kernel, register_startup};

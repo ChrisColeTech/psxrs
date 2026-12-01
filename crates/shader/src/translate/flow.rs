@@ -1,0 +1,90 @@
+//! Forward branches, if-converted. The program stays one sequence of instructions; `active`
+//! is the predicate under which the current one runs (docs/waves/X7.md, "masks and control
+//! flow"). A branch sends `active AND taken` to its target and leaves `active AND NOT taken`
+//! to fall through; a target ORs in the edges that arrive there.
+
+use super::Translator;
+use crate::constants::opcodes::sopp;
+use crate::constants::{DWORD_BYTES, FIELD_BRANCH, SOPP_BRANCHES};
+use crate::formats::branch_target;
+use crate::model::{Class, Error, Instruction, Operand, ValueId};
+
+impl Translator<'_> {
+    /// Refuses what if-conversion cannot express: a backward branch, or a target that is not
+    /// the start of an instruction.
+    pub(super) fn check_branches(&self, instructions: &[Instruction]) -> Result<(), Error> {
+        let end = instructions.last().map_or(0, |last| {
+            last.offset + usize::from(last.dwords) * DWORD_BYTES
+        });
+        for instruction in instructions {
+            if instruction.class != Class::Sopp || !SOPP_BRANCHES.contains(&instruction.opcode) {
+                continue;
+            }
+            let Some(target) = branch_target(instruction) else {
+                let reason = "the target is before the start of the program";
+                return Err(self.error(instruction, FIELD_BRANCH, reason));
+            };
+            if target <= instruction.offset {
+                let reason = "a backward branch (a loop) is not translated";
+                return Err(self.error(instruction, FIELD_BRANCH, reason));
+            }
+            let lands = instructions.iter().any(|other| other.offset == target);
+            if !lands && target != end {
+                let reason = format!("target 0x{target:x} is not the start of an instruction");
+                return Err(self.error(instruction, FIELD_BRANCH, reason));
+            }
+        }
+        Ok(())
+    }
+
+    /// Called before the instruction at `offset`: joins the branch edges that arrive here.
+    pub(super) fn arrive(&mut self, offset: usize) -> Result<(), Error> {
+        let Some(edges) = self.pending.remove(&offset) else {
+            return Ok(());
+        };
+        for edge in edges {
+            self.active = self.or(self.active, edge)?;
+        }
+        Ok(())
+    }
+
+    /// Whether the lane can be running here at all.
+    pub(super) fn reachable(&self) -> bool {
+        self.known(self.active) != Some(false)
+    }
+
+    fn taken(&mut self, instruction: &Instruction) -> Result<ValueId, Error> {
+        let (register, when_set) = match instruction.opcode {
+            sopp::S_BRANCH => return self.flag(true),
+            sopp::S_CBRANCH_SCC0 => (Operand::Scc, false),
+            sopp::S_CBRANCH_SCC1 => (Operand::Scc, true),
+            sopp::S_CBRANCH_VCCZ => (Operand::VccLo, false),
+            sopp::S_CBRANCH_VCCNZ => (Operand::VccLo, true),
+            // "No lane is on" is, for the one lane followed, "this lane is off".
+            sopp::S_CBRANCH_EXECZ => (Operand::ExecLo, false),
+            sopp::S_CBRANCH_EXECNZ => (Operand::ExecLo, true),
+            _ => return Err(self.untranslated(instruction)),
+        };
+        let bit = self.mask(instruction, register)?;
+        if when_set { Ok(bit) } else { self.not(bit) }
+    }
+
+    pub(super) fn branch(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let Some(target) = branch_target(instruction) else {
+            return Err(self.untranslated(instruction));
+        };
+        let taken = self.taken(instruction)?;
+        let edge = self.and(self.active, taken)?;
+        self.pending.entry(target).or_default().push(edge);
+        let stays = self.not(taken)?;
+        self.active = self.and(self.active, stays)?;
+        Ok(())
+    }
+
+    /// `s_endpgm` before the last instruction: the lane stops, the lanes that branched past
+    /// it go on.
+    pub(super) fn stop(&mut self) -> Result<(), Error> {
+        self.active = self.flag(false)?;
+        Ok(())
+    }
+}

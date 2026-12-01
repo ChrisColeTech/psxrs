@@ -1,18 +1,32 @@
+mod access;
+mod buffers;
+mod compare;
 mod coverage;
+mod descriptors;
 mod export;
+mod flow;
+mod images;
 mod interpolate;
-mod memory;
+mod masks;
+mod predicates;
 mod registers;
+mod scalar;
+mod scalar_masks;
+mod scalar_tables;
+mod typed;
 mod vector;
+mod vector_carry;
+mod vector_composite;
 mod vector_tables;
+mod vertex_input;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use crate::constants::opcodes::{sop1, sopp};
-use crate::constants::{FIELD_OPCODE, FIELD_OPERAND, FIELD_REGISTER};
+use crate::constants::opcodes::sopp;
+use crate::constants::{FIELD_OPCODE, SOPP_BRANCHES};
+use crate::formats::typed_load_components;
 use crate::model::{
-    Class, Error, Instruction, Operand, Operation, Program, ShaderBinary, ValueId, ValueKind,
-    ValueType,
+    Class, Error, Instruction, Operation, Program, ShaderBinary, ValueId, ValueKind, ValueType,
 };
 
 pub(crate) use coverage::has_translation;
@@ -25,6 +39,12 @@ pub(crate) struct Translator<'a> {
     registers: Registers,
     constants: HashMap<u32, ValueId>,
     resources: HashMap<ValueKind, ValueId>,
+    /// The two lane-bit constants, made on first use.
+    flags: [Option<ValueId>; 2],
+    /// The predicate under which the instruction being translated runs.
+    active: ValueId,
+    /// Branch edges on their way to a target offset.
+    pending: BTreeMap<usize, Vec<ValueId>>,
 }
 
 pub(crate) fn translate(
@@ -37,31 +57,54 @@ pub(crate) fn translate(
         registers: Registers::entry(binary.stage, &binary.registers),
         constants: HashMap::new(),
         resources: HashMap::new(),
+        flags: [None; 2],
+        active: ValueId(0),
+        pending: BTreeMap::new(),
     };
-    for instruction in instructions {
-        translator.instruction(instruction)?;
+    // Every lane the hardware starts a program on is on.
+    let on = translator.flag(true)?;
+    translator.active = on;
+    translator.registers.exec = Slot::Value(on);
+    translator.check_branches(instructions)?;
+    for (index, instruction) in instructions.iter().enumerate() {
+        translator.arrive(instruction.offset)?;
+        let last = index + 1 == instructions.len();
+        translator.instruction(instruction, last)?;
     }
     Ok(translator.program)
 }
 
 impl Translator<'_> {
-    fn instruction(&mut self, instruction: &Instruction) -> Result<(), Error> {
-        match (instruction.class, instruction.opcode) {
-            (Class::Sopp, sopp::S_ENDPGM) => {
+    fn instruction(&mut self, instruction: &Instruction, last: bool) -> Result<(), Error> {
+        let (class, opcode) = (instruction.class, instruction.opcode);
+        if (class, opcode) == (Class::Sopp, sopp::S_ENDPGM) {
+            if last {
                 self.program.block.push(Operation::End);
+                return Ok(());
+            }
+            return self.stop();
+        }
+        // Code no lane can reach is not translated: it has no effect and may read registers
+        // nothing wrote.
+        if !self.reachable() {
+            return Ok(());
+        }
+        match class {
+            // Waits, no-ops and trace markers do nothing a single lane can observe.
+            Class::Sopp if [sopp::S_NOP, sopp::S_WAITCNT, sopp::S_TTRACEDATA].contains(&opcode) => {
                 Ok(())
             }
-            // Waits, no-ops and trace markers do nothing a single lane can observe.
-            (Class::Sopp, sopp::S_NOP | sopp::S_WAITCNT | sopp::S_TTRACEDATA) => Ok(()),
-            (Class::Sop1, sop1::S_MOV_B32) => {
-                let value = self.read(instruction, instruction.sources[0])?;
-                self.write(instruction, instruction.destination, value)
+            Class::Sopp if SOPP_BRANCHES.contains(&opcode) => self.branch(instruction),
+            Class::Sop1 | Class::Sop2 | Class::Sopk | Class::Sopc => self.scalar(instruction),
+            Class::Smrd => self.scalar_memory(instruction),
+            Class::Vop => self.vector(instruction),
+            Class::Vintrp => self.interpolate(instruction),
+            Class::Mubuf | Class::Mtbuf if typed_load_components(class, opcode).is_some() => {
+                self.typed_load(instruction)
             }
-            (Class::Vop, _) => self.vector(instruction),
-            (Class::Vintrp, _) => self.interpolate(instruction),
-            (Class::Mubuf, _) => self.buffer(instruction),
-            (Class::Mimg, _) => self.image(instruction),
-            (Class::Exp, _) => self.export(instruction),
+            Class::Mubuf => self.buffer(instruction),
+            Class::Mimg => self.image(instruction),
+            Class::Exp => self.export(instruction),
             _ => Err(self.untranslated(instruction)),
         }
     }
@@ -105,87 +148,5 @@ impl Translator<'_> {
         let id = self.program.add_value(ty, kind.clone())?;
         self.resources.insert(kind, id);
         Ok(id)
-    }
-
-    fn slot(&mut self, operand: Operand) -> Option<&mut Slot> {
-        match operand {
-            Operand::Sgpr(index) => self.registers.sgpr.get_mut(usize::from(index)),
-            Operand::Vgpr(index) => self.registers.vgpr.get_mut(usize::from(index)),
-            Operand::M0 => Some(&mut self.registers.m0),
-            Operand::VccHi => Some(&mut self.registers.vcc_hi),
-            _ => None,
-        }
-    }
-
-    pub(super) fn read(
-        &mut self,
-        instruction: &Instruction,
-        operand: Operand,
-    ) -> Result<ValueId, Error> {
-        if let Operand::Constant(value) = operand {
-            return self.constant(value);
-        }
-        let slot = match self.slot(operand) {
-            Some(slot) => slot.clone(),
-            None => {
-                let reason = format!("source {operand:?} is not translated");
-                return Err(self.error(instruction, FIELD_OPERAND, reason));
-            }
-        };
-        match slot {
-            Slot::Value(id) => Ok(id),
-            Slot::Entry(kind) => {
-                let id = self.word(kind)?;
-                self.write(instruction, operand, id)?;
-                Ok(id)
-            }
-            Slot::Undefined => {
-                let reason = format!("reads {operand:?}, which nothing has written");
-                Err(self.error(instruction, FIELD_REGISTER, reason))
-            }
-        }
-    }
-
-    pub(super) fn write(
-        &mut self,
-        instruction: &Instruction,
-        operand: Operand,
-        value: ValueId,
-    ) -> Result<(), Error> {
-        match self.slot(operand) {
-            Some(slot) => {
-                *slot = Slot::Value(value);
-                Ok(())
-            }
-            None => {
-                let reason = format!("destination {operand:?} is not translated");
-                Err(self.error(instruction, FIELD_OPERAND, reason))
-            }
-        }
-    }
-
-    /// The user-data position of a descriptor held in `count` SGPRs from `first`, when those
-    /// registers still hold exactly the draw call's user data.
-    pub(super) fn user_data(&self, first: Operand, count: usize) -> Option<u8> {
-        let Operand::Sgpr(base) = first else {
-            return None;
-        };
-        let end = u8::try_from(usize::from(base) + count).ok()?;
-        let untouched = (base..end)
-            .all(|index| self.current(Operand::Sgpr(index)) == Some(&ValueKind::UserData(index)));
-        untouched.then_some(base)
-    }
-
-    pub(super) fn current(&self, operand: Operand) -> Option<&ValueKind> {
-        let slot = match operand {
-            Operand::Vgpr(index) => self.registers.vgpr.get(usize::from(index))?,
-            Operand::Sgpr(index) => self.registers.sgpr.get(usize::from(index))?,
-            _ => return None,
-        };
-        match slot {
-            Slot::Value(id) => self.program.values.get(id.0 as usize).map(|v| &v.kind),
-            Slot::Entry(kind) => Some(kind),
-            Slot::Undefined => None,
-        }
     }
 }
