@@ -1,0 +1,167 @@
+use shader::gfx10::{Control, Instruction, Operand, Register, SdwaSelect};
+
+use super::float::{self, combine, half_toward_zero, normalized};
+use super::{EXEC, Machine};
+
+/// A source with its modifiers: the absolute value first, then the sign.
+fn modified(operand: &Operand, mut word: u32) -> u32 {
+    if operand.absolute {
+        word &= 0x7fff_ffff;
+    }
+    if operand.negate {
+        word ^= 0x8000_0000;
+    }
+    word
+}
+
+/// The result's scale and clamp, from either long form.
+fn result(instruction: &Instruction, word: u32) -> u32 {
+    let (output, clamp) = match instruction.control {
+        Control::Output { output, clamp } => (output, clamp),
+        Control::Sdwa(control) => {
+            let whole = |part: &SdwaSelect| *part == SdwaSelect::Dword;
+            assert!(control.sources.iter().flatten().all(whole));
+            (control.output, control.clamp)
+        }
+        _ => (0, false),
+    };
+    if output == 0 && !clamp {
+        return word;
+    }
+    let mut value = f32::from_bits(word) * [1.0, 2.0, 4.0, 0.5][usize::from(output)];
+    if clamp {
+        value = if value > 0.0 { value.min(1.0) } else { 0.0 };
+    }
+    value.to_bits()
+}
+
+fn compare(name: &str, a: u32, b: u32) -> bool {
+    let (x, y) = (f32::from_bits(a), f32::from_bits(b));
+    match name {
+        "lt_f32" => x < y,
+        "gt_f32" => x > y,
+        "ge_f32" => x >= y,
+        "eq_f32" => x == y,
+        // True when either is NaN.
+        "neq_f32" => x != y,
+        "eq_u32" => a == b,
+        "ne_u32" => a != b,
+        other => panic!("compare {other}"),
+    }
+}
+
+fn integer(name: &str, [a, b, c]: [u32; 3]) -> u32 {
+    let x = f32::from_bits(a);
+    let pair = |low: u32, high: u32| low & 0xffff | high << 16;
+    match name {
+        "v_mov_b32" => a,
+        "v_cvt_f32_i32" => (a as i32 as f32).to_bits(),
+        "v_cvt_u32_f32" => x as u32,
+        "v_cvt_i32_f32" => x as i32 as u32,
+        "v_cvt_flr_i32_f32" if x.is_nan() => 0x7fff_ffff + (a >> 31),
+        "v_cvt_flr_i32_f32" => f64::from(x).floor() as i32 as u32,
+        "v_and_b32" => a & b,
+        "v_lshlrev_b32" => b << (a & 31),
+        "v_ashrrev_i32" => (b as i32 >> (a & 31)) as u32,
+        "v_add_nc_u32" => a.wrapping_add(b),
+        "v_sub_nc_u32" => a.wrapping_sub(b),
+        "v_subrev_nc_u32" => b.wrapping_sub(a),
+        "v_mul_hi_i32" => ((i64::from(a as i32) * i64::from(b as i32)) >> 32) as u32,
+        "v_lshl_add_u32" => (a << (b & 31)).wrapping_add(c),
+        "v_sad_u32" => a.abs_diff(b).wrapping_add(c),
+        "v_cvt_pkrtz_f16_f32" => pair(half_toward_zero(x), half_toward_zero(f32::from_bits(b))),
+        "v_cvt_pknorm_i16_f32" => pair(normalized(x, true), normalized(f32::from_bits(b), true)),
+        "v_cvt_pknorm_u16_f32" => pair(normalized(x, false), normalized(f32::from_bits(b), false)),
+        "v_cvt_pk_u16_u32" => pair(a.min(0xffff), b.min(0xffff)),
+        "v_cvt_pk_i16_i32" => {
+            let held = |word: u32| (word as i32).clamp(-0x8000, 0x7fff) as u32;
+            pair(held(a), held(b))
+        }
+        other => panic!("{other}"),
+    }
+}
+
+impl Machine<'_> {
+    fn set_vector(&mut self, operand: &Operand, offset: usize, word: u32) {
+        let Register::Vgpr(number) = operand.register else {
+            panic!("{operand:?}");
+        };
+        if self.on() {
+            self.vector[usize::from(number) + offset] = word;
+        }
+    }
+
+    fn image(&mut self, instruction: &Instruction) {
+        let Control::Image(control) = instruction.control else {
+            panic!("{instruction:?}");
+        };
+        let (addresses, descriptors) = instruction.sources.split_at(usize::from(control.addresses));
+        let count = usize::from(control.dimension.coordinates());
+        let coordinates: Vec<u32> = if control.non_sequential {
+            addresses.iter().map(|address| self.word(address)).collect()
+        } else {
+            let Register::Vgpr(first) = addresses[0].register else {
+                panic!("{instruction:?}");
+            };
+            self.vector[usize::from(first)..][..count].to_vec()
+        };
+        assert_eq!(coordinates.len(), count);
+        let image = self.word(&descriptors[0]);
+        let sampler = descriptors.get(1).map(|sampler| self.word(sampler));
+        let texel = self.world.texel(image, sampler, &coordinates);
+        let destination = instruction.destination.expect("a destination");
+        let enabled = (0..4).filter(|channel| control.data_mask >> channel & 1 != 0);
+        for (offset, channel) in enabled.enumerate() {
+            self.set_vector(&destination, offset, texel[channel].to_bits());
+        }
+    }
+
+    pub fn vector_operation(&mut self, instruction: &Instruction) {
+        let name = instruction.mnemonic();
+        if name.starts_with("image_") {
+            return self.image(instruction);
+        }
+        let mut words = [0; 3];
+        for (word, source) in words.iter_mut().zip(&instruction.sources) {
+            if source.dwords == 1 {
+                *word = modified(source, self.word(source));
+            }
+        }
+        if let Some(outcome) = name.strip_prefix("v_cmpx_") {
+            let holds = self.on() && compare(outcome, words[0], words[1]);
+            return self.set_wide(EXEC, u64::from(holds));
+        }
+        let destination = instruction.destination.expect("a destination");
+        if let Some(outcome) = name.strip_prefix("v_cmp_") {
+            let holds = self.on() && compare(outcome, words[0], words[1]);
+            return self.set_wide(Self::number(destination.register), u64::from(holds));
+        }
+        let old = match destination.register {
+            Register::Vgpr(number) => self.vector[usize::from(number)],
+            other => panic!("{other:?}"),
+        };
+        if let Control::Interpolate { attribute, channel } = instruction.control {
+            let [origin, along, across] = self.world.plane(attribute, channel);
+            let weight = f32::from_bits(words[0]);
+            let value = match name {
+                "v_interp_p1_f32" => weight * along + origin,
+                "v_interp_p2_f32" => weight * across + f32::from_bits(old),
+                other => panic!("{other}"),
+            };
+            return self.set_vector(&destination, 0, value.to_bits());
+        }
+        if name == "v_cndmask_b32" {
+            let picks_second = self.long(&instruction.sources[2]) & 1 != 0;
+            let chosen = if picks_second { words[1] } else { words[0] };
+            return self.set_vector(&destination, 0, result(instruction, chosen));
+        }
+        if ["v_mac_f32", "v_fmac_f32"].contains(&name) {
+            words[2] = old;
+        }
+        let floats = words.map(f32::from_bits);
+        let value = float::unary(name, floats[0])
+            .or_else(|| combine(name, floats))
+            .map_or_else(|| integer(name, words), f32::to_bits);
+        self.set_vector(&destination, 0, result(instruction, value));
+    }
+}

@@ -201,6 +201,38 @@ instance index is an inference, not checked.
 | Wave size bits | reference-matched | rps5e (above) |
 | Footer, checksum registers' use, `agc ` part table, RIFF padding | console-binary-sourced | all 128 programs |
 
+## Slice R2: translate the graphics programs
+
+**Goal:** the pixel programs and the toolkit's vertex programs become SPIR-V whose values are
+right, and `vex_clear_vv` with `pix_clear_p` draws on GPU 1. Compute rules and the game vertex
+programs' fetch (R3) are excluded.
+
+**What would disprove the approach:** a prologue that does more than pass primitives through,
+or a gfx10 result that differs from an interpreter written from the ISA.
+
+### Plan
+
+1. **Prologue** (`formats/gfx10/prologue.rs`): both shapes, compared as whole decoded records.
+   The first record that differs is refused by name. The two `v_sad_u32` stay. The stage
+   registers must also say "pass through".
+2. **Lowering** (`formats/gfx10/lower/`): one table row per opcode whose gfx7 meaning was
+   checked. An operation gfx7 lacks, or defines differently, gets the class `Gfx10`, which only
+   `translate/gfx10/` reads, so a gfx7 rule cannot take it. Everything else is refused by name
+   and word offset. The translator's control flow and registers are shared.
+3. **Entry state** (`model/agc_entry.rs`, `translate/gfx10/entry.rs`): the user-data count, the
+   pixel inputs and the colour formats come from the program's own register tables.
+4. **Tests.** Default: one per rule, with `llvm-mc`'s words. Opt-in: coverage (title files), a
+   gfx10 interpreter against the translated module on GPU 1, and the draw. The draw test uses
+   gpu's own device layer through `#[path]`, so `crates/gpu/src` is unchanged and the test has
+   no `unsafe` (docs/00 section 2).
+
+### Expected files
+
+`crates/shader/src`: the above, plus small changes in `translate/{mod,access,masks,compare,
+descriptors,export,images,registers,coverage}.rs`, `backend/spirv/{interface,effects}.rs` and
+`model/{binary,instruction,mod}.rs` (gfx7 behaviour unchanged). `crates/shader/tests`:
+`gfx10_*.rs`. `crates/gpu/tests`: `gfx10_draw.rs`, `gfx10_arithmetic.rs` and their support.
+
 ### Side finding (gfx7, not changed)
 
 X7.md's two unknown encodings in a Gravity Rush 2 program, operand 249 and class prefix

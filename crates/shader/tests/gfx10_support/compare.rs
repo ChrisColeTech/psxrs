@@ -1,0 +1,130 @@
+//! Compares what a program's translation exports with what the interpreter exports.
+
+use std::collections::BTreeSet;
+
+use shader::gfx10::{self, WaveSize};
+use shader::{
+    ColorFormat, CompiledShader, ExportTarget, ShaderBinary, ShaderStage, compile,
+    disassemble_gfx10,
+};
+
+use super::evaluator;
+use super::interpreter::{Export, Machine, half_to_float, normalized};
+use super::world::{World, same};
+
+pub struct Program {
+    pub binary: ShaderBinary,
+    pub compiled: CompiledShader,
+    /// Every instruction, with the prologue and any padding.
+    pub decoded: Vec<gfx10::Instruction>,
+}
+
+/// Both sides' exports in one world, when they agree.
+pub struct Agreement {
+    pub discarded: bool,
+    pub exports: Vec<(ExportTarget, [Option<u32>; 4])>,
+    /// The offsets of the instructions met while the lane was on.
+    pub met: BTreeSet<usize>,
+}
+
+fn target(target: gfx10::ExportTarget) -> Option<ExportTarget> {
+    Some(match target {
+        gfx10::ExportTarget::Color(index) => ExportTarget::RenderTarget(index),
+        gfx10::ExportTarget::Position(index) => ExportTarget::Position(index),
+        gfx10::ExportTarget::Parameter(index) => ExportTarget::Parameter(index),
+        // The prologue's, which the translation leaves to Vulkan.
+        gfx10::ExportTarget::Primitive => return None,
+    })
+}
+
+impl Program {
+    pub fn new(binary: ShaderBinary) -> Self {
+        let compiled = compile(&binary).unwrap_or_else(|error| panic!("{error}"));
+        let decoded = disassemble_gfx10(WaveSize::Wave64, &binary.code).expect("decodes");
+        Self {
+            binary,
+            compiled,
+            decoded,
+        }
+    }
+
+    /// Whether the translation's channel is the 16 bits or the word the hardware exports.
+    fn channel(&self, export: &Export, channel: usize, found: u32) -> bool {
+        if !export.compressed {
+            return same(found, export.registers[channel]);
+        }
+        let gfx10::ExportTarget::Color(index) = export.target else {
+            panic!("a compressed {:?}", export.target);
+        };
+        let register = export.registers[channel / 2];
+        let half = register >> (16 * (channel % 2)) & 0xffff;
+        let float = f32::from_bits(found);
+        match ColorFormat::of(self.binary.registers.color_formats, index) {
+            Some(ColorFormat::Float16) => same(found, half_to_float(half).to_bits()),
+            Some(ColorFormat::Unorm16) => normalized(float, false) == half,
+            Some(ColorFormat::Snorm16) => {
+                normalized(float, true) == half || (half == 0x8000 && float == -1.0)
+            }
+            Some(ColorFormat::Uint16) => found == half,
+            Some(ColorFormat::Sint16) => found == i32::from(half as u16 as i16) as u32,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    pub fn compare(&self, world: &World) -> Result<Agreement, String> {
+        let mut machine = match self.binary.stage {
+            ShaderStage::Pixel => Machine::pixel(world, self.binary.registers.ps_input_enable),
+            ShaderStage::Vertex => Machine::vertex(world),
+            ShaderStage::Compute => panic!("a compute program exports nothing"),
+        };
+        machine.run(&self.decoded);
+        let found = evaluator::run(&self.compiled.ir, world);
+        if machine.discarded != found.discarded {
+            let (theirs, ours) = (machine.discarded, found.discarded);
+            return Err(format!(
+                "discarded: {theirs} interpreted, {ours} translated"
+            ));
+        }
+        let agreement = Agreement {
+            discarded: found.discarded,
+            exports: found.exports,
+            met: std::mem::take(&mut machine.met),
+        };
+        if agreement.discarded {
+            return Ok(agreement);
+        }
+        let expected = machine.exports.iter();
+        let expected: Vec<(ExportTarget, &Export)> = expected
+            .filter(|export| export.enable != 0)
+            .filter_map(|export| Some((target(export.target)?, export)))
+            .collect();
+        if expected.len() != agreement.exports.len() {
+            let (theirs, ours) = (expected.len(), agreement.exports.len());
+            return Err(format!("{theirs} exports interpreted, {ours} translated"));
+        }
+        for ((wanted, export), (found, values)) in expected.iter().zip(&agreement.exports) {
+            if wanted != found {
+                return Err(format!("{wanted:?} interpreted, {found:?} translated"));
+            }
+            for (channel, value) in values.iter().enumerate() {
+                let enabled = if export.compressed {
+                    export.enable >> (channel / 2 * 2) & 0b11 != 0
+                } else {
+                    export.enable >> channel & 1 != 0
+                };
+                let agrees = match value {
+                    Some(value) => enabled && self.channel(export, channel, *value),
+                    None => !enabled,
+                };
+                if !agrees {
+                    let registers = export.registers;
+                    return Err(format!(
+                        "{wanted:?} channel {channel}: registers {registers:08x?} interpreted, \
+                         {value:08x?} translated"
+                    ));
+                }
+            }
+        }
+        Ok(agreement)
+    }
+}
