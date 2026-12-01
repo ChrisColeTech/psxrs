@@ -7,4 +7,6 @@ pub use model::{
     CopyReport, CopyRequest, DisplayFormat, Draw, Error, ExecutionReport, Indices, Registers,
     SurfaceShape,
 };
-pub use services::{Executor, Host, HostOptions, Renderer, execute_compute, execute_copy};
+pub use services::{
+    Executor, Host, HostOptions, Renderer, execute_compute, execute_copy, programs,
+};
