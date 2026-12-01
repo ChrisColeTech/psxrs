@@ -2,16 +2,37 @@ use std::path::PathBuf;
 use std::sync::mpsc::SyncSender;
 
 use input::Button;
+use input::formats::scripted::Axis;
+
+/// What a press holds down, or a release lets go of: buttons, and axes with their values (a
+/// release uses only which axes they are).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Pressed {
+    pub buttons: Vec<Button>,
+    pub axes: Vec<(Axis, u8)>,
+}
+
+impl Pressed {
+    /// The names, and with `values` what each axis is set to.
+    pub fn text(&self, values: bool) -> String {
+        let buttons = self.buttons.iter().map(|button| button.name().to_owned());
+        let axes = self.axes.iter().map(|(axis, value)| match values {
+            true => format!("{} {value}", axis.name()),
+            false => axis.name().to_owned(),
+        });
+        buttons.chain(axes).collect::<Vec<_>>().join("+")
+    }
+}
 
 #[derive(Debug)]
 pub enum Command {
     Status,
     Focus,
     Press {
-        buttons: Vec<Button>,
+        pressed: Pressed,
         duration: Option<std::time::Duration>,
     },
-    Release(Vec<Button>),
+    Release(Pressed),
     Touch {
         x: u32,
         y: u32,

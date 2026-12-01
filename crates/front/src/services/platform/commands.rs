@@ -8,7 +8,7 @@ use crate::constants::control;
 use crate::model::control::Command;
 
 use super::screenshot::capture;
-use super::{message_loop::State, test_window, title};
+use super::{message_loop::State, presses, test_window, title};
 
 pub fn tick(hwnd: HWND, state: &mut State<'_>) {
     while let Ok(event) = state.session.input.try_recv() {
@@ -29,15 +29,8 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
                 device,
                 button: input,
                 pressed,
-            } => button(state, &device, input, pressed),
-            input::Event::Axes { device, axes } => {
-                state.host.axes_changed(&device, axes);
-                state
-                    .session
-                    .status
-                    .input_events
-                    .fetch_add(1, Ordering::AcqRel);
-            }
+            } => presses::button(state, &device, input, pressed),
+            input::Event::Axes { device, axes } => presses::real_axes(state, &device, axes),
         }
     }
     if let Some(output) = state.host.pad_output() {
@@ -59,16 +52,33 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
             state.session.logger.line(&format!("run: {text}"));
         }
         state.run_state = now;
-        // SAFETY: hwnd is live; null rect repaints its whole client area with the new state.
-        unsafe { InvalidateRect(hwnd, std::ptr::null(), 1) };
+        repaint(hwnd);
     }
+    let shows = state.host.window_shows();
+    if shows != state.shows {
+        let line = format!("window shows: {}", shows.text());
+        state.session.logger.line(&line);
+        let repaints = shows.takes_panel() && !state.shows.takes_panel();
+        state.shows = shows;
+        if repaints {
+            repaint(hwnd);
+        }
+    }
+}
+
+/// The whole window is painted again (and the host is given the picture when it takes it).
+pub fn repaint(hwnd: HWND) {
+    // SAFETY: hwnd is the live shell window; a null rect is its whole client area.
+    unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
 }
 
 fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
     match command {
         Command::Status => {
             let test = test_window::status(hwnd, state);
-            state.session.status.text(&state.session.monitor.devices()) + &test
+            let shows = state.host.window_shows().text();
+            let text = state.session.status.text(&state.session.monitor.devices());
+            format!("{text}window_shows {shows}\n{test}")
         }
         Command::Focus if state.session.test.is_some() => {
             crate::constants::test_run::FOCUS_REFUSED.to_string()
@@ -78,32 +88,8 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
             let focused = unsafe { SetForegroundWindow(hwnd) } != 0;
             format!("focused {}\n", u8::from(focused))
         }
-        Command::Press { buttons, .. } => {
-            for input in &buttons {
-                button(state, "control", *input, true);
-            }
-            format!(
-                "pressed {}\n",
-                buttons
-                    .iter()
-                    .map(|button| button.name())
-                    .collect::<Vec<_>>()
-                    .join("+")
-            )
-        }
-        Command::Release(buttons) => {
-            for input in &buttons {
-                button(state, "control", *input, false);
-            }
-            format!(
-                "released {}\n",
-                buttons
-                    .iter()
-                    .map(|button| button.name())
-                    .collect::<Vec<_>>()
-                    .join("+")
-            )
-        }
+        Command::Press { pressed, .. } => presses::control(state, &pressed, true),
+        Command::Release(released) => presses::control(state, &released, false),
         Command::Touch { x, y, pressed, .. } => {
             state.host.touch_changed(x, y, pressed);
             state
@@ -138,19 +124,6 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
     }
 }
 
-fn button(state: &mut State<'_>, device: &str, button: input::Button, pressed: bool) {
-    state.host.button_changed(device, button, pressed);
-    state
-        .session
-        .status
-        .input_events
-        .fetch_add(1, Ordering::AcqRel);
-    state.session.logger.line(&format!(
-        "input: {device} {button} {}",
-        if pressed { "pressed" } else { "released" }
-    ));
-}
-
 pub fn toggle_help(hwnd: HWND, state: &mut State<'_>) {
     state.help = !state.help;
     state.session.logger.line(if state.help {
@@ -158,8 +131,7 @@ pub fn toggle_help(hwnd: HWND, state: &mut State<'_>) {
     } else {
         "F1: controls help closed"
     });
-    // SAFETY: hwnd is live; null rect invalidates its full client area without erasing first.
-    unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
+    repaint(hwnd);
 }
 
 pub fn hotkey_capture(hwnd: HWND, state: &mut State<'_>) {

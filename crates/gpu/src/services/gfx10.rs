@@ -24,6 +24,7 @@ mod effects;
 mod report;
 mod state;
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use os::{AgcDisplay, AgcQueue, CommandBuffer, GuestAccess, RegistryError};
@@ -45,6 +46,10 @@ pub struct Gfx10Queue {
     /// Where draws run. Without one, a draw is refused.
     source: Option<Arc<dyn HostSource>>,
     counts: Counts,
+    /// How many points there have been where the CPU can act on what the GPU did, or the GPU
+    /// on what the CPU did: the start of each buffer, and each command that does something
+    /// outside the GPU (`step`).
+    points: AtomicU64,
 }
 
 impl Default for Gfx10Queue {
@@ -63,6 +68,7 @@ struct Outside<'a> {
     guest: &'a dyn GuestAccess,
     source: Option<&'a dyn HostSource>,
     counts: &'a Counts,
+    points: &'a AtomicU64,
 }
 
 impl Gfx10Queue {
@@ -72,6 +78,7 @@ impl Gfx10Queue {
             state: Mutex::new(None),
             source: None,
             counts: Counts::default(),
+            points: AtomicU64::new(0),
         }
     }
 
@@ -115,7 +122,12 @@ fn step(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Resul
     }
     match *command {
         Command::Draw { source, count, .. } => device::draw(outside, state, source, count)?,
-        _ => effects::run(command, outside)?,
+        Command::Nothing | Command::Ordering => {}
+        // Any other is such a point, also one that is added later.
+        _ => {
+            outside.points.fetch_add(1, Ordering::Relaxed);
+            effects::run(command, outside)?;
+        }
     }
     outside.counts.done(command);
     Ok(())
@@ -130,6 +142,7 @@ impl AgcQueue for Gfx10Queue {
     ) -> Result<(), RegistryError> {
         let mut held = self.lock()?;
         self.counts.submitted();
+        self.points.fetch_add(1, Ordering::Relaxed);
         let refuse = |error: Error| {
             let name = format!("the gfx10 buffer at {:#x}", buffer.address);
             RegistryError::new(HOST, "gfx10 submit", format!("{name}: {error}"))
@@ -150,6 +163,7 @@ impl AgcQueue for Gfx10Queue {
             guest,
             source,
             counts: &self.counts,
+            points: &self.points,
         };
         let ended = run(&words, state, outside).map_err(refuse);
         self.counts.ended(ended.is_ok());

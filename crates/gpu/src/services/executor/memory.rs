@@ -1,8 +1,8 @@
 //! The packets whose effect is on guest memory or on the CPU: data writes, the end-of-pipe and
-//! end-of-shader fences, flush events, waits, and reading an indirect buffer.
+//! end-of-shader fences, flush events and waits.
 //! reference-matched: shadPS4Plus `video_core/amdgpu/pm4_cmds.h:324-337` (data and interrupt
 //! selects), `:357-435` (event types and indexes), `:437-510` (end of pipe), `:642-714` (wait),
-//! `:716-747` (write data), `:749-797` (end of shader), `:871-889` (indirect buffer);
+//! `:716-747` (write data), `:749-797` (end of shader);
 //! `liverpool.cpp:598-615, 617-642, 676-687, 726-741`.
 
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -10,7 +10,6 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use os::GuestAccess;
 
 use crate::constants::opcodes::{GPU_CORE_CLOCK_HZ, WAIT_LIMIT};
-use crate::formats::pm4;
 use crate::model::Registers;
 
 pub(super) fn words<const N: usize>(body: &[u32]) -> Result<[u32; N], String> {
@@ -134,14 +133,4 @@ pub(super) fn wait(
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-}
-
-/// `IT_INDIRECT_BUFFER`: the words of the buffer the packet points at.
-pub(super) fn indirect(body: &[u32], memory: &dyn GuestAccess) -> Result<Vec<u32>, String> {
-    let [low, high, size] = words(body)?;
-    let address = u64::from(low) | u64::from(high & 0xffff) << 32;
-    let mut bytes = vec![0u8; (size & 0xf_ffff) as usize * 4];
-    let read = memory.read(address, &mut bytes);
-    read.map_err(|error| error.to_string())?;
-    pm4::words(&bytes).map_err(|error| error.to_string())
 }

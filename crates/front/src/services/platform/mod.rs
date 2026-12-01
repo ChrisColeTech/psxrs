@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod canvas;
+#[cfg(windows)]
 pub mod capture;
 #[cfg(windows)]
 mod commands;
@@ -17,9 +19,13 @@ mod paint;
 #[cfg(windows)]
 pub mod pipe;
 #[cfg(windows)]
+mod presses;
+#[cfg(windows)]
 pub mod process;
 #[cfg(windows)]
 mod screenshot;
+#[cfg(windows)]
+mod sizing;
 #[cfg(windows)]
 mod test_window;
 #[cfg(windows)]

@@ -2,7 +2,10 @@
 //! draws, how, and what each stage binds, so a frame that comes out one colour can be traced
 //! to the draws that made it: whether the title drew that colour or a draw was lost.
 
+use std::sync::OnceLock;
+
 use super::request::{Bound, DrawRequest, StageRequest, VertexStream};
+use crate::constants::DRAW_LOG_ENV;
 
 /// How many leading dwords of a buffer are shown: a small one, with its matrices, is whole.
 const SHOWN_WORDS: usize = 64;
@@ -87,8 +90,19 @@ fn stage(name: &str, stage: &StageRequest) -> String {
     format!("{name} [{}]", bound.join("; "))
 }
 
+/// Prints the draw when the switch was on at the first draw. `None` draws nothing. The
+/// variable is asked for once, not at every draw.
+pub(super) fn log(request: Option<&DrawRequest>) {
+    static WANTED: OnceLock<bool> = OnceLock::new();
+    if *WANTED.get_or_init(|| std::env::var_os(DRAW_LOG_ENV).is_some()) {
+        let line = request.map(line);
+        let line = line.unwrap_or_else(|| "nothing: its scissor is empty".to_owned());
+        eprintln!("draw log: {line}");
+    }
+}
+
 /// One line for one draw.
-pub(super) fn line(request: &DrawRequest) -> String {
+fn line(request: &DrawRequest) -> String {
     let color = request
         .color
         .map_or("no colour target".to_owned(), |target| {

@@ -2,33 +2,38 @@ use std::path::Path;
 
 use super::details;
 
-/// A normal run's text.
 fn stop_text(success: bool, output: &str) -> String {
-    super::stop_text(success, output, &details(None))
+    super::stop_text(
+        success,
+        output,
+        &details(Path::new("D:\\game\\lift-run.log")),
+    )
 }
 
 #[test]
-fn a_test_run_names_its_own_log() {
-    let log = Path::new("D:\\runs\\1").join("lift-run.log");
-    let text = super::stop_text(true, "", &details(Some(&log)));
-    let wanted = format!("The run's output is in {}.", log.display());
-    assert!(text.ends_with(&wanted), "{text}");
-    let text = super::stop_text(false, "psxrs-build: a reason\n", &details(Some(&log)));
-    assert!(
-        text.ends_with(&wanted) && !text.contains("beside"),
-        "{text}"
-    );
+fn every_stop_names_its_log_by_its_path() {
+    let wanted = "The run's output is in D:\\game\\lift-run.log.";
+    for text in [
+        stop_text(true, ""),
+        stop_text(false, "psxrs-build: a reason\n"),
+        stop_text(false, ""),
+    ] {
+        assert!(text.ends_with(wanted), "{text}");
+    }
 }
 
 #[test]
-fn an_unimplemented_function_is_named_with_or_without_its_detail() {
+fn an_unimplemented_function_is_named_with_all_of_its_reason() {
     // lift-run's line as a real run printed it (Burst Re:Newal through the launcher, X10)
     let output = "lift import: ...\npsxrs-build: lift guest stopped at Unimplemented \
                   libSceNgs2:pgFAiLR5qT4:sceNgs2SystemQueryBufferSize: no sourced \
                   implementation\n";
     let text = stop_text(false, output);
     assert!(
-        text.starts_with("Stopped at sceNgs2SystemQueryBufferSize: "),
+        text.starts_with(
+            "Stopped at sceNgs2SystemQueryBufferSize: psxrs does not implement it yet. \
+             (libSceNgs2:pgFAiLR5qT4:sceNgs2SystemQueryBufferSize: no sourced implementation)"
+        ),
         "{text}"
     );
     let bare = "psxrs-build: lift guest stopped at Unimplemented \
@@ -38,7 +43,6 @@ fn an_unimplemented_function_is_named_with_or_without_its_detail() {
         text.starts_with("Stopped at sceNgs2SystemQueryBufferSize: "),
         "{text}"
     );
-    assert!(text.ends_with("lift-run.log beside the game."), "{text}");
 }
 
 #[test]
@@ -47,7 +51,10 @@ fn a_stop_in_the_gpu_carries_its_reason() {
                   s_swappc_b64 has no translation\n";
     let text = stop_text(false, output);
     assert!(
-        text.starts_with("Stopped: lift guest stopped at gpu shader: program 0x1234abcd"),
+        text.starts_with(
+            "Stopped: lift guest stopped at gpu shader: program 0x1234abcd: s_swappc_b64 has no \
+             translation"
+        ),
         "{text}"
     );
 }

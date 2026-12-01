@@ -17,11 +17,13 @@
 //! which is the same when the draw covers it.
 //!
 //! **HTILE:** the DB reads it only to learn the old depth and stencil. A draw that clears both
-//! reads neither, so it makes no difference to what that draw leaves. Any later use of a
-//! surface with HTILE that could read either one is refused.
+//! reads neither, so it makes no difference to what that draw leaves. A test could read it.
+//! `htile` says when the host's image may answer one, and refuses it otherwise. A test on a
+//! surface that keeps stencil in its HTILE is always refused.
 
 use ash::vk;
 
+use super::htile::Use;
 use super::reader::Reader;
 use super::refuse;
 use crate::constants::gfx10_draw::*;
@@ -50,6 +52,7 @@ pub(super) struct Depth {
     pub stencil: Option<(vk::StencilOpState, vk::StencilOpState)>,
     /// The depth every pixel gets, in a draw that clears.
     pub clear: Option<f32>,
+    pub htile: Option<Use>,
 }
 
 pub(super) const OFF: DepthTest = DepthTest {
@@ -81,12 +84,18 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
         ));
     }
     let target = surface(reader)?;
-    if target.layout.htile != 0 && !clears {
-        return refuse(format!(
-            "a depth test on a surface with HTILE at {:#x}",
-            target.layout.htile
-        ));
-    }
+    let stencil_info = reader.get(STENCIL_INFO)?;
+    let htile = match (target.layout.htile, stencil_info & HTILE != 0, clears) {
+        (0, ..) | (_, false, true) => None,
+        (_, true, true) => Some(Use::Clears(target)),
+        (_, true, false) => Some(Use::Tests(target)),
+        (at, false, false) => {
+            return refuse(format!(
+                "a depth test on a surface that keeps stencil in its HTILE at {at:#x}: context \
+                 register {STENCIL_INFO:#x} is {stencil_info:#x}"
+            ));
+        }
+    };
     let mut depth = Depth {
         spec: DepthSpec {
             target: TargetSpec {
@@ -107,6 +116,7 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
         },
         stencil: None,
         clear: None,
+        htile,
     };
     if clears {
         let value = reader.float(DEPTH_CLEAR)?;

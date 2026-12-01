@@ -5,6 +5,7 @@
 
 use ash::vk;
 
+use super::super::htile::{Use, covers};
 use super::scene::words::*;
 use super::scene::{
     KILLING_AT, SIZE, SOLID_AT, TARGET, and, build, build_on, colored, rectangle, refused,
@@ -103,7 +104,31 @@ fn a_depth_clear_replaces_both_planes_and_runs_no_pixel_program() {
     // And one that the register says runs anyway.
     let runs = and(clear.clone(), context(0x203, &[0x400]));
     refused(&runs, &["0x203", "0x400"]);
-    // With HTILE, a test could read it.
+    // Only one rectangle that passed every texel of the surface has cleared all of it.
+    let target = made.targets[0];
+    let all = u64::from(SIZE.0 * SIZE.1);
+    assert_eq!(made.htile, Some(Use::Clears(target)));
+    assert!(covers(&request, &target, Some(all)));
+    for passed in [None, Some(0), Some(all - 1), Some(all + 1)] {
+        assert!(!covers(&request, &target, passed), "{passed:?}");
+    }
+    // Two rectangles, or triangles, could pass that many and leave a hole.
+    let mut other = request;
+    other.instances = 2;
+    assert!(!covers(&other, &target, Some(all)));
+    (other.instances, other.count) = (1, 6);
+    assert!(!covers(&other, &target, Some(all)));
+    (other.count, other.geometry) = (3, None);
+    assert!(!covers(&other, &target, Some(all)));
+    // A test. Whether it may be drawn is checked when it is (`htile`), so building it only
+    // finds that nothing was drawn there. With stencil in HTILE, it is refused here.
     let tests = [context(0, &[0]), context(0x200, &[0x76])].concat();
-    refused(&and(clear, tests), &["HTILE", "0x40000000"]);
+    let tests = and(clear.clone(), tests);
+    refused(&tests, &["nothing was drawn there", "0x182010000"]);
+    let inside = context(0x11, &[0x181]);
+    let named = "keeps stencil in its HTILE at 0x40000000";
+    refused(&and(tests, inside.clone()), &[named, "0x11 is 0x181"]);
+    // Its clear is drawn, and never counts as a full one.
+    let made = build(&and(clear, inside)).expect("a clear");
+    assert_eq!(made.expect("pixels").htile, None);
 }

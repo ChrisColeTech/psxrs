@@ -106,6 +106,234 @@ service). The host's check is unchanged.
 The native guest fault was not run: the native tests check the pages and the host's access,
 not a guest write that stops a run.
 
+## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
+
+Base `610bbab`, branch `wave-a6`, with main merged up to `ed785e4` (`75131f1`). **The title ran
+twice, headless, with neither change** (runs 24 and 25, below). It stops where run 23 did: the
+draw that tests depth on a surface with HTILE at `0x888938000`. It has no new picture. No title
+run uses the HTILE check yet.
+
+**Device tests** (GPU 1). The textures (`54e8936`, on main as `3ab2407`): 12 of 12 pass on that
+exact commit, without and with the validation layer. The only message ID is `04441`, as in
+A5. **The HTILE check (`842f1ca`) and the rule after it: not run.** They don't go to main until
+they pass.
+
+**The package is now W-REBUILD's `D:\Projects\psxrs-x78\target\rebuild\tetris-relinked`** (the
+lead's decision), read-only: never changed, relinked or rebuilt, and hashed before and after
+each run. Its image's sha256 is `7fb6f32f...0983d`, the same as in its manifest. It speaks
+protocol 1, as the host does, and its `CODE` is 2. `tetris-lift-2` lacks several fixes that it
+has (REBUILD.md), and isn't run for a comparison unless the lead says so. **Every dump address
+comes from a run's own draw report.**
+
+### Runs 24 and 25 (headless, `tetris-relinked`, tool `a6-17343C4B`, GPU 1)
+
+Run 24 saved nothing. Run 25 saved submits 30 to 33 with run 24's addresses, and its own stop
+report has the same ones. Both ended by themselves (47 s and 20 s) with no process left, no
+fault, refusal or `lift transfer stopped` line, and the package unchanged.
+
+| | Run 24 | Run 25 | Run 23 (`tetris-lift-2`) |
+|---|---|---|---|
+| `manuals` opened | 7.1 s | 1.7 s | 2.4 s |
+| `_read`, first 10 s (main thread) | 2,025 calls, 7,216 ms | 3,899 calls, 330 ms | 3,332 calls, 346 ms |
+| Imports, first 10 s | 35,048 | 51,763 | 51,160 |
+| Submits / finished / draws / flips / labels | 34 / 33 / 509 / 33 / 33 | the same | 41 / 40 / 614 / 40 / 40 |
+
+**Run 24's slower loading fits the file cache:** the same files took 0.08 ms a call in run 25.
+Both stop in submit 33 (counted from 0). The first frame's draws weren't logged one by one, so
+their addresses weren't compared. The 8 saved flips of run 25 have one hash, and none was
+looked at.
+
+### What the dump shows
+
+**The planes are one flat frame, and no picture.** All three are 0 in submits 30 to 32. In
+submit 33, the one that stops, plane 0 is 16 in 1280 x 720 pixels and the other two are 128 in
+640 x 360. The rest of each row is 0. So the title wrote them after submit 32 was saved and
+before submit 33 was. 16, 128 and 128 is black in limited-range YUV. That and the size fit
+`digital_eclipse.webm`, but **don't prove that it is a movie.** Only one submit has data, so
+nothing about motion is shown. In colour (both orders of planes 1 and 2, BT.601 and BT.709,
+limited and full range), the area is (0, 0, 0) or (16, 16, 16). A flat frame can't show which
+is right. The pictures are in `target\tetris-run\run25-look`.
+
+**The row pitches are 1,536, 768 and 768 bytes.** The data's edges give them (their multiples
+fit too). The title's own allocator agrees. Its mark (fifteen `af` bytes, then `f0`) is at the
+end of each plane, `0x10e000`, `0x43800` and `0x43800` bytes after its start: the padded pitch
+times 720, 360 and 360.
+
+**The HTILE's size fits the title's allocation.** The same mark is at `0x8889d8000`, where the
+computed range ends. Just before the range starts is the number `0xa0026`. If its low bits are
+flags, that is a block of `0xa0000` + `0x20` bytes. That doesn't prove the hardware's layout or
+alignment. All of the range is 0 in all four submits. With 64 KiB on each side, none of
+it changed.
+
+**What the packets show.** The four saved submits have no dispatch, DMA, copy, fill or
+`WRITE_DATA` packet. The rest was checked in submit 33 only. There, only the tables of draw 2
+(word `0xa2`: render control 3, clear depth 1.0) and of the test (word `0x573`) name this
+HTILE. Between those two there are only state changes and draws. The only wait is at word 2, before any draw. The flush, the
+cache acquires, the flip and the release come after the test. **Not known:** anything before
+submit 30, or between the dumps; what made the HTILE 0; and whether CPU code ever clears it. One
+search of the generated code looked for the size rule's rounding (`0x3ff`, `0x1ff`) where the
+frame loop's functions are (`chunk_00010.c`). It found six lines, all other uses. So where the
+size comes from isn't known, **and the search doesn't show that no CPU code clears the HTILE.** Of the AGC functions that the game's code is known to
+reach (a lower bound), none is a dispatch or DMA.
+
+### Known so far
+
+- **The pixel program** `b34eec4f` was looked up again, with `E:` checked before and after. Of
+  45 files (`.shader`, `.ags` and `eboot.bin`), only `video.shader` has it (footer at `0x9024`,
+  `0xbc` bytes of code). That doesn't show that the draw plays a movie.
+- **What keeps a frame's memory from being reused too early** (generated code, not seen in a
+  run): frame start (`0x1400b1eb0`, `chunk_00009.c:6657`) picks a 32-byte slot by the frame
+  index (`+0xd4b50`) and loops until that slot's label is 2, then stores 0. **That covers
+  memory used once per frame slot. It doesn't show that the planes are used that way.** Their
+  addresses were the same in runs 22 and 23, so they may be one set that another thread fills.
+  Here a draw has finished when its submit returns, so a plane is only read during that call. A
+  console's GPU may read it later. **What keeps a plane from changing while it is read is not
+  known.** The code that writes the planes wasn't traced.
+- **Saved but not looked at:** run 25's constants, V# table, attribute words and indices. The
+  vertices weren't saved.
+
+### Built
+
+- **The dump** (`51e5d21`): a range that can't be read gets a `.unreadable` file with the error,
+  and the run goes on. A range may be up to `0x200000` bytes, so it can hold a whole plane. For
+  the HTILE, also save at least 64 KiB on each side of its `0xa0000` bytes.
+- **Linear textures from memory:** 2D, one level, one layer, formats 1 (R8 unorm) and 56. R8
+  takes only the selects R, 0 and 1. A row is padded to 256 bytes, and word 4 must be 0. Both
+  references say so (rps5e `tiling_layout.rs:143-168`, AnyPS5 `TextureTiling.cpp:26-28,
+  166-200`), and the title's data fits it (above). The PS4's texture code reads them as its
+  general linear mode, which has the same rows, and its cache compares all the bytes on each
+  use. Its address-only match with targets isn't used. A write during a read isn't detected.
+- **Overlaps:** a texture uses a target's image only if it is exactly that colour target. Any
+  other overlap with a target, its stencil or its HTILE stops by name, also when the target is
+  new in the same draw. HTILE's range is 32 KiB for each 1024 x 512 texels. It's now among the
+  ranges that the queue and draws may not use.
+
+### Depth tests on a surface with HTILE: a read-only check
+
+Status: **its device tests haven't run, and no title has run with it.** Run 25's dump doesn't
+contradict it, and the lead accepted that. Since then, the lead has asked for the same-submit
+rule below, which is its own commit. No title runs with the check before that commit and
+before its device tests pass.
+
+**psxrs never writes guest HTILE** (the lead's decision). An earlier draft stored the expanded
+word (`0xfffc000f`) after a full clear, and was removed before any run. Both references have
+the same size rule, but no alignment rule was found in either for a surface without samples.
+Even a range that fits the size wouldn't show that a write is safe.
+
+The host's depth image answers a test only while all of this holds (`gfx10/htile.rs`):
+
+- One of our draws cleared the whole surface: one rectangle, and an exact count of the samples
+  that it passed equals the surface's texels. A clear of one plane alone is refused.
+- **The clear is in the same submit, with no point between it and the test where the CPU could
+  act on what the GPU did.** The queue counts those points (`Gfx10Queue::points`): the start of
+  each submit, and each command that does something outside the GPU (a write, release, wait,
+  safe wait or flip, even one that writes nothing or is already met). Any new command is one,
+  unless it is added to the two that aren't: fillers, and the flushes and acquires that are
+  already done when they are reached. HTILE's zeros are what a CPU clear would write, so
+  comparing the bytes alone couldn't see one. In submit 33, nothing between the clear and the
+  test is such a point. If a later submit stops because of this rule, it stays, and the lead
+  decides.
+- Every depth since then is from our own draws, with the same layout.
+- No packet wrote the depth, stencil or HTILE memory. Every write or release there is refused,
+  even of the same bytes. DMA, fills and compute aren't built, so they stop by name.
+- HTILE holds what it did at that clear. It is read before and after the clear, and the two
+  must be the same. **Every test compares all of it:** another guest thread could write at any
+  time, so it can't be shown that fewer checks are enough.
+
+What HTILE says is never taken as a clear. A test is refused if stencil is kept in HTILE. The
+size, 32 KiB for each 1024 x 512 texels, is `reference-matched` (rps5e `backend.rs:608`, AnyPS5
+`DepthSurface.cpp:5019`). A wrong size would weaken the check, and can't damage memory.
+`PSXRS_GFX10_COUNTS` has `htile_tests`, the number of these tests. **If a picture is wrong and
+it isn't 0, look here first.**
+
+**Open gaps. The comparison finds changes, and never shows that there were none:**
+
+1. **A CPU write of the bytes that HTILE already holds isn't seen,** if it comes between the
+   clear and the test and waits for nothing from the GPU. If a title clears a surface that
+   way, an old depth image is used where the console might have a cleared one. The GPU and the
+   CPU would be racing there, so what a console would do isn't known. **This title's HTILE is
+   all 0, which is what such a clear would write.** Whether its code does that wasn't
+   traced. **The lead accepts this** only while every change that is seen stops the run, and
+   only with the same-submit rule. rps5e has the
+   same gap: where it decides whether HTILE clears a surface (`backend.rs:1525`,
+   `htile_slice_cleared`), it uses only fills and compute stores that it recorded
+   (`backend.rs:2258, 2482, 2825`). No check of CPU writes to HTILE was found there. That is
+   from reading and searching, not from every path.
+2. **CPU writes to the depth and stencil planes aren't checked,** because of the cost. Reading
+   and comparing made-up data of a 4K surface's size (CPU only, Below Normal, with the machine
+   at 63% load): **9.0 ms (median; 11.5 ms at the 90th percentile) for the two planes
+   (42.3 MB)**, and **0.05 ms for HTILE**. The test read its own memory with
+   `ReadProcessMemory`. A guest's may cost more, and recording the planes at each clear adds
+   more. The references track writes to the planes' pages, and don't compare their bytes in
+   the code read (rps5e `images/mod.rs:294`, AnyPS5 `DepthSurface.cpp:1099`, for stencil).
+   **The same here would be write tracking in the runner. That needs a relink, so it isn't
+   part of this slice** (the lead).
+3. **A CPU write after a test's comparison, and before its draw has finished, isn't seen by
+   that test.** Only the next one can find it, if its bytes still differ then. Whether the
+   title's own synchronisation rules this out isn't known.
+
+### `lift-run` could leave its game running (fixed, `dff9cae`)
+
+**This was a problem in psxrs, not only for test scripts.** A lifted guest goes on when its
+input closes: the runner's reader thread just returns. When `lift-run` was ended, `lift-image`
+kept running. Only `play` put its children in a job, and now `lift-run` uses the same one.
+`build/tests/lift_child_end.rs` runs the real `lift-run` with a guest that also goes on when
+its input closes. On the old code it fails: "the guest outlived lift-run". It also ends the
+guest by PID, and `lift-run` then ends with code 1. Packages linked before this have an older
+`psxrs-lift-run.exe`, which isn't fixed.
+
+### Headless runs
+
+`lift-run <package> --test-run <new full-path folder>` with `PSXRS_X5_CONTINUE=1` draws on the
+device without a window, opens no controllers or audio device, and keeps its files in that
+folder (`QUIET.md`). It must be started with `CREATE_NO_WINDOW`, and stderr must have its lines,
+the silent one among them, when the guest is seen. The title's pad **isn't connected**, which
+may change what it does.
+
+**The order was tried on a stand-in package**, whose guest goes on when its input ends and draws
+nothing: the script ended the guest first, and `lift-run` then stopped by itself with code 1.
+Both had exited and no child was left. It did the same when the run's time was up and when a
+required line was missing while the guest ran. A tool from before `--test-run` refused
+(exit 2) and started no guest. The script also hashes the package's image and manifest before
+and after the run, and refuses another image. Runs 24 and 25 used it, and both ended by
+themselves.
+
+**The dump-only tool of runs 24 and 25** is `target\tetris-tools\a6-17343C4B`, built from
+`673149c`, with neither the textures nor the HTILE check. With the new package's own `link`
+record, it started a stand-in. With protocol 2 in that record, it refused by name.
+
+### The missing stop panel (a likely cause, from the code)
+
+The panel is drawn with GDI on the window that the Vulkan swapchain presents to. The swapchain
+stays after the stop, because the player keeps the run's host. **Its last frame most likely
+covers the panel.** The swapchain is made at the first present, which fits run 21 (no flip, a
+panel) and run 23 (40 flips, no panel). PS4 runs use the same code, so they should have the
+same problem. No window was tested and nothing was changed. Releasing the swapchain may not be
+enough, because Windows may keep GDI off a window that has had a flip-model swapchain. The
+options, for the owner of `crates/front`:
+
+1. Present the panel through the swapchain.
+2. Give the video its own child window.
+3. Draw the panel into memory with GDI, and present that through the swapchain as a surface.
+
+### What the next slice needs
+
+GPU 1 is shared with another agent, so check it straight before each device or title run.
+
+1. Run the device tests of the HTILE check and of the same-submit rule, with and without
+   validation, then all of `gpu`'s. Nothing of either goes to main before they pass.
+2. Run the title headless with both changes. **The first new frame is expected to be plain
+   black,** so a black picture shows neither success nor failure. Show from the draw log that
+   the new draw ran, and how many `htile_tests` there were, and that flips go on. Save frames
+   from after the first new draw, at intervals. (A frame dump only saves the first 8 flips, so
+   this needs a small developer option.)
+3. If frames go on, see whether the planes change. If they stay black, find out what feeds
+   them. Video often follows audio, so the silent audio's clock could matter. Don't change
+   any timing for it.
+4. A quiet run with a window (`scripts/quiet_play.py`), after a headless run shows a new frame.
+   First find out what size a captured frame of this title is. Until the first frame, a
+   capture is the player's own 1280 x 720 page.
+
 ## W-AGC: A5, the first frame's draws (started 2026-12-01, 12:01)
 
 ### Plan

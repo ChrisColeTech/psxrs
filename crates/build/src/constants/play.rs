@@ -48,9 +48,11 @@ pub const STOPPED_AT: &str = "lift guest stopped at ";
 pub const UNIMPLEMENTED: &str = "Unimplemented ";
 
 pub const RUNNING: &str = "Running the game (lift backend)…";
-pub const STOP_UNIMPLEMENTED: &str = "Stopped at {}: psxrs does not implement it yet.";
+pub const STOP_UNIMPLEMENTED: &str = "Stopped at {}: psxrs does not implement it yet. ({})";
+/// The run's thread ended without writing its end, which only a panic does.
+pub const THREAD_ENDED: &str =
+    "Stopped: the run's thread ended unexpectedly (a fault in psxrs itself; see its error output).";
 pub const STOP_OTHER: &str = "Stopped: {}";
 pub const ENDED: &str = "The run ended without a stop.";
 pub const NOT_STARTED: &str = "The run did not start: {}";
-pub const DETAILS: &str = "The run's output is in lift-run.log beside the game.";
-pub const TEST_RUN_DETAILS: &str = "The run's output is in {}.";
+pub const DETAILS: &str = "The run's output is in {}.";

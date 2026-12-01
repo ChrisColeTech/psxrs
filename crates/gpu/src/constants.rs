@@ -15,6 +15,10 @@ pub const SPIRV_MAGIC: u32 = 0x0723_0203;
 pub const HOST: &str = "gpu";
 /// How many of a run's first flips `PSXRS_X6_FRAME_DUMP` writes.
 pub const FRAME_DUMP_LIMIT: u64 = 8;
+/// A developer's setting: which flips it writes instead, `<the first>:<how many apart>`, both
+/// counted from the run's start. And the most it then writes.
+pub const FRAME_DUMP_FLIPS_ENV: &str = "PSXRS_X6_FRAME_DUMP_FLIPS";
+pub const FRAME_DUMP_FLIPS_LIMIT: u64 = 60;
 /// A developer's switch: a draw the renderer refuses is printed and left out, not a stop.
 pub const DRAW_SURVEY_ENV: &str = "PSXRS_X6_DRAW_SURVEY";
 /// A developer's switch: every draw is printed as the device is given it.
