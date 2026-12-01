@@ -10,6 +10,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+#[path = "runner_precision.rs"]
+mod precision;
 #[path = "runner_self.rs"]
 mod self_calls;
 #[path = "runner_start.rs"]
