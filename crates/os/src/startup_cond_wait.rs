@@ -62,11 +62,12 @@ fn cond_wait(
     let depth = object.depth;
     object.owner = 0;
     object.depth = 0;
+    // Its waiters go on once this thread sleeps and so lets go of the state lock.
+    object.wake.notify_all();
     let entered = values.conditions.get_mut(&condition);
     let Some(ticket) = entered.map(|object| object.enter()) else {
         return Ok(Value::Integer(INVALID));
     };
-    state.wake.notify_all();
     loop {
         let Some(object) = values.conditions.get_mut(&condition) else {
             return Ok(Value::Integer(INVALID));
@@ -74,7 +75,8 @@ fn cond_wait(
         if object.take(ticket) {
             break;
         }
-        let (held, timed_out) = wait_until(state, values, deadline, name)?;
+        let wake = Arc::clone(&object.wake);
+        let (held, timed_out) = wait_until(state, &wake, values, deadline, name)?;
         values = held;
         if timed_out {
             // A wake that arrived with the deadline still belongs to this waiter.
@@ -94,6 +96,7 @@ fn cond_wait(
             object.depth = depth;
             return Ok(Value::Integer(result));
         }
-        values = wait(state, values, name)?;
+        let wake = Arc::clone(&object.wake);
+        values = wait(state, &wake, values, name)?;
     }
 }

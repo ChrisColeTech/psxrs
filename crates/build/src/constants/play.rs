@@ -6,6 +6,11 @@ pub const CONTINUE_ENV: &str = "PSXRS_X5_CONTINUE";
 pub const FRAME_DUMP_ENV: &str = "PSXRS_X6_FRAME_DUMP";
 /// A folder lift-run writes every submitted draw command buffer's bytes to, before it runs.
 pub const SUBMIT_DUMP_ENV: &str = "PSXRS_X6_SUBMIT_DUMP";
+/// `play` and `lift-run`: no audio device is opened.
+pub const SILENT_AUDIO: &str = "--silent-audio";
+/// What such a run prints on stderr before the game's process starts; run scripts look for it.
+pub const AUDIO_IS_SILENT: &str = "audio is silent: --silent-audio was given, so no audio device \
+     is opened; buffers are taken at the rate a device would play them";
 /// The lift run's own output, beside the window's run.log.
 pub const RUN_LOG: &str = "lift-run.log";
 pub const MANIFEST: &str = "manifest.json";

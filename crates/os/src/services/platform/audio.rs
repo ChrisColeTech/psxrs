@@ -15,13 +15,8 @@ use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
 use crate::RegistryError;
 use crate::audio_out::usage::Device;
-use crate::audio_out::{AudioHost, AudioSink};
+use crate::audio_out::{AudioHost, AudioSink, depth};
 
-/// Buffers that may wait in the device before a write blocks, and how many frames may when
-/// that is more. The device says that buffers are done a few at a time: with only two of the
-/// shortest (256 frames, 5.3 ms) waiting, it played for 40% of the time and was idle between.
-const QUEUE_DEPTH: usize = 2;
-const QUEUE_FRAMES: usize = 2048;
 /// How long one wait for the device lasts before the queue is looked at again.
 const WAIT_MILLISECONDS: u32 = 100;
 const BITS_PER_SAMPLE: u16 = 16;
@@ -29,11 +24,6 @@ const HEADER_BYTES: u32 = size_of::<WAVEHDR>() as u32;
 
 fn failed(call: &'static str, code: u32) -> RegistryError {
     RegistryError::new("host audio", call, format!("MMRESULT {code}"))
-}
-
-/// How many buffers of `frames` may wait.
-fn depth(frames: usize) -> usize {
-    (QUEUE_FRAMES / frames.max(1)).max(QUEUE_DEPTH)
 }
 
 /// A buffer the device holds: its header and samples stay at one address until it is done.
