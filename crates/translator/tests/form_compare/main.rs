@@ -13,8 +13,9 @@ mod cases;
 mod flow;
 mod harness;
 mod operands;
+mod status;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -59,17 +60,31 @@ fn the_forms_match_the_host() {
     let mut results = BTreeMap::<usize, (u32, u32, u32, String)>::new();
     for line in report.lines() {
         let f: Vec<_> = line.split('\t').collect();
-        let entry = results.entry(f[1].parse().unwrap()).or_default();
+        let form: usize = f[1].parse().unwrap();
+        let entry = results.entry(form).or_default();
         entry.0 += 1;
         entry.2 += u32::from(f[4] != "0");
+        // MXCSR's flags must be the host's too, unless the lowering does not claim them.
         if f[3] != "0" {
             if entry.1 == 0 {
                 entry.3 = format!("{}: {} inputs, {}", f[2], f[3], f[7]);
             }
             entry.1 += 1;
+        } else if f[4] != "0" && !status::unclaimed(&forms[form].name, f[2]) {
+            if entry.1 == 0 {
+                entry.3 = format!("{}: {} inputs, MXCSR flags: {}", f[2], f[4], f[7]);
+            }
+            entry.1 += 1;
         }
     }
     let mut text = String::from("form\ttotal\tneptunia\tburst\tgta6\tcases\twrong\tmxcsr\tnote\n");
+    let differing: BTreeSet<&str> = results
+        .iter()
+        .filter(|(_, result)| result.2 > 0)
+        .map(|(form, _)| forms[*form].name.as_str())
+        .collect();
+    let exact = differing == status::unclaimed_forms();
+    let all_forms = std::env::var_os("PSXRS_FORM_FILTER").is_none();
     // For the evidence: the forms that differ and the forms not compared.
     let mut kept = text.clone();
     let (mut sites, mut compared, mut wrong) = ([0; 3], [0; 3], 0);
@@ -95,6 +110,9 @@ fn the_forms_match_the_host() {
         let name = format!("lift3-compare-{label}-20261201.tsv");
         std::fs::write(evidence.join(name), kept).unwrap();
     }
+    println!("forms whose MXCSR flags differ: {}", differing.len());
+    let listed = exact || !all_forms;
+    let forms_differing = format!("{differing:?}");
     let forms = forms.len();
     let summary = format!(
         "forms={forms} compared={} cases={} wrong={wrong} sites={sites:?} compared-sites={compared:?}",
@@ -103,4 +121,5 @@ fn the_forms_match_the_host() {
     );
     println!("{summary}");
     assert_eq!(wrong, 0, "{summary}");
+    assert!(listed, "not the forms `status.rs` names: {forms_differing}");
 }
