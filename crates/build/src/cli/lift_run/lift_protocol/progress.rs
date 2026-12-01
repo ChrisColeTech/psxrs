@@ -2,6 +2,8 @@
 //! file open (by path), seek, read and close with its time, and about every ten seconds how many
 //! imports were answered and which were called most, by guest thread. A run with no import in
 //! that time prints no count until its next one, and that line says how long it covers.
+//! Its counts are of the imports that reach the host. An image that answers `scePthreadSelf`
+//! itself prints those on lines of its own (`lift image: ...`, `lift/runner_transport_c.rs`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
