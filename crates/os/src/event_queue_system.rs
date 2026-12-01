@@ -66,6 +66,24 @@ pub(crate) fn add(
     Ok(0)
 }
 
+/// Sets the data of an event that carries its own ident as data from the moment it is added
+/// (the GPU's events).
+pub(crate) fn set_data(
+    queues: &Queues,
+    handle: u64,
+    ident: u64,
+    filter: i16,
+) -> Result<(), RegistryError> {
+    if let Some(queue) = queues.find(handle)? {
+        for event in queue.lock()?.system.iter_mut() {
+            if event.ident == ident && event.filter == filter {
+                event.data = ident;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Removes the event; false when the queue or the event does not exist.
 pub(crate) fn remove(
     queues: &Queues,

@@ -92,6 +92,7 @@ fn registry(
     let mut registry = Registry::default();
     let kernel = os::register_kernel(&mut registry, memory.direct)?;
     os::register_video_out(&mut registry, &kernel, graphics, access)?;
+    os::register_gnm_driver(&mut registry, &kernel)?;
     os::register_audio_out(&mut registry, os::host_audio())?;
     os::register_flexible_memory(&mut registry, memory.flexible)?;
     os::register_modules(&mut registry, modules::records(manifest))?;

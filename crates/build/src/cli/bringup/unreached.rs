@@ -46,6 +46,7 @@ pub(super) fn register(
     kernel: &os::KernelServices,
 ) -> Result<(), RegistryError> {
     os::register_video_out(registry, kernel, Arc::new(Unreached), Arc::new(Unreached))?;
+    os::register_gnm_driver(registry, kernel)?;
     os::register_audio_out(
         registry,
         Arc::new(|_| Err("the diff verb opens no device".to_owned())),

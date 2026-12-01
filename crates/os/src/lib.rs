@@ -5,6 +5,7 @@ mod audio_out;
 mod audio_out_device;
 mod audio_out_mix;
 mod event_queue_system;
+mod gnm_events;
 mod graphics_host;
 mod guest_objects;
 mod host_data;
@@ -95,6 +96,7 @@ pub use args::{
 };
 pub use audio_out::{AudioOpener, AudioSink, register_audio_out};
 pub use audio_out_device::host_audio;
+pub use gnm_events::register_gnm_driver;
 pub use graphics_host::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, Surface};
 pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
 pub use host_data_table::SYMBOLS;
