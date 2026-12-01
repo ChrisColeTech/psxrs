@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub fn runtime_header() -> String {
     format!(
-        "{HEADER}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "{}{HEADER}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        crate::c_memory::MEMORY_HEADER,
         crate::c_simd::SIMD_HEADER,
         crate::c_fp_fast::FP_FAST_HEADER,
         crate::c_permute::PERMUTE_HEADER,

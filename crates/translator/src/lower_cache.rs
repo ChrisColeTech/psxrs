@@ -23,7 +23,7 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         Mnemonic::Clzero => {
             "{uint64_t a=r0&~63ull;for(int k=0;k<64;k+=8)lx_store(c,a+k,8,0);}".to_owned()
         }
-        Mnemonic::Mwaitx => "_mm_pause();".to_owned(),
+        Mnemonic::Mwaitx => "lx_pause();".to_owned(),
         Mnemonic::Lar => format!("lx_unsupported(c,0x{:x}ull,4);return;", i.ip()),
         Mnemonic::Ffree => {
             let slot = stack_register(i).unwrap_or(0);
