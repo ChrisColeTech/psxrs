@@ -16,6 +16,9 @@ static inline void lx_x87_remainder(Cpu*c,int nearest){long double x=lx_x87_get(
   if(nearest)__asm__ volatile("fprem1\n\tfnstsw %1":"+t"(x),"=a"(s):"u"(y));
   else __asm__ volatile("fprem\n\tfnstsw %1":"+t"(x),"=a"(s):"u"(y));
   c->x87.status=(uint16_t)((c->x87.status&~0x4700)|(s&0x4700));lx_x87_set(c,0,x);}
+static inline void lx_x87_trig(long double x,long double*sine,long double*cosine){
+  if(cosine)__asm__ volatile("fsincos":"=t"(*cosine),"=u"(*sine):"0"(x));
+  else __asm__ volatile("fsin":"=t"(*sine):"0"(x));}
 #else
 #define LX_X87_CONSTANT(OP,VALUE) (VALUE)
 static inline void lx_x87_sqrt(Cpu*c){lx_x87_set(c,0,sqrtl(lx_x87_get(c,0)));}
@@ -28,5 +31,14 @@ static inline void lx_x87_remainder(Cpu*c,int nearest){long double a=lx_x87_get(
   long double r=nearest?remainderl(a,b):fmodl(a,b);int64_t q=nearest?lrintl(a/b):(int64_t)(a/b);
   c->x87.status=(uint16_t)((c->x87.status&~0x4700)|(q&1?0x200:0)|(q&2?0x4000:0)|(q&4?0x100:0));
   lx_x87_set(c,0,r);}
+static inline void lx_x87_trig(long double x,long double*sine,long double*cosine){
+  *sine=sinl(x);if(cosine)*cosine=cosl(x);}
 #endif
+/* The sine replaces the angle, and `fsincos` pushes the cosine above it. A finite angle of 2^63
+   or more only sets C2: nothing is changed or pushed. */
+static inline void lx_x87_sine(Cpu*c,int both){long double x=lx_x87_get(c,0),sine=0,cosine=0;
+  int far=isfinite(x)&&fabsl(x)>=9223372036854775808.L;
+  c->x87.status=(uint16_t)((c->x87.status&~0x400)|(far?0x400:0));if(far)return;
+  int old=fegetround();fesetround(lx_x87_round(c));lx_x87_trig(x,&sine,both?&cosine:0);
+  fesetround(old);lx_x87_set(c,0,sine);if(both)lx_x87_push(c,cosine);}
 "#;

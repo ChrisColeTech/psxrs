@@ -63,10 +63,10 @@ fn x87_partial_remainders_use_the_documented_rounding_modes() {
     assert_eq!(header.matches("(c->x87.status&~0x4700)|").count(), 2);
     // fsincos leaves the cosine on top and the sine below it
     let fsincos = emitted(&[0xd9, 0xfb, 0xc3]);
-    assert!(
-        fsincos.contains("lx_x87_push(c,s);lx_x87_set(c,0,q);"),
-        "{fsincos}"
-    );
+    assert!(fsincos.contains("lx_x87_sine(c,1);"), "{fsincos}");
+    assert!(header.contains("lx_x87_set(c,0,sine);if(both)lx_x87_push(c,cosine);"));
+    let fsin = emitted(&[0xd9, 0xfe, 0xc3]);
+    assert!(fsin.contains("lx_x87_sine(c,0);"), "{fsin}");
     // fnsave (dd /6) writes the 108-byte image and resets; frstor (dd /4) loads it
     let fnsave = emitted(&[0xdd, 0x30, 0x00, 0x10, 0x00, 0x00, 0xc3]);
     assert!(fnsave.contains("lx_x87_state(c,"), "{fnsave}");

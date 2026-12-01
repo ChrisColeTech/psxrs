@@ -43,9 +43,11 @@ pub struct Case {
     pub base: u32,
 }
 
-/// Forms that titles outside the census use: Tetris Forever's unsigned saturating subtracts, with
-/// a register and (`m`) a memory source. They follow the census's forms and have no sites.
-const EXTRA: [&str; 12] = [
+/// Forms outside the census: Tetris Forever's unsigned saturating subtracts, with a register and
+/// (`m`) a memory source, and `fsincos`, which no title in the census uses. They follow the
+/// census's forms and have no sites.
+const EXTRA: [&str; 13] = [
+    "Fsincos",
     "Psubusb_xmm_xmmm128",
     "Psubusb_xmm_xmmm128 m",
     "Psubusw_xmm_xmmm128",
