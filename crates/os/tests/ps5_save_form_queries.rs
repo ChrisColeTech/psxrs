@@ -103,12 +103,23 @@ fn the_new_mount_and_unmount_share_the_mounts() {
     let mut blocks = [0; 8];
     vec_memory::read(&title.memory, INFO, &mut blocks).expect("blocks");
     assert_eq!(u64::from_le_bytes(blocks), 96);
+    unlink_removes_a_file_of_the_mount(&title);
     assert_eq!(title.call(SAVES5, TERMINATE, vec![]), BUSY);
     assert_eq!(title.call(SAVES5, UNMOUNT2, vec![0, 0]), PARAMETER);
     assert_eq!(title.call(SAVES5, UNMOUNT2, vec![0, RESULT]), 0);
     assert_eq!(title.call(SAVES5, UNMOUNT2, vec![0, RESULT]), NOT_FOUND);
     assert_eq!(title.call(SAVES5, TERMINATE, vec![]), 0);
     assert_eq!(title.mount(READ_WRITE_CREATE2), NOT_INITIALIZED);
+}
+
+/// `unlink`, on the only kind of mount that takes it.
+fn unlink_removes_a_file_of_the_mount(title: &Title) {
+    let save = title.root.join("saves/10000000/PPSA00001/SAVE/slot.bin");
+    std::fs::write(&save, b"data").expect("save file");
+    vec_memory::write(&title.memory, NAME, b"/savedata0/slot.bin\0").expect("path");
+    let removed = title.call("libkernel", "VAzswvTOCzI", vec![NAME]);
+    assert_eq!(removed, 0);
+    assert!(!save.exists());
 }
 
 #[test]

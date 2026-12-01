@@ -6,6 +6,7 @@ mod named_memory;
 mod posix_semaphores;
 mod posix_threads;
 mod save_forms;
+mod unwind_info;
 mod video_out;
 
 use crate::startup_sync::State;
@@ -32,6 +33,7 @@ pub fn register_ps5(
     registry: &mut Registry,
     modules: Vec<ModuleRecord>,
 ) -> Result<(), RegistryError> {
+    unwind_info::register(registry, &std::sync::Arc::new(modules.clone()))?;
     crate::ps5_kernel_process::register_thread_atexit(registry, modules)?;
     named_memory::register_flexible(registry)?;
     posix_threads::register(registry)?;

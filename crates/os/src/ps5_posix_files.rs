@@ -1,6 +1,6 @@
 //! The POSIX names of libkernel's file calls and of `nanosleep`, which a PS5 title's libc and
 //! middleware import directly: `_open`, `open`, `_read`, `_close`, `close`, `lseek`, `stat`,
-//! `fstat`, `ftruncate`, `_nanosleep`. Each
+//! `fstat`, `ftruncate`, `unlink`, `_nanosleep`. Each
 //! runs the registered `sceKernel*` function; where that returns `0x80020000 | errno`, the POSIX
 //! form returns -1 and sets the thread's errno. An alias is registered only when its libkernel
 //! function is (the file calls exist only for a run that serves `/app0`), so call this after
@@ -33,6 +33,7 @@ const ALIASES: &[(&str, &str, &str, bool)] = &[
     ("bY-PO6JhzhQ", "close", "UK2Tl2DWUns", true),
     ("mqQMh1zPPT8", "fstat", "kBwCPsYX-m4", true),
     ("ih4CD9-gghM", "ftruncate", "VW3TVZiM4-E", true),
+    ("VAzswvTOCzI", "unlink", "AUXVxWeJU-A", true),
     ("NhpspxdjEKU", "_nanosleep", "yS8U2TGCe1A", false),
 ];
 
