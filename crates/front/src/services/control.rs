@@ -1,6 +1,6 @@
-use std::path::PathBuf;
+mod press;
 
-use input::Button;
+use std::path::PathBuf;
 
 use crate::constants::control as words;
 use crate::model::control::Command;
@@ -11,8 +11,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
     match verb.to_ascii_lowercase().as_str() {
         "status" => Ok(Command::Status),
         "focus" => Ok(Command::Focus),
-        "press" => press(arguments),
-        "release" => buttons(arguments, words::BAD_RELEASE).map(Command::Release),
+        "press" => press::press(arguments),
+        "release" => press::release(arguments),
         "touch" => touch(arguments),
         "capture" | "shot" => capture(arguments),
         "help" => Ok(Command::Help),
@@ -23,40 +23,6 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "" => Err(words::HELP.to_string()),
         _ => Err(format!("{}: {verb}", words::UNKNOWN)),
     }
-}
-
-fn press(arguments: &str) -> Result<Command, String> {
-    let (names, duration) = match arguments.rsplit_once('~') {
-        Some((names, seconds)) => {
-            let seconds = seconds
-                .parse::<f64>()
-                .ok()
-                .filter(|value| value.is_finite())
-                .ok_or_else(|| words::BAD_PRESS.to_string())?;
-            (
-                names,
-                Some(std::time::Duration::from_secs_f64(seconds.clamp(0.0, 30.0))),
-            )
-        }
-        None => (arguments, None),
-    };
-    Ok(Command::Press {
-        buttons: buttons(names, words::BAD_PRESS)?,
-        duration,
-    })
-}
-
-fn buttons(names: &str, usage: &str) -> Result<Vec<Button>, String> {
-    if names.trim().is_empty() {
-        return Err(usage.to_string());
-    }
-    names
-        .split('+')
-        .map(|name| {
-            Button::parse(name.trim())
-                .ok_or_else(|| format!("{}: {}", words::BAD_BUTTON, name.trim()))
-        })
-        .collect()
 }
 
 fn touch(arguments: &str) -> Result<Command, String> {
@@ -92,9 +58,9 @@ fn capture(arguments: &str) -> Result<Command, String> {
 pub fn followup(command: &Command) -> Option<(std::time::Duration, Command)> {
     match command {
         Command::Press {
-            buttons,
+            pressed,
             duration: Some(duration),
-        } => Some((*duration, Command::Release(buttons.clone()))),
+        } => Some((*duration, Command::Release(pressed.clone()))),
         Command::Touch {
             x,
             y,
@@ -116,14 +82,16 @@ pub fn followup(command: &Command) -> Option<(std::time::Duration, Command)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use input::Button;
 
     #[test]
     fn nxrs_press_grammar_accepts_aliases_combos_and_duration() {
         let command = parse("press A+R2~0.25").expect("press");
-        let Command::Press { buttons, duration } = command else {
+        let Command::Press { pressed, duration } = command else {
             panic!("press command")
         };
-        assert_eq!(buttons, [Button::Cross, Button::R2]);
+        assert_eq!(pressed.buttons, [Button::Cross, Button::R2]);
+        assert!(pressed.axes.is_empty());
         assert_eq!(duration, Some(std::time::Duration::from_millis(250)));
     }
 
