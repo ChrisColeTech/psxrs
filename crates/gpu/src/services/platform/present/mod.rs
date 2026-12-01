@@ -5,6 +5,7 @@
 
 mod blit;
 mod from_target;
+mod panel;
 mod surface_choice;
 mod swapchain;
 
@@ -32,8 +33,10 @@ pub(crate) struct Presenter {
     upload: Option<Upload>,
     swapchain: Option<Swapchain>,
     context: Arc<Context>,
-    /// The frames that reached the window.
+    /// The frames that reached the window, and whether the swapchain covers it.
     pub shown: Shown,
+    /// The player's panel is shown: frames are kept for captures and no longer shown.
+    panel: bool,
 }
 
 impl Presenter {
@@ -52,6 +55,7 @@ impl Presenter {
             swapchain,
             context,
             shown: Shown::default(),
+            panel: false,
         })
     }
 
@@ -95,10 +99,18 @@ impl Presenter {
 
     /// Shows the image in the window, when there is one.
     fn show(&mut self) -> Result<(), Error> {
-        if let (Some(swapchain), Some(upload)) = (self.swapchain.as_mut(), self.upload.as_mut())
-            && swapchain.present(&mut self.commands, Some(&mut upload.image))?
-        {
-            self.shown.add();
+        if self.panel {
+            return Ok(());
+        }
+        if let (Some(swapchain), Some(upload)) = (self.swapchain.as_mut(), self.upload.as_mut()) {
+            let image = Some(&mut upload.image);
+            let presented = swapchain.present(&mut self.commands, image, u64::MAX);
+            if swapchain.exists() {
+                self.shown.cover();
+            }
+            if presented? {
+                self.shown.add();
+            }
         }
         Ok(())
     }
@@ -136,8 +148,12 @@ impl Presenter {
 
     /// Shows a black frame.
     pub fn present_blank(&mut self) -> Result<(), Error> {
-        if let Some(swapchain) = self.swapchain.as_mut() {
-            swapchain.present(&mut self.commands, None)?;
+        if let (false, Some(swapchain)) = (self.panel, self.swapchain.as_mut()) {
+            let presented = swapchain.present(&mut self.commands, None, u64::MAX);
+            if swapchain.exists() {
+                self.shown.cover();
+            }
+            presented?;
         }
         Ok(())
     }

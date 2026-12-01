@@ -123,26 +123,33 @@ impl Swapchain {
         Ok(true)
     }
 
+    /// Whether the window has had a swapchain, which covers what is painted on it.
+    pub fn exists(&self) -> bool {
+        self.swapchain != vk::SwapchainKHR::null()
+    }
+
     /// Blits `source` (or black, without one) into the next back buffer and presents it; false
-    /// when the window could not show it (no area, or its size changed meanwhile).
+    /// when the window could not show it (no area, its size changed meanwhile, or no back buffer
+    /// was free within `wait` nanoseconds).
     pub fn present(
         &mut self,
         commands: &mut Commands,
         mut source: Option<&mut Image>,
+        wait: u64,
     ) -> Result<bool, Error> {
         for _ in 0..2 {
             if !self.ensure()? {
                 return Ok(false);
             }
-            let forever = u64::MAX;
             let none = vk::Fence::null();
             // SAFETY: the swapchain and semaphore are live; one image is acquired at a time.
             let next = unsafe {
                 self.swapchains
-                    .acquire_next_image(self.swapchain, forever, self.acquired, none)
+                    .acquire_next_image(self.swapchain, wait, self.acquired, none)
             };
             let index = match next {
                 Ok((index, _)) => index,
+                Err(vk::Result::TIMEOUT | vk::Result::NOT_READY) => return Ok(false),
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
                     self.extent = vk::Extent2D::default();
                     continue;

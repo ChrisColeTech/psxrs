@@ -10,6 +10,8 @@
 //! and 2 with 4), so any other pair stops by name. AnyPS5 turns culling off for rectangles and
 //! rps5e doesn't, so a rectangle list that culls is refused.
 
+use super::depth::Depth;
+use super::range::range;
 use super::reader::Reader;
 use super::refuse;
 use crate::constants::gfx10_draw::*;
@@ -68,13 +70,12 @@ pub(super) fn raster(reader: Reader<'_>, rectangles: bool) -> Result<Raster, Err
     })
 }
 
-/// The viewport. `clear` is the depth every pixel gets, in a draw that clears. `tested` says
-/// the draw's own depth is used; otherwise its range is only held to what the device takes.
+/// The viewport. `range` says which depths it gets. `unrestricted` says the device takes any.
 pub(super) fn viewport(
     reader: Reader<'_>,
     raster: &Raster,
-    clear: Option<f32>,
-    tested: bool,
+    depth: Option<&Depth>,
+    unrestricted: bool,
 ) -> Result<Viewport, Error> {
     reader.equals(VIEWPORT_CONTROL, TRANSFORM, "the viewport transform")?;
     reader.equals(VIEWPORT_DEPTH, 0, "the least depth")?;
@@ -94,14 +95,8 @@ pub(super) fn viewport(
              from {VIEWPORT:#x})"
         ));
     }
-    let depths = [near, far];
-    if tested && clear.is_none() && depths.iter().any(|v| !(0.0..=1.0).contains(v)) {
-        return refuse(format!("a depth test with depths from {near} to {far}"));
-    }
-    let [min_depth, max_depth] = match clear {
-        Some(depth) => [depth, depth],
-        None => depths.map(|depth| depth.clamp(0.0, 1.0)),
-    };
+    let device = (raster.depth_minus_one_to_one, unrestricted);
+    let [min_depth, max_depth] = range(reader, [near, far], depth, device)?;
     Ok(Viewport {
         x: at_x - x,
         y: at_y - y,

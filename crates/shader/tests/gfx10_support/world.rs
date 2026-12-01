@@ -16,6 +16,9 @@ pub struct World {
     pub position: [f32; 4],
     pub vertex: u32,
     pub instance: u32,
+    /// A compute thread's number in its group, and the group's in the dispatch.
+    pub thread: [u32; 3],
+    pub group: [u32; 3],
     /// Dwords that are not made up, by address.
     pub set: BTreeMap<u64, u32>,
     /// The memory of each formatted load.
@@ -63,6 +66,8 @@ impl World {
             position: [0.0; 4],
             vertex: 0,
             instance: 0,
+            thread: [0; 3],
+            group: [0; 3],
             set: BTreeMap::new(),
             fetched: Vec::new(),
         };
@@ -118,7 +123,8 @@ impl World {
             Input::FragmentPosition(axis) => self.position[usize::from(axis)].to_bits(),
             Input::Barycentric { component, .. } => self.weights[usize::from(component)].to_bits(),
             Input::PrimitiveMask => 0,
-            Input::ThreadId(_) => panic!("a graphics program has no thread id"),
+            Input::ThreadId(axis) => self.thread[usize::from(axis)],
+            Input::GroupId(axis) => self.group[usize::from(axis)],
         }
     }
 

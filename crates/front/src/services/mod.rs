@@ -3,6 +3,7 @@ pub mod control;
 pub mod icon;
 pub mod log;
 pub mod metrics;
+pub mod panel_layout;
 pub mod platform;
 pub mod session;
 pub mod test_run;

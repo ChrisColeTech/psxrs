@@ -35,15 +35,17 @@ pub(super) fn draw(
         return Err("a gfx10 draw with no device to draw on".to_owned());
     };
     let host = host.host().map_err(|error| error.to_string())?;
-    let draw = Draw {
-        state,
-        source,
-        count,
-        point: outside.points.load(Ordering::Relaxed),
-    };
     let run = || -> Result<bool, Error> {
         let mut renderer = timed(Phase::Waits, || host.renderer())?;
-        let _queue = host.lock()?;
+        // Holding it also holds the device's queue, until the draw has finished.
+        let presenter = host.lock()?;
+        let draw = Draw {
+            state,
+            source,
+            count,
+            point: outside.points.load(Ordering::Relaxed),
+            unrestricted_depth: presenter.context().supported.unrestricted_depth_range,
+        };
         renderer.draw_gfx10(draw, outside.guest)
     };
     if run().map_err(|error| error.to_string())? {

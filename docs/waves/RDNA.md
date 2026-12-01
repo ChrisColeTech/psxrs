@@ -733,6 +733,101 @@ operations for each value, as gfx10 already had. I didn't measure what that cost
 2. `v_cvt_f16_f32` (gfx7) still uses `PackHalf2x16`, so the driver chooses its rounding. I
    haven't checked what the ISA and the programs' float modes say.
 
+## Slice R4: the compute programs (W-SHADERS)
+
+**Goal:** the 61 compute programs compile, and what a dispatch must supply is written down.
+Branch `wave-shaders`, worktree `D:\Projects\psxrs-x7b`, base `b821eb6`.
+
+**What would disprove the approach:** a program whose result depends on how its lanes are
+grouped, so that following one lane at a time can't give it.
+
+### What the programs use
+
+Counted from the listings (`gfx10_inspect_dumps`), before any rule was written:
+
+- **No program uses LDS, GDS, an atomic or a barrier**, and none has scratch memory or the
+  group size word. The largest group is 64 threads (64x1x1, 8x8x1 or 4x4x4; two programs have
+  32x1x1 and two 1x1x1). R2's 30 "workgroup limit" stops were this crate's own check for
+  exactly 64x1x1, not a device limit.
+- `v_readfirstlane_b32` is in six programs. Five read a value that is the same in every lane.
+  The sixth, `eboot.bin@13f1868`, is a loop that handles one value at a time, followed by
+  `v_movrels_b32`.
+- Images are 1D, 2D, 3D, 1D array, 2D array and 2D MSAA array (four programs, stores only).
+
+### Plan
+
+1. **Entry state:** group numbers and thread numbers from `COMPUTE_PGM_RSRC2`, and dispatches
+   whose size is in threads.
+2. **Operations:** one lowering row or rule for each, with `llvm-mc`'s words.
+3. **Buffers:** formatted stores, dword loads and stores, and bindings for computed indices.
+4. **Images:** stores, the other shapes, and texel types from the T#'s format.
+5. **Lanes:** `v_readfirstlane_b32` only where it is proved that the lanes can't differ, and
+   the one-value-at-a-time loop. Anything else is refused by name. **No subgroup operation is
+   used, so the host's subgroup size doesn't matter.**
+
+### Expected files
+
+`crates/shader/src`: `model/{binary,inputs,agc_entry,plan,ir,image}.rs`, a new file for the
+compute entry state, `formats/gfx10/lower/`, `translate/gfx10/` and `backend/spirv/`.
+`crates/shader/tests` and `crates/gpu/tests`: `gfx10_compute*.rs` and their support.
+
+### Step 1: entry state, operations and lanes (2026-12-01)
+
+**Still 0 of 61 compile, but now all 61 get as far as their memory access:** 26 stop at a
+buffer load or store, 34 at an image load or store, and `eboot.bin@13f1868` at
+`v_movrels_b32`. No gfx7 module changed: the fingerprint is still `0c359afa25aa6b49`, with
+1,389 of 1,615 compiling and 0 rejected.
+
+| Rule | Source |
+|---|---|
+| After the user data come the enabled group numbers x, y, z (`COMPUTE_PGM_RSRC2` bits 7 to 9), with no gap. Vulkan's `WorkgroupId` is the group number, and includes the first group | order: shadPS4Plus `translate.cpp`, its compute case; bit 7: rps5e `fill_kernels.rs:32`. The programs read them there |
+| v0 to v2 hold the thread numbers that bits 11-12 enable. A read of another one is refused | rps5e `copy_kernels.rs:48`, `fill_kernels.rs:32` |
+| Scratch, traps, the group size word, exceptions and LDS in RSRC2 are refused. No program has them | |
+| **`USE_THREAD_DIMENSIONS` (dispatch initiator bit 5): the size is in threads.** The group count is rounded up, and threads past the end don't run | rps5e `render/mod.rs:977-1001`; AnyPS5 `IndirectDispatch.cpp:54` |
+| A group may be up to 128 x 128 x 64 and 128 threads, which every Vulkan device takes. A larger one is refused with its numbers and never split. The largest here is 64 threads | Vulkan's required limits |
+| `v_readfirstlane_b32` of a value made only of constants, dispatch words, group numbers and memory read at such an address is that value. Anything else is refused | follows from the value being the same in every lane |
+| SCC as a source is the word 0 or 1. An SDWA addition can take either half of a source | ISA text, checked against the interpreter |
+
+**The dispatch modifier in a program's object says which kind of dispatch to expect:** 41 of
+the eboot's 46 compute programs have `0x21` (bits 0 and 5). The other 5 and all 15 programs in
+the shader files have `0x1`. That the modifier ends up in a dispatch's initiator is inferred
+from the bits. No dispatch packet from the title has been checked. The packet's own initiator decides.
+`AgcProgram::binary` uses it to set `DispatchEntry::ends_inside_group`.
+
+`gfx10_operations` runs 34 new cases against the interpreter, so `gpu gfx10_arithmetic` runs
+them too. `v_rcp_iflag_f32` isn't one of them: its module is the same as `v_rcp_f32`'s, word for
+word, and a test checks that.
+
+**On GPU 1 (RTX 5090, validation layer 1.3.268, 0 messages), every result is exact:**
+
+| Run (`PSXRS_VULKAN=1 cargo test --release -p gpu --test <name>`) | Result |
+|---|---|
+| `gfx10_arithmetic` | 105 cases, 0 wrong. R2's denormal differences are still allowed |
+| `gfx10_dispatch`, whole groups | 5 dispatches of 1 to 64 groups (4 x 2 x 2 threads each), 0 of 1,024 places wrong in each |
+| `gfx10_dispatch`, sized in threads | 11 sizes, 0 of 1,024 places wrong in each. They end inside a group on none, one, two or all axes |
+
+Each thread writes its group and thread numbers at its place in the dispatch, so a place shows
+whether its thread ran and whether its six numbers were right. `tests/compute/services` runs
+the dispatches with gpu's own context and buffers. `crates/gpu/src` is unchanged.
+
+**With one rule broken in a scratch copy, its test fails.** The unbroken copy passes them all.
+
+| Broken rule | What failed |
+|---|---|
+| Group numbers keep a gap for one that isn't loaded | `the_enabled_group_numbers_follow_...` |
+| All three thread numbers are always loaded | `only_the_enabled_thread_numbers_...` |
+| Other RSRC2 bits are ignored | `other_bits_of_the_resource_register_...` |
+| A group may have 256 threads | `a_group_every_device_takes_...` |
+| `v_readfirstlane_b32` takes any value | `the_first_lane_of_a_value_...` |
+| `v_xad_u32` adds first; the halves swapped; SCC inverted (one at a time) | the operation cases, with a wrong value |
+| A carry's mask is always VCC | the operation cases: the translation stops, because nothing wrote VCC |
+| No thread limit (GPU 1) | `gfx10_dispatch` at 13 x 6 x 4: 72 extra threads ran, all of those up to 16 on x. The two sizes before it, which fill their groups, and all five whole-group dispatches pass |
+| y's limit read from x's word (GPU 1) | `gfx10_dispatch` at 12 x 5 x 4: 48 extra threads ran, the sixth row. 13 x 6 x 4 before it passes, because it ends inside a group only on x |
+
+Each test stops at its first wrong size, so the sizes after it didn't run with a broken limit.
+The two device runs above were repeated after main (`68c7d48`) was merged, with the same
+results.
+
 ### Side finding from R1 (gfx7, not changed)
 
 X7.md's two unknown encodings in a Gravity Rush 2 program, operand 249 and class prefix

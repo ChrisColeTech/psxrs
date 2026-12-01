@@ -116,6 +116,34 @@ fn the_enter_button_is_cross() {
     assert_eq!(written(), [1, 0, 0, 0, 1, 0, 0, 0]);
 }
 
+/// The formats, four bytes each (the zone's ids are tested beside their code, with zones that
+/// are not this PC's). Ids that the references differ on, or that do not exist, are refused; so
+/// is a null or unwritable output.
+#[test]
+fn the_date_and_time_formats_are_answered() {
+    let registry = registry_with_startup();
+    let memory = Arc::new(Mutex::new(vec![0xa5; 8]));
+    let get = |id, output| call_nid(&registry, "fZo48un7LK4", vec![id, output], &memory);
+    let value = |id: u64| {
+        memory.lock().expect("memory").fill(0xa5);
+        assert_eq!(get(id, 0x1000), 0, "id {id}");
+        let bytes = memory.lock().expect("memory").clone();
+        assert_eq!(bytes[4..], [0xa5; 4], "id {id}");
+        i32::from_le_bytes(bytes[..4].try_into().expect("value"))
+    };
+    assert_eq!((value(2), value(3)), (1, 1), "day first, 24 hours");
+    assert_eq!(value(0xffff_ffff_0000_0003), 1, "the id is an int");
+    memory.lock().expect("memory").fill(0xa5);
+    for id in [0, 6, 7, 8, 100, 213, 300, 401, u64::from(u32::MAX)] {
+        assert_eq!(get(id, 0x1000), 0x80a1_0003, "id {id}");
+    }
+    for id in 1..=3 {
+        assert_eq!(get(id, 0), 0x80a1_0003, "id {id}");
+        assert_eq!(get(id, 0x9000), 0x80a1_0003, "id {id}");
+    }
+    assert_eq!(*memory.lock().expect("memory"), [0xa5; 8]);
+}
+
 #[test]
 fn system_name_refuses_null_and_unfittable_buffers_without_writing() {
     let registry = registry_with_startup();

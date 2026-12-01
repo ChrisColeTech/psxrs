@@ -8,53 +8,21 @@
 
 #[path = "support/grey_host.rs"]
 mod grey_host;
+#[path = "support/quiet_window.rs"]
+mod quiet_window;
 
-use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use grey_host::{FRAMES, Host, KEYS, PRESSES, STOP, VIDEO, WINDOW, control, icon};
+use grey_host::{AXES, FRAMES, Host, KEYS, PRESSES, STOP, VIDEO, WINDOW, control, icon};
+use quiet_window::{foreground, guard, title_runs, wait};
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const SETTINGS: &str = "[window]\nwidth=1234\nheight=777\nfullscreen=true\n";
-
-fn wait(milliseconds: u64) {
-    std::thread::sleep(Duration::from_millis(milliseconds));
-}
-
-fn foreground() -> isize {
-    // SAFETY: a plain query.
-    unsafe { GetForegroundWindow() as isize }
-}
-
-/// Whether a lifted title runs: the owner may be using it.
-fn title_runs() -> bool {
-    let output = std::process::Command::new("tasklist")
-        .args(["/FI", "IMAGENAME eq lift-image.exe", "/NH"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .expect("tasklist");
-    let found = String::from_utf8_lossy(&output.stdout).contains("lift-image");
-    found || !output.status.success()
-}
-
-/// Ends this process as soon as the foreground window is not `before`.
-fn guard(before: isize) {
-    std::thread::spawn(move || {
-        loop {
-            if foreground() != before {
-                eprintln!("the foreground window changed: the test ends itself");
-                std::process::exit(99);
-            }
-            wait(2);
-        }
-    });
-}
 
 fn post(window: HWND, message: u32, wparam: usize) {
     // SAFETY: the window is this process's own, and the message carries no pointer.
@@ -121,6 +89,33 @@ fn cover(window: HWND) -> HWND {
         SetWindowPos(made, above, area.left, area.top, width, height, flags);
         made
     }
+}
+
+/// The pipe's sticks and triggers reach the host and no controller's do; a timed press lets go,
+/// another is held after its client has gone, and a bad one changes nothing.
+fn sticks_and_triggers() {
+    assert!(AXES.lock().expect("axes").is_empty(), "no controller");
+    let reply = control("press LUp+R2:0.5+Cross~0.1");
+    assert_eq!(reply, "pressed Cross+left stick y 0+R2 pull 128\n");
+    wait(300);
+    control("press L0.5/-0.5");
+    let refused = control("press Cross+L2:2");
+    assert!(refused.contains("bad stick or trigger value"));
+    wait(300);
+    let rest = input::Axes::default();
+    let (mut first, mut part) = (rest, rest);
+    (first.left, first.r2) = ((128, 0), 128);
+    part.left = (192, 192);
+    let seen = || {
+        let seen = AXES.lock().expect("axes");
+        assert!(seen.iter().all(|(device, _)| device == "control"));
+        seen.iter().map(|(_, axes)| *axes).collect::<Vec<_>>()
+    };
+    assert_eq!(seen(), [first, rest, part], "and the last is still held");
+    let reply = control("release L0/0");
+    assert_eq!(reply, "released left stick x+left stick y\n");
+    assert_eq!(seen(), [first, rest, part, rest]);
+    assert_eq!(PRESSES.load(Ordering::Acquire), 4, "Cross again, once");
 }
 
 #[test]
@@ -194,6 +189,7 @@ fn a_test_run_window_leaves_the_owner_alone() {
     control("press Cross~0.1");
     wait(300);
     assert_eq!(PRESSES.load(Ordering::Acquire), 2, "pressed and released");
+    sticks_and_triggers();
 
     let cover = cover(hwnd);
     let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;

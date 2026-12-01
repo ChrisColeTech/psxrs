@@ -5,6 +5,7 @@ mod color;
 mod component;
 mod formatted;
 mod image;
+mod lanes;
 mod layer;
 mod pack;
 mod scalar;
@@ -36,11 +37,20 @@ impl Translator<'_> {
             ("sop2", sop2::S_BFE_U32) => self.scalar_field(instruction),
             ("sop2", sop2::S_BFE_U64) => self.scalar_long_field(instruction),
             ("sop2", sop2::S_LSHL4_ADD_U32) => self.shift_add(instruction),
-            // gfx10 numbers these three as gfx7 does.
+            ("sop2", sop2::S_MUL_HI_U32) => self.scalar_high_product(instruction),
+            ("vop1", vop1::V_READFIRSTLANE_B32) => self.first_lane(instruction),
+            // gfx10 numbers these five as gfx7 does.
             (
                 "vopc",
-                number @ (vopc::V_CMPX_LT_F32 | vopc::V_CMPX_GT_F32 | vopc::V_CMPX_GE_F32),
+                number @ (vopc::V_CMPX_LT_F32
+                | vopc::V_CMPX_GT_F32
+                | vopc::V_CMPX_GE_F32
+                | vopc::V_CMPX_EQ_U32
+                | vopc::V_CMPX_GT_U32),
             ) => self.compare_exec(instruction, number),
+            operation if vector::chained(operation).is_some() => {
+                self.gfx10_vector(instruction, operation, false)
+            }
             ("vop1", vop1::V_CVT_FLR_I32_F32)
             | (
                 "vop2",

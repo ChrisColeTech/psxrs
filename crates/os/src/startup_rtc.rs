@@ -8,6 +8,9 @@
 //! rest), `rtc.cpp:600-639,933-990` (GetTick checks the date-time first; SetTick; resolution
 //! 1000000), `rtc.cpp` `sceRtcTickAdd*` (null INVALID_POINTER), `rtc_error.h`.
 
+mod date_text;
+mod text_calls;
+
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -89,6 +92,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             })())
         }),
     )?;
+    text_calls::register(registry)?;
     register_conversions(registry)?;
     register_additions(registry)
 }
