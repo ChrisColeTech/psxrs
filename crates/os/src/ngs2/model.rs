@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use super::layout::{RACK_HEADER_BYTES, VOICE_STRIDE};
+use super::layout::{BUFFER_INFO_BYTES, RACK_HEADER_BYTES, VOICE_STRIDE};
 use super::sampler::Sampler;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -68,6 +68,16 @@ pub(crate) struct Engine {
     pub systems: BTreeMap<u64, System>,
     pub racks: BTreeMap<u64, Rack>,
     pub voices: BTreeMap<u64, Voice>,
+    /// The systems and racks whose buffer came from the title's allocator.
+    pub allocated: BTreeMap<u64, Allocated>,
+}
+
+/// A buffer from the title's allocator: what its handler left in the buffer information, and
+/// the handler that frees it.
+#[derive(Clone, Copy)]
+pub(crate) struct Allocated {
+    pub info: [u8; BUFFER_INFO_BYTES],
+    pub free: u64,
 }
 
 pub(crate) fn voice_handle(rack: u64, index: u32) -> u64 {
@@ -110,15 +120,15 @@ impl Engine {
         self.racks.remove(&handle).is_some()
     }
 
+    /// The handles of a system's racks, in handle order.
+    pub fn racks_of(&self, system: u64) -> Vec<u64> {
+        let owned = self.racks.iter().filter(|(_, rack)| rack.system == system);
+        owned.map(|(rack, _)| *rack).collect()
+    }
+
     /// Removes a system and its racks. False: no such system.
     pub fn remove_system(&mut self, handle: u64) -> bool {
-        let racks: Vec<u64> = self
-            .racks
-            .iter()
-            .filter(|(_, rack)| rack.system == handle)
-            .map(|(rack, _)| *rack)
-            .collect();
-        for rack in racks {
+        for rack in self.racks_of(handle) {
             self.remove_rack(rack);
         }
         self.systems.remove(&handle).is_some()

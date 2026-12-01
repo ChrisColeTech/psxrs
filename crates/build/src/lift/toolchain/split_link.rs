@@ -160,14 +160,14 @@ fn import_library(
     run(command, &def)
 }
 
-fn run(mut command: Command, what: &str) -> Result<(), LiftError> {
+pub(super) fn run(mut command: Command, what: &str) -> Result<(), LiftError> {
     let result = command.output()?;
     if result.status.success() {
         return Ok(());
     }
     Err(LiftError(format!(
         "lift link of {what} failed: {}",
-        String::from_utf8_lossy(&result.stderr).trim()
+        super::failure(&result)
     )))
 }
 

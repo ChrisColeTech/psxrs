@@ -11,6 +11,8 @@ use crate::{Backend, Call, GuestCallResult};
 
 #[path = "sync_cost.rs"]
 mod cost;
+#[path = "sync_destroy.rs"]
+mod destroy;
 #[path = "sync_probe.rs"]
 mod probe;
 #[path = "sync_stress.rs"]
@@ -141,6 +143,21 @@ impl Fixture {
             std::thread::sleep(Duration::from_millis(1));
         }
     }
+
+    /// Waits until the last thread to fall asleep did so for the only mutex there is.
+    fn waits_for_the_mutex(&self) {
+        let end = Instant::now() + BOUND;
+        loop {
+            let values = objects(&self.1, "test").unwrap();
+            let mutex = Arc::as_ptr(&values.mutexes.values().next().unwrap().wake);
+            if self.1.probe.last.load(Ordering::SeqCst) == mutex.addr() {
+                return;
+            }
+            drop(values);
+            assert!(Instant::now() < end, "nobody waits for the mutex");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
 }
 
 fn result<T>(receiver: &Receiver<T>, what: &str) -> T {
@@ -213,10 +230,7 @@ fn a_condition_wait_frees_and_retakes_its_mutex() {
     assert_eq!(result(&first, "the mutex's waiter").unwrap(), 0);
     fixture.asleep(1);
     fixture.ok(1, SIGNAL, &[0x1008]);
-    let end = Instant::now() + BOUND;
-    while fixture.1.probe.sleeps.load(Ordering::SeqCst) < 3 && Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(1));
-    }
+    fixture.waits_for_the_mutex();
     assert!(waiter.try_recv().is_err(), "the mutex is still held");
     assert_eq!(fixture.call(1, COND_DESTROY, &[0x1008]).unwrap(), 0);
     fixture.ok(1, UNLOCK, &[0x1000]);

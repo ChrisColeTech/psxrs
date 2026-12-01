@@ -84,23 +84,26 @@ pub fn register_saves(
     title_id: &str,
     own: Option<&Path>,
 ) -> Result<(), RegistryError> {
-    let own = own.map(|folder| folder.join(SAVE_FOLDER[1]));
-    let root = match given(own.as_deref(), SAVE_DIR_ENV) {
-        Some(path) => path,
-        None => {
-            let local = std::env::var_os("LOCALAPPDATA").ok_or_else(|| {
-                RegistryError::new("save folder", "LOCALAPPDATA", "the variable is not set")
-            })?;
-            SAVE_FOLDER
-                .iter()
-                .fold(std::path::PathBuf::from(local), |path, part| {
-                    path.join(part)
-                })
-        }
-    };
     let folder = os::SaveFolder {
-        root,
+        root: save_root(own)?,
         title_id: title_id.to_owned(),
     };
     os::register_save_data(registry, vfs, folder)
 }
+
+/// Where saves are kept: in `own` before anything else.
+fn save_root(own: Option<&Path>) -> Result<PathBuf, RegistryError> {
+    let own = own.map(|folder| folder.join(SAVE_FOLDER[1]));
+    if let Some(path) = given(own.as_deref(), SAVE_DIR_ENV) {
+        return Ok(path);
+    }
+    let local = std::env::var_os("LOCALAPPDATA").ok_or_else(|| {
+        RegistryError::new("save folder", "LOCALAPPDATA", "the variable is not set")
+    })?;
+    let join = |path: PathBuf, part: &&str| path.join(part);
+    Ok(SAVE_FOLDER.iter().fold(PathBuf::from(local), join))
+}
+
+#[cfg(test)]
+#[path = "tests/families.rs"]
+mod tests;

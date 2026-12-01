@@ -47,6 +47,7 @@ pub const GROUP_SIZE_LIMIT: [u32; 3] = [128, 128, 64];
 pub const GROUP_INVOCATIONS_LIMIT: u32 = 128;
 pub const FIELD_COMPUTE_RESOURCES: &str = "COMPUTE_PGM_RSRC2";
 pub const FIELD_GROUP_SIZE: &str = "COMPUTE_NUM_THREAD";
+pub const FIELD_ORDER: &str = "memory order";
 pub const ENTRY_POINT: &str = "main";
 
 pub const FIELD_INSTRUCTION: &str = "instruction";
