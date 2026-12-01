@@ -3,8 +3,10 @@
 //! **A draw that writes no colour can have a pixel program bound.** rps5e
 //! (`pipeline/provider.rs:6312`) and AnyPS5 (`State.cpp:3071-3083`) don't run it when
 //! `DB_SHADER_CONTROL` asks for nothing more. Whether the hardware does isn't known. The
-//! program is left out only if its instructions also show that running it would change nothing.
+//! program is left out only if its instructions also show that running it would change nothing,
+//! or, when they can't, its translation does.
 
+use os::GuestAccess;
 use shader::{CompiledShader, ExportTarget, FetchedBuffer, Operation, ShaderBinary};
 
 use super::fetch::{self, Indices};
@@ -76,6 +78,22 @@ pub(super) fn vertex(
     })
 }
 
+/// Whether the translated pixel program exports colour and has no other effect. The
+/// translation follows which lanes are on. A program that turns on helper lanes (`s_wqm`) and
+/// then puts back the lanes it saved has no discard, and one that loses a lane has one.
+fn only_exports_colour(
+    reader: Reader<'_>,
+    preserves: bool,
+    memory: &dyn GuestAccess,
+) -> Result<bool, Error> {
+    let program = compile(&mut programs::pixel(reader, memory)?, preserves)?;
+    Ok(program.ir.block.iter().all(|operation| match operation {
+        Operation::Export { target, .. } => matches!(target, ExportTarget::RenderTarget(_)),
+        Operation::End => true,
+        Operation::StoreDword { .. } | Operation::Discard { .. } => false,
+    }))
+}
+
 /// The pixel stage. It is `None` when the draw writes no colour and the program bound, if
 /// there is one, could change nothing.
 pub(super) fn pixel(
@@ -92,11 +110,15 @@ pub(super) fn pixel(
             return Ok(None);
         }
         let bytes = programs::PIXEL.read(reader, memory)?;
-        return match code::effect(&bytes)? {
-            None => Ok(None),
-            Some(what) => refuse(format!(
-                "a draw with no colour output whose pixel program could do something: {what}"
-            )),
+        let Some(what) = code::effect(&bytes)? else {
+            return Ok(None);
+        };
+        let what =
+            format!("a draw with no colour output whose pixel program could do something: {what}");
+        return match only_exports_colour(reader, preserves, memory) {
+            Ok(true) => Ok(None),
+            Ok(false) => refuse(format!("{what}, and its translation does too")),
+            Err(error) => refuse(format!("{what}, and it can't be translated: {error}")),
         };
     }
     let mut binary = programs::pixel(reader, memory)?;

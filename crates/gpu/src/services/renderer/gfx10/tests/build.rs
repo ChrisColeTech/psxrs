@@ -8,7 +8,8 @@ use ash::vk;
 use super::super::htile::{Use, covers};
 use super::scene::words::*;
 use super::scene::{
-    KILLING_AT, SIZE, SOLID_AT, TARGET, and, build, build_on, colored, rectangle, refused,
+    HELPING_AT, KILLING_AT, LOSING_AT, SIZE, SOLID_AT, TARGET, and, build, build_on, colored,
+    rectangle, refused,
 };
 
 const DEPTH: u64 = 0x1_8201_0000;
@@ -67,6 +68,39 @@ fn depth_control_0x7007b0_uses_no_depth_surface() {
         let packets = and(and(colored(), depth(DEPTH, STENCIL, SIZE, 0)), set);
         refused(&packets, &[named, "0x200"]);
     }
+}
+
+/// Without colour, a program that turns on helper lanes is left out when it puts back exactly
+/// the lanes it had. One that could lose lanes is refused, and so is one that can't be
+/// translated because its registers aren't settled.
+#[test]
+fn a_program_that_puts_its_lanes_back_is_left_out_without_colour() {
+    let masked = |program: Vec<u32>| {
+        let no_colour = [
+            context(0x8e, &[0]),
+            context(0x200, &[0x777]),
+            clears(0.5, 0),
+        ];
+        let surface = depth(DEPTH, STENCIL, SIZE, 0);
+        let draw = [program, no_colour.concat(), surface].concat();
+        and(colored(), draw)
+    };
+    let made = build(&masked(pixel(HELPING_AT, 5, 4, &[0]))).expect("a request");
+    let request = made.expect("pixels").request;
+    assert!(request.pixel.is_none() && request.color.is_none());
+    let losing = masked(pixel(LOSING_AT, 6, 4, &[0]));
+    refused(&losing, &["s_wqm_b64", "its translation does too"]);
+    let unsettled = vec![
+        rectangles(SIZE.0, SIZE.1),
+        rectangle(0.0),
+        shader(8, &[(HELPING_AT >> 8) as u32, 0]),
+        shader(6, &[5]),
+        no_color(),
+        depth(DEPTH, STENCIL, SIZE, 0),
+        clears(0.5, 0),
+        context(0x200, &[0x777]),
+    ];
+    refused(&unsettled, &["s_", "it can't be translated", "not settled"]);
 }
 
 /// A clear writes its value whatever the draw's own tests and depth are. The inherited pixel

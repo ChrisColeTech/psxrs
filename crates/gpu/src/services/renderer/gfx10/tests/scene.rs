@@ -22,6 +22,28 @@ pub const KILLING_AT: u64 = 0x3000;
 /// Exports depth (`exp mrtz v0, off, off, off done vm`).
 pub const EXPORTING_AT: u64 = 0x3800;
 const EXPORTING: [u32; 4] = [0x7e00_0280, 0xf800_1881, 0, 0xbf81_0000];
+/// Saves its lanes, turns on helper lanes, and puts the saved lanes back before its export.
+pub const HELPING_AT: u64 = 0x3a00;
+const HELPING: [u32; 7] = [
+    0xbeea_047e, // s_mov_b64 vcc, exec
+    0xbefe_0a7e, // s_wqm_b64 exec, exec
+    0x7e00_0200, // v_mov_b32 v0, s0
+    0xbefe_046a, // s_mov_b64 exec, vcc
+    0xf800_1c0f, // exp mrt0 v0, v0, v0, v0 done compr vm
+    0,
+    0xbf81_0000,
+];
+/// As `HELPING`, but the lanes it puts back are the result of a comparison.
+pub const LOSING_AT: u64 = 0x3c00;
+const LOSING: [u32; 7] = [
+    0xbefe_0a7e,
+    0x7e00_0200,
+    0x7d84_0080, // v_cmp_eq_u32 vcc, 0, v0
+    0xbefe_046a,
+    0xf800_1c0f,
+    0,
+    0xbf81_0000,
+];
 pub const TARGET: u64 = 0x1_8101_0000;
 pub const SIZE: (u32, u32) = (128, 64);
 
@@ -49,6 +71,8 @@ fn memory() -> Memory {
         (SOLID_AT, program(&SOLID, 2)),
         (KILLING_AT, program(&KILLING, 3)),
         (EXPORTING_AT, program(&EXPORTING, 4)),
+        (HELPING_AT, program(&HELPING, 5)),
+        (LOSING_AT, program(&LOSING, 6)),
     ];
     for (address, program) in programs {
         bytes[address as usize..address as usize + program.len()].copy_from_slice(&program);
