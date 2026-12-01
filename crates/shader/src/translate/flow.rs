@@ -38,6 +38,7 @@ impl Translator<'_> {
         let Some(edges) = self.pending.remove(&offset) else {
             return Ok(());
         };
+        self.not_empty = None;
         for edge in edges {
             self.active = self.or(self.active, edge)?;
         }
@@ -84,6 +85,10 @@ impl Translator<'_> {
         }
         let stays = self.not(taken)?;
         self.active = self.and(self.active, stays)?;
+        // The wave only goes on here when EXEC has a lane.
+        if instruction.opcode == sopp::S_CBRANCH_EXECZ {
+            self.not_empty = Some(self.in_exec()?);
+        }
         Ok(())
     }
 
