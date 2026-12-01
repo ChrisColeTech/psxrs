@@ -3,6 +3,8 @@ mod audio;
 #[cfg(windows)]
 mod disk;
 #[cfg(windows)]
+mod local_time;
+#[cfg(windows)]
 mod media;
 #[cfg(windows)]
 mod media_reader;
@@ -12,7 +14,15 @@ mod media_types;
 mod random;
 
 #[cfg(windows)]
+pub(crate) use local_time::offset_at as zone_offset_at;
+#[cfg(windows)]
 pub(crate) use random::fill as fill_random;
+
+#[cfg(not(windows))]
+pub(crate) fn zone_offset_at(_utc: i64) -> Result<i64, RegistryError> {
+    let reason = "only the Windows host zone reader exists";
+    Err(RegistryError::new("host time zone", "offset", reason))
+}
 
 use std::sync::Arc;
 

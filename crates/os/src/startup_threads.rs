@@ -17,7 +17,8 @@ pub(crate) fn register(
     let records = ThreadRecords::default();
     crate::startup_thread_records::register(registry, attributes.clone(), records.clone())?;
     crate::startup_thread_scheduling::register(registry, &attributes, &records)?;
-    register_create(registry, attributes, records.clone())?;
+    let names = crate::thread_names::register(registry, records.clone())?;
+    register_create(registry, attributes, records.clone(), names)?;
     register_join(registry, records.clone())?;
     register_detach(registry)?;
     register_exit(registry, records)?;
@@ -28,6 +29,7 @@ fn register_create(
     registry: &mut Registry,
     attributes: ThreadAttributes,
     records: ThreadRecords,
+    names: crate::thread_names::ThreadNames,
 ) -> Result<(), RegistryError> {
     registry.register(
         "libkernel",
@@ -49,7 +51,8 @@ fn register_create(
                 priority: options.priority,
                 name: read_name(args, args.integer(4).unwrap_or(0))?,
             };
-            let result = args.guest_call(GuestCall::Spawn(context))?;
+            let name = context.name.clone();
+            let result = names.named(name, || args.guest_call(GuestCall::Spawn(context)))?;
             if result.thread == 0 {
                 return Err(RegistryError::new(
                     "scePthreadCreate",

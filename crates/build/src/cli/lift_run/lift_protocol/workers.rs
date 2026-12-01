@@ -10,6 +10,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+/// How often `leave` looks whether the threads have ended.
+const LEAVE_POLL: Duration = Duration::from_millis(10);
 
 pub(super) type Job = Box<dyn FnOnce() + Send>;
 
@@ -67,6 +71,17 @@ impl Workers {
         Ok(())
     }
 
+    /// Lets the waiting threads go and gives the others until `limit` to end. One still running
+    /// then (a guest's long sleep) is left to the process's end, so it cannot hold up the report
+    /// of a failed run.
+    pub fn leave(self, limit: Duration) {
+        drop(self.jobs);
+        let end = Instant::now() + limit;
+        while Instant::now() < end && !self.threads.iter().all(JoinHandle::is_finished) {
+            std::thread::sleep(LEAVE_POLL);
+        }
+    }
+
     /// Lets the waiting threads go and waits for every thread to end.
     pub fn finish(self) -> Result<(), String> {
         drop(self.jobs);
@@ -118,5 +133,20 @@ mod tests {
         release.send(()).expect("release");
         assert_eq!(finished.recv().expect("answer"), 10);
         workers.finish().expect("finish");
+    }
+
+    /// A failed run's end waits for its threads no longer than it is told to.
+    #[test]
+    fn leaving_does_not_wait_for_a_blocked_thread() {
+        let mut workers = Workers::new();
+        let (release, blocked) = channel::<()>();
+        let wait = move || {
+            let _ = blocked.recv();
+        };
+        workers.run(Box::new(wait)).expect("blocked call");
+        let start = std::time::Instant::now();
+        workers.leave(std::time::Duration::from_millis(30));
+        assert!(start.elapsed() < std::time::Duration::from_secs(5));
+        drop(release);
     }
 }

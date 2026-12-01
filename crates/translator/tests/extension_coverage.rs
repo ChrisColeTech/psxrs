@@ -47,12 +47,20 @@ fn sign_extension_flag_byte_and_fence_instructions_lower() {
 fn x87_partial_remainders_use_the_documented_rounding_modes() {
     // fprem1 (round-to-nearest remainder) and fprem (truncating remainder)
     let fprem1 = emitted(&[0xd9, 0xf5, 0xc3]);
-    assert!(fprem1.contains("remainderl(a,b)"), "{fprem1}");
+    assert!(fprem1.contains("lx_x87_remainder(c,1);"), "{fprem1}");
     let fprem = emitted(&[0xd9, 0xf8, 0xc3]);
-    assert!(fprem.contains("fmodl(a,b)"), "{fprem}");
-    for c in [&fprem1, &fprem] {
-        assert!(c.contains("c->x87.status&=~0x4700"), "{c}");
+    assert!(fprem.contains("lx_x87_remainder(c,0);"), "{fprem}");
+    // The helper runs the matching instruction, or on other targets the matching C function,
+    // and both replace C0 to C3.
+    let header = translator::runtime_header();
+    for text in [
+        "if(nearest)__asm__ volatile(\"fprem1\\n",
+        "else __asm__ volatile(\"fprem\\n",
+        "nearest?remainderl(a,b):fmodl(a,b)",
+    ] {
+        assert!(header.contains(text), "{text}");
     }
+    assert_eq!(header.matches("(c->x87.status&~0x4700)|").count(), 2);
     // fsincos leaves the cosine on top and the sine below it
     let fsincos = emitted(&[0xd9, 0xfb, 0xc3]);
     assert!(

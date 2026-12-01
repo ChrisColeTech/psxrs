@@ -3,11 +3,15 @@
 //! initializer) is turned into a real mutex on first lock, 2 marks a destroyed mutex.
 //! reference-matched: shadPS4Plus `src/core/libraries/kernel/threads/mutex.cpp:17-35,82-116,
 //! 248-306` (initializer values, default error-checking type, destroy and unlock rules).
+//! `scePthreadMutexTimedlock(mutex, microseconds)` is ETIMEDOUT when its time passes, also for
+//! a relock by the owner; a recursive mutex is taken again. reference-matched: rps5e
+//! `ps5hle/pthread/sync.rs:394-418, 958-965`; shadPS4Plus `mutex.cpp:459` (the same relative call).
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::startup_attributes::read_pointer;
-use crate::startup_sync::{Objects, State, create_mutex, current_thread, objects, wait};
+use crate::startup_sync::{Objects, State, create_mutex, current_thread, objects, wait_until};
 use crate::{Args, Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
@@ -23,18 +27,30 @@ const DESTROYED: u64 = 2;
 const ERROR_CHECK: u32 = 1;
 const RECURSIVE: u32 = 2;
 const ADAPTIVE: u32 = 4;
+const TIMED_LOCK: &str = "scePthreadMutexTimedlock";
+const TIMED_OUT: u64 = 0x8002_003c;
+
+/// How long a lock call waits for a mutex that is held.
+#[derive(Clone, Copy, PartialEq)]
+enum Patience {
+    None,
+    Forever,
+    /// The second argument, a `u32`.
+    Microseconds,
+}
 
 pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
-    for (nid, name, blocking) in [
-        ("9UK1vLZQft4", "scePthreadMutexLock", true),
-        ("upoVrzMHFeE", "scePthreadMutexTrylock", false),
+    for (nid, name, patience) in [
+        ("9UK1vLZQft4", "scePthreadMutexLock", Patience::Forever),
+        ("upoVrzMHFeE", "scePthreadMutexTrylock", Patience::None),
+        ("IafI2PxcPnQ", TIMED_LOCK, Patience::Microseconds),
     ] {
         let state = Arc::clone(&state);
         registry.register(
             LIBKERNEL,
             nid,
             name,
-            Arc::new(move |args| lock(args, &state, name, blocking)),
+            Arc::new(move |args| lock(args, &state, name, patience)),
         )?;
     }
     let unlock = Arc::clone(&state);
@@ -76,12 +92,17 @@ fn lock(
     args: &dyn Args,
     state: &State,
     name: &'static str,
-    blocking: bool,
+    patience: Patience,
 ) -> Result<Value, RegistryError> {
     let pointer = args.integer(0).unwrap_or(0);
     if pointer == 0 {
         return Ok(Value::Integer(INVALID));
     }
+    let blocking = patience != Patience::None;
+    let deadline = (patience == Patience::Microseconds).then(|| {
+        let limit = args.integer(1).unwrap_or(0) as u32;
+        Instant::now() + Duration::from_micros(u64::from(limit))
+    });
     let thread = current_thread(args)?;
     let mut values = objects(state, name)?;
     let Some(address) = resolve(args, state, &mut values, pointer, name)? else {
@@ -101,14 +122,19 @@ fn lock(
                 object.depth = object.depth.saturating_add(1);
                 return Ok(Value::Integer(0));
             }
-            if object.kind == ERROR_CHECK || !blocking {
+            // A timed relock by the owner waits out its time, whatever the mutex's type.
+            if deadline.is_none() && (object.kind == ERROR_CHECK || !blocking) {
                 return Ok(Value::Integer(if blocking { DEADLOCK } else { BUSY }));
             }
         }
         if !blocking {
             return Ok(Value::Integer(BUSY));
         }
-        values = wait(state, values, name)?;
+        let (next, late) = wait_until(state, values, deadline, name)?;
+        if late {
+            return Ok(Value::Integer(TIMED_OUT));
+        }
+        values = next;
     }
 }
 

@@ -7,6 +7,9 @@
 //! reference-matched: shadPS4Plus `kernel/file_system.cpp:528-600, 779-830, 1068-1100` (the
 //! checks; the reference removes a directory with its contents and copies on rename, where
 //! this follows the kernel's own rules: an occupied directory is refused, a rename moves).
+//! `rmdir`, which libc imports, is `sceKernelRmdir` in the POSIX form (-1 and errno).
+
+mod truncate;
 
 use std::sync::Arc;
 
@@ -60,6 +63,11 @@ pub(crate) fn register(registry: &mut Registry, vfs: Vfs) -> Result<(), Registry
             }),
         )?;
     }
+    if let Some(remove) = registry.function(LIBKERNEL, "naInUjYt3so") {
+        let remove = crate::ps5_posix_files::posix_form(remove);
+        registry.register_with_arity(LIBKERNEL, "c7ZnT7V1B98", "rmdir", 1, remove)?;
+    }
+    truncate::register(registry, vfs.clone())?;
     registry.register_with_arity(
         LIBKERNEL,
         "52NcYU9+lEo",

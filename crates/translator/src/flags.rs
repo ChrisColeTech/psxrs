@@ -8,10 +8,16 @@ pub const SF: u64 = 1 << 7;
 pub const OF: u64 = 1 << 11;
 pub const ALL: u64 = CF | PF | AF | ZF | SF | OF;
 
+/// Takes the six status flags a vector or x87 helper left in `c->rflags`. The others (the
+/// direction flag) stay as the function has them: `c->rflags` is only current at a sync.
+pub const FROM_CPU: &str = "F.old=(F.old&~0x8d5ull)|(c->rflags&0x8d5ull);F.defined=0;";
+
 pub fn definition(mnemonic: Mnemonic) -> Option<(&'static str, u64)> {
     match mnemonic {
-        Mnemonic::Add | Mnemonic::Adc => Some(("LX_ADD", ALL)),
-        Mnemonic::Sub | Mnemonic::Sbb | Mnemonic::Cmp | Mnemonic::Neg => Some(("LX_SUB", ALL)),
+        Mnemonic::Add => Some(("LX_ADD", ALL)),
+        Mnemonic::Sub | Mnemonic::Cmp | Mnemonic::Neg => Some(("LX_SUB", ALL)),
+        // Their carry, overflow and adjust bits come from `lx_carry_bits`, as `right`.
+        Mnemonic::Adc | Mnemonic::Sbb => Some(("LX_BIT", ALL)),
         Mnemonic::And | Mnemonic::Or | Mnemonic::Xor | Mnemonic::Test => {
             Some(("LX_LOGIC", CF | PF | ZF | SF | OF))
         }

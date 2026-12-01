@@ -40,6 +40,13 @@ impl ThreadRecords {
         Ok(())
     }
 
+    /// Whether `thread` runs: it has a record, or it is the calling thread (main has none until
+    /// its attributes are first asked for; to another thread it is unknown until then).
+    pub(crate) fn running(&self, args: &dyn Args, thread: u64) -> Result<bool, RegistryError> {
+        let recorded = self.values("thread state")?.contains_key(&thread);
+        Ok(recorded || thread == current_thread(args)?)
+    }
+
     /// Applies `change` to a live thread's attributes and returns the result: the calling thread
     /// without a record (main) starts from the defaults and keeps a record from then on; any other
     /// thread without a record is not running (None).

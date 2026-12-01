@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,6 +15,17 @@ pub(super) enum Event {
     Request(String),
     PeerExit,
     Error(String),
+    /// An import failed (`faults`): the run ends with this error.
+    Fault(String),
+}
+
+impl Event {
+    pub(super) fn fault(self) -> Option<String> {
+        match self {
+            Self::Fault(error) => Some(error),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -25,19 +36,17 @@ pub(super) struct Channel {
 }
 
 impl Channel {
-    pub(super) fn new(input: ChildStdin, output: ChildStdout) -> (Self, Receiver<Event>) {
+    /// The channel to a guest, reading what it writes; everything that is not an answer goes to
+    /// `events`.
+    pub(super) fn new(input: ChildStdin, output: ChildStdout, events: Sender<Event>) -> Self {
         let pending = Arc::new(Mutex::new(BTreeMap::new()));
-        let (events, receiver) = mpsc::channel();
         let reader_pending = Arc::clone(&pending);
         std::thread::spawn(move || read_frames(output, reader_pending, events));
-        (
-            Self {
-                input: Arc::new(Mutex::new(input)),
-                pending,
-                next: Arc::new(AtomicU64::new(1)),
-            },
-            receiver,
-        )
+        Self {
+            input: Arc::new(Mutex::new(input)),
+            pending,
+            next: Arc::new(AtomicU64::new(1)),
+        }
     }
 
     pub(super) fn respond(&self, request: u64, value: &str) -> Result<(), String> {
@@ -90,8 +99,9 @@ fn read_frames(output: ChildStdout, pending: SharedPending, events: Sender<Event
         let mut line = String::new();
         match output.read_line(&mut line) {
             Ok(0) => {
-                fail_pending(&pending, "lift peer exited");
+                // First: a call that loses its guest is not why the guest went away.
                 let _ = events.send(Event::PeerExit);
+                fail_pending(&pending, "lift peer exited");
                 return;
             }
             Ok(_) => dispatch(line.trim_end(), &pending, &events),

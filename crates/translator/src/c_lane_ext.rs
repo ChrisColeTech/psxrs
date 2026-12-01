@@ -23,15 +23,15 @@ static inline void lx_vec_align(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t b
     memcpy(q,b+base,16);memcpy(q+16,a+base,16);memset(z+base,0,16);
     if(imm<32)memcpy(z+base,q+imm,imm<=16?16:32-imm);}lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_vec_insert(Cpu*c,int d,int sr,uint64_t sa,uint64_t value,uint32_t ew,uint32_t lane,int zu){
-  uint8_t z[32];lx_vec_get(c,sr,sa,32,z);memcpy(z+(lane%(32/ew))*ew,&value,ew);lx_vec_put(c,d,0,32,z);if(zu)lx_vec_zero_upper(c,d);}
+  uint8_t z[32];lx_vec_get(c,sr,sa,32,z);memcpy(z+(lane%(16/ew))*ew,&value,ew);lx_vec_put(c,d,0,32,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline uint64_t lx_vec_extract(Cpu*c,int sr,uint64_t sa,uint32_t ew,uint32_t lane){uint8_t a[32];
-  lx_vec_get(c,sr,sa,32,a);return lx_lane_read(a,(lane%(32/ew))*ew,ew);}
+  lx_vec_get(c,sr,sa,16,a);return lx_lane_read(a,(lane%(16/ew))*ew,ew);}
 static inline void lx_insertps(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t imm,int zu){
   uint8_t a[16],b[16],z[16];lx_vec_get(c,ar,aa,16,a);lx_vec_get(c,br,ba,br<0?4:16,b);memcpy(z,a,16);
   memcpy(z+((imm>>4)&3)*4,b+(br<0?0:((imm>>6)&3)*4),4);for(uint32_t i=0;i<4;i++)if(imm&(1u<<i))memset(z+i*4,0,4);
   lx_vec_put(c,d,0,16,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_vec_dup(Cpu*c,int op,int d,int sr,uint64_t sa,uint32_t n,int zu){uint8_t a[32],z[32];
-  lx_vec_get(c,sr,sa,n,a);for(uint32_t base=0;base<n;base+=16){if(op==0){memcpy(z+base,a+base,8);memcpy(z+base+8,a+base,8);}
+  lx_vec_get(c,sr,sa,op==0&&n==16?8:n,a);for(uint32_t base=0;base<n;base+=16){if(op==0){memcpy(z+base,a+base,8);memcpy(z+base+8,a+base,8);}
     else for(uint32_t i=0;i<4;i++)memcpy(z+base+i*4,a+base+((i&2)+(op==1))*4,4);}
   lx_vec_put(c,d,0,n,z);if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_vec_partial(Cpu*c,int op,int d,int ar,uint64_t aa,int br,uint64_t ba,uint32_t ew,int zu){

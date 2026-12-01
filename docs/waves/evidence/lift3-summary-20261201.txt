@@ -1,0 +1,95 @@
+W-LIFT3: the data lowerings against the host CPU
+date: 2026-12-01
+host: Core Ultra 9 285K, Windows 10; llvm-mingw clang -O2 -fno-vectorize -fno-slp-vectorize
+branch: wave-lift3 (base c1fe5b5)
+
+Files beside this one
+  lift3-forms-20261201.tsv            the census, most used first, with the immediates seen
+  lift3-compare-before-20261201.tsv   on a scratch copy of c1fe5b5 with the final harness: every
+                                      wrong form and every form not compared, with its sites
+                                      per title (proven code and demand roots together)
+  lift3-compare-after-20261201.tsv    the same on the branch: only the forms not compared
+
+Commands
+  census:  PSXRS_FORM_CENSUS=<title>=<path> cargo test --release -p translator --test form_census
+           then PSXRS_FORM_CENSUS=merge PSXRS_EVIDENCE=1
+  compare: PSXRS_LIFT_PROBE=1 PSXRS_FORM_ROUNDS=1000 PSXRS_EVIDENCE=<label>
+           cargo test -p translator --test form_compare
+  threads: PSXRS_LIFT_PROBE=1 cargo test -p translator --test locked_updates
+
+Census (load_lift_program, no C compiled; E: was present before and after GTA VI's 106 s run)
+  title      forms  proven code  demand roots (can hold data)
+  Neptunia    1079      2424387         78704
+  Burst       1052      1252703         69063
+  GTA VI      1755     34644514         32615
+  all three   1858 distinct forms. A form is iced's Code (mnemonic, widths, legacy or VEX), whether
+  an operand is in memory, and lock/rep/repne.
+
+Comparison: 1763 forms, 15288 cases (each form: its registers in up to eight arrangements, memory
+at the last bytes before an unreadable page, up to 16 immediates the titles use and counts around
+each width).
+  compared sites of all sites: Neptunia 77.66%, Burst 80.38%, GTA VI 80.82%
+  of the sites that are not control flow or traps: 99.392%, 99.705%, 99.991%
+  wrong before 452, after 0 (1000 inputs a case; 500 inputs a case find 450 on the old code)
+  Compared: 16 general registers, 16 YMM registers whole, defined status flags and DF, MXCSR
+  control bits, 1024 bytes of memory, x87 registers, tags, TOP, control word and C0/C2/C3 for
+  x87 and MMX forms, and at a divide error its address and the registers.
+  Not compared: flags and results the manuals leave undefined (shifts by their masked count,
+  bsf/bsr of zero); MXCSR's exception-status bits (counted: they differ in 64 forms).
+  May differ between Intel and AMD, so not matched to Intel: the approximated lanes of
+  rcpps/rcpss/rsqrtps/rsqrtss (the kept lanes are compared); which NaN dpps returns when two of
+  its products are NaN (21 sites; any NaN is accepted there).
+
+Forms not compared
+  reason                                          forms  Neptunia   Burst    GTA VI
+  control flow, or a trap                            54    547298  256172   6647692
+  system (port I/O, rdtsc, cpuid, sldt, enter...)    25     11745    2976       172
+  operands not generated (moffs, segment, xlat)      10       146     169        27
+  AMD only (clzero, insertq, extrq, monitorx,
+    mwaitx)                                           5         0       0      2364
+  fsin: not lowered, a named stop                     1         2       0         0
+
+Wrong forms by cause, with their sites. A site is affected at run time only if its inputs reach the
+faulty case; for example, most shift sites use a count the old code handled.
+  cause                                            forms  Neptunia   Burst    GTA VI
+  signed setcc/cmovcc after an overflow (*)           28      1911    1827     24057
+  sar (64-bit shifted in zeros), all widths           15      5592    1846     22027
+  other shifts and rotates (count mask, zero
+    count, flags)                                     58      6858    6743    315487
+  adc/sbb carry out                                   46       628     750     21188
+  neg flags                                            8      1134     800      9694
+  tzcnt/lzcnt of zero and ZF; popcnt flags            13       190     112     20922
+  bextr/andn flags                                     8      1621    1106     91537
+  bts/btr, register index into memory                  3         0       1        86
+  push [rsp+x]                                         1       405     259      1554
+  ucomiss/ucomisd OF, SF, AF                           4      5099    4382    126088
+  vtestps/vtestpd test every bit                       7         0       0     14725
+  FMA: which NaN; scalar load too wide;
+    fmaddsub/fmsubadd run as fmadd/fmsub             105         0       0    360398
+  scalar floating-point loads, 16 bytes read          19     10295    6886     89035
+  shufpd sources swapped                               4        25      25     16401
+  pextr/pinsr/extractps lane numbers                  22       997    1080     33896
+  vextract*128 upper half, vinsert*128 source          6      1579     663     16325
+  round: scalar lanes, denormals, signaling NaN        9        65     376     11154
+  conversions: aliased scalar, narrowing, f16         18       407     297      5860
+  blends: byte width, 256-bit immediates               9       303       4      2631
+  vbroadcastsd width, vbroadcast*128 overflow          4        47       2      1141
+  legacy pshufd/pshuflw/pshufhw source                 3         0       0       219
+  vector shifts by a register, count above 32 bits    10        32      24       226
+  vpermilpd upper half                                 2        12       2         1
+  movhps/movhpd stores wrote the low half              3         0       0        19
+  rcpss/rsqrtss kept lanes                             4         0      36      5873
+  pcmpistri/pcmpestri/pcmpistrm                        3        12       4        12
+  x87: fxch, fucomi, fcmov used ST0 twice, and
+    others                                            39       933     963       972
+  lodsd upper half                                     1        39      74         1
+  (*) The conditional jumps jl/jge/jle/jg share lx_cond and had the same fault: 10666, 11238
+      and 128037 sites. They are control flow, so this harness does not run them.
+  cmpsd (item 1), shown wrong by host_compare: the SSE2 form has no site in the three titles.
+
+Locked instructions (found by reading the code, then shown by threads)
+  Guest threads are host threads that run in parallel, and no lowering used an atomic operation.
+  Four threads, 300001 updates each, on the same memory, 13 cases: before 13 wrong (lock inc dword
+  ended at 0x92a00 instead of 0x124f84), after 0 wrong.
+  lock-prefixed sites: Neptunia 339, Burst 135, GTA VI 129618
+  xchg with memory, always locked: Neptunia 138, Burst 48, GTA VI 10840

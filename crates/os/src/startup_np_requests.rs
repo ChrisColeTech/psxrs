@@ -45,7 +45,7 @@ pub(crate) struct Requests([Option<Request>; REQUESTS]);
 pub(crate) type Shared = Arc<Mutex<Requests>>;
 
 impl Requests {
-    fn create(&mut self, asynchronous: bool) -> u64 {
+    pub(crate) fn create(&mut self, asynchronous: bool) -> u64 {
         let Some(index) = self.0.iter().position(Option::is_none) else {
             return REQUEST_MAX;
         };

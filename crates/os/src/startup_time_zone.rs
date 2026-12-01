@@ -9,6 +9,8 @@
 //! zone has a standard date; `_daylight` when it has a daylight date and a non-zero daylight bias).
 //! Names byte-equal in rps5e `merged_exports.tsv`.
 
+mod convert;
+
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -56,6 +58,7 @@ pub(crate) fn guest_zone(zone: HostZone) -> (i32, i32) {
 }
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+    convert::register(registry)?;
     for library in ["libkernel", "libScePosix"] {
         registry.register_with_arity(
             library,
