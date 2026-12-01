@@ -7,9 +7,9 @@ license.workspace = true
 [dependencies]
 iced-x86 = "1.21"
 runtime = { path = "../runtime" }
+loader = { path = "../loader" }
 
 [dev-dependencies]
-loader = { path = "../loader" }
 package = { path = "../package" }
 
 [lints]

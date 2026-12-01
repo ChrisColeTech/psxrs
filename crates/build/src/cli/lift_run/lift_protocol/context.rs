@@ -168,7 +168,7 @@ fn hex(value: &str) -> Result<u64, String> {
     u64::from_str_radix(value, 16).map_err(|error| error.to_string())
 }
 
-fn decode(value: &str, output: &mut [u8]) -> Result<(), RegistryError> {
+pub(super) fn decode(value: &str, output: &mut [u8]) -> Result<(), RegistryError> {
     if value.len() != output.len() * 2 {
         return Err(protocol_error("read", "wrong byte count"));
     }

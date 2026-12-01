@@ -1,4 +1,8 @@
+mod surface;
+
 use std::time::Duration;
+
+pub use surface::{DisplayFormat, SurfaceShape, fit};
 
 #[derive(Debug)]
 pub enum Error {

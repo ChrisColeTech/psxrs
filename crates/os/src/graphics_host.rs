@@ -1,0 +1,61 @@
+//! The boundary between the system libraries and the GPU stack. `os` cannot name the `gpu` crate
+//! (docs/00 section 1: `gpu` depends on `os`), so the VideoOut and GnmDriver families talk to it
+//! through `GraphicsHost`, which `gpu` implements and the runner wires in. `GuestAccess` is guest
+//! memory outside an import call: the GPU reads surfaces and command buffers through it, and the
+//! vblank thread writes the buffer labels.
+
+use crate::RegistryError;
+
+/// Guest memory by guest address, usable from any thread at any time.
+pub trait GuestAccess: Send + Sync {
+    fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError>;
+    fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError>;
+}
+
+/// A registered display buffer: where its texels are and how they are stored.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Surface {
+    pub address: u64,
+    pub width: u32,
+    pub height: u32,
+    /// Texels per row in memory (at least `width`).
+    pub pitch: u32,
+    /// The VideoOut pixel-format word, as the title passed it.
+    pub pixel_format: u32,
+    /// False for a linear surface, true for the display tiling mode.
+    pub tiled: bool,
+}
+
+/// One submitted command buffer: its guest address and its size in bytes (0 when absent).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CommandBuffer {
+    pub address: u64,
+    pub bytes: u32,
+}
+
+/// Something the command stream asked the system to do once its packets had run.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GraphicsEvent {
+    /// An end-of-pipe interrupt: the GraphicsCore event `ident` fires on every queue that added it.
+    EndOfPipe { ident: u64 },
+}
+
+pub trait GraphicsHost: Send + Sync {
+    /// The surface is registered as a display buffer: the GPU may render to it, and a flip of it
+    /// shows its contents.
+    fn register_surface(&self, surface: &Surface) -> Result<(), RegistryError>;
+
+    /// Shows a display buffer's current contents (`None`: a blank frame).
+    fn present(
+        &self,
+        surface: Option<&Surface>,
+        memory: &dyn GuestAccess,
+    ) -> Result<(), RegistryError>;
+
+    /// Executes submitted draw command buffers, each with its constant command buffer, in order.
+    fn submit(
+        &self,
+        buffers: &[(CommandBuffer, CommandBuffer)],
+        memory: &dyn GuestAccess,
+    ) -> Result<Vec<GraphicsEvent>, RegistryError>;
+}

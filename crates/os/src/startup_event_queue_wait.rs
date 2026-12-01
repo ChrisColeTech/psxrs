@@ -68,6 +68,13 @@ fn wait(args: &dyn Args, queues: &Queues, sync: &State) -> Result<Value, Registr
                 event.2 = 0;
             }
         }
+        for event in pending.system.iter_mut().filter(|event| event.triggered) {
+            if delivered.len() == count as usize {
+                break;
+            }
+            delivered.push(event.bytes());
+            event.triggered = false;
+        }
         if !delivered.is_empty() {
             break;
         }

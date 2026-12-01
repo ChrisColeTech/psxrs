@@ -34,6 +34,11 @@ fn start() -> &'static Start {
     })
 }
 
+/// Microseconds since the process started, for the families that stamp it into a status.
+pub(crate) fn process_micros() -> u64 {
+    start().instant.elapsed().as_micros() as u64
+}
+
 type Clock = fn() -> Result<u64, RegistryError>;
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {

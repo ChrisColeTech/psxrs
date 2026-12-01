@@ -45,7 +45,6 @@ fn open(root: &Path) -> Result<(), String> {
         data_dir: folder,
         backend: words::BACKEND_LIFT.to_owned(),
     };
-    let shown = front::run(&display, &mut host);
-    host.stop();
-    shown
+    // the window closed: the process ends, and the run's guest process with it
+    front::run(&display, &mut host)
 }

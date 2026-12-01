@@ -1,89 +1,63 @@
-//! The run inside a player's window: `<this program> lift-run <package>` past the startup
-//! boundary (`PSXRS_X5_CONTINUE`), its output in lift-run.log, and the sentence the window shows
-//! for it: running, or where it stopped (read from lift-run's own error line).
+//! The run inside a player's window: the lift run (`cli::lift_run`) on a thread of this process,
+//! past the startup boundary, showing the game's frames inside the window. Its stop is written
+//! to lift-run.log and becomes the sentence the window shows: running, or where it stopped.
+//! The system libraries and the GPU run here, in the window's own process, so the swapchain
+//! belongs to the process that owns the window; the lifted guest is a child process that ends
+//! with this one (the job the player confines its children in).
 
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use front::model::{FrontHost, Key};
+use front::model::{FrontHost, Key, VideoFrame};
 
+use crate::cli::lift_run::{self, graphics, graphics::Graphics};
 use crate::constants::play;
 
 pub struct RunHost {
     state: Arc<Mutex<String>>,
-    child: Arc<Mutex<Option<Child>>>,
+    root: PathBuf,
+    log: PathBuf,
+    /// The run's GPU, once the window exists.
+    graphics: Option<Arc<Graphics>>,
 }
 
 impl RunHost {
-    /// Starts the run and a watcher that turns its end into the window's sentence.
+    /// The host of a run that starts when the window exists (`window_ready`).
     pub fn start(root: &Path, logs: &Path) -> RunHost {
-        let host = RunHost {
+        RunHost {
             state: Arc::new(Mutex::new(play::RUNNING.to_owned())),
-            child: Arc::new(Mutex::new(None)),
-        };
-        let log = logs.join(play::RUN_LOG);
-        match spawn(root, &log) {
-            Err(error) => set(&host.state, fill(play::NOT_STARTED, &error)),
-            Ok(child) => {
-                if let Ok(mut slot) = host.child.lock() {
-                    *slot = Some(child);
+            root: root.to_path_buf(),
+            log: logs.join(play::RUN_LOG),
+            graphics: None,
+        }
+    }
+
+    /// Starts the run, which shows its frames inside `window`; its end becomes the window's
+    /// sentence and lift-run.log's last line.
+    fn launch(&mut self, window: isize) {
+        let (state, root, log) = (Arc::clone(&self.state), self.root.clone(), self.log.clone());
+        let graphics = graphics::create(Some(window));
+        self.graphics = Some(Arc::clone(&graphics));
+        let started = std::thread::Builder::new()
+            .name("lift-run".to_owned())
+            .spawn(move || {
+                let result = lift_run::execute(&root, true, &graphics);
+                let line = match &result {
+                    Ok(()) => String::new(),
+                    Err(error) => format!("{}{error}\n", play::ERROR_PREFIX),
+                };
+                if let Err(error) = std::fs::write(&log, &line) {
+                    eprintln!("{}: {error}", log.display());
                 }
-                let (state, child) = (Arc::clone(&host.state), Arc::clone(&host.child));
-                std::thread::spawn(move || watch(&state, &child, &log));
-            }
-        }
-        host
-    }
-
-    /// The window closed: a run still going ends with it.
-    pub fn stop(&self) {
-        if let Ok(mut slot) = self.child.lock()
-            && let Some(child) = slot.as_mut()
-        {
-            let _ = child.kill();
-            let _ = child.wait();
+                set(&state, stop_text(result.is_ok(), &line));
+            });
+        if let Err(error) = started {
+            set(&self.state, fill(play::NOT_STARTED, &error.to_string()));
         }
     }
 }
 
-fn spawn(root: &Path, log: &PathBuf) -> Result<Child, String> {
-    let me = std::env::current_exe().map_err(|error| error.to_string())?;
-    let file = std::fs::File::create(log).map_err(|error| format!("{}: {error}", log.display()))?;
-    let copy = file.try_clone().map_err(|error| error.to_string())?;
-    Command::new(me)
-        .arg("lift-run")
-        .arg(root)
-        .current_dir(root)
-        .env(play::CONTINUE_ENV, "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(file))
-        .stderr(Stdio::from(copy))
-        .spawn()
-        .map_err(|error| error.to_string())
-}
-
-fn watch(state: &Mutex<String>, child: &Mutex<Option<Child>>, log: &Path) {
-    loop {
-        let ended = match child.lock() {
-            Ok(mut slot) => match slot.as_mut().map(Child::try_wait) {
-                Some(Ok(Some(status))) => Some(status.success()),
-                Some(Ok(None)) => None,
-                _ => return,
-            },
-            Err(_) => return,
-        };
-        if let Some(success) = ended {
-            let output = std::fs::read_to_string(log).unwrap_or_default();
-            set(state, stop_text(success, &output));
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(play::POLL_MS));
-    }
-}
-
-/// The window's sentence for a finished run: where it stopped, by lift-run's last error line.
+/// The window's sentence for a finished run: where it stopped, by the run's last error line.
 pub fn stop_text(success: bool, output: &str) -> String {
     if success {
         return format!("{} {}", play::ENDED, play::DETAILS);
@@ -101,7 +75,6 @@ pub fn stop_text(success: bool, output: &str) -> String {
         .map(str::trim)
         .filter(|name| !name.is_empty());
     let stop = match unimplemented {
-        Some(play::GPU_BOUNDARY) => play::STOP_GPU.to_owned(),
         Some(name) => fill(play::STOP_UNIMPLEMENTED, name),
         None => fill(play::STOP_OTHER, reason),
     };
@@ -128,6 +101,19 @@ impl FrontHost for RunHost {
     fn touch_changed(&mut self, _x: u32, _y: u32, _pressed: bool) {}
 
     fn quit_requested(&mut self) {}
+
+    fn window_ready(&mut self, handle: isize) {
+        self.launch(handle);
+    }
+
+    fn video_frame(&mut self) -> Option<VideoFrame> {
+        let (width, height, bgra) = self.graphics.as_ref()?.last_frame()?;
+        Some(VideoFrame {
+            width,
+            height,
+            bgra,
+        })
+    }
 
     fn run_state(&mut self) -> Option<String> {
         self.state.lock().ok().map(|text| text.clone())

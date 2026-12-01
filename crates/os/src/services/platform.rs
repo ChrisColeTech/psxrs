@@ -1,3 +1,5 @@
+pub(crate) mod audio;
+
 use crate::RegistryError;
 use crate::startup_time_zone::HostZone;
 

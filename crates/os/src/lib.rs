@@ -1,6 +1,11 @@
 //! Backend-neutral startup services and the sole HLE argument/dispatch boundary.
 
 mod args;
+mod audio_out;
+mod audio_out_device;
+mod audio_out_mix;
+mod event_queue_system;
+mod graphics_host;
 mod guest_objects;
 mod host_data;
 mod host_data_table;
@@ -8,6 +13,7 @@ mod mount;
 mod mount_layers;
 mod mount_packages;
 mod nid_names;
+mod pad_port;
 mod registry;
 mod registry_error;
 mod services;
@@ -73,11 +79,23 @@ mod startup_time_zone;
 mod startup_tls;
 mod startup_user_service;
 mod trace;
+mod ult_threads;
 mod vfs;
+mod video_out;
+mod video_out_buffers;
+mod video_out_constants;
+mod video_out_events;
+mod video_out_flip;
+mod video_out_port;
+mod video_out_status;
+mod video_out_vblank;
 
 pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, ReturnValue, Value,
 };
+pub use audio_out::{AudioOpener, AudioSink, register_audio_out};
+pub use audio_out_device::host_audio;
+pub use graphics_host::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, Surface};
 pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
 pub use host_data_table::SYMBOLS;
 pub use mount::{FileSource, HostMount, Mount, Node};
@@ -90,7 +108,7 @@ pub use startup::{GuestMemory, Process, Thread};
 pub use startup_app_param::register_app_parameters;
 pub use startup_files::register_files;
 pub use startup_flexible::register_flexible_memory;
-pub use startup_hle::register_startup;
+pub use startup_hle::{KernelServices, register_kernel, register_startup};
 pub use startup_modules::{ModuleRecord, register_modules};
 pub use startup_np_trophy::register_np_trophy;
 pub use startup_playgo::register_playgo;
@@ -99,3 +117,4 @@ pub use startup_system_service::SYSTEM_LANGUAGE;
 pub use startup_thread_specific_finish::{RUNTIME_LIBRARY, THREAD_SPECIFIC_NEXT};
 pub use trace::{Backend, ImportTrace, TraceResult};
 pub use vfs::Vfs;
+pub use video_out::register_video_out;

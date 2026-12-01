@@ -1,0 +1,53 @@
+//! Stand-ins for the run-time services the graphics and audio families register against. The
+//! diff verb only enumerates the registered names; it never calls an import, so none of these
+//! is ever reached, and each says so if it were.
+
+use std::sync::Arc;
+
+use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
+
+struct Unreached;
+
+fn unreached() -> RegistryError {
+    RegistryError::new("bringup", "diff", "the diff verb calls no import")
+}
+
+impl GraphicsHost for Unreached {
+    fn register_surface(&self, _: &Surface) -> Result<(), RegistryError> {
+        Err(unreached())
+    }
+
+    fn present(&self, _: Option<&Surface>, _: &dyn GuestAccess) -> Result<(), RegistryError> {
+        Err(unreached())
+    }
+
+    fn submit(
+        &self,
+        _: &[(CommandBuffer, CommandBuffer)],
+        _: &dyn GuestAccess,
+    ) -> Result<Vec<GraphicsEvent>, RegistryError> {
+        Err(unreached())
+    }
+}
+
+impl GuestAccess for Unreached {
+    fn read(&self, _: u64, _: &mut [u8]) -> Result<(), RegistryError> {
+        Err(unreached())
+    }
+
+    fn write(&self, _: u64, _: &[u8]) -> Result<(), RegistryError> {
+        Err(unreached())
+    }
+}
+
+/// Registers the VideoOut and AudioOut names.
+pub(super) fn register(
+    registry: &mut os::Registry,
+    kernel: &os::KernelServices,
+) -> Result<(), RegistryError> {
+    os::register_video_out(registry, kernel, Arc::new(Unreached), Arc::new(Unreached))?;
+    os::register_audio_out(
+        registry,
+        Arc::new(|_| Err("the diff verb opens no device".to_owned())),
+    )
+}

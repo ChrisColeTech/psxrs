@@ -85,7 +85,8 @@ fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Opti
             };
         }
     }
-    None
+    // a `bextr` selector bounded by a compare on the same bit field (the loader's rule)
+    loader::analysis::table_bit_fields::bit_field_bound(window, index)
 }
 
 /// Whether `instruction` writes the full register `register` (compares and tests do not).

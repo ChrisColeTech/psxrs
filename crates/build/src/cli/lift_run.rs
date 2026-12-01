@@ -1,18 +1,23 @@
 mod app0;
+pub mod graphics;
 mod lift_protocol;
 mod modules;
 mod process_memory;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use os::{Registry, RegistryError};
 
 use crate::constants::{out, words};
 use crate::lift::Manifest;
+use graphics::Graphics;
 use process_memory::MemorySizes;
 
+/// The `lift-run` verb: no window; past the boundary when `PSXRS_X5_CONTINUE` is set.
 pub fn run(root: &str) -> i32 {
-    match execute(Path::new(root)) {
+    let continuing = std::env::var_os(crate::constants::play::CONTINUE_ENV).is_some();
+    match execute(Path::new(root), continuing, &graphics::create(None)) {
         Ok(()) => out::EXIT_OK,
         Err(error) => {
             eprintln!("{}: {error}", words::PROGRAM);
@@ -21,7 +26,9 @@ pub fn run(root: &str) -> i32 {
     }
 }
 
-fn execute(root: &Path) -> Result<(), String> {
+/// Runs the lifted package: `continuing` goes past the startup boundary into the game, to its
+/// first stop; `graphics` is where the game's frames go.
+pub fn execute(root: &Path, continuing: bool, graphics: &Arc<Graphics>) -> Result<(), String> {
     let manifest = read_manifest(root)?;
     let image = root.join("lift-image.exe");
     let hash = crate::lift::hash_file(&image).map_err(|error| error.to_string())?;
@@ -29,8 +36,14 @@ fn execute(root: &Path) -> Result<(), String> {
         return Err(format!("{}: output SHA-256 mismatch", image.display()));
     }
     let memory = process_memory::sizes(root, &manifest)?;
-    let first = lift_protocol::execute(root, &manifest, memory)?;
-    let second = lift_protocol::execute(root, &manifest, memory)?;
+    let first = lift_protocol::execute(root, &manifest, memory, graphics, continuing)?;
+    // The repeat proves the startup boundary's trace is deterministic; a run that continues
+    // past it into the game is one run.
+    let second = if continuing {
+        first.clone()
+    } else {
+        lift_protocol::execute(root, &manifest, memory, graphics, false)?
+    };
     if first.len() != second.len()
         || first
             .iter()
@@ -70,9 +83,16 @@ fn read_manifest(root: &Path) -> Result<Manifest, String> {
     Ok(manifest)
 }
 
-fn registry(manifest: &Manifest, memory: MemorySizes) -> Result<Registry, RegistryError> {
+fn registry(
+    manifest: &Manifest,
+    memory: MemorySizes,
+    graphics: Arc<dyn os::GraphicsHost>,
+    access: Arc<dyn os::GuestAccess>,
+) -> Result<Registry, RegistryError> {
     let mut registry = Registry::default();
-    os::register_startup(&mut registry, memory.direct)?;
+    let kernel = os::register_kernel(&mut registry, memory.direct)?;
+    os::register_video_out(&mut registry, &kernel, graphics, access)?;
+    os::register_audio_out(&mut registry, os::host_audio())?;
     os::register_flexible_memory(&mut registry, memory.flexible)?;
     os::register_modules(&mut registry, modules::records(manifest))?;
     os::register_process_parameters(&mut registry, manifest.runtime.process_parameters)?;

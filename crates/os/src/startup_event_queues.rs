@@ -31,6 +31,8 @@ pub(crate) const FLAG_CLEAR: u16 = 0x20;
 pub(crate) struct Pending {
     /// (ident, flags, data, udata, triggered), user events only.
     pub(crate) events: Vec<(u64, u16, u64, u64, bool)>,
+    /// Events other families raise (`event_queue_system.rs`).
+    pub(crate) system: Vec<crate::event_queue_system::SystemEvent>,
     pub(crate) deleted: bool,
 }
 
@@ -54,7 +56,7 @@ fn poisoned() -> RegistryError {
 
 type UserChange = fn(&mut Pending, u64, u64) -> bool;
 
-pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), RegistryError> {
+pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<Queues, RegistryError> {
     let queues = Queues::default();
     let state = queues.clone();
     registry.register(
@@ -119,7 +121,8 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
         )?;
     }
     crate::startup_event_queue_wait::register(registry, &queues, &sync)?;
-    crate::startup_event_readers::register(registry)
+    crate::startup_event_readers::register(registry)?;
+    Ok(queues)
 }
 
 /// Adds a user event; adding an existing ident keeps one event with the new flags.

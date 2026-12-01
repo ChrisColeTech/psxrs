@@ -8,7 +8,12 @@ use iced_x86::{FlowControl, Instruction, Mnemonic, OpKind, Register};
 use crate::constants::MAX_JUMP_TABLE_ENTRIES;
 
 pub fn bound(history: &[Instruction], selector: Register) -> Option<usize> {
-    compared(history, selector.full_register()).or_else(|| copied_bound(history, selector))
+    compared(history, selector.full_register())
+        .or_else(|| copied_bound(history, selector))
+        .or_else(|| {
+            let (_, before) = history.split_last()?;
+            super::table_bit_fields::bit_field_bound(before, selector)
+        })
 }
 
 fn compared(history: &[Instruction], register: Register) -> Option<usize> {
@@ -70,7 +75,7 @@ fn copied_bound(history: &[Instruction], selector: Register) -> Option<usize> {
         })
 }
 
-fn writes(instruction: &Instruction, register: Register) -> bool {
+pub(super) fn writes(instruction: &Instruction, register: Register) -> bool {
     instruction.op0_kind() == OpKind::Register
         && instruction.op0_register().full_register() == register
         && !matches!(instruction.mnemonic(), Mnemonic::Cmp | Mnemonic::Test)
@@ -78,7 +83,7 @@ fn writes(instruction: &Instruction, register: Register) -> bool {
 
 /// The compared immediate at its comparison width, including a 64-bit `cmp rcx, imm`'s
 /// sign-extended forms (Estival `0x1404601e9`: `cmp rcx,0xf`).
-fn immediate(instruction: &Instruction, operand: u32) -> Option<u64> {
+pub(super) fn immediate(instruction: &Instruction, operand: u32) -> Option<u64> {
     match instruction.op_kind(operand) {
         OpKind::Immediate8 => Some(instruction.immediate8().into()),
         OpKind::Immediate8to16 => Some(instruction.immediate8to16() as u16 as u64),
@@ -95,7 +100,7 @@ fn immediate(instruction: &Instruction, operand: u32) -> Option<u64> {
 /// branch after it: `value` when the range test is "below" (`jae out` / `jb in`: libc memcpy at
 /// Peach Beach Splash `0x14154c0d5`, `cmp rdx,0x11; jae`), otherwise `value + 1` ("at most",
 /// `ja`/`jbe`); within the table limit.
-fn entries(path: &[Instruction], position: usize, value: u64) -> Option<usize> {
+pub(super) fn entries(path: &[Instruction], position: usize, value: u64) -> Option<usize> {
     let below = path
         .get(position + 1..)?
         .iter()
