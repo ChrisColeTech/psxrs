@@ -7,6 +7,7 @@ use crate::{ModuleRecord, Registry, RegistryError};
 /// The families with no run-time input; called from `register_startup`.
 pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), RegistryError> {
     crate::ps5_kernel_process::register(registry)?;
+    crate::ps5_direct_memory::register(registry)?;
     crate::ps5_random::register(registry)?;
     crate::ps5_system_service::register(registry)?;
     crate::ps5_user_service::register(registry)?;

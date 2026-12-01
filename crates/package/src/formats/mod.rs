@@ -7,6 +7,7 @@ pub mod fih;
 pub mod folder;
 pub mod inner;
 pub mod inode;
+pub mod kernel_json;
 pub mod kraken;
 pub mod naps;
 pub mod naps_cblock;

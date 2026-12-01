@@ -1,6 +1,7 @@
 pub mod executables;
 pub mod folder;
 pub mod keys_chain;
+pub mod memory_budget;
 pub mod outer_read;
 pub mod overlay;
 pub mod pkg4;
@@ -18,6 +19,7 @@ pub mod pkg_read;
 pub mod probe;
 
 pub use executables::open as open_executables;
+pub use memory_budget::{MemoryBudget, memory_budget};
 pub use overlay::layers;
 pub use pkg4::Pkg4;
 pub use pkg4_reader::Pkg4Reader;

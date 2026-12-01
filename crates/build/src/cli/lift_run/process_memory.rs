@@ -1,6 +1,7 @@
-//! The process's memory sizes from its `PT_SCE_PROC_PARAM` parameters, read from the lifted
-//! package's module images: the flexible size (448 MiB unless the parameters name one) and the
-//! direct memory left beside it.
+//! The process's memory sizes. A source whose metadata gives a budget (`package`'s
+//! `memory_budget`: a `param.json` source) uses it; otherwise they come from the
+//! `PT_SCE_PROC_PARAM` parameters, read from the lifted package's module images: the flexible
+//! size (448 MiB unless the parameters name one) and the direct memory left beside it.
 
 use std::path::Path;
 
@@ -13,6 +14,16 @@ pub(super) struct MemorySizes {
 }
 
 pub(super) fn sizes(root: &Path, manifest: &Manifest) -> Result<MemorySizes, String> {
+    if !manifest.source.is_empty() {
+        let budget = package::services::memory_budget(Path::new(&manifest.source))
+            .map_err(|error| error.to_string())?;
+        if let Some(budget) = budget {
+            return Ok(MemorySizes {
+                direct: budget.direct,
+                flexible: budget.flexible,
+            });
+        }
+    }
     let address = manifest
         .runtime
         .process_parameters

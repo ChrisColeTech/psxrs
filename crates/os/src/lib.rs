@@ -10,6 +10,8 @@ mod mount_layers;
 mod mount_packages;
 mod nid_names;
 mod nid_names_ps5;
+mod ps5_args;
+mod ps5_direct_memory;
 mod ps5_hle;
 mod ps5_kernel_process;
 mod ps5_posix_files;
