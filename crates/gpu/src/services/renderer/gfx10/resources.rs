@@ -1,51 +1,140 @@
-//! What a PS5 draw's programs read: their draw words, and its indices. **Buffers, textures,
-//! samplers and formatted loads are refused by name.**
+//! What a PS5 draw's programs read: buffers, textures, samplers and their draw words, and the
+//! draw's indices. `fetch` has the vertex programs' formatted loads.
+//!
+//! **A texture must be all of a render target that was drawn into.** It is sampled from that
+//! target's image. A texture in memory is refused by name: there is no gfx10 detiler, and
+//! linear ones aren't read yet.
 
 use ash::vk;
 use os::GuestAccess;
-use shader::CompiledShader;
+use shader::{BufferShape, CompiledShader, FetchedBuffer, FetchedWord, ImageShape, WordPath};
 
+use super::fetch::{self, Indices};
 use super::{Draw, refuse};
 use crate::constants::gfx10_draw::INDEX_TYPE;
 use crate::model::Error;
 use crate::model::gfx10::DrawSource;
+use crate::model::gfx10::descriptors::{Image, sampler};
+use crate::model::gfx10::surfaces::Rendered;
 use crate::services::renderer::request::Bound;
+use crate::services::renderer::samplers;
 use crate::services::renderer::stages::{read, words_at};
 
 /// The type's two bits, and bit 10, which the title sets. Both references read only the first
 /// two (rps5e `render/mod.rs:194-200`, AnyPS5 `Execution/src/Pm4.cpp:158`).
 const INDEX_TYPE_BITS: u32 = 0x403;
 
-/// The stage's descriptor set, by binding number.
+/// What a draw can read: the targets drawn into, and the memory that isn't theirs.
+#[derive(Clone, Copy)]
+pub(super) struct Guest<'a> {
+    pub rendered: &'a Rendered,
+    pub memory: &'a dyn GuestAccess,
+}
+
+impl<'a> Guest<'a> {
+    /// This, for a program with this user data.
+    pub fn with(self, user_data: &'a [u32]) -> Sources<'a> {
+        Sources {
+            user_data,
+            guest: self,
+        }
+    }
+}
+
+/// Where a program's resources come from.
+#[derive(Clone, Copy)]
+pub(super) struct Sources<'a> {
+    user_data: &'a [u32],
+    guest: Guest<'a>,
+}
+
+impl Sources<'_> {
+    fn words<const N: usize>(&self, path: &WordPath) -> Result<[u32; N], Error> {
+        let words = words_at(path, self.user_data, self.guest.memory, N)?;
+        let words = words.try_into();
+        words.map_err(|_| Error::Request(format!("{path} has another number of words")))
+    }
+
+    /// The bytes a program reads dwords from. A V# that swizzles, adds the lane, or isn't a
+    /// buffer has no shape.
+    fn buffer(&self, words: [u32; 4]) -> Result<Bound, Error> {
+        let shape = BufferShape::of(words);
+        let shape = shape.map_err(|error| Error::Shader(format!("a buffer: {error}")))?;
+        let buffer = FetchedBuffer {
+            shape,
+            descriptor: words,
+            offset: 0,
+            scalar_offset: 0,
+            index: None,
+        };
+        // Records of `stride` bytes, or bytes without one.
+        let count = u64::from(buffer.stride().max(1)) * u64::from(buffer.records());
+        let mut bytes = read(self.guest.memory, buffer.address(), count)?;
+        bytes.resize(bytes.len().next_multiple_of(4).max(4), 0);
+        Ok(Bound::Storage(bytes))
+    }
+
+    fn texture(&self, words: [u32; 8], shape: ImageShape) -> Result<Bound, Error> {
+        let image = Image::from_words(words).map_err(Error::Unsupported)?;
+        let at = image.texture.address;
+        if shape != ImageShape::Plane {
+            return refuse(format!("the texture at {at:#x} read as {shape:?}"));
+        }
+        match self.guest.rendered.at(at) {
+            Some(target) if image.is(target) => Ok(Bound::Target(at, image.texture)),
+            Some(target) => refuse(format!(
+                "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
+                target.layout
+            )),
+            None => refuse(format!("a texture in memory, with the words {words:08x?}")),
+        }
+    }
+}
+
+/// The stage's descriptor set, by binding number. `loads` are its formatted loads.
 pub(super) fn bound(
     program: &CompiledShader,
-    user_data: &[u32],
-    memory: &dyn GuestAccess,
+    sources: Sources<'_>,
+    loads: Option<(&[FetchedBuffer], &Indices)>,
 ) -> Result<Vec<(u32, Bound)>, Error> {
     let plan = &program.resources;
-    let kinds = [
-        ("buffers", plan.buffers.len()),
-        ("textures", plan.images.len()),
-        ("samplers", plan.samplers.len()),
-        ("formatted loads", plan.fetched.len()),
-    ];
-    if let Some((kind, count)) = kinds.iter().find(|(_, count)| *count != 0) {
-        return refuse(format!("a PS5 program that reads {count} {kind}"));
+    let mut bound = Vec::new();
+    for buffer in &plan.buffers {
+        let words = sources.words(&buffer.location)?;
+        bound.push((buffer.binding, sources.buffer(words)?));
     }
-    let Some(binding) = plan.words_binding else {
-        return Ok(Vec::new());
-    };
-    let mut block = vec![0; plan.words.len()];
+    for image in &plan.images {
+        if image.short_descriptor {
+            return refuse(format!("a texture of four words at {}", image.location));
+        }
+        let words = sources.words(&image.location)?;
+        bound.push((image.binding, sources.texture(words, image.shape)?));
+    }
+    for planned in &plan.samplers {
+        let words = sources.words(&planned.location)?;
+        let described = sampler(words).map_err(Error::Unsupported)?;
+        let spec = samplers::sampler(&described)?;
+        bound.push((planned.binding, Bound::Sampler(spec)));
+    }
+    // The draw words, then the words of each formatted load.
+    let mut block = vec![0; plan.words.len() + plan.fetched.len() * FetchedWord::COUNT];
     for planned in &plan.words {
-        let word = words_at(&planned.location, user_data, memory, 1)?;
+        let [word] = sources.words(&planned.location)?;
         let slot = block.get_mut(planned.index as usize);
-        let (Some(slot), [word]) = (slot, word.as_slice()) else {
-            return Err(Error::Request("a draw word outside its block".to_owned()));
-        };
-        *slot = *word;
+        *slot.ok_or_else(|| Error::Request("a draw word outside its block".to_owned()))? = word;
     }
-    let bytes = block.iter().flat_map(|word| word.to_le_bytes()).collect();
-    Ok(vec![(binding, Bound::Words(bytes))])
+    if !plan.fetched.is_empty() {
+        let Some((loads, indices)) = loads else {
+            return refuse("formatted loads outside a vertex program");
+        };
+        let memory = sources.guest.memory;
+        bound.extend(fetch::bind(plan, loads, indices, &mut block, memory)?);
+    }
+    if let Some(binding) = plan.words_binding {
+        let bytes = block.iter().flat_map(|word| word.to_le_bytes()).collect();
+        bound.push((binding, Bound::Words(bytes)));
+    }
+    Ok(bound)
 }
 
 /// The draw's index bytes, when it has indices.

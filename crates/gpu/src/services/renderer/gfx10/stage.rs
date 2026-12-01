@@ -5,10 +5,11 @@
 //! `DB_SHADER_CONTROL` asks for nothing more. Whether the hardware does isn't known. The
 //! program is left out only if its instructions also show that running it would change nothing.
 
-use os::GuestAccess;
 use shader::{CompiledShader, ExportTarget, Operation, ShaderBinary};
 
+use super::fetch::{self, Indices};
 use super::reader::Reader;
+use super::resources::Guest;
 use super::{code, programs, refuse, resources};
 use crate::constants::gfx10_draw::*;
 use crate::formats::{rectangles, spirv};
@@ -39,15 +40,17 @@ fn attributes(program: &CompiledShader) -> Vec<u32> {
 /// list. `layers` is how many layers the view of the draw's target has.
 pub(super) fn vertex(
     reader: Reader<'_>,
-    layers: u32,
-    rectangle_list: bool,
-    memory: &dyn GuestAccess,
+    (layers, rectangle_list): (u32, bool),
+    indices: &Indices,
+    guest: Guest<'_>,
 ) -> Result<(StageRequest, Option<Vec<u32>>), Error> {
-    let binary = programs::vertex(reader, layers, memory)?;
+    let mut binary = programs::vertex(reader, layers, guest.memory)?;
+    let loads = fetch::plan(&mut binary, guest.memory)?;
     let program = compile(&binary)?;
     let geometry = rectangle_list.then(|| rectangles::module(&attributes(&program)));
+    let sources = guest.with(&binary.registers.user_sgprs);
     let stage = StageRequest {
-        bound: resources::bound(&program, &binary.registers.user_sgprs, memory)?,
+        bound: resources::bound(&program, sources, Some((&loads, indices)))?,
         spirv: spirv::relink(&program.spirv, 0, &Some)?,
     };
     Ok((stage, geometry))
@@ -58,8 +61,9 @@ pub(super) fn vertex(
 pub(super) fn pixel(
     reader: Reader<'_>,
     writes_color: bool,
-    memory: &dyn GuestAccess,
+    guest: Guest<'_>,
 ) -> Result<Option<StageRequest>, Error> {
+    let memory = guest.memory;
     if !writes_color {
         let what = "a pixel program that runs without colour";
         reader.only(SHADER_CONTROL, !PIXEL_RUNS, what)?;
@@ -89,8 +93,9 @@ pub(super) fn pixel(
         let control = reader.get(PIXEL_INPUTS + input as usize).ok()?;
         (control & !0x1f == 0).then_some(control)
     };
+    let sources = guest.with(&binary.registers.user_sgprs);
     Ok(Some(StageRequest {
         spirv: spirv::relink(&program.spirv, 1, &route)?,
-        bound: resources::bound(&program, &binary.registers.user_sgprs, memory)?,
+        bound: resources::bound(&program, sources, None)?,
     }))
 }

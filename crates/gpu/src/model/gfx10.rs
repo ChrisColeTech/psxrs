@@ -1,6 +1,8 @@
 //! What one gfx10 (PS5) command packet asks for, as plain values. `formats::gfx10` makes them
-//! from words, and the gfx10 queue runs them. `surfaces` has the render targets' memory.
+//! from words, and the gfx10 queue runs them. `surfaces` has the render targets' memory, and
+//! `descriptors` a draw's textures and samplers.
 
+pub mod descriptors;
 pub mod surfaces;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

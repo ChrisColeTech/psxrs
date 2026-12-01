@@ -26,6 +26,8 @@ const ATTRIBUTE_BLOCK: u64 = 0x1400;
 const BUFFERS: u64 = 0x1460;
 const DESCRIPTION: u64 = 0x1500;
 const PACKETS: u64 = 0x8000;
+/// Where the shared tests' memory starts.
+const MEMORY_START: u64 = 0x1000;
 const MEMORY: usize = 0x10_0000;
 
 struct Shared(Arc<Mutex<Vec<u8>>>);
@@ -128,6 +130,11 @@ impl Title {
             Value::Integer(value) => Ok(value),
             Value::Float(_) => unreachable!("an integer result"),
         }
+    }
+
+    /// The first address past the title's memory. Mapping more moves it.
+    pub fn memory_end(&self) -> u64 {
+        MEMORY_START + self.memory.lock().expect("memory").len() as u64
     }
 
     pub fn put(&self, address: u64, bytes: &[u8]) {

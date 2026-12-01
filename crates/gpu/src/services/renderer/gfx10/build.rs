@@ -3,7 +3,9 @@
 use ash::vk;
 use os::GuestAccess;
 
+use super::fetch::Indices;
 use super::reader::Reader;
+use super::resources::Guest;
 use super::{Draw, color, depth, fixed, refuse, resources, stage};
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
@@ -76,9 +78,16 @@ pub(super) fn request(
         return Ok(None);
     }
     let writes_color = color.is_some();
-    let layers = layers(reader, writes_color)?;
-    let (vertex, geometry) = stage::vertex(reader, layers, rectangle_list, memory)?;
-    let pixel = stage::pixel(reader, writes_color, memory)?;
+    let shape = (layers(reader, writes_color)?, rectangle_list);
+    let guest = Guest { rendered, memory };
+    let index_buffer = resources::indices(draw, memory)?;
+    // What the hardware adds to an index before the program starts. The bases that the
+    // program itself adds are in its user words.
+    let offset = draw.state.user_config(INDEX_OFFSET).cast_signed();
+    let source = (index_buffer.as_ref(), draw.count);
+    let indices = Indices::new(source, offset, draw.state.instances)?;
+    let (vertex, geometry) = stage::vertex(reader, shape, &indices, guest)?;
+    let pixel = stage::pixel(reader, writes_color, guest)?;
     let (source, function, target) = blend.color;
     let (alpha_source, alpha_function, alpha_target) = blend.alpha;
     let mut constants = [0.0; 4];
@@ -97,13 +106,11 @@ pub(super) fn request(
         geometry,
         pixel,
         streams: Vec::new(),
-        indices: resources::indices(draw, memory)?,
+        indices: index_buffer,
         topology: vk::PrimitiveTopology::TRIANGLE_LIST,
         count: draw.count,
         instances: draw.state.instances,
-        // What the hardware adds to an index before the program starts. The bases that the
-        // program itself adds are in its user words.
-        vertex_offset: draw.state.user_config(INDEX_OFFSET).cast_signed(),
+        vertex_offset: offset,
         viewport,
         scissor,
         raster,
@@ -124,6 +131,12 @@ pub(super) fn request(
     Ok(Some(Made { request, targets }))
 }
 
+#[cfg(test)]
+#[path = "tests/refusals.rs"]
+mod refusals;
+#[cfg(test)]
+#[path = "tests/scene.rs"]
+mod scene;
 #[cfg(test)]
 #[path = "tests/build.rs"]
 mod tests;

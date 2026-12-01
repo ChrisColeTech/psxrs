@@ -9,6 +9,7 @@ mod build;
 mod code;
 mod color;
 mod depth;
+mod fetch;
 mod fixed;
 mod programs;
 mod reader;
