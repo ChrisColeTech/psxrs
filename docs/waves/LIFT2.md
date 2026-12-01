@@ -105,5 +105,25 @@ Tests: `lift/tests/toolchain.rs` (2: the flags per unit; opt-in, the table's com
 the ordinary flags). Neither can run on the old code, which has no `flags` function; the old flags'
 times are the comparison the second one makes.
 
+**The opt-in test no longer measures the wall clock (G18, 2026-12-01).** It failed once in a gate
+with other builds running (3.94 s against 6.47 s). **That failure was not reproduced:** under an
+even load (12 at a time, 24 runs each) the old and the new test always passed. That it was the
+load is likely, but not proven.
+
+- **Without timing:** clang's time report (`-ftime-report`) names the passes that ran. Block
+  placement must be in the ordinary compile's, and not in the table flags'. This clang (23.1.5)
+  gives no statistics to count instead. That alone does not show a faster compile, because
+  another pass could take the time.
+- **So the whole compile is still compared, with the same factor of two,** but by clang's own
+  processor time in that report. The two compiles take turns, and the best of three counts for
+  each. Measured: 2.2 s against 6.7 s. In one ordinary compile, the pass alone took 4.9 of 6.8 s.
+- **Why that is fair:** the table's compile took 2.7 and 2.8 s of wall time alone. When it was
+  started right after 40 others, it took 23.8 s (on 24 threads, at Below Normal), but its
+  processor time was 2.1 s, against 2.0 and 2.2 s alone. Processor time can still grow when
+  threads share a core or the clock drops, which is what the turns and the best of three are for.
+- **It still fails when it should:** with other, harmless table flags (in a scratch copy), it
+  fails, because the pass is in the second report. The processor time check itself was not made
+  to fail.
+
 Side findings: units are ordered by source size, but resumable code compiles far slower per byte,
 so a slow unit can start late and leave a one-compiler tail (Burst: 80 s of 367 s).
