@@ -41,7 +41,8 @@ fn main_reports_done_before_joining_threads() {
     let join = source.rfind("stop_threads();").expect("stop_threads call");
     assert!(done < join);
     // Service threads may still answer requests after DONE; process exit releases the memory.
-    assert!(!source.contains("VirtualFree(guest_base"));
+    // (`UNMAP` decommits a range at `guest_base+a`; the reservation itself is never freed.)
+    assert!(!source.contains("VirtualFree(guest_base,"));
     assert!(source.contains(
         "if(WaitForSingleObject(threads[i].handle,0)!=WAIT_OBJECT_0)TerminateThread(threads[i].handle,0);"
     ));

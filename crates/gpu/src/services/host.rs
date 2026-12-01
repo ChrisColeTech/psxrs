@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
+use super::executor::Executor;
 use super::frame_dump;
 use super::platform::Presenter;
 use crate::constants::{FRAME_DUMP_LIMIT, HOST};
@@ -23,6 +24,7 @@ pub struct HostOptions {
 
 pub struct Host {
     presenter: Mutex<Presenter>,
+    executor: Mutex<Executor>,
     frame_dump: Option<PathBuf>,
     flips: AtomicU64,
 }
@@ -31,9 +33,16 @@ impl Host {
     pub fn create(options: HostOptions) -> Result<Self, Error> {
         Ok(Self {
             presenter: Mutex::new(Presenter::create(options.window)?),
+            executor: Mutex::new(Executor::new()?),
             frame_dump: options.frame_dump,
             flips: AtomicU64::new(0),
         })
+    }
+
+    pub(super) fn executor(&self) -> Result<std::sync::MutexGuard<'_, Executor>, Error> {
+        self.executor
+            .lock()
+            .map_err(|_| Error::Driver("the executor lock is poisoned".into()))
     }
 
     /// The device's name and whether frames reach a window, for the run's log.
@@ -131,15 +140,18 @@ impl GraphicsHost for Host {
     fn submit(
         &self,
         buffers: &[(CommandBuffer, CommandBuffer)],
-        _memory: &dyn GuestAccess,
+        memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
-        Err(RegistryError::new(
-            HOST,
-            "submit",
-            format!(
-                "{} command buffers were submitted and the executor has not landed",
-                buffers.len()
-            ),
-        ))
+        self.run_buffers(buffers, memory)
+            .map_err(|error| refuse("submit", error))
+    }
+
+    fn execute(&self, words: &[u32], memory: &dyn GuestAccess) -> Result<(), RegistryError> {
+        self.run_words(words, memory)
+            .map_err(|error| refuse("the driver's own packets", error))
+    }
+
+    fn frame_done(&self) -> Result<(), RegistryError> {
+        Ok(())
     }
 }

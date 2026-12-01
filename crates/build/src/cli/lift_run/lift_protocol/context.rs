@@ -132,6 +132,18 @@ impl Args for Context {
             .and_then(|value| hex(value).map_err(|error| protocol_error("map", error)))
     }
 
+    fn unmap_memory(&self, address: u64, size: u64) -> Result<(), RegistryError> {
+        let line = self
+            .channel
+            .transact(self.thread, &format!("UNMAP {address:x} {size:x}"))
+            .map_err(|error| protocol_error("unmap", error))?;
+        if line == "OK" {
+            Ok(())
+        } else {
+            Err(protocol_error("unmap", line))
+        }
+    }
+
     fn is_mapped(&self, address: u64, size: u64) -> Result<bool, RegistryError> {
         let line = self
             .channel

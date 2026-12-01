@@ -8,15 +8,13 @@ license.workspace = true
 ash = "0.38"
 os = { path = "../os" }
 png = "0.18"
+shader = { path = "../shader" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
 ] }
-
-[dev-dependencies]
-shader = { path = "../shader" }
 
 [lints]
 workspace = true
