@@ -1,0 +1,121 @@
+# AGC register defaults, version 13 (sceAgcGetRegisterDefaults2 and its Internal form).
+# reference-matched, and the same in both: rps5e ps5hle/agc/regdefs_data.rs (PUBLIC_V11, which
+# version 13 uses, and INTERNAL_V13) and AnyPS5 libSceAgc/Command/include/RegisterDefaultsData.hpp
+# (its V11 tables with the changes its code makes: public 0x201 |= 0x10000; internal 0x81 = 1
+# and 0x101 = 3).
+# set<TAB>row<TAB>entries, all hexadecimal; a row may be repeated, and continues.
+# registersN: register:value in table N, first-last:value for consecutive registers.
+# groupsN: where each group of table N starts, first-last for consecutive starts.
+# types: key:word (the third word of each type is 0).
+public	registers0	202:cc0010 109:10 1e0:20010001 104:0 8f:0 8e:0 2dc:aa00 1:11000100
+public	registers0	200:0 201:10000 2af:40000 0:0 6:0 1f:0 203:0 db:0 2b0-2b1:0 10c-10d:0
+public	registers0	10b:0 db:0 1ff:0 204:0 20d:0 db:2000 206:43f 2f8:0 83:ffff 313:6000
+public	registers0	f0:0 ea:0 e9:0 292:2 293:6020000 e8:0 80:0 211:0 210:4000000 8d:0
+public	registers0	282:8 281:ffff0000 280:80008 2df:0 2de:1e9 205:240 20c:21 2f9:2d
+public	registers0	db:0 1ba:0 2a6:0 2ce:400 29b:2 2d6:0 103:ffffffff 2a1:0 2ad:0
+public	registers0	2d5:2000 2d4:88101000 2db:0 2f5-2f6:0 2fe-30d:0 30e-30f:ffffffff
+public	registers0	311:1fd2002 312:3ff0080 105-108:0 1e0-1e7:20010001 20-21:0 84:0
+public	registers0	85:20002000 86:0 87:20002000 88:0 89:20002000 8a:0 8b:20002000
+public	registers0	db:0 8-9:0 10:80000180 11:20000180 12-15:0 1a-1e:0 2:0 5:0
+public	registers0	2af:40000 7:0 b:0 a:0 eb:ff00ff00 ec:10000 f1-f2:0
+public	registers0	90:80000000 91:40004000 2fa-2fd:3f800000 2e2-2e3:0 2e0-2e1:0 3-4:0
+public	registers0	318:0 31b-31d:0 31e:48 31f:0 321:0 323-325:0
+public	registers0	390:0 398:0 3a0:0 3a8:0 3b0:0 3b8:8c6c000
+public	registers0	327:0 32a-32c:0 32d:48 32e:0 330:0 332-334:0
+public	registers0	391:0 399:0 3a1:0 3a9:0 3b1:0 3b9:8c6c000
+public	registers0	336:0 339-33b:0 33c:48 33d:0 33f:0 341-343:0
+public	registers0	392:0 39a:0 3a2:0 3aa:0 3b2:0 3ba:8c6c000
+public	registers0	345:0 348-34a:0 34b:48 34c:0 34e:0 350-352:0
+public	registers0	393:0 39b:0 3a3:0 3ab:0 3b3:0 3bb:8c6c000
+public	registers0	354:0 357-359:0 35a:48 35b:0 35d:0 35f-361:0
+public	registers0	394:0 39c:0 3a4:0 3ac:0 3b4:0 3bc:8c6c000
+public	registers0	363:0 366-368:0 369:48 36a:0 36c:0 36e-370:0
+public	registers0	395:0 39d:0 3a5:0 3ad:0 3b5:0 3bd:8c6c000
+public	registers0	372:0 375-377:0 378:48 379:0 37b:0 37d-37f:0
+public	registers0	396:0 39e:0 3a6:0 3ae:0 3b6:0 3be:8c6c000
+public	registers0	381:0 384-386:0 387:48 388:0 38a:0 38c-38e:0
+public	registers0	397:0 39f:0 3a7:0 3af:0 3b7:0 3bf:8c6c000
+public	registers0	c:0 d:40004000 191-1b0:0 16f-186:0
+public	registers0	10f:3f800000 111:3f800000 113:3f800000 110:0 112:0 114:0
+public	registers0	94:80000000 95:40004000 b4-b5:0
+public	registers0	115:3f800000 117:3f800000 119:3f800000 116:0 118:0 11a:0
+public	registers0	96:80000000 97:40004000 b6-b7:0
+public	registers0	11b:3f800000 11d:3f800000 11f:3f800000 11c:0 11e:0 120:0
+public	registers0	98:80000000 99:40004000 b8-b9:0
+public	registers0	121:3f800000 123:3f800000 125:3f800000 122:0 124:0 126:0
+public	registers0	9a:80000000 9b:40004000 ba-bb:0
+public	registers0	127:3f800000 129:3f800000 12b:3f800000 128:0 12a:0 12c:0
+public	registers0	9c:80000000 9d:40004000 bc-bd:0
+public	registers0	12d:3f800000 12f:3f800000 131:3f800000 12e:0 130:0 132:0
+public	registers0	9e:80000000 9f:40004000 be-bf:0
+public	registers0	133:3f800000 135:3f800000 137:3f800000 134:0 136:0 138:0
+public	registers0	a0:80000000 a1:40004000 c0-c1:0
+public	registers0	139:3f800000 13b:3f800000 13d:3f800000 13a:0 13c:0 13e:0
+public	registers0	a2:80000000 a3:40004000 c2-c3:0
+public	registers0	13f:3f800000 141:3f800000 143:3f800000 140:0 142:0 144:0
+public	registers0	a4:80000000 a5:40004000 c4-c5:0
+public	registers0	145:3f800000 147:3f800000 149:3f800000 146:0 148:0 14a:0
+public	registers0	a6:80000000 a7:40004000 c6-c7:0
+public	registers0	14b:3f800000 14d:3f800000 14f:3f800000 14c:0 14e:0 150:0
+public	registers0	a8:80000000 a9:40004000 c8-c9:0
+public	registers0	151:3f800000 153:3f800000 155:3f800000 152:0 154:0 156:0
+public	registers0	aa:80000000 ab:40004000 ca-cb:0
+public	registers0	157:3f800000 159:3f800000 15b:3f800000 158:0 15a:0 15c:0
+public	registers0	ac:80000000 ad:40004000 cc-cd:0
+public	registers0	15d:3f800000 15f:3f800000 161:3f800000 15e:0 160:0 162:0
+public	registers0	ae:80000000 af:40004000 ce-cf:0
+public	registers0	163:3f800000 165:3f800000 167:3f800000 164:0 166:0 168:0
+public	registers0	b0:80000000 b1:40004000 d0-d1:0
+public	registers0	169:3f800000 16b:3f800000 16d:3f800000 16a:0 16c:0 16e:0
+public	registers0	b2:80000000 b3:40004000 d2-d3:0 81:80000000 82:40004000
+public	groups0	0-3c 3e 4e 50 52 56 5e 60 68-69 6b 7c 7e 80 82 86 88 8a 8c 10c 10e 12e 146 1e6
+public	registers1	212-213:0 228:0 215:0 22a:ffffff 218:0 80:ffffff 6:ffffff 8a:0 10a:0 a:0
+public	registers1	8b:0 10b:0 b:0 224-227:0 107:ffff0000 87:ffff 7:ffff 20c-20d:0 c8-c9:0
+public	registers1	88-89:0 108-109:0 148-149:0 8-9:0 280:0 b2-b5:0 132-135:0 32-35:0
+public	registers1	82-83:0 102-103:0 240-24f:0 8c-ab:0 10c-12b:0 c-2b:0
+public	groups1	0-e 12 15 17 19 1b 1d 1f 21-22 26 2a 2e 30 32 42 62 82
+public	registers2	41f:0 41d-41e:0 25b:0 24a-24b:0 25f:0 262:0 a2:0 2bb:0 384:0 383:40000040
+public	registers2	248:0 242:0 380-381:0 2e4-2eb:0 2c4-2d3:0 2bc-2bf:0 35-3c:0 a2:0 25c-25e:0
+public	groups2	0-e 10 18 28 2c 34-35
+public	types	e24f806d:40400 f6c28182:40404 a6d12629:40408 6f6e55a5:4040c 0bc65da4:40410
+public	types	9e5ad592:40414 bb513b98:40418 ab64b23b:4041c 53c39964:40420 01396b11:40424
+public	types	b994ad29:40428 7d42019a:4042c 3548f523:40430 f43ad28a:40434 6de4c312:40438
+public	types	26ae2080:4043c 00a77ae0:40440 00a779b7:40444 5100100c:40448 59958bba:4044c
+public	types	0c06f17c:40450 9e0feb34:40454 6f104b72:40458 25c70d9c:4045c 3881201e:40460
+public	types	381c673c:40464 09afddaf:40468 367d63cf:4046c 43707db8:40470 f6ae26ba:40474
+public	types	1b917652:40478 94b1e4f7:4047c e3661b6c:40480 1eb8d73a:40484 15051fa3:40488
+public	types	9c51a7f1:4048c a20efc70:40490 0ec09f6e:40494 34a7d6d3:40498 ce831b94:4049c
+public	types	5cc72a74:404a0 3b77713c:404a4 40f64410:404a8 69441268:404ac 2e418b83:404b0
+public	types	a00d0c8d:404b4 b1289fb3:404b8 144832fb:404bc a14657c5:404c0 9890d9fa:404c4
+public	types	9016faf1:404c8 4b73ce27:404cc 5f5a3e7b:404d0 d4af3a51:404d4 6cf4f543:404d8
+public	types	5fb86ccb:404dc edefa188:404e0 d0de9ee6:404e4 c5831803:404e8 8e6de84b:404ec
+public	types	d0771662:408f0 569f7444:4004f4 5c6637cd:408f8 cae3e690:408fc 43fbd769:41100
+public	types	ef550356:200504 8f52e279:40908 1f2d8149:10090c 853d0614:40510 4413c6f9:40914
+public	types	67096014:44518 88f5e915:4091c 033f1eff:40920 918106bb:40924 95f0e7ac:41128
+public	types	b48cbab2:4092c 05bb3bc6:40930 94faba07:40934 38e92c91:204138 0b177b43:4093c
+public	types	48531062:800540 aaa964b9:181144 7690af6f:402948 078d7060:4094c
+public	types	5d6e3ec7:40401 57e7079a:40405 7467fafd:40409 9e826b50:4040d f899653a:40411
+public	types	dc484f18:40415 f9754e16:40419 f8e274f5:4041d 5da8bca3:40421 5ca726d8:40425
+public	types	5dd28360:40429 57efa0be:4042d 502363d5:40431 506d14bd:40435 b2609506:100439
+public	types	9e5cfb8a:40c3d c918df3e:40841 c9751c9c:40845 c97ef77a:40849 c927c6b9:4084d
+public	types	c92a1ec5:40851 c9e01b31:40855 50685f29:40459 b26219ca:10045d b25b6cf9:100461
+public	types	b2f86101:100465 07e3b155:40869 07e383c6:4086d bda98653:400471
+public	types	bdbd1d0f:800475 bd946fd4:800479 bdf02a4c:80047d
+public	types	19e93e85:40402 3b5c2af3:40406 47974a35:4040a 105971c2:4040e 7d137765:40412
+public	types	d187febc:40416 12f854ac:4041a 40d49ad1:4041e e3a37123:40422 8c0923da:40426
+public	types	bb8df494:4042a f6d8a76e:4042e 7620f1e9:40432 9ebfab10:40436 98a09d0e:4083a
+public	types	195d37d2:10083e f9ec4f85:101042 4626b750:80846 4cc673a0:20044a
+public	types	de5b3431:4044e 036ac8a6:c0452
+internal	registers0	e:2 2d3:0 207:0 314:202 1b5:1 1b1:0 2e4:0 291:0
+internal	groups0	0-7
+internal	registers1	216-217:ffffffff 219-21a:ffffffff 27d:4ff 204-206:0 100:ffffff 81:1 101:3 1:3
+internal	groups1	0-b
+internal	registers2	260:0
+internal	groups2	0
+internal	registers3	26c:0 94-95:0 26e:0 278:0 262:0
+internal	groups3	0-1 3
+internal	types	8fb4edb5:40400 700e23c3:40404 51a1d306:40408 d427322f:4040c f58fea31:40410
+internal	types	a7fbef3f:40414 e7d3ab13:40418 1b1658df:4041c 6ac156ef:40401 6ac15610:40405
+internal	types	6ac15009:40409 6ac153ba:4040d be7dcd73:40411 db00d71a:40415 db00d249:40419
+internal	types	db00ec60:4041d 0c4a80ef:40421 e27f8fe6:40425 c67efacf:40429 d9e6d9f7:4042d
+internal	types	60289246:40402 31f34b9f:40403 ac0f9e76:80407 929fd95d:40c0b

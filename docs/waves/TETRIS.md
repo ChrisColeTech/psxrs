@@ -124,10 +124,17 @@ Neither is debugged or worked around in this wave.
    host tool is allowed. After a later title rebuild, a host stack overflow in that
    interpreter is reported, not worked around: where the dispatch is not a tail jump, each
    lap of a loop that crosses functions uses more host stack.
-2. **Suspected from the code, not run:** `longjmp`, and the C++ unwinder's jump to a handler,
-   may return to their C caller instead of going to their target (W-L3's support is not
-   connected to the lift runner). If a run reaches `__cxa_throw`, `_Unwind_Resume`, `setjmp`
-   or `longjmp`, the caller and what happened next are reported. It gets its own wave.
+   **Update (lead, 2026-12-01, during W-AGC):** the correction is on main (`61e1d53`), so title
+   builds are allowed again. W-AGC still does not build the title: a fix for how lifted
+   functions jump to each other comes next and changes most chunks. A stop that needs a
+   rebuild goes to the lead first. Build 2 was made before the fall-through fix, so it still
+   returns early at the four places. After a rebuild the emulated-CPU loops may use more host
+   stack: W-LIFT5 measured 224 bytes a round in a similar floating-point case, not in this
+   title.
+2. **`longjmp` returns to its C caller instead of the `setjmp` site: confirmed by W-LIFT5 in a
+   compiled case, not seen in this title.** The C++ unwinder's jump to a handler probably does
+   the same. If a run reaches `__cxa_throw`, `_Unwind_Resume`, `setjmp` or `longjmp`, the
+   caller and what happened next are reported, and nothing is worked around.
 
 ## 1. Static diff and the import batch
 
