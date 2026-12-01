@@ -2,8 +2,11 @@
 
 mod args;
 mod audio_out;
+mod console_features;
 mod event_queue_system;
 mod gnm_events;
+mod gnm_init;
+mod gnm_packets;
 mod graphics_host;
 mod guest_objects;
 mod host_data;
@@ -41,6 +44,7 @@ mod startup_heap_trace;
 mod startup_hle;
 mod startup_libc;
 mod startup_memory;
+mod startup_memory_release;
 mod startup_mmap;
 mod startup_modules;
 mod startup_mutex;
@@ -78,6 +82,7 @@ mod startup_time;
 mod startup_time_zone;
 mod startup_tls;
 mod startup_user_service;
+mod thread_names;
 mod trace;
 mod ult_threads;
 mod vfs;

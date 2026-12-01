@@ -23,6 +23,7 @@ pub fn register_gnm_driver(
     registry: &mut Registry,
     kernel: &KernelServices,
 ) -> Result<(), RegistryError> {
+    crate::gnm_init::register(registry)?;
     let queues = kernel.queues.clone();
     registry.register(
         LIBRARY,

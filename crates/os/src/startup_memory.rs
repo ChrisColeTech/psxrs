@@ -12,17 +12,22 @@ const DIRECT_PAGE: u64 = 0x4000;
 /// The largest memory type `sceKernelAllocateDirectMemory` accepts (shadPS4 `memory.cpp:40`).
 const MAX_MEMORY_TYPE: u32 = 10;
 
+/// The physical allocations (start to size and type) and the direct mappings that show them
+/// (guest address to size and physical start).
 #[derive(Clone)]
-struct DirectMemory {
+pub(crate) struct DirectMemory {
     size: u64,
-    allocations: Arc<Mutex<BTreeMap<u64, (u64, u32)>>>,
+    pub(crate) allocations: Arc<Mutex<BTreeMap<u64, (u64, u32)>>>,
+    pub(crate) mappings: Arc<Mutex<BTreeMap<u64, (u64, u64)>>>,
 }
 
 pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<(), RegistryError> {
     let memory = DirectMemory {
         size,
         allocations: Arc::new(Mutex::new(BTreeMap::new())),
+        mappings: Arc::new(Mutex::new(BTreeMap::new())),
     };
+    crate::startup_memory_release::register(registry, &memory)?;
     let allocate_memory = memory.clone();
     let map_memory = memory.clone();
     registry.register(
@@ -69,6 +74,10 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<(), Registr
             let hint = u64::from_le_bytes(bytes);
             let address = args.map_memory(hint, length, protection, flags, physical, alignment)?;
             args.write_memory(output, &address.to_le_bytes())?;
+            let mut mappings = map_memory.mappings.lock().map_err(|_| {
+                RegistryError::new("sceKernelMapDirectMemory", "state", "lock poisoned")
+            })?;
+            mappings.insert(address, (length, physical));
             Ok(Value::Integer(0))
         }),
     )

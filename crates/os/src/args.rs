@@ -102,6 +102,15 @@ pub trait Args {
         ))
     }
 
+    /// Takes `[address, address + size)` out of the guest's mapped memory.
+    fn unmap_memory(&self, _address: u64, _size: u64) -> Result<(), RegistryError> {
+        Err(RegistryError::new(
+            "guest memory",
+            "unmap",
+            "backend does not expose unmapping",
+        ))
+    }
+
     /// Whether every page of `[address, address + size)` is mapped (committed) guest memory.
     fn is_mapped(&self, _address: u64, _size: u64) -> Result<bool, RegistryError> {
         Err(RegistryError::new(
