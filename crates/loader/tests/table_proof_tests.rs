@@ -66,6 +66,18 @@ fn a_compare_before_the_selector_was_overwritten_is_not_its_bound() {
     assert_eq!(after(&[0x83, 0xf9, 0x01, 0x77, 0x13, 0x89, 0xd1]), None);
 }
 
+/// Two switches on one value: `movzx edx,cl; cmp dl,0xb; ja ...; jmp r8`, and where the first
+/// one's arms meet, `cmp cl,0xc; ja out` guards a table of 13 (GTA VI `0x14842f1ba`). The
+/// nearest compare is the table's guard, not an older one on the selector itself.
+#[test]
+fn the_nearest_compare_bounds_the_selector_not_an_older_one() {
+    // mov ecx,edx; cmp ecx,1; jbe next; nop; next: cmp edx,4; ja out (the first arm's ret)
+    let code = [
+        0x89, 0xd1, 0x83, 0xf9, 0x01, 0x76, 0x01, 0x90, 0x83, 0xfa, 0x04, 0x77, 0x11,
+    ];
+    assert_eq!(after(&code), Some(5));
+}
+
 /// `cmp ecx,3; jae in; ret; in:` leaves ecx at 3 or more (GTA VI `0x140cf7bcc`).
 #[test]
 fn a_branch_that_bounds_only_from_below_proves_nothing() {
