@@ -21,8 +21,10 @@ fn malformed(offset: usize) -> Error {
     Error::Shader(format!("a malformed instruction at word {offset}"))
 }
 
-/// The module's instructions as (word offset, opcode, operands).
-fn instructions(words: &[u32]) -> Result<Vec<(usize, u32, &[u32])>, Error> {
+/// An instruction: its word offset, opcode and operands.
+type Instruction<'a> = (usize, u32, &'a [u32]);
+
+fn instructions(words: &[u32]) -> Result<Vec<Instruction<'_>>, Error> {
     if words.first().copied() != Some(SPIRV_MAGIC) || words.len() < HEADER_WORDS {
         return Err(Error::Shader("the module has no SPIR-V header".to_owned()));
     }

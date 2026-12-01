@@ -12,11 +12,30 @@ pub const CONTEXT_BLOCK_WORDS: usize = 0x400;
 /// `SPI_SHADER_PGM_LO_PS`: then the address's high word, two resource words and user data.
 pub const PIXEL_PROGRAM: u32 = 0x2c08;
 pub const VERTEX_PROGRAM: u32 = 0x2c48;
+/// Top-left word, then bottom-right.
+pub const SCREEN_SCISSOR: u32 = 0xa00c;
 /// `DB_Z_INFO`.
 pub const DEPTH_INFO: u32 = 0xa010;
+pub const WINDOW_OFFSET: u32 = 0xa080;
+pub const WINDOW_SCISSOR: u32 = 0xa081;
+pub const COLOR_TARGET_MASK: u32 = 0xa08e;
+pub const GENERIC_SCISSOR: u32 = 0xa090;
+pub const VIEWPORT_SCISSOR_0: u32 = 0xa094;
+/// Viewport 0's x scale, x offset, y scale, y offset, z scale, z offset (floats).
+pub const VIEWPORT_0: u32 = 0xa10f;
+pub const BLEND_CONTROL_0: u32 = 0xa1e0;
+pub const DEPTH_CONTROL: u32 = 0xa200;
+pub const CLIPPER_CONTROL: u32 = 0xa204;
+pub const POLYGON_CONTROL: u32 = 0xa205;
+pub const VIEWPORT_CONTROL: u32 = 0xa206;
+/// `PA_SC_MODE_CNTL_0`.
+pub const MODE_CONTROL: u32 = 0xa292;
 pub const SHADER_STAGES: u32 = 0xa2d5;
 pub const COLOR_0_BASE: u32 = 0xa318;
 /// Words from one color target's registers to the next one's.
 pub const COLOR_TARGET_STRIDE: u32 = 15;
 pub const COLOR_TARGETS: u32 = 8;
 pub const PRIMITIVE_TYPE: u32 = 0xc242;
+
+/// The primitive type number of a rectangle list.
+pub const RECT_LIST: u32 = 17;

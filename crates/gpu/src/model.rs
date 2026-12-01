@@ -1,5 +1,6 @@
 mod draw;
 pub mod draw_state;
+pub mod pipeline_state;
 mod registers;
 mod surface;
 

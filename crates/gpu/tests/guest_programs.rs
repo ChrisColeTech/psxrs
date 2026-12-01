@@ -48,7 +48,8 @@ fn program(code: &[u32], hash: u64) -> Vec<u32> {
     let mut words = vec![0xbeeb_03ff, literal];
     words.extend_from_slice(code);
     words.resize((literal as usize + 1) * 2, 0);
-    let packed = (code.len() as u32 + 2) * 4 << 8 | 1 << 2;
+    let code_bytes = (code.len() as u32 + 2) * 4;
+    let packed = code_bytes << 8 | 1 << 2;
     let record = [
         u32::from_le_bytes(*b"OrbS"),
         u32::from_le_bytes([b'h', b'd', b'r', 7]),
