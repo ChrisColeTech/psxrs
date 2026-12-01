@@ -20,6 +20,7 @@ const KERNEL: &str = "libkernel";
 const POSIX: &str = "libScePosix";
 const SCE_ERROR: u64 = 0x8002_0000;
 const SCE_ERROR_MASK: u64 = 0xffff_0000;
+const PATH_BYTES: u64 = 256;
 
 /// (POSIX NID, POSIX name, the libkernel NID whose work it is, whether that one returns the
 /// `sce` error form).
@@ -56,10 +57,27 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     Ok(())
 }
 
+/// Adds what a refused path holds to its error: the bytes of the first argument up to its
+/// terminator (at most `PATH_BYTES`), escaped, since a path that is not text cannot be printed.
+fn with_path(args: &dyn Args, mut error: RegistryError) -> RegistryError {
+    if error.import == "path" {
+        let address = args.integer(0).unwrap_or(0);
+        let bytes: Vec<u8> = (0..PATH_BYTES)
+            .map_while(|offset| {
+                let mut byte = [0];
+                args.read_memory(address + offset, &mut byte).ok()?;
+                (byte[0] != 0).then_some(byte[0])
+            })
+            .collect();
+        error.detail = format!("{}: \"{}\"", error.detail, bytes.escape_ascii());
+    }
+    error
+}
+
 /// `inner`, a function of the `sce` form, as its POSIX form.
 pub(crate) fn posix_form(inner: HostFunction) -> HostFunction {
     Arc::new(move |args: &dyn Args| {
-        let result = inner(args)?;
+        let result = inner(args).map_err(|error| with_path(args, error))?;
         match result {
             Value::Integer(value) if value & SCE_ERROR_MASK == SCE_ERROR => {
                 minus_one(args, value & !SCE_ERROR_MASK)
