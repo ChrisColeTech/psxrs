@@ -36,8 +36,6 @@ pub enum UnaryOp {
     CosTurns,
     /// Clamp to 0.0..=1.0; NaN becomes 0.0. The VOP3 clamp bit.
     Saturate,
-    /// The value after a round trip through a 16-bit float, rounding toward zero.
-    QuantizeHalf,
 }
 
 /// Two-source operations on 32-bit register words. Shifts use the low five bits of the amount,
@@ -70,8 +68,6 @@ pub enum BinaryOp {
     FloatMaximum,
     /// Multiply where a zero operand gives 0.0 whatever the other is (even infinity or NaN).
     LegacyMultiply,
-    /// `v_cvt_pkrtz_f16_f32`: two floats as 16-bit floats in one word, left in the low half.
-    PackHalf,
 }
 
 /// Three-source operations.
@@ -135,7 +131,6 @@ impl BinaryOp {
                 | Self::FloatMinimum
                 | Self::FloatMaximum
                 | Self::LegacyMultiply
-                | Self::PackHalf
         )
     }
 }

@@ -4,6 +4,7 @@ mod hash;
 mod model;
 mod progress;
 mod publish;
+pub mod relink;
 mod resume_points;
 mod runner;
 mod runner_c;
@@ -110,7 +111,10 @@ fn build_stage(
     hashes.insert("output".to_owned(), output_sha256.clone());
     let runner = stage_runner(stage)?;
     hashes.insert("runner".to_owned(), hash::file(&runner)?);
+    let entry = translation.entry;
+    let link = relink::LinkRecord::of(stage, &native.manifest, entry, &identity)?;
     Ok(Manifest {
+        link: Some(link),
         schema: 2,
         backend: "lift".to_owned(),
         title_id: program.report.title_id.clone(),

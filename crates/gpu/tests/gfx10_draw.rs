@@ -85,6 +85,7 @@ fn the_titles_clear_programs_fill_what_they_cover_with_their_colour() {
                 size: (WIDTH, HEIGHT),
                 topology,
                 vertices,
+                indices: &[],
             });
             let filled = texels.iter().filter(|texel| **texel != 0).count();
             println!("{topology:?} {vertices:?} {color:?}: {filled} of 160 pixels drawn");
@@ -186,6 +187,7 @@ fn difference(
         size: (WIDTH, HEIGHT),
         topology: PrimitiveTopology::TRIANGLE_LIST,
         vertices: (0, 3),
+        indices: &[],
     });
     let errors = texels.iter().enumerate().map(|(index, bits)| {
         let wanted = expected(center(index));

@@ -8,7 +8,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 
-use super::{commands, fullscreen, input_events, paint};
+use super::{commands, fullscreen, input_events, paint, title};
 use crate::model::{FrontHost, Key, events};
 use crate::services::icon::Image;
 
@@ -25,6 +25,7 @@ pub struct State<'a> {
     pub error: Option<String>,
     pub help: bool,
     pub last_metrics: f64,
+    pub title: title::Title,
 }
 
 pub fn initial_fullscreen(hwnd: HWND, state: &mut State<'_>) {
@@ -91,6 +92,7 @@ pub unsafe extern "system" fn procedure(
         WM_KEYUP | WM_SYSKEYUP => input_events::keyboard(state, wparam as u32, false),
         WM_SIZE if state.restore.is_none() && !state.resizing => resize(state, lparam),
         WM_TIMER => commands::tick(hwnd, state),
+        title::MESSAGE => title::show(hwnd, &state.title),
         WM_PAINT => {
             let lines = [
                 state.details.as_str(),

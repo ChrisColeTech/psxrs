@@ -64,6 +64,31 @@ pub const USER_DATA_SGPRS: u8 = 32;
 /// The largest result of `v_fract_f32`, the float below 1.0.
 pub const FRACT_LIMIT: u32 = 0x3f7f_ffff;
 
+/// V# word 1: swizzled addressing. The stride is where it is on gfx7.
+pub const V_SWIZZLE: u32 = 1 << 31;
+/// The 48-bit address that a V#'s or a pointer's first two words hold.
+pub const ADDRESS_HIGH_MASK: u32 = 0xffff;
+/// V# word 3: four 3-bit component selects, the format, the flag that adds the lane number
+/// to the index, the range check (`OOB_SELECT`) and the type, which is 0 for a buffer.
+pub const V_SELECTS_MASK: u32 = 0xfff;
+pub const V_SELECT_BITS: u32 = 3;
+pub const V_SELECT_MASK: u32 = 7;
+pub const V_FORMAT_SHIFT: u32 = 12;
+pub const V_FORMAT_MASK: u32 = 0x7f;
+pub const V_ADD_LANE: u32 = 1 << 23;
+pub const V_RANGE_SHIFT: u32 = 28;
+pub const V_TWO_BITS: u32 = 3;
+pub const V_TYPE_SHIFT: u32 = 30;
+
+/// `PA_CL_VS_OUT_CNTL` when the second position export is the misc vector (bits 21 and 24)
+/// and its z is the target's layer (bit 18).
+pub const POSITION_LAYER: u32 = 0x0124_0000;
+/// The bits of that channel that are the layer.
+pub const LAYER_MASK: u32 = 0x7ff;
+
+pub const FIELD_LAYER: &str = "layer export";
+pub const FIELD_BUFFER: &str = "buffer descriptor";
+pub const FIELD_BUFFER_SHAPE: &str = "buffer shape";
 pub const FIELD_PROLOGUE: &str = "primitive prologue";
 pub const FIELD_COLOR_FORMAT: &str = "colour format";
 pub const FIELD_DPP: &str = "DPP";

@@ -151,6 +151,47 @@ fn submits_reach_the_gpu_with_the_frame_defaults() {
     );
 }
 
+/// Both submit calls hand each draw buffer over with its own constant buffer, in order. A null
+/// address is no constant buffer whatever its size, no size table means sizes of zero, and a
+/// count of zero submits nothing.
+#[test]
+fn both_submit_calls_pair_each_draw_buffer_with_its_constants() {
+    let f = fixture_of(0x1000);
+    tables(&f, 0x0450_0001);
+    f.attribute(1280, 1344, 0);
+    assert_eq!(f.video("Up36PTk687E", vec![0xff, 0, 0, 0]), 1);
+    assert_eq!(f.video("w3BY+tAEiQY", vec![1, 0, 0x1200, 1, 0x1100]), 0);
+    put(&f, LAST + 0x300, &[0xc03e_1000, 0x6875_0777]);
+    let (extra, extra_sizes) = (0x1340, 0x1360);
+    put(&f, extra, &[0x1c00, 0, 0, 0]);
+    put(&f, extra_sizes, &[0x20, 0x40]);
+    let with = |sizes: u64| vec![2, ADDRESSES, SIZES, extra, sizes];
+    let submitted = |constants: [(u64, u32); 2]| {
+        let last = f.host.submitted.lock().expect("s").last().cloned();
+        let found = last.expect("a submit").into_iter();
+        let found = found.map(|(draw, constant)| (draw.address, constant));
+        let wanted = [FIRST, LAST].into_iter().zip(constants);
+        let wanted =
+            wanted.map(|(draw, (address, bytes))| (draw, CommandBuffer { address, bytes }));
+        assert!(found.eq(wanted), "{constants:x?}");
+    };
+    assert_eq!(gnm(&f, SUBMIT, with(extra_sizes)), 0);
+    submitted([(0x1c00, 0x20), (0, 0)]);
+    assert_eq!(gnm(&f, SUBMIT, with(0)), 0);
+    submitted([(0x1c00, 0), (0, 0)]);
+    put(&f, extra, &[0, 0, 0x1d00, 0]);
+    let flip = [with(extra_sizes), vec![1]].concat();
+    let flipped = call(&f, SUBMIT_AND_FLIP, flip, vec![0, 1, 0x55]);
+    assert_eq!(flipped, Ok(Value::Integer(0)));
+    submitted([(0, 0), (0x1d00, 0x40)]);
+    put(&f, extra_sizes, &[0x40_0000]);
+    assert_eq!(gnm(&f, SUBMIT, with(extra_sizes)), INVALID);
+    assert_eq!(f.host.submitted.lock().expect("s").len(), 3);
+    assert_eq!(gnm(&f, SUBMIT, vec![0, ADDRESSES, SIZES, 0, 0]), 0);
+    let empty = f.host.submitted.lock().expect("s").last().cloned();
+    assert_eq!(empty, Some(Vec::new()));
+}
+
 /// The defaults of an SDK the table does not hold stop the submit by name.
 #[test]
 fn an_untabled_sdk_stops_the_submit_by_name() {

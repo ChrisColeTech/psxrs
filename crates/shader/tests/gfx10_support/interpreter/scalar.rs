@@ -74,9 +74,21 @@ impl Machine<'_> {
             self.scc = result != 0;
             return;
         }
+        if name == "s_bfe_u64" {
+            let field = self.word(&sources[1]);
+            let kept = (1_u128 << (field >> 16 & 127)) - 1;
+            let shifted = u128::from(self.long(&sources[0]) >> (field & 63));
+            let result = (shifted & kept) as u64;
+            self.scc = result != 0;
+            return self.set_wide(number, result);
+        }
         let a = self.word(&sources[0]);
         let b = sources.get(1).map_or(0, |source| self.word(source));
         let (result, scc) = match name {
+            "s_lshl4_add_u32" => {
+                let sum = (u64::from(a) << 4) + u64::from(b);
+                (sum as u32, sum >> 32 != 0)
+            }
             "s_mov_b32" => (a, self.scc),
             "s_cselect_b32" => (if self.scc { a } else { b }, self.scc),
             "s_add_i32" => {

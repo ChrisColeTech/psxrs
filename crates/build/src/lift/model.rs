@@ -44,6 +44,9 @@ pub struct Manifest {
     pub cache_misses: u64,
     pub output_sha256: String,
     pub output_bytes: u64,
+    /// What `relink` needs; none in a build made before it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<super::relink::LinkRecord>,
     pub hashes: BTreeMap<String, String>,
     pub elapsed_ms: BTreeMap<String, u128>,
     /// The source the package was built from, as given; `lift-run` serves `/app0` from it.

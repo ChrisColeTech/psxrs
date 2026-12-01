@@ -54,16 +54,8 @@ impl Emitter<'_> {
                 let id = self.legacy_multiply(left, right)?;
                 return self.set_float(index, id);
             }
-            // Two floats as 16-bit floats in one word, the left one in the low half. The
-            // packing rounds as the implementation does where the hardware rounds toward zero.
-            _ => {
-                let pair = self
-                    .builder
-                    .composite_construct(self.types.vec2, None, [left, right])
-                    .map_err(backend_error)?;
-                let packed = self.glsl_typed(self.types.word, GLOp::PackHalf2x16, &[pair])?;
-                self.ids[index] = Some(packed);
-                return Ok(());
+            other => {
+                return Err(Error::Spirv(format!("{other:?} is not a float operation")));
             }
         }
         .map_err(backend_error)?;

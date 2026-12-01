@@ -14,14 +14,24 @@ pub const DRAW_INDEX_OFFSET_2: u8 = 0x35;
 pub const WRITE_DATA: u8 = 0x37;
 pub const WAIT_REGISTER_OR_MEMORY: u8 = 0x3c;
 pub const INDIRECT_BUFFER: u8 = 0x3f;
+pub const INDIRECT_BUFFER_CONSTANT: u8 = 0x33;
 pub const PFP_SYNC_ME: u8 = 0x42;
 pub const EVENT_WRITE: u8 = 0x46;
 pub const EVENT_WRITE_END_OF_PIPE: u8 = 0x47;
 pub const EVENT_WRITE_END_OF_SHADER: u8 = 0x48;
 pub const DMA_DATA: u8 = 0x50;
 pub const ACQUIRE_MEMORY: u8 = 0x58;
+pub const LOAD_CONSTANT_RAM: u8 = 0x80;
+pub const WRITE_CONSTANT_RAM: u8 = 0x81;
+pub const DUMP_CONSTANT_RAM: u8 = 0x83;
+pub const INCREMENT_CONSTANT_COUNTER: u8 = 0x84;
 pub const INCREMENT_DRAW_COUNTER: u8 = 0x85;
 pub const WAIT_ON_CONSTANT_COUNTER: u8 = 0x86;
+pub const WAIT_ON_DRAW_COUNTER_DIFFERENCE: u8 = 0x88;
+
+/// The graphics queue's constant RAM (reference-matched: shadPS4Plus `liverpool.cpp:52`,
+/// AnyPS5 `QueueState.hpp:291`, rps5e `interp.rs:39`; Southern Islands' had 32 KB).
+pub const CONSTANT_RAM_BYTES: usize = 48 << 10;
 
 /// The base console's GPU core clock, which an end-of-pipe fence can sample as a cycle count
 /// (reference-matched: shadPS4Plus `gnmdriver.cpp:913-917`, `pm4_cmds.h:346-354, 485-487`).

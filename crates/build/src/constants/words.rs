@@ -14,6 +14,10 @@ verbs:
                     build one backend (lift by default); lift compiles at most N units at once
                     (default: the core count, or PSXRS_JOBS) at Below Normal priority; -o names
                     the player <dir>\\<name>.exe (lift only); --machine ends with an @result line
+  relink --outdir <dir> [-o <name>] [--priority below|normal] [--machine]
+                    make this program the host of a finished lift build (<name>.exe and
+                    <name>_data, or the package <dir> without -o) from the objects it kept:
+                    no source, nothing translated; says when only a full build is right
   native-relink <source> <output>  build the native PE image package
   lift-run <package> run a lifted package headlessly through the shared OS registry
   play <package>    open the game's window and run its lifted package inside it (what a built
@@ -29,6 +33,7 @@ pub const VERB_NOT_IN_THIS_BUILD: &str =
 pub const CONTRACT: &str = "psxrs launcher contract: docs/03-LAUNCHER-CONTRACT.md
 info <source> --icon <png>
 build <source> --outdir <dir> -o <name> --jobs <n> --machine
+relink --outdir <dir> -o <name> --machine
 doctor
 play: <name>.exe in the build folder, started with no arguments
 ";

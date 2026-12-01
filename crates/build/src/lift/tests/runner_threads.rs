@@ -10,6 +10,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+#[path = "runner_self.rs"]
+mod self_calls;
+
 const THREADS: usize = 32;
 const ALIGNMENT: u64 = 32;
 const LIMIT: Duration = Duration::from_secs(30);
@@ -52,22 +55,34 @@ impl Drop for Runner {
 impl Runner {
     /// The real runner, after `change`, with `GUEST` in place of the dispatch table.
     fn start(name: &str, change: impl Fn(String) -> String) -> Self {
+        let source = super::source(&super::manifest(&[]), 0x40_0000).expect("source");
+        Self::start_source(name, &change(source), GUEST, &[])
+    }
+
+    /// A runner and a guest in place of the dispatch table, in a run that continues into the
+    /// game. `variables` are set too, and one that is empty is not set at all.
+    fn start_source(name: &str, source: &str, guest: &str, variables: &[(&str, &str)]) -> Self {
         let clang = crate::lift::toolchain::clang().expect("clang");
         let root = std::env::temp_dir().join(format!("psxrs-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&root).expect("folder");
-        let source = super::source(&super::manifest(&[]), 0x40_0000).expect("source");
         let write = |name: &str, text: &str| std::fs::write(root.join(name), text).expect("file");
-        write("runner.c", &change(source));
+        write("runner.c", source);
         write(
             "guest.c",
-            &format!("{GUEST}{}", translator::emit_unwind(&[])),
+            &format!("{guest}{}", translator::emit_unwind(&[])),
         );
         write("psxrs_cpu.h", &translator::runtime_header());
         let objects = [root.join("guest.c")];
         let image = crate::lift::toolchain::link(&clang, &root, &objects).expect("link");
-        let mut child = Command::new(image)
-            .current_dir(&root)
-            .env("PSXRS_X5_CONTINUE", "1")
+        let mut command = Command::new(image);
+        command.current_dir(&root).env("PSXRS_X5_CONTINUE", "1");
+        for (name, value) in variables {
+            match value.is_empty() {
+                true => command.env_remove(name),
+                false => command.env(name, value),
+            };
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(std::fs::File::create(errors(&root)).expect("errors"))

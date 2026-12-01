@@ -30,6 +30,7 @@ pub struct Agreement {
 fn target(target: gfx10::ExportTarget) -> Option<ExportTarget> {
     Some(match target {
         gfx10::ExportTarget::Color(index) => ExportTarget::RenderTarget(index),
+        gfx10::ExportTarget::Position(1) => ExportTarget::Layer,
         gfx10::ExportTarget::Position(index) => ExportTarget::Position(index),
         gfx10::ExportTarget::Parameter(index) => ExportTarget::Parameter(index),
         // The prologue's, which the translation leaves to Vulkan.
@@ -103,7 +104,11 @@ impl Program {
             return Ok(agreement);
         }
         let expected = machine.exports.iter();
+        // Every program that exports its layer exports nothing else there. A target with one
+        // layer has no choice to export.
+        let layers = self.binary.registers.target_layers;
         let expected: Vec<(ExportTarget, &Export)> = expected
+            .filter(|export| export.target != gfx10::ExportTarget::Position(1) || layers != Some(1))
             .filter(|export| export.enable != 0)
             .filter_map(|export| Some((target(export.target)?, export)))
             .collect();
@@ -114,6 +119,14 @@ impl Program {
         for ((wanted, export), (found, values)) in expected.iter().zip(&agreement.exports) {
             if wanted != found {
                 return Err(format!("{wanted:?} interpreted, {found:?} translated"));
+            }
+            if *wanted == ExportTarget::Layer {
+                let last = layers.map_or(0, |layers| layers - 1);
+                let layer = (export.registers[2] & 0x7ff).min(last);
+                if *values != [Some(layer), None, None, None] {
+                    return Err(format!("layer {layer} interpreted, {values:x?} translated"));
+                }
+                continue;
             }
             for (channel, value) in values.iter().enumerate() {
                 let enabled = if export.compressed {
