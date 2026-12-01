@@ -1,0 +1,149 @@
+W-X6: every function Neptunia x SK (CUSA29604) imports that had no implementation
+date: 2026-12-01
+branch: wave-render
+command: psxrs-build bringup <dump> (it prints the NIDs), before and after commit 4ad1199
+built package: target\bringup-lift-neptunia-fixed\manifest.json, the package of run 25: 571
+  library:NID pairs no module of the title provides, 568 of them functions and 3 data. The
+  command compares the same number of pairs, and all 282 missing ones are functions in the
+  manifest
+before: 289 covered, 282 missing. after: 311 covered, 260 missing (22 implemented)
+names: our tables, else shadPS4Plus's registrations, else rps5e merged_exports.tsv
+who imports: 98 of the 282 are imported by eboot.bin (alone or with a module), the rest only
+  by modules: libSceNpToolkit2 (every NP, dialog and online library below, except that eboot.bin
+  also imports four NpCommerce dialog calls and alone imports ImeDialog), libSceS3DConversion
+  and libSceJobManager (GnmDriver), libSceFios2 and libc. An import says the code exists,
+  not that it runs
+
+IMPLEMENTED (22), in the order the title's start-up, loading, file and save code may need them
+  libkernel (7)  sceKernelDirectMemoryQuery, scePthreadGetname, scePthreadMutexTimedlock,
+    sceKernelTruncate, rmdir, sceKernelConvertUtcToLocaltime, sceKernelConvertLocaltimeToUtc
+  libSceGnmDriver (1)  sceRazorIsLoaded
+  libSceRazorCpu (3)  sceRazorCpuJobManagerDispatch, ...Job, ...Sequence
+  libSceNpManager (3)  sceNpGetState, sceNpGetOnlineId, sceNpCreateRequest
+  libSceNpManagerForToolkit (2)  sceNpRegisterStateCallbackForToolkit, sceNpCheckCallbackForLib
+  libSceNetCtl (1)  sceNetCtlGetNatInfo
+  libSceNetCtlForNpToolkit (3)  sceNetCtlRegisterCallbackForNpToolkit, Unregister..., Check...
+  libSceUserServiceForNpToolkit (2)  sceUserServiceRegisterEventCallback, Unregister...
+  No missing function is in an audio or save data library.
+  The references are in each module's header. All are reference-matched, none measured on a
+  console by us. Choices the references do not settle:
+    sceNpCheckCallbackForLib tells the kept function once. Neither reference calls it; this
+      follows our sceNpCheckCallback
+    the toolkit's connection callbacks are told once, as our plain ones are (shadPS4Plus calls
+      them at every check)
+    sceKernelDirectMemoryQuery follows shadPS4Plus where rps5e (a PS5) differs: EACCES when
+      no allocation is left
+    sceKernelTruncate on a mount without writes is EROFS, like this family's other calls
+      (rps5e: EACCES)
+    main's name before a rename is "MainThread" (rps5e). To another thread, main is not known
+      (ESRCH) until it has a record, as in scePthreadAttrGet
+
+LEFT (260)
+  libSceGnmDriver (96)
+    new kinds of work for the GPU, so more than a packet writer: the executor has to be
+    checked for each (compute, indirect and geometry are subsystems)
+      DispatchDirect, DispatchIndirect, DispatchIndirectOnMec, DispatchInitDefaultHardwareState,
+      SetCsShaderWithModifier, MapComputeQueue, MapComputeQueueWithPriority,
+      UnmapComputeQueue, DingDong, DingDongForWorkload, ComputeWaitOnAddress,
+      ComputeWaitSemaphore, DrawIndirect, DrawIndirectCountMulti, DrawIndexIndirect,
+      DrawIndexIndirectCountMulti, DrawIndexMultiInstanced, DrawOpaqueAuto, SetEsShader,
+      SetGsShader, SetHsShader, SetLsShader, UpdateGsShader, UpdateHsShader,
+      SetGsRingSizes, SetVgtControl, ResetVgtControl, SetWaveLimitMultipliers,
+      SetEmbeddedVsShader, SetEmbeddedPsShader, InsertWaitFlipDone, FlushGarlic,
+      RegisterGdsResource, GetOffChipTessellationBufferSize,
+      GetTheTessellationFactorRingBufferBaseAddress, GetShaderProgramBaseAddress,
+      SetupMipStatsReport, RequestMipStatsReportAndReset, DisableMipStatsReport
+    workloads and a flip form: they change submission, which is not a small function
+      CreateWorkloadStream, DestroyWorkloadStream, BeginWorkload, EndWorkload,
+      SubmitCommandBuffersForWorkload, SubmitAndFlipCommandBuffersForWorkload,
+      RequestFlipAndSubmitDone, RequestFlipAndSubmitDoneForWorkload
+    markers, diagnostics, captures and hardware queries: graphics or debugging, so after the
+    start-up, loading, file, audio and save order of this batch. The markers are small
+      InsertPushMarker, InsertPushColorMarker, InsertPopMarker, InsertSetMarker,
+      InsertSetColorMarker, InsertDingDongMarker, DriverCaptureInProgress,
+      DriverTraceInProgress, DriverTriggerCapture, sceRazorCaptureImmediate,
+      ValidateDisableDiagnostics, ValidateDisableDiagnostics2,
+      ValidateDispatchCommandBuffers, ValidateDrawCommandBuffers, ValidateGetDiagnosticInfo,
+      ValidateGetDiagnostics, ValidateGetVersion, ValidateOnSubmitEnabled,
+      ValidateResetState, ValidationRegisterMemoryCheckCallback, DebugHardwareStatus,
+      GetEqTimeStamp, GetGpuBlockStatus, GetGpuCoreClockFrequency, GetGpuInfoStatus,
+      GetLastWaitedAddress, GetNumTcaUnits, GetPhysicalCounterFromVirtualized,
+      GetProtectionFaultTimeStamp, GetShaderStatus, IsUserPaEnabled,
+      LogicalCuIndexToPhysicalCuIndex, LogicalCuMaskToPhysicalCuMask,
+      LogicalTcaUnitToPhysical
+    the resource registry (a debugging subsystem), imported by libSceS3DConversion
+      QueryResourceRegistrationUserMemoryRequirements,
+      SetResourceRegistrationUserMemory, RegisterOwner, RegisterResource,
+      SetResourceUserData, FindResourcesPublic, GetOwnerName,
+      GetResourceBaseAddressAndSizeInBytes, GetResourceName, GetResourceShaderGuid,
+      GetResourceType, GetResourceUserData, UnregisterResource,
+      UnregisterAllResourcesForOwner, UnregisterOwnerAndResources
+  libSceGnmDriverResourceRegistration (1)  sceGnmRegisterOwnerForSystem: the same registry
+  libkernel (13)
+    sceKernelVirtualQuery, sceKernelBatchMap: direct, flexible and mmap mappings are kept in
+      three places and protections in none. They need one map of guest memory. Both may be
+      reached: eboot.bin imports them, and libSceJobManager imports the first
+    scePthreadAttrGetstack: thread attributes keep a stack's size, not its address
+    sceKernelGetModuleInfoForUnwind, sceKernelInternalMemoryGetModuleSegmentInfo,
+      __elf_phdr_match_addr, sceKernelPrintBacktraceWithModuleInfo: libc's unwinding,
+      debugging and module calls; only the first has a body in shadPS4Plus, and it was not
+      studied. Unlikely in start-up
+    __pthread_cxa_finalize: runs when a module is unloaded
+    sceKernelChmod, sceKernelUtimes: our mounts keep no modes and no times that can be set
+    sceKernelMlock, getrusage, signal: libc's own wrappers, unlikely to be reached. Not studied
+  libSceSysmodule (2)  sceSysmoduleLoadModuleInternalWithArg (libSceFios2): the internal module
+    ids are not in our sourced table; sceSysmoduleGetModuleInfoForUnwind: unwinding
+  libSceDiscMap (1)  fJgP+wqifno (libSceFios2): the references disagree
+  ulobjmgr (2)  BG26hBGiNlw, Smf+fUNblPc (libSceJobManager): no names. shadPS4Plus is the only
+    body found, and it always answers object 0. May be reached when the job manager starts
+  libSceVideoOut (2)  sceVideoOutModeSetAny_, sceVideoOutConfigureOutputMode_: HDR output mode.
+    We have no HDR output; the pair belongs together
+  libSceNpTrophy (5)  GetGameInfo, GetGroupInfo, GetTrophyInfo, ShowTrophyList,
+    CaptureScreenshot: need the trophy set's texts and unlock times, and system screens
+  libSceImeDialog (6)  Init, GetStatus, GetResult, GetPanelSizeExtended, Abort, Term: text entry
+  system screens (22): each needs a dialog with its state and result. A player opens them
+    libSceInvitationDialog (5)  Initialize, OpenA, UpdateStatus, GetResultA, Terminate
+    libSceNpProfileDialog (5)  Initialize, OpenA, UpdateStatus, GetResult, Terminate
+    libSceSigninDialog (5)  Initialize, Open, UpdateStatus, GetResult, Terminate
+    libSceNpCommerce (7)  DialogInitialize, DialogOpen, DialogUpdateStatus,
+      DialogGetResult, DialogTerminate, ShowPsStoreIcon, HidePsStoreIcon
+  online services (108): subsystems of requests and contexts, for a signed-in user
+    libSceNpTus (41)  sceNpTss CreateNpTitleCtxA, GetData; sceNpTus AbortRequest,
+      AddAndGetVariable (A, AVUser, ForCrossSave, ForCrossSaveVUser), CreateNpTitleCtxA,
+      CreateRequest, DeleteMultiSlotData (A, VUser), DeleteNpTitleCtx, DeleteRequest,
+      GetData (A, AVUser, ForCrossSave, ForCrossSaveVUser), GetFriendsDataStatus (A,
+      ForCrossSave), GetFriendsVariable (A, ForCrossSave), GetMultiSlotVariable (A, AVUser,
+      ForCrossSave, ForCrossSaveVUser), GetMultiUserDataStatus (the same four),
+      GetMultiUserVariable (the same four), SetData (A, AVUser), SetMultiSlotVariable (A,
+      VUser), TryAndSetVariable (A, AVUser, ForCrossSave, ForCrossSaveVUser)
+    libSceNpMatching2 (18)  CreateJoinRoomA, GetMemoryInfo, GetRoomDataExternalList,
+      GetRoomDataInternal, GetRoomMemberDataInternal, GetRoomMemberIdListLocal,
+      GetRoomPasswordLocal, GetSignalingOptParamLocal, GetSslMemoryInfo, GetUserInfoListA,
+      KickoutRoomMember, SearchRoom, SendRoomChatMessage, SendRoomMessage,
+      SetRoomMemberDataInternal, SetSignalingOptParam, SetUserInfo,
+      SignalingGetConnectionInfoA
+    libSceNpScore (13)  GetBoardInfo, GetFriendsRanking (A, ForCrossSave),
+      GetGameDataByAccountId, GetRankingByAccountId (plain, ForCrossSave),
+      GetRankingByAccountIdPcId (plain, ForCrossSave), GetRankingByRange (A,
+      ForCrossSave), RecordGameData, RecordScore, SetPlayerCharacterId
+    libSceNpWebApi (11)  AbortRequest, AddHttpRequestHeader, CreateHandle, DeleteHandle,
+      CreateExtdPushEventFilter, DeleteExtdPushEventFilter,
+      RegisterExtdPushEventCallbackA, UnregisterExtdPushEventCallback,
+      GetHttpResponseHeaderValue, GetHttpResponseHeaderValueLength, GetMemoryPoolStats
+    libSceNpUtility (10)  sceNpBandwidthTest InitStart, GetStatus, Abort, Shutdown;
+      sceNpWordFilter CreateTitleCtxA, DeleteTitleCtx, CreateRequest, DeleteRequest,
+      AbortRequest, SanitizeComment
+    libSceNpManager (8)  sceNpInGameMessage Initialize, Terminate, CreateHandle,
+      DeleteHandle, PrepareA, SendDataA, GetMemoryPoolStatistics;
+      sceNpGetUserIdByAccountId
+    libSceNpAuth (5)  CreateRequest, DeleteRequest, AbortRequest, GetAuthorizationCodeA,
+      GetIdTokenA
+    libSceHttp (1) and libSceSsl (1)  GetMemoryPoolStats: online memory figures, not studied
+  libSceNpManagerForToolkit (1)  sceNpUnregisterStateCallbackForToolkit: no reference body
+  libSceRtc (1)  sceRtcParseDateTime (libSceNpToolkit2): dates in text. Small, but not in this
+    batch's order
+
+verdict
+  the batch is in. Of those left, sceKernelVirtualQuery, sceKernelBatchMap, the two ulobjmgr
+  calls, the module load with arguments and the graphics calls are the likeliest to be
+  reached. That is judged from who imports them, not from a run

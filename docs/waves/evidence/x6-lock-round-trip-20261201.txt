@@ -1,0 +1,44 @@
+W-X6: what one uncontended guest mutex lock and unlock costs through the import transport
+date: 2026-12-01, 08:01:55 to 08:02:32
+host: Core Ultra 9 285K (24 cores), Windows 10
+branch: wave-render at 1a51307 (release build of psxrs-build, main c1fe5b5 merged)
+
+the probe (scratch, not in the repository; no game code runs and the transport is not changed)
+  a small guest program: the transport C of the package's runner.c, unchanged (its first 206
+  lines, up to its tables), with two imports (scePthreadMutexLock, scePthreadMutexUnlock) and a
+  main in place of the title's. It was compiled with the lift's flags (-O2 -fno-vectorize
+  -fno-slp-vectorize) and run by the real psxrs-build lift-run, without the import trace.
+  One guest thread and one mutex: 500 pairs to warm up, then 20,000 timed with
+  QueryPerformanceCounter. Every answer was 0. The whole run was repeated three times, and each
+  exited 0. All processes ran at Below Normal, like the title's
+
+results (microseconds, guest side)
+  run   pair mean   lock mean/p50/p90/p99       unlock mean/p50/p90/p99
+   1      393.8     197.5/178.6/234.1/459.8     196.2/178.0/234.6/451.2
+   2      456.5     228.3/209.8/273.5/491.6     228.1/210.2/271.4/498.4
+   3      422.6     211.2/199.1/240.7/473.3     211.3/199.5/241.8/470.3
+  slowest single call: 15.1 ms (run 1, lock)
+
+other load, sampled for 2 s before and after each run, not during it
+  2 to 4 other processes used at least 0.05 of a core each, 2.0 to 3.6 of the 24 cores
+  together: claude, opencode, a process named probe-after and a game (Sonic Generations).
+  No compiler was busy in any of the samples
+
+what a call does (read in the code)
+  the lock and the unlock are one import round trip each. Inside it lift-run makes a second one
+  to read the mutex's handle from guest memory (READ), which the runner answers on a thread
+  it creates for that request. So a pair is four messages each way, and two of its requests
+  each start a thread in the guest. The probe does not say how much of the time each part takes
+
+what it implies for the long frame with 28,809 allocations, each a heap lock and unlock
+  28,809 x 394 to 457 us = 11.3 to 13.2 s for those calls alone, at this load and untraced
+  the count is run 23's (traced). Run 24 stopped at the same point, but it was not traced,
+    so it has no count of its own
+  run 24's last two submits were about 40 s apart (07:24:4x to 07:25:24), with other work
+    on the machine. If it made the same allocations, the locks at this rate are roughly a
+    quarter to a third of that frame. So they are a large part, but this probe does not show
+    that they are the main one
+  not covered: several threads using the pipes at once, contention, the trace, and a machine
+    with builds on it. Each can make a call slower
+verdict
+  about 0.4 ms for a pair, 0.2 ms for each call
