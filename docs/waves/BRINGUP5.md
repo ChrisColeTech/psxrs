@@ -371,6 +371,76 @@ Side finding for the issue list (seen in a run): something on this machine ended
 `clang.exe` at once at about 21:59:40 on 2026-11-30. If another session stops compilers by
 image name, every lift build running at that moment fails.
 
+### The first link and the first run (session 2, 2026-12-01)
+
+**Builds 10 and 11.** Build 10 lost its compilers the same way at 23:27:44 (2,017 units done,
+`chunk_01795.c failed:` with an empty diagnostic). The lead's reading: the harness ends the
+process tree of a tool call when an agent turn ends, and both builds were descendants of
+one. Build 11 was stopped by PID 35 s into its load for the same reason. **Build 12** was
+started outside any tool call's tree (`Win32_Process.Create`, parent `WmiPrvSE`) at 00:25:42
+and ended `exit 0` at 01:47:36.
+
+**Link: passed first time, no change needed.** Build 12's manifest: load 110.7 s, translate
+36.5 s, generate 55.8 s, compile 4,696 s (2,017 cache hits, 217 misses), **link 9.9 s**,
+total 4,909 s, peak tree 9.7 GB. Eight parts and the executable:
+
+| File | Bytes |
+|---|---|
+| `lift-part-00.dll` .. `07` | 515,431,936; 517,508,096; 402,423,808; 307,568,128; 520,525,312; 518,380,032; 277,386,240; 61,409,280 (3.12 GB) |
+| `lift-image.exe` | 45,632,000 (sha256 `d1c3d654...4bf142`) |
+
+325,807 exported functions over the eight parts (59,450 in the fullest); no part near 2 GiB.
+Side finding: the 217 compiles ran **one at a time** for 78 minutes (the watchdog saw one
+`clang` and one `clang-23` from t=341 s to the end, free memory 88 GB, `--jobs 22`); the
+only difference from builds 9-11 is the WMI launch, so the scheduler's memory probe or
+`confine_children` behaves differently there. Not investigated.
+
+**Run 1** (`lift-run target\bringup5-lift-gta`, `PSXRS_X5_CONTINUE=1`,
+`PSXRS_X5_IMPORT_TRACE=1`, Below Normal, detached, watchdog; source drive present):
+
+- **Start time: under a second.** `lift-run` started 01:48:25.155; the first import line was
+  on stderr by 01:48:25.957 (500 ms poll), the process had exited by 01:48:26.2. That
+  includes hashing the executable and the Windows loader mapping 3.1 GB of parts and binding
+  their imports. The feared slow start (365,000 imports by name) does not exist.
+- **Imports made: 19**, all answered `Ok`: `_sceKernelSetThreadDtors`,
+  `_sceKernelSetThreadAtexitCount`, `_sceKernelSetThreadAtexitReport`,
+  `sceKernelGetProcParam` (2), `_sceKernelRtldSetApplicationHeapAPI`,
+  `sceKernelGetSanitizerNewReplaceExternal`, `sceLibcHeapGetTraceInfo`, then
+  `pthread_mutex_lock` / `unlock` (4 each) and `pthread_cond_broadcast` (2) from libc.prx
+  (inside `_init_env`, which the eboot calls through its import thunk at `0x148f664f0`),
+  with `sceKernelHasTrinityMode` called from eboot code at `0x1441c66db` in between.
+- **The stop: `lift-image` exit 1, `DONE 1 0 0 0 1441c5944 6 ...`**: the main thread reached
+  guest address `0x1441c5944`, which is not lifted code. Run 2 (the same run with
+  `PSXRS_LIFT_DYNAMIC_TRACE=1`, same 19 imports) names the transfer:
+  `lift dynamic unsupported thread=1 target=1441c5944 source=1441c5942 kind=4`. Kind 4 is a
+  **direct `jmp`** (`translator/src/emit_flow.rs::jump`): the instruction at `0x1441c5942`
+  inside `f_1441c5820` (eboot.bin, the function that calls `sceKernelHasTrinityMode`) jumps
+  two bytes ahead to `0x1441c5944` (`48 83 3d ...`, a `cmp qword [rip+..],0`), and the
+  loader's decoded function does not contain that instruction although it contains later
+  ones (`0x1441c5bea`), and no function is rooted there (the next is `f_1441c6790`). The
+  emitter then sends it to the dispatcher, which has no such case.
+- **Why it needs its own wave, with the size of the class:** over the generated C of this
+  build, 69,115 direct-jump sites leave their function through the dispatcher, to 21,915
+  targets; **2,435 of those targets are not lifted functions** (2,376 in eboot.bin, 59 in
+  libc.prx; 2,828 sites), and 2,132 of the sites target an address inside their own
+  function's range. Each is a certain stop when reached. This is a loader matter
+  (`analysis::cfg` / `cross_jumps` / the function bounds: a statically known jump target
+  that is neither decoded into its function nor rooted), not an HLE one, and one
+  `demand_roots.tsv` row per target would be 2,435 rows.
+- Side finding: the `DONE` line and the `demand target=` line report
+  `source=148f664f0 kind=3` (the import thunk's earlier indirect jump), not the transfer
+  that stopped the run; only the dynamic trace names the real source.
+
+**Proposed follow-up, before W-MEM5 and W-AMPR (neither is reachable until this is done):
+W-CFG5**, "every statically known direct-jump target is lifted": the loader decodes a
+direct jump's target into the function that jumps to it, or roots it, and the build fails
+by name (or counts it in the manifest) when a direct jump's target is left unlifted, so the
+class is zero at build time instead of a stop at run time. Evidence: this section; the test
+is the count above going to 0 on this title and unchanged behaviour on the PS4 titles. The
+translator and loader change invalidates the object cache (a full recompile, about three
+hours at 20 jobs), so the build must be launched outside any agent tool call's process
+tree.
+
 ## Proposed follow-up waves
 
 The lead owns the ledger; these are proposals with scope and evidence. Order is this wave's
@@ -390,6 +460,10 @@ recommendation: nothing after the first two can be reached by a run before they 
 | side findings (rows, not waves) | W-L2's census gate counted only vector and x87 instructions, so the integer extensions were invisible until a build; `census` should count every instruction the translator refuses. `psxrs-build` gives no progress during its two-minute load. The source drive's enclosure drops off the bus under read load. `getargc`/`getargv` need the runner's `argv` address in the manifest. A `\x7FFIH` package source has no `/app0` and no memory budget (refused by name) | this doc |
 
 ## Handover (written 2026-11-30 21:40, build 9 compiling)
+
+*Superseded on 2026-12-01 by "The first link and the first run" above: the build is linked
+in `target\bringup5-lift-gta`, the run stops after 19 imports at an unlifted direct-jump
+target, and nothing of this wave is running. The text below is session 1's.*
 
 **State.** Branch `wave-bringup5`, last code commit `7697b09`, `main` merged at `14b0835`; gate
 green there (fmt, clippy `-D warnings`, 578 tests). Nothing is uncommitted but this doc and the
