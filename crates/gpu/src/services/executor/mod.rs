@@ -128,7 +128,7 @@ impl Executor {
                 if depth == NESTING_LIMIT {
                     return Err(at("indirect buffers nest too deep".to_owned()));
                 }
-                let inner = memory::indirect(body, memory).map_err(at)?;
+                let (_, inner) = constant_packets::indirect(body, memory).map_err(at)?;
                 self.run_nested(&inner, memory, renderer, depth + 1)
             }
             Packet::Operation {
