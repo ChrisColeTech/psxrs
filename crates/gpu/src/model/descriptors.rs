@@ -7,8 +7,9 @@
 //! number format in 26-29, width and height minus one in word 2, the channel selects, mip
 //! levels, tiling index in bits 20-24, power-of-two padding in bit 25 and type in 28-31 of word
 //! 3, the depth minus one in bits 0-12 and the pitch minus one in bits 13-26 of word 4, the
-//! first and last layer in word 5), `:418-478` (S#: three clamp modes, the least and greatest
-//! level in bits 0-11 and 12-23 of word 1, the level bias in bits 0-13 and the filters of word 2),
+//! first and last layer in word 5), `:418-496` (S#: three clamp modes and the anisotropy ratio
+//! in bits 9-11 of word 0, the least and greatest level in bits 0-11 and 12-23 of word 1, the
+//! level bias in bits 0-13 and the filters of word 2),
 //! `regs_depth.h:186-250` (the depth target).
 
 use super::Registers;
@@ -106,6 +107,8 @@ impl Texture {
 pub struct Sampler {
     /// Per axis: 0 wrap, 1 mirror, 2 clamp to the last texel, others border and mirror-once.
     pub clamp: [u32; 3],
+    /// The anisotropic filters' ratio as a power of two: 4 is 16 to one, the greatest.
+    pub ratio: u32,
     /// 0 point, 1 bilinear, 2 and 3 their anisotropic forms.
     pub magnify: u32,
     pub minify: u32,
@@ -120,6 +123,7 @@ impl Sampler {
     pub fn from_words(words: [u32; 4]) -> Self {
         Self {
             clamp: [words[0] & 7, words[0] >> 3 & 7, words[0] >> 6 & 7],
+            ratio: words[0] >> 9 & 7,
             magnify: words[2] >> 20 & 3,
             minify: words[2] >> 22 & 3,
             mip: words[2] >> 26 & 3,

@@ -25,6 +25,8 @@ pub(crate) struct Context {
     pub queue_family: u32,
     pub properties: vk::PhysicalDeviceProperties,
     pub memory: vk::PhysicalDeviceMemoryProperties,
+    /// The greatest anisotropy a sampler may have; `None` when the device has none.
+    pub max_anisotropy: Option<f32>,
 }
 
 struct DeviceParts {
@@ -34,6 +36,7 @@ struct DeviceParts {
     queue_family: u32,
     properties: vk::PhysicalDeviceProperties,
     memory: vk::PhysicalDeviceMemoryProperties,
+    max_anisotropy: Option<f32>,
 }
 
 impl Context {
@@ -68,6 +71,7 @@ impl Context {
                 queue_family: parts.queue_family,
                 properties: parts.properties,
                 memory: parts.memory,
+                max_anisotropy: parts.max_anisotropy,
             }),
             Err(error) => {
                 // SAFETY: instance was created above and no device escaped on failure.
@@ -109,8 +113,12 @@ impl Context {
             vk::PhysicalDeviceDepthClipControlFeaturesEXT::default().depth_clip_control(true);
         let mut clip_enable =
             vk::PhysicalDeviceDepthClipEnableFeaturesEXT::default().depth_clip_enable(true);
+        // SAFETY: physical belongs to instance and the features are returned by value.
+        let supported = unsafe { instance.get_physical_device_features(physical) };
+        let anisotropic = supported.sampler_anisotropy == vk::TRUE;
         let features = vk::PhysicalDeviceFeatures::default()
             .depth_clamp(true)
+            .sampler_anisotropy(anisotropic)
             .texture_compression_bc(true);
         let mut extensions = vec![
             ash::ext::depth_clip_control::NAME.as_ptr(),
@@ -140,6 +148,7 @@ impl Context {
             device,
             queue,
             queue_family,
+            max_anisotropy: anisotropic.then_some(properties.limits.max_sampler_anisotropy),
             properties,
             memory,
         })

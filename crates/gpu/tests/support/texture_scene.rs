@@ -62,6 +62,13 @@ fn pixel(rest: [f32; 2], layered: bool) -> Vec<u32> {
     ]
 }
 
+/// Samples at the coordinates; the level is the hardware's own choice.
+pub fn own_level() -> Vec<u32> {
+    let mut words = pixel([0.0; 2], false);
+    words[9] = 0xf080_0f00; // image_sample v[0:3], v[2:3], s[0:7], s[8:11] dmask:0xf
+    words
+}
+
 /// A program as a title's file holds one: the prologue says where the binary-info record is.
 fn program(code: &[u32]) -> Vec<u32> {
     let literal = code.len() as u32 / 2 + 2;
@@ -90,16 +97,33 @@ fn set(register: u32, values: &[u32]) -> Vec<u32> {
 
 /// Draws the texture over the BGRA target at `target`: `rest` follows its coordinates.
 pub fn draw(host: &gpu::Host, memory: &Memory, target: u64, texture: [u32; 8], rest: [f32; 2]) {
-    let (vertex, fragment, packets) = (BASE, BASE + 0x1000, BASE + 0x2000);
     let layered = matches!(texture[3] >> 28, 11 | 13);
+    // Clamped, point filters, every level allowed.
+    let sampler = [0x92, 0xfff << 12, 1 << 26, 0];
+    draw_with(
+        host,
+        memory,
+        target,
+        (texture, sampler),
+        &pixel(rest, layered),
+    );
+}
+
+/// Draws the texture over the target through a sampler and a pixel program.
+pub fn draw_with(
+    host: &gpu::Host,
+    memory: &Memory,
+    target: u64,
+    (texture, sampler): ([u32; 8], [u32; 4]),
+    pixel: &[u32],
+) {
+    let (vertex, fragment, packets) = (BASE, BASE + 0x1000, BASE + 0x2000);
     memory.words(vertex, &program(&VERTEX));
-    memory.words(fragment, &program(&pixel(rest, layered)));
+    memory.words(fragment, &program(pixel));
     let bind = |base: u32, address: u64, user: &[u32]| {
         let head = [(address >> 8) as u32, 0, 0, (user.len() as u32) << 1];
         set(base, &[&head, user].concat())
     };
-    // Clamped, point filters, every level allowed.
-    let sampler = [0x92, 0xfff << 12, 1 << 26, 0];
     let half = (SIZE as f32 / 2.0).to_bits();
     let tiles = SIZE * SIZE / 64 - 1;
     let color = 10 << 2 | 1 << 11;

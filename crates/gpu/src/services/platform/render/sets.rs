@@ -160,7 +160,11 @@ impl DrawObjects {
     }
 
     fn sampler(&mut self, sampler: &SamplerSpec) -> Result<vk::Sampler, Error> {
+        let greatest = self.context.max_anisotropy;
+        let anisotropy = sampler.anisotropy.zip(greatest);
         let info = vk::SamplerCreateInfo::default()
+            .anisotropy_enable(anisotropy.is_some())
+            .max_anisotropy(anisotropy.map_or(1.0, |(wanted, greatest)| wanted.min(greatest)))
             .mag_filter(sampler.magnify)
             .min_filter(sampler.minify)
             .mipmap_mode(sampler.mip)

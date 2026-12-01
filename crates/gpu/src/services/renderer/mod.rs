@@ -7,6 +7,7 @@ mod bindings;
 mod draw_log;
 mod formats;
 pub(crate) mod request;
+mod samplers;
 mod stages;
 mod stencil;
 mod targets;

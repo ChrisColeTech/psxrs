@@ -9,7 +9,7 @@ use shader::{ImageShape, WordPath};
 use super::formats;
 use super::request::{Bound, TextureSpec, VertexStream};
 use super::stages::{Stage, read, words_at};
-use super::textures;
+use super::{samplers, textures};
 use crate::model::descriptors::{BufferView, Sampler, Texture};
 use crate::model::texture_format::element;
 use crate::model::{Draw, Error, Indices};
@@ -144,7 +144,7 @@ pub(super) fn bound(
     }
     for sampler in &plan.samplers {
         let described = Sampler::from_words(fixed(&words(&sampler.location, 4)?));
-        let spec = textures::sampler(&described)?;
+        let spec = samplers::sampler(&described)?;
         bound.push((sampler.binding, Bound::Sampler(spec)));
     }
     if let Some(binding) = plan.words_binding {
