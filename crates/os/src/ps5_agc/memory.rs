@@ -6,8 +6,9 @@
 //! - A release is the hardware's own packet (`0x49`), as in AnyPS5. rps5e writes the same
 //!   words as a `NOP` subtype (0x18), and its patches take both.
 //! - An acquire that flushes depth covers all memory. The library also changes its cache bits
-//!   for it (rps5e, from the module); AnyPS5 does not. That case, and bit 14 without it, stop
-//!   by name.
+//!   for it (rps5e, from the module); AnyPS5 does not. That case stops by name.
+//! - With bit 14 alone, AnyPS5 always covers all memory and rps5e covers the range it is given.
+//!   They agree for a base of 0x100 and a size of all ones, which is taken; others stop by name.
 //! - Anything else that one masks and the other refuses stops by name.
 
 use super::packets::{allocate, header, high, low, packet};
@@ -22,6 +23,7 @@ const ACQUIRE: u32 = 0x58;
 pub(super) const ADDRESS_LIMIT: u64 = 1 << 48;
 const DEPTH_FLUSH: u32 = 1 << 26;
 const ALL_MEMORY: u32 = 1 << 14;
+const WHOLE_BASE: u64 = 0x100;
 
 const ACQUIRE_NAME: &str = "sceAgcDcbAcquireMem";
 const RELEASE_NAME: &str = "sceAgcCbReleaseMem";
@@ -51,11 +53,14 @@ fn acquire(args: &dyn Args) -> Result<u64, RegistryError> {
     let skew = base & 0xff;
     // All of memory, or a range inside it.
     let all = skew == 0 && size >= ADDRESS_LIMIT - 1;
+    // The range the title itself gives with bit 14: both references write the same words for it.
+    let whole = base == WHOLE_BASE && size == u64::MAX;
     let end = base.checked_add(size).filter(|end| *end <= ADDRESS_LIMIT);
-    if operations & (DEPTH_FLUSH | ALL_MEMORY) != 0
+    if operations & DEPTH_FLUSH != 0
+        || (operations & ALL_MEMORY != 0 && !whole)
         || engine > 1
         || base >= ADDRESS_LIMIT
-        || (end.is_none() && !(all && base == 0))
+        || (end.is_none() && !(all && base == 0) && !whole)
     {
         let detail =
             format!("engine {engine}, operations {operations:#x}, {size:#x} bytes at {base:#x}");
