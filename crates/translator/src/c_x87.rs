@@ -56,6 +56,12 @@ static inline long double lx_x87_op(int op,long double a,long double b){switch(o
   case LX_XMUL:return a*b;case LX_XSUB:return a-b;case LX_XSUBR:return b-a;case LX_XDIV:return a/b;
   default:return b/a;}}
 static inline long double lx_x87_calc(Cpu*c,int op,long double left,long double right){
+#if defined(LX_NATIVE_X86) /* feclearexcept and fesetround also clear MXCSR's flags */
+  volatile long double x=left,y=right,r;uint16_t raised;int before=lx_x87_enter(c);
+  __asm__ volatile("fnclex":::"memory");r=lx_x87_op(op,x,y);
+  __asm__ volatile("fnstsw %0":"=m"(raised)::"memory");lx_x87_leave(c,before);
+  c->x87.status|=raised&0x3d;return r;
+#endif
   volatile long double a=left,b=right,q;int old=fegetround();fesetround(lx_x87_round(c));feclearexcept(FE_ALL_EXCEPT);
   q=lx_x87_op(op,a,b);int e=fetestexcept(FE_ALL_EXCEPT);if(e&FE_INVALID)c->x87.status|=1;
   if(e&FE_DIVBYZERO)c->x87.status|=4;if(e&FE_OVERFLOW)c->x87.status|=8;if(e&FE_UNDERFLOW)c->x87.status|=16;

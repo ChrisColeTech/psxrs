@@ -105,7 +105,9 @@ int main(int argc, char **argv) {
     for (int round = 0; round < rounds; round++) {
       int result = run_round(k, round, why, sizeof why);
       faults += fault.hit; status += (result & 2) != 0;
+      /* The first wrong input, or else the first whose MXCSR flags differ. */
       if ((result & 1) && !bad++) memcpy(first, why, sizeof first);
+      else if ((result & 2) && status == 1 && !bad) memcpy(first, why, sizeof first);
     }
     printf("R\t%d\t%s\t%d\t%d\t%d\t%lx\t%s\n", k->form, k->name, bad, status, faults,
            faults ? fault.kind : 0ul, first);
