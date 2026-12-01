@@ -7,6 +7,7 @@ mod images;
 mod inputs;
 mod interface;
 mod logic;
+mod loops;
 mod resources;
 mod unary;
 mod values;
@@ -62,6 +63,8 @@ pub(super) struct Emitter<'a> {
     pub vertex_inputs: HashMap<u8, Word>,
     /// The `GLSL.std.450` instruction set, imported on first use.
     pub glsl: Option<Word>,
+    /// The function-local variable of each live loop variable, by its value's index.
+    pub carried: HashMap<u32, Word>,
 }
 
 impl Emitter<'_> {
@@ -150,6 +153,7 @@ pub(crate) fn emit(
         instance_index: None,
         vertex_inputs: HashMap::new(),
         glsl: None,
+        carried: HashMap::new(),
     };
     emitter.declare_resources()?;
     emitter.declare_words()?;
@@ -162,8 +166,8 @@ pub(crate) fn emit(
         .begin_function(void, None, FunctionControl::NONE, function_type)
         .map_err(backend_error)?;
     emitter.builder.begin_block(None).map_err(backend_error)?;
-    emitter.values()?;
-    emitter.effects()?;
+    emitter.declare_carried()?;
+    emitter.region(0..program.values.len(), 0..program.block.len())?;
     emitter.builder.end_function().map_err(backend_error)?;
     let model = match binary.stage {
         ShaderStage::Vertex => ExecutionModel::Vertex,

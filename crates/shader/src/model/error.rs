@@ -17,6 +17,13 @@ pub enum Error {
     Spirv(String),
 }
 
+/// Why a program's loops are not translated: the branch at byte `offset` and what it does.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct FlowRefusal {
+    pub offset: usize,
+    pub reason: &'static str,
+}
+
 impl Error {
     pub(crate) fn decode(
         generation: Generation,

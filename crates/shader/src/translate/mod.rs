@@ -1,6 +1,8 @@
 mod access;
 mod buffers;
+mod carry;
 mod compare;
+mod control_graph;
 mod coverage;
 mod cube;
 mod descriptors;
@@ -11,6 +13,8 @@ mod image_forms;
 mod image_info;
 mod images;
 mod interpolate;
+mod iterate;
+mod loops;
 mod masks;
 mod predicates;
 mod registers;
@@ -27,13 +31,16 @@ mod vertex_input;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::constants::opcodes::sopp;
-use crate::constants::{FIELD_OPCODE, SOPP_BRANCHES};
+use crate::constants::{FIELD_BRANCH, FIELD_OPCODE, SOPP_BRANCHES};
 use crate::formats::typed_load_components;
 use crate::model::{
     Class, Error, Instruction, Operation, Program, ShaderBinary, ValueId, ValueKind, ValueType,
 };
 
 pub(crate) use coverage::has_translation;
+use iterate::Frame;
+use loops::LoopPlan;
+pub(crate) use loops::plan as loop_plan;
 use registers::{Registers, Slot};
 
 /// Turns decoded instructions into IR, tracking which value every register holds.
@@ -51,6 +58,9 @@ pub(crate) struct Translator<'a> {
     pending: BTreeMap<usize, Vec<ValueId>>,
     /// The cube face numbers computed so far (`v_cubeid_f32` results).
     faces: HashSet<ValueId>,
+    plan: LoopPlan,
+    /// The loops whose bodies are being translated, outermost first.
+    frames: Vec<Frame>,
 }
 
 pub(crate) fn translate(
@@ -67,17 +77,21 @@ pub(crate) fn translate(
         active: ValueId(0),
         pending: BTreeMap::new(),
         faces: HashSet::new(),
+        plan: LoopPlan::default(),
+        frames: Vec::new(),
     };
     // Every lane the hardware starts a program on is on.
     let on = translator.flag(true)?;
     translator.active = on;
     translator.registers.exec = Slot::Value(on);
     translator.check_branches(instructions)?;
-    for (index, instruction) in instructions.iter().enumerate() {
-        translator.arrive(instruction.offset)?;
-        let last = index + 1 == instructions.len();
-        translator.instruction(instruction, last)?;
-    }
+    translator.plan = loops::plan(instructions).map_err(|refusal| {
+        let mnemonic = control_graph::index_at(instructions, refusal.offset)
+            .map_or_else(String::new, |index| instructions[index].mnemonic());
+        let reason = format!("{mnemonic}: {}", refusal.reason);
+        Error::decode(binary.generation, refusal.offset, FIELD_BRANCH, reason)
+    })?;
+    translator.run(instructions, 0..instructions.len(), false)?;
     Ok(translator.program)
 }
 

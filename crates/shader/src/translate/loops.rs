@@ -1,0 +1,56 @@
+//! Natural loops. A backward branch closes a loop whose header is its target; the loop is
+//! translated when the header dominates the branch (the loop is reducible), when it lies in
+//! one stretch of the program from its header to its last backward branch, and when nothing
+//! enters that stretch except through the header. Compiled code lays its loops out this way.
+
+use std::collections::BTreeMap;
+
+use super::control_graph::{Graph, index_at};
+use crate::constants::{LOOP_IRREDUCIBLE, LOOP_OVERLAPS, LOOP_SIDE_ENTRY};
+use crate::formats::branch_target;
+use crate::model::{FlowRefusal, Instruction};
+
+/// The loops of a program: the index of each header instruction to the index of the last
+/// backward branch to it. Loops nest or are disjoint.
+#[derive(Default)]
+pub(crate) struct LoopPlan {
+    pub latches: BTreeMap<usize, usize>,
+}
+
+pub(crate) fn plan(instructions: &[Instruction]) -> Result<LoopPlan, FlowRefusal> {
+    let graph = Graph::build(instructions);
+    let refuse = |index: usize, reason| FlowRefusal {
+        offset: instructions[index].offset,
+        reason,
+    };
+    let edges: Vec<(usize, usize)> = instructions
+        .iter()
+        .enumerate()
+        .filter_map(|(index, instruction)| {
+            let target = index_at(instructions, branch_target(instruction)?)?;
+            Some((index, target))
+        })
+        .collect();
+    let mut latches = BTreeMap::new();
+    for &(index, target) in edges.iter().filter(|(index, target)| target <= index) {
+        if !graph.dominates(graph.block_of(target), graph.block_of(index)) {
+            return Err(refuse(index, LOOP_IRREDUCIBLE));
+        }
+        let latch = latches.entry(target).or_insert(index);
+        *latch = index.max(*latch);
+    }
+    for (&head, &latch) in &latches {
+        if let Some((_, &inner)) = latches
+            .range(head + 1..=latch)
+            .find(|(_, inner)| **inner > latch)
+        {
+            return Err(refuse(inner, LOOP_OVERLAPS));
+        }
+        let enters =
+            |(index, target): &&(usize, usize)| *index < head && head < *target && *target <= latch;
+        if let Some(&(index, _)) = edges.iter().find(enters) {
+            return Err(refuse(index, LOOP_SIDE_ENTRY));
+        }
+    }
+    Ok(LoopPlan { latches })
+}

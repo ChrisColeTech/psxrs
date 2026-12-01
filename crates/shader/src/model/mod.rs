@@ -11,7 +11,7 @@ mod program;
 mod vertex;
 
 pub use binary::{EmbeddedProgram, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
-pub use error::Error;
+pub use error::{Error, FlowRefusal};
 pub use image::{ImageShape, SampleLevel};
 pub use inputs::{Input, Interpolation, WordPath};
 pub use instruction::{
@@ -22,5 +22,5 @@ pub use ops::{BinaryOp, Domain, LogicOp, TernaryOp, UnaryOp};
 pub use plan::{
     BufferResource, CompiledShader, DrawWord, ImageResource, ResourcePlan, SamplerResource,
 };
-pub use program::{ExportTarget, Operation, Program, Value};
+pub use program::{Carry, ExportTarget, Loop, Operation, Program, Value};
 pub use vertex::{FetchAttribute, FetchShader, VertexInput};

@@ -114,10 +114,10 @@ impl Emitter<'_> {
         self.store(variable, vector, guard)
     }
 
-    /// Emits the block's effects in order and returns at `End`.
-    pub(super) fn effects(&mut self) -> Result<(), Error> {
+    /// Emits a stretch of the block's effects in order and returns at `End`.
+    pub(super) fn effects(&mut self, range: std::ops::Range<usize>) -> Result<(), Error> {
         let program = self.program;
-        for operation in &program.block {
+        for operation in program.block.get(range).unwrap_or_default() {
             match operation {
                 Operation::StoreDword {
                     resource,
