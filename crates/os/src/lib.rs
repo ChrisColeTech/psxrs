@@ -13,6 +13,7 @@ mod mount_layers;
 mod mount_packages;
 mod mount_store;
 mod mount_store_file;
+mod ngs2;
 mod nid_names;
 mod pad;
 mod registry;
@@ -24,6 +25,7 @@ mod startup_app_content;
 mod startup_app_param;
 mod startup_attributes;
 mod startup_audio_out;
+mod startup_audio_outputs;
 mod startup_blocking;
 mod startup_common_dialog;
 mod startup_cond;
@@ -108,6 +110,7 @@ pub use mount::{FileSource, HostMount, Mount, Node};
 pub use mount_layers::LayeredMount;
 pub use mount_packages::PackageMount;
 pub use mount_store::{FileStore, HostStore, OpenMode, Store, StoreError};
+pub use ngs2::register_ngs2;
 pub use nid_names::ps4_name;
 pub use pad::{
     PadAxes, PadButton, PadInput, PadOutput, PadSample, STICK_CENTRE, TOUCH_HEIGHT, TOUCH_WIDTH,

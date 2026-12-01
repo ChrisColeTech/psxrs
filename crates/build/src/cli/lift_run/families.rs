@@ -15,7 +15,8 @@ pub struct Devices {
 /// Registers the families over `pad`, the pad the window's input writes. A run without a
 /// window passes a pad nothing writes: the title then reads a pad that is not connected.
 pub fn register(registry: &mut Registry, pad: Arc<os::PadInput>) -> Result<(), RegistryError> {
-    os::register_pad(registry, pad)
+    os::register_pad(registry, pad)?;
+    os::register_ngs2(registry)
 }
 
 /// Overrides where saves are kept (tests, the harness).
