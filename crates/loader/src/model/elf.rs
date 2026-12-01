@@ -79,6 +79,9 @@ pub struct ImportRecord {
     pub module: String,
     pub symbol_kind: u8,
     pub relocation_kind: u32,
+    /// What the relocation adds to the symbol's address: a class's `vptr` is its vtable symbol
+    /// plus 0x10, and that sum is what the slot must hold.
+    pub addend: i64,
 }
 
 impl DynamicInfo {
@@ -134,6 +137,7 @@ impl DynamicInfo {
                 module: identity.module,
                 symbol_kind: symbol.kind,
                 relocation_kind: relocation.kind,
+                addend: relocation.addend.unwrap_or(0),
             });
         }
         imports.sort_by(|left, right| {

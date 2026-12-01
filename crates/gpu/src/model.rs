@@ -10,7 +10,7 @@ use std::time::Duration;
 
 pub use draw::{Draw, Indices};
 pub use registers::Registers;
-pub use surface::{DisplayFormat, SurfaceShape, fit};
+pub use surface::{DisplayFormat, SurfaceShape, fit, single_texel};
 
 #[derive(Debug)]
 pub enum Error {

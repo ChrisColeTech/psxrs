@@ -128,6 +128,41 @@ fn host_faults_report_the_guest_callers_in_one_write() {
     assert!(!body.contains("fprintf("));
 }
 
+/// A guest thread other than main that halts by itself says where, with its registers and the
+/// return addresses on its stack, in one write (Neptunia x SK's start-up job halted in libc's
+/// `__dynamic_cast` and nothing said so; main waited on it for ever).
+#[test]
+fn a_halted_thread_reports_where_it_stopped() {
+    let source = source(&manifest(&[]), 0x40_0000).expect("source");
+    let ran = source.find("run_at(c,t->entry);").expect("thread entry");
+    let report = "if(c->halted&&!InterlockedCompareExchange(&lifecycle_fault,0,0))\
+                  report_halt(t->id,c);";
+    assert!(source[ran..].contains(report));
+    let body = &source[source.find("static void report_halt(").expect("report")..];
+    let body = &body[..body.find("static Pending*find_slot").expect("transport")];
+    assert!(body.contains("lift thread halted thread=%llu address=%llx class=%u rip=%llx"));
+    assert!(body.contains("lift halt returns (rsp offset:address)"));
+    assert_eq!(body.matches("WriteFile(").count(), 1);
+    assert!(!body.contains("fprintf("));
+}
+
+/// An import's slot is bound to the symbol's address plus the relocation's addend (a type_info
+/// in the title points 0x10 into libc's `__class_type_info` vtable).
+#[test]
+fn an_import_slot_is_bound_with_its_addend() {
+    let mut manifest = manifest(&[]);
+    let import = serde_json::json!({
+        "requester": "eboot.bin", "slot": 0x1_4000_1000u64, "nid": "NID", "library": "libc",
+        "resolution": "missing", "provider": null, "symbol_kind": 1, "relocation_kind": 1,
+        "addend": 16
+    });
+    manifest.imports = vec![serde_json::from_value(import).expect("import")];
+    let source = source(&manifest, 0x40_0000).expect("source");
+    assert!(source.contains("{0x140001000ull,0x0ull,16ll,\"NID\"},"));
+    assert!(source.contains("typedef struct{uint64_t slot,target;int64_t addend;const char*nid;}"));
+    assert!(source.contains("guest_base+imports[i].slot)=t+(uint64_t)imports[i].addend;"));
+}
+
 /// `getargc`/`getargv` answer from `constants::guest`; the runner must build the argument block
 /// where those constants say it is: the name at the stack base + 0x100, the block {count, vector}
 /// 0x20 after it, so `argv[0]`'s slot is 8 bytes into the block.

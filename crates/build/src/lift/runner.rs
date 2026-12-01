@@ -40,6 +40,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
     );
     out.push_str(super::runner_image_c::IMAGE);
     out.push_str(super::runner_c::fault::FAULT);
+    out.push_str(super::runner_c::halt::HALT);
     out.push_str(super::runner_transport_c::TRANSPORT);
     write_modules(&mut out, manifest);
     write_tls(&mut out, manifest);
@@ -132,8 +133,8 @@ fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &s
         };
         let _ = write!(
             out,
-            "{{0x{:x}ull,0x{target:x}ull,\"{}\"}},",
-            import.slot, import.nid
+            "{{0x{:x}ull,0x{target:x}ull,{}ll,\"{}\"}},",
+            import.slot, import.addend, import.nid
         );
     }
     out.push_str("{0}};\n");

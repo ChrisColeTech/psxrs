@@ -124,18 +124,10 @@ impl GraphicsHost for Host {
         let rendered = renderer
             .read_surface(surface)
             .map_err(|error| refuse("present", error))?;
-        if rendered.is_none() && surface.tiled {
-            return Err(RegistryError::new(
-                HOST,
-                "present",
-                format!(
-                    "the display buffer at {:#x} is tiled and nothing was rendered into it: \
-                     reading tiled display memory is not implemented",
-                    surface.address
-                ),
-            ));
-        }
         let shape = shape(surface).map_err(|error| refuse("present", error))?;
+        if rendered.is_none() && surface.tiled {
+            super::tiled_display::check(surface, &shape, memory)?;
+        }
         let mut failure = None;
         let bytes = presenter
             .present_surface(shape, |bytes| {

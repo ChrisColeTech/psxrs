@@ -93,8 +93,18 @@ fn a_linear_surface_is_presented() {
         tiled: true,
         ..surface
     };
-    let refusal = host.present(Some(&tiled), &memory).expect_err("tiled");
-    assert!(refusal.to_string().contains("tiled"), "{refusal}");
+    // A tiled surface's memory covers whole macro tiles: 192 rows for these 180.
+    let texels = PITCH as usize * 192;
+    let mut picture = surface_bytes();
+    picture.resize(texels * 4, 0);
+    let refusal = host
+        .present(Some(&tiled), &Memory(picture))
+        .expect_err("a tiled picture");
+    let reason = "detiling display memory is not implemented";
+    assert!(refusal.to_string().contains(reason), "{refusal}");
+    let black = Memory([0, 0, 0, 255].repeat(texels));
+    host.present(Some(&tiled), &black)
+        .expect("one value throughout needs no detiler");
     if let Some(folder) = frame_dump {
         let file = std::fs::File::open(folder.join("flip-0000.png")).expect("dump");
         let mut reader = png::Decoder::new(std::io::BufReader::new(file))

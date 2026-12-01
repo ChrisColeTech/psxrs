@@ -107,6 +107,9 @@ pub struct ImportPlan {
     pub provider: Option<String>,
     pub symbol_kind: u8,
     pub relocation_kind: u32,
+    /// Added to the resolved address when the slot is bound (the relocation's addend).
+    #[serde(default)]
+    pub addend: i64,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

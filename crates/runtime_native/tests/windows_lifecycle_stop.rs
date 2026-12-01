@@ -205,6 +205,7 @@ fn manifest(sha256: String) -> NativeManifest {
             provider: None,
             symbol_kind: 2,
             relocation_kind: 7,
+            addend: 0,
         }],
         patches: vec![],
         fallbacks: vec![],

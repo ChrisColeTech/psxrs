@@ -1,4 +1,5 @@
 pub mod fault;
+pub mod halt;
 
 pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #include <windows.h>
@@ -18,7 +19,7 @@ pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #define LX_THREADS 256
 #define LX_TLS_STRIDE 0x1000000ull
 #define LX_STACK_STRIDE 0x4000000ull
-typedef struct{uint64_t slot,target;const char*nid;}Import;
+typedef struct{uint64_t slot,target;int64_t addend;const char*nid;}Import;
 typedef struct{const char*library,*nid;}Host;
 typedef struct{uint64_t id,image,file,memory,alignment;int64_t offset;}Tls;
 typedef struct{const char*nid;unsigned off,len;const char*init;int name_pointer;}LxDatum;

@@ -5,6 +5,7 @@ mod platform;
 pub mod programs;
 mod renderer;
 mod submission;
+mod tiled_display;
 
 pub use executor::{Executor, Renderer};
 pub use host::{Host, HostOptions};

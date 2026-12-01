@@ -6,9 +6,13 @@
 //! `src/core/libraries/kernel/memory.cpp:260-291` (length, name and flags), `memory.h:15` (the
 //! reserved base), `src/core/memory.cpp:52,357-364,475` (budget, EINVAL when exceeded, usage).
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use crate::{Args, Registry, RegistryError, Value};
+
+/// The flexible mappings: guest address to length. Their sum is the budget spent.
+pub(crate) type Mappings = Arc<Mutex<BTreeMap<u64, u64>>>;
 
 const LIBKERNEL: &str = "libkernel";
 const INVALID: u64 = 0x8002_0016;
@@ -24,7 +28,8 @@ pub fn register_flexible_memory(
     flexible_size: u64,
 ) -> Result<(), RegistryError> {
     let budget = flexible_size.saturating_sub(RESERVED);
-    let usage = Arc::new(Mutex::new(0u64));
+    let usage: Mappings = Arc::new(Mutex::new(BTreeMap::new()));
+    crate::startup_munmap::register(registry, Arc::clone(&usage))?;
     for (nid, name, named) in [
         ("mL8NDH86iQI", "sceKernelMapNamedFlexibleMemory", true),
         ("IWIBBdTHit4", "sceKernelMapFlexibleMemory", false),
@@ -46,9 +51,10 @@ pub fn register_flexible_memory(
             if output == 0 {
                 return Ok(Value::Integer(INVALID));
             }
-            let used = *usage.lock().map_err(|_| {
+            let mapped = usage.lock().map_err(|_| {
                 RegistryError::new("sceKernelAvailableFlexibleMemorySize", "state", "poisoned")
             })?;
+            let used: u64 = mapped.values().sum();
             args.write_memory(output, &budget.saturating_sub(used).to_le_bytes())?;
             Ok(Value::Integer(0))
         }),
@@ -57,7 +63,7 @@ pub fn register_flexible_memory(
 
 fn map(
     args: &dyn Args,
-    usage: &Mutex<u64>,
+    usage: &Mutex<BTreeMap<u64, u64>>,
     budget: u64,
     named: bool,
     name: &'static str,
@@ -83,9 +89,10 @@ fn map(
     if output == 0 {
         return Ok(Value::Integer(FAULT));
     }
-    let mut used = usage
+    let mut ranges = usage
         .lock()
         .map_err(|_| RegistryError::new(name, "state", "lock poisoned"))?;
+    let used: u64 = ranges.values().sum();
     if used.saturating_add(length) > budget {
         return Ok(Value::Integer(INVALID));
     }
@@ -100,6 +107,6 @@ fn map(
         PAGE,
     )?;
     args.write_memory(output, &mapped.to_le_bytes())?;
-    *used += length;
+    ranges.insert(mapped, length);
     Ok(Value::Integer(0))
 }
