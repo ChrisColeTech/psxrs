@@ -6,8 +6,8 @@
 //! NOT_FOUND, CREATE on an existing one EXISTS; the mount status CREATED only for CREATE2),
 //! `:480-508` (unmount), `:989-1011` (mount info), `:1657-1672` (terminate with a mount BUSY),
 //! `save_instance.cpp:146-160, 210-222` (a new directory's files; COPY_ICON copies the title's
-//! `/app0/sce_sys/save_data.png`). Not carried: the reference's host free-space check
-//! (`NO_SPACE_FS`) and its corruption marker.
+//! `/app0/sce_sys/save_data.png`). A new directory's blocks must fit the host volume
+//! (`space.rs`). Not carried: the reference's corruption marker.
 
 use std::sync::Arc;
 
@@ -109,6 +109,9 @@ fn mount(
         return Ok(EXISTS);
     }
     if !exists {
+        if let Some(short) = super::space::short(args, saves, result, blocks)? {
+            return Ok(short);
+        }
         std::fs::create_dir_all(path.join("sce_sys"))
             .map_err(|error| failed(NAME, &path, error))?;
         let image = sfo::encode(&param::created(&directory, &title, blocks));

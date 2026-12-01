@@ -39,6 +39,13 @@ pub enum GuestCall {
         entry: u64,
         argument: u64,
     },
+    /// A guest function called with four integer arguments (a library calling back into the
+    /// title: its allocators, its file reader, its event handler); the result is what it
+    /// returns.
+    Function {
+        entry: u64,
+        arguments: [u64; 4],
+    },
     /// The guest function every guest thread calls, on itself, as it finishes
     /// (`_sceKernelSetThreadDtors`).
     ThreadExitHook {

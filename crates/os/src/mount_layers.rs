@@ -38,4 +38,11 @@ impl Mount for LayeredMount {
         }
         Ok(None)
     }
+
+    fn list(&self, relative: &str) -> Result<Option<crate::mount_list::Listing>, String> {
+        match self.node(relative)? {
+            Some(Node::Directory { .. }) => crate::mount_list::layered(&self.layers, relative),
+            _ => Ok(None),
+        }
+    }
 }
