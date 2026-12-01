@@ -93,7 +93,7 @@ pub(crate) fn submit(
         Ok(surface) => surface,
         Err(code) => return Ok(code),
     };
-    crate::ps5_hle::check_flip(service, index)?;
+    let surface = crate::ps5_hle::shown(service, index, surface)?;
     service.host.present(surface.as_ref(), &*service.memory)?;
     let mut port = service.port()?;
     port.gpu_queued += i32::from(end_of_pipe);

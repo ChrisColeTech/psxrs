@@ -1,99 +1,14 @@
 #![allow(clippy::expect_used)]
 
-//! A submit lists what it was given and stops by name; it never succeeds. And the state that
-//! joins two shader objects for a draw.
+//! The state that joins two shader objects for a draw. (The submit calls are in
+//! `ps5_agc_queue_queries.rs`, and the packet list that is saved for a developer is tested beside
+//! its code.)
 
 mod agc_fixture;
 #[allow(dead_code)]
 mod support;
 
-use agc_fixture::{Agc, BUFFER, PACKETS, agc};
-
-const DRIVER: &str = "libSceAgcDriver";
-const SUBMIT: [&str; 2] = ["UglJIZjGssM", "AhGvpITrf4M"];
-const DESCRIPTION: u64 = 0x1080;
-const TABLE: u64 = PACKETS + 0x400;
-
-fn submit(agc: &Agc, nid: &str, address: u64, words: u32) -> os::RegistryError {
-    agc.put_wide(DESCRIPTION, address);
-    agc.put(DESCRIPTION + 8, &[words]);
-    let error = agc.call_in(DRIVER, nid, &[DESCRIPTION]);
-    let error = error.expect_err("a submit never succeeds");
-    assert_eq!(error.kind, "Unimplemented");
-    error
-}
-
-#[test]
-fn a_submit_lists_its_packets_in_order_and_stops() {
-    let agc = agc(0x100, 0);
-    let build = |nid: &str, arguments: &[u64]| {
-        let mut all = vec![BUFFER];
-        all.extend(arguments);
-        assert_ne!(agc.call(nid, &all), Ok(0));
-    };
-    agc.put(TABLE, &[0x318, 0xabcd, 0x31c, 0x1234]);
-    build("TRO721eVt4g", &[0, 0]);
-    build("MWiElSNE8j8", &[1, 0]);
-    build("ZvwO9euwYzc", &[TABLE, 2]);
-    build("LtTouSCZjHM", &[1]);
-    build("Yw0jKSqop+E", &[3, 0]);
-    build("qj7QZpgr9Uw", &[0]);
-    build("YUeqkyT7mEQ", &[1, 0, 1, 7]);
-    let count = ((agc.position() - PACKETS) / 4) as u32;
-    let expected = [
-        "0x0000 0x12 CLEAR_STATE (2) c0001200 00000000",
-        "0x0002 NOP subtype 0x06 wait until safe for rendering (4) c0021018 00000001",
-        "0x0006 0x9f SET_CONTEXT_REG_INDIRECT (5) c0039f00",
-        "         0x0318 = 0000abcd",
-        "         0x031c = 00001234",
-        "0x000b NOP subtype 0x00 plain (1) ffff1000",
-        "0x000c 0x2d DRAW_INDEX_AUTO (3) c0012d00 00000003 00000002",
-        "0x000f NOP subtype 0x1a context state (5)",
-        "0x0014 NOP subtype 0x17 flip (6) c004105c 00000001 00000000 00000001 00000007",
-    ];
-    for nid in SUBMIT {
-        let error = submit(&agc, nid, PACKETS, count);
-        let lines: Vec<&str> = error.detail.lines().skip(1).collect();
-        assert_eq!(lines.len(), expected.len(), "{error}");
-        for (line, start) in lines.iter().zip(expected) {
-            assert!(line.starts_with(start), "{line}");
-        }
-    }
-}
-
-/// What A4 does not know yet must be visible: unknown packets and subtypes are named, and a
-/// list that cannot go on says so.
-#[test]
-fn unknown_and_broken_packets_are_visible() {
-    let agc = agc(0x100, 0);
-    let unknown = [0xc000_10fc, 1, 0xc000_7700, 2, 0x8000_0000];
-    agc.put(PACKETS, &unknown);
-    agc.put(
-        PACKETS + 20,
-        &[0xc003_6300, 0xffff_0000, 0xff, 0x8000_0000, 1],
-    );
-    agc.put(PACKETS + 40, &[0xc010_3700, 0, 0]);
-    let error = submit(&agc, SUBMIT[0], PACKETS, 13);
-    for line in [
-        "0x0000 NOP subtype 0x3f unknown subtype (2)",
-        "0x0002 0x77 unknown opcode (2)",
-        "0x0004 filler (1)",
-        "0x0005 0x63 SET_SH_REG_INDIRECT (5)",
-        "         table not read:",
-        "0x000a does not fit, so the list ends here: (1) c0103700",
-    ] {
-        assert!(error.detail.contains(line), "{line}: {error}");
-    }
-    agc.put(PACKETS, &[0x1234]);
-    let error = submit(&agc, SUBMIT[0], PACKETS, 1);
-    assert!(error.detail.contains("0x0000 does not fit"), "{error}");
-    for (address, count) in [(0, 4), (PACKETS + 2, 4), (PACKETS, 0), (PACKETS, 0x10_0000)] {
-        let error = submit(&agc, SUBMIT[0], address, count);
-        assert!(error.detail.contains("words at"), "{error}");
-    }
-    let none = agc.call_in(DRIVER, SUBMIT[0], &[0]);
-    assert_eq!(none, Ok(0x8002_0016));
-}
+use agc_fixture::{Agc, agc};
 
 const GEOMETRY: u64 = 0x1500;
 const PIXEL: u64 = 0x1600;

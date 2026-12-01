@@ -131,3 +131,7 @@ fn read_table(args: &dyn Args, address: u64, count: u32) -> Result<Vec<u32>, Reg
         _ => read(args, address, count as usize * 2),
     }
 }
+
+#[cfg(test)]
+#[path = "tests/listing.rs"]
+mod tests;
