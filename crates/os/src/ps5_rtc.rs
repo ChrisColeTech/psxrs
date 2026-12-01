@@ -118,7 +118,7 @@ fn format(args: &dyn Args) -> Reply {
 }
 
 /// The guest's NUL-terminated text, at most `INPUT_LIMIT` bytes of it.
-fn guest_text(args: &dyn Args, address: u64) -> Result<Vec<u8>, RegistryError> {
+pub(crate) fn guest_text(args: &dyn Args, address: u64) -> Result<Vec<u8>, RegistryError> {
     let mut text = Vec::new();
     while text.len() < INPUT_LIMIT {
         let mut step = [0; INPUT_STEP];
