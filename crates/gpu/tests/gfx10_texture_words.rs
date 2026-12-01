@@ -1,0 +1,86 @@
+#![allow(clippy::expect_used)]
+
+//! What a PS5 texture's words say about linear rows in memory, and what isn't taken. There is
+//! no device. `gfx10_linear` draws such textures.
+
+#[path = "support/gfx10_textured.rs"]
+mod textured;
+#[path = "support/gfx10_title.rs"]
+mod title;
+#[path = "support/gfx10_words.rs"]
+mod words;
+
+use gpu::model::gfx10::descriptors::Image;
+use gpu::model::gfx10::surfaces::{Format, LINEAR, Layout, Target};
+use textured::{plane, texture};
+
+const AT: u64 = 0x8_be7f_9d00;
+const IDENTITY: u32 = 0xfac;
+const SIZE: (u32, u32) = (64, 64);
+
+#[test]
+fn a_row_is_padded_to_256_bytes() {
+    for (words, pitch, bytes) in [
+        (plane(AT, (1344, 720)), 1536, 1536 * 720),
+        (plane(AT, (672, 360)), 768, 768 * 360),
+        (plane(AT, (256, 3)), 256, 256 * 3),
+        (texture(AT, (100, 64), IDENTITY, 0), 128, 512 * 64),
+    ] {
+        let image = Image::from_words(words).expect("a texture");
+        let texture = image.in_memory().expect("linear");
+        assert_eq!((texture.address, texture.pitch), (AT, pitch));
+        let layout = texture.surface().and_then(|surface| surface.layout());
+        assert_eq!(layout.expect("a layout").bytes, bytes);
+    }
+}
+
+/// Word 4 could hold another pitch, so it must be 0.
+#[test]
+fn another_channel_layout_pitch_or_level_is_refused() {
+    let mut green = plane(AT, SIZE);
+    green[3] = (green[3] & !7) | 5;
+    let mut tiled = plane(AT, SIZE);
+    tiled[3] |= 27 << 20;
+    for (words, named) in [(green, "of one channel"), (tiled, "isn't linear")] {
+        let image = Image::from_words(words).expect("a texture");
+        let error = image.in_memory().expect_err(named);
+        assert!(error.contains(named), "{error}");
+    }
+    let mut pitched = plane(AT, SIZE);
+    pitched[4] = 255;
+    let mut levels = plane(AT, SIZE);
+    levels[3] |= 1 << 16;
+    let mut format = plane(AT, SIZE);
+    format[1] += 1 << 20;
+    for words in [pitched, levels, format] {
+        assert!(Image::from_words(words).is_err(), "{words:08x?}");
+    }
+}
+
+#[test]
+fn a_texture_is_a_target_only_with_its_address_size_and_format() {
+    let (data, number, order) = (10, 0, 0);
+    let layout = Layout {
+        width: SIZE.0,
+        height: SIZE.1,
+        swizzle: LINEAR,
+        format: Format::Color {
+            data,
+            number,
+            order,
+        },
+        htile: 0,
+        stencil: 0,
+    };
+    let address = AT;
+    let target = Target { address, layout };
+    for (words, same) in [
+        (texture(AT, SIZE, IDENTITY, 0), true),
+        (plane(AT, SIZE), false),
+        (texture(AT + 0x100, SIZE, IDENTITY, 0), false),
+        (texture(AT, (64, 63), IDENTITY, 0), false),
+    ] {
+        let image = Image::from_words(words).expect("a texture");
+        assert_eq!(image.is(&target), same, "{words:08x?}");
+    }
+}

@@ -11,7 +11,9 @@ mod color;
 mod depth;
 mod fetch;
 mod fixed;
+pub(super) mod htile;
 mod programs;
+mod range;
 mod reader;
 mod resources;
 mod stage;
@@ -19,7 +21,6 @@ mod stage;
 use os::GuestAccess;
 
 use super::{DeviceRenderer, draw_log, refuse};
-use crate::constants::DRAW_LOG_ENV;
 use crate::model::gfx10::DrawSource;
 use crate::model::{Error, SurfaceShape};
 use crate::services::gfx10::{Checked, State};
@@ -31,29 +32,34 @@ pub(crate) struct Draw<'a> {
     pub state: &'a State,
     pub source: DrawSource,
     pub count: u32,
+    /// The last point before it where the CPU could act (`Gfx10Queue::points`).
+    pub point: u64,
+    /// Whether the device takes a viewport whose depths go outside 0 to 1.
+    pub unrestricted_depth: bool,
 }
 
 impl DeviceRenderer {
-    /// Draws, and waits until the device has finished.
-    pub fn draw_gfx10(&mut self, draw: Draw<'_>, memory: &dyn GuestAccess) -> Result<(), Error> {
+    /// Draws, and waits until the device has finished. Answers whether it tested depth on a
+    /// surface with HTILE.
+    pub fn draw_gfx10(&mut self, draw: Draw<'_>, guest: &dyn GuestAccess) -> Result<bool, Error> {
         let rendered = &self.rendered;
         let check = |address, bytes| rendered.check_memory(address, bytes);
-        let memory = Checked::new(memory, &check);
+        let memory = Checked::new(guest, &check);
         let preserves = self.preserves_special_floats;
         let made = build::request(draw, rendered, preserves, &memory)?;
-        if std::env::var_os(DRAW_LOG_ENV).is_some() {
-            let line = made.as_ref().map(|made| draw_log::line(&made.request));
-            let line = line.unwrap_or_else(|| "nothing: its scissor is empty".to_owned());
-            eprintln!("draw log: {line}");
-        }
+        draw_log::log(made.as_ref().map(|made| &made.request));
         let Some(made) = made else {
-            return Ok(());
+            return Ok(false);
         };
-        self.device.draw(&made.request)?;
+        // Only this reads a target's memory, and only its HTILE, so it needs the memory
+        // without the check. It never writes it.
+        let (device, request) = (&mut self.device, &made.request);
+        let used = made.htile.map(|htile| (htile, draw.point));
+        let tested = self.cleared.draw(device, request, used, guest)?;
         for target in made.targets {
             self.rendered.add(target);
         }
-        Ok(())
+        Ok(tested)
     }
 
     /// Why guest memory must not be used: it belongs to a PS5 target that was drawn into.

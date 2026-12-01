@@ -70,6 +70,7 @@ pub struct Title {
     registry: Registry,
     memory: Arc<Mutex<Vec<u8>>>,
     pub host: Arc<Host>,
+    pub queue: Arc<Gfx10Queue>,
 }
 
 impl Title {
@@ -88,11 +89,12 @@ impl Title {
         let video = os::register_video_out(&mut registry, &kernel, host.clone(), access);
         let video = video.expect("video out");
         let queue = Arc::new(Gfx10Queue::drawing(host.clone()));
-        os::register_agc_submit(&mut registry, &video, queue).expect("submit");
+        os::register_agc_submit(&mut registry, &video, queue.clone()).expect("submit");
         let title = Self {
             registry,
             memory,
             host,
+            queue,
         };
         let video = "libSceVideoOut";
         // This call maps a page, which the shared tests' arguments can do.

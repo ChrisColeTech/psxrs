@@ -1,9 +1,10 @@
 //! What a PS5 draw's programs read: buffers, textures, samplers and their draw words, and the
 //! draw's indices. `fetch` has the vertex programs' formatted loads.
 //!
-//! **A texture must be all of a render target that was drawn into.** It is sampled from that
-//! target's image. A texture in memory is refused by name: there is no gfx10 detiler, and
-//! linear ones aren't read yet.
+//! **A texture is a render target's image only when it is exactly that target:** address,
+//! size, format and swizzle mode. One that overlaps a target, or its HTILE, in any other way
+//! is refused, and so is one at the same address. Any other is read from memory, if it is
+//! linear: there is no gfx10 detiler.
 
 use ash::vk;
 use os::GuestAccess;
@@ -16,9 +17,9 @@ use crate::model::Error;
 use crate::model::gfx10::DrawSource;
 use crate::model::gfx10::descriptors::{Image, sampler};
 use crate::model::gfx10::surfaces::Rendered;
-use crate::services::renderer::request::Bound;
-use crate::services::renderer::samplers;
+use crate::services::renderer::request::{Bound, TextureSpec};
 use crate::services::renderer::stages::{read, words_at};
+use crate::services::renderer::{samplers, textures};
 
 /// The type's two bits, and bit 10, which the title sets. Both references read only the first
 /// two (rps5e `render/mod.rs:194-200`, AnyPS5 `Execution/src/Pm4.cpp:158`).
@@ -86,8 +87,20 @@ impl Sources<'_> {
                 "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
                 target.layout
             )),
-            None => refuse(format!("a texture in memory, with the words {words:08x?}")),
+            None => self.in_memory(&image, shape),
         }
+    }
+
+    /// The texture's bytes as memory holds them now. Its whole range must be outside every
+    /// target and its HTILE, which the checked memory refuses. The device keeps the image with
+    /// the bytes it was made from and compares them on every use, as it does for the PS4's
+    /// (`platform/render/textures.rs`), so a change is seen by the next draw. A write **during**
+    /// this read isn't: only the title can prevent that.
+    fn in_memory(&self, image: &Image, shape: ImageShape) -> Result<Bound, Error> {
+        let texture = image.in_memory().map_err(Error::Unsupported)?;
+        let (key, view) = textures::texture(&texture, shape)?;
+        let bytes = read(self.guest.memory, key.address, key.surface.layout()?.bytes)?;
+        Ok(Bound::Texture(TextureSpec { key, view, bytes }))
     }
 }
 

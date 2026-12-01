@@ -5,7 +5,7 @@
 
 use os::GuestAccess;
 
-use super::{NESTING_LIMIT, constant_packets, memory};
+use super::{NESTING_LIMIT, constant_packets};
 use crate::constants::opcodes::{INDIRECT_BUFFER, INDIRECT_BUFFER_CONSTANT};
 use crate::formats::pm4::{self, Packet};
 
@@ -27,12 +27,11 @@ pub(super) fn list(
             }
         };
         let inner = match packet {
-            Packet::Operation { opcode, body, .. } if opcode == INDIRECT_BUFFER => {
-                Some(memory::indirect(body, guest))
-            }
-            Packet::Operation { opcode, body, .. } if opcode == INDIRECT_BUFFER_CONSTANT => {
-                Some(constant_packets::indirect(body, guest).map(|(_, words)| words))
-            }
+            Packet::Operation {
+                opcode: INDIRECT_BUFFER | INDIRECT_BUFFER_CONSTANT,
+                body,
+                ..
+            } => Some(constant_packets::indirect(body, guest).map(|(_, words)| words)),
             _ => None,
         };
         let (word, name, count) = (at + offset, pm4::describe(&packet), packet.size());

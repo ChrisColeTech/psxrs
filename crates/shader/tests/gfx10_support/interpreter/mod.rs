@@ -189,6 +189,7 @@ impl<'a> Machine<'a> {
                 _ if name.starts_with("s_branch") || name.starts_with("s_cbranch") => {
                     let taken = match name {
                         "s_branch" => true,
+                        "s_cbranch_scc0" => !self.scc,
                         "s_cbranch_scc1" => self.scc,
                         "s_cbranch_vccz" => self.wide(VCC) == 0,
                         "s_cbranch_execz" => self.wide(EXEC) == 0,

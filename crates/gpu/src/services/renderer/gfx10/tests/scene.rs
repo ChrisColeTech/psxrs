@@ -19,6 +19,9 @@ use words::*;
 const VERTEX: u64 = 0x1000;
 pub const SOLID_AT: u64 = 0x2000;
 pub const KILLING_AT: u64 = 0x3000;
+/// Exports depth (`exp mrtz v0, off, off, off done vm`).
+pub const EXPORTING_AT: u64 = 0x3800;
+const EXPORTING: [u32; 4] = [0x7e00_0280, 0xf800_1881, 0, 0xbf81_0000];
 pub const TARGET: u64 = 0x1_8101_0000;
 pub const SIZE: (u32, u32) = (128, 64);
 
@@ -45,6 +48,7 @@ fn memory() -> Memory {
         (VERTEX, program(&RECTANGLE, 1)),
         (SOLID_AT, program(&SOLID, 2)),
         (KILLING_AT, program(&KILLING, 3)),
+        (EXPORTING_AT, program(&EXPORTING, 4)),
     ];
     for (address, program) in programs {
         bytes[address as usize..address as usize + program.len()].copy_from_slice(&program);
@@ -59,6 +63,16 @@ pub fn build(packets: &[Vec<u32>]) -> Result<Option<Made>, String> {
 
 /// As `build`, on a device that can (`preserves`) or can't keep special floats.
 pub fn build_on(packets: &[Vec<u32>], preserves: bool) -> Result<Option<Made>, String> {
+    build_over(packets, &Rendered::default(), (preserves, true))
+}
+
+/// As `build`, after draws into these targets. The device can or can't keep special floats,
+/// and can or can't take any depth range.
+pub fn build_over(
+    packets: &[Vec<u32>],
+    rendered: &Rendered,
+    (preserves, unrestricted_depth): (bool, bool),
+) -> Result<Option<Made>, String> {
     let (memory, mut state) = (memory(), State::new().expect("a state"));
     let all = packets.concat();
     let mut offset = 0;
@@ -71,9 +85,10 @@ pub fn build_on(packets: &[Vec<u32>], preserves: bool) -> Result<Option<Made>, S
         state: &state,
         source: DrawSource::Generated,
         count: 3,
+        point: 1,
+        unrestricted_depth,
     };
-    let rendered = Rendered::default();
-    request(draw, &rendered, preserves, &memory).map_err(|error| error.to_string())
+    request(draw, rendered, preserves, &memory).map_err(|error| error.to_string())
 }
 
 /// Checks that the draw is refused, with all of these in the reason.

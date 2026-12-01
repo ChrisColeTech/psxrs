@@ -6,17 +6,59 @@ use std::io::BufWriter;
 use std::path::Path;
 
 use super::platform::Presenter;
-use crate::constants::FRAME_DUMP_LIMIT;
+use crate::constants::{FRAME_DUMP_FLIPS_ENV, FRAME_DUMP_FLIPS_LIMIT, FRAME_DUMP_LIMIT};
 use crate::model::{Error, SurfaceShape};
 
-/// Writes the frame just shown, when there is a folder for it and it is one of the first.
+/// Which flips are written: from `first` on, `apart` from each other, `most` of them.
+#[derive(Debug, Eq, PartialEq)]
+struct Flips {
+    first: u64,
+    apart: u64,
+    most: u64,
+}
+
+impl Flips {
+    /// The flips that the setting names; without one, the first few.
+    fn new(setting: Option<&str>) -> Result<Self, Error> {
+        let Some(setting) = setting else {
+            return Ok(Self {
+                first: 0,
+                apart: 1,
+                most: FRAME_DUMP_LIMIT,
+            });
+        };
+        let numbers = setting.split_once(':');
+        let numbers = numbers.map(|(first, apart)| (first.parse(), apart.parse()));
+        match numbers {
+            Some((Ok(first), Ok(apart))) if apart > 0 => Ok(Self {
+                first,
+                apart,
+                most: FRAME_DUMP_FLIPS_LIMIT,
+            }),
+            _ => Err(Error::Request(format!(
+                "{FRAME_DUMP_FLIPS_ENV} is {setting:?}, not <first flip>:<how many apart>"
+            ))),
+        }
+    }
+
+    fn has(&self, flip: u64) -> bool {
+        let past = flip.checked_sub(self.first);
+        past.is_some_and(|past| past.is_multiple_of(self.apart) && past / self.apart < self.most)
+    }
+}
+
+/// Writes the frame just shown, when there is a folder for it and it is one to write.
 pub(super) fn write_flip(
     folder: Option<&Path>,
     flip: u64,
     presenter: &mut Presenter,
 ) -> Result<(), Error> {
-    if let Some(folder) = folder
-        && flip < FRAME_DUMP_LIMIT
+    let Some(folder) = folder else {
+        return Ok(());
+    };
+    let setting = std::env::var_os(FRAME_DUMP_FLIPS_ENV);
+    let setting = setting.as_ref().map(|setting| setting.to_string_lossy());
+    if Flips::new(setting.as_deref())?.has(flip)
         && let Some((shape, bytes)) = presenter.last_surface()?
     {
         write(folder, &format!("flip-{flip:04}"), &shape, &bytes)?;
@@ -44,3 +86,7 @@ pub(crate) fn write(
         .write_image_data(&shape.to_rgba(bytes))
         .map_err(|error| fail(error.to_string()))
 }
+
+#[cfg(test)]
+#[path = "tests/frame_dump.rs"]
+mod tests;

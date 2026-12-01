@@ -12,7 +12,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_SETICON, WNDCLASSW, WS_CLIPCHILDREN,
 };
 
-use super::{icon, message_loop, test_window};
+use super::{icon, message_loop, sizing, test_window};
 use crate::constants::window;
 use crate::model::FrontHost;
 use crate::services::icon::Image;
@@ -39,6 +39,8 @@ pub fn run(
         help: false,
         last_metrics: 0.0,
         title: super::title::Title::new(shown.title),
+        shows: Default::default(),
+        axes: Default::default(),
     };
     // SAFETY: class/title are NUL-terminated for the duration of registration and creation; state
     // remains live until the message loop receives WM_DESTROY.
@@ -99,7 +101,7 @@ pub fn run(
         UpdateWindow(hwnd);
         SetTimer(hwnd, 1, 16, None);
         state.host.window_ready(hwnd as isize);
-        message_loop::initial_fullscreen(hwnd, &mut state);
+        sizing::initial_fullscreen(hwnd, &mut state);
         let result = message_loop::run(&mut state);
         KillTimer(hwnd, 1);
         DestroyIcon(window_icon);

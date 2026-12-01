@@ -24,6 +24,15 @@ from pathlib import Path
 
 import play_control
 
+AT_HELP = (
+    'send a control pipe command after S seconds (may be repeated). Examples: "press Cross~0.1"; '
+    '"press LUp~2" pushes the left stick up all the way for 2 seconds (LUp, LDown, LLeft, LRight, '
+    'and the same with R); "press R0.5/-0.25+L1~1" moves the right stick part way (x/y, -1 to 1, '
+    'y up) with L1; "press L2:0.5~1" pulls L2 half way (above 0, up to 1; without its button, '
+    'which is "press L2+L2:0.5~1"). ~seconds is 30 at most; without it the inputs are held, '
+    'even after this script ends, until a "release" names them, such as "release L0/0" (both of '
+    'the left stick\'s directions, whatever their values) or "release Cross+L2:1".')
+
 START_LIMIT = 30.0
 QUIT_LIMIT = 10.0
 FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(
@@ -189,7 +198,8 @@ def main():
     parser.add_argument('--folder')
     parser.add_argument('--seconds', type=float)
     parser.add_argument('--every', type=float, default=10.0)
-    parser.add_argument('--at', nargs=2, action='append', default=[], metavar=('S', 'COMMAND'))
+    parser.add_argument('--at', nargs=2, action='append', default=[], metavar=('S', 'COMMAND'),
+                        help=AT_HELP)
     parser.add_argument('--close', type=int, metavar='PID')
     arguments = parser.parse_args()
     if arguments.close is not None:

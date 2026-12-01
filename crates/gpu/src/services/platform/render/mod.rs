@@ -9,6 +9,7 @@ mod parts;
 mod pipeline;
 mod record;
 mod rectangles;
+mod samples;
 mod sets;
 mod textures;
 
@@ -24,6 +25,7 @@ use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::{DrawRequest, TargetSpec};
 use draw_memory::DrawMemory;
 use objects::DrawObjects;
+use samples::Samples;
 use textures::Textures;
 
 struct Target {
@@ -113,6 +115,16 @@ impl RenderDevice {
 
     /// Executes one draw and waits for the device to finish it.
     pub fn draw(&mut self, request: &DrawRequest) -> Result<(), Error> {
+        self.run(request, false).map(drop)
+    }
+
+    /// As `draw`, and answers how many samples passed its tests; `None` when the device can't
+    /// count them exactly.
+    pub fn draw_counting(&mut self, request: &DrawRequest) -> Result<Option<u64>, Error> {
+        self.run(request, true)
+    }
+
+    fn run(&mut self, request: &DrawRequest, counting: bool) -> Result<Option<u64>, Error> {
         if let Some(color) = request.color {
             self.ensure(color, false)?;
         }
@@ -120,7 +132,10 @@ impl RenderDevice {
             self.ensure(depth.target, true)?;
         }
         let (targets, textures, memory) = (&self.targets, &mut self.textures, &mut self.memory);
-        let objects = DrawObjects::build(&self.context, request, targets, textures, memory)?;
+        let mut objects = DrawObjects::build(&self.context, request, targets, textures, memory)?;
+        if counting {
+            objects.samples = Samples::create(&self.context)?;
+        }
         let (context, targets) = (Arc::clone(&self.context), &mut self.targets);
         let drawn = timed(Phase::Draws, || {
             self.commands.run(None, None, |buffer| {
@@ -131,8 +146,12 @@ impl RenderDevice {
             (Ok(()), Some(count)) => count.check(request),
             _ => Ok(()),
         };
+        let passed = match (&drawn, &objects.samples) {
+            (Ok(()), Some(samples)) => samples.count().map(Some),
+            _ => Ok(None),
+        };
         timed(Phase::Releases, || drop(objects));
-        drawn.and(counted)
+        drawn.and(counted).and(passed)
     }
 
     /// The top-left `width` x `height` texels of the colour target at `address`, as tight rows

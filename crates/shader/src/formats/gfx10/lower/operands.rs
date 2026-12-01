@@ -4,11 +4,8 @@ use crate::model::gfx10::{self, Register};
 use crate::model::{Error, Operand};
 
 /// A source. Modifiers are lowered with the instruction's control.
-pub(super) fn source(
-    instruction: &gfx10::Instruction,
-    operand: gfx10::Operand,
-) -> Result<Operand, Error> {
-    Ok(match operand.register {
+pub(super) fn source(operand: gfx10::Operand) -> Operand {
+    match operand.register {
         Register::Sgpr(number) => Operand::Sgpr(number),
         Register::Vgpr(number) => Operand::Vgpr(number),
         Register::VccLo => Operand::VccLo,
@@ -21,25 +18,25 @@ pub(super) fn source(
         Register::Integer(value) => Operand::Constant(i32::from(value).cast_unsigned()),
         // One of them, 1/(2 pi), is not a gfx7 operand. Here they are all just their bits.
         Register::Float(bits) | Register::Literal(bits) => Operand::Constant(bits),
-        Register::Scc => {
-            return Err(refuse(
-                instruction,
-                FIELD_OPERAND,
-                "SCC as a source has no rule",
-            ));
-        }
-    })
+        // The translator reads it as the word 0 or 1.
+        Register::Scc => Operand::Scc,
+    }
 }
 
 pub(super) fn destination(
     instruction: &gfx10::Instruction,
     operand: gfx10::Operand,
 ) -> Result<Operand, Error> {
-    match source(instruction, operand)? {
+    match source(operand) {
         Operand::Constant(_) => Err(refuse(
             instruction,
             FIELD_OPERAND,
             "a result that goes to the null register has no rule",
+        )),
+        Operand::Scc => Err(refuse(
+            instruction,
+            FIELD_OPERAND,
+            "SCC as a named result has no rule",
         )),
         register => Ok(register),
     }

@@ -1,4 +1,4 @@
-use super::{BufferShape, FetchAttribute, WordPath};
+use super::{BufferShape, DispatchEntry, FetchAttribute, WordPath};
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
@@ -28,6 +28,9 @@ pub enum ShaderStage {
 pub struct ShaderRegisters {
     pub user_sgprs: Vec<u32>,
     pub workgroup_size: [u32; 3],
+    /// What a compute program starts with. `None` is three thread numbers and no group
+    /// number, for runs with no dispatch registers.
+    pub dispatch: Option<DispatchEntry>,
     pub wave_size: u32,
     /// `SPI_PS_INPUT_ENA`: which inputs the hardware loads into a pixel shader's first VGPRs.
     pub ps_input_enable: u32,
@@ -72,6 +75,7 @@ impl ShaderRegisters {
         Self {
             user_sgprs,
             workgroup_size: SLICE_WORKGROUP_SIZE,
+            dispatch: None,
             wave_size: SLICE_WAVE_SIZE,
             ps_input_enable: 0,
             color_formats: 0,

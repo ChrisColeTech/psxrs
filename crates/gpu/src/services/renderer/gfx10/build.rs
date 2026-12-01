@@ -4,6 +4,7 @@ use ash::vk;
 use os::GuestAccess;
 
 use super::fetch::Indices;
+use super::htile::Use;
 use super::reader::Reader;
 use super::resources::Guest;
 use super::{Draw, color, depth, fixed, refuse, resources, stage};
@@ -11,12 +12,29 @@ use crate::constants::gfx10_draw::*;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Rendered, Target};
 use crate::services::renderer::formats;
-use crate::services::renderer::request::DrawRequest;
+use crate::services::renderer::request::{Bound, DrawRequest, StageRequest};
 
 /// A draw in the device's terms, and the targets it draws into.
 pub(super) struct Made {
     pub request: DrawRequest,
     pub targets: Vec<Target>,
+    /// How it uses a depth surface with HTILE.
+    pub htile: Option<Use>,
+}
+
+/// Refuses a texture in memory that shares any with the draw's own targets, which aren't among
+/// those drawn into yet.
+fn apart(stage: &StageRequest, targets: &[Target]) -> Result<(), Error> {
+    let mut own = Rendered::default();
+    targets.iter().for_each(|target| own.add(*target));
+    for (_, bound) in &stage.bound {
+        if let Bound::Texture(texture) = bound {
+            let bytes = texture.bytes.len() as u64;
+            own.check_memory(texture.key.address, bytes)
+                .map_err(Error::Unsupported)?;
+        }
+    }
+    Ok(())
 }
 
 /// Checks that the targets may be drawn into. With each is whether the draw uses what it held
@@ -64,7 +82,8 @@ pub(super) fn request(
     let rectangle_list = fixed::rectangles(reader, draw.count)?;
     let raster = fixed::raster(reader, rectangle_list)?;
     let clear = depth.as_ref().and_then(|depth| depth.clear);
-    let viewport = fixed::viewport(reader, &raster, clear, depth.is_some())?;
+    let unrestricted = draw.unrestricted_depth;
+    let viewport = fixed::viewport(reader, &raster, depth.as_ref(), unrestricted)?;
     let blend = fixed::blend(reader, written)?;
     let mut targets = Vec::new();
     targets.extend(color.map(|(_, target)| (target, blend.enabled)));
@@ -90,12 +109,16 @@ pub(super) fn request(
     let indices = Indices::new(source, offset, draw.state.instances)?;
     let (vertex, geometry) = stage::vertex(reader, shape, &indices, preserves, guest)?;
     let pixel = stage::pixel(reader, writes_color, preserves, guest)?;
+    for stage in [Some(&vertex), pixel.as_ref()].into_iter().flatten() {
+        apart(stage, &targets)?;
+    }
     let (source, function, target) = blend.color;
     let (alpha_source, alpha_function, alpha_target) = blend.alpha;
     let mut constants = [0.0; 4];
     for (index, constant) in constants.iter_mut().enumerate() {
         *constant = reader.float(BLEND_CONSTANTS + index)?;
     }
+    let htile = depth.as_ref().and_then(|depth| depth.htile);
     let request = DrawRequest {
         color: color.map(|(spec, _)| spec),
         depth: depth.as_ref().map(|depth| depth.spec),
@@ -130,9 +153,16 @@ pub(super) fn request(
         blend_constants: constants,
         depth_test: depth.map_or(depth::OFF, |depth| depth.test),
     };
-    Ok(Some(Made { request, targets }))
+    Ok(Some(Made {
+        request,
+        targets,
+        htile,
+    }))
 }
 
+#[cfg(test)]
+#[path = "tests/range.rs"]
+mod range;
 #[cfg(test)]
 #[path = "tests/refusals.rs"]
 mod refusals;

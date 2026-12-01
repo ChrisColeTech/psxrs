@@ -115,6 +115,8 @@ pub enum Control {
         clamp: bool,
         output: u8,
     },
+    /// gfx10: which half of each source is read, extended with zeros. `None` is all of it.
+    Halves([Option<u8>; 2]),
     Interpolate {
         attribute: u8,
         channel: u8,

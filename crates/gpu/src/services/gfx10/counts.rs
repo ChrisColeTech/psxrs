@@ -18,6 +18,7 @@ pub(super) struct Counts {
     draws: AtomicU64,
     flips: AtomicU64,
     labels: AtomicU64,
+    htile_tests: AtomicU64,
     printed: Mutex<Option<Instant>>,
 }
 
@@ -31,6 +32,9 @@ pub struct Gfx10Counts {
     pub flips: u64,
     /// Releases that wrote a value. Other writes to memory aren't labels.
     pub labels: u64,
+    /// Draws that tested depth on a surface with HTILE, against the host's image. If a picture
+    /// with any of them is wrong, look at `renderer/gfx10/htile.rs` first.
+    pub htile_tests: u64,
 }
 
 impl Counts {
@@ -42,7 +46,12 @@ impl Counts {
             draws: count(&self.draws),
             flips: count(&self.flips),
             labels: count(&self.labels),
+            htile_tests: count(&self.htile_tests),
         }
+    }
+
+    pub fn tested_with_htile(&self) {
+        self.htile_tests.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Counts a command that has been done.

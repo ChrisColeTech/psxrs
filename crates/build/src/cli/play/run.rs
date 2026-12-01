@@ -8,8 +8,10 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use front::model::{Frames, FrontHost, Key, VideoFrame};
+use front::model::{Frames, FrontHost, Key, Shows, VideoFrame};
 
+use super::panel::StopPanel;
+use super::stop_text::{details, fill, stop_text};
 use crate::cli::lift_run::{self, families::Devices, graphics, graphics::Graphics};
 use crate::cli::pad_route::PadRoute;
 use crate::cli::test_run::silent_line;
@@ -29,6 +31,8 @@ pub struct RunHost {
     test: Option<Arc<front::TestRun>>,
     /// What lift-run.log begins with; the run's end is written after it.
     opening: String,
+    /// Shows why the run stopped, over its last frame.
+    panel: StopPanel,
 }
 
 impl RunHost {
@@ -59,6 +63,7 @@ impl RunHost {
             graphics: None,
             thread: None,
             route: PadRoute::default(),
+            panel: StopPanel::default(),
         })
     }
 
@@ -86,50 +91,13 @@ impl RunHost {
                 if let Err(error) = std::fs::write(&log, opening + &line) {
                     eprintln!("{}: {error}", log.display());
                 }
-                let details = details(devices.test.is_some().then_some(log.as_path()));
-                set(&state, stop_text(result.is_ok(), &line, &details));
+                set(&state, stop_text(result.is_ok(), &line, &details(&log)));
             });
         match started {
             Ok(thread) => self.thread = Some(thread),
             Err(error) => set(&self.state, fill(play::NOT_STARTED, &error.to_string())),
         }
     }
-}
-
-/// Where the run's output is: beside the game, or in a test run's `log`.
-fn details(log: Option<&Path>) -> String {
-    log.map_or(play::DETAILS.to_owned(), |log| {
-        fill(play::TEST_RUN_DETAILS, &log.display().to_string())
-    })
-}
-
-/// The window's sentence for a finished run: where it stopped, by the run's last error line,
-/// then `details`.
-pub fn stop_text(success: bool, output: &str, details: &str) -> String {
-    if success {
-        return format!("{} {details}", play::ENDED);
-    }
-    let reason = output
-        .lines()
-        .rev()
-        .find_map(|line| line.trim_end().strip_prefix(play::ERROR_PREFIX))
-        .unwrap_or("lift-run exited without a reason");
-    // `Unimplemented <library>:<nid>:<name>[: <detail>]` names the function the run stopped at
-    let unimplemented = reason
-        .strip_prefix(play::STOPPED_AT)
-        .and_then(|at| at.strip_prefix(play::UNIMPLEMENTED))
-        .and_then(|at| at.split(':').nth(2))
-        .map(str::trim)
-        .filter(|name| !name.is_empty());
-    let stop = match unimplemented {
-        Some(name) => fill(play::STOP_UNIMPLEMENTED, name),
-        None => fill(play::STOP_OTHER, reason),
-    };
-    format!("{stop} {details}")
-}
-
-fn fill(template: &str, value: &str) -> String {
-    template.replacen("{}", value, 1)
 }
 
 fn set(state: &Mutex<String>, text: String) {
@@ -181,11 +149,36 @@ impl FrontHost for RunHost {
         }
     }
 
+    fn window_shows(&mut self) -> Shows {
+        let covered = self
+            .graphics
+            .as_ref()
+            .is_some_and(|run| run.covers_window());
+        match (covered, self.frames().running) {
+            (false, _) => Shows::Painted,
+            (true, true) => Shows::Frames,
+            (true, false) => self.panel.shows(),
+        }
+    }
+
+    fn show_panel(&mut self, panel: VideoFrame) {
+        if let Some(graphics) = self.graphics.clone() {
+            self.panel.show(panel, move |panel| {
+                graphics.show_panel(panel.width, panel.height, &panel.bgra)
+            });
+        }
+    }
+
     fn run_state(&mut self) -> Option<String> {
-        self.state.lock().ok().map(|text| text.clone())
+        let ended = self.thread.as_ref().is_some_and(|run| run.is_finished());
+        let mut state = match self.state.lock() {
+            Ok(state) => state,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        // The thread writes why it ended before it ends, unless it panicked.
+        if ended && *state == play::RUNNING {
+            *state = format!("{} {}", play::THREAD_ENDED, details(&self.log));
+        }
+        Some(state.clone())
     }
 }
-
-#[cfg(test)]
-#[path = "tests/run.rs"]
-mod tests;
