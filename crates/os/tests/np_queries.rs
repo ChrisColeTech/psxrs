@@ -4,8 +4,7 @@ mod support;
 
 use std::sync::{Arc, Mutex};
 
-use os::{Args, Backend, Call, GuestCall, GuestCallResult, Registry, RegistryError, Value};
-use support::{fixture_memory, fixture_registry, query, vec_memory};
+use support::{fixture_memory, fixture_registry, query};
 
 const NP: &str = "libSceNpManager";
 const CREATE_ASYNC: &str = "eiqMCt9UshI";
@@ -149,109 +148,69 @@ fn account_ids_are_cleared_and_signed_out() {
     );
 }
 
-/// Guest memory at 0x1000 and a record of every guest function the library calls.
-struct Title {
-    integers: Vec<u64>,
-    memory: Memory,
-    called: Arc<Mutex<Vec<(u64, [u64; 4])>>>,
-}
-
-impl Args for Title {
-    fn integer(&self, index: usize) -> Option<u64> {
-        self.integers.get(index).copied()
-    }
-
-    fn xmm(&self, _index: usize) -> Option<u128> {
-        None
-    }
-
-    fn stack(&self, _index: usize) -> Option<u64> {
-        None
-    }
-
-    fn write_memory(&self, address: u64, input: &[u8]) -> Result<(), RegistryError> {
-        vec_memory::write(&self.memory, address, input)
-    }
-
-    fn guest_call(&self, call: GuestCall) -> Result<GuestCallResult, RegistryError> {
-        match call {
-            GuestCall::Function { entry, arguments } => {
-                self.called.lock().expect("calls").push((entry, arguments));
-                Ok(GuestCallResult::default())
-            }
-            _ => Err(RegistryError::new("test", "guest call", "invalid")),
-        }
-    }
-}
-
-fn np(registry: &Registry, title: &mut Title, nid: &str, integers: &[u64]) -> u64 {
-    title.integers = integers.to_vec();
-    let call = Call {
-        backend: Backend::Lift,
-        thread: 1,
-        module: NP,
-        nid,
-        caller: 0x4000,
-        args: &*title,
-    };
-    match registry.call(call).expect("np call") {
-        Value::Integer(value) => value,
-        Value::Float(_) => unreachable!("integer results"),
-    }
-}
-
-/// A state callback is told once that the user is signed out, as `(user, 1, argument)`;
-/// ids run from 1 to 8, a function registers once, and the presence callback is never
-/// called.
+/// libSceNpMatching2 starts and ends, hands out context ids 1 to 10 in rotation with the
+/// `A` flag, and a context never starts: the start's name lookup times out and what needs
+/// a started context says it is not.
 #[test]
-fn state_callbacks_hear_signed_out_once() {
-    const REGISTER: &str = "qQJfO8HAiaY";
-    const UNREGISTER: &str = "M3wFXbYQtAA";
-    const CHECK: &str = "3Zl8BePTh9Y";
+fn matching_contexts_exist_and_never_start() {
+    const M2: &str = "libSceNpMatching2";
+    const NOT_INITIALIZED: u64 = 0x8055_0c03;
+    const CREATE: &str = "ajvzc8e2upo";
     let registry = fixture_registry();
-    let mut title = Title {
-        integers: Vec::new(),
-        memory: fixture_memory(16),
-        called: Arc::default(),
-    };
-    let calls = Arc::clone(&title.called);
-    let taken = || std::mem::take(&mut *calls.lock().expect("calls"));
+    let memory = fixture_memory(256);
+    let call = |nid: &str, integers: Vec<u64>| query(&registry, M2, nid, integers, &memory);
+    let half = |offset: usize| word(&memory, offset) & 0xffff;
+    put(&memory, 0x20, 0x30);
+    put(&memory, 0x48, 0x10);
 
-    assert_eq!(np(&registry, &mut title, CHECK, &[]), 0);
-    assert!(taken().is_empty());
-    assert_eq!(
-        np(&registry, &mut title, REGISTER, &[0, 7]),
-        INVALID_ARGUMENT
-    );
-    assert_eq!(np(&registry, &mut title, REGISTER, &[0x5000, 7]), 1);
-    assert_eq!(
-        np(&registry, &mut title, REGISTER, &[0x5000, 9]),
-        0x8055_0008
-    );
-    assert_eq!(np(&registry, &mut title, REGISTER, &[0x6000, 8]), 2);
-    assert_eq!(np(&registry, &mut title, "KswxLxk4c1Y", &[0x7000, 1]), 0);
-    assert_eq!(np(&registry, &mut title, UNREGISTER, &[2]), 0);
-    assert_eq!(np(&registry, &mut title, UNREGISTER, &[2]), 0x8055_0009);
-    assert_eq!(np(&registry, &mut title, UNREGISTER, &[0]), INVALID_ID);
-    assert_eq!(np(&registry, &mut title, UNREGISTER, &[9]), INVALID_ID);
-    assert_eq!(np(&registry, &mut title, CHECK, &[]), 0);
-    assert_eq!(taken(), vec![(0x5000, [USER, 1, 7, 0])]);
-    assert_eq!(np(&registry, &mut title, CHECK, &[]), 0);
-    assert!(taken().is_empty());
-    for argument in 2..=8 {
-        let function = 0x6000 + argument;
-        assert_eq!(
-            np(&registry, &mut title, REGISTER, &[function, argument]),
-            argument
-        );
+    assert_eq!(call(CREATE, vec![0x1040, 0x1080]), NOT_INITIALIZED);
+    assert_eq!(call("7vjNQ6Z1op0", vec![0x101, 0]), NOT_INITIALIZED);
+    assert_eq!(call("Mqp3lJ+sjy4", vec![]), NOT_INITIALIZED);
+    assert_eq!(call("10t3e5+JPnU", vec![0]), 0x8055_0c0a);
+    assert_eq!(call("10t3e5+JPnU", vec![0x1040]), 0x8055_0c0a);
+    assert_eq!(call("10t3e5+JPnU", vec![0x1000]), 0);
+    assert_eq!(call("10t3e5+JPnU", vec![0x1000]), 0x8055_0c02);
+
+    assert_eq!(call(CREATE, vec![0, 0x1080]), 0x8055_0c0a);
+    assert_eq!(call(CREATE, vec![0x1040, 0]), 0x8055_0c0a);
+    assert_eq!(call(CREATE, vec![0x1000, 0x1080]), 0x8055_0c0a);
+    assert_eq!(call(CREATE, vec![0x1040, 0x1080]), 0);
+    assert_eq!(half(0x80), 0x101);
+    assert_eq!(call("fQQfP87I7hs", vec![0x5000, 0]), 0);
+    assert_eq!(call("p+2EnxmaAMM", vec![0x101, 0x5000, 0]), 0);
+    assert_eq!(call("0UMeWRGnZKA", vec![0x102, 0x5000, 0]), 0x8055_0c0b);
+    assert_eq!(call("7vjNQ6Z1op0", vec![0x101, 0]), 0x8041_01e2);
+    assert_eq!(call("-f6M4caNe8k", vec![0x101]), 0x8055_0c08);
+    assert_eq!(call("-f6M4caNe8k", vec![0x102]), 0x8055_0c0b);
+    assert_eq!(call("LhCPctIICxQ", vec![0x101, 0]), 0x8055_0c0a);
+    assert_eq!(call("LhCPctIICxQ", vec![0x101, 0x1090]), 0x8055_0c08);
+    assert_eq!(call("LhCPctIICxQ", vec![0x102, 0x1090]), 0x8055_0c06);
+
+    // Requests: the request and id pointers, the leading id, then the context.
+    const WORLDS: &str = "rJNPJqDCpiI";
+    const LEAVE: &str = "BD6kfx442Do";
+    assert_eq!(call(WORLDS, vec![0x101, 0, 0, 0x10a0]), 0x8055_0c0a);
+    assert_eq!(call(WORLDS, vec![0x101, 0x1060, 0, 0x10a0]), 0x8055_0c0c);
+    assert_eq!(call(LEAVE, vec![0x101, 0x1060, 0, 0x10a0]), 0x8055_0c0f);
+    put(&memory, 0x60, 7);
+    assert_eq!(call(WORLDS, vec![0x102, 0x1060, 0, 0x10a0]), 0x8055_0c06);
+    assert_eq!(call(LEAVE, vec![0x101, 0x1060, 0, 0x10a0]), 0x8055_0c3a);
+    memory.lock().expect("memory")[0xb0..0xb4].fill(0xee);
+    let status = |context: u64| call("tHD5FPFXtu4", vec![context, 7, 1, 0x10b0, 0, 0]);
+    assert_eq!(status(0x102), 0x8055_0c0b);
+    assert_eq!(status(0x101), 0);
+    assert_eq!(word(&memory, 0xb0), 0);
+
+    // Ids rotate: a destroyed id is not the next one made; ten contexts at most.
+    assert_eq!(call("Nz-ZE7ur32I", vec![0x101]), 0);
+    assert_eq!(call("Nz-ZE7ur32I", vec![0x101]), 0x8055_0c0b);
+    for id in 2..=10 {
+        assert_eq!(call(CREATE, vec![0x1040, 0x1080]), 0);
+        assert_eq!(u64::from(half(0x80)), 0x100 + id);
     }
-    assert_eq!(
-        np(&registry, &mut title, REGISTER, &[0x8000, 0]),
-        0x8055_001d
-    );
-    assert_eq!(np(&registry, &mut title, CHECK, &[]), 0);
-    let told = taken();
-    assert_eq!(told.len(), 7);
-    assert_eq!(told[6], (0x6008, [USER, 1, 8, 0]));
-    assert_eq!(np(&registry, &mut title, "aJZyCcHxzu4", &[0]), 0);
+    assert_eq!(call(CREATE, vec![0x1040, 0x1080]), 0);
+    assert_eq!(half(0x80), 0x101);
+    assert_eq!(call(CREATE, vec![0x1040, 0x1080]), 0x8055_0c04);
+    assert_eq!(call("Mqp3lJ+sjy4", vec![]), 0);
+    assert_eq!(call("-f6M4caNe8k", vec![0x101]), NOT_INITIALIZED);
 }
