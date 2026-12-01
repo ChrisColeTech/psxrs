@@ -173,6 +173,27 @@ fn a_free_that_fails_is_the_answer_or_stops_by_name_for_a_systems_rack() {
     assert_eq!(alone.call(DESTROY, &[system, 0]), Ok(code));
 }
 
+/// A handler that stops is the call's error, and its slot is used again: more failures than a
+/// page has slots map no second one.
+#[test]
+fn a_handler_that_stops_gives_its_slot_back() {
+    let title = Title::new();
+    let stops = Answers {
+        stops: true,
+        ..WORKS
+    };
+    *title.answers.lock().expect("answers") = stops;
+    let mut mapped = Vec::new();
+    for _ in 0..300 {
+        let error = title.call(CREATE, &[0, ALLOCATOR, OUT]);
+        assert!(error.expect_err("it stops").contains("stopped"));
+        mapped.push(title.memory());
+    }
+    assert_eq!(mapped.first(), mapped.last(), "one page for all of them");
+    *title.answers.lock().expect("answers") = WORKS;
+    assert_eq!(title.call(CREATE, &[0, ALLOCATOR, OUT]), Ok(0));
+}
+
 /// A buffer that the title supplied is handed back, also when its address was once allocated;
 /// its system's allocated racks are still freed.
 #[test]

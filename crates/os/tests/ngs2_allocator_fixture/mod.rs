@@ -20,18 +20,21 @@ pub(crate) const BUFFERS: u64 = 0x10_0000;
 /// A handler that was called, and the information it was given.
 pub(crate) type Handled = (u64, [u64; 8]);
 
-/// What the handlers answer, and whether the first one gives a buffer.
+/// What the handlers answer, whether the first one gives a buffer, and whether calling one
+/// fails.
 #[derive(Clone, Copy)]
 pub(crate) struct Answers {
     pub allocate: u64,
     pub free: u64,
     pub gives: bool,
+    pub stops: bool,
 }
 
 pub(crate) const WORKS: Answers = Answers {
     allocate: 0,
     free: 0,
     gives: true,
+    stops: false,
 };
 
 pub(crate) struct Title {
@@ -88,6 +91,9 @@ impl Args for Arguments<'_> {
         let answer = title.call(VOICE, &[0x9999, 0, OUT]);
         assert_eq!(answer, Ok(0x804a_8202), "no such rack");
         let answers = *title.answers.lock().expect("answers");
+        if answers.stops {
+            return Err(RegistryError::new("test", "handler", "stopped"));
+        }
         if entry == ALLOCATE && answers.gives {
             let mut given = title.given.lock().expect("given");
             *given += 1;
@@ -153,6 +159,11 @@ impl Title {
         vec_memory::read(&self.memory, address, &mut bytes).expect("words");
         let word = |index: usize| bytes[index * 8..index * 8 + 8].try_into().expect("word");
         std::array::from_fn(|index| u64::from_le_bytes(word(index)))
+    }
+
+    /// How many bytes of guest memory there are, with what the library mapped.
+    pub fn memory(&self) -> usize {
+        self.memory.lock().expect("memory").len()
     }
 
     /// The handler calls since the last time this was asked.

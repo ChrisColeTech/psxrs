@@ -27,8 +27,23 @@ pub(super) fn lock<T>(shared: &Mutex<T>) -> Result<MutexGuard<'_, T>, RegistryEr
     shared.lock().map_err(poisoned)
 }
 
+/// Calls a handler with the information in `slot`: its answer, and the information afterwards.
+fn call_with(
+    args: &dyn Args,
+    entry: u64,
+    slot: u64,
+    info: &Info,
+) -> Result<(u32, Info), RegistryError> {
+    args.write_memory(slot, info)?;
+    let arguments = [slot, 0, 0, 0];
+    let answer = args.guest_call(GuestCall::Function { entry, arguments })?;
+    let mut after = [0; BUFFER_INFO_BYTES];
+    args.read_memory(slot, &mut after)?;
+    Ok((answer.value as u32, after))
+}
+
 impl Shared {
-    /// Calls one of the title's handlers: its answer, and the information afterwards.
+    /// Calls one of the title's handlers in a slot of its own.
     pub fn call(
         &self,
         args: &dyn Args,
@@ -46,13 +61,10 @@ impl Shared {
                 page
             }
         };
-        args.write_memory(slot, info)?;
-        let arguments = [slot, 0, 0, 0];
-        let answer = args.guest_call(GuestCall::Function { entry, arguments })?;
-        let mut after = [0; BUFFER_INFO_BYTES];
-        args.read_memory(slot, &mut after)?;
+        let answer = call_with(args, entry, slot, info);
+        // Whether or not the call worked: nothing here decides that a failure ends the run.
         lock(&self.slots)?.push(slot);
-        Ok((answer.value as u32, after))
+        answer
     }
 
     /// `bytes` from the allocator at `allocator`: the buffer, and how to free it.
