@@ -50,6 +50,13 @@ pub struct Cpu {
     pub boundary_hit: u32,
     pub dispatch_kind: u32,
     pub dispatch_source: u64,
+    /// Where the last `ret` that also drops bytes found its return address.
+    pub return_slot: u64,
+    /// The newest pending call that the guest left without returning from it: its slot, its
+    /// return address and where it is. Zero when the guest has left none.
+    pub left_slot: u64,
+    pub left_back: u64,
+    pub left_site: u64,
 }
 
 impl Default for Cpu {
@@ -81,6 +88,10 @@ impl Default for Cpu {
             boundary_hit: 0,
             dispatch_kind: 0,
             dispatch_source: 0,
+            return_slot: 0,
+            left_slot: 0,
+            left_back: 0,
+            left_site: 0,
         }
     }
 }

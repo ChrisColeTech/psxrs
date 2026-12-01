@@ -13,26 +13,15 @@ pub fn labels(function: &DecodedFunction) -> BTreeSet<u64> {
     labels
 }
 
-pub fn entry(function: &DecodedFunction) -> String {
-    let cases = function
-        .instructions
+/// The jump to the point `lx_return` enters the function at. Its registers and flags were just
+/// loaded from `Cpu`, as at any entry.
+pub fn entry(points: &BTreeSet<u64>) -> String {
+    let cases = points
         .iter()
-        .map(|instruction| {
-            format!(
-                "case 0x{:x}ull:goto L_{:x};",
-                instruction.ip(),
-                instruction.ip()
-            )
-        })
-        .collect::<String>();
-    let loads = (0..16)
-        .map(|index| format!("r{index}=c->gpr[{index}];"))
+        .map(|point| format!("case 0x{point:x}ull:goto L_{point:x};"))
         .collect::<String>();
     format!(
-        "LX_RESUME:if(c->resume_owner){{if(c->resume_owner!=0x{:x}ull)return;{loads}\
-         F=(LazyFlags){{.old=c->rflags,.width=64,.defined=0}};uint64_t p=c->resume_pc;\
-         c->resume_owner=0;c->resume_pc=0;switch(p){{{cases}\
-         default:lx_unsupported(c,p,7);return;}}}}\n",
-        function.start
+        "if(__builtin_expect(c->resume_pc!=0,0)){{uint64_t p=c->resume_pc;c->resume_pc=0;\
+         switch(p){{{cases}default:lx_unsupported(c,p,7);return;}}}}\n"
     )
 }

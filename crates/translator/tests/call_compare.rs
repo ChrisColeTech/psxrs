@@ -10,7 +10,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use translator::{
-    EmitOptions, decode_function, emit_chunks, end_after_call, leaving_targets, runtime_header,
+    EmitOptions, decode_function, emit_chunks, emit_function_declarations, emit_unwind,
+    end_after_call, leaving_targets, resume_owners, runtime_header,
 };
 
 const CLANG: &str = r"D:\Projects\RecompLauncherEngine\build\tools\llvm-mingw\bin\clang.exe";
@@ -29,8 +30,10 @@ const REPORTED: u8 = 3;
 const RUNS_ON: u8 = 4;
 /// Nothing is lifted at its end, so the lifted code stops there by address.
 const STOPS: u8 = 5;
-/// The functions emitted as resumable.
-const RESUMABLE: &str = "resumable";
+/// The function emitted with a point inside it, which is never used.
+const RESUMABLE: &str = "resumable, runs on after call";
+/// Its `setjmp` call is its first instruction but one, and returns to a point.
+const LONGJMP: &str = "longjmp to its setjmp";
 
 /// Name, rule, bytes, and for a direct transfer where its 32-bit displacement is and which
 /// function it reaches. Functions 0 to 3 are the ones reached; `rax` and `[rdi]` hold 0's address.
@@ -84,7 +87,7 @@ const FUNCTIONS: &[Function] = &[
     // or ecx,1; and ecx,7; again: inc eax; loop again
     ("runs on after loop", RUNS_ON, &[0x83, 0xc9, 1, 0x83, 0xe1, 7, 0xff, 0xc0, 0xe2, 0xfc], None),
     ("lea r15,[r15+1]; ret", CALLED, &[0x4d, 0x8d, 0x7f, 1, 0xc3], None),
-    ("resumable, runs on after call", RUNS_ON, &[0xe8, 0, 0, 0, 0], Some((1, 0))),
+    (RESUMABLE, RUNS_ON, &[0xe8, 0, 0, 0, 0], Some((1, 0))),
     ("add eax,ecx; ret", CALLED, &[0x01, 0xc8, 0xc3], None),
     // call (function 21, which runs on); lea r15,[r15+1]; ret
     ("call to one that runs on", NO_FLAGS, &[0xe8, 0, 0, 0, 0, 0x4d, 0x8d, 0x7f, 1, 0xc3],
@@ -96,10 +99,10 @@ const FUNCTIONS: &[Function] = &[
         0x89, 0x67, 24, 0x31, 0xc0, 0xc3], None),
     ("longjmp", CALLED, &[0x48, 0x8b, 0x5f, 16, 0x48, 0x8b, 0x67, 24, 0x48, 0x8b, 0x4f, 8, 0x48,
         0x89, 0x0c, 0x24, 0xb8, 1, 0, 0, 0, 0xc3], None),
-    // push rbx; call 36; test eax,eax; jne out; inc ebx; call 37; mov r15d,0x111 (never runs on
-    // the host); out: pop rbx; lea r15,[r15+1]; ret
-    ("longjmp to its setjmp", REPORTED, &[0x53, 0xe8, 0, 0, 0, 0, 0x85, 0xc0, 0x75, 13, 0xff, 0xc3,
-        0xe8, 0xef, 0xfe, 0xff, 0xff, 0x41, 0xbf, 0x11, 1, 0, 0, 0x5b, 0x4d, 0x8d, 0x7f, 1, 0xc3],
+    // push rbx; call 36; cmp eax,0; jne out; inc ebx; call 37; mov r15d,0x111 (never runs); out:
+    // pop rbx; lea r15,[r15+1]; ret. The compare defines every flag, and they are compared.
+    (LONGJMP, ALL, &[0x53, 0xe8, 0, 0, 0, 0, 0x83, 0xf8, 0, 0x75, 13, 0xff, 0xc3,
+        0xe8, 0xee, 0xfe, 0xff, 0xff, 0x41, 0xbf, 0x11, 1, 0, 0, 0x5b, 0x4d, 0x8d, 0x7f, 1, 0xc3],
         Some((2, 36))),
 ];
 
@@ -130,19 +133,17 @@ fn placed() -> Vec<(u64, Vec<u8>)> {
         .collect()
 }
 
-/// Two chunks, with neighbouring functions in different ones.
+/// Two chunks, with neighbouring functions in different ones, and then the C of `lx_return`.
 fn emitted() -> Vec<String> {
     let placed = placed();
     let decode = |(start, bytes): &(u64, Vec<u8>)| {
         decode_function("case", bytes, *start, start + bytes.len() as u64).unwrap()
     };
     let even = placed.iter().step_by(2);
+    let at = |name| address(FUNCTIONS.iter().position(|f| f.0 == name).unwrap());
     let options = EmitOptions {
         functions_per_chunk: even.len(),
-        resumable_functions: (0..FUNCTIONS.len())
-            .filter(|index| FUNCTIONS[*index].0.starts_with(RESUMABLE))
-            .map(address)
-            .collect(),
+        resume_points: [at(RESUMABLE), at(LONGJMP) + 6].into(),
         ..EmitOptions::default()
     };
     let functions: Vec<_> = even
@@ -150,7 +151,12 @@ fn emitted() -> Vec<String> {
         .map(decode)
         .collect();
     let chunks = emit_chunks(&functions, &options).unwrap();
-    chunks.into_iter().map(|chunk| chunk.c).collect()
+    let owners = resume_owners(&functions, &options.resume_points);
+    assert_eq!(owners, [(at(LONGJMP) + 6, at(LONGJMP))]);
+    let (declarations, unwind) = (emit_function_declarations(&functions), emit_unwind(&owners));
+    let unwind = format!("#include \"psxrs_cpu.h\"\n{declarations}{unwind}");
+    let chunks = chunks.into_iter().map(|chunk| chunk.c);
+    chunks.chain([unwind]).collect()
 }
 
 #[test]
@@ -200,16 +206,17 @@ fn calls_and_returns_match_the_host() {
     table += &format!("static const Function functions[] = {{\n{rows}}};\n");
     let write = |name: &str, text: &str| std::fs::write(folder.join(name), text).unwrap();
     write("psxrs_cpu.h", &runtime_header());
-    let [even, odd] = emitted().try_into().unwrap();
+    let [even, odd, unwind] = emitted().try_into().unwrap();
     write("chunk.c", &even);
     write("chunk_odd.c", &odd);
+    write("unwind.c", &unwind);
     write("call_cases.h", &table);
     write("host_state.h", include_str!("data/host_state.h"));
     write("harness.c", include_str!("data/call_compare.c"));
     let compile = Command::new(CLANG)
         .current_dir(&folder)
         .args(FLAGS)
-        .args(["chunk.c", "chunk_odd.c", "harness.c"])
+        .args(["chunk.c", "chunk_odd.c", "unwind.c", "harness.c"])
         .args(["-o", "call_compare.exe"])
         .output()
         .unwrap();
@@ -235,7 +242,8 @@ fn calls_and_returns_match_the_host() {
         .filter(|f| [ALL, NO_FLAGS, RUNS_ON, STOPS].contains(&f.1))
         .count();
     assert!(
-        output.status.success() && report.contains(&format!("compared={compared} wrong=0")),
+        output.status.success()
+            && report.contains(&format!("compared={compared} wrong=0 reported=2")),
         "{} {report}",
         output.status
     );

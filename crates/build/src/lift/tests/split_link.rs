@@ -10,22 +10,24 @@ use super::*;
 const CPU: &str = "typedef struct Cpu { unsigned long long rip, sum; } Cpu;\n\
 void f_1000(Cpu *c); void f_2000(Cpu *c); void f_3000(Cpu *c);\n\
 void lx_dispatch(Cpu *c); void lx_host_import(Cpu *c, unsigned index);\n\
+int lx_return(Cpu *c, unsigned long long slot);\n\
 void lx_trace_instruction(Cpu *c);\n";
-/// Part 0: calls part 1 directly, then the executable.
+/// Part 0: calls part 1 directly, then every function of the executable.
 const FIRST: &str = "#include \"cpu.h\"\n\
 void f_1000(Cpu *c) { c->sum += 1; f_2000(c); lx_host_import(c, 10); }\n\
-void f_3000(Cpu *c) { c->sum += 1000; lx_trace_instruction(c); }\n";
+void f_3000(Cpu *c) { c->sum += 1000; lx_return(c, 100000); lx_trace_instruction(c); }\n";
 /// Part 1: reaches part 0 again through the executable's dispatch.
 const SECOND: &str = "#include \"cpu.h\"\n\
 void f_2000(Cpu *c) { c->sum += 100; c->rip = 0x3000; lx_dispatch(c); }\n";
 const TABLE: &str = "#include \"cpu.h\"\n\
 void lx_dispatch(Cpu *c) { switch (c->rip) { case 0x1000: f_1000(c); return;\n\
-case 0x2000: f_2000(c); return; case 0x3000: f_3000(c); return; } }\n";
+case 0x2000: f_2000(c); return; case 0x3000: f_3000(c); return; } }\n\
+int lx_return(Cpu *c, unsigned long long slot) { c->sum += slot; return 0; }\n";
 const RUNNER: &str = "#include <stdio.h>\n#include \"cpu.h\"\n\
 void lx_host_import(Cpu *c, unsigned index) { c->sum += index; }\n\
 void lx_trace_instruction(Cpu *c) { c->sum += 10000; }\n\
 int main(void) { Cpu c = {0x1000, 0}; lx_dispatch(&c); printf(\"sum=%llu\\n\", c.sum);\n\
-return c.sum == 11111 ? 0 : 1; }\n";
+return c.sum == 111111 ? 0 : 1; }\n";
 
 fn compile(clang: &Path, root: &Path, source: &str, object: &str) {
     let output = Command::new(clang)
@@ -87,6 +89,6 @@ fn a_program_linked_as_parts_runs() {
         .unwrap();
     let stdout = String::from_utf8_lossy(&run.stdout);
     assert_eq!(run.status.code(), Some(0), "{stdout}");
-    assert_eq!(stdout.trim(), "sum=11111");
+    assert_eq!(stdout.trim(), "sum=111111");
     std::fs::remove_dir_all(root).unwrap();
 }

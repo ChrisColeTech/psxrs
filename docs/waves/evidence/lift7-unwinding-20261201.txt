@@ -1,0 +1,180 @@
+W-LIFT7: MXCSR flags; longjmp and C++ exceptions in lifted code; the records of removed functions
+date: 2026-12-01
+host: Core Ultra 9 285K, Windows 10; llvm-mingw clang 23 -O2 -fno-vectorize -fno-slp-vectorize
+branch: wave-lift7. Base 6adfded; item 1 is 6705e72. All processes at Below Normal, cargo -j 4, with
+other agents running. Scratch copies of old or changed code had their own target folders.
+
+Commands
+  PSXRS_LIFT_PROBE=1 cargo test -p translator --test form_compare --test stack_growth -- --nocapture
+  PSXRS_LIFT_PROBE=1 cargo test -p translator --test call_compare -- --nocapture
+  PSXRS_LIFT_PROBE=1 cargo test -p cli --bins unwinding -- --nocapture --test-threads=1
+  cargo test -p loader
+
+1. MXCSR flags: the cause (a small C program, outside the repository)
+     start 5fa2, fesetround(down), then fesetround(old)   3f80, then 5f80: all flags gone
+     the host's x87 control word after that               037f before, 0b7f after
+     nearbyintf(1.5) from 1f80                            1f80 (rintf and roundps $3: 1fa0)
+     feclearexcept(FE_ALL_EXCEPT) from 5fa2               5f82
+   form_compare, with the new judging on the old code: 55 forms wrong. On 6705e72: 1,882 forms,
+   1,788 compared, 15,659 cases, 0 wrong, and 36,068 jumps, 0 wrong. Before the fix, 62 forms
+   differed in flags and were only counted. 30 still do, by name. The old-code run used a first
+   version of that list, by prefix; the exact list has been run only on the new code.
+   stack_growth: 81 loops pass; on the old code, all 18 of the new bodies' cases fail.
+   Cost of item 1, old and new in turn, medians. First set 5 pairs; repeats 11 pairs. Load 59%
+   after the first; 82% before and 62% after the repeats.
+     roundss -99.6%, roundps -98.9%, cvttss2si -95.2%, x87 loop -87.9%, ucomiss -28.7%
+     scalar-fp +4.2%, then +3.0% over 11 pairs. fst_m32 +13.3%, then 0.0%.
+   scalar-fp: the old and new loops both have 2 ldmxcsr and 2 stmxcsr, so switching MXCSR is not
+   the cause. The only instruction in it that item 1 changed is ucomisd, now inline asm with sete,
+   setp and setb where the compiler had a compare and a branch. LIKELY, NOT PROVED. Left as it is.
+   OPEN: the 11 vrcp and vrsqrt forms are approximate, and their values are not compared, so the
+   CPU and the lifted code can give different results. Not looked into.
+
+2. The check after each call: its cost (before the filter in section 6, which does not touch it)
+   6adfded against the new code. Two sets of 11 runs of each, in turn; each run the best of 9.
+   Load 8% after the first set, 14% after the second. The harness has its own small dispatcher.
+                                  first set        second set
+     direct, small                +0.5%            +0.5%       (10.9 ns a round)
+     indirect, small              +0.2%            -0.7%       (11.3 ns)
+     direct, 32 deep              -2.2%            -2.3%       (about 360 ns a round of 32 calls)
+     indirect, 32 deep            +1.0%            +1.1%
+     4 calls, many registers      +0.5%            +0.1%
+     2 calls, floating point      -0.1%            +0.7%
+   What moved the deep cases was not looked into, so this does not show that direct calls got
+   faster. The real dispatch table, and code from a title, were not timed. The lead accepted it.
+
+3. call_compare: compared=25 wrong=0 reported=2 (rbx and carry, outside this wave). longjmp had all
+   2,000 inputs wrong (W-LIFT5). With the check, 116 differed, in AF only: the case's last flag
+   writer was `test`, which leaves AF undefined. It is `cmp eax,0` now, and every flag is compared.
+
+4. The unwinding test (crates/build/src/lift/tests/unwinding)
+   C++ built by clang for x86_64-linux-gnu, with its real Itanium tables and landing pads (12), and
+   linked by ld.lld; only the ELF type is changed, for the loader. A small unwinder compiled for the
+   guest takes the place of a title's: no libunwind source was found on this machine. It ends as
+   libunwind does: rdi and rip are written below the new rsp, every register is loaded, then
+   `pop rdi; ret`. Neptunia's libc.prx was then disassembled (the call search's SHOW option, read
+   only, P: present before and after). Its restore at 278b8 has the same steps in the same order,
+   with an fxrstor before `mov rsp` when two words of its context ask for it. Its longjmp forms,
+   a7790 and b0070, keep MXCSR's flags and restore its controls; what the test's does was changed to
+   match. No title code is in the repository, and no title's throw path was run. Built without jump
+   tables: the loader does not prove one
+   that clang makes for the unwinder, and a run stopped there by name (class 6).
+   The real runner and dispatchers, 4 ways: one image and two DLLs, each with whole functions and
+   with one started at every eighth instruction, switch case and direct jump target.
+   Cases, each against the host CPU: throw and catch in one frame (its pad is the address after the
+   call to __cxa_throw); across 1 to 10 frames; a catch-all; a wrong type first; cleanups in order;
+   rethrow; a catch that throws again; a function that catches in every other frame of its
+   recursion; a pad just after a call that is not its own, in an older frame; longjmp over 0, 1 and
+   40 frames and back into code that calls again; after a tail jump; ending in a jump and not a ret;
+   `push; ret` as a jump; calls through a pointer; a call and its returns on another stack; setjmp
+   with a lower rsp; and MXCSR and the x87 control word, changed in a skipped frame, after a longjmp
+   (both restored, the MXCSR flags kept) and after a throw (neither). All the same, alone and on 8
+   guest threads at once. The host's MXCSR is the same after every case.
+   Stops, each with its report (thread, class, rip, rsp, the call the guest left and the one that
+   decided, with the slot and return address of both): a longjmp past the host code that made the
+   call (class 8); to another stack, and an exception on another stack (9); to a place that is not
+   listed, by a function that changes its own return address (10). Uncaught: the guest's own
+   terminate, which traps.
+   Host stack, bytes, first run: whole functions / pieces, the same in one image and two DLLs
+     exceptions, 10 to 5,000 rounds                3,248 / 2,272 (fixed)
+     longjmp over 3 frames, 10 to 100,000          1,392 / 1,104 (fixed)
+     longjmp after a tail jump, 10 to 100,000        928 /   816 (fixed)
+     longjmp that ends in a jump, 10 to 100,000      832 /   720 (fixed)
+     setjmp with a lower rsp: the known limit        +352 / +288 a round
+   The test now uses fewer rounds (up to 500, and 20,000), as that run took 200 s; it takes 20 s.
+   After the control words were added: exceptions 3,232 / 2,224, longjmp 1,376 / 1,152, after a tail
+   jump 912 / 784, ending in a jump 832 / 688, all fixed; with a lower rsp +352 / +320 a round.
+   With the pads decoded, the call search on Neptunia's eboot finds 6,255 functions with tables
+   (12,549 in W-LIFT5, less the 6,294 removed), 4,570 _Unwind_Resume sites (10 before) and 370
+   __cxa_rethrow sites (1 before). __cxa_throw is still 113 sites, 8 of them reached from the entry.
+   Copies broken on purpose, each failing the first check:
+     the old check after a call    stops in the first throw (the trap after the call to the thrower)
+     only rip compared             nothing stops, but `1 1`, `1 9` and `4 0` end with other values
+     no landing pads decoded       class 10: the pad it jumps to is not in any function
+   `runner_threads` and `runner_protect` had guest functions that never returned; the runner now
+   checks that its own calls come back, so they return as guest code does.
+
+5. Item 11: can a real setjmp cause that growth? It needs rsp at setjmp to be lower than at a later
+   call. Every instruction that changes rsp, other than call and ret, in the 9 Tetris Forever
+   functions with its 12 setjmp calls was listed. In 8 of them (10 calls), nothing changes rsp
+   between the prologue and the epilogue. 1402a2670 (2 calls, +39e and +6c6) pushes arguments at
+   +a55 and +d51, for later calls, which lowers rsp there: the safe direction. So none of the 12
+   can, unless a path was misread. Neptunia and Burst have no setjmp calls. Throw loops were not
+   counted: the unwinder goes back to the frame's own rsp, and the test's loop is fixed.
+
+6. Records of removed functions, and the landing pads
+   A first version trusted each record's own range. On Neptunia, 6,294 records gave 15,262 pads past
+   the end of the code. One starts at 9e3d5c, the address of its own start field (the record is at
+   9e3d54): 0, relative to itself. Its range and pads were inside the unwind data, so they agreed
+   with each other. That widened the loader's code range over data: its demand roots went from 4,231
+   to more than 17,605, and the run was stopped. This was found by measuring, before any commit.
+   Now both signs are checked on every record where records are read (formats/eh_table.rs): the
+   encoded start is 0, and the header's search table does not list the record. All three titles:
+                          records   both signs   only one sign   header usable   LSDAs removed
+     Tetris eboot          33,011            0               0             yes              0
+     Tetris libc            4,994            0               0             yes              0
+     Neptunia eboot        47,385       18,770               0             yes          6,294
+     Neptunia libc          3,380          367               0             yes             87
+     Neptunia NpToolkit2    2,470           10               0             yes              0
+     Neptunia, 9 others     4,126            0               0             yes              0
+     Burst eboot           24,130        4,633               0             yes              0
+     Burst Fios2              729            0               0             yes              0
+     Burst libc             3,023          253               0             yes             54
+   The signs never disagree. Each
+   header's table is in order, its starts are executable, and each row leads to a record with that
+   start. No record outside executable memory was found. Without a usable header, a start of 0
+   decides; that rule and each way the table can be bad have tests, as no title needs them.
+   Who used the removed records before: function ends (analysis/bounds.rs), the extent of unproven
+   tables (table_extent.rs), and the LSDA counts (exceptions.rs). Function roots come from the
+   header's table, and eh_ranges.rs reads only the sections' bounds, so neither used them.
+   Today's builds of the three titles were not affected, as far as this shows: no function is lost,
+   and no demand function's end, instruction count or code flag changes, nor any table. Other
+   functions do change (section 7). In Tetris, exactly as many as had a table; in Neptunia 6,593,
+   where 6,610 had one, and in Burst 252 of 281. They were not matched one by one. The counts of functions with exception tables were too high: W-LIFT5's 12,549 for Neptunia includes
+   the 6,294 removed ones, and W-L3's counts were not checked again.
+
+7. The three titles' C (builders that exit before they look for clang or the object cache). The
+   source files had the same number and bytes before and after every pass: Tetris 1,434 and
+   5,617,238,495; Neptunia 4,583 and 10,010,291,959; Burst 10,115 and 23,306,931,815. No pass was
+   repeated in these final runs. GTA VI was not done, as the time was short (W-LIFT5's search of it
+   took about 3 minutes).
+                              Tetris               Neptunia             Burst
+     landing pads             12,200               37,966               1,329
+     rejected LSDAs                0                    0                   0
+     setjmp calls, not listed  12, 0                 0, 0                0, 0
+     points, all lifted       12,212               37,966               1,329
+     unlifted in code          0 / 0                0 / 0               0 / 0        (old / new)
+     data, and after calls    0 and 0, as before   12,995 and 871, as before; 21,567 and 3,687, same
+     strong instructions  3,003,667 -> 3,062,451  2,429,087 -> 2,712,337  1,258,457 -> 1,261,944
+     strong functions          +5                   +4                   +0   (none lost)
+     demand functions          same                 same                 same
+     jump tables               705, same            815, same            730, same   (and lengths)
+     functions that grow       3,023                6,593                252
+     chunks (all change)       159 -> 154           189 -> 191           62 -> 64
+     C in the chunks, bytes    358.5 -> 352.9 M     382.7 -> 385.2 M     172.0 -> 178.3 M
+     functions.c, bytes        3.01 -> 3.38 M       3.44 -> 4.59 M       2.66 -> 2.70 M
+   Tetris's 3,023 is also how many functions the old build marked as having a table. The new strong functions were not looked at one by one. They are found only through
+   landing pads, as the pads are the only new code, and they do not move the end of the code.
+   One old chunk of each, number 00030, and the same functions taken from the new C, so the same
+   work is compared. Compiled with the build's flags; `.text` bytes:
+                        functions (with per-instruction labels)   old         new
+     Tetris                  239 (8)                              2,598,229   2,634,046   +1.4%
+     Neptunia                159 (65)                             3,654,983   2,414,162  -33.9%
+   Neptunia's functions with a table had a label on every instruction, which nothing used and which
+   limits the compiler. That is the likely reason for its size and its compile time.
+   Objects: Tetris 2,844,263 -> 2,764,180 bytes, Neptunia 4,551,529 -> 2,565,357.
+   "Old" here is 6705e72, which has item 1 and not the rest; the calls in section 2 used 6adfded.
+
+8. Compile times of the same two pieces, old and new in turn, 3 rounds, at Below Normal. Nothing
+   else of this wave's ran. THE LOAD WAS NOT STEADY: 39% to 77% before or after each compile, from
+   the other agents. The times are steady within each version, but do not rely on the percentages
+   to better than that. A fourfold difference is not noise; Tetris's is less sure.
+     Tetris    old 36.2 36.1 35.5 s   new 27.8 28.7 27.4 s   medians 36.1 and 27.8 (-22.9%)
+     Neptunia  old 128.5 126.5 122.3  new 28.1 31.9 26.3     medians 126.5 and 28.1 (-77.8%)
+   One chunk of each; other chunks, the tables, links and whole builds were not timed.
+
+9. Gates (fmt, clippy, the workspace's tests, and the opt-in translator and cli `lift::` tests)
+     6705e72, item 1            968 workspace, 104 translator, cli passed
+     before ed8b895             977, 103, 37: passed, after two runs that failed on test programs
+                                without the new functions (memory_order; then 4 in cli)
+     eda8227, with main         1,070, 103, 58: passed (58 with the relink tests)
