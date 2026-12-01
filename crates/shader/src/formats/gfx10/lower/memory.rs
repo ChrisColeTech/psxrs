@@ -32,7 +32,7 @@ fn offset(instruction: &gfx10::Instruction, bytes: i32) -> Result<Operand, Error
             let reason = "a register and a constant offset together have no rule";
             return Err(refuse(instruction, FIELD_OPERAND, reason));
         }
-        return super::operands::source(instruction, register);
+        return Ok(super::operands::source(register));
     }
     let dword_bytes = DWORD_BYTES as u32;
     match u32::try_from(bytes) {

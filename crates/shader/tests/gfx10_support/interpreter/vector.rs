@@ -29,8 +29,8 @@ fn result(instruction: &Instruction, word: u32) -> u32 {
     let (output, clamp) = match instruction.control {
         Control::Output { output, clamp } => (output, clamp),
         Control::Sdwa(control) => {
-            let whole = |part: &SdwaSelect| *part == SdwaSelect::Dword;
-            assert!(control.sources.iter().flatten().all(whole));
+            let destination = control.destination.map(|(part, _)| part);
+            assert!(destination.is_none_or(|part| part == SdwaSelect::Dword));
             (control.output, control.clamp)
         }
         _ => (0, false),
@@ -56,6 +56,8 @@ fn compare(name: &str, a: u32, b: u32) -> bool {
         "neq_f32" => x != y,
         "eq_u32" => a == b,
         "ne_u32" => a != b,
+        "le_u32" => a <= b,
+        "gt_u32" => a > b,
         other => panic!("compare {other}"),
     }
 }
@@ -70,7 +72,22 @@ fn integer(name: &str, [a, b, c]: [u32; 3]) -> u32 {
         "v_cvt_i32_f32" => x as i32 as u32,
         "v_cvt_flr_i32_f32" if x.is_nan() => 0x7fff_ffff + (a >> 31),
         "v_cvt_flr_i32_f32" => f64::from(x).floor() as i32 as u32,
+        "v_cvt_f32_u32" => (a as f32).to_bits(),
         "v_and_b32" => a & b,
+        "v_or_b32" => a | b,
+        "v_xor_b32" => a ^ b,
+        "v_lshrrev_b32" => b >> (a & 31),
+        "v_bfe_u32" => ((u64::from(a) >> (b & 31)) & ((1 << (c & 31)) - 1)) as u32,
+        "v_bfi_b32" => (a & b) | (!a & c),
+        "v_mul_lo_u32" => a.wrapping_mul(b),
+        "v_mul_hi_u32" => ((u64::from(a) * u64::from(b)) >> 32) as u32,
+        "v_and_or_b32" => (a & b) | c,
+        "v_or3_b32" => a | b | c,
+        "v_xor3_b32" => a ^ b ^ c,
+        "v_add3_u32" => a.wrapping_add(b).wrapping_add(c),
+        "v_lshl_or_b32" => (a << (b & 31)) | c,
+        "v_add_lshl_u32" => a.wrapping_add(b) << (c & 31),
+        "v_xad_u32" => (a ^ b).wrapping_add(c),
         "v_lshlrev_b32" => b << (a & 31),
         "v_ashrrev_i32" => (b as i32 >> (a & 31)) as u32,
         "v_add_nc_u32" => a.wrapping_add(b),
@@ -137,6 +154,15 @@ impl Machine<'_> {
                 *word = modified(source, self.word(source));
             }
         }
+        if let Control::Sdwa(control) = instruction.control {
+            for (word, part) in words.iter_mut().zip(control.sources) {
+                *word = match part {
+                    Some(SdwaSelect::Word(half)) => *word >> (16 * half) & 0xffff,
+                    Some(SdwaSelect::Byte(byte)) => *word >> (8 * byte) & 0xff,
+                    Some(SdwaSelect::Dword) | None => *word,
+                };
+            }
+        }
         let flush = self.flush && reads_floats(name);
         if flush {
             words = words.map(flushed);
@@ -149,6 +175,18 @@ impl Machine<'_> {
         if let Some(outcome) = name.strip_prefix("v_cmp_") {
             let holds = self.on() && compare(outcome, words[0], words[1]);
             return self.set_wide(Self::number(destination.register), u64::from(holds));
+        }
+        // The only lane that can be on is the one followed. With none on, lane 0 is read.
+        if name == "v_readfirstlane_b32" {
+            self.scalar[Self::number(destination.register)] = words[0];
+            return;
+        }
+        if let Some(carry) = &instruction.carry {
+            let incoming = self.long(&instruction.sources[2]) & 1;
+            let sum = u64::from(words[0]) + u64::from(words[1]) + incoming;
+            let out = u64::from(self.on() && sum >> 32 != 0);
+            self.set_vector(&destination, 0, sum as u32);
+            return self.set_wide(Self::number(carry.register), out);
         }
         let old = match destination.register {
             Register::Vgpr(number) => self.vector[usize::from(number)],

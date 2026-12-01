@@ -142,11 +142,11 @@ fn a_truncated_instruction_names_its_missing_word() {
     }
 }
 
-/// The translator takes only the instructions that have a lowering rule. `s_xor_b32 s0, s1,
-/// s2` does the same on gfx7, which has a rule for it, but no graphics program uses it here.
+/// The translator takes only the instructions that have a lowering rule. Only a vertex
+/// program's prologue, which isn't lowered, has `s_lshr_b64 s[0:1], s[2:3], s4`.
 #[test]
 fn an_instruction_without_a_lowering_rule_is_not_translated() {
-    let code = bytes(&[S_NOP, 0x8900_0201, 0xbf81_0000]);
+    let code = bytes(&[S_NOP, 0x9080_0402, 0xbf81_0000]);
     let binary = ShaderBinary {
         generation: Generation::Gfx10,
         stage: ShaderStage::Compute,
@@ -154,7 +154,7 @@ fn an_instruction_without_a_lowering_rule_is_not_translated() {
         registers: ShaderRegisters::compute(vec![0; 16]),
     };
     let error = decode(&binary).expect_err("no rule").to_string();
-    assert!(error.contains("field translation: s_xor_b32"), "{error}");
+    assert!(error.contains("field translation: s_lshr_b64"), "{error}");
     assert!(error.ends_with("(word 0x1)"), "{error}");
     assert!(parse_fetch_shader(Generation::Gfx10, &code).is_err());
 }

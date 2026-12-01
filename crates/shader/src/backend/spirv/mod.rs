@@ -10,6 +10,7 @@ mod logic;
 mod loops;
 mod modes;
 mod resources;
+mod threads;
 mod unary;
 mod values;
 
@@ -52,6 +53,8 @@ pub(super) struct Emitter<'a> {
     pub floats: HashMap<u32, Word>,
     pub interface: Vec<Word>,
     pub thread_id: Option<Word>,
+    pub group_id: Option<Word>,
+    pub global_id: Option<Word>,
     pub vertex_index: Option<Word>,
     pub attributes: HashMap<u8, Word>,
     pub outputs: HashMap<ExportTarget, Word>,
@@ -145,6 +148,8 @@ pub(crate) fn emit(
         floats: HashMap::new(),
         interface: Vec::new(),
         thread_id: None,
+        group_id: None,
+        global_id: None,
         vertex_index: None,
         attributes: HashMap::new(),
         outputs: HashMap::new(),
@@ -160,6 +165,7 @@ pub(crate) fn emit(
     emitter.declare_words()?;
     emitter.declare_vertex_inputs();
     emitter.declare_interface()?;
+    emitter.declare_global_id();
     let void = emitter.types.void;
     let function_type = emitter.builder.type_function(void, Vec::<Word>::new());
     let function = emitter
@@ -168,6 +174,7 @@ pub(crate) fn emit(
         .map_err(backend_error)?;
     emitter.builder.begin_block(None).map_err(backend_error)?;
     emitter.declare_carried()?;
+    emitter.end_threads_past_limits()?;
     emitter.region(0..program.values.len(), 0..program.block.len())?;
     emitter.builder.end_function().map_err(backend_error)?;
     let model = match binary.stage {

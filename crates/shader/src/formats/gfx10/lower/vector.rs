@@ -1,4 +1,4 @@
-use super::{no_rule, own_record, record, refuse};
+use super::{no_rule, operands, own_record, record, refuse};
 use crate::constants::gfx10::FIELD_SDWA;
 use crate::constants::gfx10_opcodes::{
     vintrp as own_interp, vop1 as own1, vop2 as own2, vop3 as own3, vopc as ownc,
@@ -9,7 +9,18 @@ use crate::model::{Class, Control, Error, Instruction};
 
 /// The opcode's class and number in the table, whatever form it was read from, and the gfx7
 /// opcode that does the same.
-const SAME: [(&str, u16, u16); 34] = [
+const SAME: [(&str, u16, u16); 45] = [
+    ("vop1", own1::V_CVT_F32_U32, vop::V_CVT_F32_U32),
+    ("vop1", own1::V_RCP_IFLAG_F32, vop::V_RCP_IFLAG_F32),
+    ("vop2", own2::V_LSHRREV_B32, vop::V_LSHRREV_B32),
+    ("vop2", own2::V_OR_B32, vop::V_OR_B32),
+    ("vop2", own2::V_XOR_B32, vop::V_XOR_B32),
+    ("vop2", own2::V_ADD_CO_CI_U32, vop::V_ADDC_U32),
+    ("vopc", ownc::V_CMP_LE_U32, vop::V_CMP_LE_U32),
+    ("vop3", own3::V_BFE_U32, vop::V_BFE_U32),
+    ("vop3", own3::V_BFI_B32, vop::V_BFI_B32),
+    ("vop3", own3::V_MUL_LO_U32, vop::V_MUL_LO_U32),
+    ("vop3", own3::V_MUL_HI_U32, vop::V_MUL_HI_U32),
     ("vop1", own1::V_MOV_B32, vop::V_MOV_B32),
     ("vop1", own1::V_CVT_F32_I32, vop::V_CVT_F32_I32),
     ("vop1", own1::V_CVT_U32_F32, vop::V_CVT_U32_F32),
@@ -49,7 +60,17 @@ const SAME: [(&str, u16, u16); 34] = [
 ];
 
 /// Operations with a rule in `translate/gfx10`, which says how each differs.
-const OWN: [(&str, u16); 19] = [
+const OWN: [(&str, u16); 29] = [
+    ("vop1", own1::V_READFIRSTLANE_B32),
+    ("vopc", ownc::V_CMPX_GT_U32),
+    ("vopc", ownc::V_CMPX_EQ_U32),
+    ("vop3", own3::V_AND_OR_B32),
+    ("vop3", own3::V_OR3_B32),
+    ("vop3", own3::V_XOR3_B32),
+    ("vop3", own3::V_ADD3_U32),
+    ("vop3", own3::V_LSHL_OR_B32),
+    ("vop3", own3::V_ADD_LSHL_U32),
+    ("vop3", own3::V_XAD_U32),
     ("vop1", own1::V_FRACT_F32),
     ("vop1", own1::V_SIN_F32),
     ("vop1", own1::V_COS_F32),
@@ -71,8 +92,31 @@ const OWN: [(&str, u16); 19] = [
     ("vop3", own3::V_CVT_PK_I16_I32),
 ];
 
+/// The halves an addition takes of its sources, when it writes a whole dword. The decoder
+/// refuses sign extension, so each is extended with zeros.
+fn halves(instruction: &gfx10::Instruction) -> Option<Control> {
+    let gfx10::Control::Sdwa(control) = instruction.control else {
+        return None;
+    };
+    let key = (instruction.operation.class, instruction.operation.number);
+    let plain = control.destination == Some((SdwaSelect::Dword, SdwaUnused::Pad))
+        && (control.output, control.clamp) == (0, false);
+    if key != ("vop2", own2::V_ADD_NC_U32) || !plain || whole(&control) {
+        return None;
+    }
+    let mut parts = [None; 2];
+    for (part, select) in parts.iter_mut().zip(control.sources) {
+        *part = match select? {
+            SdwaSelect::Word(half) => Some(half),
+            SdwaSelect::Dword => None,
+            SdwaSelect::Byte(_) => return None,
+        };
+    }
+    Some(Control::Halves(parts))
+}
+
 /// An SDWA form whose every select is the whole dword only adds scalar sources and modifiers
-/// to the short form. A part of a register has no rule.
+/// to the short form. `halves` has the only other ones with a rule.
 fn whole(control: &SdwaControl) -> bool {
     let sources = control.sources.iter().flatten();
     matches!(
@@ -83,6 +127,9 @@ fn whole(control: &SdwaControl) -> bool {
 
 /// The source and result modifiers, from whichever form has them.
 fn modifiers(instruction: &gfx10::Instruction) -> Result<Control, Error> {
+    if let Some(control) = halves(instruction) {
+        return Ok(control);
+    }
     let (output, clamp) = match &instruction.control {
         gfx10::Control::None => (0, false),
         gfx10::Control::Output { output, clamp } => (*output, *clamp),
@@ -101,12 +148,15 @@ fn modifiers(instruction: &gfx10::Instruction) -> Result<Control, Error> {
     };
     let (absolute, negate) = (bits(|source| source.absolute), bits(|source| source.negate));
     let key = (instruction.operation.class, instruction.operation.number);
-    let selects = key == ("vop2", own2::V_CNDMASK_B32);
-    if !selects && (output, clamp, absolute, negate) == (0, false, 0, 0) {
+    let names_mask = [
+        ("vop2", own2::V_CNDMASK_B32),
+        ("vop2", own2::V_ADD_CO_CI_U32),
+    ];
+    if !names_mask.contains(&key) && (output, clamp, absolute, negate) == (0, false, 0, 0) {
         return Ok(Control::None);
     }
-    // With modifiers present the translator reads a select's mask from its third source,
-    // where the gfx10 decoder always puts it.
+    // With modifiers present the translator reads the mask of a select, or the carry that
+    // comes in, from the third source, where the gfx10 decoder always puts it.
     Ok(Control::Modifiers {
         absolute,
         negate,
@@ -123,6 +173,10 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         None => return Err(no_rule(instruction)),
     };
     lowered.control = modifiers(instruction)?;
+    // The translator takes the mask that a carry goes out to as the fourth source.
+    if let Some(carry) = instruction.carry {
+        lowered.sources[3] = operands::destination(instruction, carry)?;
+    }
     Ok(lowered)
 }
 
