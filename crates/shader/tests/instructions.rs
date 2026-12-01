@@ -130,10 +130,10 @@ fn refused(words: &[u32]) -> (usize, &'static str, String) {
 
 #[test]
 fn untranslated_and_undefined_fail_by_name() {
-    // vop#256 is v_cndmask_b32, which has no table row and no translation yet.
-    let (offset, field, reason) = refused(&[vop2(256, 3, v(0), 0), S_ENDPGM]);
+    // v_readlane_b32 reads another lane's register; one-lane translation has nothing for it.
+    let (offset, field, reason) = refused(&[vop2(257, 3, v(0), 0), S_ENDPGM]);
     assert_eq!((offset, field), (0, "opcode"));
-    assert!(reason.contains("vop#256"), "{reason}");
+    assert!(reason.contains("v_readlane_b32"), "{reason}");
 
     // v9 is not loaded at vertex entry and nothing wrote it.
     let (offset, field, reason) = refused(&[S_NOP_LIKE_MOV, vop2(259, 3, v(9), 0), S_ENDPGM]);

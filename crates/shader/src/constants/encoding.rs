@@ -41,6 +41,10 @@ pub const VOP1_BASE: u16 = 384;
 pub const VOP2_MADMK: u16 = 32;
 pub const VOP2_MADAK: u16 = 33;
 
+/// SOPP opcodes that branch: `s_branch` and the six conditional forms.
+pub const SOPP_BRANCHES: [u16; 7] = [2, 4, 5, 6, 7, 8, 9];
+pub const EXPORT_DEPTH: u8 = 8;
+
 pub const EXPORT_RENDER_TARGET_LAST: u8 = 7;
 pub const EXPORT_POSITION_FIRST: u8 = 12;
 pub const EXPORT_POSITION_LAST: u8 = 15;

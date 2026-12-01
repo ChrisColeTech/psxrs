@@ -7,6 +7,16 @@ pub mod opcodes {
     include!(concat!(env!("OUT_DIR"), "/opcodes.rs"));
 }
 
+/// The record a PS4 shader binary carries after its code: "OrbShdr", a version byte, a packed
+/// type/length word, four usage bytes, a 64-bit hash and a CRC.
+pub const BINARY_INFO_SIGNATURE: &[u8] = b"OrbShdr";
+pub const BINARY_INFO_BYTES: usize = 28;
+/// `s_mov_b32 vcc_hi, <literal>`: the first instruction of a program; its literal locates the
+/// binary-info record.
+pub const PROGRAM_PROLOGUE_TOKEN: u32 = 0xbeeb_03ff;
+/// How far before a record its program may start.
+pub const PROGRAM_SEARCH_BYTES: usize = 0x2_0000;
+
 pub const DWORD_BYTES: usize = 4;
 pub const BUFFER_DESCRIPTOR_DWORDS: usize = 4;
 pub const SLICE_WORKGROUP_SIZE: [u32; 3] = [64, 1, 1];
