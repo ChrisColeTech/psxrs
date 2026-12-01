@@ -1,0 +1,130 @@
+W-LIFT4 items 2 to 4, and psubusb/psubusw
+date: 2026-12-01
+host: Core Ultra 9 285K, Windows 10; llvm-mingw clang 23.1.5 -O2 -fno-vectorize -fno-slp-vectorize
+branch: wave-lift4
+
+Commands (PSXRS_LIFT_PROBE=1)
+  cargo test -p translator --test form_compare    forms, and flow::the_jumps_match_the_host
+  cargo test -p translator --test call_compare    calls and returns
+  PSXRS_LIFT_COST=<folder> cargo test -p translator --test lift_cost    writes the C to time
+
+Final results
+  form_compare     forms=1871 compared=1777 cases=15350 wrong=0, 1000 inputs a case
+                   (the census's 1858 forms, 12 saturating subtracts, fsincos)
+  jumps            functions=3414 jumps=36068 wrong=0, 1000 inputs a function
+  calls            compared=15 wrong=0 reported=2, 2000 inputs a case
+  locked_updates   13 cases, 0 wrong
+  memory_order     18 cases, 0 wrong, 0 stuck, 0 machine code faults
+
+Item 2: control flow
+  Each flag-writing form that form_compare makes (memory forms included) is followed by every
+  condition whose flags it always defines, short and near. Non-shift forms use one case each,
+  shifts use all of theirs; 16-bit shld and shrd are left out. r15 records each direction. Also:
+  jrcxz, loop, loope, loopne, jmp short and near, and backward loops and jns. These functions
+  first failed only because the last jump's target was outside the function (a test fault: it
+  needed a final nop).
+  Calls: ret; ret 0, 8, 24 and 0x100; a direct call, and one to a function ending in ret 16; calls
+  through rax, [rdi], [rsp+8] and [rsp]; jmp to a function, through rax and [rdi]; je to a function.
+  Registers, stack memory and the return target are compared. Flags are compared except after a
+  call returns to its caller, because the lifted caller does not see its callee's flags.
+  Before the fix: ret 8, ret 0x100, add+ret 24 and the call to ret 16 were wrong on all 2000
+  inputs. A fifth, je to a function, was a test fault (test leaves AF undefined; now cmp).
+  ret imm16 sites: GTA VI 15 in proven code, Neptunia 1 and Burst 6 in demand roots (can be data).
+  An indirect far jump or call read its 6-byte operand as one number, and item 1 made it 1 byte.
+  It now stops at its address; its test failed before that change. Census sites: jmp m16:32 39 and
+  call m16:32 23, of which 1 is in proven code (GTA VI).
+  Reported, in emit_flow.rs (not this wave's file, not changed):
+    rbx changed by a callee: lifted r3=24771a1 host=24771a2. A caller does not reload rbx, rbp and
+      r12 to r15 after a call.
+    carry set by a callee: lifted edx=0 host=ffffffff. A caller keeps its own flags across a call.
+    Both break only code that breaks the calling convention. No title was searched for it.
+  Control flow not compared, and why:
+    int imm8, int1, int3, ud2, hlt, iretd, retf and retf imm16: traps or system transfers; the
+      lifted code stops at them
+    jmp and call m16:32: lifted as a stop
+    jump tables: the other wave's
+    a call or jump to an address that is not a known function, and call to the next instruction:
+      the dispatcher's, not in this harness
+    resumable functions: not generated here
+
+Item 3: fsin and fsincos
+  Before: fsin not lowered (2 Neptunia demand-root sites); fsincos wrong on 780 of 1000 inputs.
+  It left the old angle in ST1. No census title uses fsincos.
+  After: 0 wrong with 20000 inputs each. The first difference in the old run was the
+  last bit of a result (fc73e200bc0960a6, host ...a7).
+  The manuals do not fix these results' last bits, and they depend on the CPU's own value of pi.
+  The console's AMD CPU may differ from this one, most near multiples of pi; that was not measured
+  here. C1, and C0 and C3, are undefined after both.
+
+psubusb and psubusw (asked for by the lead for Tetris Forever)
+  Commit f1aa82a. 12 forms, 60 cases, 0 wrong, 1000 inputs a case. On a git archive copy of
+  71ea603 with only the two test files: "not lowered, a named stop: unsupported_psubusb". On that
+  copy with the change: form_compare forms=1870 compared=1775 wrong=0, all opt-in tests pass.
+
+Item 4: cost
+  Versions: before = c1fe5b5, lift3 = 2ff10b8 (git archive copies), now = this branch with the
+  fixes below. Each lifted the same bytes with its own translator and header. Compiles and runs
+  were interleaved, with the order reversed every round. Each run keeps the best of 7. Shown:
+  median (min-max) over the rounds. CPU load: 32% before, 37% after, other agents included. The
+  final run was one sitting (9 and 7 rounds).
+
+  Mixed loops (lift_cost.s), ns a round
+               before                    lift3                     now
+  integer      9.99 (9.89-10.05)         9.77 (9.71-10.00)         9.77 (9.74-9.84)
+  memory       453 (445-488)             454 (446-466)             457 (447-471)
+  string       184 (182-195)             186 (181-200)             184 (183-201)
+  scalar-fp    2728 (2679-2821)          2737 (2707-2759)          2728 (2704-2788)
+  vector128    583 (568-613)             576 (568-613)             517 (506-527)
+  vector256    399 (392-419)             397 (391-407)             339 (333-376)
+  x87          58534 (57685-60269)       73757 (72826-75421)       59685 (58946-61723)
+  locked       2.00 (1.99-2.70)          25.08 (24.80-25.48)       25.28 (24.96-26.26)
+  calls        12.46 (12.28-13.91)       12.32 (12.08-13.05)       12.49 (11.87-12.89)
+  text bytes   11519                     12303                     12063
+  compile s    0.505 (0.444-0.552)       0.516 (0.454-0.578)       0.535 (0.466-0.667)
+  All three leave the same guest memory.
+
+  One instruction a loop (lift_forms.s, 50 functions)
+  text bytes   28875                     29723                     30849
+  compile s    0.929 (0.779-1.320)       0.957 (0.784-1.095)       0.960 (0.786-1.025)
+  The compile spreads are wider than the differences: no compile slowdown is shown.
+  Not a timing: neg, pextrd and pshufd (0.04 ns or less), which the compiler removed or moved out
+  of the loop. Other short times may also hide work moved out of the loop; the machine code of
+  these loops was not read. Old psubusb was refused. One input set, no contention.
+  ns a pass, the forms that changed most   before   lift3    now
+    fst m32                                  0.94   212.70    2.68   fixed
+    fsqrt                                   19.49   228.57    9.09   fixed
+    vpmaskmovd load, 256 bits                1.91     1.89    1.82   item 1 made it 11.57; fixed
+    vpmaskmovd store, 256 bits               3.62     3.58    1.56
+    lock inc / lock xadd / xchg mem          0.57-0.59  ~7.0  ~7.0   not fixed
+    lock cmpxchg (64-bit)                    0.70     5.48    7.67   not fixed
+    lock cmpxchg16b                          1.99    11.82   11.70   not fixed
+    pause                                    0.00     0.00   23.96   not fixed
+    haddps, memory                           0.83     0.83    2.19   not fixed
+    vextractf128                             0.16     0.31    0.31   not fixed
+    blendps, memory                          0.43     0.44    0.64   not fixed
+    cvtdq2ps, memory                         0.74     0.74    0.93   not fixed
+    cvttss2si                               38.23    15.35   15.37
+    vinsertf128, memory                      4.38     4.38    0.32
+  Every other form is within about 15% of W-LIFT3, or faster.
+
+  Fixed, each compared with the host again (0 wrong):
+    fst to memory, fsqrt, fscale and the x87 constants: only the x87 control word is loaded, and
+      only when its rounding differs (fesetround also writes MXCSR). fsin and fsincos use the same.
+      Sites, Neptunia / Burst / GTA VI: fst and fstp m32/m64 24 / 26 / 24, fsqrt 5 / 5 / 5, fscale
+      and the constants 385 / 378 / 328.
+    Masked moves: the instruction itself, 16 bytes at a time. Sites, loads and stores, all widths
+      and types: Neptunia 43, Burst 8, GTA VI 2677.
+  Not fixed:
+    Locked updates: lock-prefixed sites Neptunia 339, Burst 135, GTA VI 129618; xchg with memory
+      151 / 58 / 10853. The old code was not atomic, so it was cheap and wrong. cmpxchg rose by
+      2.2 ns in this wave, when its builtin became assembly for unaligned addresses (cmpxchg
+      sites, locked and not: 204 / 73 / 75652). The cause of that rise was not found.
+    pause: 2 / 0 / 5139 sites. It used to emit nothing; spending time is its purpose.
+    haddps and the other horizontal adds and subtracts: 386 / 1540 / 124311 sites for the VEX
+      forms. Only haddps from memory was timed. A shuffle and one addps took the same 2.19 ns,
+      so the instruction stays. Part of the old time may come from a load that the compiler moved
+      out of the loop; that was not checked.
+    vextractf128, blendps and cvtdq2ps: 0.15 to 0.21 ns more; sites not counted. Cause not checked.
+    Already slow before W-LIFT3, not changed: x87 arithmetic (about 440 ns), roundps and roundss
+      (about 250), from the C library's rounding and exception calls.
+  Not timed: every form outside these 50, and contention on locked updates.

@@ -1,0 +1,69 @@
+W-LIFT4 item 1: guest memory order
+date: 2026-12-01
+host: Core Ultra 9 285K, Windows 10; llvm-mingw clang 23.1.5 -O2 -fno-vectorize -fno-slp-vectorize
+branch: wave-lift4 (base 956df2b); "old" is a git archive copy of 2ff10b8 with the final test
+
+Command: PSXRS_LIFT_PROBE=1 cargo test -p translator --test memory_order -- --nocapture
+18 cases. Each has 2 s to end and the whole run 60 s.
+
+  case          what it does                                    old      new
+  plain         wait for [rdi] to become nonzero                ok       ok
+  pause         the same with pause                             ok       ok
+  called        the same, read in a called function             ok       ok
+  stack         the same at [rsp+8]                             ok       ok
+  vector        the same with movdqa, movq                      ok       ok
+  x87           the same with fild, fistp                       ok       ok
+  string        the same with scasd                             ok       ok
+  handshake     store, wait for the answer, store               ok       ok
+  publish       store data, flag, data                          ok       ok
+  observe       load data, flag, data                           ok       ok
+  clear         wait for [rdi] to become zero                   STUCK    ok
+  clear+pause   the same with pause                             STUCK    ok
+  clear+call    the same, read in a called function             ok       ok
+  clear+stack   the same at [rsp+8]                             STUCK    ok
+  clear+vector, clear+string                                    ok       ok
+  reread        observe, with a branch after each load          ok       ok
+  masked        vpmaskmovd store beside another thread's lane   WRONG    ok
+                (318991 of its writes lost in that run)
+  machine code  old: 4 faults (the three stuck loops have no guest load in them; pause emits
+                no instruction); new: 0
+  What the machine code check covers: a guest access inside the loop for every wait except the
+  two that call, and the number of accesses for publish, observe and reread. The two that call
+  and masked are run, but not checked automatically.
+
+Why the old code passed so often: the range check writes Cpu fields when it fails, and those
+writes may alias the flag, so the compiler reloads it. Nothing in the old code asks for the
+reload. A wait for zero leaves its loop when the check fails (a bad address reads as zero), so
+the check moves out of the loop, and the load follows it.
+
+Designs measured (scratch copies of the generated header; only the access primitives differ).
+7 runs, interleaved, each the best of 7 in its process; the median of the 7 (min-max), in ns per
+round. CPU load was 71% just before and 28% just after, including this machine's other agents.
+Measured before vhaddps was changed; the workload has no horizontal add.
+  memcpy    the old code; not correct
+  volatile  chosen
+  acqrel    acquire loads and release stores when aligned, volatile when not; 16 bytes in two
+            halves. A correct version also needs barriers on its unaligned accesses.
+  relaxed   the same with relaxed atomics; not correct, the compiler may reorder them
+  barrier   memcpy with a compiler barrier on both sides
+
+             memcpy   volatile     acqrel    relaxed    barrier
+  integer      9.69       9.69       9.60       9.59       9.60
+  memory     435.15     434.45     600.37     508.66     515.26
+  string     180.76     180.79     290.27     212.56     185.03
+  scalar-fp  2617.7     2618.6     2614.7     2615.9     2608.6
+  vector128  493.43     493.42    1137.00    1091.45     496.29
+  vector256  324.86     326.98     609.46     587.53     334.31
+  x87         69686      68935      70045      69611      68792
+  locked      24.50      24.48      26.41      24.54      26.50
+  calls       11.88      11.68      12.75      11.85      12.05
+  text bytes  12031      12063      13829      13155      12684
+  compile s   0.406      0.405      0.422      0.417      0.414
+  Widest spread of the run times, other than calls: 4% (barrier, memory). Calls: up to 7%.
+  Widest spread of the compile times: 24% (acqrel). All five leave the same guest memory.
+
+Other hosts: the access section of the header alone, compiled for aarch64-w64-mingw32: ldar and
+stlr when aligned, ldr + dmb ishld and dmb ish + str when not, no library calls, and the load
+stays in the loop. Nothing was run there, and this clang has no wasm target. The whole header
+does not compile for another CPU: lx_segment_selector uses x86 assembly without a guard (not
+from this wave, not changed).

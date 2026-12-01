@@ -1,0 +1,44 @@
+W-TETRIS, static evidence (2026-12-01). Source: the PPSA25646 01.007.000 folder, read-only;
+E: was present before and after every command. No game bytes below.
+
+1. psxrs-build bringup <folder> (exit 0, 1.8 s)
+   executables 2, imports 751, unresolved library:nid pairs 475, unknown library ids 0
+   before (71ea603):  covered 154, missing 321 (253 AGC, 68 others)
+   batch 1 (e0ce792): covered 198, missing 277 (253 AGC, 24 others)
+   batch 2:           covered 201, missing 274 (253 AGC, 21 others)
+
+2. psxrs-build build <folder> --backend lift --outdir target\tetris-lift --jobs 10 (tool 71ea603)
+   exit 1 after 12 s (load and translate; no unit compiled), source present before and after
+   strong functions=38457 instructions=3003667; excluded weak functions=707 instructions=2425
+   unsupported lift instructions: records=2 sites=21
+     eboot.bin RIP 0x1ef011 unsupported_vpsubusb count=1
+     eboot.bin RIP 0xa52f76 unsupported_vpsubusw count=20
+
+3. Shader census (scratch script; llvm-objdump 1 pass per program, --triple=amdgcn
+   --mcpu=gfx1013, from the start of .shader_text to its last s_endpgm before the "sl00" tag)
+   22 root .ags + 22 assets/shaders/*.shader x 2 = 66 ELFs
+   stage byte (shader object +0x5a): root 15 compute, 5 pixel, 2 vertex; .shader 22 + 22
+   instructions decoded: 244 + 4,222 = 4,466; undecoded: 4 dwords, all in crt_bloom_bezel
+   pixel (0x204..0x20b and 0x220..0x227: two VOP1 words with the SDWA source 0xf9)
+   106 distinct mnemonics (without the _e32/_e64 suffix)
+   in our gfx7 opcode table by name: 93 mnemonics, 4,193 uses (93.9%)
+   with a translation rule: 3,803 uses (85.2%)
+     in the table without a rule (390): s_bfe_u32 284, buffer_load_format_xyzw/xy/xyz/x
+     40/22/5/2, s_sendmsg 24, image_store 9, buffer_store_format_x 2, v_cvt_flr_i32_f32 1,
+     v_readfirstlane_b32 1
+     not in the table (273; uses / programs): s_bfe_u64 65/22, s_lshl4_add_u32 65/22,
+     s_inst_prefetch 50/50, s_lshr_b64 48/24, v_lshl_add_u32 24/14, v_sub_nc_u32 5/2,
+     buffer_store_format_xyzw 4/4, v_add_nc_u32 3/2, v_fmaak_f32 3/2, v_mul_hi_i32 2/1,
+     v_subrev_nc_u32 2/1, v_fmac_f32 1/1, s_mul_hi_u32 1/1
+   exports: prim 24, pos0 24, param0 23, param1 21, param2 1, mrt0 27
+
+4. AGC calls (scratch script over the eboot's import stubs, direct calls and unwind table)
+   585 import slots, 253 of them AGC; every one has a direct reference, in 272 functions
+   reachable by direct calls from code below 0xa7c000 (the SDK's code starts there): 42
+   graphics start 0xb0b60, frame start 0xb1eb0, draws 0xb2230, frame end 0xb20f0
+   AGC start-up 0xa7c730: sceKernelMprotect 0x13ec000..0x13f0c40 protection 0x12, then
+   0x13f4000..0x13fa9b0 protection 0x11, then sceAgcInit; both ranges are in the eboot's
+   segment 0x13ec000..0x1925fb1, flags 6 (read and write). Addresses are image-relative.
+
+Gate at batch 2: cargo fmt --all --check clean; cargo clippy --workspace --all-targets
+-- -D warnings clean; cargo test --workspace: 771 passed, 0 failed.

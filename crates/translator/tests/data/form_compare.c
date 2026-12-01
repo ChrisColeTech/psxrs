@@ -1,6 +1,7 @@
 /* Runs each case's bytes on the host CPU and as lifted C from the same whole state, at the same
    addresses (form_compare/main.rs). One line per case: how many inputs differ and the first. */
 #include "psxrs_cpu.h"
+#include "stride.h" /* how far apart the cases are */
 #include <stdio.h>
 #include <stdlib.h>
 #include <windows.h>
@@ -9,43 +10,11 @@ enum { PLAIN, SHIFT, SCAN, BIT_STRING, STRINGS, POPF, MXCSR, APPROXIMATE, X87, D
 typedef struct Case {
   int form; const char *name; void (*lifted)(Cpu *); uint64_t address;
   int rule, base, size, width, shift, count, index; /* index: a bit string's register */
-  int skip_register, skip_bytes; uint32_t undefined; int length; uint8_t code[16];
+  int skip_register, skip_bytes; uint32_t undefined; int length; uint8_t code[STRIDE];
 } Case;
 #include "cases.h"
 
-typedef struct __attribute__((aligned(64))) State {
-  uint64_t gpr[16], rflags; uint32_t mxcsr, pad[13];
-  uint8_t ymm[16][32]; /* at 192 */
-  uint8_t fx[512];     /* at 704 */
-} State;
-_Static_assert(offsetof(State, ymm) == 192 && offsetof(State, fx) == 704, "the assembly's offsets");
-State host_in, host_out;
-uint64_t host_code, host_rsp;
-void host_run(void);
-extern char host_exit[];
-#define GPR(op, n, r) op(n, r)
-#define IN(n, r) "mov host_in+8*" #n "(%rip),%" #r "\n"
-#define OUT(n, r) "mov %" #r ",host_out+8*" #n "(%rip)\n"
-#define REGISTERS(op) op(0,rax) op(1,rcx) op(2,rdx) op(3,rbx) op(5,rbp) op(6,rsi) op(7,rdi) \
-  op(8,r8) op(9,r9) op(10,r10) op(11,r11) op(12,r12) op(13,r13) op(14,r14) op(15,r15)
-#define YIN(n) "vmovdqu host_in+192+32*" #n "(%rip),%ymm" #n "\n"
-#define YOUT(n) "vmovdqu %ymm" #n ",host_out+192+32*" #n "(%rip)\n"
-#define VECTORS(op) op(0) op(1) op(2) op(3) op(4) op(5) op(6) op(7) \
-  op(8) op(9) op(10) op(11) op(12) op(13) op(14) op(15)
-#define SAVE(n) "movaps %xmm" #n ",16*(" #n "-6)(%rsp)\n"
-#define LOAD(n) "movaps 16*(" #n "-6)(%rsp),%xmm" #n "\n"
-#define KEPT(op) op(6) op(7) op(8) op(9) op(10) op(11) op(12) op(13) op(14) op(15)
-__asm__(".globl host_run\n.globl host_exit\nhost_run:\n"
-  "push %rbx\npush %rbp\npush %rdi\npush %rsi\npush %r12\npush %r13\npush %r14\npush %r15\n"
-  "sub $168,%rsp\n" KEPT(SAVE) "stmxcsr 160(%rsp)\nmov %rsp,host_rsp(%rip)\n"
-  "fxrstor64 host_in+704(%rip)\n" VECTORS(YIN) "ldmxcsr host_in+136(%rip)\n"
-  "pushq host_in+128(%rip)\npopfq\n" REGISTERS(IN) "mov host_in+32(%rip),%rsp\n"
-  "jmp *host_code(%rip)\n"
-  "host_exit:\n" REGISTERS(OUT) "mov %rsp,host_out+32(%rip)\nmov host_rsp(%rip),%rsp\n"
-  "pushfq\npopq host_out+128(%rip)\ncld\nstmxcsr host_out+136(%rip)\n" VECTORS(YOUT)
-  "fxsave64 host_out+704(%rip)\nvzeroupper\nfninit\nldmxcsr 160(%rsp)\n" KEPT(LOAD)
-  "add $168,%rsp\npop %r15\npop %r14\npop %r13\npop %r12\npop %rsi\npop %rdi\npop %rbp\npop %rbx\n"
-  "ret\n");
+#include "host_state.h"
 
 enum { REGION = 0x20000, WINDOW = 1024, FLAGS = 0xcd5 };
 static uint8_t *end, *code;
@@ -56,7 +25,7 @@ void lx_dispatch(Cpu *c) { lx_unsupported(c, c->rip, 6); }
 
 static LONG CALLBACK on_fault(EXCEPTION_POINTERS *e) {
   CONTEXT *x = e->ContextRecord;
-  if (x->Rip < host_code || x->Rip >= host_code + 16) return EXCEPTION_CONTINUE_SEARCH;
+  if (x->Rip < host_code || x->Rip >= host_code + STRIDE) return EXCEPTION_CONTINUE_SEARCH;
   fault.hit = 1; fault.kind = e->ExceptionRecord->ExceptionCode; fault.rip = x->Rip;
   x->Rip = (uint64_t)(uintptr_t)host_exit;
   return EXCEPTION_CONTINUE_EXECUTION;
@@ -113,7 +82,7 @@ int main(int argc, char **argv) {
   int rounds = argc > 1 ? atoi(argv[1]) : 1000, count = (int)(sizeof cases / sizeof *cases);
   uint8_t *region = VirtualAlloc(0, REGION + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
   DWORD old;
-  code = VirtualAlloc((void *)cases[0].address, (size_t)count * 64, MEM_COMMIT | MEM_RESERVE,
+  code = VirtualAlloc((void *)cases[0].address, (size_t)count * STRIDE, MEM_COMMIT | MEM_RESERVE,
                       PAGE_EXECUTE_READWRITE);
   if (!region || !code || (uint64_t)(uintptr_t)code != cases[0].address) return 2;
   end = region + REGION;
@@ -126,7 +95,7 @@ int main(int argc, char **argv) {
     memcpy(at, cases[i].code, cases[i].length);
     memcpy(at + cases[i].length, jump, 6); memcpy(at + cases[i].length + 6, &target, 8);
   }
-  FlushInstructionCache(GetCurrentProcess(), code, (size_t)count * 64);
+  FlushInstructionCache(GetCurrentProcess(), code, (size_t)count * STRIDE);
   for (int i = 0; i < count; i++) {
     const Case *k = &cases[i];
     int bad = 0, faults = 0, status = 0; char first[300] = "-", why[300];

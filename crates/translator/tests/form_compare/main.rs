@@ -10,6 +10,7 @@
 //! writes the forms that differ or are not compared to the evidence folder.
 
 mod cases;
+mod flow;
 mod harness;
 mod operands;
 
@@ -53,7 +54,7 @@ fn the_forms_match_the_host() {
     }
     let (all, reasons) = generate(&forms);
     let folder: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/form-compare");
-    let report = harness::run(&folder, &all);
+    let report = harness::run(&folder, &all, cases::STRIDE);
     // Per form: cases, wrong cases, cases where only MXCSR's status differs, the first difference.
     let mut results = BTreeMap::<usize, (u32, u32, u32, String)>::new();
     for line in report.lines() {

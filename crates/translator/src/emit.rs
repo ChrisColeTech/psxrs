@@ -7,7 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub fn runtime_header() -> String {
     format!(
-        "{HEADER}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "{}{HEADER}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        crate::c_memory::MEMORY_HEADER,
         crate::c_simd::SIMD_HEADER,
         crate::c_fp_fast::FP_FAST_HEADER,
         crate::c_permute::PERMUTE_HEADER,
@@ -118,8 +119,8 @@ fn emit_instruction(
         Lowered::Call(target) => {
             direct_call(target, ip, next_ip, starts, function.start, resumable)
         }
-        Lowered::Return => format!(
-            "{{uint64_t t=lx_load(c,r4,8);r4+=8;{}c->rip=t;return;}}",
+        Lowered::Return(bytes) => format!(
+            "{{uint64_t t=lx_load(c,r4,8);r4+={bytes};{}c->rip=t;return;}}",
             sync_state(ip)
         ),
         Lowered::IndirectJump(value) => indirect_jump(function, value, ip, table),

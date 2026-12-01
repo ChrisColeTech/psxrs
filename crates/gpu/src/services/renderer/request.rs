@@ -5,6 +5,7 @@ use ash::vk;
 
 use crate::model::descriptors::Texture;
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
+use crate::model::tiling::Surface;
 
 /// A render target: a host image keyed by the guest address the registers give it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -41,13 +42,32 @@ pub(crate) struct VertexStream {
     pub bytes: Vec<u8>,
 }
 
-/// A texture's level 0 as rows of `pitch` texels.
-pub(crate) struct TextureSpec {
-    pub width: u32,
-    pub height: u32,
-    pub pitch: u32,
+/// What a texture in guest memory is, besides its bytes: two textures with the same key and
+/// the same bytes are one device image.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct TextureKey {
+    /// Where its bytes start, without the pipe and bank swizzle.
+    pub address: u64,
+    pub swizzle: u32,
+    pub surface: Surface,
+    pub volume: bool,
     pub format: vk::Format,
+}
+
+/// The part of an image a descriptor shows, as the program's image type.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TextureView {
+    pub kind: vk::ImageViewType,
     pub channels: vk::ComponentMapping,
+    /// The first level or layer, and how many.
+    pub levels: (u32, u32),
+    pub layers: (u32, u32),
+}
+
+/// A texture with its bytes as guest memory holds them now.
+pub(crate) struct TextureSpec {
+    pub key: TextureKey,
+    pub view: TextureView,
     pub bytes: Vec<u8>,
 }
 
@@ -57,6 +77,9 @@ pub(crate) struct SamplerSpec {
     pub minify: vk::Filter,
     pub mip: vk::SamplerMipmapMode,
     pub address: [vk::SamplerAddressMode; 3],
+    /// The least and greatest level, and what is added to one.
+    pub levels: [f32; 2],
+    pub bias: f32,
 }
 
 /// What a binding of a stage's descriptor set holds.

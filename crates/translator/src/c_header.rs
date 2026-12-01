@@ -1,16 +1,4 @@
-pub const HEADER: &str = r#"#pragma once
-#include <stdint.h>
-#include <stddef.h>
-#include <string.h>
-#include <math.h>
-#include <fenv.h>
-#include <float.h>
-#include <limits.h>
-#if !defined(__wasm__) && (defined(__x86_64__) || defined(_M_X64))
-#include <immintrin.h>
-#include <cpuid.h>
-#define LX_NATIVE_X86 1
-#endif
+pub const HEADER: &str = r#"
 #if defined(LX_NATIVE_X86)
 #define LX_FMA_FUNCTION __attribute__((target("fma")))
 #else
@@ -117,20 +105,25 @@ static inline int lx_range(Cpu *c, uint64_t a, uint32_t n) {
     c->unsupported_class=5; c->halted=1; return 0; } return 1;
 }
 static inline uint64_t lx_load(Cpu *c, uint64_t a, uint32_t n) {
-  uint64_t v=0; if (lx_range(c,a,n)) memcpy(&v,(void*)(uintptr_t)(c->memory_base+a),n); return v;
+  return lx_range(c,a,n) ? lx_guest_get(c->memory_base+a,n) : 0;
 }
 static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
-  if (lx_range(c,a,n)) memcpy((void*)(uintptr_t)(c->memory_base+a),&v,n);
+  if (lx_range(c,a,n)) lx_guest_put(c->memory_base+a,n,v);
 }
 /* Stores `value` if memory still holds `*seen`, in one atomic step; if not, reads what it holds
    into `*seen` and returns 0. A bad address has stopped the run, so the caller's loop must end. */
 static inline int lx_cas(Cpu *c,uint64_t a,uint32_t n,uint64_t *seen,uint64_t value) {
   if (!lx_range(c,a,n)) return 1;
   void *p=(void*)(uintptr_t)(c->memory_base+a); int same;
-#define LX_CAS(T) {T e=(T)*seen;same=__atomic_compare_exchange_n((T*)p,&e,(T)value,0, \
+#if defined(LX_NATIVE_X86) /* the instruction itself: the address may be unaligned */
+#define LX_CAS(T,M) {T e=(T)*seen;__asm__ volatile("lock cmpxchg %3,%1" \
+    :"=@ccz"(same),"+m"(*(M*)p),"+a"(e):"r"((T)value):"memory");*seen=e;}
+#else
+#define LX_CAS(T,M) {T e=(T)*seen;same=__atomic_compare_exchange_n((T*)p,&e,(T)value,0, \
     __ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST);*seen=e;}
-  if (n==1) LX_CAS(uint8_t) else if (n==2) LX_CAS(uint16_t)
-  else if (n==4) LX_CAS(uint32_t) else LX_CAS(uint64_t)
+#endif
+  if (n==1) LX_CAS(uint8_t,lx_any1) else if (n==2) LX_CAS(uint16_t,lx_any2)
+  else if (n==4) LX_CAS(uint32_t,lx_any4) else LX_CAS(uint64_t,lx_any8)
 #undef LX_CAS
   return same;
 }

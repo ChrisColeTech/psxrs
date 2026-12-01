@@ -1,12 +1,13 @@
 //! The device side of a draw: render targets as host images keyed by guest address, and one
-//! draw at a time recorded, submitted and waited for. A draw's pipeline, descriptor sets,
-//! buffers and textures are built for it and released after it (nothing is cached yet).
+//! draw at a time recorded, submitted and waited for. Textures are kept between draws; a
+//! draw's pipeline, descriptor sets and buffers are built for it and released after it.
 
 mod objects;
 mod parts;
 mod pipeline;
 mod record;
 mod sets;
+mod textures;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -18,6 +19,7 @@ use super::resources::{Commands, HostBuffer, Image, layers};
 use crate::model::Error;
 use crate::services::renderer::request::{DrawRequest, TargetSpec};
 use objects::DrawObjects;
+use textures::Textures;
 
 struct Target {
     spec: TargetSpec,
@@ -28,6 +30,7 @@ struct Target {
 
 pub(crate) struct RenderDevice {
     targets: HashMap<u64, Target>,
+    textures: Textures,
     commands: Commands,
     context: Arc<Context>,
 }
@@ -36,6 +39,7 @@ impl RenderDevice {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
             targets: HashMap::new(),
+            textures: Textures::create(context)?,
             commands: Commands::create(context)?,
             context: Arc::clone(context),
         })
@@ -101,7 +105,8 @@ impl RenderDevice {
         if let Some(depth) = &request.depth {
             self.ensure(depth.target, true)?;
         }
-        let objects = DrawObjects::build(&self.context, request, &self.targets)?;
+        let (targets, textures) = (&self.targets, &mut self.textures);
+        let objects = DrawObjects::build(&self.context, request, targets, textures)?;
         let (context, targets) = (Arc::clone(&self.context), &mut self.targets);
         self.commands.run(None, None, |buffer| {
             record::draw(&context.device, buffer, request, &objects, targets)

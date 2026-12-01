@@ -121,18 +121,18 @@ impl GraphicsHost for Host {
         };
         // What was rendered into the buffer is what the flip shows; memory holds it only
         // when nothing was.
-        let rendered = renderer
+        let mut picture = renderer
             .read_surface(surface)
             .map_err(|error| refuse("present", error))?;
         let shape = shape(surface).map_err(|error| refuse("present", error))?;
-        if rendered.is_none() && surface.tiled {
-            super::tiled_display::check(surface, &shape, memory)?;
+        if picture.is_none() && surface.tiled {
+            picture = Some(super::tiled_display::read(surface, &shape, memory)?);
         }
         let mut failure = None;
         let bytes = presenter
             .present_surface(shape, |bytes| {
                 let row = surface.width as usize * 4;
-                match &rendered {
+                match &picture {
                     Some(rows) => {
                         let padded = bytes.chunks_mut(surface.pitch as usize * 4);
                         for (target, source) in padded.zip(rows.chunks(row)) {

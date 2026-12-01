@@ -1,4 +1,4 @@
-//! Recording one draw: texture uploads, target layouts, the render pass over the targets and
+//! Recording one draw: target layouts, the render pass over the targets and
 //! the draw call itself.
 
 use std::collections::HashMap;
@@ -8,7 +8,6 @@ use ash::vk;
 use super::Target;
 use super::objects::DrawObjects;
 use crate::model::Error;
-use crate::services::platform::resources::layers;
 use crate::services::renderer::request::DrawRequest;
 
 fn missing(address: u64) -> Error {
@@ -39,32 +38,6 @@ pub(super) fn draw(
     targets: &mut HashMap<u64, Target>,
 ) -> Result<(), Error> {
     use vk::ImageLayout as Layout;
-    let color = vk::ImageAspectFlags::COLOR;
-    for upload in &objects.uploads {
-        let image = &upload.image;
-        let (writing, reading) = (
-            Layout::TRANSFER_DST_OPTIMAL,
-            Layout::SHADER_READ_ONLY_OPTIMAL,
-        );
-        let change = crate::services::platform::resources::transition;
-        change(
-            device,
-            buffer,
-            image.image,
-            color,
-            Layout::UNDEFINED,
-            writing,
-        );
-        let region = [vk::BufferImageCopy::default()
-            .buffer_row_length(upload.pitch)
-            .image_subresource(layers(color))
-            .image_extent(image.extent.into())];
-        let staging = upload.staging.buffer;
-        // SAFETY: the staging buffer holds pitch x height texels, the image is in the
-        // transfer layout and the region is the whole image.
-        unsafe { device.cmd_copy_buffer_to_image(buffer, staging, image.image, writing, &region) };
-        change(device, buffer, image.image, color, writing, reading);
-    }
     let drawn_into = [request.color, request.depth.map(|depth| depth.target)];
     for address in &objects.sampled_targets {
         if drawn_into
