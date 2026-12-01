@@ -1,0 +1,129 @@
+/// The part of a register an SDWA operand reads or writes.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SdwaSelect {
+    Byte(u8),
+    Word(u8),
+    Dword,
+}
+
+/// What an SDWA write does with the destination bits it does not select.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SdwaUnused {
+    Pad,
+    SignExtend,
+    Preserve,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SdwaControl {
+    /// `None` for a compare, which writes a lane mask.
+    pub destination: Option<(SdwaSelect, SdwaUnused)>,
+    /// One per source the instruction encodes (one for VOP1, two for VOP2 and VOPC).
+    pub sources: [Option<SdwaSelect>; 2],
+    /// Output scale: 0 none, 1 times two, 2 times four, 3 half.
+    pub output: u8,
+    pub clamp: bool,
+}
+
+/// The shape an image instruction addresses, which gfx10 encodes in the instruction. gfx7 only
+/// has the `da` bit in its place.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Dimension {
+    D1,
+    D2,
+    D3,
+    D1Array,
+    D2Array,
+    D2MsaaArray,
+}
+
+impl Dimension {
+    /// The address registers of a load, a store or a plain sample: coordinates, then the
+    /// layer, then the sample index.
+    pub fn coordinates(self) -> u8 {
+        match self {
+            Self::D1 => 1,
+            Self::D2 | Self::D1Array => 2,
+            Self::D3 | Self::D2Array => 3,
+            Self::D2MsaaArray => 4,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ImageControl {
+    pub dimension: Dimension,
+    pub data_mask: u8,
+    /// How many address operands there are: one range, or in the non-sequential (NSA) form one
+    /// single register per coordinate.
+    pub addresses: u8,
+    pub non_sequential: bool,
+    pub unnormalized: bool,
+    pub globally_coherent: bool,
+    pub device_coherent: bool,
+    pub system_coherent: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BufferControl {
+    pub offset: u16,
+    pub offset_enable: bool,
+    pub index_enable: bool,
+    pub globally_coherent: bool,
+    /// Bit 15. gfx7 uses the same bit for 64-bit addresses.
+    pub device_coherent: bool,
+    pub system_coherent: bool,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ExportTarget {
+    Color(u8),
+    Position(u8),
+    Primitive,
+    Parameter(u8),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Control {
+    None,
+    /// The 16-bit immediate of a scalar program instruction.
+    Immediate(u16),
+    /// `s_waitcnt`: the highest count of each kind that may still be outstanding. gfx10 spreads
+    /// them over other bits than gfx7.
+    Wait {
+        vector_memory: u8,
+        export: u8,
+        scalar_memory: u8,
+    },
+    /// `s_sendmsg`.
+    Message {
+        id: u8,
+        operation: u8,
+        stream: u8,
+    },
+    /// Scalar loads: a signed offset in **bytes**. gfx7's immediate counts dwords.
+    ScalarMemory {
+        offset: i32,
+        globally_coherent: bool,
+        device_coherent: bool,
+    },
+    /// VOP3 result modifiers, with the same scale numbers as SDWA.
+    Output {
+        output: u8,
+        clamp: bool,
+    },
+    Sdwa(SdwaControl),
+    Interpolate {
+        attribute: u8,
+        channel: u8,
+    },
+    Buffer(BufferControl),
+    Image(ImageControl),
+    Export {
+        target: ExportTarget,
+        enable: u8,
+        compressed: bool,
+        done: bool,
+        valid_mask: bool,
+    },
+}

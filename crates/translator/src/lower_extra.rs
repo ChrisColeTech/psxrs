@@ -14,6 +14,10 @@ pub fn lower(i: &Instruction) -> Option<Result<Lowered, TranslateError>> {
     if mnemonic == Mnemonic::Mov && crate::lower_misc::has_segment_register(i) {
         return Some(crate::lower_misc::segment_trap(i));
     }
+    // Their targets have a selector, so they stop at run time, as `retf` does.
+    if i.is_jmp_far_indirect() || i.is_call_far_indirect() {
+        return Some(crate::lower_misc::lower(i));
+    }
     let lowered = match mnemonic {
         Mnemonic::Andn | Mnemonic::Bextr | Mnemonic::Blsi | Mnemonic::Blsr => {
             crate::lower_bmi::lower(i)

@@ -1,5 +1,6 @@
 pub mod opcodes;
 pub mod registers;
+pub mod tiling;
 
 pub const PHYSICAL_DEVICE_INDEX: usize = 1;
 pub const OUTPUT_DWORDS: usize = 64;
@@ -16,6 +17,9 @@ pub const FRAME_DUMP_LIMIT: u64 = 8;
 pub const DRAW_SURVEY_ENV: &str = "PSXRS_X6_DRAW_SURVEY";
 /// A developer's switch: every draw is printed as the device is given it.
 pub const DRAW_LOG_ENV: &str = "PSXRS_X6_DRAW_LOG";
+
+/// The most guest bytes the textures kept between draws may have been made from.
+pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
 
 /// The full-screen copy: RGBA8 in, RGBA8 out, one triangle.
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;

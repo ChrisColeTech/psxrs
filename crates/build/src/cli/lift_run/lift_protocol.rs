@@ -4,6 +4,7 @@ mod faults;
 mod guest_access;
 mod guest_call;
 mod image;
+mod progress;
 mod protect;
 mod trace;
 mod workers;
@@ -96,6 +97,7 @@ pub(super) fn execute(
                 let site = trace::Site::of(&context);
                 trace::write(&trace::import_line(&library, &nid, &site, &result));
             }
+            progress::record(&library, &nid, context.thread(), &context, &result);
             if trace::threads() && lifecycle_nid(&nid) {
                 trace::write(&trace::thread_line(&nid, context.thread(), &result));
             }

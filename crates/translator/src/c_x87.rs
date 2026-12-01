@@ -4,6 +4,18 @@ enum { LX_XADD,LX_XMUL,LX_XSUB,LX_XSUBR,LX_XDIV,LX_XDIVR };
 static inline uint16_t lx_x87_control(uint64_t v){return(uint16_t)((v&0x1f3f)|0x40);}
 static inline int lx_x87_round(const Cpu*c){int mode=(c->x87.control>>10)&3;
   return mode==1?FE_DOWNWARD:mode==2?FE_UPWARD:mode==3?FE_TOWARDZERO:FE_TONEAREST;}
+/* The guest's rounding for one x87 operation. On x86 only the x87 control word is changed, and
+   only when it differs: fesetround also writes MXCSR, which x87 ignores and is slow to write. */
+#if defined(LX_NATIVE_X86)
+static inline int lx_x87_enter(const Cpu*c){uint16_t old,now;__asm__ volatile("fnstcw %0":"=m"(old)::"memory");
+  now=(uint16_t)((old&~0xc00)|(c->x87.control&0xc00));
+  if(now!=old)__asm__ volatile("fldcw %0"::"m"(now):"memory");return old;}
+static inline void lx_x87_leave(const Cpu*c,int before){uint16_t old=(uint16_t)before;
+  if((old^c->x87.control)&0xc00)__asm__ volatile("fldcw %0"::"m"(old):"memory");}
+#else
+static inline int lx_x87_enter(const Cpu*c){int old=fegetround();fesetround(lx_x87_round(c));return old;}
+static inline void lx_x87_leave(const Cpu*c,int old){(void)c;fesetround(old);}
+#endif
 static inline uint32_t lx_x87_top(Cpu*c){return(c->x87.status>>11)&7;}
 static inline uint32_t lx_x87_slot(Cpu*c,uint32_t i){return(lx_x87_top(c)+i)&7;}
 static inline long double lx_x87_get(Cpu*c,uint32_t i){long double v=0;
@@ -36,9 +48,9 @@ static inline void lx_x87_store(Cpu*c,uint64_t a,uint32_t n,int integer,int trun
     else if(n==4){int32_t x=(q>2147483647.L||q<-2147483648.L||isnan(q))?INT32_MIN:(int32_t)q;lx_store(c,a,4,(uint32_t)x);}
     else{int64_t x=(q>9223372036854775807.L||q<-9223372036854775808.L||isnan(q))?INT64_MIN:(int64_t)q;lx_store(c,a,8,(uint64_t)x);}
   }else if(n<=8){/* volatile: the rounding happens between the two mode changes */
-    volatile long double s=v;int old=fegetround();fesetround(lx_x87_round(c));
+    volatile long double s=v;int old=lx_x87_enter(c);
     if(n==4){volatile float x=(float)s;float y=x;uint32_t q;memcpy(&q,&y,4);lx_store(c,a,4,q);}
-    else{volatile double x=(double)s;double y=x;uint64_t q;memcpy(&q,&y,8);lx_store(c,a,8,q);}fesetround(old);}
+    else{volatile double x=(double)s;double y=x;uint64_t q;memcpy(&q,&y,8);lx_store(c,a,8,q);}lx_x87_leave(c,old);}
   else if(lx_range(c,a,10))lx_guest_write(c->memory_base+a,(const uint8_t*)&v,10);if(pop)lx_x87_pop(c);}
 static inline long double lx_x87_op(int op,long double a,long double b){switch(op){case LX_XADD:return a+b;
   case LX_XMUL:return a*b;case LX_XSUB:return a-b;case LX_XSUBR:return b-a;case LX_XDIV:return a/b;

@@ -109,7 +109,9 @@ impl Context {
             vk::PhysicalDeviceDepthClipControlFeaturesEXT::default().depth_clip_control(true);
         let mut clip_enable =
             vk::PhysicalDeviceDepthClipEnableFeaturesEXT::default().depth_clip_enable(true);
-        let features = vk::PhysicalDeviceFeatures::default().depth_clamp(true);
+        let features = vk::PhysicalDeviceFeatures::default()
+            .depth_clamp(true)
+            .texture_compression_bc(true);
         let mut extensions = vec![
             ash::ext::depth_clip_control::NAME.as_ptr(),
             ash::ext::depth_clip_enable::NAME.as_ptr(),

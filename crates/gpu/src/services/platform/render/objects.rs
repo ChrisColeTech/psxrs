@@ -6,17 +6,11 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::Target;
+use super::textures::Textures;
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 use crate::services::platform::resources::{HostBuffer, Image};
 use crate::services::renderer::request::DrawRequest;
-
-/// A texture uploaded for the draw: its image, the staging bytes and the row length.
-pub(super) struct Upload {
-    pub image: Image,
-    pub staging: HostBuffer,
-    pub pitch: u32,
-}
 
 pub(super) struct DrawObjects {
     pub(super) context: Arc<Context>,
@@ -29,7 +23,8 @@ pub(super) struct DrawObjects {
     pub samplers: Vec<vk::Sampler>,
     pub views: Vec<vk::ImageView>,
     pub buffers: Vec<HostBuffer>,
-    pub uploads: Vec<Upload>,
+    /// The textures the draw samples, shared with the ones kept between draws.
+    pub textures: Vec<Arc<Image>>,
     /// Render targets this draw samples, by guest address.
     pub sampled_targets: Vec<u64>,
     /// The parts of render targets that smaller textures show.
@@ -56,6 +51,7 @@ impl DrawObjects {
         context: &Arc<Context>,
         request: &DrawRequest,
         targets: &HashMap<u64, Target>,
+        textures: &mut Textures,
     ) -> Result<Self, Error> {
         let device = &context.device;
         let kinds = [
@@ -86,14 +82,15 @@ impl DrawObjects {
             samplers: Vec::new(),
             views: Vec::new(),
             buffers: Vec::new(),
-            uploads: Vec::new(),
+            textures: Vec::new(),
             sampled_targets: Vec::new(),
             parts: Vec::new(),
             vertex_buffers: Vec::new(),
             index_buffer: None,
         };
-        objects.stage_set(&request.vertex, vk::ShaderStageFlags::VERTEX, targets)?;
-        objects.stage_set(&request.pixel, vk::ShaderStageFlags::FRAGMENT, targets)?;
+        let (vertex, pixel) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
+        objects.stage_set(&request.vertex, vertex, targets, textures)?;
+        objects.stage_set(&request.pixel, pixel, targets, textures)?;
         let layout_info = vk::PipelineLayoutCreateInfo::default().set_layouts(&objects.set_layouts);
         // SAFETY: the set layouts are live and belong to this device.
         objects.layout = unsafe { device.create_pipeline_layout(&layout_info, None) }

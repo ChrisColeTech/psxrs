@@ -153,9 +153,12 @@ int main(void) {
   c.memory_base=(uint64_t)(uintptr_t)memory; c.memory_size=sizeof(memory);
   c.stack_base=0; c.stack_size=0x100; c.gpr[4]=0x80; c.rflags=2;
   uint64_t a=0x104c,b=0x104d; memcpy(memory+0x1100,&a,8); memcpy(memory+0x1108,&b,8);
+  uint64_t outer=0xdead; memcpy(memory+0x80,&outer,8);
   f_1000(&c);
-  Cpu expected={0}; expected.gpr[0]=0; expected.gpr[3]=1; expected.gpr[4]=0x80;
-  expected.rip=0x1020; expected.rflags=c.rflags; expected.memory_base=c.memory_base;
+  /* main's last call returns to 0x1020, where the next function adds 5 and returns. */
+  Cpu expected={0}; expected.gpr[0]=5; expected.gpr[3]=1; expected.gpr[4]=0x88;
+  expected.dispatch_source=0x101b; expected.dispatch_kind=4;
+  expected.rip=0xdead; expected.rflags=c.rflags; expected.memory_base=c.memory_base;
   expected.memory_size=sizeof(memory); expected.stack_base=0; expected.stack_size=0x100;
   uint64_t return_slot=0; memcpy(&return_slot,memory+0x78,8);
   if(memcmp(&c,&expected,sizeof(c))||return_slot!=0x1020) return 1;

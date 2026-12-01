@@ -2,6 +2,7 @@ use crate::c_header::HEADER;
 use crate::emit_class::{needs_fma, needs_fp};
 use crate::emit_flow::{direct_call, indirect_call, indirect_jump, jump, sync_state};
 use crate::lower::{Lowered, lower};
+use crate::targets::continues_at;
 use crate::{DecodedFunction, JumpTable, TranslateError};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -96,8 +97,12 @@ pub(crate) fn emit_function(
         ));
         out.push('\n');
     }
-    out.push_str(&sync_state(function.end));
-    out.push_str("return;\n}\n");
+    // The next instruction can belong to another function, such as the rest of a split one.
+    match (continues_at(function), function.instructions.last()) {
+        (Some(end), Some(last)) => out.push_str(&jump(function, end, last.ip())),
+        _ => out.push_str(&format!("{}return;", sync_state(function.end))),
+    }
+    out.push_str("\n}\n");
     Ok(out)
 }
 
@@ -119,8 +124,8 @@ fn emit_instruction(
         Lowered::Call(target) => {
             direct_call(target, ip, next_ip, starts, function.start, resumable)
         }
-        Lowered::Return => format!(
-            "{{uint64_t t=lx_load(c,r4,8);r4+=8;{}c->rip=t;return;}}",
+        Lowered::Return(bytes) => format!(
+            "{{uint64_t t=lx_load(c,r4,8);r4+={bytes};{}c->rip=t;return;}}",
             sync_state(ip)
         ),
         Lowered::IndirectJump(value) => indirect_jump(function, value, ip, table),

@@ -26,9 +26,13 @@ fn stage(name: &str, stage: &StageRequest) -> String {
                 let texels = texture.bytes.as_chunks::<4>().0;
                 let first = texels.first().copied().unwrap_or_default();
                 let one = texels.iter().all(|texel| *texel == first);
-                let (width, height) = (texture.width, texture.height);
+                let (surface, format) = (&texture.key.surface, texture.key.format);
                 let content = if one { "one value" } else { "a picture" };
-                format!("{binding}: texture {width}x{height} from memory, {content} {first:02x?}")
+                format!(
+                    "{binding}: texture {}x{} ({format:?}, {} levels, {:?}) from memory, \
+                     {content} {first:02x?}",
+                    surface.width, surface.height, surface.levels, surface.mode
+                )
             }
             Bound::Target(address, texture) => format!(
                 "{binding}: render target {address:#x} as {}x{}",

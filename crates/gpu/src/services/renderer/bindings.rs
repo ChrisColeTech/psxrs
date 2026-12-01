@@ -9,7 +9,9 @@ use shader::{ImageShape, WordPath};
 use super::formats;
 use super::request::{Bound, TextureSpec, VertexStream};
 use super::stages::{Stage, read, words_at};
+use super::textures;
 use crate::model::descriptors::{BufferView, Sampler, Texture};
+use crate::model::texture_format::element;
 use crate::model::{Draw, Error, Indices};
 
 fn fixed<const N: usize>(words: &[u32]) -> [u32; N] {
@@ -92,22 +94,29 @@ pub(super) fn vertex_offset(vertex: &Stage) -> Result<i32, Error> {
     })
 }
 
-fn texture(texture: &Texture, is_target: bool, memory: &dyn GuestAccess) -> Result<Bound, Error> {
-    if is_target {
+/// The texture as a program that addresses it as `shape` reads it: the render target at its
+/// address, or its bytes as guest memory holds them now (the device keeps what it made of
+/// them and compares).
+fn texture(
+    texture: &Texture,
+    shape: ImageShape,
+    is_target: bool,
+    memory: &dyn GuestAccess,
+) -> Result<Bound, Error> {
+    // A block-compressed texture is never a target: its memory was a target's before.
+    let compressed = element(texture.data_format).is_some_and(|(_, block)| block > 1);
+    if is_target && !compressed {
+        if shape != ImageShape::Plane {
+            let at = texture.address;
+            return Err(Error::Unsupported(format!(
+                "the render target at {at:#x} read as {shape:?}"
+            )));
+        }
         return Ok(Bound::Target(texture.address, *texture));
     }
-    let (format, channels) = formats::texture(texture)?;
-    // Only level 0 is read; a program that asks for another level samples level 0.
-    let pitch = texture.pitch.max(texture.width);
-    let bytes = u64::from(pitch) * u64::from(texture.height) * 4;
-    Ok(Bound::Texture(TextureSpec {
-        width: texture.width,
-        height: texture.height,
-        pitch,
-        format,
-        channels,
-        bytes: read(memory, texture.address, bytes)?,
-    }))
+    let (key, view) = textures::texture(texture, shape)?;
+    let bytes = read(memory, key.address, key.surface.layout()?.bytes)?;
+    Ok(Bound::Texture(TextureSpec { key, view, bytes }))
 }
 
 /// The stage's descriptor set by binding, as its resource plan lays it out.
@@ -127,20 +136,15 @@ pub(super) fn bound(
         bound.push((buffer.binding, Bound::Storage(bytes)));
     }
     for image in &plan.images {
-        if image.shape != ImageShape::Plane {
-            let (shape, location) = (image.shape, &image.location);
-            return Err(Error::Unsupported(format!(
-                "a {shape:?} texture at {location}"
-            )));
-        }
         let count = if image.short_descriptor { 4 } else { 8 };
         let described = Texture::from_words(fixed(&words(&image.location, count)?));
         let is_target = is_target(described.address);
-        bound.push((image.binding, texture(&described, is_target, memory)?));
+        let source = texture(&described, image.shape, is_target, memory)?;
+        bound.push((image.binding, source));
     }
     for sampler in &plan.samplers {
         let described = Sampler::from_words(fixed(&words(&sampler.location, 4)?));
-        let spec = formats::sampler(&described)?;
+        let spec = textures::sampler(&described)?;
         bound.push((sampler.binding, Bound::Sampler(spec)));
     }
     if let Some(binding) = plan.words_binding {

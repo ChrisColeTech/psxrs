@@ -5,13 +5,16 @@
 #include <windows.h>
 
 enum { UP, DOWN, TOGGLE, SWAP, REPLACE, REPLACE16 };
-typedef struct Case { const char *name; void (*lifted)(Cpu *); int kind, bytes; } Case;
+typedef struct Case {
+  const char *name; void (*lifted)(Cpu *); int kind, bytes; uint64_t end;
+} Case;
 #include "locked_cases.h"
 
 enum { THREADS = 4, COUNT = 300001, AT = 0x40 }; /* odd, so a toggled bit ends set */
-void lx_dispatch(Cpu *c) { lx_unsupported(c, c->rip, 6); }
 static __declspec(align(64)) uint8_t memory[0x100];
 static const Case *current;
+/* A case has no `ret`: it is done when it reaches its end. */
+void lx_dispatch(Cpu *c) { if (c->rip != current->end) lx_unsupported(c, c->rip, 6); }
 static HANDLE start;
 static uint64_t held[THREADS];
 static volatile LONG stopped;

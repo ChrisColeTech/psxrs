@@ -40,9 +40,7 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
         "fsqrt" => "lx_x87_sqrt(c);".into(),
         "frndint" => "{long double q=lx_x87_get(c,0);switch((c->x87.control>>10)&3){case 1:q=floorl(q);break;case 2:q=ceill(q);break;case 3:q=truncl(q);break;default:q=nearbyintl(q);}lx_x87_set(c,0,q);}".into(),
         "fscale" => "lx_x87_scale(c);".into(),
-        "fsincos" => {
-            "{long double s,q;sincosl(lx_x87_get(c,0),&s,&q);lx_x87_push(c,s);lx_x87_set(c,0,q);}".into()
-        }
+        "fsin" | "fsincos" => format!("lx_x87_sine(c,{});", (name == "fsincos") as u8),
         "fprem" | "fprem1" => format!("lx_x87_remainder(c,{});", (name == "fprem1") as u8),
         "fnsave" | "fsave" => format!("lx_x87_state(c,{},0);", effective_address(i)?),
         "frstor" => format!("lx_x87_state(c,{},1);", effective_address(i)?),
