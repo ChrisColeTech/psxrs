@@ -43,6 +43,53 @@ or a title that raises so many fences that each batch holds about one draw.
   passed). A comment was reworded after the tests ran, and fmt and clippy passed again. No
   device test ran for this step.
 
+**How the device checks ran.** Each step's test programs were saved and run on GPU 1, one at a
+time and only when nothing else was using it. `tests/device_batch_scenes.rs` draws 300 scenes
+(40 random draws each, fixed seeds). The base's pixels (`b821eb6`, 117,964,800 bytes) were saved,
+and each step's were compared with them, byte for byte. The test also compares one submit for
+the whole scene with one submit per step.
+
+**Step 2 (`5603c72`, merged as `ab0a04e`).** It matches the base's pixels in all 300 scenes. Its 44
+programs passed 202 tests. 720 modules compiled from keys equal the ones compiled from the
+draw's whole words, and 80 are refused for the same reason. With validation on, only the
+`device_*` programs ran. They gave one kind of message, `VUID-VkImageViewCreateInfo-image-04441`,
+which the base's scene test gives too.
+
+**What a program hit costs.** A hit reads the program or fetch shader again and compares every
+byte. A synthetic guest process was read with `ReadProcessMemory`, as `lift-run` reads a title
+(`guest_process.rs`), and each check allocated, read and compared. There were two rounds, with
+5,000 timed hits and 3,000 timed draws each, for regions of 1 MB, 288 MB and 2 GB. These are
+medians over the rounds and regions. **Not clean:** the load was 32 to 33%, with other agents' builds running.
+
+| Program | One hit | A draw's three checks (two such programs, a 256-byte fetch shader) |
+|---|---|---|
+| 256 bytes | 0.7 to 0.9 us | 2.2 to 2.7 us |
+| 1 KB | 1.3 to 1.6 us | 3.6 us |
+| 4 KB | 1.7 us | 4.2 to 4.3 us |
+| 16 KB | 3.0 to 3.1 us | 7.1 to 7.3 us |
+| 64 KB | 7.9 to 8.2 us | 16.9 to 17.6 us |
+| 128 KB, the most | 14.2 to 14.8 us | 29.1 to 30.7 us |
+
+- The size of the region made no clear difference. For 300 draws, programs of up to 4 KB cost
+  0.7 to 1.3 ms, and 64 KB ones about 5 ms. How large a title's programs are wasn't measured.
+- **A real title may cost more.** X6 measured 3 to 24 us for one 16-byte read in a live one, but
+  its memory and load can't be reproduced here. Descriptor and buffer reads aren't included.
+- At 4 KB, the read itself is 1.2 to 1.3 of the 1.7 us. **Not built:** reading into a buffer that
+  is kept would save its allocation and zeroing without weakening the check. Nothing cheaper is
+  proposed until the share of a draw is known. Skipping a check between draws isn't an option:
+  any thread of the title may write at any time.
+
+**Step 3.** It matches the base's pixels in all 300 scenes before main was merged (`4ebbf5a`), and
+its 44 programs passed 209 tests there. Its first validation run matched no programs and
+checked nothing. **The whole suite ran again with validation on after main was merged** (tree
+`bbe888e`, with A6's `2e7ea6a`): all 47 programs ran, 262 tests passed, and the only kind of
+message was `04441`. The layer is named in the output of 24 programs; the others may use no
+device. The pixel comparison wasn't repeated after the merge. Gate on that tree: fmt exit 0 with
+no output, clippy exit 0, 1,306 workspace tests. The key has the viewport's six values by their
+bits. `render/tests/depth_ranges.rs` draws two requests that
+differ only in their depth range (0 to 1 and -1 to 1), in both orders and again once both
+pipelines are kept. Each has its own picture.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
