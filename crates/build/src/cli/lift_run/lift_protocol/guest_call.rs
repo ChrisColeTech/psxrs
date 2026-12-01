@@ -22,6 +22,10 @@ pub(super) fn encode(call: GuestCall) -> String {
         GuestCall::Detach { thread } => format!("DETACH {thread:x}"),
         GuestCall::Exit { value } => format!("EXIT {value:x}"),
         GuestCall::Invoke { entry, argument } => format!("INVOKE {entry:x} {argument:x}"),
+        GuestCall::Function { entry, arguments } => {
+            let [first, second, third, fourth] = arguments;
+            format!("FUNCTION {entry:x} {first:x} {second:x} {third:x} {fourth:x}")
+        }
         GuestCall::ThreadExitHook { entry } => format!("DTORS {entry:x}"),
     }
 }

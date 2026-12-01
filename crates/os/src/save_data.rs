@@ -13,6 +13,7 @@ mod mounting;
 mod param;
 mod params;
 mod sfo;
+mod space;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -46,9 +47,13 @@ pub(crate) struct Slot {
     pub read_only: bool,
 }
 
+/// The bytes that can still be written under an existing host folder.
+pub type SpaceProbe = Arc<dyn Fn(&Path) -> Result<u64, RegistryError> + Send + Sync>;
+
 pub(crate) struct Saves {
     pub folder: SaveFolder,
     pub vfs: Vfs,
+    pub free_bytes: SpaceProbe,
     initialized: AtomicBool,
     slots: Mutex<Vec<Option<Slot>>>,
 }
@@ -125,9 +130,21 @@ pub fn register_save_data(
     vfs: Vfs,
     folder: SaveFolder,
 ) -> Result<(), RegistryError> {
+    let free_bytes: SpaceProbe = Arc::new(crate::services::platform::free_bytes);
+    register_save_data_with(registry, vfs, folder, free_bytes)
+}
+
+/// The same, with the host's free space answered by `free_bytes`.
+pub fn register_save_data_with(
+    registry: &mut Registry,
+    vfs: Vfs,
+    folder: SaveFolder,
+    free_bytes: SpaceProbe,
+) -> Result<(), RegistryError> {
     let saves = Arc::new(Saves {
         folder,
         vfs,
+        free_bytes,
         initialized: AtomicBool::new(false),
         slots: Mutex::new((0..SLOTS).map(|_| None).collect()),
     });

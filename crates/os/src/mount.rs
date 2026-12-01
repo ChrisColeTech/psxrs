@@ -39,6 +39,12 @@ pub trait Mount: Send + Sync + std::fmt::Debug {
     fn store(&self) -> Option<&dyn crate::mount_store::Store> {
         None
     }
+
+    /// The children of the directory at `relative`; `None` when it is not a directory. A
+    /// mount that cannot list says so (a title's directory read then stops by name).
+    fn list(&self, _relative: &str) -> Result<Option<crate::mount_list::Listing>, String> {
+        Err(format!("{self:?} does not list its directories"))
+    }
 }
 
 /// A host folder as a mount.
@@ -87,6 +93,10 @@ impl Mount for HostMount {
         }
         let file = File::open(&path).map_err(|error| error.to_string())?;
         Ok(Some(Box::new(file)))
+    }
+
+    fn list(&self, relative: &str) -> Result<Option<crate::mount_list::Listing>, String> {
+        crate::mount_list::host(&self.root, relative)
     }
 }
 

@@ -1,7 +1,51 @@
 #[cfg(windows)]
 mod audio;
+#[cfg(windows)]
+mod disk;
+#[cfg(windows)]
+mod media;
+#[cfg(windows)]
+mod media_reader;
+#[cfg(windows)]
+mod media_types;
 
 use std::sync::Arc;
+
+/// The bytes that can still be written under the existing host folder `folder`.
+#[cfg(windows)]
+pub(crate) fn free_bytes(folder: &std::path::Path) -> Result<u64, RegistryError> {
+    disk::free_bytes(folder)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn free_bytes(folder: &std::path::Path) -> Result<u64, RegistryError> {
+    let folder = folder.display().to_string();
+    let reason = "only the Windows free-space query exists";
+    Err(RegistryError::new("host disk", folder, reason))
+}
+
+/// This machine's movie decoders (Media Foundation).
+#[cfg(windows)]
+pub(crate) fn media_host() -> Arc<dyn crate::av_player::MediaHost> {
+    media::host()
+}
+
+/// No movie decoder exists for this host yet: opening a movie says so.
+#[cfg(not(windows))]
+pub(crate) fn media_host() -> Arc<dyn crate::av_player::MediaHost> {
+    struct NoHost;
+    impl crate::av_player::MediaHost for NoHost {
+        fn open(
+            &self,
+            _bytes: Vec<u8>,
+        ) -> Result<Box<dyn crate::av_player::MediaDecoder>, crate::av_player::OpenError> {
+            Err(crate::av_player::OpenError::Unsupported(
+                "only the Windows movie decoder exists".to_owned(),
+            ))
+        }
+    }
+    Arc::new(NoHost)
+}
 
 use crate::RegistryError;
 use crate::audio_out::AudioHost;

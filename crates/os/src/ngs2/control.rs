@@ -116,7 +116,10 @@ fn apply(
                 (16, Play::Playing) => Play::Paused,
                 (32, Play::Paused) => Play::Playing,
                 (1 | 2 | 16 | 32, state) => state,
-                _ => return Err(unknown()),
+                (event, _) => {
+                    let what = format!("{NAME}: event {event:#x} on a {kind:?} voice");
+                    return Err(refuse(what));
+                }
             };
         }
         (0x1000, _, RackKind::Sampler) => {

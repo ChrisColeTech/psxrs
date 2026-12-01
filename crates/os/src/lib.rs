@@ -2,6 +2,7 @@
 
 mod args;
 mod audio_out;
+mod av_player;
 mod event_queue_system;
 mod gnm_events;
 mod graphics_host;
@@ -10,6 +11,7 @@ mod host_data;
 mod host_data_table;
 mod mount;
 mod mount_layers;
+mod mount_list;
 mod mount_packages;
 mod mount_store;
 mod mount_store_file;
@@ -39,6 +41,7 @@ mod startup_event_queue_wait;
 mod startup_event_queues;
 mod startup_event_readers;
 mod startup_file_io;
+mod startup_file_list;
 mod startup_file_store;
 mod startup_file_tree;
 mod startup_file_write;
@@ -102,12 +105,17 @@ pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, ReturnValue, Value,
 };
 pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB};
+pub use av_player::{
+    AudioBlock, MediaDecoder, MediaHost, MediaStream, MovieClock, OpenError, StreamKind,
+    VideoFrame, host_decoders, register_av_player, register_av_player_with,
+};
 pub use gnm_events::register_gnm_driver;
 pub use graphics_host::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, Surface};
 pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
 pub use host_data_table::SYMBOLS;
 pub use mount::{FileSource, HostMount, Mount, Node};
 pub use mount_layers::LayeredMount;
+pub use mount_list::Listing;
 pub use mount_packages::PackageMount;
 pub use mount_store::{FileStore, HostStore, OpenMode, Store, StoreError};
 pub use ngs2::register_ngs2;
@@ -118,7 +126,7 @@ pub use pad::{
 };
 pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry};
 pub use registry_error::RegistryError;
-pub use save_data::{SaveFolder, register_save_data};
+pub use save_data::{SaveFolder, SpaceProbe, register_save_data, register_save_data_with};
 pub use startup::{GuestMemory, Process, Thread};
 pub use startup_app_param::register_app_parameters;
 pub use startup_audio_out::register_audio_out;

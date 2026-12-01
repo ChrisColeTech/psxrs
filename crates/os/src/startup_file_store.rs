@@ -30,7 +30,7 @@ pub(crate) fn open(
             None => Err(StoreError::NotFound),
             Some(_) if !directory => Err(StoreError::NotDirectory),
             Some(_) if write || flags & TRUNCATE != 0 => Err(StoreError::IsDirectory),
-            Some(_) => Ok(Entry::Directory),
+            Some(_) => Ok(Entry::Directory(Default::default())),
         };
     }
     let mode = OpenMode {
