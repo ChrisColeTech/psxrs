@@ -1,3 +1,5 @@
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_F4;
+
 use super::*;
 
 const CLOSE: usize = HTCLOSE as usize;

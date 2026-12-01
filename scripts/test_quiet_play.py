@@ -1,0 +1,129 @@
+"""quiet_play.py against a pretend player: a process of its own that answers on the real control
+pipe. It has no window, reads no input and starts nothing."""
+import argparse
+import contextlib
+import io
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import play_control  # noqa: E402
+import quiet_play  # noqa: E402
+
+
+def host(folder, audio, used_after, ignore_quit):
+    """Answers the pipe until `quit`. From status `used_after` on, the window has been used."""
+    import _winapi
+    import os
+    name = r'\\.\pipe\psxrs_ctl_%d' % os.getpid()
+    count, deadline = 0, time.monotonic() + 30
+    while time.monotonic() < deadline:
+        pipe = _winapi.CreateNamedPipe(name, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT,
+                                       _winapi.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, 0)
+        with contextlib.suppress(OSError):
+            _winapi.ConnectNamedPipe(pipe, overlapped=False)
+        line = _winapi.ReadFile(pipe, 4096)[0].decode().strip()
+        print(line, flush=True)
+        reply = 'ok\n'
+        if line == 'status':
+            count += 1
+            used = int(count >= used_after)
+            reply = 'focused 0\ntest_run %s\ntest_run_used %d\ntest_run_audio %s\n' % (
+                folder, used, audio)
+        _winapi.WriteFile(pipe, reply.encode())
+        _winapi.CloseHandle(pipe)
+        if line == 'quit' and not ignore_quit:
+            return
+
+
+class QuietPlay(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.pids = []
+
+    def play(self, audio='silent', used_after=10**9, ignore_quit=False, seconds=1.5, folder=None):
+        wanted = str(self.root / 'run')
+        arguments = argparse.Namespace(exe='', package='', folder=wanted, seconds=seconds,
+                                       every=0.5, at=[('0.2', 'press Cross~0.1')])
+        shown = folder or wanted
+        command = [sys.executable, __file__, 'host', shown, audio, str(used_after),
+                   str(int(ignore_quit))]
+        started = subprocess.Popen
+
+        def start(*values, **options):
+            self.assertEqual(options['creationflags'], quiet_play.FLAGS)
+            process = started(*values, **options)
+            self.pids.append(process.pid)
+            self.process = process
+            return process
+        text = io.StringIO()
+        with mock.patch.object(quiet_play, 'command', lambda _: command), \
+                mock.patch.object(quiet_play, 'foreground', lambda: (1, 1)), \
+                mock.patch.object(subprocess, 'Popen', start), \
+                contextlib.redirect_stdout(text):
+            code = quiet_play.play(arguments)
+        output = next(self.root.glob('run-*.out.txt')).read_text()
+        return code, text.getvalue(), output.split('\n')
+
+    def test_an_unused_run_is_driven_and_closed(self):
+        code, text, commands = self.play()
+        self.assertEqual(code, 0, text)
+        self.assertIsNotNone(self.process.poll())
+        self.assertEqual(commands[0], 'status')
+        self.assertIn('press Cross~0.1', commands)
+        self.assertIn(r'capture captures\001.png', commands)
+        self.assertIn('quit', commands)
+
+    def test_a_used_window_is_left_running_until_it_is_closed_on_purpose(self):
+        code, text, commands = self.play(used_after=3)
+        self.assertEqual(code, 1)
+        self.assertIn('LEFT RUNNING: player %d' % self.process.pid, text)
+        self.assertNotIn('quit', commands)
+        self.assertIsNone(self.process.poll(), 'still running')
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(quiet_play.close(self.process.pid), 0)
+        self.assertEqual(self.process.wait(10), 0)
+
+    def test_a_player_that_ignores_quit_is_ended_by_its_handle(self):
+        with mock.patch.object(quiet_play, 'QUIT_LIMIT', 1.0):
+            code, text, _ = self.play(ignore_quit=True, seconds=0.5)
+        self.assertEqual(code, 0)
+        self.assertIn('ignored quit', text)
+        self.assertIsNotNone(self.process.poll())
+
+    def test_a_run_with_sound_or_in_another_folder_goes_no_further(self):
+        for options in (dict(audio='on'), dict(folder='C:\\other')):
+            with self.subTest(options):
+                for old in self.root.glob('run-*.out.txt'):
+                    old.unlink()
+                code, text, commands = self.play(**options)
+                self.assertEqual(code, 1)
+                self.assertIn('STOPPED: the test run is', text)
+                self.assertNotIn('press Cross~0.1', commands)
+                self.assertIsNotNone(self.process.poll(), 'unused, so it was closed')
+
+    def test_unknown_use_is_never_taken_for_unused(self):
+        self.assertFalse(quiet_play.unused(None))
+        self.assertFalse(quiet_play.unused({}))
+        self.assertFalse(quiet_play.unused({'test_run_used': '0', 'focused': '1'}))
+        self.assertTrue(quiet_play.unused({'test_run_used': '0', 'focused': '0'}))
+
+    def test_close_does_nothing_to_a_process_that_is_not_a_test_run(self):
+        with mock.patch.object(play_control, 'pipe', return_value='focused 0\n') as pipe, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(quiet_play.close(1234), 1)
+        self.assertEqual([call.args[1] for call in pipe.call_args_list], ['status'])
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['host']:
+        host(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5] == '1')
+    else:
+        unittest.main()

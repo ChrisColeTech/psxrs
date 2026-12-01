@@ -21,8 +21,10 @@ anything. Normal play is not changed.
   XInput and HID are not touched: no read, rumble, light bar, trigger, motion or touch pad. Keys
   and mouse presses are dropped before the code that acts on them. The close button, Alt+F4 and
   the pipe's `quit` work. The pipe works as before: buttons (L2 and R2 among them) and touch. It
-  has never had a command for the sticks or for part of a trigger. (In a normal run Alt+F4 does
-  nothing, because the window keeps the key from Windows. Not changed here.)
+  has never had a command for the sticks or for part of a trigger. (In a normal run Alt+F4 did
+  nothing, because the window kept the key from Windows. Fixed apart, as nxrs does it: only
+  Alt+F4 goes on to Windows. Alt alone or F10 would open the window menu and hold the keyboard.
+  Every other key does what it did, keys pressed with Alt included.)
 - **Window.** `WS_EX_NOACTIVATE` and `WS_EX_TOOLWINDOW`: no taskbar button, not in Alt+Tab, no
   minimise, maximise or sizing. It is first shown by `SetWindowPos` at the bottom without
   activation; `ShowWindow`'s first call can follow the process's start-up settings instead. Each
@@ -48,8 +50,68 @@ anything. Normal play is not changed.
   commands and focus), `test_run_audio silent|on` and `test_run_window <handle>`.
 
 nxrs's `NXRS_NO_ACTIVATE` only shows its window with `SW_SHOWNOACTIVATE`. Nothing was ported, so
-there is no `PROVENANCE.tsv` row. The stop panel still says that `lift-run.log` is beside the game;
-in a test run it is in the run's folder (the panel is a later slice).
+there is no `PROVENANCE.tsv` row. The stop text names the run's own `lift-run.log`. That the panel
+is likely hidden once frames have been shown is a later slice.
+
+### What a run agent uses
+
+**Wait for the window test below before playing a title this way.** The host must be built from
+this branch or later, and the four `PSXRS_` folder variables above must not be set. From the
+repository, in PowerShell:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE = '1'
+py scripts/quiet_play.py <full path>\psxrs-build.exe <full path>\<package> --folder <full path>\<new folder> --seconds 120 --every 10 --at 20 "press Cross~0.1"
+```
+
+The script starts the player with `CREATE_NO_WINDOW` at Below Normal, and goes on only if `status`
+shows a silent, unused test run in that folder and the foreground window has not changed. If it
+changes while the player starts, or anything else is wrong, the script stops. It looks at `status`
+and the foreground every quarter of a second, and stops if the window was used or came to the
+front. At the limit it sends `quit`. If that is ignored for 10 seconds it ends its own player
+through the handle it started it with, and the player's job ends the game's process. If the
+window was used, or that cannot be known, it leaves the player running and prints the command
+that closes it: `py scripts/quiet_play.py --close <pid>`, which only asks, and only a test run.
+**It has no way to stop the player if the script itself is ended.** It was run only against a
+pretend player without a window (`py -m unittest test_quiet_play`, in `scripts`), and the
+foreground window was faked there. It was not run with `psxrs-build`, because `play` opens a
+window.
+
+Headless, for titles that need no window. Start it with `CREATE_NO_WINDOW` too, and give it a time
+limit of its own:
+`psxrs-build.exe lift-run <package> --test-run <full path>\<new folder>` with
+`PSXRS_X5_CONTINUE=1`.
+
+### The window test (not run)
+
+**The mode has not been proven on a real window.** Its rules are tested as decisions. Run 37 was
+open through the wave, so no window was opened. Run this once, with no title or game running and
+GPU 1 idle (look at `nvidia-smi`). From the repository, in PowerShell:
+
+```powershell
+(Get-Process -Id $PID).PriorityClass = 'BelowNormal'; $env:PSXRS_TEST_RUN_WINDOW = '1'; cargo test -j 4 -p cli --test test_run_window -- --nocapture; Remove-Item Env:PSXRS_TEST_RUN_WINDOW
+```
+
+By its waits it should take about 10 seconds once built (not timed). It opens two windows at the
+bottom of the window order, without activation: the test run's (1280x720 with changing grey
+frames, GPU 1) and a plain one that covers it. They can be seen where nothing is in front of
+them. It is skipped while a `lift-image.exe` runs, but **it does not look for other games or at
+the GPU**. If the foreground window changes, even because the owner switched, it ends itself at
+once with exit code 99. It only posts messages to its own window. It checks:
+
+- `status`: unused, silent, no focus, not fullscreen and no pads; `focus` is refused, and XInput's
+  library is never loaded;
+- posted keys (Escape, F1, F3, F11, X), a click, a press on the caption, minimise and maximise
+  commands: none reach the host, the window stays, and all nine count as use. The pipe's Cross
+  does reach it;
+- a click's activation is refused, and raising the window leaves it below the one covering it;
+- covered: frames go on and the captures change, both with `PrintWindow` and with the last frame;
+- a minimise is undone, and then frames go on and the last frame changes (not tried with
+  `PrintWindow`), with the window still behind;
+- the shared `psxrs.ini` stays byte for byte the same, and the run has its own.
+
+The old code was not used for a failing run of the window test, because that would open a window
+that takes the focus. The other new tests call functions that the old code does not have.
 
 ## Silent audio (`--silent-audio`)
 
