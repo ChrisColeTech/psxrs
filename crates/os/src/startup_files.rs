@@ -87,6 +87,7 @@ pub fn register_files(registry: &mut Registry, vfs: Vfs) -> Result<(), RegistryE
     crate::startup_file_write::register(registry, table.clone())?;
     crate::startup_file_list::register(registry, table.clone())?;
     crate::startup_file_tree::register(registry, vfs.clone())?;
+    crate::startup_file_reach::register(registry, vfs.clone())?;
     crate::startup_file_io::register(registry, table, vfs)
 }
 
