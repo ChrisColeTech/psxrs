@@ -125,6 +125,7 @@ is the root diffed and built here). `psxrs-build bringup <folder>`, 27 s:
 | after batch 1 | 300 | 181 | 491 |
 | after batch 2 | 302 | 183 | 489 |
 | after batch 3 and the merge of `main` (W-X6 milestone 1, W-X8 pad/saves/Ngs2) | 379 | 206 | 466 |
+| after batch 4 (libSceRtc conversions; rerun 22:07) | 384 | 211 | 461 |
 
 What W-BRINGUP's PS4 work already covers: 156 pairs, almost all libkernel/libScePosix (threads,
 mutexes, conditions, rwlocks, event flags, semaphores, event queues, TLS, time, files, direct and
@@ -219,6 +220,22 @@ bottom of the main stack area; `build/src/constants/guest.rs` names that address
 registers it through `os::register_process_arguments`, and `lift/tests/runner.rs` checks that
 the runner's source still builds the block where the constants say. reference-matched: rps5e
 `kernel_ext.rs:131-140,1252-1253`. Test: `ps5_service_queries.rs`.
+
+### Batch 4 (session 2, while build 9/10 compiled): the libSceRtc conversions, 5 pairs
+
+The one batch of session 2 (the lead's scope: one batch, then the link and the first run).
+`ps5_rtc.rs` (the five calls), `ps5_rtc_rfc3339.rs` (format and parse as pure functions over a
+tick), `ps5_rtc_scan.rs` (the C `%hu` / `%02d` scans); the calendar is W-BRINGUP's
+`startup_rtc_calendar` (read, not edited).
+
+| Function(s) | Behavior | Provenance | Test |
+|---|---|---|---|
+| `sceRtcGetCurrentClock(*dateTime, zoneMinutes)` | now moved by the zone (an `int`); null is `0x7ffef9fe`; a result outside years 1..=9999 is `0x80b50003` and writes nothing | reference-matched: rps5e `ps5hle/src/rtc.rs:459-467,396-401` | `ps5_rtc_queries.rs` |
+| `sceRtcGetTime_t(*dateTime, *time)` / `sceRtcSetTime_t(*dateTime, time)` | the checked date-time as seconds from 1970 (0 before it), and back; nulls `0x80b50002`; a bad field is `sceRtcCheckValid`'s code and writes nothing; a negative time, one whose tick overflows, or one past year 9999 is `0x80b50003` | reference-matched: rps5e `rtc.rs:582-591,731-750` | same |
+| `sceRtcFormatRFC3339(*text, *utcTick, zoneMinutes)` | `YYYY-MM-DDThh:mm:ss.cc` (hundredths) and `Z` or `+hh:mm`/`-hh:mm`, at most 31 characters and the terminator; a null tick is now; a local time before year 1 or after 9999 is `0x80b50003` with the text untouched | reference-matched: rps5e `rtc.rs:771-797,979-1002` | same |
+| `sceRtcParseRFC3339(*utcTick, *text)` | six `%hu` fields with `-`,`-`,`T`,`:`,`:`, an optional fraction (six digits count), the date-time checked, then `Z`/end or a signed `hh:mm`; the local tick is stored before the zone is read, so a bad zone returns `0x80b50003` with the local tick written; up to 4096 bytes of text | reference-matched: rps5e `rtc.rs:823-893,905-976,1005-1021` | same, and `ps5_rtc_scan.rs`'s unit tests |
+
+Registry after batch 4: 384 entries; GTA VI 211 of 672 covered, 461 missing (rerun below).
 
 ### The diff names who asks
 
@@ -325,6 +342,34 @@ executables; `E:` came back at 20:51:16 by itself (the log shows an earlier re-m
 Nothing was written to it at any time. The build was restarted when it returned. A build needs
 the source for its first two minutes only (the executables are read whole); a run needs it
 throughout (`/app0`).
+
+### Build 9 lost its compilers (session 2, 21:59)
+
+Build 9 stopped making progress at 572 of 2,234 units. Between 21:59:35 (the last
+`@progress` line) and 22:00:04 (the watchdog's next line: `compilers 0`, down from 39) every
+`clang.exe` driver the build had started was gone, while four of their `clang-23.exe`
+children were still compiling (three started at 21:28:00, the title's three largest units,
+and one at 21:59:13), each with a parent PID that no longer existed. No `clang.exe` process
+was left on the machine at all; nothing in this session stops a process by name, the source
+drive was present, memory was at 85 GB free, and the system and application logs of those
+minutes hold no event about a compiler. `psxrs-build` itself was alive with five threads:
+the main thread and four workers waiting on the orphans' output pipes.
+
+The scheduler had latched the first failure, so the build could only end in an error once
+the orphans did. They were stopped by PID (each checked by its command line to be a unit of
+this build's stage folder), and the build then ended by itself: `exit 1 secs 2286`, with
+`compile ...\generated\chunk_01507.c failed:` and an empty diagnostic, which is what a driver
+ended from outside leaves. Not a psxrs fault and not diagnosed as one. The 34 minutes the
+three largest units had run are lost (an object enters the cache only when its driver
+exits 0).
+
+**Build 10**, the same tool copy and command, was started at 22:02:44 under the same
+watchdog (`%TEMP%\b5-build10.status`, `.err`, `.out`); the cache gives it build 9's
+objects.
+
+Side finding for the issue list (seen in a run): something on this machine ended every
+`clang.exe` at once at about 21:59:40 on 2026-11-30. If another session stops compilers by
+image name, every lift build running at that moment fails.
 
 ## Proposed follow-up waves
 
