@@ -4,6 +4,7 @@
 mod data_system;
 mod display_buffers;
 mod named_memory;
+mod pad_modes;
 mod posix_semaphores;
 mod posix_threads;
 mod save_forms;
@@ -39,6 +40,7 @@ pub fn register_ps5(
     crate::ps5_kernel_process::register_thread_atexit(registry, modules)?;
     named_memory::register_flexible(registry)?;
     posix_threads::register(registry)?;
+    pad_modes::register(registry)?;
     save_forms::register(registry)?;
     crate::ps5_posix_files::register(registry)
 }
