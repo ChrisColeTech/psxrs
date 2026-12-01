@@ -6,8 +6,8 @@ crate (docs/00, the one boundary). The shape mirrors nxrs-build's contract v2
 (`RecompLauncherEngine\docs\LAUNCHER_CONTRACT.md`, "v2"): subcommands, merged stdout/stderr, `@progress` and
 `@result` machine lines, exit codes 0 ok / 1 failed / 2 bad arguments.
 
-**No version gate.** `psxrs-build contract` lists the verbs below for a person or a script; it carries no number and
-the launcher never asks it. The launcher and psxrs-build are built together; a version check was refusing nxrs
+**No version gate.** `psxrs-build contract` lists the verbs below and carries no number. The launcher reads it only to
+see whether the `relink` verb is there (W-HOST, 2026-12-01); it gates nothing else. The launcher and psxrs-build are built together; a version check was refusing nxrs
 builds that would have worked (the launcher's issue L3), so neither engine has one.
 
 ## 1. Finding psxrs-build
@@ -32,6 +32,8 @@ Program: psxrs-build; working directory: its folder; stdout and stderr merged; n
 |---|---|---|
 | Card (Add game) | `info <source> --icon <png>` (20 s limit) | `title id: <id>`, `title: <title>` (also `console:`, `version:`, `content id:`); the source's `icon0.png` written to `<png>`, then `icon: <png>`. Exit 1 with `psxrs-build: <reason>` when the source cannot be read or carries no icon |
 | Build | `build <source> --outdir <buildDir> -o <outputName> --jobs <n> --machine` | `@progress\t<stage>\t<done>\t<total>` on stderr, stages `load`, `translate`, `generate`, `compile` (units done of all, cache hits counted), `link`; the summary lines (`backend: lift`, `output:`, `functions:`, ... `output sha256:`); one final `@result\tok\t<buildDir>\<outputName>.exe` or `@result\terror\t<reason>` (with `--machine` only). The exit code decides |
+| Relink host | `relink --outdir <buildDir> -o <outputName> --machine` | section 8: `@progress\tlink\t<done>\t<total>`, then what was linked, and the same closing `@result` line as a build. The exit code decides |
+| Whether it has Relink host | `contract` (10 s limit) | a line starting `relink ` (a psxrs-build from before the verb has none) |
 | Status (Settings) | `doctor` (10 s limit) | one `ok   <check>` / `FAIL <check>` line per check: the lift compiler (llvm-mingw clang and its version), free memory for compilers; exit 1 when one fails |
 
 `build` also takes `--backend lift|native` (lift by default; `-o` only with lift) and `--priority below|normal`
@@ -93,3 +95,46 @@ psxrs build folder.
 Every failure is one sentence naming the file, the offset or the field (docs/00 §2), printed as
 `psxrs-build: <reason>` on stderr, and as `@result\terror\t<reason>` with `--machine`. The launcher shows the
 reason; its build log keeps every line.
+
+## 8. Relink host (`relink`, W-HOST, 2026-12-01)
+
+`psxrs-build relink --outdir <dir> [-o <name>] [--priority below|normal] [--machine]` makes this psxrs-build the host
+of a finished lift build. With `-o`, the build is `<dir>\<name>.exe` and `<dir>\<name>_data`. Without it, `<dir>` is
+the package itself (a developer build), and no player is written. It does not need the source, translates nothing and
+compiles no chunk. One image and split images (`lift-part-NN.dll`) both work, for either console.
+
+What holds host code, and what happens to it:
+
+| Part | Relink |
+|---|---|
+| `<name>.exe`, `psxrs-lift-run.exe` | replaced by this psxrs-build (each is a copy of it) |
+| the runner (`runner.c`) inside `lift-image.exe` | generated again. If the image already holds it, it is kept, and the output says so. Otherwise the runner is compiled and linked with the kept objects (beside parts: with the dispatch table; the DLLs stay as they are) |
+| `manifest.json` | the new hashes, and `link` (below) |
+
+**Records.** A build records in the manifest's `link`: `protocol`, `code`, the entry point, the import addends, and
+`image`, a key of what the image was linked from besides its objects. A build from before this has no `link`: its
+entry point and addends are read from its `runner.c` and checked against the manifest's imports. Because nothing says
+which runner its image holds, it is always linked once; after that it has a record.
+
+**It needs a full build** (exit 1, `Cannot relink <name>: <why>. Build the game in full once ...`, nothing changed)
+when:
+- the generated code's header changed (or the package's copy was changed);
+- an object is missing for this compiler, its flags and the kept source (each object's name is its cache key, and
+  every key is worked out again);
+- the fixed part of the dispatch table changed, or the code contract (`code`) did;
+- with parts, a part's file is missing, or what the parts call in `lift-image.exe` changed;
+- `runner.c` is missing, or gives no entry point and addends in a build that records none.
+
+A native build is refused by name: it holds no host program and keeps no objects. A change to the translator that
+changes only the code it generates does not stop a relink: the game keeps the code it was built with.
+
+**All or nothing.** Everything is made in a folder beside the build, then moved into place with the manifest last; a
+failure puts every file back. The files are held while they are replaced, so a running game is named (`... is in use`)
+and nothing changes; psxrs-build never ends a game. psxrs.ini, saves and logs are not touched. If the process itself
+is killed while the files are being moved, the build can be left incomplete: the old files are beside the new ones as
+`<file>.psxrs-old-<pid>`, and a run refuses an image that the manifest does not name.
+
+**Protocol.** `constants::relink::PROTOCOL` is the version of what the host and `lift-image.exe` say to each other. A
+run whose package records another version is refused before the game starts; a package that records none counts as
+version 1. A test fails when a message in the runner changes without a new version. A host from before this check
+does not read the field, so it cannot refuse.
