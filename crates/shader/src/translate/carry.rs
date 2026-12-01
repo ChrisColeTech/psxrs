@@ -1,0 +1,133 @@
+//! The two ends of one translation of a loop body: the header, where the loop variables
+//! replace the registers they stand for, and the end, where each variable gets the value its
+//! register holds by then and the registers nobody expected to change are found.
+
+use super::Translator;
+use super::registers::{Registers, Slot};
+use crate::model::{Carry, Error, Loop, Operand, ValueId, ValueKind, ValueType};
+
+/// What `open` set up.
+pub(super) struct Opened {
+    values: usize,
+    effects: usize,
+    /// The register file as the body's first instruction sees it.
+    registers: Registers,
+    /// Each variable's register (`None` for the lane's predicate), the variable and its
+    /// first value.
+    variables: Vec<(Option<Operand>, ValueId, ValueId)>,
+    /// The registers emptied for the body, with what they held.
+    emptied: Vec<(Operand, Slot)>,
+}
+
+fn index(count: usize) -> Result<u32, Error> {
+    u32::try_from(count).map_err(|_| Error::InvalidIr("a loop exceeds u32 indices".into()))
+}
+
+impl Translator<'_> {
+    /// Starts a loop body: `active` and every register in `carried` become loop variables,
+    /// and the registers in `fresh` hold nothing.
+    pub(super) fn open(&mut self, carried: &[Operand], fresh: &[Operand]) -> Result<Opened, Error> {
+        let (values, effects) = (self.program.values.len(), self.program.block.len());
+        let active = self
+            .program
+            .add_value(ValueType::Bool, ValueKind::Carried)?;
+        let mut variables = vec![(None, active, self.active)];
+        self.active = active;
+        let mut emptied = Vec::new();
+        for key in fresh {
+            if let Some(slot) = self.registers.slot(*key) {
+                emptied.push((*key, std::mem::replace(slot, Slot::Undefined)));
+            }
+        }
+        for key in carried {
+            let Some(Slot::Value(initial)) = self.registers.slot(*key).cloned() else {
+                continue;
+            };
+            let ty = self.program.value(initial)?.ty;
+            let variable = self.program.add_value(ty, ValueKind::Carried)?;
+            if let Some(slot) = self.registers.slot(*key) {
+                *slot = Slot::Value(variable);
+            }
+            variables.push((Some(*key), variable, initial));
+        }
+        Ok(Opened {
+            values,
+            effects,
+            registers: self.registers.clone(),
+            variables,
+            emptied,
+        })
+    }
+
+    /// Whether a register still holds what it held, now as an IR value: a read turned the
+    /// value the hardware loaded at entry into one.
+    fn realized(&self, old: Option<&Slot>, new: Option<&Slot>) -> bool {
+        let (Some(Slot::Entry(kind)), Some(Slot::Value(id))) = (old, new) else {
+            return false;
+        };
+        self.program
+            .value(*id)
+            .is_ok_and(|value| value.kind == *kind)
+    }
+
+    /// Ends a loop body. Returns the registers that changed without being in `carried` or
+    /// `fresh`, and the variables whose register now holds another type (marked `true`).
+    /// When there is none the loop is recorded, running again while `again` holds.
+    pub(super) fn close(
+        &mut self,
+        mut opened: Opened,
+        again: ValueId,
+        carried: &[Operand],
+        fresh: &[Operand],
+    ) -> Result<Vec<(Operand, bool)>, Error> {
+        let mut changed = Vec::new();
+        for key in Registers::names() {
+            if carried.contains(&key) || fresh.contains(&key) {
+                continue;
+            }
+            let old = opened.registers.slot(key).cloned();
+            let new = self.registers.slot(key).cloned();
+            if old != new && !self.realized(old.as_ref(), new.as_ref()) {
+                changed.push((key, false));
+            }
+        }
+        let mut carries = Vec::with_capacity(opened.variables.len());
+        for (key, variable, initial) in opened.variables {
+            let next = match key {
+                None => Some(again),
+                Some(key) => match self.registers.slot(key) {
+                    Some(Slot::Value(next)) => Some(*next),
+                    _ => None,
+                },
+            };
+            let ty = self.program.value(variable)?.ty;
+            match (key, next) {
+                (_, Some(next)) if self.program.value(next)?.ty == ty => carries.push(Carry {
+                    variable,
+                    initial,
+                    next,
+                }),
+                (Some(key), _) => changed.push((key, true)),
+                (None, _) => return Err(Error::InvalidIr("a loop condition is not a bit".into())),
+            }
+        }
+        if !changed.is_empty() {
+            return Ok(changed);
+        }
+        // A register the body was to start without and never wrote keeps what it held.
+        for (key, held) in opened.emptied {
+            if let Some(slot) = self.registers.slot(key)
+                && *slot == Slot::Undefined
+            {
+                *slot = held;
+            }
+        }
+        self.program.loops.push(Loop {
+            values: index(opened.values)?..index(self.program.values.len())?,
+            effects: index(opened.effects)?..index(self.program.block.len())?,
+            again,
+            carried: carries,
+        });
+        Ok(changed)
+    }
+}

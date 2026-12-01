@@ -2,7 +2,8 @@
 //! Opt-in: `PSXRS_SHADER_CENSUS` names the dumps folder and `PSXRS_SHADER_INSPECT` a substring
 //! of the compile error to look for (`ok` lists programs that compile, an empty value lists
 //! any). `PSXRS_SHADER_INSPECT_COUNT` bounds the listings (default 2), and
-//! `PSXRS_SHADER_INSPECT_STAGE` (`pixel`, `vertex`, `compute`) narrows them. The listings go to
+//! `PSXRS_SHADER_INSPECT_STAGE` (`pixel`, `vertex`, `compute`) narrows them, as does
+//! `PSXRS_SHADER_INSPECT_MNEMONIC` (programs with that instruction). The listings go to
 //! `target/shader-inspect.txt`; they are game-derived and never committed.
 
 #![allow(clippy::expect_used, clippy::panic)]
@@ -60,6 +61,17 @@ fn listing(out: &mut String, code: &[u8]) {
     }
 }
 
+/// Whether the program has an instruction with this mnemonic (any program when none is asked).
+fn uses(code: &[u8], mnemonic: Option<&str>) -> bool {
+    let Some(mnemonic) = mnemonic else {
+        return true;
+    };
+    disassemble(Generation::Gfx7, code).is_ok_and(|all| {
+        all.iter()
+            .any(|instruction| instruction.mnemonic() == mnemonic)
+    })
+}
+
 #[test]
 fn lists_programs_matching_a_compile_error_when_enabled() {
     let Some(wanted) = std::env::var_os("PSXRS_SHADER_INSPECT") else {
@@ -71,6 +83,7 @@ fn lists_programs_matching_a_compile_error_when_enabled() {
         .and_then(|count| count.parse().ok())
         .unwrap_or(2);
     let stage_wanted = std::env::var("PSXRS_SHADER_INSPECT_STAGE").ok();
+    let mnemonic_wanted = std::env::var("PSXRS_SHADER_INSPECT_MNEMONIC").ok();
     let mut out = String::new();
     let mut shown = 0;
     support::dumps::distinct_programs(&mut |name, program, code| {
@@ -88,7 +101,7 @@ fn lists_programs_matching_a_compile_error_when_enabled() {
             Ok(_) => "ok".to_owned(),
             Err(error) => error.to_string(),
         };
-        if !verdict.contains(&wanted) {
+        if !verdict.contains(&wanted) || !uses(code, mnemonic_wanted.as_deref()) {
             return;
         }
         shown += 1;

@@ -72,6 +72,12 @@ pub const EXPORT_PARAMETER_LAST: u8 = 63;
 /// T# word 3, bits 28..=31: the resource type. 9 is a 2D image.
 pub const IMAGE_TYPE_SHIFT: u32 = 28;
 pub const IMAGE_TYPE_2D: u32 = 9;
+pub const IMAGE_TYPE_3D: u32 = 10;
+pub const IMAGE_TYPE_CUBE: u32 = 11;
+pub const IMAGE_TYPE_2D_ARRAY: u32 = 13;
+/// A sample's packed texel offset: one signed 6-bit count per coordinate, a byte apart.
+pub const TEXEL_OFFSET_BITS: u32 = 6;
+pub const TEXEL_OFFSET_STRIDE: u32 = 8;
 pub const IMAGE_DESCRIPTOR_DWORDS: usize = 8;
 pub const IMAGE_DESCRIPTOR_SHORT_DWORDS: usize = 4;
 pub const SAMPLER_DESCRIPTOR_DWORDS: usize = 4;

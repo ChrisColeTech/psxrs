@@ -198,11 +198,15 @@ fn pixel_shader_failures_are_named() {
         })
     ));
 
-    // A T# whose type field is not 2D.
+    // A T# whose type has no rule (8 is 1D) is refused with its type.
+    let mut line = support::copy_pixel();
+    line.registers.user_sgprs[3] = 0x8000_0000;
+    let error = compile(&line).expect_err("1D images are not translated");
+    assert!(error.to_string().contains("has type 8"), "{error}");
+    // A cube (11) is addressed by face: a third coordinate in v4, which nothing wrote.
     let mut cube = support::copy_pixel();
     cube.registers.user_sgprs[3] = 0xb000_0000;
-    let error = compile(&cube).expect_err("cube images are not emitted yet");
-    assert!(error.to_string().contains("T# type 11"), "{error}");
+    assert_eq!(refused(&cube), (20, "register"));
 
     // An S# register overwritten before the sample is no longer user data.
     let mut words = vec![0xbe88_0380]; // s_mov_b32 s8, 0

@@ -3,17 +3,20 @@ use crate::constants::{
     PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT, USER_DATA_SGPRS, VERTEX_INSTANCE_REGISTER,
     VGPR_COUNT,
 };
-use crate::model::{Input, Interpolation, ShaderRegisters, ShaderStage, ValueId, ValueKind};
+use crate::model::{
+    Input, Interpolation, Operand, ShaderRegisters, ShaderStage, ValueId, ValueKind,
+};
 
 /// What a register holds: nothing yet, a value the hardware loads at entry (made into an IR value
 /// on first read), or a value an instruction wrote.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) enum Slot {
     Undefined,
     Entry(ValueKind),
     Value(ValueId),
 }
 
+#[derive(Clone)]
 pub(super) struct Registers {
     pub sgpr: Vec<Slot>,
     pub vgpr: Vec<Slot>,
@@ -41,6 +44,36 @@ fn barycentric_mode(bit: u32) -> Option<Interpolation> {
 }
 
 impl Registers {
+    /// Every register the translator tracks, by the operand that names it.
+    pub fn names() -> impl Iterator<Item = Operand> {
+        let scalars = (0..SGPR_COUNT).filter_map(|index| u8::try_from(index).ok());
+        let vectors = (0..VGPR_COUNT).filter_map(|index| u8::try_from(index).ok());
+        let masks = [
+            Operand::M0,
+            Operand::VccHi,
+            Operand::VccLo,
+            Operand::ExecLo,
+            Operand::Scc,
+        ];
+        scalars
+            .map(Operand::Sgpr)
+            .chain(vectors.map(Operand::Vgpr))
+            .chain(masks)
+    }
+
+    pub fn slot(&mut self, operand: Operand) -> Option<&mut Slot> {
+        match operand {
+            Operand::Sgpr(index) => self.sgpr.get_mut(usize::from(index)),
+            Operand::Vgpr(index) => self.vgpr.get_mut(usize::from(index)),
+            Operand::M0 => Some(&mut self.m0),
+            Operand::VccHi => Some(&mut self.vcc_hi),
+            Operand::VccLo => Some(&mut self.vcc),
+            Operand::ExecLo => Some(&mut self.exec),
+            Operand::Scc => Some(&mut self.scc),
+            _ => None,
+        }
+    }
+
     /// The register file as the hardware hands it to the first instruction of `stage`.
     pub fn entry(stage: ShaderStage, registers: &ShaderRegisters) -> Self {
         // The draw call says how many SGPRs carry user data; the scalars the hardware loads

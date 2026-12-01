@@ -1,4 +1,4 @@
-use super::{buffers, descriptors, images, scalar_tables, vector_tables};
+use super::{buffers, descriptors, image_forms, scalar_tables, vector_tables};
 use crate::constants::SOPP_BRANCHES;
 use crate::constants::opcodes::{sopp, vintrp};
 use crate::formats::typed_load_components;
@@ -28,7 +28,7 @@ pub(crate) fn has_translation(instruction: &Instruction) -> bool {
         Class::Smrd => descriptors::has_translation(opcode),
         Class::Mtbuf => typed_load_components(instruction.class, opcode).is_some(),
         Class::Mubuf => buffers::has_translation(opcode),
-        Class::Mimg => images::has_translation(opcode),
+        Class::Mimg => image_forms::has_translation(opcode),
         Class::Exp => true,
         _ => false,
     }

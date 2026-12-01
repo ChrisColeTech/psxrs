@@ -39,16 +39,19 @@ fn block_must_end_exactly_once_at_its_end() {
     let unterminated = Program {
         values: constant.clone(),
         block: vec![export(0)],
+        loops: Vec::new(),
     };
     assert!(invalid(&unterminated).contains("one final end"));
     let early = Program {
         values: constant.clone(),
         block: vec![Operation::End, export(0), Operation::End],
+        loops: Vec::new(),
     };
     assert!(invalid(&early).contains("one final end"));
     let good = Program {
         values: constant,
         block: vec![export(0), Operation::End],
+        loops: Vec::new(),
     };
     verify(&good).expect("a well-formed block");
 }
@@ -65,12 +68,14 @@ fn values_are_defined_before_use_with_matching_types() {
     let forward = Program {
         values: vec![add(1, 1), word(ValueKind::Constant(1))],
         block: vec![Operation::End],
+        loops: Vec::new(),
     };
     assert!(invalid(&forward).contains("topological"));
 
     let outside = Program {
         values: vec![word(ValueKind::Constant(1))],
         block: vec![export(7), Operation::End],
+        loops: Vec::new(),
     };
     assert!(invalid(&outside).contains("outside the arena"));
 
@@ -84,11 +89,13 @@ fn values_are_defined_before_use_with_matching_types() {
     let mistyped = Program {
         values: vec![buffer.clone(), add(0, 0)],
         block: vec![Operation::End],
+        loops: Vec::new(),
     };
     assert!(invalid(&mistyped).contains("expected U32"));
     let exported = Program {
         values: vec![buffer],
         block: vec![export(0), Operation::End],
+        loops: Vec::new(),
     };
     assert!(invalid(&exported).contains("expected U32"));
 
@@ -99,6 +106,7 @@ fn values_are_defined_before_use_with_matching_types() {
             kind: ValueKind::Constant(0),
         }],
         block: vec![Operation::End],
+        loops: Vec::new(),
     };
     assert!(invalid(&wrong).contains("its kind produces U32"));
 
@@ -109,6 +117,7 @@ fn values_are_defined_before_use_with_matching_types() {
                 kind: ValueKind::Image {
                     descriptor: WordPath::user_data(0),
                     short_descriptor: false,
+                    shape: shader::ImageShape::Plane,
                 },
             },
             word(ValueKind::Extract {
@@ -117,6 +126,7 @@ fn values_are_defined_before_use_with_matching_types() {
             }),
         ],
         block: vec![Operation::End],
+        loops: Vec::new(),
     };
     assert!(invalid(&component).contains("expected Vector4"));
 }

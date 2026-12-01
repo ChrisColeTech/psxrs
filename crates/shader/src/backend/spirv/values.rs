@@ -1,57 +1,9 @@
 use rspirv::spirv::Word;
 
 use super::{Emitter, backend_error};
-use crate::model::{Error, ShaderStage, ValueId, ValueKind, ValueType, WordPath};
+use crate::model::{Error, ValueKind, ValueType, WordPath};
 
 impl Emitter<'_> {
-    fn sample(
-        &mut self,
-        image: ValueId,
-        sampler: ValueId,
-        coordinates: [ValueId; 2],
-    ) -> Result<Word, Error> {
-        if self.binary.stage != ShaderStage::Pixel {
-            return Err(Error::Spirv(
-                "an implicit-LOD sample outside a pixel shader is not emitted".into(),
-            ));
-        }
-        let (image_variable, sampler_variable) = (self.id(image)?, self.id(sampler)?);
-        let float = self.types.float;
-        let image_type = self.builder.type_image(
-            float,
-            rspirv::spirv::Dim::Dim2D,
-            0,
-            0,
-            0,
-            1,
-            rspirv::spirv::ImageFormat::Unknown,
-            None,
-        );
-        let sampler_type = self.builder.type_sampler();
-        let sampled_type = self.builder.type_sampled_image(image_type);
-        let image = self
-            .builder
-            .load(image_type, None, image_variable, None, [])
-            .map_err(backend_error)?;
-        let sampler = self
-            .builder
-            .load(sampler_type, None, sampler_variable, None, [])
-            .map_err(backend_error)?;
-        let combined = self
-            .builder
-            .sampled_image(sampled_type, None, image, sampler)
-            .map_err(backend_error)?;
-        let u = self.float(coordinates[0])?;
-        let v = self.float(coordinates[1])?;
-        let uv = self
-            .builder
-            .composite_construct(self.types.vec2, None, [u, v])
-            .map_err(backend_error)?;
-        self.builder
-            .image_sample_implicit_lod(self.types.vec4, None, combined, uv, None, [])
-            .map_err(backend_error)
-    }
-
     /// One channel of a vector that is either a loaded attribute or a sample result.
     fn channel(&mut self, index: usize, vector: Word, component: u8) -> Result<(), Error> {
         let float = self
@@ -102,11 +54,12 @@ impl Emitter<'_> {
         }))
     }
 
-    /// Emits every live value in arena order, which is a valid definition order.
-    pub(super) fn values(&mut self) -> Result<(), Error> {
+    /// Emits the live values of a stretch of the arena in its order, which is a valid
+    /// definition order.
+    pub(super) fn values(&mut self, range: std::ops::Range<usize>) -> Result<(), Error> {
         let program = self.program;
-        for (index, value) in program.values.iter().enumerate() {
-            if !self.is_live(index) {
+        for (index, value) in program.values.iter().enumerate().take(range.end) {
+            if index < range.start || !self.is_live(index) {
                 continue;
             }
             if let Some(id) = self.bit(value)? {
@@ -127,11 +80,17 @@ impl Emitter<'_> {
                     channel,
                     ..
                 } => self.interpolated(index, *attribute, *channel)?,
-                ValueKind::Sample {
+                sample @ ValueKind::Sample { .. } => self.ids[index] = Some(self.sample(sample)?),
+                ValueKind::Texel {
                     image,
-                    sampler,
                     coordinates,
-                } => self.ids[index] = Some(self.sample(*image, *sampler, *coordinates)?),
+                    lod,
+                } => self.ids[index] = Some(self.texel(*image, coordinates, *lod)?),
+                ValueKind::ImageInfo {
+                    image,
+                    lod,
+                    component,
+                } => self.ids[index] = Some(self.image_info(*image, *lod, *component)?),
                 ValueKind::Extract { vector, component } => {
                     let vector = self.id(*vector)?;
                     self.channel(index, vector, *component)?;
@@ -151,6 +110,8 @@ impl Emitter<'_> {
                 }
                 // Resources were declared as variables before the function.
                 ValueKind::Buffer { .. } | ValueKind::Image { .. } | ValueKind::Sampler { .. } => {}
+                // A loop variable was loaded at the top of its loop's body.
+                ValueKind::Carried => {}
                 other => {
                     return Err(Error::Spirv(format!(
                         "value {index} ({other:?}) is live but has no emission"

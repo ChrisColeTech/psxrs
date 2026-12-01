@@ -243,10 +243,12 @@ mimg	8	image_store
 mimg	9	image_store_mip
 mimg	14	image_get_resinfo
 mimg	32	image_sample
+mimg	33	image_sample_cl
 mimg	34	image_sample_d
 mimg	36	image_sample_l
 mimg	37	image_sample_b
 mimg	39	image_sample_lz
+mimg	40	image_sample_c
 mimg	47	image_sample_c_lz
 mimg	52	image_sample_l_o
 mimg	55	image_sample_lz_o
