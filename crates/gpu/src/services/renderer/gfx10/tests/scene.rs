@@ -54,6 +54,11 @@ fn memory() -> Memory {
 
 /// The request of a draw of three vertices after these words. Nothing was drawn before it.
 pub fn build(packets: &[Vec<u32>]) -> Result<Option<Made>, String> {
+    build_on(packets, true)
+}
+
+/// As `build`, on a device that can (`preserves`) or can't keep special floats.
+pub fn build_on(packets: &[Vec<u32>], preserves: bool) -> Result<Option<Made>, String> {
     let (memory, mut state) = (memory(), State::new().expect("a state"));
     let all = packets.concat();
     let mut offset = 0;
@@ -68,7 +73,7 @@ pub fn build(packets: &[Vec<u32>]) -> Result<Option<Made>, String> {
         count: 3,
     };
     let rendered = Rendered::default();
-    request(draw, &rendered, &memory).map_err(|error| error.to_string())
+    request(draw, &rendered, preserves, &memory).map_err(|error| error.to_string())
 }
 
 /// Checks that the draw is refused, with all of these in the reason.

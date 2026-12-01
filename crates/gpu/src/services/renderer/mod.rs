@@ -34,6 +34,8 @@ pub(crate) struct DeviceRenderer {
     device: RenderDevice,
     /// The targets that PS5 draws have drawn into. A PS4 draw neither reads nor adds to them.
     rendered: Rendered,
+    /// Whether the device has the property. Every module is told, the PS4's and the PS5's.
+    preserves_special_floats: bool,
 }
 
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
@@ -45,6 +47,7 @@ impl DeviceRenderer {
         Ok(Self {
             device: RenderDevice::create(context)?,
             rendered: Rendered::default(),
+            preserves_special_floats: context.supported.preserves_special_floats,
         })
     }
 
@@ -122,7 +125,10 @@ impl DeviceRenderer {
         }
         let (source, function, target) = blend.color;
         let (alpha_source, alpha_function, alpha_target) = blend.alpha;
-        let programs = timed(Phase::Programs, || stages::load(registers, memory));
+        let preserves = self.preserves_special_floats;
+        let programs = timed(Phase::Programs, || {
+            stages::load(registers, preserves, memory)
+        });
         let [vertex, pixel] = programs?;
         let is_target = |address: u64| self.device.has_target(address);
         timed(Phase::Reads, || {

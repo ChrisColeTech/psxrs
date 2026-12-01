@@ -38,7 +38,9 @@ impl DeviceRenderer {
     pub fn draw_gfx10(&mut self, draw: Draw<'_>, memory: &dyn GuestAccess) -> Result<(), Error> {
         let rendered = &self.rendered;
         let check = |address, bytes| rendered.check_memory(address, bytes);
-        let made = build::request(draw, rendered, &Checked::new(memory, &check))?;
+        let memory = Checked::new(memory, &check);
+        let preserves = self.preserves_special_floats;
+        let made = build::request(draw, rendered, preserves, &memory)?;
         if std::env::var_os(DRAW_LOG_ENV).is_some() {
             let line = made.as_ref().map(|made| draw_log::line(&made.request));
             let line = line.unwrap_or_else(|| "nothing: its scissor is empty".to_owned());

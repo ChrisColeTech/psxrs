@@ -6,10 +6,28 @@
 use ash::vk;
 
 use super::scene::words::*;
-use super::scene::{KILLING_AT, SIZE, SOLID_AT, TARGET, and, build, colored, rectangle, refused};
+use super::scene::{
+    KILLING_AT, SIZE, SOLID_AT, TARGET, and, build, build_on, colored, rectangle, refused,
+};
 
 const DEPTH: u64 = 0x1_8201_0000;
 const STENCIL: u64 = 0x1_8301_0000;
+
+/// Both modules ask to keep NaN, infinity and -0.0 (execution mode 4461 for 32 bits) exactly
+/// when the device can.
+#[test]
+fn both_modules_keep_special_floats_only_on_a_device_that_can() {
+    for preserves in [true, false] {
+        let made = build_on(&colored(), preserves).expect("a request");
+        let request = made.expect("pixels").request;
+        let pixel = request.pixel.expect("a pixel program");
+        for spirv in [request.vertex.spirv, pixel.spirv] {
+            let mut modes = spirv.windows(4);
+            let asks = modes.any(|it| it[0] == 4 << 16 | 16 && it[2..] == [4461, 32]);
+            assert_eq!(asks, preserves);
+        }
+    }
+}
 
 #[test]
 fn a_colour_draw_has_its_full_address_its_channel_order_and_its_rectangles() {

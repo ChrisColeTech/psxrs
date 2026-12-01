@@ -49,10 +49,12 @@ fn layers(reader: Reader<'_>, writes_color: bool) -> Result<u32, Error> {
     }
 }
 
-/// The draw's request; `None` when its scissor leaves nothing to draw.
+/// The draw's request; `None` when its scissor leaves nothing to draw. `preserves` says
+/// whether the device can keep special floats.
 pub(super) fn request(
     draw: Draw<'_>,
     rendered: &Rendered,
+    preserves: bool,
     memory: &dyn GuestAccess,
 ) -> Result<Option<Made>, Error> {
     let reader = Reader(draw.state);
@@ -86,8 +88,8 @@ pub(super) fn request(
     let offset = draw.state.user_config(INDEX_OFFSET).cast_signed();
     let source = (index_buffer.as_ref(), draw.count);
     let indices = Indices::new(source, offset, draw.state.instances)?;
-    let (vertex, geometry) = stage::vertex(reader, shape, &indices, guest)?;
-    let pixel = stage::pixel(reader, writes_color, guest)?;
+    let (vertex, geometry) = stage::vertex(reader, shape, &indices, preserves, guest)?;
+    let pixel = stage::pixel(reader, writes_color, preserves, guest)?;
     let (source, function, target) = blend.color;
     let (alpha_source, alpha_function, alpha_target) = blend.alpha;
     let mut constants = [0.0; 4];

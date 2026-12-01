@@ -16,7 +16,10 @@ use crate::formats::{rectangles, spirv};
 use crate::model::Error;
 use crate::services::renderer::request::StageRequest;
 
-fn compile(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
+/// Compiles for the device. `preserves` says whether it can keep special floats. If it isn't
+/// said, every gfx10 module asks for that, and is invalid on a device that can't.
+fn compile(binary: &mut ShaderBinary, preserves: bool) -> Result<CompiledShader, Error> {
+    binary.registers.preserves_special_floats = Some(preserves);
     shader::compile(binary)
         .map_err(|error| Error::Shader(format!("a {:?} program: {error}", binary.stage)))
 }
@@ -42,11 +45,12 @@ pub(super) fn vertex(
     reader: Reader<'_>,
     (layers, rectangle_list): (u32, bool),
     indices: &Indices,
+    preserves: bool,
     guest: Guest<'_>,
 ) -> Result<(StageRequest, Option<Vec<u32>>), Error> {
     let mut binary = programs::vertex(reader, layers, guest.memory)?;
     let loads = fetch::plan(&mut binary, guest.memory)?;
-    let program = compile(&binary)?;
+    let program = compile(&mut binary, preserves)?;
     let geometry = rectangle_list.then(|| rectangles::module(&attributes(&program)));
     let sources = guest.with(&binary.registers.user_sgprs);
     let stage = StageRequest {
@@ -61,6 +65,7 @@ pub(super) fn vertex(
 pub(super) fn pixel(
     reader: Reader<'_>,
     writes_color: bool,
+    preserves: bool,
     guest: Guest<'_>,
 ) -> Result<Option<StageRequest>, Error> {
     let memory = guest.memory;
@@ -78,8 +83,8 @@ pub(super) fn pixel(
             )),
         };
     }
-    let binary = programs::pixel(reader, memory)?;
-    let program = compile(&binary)?;
+    let mut binary = programs::pixel(reader, memory)?;
+    let program = compile(&mut binary, preserves)?;
     let discards = |operation: &Operation| matches!(operation, Operation::Discard { .. });
     if program.ir.block.iter().any(discards) {
         // The register's bit for this is off, or `programs::pixel` would have refused it.
