@@ -8,8 +8,11 @@ mod bindings;
 mod draw_log;
 mod formats;
 pub(crate) mod gfx10;
+mod module_key;
+mod modules;
 pub(crate) mod request;
 mod samplers;
+mod sources;
 mod stages;
 mod stencil;
 mod targets;
@@ -27,11 +30,14 @@ use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
 use gfx10::htile::Cleared;
+use modules::Modules;
 use request::{DrawRequest, StageRequest};
 use targets::Targets;
 
 pub(crate) struct DeviceRenderer {
     device: RenderDevice,
+    /// The PS4 programs' modules.
+    modules: Modules,
     /// The targets that PS5 draws have drawn into. A PS4 draw neither reads nor adds to them.
     rendered: Rendered,
     /// The PS5 depth surfaces with HTILE that a draw has cleared in full.
@@ -48,6 +54,7 @@ impl DeviceRenderer {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
             device: RenderDevice::create(context)?,
+            modules: Modules::new(context.supported.preserves_special_floats),
             rendered: Rendered::default(),
             cleared: Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
@@ -93,7 +100,7 @@ impl DeviceRenderer {
     /// The draw in the device's terms; `None` when it has no target or its scissor leaves
     /// nothing to draw.
     fn request(
-        &self,
+        &mut self,
         registers: &Registers,
         draw: &Draw,
         memory: &dyn GuestAccess,
@@ -128,11 +135,10 @@ impl DeviceRenderer {
         }
         let (source, function, target) = blend.color;
         let (alpha_source, alpha_function, alpha_target) = blend.alpha;
-        let preserves = self.preserves_special_floats;
         let programs = timed(Phase::Programs, || {
-            stages::load(registers, preserves, memory)
+            stages::load(registers, &mut self.modules, memory)
         });
-        let [vertex, pixel] = programs?;
+        let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
         let is_target = |address: u64| self.device.has_target(address);
         timed(Phase::Reads, || {
             Ok(Some(DrawRequest {
@@ -165,12 +171,12 @@ impl DeviceRenderer {
                 depth_test,
                 vertex: StageRequest {
                     bound: bindings::bound(&vertex, memory, &is_target)?,
-                    spirv: vertex.spirv,
+                    spirv: vertex_words,
                 },
                 geometry: None,
                 pixel: Some(StageRequest {
                     bound: bindings::bound(&pixel, memory, &is_target)?,
-                    spirv: pixel.spirv,
+                    spirv: pixel_words,
                 }),
             }))
         })
