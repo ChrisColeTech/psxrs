@@ -794,8 +794,34 @@ the shader files have `0x1`. That the modifier ends up in a dispatch's initiator
 from the bits. No dispatch packet from the title has been checked. The packet's own initiator decides.
 `AgcProgram::binary` uses it to set `DispatchEntry::ends_inside_group`.
 
-`gfx10_operations` runs 35 new cases against the interpreter, so `gpu gfx10_arithmetic` runs
-them too. **That GPU run hasn't been done yet,** because GPU 1 was in use.
+`gfx10_operations` runs 34 new cases against the interpreter, so `gpu gfx10_arithmetic` runs
+them too. `v_rcp_iflag_f32` isn't one of them: its module is the same as `v_rcp_f32`'s, word for
+word, and a test checks that.
+
+**On GPU 1 (RTX 5090, validation layer 1.3.268, 0 messages), every result is exact:**
+
+| Run (`PSXRS_VULKAN=1 cargo test --release -p gpu --test <name>`) | Result |
+|---|---|
+| `gfx10_arithmetic` | 105 cases, 0 wrong. R2's denormal differences are still allowed |
+| `gfx10_dispatch`, whole groups | 5 dispatches of 1 to 64 groups (4 x 2 x 2 threads each), 0 of 1,024 places wrong in each |
+| `gfx10_dispatch`, sized in threads | 11 sizes, 0 of 1,024 places wrong in each. They end inside a group on none, one, two or all axes |
+
+Each thread writes its group and thread numbers at its place in the dispatch, so a place shows
+whether its thread ran and whether its six numbers were right. `tests/compute/services` runs
+the dispatches with gpu's own context and buffers. `crates/gpu/src` is unchanged.
+
+**With one rule broken in a scratch copy, its test fails.** The unbroken copy passes them all.
+
+| Broken rule | What failed |
+|---|---|
+| Group numbers keep a gap for one that isn't loaded | `the_enabled_group_numbers_follow_...` |
+| All three thread numbers are always loaded | `only_the_enabled_thread_numbers_...` |
+| Other RSRC2 bits are ignored | `other_bits_of_the_resource_register_...` |
+| A group may have 256 threads | `a_group_every_device_takes_...` |
+| `v_readfirstlane_b32` takes any value | `the_first_lane_of_a_value_...` |
+| `v_xad_u32` adds first; the halves swapped; SCC inverted (one at a time) | the operation cases, with a wrong value |
+| A carry's mask is always VCC | the operation cases: the translation stops, because nothing wrote VCC |
+| No thread limit, and y's limit read from x's word | **not run yet:** both are built, and GPU 1 was in use |
 
 ### Side finding from R1 (gfx7, not changed)
 
