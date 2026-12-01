@@ -53,3 +53,4 @@ pub const STOP_OTHER: &str = "Stopped: {}";
 pub const ENDED: &str = "The run ended without a stop.";
 pub const NOT_STARTED: &str = "The run did not start: {}";
 pub const DETAILS: &str = "The run's output is in lift-run.log beside the game.";
+pub const TEST_RUN_DETAILS: &str = "The run's output is in {}.";

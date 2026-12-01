@@ -89,7 +89,7 @@ pub unsafe extern "system" fn procedure(
     match message {
         WM_SETFOCUS => input_events::focus(state, true),
         WM_KILLFOCUS => input_events::focus(state, false),
-        WM_KEYDOWN | WM_SYSKEYDOWN => {
+        WM_KEYDOWN | WM_SYSKEYDOWN if !input_events::is_alt_f4(message, wparam) => {
             key_down(hwnd, state, wparam as u16, message == WM_SYSKEYDOWN)
         }
         WM_KEYUP | WM_SYSKEYUP => input_events::keyboard(state, wparam as u32, false),
