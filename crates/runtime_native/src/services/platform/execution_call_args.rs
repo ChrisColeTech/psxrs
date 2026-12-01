@@ -5,6 +5,7 @@ use windows_sys::Win32::System::Threading::GetCurrentThreadStackLimits;
 
 use super::execution_dynamic::DynamicMappings;
 use super::execution_guest_calls::GuestCalls;
+use super::execution_protect;
 use crate::{Args, Value};
 
 pub(crate) fn dispatch(
@@ -123,13 +124,7 @@ impl Args for NativeCallArgs {
     }
 
     fn read_memory(&self, address: u64, bytes: &mut [u8]) -> Result<(), os::RegistryError> {
-        if address == 0 {
-            return Err(os::RegistryError::new(
-                "guest memory",
-                "read",
-                "null address",
-            ));
-        }
+        execution_protect::check(&self.dynamic, (address, bytes.len()), false)?;
         // SAFETY: native guest pointers are identity mapped and live for the import call.
         unsafe {
             std::ptr::copy_nonoverlapping(address as *const u8, bytes.as_mut_ptr(), bytes.len())
@@ -138,13 +133,7 @@ impl Args for NativeCallArgs {
     }
 
     fn write_memory(&self, address: u64, bytes: &[u8]) -> Result<(), os::RegistryError> {
-        if address == 0 {
-            return Err(os::RegistryError::new(
-                "guest memory",
-                "write",
-                "null address",
-            ));
-        }
+        execution_protect::check(&self.dynamic, (address, bytes.len()), true)?;
         // SAFETY: native guest pointers are identity mapped and the HLE contract validates outputs.
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), address as *mut u8, bytes.len()) };
         Ok(())
@@ -162,6 +151,14 @@ impl Args for NativeCallArgs {
         self.dynamic
             .map(hint, size, protection, alignment)
             .map_err(|error| os::RegistryError::new("guest memory", "map", error.to_string()))
+    }
+
+    fn protect_memory(&self, start: u64, size: u64, bits: u32) -> Result<(), os::RegistryError> {
+        execution_protect::protect_guest(&self.dynamic, (start, size), bits)
+    }
+
+    fn memory_protection(&self, address: u64) -> Result<Option<u32>, os::RegistryError> {
+        self.dynamic.protected().asked.reported(address)
     }
 
     fn thread_pointer(&self) -> Option<u64> {

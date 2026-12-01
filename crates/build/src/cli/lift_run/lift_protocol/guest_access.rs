@@ -9,7 +9,7 @@
 
 use std::sync::OnceLock;
 
-use os::{GuestAccess, RegistryError};
+use os::{GuestAccess, Protections, RegistryError};
 
 use super::channel::Channel;
 use super::context::decode;
@@ -26,6 +26,7 @@ pub(super) struct Access {
     channel: Channel,
     memory: ProcessMemory,
     base: OnceLock<Option<u64>>,
+    pub(super) protections: Protections,
 }
 
 impl Access {
@@ -35,6 +36,7 @@ impl Access {
             channel,
             memory: ProcessMemory::open(child)?,
             base: OnceLock::new(),
+            protections: Protections::default(),
         })
     }
 

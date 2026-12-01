@@ -1,3 +1,7 @@
+mod protections;
+
+pub use protections::Protections;
+
 use crate::RegistryError;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -115,6 +119,25 @@ pub trait Args {
             "guest memory",
             "unmap",
             "backend does not expose unmapping",
+        ))
+    }
+
+    /// Gives every mapped page of `[address, address + size)` the access a guest `protection`
+    /// means (`Protections::access`) and records it. Pages that are not mapped are skipped.
+    fn protect_memory(&self, _: u64, _: u64, _protection: u32) -> Result<(), RegistryError> {
+        Err(RegistryError::new(
+            "guest memory",
+            "protect",
+            "backend does not expose protection",
+        ))
+    }
+
+    /// The protection a query reports for `address` (`Protections::reported`).
+    fn memory_protection(&self, _address: u64) -> Result<Option<u32>, RegistryError> {
+        Err(RegistryError::new(
+            "guest memory",
+            "protection",
+            "backend does not expose protection",
         ))
     }
 

@@ -13,6 +13,7 @@ mod execution_guest_calls_stop;
 mod execution_guest_calls_tests;
 mod execution_imports;
 mod execution_mapping;
+mod execution_protect;
 mod execution_raw;
 pub(crate) mod execution_real;
 pub(crate) mod execution_stop;

@@ -4,6 +4,7 @@ mod faults;
 mod guest_access;
 mod guest_call;
 mod image;
+mod protect;
 mod trace;
 mod workers;
 

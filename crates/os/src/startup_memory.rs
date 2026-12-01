@@ -1,3 +1,4 @@
+mod protect;
 mod query;
 
 use std::collections::BTreeMap;
@@ -30,6 +31,7 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<(), Registr
         mappings: Arc::new(Mutex::new(BTreeMap::new())),
     };
     crate::startup_memory_release::register(registry, &memory)?;
+    protect::register(registry)?;
     query::register(registry, memory.clone())?;
     let allocate_memory = memory.clone();
     let map_memory = memory.clone();

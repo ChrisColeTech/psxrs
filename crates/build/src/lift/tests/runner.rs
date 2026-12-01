@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "runner_protect.rs"]
+mod protect;
+
 fn manifest(initializers: &[u64]) -> NativeManifest {
     let json = serde_json::json!({
         "schema": 1, "backend": "lift", "console": "PS4", "title": "t", "title_id": "TEST00003",

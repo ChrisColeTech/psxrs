@@ -35,6 +35,22 @@ not lower; the lead took the fix to W-LIFT4, and item 3 (the run) follows the bu
 has been compiled or run yet: what is said below about calls, their order and the first stop
 was read from the title's files.** Numbers: `evidence/tetris-static-20261201.txt`.
 
+## Second slice: plan (2026-12-01, 09:55)
+
+1. **M1.** `Args::protect_memory` and `Args::memory_protection`, and one record of the
+   protection the guest asked for (GPU bits included), kept by each backend
+   (`os/src/args/protections.rs`). Lift: a `PROTECT` request in the runner. Native:
+   `VirtualProtect` over the guest's own ranges only. Then `sceKernelMprotect`
+   (`os/src/startup_memory/protect.rs`). Files: those, `os/src/args.rs`, `ps5_args.rs`,
+   `lift_protocol/{context,guest_access,protect}.rs`, `lift/runner_transport_c.rs`,
+   `runtime_native/.../execution_{protect,dynamic,call_args}.rs`, and tests
+   (`lift_protect.rs` with a guest program, the compiled runner, `os`, `runtime_native`).
+2. The build, then runs until the first AGC call or a stop that is a subsystem.
+3. Section 4's order corrected from the run.
+
+Disproved if the references give a protected page an owner that still writes it: that would be
+reported, and the check kept.
+
 ## 1. Static diff and the import batch
 
 475 library:NID pairs. Covered 154 -> 198 (batch 1) -> 201 (batch 2). Missing: 253 AGC and 21
