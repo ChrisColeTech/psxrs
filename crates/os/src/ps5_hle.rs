@@ -2,6 +2,7 @@
 //! They are registered for every run (a PS4 title never imports their NIDs).
 
 mod data_system;
+mod display_buffers;
 mod named_memory;
 mod posix_semaphores;
 mod posix_threads;
@@ -40,6 +41,22 @@ pub fn register_ps5(
     posix_threads::register(registry)?;
     save_forms::register(registry)?;
     crate::ps5_posix_files::register(registry)
+}
+
+/// The PS5's form of registering display buffers, on the VideoOut port.
+pub(crate) fn register_display_buffers(
+    registry: &mut Registry,
+    port: &crate::video_out_port::State,
+) -> Result<(), RegistryError> {
+    display_buffers::register(registry, port)
+}
+
+/// Called before a buffer is shown: a PS5 buffer's flip stops by name.
+pub(crate) fn check_flip(
+    port: &crate::video_out_port::Service,
+    index: i32,
+) -> Result<(), RegistryError> {
+    display_buffers::check_flip(port, index)
 }
 
 /// `getargc`/`getargv`, for a backend that says what it started the process with.

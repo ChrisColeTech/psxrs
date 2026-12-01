@@ -12,9 +12,22 @@ use crate::startup_hle::KernelServices;
 use crate::video_out_constants::{BUFFERS, GROUPS};
 use crate::{RegistryError, startup_process_time};
 
-/// A `SceVideoOutBufferAttribute` as registered (40 bytes in guest memory).
+/// What only a group of PS5 display buffers has (`ps5_hle/display_buffers.rs`), as registered.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct Ps5Display {
+    pub(crate) pixel_format: u64,
+    pub(crate) tiling_mode: u32,
+    pub(crate) option: u64,
+    pub(crate) dcc_control: u32,
+    pub(crate) dcc_clear_color: u64,
+}
+
+/// The host's record of a buffer group: the fields of the `SceVideoOutBufferAttribute` it was
+/// registered with (40 bytes in guest memory, only ever read from there).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) struct Attribute {
+    /// Not part of the guest's attribute: present when the group is PS5 buffers.
+    pub(crate) ps5: Option<Ps5Display>,
     pub(crate) pixel_format: u32,
     pub(crate) tiling_mode: i32,
     pub(crate) aspect_ratio: i32,
