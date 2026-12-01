@@ -32,6 +32,8 @@ pub(super) struct DrawObjects {
     pub uploads: Vec<Upload>,
     /// Render targets this draw samples, by guest address.
     pub sampled_targets: Vec<u64>,
+    /// The parts of render targets that smaller textures show.
+    pub parts: Vec<super::parts::Part>,
     pub vertex_buffers: Vec<HostBuffer>,
     pub index_buffer: Option<HostBuffer>,
 }
@@ -86,6 +88,7 @@ impl DrawObjects {
             buffers: Vec::new(),
             uploads: Vec::new(),
             sampled_targets: Vec::new(),
+            parts: Vec::new(),
             vertex_buffers: Vec::new(),
             index_buffer: None,
         };

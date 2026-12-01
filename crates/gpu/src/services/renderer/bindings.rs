@@ -94,7 +94,7 @@ pub(super) fn vertex_offset(vertex: &Stage) -> Result<i32, Error> {
 
 fn texture(texture: &Texture, is_target: bool, memory: &dyn GuestAccess) -> Result<Bound, Error> {
     if is_target {
-        return Ok(Bound::Target(texture.address));
+        return Ok(Bound::Target(texture.address, *texture));
     }
     let (format, channels) = formats::texture(texture)?;
     // Only level 0 is read; a program that asks for another level samples level 0.

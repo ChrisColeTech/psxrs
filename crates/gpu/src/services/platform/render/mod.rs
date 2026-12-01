@@ -3,6 +3,7 @@
 //! buffers and textures are built for it and released after it (nothing is cached yet).
 
 mod objects;
+mod parts;
 mod pipeline;
 mod record;
 mod sets;

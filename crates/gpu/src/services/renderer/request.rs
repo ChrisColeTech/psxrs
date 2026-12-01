@@ -3,6 +3,7 @@
 
 use ash::vk;
 
+use crate::model::descriptors::Texture;
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
 
 /// A render target: a host image keyed by the guest address the registers give it.
@@ -65,8 +66,9 @@ pub(crate) enum Bound {
     /// The block of draw words.
     Words(Vec<u8>),
     Texture(TextureSpec),
-    /// A texture that is a render target drawn earlier, by its guest address.
-    Target(u64),
+    /// A texture that is a render target drawn earlier, by its guest address, as the
+    /// descriptor that shows it.
+    Target(u64, Texture),
     Sampler(SamplerSpec),
 }
 

@@ -84,6 +84,7 @@ pub(super) fn draw(
             false,
         )?;
     }
+    super::parts::record(device, buffer, &objects.parts, targets)?;
     let load = |clear: bool| match clear {
         true => vk::AttachmentLoadOp::CLEAR,
         false => vk::AttachmentLoadOp::LOAD,

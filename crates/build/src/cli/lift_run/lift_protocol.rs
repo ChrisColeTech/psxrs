@@ -4,6 +4,7 @@ mod guest_access;
 mod guest_call;
 mod image;
 mod trace;
+mod workers;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -39,7 +40,7 @@ pub(super) fn execute(
         super::registry(manifest, memory, devices, access).map_err(|error| error.to_string())?;
     let hosts = host_imports(manifest);
     let fault = Arc::new(Mutex::new(None::<String>));
-    let mut workers = Vec::new();
+    let mut workers = workers::Workers::new();
     let mut done = None;
     loop {
         let line = match events.recv().map_err(|error| error.to_string())? {
@@ -60,7 +61,7 @@ pub(super) fn execute(
         let worker_registry = registry.clone();
         let worker_channel = channel.clone();
         let worker_fault = Arc::clone(&fault);
-        workers.push(std::thread::spawn(move || {
+        workers.run(Box::new(move || {
             if trace::imports()
                 && matches!(
                     nid.as_str(),
@@ -99,14 +100,10 @@ pub(super) fn execute(
             // already be gone, and the recorded fault plus its exit status carry the run
             // result, so a failed write never becomes the reported boundary.
             let _ = respond(&worker_channel, context.request(), result);
-        }));
+        }))?;
     }
     registry.stop_lifecycle();
-    for worker in workers {
-        worker
-            .join()
-            .map_err(|_| "lift import dispatcher panicked".to_owned())?;
-    }
+    workers.finish()?;
     let status = child.wait().map_err(|error| error.to_string())?;
     let Some(done) = done else {
         return Err(format!("lift peer exited before DONE with {status}"));

@@ -136,14 +136,21 @@ fn a_halted_thread_reports_where_it_stopped() {
     let source = source(&manifest(&[]), 0x40_0000).expect("source");
     let ran = source.find("run_at(c,t->entry);").expect("thread entry");
     let report = "if(c->halted&&!InterlockedCompareExchange(&lifecycle_fault,0,0))\
-                  report_halt(t->id,c);";
+                  report_thread(\"halted\",t->id,c);";
     assert!(source[ran..].contains(report));
-    let body = &source[source.find("static void report_halt(").expect("report")..];
+    let body = &source[source.find("static void report_thread(").expect("report")..];
     let body = &body[..body.find("static Pending*find_slot").expect("transport")];
-    assert!(body.contains("lift thread halted thread=%llu address=%llx class=%u rip=%llx"));
-    assert!(body.contains("lift halt returns (rsp offset:address)"));
+    assert!(body.contains("lift thread %s thread=%llu address=%llx class=%u rip=%llx"));
+    assert!(body.contains("lift thread %s returns (rsp offset:address)"));
     assert_eq!(body.matches("WriteFile(").count(), 1);
     assert!(!body.contains("fprintf("));
+    // The developer's periodic view of running threads uses the same report, and a thread's
+    // state is not read after the thread has let go of it.
+    assert!(body.contains("getenv(\"PSXRS_LIFT_WHERE\")"));
+    assert!(body.contains("report_thread(\"running\",threads[i].id,threads[i].cpu)"));
+    let end = "EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;\
+               LeaveCriticalSection(&thread_lock);free(c);";
+    assert!(source.contains(end));
 }
 
 /// An import's slot is bound to the symbol's address plus the relocation's addend (a type_info
