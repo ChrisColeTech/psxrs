@@ -5,11 +5,15 @@
 
 mod support;
 
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use os::Registry;
-use support::{fixture_memory, fixture_registry, query};
+use os::{Args, Backend, Call, Registry, RegistryError, Value};
+use support::{QueryArgs, fixture_memory, fixture_registry, query};
+
+/// Only a test that fails reaches this.
+const LIMIT: Duration = Duration::from_secs(20);
 
 const WAIT: &str = "Hc4CaR6JBL0";
 const WAKE: &str = "q2y-wDIVWZA";
@@ -89,47 +93,92 @@ fn the_sized_waits_compare_their_own_width() {
     assert_eq!(wait(WAIT64, WORD + 4, 1), INVALID);
 }
 
-/// Three sleepers on one word: a wake of one releases exactly one, a wake of all the rest.
-#[test]
-fn a_wake_releases_the_count_it_names() {
-    let registry = Arc::new(fixture_registry());
+/// A wait's arguments. They say when the wait reads the word for the first time: it holds the
+/// sleepers' lock from before that read until it sleeps, and a wake takes the same lock. So a
+/// wake that is made after this was said finds the thread asleep.
+struct Sleeper {
+    query: QueryArgs,
+    looked: Mutex<Option<Sender<()>>>,
+}
+
+impl Args for Sleeper {
+    fn integer(&self, index: usize) -> Option<u64> {
+        self.query.integer(index)
+    }
+
+    fn xmm(&self, _: usize) -> Option<u128> {
+        None
+    }
+
+    fn stack(&self, _: usize) -> Option<u64> {
+        None
+    }
+
+    fn read_memory(&self, address: u64, output: &mut [u8]) -> Result<(), RegistryError> {
+        let result = self.query.read_memory(address, output);
+        if address == WORD
+            && let Some(looked) = self.looked.lock().expect("looked").take()
+        {
+            let _ = looked.send(());
+        }
+        result
+    }
+}
+
+/// Three threads that wait on the word and are asleep; what each one's wait ends with comes
+/// through the channel, so nothing here waits for them without a limit.
+fn three_asleep(registry: &Arc<Registry>, timeout: u64) -> Receiver<Result<Value, RegistryError>> {
     let memory = fixture_memory(0x40);
     set(&memory, WORD, 7);
-    set(&memory, TIMEOUT, 400_000);
-    let sleepers: Vec<_> = (0..3)
-        .map(|_| {
-            let (registry, memory) = (Arc::clone(&registry), Arc::clone(&memory));
-            std::thread::spawn(move || call(&registry, &memory, WAIT, vec![WORD, 7, TIMEOUT, 0]))
-        })
-        .collect();
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(call(&registry, &memory, WAKE, vec![WORD, 1]), 0);
-    let results: Vec<u64> = sleepers
-        .into_iter()
-        .map(|sleeper| sleeper.join().expect("sleeper"))
-        .collect();
-    // The word never changed: one was woken (0), the two others ran out of time.
-    assert_eq!(results.iter().filter(|result| **result == 0).count(), 1);
-    assert_eq!(
-        results
-            .iter()
-            .filter(|result| **result == TIMED_OUT)
-            .count(),
-        2
-    );
-    let sleepers: Vec<_> = (0..3)
-        .map(|_| {
-            let (registry, memory) = (Arc::clone(&registry), Arc::clone(&memory));
-            std::thread::spawn(move || call(&registry, &memory, WAIT, vec![WORD, 7, 0, 0]))
-        })
-        .collect();
-    std::thread::sleep(Duration::from_millis(100));
-    assert_eq!(
-        call(&registry, &memory, WAKE, vec![WORD, i32::MAX as u64]),
-        0
-    );
-    for sleeper in sleepers {
-        assert_eq!(sleeper.join().expect("sleeper"), 0);
+    set(&memory, TIMEOUT, u32::MAX);
+    let (looked, looks) = channel();
+    let (ended, answers) = channel();
+    for _ in 0..3 {
+        let integers = vec![WORD, 7, timeout, 0];
+        let memory = Arc::clone(&memory);
+        let args = Sleeper {
+            query: QueryArgs { integers, memory },
+            looked: Mutex::new(Some(looked.clone())),
+        };
+        let (registry, ended) = (Arc::clone(registry), ended.clone());
+        std::thread::spawn(move || {
+            let _ = ended.send(registry.call(Call {
+                backend: Backend::Native,
+                thread: 1,
+                module: "libkernel",
+                nid: WAIT,
+                caller: 0x4000,
+                args: &args,
+            }));
+        });
+    }
+    for _ in 0..3 {
+        looks.recv_timeout(LIMIT).expect("a thread's first look");
+    }
+    answers
+}
+
+/// Three sleepers on one word, with and without a timeout: a wake releases exactly as many as it
+/// names. The stop then ends the others' waits. A wait looks for its release before the stop, so
+/// one that was released too would still answer 0.
+#[test]
+fn a_wake_releases_the_count_it_names() {
+    let memory = fixture_memory(0x40);
+    for timeout in [0, TIMEOUT] {
+        for (count, released) in [(1, 1), (2, 2), (i32::MAX as u64, 3)] {
+            let registry = Arc::new(fixture_registry());
+            let answers = three_asleep(&registry, timeout);
+            let answer = || answers.recv_timeout(LIMIT).expect("a sleeper's end");
+            assert_eq!(call(&registry, &memory, WAKE, vec![WORD, count]), 0);
+            for _ in 0..released {
+                assert_eq!(answer().expect("released"), Value::Integer(0));
+            }
+            registry.stop_lifecycle();
+            for _ in released..3 {
+                let error = answer().expect_err("only the stop ends it");
+                assert!(error.to_string().contains(os::LIFECYCLE_STOP), "{error}");
+            }
+        }
     }
 }
 

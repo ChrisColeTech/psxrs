@@ -539,6 +539,64 @@ it because of a check that was wrong.**
   asked for, which end no wait, with the destroy refused (this one passes on both).
 - **No title is known to have met this fault.**
 
+### G17: `a_wake_releases_the_count_it_names` could hang for ever
+
+**The test was wrong, and not our code.**
+
+- **Our wait cannot lose a wake.** It compares the word, joins the queue and falls asleep in
+  one hold of the sleepers' lock, and a wake takes the same lock. AnyPS5 does this with one lock
+  too (`WaitOnKeyLocked`), and rps5e uses the host's wait-on-address, which compares and sleeps
+  in one step. A thread that comes after the only wake, with the word unchanged, sleeps on in
+  all three.
+- **The test** gave three threads 100 ms to fall asleep, woke them once, and joined them without
+  a limit. One that came later slept for ever. **Made to happen:** with the old test's second
+  half in a scratch copy, and one of its threads 500 ms late, two ended and the third never
+  did (stopped at 30 s). The new test passes with the same delay.
+- **Now** each thread's arguments say when the wait reads the word for the first time. That is
+  under the sleepers' lock, so a wake after it finds the thread asleep. Each result comes
+  through a channel with a limit of 20 s, so a failure is reported and cannot hang. After the
+  wake, a stop ends the others' waits. A wait looks for its release first, so one that was
+  released too many would answer 0. It does this for 1, 2 and all of three, with and without
+  a timeout (the old test's timed half relied on 400 ms). The timeouts running out is still
+  tested by `an_equal_word_times_out`.
+- **It still finds the fault that it is for:** with a product (in the scratch copy) that wakes
+  everyone, it fails in 0.5 s with "only the stop ends it: Integer(0)".
+- **Under load:** 800 of 800 runs passed, 8 at a time at Below Normal, with other agents' builds
+  running. The old test was not run in that way.
+
+### Other tests that can hang
+
+The workspace's Rust tests and `scripts` were searched for sleeps, `join`, `recv`, `wait`,
+`output`, reads from pipes, scoped threads and loops that wait for something. Each wait for
+another thread that the search found was read. The GPU code's waits for fences were not
+searched, and compiled test programs that could run for ever by a translation fault (those run
+with `output()` and without a limit) were not looked at one by one.
+
+- **Fixed: `sync_cost.rs`** (opt-in, `PSXRS_UNLOCK_COST`). Its busy threads run until a flag
+  that only the normal way out set. After a failed check, the scope waited for them for ever,
+  so the failure never came out. A guard now sets it on every way out. **Made to happen:** with
+  a check that fails in a scratch copy, the old test did not end (stopped at 60 s), and the
+  fixed one failed in 1.2 s.
+- **Not changed, because no late thread can make them hang:**
+  - `event_queue_queries.rs` and `event_flag_semaphore_queries.rs` sleep 20 ms before an event,
+    flag bits or a count. These stay until a late thread comes. **The semaphore's delete does
+    not:** a late thread would fail its check with another code, but it would not hang.
+  - `a_changed_word_releases_the_sleeper` and the two lifecycle stop tests (60 and 200 ms): the
+    changed word and the stop stay too. A late thread passes without testing the sleep.
+  - `condition_variables.rs` and `cond_wake_order.rs`: the waiter holds the mutex until it
+    waits, and the signal needs that mutex.
+  - The timed lock in `libc_and_loader_calls.rs` ends after 20 s. `startup_sync.rs`,
+    `sync_stress.rs`, `sync_destroy.rs`, the panel's tests, `ps5_posix_thread_queries.rs`,
+    `monitor_tests.rs` and `runner_threads.rs` wait with limits.
+- **Not changed, because they could only hang if something else fails:**
+  - `av_player_fixture`: joins a call back into the library, so a held lock would hang it.
+  - `runner_protect.rs` (opt-in): reads the runner's answers and its end without a limit.
+  - The opt-in window tests (`present_in_window.rs`, `title_fps.rs`, `test_run_window.rs`,
+    `stop_panel_window.rs`): read the control pipe's answer and join the window's thread
+    without a limit.
+  - `scripts/play.py` waits without a limit for the process that it has just ended. That is in
+    the harness, and not a test.
+
 ### No test ends a process by its ID (asked for by the lead)
 
 `lift_child_end.rs` ended its guest with `taskkill /F /PID`, and by then that ID could have
