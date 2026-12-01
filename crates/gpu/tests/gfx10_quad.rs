@@ -23,7 +23,7 @@ use gfx10_quad_data::{
 use gfx10_support::title;
 use gpu::model;
 use services::renderer::request::Bound;
-use shader::{AgcProgram, CompiledShader, fetch_plan};
+use shader::{AgcProgram, CompiledShader, WordPath, fetch_plan};
 
 struct Scene {
     device: Device,
@@ -97,6 +97,42 @@ fn scene() -> Option<Scene> {
         },
         pixel: shader::compile(&pixel).expect("the pixel program"),
     })
+}
+
+/// What the two modules name, as a draw finds it: each resource by the user word it starts at
+/// or the table word behind one, and each vertex load by its number.
+#[test]
+fn the_resources_of_the_first_frames_indexed_draw_are_named_by_their_user_words() {
+    let Some(scene) = scene() else { return };
+    let (_, vertex) = scene.vertex.compile(&scene.memory, &user_data([0, 0]));
+    let (vertex, pixel) = (&vertex.resources, &scene.pixel.resources);
+    let words = vertex.words.iter().map(|word| word.location.to_string());
+    let words: Vec<String> = words.collect();
+    println!("vertex words {words:?}, buffers {:?}", vertex.buffers);
+    println!(
+        "fetched {:?}, words at {:?}",
+        vertex.fetched, vertex.words_binding
+    );
+    println!("pixel {:?} {:?}", pixel.images, pixel.samplers);
+    // The constants' V#, then the texture's T# and the sampler's S#.
+    assert_eq!(vertex.buffers[0].location, WordPath::user_data(0));
+    assert_eq!(pixel.images[0].location, WordPath::user_data(0));
+    assert_eq!(pixel.samplers[0].location, WordPath::user_data(8));
+    // The three attribute words, behind the pointer in user words 6 and 7, and the bases.
+    let attribute = |number| WordPath::user_data(6).behind(number);
+    let expected = [attribute(0), attribute(1), attribute(2)];
+    let expected = expected.into_iter().chain([8, 9].map(WordPath::user_data));
+    let mut found: Vec<WordPath> = vertex.words.iter().map(|w| w.location.clone()).collect();
+    found.sort();
+    let mut expected: Vec<WordPath> = expected.collect();
+    expected.sort();
+    assert_eq!(found, expected);
+    let loads: Vec<(u32, u32)> = vertex
+        .fetched
+        .iter()
+        .map(|f| (f.load, f.first_word))
+        .collect();
+    assert_eq!(loads, [(0, 5), (1, 8), (2, 11)]);
 }
 
 /// The first vertex comes from Vulkan, from the program's own word, or partly from each.

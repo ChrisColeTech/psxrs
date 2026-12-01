@@ -164,6 +164,7 @@ pub fn pixel_bindings(program: &CompiledShader) -> Bindings {
         address: [SamplerAddressMode::CLAMP_TO_EDGE; 3],
         levels: [0.0, 0.25],
         bias: 0.0,
+        anisotropy: None,
     };
     let resources = &program.resources;
     vec![

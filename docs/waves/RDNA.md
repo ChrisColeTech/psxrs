@@ -554,7 +554,7 @@ tables, so this is which tables the packets load before each draw, not a trace o
 
 | Draws | Vertex program | Pixel program |
 |---|---|---|
-| **14 x `DRAW_INDEX_AUTO`, 3 vertices, 1 instance** | **`eboot.bin@13f1f88`** (the layer program; checksum `bfa1dd51`) | `eboot.bin@13f2e58` (`d766bdf4`) is set before 7 of them. The other 7 set no pixel program of their own; why is not known |
+| **14 x `DRAW_INDEX_AUTO`, 3 vertices, 1 instance** | **`eboot.bin@13f1f88`** (the layer program; checksum `bfa1dd51`) | `eboot.bin@13f2e58` (`d766bdf4`), set before the 7 odd draws, which clear colour. The even ones clear depth and stencil and leave it set (TETRIS.md, "The 15 draws"). **Neither program is `vex_clear_vv` or `pix_clear_p`,** TETRIS.md's guess: those files have other hashes |
 | `DRAW_INDEX_OFFSET_2`, 6 indices | `3e825686`: `sprite`'s, which 19 effects share | `449c9551`: `sprite`'s, which 4 effects share |
 
 **Every program this table names compiles. I found no missing shader rule for these draws.** For
@@ -573,7 +573,8 @@ A5 and A6:
 
 ### What a draw must supply (for A6)
 
-`crates/gpu/tests/support/gfx10_bindings.rs` does all of this, and `gfx10_quad.rs` draws with it.
+`crates/gpu/tests/support/gfx10_bindings.rs` does steps 2, 5 and 6 and sets `buffer_shapes`, and
+`gfx10_quad.rs` draws with it.
 
 1. **Once per program:** `binary = program.binary(user_data)`, with as many words as
    `user_data_count()`, and `plan = shader::fetch_plan(&binary)`. The plan needs no draw data,
@@ -613,6 +614,38 @@ A5 and A6:
    `VK_EXT_shader_viewport_index_layer`). The module holds the layer to the last one.
 9. Not done here: gfx10 T#s and S#s as Vulkan images, rectangle lists, and integer targets with
    32-bit exports. `resources.buffers` (the constants) still needs its V# read as a gfx10 one.
+
+### Draw 15, for A5
+
+`gfx10_quad` checks these names. **`WordPath::register` counts user words from 0, not SGPRs,**
+although it prints as `user SGPR s6`. A vertex program's user word 0 is `s8` and register
+`0x8c`. A pixel program's is `s0` and register `0x00c`.
+
+| User words | Vertex (10) | How the module names it |
+|---|---|---|
+| 0-3 | the constants' V# | `buffers[0].location` is user word 0 |
+| 4-5 | pointer to 32 V#s of 16 bytes | only the plan reads it |
+| 6-7 | pointer to the attribute words, 4 bytes each | the plan reads them. Words 0, 1 and 2 are also `words`, named user word 6 -> dword 0, 1 and 2 |
+| 8, 9 | first vertex, first instance (both 0 in this draw) | `words`, named user words 8 and 9 |
+
+| User words | Pixel (12) | How the module names it |
+|---|---|---|
+| 0-7 | T#, inline | `images[0].location` is user word 0, shape `Plane`. Compile with the real T#: its type (9) is checked against the instruction |
+| 8-11 | S#, inline | `samplers[0].location` is user word 8 |
+
+- **Bindings in the vertex stage's set:** 0 the constants; 1, 2 and 3 the loads; 4 the word
+  block. The block has 5 draw words, then three words for each load, from words 5, 8 and 11.
+  **In the pixel stage's set:** 0 the image and 1 the sampler. `relink` gives each stage its set.
+  Use the numbers in `resources` rather than these.
+- **Loads come in code order, not attribute order:** load 0 is attribute 0 (position), load 1 is
+  **attribute 2** (colour), and load 2 is attribute 1 (texture coordinate).
+- **Indices:** 6 of 16 bits. For `reach`, use the smallest and largest of them, plus Vulkan's
+  `vertexOffset`. The attribute words say whether a load takes the vertex or the instance.
+- **Registers:** `color_formats` is the draw's `SPI_SHADER_COL_FORMAT`, and
+  `ps_input_enable` its `SPI_PS_INPUT_ENA`. `AgcProgram::binary` takes both from the program's
+  object; check the draw's values against them. It also checks the program's wave size, float
+  mode, pass-through bit and number of user words. Code that is read from guest memory with no
+  object needs the same checks.
 
 ### The layer export
 
