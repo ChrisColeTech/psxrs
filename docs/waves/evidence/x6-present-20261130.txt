@@ -1,0 +1,60 @@
+W-X6 milestone 1: VideoOut and present. Evidence summary (no game bytes).
+Date: 2026-11-30. Host: this machine (two NVIDIA GeForce RTX 5090; physical device 1 used;
+driver 2585198592 = 616.92). Branch wave-x6. The session was locked for the whole run (the owner
+was away; two LogonUI processes), so the desktop was not being composed.
+
+Gate (at commit dc9d03d, and again at the session's last commit with one more test):
+  cargo fmt --all --check                               clean
+  cargo clippy --workspace --all-targets -- -D warnings clean
+  cargo test --workspace                                499 passed at dc9d03d, 500 at the last
+                                                        commit, 0 failed (473 at the base)
+
+Opt-in GPU tests, release:
+  PSXRS_VULKAN=1 PSXRS_X6_FRAME_DUMP=<folder>
+  cargo test --release -p gpu -p cli --test vulkan --test copy --test present_window
+      --test present_in_window -- --nocapture
+  vulkan (W-X3)            : exact 0..63, dispatch 1.267 ms
+  copy (W-X7)              : 64 texels, 0 differing, draw 1.220 ms
+  present_window           : device "NVIDIA GeForce RTX 5090; no window was given: flips are
+                             executed and counted, not shown"; the frame dump's four quadrants
+                             match the surface (row padding excluded); a tiled surface is
+                             refused by name
+  present_in_window        : device "NVIDIA GeForce RTX 5090; frames are shown in the player's
+                             window"; the front's control pipe `capture` saved the presented
+                             320 x 180 frame, quadrants red / green / blue / white as presented;
+                             2,794 flips in about 4 s in this run and 14,262 in an earlier one
+                             with the machine idle (mailbox). With FIFO the same test made 11
+                             flips in 4 s (about 360 ms per present) on the locked session.
+
+What the locked session showed about captures:
+  PrintWindow (client area, full content) of the player's window returned only what the window
+  painted with GDI, for all three swapchain placements tried: a child window owned by another
+  process, a child window owned by a thread of the same process, and the window itself. The
+  presents returned success each time. The capture path therefore reads the presented frame
+  back (FrontHost::video_frame); whether PrintWindow sees the swapchain on an unlocked desktop
+  was not testable.
+
+Real runs (lift backend, lift-run with PSXRS_X5_CONTINUE=1, time-bounded, Below Normal):
+  Title                                 imports at base   imports now   stop
+  Burst Re:Newal (CUSA11712)            439               652           libSceNgs2:pgFAiLR5qT4
+  Peach Beach Splash (CUSA08373)        449               664           libSceNgs2:pgFAiLR5qT4
+  Estival Versus (CUSA03235)            3,234             3,436         libSceNgs2:pgFAiLR5qT4
+  Neptunia x Senran Kagura (CUSA29604)  1,240             25,957        libkernel:MBuItvba6z8
+  (pgFAiLR5qT4 = sceNgs2SystemQueryBufferSize, unimplemented, W-X8's family;
+   MBuItvba6z8 = sceKernelReleaseDirectMemory, unimplemented, deferred by W-BRINGUP.
+   Neptunia first halted at 6,205 imports on an unrecognized jump table, fixed in the
+   translator; 25,957 is the rebuilt title, 160 cache hits and 29 misses.)
+  Gravity Rush 2 and inFAMOUS: not rebuilt or rerun.
+  Every title passes sceVideoOutOpen, AddFlipEvent, SetBufferAttribute (0x80000000, tiling
+  mode 0) and RegisterBuffers; PBS and Neptunia also sceGnmAddEqEvent(queue, 0x40, 0).
+  No title has flipped or submitted a command buffer.
+
+Player (psxrs-build play <absolute package path>), Burst Re:Newal:
+  run.log: "run: Running the game (lift backend)" at 0.05 s, "run: Stopped at pgFAiLR5qT4:
+  psxrs does not implement it yet." at 0.86 s; lift-run.log holds the stop line; the device line
+  says frames are shown in the player's window; no lift-image process remained after the window
+  closed through the control pipe.
+
+Verdict: VideoOut and present work and are proven on a known surface in the real window; the
+first frame of a title is not reached (three titles stop at libSceNgs2 and one at
+sceKernelReleaseDirectMemory, all before any submit).

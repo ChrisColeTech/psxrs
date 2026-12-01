@@ -59,9 +59,14 @@ fn bounded_count(function: &DecodedFunction, at: usize, index: Register) -> Opti
             continue;
         }
         let compared = instruction.op0_register().full_register();
+        // A selector that zero-extends its own low part after the compare
+        // (`cmp cl,18; ja; movzx ecx,cl`) is a copy of itself: the copy rule below proves it.
+        let extends_itself = |at_copy: usize| source == Some(selector) && position < at_copy;
         let proves = match (copy, source) {
             (None, _) => compared == selector,
-            (Some(at_copy), _) if compared == selector => position > at_copy,
+            (Some(at_copy), _) if compared == selector && !extends_itself(at_copy) => {
+                position > at_copy
+            }
             // The compare covers every bit the copy reads: `cmp si,N` bounds nothing of esi.
             (Some(at_copy), Some(from)) if compared == from => {
                 let (low, high) = (position.min(at_copy), position.max(at_copy));

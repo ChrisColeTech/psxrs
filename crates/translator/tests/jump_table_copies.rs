@@ -63,3 +63,19 @@ fn a_compare_before_the_selector_is_overwritten_proves_nothing() {
     let (function, _) = switch(&[0x83, 0xf9, 0x02, 0x89, 0xf1]);
     assert!(recognize_jump_tables(&function).is_empty());
 }
+
+#[test]
+fn a_bound_before_the_selector_extends_its_own_low_byte_proves_the_table() {
+    // cmp cl,2 ; movzx ecx,cl  (Neptunia x Senran Kagura, module 11 at 0x14205ff5d:
+    // `cmp cl,18; ja; movzx ecx,cl; lea rdx,[table]; ...; movsxd rcx,[rdx+rcx*4]`)
+    let (function, arms) = switch(&[0x80, 0xf9, 0x02, 0x0f, 0xb6, 0xc9]);
+    let tables = recognize_jump_tables(&function);
+    assert_eq!(tables.len(), 1);
+    assert_eq!(tables[0].targets, arms);
+    // cmp cl,2 ; movzx ecx,cx: the compare covers only part of what the copy reads
+    let (function, _) = switch(&[0x80, 0xf9, 0x02, 0x0f, 0xb7, 0xc9]);
+    assert!(
+        recognize_jump_tables(&function).is_empty(),
+        "cmp cl bounds nothing of a movzx from cx"
+    );
+}
