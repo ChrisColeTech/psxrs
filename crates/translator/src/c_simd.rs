@@ -38,9 +38,11 @@ static inline void lx_vec_approx(Cpu*c,int rsqrt,int d,int mr,int ar,uint64_t aa
   if(zu)lx_vec_zero_upper(c,d);}
 static inline void lx_fp_compare_flags(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,uint32_t ew,int quiet){
 #if defined(LX_NATIVE_X86) /* the instruction itself, which also sets MXCSR's flags */
-  uint8_t l[16]={0},r[16]={0};__m128 v,w;int zf,pf,cf;lx_vec_get(c,ar,aa,ew,l);lx_vec_get(c,br,ba,ew,r);
+  uint8_t l[16]={0},r[16]={0};__m128 v,w;uint8_t zf,pf,cf;lx_vec_get(c,ar,aa,ew,l);lx_vec_get(c,br,ba,ew,r);
   memcpy(&v,l,16);memcpy(&w,r,16);
-#define LX_COMIS(OP) __asm__ volatile(OP " %4,%3":"=@ccz"(zf),"=@ccp"(pf),"=@ccc"(cf):"x"(v),"x"(w))
+/* The block stores its flags. As flag outputs, clang changed CF before it read it. */
+#define LX_COMIS(OP) __asm__ volatile(OP " %4,%3\n\tsetz %0\n\tsetp %1\n\tsetc %2" \
+    :"=&q"(zf),"=&q"(pf),"=&q"(cf):"x"(v),"x"(w):"cc")
   if(ew==4&&quiet)LX_COMIS("ucomiss");else if(ew==4)LX_COMIS("comiss");
   else if(quiet)LX_COMIS("ucomisd");else LX_COMIS("comisd");
 #undef LX_COMIS

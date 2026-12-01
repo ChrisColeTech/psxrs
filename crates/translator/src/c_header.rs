@@ -126,10 +126,10 @@ static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
    into `*seen` and returns 0. A bad address has stopped the run, so the caller's loop must end. */
 static inline int lx_cas(Cpu *c,uint64_t a,uint32_t n,uint64_t *seen,uint64_t value) {
   if (!lx_range(c,a,n)) return 1;
-  void *p=(void*)(uintptr_t)(c->memory_base+a); int same;
+  void *p=(void*)(uintptr_t)(c->memory_base+a); uint8_t same;
 #if defined(LX_NATIVE_X86) /* the instruction itself: the address may be unaligned */
-#define LX_CAS(T,M) {T e=(T)*seen;__asm__ volatile("lock cmpxchg %3,%1" \
-    :"=@ccz"(same),"+m"(*(M*)p),"+a"(e):"r"((T)value):"memory");*seen=e;}
+#define LX_CAS(T,M) {T e=(T)*seen;__asm__ volatile("lock cmpxchg %3,%1\n\tsete %0" \
+    :"=q"(same),"+m"(*(M*)p),"+a"(e):"r"((T)value):"cc","memory");*seen=e;}
 #else
 #define LX_CAS(T,M) {T e=(T)*seen;same=__atomic_compare_exchange_n((T*)p,&e,(T)value,0, \
     __ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST);*seen=e;}
