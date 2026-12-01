@@ -29,7 +29,7 @@ pub struct Scissor {
     pub bottom: i32,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Raster {
     pub cull_front: bool,
     pub cull_back: bool,

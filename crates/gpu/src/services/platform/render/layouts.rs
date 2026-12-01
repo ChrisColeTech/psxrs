@@ -1,0 +1,116 @@
+//! A pipeline with the layouts its draws' sets are made with, kept between draws.
+
+use std::sync::Arc;
+
+use ash::vk;
+
+use super::key_parts::Bindings;
+use super::pipeline_key::PipelineKey;
+use crate::constants::SPIRV_MAGIC;
+use crate::model::Error;
+use crate::services::platform::context::{Context, vk_error};
+
+pub(super) struct Pipeline {
+    context: Arc<Context>,
+    /// The vertex stage's, then the pixel stage's when it has one.
+    pub set_layouts: Vec<vk::DescriptorSetLayout>,
+    pub layout: vk::PipelineLayout,
+    pub pipeline: vk::Pipeline,
+    /// Only while the pipeline is made.
+    modules: Vec<vk::ShaderModule>,
+}
+
+impl Pipeline {
+    pub fn create(context: &Arc<Context>, key: &PipelineKey) -> Result<Self, Error> {
+        let mut created = Self {
+            context: Arc::clone(context),
+            set_layouts: Vec::new(),
+            layout: vk::PipelineLayout::null(),
+            pipeline: vk::Pipeline::null(),
+            modules: Vec::new(),
+        };
+        let (vertex, pixel) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
+        created.add_set(&key.vertex.1, vertex)?;
+        if let Some((_, bindings)) = &key.pixel {
+            created.add_set(bindings, pixel)?;
+        }
+        let info = vk::PipelineLayoutCreateInfo::default().set_layouts(&created.set_layouts);
+        // SAFETY: the set layouts are live and belong to this device.
+        created.layout = unsafe { context.device.create_pipeline_layout(&info, None) }
+            .map_err(|error| vk_error("pipeline-layout creation", error))?;
+        let pixel_words = key.pixel.as_ref().map(|(words, _)| words);
+        let mut stages = Vec::new();
+        for (flag, spirv, name) in [
+            (vertex, Some(&key.vertex.0), "vertex"),
+            (
+                vk::ShaderStageFlags::GEOMETRY,
+                key.geometry.as_ref(),
+                "rectangle",
+            ),
+            (pixel, pixel_words, "pixel"),
+        ] {
+            if let Some(spirv) = spirv {
+                stages.push((flag, created.module(spirv, name)?));
+            }
+        }
+        created.pipeline = super::pipeline::create(context, key, created.layout, &stages)?;
+        created.release_modules();
+        Ok(created)
+    }
+
+    fn add_set(&mut self, bindings: &Bindings, flags: vk::ShaderStageFlags) -> Result<(), Error> {
+        let binding = |(number, kind): &(u32, vk::DescriptorType)| {
+            vk::DescriptorSetLayoutBinding::default()
+                .binding(*number)
+                .descriptor_type(*kind)
+                .descriptor_count(1)
+                .stage_flags(flags)
+        };
+        let bindings: Vec<_> = bindings.iter().map(binding).collect();
+        let info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
+        // SAFETY: info points at the live bindings; the layout is released in Drop.
+        let layout = unsafe {
+            self.context
+                .device
+                .create_descriptor_set_layout(&info, None)
+        }
+        .map_err(|error| vk_error("descriptor-set layout creation", error))?;
+        self.set_layouts.push(layout);
+        Ok(())
+    }
+
+    fn module(&mut self, spirv: &[u32], stage: &'static str) -> Result<vk::ShaderModule, Error> {
+        if spirv.first().copied() != Some(SPIRV_MAGIC) {
+            return Err(Error::Shader(format!("{stage} module has no SPIR-V magic")));
+        }
+        let info = vk::ShaderModuleCreateInfo::default().code(spirv);
+        // SAFETY: the words are aligned and live through the call; released below or in Drop.
+        let module = unsafe { self.context.device.create_shader_module(&info, None) }
+            .map_err(|error| vk_error("shader-module creation", error))?;
+        self.modules.push(module);
+        Ok(module)
+    }
+
+    fn release_modules(&mut self) {
+        for module in self.modules.drain(..) {
+            // SAFETY: the module is owned here, and no pipeline is being made with it.
+            unsafe { self.context.device.destroy_shader_module(module, None) };
+        }
+    }
+}
+
+impl Drop for Pipeline {
+    fn drop(&mut self) {
+        self.release_modules();
+        let device = &self.context.device;
+        // SAFETY: the handles are owned here or null. Each draw shares the pipeline until the
+        // device has finished it, so nothing uses them now.
+        unsafe {
+            device.destroy_pipeline(self.pipeline, None);
+            device.destroy_pipeline_layout(self.layout, None);
+            for layout in &self.set_layouts {
+                device.destroy_descriptor_set_layout(*layout, None);
+            }
+        }
+    }
+}

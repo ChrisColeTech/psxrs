@@ -1,0 +1,120 @@
+//! Render targets: host images keyed by guest address.
+
+use ash::vk;
+
+use super::RenderDevice;
+use crate::model::Error;
+use crate::services::platform::resources::{HostBuffer, Image, layers};
+use crate::services::renderer::request::TargetSpec;
+
+pub(super) struct Target {
+    pub spec: TargetSpec,
+    pub image: Image,
+    /// Nothing has drawn into it yet: its first use clears it.
+    pub fresh: bool,
+}
+
+impl RenderDevice {
+    /// Whether a render target lives at this guest address.
+    pub fn has_target(&self, address: u64) -> bool {
+        self.targets.contains_key(&address)
+    }
+
+    /// The colour target at this address, when something was rendered into it.
+    pub(in crate::services::platform) fn shown(&mut self, address: u64) -> Option<&mut Image> {
+        let target = self.targets.get_mut(&address)?;
+        let rendered = !target.fresh && target.image.aspect == vk::ImageAspectFlags::COLOR;
+        rendered.then_some(&mut target.image)
+    }
+
+    /// The colour targets something has drawn into, in address order.
+    pub fn drawn_targets(&self) -> Vec<TargetSpec> {
+        let color = vk::ImageAspectFlags::COLOR;
+        let drawn = self.targets.values();
+        let drawn = drawn.filter(|target| !target.fresh && target.image.aspect == color);
+        let mut specs: Vec<TargetSpec> = drawn.map(|target| target.spec).collect();
+        specs.sort_by_key(|spec| spec.address);
+        specs
+    }
+
+    /// Makes sure the target exists with this shape; a target whose shape changed is new.
+    pub(super) fn ensure(&mut self, spec: TargetSpec, depth: bool) -> Result<(), Error> {
+        if self
+            .targets
+            .get(&spec.address)
+            .is_some_and(|held| held.spec == spec)
+        {
+            return Ok(());
+        }
+        let (usage, aspect) = if depth {
+            let stencil = match spec.has_stencil() {
+                true => vk::ImageAspectFlags::STENCIL,
+                false => vk::ImageAspectFlags::empty(),
+            };
+            (
+                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                vk::ImageAspectFlags::DEPTH | stencil,
+            )
+        } else {
+            (
+                vk::ImageUsageFlags::COLOR_ATTACHMENT
+                    | vk::ImageUsageFlags::SAMPLED
+                    | vk::ImageUsageFlags::TRANSFER_SRC,
+                vk::ImageAspectFlags::COLOR,
+            )
+        };
+        let extent = vk::Extent2D {
+            width: spec.width,
+            height: spec.height,
+        };
+        let image = Image::create(&self.context, spec.format, extent, usage, aspect)?;
+        let fresh = true;
+        let target = Target { spec, image, fresh };
+        self.targets.insert(spec.address, target);
+        Ok(())
+    }
+
+    /// The top-left `width` x `height` texels of the colour target at `address`, as tight rows
+    /// of its own bytes; `None` when nothing was rendered there.
+    pub fn read_target(
+        &mut self,
+        address: u64,
+        width: u32,
+        height: u32,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let Some(target) = self.targets.get_mut(&address) else {
+            return Ok(None);
+        };
+        let color = vk::ImageAspectFlags::COLOR;
+        if target.image.aspect != color || target.fresh {
+            return Ok(None);
+        }
+        let extent = vk::Extent2D {
+            width: width.min(target.spec.width),
+            height: height.min(target.spec.height),
+        };
+        let bytes = u64::from(extent.width) * u64::from(extent.height) * 4;
+        let staging = HostBuffer::read_back(&self.context, bytes)?;
+        let (device, image) = (self.context.device.clone(), &mut target.image);
+        self.commands.run(None, None, |buffer| {
+            let reading = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
+            image.transition(buffer, reading);
+            let region = [vk::BufferImageCopy::default()
+                .image_subresource(layers(color))
+                .image_extent(extent.into())];
+            // SAFETY: the image is in the transfer layout, the region is inside it, and the
+            // staging buffer holds width x height four-byte texels.
+            unsafe {
+                device.cmd_copy_image_to_buffer(
+                    buffer,
+                    image.image,
+                    reading,
+                    staging.buffer,
+                    &region,
+                )
+            };
+            Ok(())
+        })?;
+        Ok(Some(staging.bytes()[..bytes as usize].to_vec()))
+    }
+}
