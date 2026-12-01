@@ -1,0 +1,130 @@
+//! What a program meets outside itself, made up from a seed. Memory, textures and attribute
+//! planes are functions, so any address and any descriptor has a value. The interpreter and
+//! the IR evaluator use the same world, and a texture read hashes its coordinates: a
+//! difference in one bit of a coordinate changes every later result.
+
+use shader::WordPath;
+
+pub struct World {
+    pub seed: u64,
+    pub user_data: Vec<u32>,
+    /// The barycentric weights of this pixel.
+    pub weights: [f32; 2],
+    /// Window x, y, depth and w.
+    pub position: [f32; 4],
+    pub vertex: u32,
+    pub instance: u32,
+}
+
+const ADDRESS_MASK: u64 = 0xffff_ffff_fffc;
+
+fn scramble(value: u64) -> u64 {
+    let mut mixed = value.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    mixed = (mixed ^ mixed >> 30).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    mixed = (mixed ^ mixed >> 27).wrapping_mul(0x94d0_49bb_1331_11eb);
+    mixed ^ mixed >> 31
+}
+
+/// A float as it is hashed: one NaN, and one zero.
+fn canonical(bits: u32) -> u32 {
+    let value = f32::from_bits(bits);
+    if value.is_nan() {
+        f32::NAN.to_bits()
+    } else if value == 0.0 {
+        0
+    } else {
+        bits
+    }
+}
+
+impl World {
+    pub fn new(seed: u64, user_data: usize) -> Self {
+        let mut world = Self {
+            seed,
+            user_data: Vec::new(),
+            weights: [0.0; 2],
+            position: [0.0; 4],
+            vertex: 0,
+            instance: 0,
+        };
+        let count = user_data as u64;
+        world.user_data = (0..count)
+            .map(|key| world.float(1, key).to_bits())
+            .collect();
+        world.weights = [0, 1].map(|key| world.unit(2, key) * 0.5);
+        // Near the origin in half of the worlds, where the limits a program reads are.
+        let range = if seed.is_multiple_of(2) { 64.0 } else { 4.0 };
+        world.position = [0, 1, 2, 3].map(|key| (world.unit(3, key) * range).floor() + 0.5);
+        world
+    }
+
+    fn hash(&self, domain: u64, key: u64) -> u64 {
+        scramble(scramble(self.seed ^ domain << 56) ^ key)
+    }
+
+    /// From 0 up to 1.
+    fn unit(&self, domain: u64, key: u64) -> f32 {
+        (self.hash(domain, key) >> 40) as f32 / (1 << 24) as f32
+    }
+
+    /// A number a program may meet. Exact values are common, so that every compare and
+    /// every side of a branch is taken in some world, and none is too large for a loop.
+    fn float(&self, domain: u64, key: u64) -> f32 {
+        let unit = self.unit(domain, key);
+        match self.hash(domain, !key) % 8 {
+            0 => 0.0,
+            1 => 1.0,
+            2 => -1.0,
+            3 => unit * 40.0,
+            4 => unit * -4.0,
+            5 => unit * 2.0 - 1.0,
+            _ => unit,
+        }
+    }
+
+    pub fn memory(&self, address: u64) -> u32 {
+        self.float(4, address & ADDRESS_MASK).to_bits()
+    }
+
+    /// The draw word at a path, `skip` dwords on: a user word, or a word behind pointers.
+    pub fn at(&self, path: &WordPath, skip: u32) -> u32 {
+        let path = path.offset(skip).expect("a path");
+        let user = |index: u8| self.user_data[usize::from(index)];
+        let Some((last, pointers)) = path.hops.split_last() else {
+            return user(path.register);
+        };
+        let wide = |low: u32, high: u32| u64::from(high) << 32 | u64::from(low);
+        let mut base = wide(user(path.register), user(path.register + 1));
+        for hop in pointers {
+            let next = base.wrapping_add(4 * u64::from(*hop));
+            base = wide(self.memory(next), self.memory(next.wrapping_add(4)));
+        }
+        self.memory(base.wrapping_add(4 * u64::from(*last)))
+    }
+
+    /// An attribute channel's value at the first vertex, and its change along each weight.
+    pub fn plane(&self, attribute: u8, channel: u8) -> [f32; 3] {
+        let key = u64::from(attribute) << 8 | u64::from(channel) << 4;
+        // Some channels are one exact value across the primitive, as a flag is.
+        match self.hash(7, key) % 4 {
+            0 => [1.0, 0.0, 0.0],
+            1 => [0.0, 0.0, 0.0],
+            _ => [0, 1, 2].map(|part| self.unit(5, key | part)),
+        }
+    }
+
+    /// What a texture gives. The descriptors are known by their first words.
+    pub fn texel(&self, image: u32, sampler: Option<u32>, coordinates: &[u32]) -> [f32; 4] {
+        let start = u64::from(image) << 32 | u64::from(sampler.unwrap_or(1));
+        let key = coordinates.iter().fold(scramble(start), |key, bits| {
+            scramble(key ^ u64::from(canonical(*bits)))
+        });
+        [0, 1, 2, 3].map(|channel| self.unit(6, key ^ channel))
+    }
+}
+
+/// The same word, where any NaN is as good as another. Nothing else is let through.
+pub fn same(left: u32, right: u32) -> bool {
+    let nan = |bits| f32::from_bits(bits).is_nan();
+    left == right || (nan(left) && nan(right)) || (left | right) << 1 == 0
+}

@@ -38,7 +38,11 @@ struct Coverage {
     compiling: Duration,
     validating: Duration,
     slowest: (Duration, usize),
+    /// FNV-1a over every module's words, in order: it changes when any module does.
+    fingerprint: u64,
 }
+
+const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
 fn blocker(error: &Error) -> String {
     match error {
@@ -95,6 +99,9 @@ impl Coverage {
         let compiling = started.elapsed();
         self.compiling += compiling;
         self.slowest = self.slowest.max((compiling, code.len()));
+        for word in compiled.iter().flat_map(|compiled| &compiled.spirv) {
+            self.fingerprint = (self.fingerprint ^ u64::from(*word)).wrapping_mul(FNV_PRIME);
+        }
         let started = Instant::now();
         let validated = compiled.as_ref().ok().map(|c| support::validate(&c.spirv));
         self.validating += started.elapsed();
@@ -116,7 +123,10 @@ impl Coverage {
 
 #[test]
 fn coverage_of_every_distinct_program_in_the_dumps_when_enabled() {
-    let mut coverage = Coverage::default();
+    let mut coverage = Coverage {
+        fingerprint: 0xcbf2_9ce4_8422_2325,
+        ..Coverage::default()
+    };
     support::dumps::distinct_programs(&mut |_, program, code| coverage.add(program.kind, code));
     if coverage.programs == 0 {
         return;
@@ -165,6 +175,7 @@ fn coverage_of_every_distinct_program_in_the_dumps_when_enabled() {
         writeln!(out, "invalid: {}", message.lines().next().unwrap_or("")).expect("write");
     }
     println!("{out}");
+    println!("fingerprint of all modules: {:016x}", coverage.fingerprint);
     // Timings vary from run to run, so they are printed and kept out of the evidence file.
     println!(
         "time: compile {:.1?}, spirv-val {:.1?}; slowest compile {:.1?} ({} bytes of code)",

@@ -8,7 +8,7 @@ use crate::constants::{
     BUFFER_DESCRIPTOR_DWORDS, BYTE_TO_DWORD_SHIFT, FIELD_OPERAND, FIELD_RESOURCE, POINTER_DWORDS,
 };
 use crate::model::{
-    BinaryOp, Error, Instruction, Operand, ValueId, ValueKind, ValueType, WordPath,
+    BinaryOp, Error, Generation, Instruction, Operand, ValueId, ValueKind, ValueType, WordPath,
 };
 
 fn table_words(opcode: u16) -> Option<u8> {
@@ -68,7 +68,7 @@ impl Translator<'_> {
         // A descriptor that starts in (or right at the end of) user data and runs past what
         // the draw call supplied.
         let supplied = self.binary.registers.user_sgprs.len();
-        let start = usize::from(base);
+        let start = usize::from(base.saturating_sub(self.binary.first_user_sgpr()));
         if start <= supplied && start + dwords > supplied {
             return Err(Error::MissingUserSgpr {
                 base,
@@ -123,7 +123,15 @@ impl Translator<'_> {
     /// dwords, a register offset bytes.
     fn buffer_load(&mut self, instruction: &Instruction, count: u8) -> Result<(), Error> {
         let (buffer, _) = self.buffer_resource(instruction, instruction.sources[0])?;
-        let Operand::Sgpr(destination) = instruction.destination else {
+        let destination = instruction.destination;
+        let register = |index: u8| match (destination, self.binary.generation, index) {
+            (Operand::Sgpr(first), ..) => Some(Operand::Sgpr(first.saturating_add(index))),
+            // gfx10 programs also load words into either half of VCC, or both.
+            (Operand::VccLo | Operand::VccHi, Generation::Gfx10, 0) => Some(destination),
+            (Operand::VccLo, Generation::Gfx10, 1) => Some(Operand::VccHi),
+            _ => None,
+        };
+        let Some(registers) = (0..count).map(register).collect::<Option<Vec<Operand>>>() else {
             return Err(self.untranslated(instruction));
         };
         let first = match instruction.sources[1] {
@@ -134,11 +142,10 @@ impl Translator<'_> {
                 self.binary(BinaryOp::ShiftRightLogical, bytes, shift)?
             }
         };
-        for index in 0..count {
-            let step = self.constant(u32::from(index))?;
+        for (index, register) in (0..).zip(registers) {
+            let step = self.constant(index)?;
             let dword = self.binary(BinaryOp::Add, first, step)?;
             let value = self.word(ValueKind::BufferWord { buffer, dword })?;
-            let register = Operand::Sgpr(destination.saturating_add(index));
             self.write(instruction, register, value)?;
         }
         Ok(())

@@ -1,10 +1,10 @@
 use crate::constants::{
     PS_INPUT_BITS, PS_INPUT_POSITION_FIRST, PS_INPUT_POSITION_LAST, PS_INPUT_PULL_MODEL_BIT,
     PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT, USER_DATA_SGPRS, VERTEX_INSTANCE_REGISTER,
-    VGPR_COUNT,
+    VGPR_COUNT, gfx10,
 };
 use crate::model::{
-    Input, Interpolation, Operand, ShaderRegisters, ShaderStage, ValueId, ValueKind,
+    Generation, Input, Interpolation, Operand, ShaderBinary, ShaderStage, ValueId, ValueKind,
 };
 
 /// What a register holds: nothing yet, a value the hardware loads at entry (made into an IR value
@@ -74,27 +74,38 @@ impl Registers {
         }
     }
 
-    /// The register file as the hardware hands it to the first instruction of `stage`.
-    pub fn entry(stage: ShaderStage, registers: &ShaderRegisters) -> Self {
+    /// The register file as the hardware hands it to the program's first instruction (the
+    /// first one after a gfx10 vertex program's prologue).
+    pub fn entry(binary: &ShaderBinary) -> Self {
+        let (stage, registers) = (binary.stage, &binary.registers);
+        let (limit, vertex, instance) = match binary.generation {
+            Generation::Gfx7 => (USER_DATA_SGPRS, 0, VERTEX_INSTANCE_REGISTER),
+            Generation::Gfx10 => (
+                gfx10::USER_DATA_SGPRS,
+                gfx10::GEOMETRY_VERTEX_REGISTER,
+                gfx10::GEOMETRY_INSTANCE_REGISTER,
+            ),
+        };
         // The draw call says how many SGPRs carry user data; the scalars the hardware loads
         // itself follow them.
         let user = u8::try_from(registers.user_sgprs.len())
-            .unwrap_or(USER_DATA_SGPRS)
-            .min(USER_DATA_SGPRS);
+            .unwrap_or(limit)
+            .min(limit);
         let mut sgpr = vec![Slot::Undefined; SGPR_COUNT];
         for index in 0..user {
-            sgpr[usize::from(index)] = Slot::Entry(ValueKind::UserData(index));
+            let register = usize::from(binary.first_user_sgpr() + index);
+            sgpr[register] = Slot::Entry(ValueKind::UserData(index));
         }
         if stage == ShaderStage::Pixel {
             sgpr[usize::from(user)] = Slot::Entry(ValueKind::Input(Input::PrimitiveMask));
         }
         let mut vgpr = vec![Slot::Undefined; VGPR_COUNT];
         match stage {
-            // v1 and v2 hold the instance index divided by a step rate the draw sets; they
-            // stay undefined until the draw's rates are an input here.
+            // On gfx7, v1 and v2 hold the instance index divided by a step rate the draw sets;
+            // they stay undefined until the draw's rates are an input here.
             ShaderStage::Vertex => {
-                vgpr[0] = Slot::Entry(ValueKind::Input(Input::VertexId));
-                vgpr[VERTEX_INSTANCE_REGISTER] = Slot::Entry(ValueKind::Input(Input::InstanceId));
+                vgpr[vertex] = Slot::Entry(ValueKind::Input(Input::VertexId));
+                vgpr[instance] = Slot::Entry(ValueKind::Input(Input::InstanceId));
             }
             ShaderStage::Compute => {
                 for component in 0..3 {

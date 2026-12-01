@@ -31,6 +31,8 @@ pub(crate) fn has_translation(instruction: &Instruction) -> bool {
         Class::Mimg => image_forms::has_translation(opcode),
         Class::Exp => true,
         Class::Ds => quad::has_translation(opcode),
+        // Only an operation with a rule is given this class.
+        Class::Gfx10 => true,
         _ => false,
     }
 }

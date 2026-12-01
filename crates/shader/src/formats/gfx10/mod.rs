@@ -5,17 +5,18 @@ mod image;
 mod lower;
 mod memory;
 mod operand;
+mod prologue;
 mod scalar;
 mod sdwa;
 mod vector;
 mod vop3;
 
 use super::reader::Reader;
-use crate::constants::gfx10::{FIELD_RESERVED, NO_FETCH_SHADER};
-use crate::constants::gfx10_opcodes::OPERATIONS;
-use crate::constants::{DWORD_BYTES, FIELD_CLASS, FIELD_FETCH};
+use crate::constants::gfx10::{FIELD_RESERVED, NO_END, NO_FETCH_SHADER};
+use crate::constants::gfx10_opcodes::{OPERATIONS, sopp};
+use crate::constants::{DWORD_BYTES, FIELD_CLASS, FIELD_FETCH, FIELD_PADDING};
 use crate::model::gfx10::{Control, Encoding, Instruction, Operation, WaveSize};
-use crate::model::{self, Error, Generation};
+use crate::model::{self, Error, Generation, ShaderStage};
 
 /// Where an instruction starts and what its masks are: what every refusal and width needs.
 #[derive(Clone, Copy)]
@@ -161,6 +162,28 @@ pub(crate) fn decode_all(wave: WaveSize, code: &[u8]) -> Result<Vec<Instruction>
         instructions.push(decode_one(&mut reader, wave)?);
     }
     Ok(instructions)
+}
+
+/// Decodes and lowers one program. It ends at its last `s_endpgm`: only `s_code_end` padding
+/// may follow, and it is dropped. A vertex program loses its primitive prologue.
+pub(super) fn decode_program(
+    stage: ShaderStage,
+    code: &[u8],
+) -> Result<Vec<model::Instruction>, Error> {
+    let mut decoded = decode_all(WaveSize::Wave64, code)?;
+    let is = |instruction: &Instruction, opcode| {
+        (instruction.encoding, instruction.opcode) == (Encoding::Sopp, opcode)
+    };
+    while decoded.pop_if(|last| is(last, sopp::S_CODE_END)).is_some() {}
+    match decoded.last() {
+        Some(last) if is(last, sopp::S_ENDPGM) => {}
+        Some(last) => return Err(lower::refuse(last, FIELD_PADDING, NO_END)),
+        None => return Err(Error::decode(Generation::Gfx10, 0, FIELD_PADDING, NO_END)),
+    }
+    if stage == ShaderStage::Vertex {
+        decoded = prologue::remove(&decoded)?;
+    }
+    decoded.iter().map(lower::lower).collect()
 }
 
 /// Decodes one instruction and lowers it to the record the translator takes. The translator

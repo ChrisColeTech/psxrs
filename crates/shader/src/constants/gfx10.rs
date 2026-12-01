@@ -54,6 +54,18 @@ pub const EXPORT_PRIMITIVE: u8 = 20;
 pub const EXPORT_PARAMETER_FIRST: u8 = 32;
 pub const EXPORT_PARAMETER_LAST: u8 = 63;
 
+/// A vertex program's entry state (docs/waves/RDNA.md, "The entry state"): the first user
+/// word's SGPR, then the registers that hold the vertex and the instance index.
+pub const GEOMETRY_USER_SGPR: u8 = 8;
+pub const GEOMETRY_VERTEX_REGISTER: usize = 5;
+pub const GEOMETRY_INSTANCE_REGISTER: usize = 8;
+/// The most user-data words a graphics stage has; gfx7 has sixteen.
+pub const USER_DATA_SGPRS: u8 = 32;
+/// The largest result of `v_fract_f32`, the float below 1.0.
+pub const FRACT_LIMIT: u32 = 0x3f7f_ffff;
+
+pub const FIELD_PROLOGUE: &str = "primitive prologue";
+pub const FIELD_COLOR_FORMAT: &str = "colour format";
 pub const FIELD_DPP: &str = "DPP";
 pub const FIELD_SDWA: &str = "SDWA";
 pub const FIELD_FORM: &str = "encoding form";
@@ -64,4 +76,5 @@ pub const FIELD_IMAGE_FLAGS: &str = "image flags";
 pub const FIELD_BUFFER_FLAGS: &str = "buffer flags";
 pub const FIELD_LOWERING: &str = "translation";
 pub const NOT_LOWERED: &str = "no gfx10 translation rule";
+pub const NO_END: &str = "the program does not end at s_endpgm";
 pub const NO_FETCH_SHADER: &str = "gfx10 programs have no fetch shader";

@@ -14,7 +14,7 @@ use crate::constants::opcodes::sopp::S_ENDPGM;
 use crate::constants::{
     DWORD_BYTES, EXTENDED_PAYLOAD_MASK, FIELD_CLASS, FIELD_PADDING, SOPP_BRANCHES,
 };
-use crate::model::{Class, Control, Error, Generation, Instruction, Operand};
+use crate::model::{Class, Control, Error, Generation, Instruction, Operand, ShaderStage};
 
 pub(crate) use container::find_programs;
 pub(crate) use dialect::{Dialect, Encoding};
@@ -120,11 +120,15 @@ pub(crate) fn decode_extent(
     Ok((instructions, reader.offset()))
 }
 
-/// Decodes one program that must fill `code` exactly.
+/// Decodes one program that must fill `code` exactly, apart from gfx10's padding.
 pub(crate) fn decode_program(
     generation: Generation,
+    stage: ShaderStage,
     code: &[u8],
 ) -> Result<Vec<Instruction>, Error> {
+    if generation == Generation::Gfx10 {
+        return gfx10::decode_program(stage, code);
+    }
     let (instructions, end) = decode_extent(generation, code)?;
     if end != code.len() {
         return Err(Error::decode(

@@ -11,12 +11,12 @@ pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{
     AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage, BinaryOp,
-    BufferControl, BufferResource, Carry, Class, CompiledShader, Control, Domain, DrawWord,
-    EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchShader, FlowRefusal,
-    Generation, ImageControl, ImageResource, ImageShape, Input, Instruction, Interpolation,
-    LogicOp, Loop, Operand, Operation, Program, ResourcePlan, SampleLevel, SamplerResource,
-    ShaderBinary, ShaderRegisters, ShaderStage, TernaryOp, UnaryOp, Value, ValueId, ValueKind,
-    ValueType, VertexInput, WordPath, mnemonic,
+    BufferControl, BufferResource, Carry, Class, ColorFormat, CompiledShader, Control, Domain,
+    DrawWord, EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchShader,
+    FlowRefusal, Generation, ImageControl, ImageResource, ImageShape, Input, Instruction,
+    Interpolation, LogicOp, Loop, Operand, Operation, Program, ResourcePlan, SampleLevel,
+    SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp,
+    Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, mnemonic,
 };
 
 use constants::{ERROR_WAVE64_ONLY, ERROR_WORKGROUP};
@@ -74,7 +74,7 @@ pub fn parse_fetch_shader(generation: Generation, code: &[u8]) -> Result<FetchSh
 /// Decodes one program and translates it to IR, before any pass runs.
 pub fn decode(binary: &ShaderBinary) -> Result<Program, Error> {
     validate_metadata(binary)?;
-    let instructions = formats::decode_program(binary.generation, &binary.code)?;
+    let instructions = formats::decode_program(binary.generation, binary.stage, &binary.code)?;
     translate::translate(binary, &instructions)
 }
 
