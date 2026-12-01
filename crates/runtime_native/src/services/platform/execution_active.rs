@@ -85,6 +85,15 @@ pub(crate) fn clear() {
     }
 }
 
+/// The running guest's own memory: its modules' segments and its mappings.
+pub(crate) fn guest_ranges() -> Result<Vec<(u64, u64)>, RuntimeError> {
+    let active =
+        current().map_err(|()| RuntimeError::new("guest memory", "ranges", "no active runtime"))?;
+    let mut ranges = active.ranges;
+    ranges.extend(active.dynamic.ranges()?);
+    Ok(ranges)
+}
+
 pub(crate) fn contains_rip(rip: u64) -> bool {
     current().is_ok_and(|active| {
         active

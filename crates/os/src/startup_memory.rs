@@ -1,6 +1,8 @@
+mod protect;
 mod query;
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::{Registry, RegistryError, Value};
@@ -11,7 +13,8 @@ const ERROR_TRY_AGAIN: u64 = 0x8002_0023;
 const ERROR_BAD_ADDRESS: u64 = 0x8002_000e;
 /// The direct-memory page: lengths and alignments are multiples of it; alignment 0 means it.
 const DIRECT_PAGE: u64 = 0x4000;
-/// The largest memory type `sceKernelAllocateDirectMemory` accepts (shadPS4 `memory.cpp:40`).
+/// The largest memory type `sceKernelAllocateDirectMemory` accepts (shadPS4 `memory.cpp:40`),
+/// unless `DirectMemory::any_type` is set.
 const MAX_MEMORY_TYPE: u32 = 10;
 
 /// The physical allocations (start to size and type) and the direct mappings that show them
@@ -19,17 +22,21 @@ const MAX_MEMORY_TYPE: u32 = 10;
 #[derive(Clone)]
 pub(crate) struct DirectMemory {
     size: u64,
+    /// An allocation may have any memory type (`KernelServices::accept_any_direct_memory_type`).
+    pub(crate) any_type: Arc<AtomicBool>,
     pub(crate) allocations: Arc<Mutex<BTreeMap<u64, (u64, u32)>>>,
     pub(crate) mappings: Arc<Mutex<BTreeMap<u64, (u64, u64)>>>,
 }
 
-pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<(), RegistryError> {
+pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<DirectMemory, RegistryError> {
     let memory = DirectMemory {
         size,
+        any_type: Arc::default(),
         allocations: Arc::new(Mutex::new(BTreeMap::new())),
         mappings: Arc::new(Mutex::new(BTreeMap::new())),
     };
     crate::startup_memory_release::register(registry, &memory)?;
+    protect::register(registry)?;
     query::register(registry, memory.clone())?;
     let allocate_memory = memory.clone();
     let map_memory = memory.clone();
@@ -83,7 +90,8 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<(), Registr
             mappings.insert(address, (length, physical));
             Ok(Value::Integer(0))
         }),
-    )
+    )?;
+    Ok(memory)
 }
 
 /// `sceKernelAllocateDirectMemory(start, end, length, alignment, type, *out)`: arguments are
@@ -102,7 +110,7 @@ fn allocate(memory: &DirectMemory, args: &dyn crate::Args) -> Result<Value, Regi
         || length == 0
         || !length.is_multiple_of(DIRECT_PAGE)
         || !alignment.is_multiple_of(DIRECT_PAGE)
-        || memory_type > MAX_MEMORY_TYPE
+        || (memory_type > MAX_MEMORY_TYPE && !memory.any_type.load(Ordering::SeqCst))
         || output == 0
     {
         return Ok(Value::Integer(ERROR_INVALID_ARGUMENT));
