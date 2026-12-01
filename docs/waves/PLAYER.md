@@ -48,7 +48,7 @@ The player's host has no code for one console only, so PS4 and PS5 runs, and eve
 (the guest's exit or crash, or a refusal), take the same path: the run's thread ends. **No title
 was run.**
 
-### The window test
+### The stop panel's window test
 
 `crates/build/tests/stop_panel_window.rs`, opt-in, each scenario in its own process. Use it only
 when no title, game or device test is running. It does not look for games other than
@@ -78,3 +78,54 @@ worktree before any product file was changed. The run's end in the test is made 
 flip, then the stop. **Not tried:** a real fullscreen switch, a real move to a screen with
 another scale, a minimised window, a device that is really lost (the thread's handling of the
 error is tested without one), and the player's own `RunHost`, which the test's host copies.
+
+## 2. Sticks and part-pressed triggers through the control pipe
+
+`press <inputs>[~seconds]` and `release <inputs>`, with the inputs joined by `+` in any mix:
+
+| Input | Meaning |
+|---|---|
+| `Cross`, `L2`, ... | a button, as before |
+| `LUp`, `LDown`, `LLeft`, `LRight`, and the same with `R` | a stick, all the way on one axis |
+| `L<x>/<y>`, `R<x>/<y>` | both axes of a stick, each -1 to 1, with y up: `R0.5/-0.25` |
+| `L2:<n>`, `R2:<n>` (or `ZL:`, `ZR:`) | a trigger, part way: above 0, up to 1 |
+
+- **nxrs's words are used for the sticks** (`src/os/src/input/script.rs` at `780b0b5`; there is a
+  `PROVENANCE.tsv` row). Here upper and lower case are the same. nxrs has no word for a
+  part-pressed trigger, so `L2:<n>` is ours. nxrs also releases a press after 0.15 s by default,
+  and here a press without `~seconds` is held, as it already was for buttons.
+- **Values.** A stick's value gets nxrs's range and rounding, and then the conversion that real
+  XInput sticks have: -1 is 0, 0 is 128, 0.5 is 192, 1 is 255, and y is turned over. A trigger's is
+  `n x 255`, rounded. There is no dead zone. A pull does not press the trigger's button: for both,
+  use `L2+L2:0.5`. **The button alone still reads as a full pull (255),** so a pull that rounds to
+  0 is refused. To end a pull, use `release`.
+- **Holding.** `~seconds` is 30 at most. The pipe takes one command for each connection, and
+  **buttons stay held when the client goes away, so sticks and triggers do too**. Nothing resets
+  them. A release goes by axis, whatever the value: `release L0/0` centres the left stick, and
+  `release LUp` only its y. A timed release also ends a newer press of the same axis, as it does
+  for buttons.
+- **Refused by name, with no effect at all** (not on the buttons beside it either): a value that
+  is out of range or not a number, an axis given twice (`LUp+LDown`), and an unknown word.
+- **Real pads are not changed.** With nothing held, their axes pass through as they were. A held
+  axis takes the place of the real one, whose last value comes back when it is released. A quiet
+  run opens no controllers, so there only the pipe moves them.
+- **The log** has the command, and a line with all the axes as they are sent on
+  (`input: control axes left 128,0 right 128,128 L2 0 R2 128`). The pipe's `help` and
+  `quiet_play.py --help` (`--at`) explain the words.
+
+**Tests.** `input/tests/scripted_axes.rs` (5): each direction; 201 positions of a stick, each the
+same byte as an XInput stick's there; the triggers; the refusals, and the words that are left to
+the buttons; holding over a real pad's axes, and letting go. `front/.../tests/press.rs` (2): the
+grammar, the timed release and the refusals. `cli/tests/pad_route.rs` (1 more): the words, as far
+as what `scePadReadState` writes (centre, near the centre, part way, full, with buttons).
+`os/tests/pad_axes_queries.rs` (2): all 256 values of each axis through `scePadRead` and
+`scePadReadState`, with a PS4 title's functions and with a PS5 title's (they are the same two
+functions); a part-pressed trigger beside its button. `scripts/test_quiet_play.py` (2 more): the
+help, and a command sent as it was given. The old code refuses all of these words as unknown
+buttons, so the new tests cannot pass on it (not run: their functions do not exist there).
+
+**On a real window** (W-QUIET's window test, run once): the pipe's
+`press LUp+R2:0.5+Cross~0.1` reached the host as left 128,0 and R2 128 with Cross, and all were
+released 0.1 s later. `press L0.5/-0.5` was still held 0.3 s after its client had gone, until its
+release. `press Cross+L2:2` changed nothing. `status` said `pads none`, and every change came
+from the pipe. **No title has read these values.**

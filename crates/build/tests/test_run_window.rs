@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use grey_host::{FRAMES, Host, KEYS, PRESSES, STOP, VIDEO, WINDOW, control, icon};
+use grey_host::{AXES, FRAMES, Host, KEYS, PRESSES, STOP, VIDEO, WINDOW, control, icon};
 use quiet_window::{foreground, guard, title_runs, wait};
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -91,6 +91,33 @@ fn cover(window: HWND) -> HWND {
     }
 }
 
+/// The pipe's sticks and triggers reach the host and no controller's do; a timed press lets go,
+/// another is held after its client has gone, and a bad one changes nothing.
+fn sticks_and_triggers() {
+    assert!(AXES.lock().expect("axes").is_empty(), "no controller");
+    let reply = control("press LUp+R2:0.5+Cross~0.1");
+    assert_eq!(reply, "pressed Cross+left stick y 0+R2 pull 128\n");
+    wait(300);
+    control("press L0.5/-0.5");
+    let refused = control("press Cross+L2:2");
+    assert!(refused.contains("bad stick or trigger value"));
+    wait(300);
+    let rest = input::Axes::default();
+    let (mut first, mut part) = (rest, rest);
+    (first.left, first.r2) = ((128, 0), 128);
+    part.left = (192, 192);
+    let seen = || {
+        let seen = AXES.lock().expect("axes");
+        assert!(seen.iter().all(|(device, _)| device == "control"));
+        seen.iter().map(|(_, axes)| *axes).collect::<Vec<_>>()
+    };
+    assert_eq!(seen(), [first, rest, part], "and the last is still held");
+    let reply = control("release L0/0");
+    assert_eq!(reply, "released left stick x+left stick y\n");
+    assert_eq!(seen(), [first, rest, part, rest]);
+    assert_eq!(PRESSES.load(Ordering::Acquire), 4, "Cross again, once");
+}
+
 #[test]
 fn a_test_run_window_leaves_the_owner_alone() {
     if std::env::var_os("PSXRS_TEST_RUN_WINDOW").is_none() {
@@ -162,6 +189,7 @@ fn a_test_run_window_leaves_the_owner_alone() {
     control("press Cross~0.1");
     wait(300);
     assert_eq!(PRESSES.load(Ordering::Acquire), 2, "pressed and released");
+    sticks_and_triggers();
 
     let cover = cover(hwnd);
     let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;

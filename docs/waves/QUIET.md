@@ -20,8 +20,8 @@ anything. Normal play is not changed.
 - **Input.** The function that opens the pads is never called and there is no polling thread, so
   XInput and HID are not touched: no read, rumble, light bar, trigger, motion or touch pad. Keys
   and mouse presses are dropped before the code that acts on them. The close button, Alt+F4 and
-  the pipe's `quit` work. The pipe works as before: buttons (L2 and R2 among them) and touch. It
-  has never had a command for the sticks or for part of a trigger. (In a normal run Alt+F4 did
+  the pipe's `quit` work. The pipe works as before: buttons (L2 and R2 among them) and touch,
+  and since W-PLAYER sticks and part-pressed triggers (PLAYER.md). (In a normal run Alt+F4 did
   nothing, because the window kept the key from Windows. Fixed apart, as nxrs does it: only
   Alt+F4 goes on to Windows. Alt alone or F10 would open the window menu and hold the keyboard.
   Every other key does what it did, keys pressed with Alt included.)
@@ -50,8 +50,8 @@ anything. Normal play is not changed.
   commands and focus), `test_run_audio silent|on` and `test_run_window <handle>`.
 
 nxrs's `NXRS_NO_ACTIVATE` only shows its window with `SW_SHOWNOACTIVATE`. Nothing was ported, so
-there is no `PROVENANCE.tsv` row. The stop text names the run's own `lift-run.log`. That the panel
-is likely hidden once frames have been shown is a later slice.
+there is no `PROVENANCE.tsv` row. The stop text names the run's own `lift-run.log`. Since W-PLAYER
+a stopped run's panel is shown over its last frame, and `status` has a `window_shows` line.
 
 ### What a run agent uses
 
@@ -82,17 +82,18 @@ limit of its own:
 `psxrs-build.exe lift-run <package> --test-run <full path>\<new folder>` with
 `PSXRS_X5_CONTINUE=1`.
 
-### The window test (not run)
+### The window test
 
-**The mode has not been proven on a real window.** Its rules are tested as decisions. Run 37 was
-open through the wave, so no window was opened. Run this once, with no title or game running and
-GPU 1 idle (look at `nvidia-smi`). From the repository, in PowerShell:
+W-QUIET did not run it (run 37 was open through the wave). **W-PLAYER ran it once, and it passed**
+(2026-12-01, 7.2 s, GPU 1 idle, no title or game; a debug build with W-PLAYER's changes, which add
+the sticks and triggers to the test). The foreground window did not change. Run it with no title
+or game running and GPU 1 idle (look at `nvidia-smi`). From the repository, in PowerShell:
 
 ```powershell
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'; $env:PSXRS_TEST_RUN_WINDOW = '1'; cargo test -j 4 -p cli --test test_run_window -- --nocapture; Remove-Item Env:PSXRS_TEST_RUN_WINDOW
 ```
 
-By its waits it should take about 10 seconds once built (not timed). It opens two windows at the
+It opens two windows at the
 bottom of the window order, without activation: the test run's (1280x720 with changing grey
 frames, GPU 1) and a plain one that covers it. They can be seen where nothing is in front of
 them. It is skipped while a `lift-image.exe` runs, but **it does not look for other games or at
@@ -104,6 +105,7 @@ once with exit code 99. It only posts messages to its own window. It checks:
 - posted keys (Escape, F1, F3, F11, X), a click, a press on the caption, minimise and maximise
   commands: none reach the host, the window stays, and all nine count as use. The pipe's Cross
   does reach it;
+- the pipe's sticks and triggers reach the host, and nothing else moves them;
 - a click's activation is refused, and raising the window leaves it below the one covering it;
 - covered: frames go on and the captures change, both with `PrintWindow` and with the last frame;
 - a minimise is undone, and then frames go on and the last frame changes (not tried with

@@ -8,7 +8,7 @@ use crate::constants::control;
 use crate::model::control::Command;
 
 use super::screenshot::capture;
-use super::{message_loop::State, test_window, title};
+use super::{message_loop::State, presses, test_window, title};
 
 pub fn tick(hwnd: HWND, state: &mut State<'_>) {
     while let Ok(event) = state.session.input.try_recv() {
@@ -29,15 +29,8 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
                 device,
                 button: input,
                 pressed,
-            } => button(state, &device, input, pressed),
-            input::Event::Axes { device, axes } => {
-                state.host.axes_changed(&device, axes);
-                state
-                    .session
-                    .status
-                    .input_events
-                    .fetch_add(1, Ordering::AcqRel);
-            }
+            } => presses::button(state, &device, input, pressed),
+            input::Event::Axes { device, axes } => presses::real_axes(state, &device, axes),
         }
     }
     if let Some(output) = state.host.pad_output() {
@@ -95,32 +88,8 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
             let focused = unsafe { SetForegroundWindow(hwnd) } != 0;
             format!("focused {}\n", u8::from(focused))
         }
-        Command::Press { buttons, .. } => {
-            for input in &buttons {
-                button(state, "control", *input, true);
-            }
-            format!(
-                "pressed {}\n",
-                buttons
-                    .iter()
-                    .map(|button| button.name())
-                    .collect::<Vec<_>>()
-                    .join("+")
-            )
-        }
-        Command::Release(buttons) => {
-            for input in &buttons {
-                button(state, "control", *input, false);
-            }
-            format!(
-                "released {}\n",
-                buttons
-                    .iter()
-                    .map(|button| button.name())
-                    .collect::<Vec<_>>()
-                    .join("+")
-            )
-        }
+        Command::Press { pressed, .. } => presses::control(state, &pressed, true),
+        Command::Release(released) => presses::control(state, &released, false),
         Command::Touch { x, y, pressed, .. } => {
             state.host.touch_changed(x, y, pressed);
             state
@@ -153,19 +122,6 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
             format!("error: {name} {}\n", control::RUNTIME_UNAVAILABLE)
         }
     }
-}
-
-fn button(state: &mut State<'_>, device: &str, button: input::Button, pressed: bool) {
-    state.host.button_changed(device, button, pressed);
-    state
-        .session
-        .status
-        .input_events
-        .fetch_add(1, Ordering::AcqRel);
-    state.session.logger.line(&format!(
-        "input: {device} {button} {}",
-        if pressed { "pressed" } else { "released" }
-    ));
 }
 
 pub fn toggle_help(hwnd: HWND, state: &mut State<'_>) {

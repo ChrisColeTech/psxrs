@@ -3,7 +3,7 @@
 
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use front::model::{Frames, FrontHost, Key, Shows, VideoFrame};
@@ -27,6 +27,8 @@ pub static VIDEO: AtomicBool = AtomicBool::new(false);
 /// Keys and button changes that reached the host.
 pub static KEYS: AtomicU64 = AtomicU64::new(0);
 pub static PRESSES: AtomicU64 = AtomicU64::new(0);
+/// Every change of the axes that reached the host, and what it came from.
+pub static AXES: Mutex<Vec<(String, input::Axes)>> = Mutex::new(Vec::new());
 const RUNNING: &str = "Running the check.";
 /// As long as a real reason, with its log's path.
 const STOPPED: &str = "Stopped: lift guest stopped at gpu submit: a synthetic refusal, made up \
@@ -80,6 +82,11 @@ impl FrontHost for Host {
     fn button_changed(&mut self, device: &str, _: input::Button, _: bool) {
         let count = if device == "control" { &PRESSES } else { &KEYS };
         count.fetch_add(1, Ordering::AcqRel);
+    }
+
+    fn axes_changed(&mut self, device: &str, axes: input::Axes) {
+        let mut seen = AXES.lock().expect("axes");
+        seen.push((device.to_owned(), axes));
     }
 
     fn touch_changed(&mut self, _: u32, _: u32, _: bool) {}

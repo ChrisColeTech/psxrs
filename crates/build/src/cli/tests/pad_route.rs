@@ -51,6 +51,44 @@ fn window_input_becomes_the_guests_pad_state() {
     );
 }
 
+/// The control pipe's words, as far as what `scePadReadState` writes: nothing between changes a
+/// value near the centre (no dead zone) or rounds it again.
+#[test]
+fn scripted_sticks_and_triggers_are_what_a_title_reads() {
+    let route = PadRoute::default();
+    let view = PadView::open(&route).expect("pad view");
+    let mut held = input::formats::scripted::ScriptedAxes::default();
+    let mut read = |words: &[&str], buttons: &str, wanted: &str| {
+        held = Default::default();
+        for word in words {
+            let axes = input::formats::scripted::parse(word).expect("in range");
+            held.hold(&axes.expect("an axis word"));
+        }
+        route.axes(held.over(input::Axes::default()));
+        let line = format!("Pad as a title reads it: buttons {buttons}, {wanted}, touch none");
+        assert_eq!(view.line(), line, "{words:?}");
+    };
+    let none = "0x00000000";
+    let rest = "left stick 128,128, right stick 128,128, L2 0, R2 0";
+    read(&[], none, rest);
+    read(&["L0/0", "R0/0"], none, rest);
+    let part = "left stick 129,126, right stick 64,192, L2 1, R2 128";
+    let words = ["L0.01/0.01", "R-0.5/-0.5", "L2:0.004", "R2:0.5"];
+    read(&words, none, part);
+    let full = "left stick 0,0, right stick 255,255, L2 255, R2 255";
+    read(&["L-1/1", "RRight", "RDown", "L2:1", "R2:1"], none, full);
+
+    route.button(input::Button::Cross, true);
+    route.button(input::Button::L2, true);
+    let with_buttons = "left stick 128,0, right stick 128,128, L2 128, R2 0";
+    read(&["LUp", "L2:0.5"], "0x00004100", with_buttons);
+    let button_alone = "left stick 128,128, right stick 128,128, L2 255, R2 0";
+    read(&[], "0x00004100", button_alone);
+    route.button(input::Button::Cross, false);
+    route.button(input::Button::L2, false);
+    read(&[], none, rest);
+}
+
 /// The shell's line is `scePadReadState`'s own output, through the registry.
 #[test]
 fn the_shells_pad_line_is_what_read_state_wrote() {
