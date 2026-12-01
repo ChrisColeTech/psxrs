@@ -124,6 +124,32 @@ fn main_allocation_searches_the_whole_range_with_the_shared_allocator() {
     assert_eq!(main(vec![SIZE, 0, 0, OUT]), AGAIN);
 }
 
+/// With any type accepted, both allocation forms take types above the PS4's limit and the
+/// query reports each one unchanged; the other checks stay, and without it type 11 is EINVAL.
+#[test]
+fn any_memory_type_is_accepted_and_read_back() {
+    const QUERY: &str = "BHouLQzh0X0";
+    let mut registry = Registry::default();
+    let kernel = os::register_kernel(&mut registry, SIZE).expect("kernel");
+    let memory = fixture_memory(0x20);
+    let call = |nid, args| query(&registry, "libkernel", nid, args, &memory);
+    let allocate = |kind| call(ALLOCATE, vec![0, SIZE, PAGE, 0, kind, OUT]);
+    let main = |kind| call(ALLOCATE_MAIN, vec![PAGE, 0, kind, OUT]);
+    assert_eq!((allocate(11), main(11)), (INVALID, INVALID));
+    kernel.accept_any_direct_memory_type();
+    for (page, kind) in [(0, 11), (2, 12), (4, u64::from(u32::MAX))] {
+        assert_eq!((allocate(kind), main(kind)), (0, 0), "{kind:#x}");
+        assert_eq!(call(QUERY, vec![page * PAGE, 0, OUT, 24]), 0);
+        assert_eq!(u64_at(&memory, 0), page * PAGE);
+        assert_eq!(u64_at(&memory, 8), (page + 2) * PAGE, "both forms' types");
+        assert_eq!(u64_at(&memory, 16), kind);
+    }
+    let bad = |length, alignment| call(ALLOCATE, vec![0, SIZE, length, alignment, 11, OUT]);
+    assert_eq!((bad(0, 0), bad(PAGE + 1, 0)), (INVALID, INVALID));
+    assert_eq!(bad(PAGE, 0x1000), INVALID);
+    assert_eq!(call(ALLOCATE, vec![0, SIZE, PAGE, 0, 11, 0]), INVALID);
+}
+
 #[test]
 fn map2_checks_flags_and_alignment_before_mapping() {
     let registry = fixture_registry();
