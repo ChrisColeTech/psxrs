@@ -1,7 +1,8 @@
+pub(crate) mod agc;
 mod container;
 mod dialect;
 mod fetch;
-mod gfx10;
+pub(crate) mod gfx10;
 mod gfx7;
 mod memory;
 mod operand;
@@ -62,6 +63,14 @@ fn decode_one(reader: &mut Reader<'_>, dialect: &Dialect) -> Result<Instruction,
     Ok(instruction)
 }
 
+/// The next instruction as a canonical record, from the generation's own decoder.
+fn next(reader: &mut Reader<'_>, generation: Generation) -> Result<Instruction, Error> {
+    match generation {
+        Generation::Gfx7 => decode_one(reader, &gfx7::DIALECT),
+        Generation::Gfx10 => gfx10::decode_lowered(reader),
+    }
+}
+
 /// Where a branch instruction goes: the byte after it plus its signed dword displacement.
 /// `None` for anything that is not a branch, or a target before the start of the code.
 pub(crate) fn branch_target(instruction: &Instruction) -> Option<usize> {
@@ -77,11 +86,10 @@ pub(crate) fn branch_target(instruction: &Instruction) -> Option<usize> {
 
 /// Decodes every instruction in `code`, whatever follows `s_endpgm`.
 pub(crate) fn decode_all(generation: Generation, code: &[u8]) -> Result<Vec<Instruction>, Error> {
-    let dialect = Dialect::of(generation);
     let mut reader = Reader::new(code, generation);
     let mut instructions = Vec::new();
     while reader.offset() < code.len() {
-        instructions.push(decode_one(&mut reader, dialect)?);
+        instructions.push(next(&mut reader, generation)?);
     }
     Ok(instructions)
 }
@@ -93,12 +101,11 @@ pub(crate) fn decode_extent(
     generation: Generation,
     code: &[u8],
 ) -> Result<(Vec<Instruction>, usize), Error> {
-    let dialect = Dialect::of(generation);
     let mut reader = Reader::new(code, generation);
     let mut instructions = Vec::new();
     let mut furthest = 0;
     while reader.offset() < code.len() {
-        let instruction = decode_one(&mut reader, dialect)?;
+        let instruction = next(&mut reader, generation)?;
         if let Some(target) = branch_target(&instruction) {
             furthest = furthest.max(target);
         }
