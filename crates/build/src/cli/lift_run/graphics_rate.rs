@@ -22,6 +22,9 @@ struct Rate {
     since: Instant,
     /// How many, and how long they took: submits, then flips.
     done: [(u32, Duration); 2],
+    /// When the last flip ended (in an earlier interval too), and the times between flips.
+    flipped: Option<Instant>,
+    frames: Vec<Duration>,
 }
 
 impl Rate {
@@ -29,6 +32,8 @@ impl Rate {
         Self {
             since,
             done: [(0, Duration::ZERO); 2],
+            flipped: None,
+            frames: Vec::new(),
         }
     }
 
@@ -37,19 +42,48 @@ impl Rate {
         let (count, total) = &mut self.done[kind as usize];
         *count += 1;
         *total += took;
+        if matches!(kind, Kind::Flip)
+            && let Some(last) = self.flipped.replace(now)
+        {
+            self.frames.push(now.saturating_duration_since(last));
+        }
         let length = now.saturating_duration_since(self.since);
         if length < INTERVAL {
             return None;
         }
         let [(submits, submitting), (flips, flipping)] = self.done;
-        *self = Self::new(now);
+        let spread = spread(std::mem::take(&mut self.frames));
+        let flipped = self.flipped;
+        *self = Self {
+            flipped,
+            ..Self::new(now)
+        };
         Some(format!(
-            "lift progress graphics: {submits} submits took {} ms and {flips} flips {} ms in {} ms\n",
+            "lift progress graphics: {submits} submits took {} ms and {flips} flips {} ms in {} ms; \
+             {spread}\n",
             submitting.as_millis(),
             flipping.as_millis(),
             length.as_millis()
         ))
     }
+}
+
+/// The times between flips: the least, the median, the 95th percentile and the most.
+fn spread(mut frames: Vec<Duration>) -> String {
+    frames.sort_unstable();
+    // The nearest rank: the value that this percentage of them is at or below.
+    let rank = |percent: usize| frames.get((frames.len() * percent).div_ceil(100).max(1) - 1);
+    let (Some(least), Some(middle), Some(high), Some(most)) =
+        (rank(0), rank(50), rank(95), rank(100))
+    else {
+        return "no frame times".to_owned();
+    };
+    let shown = [least, middle, high, most].map(|time| format!("{:.1}", time.as_secs_f64() * 1e3));
+    let [least, middle, high, most] = shown;
+    let count = frames.len();
+    format!(
+        "{count} frame times: least {least} ms, median {middle} ms, 95% {high} ms, most {most} ms"
+    )
 }
 
 /// The renderer's own split of the same interval.

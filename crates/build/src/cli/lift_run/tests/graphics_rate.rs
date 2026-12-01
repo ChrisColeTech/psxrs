@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use super::{Kind, Rate, audio, phases};
+use super::{Kind, Rate, audio, phases, spread};
 
 #[test]
 fn the_audio_devices_use_is_one_line() {
@@ -42,12 +42,35 @@ fn a_line_covers_one_interval() {
     let line = rate.add(Kind::Flip, took(7), at(12));
     assert_eq!(
         line.as_deref(),
-        Some("lift progress graphics: 2 submits took 25 ms and 1 flips 7 ms in 12000 ms\n")
+        Some(
+            "lift progress graphics: 2 submits took 25 ms and 1 flips 7 ms in 12000 ms; no \
+             frame times\n"
+        )
     );
+    // The first of these frames began in the interval before.
     assert_eq!(rate.add(Kind::Flip, took(1), at(13)), None);
     let next = rate.add(Kind::Flip, took(2), at(22));
     assert_eq!(
         next.as_deref(),
-        Some("lift progress graphics: 0 submits took 0 ms and 2 flips 3 ms in 10000 ms\n")
+        Some(
+            "lift progress graphics: 0 submits took 0 ms and 2 flips 3 ms in 10000 ms; 2 frame \
+             times: least 1000.0 ms, median 1000.0 ms, 95% 9000.0 ms, most 9000.0 ms\n"
+        )
+    );
+}
+
+/// The spread of twenty frames: one slow frame is the most and not the 95th percentile.
+#[test]
+fn a_spread_is_by_nearest_rank() {
+    let mut frames: Vec<_> = (1..20).rev().map(Duration::from_millis).collect();
+    frames.push(Duration::from_micros(500_500));
+    assert_eq!(
+        spread(frames),
+        "20 frame times: least 1.0 ms, median 10.0 ms, 95% 19.0 ms, most 500.5 ms"
+    );
+    let one = spread(vec![Duration::from_millis(7)]);
+    assert_eq!(
+        one,
+        "1 frame times: least 7.0 ms, median 7.0 ms, 95% 7.0 ms, most 7.0 ms"
     );
 }
