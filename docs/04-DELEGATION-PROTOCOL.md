@@ -11,7 +11,7 @@ the owner's instructions govern both. The ledger is `05-LEDGER.md`; the plan and
 | Role | Who | Does | Never does |
 |---|---|---|---|
 | **Owner** | the person | sets scope and order, decides real choices, authorizes | - |
-| **Lead** | the main session | writes briefs, opens and removes worktrees, reviews reports, re-runs tests, merges and commits, keeps the ledger | attributes its own inferences to the owner; lets accepted work sit uncommitted |
+| **Lead** | the main session | writes briefs, opens and removes worktrees, reviews reports, re-runs tests, merges and commits, keeps the ledger | attributes its own inferences to the owner; lets accepted work sit uncommitted; builds or runs the actual games while agents are doing CPU- or GPU-heavy work (§2) |
 | **Wave agent** | a subagent, one per wave | owns a slice or step **end to end** in its own worktree: the implementation, its tests, its verification, the wave doc, commits on its own branch | touches another wave's worktree or branch, commits to `main`, pushes, edits the ledger, kills by image name |
 | **Audit agent** | a fresh subagent with no stake | compares built work with the spec and the references, writes a findings document; only when the owner asks for one | writes or changes code or tests |
 
@@ -26,6 +26,11 @@ the owner's instructions govern both. The ledger is `05-LEDGER.md`; the plan and
 - Check disk (`duf`) before opening a worktree; each `target/` is large.
 - **One wave alone** may work in the main tree instead (no worktree); the rules below still hold.
 - **One heavy run at a time** on this machine; the brief names it. Builds use every core.
+- **The lead does not build or run the actual games while agents are doing CPU- or GPU-heavy work**
+  (owner, 2026-12-01): the agents need the CPU and GPU. Agents on nxrs and psxrs both count, because
+  they share the machine. Game builds include relinks; game runs include play tests and performance
+  measurements. They wait until that work is done. This does not stop a wave agent's own build or run
+  from its brief.
 - **Real-dump verification is opt-in** through `PSXRS_DUMP_PS4` / `PSXRS_DUMP_PS5` (docs/00 §5): a wave
   names which dumps it needs and the lead makes sure two running waves do not race the same dump's
   outputs (each wave reads its dumps from its own worktree's env).
@@ -141,5 +146,5 @@ do not become waves on their own. Waves go to owner issues first, then seen ones
 - `AGENTS.md` points here, and every brief's "Read first" names this document.
 - The lead returns a brief, report or merge that breaks §§3–5, and records the return in the ledger row.
 - Repeated slips of one rule end that agent's reuse.
-- The lead's own breaches are logged in the ledger when the owner points them out, and the rule that was
-  missed is added here.
+- The lead's own breaches are logged in the lead's memory when the owner points them out, never in the
+  ledger or a plan (owner, 2026-12-01: keep them clean), and the rule that was missed is added here.

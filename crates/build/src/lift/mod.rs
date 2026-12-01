@@ -12,6 +12,7 @@ mod runner_transport_c;
 mod schedule;
 mod toolchain;
 mod translate;
+mod unlifted;
 pub use hash::file as hash_file;
 pub use model::{LiftError, Manifest, Options};
 use publish::{stage_runner, write_manifest};
@@ -144,32 +145,7 @@ fn build_stage(
         proven_only_instructions: program.ownership.proven_only_instructions,
         chunks: generated.chunks,
         objects: compiled.objects.len() as u64,
-        modules: program
-            .modules
-            .iter()
-            .map(|module| model::ModuleManifest {
-                path: module.path.clone(),
-                functions: module.functions.len() as u64,
-                instructions: module
-                    .functions
-                    .iter()
-                    .map(|function| function.instructions.len() as u64)
-                    .sum(),
-                resumable_functions: module
-                    .functions
-                    .iter()
-                    .filter(|function| function.resumable)
-                    .count() as u64,
-                demand_functions: module.dynamic_functions.len() as u64,
-                demand_instructions: module
-                    .dynamic_functions
-                    .iter()
-                    .map(|function| function.instructions.len() as u64)
-                    .sum(),
-                imports: module.imports.len() as u64,
-                sha256: module.sha256.clone(),
-            })
-            .collect(),
+        modules: program.modules.iter().map(Into::into).collect(),
         imports: native
             .manifest
             .imports
@@ -189,6 +165,7 @@ fn build_stage(
         runtime: native.manifest.runtime.clone(),
         runtime_modules: native.manifest.modules.clone(),
         unsupported: Vec::new(),
+        unlifted_jumps: translation.unlifted,
         cache_hits: compiled.hits,
         cache_misses: compiled.misses,
         output_sha256,
