@@ -1,3 +1,5 @@
+mod events;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -26,6 +28,7 @@ struct UserService {
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     let state = Arc::new(UserService::default());
+    events::register(registry, &state)?;
     let init_state = Arc::clone(&state);
     registry.register(
         "libSceUserService",

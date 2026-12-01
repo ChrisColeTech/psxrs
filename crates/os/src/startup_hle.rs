@@ -64,7 +64,6 @@ pub fn register_kernel(
     crate::startup_thread_exit::register(registry)?;
     crate::ult_threads::register(registry)?;
     crate::console_features::register(registry)?;
-    crate::thread_names::register(registry)?;
     registry.register(
         "libkernel",
         "3PtV6p3QNX4",

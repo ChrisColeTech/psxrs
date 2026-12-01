@@ -1,6 +1,9 @@
 //! libSceNetCtl's connection callbacks, for a console with no network connected: a title
 //! registers a function, and `sceNetCtlCheckCallback` calls it once with the "disconnected"
-//! event, since that is the only thing that ever happens to the connection.
+//! event, since that is the only thing that ever happens to the connection. The NP toolkit has
+//! the same three calls and a table of its own. reference-matched: shadPS4Plus
+//! `network/netctl.cpp:447-459`, `net_ctl_obj.cpp:32-67` (its table, argument checks, ids and
+//! event); rps5e `ps5hle/netctl.rs:253` (its register and unregister are the plain calls).
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -24,13 +27,46 @@ struct Callback {
 type Table = [Option<Callback>; CALLBACKS];
 type Shared = Arc<Mutex<Table>>;
 
+/// A library and its (NID, name) of register, unregister and check. Each has its own table.
+type Calls = (&'static str, [(&'static str, &'static str); 3]);
+
+const LIBRARIES: [Calls; 2] = [
+    (
+        "libSceNetCtl",
+        [
+            ("UJ+Z7Q+4ck0", "sceNetCtlRegisterCallback"),
+            ("Rqm2OnZMCz0", "sceNetCtlUnregisterCallback"),
+            ("iQw3iQPhvUQ", "sceNetCtlCheckCallback"),
+        ],
+    ),
+    (
+        "libSceNetCtlForNpToolkit",
+        [
+            ("wIsKy+TfeLs", "sceNetCtlRegisterCallbackForNpToolkit"),
+            ("2oUqKR5odGc", "sceNetCtlUnregisterCallbackForNpToolkit"),
+            ("u5oqtlIP+Fw", "sceNetCtlCheckCallbackForNpToolkit"),
+        ],
+    ),
+];
+
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+    for (library, calls) in LIBRARIES {
+        register_table(registry, library, calls)?;
+    }
+    Ok(())
+}
+
+fn register_table(
+    registry: &mut Registry,
+    library: &str,
+    [add, remove, check]: [(&str, &str); 3],
+) -> Result<(), RegistryError> {
     let table = Shared::default();
     let shared = Arc::clone(&table);
     registry.register(
-        "libSceNetCtl",
-        "UJ+Z7Q+4ck0",
-        "sceNetCtlRegisterCallback",
+        library,
+        add.0,
+        add.1,
         Arc::new(move |args| {
             let function = args.integer(0).unwrap_or(0);
             let argument = args.integer(1).unwrap_or(0);
@@ -58,9 +94,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     )?;
     let shared = Arc::clone(&table);
     registry.register(
-        "libSceNetCtl",
-        "Rqm2OnZMCz0",
-        "sceNetCtlUnregisterCallback",
+        library,
+        remove.0,
+        remove.1,
         Arc::new(move |args| {
             let id = args.integer(0).unwrap_or(0) as u32 as usize;
             let mut table = lock(&shared);
@@ -72,9 +108,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         }),
     )?;
     registry.register(
-        "libSceNetCtl",
-        "iQw3iQPhvUQ",
-        "sceNetCtlCheckCallback",
+        library,
+        check.0,
+        check.1,
         Arc::new(move |args| {
             // The table is released before the title's code runs: a callback may register or
             // unregister.

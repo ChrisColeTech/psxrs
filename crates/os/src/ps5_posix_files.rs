@@ -50,7 +50,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     Ok(())
 }
 
-fn posix_form(inner: HostFunction) -> HostFunction {
+/// `inner`, a function of the `sce` form, as its POSIX form.
+pub(crate) fn posix_form(inner: HostFunction) -> HostFunction {
     Arc::new(move |args: &dyn Args| {
         let result = inner(args)?;
         match result {
