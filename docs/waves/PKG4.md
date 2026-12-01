@@ -148,5 +148,27 @@ base files. The other 46 have the path of a base file that is not empty (274,091
 together). As for any file, the update's copy wins. No run of the title has shown that this is
 what it expects. Tests: `tests/file_size_tests.rs`.
 
+**The last blocks of a package.** Each block was read with 0x11000 bytes, whatever its size, so a
+block near the package's end was refused: the read went past the file. The reader now reads only
+the whole 0x1000-byte sectors that hold the block. A file that ends inside them is still refused.
+Five files did not read whole before: one in each of Bullet Girls' two packages, one in Burst
+Re:Newal's update and two in Peach Beach Splash's. They now read in full, at the sizes in their
+inodes (the largest is 4,572,323,400 bytes). The CPK and AWB files start with their formats'
+signatures. The three CAT files have none that we know. Tests: `tests/block_read_tests.rs`.
+
+**Checked** on the 318 packages, read-only: `info` and `list` are the same as before, except that
+the three packages' lists now read (3,161, 1,061 and 2,344 files; with the directories and the
+path table, that is every inode). In the ten packages over 16 MiB, five 4 KiB reads of every
+file gave 41,742 results identical without and with the block-read change. The 13 that failed
+without it now read. Every package's stored digests match what was checked: the image's first
+64 KiB (header `0x460`), the plain metadata entries (entry `0x1`), and up to 263 sampled 64 KiB
+blocks of the image, with its last 64 (`playgo-chunk.sha`, 4 bytes of SHA-256 for each block).
+Those digests cover the stored bytes, not the decoded files.
+
+**Not read:** the 308 add-on packages. They are refused as before: 285 at the PFS cache size, and
+23 at the PFS image's range. The updates of Burst Re:Newal and Peach Beach Splash, which have
+only folder dumps beside them, are refused by `bringup` as before. That is correct, as an update
+is not the whole game, and the error says that the application package must be in the same folder.
+
 Lead rerun recorded in ledger: 57 tests at merge (49 package + 7 CLI + 1 style); the ledger row
 previously said 59 (audit 2026-11-29).
