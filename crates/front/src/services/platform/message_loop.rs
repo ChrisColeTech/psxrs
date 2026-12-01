@@ -29,6 +29,7 @@ pub struct State<'a> {
     pub title: title::Title,
     /// What the window showed at the last tick.
     pub shows: Shows,
+    pub axes: super::presses::PadAxes,
 }
 
 pub fn run(state: &mut State<'_>) -> Result<(), String> {

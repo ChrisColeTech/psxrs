@@ -19,6 +19,8 @@ mod paint;
 #[cfg(windows)]
 pub mod pipe;
 #[cfg(windows)]
+mod presses;
+#[cfg(windows)]
 pub mod process;
 #[cfg(windows)]
 mod screenshot;
