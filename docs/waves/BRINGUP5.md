@@ -304,6 +304,19 @@ build-and-run probe (`cli_tests.rs`, `PSXRS_LIFT_PROBE`) runs on the new layout.
 This is the smallest change that lets a PS5 run start; unmap, protect, query and reserve are
 still W-MEM5's (proposed below).
 
+### A PS4 title on this branch (the lead's check before merging, 21:42-21:55)
+
+The lead lent Burst Re:Newal (CUSA11712, folder) for one build and run, because the bounds
+index, the empty-TLS rule, the link path, the runtime header and the guest window touch every
+title. `psxrs-build build <folder> --backend lift --outdir target\bringup5-lift-burst --jobs 8`
+at Below Normal while the GTA VI build compiled: exit 0, 62 units (62 cache misses: the header
+changed), one image of 134,996,480 bytes (the single-image link path). `lift-run` with
+`PSXRS_X5_CONTINUE=1`: 1,235 imports in 3 s, `sceVideoOutOpen` at import 807 answering handle
+1, five VideoOut and ten libSceNgs2 calls, mappings from `0x800000000` (the new map area),
+stacks at `0x3001ff...`; it stops by name at W-X8's own gap, `sceNgs2VoiceControl: parameter
+0x6 on a Mastering voice`, the only failed import of the run. Past `sceVideoOutOpen` and inside
+Ngs2, as `main` is recorded to reach.
+
 ### The source drive dropped off the bus
 
 At 20:46:03 (system log: `disk` event 51 on four disks at once, then re-enumeration) the USB
