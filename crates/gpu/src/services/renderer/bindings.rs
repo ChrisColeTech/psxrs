@@ -28,7 +28,7 @@ pub(super) fn streams(
     memory: &dyn GuestAccess,
 ) -> Result<Vec<VertexStream>, Error> {
     let mut streams = Vec::new();
-    for input in &vertex.compiled.resources.vertex_inputs {
+    for input in &vertex.module.resources.vertex_inputs {
         let attribute = vertex
             .fetch
             .as_ref()
@@ -134,7 +134,7 @@ pub(super) fn bound(
     memory: &dyn GuestAccess,
     is_target: &dyn Fn(u64) -> bool,
 ) -> Result<Vec<(u32, Bound)>, Error> {
-    let plan = &stage.compiled.resources;
+    let plan = &stage.module.resources;
     let words = |path: &WordPath, count: usize| words_at(path, &stage.user_data, memory, count);
     let mut bound = Vec::new();
     for buffer in &plan.buffers {

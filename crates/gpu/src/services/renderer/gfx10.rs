@@ -9,10 +9,12 @@ mod build;
 mod code;
 mod color;
 mod depth;
+mod depth_log;
 mod fetch;
 mod fixed;
 pub(super) mod htile;
 mod programs;
+mod range;
 mod reader;
 mod resources;
 mod stage;
@@ -33,6 +35,8 @@ pub(crate) struct Draw<'a> {
     pub count: u32,
     /// The last point before it where the CPU could act (`Gfx10Queue::points`).
     pub point: u64,
+    /// Whether the device takes a viewport whose depths go outside 0 to 1.
+    pub unrestricted_depth: bool,
 }
 
 impl DeviceRenderer {
@@ -48,6 +52,7 @@ impl DeviceRenderer {
         let Some(made) = made else {
             return Ok(false);
         };
+        depth_log::log(&made);
         // Only this reads a target's memory, and only its HTILE, so it needs the memory
         // without the check. It never writes it.
         let (device, request) = (&mut self.device, &made.request);

@@ -16,7 +16,7 @@ const INVALID_MONTH: u64 = 0x80b5_0009;
 const INVALID_DAY: u64 = 0x80b5_000a;
 const INVALID_HOUR: u64 = 0x80b5_000b;
 const INVALID_MINUTE: u64 = 0x80b5_000c;
-const INVALID_SECOND: u64 = 0x80b5_000d;
+pub(crate) const INVALID_SECOND: u64 = 0x80b5_000d;
 const INVALID_MICROSECOND: u64 = 0x80b5_000e;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

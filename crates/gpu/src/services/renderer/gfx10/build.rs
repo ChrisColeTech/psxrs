@@ -2,6 +2,7 @@
 
 use ash::vk;
 use os::GuestAccess;
+use shader::FetchedBuffer;
 
 use super::fetch::Indices;
 use super::htile::Use;
@@ -20,6 +21,8 @@ pub(super) struct Made {
     pub targets: Vec<Target>,
     /// How it uses a depth surface with HTILE.
     pub htile: Option<Use>,
+    /// Its vertex program's formatted loads, with their bindings (`depth_log`).
+    pub fetched: Vec<(u32, FetchedBuffer)>,
 }
 
 /// Refuses a texture in memory that shares any with the draw's own targets, which aren't among
@@ -82,7 +85,8 @@ pub(super) fn request(
     let rectangle_list = fixed::rectangles(reader, draw.count)?;
     let raster = fixed::raster(reader, rectangle_list)?;
     let clear = depth.as_ref().and_then(|depth| depth.clear);
-    let viewport = fixed::viewport(reader, &raster, clear, depth.is_some())?;
+    let unrestricted = draw.unrestricted_depth;
+    let viewport = fixed::viewport(reader, &raster, depth.as_ref(), unrestricted)?;
     let blend = fixed::blend(reader, written)?;
     let mut targets = Vec::new();
     targets.extend(color.map(|(_, target)| (target, blend.enabled)));
@@ -106,7 +110,8 @@ pub(super) fn request(
     let offset = draw.state.user_config(INDEX_OFFSET).cast_signed();
     let source = (index_buffer.as_ref(), draw.count);
     let indices = Indices::new(source, offset, draw.state.instances)?;
-    let (vertex, geometry) = stage::vertex(reader, shape, &indices, preserves, guest)?;
+    let vertex = stage::vertex(reader, shape, &indices, preserves, guest)?;
+    let (vertex, geometry, fetched) = (vertex.stage, vertex.geometry, vertex.fetched);
     let pixel = stage::pixel(reader, writes_color, preserves, guest)?;
     for stage in [Some(&vertex), pixel.as_ref()].into_iter().flatten() {
         apart(stage, &targets)?;
@@ -156,9 +161,13 @@ pub(super) fn request(
         request,
         targets,
         htile,
+        fetched,
     }))
 }
 
+#[cfg(test)]
+#[path = "tests/range.rs"]
+mod range;
 #[cfg(test)]
 #[path = "tests/refusals.rs"]
 mod refusals;

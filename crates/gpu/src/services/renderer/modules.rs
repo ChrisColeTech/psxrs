@@ -1,0 +1,141 @@
+//! Compiled PS4 programs, kept between draws. **A module is compiled from its key alone**
+//! (`Key::binary`), so nothing that the key leaves out can be in it.
+
+use std::cell::RefCell;
+use std::sync::Arc;
+
+use os::GuestAccess;
+use shader::{FetchShader, ResourcePlan};
+
+pub(super) use super::module_key::Key;
+use super::sources::Sources;
+use crate::constants::{KEPT_MODULES, KEPT_PROGRAMS};
+use crate::formats::spirv;
+use crate::model::Error;
+use crate::services::kept::{Kept, Shared};
+use crate::services::programs::{self, GuestProgram};
+
+/// A program as guest memory holds it.
+pub(super) struct Program {
+    pub found: GuestProgram,
+    pub code: Shared<u8>,
+}
+
+pub(super) struct Module {
+    /// Where the draw finds what the module binds. It has no descriptor's own words: they
+    /// would be the draw's that it was compiled for.
+    pub resources: ResourcePlan,
+    spirv: Shared<u32>,
+    /// The location of each input, in the order that `spirv::relink` asks for them.
+    inputs: Vec<u32>,
+}
+
+impl Module {
+    fn compile(key: &Key, hash: u64) -> Result<Self, Error> {
+        let compiled = shader::compile(&key.binary())
+            .map_err(|error| Error::Shader(format!("program {hash:016x}: {error}")))?;
+        let mut resources = compiled.resources;
+        for buffer in &mut resources.buffers {
+            buffer.descriptor = None;
+        }
+        for image in &mut resources.images {
+            image.descriptor = None;
+        }
+        for sampler in &mut resources.samplers {
+            sampler.descriptor = None;
+        }
+        let inputs = RefCell::new(Vec::new());
+        spirv::relink(&compiled.spirv, 0, &|input| {
+            inputs.borrow_mut().push(input);
+            Some(input)
+        })?;
+        Ok(Self {
+            resources,
+            spirv: compiled.spirv.into(),
+            inputs: inputs.into_inner(),
+        })
+    }
+}
+
+pub(super) struct Modules {
+    pub preserves_special_floats: bool,
+    programs: Sources<Program>,
+    calls: Kept<Shared<u8>, Option<u8>>,
+    fetches: Sources<FetchShader>,
+    compiled: Kept<Key, Module>,
+    /// Modules fitted to a pipeline, by module, descriptor set and their inputs' locations.
+    linked: Kept<(Shared<u32>, u32, Vec<u32>), Shared<u32>>,
+}
+
+impl Modules {
+    pub fn new(preserves_special_floats: bool) -> Self {
+        Self {
+            preserves_special_floats,
+            programs: Sources::new(KEPT_PROGRAMS),
+            calls: Kept::new(KEPT_PROGRAMS),
+            fetches: Sources::new(KEPT_PROGRAMS),
+            compiled: Kept::new(KEPT_MODULES),
+            linked: Kept::new(KEPT_MODULES),
+        }
+    }
+
+    pub fn program(
+        &mut self,
+        address: u64,
+        memory: &dyn GuestAccess,
+    ) -> Result<Arc<Program>, Error> {
+        self.programs.get(address, memory, |memory| {
+            let found = programs::load(address, memory)?;
+            let code = found.code.clone().into();
+            Ok(Program { found, code })
+        })
+    }
+
+    /// The user-data pair that a vertex program calls its fetch shader through, if it does.
+    pub fn fetch_pair(&mut self, program: &Program) -> Result<Option<u8>, Error> {
+        let find = |_: &Shared<u8>| programs::fetch_call(&program.found);
+        let pair = self.calls.get_or(program.code.clone(), find)?;
+        Ok(*pair)
+    }
+
+    pub fn fetch(
+        &mut self,
+        address: u64,
+        memory: &dyn GuestAccess,
+    ) -> Result<Arc<FetchShader>, Error> {
+        let load = |memory: &dyn GuestAccess| programs::load_fetch(address, memory);
+        self.fetches.get(address, memory, load)
+    }
+
+    /// The key's module; `hash` names the program when it doesn't compile.
+    pub fn module(&mut self, key: &Key, hash: u64) -> Result<Arc<Module>, Error> {
+        if let Some(module) = self.compiled.get(key) {
+            return Ok(module);
+        }
+        Ok(self.compiled.add(key.clone(), Module::compile(key, hash)?))
+    }
+
+    /// The module in `set`, with each input at the location that `route` gives it.
+    pub fn link(
+        &mut self,
+        module: &Module,
+        set: u32,
+        route: &dyn Fn(u32) -> Option<u32>,
+    ) -> Result<Shared<u32>, Error> {
+        let link = || spirv::relink(&module.spirv, set, route);
+        let Some(routes) = module.inputs.iter().map(|it| route(*it)).collect() else {
+            // Its error names the input that has no source.
+            return link().map(Shared::from);
+        };
+        let key = (module.spirv.clone(), set, routes);
+        let linked = self.linked.get_or(key, |_| link().map(Shared::from))?;
+        Ok((*linked).clone())
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/modules.rs"]
+mod tests;
+#[cfg(test)]
+#[path = "tests/modules_whole.rs"]
+mod whole;
