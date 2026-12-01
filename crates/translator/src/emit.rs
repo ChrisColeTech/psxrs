@@ -119,8 +119,8 @@ fn emit_instruction(
         Lowered::Call(target) => {
             direct_call(target, ip, next_ip, starts, function.start, resumable)
         }
-        Lowered::Return => format!(
-            "{{uint64_t t=lx_load(c,r4,8);r4+=8;{}c->rip=t;return;}}",
+        Lowered::Return(bytes) => format!(
+            "{{uint64_t t=lx_load(c,r4,8);r4+={bytes};{}c->rip=t;return;}}",
             sync_state(ip)
         ),
         Lowered::IndirectJump(value) => indirect_jump(function, value, ip, table),
