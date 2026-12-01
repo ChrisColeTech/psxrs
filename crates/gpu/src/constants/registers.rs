@@ -73,3 +73,8 @@ pub const COLOR_INFO_BLEND_CLAMP: u32 = 1 << 15;
 pub const COLOR_INFO_BLEND_BYPASS: u32 = 1 << 16;
 pub const COLOR_INFO_DCC: u32 = 1 << 28;
 pub const COLOR_INFO_ALTERNATE: u32 = 1 << 31;
+/// Its attribute word's sample and fragment counts (`regs_color.h:175-184`).
+pub const COLOR_ATTRIBUTE_SAMPLES: u32 = 0x1f << 12;
+/// Bits 16-23 of the colour control when a target gets the source as it is
+/// (`regs_color.h:73-93`).
+pub const LOGIC_COPY: u32 = 0xcc;

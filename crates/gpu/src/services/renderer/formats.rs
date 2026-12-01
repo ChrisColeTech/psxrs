@@ -7,6 +7,7 @@
 
 use ash::vk;
 
+use super::float_pairs;
 use crate::model::Error;
 use crate::model::descriptors::BufferView;
 use crate::model::draw_state::ColorTarget;
@@ -17,7 +18,7 @@ fn refuse<T>(what: String) -> Result<T, Error> {
     Err(Error::Unsupported(what))
 }
 
-/// A colour target's format: 8-bit RGBA or BGRA, unorm or sRGB.
+/// A colour target's format: 8-bit RGBA or BGRA, unorm or sRGB, or one or two 32-bit floats.
 pub(super) fn color(target: &ColorTarget) -> Result<vk::Format, Error> {
     match (target.format, target.number_type, target.component_swap) {
         (FORMAT_8_8_8_8, 0, 0) => Ok(vk::Format::R8G8B8A8_UNORM),
@@ -26,6 +27,8 @@ pub(super) fn color(target: &ColorTarget) -> Result<vk::Format, Error> {
         (FORMAT_8_8_8_8, 6, 1) => Ok(vk::Format::B8G8R8A8_SRGB),
         // One 32-bit float channel (data format 4, number type 7), in red.
         (4, 7, 0) => Ok(vk::Format::R32_SFLOAT),
+        // Two of them, red then green. `float_pairs` checks the draw.
+        (11, 7, 0) => Ok(float_pairs::FORMAT),
         (format, number, swap) => refuse(format!(
             "a colour target of data format {format}, number type {number}, component swap \
              {swap} at {:#x}",
