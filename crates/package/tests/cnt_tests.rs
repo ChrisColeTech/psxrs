@@ -86,6 +86,15 @@ fn a_pkg_size_beyond_the_file_is_out_of_range() {
 }
 
 #[test]
+fn an_image_whose_end_overflows_is_out_of_range() {
+    let mut bytes = header_bytes(1, 0x40);
+    bytes[0x410..0x418].copy_from_slice(&u64::MAX.to_be_bytes());
+    let error = cnt::parse_header(FILE, &bytes, LEN).expect_err("refused");
+    assert_eq!(error.field, "pfs image");
+    assert_eq!(error.reason, Reason::FieldOutOfRange);
+}
+
+#[test]
 fn entry_rows_parse_and_keep_their_raw_big_endian_bytes() {
     let table = [
         entry_row(constants::ENTRY_ID_PARAM_SFO, 0x2000, 0x100),

@@ -105,5 +105,39 @@ check, updates/DLC, PS5 Np entries.
 - RSA unpad strictness: a fake package's ciphertexts unpad cleanly under PKCS1 v1.5; a retail one
   does not. Both RSA failures name the package as retail in the error.
 
+## W-PKG: directories of several blocks (2026-12-01, branch `wave-pkg`, from main 7384c38)
+
+**Problem.** Both Samurai Maiden packages (CUSA35122) were refused at `0x10000`, field `dirent`
+("file ends inside this field"). Peach Beach Splash's update failed `list` the same way.
+
+**Cause (read from the decrypted trees).** They are fake packages: the fake-package keys open
+them. Their outer PFS is like that of the packages we read (version 1, mode `0xd`, 64 KiB
+blocks), and so is the inner one (version 1, mode `0x8`, 64 KiB blocks in a PFSC). Each has one
+directory of more than one block, and no package read before has any. In every block of that
+directory except the last, the last entry ends exactly at the block's end, so no entry with
+inode 0 follows it. The walk stopped only at inode 0, and read an entry's header past the block.
+
+| Package | Inodes | The directory | Entries in each of its blocks |
+|---|---|---|---|
+| Samurai Maiden 1.00 | 3,177 | inode 10, blocks 21 to 26 | 554, 471, 525, 494, 692, 47 |
+| Samurai Maiden update | 1,077 | inode 10, blocks 15 and 16 | 542, 475 |
+| Peach Beach Splash update | 2,420 | inode 9, 2 blocks from 18 | 1638, 74 |
+
+**Layout, and its sources.** A directory is a run of blocks. An entry never crosses a block, and
+a block's entries end at inode 0 or at the block's end. Only a directory's first block has "."
+and "..". The inode gives the directory's first block and block count. Facts from
+`rps5e/crates/ps5pkg/src/pfs.rs` (the notes on directories), `pkg-to-anyps5/src/pfs.rs`
+(`Dirents`) and shadPS4Plus `pkg.cpp` (its loop also ends with the block), checked against the
+three packages' own inodes.
+
+**Plan.** `formats/dirent.rs` says where a block's entries end (fewer than 16 bytes left, all
+zero). `formats/pfs_tree.rs` uses it for directories. A block that does not start with "." must
+be a later block of the current directory, inside its inode's block count and size. More names than the
+superblock's inode count is an error as soon as it happens. Errors inside a tree block give the
+offset in the decompressed tree, not in the block. The super-root's listing must still end at
+inode 0, because the root's inode number comes from its count. `formats/cnt.rs`: the check of
+the PFS image's end cannot overflow. New tests: `tests/directory_blocks_tests.rs`, and the
+opt-in `tests/directory_blocks_dump_tests.rs`, over the package in `PSXRS_DUMP_PS4`.
+
 Lead rerun recorded in ledger: 57 tests at merge (49 package + 7 CLI + 1 style); the ledger row
 previously said 59 (audit 2026-11-29).
