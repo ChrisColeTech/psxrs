@@ -173,6 +173,33 @@ fn the_plain_names_open_stat_and_close_a_file() {
     std::fs::remove_dir_all(root).expect("remove");
 }
 
+/// A path that is not text stops the run, and the stop shows its bytes.
+#[test]
+fn a_refused_path_is_shown() {
+    let root = app0("refused");
+    let mut registry = fixture_registry();
+    os::register_files(&mut registry, os::Vfs::new(root.clone())).expect("files");
+    os::register_ps5(&mut registry, Vec::new()).expect("ps5");
+    let memory = fixture_memory(0x400);
+    put(&memory, PATH, b"/app0/a\xe9b.bin\0after");
+    let args = ThreadArgs {
+        integers: vec![PATH, 0, 0],
+        memory: Arc::clone(&memory),
+    };
+    let call = Call {
+        backend: Backend::Native,
+        thread: 1,
+        module: "libkernel",
+        nid: OPEN,
+        caller: 0x4000,
+        args: &args,
+    };
+    let error = registry.call(call).expect_err("not text");
+    let expected = "from index 7: \"/app0/a\\xe9b.bin\"";
+    assert!(error.detail.ends_with(expected), "{error}");
+    std::fs::remove_dir_all(root).expect("remove");
+}
+
 #[test]
 fn nanosleep_keeps_its_posix_result_under_the_underscore_name() {
     let mut registry = fixture_registry();

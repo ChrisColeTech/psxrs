@@ -91,6 +91,7 @@ fn read_attribute(args: &dyn Args, address: u64) -> Result<Attribute, RegistryEr
         ])
     };
     Ok(Attribute {
+        ps5: None,
         pixel_format: field(0),
         tiling_mode: field(1) as i32,
         aspect_ratio: field(2) as i32,
