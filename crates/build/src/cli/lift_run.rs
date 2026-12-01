@@ -112,6 +112,10 @@ fn registry(
             app0::vfs(&root).map_err(|error| RegistryError::new("lift-run", "/app0", error))?;
         os::register_files(&mut registry, vfs.clone())?;
         families::register_saves(&mut registry, vfs.clone(), &manifest.title_id)?;
+        families::register_movies(&mut registry, vfs.clone())?;
+        if !manifest.title_id.is_empty() {
+            families::mount_storage(&vfs, &manifest.title_id)?;
+        }
         os::register_np_trophy(&mut registry, vfs.clone())?;
         os::register_app_parameters(&mut registry, vfs.clone())?;
         os::register_playgo(&mut registry, vfs, os::SYSTEM_LANGUAGE)?;

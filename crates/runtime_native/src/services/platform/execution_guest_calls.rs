@@ -66,11 +66,8 @@ impl GuestCalls {
             os::GuestCall::Spawn(context) => self.spawn(context),
             os::GuestCall::Join { thread } => self.join(thread),
             os::GuestCall::Detach { thread } => self.detach(thread),
-            os::GuestCall::Invoke { entry, argument } => {
-                call_guest_args(entry, [argument, 0, 0, 0, 0, 0])
-                    .map(|value| os::GuestCallResult { thread: 0, value })
-                    .map_err(guest_error)
-            }
+            os::GuestCall::Invoke { entry, argument } => invoke(entry, [argument, 0, 0, 0]),
+            os::GuestCall::Function { entry, arguments } => invoke(entry, arguments),
             os::GuestCall::Exit { .. } => Err(os::RegistryError::new(
                 "native guest call",
                 "exit",
@@ -189,6 +186,12 @@ impl GuestCalls {
             .lock()
             .map_err(|_| os::RegistryError::new("native guest call", "state", "lock poisoned"))
     }
+}
+
+fn invoke(entry: u64, [a, b, c, d]: [u64; 4]) -> Result<os::GuestCallResult, os::RegistryError> {
+    call_guest_args(entry, [a, b, c, d, 0, 0])
+        .map(|value| os::GuestCallResult { thread: 0, value })
+        .map_err(guest_error)
 }
 
 fn guest_error(error: RuntimeError) -> os::RegistryError {

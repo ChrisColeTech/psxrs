@@ -19,6 +19,42 @@ pub fn register(registry: &mut Registry, pad: Arc<os::PadInput>) -> Result<(), R
     os::register_ngs2(registry)
 }
 
+/// Registers the system movie player over `vfs` (where a movie is read from when the title
+/// supplies no reader of its own) and this machine's decoders.
+pub fn register_movies(registry: &mut Registry, vfs: os::Vfs) -> Result<(), RegistryError> {
+    os::register_av_player(registry, vfs)
+}
+
+/// Overrides the folder the title's writable mounts live under (tests, the harness).
+const DATA_DIR_ENV: &str = "PSXRS_DATA_DIR";
+/// The guest mount points a title writes to outside its saves, and the host folder of each.
+const STORAGE: [(&str, &str); 3] = [("/data", "data"), ("/temp", "temp"), ("/temp0", "temp")];
+
+/// Serves `/data`, `/temp` and `/temp0` read-write from `<root>\data\<title id>` and
+/// `<root>\temp\<title id>`, where the root is `%LOCALAPPDATA%\psxrs` or `PSXRS_DATA_DIR`.
+/// Nothing is emptied between runs.
+pub fn mount_storage(vfs: &os::Vfs, title_id: &str) -> Result<(), RegistryError> {
+    let failed = |what: &str, detail: String| RegistryError::new("title storage", what, detail);
+    if title_id.is_empty() || !title_id.bytes().all(|byte| byte.is_ascii_alphanumeric()) {
+        return Err(failed(title_id, "not a title id".to_owned()));
+    }
+    let root = match std::env::var_os(DATA_DIR_ENV).filter(|path| !path.is_empty()) {
+        Some(path) => std::path::PathBuf::from(path),
+        None => std::env::var_os("LOCALAPPDATA")
+            .map(|local| std::path::PathBuf::from(local).join(SAVE_FOLDER[0]))
+            .ok_or_else(|| failed("LOCALAPPDATA", "the variable is not set".to_owned()))?,
+    };
+    for (point, folder) in STORAGE {
+        let host = root.join(folder).join(title_id);
+        std::fs::create_dir_all(&host)
+            .map_err(|error| failed(point, format!("{}: {error}", host.display())))?;
+        if !vfs.add_mount(point, Arc::new(os::HostStore::new(host)))? {
+            return Err(failed(point, "the mount point is taken".to_owned()));
+        }
+    }
+    Ok(())
+}
+
 /// Overrides where saves are kept (tests, the harness).
 const SAVE_DIR_ENV: &str = "PSXRS_SAVE_DIR";
 const SAVE_FOLDER: [&str; 2] = ["psxrs", "savedata"];

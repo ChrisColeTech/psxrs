@@ -99,6 +99,24 @@ impl Mount for PackageMount {
             .metadata(relative)?
             .map(|bytes| Box::new(bytes) as Box<dyn FileSource>))
     }
+
+    /// The inner tree's children, and under `sce_sys` the metadata entries served there.
+    fn list(&self, relative: &str) -> Result<Option<crate::mount_list::Listing>, String> {
+        let files = self.package.files();
+        let mut paths: Vec<String> = files.iter().map(|file| file.path.clone()).collect();
+        if relative.is_empty() || relative.starts_with(METADATA_FOLDER) {
+            let fixed = METADATA.iter().map(|(path, _)| (*path).to_owned());
+            let trophies = (0..TROPHY_ENTRIES)
+                .map(|number| format!("{TROPHY_PREFIX}{number:02}{TROPHY_SUFFIX}"));
+            for path in fixed.chain(trophies) {
+                if self.metadata(&path)?.is_some() {
+                    paths.push(path);
+                }
+            }
+        }
+        let paths = paths.iter().map(String::as_str);
+        Ok(crate::mount_list::of_paths(paths, relative))
+    }
 }
 
 impl FileSource for Pkg4Reader {

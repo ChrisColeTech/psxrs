@@ -29,6 +29,11 @@ pub(crate) struct Fixture {
 
 impl Fixture {
     pub fn new(tag: &str) -> Self {
+        Self::with_free_bytes(tag, u64::MAX)
+    }
+
+    /// The same, on a host volume with `free` bytes left.
+    pub fn with_free_bytes(tag: &str, free: u64) -> Self {
         let root = std::env::temp_dir().join(format!("psxrs-save-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let app0 = root.join("app0");
@@ -40,7 +45,8 @@ impl Fixture {
             root: root.join("saves"),
             title_id: "CUSA00001".to_owned(),
         };
-        os::register_save_data(&mut registry, vfs, folder).expect("saves");
+        let probe: os::SpaceProbe = Arc::new(move |_| Ok(free));
+        os::register_save_data_with(&mut registry, vfs, folder, probe).expect("saves");
         Self {
             registry,
             memory: fixture_memory(0x4000),
