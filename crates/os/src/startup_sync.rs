@@ -16,6 +16,10 @@ pub(crate) struct MutexObject {
     pub(crate) kind: u32,
     pub(crate) owner: u64,
     pub(crate) depth: u32,
+    /// Where the threads that wait for this mutex sleep. Whoever frees the mutex takes this
+    /// under the state lock and notifies it afterwards. A waiter looks at the owner and falls
+    /// asleep here in one hold of that lock, so it cannot miss the notification.
+    pub(crate) wake: Arc<Condvar>,
 }
 
 pub(crate) use crate::startup_cond_waiters::ConditionObject;
@@ -30,10 +34,11 @@ pub(crate) struct Objects {
 pub(crate) struct SyncState {
     objects: Mutex<Objects>,
     pub(crate) memory: GuestObjects,
-    pub(crate) wake: Condvar,
     pub(crate) once: Mutex<BTreeMap<u64, u8>>,
     pub(crate) once_wake: Condvar,
     stopped: AtomicBool,
+    #[cfg(test)]
+    probe: tests::Probe,
 }
 
 impl Default for SyncState {
@@ -41,10 +46,11 @@ impl Default for SyncState {
         Self {
             objects: Mutex::default(),
             memory: GuestObjects::default(),
-            wake: Condvar::new(),
             once: Mutex::default(),
             once_wake: Condvar::new(),
             stopped: AtomicBool::new(false),
+            #[cfg(test)]
+            probe: tests::Probe::default(),
         }
     }
 }
@@ -54,7 +60,16 @@ impl SyncState {
     /// (`LIFECYCLE_STOP`) instead of ever returning a modeled result.
     pub(crate) fn stop(&self) {
         self.stopped.store(true, Ordering::SeqCst);
-        self.wake.notify_all();
+        // A waiter holds this lock from its look at the flag until it sleeps, so it has seen the
+        // flag or is asleep by now. A poisoned lock must not keep the others asleep.
+        let values = self
+            .objects
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mutexes = values.mutexes.values().map(|object| &object.wake);
+        let conditions = values.conditions.values().map(|object| &object.wake);
+        mutexes.chain(conditions).for_each(|wake| wake.notify_all());
+        drop(values);
         self.once_wake.notify_all();
     }
 
@@ -141,8 +156,10 @@ pub(crate) fn objects<'a>(
         .map_err(|_| RegistryError::new(name, "state", "lock poisoned"))
 }
 
+/// Sleeps on `wake`, which belongs to the object the caller has just looked at under `values`.
 pub(crate) fn wait<'a>(
     state: &'a State,
+    wake: &Condvar,
     values: MutexGuard<'a, Objects>,
     name: &'static str,
 ) -> Result<MutexGuard<'a, Objects>, RegistryError> {
@@ -153,21 +170,28 @@ pub(crate) fn wait<'a>(
             "stop requested while blocked in a wait",
         ));
     }
-    state
-        .wake
-        .wait(values)
-        .map_err(|_| RegistryError::new(name, "state", "wait lock poisoned"))
+    #[cfg(test)]
+    state.probe.sleeping();
+    let values = wake.wait(values);
+    #[cfg(test)]
+    state.probe.woke();
+    values.map_err(|_| RegistryError::new(name, "state", "wait lock poisoned"))
 }
 
 /// `wait` that also ends at `deadline`: true when it has passed.
 pub(crate) fn wait_until<'a>(
     state: &'a State,
+    wake: &Condvar,
     values: MutexGuard<'a, Objects>,
     deadline: Option<std::time::Instant>,
     name: &'static str,
 ) -> Result<(MutexGuard<'a, Objects>, bool), RegistryError> {
     let Some(deadline) = deadline else {
-        return wait(state, values, name).map(|values| (values, false));
+        return wait(state, wake, values, name).map(|values| (values, false));
     };
-    crate::startup_blocking::step(state, &state.wake, values, Some(deadline), name)
+    crate::startup_blocking::step(state, wake, values, Some(deadline), name)
 }
+
+#[cfg(test)]
+#[path = "tests/startup_sync.rs"]
+mod tests;
