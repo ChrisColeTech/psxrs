@@ -1,6 +1,8 @@
 //! Evaluates a translated program's IR for one lane, loops included, in the same world as the
 //! interpreter.
 
+use std::collections::BTreeMap;
+
 use shader::{ExportTarget, Operation, Program, UnaryOp, ValueId, ValueKind, WordPath};
 
 use super::interpreter;
@@ -17,6 +19,26 @@ enum Value {
 pub struct Evaluation {
     pub exports: Vec<(ExportTarget, [Option<u32>; 4])>,
     pub discarded: bool,
+    /// The bytes stored, by address.
+    pub writes: BTreeMap<u64, u8>,
+}
+
+impl Evaluation {
+    /// Stores the masked bytes of a dword of access `load`'s binding. A byte is stored whole
+    /// or not at all, and a dword with no byte stored can be outside the binding.
+    fn store(&mut self, world: &World, load: u32, [dword, value, mask]: [u32; 3]) {
+        if mask == 0 {
+            return;
+        }
+        let start = world.bound_address(load, dword);
+        let bytes = value.to_le_bytes().into_iter().zip(mask.to_le_bytes());
+        for (address, (value, mask)) in (start..).zip(bytes) {
+            assert!(mask == 0 || mask == 0xff, "a part of a byte: {mask:x}");
+            if mask != 0 {
+                self.writes.insert(address, value);
+            }
+        }
+    }
 }
 
 /// An operation's result. The interpreter gives those that are not exactly defined.
@@ -215,6 +237,7 @@ pub fn run(program: &Program, world: &World) -> Evaluation {
     let mut evaluation = Evaluation {
         exports: Vec::new(),
         discarded: false,
+        writes: BTreeMap::new(),
     };
     assert!(program.loops.iter().all(|body| body.effects.is_empty()));
     for operation in &program.block {
@@ -229,6 +252,23 @@ pub fn run(program: &Program, world: &World) -> Evaluation {
                 evaluation.exports.push((*target, words));
             }
             Operation::Export { .. } | Operation::End => {}
+            Operation::StoreBits {
+                resource,
+                dword,
+                value,
+                mask,
+                guard,
+            } => {
+                if guard.is_none_or(|guard| evaluator.bit(guard)) {
+                    let [dword, value, mask] = [dword, value, mask].map(|id| evaluator.word(*id));
+                    let ValueKind::FetchedBuffer { load } =
+                        program.values[resource.0 as usize].kind
+                    else {
+                        panic!("{operation:?}");
+                    };
+                    evaluation.store(world, load, [dword, value, mask]);
+                }
+            }
             Operation::StoreDword { .. } => panic!("{operation:?}"),
         }
     }

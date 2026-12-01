@@ -10,6 +10,7 @@ mod logic;
 mod loops;
 mod modes;
 mod resources;
+mod store_bits;
 mod threads;
 mod unary;
 mod values;

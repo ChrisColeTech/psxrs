@@ -11,14 +11,14 @@ pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{
     AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage, BinaryOp,
-    BufferControl, BufferResource, BufferShape, Carry, ChannelSelect, Class, ColorFormat,
-    CompiledShader, Control, DispatchEntry, Domain, DrawWord, EmbeddedProgram, Error,
-    ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader, FetchedBuffer,
-    FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation, ImageControl,
-    ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation, LogicOp, Loop,
-    Operand, Operation, Program, RangeCheck, ReadDword, ResourcePlan, SampleLevel, SamplerResource,
-    ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp, Value, ValueId,
-    ValueKind, ValueType, VertexInput, WordPath, mnemonic,
+    BufferAccess, BufferControl, BufferElement, BufferResource, BufferShape, Carry, ChannelSelect,
+    Class, ColorFormat, CompiledShader, Control, DispatchBuffer, DispatchEntry, Domain, DrawWord,
+    EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader,
+    FetchedBuffer, FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation,
+    ImageControl, ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation,
+    LogicOp, Loop, Operand, Operation, Program, RangeCheck, ReadDword, ResourcePlan, SampleLevel,
+    SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp,
+    Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, mnemonic,
 };
 
 use constants::{DWORD_BYTES, ERROR_WAVE64_ONLY};

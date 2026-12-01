@@ -51,7 +51,7 @@ impl Translator<'_> {
     /// on a half that the exact product is just beside, so there the sign of what was lost
     /// decides. `most + 1` is a power of two, which makes the first step exact, and what was
     /// lost when the value is taken off again is what two more subtractions leave.
-    fn normalized_integer(
+    pub(super) fn normalized_integer(
         &mut self,
         value: ValueId,
         low: f32,

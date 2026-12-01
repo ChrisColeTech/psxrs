@@ -44,7 +44,7 @@ const ZERO: u32 = 0x7e06_0280;
 const TAKE: u32 = 0x7e06_0204;
 const CHOOSE: u32 = 0x8504_8502;
 
-pub const CASES: [Case; 105] = [
+pub const CASES: [Case; 106] = [
     exact("v_cvt_f32_i32", &[0x7e06_0b00]),
     exact("v_cvt_u32_f32", &[0x7e06_0f00]),
     exact("v_cvt_i32_f32", &[0x7e06_1100]),
@@ -135,6 +135,7 @@ pub const CASES: [Case; 105] = [
     ),
     // The compute programs'.
     exact("v_cvt_f32_u32", &[0x7e06_0d00]),
+    inexact("v_rcp_iflag_f32", &[0x7e06_5700]),
     exact("v_lshrrev_b32", &[0x2c06_0300]),
     exact("v_or_b32", &[0x3806_0300]),
     exact("v_xor_b32", &[0x3a06_0300]),

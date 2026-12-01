@@ -2,6 +2,7 @@
 
 use super::gfx10::BufferFormat;
 use super::{Error, Generation};
+use crate::constants::DWORD_BYTES;
 use crate::constants::gfx10::{
     FIELD_BUFFER, V_ADD_LANE, V_FORMAT_MASK, V_FORMAT_SHIFT, V_RANGE_SHIFT, V_SELECT_BITS,
     V_SELECT_MASK, V_SELECTS_MASK, V_SWIZZLE, V_TWO_BITS, V_TYPE_SHIFT,
@@ -57,8 +58,8 @@ impl BufferShape {
         range: RangeCheck::Structured,
     };
 
-    /// The shape of a V#, or why no rule reads it.
-    pub fn of(descriptor: [u32; 4]) -> Result<Self, Error> {
+    /// How a V# limits an access, or why no rule addresses memory through it.
+    fn range_of(descriptor: [u32; 4]) -> Result<RangeCheck, Error> {
         let [_, high, _, control] = descriptor;
         let refused = |reason: &str| Err(refuse(descriptor, reason));
         if control >> V_TYPE_SHIFT != 0 {
@@ -70,6 +71,32 @@ impl BufferShape {
         if control & V_ADD_LANE != 0 {
             return refused("adding the lane number to the index has no rule");
         }
+        Ok(match control >> V_RANGE_SHIFT & V_TWO_BITS {
+            0 => RangeCheck::Structured,
+            1 => RangeCheck::Index,
+            2 => RangeCheck::NotEmpty,
+            _ => RangeCheck::Raw,
+        })
+    }
+
+    /// The shape of a V# that dwords are read or written through. Its format and component
+    /// selects don't count. Its address must be a whole dword's.
+    pub fn of_dwords(descriptor: [u32; 4]) -> Result<Self, Error> {
+        if !descriptor[0].is_multiple_of(DWORD_BYTES as u32) {
+            let reason = "dwords through an address that is not a whole dword have no rule";
+            return Err(refuse(descriptor, reason));
+        }
+        Ok(Self {
+            range: Self::range_of(descriptor)?,
+            ..Self::PLANNING
+        })
+    }
+
+    /// The shape of a V#, or why no rule reads it.
+    pub fn of(descriptor: [u32; 4]) -> Result<Self, Error> {
+        let range = Self::range_of(descriptor)?;
+        let control = descriptor[3];
+        let refused = |reason: &str| Err(refuse(descriptor, reason));
         let format = control >> V_FORMAT_SHIFT & V_FORMAT_MASK;
         if BufferFormat::of(format).is_none() {
             return refused(&format!("format {format} has no rule"));
@@ -84,12 +111,7 @@ impl BufferShape {
         Ok(Self {
             format: format as u8,
             selects: selects as u16,
-            range: match control >> V_RANGE_SHIFT & V_TWO_BITS {
-                0 => RangeCheck::Structured,
-                1 => RangeCheck::Index,
-                2 => RangeCheck::NotEmpty,
-                _ => RangeCheck::Raw,
-            },
+            range,
         })
     }
 

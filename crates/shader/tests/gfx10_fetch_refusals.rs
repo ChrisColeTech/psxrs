@@ -37,13 +37,10 @@ fn a_v_sharp_without_a_rule_is_refused_by_its_words() {
 
 #[test]
 fn a_load_without_a_rule_is_refused() {
-    // buffer_load_format_x v0, v5, s[8:11], s12 with offen; idxen glc; idxen dlc; and
-    // v[5:6] with both idxen and offen.
+    // buffer_load_format_x v0, v5, s[8:11], s12 with idxen glc, and idxen dlc.
     for (words, field, part) in [
-        ([0xe000_1000, 0x0c02_0005], "buffer flags", "an index"),
         ([0xe000_6000, 0x0c02_0005], "buffer flags", "glc"),
         ([0xe000_a000, 0x0c02_0005], "buffer flags", "glc"),
-        ([0xe000_3000, 0x0c02_0005], "buffer flags", "an index"),
         // A supported load, whose shape nothing supplied.
         (SIMPLE_LOAD, "buffer shape", "formatted load 0"),
     ] {
@@ -55,6 +52,27 @@ fn a_load_without_a_rule_is_refused() {
             text.ends_with(&format!("(word 0x{FIRST_WORD:x})")),
             "{text}"
         );
+    }
+}
+
+/// Only a dispatch can supply these. A draw that tries is refused, also without an index:
+/// buffer_load_format_x v0, v5, s[8:11], s12 with offen, with v[5:6] for both, and with off.
+#[test]
+fn a_draw_cannot_supply_another_kind_of_access() {
+    for control in [0x1000, 0x3000, 0] {
+        // v6 is written first: v_mov_b32 v6, v5.
+        let words = [0x7e0c_0305, 0xe000_0000 | control, 0x0c02_0005];
+        let export = [0xf800_08cf, 0, 0xbf81_0000];
+        let plan = fetch_plan(&binary(&[&words, &export], 5)).expect("a plan");
+        let user_data = [descriptor(16, 1, FLOATS).as_slice(), &[0]].concat();
+        let error = plan.evaluate(&user_data, &mut |_| Some(0));
+        let text = error.expect_err("refused").to_string();
+        assert!(text.contains("a draw can't supply"), "{text}");
+        let buffers = plan.evaluate_dispatch(&user_data, &mut |_| Some(0));
+        let buffers = buffers.unwrap_or_else(|error| panic!("{error}"));
+        let access = buffers[0].access;
+        assert_eq!(access.any_offset, control & 0x1000 != 0);
+        assert_eq!(access.indexed, control & 0x2000 != 0);
     }
 }
 

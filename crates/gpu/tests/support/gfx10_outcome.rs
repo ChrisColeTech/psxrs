@@ -53,7 +53,9 @@ fn tolerance(name: &str) -> (f32, f32) {
         "v_sin_f32" | "v_cos_f32" => (0.0, 1.0 / 2048.0),
         "v_exp_f32" => (ulp * (3.0 + 2.0 * 128.0), 0.0),
         "v_log_f32" => (ulp * 3.0, 1.0 / 2_097_152.0),
-        "v_rcp_f32" => (ulp * 2.5, 0.0),
+        // Both are 1 / x, a division, which Vulkan's "Precision of core SPIR-V Instructions"
+        // allows 2.5 ULP. A shader test checks that their modules are the same.
+        "v_rcp_f32" | "v_rcp_iflag_f32" => (ulp * 2.5, 0.0),
         "v_rsq_f32" => (ulp * 2.0, 0.0),
         // Defined as 1 / inversesqrt(x).
         "v_sqrt_f32" => (ulp * 4.5, 0.0),

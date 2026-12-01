@@ -1,8 +1,11 @@
 //! Rules for the operations gfx7 lacks or defines differently. Each is chosen by its row in
 //! the gfx10 opcode table; `formats/gfx10/lower` decides which ones get here.
 
+mod buffer_address;
+mod buffer_store;
 mod color;
 mod component;
+mod encode;
 mod formatted;
 mod image;
 mod lanes;
@@ -75,6 +78,12 @@ impl Translator<'_> {
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XY) => self.formatted_load(instruction, 2),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZ) => self.formatted_load(instruction, 3),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZW) => self.formatted_load(instruction, 4),
+            ("mubuf", mubuf::BUFFER_STORE_FORMAT_X) => self.formatted_store(instruction, 1),
+            ("mubuf", mubuf::BUFFER_STORE_FORMAT_XY) => self.formatted_store(instruction, 2),
+            ("mubuf", mubuf::BUFFER_STORE_FORMAT_XYZW) => self.formatted_store(instruction, 4),
+            ("mubuf", mubuf::BUFFER_LOAD_DWORD) => self.buffer_dwords(instruction, 1, false),
+            ("mubuf", mubuf::BUFFER_LOAD_DWORDX4) => self.buffer_dwords(instruction, 4, false),
+            ("mubuf", mubuf::BUFFER_STORE_DWORDX4) => self.buffer_dwords(instruction, 4, true),
             _ => Err(self.untranslated(instruction)),
         }
     }

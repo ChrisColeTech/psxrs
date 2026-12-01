@@ -128,8 +128,13 @@ impl World {
         }
     }
 
-    /// One dword of a formatted load's binding. Outside the binding is a fault here.
+    /// One dword of a buffer access's binding.
     pub fn bound(&self, load: u32, dword: u32) -> u32 {
+        self.memory(self.bound_address(load, dword))
+    }
+
+    /// Where a dword of a buffer access's binding is. Outside the binding is a fault here.
+    pub fn bound_address(&self, load: u32, dword: u32) -> u64 {
         let fetched = &self.fetched[load as usize];
         let offset = u64::from(dword) * 4;
         assert!(
@@ -137,7 +142,7 @@ impl World {
             "load {load} reads dword {dword} of {} bytes",
             fetched.bytes
         );
-        self.memory(fetched.buffer.address() - u64::from(fetched.before) + offset)
+        fetched.buffer.address() - u64::from(fetched.before) + offset
     }
 
     /// The draw word at a path, `skip` dwords on: a user word, or a word behind pointers.

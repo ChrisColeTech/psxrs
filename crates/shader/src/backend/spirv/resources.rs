@@ -50,8 +50,21 @@ impl Emitter<'_> {
     /// so, unless a device feature is on (VUID-RuntimeSpirv-NonWritable-06340 for a pixel
     /// stage, 06341 for a vertex stage).
     fn only_read(&self, buffer: ValueId) -> bool {
-        let stores = |operation: &Operation| matches!(operation, Operation::StoreDword { resource, .. } if *resource == buffer);
+        let stores = |operation: &Operation| {
+            matches!(
+                operation,
+                Operation::StoreDword { resource, .. } | Operation::StoreBits { resource, .. }
+                    if *resource == buffer
+            )
+        };
         !self.program.block.iter().any(stores)
+    }
+
+    /// Whether two bindings can cover the same memory, one of which the program stores to.
+    /// Each buffer access of a gfx10 compute program has its own binding.
+    fn bindings_overlap(&self) -> bool {
+        let stores = |operation: &Operation| matches!(operation, Operation::StoreBits { .. });
+        self.program.block.iter().any(stores)
     }
 
     /// One variable per planned resource, bound as the plan says.
@@ -70,6 +83,9 @@ impl Emitter<'_> {
             self.bind(variable, value, set, binding);
             if self.only_read(value) {
                 self.builder.decorate(variable, Decoration::NonWritable, []);
+            }
+            if self.bindings_overlap() {
+                self.builder.decorate(variable, Decoration::Aliased, []);
             }
         }
         for image in &plan.images {

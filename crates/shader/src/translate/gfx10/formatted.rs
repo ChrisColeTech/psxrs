@@ -1,67 +1,37 @@
-//! `buffer_load_format_*`: one element of a buffer, in the format its V# names. The draw works
-//! out the V#; the module is compiled for its shape, and reads the rest of it at run time.
-//!
-//! No alignment is assumed: the buffer, the stride and the offsets can each be any number of
-//! bytes. A load that is out of range reads dword 0 of its binding and drops the result, so
-//! it never depends on how a device treats an access outside a binding.
+//! `buffer_load_format_*`: one element of a buffer, in the format its V# names. No alignment
+//! is assumed: the buffer, the stride and the offsets can each be any number of bytes.
 
-use super::COMPARE_EQUAL;
-use crate::constants::gfx10::FIELD_BUFFER_SHAPE;
-use crate::constants::{
-    BUFFER_DESCRIPTOR_DWORDS, BYTE_TO_DWORD_SHIFT, COMPARE_LESS, COMPARE_NOT_EQUAL, DWORD_BYTES,
-    FIELD_RESOURCE,
-};
+use super::buffer_address::{AT_MOST, Address, Opened};
+use crate::constants::{BYTE_TO_DWORD_SHIFT, DWORD_BYTES};
 use crate::model::{
-    BinaryOp as Op, ChannelSelect, Control, Domain, Error, FetchedWord, FormattedLoad, Instruction,
-    Operand, RangeCheck, ValueId, ValueKind, ValueType,
+    BinaryOp as Op, BufferElement, ChannelSelect, Domain, Error, FetchedWord, Instruction, Operand,
+    ValueId, ValueKind,
 };
 use crate::translate::Translator;
 
-const AT_MOST: u8 = COMPARE_LESS | COMPARE_EQUAL;
 /// The bits of a byte address inside its dword, and how far left they are as bits.
 const BYTE_MASK: u32 = 3;
 const BYTE_TO_BIT_SHIFT: u32 = 3;
 
-/// A load's address operands, as values.
-struct Address {
-    load: u32,
-    index: ValueId,
-    scalar: ValueId,
-    offset: u32,
-    bytes: u32,
+/// Where an element's first byte is in its binding.
+pub(super) struct FirstByte {
+    pub dword: ValueId,
+    pub byte: ValueId,
+    /// `byte` in bits.
+    pub shift: ValueId,
 }
 
 impl Translator<'_> {
-    fn fetched(&mut self, load: u32, word: FetchedWord) -> Result<ValueId, Error> {
-        self.resource(ValueType::U32, ValueKind::FetchedWord { load, word })
-    }
-
-    /// Whether the whole element is in range (`RangeCheck`).
-    fn in_range(&mut self, address: &Address, range: RangeCheck) -> Result<ValueId, Error> {
-        let unsigned = Domain::Unsigned;
-        let (zero, end) = (
-            self.constant(0)?,
-            self.constant(address.offset + address.bytes)?,
-        );
-        let records = self.fetched(address.load, FetchedWord::Records)?;
-        match range {
-            RangeCheck::Structured => {
-                let stride = self.fetched(address.load, FetchedWord::Stride)?;
-                let record = self.compare_values(unsigned, COMPARE_LESS, address.index, records)?;
-                let inside = self.compare_values(unsigned, AT_MOST, end, stride)?;
-                self.and(record, inside)
-            }
-            RangeCheck::Index => {
-                self.compare_values(unsigned, COMPARE_LESS, address.index, records)
-            }
-            RangeCheck::NotEmpty => self.compare_values(unsigned, COMPARE_NOT_EQUAL, records, zero),
-            RangeCheck::Raw => {
-                let starts = self.compare_values(unsigned, AT_MOST, address.scalar, records)?;
-                let room = self.binary(Op::Subtract, records, address.scalar)?;
-                let fits = self.compare_values(unsigned, AT_MOST, end, room)?;
-                self.and(starts, fits)
-            }
-        }
+    pub(super) fn first_byte(&mut self, address: &Address) -> Result<FirstByte, Error> {
+        let start = self.fetched(address.load, FetchedWord::Start)?;
+        let offset = self.buffer_offset(address)?;
+        let first = self.binary(Op::Add, start, offset)?;
+        let byte = self.with(Op::And, first, BYTE_MASK)?;
+        Ok(FirstByte {
+            shift: self.with(Op::ShiftLeft, byte, BYTE_TO_BIT_SHIFT)?,
+            dword: self.with(Op::ShiftRightLogical, first, BYTE_TO_DWORD_SHIFT)?,
+            byte,
+        })
     }
 
     /// The element's dwords, wherever it starts in memory. Bits past its end are not defined.
@@ -71,20 +41,12 @@ impl Translator<'_> {
         buffer: ValueId,
         in_range: ValueId,
     ) -> Result<Vec<ValueId>, Error> {
-        let start = self.fetched(address.load, FetchedWord::Start)?;
-        let stride = self.fetched(address.load, FetchedWord::Stride)?;
-        let record = self.binary(Op::Multiply, address.index, stride)?;
-        let inside = self.with(Op::Add, address.scalar, address.offset)?;
-        let first = self.binary(Op::Add, record, inside)?;
-        let first = self.binary(Op::Add, start, first)?;
-        let byte = self.with(Op::And, first, BYTE_MASK)?;
-        let shift = self.with(Op::ShiftLeft, byte, BYTE_TO_BIT_SHIFT)?;
-        let first = self.with(Op::ShiftRightLogical, first, BYTE_TO_DWORD_SHIFT)?;
+        let FirstByte { dword, byte, shift } = self.first_byte(address)?;
         let zero = self.constant(0)?;
         let mut words = Vec::new();
         let dword_bytes = DWORD_BYTES as u32;
         for number in 0..address.bytes.div_ceil(dword_bytes) {
-            let low = self.with(Op::Add, first, number)?;
+            let low = self.with(Op::Add, dword, number)?;
             let next = self.with(Op::Add, low, 1)?;
             // The next dword is only read when a part of the element is in it.
             let left = (address.bytes - number * dword_bytes).min(dword_bytes);
@@ -106,50 +68,14 @@ impl Translator<'_> {
         instruction: &Instruction,
         channels: u8,
     ) -> Result<(), Error> {
-        let (
-            Control::Buffer(control),
-            Operand::Vgpr(data),
-            [index, Operand::Sgpr(resource), scalar, _],
-        ) = (
-            instruction.control,
-            instruction.destination,
-            instruction.sources,
-        )
-        else {
-            return Err(self.untranslated(instruction));
-        };
-        // A loop's body is translated more than once, which would number its loads again.
-        if !self.frames.is_empty() {
-            let reason = "a formatted load inside a loop has no rule";
-            return Err(self.error(instruction, FIELD_RESOURCE, reason));
-        }
-        let load = u32::try_from(self.program.formatted.len())
-            .map_err(|_| Error::InvalidIr("formatted loads exceed u32".into()))?;
-        let shape = self.binary.registers.buffer_shapes.get(load as usize);
-        let Some(shape) = shape.copied() else {
-            let reason = format!("the V# shape of formatted load {load} was not supplied");
-            return Err(self.error(instruction, FIELD_BUFFER_SHAPE, reason));
-        };
-        let mut descriptor = [ValueId(0); BUFFER_DESCRIPTOR_DWORDS];
-        for (register, slot) in (resource..).zip(&mut descriptor) {
-            *slot = self.read(instruction, Operand::Sgpr(register))?;
-        }
+        let opened = self.open_buffer(instruction, BufferElement::Formatted, false)?;
+        let Opened {
+            address,
+            buffer,
+            shape,
+            data,
+        } = opened;
         let format = shape.format()?;
-        let address = Address {
-            load,
-            index: self.read(instruction, index)?,
-            scalar: self.read(instruction, scalar)?,
-            offset: u32::from(control.offset),
-            bytes: format.bytes(),
-        };
-        self.program.formatted.push(FormattedLoad {
-            descriptor,
-            index: address.index,
-            scalar_offset: address.scalar,
-            offset: control.offset,
-        });
-        let kind = ValueKind::FetchedBuffer { load };
-        let buffer = self.program.add_value(ValueType::Buffer, kind)?;
         let in_range = self.in_range(&address, shape.range())?;
         let words = self.element(&address, buffer, in_range)?;
         let (zero, one) = if format.number.is_integer() {

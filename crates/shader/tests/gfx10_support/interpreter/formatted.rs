@@ -2,7 +2,7 @@
 //! (`llvm-mc -mcpu=gfx1013`, MTBUF), which list the fields from the highest bit down. The
 //! numbers LLVM names but the references call reserved are left out.
 
-use shader::gfx10::{Control, Instruction, Register};
+use shader::gfx10::Instruction;
 
 use super::{Machine, half_to_float};
 
@@ -71,45 +71,18 @@ fn convert(field: u32, width: u32, number: &str) -> u32 {
 }
 
 impl Machine<'_> {
-    fn byte(&self, address: u64) -> u32 {
-        self.world.memory(address) >> (8 * (address & 3)) & 0xff
-    }
-
     pub fn formatted_load(&mut self, instruction: &Instruction, channels: usize) {
-        let Control::Buffer(control) = instruction.control else {
-            panic!("{instruction:?}");
-        };
-        assert!(control.index_enable && !control.offset_enable);
-        let [index, resource, scalar] = instruction.sources.as_slice() else {
-            panic!("{instruction:?}");
-        };
-        let first = Self::number(resource.register);
-        let descriptor: [u32; 4] = std::array::from_fn(|word| self.scalar[first + word]);
-        let [low, high, records, word] = descriptor;
-        assert_eq!((high >> 31, word >> 23 & 1, word >> 30), (0, 0, 0));
-        let (index, scalar) = (self.word(index), self.word(scalar));
+        let access = self.access(instruction);
+        let word = access.word;
         let (widths, number) = layout(word >> 12 & 0x7f).expect("a format");
-        let bytes = u64::from(widths.iter().sum::<u32>() / 8);
-        let stride = high >> 16 & 0x3fff;
-        let end = u64::from(control.offset) + bytes;
-        let in_range = match word >> 28 & 3 {
-            0 => index < records && end <= u64::from(stride),
-            1 => index < records,
-            2 => records != 0,
-            _ => u64::from(scalar) + end <= u64::from(records),
-        };
-        let base = u64::from(high & 0xffff) << 32 | u64::from(low);
-        let step = index.wrapping_mul(stride).wrapping_add(scalar);
-        let start = base + u64::from(step.wrapping_add(u32::from(control.offset)));
+        let bytes = widths.iter().sum::<u32>() / 8;
+        let in_range = access.in_range(0, bytes);
         let mut element = 0_u128;
         if in_range {
-            for byte in 0..bytes {
-                element |= u128::from(self.byte(start + byte)) << (8 * byte);
+            for byte in 0..u64::from(bytes) {
+                element |= u128::from(self.byte(access.address(0) + byte)) << (8 * byte);
             }
         }
-        let Register::Vgpr(data) = instruction.destination.expect("data").register else {
-            panic!("{instruction:?}");
-        };
         if !self.on() {
             return;
         }
@@ -128,7 +101,7 @@ impl Machine<'_> {
                 4.. => 0,
                 select => panic!("select {select}"),
             };
-            self.vector[usize::from(data) + channel] = value;
+            self.vector[access.data + channel] = value;
         }
     }
 }

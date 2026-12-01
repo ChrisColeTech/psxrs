@@ -147,6 +147,13 @@ impl Emitter<'_> {
                     value,
                     guard,
                 } => self.store_dword(*resource, *byte_offset, *value, *guard)?,
+                Operation::StoreBits {
+                    resource,
+                    dword,
+                    value,
+                    mask,
+                    guard,
+                } => self.store_bits([*resource, *dword, *value, *mask], *guard)?,
                 Operation::Export {
                     target,
                     values,

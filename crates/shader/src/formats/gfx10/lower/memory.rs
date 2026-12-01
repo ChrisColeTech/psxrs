@@ -46,6 +46,50 @@ fn offset(instruction: &gfx10::Instruction, bytes: i32) -> Result<Operand, Error
     }
 }
 
+/// Buffer accesses with a rule of their own.
+const ACCESSES: [u16; 10] = [
+    own_mubuf::BUFFER_LOAD_FORMAT_X,
+    own_mubuf::BUFFER_LOAD_FORMAT_XY,
+    own_mubuf::BUFFER_LOAD_FORMAT_XYZ,
+    own_mubuf::BUFFER_LOAD_FORMAT_XYZW,
+    own_mubuf::BUFFER_STORE_FORMAT_X,
+    own_mubuf::BUFFER_STORE_FORMAT_XY,
+    own_mubuf::BUFFER_STORE_FORMAT_XYZW,
+    own_mubuf::BUFFER_LOAD_DWORD,
+    own_mubuf::BUFFER_LOAD_DWORDX4,
+    own_mubuf::BUFFER_STORE_DWORDX4,
+];
+
+/// The record's destination is the data register, also for a store. Its sources are the
+/// address register (none without an index and an offset), the V# and the scalar offset. The
+/// translator reads the format from the V# the draw or dispatch works out.
+fn access(
+    instruction: &gfx10::Instruction,
+    control: gfx10::BufferControl,
+) -> Result<Instruction, Error> {
+    if control.globally_coherent || control.device_coherent || control.system_coherent {
+        let reason = "glc, dlc and slc have no rule";
+        return Err(refuse(instruction, FIELD_BUFFER_FLAGS, reason));
+    }
+    let mut lowered = own_record(instruction)?;
+    if lowered.destination == Operand::None {
+        let [data, rest @ ..] = lowered.sources;
+        lowered.destination = data;
+        lowered.sources = [rest[0], rest[1], rest[2], Operand::None];
+    }
+    if !control.index_enable && !control.offset_enable {
+        let [resource, scalar, ..] = lowered.sources;
+        lowered.sources = [Operand::None, resource, scalar, Operand::None];
+    }
+    lowered.control = Control::Buffer(BufferControl {
+        offset: control.offset,
+        offset_enable: control.offset_enable,
+        index_enable: control.index_enable,
+        ..BufferControl::default()
+    });
+    Ok(lowered)
+}
+
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     match (
         instruction.encoding,
@@ -95,30 +139,10 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             });
             Ok(lowered)
         }
-        // The translator reads the format from the V# the draw works out.
-        (
-            Encoding::Mubuf,
-            own_mubuf::BUFFER_LOAD_FORMAT_X
-            | own_mubuf::BUFFER_LOAD_FORMAT_XY
-            | own_mubuf::BUFFER_LOAD_FORMAT_XYZ
-            | own_mubuf::BUFFER_LOAD_FORMAT_XYZW,
-            gfx10::Control::Buffer(control),
-        ) => {
-            if !control.index_enable || control.offset_enable {
-                let reason = "only the form with an index and no offset register has a rule";
-                return Err(refuse(instruction, FIELD_BUFFER_FLAGS, reason));
-            }
-            if control.globally_coherent || control.device_coherent || control.system_coherent {
-                let reason = "glc, dlc and slc have no rule";
-                return Err(refuse(instruction, FIELD_BUFFER_FLAGS, reason));
-            }
-            let mut lowered = own_record(instruction)?;
-            lowered.control = Control::Buffer(BufferControl {
-                offset: control.offset,
-                index_enable: true,
-                ..BufferControl::default()
-            });
-            Ok(lowered)
+        (Encoding::Mubuf, opcode, gfx10::Control::Buffer(control))
+            if ACCESSES.contains(&opcode) =>
+        {
+            access(instruction, control)
         }
         (Encoding::Smem, ..) => {
             let reason = "glc and dlc have no rule";

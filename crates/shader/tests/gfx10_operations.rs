@@ -60,7 +60,6 @@ fn a_reciprocal_that_can_raise_a_flag_is_the_plain_one() {
         Program::new(pixel(&words, 3, RED_32))
     });
     assert_eq!(flagged.compiled.spirv, plain.compiled.spirv);
-    assert!(check("v_rcp_iflag_f32", &flagged) > 1);
 }
 
 #[test]

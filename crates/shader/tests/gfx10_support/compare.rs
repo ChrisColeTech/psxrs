@@ -1,6 +1,6 @@
 //! Compares what a program's translation exports with what the interpreter exports.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use shader::gfx10::{self, WaveSize};
 use shader::{
@@ -22,6 +22,8 @@ pub struct Program {
 /// Both sides' exports in one world, when they agree.
 pub struct Agreement {
     pub discarded: bool,
+    /// The bytes stored, by address.
+    pub writes: BTreeMap<u64, u8>,
     pub exports: Vec<(ExportTarget, [Option<u32>; 4])>,
     /// The offsets of the instructions met while the lane was on.
     pub met: BTreeSet<usize>,
@@ -85,7 +87,10 @@ impl Program {
         let mut machine = match self.binary.stage {
             ShaderStage::Pixel => Machine::pixel(world, self.binary.registers.ps_input_enable),
             ShaderStage::Vertex => Machine::vertex(world),
-            ShaderStage::Compute => panic!("a compute program exports nothing"),
+            ShaderStage::Compute => {
+                let entry = self.binary.registers.dispatch.as_ref();
+                Machine::compute(world, entry.expect("an entry state"))
+            }
         };
         machine.run(&self.decoded);
         let found = evaluator::run(&self.compiled.ir, world);
@@ -95,8 +100,19 @@ impl Program {
                 "discarded: {theirs} interpreted, {ours} translated"
             ));
         }
+        if machine.writes != found.writes {
+            let different =
+                |address: &&u64| machine.writes.get(*address) != found.writes.get(*address);
+            let mut addresses = machine.writes.keys().chain(found.writes.keys());
+            let address = addresses.find(different).expect("a difference");
+            let (theirs, ours) = (machine.writes.get(address), found.writes.get(address));
+            return Err(format!(
+                "byte {address:x}: {theirs:02x?} interpreted, {ours:02x?} translated"
+            ));
+        }
         let agreement = Agreement {
             discarded: found.discarded,
+            writes: found.writes,
             exports: found.exports,
             met: std::mem::take(&mut machine.met),
         };

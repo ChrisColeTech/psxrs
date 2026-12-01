@@ -2,6 +2,7 @@
 //! was written from AMD's ISA text and shares nothing with the translator: masks are 64-bit
 //! registers, a vertex program's primitive prologue is run, and 16-bit exports stay packed.
 
+mod buffer;
 mod float;
 mod formatted;
 mod scalar;
@@ -10,8 +11,9 @@ mod vector;
 pub use float::{flushed, half_to_float, half_toward_zero, normalized, unary};
 pub use formatted::layout;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use shader::DispatchEntry;
 use shader::gfx10::{Control, ExportTarget, Instruction, Operand, Register};
 
 use super::world::World;
@@ -41,6 +43,10 @@ pub struct Machine<'a> {
     /// valid mask is a discarded pixel.
     pub exports: Vec<Export>,
     pub discarded: bool,
+    /// The bytes the lane stored, by address.
+    pub writes: BTreeMap<u64, u8>,
+    /// What a load of dwords has read and not yet written to its registers.
+    loaded: Vec<(usize, u32)>,
     /// The offsets of the instructions met while the lane was on.
     pub met: BTreeSet<usize>,
 }
@@ -55,6 +61,8 @@ impl<'a> Machine<'a> {
             flush: false,
             exports: Vec::new(),
             discarded: false,
+            writes: BTreeMap::new(),
+            loaded: Vec::new(),
             met: BTreeSet::new(),
         };
         let user = first_user..first_user + world.user_data.len();
@@ -91,6 +99,18 @@ impl<'a> Machine<'a> {
         machine.scalar[3] = 0x0101;
         machine.vector[5] = world.vertex;
         machine.vector[8] = world.instance;
+        machine
+    }
+
+    /// A compute program's start: its group's numbers after the user data, and its own.
+    pub fn compute(world: &'a World, entry: &DispatchEntry) -> Self {
+        let mut machine = Self::new(world, 0);
+        let loaded = (0..3).filter(|axis| entry.group_ids[*axis]);
+        for (register, axis) in (world.user_data.len()..).zip(loaded) {
+            machine.scalar[register] = world.group[axis];
+        }
+        let threads = usize::from(entry.thread_ids);
+        machine.vector[..threads].copy_from_slice(&world.thread[..threads]);
         machine
     }
 
@@ -186,6 +206,12 @@ impl<'a> Machine<'a> {
                 "buffer_load_format_xy" => self.formatted_load(instruction, 2),
                 "buffer_load_format_xyz" => self.formatted_load(instruction, 3),
                 "buffer_load_format_xyzw" => self.formatted_load(instruction, 4),
+                "buffer_store_format_x" => self.formatted_store(instruction, 1),
+                "buffer_store_format_xy" => self.formatted_store(instruction, 2),
+                "buffer_store_format_xyzw" => self.formatted_store(instruction, 4),
+                "buffer_load_dword" => self.buffer_dwords(instruction, 1, false),
+                "buffer_load_dwordx4" => self.buffer_dwords(instruction, 4, false),
+                "buffer_store_dwordx4" => self.buffer_dwords(instruction, 4, true),
                 _ if name.starts_with("s_branch") || name.starts_with("s_cbranch") => {
                     let taken = match name {
                         "s_branch" => true,
