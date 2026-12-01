@@ -1,7 +1,11 @@
-//! Guest memory outside an import call (`os::GuestAccess`), for the GPU and the vblank thread.
-//! Reads go straight to the guest process once the runner has answered `BASE` (the host address
-//! of guest address 0); an image linked before that request existed answers `ERROR`, and reads
-//! then use the pipe's `READ` like an import's arguments do. Writes use the pipe.
+//! Guest memory: for the import calls (`Context`), and outside one for the GPU and the vblank
+//! thread (`os::GuestAccess`). It is read and written straight in the guest process once the
+//! runner has answered `BASE` (the host address of guest address 0), without a message and
+//! without the thread the runner starts for one. Only an image linked before that request
+//! existed, which answers `ERROR`, is still asked over the pipe (`READ`, `WRITE`).
+//!
+//! An address outside the guest window, or memory there that is not committed or does not allow
+//! the access, is an error that names the range.
 
 use std::sync::OnceLock;
 
@@ -9,28 +13,29 @@ use os::{GuestAccess, RegistryError};
 
 use super::channel::Channel;
 use super::context::decode;
-use crate::services::platform::ProcessReader;
+use crate::constants::guest::WINDOW_SIZE;
+use crate::services::platform::ProcessMemory;
 
 /// The requests are not made on behalf of a guest thread.
 const NO_THREAD: u64 = 0;
 /// Bytes per `WRITE` line: the runner reads lines of 16,384 characters.
 const WRITE_CHUNK: usize = 4096;
+const OUTSIDE: &str = "outside the guest's memory";
 
 pub(super) struct Access {
     channel: Channel,
-    reader: Option<ProcessReader>,
+    memory: ProcessMemory,
     base: OnceLock<Option<u64>>,
 }
 
 impl Access {
-    /// Access to `child`'s guest memory; a process that cannot be opened for reading leaves
-    /// every read on the pipe.
-    pub(super) fn open(channel: Channel, child: &std::process::Child) -> Self {
-        Self {
+    /// Access to `child`'s guest memory.
+    pub(super) fn open(channel: Channel, child: &std::process::Child) -> Result<Self, String> {
+        Ok(Self {
             channel,
-            reader: ProcessReader::open(child).ok(),
+            memory: ProcessMemory::open(child)?,
             base: OnceLock::new(),
-        }
+        })
     }
 
     fn transact(&self, kind: &'static str, command: &str) -> Result<String, RegistryError> {
@@ -48,21 +53,49 @@ impl Access {
     }
 }
 
+/// Refuses a range that is not wholly inside the guest window: past it is the runner's own
+/// memory.
+fn inside(kind: &'static str, address: u64, length: usize) -> Result<(), RegistryError> {
+    let end = address.checked_add(length as u64);
+    if end.is_some_and(|end| end <= WINDOW_SIZE) {
+        return Ok(());
+    }
+    Err(refused(kind, address, length, OUTSIDE))
+}
+
+fn refused(kind: &'static str, address: u64, length: usize, reason: &str) -> RegistryError {
+    let detail = format!("{address:#x}+{length:#x}: {reason}");
+    RegistryError::new("guest memory", kind, detail)
+}
+
 impl GuestAccess for Access {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
-        if let (Some(reader), Some(base)) = (&self.reader, self.base()) {
-            return reader
-                .read(base.wrapping_add(address), bytes)
-                .map_err(|error| {
-                    let range = format!("{address:#x}+{:#x}", bytes.len());
-                    RegistryError::new("guest memory", "read", format!("{range}: {error}"))
-                });
+        inside("read", address, bytes.len())?;
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        if let Some(base) = self.base() {
+            let length = bytes.len();
+            return self
+                .memory
+                .read(base + address, bytes)
+                .map_err(|error| refused("read", address, length, &error));
         }
         let line = self.transact("read", &format!("READ {address:x} {:x}", bytes.len()))?;
         decode(&line, bytes)
     }
 
     fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
+        inside("write", address, bytes.len())?;
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        if let Some(base) = self.base() {
+            return self
+                .memory
+                .write(base + address, bytes)
+                .map_err(|error| refused("write", address, bytes.len(), &error));
+        }
         for (index, chunk) in bytes.chunks(WRITE_CHUNK).enumerate() {
             let at = address + (index * WRITE_CHUNK) as u64;
             let data: String = chunk.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -72,5 +105,21 @@ impl GuestAccess for Access {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WINDOW_SIZE, inside};
+
+    #[test]
+    fn only_ranges_inside_the_window_are_accessed() {
+        assert!(inside("read", 0, 8).is_ok());
+        assert!(inside("read", WINDOW_SIZE - 8, 8).is_ok());
+        assert!(inside("read", WINDOW_SIZE - 7, 8).is_err());
+        // base + this address would wrap to just below the window
+        assert!(inside("write", u64::MAX - 0xf, 8).is_err());
+        let error = inside("write", u64::MAX, 8).expect_err("wraps").to_string();
+        assert!(error.contains("write") && error.contains("0xffffffffffffffff+0x8"));
     }
 }

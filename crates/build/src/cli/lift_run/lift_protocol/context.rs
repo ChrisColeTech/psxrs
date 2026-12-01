@@ -1,6 +1,9 @@
-use os::{Args, GuestCall, GuestCallResult, RegistryError};
+use std::sync::Arc;
+
+use os::{Args, GuestAccess, GuestCall, GuestCallResult, RegistryError};
 
 use super::channel::Channel;
+use super::guest_access::Access;
 use super::guest_call::{encode, parse_result};
 
 pub(super) struct Context {
@@ -13,10 +16,11 @@ pub(super) struct Context {
     stack: [u64; 4],
     thread_pointer: u64,
     channel: Channel,
+    memory: Arc<Access>,
 }
 
 impl Context {
-    pub(super) fn parse(line: &str, channel: Channel) -> Result<Self, String> {
+    pub(super) fn parse(line: &str, channel: Channel, memory: Arc<Access>) -> Result<Self, String> {
         let values: Vec<_> = line.split_ascii_whitespace().collect();
         if values.len() != 25 || values.first() != Some(&"REQ") || values.get(3) != Some(&"CALL") {
             return Err(format!("malformed lift import context: {line}"));
@@ -50,6 +54,7 @@ impl Context {
             stack,
             thread_pointer,
             channel,
+            memory,
         })
     }
 
@@ -88,27 +93,11 @@ impl Args for Context {
     }
 
     fn read_memory(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
-        let line = self
-            .channel
-            .transact(self.thread, &format!("READ {address:x} {:x}", bytes.len()))
-            .map_err(|error| protocol_error("read", error))?;
-        decode(&line, bytes)
+        self.memory.read(address, bytes)
     }
 
     fn write_memory(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
-        let data: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        let line = self
-            .channel
-            .transact(
-                self.thread,
-                &format!("WRITE {address:x} {:x} {data}", bytes.len()),
-            )
-            .map_err(|error| protocol_error("write", error))?;
-        if line == "OK" {
-            Ok(())
-        } else {
-            Err(protocol_error("write", line))
-        }
+        self.memory.write(address, bytes)
     }
 
     fn map_memory(
