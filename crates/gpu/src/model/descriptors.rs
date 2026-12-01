@@ -107,6 +107,10 @@ pub struct DepthTarget {
     pub format: u32,
     /// The value this draw clears depth to first, when it does.
     pub clear: Option<f32>,
+    /// The target has a stencil plane.
+    pub stencil: bool,
+    /// The value this draw clears the stencil plane to first, when it does.
+    pub stencil_clear: Option<u32>,
 }
 
 /// The depth target, or `None` when no depth format or address is set.
@@ -117,8 +121,11 @@ pub fn depth_target(registers: &Registers) -> Option<DepthTarget> {
         return None;
     }
     let size = registers.get(DEPTH_SIZE);
-    let clears = registers.get(DEPTH_RENDER_CONTROL) & 1 != 0;
+    let control = registers.get(DEPTH_RENDER_CONTROL);
+    let (clears, clears_stencil) = (control & 1 != 0, control & 2 != 0);
     Some(DepthTarget {
+        stencil: registers.get(STENCIL_INFO) & 1 != 0,
+        stencil_clear: clears_stencil.then(|| registers.get(STENCIL_CLEAR) & 0xff),
         address,
         pitch: ((size & 0x7ff) + 1) * 8,
         height: ((size >> 11 & 0x7ff) + 1) * 8,

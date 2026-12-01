@@ -5,7 +5,10 @@ use os::{CommandBuffer, GraphicsEvent, GuestAccess};
 use super::executor::Renderer;
 use super::host::Host;
 use super::renderer::DeviceRenderer;
+use std::sync::atomic::Ordering;
+
 use crate::constants::opcodes::NOP;
+use crate::constants::{DRAW_SURVEY_ENV, FRAME_DUMP_LIMIT};
 use crate::formats::pm4::{self, Packet};
 use crate::model::{Draw, Error, Registers, draw_state};
 
@@ -19,10 +22,19 @@ impl Renderer for Describing<'_> {
         draw: &Draw,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
-        self.0.draw(registers, draw, memory).map_err(|error| {
+        let drawn = self.0.draw(registers, draw, memory).map_err(|error| {
             let used = draw_state::describe(registers, draw);
             Error::Submitted(format!("{error} (the draw: {used})"))
-        })
+        });
+        match drawn {
+            // A developer's survey of what a frame needs: the refusal is printed, the draw is
+            // left out, and the run goes on to the next one.
+            Err(error) if std::env::var_os(DRAW_SURVEY_ENV).is_some() => {
+                eprintln!("draw survey: {error}");
+                Ok(())
+            }
+            other => other,
+        }
     }
 }
 
@@ -70,6 +82,12 @@ impl Host {
             executor
                 .run(&words, memory, &mut Describing(&mut renderer))
                 .map_err(named)?;
+        }
+        let submit = self.submits.fetch_add(1, Ordering::Relaxed);
+        if let Some(folder) = &self.frame_dump
+            && submit < FRAME_DUMP_LIMIT
+        {
+            renderer.dump_targets(folder, submit)?;
         }
         Ok(executor.take_events())
     }

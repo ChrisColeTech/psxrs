@@ -7,6 +7,7 @@
 
 mod draws;
 mod memory;
+mod transfers;
 
 use os::{GraphicsEvent, GuestAccess};
 
@@ -140,6 +141,7 @@ impl Executor {
                 renderer.draw(&self.registers, &draw, memory)
             }
             WRITE_DATA => memory::write_data(body, memory).map_err(stop),
+            DMA_DATA => transfers::dma_data(body, &mut self.registers, memory).map_err(stop),
             EVENT_WRITE => memory::event(body).map_err(stop),
             EVENT_WRITE_END_OF_PIPE => {
                 if memory::end_of_pipe(body, memory).map_err(stop)? {

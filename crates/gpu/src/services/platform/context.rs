@@ -104,10 +104,25 @@ impl Context {
             .queue_family_index(queue_family)
             .queue_priorities(&priorities)];
         let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
-        let swapchain = [ash::khr::swapchain::NAME.as_ptr()];
+        // A title chooses its clip-space depth range and may turn depth clipping off.
+        let mut clip_range =
+            vk::PhysicalDeviceDepthClipControlFeaturesEXT::default().depth_clip_control(true);
+        let mut clip_enable =
+            vk::PhysicalDeviceDepthClipEnableFeaturesEXT::default().depth_clip_enable(true);
+        let features = vk::PhysicalDeviceFeatures::default().depth_clamp(true);
+        let mut extensions = vec![
+            ash::ext::depth_clip_control::NAME.as_ptr(),
+            ash::ext::depth_clip_enable::NAME.as_ptr(),
+        ];
+        if presenting {
+            extensions.push(ash::khr::swapchain::NAME.as_ptr());
+        }
         let device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queue_info)
-            .enabled_extension_names(if presenting { &swapchain } else { &[] })
+            .enabled_extension_names(&extensions)
+            .enabled_features(&features)
+            .push_next(&mut clip_range)
+            .push_next(&mut clip_enable)
             .push_next(&mut vulkan13);
         // SAFETY: queue family belongs to physical and all pointed arrays live through the call.
         let device = unsafe { instance.create_device(physical, &device_info, None) }

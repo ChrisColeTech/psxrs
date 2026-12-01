@@ -19,6 +19,15 @@ pub(crate) struct DepthSpec {
     pub target: TargetSpec,
     /// The depth the target is cleared to before the draw.
     pub clear: Option<f32>,
+    /// The value its stencil plane is cleared to before the draw.
+    pub stencil_clear: Option<u32>,
+}
+
+impl TargetSpec {
+    /// Whether the format has a stencil plane.
+    pub fn has_stencil(&self) -> bool {
+        self.format == vk::Format::D32_SFLOAT_S8_UINT
+    }
 }
 
 /// One vertex attribute with the bytes of the buffer it is read from.
@@ -68,8 +77,13 @@ pub(crate) struct StageRequest {
 }
 
 pub(crate) struct DrawRequest {
-    pub color: TargetSpec,
+    /// `None` draws depth and stencil only.
+    pub color: Option<TargetSpec>,
     pub depth: Option<DepthSpec>,
+    /// The area both targets cover.
+    pub extent: vk::Extent2D,
+    /// The front and back stencil state, when the stencil test is on.
+    pub stencil: Option<(vk::StencilOpState, vk::StencilOpState)>,
     pub vertex: StageRequest,
     pub pixel: StageRequest,
     pub streams: Vec<VertexStream>,

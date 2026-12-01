@@ -45,6 +45,16 @@ impl RenderDevice {
         self.targets.contains_key(&address)
     }
 
+    /// The colour targets something has drawn into, in address order.
+    pub fn drawn_targets(&self) -> Vec<TargetSpec> {
+        let color = vk::ImageAspectFlags::COLOR;
+        let drawn = self.targets.values();
+        let drawn = drawn.filter(|target| !target.fresh && target.image.aspect == color);
+        let mut specs: Vec<TargetSpec> = drawn.map(|target| target.spec).collect();
+        specs.sort_by_key(|spec| spec.address);
+        specs
+    }
+
     /// Makes sure the target exists with this shape; a target whose shape changed is new.
     fn ensure(&mut self, spec: TargetSpec, depth: bool) -> Result<(), Error> {
         if self
@@ -55,9 +65,13 @@ impl RenderDevice {
             return Ok(());
         }
         let (usage, aspect) = if depth {
+            let stencil = match spec.has_stencil() {
+                true => vk::ImageAspectFlags::STENCIL,
+                false => vk::ImageAspectFlags::empty(),
+            };
             (
                 vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
-                vk::ImageAspectFlags::DEPTH,
+                vk::ImageAspectFlags::DEPTH | stencil,
             )
         } else {
             (
@@ -80,7 +94,9 @@ impl RenderDevice {
 
     /// Executes one draw and waits for the device to finish it.
     pub fn draw(&mut self, request: &DrawRequest) -> Result<(), Error> {
-        self.ensure(request.color, false)?;
+        if let Some(color) = request.color {
+            self.ensure(color, false)?;
+        }
         if let Some(depth) = &request.depth {
             self.ensure(depth.target, true)?;
         }

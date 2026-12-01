@@ -3,6 +3,7 @@ mod draw;
 pub mod draw_state;
 pub mod pipeline_state;
 mod registers;
+pub mod stencil_state;
 mod surface;
 
 use std::time::Duration;

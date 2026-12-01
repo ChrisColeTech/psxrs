@@ -65,10 +65,15 @@ pub(super) fn draw(
         unsafe { device.cmd_copy_buffer_to_image(buffer, staging, image.image, writing, &region) };
         change(device, buffer, image.image, color, writing, reading);
     }
+    let drawn_into = [request.color, request.depth.map(|depth| depth.target)];
     for address in &objects.sampled_targets {
-        if *address == request.color.address {
+        if drawn_into
+            .iter()
+            .flatten()
+            .any(|spec| spec.address == *address)
+        {
             return Err(Error::Unsupported(format!(
-                "a draw that samples its own colour target at {address:#x}"
+                "a draw that samples its own target at {address:#x}"
             )));
         }
         prepare(
@@ -79,44 +84,69 @@ pub(super) fn draw(
             false,
         )?;
     }
-    let attachment = Layout::COLOR_ATTACHMENT_OPTIMAL;
-    let (view, fresh) = prepare(targets, buffer, request.color.address, attachment, true)?;
     let load = |clear: bool| match clear {
         true => vk::AttachmentLoadOp::CLEAR,
         false => vk::AttachmentLoadOp::LOAD,
     };
-    // A target nothing drew into starts as zeros.
-    let colors = [vk::RenderingAttachmentInfo::default()
-        .image_view(view)
-        .image_layout(attachment)
-        .load_op(load(fresh))
-        .store_op(vk::AttachmentStoreOp::STORE)];
-    let extent = vk::Extent2D {
-        width: request.color.width,
-        height: request.color.height,
+    let attachment = |view: vk::ImageView, layout: Layout, clear: bool| {
+        vk::RenderingAttachmentInfo::default()
+            .image_view(view)
+            .image_layout(layout)
+            .load_op(load(clear))
+            .store_op(vk::AttachmentStoreOp::STORE)
     };
+    // A target nothing drew into starts as zeros.
+    let mut colors = Vec::new();
+    if let Some(color) = &request.color {
+        let layout = Layout::COLOR_ATTACHMENT_OPTIMAL;
+        let (view, fresh) = prepare(targets, buffer, color.address, layout, true)?;
+        colors.push(attachment(view, layout, fresh));
+    }
     let mut rendering = vk::RenderingInfo::default()
-        .render_area(vk::Rect2D::default().extent(extent))
+        .render_area(vk::Rect2D::default().extent(request.extent))
         .layer_count(1)
         .color_attachments(&colors);
-    let depth_info;
+    let (depth_info, stencil_info);
+    // A draw that clears depth or stencil clears its scissor rectangle before it draws.
+    let mut clears = Vec::new();
     if let Some(depth) = &request.depth {
         let layout = Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         let (view, fresh) = prepare(targets, buffer, depth.target.address, layout, true)?;
-        let value = vk::ClearValue {
-            depth_stencil: vk::ClearDepthStencilValue {
-                depth: depth.clear.unwrap_or(0.0),
-                stencil: 0,
-            },
-        };
-        depth_info = vk::RenderingAttachmentInfo::default()
-            .image_view(view)
-            .image_layout(layout)
-            .load_op(load(fresh || depth.clear.is_some()))
-            .store_op(vk::AttachmentStoreOp::STORE)
-            .clear_value(value);
+        depth_info = attachment(view, layout, fresh);
         rendering = rendering.depth_attachment(&depth_info);
+        if depth.target.has_stencil() {
+            stencil_info = attachment(view, layout, fresh);
+            rendering = rendering.stencil_attachment(&stencil_info);
+        }
+        let planes = [
+            (vk::ImageAspectFlags::DEPTH, depth.clear.is_some()),
+            (vk::ImageAspectFlags::STENCIL, depth.stencil_clear.is_some()),
+        ];
+        let value = vk::ClearDepthStencilValue {
+            depth: depth.clear.unwrap_or(0.0),
+            stencil: depth.stencil_clear.unwrap_or(0),
+        };
+        for (aspect, _) in planes.iter().filter(|(_, cleared)| *cleared) {
+            clears.push(
+                vk::ClearAttachment::default()
+                    .aspect_mask(*aspect)
+                    .clear_value(vk::ClearValue {
+                        depth_stencil: value,
+                    }),
+            );
+        }
     }
+    let area = &request.scissor;
+    let cleared = [vk::ClearRect::default().layer_count(1).rect(vk::Rect2D {
+        offset: vk::Offset2D {
+            x: area.left,
+            y: area.top,
+        },
+        extent: vk::Extent2D {
+            width: (area.right - area.left) as u32,
+            height: (area.bottom - area.top) as u32,
+        },
+    })];
     let graphics = vk::PipelineBindPoint::GRAPHICS;
     let vertex_buffers: Vec<vk::Buffer> = objects
         .vertex_buffers
@@ -129,6 +159,9 @@ pub(super) fn draw(
     // the calls that read them; the targets are in the layouts the attachments name.
     unsafe {
         device.cmd_begin_rendering(buffer, &rendering);
+        if !clears.is_empty() {
+            device.cmd_clear_attachments(buffer, &clears, &cleared);
+        }
         device.cmd_bind_pipeline(buffer, graphics, objects.pipeline);
         device.cmd_bind_descriptor_sets(buffer, graphics, objects.layout, 0, &objects.sets, &[]);
         if !vertex_buffers.is_empty() {

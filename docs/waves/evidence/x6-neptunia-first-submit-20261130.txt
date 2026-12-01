@@ -1,0 +1,49 @@
+W-X6 renderer: Neptunia x SK (CUSA29604), the first submitted command buffer, lift backend
+date: 2026-11-30
+host: Core Ultra 9 285K, NVIDIA GeForce RTX 5090 (physical device 1), Windows 10
+branch: wave-render (main at 8820e17 merged)
+package: the relinked image of D:\Projects\psxrs-x6\target\bringup-lift-neptunia (lift-image.exe,
+  manifest.json, modules), copied to this worktree's target and run from there
+
+command (Below Normal, headless, about one minute each)
+  PSXRS_X5_CONTINUE=1 PSXRS_X6_DRAW_SURVEY=1 PSXRS_X6_SUBMIT_DUMP=<folder> PSXRS_X6_FRAME_DUMP=<folder>
+  psxrs-build lift-run target\bringup-lift-neptunia
+
+the dumped buffer (submit 0, draw command buffer 0, 13,512 bytes), packets by kind
+  SetContextReg 310, Nop 182, SetShReg 109, DmaData 18, SetUconfigReg 10, IndexType 9,
+  DrawIndexAuto 9, AcquireMem 7, EventWriteEop 5, ContextControl 2, ClearState 2, NumInstances 2,
+  EventWriteEos 1, WaitRegMem 1
+  every DmaData: control 0x60000000, destination 0x3022c, command 0x282000xx (source memory
+    through L2, destination register space, destination does not advance, 100 to 172 bytes)
+  four EventWriteEop with data select 4 and one with select 2, none with an interrupt
+  draws: primitive type 6 (triangle strip), 4 vertices, 1 instance, no index buffer
+  targets: 0x803410000 (the display buffer, BGRA8, tile mode 10), 0x80d658000, 0x80f188000,
+    0x80f980000 (8-bit), 0x810178000 (one 32-bit float channel); depth 0x803c08000 and
+    0x80de50000, Z32F with a stencil plane, 2048 x 1152 under 1920 x 1088 colour targets
+  first draw: no colour target, depth control 0x777, stencil control 0x333, render control 1,
+    depth clear 1.0, clipper control 0 (clip-space depth from -w to w)
+
+runs
+  1  DmaData as a memory copy: host exception, write to guest 0x3022c (the destination is a
+     register offset, not memory)
+  2  DmaData into register space, end-of-pipe select 4, depth-only draws, stencil, clip control:
+     the buffer runs to its end; survey: 1 draw refused (colour target data format 4, number
+     type 7 at 0x810178000), 8 drawn
+  4  with the R32F target: 9 of 9 draws, no survey line, no refusal
+     target dump after the submit: four 1920 x 1088 pictures, each one colour; the display
+     buffer is opaque black over rows 0-1079 and untouched below (read by eye, one picture)
+
+the stop (every run from 2 on, before any flip)
+  imports after the submit: libSceGnmDriver yvZ73uQUqrk (sceGnmSubmitDone), then kernel calls only
+  thread 3 reads Sound/snn.acf (6,432 bytes), initialises a mutex at 0x811ad7ca0, prints
+    [perid message] : ===== Start initialize context in perid::audio::device =====
+    and creates thread 73 (scePthreadCreate, entry 0x14205f6e0)
+  lift host exception code=c0000005 access=0 guest=4 thread=73 rip=1406c1c30 source=1406c2077
+  guest bytes at 0x1406c1c30: ... b8 a0 bb 0d 00 (mov eax, 900000) 48 8b 4f 18 (mov rcx, [rdi+0x18])
+    f7 71 04 (div dword [rcx+4]); rdi is the object at 0x811ad7ca0 (the caller at 0x1406c2077
+    is call rax with the pair at 0x811ad7ce0: object 0x811ad7ca0, function 0x1406c1c30)
+  no libSceAudioOut or libSceNgs2 import was called before the fault
+  psxrs-build: lift peer exited before DONE with exit code: 0xc0000005
+
+verdict: the executor and the device renderer take the title's whole first submit; the first
+  presented frame waits on the fault in the title's audio thread, whose cause is not known.

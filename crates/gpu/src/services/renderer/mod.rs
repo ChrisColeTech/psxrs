@@ -7,17 +7,20 @@ mod bindings;
 mod formats;
 pub(crate) mod request;
 mod stages;
+mod stencil;
+mod targets;
 
 use std::sync::Arc;
 
 use os::GuestAccess;
 
 use super::executor::Renderer;
+use super::frame_dump;
 use super::platform::{Context, RenderDevice};
 use crate::constants::registers::*;
-use crate::model::descriptors::depth_target;
-use crate::model::{Draw, Error, Registers, draw_state, pipeline_state};
-use request::{DepthSpec, DrawRequest, StageRequest, TargetSpec};
+use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
+use request::{DrawRequest, StageRequest};
+use targets::Targets;
 
 pub(crate) struct DeviceRenderer {
     device: RenderDevice,
@@ -52,60 +55,50 @@ impl DeviceRenderer {
         Ok(rows)
     }
 
-    fn color(registers: &Registers) -> Result<TargetSpec, Error> {
-        match registers.get(COLOR_CONTROL) >> 4 & 7 {
-            1 => {}
-            0 => return refuse("a draw with colour output off (depth only)"),
-            mode => return refuse(format!("colour control mode {mode}")),
+    /// A frame in progress, for the frame dump: every 8-bit colour target drawn into so far,
+    /// as `submit-<n>-<address>.png`.
+    pub fn dump_targets(&mut self, folder: &std::path::Path, submit: u64) -> Result<(), Error> {
+        use ash::vk::Format;
+        for spec in self.device.drawn_targets() {
+            let format = match spec.format {
+                Format::B8G8R8A8_UNORM | Format::B8G8R8A8_SRGB => DisplayFormat::Bgra8Srgb,
+                Format::R8G8B8A8_UNORM | Format::R8G8B8A8_SRGB => DisplayFormat::Rgba8Srgb,
+                _ => continue,
+            };
+            let (width, height) = (spec.width, spec.height);
+            let Some(rows) = self.device.read_target(spec.address, width, height)? else {
+                continue;
+            };
+            let shape = SurfaceShape {
+                format,
+                width,
+                height,
+                pitch: width,
+            };
+            let name = format!("submit-{submit:04}-{:x}", spec.address);
+            frame_dump::write(folder, &name, &shape, &rows)?;
         }
-        if (1..COLOR_TARGETS).any(|index| draw_state::color_target(registers, index).is_some()) {
-            return refuse("more than one colour target");
-        }
-        let Some(target) = draw_state::color_target(registers, 0) else {
-            return refuse("a draw without colour target 0");
-        };
-        Ok(TargetSpec {
-            address: target.address,
-            width: target.pitch,
-            height: target.height,
-            format: formats::color(&target)?,
-        })
+        Ok(())
     }
 
-    /// The draw in the device's terms; `None` when its scissor leaves nothing to draw.
+    /// The draw in the device's terms; `None` when it has no target or its scissor leaves
+    /// nothing to draw.
     fn request(
         &self,
         registers: &Registers,
         draw: &Draw,
         memory: &dyn GuestAccess,
     ) -> Result<Option<DrawRequest>, Error> {
-        let color = Self::color(registers)?;
-        let mut depth_test = pipeline_state::depth_test(registers);
-        if depth_test.stencil {
-            return refuse("the stencil test");
-        }
-        let mut depth = None;
-        match depth_target(registers) {
-            Some(target) if depth_test.test || depth_test.write || target.clear.is_some() => {
-                if (target.pitch, target.height) != (color.width, color.height) {
-                    return refuse(format!(
-                        "a {} x {} depth target under a {} x {} colour target",
-                        target.pitch, target.height, color.width, color.height
-                    ));
-                }
-                depth = Some(DepthSpec {
-                    target: TargetSpec {
-                        address: target.address,
-                        width: target.pitch,
-                        height: target.height,
-                        format: formats::depth(target.format)?,
-                    },
-                    clear: target.clear,
-                });
-            }
-            // Without a depth target the test passes and nothing is written.
-            _ => (depth_test.test, depth_test.write) = (false, false),
-        }
+        let Some(targets) = targets::targets(registers)? else {
+            return Ok(None);
+        };
+        let Targets {
+            color,
+            depth,
+            extent,
+            depth_test,
+            stencil,
+        } = targets;
         let Some(viewport) = pipeline_state::viewport(registers) else {
             return refuse("a draw before any viewport was set");
         };
@@ -113,15 +106,9 @@ impl DeviceRenderer {
         if raster.polygon_mode != 2 {
             return refuse(format!("polygon mode {} (not filled)", raster.polygon_mode));
         }
-        if raster.depth_minus_one_to_one {
-            return refuse("clip-space depth from -w to w");
-        }
-        if raster.clip_disabled {
-            return refuse("a draw with clipping off");
-        }
         let mut scissor = pipeline_state::scissor(registers);
-        scissor.right = scissor.right.min(color.width as i32);
-        scissor.bottom = scissor.bottom.min(color.height as i32);
+        scissor.right = scissor.right.min(extent.width as i32);
+        scissor.bottom = scissor.bottom.min(extent.height as i32);
         if scissor.right <= scissor.left || scissor.bottom <= scissor.top {
             return Ok(None);
         }
@@ -137,6 +124,8 @@ impl DeviceRenderer {
         Ok(Some(DrawRequest {
             color,
             depth,
+            extent,
+            stencil,
             streams: bindings::streams(&vertex, memory)?,
             indices: bindings::indices(draw, memory)?,
             topology: formats::topology(registers.get(PRIMITIVE_TYPE))?,

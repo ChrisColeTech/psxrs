@@ -25,6 +25,8 @@ pub(super) fn color(target: &ColorTarget) -> Result<vk::Format, Error> {
         (FORMAT_8_8_8_8, 6, 0) => Ok(vk::Format::R8G8B8A8_SRGB),
         (FORMAT_8_8_8_8, 0, 1) => Ok(vk::Format::B8G8R8A8_UNORM),
         (FORMAT_8_8_8_8, 6, 1) => Ok(vk::Format::B8G8R8A8_SRGB),
+        // One 32-bit float channel (data format 4, number type 7), in red.
+        (4, 7, 0) => Ok(vk::Format::R32_SFLOAT),
         (format, number, swap) => refuse(format!(
             "a colour target of data format {format}, number type {number}, component swap \
              {swap} at {:#x}",

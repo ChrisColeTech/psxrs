@@ -6,7 +6,7 @@ use super::objects::DrawObjects;
 use crate::constants::{ENTRY_POINT, SPIRV_MAGIC};
 use crate::model::Error;
 use crate::services::platform::context::vk_error;
-use crate::services::renderer::request::DrawRequest;
+use crate::services::renderer::request::{DrawRequest, TargetSpec};
 
 fn compare(number: u32) -> vk::CompareOp {
     // The register's compare numbers are Vulkan's: never, less, equal, less or equal,
@@ -92,25 +92,34 @@ impl DrawObjects {
                 height: (area.bottom - area.top) as u32,
             },
         }];
+        let state = &request.raster;
+        let mut clip_range = vk::PipelineViewportDepthClipControlCreateInfoEXT::default()
+            .negative_one_to_one(state.depth_minus_one_to_one);
         let viewport = vk::PipelineViewportStateCreateInfo::default()
             .viewports(&viewports)
-            .scissors(&scissors);
+            .scissors(&scissors)
+            .push_next(&mut clip_range);
+        // Depth is always clamped to the viewport's range; clipping at the near and far
+        // planes is the title's choice.
+        let mut clipping = vk::PipelineRasterizationDepthClipStateCreateInfoEXT::default()
+            .depth_clip_enable(!state.clip_disabled);
         let mut cull = vk::CullModeFlags::NONE;
-        if request.raster.cull_front {
+        if state.cull_front {
             cull |= vk::CullModeFlags::FRONT;
         }
-        if request.raster.cull_back {
+        if state.cull_back {
             cull |= vk::CullModeFlags::BACK;
         }
         let raster = vk::PipelineRasterizationStateCreateInfo::default()
             .polygon_mode(vk::PolygonMode::FILL)
             .cull_mode(cull)
-            .front_face(if request.raster.front_clockwise {
-                vk::FrontFace::CLOCKWISE
-            } else {
-                vk::FrontFace::COUNTER_CLOCKWISE
+            .front_face(match state.front_clockwise {
+                true => vk::FrontFace::CLOCKWISE,
+                false => vk::FrontFace::COUNTER_CLOCKWISE,
             })
-            .line_width(1.0);
+            .depth_clamp_enable(true)
+            .line_width(1.0)
+            .push_next(&mut clipping);
         let multisample = vk::PipelineMultisampleStateCreateInfo::default()
             .rasterization_samples(vk::SampleCountFlags::TYPE_1);
         let blend = &request.blend;
@@ -124,21 +133,27 @@ impl DrawObjects {
             .dst_alpha_blend_factor(alpha_target)
             .alpha_blend_op(request.blend_functions[1])
             .color_write_mask(vk::ColorComponentFlags::from_raw(blend.write_mask))];
+        let colors = usize::from(request.color.is_some());
         let blending = vk::PipelineColorBlendStateCreateInfo::default()
-            .attachments(&attachments)
+            .attachments(&attachments[..colors])
             .blend_constants(request.blend_constants);
         let test = &request.depth_test;
+        let (front, back) = request.stencil.unwrap_or_default();
         let depth = vk::PipelineDepthStencilStateCreateInfo::default()
             .depth_test_enable(test.test)
             .depth_write_enable(test.write)
-            .depth_compare_op(compare(test.compare));
-        let formats = [request.color.format];
-        let depth_format = request
-            .depth
-            .map_or(vk::Format::UNDEFINED, |depth| depth.target.format);
+            .depth_compare_op(compare(test.compare))
+            .stencil_test_enable(request.stencil.is_some())
+            .front(front)
+            .back(back);
+        let formats: Vec<vk::Format> = request.color.iter().map(|spec| spec.format).collect();
+        let none = vk::Format::UNDEFINED;
+        let depth_target = request.depth.map(|depth| depth.target);
+        let stencil_target = depth_target.filter(TargetSpec::has_stencil);
         let mut rendering = vk::PipelineRenderingCreateInfo::default()
             .color_attachment_formats(&formats)
-            .depth_attachment_format(depth_format);
+            .depth_attachment_format(depth_target.map_or(none, |spec| spec.format))
+            .stencil_attachment_format(stencil_target.map_or(none, |spec| spec.format));
         let info = [vk::GraphicsPipelineCreateInfo::default()
             .stages(&stages)
             .vertex_input_state(&vertex_input)

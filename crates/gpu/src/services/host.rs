@@ -29,8 +29,9 @@ pub struct Host {
     presenter: Mutex<Presenter>,
     executor: Mutex<Executor>,
     renderer: Mutex<DeviceRenderer>,
-    frame_dump: Option<PathBuf>,
+    pub(super) frame_dump: Option<PathBuf>,
     flips: AtomicU64,
+    pub(super) submits: AtomicU64,
 }
 
 impl Host {
@@ -43,6 +44,7 @@ impl Host {
             renderer: Mutex::new(renderer),
             frame_dump: options.frame_dump,
             flips: AtomicU64::new(0),
+            submits: AtomicU64::new(0),
         })
     }
 
@@ -157,7 +159,7 @@ impl GraphicsHost for Host {
         if let Some(folder) = &self.frame_dump
             && flip < FRAME_DUMP_LIMIT
         {
-            frame_dump::write(folder, flip, &shape, bytes)
+            frame_dump::write(folder, &format!("flip-{flip:04}"), &shape, bytes)
                 .map_err(|error| refuse("frame dump", error))?;
         }
         Ok(())

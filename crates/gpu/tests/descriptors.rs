@@ -2,6 +2,53 @@
 
 use gpu::Registers;
 use gpu::model::descriptors::{BufferView, Sampler, Texture, depth_target};
+use gpu::model::stencil_state::stencil;
+
+/// The stencil test is off until bit 0 of the depth control; the back face uses the front's
+/// state unless bit 7 gives it its own; a target's stencil plane and its clear come from the
+/// stencil info word, render control bit 1 and the stencil clear register.
+#[test]
+fn the_stencil_test_comes_from_its_registers() {
+    let mut registers = Registers::new().expect("registers");
+    registers.write(0xa200, &[0x776]).expect("depth control");
+    assert_eq!(stencil(&registers), None, "bit 0 is clear");
+    // Neptunia's clear: always pass, every outcome replaces with the test value 0.
+    registers.write(0xa200, &[0x777]).expect("depth control");
+    registers.write(0xa10b, &[0x333]).expect("operations");
+    registers
+        .write(0xa10c, &[0x00ff_ff00, 0x0412_3456])
+        .expect("references");
+    let state = stencil(&registers).expect("on");
+    assert_eq!(state.back, state.front);
+    let front = state.front;
+    assert_eq!((front.fail, front.pass, front.depth_fail), (3, 3, 3));
+    assert_eq!((front.compare, front.test_value), (7, 0));
+    assert_eq!(
+        (front.mask, front.write_mask, front.operation_value),
+        (0xff, 0xff, 0)
+    );
+    registers.write(0xa200, &[0x30_0781]).expect("back face");
+    registers.write(0xa10b, &[0x54_1333]).expect("operations");
+    let back = stencil(&registers).expect("on").back;
+    assert_eq!(
+        (back.fail, back.pass, back.depth_fail, back.compare),
+        (1, 4, 5, 3)
+    );
+    assert_eq!(
+        (back.test_value, back.mask, back.write_mask),
+        (0x56, 0x34, 0x12)
+    );
+    assert_eq!(back.operation_value, 4);
+    registers
+        .write(0xa010, &[3, 1])
+        .expect("depth and stencil info");
+    registers.write(0xa014, &[0x4000]).expect("write base");
+    registers.write(0xa000, &[2]).expect("render control");
+    registers.write(0xa00a, &[0x180]).expect("stencil clear");
+    let target = depth_target(&registers).expect("a target");
+    assert!(target.stencil);
+    assert_eq!((target.clear, target.stencil_clear), (None, Some(0x80)));
+}
 
 /// A V#'s address is 44 bits across two words, its stride sits above it, and the formats are
 /// in word 3; the bytes it covers are records of that stride.
