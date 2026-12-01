@@ -115,7 +115,15 @@ Neither is debugged or worked around in this wave.
    `0x33d1e0`, `0x3439b0`, `0x34a140` and `0x34fd20` (add `0x140000000` at run time). All are
    loop tops in an emulated CPU, entered at `0x33d1a0` from `0x36fd69`; which of the
    collection's games use it is not known. A strange return or a bad `rsp` near them is
-   recorded as probably this. Before any later build, check whether main has the fix.
+   recorded as probably this.
+   **Do not build or relink the title until the lead says the correction is on main.** The
+   first fix (`ec6286e`, merged here in `b26368a`) also treats a function that ends in `ud2`
+   as one that can continue. W-LIFT5 reports no wrong execution from that, but it changes
+   150 of this title's 159 chunks and raises the unlifted count in code from 0 to 12,118,
+   which would hide real ones. Build 2 was made before it and is not affected. Rebuilding the
+   host tool is allowed. After a later title rebuild, a host stack overflow in that
+   interpreter is reported, not worked around: where the dispatch is not a tail jump, each
+   lap of a loop that crosses functions uses more host stack.
 2. **Suspected from the code, not run:** `longjmp`, and the C++ unwinder's jump to a handler,
    may return to their C caller instead of going to their target (W-L3's support is not
    connected to the lift runner). If a run reaches `__cxa_throw`, `_Unwind_Resume`, `setjmp`
@@ -146,7 +154,7 @@ Left out (21; each fails by name if it is called):
 
 | Function | Why |
 |---|---|
-| `sceKernelMprotect` | **W-MEM5**: neither `Args` nor the runner can protect memory. Expected first stop (section 3) |
+| `sceKernelMprotect` | **Done since, in M1** (it needed a protect operation in `Args` and the runner) |
 | `sceKernelMlock` | W-MEM5 |
 | `sceVideoOutRegisterBuffers2` | needs the 64-bit PS5 format words in `gpu`'s surface type (slice A2 below). Expected to stop the start-up after AGC's own calls |
 | `scePadSetVibrationMode` | needs the pad port's state, which is private to the `pad` module |
@@ -218,11 +226,17 @@ The script never saw the guest process, so neither its thread count nor its exit
 | 9 | **`rTXw65xmLIA`, `sceKernelAllocateDirectMemory`(0, `0x320000000`, `0x80000000`, `0x200000`, type `0xb`)** | eboot `0x1402651cc` | **`0x80020016`** |
 | 10 | `OMDRKKAZ8I4`, `sceKernelDebugRaiseException`(`0xa0020013`) | libc `0x14230013d` | stop |
 
-**The cause, inferred:** `startup_memory.rs` refuses memory types above 10, the only argument
+**The cause (inferred from run 1, confirmed by run 2):** `startup_memory.rs` refused memory types above 10, the only argument
 check these values fail. That is the PS4's limit (shadPS4Plus), and
 `direct_memory_queries.rs` requires it. The PS5 references do not check the type (rps5e
-`memory.rs:2374-2380,2650-2666`, AnyPS5 `DirectMemory/Export.cpp:314-326`). The fix has to be
-per console, and is in files this wave does not own, so it was put to the lead.
+`memory.rs:2374-2380,2650-2666`, AnyPS5 `DirectMemory/Export.cpp:314-326`). The fix had to be
+per console, in files this wave does not own; the lead approved it. Others on the same path
+were checked. The main-memory form shares the allocator, and the map calls the title imports
+take no type. `sceKernelDirectMemoryQuery` reports the allocation's type unchanged (tested
+for `0xb`, `0xc` and `0xffffffff`). `sceKernelMapDirectMemory2`'s type belongs to the mapping
+(rps5e), and only `sceKernelVirtualQuery`, which is not implemented, would report it; only
+its comment changed. `sceKernelSetVirtualRangeName` and `sceKernelMtypeprotect` are not
+implemented, and the title imports neither.
 
 Read ahead in the generated code (`0x1402651a0`, the eboot's heap start; names from the
 manifest's import slots): `sceKernelMapDirectMemory` follows (2 GiB, protection 3, alignment
@@ -230,8 +244,37 @@ manifest's import slots): `sceKernelMapDirectMemory` follows (2 GiB, protection 
 mapped address and size, and a zero result from it is a failure. No other system function is
 called in this one. What comes after it has not been read.
 
-**Expected before the run, not reached yet: `sceKernelMprotect`, just before the first AGC
-call.** (M1 now implements it.) The
+**Run 2** (10:38:39, the same package, host tool rebuilt at `c78621b`): **the title calls
+`sceAgcInit` and stops there**, less than a second after it started. 982 traced calls; three
+guest threads made them: main 963, thread 2 13, thread 3 6. (Two `pthread_create` calls, both
+from `0x140080e73`. The host threads were not measured: the run ended too soon.)
+
+1. **The memory type was the cause of run 1's stop.** The same call with the same arguments
+   (type `0xb`) answers 0, and the 2 GiB heap is mapped. The fix is `c78621b`: a run whose
+   memory budget comes from `param.json` accepts any type. The PS4 limit and its test are
+   unchanged. The graphics allocation (type `0xc`, `0x60000000` bytes) needs it too.
+2. libc's start-up, then from `0x1400d0b3a` (call 802 on): the user, dialog and save
+   services, a system module, the pad, audio (thread 2 writes audio output from `0x1400703bc`)
+   and thread 3, which waits on a condition variable (`0x1400d8b3e`).
+3. Graphics start, as read from the files (section 4): allocate and
+   `sceKernelMapNamedDirectMemory` (protection `0x32`, calls 972-973), then
+   **`sceKernelMprotect` `0x1413ec000`+`0x4c40` to `0x12` (caller `0x140a7c771`, 0) and
+   `0x1413f4000`+`0x69b0` to `0x11` (caller `0x140a7c79b`, 0)**.
+4. **The stop: `sceAgcInit_0090` (`23LRUSvYu1M`), caller `0x140a7c7b2`, thread 1, arguments
+   `0x141925db0`, `0xd`.** It is the only AGC call, and is not implemented. The run's stop
+   then ended thread 3's wait; thread 2's audio output had completed normally.
+
+966 calls answered 0. The other 16: `sceAgcInit_0090`, thread 3's wait, and 14 that return a
+value (five process-parameter pointers, three thread ids, three audio sizes, two memory
+sizes, one audio handle). **So no call before `sceAgcInit` failed.** The trace has no exception, unwind or host-fault line, and no
+dynamic dispatch was refused. (`setjmp` and `longjmp` inside the title's own libc would not
+show in it.) **The window shows only the player's own panel** (cover, title, "Stopped at
+sceAgcInit_0090"): no game frame. The capture is in `target\tetris-run\run2` and is not
+committed. The player and the guest had both gone when the script looked, and the source
+was there before and after.
+
+**What was expected before the runs, and happened: `sceKernelMprotect`, just before the first
+AGC call.** The
 game's graphics start (`0xb0b60`) first maps its direct memory, then calls the AGC start-up
 (`0xa7c730`), which protects two ranges before it calls `sceAgcInit`:
 
@@ -242,10 +285,7 @@ game's graphics start (`0xb0b60`) first maps its direct memory, then calls the A
 
 Both ranges are in an eboot segment that is loaded read-write, so answering 0 to the second
 call without protecting anything would be a silent stub. A failure of either call skips
-`sceAgcInit`. Smallest W-MEM5 slice for this title: a protect call in `Args`, a request for it
-in the lift runner (both belong to the render wave) and in the native runtime, then
-`sceKernelMprotect` over them. Earlier start-up code may stop the run first; only the run can
-show that.
+`sceAgcInit`. M1 protects the pages for real, and both calls succeed in run 2.
 
 ## 4. What its graphics need
 
@@ -267,11 +307,17 @@ own code reaches 42 of them by direct calls; that is a lower bound.** Grouped by
 | Resource registration | owners, resources, names | `DriverRegisterOwner`, `DriverRegisterResource` |
 | Not reached directly | async compute (`Acb*`), predication, occlusion queries, jumps and branches, GDS, markers, workload streams, capture, validation, most `*GetSize` and patch calls | none |
 
-**Order.** Inside each function this is code order; it was not traced. `0xb0b60`, `0xb1eb0`
+**Order.** **Run 2 traced step 1 up to `sceAgcInit_0090`, the first AGC call, and it matches:**
+the direct allocation and named mapping, then the two `Mprotect` calls and `Init`. The
+allocation and the mapping are in `0xb0710` (return addresses `0x1400b07a0` and `0x1400b07cd`).
+In the generated code, `0xb0b60` calls `0xb0710`, then the AGC start-up (`0xa7c730`), then the
+toolkit (`0xa95870`), and is the only direct caller of the first two. The trace does not
+record `0xb0b60` itself. Everything after `Init` is still code order inside each function,
+not traced. **The run does not show which AGC call follows `Init`.** `0xb0b60`, `0xb1eb0`
 and `0xb20f0` have no direct caller, so "start", "frame start" and "frame end" are read from
 what they call.
 
-1. Start (`0xb0b60`): map direct memory, `Mprotect` twice, `Init`, `GetRegisterDefaults2`,
+1. Start (`0xb0b60`): map direct memory (in `0xb0710`), `Mprotect` twice, `Init`, `GetRegisterDefaults2`,
    `...Internal`, `GetIsTrinityMode`; the toolkit (`0xa95870`: `CreateShader`,
    `DriverRegisterOwner`, `DriverRegisterResource`); then `sceVideoOutOpen`,
    `SetBufferAttribute2`, `RegisterBuffers2`, `SetFlipRate`. The frame index wraps at 3.
@@ -362,8 +408,8 @@ programs it uses, is not known until it runs. The smallest candidates are the to
 
 | Slice | Scope | Done when |
 |---|---|---|
-| M1 (W-MEM5) | protect memory through both backends; `sceKernelMprotect` | a test sees a write refused after the second call's protection; the title reaches `sceAgcInit` |
-| A1 (W-AGC) | `Init`, register defaults, Trinity mode, owner and resource registration, `CreateShader` (relocates the shader object) | tests over a synthetic shader object; the title gets to `sceVideoOutOpen` |
+| M1 (W-MEM5) | protect memory through both backends; `sceKernelMprotect` | **done (`e1b0e54`):** the tests see the write refused, and run 2 reaches `sceAgcInit` |
+| **A1, next** (W-AGC) | **`Init_0090` first (the title's current stop: arguments `0x141925db0`, `0xd`)**, register defaults, Trinity mode, owner and resource registration, `CreateShader` (relocates the shader object) | tests over a synthetic shader object; the title gets to `sceVideoOutOpen` |
 | A2 (W-AGC, VideoOut) | `RegisterBuffers2`, 64-bit format words, the title's tiling mode | its buffers are registered |
 | A3 (W-AGC) | the rest of the 42: writers, patches, primitive state and interpolants, submit, suspend point | each builder's packets are tested word by word; the title submits |
 | A4 (W-AGC, executor) | gfx10 state per generation: indirect register tables, defaults, `RELEASE_MEM`, **`NOP` flip, wait and context subtypes** | synthetic buffers: flips happen, and an unknown subtype stops by name. **A title that only flips shows its (blank) frames here** |
@@ -373,6 +419,7 @@ programs it uses, is not known until it runs. The smallest candidates are the to
 | R3 + A6 | per-draw vertex fetch (point 2), gfx10 T#/S#, indexed draws | `sprite` draws: the first real picture. Compare it with the same effect's GL source |
 | T1 | a gfx10 detiler, if the title's textures or display buffers are tiled | textures checked against the title's own image files |
 
-M1, A1 to A4 and R1 don't need a picture, and R1 can start now, beside M1 and A1. Run the title
-once it has built, before A3: it shows which of the 42 (or others, reached through pointers)
-come first.
+A1 to A4 and R1 don't need a picture, and R1 can be done beside A1. Runs take under a second
+to reach `sceAgcInit`, so run the title after each function of A1, and before A3: that shows
+which of the 42 (or others, reached through pointers) come first. A1 changes only the host
+side, so it needs no relink. The order of the slices is unchanged.
