@@ -3,10 +3,13 @@ mod dispatch;
 mod graphics;
 mod pipeline;
 mod present;
+mod render;
 mod resources;
 mod state;
 mod vulkan;
 
+pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use present::Presenter;
+pub(crate) use render::RenderDevice;
 pub use vulkan::execute_compute;

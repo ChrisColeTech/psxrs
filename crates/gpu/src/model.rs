@@ -1,3 +1,4 @@
+pub mod descriptors;
 mod draw;
 pub mod draw_state;
 pub mod pipeline_state;

@@ -3,6 +3,7 @@ mod frame_dump;
 mod host;
 mod platform;
 pub mod programs;
+mod renderer;
 mod submission;
 
 pub use executor::{Executor, Renderer};

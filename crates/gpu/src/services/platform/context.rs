@@ -16,7 +16,7 @@ pub(super) fn vk_error(operation: &'static str, error: vk::Result) -> Error {
 const QUEUE_FLAGS: vk::QueueFlags =
     vk::QueueFlags::from_raw(vk::QueueFlags::GRAPHICS.as_raw() | vk::QueueFlags::COMPUTE.as_raw());
 
-pub(super) struct Context {
+pub(crate) struct Context {
     pub entry: Entry,
     pub instance: Instance,
     pub physical: vk::PhysicalDevice,

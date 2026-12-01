@@ -1,0 +1,137 @@
+//! The device side of a draw: render targets as host images keyed by guest address, and one
+//! draw at a time recorded, submitted and waited for. A draw's pipeline, descriptor sets,
+//! buffers and textures are built for it and released after it (nothing is cached yet).
+
+mod objects;
+mod pipeline;
+mod record;
+mod sets;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use ash::vk;
+
+use super::context::Context;
+use super::resources::{Commands, HostBuffer, Image, layers};
+use crate::model::Error;
+use crate::services::renderer::request::{DrawRequest, TargetSpec};
+use objects::DrawObjects;
+
+struct Target {
+    spec: TargetSpec,
+    image: Image,
+    /// Nothing has drawn into it yet: its first use clears it.
+    fresh: bool,
+}
+
+pub(crate) struct RenderDevice {
+    targets: HashMap<u64, Target>,
+    commands: Commands,
+    context: Arc<Context>,
+}
+
+impl RenderDevice {
+    pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
+        Ok(Self {
+            targets: HashMap::new(),
+            commands: Commands::create(context)?,
+            context: Arc::clone(context),
+        })
+    }
+
+    /// Whether a render target lives at this guest address.
+    pub fn has_target(&self, address: u64) -> bool {
+        self.targets.contains_key(&address)
+    }
+
+    /// Makes sure the target exists with this shape; a target whose shape changed is new.
+    fn ensure(&mut self, spec: TargetSpec, depth: bool) -> Result<(), Error> {
+        if self
+            .targets
+            .get(&spec.address)
+            .is_some_and(|held| held.spec == spec)
+        {
+            return Ok(());
+        }
+        let (usage, aspect) = if depth {
+            (
+                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                vk::ImageAspectFlags::DEPTH,
+            )
+        } else {
+            (
+                vk::ImageUsageFlags::COLOR_ATTACHMENT
+                    | vk::ImageUsageFlags::SAMPLED
+                    | vk::ImageUsageFlags::TRANSFER_SRC,
+                vk::ImageAspectFlags::COLOR,
+            )
+        };
+        let extent = vk::Extent2D {
+            width: spec.width,
+            height: spec.height,
+        };
+        let image = Image::create(&self.context, spec.format, extent, usage, aspect)?;
+        let fresh = true;
+        let target = Target { spec, image, fresh };
+        self.targets.insert(spec.address, target);
+        Ok(())
+    }
+
+    /// Executes one draw and waits for the device to finish it.
+    pub fn draw(&mut self, request: &DrawRequest) -> Result<(), Error> {
+        self.ensure(request.color, false)?;
+        if let Some(depth) = &request.depth {
+            self.ensure(depth.target, true)?;
+        }
+        let objects = DrawObjects::build(&self.context, request, &self.targets)?;
+        let (context, targets) = (Arc::clone(&self.context), &mut self.targets);
+        self.commands.run(None, None, |buffer| {
+            record::draw(&context.device, buffer, request, &objects, targets)
+        })
+    }
+
+    /// The top-left `width` x `height` texels of the colour target at `address`, as tight rows
+    /// of its own bytes; `None` when nothing was rendered there.
+    pub fn read_target(
+        &mut self,
+        address: u64,
+        width: u32,
+        height: u32,
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let Some(target) = self.targets.get_mut(&address) else {
+            return Ok(None);
+        };
+        let color = vk::ImageAspectFlags::COLOR;
+        if target.image.aspect != color || target.fresh {
+            return Ok(None);
+        }
+        let extent = vk::Extent2D {
+            width: width.min(target.spec.width),
+            height: height.min(target.spec.height),
+        };
+        let bytes = u64::from(extent.width) * u64::from(extent.height) * 4;
+        let staging = HostBuffer::create(&self.context, bytes, vk::BufferUsageFlags::TRANSFER_DST)?;
+        let (device, image) = (self.context.device.clone(), &mut target.image);
+        self.commands.run(None, None, |buffer| {
+            let reading = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
+            image.transition(buffer, reading);
+            let region = [vk::BufferImageCopy::default()
+                .image_subresource(layers(color))
+                .image_extent(extent.into())];
+            // SAFETY: the image is in the transfer layout, the region is inside it, and the
+            // staging buffer holds width x height four-byte texels.
+            unsafe {
+                device.cmd_copy_image_to_buffer(
+                    buffer,
+                    image.image,
+                    reading,
+                    staging.buffer,
+                    &region,
+                )
+            };
+            Ok(())
+        })?;
+        Ok(Some(staging.bytes()[..bytes as usize].to_vec()))
+    }
+}

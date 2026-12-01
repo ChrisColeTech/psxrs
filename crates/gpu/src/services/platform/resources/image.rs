@@ -71,6 +71,11 @@ impl Image {
         Ok(created)
     }
 
+    /// The view of the whole image.
+    pub fn view(&self) -> vk::ImageView {
+        self.view
+    }
+
     /// Records a layout change from where the image is to `layout`.
     pub fn transition(&mut self, commands: vk::CommandBuffer, layout: vk::ImageLayout) {
         transition(

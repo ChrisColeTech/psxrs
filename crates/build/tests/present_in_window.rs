@@ -4,6 +4,13 @@
 //! surface through `gpu::Host` inside it (physical device 1), and the front's own control pipe
 //! captures the window (`PrintWindow`) and closes it. The capture must show the surface's four
 //! quadrants where the window's client area is.
+//! With `PSXRS_DRAW_PROGRAMS=<the title file holding the programs>` the thread instead submits
+//! the synthetic command buffer of `gpu/tests/support/scene.rs` (real GCN programs through
+//! the executor and the device renderer) and flips the buffer it drew into; the capture must
+//! show the three quads. `PSXRS_PRESENT_SECONDS` keeps the window up that long first.
+
+#[path = "../../gpu/tests/support/scene.rs"]
+mod scene;
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
@@ -73,7 +80,7 @@ impl FrontHost for Host {
                 .expect("host")
             });
             println!("graphics: {}", host.describe().expect("describe"));
-            let surface = Surface {
+            let mut surface = Surface {
                 address: 0,
                 width: WIDTH,
                 height: HEIGHT,
@@ -81,9 +88,21 @@ impl FrontHost for Host {
                 pixel_format: 0x8000_0000,
                 tiled: false,
             };
+            let mut memory: Box<dyn GuestAccess> = Box::new(Pattern);
+            if let Some(programs) = std::env::var_os("PSXRS_DRAW_PROGRAMS") {
+                let file = std::fs::read(programs).expect("PSXRS_DRAW_PROGRAMS");
+                let (scene, commands, drawn) = scene::build(&file);
+                let none = os::CommandBuffer {
+                    address: 0,
+                    bytes: 0,
+                };
+                host.submit(&[(commands, none)], &scene).expect("submit");
+                (memory, surface) = (Box::new(scene), drawn);
+            }
             let mut flips = 0u32;
             while !stop.load(Ordering::Acquire) {
-                host.present(Some(&surface), &Pattern).expect("present");
+                host.present(Some(&surface), memory.as_ref())
+                    .expect("present");
                 flips += 1;
             }
             println!("flips: {flips}");
@@ -153,7 +172,9 @@ fn a_flip_shows_in_the_front_window_and_its_capture() {
             front::run(&display, &mut host).expect("front");
         }
     });
-    std::thread::sleep(Duration::from_secs(4));
+    let seconds = std::env::var("PSXRS_PRESENT_SECONDS").ok();
+    let seconds = seconds.and_then(|text| text.parse().ok()).unwrap_or(4);
+    std::thread::sleep(Duration::from_secs(seconds));
     println!(
         "capture: {}",
         control(&format!("capture {}", shot.display())).trim()
@@ -173,6 +194,16 @@ fn a_flip_shows_in_the_front_window_and_its_capture() {
     };
     let (w, h) = (info.width, info.height);
     println!("capture is {w} x {h}; centre quadrant samples:");
+    if std::env::var_os("PSXRS_DRAW_PROGRAMS").is_some() {
+        // The frame is the display buffer: the middle quad is the constant buffer's orange
+        // and the right quad shows the texture's quadrants.
+        let orange = at(w / 2, h / 2);
+        assert!(orange[0] > 250 && orange[1].abs_diff(128) < 12 && orange[2] < 5);
+        assert_eq!(at(3 * w / 4, 3 * h / 10), [255, 0, 0], "texture top left");
+        assert_eq!(at(9 * w / 10, 7 * h / 10), [255, 255, 0], "bottom right");
+        assert_eq!(at(w / 2, h / 20), [0, 0, 0], "above the quads");
+        return;
+    }
     assert_eq!(at(w / 4, h / 4), [255, 0, 0], "top left is red");
     assert_eq!(at(3 * w / 4, h / 4), [0, 255, 0], "top right is green");
     assert_eq!(at(w / 4, 3 * h / 4), [0, 0, 255], "bottom left is blue");

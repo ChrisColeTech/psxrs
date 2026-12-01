@@ -52,6 +52,11 @@ impl Presenter {
         self.context.device_name()
     }
 
+    /// The device, for what else draws on it.
+    pub fn context(&self) -> &Arc<Context> {
+        &self.context
+    }
+
     pub fn has_window(&self) -> bool {
         self.swapchain.is_some()
     }

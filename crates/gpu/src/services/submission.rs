@@ -4,22 +4,25 @@ use os::{CommandBuffer, GraphicsEvent, GuestAccess};
 
 use super::executor::Renderer;
 use super::host::Host;
+use super::renderer::DeviceRenderer;
 use crate::constants::opcodes::NOP;
 use crate::formats::pm4::{self, Packet};
 use crate::model::{Draw, Error, Registers, draw_state};
 
-/// Until the device renderer lands, a draw stops the run and says what it needed.
-struct Describing;
+/// The device renderer, with what the draw used added to a refusal.
+struct Describing<'a>(&'a mut DeviceRenderer);
 
-impl Renderer for Describing {
+impl Renderer for Describing<'_> {
     fn draw(
         &mut self,
         registers: &Registers,
         draw: &Draw,
-        _: &dyn GuestAccess,
+        memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
-        let needed = draw_state::describe(registers, draw);
-        Err(Error::Unsupported(format!("drawing ({needed})")))
+        self.0.draw(registers, draw, memory).map_err(|error| {
+            let used = draw_state::describe(registers, draw);
+            Error::Submitted(format!("{error} (the draw: {used})"))
+        })
     }
 }
 
@@ -53,6 +56,8 @@ impl Host {
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, Error> {
         let mut executor = self.executor()?;
+        let mut renderer = self.renderer()?;
+        let _queue = self.lock()?;
         for (index, (draw, constant)) in buffers.iter().enumerate() {
             let named = |error: Error| {
                 let address = draw.address;
@@ -63,13 +68,16 @@ impl Host {
             check_constants(&read(constant, memory)?).map_err(named)?;
             let words = read(draw, memory)?;
             executor
-                .run(&words, memory, &mut Describing)
+                .run(&words, memory, &mut Describing(&mut renderer))
                 .map_err(named)?;
         }
         Ok(executor.take_events())
     }
 
     pub(super) fn run_words(&self, words: &[u32], memory: &dyn GuestAccess) -> Result<(), Error> {
-        self.executor()?.run(words, memory, &mut Describing)
+        let mut executor = self.executor()?;
+        let mut renderer = self.renderer()?;
+        let _queue = self.lock()?;
+        executor.run(words, memory, &mut Describing(&mut renderer))
     }
 }

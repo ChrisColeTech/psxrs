@@ -1,0 +1,128 @@
+//! The resource descriptors a draw's user data and tables hold, and the depth target's
+//! registers, read out as plain values. Pure decoding.
+//! reference-matched: shadPS4Plus `video_core/amdgpu/resource.h:15-36` (V#: a 44-bit byte
+//! address, the stride in bits 48-61, the record count, then the channel selects in bits 0-11
+//! of word 3, the number format in 12-14 and the data format in 15-18), `:141-170` (T#: the
+//! address in units of 256 bytes over 38 bits, the data format in bits 20-25 of word 1 and the
+//! number format in 26-29, width and height minus one in word 2, the channel selects, mip
+//! levels, tiling index in bits 20-24 and type in 28-31 of word 3, the pitch minus one in bits
+//! 13-26 of word 4), `:418-447` (S#: three clamp modes in word 0, the filters in word 2),
+//! `regs_depth.h:186-250` (the depth target).
+
+use super::Registers;
+use crate::constants::registers::*;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BufferView {
+    pub address: u64,
+    pub stride: u32,
+    pub records: u32,
+    pub data_format: u32,
+    pub number_format: u32,
+}
+
+impl BufferView {
+    pub fn from_words(words: [u32; 4]) -> Self {
+        Self {
+            address: u64::from(words[0]) | u64::from(words[1] & 0xfff) << 32,
+            stride: words[1] >> 16 & 0x3fff,
+            records: words[2],
+            number_format: words[3] >> 12 & 7,
+            data_format: words[3] >> 15 & 0xf,
+        }
+    }
+
+    /// The bytes the view covers: records of `stride` bytes, or `records` bytes without one.
+    pub fn bytes(&self) -> u64 {
+        u64::from(self.stride.max(1)) * u64::from(self.records)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Texture {
+    pub address: u64,
+    pub width: u32,
+    pub height: u32,
+    /// Texels per row in memory.
+    pub pitch: u32,
+    pub data_format: u32,
+    pub number_format: u32,
+    /// What each output channel reads: 0 zero, 1 one, 4 red, 5 green, 6 blue, 7 alpha.
+    pub channels: [u32; 4],
+    pub base_level: u32,
+    pub last_level: u32,
+    pub tile_mode: u32,
+    /// 9 is a 2D image.
+    pub kind: u32,
+}
+
+impl Texture {
+    pub fn from_words(words: [u32; 8]) -> Self {
+        let select = |index: u32| words[3] >> (index * 3) & 7;
+        Self {
+            address: (u64::from(words[0]) | u64::from(words[1] & 0x3f) << 32) << 8,
+            data_format: words[1] >> 20 & 0x3f,
+            number_format: words[1] >> 26 & 0xf,
+            width: (words[2] & 0x3fff) + 1,
+            height: (words[2] >> 14 & 0x3fff) + 1,
+            channels: [select(0), select(1), select(2), select(3)],
+            base_level: words[3] >> 12 & 0xf,
+            last_level: words[3] >> 16 & 0xf,
+            tile_mode: words[3] >> 20 & 0x1f,
+            kind: words[3] >> 28,
+            pitch: (words[4] >> 13 & 0x3fff) + 1,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Sampler {
+    /// Per axis: 0 wrap, 1 mirror, 2 clamp to the last texel, others border and mirror-once.
+    pub clamp: [u32; 3],
+    /// 0 point, 1 bilinear, 2 and 3 their anisotropic forms.
+    pub magnify: u32,
+    pub minify: u32,
+    /// 0 none, 1 point, 2 linear.
+    pub mip: u32,
+}
+
+impl Sampler {
+    pub fn from_words(words: [u32; 4]) -> Self {
+        Self {
+            clamp: [words[0] & 7, words[0] >> 3 & 7, words[0] >> 6 & 7],
+            magnify: words[2] >> 20 & 3,
+            minify: words[2] >> 22 & 3,
+            mip: words[2] >> 26 & 3,
+        }
+    }
+}
+
+/// The depth target the registers name.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DepthTarget {
+    pub address: u64,
+    pub pitch: u32,
+    pub height: u32,
+    /// 1 is 16-bit, 3 is 32-bit float.
+    pub format: u32,
+    /// The value this draw clears depth to first, when it does.
+    pub clear: Option<f32>,
+}
+
+/// The depth target, or `None` when no depth format or address is set.
+pub fn depth_target(registers: &Registers) -> Option<DepthTarget> {
+    let format = registers.get(DEPTH_INFO) & 3;
+    let address = u64::from(registers.get(DEPTH_WRITE_BASE)) << 8;
+    if format == 0 || address == 0 {
+        return None;
+    }
+    let size = registers.get(DEPTH_SIZE);
+    let clears = registers.get(DEPTH_RENDER_CONTROL) & 1 != 0;
+    Some(DepthTarget {
+        address,
+        pitch: ((size & 0x7ff) + 1) * 8,
+        height: ((size >> 11 & 0x7ff) + 1) * 8,
+        format,
+        clear: clears.then(|| f32::from_bits(registers.get(DEPTH_CLEAR))),
+    })
+}
