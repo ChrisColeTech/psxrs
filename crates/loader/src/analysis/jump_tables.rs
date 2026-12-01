@@ -1,9 +1,10 @@
 //! Conservative X2 jump-table discovery retained for census compatibility.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
+use super::cfg_limits::add_target;
 use super::table_bounds::bound;
 use crate::constants::MAX_JUMP_TABLE_ENTRIES;
 use crate::formats::address;
@@ -39,8 +40,14 @@ pub fn conservative(
     }
 }
 
-/// Where a proven table's targets go: the counts, the queued set and the block queue.
-pub type Found<'a> = (&'a mut Counts, &'a mut BTreeSet<u64>, &'a mut VecDeque<u64>);
+/// Where a proven table's targets go: the counts, the queued set, the block queue and the
+/// path each newly queued block starts with.
+pub type Found<'a> = (
+    &'a mut Counts,
+    &'a mut BTreeSet<u64>,
+    &'a mut VecDeque<u64>,
+    &'a mut BTreeMap<u64, Vec<Instruction>>,
+);
 
 /// Proves the table behind the indirect jump that ends `history` and queues its targets.
 /// False when the jump has a relative table's shape but its base register was loaded off the
@@ -51,7 +58,7 @@ pub fn proven(
     data: &[u8],
     history: &[Instruction],
     base_elsewhere: &dyn Fn(Register) -> Option<u64>,
-    (counts, queued, blocks): Found<'_>,
+    found: Found<'_>,
 ) -> bool {
     let Some(branch) = history.last() else {
         return true;
@@ -66,7 +73,7 @@ pub fn proven(
     {
         let table = branch.memory_displacement64();
         if let Some(targets) = read_targets(image, data, table, count, 8, false) {
-            add_targets(targets, counts, queued, blocks);
+            add_targets(image, targets, history, found);
         }
         return true;
     }
@@ -74,7 +81,6 @@ pub fn proven(
         return true;
     }
     let target = branch.op0_register();
-    let found = (counts, queued, blocks);
     relative(image, data, history, target, base_elsewhere, found)
 }
 
@@ -84,7 +90,7 @@ fn relative(
     history: &[Instruction],
     target: Register,
     base_elsewhere: &dyn Fn(Register) -> Option<u64>,
-    (counts, queued, blocks): Found<'_>,
+    found: Found<'_>,
 ) -> bool {
     let Some(add) = history
         .iter()
@@ -124,7 +130,7 @@ fn relative(
         return true;
     };
     if let Some(targets) = read_targets(image, data, table, count, 4, true) {
-        add_targets(targets, counts, queued, blocks);
+        add_targets(image, targets, history, found);
     }
     true
 }
@@ -159,16 +165,18 @@ fn read_targets(
     Some(targets)
 }
 
+/// Queues a proven table's targets. Each starts with the path that led to the jump, like the
+/// two edges of a conditional branch: an arm may index a second table with a selector copied
+/// before the first jump (`mov eax,esi; ...; jmp rbx` and, in the arm, `cmp esi,4; ja out;
+/// lea rsi,[table]; movsxd rax,[rsi+rax*4]`: Neptunia x SK `0x140787a1b` and `0x140787eb2`).
 fn add_targets(
+    image: &ElfImage,
     targets: Vec<u64>,
-    counts: &mut Counts,
-    queued: &mut BTreeSet<u64>,
-    blocks: &mut VecDeque<u64>,
+    history: &[Instruction],
+    (counts, queued, blocks, histories): Found<'_>,
 ) {
     for target in targets {
         counts.jump_table_candidates += 1;
-        if queued.insert(target) {
-            blocks.push_back(target);
-        }
+        add_target(image, target, blocks, queued, histories, history);
     }
 }

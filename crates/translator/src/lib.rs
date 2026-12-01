@@ -48,6 +48,7 @@ mod simd_operand;
 mod simd_permutation_ext;
 mod simd_permute;
 mod simd_remaining;
+mod table_bound;
 mod table_path;
 mod tables;
 mod x87;

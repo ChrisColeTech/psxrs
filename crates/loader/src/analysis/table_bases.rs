@@ -11,22 +11,14 @@
 //! translator makes (`translator/src/tables.rs`, the last `lea` before the load in address
 //! order).
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::BTreeMap;
 
 use iced_x86::{Decoder, DecoderOptions, Instruction, Mnemonic, Register};
 
-use super::jump_tables::{is_base, proven};
-use crate::constants::JUMP_TABLE_BASE_SEARCH;
+use super::jump_tables::{Found, is_base, proven};
+use crate::constants::{JUMP_TABLE_BASE_SEARCH, JUMP_TABLE_HISTORY};
 use crate::formats::address;
-use crate::model::{Counts, ElfImage};
-
-/// The jumps that wait, and where a proven table's targets go.
-type Late<'a> = (
-    &'a mut Vec<Vec<Instruction>>,
-    &'a mut Counts,
-    &'a mut BTreeSet<u64>,
-    &'a mut VecDeque<u64>,
-);
+use crate::model::ElfImage;
 
 /// The table a `lea` loads into `base` among the decoded instructions below `before`, nearest
 /// first; a `ret` on the way ends the search (the function began after it).
@@ -37,7 +29,10 @@ fn base_below(
     before: u64,
     base: Register,
 ) -> Option<u64> {
-    let earlier = decoded.range(..before).rev().take(JUMP_TABLE_BASE_SEARCH);
+    // As far below the jump as the search reached when it began below the path's first
+    // instruction (Burst Re:Newal `0x14007d76e`: its `lea` is 259 instructions below the jump).
+    let reach = JUMP_TABLE_BASE_SEARCH + JUMP_TABLE_HISTORY;
+    let earlier = decoded.range(..before).rev().take(reach);
     for (address, length) in earlier {
         let code = address::executable_bytes(image, data, *address)?;
         let bytes = code.get(..*length)?;
@@ -57,15 +52,17 @@ pub fn retry(
     image: &ElfImage,
     data: &[u8],
     decoded: &BTreeMap<u64, usize>,
-    (waiting, counts, queued, blocks): Late<'_>,
+    waiting: &mut Vec<Vec<Instruction>>,
+    (counts, queued, blocks, histories): Found<'_>,
 ) {
     for history in std::mem::take(waiting) {
-        let Some(first) = history.first() else {
+        // Below the jump itself: the path may have come from anywhere (a branch, a table).
+        let Some(jump) = history.last() else {
             continue;
         };
-        let before = first.ip();
+        let before = jump.ip();
         let elsewhere = |base: Register| base_below(image, data, decoded, before, base);
-        let found = (&mut *counts, &mut *queued, &mut *blocks);
+        let found = (&mut *counts, &mut *queued, &mut *blocks, &mut *histories);
         proven(image, data, &history, &elsewhere, found);
     }
 }
