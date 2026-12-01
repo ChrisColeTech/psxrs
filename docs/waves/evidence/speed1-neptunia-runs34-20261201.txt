@@ -1,0 +1,140 @@
+W-SPEED1: Neptunia x SK (CUSA29604), the dispatch check, run 34 and what followed, lift backend
+date: 2026-12-01
+host: Core Ultra 9 285K (24 cores), NVIDIA GeForce RTX 5090 (physical device 1), Windows 10. Every
+  process Below Normal. Captures: PrintWindow flag 2, DPI-aware, 1316 x 823 (dpi-*.png, load-*.png).
+  The game's art: not committed. Run 34's own window-*.png are 439 x 274: the script was not
+  DPI-aware. They are not used
+GPU code: base 6adfded, without R3. Main was not merged between the runs that are compared
+
+the dispatch check (61d6de8)
+  a synthetic table of 40,000 functions (as the build emits it, with its flags) reached through
+  lx_dispatch at random targets. The hook is in a unit of its own, as it is in runner.c. 98
+  variables, 8,051 characters. Seven interleaved rounds, the second 5,000,000 calls of each timed
+  ns per dispatch before: 2944 2906 2923 2920 2905 2993 3255
+  ns per dispatch after:  41.7 41.6 42.2 41.7 41.7 45.9 46.2     load 8 to 9%
+  the old code's getenv was read on every dispatch: 1,001 reads for 1,001 dispatches, now 0 after
+  the first ones (test lift::runner_c, which fails on a scratch copy of 6adfded)
+  this is the hook's cost only. How many dispatches a frame makes was not counted
+  lx_dynamic_dispatch's getenv is reached only after its import-stub path has returned, just
+  before lx_unsupported. It is not on a hot path and was not changed
+
+package 34: target\bringup-lift-neptunia-34, relinked, not rebuilt
+  source: git archive of d12b7ba with e520b62's and 61d6de8's runner changes only, made by hand.
+  tool SHA-256 E8B71DE3...4B15B. Started by a scheduled task (deleted); options --backend lift
+  --jobs 8, and package 28's cache
+  190 of 190 units were cache hits, 0 misses, 21 s. P: was there before and after
+  runner.c differs from package 28's only by those two changes. psxrs_cpu.h, generated, modules and
+  objects are byte-identical. lift-image.exe 407805440 bytes, SHA-256 d4ce50c8...bb9b8f (package 28's
+  is fa5ff2ac...3f71fb1, unchanged)
+
+run 34: package 34, host 61d6de8 (SHA-256 E07DF4C1...3E80C), own save, data and temp folders,
+  PSXRS_LIFT_PROGRESS, PSXRS_LIFT_WHERE=10 and PSXRS_X6_DRAW_SURVEY. Input through the control
+  pipe, each press held about 1.2 s. GPU 1 was free before it. Runs 34 and 35 each made both
+  saves (SysSavedata00 and Savedata00), in their own folders
+  run 31, which it is compared with: package 28, host 6634fc0. So three things changed at once (the
+  dispatch check, e520b62 and the host's code), and no part of a gain is given to one of them
+  medians of settled 10 s intervals [95%; the most in any], and the machine's load
+            run 31                        run 34
+  logos     70 to 73 ms [74 to 79; 85]    38.6 to 39.4 ms [40.8 to 42.4; 52.8]   load 74 to 79%
+  title     150 to 160 [157 to 172; 204]  106.6 to 109.0 [113.2 to 115.5; 117.1]
+            load 41 to 65%                load 63 to 67%
+  dialogue  321 to 328 [328 to 348; 352]  238.4 to 251.9 [247.3 to 267.1; 271.8]
+            load 33 to 42%                load 62 to 68%
+  other agents' cargo and compilers ran during both. Run 34's load was higher where both are known
+  screens (seconds in): a Tamsoft logo at 55 and Acquire at 64, the Auto-Save Notice by 81, title by
+  122, first dialogue by 212, the battle's loading screen by 336 (run 31: 610 at the latest)
+  compared with the 169 captures of the same size from runs 28 to 33 (mean difference, 0 to 255):
+  the loading screen's card (dpi-s.png, White Heart) is run 31's (0.11 from its window-701), not a
+  new one, as the first message about it said. None of them shows the Tamsoft logo (the closest are
+  8.37 away); they were taken every 20 s, so it may have been shown before and missed
+  a title-screen interval of run 34: submits about 55 ms of a frame of about 107
+
+run 34's loading screen, compared with run 31's (seconds into each run; thread 3 does the work)
+  "where am I" phase     run 31: 630 to 770 (about 140 s), frames 546 to 737 ms (medians),
+                         scePthreadSelf 5000 to 7700 a second from thread 3
+                         run 34: 360 to 415 (about 55 s), frames 237 to 325 ms, scePthreadSelf
+                         10308 to 16400 a second from thread 3 (its 10 s intervals). What share of
+                         thread 3's time that is was not measured in the run: a first version of
+                         this line said "most of it" from a cost worked out from the rate itself
+  parser phase           run 31: from 770 to its limit at 891, one or two frames in 10 s, of
+                         15.5 to 17.2 s, 1406 files open in all
+                         run 34: about 420 to 465, frames of 5.8 to 6.3 s. Thread 3 makes 6045
+                         locks and as many unlocks a second. A pair took 81 to 87 us when that was
+                         measured, so this is up to about half of its time and not all of it.
+                         1169 scePthreadSelf a second
+  after it               run 34 only: frames of 0.4 to 0.7 s again, with single frames up to 7.4 s,
+                         then 430 ms to 560 s. 9 files open at 541 to 544 s (1415 in all; run 31 had
+                         1406 at its end)
+  does the JSON parser move on? Yes, and it reads different texts. Read only, from thread 3's
+    stack: the slot 0x3080fedc8 holds the text's start, 0x3080fe598 a position in it (its value was
+    used only when it lay in that text). No text was printed. Over 40 s (about 485 to 525 s)
+    it was given 188 texts, 50 of them different and 33 of them more than once. Position in one
+    of 452373 bytes: 6339 at 32.42 s and 293954 at 32.77 s, so about 0.8 MB/s. The sampler reads
+    every 50 ms, so shorter texts were missed. The slots are right only at that depth of the stack
+  the end: at 568.97 s thread 1's sceGnmSubmitCommandBuffers (caller 0x14088d7a1) was refused:
+    "draw command buffer 0 at 0x8001e6150: PM4 packet at word 0: WriteConstRam (0x81) in a
+    constant command buffer". It is the first constant-engine packet in runs 28 to 34. The last
+    capture before it (dpi-z, 566 s) still shows the loading screen. So
+    the loading was not seen to finish, and no battle was seen. No host exception was logged;
+    lift-image had gone when the player was ended. Nothing else stopped the run
+
+scePthreadSelf in the image (d6e3350) and package 35
+  the host answers the id that the request carries, which is the runner's current_thread_id() for
+    main, created, INVOKE and FUNCTION threads (test lift::runner self_calls: each kind, with no
+    request made, and the id its next request carries). A run that does not continue, an import
+    trace or a thread trace asks the host, as does another library's import of the same name
+  on a scratch copy of 6adfded: 3 of the 4 tests fail (import 0 is a request, no count is
+    printed, the text is not there). The fourth (traced runs ask the host) passes there too
+  target\bringup-lift-neptunia-35: relinked by a tool of d12b7ba with e520b62, 61d6de8 and d6e3350's
+    runner changes only (SHA-256 E36EB233...843E30). 190 of 190 cache hits, P: before and after,
+    the task deleted. runner.c differs from package 34's only by this change. Everything but
+    runner.c and lift-image.exe is byte-identical to package 28's. lift-image.exe SHA-256
+    9c39ab9f...716eec
+  the cost of one call (scratch probe): the real runner.c of packages 34 and 35, with a
+    dispatcher that times 20,000 calls after 500, under the real lift-run (E07DF4C1). No game code
+    runs. The scratch package's manifest names its own image's hash, as the test packages' do.
+    Three interleaved rounds, load 11 to 26%, no wrong answer:
+      before  40.65  40.41  34.23 us     after  0.0141  0.0139  0.0180 us
+    so at run 34's 10308 to 16400 calls a second the round trips were about 35 to 67% of thread
+    3's time, if a call cost the same there. That load was higher, so this is an estimate
+  the counters, several threads at once (package 35's runner.c, no lift-run, 10,000,000 calls a
+    thread, three interleaved rounds, load 6 to 20%). ns a call, side by side / a cache line each:
+      1: 13.7-13.8 / 13.8-14.0   2: 90-100 / 63-64   4: 207-232 / 137-155
+      8: 397-412 / 313-369       16: 699-773 / 688-760
+    the cost rises with and without padding, so something else is shared too (from the code, the
+    locked compare-exchange on lifecycle_fault in every import; not isolated). Run 35's busiest
+    interval had about 30,000 calls a second in all: at 100 ns, 0.3% of a core. Not padded
+
+run 35: package 35 and run 34's exact host binary, so only the runner's scePthreadSelf differs.
+  Started at 12:30:24, after another agent's title had finished, with new folders and the same
+  switches. A script made run 34's presses, each only when the window was like run 34's capture of
+  that screen. (Its first version was stopped before it pressed: a black frame is 3.9 from the
+  notice and its limit was 12.) No draw was refused, no host exception, no halted thread
+  someone used the window of this run: focus changed at 396, 399, 402, 473 and 475 s, and it was
+  resized to 1342 x 834. No key or pad input but the script's is in run.log. So what follows
+  396 s is not a clean comparison. Marked * below
+  the window's loading card was Black Heart: 26.65 from the closest of the 169 earlier captures,
+  so none of them shows it
+  medians of settled 10 s intervals, and load
+              run 34                          run 35
+    logos     38.6 to 39.4 ms, 74 to 79%      36.2 to 38.7 ms, 70 to 80%
+    title     106.6 to 109.0, 63 to 67%       99.8 to 104.9, 68 to 76%
+    dialogue  238.4 to 251.9, 62 to 68%       250.4 to 283.1, 80 to 82%
+    scePthreadSelf phase
+              236.5 to 325.1, 52 to 68%       171.7 to 178.4, 73 to 86%
+      its calls from thread 3, a second: 10308 to 16400, then 17817 to 27178 in the image. It
+      took about 60 s (all 1406 files open by 413 s) and then about 40 (by 389 s)
+    parser phase *
+              5758 to 6039, 62 to 66%         6138 to 6165, 76% (locks, as many as before)
+    after it *  431 to 661                    215 to 591
+  from the third skip's Cross to the stop: 255 s and 209 s *. Every interval of both runs is in
+    target\neptunia-run34 and -run35 (run.err, run.txt)
+  what can be said: the phase that is made of scePthreadSelf calls is faster, with a higher load.
+    The logos and title are slightly faster and the dialogue slightly slower. They are single
+    runs under different loads, so nothing is claimed for them. The parser phase did not get faster. The
+    shorter total * has both the faster phase and the later, disturbed part in it
+  the end: at 517.74 s, the same packet as run 34's: WriteConstRam (0x81), command buffer
+    0x800be6148. 1415 files were open by 492 s (544 s in run 34). Loading was not seen to finish,
+    and no battle was seen. lift-image had gone when the player was ended
+  the host tool is kept, unchanged, in target\bringup-lift-neptunia-35-host (E07DF4C1...3E80C)
+  each player writes target\lift-run.log beside its package, so these runs replaced it
