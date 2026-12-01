@@ -1,12 +1,14 @@
 //! `libSceNgs2`, the synthesis library: a title builds systems, racks of voices (samplers
 //! that play waveform blocks, submixers, a mastering voice), patches them together, and asks
 //! each system for one grain of mixed PCM at a time, which it then hands to `libSceAudioOut`.
-//! The ten functions the DUMPS titles import. What is carried and what stops the run by name
-//! is listed per file and in docs/waves/X8.md. One lock guards the whole graph.
+//! Twelve of the functions the DUMPS titles import. What is carried and what stops the run by
+//! name is listed per file and in docs/waves/X8.md. One lock guards the whole graph.
 
+mod allocator;
 mod calls;
 mod channel_map;
 mod control;
+mod handlers;
 mod layout;
 mod model;
 mod render;
@@ -15,9 +17,10 @@ mod sampler;
 mod sampler_control;
 mod waveform;
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use crate::{Args, Registry, RegistryError, Value};
+use handlers::{Shared, lock};
 use layout::{
     INVALID_ARGUMENT, INVALID_OUT_ADDRESS, INVALID_VOICE_HANDLE, INVALID_WAVEFORM_ADDRESS,
     INVALID_WAVEFORM_DATA, NULL_PARAM_LIST, RENDER_BUFFER_BYTES, RENDER_BUFFERS,
@@ -99,14 +102,14 @@ fn parse_waveform(_: &mut Engine, args: &dyn Args) -> Result<u64, RegistryError>
     Ok(0)
 }
 
-const FUNCTIONS: [(&str, &str, Function); 10] = [
+/// Those that hold the lock throughout; `allocator.rs` has the others.
+const FUNCTIONS: [(&str, &str, Function); 8] = [
     (
         "pgFAiLR5qT4",
         "sceNgs2SystemQueryBufferSize",
         calls::system_query,
     ),
     ("koBbCMvOKWw", "sceNgs2SystemCreate", calls::system_create),
-    ("u-WrYDaJA3k", "sceNgs2SystemDestroy", calls::system_destroy),
     ("i0VnXM-C9fc", "sceNgs2SystemRender", system_render),
     (
         "0eFLVCfWVds",
@@ -114,7 +117,6 @@ const FUNCTIONS: [(&str, &str, Function); 10] = [
         calls::rack_query,
     ),
     ("cLV4aiT9JpA", "sceNgs2RackCreate", calls::rack_create),
-    ("lCqD7oycmIM", "sceNgs2RackDestroy", calls::rack_destroy),
     ("MwmHz8pAdAo", "sceNgs2RackGetVoiceHandle", calls::voice_of),
     ("uu94irFOGpA", "sceNgs2VoiceControl", voice_control),
     ("hyVLT2VlOYk", "sceNgs2ParseWaveformData", parse_waveform),
@@ -122,21 +124,16 @@ const FUNCTIONS: [(&str, &str, Function); 10] = [
 
 /// Registers `libSceNgs2`.
 pub fn register_ngs2(registry: &mut Registry) -> Result<(), RegistryError> {
-    let engine = Arc::new(Mutex::new(Engine::default()));
+    let shared = Shared::default();
     for (nid, name, function) in FUNCTIONS {
-        let engine = Arc::clone(&engine);
-        registry.register_with_arity(
-            LIBRARY,
-            nid,
-            name,
-            5,
-            Arc::new(move |args| {
-                let mut engine = engine
-                    .lock()
-                    .map_err(|_| RegistryError::new(LIBRARY, name, "lock poisoned"))?;
-                function(&mut engine, args).map(Value::Integer)
-            }),
-        )?;
+        let engine = Arc::clone(&shared.engine);
+        let call = move |args: &dyn Args| function(&mut *lock(&engine)?, args).map(Value::Integer);
+        registry.register_with_arity(LIBRARY, nid, name, 5, Arc::new(call))?;
+    }
+    for (nid, name, function) in allocator::FUNCTIONS {
+        let shared = shared.clone();
+        let call = move |args: &dyn Args| function(&shared, args).map(Value::Integer);
+        registry.register_with_arity(LIBRARY, nid, name, 5, Arc::new(call))?;
     }
     Ok(())
 }

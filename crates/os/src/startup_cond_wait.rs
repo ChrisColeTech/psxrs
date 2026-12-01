@@ -64,26 +64,23 @@ fn cond_wait(
     object.depth = 0;
     // Its waiters go on once this thread sleeps and so lets go of the state lock.
     object.wake.notify_all();
-    let entered = values.conditions.get_mut(&condition);
-    let Some(ticket) = entered.map(|object| object.enter()) else {
+    let Some(object) = values.conditions.get_mut(&condition) else {
         return Ok(Value::Integer(INVALID));
     };
-    loop {
-        let Some(object) = values.conditions.get_mut(&condition) else {
-            return Ok(Value::Integer(INVALID));
-        };
-        if object.take(ticket) {
-            break;
-        }
-        let wake = Arc::clone(&object.wake);
+    // Once it is woken, the condition can be gone, or another one can be at its address. A host
+    // wake-up that nobody asked for sets nothing, so the thread sleeps again.
+    let (waiter, wake) = (object.enter(), Arc::clone(&object.wake));
+    while !waiter.woken() {
         let (held, timed_out) = wait_until(state, &wake, values, deadline, name)?;
         values = held;
-        if timed_out {
-            // A wake that arrived with the deadline still belongs to this waiter.
-            let left = values.conditions.get_mut(&condition);
-            if !left.is_some_and(|object| object.leave(ticket)) {
-                result = TIMED_OUT;
+        // A wake that arrived with the deadline still belongs to this waiter.
+        if timed_out && !waiter.woken() {
+            // Nobody has woken it, so it is still one of the condition's waiters, and that
+            // keeps the condition from being destroyed.
+            if let Some(object) = values.conditions.get_mut(&condition) {
+                object.leave(&waiter);
             }
+            result = TIMED_OUT;
             break;
         }
     }

@@ -9,6 +9,7 @@
 //! checks and the code). The game presence callback is kept and never called: nothing
 //! reports presence to a signed-out user (rps5e answers 0 for the older call of the pair).
 
+mod older;
 mod toolkit;
 
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -41,6 +42,7 @@ struct Callback {
 
 #[derive(Default)]
 struct Callbacks {
+    older: Option<Callback>,
     state: [Option<Callback>; CALLBACKS],
     presence: Option<Callback>,
 }
@@ -74,6 +76,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     }
     toolkit::register(registry)?;
     let callbacks = Shared::default();
+    older::register(registry, &callbacks)?;
     let shared = Arc::clone(&callbacks);
     registry.register_with_arity(
         LIB,
@@ -110,6 +113,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         "sceNpCheckCallback",
         0,
         Arc::new(move |args| {
+            older::tell(args, &shared)?;
             // The table is released before the title's code runs: a callback may register
             // or unregister.
             for callback in untold(&mut lock(&shared)) {

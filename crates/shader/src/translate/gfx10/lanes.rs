@@ -1,20 +1,48 @@
 //! Operations that read another lane. The translator follows one lane, so these have a rule
 //! only where every lane that could be read holds the same value.
+//!
+//! **What `v_readfirstlane_b32` takes, exactly.** It reads the first lane that is on in EXEC,
+//! or lane 0 when none is. That can be a lane that didn't run the followed lane's block, so
+//! the register is read as it is (`fetch`), never as the followed lane sees it (`read`).
+//!
+//! A select is what a write made under a predicate leaves: the new value where its condition
+//! holds, and otherwise the old one. Its old value can be dropped only when **all** of these
+//! hold:
+//!
+//! 1. EXEC has a lane. An `s_cbranch_execz` that wasn't taken tested this same EXEC value,
+//!    with no join and no loop boundary since (`Translator::not_empty`). Without this, the
+//!    value may come from lane 0, which is off.
+//! 2. EXEC alone implies the condition, so every lane that is on made the write. The block's
+//!    predicate (`active`) is the followed lane's and doesn't show this: a lane that skipped
+//!    the block can be on again.
+//! 3. For a select inside the value, `active` implies the condition too. Such a select stays
+//!    in the module, which must not pick its old value for a lane that runs this code. The
+//!    selects around the whole value don't need this, because they are removed from it.
+//!
+//! What is left must be made only of values that are the same in the whole wave. Anything
+//! else is refused.
 
 use std::collections::HashSet;
 
 use crate::constants::FIELD_REGISTER;
-use crate::model::{Error, Input, Instruction, ValueId, ValueKind};
+use crate::model::{Error, Input, Instruction, ValueId, ValueKind, ValueType};
 use crate::translate::Translator;
 
 impl Translator<'_> {
-    /// Whether a value is the same in every lane of a wave: it is made only of constants,
-    /// the dispatch's words, the group's numbers, and memory read at such an address. What
-    /// decides a select counts too, so a value kept from before a masked write isn't.
+    /// Conditions 1 and 2 above.
+    fn every_lane_on_wrote(&self, exec: ValueId, condition: ValueId) -> bool {
+        self.not_empty == Some(exec) && self.implies(exec, condition)
+    }
+
+    /// Whether a value is the same in every lane that could be read: it is made only of
+    /// constants, the dispatch's words, the group's numbers, and selects whose old value can
+    /// be dropped. Any other select counts with its condition and both of its values.
     ///
-    /// A wave loads a constant once, and each thread here loads it itself. They differ only
-    /// if the dispatch writes its own constants, which other waves could then see as well.
-    fn same_in_every_lane(&self, value: ValueId) -> Result<bool, Error> {
+    /// Memory doesn't count, whatever its address. A wave loads a word once, and each thread
+    /// here loads it itself. Another thread, or other work on the GPU, can write it between
+    /// two of those loads, and nothing here shows that a buffer isn't written: another
+    /// binding may be the same memory. A `TableWord` is the dispatch's, read before it starts.
+    fn same_in_every_lane(&self, value: ValueId, exec: ValueId) -> Result<bool, Error> {
         let mut open = vec![value];
         let mut seen = HashSet::new();
         while let Some(id) = open.pop() {
@@ -27,26 +55,44 @@ impl Translator<'_> {
                 | ValueKind::Flag(_)
                 | ValueKind::UserData(_)
                 | ValueKind::TableWord(_)
-                | ValueKind::Buffer { .. }
                 | ValueKind::Input(Input::GroupId(_)) => {}
+                // Condition 3 is the second half.
+                ValueKind::Select {
+                    condition, if_true, ..
+                } if self.every_lane_on_wrote(exec, *condition)
+                    && self.implies(self.active, *condition) =>
+                {
+                    open.push(*if_true);
+                }
                 ValueKind::Unary { .. }
                 | ValueKind::Binary { .. }
                 | ValueKind::Ternary { .. }
                 | ValueKind::Compare { .. }
                 | ValueKind::Logic { .. }
                 | ValueKind::LogicNot { .. }
-                | ValueKind::Select { .. }
-                | ValueKind::BufferWord { .. } => open.extend(kind.operands()),
+                | ValueKind::Select { .. } => open.extend(kind.operands()),
                 _ => return Ok(false),
             }
         }
         Ok(true)
     }
 
-    /// `v_readfirstlane_b32` of a value that is the same in every lane is that value.
+    /// `v_readfirstlane_b32` of a value that is the same in every lane that could be read is
+    /// that value.
     pub(super) fn first_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
-        let value = self.read(instruction, instruction.sources[0])?;
-        if !self.same_in_every_lane(value)? {
+        let exec = self.in_exec()?;
+        let mut value = self.fetch(instruction, instruction.sources[0])?;
+        while let ValueKind::Select {
+            condition, if_true, ..
+        } = self.program.value(value)?.kind
+        {
+            if !self.every_lane_on_wrote(exec, condition) {
+                break;
+            }
+            value = if_true;
+        }
+        let is_word = self.program.value(value)?.ty == ValueType::U32;
+        if !is_word || !self.same_in_every_lane(value, exec)? {
             let reason = "the value may differ between lanes, and one lane is followed";
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }

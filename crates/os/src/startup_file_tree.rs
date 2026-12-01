@@ -7,7 +7,10 @@
 //! reference-matched: shadPS4Plus `kernel/file_system.cpp:528-600, 779-830, 1068-1100` (the
 //! checks; the reference removes a directory with its contents and copies on rename, where
 //! this follows the kernel's own rules: an occupied directory is refused, a rename moves).
-//! `rmdir`, which libc imports, is `sceKernelRmdir` in the POSIX form (-1 and errno).
+//! `rmdir`, `mkdir` and `rename` are the same calls in the POSIX form (-1 and errno), from
+//! libkernel and libScePosix, as shadPS4Plus registers the last two (`file_system.cpp:
+//! 1428-1444`; `posix_mkdir` and `posix_rename` are its `sceKernel` calls' work too). rps5e
+//! does the same (`ps5hle/src/filesystem.rs:4549-4569`).
 
 mod truncate;
 
@@ -63,10 +66,6 @@ pub(crate) fn register(registry: &mut Registry, vfs: Vfs) -> Result<(), Registry
             }),
         )?;
     }
-    if let Some(remove) = registry.function(LIBKERNEL, "naInUjYt3so") {
-        let remove = crate::ps5_posix_files::posix_form(remove);
-        registry.register_with_arity(LIBKERNEL, "c7ZnT7V1B98", "rmdir", 1, remove)?;
-    }
     truncate::register(registry, vfs.clone())?;
     registry.register_with_arity(
         LIBKERNEL,
@@ -74,7 +73,26 @@ pub(crate) fn register(registry: &mut Registry, vfs: Vfs) -> Result<(), Registry
         "sceKernelRename",
         2,
         Arc::new(move |args| rename(args, &vfs)),
-    )
+    )?;
+    register_posix(registry)
+}
+
+/// The POSIX forms, which both libraries export: the same work, and -1 with errno on failure.
+fn register_posix(registry: &mut Registry) -> Result<(), RegistryError> {
+    for (nid, name, arity, kernel) in [
+        ("c7ZnT7V1B98", "rmdir", 1, "naInUjYt3so"),
+        ("JGMio+21L4c", "mkdir", 2, "1-LFLmRFxxM"),
+        ("NN01qLRhiqU", "rename", 2, "52NcYU9+lEo"),
+    ] {
+        let Some(inner) = registry.function(LIBKERNEL, kernel) else {
+            return Err(RegistryError::new(name, kernel, "not registered"));
+        };
+        let posix = crate::ps5_posix_files::posix_form(inner);
+        for library in [LIBKERNEL, "libScePosix"] {
+            registry.register_with_arity(library, nid, name, arity, Arc::clone(&posix))?;
+        }
+    }
+    Ok(())
 }
 
 fn rename(args: &dyn Args, vfs: &Vfs) -> Result<Value, RegistryError> {

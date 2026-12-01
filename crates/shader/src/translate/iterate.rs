@@ -53,7 +53,9 @@ impl Translator<'_> {
                 _ => {
                     let instruction = &instructions[index];
                     self.arrive(instruction.offset)?;
+                    let before = self.position();
                     self.instruction(instruction, index + 1 == instructions.len())?;
+                    self.check_order(instruction, before)?;
                     index += 1;
                 }
             }
@@ -146,7 +148,12 @@ impl Translator<'_> {
         let again = self.flag(false)?;
         let header = instructions[body.start].offset;
         self.frames.push(Frame { header, again });
+        // The header and the end of the loop are joins.
+        self.not_empty = None;
+        self.new_stretch();
         let ran = self.run(instructions, body, true);
+        self.not_empty = None;
+        self.new_stretch();
         let again = self.frames.pop().map_or(again, |frame| frame.again);
         ran?;
         self.close(opened, again, carried, fresh)

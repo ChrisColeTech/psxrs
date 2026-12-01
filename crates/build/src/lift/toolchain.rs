@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 use super::model::LiftError;
 use crate::constants::compile;
@@ -107,9 +107,23 @@ pub fn clang() -> Result<PathBuf, LiftError> {
 pub fn identity(clang: &Path) -> Result<String, LiftError> {
     let output = Command::new(clang).arg("--version").output()?;
     if !output.status.success() {
-        return Err(LiftError("llvm-mingw clang --version failed".to_owned()));
+        return Err(LiftError(format!(
+            "llvm-mingw clang --version failed: {}",
+            failure(&output)
+        )));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// How a failed tool ended, and what it printed. A tool that crashed or was ended from outside
+/// may have printed nothing, and then its exit code is all there is. Windows' own codes, such as
+/// an access violation's, are in hex.
+pub fn failure(output: &Output) -> String {
+    let status = output.status;
+    match String::from_utf8_lossy(&output.stderr).trim() {
+        "" => format!("{status}, {}", compile::PRINTED_NOTHING),
+        printed => format!("{status}: {printed}"),
+    }
 }
 
 pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, LiftError> {
@@ -135,13 +149,14 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
         .arg("lift-image.exe")
         .output()?;
     if !result.status.success() {
-        return Err(LiftError(format!(
-            "lift link failed: {}",
-            String::from_utf8_lossy(&result.stderr).trim()
-        )));
+        return Err(LiftError(format!("lift link failed: {}", failure(&result))));
     }
     Ok(output)
 }
+
+#[cfg(test)]
+#[path = "tests/tool_failures.rs"]
+pub(super) mod tool_failures;
 
 #[cfg(test)]
 #[path = "tests/toolchain.rs"]
