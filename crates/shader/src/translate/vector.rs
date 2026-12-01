@@ -1,31 +1,8 @@
 use super::Translator;
+use super::vector_tables::{BINARY, MULTIPLY_ADD, OUTPUT_SCALE, Term, UNARY};
 use crate::constants::opcodes::vop;
 use crate::constants::{FIELD_MODIFIERS, SIGN_BIT};
 use crate::model::{BinaryOp, Control, Error, Instruction, UnaryOp, ValueId, ValueKind};
-
-/// Two-source opcodes that are one IR operation. `true` marks the reversed forms, which take
-/// their operands as (source 1, source 0).
-const BINARY: [(u16, BinaryOp, bool); 13] = [
-    (vop::V_ADD_F32, BinaryOp::FloatAdd, false),
-    (vop::V_SUB_F32, BinaryOp::FloatSubtract, false),
-    (vop::V_SUBREV_F32, BinaryOp::FloatSubtract, true),
-    (vop::V_MUL_F32, BinaryOp::FloatMultiply, false),
-    (vop::V_LSHR_B32, BinaryOp::ShiftRightLogical, false),
-    (vop::V_LSHRREV_B32, BinaryOp::ShiftRightLogical, true),
-    (vop::V_ASHR_I32, BinaryOp::ShiftRightArithmetic, false),
-    (vop::V_ASHRREV_I32, BinaryOp::ShiftRightArithmetic, true),
-    (vop::V_LSHL_B32, BinaryOp::ShiftLeft, false),
-    (vop::V_LSHLREV_B32, BinaryOp::ShiftLeft, true),
-    (vop::V_AND_B32, BinaryOp::And, false),
-    (vop::V_OR_B32, BinaryOp::Or, false),
-    (vop::V_XOR_B32, BinaryOp::Xor, false),
-];
-
-const UNARY: [(u16, UnaryOp); 3] = [
-    (vop::V_CVT_F32_I32, UnaryOp::SignedToFloat),
-    (vop::V_CVT_F32_U32, UnaryOp::UnsignedToFloat),
-    (vop::V_NOT_B32, UnaryOp::Not),
-];
 
 impl Translator<'_> {
     pub(super) fn binary(
@@ -35,6 +12,10 @@ impl Translator<'_> {
         right: ValueId,
     ) -> Result<ValueId, Error> {
         self.word(ValueKind::Binary { op, left, right })
+    }
+
+    pub(super) fn unary(&mut self, op: UnaryOp, value: ValueId) -> Result<ValueId, Error> {
+        self.word(ValueKind::Unary { op, value })
     }
 
     /// Reads source `index`, applying the VOP3 absolute-value and negate bits when `float`.
@@ -67,15 +48,45 @@ impl Translator<'_> {
         Ok(value)
     }
 
-    pub(super) fn vector(&mut self, instruction: &Instruction) -> Result<(), Error> {
-        if let Control::Modifiers { clamp, output, .. } = instruction.control
-            && (clamp || output != 0)
-        {
-            let reason = "clamp and output modifiers are not translated";
+    /// Applies the VOP3 result modifiers: the output multiplier, then the clamp to 0..1.
+    fn modified(
+        &mut self,
+        instruction: &Instruction,
+        float: bool,
+        mut value: ValueId,
+    ) -> Result<ValueId, Error> {
+        let Control::Modifiers { clamp, output, .. } = instruction.control else {
+            return Ok(value);
+        };
+        if !float && (clamp || output != 0) {
+            let reason = "clamp or output modifier on an integer operation";
             return Err(self.error(instruction, FIELD_MODIFIERS, reason));
         }
+        if let Some(scale) = usize::from(output)
+            .checked_sub(1)
+            .and_then(|i| OUTPUT_SCALE.get(i))
+        {
+            let scale = self.constant(scale.to_bits())?;
+            value = self.binary(BinaryOp::FloatMultiply, value, scale)?;
+        }
+        if clamp {
+            value = self.unary(UnaryOp::Saturate, value)?;
+        }
+        Ok(value)
+    }
+
+    fn term(&mut self, instruction: &Instruction, term: Term) -> Result<ValueId, Error> {
+        match term {
+            Term::Source(index) => self.source(instruction, index, true),
+            Term::Destination => self.read(instruction, instruction.destination),
+        }
+    }
+
+    pub(super) fn vector(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let opcode = instruction.opcode;
-        let result = if let Some((_, op, reversed)) = BINARY.iter().find(|row| row.0 == opcode) {
+        let (result, float) = if let Some((_, op, reversed)) =
+            BINARY.iter().find(|row| row.0 == opcode)
+        {
             let first = self.source(instruction, 0, op.is_float())?;
             let second = self.source(instruction, 1, op.is_float())?;
             let (left, right) = if *reversed {
@@ -83,22 +94,28 @@ impl Translator<'_> {
             } else {
                 (first, second)
             };
-            self.binary(*op, left, right)?
+            (self.binary(*op, left, right)?, op.is_float())
         } else if let Some((_, op)) = UNARY.iter().find(|row| row.0 == opcode) {
-            let value = self.source(instruction, 0, false)?;
-            self.word(ValueKind::Unary { op: *op, value })?
+            let value = self.source(instruction, 0, op.is_float())?;
+            (self.unary(*op, value)?, op.is_float())
+        } else if let Some((_, terms, legacy)) = MULTIPLY_ADD.iter().find(|row| row.0 == opcode) {
+            // Multiply, round, then add: the hardware does not fuse these.
+            let first = self.term(instruction, terms[0])?;
+            let second = self.term(instruction, terms[1])?;
+            let third = self.term(instruction, terms[2])?;
+            let multiply = if *legacy {
+                BinaryOp::LegacyMultiply
+            } else {
+                BinaryOp::FloatMultiply
+            };
+            let product = self.binary(multiply, first, second)?;
+            (self.binary(BinaryOp::FloatAdd, product, third)?, true)
         } else if opcode == vop::V_MOV_B32 {
-            self.source(instruction, 0, false)?
-        } else if opcode == vop::V_MAD_F32 {
-            // Multiply, round, then add: the hardware does not fuse this one.
-            let first = self.source(instruction, 0, true)?;
-            let second = self.source(instruction, 1, true)?;
-            let third = self.source(instruction, 2, true)?;
-            let product = self.binary(BinaryOp::FloatMultiply, first, second)?;
-            self.binary(BinaryOp::FloatAdd, product, third)?
+            (self.source(instruction, 0, false)?, false)
         } else {
             return Err(self.untranslated(instruction));
         };
+        let result = self.modified(instruction, float, result)?;
         self.write(instruction, instruction.destination, result)
     }
 }

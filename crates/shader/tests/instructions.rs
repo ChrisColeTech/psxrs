@@ -143,12 +143,6 @@ fn untranslated_and_undefined_fail_by_name() {
         "{reason}"
     );
 
-    // v_mad_f32 with the clamp bit set.
-    let mut clamped = vop3(321, 3, [v(0), v(0), v(0)], [0, 0]);
-    clamped[0] |= 1 << 11;
-    let (_, field, _) = refused(&[clamped[0], clamped[1], S_ENDPGM]);
-    assert_eq!(field, "modifiers");
-
     // An integer operation with a negate bit.
     let negated = vop3(283, 3, [v(0), v(0), 0], [0, 0b001]);
     let (_, field, _) = refused(&[negated[0], negated[1], S_ENDPGM]);

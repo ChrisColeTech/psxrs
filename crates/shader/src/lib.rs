@@ -23,6 +23,11 @@ pub fn disassemble(generation: Generation, code: &[u8]) -> Result<Vec<Instructio
     formats::decode_all(generation, code)
 }
 
+/// Whether the translator has a rule for this instruction's opcode.
+pub fn has_translation(instruction: &Instruction) -> bool {
+    translate::has_translation(instruction)
+}
+
 /// Finds the shader binary-info records in a file's bytes and the code before each.
 pub fn find_programs(bytes: &[u8]) -> Vec<EmbeddedProgram> {
     formats::find_programs(bytes)
