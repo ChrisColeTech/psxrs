@@ -38,6 +38,16 @@ fn an_acquire_covers_its_blocks() {
         [0, 0xffff_ffff, 0xff, 0, 0, 0xffff, 0x300],
     );
     acquire([0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]);
+    // Tetris Forever's first one: bit 14 of the operations, over everything from block 1.
+    acquire(
+        [0, 0x200_7fc0, 0, 0x100, all, 0],
+        [0x200_7fc0, 0xffff_fffe, 0xff, 1, 0, 0, 0],
+    );
+    agc.refuses(
+        ACQUIRE,
+        &[0, 1 << 14, 0, 0x200, all, 0],
+        "operations 0x4000",
+    );
     agc.refuses(ACQUIRE, &[0, 1 << 26, 0, 0, 0, 0], "operations 0x4000000");
     agc.refuses(ACQUIRE, &[0, 1 << 14, 0, 0, 0, 0], "operations 0x4000");
     agc.refuses(ACQUIRE, &[2, 0, 0, 0, 0, 0], "engine 2");
