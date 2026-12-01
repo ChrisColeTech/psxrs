@@ -26,7 +26,23 @@ the stops worked, in order (run numbers are this session's)
   14  with a one-value tiled buffer shown: 2 flips, 2 submits. Stop: sceKernelMunmap
       (0x890314000, 0x20000; libc returning heap), unimplemented
   15  with sceKernelMunmap: 3 submits, 2 flips in 150 s under the import trace
-  16  no trace, 300 s: 4 submits, 3 flips, no stop line; see "where it is now"
+  16  no trace, 300 s: 4 submits, 3 flips, no stop line
+  18  with PSXRS_LIFT_WHERE=30 (new): thread 3 is not stuck. At 30, 60 and 90 s it is in a
+      list's resize loop (0x14054eda0, one 0x20 and one 0x120 allocation per element; the
+      count is 8,096 by default), at 120 s in the loop that follows it, at 150 s in another
+      job. Each allocation is two import calls (libc's heap lock and unlock), and lift-run
+      made a thread for every import call (run 9, traced: 383,170 imports in 120 s)
+  19  with import calls answered by waiting threads: the same job is at the second loop by
+      60 s and done by 120 s; 17 submits and the first 8 flips dumped in 135 s, then no more
+  20  the same build, PSXRS_LIFT_WHERE=20: one submit and no flip in 190 s; main, thread 3
+      and thread 4 all in scePthreadCondWait on 0x80004fb98 (mutex 0x80004fba0), nothing
+      else running: a lost wake. A condition counted wakes, and main, waiting on the job
+      threads' own condition right after its broadcast, used theirs up
+  21  with a condition that knows who waits, 240 s: the first submit at about 20 s, the job
+      done at about 100 s, then the frame loop: 221 submits by the end, no stop, no refusal.
+      Every one of its 1,549 draws is a four-vertex strip of the seven kinds listed below;
+      none binds a texture from guest memory. Flips 0-7 (the dump's limit): 0 untouched,
+      1-7 opaque black
 
 calls in order (run 14, main thread)
   sceVideoOutOpen -> 1; SetFlipRate(0); GetResolutionStatus; sceGnmAddEqEvent(0x40);
@@ -73,3 +89,27 @@ the window (PrintWindow, flag 2, from a second process; desktop unlocked)
     window"; a capture at 40 s is byte-identical)
   docs/waves/evidence/x6-neptunia-first-flip-frame-20261201.png: flip 1 of that run as
     presented (the frame dump), 1920 x 1080, opaque black
+  that the black is the presented frame and not an unpainted window: a later window run
+    (the final build) was captured 4 s in, before the first flip, and 175 s in, inside the
+    frame loop (242 frames by then). At 4 s the client area is the player's own painting
+    (the title's icon, "CUSA29604 · version: 01.00", "Running the game (lift backend)...";
+    667,974 bytes, kept under target\ because it shows the title's cover art); at 175 s it
+    is black, byte-identical to the committed capture
+
+where it is now (the final build)
+  the title runs its frame loop and nothing stops it: 221 frames in 240 s headless (run 21),
+    242 in 175 s in the window. Every frame is the seven draws above. Main's calls in its
+    second frame (run 22, traced; that run never reached the loop, see the last line, so
+    the loop's own calls were not traced): sceKernelWaitEqueue (the flip event), sceVideoOutGetFlipStatus,
+    sceSystemServiceGetStatus, sceUserServiceGetEvent (twice; the second answers
+    0x80960007, no event), scePadReadState, scePadGetControllerInformation, two
+    scePthreadCondBroadcast (jobs), sceVideoOutSetFlipRate, the two Gnm initialisers, the
+    shader and draw writers, sceGnmSubmitCommandBuffers, sceGnmSubmitDone,
+    sceVideoOutSubmitFlip; every one answered, none unimplemented
+  not established: what the title waits for before it draws anything but black. Its two
+    job threads are in their idle wait from about 150 s on (PSXRS_LIFT_WHERE samples, run
+    21), and main is sampled in the job wait it makes every frame
+  not explained: the frame rate. Run 21 made about 5.6 frames a second when the loop began
+    and one every few seconds a minute later, with the same seven draws per frame
+  the import trace costs enough that a traced run (run 22, 210 s, 940,662 lines) was still in
+    the start-up job at its end
