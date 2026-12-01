@@ -749,9 +749,9 @@ Counted from the listings (`gfx10_inspect_dumps`), before any rule was written:
   group size word. The largest group is 64 threads (64x1x1, 8x8x1 or 4x4x4; two programs have
   32x1x1 and two 1x1x1). R2's 30 "workgroup limit" stops were this crate's own check for
   exactly 64x1x1, not a device limit.
-- `v_readfirstlane_b32` is in six programs. Five read a value that is the same in every lane.
-  The sixth, `eboot.bin@13f1868`, is a loop that handles one value at a time, followed by
-  `v_movrels_b32`.
+- `v_readfirstlane_b32` is in six programs. In `cs_set_uint_c` the value comes from a buffer,
+  so it's refused (step 3). `eboot.bin@13f1868` is a loop that handles one value at a time,
+  followed by `v_movrels_b32`.
 - Images are 1D, 2D, 3D, 1D array, 2D array and 2D MSAA array (four programs, stores only).
 
 ### Plan
@@ -785,7 +785,7 @@ buffer load or store, 34 at an image load or store, and `eboot.bin@13f1868` at
 | Scratch, traps, the group size word, exceptions and LDS in RSRC2 are refused. No program has them | |
 | **`USE_THREAD_DIMENSIONS` (dispatch initiator bit 5): the size is in threads.** The group count is rounded up, and threads past the end don't run | rps5e `render/mod.rs:977-1001`; AnyPS5 `IndirectDispatch.cpp:54` |
 | A group may be up to 128 x 128 x 64 and 128 threads, which every Vulkan device takes. A larger one is refused with its numbers and never split. The largest here is 64 threads | Vulkan's required limits |
-| `v_readfirstlane_b32` of a value made only of constants, dispatch words, group numbers and memory read at such an address is that value. Anything else is refused. **This rule had a fault in `fce8818`, fixed in step 2** | follows from the value being the same in every lane |
+| `v_readfirstlane_b32` of a value made only of constants, dispatch words and group numbers is that value. Anything else is refused, memory included. **This rule had two faults in `fce8818`, fixed in steps 2 and 3** | follows from the value being the same in every lane |
 | SCC as a source is the word 0 or 1. An SDWA addition can take either half of a source | ISA text, checked against the interpreter |
 
 **The dispatch modifier in a program's object says which kind of dispatch to expect:** 41 of
@@ -896,6 +896,36 @@ lane, all but lane 0, halves and mixed ones.
 Condition 3 and the clearing at loop boundaries weren't broken on their own. Clearing there is
 only to be safe: a loop that leaves EXEC alone leaves it with the same lanes. I haven't found a
 shape that needs condition 3.
+
+### Step 3: the first lane of a loaded value (2026-12-01)
+
+**Step 2's rule still took a word from a buffer as the same in every lane.** A wave loads it
+once. Each thread here loads it itself, and another thread's store, or other work on the GPU,
+can come between two of those loads. Nothing shows that a buffer isn't written: two bindings
+may be the same memory.
+
+Memory no longer counts, whatever its address. Formatted loads were already refused. No
+program with this instruction compiled, so no module was affected. `cs_set_uint_c` needs such
+a word (its `s12`), so it stays refused. The first accepted shape in step 2 has its control
+flow, but its value comes from user data. **A possible later step, not built:** take a loaded
+word when it's proved that nothing in the dispatch or the submit can write the memory.
+
+**User data and table words still count.** The module loads them from the word block
+(`StorageClass::Uniform`) and never follows a guest pointer. For a draw, gpu's `words_at`
+follows the pointers on the CPU and copies the words into the block. **A dispatch must do the
+same: copy them once, and give every thread that block.** A table word at an offset in a
+register (`PointerWord`) is never emitted.
+
+| Case (`the_first_lane_of_a_loaded_value_is_refused`) | Step 2's rule, put back in a scratch copy |
+|---|---|
+| Through the V# the program stores with | takes it |
+| Through another V#, which may be the same memory | takes it |
+| Through a V# from a table | takes it |
+| A loaded value after arithmetic | takes it |
+| A table word at an offset in a register | already refused it |
+
+`the_first_lane_of_a_table_word_is_that_word` checks that the module has the table's word and
+no binding for the table.
 
 ### Side finding from R1 (gfx7, not changed)
 
