@@ -67,9 +67,10 @@ fn no_update_is_lost_between_threads() {
     std::fs::create_dir_all(&output).unwrap();
     let mut table = String::from("static const Case cases[] = {\n");
     for (start, case) in (0x1000..).step_by(0x100).zip(CASES) {
-        let (name, _, kind, bytes) = case;
+        let (name, code, kind, bytes) = case;
+        let end = start + code.len();
         table = format!("void f_{start:x}(Cpu *c);\n{table}");
-        table += &format!("{{\"{name}\",f_{start:x},{kind},{bytes}}},\n");
+        table += &format!("{{\"{name}\",f_{start:x},{kind},{bytes},0x{end:x}}},\n");
     }
     let write = |name: &str, text: &str| std::fs::write(output.join(name), text).unwrap();
     write("psxrs_cpu.h", &runtime_header());
