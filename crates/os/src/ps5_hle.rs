@@ -55,13 +55,13 @@ pub(crate) fn register_display_buffers(
     display_buffers::register(registry, port)
 }
 
-/// What a flip of slot `index` shows: a PS4 buffer's own surface, or what a PS5 buffer may show.
-pub(crate) fn shown(
+/// Shows slot `index` if it is a PS5 buffer. Answers false, with nothing done, if it is not.
+pub(crate) fn present(
     port: &crate::video_out_port::Service,
     index: i32,
     surface: Option<crate::Surface>,
-) -> Result<Option<crate::Surface>, RegistryError> {
-    shown_buffers::shown(port, index, surface)
+) -> Result<bool, RegistryError> {
+    shown_buffers::present(port, index, surface)
 }
 
 /// `getargc`/`getargv`, for a backend that says what it started the process with.

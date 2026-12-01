@@ -33,7 +33,8 @@ pub(super) struct DrawMemory {
 
 /// The lengths of everything the draw puts in its buffer.
 pub(super) fn lengths(request: &DrawRequest) -> impl Iterator<Item = usize> {
-    let bound = request.vertex.bound.iter().chain(&request.pixel.bound);
+    let stages = [Some(&request.vertex), request.pixel.as_ref()];
+    let bound = stages.into_iter().flatten().flat_map(|stage| &stage.bound);
     let bound = bound.filter_map(|(_, bound)| match bound {
         Bound::Storage(bytes) | Bound::Words(bytes) => Some(bytes.len()),
         Bound::Texture(_) | Bound::Target(..) | Bound::Sampler(_) => None,

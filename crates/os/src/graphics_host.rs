@@ -52,6 +52,21 @@ pub trait GraphicsHost: Send + Sync {
         memory: &dyn GuestAccess,
     ) -> Result<(), RegistryError>;
 
+    /// Shows what was rendered into a PS5 display buffer. False, and nothing is shown, when
+    /// nothing was: only then may its memory be looked at. A host that cannot tell must not
+    /// answer false, so the default is an error.
+    fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {
+        let detail = format!(
+            "this host does not say whether {:#x} was rendered",
+            surface.address
+        );
+        Err(RegistryError::new(
+            "Unimplemented",
+            "a flip of a PS5 buffer",
+            detail,
+        ))
+    }
+
     /// Executes submitted draw command buffers, each with its constant command buffer, in order.
     fn submit(
         &self,

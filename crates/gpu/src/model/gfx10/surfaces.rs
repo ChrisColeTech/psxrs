@@ -1,0 +1,155 @@
+//! The memory a PS5 render target covers, and which targets have been drawn into. A target is a
+//! device image, known by its address and its layout. **Its guest memory is never written, so
+//! it does not hold what was drawn:** any use of that memory, or of part of it as another
+//! target, is refused by name.
+//!
+//! reference-matched: rps5e `ps5gpu/src/tiling.rs:231-241` (linear rows; whole 64 KiB blocks)
+//! and AnyPS5 `Execution/src/DisplayBuffer.cpp:147-148` (a block of four-byte texels is
+//! 128 x 128). rps5e does not pad a linear row, and AnyPS5's rule was not read. This takes
+//! whole 256-byte rows, so a range can only be larger than rps5e's. That can refuse a use next
+//! to a target, and never allows one inside it.
+
+/// Swizzle modes: linear rows, and the 64 KiB blocks of depth and of colour.
+pub const LINEAR: u32 = 0;
+pub const DEPTH_BLOCKS: u32 = 24;
+pub const COLOR_BLOCKS: u32 = 27;
+pub const BLOCK_BYTES: u64 = 0x1_0000;
+const ROW_ALIGNMENT: u64 = 256;
+
+/// What a target's texels are. The numbers are the registers' own.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Format {
+    Color { data: u32, number: u32, order: u32 },
+    Depth(u32),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Layout {
+    pub width: u32,
+    pub height: u32,
+    pub swizzle: u32,
+    pub format: Format,
+    /// The depth surface's compression data; 0 for none, and for colour.
+    pub htile: u64,
+    /// A depth surface's stencil plane; 0 for none, and for colour.
+    pub stencil: u64,
+}
+
+impl Layout {
+    /// The bytes one plane with texels of this size covers: 4, or 1 for a stencil plane.
+    fn plane(&self, texel: u32) -> u64 {
+        let (width, height) = (u64::from(self.width), u64::from(self.height));
+        if self.swizzle == LINEAR {
+            return (width * u64::from(texel)).next_multiple_of(ROW_ALIGNMENT) * height;
+        }
+        let side = if texel == 4 { 128 } else { 256 };
+        width.div_ceil(side) * height.div_ceil(side) * BLOCK_BYTES
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Target {
+    pub address: u64,
+    pub layout: Layout,
+}
+
+impl Target {
+    /// The memory it covers: its first plane, and its stencil plane. The second is empty
+    /// without one.
+    fn ranges(&self) -> [(u64, u64); 2] {
+        let stencil = self.layout.stencil;
+        let size = if stencil == 0 {
+            0
+        } else {
+            self.layout.plane(1)
+        };
+        [(self.address, self.layout.plane(4)), (stencil, size)]
+    }
+
+    /// Whether a display buffer of this size shows the target: blue, green, red, alpha bytes
+    /// in colour blocks, as the only display buffers that can be registered are.
+    pub fn shows(&self, width: u32, height: u32) -> bool {
+        let blue_first = matches!(self.layout.format, Format::Color { order: 1, .. });
+        let size = (self.layout.width, self.layout.height);
+        blue_first && self.layout.swizzle == COLOR_BLOCKS && size == (width, height)
+    }
+
+    fn overlaps(&self, (address, bytes): (u64, u64)) -> bool {
+        let meets = |(start, size): (u64, u64)| {
+            let (end, other) = (start.saturating_add(size), address.saturating_add(bytes));
+            size != 0 && bytes != 0 && start < other && address < end
+        };
+        self.ranges().into_iter().any(meets)
+    }
+}
+
+/// The targets drawn into so far, in the order of their first draws.
+#[derive(Debug, Default)]
+pub struct Rendered(Vec<Target>);
+
+impl Rendered {
+    /// The target drawn into at exactly this address.
+    pub fn at(&self, address: u64) -> Option<&Target> {
+        self.0.iter().find(|target| target.address == address)
+    }
+
+    /// Why the memory must not be used: it is in a target that has been drawn into.
+    pub fn check_memory(&self, address: u64, bytes: u64) -> Result<(), String> {
+        let overlaps = |target: &&Target| target.overlaps((address, bytes));
+        match self.0.iter().find(overlaps) {
+            None => Ok(()),
+            Some(target) => Err(format!(
+                "{bytes:#x} bytes at {address:#x} are in the render target at {:#x}, whose \
+                 memory does not hold what was drawn",
+                target.address
+            )),
+        }
+    }
+
+    /// As `check_memory`, for a display buffer of this size: colour blocks, four-byte texels.
+    pub fn check_display(&self, address: u64, width: u32, height: u32) -> Result<(), String> {
+        let layout = Layout {
+            width,
+            height,
+            swizzle: COLOR_BLOCKS,
+            format: Format::Color {
+                data: 0,
+                number: 0,
+                order: 0,
+            },
+            htile: 0,
+            stencil: 0,
+        };
+        self.check_memory(address, layout.plane(4))
+    }
+
+    /// Whether the target may be drawn into: it is new, or just as it was. Answers whether it
+    /// is new.
+    pub fn check(&self, target: &Target) -> Result<bool, String> {
+        for known in &self.0 {
+            if known == target {
+                return Ok(false);
+            }
+            if known.address == target.address {
+                return Err(format!(
+                    "the render target at {:#x} as {:?}; it was drawn into as {:?}",
+                    target.address, target.layout, known.layout
+                ));
+            }
+            if target.ranges().into_iter().any(|part| known.overlaps(part)) {
+                return Err(format!(
+                    "the render target at {:#x} overlaps the one at {:#x}",
+                    target.address, known.address
+                ));
+            }
+        }
+        Ok(true)
+    }
+
+    /// Records a draw into the target, which `check` has accepted.
+    pub fn add(&mut self, target: Target) {
+        if !self.0.contains(&target) {
+            self.0.push(target);
+        }
+    }
+}

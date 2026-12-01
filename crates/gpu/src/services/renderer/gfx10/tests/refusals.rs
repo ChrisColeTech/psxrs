@@ -1,0 +1,49 @@
+//! What a draw is refused for, and that the reason names the register and its value.
+
+use super::scene::words::*;
+use super::scene::{SOLID_AT, and, build, colored, refused};
+
+#[test]
+fn what_is_not_built_is_refused_with_its_register_and_value() {
+    for (more, parts) in [
+        (context(0x1b7, &[5]), ["0x1b7", "0x5"]),
+        (config(0x24b, 1), ["user-config register 0x24b", "0x1"]),
+        (shader(0x48, &[7]), ["shader register 0x48", "0x7"]),
+        (config(0x242, 6), ["primitive type 6", "0x242"]),
+        (context(0x29b, &[2]), ["0x29b", "0x2, not 0x3"]),
+        (context(0x205, &[2]), ["that culls", "0x205 is 0x2"]),
+        (context(0x31c, &[0x1000_8028]), ["0x31c", "0x10008028"]),
+        (context(0x31c, &[0x8628]), ["number type 6", "0x8628"]),
+        (context(0x3b8, &[0x4dc4_0000]), ["0x3b8", "0x4dc40000"]),
+        (context(0x31b, &[1 << 13]), ["0x31b", "0x2000"]),
+        (context(0x8e, &[7, 0xf]), ["0x7", "0x8e"]),
+        (context(0x206, &[0x3f]), ["0x206", "0x3f"]),
+        (context(0x83, &[0xfffe]), ["clip rectangles", "0xfffe"]),
+        (context(0x203, &[0x50]), ["0x203", "0x50"]),
+        (context(0x2d5, &[0x0240_2000]), ["wave", ""]),
+        (context(0x80, &[4]), ["window offset", "0x4"]),
+        (shader(0x80, &[9]), ["no footer", "00000009"]),
+    ] {
+        refused(&and(colored(), more), &parts);
+    }
+}
+
+/// The pixel program's wave size is in a register whose value after a clear isn't settled. A
+/// draw that runs the program needs it. Nothing here reads the other unsettled registers.
+#[test]
+fn only_a_draw_that_reads_an_unsettled_register_is_refused() {
+    let mut bound = colored();
+    bound[2] = shader(8, &[(SOLID_AT >> 8) as u32, 0]);
+    let rest = [
+        shader(6, &[2]),
+        shader(0xa, &[0x022c_0000, 8]),
+        context(0x1b3, &[2, 2]),
+        context(0x1b8, &[0x0100_0000]),
+        context(0x1c4, &[0, 4]),
+        context(0x203, &[0x10]),
+    ];
+    let packets = and(bound, rest.concat());
+    refused(&packets, &["context register 0x1b6", "not settled"]);
+    let settled = and(packets, context(0x1b6, &[0]));
+    assert!(build(&settled).is_ok());
+}

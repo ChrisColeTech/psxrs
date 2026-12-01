@@ -92,6 +92,14 @@ impl State {
         self.context.get(register).copied().flatten()
     }
 
+    /// The context registers that are not as a clear leaves them.
+    pub fn changed(&self) -> impl Iterator<Item = usize> {
+        let pairs = self.context.iter().zip(&self.cleared).enumerate();
+        pairs
+            .filter(|(_, (now, cleared))| now != cleared)
+            .map(|(register, _)| register)
+    }
+
     pub fn shader(&self, register: usize) -> u32 {
         self.shader.get(register).copied().unwrap_or(0)
     }

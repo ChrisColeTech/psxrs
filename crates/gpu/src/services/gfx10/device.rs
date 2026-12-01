@@ -1,0 +1,89 @@
+//! The queue's way to the device, and the host's side of a flip of a rendered PS5 buffer.
+
+use std::sync::atomic::Ordering;
+
+use os::{RegistryError, Surface};
+
+use super::{Outside, State};
+use crate::model::gfx10::DrawSource;
+use crate::model::{Error, SurfaceShape};
+use crate::services::frame_dump;
+use crate::services::host::Host;
+use crate::services::phases::{Phase, timed};
+use crate::services::renderer::gfx10::Draw;
+
+/// Who has the host. It may be made when it is first asked for.
+pub trait HostSource: Send + Sync {
+    fn host(&self) -> Result<&Host, RegistryError>;
+}
+
+impl HostSource for Host {
+    fn host(&self) -> Result<&Host, RegistryError> {
+        Ok(self)
+    }
+}
+
+/// Runs a draw to its end. Every lock it takes is free again when it returns.
+pub(super) fn draw(
+    outside: Outside<'_>,
+    state: &State,
+    source: DrawSource,
+    count: u32,
+) -> Result<(), String> {
+    let Some(host) = outside.source else {
+        return Err("a gfx10 draw with no device to draw on".to_owned());
+    };
+    let host = host.host().map_err(|error| error.to_string())?;
+    let draw = Draw {
+        state,
+        source,
+        count,
+    };
+    let run = || -> Result<(), Error> {
+        let mut renderer = timed(Phase::Waits, || host.renderer())?;
+        let _queue = host.lock()?;
+        renderer.draw_gfx10(draw, outside.guest)
+    };
+    run().map_err(|error| error.to_string())
+}
+
+/// Why the queue must not use this memory. Nothing is drawn without a device.
+pub(super) fn check_memory(
+    source: Option<&dyn HostSource>,
+    address: u64,
+    bytes: u64,
+) -> Result<(), String> {
+    let Some(source) = source else {
+        return Ok(());
+    };
+    let host = source.host().map_err(|error| error.to_string())?;
+    let renderer = host.renderer().map_err(|error| error.to_string())?;
+    renderer.check_memory(address, bytes)
+}
+
+impl Host {
+    /// Shows what PS5 draws rendered at the surface; false when they rendered nothing there.
+    ///
+    /// **The target's stored values are shown as they are.** The title's display buffer is
+    /// registered as sRGB and drawn into as unorm, and neither reference converts between
+    /// them: rps5e copies the image to a `B8G8R8A8_UNORM` one (`ps5gpu/src/backend.rs:3156-3206`)
+    /// and AnyPS5 blits its `B8G8R8A8_UNORM` image (`DisplayFormat.cpp:38-48`). When AnyPS5
+    /// can't blit, its draw reads the bits as `R32_UINT` (`PresentationPass.cpp:275`). So the
+    /// rule is reference-matched. No console was measured, and it stays open.
+    pub(in crate::services) fn show_rendered(
+        &self,
+        surface: &Surface,
+        shape: SurfaceShape,
+    ) -> Result<bool, Error> {
+        let mut renderer = timed(Phase::Waits, || self.renderer())?;
+        let mut presenter = self.lock()?;
+        let shown = timed(Phase::Present, || {
+            renderer.present_gfx10(&mut presenter, surface.address, shape)
+        })?;
+        if shown {
+            let flip = self.flips.fetch_add(1, Ordering::Relaxed);
+            frame_dump::write_flip(self.frame_dump.as_deref(), flip, &mut presenter)?;
+        }
+        Ok(shown)
+    }
+}

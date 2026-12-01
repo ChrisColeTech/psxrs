@@ -103,6 +103,8 @@ pub(super) fn line(request: &DrawRequest) -> String {
             depth.target.address, depth.clear, depth.stencil_clear
         )
     });
+    let pixel = request.pixel.as_ref();
+    let pixel = pixel.map_or("no pixel program".to_owned(), |it| stage("pixel", it));
     let streams: Vec<String> = request.streams.iter().map(vertices).collect();
     format!(
         "{color}{depth}; {:?} x{} ({} instances); scissor {:?}; viewport {:?}; blend {:?}; {}; {}; \
@@ -114,7 +116,7 @@ pub(super) fn line(request: &DrawRequest) -> String {
         request.viewport,
         request.blend,
         stage("vertex", &request.vertex),
-        stage("pixel", &request.pixel),
+        pixel,
         streams.join("; "),
         indices(request)
     )

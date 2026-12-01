@@ -106,6 +106,209 @@ service). The host's check is unchanged.
 The native guest fault was not run: the native tests check the pages and the host's access,
 not a guest write that stops a run.
 
+## W-AGC: A5, the first frame's draws (started 2026-12-01, 12:01)
+
+### Plan
+
+Base `6adfded`, branch `wave-a5`. The package is `target\tetris-lift-2`, unchanged.
+
+1. **State to draw request** (`gpu/src/services/renderer/gfx10/`): targets, depth, fixed state,
+   programs and user data. A context register that differs from its cleared value and is not in
+   the list of known ones (`constants/gfx10_draw.rs`) stops the draw by name, with its value.
+   A register without a settled value stops the draw only where the draw's own state reads it.
+2. **Rectangle lists** (primitive type 7): a geometry stage makes the fourth corner from the
+   program's own three, not a fourth run of the program.
+3. **Draws with no colour output:** the pixel program is left out only if its decoded
+   instructions could change nothing here. Anything else stops by name.
+4. **Targets** (`gpu/src/services/gfx10/`): each has a memory range and a layout. The same
+   address with another layout, ranges that partly overlap, and any read or write of that
+   memory by the queue stop by name.
+5. **Flips:** a new `GraphicsHost` call shows what was rendered, before any memory is looked
+   at. Its default is an error, so a host that doesn't have it can't show old memory.
+6. **Draws 1 to 14 need R3** (their vertex program exports a layer). Draw 15 needs it too.
+
+Expected files: those above; `gpu/src/services/{gfx10,host}.rs`, `renderer/request.rs`,
+`platform/context.rs` and `platform/render/`, where the pixel program becomes optional and a
+geometry program can be added (the PS4's draws always have the first and never the second);
+`os/src/graphics_host.rs`, `video_out_flip.rs` and `ps5_hle/shown_buffers.rs`; two lines of
+wiring in `build/src/cli/lift_run`; tests.
+
+Disproved if a draw needs a value the references disagree on, or a target's bytes.
+
+### Runs
+
+The package is `target\tetris-lift-2` in all three. The host tool is the only change. GPU 1.
+
+| Run | Tool | Result |
+|---|---|---|
+| 21 (42 s) | `0B9F3546` (the source of `e66fac5`) | draws 1 to 14 ran. Stopped at draw 15 (word 1389): its vertex loads had no shapes. No flip |
+| 22 (38 s) | `0D40DD7A` (`00382d3`) | draw 15 ran and frames were flipped. 659 draw-log lines = 43 x 15 + 14: the 43 whole frames are **worked out from the draws**. The draws into the display buffers, 30, 29 and 28, were counted. The window is **plain black**: 5 captures with one hash, and 8 saved flips with one hash. Stopped at word 1395, below |
+| **23** (38 s) | `95E406ED` (`4e6890f`, main merged) | **from the queue's own counters: 41 submits, 40 finished, 614 draws, 40 flips and 40 labels** (40 x 15 + 14 draws; the draw log also has 614: 327 with a colour target and 287 without). The same stop, in the 41st submit. In run 22 it was the 44th, worked out from the draws, so it isn't at a fixed submit. The window is **plain black** (4 captures, 2 of them looked at, and 8 saved flips with one hash). The two looked at differ only in the title |
+
+**The frame loop goes on until the stop:** 40 flips and 40 labels. **Rendered flips count as
+shown:** run 23's title read 3.0, then 15.6, 11.9 and 5.8 FPS. They pass through `show()`,
+which counts them. Those numbers aren't a speed measurement: the run was also writing its draw
+log, its flips and a dump. The last capture, after the stop, shows black and no panel.
+
+### Tests on the final code (`4e6890f`)
+
+- The gate passed with 1,066 tests. The merge commit's exact tree passed on its own with 1,064.
+- `PSXRS_VULKAN=1 cargo test -p gpu -j 4 -- --test-threads=1`, on GPU 1 with the validation layer
+  on (also `--no-fail-fast`, the title folder and the saved submit): **145 passed, 0 failed.** The
+  only message ID was `04441` (18 lines).
+- R3's `gfx10_first_frame`, `gfx10_formats`, `gfx10_quad` and `gfx7_arithmetic`, and A5's
+  `gfx10_frame` and `gfx10_textured`, again with their output shown: 35 passed, none skipped.
+  The only message ID was `04441` (7 lines).
+- Special floats: without the two assignments, on a scratch copy of the merge tree, both tests
+  fail (PS4: `false`, wanted `true`. PS5: `true`, wanted `false`). In a scratch clone, `9eb24af`
+  reverts by itself without a conflict. That tree builds, and its 15 `gpu` unit tests pass. The
+  rest of its tests weren't run.
+
+### What A5 built
+
+- **State to draw request:** `gpu/src/services/renderer/gfx10/`. A context, shader or
+  user-config register that differs from its cleared value and is not known stops the draw by
+  name, with its value (`constants/gfx10_draw.rs` for the context).
+- **Rectangle lists:** a geometry stage finds the corner (one vertex shares its x with one
+  neighbour and its y with the other) and makes the fourth from all three, for the position and
+  every attribute. It emits nothing if there isn't exactly one corner, or if the w values
+  aren't equal and above 0. A pipeline-statistics query must then count two triangles for each
+  rectangle, or the draw stops by name. The references agree on the fourth corner. They differ
+  on what we refuse: AnyPS5 drops it, rps5e draws it. Infinite coordinates are not checked
+  (AnyPS5 checks them).
+- **Depth control `0x7007b0`:** the stencil test, depth test, depth write, bounds test and
+  conditional colour are all off. Its other fields belong to tests that are off.
+- **Depth clears** (render control 3): ALWAYS with a write, the viewport's depth range set to the
+  clear value, and stencil REPLACE, as AnyPS5 does. rps5e clears the scissor rectangle instead.
+- **Targets** are device images, found by address and layout. Any other layout, partial overlap,
+  or queue access to their memory stops by name. A new target starts as zeros (the PS4 rule). A
+  draw that needs its old contents, through blending or a depth test, is refused. **Not checked:
+  whether a target's first draw covers all of it.** HTILE ranges aren't among the checked
+  ranges.
+- **Draw 15:** `shader::fetch_plan`, over the state's own tables. All three loads have stride 24,
+  262,144 records, range check 0 and base 0: the position (`0x884d701e0`, format 74), the colour
+  (`0x884d701f4`, 56) and the texture coordinate (`0x884d701ec`, 64). The reach comes from the
+  draw's real smallest and largest index. A texture must be exactly a rendered target.
+- **Flips:** `GraphicsHost::present_rendered` runs before any memory is looked at, and its
+  default is an error. A rendered target always wins, also after a CPU overwrite, as on the PS4.
+- **Order:** each draw waits for the device, so what the CPU can see comes after it. The lock
+  order is executor, renderer, presenter. No draw holds one at a flip.
+- **sRGB or unorm: reference-matched and open.** The stored values are shown as they are. rps5e
+  copies them to a `B8G8R8A8_UNORM` image (`backend.rs:3156-3206`), and AnyPS5 blits unorm to
+  unorm (`DisplayFormat.cpp:38-48`). Its convert path reads `R32_UINT`
+  (`PresentationPass.cpp:275`), but its shader wasn't read in full. No console was measured.
+- **Special floats (its own commit, `9eb24af`):** every module, PS4 and PS5, says whether the
+  device keeps 32-bit NaN, infinity and -0.0. It is the only change to PS4 draws.
+- **Layers:** a view of more than one layer stops by name, so `shaderOutputLayer` isn't queried.
+  `gpu` has no module cache, so there is no key to extend.
+- **Switches, off by default:** `PSXRS_GFX10_COUNTS` (submits, finished buffers, draws, flips and
+  labels, each counted after it happened), `PSXRS_AGC_DUMP_FROM` and `PSXRS_AGC_DUMP_MEMORY`.
+
+### What A6 needs (read, not built)
+
+**The stop:** word 1395 of the buffer at `0x880800560`, "a depth test on a surface with HTILE at
+`0x888938000`". In the report, the draw uses 6 indices of 16 bits from `0x8867902e0`, primitive
+type 4. It draws to `0x886990400` (3840 x 2160, format 10, linear). Depth control is
+`0x7007b2` (test on, less or equal, no write) and blend is `0x65040504` (on: source alpha, add,
+one minus source alpha).
+
+**1. HTILE.** `0x888938000` is the HTILE of the 4K depth surface `0x889260000` (stencil
+`0x8889e0000`), which is draw 2's. Z info is `0xa0000183` (HTILE on), stencil info is
+`0x20000181` (bit 29 keeps stencil out of it), and `DB_HTILE_SURFACE` is `0x40000`. By rps5e's
+size rule it is `0xa0000` bytes. On the hardware, draw 2 would update it. Our device never
+writes it. Submits 0 to 7, the ones saved in run 22, have no `WRITE_DATA`, dispatch, DMA, copy
+or jump. Each has one `RELEASE_MEM`. Run 23 saved only the submit that stops (40). **Not
+checked: CPU writes to it, and the submits between.**
+
+- **rps5e** (`backend.rs:596-680, 1455-1625, 2262-2300, 2478-2500`) tests against the host image.
+  Only a recorded fill or compute store over the metadata changes that. If it covers all of it and
+  ZMask (bits 0-3) is 0, depth becomes `DB_DEPTH_CLEAR` at the next bind. SMem (bits 8-9) = 0
+  does the same for stencil, when HTILE holds it.
+- **AnyPS5** also tests against the host image, but **it looks at the HTILE in guest memory when
+  a surface is bound** (`DepthSurface.cpp:3591-3648`, `storeBackClearedHtile`). It skips that
+  when the memory can't be used, is known not to have changed, or was written by a copy. If
+  every word says cleared, it clears the plane and stores the expanded word (`0xfffc000f` for
+  depth only). It also takes fills that compute programs make (`NoteHtileDepthClear`,
+  `:4732-4765`). It refuses depth copy, resummarise and decompress draws (`State.cpp:587`).
+  `DecodeDepthExpandPass` (`State.cpp:2924`) was only seen in a search. The skip rules'
+  helper functions and `HtileFillClears` weren't read either.
+- **When a host depth image can stand in (inferred from the two, not tested):** when our own
+  draws made all the depth that is tested, since the last full clear, and nothing else has
+  written to the HTILE, depth or stencil memory since. HTILE then only says what the image
+  already holds.
+- **When it can't, so stop by name:** a CPU write, DMA, `WRITE_DATA`, fill or compute store to any
+  of the three ranges; a clear that is only in HTILE; a copy, resummarise, decompress or expand
+  pass; the same memory under another layout; or a first use without a full clear.
+- **Two traps.** HTILE memory must be in the checked ranges. And a rule like AnyPS5's must not
+  take **our never-written HTILE** for a clear. If it holds zeros (not checked), ZMask is 0, which
+  reads as "cleared", after our own draws. AnyPS5 avoids that by storing the expanded word. The
+  queue can see its own writes. A CPU write needs a compare of the bytes, or page tracking.
+
+**2. The draw at that stop.** Its vertex program is `0x881001e00` (hash `3e825686`, as in draw
+15). The pixel program is `0x881002400`, hash `b34eec4f`, **which is only in `video.shader`**. Its
+GL source samples three textures.
+
+- **User data:** vertex: the constants' V# (`0x885b70760`, stride 16, 4,096 records, format 77),
+  the V# table `0x880bfb360`, the attribute words `0x881001de0`, then 0 and 0. Pixel: three T#s
+  and one S#, 28 words. The constants' contents weren't saved in run 22.
+- **T#s:** all are 2D and linear (swizzle mode 0), format 1 (rps5e: `R8_UNORM`), one level,
+  selects R, 0, 0, 1, words 4, 6 and 7 = 0, word 5 = `0x00700000`. They are `0x8be7f9d00`
+  (**1344 x 720**), `0x8be94b700` (**672 x 360**) and `0x8be9d2900` (**672 x 360**). The S# is
+  draw 15's: clamp, bilinear.
+- **Row pitch:** word 4 gives none. Both references then pad each linear row to 256 bytes (rps5e
+  `tiling_layout.rs:144-168`, AnyPS5 `TextureTiling.cpp:26-28, 170-203`): **1,536 and 768
+  bytes**. AnyPS5 also has a pitch from word 4 (`GuestTextureResource.cpp:303-313`). The
+  addresses are `0x151a00` and `0x87200` apart. Both gaps have room for those rows, but don't
+  prove them.
+- **Is it a movie?** The evidence points that way, but doesn't prove it. The program, the three
+  one-channel planes (one full size and two half size) and 720 rows all fit 4:2:0 video.
+  `digital_eclipse.webm` is VP9, **1280 x 720**, yuv420p, about 30 frames a second, so 1,344 is
+  not its picture width. Whether that is a decoder's padded row isn't known. No run has shown
+  any movie file being opened. Don't call it a movie until one does.
+- **Who supplies the planes:** no import does, as far as the names show. A search of the 1,578
+  imports' libraries for video, audio and player names finds only `libSceVideoOut` and the two
+  save-data libraries, **not AvPlayer or a video decoder**. The eboot has text matches for VP8,
+  VP9, Vorbis and WebM. So a decoder in the title's own code, writing with the CPU, is likely.
+  **That is inferred.**
+- **Are the planes already written at the stop? Not known.** No run saved them. The T#s were
+  the same in runs 22 and 23, but the constants' address wasn't (`0x885b70760`, then
+  `0x884d506a0`), so read it again. To find out, A6 can run with `PSXRS_AGC_DUMP`,
+  `PSXRS_AGC_DUMP_FROM=37` (it saves submits 37 to 44, counted from 0; the stop was submit 40 in
+  run 23, and 43 in run 22 by the draws) and
+  `PSXRS_AGC_DUMP_MEMORY=8be7f9d00:10000,8be94b700:10000,8be9d2900:10000,888938000:a0000`.
+  The last range is the HTILE. The dump is taken before the buffer runs. **Memory that can't be
+  read ends the run at the first saved submit.** Those bytes are the title's: never commit them.
+- **The draw after it** (word `0x5ab`) samples the 4K target into display buffer 1, then come
+  its flip and release.
+
+**3. Sampling guest memory beside targets.** Today a texture must be all of a rendered target
+(`gfx10/resources.rs`). To add memory:
+
+- **Which one it is:** by range, not by address alone. An exact match with a target uses its
+  image. Any other overlap with a target's range is refused, and so is one with HTILE. Anything
+  else is memory, read through the check that refuses targets (`Rendered::check_memory`). The PS4
+  rule looks at the address only (`renderer/bindings.rs`, `texture`), so it must not be copied.
+- **Changes:** reuse `platform/render/textures.rs`. It keeps each image with the bytes it was
+  made from, compares them exactly with memory on every use, and uploads again when they differ.
+  That sees CPU writes without page tracking, at the cost of reading all three planes for each
+  draw. It also checks the device's limits. A write **during** the read isn't detected.
+- **What is new:** a linear gfx10 layout with the pitch above (the PS4 key and
+  `surface.read_level` are for the PS4's layouts), format 1, the channel selects, and the read
+  size of a linear plane.
+- **Not seen by this:** CPU writes to a **target's** memory. The target always wins, as on the
+  PS4.
+
+A6 also needs blending on a target with known contents. It should compare what it draws with the
+effect's GL source.
+
+### Open, and not checked
+
+- The pictures so far are plain black. The exact-pixel tests prove the draws, but no console has
+  been compared.
+- `VUID-VkImageViewCreateInfo-image-04441` is reported in device tests. Its wording fits the
+  presenter's upload image (`present/mod.rs`, `hold`): transfer usage, but a view is made. A5
+  didn't change that code or fix it.
+
 ## W-AGC: A4, the first submitted buffer (2026-12-01, 11:27 to 12:00)
 
 **The title stops at its first draw, by name, about 24 s in: word `0x4c` of its first submit.
@@ -177,8 +380,9 @@ state and changes nothing. A base includes its `BASE_EXT` or `HI` register. **Di
 
 Draws 1 to 14: 3 generated vertices, primitive type 7, vertex program `0x1413f9900` (hash
 `bfa1dd51`, no user data), pixel program `0x1413fa500` (`d766bdf4`, 4 user words, all 0). Both
-hashes are in the eboot and in no `.ags` file. `vex_clear_vv` and `pix_clear_p` are the likely
-names, but nothing here proves them.
+hashes are in the eboot and in no `.ags` file. **Corrected (R3):** they are
+`eboot.bin@13f1f88` (vertex) and `eboot.bin@13f2e58` (pixel), **not** the toolkit's
+`vex_clear_vv` and `pix_clear_p`, as A4 guessed.
 
 | Draw | Target | Size | Details |
 |---|---|---|---|
@@ -229,7 +433,9 @@ Context operations clear, save and restore **the context bank only** (rps5e
 in `Pm4.cpp`). Program addresses are in the shader bank, so **an even draw inherits the
 pixel program bound before it**. Its export formats, input enable and shader mask are 0, and
 its target mask is 0, so it writes no colour. It is a depth and stencil clear. **Not settled: whether the
-hardware runs the inherited program.** No source for that was found.
+hardware runs the inherited program.** No source for that was found. **A5:** it makes no
+difference here. Both references leave the program out, and its decoded code has no effect
+without a colour write, as wave32 or wave64. A program that could have one stops by name.
 
 ### What A5 must handle, for this frame only
 
@@ -237,8 +443,8 @@ hardware runs the inherited program.** No source for that was found.
 |---|---|
 | Colour targets | format 10 (8:8:8:8), number type 0, uncompressed, no mips or samples: 6 linear (swizzle mode 0, order 0) and display buffer 0 (swizzle mode 27, order 1) |
 | Depth | 32-bit float with stencil, swizzle mode 24, cleared through render-control bits; HTILE on all but draws 14 and 15 |
-| Programs | the toolkit's pair, then the pair in draw 15 (R2 and R3) |
-| Draw 15 | T#, S#, its vertex inputs, 16-bit indices, and blend `0x25040504`. Depth control `0x7007b0` is not decoded |
+| Programs | the eboot's clear pair (above), then the pair in draw 15 (R2 and R3) |
+| Draw 15 | T#, S#, its vertex inputs, 16-bit indices, and blend `0x25040504` (off: bit 30 is clear). Depth control `0x7007b0` (A5): every test and write is off |
 | Flip | a PS5 buffer that has been drawn into. Today only one that holds one value in memory is shown. **Once draws run, that check must not show old memory instead of the rendered target** |
 | Locks | a flip takes the renderer's and presenter's locks, so a draw must not still be holding them |
 
@@ -250,7 +456,7 @@ written. Does a draw in this frame depend on one?
 | `0x001` (`DB_COUNT_CONTROL`) | no use seen: it controls occlusion counts, and the buffer has no query events. No table writes it |
 | `0x085` to `0x08b`, odd (clip rectangle corners) | no, by rps5e's rule (`render/mod.rs:1495-1520`): the rule register `0x083` stays at its cleared `0xffff`, which is the same in both references, so every combination is drawn. No table writes it or the corners |
 | `0x282` (`PA_SU_LINE_CNTL`, line width) | no: the draws are triangles or type 7, not lines. No table writes it |
-| `0x1b6` (`SPI_PS_IN_CONTROL`) | the odd draws and draw 15 write it. The even ones do not. They depend on it only if the hardware runs their inherited pixel program, **which is not settled** |
+| `0x1b6` (`SPI_PS_IN_CONTROL`) | the odd draws and draw 15 write it. The even ones do not. They would depend on it only if their inherited pixel program ran. **A5:** that program has no effect either way, so the value isn't needed |
 
 **sRGB or unorm: open, and not decided here.** Draws 13 and 15 write display buffer 0 as number
 type 0 (unorm), but it is registered as `0x8000000000000000`, which rps5e names sRGB. What each
@@ -777,7 +983,8 @@ Three things about these programs shape W-RDNA:
 **Milestone: psxrs's window shows a frame the title submitted and flipped itself.** A clear
 would do; it needs no texture or detiler. Whether the title's first frame is a clear, and which
 programs it uses, is not known until it runs. The smallest candidates are the toolkit's
-`vex_clear_vv` (24 instructions, no vertex fetch) and `pix_clear_p` (8). In order:
+`vex_clear_vv` (24 instructions, no vertex fetch) and `pix_clear_p` (8). **Corrected (A5):** the
+first frame clears with two other programs, from the eboot (see A4's 15 draws). In order:
 
 | Slice | Scope | Done when |
 |---|---|---|

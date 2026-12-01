@@ -112,7 +112,11 @@ pub(crate) struct DrawRequest {
     /// The front and back stencil state, when the stencil test is on.
     pub stencil: Option<(vk::StencilOpState, vk::StencilOpState)>,
     pub vertex: StageRequest,
-    pub pixel: StageRequest,
+    /// The module that makes each triangle a rectangle (`formats::rectangles`), in a
+    /// rectangle list. Every rectangle must have been made when the draw is done.
+    pub geometry: Option<Vec<u32>>,
+    /// `None` runs no pixel program, in a draw that writes no colour.
+    pub pixel: Option<StageRequest>,
     pub streams: Vec<VertexStream>,
     /// The index buffer's bytes; `None` draws vertices 0, 1, 2, ...
     pub indices: Option<(Vec<u8>, vk::IndexType)>,

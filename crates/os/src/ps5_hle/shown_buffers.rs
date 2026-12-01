@@ -1,10 +1,14 @@
-//! What a flip of a PS5 display buffer may show. Its tiling is not the PS4's, and the graphics
+//! What a flip of a PS5 display buffer shows. Its tiling is not the PS4's, and the graphics
 //! host reads a tiled buffer with the PS4's, so it is never given a PS5 buffer as tiled.
 //!
-//! Until PS5 render targets are drawn (slice A5), only memory can be shown, and there is no
-//! gfx10 detiler. One case needs none: every texel of the buffer's whole extent is the same.
-//! Tiling moves texels and changes none, so the buffer is then also right as linear rows, and
-//! is shown as those. Any other buffer is refused by name, with the first texel that differs.
+//! **What was rendered into the buffer comes first,** whatever its memory holds, as on the PS4
+//! (`gpu`'s `Host::present`). Memory is looked at only when the host says nothing was rendered
+//! there. The memory of a rendered buffer is old, and may hold one value.
+//!
+//! There is no gfx10 detiler, so memory can be shown in one case: every texel of the buffer's
+//! whole extent is the same. Tiling moves texels and changes none, so the buffer is then also
+//! right as linear rows, and is shown as those. Any other buffer is refused by name, with the
+//! first texel that differs.
 //!
 //! The extent is whole 64 KiB blocks of 128 x 128 texels (reference-matched: AnyPS5
 //! `Execution/src/DisplayBuffer.cpp:147-148`; the buffers registered here have 4-byte texels).
@@ -17,17 +21,20 @@ const BLOCK_BYTES: usize = 0x1_0000;
 const BLOCK_SIDE: u32 = 128;
 const TEXEL_BYTES: usize = 4;
 
-/// The surface a flip of slot `index` shows. A PS4 buffer is unchanged.
-pub(super) fn shown(
+/// Shows slot `index` if it is a PS5 buffer. Answers false, with nothing done, if it is not.
+pub(super) fn present(
     service: &Service,
     index: i32,
     surface: Option<Surface>,
-) -> Result<Option<Surface>, RegistryError> {
+) -> Result<bool, RegistryError> {
     let Some(surface) = surface else {
-        return Ok(None);
+        return Ok(false);
     };
     if group(service, index)?.is_none_or(|group| group.ps5.is_none()) {
-        return Ok(Some(surface));
+        return Ok(false);
+    }
+    if service.host.present_rendered(&surface)? {
+        return Ok(true);
     }
     if let Some((offset, value, first)) = other_texel(service, &surface)? {
         let detail = format!(
@@ -38,10 +45,12 @@ pub(super) fn shown(
         );
         return Err(RegistryError::new("Unimplemented", NAME, detail));
     }
-    Ok(Some(Surface {
+    let rows = Surface {
         tiled: false,
         ..surface
-    }))
+    };
+    service.host.present(Some(&rows), &*service.memory)?;
+    Ok(true)
 }
 
 fn group(service: &Service, index: i32) -> Result<Option<Attribute>, RegistryError> {

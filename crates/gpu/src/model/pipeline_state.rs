@@ -149,7 +149,13 @@ pub fn raster(registers: &Registers) -> Raster {
 
 /// Target `index`'s blend equation and write mask.
 pub fn blend(registers: &Registers, index: u32) -> Blend {
-    let control = registers.get(BLEND_CONTROL_0 + index);
+    let mask = registers.get(COLOR_TARGET_MASK) >> (index * 4) & 0xf;
+    blend_equation(registers.get(BLEND_CONTROL_0 + index), mask)
+}
+
+/// A blend control word's equation, which has the same fields on both consoles (gfx10: rps5e
+/// `ps5gpu/src/render/mod.rs:551-563`).
+pub fn blend_equation(control: u32, write_mask: u32) -> Blend {
     let color = (control & 0x1f, control >> 5 & 7, control >> 8 & 0x1f);
     let separate = (
         control >> 16 & 0x1f,
@@ -164,7 +170,7 @@ pub fn blend(registers: &Registers, index: u32) -> Blend {
         } else {
             color
         },
-        write_mask: registers.get(COLOR_TARGET_MASK) >> (index * 4) & 0xf,
+        write_mask,
     }
 }
 
