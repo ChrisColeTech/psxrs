@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 
 #[path = "runner_self.rs"]
 mod self_calls;
+#[path = "runner_start.rs"]
+mod start;
 
 const THREADS: usize = 32;
 const ALIGNMENT: u64 = 32;
