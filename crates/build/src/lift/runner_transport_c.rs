@@ -21,8 +21,11 @@ static void run_key_destructors(Cpu*c,uint64_t out){char command[256],response[8
   if(transact(current_thread_id(),command,response)||sscanf(response,"RETURN %c %llx",&kind,&more)!=2){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
   if(!more)return;uint64_t destructor=lx_load(c,out,8);c->gpr[7]=lx_load(c,out+8,8);run_at(c,destructor);}}
 /* Every guest thread's `Cpu` starts here, main's too: x87 as after `fninit` (control 0x37f, no
-   register in use), whatever the thread that made it has set. Reference-matched: REBUILD.md. */
-static void cpu_start(Cpu*c){memset(c,0,sizeof(Cpu));c->mxcsr=0x1f80;c->x87.control=0x37f;c->x87.tag=0xffff;}
+   register in use), whatever the thread that made it has set. Reference-matched: REBUILD.md.
+   This is the thread that runs the guest, and its own x87 works at the guest's 64-bit precision
+   (Windows starts all but main at 53 bits): `lx_x87_enter` changes only the rounding. */
+static void cpu_start(Cpu*c){uint16_t host=0x37f;__asm__ volatile("fldcw %0"::"m"(host));
+ memset(c,0,sizeof(Cpu));c->mxcsr=0x1f80;c->x87.control=0x37f;c->x87.tag=0xffff;}
 /* The compiler uses aligned 32-byte moves on `Cpu.ymm`, and calloc promises only 16 bytes. A block
    that is not aligned ends the run here, by name, not at some later move. */
 static Cpu*cpu_create(uint64_t thread){Cpu*c=_aligned_malloc(sizeof(Cpu),_Alignof(Cpu));

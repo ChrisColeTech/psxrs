@@ -53,16 +53,43 @@ out the tags of registers in use again, so the old tag word of 0 reads as `0x555
 nothing new of the runner, and `psxrs_cpu.h` and the dispatch table are the same, so kept objects
 work with either runner (`CODE` 2). A relink links the new runner, as `image_key` covers it.
 
-**Two findings, not fixed here:**
+This commit (`fb50fae`) is what both full builds were made with. Two findings from it became
+items 1b and 1c, added by the lead during the wave. Both are in the runner only, for a relink.
 
-- **The host's x87 precision is wrong on every guest thread but main.** A small program built with
-  the lift compiler printed the host's control word: `0x37f` in `main`, and `0x27f` (53-bit
-  precision) on a `_beginthreadex` thread, where `1 + 2^-59` gave 1. The runner makes its guest
-  threads that way, and `lx_x87_enter` changes only the rounding bits, so from reading the code
-  their `long double` arithmetic is rounded to 53 bits. rps5e sets `0x37f` on each thread for this
-  reason. That this does not change results, as the brief had it, holds for the fix above but not
-  for this. It was not shown in the real runner or in a title. Setting the host's word in
-  `guest_start` would change only the runner, so a relink would be enough.
-- **MXCSR starts at `0x1f80`, and the references use `0x9fc0`** (flush to zero, denormals are zero):
-  shadPS4Plus `ORBIS_MXCSR`, and rps5e `GUEST_INITIAL_MXCSR`. FreeBSD 9.0 has `0x1f80`. It was so
-  before this wave. It changes results, so it needs its own decision. This too is in the runner only.
+### 1b. The host's x87 precision on guest threads
+
+**Cause.** Windows starts main with the host control word `0x37f`, and a `_beginthreadex` thread
+with `0x27f` (53-bit precision). A small program built with the lift compiler showed both. Every
+guest thread but main is made that way, and `lx_x87_enter` changes only the rounding bits. So
+`long double` arithmetic on those threads was rounded to 53 bits. rps5e sets `0x37f` for this.
+
+**Fix.** `cpu_start` also loads `0x37f` into the host's x87. It is called on the thread that will
+run the guest, before any lifted code: by `main`, and by `guest_start` through `cpu_create` (spawned,
+invoked and called threads, with their exit hook and key destructors). The runner's other threads
+(reader, request service, watch, `scePthreadSelf` report) never run lifted code. Only `run_at` and
+main's entry call `lx_dispatch` from the host.
+
+**Can it change later?** The helpers' inline assembly has two `fldcw`, in `lx_x87_enter` and
+`lx_x87_leave`, and no `fninit`. `lx_x87_enter` changes only the rounding bits, and
+`lx_x87_leave` puts the old word back. `fesetround`, used in some helpers, sets rounding. The
+repository has no `_controlfp` or `_fpreset` in the translator or the runner. The test reads the
+word again after the arithmetic and after a host import, and it is still `0x37f`. What every
+Windows or C library function does to it was not checked. It is set once per thread, so there is no
+cost per call.
+
+**Host code that runs there** is the runner's own C, the C library and Windows (requests, memory,
+locks, traces). A search of the runner's C found no `float`, `double`, or `%f`, `%e` or `%g`
+format. The helpers call `long double` library functions (`truncl`, `nearbyintl`, `floorl` and
+others), as they already did on main, where the word was `0x37f`. The library's code was not read.
+The Rust host is another process. x87 precision does not affect SSE code.
+
+**Test** (`tests/runner_precision.rs`, the real runner and the lifted x87 helpers): `1 + 2^-59` is
+not 1; 1/3 rounded down and up are one 64-bit unit apart; and the host's word is `0x37f` before and
+after. It runs in an initializer, and before and after an import in main and in a spawned, an
+invoked and a called thread. All 9 pass. On a scratch copy of `fb50fae` with its own target folder,
+the test fails. Its check of the source text was removed there, as it fails first. The initializer
+and main pass; the other 6 have `0x27f`, and the sum, the rounding and the word's value are wrong.
+
+**Open:** the guest's own precision control is still ignored. In the C generated for each title,
+7 `fldcw` sites, 6 that load an x87 environment and 1 `fxrstor` can change it (upper limits:
+what they load was not looked at). No title's results were compared.
