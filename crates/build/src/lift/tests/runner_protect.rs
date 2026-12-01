@@ -28,6 +28,14 @@ struct Peer {
     output: BufReader<std::process::ChildStdout>,
 }
 
+/// A failed check must not leave the runner behind: it waits for its import's answer.
+impl Drop for Peer {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
 impl Peer {
     fn line(&mut self) -> String {
         let mut line = String::new();

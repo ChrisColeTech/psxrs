@@ -28,7 +28,7 @@ C's header, the lift runner and `crates/gpu` belong to other waves.
   `crates/os/data/ps5_nid_names.tsv` for the title's new names.
 - `crates/loader`, only if the run stops in it.
 
-## State (2026-12-01, 09:37)
+## State at the end of the first slice (2026-12-01, 09:37; build 2 and run 1 are below)
 
 Items 1 and 4 are done. Item 2 (the build) was refused for two instructions the translator did
 not lower; the lead took the fix to W-LIFT4, and item 3 (the run) follows the build. **Nothing
@@ -50,6 +50,76 @@ was read from the title's files.** Numbers: `evidence/tetris-static-20261201.txt
 
 Disproved if the references give a protected page an owner that still writes it: that would be
 reported, and the check kept.
+
+## Second slice: M1, memory protection (`e1b0e54`)
+
+**What a call does.** The start is rounded down and the end up to 16 KiB pages. Every mapped
+page in between takes the protection, whatever mappings it belongs to. Pages that are not
+mapped are skipped; a range with none of them mapped is 0. A zero length is 0. Bits outside
+`0x3f7` are dropped, and a range that wraps is EINVAL. Where the references differ:
+
+| Case | rps5e (PS5 13.60), AnyPS5, AnyPS5-ps4 | shadPS4Plus (PS4) | Used |
+|---|---|---|---|
+| Other bits | dropped (`0x3f7` kept) | EINVAL | dropped: the PS4 build of AnyPS5 does the same |
+| Zero length at an unaligned address | 0, nothing changes | one page is protected | 0 |
+
+**The GPU's bits.** The host reaches GPU memory through the same pages as the CPU. As in
+rps5e and shadPS4Plus, a page is therefore readable if the CPU or the GPU may read it, and
+writable if either may write it. **A page the GPU may write and the CPU may not (`0x21`) can
+still be written by guest code and by the host; it is not enforced.** Neither of this title's
+two ranges is like that. The protection the guest asked for is recorded in full
+(`os::Protections`): set by a mapping or a protect call and removed by an unmap.
+`Args::memory_protection` answers what a query would report, adding each write bit's read bit
+(`0x12` is reported as `0x13`). No registered import answers a protection query yet, and this
+title imports none. `is_mapped` (`QUERY`) still says a protected page is mapped, even one with
+no access. Not recorded: the protection a module's segments were loaded with, until a call
+changes it. Not modelled: direct memory hides the execute bit from queries (shadPS4Plus).
+
+**Lift.** `PROTECT` changes the committed pages with `VirtualProtect`. It never uses an
+executable protection: `WriteProcessMemory` writes through `PAGE_EXECUTE_READ`, so the host's
+check would not hold there. Guest code is never run from these pages. An image linked before
+`PROTECT` answers `ERROR`, and the call fails by name. **A title needs a relink for this.**
+
+**Native.** Only the guest's own ranges change (module segments and its mappings). A range
+that includes memory of the host, which shares the process, is refused and nothing changes.
+**That includes the guest's thread stacks and TLS, which are host memory there.** Once a page
+has been protected, the host checks the pages before each access. A raw copy to a read-only
+page would otherwise fault inside the handler that runs imports. A guest fault is reported by
+the existing trap, which names its address.
+
+**A console service that writes such a page:** none was found. The likeliest one here writes
+only where the title allows it: `sceAgcCreateShader` (rps5e `agc/shader.rs:106-152,183-217`)
+relocates the shader object, which stays writable (`0x12`), and never writes the code
+(`0x11`). AnyPS5's GPU tests expect a change to a read-only page to be refused
+(`libSceAgcDriver/tests/BdaResources.cpp:4276`). Read: the protect and query calls, this
+function, and text searches of rps5e and AnyPS5 for read-only and protected pages (not every
+service). The host's check is unchanged.
+
+| Test | Shows | On the old code (scratch copy of `1df1bfa`) |
+|---|---|---|
+| `build/tests/lift_protect.rs` | the real `lift-run`: the call protects one whole page, a host write to the page before it works, and one to the page itself ends the run by name with its address | fails: `Unimplemented libkernel:vSMAm3cxYTY:sceKernelMprotect` |
+| `lift::runner` `protect` (opt-in, `PSXRS_LIFT_PROBE`: it compiles the generated runner) | the real runner: a hole is skipped and stays unmapped, a protected page can be read, and a guest write to it ends the process with `c0000005`, `access=1 ... guest=<address>` | fails: `PROTECT` answers `ERROR` |
+| `os/tests/protect_queries.rs` (3) | rounding, GPU bits, the answers above; a backend's refusal is never a success | not run there (its types are new) |
+| `os` `args::protections` (3) | the record, the reported bits, the page access | not run there (new code) |
+| `runtime_native` `execution_protect` (2) | two mappings and the hole between them, the host's refused write by name, the host's memory refused | not run there (new code) |
+
+The native guest fault was not run: the native tests check the pages and the host's access,
+not a guest write that stops a run.
+
+## Known faults to check each run against (from the lead, 2026-12-01)
+
+Neither is debugged or worked around in this wave.
+
+1. **Found, being fixed in W-LIFT5: a lifted function that runs straight into the next one
+   returns to its caller instead of continuing.** The 09:58 build has four such places:
+   `0x33d1e0`, `0x3439b0`, `0x34a140` and `0x34fd20` (add `0x140000000` at run time). All are
+   loop tops in an emulated CPU, entered at `0x33d1a0` from `0x36fd69`; which of the
+   collection's games use it is not known. A strange return or a bad `rsp` near them is
+   recorded as probably this. Before any later build, check whether main has the fix.
+2. **Suspected from the code, not run:** `longjmp`, and the C++ unwinder's jump to a handler,
+   may return to their C caller instead of going to their target (W-L3's support is not
+   connected to the lift runner). If a run reaches `__cxa_throw`, `_Unwind_Resume`, `setjmp`
+   or `longjmp`, the caller and what happened next are reported. It gets its own wave.
 
 ## 1. Static diff and the import batch
 
@@ -101,14 +171,65 @@ twelfth of GTA VI's 34.6 M). Only two forms are refused, at 21 sites: `vpsubusb`
 saturating add and not the subtract. The fix is W-LIFT4's, at the lead's decision; the
 translator was not edited here and the refusal was not worked around.
 
-Launch: a plain WMI query did not answer within 10 s, so the build was started with a Task
+**Build 2** (tool at `e1b0e54`, `--jobs 8`, Below Normal, 2026-12-01 09:57:56 to 10:29:38):
+**exit 0 after 1,902 s (31 min 42 s).** The source drive was there at every check.
+
+| Stage | ms |
+|---|---|
+| load | 9,000 |
+| translate | 3,518 |
+| generate | 5,407 |
+| **compile** | **1,881,651** |
+| link | 1,457 |
+| total | 1,901,405 |
+
+38,457 functions, 3,003,667 instructions, 159 chunks, 160 objects, 0 cache hits, 160 misses,
+**0 unlifted jump targets** (0 sites, and 0 of decoded data). `lift-image.exe` is 340,240,896
+bytes (sha256 `f6857734...5f0447`). All compilers seen were Below Normal. The machine's load
+was 10 to 78% (62% on average). Another agent's build ran beside this one for most of it: 16
+compilers in all, free memory 88 GB or more. **One compiler ran from 10:08:56 until the last
+unit was done, about 20 minutes, and for more than the last three it ran alone.** Which unit
+it was is not known (objects are named by hash). Not investigated.
+
+Launched with the scheduled task `psxrs-tetris-build2`, deleted after both its processes had
+exited. Build 1's launch, for comparison: a plain WMI query did not answer within 10 s, so the build was started with a Task
 Scheduler task (`schtasks /Create`, `/Run`; task `psxrs-tetris-build1`), which is not a child
 of any agent process, and only its status file was read. The task was deleted after both of
 its processes had exited.
 
 ## 3. Run
 
-Not run. **Expected first stop: `sceKernelMprotect`, just before the first AGC call.** The
+**Run 1** (10:29:52, `play` in the window, import trace, 60 s limit, GPU 1): 10 traced calls,
+all on thread 1, then a stop. `sceKernelMprotect` and AGC were not reached, nor was either
+known fault above. The window was not captured (the capture script did not compile). Its
+title was "Tetris® Forever - psxrs". The player was gone 0.3 s after it was told to close.
+The script never saw the guest process, so neither its thread count nor its exit was measured.
+
+| # | Call | Caller | Result |
+|---|---|---|---|
+| 1-3 | `rNhWz+lvOMU`, `pB-yGZ2nQ9o`, `WhCc1w3EhSI` | libc `0x142300110`, `11c`, `128` | 0 |
+| 4 | `959qrazPIrg` | libc `0x142305ff6` | pointer |
+| 5 | `p5EcQeEeJAE` | libc `0x142306203` | 0 |
+| 6 | `959qrazPIrg` | libc `0x14230a7bf` | pointer |
+| 7 | `NWtTN10cJzE` (libSceLibcInternalExt) | libc `0x14230a81d` | 0 |
+| 8 | `pO96TwzOm5E`, `sceKernelGetDirectMemorySize` | eboot `0x1402651ab` | `0x320000000` |
+| 9 | **`rTXw65xmLIA`, `sceKernelAllocateDirectMemory`(0, `0x320000000`, `0x80000000`, `0x200000`, type `0xb`)** | eboot `0x1402651cc` | **`0x80020016`** |
+| 10 | `OMDRKKAZ8I4`, `sceKernelDebugRaiseException`(`0xa0020013`) | libc `0x14230013d` | stop |
+
+**The cause, inferred:** `startup_memory.rs` refuses memory types above 10, the only argument
+check these values fail. That is the PS4's limit (shadPS4Plus), and
+`direct_memory_queries.rs` requires it. The PS5 references do not check the type (rps5e
+`memory.rs:2374-2380,2650-2666`, AnyPS5 `DirectMemory/Export.cpp:314-326`). The fix has to be
+per console, and is in files this wave does not own, so it was put to the lead.
+
+Read ahead in the generated code (`0x1402651a0`, the eboot's heap start; names from the
+manifest's import slots): `sceKernelMapDirectMemory` follows (2 GiB, protection 3, alignment
+2 MiB) and is implemented. Then the title's own libc (`-hn1tcVHq5Q`, lifted) is given the
+mapped address and size, and a zero result from it is a failure. No other system function is
+called in this one. What comes after it has not been read.
+
+**Expected before the run, not reached yet: `sceKernelMprotect`, just before the first AGC
+call.** (M1 now implements it.) The
 game's graphics start (`0xb0b60`) first maps its direct memory, then calls the AGC start-up
 (`0xa7c730`), which protects two ranges before it calls `sceAgcInit`:
 
