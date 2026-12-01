@@ -64,6 +64,25 @@ impl Translator<'_> {
         Ok(())
     }
 
+    /// gfx10's `v_cmpx_*`, which writes EXEC and no mask register. The outcomes are numbered
+    /// as on gfx7.
+    pub(super) fn compare_exec(
+        &mut self,
+        instruction: &Instruction,
+        opcode: u16,
+    ) -> Result<(), Error> {
+        let Some((domain, mask, true)) = decode(opcode) else {
+            return Err(self.untranslated(instruction));
+        };
+        let float = domain == Domain::Float;
+        let left = self.source(instruction, 0, float)?;
+        let right = self.source(instruction, 1, float)?;
+        let outcome = self.compare_values(domain, mask, left, right)?;
+        let lane = self.exec(instruction)?;
+        let result = self.and(lane, outcome)?;
+        self.write_mask(instruction, Operand::ExecLo, result)
+    }
+
     /// `v_cndmask_b32`: source 1 where the mask is set, source 0 elsewhere. The short form
     /// reads VCC; the long form names its mask register as the third source.
     pub(super) fn conditional_move(&mut self, instruction: &Instruction) -> Result<(), Error> {

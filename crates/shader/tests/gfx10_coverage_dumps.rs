@@ -1,0 +1,113 @@
+//! Opt-in: how many of a PS5 title's programs compile to a module `spirv-val` accepts, by
+//! stage, and the first thing that stops each of the others. Set `PSXRS_GFX10_TITLE` to the
+//! extracted title folder. `PSXRS_EVIDENCE=1` also writes the summary under
+//! `docs/waves/evidence/`.
+//!
+//! Offline there is no draw: the user data is all zeros, as many words as each program
+//! declares. The entry state otherwise comes from its register tables. No T# is checked
+//! against the shape its instruction addresses.
+#![allow(clippy::expect_used, clippy::panic)]
+
+mod gfx10_support;
+mod support;
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::Path;
+
+use gfx10_support::title::{self, Named};
+use shader::{AgcStage, Error, compile};
+
+#[derive(Default)]
+struct Stage {
+    programs: usize,
+    passed: usize,
+    /// The first blocker, to the programs it stops.
+    blockers: BTreeMap<String, Vec<String>>,
+}
+
+fn blocker(error: &Error) -> String {
+    match error {
+        // Without the word offset, which differs from program to program.
+        Error::Decode { field, reason, .. } => {
+            let subject = reason.split(" (word ").next().unwrap_or(reason);
+            format!("{subject} [{field}]")
+        }
+        other => other.to_string(),
+    }
+}
+
+/// Compiles and validates one program. The error is the reason it does not compile.
+fn translate(named: &Named, rejected: &mut Vec<String>) -> Result<(), Error> {
+    let count = named.program.user_data_count()?;
+    let mut binary = named.program.binary(vec![0; count])?;
+    binary.registers.assume_2d_images = true;
+    let compiled = compile(&binary)?;
+    match support::validate(&compiled.spirv) {
+        Some(Ok(())) => {}
+        Some(Err(message)) => rejected.push(format!("{}: {message}", named.name)),
+        None => panic!("spirv-val is required for the coverage run"),
+    }
+    Ok(())
+}
+
+#[test]
+fn coverage_of_the_title() {
+    let Some(folder) = title::folder() else {
+        println!("skipped: set PSXRS_GFX10_TITLE to an extracted PS5 title");
+        return;
+    };
+    let programs = title::programs(&folder);
+    let mut stages: BTreeMap<&str, Stage> = BTreeMap::new();
+    let mut rejected = Vec::new();
+    for named in &programs {
+        let stage = match named.program.shader.stage {
+            AgcStage::Pixel => "pixel",
+            AgcStage::Geometry => "vertex",
+            AgcStage::Compute => "compute",
+        };
+        let counts = stages.entry(stage).or_default();
+        counts.programs += 1;
+        match translate(named, &mut rejected) {
+            Ok(()) => counts.passed += 1,
+            Err(error) => {
+                println!("{}: {error}", named.name);
+                let names = counts.blockers.entry(blocker(&error)).or_default();
+                names.push(named.name.clone());
+            }
+        }
+    }
+    let mut out = String::new();
+    let passed: usize = stages.values().map(|stage| stage.passed).sum();
+    writeln!(
+        out,
+        "W-RDNA coverage. PSXRS_GFX10_TITLE=<title folder> cargo test -p shader --test \
+         gfx10_coverage_dumps -- --nocapture\n\
+         Assumed: zero user data, and no T# checked against the shape its instruction \
+         addresses.\n\
+         compile and pass spirv-val: {} of {}; rejected modules: {}",
+        passed - rejected.len(),
+        programs.len(),
+        rejected.len()
+    )
+    .expect("write");
+    for (name, stage) in &stages {
+        writeln!(
+            out,
+            "{name}: {} of {} compile; first blockers:",
+            stage.passed, stage.programs
+        )
+        .expect("write");
+        for (what, names) in &stage.blockers {
+            writeln!(out, "{:>6}  {what}", names.len()).expect("write");
+        }
+    }
+    println!("{out}");
+    if std::env::var_os("PSXRS_EVIDENCE").is_some() {
+        let evidence = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/waves/evidence/rdna-shader-coverage.txt");
+        std::fs::write(evidence, out).expect("write evidence");
+    }
+    assert!(!programs.is_empty());
+    assert!(rejected.is_empty(), "{}", rejected.join("\n"));
+}

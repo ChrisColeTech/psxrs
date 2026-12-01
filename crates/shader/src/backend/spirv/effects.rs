@@ -100,16 +100,31 @@ impl Emitter<'_> {
             };
             return self.store(variable, depth, guard);
         }
+        let integer = self.integer_channel(target);
         let mut channels = [0; 4];
         for (channel, value) in channels.iter_mut().zip(values) {
-            *channel = match value {
-                Some(value) => self.float(value)?,
-                None => self.builder.constant_bit32(self.types.float, 0),
+            *channel = match (value, integer) {
+                (Some(value), None) => self.float(value)?,
+                (Some(value), Some(ty)) if ty == self.types.word => self.id(value)?,
+                (Some(value), Some(ty)) => {
+                    let word = self.id(value)?;
+                    self.builder
+                        .bitcast(ty, None, word)
+                        .map_err(backend_error)?
+                }
+                (None, ty) => {
+                    let ty = ty.unwrap_or(self.types.float);
+                    self.builder.constant_bit32(ty, 0)
+                }
             };
         }
+        let vector = match integer {
+            Some(channel) => self.builder.type_vector(channel, 4),
+            None => self.types.vec4,
+        };
         let vector = self
             .builder
-            .composite_construct(self.types.vec4, None, channels)
+            .composite_construct(vector, None, channels)
             .map_err(backend_error)?;
         self.store(variable, vector, guard)
     }

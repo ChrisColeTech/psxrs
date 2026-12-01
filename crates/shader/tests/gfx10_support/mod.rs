@@ -1,6 +1,34 @@
 #![allow(dead_code)]
 
+pub mod compare;
+mod evaluator;
+mod interpreter;
 pub mod llvm;
 mod operands;
+pub mod operations;
+pub mod pixel;
 pub mod text;
 pub mod title;
+pub mod world;
+
+/// A denormal float as a zero of its sign.
+pub fn flushed(word: u32) -> u32 {
+    interpreter::flushed(word)
+}
+
+/// The bits of a float, rounded toward zero to a 16-bit float's.
+pub fn half_toward_zero(word: u32) -> u32 {
+    interpreter::half_toward_zero(f32::from_bits(word))
+}
+
+/// The value of the 16-bit float in the low half of `bits`.
+pub fn half_to_float(bits: u32) -> f32 {
+    interpreter::half_to_float(bits)
+}
+
+/// Whether two words hold the same 16-bit floats, where any NaN is as good as another.
+pub fn same_halves(left: u32, right: u32) -> bool {
+    let half = |word: u32, shift: u32| half_to_float(word >> shift & 0xffff);
+    let same = |shift| world::same(half(left, shift).to_bits(), half(right, shift).to_bits());
+    same(0) && same(16)
+}

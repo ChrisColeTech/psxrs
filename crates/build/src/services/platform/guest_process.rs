@@ -1,20 +1,35 @@
 //! Reading and writing the lifted guest's memory straight in its process. The runner tells
 //! `lift-run` the host address of guest address 0 (`BASE`); a guest range is then one
-//! `ReadProcessMemory` or `WriteProcessMemory` call instead of hex text over the pipe, which is
-//! what makes surfaces, command buffers and import arguments affordable. The kernel checks the
+//! `ReadProcessMemory` or `NtWriteVirtualMemory` call instead of hex text over the pipe, which
+//! makes surfaces, command buffers and import arguments affordable. The kernel checks the
 //! range, so memory that is not committed, or does not allow the access, is an error here and a
 //! fault in neither process.
 
 #[cfg(windows)]
 mod windows {
+    use std::ffi::c_void;
     use std::os::windows::io::AsRawHandle;
     use std::process::Child;
 
     use windows_sys::Win32::Foundation::{
         CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE,
     };
-    use windows_sys::Win32::System::Diagnostics::Debug::{ReadProcessMemory, WriteProcessMemory};
+    use windows_sys::Win32::System::Diagnostics::Debug::ReadProcessMemory;
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        /// The system call under `WriteProcessMemory`, which first asks for the whole region's
+        /// protection: that takes longer the larger the region is (40 ms for one of a title's,
+        /// of 2 GB), and it makes read-only code writable. This call does neither.
+        fn NtWriteVirtualMemory(
+            process: HANDLE,
+            address: *const c_void,
+            bytes: *const c_void,
+            count: usize,
+            done: *mut usize,
+        ) -> i32;
+    }
 
     /// A handle of our own to the guest process, kept after the `Child` is gone.
     pub struct ProcessMemory(HANDLE);
@@ -67,9 +82,9 @@ mod windows {
         pub fn write(&self, address: u64, bytes: &[u8]) -> Result<(), String> {
             let mut done = 0usize;
             // SAFETY: `bytes` is readable for its length; the kernel validates the remote range
-            // and fails the call for memory that is not committed.
-            let ok = unsafe {
-                WriteProcessMemory(
+            // and fails the call for memory that is not committed or not writable.
+            let status = unsafe {
+                NtWriteVirtualMemory(
                     self.0,
                     address as usize as *const _,
                     bytes.as_ptr().cast(),
@@ -77,8 +92,8 @@ mod windows {
                     &mut done,
                 )
             };
-            if ok == 0 || done != bytes.len() {
-                return Err(std::io::Error::last_os_error().to_string());
+            if status < 0 || done != bytes.len() {
+                return Err(format!("NTSTATUS {status:#010x}"));
             }
             Ok(())
         }

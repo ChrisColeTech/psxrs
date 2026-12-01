@@ -71,6 +71,36 @@ pub const PIXEL_INPUT_CONTROL: u32 = 0x1b6;
 pub const PIXEL_WAVE32: u32 = 1 << 15;
 pub const DISPATCH_WAVE32: u32 = 1 << 15;
 
+/// `VGT_SHADER_STAGES_EN` of a program that passes its primitives through: PRIMGEN_EN (bit
+/// 13) and PRIMGEN_PASSTHRU_EN (bit 25), and no other stage.
+pub const STAGES_PASS_THROUGH: u32 = 0x0200_2000;
+
+/// Each stage's first resource register (RSRC1), in the shader register space. RSRC2 follows.
+pub const PIXEL_RESOURCES: u32 = 0x00a;
+pub const GEOMETRY_RESOURCES: u32 = 0x08a;
+pub const COMPUTE_RESOURCES: u32 = 0x212;
+pub const COMPUTE_GROUP_SIZE: u32 = 0x207;
+/// RSRC1: FLOAT_MODE (bits 12-19), DX10_CLAMP (21) and IEEE_MODE (23), and the values the
+/// title's programs all have.
+pub const FLOAT_MODE_BITS: u32 = 0x00af_f000;
+pub const FLOAT_MODE: u32 = 0x002c_0000;
+/// RSRC2: USER_SGPR (bits 1-5) and USER_SGPR_MSB (27).
+pub const USER_COUNT_SHIFT: u32 = 1;
+pub const USER_COUNT_MASK: u32 = 0x1f;
+pub const USER_COUNT_HIGH_SHIFT: u32 = 27;
+/// Geometry RSRC2: ES_VGPR_COMP_CNT. At 3 the hardware loads v5 to v8.
+pub const VERTEX_INPUTS_SHIFT: u32 = 16;
+pub const VERTEX_INPUTS_MASK: u32 = 3;
+pub const VERTEX_INPUTS_ALL: u32 = 3;
+
+pub const PIXEL_INPUT_ENABLE: u32 = 0x1b3;
+pub const PIXEL_INPUT_ADDRESS: u32 = 0x1b4;
+pub const PIXEL_BARYCENTRIC_CONTROL: u32 = 0x1b8;
+pub const PIXEL_COLOR_FORMATS: u32 = 0x1c5;
+/// `SPI_BARYC_CNTL`: how the front-face input is written. No rule reads that input. The
+/// other fields move a position or a barycentric off the pixel center.
+pub const FRONT_FACE_ALL_BITS: u32 = 1 << 24;
+
 /// The footer is the last thing in a shader's bytes.
 pub const FOOTER_MAGIC: &[u8; 8] = b"barefoot";
 pub const FOOTER_BYTES: usize = 48;

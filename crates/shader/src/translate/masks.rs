@@ -4,7 +4,7 @@
 use super::Translator;
 use super::registers::Slot;
 use crate::constants::{FIELD_REGISTER, MASK_ALL_LANES};
-use crate::model::{Error, Instruction, Operand, ValueId, ValueKind, ValueType};
+use crate::model::{Error, Generation, Instruction, Operand, ValueId, ValueKind, ValueType};
 
 impl Translator<'_> {
     pub(super) fn exec(&mut self, instruction: &Instruction) -> Result<ValueId, Error> {
@@ -75,7 +75,23 @@ impl Translator<'_> {
         self.write(instruction, operand, value)?;
         if let Operand::Sgpr(index) = operand {
             self.forget(Operand::Sgpr(index.saturating_add(1)));
+        } else if operand == Operand::VccLo && self.binary.generation == Generation::Gfx10 {
+            // gfx10 programs use VCC's halves as two more words.
+            self.forget(Operand::VccHi);
         }
         Ok(())
+    }
+
+    /// On gfx10, a word written to the high half of a register pair that holds a lane mask
+    /// leaves no mask there: reading it as one is refused.
+    pub(super) fn drop_split_mask(&mut self, written: Operand) {
+        let low = match written {
+            Operand::VccHi => Operand::VccLo,
+            Operand::Sgpr(index) if index % 2 == 1 => Operand::Sgpr(index - 1),
+            _ => return,
+        };
+        if self.binary.generation == Generation::Gfx10 && self.holds_mask(low) {
+            self.forget(low);
+        }
     }
 }

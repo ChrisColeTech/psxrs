@@ -3,7 +3,7 @@ use rspirv::spirv::{Decoration, StorageClass, Word};
 
 use super::Emitter;
 use crate::constants::DWORD_BYTES;
-use crate::model::{Error, ValueId};
+use crate::model::{Error, Generation, Operation, ValueId};
 
 impl Emitter<'_> {
     fn bind(&mut self, variable: Word, value: ValueId, set: u32, binding: u32) {
@@ -46,6 +46,14 @@ impl Emitter<'_> {
         (block_pointer, element_pointer)
     }
 
+    /// Whether a gfx10 program never stores to a buffer. Vulkan requires a graphics stage to
+    /// say so, unless a device feature is on (VUID-RuntimeSpirv-NonWritable-06340 for a pixel
+    /// stage). gfx7 modules do not say it.
+    fn only_read(&self, buffer: ValueId) -> bool {
+        let stores = |operation: &Operation| matches!(operation, Operation::StoreDword { resource, .. } if *resource == buffer);
+        self.binary.generation == Generation::Gfx10 && !self.program.block.iter().any(stores)
+    }
+
     /// One variable per planned resource, bound as the plan says.
     pub(super) fn declare_resources(&mut self) -> Result<(), Error> {
         let analysis = self.analysis;
@@ -61,6 +69,9 @@ impl Emitter<'_> {
                 buffer.descriptor_set,
                 buffer.binding,
             );
+            if self.only_read(buffer.value) {
+                self.builder.decorate(variable, Decoration::NonWritable, []);
+            }
         }
         for image in &plan.images {
             // The translator took the shape from the T#'s type field and the instruction.

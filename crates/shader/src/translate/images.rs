@@ -75,7 +75,7 @@ impl Translator<'_> {
     }
 
     /// The enabled channels land in consecutive registers from the data register.
-    fn write_channels(
+    pub(super) fn write_channels(
         &mut self,
         instruction: &Instruction,
         data_mask: u8,

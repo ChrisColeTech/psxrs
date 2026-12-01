@@ -1,0 +1,174 @@
+W-LIFT5: the call search, the fall-through fix, host stack use, and setjmp and exceptions
+date: 2026-12-01
+host: Core Ultra 9 285K, Windows 10; llvm-mingw clang 23.1.5 -O2 -fno-vectorize -fno-slp-vectorize
+branch: wave-lift5. Addresses are the module's own; a build adds 0x140000000 to an eboot's.
+
+Commands
+  PSXRS_CALL_SEARCH=<title>=<folder> cargo test --release -p translator --test call_search
+      a_title -- --nocapture      (PSXRS_CALL_SEARCH_SHOW=<hex>,... adds disassembly)
+  PSXRS_LIFT_PROBE=1 cargo test -p translator --test call_compare | stack_growth
+  cargo test -p translator --test function_ends
+One title at a time, GTA VI last. The E: source files had the same size before and after every
+run, and the system log had no disk events, so no run was repeated. For the P: runs the file size
+check failed (brackets in the path); the searches passed. Times: Tetris Forever, Neptunia and
+Burst 7 to 14 s, GTA VI 168 to 184 s.
+
+1. The search (final version; eboots, then every other module)
+                              Tetris      Neptunia    Burst       GTA VI
+  instructions                2,749,201   1,850,797   1,013,923   33,430,818
+  entries / searched          33346/33601 28948/29002 19998/20077 277368/277535
+  demand roots in data, not searched   1        4,231       9,832            0
+  returns with a register changed      0            1           1            1
+  returns, but not to its caller       1            2           5           52
+  loads rsp with an unknown value      0            0           0            2
+  indirect jump before restoring      27            0           0          199
+  next function after a call           4            0           0            0
+  calls                          107,773      160,719      67,049    1,201,210
+  flag read after a call               0            0           2            0
+  flag read at entry                   0            0           0            1
+  flags unwritten at an indirect jump
+    after a call / from an entry 100/718      289/716     100/889    224/1,182
+  direction flag writers               0            0           0            0
+Other modules: each libc.prx has 3 functions that load rsp and return elsewhere (below), and
+Burst's reads flags at one entry. Ten Neptunia modules and Burst's Fios2 have one start-up hit
+each. Nothing else in the other modules was a hit. They have the same kind of undecided indirect
+jumps, and some have demand roots in data (Neptunia's libc.prx 462, Burst's 442).
+
+What each hit is, from its disassembly
+  Tetris 35572b, and all 4 next-function hits: the emulated CPU at 33d1a0. Its 4 loops are reached
+    through a table, and they share the epilogue at 35572b, which undoes the prologue. rsp, rbx
+    and rbp are the entry's at the loops' indirect jumps. Its 25 indirect jumps are these.
+  Tetris 15ee46 and 15f407: the other two indirect jumps; computed jumps in one function whose
+    tables the loader did not prove. Where they go was not checked.
+  Neptunia 80b3e0, 7b1b40 and 7cb010; Burst 27e1d0, 6ae90, 382380, 3eeab0, 3f56c0 and 3fd110: the
+    128-byte step of a vectorized loop over a smaller local array, followed from its first pass.
+    In all 9 the overwrite of the saved registers also covers the stack canary at rbp-30h, so a
+    pass that really ran would end in __stack_chk_fail. The array lengths were not proved.
+    (Burst has 6 of these and Neptunia 3: one Changed each, the rest ReturnElsewhere.)
+  Burst 3e75da and 3e7662: `lahf` saves the callee's carry with the flags that `inc` set. After
+    `sahf` only ZF is read, and all four paths write the carry (`test` or `cmp`) before any read.
+  Start-up hits: the path that pops twice needs a nonzero slot. The slot is zero, with no
+    relocation, in all ten Neptunia modules and in Burst's Fios2.
+  GTA VI 1f55b0 and f959b7 (48 of the 52), and 198 of the 199 indirect jumps: two interpreters,
+    1f43b0 (78h of stack and 6 pushes, dispatch 1f44ba) and f8eca0 (4e8h, dispatch f8ee41, first
+    jump f8eda9). Their epilogues undo their prologues, and rsp is balanced at every handler's
+    jump. Not every handler's use of its stack slots was read.
+  GTA VI 50 and 60, and the entry flag read at 60: the start-up list loop. The search takes 50 and
+    60 as entries; that they come from relocation addends is a guess. The `cmp` is just before
+    the `je`.
+  GTA VI 439c9d0: a false alarm. The test of [rbx+10h] that picks the 0xa0-byte stack block also
+    picks the 0xa0-byte clear. The search does not connect the two. UNDECIDED: 439b0d0 and 439d020
+    have the same shape, but the branch into their clears was not read. (439b0d0 and 439c9d0 are
+    also the two rsp hits: one branch of each grows the stack by a variable amount.)
+  GTA VI 1a6fcb7: a 5-case switch (`cmp r13d,4; ja`) whose table the loader did not prove.
+  libc.prx, Tetris / Neptunia / Burst / GTA VI: the unwinder's register restore 3a9fc / 278b8 /
+    a2488 / 3ab7c, and two longjmp forms: 54350, 114500 / b0070, a7790 / 7f6b0, 76d40 /
+    54900, 1153e0. They load rbx, rbp, rsp and r12 to r15, and return to a saved address (section
+    4). Burst's a1a78 saves every register and the flags, as an unwinder does; what later reads
+    its saved flags was not traced.
+
+What the search takes as given, or cannot decide
+  - Callees keep the six registers. Each lifted callee is searched itself, with these limits.
+  - A store through a pointer that is not a known stack address, or with an index, does not reach a
+    saved register. Values kept in vector registers are not followed (they show as changed).
+  - Two branches that depend on one condition are not connected, as in 439c9d0.
+  - A branch after a call that never returns is not followed. This uses 14 import names and the
+    functions that reach no return.
+  - Unproven jump tables are not followed. A flag unwritten at an indirect jump is safe only if
+    the target is a searched entry that reads no flag first. No real entry was found that does,
+    apart from Burst's a1a78 above, but the targets themselves are unknown.
+  - Demand roots in data (4,231 and 9,832 in two eboots), code the loader did not find, and the
+    host libraries are not searched.
+
+2. The fall-through fault (3d6aaf1 on main, then the correction ad0657a)
+  A function that ran into the next one set rip to it and returned, and its caller never looked
+  at rip. The next function did not run.
+  Pieces that run into the next, leaving out padding after calls that never return: Tetris 4
+  (33d1e0, 3439b0, 34a140 and 34fd20), Neptunia 0, Burst 0, GTA VI 281: 272 demand (all in the
+  two address ranges of the interpreters), 8 demand after a call, and 1 proven (50, in start-up).
+  Neptunia's first count was 45, all padding after __stack_chk_fail: about 15 were read, and the
+  search's check for calls that never return left out the rest.
+  call_compare, 9 new cases: old code compared=24 wrong=9, new code compared=24 wrong=0.
+  The correction: the first commit took ud2 and other traps as able to continue, so it changed
+  150 of 159 Tetris chunks. A 10-case version of the stop test fails on it at its first case, ud2.
+  function_ends checks 3,597 forms (3,008 can continue, 589 always end), all in agreement. Its
+  prefixes and VEX bytes are a selection, not every encoding.
+  Generated C against d12b7ba (scratch builders that exit before they look for clang; nothing was
+  compiled). The unlifted counts are for code / after a call / decoded data:
+                 chunks changed  only moved  functions changed   unlifted sites
+    Tetris         4 of 159          0              4            0 / 0 / 0
+    Neptunia      27 of 189          6          5,253            0 / 871 / 13,533 (was 9,837)
+  The header, runner.c and functions.c are the same. Burst and GTA VI were not generated.
+  dade185 changed 150 and 185 chunks; functions also moved between chunks in 90 and 86 of them.
+  Neptunia's 1,676 ends that are not in the group taken to be ud2: 916 after a nop (871 unlifted
+  and the 45 above), and 760 (751 conditional jumps and 9 calls) taken to be decoded data. That
+  follows from the counts; each end was not classified.
+
+3. Host stack use: real, not fixed (a wave of its own)
+  tests/stack_growth.rs (PSXRS_LIFT_PROBE): a loop body jumps back to a one-nop front function,
+  which runs into the body. Bytes of host stack after 10, 100 and 1,000 rounds:
+    body with addps    2,032   22,192   223,792   (224 more each round, with no limit)
+    integer body          16       16        16
+  The final run's 1,000-round figures were 223,808 and 32, 16 bytes more in each piece. Its other
+  two rows were not recorded.
+  Cause, in this test piece: the calls that read and write MXCSR take the address of a local.
+  LLVM then does not mark the final lx_dispatch call as `tail`, so it stays a call. The float
+  body's IR has six of these locals, and its `call` is not `tail`; the integer body's is. The same
+  float body with MXCSR kept in an ordinary variable (a scratch build) has a `tail call` and one
+  jump. No xmm register is saved to the stack in this piece. Other causes were not looked for in
+  larger functions: simd_generated_c's FMA function also saves xmm registers (6 of that test's 7
+  dispatches are calls), and other locals whose address is taken would stop it in the same way.
+  In the generated Tetris C, all 4 loop bodies have LX_HAS_FP=1, and the one front piece checked
+  (33d1e0) has 0. No title code was compiled, so its bytes per round and its number of rounds are
+  not known. Other titles were not searched for such loops.
+  Dispatchers on the path, all of which must tail-call:
+    - emit_flow.rs: `jump` and `indirect_jump` (`lx_dispatch(c);return;`)
+    - runner.rs `lx_dispatch` (functions.c): it calls lx_trace_dispatch (runner_c.rs), then
+      `f_x(c);return;`, lx_host_import, or lx_dynamic_dispatch
+    - runner_image_c.rs `lx_dynamic_dispatch`, which calls lx_dispatch again for an import stub
+    - split images (split_link.rs): each lift-part DLL imports lx_dispatch from lift-image.exe,
+      and the executable calls into the DLLs, so a tail call must also work through an import.
+      This was not tested.
+    - emit_table.rs `lx_dispatch`, used by tests
+  Direct and indirect calls also use the dispatcher, but they must return, so they cannot be
+  tail calls.
+
+4. setjmp, longjmp and exceptions: not fixed (a wave of its own)
+  Compiled case (call_compare, reported, so it does not fail): a minimal setjmp, longjmp and
+  caller. All 2,000 inputs differ: the instruction after the `longjmp` call runs (lifted
+  r15=0x112, host 0x52). Control returns to longjmp's C caller, not to the setjmp site. The
+  unwinder's jump to a handler loads rsp and returns through a saved address in the same way; no
+  case for it was compiled.
+  Bound to: `BundledGuest`, the title's own lifted libc.prx. This comes from the resolver, and for
+  Neptunia's __cxa_throw and _Unwind_Resume also from an existing manifest. The other titles'
+  manifests were not read.
+  Call sites in the eboot (from = reached from the entry by direct calls and jumps; indirect calls
+  are not followed, so a 0 does not mean it cannot be reached). Reached from the initializers: 0
+  everywhere.
+                       Tetris        Neptunia      Burst   GTA VI
+    __cxa_throw        6,636, from 0  113, from 8    none    none
+    __cxa_rethrow          1, from 0    1, from 1    none    none
+    _Unwind_Resume     0 sites found   10, from 0    none    none
+    setjmp                12, from 0     none        none    6, from 0
+    longjmp                1, from 0     none        none    1, from 0
+    functions with catch or cleanup tables
+                           2,218       12,549           0       0
+    the same, in libc.prx    805          442         335     799
+    instructions reached from the entry
+                           1,747        6,017      25,076   6,608
+  No module imports sigsetjmp, swapcontext, setcontext or the fiber functions in the search's
+  list. That is a fixed list: a title's own switch would show as an rsp hit, and none was found
+  beyond those above. Catch sites and catch calls (__cxa_begin_catch) were not counted apart. A
+  throw site can be on an error path; whether a run reaches one was not checked.
+  Tetris's setjmp code looks like libvpx's error handling (a severity and a message, and longjmp
+  only when armed). That is a reading of the code, not an identification. GTA VI's users were
+  not identified.
+  What W-L3 has: runtime::JumpContexts (nonlocal.rs), guest unwind search, cleanup and transfer
+  (unwind.rs), the loader's LSDA and FDE tables, resumable functions with a resume entry, and
+  `resume_owner` checks after calls.
+  What is missing: the lift runner and os use none of it; nothing in them refers to JumpContexts
+  or the unwinder. The classifier looks for defined symbols named setjmp, but these titles import
+  it by NID through a stub, so the setjmp callers are not resumable (functions with an LSDA
+  are). Nothing takes over the calls to the lifted libc's longjmp, throw and unwinder. A jump
+  also has to pass through C callers that are not resumable (they only return when resume_owner is
+  set), and through dispatch tail calls, so it depends on the tail-call wave.
