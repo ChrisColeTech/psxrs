@@ -29,6 +29,9 @@ pub fn run(arguments: &super::run_args::RunArgs) -> i32 {
             silent_audio: arguments.silent_audio,
             test,
         };
+        // A guest goes on when its input ends, so it has to end with this process, however that
+        // ends. (`play` does the same.)
+        crate::services::platform::confine_children(false)?;
         execute(Path::new(&arguments.package), continuing, &devices)
     });
     match run {
