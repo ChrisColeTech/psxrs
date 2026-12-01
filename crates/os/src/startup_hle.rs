@@ -27,7 +27,9 @@ pub fn register_kernel(
     crate::startup_audio_out::register_audio_out(registry, audio)?;
     crate::startup_memory::register(registry, direct_memory_size)?;
     crate::startup_net::register(registry)?;
+    crate::startup_net_pool::register(registry)?;
     crate::startup_netctl::register(registry)?;
+    crate::startup_netctl_callbacks::register(registry)?;
     crate::startup_save_data::register(registry)?;
     crate::startup_np::register(registry)?;
     crate::startup_rwlock::register(registry)?;
