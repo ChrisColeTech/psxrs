@@ -6,6 +6,22 @@ host: Core Ultra 9 285K (24 cores), NVIDIA GeForce RTX 5090 (physical device 1),
   DPI-aware. They are not used
 GPU code: base 6adfded, without R3. Main was not merged between the runs that are compared
 
+NO COMPARISON WITH RUN 34 AFTER ITS FIRST 11 S IS CLEAN, the 60 s to 40 s one included. Someone else
+  was using its window. Its run.log has the focus changing at 11, 121, 265, 284, 302, 305, 308, 309,
+  322, 335 and 394 s, and a KEYBOARD CROSS at 417.9 s, on the loading screen, that the script did
+  not press. The window then kept the focus. This was found only after run 36, by a check that
+  now reads every log. What it did to the numbers or to what the title showed is not known.
+  Run 34 had stopped by name (569 s) when its window was closed at 12:24:21, so a window that
+  someone may have been looking at was closed. The rule about other people's runs is later
+other people's input in the other runs
+  runs 28 to 32: not recorded. They all wrote one run.log (target\run.log), which each run starts
+    again, so only the last one's is left. RUN 31, WHICH RUN 34 IS COMPARED WITH, IS ONE OF THEM
+  run 33: its log is the one that is left. No other input; the focus went at 437 s and came back
+    at 464 s
+  run 35: no other input, but the focus changed at 396, 399, 402, 473 and 475 s, and the window
+    was resized
+  run 36: the owner played it (below)
+
 the dispatch check (61d6de8)
   a synthetic table of 40,000 functions (as the build emits it, with its flags) reached through
   lx_dispatch at random targets. The hook is in a unit of its own, as it is in runner.c. 98
@@ -33,7 +49,8 @@ run 34: package 34, host 61d6de8 (SHA-256 E07DF4C1...3E80C), own save, data and 
   saves (SysSavedata00 and Savedata00), in their own folders
   run 31, which it is compared with: package 28, host 6634fc0. So three things changed at once (the
   dispatch check, e520b62 and the host's code), and no part of a gain is given to one of them
-  medians of settled 10 s intervals [95%; the most in any], and the machine's load
+  medians of settled 10 s intervals [95%; the most in any], and the machine's load. Not a clean
+  comparison: run 31's input was not recorded, and run 34's window was in use (above)
             run 31                        run 34
   logos     70 to 73 ms [74 to 79; 85]    38.6 to 39.4 ms [40.8 to 42.4; 52.8]   load 74 to 79%
   title     150 to 160 [157 to 172; 204]  106.6 to 109.0 [113.2 to 115.5; 117.1]
@@ -49,7 +66,10 @@ run 34: package 34, host 61d6de8 (SHA-256 E07DF4C1...3E80C), own save, data and 
   8.37 away); they were taken every 20 s, so it may have been shown before and missed
   a title-screen interval of run 34: submits about 55 ms of a frame of about 107
 
-run 34's loading screen, compared with run 31's (seconds into each run; thread 3 does the work)
+run 34's loading screen, compared with run 31's (seconds into each run; thread 3 does the work).
+  NOT A CLEAN COMPARISON: run 31's input was not recorded, and run 34's window was in use, with a
+  key pressed at 417.9 s, as the parser's phase began. The calls a second and the parser's
+  positions were read in run 34 itself
   "where am I" phase     run 31: 630 to 770 (about 140 s), frames 546 to 737 ms (medians),
                          scePthreadSelf 5000 to 7700 a second from thread 3
                          run 34: 360 to 415 (about 55 s), frames 237 to 325 ms, scePthreadSelf
@@ -115,7 +135,8 @@ run 35: package 35 and run 34's exact host binary, so only the runner's scePthre
   396 s is not a clean comparison. Marked * below
   the window's loading card was Black Heart: 26.65 from the closest of the 169 earlier captures,
   so none of them shows it
-  medians of settled 10 s intervals, and load
+  medians of settled 10 s intervals, and load. NOT A CLEAN COMPARISON: someone was using run 34's
+  window after 11 s
               run 34                          run 35
     logos     38.6 to 39.4 ms, 74 to 79%      36.2 to 38.7 ms, 70 to 80%
     title     106.6 to 109.0, 63 to 67%       99.8 to 104.9, 68 to 76%
@@ -129,8 +150,10 @@ run 35: package 35 and run 34's exact host binary, so only the runner's scePthre
     after it *  431 to 661                    215 to 591
   from the third skip's Cross to the stop: 255 s and 209 s *. Every interval of both runs is in
     target\neptunia-run34 and -run35 (run.err, run.txt)
-  what can be said: the phase that is made of scePthreadSelf calls is faster, with a higher load.
-    The logos and title are slightly faster and the dialogue slightly slower. They are single
+  what can be said: in these two runs, the phase that is made of scePthreadSelf calls took less
+    time and had shorter frames in run 35, at a higher load. Run 34 was not undisturbed, so
+    this does not show how much the change did. The cost of a call above does not depend on
+    either run. The logos and title are slightly faster and the dialogue slightly slower. They are single
     runs under different loads, so nothing is claimed for them. The parser phase did not get faster. The
     shorter total * has both the faster phase and the later, disturbed part in it
   the end: at 517.74 s, the same packet as run 34's: WriteConstRam (0x81), command buffer
@@ -138,3 +161,18 @@ run 35: package 35 and run 34's exact host binary, so only the runner's scePthre
     and no battle was seen. lift-image had gone when the player was ended
   the host tool is kept, unchanged, in target\bringup-lift-neptunia-35-host (E07DF4C1...3E80C)
   each player writes target\lift-run.log beside its package, so these runs replaced it
+
+run 36: package 35 and a host built from 825b0da (wave-speed1 with main: the constant engine, R3 and
+  other changes; SHA-256 E321A511...D7775AE), meant to look for the first battle. Started at
+  12:49:24 after three clear checks of GPU 1 in a row. THE OWNER PLAYED IT: their DualSense pressed
+  Cross at 94.9, 100.9 and 101.5 s. The input script had been stopped before it pressed
+  anything (the window was 1732 x 1113, and it compared fixed pixels)
+  the run script would have ended the player at 1800 s. It alone was ended, by PID, at
+    12:54:40, after a stand-in that writes with println! and eprintln! had gone on writing to both
+    streams for 90 s after its own script had ended. Both streams of the player are files that
+    it and lift-image hold themselves (Restart Manager, a query). The player went on for almost 8
+    more minutes and closed itself the normal way at 778 s ("psxrs shell closed")
+  it got to the title screen (the title's medians were 103 to 114 ms, load 67 to 85%) and no
+    further. No stop, refused draw, host exception or `not run:` line, and no battle. This
+    says nothing about the constant engine, which no title screen uses
+  its "Caution" notice (size-a.png) is not new: runs 33 and 35 have it (1.1 away)
