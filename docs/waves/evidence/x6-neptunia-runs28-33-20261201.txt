@@ -1,0 +1,130 @@
+W-X6: Neptunia x SK (CUSA29604), runs 28 to 33 on the rebuilt package, lift backend
+date: 2026-12-01
+host: Core Ultra 9 285K (24 cores), NVIDIA GeForce RTX 5090 (physical device 1), Windows 10,
+  desktop unlocked. Every process Below Normal. Captures: PrintWindow flag 2, 1316 x 823, about
+  every 20 s, under target\neptunia-run<n>. They show the game's art and are not committed
+package: target\bringup-lift-neptunia-28, psxrs-build of d12b7ba (SHA-256 FE1275D6...30), --jobs 8,
+  from a scheduled task (deleted after both its processes had gone). 09:56:11 to 10:26:13
+  load 9.5 s, translate to 12.1, generate to 18.7, compile to 1799.4, link to 1800.6; 1801.5 s in
+  all. 190 units, 0 cache hits, 190 misses (every unit is new). 39208 functions and
+  2429087 instructions
+  unlifted jump targets 0 (0 sites); of decoded data 9551 (9837 sites)
+  lift-image.exe 407804416 bytes, SHA-256 fa5ff2ac...3f71fb1. The eboot image (aa04055b...) is the
+  old package's, so the state reader's addresses hold; it found the object in every run
+  load: 38 to 52% before it, and other agents' builds during it (one more psxrs-build and
+  16 clang processes at 10:08, the title's own included). So 1780 s of compiling is a busy machine's
+no relink after it: every later change is in the host. The PROTECT request main added is sent only
+  for sceKernelMprotect, which this title does not import
+
+runs: host commit, length, what it was for. "Draw log" slows a run: no speed is taken from one
+  28  6248900  player ended by PID at about 421 s (waiting for input); draw log, packet dump
+  29  cc7ac53  891 s, its limit; no draw log
+  30  2d23b8a  ended by PID at about 329 s (its question was answered); no draw log
+  31  6634fc0  891 s, its limit; no draw log. Speeds until 11:27 (then this branch's gate ran)
+  32  6decb33  ended by PID after 17 s: its draw log could not answer the question
+  33  b388136  892 s, its limit. The owner's command, with a copy of 31's saves, no developer
+      switch but the draw log, and no draw survey: a refused draw would have ended it. It had no
+      refused draw, fault or failed import. lift-image had gone 0.66 s after the end
+  32 and 33 are past the brief's four runs: the lead asked for the draw log and a check of the steps
+no import failed, no draw was refused in 29 to 31, and none of 28 to 31 logged a host exception
+save folders: 28 used the default ones (an oversight): nothing was saved, and %LOCALAPPDATA%\psxrs
+  \savedata did not exist at any check, the last after run 31. 29 to 33 each had a new folder of
+  their own; 32 and 33 started with a copy of run 31's saves
+
+where it gets to (seconds into run 31; captures)
+  state 13 (run 27's endless one) is passed; start-up ends at state 19, and scene 3 starts
+  logos: Idea Factory / Compile Heart, Marvelous, Acquire, CRIWARE (28: window-122, 142, 161, 181)
+  the auto-save notice, with its icon (29: window-222); Cross dismisses it. It does not time out
+    within 118 s (29). "System data will be created.", Yes (29: window-342); not asked when there
+    is a save (33)
+  title screen (29: window-442); a button starts the story at once. No main menu was seen
+  story, scene 10: the moon, a first dialogue (29: window-562), then two more parts. Options, Left,
+    Cross ("Skip this story?", Yes) skips each
+  scene 8 from 610 s at the latest: a battle's loading screen (31: window-701, presented-b.png),
+    until the run's limit. No battle was seen in 31
+the first textured draw is the first logo: 1920x1080 BC7, 1D thin, blended, in 28's draw log
+saves the title made: SysSavedata00 (1048576 bytes) and Savedata00 (auto-save), each with icon0.png
+  and param.sfo. It is the first use of W-X8's save data by this title
+
+what was wrong in the pictures
+  28: no save icon and no dialog frame: the renderer refused every draw with an integer vertex
+    attribute (data format 10, number format 4), 3 to 5 a frame. Fixed in cc7ac53
+  nothing else was seen. Nothing was compared with a console, and these are stills: motion is
+    unproven, the characters' mouths and eyes included
+  the title screen's tilted black wedges are the title's own: after the island, two draws with the
+    tint 0 0 0 1. The first is a 5109-long band rotated by its bone by 7.0 degrees (0.1279 over
+    1.0421), its edge at (0, 112) in the frame. The second uses the same bone; its corners were
+    not logged. The island (2880x1624, drawn as 2160x1218) is upright and covers the screen
+  the loading screen's black bars are the title's own: two quads, tint 0 0 0 1, whose vertices
+    (280 to 287, read from the title's memory, read-only) end at rows 1020 and 60 of 1080. The
+    presented frame has them, every draw's scissor and viewport are the whole frame, and the
+    1920x1080 background texture has no black rows. Our window adds none of it
+  mouth03: the dump has cha08 mouse00 to 02 only. The title tries mouse03 and then mouth03 and
+    opens nothing further in that series. 99 paths never opened in 29; none is in the dump in any
+    case. 1373 MB of /adv holds no "cha08_mouth" (a compressed container could hide it)
+
+frame times, from the end of one flip to the end of the next. 29 and 30 had no spread: theirs are
+  10 s intervals divided by frames. 31: medians of its settled 10 s intervals [95%; the most]
+            29 (load 30-38%)  30                 31
+  logos     about 220 ms      about 164 ms       70 to 73 ms [74 to 79; 85]
+  title     about 460 ms      not comparable *   150 to 160 ms [157 to 172; 204], load 41-65%
+  dialogue  about 645 ms      -                  321 to 328 ms [328 to 348; 352], load 33-42%
+  * about 810 ms at 73 to 80% load. Nothing is said about the flip change from it
+  29's dialogue is one interval of 16 frames. Single runs, other agents' compilers beside them
+  (31's load samples name them): no share of the gain is given to any one change
+
+what cost the time
+  a write to the guest (9eecd66). WriteProcessMemory asks for the whole region's protection. A
+    live title's region query (read-only): 40.2 ms for 2 GB, 2.4 ms for 288 MB, 2.6 us for 4 KB;
+    a 16-byte read 24, 11 and 3 us. A 16-byte write into 512 MB in use: 3.0 ms before, 0.23 us
+    after; into 4 KB 0.8 and 0.27 us. Run 30's title screen: V31V01UiScY, mLVL7N7BVBg and
+    HlTPoZ-oY7Y took about 4.1 ms a call, about 95 calls a frame
+  a flip (ed4e8a2): 51 to 56 ms of read-back each in 29. A picture copied from a buffer like the
+    old one takes 41 to 49 ms, and from cached memory 2.1 to 2.8. Now copied on the device with
+    nothing read back: about 0.5 ms a flip
+  a draw's buffers (ac13b23): 58 us to make and 80 to 99 to release each, with memory of its own.
+    20350 took 9 ms in all in 31's title interval. 30: 89 to 306 ms in its sampled intervals
+  the idea that a submit waited for a flip's read-back was wrong: that wait was 0 ms in 30
+  an import's entry in the registry (35c8efe): 2.0 to 2.2 us a call before, 0.10 to 0.13 after
+    (in the registry alone, three rounds of a million calls, on a busy machine)
+where a title-screen frame goes in 31 (about 164 ms, main): submit 63, waiting for thread 3's job
+  40, WaitEqueue 7, outside host calls 48 (the title's code and about 368 calls' transport).
+  Of a submit: programs 16, reads 15, draws 10, pipelines 6, textures 5, releases 1 (about 53 of 61)
+
+memory and exit
+  player: run 27 grew by about 4.3 MB a second to 4010 MB. Its working set was at most 381 MB in 28
+    (419 s), 546 in 29 (888 s); private 950 and 1571 MB (kept textures; a cache of 2 GB at most)
+  31: at most 510 MB working set and 1865 MB private, over all its load samples (every 15 s)
+  lift-image, working set / private at the end: 3084 / 3146 MB (28), 3382 / 3639 (29),
+    3507 / 3758 (31). 145 to 170 handles in 31 (765 in 27)
+  it had gone 0.5 to 0.8 s after the player was ended in 28 to 31
+
+audio (1c017c4; nobody listened)
+  30: about 4.0 to 4.2 s of sound went to the device in each 10 s: 40% of its rate. A test that
+    plays silence: 2.00 s in 256-frame buffers took 4.99 s, in 512-frame ones 3.09 s, and 1024 and
+    2048 at their rate. The sink let two buffers wait, 11 ms of 256-frame ones. Now about 43 ms
+    may: 1.99 s, and the other lengths at their rate
+  31: one device; 10.0 to 10.3 s of sound in each settled 10 s interval; two writes found the
+    device empty, both in one start-up interval. No silent buffer in the title screen's settled
+    intervals; all silent in the first dialogue after its first seconds (unknown if that is right)
+  "found it empty" cannot rule gaps out: it was 0 in most intervals at 40% of the rate
+
+the loading screen in 31 (scene 8): moving until about 770 s, then not shown to be moving
+  579 to 622 s: 414 files opened, about 319 MB read from 570 to 630 s. Frames about 200 ms,
+    one 11.5 s
+  630 to 770 s: thread 3 makes 5000 to 7700 scePthreadSelf calls a second in most intervals, from
+    0x1406f50a0, which asks which worker it is: it compares the id with a table's (at least three).
+    Not itself a lock or a spin. Samples return through 0x1405f1ba9 or 0x1405f74a5 (not
+    identified). Frames grow from 0.4 to 0.7 s; 154 more files are opened from 720 to 753 s
+  from 770 s: samples in the JSON parser (0x1403ebb99, 0x1403ec399, 0x1403eb9d3, 0x1403ec6e0 and
+    its allocation, 0x1403ec83f) and libc's heap lock: 21000 to 26000 locks and as many unlocks
+    each 10 s. Frames of 15.5 to 17.2 s. No file opened. Not known: whether each long frame
+    parses new data or the same again
+  thread 74 reads Sound/se_kankyo.awb in 32 KB steps. The offsets move on within each burst (583,
+    660 to 670 and 826 s); the bursts at 670 and 826 s end at the same one, 0x5693e0. It looks
+    like background sound, not the loading; that the file loops is not shown
+  main waits in scePthreadCondWait for thread 3's job at most of its samples
+  33 (no progress lines): scene 8 from 505 s at the latest, the same screen with another card
+    (window-721, 782, 882) until 892 s: at least 385 s of it, and no battle
+  so the time goes to thread 3's work and its import round trips, not to disk reads, which
+    stop for minutes (about 320 MB read by 630 s, about 326 from 720 to 780 s)
