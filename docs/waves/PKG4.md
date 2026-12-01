@@ -139,5 +139,14 @@ inode 0, because the root's inode number comes from its count. `formats/cnt.rs`:
 the PFS image's end cannot overflow. New tests: `tests/directory_blocks_tests.rs`, and the
 opt-in `tests/directory_blocks_dump_tests.rs`, over the package in `PSXRS_DUMP_PS4`.
 
+**Empty files.** Samurai Maiden's update has 132 regular files of size 0. Each has one block in
+its inode, and the reader refused them. A file now needs exactly the blocks its size fills, and
+one if it is empty, so an empty file opens with size 0. A size with too few blocks (or none), or
+too many, is refused. Nothing in the 132 inodes marks them as anything but files: their flags
+(`0x10`) are those of other files, and 86 of them are not in the base, so they do not stand for
+base files. The other 46 have the path of a base file that is not empty (274,091,031 bytes
+together). As for any file, the update's copy wins. No run of the title has shown that this is
+what it expects. Tests: `tests/file_size_tests.rs`.
+
 Lead rerun recorded in ledger: 57 tests at merge (49 package + 7 CLI + 1 style); the ledger row
 previously said 59 (audit 2026-11-29).

@@ -35,6 +35,9 @@ pub fn read_file(
 ) -> Result<Vec<u8>, Error> {
     check(path, source, inode, field)?;
     let mut out: Vec<u8> = Vec::new();
+    if inode.size == 0 {
+        return Ok(out);
+    }
     for block in 0..u64::from(inode.blocks) {
         out.extend_from_slice(&read_block(handle, path, source, inode, block, field)?);
     }
@@ -42,7 +45,8 @@ pub fn read_file(
     Ok(out)
 }
 
-/// The inode's block run lies inside the sector map and its size needs every block.
+/// The inode's block run lies inside the sector map, and its size needs every block and no more.
+/// An empty file still has one block.
 pub fn check(path: &str, source: &Source<'_>, inode: &PfsInode, field: &str) -> Result<(), Error> {
     if inode.blocks == 0 || inode.blocks > limits::MAX_FILE_BLOCKS {
         return Err(Error::new(path, 0, field, Reason::FieldOutOfRange));
@@ -51,7 +55,11 @@ pub fn check(path: &str, source: &Source<'_>, inode: &PfsInode, field: &str) -> 
     if last >= source.sector_map.len() {
         return Err(Error::new(path, 0, field, Reason::FieldOutOfRange));
     }
-    if inode.size <= (inode.blocks as i64 - 1) * pfs::BLOCK_SIZE as i64 {
+    let blocks = u64::try_from(inode.size)
+        .map_err(|_| Error::new(path, 0, field, Reason::FieldOutOfRange))?
+        .div_ceil(pfs::BLOCK_SIZE)
+        .max(1);
+    if blocks != u64::from(inode.blocks) {
         return Err(Error::new(path, 0, field, Reason::FieldOutOfRange));
     }
     Ok(())

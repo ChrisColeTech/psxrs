@@ -34,7 +34,7 @@ fn a_real_package_lists_and_reads_files_from_the_whole_tree() {
     for file in files {
         if file.size == 0 {
             empty += 1;
-            continue;
+            assert!(package.read(&file.path).expect("reads").is_empty());
         }
         let reader = Pkg4Reader::open(&package, &file.path).expect("its blocks are valid");
         assert_eq!(reader.expect("it is listed").size(), file.size as u64);
