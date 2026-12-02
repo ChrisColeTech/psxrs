@@ -48,6 +48,54 @@ steps = ["status", "focus", "press Cross~0.1 ; 0.2", "release Cross",
 [ps5-folder-shell.checks]
 shell = "Grand Theft Auto VI title icon centered in the psxrs shell"
 
+# Neptunia's first battle (BATTLE2.md, "Battle runs"): a quiet test run on GPU 1 (bus 04). Each
+# press waits for its screen, matched twice by play_match.ps1 within the limit; a screen that does
+# not come stops the presses. After the route it watches (a capture every 5 s) until the limit or
+# `end` in <run folder>\commands.txt. The package and references are outside the repository and
+# read only: they are game data. The limits were measured on runs 34 to 37 and 43 to 51.
+[neptunia-battle]
+title = "Hyperdimension Neptunia"
+backend = "lift"
+source = 'D:\Projects\psxrs\target\packages\neptunia'
+image_sha256 = "6e4b1a8cf1dc4f5af2c4161d7093fef2fa04864d9f2b2d399209ef54dfc019f3"
+references = 'D:\Projects\psxrs\target\references\neptunia'
+about = "Quiet run through the notice, title and story parts to the first battle, then watching"
+seconds = 1500
+# run 51's battle; pick a run's own with play.py summary <folder> <from> <to>
+window = [430, 513]
+sheet_every = 30
+env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
+steps = ["watch"]
+# screen, limit, settle (s between the two matches), wait (s for the first), press; `need` adds
+# limits on other scores: what a lost draw leaves out (the notice's icon, the dialog's panel)
+route = [
+  {screen = "notice", limit = 1.5, settle = 0, wait = 240, press = "Cross", need = ["cyan >= 30"]},
+  {screen = "create", limit = 1.5, settle = 0, wait = 60, press = "Cross", need = ["panel <= 1"]},
+  {screen = "title", limit = 10, settle = 45, wait = 120, press = "Cross"},
+  {screen = "part1", limit = 2, settle = 45, wait = 120, press = "skip"},
+  {screen = "part2", limit = 2.5, settle = 3, wait = 120, press = "skip"},
+  {screen = "part3", limit = 4.5, settle = 3, wait = 120, press = "skip"},
+]
+# The skip dialog: its box at most 5 and its buttons at most 6 from the chosen side's reference,
+# and at least 10 nearer than the other side's
+dialog = {box = 5, buttons = 6, margin = 10}
+[neptunia-battle.match.screens]
+notice = 'run34\dpi-c.png'
+create = 'run34\dpi-d.png'
+title = 'run34\dpi-f.png'
+part1 = 'run34\dpi-h.png'
+part2 = 'run34\dpi-m.png'
+part3 = 'run34\dpi-q.png'
+[neptunia-battle.match.parts]
+yesbox = {region = [0.20, 0.36, 0.60, 0.35], refs = ['run34\dpi-l.png']}
+yes = {region = [0.262, 0.612, 0.478, 0.094], refs = ['run34\dpi-l.png']}
+nobox = {region = [0.20, 0.36, 0.60, 0.35], refs = ['run31\window-382.png', 'run31\window-561.png']}
+no = {region = [0.262, 0.612, 0.478, 0.094], refs = ['run31\window-382.png', 'run31\window-561.png']}
+icon = {region = [0.48, 0.222, 0.06, 0.10], refs = ['run34\dpi-c.png']}
+panel = {region = [0.19, 0.33, 0.10, 0.38], refs = ['run34\dpi-d.png']}
+[neptunia-battle.match.colours]
+cyan = [0.48, 0.222, 0.06, 0.10]
+
 # The window's input as the guest's pad data: the line under the details is scePadReadState's
 # output, and run.log carries one "run: Pad as a title reads it: ..." line per change.
 [ps4-folder-pad]
