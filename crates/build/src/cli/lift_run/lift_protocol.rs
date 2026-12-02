@@ -6,8 +6,10 @@ mod faults;
 mod guest_access;
 mod guest_call;
 mod image;
+mod imports;
 mod progress;
 mod protect;
+pub(crate) mod sampler;
 mod trace;
 mod workers;
 
@@ -18,7 +20,9 @@ use std::time::{Duration, Instant};
 use channel::{Channel, Event};
 use context::Context;
 use faults::Faults;
+use imports::{host_imports, import_of};
 use os::{Backend, Call, ImportTrace, RegistryError, Value};
+use sampler::marks;
 
 use crate::lift::Manifest;
 
@@ -55,6 +59,7 @@ pub(super) fn execute(
         registry.forget_calls().map_err(|error| error.to_string())?;
     }
     let hosts = host_imports(manifest);
+    let sampler = sampler::start(&child, root, imports::names(&hosts))?;
     let mut workers = workers::Workers::new();
     let mut done = None;
     let mut fault = None;
@@ -78,6 +83,7 @@ pub(super) fn execute(
         let context = Context::parse(&line, channel.clone(), Arc::clone(&access))?;
         let (library, nid) = import_of(&hosts, context.index())?;
         let (library, nid) = (library.to_owned(), nid.to_owned());
+        marks::enter(context.thread(), context.index(), context.caller());
         let worker_registry = Arc::clone(&registry);
         let worker_channel = channel.clone();
         let worker_faults = Arc::clone(&faults);
@@ -119,10 +125,14 @@ pub(super) fn execute(
             // The response channel is advisory: after the lifecycle stop the child may
             // already be gone, and the reported fault plus its exit status carry the run
             // result, so a failed write never becomes the reported boundary.
+            marks::leave(thread);
             let _ = respond(&worker_channel, context.request(), result);
         }))?;
     }
     faults.end();
+    if let Some(sampler) = sampler {
+        sampler.finish();
+    }
     if done.is_some() {
         // A thread that failed while main's end was being read is still the run's result. (After
         // a guest that went away, it is only what that did to the calls it had open.)
@@ -149,34 +159,6 @@ pub(super) fn execute(
     }
     let trace = registry.trace().map_err(|error| error.to_string())?;
     Ok((trace, registry.calls()))
-}
-
-/// The runner's index for the runtime's own thread-finish call (`LX_KEY_NEXT`), which is no
-/// title's import.
-const KEY_NEXT_INDEX: usize = u32::MAX as usize;
-
-/// The (library, NID) a request's import index names.
-fn import_of<'a>(hosts: &[(&'a str, &'a str)], index: usize) -> Result<(&'a str, &'a str), String> {
-    if index == KEY_NEXT_INDEX {
-        return Ok((os::RUNTIME_LIBRARY, os::THREAD_SPECIFIC_NEXT));
-    }
-    hosts
-        .get(index)
-        .copied()
-        .ok_or_else(|| format!("import context index {index} is invalid"))
-}
-
-fn host_imports(manifest: &Manifest) -> Vec<(&str, &str)> {
-    let mut values: Vec<_> = manifest
-        .imports
-        .iter()
-        .filter(|import| import.resolution != relinker::ImportResolution::BundledGuest)
-        .filter(|import| import.symbol_kind == 2)
-        .map(|import| (import.library.as_str(), import.nid.as_str()))
-        .collect();
-    values.sort_unstable();
-    values.dedup();
-    values
 }
 
 fn respond(

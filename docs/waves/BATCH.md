@@ -757,6 +757,50 @@ layer was on, and one 600-s watch doesn't reach the same game state each time (t
 changes at 330 to 340 s with what is on screen). Tetris on main is about 21 fps over this
 window, about 24 in its later rows.
 
+## W-BATCH sampler: what thread 1's lifted code does (2026-12-02, branch `wave-sampler`, base main `0edcebd`)
+
+The brief is the lead's (its first version is in `wave-overlap`'s BATCH.md, "Brief for the next
+agent"): Neptunia's battle runs at about 6.1 fps, thread 1 makes the flips and spends 85 to 91 ms
+a frame in lifted code outside HLE, and thread 104 yield-spins about 25,000 times a second.
+`PSXRS_LIFT_WHERE` sees a thread only inside an import. An opt-in sampler, then one quiet run;
+the top-20 table goes to the lead before any fix.
+
+### Plan (written before the code)
+
+1. **Host address to lifted function.** `lift-image.exe` already carries a COFF symbol table
+   (`llvm-nm` on Neptunia's image: 45,542 symbols, 44,322 of them `f_<guest address>`), and it is
+   linked at a fixed base (`--image-base 0x180000000`, `--disable-dynamicbase`). So the map is
+   read from the image itself: no linker `.map`, no relink, **and the image hash doesn't
+   change**. A pure reader of the PE headers and the symbol table gives a sorted table of
+   function starts; a RIP maps to the last start at or below it, inside the code section.
+2. **The sampler** lives in the host (`lift-run`), not in the runner, so the image stays exact.
+   `PSXRS_LIFT_SAMPLE=1,104` (off by default) starts one host thread. About every millisecond (a
+   high-resolution waitable timer, so the machine's timer resolution isn't changed) it suspends
+   each chosen guest thread, reads RIP, resumes it, and only then records the sample (nothing is
+   allocated or locked while a thread is suspended). Win32 calls are only in
+   `services/platform`.
+   - **Which OS thread is guest thread N.** The runner keeps `ThreadContext {id, cpu}` in one TLS
+     slot for every guest thread (`runner_c.rs`; the same lookup `PSXRS_LIFT_WHERE` and the fault
+     report use). The sampler reads each guest-process thread's TEB TLS slots, finds the slot
+     where the process's first thread holds id 1, and reads every thread's id from it. A test
+     guards the runner text this depends on.
+   - **HLE share.** The host marks a guest thread as inside an import (which one, and its guest
+     call site) from the moment its request is read until it is answered. A sample taken then
+     counts as HLE, under that import and call site.
+   - **Output:** every 10 s a `lift sample <ms> ms: thread=<id> ...` line per thread with its
+     samples, HLE share and top 20 (guest address or runner symbol, count and share), and the
+     same for the whole run at exit.
+3. **Tests:** the reader on a PE built in the test (a known function's offset gives its `f_`
+   name); the sampler on a host test thread spinning in a known function (most samples land in
+   it); the HLE mark; the guarded runner text.
+4. **One quiet Neptunia run** with this host in a copy of the package (relinked with the host
+   only: the image is not linked again, so its hash stays `cc3c75ea...`), after the lead gives
+   the quiet turn. The top-20 for thread 1 and thread 104's findings go to the lead first.
+
+What would disprove the approach: the image's symbols not covering the hot code (samples landing
+between functions, or in `lx_*` helpers), or the sampler costing more than a few percent of the
+frame rate (compared with main's 6.09 fps).
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |

@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "runner_protect.rs"]
 mod protect;
+#[path = "runner_sampler.rs"]
+mod sampler;
 #[path = "runner_threads.rs"]
 mod threads;
 
