@@ -214,6 +214,20 @@ class Gpu(unittest.TestCase):
         self.assertIn('9 C:\\Games\\g.exe', watcher.found)
 
 
+    def test_tetris_holds_its_presses_0_3_s_and_others_keep_the_default(self):
+        scenarios = play.load_scenarios()
+        tetris = scenarios['tetris-gameplay']
+        self.assertEqual(tetris['backend'], 'lift')
+        self.assertEqual(len(tetris['image_sha256']), 64)
+        self.assertTrue(Path(tetris['references']).is_absolute())
+        self.assertEqual(play_lift_run.press_hold(tetris), '~0.3')
+        self.assertEqual(play_lift_run.press_hold(scenarios['neptunia-battle']),
+                         play_screens.PRESS_HOLD)
+        for wrong in (0, -1, 6):
+            with self.assertRaises(ValueError):
+                play_lift_run.press_hold(dict(hold=wrong))
+
+
 class FakeRun:
     """A run without a player for the route: scores come from a list, time from a counter."""
 

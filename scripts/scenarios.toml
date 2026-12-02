@@ -96,6 +96,26 @@ panel = {region = [0.19, 0.33, 0.10, 0.38], refs = ['run34\dpi-d.png']}
 [neptunia-battle.match.colours]
 cyan = [0.48, 0.222, 0.06, 0.10]
 
+# Tetris Forever (PS5) to Tetris Time Warp's Score Attack (TETRIS.md, run 37's route): presses
+# held 0.3 s, since the game draws about 9 to 17 frames a second and a shorter press can fall
+# between two frames. The package is main's, relinked with the write watch only in a worktree's
+# copy (pass --source and --image-sha256). **The route has no screens yet:** run 37's captures
+# are gone, so the first run is driven through `commands.txt` (the operator lines, logged with
+# captures around each press), and its captures become the references in `references`.
+[tetris-gameplay]
+title = "Tetris Forever"
+backend = "lift"
+source = 'D:\Projects\psxrs\target\packages\tetris'
+image_sha256 = "fe72b5f9c77ae2e059c1efab228acf6907a2cf695f7f5ebb06878bd51794e3d3"
+references = 'D:\Projects\psxrs\target\references\tetris'
+about = "Quiet run through Tetris Forever's menus into Time Warp's Score Attack, then watching"
+seconds = 600
+# gameplay; pick a run's own with play.py summary <folder> <from> <to>
+window = [300, 590]
+hold = 0.3
+env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
+steps = ["watch"]
+
 # The window's input as the guest's pad data: the line under the details is scePadReadState's
 # output, and run.log carries one "run: Pad as a title reads it: ..." line per change.
 [ps4-folder-pad]
