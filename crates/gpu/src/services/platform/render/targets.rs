@@ -3,14 +3,16 @@
 use ash::vk;
 
 use super::RenderDevice;
+use super::zeros::{ZEROS, fill};
 use crate::model::Error;
+use crate::services::new_targets::counted;
 use crate::services::platform::resources::{HostBuffer, Image, four_byte_texels, layers};
 use crate::services::renderer::request::TargetSpec;
 
 pub(super) struct Target {
     pub spec: TargetSpec,
     pub image: Image,
-    /// Nothing has drawn into it yet: its first use clears it.
+    /// Nothing has drawn into it yet: it is all zeros.
     pub fresh: bool,
 }
 
@@ -51,7 +53,9 @@ impl RenderDevice {
         specs
     }
 
-    /// Makes sure the target exists with this shape; a target whose shape changed is new.
+    /// Makes sure the target exists with this shape; a target whose shape changed is new. **A
+    /// new one is all zeros before anything uses it.** Its first draw may cover only part of
+    /// it, and a draw may sample one whose own first draw was refused.
     pub(super) fn ensure(&mut self, spec: TargetSpec, depth: bool) -> Result<(), Error> {
         if self
             .targets
@@ -66,14 +70,17 @@ impl RenderDevice {
                 false => vk::ImageAspectFlags::empty(),
             };
             (
-                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
+                    | vk::ImageUsageFlags::SAMPLED
+                    | vk::ImageUsageFlags::TRANSFER_DST,
                 vk::ImageAspectFlags::DEPTH | stencil,
             )
         } else {
             (
                 vk::ImageUsageFlags::COLOR_ATTACHMENT
                     | vk::ImageUsageFlags::SAMPLED
-                    | vk::ImageUsageFlags::TRANSFER_SRC,
+                    | vk::ImageUsageFlags::TRANSFER_SRC
+                    | vk::ImageUsageFlags::TRANSFER_DST,
                 vk::ImageAspectFlags::COLOR,
             )
         };
@@ -81,7 +88,16 @@ impl RenderDevice {
             width: spec.width,
             height: spec.height,
         };
-        let image = Image::create(&self.context, spec.format, extent, usage, aspect)?;
+        let image = counted(self.targets.contains_key(&spec.address), || {
+            let mut image = Image::create(&self.context, spec.format, extent, usage, aspect)?;
+            let device = &self.context.device;
+            #[cfg(test)]
+            if let Some(value) = self.dirty {
+                fill(&mut self.fills, device, &mut image, value)?;
+            }
+            fill(&mut self.fills, device, &mut image, ZEROS)?;
+            Ok::<_, Error>(image)
+        })?;
         let fresh = true;
         let target = Target { spec, image, fresh };
         self.targets.insert(spec.address, target);
