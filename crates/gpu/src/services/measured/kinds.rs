@@ -42,9 +42,17 @@ pub(crate) enum Span {
     /// Handing a stream's kept bytes to a draw, for a use the watch skipped (shared since
     /// step 3 of (g)'s cost; a copy into a pool buffer before).
     KeptStreams,
+    /// Finding an indexed draw's least and greatest index (`vertex_range`).
+    IndexRange,
+    /// Turning an integer stream into words (`attributes`).
+    StreamWords,
+    /// A texture's key, view and byte count from its T#, before its look (`bound`).
+    TextureSetup,
+    /// Taking a buffer for a read from the pool.
+    PoolTakes,
 }
 
-pub(super) const SPANS: [&str; 12] = [
+pub(super) const SPANS: [&str; 16] = [
     "command reads",
     "packet runs",
     "draw packets",
@@ -57,6 +65,10 @@ pub(super) const SPANS: [&str; 12] = [
     "constant engine",
     "watch looks",
     "kept streams",
+    "index ranges",
+    "stream words",
+    "texture set-ups",
+    "pool takes",
 ];
 
 /// What may come between two reads of one place. **This only counts them. It isn't a rule for

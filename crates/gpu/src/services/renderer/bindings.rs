@@ -13,7 +13,7 @@ use super::vertex_range::{Fetch, Reach};
 use super::{attributes, formats};
 use crate::model::descriptors::BufferView;
 use crate::model::{Draw, Error, Indices};
-use crate::services::measured::{self, Kind};
+use crate::services::measured::{self, Kind, Span, spent};
 use crate::services::watch_check;
 
 pub(super) fn fixed<const N: usize>(words: &[u32]) -> [u32; N] {
@@ -114,7 +114,10 @@ fn add_streams(
         // Pushed first, so that a refusal of its format still gives its buffer back.
         let format = match attributes::integers(&view) {
             Some(integers) => {
-                let words = integers.words(&stream.bytes, stream.stride, stream.offset);
+                let (stride, offset) = (stream.stride, stream.offset);
+                let words = spent(Span::StreamWords, || {
+                    integers.words(&stream.bytes, stride, offset)
+                });
                 let read = std::mem::replace(&mut stream.bytes, StreamBytes::Read(words));
                 pool.keep_stream_bytes(read);
                 stream.stride = stream.stride.min(1) * attributes::WORDS_STRIDE;

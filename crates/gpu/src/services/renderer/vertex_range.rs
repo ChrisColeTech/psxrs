@@ -14,6 +14,7 @@ use super::attributes;
 use super::formats::element;
 use crate::model::Error;
 use crate::model::descriptors::BufferView;
+use crate::services::measured::{Span, spent};
 
 /// The vertex and instance indices a draw fetches with, before any V# limits them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -106,7 +107,7 @@ impl Reach {
                     place.fold(0u32, |value, byte| value << 8 | u32::from(*byte))
                 };
                 let values = || bytes.chunks_exact(size).map(value);
-                values().min().zip(values().max())
+                spent(Span::IndexRange, || values().min().zip(values().max()))
             }
             None => count.checked_sub(1).map(|last| (0, last)),
         };

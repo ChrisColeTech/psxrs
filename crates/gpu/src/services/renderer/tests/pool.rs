@@ -168,3 +168,23 @@ fn the_pool_keeps_no_more_than_its_count() {
         .count();
     assert_eq!((kept, new), (READ_POOL_BUFFERS, 10));
 }
+
+/// The reads phase's new timers count their work: a take from the pool and an indexed draw's
+/// index range, each once.
+#[test]
+fn takes_and_index_ranges_are_timed() {
+    use crate::services::measured::{self, Span};
+    use crate::services::renderer::vertex_range::Reach;
+    let _alone = measured::measuring_alone();
+    let submit = measured::submit();
+    let mut pool = Pool::default();
+    let indices = (vec![3, 0, 1, 0, 2, 0], ash::vk::IndexType::UINT16);
+    let reach = Reach::new(Some(&indices), 3, 0, 1);
+    let taken = pool.take(16);
+    pool.keep(taken);
+    drop(submit);
+    let spans = measured::taken_spans();
+    assert_eq!(spans[Span::IndexRange as usize].0, 1);
+    assert_eq!(spans[Span::PoolTakes as usize].0, 1);
+    assert_eq!(reach.first_vertex(), 1, "the least index");
+}
