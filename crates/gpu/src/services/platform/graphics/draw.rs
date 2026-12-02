@@ -162,11 +162,13 @@ impl Graphics<'_> {
         let command_buffers = [command];
         let submits = [vk::SubmitInfo::default().command_buffers(&command_buffers)];
         let started = Instant::now();
-        // SAFETY: the queue, command buffer and fence are live; this thread owns the queue.
+        // SAFETY: the queue, command buffer and fence are live; the queue's lock is held.
+        let submitted = context
+            .queue
+            .with(|queue| unsafe { device.queue_submit(queue, &submits, self.fence) });
+        submitted.map_err(|error| vk_error("draw submission", error))?;
+        // SAFETY: the fence was given to the submit above.
         unsafe {
-            device
-                .queue_submit(context.queue, &submits, self.fence)
-                .map_err(|error| vk_error("draw submission", error))?;
             device
                 .wait_for_fences(&[self.fence], true, u64::MAX)
                 .map_err(|error| vk_error("draw fence wait", error))?;

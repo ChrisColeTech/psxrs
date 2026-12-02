@@ -23,7 +23,8 @@ pub(crate) struct Context {
     pub instance: Instance,
     pub physical: vk::PhysicalDevice,
     pub device: ash::Device,
-    pub queue: vk::Queue,
+    /// Every submit, present and wait for the device to be idle goes through its lock (G37).
+    pub queue: super::queue::Queue,
     pub queue_family: u32,
     pub properties: vk::PhysicalDeviceProperties,
     pub memory: vk::PhysicalDeviceMemoryProperties,
@@ -73,7 +74,7 @@ impl Context {
                 instance,
                 physical: parts.physical,
                 device: parts.device,
-                queue: parts.queue,
+                queue: super::queue::Queue::new(parts.queue),
                 queue_family: parts.queue_family,
                 properties: parts.properties,
                 memory: parts.memory,
