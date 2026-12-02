@@ -33,8 +33,16 @@ All are reference-matched to shadPS4Plus under `src/`, unless a row names anothe
 | Export formats: 2 takes red and green; 4 is four halves, whatever the target | `video_core/amdgpu/regs_shader.h:141-160`, `shader_recompiler/frontend/translate/export.cpp:30-94` |
 | `BLEND_BYPASS`: not blended, with blending on | `renderer_vulkan/vk_pipeline_cache.cpp:387`; PS4Recomp `pkg/runtime/modules/libSceGnmDriver/ps4_gnm_resources.mm:2330` |
 | Depth info `0x80000003`: 32-bit float, one sample, no HTILE; bit 31 is the range precision | `video_core/amdgpu/regs_depth.h:198-211` |
+| **One source only:** with alpha left out of the shader mask, the hardware blends with a source alpha of 1 | `renderer_vulkan/vk_graphics_pipeline.cpp:329-349`. PS4Recomp `ps4_gnm_resources.mm:2344` says the same, but cites it |
+| **Reference behaviour, not a console fact:** these targets are blended on the device when blending is on and not bypassed (the lead's decision, 2026-12-01) | `renderer_vulkan/vk_pipeline_cache.cpp:387`; PS4Recomp `ps4_gnm_resources.mm:2330` |
 
-**Not settled:** how the console blends 32-bit floats. None of the references above says.
+**Open:** how the console blends 32-bit floats: its rounding, NaN, infinity and 0 times
+infinity. Neither the references nor any other source on this machine says. The
+device side is from the Vulkan spec's framebuffer chapter,
+<https://docs.vulkan.org/spec/latest/chapters/framebuffer.html>, the one page fetched:
+`COLOR_ATTACHMENT_BLEND` says which formats blend; float blending has "no lower" precision than
+the format and isn't clamped; rounding, NaN and infinity aren't defined there; MIN and MAX ignore
+the factors.
 
 ## What is built (`renderer/float_pairs.rs`, `float_pairs/drawn.rs`)
 
@@ -43,15 +51,28 @@ but 8-bit RGBA before it asks for a device format.
 
 - **Drawn into:** export formats 2 and 4, when every colour export of the pixel program has that
   form and the channels the draw writes. Write masks work. The channels the target doesn't have
-  are dropped. Blending is off in the request, so it is in the pipeline key. A full-target draw
-  is a normal draw.
+  are dropped. A full-target draw is a normal draw.
+- **Blending** (`float_pairs/blend.rs`). Off, bypassed, or in a draw that writes neither
+  channel, it changes nothing. Otherwise a source alpha factor becomes 1 when the shader mask
+  leaves alpha out (the one-source fact above). A blend whose colour and alpha are then both
+  source times one plus target times zero, with add, writes the source as it is, and is drawn
+  without the device's blending (`1ecce31`; run 46's `0x40000504` with shader mask 3 is that).
+  **Any other blend is the device's, in 32-bit floats** (the reference behaviour above), with the
+  exported alpha as the source alpha: run 47's `0x40000504` with export format 4 and shader mask
+  `0xf` is that. It needs the device's `COLOR_ATTACHMENT_BLEND` for the format. **Refused by
+  name:** a factor of the target's alpha or the saturated source alpha, in either equation (the
+  target has none); min or max with factors other than one; and a blend of the source's alpha,
+  with alpha in the shader mask, whose exports aren't all four halves with their second pair.
+  The rewrite is in the register's numbers, before the pipeline key.
+- **Run 47** (W-BATTLE2's list, run ended): 2,032 refused draws, all `0x40000504` with export
+  format 4, shader mask `0xf`, target mask `0xf` and no bypass, in three program pairs. The
+  device's blend draws all of them.
 - **A draw that writes neither channel** skips every state and export check, so its depth,
   stencil and kills work as before. The device must still have the format.
 - **Refused when a channel is written, and what that protects:** a first slice (another slice's
   texels), an endian swap (swapped bytes), fast clear (texels that CMASK may say are cleared),
   compression and DCC (how the texels are read), a blend clamp (the values), more than one sample
-  (partly covered pixels), another logic operation (the values), blending without the bypass
-  (the values), a written channel that the shader mask or the export leaves out (a value that
+  (partly covered pixels), another logic operation (the values), a written channel that the shader mask or the export leaves out (a value that
   isn't the program's), and any other export format or form.
 - **Sampled:** a T# over the target must have format 11, type 7, one level, the 2D type, the
   target's pitch and tile mode, and no more than its size. It can't be a PS4 Pro layout or padded

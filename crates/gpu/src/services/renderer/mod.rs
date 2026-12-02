@@ -98,8 +98,9 @@ impl DeviceRenderer {
             return Ok(None);
         }
         let mut blend = pipeline_state::blend(registers, 0);
-        // A target of two floats is drawn only when blending would change nothing.
-        blend.enabled &= color.is_none_or(|target| target.format != float_pairs::FORMAT);
+        if let Some(target) = color.filter(|it| it.format == float_pairs::FORMAT) {
+            blend = float_pairs::blend::equation(registers, target.address)?;
+        }
         if !blend.enabled {
             // The equation is not read: source * one + target * zero stands in for it.
             (blend.color, blend.alpha) = ((1, 0, 0), (1, 0, 0));

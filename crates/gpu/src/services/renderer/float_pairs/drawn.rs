@@ -6,7 +6,7 @@ use shader::{ColorFormat, ExportControl};
 
 use super::refuse;
 use crate::constants::registers::*;
-use crate::model::{Error, Registers, pipeline_state};
+use crate::model::{Error, Registers};
 
 /// Red and green.
 const CHANNELS: u32 = 0b11;
@@ -48,14 +48,7 @@ pub(super) fn state(registers: &Registers, at: u64) -> Result<(), Error> {
     if operation != LOGIC_COPY {
         return refuse(&format!("logic operation {operation:#x}"), at);
     }
-    // How the console blends 32-bit floats isn't settled. With the bypass it doesn't blend:
-    // shadPS4Plus `renderer_vulkan/vk_pipeline_cache.cpp:387` and PS4Recomp
-    // `pkg/runtime/modules/libSceGnmDriver/ps4_gnm_resources.mm:2330`.
-    let blended = pipeline_state::blend(registers, 0).enabled;
-    if blended && info & COLOR_INFO_BLEND_BYPASS == 0 {
-        let control = registers.get(BLEND_CONTROL_0);
-        return refuse(&format!("blending ({control:#x})"), at);
-    }
+    // Blending is `blend::equation`'s.
     // A written channel that the program doesn't export would be something else's.
     let mask = registers.get(COLOR_SHADER_MASK) & 0xf;
     if written & !mask != 0 {
@@ -87,6 +80,15 @@ pub(super) fn exports(
     let colors = exports.iter().filter(|it| it.target == 0 && it.enable != 0);
     if colors.clone().next().is_none() {
         return refuse("a program that exports no colour", at);
+    }
+    // A blend of the source's alpha needs the program to export one: only four halves have
+    // it, in their second pair. What the console uses without one isn't settled.
+    if super::blend::reads_alpha(registers) {
+        let has_alpha = |it: &&ExportControl| it.compressed && it.enable & 0b1100 != 0;
+        if !compressed || !colors.clone().all(|it| has_alpha(&it)) {
+            let what = format!("a blend of the source's alpha and export format {register:#x}");
+            return refuse(&format!("{what}, whose exports don't all have one"), at);
+        }
     }
     for export in colors {
         let enable = u32::from(export.enable);
