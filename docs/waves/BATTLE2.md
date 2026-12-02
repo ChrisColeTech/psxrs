@@ -85,6 +85,13 @@ Purple Heart now has a shadow (`run48b\captures\121-watch.png`). The battle ran 
 largest share; streams and textures are most of them. Batches take 13.8% and device set-ups
 14.5%. Other agents ran too (load 13 to 46%), so this isn't a clean speed result.
 
+**Runs 49 and 50 (main `299c6a0`, and the same with W-BATCH's `12f7183`).** A Yoshi build was
+loading the CPU, so neither speed is clean. Run 49 reached the battle at 0.79 fps, and the shadow
+shows again. Its draw buffers were made and freed about 1,070 times every 10 s, costing 8.8% of
+submit time. Run 50 never reached the battle, because its window was clicked and the driver of the
+time stopped there. The owner's rules since then are in the evidence: clicks on our window are
+only logged, and an agent always closes the window it opened.
+
 **Open, for the ledger:**
 1. **Float-pair blending.** W-TARGETS' rule must cover export format 4, shader mask `0xf`,
    target mask `0xf` and blend `0x40000504`, with no bypass. Merged in `a97b632`, but no run

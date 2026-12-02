@@ -215,3 +215,52 @@ run 48 again (run folder run48b): main a612014 (the lead's device order: discret
       1818 ms. The draws phase moved into "batches"; device set-ups grew from 0.96 to 10.2 s
     no line in the log gives flushes by reason or new targets and their time
   output: runs\run48b-20261201-205257.out.txt, 50991 lines, SHA-256 c03eddb5e7ce0d22...
+
+runs 49 and 50 (approved by the lead): survey off, bus 04, the same route. A Yoshi build
+  (nxrs-build.exe 2566432, a child of the nxrs launcher) ran on the CPU through both, with the
+  lead's leave; run.ps1 logged it as allowed. The start refuses, and a watcher in the driver
+  quits ours within 2 s, if a game, emulator or other D:\Projects program is on GPU 1 (an nxrs
+  launcher with no child but such a build is not busy)
+  hosts: run 49 main 299c6a0, target\battle2\host49, SHA-256
+    06763e43b2cf7e90c1b1ddf0783d95b6c3087cf37864ca097b7e934886a6e370; run 50 the same with
+    W-BATCH's 12f7183 (draw memory kept at its high-water mark) merged, not committed,
+    target\battle2\host50, SHA-256
+    e6f28d19dd8f982bae86a51d7a3dadcf400e3ec6875cdd3eb83842973c7ae663
+
+  run 49: 22:23:55 to 22:33:20, player 6043556, graphics line and nvidia-smi on bus 04. Checks:
+    notice 1.07, create 0.97, title 6.04, parts 1.07, 1.32, 3.44 (second matches); steps done
+    303.6 s; battle from about 479 s; driver's end at 564.9 s, closed, exit code 0. By eye the
+    shadow shows again (run49\captures\142-watch.png). No refusal, fault or stop. 24 inputs,
+    all the pipe's. The owner used the PC (installers in front) but not our window. Load 58 to
+    92%, mean 72% (66.5% in the battle): NOT CLEAN
+    the battle, 479 to 565 s (window.py and shares.py; 8 rows): 67 flips in 84.6 s, 0.79 fps,
+      row medians 1130 to 1303 ms. Submits 74.84 s: reads 50.1%, device set-ups 9.57 s
+      (12.8%), batches 10.3%, frees 5.45 s (7.3%), 21.6% not listed by the renderer, not timed
+      0.002 s. Draw buffers: 8576 made (1072 a 10-s row), 58290 MB, 6.60 s (8.8%); 8576
+      freed, 2.40 s. Batches ended by end of pipe 453 (8973 draws, 19.8 a batch) and full 134
+      (7638 draws, 57.0 a batch). New targets: 0 made, 0 ms
+    output: runs\run49-20261201-222355.out.txt, SHA-256 0be018f0573e329a...
+
+  run 50: from 22:34:02, player 8946620, bus 04. The route matched (part 3 3.44 again) and was
+    done at 271.2 s. THE WINDOW WAS USED from 308.83 s (a click, 0x0201, then presses on its
+    caption, 0x00a1): the driver stopped and left it running. The foreground was
+    SKShinoviVersus.exe, then explorer and an installer (setup.tmp). 25 uses by the end. On the
+    owner's word, quit through the pipe at 22:52:04 (run.log 1081.14 s), closed by 22:52:06;
+    nothing left, and only the two claude.exe on GPU 1 (136 MiB, 0%). It was touched, so its
+    numbers are counts only: no battle window, no comparison with run 49. No refusal, fault or
+    stop; 24 pipe inputs, all before 270 s
+    output: runs\run50-20261201-223402.out.txt, 69332 lines, SHA-256 05fef1f508a5a6ff...
+  the driver's and this wave's background watches ended at once again at about 22:47, as at
+    19:31:29. Not explained
+
+the owner's rules for runs from now on (2026-12-01, after run 50), in the kit's battle.py
+  - quiet mode drops the user's keys, clicks and pads before the game (QUIET.md), so
+    test_run_used only counts dropped events. It is logged and is never a reason to stop
+    pressing, wait or hand the run over. Run 50's clicks did not reach the game, and it should
+    have gone on to the battle. Only a real activation of our window (it comes to the front) is
+    noted for the timings
+  - an agent always closes the window it opened at its planned end: the pipe's quit, then, if
+    the player has not exited 30 s later, its own process through the handle it was started
+    with. Tested on a stand-in with no pipe: quit got no answer, and it was ended after 30 s
+  - unchanged: no start while the owner's game or emulator is on GPU 1, and ours quits within
+    2 s if one appears there
