@@ -1,6 +1,7 @@
 mod context;
 mod depth_clamp;
 mod device_features;
+mod device_order;
 mod dispatch;
 mod graphics;
 mod pipeline;
