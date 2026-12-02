@@ -5,28 +5,45 @@
 //! This z is the third value of what the program fetches, before its own arithmetic, which
 //! isn't run here. The matrix is in the draw's own line, at the start of its first buffer. A
 //! draw whose z isn't known says so, so no such draw is without a line.
+//!
+//! A refused buffer's report (`services/gfx10/report.rs`) has the same for each of its draws,
+//! the refused one too, whatever its depths are. None of them is made or drawn.
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 use ash::vk;
+use os::GuestAccess;
 use shader::{FetchedBuffer, IndexSource, Input};
 
 use super::build::Made;
+use super::fetch::Indices;
+use super::reader::Reader;
+use super::resources::Guest;
+use super::{Draw, resources, stage};
 use crate::constants::DRAW_LOG_ENV;
-use crate::services::renderer::request::{Bound, DrawRequest};
+use crate::constants::gfx10_draw::INDEX_OFFSET;
+use crate::model::Error;
+use crate::model::gfx10::surfaces::Rendered;
+use crate::services::renderer::request::{Bound, DrawRequest, StageRequest};
 
 /// V# formats of three and four 32-bit floats.
 const FLOATS: [u32; 2] = [74, 77];
 /// A V# channel select that takes the third value as it is.
 const THIRD: u32 = 6;
 
-/// Prints the line of a draw that has one, when the switch was on at the first such draw.
-pub(super) fn log(made: &Made) {
+/// How many floats a matrix has.
+const MATRIX: usize = 16;
+
+/// Whether the switch was on when this was first asked.
+pub(super) fn wanted() -> bool {
     static WANTED: OnceLock<bool> = OnceLock::new();
-    if made.request.viewport.min_depth < 0.0
-        && *WANTED.get_or_init(|| std::env::var_os(DRAW_LOG_ENV).is_some())
-    {
+    *WANTED.get_or_init(|| std::env::var_os(DRAW_LOG_ENV).is_some())
+}
+
+/// Prints the line of a draw that has one.
+pub(super) fn log(made: &Made) {
+    if made.request.viewport.min_depth < 0.0 && wanted() {
         eprintln!("draw log: {}", line(&made.request, &made.fetched));
     }
 }
@@ -78,30 +95,64 @@ fn depths(load: &FetchedBuffer, bytes: &[u8], vertices: &BTreeSet<u32>) -> Strin
     format!("{count} vertices, z from {least:?} to {most:?}, {nans} NaN, {missing} not bound")
 }
 
-/// What is known about the draw's z, for each load of three or four floats.
+/// The log's line for a draw that is made.
 pub(super) fn line(request: &DrawRequest, fetched: &[(u32, FetchedBuffer)]) -> String {
-    let used = vertices(
-        request.indices.as_ref(),
-        request.count,
-        request.vertex_offset,
-    );
+    let (indices, offset) = (request.indices.as_ref(), request.vertex_offset);
+    let used = vertices(indices, request.count, offset);
+    let z = positions(&request.vertex, fetched, &used);
+    format!("vertex z of the draw above: {z}")
+}
+
+/// The z of a draw that isn't made, such as one that was refused, and the start of each other
+/// buffer that its vertex program reads, where its matrix is. It only reads memory.
+pub(super) fn unmade(
+    draw: Draw<'_>,
+    rendered: &Rendered,
+    memory: &dyn GuestAccess,
+) -> Result<String, Error> {
+    let indices = resources::indices(draw, memory)?;
+    let (indices, count) = (indices.as_ref(), draw.count);
+    let offset = draw.state.user_config(INDEX_OFFSET).cast_signed();
+    let reach = Indices::new((indices, count), offset, draw.state.instances)?;
+    let guest = Guest { rendered, memory };
+    // The layers, the rectangles and special floats change the module, and not what it reads.
+    let vertex = stage::vertex(Reader(draw.state), (1, false), &reach, false, guest)?;
+    let used = vertices(indices, count, offset);
+    let mut text = positions(&vertex.stage, &vertex.fetched, &used);
+    for (binding, bound) in &vertex.stage.bound {
+        let is_load = vertex.fetched.iter().any(|(at, _)| at == binding);
+        if let (Bound::Storage(bytes), false) = (bound, is_load) {
+            let start = bytes.as_chunks::<4>().0.iter().take(MATRIX);
+            let start: Vec<f32> = start.map(|it| f32::from_le_bytes(*it)).collect();
+            text += &format!("; buffer {binding} starts {start:?}");
+        }
+    }
+    Ok(text)
+}
+
+/// What is known about the z of these vertices, for each load of three or four floats.
+fn positions(
+    vertex: &StageRequest,
+    fetched: &[(u32, FetchedBuffer)],
+    used: &BTreeSet<u32>,
+) -> String {
     let positions = fetched
         .iter()
         .filter(|(_, load)| FLOATS.contains(&(load.descriptor[3] >> 12 & 0x7f)));
     let mut found = Vec::new();
     for (binding, load) in positions {
-        let mut bound = request.vertex.bound.iter();
+        let mut bound = vertex.bound.iter();
         let bytes = bound.find_map(|(at, bound)| match bound {
             Bound::Storage(bytes) if at == binding => Some(bytes.as_slice()),
             _ => None,
         });
-        let text = depths(load, bytes.unwrap_or_default(), &used);
+        let text = depths(load, bytes.unwrap_or_default(), used);
         found.push(format!("binding {binding}: {text}"));
     }
     if found.is_empty() {
         found.push("z isn't known: no load has three or four floats".to_owned());
     }
-    format!("vertex z of the draw above: {}", found.join("; "))
+    found.join("; ")
 }
 
 #[cfg(test)]

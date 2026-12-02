@@ -62,8 +62,6 @@ struct Clear {
     point: u64,
     /// What the HTILE held, or why that isn't known.
     held: Result<Vec<u8>, String>,
-    /// Whether a later draw, also a clear that isn't full, could have written depth.
-    drawn: bool,
 }
 
 /// The last full clear of each surface, by the surface's address.
@@ -99,16 +97,9 @@ impl Cleared {
             None => device.draw(request).map(|()| false),
             Some((Use::Tests(target), point)) => {
                 self.check(&target, point, memory)?;
-                if request.viewport.min_depth < 0.0 {
-                    self.check_depths(&target)?;
-                }
-                if request.depth_test.write {
-                    self.writes(&target);
-                }
                 device.draw(request).map(|()| true)
             }
             Some((Use::Clears(target), point)) => {
-                self.writes(&target);
                 let before = read(&target, memory);
                 let passed = device.draw_counting(request)?;
                 if covers(request, &target, passed) {
@@ -132,28 +123,7 @@ impl Cleared {
             (Ok(_), Ok(_)) => Err("it changed during the clear".to_owned()),
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
-        let drawn = false;
-        self.0.insert(target.address, Clear { point, held, drawn });
-    }
-
-    /// Records a draw that could write depth, before it is drawn.
-    fn writes(&mut self, target: &Target) {
-        if let Some(clear) = self.0.get_mut(&target.address) {
-            clear.drawn = true;
-        }
-    }
-
-    /// Refuses a test of depths below 0 unless the surface only holds its last full clear
-    /// (`range`).
-    fn check_depths(&self, target: &Target) -> Result<(), Error> {
-        match self.0.get(&target.address) {
-            Some(clear) if !clear.drawn => Ok(()),
-            _ => refuse(format!(
-                "a test of depths below 0 on the surface at {:#x}, which holds more than one \
-                 full clear, so its depths may not all be from 0 to 1",
-                target.address
-            )),
-        }
+        self.0.insert(target.address, Clear { point, held });
     }
 
     /// Refuses a test that the host's image might not answer as the console would.
