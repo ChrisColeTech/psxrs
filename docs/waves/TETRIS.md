@@ -137,12 +137,14 @@ protocol 1, as the host does, and its `CODE` is 2. `tetris-lift-2` lacks several
 has (REBUILD.md), and isn't run for a comparison unless the lead says so. **Every dump address
 comes from a run's own draw report.**
 
-### State after run 33 (2026-12-01, 19:20): the first menu
+### State after run 37 (2026-12-01, 22:22): gameplay
 
-**The paragraphs above stop at run 26.** Since then the title draws real pictures, and with the
-depth clamp and the new package it reaches its first menu (run 33, below). Runs 27 to 31 used
-`tetris-relinked`, and 32 and 33 `tetris-fixed`, all on GPU 1. Other builds ran beside some of
-them, so no speed is reported.
+**The paragraphs above stop at run 26.** Since then the title draws real pictures. With the depth
+clamp and the new package it reaches its first menu (run 33), and with three save-data fixes it
+reaches gameplay: Tetris Time Warp's Score Attack, with a piece that falls by itself (run 37,
+below). **That is the X9 gameplay line, except for speed,** which is its own next item. Runs 27
+to 31 used `tetris-relinked`, and 32 to 37 `tetris-fixed`. Other builds ran beside some of them,
+so no speed is reported.
 
 | Run | What it was | What it showed |
 |---|---|---|
@@ -153,6 +155,10 @@ them, so no speed is reported.
 | 31 | headless, flips 1660 to 1674 | The same stop, after 1,675 flips and 3,619 `htile_tests`. **"PRESS ✕ TO PLAY"** is in flip 1674 |
 | 32 | headless, run 31's tool, **only the package changed** (`tetris-fixed`), flips 1660 to 1681 | The same stop, after 1,682 flips and 3,636 `htile_tests`. The same screens, about 7 flips later |
 | 33 | quiet, with a window, tool `a6-AC005CFA` (from `7d60f6a`, with the clamp), `tetris-fixed` | **Past the old stop, to the full title screen, and one Cross: the first menu, "PLAY TETRIS!"** No stop, refusal or fault |
+| 34 | the same, tool `a6-AC005CFA` | Cross, the menu, Square: stopped at `sceSaveDataCreateTransactionResource`, which psxrs didn't have |
+| 35 | the same, tool `a6-86637954` (`3047320`, the save-data batch) | Square: the save directory was made and mounted read-only, then a stop of psxrs's own, `sceSaveDataSaveIconByPath` on a read-only mount, which was wrong |
+| 36 | the same, tool `a6-D438AB7D` (`a612014`: the icon fix and the card by PCI bus) | The first Square did nothing; the second made the save and its icon, then stopped at `sceSaveDataUmount2` mode 0x1 |
+| 37 | the same, tool `a6-897C288A` (`bd6d4d2`: the unmount fix) | **Square, the game library, Tetris Time Warp, its menus, and gameplay: a piece falls by itself.** No stop, refusal or fault |
 
 Run 27 used tool `a6-1E3901CE`, runs 28 to 30 `a6-7E1D36A3`, and run 31 `a6-F94724A7` (tree
 `55e258e`). Nothing was pressed in those runs.
@@ -189,6 +195,69 @@ Run 27 used tool `a6-1E3901CE`, runs 28 to 30 `a6-7E1D36A3`, and run 31 `a6-F947
   starts the same. Whether the shapes' turn is random or comes from the lifter fix isn't
   known. All 3,636 draws from -1 to 1 have z = 0 and no NaN, as all 3,619 of run 31's do, and
   neither log has a fault. **A difference alone doesn't show its cause.**
+
+### Runs 34 to 37: through the save data to gameplay (2026-12-01, 20:12 to 22:22)
+
+Quiet runs with a window (`scripts/quiet_play.py`, no timed presses, a capture every 5 s), each
+on `tetris-fixed`, with every press sent through the control pipe only after `status` said that
+nobody had used the window. In every run, `run.log` has only these presses, and the saves are
+below the run's own folder (`run<N>\savedata\10000000\PPSA25646\savedata0`).
+
+**The route that reaches gameplay (run 37):**
+
+1. The title screen with "PRESS ✕ TO PLAY" (`run37\captures\053.png`), then Cross.
+2. The menu, "PLAY TETRIS!", then Square, which "jumps right into a game". The title makes its
+   save directory, mounts it read-only, sets its icon from `/app0/sce_sys/save_data.png`
+   (527,521 bytes), and unmounts with mode 1.
+3. The GAME LIBRARY, sorted by platform, with "Tetris Time Warp, Original, 2024" first
+   (`062.png`), then Cross, then the game's page (`068.png`), then Cross on PLAY GAME.
+4. Tetris Time Warp boots: its legal screen, then its own "PRESS ✕ TO PLAY"
+   (`run37-after-play.png`), then Cross, then GAME SELECT, with SINGLE PLAYER first.
+5. Cross, then SINGLE PLAYER GAME TYPE (`090.png`), with TIME WARP SCORE ATTACK first. Cross,
+   then its setup (`094.png`: START, level 1, music A), then Cross on START.
+6. The board with "3, 2, GO!" (`run37-after-start.png`), then the first piece.
+
+**Gameplay** (`run37-gameplay.png`, from `101.png` and `107.png`): at 22:20:49 a cyan I piece is
+at the top of the board, with its ghost at the bottom, HOLD, NEXT (S, L, T), LINES 0, LEVEL 1,
+SCORE 0 and TIME 00:00:00. After 30 s with no input it is halfway down, and the game's own clock
+says 00:00:09. A build ran beside it, so **that isn't a speed**: the speed is the next item, as
+its own wave, measured cleanly.
+
+**Hold a press for 0.3 s.** The game draws about 9 frames a second here, about 0.11 s each, so a
+press of 0.1 s can fall between two frames and never be seen. That fits run 36's first Square and
+the first Cross on Time Warp's title. Every press of 0.3 s was seen.
+
+**The three save-data fixes,** each gated, with tests that fail on the old code:
+
+- **`3047320`:** the four calls of the 14 imported ones that psxrs didn't have:
+  `sceSaveDataCreateTransactionResource` and `sceSaveDataDeleteTransactionResource` (a number from
+  1, live until it is deleted), `sceSaveDataPrepare` (it needs a live resource and a mount) and
+  `sceSaveDataSaveIconByPath` (the file copied to the mount's `sce_sys/icon0.png`), in
+  `os/src/save_data/transactions.rs`, with what rps5e and AnyPS5 agree on. Where they disagree or
+  check nothing, the call stops by name. Nothing commits or rolls back: no such call is imported.
+- **`a44c0ac`:** the icon is written on a read-only mount too. Both references write it whatever
+  the mount. The read-only stop in `3047320` was invented, from `sceSaveDataSaveIcon`'s rule.
+- **`5ac12b4`:** `sceSaveDataUmount2` with mode 1 alone is a plain unmount (rps5e backs up only for
+  bit 16, AnyPS5 only for 0x10000). A backup still stops by name, and so does any other bit.
+
+**The card.** The host took Vulkan's device 1, which by about 20:15 had become the card that
+drives the display (W-BATTLE2 found it). **Runs 34 and 35 may have drawn on it,** so their timings
+don't count; their results stand. From run 36 the host picks the second discrete GPU by PCI
+address (`a612014`), and each run's `graphics:` line and nvidia-smi showed bus 04. The player
+also appears on the display card's bus, for the window on that card's screen, and the work is on
+bus 04 (the lead).
+
+**Two slips in the GPU check:**
+
+- **Run 35** started while the check said "GPU 1 has 151 MiB in use": desktop programs at idle,
+  with no game, player or test. That was judged right afterwards, and became the rule: only games,
+  players, emulators and processes from `D:\Projects`, `target`, `cargo`, `psxrs` or `lift-image`
+  count. It should have been asked first.
+- **Run 37's first start** logged GPU 1's processes and threw the check's answer away. The owner's
+  shadPS4 game was there. The watcher (`owner-watch.ps1`, a look every 30 s) quit the run through
+  the pipe 8 s after its start, with nothing pressed, but those 8 s were on the card the owner was
+  playing on. The start now goes ahead only on the check's "free", and the owner's idle launcher
+  doesn't count, though a child of it does.
 
 ### Run 33: the first menu (2026-12-01, 19:14 to 19:19)
 
