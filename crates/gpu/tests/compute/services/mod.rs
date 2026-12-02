@@ -2,4 +2,11 @@
 //! can only dispatch one group with one buffer. The `unsafe` code stays in
 //! `services/platform` (docs/00 section 2).
 
+// The command buffer keeps its times as a `Timing`; nothing here counts them.
+#[allow(dead_code)]
+#[path = "../../../src/services/batch_times.rs"]
+pub mod batch_times;
+#[allow(dead_code)]
+#[path = "../../../src/services/flushes.rs"]
+pub mod flushes;
 pub mod platform;

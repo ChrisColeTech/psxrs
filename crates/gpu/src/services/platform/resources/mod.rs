@@ -7,6 +7,7 @@ mod commands;
 mod format_features;
 mod image;
 mod texels;
+mod timestamps;
 
 #[cfg(test)]
 pub(super) use barriers::{RECORDED, Recorded};

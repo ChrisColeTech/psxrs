@@ -26,6 +26,7 @@ use super::context::Context;
 use super::resources::Commands;
 use crate::constants::KEPT_PIPELINES;
 use crate::model::Error;
+use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
 use crate::services::kept::Kept;
 use crate::services::phases::{Phase, timed};
@@ -100,7 +101,7 @@ impl RenderDevice {
     /// latest. A draw that is refused leaves the ones before it as they were.
     pub fn record(&mut self, request: &DrawRequest) -> Result<(), Error> {
         self.add(request, false)?;
-        match self.batch.is_full() {
+        match self.batch.is_full() || self.held.memory.is_full() {
             true => self.finish(Flush::Full),
             false => Ok(()),
         }
@@ -143,8 +144,11 @@ impl RenderDevice {
             return Ok(None);
         }
         let finish = || self.batch.finish(&mut self.commands);
-        let (draws, finished) = timed(Phase::Batches, finish);
+        let (draws, finished, timing) = timed(Phase::Batches, finish);
         flushes::add(why, draws.len());
+        if let Some(timing) = timing {
+            batch_times::add(why, timing);
+        }
         let mut passed = Ok(None);
         if finished.is_ok() {
             for objects in &draws {
@@ -166,6 +170,9 @@ impl RenderDevice {
 #[cfg(test)]
 #[path = "tests/barriers.rs"]
 mod barriers;
+#[cfg(test)]
+#[path = "tests/batch_timing.rs"]
+mod batch_timing;
 #[cfg(test)]
 #[path = "tests/batches.rs"]
 mod batches;

@@ -3,6 +3,8 @@
 //! 2). Only the files the device layer needs are listed. When it starts to use another module
 //! of `src/services`, that module's line goes here.
 
+#[path = "../../src/services/batch_times.rs"]
+pub mod batch_times;
 #[path = "../../src/services/draw_buffers.rs"]
 pub mod draw_buffers;
 #[path = "../../src/services/flushes.rs"]

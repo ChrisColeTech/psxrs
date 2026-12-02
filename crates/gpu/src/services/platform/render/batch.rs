@@ -9,6 +9,7 @@ use ash::vk;
 use super::objects::DrawObjects;
 use crate::constants::{BATCH_BYTES, BATCH_DRAWS, BATCH_IMAGES, BATCH_SAMPLERS};
 use crate::model::Error;
+use crate::services::batch_times::Timing;
 use crate::services::platform::resources::Commands;
 
 /// What a batch holds until it has finished.
@@ -44,10 +45,15 @@ pub(super) struct Batch {
     pub draws: Vec<DrawObjects>,
     load: Load,
     open: bool,
-    /// How many draws each batch that ended had.
+    /// How many draws each batch that ended had, and the times of each that was submitted.
     #[cfg(test)]
     pub ended: Vec<usize>,
+    #[cfg(test)]
+    pub timed: Vec<Timing>,
 }
+
+/// A finished batch's draws, whether its submit worked, and its times when it did.
+pub(super) type Finished = (Vec<DrawObjects>, Result<(), Error>, Option<Timing>);
 
 impl Batch {
     pub fn new() -> Self {
@@ -57,6 +63,8 @@ impl Batch {
             open: false,
             #[cfg(test)]
             ended: Vec::new(),
+            #[cfg(test)]
+            timed: Vec::new(),
         }
     }
 
@@ -84,14 +92,19 @@ impl Batch {
     }
 
     /// Submits the draws and waits for them. Whether or not that works, none is still
-    /// running when this returns them, and the batch is empty.
-    pub fn finish(&mut self, commands: &mut Commands) -> (Vec<DrawObjects>, Result<(), Error>) {
+    /// running when this returns them, and the batch is empty. Its submit's times come with
+    /// them, when it worked.
+    pub fn finish(&mut self, commands: &mut Commands) -> Finished {
         let submitted = commands.submit(None, None);
+        let timing = commands.take_timing();
         self.open = false;
         self.load = Load::default();
         #[cfg(test)]
-        self.ended.push(self.draws.len());
-        (std::mem::take(&mut self.draws), submitted)
+        {
+            self.ended.push(self.draws.len());
+            self.timed.extend(timing);
+        }
+        (std::mem::take(&mut self.draws), submitted, timing)
     }
 }
 

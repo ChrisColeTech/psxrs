@@ -8,7 +8,8 @@ pub use model::{
     SurfaceShape,
 };
 pub use services::{
-    DrawBuffers, Executor, Flush, Gfx10Counts, Gfx10Queue, Host, HostOptions, HostSource,
-    NewTargets, Renderer, execute_compute, execute_copy, programs, start_measuring,
-    take_draw_buffers, take_flushes, take_measures, take_new_targets, take_phases,
+    BatchTimes, DrawBuffers, Executor, Flush, Gfx10Counts, Gfx10Queue, Host, HostOptions,
+    HostSource, NewTargets, Renderer, execute_compute, execute_copy, programs, start_measuring,
+    take_batch_times, take_draw_buffers, take_flushes, take_measures, take_new_targets,
+    take_phases,
 };

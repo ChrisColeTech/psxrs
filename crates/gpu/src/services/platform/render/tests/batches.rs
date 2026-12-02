@@ -3,9 +3,11 @@
 //! Opt-in (`PSXRS_VULKAN=1`): what each batch holds and when it ends, on physical device 1.
 //! Run these with the validation layer too: it reports anything destroyed while it's in use.
 
+use ash::vk;
+
 use super::RenderDevice;
 use super::requests::{AT, RED, SIDE, device, draw};
-use crate::constants::BATCH_DRAWS;
+use crate::constants::{BATCH_DRAWS, DRAW_CHUNK_BYTES, FULL_DRAW_BYTES};
 use crate::model::descriptors::Texture;
 use crate::services::flushes::Flush;
 use crate::services::kept::Kept;
@@ -79,6 +81,32 @@ fn full_batches_replaced_targets_and_full_caches() {
     device.record(&smaller).expect("recorded");
     assert_eq!(device.batch.ended, [BATCH_DRAWS, 2, 1]);
     shows(&mut device, SIDE / 2, (GREEN, SIDE / 2), GREEN);
+}
+
+/// **Full batches make no new draw buffer after the first.** Each draw's indices are just over
+/// half a chunk, so it takes a chunk of its own and leaves the rest unused: the chunks a batch
+/// takes grow twice as fast as its counted bytes. The batch ends when they reach
+/// `FULL_DRAW_BYTES`, so what it needs is kept. Only the first three indices are drawn.
+#[test]
+fn full_batches_make_no_new_draw_buffer() {
+    let Some(mut device) = device() else { return };
+    let mut red = draw((AT, SIDE), RED, SIDE);
+    let length = (DRAW_CHUNK_BYTES / 2) as usize + 4096;
+    let indices = [0_u16, 1, 2].into_iter().flat_map(u16::to_le_bytes);
+    let indices = indices.chain(std::iter::repeat(0)).take(length).collect();
+    red.indices = Some((indices, vk::IndexType::UINT16));
+    let mut made = Vec::new();
+    for _ in 0..3 {
+        let ended = device.batch.ended.len();
+        while device.batch.ended.len() == ended {
+            device.record(&red).expect("recorded");
+        }
+        made.push(device.held.memory.made);
+    }
+    assert_eq!(made, [made[0]; 3], "buffers made by the end of each batch");
+    let each = (FULL_DRAW_BYTES / DRAW_CHUNK_BYTES) as usize;
+    assert_eq!(device.batch.ended, [each; 3]);
+    shows(&mut device, SIDE, (RED, SIDE), RED);
 }
 
 /// A refused draw leaves the batch, and the pictures, as they were without it.
