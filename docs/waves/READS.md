@@ -1198,3 +1198,39 @@ bytes as they were**, and the next skip gets the new ones (a guard for the shari
 with the copy too, since a copy is never changed either); the timers' test counts `kept
 streams`. The others were adjusted to the new type.
 
+**Gate on `2374e76`:** fmt, clippy, 1,955 workspace tests, 38 script tests. **No checking
+run** (the lead): checking never skips, so it can't reach the shared path. **The device suite**
+(on `2374e76`, 2026-12-02, 08:06:47 to 08:15:32, the lead's GPU 1 turn; `PSXRS_VULKAN=1`, the
+`vksdk-x` layer through `VK_LAYER_PATH` and `VK_INSTANCE_LAYERS`, `cargo test -p gpu
+--no-fail-fast -- --nocapture`): exit code 0, 62 programs, 780 passed, none failed or ignored;
+the only validation message is `04441` (89 times); all 108 device lines name PCI bus 04.
+
+### The measuring run (2026-12-02, 08:15:41, `--label shareskip`, the same GPU 1 turn)
+
+`2374e76`'s release host (`11c25956...`), the worktree's Neptunia copy (image `cc3c75ea...`,
+unchanged after), no `PSXRS_WATCH_CHECK`. The whole 1,500 s, the route done at 262 s, quit at
+the limit, exit code 0, `test_run_used` 0, 0 refusal, fault or stop lines; the contact sheets
+show the battle's tutorial with its moving preview, as before. `play.py summary` over 395 to
+1,495 s:
+
+| | `wcosttime` (copies) | This run (shared) |
+|---|---|---|
+| **fps** | 4.20 (4,622 flips) | **4.77** (5,253 flips in 1,101.5 s) |
+| Submit time a frame | 124 ms | **93 ms** (487.2 s) |
+| Row medians (frame) | about 252 ms | about 193 ms |
+| Reads phase | 211.5 s (36.8%) | **120.0 s** (24.6%) |
+| Kept copies / kept streams | 106.8 s (6,521,642) | **1.6 s** (7,411,983) |
+| Watch looks | 25.7 s (10,297,816) | 27.6 s (11,703,684) |
+| Frees | 19.1 s | 1.3 s |
+| Buffers phase (the draw-memory `put`) | 42.9 s | 52.4 s |
+| Batches | 184.2 s (32.0%) | 182.6 s (37.5%) |
+
+Per frame (more frames now): reads 45.8 to 22.8 ms, buffers 9.3 to 10.0 ms. Frees fell
+because the pool no longer takes back a buffer per skipped stream. The `put` costs a little
+more a frame (it now reads the kept bytes from memory the copy no longer warmed), so the net
+saving is about 22 ms a frame of 124. Watch checks: streams 8,520,811 uses, 7,858,674 skipped
+(shared), 3,947 real changes called changed; textures 4,029,856 uses, 4,018,360 skipped.
+**What is next for speed:** batches (37.5%, about 35 ms a frame: GPU 151 s and waits 182 s in
+the window), then the looks (5.7%) under the lead's directions (1) and (2), and the reads
+phase's 61 s left after its timed parts.
+
