@@ -3,7 +3,7 @@
 //! used again, never what it held:** a buffer has exactly the read's length, and the read
 //! writes every byte of it before anyone sees it.
 
-use super::request::{Bound, DrawRequest, VertexStream};
+use super::request::{Bound, DrawRequest, TextureBytes, VertexStream};
 use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
 use crate::model::Error;
 
@@ -65,7 +65,11 @@ impl Pool {
         for (_, bound) in bound {
             match bound {
                 Bound::Storage(bytes) | Bound::Words(bytes) => self.keep(bytes),
-                Bound::Texture(texture) => self.keep(texture.bytes),
+                // A kept texture's bytes are the image's, not a read's.
+                Bound::Texture(texture) => match texture.bytes {
+                    TextureBytes::New(bytes) => self.keep(bytes),
+                    TextureBytes::Kept(_) => {}
+                },
                 Bound::Target(..) | Bound::Sampler(_) => {}
             }
         }

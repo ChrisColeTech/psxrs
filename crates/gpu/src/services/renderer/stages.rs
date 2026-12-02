@@ -36,16 +36,22 @@ pub(super) fn read_into(
     count: u64,
     buffer: &mut dyn FnMut(usize) -> Vec<u8>,
 ) -> Result<Vec<u8>, Error> {
-    if count > READ_LIMIT {
-        return Err(Error::Guest(format!(
-            "a draw reads {count:#x} bytes at {address:#x}"
-        )));
-    }
+    within_limit(address, count)?;
     let mut bytes = buffer(count as usize);
     memory
         .read(address, &mut bytes)
         .map_err(|error| Error::Guest(error.to_string()))?;
     Ok(bytes)
+}
+
+/// Refuses a read past what one read for a draw may ask for.
+pub(super) fn within_limit(address: u64, count: u64) -> Result<(), Error> {
+    match count > READ_LIMIT {
+        true => Err(Error::Guest(format!(
+            "a draw reads {count:#x} bytes at {address:#x}"
+        ))),
+        false => Ok(()),
+    }
 }
 
 fn read_words(memory: &dyn GuestAccess, address: u64, count: usize) -> Result<Vec<u32>, Error> {

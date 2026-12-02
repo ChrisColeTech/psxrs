@@ -17,7 +17,7 @@ use crate::model::Error;
 use crate::model::gfx10::DrawSource;
 use crate::model::gfx10::descriptors::{Image, sampler};
 use crate::model::gfx10::surfaces::Rendered;
-use crate::services::renderer::request::{Bound, TextureSpec};
+use crate::services::renderer::request::{Bound, TextureBytes, TextureSpec};
 use crate::services::renderer::stages::{read, words_at};
 use crate::services::renderer::{samplers, textures};
 
@@ -100,6 +100,7 @@ impl Sources<'_> {
         let texture = image.in_memory().map_err(Error::Unsupported)?;
         let (key, view) = textures::texture(&texture, shape)?;
         let bytes = read(self.guest.memory, key.address, key.surface.layout()?.bytes)?;
+        let bytes = TextureBytes::New(bytes);
         Ok(Bound::Texture(TextureSpec { key, view, bytes }))
     }
 }
