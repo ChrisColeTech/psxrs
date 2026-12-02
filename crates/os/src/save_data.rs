@@ -14,6 +14,7 @@ mod param;
 mod params;
 mod sfo;
 mod space;
+mod transactions;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -56,6 +57,7 @@ pub(crate) struct Saves {
     pub free_bytes: SpaceProbe,
     initialized: AtomicBool,
     slots: Mutex<Vec<Option<Slot>>>,
+    transactions: Mutex<transactions::Live>,
 }
 
 pub(crate) type Function = fn(&dyn Args, &Saves) -> Result<u64, RegistryError>;
@@ -72,6 +74,14 @@ impl Saves {
         self.slots
             .lock()
             .map_err(|_| RegistryError::new(name, "mount slots", "lock poisoned"))
+    }
+
+    pub fn transactions(
+        &self,
+        name: Name,
+    ) -> Result<MutexGuard<'_, transactions::Live>, RegistryError> {
+        let poisoned = |_| RegistryError::new(name, "transaction resources", "lock poisoned");
+        self.transactions.lock().map_err(poisoned)
     }
 
     /// The host folder of one save directory.
@@ -147,6 +157,7 @@ pub fn register_save_data_with(
         free_bytes,
         initialized: AtomicBool::new(false),
         slots: Mutex::new((0..SLOTS).map(|_| None).collect()),
+        transactions: Mutex::new(transactions::Live::default()),
     });
     for nid in INITIALIZERS {
         let saves = Arc::clone(&saves);
@@ -161,7 +172,8 @@ pub fn register_save_data_with(
         .into_iter()
         .chain(params::FUNCTIONS)
         .chain(icons::FUNCTIONS)
-        .chain(directories::FUNCTIONS);
+        .chain(directories::FUNCTIONS)
+        .chain(transactions::FUNCTIONS);
     for (nid, name, function) in functions {
         let saves = Arc::clone(&saves);
         registry.register_with_arity(

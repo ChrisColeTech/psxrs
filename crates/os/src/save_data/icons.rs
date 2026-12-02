@@ -10,7 +10,7 @@ use super::{BAD_MOUNTED, Function, NOT_FOUND, PARAMETER, Saves, failed};
 use crate::{Args, RegistryError};
 
 /// An icon larger than this is not one: the console's limit is far below it.
-const ICON_LIMIT: u64 = 16 << 20;
+pub(crate) const ICON_LIMIT: u64 = 16 << 20;
 
 const TITLE_ICON: &str = "/app0/sce_sys/save_data.png";
 
