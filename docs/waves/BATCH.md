@@ -671,6 +671,50 @@ draw's indices, each folding every byte; Neptunia reads 19.6 GB of indices in th
 against the two passes for both widths, every length up to 4,099 bytes of random indices,
 trailing partial indices, the extremes, and none.
 
+### The measuring run for step 2, (a) and (b) (`20261202-122533-cpuparts`, 12:25:33)
+
+On the lead's quiet turn: `b67f812`'s release host (`ea233062...`; its `again in the same
+draw` lines show it is this build), image `cc3c75ea...` unchanged, `play.py
+neptunia-battle`, 1,500 s. Route done at 260 s, quit at the limit, exit code 0,
+`test_run_used` 0, 0 refusal, fault or stop lines; load 20% mean (19 to 23%). Over 395 to
+1,495 s, against `cpurel`:
+
+| | `cpurel` (`e40731f`) | This run (`b67f812`) |
+|---|---|---|
+| **fps** | 5.15 (5,665 flips) | **5.65** (6,210 flips in 1,099.9 s) |
+| Submit time a frame | 78 ms (442.9 s) | **62 ms** (386.1 s) |
+| Row medians | 191 to 196 ms | 175 to 179 ms |
+| `release-parts` | 62.4 s | **0.0 s** |
+| Device set-ups | 37.5 s | **19.3 s** |
+| Reads phase | 125.4 s | 149.3 s (more frames; 24.0 ms a frame against 22.1, with the new timers' cost) |
+| Batches | 151.3 s | 142.0 s |
+
+**(a), the repeats in one draw**, over the window: descriptors 3,409,290 of 27,615,870 reads
+(12%, 109 MB, 3.9 s); buffers 1,875,420 of 8,569,800 (22%, 251 MB, 2.4 s); none of the other
+kinds. Answering them from the draw's first read would save at most about 6.3 s, **1 ms a
+frame (1.6% of submits)**: not built.
+
+**(b), the untimed rest of the reads phase**, now timed: **index ranges 33.9 s (5.5 ms a
+frame)**, stream words 6.5 s, pool takes 4.8 s (10.6 M takes, 0.45 us each), texture set-ups
+2.5 s. The index ranges are the two-pass scan, replaced by one pass in `d7e6cef`.
+
+### The measuring run for the index range (`20261202-125506-cpuindex`, 12:55:06)
+
+The lead's quiet turn: `d7e6cef`'s release host (`76a3b57e...`; its `index ranges` timer
+shows the new pass), image `cc3c75ea...` unchanged. Route done at 257 s, quit at the limit,
+exit code 0, `test_run_used` 0, 0 refusal, fault or stop lines; load 20% mean (19 to 22%).
+Over 395 to 1,495 s: **5.83 fps** (6,352 flips in 1,089.1 s), submits 356.8 s (**56 ms a
+frame**, from 62), row medians 168 to 174 ms. **Index ranges 3.3 s** (from 33.9 s: 2.2 us a
+draw against 22.8), the reads phase 118.3 s (18.6 ms a frame, from 24.0). Batches 144.6 s
+(22.8 ms a frame), device set-ups 19.3 s, watch looks 31.8 s, stream words 6.6 s, pool takes
+4.6 s.
+
+**This wave, on a quiet machine:** 4.97 fps (`8cfa5fc`) to **5.83** (+17%): part images kept
+(5.15 to 5.65; the release split's own run was 5.15) and the one-pass index range (5.65 to
+5.83). What is left of a frame's 56 ms of submits: batches 23 ms (end-of-pipe waits about
+11, full batches 20 ms each), reads 19 ms (looks 5, descriptors about 5, buffers 2), programs
+3, device set-ups 3.
+
 ### Step 4: `BATCH_DRAWS`, from the numbers (not run)
 
 In `cpurel`, full batches were 5,665 of 725,120 draws (128 each, one a frame: GPU 8.73 ms and
