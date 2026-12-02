@@ -139,7 +139,7 @@ writers, `MAP`, `UNMAP` or `PROTECT`, and doesn't run the lifted code.
 | File reads into guest memory | a direct `ReadFile` fails on an armed page (998). None was found after loading: the host reads the file, then uses `Access::write` |
 | Second mappings and GPU writes to guest memory | none found by a search. Nothing imports guest memory into Vulkan |
 | Windows unwinding, exception handlers, a thread ended in a handler, and a handler while the thread holds a lock that the handler needs | unknown |
-| Little stack left | unknown: with 32 KB above the lowest address, tracked and untracked stores both work, and with 28 KB or less both overflow. **The lifted code runs on native stacks of the size that the title asks for, so what a fault needs is a risk** |
+| Little stack left | unknown: with 32 KB above the lowest address, tracked and untracked stores both work, and with 28 KB or less both overflow. In the prototype, a tracked fault wrote 2,744 bytes below the code that faulted, five times out of five (this processor has no AVX-512). The runner's handler wasn't measured. A guest thread's size goes to `_beginthreadex` without the reservation flag, and one Neptunia image reserves 1 MB. From what is known of Windows, a smaller size doesn't reduce that reserve, but no running guest was checked. **So deep lifted code near the end of its native stack is still a risk** |
 
 **Costs** (two runs; load 51% then 44%, and not recorded then 27%; not clean, so compare within
 one run): a first store with the handler took 2.5 and 2.6 us. Medians in microseconds, for the
