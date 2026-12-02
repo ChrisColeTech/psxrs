@@ -14,7 +14,7 @@ use super::frame_dump;
 use super::phases::{Phase, timed};
 use super::platform::Presenter;
 use super::renderer::DeviceRenderer;
-use crate::constants::HOST;
+use crate::constants::{BATCHES_IN_FLIGHT, HOST};
 use crate::model::Error;
 use from_memory::shape;
 
@@ -60,7 +60,8 @@ impl Host {
             .map_err(|_| Error::Driver("the executor lock is poisoned".into()))
     }
 
-    /// The device's name and whether frames reach a window, for the run's log.
+    /// The device's name, whether frames reach a window, and how batches run, for the run's
+    /// log.
     pub fn describe(&self) -> Result<String, Error> {
         let presenter = self.lock()?;
         let shown = if presenter.has_window() {
@@ -68,7 +69,8 @@ impl Host {
         } else {
             "no window was given: flips are executed and counted, not shown"
         };
-        Ok(format!("{}; {shown}", presenter.device_name()?))
+        let device = presenter.device_name()?;
+        Ok(format!("{device}; {shown}; {BATCHES_IN_FLIGHT}"))
     }
 
     /// The frame last presented: width, height and its texels as B, G, R, A bytes.

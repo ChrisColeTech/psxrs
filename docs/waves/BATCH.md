@@ -757,6 +757,109 @@ layer was on, and one 600-s watch doesn't reach the same game state each time (t
 changes at 330 to 340 s with what is on screen). Tetris on main is about 21 fps over this
 window, about 24 in its later rows.
 
+## W-BATCH overlap: end-of-pipe writes deferred, batches in flight (2026-12-02, branch `wave-overlap`, base main `dd3cd5d`)
+
+### Re-measuring on main (`20261202-132959-overlapmain`, 13:30, the lead's quiet turn)
+
+Host: main `dd3cd5d`'s release build (in the detached worktree `psxrs-overlap-main`; its crates
+are byte-identical to `d7e6cef`, the `cpuindex` host at 5.83 fps), `play.py neptunia-battle`.
+**It never reached the battle.** Notice, create data and title were pressed (title at 255 s),
+then "part1 did not come in 120 s": the game sat on a story dialogue ("Hm?") at about 1 fps,
+with psxrs-build busy on about 14 cores (machine load 50 to 79%; the quiet battle runs had
+20%). The renderer was nearly idle meanwhile (batches 31 to 55 ms in 10 s), so the time went
+to the guest's threads, not the GPU. The last 40 `PSXRS_LIFT_WHERE` thread lines were all in
+HLE trampolines (`rip=7fff...`), 27 of them at `7fff0000000001f5`. The run was ended at 615 s
+(`end`; exit code 0, `test_run_used` 0, image unchanged). The cause isn't known; the lead
+asked for main to be run first on the next quiet turn, and for a stop if it stalls again.
+
+What it did show, over every interval of the 615 s (notice, title and story):
+
+| Batches | Ended by | Draws | GPU | CPU waited | Submits |
+|---|---|---|---|---|---|
+| 6,390 | **end of pipe, all of them** | | 1.75 s | 4.40 s | 3,083 (2.07 batches each) |
+
+No batch ended at a buffer's end, a wait or for being full: **each end of pipe sits in the
+middle of a draw command buffer**, with draws after it, and each batch's wait was about 2.5
+times its GPU time (0.69 ms waited, 0.27 ms of GPU). `cpurel`'s battle numbers (W-BATCH CPU
+step 4) agree: about 9 end-of-pipe batches a frame (GPU 0.79 ms, waited 1.66 ms each) and one
+full batch (GPU 8.73 ms, waited 11.7 ms), and nothing else.
+
+### The choice, and its exactness (approved by the lead before the build)
+
+**(a) alone** saves nothing where a write must still wait at its packet; **(b) alone** overlaps
+only the one full batch a frame. **Both** remove the wait at every end of pipe: the batch is
+sent, the next draws record while it runs, and the write waits for its draws instead of the CPU.
+The exactness statement sent to the lead:
+1. Two command buffers and two rings. A batch ended by an end of pipe or by being full is sent;
+   before its buffer or ring is used again its fence is waited for, and only then are its draw
+   objects released, its part images freed for reuse and its ring restarted. Every other flush
+   waits for every batch in flight, oldest first.
+2. Batches run in submission order on one queue, which is recording order; every target use
+   records a full `ALL_COMMANDS` barrier or a layout change, which orders it after the earlier
+   submissions. Layouts are tracked in recording order, as before. Textures, kept streams,
+   new targets' zeros and read-backs keep their own submits, waited for.
+3. An end-of-pipe packet is checked at once, so a bad one stops at the same packet. Its write is
+   queued, a clock value read when it is made. Queued writes are made in packet order once the
+   executor's draws are finished: after a wait or end-of-shader packet's flush, and at the end
+   of every draw command buffer, so before the submit returns and before its interrupts are
+   raised. With nothing in flight the write is made at its packet.
+4. Every guest-memory access of the stream goes through `Ordered`: one that touches a byte a
+   queued write will change waits for the batches in flight and makes the queue first. So the
+   stream sees memory as if each write were made at its packet, and the guest's CPU sees a label
+   later than its packet (by the end of the buffer), never before its draws are done. A finish
+   that fails drops the queue unmade, as a failed flush made no write before.
+5. The PS5 paths are unchanged: they call `finish`, which still waits for everything.
+
+### Built (`f889e5d`, `8abc31e`)
+
+- `resources/commands.rs` and `commands/submits.rs`: `submit` is now `send` (submit, no wait)
+  and `wait_sent` (fence wait and reset, timestamps). A sent buffer refuses to be recorded
+  again, and waits for its fence when dropped. The batch times' "waited" is the CPU's blocked
+  time: the submit call plus the fence wait.
+- `render/flight.rs` (`Flight`, `Sent`, `Fences`), `render/sending.rs` (`send`, `end_batch`,
+  `take_back`): the batches in flight, the spare buffer and ring, and the open fences that
+  `Ordered` waits on (without resetting them). `record` sends a full batch.
+- `executor/deferred.rs` (`Deferred`, `Ordered`, `Write`), `executor/end_of_pipe.rs`,
+  `services/draws_done.rs` (`DrawsDone`), and `Renderer::send` and `Renderer::drawing`, whose
+  defaults finish and answer none, so other renderers behave as before.
+- Host memory for draw data doubles: two rings of up to `KEPT_DRAW_BYTES` each.
+
+### Tests
+
+- `tests/executor_deferred.rs` (a renderer that leaves sent draws running): the write is not
+  made at its packet nor while later draws record, and is made at the buffer's end with no wait;
+  a wait packet finishes first and is met at once; a DMA read of the label and a data write to it
+  wait first and stay in order, a write elsewhere waits for nothing; two writes land in order;
+  with nothing running the write is made at once; a failed finish makes no queued write. On main
+  the file doesn't compile (no `send`, `drawing` or `DrawsDone`).
+- `render/tests/flight.rs` (device): a sent batch stays in flight with its draws, the next
+  records into the other buffer, and sending that one waits for the first and reuses its
+  buffer; a full batch is sent; each waiting reason (wait, end of shader, buffer end, target
+  shown, target replaced, alone) empties the flight; a part image and a ring in flight aren't
+  reused, and come back after the fence; a later batch's pixels land over the earlier one's.
+- `render/tests/barriers.rs` `a_target_used_after_a_batch_in_flight`: the first use after a sent
+  batch of a colour target, a depth target, a sampled target and a target sampled in a sent
+  batch each records the full barrier with its layouts, read from the barrier log.
+- `render/tests/batches.rs` `full_batches_make_no_new_draw_buffer` now counts both rings: each
+  makes its buffers in its first batch and none after.
+- `executor_finish.rs` is unchanged: its renderer has no `drawing`, so an end of pipe still
+  finishes there and its expectations hold.
+- `tests/device_batch_label.rs` (through `gpu::Host`) failed on the first full suite run
+  (`8abc31e`) with its old counts, and then, after the batches phase counted a batch once
+  (`59ce27d`), with **main's own counts**: `(2, 1)` at the end of pipe's write, so the write was
+  still made at its packet. **The host's submits run through `submission.rs`'s `Describing`,
+  which kept `send` and `drawing`'s defaults**, so nothing was deferred through `Host`. Fixed
+  in `6137ccd` (it passes both on). The test now expects `[(3, 1), (0, 0), (0, 2), (0, 0)]`:
+  the third draw is recorded after the end of pipe, the data write to the label waits for the
+  sent batch (one wait) and makes the end of pipe's write first, and the end of shader waits
+  for both batches. It passes.
+- Phases: a send adds its submit's time to `batches` without counting (`timed_uncounted`); a
+  batch counts when it is waited for, and so does a wait for the batches in flight before a
+  queued write (`services/tests/phases.rs` checks an uncounted use).
+- Gate (each commit): fmt, clippy exit 0, 2,113 workspace tests, 38 script tests.
+- The run's log line `graphics: ...` ends with "a batch records while the one before it runs;
+  end-of-pipe writes wait for their draws", which only this build prints.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
@@ -777,16 +880,21 @@ the route of each input that the module declares.
 
 ## Flush rules
 
-**A batch is one open command buffer.** A flush submits it, waits for its fence, and only then
-releases or reuses what its draws used. Nothing is in flight while the CPU records, and **no batch
-outlives the draw command buffer that opened it:** the end of each one flushes (`BufferEnd`), so a
-submit with several buffers has at least one batch for each. The submit call holds the renderer
-and presenter locks until its last flush. `take_flushes()` counts the batches and their draws for
-each reason.
+**A batch is one open command buffer.** Since W-BATCH overlap, there are two command buffers and
+two draw-memory rings (`render/flight.rs`, `render/sending.rs`). A batch that ends at an
+end-of-pipe packet or because it is full is **sent**: submitted and left in flight while the next
+batch records into the other buffer and ring. Sending that one first waits for the first. Every
+other flush waits for every batch in flight, oldest first. A batch's buffer, ring, part images and
+draw objects are used again or released only after its fence. **No batch outlives the draw
+command buffer that opened it:** the end of each one flushes and waits (`BufferEnd`), so a submit
+with several buffers has at least one batch for each. The submit call holds the renderer and
+presenter locks until its last flush. `take_flushes()` counts the batches and their draws for
+each reason, when they end; `take_batch_times()` adds their times when they are waited for.
 
 | Case | Handling |
 |---|---|
-| End-of-pipe and end-of-shader writes, and interrupts | flush before the write or the event |
+| End-of-pipe writes | the packet is checked at once, its batch is sent, and its write is queued (`executor/deferred.rs`). Queued writes are made in packet order after the executor's next waiting flush (a wait, an end-of-shader packet, the end of each draw command buffer), so before the submit returns. Every stream access to guest memory (draw reads, DMA, data writes, the constant engine, indirect buffers, write-watch looks) that touches a queued byte first waits for the batches in flight and makes the queue. With nothing in flight the write is made at the packet. A finish that fails drops the queue unmade. Its interrupt is raised after the run, as before |
+| End-of-shader writes | flush (wait) before the write |
 | `WAIT_REG_MEM` | flush before the first look |
 | The end of each draw command buffer, or a stop in it | flush |
 | `WRITE_DATA`, DMA | no flush. They don't say that earlier draws are done, and no draw reads guest memory after it is recorded. They run on the CPU in packet order, so later draws see them and earlier ones don't |
@@ -800,12 +908,13 @@ each reason.
 | A new target | zeroed in full on its own commands, which are waited for before `ensure` returns, so before the batch that uses it is submitted. Attachments always load |
 | A target replaced by one of another shape | flush, then replace it |
 | Guest data that changes between draws | copied when the draw is recorded, as now |
-| The draw buffer | a place is used once per batch. Growing adds a buffer, and places start again only after the fence |
+| The draw buffer | two rings, one per command buffer. A place is used once per batch. Growing adds a buffer, and a ring's places start again only after its batch's fence |
 | A changed or evicted texture | a new image, uploaded and waited for before the batch is submitted. Draws already recorded share the old one, which lives until their fence |
 | Pools, sets, views, samplers, parts, pipelines | each recorded draw owns or shares them until the fence, including ones evicted meanwhile |
-| A full batch (draws, data, images, samplers) | flush |
+| A full batch (draws, data, images, samplers) | sent, not waited for |
+| A batch recorded while one is in flight | the queue runs them in submission order, and every target use records its full barrier (`attach`) or layout change, which orders it after the batch in flight |
 | A refused draw | nothing is recorded for it. On a stop, everything before it is flushed and then the stop is returned. With the draw survey, the batch goes on |
 | Any other stop in either stream | flush, then return the stop. If the flush fails too, both are reported |
 | Device loss | the flush returns the error, and the device refuses all later work. No fence is waited for again |
-| Shutdown with draws recorded but not submitted | they are dropped unsubmitted. A submission whose wait failed is waited for (device idle) before anything is destroyed |
+| Shutdown with draws recorded but not submitted | they are dropped unsubmitted. A submission whose wait failed is waited for (device idle) before anything is destroyed. A batch still in flight is waited for first (the flight is the device's first field, and a sent command buffer waits for its fence when dropped) |
 | **PS5 draws** | `draw` and `draw_counting` flush what is open, record one draw, and flush it before they return. So a counted draw is always alone in its batch, and HTILE reads stay in order around draws. Only counted draws and rectangle lists make queries; normal draws don't. Since W-HTILE, only a clear on a surface with HTILE is drawn this way; a depth test on one is checked when it is recorded and joins the open batch (`docs/waves/TETRIS.md`, W-HTILE) |

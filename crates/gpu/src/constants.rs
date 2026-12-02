@@ -13,6 +13,9 @@ pub const SPIRV_MAGIC: u32 = 0x0723_0203;
 
 /// The name the GPU stack's refusals carry.
 pub const HOST: &str = "gpu";
+/// How batches run, in the run's log (`docs/waves/BATCH.md`, "Flush rules").
+pub const BATCHES_IN_FLIGHT: &str =
+    "a batch records while the one before it runs; end-of-pipe writes wait for their draws";
 /// How many of a run's first flips `PSXRS_X6_FRAME_DUMP` writes.
 pub const FRAME_DUMP_LIMIT: u64 = 8;
 /// A developer's setting: which flips it writes instead, `<the first>:<how many apart>`, both
