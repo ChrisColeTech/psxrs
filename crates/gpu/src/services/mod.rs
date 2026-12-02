@@ -1,3 +1,4 @@
+mod batch_times;
 mod draw_buffers;
 mod executor;
 mod flushes;
@@ -15,6 +16,7 @@ mod shown;
 mod submission;
 mod tiled_display;
 
+pub use batch_times::{BatchTimes, take_batch_times};
 pub use draw_buffers::{DrawBuffers, take_draw_buffers};
 pub use executor::{Executor, Renderer};
 pub use flushes::{Flush, take_flushes};

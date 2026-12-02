@@ -27,7 +27,7 @@ pub enum Flush {
     Alone,
 }
 
-const NAMES: [&str; 8] = [
+pub(crate) const NAMES: [&str; 8] = [
     "end of pipe",
     "end of shader",
     "wait",
