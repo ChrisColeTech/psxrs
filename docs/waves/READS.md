@@ -1017,3 +1017,27 @@ buffers (about 637 GB). **Neither is timed on its own.** Next for speed: fewer l
 submit, or per batch of ranges, instead of one per use), handing kept stream bytes over without
 a copy, and timing both; then batches (31%).
 
+## Brief for the next agent: (g)'s cost (approved by the lead, 2026-12-02)
+
+Base: `wave-writewatch` at `a5f2fe9` (main `ec0948f` plus these notes). Read this section's
+whole (g) story first; the code is `lift_protocol/write_watch.rs` (the tracker, one lock around
+report and record), `renderer/texture_reads/texture_watch.rs`, `renderer/kept_streams.rs`,
+`services/watch_check.rs`. Each step: a checking run (`PSXRS_WATCH_CHECK=1`, 0 disagreements)
+before its measuring run; Neptunia through `play.py neptunia-battle` with `--source` and
+`--image-sha256` for a host-relinked copy, Tetris through `tetris-gameplay`; GPU turns from the
+lead.
+
+1. **Time the looks and the kept-bytes copies** (a timer each, in `measured` or the progress
+   lines), so the 180 s left in the reads phase is measured, not estimated.
+2. **One look per submit, or per batch of ranges, instead of one per use.** The rule to keep:
+   a look must come before every read it vouches for, and a write between the look and a use
+   must still be caught. Write down why the batched look is exact before building it, and test
+   the cases (a write after the batched look and before a use; a range not in the batch; a
+   `MAP`/`UNMAP`/`PROTECT` in between; several threads). One candidate to examine: a submit's
+   ranges looked at together under the tracker's lock, with each use then trusting only a look
+   made after the last thing that could have written (host writes inside the submit, such as
+   DMA and `WRITE_DATA`, go through `Access::write` and so set flags, but a use after them
+   needs a later look).
+3. **Hand kept stream bytes over without copying,** if the draw buffer can reference them
+   safely (today `VertexStream.bytes` is a `Vec<u8>` from the pool, copied into draw memory).
+
