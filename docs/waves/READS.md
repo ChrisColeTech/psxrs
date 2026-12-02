@@ -735,3 +735,30 @@ What it must show: `lift progress watch check` lines with no unknowns once the b
 unknown would mean the watch is off), unchanged uses in the thousands, **and 0 disagreements
 over the whole battle**, with no `DISAGREEMENT` line in the player's output.
 
+### The checking run (2026-12-02, 04:03:02 to about 04:20, on the lead's GPU 1 turn)
+
+Run folder `build\play\20261202-040302-watchcheck` (as above, `--label watchcheck`). The
+player was on PCI bus 04. The route was done at 262 s. The battle ran from about 470 s at 2 to
+3 fps; the last capture (`228-watch.png`) is the first battle with its "Basic Controls"
+tutorial open, as an unattended run leaves it. The image was unchanged (`cc3c75ea...`).
+**The run ended at 1,020.9 s, not 1,500:** the harness's GPU check found another program on GPU
+1 (`eglantine.exe`, PID 7745872, not ours), sent quit, and the player exited with code 0. So
+about 550 s of battle were checked, not the scenario's whole length.
+
+**The totals, from its last line:**
+`lift progress watch check: 1373431 texture uses; 0 unknown, 357 with nothing to compare,
+changed 11586 (same bytes 11586, different 0), unchanged 1361488 (same bytes 1361488, different
+0 = disagreements)`.
+
+- **0 disagreements** in 1,361,488 unchanged answers (99.1% of all uses), each of which the
+  compare found byte for byte the same. No `DISAGREEMENT` line was printed.
+- 0 unknown in all 97 lines: the watch was on from the first texture to the last.
+- The 11,586 "changed" answers all had the same bytes too: pages written with the same
+  values, or other data in a texture's pages. That is the watch being conservative, and it
+  costs only a read; none was a change that the watch missed, since none had different bytes.
+- **Not shown:** a texture that the title really changes. No use in this run had different
+  bytes, so the run can't show the watch catching one; the unit tests and the proof of
+  concept do. Times: not compared with run 52 (the reads phase also holds the looks now).
+
+The skip itself (step 4) waits for the lead's answer.
+
