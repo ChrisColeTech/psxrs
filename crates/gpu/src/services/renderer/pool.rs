@@ -1,0 +1,95 @@
+//! Buffers that draws read guest memory into, used again once a draw is recorded: a read
+//! for one draw would otherwise make and free its own memory each time. **Only the memory is
+//! used again, never what it held:** a buffer has exactly the read's length, and the read
+//! writes every byte of it before anyone sees it.
+
+use super::request::{Bound, DrawRequest, VertexStream};
+use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
+use crate::model::Error;
+
+#[derive(Default)]
+pub(super) struct Pool {
+    kept: Vec<Vec<u8>>,
+    /// The memory of everything kept, by capacity.
+    bytes: usize,
+}
+
+impl Pool {
+    /// A buffer of exactly `length` bytes whose contents are not to be used: the smallest
+    /// kept one that holds them, or a new one.
+    pub fn take(&mut self, length: usize) -> Vec<u8> {
+        let fits = self.kept.iter().enumerate();
+        let fits = fits.filter(|(_, buffer)| buffer.capacity() >= length);
+        let smallest = fits.min_by_key(|(_, buffer)| buffer.capacity());
+        let mut buffer = match smallest.map(|(index, _)| index) {
+            Some(index) => {
+                let buffer = self.kept.swap_remove(index);
+                self.bytes -= buffer.capacity();
+                buffer
+            }
+            None => Vec::new(),
+        };
+        // Shorter is cut, longer gets zeros only where it grows: the read overwrites both.
+        buffer.resize(length, 0);
+        buffer
+    }
+
+    /// Keeps the buffer for another read, while the kept ones stay within their limits. A
+    /// small read may get a large buffer, so the memory may sit in fewer, larger buffers.
+    pub fn keep(&mut self, buffer: Vec<u8>) {
+        let room = READ_POOL_BYTES.saturating_sub(self.bytes);
+        let fits = buffer.capacity() != 0 && buffer.capacity() <= room;
+        if fits && self.kept.len() < READ_POOL_BUFFERS {
+            self.bytes += buffer.capacity();
+            self.kept.push(buffer);
+        }
+    }
+
+    /// The values that `fill` adds, or its error once the buffers of those it added are kept.
+    pub fn all<T>(
+        &mut self,
+        fill: impl FnOnce(&mut Self, &mut Vec<T>) -> Result<(), Error>,
+        keep: fn(&mut Self, Vec<T>),
+    ) -> Result<Vec<T>, Error> {
+        let mut values = Vec::new();
+        match fill(self, &mut values) {
+            Ok(()) => Ok(values),
+            Err(error) => {
+                keep(self, values);
+                Err(error)
+            }
+        }
+    }
+
+    pub fn keep_bound(&mut self, bound: Vec<(u32, Bound)>) {
+        for (_, bound) in bound {
+            match bound {
+                Bound::Storage(bytes) | Bound::Words(bytes) => self.keep(bytes),
+                Bound::Texture(texture) => self.keep(texture.bytes),
+                Bound::Target(..) | Bound::Sampler(_) => {}
+            }
+        }
+    }
+
+    pub fn keep_streams(&mut self, streams: Vec<VertexStream>) {
+        for stream in streams {
+            self.keep(stream.bytes);
+        }
+    }
+
+    /// Keeps every buffer that a draw read into.
+    pub fn keep_request(&mut self, request: DrawRequest) {
+        let stages = [Some(request.vertex), request.pixel].into_iter().flatten();
+        for stage in stages {
+            self.keep_bound(stage.bound);
+        }
+        self.keep_streams(request.streams);
+        if let Some((bytes, _)) = request.indices {
+            self.keep(bytes);
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/pool.rs"]
+mod tests;

@@ -26,12 +26,22 @@ pub(super) struct Stage {
 }
 
 pub(super) fn read(memory: &dyn GuestAccess, address: u64, count: u64) -> Result<Vec<u8>, Error> {
+    read_into(memory, address, count, &mut |length| vec![0; length])
+}
+
+/// As `read`, into a buffer that `buffer` gives with exactly the read's length.
+pub(super) fn read_into(
+    memory: &dyn GuestAccess,
+    address: u64,
+    count: u64,
+    buffer: &mut dyn FnMut(usize) -> Vec<u8>,
+) -> Result<Vec<u8>, Error> {
     if count > READ_LIMIT {
         return Err(Error::Guest(format!(
             "a draw reads {count:#x} bytes at {address:#x}"
         )));
     }
-    let mut bytes = vec![0u8; count as usize];
+    let mut bytes = buffer(count as usize);
     memory
         .read(address, &mut bytes)
         .map_err(|error| Error::Guest(error.to_string()))?;
