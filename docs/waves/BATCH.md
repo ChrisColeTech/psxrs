@@ -801,6 +801,89 @@ What would disprove the approach: the image's symbols not covering the hot code 
 between functions, or in `lx_*` helpers), or the sampler costing more than a few percent of the
 frame rate (compared with main's 6.09 fps).
 
+### Built (`67f78dc`)
+
+- `sampler/symbols.rs`: the PE headers and the COFF symbol table (external and static symbols in
+  code sections), giving a sorted table; a RIP gives `Lifted(guest address)`, a runner symbol, or
+  `Outside`. On Neptunia's image it holds 45,355 functions, and it agrees with `llvm-nm`.
+- `services/platform/thread_sample.rs` (threads of a process with their TEBs; suspend, RIP,
+  resume) and `ticker.rs` (a high-resolution waitable timer).
+- `sampler/identify.rs`: the runner's TLS slot found by its contents (thread 1 holds id 1, every
+  set value a distinct guest id with a `Cpu`). `sampler/marks.rs`: the import each guest thread
+  is in, set when the host reads its request and cleared after the call, **before** the answer
+  is written. `sampler/tally.rs` and `sampler/run.rs`: the counts and the lines.
+- The import-index helpers moved from `lift_protocol.rs` to `lift_protocol/imports.rs`, which
+  keeps that file within its 200 lines.
+- **The image isn't changed or relinked:** `play` runs the host in-process (`--exe`), so the run
+  used main's package read-only (`cc3c75ea...`, `image_unchanged: true`).
+
+### Tests
+
+13 new: the reader on a PE built in the test (`f_` names at their offsets and inside, runner
+names, data and other modules outside, refusals); an opt-in check against a real image
+(`PSXRS_SAMPLE_IMAGE`, `PSXRS_SAMPLE_EXPECT`, run on Neptunia's for two `llvm-nm` pairs); a host
+thread spinning in a known function (at least 285 of 300 samples in it, then 50 of 50 HLE while
+it's marked); a thread's `TlsSetValue` read back from its TEB at `TEB_TLS_SLOTS`; slot
+identification (one slot, none, two); the switch's parsing; the marks; and the runner text that
+identification depends on. Gate: fmt, clippy `-D warnings`, 2,080 passed, 38 script tests OK.
+
+### The run (`20261202-160344-sampler`, 16:03:44, the lead's quiet turn)
+
+`play.py neptunia-battle --exe <this host> --env PSXRS_LIFT_SAMPLE=1,104`. Its own line
+`lift sample: threads [1, 104] every 1000 us, 45355 image functions` confirms the build. The
+route was done (part 3 at 252 s). **At 1,462 s the harness quit the run because the owner started a
+shadPS4 game on GPU 1** (exit code 0, `image_unchanged` true), so the window is **395 to 1,450 s**.
+**5.98 fps** (6,274 flips in 1,048.4 s; main 6.09), so the sampler costs about 2%. 644 samples a
+second per thread, not 1,000 (the tick plus two suspensions); they are spread evenly in time, so
+the shares hold. The `total` lines weren't written: a quit run ends without `DONE`. These
+numbers sum the 105 rows' top-20s (each row's tail beyond 20 places is left out; the kind shares
+are exact).
+
+**Thread 1** (676,488 samples; a frame is 167.1 ms):
+
+| Where | Share | ms a frame |
+|---|---|---|
+| **outside**: system code, not inside an import the host is answering | **37.1%** | **62.0** |
+| HLE `sceGnmSubmitCommandBuffers` (`zwY0YV91TTI`) from `14088d7a1` | 33.7% | 56.3 |
+| HLE `sceKernelWaitEqueue` (`fzyMKs9kim0`) from `1407498d1` | 5.0% | 8.4 |
+| HLE `scePthreadCondWait` from `14204be99` | 4.6% | 7.7 |
+| HLE `sceGnmUpdateVsShader` from `1408603be` / `UpdatePsShader350` from `140860275` / `DrawIndex` from `14085f248` | 1.3 / 1.2 / 1.0% | 2.2 / 2.0 / 1.7 |
+| runner `lx_dispatch` | 0.8% | 1.3 |
+| HLE mutex unlock / lock (`1420525d1`, `142051721`, `14204e061`, `14204ec2e`) | 0.7% each | 1.2 each |
+| `f_14071c940` | 0.5% | 0.9 |
+| HLE `5uFKckiJYRM` from `1408601b5`, `sceGnmSetVsShader` from `1408602de`, `sceVideoOutSubmitFlip` from `1407498b8` | 0.4 / 0.4 / 0.3% | |
+| `f_14072c9d0`, `f_14088b3b0`, `f_1405f8d20`, `f_14072d5d0` | 0.3 / 0.3 / 0.2 / 0.2% | |
+| runner `lx_materialize`, `f_14088bff0`, `GGsn7jMTxw4`, runner `transact`, `f_142042442` | under 0.2% | |
+| **all lifted code** / all runner / all HLE | **8.8%** / 2.3% / 51.8% | **14.7** / 3.8 / 86.6 |
+
+**So thread 1 isn't paced by lifted code** (about 15 ms a frame, spread thinly; the top function
+is 0.5%). Its time "outside HLE" (85 to 91 ms by the HLE lines) is mostly **outside**: 62 ms a
+frame of system code outside any import the host is answering. Thread 1 makes about 11,900
+imports a second (119,000 in a 10-s progress row: 30,700 mutex locks, 30,700 unlocks, 14,600
+VS and 14,000 PS shader updates), so that is **about 31 µs per import**. Thread 104's is the same
+(73.0% outside at 24,600 imports a second, about 30 µs each). The likeliest reading, **not yet
+proven**, is that "outside" is the import round trip outside the host's call: the request line's
+transit and its wait for the host's one reader thread (583,000 imports per 10 s from all threads
+go through it, 212,000 of them thread 104's yields), the hand-off to a worker, the answer's write
+(the mark is cleared before it), and the guest thread's wake-up in the runner. Samples outside
+the image aren't attributed to a module or a caller yet, and that is what would prove it.
+
+**Thread 104** (676,488 samples): outside 73.0%, HLE 23.3% (`scePthreadCondWait` from
+`14204be99` 11.8%, **`scePthreadYield` (`T72hz6ffq08`) from `14204c349` 9.6%**, mutexes about
+2%), runner 1.6%, **lifted 2.1%** (`f_140677580` 0.3%, `f_14204c340` 0.2%, `f_142042442`,
+`f_1405f80e0`, `f_1408a3110` 0.1% each). **What it spins on:** `f_140677580` (read from
+`generated/chunk_00132.c`) is a worker loop. At `140677672` it reads a vector's begin and end at
+`[obj+0x4e0]` and `[obj+0x4e8]` (72-byte entries: the difference is divided by 72) and a byte at
+`[obj+0x4f8]`. While the vector is empty it calls `f_1408a3110`, then `f_142000438`, then the yield at
+`14204c349`, and reads them again; a byte at `[obj+0x578]` ends the loop. So it polls an empty job
+queue between yields. **Thread 1 doesn't wait on it by spinning:** `f_140677580` and the yield never
+appear in thread 1's samples. Its waits are `sceKernelWaitEqueue` (8.4 ms a frame) and
+`scePthreadCondWait` (7.7 ms) at the same libc site that thread 104 uses, so which condition variable
+it waits on isn't shown. What 104 costs thread 1 is indirect: its 21,000 yields a second are 36%
+of all the requests on the host's one reader.
+
+Raw output: the run folder's `player.out.txt` was deleted after these numbers were written.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
