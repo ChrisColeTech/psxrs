@@ -294,6 +294,117 @@ promising. But the ordering needs two facts that aren't proven, and host writes,
 when the title numbers support it. Consider a checking mode only after that, if large textures
 still cost too much and the lead accepts a relink.
 
+# W-STREAMS - G26, then (b): a draw reads only the vertex records it uses
+
+(2026-12-02, branch `wave-streams`, base `c4b9732`. Written before the code.) Run 51 puts reads
+at 56.6% of submit time, and streams are the larger part (run 48: 71.2 GB in 18.4 s, about
+0.5 MB a read) while a draw's indices are about 17 KB. This wave runs no title.
+
+## The console's rule, and the references
+
+- **Past the records, a fetch reads 0.** PS4 (GCN): PS4Recomp's patched recompiler checks every
+  buffer access against `stride * num_records` bytes (`num_records` bytes with stride 0) and
+  reads 0 past it (`3rdparty/gcn-recompiler/src/shader_recompiler/ir/passes/
+  resource_patching_pass.cpp:310-317, 425-428, 459-467`; `backend/spirv/spirv_emit_context.h:
+  147-148`: "GCN ... returns 0 for out-of-range loads (shadPS4 gets this from Vulkan
+  robustBufferAccess)"). shadPS4Plus reads 0 the same way when it checks
+  (`src/shader_recompiler/backend/spirv/emit_spirv_bounds.h:81-84`), binds each vertex buffer
+  with the V#'s size (`src/video_core/buffer_cache/buffer_cache.cpp:228-325`, size from
+  `src/video_core/amdgpu/resource.h:88-90`), and turns on `robustBufferAccess` and
+  `robustBufferAccess2` when the device has them (`src/video_core/renderer_vulkan/
+  vk_instance.cpp:274-281, 379, 451-453`). All reference-matched.
+- **All four channels are 0, W included.** AnyPS5 measured `buffer_load_format_xyzw` with
+  `idxen` past `num_records` on RDNA2 (gfx1036): `(0, 0, 0, 0)`, "unlike Vulkan
+  `robustBufferAccess`, which returns `(0, 0, 0, 1)`", for a four-channel format and for
+  `32_32_32_FLOAT` alike (`docs/dev/debt/libSceAgcDriver.md:389`). Not measured on the
+  PS4's GCN or the PS5's gfx1013. PS5 (rps5e, AnyPS5): with a stride, the record index is
+  compared with `num_records`; with stride 0, bytes (rps5e `crates/ps5gpu/src/pipeline/
+  sharps.rs:59-83`; AnyPS5 `core/libs/prx/libSceAgcDriver/Graphics/include/VertexInput.hpp:
+  108-117, 340-356`, with `OOB_SELECT`). psxrs's PS5 draws already read only each load's reach
+  (`renderer/gfx10/fetch.rs`), so (b) is for PS4 draws only.
+
+## G26: what is built
+
+1. **The device.** `Supported` gets `robust_buffers`: the device lists `VK_EXT_robustness2` and
+   has both `robustBufferAccess2` and the core `robustBufferAccess` (which the extension
+   requires). When true, both are turned on at creation. A device without them is still used.
+2. **Each stream is bound with its own size** (`cmd_bind_vertex_buffers2`). Today a stream is
+   bound from its place to the end of the whole draw buffer, so a read past it reads the next
+   stream's or the indices' bytes, robust or not.
+3. **A draw that fetches past a V#'s records** (an index, plus the vertex offset, at or past
+   `records`, below 0, or an instance at or past them) is drawn only on a robust device, and
+   is refused by name on any other: never undefined in silence.
+4. **Fewer than four channels.** Measured (`tests/device_streams.rs` on `377db74`, RTX 5090 at
+   bus 04, validation on): past the records, `32_32_32_32` drew `[0, 0, 0]` (x, y, w), and
+   `32_32_32` drew `[0, 0, 255]`: the device fills the missing w with 1, where the console reads
+   0. So a stream of 1 to 3 float channels **whose draw's indices reach past its records** is
+   refused by name (the lead's decision: only then; a draw that stays inside is never refused).
+   Integer streams are given to the device as four words, so they read 0 everywhere.
+5. **Device test:** inside the records, both formats draw their values; past them, the
+   four-channel one draws 0 and the three-channel one is refused by name.
+
+**How often the 300 scenes hit it: never, by construction.** They have one stream, an integer
+`8_8_8_8` V# of 3 records (`tests/support/batch_scene/programs.rs`), and indices 0, 1 and 1 or 2
+(`draws.rs`), so no fetch reaches past the records. They do exercise (b): a draw whose third
+index is 1 copies 2 of the 3 records.
+
+## (b): the range, per stream
+
+- **The draw's vertex records:** indexed, the least and greatest index of its `count` indices,
+  plus the vertex offset (in 64 bits, so nothing wraps); not indexed, `offset` to
+  `offset + count - 1`. Per instance: 0 to `instances - 1` (psxrs draws every instance stream
+  with step 1; the console's step rates in v1 and v2 aren't built, so this is a superset of
+  what the console reads). No vertices or no instances: nothing is read.
+- **Clamped to the V#:** `lo = max(least, 0)`, `hi = min(greatest, records - 1)`. Empty when
+  `lo > hi`.
+- **Bytes:** from `lo * stride` for `min(B - lo * stride, (hi + 1 - lo) * stride + offset + 16)`
+  where `B = stride * records` is today's whole copy and 16 is the widest attribute. Any length
+  from the last used record's end to `B` gives the same reads: records past `hi` are only
+  reached by indices at or past `records`, which are out of range either way, and the bound is
+  never past `B`, so they stay out of range. Vulkan's rule (an attribute is out of range past
+  the size rounded down to a whole stride) then puts exactly the same reads in range as today.
+- **Stride 0:** today's whole copy (`records` bytes), unchanged.
+- **The vertex offset:** every per-vertex stream starts at record `lo`, so the request's vertex
+  offset becomes the guest's minus `lo`. A stream that is empty there keeps a 1-byte place, which
+  no attribute fits in, so all its reads are out of range.
+- **Primitive restart:** psxrs's pipelines never restart, and the console's reset-index enable
+  isn't read, so every index is drawn as a vertex, and every index counts in the range. A title
+  that turns restart on already differs from the console today; leaving the reset value out of
+  the range would only change which wrong vertex is drawn. Recorded as a side finding.
+- **Indices are read before the streams** (they are 17 KB), and scanned once.
+
+**Tests:** unit tests of the range (indexed, not, 16 and 32 bit, offsets below 0 and past the
+records, instances, stride 0, empty), each failing on a broken copy; the device test above; the
+300 scenes against main's pixels; the whole device suite with validation, on bus 04.
+
+## W-STREAMS: results
+
+- **Commits:** `377db74` (G26 and (b)), `860391d` (main `3b7f90a` merged, with W-TEXREADS),
+  `29bb1c2` (the channel rule). Each gated on its exact tree: fmt exit 0 with no output,
+  workspace clippy exit 0, `cargo test --workspace` exit 0 (1,867, 1,902 and 1,903 passed).
+- **Unit tests** (`renderer/tests/vertex_range.rs`, 12): the range for indexed and generated
+  draws, 16 and 32 bit indices, offsets below 0, indices past the records, an attribute wider
+  than the rest of its record, instances, stride 0, no vertices, the lowered offset (and its
+  refusal past 32 bits), both refusals, and 2,000 random draws against a model of Vulkan's
+  bound rule reading a whole copy. A copy that drops the last record fails 9 of 11 of them; one
+  that ignores the vertex offset fails 2 (the random one included); one without the channel rule
+  fails its test.
+- **Device** (RTX 5090 at bus 04, `VK_LAYER_KHRONOS_validation`, on `29bb1c2`):
+  `device_streams` passes; on a copy that binds streams without their sizes, it fails (the
+  four-channel fetch past the records drew the next stream's bytes, not 0). The 300 scenes
+  match main `3b7f90a`'s pixels (and `377db74` matched `c4b9732`'s). `cargo test -p gpu` with
+  the device on: exit 0, 59 programs, 734 passed; every device line names PCI bus 04, and the
+  only message kind is `VUID-VkImageViewCreateInfo-image-04441`, as before.
+- **Not measured:** the battle. What (b) saves there, and that it refuses nothing, is the next
+  battle run's to show: the reads phase and the streams' bytes, and 0 refused draws.
+- **Side findings, for the ledger:** (1) the console's reset-index enable isn't read, so a
+  title that restarts primitives draws its reset index as a vertex (W-READS noted it); (2) the
+  step rates in v1 and v2 aren't built: every instance stream is drawn with step 1;
+  (3) an attribute that runs past its record's stride reads 0 in whole at the V#'s last record on
+  the device, where PS4Recomp's model zeroes only the dwords past `stride * records` (as
+  before this wave; no title is known to do it); (4) the V#'s channel selects aren't applied
+  to vertex attributes (a format's missing channels are Vulkan's 0, 0, 1).
+
 ## W-TEXREADS: (f) for textures (2026-12-01, branch `wave-texreads`, base `c4b9732`)
 
 **Why now.** In Neptunia's battle (runs 47 to 49), reads are about half of submit time, and

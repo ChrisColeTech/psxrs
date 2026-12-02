@@ -22,6 +22,7 @@ mod stencil;
 mod targets;
 mod texture_reads;
 pub(crate) mod textures;
+mod vertex_range;
 
 use std::sync::Arc;
 
@@ -40,6 +41,7 @@ use modules::Modules;
 use pool::Pool;
 use request::{DrawRequest, StageRequest};
 use targets::Targets;
+use vertex_range::Reach;
 
 pub(crate) struct DeviceRenderer {
     device: RenderDevice,
@@ -125,17 +127,21 @@ impl DeviceRenderer {
         let kept = |key: &request::TextureKey| self.device.kept_texture(key);
         let device: bound::Device = (&is_target, &kept);
         timed(Phase::Reads, || {
+            let indices = bindings::indices(draw, memory, &mut self.pool)?;
+            let offset = bindings::vertex_offset(&vertex)?;
+            let reach = Reach::new(indices.as_ref(), draw.count, offset, draw.instances);
+            let robust = self.device.robust_buffers();
             Ok(Some(DrawRequest {
                 color,
                 depth,
                 extent,
                 stencil,
-                streams: bindings::streams(&vertex, memory, &mut self.pool)?,
-                indices: bindings::indices(draw, memory, &mut self.pool)?,
+                streams: bindings::streams(&vertex, (memory, &mut self.pool), &reach, robust)?,
+                indices,
                 topology: formats::topology(registers.get(PRIMITIVE_TYPE))?,
                 count: draw.count,
                 instances: draw.instances,
-                vertex_offset: bindings::vertex_offset(&vertex)?,
+                vertex_offset: reach.lowered(offset)?,
                 viewport,
                 scissor,
                 raster,
