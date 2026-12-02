@@ -2,7 +2,7 @@
 
 use os::{CommandBuffer, GraphicsEvent, GuestAccess};
 
-use super::executor::Renderer;
+use super::executor::{DrawsDone, Renderer};
 use super::flushes::Flush;
 use super::host::Host;
 use super::measured::{self, Span, spent};
@@ -59,6 +59,14 @@ impl Renderer for Describing<'_> {
     /// The survey leaves out refused draws only: a batch that fails still stops the run.
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
         self.0.finish(why)
+    }
+
+    fn send(&mut self, why: Flush) -> Result<(), Error> {
+        self.0.send(why)
+    }
+
+    fn drawing(&self) -> Option<std::sync::Arc<dyn DrawsDone>> {
+        self.0.drawing()
     }
 }
 
