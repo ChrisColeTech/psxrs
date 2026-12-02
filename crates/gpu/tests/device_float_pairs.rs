@@ -221,10 +221,10 @@ fn what_is_not_settled_is_refused_by_name() {
         ..flat(new)
     };
     submit(&host, &memory, &flat(old)).expect("the old values");
-    // Source + target.
-    let blend = (0xa1e0, 1 << 30 | 1 | 1 << 8);
+    // Source + target times the target's alpha, which it doesn't have.
+    let blend = (0xa1e0, 1 << 30 | 1 | 6 << 8);
     for (draw, part) in [
-        (with(&[blend]), "blending (0x40000101)"),
+        (with(&[blend]), "a blend factor (6) of the target's alpha"),
         (with(&[(0xa31c, INFO | 1 << 13)]), "fast clear"),
         (with(&[(0xa1c5, 9)]), "export format 0x9"),
     ] {

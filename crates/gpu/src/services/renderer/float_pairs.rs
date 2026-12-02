@@ -10,6 +10,7 @@
 //! `renderer_vulkan/vk_pipeline_cache.cpp:387`, and PS4Recomp
 //! `pkg/runtime/modules/libSceGnmDriver/ps4_gnm_resources.mm:2330`.
 
+pub(super) mod blend;
 mod drawn;
 
 use std::collections::HashMap;
@@ -105,6 +106,7 @@ impl FloatPairs {
     ) -> Result<(), Error> {
         if let Some(target) = request.color.filter(|target| target.format == FORMAT) {
             self.drawn()?;
+            self.blended(request.blend.enabled)?;
             drawn::state(registers, target.address)?;
             let address = draw_state::stage_program(registers, PIXEL_PROGRAM).address;
             let program = modules.program(address, memory)?;
@@ -155,6 +157,14 @@ impl FloatPairs {
 
     fn drawn(&self) -> Result<(), Error> {
         NEEDED.into_iter().try_for_each(|it| self.need(it))
+    }
+
+    /// A draw that the device blends needs it to blend the format.
+    fn blended(&self, enabled: bool) -> Result<(), Error> {
+        match enabled {
+            true => self.need(vk::FormatFeatureFlags::COLOR_ATTACHMENT_BLEND),
+            false => Ok(()),
+        }
     }
 
     fn sampled(&self, stage: &StageRequest) -> Result<(), Error> {
