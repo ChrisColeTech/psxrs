@@ -167,8 +167,14 @@ impl Swapchain {
                 .wait_semaphores(&waits)
                 .swapchains(&swapchains)
                 .image_indices(&indices);
-            // SAFETY: the image was acquired above and its commands have completed.
-            match unsafe { self.swapchains.queue_present(self.context.queue, &info) } {
+            let swapchains = &self.swapchains;
+            // SAFETY: the image was acquired above and its commands have completed; the
+            // queue's lock is held for the present.
+            let presented = self
+                .context
+                .queue
+                .with(|queue| unsafe { swapchains.queue_present(queue, &info) });
+            match presented {
                 Ok(_) => return Ok(true),
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok(false),
                 Err(error) => return Err(vk_error("present", error)),
@@ -183,7 +189,8 @@ impl Drop for Swapchain {
         // SAFETY: the handles are owned here and idle (every batch waited); the swapchain goes
         // before its surface.
         unsafe {
-            let _ = self.context.device.device_wait_idle();
+            let device = &self.context.device;
+            let _ = self.context.queue.with(|_| device.device_wait_idle());
             self.context.device.destroy_semaphore(self.acquired, None);
             self.context.device.destroy_semaphore(self.drawn, None);
             self.swapchains.destroy_swapchain(self.swapchain, None);

@@ -8,6 +8,8 @@ mod device_features;
 #[path = "../../../../src/services/platform/device_order.rs"]
 mod device_order;
 mod objects;
+#[path = "../../../../src/services/platform/queue.rs"]
+mod queue;
 // It also names images, which no test here uses.
 #[allow(unused_imports)]
 #[path = "../../../../src/services/platform/resources/mod.rs"]

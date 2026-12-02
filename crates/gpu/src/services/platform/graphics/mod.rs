@@ -74,7 +74,7 @@ impl Drop for Graphics<'_> {
         // idle wait; destroying a null handle is defined to do nothing.
         unsafe {
             let device = &self.context.device;
-            let _ = device.device_wait_idle();
+            let _ = self.context.queue.with(|_| device.device_wait_idle());
             device.destroy_fence(self.fence, None);
             device.destroy_command_pool(self.command_pool, None);
             device.destroy_pipeline(self.pipeline, None);
