@@ -8,7 +8,9 @@ pub(crate) fn collect(
     outputs: &[LaidOutModule],
 ) -> Result<BTreeMap<String, u64>, RelinkError> {
     let mut exports = BTreeMap::new();
-    for (module, output) in modules.iter().zip(outputs) {
+    // These are bound in the build, so a late module's cannot be among them.
+    let started = modules.iter().zip(outputs).filter(|(one, _)| !one.late);
+    for (module, output) in started {
         let delta = output.base - output.original_base;
         for symbol in &module.image.dynamic.symbols {
             if symbol.section == loader::constants::SHN_UNDEF

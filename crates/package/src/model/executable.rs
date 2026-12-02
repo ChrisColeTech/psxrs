@@ -7,6 +7,8 @@ use crate::model::game::Game;
 pub struct ExecutableFile {
     pub path: String,
     pub is_main: bool,
+    /// The title loads it while it runs (`sceKernelLoadStartModule`): it is not in `sce_module`.
+    pub late: bool,
     pub bytes: Vec<u8>,
 }
 

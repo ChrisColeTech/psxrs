@@ -131,10 +131,13 @@ fn guest_threads_flush_denormals_and_host_code_never_does() {
     let results = starts.map(|start| (start, returned(&mut runner, start)));
     println!("{results:x?}");
     // A thread that stopped does not ask for its destructors.
-    for start in ["INVOKE 500000 0", "FUNCTION 510000 0 0 0 0"] {
+    for (start, answer) in [
+        ("INVOKE 500000 0", "RES 78 ERROR"),
+        ("FUNCTION 510000 0 0 0 0", "RES 78 ERROR"),
+    ] {
         runner.say(&format!("REQ 78 1 {start}"));
         let line = runner.line();
-        assert!(line.starts_with("RES 78 CALL 0 "), "{start}: {line}");
+        assert!(line.starts_with(answer), "{start}: {line}");
     }
     runner.say(&format!("RES {} RETURN I 0", request(&main)));
     assert!(runner.line().starts_with("DONE 0 "));

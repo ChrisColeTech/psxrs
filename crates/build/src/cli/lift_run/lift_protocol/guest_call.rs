@@ -48,3 +48,18 @@ fn hex(value: &str) -> Result<u64, RegistryError> {
 fn protocol_error(detail: impl Into<String>) -> RegistryError {
     RegistryError::new("lift protocol", "guest call", detail)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::parse_result;
+
+    /// The runner answers `ERROR` for a call that has no result.
+    #[test]
+    fn only_an_answer_with_a_result_is_one() {
+        let result = parse_result("CALL 0 77").expect("a result");
+        assert_eq!((result.thread, result.value), (0, 0x77));
+        for answer in ["ERROR", "ERROR 0 77", "CALL 0", "CALL 0 77 1", ""] {
+            assert!(parse_result(answer).is_err(), "{answer}");
+        }
+    }
+}

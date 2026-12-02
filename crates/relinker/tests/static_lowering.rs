@@ -39,6 +39,7 @@ fn input(code: Vec<u8>, protected_targets: Vec<u64>) -> RelinkInput {
         modules: vec![ModuleInput {
             path: "eboot.bin".to_owned(),
             main: true,
+            late: false,
             bytes: code,
             image,
             code_extents,

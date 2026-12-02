@@ -13,7 +13,7 @@ mod verb;
 
 use std::path::{Path, PathBuf};
 
-use package::{Files, Package, build, files};
+use package::{Files, HALTED, Package, build, files};
 
 use super::{LinkRecord, record};
 use crate::constants::relink as words;
@@ -67,10 +67,20 @@ fn a_new_runner_is_linked_with_the_kept_objects() {
     }
     for (name, split) in [("one", false), ("parts", true)] {
         let game = build(name, split, true, true);
+        let checks = || {
+            let runner = std::fs::read_to_string(game.data.join("runner.c")).expect("runner");
+            (runner.contains(HALTED), game.manifest().link)
+        };
         assert!(game.play().starts_with("OLD"));
+        let (old, record) = checks();
+        assert!(!old, "a halted function has a result until the relink");
         let before = files(&game.root);
         let start = std::time::Instant::now();
         assert_eq!(game.relink(), Ok(Some(3)));
+        let (new, relinked) = checks();
+        assert!(new, "and none after it");
+        let versions = |link: Option<LinkRecord>| link.map(|link| (link.protocol, link.code));
+        assert_eq!(versions(record), versions(relinked));
         println!("{name}: runner compiled and linked: {:?}", start.elapsed());
         // so neither the objects, the generated code, nor a part is written again
         assert_eq!(changed(&before, &files(&game.root)), ALL);
