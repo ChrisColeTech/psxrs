@@ -19,8 +19,10 @@
 //! - `sceSaveDataSaveIconByPath` copies the file at the guest path to the mounted directory's
 //!   `sce_sys/icon0.png` (rps5e `savedata.rs:928-946`, AnyPS5 `Export.cpp:1667-1702`). A null
 //!   argument is PARAMETER in both. Nothing mounted there, a file that can't be read and a
-//!   larger icon are success in rps5e and errors in AnyPS5, so they stop by name. So does a
-//!   read-only mount, which `sceSaveDataSaveIcon` refuses (`icons.rs`).
+//!   larger icon are success in rps5e and errors in AnyPS5, so they stop by name. **A read-only
+//!   mount gets the icon too:** rps5e writes it on any mount, and AnyPS5's PS5 mount is never
+//!   read-only (`Export.cpp:1491-1495`). Tetris mounts read-only and then sets its icon (run 35).
+//!   `sceSaveDataSaveIcon` refusing a read-only mount (`icons.rs`) is another call's rule.
 //!
 //! Every write goes into a mounted directory, below the run's own save folder.
 
@@ -109,7 +111,7 @@ fn icon_by_path(args: &dyn Args, saves: &Saves) -> Result<u64, RegistryError> {
         return Ok(PARAMETER);
     }
     let source = read_path(args, path, NAME)?;
-    let Some((directory, read_only)) = saves.mounted(args, point, NAME)? else {
+    let Some((directory, _)) = saves.mounted(args, point, NAME)? else {
         let what = format!("mount point at {point:#x}");
         return Err(stop(
             NAME,
@@ -117,13 +119,6 @@ fn icon_by_path(args: &dyn Args, saves: &Saves) -> Result<u64, RegistryError> {
             "nothing is mounted there: the references disagree",
         ));
     };
-    if read_only {
-        return Err(stop(
-            NAME,
-            source,
-            "a read-only mount: the references disagree",
-        ));
-    }
     let Some(mut file) = saves.vfs.open(&source)? else {
         return Err(stop(NAME, source, "no such file: the references disagree"));
     };
