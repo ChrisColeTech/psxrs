@@ -233,6 +233,72 @@ Nothing else ran on the GPU, and no build ran beside it.
   about 4.0 s of 10 s. Buffers, formatted loads and indices together are under 0.07 s, so the
   stream pieces (W-STREAMS) would change little for this title.
 
+### PS5 textures through the kept-texture compare (`d7cb015`, after merging main `3b7f90a`)
+
+The lead lifted READS.md's condition 2 for gfx10. A PS5 texture in memory now goes through
+`texture_reads::texture_bytes` with the device's read-only `kept_texture` lookup, as a PS4
+draw's does since W-TEXREADS, and still through the checked memory, so every target and HTILE
+refusal is as before. Every byte is read and compared on every use. A draw's report
+(`depth_log`) and the scene tests read every texture as new. The new device test
+`gfx10_linear::a_change_in_any_block_of_a_kept_texture_is_seen` draws a 512 KB texture (two
+256 KB blocks) unchanged, then with its second block changed, then with its first rows
+changed, and checks every pixel. Gate on tree `09e5449`: fmt exit 0 with no output, clippy
+exit 0, 1,895 workspace tests. The merge `35142b2` (tree `7e79f23`): the same, 1,894.
+
+### Repeats of texture reads (`8f05ec0`)
+
+`lift progress gfx10 textures: <n> reads, <n> of them again in the same draw and <n> again in
+another draw of the same buffer` (a range is an address and a length). Only counting. The
+lead's reading of the cases: a range read twice in one draw may be read once (the stream
+argument from W-READS); a range kept from one draw to another is READS.md's rejected (a); and
+(g) isn't safe yet. Gate on tree `ae36a96`: fmt exit 0 with no output, clippy exit 0, 1,896.
+
+### The device suite on `8f05ec0` (2026-12-02, 01:00 to 01:09)
+
+Tree `ae36a96`, `PSXRS_VULKAN=1`, the validation layer from `vksdk-x`, `--no-fail-fast
+--nocapture`: exit 0, all 58 programs ran, 727 tests passed, none failed or was ignored. The
+only kind of validation message was `04441` (156 times), and all 96 device names printed were
+on PCI bus 04. A first try at 00:38 stopped inside its 31st program (`gfx10_formats`) with exit
+code 1 and no result line, at the same moment as every other shell of this session's; it isn't
+counted (383 passed and none failed before it).
+
+### Run 40: kept textures (2026-12-02, 01:10 to 01:15)
+
+Host `m-699e7211` (release from `8f05ec0`), the same package (hash the same after), quiet,
+`PSXRS_LIFT_PROGRESS=1` only. GPU 1 free at 01:09:28 and 01:10:00. **Slip:** the graphics line
+and nvidia-smi were read at 01:11:42, about 100 s after the start, not within 30 s; both showed
+bus 04. The watcher saw nothing. Run 37's route, every press of 0.3 s seen the first time; the
+title screen came at about 100 s instead of 260. Gameplay from 01:13:47 ("GO!",
+`captures\043.png`), 70 s with no input, `quit` at 294 s.
+
+| Gameplay, 10 s intervals | Flips | Frame median | Buffers | Building | Texture reads | Device | Batches |
+|---|---|---|---|---|---|---|---|
+| run 39 (6) | 108 to 109 | 90.9 to 92.3 ms | 7.56 to 7.62 s | 3.81 to 3.93 s | 10.8 to 11.3 GB, 3.03 to 3.12 s | 2.58 to 2.67 s (textures phase 0.96 to 0.98 s) | 0.75 to 0.78 s |
+| **run 40 (5)** | **151 to 165** | **60.3 to 65.8 ms** | 6.54 to 6.78 s | 4.10 to 4.27 s | 16.0 to 17.5 GB, 3.04 to 3.19 s | 2.31 to 2.41 s (textures phase 1 ms) | 1.05 to 1.13 s |
+
+- **Gameplay is about 16 FPS** (frame median 60 to 66 ms), from about 10.8. Every byte of every
+  texture is still read; the draw uses the kept image, and the second compare is gone.
+- **Repeats:** none in the same draw; 1,782 to 1,906 of about 2,800 reads (about 65%) are of a
+  range that an earlier draw of the same buffer read. A frame has about 17.7 texture reads of
+  about 6 distinct ranges. So reading a range once per draw would save nothing here, and the
+  repeats are all of the kind READS.md rejected.
+- **Next biggest:** the batches, about 1.1 s (each of about 32 draws a frame alone; GPU 0.23 s,
+  the CPU waiting 1.04 to 1.11 s).
+
+### Next: batching PS5 draws that don't count (plan, not built)
+
+The lead's decision (after run 40): PS5 draws that need neither the HTILE rule nor the counting
+rule go into W-BATCH's batches, with the same flush rules, barrier tests and recording checks
+as the PS4's (BATCH.md). In `htile::Cleared::draw`: a draw with no HTILE use is recorded
+(`RenderDevice::record`); a test on a surface with HTILE stays alone (`draw`); a clear stays
+alone and counted (`draw_counting`). Each command that the CPU could act on (a write, a
+release, a wait, a safe-buffer wait, a flip), the end of each buffer and every stop finish
+what is open first, so "whatever the CPU can see after a draw comes after it" (the module
+note in `services/gfx10.rs`) still holds. Showing a target already flushes
+(`pictures::present`). Tests, one for each kind: a recorded draw shares a batch, a test on
+HTILE and a counted clear are each alone, each point and the buffer's end flush before they
+act, and a frame drawn batched has the same pixels as one drawn a draw at a time.
+
 ## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
 
 Base `610bbab`, branch `wave-a6`, with main merged up to `b821eb6` (`88a461f`). **The title ran
