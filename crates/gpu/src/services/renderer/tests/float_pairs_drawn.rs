@@ -57,7 +57,6 @@ fn each_state_that_changes_the_texels_is_refused_by_name() {
         ((ATTRIBUTE, 14 | 1 << 12), "more than one sample (0x1000)"),
         ((ATTRIBUTE, 14 | 1 << 15), "more than one sample (0x8000)"),
         ((CONTROL, 0x66_0010), "logic operation 0x66"),
-        ((BLEND, 1 << 30 | 0x100), "blending (0x40000100)"),
         ((SHADER_MASK, 1), "channels 0x3 written and shader mask 0x1"),
     ] {
         refused(state(&registers(&[change]), AT), part);
@@ -67,9 +66,9 @@ fn each_state_that_changes_the_texels_is_refused_by_name() {
     }
 }
 
-/// The last slice, the tile mode and the Pro layout don't change what the draw writes. A
-/// target that bypasses blending isn't blended. The equation means nothing with blending off.
-/// A channel that isn't written needs no export.
+/// The last slice, the tile mode and the Pro layout don't change what the draw writes.
+/// Blending isn't checked here: `blend::equation` decides it. A channel that isn't written
+/// needs no export.
 #[test]
 fn what_changes_nothing_is_not_refused() {
     for changes in [

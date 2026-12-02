@@ -6,7 +6,7 @@ use shader::{ColorFormat, ExportControl};
 
 use super::refuse;
 use crate::constants::registers::*;
-use crate::model::{Error, Registers, pipeline_state};
+use crate::model::{Error, Registers};
 
 /// Red and green.
 const CHANNELS: u32 = 0b11;
@@ -48,14 +48,7 @@ pub(super) fn state(registers: &Registers, at: u64) -> Result<(), Error> {
     if operation != LOGIC_COPY {
         return refuse(&format!("logic operation {operation:#x}"), at);
     }
-    // How the console blends 32-bit floats isn't settled. With the bypass it doesn't blend:
-    // shadPS4Plus `renderer_vulkan/vk_pipeline_cache.cpp:387` and PS4Recomp
-    // `pkg/runtime/modules/libSceGnmDriver/ps4_gnm_resources.mm:2330`.
-    let blended = pipeline_state::blend(registers, 0).enabled;
-    if blended && info & COLOR_INFO_BLEND_BYPASS == 0 {
-        let control = registers.get(BLEND_CONTROL_0);
-        return refuse(&format!("blending ({control:#x})"), at);
-    }
+    // Blending is `blend::equation`'s.
     // A written channel that the program doesn't export would be something else's.
     let mask = registers.get(COLOR_SHADER_MASK) & 0xf;
     if written & !mask != 0 {

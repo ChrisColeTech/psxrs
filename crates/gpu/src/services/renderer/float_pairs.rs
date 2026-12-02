@@ -10,6 +10,7 @@
 //! `renderer_vulkan/vk_pipeline_cache.cpp:387`, and PS4Recomp
 //! `pkg/runtime/modules/libSceGnmDriver/ps4_gnm_resources.mm:2330`.
 
+pub(super) mod blend;
 mod drawn;
 
 use std::collections::HashMap;

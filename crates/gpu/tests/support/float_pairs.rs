@@ -2,6 +2,8 @@
 //! texture path. Each read draws one byte of a channel into each of the screen's channels
 //! (`v_cvt_f32_ubyte`), so every bit of every texel is compared.
 
+#![allow(dead_code)]
+
 use gpu::Host;
 use os::{CommandBuffer, GraphicsHost};
 
