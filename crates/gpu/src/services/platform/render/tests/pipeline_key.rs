@@ -74,6 +74,7 @@ fn request() -> DrawRequest {
             polygon_mode: 2,
             clip_disabled: false,
             depth_minus_one_to_one: false,
+            depth_clamp: None,
         },
         blend: Blend {
             enabled: false,
@@ -128,6 +129,10 @@ const IN_THE_KEY: &[Change] = &[
     |it| it.raster.front_clockwise = true,
     |it| it.raster.clip_disabled = true,
     |it| it.raster.depth_minus_one_to_one = true,
+    // Draws that differ only in the clamp, also by its sign of zero.
+    |it| it.raster.depth_clamp = Some([0, 1f32.to_bits()]),
+    |it| it.raster.depth_clamp = Some([0, 0.5f32.to_bits()]),
+    |it| it.raster.depth_clamp = Some([(-0f32).to_bits(), 1f32.to_bits()]),
     |it| it.blend.enabled = true,
     |it| it.blend.write_mask = 7,
     |it| it.blend_factors[0] = vk::BlendFactor::SRC_ALPHA,

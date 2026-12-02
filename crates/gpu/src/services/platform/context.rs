@@ -2,6 +2,7 @@ use std::ffi::CStr;
 
 use ash::{Entry, Instance, vk};
 
+use super::depth_clamp::Features;
 use super::device_features::Supported;
 use crate::constants::APPLICATION_NAME;
 use crate::model::Error;
@@ -123,19 +124,21 @@ impl Context {
             ash::ext::depth_clip_control::NAME.as_ptr(),
             ash::ext::depth_clip_enable::NAME.as_ptr(),
         ];
-        if supported.unrestricted_depth_range {
-            extensions.push(ash::ext::depth_range_unrestricted::NAME.as_ptr());
-        }
+        extensions.extend(supported.extensions());
         if presenting {
             extensions.push(ash::khr::swapchain::NAME.as_ptr());
         }
-        let device_info = vk::DeviceCreateInfo::default()
+        let mut clamp = Features::new(true);
+        let mut device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queue_info)
             .enabled_extension_names(&extensions)
             .enabled_features(&features)
             .push_next(&mut clip_range)
             .push_next(&mut clip_enable)
             .push_next(&mut vulkan13);
+        if supported.depth_clamp_control {
+            device_info = device_info.push_next(&mut clamp);
+        }
         // SAFETY: queue family belongs to physical and all pointed arrays live through the call.
         let device = unsafe { instance.create_device(physical, &device_info, None) }
             .map_err(|error| vk_error("logical-device creation", error))?;

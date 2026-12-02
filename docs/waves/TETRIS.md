@@ -137,6 +137,238 @@ protocol 1, as the host does, and its `CODE` is 2. `tetris-lift-2` lacks several
 has (REBUILD.md), and isn't run for a comparison unless the lead says so. **Every dump address
 comes from a run's own draw report.**
 
+### State after run 31 (2026-12-01, 18:40): pictures, up to "PRESS ✕ TO PLAY"
+
+**The paragraphs above stop at run 26.** Since then the title draws real pictures. No run has
+used the depth clamp or the new package yet. All these runs used `tetris-relinked` and GPU 1,
+and other builds ran beside some of them, so no speed is reported.
+
+| Run | What it was | What it showed |
+|---|---|---|
+| 27 | headless, 90 s | No stop (the last counter line had 578 flips). The first pictures: an eclipse, DIGITAL ECLIPSE, Gold Master Series, the Tetris logo and legal text |
+| 28 | headless, 117 s | Stopped after 1,677 flips, 28,792 draws and 3,623 `htile_tests`. The photosensitivity warning starts at about flip 620 and is clear at 760. Quotes follow |
+| 29 | quiet, with a window, 80 s | No stop, and nobody used the window. After the first frame, a capture is 1920 x 1080 |
+| 30 | headless, flips 1181 to 1667, every 9th | The same stop, after 1,676 flips. The title's logo fades in |
+| 31 | headless, flips 1660 to 1674 | The same stop, after 1,675 flips and 3,619 `htile_tests`. **"PRESS ✕ TO PLAY"** is in flip 1674 |
+
+Run 27 used tool `a6-1E3901CE`, runs 28 to 30 `a6-7E1D36A3`, and run 31 `a6-F94724A7` (tree
+`55e258e`). Nothing has been pressed, so no menu or game has been reached.
+
+- **The stop** is a refused buffer, at word 1585: depth control `0x7007f6` (always passes, writes
+  depth) with depths from -1 to 1, which the first rule below refused. The depth clamp allows
+  it. The title hasn't run with that.
+- **The four draws there** have vertex program `3e825686` and pixel program `449c9551`:
+  1. `0x7007f6`: always, writes depth, target mask 0.
+  2. `0x7007e2`: greater or equal, no depth write.
+  3. `0x7007b2`: less or equal, no depth write.
+  4. `0x7007b0`: no depth test. It copies to a display buffer, with another matrix.
+
+  Every vertex has z = 0 and w = 1. Draws 1 to 3 have the same matrix. Then come the flip and
+  the release, with no dispatch. **That they are a depth mask is an inference until they run.**
+- **z in the draw log:** in runs 28 and 31, every logged draw with depths from -1 to 1 has z = 0
+  at every vertex. Run 28's 3,623 such draws all came after a clear to 1.0. So for those draws,
+  rounding and values next to 1.0 change nothing, and there was no NaN. A refused buffer's
+  report now has every draw's z and the start of its matrix buffer (`72c423a`).
+- **The movie:** nine flips of run 27 match frames of `digital_eclipse.webm` (211 frames) at
+  flip - 31, and three of run 28 at flip - 32. So the order of the planes and the picture's
+  orientation are right. BT.601 limited range is the closest. That is strong evidence, and not
+  proof. Why run 28 is one flip later isn't known. **No picture was compared with a console.**
+- **Frame dumps were not opaque.** The Gold Master frame looked wrong only because the viewer
+  used the PNG's alpha. The window ignores alpha (run 29). Dumps are opaque since `1dffc37`.
+- **The shapes near the end** (run 31) are an animation. Its line starts about 480 pixels long at
+  flip 1670. Look at that flip again with the new package.
+
+### The depth clamp (replaces the first rule for depths from -1 to 1, below)
+
+`VK_EXT_depth_clamp_control` clamps depth to a range of its own, which is ZMIN and ZMAX
+(`0xb4` and `0xb5`, required to be 0 and 1), as on the console. **The rule** (`gfx10/range.rs`):
+a range of exactly -1 to 1 from a clip space of -w to w, on a surface with HTILE, with any
+compare and with or without a depth write. Both extensions must be on. It never uses the
+viewport's clamp instead. A program that reads or exports depth still stops by name, and so do
+all the clipping bits, depth bias and the bit that turns the clamp off (`0x3`, bit 16; rps5e
+`state.rs:1073`). `Raster::depth_clamp` holds the range's bits. It is `None` for every PS4 draw,
+every ordinary 0 to 1 draw and every clear, and their pipelines get nothing more.
+
+**What Vulkan says** (Khronos v1.4.309; `vulkan_core.h` header version 309, sha256
+`39f358bb...7b4c`). ash 0.38.0 doesn't have the extension, so `platform/depth_clamp.rs` has
+its structures, and tests check their layouts.
+
+- "Depth Clamping and Range Adjustment" (`fragops.adoc`): the range of one's own replaces the
+  viewport's, and the comparison and the depth write both use the clamped depth.
+- "Primitive Clipping" (`vertexpostproc.adoc`): the near limit is -w with `negativeOneToOne`, and
+  `depthClipEnable` alone controls clipping when its structure is there. Issue 3 of the
+  extension says to use `VK_EXT_depth_clip_enable` for that.
+- The values it takes: VUIDs 00999, 09648 and 09649 of `VkDepthClampRangeEXT`, and 09646 of the
+  pipeline's structure.
+- **`depth_clamp_zero_one` doesn't do this:** with a float depth format and the unrestricted
+  range on, it leaves z as it is.
+- **Equal depths in two different draws aren't promised** ("Invariance Rules"): rule 4 is about
+  the same pipeline, and rule 2 only says that write masks have no side effects. With the same z
+  at every corner and w = 1, as here, there is nothing to interpolate. A device test checks
+  this sequence exactly. Sloped depths stay open, as below.
+
+**Why every depth on such a surface is from 0 to 1** (the lead's review), and the code for it:
+
+1. **A device without the clamp:** `range` (`gfx10/range.rs`) refuses the draw without both
+   extensions, and `create` (`platform/render/pipeline.rs`) refuses any draw with its own clamp.
+2. **An ordinary draw whose depths are outside 0 to 1:** `range` refuses it if it tests or
+   writes depth. Inside 0 to 1, also reversed, it is clamped to its own range. Only a draw with
+   no depth surface has its range clamped, and that draw writes no depth.
+3. **Clears:** `depth` (`gfx10/depth.rs`) refuses a value outside 0 to 1, and NaN.
+4. **What was there before:** a depth image is never filled from guest memory. `check`
+   (`gfx10/build.rs`) refuses a test on a target that nothing was drawn into.
+   `Rendered::check` (`model/gfx10/surfaces.rs`) refuses another layout, HTILE's address
+   included, and an overlap. **`Cleared::check` (`gfx10/htile.rs`) needs a full clear,** counted
+   in samples over the whole surface. That is why HTILE is still needed. A new image is cleared
+   only inside its first draw's render area (`platform/render/record.rs`), which is the smaller
+   of its colour and depth targets. The rest could hold anything, also NaN. An ordinary test
+   on a surface without HTILE could already read that (from the code, and not tested). It is
+   ledger item G19, and W-BATCH will fix it. No rule here relies on those zeros.
+5. **NaN stays open, for the old rule and the new one.** After a full clear, the old rule
+   refused a test of depths below 0 once something else had written depth. **The new one allows
+   that: a test after a depth write or a partial clear, also one by a rectangle with NaN as its
+   z.** On physical device 1, that clear left the earlier value (0.25). Another device may not.
+
+So `htile.rs` no longer records which draws wrote depth (`drawn`, `writes` and `check_depths`).
+They only kept depths outside 0 to 1 away, and the clamp does that for every draw. **The full
+clear, same submit and unchanged HTILE checks didn't change.** Their gaps are below.
+
+**HTILE after a depth write.** A console's HTILE would change, and psxrs never writes guest
+HTILE. Its copy in memory stays the same, so the check passes. Later tests in the same submit
+use the device's image, which has the new depth. Anything that reads HTILE from memory would
+see old bytes:
+
+| Reader | What happens |
+|---|---|
+| Dispatch, DMA and copy packets | not built: stop by name |
+| Textures, buffers, tables and programs | refused (`services/gfx10/checked.rs`) |
+| Waits and other commands that use memory | refused (`check_memory`) |
+| A flip of that memory | refused (`check_display`) |
+| A test in a later submit | refused (the same-submit rule) |
+| Another way to submit | only `sceAgcDriverSubmitDcb` reaches the queue. `sceAgcDriverAgrSubmitDcb` stops by name |
+| A buffer over a target that is new in the same draw | can't change a later test, which needs a full clear first |
+| **The game's own CPU reads** | **open** |
+
+A new packet must use the checked memory too (`checked.rs` says so).
+
+**Device tests** (GPU 1): `gfx10_depth_clamp` has every compare, with and without a depth write,
+at nine z values. It compares every pixel's colour, and its stored depth with a second draw that
+passes only where the depth is exactly the expected one. `draws_that_differ_only_in_their_depth_
+clamp_have_their_own_pipelines` draws in both orders, with the pipelines kept, and
+`each_state_has_a_key_of_its_own` has three such cases, one with the other sign of zero. With
+the clamp off in a scratch copy, the first two fail. **The mask sequence passes without the
+clamp too:** its draws have the same z, so it checks the sequence and not the clamp. Its
+texture, left edges and z values are made up. Its depth controls, blends and mask are the
+title's.
+
+**The run of the whole suite on `f0a11ef`** (which still allowed a surface without HTILE, so it
+isn't the final tree) had 320 passed, none failed, with validation, and only `04441`. Its tests
+ran from 18:30:36 to 18:35:23. **W-BATCH's run used GPU 1 at the same time** (from 18:27:39, and
+stopped by about 18:35:08 at the latest). Seen together at 18:30:41: W-BATCH's `gfx10_formats`
+and this suite's `gpu`. The tests compare results, not time, and no time of it is used. One
+look at GPU 1 can miss a run between its programs. So two looks, 30 s apart, come straight
+before each run, and the order the lead gives is the real protection.
+
+**Open:** rounding of sloped depths (at most 3.6e-8 here, which isn't a bound), values next to
+0, NaN, other devices, and what a console shows, also sRGB or unorm.
+
+### A pixel program that a draw without colour leaves out
+
+Draw 1 above writes depth with target mask 0, and its pixel program uses `s_wqm_b64`. Its lanes
+can decide which pixels are drawn, so such a program is left out only if it can't clear any
+(`stage.rs`, `code.rs`). If `code::effect` can't tell, the translation decides, and **only if all
+of this holds** (`67c4f2f`, `3b6c83c`):
+
+- `DB_SHADER_CONTROL` is exactly `0x10`, and `0x1c4` is 0. The translation only exports colour.
+- **The instructions themselves prove EXEC at each export** (`Masks`): `s_mov_b64 vcc, exec` comes
+  first, nothing else writes either half of VCC, and EXEC is only written by
+  `s_wqm_b64 exec, exec`, once it is saved, and by `s_mov_b64 exec, vcc`. Every export has the
+  valid-mask bit, and there is at least one. The translation's own lanes don't cover helper
+  lanes, so they aren't relied on.
+- There is no jump and no `v_readfirstlane_b32`. **That refusal stays** until the loaded-value fix
+  it needs (`bc6c5c6`) is on main. Any other lane rule that W-SHADERS reports as wrong is
+  refused the same way.
+
+W-SHADERS read this `code.rs` and found `Masks` and `unfollowed` enough for the `s_wqm` gap. It
+didn't check the rest. The real 116 bytes of `449c9551` are left out, with made-up registers, a
+made-up texture and a depth clear. The draw log still says "no pixel program" for such a draw;
+saying "bound and left out" is for later. **Open:** the derivatives of helper lanes. Nothing
+that uses a sampled value is taken as proven. Of the flush events, AnyPS5 calls 7, 15 and 16
+partial flushes, and gives 7 and 15 the packets `0x407` and `0x40f`
+(`libSceAgc/tests/Commands.cpp:1344-1354`). The line for event 16's packet wasn't seen, so
+**which stages 15 and 16 flush is unproven.**
+
+### The new package, with the fixed float compares
+
+The old packages hold the lifter fault that `3d6d142` and `300c771` fix: the compiler could
+change a compare's flags before they were read. **Anything odd in the runs above may come from
+it, and nothing here shows that it does.** `target\tetris-fixed` was built from main `8d8f6a2`.
+Its image is `90ef55dc...bd598`, its manifest `7b548a63...aab3`, `PROTOCOL` 1 and `CODE` 2. All
+155 units were compiled again, with no unlifted target, and `E:` was there in all 67 samples.
+Compared with W-REBUILD's last rebuild, all 155 generated C files, both modules, and the
+imports, exports, functions and instructions are the same. The only changes in the header are
+the two fixes. `runner.c` is `tetris-relinked`'s.
+
+**The object scan:** in the old package, 5 compares in 3 functions have the fault
+(`f_140124a40` three times, `f_140242b50` and `f_1400c3230`), and in the new one none has.
+
+**Why the new objects have fewer compares in their code** (found before run 32). In the game's
+own functions, the old ones have 4,861 compares and 324 calls of the helper (5,185), and the new
+ones 3,552 and 1,593 (5,145). A call to another function shows only as a relocation in an
+unlinked object. So 1,269 of the 1,309 missing compares became calls. **The other 40, in 39
+functions of 16 units, are the compiler's tail merging:** each of those functions has the same
+number of compares and calls in the optimised IR with both headers, and with
+`-enable-tail-merge=0` the new header has all 40 again.
+
+- **Each way into a call:** for all 39 functions, the sets of arguments on every way into a call
+  are the same with merging on and off. In 38, the ways into each merged call bring
+  different ones, such as (3, 2) and (3, 1) in `f_140587500`. `f_1400dad70`'s two had the same
+  arguments (25 calls became 24), so that comparison says nothing there. One of its calls has
+  two ways in, and both reach all its argument setup. That it is the merged one wasn't shown.
+- **Nothing was removed as unreachable:** with a `volatile` marker of its own before and after
+  each use, all 5,178 uses in the 84 units are still there with the new header. The markers
+  change the optimising, and may stop the compiler from working back from something undefined,
+  so they don't prove it for the build without them.
+- **Against the C, the same with both headers:** 14 functions have 24 fewer. In the two that were
+  traced (`f_1402438d0` and `f_140243b00`), `SimplifyCFGPass` hoists the same use from both
+  sides of a branch. Seven have 31 more. 30 of them are the C's ordinary float compares, and
+  the last, in `f_1409fd4d0`, is a copy that is already in the IR. Which pass made it isn't
+  known.
+- **The 97 synthetic functions** (638 uses; `translator/tests/compare_flags`) have 635 compares
+  and 3 calls with the old helper, and 626 and 12 with the new one. All 97 are right on the
+  CPU with the new helper, and 44 are wrong with the old one. **No function of the title was
+  run against its original code.** The check of the ways in compares the registers and the
+  constants set for each call, and doesn't follow memory, computed values or the flags after
+  the call.
+- **The lead records this as "explained, with limits"**, and not as proven for every function.
+  It is enough for run 32.
+- **A possible speed item, not measured:** more uses are now calls. The old objects keep 31
+  copies of the helper, and the new ones 50. Forcing the helper to be inlined (a scratch header
+  and three units) made all 689 uses compares, with no call and no fault. Neptunia's copies and
+  calls weren't counted.
+
+### Stops, and the thread's own number
+
+A call of a function that isn't registered never returns success, with or without
+`PSXRS_X5_CONTINUE=1`: the registry returns an error, the runner faults, the child is ended, and
+the log says "lift guest stopped at". The shortcut in `self_id.rs` answers only `libkernel`'s
+`scePthreadSelf`.
+
+### What each draw reads from guest memory (for W-READS)
+
+**The PS5 path reads each draw's inputs in full, the same way as the PS4's:**
+
+- Each buffer that the program reads dwords from, whole (`Sources::buffer`), and each texture in
+  memory, whole (`Sources::in_memory`, `gfx10/resources.rs`). The device keeps the texture's
+  image, and compares all its bytes on every use.
+- The draw's own indices, and not the whole index buffer (`resources::indices`).
+- **More than that, on every draw:** the program's code (`code::read`), read piece by piece.
+  And for every test on a surface with HTILE, all of its HTILE (`Cleared::check`).
+
+Everything that the draw reads goes through the checked memory, except HTILE's own comparison.
+A design that remembers what was read must keep that check, the order of the HTILE reads, and
+the rule that every test compares all of HTILE. No time was measured here.
+
 ### Runs 24 and 25 (headless, `tetris-relinked`, tool `a6-17343C4B`, GPU 1)
 
 Run 24 saved nothing. Run 25 saved submits 30 to 33 with run 24's addresses, and its own stop
@@ -174,7 +406,9 @@ same range (AnyPS5 `State.cpp:2042`, and rps5e passes it on, `state.rs:994`). Vu
 viewport's range outside 0 to 1 only with `VK_EXT_depth_range_unrestricted`. Physical device
 1 has it. It is now on, and the next section is the rule that uses it.
 
-### Depths from -1 to 1 (approved by the lead; the title hasn't run with it)
+### Depths from -1 to 1: the first rule (runs 27 to 31 used it; the depth clamp above replaces it)
+
+**This section is as it was before run 27,** and the depth clamp's section says what holds now.
 
 **The rule** (`gfx10/range.rs`). The viewport's range goes to the device as it is only when it
 is exactly -1 to 1 from a clip space of -w to w, the test is less or equal, depth isn't
@@ -423,7 +657,16 @@ options, for the owner of `crates/front`:
 
 ### What the next slice needs
 
-GPU 1 is shared with another agent, so check it straight before each device or title run.
+**This list is from before run 27, and all of it is done except as the sections above say.** Now:
+
+1. Run 32, headless, with run 31's tool and only the package changed. Compare the same flips with
+   run 31's without alpha, and look at the line at flip 1670. A difference alone doesn't show
+   its cause.
+2. Run 33, quiet and with a window, with the clamp and the new package: past the old stop, with
+   the title's logo fully in. Press Cross once, read `status` straight away, and look at what is
+   shown before pressing anything else.
+
+The old list:
 
 1. `gpu`'s whole device suite with the depth range rule, with validation on. No message ID but
    `04441` may appear.

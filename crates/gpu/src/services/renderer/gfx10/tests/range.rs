@@ -58,12 +58,24 @@ fn the_titles_range_reaches_the_device_as_it_is_with_clipping_on() {
     let (view, raster) = (made.request.viewport, made.request.raster);
     assert_eq!((view.min_depth, view.max_depth), (-1.0, 1.0));
     assert!(raster.depth_minus_one_to_one && !raster.clip_disabled);
+    assert_eq!(raster.depth_clamp, Some([0, 1f32.to_bits()]));
     assert!(matches!(made.htile, Some(Use::Tests(_))));
     // Without a depth surface, the range is held to 0 to 1.
     let untested = and(tested(), context(0x200, &[0x0070_07b0]));
     let made = build(&untested).expect("a request").expect("pixels");
-    let view = made.request.viewport;
+    let (view, raster) = (made.request.viewport, made.request.raster);
     assert_eq!((view.min_depth, view.max_depth), (0.0, 1.0));
+    assert_eq!(raster.depth_clamp, None);
+    // A clear, and an ordinary test: they have the viewport's clamp, on any device.
+    assert_eq!(cleared.request.raster.depth_clamp, None);
+    let ordinary = and(tested(), context(0x204, &[1 << 19]));
+    for unrestricted in [false, true] {
+        let made = build_over(&ordinary, &rendered, (true, unrestricted));
+        let made = made.expect("a request").expect("pixels");
+        let (view, raster) = (made.request.viewport, made.request.raster);
+        assert_eq!((view.min_depth, view.max_depth), (0.0, 1.0));
+        assert_eq!(raster.depth_clamp, None);
+    }
 }
 
 /// The log's line has the z of all the draw's vertices, or says that it isn't known. Only a
@@ -99,24 +111,53 @@ fn the_draw_log_has_a_line_for_the_draws_z() {
 }
 
 #[test]
-fn a_device_without_the_extension_refuses_it() {
-    let reason = reason(Vec::new(), false);
-    let named = "depths from -1 to 1, on a device without VK_EXT_depth_range_unrestricted";
-    assert!(reason.contains(named), "{reason}");
+fn a_device_without_both_extensions_refuses_it() {
+    for more in [Vec::new(), context(0x200, &[0x0070_07f6])] {
+        let reason = reason(more, false);
+        let named = "depths from -1 to 1, on a device without both \
+                     VK_EXT_depth_range_unrestricted and VK_EXT_depth_clamp_control";
+        assert!(reason.contains(named), "{reason}");
+    }
 }
 
-/// Every other compare, a depth write, and every other range, also -1 to 1 from a clip space
-/// of 0 to w.
 #[test]
-fn only_less_or_equal_without_a_write_and_only_this_range_are_allowed() {
-    for compare in [0, 1, 2, 4, 5, 6, 7] {
-        let control = 0x0070_0782 | compare << 4;
-        let reason = reason(context(0x200, &[control]), true);
-        let named = format!("0x200 are 0x0 and {control:#x}");
-        assert!(reason.contains(&named), "{reason}");
+fn every_compare_and_depth_write_has_the_titles_clamp() {
+    let cleared = build(&clear(0.5)).expect("a clear").expect("pixels");
+    let mut rendered = Rendered::default();
+    rendered.add(cleared.targets[0]);
+    for (compare, write) in (0..8).flat_map(|it| [(it, false), (it, true)]) {
+        let control = 0x0070_0782 | compare << 4 | u32::from(write) << 2;
+        let packets = and(tested(), context(0x200, &[control]));
+        let made = build_over(&packets, &rendered, (true, true));
+        let request = made.expect("a request").expect("pixels").request;
+        let test = request.depth_test;
+        let found = (test.test, test.write, test.compare);
+        assert_eq!(found, (true, write, compare));
+        assert_eq!(request.raster.depth_clamp, Some([0, 1f32.to_bits()]));
     }
-    let write = reason(context(0x200, &[0x0070_07b6]), true);
-    assert!(write.contains("0x200 are 0x0 and 0x7007b6"), "{write}");
+}
+
+/// With a depth write too. An ordinary test may use one.
+#[test]
+fn a_surface_without_htile_is_refused() {
+    let surface = depth(DEPTH, STENCIL, SIZE, 0);
+    let cleared = build(&and(clear(0.5), surface.clone())).expect("a clear");
+    let mut rendered = Rendered::default();
+    rendered.add(cleared.expect("pixels").targets[0]);
+    let on_it = and(tested(), surface);
+    for control in [0x0070_07b2, 0x0070_07f6] {
+        let packets = and(on_it.clone(), context(0x200, &[control]));
+        let reason = build_over(&packets, &rendered, (true, true)).err();
+        let reason = reason.expect("refused");
+        assert!(reason.contains("a surface without HTILE"), "{reason}");
+    }
+    let ordinary = and(on_it, context(0x204, &[1 << 19]));
+    assert!(build_over(&ordinary, &rendered, (true, true)).is_ok());
+}
+
+/// Every other range, also -1 to 1 from a clip space of 0 to w.
+#[test]
+fn only_this_range_is_allowed() {
     let depths = |scale: f32, offset: f32| context(0x113, &[scale, offset].map(f32::to_bits));
     let from_zero = [context(0x204, &[1 << 19]), depths(2.0, -1.0)].concat();
     for (more, named) in [
@@ -128,7 +169,7 @@ fn only_less_or_equal_without_a_write_and_only_this_range_are_allowed() {
     ] {
         let reason = reason(more, true);
         assert!(reason.contains(named), "{named}: {reason}");
-        assert!(reason.contains("0x204 and 0x200 are"), "{reason}");
+        assert!(reason.contains("0x204 is"), "{reason}");
     }
 }
 
@@ -138,7 +179,6 @@ fn only_less_or_equal_without_a_write_and_only_this_range_are_allowed() {
 fn what_could_change_or_show_the_depth_is_refused() {
     let exporting = pixel(EXPORTING_AT, 4, 4, &[]);
     for (more, named) in [
-        (depth(DEPTH, STENCIL, SIZE, 0), "a surface without HTILE"),
         (context(0x1b3, &[0x402, 0x402]), "0x1b3 is 0x402"),
         (context(0x1c4, &[1]), "a depth export"),
         (context(0x203, &[0x11]), "0x203"),

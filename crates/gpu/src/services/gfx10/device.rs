@@ -39,12 +39,13 @@ pub(super) fn draw(
         let mut renderer = timed(Phase::Waits, || host.renderer())?;
         // Holding it also holds the device's queue, until the draw has finished.
         let presenter = host.lock()?;
+        let supported = presenter.context().supported;
         let draw = Draw {
             state,
             source,
             count,
             point: outside.points.load(Ordering::Relaxed),
-            unrestricted_depth: presenter.context().supported.unrestricted_depth_range,
+            unrestricted_depth: supported.unrestricted_depth_range && supported.depth_clamp_control,
         };
         renderer.draw_gfx10(draw, outside.guest)
     };

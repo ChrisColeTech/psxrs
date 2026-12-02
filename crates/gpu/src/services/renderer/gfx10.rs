@@ -35,7 +35,8 @@ pub(crate) struct Draw<'a> {
     pub count: u32,
     /// The last point before it where the CPU could act (`Gfx10Queue::points`).
     pub point: u64,
-    /// Whether the device takes a viewport whose depths go outside 0 to 1.
+    /// Whether the device takes a viewport whose depths go outside 0 to 1, and clamps depth to
+    /// a range of its own.
     pub unrestricted_depth: bool,
 }
 
