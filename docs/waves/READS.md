@@ -377,6 +377,34 @@ index is 1 copies 2 of the 3 records.
 records, instances, stride 0, empty), each failing on a broken copy; the device test above; the
 300 scenes against main's pixels; the whole device suite with validation, on bus 04.
 
+## W-STREAMS: results
+
+- **Commits:** `377db74` (G26 and (b)), `860391d` (main `3b7f90a` merged, with W-TEXREADS),
+  `29bb1c2` (the channel rule). Each gated on its exact tree: fmt exit 0 with no output,
+  workspace clippy exit 0, `cargo test --workspace` exit 0 (1,867, 1,902 and 1,903 passed).
+- **Unit tests** (`renderer/tests/vertex_range.rs`, 12): the range for indexed and generated
+  draws, 16 and 32 bit indices, offsets below 0, indices past the records, an attribute wider
+  than the rest of its record, instances, stride 0, no vertices, the lowered offset (and its
+  refusal past 32 bits), both refusals, and 2,000 random draws against a model of Vulkan's
+  bound rule reading a whole copy. A copy that drops the last record fails 9 of 11 of them; one
+  that ignores the vertex offset fails 2 (the random one included); one without the channel rule
+  fails its test.
+- **Device** (RTX 5090 at bus 04, `VK_LAYER_KHRONOS_validation`, on `29bb1c2`):
+  `device_streams` passes; on a copy that binds streams without their sizes, it fails (the
+  four-channel fetch past the records drew the next stream's bytes, not 0). The 300 scenes
+  match main `3b7f90a`'s pixels (and `377db74` matched `c4b9732`'s). `cargo test -p gpu` with
+  the device on: exit 0, 59 programs, 734 passed; every device line names PCI bus 04, and the
+  only message kind is `VUID-VkImageViewCreateInfo-image-04441`, as before.
+- **Not measured:** the battle. What (b) saves there, and that it refuses nothing, is the next
+  battle run's to show: the reads phase and the streams' bytes, and 0 refused draws.
+- **Side findings, for the ledger:** (1) the console's reset-index enable isn't read, so a
+  title that restarts primitives draws its reset index as a vertex (W-READS noted it); (2) the
+  step rates in v1 and v2 aren't built: every instance stream is drawn with step 1;
+  (3) an attribute that runs past its record's stride reads 0 in whole at the V#'s last record on
+  the device, where PS4Recomp's model zeroes only the dwords past `stride * records` (as
+  before this wave; no title is known to do it); (4) the V#'s channel selects aren't applied
+  to vertex attributes (a format's missing channels are Vulkan's 0, 0, 1).
+
 ## W-TEXREADS: (f) for textures (2026-12-01, branch `wave-texreads`, base `c4b9732`)
 
 **Why now.** In Neptunia's battle (runs 47 to 49), reads are about half of submit time, and
