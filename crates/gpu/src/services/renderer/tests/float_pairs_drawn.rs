@@ -57,7 +57,6 @@ fn each_state_that_changes_the_texels_is_refused_by_name() {
         ((ATTRIBUTE, 14 | 1 << 12), "more than one sample (0x1000)"),
         ((ATTRIBUTE, 14 | 1 << 15), "more than one sample (0x8000)"),
         ((CONTROL, 0x66_0010), "logic operation 0x66"),
-        ((BLEND, 1 << 30 | 0x100), "blending (0x40000100)"),
         ((SHADER_MASK, 1), "channels 0x3 written and shader mask 0x1"),
     ] {
         refused(state(&registers(&[change]), AT), part);
@@ -67,9 +66,9 @@ fn each_state_that_changes_the_texels_is_refused_by_name() {
     }
 }
 
-/// The last slice, the tile mode and the Pro layout don't change what the draw writes. A
-/// target that bypasses blending isn't blended. The equation means nothing with blending off.
-/// A channel that isn't written needs no export.
+/// The last slice, the tile mode and the Pro layout don't change what the draw writes.
+/// Blending isn't checked here: `blend::equation` decides it. A channel that isn't written
+/// needs no export.
 #[test]
 fn what_changes_nothing_is_not_refused() {
     for changes in [
@@ -141,4 +140,32 @@ fn an_export_must_be_what_its_format_says_and_have_what_is_written() {
     ] {
         refused(check(format, mask, list), part);
     }
+}
+
+/// A blend of the source's alpha, with alpha in the shader mask, needs an export that has
+/// one: four halves with their second pair. Without the blend, or with alpha masked out, the
+/// same exports are drawn.
+#[test]
+fn a_blend_of_the_source_alpha_needs_an_exported_alpha() {
+    let check = |format: u32, shader_mask: u32, blend: u32, list: &[ExportControl]| {
+        let changes = [
+            (EXPORT_FORMAT, format),
+            (SHADER_MASK, shader_mask),
+            (BLEND, blend),
+        ];
+        exports(&registers(&changes), list, AT)
+    };
+    let run_47 = 1 << 30 | 0x504;
+    let (halves, red_green) = (export(0, 0xf, true), export(0, 3, true));
+    check(4, 0xf, run_47, &[halves]).expect("an alpha");
+    let one_of_each = export(0, 0x9, true);
+    check(4, 0xf, run_47, &[one_of_each]).expect("one bit turns on each pair");
+    check(4, 0xf, 1 << 30 | 0x101, &[red_green]).expect("no alpha is read");
+    check(4, 0xf, 0x504, &[red_green]).expect("blending is off");
+    check(4, 0x3, run_47, &[red_green]).expect("alpha is masked out, so it is 1");
+    check(2, 0x3, run_47, &[export(0, 3, false)]).expect("masked, from two channels");
+    let part = "a blend of the source's alpha and export format";
+    refused(check(4, 0xf, run_47, &[red_green]), part);
+    refused(check(4, 0xf, run_47, &[halves, red_green]), part);
+    refused(check(2, 0xf, run_47, &[export(0, 3, false)]), part);
 }
