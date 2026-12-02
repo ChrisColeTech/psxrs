@@ -914,3 +914,32 @@ what changed is the frame rate, about 50% higher. Not done: a repeat, or a run w
 validation layer. Watch check at the end: 87,139 texture uses, 0 unknown, 78,858 skipped,
 8,236 changed (1,139 with different bytes, all read).
 
+The lead: no PS5 merge until the loss is understood; `nvlddmkm` event 153 also fired twice the
+day before (21:51) with no Tetris work running. `wave-writewatch-ps4` (`ffe4a31`) is this branch
+with the PS5 path reading in full again (no stamp), for a PS4-only merge; its gate: fmt, clippy,
+1,932 passed.
+
+### The Tetris validation run (2026-12-02, 05:34:02, `--label tetrisvalid`)
+
+One release host for this and the Neptunia streams run, from `7d9e2ab` (the PS5 skip and PS4
+streams; `b7e72900...`), with both copies host-relinked (images unchanged). `--env
+VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin --env
+VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`; the player's loaded modules showed the
+layer's DLL (and **RivaTuner's `RTSSVkLayer64.dll`, which is injected into the player too**).
+The whole 600 s, the route by itself, quit at the limit, exit code 0, image unchanged; **no
+device loss and no new `nvlddmkm` event**; about 29 fps (289 to 290 flips in 10 s, frame median
+about 34 ms). Watch check: 159,907 texture uses, 0 unknown, 145,439 skipped.
+
+**The layer found a race on the host** (`player.out.txt` line 722, about 150 s in):
+`UNASSIGNED-Threading-MultipleThreads-Write: vkQueueSubmit(): THREADING ERROR : object of type
+VkQueue is simultaneously used in current thread "main" (vkQueueSubmit) and thread
+"lift-import" (vkQueueSubmit)`. A queue must be synchronized by its user, and two submits at
+once are undefined; a lost device is one of the known results. From the source: `Context`
+holds a bare `vk::Queue`, with no lock, submitted to by `graphics/draw.rs`, `dispatch.rs`,
+`resources/commands.rs` and `present/swapchain.rs` (present); the window's thread submits while
+`lift-import` submits draws. **This is older than the write watch**; a higher frame rate makes
+an overlap likelier, which fits the loss coming in the first run at 26 fps, but it isn't
+proven: here the race was seen once without a loss. The only other message was the known
+`04441`. **Side finding for the ledger:** the unlocked queue; the fix (one lock taken by every
+submit and present) is its own wave, not this one's.
+
