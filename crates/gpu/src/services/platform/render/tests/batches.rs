@@ -101,9 +101,18 @@ fn full_batches_make_no_new_draw_buffer() {
         while device.batch.ended.len() == ended {
             device.record(&red).expect("recorded");
         }
-        made.push(device.held.memory.made);
+        // Both rings: a full batch is sent, and the next one is put in the other.
+        let flight = &device.flight;
+        let sent = flight.sent.iter().map(|sent| sent.memory.made);
+        let spare = flight.spare.iter().map(|(_, memory)| memory.made);
+        made.push(device.held.memory.made + sent.chain(spare).sum::<usize>());
     }
-    assert_eq!(made, [made[0]; 3], "buffers made by the end of each batch");
+    // Each ring makes its buffers in its first batch, and none after.
+    assert_eq!(
+        made,
+        [made[0], 2 * made[0], 2 * made[0]],
+        "buffers made by each batch"
+    );
     let each = (FULL_DRAW_BYTES / DRAW_CHUNK_BYTES) as usize;
     assert_eq!(device.batch.ended, [each; 3]);
     shows(&mut device, SIDE, (RED, SIDE), RED);
