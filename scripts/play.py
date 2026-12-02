@@ -4,104 +4,36 @@
     py scripts/play.py <scenario> [--seconds N] [--env K=V] [--label text] [--faults]
     py scripts/play.py report <run folder>
     py scripts/play.py checkpoint <run folder>
+    py scripts/play.py summary <run folder> <from s> <to s>
+
+A `lift` scenario plays its title as a quiet test run (docs/waves/QUIET.md) on GPU 1 (PCI bus 04):
+see play_lift.py and docs/waves/BATTLE2.md, "Battle runs". While it runs, a line `end` (or a
+`press ...`) added to <run folder>/commands.txt ends the watching (or is sent with captures).
 """
 import argparse
 import json
 import os
-import re
 import subprocess
 import sys
 import time
 import tomllib
 from pathlib import Path
 
-import play_control
+import play_lift
+import play_progress
 import play_report
 import play_route
+import play_steps
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = ROOT / 'scripts' / 'scenarios.toml'
-INPUTS = ROOT / 'scripts' / 'inputs'
 RUNS = ROOT / 'build' / 'play'
-
-
-def expand(steps):
-    result = []
-    for value in steps:
-        match = re.fullmatch(r'\s*(.*?)\s*(?:;\s*([\d.]+))?\s*(?:\*\s*(\d+))?\s*', value)
-        if not match or not match.group(1):
-            raise ValueError('bad step %r' % value)
-        result += [(match.group(1), float(match.group(2) or 0))] * int(match.group(3) or 1)
-    return result
-
-
-def shot_file(name):
-    if name.startswith('window '):
-        name = name[7:]
-    return re.sub(r'[^A-Za-z0-9]+', '_', name).strip('_')[:40]
+expand, shot_file, Run = play_steps.expand, play_steps.shot_file, play_steps.Run
 
 
 def load_scenarios():
     with SCENARIOS.open('rb') as stream:
         return tomllib.load(stream)
-
-
-class Run:
-    def __init__(self, folder, process, steps, seconds):
-        self.folder, self.process, self.steps, self.limit = folder, process, steps, seconds
-        self.started = time.monotonic()
-        self.steps_done = 0
-        self.shots = 0
-        self.quit_sent = False
-        self.events = (folder / 'steps.jsonl').open('a', encoding='utf-8')
-
-    def note(self, **values):
-        values['t'] = round(time.monotonic() - self.started, 2)
-        self.events.write(json.dumps(values) + '\n')
-        self.events.flush()
-
-    def control(self, line, timeout=10):
-        try:
-            reply = play_control.pipe(self.process.pid, line, timeout).strip()
-            self.note(ctl=line, reply=reply)
-            return reply
-        except (OSError, TimeoutError) as error:
-            self.note(ctl=line, error=str(error))
-            return None
-
-    def shot(self, name):
-        self.shots += 1
-        path = self.folder / ('%02d-%s.png' % (self.shots, shot_file(name)))
-        self.control('capture %s' % path, 20)
-        if not path.is_file():
-            self.note(shot=path.name, error='capture did not produce a PNG')
-
-    def execute(self):
-        self.note(started=str(self.process.args[0]), pid=self.process.pid)
-        status = self.control('status')
-        if status is None:
-            return 'pipe unavailable'
-        for index, (step, settle) in enumerate(self.steps):
-            if self.process.poll() is not None or time.monotonic() - self.started > self.limit:
-                break
-            word, _, rest = step.partition(' ')
-            self.note(step=index + 1, of=len(self.steps), action=step)
-            if word == 'wait':
-                settle += float(rest)
-            elif word == 'shot':
-                self.shot(rest)
-            elif word == 'replay':
-                source = INPUTS / rest
-                self.note(ctl=step, error='runtime is not active in shell backend' if source.exists()
-                          else 'input replay file does not exist')
-            else:
-                self.control(step)
-                if word == 'quit':
-                    self.quit_sent = True
-            self.steps_done = index + 1
-            if settle:
-                time.sleep(settle)
-        return None
 
 
 def start(arguments, scenario, name):
@@ -110,9 +42,12 @@ def start(arguments, scenario, name):
     if not executable.is_file() or not source.exists():
         raise SystemExit('missing executable or source: %s / %s' % (executable, source))
     if arguments.option or arguments.ab_lanes:
-        raise SystemExit('runtime options/A-B lanes are unavailable for backend shell')
+        raise SystemExit('runtime options/A-B lanes are unavailable for backend %s'
+                         % scenario['backend'])
     stamp = time.strftime('%Y%m%d-%H%M%S')
     folder = RUNS / ('%s-%s' % (stamp, arguments.label or name))
+    if scenario['backend'] == 'lift':
+        return play_lift.start(arguments, scenario, name, source, executable, folder)
     folder.mkdir(parents=True)
     if arguments.faults:
         (folder / 'faults').mkdir()
@@ -154,6 +89,9 @@ def checkpoint(folder, scenarios):
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == 'report':
         print(play_report.write(Path(sys.argv[2])))
+        return
+    if len(sys.argv) == 5 and sys.argv[1] == 'summary':
+        print(play_progress.summary(Path(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])))
         return
     scenarios = load_scenarios()
     if len(sys.argv) > 2 and sys.argv[1] == 'checkpoint':
