@@ -46,11 +46,39 @@ pub(super) fn streams(
     )
 }
 
+/// A range that this draw read for a stream whose bytes are still as read: its address, its
+/// length, and the stream's place.
+pub(super) type Raw = (u64, u64, usize);
+
+/// The bytes at `address`: a copy of a stream that this draw already read exactly that range
+/// for, or a read. On the console all of a draw's reads happen during it, with nothing ordered
+/// between its bindings, so one read for each range is a picture the console allows. Only one
+/// draw's streams are shared, and only a whole, equal range; any other range is read.
+pub(super) fn stream_bytes(
+    (raw, streams): (&[Raw], &[VertexStream]),
+    reading: (&dyn GuestAccess, &mut Pool),
+    address: u64,
+    count: u64,
+) -> Result<Vec<u8>, Error> {
+    let same = raw
+        .iter()
+        .find(|(at, length, _)| (*at, *length) == (address, count));
+    match same.and_then(|(_, _, place)| streams.get(*place)) {
+        Some(read) => {
+            let mut bytes = reading.1.take(read.bytes.len());
+            bytes.copy_from_slice(&read.bytes);
+            Ok(bytes)
+        }
+        None => self::read(Kind::Streams, reading, address, count),
+    }
+}
+
 fn add_streams(
     vertex: &Stage,
     (memory, pool): (&dyn GuestAccess, &mut Pool),
     streams: &mut Vec<VertexStream>,
 ) -> Result<(), Error> {
+    let mut raw: Vec<Raw> = Vec::new();
     for input in &vertex.module.resources.vertex_inputs {
         let attribute = vertex
             .fetch
@@ -68,7 +96,7 @@ fn add_streams(
             stride: view.stride,
             offset: u32::from(attribute.offset),
             per_instance,
-            bytes: read(Kind::Streams, (memory, pool), view.address, view.bytes())?,
+            bytes: stream_bytes((&raw, streams), (memory, pool), view.address, view.bytes())?,
         };
         // Pushed first, so that a refusal of its format still gives its buffer back.
         let format = match attributes::integers(&view) {
@@ -81,8 +109,11 @@ fn add_streams(
             }
             None => Some(view),
         };
+        let place = streams.len();
         streams.push(stream);
         if let (Some(view), Some(stream)) = (format, streams.last_mut()) {
+            // Its bytes are as read: a later stream of this draw may share them.
+            raw.push((view.address, view.bytes(), place));
             stream.format = formats::vertex(&view)?;
         }
     }
@@ -133,3 +164,7 @@ pub(super) fn vertex_offset(vertex: &Stage) -> Result<i32, Error> {
         ))
     })
 }
+
+#[cfg(test)]
+#[path = "tests/once.rs"]
+mod tests;
