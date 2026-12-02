@@ -59,7 +59,6 @@ impl Context {
         })
     }
 
-    /// A call that came through its thread's slot (protocol 2).
     #[cfg(windows)]
     pub(super) fn from_slot(
         call: &crate::services::platform::SlotRequest,

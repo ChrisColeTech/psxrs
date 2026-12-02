@@ -14,17 +14,17 @@ mod ticker;
 mod watched;
 
 #[cfg(all(test, windows))]
-pub(crate) use cpu_time::family_cpu;
+pub(crate) use cpu_time::{family_cpu, resources};
 pub use guest_process::ProcessMemory;
 pub use job::confine_children;
 pub use memory::available_bytes;
+#[cfg(windows)]
+pub use slots::{SlotRequest, Slots};
 #[cfg(all(test, windows))]
 pub(crate) use thread_sample::current_thread_id;
 pub use thread_sample::ticks;
 #[cfg(windows)]
 pub use thread_sample::{SampledThread, threads_of};
-#[cfg(windows)]
-pub use slots::{SlotRequest, Slots};
 #[cfg(windows)]
 pub use ticker::Ticker;
 #[cfg(all(test, windows))]

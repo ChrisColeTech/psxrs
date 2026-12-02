@@ -6,17 +6,18 @@
 //! sequentially consistent.
 
 #[cfg(windows)]
+mod mapping;
+#[cfg(windows)]
+pub use mapping::Slots;
+
+#[cfg(windows)]
 mod windows {
     use std::sync::atomic::{AtomicI32, Ordering};
     use std::time::{Duration, Instant};
 
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE};
-    use windows_sys::Win32::System::Memory::{
-        CreateFileMappingW, FILE_MAP_ALL_ACCESS, MEMORY_MAPPED_VIEW_ADDRESS, MapViewOfFile,
-        PAGE_READWRITE, UnmapViewOfFile,
-    };
-    use windows_sys::Win32::System::Threading::{CreateEventW, SetEvent, WaitForSingleObject};
+    use windows_sys::Win32::System::Threading::{SetEvent, WaitForSingleObject};
 
+    use super::Slots;
     use crate::constants::slots as words;
 
     /// One import call, as the guest wrote it into its slot.
@@ -32,72 +33,7 @@ mod windows {
         pub thread_pointer: u64,
     }
 
-    pub struct Slots {
-        view: *mut u8,
-        mapping: HANDLE,
-        door: HANDLE,
-        requests: Vec<HANDLE>,
-        answers: Vec<HANDLE>,
-    }
-
-    // SAFETY: the view and the handles are shared by design; every shared word is reached
-    // through an atomic, and a slot's other fields only by its own two parties in turn.
-    unsafe impl Send for Slots {}
-    // SAFETY: as above.
-    unsafe impl Sync for Slots {}
-
-    fn wide(name: &str) -> Vec<u16> {
-        name.encode_utf16().chain([0]).collect()
-    }
-
-    fn event(name: &str) -> Result<HANDLE, String> {
-        // SAFETY: an auto-reset event, not set, with a NUL-terminated name.
-        let handle = unsafe { CreateEventW(std::ptr::null(), 0, 0, wide(name).as_ptr()) };
-        if handle.is_null() {
-            return Err(format!("CreateEvent {name}: {}", std::io::Error::last_os_error()));
-        }
-        Ok(handle)
-    }
-
     impl Slots {
-        /// Makes the block and its events under `name`.
-        pub fn create(name: &str) -> Result<Self, String> {
-            let size = words::BLOCK_BYTES as u32;
-            // SAFETY: a paging-file-backed section of `size` bytes, read-write, named.
-            let mapping = unsafe {
-                let name = wide(name);
-                CreateFileMappingW(INVALID_HANDLE_VALUE, std::ptr::null(), PAGE_READWRITE, 0,
-                    size, name.as_ptr())
-            };
-            if mapping.is_null() {
-                return Err(format!("CreateFileMapping {name}: {}", std::io::Error::last_os_error()));
-            }
-            // SAFETY: the whole section, read-write; checked below.
-            let view = unsafe { MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, 0) };
-            let mut slots = Self {
-                view: view.Value.cast(),
-                mapping,
-                door: std::ptr::null_mut(),
-                requests: Vec::new(),
-                answers: Vec::new(),
-            };
-            if slots.view.is_null() {
-                return Err(format!("MapViewOfFile {name}: {}", std::io::Error::last_os_error()));
-            }
-            slots.door = event(&format!("{name}-door"))?;
-            for slot in 0..words::SLOTS {
-                slots.requests.push(event(&format!("{name}-q{slot}"))?);
-                slots.answers.push(event(&format!("{name}-a{slot}"))?);
-            }
-            // SAFETY: the view is at least the header long and is ours alone until the image
-            // starts; a new section is zeroed.
-            unsafe {
-                slots.view.cast::<u32>().write(words::MAGIC);
-                slots.view.cast::<u32>().add(1).write(words::VERSION);
-            }
-            Ok(slots)
-        }
-
         fn word(&self, at: usize) -> &AtomicI32 {
             // SAFETY: `at` is inside the block and 4-aligned (the layout's offsets); the view
             // lives as long as `self`.
@@ -105,6 +41,7 @@ mod windows {
         }
 
         fn slot_word(&self, slot: usize, at: usize) -> &AtomicI32 {
+            assert!(slot < words::SLOTS);
             self.word(words::HEADER_BYTES + slot * words::SLOT_BYTES + at)
         }
 
@@ -123,7 +60,12 @@ mod windows {
         /// Ends every wait: the run is over.
         pub fn stop(&self) {
             self.word(8).store(1, Ordering::SeqCst);
-            for event in self.requests.iter().chain([&self.door]) {
+            for event in self
+                .requests
+                .iter()
+                .chain(&self.answers)
+                .chain([&self.door])
+            {
                 // SAFETY: a live event.
                 unsafe { SetEvent(*event) };
             }
@@ -153,8 +95,13 @@ mod windows {
                 if self.stopped() || self.active(slot) == words::RETIRED {
                     return None;
                 }
-                if state.load(Ordering::Acquire) == words::REQUEST {
-                    return Some(self.request(slot));
+                match state.load(Ordering::Acquire) {
+                    words::REQUEST => return Some(self.request(slot)),
+                    words::IDLE | words::ANSWER => {}
+                    _ => {
+                        self.stop();
+                        return None;
+                    }
                 }
                 if start.elapsed() < spin {
                     std::hint::spin_loop();
@@ -195,9 +142,12 @@ mod windows {
 
         /// Answers slot `slot`'s request, and wakes its thread if it sleeps.
         pub fn answer(&self, slot: usize, kind: u32, value: u64) {
+            assert!(slot < words::SLOTS);
             self.write(slot, 264, value);
-            self.slot_word(slot, 20).store(kind as i32, Ordering::Relaxed);
-            self.slot_word(slot, 0).store(words::ANSWER, Ordering::SeqCst);
+            self.slot_word(slot, 20)
+                .store(kind as i32, Ordering::Relaxed);
+            self.slot_word(slot, 0)
+                .store(words::ANSWER, Ordering::SeqCst);
             if self.slot_word(slot, 8).load(Ordering::SeqCst) != 0 {
                 // SAFETY: a live event.
                 unsafe { SetEvent(self.answers[slot]) };
@@ -205,23 +155,11 @@ mod windows {
         }
     }
 
-    impl Drop for Slots {
-        fn drop(&mut self) {
-            // SAFETY: each handle and the view were made in `create` and are released once.
-            unsafe {
-                for event in self.requests.iter().chain(&self.answers).chain([&self.door]) {
-                    if !event.is_null() {
-                        CloseHandle(*event);
-                    }
-                }
-                if !self.view.is_null() {
-                    UnmapViewOfFile(MEMORY_MAPPED_VIEW_ADDRESS { Value: self.view.cast() });
-                }
-                CloseHandle(self.mapping);
-            }
-        }
+    #[cfg(test)]
+    mod tests {
+        include!("tests/slots.rs");
     }
 }
 
 #[cfg(windows)]
-pub use windows::{SlotRequest, Slots};
+pub use windows::SlotRequest;

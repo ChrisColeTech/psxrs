@@ -11,6 +11,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::registry::lifecycle::Lifecycle;
 use crate::startup_time_zone::minus_one;
 use crate::{Args, Registry, RegistryError, Value};
 
@@ -21,60 +22,65 @@ const NANOS_PER_SECOND: u64 = 1_000_000_000;
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     for library in ["libkernel", "libScePosix"] {
+        let lifecycle = registry.lifecycle();
         registry.register_with_arity(
             library,
             "yS8U2TGCe1A",
             "nanosleep",
             2,
-            Arc::new(|args| match nanosleep(args)? {
+            Arc::new(move |args| match nanosleep(args, &lifecycle)? {
                 Ok(()) => Ok(Value::Integer(0)),
                 Err(errno) => minus_one(args, errno),
             }),
         )?;
+        let lifecycle = registry.lifecycle();
         registry.register_with_arity(
             library,
             "QcteRwbsnV0",
             "usleep",
             1,
-            Arc::new(|args| {
-                std::thread::sleep(microseconds(args));
+            Arc::new(move |args| {
+                lifecycle.sleep(microseconds(args), "usleep")?;
                 Ok(Value::Integer(0))
             }),
         )?;
         // It answers the seconds that are left, and no sleep here ends early.
         // reference-matched: shadPS4Plus `time.cpp:101-111`, rps5e `ps5hle/src/kernel.rs:
         // 289-292` (both count a u32 of seconds).
+        let lifecycle = registry.lifecycle();
         registry.register_with_arity(
             library,
             "0wu33hunNdE",
             "sleep",
             1,
-            Arc::new(|args| {
+            Arc::new(move |args| {
                 let seconds = args.integer(0).unwrap_or(0) & u64::from(u32::MAX);
-                std::thread::sleep(Duration::from_secs(seconds));
+                lifecycle.sleep(Duration::from_secs(seconds), "sleep")?;
                 Ok(Value::Integer(0))
             }),
         )?;
     }
+    let lifecycle = registry.lifecycle();
     registry.register_with_arity(
         "libkernel",
         "QvsZxomvUHs",
         "sceKernelNanosleep",
         2,
-        Arc::new(|args| {
-            Ok(Value::Integer(match nanosleep(args)? {
+        Arc::new(move |args| {
+            Ok(Value::Integer(match nanosleep(args, &lifecycle)? {
                 Ok(()) => 0,
                 Err(errno) => SCE_ERROR | errno,
             }))
         }),
     )?;
+    let lifecycle = registry.lifecycle();
     registry.register_with_arity(
         "libkernel",
         "1jfXLRVzisc",
         "sceKernelUsleep",
         1,
-        Arc::new(|args| {
-            std::thread::sleep(microseconds(args));
+        Arc::new(move |args| {
+            lifecycle.sleep(microseconds(args), "sceKernelUsleep")?;
             Ok(Value::Integer(0))
         }),
     )
@@ -86,7 +92,7 @@ fn microseconds(args: &dyn Args) -> Duration {
 }
 
 /// Sleeps for the timespec at argument 0 and writes a zero remainder to argument 1 if given.
-fn nanosleep(args: &dyn Args) -> Result<Result<(), u64>, RegistryError> {
+fn nanosleep(args: &dyn Args, lifecycle: &Lifecycle) -> Result<Result<(), u64>, RegistryError> {
     let request = args.integer(0).unwrap_or(0);
     let remainder = args.integer(1).unwrap_or(0);
     if request == 0 {
@@ -104,7 +110,7 @@ fn nanosleep(args: &dyn Args) -> Result<Result<(), u64>, RegistryError> {
     if nanos >= NANOS_PER_SECOND {
         return Ok(Err(INVALID));
     }
-    std::thread::sleep(Duration::new(seconds, nanos as u32));
+    lifecycle.sleep(Duration::new(seconds, nanos as u32), "nanosleep")?;
     if remainder != 0 && args.write_memory(remainder, &[0; 16]).is_err() {
         return Ok(Err(FAULT));
     }

@@ -983,3 +983,302 @@ each reason.
 | Device loss | the flush returns the error, and the device refuses all later work. No fence is waited for again |
 | Shutdown with draws recorded but not submitted | they are dropped unsubmitted. A submission whose wait failed is waited for (device idle) before anything is destroyed |
 | **PS5 draws** | `draw` and `draw_counting` flush what is open, record one draw, and flush it before they return. So a counted draw is always alone in its batch, and HTILE reads stay in order around draws. Only counted draws and rectangle lists make queries; normal draws don't. Since W-HTILE, only a clear on a surface with HTILE is drawn this way; a depth test on one is checked when it is recorded and joins the open batch (`docs/waves/TETRIS.md`, W-HTILE) |
+
+## W-BATCH/X9 option C takeover (2026-12-02, `wave-sampler`, WIP `19bb4b6`)
+
+### Bounded plan (before corrective code)
+
+The existing WIP is retained and investigated. This slice owns only the build crate's import
+transport and sampler, with synthetic workloads. The hypothesis is removal of the measured
+34–42 us round trip; the target is a median below 5 us, reported as missed if it is missed.
+R3 is running in another tree: measurements here are provisional until repeated on a quiet CPU.
+
+1. Audit the shared slot publication/wait protocol, binary layout and resource ownership.
+   Correct shutdown to wake both peers, handle worker startup failure, and release workers,
+   mappings and event handles. Keep bounded spins followed by waits and existing registry calls.
+2. Bump the package protocol and guard the C/Rust layout. Keep the control pipe for host-to-guest
+   callbacks and memory operations: nested callbacks must still be serviced while imports wait.
+3. Exercise actual synthetic runners for round trips, nested callbacks, thread exit/destructors,
+   fault during an outstanding call and quit with outstanding calls. Add targeted transport
+   tests for idle waits, wake/stop races and cleanup, with bounded failure deadlines.
+4. Run fmt, clippy with warnings denied, workspace tests, Python script tests with
+   `PYTHONDONTWRITEBYTECODE=1`, runner opt-ins and `PSXRS_LIFT_BENCH=1`. Record exact results and
+   actual medians here. Leave tested modifications in this worktree for review.
+
+Expected files: `crates/build/src/constants/{slots,relink}.rs`,
+`services/platform/slots.rs` (split mapping ownership from slot operations if needed),
+`cli/lift_run/lift_protocol{.rs,/{slot_workers,channel,image,serve}.rs}`,
+`lift/runner_transport_c{.rs,/slots.rs}`, protocol/runner tests under `lift/tests/`, the
+`lift/tests/round_trip/` benchmark if measurement needs correction, and this document.
+No title speed or gameplay acceptance is implied by this bounded slice.
+
+### Built
+
+The retained WIP now passes the default gate. Package protocol is **2** (slot layout stays 1).
+The C compiler checks slot size, payload offsets and the header offset; real C/Rust round trips
+check the payload. Both peers still spin for at most 25 us before advertising and rechecking a
+wait. Stop now signals guest answer events as well as host request events, and the guest checks
+stop before publishing, while spinning and before waiting. Guest mapping handles are closed
+after mapping; partial event opens are cleaned up; retiring threads close their two event handles.
+
+Host mapping ownership moved to `services/platform/slots/mapping.rs`. Slot indices are bounded
+before pointer access. Worker-spawn and bad-import-index errors reach the protocol loop instead
+of silently abandoning the request. Routing errors use lifecycle cleanup; a child guard reaps
+the image even if setup fails. Slot workers are joined after lifecycle stop, rather than silently
+detached at a fault timeout. **The long-sleep limitation below prevents unconditional shutdown
+acceptance.** Registry call semantics were not changed.
+
+Changed files, relative to `crates/build/` (plus this document):
+- `src/cli/lift_run/lift_protocol.rs` and
+  `src/cli/lift_run/lift_protocol/{context,faults,image,slot_workers}.rs`;
+- `src/constants/relink.rs`;
+- `src/lift/runner_transport_c.rs`, `src/lift/runner_transport_c/{slots,destructors}.rs`;
+- `src/lift/tests/{relink_protocol,runner,runner_threads,runner_slots}.rs`,
+  `src/lift/tests/round_trip/{mod.rs,lifecycle.rs,lifecycle.c}`,
+  `src/lift/tests/unwinding/mod.rs`;
+- `src/services/platform/{mod,cpu_time,slots}.rs`,
+  `src/services/platform/slots/mapping.rs`, `src/services/platform/tests/slots.rs`;
+- `tests/lift_package/mod.rs`, `tests/lift_protocol_version.rs`.
+
+### Tests
+
+- **Platform slots:** 2,000 ordered publications, every integer/XMM/stack/TLS field and response;
+  delayed publications force the host into its wait. Retirement wakes that waiter. Stop signals
+  both directions. Dropping the final mapping owner makes its name impossible to reopen.
+- **Real C runner:** main's import remains outstanding through two nested callbacks, whose
+  own imports return integer and floating-point results. Both callback threads retire, including
+  their destructor requests. A guest asleep beyond its spin wakes on stop. A real access violation
+  ends the process with two imports outstanding; main's normal exit also ends a waiting callback.
+- **Full build/host/runner lifecycle:** a lifted synthetic ELF makes nested `pthread_once`
+  callbacks, then places a worker in a real condition wait. Main's acquisition of that worker's
+  mutex proves the condition wait has released it inside the host. Three endings (normal exit,
+  missing import, access violation) repeat three times. Each run must finish within 5 s; a
+  subprocess watchdog bounds the complete fixture at 30 s. Live process handles and threads
+  must match after each round. A protocol-1 package is rejected before execution.
+- **Existing tests:** adjusted two source-match boundaries to exclude the new slot preamble or
+  retain `retire_slot`; their behavioral assertions remain. Synthetic CLI manifests now record
+  protocol 2. The real CLI rejects protocol 1 and 3 and executes protocol 2.
+
+New lifecycle tests were not run on a separate old-code checkout; no before/after failure claim.
+The first WIP clippy failed on unused CPU instrumentation, IDLE, and an indexed loop. The first
+style gate found WIP files over their limits. Both are corrected. Default tests then exposed the
+old report-region match and protocol-1 fixture assumptions; those failures are corrected too.
+
+### Verified
+
+Commands ran in `D:\Projects\psxrs-sampler` (PowerShell; opt-ins set only in their command):
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | exit 0; no output |
+| `cargo clippy --all-targets -- -D warnings` | exit 0 |
+| `cargo test --workspace --quiet` | exit 0; every test program passed |
+| `$env:PYTHONDONTWRITEBYTECODE='1'; py -m unittest discover -s scripts -p "test_*.py"` | exit 0; 38 tests, 25.251 s |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build slots -- --nocapture --test-threads=1` | exit 0; 7 passed (initial targeted run) |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build slot_host_lifecycle -- --nocapture --test-threads=1` | exit 0; parent and watchdog child passed; nine runs |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build lift::runner -- --test-threads=1` | exit 0; 35 passed, 27.12 s; includes final integer/float slot test |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build exceptions_and_longjmp_match_the_host -- --nocapture --test-threads=1` | exit 0; 1 passed, 9.63 s; whole/piece functions, single/split images |
+| `$env:PSXRS_LIFT_BENCH='1'; cargo test --release -p cli --bin psxrs-build an_imports_round_trip_step_by_step -- --nocapture --test-threads=1` | exit 0 twice on the final source; 1 passed each, 0.66/0.65 s |
+| `git diff --check` | exit 0 |
+
+The initial broad opt-in command (`PSXRS_LIFT_PROBE=1`, all bin tests, one test thread) exceeded
+the 120 s tool limit after reporting the unwinding test failed. The cause found in source was its
+old destructor-removal match, invalidated by WIP's retirement insertion. The corrected test's
+individual run above passes. The broad command itself is **not counted as passed**. After its
+timeout a process query found no matching cargo, test-bin, clang or lift-image process.
+
+**Cleanup measurements:** the platform-only run observed 170 handles before mapping, 684 with
+the mapping/events, and 170 after release. The isolated full-host fixture measured **186 handles
+and 5 threads after each of its three rounds**, with equality asserted. Its last run took
+19.6–103.9 ms per case. These are actual OS queries; the pre-existing printed `leaked-*=0`
+metrics are fixed text and are **not** used as evidence. The idle platform test saw its host wait
+flag set and 15.625 ms family CPU over 100 ms wall; that coarse reading is not an idle CPU bound.
+
+**Round-trip measurement (lift, synthetic, instrumented):** each case has 5,999 complete stamped
+round trips from 3,000 mutex locks and unlocks. Final two repeats:
+
+| Case | Median us | Mean us | p90 us |
+|---|---|---|---|
+| Alone, repeat 1 / 2 | **1.7 / 1.7** | 1.8 / 1.8 | 1.8 / 1.9 |
+| Yield-spinner, repeat 1 / 2 | **2.3 / 2.3** | 2.7 / 2.6 | 3.0 / 2.8 |
+
+The initial run before the added tests measured 1.6 us alone and 2.0 us with the spinner. The
+historical pipe baseline above is 33.8–42.1 us; it was not rebuilt in this slice. Instrumentation
+is still enabled, including its record locks. The whole round-trip interval is guest stamp to
+guest stamp; individual step medians do not sum, and the post-publication host stamp can race
+the guest's return (the existing step report saturates negative subintervals at zero).
+**Under 5 us in these runs, but speed acceptance remains provisional:** R3 shares the CPU and
+no quiet-machine reservation/load proof was obtained. No title FPS saving is claimed.
+
+### Unproven / next steps
+
+1. **Shutdown blocker outside this slice's ownership:** `os/src/startup_sleep.rs` and
+   `startup_process_time.rs` use `std::thread::sleep`; `Registry::stop_lifecycle()` cannot wake
+   those sleeps. Joining all slot workers therefore waits for any such sleep to expire. The
+   former fault-timeout path could instead detach a worker and retain its registry/mapping.
+   Neither behavior meets unrestricted prompt-shutdown plus no-leak acceptance. A small
+   lifecycle-cancellable sleep follow-up in `os`, with long-sleep shutdown tests, is needed
+   before this transport has full lifecycle acceptance. No OS files were changed here.
+2. Repeat the benchmark in a coordinated quiet CPU window before speed acceptance; then obtain
+   approval for relinked package copies and the title runs. No games or GPU suites ran here.
+3. Worker creation failure and partial Win32 allocation failure have cleanup paths but were not
+   fault-injected. Actual front-window quit with this transport was not driven; tested endings
+   are slot stop, main exit, import fault, guest fault and the existing CLI child/host lifetime.
+
+### Slips
+
+No repository edit/ownership rule was broken: patches were one file per call; cargo fmt was the
+only bulk rewrite. One PowerShell command failed to parse before execution (assignment after
+`&&`); corrected and rerun. No commit, merge, push or ledger edit was made.
+
+### Questions
+
+May the next bounded slice include lifecycle-cancellable HLE sleeps in `os`? The current
+build-only scope excludes that fix. Recommendation: authorize that narrow follow-up; preserve
+ordinary sleep behavior and cancel only when the entire guest lifecycle ends.
+
+## Option C continuation: cancellable waits and bounded title verification (2026-12-02)
+
+### Plan before code (owner's extended scope)
+
+1. Add a per-registry lifecycle sleep primitive, notified when the lifecycle ends. Route kernel
+   and POSIX sleeps through it, retaining validation, normal return values and successful
+   nanosleep remainder writes. Cancellation is a named lifecycle stop, never a successful sleep.
+   Inspect other blocking paths reached by slot workers and correct lifecycle wake races in
+   scope. Expected OS files: `registry.rs`, new lifecycle support, `startup_sleep.rs`,
+   `startup_process_time.rs`, relevant synchronization support and tests.
+2. Extend the synthetic full-host fixture to prove long-sleep quit/fault cleanup under 2 s,
+   with actual handle/thread counts. Run the full gate, script tests, relevant runner opt-ins
+   and repeated round-trip benchmark; commit this independently on `wave-sampler` after review.
+3. Build the release host. Copy main's Neptunia and Tetris packages into this worktree's
+   `target`, then relink those copies only. Inspect route checkpoints and use bounded existing
+   `play.py` gameplay scenarios with isolated test storage, silent audio and no focus. Check
+   `nvidia-smi` before starting; use GPU 1 if available, otherwise an idle GPU 0. Never wait for
+   a quiet machine; record CPU load, GPU/bus, captures, actual gameplay FPS and fault/refusal/
+   skipped-draw counters. Compare with recorded baselines, qualifying shared-load comparisons.
+4. Record the results in this wave document, including blockers and remaining acceptance work;
+   commit the report on this branch. No runtime_native, harness or graphics-core edits.
+
+The owner's new direction authorizes branch commits and supersedes the prior no-commit and
+quiet-machine restrictions. Main, pushes and ledger edits remain outside this worktree's work.
+
+### CPU-only acceptance resume (17:35 grant)
+
+The lead paused this wave after the restart, then assigned it the exclusive heavy CPU slot.
+Main's updated AGENTS and delegation rules (`393d91b`) have been read. This acceptance pass
+supersedes the title-run portion above: no GPU/window/device opt-ins, title builds, relinks or
+title runs. Clear inherited `PSXRS_*` variables, run the default gate and Python tests, then
+the explicit synthetic lifecycle/runner opt-ins and repeated benchmark. Record concurrent CPU
+load without waiting for a quiet machine. Inspect and commit only this wave's build/OS/doc
+changes on `wave-sampler`, and verify its owned processes have exited before releasing the grant.
+
+### Built: CPU acceptance result
+
+The earlier long-sleep blocker is addressed by the scope extension. Each registry now owns a
+lifecycle cancellation object, shared by its clones. `stop_lifecycle` wakes sleeps before
+notifying the existing synchronization state. Ordinary sleeps retain their full duration and
+return values; a successful nanosleep still writes zero remaining time. Teardown returns the
+existing named `lifecycle-stop` refusal, without pretending the sleep completed or writing a
+success remainder. Sleep timeouts are chunked to avoid overflowing the OS wait on huge valid
+timespecs; spurious wakeups recompute the remaining duration.
+
+The blocking-call audit also found uncancellable rwlock and RUDP waits, and a possible lost
+shutdown notification in the once wait. Foreign condition waits now check cancellation at most
+50 ms apart while keeping their existing object locks and predicates. The WinMM audio queue
+wait checks a lifecycle guard at its existing polling interval. Silent audio retains its normal
+buffer pacing (at most 2,048 frames per call at 48 kHz); the guard prevents subsequent writes
+from blocking after stop. Vblank already checks lifecycle stop between its bounded ticks.
+
+Additional changed OS files: `src/registry.rs`, new `src/registry/lifecycle.rs`,
+`src/startup_{sleep,process_time,rwlock,threads,audio_out}.rs`, `src/startup_rudp/poll.rs`,
+`src/audio_out.rs`, `src/services/platform/audio.rs`, and new `tests/lifecycle_waits.rs`.
+The build fixture `lift/tests/round_trip/lifecycle.{c,rs}` now covers six cases per round,
+three rounds, with a **2 s** per-run bound. The original transport changes are retained.
+
+### Tests: resumed grant
+
+Every command below ran in `D:\Projects\psxrs-sampler`. Before each command group, inherited
+PSXRS opt-ins were removed with this PowerShell prefix (environment only, no file edits):
+
+```powershell
+foreach ($name in @([Environment]::GetEnvironmentVariables('Process').Keys)) {
+    if ($name -like 'PSXRS_*') {
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
+}
+```
+
+| Exact command after that prefix | Result |
+|---|---|
+| `cargo fmt --all -- --check` | exit 0, no output |
+| `cargo clippy --all-targets -- -D warnings` | exit 0 |
+| `cargo test --workspace --quiet` | exit 0, every program passed, including new lifecycle/normal-sleep tests |
+| `$env:PYTHONDONTWRITEBYTECODE='1'; py -m unittest discover -s scripts -p "test_*.py"` | exit 0, 38 passed, 24.252 s |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build slot_host_lifecycle -- --nocapture --test-threads=1` | exit 0, parent and watchdog child passed, 18 cases, 2.86 s total |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build lift::runner -- --test-threads=1` | exit 0, 35 passed, 24.44 s |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build lift::late_run -- --test-threads=1` | exit 0, 1 passed, 1.38 s |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build exceptions_and_longjmp_match_the_host -- --test-threads=1` | exit 0, 1 passed, 9.47 s |
+| `$env:PSXRS_LIFT_BENCH='1'; cargo test --release -p cli --bin psxrs-build an_imports_round_trip_step_by_step -- --nocapture --test-threads=1` | exit 0 three times, 1 passed each, 0.63/0.61/0.61 s; first release compilation 21.64 s |
+| `git diff --check` | exit 0 |
+
+The three new OS tests exercise all nine registered sleep forms, stop-before-sleep as well as
+stop-during-sleep, both rwlock waiter kinds, unbounded RUDP poll cancellation, normal sleep
+returns and unchanged/zero nanosleep remainders on cancellation/success respectively. Existing
+time-of-day and RUDP tests retain input-validation and normal timeout checks. No test was
+weakened to pass. The new OS tests were not separately run on the original source, so there is
+no measured old-code failure claim. No new source correction was needed during this resume.
+
+### Verified: timings and resource counts
+
+The full-host fixture makes nested once callbacks before its worker waits. Cases 1–3 exercise
+condition-wait exit/import-fault/access-violation; cases 4–6 exercise those endings during a
+**60-second sleep**. On this resume the long-sleep cases took **121.2491–142.2989 ms**, including
+the guest's deliberate 100 ms delay before ending. All 18 cases met the 2 s assertion.
+Actual OS snapshots after each six-case round were **(185 handles, 5 threads)**, identical in
+all three rounds. The pre-restart run had (189, 5); absolute counts vary between test processes,
+and equality is asserted within each isolated run, not across restarts. Printed fixed-text
+`leaked-*=0` fields are still not evidence.
+
+**Benchmark: lift, instrumented, synthetic.** Three consecutive runs, each with 5,999 complete
+round trips per case (guest stamp to guest stamp):
+
+| Case | Median us, runs 1 / 2 / 3 | Mean us | p90 us |
+|---|---|---|---|
+| Alone | **1.7 / 1.7 / 1.7** | 1.8 / 1.8 / 1.9 | 1.9 / 1.8 / 2.0 |
+| Yield-spinner | **2.1 / 2.1 / 2.1** | 2.4 / 2.4 / 2.4 | 2.7 / 2.5 / 2.6 |
+
+**The replicated CPU benchmark meets the <5 us target.** Historical pipe measurements remain
+33.8–42.1 us; that older build was not rerun. No title FPS projection follows from this result.
+
+**Concurrent load, not a quiet-machine prerequisite:** Windows
+`Get-Counter '\Processor(_Total)\% Processor Time'` sampled during the gate (15 samples, 2 s
+intervals, 17:35:39–17:36:08) saw **14.26–100%** CPU, including our tests. A separate 40-sample,
+1 s recording at 17:38:39–17:39:19 covered release compilation, all benchmark runs and their
+tail: **14.24% mean, 0.40–92.87% range**. The overlapping samples at 17:39:00/01/02/03 were
+26.63/9.61/7.21/3.99%; the first includes compilation ending. These coarse samples are not
+per-call CPU measurements. Benchmark command starts were 17:38:38.718 (with compilation),
+17:39:01.060 and 17:39:01.814, local time (UTC-05:00).
+`Get-CimInstance Win32_Process` snapshots filtered for cargo/rustc/clang/psxrs/nxrs/shad/python/
+py/opencode showed only OpenCode and our cargo/fmt commands; no other matching worker was seen
+at those snapshots. This does not assert the absence of every possible background workload.
+At **17:41:01** the final process query found no cargo/rustc/clang/LLVM linker, psxrs/lift-image,
+synthetic one-image/native, or Python process. All commands and the load sampler had returned.
+
+### Unproven
+
+No GPU/window/device opt-in, game build, package relink or title run was launched in this grant.
+Title regression checks and visual gameplay remain for a separately granted follow-up. Physical
+audio-device cancellation, partial Win32 allocation failures and thread-creation failure were
+not fault-injected. Arbitrary external host implementations and driver calls are not covered by
+the synthetic shutdown bound. The documented old long-sleep blocker and quiet-machine waiting
+requirement above are superseded by this implementation and the current resource rules.
+
+### Slips
+
+None in the resumed grant. The interrupted pre-restart Python run was not counted; the resumed
+run passed with PSXRS variables cleared. Edits remain one-file patches (cargo fmt is the sole
+bulk formatter). No main, push, ledger, runtime_native, harness or graphics-core change.
+
+### Questions
+
+None for CPU acceptance. Title work remains subject to the lead's next explicit resource grant.

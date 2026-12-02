@@ -111,14 +111,18 @@ fn control(args: &dyn Args, rudp: &Shared) -> u64 {
     0
 }
 
-fn wait(args: &dyn Args, shared: &Shared) -> u64 {
+fn wait(
+    args: &dyn Args,
+    shared: &Shared,
+    lifecycle: &crate::registry::lifecycle::Lifecycle,
+) -> Result<u64, RegistryError> {
     let id = args.integer(0).unwrap_or(0) as u32;
     let events = args.integer(1).unwrap_or(0);
     let length = args.integer(2).unwrap_or(0);
     let timeout = args.integer(3).unwrap_or(0);
     let mut rudp = lock(shared);
     if !rudp.initialized {
-        return NOT_INITIALIZED;
+        return Ok(NOT_INITIALIZED);
     }
     let sized = length != 0 && length <= u64::from(u32::MAX);
     // The event list is checked at its first and last records.
@@ -128,37 +132,34 @@ fn wait(args: &dyn Args, shared: &Shared) -> u64 {
         && args.read_memory(events, &mut record).is_ok()
         && args.read_memory(last, &mut record).is_ok();
     if id > i32::MAX as u32 || events == 0 || !readable {
-        return INVALID_ARGUMENT;
+        return Ok(INVALID_ARGUMENT);
     }
     if !rudp.polls.polls.contains_key(&id) {
-        return INVALID_POLL_ID;
+        return Ok(INVALID_POLL_ID);
     }
     let ended = rudp.polls.ended;
     let deadline = (timeout <= UNBOUNDED).then(|| Instant::now() + Duration::from_micros(timeout));
     loop {
+        lifecycle.check_running("sceRudpPollWait")?;
         if rudp.polls.ended != ended {
-            return NOT_INITIALIZED;
+            return Ok(NOT_INITIALIZED);
         }
         let left = match deadline {
             Some(deadline) => deadline.saturating_duration_since(Instant::now()),
             None => Duration::from_secs(1),
         };
         if left.is_zero() {
-            return 0;
+            return Ok(0);
         }
-        rudp = match shared.1.wait_timeout(rudp, left) {
-            Ok((rudp, _)) => rudp,
-            Err(poisoned) => poisoned.into_inner().0,
-        };
+        rudp = lifecycle.wait(&shared.1, rudp, Some(left), "sceRudpPollWait")?;
     }
 }
 
 pub(crate) fn register(registry: &mut Registry, rudp: Shared) -> Result<(), RegistryError> {
     type Call = fn(&dyn Args, &Shared) -> u64;
-    let calls: [(&str, &str, usize, Call); 3] = [
+    let calls: [(&str, &str, usize, Call); 2] = [
         ("MVbmLASjn5M", "sceRudpPollCreate", 1, create),
         ("haMpc7TFx0A", "sceRudpPollControl", 4, control),
-        ("M6ggviwXpLs", "sceRudpPollWait", 4, wait),
     ];
     for (nid, name, arity, call) in calls {
         let shared = Arc::clone(&rudp);
@@ -170,5 +171,12 @@ pub(crate) fn register(registry: &mut Registry, rudp: Shared) -> Result<(), Regi
             Arc::new(move |args| Ok(Value::Integer(call(args, &shared)))),
         )?;
     }
-    Ok(())
+    let lifecycle = registry.lifecycle();
+    registry.register_with_arity(
+        LIB,
+        "M6ggviwXpLs",
+        "sceRudpPollWait",
+        4,
+        Arc::new(move |args| wait(args, &rudp, &lifecycle).map(Value::Integer)),
+    )
 }

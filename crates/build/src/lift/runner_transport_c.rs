@@ -1,4 +1,6 @@
 #[macro_use]
+mod destructors;
+#[macro_use]
 mod mappings;
 #[macro_use]
 mod self_id;
@@ -15,15 +17,9 @@ static int transact(uint64_t thread,const char*command,char*response){uint64_t i
  output("REQ %llx %llx %s\n",(unsigned long long)id,(unsigned long long)thread,command);
  while(!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);strcpy(response,p->text);LeaveCriticalSection(&p->lock);
  EnterCriticalSection(&slot_lock);EnterCriticalSection(&p->lock);p->id=0;LeaveCriticalSection(&p->lock);WakeAllConditionVariable(&slot_free);LeaveCriticalSection(&slot_lock);return 0;}
-/* A finishing thread's key destructors: the runtime's own call (import index LX_KEY_NEXT) writes
-   one (destructor, value) pair at `out` per request and answers 1, until it answers 0; each
-   destructor runs on this thread with its value. */
-static void run_key_destructors(Cpu*c,uint64_t out){char command[256],response[8192];char kind;unsigned long long more;
- while(!c->halted&&!InterlockedCompareExchange(&lifecycle_fault,0,0)){
-  snprintf(command,sizeof(command),"CALL %u 0 %llx 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 %llx",LX_KEY_NEXT,(unsigned long long)out,(unsigned long long)c->fs_base);
-  if(transact(current_thread_id(),command,response)||sscanf(response,"RETURN %c %llx",&kind,&more)!=2){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
-  if(!more)return;uint64_t destructor=lx_load(c,out,8);c->gpr[7]=lx_load(c,out+8,8);run_at(c,destructor);}}
-/* Every guest thread's `Cpu` starts here, main's too: x87 as after `fninit` (control 0x37f, no
+"#,
+    destructors!(),
+    r#"/* Every guest thread's `Cpu` starts here, main's too: x87 as after `fninit` (control 0x37f, no
    register in use), and MXCSR with flush to zero and denormals are zero, whatever the thread that
    made it has set. Both values are in each title's libc (`__fe_dfl_env`): REBUILD.md.
    This is the thread that runs the guest, and its own x87 works at the guest's 64-bit precision

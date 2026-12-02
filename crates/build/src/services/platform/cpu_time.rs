@@ -8,11 +8,11 @@ mod windows {
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
-        TH32CS_SNAPPROCESS,
+        TH32CS_SNAPPROCESS, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
     };
     use windows_sys::Win32::System::Threading::{
-        GetCurrentProcess, GetCurrentProcessId, GetProcessTimes, OpenProcess,
-        PROCESS_QUERY_LIMITED_INFORMATION,
+        GetCurrentProcess, GetCurrentProcessId, GetProcessHandleCount, GetProcessTimes,
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
 
     fn used(process: HANDLE) -> Duration {
@@ -23,7 +23,8 @@ mod windows {
         let (mut made, mut ended, mut kernel, mut user) = (zero, zero, zero, zero);
         // SAFETY: four writable FILETIMEs; a failed call leaves them zero.
         unsafe { GetProcessTimes(process, &mut made, &mut ended, &mut kernel, &mut user) };
-        let ticks = |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
+        let ticks =
+            |time: FILETIME| (u64::from(time.dwHighDateTime) << 32) | u64::from(time.dwLowDateTime);
         Duration::from_nanos((ticks(kernel) + ticks(user)) * 100)
     }
 
@@ -32,7 +33,12 @@ mod windows {
         // SAFETY: the pseudo-handle is always live.
         let mut total = used(unsafe { GetCurrentProcess() });
         // SAFETY: plain calls; the snapshot is checked and closed.
-        let (me, snapshot) = unsafe { (GetCurrentProcessId(), CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)) };
+        let (me, snapshot) = unsafe {
+            (
+                GetCurrentProcessId(),
+                CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0),
+            )
+        };
         if snapshot == INVALID_HANDLE_VALUE {
             return total;
         }
@@ -44,7 +50,9 @@ mod windows {
         while more {
             if entry.th32ParentProcessID == me {
                 // SAFETY: plain call; a null handle is skipped.
-                let child = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.th32ProcessID) };
+                let child = unsafe {
+                    OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, entry.th32ProcessID)
+                };
                 if !child.is_null() {
                     total += used(child);
                     // SAFETY: opened above, closed once.
@@ -58,7 +66,37 @@ mod windows {
         unsafe { CloseHandle(snapshot) };
         total
     }
+
+    /// Live handles and threads of this test process, for repeated lifecycle runs.
+    pub fn resources() -> (u32, usize) {
+        let mut handles = 0;
+        // SAFETY: the pseudo-handle is live; output is writable.
+        let got = unsafe { GetProcessHandleCount(GetCurrentProcess(), &mut handles) };
+        assert_ne!(got, 0);
+        // SAFETY: plain calls, snapshot checked and closed below.
+        let (me, snapshot) = unsafe {
+            (
+                GetCurrentProcessId(),
+                CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0),
+            )
+        };
+        assert_ne!(snapshot, INVALID_HANDLE_VALUE);
+        // SAFETY: plain data, with the required size initialized before the call.
+        let mut entry: THREADENTRY32 = unsafe { std::mem::zeroed() };
+        entry.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
+        let mut threads = 0;
+        // SAFETY: live snapshot and writable entry.
+        let mut more = unsafe { Thread32First(snapshot, &mut entry) } != 0;
+        while more {
+            threads += usize::from(entry.th32OwnerProcessID == me);
+            // SAFETY: same as Thread32First.
+            more = unsafe { Thread32Next(snapshot, &mut entry) } != 0;
+        }
+        // SAFETY: snapshot is owned here and closed once.
+        unsafe { CloseHandle(snapshot) };
+        (handles, threads)
+    }
 }
 
 #[cfg(windows)]
-pub use windows::family_cpu;
+pub use windows::{family_cpu, resources};

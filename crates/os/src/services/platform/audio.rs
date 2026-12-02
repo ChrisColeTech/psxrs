@@ -107,6 +107,15 @@ impl WaveOut {
 
 impl AudioSink for WaveOut {
     fn write(&mut self, samples: &[i16]) -> Result<(), RegistryError> {
+        self.write_cancellable(samples, &|| Ok(()))
+    }
+
+    fn write_cancellable(
+        &mut self,
+        samples: &[i16],
+        running: &dyn Fn() -> Result<(), RegistryError>,
+    ) -> Result<(), RegistryError> {
+        running()?;
         // SAFETY: WAVEHDR is plain data (integers and pointers); all zero is a valid start.
         let header: WAVEHDR = unsafe { std::mem::zeroed() };
         let mut block = Box::new(Block {
@@ -133,6 +142,7 @@ impl AudioSink for WaveOut {
         self.queued.push_back(block);
         let depth = depth(samples.len() / usize::from(self.channels).max(1));
         loop {
+            running()?;
             self.reap();
             if self.queued.len() <= depth {
                 return Ok(());

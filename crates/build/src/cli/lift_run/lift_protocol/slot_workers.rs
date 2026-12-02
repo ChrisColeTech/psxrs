@@ -8,7 +8,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use os::{Registry, Value};
 
@@ -60,24 +60,19 @@ impl SlotWorkers {
         })
     }
 
-    /// Stops every wait and the door, and waits for the workers: all of them, or for `limit`.
-    pub(super) fn finish(mut self, limit: Option<Duration>) {
+    /// After lifecycle cancellation, joins every worker; none is detached on a timeout.
+    pub(super) fn finish(mut self) {
         self.slots.stop();
         if let Some(door) = self.door.take() {
             let _ = door.join();
         }
-        let workers = self.workers.lock().map(|mut held| std::mem::take(&mut *held));
-        let workers = workers.unwrap_or_default();
-        let end = limit.map(|limit| Instant::now() + limit);
+        let workers = self
+            .workers
+            .lock()
+            .map(|mut held| std::mem::take(&mut *held));
+        let workers = workers.unwrap_or_else(|lock| std::mem::take(&mut *lock.into_inner()));
         for worker in workers {
-            match end {
-                None => drop(worker.join()),
-                Some(end) => {
-                    while !worker.is_finished() && Instant::now() < end {
-                        std::thread::sleep(Duration::from_millis(5));
-                    }
-                }
-            }
+            let _ = worker.join();
         }
     }
 }
@@ -93,17 +88,27 @@ fn open_doors(slots: Arc<Slots>, shared: Arc<Shared>, workers: Arc<Mutex<Vec<Joi
     let mut started = [false; words::SLOTS];
     while !slots.stopped() {
         slots.wait_door(100);
-        for slot in 1..words::SLOTS {
-            if started[slot] || slots.active(slot) != words::IN_USE {
+        for (slot, started) in started.iter_mut().enumerate().skip(1) {
+            if *started || slots.active(slot) != words::IN_USE {
                 continue;
             }
-            started[slot] = true;
-            let (slots, shared) = (Arc::clone(&slots), Arc::clone(&shared));
+            *started = true;
+            let (worker_slots, worker_shared) = (Arc::clone(&slots), Arc::clone(&shared));
             let worker = std::thread::Builder::new()
                 .name(format!("lift-slot-{slot}"))
-                .spawn(move || work(&slots, &shared, slot));
-            if let (Ok(worker), Ok(mut held)) = (worker, workers.lock()) {
-                held.push(worker);
+                .spawn(move || work(&worker_slots, &worker_shared, slot));
+            match worker {
+                Ok(worker) => workers
+                    .lock()
+                    .unwrap_or_else(|lock| lock.into_inner())
+                    .push(worker),
+                Err(error) => {
+                    shared
+                        .faults
+                        .transport(format!("lift slot {slot} worker: {error}"));
+                    slots.stop();
+                    return;
+                }
             }
         }
     }
@@ -121,10 +126,19 @@ fn work(slots: &Slots, shared: &Shared, slot: usize) {
     }
 }
 
-fn answer(request: &SlotRequest, context: &Context, shared: &Shared, at: Option<u64>) -> (u32, u64) {
+fn answer(
+    request: &SlotRequest,
+    context: &Context,
+    shared: &Shared,
+    at: Option<u64>,
+) -> (u32, u64) {
     let index = request.index as usize;
-    let Ok((library, nid)) = super::import_of(&shared.hosts, index) else {
-        return (words::ERROR, 0);
+    let (library, nid) = match super::import_of(&shared.hosts, index) {
+        Ok(import) => import,
+        Err(error) => {
+            shared.faults.transport(error);
+            return (words::ERROR, 0);
+        }
     };
     marks::enter(request.thread, index, request.caller);
     transit::queued(request.request, at, context);

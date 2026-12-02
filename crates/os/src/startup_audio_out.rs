@@ -26,6 +26,7 @@ type Slot = Option<Arc<Mutex<Port>>>;
 
 pub(crate) struct AudioOut {
     host: Arc<dyn AudioHost>,
+    lifecycle: Arc<crate::registry::lifecycle::Lifecycle>,
     initialized: AtomicBool,
     ports: Mutex<Vec<Slot>>,
 }
@@ -104,7 +105,8 @@ impl AudioOut {
             return Ok(Value::Integer(INVALID_POINTER));
         }
         let pcm = to_pcm(port.format, &port.volume, &guest);
-        port.sink.write(&pcm)?;
+        port.sink
+            .write_cancellable(&pcm, &|| self.lifecycle.check_running(NAME))?;
         Ok(Value::Integer(samples as u64))
     }
 
@@ -152,6 +154,7 @@ pub fn register_audio_out(
 ) -> Result<(), RegistryError> {
     let state = Arc::new(AudioOut {
         host,
+        lifecycle: registry.lifecycle(),
         initialized: AtomicBool::new(false),
         ports: Mutex::new((0..PORTS).map(|_| None).collect()),
     });

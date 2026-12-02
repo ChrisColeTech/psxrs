@@ -15,19 +15,22 @@ use crate::cli::lift_run::{self, families::Devices, graphics};
 use crate::lift::{build_here, publish, toolchain};
 use crate::services::platform::ticks;
 
+#[cfg(windows)]
+mod lifecycle;
+
 const STEPS: [&str; 7] = [
-    "request to the reader",
-    "reader's queue",
-    "hand-off to a worker",
+    "request to slot worker",
+    "queue (none for slots)",
+    "worker setup",
     "the call",
     "answer written",
     "answer to the guest",
     "whole round trip",
 ];
 
-fn title(root: &std::path::Path) -> std::path::PathBuf {
+fn title(root: &std::path::Path, source: &str) -> std::path::PathBuf {
     let clang = toolchain::clang().unwrap();
-    std::fs::write(root.join("main.c"), include_str!("main.c")).unwrap();
+    std::fs::write(root.join("main.c"), source).unwrap();
     let module = include_str!("../late_run/module.ld");
     std::fs::write(root.join("module.ld"), module).unwrap();
     let tables = "-fasynchronous-unwind-tables";
@@ -106,7 +109,7 @@ fn an_imports_round_trip_step_by_step() {
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
     let root = Folder(root);
-    let folder = title(&root.0);
+    let folder = title(&root.0, include_str!("main.c"));
     let package = root.0.join("package");
     let mut manifest = build_here(&folder, &package, 2).unwrap();
     manifest.runtime.boundary = Some(relinker::BoundaryManifest {

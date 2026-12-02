@@ -73,7 +73,10 @@ pub(super) fn execute(
     let slot_workers = slot_workers::SlotWorkers::start(
         slots,
         slot_workers::Shared {
-            hosts: hosts.iter().map(|&(l, n)| (l.to_owned(), n.to_owned())).collect(),
+            hosts: hosts
+                .iter()
+                .map(|&(l, n)| (l.to_owned(), n.to_owned()))
+                .collect(),
             registry: Arc::clone(&registry),
             faults: Arc::clone(&faults),
             channel: channel.clone(),
@@ -83,42 +86,46 @@ pub(super) fn execute(
     let mut workers = workers::Workers::new();
     let mut done = None;
     let mut fault = None;
-    loop {
-        let event = events.recv().map_err(|error| error.to_string())?;
-        let received = transit::now();
-        let line = match event {
-            Event::Request(line) => line,
-            Event::PeerExit => break,
-            Event::Error(error) => return Err(error),
-            Event::Fault(error) => {
-                fault = Some(error);
+    let routed = (|| -> Result<(), String> {
+        loop {
+            let event = events.recv().map_err(|error| error.to_string())?;
+            let received = transit::now();
+            let line = match event {
+                Event::Request(line) => line,
+                Event::PeerExit => break,
+                Event::Error(error) => return Err(error),
+                Event::Fault(error) => {
+                    fault = Some(error);
+                    break;
+                }
+            };
+            if line.starts_with("DONE ") {
+                if !continuing && !line.starts_with("DONE 2 1 ") {
+                    return Err(format!("lift did not reach deliberate boundary: {line}"));
+                }
+                done = Some(line);
                 break;
             }
-        };
-        if line.starts_with("DONE ") {
-            if !continuing && !line.starts_with("DONE 2 1 ") {
-                return Err(format!("lift did not reach deliberate boundary: {line}"));
-            }
-            done = Some(line);
-            break;
+            let context = Context::parse(&line, channel.clone(), Arc::clone(&access))?;
+            let (library, nid) = import_of(&hosts, context.index())?;
+            let (library, nid) = (library.to_owned(), nid.to_owned());
+            marks::enter(context.thread(), context.index(), context.caller());
+            transit::queued(context.request(), received, &context);
+            let worker_registry = Arc::clone(&registry);
+            let worker_channel = channel.clone();
+            let worker_faults = Arc::clone(&faults);
+            workers.run(Box::new(move || {
+                let result =
+                    serve::serve(&context, &library, &nid, &worker_registry, &worker_faults);
+                // The response channel is advisory: after the lifecycle stop the child may
+                // already be gone, and the reported fault plus its exit status carry the run
+                // result, so a failed write never becomes the reported boundary.
+                let _ = respond(&worker_channel, context.request(), result);
+                transit::step(context.request(), Step::Written);
+            }))?;
         }
-        let context = Context::parse(&line, channel.clone(), Arc::clone(&access))?;
-        let (library, nid) = import_of(&hosts, context.index())?;
-        let (library, nid) = (library.to_owned(), nid.to_owned());
-        marks::enter(context.thread(), context.index(), context.caller());
-        transit::queued(context.request(), received, &context);
-        let worker_registry = Arc::clone(&registry);
-        let worker_channel = channel.clone();
-        let worker_faults = Arc::clone(&faults);
-        workers.run(Box::new(move || {
-            let result = serve::serve(&context, &library, &nid, &worker_registry, &worker_faults);
-            // The response channel is advisory: after the lifecycle stop the child may
-            // already be gone, and the reported fault plus its exit status carry the run
-            // result, so a failed write never becomes the reported boundary.
-            let _ = respond(&worker_channel, context.request(), result);
-            transit::step(context.request(), Step::Written);
-        }))?;
-    }
+        Ok(())
+    })();
     faults.end();
     if let Some(sampler) = sampler {
         sampler.finish();
@@ -128,20 +135,24 @@ pub(super) fn execute(
         // a guest that went away, it is only what that did to the calls it had open.)
         fault = fault.or_else(|| events.try_iter().find_map(Event::fault));
     }
-    if let Some(fault) = fault {
+    if fault.is_some() || routed.is_err() {
         // The guest cannot be asked to stop: main may wait for the thread that failed. A guest
         // that is already going cannot be ended and needs no more than the wait.
         let _ = child.kill();
         registry.stop_lifecycle();
         #[cfg(windows)]
-        slot_workers.finish(Some(FAULT_LEAVE));
+        slot_workers.finish();
         workers.leave(FAULT_LEAVE);
         child.wait().map_err(|error| error.to_string())?;
-        return Err(format!("lift guest stopped at {fault}"));
+        routed?;
+        return Err(format!(
+            "lift guest stopped at {}",
+            fault.unwrap_or_default()
+        ));
     }
     registry.stop_lifecycle();
     #[cfg(windows)]
-    slot_workers.finish(None);
+    slot_workers.finish();
     workers.finish()?;
     let status = child.wait().map_err(|error| error.to_string())?;
     let Some(done) = done else {
