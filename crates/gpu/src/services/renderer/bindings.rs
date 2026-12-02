@@ -1,21 +1,20 @@
 //! What a draw reads besides its registers: vertex streams by the fetch shader's table, the
-//! index buffer, and each stage's buffers, textures, samplers and draw words by its resource
-//! plan.
+//! index buffer, and each stage's bindings (`bound`).
 
 use ash::vk;
 use os::GuestAccess;
-use shader::{ImageShape, WordPath};
+use shader::WordPath;
 
-use super::formats;
-use super::request::{Bound, TextureSpec, VertexStream};
+pub(super) use super::bound::bound;
+use super::pool::Pool;
+use super::request::VertexStream;
 use super::stages::{self, Stage, words_at};
-use super::{attributes, samplers, textures};
-use crate::model::descriptors::{BufferView, Sampler, Texture};
-use crate::model::texture_format::element;
+use super::{attributes, formats};
+use crate::model::descriptors::BufferView;
 use crate::model::{Draw, Error, Indices};
 use crate::services::measured::{self, Kind};
 
-fn fixed<const N: usize>(words: &[u32]) -> [u32; N] {
+pub(super) fn fixed<const N: usize>(words: &[u32]) -> [u32; N] {
     let mut fixed = [0; N];
     for (slot, word) in fixed.iter_mut().zip(words) {
         *slot = *word;
@@ -23,10 +22,15 @@ fn fixed<const N: usize>(words: &[u32]) -> [u32; N] {
     fixed
 }
 
-/// `stages::read`, measured as `kind`.
-fn read(kind: Kind, memory: &dyn GuestAccess, address: u64, count: u64) -> Result<Vec<u8>, Error> {
+/// `stages::read`, measured as `kind`, into a buffer from the pool.
+pub(super) fn read(
+    kind: Kind,
+    (memory, pool): (&dyn GuestAccess, &mut Pool),
+    address: u64,
+    count: u64,
+) -> Result<Vec<u8>, Error> {
     measured::read(kind, address, count, || {
-        stages::read(memory, address, count)
+        stages::read_into(memory, address, count, &mut |length| pool.take(length))
     })
 }
 
@@ -34,8 +38,19 @@ fn read(kind: Kind, memory: &dyn GuestAccess, address: u64, count: u64) -> Resul
 pub(super) fn streams(
     vertex: &Stage,
     memory: &dyn GuestAccess,
+    pool: &mut Pool,
 ) -> Result<Vec<VertexStream>, Error> {
-    let mut streams = Vec::new();
+    pool.all(
+        |pool, streams| add_streams(vertex, (memory, pool), streams),
+        Pool::keep_streams,
+    )
+}
+
+fn add_streams(
+    vertex: &Stage,
+    (memory, pool): (&dyn GuestAccess, &mut Pool),
+    streams: &mut Vec<VertexStream>,
+) -> Result<(), Error> {
     for input in &vertex.module.resources.vertex_inputs {
         let attribute = vertex
             .fetch
@@ -53,25 +68,32 @@ pub(super) fn streams(
             stride: view.stride,
             offset: u32::from(attribute.offset),
             per_instance,
-            bytes: read(Kind::Streams, memory, view.address, view.bytes())?,
+            bytes: read(Kind::Streams, (memory, pool), view.address, view.bytes())?,
         };
-        match attributes::integers(&view) {
+        // Pushed first, so that a refusal of its format still gives its buffer back.
+        let format = match attributes::integers(&view) {
             Some(integers) => {
-                stream.bytes = integers.words(&stream.bytes, stream.stride, stream.offset);
+                let words = integers.words(&stream.bytes, stream.stride, stream.offset);
+                pool.keep(std::mem::replace(&mut stream.bytes, words));
                 stream.stride = stream.stride.min(1) * attributes::WORDS_STRIDE;
                 stream.offset = 0;
+                None
             }
-            None => stream.format = formats::vertex(&view)?,
-        }
+            None => Some(view),
+        };
         streams.push(stream);
+        if let (Some(view), Some(stream)) = (format, streams.last_mut()) {
+            stream.format = formats::vertex(&view)?;
+        }
     }
-    Ok(streams)
+    Ok(())
 }
 
 /// The draw's index bytes, when it has an index buffer.
 pub(super) fn indices(
     draw: &Draw,
     memory: &dyn GuestAccess,
+    pool: &mut Pool,
 ) -> Result<Option<(Vec<u8>, vk::IndexType)>, Error> {
     let Indices::Buffer {
         address,
@@ -87,7 +109,7 @@ pub(super) fn indices(
     };
     let start = address + u64::from(first) * size;
     let count = u64::from(draw.count) * size;
-    let bytes = read(Kind::Indices, memory, start, count)?;
+    let bytes = read(Kind::Indices, (memory, pool), start, count)?;
     Ok(Some((bytes, kind)))
 }
 
@@ -110,74 +132,4 @@ pub(super) fn vertex_offset(vertex: &Stage) -> Result<i32, Error> {
             "the vertex offset in user SGPR s{register} is unset"
         ))
     })
-}
-
-/// The texture as a program that addresses it as `shape` reads it: the render target at its
-/// address, or its bytes as guest memory holds them now (the device keeps what it made of
-/// them and compares).
-fn texture(
-    texture: &Texture,
-    shape: ImageShape,
-    is_target: bool,
-    memory: &dyn GuestAccess,
-) -> Result<Bound, Error> {
-    // A block-compressed texture is never a target: its memory was a target's before.
-    let compressed = element(texture.data_format).is_some_and(|(_, block)| block > 1);
-    if is_target && !compressed {
-        if shape != ImageShape::Plane {
-            let at = texture.address;
-            return Err(Error::Unsupported(format!(
-                "the render target at {at:#x} read as {shape:?}"
-            )));
-        }
-        return Ok(Bound::Target(texture.address, *texture));
-    }
-    let (key, view) = textures::texture(texture, shape)?;
-    let count = key.surface.layout()?.bytes;
-    let bytes = read(Kind::Textures, memory, key.address, count)?;
-    Ok(Bound::Texture(TextureSpec { key, view, bytes }))
-}
-
-/// The stage's descriptor set by binding, as its resource plan lays it out.
-pub(super) fn bound(
-    stage: &Stage,
-    memory: &dyn GuestAccess,
-    is_target: &dyn Fn(u64) -> bool,
-) -> Result<Vec<(u32, Bound)>, Error> {
-    let plan = &stage.module.resources;
-    let words = |path: &WordPath, count: usize| words_at(path, &stage.user_data, memory, count);
-    let mut bound = Vec::new();
-    for buffer in &plan.buffers {
-        let view = BufferView::from_words(fixed(&words(&buffer.location, 4)?));
-        let mut bytes = read(Kind::Buffers, memory, view.address, view.bytes())?;
-        // The program reads whole dwords, and a buffer needs at least one.
-        bytes.resize(bytes.len().next_multiple_of(4).max(4), 0);
-        bound.push((buffer.binding, Bound::Storage(bytes)));
-    }
-    for image in &plan.images {
-        let count = if image.short_descriptor { 4 } else { 8 };
-        let described = Texture::from_words(fixed(&words(&image.location, count)?));
-        let is_target = is_target(described.address);
-        let source = texture(&described, image.shape, is_target, memory)?;
-        bound.push((image.binding, source));
-    }
-    for sampler in &plan.samplers {
-        let described = Sampler::from_words(fixed(&words(&sampler.location, 4)?));
-        let spec = samplers::sampler(&described)?;
-        bound.push((sampler.binding, Bound::Sampler(spec)));
-    }
-    if let Some(binding) = plan.words_binding {
-        let mut block = vec![0u8; plan.words.len() * 4];
-        for planned in &plan.words {
-            let word = words(&planned.location, 1)?;
-            let at = planned.index as usize * 4;
-            let slot = block.get_mut(at..at + 4);
-            let (Some(slot), Some(word)) = (slot, word.first()) else {
-                return Err(Error::Request("a draw word outside its block".to_owned()));
-            };
-            slot.copy_from_slice(&word.to_le_bytes());
-        }
-        bound.push((binding, Bound::Words(block)));
-    }
-    Ok(bound)
 }

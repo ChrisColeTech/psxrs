@@ -5,6 +5,7 @@
 
 mod attributes;
 mod bindings;
+mod bound;
 mod draw_log;
 mod float_pairs;
 mod formats;
@@ -12,6 +13,7 @@ pub(crate) mod gfx10;
 mod module_key;
 mod modules;
 mod pictures;
+mod pool;
 pub(crate) mod request;
 mod samplers;
 mod sources;
@@ -34,6 +36,7 @@ use crate::model::{Draw, Error, Registers, pipeline_state};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
+use pool::Pool;
 use request::{DrawRequest, StageRequest};
 use targets::Targets;
 
@@ -48,6 +51,8 @@ pub(crate) struct DeviceRenderer {
     cleared: Cleared,
     /// Whether the device has the property. Every module is told, the PS4's and the PS5's.
     preserves_special_floats: bool,
+    /// The buffers that PS4 draws read into, used again.
+    pool: Pool,
 }
 
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
@@ -63,6 +68,7 @@ impl DeviceRenderer {
             rendered: Rendered::default(),
             cleared: Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
+            pool: Pool::default(),
         })
     }
 
@@ -118,8 +124,8 @@ impl DeviceRenderer {
                 depth,
                 extent,
                 stencil,
-                streams: bindings::streams(&vertex, memory)?,
-                indices: bindings::indices(draw, memory)?,
+                streams: bindings::streams(&vertex, memory, &mut self.pool)?,
+                indices: bindings::indices(draw, memory, &mut self.pool)?,
                 topology: formats::topology(registers.get(PRIMITIVE_TYPE))?,
                 count: draw.count,
                 instances: draw.instances,
@@ -142,12 +148,12 @@ impl DeviceRenderer {
                     .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
                 depth_test,
                 vertex: StageRequest {
-                    bound: bindings::bound(&vertex, memory, &is_target)?,
+                    bound: bindings::bound(&vertex, memory, &is_target, &mut self.pool)?,
                     spirv: vertex_words,
                 },
                 geometry: None,
                 pixel: Some(StageRequest {
-                    bound: bindings::bound(&pixel, memory, &is_target)?,
+                    bound: bindings::bound(&pixel, memory, &is_target, &mut self.pool)?,
                     spirv: pixel_words,
                 }),
             }))
@@ -167,9 +173,16 @@ impl Renderer for DeviceRenderer {
         let Some(request) = request else {
             return Ok(());
         };
-        let pairs = &mut self.float_pairs;
-        pairs.check(&request, registers, &mut self.modules, memory)?;
-        super::measured::draw(request, |it| self.device.record(it))
+        let (pairs, pool) = (&mut self.float_pairs, &mut self.pool);
+        if let Err(error) = pairs.check(&request, registers, &mut self.modules, memory) {
+            pool.keep_request(request);
+            return Err(error);
+        }
+        super::measured::draw(
+            request,
+            |it| self.device.record(it),
+            |it| pool.keep_request(it),
+        )
     }
 
     fn finish(&mut self, why: Flush) -> Result<(), Error> {

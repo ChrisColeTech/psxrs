@@ -46,10 +46,11 @@ fn every_line_has_its_own_known_time() {
                     rest(20);
                     tracked(|_| rest(240));
                 });
-                draw((), |()| {
+                let record = |(): &()| {
                     rest(280);
                     timed(Phase::Draws, || rest(20));
-                });
+                };
+                draw((), record, drop);
             });
         });
         // After every timer, and still in the submit.
