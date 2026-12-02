@@ -177,6 +177,6 @@ impl Renderer for DeviceRenderer {
         };
         let pairs = &mut self.float_pairs;
         pairs.check(&request, registers, &mut self.modules, memory)?;
-        self.device.draw(&request)
+        super::measured::draw(request, |it| self.device.draw(it))
     }
 }

@@ -1,0 +1,138 @@
+//! What is told apart: reads, timers, the points in a stream, and texture compares. Each
+//! list of names is in its enum's order.
+
+/// What a draw's read is for.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum Kind {
+    Textures,
+    Streams,
+    Indices,
+    /// Constant and storage buffers: a module reads both the same way.
+    Buffers,
+    /// Descriptors, draw words and the pointers to them. What a program's load needs of them
+    /// is read in the programs phase, and the rest in the reads phase.
+    Descriptors,
+}
+
+pub(super) const KINDS: [&str; 5] = ["textures", "streams", "indices", "buffers", "descriptors"];
+
+/// A timer outside the phases. Its time is its own: timers inside it are left out.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Span {
+    /// Reading command buffers.
+    CommandReads,
+    /// Running a draw buffer and its constant buffer: mostly parsing and register writes.
+    Packets,
+    /// Draw packets, outside the renderer's phases and the next two.
+    Draws,
+    /// The device's draw outside its phases: descriptor set-up, and finding or making targets.
+    DeviceSetup,
+    /// Freeing a draw's data.
+    Frees,
+    /// Every DMA packet, also the ones that only write registers.
+    Dma,
+    DataWrites,
+    /// End-of-pipe and end-of-shader packets.
+    Fences,
+    /// Waits on memory or a register, with their sleeps.
+    MemoryWaits,
+    ConstantEngine,
+}
+
+pub(super) const SPANS: [&str; 10] = [
+    "command reads",
+    "packet runs",
+    "draw packets",
+    "device set-ups",
+    "frees",
+    "DMA",
+    "data writes",
+    "fences",
+    "memory waits",
+    "constant engine",
+];
+
+/// What may come between two reads of one place. **This only counts them. It isn't a rule for
+/// when a read may be kept.**
+#[derive(Clone, Copy)]
+pub(super) enum Point {
+    /// A wait on memory or a register.
+    Wait,
+    /// An end-of-pipe or end-of-shader packet of any form.
+    Fence,
+    /// A fence's write to memory.
+    Label,
+    /// A fence that raises the interrupt.
+    Interrupt,
+    DataWrite,
+    /// A DMA write to memory.
+    Dma,
+    /// A constant-engine dump.
+    Dump,
+    /// A write by anything else.
+    OtherWrite,
+    /// `ACQUIRE_MEM`.
+    Cache,
+    /// `EVENT_WRITE`: cache flushes, and state events.
+    Event,
+    /// `PFP_SYNC_ME`.
+    Sync,
+    /// The start of a draw buffer.
+    Buffer,
+}
+
+pub(super) const POINTS: [&str; 12] = [
+    "waits",
+    "fences",
+    "labels",
+    "interrupts",
+    "data writes",
+    "DMA writes",
+    "dumps",
+    "other writes",
+    "acquires",
+    "events",
+    "syncs",
+    "buffer starts",
+];
+
+/// What a write in this timer is.
+pub(super) fn write_point(span: Option<Span>) -> Point {
+    match span {
+        Some(Span::Fences) => Point::Label,
+        Some(Span::DataWrites) => Point::DataWrite,
+        Some(Span::Dma) => Point::Dma,
+        Some(Span::ConstantEngine) => Point::Dump,
+        _ => Point::OtherWrite,
+    }
+}
+
+/// The first of `POINTS` are waits, fences and what fences do; all of them end a repeat in
+/// both of the output's figures.
+pub(super) const FENCES_AND_WAITS: usize = 4;
+
+/// How a texture's bytes compared with the ones its kept image was made from.
+#[derive(Clone, Copy)]
+pub(crate) enum Compared {
+    Same,
+    Changed,
+    /// There was no image: the texture is new, or its image had to go.
+    NotKept,
+}
+
+impl Compared {
+    /// Not the same: `kept` is whether there was an image.
+    pub fn different(kept: bool) -> Self {
+        if kept { Self::Changed } else { Self::NotKept }
+    }
+}
+
+/// A read's kind and its exact range: address and length.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) struct Place(pub Kind, pub u64, pub u64);
+
+/// Whether two ranges (address and length) share a byte.
+pub(super) fn overlap(one: (u64, u64), other: (u64, u64)) -> bool {
+    let shared = one.0.max(other.0);
+    shared < one.0.saturating_add(one.1) && shared < other.0.saturating_add(other.1)
+}

@@ -5,6 +5,8 @@
 
 #[path = "../../src/services/kept.rs"]
 pub mod kept;
+#[path = "../../src/services/measured/mod.rs"]
+pub mod measured;
 #[path = "../../src/services/phases.rs"]
 pub mod phases;
 pub mod platform;
