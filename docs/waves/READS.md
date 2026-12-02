@@ -455,3 +455,211 @@ bytes are `New`: a whole read, as today's.
 **What moves in the next battle run:** the compare leaves the `textures` phase (only the image
 lookup stays there), and the `reads` time for textures should fall by about one pass over the
 bytes. Neither line can be compared with an older run's.
+
+# W-WRITEWATCH - can (g) be exact on Windows? (2026-12-02, branch `wave-writewatch`, base `391f653`)
+
+Written before the code. A study: a standalone proof of concept, `poc/writewatch` (its own
+Cargo workspace, not a psxrs crate), and a design. Nothing goes into psxrs until the lead answers.
+No GPU and no title.
+
+## Plan
+
+**How psxrs is laid out (read from `391f653`).** The guest runs in its own process (the
+runner). Its memory is one `VirtualAlloc(MEM_RESERVE)` of `LX_GUEST_SIZE` (256 GB,
+`runner_image_c.rs`); pages are committed by `commit_guest` (load, stacks, `MAP`), decommitted
+only by `UNMAP` (`MEM_DECOMMIT`), and protected by `PROTECT` (`protect_guest`). The host reads
+it with `ReadProcessMemory` and writes it with `NtWriteVirtualMemory` (`guest_process.rs`,
+`guest_access.rs`): every host write (imports' outputs, labels, DMA, `WRITE_DATA`, flips) goes
+through `Access::write`. The pipe's `READ`/`WRITE` serve only images without `BASE`.
+
+**Instead of faults: Windows' write watch.** A reservation made with `MEM_WRITE_WATCH`
+has Windows keep a written flag per page, which `GetWriteWatch` reports and its reset clears.
+No page changes protection, so no handler, no fault on the guest's stack, no failed host
+write and no clash with `PROTECT`. It replaces (g)'s two facts with these, tested here:
+
+1. **F1, reset then read.** Once a reset (`GetWriteWatch` with `WRITE_WATCH_FLAG_RESET`, or
+   `ResetWriteWatch`) has returned, every store whose flag it cleared is seen by any read the
+   host makes after it. Said the other way: no store is both missing from every later report
+   and missing from the read. This is (g)'s first fact for write watch: a processor whose
+   cached translation still says "written" must not keep storing past the reset unseen.
+2. **F2, no lost flags.** A report with reset clears only what it reports: a store that races
+   it is in that report or a later one, never in neither, also with several host threads
+   resetting the same pages.
+
+Also tested, because the design needs them: **F3**, which writers set the flag (guest stores
+of every kind, also non-temporal and across two pages; the host's `NtWriteVirtualMemory`;
+pages trimmed from the working set between the store and the report; and `UNMAP` then `MAP`,
+which W-READS saw missed); **F4**, whether the host can ask about the guest's process directly
+(`NtGetWriteWatch` takes a process handle); **F5**, whether a 256 GB reservation can carry the
+flag, and the costs.
+
+**The test.** The host and a guest process, as in psxrs. Guest threads store all the time to
+a range, with random pauses. Each round, the host resets and then reads the range (the
+snapshot), keeps resetting it (also from other threads) and bumping a count per reported page,
+then stops the writers, takes a last report and reads again. **A page whose count did not
+move but whose bytes differ from the snapshot is a miss.** Variants: store kinds, writer
+counts above the core count, range sizes, host writers, working-set trims, a version that
+reads before it resets (which must miss) and one that drops a report (which must miss).
+
+## Results (this machine: Windows 10 Pro 19045, Core Ultra 9 285K, 24 cores)
+
+`poc/writewatch` (`cargo build --release`, then `writewatch probe`, `cost [writers]`,
+`race ...` or `matrix <seconds>`). The host is one process and the guest another, started
+from the same program, with a 256 GB `MEM_RESERVE | MEM_WRITE_WATCH` reservation like
+`reserve_guest`'s; the host uses `ReadProcessMemory`, `NtWriteVirtualMemory` and
+`NtGetWriteWatch` on its own handle to the guest, as `lift-run` would.
+
+**F4 and F5, the probe** (`writewatch probe`: PASS, run several times): the host's
+`NtGetWriteWatch` on the guest's handle works; on a reservation without the flag (today's
+runner) it fails with `0xC00000EF`. The 256 GB reservation with the flag takes under 1 ms.
+A reset over all 256 GB takes 360 to 530 ms, so only ranges are ever asked.
+
+**F3, the probe:** reported exactly: a host write of 3 bytes, of 8 bytes across two pages and
+of 64 KB over 17 pages; a guest store; a host write and guest stores around emptied working
+sets; stores after a protection change (read-only and back, and execute-read-write), and a
+store before one; guest stores and host writes after a decommit then commit. A host read
+of a page already made is not reported. **Two that need care:** a host read of a page never
+touched is reported (the page is made then; harmless, it only costs a read), and **a
+decommit then commit is not reported at all (0 of 8 pages), while the pages read 0
+afterwards**, as W-READS saw. Four orders of trim, reset, read back and store (20 each) lost
+nothing. The decommit was done with `VirtualFreeEx` from the host, not the runner's own
+`VirtualFree`; the design doesn't depend on which, because `layout` covers both.
+
+**F1 and F2, the race.** The matrix's lines (each 60 s, the nine single kinds 30 s, at Below
+Normal): one page with 8 writers and no pause; one page with 32 writers (above the 24 cores),
+2 resetters and 2 host writers; two pages with 16 writers storing 32 bytes across the page
+boundary; 16, 256, 1,024 and 4,096 pages with 8 to 48 writers, resetters, host writers and
+working-set trims; host writers alone (8 and 12, a quarter of their writes up to 64 KB); each
+of the nine store kinds alone on four pages (`mov` of 8 and 1 bytes, `lock xadd`, `lock
+cmpxchg`, AVX across two pages, `movnti`, `vmovntdq`, `rep stosb`, `cmpxchg16b`); then the
+broken versions. "Window" counts pages that changed between a read just before the reset and
+the snapshot just after it: stores right at the reset that F1 is about.
+
+| Run | Rounds | Guest stores | Host writes | Reports | Trims | Window pages | Misses |
+|---|---|---|---|---|---|---|---|
+| `matrix 20` (load 0 to 2%) | 147,691 | 1.10 billion | 3.78 million | 1.11 million | 604 | 1.21 million | 0 |
+| `matrix 60` (old harness, below) | 398,484 | 2.75 billion | 30.7 million | 3.31 million | 1,630 | 5.10 million | 15, all in one line |
+| `matrix 60`, final harness | 170,397 | 2.12 billion | 13.3 million | 4.09 million | 2,004 | 1.66 million | 0 |
+
+The final run shared the machine with another session's `nxrs-build` (load up to 71%), so
+its lines with resetters had few rounds (153 to 1,882); its parked `Unlocked` line had 65,036
+rounds, 1.31 million reports, 1,936 trims and no miss. **The broken versions miss, as they
+must:** reading before the reset missed 34,442, 131,208 and 124,125 pages; dropping one report
+missed 193,564, 573,503 and 565,371. So the test sees a cleared flag whose store isn't in the
+read, which is the shape an F1 failure would have.
+
+**A miss found, and what it was.** The first 60 s matrix had 15 misses in one line (16 pages,
+2 resetters, 2 host writers, trims), and a 90 s rerun without trims 27 (of 111,391 rounds).
+Without resetters, with trims and host writers, there were none (133,761 and 72,942 rounds).
+**The cause was the harness, not Windows:** a resetter thread reset the pages and then counted
+them with no lock, so it could be stopped between the two while the main thread checked; that
+page then looked unflagged. That is the unlocked protocol, which the design rules out. With
+the report and its counting under one lock (as the design says), the same line ran 80,383 and
+88,728 rounds (with trims) with no miss. To check that the kernel itself loses nothing when
+resets run at once, the `Unlocked` line keeps the resets concurrent but stops the resetters
+after their counting before each check: no miss in 65,036 rounds (above). A late count can
+only make a page look unflagged, never hide a miss, so the old harness's other lines stand.
+
+**Costs** (`cost 0` then `cost 8`: microseconds, medians of 200; load 2 to 11%):
+
+| Range | Report with reset, clean | The same, 8 guest threads storing | Report, every page written | Today's whole read |
+|---|---|---|---|---|
+| 64 KB | 0.6 | 2.4 | 2.4 | 4.2 |
+| 1 MB | 1.5 | 5.4 | 12.5 | 50.4 |
+| 4 MB | 4.9 | 13.8 | 40.4 | 354.8 |
+| 16 MB | 17.3 | 47.0 | 157.0 | 1,603.5 |
+
+The guest's first store to a page after a reset costs 310 to 575 ns more (a store again costs
+0 to 14 ns). The guest's page-fault count doesn't move for it (it does count one fault per
+page the first time a page is made), so it isn't a counted fault; the mechanism wasn't
+identified, and nothing in the design depends on it.
+
+## The design for psxrs (not built)
+
+**What is tracked.** The whole guest window, by Windows: `reserve_guest` adds
+`MEM_WRITE_WATCH` to its one `VirtualAlloc`. That is the only runner change, and it needs a
+relink. The host asks only about the ranges it reads, page by page (4 KB), never the whole
+window (a reset of all 256 GB took 360 to 375 ms).
+
+**The host's tracker**, one per guest, beside `Access` (`lift_protocol/guest_access.rs`):
+- `epoch`, a counter, and `last`, a sorted map from page to the epoch of the last report that
+  listed it. **Every report goes through one lock**: take the next epoch, call
+  `NtGetWriteWatch` with reset on the guest's handle for the range's pages, and write that
+  epoch into `last` for each page it lists. A report that isn't recorded loses its flags for
+  good (the `drop-report` version shows the misses), so nothing else may reset.
+- `layout`, a sequence word for `MAP`, `UNMAP` and `PROTECT`, which only the host asks for
+  (`context.rs`, `protect.rs`): made odd before the request is sent, even after its answer
+  or its error. A decommit then commit zeroes pages without a flag (F3), and a protection
+  change can make a read fail that would have worked.
+- A **stamp** is `(epoch, layout)`, taken by a report. `check(range, since)` reports the range
+  and answers "unchanged" only when `since` is given, its layout is even and equals the
+  current one, and no page of the range has a `last` above `since`'s epoch. It returns the
+  new stamp as well.
+- `last` is pruned by raising a floor: past a size, clear it and set `floor` to the next
+  epoch; a stamp below the floor is never unchanged.
+
+**A texture's use** (`renderer/texture_reads.rs`): `KeptTexture` gets the stamp of the report
+made **before** the read or compare that gave its bytes. Each use first calls `check` on the
+texture's range with the kept stamp. "Unchanged" gives the kept image with no read and no
+compare. Otherwise the use reads and compares as (f) does today, and the bytes it keeps get
+the new stamp, which was taken before that read. A stream or index range can use the same
+check later; Neptunia's streams are the larger part of its reads.
+
+**On any doubt, read in full**, as today: no write watch (an old image: `NtGetWriteWatch`
+answers `0xC00000EF`, so the host uses (f) for the whole run, with no new message and
+`PROTOCOL` unchanged), a report that fails, no stamp, a layout that is odd or moved, a page
+reported since, a stamp below the floor, a length that differs. A range that is reported
+changed on several uses in a row can stop being reset for a while: it then stays flagged,
+so it is read every time and costs the guest nothing.
+
+**Why it is exact, given F1 to F3.** Take a store to the range that comes before the use's
+report. If the stamp's report, or one before it (they are ordered by the lock), cleared its
+flag, F1 says the read after that report saw it, so the kept bytes have it. If not, its flag
+was set after the stamp's reset, and F2 says a later report
+lists it, no later than the use's; that report is recorded, so the page's `last` is above the
+stamp and the use reads in full. Host writes set the flag like guest stores (F3). The only
+change without a flag that was found, a decommit then commit, moves `layout`. So an
+"unchanged" answer gives exactly the bytes a read at the moment of the check would give,
+except for stores that race the check itself, which today's read races in the same way (it
+isn't a snapshot either).
+
+**What makes it fail.** A writer that changes guest memory without the flag and without
+`layout`: none other was found in psxrs (no file reads into guest memory after loading, no
+GPU import of guest memory, no second mapping, no large pages). A new one would have to be
+added to the tracker, as `MAP` is. And F1 and F2 are tested, not proven: see the results.
+
+**What it costs per draw.** One `NtGetWriteWatch` per texture use, under the tracker's lock,
+plus a look in `last` over the range's pages: about 1.5 to 5.4 us for 1 MB and 4.9 to 13.8 us
+for 4 MB, against 50 and 355 us for today's read alone (the (f) compare adds to that). In the
+guest, each page of a checked range that it writes costs about 0.3 to 0.6 us once per check.
+
+**What it might save (an estimate, not a measurement).** Tetris (run 42): 3.33 s of every 10
+s are texture reads of 18.3 GB, and 65% of them repeat. If those repeats are unchanged, about
+2.2 s of 10 s would go, for about 0.05 to 0.1 s of checks; more if first uses in a frame are
+unchanged since the last frame, which no run has counted. Tetris is a PS5 title, whose
+draws today always read (`New`), so its texture path would need the kept image and the
+stamp too. Neptunia (run 52): textures 22.1 s, the same reasoning; its streams, the larger
+part, would need the check on stream ranges.
+
+**The order to build it in, if the lead agrees:** (1) the runner's flag, relinked; (2) the
+tracker and `layout` in the host, with `NtGetWriteWatch` behind `services/platform`; (3)
+PS4 textures in a checking mode: the check decides, (f) still compares, and an "unchanged"
+whose bytes differ is counted and named (one would end the plan); a title run with it;
+(4) then the skip; (5) PS5 textures and streams.
+
+## Verdict
+
+**Write watch can be made exact on this machine, as far as testing can show, and it is a
+much better base than (g)'s faults.** It needs no fault handler, no protection change and
+nothing on the guest's stack, and host writes work as they are. The two facts held: no
+store was both missing from the reports and missing from the read, in every kind of store
+and timing tried, while the two broken versions missed tens of thousands of times. The one
+change it doesn't see, a decommit then commit, is done only at the host's request, so the
+host can mark it itself. **Still unproven:** a test can't show that no race exists; only this
+machine and Windows build were tested; the cause of the 0.5 us first store wasn't found;
+Windows' memory combining of identical pages wasn't tested; and the write-watch bitmap's
+memory for 256 GB wasn't measured. The checking mode in step (3) is the guard for all of it.
+
+**Process notes.** The proof of concept's raw outputs are not committed (numbers above). One
+slip: two paths (`std::sync::atomic::Ordering::SeqCst` to `Ordering::SeqCst`) in
+`poc/writewatch/src/cost.rs` were changed with `sed`, not the editor.
