@@ -301,6 +301,119 @@ other failures were all the race above; the only kind of validation message was 
   `lift progress batch times` line gives the GPU time and the wait for each reason, and its
   draw buffers line should show no buffers made after the first full batches.
 
+## W-BATCH: where the batches' GPU time goes (2026-12-02, branch `wave-batchmem`, base main `641682d`)
+
+After W-READS (g)'s cost (READS.md), batches are the largest part of a Neptunia battle frame.
+
+### The numbers (`shareskip`, on `bee34fb`'s tree, which is main `641682d`'s gpu code)
+
+`play.py summary` over 395 to 1,495 s: 4.77 fps; batches 182.6 s, 37.5% of submits, about
+35 ms a frame. `lift progress batch times`:
+
+| Reason | Batches | Draws | GPU | Each | Waited |
+|---|---|---|---|---|---|
+| Full | 5,253 (about 1 a frame) | 672,384 | 120.1 s | 22.9 ms | 128.2 s |
+| End of pipe | 47,277 (about 9 a frame) | 866,745 | 31.1 s | 0.66 ms | 53.9 s |
+
+So **the GPU's own work is about 151 s of the 182 s waited**. The overhead (submits and
+waits beyond the GPU's time) is about 31 s. W-BATCH-TIME's two options don't reach the
+151 s: deferring end-of-pipe writes saves at most part of the 31 s (about 6 ms a frame), and a
+second command buffer in flight hides GPU time behind recording without making it smaller.
+
+**A full batch ends at `BATCH_BYTES` = 256 MB of draw data, and 256 MB in 22.9 ms is about
+11 GB/s:** the speed of the bus. About 127 MB of stream bytes go into draw memory every frame
+(8.5 M stream uses in the window, nearly all of them kept streams that didn't change).
+
+### Where draw memory is (`36c3fb4`, read on GPU 1, 2026-12-02, about 08:48)
+
+`HostBuffer` and `Image` keep the memory type they were allocated from; `memory_place`
+(`resources/memory_place.rs`, test-only) names a type with its flags and its heap (host or
+device-local). `render/tests/draw_memory.rs::where_draw_memory_and_textures_are` (opt-in,
+`PSXRS_VULKAN=1`, `--nocapture`, physical device 1, validation on) prints a real draw buffer's
+type, a texture image's (made with `textures.rs`'s usage), and every type. Unit test:
+`resources/tests/memory_place.rs` (a made-up device: a host-visible type on the device's heap
+is device-local; a type on the host's heap is host, whatever its flags). Gate: fmt, clippy,
+1,973 workspace tests, the script tests. The reading (exit code 0, 1 passed):
+
+```
+memory place: draw buffers type 2 (HOST_VISIBLE | HOST_COHERENT), heap 1 (host, 65211 MiB)
+memory place: textures type 1 (DEVICE_LOCAL), heap 0 (device-local, 32187 MiB)
+memory place: type 0 (), heap 1 (host, 65211 MiB)
+memory place: type 1 (DEVICE_LOCAL), heap 0 (device-local, 32187 MiB)
+memory place: type 2 (HOST_VISIBLE | HOST_COHERENT), heap 1 (host, 65211 MiB)
+memory place: type 3 (HOST_VISIBLE | HOST_COHERENT | HOST_CACHED), heap 1 (host, 65211 MiB)
+memory place: type 4 (DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT), heap 0 (device-local, 32187 MiB)
+```
+
+**Draw memory is in the host's memory**: every vertex, index and constant the device reads
+crosses the bus, every time a draw reads it. Textures are in the device's memory. The device
+also has type 4, its own memory mapped for the CPU (a resizable BAR). This test doesn't print
+the device's name and bus, so it doesn't by itself prove which physical device answered;
+physical device 1 has been PCI bus 04 in every suite run.
+
+### Option (c): kept streams in the device's memory (the approved direction)
+
+**What.** When a stream's bytes are kept (`KeptStreams::keep`, READS.md (g)), they are also
+uploaded once into a device-local buffer (type 1) that belongs to that kept entry. A use the
+watch skips binds that buffer (`record.rs`, `cmd_bind_vertex_buffers2`, at offset 0 with the
+kept length) instead of a place in draw memory. No `put` for it, and the device reads it from
+its own memory. Read uses (changed, first, unknown, checking) stay in draw memory as now.
+
+**Exactness.**
+- A kept entry's device buffer holds exactly its `Arc` bytes (the upload copies them), and
+  it is never written after the upload. New bytes for a range make a new entry with a new
+  buffer.
+- A draw that binds it holds a reference until its batch's fence, so a buffer replaced or
+  evicted meanwhile lives until every batch that bound it has finished. That is the rule kept
+  textures follow today ("Flush rules": a changed or evicted texture).
+- The upload is submitted and waited for (or ordered before by a barrier on the same queue)
+  before the batch that binds it is submitted, as a texture's upload is (`textures.rs`
+  `commands.run`).
+- So each draw reads exactly the bytes its look vouched for, as it does today. Only where
+  they are changes.
+
+**What it costs and may save.** One upload per kept change (4,000 different-byte changes and
+650,000 same-byte re-keeps in the window: a same-byte re-keep keeps its buffer, since `keep`
+only moves the stamp). Device memory: the kept-stream cache's limit (`STREAM_CACHE_BYTES`,
+1 GiB). It may save most of the full batches' 120 s of GPU time and of the `put`'s 52 s; the
+measuring run will say how much.
+
+**The cheaper alternative, to measure first or alongside:** allocate draw memory from type 4
+(`DEVICE_LOCAL | HOST_VISIBLE`) when the device has it. The CPU's `put` then writes across the
+bus once (write-combined), and the device reads locally. It is exact with no new rule (only
+where the bytes are changes), but it moves the bus crossing into the `put` instead of removing
+it, and the BAR heap's size limits it. (c) removes the crossing for the kept streams entirely.
+
+### Brief for the next agent: option (c) (approved by the lead if the print showed host memory; it did)
+
+Base: main after `wave-batchmem` is merged (or `36c3fb4`). Read this section, READS.md's
+(g) sections (the kept streams, `StreamBytes`), and BATCH.md's "Flush rules". The code is
+`renderer/kept_streams.rs` (`KeptStreams`, `StreamBytes::Kept`), `renderer/request.rs`,
+`platform/render/objects.rs` (where streams are `put`), `platform/render/record.rs` (the
+vertex binding), `platform/render/textures.rs` (how an upload is made and waited for, and how
+a kept image outlives its eviction until its fence), and `resources/buffer.rs` (a device-local
+buffer needs a staging upload; `HostBuffer` is host-visible only).
+
+1. **A device-local buffer for each kept stream**, made and uploaded when the renderer first
+   draws with a kept entry's bytes (the device side has no access to `KeptStreams`: pass the
+   `Arc` through `StreamBytes::Kept` and key the device buffers by the `Arc`'s pointer, or give
+   kept entries an id). Uploads are waited for before the batch that binds them is submitted.
+   Count the device buffers' bytes against a limit, and evict least used, keeping an evicted
+   buffer alive until the fences of the batches that bound it.
+2. **Bind it** for a `Kept` stream instead of a draw-memory place; `draw_memory::lengths` stops
+   counting those bytes.
+3. **Tests**: the bound buffer holds the kept bytes (read back through a device copy); a
+   kept range replaced mid-batch leaves the earlier draw's buffer alive and unchanged until its
+   fence; eviction mid-batch the same; a `Read` stream still goes through draw memory; the
+   upload is counted once per kept entry, not per use.
+4. **Runs** (GPU turns from the lead): the gpu device suite with validation; the 300 scenes if
+   the change touches recording; then Neptunia's measuring run (`play.py neptunia-battle` with
+   `--source` and `--image-sha256` for a host-relinked copy), against `shareskip` (4.77 fps,
+   batches 182.6 s, full batches 22.9 ms GPU each, buffers 52.4 s). A checking run can't reach
+   the skip path, as in step 3 of (g)'s cost.
+5. If (c) leaves most of the full batches' GPU time, try type 4 for the rest of draw memory
+   (the paragraph above), measured the same way.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
