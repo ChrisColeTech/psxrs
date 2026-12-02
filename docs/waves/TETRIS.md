@@ -428,6 +428,62 @@ shown" batch of two; a clear between tests and each point between tests end the 
 refused after a recorded test still leaves that test's pixels drawn at the buffer's end; every
 pixel is compared with the draw-at-a-time result.
 
+**The lead approved the study** and asked for a test for each condition. Built as described
+(`a40de7b`). `gfx10_htile_batches` has the cases: two tests share a batch, and the second reads
+the first one's depth write (0.125 green, 0.375 red); a clear between tests ends the batch (4
+"alone" batches of 5 draws); each point between tests (a write, a release, a met wait, a
+safe-buffer wait, a flip) ends the batch with its own reason, or not at all for a write, and the
+test after it is refused while the first is still drawn (a later flip shows it); a guest CPU
+write to HTILE after the first test's check, while that test is only recorded (the test title's
+memory writes it before the fourth read of HTILE), refuses the second test ("which something
+wrote after its last full clear"), and the first is still drawn at the buffer's end.
+`RenderDevice::draw` is now used only by the device's own unit tests (`#[cfg(test)]`).
+`quiet_play.py` gained `--send` (one command to an unused test run) and `--watch`
+(`quiet_gpu.py`: stop when anything that isn't ours uses bus 04), `b74c53a` and `95c19f9`.
+
+- **Gate:** tree `f3930e63` (`a40de7b`) and tree `0fd77670` (`95c19f9`, which changes only
+  `scripts/`): fmt exit 0 with no output, clippy exit 0, 1,911 workspace tests, none failed.
+- **Device suite** (02:25:45 to 02:35:21; GPU 1 free at 02:24:59 and 02:25:37), on `95c19f9`,
+  whose `crates/` are byte-for-byte `a40de7b`'s (`git diff a40de7b 95c19f9` lists only
+  `scripts/`): `PSXRS_VULKAN=1`, the `vksdk-x` validation layer, `--no-fail-fast --nocapture`:
+  exit 0, 1,911 passed, none failed or ignored; all 109 device names on PCI bus 04. Messages:
+  `04441` 182 times, and **`VUID-vkQueueSubmit-pSignalSemaphores-00067` 4 times, all in
+  `present_in_window`** (the swapchain's acquire semaphore reused for another image index; no
+  PS5 batch is involved, and it isn't in the earlier suites' notes, so it may be new with this
+  layer or that test). Not traced.
+- **The old rule fails the new tests:** with only `record` put back to `draw` (uncommitted,
+  restored after), `gfx10_batches` fails with `[("alone", 3, 3)]` where `[("target shown", 1,
+  1), ("alone", 2, 2)]` is wanted, and `gfx10_htile_batches` with `[("alone", 4, 4)]` where
+  `[("target shown", 1, 2), ("alone", 2, 2)]` is wanted. **Slip:** that one-line revert was
+  made with `sed`, not the editor tools; it was never committed, and `git checkout -- crates`
+  restored the files (`git status` clean after).
+
+### Run 42: HTILE tests in batches (2026-12-02, 02:36:54 to 02:42:31)
+
+Host `psxrs-build.exe` release from `a40de7b` (sha256 `0805af73...`), package
+`D:\Projects\psxrs\target\packages\tetris` (`lift-image.exe` `fe72b5f9...`, manifest
+`5b6bd896...`, the same after). Quiet, `PSXRS_LIFT_PROGRESS=1` only, `quiet_play.py --watch`
+(nothing that wasn't ours was seen on bus 04). GPU 1 free at 02:36:17 and 02:36:54; the graphics
+line said PCI bus 04 and nvidia-smi listed the player on bus 04 at 02:37:03, 9 s after the start.
+Run 37's route, each press of 0.3 s seen the first time (`run.log`: 8 presses, 112.9 to 244.0
+s, nothing else): Cross, Square, Cross, Cross on PLAY GAME, Cross, SINGLE PLAYER, TIME WARP
+SCORE ATTACK, START. Gameplay from about 02:41:05 (`captures\050.png`: the board, an O piece,
+TIME 00:00:03); `final-gameplay.png` at 02:42:25 shows TIME 00:00:43 with pieces landed. Then
+`quit`; the player exited with code 0.
+
+| Gameplay, 10 s intervals | Flips | Frame median | Buffers | Building | The device | Batches ended | Waits |
+|---|---|---|---|---|---|---|---|
+| run 41b | 138 to 153 | 64.4 to 70.8 ms | 6.52 to 6.61 s | 4.10 to 4.32 s | | about 150 target shown (1 draw each), about 4,500 alone | about 1.0 s, GPU 0.22 s |
+| **run 42 (7)** | **173 to 178** | **56.2 to 57.7 ms** | 6.49 to 6.57 s | 4.43 to 4.50 s | 1.64 to 1.70 s | 173 to 178 target shown (20 to 21 draws each), 2,076 to 2,136 alone (1 each) | 0.57 to 0.59 s (target shown 0.24, alone 0.34), GPU 0.26 s |
+
+- **Gameplay is about 17.5 FPS** (frame median 56 to 58 ms), from about 15. Each frame's 33
+  draws are now one batch of about 21, finished at the flip, and **12 alone: the counted
+  clears**, which stay alone by the study's condition (1). Waits fell from about 1.0 s to
+  about 0.58 s in 10 s.
+- **Next biggest:** building, about 4.45 s of 10 s, of which texture reads are 3.33 to 3.35 s
+  (18.3 GB in 10 s, every byte of every texture read on every use; the lead kept that rule
+  after run 40). The 12 alone clears a frame cost about 0.34 s of waits.
+
 ## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
 
 Base `610bbab`, branch `wave-a6`, with main merged up to `b821eb6` (`88a461f`). **The title ran
