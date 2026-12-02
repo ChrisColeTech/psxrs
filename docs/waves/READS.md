@@ -941,5 +941,30 @@ holds a bare `vk::Queue`, with no lock, submitted to by `graphics/draw.rs`, `dis
 an overlap likelier, which fits the loss coming in the first run at 26 fps, but it isn't
 proven: here the race was seen once without a loss. The only other message was the known
 `04441`. **Side finding for the ledger:** the unlocked queue; the fix (one lock taken by every
-submit and present) is its own wave, not this one's.
+submit and present) is its own wave, not this one's. *(The lead made it G37 and gave it to
+this wave, below.)*
+
+### The Neptunia streams checking run (2026-12-02, 05:45:08, `--label streamscheck`)
+
+The same host (`b7e72900...`), the Neptunia copy (image `cc3c75ea...`), `PSXRS_WATCH_CHECK=1`.
+The whole 1,500 s, quit at the limit, exit code 0, image unchanged. **Streams:** `4934186
+stream uses; 0 unknown, 7759 with nothing to compare, changed 435338 (same bytes 431674,
+different 3664), unchanged 4491089 (skipped 0; checked: same bytes 4491089, different 0 =
+disagreements)`: **0 disagreements**, no `DISAGREEMENT` line, and 3,664 real changes all called
+changed. **Textures** (checked too): 2,303,899 uses, 2,291,948 unchanged with the same bytes, 0
+disagreements. So the PS4 streams' skip is cleared on the lead's rule; its measuring run is
+next. `wave-writewatch-ps4` is for the lead to merge.
+
+## G37: one lock for the Vulkan queue (`79fecc1`)
+
+`platform/queue.rs`: `Queue { queue, lock }`, whose `with` runs a use of the queue holding the
+lock; `Context::queue` is one. Every `vkQueueSubmit` (`graphics/draw.rs`, `dispatch.rs`,
+`resources/commands.rs`), the `vkQueuePresentKHR` (`present/swapchain.rs`) and the four
+`vkDeviceWaitIdle` (`graphics/mod.rs`, `state.rs`, `swapchain.rs`, `commands.rs`) go through it,
+each holding it only for that call; fence waits are outside it. The two integration-test
+platform modules include `queue.rs` too. Tests (`platform/tests/queue.rs`): sixteen threads
+using the queue fifty times each, with a pause inside, never have two uses inside at once
+(**with the lock removed it fails, 16 inside**); a use that panicked doesn't lock it for good.
+Gate: fmt, clippy, 1,952 workspace tests. **Not yet:** the device suite and a Tetris run with
+the layer on, which must show no threading error.
 
