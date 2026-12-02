@@ -97,6 +97,15 @@ shadow. Device set-ups fell from 12.8 to 14.5% of submit time (runs 49 and 48) t
 draw buffer was made in the battle. It ran at 1.10 fps, against run 48's 1.18, but the CPU load
 was 48% against 22%, so that isn't a speed result. Reads are now 56.6% of submit time.
 
+**Run 52 (main `288885b`, with W-READS' and W-STREAMS' read changes; the first through
+`play.py`, W-HARNESS).** It reached the battle cleanly at about 379 s, with no refused draw and
+no fault in the whole run. In the battle without input (380 to 465 s) it ran at **2.80 fps**,
+against run 51's 1.10, at a 21% load (run 51 48%, run 48 22% at 1.18 fps), so this one is a
+speed result. Frames take 300 to 360 ms (run 51: 781 to 975). Reads are still the largest share,
+at 57.4% of submit time (56.6%), and batches are 22.8% (13.9%). Textures fell to 1.2% (7.4%) and
+frees to 2.3% (8.3%). A frame now reads about 147 MB of streams, against 733 MB, and about the
+same textures (485 MB against 474). The numbers are in the evidence.
+
 **Open, for the ledger:**
 1. **Float-pair blending.** W-TARGETS' rule must cover export format 4, shader mask `0xf`,
    target mask `0xf` and blend `0x40000504`, with no bypass. Merged in `a97b632`, but no run

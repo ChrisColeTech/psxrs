@@ -276,6 +276,36 @@ run 51: main c4b9732 (the draw-memory fix, its last chunk and the batch-times li
     run. The raw output was not kept (the owner's rule)
   output: runs\run51-20261201-235312.out.txt, 51419 lines, SHA-256 6dfa5995f2c08bc7...
 
+run 52 (W-HARNESS, 2026-12-02): the first battle run through scripts/play.py (scenario
+  neptunia-battle), main 288885b (all three of W-READS/W-STREAMS' read changes), host
+  psxrs-harness\target\release\psxrs-build.exe, SHA-256 593db81eb81d494e8a70c8b7f598a6a179642dacf18d68a182b37170717a6a76;
+  package target\packages\neptunia, image 6e4b1a8c... unchanged after. Quiet, survey off, only
+  PSXRS_LIFT_PROGRESS=1 and PSXRS_LIFT_WHERE=10. GPU 1's two looks, 30 s apart, just before
+  the start: only two desktop claude.exe processes. Started 02:10:57; bus 04 by the log and nvidia-smi at 1.4 s.
+  Route matched: notice 1.10/1.22 (cyan 88), create 0.94/0.90 (panel 0.06), title 5.95/5.99,
+  part 1 1.03/1.04, part 2 1.35/1.35, part 3 3.44/3.44; every dialog within its limits; done at
+  264.5 s. Loading card to about 360 s, black frames 368 to 374 s, battle from about 379 s
+  (104-watch). No input after the route; `end` at about 463 s; closed through quit at 465.6 s,
+  exit code 0, nothing left on GPU 1. test_run_used 0 throughout; 12 pipe inputs, no others.
+  No refusal, fault or stop line in the whole run: 0 refused draws.
+  load 20 to 24%, mean 21% in the battle, with no build running: comparable with run 48 (22%),
+    not with run 51 (48%)
+  the battle, 380 to 465 s (9 rows): 257 flips in 91.8 s, 2.80 fps (run 51: 1.10; run 48:
+    1.18). Row medians 300 to 360 ms (run 51: 781 to 975 ms).
+    Submits 62.32 s: reads 57.4% (run 51: 56.6%), batches 22.8% (13.9%), buffers 4.3% (8.1%),
+    releases 3.5%, programs 1.5%, textures 1.2% (7.4%), draws 1.2%; 7.7% not listed by the
+    renderer (10.8%), not timed 0.001 s. Device set-ups 1.91 s (3.1%; run 51 1.5%), frees
+    1.43 s (2.3%; run 51 8.3%)
+    reads by kind: textures 185,336, 124,755.3 MB in 22.1 s (run 51: 64,026, 43,113.9 MB in
+    15.5 s); streams 368,390, 37,700.0 MB in 9.2 s (run 51: 122,395, 66,743.2 MB in 22.8 s);
+    indices 59,294, 887.7 MB; buffers 342,611, 478.9 MB; descriptors 1,120,591, 20.4 MB.
+    A frame reads about 485 MB of textures (run 51: 474) and 147 MB of streams (run 51: 733)
+    draw buffers made 3 (96 MB) at the battle's start, none after; batches ended by end of pipe
+    2139 (38789 draws) and full 256 (32768 draws); batch times: end of pipe GPU 2.27 s (1.06 ms
+    each), waited 3.61 s; full GPU 10.03 s (39.2 ms each), waited 10.58 s. New targets: 0
+  output: build\play\20261202-021056-run52\player.out.txt, 50019 lines, SHA-256
+    8e36f0df6f2f6f0e...; not kept once recorded (the owner's rule)
+
 the owner's rules for runs from now on (2026-12-01, after run 50), in the kit's battle.py
   - quiet mode drops the user's keys, clicks and pads before the game (QUIET.md), so
     test_run_used only counts dropped events. It is logged and is never a reason to stop
