@@ -8,6 +8,7 @@ use ash::vk;
 
 use crate::constants::KEPT_DRAW_BYTES;
 use crate::model::Error;
+use crate::services::draw_buffers;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::HostBuffer;
@@ -83,8 +84,8 @@ impl DrawMemory {
             | vk::BufferUsageFlags::VERTEX_BUFFER
             | vk::BufferUsageFlags::INDEX_BUFFER;
         let size = wanted.next_power_of_two().max(LEAST_BYTES);
-        self.buffers
-            .push(HostBuffer::create(&self.context, size, usage)?);
+        let made = draw_buffers::made(size, || HostBuffer::create(&self.context, size, usage));
+        self.buffers.push(made?);
         Ok(wanted)
     }
 
@@ -114,8 +115,12 @@ impl DrawMemory {
     pub fn restart(&mut self) {
         (self.current, self.used) = (0, 0);
         let mut bytes: u64 = self.buffers.iter().map(|held| held.size).sum();
-        while bytes > KEPT_DRAW_BYTES && self.buffers.len() > 1 {
-            bytes -= self.buffers.pop().map_or(0, |held| held.size);
+        while bytes > KEPT_DRAW_BYTES
+            && self.buffers.len() > 1
+            && let Some(held) = self.buffers.pop()
+        {
+            bytes -= held.size;
+            draw_buffers::freed(held.size, held);
         }
     }
 }
