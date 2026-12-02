@@ -129,7 +129,8 @@ def summary(path, low, high):
     lines.append('measured: submits %.2f s, not timed %.3f s (%.2f%%)' % (
         measured / 1000, window.times.get('not timed', [0])[0] / 1000,
         share(window.times.get('not timed', [0])[0], measured)))
-    for kind in ('device set-ups', 'frees', 'fences', 'draw packets', 'constant engine'):
+    for kind in ('device set-ups', 'frees', 'fences', 'draw packets', 'constant engine',
+                 'watch looks', 'kept streams', 'kept copies'):
         count, ms = window.timers.get(kind, [0, 0.0])
         lines.append('  timer %-15s %7d %7.2f s %5.1f%% of submits' % (
             kind, count, ms / 1000, share(ms, measured)))

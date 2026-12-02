@@ -163,6 +163,26 @@ impl Drop for Submit {
     }
 }
 
+/// Measuring is one switch for the whole program, so only the tests holding this turn it on,
+/// one at a time, and each finds only its own submits in the totals.
+#[cfg(test)]
+static ALONE: Mutex<()> = Mutex::new(());
+
+/// Measuring on, alone, from nothing.
+#[cfg(test)]
+pub(crate) fn measuring_alone() -> MutexGuard<'static, ()> {
+    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    start_measuring();
+    std::mem::take(&mut *done());
+    alone
+}
+
+/// Each timer's count and own time in the submits that ended since the last take.
+#[cfg(test)]
+pub(crate) fn taken_spans() -> Vec<(u64, Duration)> {
+    std::mem::take(&mut done().0).spans.to_vec()
+}
+
 #[cfg(test)]
 #[path = "tests/times.rs"]
 mod tests;

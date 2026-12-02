@@ -1041,3 +1041,196 @@ lead.
 3. **Hand kept stream bytes over without copying,** if the draw buffer can reference them
    safely (today `VertexStream.bytes` is a `Vec<u8>` from the pool, copied into draw memory).
 
+## (g)'s cost (branch `wave-wcost`, base main `427c36b`)
+
+### Step 1: the two timers (`d557723`)
+
+`measured` has two more timers: **`watch looks`** (`Span::Looks`, around every
+`GuestAccess::watch` call in `texture_watch.rs` and `kept_streams.rs`) and **`kept copies`**
+(`Span::KeptCopies`, around a skipped stream's `pool.take` and its copy of the kept bytes).
+They show in the `measured timers` progress line and in `play.py summary`. A timer's own time
+is left out of the phase it sits in (the totals' `phases`), but the renderer's `reads` line
+still holds it, so the two can be set against the 218 s directly. Tests:
+`renderer/tests/kept_streams.rs` `looks_and_kept_copies_are_timed` (three uses of one stream
+make three looks and two kept copies; the first use reads) and `renderer/tests/bound_watch.rs`
+`a_texture_look_is_timed` (one look, no copy). Both fail to build without the timers. The
+measuring lock moved from the `measured` tests into `measured` (`measuring_alone`,
+`taken_spans`, test-only) so that renderer tests can measure too. Gate: fmt, clippy, 1,954
+workspace tests, 38 script tests.
+
+### The timing run (2026-12-02, 07:34:20, `--label wcosttime`, on the lead's GPU 1 turn)
+
+`d557723`'s release host (`47997d20...`) in the Neptunia copy host-relinked in this worktree
+(image `cc3c75ea...`, unchanged after), no `PSXRS_WATCH_CHECK`. The whole 1,500 s, quit at the
+limit, exit code 0, `test_run_used` 0, 0 refusal, fault or stop lines. `play.py summary` over
+395 to 1,495 s (the window of `streamskip`): **4.20 fps** (4,622 flips in 1,101.5 s; the
+timers' own cost and run-to-run spread against `streamskip`'s 4.31), submits 575.0 s, reads
+211.5 s (36.8%), batches 184.2 s (32.0%).
+
+| Inside the reads phase | Count | Time | Each |
+|---|---|---|---|
+| **Kept copies** | 6,521,642 | **106.8 s** (18.6% of submits) | about 16 us |
+| **Watch looks** | 10,297,816 | **25.7 s** (4.5%) | about 2.5 us |
+| Read kinds (descriptors 22.8, buffers 9.5, indices 4.8, streams 0.7) | | 37.8 s | |
+| Not timed on its own (the rest of the phase) | | about 41 s | |
+
+**The estimate was wrong about the looks:** they are 2.5 us each, not 10 to 15, so all of
+them together are 26 s. **The copies are the cost:** 107 s, about four times the looks. Watch
+checks: textures 3,572,413 uses, 3,560,741 skipped; streams 7,592,277 uses, 6,980,766
+skipped, 4,019 real changes called changed. By the lead's rule (3), step 3 (no copy) comes
+before any batched look; a batched look could save at most the 26 s.
+
+### Step 2, before building: why a batched look is exact
+
+**What a look promises today.** A use's look `L` (one `NtGetWriteWatch` over its range, with
+reset, under the tracker's lock) records every page of the range written before `L`. If none
+was written since the kept bytes' stamp, memory at `L` holds the kept bytes, and the use takes
+them: the picture it draws is memory as of `L`, a moment during its own draw's processing.
+
+**What the console requires.** A GPU read in a submit must see a guest write only when the
+write is *ordered* before it. Only two things order a guest write before a GPU read:
+1. **The submit**: what the guest wrote before the submit started (or before our processing of
+   it started, which is later).
+2. **A wait in the command buffer** (`WAIT_REG_MEM`, PS4 `executor/memory.rs::wait`; PS5
+   `Command::Wait` and `Command::WaitSafe` in `gfx10/effects.rs`): the GPU stops until the
+   guest writes a value, so whatever the guest wrote before releasing it is ordered before
+   every later read.
+
+A label or fence the GPU writes tells the guest that the GPU *passed* a point, never that it
+hasn't reached a later one, so a guest write after a label, with no wait after it, is still
+unordered with the later draws: on the console the GPU may already have read that memory. A
+guest write that nothing orders may be seen or missed. Our host writes (DMA, `WRITE_DATA`,
+fence labels, constant-engine dumps, the PS5 `Write`/`Release`, all through
+`GuestAccess::write`) are the GPU's own and must always be seen by later reads.
+
+**The batched look.** The tracker keeps a **generation**: the page ranges already looked at
+since it began (merged intervals). A use whose whole range is in the generation makes no new
+look. It is answered from the recorded pages as today (`unchanged` = same layout and no page
+of the range recorded after `since`). A use with any page outside the generation looks at its
+whole range as today, and the range joins the generation. The generation **ends** (its ranges
+are cleared, so the next use looks again):
+- when a submit's processing starts, on either console (after it holds its lock);
+- when a wait ends, on either console (memory or register: always, to be safe);
+- when the layout changes (`MAP`, `UNMAP`, `PROTECT`: the started count differs from the
+  generation's, or one is under way);
+- when the tracker starts over (`WATCH_REMEMBERED`).
+
+**Host writes** don't end it: `Access::write` records the written pages at a new epoch,
+under the same lock, right after the write. A later use of a range holding them, with kept
+bytes stamped before, is "changed" and reads; the write watch's flag is also set, so the next
+real look records them again (only a later epoch: at worst one extra read).
+
+**The stamp** a use gets is the epoch recorded last and the layout, both taken under the lock
+when it is answered (as today, the layout before the look, or `MOVING`). Bytes read after
+that answer hold every write recorded up to that epoch. A write not yet recorded, such as a
+guest write after the generation's look, is recorded by a later look at a later epoch, so the
+next generation calls the range changed.
+
+**Why that is exact:**
+- *The look comes before every read it vouches for.* A skip is answered only from a look made
+  earlier in the same generation, at the latest one whose answer included the range.
+- *A write between the look and a use is caught when the console orders it.* A host write
+  is recorded before the next use. A guest write ordered by the submit or by a wait comes
+  before the generation's start, so the generation's looks (all made after its start) record
+  it. A layout change ends the generation. A guest write that nothing orders, made after the
+  look in the same generation, may be missed. That is a picture the console allows: the GPU
+  could have read the range at the look.
+- *Several threads:* the generation is one for the tracker, under its lock, and every event
+  ends it for every thread. A use's covering look was made after the last event of its own
+  submit (events on its thread come before its uses, and an end clears the ranges under the
+  lock), so another thread's events can only cause more looks.
+- *Monotonic within a generation, for the same exact range:* a read keeps bytes with a stamp
+  newer than its look, so a later skip of that range hands the same bytes.
+
+**What it gives up, stated plainly.** For a guest write that nothing orders (a race on the
+console too), a later draw may see memory older than an earlier draw's fresh read of an
+overlapping range. Today's per-use look would see the write. **The checking run tests the
+assumption:** in a generation, a read and compare that finds different bytes where the
+watch said unchanged is counted as a disagreement, so a game that writes memory a submit
+reads without a wait shows up as disagreements, not as silently wrong pictures.
+
+**The lead did not approve it (2026-12-02), and the reason is right.** Descriptors, index
+lists and plain buffers are still read fresh on every use, with no look. A title thread that
+writes new texture bytes and then a new descriptor pointing at them, with no wait, is racing on
+the console too, but there the CPU's stores are ordered and the GPU reads memory as it is at
+the draw: a draw that sees the new descriptor sees the new texture. Under the generation, a
+later draw reads the new descriptor fresh and takes the old texture from a look made earlier in
+the generation: **new pointer, old texture, a picture no console shows** (option (a)'s case,
+rejected earlier). The argument above fails because it treats the watched ranges alone: the
+unwatched fresh reads of the same draw are later than the generation's look. A checking run
+can only say whether it happened in that run, and the bar is exact, not "not observed". The
+approved directions: (1) a generation of **one draw** (all of a draw's watched ranges answered
+from looks made for that draw, exact by the argument accepted for the once-per-draw stream
+share); (2) **cheaper looks that vouch for the same thing** (less under the lock, adjacent
+ranges in one call, no reset where the epochs don't need it), each with its exactness stated;
+(3) choose after `wcosttime`'s numbers: if the copies cost more than the looks, step 3 comes
+first. The text below is kept as what was proposed, not what is built.
+
+**Tests that were planned (each case):** a host write after the generation's look and before a use
+(changed); a range not in the generation (looks); a partly covered range (looks, all of it);
+`MAP`/`UNMAP`/`PROTECT` between the look and a use (ends the generation; changed); a submit
+start and a wait each end it (looks again); a start-over ends it; two threads, one ending the
+generation while the other uses (the second looks again); the stamp after a host write is newer
+than the write's epoch.
+
+### Step 3: kept stream bytes handed over without a copy (approved by the lead)
+
+**Built.** A kept stream's bytes are an `Arc<[u8]>` (`kept_streams.rs`, `Held.bytes`), and
+`VertexStream.bytes` is a `StreamBytes` (`request.rs`): `Read(Vec<u8>)`, a pool buffer as
+read, or `Kept(Arc<[u8]>)`, the kept bytes shared. A skipped use gets `KeptStreams::share`,
+which clones the `Arc` (and moves the stamp and the use count, as `copy` did), where it took a
+pool buffer and copied into it. The once-per-draw share of an equal range clones a `Kept` and
+copies a `Read` as before; a converted stream (`attributes::integers`) gives its old buffer
+back to the pool only when it was a `Read` (`Pool::keep_stream_bytes`); kept bytes are never
+pool buffers. The draw buffer's `put` copies a stream into draw memory as before, whichever it
+is. The timer is now `kept streams` (`Span::KeptStreams`; `play.py summary` shows both names).
+
+**Why it is exact.** Kept bytes are never changed in place: `keep` makes a new `Arc` for new
+bytes (or only moves the stamp when they are the same), and eviction drops only the cache's
+reference. A draw that holds the `Arc` holds exactly the bytes its look vouched for until its
+batch is recorded and it is released, whatever is kept for that range meanwhile; the bytes
+drawn are the ones the copy gave before, byte for byte.
+
+**Tests** (`renderer/tests/kept_streams.rs`): two skipped uses get the same `Arc` (shared, not
+copied) holding the first read's bytes; **a range whose kept bytes are replaced after a draw
+was handed them** (a checking use reads changed memory and keeps it) **leaves that draw's
+bytes as they were**, and the next skip gets the new ones (a guard for the sharing: it passed
+with the copy too, since a copy is never changed either); the timers' test counts `kept
+streams`. The others were adjusted to the new type.
+
+**Gate on `2374e76`:** fmt, clippy, 1,955 workspace tests, 38 script tests. **No checking
+run** (the lead): checking never skips, so it can't reach the shared path. **The device suite**
+(on `2374e76`, 2026-12-02, 08:06:47 to 08:15:32, the lead's GPU 1 turn; `PSXRS_VULKAN=1`, the
+`vksdk-x` layer through `VK_LAYER_PATH` and `VK_INSTANCE_LAYERS`, `cargo test -p gpu
+--no-fail-fast -- --nocapture`): exit code 0, 62 programs, 780 passed, none failed or ignored;
+the only validation message is `04441` (89 times); all 108 device lines name PCI bus 04.
+
+### The measuring run (2026-12-02, 08:15:41, `--label shareskip`, the same GPU 1 turn)
+
+`2374e76`'s release host (`11c25956...`), the worktree's Neptunia copy (image `cc3c75ea...`,
+unchanged after), no `PSXRS_WATCH_CHECK`. The whole 1,500 s, the route done at 262 s, quit at
+the limit, exit code 0, `test_run_used` 0, 0 refusal, fault or stop lines; the contact sheets
+show the battle's tutorial with its moving preview, as before. `play.py summary` over 395 to
+1,495 s:
+
+| | `wcosttime` (copies) | This run (shared) |
+|---|---|---|
+| **fps** | 4.20 (4,622 flips) | **4.77** (5,253 flips in 1,101.5 s) |
+| Submit time a frame | 124 ms | **93 ms** (487.2 s) |
+| Row medians (frame) | about 252 ms | about 193 ms |
+| Reads phase | 211.5 s (36.8%) | **120.0 s** (24.6%) |
+| Kept copies / kept streams | 106.8 s (6,521,642) | **1.6 s** (7,411,983) |
+| Watch looks | 25.7 s (10,297,816) | 27.6 s (11,703,684) |
+| Frees | 19.1 s | 1.3 s |
+| Buffers phase (the draw-memory `put`) | 42.9 s | 52.4 s |
+| Batches | 184.2 s (32.0%) | 182.6 s (37.5%) |
+
+Per frame (more frames now): reads 45.8 to 22.8 ms, buffers 9.3 to 10.0 ms. Frees fell
+because the pool no longer takes back a buffer per skipped stream. The `put` costs a little
+more a frame (it now reads the kept bytes from memory the copy no longer warmed), so the net
+saving is about 22 ms a frame of 124. Watch checks: streams 8,520,811 uses, 7,858,674 skipped
+(shared), 3,947 real changes called changed; textures 4,029,856 uses, 4,018,360 skipped.
+**What is next for speed:** batches (37.5%, about 35 ms a frame: GPU 151 s and waits 182 s in
+the window), then the looks (5.7%) under the lead's directions (1) and (2), and the reads
+phase's 61 s left after its timed parts.
+
