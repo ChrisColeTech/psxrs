@@ -1,23 +1,41 @@
 //! The commands that do something outside the GPU's own state: memory writes, releases, waits,
 //! and the display's safe-buffer wait and flip, which happen at their place in the buffer.
-//! Every draw before one of them has finished on the device by then.
+//! Every draw before a release, a wait, a safe-buffer wait or a flip has finished on the
+//! device by then: each finishes the open batch first.
 
 use std::time::{Duration, Instant};
 
 use os::{GuestAccess, RegistryError};
 
-use super::Outside;
+use super::{Outside, device};
 use crate::constants::gfx10::WAIT_LIMIT;
 use crate::model::gfx10::Command;
+use crate::services::flushes::Flush;
 
 fn failed(error: RegistryError) -> String {
     error.to_string()
+}
+
+/// Why the draws recorded before `command` must be finished when it runs, if they must: as on
+/// the PS4, a release says that they are done, a wait may be for them, and a safe-buffer wait
+/// and a flip are about what they drew. A write to memory says nothing about them, and no
+/// recorded draw reads guest memory, so it finishes nothing (`docs/waves/BATCH.md`).
+fn needs_draws_done(command: &Command<'_>) -> Option<Flush> {
+    match command {
+        Command::Release { .. } => Some(Flush::EndOfPipe),
+        Command::Wait { .. } | Command::WaitSafe { .. } => Some(Flush::Wait),
+        Command::Flip { .. } => Some(Flush::TargetShown),
+        _ => None,
+    }
 }
 
 pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), String> {
     let Outside {
         display, memory, ..
     } = outside;
+    if let Some(why) = needs_draws_done(command) {
+        device::finish(outside.source, why)?;
+    }
     match *command {
         Command::Nothing | Command::Ordering => Ok(()),
         Command::WaitSafe { port, buffer } => display.wait_safe(port, buffer).map_err(failed),

@@ -1,0 +1,88 @@
+//! The PS5 programs' compiled modules, kept between draws by their **whole compile input**: the
+//! `ShaderBinary` that `shader::compile` is given, with every byte of code, every user word,
+//! every table word, every fetch shape and every register field. A module is compiled from its
+//! key alone, so nothing that could change the module can be missing from the key, and a kept
+//! module is the one a compile would make again.
+//!
+//! The code bytes are still read from guest memory for every draw, and compared in full with
+//! the kept ones. A hash of them only finds an entry; two inputs are the same only when
+//! everything in them is (`kept.rs`). A compile that fails keeps nothing, so a refused program
+//! is refused again in the same words.
+
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, Mutex};
+
+use shader::{CompiledShader, ShaderBinary};
+
+use crate::constants::KEPT_GFX10_MODULES;
+use crate::model::Error;
+use crate::services::gfx10_times::{self, Part};
+use crate::services::kept::Kept;
+
+/// One compile's input, with a hash of its code.
+#[derive(Clone)]
+struct Input {
+    hash: u64,
+    binary: ShaderBinary,
+}
+
+impl Input {
+    fn new(binary: ShaderBinary) -> Self {
+        let mut hasher = DefaultHasher::new();
+        binary.code.hash(&mut hasher);
+        Self {
+            hash: hasher.finish(),
+            binary,
+        }
+    }
+}
+
+/// Equal inputs have equal code, so equal hashes.
+impl PartialEq for Input {
+    fn eq(&self, other: &Self) -> bool {
+        self.hash == other.hash && self.binary == other.binary
+    }
+}
+
+impl Eq for Input {}
+
+impl Hash for Input {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_u64(self.hash);
+    }
+}
+
+/// Behind a lock, so that a draw's report, which only reads, can use it too. The renderer's own
+/// lock is held around every use, so it is never waited for.
+pub(crate) struct Modules(Mutex<Kept<Input, CompiledShader>>);
+
+impl Default for Modules {
+    fn default() -> Self {
+        Self::new(KEPT_GFX10_MODULES)
+    }
+}
+
+impl Modules {
+    pub fn new(limit: usize) -> Self {
+        Self(Mutex::new(Kept::new(limit)))
+    }
+
+    /// The module for exactly this input: kept, or compiled now and kept.
+    pub fn compile(&self, binary: &ShaderBinary) -> Result<Arc<CompiledShader>, Error> {
+        let failed = |error| Error::Shader(format!("a {:?} program: {error}", binary.stage));
+        let mut kept = self
+            .0
+            .lock()
+            .map_err(|_| Error::Shader("the kept gfx10 modules' lock is poisoned".to_owned()))?;
+        let input = Input::new(binary.clone());
+        if let Some(module) = gfx10_times::timed(Part::Lookups, || kept.get(&input)) {
+            return Ok(module);
+        }
+        let compiled = gfx10_times::timed(Part::Compiles, || shader::compile(&input.binary));
+        Ok(kept.add(input, compiled.map_err(failed)?))
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/modules.rs"]
+mod tests;

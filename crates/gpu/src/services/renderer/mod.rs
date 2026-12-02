@@ -1,7 +1,6 @@
-//! The device renderer: a draw packet's registers and guest memory become one draw on the
-//! device. Targets come from the colour and depth registers, the pipeline from the decoded
-//! state and the two guest programs, vertex data from the fetch shader's table, and each
-//! stage's descriptor set from its resource plan. State that is not built is refused by name.
+//! The device renderer: a draw's registers and guest memory become one draw on the device.
+//! Targets come from the colour and depth registers, the pipeline from the state and the two
+//! programs, vertex data and descriptor sets from the plans. Unbuilt state is refused by name.
 
 mod attributes;
 mod bindings;
@@ -28,10 +27,9 @@ use std::sync::Arc;
 
 use os::GuestAccess;
 
-use super::executor::Renderer;
-use super::flushes::Flush;
 use super::phases::{Phase, timed};
 use super::platform::{Context, RenderDevice};
+use super::{executor::Renderer, flushes::Flush};
 use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{Draw, Error, Registers, pipeline_state};
@@ -45,8 +43,9 @@ use vertex_range::Reach;
 
 pub(crate) struct DeviceRenderer {
     device: RenderDevice,
-    /// The PS4 programs' modules.
+    /// The PS4 programs' modules, and then the PS5's.
     modules: Modules,
+    gfx10_modules: gfx10::modules::Modules,
     float_pairs: FloatPairs,
     /// The targets that PS5 draws have drawn into. A PS4 draw neither reads nor adds to them.
     rendered: Rendered,
@@ -67,6 +66,7 @@ impl DeviceRenderer {
         Ok(Self {
             device: RenderDevice::create(context)?,
             modules: Modules::new(context.supported.preserves_special_floats),
+            gfx10_modules: gfx10::modules::Modules::default(),
             float_pairs: FloatPairs::new(context.format_features(float_pairs::FORMAT)),
             rendered: Rendered::default(),
             cleared: Cleared::default(),
