@@ -10,7 +10,8 @@
 mod scene;
 
 use gpu::Host;
-use scene::{BASE, Memory, SCREEN, SIZE, VERTEX, draw_programs, screen};
+use os::{CommandBuffer, GraphicsHost};
+use scene::{BASE, Memory, SCREEN, SIZE, VERTEX, operation, place, screen, state};
 
 /// Loads the V#s at dwords 0 and 4 behind s[2:3], then the first one's attribute into v[8:11]
 /// and the second one's into v[12:15], and returns to s[0:1].
@@ -30,13 +31,8 @@ fn vertex() -> Vec<u32> {
     let mut code = vec![0xbe80_2100];
     code.extend(&VERTEX[..14]);
     // exp param0 v8, v9, v11, v6; exp param1 v12, v13, v14, v15; s_endpgm
-    code.extend([
-        0xf800_020f,
-        0x060b_0908,
-        0xf800_021f,
-        0x0f0e_0d0c,
-        0xbf81_0000,
-    ]);
+    let exports = [0xf800_020f, 0x060b_0908, 0xf800_021f, 0x0f0e_0d0c];
+    code.extend(exports.into_iter().chain([0xbf81_0000]));
     code
 }
 
@@ -60,9 +56,9 @@ fn word3(format: u32) -> u32 {
     0xfac | 7 << 12 | format << 15
 }
 
-/// Draws with the first stream's `records` and data `format`, and answers every distinct
-/// colour of the frame.
-fn frame(host: &Host, memory: &Memory, records: u32, format: u32) -> Vec<[u8; 3]> {
+/// Draws three vertices with the first stream's `records` and data `format`, and answers
+/// every distinct colour of the frame, or the submit's error.
+fn frame(host: &Host, memory: &Memory, records: u32, format: u32) -> Result<Vec<[u8; 3]>, String> {
     let (fetch, table, first, second) =
         (BASE + 0x4000, BASE + 0x5000, BASE + 0x6000, BASE + 0x8000);
     memory.words(fetch, &FETCH);
@@ -77,13 +73,20 @@ fn frame(host: &Host, memory: &Memory, records: u32, format: u32) -> Vec<[u8; 3]
     words.extend([second as u32, 0, 16 * 1024, word3(14)]);
     memory.words(table, &words);
     let user = [fetch as u32, 0, table as u32, 0];
-    draw_programs(host, memory, SCREEN, (&vertex(), &user), (&PIXEL, &[]));
-    let found = screen(host, memory);
-    assert_eq!(found.len(), (SIZE * SIZE) as usize, "a whole frame");
-    let mut colours: Vec<[u8; 3]> = found;
+    let mut words = state(memory, SCREEN, (&vertex(), &user), (&PIXEL, &[]));
+    words.extend(operation(0x2d, &[3, 2]));
+    let commands = place(memory, BASE + 0x2000, &words);
+    let none = CommandBuffer {
+        address: 0,
+        bytes: 0,
+    };
+    let submitted = host.submit(&[(commands, none)], memory);
+    submitted.map_err(|error| error.to_string())?;
+    let mut colours = screen(host, memory);
+    assert_eq!(colours.len(), (SIZE * SIZE) as usize, "a whole frame");
     colours.sort_unstable();
     colours.dedup();
-    colours
+    Ok(colours)
 }
 
 #[test]
@@ -94,24 +97,16 @@ fn a_fetch_past_the_records_reads_zero() {
     let host = Host::create(gpu::HostOptions::default()).expect("host");
     println!("graphics: {}", host.describe().expect("describe"));
     let memory = Memory::new(0x2_0000);
+    let frame = |records, format| frame(&host, &memory, records, format);
     // Inside the records: every vertex reads its attribute, the same in each record.
-    assert_eq!(
-        frame(&host, &memory, 3, 14),
-        vec![[51, 102, 204]],
-        "32_32_32_32 inside"
-    );
+    assert_eq!(frame(3, 14), Ok(vec![[51, 102, 204]]), "32_32_32_32 inside");
     // Past them: the console reads 0 in every channel, w included.
-    assert_eq!(
-        frame(&host, &memory, 0, 14),
-        vec![[0, 0, 0]],
-        "32_32_32_32 past"
-    );
-    // Three channels: Vulkan fills w with 1 inside the records.
-    assert_eq!(
-        frame(&host, &memory, 3, 13),
-        vec![[51, 102, 255]],
-        "32_32_32 inside"
-    );
-    let past = frame(&host, &memory, 0, 13);
-    println!("32_32_32 past its records: {past:?}");
+    assert_eq!(frame(0, 14), Ok(vec![[0, 0, 0]]), "32_32_32_32 past");
+    // Three channels: Vulkan fills w with 1 inside the records, as before.
+    assert_eq!(frame(3, 13), Ok(vec![[51, 102, 255]]), "32_32_32 inside");
+    // Past them the device would read w as 1 (measured on this wave's first commit, where it
+    // drew [0, 0, 255]), and the console reads 0: refused by name.
+    let past = frame(0, 13);
+    let error = past.err().unwrap_or_default();
+    assert!(error.contains("of 3 channels"), "{error}");
 }

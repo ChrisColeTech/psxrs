@@ -3,7 +3,7 @@
 
 use ash::vk;
 
-use super::{Copied, Fetch, Reach, width};
+use super::{Copied, Fetch, Reach, element};
 use crate::model::descriptors::BufferView;
 
 /// A V# of `records` records of `stride` bytes, of data format `format`.
@@ -46,7 +46,7 @@ fn copied(start: u64, length: u64, outside: bool) -> Copied {
 fn device(view: &BufferView, (start, length): (u64, u64), record: i64, offset: u32) -> Option<u64> {
     let stride = i64::from(view.stride);
     let at = record * stride - start.cast_signed() + i64::from(offset);
-    let end = at + width(view.data_format).cast_signed();
+    let end = at + element(view.data_format).0.cast_signed();
     let bound = length.cast_signed() - length.cast_signed() % stride.max(1);
     (at >= 0 && end <= bound).then(|| (at + start.cast_signed()).cast_unsigned())
 }
@@ -115,25 +115,53 @@ fn indices_past_the_records_are_clamped_and_still_read_nothing() {
     same_reads(&view, &[12, 20], 0, &reach);
 }
 
+/// The refusal's text; empty when the stream is not refused.
+fn refusal(reach: &Reach, view: &BufferView, robust: bool) -> String {
+    let error = reach.checked(vertex(view, 0), robust).err();
+    error.map(|it| it.to_string()).unwrap_or_default()
+}
+
 #[test]
 fn a_fetch_past_the_records_is_refused_by_name_without_robust_buffers() {
     let view = view(16, 10, 14);
     let reach = Reach::new(Some(&indices16(&[2, 10])), 2, 0, 1);
-    assert_eq!(
-        reach.checked(vertex(&view, 0), true).ok(),
-        Some(copied(32, 128, true))
-    );
-    let error = reach
-        .checked(vertex(&view, 0), false)
-        .err()
-        .map(|it| it.to_string());
-    let error = error.unwrap_or_default();
+    let ok = reach.checked(vertex(&view, 0), true).ok();
+    assert_eq!(ok, Some(copied(32, 128, true)));
+    let error = refusal(&reach, &view, false);
     for part in ["past the 10 records", "0x1000", "robustBufferAccess2"] {
         assert!(error.contains(part), "{part}: {error}");
     }
     // Inside the records, a device without them draws as before.
     let inside = Reach::new(Some(&indices16(&[2, 9])), 2, 0, 1);
     assert!(inside.checked(vertex(&view, 0), false).is_ok());
+}
+
+/// Fewer than four float channels: past the records the device would read w as 1, the console
+/// 0, so only a draw whose indices reach past them is refused.
+#[test]
+fn a_fetch_past_the_records_of_fewer_than_four_channels_is_refused_by_name() {
+    let past = Reach::new(Some(&indices16(&[2, 10])), 2, 0, 1);
+    let inside = Reach::new(Some(&indices16(&[2, 9])), 2, 0, 1);
+    for (format, channels) in [(4, 1), (5, 2), (11, 2), (13, 3)] {
+        let view = view(16, 10, format);
+        let error = refusal(&past, &view, true);
+        let channels = format!("of {channels} channels");
+        for part in ["past the 10 records", &channels, "w as 1"] {
+            assert!(error.contains(part), "{part}: {error}");
+        }
+        assert!(inside.checked(vertex(&view, 0), true).is_ok(), "{format}");
+    }
+    // Four channels, or an integer stream (given as four words), reads 0 everywhere.
+    let mut integers = view(16, 10, 13);
+    integers.number_format = 4;
+    for view in [
+        view(16, 10, 14),
+        view(16, 10, 10),
+        view(16, 10, 12),
+        integers,
+    ] {
+        assert!(past.checked(vertex(&view, 0), true).is_ok(), "{view:?}");
+    }
 }
 
 #[test]

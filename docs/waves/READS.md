@@ -334,11 +334,19 @@ at 56.6% of submit time, and streams are the larger part (run 48: 71.2 GB in 18.
 3. **A draw that fetches past a V#'s records** (an index, plus the vertex offset, at or past
    `records`, below 0, or an instance at or past them) is drawn only on a robust device, and
    is refused by name on any other: never undefined in silence.
-4. **Fewer than four channels.** If the device test shows that the device gives W = 1 for such a
-   format past the end (as Vulkan's format fill says) where the console gives 0, that draw is
-   refused by name too.
-5. **Device test:** a draw whose indices reach past the records reads 0 in every channel, for a
-   four-channel format, and the result for a three-channel one is recorded.
+4. **Fewer than four channels.** Measured (`tests/device_streams.rs` on `377db74`, RTX 5090 at
+   bus 04, validation on): past the records, `32_32_32_32` drew `[0, 0, 0]` (x, y, w), and
+   `32_32_32` drew `[0, 0, 255]`: the device fills the missing w with 1, where the console reads
+   0. So a stream of 1 to 3 float channels **whose draw's indices reach past its records** is
+   refused by name (the lead's decision: only then; a draw that stays inside is never refused).
+   Integer streams are given to the device as four words, so they read 0 everywhere.
+5. **Device test:** inside the records, both formats draw their values; past them, the
+   four-channel one draws 0 and the three-channel one is refused by name.
+
+**How often the 300 scenes hit it: never, by construction.** They have one stream, an integer
+`8_8_8_8` V# of 3 records (`tests/support/batch_scene/programs.rs`), and indices 0, 1 and 1 or 2
+(`draws.rs`), so no fetch reaches past the records. They do exercise (b): a draw whose third
+index is 1 copies 2 of the 3 records.
 
 ## (b): the range, per stream
 

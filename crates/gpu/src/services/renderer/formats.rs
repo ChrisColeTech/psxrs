@@ -45,6 +45,23 @@ pub(super) fn depth(format: u32) -> Result<vk::Format, Error> {
     }
 }
 
+/// The bytes one element of a buffer data format takes, and its channels; 16 bytes of four, the
+/// most, for a format psxrs doesn't draw (its draw is refused by name in `vertex`).
+pub(super) fn element(data_format: u32) -> (u64, u32) {
+    match data_format {
+        1 => (1, 1),
+        2 => (2, 1),
+        3 => (2, 2),
+        4 => (4, 1),
+        5 => (4, 2),
+        10 => (4, 4),
+        11 => (8, 2),
+        12 => (8, 4),
+        13 => (12, 3),
+        _ => (16, 4),
+    }
+}
+
 /// A vertex attribute's format, when it is no integer (`attributes`): the modules read floats.
 pub(super) fn vertex(view: &BufferView) -> Result<vk::Format, Error> {
     use vk::Format as F;

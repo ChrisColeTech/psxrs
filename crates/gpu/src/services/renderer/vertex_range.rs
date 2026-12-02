@@ -10,6 +10,8 @@
 
 use ash::vk;
 
+use super::attributes;
+use super::formats::element;
 use crate::model::Error;
 use crate::model::descriptors::BufferView;
 
@@ -54,14 +56,25 @@ impl Reach {
     /// `robust` (`Supported::robust_buffers`), where its read would be undefined.
     pub fn checked(&self, fetch: Fetch, robust: bool) -> Result<Copied, Error> {
         let copied = self.copied(fetch);
+        let view = fetch.view;
+        let past = format!(
+            "a vertex fetch past the {} records of the V# at {:#x}",
+            view.records, view.address
+        );
         if copied.outside && !robust {
-            let BufferView {
-                records, address, ..
-            } = *fetch.view;
-            return Err(Error::Unsupported(format!(
-                "a vertex fetch past the {records} records of the V# at {address:#x}, on a \
-                 device without robustBufferAccess2"
-            )));
+            let why = format!("{past}, on a device without robustBufferAccess2");
+            return Err(Error::Unsupported(why));
+        }
+        // An integer stream is given to the device as four words (`attributes`).
+        let channels = match attributes::integers(view) {
+            Some(_) => 4,
+            None => element(view.data_format).1,
+        };
+        // Past its records the console reads 0 in every channel, and the device fills a
+        // missing w with 1 (measured: tests/device_streams.rs).
+        if copied.outside && channels < 4 {
+            let why = format!("{past}, of {channels} channels: the device would read w as 1");
+            return Err(Error::Unsupported(why));
         }
         Ok(copied)
     }
@@ -119,7 +132,7 @@ impl Reach {
             per_instance,
         } = fetch;
         let (stride, records) = (u64::from(view.stride), i64::from(view.records));
-        let widest = u64::from(offset) + width(view.data_format);
+        let widest = u64::from(offset) + element(view.data_format).0;
         if stride == 0 {
             // Every fetch reads the same bytes, checked as bytes.
             let outside = widest > view.bytes();
@@ -173,21 +186,6 @@ impl Reach {
             true => self.instances > 0,
             false => self.vertices.is_some(),
         }
-    }
-}
-
-/// The bytes one element of a buffer data format takes; 16, the most, for a format psxrs
-/// doesn't draw (its draw is refused by name when the stream's format is read).
-/// reference-matched: shadPS4Plus `src/video_core/amdgpu/pixel_format.h:66-80` and
-/// `renderer_vulkan/liverpool_to_vk.cpp:562-727` (the formats `attributes` and `formats` read).
-pub(super) fn width(data_format: u32) -> u64 {
-    match data_format {
-        1 => 1,
-        2 | 3 => 2,
-        4 | 5 | 10 => 4,
-        11 | 12 => 8,
-        13 => 12,
-        _ => 16,
     }
 }
 
