@@ -15,6 +15,7 @@ use shader::{FetchedBuffer, FetchedWord, ResourcePlan, ShaderBinary};
 
 use super::refuse;
 use crate::model::Error;
+use crate::services::gfx10_times::{self, Part};
 use crate::services::renderer::request::Bound;
 use crate::services::renderer::stages::read;
 
@@ -106,7 +107,10 @@ pub(super) fn bind(
         let reach = reach.map_err(failed)?;
         let mut bytes = match reach {
             0 => Vec::new(),
-            reach => read(memory, load.address(), u64::from(reach))?,
+            reach => {
+                let read_all = || read(memory, load.address(), u64::from(reach));
+                gfx10_times::read(Part::FetchReads, u64::from(reach), read_all)?
+            }
         };
         // The rest of the last dword is there, and the program doesn't use it.
         bytes.resize(FetchedBuffer::binding_bytes(0, reach) as usize, 0);

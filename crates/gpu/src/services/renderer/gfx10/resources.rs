@@ -18,6 +18,7 @@ use crate::model::Error;
 use crate::model::gfx10::DrawSource;
 use crate::model::gfx10::descriptors::{Image, sampler};
 use crate::model::gfx10::surfaces::Rendered;
+use crate::services::gfx10_times::{self, Part};
 use crate::services::renderer::request::{Bound, TextureSpec};
 use crate::services::renderer::stages::{read, words_at};
 use crate::services::renderer::{samplers, textures};
@@ -73,7 +74,8 @@ impl Sources<'_> {
         };
         // Records of `stride` bytes, or bytes without one.
         let count = u64::from(buffer.stride().max(1)) * u64::from(buffer.records());
-        let mut bytes = read(self.guest.memory, buffer.address(), count)?;
+        let read_all = || read(self.guest.memory, buffer.address(), count);
+        let mut bytes = gfx10_times::read(Part::BufferReads, count, read_all)?;
         bytes.resize(bytes.len().next_multiple_of(4).max(4), 0);
         Ok(Bound::Storage(bytes))
     }
@@ -102,7 +104,9 @@ impl Sources<'_> {
     fn in_memory(&self, image: &Image, shape: ImageShape) -> Result<Bound, Error> {
         let texture = image.in_memory().map_err(Error::Unsupported)?;
         let (key, view) = textures::texture(&texture, shape)?;
-        let bytes = read(self.guest.memory, key.address, key.surface.layout()?.bytes)?;
+        let length = key.surface.layout()?.bytes;
+        let read_all = || read(self.guest.memory, key.address, length);
+        let bytes = gfx10_times::read(Part::TextureReads, length, read_all)?;
         Ok(Bound::Texture(TextureSpec { key, view, bytes }))
     }
 }
@@ -172,6 +176,8 @@ pub(super) fn indices(
         }
     };
     let start = draw.state.index_base + u64::from(first) * size;
-    let bytes = read(memory, start, u64::from(draw.count) * size)?;
+    let length = u64::from(draw.count) * size;
+    let read_all = || read(memory, start, length);
+    let bytes = gfx10_times::read(Part::IndexReads, length, read_all)?;
     Ok(Some((bytes, kind)))
 }

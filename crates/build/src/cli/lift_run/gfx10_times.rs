@@ -22,6 +22,22 @@ pub(super) fn line(times: &gpu::Gfx10Times) -> String {
         each(times.waits, "waits on memory"),
         each(times.safe_waits, "safe-buffer waits"),
         each(times.flips, "flips"),
+    ) + &reads(times)
+}
+
+/// What building read from guest memory, inside its time: each kind's reads, bytes and time.
+fn reads(times: &gpu::Gfx10Times) -> String {
+    let each = |spent: gpu::Gfx10Spent, name: &str| {
+        let megabytes = spent.bytes as f64 / f64::from(1 << 20);
+        let ms = spent.time.as_millis();
+        format!("{} {name} {megabytes:.1} MB {ms} ms", spent.count)
+    };
+    format!(
+        "lift progress gfx10 reads: {}, {}, {}, {}\n",
+        each(times.buffer_reads, "buffers"),
+        each(times.texture_reads, "textures"),
+        each(times.fetch_reads, "formatted loads"),
+        each(times.index_reads, "index lists"),
     )
 }
 

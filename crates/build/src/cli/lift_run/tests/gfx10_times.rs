@@ -6,6 +6,14 @@ fn spent(count: u64, ms: u64) -> gpu::Gfx10Spent {
     gpu::Gfx10Spent {
         count,
         time: Duration::from_millis(ms),
+        bytes: 0,
+    }
+}
+
+fn read(count: u64, ms: u64, bytes: u64) -> gpu::Gfx10Spent {
+    gpu::Gfx10Spent {
+        bytes,
+        ..spent(count, ms)
     }
 }
 
@@ -29,12 +37,17 @@ fn the_line_names_every_part() {
         safe_waits: spent(90, 3),
         flips: spent(90, 40),
         lookups: spent(9_000, 20),
+        buffer_reads: read(6_000, 2_000, 3 << 30),
+        texture_reads: read(1_000, 900, 1 << 29),
+        fetch_reads: read(4_500, 50, 3 << 19),
+        index_reads: read(4_000, 10, 0),
     };
     assert_eq!(
         line(&times),
         "lift progress gfx10: 90 buffers 9000 ms, with 4500 draws 8000 ms (building 6000 ms, \
          with 9000 module lookups 20 ms, 9000 compiles 5500 ms and 9000 code reads 300 ms; the \
          device 1900 ms), 90 waits on memory 12 ms, 90 safe-buffer waits 3 ms and 90 flips 40 \
-         ms\n"
+         ms\nlift progress gfx10 reads: 6000 buffers 3072.0 MB 2000 ms, 1000 textures 512.0 MB \
+         900 ms, 4500 formatted loads 1.5 MB 50 ms, 4000 index lists 0.0 MB 10 ms\n"
     );
 }

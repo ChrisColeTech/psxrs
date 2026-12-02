@@ -139,6 +139,69 @@ it).
 a time, and is submitted and waited for alone (`RenderDevice::draw`). Any of these could be
 the cause; the run decides which.
 
+### The timing (`bf94c09`, on main as `475073a`)
+
+`lift progress gfx10: <n> buffers <ms>, with <n> draws <ms> (building <ms>, with <n> module
+lookups, <n> compiles and <n> code reads; the device <ms>), <n> waits on memory, <n>
+safe-buffer waits and <n> flips`. Each part's time includes the parts inside it, and a draw
+includes its wait for the renderer's lock. Gate on tree `eff5b9b`: fmt exit 0 with no output,
+clippy exit 0, 1,859 workspace tests.
+
+### Run 38: the baseline (2026-12-02, 00:03 to 00:11)
+
+Host `m-624c8cb7` (release from `bf94c09`), `tetris-fixed` (`90ef55dc...`, the same after),
+quiet, `PSXRS_LIFT_PROGRESS=1` and nothing else, GPU 1 free at two checks 34 s apart, the
+graphics line and nvidia-smi on bus 04 within 10 s.
+
+- **Run 38 itself** (00:03:09) was quit by my own watcher after 13 s, with nothing pressed: it
+  was given launcher 0, and its rule "a child of the launcher" matched System and Idle. A slip.
+- **Run 38b** (00:03:38) took run 37's route with presses of 0.3 s, each seen the first time:
+  Cross on the title, Square, Cross on Tetris Time Warp, Cross on PLAY GAME, Cross on Time
+  Warp's title, Cross on SINGLE PLAYER, Cross on TIME WARP SCORE ATTACK, Cross on START.
+  Gameplay from 00:11:08 (`captures\090.png`: the board, an I piece, LINES 0, TIME 00:00:00).
+  At 00:11:23 the watcher quit it, because another agent's nxrs build started
+  (`nxrs.exe --select-title "SENRAN KAGURA 2" --build`). So there are 15 s of gameplay, not
+  60, and the last interval may have had that build beside it. The watcher now looks only at
+  processes on bus 04 (the lead's rule).
+
+| 10 s interval | Flips | Frame median | Buffers | Draws | Building | Compiles | The device | GPU |
+|---|---|---|---|---|---|---|---|---|
+| menus and library, 6 clean intervals | 105 to 113 | 88.9 to 93.8 ms | 7.45 to 7.66 s | 2,835 to 3,098 | 4.0 to 4.2 s | 0.67 to 0.74 s (about 5,100) | 2.30 to 2.39 s | 0.18 s |
+| gameplay, from 00:11:13 (**not clean**) | 71 | 144.2 ms | 8.60 s | 1,846 | 5.14 s | 0.44 s | 2.17 s | 0.09 s |
+
+Waits on memory took 0 ms, safe-buffer waits 0 ms and flips 0.03 to 0.05 s. Code reads took
+0.02 to 0.03 s. In the device's 2.3 s, the renderer's phases give textures 0.94 to 1.25 s,
+batches 0.42 to 0.70 s (all "alone", one draw each, GPU 0.09 to 0.18 s), draws 0.06 to 0.09 s
+and pipelines 0.01 s.
+
+**Verdict: the host's CPU on the thread that submits is the limit.** That thread spends 75 to
+85% of each interval inside AGC buffers; the GPU is busy for 1 to 2% of it, and there are no
+waits on memory. **Compiling is about 7%, so it isn't the biggest cause.** The biggest part is
+building outside its compiles, about 3.4 s of 10 s. By the code, building reads every V#
+buffer whole (stride times records) and every texture whole from guest memory for every draw;
+the device's textures phase then compares the texture's bytes with the kept image.
+
+### Kept modules (`ab0c3ee`)
+
+A PS5 module is kept by its **whole compile input**, the `ShaderBinary` given to
+`shader::compile` (code, user words, tables, fetch shapes, every register field), and compiled
+from that key alone (`gfx10/modules.rs`), so a kept module is the one a compile would make.
+The code is still read and compared in full on every draw. A refused program keeps nothing.
+A draw's report (`depth_log`) compiles for itself. Tests (`gfx10/tests/modules.rs`, new code,
+so nothing older can fail them): the same input gives the kept module, which is the one a
+compile makes; one byte of code, one user word and one register field each give another
+module, the one their own input compiles to; a refusal is refused again in the same words;
+past the limit the oldest is compiled again. Gate on tree `1b5d419`: fmt exit 0 with no
+output, clippy exit 0, 1,863 workspace tests. **Not yet run on a device or in the title.**
+
+### What building reads (this commit)
+
+`lift progress gfx10 reads: <n> buffers <MB> <ms>, <n> textures ..., <n> formatted loads ...,
+<n> index lists ...`, each inside building's time. The next GPU turn splits building's 3.4 s
+with it. The lead's decision: the fix routes the gfx10 path through the PS4's existing pieces
+(the read pool, the once-per-draw stream share, (f) for textures from W-TEXREADS and the used
+vertex range from W-STREAMS) once they have merged, and builds no new mechanism.
+
 ## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
 
 Base `610bbab`, branch `wave-a6`, with main merged up to `b821eb6` (`88a461f`). **The title ran
