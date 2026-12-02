@@ -25,6 +25,7 @@ use super::{DeviceRenderer, draw_log, refuse};
 use crate::model::gfx10::DrawSource;
 use crate::model::{Error, SurfaceShape};
 use crate::services::gfx10::{Checked, State};
+use crate::services::gfx10_times::{self, Part};
 use crate::services::platform::Presenter;
 
 /// One draw packet, with the state it finds.
@@ -48,7 +49,8 @@ impl DeviceRenderer {
         let check = |address, bytes| rendered.check_memory(address, bytes);
         let memory = Checked::new(guest, &check);
         let preserves = self.preserves_special_floats;
-        let made = build::request(draw, rendered, preserves, &memory)?;
+        let build = || build::request(draw, rendered, preserves, &memory);
+        let made = gfx10_times::timed(Part::Building, build)?;
         draw_log::log(made.as_ref().map(|made| &made.request));
         let Some(made) = made else {
             return Ok(false);
@@ -58,7 +60,8 @@ impl DeviceRenderer {
         // without the check. It never writes it.
         let (device, request) = (&mut self.device, &made.request);
         let used = made.htile.map(|htile| (htile, draw.point));
-        let tested = self.cleared.draw(device, request, used, guest)?;
+        let on_device = || self.cleared.draw(device, request, used, guest);
+        let tested = gfx10_times::timed(Part::Device, on_device)?;
         for target in made.targets {
             self.rendered.add(target);
         }
