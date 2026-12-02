@@ -6,6 +6,10 @@ mod control_graph;
 mod coverage;
 mod cube;
 mod descriptors;
+mod doubt_bits;
+mod doubt_flow;
+mod doubt_truth;
+mod doubts;
 mod export;
 mod flow;
 mod gfx10;
@@ -74,6 +78,7 @@ pub(crate) struct Translator<'a> {
     frames: Vec<Frame>,
     /// The first effect since the last start or end of a loop (`order.rs`).
     stretch: usize,
+    doubts: doubts::Doubts,
 }
 
 pub(crate) fn translate(
@@ -95,6 +100,7 @@ pub(crate) fn translate(
         plan: LoopPlan::default(),
         frames: Vec::new(),
         stretch: 0,
+        doubts: doubts::Doubts::default(),
     };
     // Every lane the hardware starts a program on is on.
     let on = translator.flag(true)?;

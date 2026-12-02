@@ -13,10 +13,16 @@ impl Translator<'_> {
         invert_result: bool,
     ) -> Result<(), Error> {
         let left = self.mask(instruction, instruction.sources[0])?;
+        let from_left = self.take_doubts();
         let mut right = self.mask(instruction, instruction.sources[1])?;
+        let from_right = self.take_doubts();
         if invert_right {
             right = self.not(right)?;
         }
+        self.doubts.read = match op {
+            LogicOp::And => self.and_doubts((left, from_left), (right, from_right)),
+            _ => [from_left, from_right].concat(),
+        };
         let mut result = match op {
             LogicOp::And => self.and(left, right)?,
             LogicOp::Or => self.or(left, right)?,
@@ -47,8 +53,11 @@ impl Translator<'_> {
     /// `s_and_saveexec_b64`: the destination gets EXEC, EXEC is ANDed with the source.
     pub(super) fn save_exec(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let source = self.mask(instruction, instruction.sources[0])?;
+        let from_source = self.take_doubts();
         let exec = self.exec(instruction)?;
         self.write_mask(instruction, instruction.destination, exec)?;
+        let from_exec = self.take_doubts();
+        self.doubts.read = self.and_doubts((source, from_source), (exec, from_exec));
         let narrowed = self.and(source, exec)?;
         self.write_mask(instruction, Operand::ExecLo, narrowed)?;
         self.set_scc(instruction, narrowed)

@@ -71,6 +71,9 @@ pub const FIELD_BRANCH: &str = "branch";
 pub const FIELD_FETCH: &str = "fetch shader";
 pub const FIELD_FORMAT: &str = "format";
 pub const FIELD_PATTERN: &str = "swizzle pattern";
+pub const QUAD_DOUBT: &str = "which whole-quad mode may have changed in a lane that was off";
+pub const QUAD_DOUBT_LOOP: &str =
+    "a loop leaves lanes or registers that whole-quad mode may have changed";
 pub const QUAD_LANE_UNUSED: &str =
     "a ds_swizzle_b32 result is used outside a difference of two quad lanes; not emitted";
 
