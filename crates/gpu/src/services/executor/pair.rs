@@ -3,7 +3,7 @@
 use os::GuestAccess;
 
 use super::constant_engine::Frame;
-use super::{Executor, Renderer, remaining};
+use super::{Executor, Renderer, finished, remaining};
 use crate::model::Error;
 use crate::services::measured::{self, Span, spent};
 
@@ -35,7 +35,7 @@ impl Executor {
         if ran.is_err() {
             self.left = left;
         }
-        ran
+        finished(ran, renderer)
     }
 
     /// `operation`, measured.

@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
+use super::barriers::{barrier, range, transition};
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 
@@ -20,6 +21,8 @@ pub(in crate::services::platform) struct Image {
     context: Arc<Context>,
     pub image: vk::Image,
     memory: vk::DeviceMemory,
+    /// The size of its memory.
+    pub bytes: u64,
     view: vk::ImageView,
     pub extent: vk::Extent2D,
     pub aspect: vk::ImageAspectFlags,
@@ -77,6 +80,7 @@ impl Image {
             context: Arc::clone(context),
             image,
             memory: vk::DeviceMemory::null(),
+            bytes: 0,
             view: vk::ImageView::null(),
             extent,
             aspect,
@@ -85,6 +89,7 @@ impl Image {
         // SAFETY: the image was just created on this device.
         let requirements = unsafe { device.get_image_memory_requirements(image) };
         let local = vk::MemoryPropertyFlags::DEVICE_LOCAL;
+        created.bytes = requirements.size;
         let allocation = vk::MemoryAllocateInfo::default()
             .allocation_size(requirements.size)
             .memory_type_index(context.memory_type(requirements, local)?);
@@ -110,6 +115,21 @@ impl Image {
         self.view
     }
 
+    /// Records a barrier between everything before and everything after it, with the change
+    /// to `layout`. Two draws into one target need it even when the layout stays as it is:
+    /// nothing else orders two rendering passes.
+    pub fn attach(&mut self, commands: vk::CommandBuffer, layout: vk::ImageLayout) {
+        barrier(
+            &self.context.device,
+            commands,
+            self.image,
+            self.aspect,
+            self.layout,
+            layout,
+        );
+        self.layout = layout;
+    }
+
     /// Records a layout change from where the image is to `layout`.
     pub fn transition(&mut self, commands: vk::CommandBuffer, layout: vk::ImageLayout) {
         transition(
@@ -122,57 +142,6 @@ impl Image {
         );
         self.layout = layout;
     }
-}
-
-/// Every level and layer of an image.
-pub(in crate::services::platform) fn range(
-    aspect: vk::ImageAspectFlags,
-) -> vk::ImageSubresourceRange {
-    vk::ImageSubresourceRange::default()
-        .aspect_mask(aspect)
-        .level_count(vk::REMAINING_MIP_LEVELS)
-        .layer_count(vk::REMAINING_ARRAY_LAYERS)
-}
-
-pub(in crate::services::platform) fn layers(
-    aspect: vk::ImageAspectFlags,
-) -> vk::ImageSubresourceLayers {
-    vk::ImageSubresourceLayers::default()
-        .aspect_mask(aspect)
-        .layer_count(1)
-}
-
-/// A full barrier between two layouts of one image (every stage and access: these commands are
-/// submitted and waited on one at a time).
-pub(in crate::services::platform) fn transition(
-    device: &ash::Device,
-    commands: vk::CommandBuffer,
-    image: vk::Image,
-    aspect: vk::ImageAspectFlags,
-    from: vk::ImageLayout,
-    to: vk::ImageLayout,
-) {
-    if from == to {
-        return;
-    }
-    let all = vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE;
-    let barrier = [vk::ImageMemoryBarrier::default()
-        .src_access_mask(if from == vk::ImageLayout::UNDEFINED {
-            vk::AccessFlags::empty()
-        } else {
-            all
-        })
-        .dst_access_mask(all)
-        .old_layout(from)
-        .new_layout(to)
-        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-        .image(image)
-        .subresource_range(range(aspect))];
-    let stages = vk::PipelineStageFlags::ALL_COMMANDS;
-    let none = vk::DependencyFlags::empty();
-    // SAFETY: the command buffer is recording and the image is live on this device.
-    unsafe { device.cmd_pipeline_barrier(commands, stages, stages, none, &[], &[], &barrier) };
 }
 
 impl Drop for Image {
