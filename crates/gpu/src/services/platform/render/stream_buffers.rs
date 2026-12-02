@@ -17,6 +17,7 @@ use crate::constants::{STREAM_BLOCK_BYTES, STREAM_CACHE_BYTES};
 use crate::model::Error;
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::{Blocks, Commands, HostBuffer, Piece};
+use crate::services::stream_copies;
 
 struct Entry {
     /// Held, so that no other allocation has its address while the entry exists.
@@ -132,20 +133,23 @@ impl StreamBuffers {
             .buffer(target)
             .offset(piece.offset)
             .size(length);
-        let ran = self.commands.run(None, None, |buffer| {
-            let (from, to) = (
-                vk::PipelineStageFlags::TRANSFER,
-                vk::PipelineStageFlags::VERTEX_INPUT,
-            );
-            // SAFETY: the buffer is recording; the staging buffer holds `length` bytes and the
-            // piece has room for them; both outlive the submission, which `run` waits for. The
-            // barrier orders the copy before every vertex read submitted after it.
-            unsafe {
-                device.cmd_copy_buffer(buffer, staging.buffer, target, &[region]);
-                let none = vk::DependencyFlags::empty();
-                device.cmd_pipeline_barrier(buffer, from, to, none, &[], &[written], &[]);
-            }
-            Ok(())
+        let commands = &mut self.commands;
+        let ran = stream_copies::uploaded(length, || {
+            commands.run(None, None, |buffer| {
+                let (from, to) = (
+                    vk::PipelineStageFlags::TRANSFER,
+                    vk::PipelineStageFlags::VERTEX_INPUT,
+                );
+                // SAFETY: the buffer is recording; the staging buffer holds `length` bytes and the
+                // piece has room for them; both outlive the submission, which `run` waits for. The
+                // barrier orders the copy before every vertex read submitted after it.
+                unsafe {
+                    device.cmd_copy_buffer(buffer, staging.buffer, target, &[region]);
+                    let none = vk::DependencyFlags::empty();
+                    device.cmd_pipeline_barrier(buffer, from, to, none, &[], &[written], &[]);
+                }
+                Ok(())
+            })
         });
         if staging.size <= STREAM_BLOCK_BYTES {
             self.staging = Some(staging);

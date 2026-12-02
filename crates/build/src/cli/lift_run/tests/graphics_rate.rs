@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use super::{Kind, Rate, audio, batches, draw_buffers, new_targets, phases, spread};
+use super::{Kind, Rate, audio, batches, draw_buffers, new_targets, phases, spread, stream_copies};
 
 /// Reasons that ended no batch are left out, and an interval with none says so.
 #[test]
@@ -38,6 +38,15 @@ fn new_targets_and_draw_buffers_are_one_line_each() {
     assert_eq!(
         draw_buffers(&used),
         "lift progress draw buffers: 10 made, 40.0 MB, 7 ms; 9 freed, 36.5 MB, 1 ms\n"
+    );
+    let copies = gpu::StreamCopies {
+        uploaded: 4,
+        bytes: 3 << 19,
+        time: Duration::from_micros(2_900),
+    };
+    assert_eq!(
+        stream_copies(&copies),
+        "lift progress kept stream copies: 4 uploaded, 1.5 MB, 2 ms\n"
     );
 }
 
