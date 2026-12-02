@@ -113,8 +113,9 @@ fn register_table(
         check.1,
         Arc::new(move |args| {
             // The table is released before the title's code runs: a callback may register or
-            // unregister.
-            for callback in untold(&mut lock(&table)) {
+            // unregister. (A lock taken in the `for` itself would be held to the loop's end.)
+            let waiting = untold(&mut lock(&table));
+            for callback in waiting {
                 args.guest_call(GuestCall::Function {
                     entry: callback.function,
                     arguments: [EVENT_DISCONNECTED, callback.argument, 0, 0],
