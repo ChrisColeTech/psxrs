@@ -986,3 +986,34 @@ lines name PCI bus 04; the only message is `04441` (178 times).
   changed. One clean run doesn't prove the race gone, only that this run didn't show it, where
   `tetrisvalid` (before G37) did.
 
+The lead merged this branch as `54c74f7` (PS5 textures, G37). **A slip:** a `git add scripts`
+committed `scripts/__pycache__/play_screens.cpython-312.pyc` from one of this wave's Python
+runs; the lead removed it on main (`b17938d`, `__pycache__/` now ignored), merged here.
+
+### The Neptunia measuring run with streams (2026-12-02, 06:55:20, `--label streamskip`)
+
+The G37 host (`1c0d2ad1...`), the Neptunia copy (`cc3c75ea...`), textures and streams both
+skipping. The whole 1,500 s, quit at the limit, exit code 0, `test_run_used` 0, image unchanged,
+0 refusal, fault or stop lines; battle from about 370 s; load 20% (19 to 22%). `play.py summary`
+over 395 to 1,495 s, against `watchskip` (textures only, same window):
+
+| | `watchskip` | This run |
+|---|---|---|
+| fps | 3.92 (4,331 flips in 1,104.3 s) | **4.31** (4,706 in 1,092.6 s) |
+| Submit time a frame | 136 ms | 124 ms |
+| Stream reads | 6,466,040, 637,382 MB, 141.7 s | **385,892, 660 MB, 0.7 s** |
+| Reads, share of submits | 227.1 s (38.6%) | 218.2 s (37.4%) |
+| Batches | 181.6 s (30.9%) | 182.0 s (31.2%) |
+
+Watch checks: streams `7855423 uses; 0 unknown, 8020 with nothing to compare, changed 622199
+(same bytes 617994, different 4205), unchanged 7225204 (skipped 7225204)`; textures 3,702,313
+uses, 3,690,704 skipped.
+
+**Why only 10%:** the stream reads are gone, but the reads phase barely moved. Its read kinds
+now add up to 37.8 s (descriptors 22.4, buffers 9.7, indices 5.0, streams 0.7), so about 180 s
+of it is the work around them: 11.5 million looks (`NtGetWriteWatch` under the tracker's
+lock, about 10 to 15 us each by this estimate) and the copies of kept stream bytes into draw
+buffers (about 637 GB). **Neither is timed on its own.** Next for speed: fewer looks (one per
+submit, or per batch of ranges, instead of one per use), handing kept stream bytes over without
+a copy, and timing both; then batches (31%).
+
