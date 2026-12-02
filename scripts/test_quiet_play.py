@@ -16,13 +16,18 @@ import play_control  # noqa: E402
 import quiet_play  # noqa: E402
 
 
-def host(folder, audio, used_after, ignore_quit):
-    """Answers the pipe until `quit`. From status `used_after` on, the window has been used."""
+def host(folder, audio, used_after, ignore_quit, quits_after=10**9):
+    """Answers the pipe until `quit`. From status `used_after` on, the window has been used.
+    After `quits_after` statuses it quits as if somebody else had sent `quit`: it stops
+    answering, and exits a moment later."""
     import _winapi
     import os
     name = r'\\.\pipe\psxrs_ctl_%d' % os.getpid()
     count, deadline = 0, time.monotonic() + 30
     while time.monotonic() < deadline:
+        if count >= quits_after:
+            time.sleep(1.5)
+            return
         pipe = _winapi.CreateNamedPipe(name, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT,
                                        _winapi.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, 0)
         with contextlib.suppress(OSError):
@@ -48,13 +53,14 @@ class QuietPlay(unittest.TestCase):
         self.root = Path(temporary.name).resolve()
         self.pids = []
 
-    def play(self, audio='silent', used_after=10**9, ignore_quit=False, seconds=1.5, folder=None):
+    def play(self, audio='silent', used_after=10**9, ignore_quit=False, seconds=1.5, folder=None,
+             quits_after=10**9):
         wanted = str(self.root / 'run')
         arguments = argparse.Namespace(exe='', package='', folder=wanted, seconds=seconds,
                                        every=0.5, at=[('0.2', 'press Cross~0.1')])
         shown = folder or wanted
         command = [sys.executable, __file__, 'host', shown, audio, str(used_after),
-                   str(int(ignore_quit))]
+                   str(int(ignore_quit)), str(quits_after)]
         started = subprocess.Popen
 
         def start(*values, **options):
@@ -90,6 +96,29 @@ class QuietPlay(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(quiet_play.close(self.process.pid), 0)
         self.assertEqual(self.process.wait(10), 0)
+
+    def test_a_player_that_quits_while_it_is_driven_is_said_to_have_ended(self):
+        # Statuses wait only briefly, so the player is still exiting when one goes unanswered.
+        answered = quiet_play.fields
+        with mock.patch.object(quiet_play, 'fields', lambda pid, timeout=5.0: answered(pid, 0.3)):
+            code, text, commands = self.play(quits_after=3, seconds=20)
+        self.assertEqual(code, 1, text)
+        self.assertIn('STOPPED: the player ended with exit code 0', text)
+        self.assertNotIn('LEFT RUNNING', text)
+        self.assertNotIn('quit', commands, 'it sent no quit of its own')
+
+    def test_closing_a_player_that_is_quitting_says_that_it_exited(self):
+        command = [sys.executable, __file__, 'host', str(self.root), 'silent', '1000', '0', '0']
+        process = subprocess.Popen(command, stdout=subprocess.DEVNULL)
+        self.addCleanup(process.wait, 10)
+        player, answered, text = quiet_play.Player(process), quiet_play.fields, io.StringIO()
+        with mock.patch.object(quiet_play, 'fields', lambda pid, timeout=5.0: answered(pid, 0.3)), \
+                contextlib.redirect_stdout(text):
+            self.assertTrue(player.close())
+        self.assertIn('player %d exited with code 0' % process.pid, text.getvalue())
+        self.assertNotIn('LEFT RUNNING', text.getvalue())
+        # A player that answers that it was used is still left running.
+        self.assertFalse(quiet_play.unused({'test_run_used': '1', 'focused': '0'}))
 
     def test_a_player_that_ignores_quit_is_ended_by_its_handle(self):
         with mock.patch.object(quiet_play, 'QUIT_LIMIT', 1.0):
@@ -140,6 +169,6 @@ class QuietPlay(unittest.TestCase):
 
 if __name__ == '__main__':
     if sys.argv[1:2] == ['host']:
-        host(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5] == '1')
+        host(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5] == '1', int(sys.argv[6]))
     else:
         unittest.main()
