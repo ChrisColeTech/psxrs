@@ -7,6 +7,7 @@ use crate::model::descriptors::Texture;
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
 use crate::model::tiling::Surface;
 use crate::services::kept::Shared;
+pub(crate) use crate::services::platform::KeptTexture;
 
 /// A render target: a host image keyed by the guest address the registers give it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -69,7 +70,28 @@ pub(crate) struct TextureView {
 pub(crate) struct TextureSpec {
     pub key: TextureKey,
     pub view: TextureView,
-    pub bytes: Vec<u8>,
+    pub bytes: TextureBytes,
+}
+
+/// A texture's bytes: read for this draw, or those of a kept image that every one of them
+/// matched when this draw read and compared them.
+pub(crate) enum TextureBytes {
+    New(Vec<u8>),
+    Kept(KeptTexture),
+}
+
+impl TextureBytes {
+    pub fn bytes(&self) -> &[u8] {
+        match self {
+            Self::New(bytes) => bytes,
+            Self::Kept(kept) => kept.bytes(),
+        }
+    }
+
+    /// The whole range's length in bytes.
+    pub fn len(&self) -> usize {
+        self.bytes().len()
+    }
 }
 
 #[derive(Clone, Copy)]

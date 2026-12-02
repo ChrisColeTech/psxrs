@@ -6,21 +6,27 @@ use shader::{ImageShape, WordPath};
 
 use super::bindings::{fixed, read};
 use super::pool::Pool;
-use super::request::{Bound, TextureSpec};
+use super::request::{Bound, KeptTexture, TextureKey, TextureSpec};
 use super::stages::{Stage, words_at};
+use super::texture_reads::texture_bytes;
 use super::{samplers, textures};
 use crate::model::Error;
 use crate::model::descriptors::{BufferView, Sampler, Texture};
 use crate::model::texture_format::element;
-use crate::services::measured::Kind;
+use crate::services::measured::{self, Kind};
+
+/// What a draw asks the render device, which changes nothing there: whether a render target
+/// is at an address, and a texture's kept image with the bytes it was made from.
+pub(super) type Device<'a> = (&'a dyn Fn(u64) -> bool, Lookup<'a>);
+pub(super) type Lookup<'a> = &'a dyn Fn(&TextureKey) -> Option<KeptTexture>;
 
 /// The texture as a program that addresses it as `shape` reads it: the render target at its
-/// address, or its bytes as guest memory holds them now (the device keeps what it made of
-/// them and compares).
+/// address, or its bytes as guest memory holds them now, compared as they are read with those
+/// of the image the device keeps for it (`texture_reads`).
 fn texture(
     texture: &Texture,
     shape: ImageShape,
-    is_target: bool,
+    (is_target, kept): (bool, Lookup<'_>),
     reading: (&dyn GuestAccess, &mut Pool),
 ) -> Result<Bound, Error> {
     // A block-compressed texture is never a target: its memory was a target's before.
@@ -36,7 +42,10 @@ fn texture(
     }
     let (key, view) = textures::texture(texture, shape)?;
     let count = key.surface.layout()?.bytes;
-    let bytes = read(Kind::Textures, reading, key.address, count)?;
+    let kept = kept(&key);
+    let bytes = measured::read(Kind::Textures, key.address, count, || {
+        texture_bytes(kept, reading, key.address, count)
+    })?;
     Ok(Bound::Texture(TextureSpec { key, view, bytes }))
 }
 
@@ -45,17 +54,17 @@ fn texture(
 pub(super) fn bound(
     stage: &Stage,
     memory: &dyn GuestAccess,
-    is_target: &dyn Fn(u64) -> bool,
+    device: Device<'_>,
     pool: &mut Pool,
 ) -> Result<Vec<(u32, Bound)>, Error> {
-    let fill = |pool: &mut Pool, bound: &mut Vec<_>| add(stage, (memory, pool), is_target, bound);
+    let fill = |pool: &mut Pool, bound: &mut Vec<_>| add(stage, (memory, pool), device, bound);
     pool.all(fill, Pool::keep_bound)
 }
 
 fn add(
     stage: &Stage,
     (memory, pool): (&dyn GuestAccess, &mut Pool),
-    is_target: &dyn Fn(u64) -> bool,
+    (is_target, kept): Device<'_>,
     bound: &mut Vec<(u32, Bound)>,
 ) -> Result<(), Error> {
     let plan = &stage.module.resources;
@@ -71,7 +80,7 @@ fn add(
         let count = if image.short_descriptor { 4 } else { 8 };
         let described = Texture::from_words(fixed(&words(&image.location, count)?));
         let is_target = is_target(described.address);
-        let source = texture(&described, image.shape, is_target, (memory, pool))?;
+        let source = texture(&described, image.shape, (is_target, kept), (memory, pool))?;
         bound.push((image.binding, source));
     }
     for sampler in &plan.samplers {
