@@ -5,7 +5,7 @@ mod gfx10_times;
 pub mod graphics;
 mod graphics_rate;
 mod late_modules;
-mod lift_protocol;
+pub(crate) mod lift_protocol;
 mod modules;
 mod process_memory;
 

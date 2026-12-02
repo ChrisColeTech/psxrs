@@ -155,6 +155,15 @@ mod windows {
     }
 }
 
+/// The time-stamp counter, the clock that lifted code's `rdtsc` reads too.
+pub fn ticks() -> u64 {
+    // SAFETY: `rdtsc` reads a counter; every x86-64 processor has it.
+    #[allow(unused_unsafe)]
+    unsafe {
+        core::arch::x86_64::_rdtsc()
+    }
+}
+
 #[cfg(all(test, windows))]
 pub use windows::current_thread_id;
 #[cfg(windows)]

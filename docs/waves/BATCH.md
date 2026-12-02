@@ -884,6 +884,53 @@ of all the requests on the host's one reader.
 
 Raw output: the run folder's `player.out.txt` was deleted after these numbers were written.
 
+### The round trip, measured (no title run: the owner is playing)
+
+The lead asked for proof of the round-trip cost. `lift/tests/round_trip` (opt-in,
+`PSXRS_LIFT_BENCH=1 cargo test --release -p cli --bin psxrs-build round_trip -- --nocapture`)
+builds a title from `main.c` and runs it through the real build, runner and host, in-process.
+Main locks and unlocks one mutex 3,000 times each. In case 2, a second thread yield-spins
+meanwhile, as thread 104 does. The guest stamps each call with `rdtsc` (lowered to the host's),
+passed in rsi and rdx, which those functions don't read. The host stamps the same requests at
+each of its steps (`lift_protocol/transit.rs`, enabled only by the test). Two runs at
+below-normal priority, the owner's game running on GPU 1; medians in µs:
+
+| Step | Case 1 (runs 1, 2) | Case 2: yield-spinner at 20,600 to 20,900 imports/s |
+|---|---|---|
+| Request to the host's reader (runner `transact`, `printf`/`fflush`, pipe, reader wake) | 9.1, 9.2 | 9.7, 12.6 |
+| The reader's queue to the main loop (`mpsc`, wake) | 3.8, 4.0 | 3.6, 3.9 |
+| Hand-off to a worker (parse, `workers.run`, wake) | 5.3, 5.3 | 6.2, 5.1 |
+| **The call** (`scePthreadMutexLock`/`Unlock`) | **1.9, 2.4** | 1.9, 2.3 |
+| Answer written (format, lock, `writeln`, flush) | 4.2, 5.7 | 4.5, 7.3 |
+| Answer to the guest (pipe, runner reader wake, condition-variable wake) | 12.3, 5.4 | 7.5, 8.8 |
+| **Whole round trip** | **38.5, 33.8** (means 44.9, 39.2) | **35.7, 42.1** (means 43.0, 45.3) |
+
+**So it's proven.** An uncontended mutex call costs about 2 µs, and its round trip costs 34 to 42
+µs. Five thread wake-ups in series (the host's reader, main loop and worker, the runner's
+reader, the guest thread) and two pipe writes take the rest, about 4 to 9 µs each. That matches
+the run's 31 µs per import outside the host's call (and the host-side hops inside it). **A
+yield-spinner costs thread 1 little here** (0 to 8 µs a call, within the runs' spread). In
+Neptunia, all threads together make 58,000 imports a second, not 21,000, so contention may matter
+more there, but **it isn't the main cost: the bare path is.** Thread 1 makes about 1,990 imports a
+frame, which at about 33 µs of overhead each is about 66 ms a frame.
+
+### Design (sent to the lead; nothing built)
+
+What each would save of thread 1's 62 ms a frame, from about 1,990 imports a frame (about
+1,025 mutex locks and unlocks, about 480 shader updates, and draws):
+
+| | Change | Saves (thread 1, a frame) | Cost | Exactness |
+|---|---|---|---|---|
+| E | The guest spins on its answer for some µs before its condition-variable sleep (runner only) | 10 to 18 ms (the answer's last wake) | smallest: a few lines in `transact`, a relink | exact: same calls, timing only |
+| D′ | The reader hands a request to a worker itself, with no main-loop hop | about 8 ms | small, host only | exact; the order per guest thread is kept, since calls are synchronous |
+| D | A channel per guest thread, its reader calling the registry | about 18 ms, plus any contention | medium | exact, as D′ |
+| B | Gnm command writers (shader updates, draws) answered in the image | 17 to 21 ms | medium: a C port of `os`'s writers | exact only with a differential test, byte for byte against `os`, on generated inputs |
+| A | Uncontended mutex lock and unlock answered in the image | about 36 ms | **largest risk**: mutex state, and the condition variables that release it, move into the image | hard: recursive and error-checking kinds, owners and timed waits must match `os` |
+| **C** | **A shared-memory slot per guest thread with binary arguments, spin-then-wait on both sides, and one host worker per guest thread calling the registry** (no reader, no main loop, no text) | **about 55 to 60 ms** (a round trip of a few µs instead of about 35) | largest build: runner transport, `services/platform` shared memory, protocol version, relink of both packages | **exact by construction:** the registry gets the same `Call`s with the same arguments, and each thread's order is kept |
+
+**Recommendation: C**, measured with this benchmark first (the target is under 5 µs a round trip),
+then Neptunia. E is a cheap first step that shows whether spinning pays before C is built.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |

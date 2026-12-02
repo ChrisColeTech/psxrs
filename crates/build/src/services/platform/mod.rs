@@ -15,6 +15,7 @@ pub use job::confine_children;
 pub use memory::available_bytes;
 #[cfg(all(test, windows))]
 pub(crate) use thread_sample::current_thread_id;
+pub use thread_sample::ticks;
 #[cfg(windows)]
 pub use thread_sample::{SampledThread, threads_of};
 #[cfg(windows)]

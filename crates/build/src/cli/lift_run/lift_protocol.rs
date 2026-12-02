@@ -11,6 +11,7 @@ mod progress;
 mod protect;
 pub(crate) mod sampler;
 mod trace;
+pub(crate) mod transit;
 mod workers;
 
 use std::path::Path;
@@ -23,6 +24,7 @@ use faults::Faults;
 use imports::{host_imports, import_of};
 use os::{Backend, Call, ImportTrace, RegistryError, Value};
 use sampler::marks;
+use transit::Step;
 
 use crate::lift::Manifest;
 
@@ -64,7 +66,9 @@ pub(super) fn execute(
     let mut done = None;
     let mut fault = None;
     loop {
-        let line = match events.recv().map_err(|error| error.to_string())? {
+        let event = events.recv().map_err(|error| error.to_string())?;
+        let received = transit::now();
+        let line = match event {
             Event::Request(line) => line,
             Event::PeerExit => break,
             Event::Error(error) => return Err(error),
@@ -84,10 +88,12 @@ pub(super) fn execute(
         let (library, nid) = import_of(&hosts, context.index())?;
         let (library, nid) = (library.to_owned(), nid.to_owned());
         marks::enter(context.thread(), context.index(), context.caller());
+        transit::queued(context.request(), received, &context);
         let worker_registry = Arc::clone(&registry);
         let worker_channel = channel.clone();
         let worker_faults = Arc::clone(&faults);
         workers.run(Box::new(move || {
+            transit::step(context.request(), Step::Worker);
             if trace::imports()
                 && matches!(
                     nid.as_str(),
@@ -110,6 +116,7 @@ pub(super) fn execute(
                 args: &context,
             });
             let (took, thread) = (start.elapsed(), context.thread());
+            transit::step(context.request(), Step::Called);
             if trace::imports() {
                 let site = trace::Site::of(&context);
                 trace::write(&trace::import_line(&library, &nid, &site, &result));
@@ -127,6 +134,7 @@ pub(super) fn execute(
             // result, so a failed write never becomes the reported boundary.
             marks::leave(thread);
             let _ = respond(&worker_channel, context.request(), result);
+            transit::step(context.request(), Step::Written);
         }))?;
     }
     faults.end();
