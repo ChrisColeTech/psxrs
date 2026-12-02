@@ -13,6 +13,7 @@ mod depth_log;
 mod fetch;
 mod fixed;
 pub(super) mod htile;
+pub(super) mod modules;
 mod programs;
 mod range;
 mod reader;
@@ -49,7 +50,8 @@ impl DeviceRenderer {
         let check = |address, bytes| rendered.check_memory(address, bytes);
         let memory = Checked::new(guest, &check);
         let preserves = self.preserves_special_floats;
-        let build = || build::request(draw, rendered, preserves, &memory);
+        let kept = (rendered, &self.gfx10_modules);
+        let build = || build::request(draw, kept, preserves, &memory);
         let made = gfx10_times::timed(Part::Building, build)?;
         draw_log::log(made.as_ref().map(|made| &made.request));
         let Some(made) = made else {

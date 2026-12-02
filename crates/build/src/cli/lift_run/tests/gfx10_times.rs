@@ -28,11 +28,13 @@ fn the_line_names_every_part() {
         waits: spent(90, 12),
         safe_waits: spent(90, 3),
         flips: spent(90, 40),
+        lookups: spent(9_000, 20),
     };
     assert_eq!(
         line(&times),
         "lift progress gfx10: 90 buffers 9000 ms, with 4500 draws 8000 ms (building 6000 ms, \
-         with 9000 compiles 5500 ms and 9000 code reads 300 ms; the device 1900 ms), 90 waits \
-         on memory 12 ms, 90 safe-buffer waits 3 ms and 90 flips 40 ms\n"
+         with 9000 module lookups 20 ms, 9000 compiles 5500 ms and 9000 code reads 300 ms; the \
+         device 1900 ms), 90 waits on memory 12 ms, 90 safe-buffer waits 3 ms and 90 flips 40 \
+         ms\n"
     );
 }

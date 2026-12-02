@@ -9,6 +9,7 @@ use os::{GuestAccess, RegistryError};
 pub mod words;
 
 use super::super::Draw;
+use super::super::modules::Modules;
 use super::{Made, request};
 use crate::formats::gfx10::decode;
 use crate::model::gfx10::DrawSource;
@@ -107,7 +108,10 @@ fn run(
         point: 1,
         unrestricted_depth,
     };
-    request(draw, rendered, preserves, memory).map_err(|error| error.to_string())
+    // Each build compiles for itself: nothing is kept from one to the next.
+    let modules = Modules::default();
+    let kept = (rendered, &modules);
+    request(draw, kept, preserves, memory).map_err(|error| error.to_string())
 }
 
 /// Checks that the draw is refused, with all of these in the reason.

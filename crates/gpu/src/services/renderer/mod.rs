@@ -44,6 +44,8 @@ pub(crate) struct DeviceRenderer {
     device: RenderDevice,
     /// The PS4 programs' modules.
     modules: Modules,
+    /// The PS5 programs' modules.
+    gfx10_modules: gfx10::modules::Modules,
     float_pairs: FloatPairs,
     /// The targets that PS5 draws have drawn into. A PS4 draw neither reads nor adds to them.
     rendered: Rendered,
@@ -64,6 +66,7 @@ impl DeviceRenderer {
         Ok(Self {
             device: RenderDevice::create(context)?,
             modules: Modules::new(context.supported.preserves_special_floats),
+            gfx10_modules: gfx10::modules::Modules::default(),
             float_pairs: FloatPairs::new(context.format_features(float_pairs::FORMAT)),
             rendered: Rendered::default(),
             cleared: Cleared::default(),

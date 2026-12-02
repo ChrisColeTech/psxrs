@@ -2,8 +2,8 @@
 //! progress line. Only counting: nothing here decides what is drawn or when.
 //!
 //! **Parts nest:** a buffer holds its draws, waits, safe-buffer waits and flips; a draw holds
-//! the building of its request and the device's work; building holds the compiles and the reads
-//! of program code. Each part's time includes the parts inside it. A draw also includes its wait
+//! the building of its request and the device's work; building holds the lookups of kept
+//! modules, the compiles and the reads of program code. Each part's time includes the parts inside it. A draw also includes its wait
 //! for the renderer's lock, and the device's work includes the renderer's own phases.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -31,9 +31,12 @@ pub(crate) enum Part {
     SafeWaits,
     /// A flip packet.
     Flips,
+    /// Looking a program's compile input up among the kept modules. One that isn't found is
+    /// compiled next.
+    Lookups,
 }
 
-const PARTS: usize = 9;
+const PARTS: usize = 10;
 
 /// How many of one part there were, and their time.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -54,6 +57,7 @@ pub struct Gfx10Times {
     pub waits: Spent,
     pub safe_waits: Spent,
     pub flips: Spent,
+    pub lookups: Spent,
 }
 
 /// Each part's count and nanoseconds.
@@ -81,6 +85,7 @@ impl Totals {
             waits,
             safe_waits,
             flips,
+            lookups,
         ] = self.0.each_ref().map(|(count, nanoseconds)| Spent {
             count: count.swap(0, Ordering::Relaxed),
             time: Duration::from_nanos(nanoseconds.swap(0, Ordering::Relaxed)),
@@ -95,6 +100,7 @@ impl Totals {
             waits,
             safe_waits,
             flips,
+            lookups,
         }
     }
 }

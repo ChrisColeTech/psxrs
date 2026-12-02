@@ -11,6 +11,7 @@ use os::GuestAccess;
 use shader::{BufferShape, CompiledShader, FetchedBuffer, FetchedWord, ImageShape, WordPath};
 
 use super::fetch::{self, Indices};
+use super::modules::Modules;
 use super::{Draw, refuse};
 use crate::constants::gfx10_draw::INDEX_TYPE;
 use crate::model::Error;
@@ -25,11 +26,13 @@ use crate::services::renderer::{samplers, textures};
 /// two (rps5e `render/mod.rs:194-200`, AnyPS5 `Execution/src/Pm4.cpp:158`).
 const INDEX_TYPE_BITS: u32 = 0x403;
 
-/// What a draw can read: the targets drawn into, and the memory that isn't theirs.
+/// What a draw can read: the targets drawn into, and the memory that isn't theirs. With them,
+/// the modules kept for its programs.
 #[derive(Clone, Copy)]
 pub(super) struct Guest<'a> {
     pub rendered: &'a Rendered,
     pub memory: &'a dyn GuestAccess,
+    pub modules: &'a Modules,
 }
 
 impl<'a> Guest<'a> {

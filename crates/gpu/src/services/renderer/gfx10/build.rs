@@ -6,6 +6,7 @@ use shader::FetchedBuffer;
 
 use super::fetch::Indices;
 use super::htile::Use;
+use super::modules::Modules;
 use super::reader::Reader;
 use super::resources::Guest;
 use super::{Draw, color, depth, fixed, refuse, resources, stage};
@@ -71,10 +72,10 @@ fn layers(reader: Reader<'_>, writes_color: bool) -> Result<u32, Error> {
 }
 
 /// The draw's request; `None` when its scissor leaves nothing to draw. `preserves` says
-/// whether the device can keep special floats.
+/// whether the device can keep special floats. Its programs' modules are kept in `modules`.
 pub(super) fn request(
     draw: Draw<'_>,
-    rendered: &Rendered,
+    (rendered, modules): (&Rendered, &Modules),
     preserves: bool,
     memory: &dyn GuestAccess,
 ) -> Result<Option<Made>, Error> {
@@ -103,7 +104,11 @@ pub(super) fn request(
     }
     let writes_color = color.is_some();
     let shape = (layers(reader, writes_color)?, rectangle_list);
-    let guest = Guest { rendered, memory };
+    let guest = Guest {
+        rendered,
+        memory,
+        modules,
+    };
     let index_buffer = resources::indices(draw, memory)?;
     // What the hardware adds to an index before the program starts. The bases that the
     // program itself adds are in its user words.

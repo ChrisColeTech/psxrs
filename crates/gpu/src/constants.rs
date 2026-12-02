@@ -34,6 +34,8 @@ pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
 pub const KEPT_PROGRAMS: usize = 1024;
 /// The most compiled modules kept, and the most that are fitted to a pipeline.
 pub const KEPT_MODULES: usize = 4096;
+/// The most PS5 programs kept compiled, each with its whole compile input.
+pub const KEPT_GFX10_MODULES: usize = 1024;
 
 /// The most pipelines kept, each with its layouts.
 pub const KEPT_PIPELINES: usize = 1024;

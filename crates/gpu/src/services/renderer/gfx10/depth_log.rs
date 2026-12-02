@@ -18,6 +18,7 @@ use shader::{FetchedBuffer, IndexSource, Input};
 
 use super::build::Made;
 use super::fetch::Indices;
+use super::modules::Modules;
 use super::reader::Reader;
 use super::resources::Guest;
 use super::{Draw, resources, stage};
@@ -114,7 +115,13 @@ pub(super) fn unmade(
     let (indices, count) = (indices.as_ref(), draw.count);
     let offset = draw.state.user_config(INDEX_OFFSET).cast_signed();
     let reach = Indices::new((indices, count), offset, draw.state.instances)?;
-    let guest = Guest { rendered, memory };
+    // A report keeps nothing: its programs are compiled for it alone.
+    let modules = Modules::default();
+    let guest = Guest {
+        rendered,
+        memory,
+        modules: &modules,
+    };
     // The layers, the rectangles and special floats change the module, and not what it reads.
     let vertex = stage::vertex(Reader(draw.state), (1, false), &reach, false, guest)?;
     let used = vertices(indices, count, offset);
