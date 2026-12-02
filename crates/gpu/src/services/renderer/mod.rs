@@ -20,6 +20,7 @@ mod sources;
 mod stages;
 mod stencil;
 mod targets;
+mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
 
@@ -55,8 +56,6 @@ pub(crate) struct DeviceRenderer {
     preserves_special_floats: bool,
     /// The buffers that PS4 draws read into, used again.
     pool: Pool,
-    /// A read past a bound buffer reads 0 (`Supported::robust_buffers`).
-    robust_buffers: bool,
 }
 
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
@@ -73,7 +72,6 @@ impl DeviceRenderer {
             cleared: Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
             pool: Pool::default(),
-            robust_buffers: context.supported.robust_buffers,
         })
     }
 
@@ -123,11 +121,13 @@ impl DeviceRenderer {
         });
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
         let is_target = |address: u64| self.device.has_target(address);
+        let kept = |key: &request::TextureKey| self.device.kept_texture(key);
+        let device: bound::Device = (&is_target, &kept);
         timed(Phase::Reads, || {
             let indices = bindings::indices(draw, memory, &mut self.pool)?;
             let offset = bindings::vertex_offset(&vertex)?;
             let reach = Reach::new(indices.as_ref(), draw.count, offset, draw.instances);
-            let robust = self.robust_buffers;
+            let robust = self.device.robust_buffers();
             Ok(Some(DrawRequest {
                 color,
                 depth,
@@ -157,12 +157,12 @@ impl DeviceRenderer {
                     .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
                 depth_test,
                 vertex: StageRequest {
-                    bound: bindings::bound(&vertex, memory, &is_target, &mut self.pool)?,
+                    bound: bindings::bound(&vertex, memory, device, &mut self.pool)?,
                     spirv: vertex_words,
                 },
                 geometry: None,
                 pixel: Some(StageRequest {
-                    bound: bindings::bound(&pixel, memory, &is_target, &mut self.pool)?,
+                    bound: bindings::bound(&pixel, memory, device, &mut self.pool)?,
                     spirv: pixel_words,
                 }),
             }))

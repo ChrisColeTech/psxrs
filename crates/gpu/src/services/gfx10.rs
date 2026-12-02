@@ -34,6 +34,7 @@ use crate::formats::gfx10::decode;
 use crate::formats::pm4;
 use crate::model::Error;
 use crate::model::gfx10::Command;
+use crate::services::gfx10_times::{self, Part};
 pub(crate) use checked::Checked;
 use counts::Counts;
 pub use counts::Gfx10Counts;
@@ -120,6 +121,16 @@ fn step(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Resul
     if state.apply(command, outside.memory)? {
         return Ok(());
     }
+    match gfx10_times::part(command) {
+        Some(part) => gfx10_times::timed(part, || act(command, state, outside))?,
+        None => act(command, state, outside)?,
+    }
+    outside.counts.done(command);
+    Ok(())
+}
+
+/// What a command does once the state has taken what it holds.
+fn act(command: &Command<'_>, state: &State, outside: Outside<'_>) -> Result<(), String> {
     match *command {
         Command::Draw { source, count, .. } => device::draw(outside, state, source, count)?,
         Command::Nothing | Command::Ordering => {}
@@ -129,12 +140,29 @@ fn step(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Resul
             effects::run(command, outside)?;
         }
     }
-    outside.counts.done(command);
     Ok(())
 }
 
 impl AgcQueue for Gfx10Queue {
     fn submit(
+        &self,
+        buffer: CommandBuffer,
+        display: &dyn AgcDisplay,
+        guest: &dyn GuestAccess,
+    ) -> Result<(), RegistryError> {
+        let run = || self.execute(buffer, display, guest);
+        gfx10_times::timed(Part::Buffers, run)
+    }
+
+    fn frame_done(&self) -> Result<(), RegistryError> {
+        *self.lock()? = None;
+        Ok(())
+    }
+}
+
+impl Gfx10Queue {
+    /// Runs one buffer to its end, or to the command that stops it.
+    fn execute(
         &self,
         buffer: CommandBuffer,
         display: &dyn AgcDisplay,
@@ -168,10 +196,5 @@ impl AgcQueue for Gfx10Queue {
         let ended = run(&words, state, outside).map_err(refuse);
         self.counts.ended(ended.is_ok());
         ended
-    }
-
-    fn frame_done(&self) -> Result<(), RegistryError> {
-        *self.lock()? = None;
-        Ok(())
     }
 }

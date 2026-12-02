@@ -10,7 +10,7 @@ use crate::gfx10_bindings::Memory;
 use crate::gfx10_device::Bindings;
 use crate::gfx10_support::{half_to_float, half_toward_zero};
 use crate::services::renderer::request::{
-    Bound, SamplerSpec, TextureKey, TextureSpec, TextureView,
+    Bound, SamplerSpec, TextureBytes, TextureKey, TextureSpec, TextureView,
 };
 
 pub const WIDTH: u32 = 16;
@@ -155,7 +155,7 @@ pub fn pixel_bindings(program: &CompiledShader) -> Bindings {
             levels: (0, 1),
             layers: (0, 1),
         },
-        bytes,
+        bytes: TextureBytes::New(bytes),
     };
     let sampler = SamplerSpec {
         magnify: Filter::NEAREST,

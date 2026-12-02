@@ -253,6 +253,24 @@ runs 49 and 50 (approved by the lead): survey off, bus 04, the same route. A Yos
   the driver's and this wave's background watches ended at once again at about 22:47, as at
     19:31:29. Not explained
 
+run 51: main c4b9732 (the draw-memory fix, its last chunk and the batch-times line), host
+  target\battle2\host51, SHA-256 fb44ac8315e044d0d451a802b9bf5955b8ce6c87f87d116be3d920753044e385
+  started 23:53:12, player 892916, bus 04 by the log and nvidia-smi. Route matched (part 3
+    3.45), done at 279.5 s; battle from about 430 s; end at 513.1 s through quit, closed, exit
+    code 0, nothing left. test_run_used 0 throughout; 24 pipe inputs, no others. No refusal,
+    fault or stop. Shadow by eye: run51\captures\126-watch.png
+  load 12 to 78%, mean 36% (battle 42 to 57%, mean 48%) with no build of ours: NOT CLEAN
+  the battle, 430 to 513 s (8 rows): 91 flips in 82.8 s, 1.10 fps (run 48: 1.18 at a 22% load).
+    Submits 70.74 s: reads 56.6%, batches 13.9%, frees 5.87 s (8.3%), buffers 8.1%, textures
+    7.4%, device set-ups 1.08 s (1.5%; run 48 14.5%, run 49 12.8%), 10.8% not listed by the
+    renderer, not timed 0.002 s
+    draw buffers made 0 in the window (run 49: 8576); 8 in the whole run, all before the
+    battle (1 at 11 s, 4 at 410 s, 3 at 420 s, 32 MB each)
+    batches ended by end of pipe 657 (9673 draws) and full 273 (13650 draws); batch times: end
+    of pipe GPU 1.10 s (1.67 ms each), waited 1.72 s (2.61 ms); full GPU 7.69 s (28.2 ms each),
+    waited 8.11 s (29.7 ms). New targets: 0
+  output: runs\run51-20261201-235312.out.txt, 51419 lines, SHA-256 6dfa5995f2c08bc7...
+
 the owner's rules for runs from now on (2026-12-01, after run 50), in the kit's battle.py
   - quiet mode drops the user's keys, clicks and pads before the game (QUIET.md), so
     test_run_used only counts dropped events. It is logged and is never a reason to stop

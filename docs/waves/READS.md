@@ -368,3 +368,54 @@ at 56.6% of submit time, and streams are the larger part (run 48: 71.2 GB in 18.
 **Tests:** unit tests of the range (indexed, not, 16 and 32 bit, offsets below 0 and past the
 records, instances, stride 0, empty), each failing on a broken copy; the device test above; the
 300 scenes against main's pixels; the whole device suite with validation, on bus 04.
+
+## W-TEXREADS: (f) for textures (2026-12-01, branch `wave-texreads`, base `c4b9732`)
+
+**Why now.** In Neptunia's battle (runs 47 to 49), reads are about half of submit time, and
+textures about a fifth of it (run 48: 47.1 GB in 14.2 s, 0.67 MB a read). No texture compare
+found a change. Today each use reads the texture into a buffer and then compares it, which is
+two passes over its bytes. This builds "(f) for textures" above, as written. It runs no title.
+
+**Plan, by file:**
+- `constants.rs`: `TEXTURE_BLOCK_BYTES` (256 KB).
+- `renderer/request.rs`: `TextureSpec::bytes` becomes `TextureBytes`: `New(Vec<u8>)` or
+  `Kept(KeptTexture)`, with `bytes()` and `len()` (the whole byte length).
+- `platform/render/kept_texture.rs` (new): the opaque `KeptTexture`, an image and the bytes it
+  was made from, both shared. Only the render device can make one or take its image.
+- `platform/render/textures.rs`: kept bytes are shared (`Arc<[u8]>`); a read-only `kept` lookup;
+  `image` for `Kept` returns its image and updates the last use only if the entry still holds
+  that same image. It never puts a kept one back. `New` compares as today.
+- `platform/render/mod.rs`: `RenderDevice::kept_texture`, the lookup.
+- `renderer/texture_reads.rs` (new): the read with the compare, in blocks into one buffer from
+  the pool. At the first difference, the new bytes are the matching part, that block as read,
+  then the rest, read once. No block is read again after it differed.
+- `renderer/bound.rs`, `renderer/mod.rs`: the lookup is passed beside `is_target`. The length is
+  checked first (`READ_LIMIT`); kept bytes of another length are not used (`New`).
+- `renderer/pool.rs` (only `New` bytes go back), `renderer/draw_log.rs` (`bytes()`),
+  `gfx10/resources.rs` and `tests/support/gfx10_quad_data.rs` (wrap as `New`). PS5 draws always
+  use `New`, read through `Checked` as today. **`build.rs`'s `apart` line stays as it is:**
+  `TextureBytes::len` is the whole length, so it keeps checking the full range.
+
+**A failed block read.** The read is done again for the whole range, as today, and its error
+is returned: the same text as today, naming the whole range. Nothing is uploaded and every
+buffer goes back to the pool. If that read works, because memory changed between the two, its
+bytes are `New`: a whole read, as today's.
+
+**Tests** (unit tests run without a device; device tests are opt-in with `PSXRS_VULKAN=1`):
+- The compare (no device): a change to the first and the last byte of each block, a shorter
+  last block, a range shorter than a block, a range of exactly one and two blocks. Each gives
+  exactly memory's bytes. A counting guest: every use reads every byte once, and a block that
+  differed is never read again. A failed read: today's error text, and the pool gets its
+  buffers back. A version that skips blocks fails them.
+- The cache (device): a kept texture is not made again; a changed one is, byte for byte; a
+  lookup, then an eviction and a replacement with a tiny limit, then `image()` keeps the old
+  image, and never puts it back; a refused draw holding the last reference, with validation.
+- Draws (device, `gpu::Host`): the same key twice in one draw with memory changing between the
+  two reads, A then B and B then A, checking both bindings' pixels; a changed texture shows its
+  new pixels; a failed read's error and nothing drawn.
+- The 300 scenes against main's pixels (`PSXRS_BATCH_PIXELS_OUT` on main, `_IN` here), and the
+  whole gpu suite with validation.
+
+**What moves in the next battle run:** the compare leaves the `textures` phase (only the image
+lookup stays there), and the `reads` time for textures should fall by about one pass over the
+bytes. Neither line can be compared with an older run's.
