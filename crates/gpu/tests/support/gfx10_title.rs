@@ -30,10 +30,27 @@ const PACKETS: u64 = 0x8000;
 const MEMORY_START: u64 = 0x1000;
 const MEMORY: usize = 0x10_0000;
 
-struct Shared(Arc<Mutex<Vec<u8>>>);
+/// A guest CPU write in the middle of a submit: after this many reads that start at the
+/// address, the bytes are written there, before the next such read.
+type Trap = Arc<Mutex<Option<(u64, usize, Vec<u8>)>>>;
+
+struct Shared(Arc<Mutex<Vec<u8>>>, Trap);
 
 impl GuestAccess for Shared {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
+        let mut trap = self.1.lock().expect("the trap");
+        if let Some((at, reads, written)) = &mut *trap
+            && *at == address
+        {
+            match reads {
+                0 => {
+                    vec_memory::write(&self.0, address, written)?;
+                    *trap = None;
+                }
+                _ => *reads -= 1,
+            }
+        }
+        drop(trap);
         vec_memory::read(&self.0, address, bytes)
     }
 
@@ -69,6 +86,7 @@ impl Args for Guest {
 pub struct Title {
     registry: Registry,
     memory: Arc<Mutex<Vec<u8>>>,
+    trap: Trap,
     pub host: Arc<Host>,
     pub queue: Arc<Gfx10Queue>,
 }
@@ -84,7 +102,8 @@ impl Title {
         println!("{}", host.describe().expect("a device"));
         let mut registry = Registry::default();
         let memory = fixture_memory(MEMORY);
-        let access = Arc::new(Shared(Arc::clone(&memory)));
+        let trap = Trap::default();
+        let access = Arc::new(Shared(Arc::clone(&memory), Arc::clone(&trap)));
         let kernel = os::register_kernel(&mut registry, 0x1_2000_0000).expect("kernel");
         let video = os::register_video_out(&mut registry, &kernel, host.clone(), access);
         let video = video.expect("video out");
@@ -93,6 +112,7 @@ impl Title {
         let title = Self {
             registry,
             memory,
+            trap,
             host,
             queue,
         };
@@ -141,6 +161,12 @@ impl Title {
 
     pub fn put(&self, address: u64, bytes: &[u8]) {
         vec_memory::write(&self.memory, address, bytes).expect("put");
+    }
+
+    /// As a guest CPU thread would, during the next submit: after `reads` reads by the queue
+    /// that start at `address`, writes `bytes` there before the next one.
+    pub fn write_after_reads(&self, address: u64, reads: usize, bytes: Vec<u8>) {
+        *self.trap.lock().expect("the trap") = Some((address, reads, bytes));
     }
 
     pub fn get(&self, address: u64, bytes: usize) -> Vec<u8> {

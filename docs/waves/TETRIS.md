@@ -352,6 +352,82 @@ note in `services/gfx10.rs`) still holds. Showing a target already flushes
 HTILE and a counted clear are each alone, each point and the buffer's end flush before they
 act, and a frame drawn batched has the same pixels as one drawn a draw at a time.
 
+## W-HTILE: tests on a surface with HTILE in batches (2026-12-02, branch `wave-htile`)
+
+Worktree `D:\Projects\psxrs-htile`, base main `268da05`. Run 41b: about 31 of each frame's 32
+draws test or clear a depth surface with HTILE, each alone; the waits for them are about 1.0 s
+in 10 s, with the GPU busy 0.22 s.
+
+### Study: can a test be checked when it is recorded? (read from `268da05`, before any code)
+
+**What the check's answer depends on** (`htile::Cleared::check`): only three things, and none
+of them is on the host's GPU.
+
+1. The surface's record in `Cleared`: the point of its last full clear and the HTILE bytes
+   read around it. Only a counted clear changes it (`Cleared::add`), after `draw_counting` has
+   finished it and its count is read.
+2. The draw's point (`Gfx10Queue::points`), which only a command other than a draw, a filler
+   or an ordering packet moves (`gfx10.rs`, `act`).
+3. The guest's HTILE bytes, read at the check. **Our draws never write guest memory**: the
+   host's depth image is separate, and a packet that would write the depth, stencil or HTILE
+   range is refused before it writes (`Rendered::check_memory`). So only a guest CPU thread
+   can change them.
+
+The check runs at the same place in the command stream whether the draw is then recorded or
+drawn alone, so with the same inputs it gives the same answer. Batching changes only when the
+host's GPU runs the draw, and that GPU reads its own depth image, never guest HTILE.
+
+**What could make the answer at record time differ from one at execution time, inside one
+batch, and why each can't change what is drawn:**
+
+- **Another draw in the batch writing that surface.** Its depth goes to the host's image,
+  which a later test in the batch reads after a barrier: W-BATCH puts one between any two
+  draws to the same target, and the PS4's batched depth tests rely on it (BATCH.md's table).
+  Drawn alone, the same draws give the same image in the same order. No draw writes guest
+  HTILE, so no draw can change a later check's bytes either. A draw that samples the surface
+  is refused (its memory is in a target), batched or not.
+- **A clear of that surface in the same batch.** It can't happen, and it must not: a clear's
+  count is known only after its batch has finished, and `covers` and `add` need it before
+  the next test is checked. So **a clear stays counted and alone**: `draw_counting` finishes
+  the open batch first (tests before it run before it, as in the stream), and the clear's
+  record exists before the next draw is checked. A batch therefore never holds a clear.
+- **A clear of the surface that covers less** (a scissor, a smaller viewport) isn't recorded,
+  and is still drawn alone and counted. The record stays as it was, as now.
+- **A point inside the batch.** A release, a wait, a safe-buffer wait and a flip finish the
+  open batch before they act (`effects.rs`), and so does the buffer's end, also after a stop
+  (`device::finished`). A write finishes nothing, but it moves the point, so any later test
+  against the same clear is refused, as now; the tests before it were checked before it ran.
+  **A batch never outlives the submit call** that recorded it.
+- **A guest CPU write to HTILE between the check and the host's draw.** The guest can't learn
+  how far the host's GPU is except at a point, and every point the CPU can wait on finishes
+  the batch first. The one that doesn't, a write, has the same order on a console: a
+  `WRITE_DATA` doesn't wait for earlier draws, so a console's draw can read HTILE after the
+  CPU sees the label. So the window that batching lengthens is open gap 3 above (a CPU write
+  after a test's comparison, before its draw has finished), within the same submit call, and
+  nothing synchronised can see it. A CPU write that comes before a later test in the batch is
+  found by that test's own check, which compares all of HTILE as now.
+- **A refusal in the middle of a batch.** The refused draw records nothing; the buffer's end
+  finishes the draws checked before it, and then the stop is returned, so they are drawn as
+  they are today (where each was drawn before the next was checked).
+- **A device error** in a batched test is returned when the batch finishes, at the next point
+  or the buffer's end, as for any recorded draw (W-BATCH).
+
+**Exact under these conditions** (all hold on `268da05`; the build keeps them and tests them):
+(1) a counted clear finishes the open batch, is alone, and has finished, with its HTILE read
+after, before the next draw is checked; (2) a release, wait, safe-buffer wait, flip, the
+buffer's end and every stop finish the open batch; a write moves the point; (3) no draw and no
+packet writes guest depth, stencil or HTILE; (4) a test is checked in full before it is
+recorded, and a refused one records nothing; (5) two draws to the same target in one batch
+have a barrier between them. **Answer: yes.** A test is recorded into the open batch after its
+check; clears stay alone and counted. The open gaps 1 to 3 above stay as they are.
+
+**What the build changes:** in `Cleared::draw`, `Use::Tests` records (`device.record`) instead
+of `device.draw`; the module note and BATCH.md's PS5 row say so. Tests that fail on the old
+code: `gfx10_batches` counts a clear then two tests as one "alone" batch and one "target
+shown" batch of two; a clear between tests and each point between tests end the batch; a test
+refused after a recorded test still leaves that test's pixels drawn at the buffer's end; every
+pixel is compared with the draw-at-a-time result.
+
 ## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
 
 Base `610bbab`, branch `wave-a6`, with main merged up to `b821eb6` (`88a461f`). **The title ran

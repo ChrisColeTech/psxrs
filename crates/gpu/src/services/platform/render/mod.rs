@@ -94,7 +94,8 @@ impl RenderDevice {
     }
 
     /// Executes one draw alone, after everything recorded before it, and waits for the device
-    /// to finish it.
+    /// to finish it. Only the device's own tests draw this way since W-HTILE.
+    #[cfg(test)]
     pub fn draw(&mut self, request: &DrawRequest) -> Result<(), Error> {
         self.alone(request, false).map(drop)
     }
