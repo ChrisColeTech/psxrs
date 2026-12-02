@@ -54,6 +54,11 @@ pub const BATCH_BYTES: u64 = 256 << 20;
 /// The most bytes of draw buffers kept after a batch, besides the first buffer.
 pub const KEPT_DRAW_BYTES: u64 = 64 << 20;
 
+/// The most memory that buffers kept for draws' reads may hold, counted by their capacity.
+pub const READ_POOL_BYTES: usize = 256 << 20;
+/// And the most buffers it keeps, so that finding one stays short.
+pub const READ_POOL_BUFFERS: usize = 256;
+
 /// The full-screen copy: RGBA8 in, RGBA8 out, one triangle.
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;
 pub const COPY_TEXEL_BYTES: u64 = 4;

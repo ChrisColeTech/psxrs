@@ -97,6 +97,65 @@ whole byte length. `resources.rs` (after A6's clamp has merged) and `gfx10_quad_
 their bytes. The compare moves from the "textures" phase to "reads", so neither can be compared
 with an older run's.
 
+## Run 47's numbers and what was built
+
+Seven intervals of battle (456 to 535 s; the survey was on, so shares only): 48 submits took
+66.4 s. Reads took 30.8 s: streams 17.8 s (35.2 GB, 0.58 MB a read) and textures 11.6 s (22.1 GB,
+0.67 MB a read). Every texture compare was "same", apart from 13 not kept (1.6 MB). Reads that
+aren't textures, nearly all streams, repeated 29.06 GB within a submit, and only 1.4 MB of that
+had an overlapping write between. Frees took 5.0 s and the copy into draw memory 5.5 s.
+
+- **(c), read buffers used again** (`renderer/pool.rs`). Each read takes a buffer of exactly its
+  length from a pool, and a draw's buffers go back when it is recorded or refused. The pool holds
+  at most 256 MB and 256 buffers. Only memory is used again: the read overwrites every byte. A
+  request that fails after some reads frees those buffers instead, which changes no result.
+  **The frees timer now times giving buffers back** (`measured::draw` takes a `keep`).
+- **Not built yet:** (f), one read per range within a draw, reading into draw memory.
+
+## (b) for streams: a design, not built
+
+**What the hardware does.** A fetch reads record `index` of its V#: the vertex index (plus the
+vertex offset) or the instance index, by the fetch shader's index register. A record at or past
+the V#'s record count reads as 0. Today psxrs copies all of the V#'s records, and draws with
+`cmd_draw_indexed(count, instances, 0, vertex_offset, 0)` or `cmd_draw(count, instances,
+vertex_offset, 0)`.
+
+**What Vulkan does past a buffer.** psxrs enables no robustness feature: not
+`robustBufferAccess`, nor `VK_EXT_robustness2`'s `robustBufferAccess2`. **So a vertex read past
+the bound buffer is undefined, not 0.** shadPS4Plus enables both when the device has them
+(`src/video_core/renderer_vulkan/vk_instance.cpp:277-281, 379, 451-453`). Today an index past
+the V#'s records is already undefined in psxrs. That is a gap now, before (b).
+
+**The range (b) would copy, per stream:**
+- **Indexed:** from the least to the greatest index the draw's `count` indices hold, plus the
+  vertex offset, as records, clamped to the V#'s records. Restart is off in psxrs's pipelines
+  (`primitive_restart_enable` is never set), so every index counts. psxrs doesn't read the
+  console's reset-index enable either: if a title turns it on, today's draws already differ,
+  and the reset value would have to be left out of the range.
+- **Not indexed:** records `vertex_offset` to `vertex_offset + count - 1`.
+- **Per instance:** records 0 to `instances - 1`, since no step rate other than 1 is built. A
+  fetch shader with an instance offset is refused today.
+- Each range is the first record's byte to the last record's byte plus its attribute's width,
+  with the stride kept. The buffer binds with a base so that record numbers stay the same, which
+  needs the draw's first vertex or a binding offset adjusted by the first record.
+
+**What has to hold first:**
+1. **Robustness, so a shorter buffer can't make a picture worse.** An index past the copied
+   range must read 0 as on the console, not whatever is past it. That needs
+   `robustBufferAccess2` (which reads 0) on devices that have it, a refusal by name where it is
+   missing, and a test that an index past the V#'s records draws with 0.
+2. **Indices outside the V#'s records** must still be clamped as today, and the copied range must
+   still be inside the V#.
+3. **The indices must be read first** (16 KB a draw in run 47), and the range found from them
+   before the stream is read.
+4. **Tests:** random draws with indices at both ends and past the records, the vertex offset,
+   instances, and 16 and 32 bit indices, against a full copy's pixels. Also a version that drops
+   the last record, which must fail.
+
+**What it might save** (an estimate, not a measurement): run 47 read 0.58 MB a stream read with
+about 17 KB of indices a draw. If a draw used a few thousand vertices, its streams would be tens
+of KB, not hundreds. Not built: it needs the lead's decision on robustness, and measuring.
+
 ## Step 3: (g), write faults and a shared map
 
 **Each page has one word** that the host and the guest share: the number of changes, and the
