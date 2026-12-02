@@ -46,7 +46,7 @@ fn request() -> DrawRequest {
             stride: 4,
             offset: 0,
             per_instance: false,
-            bytes: vec![0; 4],
+            bytes: vec![0; 4].into(),
         }],
         indices: None,
         topology: vk::PrimitiveTopology::TRIANGLE_LIST,
@@ -162,7 +162,7 @@ const IN_THE_KEY: &[Change] = &[
 /// What the draw sets or binds as it is recorded, and what the device's terms replace.
 const NOT_IN_THE_KEY: &[Change] = &[
     |it| it.vertex.bound[0].1 = Bound::Storage(vec![1; 8]),
-    |it| it.streams[0].bytes = vec![1; 8],
+    |it| it.streams[0].bytes = vec![1; 8].into(),
     |it| it.indices = Some((vec![0; 2], vk::IndexType::UINT16)),
     |it| (it.count, it.instances, it.vertex_offset) = (6, 2, 1),
     |it| it.extent.width = 8,

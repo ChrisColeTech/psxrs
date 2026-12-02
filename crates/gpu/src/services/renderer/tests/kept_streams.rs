@@ -3,13 +3,14 @@
 //! Kept streams and the write watch (READS.md (g)), with no device: memory whose watch says
 //! what each test wants, and which counts its reads.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use os::watch::{Stamp, Watched};
 use os::{GuestAccess, RegistryError};
 
 use super::watched_stream;
 use crate::services::renderer::pool::Pool;
+use crate::services::renderer::request::StreamBytes;
 
 const AT: (u64, u64) = (0x100, 64);
 
@@ -74,18 +75,50 @@ fn memory_at(guest: &Guest) -> Vec<u8> {
 }
 
 #[test]
-fn an_unchanged_stream_is_copied_not_read_when_skipping() {
+fn an_unchanged_stream_is_shared_not_read_when_skipping() {
     let (guest, mut pool) = (Guest::new(Some(true)), Pool::default());
     let first = watched_stream((&guest, &mut pool), AT, false).expect("first");
+    assert!(matches!(first, StreamBytes::Read(_)));
     assert_eq!(
         (guest.reads(), pool.streams.len()),
         (1, 1),
         "read, then kept"
     );
     let second = watched_stream((&guest, &mut pool), AT, false).expect("second");
+    let third = watched_stream((&guest, &mut pool), AT, false).expect("third");
     assert_eq!(guest.reads(), 1, "not read again");
-    assert_eq!(first, second);
-    assert_eq!(second, memory_at(&guest));
+    let (StreamBytes::Kept(second), StreamBytes::Kept(third)) = (&second, &third) else {
+        panic!("skipped uses are handed the kept bytes");
+    };
+    assert!(Arc::ptr_eq(second, third), "shared, not copied");
+    assert_eq!(**second, *first);
+    assert_eq!(**second, memory_at(&guest));
+}
+
+/// A draw handed kept bytes keeps exactly those, also when the range's kept bytes are
+/// replaced before its batch is recorded: they are never changed in place.
+#[test]
+fn kept_bytes_replaced_mid_batch_leave_an_earlier_draws_untouched() {
+    let (guest, mut pool) = (Guest::new(Some(true)), Pool::default());
+    watched_stream((&guest, &mut pool), AT, false).expect("first");
+    let earlier = watched_stream((&guest, &mut pool), AT, false).expect("earlier draw");
+    let before = memory_at(&guest);
+    guest.set(0x120, 0xee);
+    // A checking use reads, finds other bytes and keeps them in the range's place.
+    let later = watched_stream((&guest, &mut pool), AT, true).expect("later draw");
+    assert_eq!(*later, memory_at(&guest));
+    assert!(pool.streams.same(AT, &memory_at(&guest)), "replaced");
+    assert!(matches!(earlier, StreamBytes::Kept(_)));
+    assert_eq!(
+        *earlier, before,
+        "the earlier draw's bytes are as they were"
+    );
+    let next = watched_stream((&guest, &mut pool), AT, false).expect("next draw");
+    assert_eq!(
+        *next,
+        memory_at(&guest),
+        "and the next skip gets the new ones"
+    );
 }
 
 #[test]
@@ -93,7 +126,7 @@ fn checking_reads_every_use_and_still_keeps() {
     let (guest, mut pool) = (Guest::new(Some(true)), Pool::default());
     for _ in 0..3 {
         let bytes = watched_stream((&guest, &mut pool), AT, true).expect("read");
-        assert_eq!(bytes, memory_at(&guest));
+        assert_eq!(*bytes, memory_at(&guest));
     }
     assert_eq!(guest.reads(), 3);
     assert_eq!(pool.streams.len(), 1);
@@ -106,7 +139,7 @@ fn a_changed_stream_is_read_and_its_new_bytes_are_kept() {
     guest.set(0x120, 0xee);
     let bytes = watched_stream((&guest, &mut pool), AT, false).expect("second");
     assert_eq!(guest.reads(), 2);
-    assert_eq!(bytes, memory_at(&guest));
+    assert_eq!(*bytes, memory_at(&guest));
     assert!(
         pool.streams.same(AT, &memory_at(&guest)),
         "the new bytes are kept"
@@ -148,7 +181,7 @@ fn looks_and_kept_copies_are_timed() {
     assert_eq!(guest.reads(), 1);
     assert_eq!(spans[Span::Looks as usize].0, 3, "a look each");
     assert_eq!(
-        spans[Span::KeptCopies as usize].0,
+        spans[Span::KeptStreams as usize].0,
         2,
         "the two skipped uses"
     );
@@ -164,8 +197,7 @@ fn a_full_cache_drops_its_least_used_first() {
         kept.keep((address, quarter.len() as u64), &quarter, false, stamp);
     }
     // Use the first again, so the second is the least used.
-    let mut into = vec![0u8; quarter.len()];
-    assert!(kept.copy((0, quarter.len() as u64), &mut into, stamp));
+    assert!(kept.share((0, quarter.len() as u64), stamp).is_some());
     kept.keep((9, 1), &[1], false, stamp);
     assert!(
         kept.since((0, quarter.len() as u64)).is_some(),

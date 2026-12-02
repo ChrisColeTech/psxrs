@@ -7,7 +7,7 @@ use shader::WordPath;
 
 pub(super) use super::bound::bound;
 use super::pool::{Pool, watched_stream};
-use super::request::VertexStream;
+use super::request::{StreamBytes, VertexStream};
 use super::stages::{self, Stage, words_at};
 use super::vertex_range::{Fetch, Reach};
 use super::{attributes, formats};
@@ -65,16 +65,19 @@ pub(super) fn stream_bytes(
     reading: (&dyn GuestAccess, &mut Pool),
     address: u64,
     count: u64,
-) -> Result<Vec<u8>, Error> {
+) -> Result<StreamBytes, Error> {
     let same = raw
         .iter()
         .find(|(at, length, _)| (*at, *length) == (address, count));
     match same.and_then(|(_, _, place)| streams.get(*place)) {
-        Some(read) => {
-            let mut bytes = reading.1.take(read.bytes.len());
-            bytes.copy_from_slice(&read.bytes);
-            Ok(bytes)
-        }
+        Some(read) => match &read.bytes {
+            StreamBytes::Kept(kept) => Ok(StreamBytes::Kept(kept.clone())),
+            StreamBytes::Read(read) => {
+                let mut bytes = reading.1.take(read.len());
+                bytes.copy_from_slice(read);
+                Ok(StreamBytes::Read(bytes))
+            }
+        },
         None => watched_stream(reading, (address, count), watch_check::checking()),
     }
 }
@@ -112,7 +115,8 @@ fn add_streams(
         let format = match attributes::integers(&view) {
             Some(integers) => {
                 let words = integers.words(&stream.bytes, stream.stride, stream.offset);
-                pool.keep(std::mem::replace(&mut stream.bytes, words));
+                let read = std::mem::replace(&mut stream.bytes, StreamBytes::Read(words));
+                pool.keep_stream_bytes(read);
                 stream.stride = stream.stride.min(1) * attributes::WORDS_STRIDE;
                 stream.offset = 0;
                 None

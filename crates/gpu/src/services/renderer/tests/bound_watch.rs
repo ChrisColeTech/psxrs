@@ -117,7 +117,7 @@ fn a_texture_look_is_timed() {
     drop(submit);
     let spans = measured::taken_spans();
     assert_eq!(spans[Span::Looks as usize].0, 1);
-    assert_eq!(spans[Span::KeptCopies as usize].0, 0);
+    assert_eq!(spans[Span::KeptStreams as usize].0, 0);
 }
 
 #[test]

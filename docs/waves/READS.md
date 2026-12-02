@@ -1173,3 +1173,28 @@ start and a wait each end it (looks again); a start-over ends it; two threads, o
 generation while the other uses (the second looks again); the stamp after a host write is newer
 than the write's epoch.
 
+### Step 3: kept stream bytes handed over without a copy (approved by the lead)
+
+**Built.** A kept stream's bytes are an `Arc<[u8]>` (`kept_streams.rs`, `Held.bytes`), and
+`VertexStream.bytes` is a `StreamBytes` (`request.rs`): `Read(Vec<u8>)`, a pool buffer as
+read, or `Kept(Arc<[u8]>)`, the kept bytes shared. A skipped use gets `KeptStreams::share`,
+which clones the `Arc` (and moves the stamp and the use count, as `copy` did), where it took a
+pool buffer and copied into it. The once-per-draw share of an equal range clones a `Kept` and
+copies a `Read` as before; a converted stream (`attributes::integers`) gives its old buffer
+back to the pool only when it was a `Read` (`Pool::keep_stream_bytes`); kept bytes are never
+pool buffers. The draw buffer's `put` copies a stream into draw memory as before, whichever it
+is. The timer is now `kept streams` (`Span::KeptStreams`; `play.py summary` shows both names).
+
+**Why it is exact.** Kept bytes are never changed in place: `keep` makes a new `Arc` for new
+bytes (or only moves the stamp when they are the same), and eviction drops only the cache's
+reference. A draw that holds the `Arc` holds exactly the bytes its look vouched for until its
+batch is recorded and it is released, whatever is kept for that range meanwhile; the bytes
+drawn are the ones the copy gave before, byte for byte.
+
+**Tests** (`renderer/tests/kept_streams.rs`): two skipped uses get the same `Arc` (shared, not
+copied) holding the first read's bytes; **a range whose kept bytes are replaced after a draw
+was handed them** (a checking use reads changed memory and keeps it) **leaves that draw's
+bytes as they were**, and the next skip gets the new ones (a guard for the sharing: it passed
+with the copy too, since a copy is never changed either); the timers' test counts `kept
+streams`. The others were adjusted to the new type.
+

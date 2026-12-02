@@ -1,10 +1,12 @@
 //! Vertex streams kept between draws for the write watch (READS.md (g)): the bytes of exactly
 //! one range, as read after a look, with that look's stamp. A draw whose range the watch calls
-//! unchanged since then copies these bytes instead of reading guest memory
-//! (`watched_stream`); any other answer reads and compares in full, and keeps what it read.
+//! unchanged since then is handed these bytes, shared with no copy, instead of reading guest
+//! memory (`watched_stream`); any other answer reads and compares in full, and keeps what it
+//! read.
 //! Only a range read after a look that could say anything is kept.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use os::GuestAccess;
 use os::watch::Stamp;
@@ -14,13 +16,14 @@ use crate::constants::STREAM_CACHE_BYTES;
 use crate::model::Error;
 use crate::services::measured::{Kind, Span, spent};
 use crate::services::renderer::bindings::read;
+use crate::services::renderer::request::StreamBytes;
 use crate::services::watch_check::{self, Watching};
 
 /// A range: its address and its length.
 type Range = (u64, u64);
 
 struct Held {
-    bytes: Box<[u8]>,
+    bytes: Arc<[u8]>,
     stamp: Stamp,
     used: u64,
 }
@@ -38,18 +41,15 @@ impl KeptStreams {
         self.held.get(&at).map(|held| held.stamp)
     }
 
-    /// Copies the kept bytes of `at` into `into` (of their length), which now go with
-    /// `stamp`. False, with nothing copied, when they aren't kept.
-    pub fn copy(&mut self, at: Range, into: &mut [u8], stamp: Stamp) -> bool {
+    /// The kept bytes of `at`, shared with no copy, which now go with `stamp`; `None` when
+    /// they aren't kept. They are never changed in place: keeping other bytes for `at` later
+    /// replaces them, and a draw that holds these still holds these.
+    pub fn share(&mut self, at: Range, stamp: Stamp) -> Option<Arc<[u8]>> {
         self.uses += 1;
-        match self.held.get_mut(&at) {
-            Some(held) if held.bytes.len() == into.len() => {
-                into.copy_from_slice(&held.bytes);
-                (held.stamp, held.used) = (stamp, self.uses);
-                true
-            }
-            _ => false,
-        }
+        let held = self.held.get_mut(&at);
+        let held = held.filter(|held| held.bytes.len() as u64 == at.1)?;
+        (held.stamp, held.used) = (stamp, self.uses);
+        Some(Arc::clone(&held.bytes))
     }
 
     /// Whether the kept bytes of `at` are `bytes`.
@@ -113,7 +113,7 @@ pub(in crate::services::renderer) fn watched_stream(
     (memory, pool): (&dyn GuestAccess, &mut Pool),
     (address, count): Range,
     checking: bool,
-) -> Result<Vec<u8>, Error> {
+) -> Result<StreamBytes, Error> {
     let at = (address, count);
     let since = pool.streams.since(at);
     let watched = spent(Span::Looks, || memory.watch(address, count, since));
@@ -122,17 +122,10 @@ pub(in crate::services::renderer) fn watched_stream(
         .stamp
         .filter(|_| watch_check::skips(&watched, kept, checking))
     {
-        let copied = spent(Span::KeptCopies, || {
-            let mut bytes = pool.take(count as usize);
-            if pool.streams.copy(at, &mut bytes, stamp) {
-                return Some(bytes);
-            }
-            pool.keep(bytes);
-            None
-        });
-        if let Some(bytes) = copied {
+        let shared = spent(Span::KeptStreams, || pool.streams.share(at, stamp));
+        if let Some(bytes) = shared {
             watch_check::note_skipped(Watching::Streams);
-            return Ok(bytes);
+            return Ok(StreamBytes::Kept(bytes));
         }
     }
     let bytes = read(Kind::Streams, (memory, pool), address, count)?;
@@ -141,7 +134,7 @@ pub(in crate::services::renderer) fn watched_stream(
     if let Some(stamp) = watched.stamp {
         pool.streams.keep(at, &bytes, same, stamp);
     }
-    Ok(bytes)
+    Ok(StreamBytes::Read(bytes))
 }
 
 #[cfg(test)]
