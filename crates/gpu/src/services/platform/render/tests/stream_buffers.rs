@@ -98,11 +98,7 @@ fn a_kept_stream_is_bound_from_its_copy_uploaded_once() {
     let Some(mut device) = device() else { return };
     let kept = bytes(3);
     let request = with(StreamBytes::Kept(Arc::clone(&kept)));
-    assert_eq!(
-        lengths(&request).count(),
-        2,
-        "the vertex and pixel words only"
-    );
+    assert_eq!(lengths(&request).count(), 0, "nothing for draw memory");
     device.record(&request).expect("drawn");
     let first = bound(&device);
     let types = &device.context.memory;
@@ -129,7 +125,7 @@ fn a_kept_stream_is_bound_from_its_copy_uploaded_once() {
     assert!(apart(&other, &first), "another copy");
     assert_eq!(device.held.streams.uploads, 2);
     let read_stream = with(StreamBytes::Read(kept.to_vec()));
-    assert_eq!(lengths(&read_stream).count(), 3, "and the stream");
+    assert_eq!(lengths(&read_stream).count(), 1, "the stream");
     device.record(&read_stream).expect("drawn");
     let last = device.batch.draws.last().expect("a draw");
     assert!(last.kept_streams.is_empty());
