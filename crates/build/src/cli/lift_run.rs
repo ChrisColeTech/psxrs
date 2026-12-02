@@ -1,4 +1,5 @@
 mod app0;
+mod batch_times;
 pub mod families;
 pub mod graphics;
 mod graphics_rate;

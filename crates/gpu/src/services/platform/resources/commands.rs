@@ -1,8 +1,11 @@
 use std::sync::Arc;
+use std::time::Instant;
 
 use ash::vk;
 
+use super::timestamps::Timestamps;
 use crate::model::Error;
+use crate::services::batch_times::Timing;
 use crate::services::platform::context::{Context, vk_error};
 
 /// One command buffer that is recorded, submitted and waited for, one batch at a time.
@@ -13,6 +16,10 @@ pub(in crate::services::platform) struct Commands {
     fence: vk::Fence,
     /// A submission or its wait failed: nothing more is recorded or waited for.
     failed: bool,
+    /// Around each recording, when the queue family can write them.
+    timestamps: Option<Timestamps>,
+    /// The last submit's times, when it worked, until they are taken.
+    timing: Option<Timing>,
 }
 
 impl Commands {
@@ -30,6 +37,8 @@ impl Commands {
             buffer: vk::CommandBuffer::null(),
             fence: vk::Fence::null(),
             failed: false,
+            timestamps: None,
+            timing: None,
         };
         let allocate = vk::CommandBufferAllocateInfo::default()
             .command_pool(pool)
@@ -44,7 +53,13 @@ impl Commands {
         // SAFETY: the fence has no chained structures and is released in Drop.
         created.fence = unsafe { device.create_fence(&vk::FenceCreateInfo::default(), None) }
             .map_err(|error| vk_error("fence creation", error))?;
+        created.timestamps = Timestamps::create(context)?;
         Ok(created)
+    }
+
+    /// The last submit's times, once. `None` when it failed or they were taken.
+    pub fn take_timing(&mut self) -> Option<Timing> {
+        self.timing.take()
     }
 
     /// Refuses when an earlier submission failed.
@@ -85,6 +100,9 @@ impl Commands {
                 .begin_command_buffer(self.buffer, &begin)
         }
         .map_err(|error| vk_error("command-buffer begin", error))?;
+        if let Some(timestamps) = &self.timestamps {
+            timestamps.start(&self.context.device, self.buffer);
+        }
         Ok(self.buffer)
     }
 
@@ -102,7 +120,12 @@ impl Commands {
         wait: Option<vk::Semaphore>,
         signal: Option<vk::Semaphore>,
     ) -> Result<(), Error> {
+        if let Some(timestamps) = &self.timestamps {
+            timestamps.stop(&self.context.device, self.buffer);
+        }
         let submitted = self.end().and_then(|()| self.submit_and_wait(wait, signal));
+        self.timing = submitted.as_ref().ok().copied();
+        let submitted = submitted.map(drop);
         if submitted.is_err() {
             self.failed = true;
             // SAFETY: the queue is used only under the owner's lock. This ends at once when
@@ -112,11 +135,12 @@ impl Commands {
         submitted
     }
 
+    /// And its times: the wait is from just before the submit to the fence's signal.
     fn submit_and_wait(
         &self,
         wait: Option<vk::Semaphore>,
         signal: Option<vk::Semaphore>,
-    ) -> Result<(), Error> {
+    ) -> Result<Timing, Error> {
         let device = &self.context.device;
         let buffers = [self.buffer];
         let waits: Vec<vk::Semaphore> = wait.into_iter().collect();
@@ -127,6 +151,7 @@ impl Commands {
             .wait_semaphores(&waits)
             .wait_dst_stage_mask(&stages)
             .signal_semaphores(&signals)];
+        let start = Instant::now();
         // SAFETY: every array outlives the call; the fence is unsignalled; the queue is used
         // only under the owner's lock.
         unsafe {
@@ -136,10 +161,13 @@ impl Commands {
             device
                 .wait_for_fences(&[self.fence], true, u64::MAX)
                 .map_err(|error| vk_error("fence wait", error))?;
-            device
-                .reset_fences(&[self.fence])
-                .map_err(|error| vk_error("fence reset", error))
         }
+        let waited = start.elapsed();
+        let gpu = self.timestamps.as_ref().and_then(|it| it.read(device));
+        // SAFETY: the fence was signalled and nothing else waits for it.
+        unsafe { device.reset_fences(&[self.fence]) }
+            .map_err(|error| vk_error("fence reset", error))?;
+        Ok(Timing { gpu, waited })
     }
 
     /// As after a submission that failed.
@@ -151,6 +179,9 @@ impl Commands {
 
 impl Drop for Commands {
     fn drop(&mut self) {
+        if let Some(timestamps) = &self.timestamps {
+            timestamps.destroy(&self.context.device);
+        }
         // SAFETY: the handles are owned here and idle: every submission was waited for, and
         // what was only recorded never runs.
         unsafe {

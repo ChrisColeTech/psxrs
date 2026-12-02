@@ -47,19 +47,37 @@ impl Totals {
     }
 }
 
+#[cfg(not(test))]
 static TOTALS: Totals = Totals::new();
+
+#[cfg(not(test))]
+fn totals<R>(work: impl FnOnce(&Totals) -> R) -> R {
+    work(&TOTALS)
+}
+
+// Tests run side by side, each on its own thread, and make targets on it: so each test counts
+// only its own.
+#[cfg(test)]
+thread_local! {
+    static TOTALS: Totals = const { Totals::new() };
+}
+
+#[cfg(test)]
+fn totals<R>(work: impl FnOnce(&Totals) -> R) -> R {
+    TOTALS.with(work)
+}
 
 /// Makes a target with `make`, and counts it when that works.
 pub(crate) fn counted<T, E>(replaces: bool, make: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
     let start = Instant::now();
     let made = make()?;
-    TOTALS.add(replaces, start.elapsed());
+    totals(|totals| totals.add(replaces, start.elapsed()));
     Ok(made)
 }
 
 /// What was made since the last call.
 pub fn take_new_targets() -> NewTargets {
-    TOTALS.take()
+    totals(Totals::take)
 }
 
 #[cfg(test)]

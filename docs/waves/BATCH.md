@@ -203,6 +203,57 @@ change:** only where the data sits.
 - **Not yet shown:** that this was the cause, and what it saves. The next battle run's draw
   buffers line will show both. If it shows something else, the fix doesn't merge.
 
+## W-BATCH-TIME (2026-12-01, branch `wave-batch`, base main `c854773`)
+
+Run 50 shows the fix leaves one 32 MB chunk made and freed for each full batch. This part keeps
+that chunk, then measures what a flush costs, so the lead can decide on deferring end-of-pipe
+flushes from the next clean battle run. Nothing else is built (no deferral, no second command
+buffer in flight).
+
+### Plan (written before the code)
+
+**1. The last chunk.** *Diagnosis:* a batch is full when its counted bytes reach `BATCH_BYTES`,
+but the counted bytes are the draws' data, not the chunks it takes. A draw that doesn't fit in
+the rest of a chunk starts the next one, so each chunk leaves a tail unused, and the chunks a
+batch takes can pass `KEPT_DRAW_BYTES` even while its counted bytes are under `BATCH_BYTES`.
+Draws just over half a chunk fill one chunk each: 256 MB of them take 512 MB. So keeping one
+more chunk would not bound it; it would only move the edge. *Correction (the preferred fix):*
+draw memory says how many bytes of buffers the batch has taken (the ones it has passed over,
+and the one in use when it holds anything). A recorded batch is also full when that reaches
+`FULL_DRAW_BYTES` = `KEPT_DRAW_BYTES` less a chunk. Before its last draw the batch has taken
+less than that, and a draw of at most a chunk needs at most one more chunk, so a batch never
+needs more than is kept. Only a draw larger than a chunk still passes it, as before. The
+counted-bytes rule stays: it also counts the images.
+- *Test:* repeated full batches of draws just over half a chunk make no new buffer after the
+  first batch. On `c854773` every batch makes buffers past the kept bytes again.
+
+**2. What a flush costs.** For each flush reason: the batches, **the GPU's own time** for them
+and **the CPU's wait** for them.
+- *GPU time* (Vulkan 1.3 spec, `vkCmdWriteTimestamp`, `vkGetQueryPoolResults`, "Timestamp
+  Queries"): each `Commands` keeps a pool of two timestamp queries. `begin` resets both
+  (`vkCmdResetQueryPool`, outside any render pass, so a query is unavailable when written) and
+  writes `TOP_OF_PIPE` into the first; `submit` writes `BOTTOM_OF_PIPE` into the second just
+  before `vkEndCommandBuffer`. After the fence wait the two are read as 64-bit values without
+  `WAIT` (the fence's signal comes after both writes, so both are available). Each is masked to
+  the queue family's `timestampValidBits`, their difference is taken modulo that width, and
+  ticks become nanoseconds by `limits.timestampPeriod`. **A queue family with 0 valid bits
+  can't write timestamps at all** (VUID-vkCmdWriteTimestamp-timestampValidBits-00829), so then
+  no pool is made and the line says "GPU not measured", never 0 ms. A read that fails is also
+  "not measured".
+- *The CPU's wait:* from just before `vkQueueSubmit` to the fence wait's return.
+- `batch_times.rs` counts them per reason, as `draw_buffers.rs` does; `end_batch` adds the
+  timing of the submit that `Batch::finish` made. A batch whose submit failed adds nothing.
+- The progress line, with reasons that had no batches left out:
+  `lift progress batch times: 54 end of pipe, GPU 612 ms, waited 640 ms; 18 full, ...`.
+- *Tests:* unit, the totals are taken once, and the line's format (with "not measured" and
+  none). Device: a batch of many draws has GPU time above 0 and no more than its wait; an
+  empty finish times nothing; more draws take more GPU time.
+
+Expected files: `constants.rs` (and `tests/constants/mod.rs`), `render/draw_memory.rs`,
+`render/mod.rs`, `render/batch.rs`, `resources/commands.rs`, a new `resources/timestamps.rs`,
+a new `services/batch_times.rs` (listed in `tests/services/mod.rs`), `lib.rs`, the progress
+line in `graphics_rate.rs`, and their tests.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
