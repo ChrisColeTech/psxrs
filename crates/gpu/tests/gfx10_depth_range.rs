@@ -1,7 +1,7 @@
 #![allow(clippy::expect_used)]
 
-//! Depth tests with depths from -1 to 1 and no depth write, as the title draws them, on
-//! physical device 1. Opt-in: `PSXRS_VULKAN=1`. Each goes through the real submit, queue,
+//! Less-or-equal tests with depths from -1 to 1 and no depth write, as the title draws them, on
+//! physical device 1 (`gfx10_depth_clamp` has the other compares and the writes). Opt-in: `PSXRS_VULKAN=1`. Each goes through the real submit, queue,
 //! renderer and flip, and every pixel is compared.
 
 #[path = "support/gfx10_depths.rs"]
@@ -16,7 +16,6 @@ mod title;
 mod words;
 
 use depths::{clear, drawn, prepared, slope, test};
-use htile::refused;
 use title::SIDE;
 use words::context;
 
@@ -116,49 +115,56 @@ fn a_sloped_depth_is_close_to_z_over_w() {
     }
 }
 
-/// A depth-writing draw, or a clear that isn't full, ends it until the next full clear.
+/// After a full clear to 0.5, a draw with depths from 0 to 1 writes 0.25, or a second clear
+/// covers the first column alone. Each pixel is tested against what it holds.
 #[test]
-fn only_a_surface_with_nothing_but_its_full_clear_may_be_tested() {
+fn a_test_after_a_depth_write_or_a_partial_clear_uses_the_new_depths() {
     let Some(title) = prepared() else { return };
-    textured::positions(&title, slope([-0.5, -0.5], [1.0, 1.0]));
+    // In red, which is what the test draws its green over.
     let mut write = htile::test(0.25);
     write[4] = [context(0, &[0]), context(0x200, &[0x16])].concat();
+    write[5] = htile::shade(0.25, htile::RED);
     write.truncate(6);
     let mut partial = htile::clear(&context(0x94, &[0x8000_0000, SIDE << 16 | 1]));
     // Only its depth clear, not the red rectangle before it.
     partial.drain(1..5);
-    for between in [write, partial] {
-        let packets = [clear(0.5), between, test()].concat();
-        let named = [
-            "depths below 0",
-            "0x60000",
-            "holds more than one full clear",
-        ];
-        refused(&title, &packets, &named);
-        let found = drawn(&title, 0.5, slope([-0.5, -0.5], [1.0, 1.0]));
-        assert!(found.iter().all(|drawn| *drawn), "after a full clear");
+    let whole = vec![context(0x94, &[0x8000_0000, SIDE << 16 | SIDE])];
+    for (first, between, columns, new) in [(0.5, write, SIDE, 0.25), (0.25, partial, 1, 0.5)] {
+        for z in [-0.5, 0.25, 0.25f32.next_up(), 0.5, 0.5f32.next_up()] {
+            textured::positions(&title, slope([z, z], [1.0, 1.0]));
+            let packets = [clear(first), between.clone(), whole.clone(), test()].concat();
+            assert_eq!(title.submit(&packets), Ok(0), "{first} {z:?}");
+            for (at, texel) in title.frame().into_iter().enumerate() {
+                let stored = if at as u32 % SIDE < columns {
+                    new
+                } else {
+                    first
+                };
+                let green = texel == [0, 255, 0, 255];
+                assert_eq!(green, z <= stored, "{first} {z:?}: pixel {at}");
+            }
+        }
     }
 }
 
-/// A clear whose rectangle has NaN as its z can't count as a full one, unless it is drawn as
-/// any other and leaves its own value. Both are safe, and the test says which it is.
+/// A clear whose rectangle has NaN as its z leaves either its own value or the one before it,
+/// never NaN, which no less-or-equal test would pass. The test says which it is.
 #[test]
 fn a_clear_with_nan_as_its_position_leaves_no_nan_that_is_tested() {
     let Some(title) = prepared() else { return };
     let nan = title::rectangle(-1.0, f32::NAN);
     let cleared = [clear(0.25), htile::clear(&nan)].concat();
-    for (z, wanted) in [(-0.5, true), (0.5, true), (0.5f32.next_up(), false)] {
+    let passes = |z: f32| {
         textured::positions(&title, slope([z, z], [1.0, 1.0]));
-        match title.submit(&[cleared.clone(), test()].concat()) {
-            Err(error) => {
-                assert!(error.detail.contains("more than one full clear"), "{error}");
-                println!("it didn't count as a full clear");
-            }
-            Ok(_) => {
-                let green = title.frame().iter().all(|it| *it == [0, 255, 0, 255]);
-                assert_eq!(green, wanted, "{z:?}");
-                println!("it counted as a full clear, and left 0.5");
-            }
-        }
-    }
+        let packets = [cleared.clone(), test()].concat();
+        assert_eq!(title.submit(&packets), Ok(0), "{z:?}");
+        let green = |texel: &[u8; 4]| *texel == [0, 255, 0, 255];
+        let count = title.frame().iter().filter(|texel| green(texel)).count();
+        assert!([0, title.frame().len()].contains(&count), "{z:?}: {count}");
+        count != 0
+    };
+    assert!(passes(-0.5) && passes(0.25));
+    let left = if passes(0.5) { 0.5f32 } else { 0.25 };
+    assert!(passes(left) && !passes(left.next_up()), "{left}");
+    println!("it left {left}");
 }

@@ -39,12 +39,13 @@ pub(super) fn draw(
         let mut renderer = timed(Phase::Waits, || host.renderer())?;
         // Holding it also holds the device's queue, until the draw has finished.
         let presenter = host.lock()?;
+        let supported = presenter.context().supported;
         let draw = Draw {
             state,
             source,
             count,
             point: outside.points.load(Ordering::Relaxed),
-            unrestricted_depth: presenter.context().supported.unrestricted_depth_range,
+            unrestricted_depth: supported.unrestricted_depth_range && supported.depth_clamp_control,
         };
         renderer.draw_gfx10(draw, outside.guest)
     };
@@ -52,6 +53,32 @@ pub(super) fn draw(
         outside.counts.tested_with_htile();
     }
     Ok(())
+}
+
+/// For a report, with the draw log on: the vertex z of a draw, which isn't run. `None` without a
+/// device or with the log off.
+pub(super) fn report_depths(
+    outside: Outside<'_>,
+    state: &State,
+    source: DrawSource,
+    count: u32,
+) -> Option<String> {
+    let draw = Draw {
+        state,
+        source,
+        count,
+        point: outside.points.load(Ordering::Relaxed),
+        // It isn't made, so nothing asks.
+        unrestricted_depth: false,
+    };
+    let host = match outside.source?.host() {
+        Ok(host) => host,
+        Err(error) => return Some(format!("isn't known: {error}")),
+    };
+    match host.renderer() {
+        Ok(renderer) => renderer.report_depths(draw, outside.guest),
+        Err(error) => Some(format!("isn't known: {error}")),
+    }
 }
 
 /// Why the queue must not use this memory. Nothing is drawn without a device.

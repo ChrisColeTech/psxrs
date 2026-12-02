@@ -22,6 +22,8 @@ pub const KILLING_AT: u64 = 0x3000;
 /// Exports depth (`exp mrtz v0, off, off, off done vm`).
 pub const EXPORTING_AT: u64 = 0x3800;
 const EXPORTING: [u32; 4] = [0x7e00_0280, 0xf800_1881, 0, 0xbf81_0000];
+/// Where `build_placed` puts its program. The memory ends 0x600 bytes later.
+pub const PLACED_AT: u64 = 0x3a00;
 pub const TARGET: u64 = 0x1_8101_0000;
 pub const SIZE: (u32, u32) = (128, 64);
 
@@ -71,14 +73,31 @@ pub fn build_on(packets: &[Vec<u32>], preserves: bool) -> Result<Option<Made>, S
 pub fn build_over(
     packets: &[Vec<u32>],
     rendered: &Rendered,
-    (preserves, unrestricted_depth): (bool, bool),
+    device: (bool, bool),
 ) -> Result<Option<Made>, String> {
-    let (memory, mut state) = (memory(), State::new().expect("a state"));
+    run(packets, rendered, device, &memory())
+}
+
+/// As `build`, with another program in memory, at `PLACED_AT`.
+pub fn build_placed(packets: &[Vec<u32>], program: &[u8]) -> Result<Option<Made>, String> {
+    let mut memory = memory();
+    let start = PLACED_AT as usize;
+    memory.0[start..start + program.len()].copy_from_slice(program);
+    run(packets, &Rendered::default(), (true, true), &memory)
+}
+
+fn run(
+    packets: &[Vec<u32>],
+    rendered: &Rendered,
+    (preserves, unrestricted_depth): (bool, bool),
+    memory: &Memory,
+) -> Result<Option<Made>, String> {
+    let mut state = State::new().expect("a state");
     let all = packets.concat();
     let mut offset = 0;
     while offset < all.len() {
         let (command, length) = decode(&all, offset).expect("a packet");
-        assert_eq!(state.apply(&command, &memory), Ok(true));
+        assert_eq!(state.apply(&command, memory), Ok(true));
         offset += length;
     }
     let draw = Draw {
@@ -88,7 +107,7 @@ pub fn build_over(
         point: 1,
         unrestricted_depth,
     };
-    request(draw, rendered, preserves, &memory).map_err(|error| error.to_string())
+    request(draw, rendered, preserves, memory).map_err(|error| error.to_string())
 }
 
 /// Checks that the draw is refused, with all of these in the reason.

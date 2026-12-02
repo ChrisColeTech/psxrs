@@ -112,6 +112,7 @@ pub fn draw((address, side): (u64, u32), color: [f32; 4], right: u32) -> DrawReq
             polygon_mode: 2,
             clip_disabled: false,
             depth_minus_one_to_one: false,
+            depth_clamp: None,
         },
         blend: Blend {
             enabled: false,

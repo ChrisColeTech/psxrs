@@ -1,5 +1,12 @@
 //! Guest memory whose every use is checked first. The PS5's queue and its draws use memory
 //! through this, so none of them takes a render target's memory for what was drawn.
+//!
+//! **Any new packet that reads or writes guest memory must use it too: a dispatch, with every
+//! buffer and image it binds, a DMA, a copy or a fill.** A target's ranges have its stencil and
+//! HTILE in them. A draw that writes depth changes the HTILE on the console, and never here, so
+//! whatever reads that memory afterwards would get old bytes. Only `renderer/gfx10/htile.rs`
+//! reads a target's memory without this. It compares HTILE with what it held at the clear, and
+//! uses it for nothing else.
 
 use os::{GuestAccess, RegistryError};
 
