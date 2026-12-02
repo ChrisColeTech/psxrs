@@ -113,3 +113,18 @@ fn memory_that_cannot_say_gives_no_stamp() {
     assert_eq!(kept, None);
     assert_eq!(calls[0].0, "watch");
 }
+
+/// An "unchanged" with nothing kept to use is a doubt: the texture is read in full.
+#[test]
+fn unchanged_with_nothing_kept_still_reads() {
+    let answer = Watched {
+        stamp: Some(Stamp::default()),
+        unchanged: true,
+    };
+    let guest = Guest {
+        calls: Mutex::default(),
+        answer: Some(answer),
+    };
+    let (_, calls) = used(&guest);
+    assert!(calls.iter().skip(1).any(|call| call.0 == "read"));
+}

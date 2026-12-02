@@ -44,10 +44,25 @@ fn texture(
     let (key, view) = textures::texture(texture, shape)?;
     let count = key.surface.layout()?.bytes;
     let kept = kept(&key).filter(|kept| kept.bytes().len() as u64 == count);
-    // Checking mode for READS.md (g): look before the read; the compare still decides.
+    // READS.md (g): look before any read. Unchanged since the look before the kept bytes were
+    // read means memory holds those bytes now: this look listed no page of the range, so its
+    // stamp is as good as theirs. Any other answer, or checking, reads and compares in full.
     let since = kept.as_ref().and_then(KeptTexture::stamp);
     let watched = reading.0.watch(key.address, count, since);
     let compared = kept.is_some();
+    let kept = match kept {
+        Some(kept) if skip(&watched, compared) => {
+            watch_check::note_skipped();
+            let (bytes, stamp) = (TextureBytes::Kept(kept), watched.stamp);
+            return Ok(Bound::Texture(TextureSpec {
+                key,
+                view,
+                bytes,
+                stamp,
+            }));
+        }
+        kept => kept,
+    };
     let bytes = measured::read(Kind::Textures, key.address, count, || {
         texture_bytes(kept, reading, key.address, count)
     })?;
@@ -60,6 +75,10 @@ fn texture(
         bytes,
         stamp,
     }))
+}
+
+fn skip(watched: &os::watch::Watched, kept: bool) -> bool {
+    watch_check::skips(watched, kept, watch_check::checking())
 }
 
 #[cfg(test)]

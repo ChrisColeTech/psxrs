@@ -760,5 +760,25 @@ changed 11586 (same bytes 11586, different 0), unchanged 1361488 (same bytes 136
   bytes, so the run can't show the watch catching one; the unit tests and the proof of
   concept do. Times: not compared with run 52 (the reads phase also holds the looks now).
 
-The skip itself (step 4) waits for the lead's answer.
+The lead's answer: a pass. Build step 4, keep checking mode behind an option.
+
+## (g), step 4: the skip for PS4 textures
+
+`renderer/bound.rs`: after the look, **"unchanged" with kept bytes of the range's length uses
+the kept image, with no read and no compare**, and the use takes the new look's stamp (this look
+listed no page of the range, or it couldn't be unchanged, so memory at the look holds the kept
+bytes). Every doubt reads and compares in full, as (f) does: unknown (no write watch, a failed
+report), no kept bytes of that length, a page reported since, a layout change since or under
+way, a look older than the tracker's start-over. **Checking mode** stays, behind
+`PSXRS_WATCH_CHECK` (read once; `play.py --env PSXRS_WATCH_CHECK=1`): nothing is skipped, and
+disagreements are counted and named as in the checking run, so another title can be audited the
+same way. The decision is `watch_check::skips(watched, kept, checking)`. The progress line now
+says `unchanged <n> (skipped <n>; checked: same bytes <n>, different <n> = disagreements)`.
+A skipped use isn't a read, so it is in neither the `reads` time nor the texture read counts.
+
+**Tests:** `services/tests/watch_check.rs`: skipping takes the kept image only when unchanged
+with kept bytes (not when changed, unknown or nothing kept); checking never skips; the counts
+and the line. `renderer/tests/bound_watch.rs`: an "unchanged" with nothing kept still reads.
+A `KeptTexture` holds a device image, so no test without a device reaches the skip itself; the
+measuring run does, through its `skipped` count.
 
