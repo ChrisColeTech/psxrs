@@ -31,4 +31,4 @@ pub use measured::{start_measuring, take_measures};
 pub use new_targets::{NewTargets, take_new_targets};
 pub use phases::take_phases;
 pub use platform::{execute_compute, execute_copy};
-pub use watch_check::{WatchChecks, watch_checks};
+pub use watch_check::{WatchChecks, watch_check_lines};

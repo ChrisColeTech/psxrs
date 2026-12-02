@@ -815,3 +815,102 @@ is likely the 3.3 million looks, about 15 us each, but nothing times them apart.
 now:** streams (24% of submits) and batches (31%, full batches 28 ms of GPU each). Step 5 (PS5
 textures and streams) waits for the lead.
 
+## (g), step 5: PS5 textures (merged main `c53b84a` and `b49783a` in first)
+
+The lead's answer: PS5 textures, then streams on both consoles, each with one checking run
+showing 0 disagreements before its skip; Tetris through a harness scenario, not by hand.
+
+- **One path for both consoles** (`renderer/texture_watch.rs`, declared from
+  `texture_reads.rs`): `watched_texture` does the look, the skip and the counting; PS4's
+  `bound.rs` and PS5's `gfx10/resources.rs` both call it. **The PS5's checked memory**
+  (`gfx10/checked.rs`, which refuses a target's memory and its HTILE) answers "unknown" for a
+  range it refuses, without asking memory, so a texture over a target is read and refused as
+  before; a skip can never pass the check (`gfx10/tests/checked.rs`, 2 tests).
+- `watch_check` counts textures and streams apart, one progress line each (`lift progress watch
+  check: <n> texture uses; ...` and `... stream uses; ...`).
+- **The harness:** a scenario's `hold` (seconds) sets how long its presses are held (Tetris 0.3
+  s, as in run 37; the others keep 1.2 s), and `tetris-gameplay` is in `scenarios.toml`.
+- **Gate on `938d687`:** fmt exit 0, clippy exit 0, 1,926 workspace tests passed; the
+  harness's tests passed (one `test_quiet_play` test, `..._is_said_to_have_ended`, failed once
+  while the Tetris run loaded the machine and passed alone; that file isn't changed here. For
+the lead's G32).
+
+**The Tetris package:** a copy of main's (`fe72b5f9...`) in this worktree, relinked with the
+flag (155 kept objects; image `cb685fbc67ae2dad3708c3afa1ebc4c5b195e1ab24f452bfac0ae01a3c1971ef`),
+then host-relinked for each new host.
+
+### The Tetris checking run (2026-12-02, 05:07:50, `--label tetrischeck`)
+
+`play.py tetris-gameplay --source <copy> --image-sha256 cb685fbc... --env PSXRS_WATCH_CHECK=1`,
+on the lead's GPU 1 turn. Bus 04; the full 600 s; quit at the limit, exit code 0,
+`test_run_used` 0, image unchanged. **Run 37's captures are gone**, so this one run was driven
+through the harness's operator lines (`commands.txt`, each press logged with captures around
+it; the lead's decision): Cross on the title, Square on the menu, Cross on the library, Cross on
+PLAY GAME, Cross on Time Warp's title, Cross on SINGLE PLAYER, Cross on TIME WARP SCORE
+ATTACK, Cross on START, each held 0.3 s and each seen the first time. Gameplay from about
+220 s (`084-watch.png`: the board, an L piece, TIME 00:00:04).
+
+**The totals:** `132243 texture uses; 0 unknown, 45 with nothing to compare, changed 11653
+(same bytes 10517, different 1136), unchanged 120545 (skipped 0; checked: same bytes 120545,
+different 0 = disagreements)`. **0 disagreements**, no `DISAGREEMENT` line, 0 unknown. **This
+run also shows the watch catching real changes:** 1,136 uses whose bytes differed, every one
+called changed.
+
+**The references and the route.** The eight "before" captures are the references, in
+`D:\Projects\psxrs\target\references\tetris\run-tetrischeck` (game art, outside git): title,
+menu, library, page, twtitle, select, type, setup. Every capture of the run was scored against
+them with `play_screens`' matcher: each screen scores 12 to 31 against its own reference and
+at least about 4 more against the others, except select and type, which look alike (on type,
+select 13.6 and type 14.4; on select, type 18.1 to 19.6). So select also needs `type >= 17`,
+and type's limit is 14.5. Tests (`test_play.py`, `TetrisRoute`): the run's recorded rows give
+the eight presses in order; no screen is taken for another; every route screen has a
+reference. **Not yet run:** the matched route itself, on the measuring run.
+
+## (g), step 5: PS4 streams (`6a898ff`)
+
+A stream's bytes have no device image to keep, so the host keeps them: `KeptStreams`
+(`renderer/kept_streams.rs`, inside the renderer's persistent `Pool`, since a draw's reads get
+that and nothing else) holds each exact range's bytes with the stamp of the look made before
+they were read. `watched_stream` (called from `bindings::stream_bytes` where it read before;
+the once-per-draw share of an equal range stays first) looks first; unchanged and kept, and not
+checking, **copies the kept bytes into the pool buffer instead of reading the guest's memory**;
+anything else reads, compares with the kept bytes, counts (`stream uses`), and keeps what it
+read (only the stamp when the bytes are the same). "Unknown" keeps nothing, so an old image pays
+no copy. The cache holds at most 1 GiB (`STREAM_CACHE_BYTES`); a full one drops its least used
+in one pass down to three quarters, and a range of more than a quarter isn't kept. What a skip
+saves is the read across processes, not the copy into draw memory. Tests
+(`renderer/tests/kept_streams.rs`, 6): unchanged is copied, not read, when skipping; checking
+reads every use and still keeps; a changed stream is read and its new bytes kept; unknown is
+always read and keeps nothing; another length at the same address isn't the kept one; the
+cache's eviction and its quarter limit.
+
+**PS5 streams are not done, by the numbers:** in the Tetris checking run, formatted loads (the
+PS5's streams) took about 68 ms in each 10 s (440 MB), against about 2.5 s for its textures, so
+they aren't worth plumbing a kept store through `gfx10/build.rs` for now (the lead agreed).
+
+### The Tetris measuring run (2026-12-02, 05:22:06, `--label tetrisskip`): faster, then a lost device
+
+The release host from `938d687`'s tree (PS5 texture skip; no streams), the relinked copy, no
+`PSXRS_WATCH_CHECK`. **The matched route ran by itself:** all eight screens seen and pressed
+(title 13.32 to setup 17.57), done at 196 s. Gameplay, 10 s intervals from about 200 to 290 s,
+against run 42:
+
+| | Run 42 | This run |
+|---|---|---|
+| Flips | 173 to 178 | 258 to 273 (about 26 fps) |
+| Frame median | 56.2 to 57.7 ms | 36.4 to 37.4 ms |
+| Building | 4.43 to 4.50 s | 1.73 to 1.98 s |
+| Texture reads | 3.33 s (18.3 GB) | 1 ms (0.5 MB) |
+| The device | 1.64 to 1.70 s | 2.28 to 2.34 s |
+
+**Then, at 298 s, the device was lost:** `sceAgcDriverSubmitDcb ... gpu present rendered: Vulkan
+queue submit failed with VkResult -4`, and the system log has one `nvlddmkm` event 153, "Error
+occurred on GPUID: 400" (bus 04), at 05:27:35, the only NVIDIA event in six hours; the player
+started about 30 s after the harness, so the two match. The player quit cleanly (exit code 0,
+`test_run_used` 0, image unchanged); nothing else of ours or the owner's was on bus 04. **The
+cause isn't known.** A skipped use hands the device the same `Kept` image that (f)'s
+all-bytes-match path did (the checking run used that path 120,545 times in 600 s with no fault);
+what changed is the frame rate, about 50% higher. Not done: a repeat, or a run with the
+validation layer. Watch check at the end: 87,139 texture uses, 0 unknown, 78,858 skipped,
+8,236 changed (1,139 with different bytes, all read).
+

@@ -31,6 +31,9 @@ pub const WATCH_CHECK_ENV: &str = "PSXRS_WATCH_CHECK";
 
 /// The most guest bytes the textures kept between draws may have been made from.
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
+/// The most bytes of vertex streams kept between draws for the write watch (READS.md (g)); a
+/// full cache drops its least used until it is down to three quarters of this.
+pub const STREAM_CACHE_BYTES: usize = 1 << 30;
 /// A kept texture is compared with memory in blocks of this many bytes, each read into one
 /// buffer and compared before the next is read.
 pub const TEXTURE_BLOCK_BYTES: usize = 256 << 10;

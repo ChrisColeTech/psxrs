@@ -53,6 +53,9 @@ class QuietRun(play_steps.Run):
         super().__init__(folder, process, steps, seconds)
         self.game, self.matcher, self.watcher = folder / 'game', matcher, watcher
         self.route, self.dialog = scenario.get('route', []), scenario.get('dialog', {})
+        # How long a press is held: a title that draws few frames a second needs it longer
+        # than a frame, and one that repeats a held button needs it short (Tetris: 0.3 s).
+        self.hold = press_hold(scenario)
         self.commands, self.sent = folder / 'commands.txt', 0
         self.frames, self.used, self.front_seen, self.mute = -1, '0', False, False
         self.next_status, self.load, self.log_at = 0.0, Load(), 0
@@ -139,7 +142,7 @@ class QuietRun(play_steps.Run):
     def press(self, button, why):
         self.check()
         self.say('PRESS %s (%s): %s' % (button, why, self.control('press %s%s' % (
-            button, play_screens.PRESS_HOLD))))
+            button, self.hold))))
         self.wait(PRESS_SETTLE)
 
     def step(self, word, rest, step):
@@ -208,6 +211,16 @@ class QuietRun(play_steps.Run):
         if self.route:
             play_screens.drive(self, self.route, self.dialog)
         return super().execute()
+
+
+def press_hold(scenario):
+    """The press's hold suffix: the scenario's `hold` in seconds, or the harness's default."""
+    hold = scenario.get('hold')
+    if hold is None:
+        return play_screens.PRESS_HOLD
+    if not 0 < float(hold) <= 5:
+        raise ValueError('hold must be more than 0 and at most 5 s, not %r' % hold)
+    return '~%g' % float(hold)
 
 
 def quit_now(pid, note):

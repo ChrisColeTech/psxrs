@@ -102,12 +102,9 @@ impl Sources<'_> {
         }
     }
 
-    /// The texture's bytes as memory holds them now. Its whole range must be outside every
-    /// target and its HTILE, which the checked memory refuses for every block it reads. As
-    /// for the PS4's (`texture_reads`), **every byte is read and compared on every use** with
-    /// those of the image the device keeps for it: when all match, the draw uses that image,
-    /// and otherwise the bytes memory holds. So a change is seen by the next draw. A write
-    /// **during** this read isn't: only the title can prevent that.
+    /// The texture's bytes as memory holds them now, outside every target and its HTILE (the
+    /// checked memory refuses them): every byte read and compared with the kept image
+    /// (`texture_reads`). No write-watch skip on the PS5 yet (READS.md (g)).
     fn in_memory(&self, image: &Image, shape: ImageShape) -> Result<Bound, Error> {
         let texture = image.in_memory().map_err(Error::Unsupported)?;
         let (key, view) = textures::texture(&texture, shape)?;
@@ -118,7 +115,6 @@ impl Sources<'_> {
         let reading = (self.guest.memory, &mut pool);
         let compared = || texture_bytes(kept, reading, key.address, length);
         let bytes = gfx10_times::read(Part::TextureReads, length, compared)?;
-        // No write-watch stamp: READS.md (g) checks PS4 textures first.
         Ok(Bound::Texture(TextureSpec {
             key,
             view,

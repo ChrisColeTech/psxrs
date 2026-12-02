@@ -6,7 +6,7 @@ use os::GuestAccess;
 use shader::WordPath;
 
 pub(super) use super::bound::bound;
-use super::pool::Pool;
+use super::pool::{Pool, watched_stream};
 use super::request::VertexStream;
 use super::stages::{self, Stage, words_at};
 use super::vertex_range::{Fetch, Reach};
@@ -14,6 +14,7 @@ use super::{attributes, formats};
 use crate::model::descriptors::BufferView;
 use crate::model::{Draw, Error, Indices};
 use crate::services::measured::{self, Kind};
+use crate::services::watch_check;
 
 pub(super) fn fixed<const N: usize>(words: &[u32]) -> [u32; N] {
     let mut fixed = [0; N];
@@ -74,7 +75,7 @@ pub(super) fn stream_bytes(
             bytes.copy_from_slice(&read.bytes);
             Ok(bytes)
         }
-        None => self::read(Kind::Streams, reading, address, count),
+        None => watched_stream(reading, (address, count), watch_check::checking()),
     }
 }
 
