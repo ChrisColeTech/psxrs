@@ -7,6 +7,7 @@ mod kinds;
 mod lines;
 mod open;
 mod packets;
+pub(crate) mod same_draw;
 mod totals;
 
 use std::cell::RefCell;
@@ -122,7 +123,10 @@ pub(crate) fn read<T>(kind: Kind, address: u64, bytes: u64, work: impl FnOnce() 
     let start = Instant::now();
     let result = work();
     let took = start.elapsed();
-    tracked(|open| open.read(Place(kind, address, bytes), took));
+    tracked(|open| {
+        same_draw::note(open, Place(kind, address, bytes), took);
+        open.read(Place(kind, address, bytes), took);
+    });
     result
 }
 

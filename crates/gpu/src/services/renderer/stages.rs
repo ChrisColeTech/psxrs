@@ -156,6 +156,8 @@ pub(super) fn load(
             "shader stages {enabled:#x} (tessellation or geometry)"
         )));
     }
+    // The draw's first reads: the ones it repeats are counted from here.
+    measured::same_draw::draw_begins();
     let mut load = |place| stage(registers, place, modules, memory);
     let vertex = load((VERTEX_PROGRAM, ShaderStage::Vertex))?;
     let pixel = load((PIXEL_PROGRAM, ShaderStage::Pixel))?;

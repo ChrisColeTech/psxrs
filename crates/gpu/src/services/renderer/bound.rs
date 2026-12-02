@@ -41,8 +41,11 @@ fn texture(
         }
         return Ok(Bound::Target(texture.address, *texture));
     }
-    let (key, view) = textures::texture(texture, shape)?;
-    let count = key.surface.layout()?.bytes;
+    let set_up = || {
+        let (key, view) = textures::texture(texture, shape)?;
+        key.surface.layout().map(|layout| (key, view, layout.bytes))
+    };
+    let (key, view, count) = measured::spent(measured::Span::TextureSetup, set_up)?;
     let memory = reading.0;
     let read = |kept| {
         let bytes = || texture_bytes(kept, reading, key.address, count);

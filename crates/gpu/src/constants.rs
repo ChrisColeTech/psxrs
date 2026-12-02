@@ -65,6 +65,9 @@ pub const BATCH_DRAWS: usize = 128;
 pub const BATCH_SAMPLERS: usize = 1024;
 pub const BATCH_IMAGES: usize = 256;
 pub const BATCH_BYTES: u64 = 256 << 20;
+/// The most bytes of images for parts of targets kept between batches for later parts (32 of
+/// a 1920 x 1080 target's at four bytes a texel).
+pub const KEPT_PART_BYTES: u64 = 256 << 20;
 /// What a buffer for draws' data is made with at least: draw memory grows by these.
 pub const DRAW_CHUNK_BYTES: u64 = 32 << 20;
 /// The most bytes of draw buffers kept after a batch: the most it has needed (its high-water
