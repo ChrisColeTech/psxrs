@@ -12,6 +12,7 @@ use super::reader::{Reader, address};
 use super::{code, refuse};
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
+use crate::services::gfx10_times::{self, Part};
 
 const PIXEL_WAVE32: u32 = 1 << 15;
 const VERTEX_WAVE32: u32 = 1 << 22;
@@ -52,7 +53,8 @@ impl Place {
         if start == 0 {
             return refuse("a draw without one of its programs");
         }
-        code::read(start, checksum, memory)
+        let read = || code::read(start, checksum, memory);
+        gfx10_times::timed(Part::CodeReads, read)
     }
 
     /// The program with the draw's registers in place of its object's.
