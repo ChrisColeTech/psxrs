@@ -121,6 +121,57 @@ fn a_new_submit_starts_again() {
     assert_eq!(before, [(0, 0), (1, 0), (1, 1)]);
 }
 
+/// Compares are counted with their bytes: a first use apart from one whose texture the submit
+/// before also used, and from later uses. Only the submit just before counts.
+#[test]
+fn texture_uses_are_counted_by_the_submit_before() {
+    use crate::model::tiling::{Surface, TileMode};
+    let _alone = alone();
+    let surface = Surface {
+        mode: TileMode::from_index(8).expect("linear"),
+        element_bytes: 4,
+        block: 1,
+        width: 8,
+        height: 8,
+        pitch: 16,
+        depth: 1,
+        layers: 1,
+        levels: 1,
+        padded: false,
+    };
+    let use_texture = |address: u64, bytes: usize, compared: Compared| {
+        let key = TextureKey {
+            address,
+            swizzle: 0,
+            surface,
+            volume: false,
+            format: ash::vk::Format::R8G8B8A8_UNORM,
+        };
+        texture(&key, bytes, || compared);
+    };
+    let open = submit();
+    use_texture(1, 10, Compared::NotKept);
+    use_texture(1, 10, Compared::Changed);
+    use_texture(2, 200, Compared::Same);
+    drop(open);
+    let open = submit();
+    use_texture(1, 10, Compared::Same);
+    use_texture(2, 200, Compared::Changed);
+    use_texture(3, 3000, Compared::Same);
+    use_texture(3, 3000, Compared::Same);
+    drop(open);
+    // Texture 1 was last used two submits ago.
+    drop(submit());
+    let open = submit();
+    use_texture(1, 10, Compared::Same);
+    drop(open);
+    let none = Amount(0, 0);
+    let first = [Amount(3, 3210), none, Amount(1, 10)];
+    let next = [Amount(1, 10), Amount(1, 200), none];
+    let again = [Amount(1, 3000), Amount(1, 10), none];
+    assert_eq!(taken().textures, [first, next, again]);
+}
+
 /// Past its limits, tracking says what it dropped, and a dropped write may be anywhere.
 #[test]
 fn what_is_dropped_is_counted() {

@@ -49,9 +49,10 @@ impl Totals {
         });
         let points = POINTS.iter().zip(self.points);
         let points = points.map(|(name, count)| format!("{count} {name}"));
-        let [first, again] = self
-            .textures
-            .map(|[same, changed, new]| format!("{same} same, {changed} changed, {new} not kept"));
+        let [first, next, again] = self.textures.map(|uses| {
+            let [same, changed, new] = uses.map(amount);
+            format!("{same} same, {changed} changed, {new} not kept")
+        });
         let mut rest = Reads::default();
         for (_, reads) in kinds().skip(1) {
             rest.more(reads);
@@ -78,8 +79,9 @@ impl Totals {
             repeats(KINDS[0], &self.reads[0]),
             repeats("other reads", &rest),
             format!(
-                "texture compares: first in a submit {first}; again {again}; new ranges that \
-                 overlap another {}",
+                "texture compares: first in a submit, also used in the one before {next}; first, \
+                 not used in the one before {first}; again {again}; new ranges that overlap \
+                 another {}",
                 amount(self.reads[0].overlapping)
             ),
             format!("dropped: {places} places or textures, {writes} writes, {hashes} programs"),

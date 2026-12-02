@@ -125,14 +125,15 @@ pub(crate) fn read<T>(kind: Kind, address: u64, bytes: u64, work: impl FnOnce() 
     result
 }
 
-/// A draw used the texture; `compared` is how its bytes compared with the kept ones.
-pub(crate) fn texture(key: &TextureKey, compared: impl FnOnce() -> Compared) {
-    tracked(|open| open.texture(key, compared()));
+/// A draw used a texture with this many bytes; `compared` is how they compared with the kept
+/// ones.
+pub(crate) fn texture(key: &TextureKey, bytes: usize, compared: impl FnOnce() -> Compared) {
+    tracked(|open| open.texture(key, bytes as u64, compared()));
 }
 
 /// A draw's pixel program was loaded; its hash is from its binary-info record.
 pub(crate) fn pixel_program(hash: u64) {
-    tracked(|open| open.pixel_program(hash));
+    tracked(|open| open.totals.pixel_program(hash));
 }
 
 /// This thread's submit, until it is dropped, on every path.

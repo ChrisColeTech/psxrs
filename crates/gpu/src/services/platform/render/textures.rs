@@ -52,11 +52,11 @@ impl Textures {
             && held.source == texture.bytes
         {
             held.used = self.uses;
-            measured::texture(&texture.key, || Compared::Same);
+            measured::texture(&texture.key, texture.bytes.len(), || Compared::Same);
             return Ok(Arc::clone(&held.image));
         }
         let kept = || Compared::different(self.held.contains_key(&texture.key));
-        measured::texture(&texture.key, kept);
+        measured::texture(&texture.key, texture.bytes.len(), kept);
         let image = Arc::new(self.upload(texture)?);
         let held = Held {
             image: Arc::clone(&image),

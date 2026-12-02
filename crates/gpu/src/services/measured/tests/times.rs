@@ -139,5 +139,7 @@ fn threads_do_not_share_timers() {
 
 #[path = "cost.rs"]
 mod cost;
+#[path = "known.rs"]
+mod known;
 #[path = "repeats.rs"]
 mod repeats;

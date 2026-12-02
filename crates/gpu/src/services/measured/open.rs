@@ -18,10 +18,11 @@ pub(super) struct Last {
     repeated: bool,
 }
 
-/// What a submit read, and how many flips there were when it started.
+/// What a submit read and used, and how many flips there were when it started.
 #[derive(Default)]
 pub(super) struct Seen {
     places: HashMap<Place, Last>,
+    textures: HashSet<TextureKey>,
     flips: u64,
 }
 
@@ -36,7 +37,7 @@ pub(crate) struct Frame {
 }
 
 pub(super) struct Open {
-    totals: Totals,
+    pub totals: Totals,
     /// The time of the timers that have ended inside the current one, and of the tracking.
     inside: Duration,
     current: Option<Span>,
@@ -44,7 +45,6 @@ pub(super) struct Open {
     seen: Seen,
     /// The different texture ranges, for finding the ones that overlap.
     ranges: Vec<(u64, u64)>,
-    textures: HashSet<TextureKey>,
     points: Counts,
     /// The ranges that the executor wrote, in order, up to a limit.
     writes: Vec<(u64, u64)>,
@@ -53,15 +53,17 @@ pub(super) struct Open {
 
 impl Open {
     pub fn new(before: Seen, flips: u64) -> Self {
-        let places = HashMap::new();
+        let seen = Seen {
+            flips,
+            ..Seen::default()
+        };
         Self {
             totals: Totals::default(),
             inside: Duration::ZERO,
             current: None,
             before,
-            seen: Seen { places, flips },
+            seen,
             ranges: Vec::new(),
-            textures: HashSet::new(),
             points: Counts::default(),
             writes: Vec::new(),
             all_writes: 0,
@@ -184,17 +186,15 @@ impl Open {
         };
     }
 
-    pub fn texture(&mut self, key: &TextureKey, compared: Compared) {
-        let again = self.textures.contains(key);
-        if !again && self.textures.len() == MEASURED_PLACES {
+    pub fn texture(&mut self, key: &TextureKey, bytes: u64, compared: Compared) {
+        let again = self.seen.textures.contains(key);
+        if !again && self.seen.textures.len() == MEASURED_PLACES {
             self.totals.dropped[0] += 1;
             return;
         }
-        self.textures.insert(*key);
-        self.totals.textures[usize::from(again)][compared as usize] += 1;
-    }
-
-    pub fn pixel_program(&mut self, hash: u64) {
-        self.totals.pixel_program(hash);
+        let before = self.before.textures.contains(key);
+        self.seen.textures.insert(*key);
+        let used = if again { 2 } else { usize::from(before) };
+        self.totals.textures[used][compared as usize].add(bytes);
     }
 }

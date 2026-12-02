@@ -36,8 +36,145 @@ their names and meanings. Tracking done inside a phase is taken off that phase's
 - **Pixel programs** are the ones loaded for draws. A draw may still be refused after that.
 - **This only counts. It doesn't show that a read may be skipped.**
 
+**How to read the lines:**
+- The `times` sum always matches, because of how it's calculated. **A missing timer adds its
+  time to the timer around it ("packet runs", "draw packets" or "device set-ups"), not to "not
+  timed".** Check those three as well.
+- Submit time excludes the wait for the locks, so it is less than the `graphics` line's.
+- "Device set-ups" is descriptor set-up, and finding or making targets. A repeat can be in
+  several of the lists of points between, so they don't add up to the repeats.
+- Use `PSXRS_LIFT_PROGRESS=1` and nothing else. The draw log, the survey and the frame dump add
+  work, so say if one was on.
+
+`executor/mod.rs` and `renderer/mod.rs` had exactly 200 lines, so each has one changed line.
+That is why the wrapper around `operation` is in `executor/pair.rs`, which had room.
+
+**The device check** (`tests/device_measured.rs`, opt-in) compares the events, error text, guest
+memory and pixels of 20 scenes, with measuring off and then on. For `5fe5b9d`, they matched, with
+validation on. A scratch copy that changed an error's text while measuring failed at seed 0.
+`measured/tests/known.rs` checks each line against sleeps whose times are known. **Open:** in that
+run's first output, 746.6 of 1,374.6 ms was "not timed", and the cause isn't known. A scratch
+copy with prints in its submits had 156.7 of 746.2 ms. The prints themselves take time, so that
+run doesn't explain the first one.
+
 **What it costs** (`measured/tests/cost.rs`, release, **not clean:** the load was 17 to 30%, with
 24 compiler processes open). Off: a timer took 0.43 ns and a read hook 0.42 ns, against 0.32 ns
 for an empty call. On: tracking 6,550 reads of 1,500 places and 786 writes took 1.4 to 1.5 ms in
 each of 5 synthetic submits. The whole submits took 2.2 to 2.3 ms, which also has the hooks' own
 clock reads. A title's addresses and writes differ, so its lines give their own tracking time.
+
+## Step 2: the options
+
+**Scratch sources**, not committed, in `target\reads`: `bench.rs` ((c) and (f)), `watch.rs`
+((e)), `g\race.rs` and `g\cases.rs` ((g)). Build one with `rustc -O --edition 2021 <file>`, then
+run it. They start their own second process. `race.exe <seconds>` takes the time for each
+version. The results are in the `*-out.txt` files beside them. **All are benchmarks of made-up
+memory. None of their times or ratios is a title's.**
+
+**The lead's decisions:** (a) is rejected. (f) is accepted in principle, then (c), after the title
+numbers. (b) waits for them. (d) isn't started. (g) is a study, and nothing is merged.
+
+- **(a), points in the stream.** If the CPU writes texture A and then pointer B, a draw that reads
+  the new B but keeps the old A may show a mix that no console shows. No source was found for
+  the console's caches and read order.
+- **(c) and (f)**, as today's time over theirs, in two runs (load 18 to 34%): at 1 MB, (c) 2.2 and
+  2.2, (f) with 256 KB blocks 2.5 and 2.4. At 4 MB, 1.7 and 1.7, and 2.6 and 2.3. At 16 MB, 1.8
+  and 1.9, and 2.2 and 2.6. At 4 and 64 KB, the gain is about the size of the noise.
+- **(e), `GetWriteWatch`.** It reported `NtWriteVirtualMemory` and `WriteProcessMemory` from the
+  host, the guest's own stores, and `ReadFile`. **It missed at least 7 of 8 pages that were
+  decommitted and committed again, which the runner's `UNMAP` and `MAP` can do.** Overlapped
+  I/O, large pages, GPU writes and second mappings weren't tested. Only the guest can ask it.
+
+**(f), agreed with W-BATCH, which reviews the diff.** `TextureSpec` holds `New` bytes, or an
+opaque `Kept` value that has the image and its bytes from the moment they match. A read-only
+lookup on the render device goes beside `is_target`. The batch keeps only the image, not the
+bytes. Whole-range checks come before the first read, and a kept copy of another length is
+`New`. **A block that differed is never read again:** the new bytes are exactly what was compared,
+then the rest. A failed read names the whole range and leaves nothing. A read of several blocks
+isn't a snapshot, and neither was today's shown to be one. `Kept` never replaces a newer entry.
+PS5 draws always use `New`, and still read through `Checked`. `build.rs`'s `apart` needs the
+whole byte length. `resources.rs` (after A6's clamp has merged) and `gfx10_quad_data.rs` wrap
+their bytes. The compare moves from the "textures" phase to "reads", so neither can be compared
+with an older run's.
+
+## Step 3: (g), write faults and a shared map
+
+**Each page has one word** that the host and the guest share: the number of changes, and the
+number of handlers (or host writers) between their mark and the end of their unprotect (busy).
+- **Handler:** add a change and a busy, make the page read-write, subtract the busy, and retry.
+- **Arm:** note the word, and stop if it is busy. Make the page read-only, and then read it.
+- **Use:** the bytes are current only if every page's word is what was noted. If not, use (f).
+
+**Why busy is needed.** A handler can mark, the host can then note the word and protect the page,
+and the handler can then unprotect it. Later stores don't fault, and a counter alone still
+matches. With busy, an unprotect that comes after the host's protect belongs to a handler that
+marks after the host's note, and changes only go up (they wrap after 2^32). Marking comes before
+unprotecting, so a store that another thread makes after the unprotect is also seen.
+
+**Argument.** Take a write that comes before a use. If it came before the read, the kept bytes
+have it. If not, a later unprotect let it happen, and its mark came first, so the use sees it.
+**This needs two facts about Windows that weren't proven here:** `VirtualProtectEx` returns only
+when no processor can still store through the old access without the host's read seeing it. And
+a thread that stores after an unprotect makes its earlier mark visible to anyone who sees that
+store. It also needs every other writer to follow the rules below. **So the ordering isn't
+proven.** The race test below can find a miss, but can't show that there are none.
+
+**Race test** (four writers, random pauses, 45 s for each version; load 40% at the start): the
+protocol made 143,101 clean checks and missed 0 writes. Unprotecting first missed 6, no busy
+missed 96, and reading before arming missed 935. An 8 s run had the same pattern. It has no host
+writers, `MAP`, `UNMAP` or `PROTECT`, and doesn't run the lifted code.
+
+| Writer or case | Result |
+|---|---|
+| Stores across two pages (8 bytes and AVX), locked add, compare-exchange (also when it fails) and `cmpxchg16b`, `rep stosb` and `movsb`, two threads in one page | pass (prototype). One test also kept a `ymm` register, the flags and x87 across its fault |
+| The lifted code's own stores (`lx_store`, `lx_cas`, the `ymm` and string helpers) | unknown: they are the same kinds of instructions, but none was run |
+| A fiber with a 64 KB stack | pass (prototype). The runner has none today |
+| Faults that are the title's own (a store to a read-only or no-access page, and a read of a no-access page) | pass (prototype): each reaches the report, and nothing is marked. Real reports weren't compared. The handler must run before `report_exception`, which prints every fault it sees |
+| A title's `PROTECT` while a handler restores a page | unknown: without a runner lock, the handler can give the title back access that it took away. The title's protection must be what decides |
+| Host writes: every `write_memory`, the executor's labels, DMA, `WRITE_DATA` and dumps, PS5 writes, VideoOut labels and flip patches | fail as they are: both host write calls fail on an armed page. They all go through `Access::write`, which would have to mark with busy, unprotect, write, and end busy. Not built |
+| The same writes through the pipe (`WRITE`, only for images that don't answer `BASE`) | unknown: these are the runner's own stores, so the handler should see them |
+| `MAP` and `UNMAP` | fail as they are: committing an armed page again makes it writable, and the next store isn't marked. Committing again after a decommit makes it zero. Both must mark their pages, with busy, under a lock that arming also takes |
+| Thread and TLS set-up | fail if armed: it commits fixed ranges again and then stores. Never arm memory below `LX_MAP` |
+| Loading, imports, and arguments | before any arming |
+| File reads into guest memory | a direct `ReadFile` fails on an armed page (998). None was found after loading: the host reads the file, then uses `Access::write` |
+| Second mappings and GPU writes to guest memory | none found by a search. Nothing imports guest memory into Vulkan |
+| Windows unwinding, exception handlers, a thread ended in a handler, and a handler while the thread holds a lock that the handler needs | unknown |
+| Little stack left | unknown: with 32 KB above the lowest address, tracked and untracked stores both work, and with 28 KB or less both overflow. **The lifted code runs on native stacks of the size that the title asks for, so what a fault needs is a risk** |
+
+**Costs** (two runs; load 51% then 44%, and not recorded then 27%; not clean, so compare within
+one run): a first store with the handler took 2.5 and 2.6 us. Medians in microseconds, for the
+two runs:
+
+| Range | Arm | Check each page's word | Read and compare with (f) |
+|---|---|---|---|
+| 64 KB | 1.1, 1.2 | 0.1, 0.1 | 8.2, 8.5 |
+| 1 MB | 7.1, 6.9 | 0.2, 0.2 | 108, 99 |
+| 4 MB | 37, 34 | 0.7, 0.6 | 479, 447 |
+| 16 MB | 412, 194 | 6.2, 6.2 | 3,723, 3,384 |
+
+The check read the host's own memory, not a shared section the guest was writing to. Arming
+wasn't timed while guest threads ran. **Both may cost more in a title.** A page that is armed and
+then written costs a fault for nothing, and it takes other data in the page with it. **Whether
+(g) helps depends on how often its ranges are written, which isn't known.**
+
+**If it goes ahead:** arm only texture ranges, only in `LX_MAP` memory that the host mapped
+read-write and whose protection the title hasn't changed, and only after a few unchanged uses.
+Stop for a range that changes often. This needs a change to `runner.c` and a relink. From
+reading the code, the lifted code and its header don't change, so `CODE` should stay the same.
+**No new message is needed:** the host can name the shared section in an environment variable
+(it already sets one for the image), and the runner can say in the section that it is ready. So
+`PROTOCOL` can stay 1. An old image never says that it is ready, and the host uses (f). An old
+host sets no variable, and the runner stays as it is. With another `PROTOCOL`, `lift-run`
+refuses the package, so there would be no fallback. **None of this is built.**
+
+**A smaller version.** Only marking the host's writes misses the title's own stores, so it can't
+skip a check. The smallest useful version is the one above, in a checking mode first: every use
+still runs (f), which decides, and a range that the map calls clean but whose bytes differ is
+counted and reported. That risks no stale kept copy, but it still changes page protection. One
+difference would rule (g) out. No difference still wouldn't prove it.
+
+**Recommendation: (g) isn't safe to use yet.** The race test finds no miss, and its costs look
+promising. But the ordering needs two facts that aren't proven, and host writes, `MAP` and
+`UNMAP` fail as they are. `PROTECT` and the stack a fault needs are unknown. Build (f) first,
+when the title numbers support it. Consider a checking mode only after that, if large textures
+still cost too much and the lead accepts a relink.

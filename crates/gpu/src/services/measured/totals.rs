@@ -78,8 +78,9 @@ pub(super) struct Totals {
     pub spans: [(u64, Duration); SPANS.len()],
     pub reads: [Reads; KINDS.len()],
     pub points: [u64; POINTS.len()],
-    /// A texture's first use in its submit, and its later ones, by `Compared`.
-    pub textures: [[u64; 3]; 2],
+    /// Uses of textures, by `Compared`: the first in a submit when the submit before didn't use
+    /// the texture, the first when it did (so "same" is unchanged since then), and later ones.
+    pub textures: [[Amount; 3]; 3],
     pub programs: BTreeSet<u64>,
     /// What didn't fit: places and textures, writes, programs.
     pub dropped: [u64; 3],
@@ -99,11 +100,13 @@ impl Totals {
         for (mine, theirs) in self.reads.iter_mut().zip(&other.reads) {
             mine.more(theirs);
         }
-        let points = self.points.iter_mut().zip(other.points);
         let uses = self.textures.iter_mut().flatten();
-        let uses = uses.zip(other.textures.into_iter().flatten());
+        for (mine, theirs) in uses.zip(other.textures.into_iter().flatten()) {
+            mine.more(theirs);
+        }
+        let points = self.points.iter_mut().zip(other.points);
         let dropped = self.dropped.iter_mut().zip(other.dropped);
-        for (mine, theirs) in points.chain(uses).chain(dropped) {
+        for (mine, theirs) in points.chain(dropped) {
             *mine += theirs;
         }
         for hash in &other.programs {

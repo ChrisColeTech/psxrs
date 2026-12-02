@@ -9,10 +9,12 @@ mod batch;
 #[path = "support/texture_scene.rs"]
 mod scene;
 
+use std::collections::BTreeSet;
+
 use batch::{Random, memory, pixels, steps};
 use gpu::{Host, HostOptions, start_measuring, take_measures};
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess};
-use scene::{BASE, Memory, operation, place};
+use scene::{BASE, Memory, SCREEN, VERTEX, operation, place};
 
 const SCENES: u64 = 20;
 const DRAWS: u32 = 40;
@@ -50,6 +52,26 @@ fn submit(host: &Host, memory: &Memory, [first, second]: [&[u32]; 2]) -> Ran {
     ran.map_err(|error| error.to_string())
 }
 
+/// Fills the target with the colour in a constant buffer, and answers its pixels.
+fn buffer(host: &Host) -> Vec<[u8; 3]> {
+    const COLOR: u64 = BASE + 0x3000;
+    let program = [
+        0xc282_0100, // s_buffer_load_dwordx4 s[4:7], s[0:3], 0
+        0x7e00_0204, // v_mov_b32 v0, s4
+        0x7e02_0205, // v_mov_b32 v1, s5
+        0x7e04_0206, // v_mov_b32 v2, s6
+        0x7e06_0207, // v_mov_b32 v3, s7
+        0xf800_180f, // exp mrt0 v0, v1, v2, v3 done vm
+        0x0302_0100,
+        0xbf81_0000, // s_endpgm
+    ];
+    let memory = Memory::new(0x10_0000);
+    memory.floats(COLOR, &[1.0, 0.0, 1.0, 1.0]);
+    let view = [COLOR as u32, 16 << 16, 1, 0xfac | 7 << 12 | 14 << 15];
+    scene::draw_programs(host, &memory, SCREEN, (&VERTEX, &[]), (&program, &view));
+    scene::screen(host, &memory)
+}
+
 #[test]
 fn measuring_changes_nothing_that_is_drawn_or_returned() {
     if std::env::var_os("PSXRS_VULKAN").is_none() {
@@ -60,9 +82,14 @@ fn measuring_changes_nothing_that_is_drawn_or_returned() {
     let off = host();
     println!("graphics: {}", off.describe().expect("describe"));
     let before = scenes(&off);
+    // A host of its own: the scenes leave registers that this draw doesn't set.
+    let filled = buffer(&host());
+    let colors: BTreeSet<[u8; 3]> = filled.iter().copied().collect();
+    assert_eq!(colors, BTreeSet::from([[255, 0, 255]]));
     assert_eq!(take_measures(), Vec::<String>::new(), "nothing is measured");
     start_measuring();
     let after = scenes(&host());
+    assert!(filled == buffer(&host()), "the constant buffer's pixels");
     for (seed, (before, after)) in before.iter().zip(&after).enumerate() {
         assert!(before.0[0].as_ref().is_ok_and(|events| events.len() == 1));
         assert!(before.0[1].is_err(), "{:?}", before.0[1]);
@@ -72,17 +99,14 @@ fn measuring_changes_nothing_that_is_drawn_or_returned() {
     }
     let lines = take_measures();
     println!("{}", lines.join("\n"));
-    let submits = format!("times: {} submits ", SCENES * 2);
+    let submits = format!("times: {} submits ", SCENES * 2 + 1);
     assert!(lines[0].starts_with(&submits), "{}", lines[0]);
-    // The scenes have draws with and without textures, streams and indices.
-    for kind in ["textures", "streams", "indices", "buffers", "descriptors"] {
+    // The scenes read every other kind, and the last draw reads the one buffer.
+    for kind in ["textures", "streams", "indices", "descriptors"] {
         let none = [format!(": 0 {kind} "), format!(", 0 {kind} ")];
         let counted = lines[2].contains(&format!(" {kind} "));
         let some = !none.iter().any(|none| lines[2].contains(none.as_str()));
-        assert!(
-            counted && (some || kind == "buffers"),
-            "{kind}: {}",
-            lines[2]
-        );
+        assert!(counted && some, "{kind}: {}", lines[2]);
     }
+    assert!(lines[2].contains(", 1 buffers "), "{}", lines[2]);
 }
