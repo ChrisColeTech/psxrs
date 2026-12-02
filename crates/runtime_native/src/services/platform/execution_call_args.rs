@@ -56,7 +56,7 @@ pub(crate) fn dispatch(
     };
     let result = registry.call(os::Call {
         backend: os::Backend::Native,
-        thread: 0,
+        thread: GuestCalls::current().0,
         module: library,
         nid,
         caller,

@@ -10,6 +10,7 @@ mod module_image;
 mod package;
 mod package_binding;
 mod package_patch_validation;
+mod package_process;
 mod package_startup;
 mod package_validation;
 mod runtime;

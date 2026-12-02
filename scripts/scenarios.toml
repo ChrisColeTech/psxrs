@@ -157,3 +157,12 @@ steps = ["status", "focus", "press Cross+Up", "wait 0.3", "shot held",
 [ps4-folder-pad.checks]
 held = "pad line shows buttons 0x00004010 while Cross and Up are held"
 rest = "pad line shows buttons 0x00000000 after every release"
+
+[neptunia-native-startup]
+backend = "native"
+headless = true
+source = 'target/r3-neptunia'
+app0 = 'P:\Games\PS4\DUMPS\Senran Kagura Neptunia X Senran Kagura Ninja Wars [CUSA29604]\CUSA29604'
+seconds = 30
+steps = []
+about = "Bounded native startup; reports exact stop, no graphics or gameplay claim"

@@ -46,6 +46,10 @@ pub(crate) fn thread_local(package: &LoadedPackage) -> Result<ThreadLocal, Runti
 }
 
 pub(crate) fn direct_memory_size(package: &LoadedPackage) -> Result<u64, RuntimeError> {
+    memory_sizes(package).map(|(direct, _)| direct)
+}
+
+pub(crate) fn memory_sizes(package: &LoadedPackage) -> Result<(u64, u64), RuntimeError> {
     let parameters = package
         .manifest
         .runtime
@@ -60,12 +64,13 @@ pub(crate) fn direct_memory_size(package: &LoadedPackage) -> Result<u64, Runtime
         .then(|| read_u64(package, flexible_pointer))
         .transpose()?;
     let extended_two = parameter_flag(package, memory, memory_size, 0x28, 0x30)?;
-    let flexible_mib = flexible.map_or(512, |value| (value >> 20) + 64);
+    let flexible = flexible.unwrap_or(448 << 20);
+    let flexible_mib = (flexible >> 20) + 64;
     let mut total_mib = 5_248u64;
     if (sdk as u32) < 0x0500_0000 && !extended_two {
         total_mib -= 128;
     }
-    Ok(total_mib.saturating_sub(flexible_mib) << 20)
+    Ok((total_mib.saturating_sub(flexible_mib) << 20, flexible))
 }
 
 fn conditional_u64(

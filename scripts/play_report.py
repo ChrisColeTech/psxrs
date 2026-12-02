@@ -165,6 +165,9 @@ def write(folder):
     measured = metrics(folder, meta.get('window'))
     if lift:
         measured.update(backend='lift', game_reason=None, gpu_reason=None)
+    elif meta['backend'] == 'native':
+        measured.update(backend='native', game_reason='headless native probe',
+                        gpu_reason='graphics not connected', frames=None)
     report = dict(scenario=meta['scenario'], source=meta['source'], backend=meta['backend'], **result,
                   metrics=measured, route=route, off_route=off_route,
                   anomalies=anomalies(folder, meta.get('window'), shots),
@@ -182,6 +185,11 @@ def write(folder):
                                                         result.get('ended'), result.get('closed')),
                   '- frames %s; fps mean %s over the window %s' % (
                       measured.get('frames'), measured.get('fps_mean'), meta.get('window'))]
+    elif meta['backend'] == 'native':
+        lines += ['- headless imports: %s; first flip: %s' % (
+                      result.get('native_imports'), result.get('first_flip')),
+                  '- stop: %s' % result.get('step_error'),
+                  '- GPU counters: unavailable (graphics not connected)']
     else:
         lines.append('- runtime frames: 0 (runtime not active); '
                      'GPU counters: unavailable (runtime not active)')

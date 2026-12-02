@@ -82,17 +82,27 @@ fn runtime(
     host_imports: &[(String, String)],
     vfs: Vfs,
 ) -> Result<NativeRuntime, RuntimeError> {
+    let mut registry = os::Registry::default();
+    os::register_kernel_with(&mut registry, direct_memory_size, os::silent_audio()).map_err(
+        |error| RuntimeError::new("OS startup registry", "registration", error.to_string()),
+    )?;
+    package.register_process(&mut registry)?;
+    os::register_files(&mut registry, vfs.clone())
+        .and_then(|()| os::register_np_trophy(&mut registry, vfs.clone()))
+        .and_then(|()| os::register_app_parameters(&mut registry, vfs.clone()))
+        .and_then(|()| os::register_playgo(&mut registry, vfs.clone(), os::SYSTEM_LANGUAGE))
+        .map_err(|error| {
+            RuntimeError::new("OS file registry", "registration", error.to_string())
+        })?;
     let mut runtime = NativeRuntime::new(package)?;
     if std::env::var_os("PSXRS_X5_CONTINUE").is_some() {
         runtime.continue_past_startup();
     }
     runtime.set_vfs(vfs);
-    runtime_native::register_startup(runtime.registry_mut(), direct_memory_size).map_err(
-        |error| RuntimeError::new("OS startup registry", "registration", error.to_string()),
-    )?;
+    *runtime.registry_mut() = registry;
     for (library, nid) in host_imports {
         if !runtime.registry_mut().contains(library, nid) {
-            let name = os::ps4_name(library, nid).unwrap_or(nid);
+            let name = os::nid_name(library, nid).unwrap_or(nid);
             runtime
                 .registry_mut()
                 .register_unimplemented(library, nid, name)
