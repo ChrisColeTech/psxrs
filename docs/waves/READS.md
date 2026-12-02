@@ -110,7 +110,63 @@ had an overlapping write between. Frees took 5.0 s and the copy into draw memory
   at most 256 MB and 256 buffers. Only memory is used again: the read overwrites every byte. A
   request that fails after some reads frees those buffers instead, which changes no result.
   **The frees timer now times giving buffers back** (`measured::draw` takes a `keep`).
-- **Not built yet:** (f), one read per range within a draw, reading into draw memory.
+- **A draw reads each stream range once** (`bindings::stream_bytes`, the lead's decision). A
+  stream whose exact range an earlier stream of the same draw read raw gets a copy of those
+  bytes. Only within one draw, and only an equal range; integer streams are never a source.
+  Copies are not guest reads, so the read counts leave them out.
+- **Not built:** (f), and reading straight into draw memory.
+
+## (f) for textures: the plan, not built
+
+**Whether it is worth building waits for the next battle run on main with (c).** Run 48 is built
+from `a97b632`, without (c), so it shows batching alone, not what is left after (c). Read its
+successor's lines: the reads phase and "textures" for textures, and the frees.
+
+**What it does.** A texture's use reads its whole range in 256 KB blocks into one reused buffer,
+and compares each block with the kept bytes. When every block matches, the draw uses the kept
+image with no copy. At the first difference, the new bytes are built from exactly what was
+compared: the matching part, that block as read, then the rest. **Every byte is still read and
+compared on every use.**
+
+**The interface, agreed with W-BATCH (which reviews the diff):**
+- `TextureSpec`'s bytes become an enum: `New(Vec<u8>)`, or an opaque `Kept` value that holds
+  the image and the bytes it was made from, with a method for those bytes. Two fields, which
+  could both be set or neither, were rejected.
+- A read-only lookup on the render device, passed beside `is_target` in `request()`. It changes
+  nothing, doesn't count as a use, and never ends a batch.
+- `Textures::image` for `Kept`: return its image, and update its last use if its entry still
+  holds the same `Arc`. Never put an older one back over a newer entry. For `New`: compare with
+  the current entry, as now.
+
+**W-BATCH's five conditions:**
+1. The batch keeps only the `Arc<Image>`, not the kept bytes (they aren't in any limit).
+2. PS5 draws always use `New`, and still read through `Checked`.
+3. Check the whole range first (`READ_LIMIT`, and that the kept bytes have the layout's
+   length; another length is `New`). A failed read gives the whole range's error and no part.
+4. Never read a block again after it differed. Say so in the code. Neither today's single read
+   nor block reads is a snapshot; make no claim about tearing without measuring it.
+5. A refused draw may drop the last `Arc` to an evicted image: test it, and add no clean-up that
+   assumes the image is still in the cache.
+
+**A6's uses (`gfx10`):** `build.rs`'s `apart` reads the full byte length from `key.address`, so
+the new type needs a method for it; tell A6 and the lead before changing that line.
+`resources.rs` and `tests/support/gfx10_quad_data.rs` only wrap their bytes as `New`. A6's clamp
+has merged, so that line may change.
+
+**Other uses:** `draw_log.rs` (the texture's bytes, for its line), `pool.rs`'s `keep_bound`
+(only `New` bytes go back to the pool), and `bound.rs`'s `texture` (where the compare runs).
+
+**Tests, from W-BATCH's list:** changes to the first and last byte of each block, a shorter last
+block, and a range shorter than one block. Memory that changes between two reads, with the same
+key twice in one draw, A then B and B then A, checking both bindings' pixels. An eviction and a
+replacement between the lookup and `image()`, with a tiny cache limit, also while a batch holds
+the old image, with validation on. A refused draw that holds the last `Arc`. A read that fails
+partway: its error text, and that nothing was uploaded. A guest that counts reads, showing that
+every use still reads every byte. The 300 scenes against main's pixels, unchanged PS5 tests, and a
+version that skips blocks, which must fail them.
+
+**Its numbers move:** the compare moves from the "textures" phase into "reads", so neither can be
+compared with an older run's.
 
 ## (b) for streams: a design, not built
 
