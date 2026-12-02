@@ -139,6 +139,180 @@ it).
 a time, and is submitted and waited for alone (`RenderDevice::draw`). Any of these could be
 the cause; the run decides which.
 
+### The timing (`bf94c09`, on main as `475073a`)
+
+`lift progress gfx10: <n> buffers <ms>, with <n> draws <ms> (building <ms>, with <n> module
+lookups, <n> compiles and <n> code reads; the device <ms>), <n> waits on memory, <n>
+safe-buffer waits and <n> flips`. Each part's time includes the parts inside it, and a draw
+includes its wait for the renderer's lock. Gate on tree `eff5b9b`: fmt exit 0 with no output,
+clippy exit 0, 1,859 workspace tests.
+
+### Run 38: the baseline (2026-12-02, 00:03 to 00:11)
+
+Host `m-624c8cb7` (release from `bf94c09`), `tetris-fixed` (`90ef55dc...`, the same after),
+quiet, `PSXRS_LIFT_PROGRESS=1` and nothing else, GPU 1 free at two checks 34 s apart, the
+graphics line and nvidia-smi on bus 04 within 10 s.
+
+- **Run 38 itself** (00:03:09) was quit by my own watcher after 13 s, with nothing pressed: it
+  was given launcher 0, and its rule "a child of the launcher" matched System and Idle. A slip.
+- **Run 38b** (00:03:38) took run 37's route with presses of 0.3 s, each seen the first time:
+  Cross on the title, Square, Cross on Tetris Time Warp, Cross on PLAY GAME, Cross on Time
+  Warp's title, Cross on SINGLE PLAYER, Cross on TIME WARP SCORE ATTACK, Cross on START.
+  Gameplay from 00:11:08 (`captures\090.png`: the board, an I piece, LINES 0, TIME 00:00:00).
+  At 00:11:23 the watcher quit it, because another agent's nxrs build started
+  (`nxrs.exe --select-title "SENRAN KAGURA 2" --build`). So there are 15 s of gameplay, not
+  60, and the last interval may have had that build beside it. The watcher now looks only at
+  processes on bus 04 (the lead's rule).
+
+| 10 s interval | Flips | Frame median | Buffers | Draws | Building | Compiles | The device | GPU |
+|---|---|---|---|---|---|---|---|---|
+| menus and library, 6 clean intervals | 105 to 113 | 88.9 to 93.8 ms | 7.45 to 7.66 s | 2,835 to 3,098 | 4.0 to 4.2 s | 0.67 to 0.74 s (about 5,100) | 2.30 to 2.39 s | 0.18 s |
+| gameplay, from 00:11:13 (**not clean**) | 71 | 144.2 ms | 8.60 s | 1,846 | 5.14 s | 0.44 s | 2.17 s | 0.09 s |
+
+Waits on memory took 0 ms, safe-buffer waits 0 ms and flips 0.03 to 0.05 s. Code reads took
+0.02 to 0.03 s. In the device's 2.3 s, the renderer's phases give textures 0.94 to 1.25 s,
+batches 0.42 to 0.70 s (all "alone", one draw each, GPU 0.09 to 0.18 s), draws 0.06 to 0.09 s
+and pipelines 0.01 s.
+
+**Verdict: the host's CPU on the thread that submits is the limit.** That thread spends 75 to
+85% of each interval inside AGC buffers; the GPU is busy for 1 to 2% of it, and there are no
+waits on memory. **Compiling is about 7%, so it isn't the biggest cause.** The biggest part is
+building outside its compiles, about 3.4 s of 10 s. By the code, building reads every V#
+buffer whole (stride times records) and every texture whole from guest memory for every draw;
+the device's textures phase then compares the texture's bytes with the kept image.
+
+### Kept modules (`ab0c3ee`)
+
+A PS5 module is kept by its **whole compile input**, the `ShaderBinary` given to
+`shader::compile` (code, user words, tables, fetch shapes, every register field), and compiled
+from that key alone (`gfx10/modules.rs`), so a kept module is the one a compile would make.
+The code is still read and compared in full on every draw. A refused program keeps nothing.
+A draw's report (`depth_log`) compiles for itself. Tests (`gfx10/tests/modules.rs`, new code,
+so nothing older can fail them): the same input gives the kept module, which is the one a
+compile makes; one byte of code, one user word and one register field each give another
+module, the one their own input compiles to; a refusal is refused again in the same words;
+past the limit the oldest is compiled again. Gate on tree `1b5d419`: fmt exit 0 with no
+output, clippy exit 0, 1,863 workspace tests. **Not yet run on a device or in the title.**
+
+### What building reads (this commit)
+
+`lift progress gfx10 reads: <n> buffers <MB> <ms>, <n> textures ..., <n> formatted loads ...,
+<n> index lists ...`, each inside building's time. The next GPU turn splits building's 3.4 s
+with it. The lead's decision: the fix routes the gfx10 path through the PS4's existing pieces
+(the read pool, the once-per-draw stream share, (f) for textures from W-TEXREADS and the used
+vertex range from W-STREAMS) once they have merged, and builds no new mechanism. Gate on tree
+`08a9640` (`208c731`): fmt exit 0 with no output, clippy exit 0, 1,863 workspace tests.
+
+### Run 39: kept modules, and what building reads (2026-12-02, 00:29 to 00:38)
+
+Host `m-25dce79e` (release from `208c731`), the same package (hash the same after), quiet,
+`PSXRS_LIFT_PROGRESS=1` only. GPU 1 free at 00:28:33 and 00:29:06; the graphics line and
+nvidia-smi on bus 04 at 00:29:16. The watcher looked only at bus 04 and saw nothing. Run 37's
+route, presses of 0.3 s, each seen the first time (`run.log`: 280.0 to 438.7 s). Gameplay from
+00:36:42 (`captures\087.png`); `final.png` at 00:37:55 shows the game's clock at 00:00:24 with
+an S piece falling and a Z landed. `quit` at 528.9 s; the player and both children ended.
+Nothing else ran on the GPU, and no build ran beside it.
+
+| 10 s interval | Flips | Frame median | Buffers | Building | Texture reads | The device |
+|---|---|---|---|---|---|---|
+| title screen, run 38b (6) | 105 to 113 | 88.9 to 93.8 ms | 7.45 to 7.66 s | 4.0 to 4.2 s (compiles 0.67 to 0.74 s) | not measured | 2.30 to 2.39 s |
+| title screen, run 39 (8) | 112 to 127 | 78.4 to 88.7 ms | 7.22 to 7.73 s | 3.64 to 3.83 s (compiles 0) | not split | |
+| **gameplay, run 39 (6)** | 108 to 109 | 90.9 to 92.3 ms | 7.56 to 7.62 s | 3.81 to 3.93 s | 1,744 to 1,837 reads, 10.8 to 11.3 GB, 3.03 to 3.12 s | 2.58 to 2.67 s |
+
+- **Kept modules:** after the first minutes there are no compiles (0 to 37 an interval), and
+  about 6,000 lookups take 25 to 30 ms. The title screen went from about 109 to about 117
+  flips in 10 s, about 7%, which is about the compile time that went.
+- **Gameplay runs at about 10.8 FPS** (frame median 91 to 92 ms), with about 31.5 draws a
+  frame. The submit thread spends 7.6 s of each 10 s in buffers; the GPU 0.16 s.
+- **What building reads in gameplay:** textures 11.2 GB in 10 s (about 6.3 MB a read, 1,800
+  reads), 3.03 to 3.07 s; buffers 116 to 122 MB, 26 ms; formatted loads 196 to 218 MB, 33 ms;
+  index lists 1 MB, 6 ms. **So whole-texture reads are about 80% of building and 40% of
+  each interval.** The device's textures phase (comparing those bytes with the kept image) is
+  another 0.96 to 0.98 s, and batches (each draw alone) 0.75 to 0.78 s, of which GPU 0.16 s.
+- **The biggest exact cause is reading and comparing every texture whole, for every draw:**
+  about 4.0 s of 10 s. Buffers, formatted loads and indices together are under 0.07 s, so the
+  stream pieces (W-STREAMS) would change little for this title.
+
+### PS5 textures through the kept-texture compare (`d7cb015`, after merging main `3b7f90a`)
+
+The lead lifted READS.md's condition 2 for gfx10. A PS5 texture in memory now goes through
+`texture_reads::texture_bytes` with the device's read-only `kept_texture` lookup, as a PS4
+draw's does since W-TEXREADS, and still through the checked memory, so every target and HTILE
+refusal is as before. Every byte is read and compared on every use. A draw's report
+(`depth_log`) and the scene tests read every texture as new. The new device test
+`gfx10_linear::a_change_in_any_block_of_a_kept_texture_is_seen` draws a 512 KB texture (two
+256 KB blocks) unchanged, then with its second block changed, then with its first rows
+changed, and checks every pixel. Gate on tree `09e5449`: fmt exit 0 with no output, clippy
+exit 0, 1,895 workspace tests. The merge `35142b2` (tree `7e79f23`): the same, 1,894.
+
+### Repeats of texture reads (`8f05ec0`)
+
+`lift progress gfx10 textures: <n> reads, <n> of them again in the same draw and <n> again in
+another draw of the same buffer` (a range is an address and a length). Only counting. The
+lead's reading of the cases: a range read twice in one draw may be read once (the stream
+argument from W-READS); a range kept from one draw to another is READS.md's rejected (a); and
+(g) isn't safe yet. Gate on tree `ae36a96`: fmt exit 0 with no output, clippy exit 0, 1,896.
+
+### The device suite on `8f05ec0` (2026-12-02, 01:00 to 01:09)
+
+Tree `ae36a96`, `PSXRS_VULKAN=1`, the validation layer from `vksdk-x`, `--no-fail-fast
+--nocapture`: exit 0, all 58 programs ran, 727 tests passed, none failed or was ignored. The
+only kind of validation message was `04441` (156 times), and all 96 device names printed were
+on PCI bus 04. A first try at 00:38 stopped inside its 31st program (`gfx10_formats`) with exit
+code 1 and no result line, at the same moment as every other shell of this session's; it isn't
+counted (383 passed and none failed before it).
+
+### Run 40: kept textures (2026-12-02, 01:10 to 01:15)
+
+Host `m-699e7211` (release from `8f05ec0`), the same package (hash the same after), quiet,
+`PSXRS_LIFT_PROGRESS=1` only. GPU 1 free at 01:09:28 and 01:10:00. **Slip:** the graphics line
+and nvidia-smi were read at 01:11:42, about 100 s after the start, not within 30 s; both showed
+bus 04. The watcher saw nothing. Run 37's route, every press of 0.3 s seen the first time; the
+title screen came at about 100 s instead of 260. Gameplay from 01:13:47 ("GO!",
+`captures\043.png`), 70 s with no input, `quit` at 294 s.
+
+| Gameplay, 10 s intervals | Flips | Frame median | Buffers | Building | Texture reads | Device | Batches |
+|---|---|---|---|---|---|---|---|
+| run 39 (6) | 108 to 109 | 90.9 to 92.3 ms | 7.56 to 7.62 s | 3.81 to 3.93 s | 10.8 to 11.3 GB, 3.03 to 3.12 s | 2.58 to 2.67 s (textures phase 0.96 to 0.98 s) | 0.75 to 0.78 s |
+| **run 40 (5)** | **151 to 165** | **60.3 to 65.8 ms** | 6.54 to 6.78 s | 4.10 to 4.27 s | 16.0 to 17.5 GB, 3.04 to 3.19 s | 2.31 to 2.41 s (textures phase 1 ms) | 1.05 to 1.13 s |
+
+- **Gameplay is about 16 FPS** (frame median 60 to 66 ms), from about 10.8. Every byte of every
+  texture is still read; the draw uses the kept image, and the second compare is gone.
+- **Repeats:** none in the same draw; 1,782 to 1,906 of about 2,800 reads (about 65%) are of a
+  range that an earlier draw of the same buffer read. A frame has about 17.7 texture reads of
+  about 6 distinct ranges. So reading a range once per draw would save nothing here, and the
+  repeats are all of the kind READS.md rejected.
+- **Next biggest:** the batches, about 1.1 s (each of about 32 draws a frame alone; GPU 0.23 s,
+  the CPU waiting 1.04 to 1.11 s).
+
+**The lead's decision on the repeats:** reads aren't kept from one draw for another; the 65%
+stay as they are.
+
+### Batching PS5 draws that don't count (built after merging main `cd3e43f`)
+
+What the plan below says, built as it says: `htile::Cleared::draw` records a draw with no HTILE
+use; a test and a clear stay alone. `gfx10/effects.rs` finishes the open batch before a release
+(end of pipe), a wait or safe-buffer wait (wait) and a flip (target shown); a write finishes
+nothing. `device::finished` finishes it at every buffer's end, also after a stop, and names both
+errors when both fail. The device test `gfx10_batches` (one test, because the batch counts are
+the process's) checks each kind by its batches and pixels; on the old code its first case ends
+two "alone" batches instead of one "target shown" batch of two draws. The merge `fabbe67` alone
+fails the style test (`renderer/mod.rs` at 203 lines); this commit brings it back to 200.
+
+### Batching PS5 draws that don't count (the plan)
+
+The lead's decision (after run 40): PS5 draws that need neither the HTILE rule nor the counting
+rule go into W-BATCH's batches, with the same flush rules, barrier tests and recording checks
+as the PS4's (BATCH.md). In `htile::Cleared::draw`: a draw with no HTILE use is recorded
+(`RenderDevice::record`); a test on a surface with HTILE stays alone (`draw`); a clear stays
+alone and counted (`draw_counting`). Each command that the CPU could act on (a write, a
+release, a wait, a safe-buffer wait, a flip), the end of each buffer and every stop finish
+what is open first, so "whatever the CPU can see after a draw comes after it" (the module
+note in `services/gfx10.rs`) still holds. Showing a target already flushes
+(`pictures::present`). Tests, one for each kind: a recorded draw shares a batch, a test on
+HTILE and a counted clear are each alone, each point and the buffer's end flush before they
+act, and a frame drawn batched has the same pixels as one drawn a draw at a time.
+
 ## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
 
 Base `610bbab`, branch `wave-a6`, with main merged up to `b821eb6` (`88a461f`). **The title ran

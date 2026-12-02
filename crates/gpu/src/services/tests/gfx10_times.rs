@@ -8,17 +8,20 @@ use crate::model::gfx10::Command;
 fn parts_are_counted_apart_and_taken_once() {
     let totals = Totals::new();
     let ms = Duration::from_millis;
-    totals.add(Part::Buffers, ms(30));
-    totals.add(Part::Draws, ms(4));
-    totals.add(Part::Draws, ms(6));
-    totals.add(Part::Compiles, ms(2));
-    totals.add(Part::Flips, ms(1));
-    let spent = |count, time| Spent { count, time };
+    totals.add(Part::Buffers, ms(30), 0);
+    totals.add(Part::Draws, ms(4), 0);
+    totals.add(Part::Draws, ms(6), 0);
+    totals.add(Part::Compiles, ms(2), 0);
+    totals.add(Part::Flips, ms(1), 0);
+    totals.add(Part::TextureReads, ms(3), 4096);
+    totals.add(Part::TextureReads, ms(5), 1024);
+    let spent = |count, time, bytes| Spent { count, time, bytes };
     let expected = Gfx10Times {
-        buffers: spent(1, ms(30)),
-        draws: spent(2, ms(10)),
-        compiles: spent(1, ms(2)),
-        flips: spent(1, ms(1)),
+        buffers: spent(1, ms(30), 0),
+        draws: spent(2, ms(10), 0),
+        compiles: spent(1, ms(2), 0),
+        flips: spent(1, ms(1), 0),
+        texture_reads: spent(2, ms(8), 5120),
         ..Gfx10Times::default()
     };
     assert_eq!(totals.take(), expected);

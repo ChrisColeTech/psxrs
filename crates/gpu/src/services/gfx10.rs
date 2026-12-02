@@ -2,11 +2,11 @@
 //! given is gfx10, whatever its packets look like. The PS4's executor is never given one, since
 //! it skips every `NOP` and would drop the flips.
 //!
-//! A buffer runs in order on the calling thread, before the submit returns. **A draw has
-//! finished on the device when its packet is done** (`RenderDevice::draw` waits for it), so
-//! whatever the CPU can see after it (a label, a write, a wait that is met, a flip) comes
-//! after the draw. If draws are ever batched, everything outstanding must be finished before
-//! each of those.
+//! A buffer runs in order on the calling thread, before the submit returns. **Every draw has
+//! finished on the device before a release, a wait, a safe-buffer wait or a flip runs, and
+//! before the buffer ends** (`effects`, `device::finished`). A draw on a surface with HTILE
+//! is alone and finished at its packet; any other joins the open batch. A write finishes
+//! nothing, as on the PS4: no recorded draw reads guest memory.
 //!
 //! **Locks:** a buffer holds the queue's own. A draw, or a check of memory, also takes the
 //! renderer's (a draw then takes the presenter's too) and lets them go before its packet is
@@ -150,8 +150,7 @@ impl AgcQueue for Gfx10Queue {
         display: &dyn AgcDisplay,
         guest: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
-        let run = || self.execute(buffer, display, guest);
-        gfx10_times::timed(Part::Buffers, run)
+        gfx10_times::timed(Part::Buffers, || self.execute(buffer, display, guest))
     }
 
     fn frame_done(&self) -> Result<(), RegistryError> {
@@ -169,6 +168,7 @@ impl Gfx10Queue {
         guest: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
         let mut held = self.lock()?;
+        crate::services::gfx10_textures::buffer_starts();
         self.counts.submitted();
         self.points.fetch_add(1, Ordering::Relaxed);
         let refuse = |error: Error| {
@@ -193,7 +193,7 @@ impl Gfx10Queue {
             counts: &self.counts,
             points: &self.points,
         };
-        let ended = run(&words, state, outside).map_err(refuse);
+        let ended = device::finished(run(&words, state, outside), source).map_err(refuse);
         self.counts.ended(ended.is_ok());
         ended
     }

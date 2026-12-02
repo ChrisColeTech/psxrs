@@ -6,17 +6,18 @@
 //! program is left out only if its instructions also show that running it would change nothing,
 //! or, when they can't, its translation does.
 
-use os::GuestAccess;
+use std::sync::Arc;
+
 use shader::{CompiledShader, ExportTarget, FetchedBuffer, Operation, ShaderBinary};
 
 use super::fetch::{self, Indices};
+use super::modules::Modules;
 use super::reader::Reader;
 use super::resources::Guest;
 use super::{code, programs, refuse, resources};
 use crate::constants::gfx10_draw::*;
 use crate::formats::{rectangles, spirv};
 use crate::model::Error;
-use crate::services::gfx10_times::{self, Part};
 use crate::services::renderer::request::StageRequest;
 
 /// `DB_SHADER_CONTROL` in the title's draw without colour whose program needs its translation
@@ -25,10 +26,14 @@ const TITLE_CONTROL: u32 = 0x10;
 
 /// Compiles for the device. `preserves` says whether it can keep special floats. If it isn't
 /// said, every gfx10 module asks for that, and is invalid on a device that can't.
-fn compile(binary: &mut ShaderBinary, preserves: bool) -> Result<CompiledShader, Error> {
+/// The module is kept with its whole input (`modules`), so it is compiled once for each input.
+fn compile(
+    binary: &mut ShaderBinary,
+    preserves: bool,
+    modules: &Modules,
+) -> Result<Arc<CompiledShader>, Error> {
     binary.registers.preserves_special_floats = Some(preserves);
-    let compiled = gfx10_times::timed(Part::Compiles, || shader::compile(binary));
-    compiled.map_err(|error| Error::Shader(format!("a {:?} program: {error}", binary.stage)))
+    modules.compile(binary)
 }
 
 /// The locations of the attributes a vertex program exports, in order.
@@ -64,7 +69,7 @@ pub(super) fn vertex(
 ) -> Result<Vertex, Error> {
     let mut binary = programs::vertex(reader, layers, guest.memory)?;
     let loads = fetch::plan(&mut binary, guest.memory)?;
-    let program = compile(&mut binary, preserves)?;
+    let program = compile(&mut binary, preserves, guest.modules)?;
     let geometry = rectangle_list.then(|| rectangles::module(&attributes(&program)));
     let sources = guest.with(&binary.registers.user_sgprs);
     let stage = StageRequest {
@@ -102,14 +107,15 @@ pub(super) fn vertex(
 fn only_exports_colour(
     reader: Reader<'_>,
     preserves: bool,
-    memory: &dyn GuestAccess,
+    guest: Guest<'_>,
     code: &[u8],
 ) -> Result<bool, Error> {
     reader.equals(SHADER_CONTROL, TITLE_CONTROL, "what the pixel program does")?;
     if let Some(what) = code::unfollowed(code)? {
         return refuse(what);
     }
-    let program = compile(&mut programs::pixel(reader, memory)?, preserves)?;
+    let mut binary = programs::pixel(reader, guest.memory)?;
+    let program = compile(&mut binary, preserves, guest.modules)?;
     Ok(program.ir.block.iter().all(|operation| match operation {
         Operation::Export { target, .. } => matches!(target, ExportTarget::RenderTarget(_)),
         Operation::End => true,
@@ -139,7 +145,7 @@ pub(super) fn pixel(
         let what =
             format!("a draw with no colour output whose pixel program could do something: {what}");
         // Only a clear answer counts. Without a reason, it has another effect.
-        let why = match only_exports_colour(reader, preserves, memory, &bytes) {
+        let why = match only_exports_colour(reader, preserves, guest, &bytes) {
             Ok(true) => return Ok(None),
             Ok(false) => String::new(),
             Err(error) => format!(": {error}"),
@@ -149,7 +155,7 @@ pub(super) fn pixel(
         ));
     }
     let mut binary = programs::pixel(reader, memory)?;
-    let program = compile(&mut binary, preserves)?;
+    let program = compile(&mut binary, preserves, guest.modules)?;
     let discards = |operation: &Operation| matches!(operation, Operation::Discard { .. });
     if program.ir.block.iter().any(discards) {
         // The register's bit for this is off, or `programs::pixel` would have refused it.

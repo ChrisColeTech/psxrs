@@ -7,6 +7,8 @@ use os::{RegistryError, Surface};
 use super::{Outside, State};
 use crate::model::gfx10::DrawSource;
 use crate::model::{Error, SurfaceShape};
+use crate::services::executor::Renderer;
+use crate::services::flushes::Flush;
 use crate::services::frame_dump;
 use crate::services::host::Host;
 use crate::services::phases::{Phase, timed};
@@ -31,6 +33,7 @@ pub(super) fn draw(
     source: DrawSource,
     count: u32,
 ) -> Result<(), String> {
+    crate::services::gfx10_textures::draw_starts();
     let Some(host) = outside.source else {
         return Err("a gfx10 draw with no device to draw on".to_owned());
     };
@@ -78,6 +81,34 @@ pub(super) fn report_depths(
     match host.renderer() {
         Ok(renderer) => renderer.report_depths(draw, outside.guest),
         Err(error) => Some(format!("isn't known: {error}")),
+    }
+}
+
+/// Finishes the draws recorded so far, before a command that the CPU could act on, as the
+/// PS4's executor does (`docs/waves/BATCH.md`, "Flush rules"). Nothing to do without a device.
+pub(super) fn finish(source: Option<&dyn HostSource>, why: Flush) -> Result<(), String> {
+    let Some(source) = source else {
+        return Ok(());
+    };
+    let host = source.host().map_err(|error| error.to_string())?;
+    let mut renderer = timed(Phase::Waits, || host.renderer()).map_err(|e| e.to_string())?;
+    renderer.finish(why).map_err(|error| error.to_string())
+}
+
+/// A buffer's end: its draws are finished whether it ran to its end or stopped, and a stop
+/// whose draws can't be finished either says both.
+pub(super) fn finished(
+    ran: Result<(), Error>,
+    source: Option<&dyn HostSource>,
+) -> Result<(), Error> {
+    let done = finish(source, Flush::BufferEnd);
+    match (ran, done) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Ok(()), Err(error)) => Err(Error::Submitted(error)),
+        (Err(stop), Ok(())) => Err(stop),
+        (Err(stop), Err(error)) => Err(Error::Submitted(format!(
+            "{stop}; finishing the draws before it: {error}"
+        ))),
     }
 }
 
