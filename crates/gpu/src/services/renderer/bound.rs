@@ -6,7 +6,7 @@ use shader::{ImageShape, WordPath};
 
 use super::bindings::{fixed, read};
 use super::pool::Pool;
-use super::request::{Bound, KeptTexture, TextureKey, TextureSpec};
+use super::request::{Bound, KeptTexture, TextureBytes, TextureKey, TextureSpec};
 use super::stages::{Stage, words_at};
 use super::texture_reads::texture_bytes;
 use super::{samplers, textures};
@@ -14,6 +14,7 @@ use crate::model::Error;
 use crate::model::descriptors::{BufferView, Sampler, Texture};
 use crate::model::texture_format::element;
 use crate::services::measured::{self, Kind};
+use crate::services::watch_check;
 
 /// What a draw asks the render device, which changes nothing there: whether a render target
 /// is at an address, and a texture's kept image with the bytes it was made from.
@@ -42,12 +43,28 @@ fn texture(
     }
     let (key, view) = textures::texture(texture, shape)?;
     let count = key.surface.layout()?.bytes;
-    let kept = kept(&key);
+    let kept = kept(&key).filter(|kept| kept.bytes().len() as u64 == count);
+    // Checking mode for READS.md (g): look before the read; the compare still decides.
+    let since = kept.as_ref().and_then(KeptTexture::stamp);
+    let watched = reading.0.watch(key.address, count, since);
+    let compared = kept.is_some();
     let bytes = measured::read(Kind::Textures, key.address, count, || {
         texture_bytes(kept, reading, key.address, count)
     })?;
-    Ok(Bound::Texture(TextureSpec { key, view, bytes }))
+    let same = matches!(bytes, TextureBytes::Kept(_));
+    watch_check::note(&watched, compared, same, (key.address, count));
+    let stamp = watched.stamp;
+    Ok(Bound::Texture(TextureSpec {
+        key,
+        view,
+        bytes,
+        stamp,
+    }))
 }
+
+#[cfg(test)]
+#[path = "tests/bound_watch.rs"]
+mod tests;
 
 /// The stage's descriptor set by binding, as its resource plan lays it out. After an error,
 /// the buffers read for it so far go back to the pool.

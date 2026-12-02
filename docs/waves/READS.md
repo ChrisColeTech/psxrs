@@ -456,7 +456,10 @@ bytes are `New`: a whole read, as today's.
 lookup stays there), and the `reads` time for textures should fall by about one pass over the
 bytes. Neither line can be compared with an older run's.
 
-# W-WRITEWATCH - can (g) be exact on Windows? (2026-12-02, branch `wave-writewatch`, base `391f653`)
+# W-READS (g): the write watch (W-WRITEWATCH, 2026-12-02, branch `wave-writewatch`, base `391f653`)
+
+W-READS' option (g), taken up again. First a study (below, up to "Verdict"), then, on the lead's
+answer, steps 1 to 3 of its plan ("(g), steps 1 to 3: built", at the end).
 
 Written before the code. A study: a standalone proof of concept, `poc/writewatch` (its own
 Cargo workspace, not a psxrs crate), and a design. Nothing goes into psxrs until the lead answers.
@@ -663,3 +666,46 @@ memory for 256 GB wasn't measured. The checking mode in step (3) is the guard fo
 **Process notes.** The proof of concept's raw outputs are not committed (numbers above). One
 slip: two paths (`std::sync::atomic::Ordering::SeqCst` to `Ordering::SeqCst`) in
 `poc/writewatch/src/cost.rs` were changed with `sed`, not the editor.
+
+## (g), steps 1 to 3: built (checking mode only)
+
+The lead's answer: build steps 1 to 3; the skip (step 4) waits for a Neptunia battle run that
+shows **0 disagreements over the whole battle**.
+
+1. **The runner** (`lift/runner_image_c.rs`): `reserve_guest` reserves with
+   `MEM_RESERVE|MEM_WRITE_WATCH`. Nothing in the runner reads it. It needs a relink.
+2. **The host's tracker** (`lift_protocol/write_watch.rs`, owned by `guest_access.rs`'s
+   `Access`): one lock around "next epoch, `NtGetWriteWatch` with reset on the range's pages
+   (`ProcessMemory::written`, `services/platform`), record each listed page's epoch". The
+   layout is two counts, of `MAP`, `UNMAP` and `PROTECT` requests started and finished
+   (`protect.rs` now holds all three, each run inside `Tracker::changing`); a look while one is
+   under way gets a layout no later look equals. A plain odd/even word would have broken with
+   two requests at once. The first failed report turns the tracker off (an old image answers
+   `0xC00000EF` every time), and every answer after is "unknown". Past 2^20 remembered pages it
+   starts over, and older looks are never unchanged. `os::GuestAccess::watch` is the boundary;
+   any other memory answers "unknown".
+3. **PS4 textures, checking mode** (`renderer/bound.rs`): each use asks `watch` for its range,
+   with the kept texture's stamp, **before** the read, then reads and compares as (f) does,
+   which decides. The kept image's entry takes the stamp of the look made before the read that
+   matched it (`platform/render/textures.rs`, `kept_texture.rs`); PS5 draws keep none.
+   `services/watch_check.rs` counts each use, and the progress line says
+   `lift progress watch check: <n> texture uses; <n> unknown, <n> with nothing to compare,
+   changed <n> (same bytes <n>, different <n>), unchanged <n> (same bytes <n>, different <n> =
+   disagreements)`, counted from the start of the run. The first 16 disagreements are named on
+   stderr: `lift watch check: DISAGREEMENT: the texture at <address>+<length> ...`.
+
+**What it costs in a run:** one `NtGetWriteWatch` per PS4 texture use, inside the reads phase,
+and the guest's first store to a page of a texture range after each look. The reads phase
+should grow a little; nothing is skipped yet.
+
+**Tests:** `lift_protocol/tests/write_watch.rs` (6): the pages a range touches; a page listed
+after a look is a change and one before isn't; a page listed again moves forward; a look from
+before a start-over is never unchanged; a change under way or since, also two at once, is never
+the same layout; memory that can't say is unknown and turns the tracker off; and **on a real
+reservation with a write watch** (this process's, through `ProcessMemory`), host writes are
+seen by every later look whichever look reported them first, across pages, and a `MAP`-type
+change since a look, or under way at it, makes it changed. `renderer/tests/bound_watch.rs` (2):
+the watch is asked first, for exactly the range that is read, and its stamp goes with the
+bytes; with the look moved after the read, both fail. `services/tests/watch_check.rs` (2): the
+counting and the line.
+

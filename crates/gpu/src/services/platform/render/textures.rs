@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ash::vk;
+use os::watch::Stamp;
 
 use super::kept_texture::KeptTexture;
 use super::texture_limits::check;
@@ -22,6 +23,8 @@ use crate::services::renderer::request::{TextureBytes, TextureKey, TextureSpec};
 struct Held {
     image: Arc<Image>,
     source: Arc<[u8]>,
+    /// The write watch's look made before the read that gave `source` (READS.md (g)).
+    stamp: Option<Stamp>,
     /// When it was last used, counted in uses.
     used: u64,
 }
@@ -59,6 +62,7 @@ impl Textures {
         self.held.get(key).map(|held| KeptTexture {
             image: Arc::clone(&held.image),
             source: Arc::clone(&held.source),
+            stamp: held.stamp,
         })
     }
 
@@ -67,12 +71,14 @@ impl Textures {
     pub fn image(&mut self, texture: &TextureSpec) -> Result<Arc<Image>, Error> {
         self.uses += 1;
         let (key, bytes) = match &texture.bytes {
-            TextureBytes::Kept(kept) => return Ok(self.kept_image(&texture.key, kept)),
+            TextureBytes::Kept(kept) => return Ok(self.kept_image(texture, kept)),
             TextureBytes::New(bytes) => (&texture.key, bytes),
         };
         if let Some(held) = self.held.get_mut(key)
             && *held.source == **bytes
         {
+            // The same bytes, read after this draw's look.
+            held.stamp = texture.stamp;
             held.used = self.uses;
             measured::texture(key, bytes.len(), || Compared::Same);
             return Ok(Arc::clone(&held.image));
@@ -85,6 +91,7 @@ impl Textures {
         let held = Held {
             image: Arc::clone(&image),
             source: Arc::from(bytes.as_slice()),
+            stamp: texture.stamp,
             used: self.uses,
         };
         self.bytes += held.source.len() as u64;
@@ -98,11 +105,13 @@ impl Textures {
     /// A kept image whose every byte this draw's read matched. Since the lookup, its entry
     /// may have been let go or replaced by a newer image: only the same image counts as a use,
     /// and an older one is never put back. The draw shares it either way.
-    fn kept_image(&mut self, key: &TextureKey, kept: &KeptTexture) -> Arc<Image> {
-        measured::texture(key, kept.source.len(), || Compared::Same);
-        if let Some(held) = self.held.get_mut(key)
+    /// Its entry takes this draw's look, made before the read that matched its bytes.
+    fn kept_image(&mut self, texture: &TextureSpec, kept: &KeptTexture) -> Arc<Image> {
+        measured::texture(&texture.key, kept.source.len(), || Compared::Same);
+        if let Some(held) = self.held.get_mut(&texture.key)
             && Arc::ptr_eq(&held.image, &kept.image)
         {
+            held.stamp = texture.stamp;
             held.used = self.uses;
         }
         Arc::clone(&kept.image)
