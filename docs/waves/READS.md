@@ -1058,6 +1058,28 @@ measuring lock moved from the `measured` tests into `measured` (`measuring_alone
 `taken_spans`, test-only) so that renderer tests can measure too. Gate: fmt, clippy, 1,954
 workspace tests, 38 script tests.
 
+### The timing run (2026-12-02, 07:34:20, `--label wcosttime`, on the lead's GPU 1 turn)
+
+`d557723`'s release host (`47997d20...`) in the Neptunia copy host-relinked in this worktree
+(image `cc3c75ea...`, unchanged after), no `PSXRS_WATCH_CHECK`. The whole 1,500 s, quit at the
+limit, exit code 0, `test_run_used` 0, 0 refusal, fault or stop lines. `play.py summary` over
+395 to 1,495 s (the window of `streamskip`): **4.20 fps** (4,622 flips in 1,101.5 s; the
+timers' own cost and run-to-run spread against `streamskip`'s 4.31), submits 575.0 s, reads
+211.5 s (36.8%), batches 184.2 s (32.0%).
+
+| Inside the reads phase | Count | Time | Each |
+|---|---|---|---|
+| **Kept copies** | 6,521,642 | **106.8 s** (18.6% of submits) | about 16 us |
+| **Watch looks** | 10,297,816 | **25.7 s** (4.5%) | about 2.5 us |
+| Read kinds (descriptors 22.8, buffers 9.5, indices 4.8, streams 0.7) | | 37.8 s | |
+| Not timed on its own (the rest of the phase) | | about 41 s | |
+
+**The estimate was wrong about the looks:** they are 2.5 us each, not 10 to 15, so all of
+them together are 26 s. **The copies are the cost:** 107 s, about four times the looks. Watch
+checks: textures 3,572,413 uses, 3,560,741 skipped; streams 7,592,277 uses, 6,980,766
+skipped, 4,019 real changes called changed. By the lead's rule (3), step 3 (no copy) comes
+before any batched look; a batched look could save at most the 26 s.
+
 ### Step 2, before building: why a batched look is exact
 
 **What a look promises today.** A use's look `L` (one `NtGetWriteWatch` over its range, with
@@ -1127,7 +1149,24 @@ assumption:** in a generation, a read and compare that finds different bytes whe
 watch said unchanged is counted as a disagreement, so a game that writes memory a submit
 reads without a wait shows up as disagreements, not as silently wrong pictures.
 
-**Tests to write (each case):** a host write after the generation's look and before a use
+**The lead did not approve it (2026-12-02), and the reason is right.** Descriptors, index
+lists and plain buffers are still read fresh on every use, with no look. A title thread that
+writes new texture bytes and then a new descriptor pointing at them, with no wait, is racing on
+the console too, but there the CPU's stores are ordered and the GPU reads memory as it is at
+the draw: a draw that sees the new descriptor sees the new texture. Under the generation, a
+later draw reads the new descriptor fresh and takes the old texture from a look made earlier in
+the generation: **new pointer, old texture, a picture no console shows** (option (a)'s case,
+rejected earlier). The argument above fails because it treats the watched ranges alone: the
+unwatched fresh reads of the same draw are later than the generation's look. A checking run
+can only say whether it happened in that run, and the bar is exact, not "not observed". The
+approved directions: (1) a generation of **one draw** (all of a draw's watched ranges answered
+from looks made for that draw, exact by the argument accepted for the once-per-draw stream
+share); (2) **cheaper looks that vouch for the same thing** (less under the lock, adjacent
+ranges in one call, no reset where the epochs don't need it), each with its exactness stated;
+(3) choose after `wcosttime`'s numbers: if the copies cost more than the looks, step 3 comes
+first. The text below is kept as what was proposed, not what is built.
+
+**Tests that were planned (each case):** a host write after the generation's look and before a use
 (changed); a range not in the generation (looks); a partly covered range (looks, all of it);
 `MAP`/`UNMAP`/`PROTECT` between the look and a use (ends the generation; changed); a submit
 start and a wait each end it (looks again); a start-over ends it; two threads, one ending the
