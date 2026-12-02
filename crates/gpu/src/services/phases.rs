@@ -26,13 +26,24 @@ pub(crate) enum Phase {
     Waits,
     /// Making a draw's buffers, each with memory of its own.
     Buffers,
-    /// Releasing what a batch's draws owned.
+    /// Releasing what a batch's draws owned that the phases below don't: descriptor pools,
+    /// draw-memory places and shared pipelines.
     Releases,
     /// Submitting a batch of recorded draws and waiting for the device.
     Batches,
+    /// Releasing a batch's copies of target parts (an image and its memory each).
+    ReleaseParts,
+    /// Letting go of a batch's textures (an image is destroyed when it was the last holder).
+    ReleaseTextures,
+    /// Destroying a batch's image views.
+    ReleaseViews,
+    /// Destroying a batch's samplers.
+    ReleaseSamplers,
+    /// Letting go of a batch's kept-stream pieces, and its query pools.
+    ReleaseOthers,
 }
 
-const NAMES: [&str; 11] = [
+const NAMES: [&str; 16] = [
     "programs",
     "reads",
     "textures",
@@ -44,6 +55,11 @@ const NAMES: [&str; 11] = [
     "buffers",
     "releases",
     "batches",
+    "release-parts",
+    "release-textures",
+    "release-views",
+    "release-samplers",
+    "release-others",
 ];
 
 /// Each phase's count and nanoseconds.

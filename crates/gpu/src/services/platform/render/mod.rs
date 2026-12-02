@@ -176,7 +176,7 @@ impl RenderDevice {
                 }
             }
         }
-        timed(Phase::Releases, || drop(draws));
+        objects::release(draws);
         // Nothing uses the places any more: the batch has ended, even when it failed.
         self.held.memory.restart();
         finished.and(passed)

@@ -558,6 +558,57 @@ nothing to (c); it stays off `wave-batchc`.**
 reads 23 ms (looks 5 ms, descriptors 5 ms), releases 12 ms, device set-ups 7 ms. Full batches
 are now ended by `BATCH_DRAWS` (128), about one a frame.
 
+## W-BATCH: the CPU side of a frame (2026-12-02, branch `wave-cpu`, base main `6e7603f`)
+
+### Plan (written before the code)
+
+Each step is measured with a Neptunia battle run (`play.py neptunia-battle`) on a quiet machine,
+against (c)'s 4.97 fps; G38 comes first and is recorded in its own section below.
+
+1. **Releases (12 ms a frame).** The timer spans one batch: `end_batch` drops the batch's
+   `DrawObjects` (`render/objects.rs`) inside `Phase::Releases`. A draw owns a descriptor pool
+   (made and destroyed per draw), its image views and samplers, copies of target parts (an image
+   with memory of its own each, `parts.rs`), and holds textures, kept-stream pieces and query
+   pools. First the phase is split, kind by kind (`release-views`, `release-samplers`,
+   `release-parts`, `release-textures`, `release-others`, and `releases` for pools, places and
+   pipelines), with views still destroyed before the images they show. Then the biggest exact
+   cause is fixed, with tests.
+2. **Reads of descriptors, buffers and indices (23 ms with the rest of the reads phase).** Each is
+   one `ReadProcessMemory` into the guest process. Measured kind by kind (count, bytes, time),
+   and whether the write watch can vouch for them exactly as it does for textures. The
+   exactness is stated and sent to the lead before anything is built.
+3. **`BATCH_DRAWS` (128).** Measured with a higher limit; what it risks (the device's
+   allocation and sampler limits, the time a draw's results wait) stated.
+
+## G38: Tetris on main, measured on a quiet machine (2026-12-02)
+
+**The quiet run** (`20261202-105302-g38quiet`, 10:53 to 11:03, the lead's quiet turn: the nxrs
+Yoshi agent paused, nothing else on either GPU): main `6e7603f`'s release host (`60052987...`, built in
+`psxrs-cpu`), `target\packages\tetris` (image `cb685fbc...`, `tetrisg37b`'s, unchanged after),
+`play.py tetris-gameplay`. The route by itself (done at 150 s), quit at the limit, exit code 0,
+`test_run_used` 0, 0 refusal, fault or stop lines. Machine load 12% mean (12 to 14%) over the
+window. Over 200 to 590 s: **20.94 fps** (7,979 flips in 381.1 s); row medians 58 to 60 ms to
+330 s, then 41 to 42 ms. Flips per 10-s row in gameplay: 166 to 171 to 300 s, then 230 to 240.
+`tetrisg37b` (the G37 host, **with** the validation layer, which only slows a run) had 293 to
+294 a row, frame median 33.5 ms. So the drop isn't the load: the best rows here are about 24
+fps against 29.4.
+
+**The bisect's first point, the G37 merge itself** (`20261202-111648-g38at54c`, 11:16 to 11:27,
+the same quiet turn): `54c74f7`'s release host (`2ed4d130...`, built in a detached worktree), the
+same image `cb685fbc...`, the same scenario. Route done at 147 s, quit at the limit, exit code 0,
+`test_run_used` 0, 0 refusal, fault or stop lines; load 13% mean (12 to 16%). Over 200 to 590 s:
+**21.71 fps** (8,488 flips in 390.9 s); row medians 56 to 59 ms to 330 s, then 40 to 43 ms;
+flips a row 171 to 183 to 330 s, then 233 to 246.
+
+**Verdict: no regression since G37.** The code that `tetrisg37b` measured gives the same rate
+as main on a quiet machine (21.7 against 20.9 fps, within 4%, the same row shape and the same
+41 to 42 ms medians), so none of the merges since (`641682d`, `100d6c5`, `8cfa5fc`) slowed
+Tetris; the second bisect point (`641682d`) was not run, since it sits between two equal ends.
+`tetrisg37b`'s 29.4 isn't reproduced by its own code. It differed in two ways: the validation
+layer was on, and one 600-s watch doesn't reach the same game state each time (the rate here
+changes at 330 to 340 s with what is on screen). Tetris on main is about 21 fps over this
+window, about 24 in its later rows.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
