@@ -1,3 +1,4 @@
+mod draw_buffers;
 mod executor;
 mod flushes;
 mod frame_dump;
@@ -14,6 +15,7 @@ mod shown;
 mod submission;
 mod tiled_display;
 
+pub use draw_buffers::{DrawBuffers, take_draw_buffers};
 pub use executor::{Executor, Renderer};
 pub use flushes::{Flush, take_flushes};
 pub use gfx10::{Gfx10Counts, Gfx10Queue, HostSource};
