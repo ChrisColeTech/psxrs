@@ -8,6 +8,7 @@
 //! reads a target's memory without this. It compares HTILE with what it held at the clear, and
 //! uses it for nothing else.
 
+use os::watch::{Stamp, Watched};
 use os::{GuestAccess, RegistryError};
 
 use crate::constants::HOST;
@@ -41,4 +42,20 @@ impl GuestAccess for Checked<'_> {
         self.allowed(address, bytes.len())?;
         self.memory.write(address, bytes)
     }
+
+    /// Only a range this memory allows can be unchanged: a refused one is "unknown", so the
+    /// caller reads, and is refused as before (READS.md (g)).
+    fn watch(&self, address: u64, length: u64, since: Option<Stamp>) -> Watched {
+        let Ok(length_bytes) = usize::try_from(length) else {
+            return Watched::unknown();
+        };
+        match self.allowed(address, length_bytes) {
+            Ok(()) => self.memory.watch(address, length, since),
+            Err(_) => Watched::unknown(),
+        }
+    }
 }
+
+#[cfg(test)]
+#[path = "tests/checked.rs"]
+mod tests;

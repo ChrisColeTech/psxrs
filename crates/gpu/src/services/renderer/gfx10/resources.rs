@@ -25,6 +25,7 @@ use crate::services::renderer::pool::Pool;
 use crate::services::renderer::request::{Bound, TextureSpec};
 use crate::services::renderer::stages::{read, words_at};
 use crate::services::renderer::texture_reads::texture_bytes;
+use crate::services::renderer::texture_reads::texture_watch::watched_texture;
 use crate::services::renderer::{samplers, textures};
 
 /// The type's two bits, and bit 10, which the title sets. Both references read only the first
@@ -102,28 +103,27 @@ impl Sources<'_> {
         }
     }
 
-    /// The texture's bytes as memory holds them now. Its whole range must be outside every
-    /// target and its HTILE, which the checked memory refuses for every block it reads. As
-    /// for the PS4's (`texture_reads`), **every byte is read and compared on every use** with
-    /// those of the image the device keeps for it: when all match, the draw uses that image,
-    /// and otherwise the bytes memory holds. So a change is seen by the next draw. A write
-    /// **during** this read isn't: only the title can prevent that.
+    /// The texture's bytes as memory holds them now, outside every target and its HTILE (the
+    /// checked memory refuses them, and its watch says "unknown"): as for the PS4's, the kept
+    /// image when the watch says unchanged, or a read and compare (`texture_watch`).
     fn in_memory(&self, image: &Image, shape: ImageShape) -> Result<Bound, Error> {
         let texture = image.in_memory().map_err(Error::Unsupported)?;
         let (key, view) = textures::texture(&texture, shape)?;
         let length = key.surface.layout()?.bytes;
         gfx10_textures::read(key.address, length);
-        let kept = (self.guest.textures)(&key);
         let mut pool = Pool::default();
         let reading = (self.guest.memory, &mut pool);
-        let compared = || texture_bytes(kept, reading, key.address, length);
-        let bytes = gfx10_times::read(Part::TextureReads, length, compared)?;
-        // No write-watch stamp: READS.md (g) checks PS4 textures first.
+        let read = |kept| {
+            let compared = || texture_bytes(kept, reading, key.address, length);
+            gfx10_times::read(Part::TextureReads, length, compared)
+        };
+        let (kept, at) = ((self.guest.textures)(&key), (key.address, length));
+        let (bytes, stamp) = watched_texture(kept, self.guest.memory, at, read)?;
         Ok(Bound::Texture(TextureSpec {
             key,
             view,
             bytes,
-            stamp: None,
+            stamp,
         }))
     }
 }

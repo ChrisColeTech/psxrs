@@ -12,5 +12,5 @@ pub use services::{
     Gfx10Times, Host, HostOptions, HostSource, NewTargets, Renderer, WatchChecks, execute_compute,
     execute_copy, programs, start_measuring, take_batch_times, take_draw_buffers, take_flushes,
     take_gfx10_textures, take_gfx10_times, take_measures, take_new_targets, take_phases,
-    watch_checks,
+    watch_check_lines,
 };

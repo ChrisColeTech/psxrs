@@ -109,6 +109,9 @@ fn rebuilt(
     Ok(bytes)
 }
 
+#[path = "texture_watch.rs"]
+pub(super) mod texture_watch;
+
 #[cfg(test)]
 #[path = "tests/texture_reads.rs"]
 mod tests;
