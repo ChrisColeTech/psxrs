@@ -1,12 +1,13 @@
 //! The buffers that draws put their data in. Each place is used once, until `restart`, which
-//! is called only when every draw since the last one has finished. Making and releasing a
-//! buffer with memory of its own takes about 0.15 ms, and a draw needs several.
+//! is called only when every draw since the last one has finished. They grow in chunks, and
+//! are kept up to `KEPT_DRAW_BYTES`: a batch the size of the last one makes no new buffer.
+//! Making and freeing one each batch cost about 1 s in 10 in a title's battle (run 48).
 
 use std::sync::Arc;
 
 use ash::vk;
 
-use crate::constants::KEPT_DRAW_BYTES;
+use crate::constants::{DRAW_CHUNK_BYTES, KEPT_DRAW_BYTES};
 use crate::model::Error;
 use crate::services::draw_buffers;
 use crate::services::phases::{Phase, timed};
@@ -14,8 +15,7 @@ use crate::services::platform::context::Context;
 use crate::services::platform::resources::HostBuffer;
 use crate::services::renderer::request::{Bound, DrawRequest};
 
-/// The least a buffer is made with, and the least each place in it is aligned to.
-const LEAST_BYTES: u64 = 1 << 20;
+/// The least each place is aligned to.
 const LEAST_ALIGNMENT: u64 = 16;
 
 /// Where some of a draw's bytes are.
@@ -83,7 +83,7 @@ impl DrawMemory {
             | vk::BufferUsageFlags::UNIFORM_BUFFER
             | vk::BufferUsageFlags::VERTEX_BUFFER
             | vk::BufferUsageFlags::INDEX_BUFFER;
-        let size = wanted.next_power_of_two().max(LEAST_BYTES);
+        let size = wanted.next_power_of_two().max(DRAW_CHUNK_BYTES);
         let made = draw_buffers::made(size, || HostBuffer::create(&self.context, size, usage));
         self.buffers.push(made?);
         Ok(wanted)
@@ -111,12 +111,12 @@ impl DrawMemory {
     }
 
     /// Every place may be used again. **The caller has waited for each draw that used one.**
-    /// The last buffers go first when they are more than is kept.
+    /// The buffers stay, in their order, while they are no more than `KEPT_DRAW_BYTES`; the
+    /// last ones go first when they are more.
     pub fn restart(&mut self) {
         (self.current, self.used) = (0, 0);
         let mut bytes: u64 = self.buffers.iter().map(|held| held.size).sum();
         while bytes > KEPT_DRAW_BYTES
-            && self.buffers.len() > 1
             && let Some(held) = self.buffers.pop()
         {
             bytes -= held.size;

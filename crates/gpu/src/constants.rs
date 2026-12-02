@@ -51,8 +51,13 @@ pub const BATCH_DRAWS: usize = 128;
 pub const BATCH_SAMPLERS: usize = 1024;
 pub const BATCH_IMAGES: usize = 256;
 pub const BATCH_BYTES: u64 = 256 << 20;
-/// The most bytes of draw buffers kept after a batch, besides the first buffer.
-pub const KEPT_DRAW_BYTES: u64 = 64 << 20;
+/// What a buffer for draws' data is made with at least: draw memory grows by these.
+pub const DRAW_CHUNK_BYTES: u64 = 32 << 20;
+/// The most bytes of draw buffers kept after a batch: the most it has needed (its high-water
+/// mark) up to this. A batch's draw data stays under `BATCH_BYTES` and its last draw, so only a
+/// draw larger than a chunk can take it past. Past it, the last buffers are freed when the
+/// batch ends, and made again by the next batch that needs them.
+pub const KEPT_DRAW_BYTES: u64 = BATCH_BYTES + DRAW_CHUNK_BYTES;
 
 /// The most memory that buffers kept for draws' reads may hold, counted by their capacity.
 pub const READ_POOL_BYTES: usize = 256 << 20;
