@@ -132,6 +132,28 @@ fn another_range_at_the_same_address_is_not_the_kept_one() {
     assert_eq!(longer.len(), 72);
 }
 
+/// Every use's look is timed, and a skipped use's copy of its kept bytes; a read use copies
+/// nothing kept.
+#[test]
+fn looks_and_kept_copies_are_timed() {
+    use crate::services::measured::{self, Span};
+    let _alone = measured::measuring_alone();
+    let (guest, mut pool) = (Guest::new(Some(true)), Pool::default());
+    let submit = measured::submit();
+    for _ in 0..3 {
+        watched_stream((&guest, &mut pool), AT, false).expect("use");
+    }
+    drop(submit);
+    let spans = measured::taken_spans();
+    assert_eq!(guest.reads(), 1);
+    assert_eq!(spans[Span::Looks as usize].0, 3, "a look each");
+    assert_eq!(
+        spans[Span::KeptCopies as usize].0,
+        2,
+        "the two skipped uses"
+    );
+}
+
 #[test]
 fn a_full_cache_drops_its_least_used_first() {
     use crate::constants::STREAM_CACHE_BYTES;

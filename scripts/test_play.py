@@ -373,7 +373,7 @@ lift progress 10000 ms: 5 imports answered in 10000 ms
 lift progress graphics: 4 submits took 3000 ms and 4 flips 20 ms in 10000 ms; 4 frame times: least 1 ms, median 800.0 ms, 95% 900 ms, most 900 ms
 lift progress renderer: 100 reads 1500 ms, 50 textures 300 ms, 100 draws 30 ms
 lift progress measured times: 4 submits 3000.0 ms = timers 100.0 ms + phases 2890.0 ms + tracking 9.0 ms + not timed 1.0 ms
-lift progress measured timers, each without those inside it: 100 device set-ups 60.0 ms, 100 frees 30.0 ms
+lift progress measured timers, each without those inside it: 100 device set-ups 60.0 ms, 100 frees 30.0 ms, 300 watch looks 4.0 ms, 200 kept copies 2.0 ms
 lift progress measured reads: 50 textures 400.0 MB 200.0 ms, 80 streams 900.5 MB 700.0 ms
 lift progress draw buffers: 2 made, 64.0 MB, 3 ms; 1 freed, 32.0 MB, 1 ms
 lift progress batches ended by: 3 end of pipe (40 draws), 1 full (50 draws)
@@ -394,6 +394,7 @@ class Progress(unittest.TestCase):
         for words in ('fps 0.40: 4 flips in 10.0 s; 4 frames; submits 3.0 s',
                       'reads          100 times     1.5 s  50.0% of submits',
                       'not timed 0.001 s (0.03%)', 'timer device set-ups      100',
+                      'timer watch looks         300', 'timer kept copies         200',
                       'reads textures', '400.0 MB', 'reads streams', '900.5 MB',
                       'draw buffers made 2, 64 MB', 'end of pipe 3 (40 draws), full 1 (50 draws)',
                       'end of pipe 3, GPU 0.03 s (10.00 ms each), waited 0.04 s',

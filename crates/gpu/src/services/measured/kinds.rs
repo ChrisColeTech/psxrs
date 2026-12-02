@@ -37,9 +37,13 @@ pub(crate) enum Span {
     /// Waits on memory or a register, with their sleeps.
     MemoryWaits,
     ConstantEngine,
+    /// Asking the write watch about a texture's or a stream's range (READS.md (g)).
+    Looks,
+    /// Copying a stream's kept bytes into a draw's buffer, for a use the watch skipped.
+    KeptCopies,
 }
 
-pub(super) const SPANS: [&str; 10] = [
+pub(super) const SPANS: [&str; 12] = [
     "command reads",
     "packet runs",
     "draw packets",
@@ -50,6 +54,8 @@ pub(super) const SPANS: [&str; 10] = [
     "fences",
     "memory waits",
     "constant engine",
+    "watch looks",
+    "kept copies",
 ];
 
 /// What may come between two reads of one place. **This only counts them. It isn't a rule for

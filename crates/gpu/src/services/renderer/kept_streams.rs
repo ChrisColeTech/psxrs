@@ -12,7 +12,7 @@ use os::watch::Stamp;
 use super::Pool;
 use crate::constants::STREAM_CACHE_BYTES;
 use crate::model::Error;
-use crate::services::measured::Kind;
+use crate::services::measured::{Kind, Span, spent};
 use crate::services::renderer::bindings::read;
 use crate::services::watch_check::{self, Watching};
 
@@ -116,18 +116,24 @@ pub(in crate::services::renderer) fn watched_stream(
 ) -> Result<Vec<u8>, Error> {
     let at = (address, count);
     let since = pool.streams.since(at);
-    let watched = memory.watch(address, count, since);
+    let watched = spent(Span::Looks, || memory.watch(address, count, since));
     let kept = since.is_some();
     if let Some(stamp) = watched
         .stamp
         .filter(|_| watch_check::skips(&watched, kept, checking))
     {
-        let mut bytes = pool.take(count as usize);
-        if pool.streams.copy(at, &mut bytes, stamp) {
+        let copied = spent(Span::KeptCopies, || {
+            let mut bytes = pool.take(count as usize);
+            if pool.streams.copy(at, &mut bytes, stamp) {
+                return Some(bytes);
+            }
+            pool.keep(bytes);
+            None
+        });
+        if let Some(bytes) = copied {
             watch_check::note_skipped(Watching::Streams);
             return Ok(bytes);
         }
-        pool.keep(bytes);
     }
     let bytes = read(Kind::Streams, (memory, pool), address, count)?;
     let same = kept && pool.streams.same(at, &bytes);

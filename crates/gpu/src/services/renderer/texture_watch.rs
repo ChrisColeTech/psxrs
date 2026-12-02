@@ -8,6 +8,7 @@ use os::GuestAccess;
 use os::watch::{Stamp, Watched};
 
 use crate::model::Error;
+use crate::services::measured::{Span, spent};
 use crate::services::renderer::request::{KeptTexture, TextureBytes};
 use crate::services::watch_check::{self, Watching};
 
@@ -22,7 +23,7 @@ pub(in crate::services::renderer) fn watched_texture(
 ) -> Result<(TextureBytes, Option<Stamp>), Error> {
     let kept = kept.filter(|kept| kept.bytes().len() as u64 == count);
     let since = kept.as_ref().and_then(KeptTexture::stamp);
-    let watched = memory.watch(address, count, since);
+    let watched = spent(Span::Looks, || memory.watch(address, count, since));
     let compared = kept.is_some();
     let kept = match kept {
         Some(kept) if skip(&watched, compared) => {
