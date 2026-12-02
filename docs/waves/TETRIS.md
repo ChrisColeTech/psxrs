@@ -299,6 +299,45 @@ the process's) checks each kind by its batches and pixels; on the old code its f
 two "alone" batches instead of one "target shown" batch of two draws. The merge `fabbe67` alone
 fails the style test (`renderer/mod.rs` at 203 lines); this commit brings it back to 200.
 
+**The device suite on exactly `774f101`'s tree** (`6f6922d`, 2026-12-02, 01:28 to 01:37; GPU 1
+free at 01:27:59 and 01:28:32): exit 0, all 60 programs ran, 741 tests passed, none failed or
+was ignored. The only kind of validation message was `04441` (160 times), and all 98 device
+names printed were on PCI bus 04. Every gfx10 pixel test now runs batched, and passes.
+
+**The package was lost.** `tetris-fixed` was in the `psxrs-bringup5` worktree, which was
+removed at about 01:30 (the lead's clean-up), with run 37's captures. Run 41's first start
+(01:38:24) ended at once, nothing drawn: its manifest wasn't there. The lead's decision: rebuild
+it from main into `D:\Projects\psxrs\target\packages\tetris`, its fixed home. Its hash will
+differ from `90ef55dc...`.
+
+**The rebuild** (01:40 to 01:47, 7 min 28 s): a copy of the release `psxrs-build` from
+`774f101` (`09dd014c...`; its translator and lift code are main `288885b`'s), `build <E: dump,
+read-only> --backend lift --outdir D:\Projects\psxrs\target\packages\tetris --priority below
+--machine`, default jobs. `@result ok`, 155 objects, 155 cache misses. `lift-image.exe` is
+288,050,688 bytes, sha256 `fe72b5f9c77ae2e059c1efab228acf6907a2cf695f7f5ebb06878bd51794e3d3`;
+`manifest.json` `5b6bd896...`. **Not the same package as runs 32 to 40.**
+
+### Run 41b: batching (2026-12-02, 01:48 to 01:55)
+
+Host `m-09dd014c` (`774f101`), the rebuilt package. GPU 1: the check at 01:47:45 named a
+`python.exe` that was gone a minute later; free at 01:48:16 and 01:48:48. The graphics line said
+bus 04 at 01:49:15, 23 s after the start; nvidia-smi showed the player on bus 04 and, for its
+window, on the display card. The watcher saw nothing. Run 37's route; one Cross landed while a
+menu changed and was sent again (START took two). Gameplay from about 01:53:30, 70 s with no
+input, then `quit`.
+
+- **Gameplay: 138 to 153 flips in 10 s, frame median 64.4 to 70.8 ms, about 15 FPS: the same
+  as run 40, within noise.** Buffers 6.52 to 6.61 s; building 4.10 to 4.32 s; texture reads
+  2.96 to 3.22 s.
+- **Why batching changed nothing here:** "batches ended by: about 150 target shown (one draw
+  each), about 4,500 alone (about 4,700 draws)". About 31 of each frame's 32 draws test or
+  clear a depth surface with HTILE, so the HTILE rule keeps them alone; only the draw before
+  each flip joins a batch. The waits for alone batches stay at about 1.0 s in 10 s, with the
+  GPU busy 0.22 s.
+- So the batching is correct (the suite, the pixels) and is the base for titles whose draws
+  don't use HTILE, but Tetris's next gain needs tests on HTILE in batches, which is the HTILE
+  rule's own question (`renderer/gfx10/htile.rs`): the lead's call.
+
 ### Batching PS5 draws that don't count (the plan)
 
 The lead's decision (after run 40): PS5 draws that need neither the HTILE rule nor the counting
