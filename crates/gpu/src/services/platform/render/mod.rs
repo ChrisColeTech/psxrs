@@ -100,7 +100,7 @@ impl RenderDevice {
     /// latest. A draw that is refused leaves the ones before it as they were.
     pub fn record(&mut self, request: &DrawRequest) -> Result<(), Error> {
         self.add(request, false)?;
-        match self.batch.is_full() {
+        match self.batch.is_full() || self.held.memory.is_full() {
             true => self.finish(Flush::Full),
             false => Ok(()),
         }

@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use crate::constants::{DRAW_CHUNK_BYTES, KEPT_DRAW_BYTES};
+use crate::constants::{DRAW_CHUNK_BYTES, FULL_DRAW_BYTES, KEPT_DRAW_BYTES};
 use crate::model::Error;
 use crate::services::draw_buffers;
 use crate::services::phases::{Phase, timed};
@@ -34,6 +34,9 @@ pub(super) struct DrawMemory {
     used: u64,
     alignment: u64,
     context: Arc<Context>,
+    /// How many buffers it has made.
+    #[cfg(test)]
+    pub made: usize,
 }
 
 /// The lengths of everything the draw puts in its buffer.
@@ -60,7 +63,19 @@ impl DrawMemory {
             used: 0,
             alignment: storage.max(uniform).max(LEAST_ALIGNMENT),
             context: Arc::clone(context),
+            #[cfg(test)]
+            made: 0,
         }
+    }
+
+    /// Whether the draws since `restart` have taken `FULL_DRAW_BYTES` of buffers: the ones
+    /// they passed over, and the one in use once it holds anything. A draw of at most a chunk
+    /// then needs at most one buffer more, of one chunk, so a batch that ends here needs no
+    /// more than `KEPT_DRAW_BYTES`.
+    pub fn is_full(&self) -> bool {
+        let in_use = usize::from(self.used > 0);
+        let taken = self.buffers.iter().take(self.current + in_use);
+        taken.map(|held| held.size).sum::<u64>() >= FULL_DRAW_BYTES
     }
 
     /// The room `length` bytes take: no place is empty, and the next one is aligned.
@@ -86,6 +101,10 @@ impl DrawMemory {
         let size = wanted.next_power_of_two().max(DRAW_CHUNK_BYTES);
         let made = draw_buffers::made(size, || HostBuffer::create(&self.context, size, usage));
         self.buffers.push(made?);
+        #[cfg(test)]
+        {
+            self.made += 1;
+        }
         Ok(wanted)
     }
 
