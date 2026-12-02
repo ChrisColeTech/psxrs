@@ -90,11 +90,24 @@ class Player:
     def running(self):
         return self.process.poll() is None
 
+    def exits(self):
+        """Whether the player ends by itself within QUIT_LIMIT. It sends nothing and ends
+        nothing: a player that is quitting stops answering before it exits."""
+        try:
+            self.process.wait(QUIT_LIMIT)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
     def close(self):
         """Closes this script's own player, unless its window was used or that is not known."""
         if not self.running():
             return True
-        if not unused(fields(self.pid)):
+        status = fields(self.pid)
+        if status is None and self.exits():
+            print('player %d exited with code %s' % (self.pid, self.process.poll()), flush=True)
+            return True
+        if not unused(status):
             print('LEFT RUNNING: player %d was used, or does not say. To close it: '
                   'py scripts/quiet_play.py --close %d' % (self.pid, self.pid), flush=True)
             return False
@@ -138,7 +151,10 @@ def drive(player, arguments, started):
             return 'the player ended with exit code %s' % player.process.poll()
         if foreground()[1] == player.pid:
             return "the player's window is in front"
-        if not unused(fields(player.pid)):
+        status = fields(player.pid)
+        if status is None and player.exits():
+            return 'the player ended with exit code %s' % player.process.poll()
+        if not unused(status):
             return 'the window has been used, or the player does not answer'
         while due and due[0][0] <= now:
             line = due.pop(0)[1]
