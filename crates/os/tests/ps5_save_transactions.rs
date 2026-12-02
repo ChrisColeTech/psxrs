@@ -209,11 +209,15 @@ fn an_icon_by_path_is_copied_into_the_mounted_directory_only() {
             .stops(ICON, name, vec![RESULT, PATH])
             .contains("none.png")
     );
-    // A read-only mount isn't written.
+    // A read-only mount gets its icon too, as Tetris needs (run 35), and its files stay as
+    // they are.
     assert_eq!(title.call(UNMOUNT2, vec![0, RESULT]), 0);
     assert_eq!(title.mount(READ_ONLY), 0);
     title.write(PATH, b"/app0/sce_sys/pic.png\0");
     std::fs::remove_file(&icon).expect("old icon");
-    title.stops(ICON, name, vec![RESULT, PATH]);
-    assert!(!icon.exists());
+    let before = files(&title.root);
+    assert_eq!(title.call(ICON, vec![RESULT, PATH]), 0);
+    assert_eq!(std::fs::read(&icon).expect("icon"), picture);
+    let after = files(&title.root);
+    assert_eq!(after.len(), before.len() + 1, "{after:?}");
 }
