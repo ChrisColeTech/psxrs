@@ -1,6 +1,7 @@
 //! The PS5 save libraries over the PS4 ones. A PS5 title imports the same calls from
 //! `libSceSaveData_native` and `libSceSaveDataDialog.native`, so the calls both consoles share
-//! run the registered function (one set of mounts, one session), and two have a new form:
+//! run the registered function (one set of mounts, one session; the transaction resources and
+//! `sceSaveDataPrepare` are `save_data/transactions.rs`), and two have a new form:
 //!
 //! - `sceSaveDataMount3(request, result)`: the mount request with a block count for the system
 //!   before the mode (user at 0, directory name pointer at 8, blocks at 16, system blocks at 24,
@@ -25,12 +26,18 @@ const UNMOUNT: &str = "BMR4F-Uek3E";
 const MODE: u64 = 24;
 const MODE3: u64 = 32;
 const PARAMETER: u64 = 0x809f_0000;
+const CREATE: &str = "sceSaveDataCreateTransactionResource";
+const DELETE: &str = "sceSaveDataDeleteTransactionResource";
 
 /// (the PS5 library, the PS4 library, NID, name, arity) of every call with one form.
-const SHARED: [(&str, &str, &str, &str, usize); 8] = [
+const SHARED: [(&str, &str, &str, &str, usize); 12] = [
     (SAVES5, SAVES, "TywrFKCoLGY", "sceSaveDataInitialize3", 1),
     (SAVES5, SAVES, "S1GkePI17zQ", "sceSaveDataDelete", 1),
     (SAVES5, SAVES, "yKDy8S5yLA0", "sceSaveDataTerminate", 0),
+    (SAVES5, SAVES, "gjRZNnw0JPE", CREATE, 1),
+    (SAVES5, SAVES, "lJUQuaKqoKY", DELETE, 1),
+    (SAVES5, SAVES, "sDCBrmc61XU", "sceSaveDataPrepare", 2),
+    (SAVES5, SAVES, "Z7z6HXWORJY", "sceSaveDataSaveIconByPath", 2),
     (
         DIALOG5,
         DIALOG,
