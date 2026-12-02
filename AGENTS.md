@@ -74,7 +74,9 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 
 ## Machine rules
 
-- Two GPUs; test runs use GPU 1. One heavy run at a time; builds use every core.
+- Two GPUs, and test runs may use either. A speed measurement gets its GPU to itself; correctness runs (device
+  suites, pixel checks, title runs looking for faults) may share one. Never start on a GPU where one of the owner's
+  games runs, and quit ours if one appears. Builds use every core.
 - **Never kill by image name** (`taskkill /IM`): kill by PID.
 - No throwaway temp builds of games; builds land in the normal `target/`.
 - `py` (with `PYTHONDONTWRITEBYTECODE=1`) for Python. `rg`/`fd`/`bat`/`eza` are installed system-wide.
