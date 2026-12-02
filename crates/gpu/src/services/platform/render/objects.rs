@@ -14,8 +14,8 @@ use super::{Held, Target};
 use crate::model::Error;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::{Context, vk_error};
-use crate::services::platform::resources::Image;
-use crate::services::renderer::request::DrawRequest;
+use crate::services::platform::resources::{Image, Piece};
+use crate::services::renderer::request::{DrawRequest, StreamBytes};
 
 pub(super) struct DrawObjects {
     pub(super) context: Arc<Context>,
@@ -32,6 +32,8 @@ pub(super) struct DrawObjects {
     /// The parts of render targets that smaller textures show.
     pub parts: Vec<super::parts::Part>,
     pub vertex_buffers: Vec<Place>,
+    /// The device's copies of kept streams it binds, shared with the ones kept between draws.
+    pub kept_streams: Vec<Arc<Piece>>,
     pub index_buffer: Option<Place>,
     /// What a rectangle list's rectangles are counted with.
     pub rectangles: Option<super::rectangles::Count>,
@@ -86,6 +88,7 @@ impl DrawObjects {
             sampled_targets: Vec::new(),
             parts: Vec::new(),
             vertex_buffers: Vec::new(),
+            kept_streams: Vec::new(),
             index_buffer: None,
             rectangles,
             samples: None,
@@ -96,7 +99,21 @@ impl DrawObjects {
             objects.stage_set(stage, layout, targets, held)?;
         }
         for stream in &request.streams {
-            objects.vertex_buffers.push(held.memory.put(&stream.bytes)?);
+            let place = match &stream.bytes {
+                StreamBytes::Read(bytes) => held.memory.put(bytes)?,
+                StreamBytes::Kept(bytes) => {
+                    let piece = timed(Phase::Buffers, || held.streams.bind(bytes))?;
+                    let (buffer, offset) = (piece.block.buffer, piece.offset);
+                    let size = (bytes.len() as u64).max(1);
+                    objects.kept_streams.push(piece);
+                    Place {
+                        buffer,
+                        offset,
+                        size,
+                    }
+                }
+            };
+            objects.vertex_buffers.push(place);
         }
         if let Some((bytes, _)) = &request.indices {
             objects.index_buffer = Some(held.memory.put(bytes)?);

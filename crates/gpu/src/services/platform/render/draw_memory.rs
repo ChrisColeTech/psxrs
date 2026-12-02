@@ -13,7 +13,7 @@ use crate::services::draw_buffers;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::HostBuffer;
-use crate::services::renderer::request::{Bound, DrawRequest};
+use crate::services::renderer::request::{Bound, DrawRequest, StreamBytes};
 
 /// The least each place is aligned to.
 const LEAST_ALIGNMENT: u64 = 16;
@@ -56,7 +56,14 @@ pub(super) fn lengths(request: &DrawRequest) -> impl Iterator<Item = usize> {
         Bound::Storage(bytes) | Bound::Words(bytes) => Some(bytes.len()),
         Bound::Texture(_) | Bound::Target(..) | Bound::Sampler(_) => None,
     });
-    let streams = request.streams.iter().map(|stream| stream.bytes.len());
+    // A kept stream's bytes are bound from the device's copy of them (`stream_buffers.rs`).
+    let streams = request
+        .streams
+        .iter()
+        .filter_map(|stream| match &stream.bytes {
+            StreamBytes::Read(bytes) => Some(bytes.len()),
+            StreamBytes::Kept(_) => None,
+        });
     let indices = request.indices.iter().map(|(bytes, _)| bytes.len());
     bound.chain(streams).chain(indices)
 }
