@@ -3,15 +3,28 @@
 use ash::vk;
 
 use super::RenderDevice;
+use super::zeros::{ZEROS, fill};
 use crate::model::Error;
-use crate::services::platform::resources::{HostBuffer, Image, layers};
+use crate::services::flushes::Flush;
+use crate::services::new_targets::counted;
+use crate::services::platform::resources::{HostBuffer, Image, four_byte_texels, layers};
 use crate::services::renderer::request::TargetSpec;
 
 pub(super) struct Target {
     pub spec: TargetSpec,
     pub image: Image,
-    /// Nothing has drawn into it yet: its first use clears it.
+    /// Nothing has drawn into it yet: it is all zeros.
     pub fresh: bool,
+}
+
+/// How many bytes a read-back of `extent` texels takes. Its readers expect four bytes a
+/// texel, so any other format is refused by name: its copy would go past the buffer's end.
+fn read_bytes(format: vk::Format, extent: vk::Extent2D) -> Result<u64, Error> {
+    if !four_byte_texels(format) {
+        let reason = format!("reading back a target of format {format:?}");
+        return Err(Error::Unsupported(reason));
+    }
+    Ok(u64::from(extent.width) * u64::from(extent.height) * 4)
 }
 
 impl RenderDevice {
@@ -20,11 +33,15 @@ impl RenderDevice {
         self.targets.contains_key(&address)
     }
 
-    /// The colour target at this address, when something was rendered into it.
-    pub(in crate::services::platform) fn shown(&mut self, address: u64) -> Option<&mut Image> {
+    /// The colour target at this address, with its format, when something was rendered into
+    /// it. The caller has called `finish`.
+    pub(in crate::services::platform) fn shown(
+        &mut self,
+        address: u64,
+    ) -> Option<(vk::Format, &mut Image)> {
         let target = self.targets.get_mut(&address)?;
         let rendered = !target.fresh && target.image.aspect == vk::ImageAspectFlags::COLOR;
-        rendered.then_some(&mut target.image)
+        rendered.then_some((target.spec.format, &mut target.image))
     }
 
     /// The colour targets something has drawn into, in address order.
@@ -37,7 +54,9 @@ impl RenderDevice {
         specs
     }
 
-    /// Makes sure the target exists with this shape; a target whose shape changed is new.
+    /// Makes sure the target exists with this shape; a target whose shape changed is new. **A
+    /// new one is all zeros before anything uses it.** Its first draw may cover only part of
+    /// it, and a draw may sample one whose own first draw was refused.
     pub(super) fn ensure(&mut self, spec: TargetSpec, depth: bool) -> Result<(), Error> {
         if self
             .targets
@@ -46,20 +65,27 @@ impl RenderDevice {
         {
             return Ok(());
         }
+        if self.targets.contains_key(&spec.address) {
+            // Recorded draws may use the image that this one replaces.
+            self.finish(Flush::TargetReplaced)?;
+        }
         let (usage, aspect) = if depth {
             let stencil = match spec.has_stencil() {
                 true => vk::ImageAspectFlags::STENCIL,
                 false => vk::ImageAspectFlags::empty(),
             };
             (
-                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
+                    | vk::ImageUsageFlags::SAMPLED
+                    | vk::ImageUsageFlags::TRANSFER_DST,
                 vk::ImageAspectFlags::DEPTH | stencil,
             )
         } else {
             (
                 vk::ImageUsageFlags::COLOR_ATTACHMENT
                     | vk::ImageUsageFlags::SAMPLED
-                    | vk::ImageUsageFlags::TRANSFER_SRC,
+                    | vk::ImageUsageFlags::TRANSFER_SRC
+                    | vk::ImageUsageFlags::TRANSFER_DST,
                 vk::ImageAspectFlags::COLOR,
             )
         };
@@ -67,7 +93,16 @@ impl RenderDevice {
             width: spec.width,
             height: spec.height,
         };
-        let image = Image::create(&self.context, spec.format, extent, usage, aspect)?;
+        let image = counted(self.targets.contains_key(&spec.address), || {
+            let mut image = Image::create(&self.context, spec.format, extent, usage, aspect)?;
+            let device = &self.context.device;
+            #[cfg(test)]
+            if let Some(value) = self.dirty {
+                fill(&mut self.fills, device, &mut image, value)?;
+            }
+            fill(&mut self.fills, device, &mut image, ZEROS)?;
+            Ok::<_, Error>(image)
+        })?;
         let fresh = true;
         let target = Target { spec, image, fresh };
         self.targets.insert(spec.address, target);
@@ -82,6 +117,7 @@ impl RenderDevice {
         width: u32,
         height: u32,
     ) -> Result<Option<Vec<u8>>, Error> {
+        self.finish(Flush::TargetShown)?;
         let Some(target) = self.targets.get_mut(&address) else {
             return Ok(None);
         };
@@ -93,7 +129,7 @@ impl RenderDevice {
             width: width.min(target.spec.width),
             height: height.min(target.spec.height),
         };
-        let bytes = u64::from(extent.width) * u64::from(extent.height) * 4;
+        let bytes = read_bytes(target.spec.format, extent)?;
         let staging = HostBuffer::read_back(&self.context, bytes)?;
         let (device, image) = (self.context.device.clone(), &mut target.image);
         self.commands.run(None, None, |buffer| {
@@ -103,7 +139,7 @@ impl RenderDevice {
                 .image_subresource(layers(color))
                 .image_extent(extent.into())];
             // SAFETY: the image is in the transfer layout, the region is inside it, and the
-            // staging buffer holds width x height four-byte texels.
+            // staging buffer holds width x height texels of its format (`read_bytes`).
             unsafe {
                 device.cmd_copy_image_to_buffer(
                     buffer,
@@ -118,3 +154,7 @@ impl RenderDevice {
         Ok(Some(staging.bytes()[..bytes as usize].to_vec()))
     }
 }
+
+#[cfg(test)]
+#[path = "tests/targets.rs"]
+mod tests;

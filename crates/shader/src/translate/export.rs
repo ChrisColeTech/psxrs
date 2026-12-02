@@ -56,6 +56,7 @@ impl Translator<'_> {
         let Control::Export(control) = instruction.control else {
             return Err(self.untranslated(instruction));
         };
+        self.check_effect(instruction)?;
         let target = target(control.target).ok_or_else(|| {
             let reason = format!("target {} is not translated", control.target);
             self.error(instruction, FIELD_EXPORT, reason)

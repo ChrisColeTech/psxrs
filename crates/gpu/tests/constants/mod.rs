@@ -1,5 +1,7 @@
 //! The constants that the device layer in `tests/services` reads, which gpu keeps to itself.
 
+#[path = "../../src/constants/opcodes.rs"]
+pub mod opcodes;
 #[path = "../../src/constants/tiling.rs"]
 pub mod tiling;
 
@@ -9,3 +11,11 @@ pub const APPLICATION_NAME: &std::ffi::CStr = c"psxrs";
 pub const SPIRV_MAGIC: u32 = 0x0723_0203;
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
 pub const KEPT_PIPELINES: usize = 1024;
+pub const MEASURED_PLACES: usize = 1 << 15;
+pub const MEASURED_WRITES: usize = 1 << 14;
+pub const MEASURED_PROGRAMS: usize = 1024;
+pub const BATCH_DRAWS: usize = 128;
+pub const BATCH_SAMPLERS: usize = 1024;
+pub const BATCH_IMAGES: usize = 256;
+pub const BATCH_BYTES: u64 = 256 << 20;
+pub const KEPT_DRAW_BYTES: u64 = 64 << 20;

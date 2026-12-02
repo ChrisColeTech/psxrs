@@ -11,25 +11,17 @@ mod draws;
 mod memory;
 mod pair;
 mod remaining;
+mod renderer;
 mod transfers;
 
 use os::{GraphicsEvent, GuestAccess};
 
 use crate::constants::opcodes::*;
 use crate::formats::pm4::{self, Packet};
-use crate::model::{Draw, Error, Registers};
+use crate::model::{Error, Registers};
 use constant_engine::{ConstantEngine, Frame};
-
-/// What turns a draw into pixels.
-pub trait Renderer {
-    /// Executes one draw with the registers as they stand.
-    fn draw(
-        &mut self,
-        registers: &Registers,
-        draw: &Draw,
-        memory: &dyn GuestAccess,
-    ) -> Result<(), Error>;
-}
+pub use renderer::Renderer;
+use renderer::{finished, needs_draws_done};
 
 /// Indirect buffers may nest this deep.
 const NESTING_LIMIT: u32 = 4;
@@ -82,7 +74,8 @@ impl Executor {
     ) -> Result<(), Error> {
         self.stopped.clear();
         self.left.clear();
-        self.run_nested(words, memory, renderer, 0)
+        let ran = self.run_nested(words, memory, renderer, 0);
+        finished(ran, renderer)
     }
 
     fn run_nested(
@@ -137,7 +130,7 @@ impl Executor {
                 body,
                 ..
             } => self
-                .operation(opcode, predicated, body, memory, renderer)
+                .measured(opcode, predicated, body, memory, renderer)
                 .map_err(|error| match error {
                     Error::Command { reason, .. } => at(reason),
                     other => at(other.to_string()),
@@ -154,6 +147,9 @@ impl Executor {
         renderer: &mut dyn Renderer,
     ) -> Result<(), Error> {
         let stop = |reason: String| Error::command(0, reason);
+        if let Some(why) = needs_draws_done(opcode) {
+            renderer.finish(why)?;
+        }
         if let Some((first, values)) = pm4::register_write(opcode, body) {
             return self
                 .registers
@@ -165,10 +161,11 @@ impl Executor {
             NOP => Ok(()),
             // Which register blocks a context switch loads and shadows: there is one context.
             CONTEXT_CONTROL => Ok(()),
-            // Waits inside the draw engine and cache flushes: its packets run here in order,
-            // one at a time, so each is already satisfied when it is reached.
+            // Waits inside the draw engine and cache flushes: the draws run in order, with the
+            // barriers they need between them, and none reads guest memory once recorded.
             ACQUIRE_MEMORY | PFP_SYNC_ME => Ok(()),
-            // The draws before the increment are done: each was waited for.
+            // The constant engine may now change what the draws before the increment read:
+            // each has its own copy.
             INCREMENT_DRAW_COUNTER => self.constants.draws_done(memory),
             WAIT_ON_CONSTANT_COUNTER => self.constants.catch_up(memory),
             CLEAR_STATE => self.registers.clear_context(),

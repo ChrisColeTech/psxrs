@@ -1,5 +1,6 @@
 mod called;
 mod channel;
+mod closed;
 mod context;
 mod faults;
 mod guest_access;
@@ -40,7 +41,8 @@ pub(super) fn execute(
     let (sender, events) = mpsc::channel();
     let faults = Arc::new(Faults::new(sender.clone()));
     let channel = Channel::new(stdin, stdout, sender);
-    let access = Arc::new(guest_access::Access::open(channel.clone(), &child)?);
+    let closed = super::late_modules::closed(manifest);
+    let access = Arc::new(guest_access::Access::open(channel.clone(), &child, closed)?);
     let gpu_access: Arc<dyn os::GuestAccess> = access.clone();
     // Shared by every call's thread: a clone of the registry itself copies every function in it.
     let registry = Arc::new(

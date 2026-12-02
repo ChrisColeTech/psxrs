@@ -1,8 +1,12 @@
+mod draw_buffers;
 mod executor;
+mod flushes;
 mod frame_dump;
 mod gfx10;
 mod host;
 mod kept;
+mod measured;
+mod new_targets;
 mod phases;
 mod platform;
 pub mod programs;
@@ -11,8 +15,12 @@ mod shown;
 mod submission;
 mod tiled_display;
 
+pub use draw_buffers::{DrawBuffers, take_draw_buffers};
 pub use executor::{Executor, Renderer};
+pub use flushes::{Flush, take_flushes};
 pub use gfx10::{Gfx10Counts, Gfx10Queue, HostSource};
 pub use host::{Host, HostOptions};
+pub use measured::{start_measuring, take_measures};
+pub use new_targets::{NewTargets, take_new_targets};
 pub use phases::take_phases;
 pub use platform::{execute_compute, execute_copy};

@@ -110,6 +110,7 @@ impl Args for Context {
         _physical: u64,
         alignment: u64,
     ) -> Result<u64, RegistryError> {
+        super::closed::check(&self.memory.closed, hint, size)?;
         let line = self
             .channel
             .transact(
@@ -169,6 +170,7 @@ impl Args for Context {
                 value: 0,
             });
         }
+        super::closed::check_call(&self.memory.closed, &call)?;
         let command = encode(call);
         let line = self
             .channel

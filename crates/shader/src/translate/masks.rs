@@ -34,6 +34,8 @@ impl Translator<'_> {
         operand: Operand,
     ) -> Result<ValueId, Error> {
         let id = self.fetch(instruction, operand)?;
+        let doubts = self.in_doubt(operand);
+        self.doubts.read.extend(doubts);
         let value = self.program.value(id)?;
         match (value.ty, &value.kind) {
             (ValueType::Bool, _) => Ok(id),

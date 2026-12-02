@@ -34,6 +34,7 @@ fn module(path: &str, main: bool, elf_type: u16, tls: Option<(u64, u64)>) -> Mod
     ModuleInput {
         path: path.to_owned(),
         main,
+        late: false,
         bytes,
         image: ElfImage {
             file: path.to_owned(),

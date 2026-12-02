@@ -90,6 +90,88 @@ bits. `render/tests/depth_ranges.rs` draws two requests that
 differ only in their depth range (0 to 1 and -1 to 1), in both orders and again once both
 pipelines are kept. Each has its own picture.
 
+**The key's guards.** The request, its stage, stream, viewport, blend, depth-test, depth-target,
+target and stencil-face types are destructured without `..` (`pipeline_key.rs`, `key_parts.rs`).
+So are the key, `Raster` and `Stream` where the pipeline is made (`pipeline::create`). In a
+scratch copy, a `probe` field added to nine of these types was refused nine times (E0027). A key
+field that was named in `create` and not used failed clippy as an unused variable. A field
+named `_` on purpose, or state that isn't in the request, would still get past them.
+`pipeline_key.rs` says how to add a field, and what is read from `Context`: only its device.
+
+**Checked on exactly the guards' tree, `88bc400`** (step 3, the guards, and main up to
+`6df0a1f`): fmt exit 0 with no output, clippy exit 0 and 1,335 workspace tests. In the whole
+device suite with validation on, all 47 programs ran and 267 tests passed. The only kind of
+message was `04441`. The layer was named in the output of 24 programs. The scene test matched
+the base's pixels in all 300 scenes. The suite paused before its 32nd program for a title's
+run. Before it carried on, the staged tree was checked, and the saved programs were checked
+against SHA-256 hashes taken at the pause. They were the same again after the pixel comparison.
+An earlier gate run and suite run on this tree ended early, with exit code 1 and no failed test
+shown. The cause isn't known, and neither run is counted.
+
+**New targets start at zero (its own commit, before batching).** A target that is made or
+replaced is cleared in full (`render/zeros.rs`) and then always loaded, so a larger target is
+zero outside its first draw and a target nothing drew into reads as zero. `take_new_targets()`
+counts how many were made and replaced, and their time. The clear is a transfer command, not a
+draw, so it can never count as an HTILE full clear (`gfx10/htile.rs::covers` needs a counted
+draw). Checked on exactly the committed source, tree `98c5a2e` (main `2d593a2` with the fix):
+- **Gate:** fmt exit 0 with no output, clippy exit 0, `cargo test --workspace` exit 0 (1,596
+  passed).
+- **Old behaviour fails:** a build of the old code with the new tests fails 3 of them (colour,
+  depth, untouched target). The new code passes all 5 with validation and synchronization
+  validation on, with no message.
+- **Whole device suite** with validation and synchronization validation: all 53 programs ran,
+  484 tests passed, and the only kind of message was `04441`. The layer was named in 28.
+- **Pixels:** the scene test matched the base's pixels in all 300 scenes.
+- **Cost:** 60 new 1080p targets took 0.66 ms each. **Not clean:** validation was on.
+
+**Step 4, batching (on `a04a8a1`).** The flush rules are below. Merged with main's
+`float_pairs` and `measured`: each PS4 draw is checked by `float_pairs`, then recorded through
+`measured::draw`, so measuring's device span now covers recording, and the wait moves to the
+flush. `renderer/pictures.rs` replaces main's `target_dump.rs` (the same frame dump, after a
+flush). `take_flushes()` counts the batches and their draws for each reason. The estimate from
+run 45 (reads 48.7% of submit time, draws 14%) puts the most batching could save at about 168
+of 1,342 ms. **That is an estimated limit, not a measurement or a target.**
+
+**What batching must not lose: the barrier between two uses of one target.** On GPU 1, the
+pictures come out right without it, so no pixel test can see it. Neither could the validation
+layer here (next paragraph). `render/tests/barriers.rs` reads what `barriers::barrier` was asked
+to record (a test-only log) while the batch is still open. It checks a full barrier (all stages,
+memory read and write on both sides) before a second draw into a colour target, a second draw
+into a depth target, a target sampled whole after a draw, one partly copied after a draw, and a
+draw into each afterwards. With `Image::attach` turned into a plain layout change, the colour
+and depth cases fail. With the sampled target's layout change skipped, the read case fails.
+
+**The validation layer's synchronization checks saw neither fault.** The layer (1.4.363 from
+`vksdk-x`) lists Synchronization among its enables, with either `VK_LAYER_ENABLES` or
+`VK_LAYER_VALIDATE_SYNC=1`. Yet it reported no hazard for two passes into one target with no
+barrier, or for a draw that samples a just-drawn target without its layout change. Core
+validation caught the second (`VUID-vkCmdDraw-imageLayout-00344`). **So "no synchronization
+hazard" is weak evidence here, in every suite result in these notes.**
+
+**The broken versions** (a scratch copy of the merged code, tree `8dedb0b`, which differs from
+the commit only in formatting and the barrier test; `BREAK=<fault>`, validation and
+synchronization validation on; the barrier test was added to the copy and run for the last two):
+
+| Fault | Caught by |
+|---|---|
+| draw memory reused within a batch (`ring`) | 4 ordering tests, 2 render tests |
+| no flush before an end-of-pipe, end-of-shader or wait (`fence`) | the label test |
+| a PS5 draw not alone in its batch (`counted`) | a render test |
+| no flush before a target is replaced (`replaced`) | a render test, and `commandBuffer-recording` messages |
+| no layout change before a target is sampled (`sampled`) | `barriers.rs`, and `00344` |
+| no barrier between two draws into one target (`barrier`) | `barriers.rs` only |
+
+**Checked on exactly the committed code, tree `480ff39`:**
+- **Gate:** fmt exit 0 with no output, clippy exit 0, `cargo test --workspace` exit 0 (1,685
+  passed).
+- **Whole device suite** with validation and synchronization validation: all 56 programs ran,
+  573 tests passed, and the only kind of message was `04441`. The saved programs' SHA-256 hashes
+  were the same after the run.
+- **Pixels:** the scene test matched the base's pixels in all 300 scenes, and each scene drawn
+  in one submit matched the same scene drawn one step a submit.
+- **Speed: not measured on this tree yet.** Speed runs need GPU 1 alone and a quiet machine, and
+  come in a later turn.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
@@ -112,13 +194,16 @@ the route of each input that the module declares.
 
 **A batch is one open command buffer.** A flush submits it, waits for its fence, and only then
 releases or reuses what its draws used. Nothing is in flight while the CPU records, and **no batch
-outlives the submit call that opened it.** That call holds the renderer and presenter locks until
-its last flush.
+outlives the draw command buffer that opened it:** the end of each one flushes (`BufferEnd`), so a
+submit with several buffers has at least one batch for each. The submit call holds the renderer
+and presenter locks until its last flush. `take_flushes()` counts the batches and their draws for
+each reason.
 
 | Case | Handling |
 |---|---|
 | End-of-pipe and end-of-shader writes, and interrupts | flush before the write or the event |
 | `WAIT_REG_MEM` | flush before the first look |
+| The end of each draw command buffer, or a stop in it | flush |
 | `WRITE_DATA`, DMA | no flush. They don't say that earlier draws are done, and no draw reads guest memory after it is recorded. They run on the CPU in packet order, so later draws see them and earlier ones don't |
 | Constant engine dumps and counters | no flush, for the same reason: each recorded draw has its own copies, so a counter may move on. Anything kept is compared with memory at each draw |
 | Cache events, `ACQUIRE_MEM`, `PFP_SYNC_ME` | no flush: barriers order the draws, and guest memory never holds what they drew |
@@ -126,7 +211,8 @@ its last flush.
 | The same target drawn again | a barrier, even when the layout stays the same. Without one, two rendering passes are unordered |
 | A target (colour or depth) sampled, or partly copied, after it was drawn | a layout change with a full barrier, from the layout tracked in recording order |
 | A draw that samples its own target | refused by name, before anything is recorded for it |
-| Clears, `fresh` targets | recorded inside their draw, as now |
+| Clears | recorded inside their draw, as now |
+| A new target | zeroed in full on its own commands, which are waited for before `ensure` returns, so before the batch that uses it is submitted. Attachments always load |
 | A target replaced by one of another shape | flush, then replace it |
 | Guest data that changes between draws | copied when the draw is recorded, as now |
 | The draw buffer | a place is used once per batch. Growing adds a buffer, and places start again only after the fence |

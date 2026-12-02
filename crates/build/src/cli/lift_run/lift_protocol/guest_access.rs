@@ -27,12 +27,19 @@ pub(super) struct Access {
     memory: ProcessMemory,
     base: OnceLock<Option<u64>>,
     pub(super) protections: Protections,
+    /// Where nothing may be mapped (`closed`).
+    pub(super) closed: std::ops::Range<u64>,
 }
 
 impl Access {
-    /// Access to `child`'s guest memory.
-    pub(super) fn open(channel: Channel, child: &std::process::Child) -> Result<Self, String> {
+    /// Access to `child`'s guest memory, with nothing to be mapped in `closed`.
+    pub(super) fn open(
+        channel: Channel,
+        child: &std::process::Child,
+        closed: std::ops::Range<u64>,
+    ) -> Result<Self, String> {
         Ok(Self {
+            closed,
             channel,
             memory: ProcessMemory::open(child)?,
             base: OnceLock::new(),

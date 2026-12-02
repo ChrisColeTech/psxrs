@@ -18,7 +18,11 @@ const INVALID: u64 = 0x8002_0016;
 const NO_SUCH_THREAD: u64 = 0x8002_0003;
 
 #[derive(Clone, Default)]
-pub(crate) struct ThreadRecords(Arc<Mutex<BTreeMap<u64, ThreadAttribute>>>);
+pub(crate) struct ThreadRecords(
+    Arc<Mutex<BTreeMap<u64, ThreadAttribute>>>,
+    /// Every thread `scePthreadCreate` made, ended or not.
+    crate::late_modules::CreatedThreads,
+);
 
 impl ThreadRecords {
     fn values(
@@ -31,8 +35,13 @@ impl ThreadRecords {
     }
 
     pub(crate) fn started(&self, thread: u64, value: ThreadAttribute) -> Result<(), RegistryError> {
+        self.1.add(thread)?;
         self.values("scePthreadCreate")?.insert(thread, value);
         Ok(())
+    }
+
+    pub(crate) fn created(&self) -> crate::late_modules::CreatedThreads {
+        self.1.clone()
     }
 
     pub(crate) fn ended(&self, thread: u64) -> Result<(), RegistryError> {

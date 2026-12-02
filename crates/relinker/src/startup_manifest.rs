@@ -15,7 +15,11 @@ pub(crate) fn collect(
 ) -> Result<StartupFacts, RelinkError> {
     // libc first, then by path: the order the runtime calls initializers in. Finalizers are
     // each module's own DT_FINI in that same order; the runtime calls them in reverse.
-    let mut started: Vec<_> = modules.iter().filter(|module| !module.main).collect();
+    // A late module starts when the title loads it.
+    let mut started: Vec<_> = modules
+        .iter()
+        .filter(|module| !module.main && module.late.is_none())
+        .collect();
     started.sort_by_key(|module| (!module.path.ends_with("/libc.prx"), module.path.clone()));
     let initializers = started
         .iter()

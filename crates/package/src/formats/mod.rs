@@ -9,6 +9,7 @@ pub mod inner;
 pub mod inode;
 pub mod kernel_json;
 pub mod kraken;
+pub mod module_header;
 pub mod naps;
 pub mod naps_cblock;
 pub mod overlay;

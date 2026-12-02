@@ -10,6 +10,8 @@ pub struct CodeExtent {
 pub struct ModuleInput {
     pub path: String,
     pub main: bool,
+    /// The title loads it while it runs, so it is not started with the program.
+    pub late: bool,
     pub bytes: Vec<u8>,
     pub image: ElfImage,
     pub code_extents: Vec<CodeExtent>,

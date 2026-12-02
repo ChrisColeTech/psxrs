@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 package = { path = "../package" }
 serde = { version = "1", features = ["derive"] }
+sha1 = "0.10"
 
 [target.'cfg(windows)'.dependencies]
 # Media Foundation is COM: the movie decoder (services/platform/media*.rs) needs the interfaces

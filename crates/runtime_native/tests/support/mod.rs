@@ -98,6 +98,7 @@ fn manifest(sha256: String) -> NativeManifest {
                 flags: 7,
             }],
             eh_frame: None,
+            late: None,
         }],
         exports: vec![ExportManifest {
             module: "eboot.bin".to_owned(),

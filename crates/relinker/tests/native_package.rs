@@ -9,6 +9,7 @@ fn module(path: &str, main: bool, code: Vec<u8>, symbols: Vec<Symbol>) -> Module
     ModuleInput {
         path: path.to_owned(),
         main,
+        late: false,
         bytes: code.clone(),
         image: ElfImage {
             file: path.to_owned(),
@@ -83,12 +84,9 @@ fn fixture() -> RelinkInput {
         section: SHN_UNDEF,
     };
     let export = Symbol {
-        binding: 1,
-        name: "NID_TEST#B#C".to_owned(),
-        value: 0,
         size: 1,
-        kind: 2,
         section: 1,
+        ..import.clone()
     };
     let mut input = RelinkInput {
         generation: Generation::Ps4,

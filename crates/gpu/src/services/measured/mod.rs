@@ -1,0 +1,168 @@
+//! What a PS4 submit reads and does, for a developer's progress lines. Nothing is measured
+//! until `start_measuring`: until then, each hook costs one relaxed load. Nothing here
+//! decides what is drawn. A submit's measurements stay with its thread, and are added to the
+//! shared totals when it ends, so a line has whole submits only. PS5 submits aren't measured.
+
+mod kinds;
+mod lines;
+mod open;
+mod packets;
+mod totals;
+
+use std::cell::RefCell;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use crate::services::renderer::request::TextureKey;
+use kinds::Place;
+pub(crate) use kinds::{Compared, Kind, Span};
+use open::{Frame, Open, Seen};
+pub(crate) use packets::packet;
+use totals::Totals;
+
+static ON: AtomicBool = AtomicBool::new(false);
+/// The flips shown since measuring started.
+static FLIPS: AtomicU64 = AtomicU64::new(0);
+/// The finished submits, and what the last of them read.
+static DONE: LazyLock<Mutex<(Totals, Seen)>> = LazyLock::new(Mutex::default);
+
+thread_local! {
+    static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
+}
+
+fn on() -> bool {
+    ON.load(Ordering::Relaxed)
+}
+
+fn done() -> MutexGuard<'static, (Totals, Seen)> {
+    DONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Does `note` for the submit that is open on this thread, when there is one.
+fn with<T>(note: impl FnOnce(&mut Open) -> T) -> Option<T> {
+    match on() {
+        true => OPEN.with_borrow_mut(|open| open.as_mut().map(note)),
+        false => None,
+    }
+}
+
+/// As `with`, for work whose own time is worth knowing: every timer leaves it out.
+fn tracked(note: impl FnOnce(&mut Open)) {
+    with(|open| {
+        let start = Instant::now();
+        note(open);
+        open.tracked(start.elapsed());
+    });
+}
+
+/// Measures from now on.
+pub fn start_measuring() {
+    ON.store(true, Ordering::Relaxed);
+}
+
+/// What the submits that ended since the last call did, as short lines; none when nothing is
+/// measured.
+pub fn take_measures() -> Vec<String> {
+    match on() {
+        true => std::mem::take(&mut done().0).lines(),
+        false => Vec::new(),
+    }
+}
+
+/// Does `work` and adds its own time, without the timers inside it, to `span`.
+pub(crate) fn spent<T>(span: Span, work: impl FnOnce() -> T) -> T {
+    let Some(outer) = with(|open| open.enter(Some(span))) else {
+        return work();
+    };
+    let start = Instant::now();
+    let result = work();
+    let all = start.elapsed();
+    with(|open| open.leave(outer, all));
+    result
+}
+
+/// A flip's picture is presented. One flip may do it twice: only whether any did matters.
+pub(super) fn flip() {
+    if on() {
+        FLIPS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+/// A phase starts. The timer that it is in leaves its time out.
+pub(super) fn enter_phase() -> Option<Frame> {
+    with(|open| open.enter(None))
+}
+
+/// A phase that took `all` has ended. Answers how much of that was spent on measuring, which
+/// the phase's own line leaves out.
+pub(super) fn leave_phase(outer: Option<Frame>, all: Duration) -> Duration {
+    let cost = outer.and_then(|outer| with(|open| open.leave(outer, all)));
+    cost.unwrap_or_default()
+}
+
+/// The executor writes `bytes` bytes at `address`.
+pub(crate) fn write(address: u64, bytes: usize) {
+    tracked(|open| open.write(address, bytes as u64));
+}
+
+/// Draws with `draw`, then gives the draw's data to `keep` ("frees": its buffers are kept for
+/// later reads, and anything else is freed).
+pub(crate) fn draw<R, T>(request: R, draw: impl FnOnce(&R) -> T, keep: impl FnOnce(R)) -> T {
+    let drawn = spent(Span::DeviceSetup, || draw(&request));
+    spent(Span::Frees, || keep(request));
+    drawn
+}
+
+/// Does `work`, which reads `bytes` bytes at `address` for a draw.
+pub(crate) fn read<T>(kind: Kind, address: u64, bytes: u64, work: impl FnOnce() -> T) -> T {
+    if !on() {
+        return work();
+    }
+    let start = Instant::now();
+    let result = work();
+    let took = start.elapsed();
+    tracked(|open| open.read(Place(kind, address, bytes), took));
+    result
+}
+
+/// A draw used a texture with this many bytes; `compared` is how they compared with the kept
+/// ones.
+pub(crate) fn texture(key: &TextureKey, bytes: usize, compared: impl FnOnce() -> Compared) {
+    tracked(|open| open.texture(key, bytes as u64, compared()));
+}
+
+/// A draw's pixel program was loaded; its hash is from its binary-info record.
+pub(crate) fn pixel_program(hash: u64) {
+    tracked(|open| open.totals.pixel_program(hash));
+}
+
+/// This thread's submit, until it is dropped, on every path.
+pub(crate) struct Submit(Instant);
+
+/// Starts measuring a submit. It must hold the renderer's lock, so waiting for that isn't
+/// part of its time.
+pub(crate) fn submit() -> Option<Submit> {
+    on().then(|| {
+        let before = std::mem::take(&mut done().1);
+        let open = Open::new(before, FLIPS.load(Ordering::Relaxed));
+        OPEN.set(Some(open));
+        Submit(Instant::now())
+    })
+}
+
+impl Drop for Submit {
+    fn drop(&mut self) {
+        let all = self.0.elapsed();
+        if let Some(open) = OPEN.take() {
+            let (totals, seen) = open.close(all);
+            let mut done = done();
+            done.0.add(&totals);
+            done.1 = seen;
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/times.rs"]
+mod tests;

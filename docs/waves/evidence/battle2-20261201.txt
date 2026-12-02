@@ -1,0 +1,156 @@
+W-BATTLE2: Neptunia x SK (CUSA29604), title runs 46 and 47 (lift backend)
+date: 2026-12-01
+host machine: Core Ultra 9 285K, RTX 5090 (GPU 1), Windows 10. Other agents' cargo and rustc
+  ran throughout, so no time here is a speed result.
+every run: quiet (--test-run, silent, no pads, control pipe only), through
+  D:\Projects\psxrs-render\target\battle2\kit (a copy of W-BATTLE's kit, changes in BATTLE2.md).
+  Captures, logs and outputs stay under target\battle2\runs (not committed).
+package (unchanged): D:\Projects\psxrs-render\target\battle\candidate\neptunia, image
+  6e4b1a8cf1dc4f5af2c4161d7093fef2fa04864d9f2b2d399209ef54dfc019f3, the same before and after
+  each run
+host: main 32627ad (W-READS' measuring and A6's PS5 depth clamp), release, built 19:05:57
+  in target\battle2\cargo; psxrs-build.exe SHA-256
+  7d119dbc6924107acb4144f007f1b6ec535f9e14d47151429bde1de34e724be6, the same after each run.
+  An earlier build of 113dcdb (cac8c456...) was not used for a run
+
+the kit, checked before run 46 without a title
+  W-BATTLE's battle.py set PSXRS_X6_DRAW_SURVEY=1. The host turns the survey on when the
+  variable exists, whatever its value (submission.rs: var_os(...).is_some()). The copy gives
+  only PSXRS_LIFT_PROGRESS=1 and PSXRS_LIFT_WHERE=10, refuses to start if any PSXRS_ variable
+  is set, and adds the survey only in "survey" mode (run 47)
+  matcher: the copy gave run 45's recorded scores again on its step captures; battle captures
+  133, 146 and 226 match no screen
+  limits, tightened from earlier runs' scores (none loosened): create 4 -> 1.5, panel 10 -> 1,
+  title 12 -> 10, parts 1 to 3 5 -> 2, 2.5 and 4.5, dialog box 15 -> 5, buttons 8 -> 6.
+  Run 45's captures pass at the same steps with them, and nothing else does
+  closing: only "quit" through the pipe; a player that was used, does not answer, or has not
+  closed 60 s after quit is left running (never ended by the kit)
+
+run 46, title run 3 of 4: PSXRS_LIFT_PROGRESS=1, PSXRS_LIFT_WHERE=10, no survey
+  GPU 1 checks: 19:06:16 and 19:06:48, 0 MB, 0%, no process. Player PID 3661232, started
+  19:06:48, ended 19:13:38 (409.3 s) when the game stopped; closed through the pipe, exit
+  code 0; no psxrs or lift-image process left. P: present throughout. The shared psxrs files,
+  manifest and runner are the same before and after
+  test_run_used 0 and focused 0 at every check; foreground (1412 checks): chrome 1222,
+  WindowsTerminal 171, IDMan 5, unreadable 14 (343 to 354 s); never the player
+  load: 41 samples, 18 to 74%, mean 49%
+  checks before each press (first match, then again):
+    notice 1.10, 1.22, icon colour 88     (run 43: 1.16, 1.21, 39; run 44: 1.22, 1.08, 36)
+    create 0.96, 0.92, panel 0.06         (run 43: 0.96, 0.92, 0.06)
+    title 4.41, 7.70; part 1 1.03, 1.08; part 2 1.11, 1.34; part 3 3.46, 3.44
+    dialogs No/Yes: box 0.42/3.24, 2.65/0.56, 1.15/1.98; buttons 1.78/3.49, 5.30/2.34, 4.60/2.69
+    steps done at 272.4 s (run 45: 291.8 s)
+  THE STOP (run.log 408.98 s; output line 54757, lift import failed: libSceGnmDriver
+  zwY0YV91TTI, thread 1, caller 0x14088d7a1):
+    gpu submit: draw command buffer 0 at 0x8015e6140: PM4 packet at word 2442: not supported
+    yet: a target of two 32-bit floats with blending (0x40000504) at 0x997780000 (the draw:
+    Draw { indices: Buffer { address: 40632106032, wide: false, first: 0 }, count: 40839,
+    instances: 1 }; primitive type 4; stages 0x0; vertex program at 0x80c471900 (14 user
+    words); pixel program at 0x80c481900 (14 user words); depth info 0x80000003; target 0 at
+    0x997780000 3072x3072 format 11 type 7 tile mode Some(14))
+  the refusal: renderer/float_pairs/drawn.rs:57, blending enabled without BLEND_BYPASS
+  0x40000504 by shadPS4Plus regs_color.h:15-57 (reference-matched): colour SrcAlpha (4), Add,
+    OneMinusSrcAlpha (5); alpha factors 0; separate alpha off; enable on
+  shadPS4Plus vk_pipeline_cache.cpp:387 and PS4Recomp ps4_gnm_resources.mm:2330 blend whenever
+    enable is set without the bypass. That is their choice, not a console fact
+  the same programs and depth info as run 45's 6596 refused triangle lists. Run 45's target was
+    at 0x997760000 (13944 mentions, none of 0x997780000); this one is 0x20000 higher. Why is
+    not checked
+  run 45's first refused draw (a generated strip at 0x997760000) came at about 434 s; its steps
+    ended 19.4 s later than run 46's. No refusal stopped run 46 before this triangle list. That
+    SUGGESTS the strips now run. Without the draw log it is not shown
+  last good capture: run46\captures\114-watch.png, Green Heart's loading card, normal by eye.
+    115-stopped.png is after the stop. No battle, so no shadows to look for
+  output: runs\run46-20261201-190648.out.txt, 54757 lines, SHA-256 75e53ca9adc6bd7d...
+
+  constant engine: W-READS' timer "constant engine" is 0 in all 39 measured timers lines, so no
+    constant-engine packet ran in a measured submit before the stop. The stopped submit's list
+    of packets not run has a constant stream at 0x801ae613c with WriteConstRam (227 lines),
+    DumpConstRam (168), IncrementCeCounter (134), Nop (130) and WaitOnDeCounterDiff (19), and
+    WaitOnCeCounter (134) in the draw stream. So the submit that stopped uses the constant
+    engine, and it never ran
+
+  flips (graphics lines; not explained): up to 320 s, both runs' flips take under 2 ms each.
+    run 46, 361 s: 20 flips 5766 ms; 400 s: 20 flips 7608 ms; frames 500 ms (median and nearly
+    all). Run 45 at 400 s: 41 flips 41 ms, frames 140 to 222 ms. Host commits since run 45's
+    that touch flips: 67b30b3 and 1ff105c (only four-byte targets are flipped or read back).
+    Not looked into
+
+  loading shares (shares.py; a row's stamp is the last progress line before it; not clean)
+    run 46, 280 to 409 s, 12 rows, 509 frames, submits 19.1 s: reads 8.1 s (42.2% of submits),
+      draws 5.0 (26.3%), textures 2.5 (13.1%), pipelines 0.0 (0.2%); present 33.8 s, which is
+      outside the submits
+    run 45, 300 to 430 s, 12 rows, 490 frames, submits 29.8 s: reads 10.2 (34.3%), draws 5.5
+      (18.5%), textures 3.9 (13.1%), pipelines 3.5 (11.6%); present 0.4 s
+    The phases are not matched, so these are shares of different work
+  W-READS' measuring, last line before the stop: 20 submits 1045.8 ms = timers 133.3 +
+    phases 904.6 + tracking 7.8 + not timed 0.1 ms; texture reads 1500, 1103.2 MB, 299.2 ms;
+    textures read again in a submit: 520 (625.7 MB), all with no fence, wait or write between
+
+run 47, title run 4 of 4: the same host, package and route, with PSXRS_X6_DRAW_SURVEY=1 added.
+  THE SURVEY SKIPS REFUSED DRAWS, SO THIS RUN'S TIMINGS AND PICTURES DO NOT COUNT
+  GPU 1 checks: 19:19:36 and 19:20:08, 0 MB, 0%, no process. Player PID 5335116, started
+  19:20:08; closed through the pipe's quit at 19:32:26 (run.log 734.94 s, "psxrs shell
+  closed"); at 19:32:29 no psxrs-build or lift-image was left and GPU 1 had 0 MiB
+  test_run_used 0 and focused 0 at every check, the last at 19:32:20; foreground (2079 checks):
+  WindowsTerminal 1540, chrome 536, unreadable 3; never the player. P: present throughout.
+  load: 67 samples, 30 to 81%, mean 57%
+  the image and host hashes are the same after the run, and so are the shared files
+  checks: notice 1.10, 1.22, icon colour 88; create 0.93, 0.98, panel 0.06; title 4.51, 4.58;
+    part 1 1.05, 1.03; part 2 1.18, 1.30; part 3 3.45, 3.47; all dialogs matched; steps done
+    at 284.7 s
+  THE DRIVER WAS ENDED FROM OUTSIDE at 19:31:29 (676 s into the run, 1.5 s after Circle closed
+    the tutorial). Every background shell of this wave ended at the same moment: the driver
+    (battle.py under run.ps1, which printed "exit 1"), two monitors and a waiting loop. No
+    Python error, no quit, no "left running" message. NOT EXPLAINED, and not looked into (the
+    lead's decision). Running then: psxrs_build-7c320eac2f7b0... test programs, PIDs 4163920
+    and 6762500 (someone's tests). The same kind of event was seen at 17:23 today, also not
+    explained. The player kept running and stayed unused; it got only captures (186 to 189,
+    with ops.py, which checks the status and the foreground first) and then quit, as the
+    lead asked. Run 45's inputs were not sent again in this run
+  output: runs\run47-20261201-192008.out.txt, 63906 lines, SHA-256 ecd8096f4a12f995...;
+    189 captures
+
+  the survey: 5496 refused draws, ALL "a target of two 32-bit floats with blending (0x40000504)",
+    first at 419.7 s, last at 732.4 s. By minute: 360-419 s 16, 420-479 1472, 480-539 560,
+    540-599 800, 600-659 1120, 660-719 1228, 720-779 300. Up to 531 s (2032 lines), grouped:
+      889  programs 0x80c472500 / 0x80c481c00
+      762  programs 0x80c471900 / 0x80c481900 (run 46's stop)
+      381  programs 0x80c474b00 / 0x80c482600
+    every one: indexed triangle lists; colour export format 0x4; shader mask 0xf; target mask
+    0xf; blend control 0 0x40000504 (enabled 1); blend bypass false; target 0 at 0x997750000,
+    3072x3072, format 11, type 7, tile mode 14. No other reason, and no generated strip, was
+    refused. That shows the strips were not refused, not that they were drawn
+  the target's address: 0x997760000 (run 45), 0x997780000 (run 46), 0x997750000 (run 47)
+
+  first battle picture: runs\run47\captures\127-watch.png (455.8 s, the mission banner over the
+    scene); the battle and its HUD: 141-watch.png (526 s). By eye there is no shadow under
+    Purple Heart, as in run 45, and the refused draws were skipped. The tutorial's page 4
+    (174) is the game's own picture and shows the enemy's shadow on the ground
+  tutorial pages read: 1 Normal Attack (Square), 2 Lock-On (L2; switch targets with the
+    directional buttons), 3 Ninja Weapon Attack (Triangle; L3 switches), 4 the Ninja Weapon
+    Gauge, 5 Back Attack. Right turned each page; Circle closed it (676 s)
+  loading: the card and fades are in captures 095 to 119; black at 421 to 445 s (121 to 125).
+    Run 46's 500 ms frames did NOT come back: the loading rows' medians are 95 to 184 ms, with
+    two rows near 3.7 s (350 and 360 s), and flips take about 5 ms each (440 s: 21 in 103 ms)
+
+  constant engine: W-READS' timer counts constant-engine packets from 420 s on, in every row
+    after it: 1165 at 420 s, 7957 at 430 s, then 2388 to 6943 a row, 10 to 28 ms each. The
+    points line counts 3300 to 3320 dumps (DumpConstRam) a row. This is evidence that the
+    constant engine's packets RAN, in the run's loading and battle. It says nothing about
+    whether their results were right. Before 420 s every row counts 0
+
+  the battle without input, 456 to 535 s (shares.py, 7 rows, 48 frames; survey on, not clean):
+    submits 66.4 s; listed by the renderer 59.8 s, 10.0% not listed
+    reads 30.8 s (46.3% of submits), draws 15.8 (23.8%), textures 5.8 (8.8%), buffers 5.5
+      (8.3%), releases 1.1 (1.7%), programs 0.4 (0.6%), present 0.2, pipelines 0.1 (0.1%)
+    220 draws a frame; row medians 787 to 1818 ms
+    run 45, 480 to 885 s, also with the survey: reads 48.7%, draws 14.0, textures 9.6, buffers
+      5.8, pipelines 5.5, 14.1% not listed. The windows differ (run 45's has the tutorial,
+      inputs and the menu), so only the shares are compared. Pipelines fell from 5.5% to 0.1%
+      (W-BATCH's cache is in this host and not in run 45's)
+    W-READS' lines over the same rows: submits 66.43 s = timers 6.53 + phases 59.48 + tracking
+      0.41 + not timed 0.01 s. Reads by kind: streams 60759, 35197 MB, 17.83 s; textures
+      32970, 22141 MB, 11.64 s; descriptors 198647, 4 MB, 0.33 s; buffers 57788, 69 MB, 0.18
+      s; indices 9862, 166 MB, 0.11 s. Timers: frees 5.00 s (10567), device set-ups 0.96 s,
+      draw packets 0.26 s, DMA 0.15 s, constant engine 0.08 s (20686)

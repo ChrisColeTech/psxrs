@@ -19,6 +19,7 @@ mod host_data;
 mod host_data_table;
 mod http_objects;
 mod json2;
+pub mod late_modules;
 mod mount;
 mod mount_layers;
 mod mount_list;

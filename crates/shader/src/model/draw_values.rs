@@ -80,7 +80,8 @@ impl<'a> DrawValues<'a> {
         word.copied().ok_or(missing)
     }
 
-    fn at(&mut self, path: &WordPath) -> Result<u32, Error> {
+    /// The word at `path`.
+    pub fn at(&mut self, path: &WordPath) -> Result<u32, Error> {
         let Some((last, pointers)) = path.hops.split_last() else {
             return self.user(path.register);
         };

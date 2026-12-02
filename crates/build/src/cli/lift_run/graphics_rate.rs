@@ -9,7 +9,10 @@ use std::time::{Duration, Instant};
 const INTERVAL: Duration = Duration::from_secs(10);
 
 static RATE: LazyLock<Option<Mutex<Rate>>> = LazyLock::new(|| {
-    std::env::var_os("PSXRS_LIFT_PROGRESS").map(|_| Mutex::new(Rate::new(Instant::now())))
+    std::env::var_os("PSXRS_LIFT_PROGRESS").map(|_| {
+        gpu::start_measuring();
+        Mutex::new(Rate::new(Instant::now()))
+    })
 });
 
 #[derive(Clone, Copy)]
@@ -94,6 +97,40 @@ fn phases(taken: &[(&str, u64, Duration)]) -> String {
     format!("lift progress renderer: {each}\n")
 }
 
+/// Why the renderer's batches of draws ended in the same interval, each reason with its
+/// batches and their draws. Reasons that ended none are left out.
+fn batches(taken: &[(&str, u64, u64)]) -> String {
+    let each = taken.iter().filter(|(_, batches, _)| *batches > 0);
+    let each = each.map(|(name, batches, draws)| format!("{batches} {name} ({draws} draws)"));
+    let each = Some(each.collect::<Vec<_>>().join(", ")).filter(|each| !each.is_empty());
+    let each = each.unwrap_or_else(|| "none".to_owned());
+    format!("lift progress batches ended by: {each}\n")
+}
+
+/// The render targets made in the same interval, zeros included.
+fn new_targets(made: &gpu::NewTargets) -> String {
+    format!(
+        "lift progress new targets: {} made, {} of them in another's place, {} ms\n",
+        made.made,
+        made.replaced,
+        made.time.as_millis()
+    )
+}
+
+/// The draw-data buffers made and freed in the same interval.
+fn draw_buffers(used: &gpu::DrawBuffers) -> String {
+    let megabytes = |bytes: u64| bytes as f64 / f64::from(1 << 20);
+    format!(
+        "lift progress draw buffers: {} made, {:.1} MB, {} ms; {} freed, {:.1} MB, {} ms\n",
+        used.made,
+        megabytes(used.made_bytes),
+        used.made_time.as_millis(),
+        used.freed,
+        megabytes(used.freed_bytes),
+        used.freed_time.as_millis()
+    )
+}
+
 /// What the audio devices were given in the same interval.
 fn audio(used: &os::AudioUse) -> String {
     format!(
@@ -129,7 +166,13 @@ pub(super) fn measure_when<T>(
     });
     if let Some(mut line) = line {
         line.push_str(&phases(&gpu::take_phases()));
+        line.push_str(&batches(&gpu::take_flushes()));
+        line.push_str(&new_targets(&gpu::take_new_targets()));
+        line.push_str(&draw_buffers(&gpu::take_draw_buffers()));
         line.push_str(&audio(&os::AudioUse::take()));
+        for measured in gpu::take_measures() {
+            line.push_str(&format!("lift progress measured {measured}\n"));
+        }
         // One write, so another writer of the log cannot land inside the line.
         let _ = std::io::stderr().write_all(line.as_bytes());
     }

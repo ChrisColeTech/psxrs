@@ -38,6 +38,27 @@ pub const KEPT_MODULES: usize = 4096;
 /// The most pipelines kept, each with its layouts.
 pub const KEPT_PIPELINES: usize = 1024;
 
+/// What measuring keeps of one submit at most: the places it read (and as many textures), and
+/// the ranges that the executor wrote. And the most pixel programs a line lists.
+pub const MEASURED_PLACES: usize = 1 << 15;
+pub const MEASURED_WRITES: usize = 1 << 14;
+pub const MEASURED_PROGRAMS: usize = 1024;
+
+/// What ends a batch of recorded draws when it has this many draws, samplers, images with
+/// memory of their own, or bytes. Devices allow at least 4,000 samplers and 4,096 memory
+/// allocations, and one draw adds at most 64 of each.
+pub const BATCH_DRAWS: usize = 128;
+pub const BATCH_SAMPLERS: usize = 1024;
+pub const BATCH_IMAGES: usize = 256;
+pub const BATCH_BYTES: u64 = 256 << 20;
+/// The most bytes of draw buffers kept after a batch, besides the first buffer.
+pub const KEPT_DRAW_BYTES: u64 = 64 << 20;
+
+/// The most memory that buffers kept for draws' reads may hold, counted by their capacity.
+pub const READ_POOL_BYTES: usize = 256 << 20;
+/// And the most buffers it keeps, so that finding one stays short.
+pub const READ_POOL_BUFFERS: usize = 256;
+
 /// The full-screen copy: RGBA8 in, RGBA8 out, one triangle.
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;
 pub const COPY_TEXEL_BYTES: u64 = 4;

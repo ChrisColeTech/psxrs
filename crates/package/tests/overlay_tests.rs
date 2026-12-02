@@ -2,9 +2,10 @@
 //! path with the patch winning, and a lone patch is refused by name. The real pair is opt-in:
 //! `PSXRS_DUMP_PS4_PATCH` names a patch package whose application lies beside it.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use package::formats::overlay::{Identity, base, merge};
+use package::formats::overlay::{Identity, base, uncovered};
 use package::model::error::Reason;
 
 fn identity(title_id: &str, category: &str, version: &str) -> Identity {
@@ -41,22 +42,26 @@ fn of_several_applications_the_greatest_version_is_the_base() {
 }
 
 #[test]
-fn the_patch_file_wins_and_the_base_fills_the_rest() {
-    let patch = vec![("eboot.bin", "patch")];
-    let application = vec![
-        ("eboot.bin", "base"),
-        ("sce_module/libc.prx", "base"),
-        ("sce_module/libSceFios2.prx", "base"),
-    ];
-    let merged = merge(patch, application, |file| file.0);
+fn the_patch_hides_the_base_at_every_path_it_has() {
+    let paths = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
+    let mut held = BTreeSet::new();
+    // The patch's `Media/plugin.prx` could be any file: the application's is hidden either way.
+    let patch: Vec<String> = paths(&["eboot.bin", "Media/plugin.prx"]);
     assert_eq!(
-        merged,
-        [
-            ("eboot.bin", "patch"),
-            ("sce_module/libc.prx", "base"),
-            ("sce_module/libSceFios2.prx", "base"),
-        ]
+        uncovered(&mut held, patch),
+        ["Media/plugin.prx", "eboot.bin"]
     );
+    let application = paths(&[
+        "sce_module/libc.prx",
+        "eboot.bin",
+        "Media/plugin.prx",
+        "Media/other.prx",
+    ]);
+    assert_eq!(
+        uncovered(&mut held, application),
+        ["Media/other.prx", "sce_module/libc.prx"]
+    );
+    assert!(uncovered(&mut held, paths(&["Media/other.prx"])).is_empty());
 }
 
 #[test]

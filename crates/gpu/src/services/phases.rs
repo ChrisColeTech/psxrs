@@ -4,6 +4,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use super::measured;
+
 #[derive(Clone, Copy)]
 pub(crate) enum Phase {
     /// Reading a draw's two programs from guest memory and compiling them.
@@ -14,7 +16,7 @@ pub(crate) enum Phase {
     Textures,
     /// Creating the pipeline.
     Pipelines,
-    /// Recording a draw, submitting it and waiting for the device.
+    /// Recording a draw.
     Draws,
     /// Reading the frame last shown back, for a capture or a frame dump.
     ReadBack,
@@ -24,11 +26,13 @@ pub(crate) enum Phase {
     Waits,
     /// Making a draw's buffers, each with memory of its own.
     Buffers,
-    /// Releasing what a draw owned.
+    /// Releasing what a batch's draws owned.
     Releases,
+    /// Submitting a batch of recorded draws and waiting for the device.
+    Batches,
 }
 
-const NAMES: [&str; 10] = [
+const NAMES: [&str; 11] = [
     "programs",
     "reads",
     "textures",
@@ -39,6 +43,7 @@ const NAMES: [&str; 10] = [
     "waits",
     "buffers",
     "releases",
+    "batches",
 ];
 
 /// Each phase's count and nanoseconds.
@@ -50,11 +55,14 @@ impl Totals {
     }
 
     fn timed<T>(&self, phase: Phase, work: impl FnOnce() -> T) -> T {
+        let outer = measured::enter_phase();
         let start = Instant::now();
         let result = work();
+        let all = start.elapsed();
+        let took = all.saturating_sub(measured::leave_phase(outer, all));
         let (count, nanoseconds) = &self.0[phase as usize];
         count.fetch_add(1, Ordering::Relaxed);
-        nanoseconds.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        nanoseconds.fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
         result
     }
 
@@ -72,6 +80,9 @@ static TOTALS: Totals = Totals::new();
 
 /// Does `work` and adds its time to `phase`.
 pub(crate) fn timed<T>(phase: Phase, work: impl FnOnce() -> T) -> T {
+    if matches!(phase, Phase::Present) {
+        measured::flip();
+    }
     TOTALS.timed(phase, work)
 }
 

@@ -13,7 +13,7 @@ mod video_out_fixture;
 
 use std::sync::{Arc, Mutex};
 
-use gpu::{Draw, Error, Executor, Gfx10Queue, Registers, Renderer};
+use gpu::{Draw, Error, Executor, Flush, Gfx10Queue, Registers, Renderer};
 use os::{Args, Backend, Call, GuestAccess, RegistryError, Value};
 use support::vec_memory;
 use video_out_fixture::{Fixture, fixture_of};
@@ -185,6 +185,10 @@ struct NoDraws;
 impl Renderer for NoDraws {
     fn draw(&mut self, _: &Registers, _: &Draw, _: &dyn GuestAccess) -> Result<(), Error> {
         unreachable!("there is no draw")
+    }
+
+    fn finish(&mut self, _: Flush) -> Result<(), Error> {
+        Ok(())
     }
 }
 

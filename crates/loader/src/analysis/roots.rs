@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::constants::{SHN_UNDEF, STT_FUNC};
+use crate::constants::{DT_FINI, SHN_UNDEF, STT_FUNC};
 use crate::formats::address;
 use crate::model::ElfImage;
 
@@ -15,6 +15,21 @@ pub fn discover(image: &ElfImage, data: &[u8]) -> Vec<u64> {
 /// Roots backed by function metadata rather than pointers that may address data in an RX segment.
 pub fn strong(image: &ElfImage) -> Vec<u64> {
     executable(image, strong_set(image))
+}
+
+/// `strong`, with the stop routine (`DT_FINI`) of a module the title loads: it is called when the
+/// title unloads the module, and need not be listed anywhere else. Nothing calls the others'.
+pub fn lifted(image: &ElfImage, late: bool) -> Vec<u64> {
+    let mut roots = strong_set(image);
+    if late {
+        let entries = image.dynamic.entries.iter();
+        roots.extend(
+            entries
+                .filter(|entry| entry.0 == DT_FINI)
+                .map(|entry| entry.1),
+        );
+    }
+    executable(image, roots)
 }
 
 fn strong_set(image: &ElfImage) -> BTreeSet<u64> {

@@ -15,6 +15,7 @@ fn registry() -> os::Registry {
         init: 0x1_4200_1000,
         fini: 0x1_4200_2000,
         eh_frame: Some((0x1_420a_0000, 0x400, 0x1_420a_0400, 0x8000)),
+        ..Default::default()
     };
     os::register_modules(&mut registry, vec![libc]).expect("modules");
     registry

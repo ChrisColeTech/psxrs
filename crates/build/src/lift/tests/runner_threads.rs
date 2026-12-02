@@ -12,6 +12,8 @@ use std::time::{Duration, Instant};
 
 #[path = "runner_flush.rs"]
 mod flush;
+#[path = "runner_halt.rs"]
+mod halt;
 #[path = "runner_precision.rs"]
 mod precision;
 #[path = "runner_self.rs"]

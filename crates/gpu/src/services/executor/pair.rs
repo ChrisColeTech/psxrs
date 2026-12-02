@@ -3,8 +3,9 @@
 use os::GuestAccess;
 
 use super::constant_engine::Frame;
-use super::{Executor, Renderer, remaining};
+use super::{Executor, Renderer, finished, remaining};
 use crate::model::Error;
+use crate::services::measured::{self, Span, spent};
 
 impl Executor {
     /// Runs a draw buffer with the constant buffer at `address`; one with no words is none.
@@ -24,7 +25,7 @@ impl Executor {
         let ran = match self.constants.begin(address, constant) {
             Ok(()) => self
                 .run_nested(draw, memory, renderer, 0)
-                .and_then(|()| self.constants.finish(memory)),
+                .and_then(|()| spent(Span::ConstantEngine, || self.constants.finish(memory))),
             Err(error) => {
                 self.stopped.push((0, draw.to_vec(), 0));
                 Err(error)
@@ -34,7 +35,20 @@ impl Executor {
         if ran.is_err() {
             self.left = left;
         }
-        ran
+        finished(ran, renderer)
+    }
+
+    /// `operation`, measured.
+    pub(super) fn measured(
+        &mut self,
+        opcode: u8,
+        predicated: bool,
+        body: &[u32],
+        memory: &dyn GuestAccess,
+        renderer: &mut dyn Renderer,
+    ) -> Result<(), Error> {
+        let run = || self.operation(opcode, predicated, body, memory, renderer);
+        measured::packet(opcode, body, run)
     }
 
     /// Lists the packets that neither stream ran when the last run stopped, each stream's

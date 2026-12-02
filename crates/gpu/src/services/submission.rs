@@ -3,7 +3,9 @@
 use os::{CommandBuffer, GraphicsEvent, GuestAccess};
 
 use super::executor::Renderer;
+use super::flushes::Flush;
 use super::host::Host;
+use super::measured::{self, Span, spent};
 use super::phases::{Phase, timed};
 use super::programs;
 use super::renderer::DeviceRenderer;
@@ -53,6 +55,11 @@ impl Renderer for Describing<'_> {
             other => other,
         }
     }
+
+    /// The survey leaves out refused draws only: a batch that fails still stops the run.
+    fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        self.0.finish(why)
+    }
 }
 
 fn read(buffer: &CommandBuffer, memory: &dyn GuestAccess) -> Result<Vec<u32>, Error> {
@@ -86,6 +93,7 @@ impl Host {
         let mut executor = self.executor()?;
         let mut renderer = timed(Phase::Waits, || self.renderer())?;
         let _queue = self.lock()?;
+        let _measured = measured::submit();
         for (index, (draw, constant)) in buffers.iter().enumerate() {
             let named = |error: Error| {
                 let address = draw.address;
@@ -93,10 +101,13 @@ impl Host {
                     "draw command buffer {index} at {address:#x}: {error}"
                 ))
             };
-            let constants = read_constants(constant, memory).map_err(named)?;
-            let words = read(draw, memory)?;
+            let constants = spent(Span::CommandReads, || read_constants(constant, memory));
+            let constants = constants.map_err(named)?;
+            let words = spent(Span::CommandReads, || read(draw, memory))?;
             let pair = (constant.address, constants);
-            let ran = executor.run_pair(&words, pair, memory, &mut Describing(&mut renderer));
+            let ran = spent(Span::Packets, || {
+                executor.run_pair(&words, pair, memory, &mut Describing(&mut renderer))
+            });
             if ran.is_err() {
                 for line in executor.take_remaining(memory) {
                     eprintln!("not run: {line}");

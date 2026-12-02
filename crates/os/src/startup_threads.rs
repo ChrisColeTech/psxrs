@@ -13,7 +13,7 @@ pub(crate) fn register(
     registry: &mut Registry,
     attributes: ThreadAttributes,
     sync: State,
-) -> Result<(), RegistryError> {
+) -> Result<crate::late_modules::CreatedThreads, RegistryError> {
     let records = ThreadRecords::default();
     crate::startup_thread_records::register(registry, attributes.clone(), records.clone())?;
     crate::startup_thread_scheduling::register(registry, &attributes, &records)?;
@@ -21,8 +21,9 @@ pub(crate) fn register(
     register_create(registry, attributes, records.clone(), names)?;
     register_join(registry, records.clone())?;
     register_detach(registry)?;
-    register_exit(registry, records)?;
-    register_once(registry, sync)
+    register_exit(registry, records.clone())?;
+    register_once(registry, sync)?;
+    Ok(records.created())
 }
 
 fn register_create(

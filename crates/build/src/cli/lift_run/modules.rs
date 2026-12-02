@@ -4,6 +4,7 @@
 
 use crate::lift::Manifest;
 
+/// Each call makes new gates, so one list serves a whole run.
 pub fn records(manifest: &Manifest) -> Vec<os::ModuleRecord> {
     manifest
         .runtime_modules
@@ -44,6 +45,10 @@ pub fn records(manifest: &Manifest) -> Vec<os::ModuleRecord> {
                         eh.frame_size as u32,
                     )
                 }),
+                gate: match module.late {
+                    Some(_) => os::late_modules::LoadGate::closed(),
+                    None => os::late_modules::LoadGate::default(),
+                },
             }
         })
         .collect()

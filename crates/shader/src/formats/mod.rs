@@ -18,7 +18,7 @@ use crate::model::{Class, Control, Error, Generation, Instruction, Operand, Shad
 
 pub(crate) use container::find_programs;
 pub(crate) use dialect::{Dialect, Encoding};
-pub(crate) use fetch::{parse_fetch_shader, typed_load_components};
+pub(crate) use fetch::{is_raw, parse_fetch_shader, typed_load_components};
 use reader::Reader;
 
 /// Decodes one instruction at the reader's position.

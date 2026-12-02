@@ -14,8 +14,9 @@ use std::ops::Range;
 
 use super::Translator;
 use super::access::transient;
+use super::doubts::Doubts;
 use super::registers::{Registers, Slot};
-use crate::constants::{FIELD_BRANCH, LOOP_PASS_LIMIT, LOOP_UNSETTLED};
+use crate::constants::{FIELD_BRANCH, LOOP_PASS_LIMIT, LOOP_UNSETTLED, QUAD_DOUBT_LOOP};
 use crate::model::{Error, Instruction, Operand, ValueId};
 
 /// A loop being translated: its header's byte offset and the predicate under which the lane
@@ -32,6 +33,7 @@ struct Snapshot {
     registers: Registers,
     pending: BTreeMap<usize, Vec<ValueId>>,
     active: ValueId,
+    doubts: Doubts,
 }
 
 impl Translator<'_> {
@@ -53,6 +55,7 @@ impl Translator<'_> {
                 _ => {
                     let instruction = &instructions[index];
                     self.arrive(instruction.offset)?;
+                    self.start_reads();
                     let before = self.position();
                     self.instruction(instruction, index + 1 == instructions.len())?;
                     self.check_order(instruction, before)?;
@@ -78,6 +81,7 @@ impl Translator<'_> {
         self.registers = snapshot.registers;
         self.pending = snapshot.pending;
         self.active = snapshot.active;
+        self.doubts = snapshot.doubts;
     }
 
     fn iterate(
@@ -111,9 +115,13 @@ impl Translator<'_> {
                 registers: self.registers.clone(),
                 pending: self.pending.clone(),
                 active: self.active,
+                doubts: self.doubts.clone(),
             };
             let changed = self.pass(instructions, head..latch + 1, &carried, &fresh)?;
             if changed.is_empty() {
+                if self.new_doubts(&snapshot.doubts) {
+                    return Err(self.error(header, FIELD_BRANCH, QUAD_DOUBT_LOOP));
+                }
                 return Ok(());
             }
             self.restore(snapshot);

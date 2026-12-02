@@ -5,11 +5,15 @@
 
 mod attributes;
 mod bindings;
+mod bound;
 mod draw_log;
+mod float_pairs;
 mod formats;
 pub(crate) mod gfx10;
 mod module_key;
 mod modules;
+mod pictures;
+mod pool;
 pub(crate) mod request;
 mod samplers;
 mod sources;
@@ -23,14 +27,16 @@ use std::sync::Arc;
 use os::GuestAccess;
 
 use super::executor::Renderer;
-use super::frame_dump;
+use super::flushes::Flush;
 use super::phases::{Phase, timed};
-use super::platform::{Context, Presenter, RenderDevice};
+use super::platform::{Context, RenderDevice};
 use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
-use crate::model::{DisplayFormat, Draw, Error, Registers, SurfaceShape, pipeline_state};
+use crate::model::{Draw, Error, Registers, pipeline_state};
+use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
+use pool::Pool;
 use request::{DrawRequest, StageRequest};
 use targets::Targets;
 
@@ -38,12 +44,15 @@ pub(crate) struct DeviceRenderer {
     device: RenderDevice,
     /// The PS4 programs' modules.
     modules: Modules,
+    float_pairs: FloatPairs,
     /// The targets that PS5 draws have drawn into. A PS4 draw neither reads nor adds to them.
     rendered: Rendered,
     /// The PS5 depth surfaces with HTILE that a draw has cleared in full.
     cleared: Cleared,
     /// Whether the device has the property. Every module is told, the PS4's and the PS5's.
     preserves_special_floats: bool,
+    /// The buffers that PS4 draws read into, used again.
+    pool: Pool,
 }
 
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
@@ -55,46 +64,12 @@ impl DeviceRenderer {
         Ok(Self {
             device: RenderDevice::create(context)?,
             modules: Modules::new(context.supported.preserves_special_floats),
+            float_pairs: FloatPairs::new(context.format_features(float_pairs::FORMAT)),
             rendered: Rendered::default(),
             cleared: Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
+            pool: Pool::default(),
         })
-    }
-
-    /// Shows what was rendered into a display buffer; false when nothing was.
-    pub fn present(
-        &mut self,
-        presenter: &mut Presenter,
-        address: u64,
-        shape: SurfaceShape,
-    ) -> Result<bool, Error> {
-        presenter.present_target(&mut self.device, address, shape)
-    }
-
-    /// A frame in progress, for the frame dump: every 8-bit colour target drawn into so far,
-    /// as `submit-<n>-<address>.png`.
-    pub fn dump_targets(&mut self, folder: &std::path::Path, submit: u64) -> Result<(), Error> {
-        use ash::vk::Format;
-        for spec in self.device.drawn_targets() {
-            let format = match spec.format {
-                Format::B8G8R8A8_UNORM | Format::B8G8R8A8_SRGB => DisplayFormat::Bgra8Srgb,
-                Format::R8G8B8A8_UNORM | Format::R8G8B8A8_SRGB => DisplayFormat::Rgba8Srgb,
-                _ => continue,
-            };
-            let (width, height) = (spec.width, spec.height);
-            let Some(rows) = self.device.read_target(spec.address, width, height)? else {
-                continue;
-            };
-            let shape = SurfaceShape {
-                format,
-                width,
-                height,
-                pitch: width,
-            };
-            let name = format!("submit-{submit:04}-{:x}", spec.address);
-            frame_dump::write(folder, &name, &shape, &rows)?;
-        }
-        Ok(())
     }
 
     /// The draw in the device's terms; `None` when it has no target or its scissor leaves
@@ -129,6 +104,9 @@ impl DeviceRenderer {
             return Ok(None);
         }
         let mut blend = pipeline_state::blend(registers, 0);
+        if let Some(target) = color.filter(|it| it.format == float_pairs::FORMAT) {
+            blend = float_pairs::blend::equation(registers, target.address)?;
+        }
         if !blend.enabled {
             // The equation is not read: source * one + target * zero stands in for it.
             (blend.color, blend.alpha) = ((1, 0, 0), (1, 0, 0));
@@ -146,8 +124,8 @@ impl DeviceRenderer {
                 depth,
                 extent,
                 stencil,
-                streams: bindings::streams(&vertex, memory)?,
-                indices: bindings::indices(draw, memory)?,
+                streams: bindings::streams(&vertex, memory, &mut self.pool)?,
+                indices: bindings::indices(draw, memory, &mut self.pool)?,
                 topology: formats::topology(registers.get(PRIMITIVE_TYPE))?,
                 count: draw.count,
                 instances: draw.instances,
@@ -170,12 +148,12 @@ impl DeviceRenderer {
                     .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
                 depth_test,
                 vertex: StageRequest {
-                    bound: bindings::bound(&vertex, memory, &is_target)?,
+                    bound: bindings::bound(&vertex, memory, &is_target, &mut self.pool)?,
                     spirv: vertex_words,
                 },
                 geometry: None,
                 pixel: Some(StageRequest {
-                    bound: bindings::bound(&pixel, memory, &is_target)?,
+                    bound: bindings::bound(&pixel, memory, &is_target, &mut self.pool)?,
                     spirv: pixel_words,
                 }),
             }))
@@ -192,9 +170,22 @@ impl Renderer for DeviceRenderer {
     ) -> Result<(), Error> {
         let request = self.request(registers, draw, memory)?;
         draw_log::log(request.as_ref());
-        match request {
-            Some(request) => self.device.draw(&request),
-            None => Ok(()),
+        let Some(request) = request else {
+            return Ok(());
+        };
+        let (pairs, pool) = (&mut self.float_pairs, &mut self.pool);
+        if let Err(error) = pairs.check(&request, registers, &mut self.modules, memory) {
+            pool.keep_request(request);
+            return Err(error);
         }
+        super::measured::draw(
+            request,
+            |it| self.device.record(it),
+            |it| pool.keep_request(it),
+        )
+    }
+
+    fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        self.device.finish(why)
     }
 }

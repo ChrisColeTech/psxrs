@@ -1,18 +1,20 @@
-//! The one buffer every draw's data goes into. A draw is waited for before the next is built,
-//! so each starts again at its beginning. Making and releasing a buffer with memory of its own
-//! takes about 0.15 ms, and a draw needs several.
+//! The buffers that draws put their data in. Each place is used once, until `restart`, which
+//! is called only when every draw since the last one has finished. Making and releasing a
+//! buffer with memory of its own takes about 0.15 ms, and a draw needs several.
 
 use std::sync::Arc;
 
 use ash::vk;
 
+use crate::constants::KEPT_DRAW_BYTES;
 use crate::model::Error;
+use crate::services::draw_buffers;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::HostBuffer;
 use crate::services::renderer::request::{Bound, DrawRequest};
 
-/// The least the buffer is made with, and the least each place in it is aligned to.
+/// The least a buffer is made with, and the least each place in it is aligned to.
 const LEAST_BYTES: u64 = 1 << 20;
 const LEAST_ALIGNMENT: u64 = 16;
 
@@ -25,7 +27,10 @@ pub(super) struct Place {
 }
 
 pub(super) struct DrawMemory {
-    buffer: Option<HostBuffer>,
+    /// Full ones first, then the one in use, then ones that aren't in use yet.
+    buffers: Vec<HostBuffer>,
+    current: usize,
+    /// How much of the current one is used.
     used: u64,
     alignment: u64,
     context: Arc<Context>,
@@ -50,7 +55,8 @@ impl DrawMemory {
         let storage = limits.min_storage_buffer_offset_alignment;
         let uniform = limits.min_uniform_buffer_offset_alignment;
         Self {
-            buffer: None,
+            buffers: Vec::new(),
+            current: 0,
             used: 0,
             alignment: storage.max(uniform).max(LEAST_ALIGNMENT),
             context: Arc::clone(context),
@@ -62,33 +68,33 @@ impl DrawMemory {
         (length as u64).max(1).next_multiple_of(self.alignment)
     }
 
-    /// Starts a draw whose data has these lengths: what the last one put here may be
-    /// overwritten (it was waited for).
-    pub fn begin(&mut self, lengths: impl Iterator<Item = usize>) -> Result<(), Error> {
-        self.used = 0;
+    /// Starts a draw whose data has these lengths: it goes after every earlier draw's, in one
+    /// buffer. Answers how many bytes it takes.
+    pub fn begin(&mut self, lengths: impl Iterator<Item = usize>) -> Result<u64, Error> {
         let wanted: u64 = lengths.map(|length| self.room(length)).sum();
-        if self.buffer.as_ref().is_some_and(|held| held.size >= wanted) {
-            return Ok(());
+        while let Some(held) = self.buffers.get(self.current) {
+            if self.used + wanted <= held.size {
+                return Ok(wanted);
+            }
+            self.current += 1;
+            self.used = 0;
         }
         let usage = vk::BufferUsageFlags::STORAGE_BUFFER
             | vk::BufferUsageFlags::UNIFORM_BUFFER
             | vk::BufferUsageFlags::VERTEX_BUFFER
             | vk::BufferUsageFlags::INDEX_BUFFER;
         let size = wanted.next_power_of_two().max(LEAST_BYTES);
-        // The smaller one goes first: nothing uses it any more.
-        self.buffer = None;
-        self.buffer = Some(HostBuffer::create(&self.context, size, usage)?);
-        Ok(())
+        let made = draw_buffers::made(size, || HostBuffer::create(&self.context, size, usage));
+        self.buffers.push(made?);
+        Ok(wanted)
     }
 
     /// Puts `bytes` at the draw's next place.
     pub fn put(&mut self, bytes: &[u8]) -> Result<Place, Error> {
         timed(Phase::Buffers, || {
             let (offset, room) = (self.used, self.room(bytes.len()));
-            let held = self
-                .buffer
-                .as_mut()
-                .filter(|held| offset + room <= held.size);
+            let held = self.buffers.get_mut(self.current);
+            let held = held.filter(|held| offset + room <= held.size);
             let held = held.ok_or_else(|| {
                 let length = bytes.len();
                 Error::Driver(format!("{length} bytes the draw did not count"))
@@ -102,6 +108,20 @@ impl DrawMemory {
                 size: (bytes.len() as u64).max(1),
             })
         })
+    }
+
+    /// Every place may be used again. **The caller has waited for each draw that used one.**
+    /// The last buffers go first when they are more than is kept.
+    pub fn restart(&mut self) {
+        (self.current, self.used) = (0, 0);
+        let mut bytes: u64 = self.buffers.iter().map(|held| held.size).sum();
+        while bytes > KEPT_DRAW_BYTES
+            && self.buffers.len() > 1
+            && let Some(held) = self.buffers.pop()
+        {
+            bytes -= held.size;
+            draw_buffers::freed(held.size, held);
+        }
     }
 }
 
