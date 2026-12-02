@@ -1,6 +1,45 @@
 use std::time::{Duration, Instant};
 
-use super::{Kind, Rate, audio, phases, spread};
+use super::{Kind, Rate, audio, batches, draw_buffers, new_targets, phases, spread};
+
+/// Reasons that ended no batch are left out, and an interval with none says so.
+#[test]
+fn the_batches_reasons_are_one_line() {
+    let taken = [("end of pipe", 11, 290), ("wait", 0, 0), ("full", 1, 128)];
+    assert_eq!(
+        batches(&taken),
+        "lift progress batches ended by: 11 end of pipe (290 draws), 1 full (128 draws)\n"
+    );
+    assert_eq!(
+        batches(&[("wait", 0, 0)]),
+        "lift progress batches ended by: none\n"
+    );
+}
+
+#[test]
+fn new_targets_and_draw_buffers_are_one_line_each() {
+    let made = gpu::NewTargets {
+        made: 3,
+        replaced: 1,
+        time: Duration::from_micros(2_500),
+    };
+    assert_eq!(
+        new_targets(&made),
+        "lift progress new targets: 3 made, 1 of them in another's place, 2 ms\n"
+    );
+    let used = gpu::DrawBuffers {
+        made: 10,
+        made_bytes: 40 << 20,
+        made_time: Duration::from_millis(7),
+        freed: 9,
+        freed_bytes: (36 << 20) + (1 << 19),
+        freed_time: Duration::from_millis(1),
+    };
+    assert_eq!(
+        draw_buffers(&used),
+        "lift progress draw buffers: 10 made, 40.0 MB, 7 ms; 9 freed, 36.5 MB, 1 ms\n"
+    );
+}
 
 #[test]
 fn the_audio_devices_use_is_one_line() {
