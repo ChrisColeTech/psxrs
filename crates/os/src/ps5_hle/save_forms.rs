@@ -8,9 +8,12 @@
 //!   mode at 32, transaction resource at 40). It is run as `sceSaveDataMount2`, whose mode is at
 //!   24: a read there is answered from 32, and the mount is the same one.
 //!   reference-matched: rps5e `ps5hle/savedata.rs:690-712` (both layouts, the same mount).
-//! - `sceSaveDataUmount2(mode, mount point)`: `sceSaveDataUmount` of the second argument. A mode
-//!   of 0 asks for nothing else; the backup mode, which tells its end through an event this
-//!   runtime does not have, fails by name. reference-matched: rps5e `savedata.rs:756-775,1430`.
+//! - `sceSaveDataUmount2(mode, mount point)`: `sceSaveDataUmount` of the second argument. Modes 0
+//!   and 1 ask for nothing else (Tetris unmounts with 1, run 36): rps5e backs up only for bit 16
+//!   (`savedata.rs:103,756-775`), and AnyPS5 only for 0x10000, calling 1 `BACKUP_FORCE`
+//!   (`SaveData.hpp:29-30`, `Export.cpp` `umount2`). The backup mode, which tells its end through
+//!   an event this runtime does not have, fails by name, and so does any other bit: AnyPS5 throws
+//!   on one and rps5e ignores it.
 
 use std::sync::Arc;
 
@@ -26,6 +29,9 @@ const UNMOUNT: &str = "BMR4F-Uek3E";
 const MODE: u64 = 24;
 const MODE3: u64 = 32;
 const PARAMETER: u64 = 0x809f_0000;
+/// The unmount modes: a backup, and the bit that alone asks for nothing more.
+const BACKUP: u32 = 0x1_0000;
+const FORCE: u32 = 0x1;
 const CREATE: &str = "sceSaveDataCreateTransactionResource";
 const DELETE: &str = "sceSaveDataDeleteTransactionResource";
 
@@ -97,8 +103,11 @@ pub(super) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
                 if point == 0 {
                     return Ok(Value::Integer(PARAMETER));
                 }
-                if mode as u32 != 0 {
-                    let reason = "backing up on unmount is not served";
+                if mode as u32 & !FORCE != 0 {
+                    let reason = match mode as u32 & BACKUP != 0 {
+                        true => "backing up on unmount is not served",
+                        false => "a mode bit that the references disagree on",
+                    };
                     return Err(RegistryError::new(NAME, format!("mode {mode:#x}"), reason));
                 }
                 unmount(&Rearranged {
