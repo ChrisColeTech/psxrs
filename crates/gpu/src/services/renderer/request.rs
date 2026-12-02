@@ -1,6 +1,8 @@
 //! One draw as the device executes it: everything read out of the registers and guest memory,
 //! in the device's own terms.
 
+use std::sync::Arc;
+
 use ash::vk;
 
 use crate::model::descriptors::Texture;
@@ -41,7 +43,33 @@ pub(crate) struct VertexStream {
     pub stride: u32,
     pub offset: u32,
     pub per_instance: bool,
-    pub bytes: Vec<u8>,
+    pub bytes: StreamBytes,
+}
+
+/// A stream's bytes: read into a buffer of the read pool, or the write watch's kept bytes of
+/// its range (READS.md (g)), shared and never changed in place. A draw that holds kept bytes
+/// holds exactly what its look vouched for, whatever is kept for the range later.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum StreamBytes {
+    Read(Vec<u8>),
+    Kept(Arc<[u8]>),
+}
+
+impl std::ops::Deref for StreamBytes {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Read(bytes) => bytes,
+            Self::Kept(bytes) => bytes,
+        }
+    }
+}
+
+impl From<Vec<u8>> for StreamBytes {
+    fn from(bytes: Vec<u8>) -> Self {
+        Self::Read(bytes)
+    }
 }
 
 /// What a texture in guest memory is, besides its bytes: two textures with the same key and

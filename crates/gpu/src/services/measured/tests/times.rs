@@ -1,21 +1,13 @@
-use std::sync::Mutex;
 use std::thread::sleep;
 
 use super::*;
 use crate::constants::opcodes::DMA_DATA;
 use crate::services::phases::{Phase, timed};
 
-/// Measuring is one switch for the whole program, so only these tests turn it on. One of them
-/// runs at a time, so each finds only its own submits in the totals.
-static ALONE: Mutex<()> = Mutex::new(());
-
 const PAUSE: Duration = Duration::from_millis(20);
 
 fn alone() -> MutexGuard<'static, ()> {
-    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
-    start_measuring();
-    std::mem::take(&mut *done());
-    alone
+    measuring_alone()
 }
 
 /// What the submits that ended did, and that their parts are exactly their whole time.

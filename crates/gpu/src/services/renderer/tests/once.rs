@@ -5,7 +5,7 @@ use os::{GuestAccess, RegistryError};
 
 use super::{Raw, stream_bytes};
 use crate::services::renderer::pool::Pool;
-use crate::services::renderer::request::VertexStream;
+use crate::services::renderer::request::{StreamBytes, VertexStream};
 
 /// Guest memory from address 0 that counts its reads and their bytes.
 struct Counting(Vec<u8>, AtomicU64, AtomicU64);
@@ -26,14 +26,14 @@ impl GuestAccess for Counting {
     }
 }
 
-fn stream(bytes: Vec<u8>) -> VertexStream {
+fn stream(bytes: impl Into<StreamBytes>) -> VertexStream {
     VertexStream {
         location: 0,
         format: vk::Format::R32G32B32A32_SFLOAT,
         stride: 16,
         offset: 0,
         per_instance: false,
-        bytes,
+        bytes: bytes.into(),
     }
 }
 
@@ -56,18 +56,18 @@ fn a_range_is_read_once_in_a_draw_and_again_in_the_next() {
         read.expect("bytes")
     };
     let first = next(&raw, &streams, 256, 4096);
-    assert_eq!(first, bytes[256..256 + 4096]);
+    assert_eq!(*first, bytes[256..256 + 4096]);
     streams.push(stream(first));
     raw.push((256, 4096, 0));
     let second = next(&raw, &streams, 256, 4096);
-    assert_eq!(second, bytes[256..256 + 4096]);
+    assert_eq!(*second, bytes[256..256 + 4096]);
     assert_eq!(
         counts(),
         (1, 4096),
         "the same range in the same draw: one read"
     );
     let overlapping = next(&raw, &streams, 256, 2048);
-    assert_eq!(overlapping, bytes[256..256 + 2048]);
+    assert_eq!(*overlapping, bytes[256..256 + 2048]);
     assert_eq!(
         counts(),
         (2, 4096 + 2048),
@@ -76,11 +76,11 @@ fn a_range_is_read_once_in_a_draw_and_again_in_the_next() {
     // A stream whose bytes were converted is in `streams` but not on the list.
     streams.push(stream(vec![0; 64]));
     let elsewhere = next(&raw, &streams, 4096, 64);
-    assert_eq!(elsewhere, bytes[4096..4096 + 64]);
+    assert_eq!(*elsewhere, bytes[4096..4096 + 64]);
     assert_eq!(counts().0, 3);
     // The next draw starts with nothing on its list.
     let again = next(&[], &[], 256, 4096);
-    assert_eq!(again, bytes[256..256 + 4096]);
+    assert_eq!(*again, bytes[256..256 + 4096]);
     assert_eq!(
         counts(),
         (4, 4096 * 2 + 2048 + 64),

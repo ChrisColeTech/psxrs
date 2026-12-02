@@ -3,7 +3,7 @@
 //! used again, never what it held:** a buffer has exactly the read's length, and the read
 //! writes every byte of it before anyone sees it.
 
-use super::request::{Bound, DrawRequest, TextureBytes, VertexStream};
+use super::request::{Bound, DrawRequest, StreamBytes, TextureBytes, VertexStream};
 use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
 use crate::model::Error;
 
@@ -84,7 +84,14 @@ impl Pool {
 
     pub fn keep_streams(&mut self, streams: Vec<VertexStream>) {
         for stream in streams {
-            self.keep(stream.bytes);
+            self.keep_stream_bytes(stream.bytes);
+        }
+    }
+
+    /// Keeps a stream's buffer when it was read into one; kept bytes are shared, not ours.
+    pub fn keep_stream_bytes(&mut self, bytes: StreamBytes) {
+        if let StreamBytes::Read(buffer) = bytes {
+            self.keep(buffer);
         }
     }
 

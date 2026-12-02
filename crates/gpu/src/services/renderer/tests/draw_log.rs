@@ -36,7 +36,11 @@ fn stream(stride: u32, offset: u32, values: &[f32]) -> VertexStream {
         stride,
         offset,
         per_instance: false,
-        bytes: values.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        bytes: values
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect::<Vec<u8>>()
+            .into(),
     }
 }
 
