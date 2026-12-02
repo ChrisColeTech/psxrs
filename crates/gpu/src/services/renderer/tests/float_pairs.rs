@@ -179,6 +179,17 @@ fn a_missing_device_feature_is_refused_by_name() {
         let part = format!("this device has no {feature:?} for R32G32_SFLOAT");
         assert!(error.to_string().contains(&part), "{error}");
     }
+    // Blending needs one more, and only a blended draw needs it.
+    used(all()).blended(false).expect("not blended");
+    let blend = Features::COLOR_ATTACHMENT_BLEND;
+    used(all() | blend)
+        .blended(true)
+        .expect("the device blends it");
+    let error = used(all()).blended(true).expect_err("refused").to_string();
+    assert!(
+        error.contains("no COLOR_ATTACHMENT_BLEND for R32G32_SFLOAT"),
+        "{error}"
+    );
 }
 
 /// Point filters need nothing more. Any filter of a sampler needs the feature, whichever of

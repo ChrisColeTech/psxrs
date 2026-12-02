@@ -81,6 +81,15 @@ pub(super) fn exports(
     if colors.clone().next().is_none() {
         return refuse("a program that exports no colour", at);
     }
+    // A blend of the source's alpha needs the program to export one: only four halves have
+    // it, in their second pair. What the console uses without one isn't settled.
+    if super::blend::reads_alpha(registers) {
+        let has_alpha = |it: &&ExportControl| it.compressed && it.enable & 0b1100 != 0;
+        if !compressed || !colors.clone().all(|it| has_alpha(&it)) {
+            let what = format!("a blend of the source's alpha and export format {register:#x}");
+            return refuse(&format!("{what}, whose exports don't all have one"), at);
+        }
+    }
     for export in colors {
         let enable = u32::from(export.enable);
         // Either bit of a compressed pair turns on both of its halves.
