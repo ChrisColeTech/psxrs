@@ -172,6 +172,37 @@ synchronization validation on; the barrier test was added to the copy and run fo
 - **Speed: not measured on this tree yet.** Speed runs need GPU 1 alone and a quiet machine, and
   come in a later turn.
 
+**Run 48, the first battle with batching** (survey off, nothing refused). Device set-ups went from
+0.08 to 0.36 ms a draw, and are all of the growth in time no renderer phase lists (2,025 of
+9,063 ms in one 10-second window, against 920 of 9,525 in run 47). **Inferred, not measured:**
+the battle puts about 67 MB of vertex data in each batch, draw memory kept only 64 MB, and past
+that each draw got a buffer of its own. That is about 10 buffers made in set-ups and freed at
+each flush. The fences timer rose from 0.2 to 78 ms too.
+
+**The counters (`9d1a08e`).** Each 10-second progress interval adds three lines: why batches
+ended (`take_flushes`, reasons with none left out), the targets made and replaced with their
+time (`take_new_targets`), and the draw-data buffers made and freed with their bytes and time
+(`take_draw_buffers`, counted in `DrawMemory::begin` and `restart`). Gate on tree `6d770d3`: fmt
+exit 0 with no output, clippy exit 0, 1,799 workspace tests.
+
+**The fix.** Draw memory grows in chunks of `DRAW_CHUNK_BYTES` (32 MB), not by one
+power-of-two buffer for each draw. It keeps its buffers, in order, up to `KEPT_DRAW_BYTES`:
+`BATCH_BYTES` plus one chunk, 288 MB. So it keeps the most a batch has needed. A batch's draw data
+stays under `BATCH_BYTES` and its last draw, so only a draw larger than a chunk takes it past
+that. Then the last buffers are freed when the batch ends, and made again by the next batch that
+needs them. The first buffer is no longer kept whatever its size. **What is drawn doesn't
+change:** only where the data sits.
+- **Old code fails the new test:** a batch of 40 draws of 2.5 MB (128 MB) made new buffers the
+  next time, on a scratch copy of `9d1a08e` with only that test added.
+- **Checked on exactly the committed code, tree `3aa9310`:** gate fmt exit 0 with no output,
+  clippy exit 0, 1,807 workspace tests. Device turn: the three draw-memory tests pass (61 s with
+  validation; they write 128 MB three times). The whole suite with validation: all 57 programs
+  ran, 641 tests passed, and the only kind of message was `04441`. The 300 scenes match the
+  base's pixels. Every device name printed (94 lines) was on PCI bus 04, and the programs' hashes
+  were the same after the run.
+- **Not yet shown:** that this was the cause, and what it saves. The next battle run's draw
+  buffers line will show both. If it shows something else, the fix doesn't merge.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
