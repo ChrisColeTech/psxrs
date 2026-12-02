@@ -74,8 +74,9 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 
 ## Machine rules
 
-- Two GPUs, and test runs may use either. A speed measurement gets its GPU to itself; correctness runs (device
-  suites, pixel checks, title runs looking for faults) may share one. Never start on a GPU where one of the owner's
+- Two GPUs, and test runs may use either. A speed measurement needs the machine quiet: no other title or device
+  suite running on either GPU. Correctness runs (device suites, pixel checks, title runs looking for faults) may
+  share the GPUs. Never start on a GPU where one of the owner's
   games runs, and quit ours if one appears. Builds use every core.
 - **Never kill by image name** (`taskkill /IM`): kill by PID.
 - No throwaway temp builds of games; builds land in the normal `target/`.
