@@ -110,3 +110,90 @@ was 48% against 22%, so that isn't a speed result. Reads are now 56.6% of submit
 5. **The GPU is picked by Vulkan's index (`crates/gpu/src/constants.rs:7`), not by the card.**
    After the display moved, a "GPU 1" run lands on nvidia-smi GPU 0. Fixed in `a612014`; run 48
    again was on bus 04.
+
+## How to run a battle
+
+Everything below is under `D:\Projects\psxrs-render\target`, which git ignores. Nothing of the
+game goes into the repository. Don't change, move or delete anything under `target\battle\`.
+
+**The package** (never relinked): `battle\candidate\neptunia`, image SHA-256
+`6e4b1a8cf1dc4f5af2c4161d7093fef2fa04864d9f2b2d399209ef54dfc019f3`.
+
+**A host:** build main in release with its own target folder at Below Normal, for example
+`CARGO_TARGET_DIR=...\target\battle2\cargo`, `cargo build --release -j 4 -p cli`. Copy
+`psxrs-build.exe` to a new folder (`battle2\host<run>`) and record its SHA-256. Earlier hosts are
+`battle2\host48b`, `host49`, `host50` and `host51` (main `c4b9732`, `fb44ac83...`).
+
+**The kit:** `battle2\kit`.
+
+- `run.ps1` does one run. It checks the image hash and takes two GPU 1 looks 30 s apart. It
+  refuses if a process on GPU 1 comes from `D:\Projects`, a target folder, cargo, psxrs,
+  lift-image or a game or emulator folder, or if any shadPS4 or nxrs process is running. Not
+  counted: desktop apps, the nxrs launcher with no child process, and its `nxrs-build` children.
+  It snapshots the shared files before and after the run, and logs GPU 1 at the end.
+- `battle.py` is the driver; `run.ps1` starts it. It runs the player with `--test-run` and
+  `CREATE_NO_WINDOW`, silent, with input from the pipe only. The only variables it sets are
+  `PSXRS_LIFT_PROGRESS=1` and `PSXRS_LIFT_WHERE=10`. `-Mode survey` adds the draw survey, and
+  then the run's timings and pictures don't count. Any `PSXRS_` variable already set is refused.
+- `match.ps1` and `cells.ps1` score captures against run 34's saved screens.
+- `window.py` and `shares.py` sum a window of a run's log. `ops.py` sends one checked command
+  to a running player. `input.sh` sends one input through the driver.
+
+```
+pwsh -NoProfile -File D:\Projects\psxrs-render\target\battle2\kit\run.ps1 -Name <new name> `
+  -Package D:\Projects\psxrs-render\target\battle\candidate\neptunia `
+  -Hash 6e4b1a8cf1dc4f5af2c4161d7093fef2fa04864d9f2b2d399209ef54dfc019f3 `
+  -Exe <host>\psxrs-build.exe -Seconds 1500 *> <kit>\<name>.txt
+```
+
+The log goes to `battle2\runs\<name>-<time>.out.txt`, and the captures and `run.log` to
+`battle2\runs\<name>\`.
+
+**What `battle.py` checks:**
+
+- **Each press needs its screen twice,** with these limits:
+
+  | Screen | Limit |
+  |---|---|
+  | Notice | 1.5, and icon colour at least 30 |
+  | Create data | 1.5, and panel at most 1 |
+  | Title | 10 |
+  | Part 1 | 2 |
+  | Part 2 | 2.5 |
+  | Part 3 | 4.5 |
+  | Skip dialog | box at most 5, buttons at most 6, a margin of at least 10 |
+
+  A screen that doesn't come stops the presses, and the driver only watches.
+- **GPU 1 every 2 s:** if a game, emulator or other `D:\Projects` program that isn't ours appears
+  on bus 04, ours is closed.
+- **`P:` and the load** every 10 s.
+- **A game stop** in `run.log` ends the run.
+
+**Window rules (the owner's).** Quiet mode drops the user's keys, clicks and pads, so
+`test_run_used` is only logged, and the route goes on. Only our window coming to the front is
+noted against the timings. At its planned end an agent always closes the window it opened: first
+`quit` through the pipe, then, if the player hasn't exited 30 s later, the player process
+through the handle it was started with. Nothing else is ever ended, and never by name. No start
+while the owner's game or emulator is on GPU 1.
+
+**After the start:** within 30 s, check that the log's `graphics:` line says "PCI bus 04", and
+that `nvidia-smi --query-compute-apps=gpu_bus_id,pid,process_name` lists our player on
+`00000000:04:00.0`. If either is wrong, `quit` at once.
+
+**Route timings** (runs 48 to 51, no input after the route):
+
+| Point | Time |
+|---|---|
+| Notice | about 64 s |
+| Create data | about 67 s |
+| Title | about 125 to 148 s |
+| Route done | 265 to 304 s |
+| Loading card | until about 380 to 450 s |
+| Black frames | about 25 s |
+| Battle starts | about 413 to 479 s |
+| Tutorial appears (Right turns pages, Circle closes) | about 40 s after the battle starts |
+
+For a measurement, capture the battle, wait 80 s with no input, then append `end` to
+`runs\<name>-commands.txt`; the driver reads it once its steps are done. Sum the window with
+`py window.py <log> <from s> <to s>` and `py shares.py <log> <from s> <to s>`, and record the
+load. Other agents' work on the machine means no speed result is clean unless the load matches.
