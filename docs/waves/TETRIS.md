@@ -200,7 +200,38 @@ output, clippy exit 0, 1,863 workspace tests. **Not yet run on a device or in th
 <n> index lists ...`, each inside building's time. The next GPU turn splits building's 3.4 s
 with it. The lead's decision: the fix routes the gfx10 path through the PS4's existing pieces
 (the read pool, the once-per-draw stream share, (f) for textures from W-TEXREADS and the used
-vertex range from W-STREAMS) once they have merged, and builds no new mechanism.
+vertex range from W-STREAMS) once they have merged, and builds no new mechanism. Gate on tree
+`08a9640` (`208c731`): fmt exit 0 with no output, clippy exit 0, 1,863 workspace tests.
+
+### Run 39: kept modules, and what building reads (2026-12-02, 00:29 to 00:38)
+
+Host `m-25dce79e` (release from `208c731`), the same package (hash the same after), quiet,
+`PSXRS_LIFT_PROGRESS=1` only. GPU 1 free at 00:28:33 and 00:29:06; the graphics line and
+nvidia-smi on bus 04 at 00:29:16. The watcher looked only at bus 04 and saw nothing. Run 37's
+route, presses of 0.3 s, each seen the first time (`run.log`: 280.0 to 438.7 s). Gameplay from
+00:36:42 (`captures\087.png`); `final.png` at 00:37:55 shows the game's clock at 00:00:24 with
+an S piece falling and a Z landed. `quit` at 528.9 s; the player and both children ended.
+Nothing else ran on the GPU, and no build ran beside it.
+
+| 10 s interval | Flips | Frame median | Buffers | Building | Texture reads | The device |
+|---|---|---|---|---|---|---|
+| title screen, run 38b (6) | 105 to 113 | 88.9 to 93.8 ms | 7.45 to 7.66 s | 4.0 to 4.2 s (compiles 0.67 to 0.74 s) | not measured | 2.30 to 2.39 s |
+| title screen, run 39 (8) | 112 to 127 | 78.4 to 88.7 ms | 7.22 to 7.73 s | 3.64 to 3.83 s (compiles 0) | not split | |
+| **gameplay, run 39 (6)** | 108 to 109 | 90.9 to 92.3 ms | 7.56 to 7.62 s | 3.81 to 3.93 s | 1,744 to 1,837 reads, 10.8 to 11.3 GB, 3.03 to 3.12 s | 2.58 to 2.67 s |
+
+- **Kept modules:** after the first minutes there are no compiles (0 to 37 an interval), and
+  about 6,000 lookups take 25 to 30 ms. The title screen went from about 109 to about 117
+  flips in 10 s, about 7%, which is about the compile time that went.
+- **Gameplay runs at about 10.8 FPS** (frame median 91 to 92 ms), with about 31.5 draws a
+  frame. The submit thread spends 7.6 s of each 10 s in buffers; the GPU 0.16 s.
+- **What building reads in gameplay:** textures 11.2 GB in 10 s (about 6.3 MB a read, 1,800
+  reads), 3.03 to 3.07 s; buffers 116 to 122 MB, 26 ms; formatted loads 196 to 218 MB, 33 ms;
+  index lists 1 MB, 6 ms. **So whole-texture reads are about 80% of building and 40% of
+  each interval.** The device's textures phase (comparing those bytes with the kept image) is
+  another 0.96 to 0.98 s, and batches (each draw alone) 0.75 to 0.78 s, of which GPU 0.16 s.
+- **The biggest exact cause is reading and comparing every texture whole, for every draw:**
+  about 4.0 s of 10 s. Buffers, formatted loads and indices together are under 0.07 s, so the
+  stream pieces (W-STREAMS) would change little for this title.
 
 ## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
 
