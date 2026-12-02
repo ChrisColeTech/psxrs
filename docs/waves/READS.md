@@ -965,6 +965,24 @@ each holding it only for that call; fence waits are outside it. The two integrat
 platform modules include `queue.rs` too. Tests (`platform/tests/queue.rs`): sixteen threads
 using the queue fifty times each, with a pause inside, never have two uses inside at once
 (**with the lock removed it fails, 16 inside**); a use that panicked doesn't lock it for good.
-Gate: fmt, clippy, 1,952 workspace tests. **Not yet:** the device suite and a Tetris run with
-the layer on, which must show no threading error.
+Gate: fmt, clippy, 1,952 workspace tests.
+
+**The device suite** (on `3c60a8c`, whose `crates/` are `79fecc1`'s; 06:16:53 to 06:25:24;
+`PSXRS_VULKAN=1`, the `vksdk-x` layer through `VK_LAYER_PATH` and `VK_INSTANCE_LAYERS`,
+`--no-fail-fast --nocapture`): exit code 0, 777 passed, none failed or ignored; all 108 device
+lines name PCI bus 04; the only message is `04441` (178 times).
+
+**Tetris with the layer and the G37 host** (`1c0d2ad1...`, the copy host-relinked):
+- `20261202-062540-tetrisg37`: no threading error and no loss in 600 s, **but its route stopped
+  at the type screen**: its animated background moved the whole-screen score to 16.6, past the
+  14.5 limit, so it never reached gameplay. Fixed in `03f4cd3`: the type screen's header
+  (`typehead`) scores 46.6 on every type capture of three runs, 79.3 on every select one and
+  91.5 on setup; select needs `typehead >= 60`, type `typehead <= 50` (limits 15 and 19); the
+  drifted capture is a test row.
+- **`20261202-063811-tetrisg37b`:** the route by itself to gameplay (type 14.6); the whole 600
+  s, exit code 0, image unchanged; about 29.4 fps (293 to 294 flips in 10 s, frame median 33.5
+  ms); **no threading error** (the only message, `04441`), no device loss, no `nvlddmkm` event.
+  Watch check: 184,807 texture uses, 0 unknown, 168,212 skipped, 884 real changes called
+  changed. One clean run doesn't prove the race gone, only that this run didn't show it, where
+  `tetrisvalid` (before G37) did.
 
