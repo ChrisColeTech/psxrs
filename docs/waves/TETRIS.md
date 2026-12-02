@@ -352,6 +352,138 @@ note in `services/gfx10.rs`) still holds. Showing a target already flushes
 HTILE and a counted clear are each alone, each point and the buffer's end flush before they
 act, and a frame drawn batched has the same pixels as one drawn a draw at a time.
 
+## W-HTILE: tests on a surface with HTILE in batches (2026-12-02, branch `wave-htile`)
+
+Worktree `D:\Projects\psxrs-htile`, base main `268da05`. Run 41b: about 31 of each frame's 32
+draws test or clear a depth surface with HTILE, each alone; the waits for them are about 1.0 s
+in 10 s, with the GPU busy 0.22 s.
+
+### Study: can a test be checked when it is recorded? (read from `268da05`, before any code)
+
+**What the check's answer depends on** (`htile::Cleared::check`): only three things, and none
+of them is on the host's GPU.
+
+1. The surface's record in `Cleared`: the point of its last full clear and the HTILE bytes
+   read around it. Only a counted clear changes it (`Cleared::add`), after `draw_counting` has
+   finished it and its count is read.
+2. The draw's point (`Gfx10Queue::points`), which only a command other than a draw, a filler
+   or an ordering packet moves (`gfx10.rs`, `act`).
+3. The guest's HTILE bytes, read at the check. **Our draws never write guest memory**: the
+   host's depth image is separate, and a packet that would write the depth, stencil or HTILE
+   range is refused before it writes (`Rendered::check_memory`). So only a guest CPU thread
+   can change them.
+
+The check runs at the same place in the command stream whether the draw is then recorded or
+drawn alone, so with the same inputs it gives the same answer. Batching changes only when the
+host's GPU runs the draw, and that GPU reads its own depth image, never guest HTILE.
+
+**What could make the answer at record time differ from one at execution time, inside one
+batch, and why each can't change what is drawn:**
+
+- **Another draw in the batch writing that surface.** Its depth goes to the host's image,
+  which a later test in the batch reads after a barrier: W-BATCH puts one between any two
+  draws to the same target, and the PS4's batched depth tests rely on it (BATCH.md's table).
+  Drawn alone, the same draws give the same image in the same order. No draw writes guest
+  HTILE, so no draw can change a later check's bytes either. A draw that samples the surface
+  is refused (its memory is in a target), batched or not.
+- **A clear of that surface in the same batch.** It can't happen, and it must not: a clear's
+  count is known only after its batch has finished, and `covers` and `add` need it before
+  the next test is checked. So **a clear stays counted and alone**: `draw_counting` finishes
+  the open batch first (tests before it run before it, as in the stream), and the clear's
+  record exists before the next draw is checked. A batch therefore never holds a clear.
+- **A clear of the surface that covers less** (a scissor, a smaller viewport) isn't recorded,
+  and is still drawn alone and counted. The record stays as it was, as now.
+- **A point inside the batch.** A release, a wait, a safe-buffer wait and a flip finish the
+  open batch before they act (`effects.rs`), and so does the buffer's end, also after a stop
+  (`device::finished`). A write finishes nothing, but it moves the point, so any later test
+  against the same clear is refused, as now; the tests before it were checked before it ran.
+  **A batch never outlives the submit call** that recorded it.
+- **A guest CPU write to HTILE between the check and the host's draw.** The guest can't learn
+  how far the host's GPU is except at a point, and every point the CPU can wait on finishes
+  the batch first. The one that doesn't, a write, has the same order on a console: a
+  `WRITE_DATA` doesn't wait for earlier draws, so a console's draw can read HTILE after the
+  CPU sees the label. So the window that batching lengthens is open gap 3 above (a CPU write
+  after a test's comparison, before its draw has finished), within the same submit call, and
+  nothing synchronised can see it. A CPU write that comes before a later test in the batch is
+  found by that test's own check, which compares all of HTILE as now.
+- **A refusal in the middle of a batch.** The refused draw records nothing; the buffer's end
+  finishes the draws checked before it, and then the stop is returned, so they are drawn as
+  they are today (where each was drawn before the next was checked).
+- **A device error** in a batched test is returned when the batch finishes, at the next point
+  or the buffer's end, as for any recorded draw (W-BATCH).
+
+**Exact under these conditions** (all hold on `268da05`; the build keeps them and tests them):
+(1) a counted clear finishes the open batch, is alone, and has finished, with its HTILE read
+after, before the next draw is checked; (2) a release, wait, safe-buffer wait, flip, the
+buffer's end and every stop finish the open batch; a write moves the point; (3) no draw and no
+packet writes guest depth, stencil or HTILE; (4) a test is checked in full before it is
+recorded, and a refused one records nothing; (5) two draws to the same target in one batch
+have a barrier between them. **Answer: yes.** A test is recorded into the open batch after its
+check; clears stay alone and counted. The open gaps 1 to 3 above stay as they are.
+
+**What the build changes:** in `Cleared::draw`, `Use::Tests` records (`device.record`) instead
+of `device.draw`; the module note and BATCH.md's PS5 row say so. Tests that fail on the old
+code: `gfx10_batches` counts a clear then two tests as one "alone" batch and one "target
+shown" batch of two; a clear between tests and each point between tests end the batch; a test
+refused after a recorded test still leaves that test's pixels drawn at the buffer's end; every
+pixel is compared with the draw-at-a-time result.
+
+**The lead approved the study** and asked for a test for each condition. Built as described
+(`a40de7b`). `gfx10_htile_batches` has the cases: two tests share a batch, and the second reads
+the first one's depth write (0.125 green, 0.375 red); a clear between tests ends the batch (4
+"alone" batches of 5 draws); each point between tests (a write, a release, a met wait, a
+safe-buffer wait, a flip) ends the batch with its own reason, or not at all for a write, and the
+test after it is refused while the first is still drawn (a later flip shows it); a guest CPU
+write to HTILE after the first test's check, while that test is only recorded (the test title's
+memory writes it before the fourth read of HTILE), refuses the second test ("which something
+wrote after its last full clear"), and the first is still drawn at the buffer's end.
+`RenderDevice::draw` is now used only by the device's own unit tests (`#[cfg(test)]`).
+`quiet_play.py` gained `--send` (one command to an unused test run) and `--watch`
+(`quiet_gpu.py`: stop when anything that isn't ours uses bus 04), `b74c53a` and `95c19f9`.
+
+- **Gate:** tree `f3930e63` (`a40de7b`) and tree `0fd77670` (`95c19f9`, which changes only
+  `scripts/`): fmt exit 0 with no output, clippy exit 0, 1,911 workspace tests, none failed.
+- **Device suite** (02:25:45 to 02:35:21; GPU 1 free at 02:24:59 and 02:25:37), on `95c19f9`,
+  whose `crates/` are byte-for-byte `a40de7b`'s (`git diff a40de7b 95c19f9` lists only
+  `scripts/`): `PSXRS_VULKAN=1`, the `vksdk-x` validation layer, `--no-fail-fast --nocapture`:
+  exit 0, 1,911 passed, none failed or ignored; all 109 device names on PCI bus 04. Messages:
+  `04441` 182 times, and **`VUID-vkQueueSubmit-pSignalSemaphores-00067` 4 times, all in
+  `present_in_window`** (the swapchain's acquire semaphore reused for another image index; no
+  PS5 batch is involved, and it isn't in the earlier suites' notes, so it may be new with this
+  layer or that test). Not traced.
+- **The old rule fails the new tests:** with only `record` put back to `draw` (uncommitted,
+  restored after), `gfx10_batches` fails with `[("alone", 3, 3)]` where `[("target shown", 1,
+  1), ("alone", 2, 2)]` is wanted, and `gfx10_htile_batches` with `[("alone", 4, 4)]` where
+  `[("target shown", 1, 2), ("alone", 2, 2)]` is wanted. **Slip:** that one-line revert was
+  made with `sed`, not the editor tools; it was never committed, and `git checkout -- crates`
+  restored the files (`git status` clean after).
+
+### Run 42: HTILE tests in batches (2026-12-02, 02:36:54 to 02:42:31)
+
+Host `psxrs-build.exe` release from `a40de7b` (sha256 `0805af73...`), package
+`D:\Projects\psxrs\target\packages\tetris` (`lift-image.exe` `fe72b5f9...`, manifest
+`5b6bd896...`, the same after). Quiet, `PSXRS_LIFT_PROGRESS=1` only, `quiet_play.py --watch`
+(nothing that wasn't ours was seen on bus 04). GPU 1 free at 02:36:17 and 02:36:54; the graphics
+line said PCI bus 04 and nvidia-smi listed the player on bus 04 at 02:37:03, 9 s after the start.
+Run 37's route, each press of 0.3 s seen the first time (`run.log`: 8 presses, 112.9 to 244.0
+s, nothing else): Cross, Square, Cross, Cross on PLAY GAME, Cross, SINGLE PLAYER, TIME WARP
+SCORE ATTACK, START. Gameplay from about 02:41:05 (`captures\050.png`: the board, an O piece,
+TIME 00:00:03); `final-gameplay.png` at 02:42:25 shows TIME 00:00:43 with pieces landed. Then
+`quit`; the player exited with code 0.
+
+| Gameplay, 10 s intervals | Flips | Frame median | Buffers | Building | The device | Batches ended | Waits |
+|---|---|---|---|---|---|---|---|
+| run 41b | 138 to 153 | 64.4 to 70.8 ms | 6.52 to 6.61 s | 4.10 to 4.32 s | | about 150 target shown (1 draw each), about 4,500 alone | about 1.0 s, GPU 0.22 s |
+| **run 42 (7)** | **173 to 178** | **56.2 to 57.7 ms** | 6.49 to 6.57 s | 4.43 to 4.50 s | 1.64 to 1.70 s | 173 to 178 target shown (20 to 21 draws each), 2,076 to 2,136 alone (1 each) | 0.57 to 0.59 s (target shown 0.24, alone 0.34), GPU 0.26 s |
+
+- **Gameplay is about 17.5 FPS** (frame median 56 to 58 ms), from about 15. Each frame's 33
+  draws are now one batch of about 21, finished at the flip, and **12 alone: the counted
+  clears**, which stay alone by the study's condition (1). Waits fell from about 1.0 s to
+  about 0.58 s in 10 s.
+- **Next biggest:** building, about 4.45 s of 10 s, of which texture reads are 3.33 to 3.35 s
+  (18.3 GB in 10 s, every byte of every texture read on every use; the lead kept that rule
+  after run 40). The 12 alone clears a frame cost about 0.34 s of waits.
+
 ## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
 
 Base `610bbab`, branch `wave-a6`, with main merged up to `b821eb6` (`88a461f`). **The title ran

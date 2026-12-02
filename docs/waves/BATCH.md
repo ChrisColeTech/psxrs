@@ -352,4 +352,4 @@ each reason.
 | Any other stop in either stream | flush, then return the stop. If the flush fails too, both are reported |
 | Device loss | the flush returns the error, and the device refuses all later work. No fence is waited for again |
 | Shutdown with draws recorded but not submitted | they are dropped unsubmitted. A submission whose wait failed is waited for (device idle) before anything is destroyed |
-| **PS5 draws** | `draw` and `draw_counting` flush what is open, record one draw, and flush it before they return. So a counted draw is always alone in its batch, and HTILE reads stay in order around draws. Only counted draws and rectangle lists make queries; normal draws don't |
+| **PS5 draws** | `draw` and `draw_counting` flush what is open, record one draw, and flush it before they return. So a counted draw is always alone in its batch, and HTILE reads stay in order around draws. Only counted draws and rectangle lists make queries; normal draws don't. Since W-HTILE, only a clear on a surface with HTILE is drawn this way; a depth test on one is checked when it is recorded and joins the open batch (`docs/waves/TETRIS.md`, W-HTILE) |
