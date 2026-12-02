@@ -1,7 +1,7 @@
 //! The device side of a draw: recorded with others and submitted with them (`record`), or
-//! alone (`draw`). Targets, textures, pipelines and the buffers that draws put their data in
-//! are kept between batches. A draw's descriptor sets, views and samplers are made for it, and
-//! released when its batch has finished.
+//! alone (`draw`). Targets, textures, pipelines, the buffers that draws put their data in and
+//! the device's copies of kept vertex streams are kept between batches. A draw's descriptor
+//! sets, views and samplers are made for it, and released when its batch has finished.
 
 mod batch;
 mod draw_memory;
@@ -16,6 +16,7 @@ mod record;
 mod rectangles;
 mod samples;
 mod sets;
+mod stream_buffers;
 mod targets;
 mod texture_limits;
 mod textures;
@@ -24,15 +25,13 @@ mod zeros;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use super::context::Context;
-use super::resources::Commands;
+use super::{context::Context, resources::Commands};
 use crate::constants::KEPT_PIPELINES;
 use crate::model::Error;
-use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
-use crate::services::kept::Kept;
 use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::{DrawRequest, TextureKey};
+use crate::services::{batch_times, kept::Kept};
 use batch::Batch;
 use draw_memory::DrawMemory;
 pub(crate) use kept_texture::KeptTexture;
@@ -40,6 +39,7 @@ use layouts::Pipeline;
 use objects::DrawObjects;
 use pipeline_key::PipelineKey;
 use samples::Samples;
+use stream_buffers::StreamBuffers;
 use targets::Target;
 use textures::Textures;
 
@@ -47,6 +47,7 @@ use textures::Textures;
 struct Held {
     textures: Textures,
     memory: DrawMemory,
+    streams: StreamBuffers,
     pipelines: Kept<PipelineKey, Pipeline>,
 }
 
@@ -57,8 +58,7 @@ pub(crate) struct RenderDevice {
     commands: Commands,
     /// For new targets only, whose contents are set before any draw that uses them.
     fills: Commands,
-    /// What a test fills each new target with before its zeros, so that no area is zero by
-    /// chance.
+    /// What a test fills each new target with before its zeros, so no area is zero by chance.
     #[cfg(test)]
     dirty: Option<zeros::Fill>,
     context: Arc<Context>,
@@ -71,6 +71,7 @@ impl RenderDevice {
             held: Held {
                 textures: Textures::create(context)?,
                 memory: DrawMemory::create(context),
+                streams: StreamBuffers::create(context)?,
                 pipelines: Kept::new(KEPT_PIPELINES),
             },
             batch: Batch::new(),

@@ -414,6 +414,58 @@ buffer needs a staging upload; `HostBuffer` is host-visible only).
 5. If (c) leaves most of the full batches' GPU time, try type 4 for the rest of draw memory
    (the paragraph above), measured the same way.
 
+## W-BATCH (c): kept streams in the device's memory (2026-12-02, branch `wave-batchc`, base main `100d6c5`)
+
+### Plan (written before the code)
+
+**1. Device memory for kept streams** (`resources/blocks.rs`, new). Device-local memory
+(`DEVICE_LOCAL`, type 1 here) in blocks of `STREAM_BLOCK_BYTES` (64 MB), each one buffer
+(`VERTEX_BUFFER | TRANSFER_DST | TRANSFER_SRC`) with one allocation. A `Piece` is a range of
+a block, taken first-fit from the block's free ranges; dropping it gives the range back,
+merged with its free neighbours. A piece holds its block, so a block is destroyed only when no
+piece of it is held. A stream larger than a block gets a block of its own size. *Why blocks:*
+one allocation per kept range would pass the device's allocation limit (4,096 on many
+devices) with a cache of thousands of ranges.
+
+**2. The kept streams' buffers** (`render/stream_buffers.rs`, new, in `Held`). A
+`StreamBytes::Kept(Arc<[u8]>)` is keyed by the `Arc`'s address. The entry holds a clone of
+the `Arc`, so that address can't be another allocation's while the entry exists; a lookup
+also checks `Arc::ptr_eq`. The first draw that binds an `Arc` makes its piece and uploads it:
+the bytes into a staging buffer, `vkCmdCopyBuffer`, then a barrier from the copy's writes to
+vertex-attribute reads, submitted and **waited for on its own command buffer before `bind`
+returns**, so before the batch that binds it is submitted (as `textures.rs` uploads an image).
+The piece is **never written again**: nothing else writes it, and new bytes come as a new
+`Arc` (`KeptStreams::keep`), so a new piece. Counted against `STREAM_CACHE_BYTES` (1 GiB,
+the host cache's limit); past it, entries whose `Arc` nothing else holds go first (the host
+cache let them go, so no draw can bring them again), then the least used, down to three
+quarters, and blocks with nothing in them are freed.
+
+**3. Binding** (`objects.rs`, `draw_memory.rs`). A `Kept` stream binds its piece (buffer,
+offset, length) where it put its bytes in draw memory; the draw holds the `Arc<Piece>` until
+its batch has finished, so a piece evicted or replaced meanwhile lives until that fence, as a
+kept texture's image does. `draw_memory::lengths` stops counting `Kept` streams, so they
+take no draw memory and don't count toward a full batch. A `Read` stream is put as now.
+
+**Exactness.** Each draw reads exactly the bytes its look vouched for (the `Arc`'s), as
+today; only where they are changes. The upload completes before any batch binding the piece
+is submitted (fence wait, and the barrier orders the copy's writes before the later
+submissions' vertex reads); the piece's range is reused only after every draw holding it has
+been released, which is after its batch's fence.
+
+**Tests** (device, opt-in, `render/tests/stream_buffers.rs`): the bound piece holds the kept
+bytes (read back through a device copy); the same `Arc` binds the same piece and uploads once,
+while equal bytes in a new `Arc` get a new piece; a piece evicted mid-batch, or whose entry is
+replaced, stays held by the draw, unchanged and not reused, until the batch's fence, and its
+range is free after; a `Read` stream still goes through draw memory and a `Kept` one takes
+none; a draw with a `Kept` stream records and finishes with validation on. Unit tests for the
+free ranges (`resources/tests/blocks.rs` where they need no device).
+
+**4. Type 4, measured too.** If the device has `DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT`,
+draw memory can come from it, with no other change; measured after (c) on the same window.
+
+Expected files: `constants.rs`, `resources/{mod,blocks}.rs`, `render/{mod,objects,
+draw_memory,stream_buffers}.rs`, their tests, and this section.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
