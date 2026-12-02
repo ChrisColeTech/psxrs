@@ -86,7 +86,10 @@ impl DrawObjects {
         let image = match images.take(target, extent) {
             Some(image) => image,
             None => {
-                let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
+                // Transfer source too, so a test can read a kept one back.
+                let usage = vk::ImageUsageFlags::SAMPLED
+                    | vk::ImageUsageFlags::TRANSFER_DST
+                    | vk::ImageUsageFlags::TRANSFER_SRC;
                 Image::create(&self.context, format, extent, usage, color)?
             }
         };
