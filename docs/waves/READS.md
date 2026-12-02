@@ -886,5 +886,31 @@ cache's eviction and its quarter limit.
 
 **PS5 streams are not done, by the numbers:** in the Tetris checking run, formatted loads (the
 PS5's streams) took about 68 ms in each 10 s (440 MB), against about 2.5 s for its textures, so
-they aren't worth plumbing a kept store through `gfx10/build.rs` for now.
+they aren't worth plumbing a kept store through `gfx10/build.rs` for now (the lead agreed).
+
+### The Tetris measuring run (2026-12-02, 05:22:06, `--label tetrisskip`): faster, then a lost device
+
+The release host from `938d687`'s tree (PS5 texture skip; no streams), the relinked copy, no
+`PSXRS_WATCH_CHECK`. **The matched route ran by itself:** all eight screens seen and pressed
+(title 13.32 to setup 17.57), done at 196 s. Gameplay, 10 s intervals from about 200 to 290 s,
+against run 42:
+
+| | Run 42 | This run |
+|---|---|---|
+| Flips | 173 to 178 | 258 to 273 (about 26 fps) |
+| Frame median | 56.2 to 57.7 ms | 36.4 to 37.4 ms |
+| Building | 4.43 to 4.50 s | 1.73 to 1.98 s |
+| Texture reads | 3.33 s (18.3 GB) | 1 ms (0.5 MB) |
+| The device | 1.64 to 1.70 s | 2.28 to 2.34 s |
+
+**Then, at 298 s, the device was lost:** `sceAgcDriverSubmitDcb ... gpu present rendered: Vulkan
+queue submit failed with VkResult -4`, and the system log has one `nvlddmkm` event 153, "Error
+occurred on GPUID: 400" (bus 04), at 05:27:35, the only NVIDIA event in six hours; the player
+started about 30 s after the harness, so the two match. The player quit cleanly (exit code 0,
+`test_run_used` 0, image unchanged); nothing else of ours or the owner's was on bus 04. **The
+cause isn't known.** A skipped use hands the device the same `Kept` image that (f)'s
+all-bytes-match path did (the checking run used that path 120,545 times in 600 s with no fault);
+what changed is the frame rate, about 50% higher. Not done: a repeat, or a run with the
+validation layer. Watch check at the end: 87,139 texture uses, 0 unknown, 78,858 skipped,
+8,236 changed (1,139 with different bytes, all read).
 
