@@ -115,8 +115,9 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         Arc::new(move |args| {
             older::tell(args, &shared)?;
             // The table is released before the title's code runs: a callback may register
-            // or unregister.
-            for callback in untold(&mut lock(&shared)) {
+            // or unregister. (A lock taken in the `for` itself would be held to the loop's end.)
+            let waiting = untold(&mut lock(&shared));
+            for callback in waiting {
                 args.guest_call(GuestCall::Function {
                     entry: callback.function,
                     arguments: [USER, STATE_SIGNED_OUT, callback.argument, 0],

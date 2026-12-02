@@ -138,6 +138,16 @@ control with three waiting threads. It passes without the change too: `startup_t
 handled a failed call, and the runner did not report one. `PROTOCOL` and `CODE` stay as they are,
 for the same reasons as for `FUNCTION`.
 
+**NetCtl and NP callbacks (their own commit):** `sceNetCtlCheckCallback` (and its NP toolkit twin)
+and `sceNpCheckCallback` took their table's lock in the `for` loop's own header, so the lock was
+held until the loop ended, through every callback. A callback that registered or unregistered
+waited on itself for ever. Each now takes the untold callbacks in a `let` first.
+`os/tests/callback_reentry.rs` has a callback that unregisters itself and registers another; both
+tests time out without the change. The other guest calls in `crates/os` were read for the same
+pattern: none holds a lock while the title's code runs. `scePthreadCreate` holds the thread names
+while the runner starts the thread, which only returns its id, and `_sceKernelSetThreadDtors` holds
+its record while the runner stores the hook. Neither runs the title's code.
+
 **Also found:** the host waits 30 s for an answer (`channel.rs`), so a longer call fails while its
 thread goes on.
 
