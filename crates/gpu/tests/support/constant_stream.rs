@@ -5,7 +5,7 @@
 
 use std::sync::Mutex;
 
-use gpu::{Draw, Error, Executor, Registers, Renderer};
+use gpu::{Draw, Error, Executor, Flush, Registers, Renderer};
 use os::{GuestAccess, RegistryError};
 
 pub const BASE: u64 = 0x1000;
@@ -64,6 +64,10 @@ impl Renderer for Seen {
         let read = memory.read(SLOT, &mut bytes);
         read.map_err(|error| Error::Guest(error.to_string()))?;
         self.0.push(u32::from_le_bytes(bytes));
+        Ok(())
+    }
+
+    fn finish(&mut self, _: Flush) -> Result<(), Error> {
         Ok(())
     }
 }

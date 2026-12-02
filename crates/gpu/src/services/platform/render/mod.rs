@@ -1,7 +1,9 @@
-//! The device side of a draw: one draw at a time recorded, submitted and waited for. Targets,
-//! textures, pipelines and the buffer each draw puts its data in are kept between draws. A
-//! draw's descriptor sets, views and samplers are made for it and released after it.
+//! The device side of a draw: recorded with others and submitted with them (`record`), or
+//! alone (`draw`). Targets, textures, pipelines and the buffers that draws put their data in
+//! are kept between batches. A draw's descriptor sets, views and samplers are made for it, and
+//! released when its batch has finished.
 
+mod batch;
 mod draw_memory;
 mod key_parts;
 mod layouts;
@@ -24,9 +26,11 @@ use super::context::Context;
 use super::resources::Commands;
 use crate::constants::KEPT_PIPELINES;
 use crate::model::Error;
+use crate::services::flushes::{self, Flush};
 use crate::services::kept::Kept;
 use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::DrawRequest;
+use batch::Batch;
 use draw_memory::DrawMemory;
 use layouts::Pipeline;
 use objects::DrawObjects;
@@ -45,6 +49,7 @@ struct Held {
 pub(crate) struct RenderDevice {
     targets: HashMap<u64, Target>,
     held: Held,
+    batch: Batch,
     commands: Commands,
     /// For new targets only, whose contents are set before any draw that uses them.
     fills: Commands,
@@ -64,6 +69,7 @@ impl RenderDevice {
                 memory: DrawMemory::create(context),
                 pipelines: Kept::new(KEPT_PIPELINES),
             },
+            batch: Batch::new(),
             commands: Commands::create(context)?,
             fills: Commands::create(context)?,
             #[cfg(test)]
@@ -72,48 +78,97 @@ impl RenderDevice {
         })
     }
 
-    /// Executes one draw and waits for the device to finish it.
+    /// Executes one draw alone, after everything recorded before it, and waits for the device
+    /// to finish it.
     pub fn draw(&mut self, request: &DrawRequest) -> Result<(), Error> {
-        self.run(request, false).map(drop)
+        self.alone(request, false).map(drop)
     }
 
     /// As `draw`, and answers how many samples passed its tests; `None` when the device can't
-    /// count them exactly.
+    /// count them exactly. The count is this draw's only: it is alone in its batch.
     pub fn draw_counting(&mut self, request: &DrawRequest) -> Result<Option<u64>, Error> {
-        self.run(request, true)
+        self.alone(request, true)
     }
 
-    fn run(&mut self, request: &DrawRequest, counting: bool) -> Result<Option<u64>, Error> {
+    fn alone(&mut self, request: &DrawRequest, counting: bool) -> Result<Option<u64>, Error> {
+        self.finish(Flush::Alone)?;
+        self.add(request, counting)?;
+        self.end_batch(Flush::Alone)
+    }
+
+    /// Records one draw after the ones before it. It is done when `finish` returns, at the
+    /// latest. A draw that is refused leaves the ones before it as they were.
+    pub fn record(&mut self, request: &DrawRequest) -> Result<(), Error> {
+        self.add(request, false)?;
+        match self.batch.is_full() {
+            true => self.finish(Flush::Full),
+            false => Ok(()),
+        }
+    }
+
+    /// Executes every recorded draw and waits for the device to finish them. It refuses once
+    /// a submission has failed, even when nothing is recorded.
+    pub fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        self.commands.check()?;
+        self.end_batch(why).map(drop)
+    }
+
+    fn add(&mut self, request: &DrawRequest, counting: bool) -> Result<(), Error> {
         if let Some(color) = request.color {
             self.ensure(color, false)?;
         }
         if let Some(depth) = &request.depth {
             self.ensure(depth.target, true)?;
         }
-        let mut objects =
+        let (mut objects, load) =
             DrawObjects::build(&self.context, request, &self.targets, &mut self.held)?;
         if counting {
             objects.samples = Samples::create(&self.context)?;
         }
-        let (context, targets) = (Arc::clone(&self.context), &mut self.targets);
-        let drawn = timed(Phase::Draws, || {
-            self.commands.run(None, None, |buffer| {
-                record::draw(&context.device, buffer, request, &objects, targets)
-            })
-        });
-        let counted = match (&drawn, &objects.rectangles) {
-            (Ok(()), Some(count)) => count.check(request),
-            _ => Ok(()),
-        };
-        let passed = match (&drawn, &objects.samples) {
-            (Ok(()), Some(samples)) => samples.count().map(Some),
-            _ => Ok(None),
-        };
-        timed(Phase::Releases, || drop(objects));
-        drawn.and(counted).and(passed)
+        record::check(request, &objects, &self.targets)?;
+        timed(Phase::Draws, || {
+            let buffer = self.batch.record(&mut self.commands)?;
+            let (device, targets) = (&self.context.device, &mut self.targets);
+            let recorded = record::draw(device, buffer, request, &objects, targets);
+            // Even after an error, the commands that were recorded use them.
+            self.batch.hold(objects, load);
+            recorded
+        })
+    }
+
+    /// Submits the batch, waits for it and releases what it used. Answers its counted draw's
+    /// samples; such a draw is its batch's only one.
+    fn end_batch(&mut self, why: Flush) -> Result<Option<u64>, Error> {
+        if !self.batch.is_open() {
+            return Ok(None);
+        }
+        let finish = || self.batch.finish(&mut self.commands);
+        let (draws, finished) = timed(Phase::Batches, finish);
+        flushes::add(why, draws.len());
+        let mut passed = Ok(None);
+        if finished.is_ok() {
+            for objects in &draws {
+                if let Some(count) = &objects.rectangles {
+                    passed = passed.and_then(|found| count.check().map(|()| found));
+                }
+                if let Some(samples) = &objects.samples {
+                    passed = passed.and_then(|_| samples.count().map(Some));
+                }
+            }
+        }
+        timed(Phase::Releases, || drop(draws));
+        // Nothing uses the places any more: the batch has ended, even when it failed.
+        self.held.memory.restart();
+        finished.and(passed)
     }
 }
 
+#[cfg(test)]
+#[path = "tests/barriers.rs"]
+mod barriers;
+#[cfg(test)]
+#[path = "tests/batches.rs"]
+mod batches;
 #[cfg(test)]
 #[path = "tests/depth_ranges.rs"]
 mod depth_ranges;
