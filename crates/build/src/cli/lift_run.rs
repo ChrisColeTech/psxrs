@@ -1,6 +1,7 @@
 mod app0;
 mod batch_times;
 pub mod families;
+mod gfx10_times;
 pub mod graphics;
 mod graphics_rate;
 mod late_modules;
