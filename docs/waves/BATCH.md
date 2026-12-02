@@ -108,6 +108,22 @@ against SHA-256 hashes taken at the pause. They were the same again after the pi
 An earlier gate run and suite run on this tree ended early, with exit code 1 and no failed test
 shown. The cause isn't known, and neither run is counted.
 
+**New targets start at zero (its own commit, before batching).** A target that is made or
+replaced is cleared in full (`render/zeros.rs`) and then always loaded, so a larger target is
+zero outside its first draw and a target nothing drew into reads as zero. `take_new_targets()`
+counts how many were made and replaced, and their time. The clear is a transfer command, not a
+draw, so it can never count as an HTILE full clear (`gfx10/htile.rs::covers` needs a counted
+draw). Checked on exactly the committed source, tree `98c5a2e` (main `2d593a2` with the fix):
+- **Gate:** fmt exit 0 with no output, clippy exit 0, `cargo test --workspace` exit 0 (1,596
+  passed).
+- **Old behaviour fails:** a build of the old code with the new tests fails 3 of them (colour,
+  depth, untouched target). The new code passes all 5 with validation and synchronization
+  validation on, with no message.
+- **Whole device suite** with validation and synchronization validation: all 53 programs ran,
+  484 tests passed, and the only kind of message was `04441`. The layer was named in 28.
+- **Pixels:** the scene test matched the base's pixels in all 300 scenes.
+- **Cost:** 60 new 1080p targets took 0.66 ms each. **Not clean:** validation was on.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |

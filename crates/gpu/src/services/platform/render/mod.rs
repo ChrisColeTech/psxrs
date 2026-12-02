@@ -15,6 +15,7 @@ mod samples;
 mod sets;
 mod targets;
 mod textures;
+mod zeros;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -45,6 +46,12 @@ pub(crate) struct RenderDevice {
     targets: HashMap<u64, Target>,
     held: Held,
     commands: Commands,
+    /// For new targets only, whose contents are set before any draw that uses them.
+    fills: Commands,
+    /// What a test fills each new target with before its zeros, so that no area is zero by
+    /// chance.
+    #[cfg(test)]
+    dirty: Option<zeros::Fill>,
     context: Arc<Context>,
 }
 
@@ -58,6 +65,9 @@ impl RenderDevice {
                 pipelines: Kept::new(KEPT_PIPELINES),
             },
             commands: Commands::create(context)?,
+            fills: Commands::create(context)?,
+            #[cfg(test)]
+            dirty: None,
             context: Arc::clone(context),
         })
     }
