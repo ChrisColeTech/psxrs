@@ -88,7 +88,11 @@ Enforced by CI (`.github/workflows/ci.yml`) and by `crates/build/tests/style.rs`
 ## 4. Processes
 
 - **Never kill by image name**: kill by PID.
-- One heavy run at a time on this machine; test runs use GPU 1 when a GPU is chosen.
+- The lead allocates one GPU workload across both cards at a time, with the PCI bus, command,
+  timeout and process owner recorded in the ledger. GPU 1 is preferred; an idle GPU is not an
+  agent's permission to launch. Stop on device loss/reset, with no automatic retry. CPU-only
+  checks may continue, but one heavy build/test gate is separately assigned by the lead.
+- Do not wait for a quiet machine (owner, 2026-12-02); record concurrent load with timings.
 
 ## 5. Tests and verification
 
@@ -118,8 +122,7 @@ names the CPU backend (`lift` or `native`).
 
 ## 7. Machine rules (this machine)
 
-- GPU 1 for test runs (`ANYPS5_GPU`-style selection does not exist here yet; when the runtime arrives, a
-  GPU index env decides).
-- One heavy run at a time; builds may use every core.
+- GPU ownership and heavy CPU slots follow section 4 and the current ledger allocation. Verify
+  the selected device's PCI bus and owned process IDs before accepting a run.
 - Kill by PID. No throwaway temp builds of games; builds land in the normal `target/`.
 - `py` with `PYTHONDONTWRITEBYTECODE=1` for any Python.

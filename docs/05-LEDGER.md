@@ -18,6 +18,31 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### Active resource allocation — 2026-12-02, after restart
+
+| Resource | Owner | Allowed work | Release condition |
+|---|---|---|---|
+| GPU workloads, both cards | none; paused | no device suites, window tests or title runs | lead grants one bounded run explicitly |
+| Heavy CPU build/test gate | none | next: W-BATCH lifecycle gate, after explicit lead brief | commands finish and owned processes exit |
+| W-BATCH / `wave-sampler` | agent, paused for recovery report | inspect saved changes and report interrupted command; no builds/runs | lead reissues bounded brief |
+| G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
+
+At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
+reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;
+those events do not establish its cause. Pre-restart runs without completed results are not
+accepted evidence. GPU grants require a bus, exact command, timeout and PID owner; agents cannot
+self-allocate. Timing runs need not wait for a quiet machine, per the owner's latest direction.
+
+Recovery reports: W-BATCH launched no GPU work in its interrupted continuation. Its new
+cancellable-wait changes are saved but uncommitted; the last submitted Python suite was
+interrupted. The agent reports 18 completed lifecycle cases and 35 runner tests before the
+restart; full post-change workspace/Python gates and title verification remain owed.
+W-R3 is paused after checkpoint `4bda2cb`. Lead reruns after restart passed fmt, workspace
+clippy, the native crate (22 results, execution opt-in enabled) and 44 Python tests. The first
+Python invocation was rejected by the harness's environment guard because the lead left
+`PSXRS_NATIVE_EXEC` set; clearing it produced the passing run without source changes.
+Neither implementation is accepted as full R3/X9 completion. G33's incomplete work is preserved.
+
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
 | W-PKG4 | PS4 fake-package extraction (`info` + `list` on the Senran Kagura dump; retail refused) | `merged` (cf3b195; history rewritten, original SHA f4968e0 orphaned) | docs/waves/PKG4.md; 57 tests at merge (49 package + 7 CLI + 1 style); `info`/`list` re-run by the lead on the dump: PS4, CUSA03235, 209 files, eboot SELF magic ok | sfo entries 16 B (measured); eboot.bin 10,461,853 B; 209 inner files |
@@ -32,7 +57,7 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | W-R0 | native/run-in-place probes (address, sysv64, TLS, red zone, SIGILL) | `merged` (6c6c5c1) | docs/waves/R0.md; full suite and native-probe rerun by lead | exact PS4/PS5 reservations; ABI 0x4ee; TLS 0xc0de5a17d15ca11e; red-zone overlap removed; VEH lifecycle clean |
 | W-R1 | native relinker (ELF/PRX→PE, AMD lowering, NID imports) | `merged` (68d9f41) | docs/waves/R1.md; suite/synthetic PE/LLVM inspection + four real conversions rerun by lead | GTA pkg/folder byte-identical, 302,120,567 B; 132,677 patches; 736 unresolved NIDs; all static AMD/TLS classes lowered |
 | W-R2 | native runtime package execution (synthetic headless main) | `merged` (d5f4c12) | docs/waves/R2.md; full suite + repeat execution/probe rerun by lead | deterministic two-thread trace; zero leaked mappings/handlers/TLS slots |
-| W-R3 | dual-backend build/harness parity | `not started` | — | — |
+| W-R3 | dual-backend build/harness parity | `report`, bounded startup slice on `wave-r3` (`4bda2cb`); lead review in progress, GPU work paused | docs/waves/R3.md on branch; startup metadata, RELRO binding, thread destructors and backend-labelled headless harness; lead fmt/clippy/native/script checks pass | agent: native Neptunia 1,239 imports, 1,238 Ok, stop at `sceVideoOutOpen`; no first flip or gameplay parity claim |
 | W-X2 | shared loader/census for C-lift and run-in-place backends | `merged` (5589c54) | docs/waves/X2.md; full suite + four real-source census runs rerun by lead | GTA VI pkg/folder identical: 3 executables, 326,535 functions, 32,671,894 instructions; 30–35 s real suite |
 | W-X3 | shader spike (GCN/RDNA slice 1) | `merged` (40830c6) | docs/waves/X3.md; full suite + GPU 1 + validation rerun by lead | RTX 5090 driver 616.92; exact 0..63; lead dispatch 0.510 ms, validation 0.319 ms; no VUIDs |
 | W-X4F | shared dual-backend boot foundation | `merged` (2fde38b) | docs/waves/X4.md; full Rust/Python/release suite rerun by lead | inFAMOUS native build: 1,012 import records, 28 libraries, 421 unresolved slots; no boot claim |
