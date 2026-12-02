@@ -150,8 +150,18 @@ fn a_loop_that_leaves_a_doubt_is_refused() {
     // too: a write under the loop's own predicate doesn't clear the doubt.)
     let every: &[u32] = &[0xbe94_047e, 0xbefe_0a7e];
     let (left, none) = (repeated(&[NARROW, SET, ALL]), repeated(&[every, SET, ALL]));
+    // Only the next turn reads v0 in doubt: v_mov_b32 v4, v0 first in the body. After the
+    // loop v_mov_b32 v0, v4. A lane that was off copies the hardware's 1.0 there, and the
+    // module's 0.
+    let next = repeated(&[&[0x7e08_0300], NARROW, SET, ALL]);
     let name = "the next turn";
-    check(&[(name, &[CLEAR, &none])], &[(name, &[CLEAR, &left])]);
+    check(
+        &[(name, &[CLEAR, &none])],
+        &[
+            (name, &[CLEAR, &left]),
+            ("only the next turn", &[CLEAR, &next, &[0x7e00_0304]]),
+        ],
+    );
 }
 
 /// Only the coordinates that the T#'s type has are read: v2 and v3, and for layers, a volume
