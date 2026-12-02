@@ -154,3 +154,28 @@ run 47, title run 4 of 4: the same host, package and route, with PSXRS_X6_DRAW_S
       32970, 22141 MB, 11.64 s; descriptors 198647, 4 MB, 0.33 s; buffers 57788, 69 MB, 0.18
       s; indices 9862, 166 MB, 0.11 s. Timers: frees 5.00 s (10567), device set-ups 0.96 s,
       draw packets 0.26 s, DMA 0.15 s, constant engine 0.08 s (20686)
+
+run 48 (approved by the lead after the four title runs): main a97b632 (W-TARGETS' fp32
+  float-pair blend, W-BATCH's batching, the G19 zeroing fix), survey off
+  host: release, built 20:32:28 in target\battle2\cargo, copied to target\battle2\host48;
+    SHA-256 53f0e017a9560d91517a70e9c8639a021b2f7a2716b7d29be1767f1f90ce6063, the same after
+  GPU 1 before: two claude.exe (PIDs 7606952 and 7610956, the Claude desktop app from
+    C:\Program Files\WindowsApps, 7610956 started 20:15:49), WindowsTerminal, TextInputHost and
+    NVIDIA Overlay; 154 MiB, 0%. The lead allowed desktop apps; run.ps1 now refuses only
+    processes from D:\Projects, a target folder, cargo, psxrs, lift-image or a game, and
+    memory above 20 MB with no process listed. Checks at 20:38:30 and 20:39:03
+  player PID 9113868, started 20:39:04. Checks: notice 0.92, 1.05; create 0.96, 0.92; title
+    3.20, 3.29; part 1 1.05, 1.03; part 2 1.11, 1.35; part 3 3.45, 3.46. Load 24 to 67%, mean 48%
+  THE PLAYER RAN ON nvidia-smi GPU 0 (bus 02:00.0), NOT GPU 1. At 20:40:16, pmon listed
+    psxrs-build.exe on GPU 0. GPU 1 (bus 04:00.0) stayed at 154 MiB and 0% in all 27 of the
+    driver's readings. Stopped at once: quit through the pipe at 20:43:29, after a status check
+    (unused, not focused), 1 s after the driver's Options press at part 3. Closed with exit
+    code 0 at 20:43:32, and nothing was left on either GPU. The driver printed "LEFT RUNNING"
+    because the closing player no longer answered its status. No battle, so no battle data
+  probable cause (INFERRED, not proved): the host picks Vulkan physical device index 1
+    (crates/gpu/src/constants.rs:7). Vulkan's order is not nvidia-smi's; the adapter driving
+    the main display seems to come first. Before about 20:15 the desktop was on nvidia-smi
+    GPU 0 (GPU 1 had 0 MB before runs 46 and 47); now its programs are on GPU 1. The logs
+    say only "graphics: NVIDIA GeForce RTX 5090", with no bus, so which card runs 46 and 47
+    used is not shown
+  output: runs\run48-20261201-203904.out.txt, 28169 lines, SHA-256 f1caeb8444cc6fd3...

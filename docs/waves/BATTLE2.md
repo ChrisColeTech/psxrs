@@ -73,12 +73,21 @@ package was the unchanged candidate, `6e4b1a8c...`.
 before the first battle. With the survey, the battle can be played, but its shadows are among
 the 5,496 draws left out.
 
+**Run 48 (main `a97b632`, survey off) ran on the wrong GPU and was stopped.** It reached part 3
+with every check matching. Then nvidia-smi showed the player on GPU 0, the one now driving the
+display, so it was quit through the pipe. The host picks Vulkan device 1, and Vulkan's order
+seems to follow the display, which has moved to GPU 1. That cause is inferred. There is no
+battle data from it.
+
 **Open, for the ledger:**
 1. **Float-pair blending.** W-TARGETS' rule must cover export format 4, shader mask `0xf`,
-   target mask `0xf` and blend `0x40000504`, with no bypass.
+   target mask `0xf` and blend `0x40000504`, with no bypass. Merged in `a97b632`, but no run
+   has checked it yet.
 2. **Run 46's flips.** Frames took 500 ms and flips about 300 to 380 ms each, from 360 s, in
    run 46 only. W-BATCH is reading the logs.
 3. **The driver's end at 19:31:29.** All of this wave's background shells ended at once, like
    the event at 17:23. Not looked into.
 4. **What the constant engine's packets produce.** The packets ran, but their results aren't
    checked.
+5. **The GPU is picked by Vulkan's index (`crates/gpu/src/constants.rs:7`), not by the card.**
+   After the display moved, a "GPU 1" run lands on nvidia-smi GPU 0.
