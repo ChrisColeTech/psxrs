@@ -92,12 +92,24 @@ fn a_write_is_only_read_where_its_lane_was_on_before() {
 fn nested_masks_and_branches_are_followed() {
     let masked: &[&[u32]] = &[CLEAR, NARROW, COMPARE, IF, SET, END_IF];
     let branch: &[&[u32]] = &[CLEAR, NARROW, COMPARE, IF, SKIP, SET, END_IF];
+    // s_cbranch_vccz over one word, then s_endpgm. A lane that was off has VCC clear here,
+    // and the hardware's other lanes don't: the wave goes on, and that lane ends. So not
+    // every lane that branched comes back.
+    let ends: &[&[u32]] = &[CLEAR, NARROW, COMPARE, &[0xbf86_0001, S_ENDPGM]];
     let then = |parts: &[&[u32]], end: &[u32]| [&parts.concat(), end].concat();
-    let cases = [masked, branch].map(|parts| [EXACT, ALL].map(|end| then(parts, end)));
-    let [[masked, masked_all], [branch, branch_all]] = &cases;
+    let cases = [masked, branch, ends].map(|parts| [EXACT, ALL].map(|end| then(parts, end)));
+    let [[masked, masked_all], [branch, branch_all], [ends, ends_all]] = &cases;
     check(
-        &[("a mask", &[masked]), ("a branch", &[branch])],
-        &[("a mask", &[masked_all]), ("a branch", &[branch_all])],
+        &[
+            ("a mask", &[masked]),
+            ("a branch", &[branch]),
+            ("a branch past an end", &[ends]),
+        ],
+        &[
+            ("a mask", &[masked_all]),
+            ("a branch", &[branch_all]),
+            ("a branch past an end", &[ends_all]),
+        ],
     );
 }
 
