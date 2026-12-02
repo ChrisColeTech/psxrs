@@ -57,7 +57,7 @@ shell = "Grand Theft Auto VI title icon centered in the psxrs shell"
 title = "Hyperdimension Neptunia"
 backend = "lift"
 source = 'D:\Projects\psxrs\target\packages\neptunia'
-image_sha256 = "6e4b1a8cf1dc4f5af2c4161d7093fef2fa04864d9f2b2d399209ef54dfc019f3"
+image_sha256 = "cc3c75ea6b20080cbdb724304c629e67940fdc8ad3227ef89b549853384a1968"
 references = 'D:\Projects\psxrs\target\references\neptunia'
 about = "Quiet run through the notice, title and story parts to the first battle, then watching"
 seconds = 1500
@@ -98,8 +98,8 @@ cyan = [0.48, 0.222, 0.06, 0.10]
 
 # Tetris Forever (PS5) to Tetris Time Warp's Score Attack (TETRIS.md, run 37's route): presses
 # held 0.3 s, since the game draws about 9 to 17 frames a second and a shorter press can fall
-# between two frames. The package is main's, relinked with the write watch only in a worktree's
-# copy (pass --source and --image-sha256). Run 37's captures are gone, so the references are the
+# between two frames. Both packages under `target\packages` are relinked with the write watch
+# (READS.md (g)). Run 37's captures are gone, so the references are the
 # "before" captures of run 20261202-050750-tetrischeck (driven once through `commands.txt`).
 # Limits from that run's scores (READS.md (g)): each screen scores 12 to 31 against its own
 # reference and at least 4 more against the others, except select and type, which look alike;
@@ -108,7 +108,7 @@ cyan = [0.48, 0.222, 0.06, 0.10]
 title = "Tetris Forever"
 backend = "lift"
 source = 'D:\Projects\psxrs\target\packages\tetris'
-image_sha256 = "fe72b5f9c77ae2e059c1efab228acf6907a2cf695f7f5ebb06878bd51794e3d3"
+image_sha256 = "cb685fbc67ae2dad3708c3afa1ebc4c5b195e1ab24f452bfac0ae01a3c1971ef"
 references = 'D:\Projects\psxrs\target\references\tetris'
 about = "Quiet run through Tetris Forever's menus into Time Warp's Score Attack, then watching"
 seconds = 600
