@@ -106,7 +106,8 @@ fn the_new_mount_and_unmount_share_the_mounts() {
     unlink_removes_a_file_of_the_mount(&title);
     assert_eq!(title.call(SAVES5, TERMINATE, vec![]), BUSY);
     assert_eq!(title.call(SAVES5, UNMOUNT2, vec![0, 0]), PARAMETER);
-    assert_eq!(title.call(SAVES5, UNMOUNT2, vec![0, RESULT]), 0);
+    // Mode 1 alone is a plain unmount, as Tetris asks for it (run 36).
+    assert_eq!(title.call(SAVES5, UNMOUNT2, vec![1, RESULT]), 0);
     assert_eq!(title.call(SAVES5, UNMOUNT2, vec![0, RESULT]), NOT_FOUND);
     assert_eq!(title.call(SAVES5, TERMINATE, vec![]), 0);
     assert_eq!(title.mount(READ_WRITE_CREATE2), NOT_INITIALIZED);
@@ -122,25 +123,36 @@ fn unlink_removes_a_file_of_the_mount(title: &Title) {
     assert!(!save.exists());
 }
 
+/// A backup (0x10000, also with 1), and any other bit, which the references disagree on.
 #[test]
-fn an_unmount_that_backs_up_fails_by_name() {
+fn an_unmount_that_backs_up_or_has_another_bit_fails_by_name() {
     let title = Title::new("umount2");
-    let args = QueryArgs {
-        integers: vec![1, RESULT],
-        memory: Arc::clone(&title.memory),
-    };
-    let error = title
-        .registry
-        .call(Call {
-            backend: Backend::Native,
-            thread: 1,
-            module: SAVES5,
-            nid: UNMOUNT2,
-            caller: 0x4000,
-            args: &args,
-        })
-        .expect_err("a backup");
-    assert!(error.to_string().contains("sceSaveDataUmount2"), "{error}");
+    for (mode, reason) in [
+        (0x1_0000, "backing up"),
+        (0x1_0001, "backing up"),
+        (0x2, "the references disagree"),
+    ] {
+        let args = QueryArgs {
+            integers: vec![mode, RESULT],
+            memory: Arc::clone(&title.memory),
+        };
+        let error = title
+            .registry
+            .call(Call {
+                backend: Backend::Native,
+                thread: 1,
+                module: SAVES5,
+                nid: UNMOUNT2,
+                caller: 0x4000,
+                args: &args,
+            })
+            .expect_err("refused");
+        let error = error.to_string();
+        assert!(
+            error.contains("sceSaveDataUmount2") && error.contains(reason),
+            "{error}"
+        );
+    }
 }
 
 #[test]
