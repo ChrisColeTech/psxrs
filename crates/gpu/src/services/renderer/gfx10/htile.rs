@@ -85,7 +85,8 @@ fn read(target: &Target, memory: &dyn GuestAccess) -> Result<Vec<u8>, String> {
 impl Cleared {
     /// Draws, and answers whether it tested depth with HTILE. `used` has the last point before
     /// the draw where the CPU could act. `memory` is the guest's, without the check for
-    /// targets.
+    /// targets. A test or a clear on a surface with HTILE is alone in its batch and finished
+    /// when this returns; any other draw is recorded into the open batch.
     pub(super) fn draw(
         &mut self,
         device: &mut RenderDevice,
@@ -94,7 +95,9 @@ impl Cleared {
         memory: &dyn GuestAccess,
     ) -> Result<bool, Error> {
         match used {
-            None => device.draw(request).map(|()| false),
+            // Neither rule applies: it joins the open batch, which the queue finishes before
+            // anything the CPU could see (`gfx10/device.rs`, `finish`).
+            None => device.record(request).map(|()| false),
             Some((Use::Tests(target), point)) => {
                 self.check(&target, point, memory)?;
                 device.draw(request).map(|()| true)

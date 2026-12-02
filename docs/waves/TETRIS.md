@@ -285,7 +285,21 @@ title screen came at about 100 s instead of 260. Gameplay from 01:13:47 ("GO!",
 - **Next biggest:** the batches, about 1.1 s (each of about 32 draws a frame alone; GPU 0.23 s,
   the CPU waiting 1.04 to 1.11 s).
 
-### Next: batching PS5 draws that don't count (plan, not built)
+**The lead's decision on the repeats:** reads aren't kept from one draw for another; the 65%
+stay as they are.
+
+### Batching PS5 draws that don't count (built after merging main `cd3e43f`)
+
+What the plan below says, built as it says: `htile::Cleared::draw` records a draw with no HTILE
+use; a test and a clear stay alone. `gfx10/effects.rs` finishes the open batch before a release
+(end of pipe), a wait or safe-buffer wait (wait) and a flip (target shown); a write finishes
+nothing. `device::finished` finishes it at every buffer's end, also after a stop, and names both
+errors when both fail. The device test `gfx10_batches` (one test, because the batch counts are
+the process's) checks each kind by its batches and pixels; on the old code its first case ends
+two "alone" batches instead of one "target shown" batch of two draws. The merge `fabbe67` alone
+fails the style test (`renderer/mod.rs` at 203 lines); this commit brings it back to 200.
+
+### Batching PS5 draws that don't count (the plan)
 
 The lead's decision (after run 40): PS5 draws that need neither the HTILE rule nor the counting
 rule go into W-BATCH's batches, with the same flush rules, barrier tests and recording checks
