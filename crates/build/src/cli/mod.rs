@@ -6,7 +6,7 @@ mod build_args;
 mod census;
 mod doctor;
 mod info;
-mod lift_run;
+pub(crate) mod lift_run;
 mod list;
 mod native_relink;
 mod pad_route;

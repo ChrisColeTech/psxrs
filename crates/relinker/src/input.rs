@@ -14,6 +14,7 @@ pub fn load(source: &Path) -> Result<RelinkInput, RelinkError> {
         modules.push(ModuleInput {
             path: file.path,
             main: file.is_main,
+            late: file.late,
             bytes: file.bytes,
             image,
             code_extents: analysis
@@ -24,7 +25,10 @@ pub fn load(source: &Path) -> Result<RelinkInput, RelinkError> {
             protected_targets: roots,
         });
     }
-    modules.sort_by(|left, right| (!left.main, &left.path).cmp(&(!right.main, &right.path)));
+    // Late modules come last, so they move no other module's address, TLS block or TLS number.
+    modules.sort_by(|left, right| {
+        (!left.main, left.late, &left.path).cmp(&(!right.main, right.late, &right.path))
+    });
     Ok(RelinkInput {
         generation,
         title: source.game.title,

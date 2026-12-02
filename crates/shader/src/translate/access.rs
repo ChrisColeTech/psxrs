@@ -61,6 +61,8 @@ impl Translator<'_> {
         let id = self.fetch(instruction, operand)?;
         // As a source, SCC is the word 0 or 1 on both consoles.
         if operand == Operand::Scc {
+            let doubts = self.in_doubt(operand);
+            self.doubts.read.extend(doubts);
             let (one, zero) = (self.constant(1)?, self.constant(0)?);
             return self.select(id, one, zero);
         }
@@ -68,7 +70,12 @@ impl Translator<'_> {
             let reason = format!("reads {operand:?} as an integer, but it holds a lane mask");
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
-        self.seen(operand, id)
+        self.check_word(instruction, operand)?;
+        let seen = self.seen(operand, id)?;
+        if seen != id || self.has_layers(operand) {
+            self.doubts.inexact = true;
+        }
+        Ok(seen)
     }
 
     /// What a lane that is on reads from a vector register whose last write ran under a
@@ -124,6 +131,7 @@ impl Translator<'_> {
                 return Err(self.error(instruction, FIELD_OPERAND, reason));
             }
         };
+        let mut replaced = old == Slot::Undefined;
         let old = match old {
             _ if self.known(guard) == Some(true) => None,
             Slot::Undefined => None,
@@ -132,11 +140,16 @@ impl Translator<'_> {
         };
         let stored = match old {
             Some(old) if !self.replaces(value, old)? => self.select(guard, value, old)?,
-            _ => value,
+            Some(_) => {
+                replaced = true;
+                value
+            }
+            None => value,
         };
         if let Some(slot) = self.slot(operand) {
             *slot = Slot::Value(stored);
         }
+        self.record_write(operand, guard, replaced);
         self.drop_split_mask(operand);
         Ok(())
     }
@@ -156,6 +169,7 @@ impl Translator<'_> {
 
     /// Marks a register as holding nothing readable.
     pub(super) fn forget(&mut self, operand: Operand) {
+        self.forget_doubts(operand);
         if let Some(slot) = self.slot(operand) {
             *slot = Slot::Undefined;
         }

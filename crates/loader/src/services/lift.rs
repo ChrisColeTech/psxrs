@@ -26,7 +26,7 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
         demand_seeds.extend(roots::relocated_code_roots(&image));
         ownership.conservative_functions += analysis.functions.len() as u64;
         ownership.conservative_instructions += analysis.code_extents.len() as u64;
-        let strong_seeds = roots::strong(&image);
+        let strong_seeds = roots::lifted(&image, file.late);
         let strong = cfg::analyze_strong(&image, &file.bytes, &strong_seeds)?;
         ownership.strong_functions += strong.functions.len() as u64;
         ownership.conservative_only_functions +=

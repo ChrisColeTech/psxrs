@@ -106,6 +106,32 @@ pub fn select(module: &ModuleInput, next: u64) -> Result<LaidOutModule, RelinkEr
     })
 }
 
+pub fn check_overlap(
+    existing: &[LaidOutModule],
+    candidate: &LaidOutModule,
+) -> Result<(), RelinkError> {
+    for left in existing {
+        for left_segment in &left.segments {
+            for right in &candidate.segments {
+                let left_end = left_segment.mapped_address + left_segment.bytes.len() as u64;
+                let right_end = right.mapped_address + right.bytes.len() as u64;
+                if left_segment.mapped_address < right_end && right.mapped_address < left_end {
+                    return Err(RelinkError::new(
+                        &candidate.path,
+                        right.mapped_address,
+                        "module layout",
+                        format!(
+                            "overlaps {} at {:#x}",
+                            left.path, left_segment.mapped_address
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn end(module: &LaidOutModule) -> Result<u64, RelinkError> {
     let highest = module
         .segments

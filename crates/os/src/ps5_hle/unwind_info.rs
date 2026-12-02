@@ -66,7 +66,8 @@ fn query(args: &dyn Args, modules: &[ModuleRecord]) -> Result<u64, RegistryError
     if u64::from_le_bytes(size) < BYTES as u64 {
         return Ok(INVALID);
     }
-    let found = modules.iter().find_map(|module| {
+    let mut loaded = modules.iter().filter(|module| module.gate.is_open());
+    let found = loaded.find_map(|module| {
         let (start, end) = extent(module)?;
         (start..end)
             .contains(&address)

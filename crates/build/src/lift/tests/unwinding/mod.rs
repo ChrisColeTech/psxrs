@@ -36,7 +36,7 @@ static int drive(Cpu*c){char*at=getenv("CASES");if(!at)return 0;uint64_t stack=c
  int count=getenv("THREADS")?atoi(getenv("THREADS")):0;
  for(char*end;;at=end){uint64_t number=strtoull(at,&end,0);if(end==at)break;uint64_t n=strtoull(end,&end,0);
   if(count){uint64_t ids[16],more[3]={n,0,0},value;for(int i=0;i<count;i++)if(spawn_guest(GUEST_ENTRY,number,more,0x100000,0,&ids[i]))_exit(4);
-   for(int i=0;i<count;i++){if(join_guest(ids[i],&value))_exit(5);output("CASE %llu %llu %llx\n",(unsigned long long)number,(unsigned long long)n,(unsigned long long)value);}
+   for(int i=0;i<count;i++){int halted=1;if(join_guest(ids[i],&value,&halted)||halted)_exit(5);output("CASE %llu %llu %llx\n",(unsigned long long)number,(unsigned long long)n,(unsigned long long)value);}
    continue;}
   c->gpr[4]=number==34?stack-0x1000:stack;c->gpr[7]=number;c->gpr[6]=n;top=low=(uintptr_t)__builtin_frame_address(0);
   unsigned own=_mm_getcsr();_mm_setcsr(0x3fa0);run_at(c,GUEST_ENTRY);unsigned after=_mm_getcsr();_mm_setcsr(own);

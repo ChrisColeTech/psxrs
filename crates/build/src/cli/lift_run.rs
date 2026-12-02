@@ -2,6 +2,7 @@ mod app0;
 pub mod families;
 pub mod graphics;
 mod graphics_rate;
+mod late_modules;
 mod lift_protocol;
 mod modules;
 mod process_memory;
@@ -126,7 +127,8 @@ fn registry(
     let queue = gpu::Gfx10Queue::drawing(devices.graphics.clone());
     os::register_agc_submit(&mut registry, &video, Arc::new(queue))?;
     os::register_flexible_memory(&mut registry, memory.flexible)?;
-    os::register_modules(&mut registry, modules::records(manifest))?;
+    let records = modules::records(manifest);
+    os::register_modules(&mut registry, records.clone())?;
     os::register_process_parameters(&mut registry, manifest.runtime.process_parameters)?;
     families::register(&mut registry, Arc::clone(&devices.pad))?;
     let app0 = app0::root(&manifest.source)
@@ -135,6 +137,8 @@ fn registry(
         let vfs =
             app0::vfs(&root).map_err(|error| RegistryError::new("lift-run", "/app0", error))?;
         os::register_files(&mut registry, vfs.clone())?;
+        let loadable = late_modules::loadable(manifest, &records)?;
+        os::late_modules::register_late_modules(&mut registry, &kernel, vfs.clone(), loadable)?;
         let own = devices.test.as_ref().map(|test| test.folder());
         families::register_saves(&mut registry, vfs.clone(), &manifest.title_id, own)?;
         families::register_movies(&mut registry, vfs.clone())?;
@@ -145,8 +149,9 @@ fn registry(
         os::register_app_parameters(&mut registry, vfs.clone())?;
         os::register_playgo(&mut registry, vfs, os::SYSTEM_LANGUAGE)?;
     }
-    os::register_ps5(&mut registry, modules::records(manifest))?;
+    os::register_ps5(&mut registry, records)?;
     os::register_process_arguments(&mut registry, started_with())?;
+    late_modules::register_unloaded(&mut registry, manifest)?;
     for import in &manifest.imports {
         if import.symbol_kind == 2
             && import.resolution != relinker::ImportResolution::BundledGuest
