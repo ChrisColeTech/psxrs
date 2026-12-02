@@ -8,16 +8,16 @@ use crate::lift::Manifest;
 const KEY_NEXT_INDEX: usize = u32::MAX as usize;
 
 /// The (library, NID) a request's import index names.
-pub(super) fn import_of<'a>(
-    hosts: &[(&'a str, &'a str)],
+pub(super) fn import_of<S: AsRef<str>>(
+    hosts: &[(S, S)],
     index: usize,
-) -> Result<(&'a str, &'a str), String> {
+) -> Result<(&str, &str), String> {
     if index == KEY_NEXT_INDEX {
         return Ok((os::RUNTIME_LIBRARY, os::THREAD_SPECIFIC_NEXT));
     }
     hosts
         .get(index)
-        .copied()
+        .map(|(library, nid)| (library.as_ref(), nid.as_ref()))
         .ok_or_else(|| format!("import context index {index} is invalid"))
 }
 

@@ -71,6 +71,16 @@ pub(crate) fn read(line: &str) {
     }
 }
 
+/// A slot's worker has a request (protocol 2): it is the reader's step there.
+pub(crate) fn picked(request: u64, thread: u64, at: Option<u64>) {
+    if let Some(at) = at {
+        with(request, |record| {
+            record.thread = thread;
+            record.read = at;
+        });
+    }
+}
+
 /// The main loop had the request's event at `at` (from `now`); `args` are its registers.
 pub(crate) fn queued(request: u64, at: Option<u64>, args: &dyn os::Args) {
     if let Some(at) = at {

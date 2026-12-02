@@ -16,6 +16,7 @@ s32 thread_create(u64 *, void *, u64 (*)(void *), void *, const char *) KERNEL("
 s32 thread_join(u64, u64 *) KERNEL("onNY9Byn-W8");
 s32 file_open(const char *, s32, s32) KERNEL("1G3lF1Gg1k8");
 long file_read(s32, void *, u64) KERNEL("Cg4srZ6TKbU");
+s32 usleep(unsigned) KERNEL("1jfXLRVzisc");
 #define CHECK(condition) do { if (!(condition)) __builtin_trap(); } while (0)
 #define CALLS 3000
 

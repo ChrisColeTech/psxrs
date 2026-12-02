@@ -10,19 +10,22 @@ mod imports;
 mod progress;
 mod protect;
 pub(crate) mod sampler;
+mod serve;
+#[cfg(windows)]
+mod slot_workers;
 mod trace;
 pub(crate) mod transit;
 mod workers;
 
 use std::path::Path;
 use std::sync::{Arc, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use channel::{Channel, Event};
 use context::Context;
 use faults::Faults;
 use imports::{host_imports, import_of};
-use os::{Backend, Call, ImportTrace, RegistryError, Value};
+use os::{ImportTrace, RegistryError, Value};
 use sampler::marks;
 use transit::Step;
 
@@ -43,7 +46,11 @@ pub(super) fn execute(
     devices: &super::families::Devices,
     continuing: bool,
 ) -> Result<(Vec<ImportTrace>, u64), String> {
-    let (mut child, stdin, stdout) = image::spawn(root, continuing)?;
+    #[cfg(windows)]
+    let (slots_name, slots) = slot_workers::create()?;
+    #[cfg(not(windows))]
+    let slots_name = String::new();
+    let (mut child, stdin, stdout) = image::spawn(root, continuing, &slots_name)?;
     let (sender, events) = mpsc::channel();
     let faults = Arc::new(Faults::new(sender.clone()));
     let channel = Channel::new(stdin, stdout, sender);
@@ -62,6 +69,17 @@ pub(super) fn execute(
     }
     let hosts = host_imports(manifest);
     let sampler = sampler::start(&child, root, imports::names(&hosts))?;
+    #[cfg(windows)]
+    let slot_workers = slot_workers::SlotWorkers::start(
+        slots,
+        slot_workers::Shared {
+            hosts: hosts.iter().map(|&(l, n)| (l.to_owned(), n.to_owned())).collect(),
+            registry: Arc::clone(&registry),
+            faults: Arc::clone(&faults),
+            channel: channel.clone(),
+            access: Arc::clone(&access),
+        },
+    )?;
     let mut workers = workers::Workers::new();
     let mut done = None;
     let mut fault = None;
@@ -93,46 +111,10 @@ pub(super) fn execute(
         let worker_channel = channel.clone();
         let worker_faults = Arc::clone(&faults);
         workers.run(Box::new(move || {
-            transit::step(context.request(), Step::Worker);
-            if trace::imports()
-                && matches!(
-                    nid.as_str(),
-                    "6UgtwV+0zb4" | "9UK1vLZQft4" | "tn3VlD0hG60" | "WKAXJ4XBPQ4"
-                )
-            {
-                trace::write(&trace::start_line(
-                    &library,
-                    &nid,
-                    &trace::Site::of(&context),
-                ));
-            }
-            let start = Instant::now();
-            let result = worker_registry.call(Call {
-                backend: Backend::Lift,
-                thread: context.thread(),
-                module: &library,
-                nid: &nid,
-                caller: context.caller(),
-                args: &context,
-            });
-            let (took, thread) = (start.elapsed(), context.thread());
-            transit::step(context.request(), Step::Called);
-            if trace::imports() {
-                let site = trace::Site::of(&context);
-                trace::write(&trace::import_line(&library, &nid, &site, &result));
-            }
-            progress::record(&library, &nid, thread, &context, &result, took);
-            if trace::threads() && lifecycle_nid(&nid) {
-                trace::write(&trace::thread_line(&nid, context.thread(), &result));
-            }
-            if let Err(error) = &result {
-                let site = trace::Site::of(&context);
-                worker_faults.record(&library, &nid, &site, error);
-            }
+            let result = serve::serve(&context, &library, &nid, &worker_registry, &worker_faults);
             // The response channel is advisory: after the lifecycle stop the child may
             // already be gone, and the reported fault plus its exit status carry the run
             // result, so a failed write never becomes the reported boundary.
-            marks::leave(thread);
             let _ = respond(&worker_channel, context.request(), result);
             transit::step(context.request(), Step::Written);
         }))?;
@@ -151,11 +133,15 @@ pub(super) fn execute(
         // that is already going cannot be ended and needs no more than the wait.
         let _ = child.kill();
         registry.stop_lifecycle();
+        #[cfg(windows)]
+        slot_workers.finish(Some(FAULT_LEAVE));
         workers.leave(FAULT_LEAVE);
         child.wait().map_err(|error| error.to_string())?;
         return Err(format!("lift guest stopped at {fault}"));
     }
     registry.stop_lifecycle();
+    #[cfg(windows)]
+    slot_workers.finish(None);
     workers.finish()?;
     let status = child.wait().map_err(|error| error.to_string())?;
     let Some(done) = done else {
@@ -180,11 +166,4 @@ fn respond(
         Err(_) => "ERROR".to_owned(),
     };
     channel.respond(request, &line)
-}
-
-fn lifecycle_nid(nid: &str) -> bool {
-    matches!(
-        nid,
-        "6UgtwV+0zb4" | "62KCwEMmzcM" | "aI+OeCz8xrQ" | "3PtV6p3QNX4" | "WKAXJ4XBPQ4"
-    )
 }

@@ -5,4 +5,5 @@ pub mod pad;
 pub mod play;
 pub mod relink;
 pub mod sample;
+pub mod slots;
 pub mod words;

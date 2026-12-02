@@ -7,12 +7,18 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use crate::constants::play;
 
 /// Spawns the image. It reads the same switch as the run: it stops at the startup boundary
-/// unless `continuing` tells it to go on into the game.
+/// unless `continuing` tells it to go on into the game. `slots` names its import slots
+/// (protocol 2); empty, it makes its calls over the pipe.
 pub(super) fn spawn(
     root: &Path,
     continuing: bool,
+    slots: &str,
 ) -> Result<(Child, ChildStdin, ChildStdout), String> {
     let mut image = Command::new(root.join("lift-image.exe"));
+    match slots.is_empty() {
+        true => image.env_remove(crate::constants::slots::ENV),
+        false => image.env(crate::constants::slots::ENV, slots),
+    };
     match continuing {
         true => image.env(play::CONTINUE_ENV, "1"),
         false => image.env_remove(play::CONTINUE_ENV),
