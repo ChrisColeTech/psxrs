@@ -4,6 +4,8 @@ mod context;
 mod depth_clamp;
 #[path = "../../../src/services/platform/device_features.rs"]
 mod device_features;
+#[path = "../../../src/services/platform/device_order.rs"]
+mod device_order;
 #[path = "../../../src/services/platform/render/mod.rs"]
 mod render;
 #[path = "../../../src/services/platform/resources/mod.rs"]
