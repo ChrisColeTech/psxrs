@@ -44,7 +44,7 @@ fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePac
     let mut tls_bytes = 0u64;
     for (index, module) in input.modules.iter().enumerate() {
         let mut output = layout::select(module, next)?;
-        check_overlap(&outputs, &output)?;
+        layout::check_overlap(&outputs, &output)?;
         if let Some(tls) = &mut output.tls {
             tls.module_id = index as u64 + 1;
             tls_bytes =
@@ -66,6 +66,7 @@ fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePac
         }
     }
     imports::relocate_slots(&mut import_plans, &input.modules, &outputs)?;
+    crate::late::unbind(&import_plans, &input.modules, &mut outputs)?;
     let main = outputs
         .iter()
         .find(|module| module.main)
@@ -93,6 +94,7 @@ fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePac
             initializer: dynamic_address(source, module, loader::constants::DT_INIT),
             finalizer: dynamic_address(source, module, loader::constants::DT_FINI),
             eh_frame: crate::startup_manifest::eh_frame(source, module)?,
+            late: crate::late::manifest(source),
             output: name.clone(),
             sha256: hash(&bytes),
             segments: module
@@ -168,28 +170,6 @@ fn encode_module(module: &LaidOutModule) -> Result<Vec<u8>, RelinkError> {
         }
     }
     Ok(output)
-}
-fn check_overlap(existing: &[LaidOutModule], candidate: &LaidOutModule) -> Result<(), RelinkError> {
-    for left in existing {
-        for left_segment in &left.segments {
-            for right in &candidate.segments {
-                let left_end = left_segment.mapped_address + left_segment.bytes.len() as u64;
-                let right_end = right.mapped_address + right.bytes.len() as u64;
-                if left_segment.mapped_address < right_end && right.mapped_address < left_end {
-                    return Err(RelinkError::new(
-                        &candidate.path,
-                        right.mapped_address,
-                        "module layout",
-                        format!(
-                            "overlaps {} at {:#x}",
-                            left.path, left_segment.mapped_address
-                        ),
-                    ));
-                }
-            }
-        }
-    }
-    Ok(())
 }
 
 fn hash(bytes: &[u8]) -> String {

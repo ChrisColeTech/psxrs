@@ -28,10 +28,15 @@ pub struct ModuleRecord {
     pub fini: u64,
     /// `(header address, header size, records address, records size)`.
     pub eh_frame: Option<(u64, u32, u64, u32)>,
+    /// A module the title loads is reported only while it is loaded.
+    pub gate: crate::late_modules::LoadGate,
 }
 
 impl ModuleRecord {
     fn contains(&self, address: u64) -> bool {
+        if !self.gate.is_open() {
+            return false;
+        }
         let low = self.segments.iter().map(|segment| segment.0).min();
         let high = self
             .segments

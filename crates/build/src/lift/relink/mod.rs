@@ -10,7 +10,7 @@ mod replace;
 
 use std::path::{Path, PathBuf};
 
-pub use record::LinkRecord;
+pub use record::{LinkRecord, native};
 
 use super::model::{LiftError, Manifest, Options};
 use super::{cache, hash, progress, publish, runner, toolchain};

@@ -27,6 +27,13 @@ where
             relinker::ImportResolution::HostLibrary | relinker::ImportResolution::Missing => {
                 host(import)?
             }
+            relinker::ImportResolution::Deferred => {
+                return Err(RuntimeError::new(
+                    "import binding",
+                    format!("{}:{}", import.library, import.nid),
+                    "the native backend cannot load a module while the title runs",
+                ));
+            }
         };
         if target == 0 {
             return Err(RuntimeError::new(

@@ -23,8 +23,7 @@ A late module is one of the title's own modules outside `sce_module`. The title 
   authority ID (`3100000000000002`) is the same as the titles' own modules'. (rps5e
   `ps5elf/src/self_loader.rs:313-352` says what the ID's classes mean.)
 - Late modules come after all others, so the others keep their addresses and TLS numbers. The
-  native backend leaves them out, as before. The lift refuses them by name until it can load
-  them.
+  native backend leaves them out, as before.
 
 Import diffs (library and NID pairs). The startup rows are from the tool before this wave:
 
@@ -138,7 +137,84 @@ woken, and the import would stop the run by name. So none would wait for ever. (
 **Also found:** the host waits 30 s for an answer (`channel.rs`), so a longer call fails while its
 thread goes on.
 
-## 4. Size
+## 4. Build and link
+
+- A late module is linked into the image like any other, at a fixed address after all of them. Its
+  start is not among the initializers. The loader also starts from its `DT_FINI`, which nothing
+  else names: none of the 9 real ones was lifted before (`roots::lifted`). No other module's is
+  added. No startup module's `DT_FINI` is lifted in these two titles either, and the runner calls
+  none.
+- `ModuleManifest` has a new field, `late`, only for late modules. It says why a module cannot be
+  loaded, if it cannot: a process parameter, an init, fini or preinit array that is not empty, or
+  no `DT_INIT`. `ImportResolution` has a new value, `deferred`, for an import from another module's
+  late exports. A program from before this cannot read a manifest with one.
+- **Function slots** hold a host call that stops and names the module. A function that the HLE also
+  has ends the run before the title starts. **Data slots** are not in the runner's list. Each
+  symbol has its own 64 KiB in `0x7f4000000..0x7fc000000`, so a use before the load faults there,
+  and the address says which symbol it was: they are in order of library and NID.
+- **Nothing is mapped in `0x7f0000000..0x800000000`,** which is the gap between the runner's thread
+  stacks and its map area, with 64 MiB to spare at each end. Only a title with late data needs
+  this. The build refuses a symbol larger than its 64 KiB, an addend outside the symbol, and a
+  module image in the range. The host refuses a title's mapping there, and a thread stack that
+  could reach it. No call that only reserves memory is implemented. A test checks the stacks, TLS,
+  data page and map area in the runner's constants. An index far outside an array can still leave.
+- The build also refuses a weak import from a late module (rps5e gives it 0, and shadPS4Plus a
+  stub), and a slot that is not eight aligned bytes. All 73 references in the two titles are
+  strong.
+- **TLS:** each late module has a block in every thread from the thread's start.
+
+## 5. The calls
+
+`crates/os/src/late_modules`; each file says which references it follows. Anything they do not
+settle stops by name, with the path and `pRes` for a load. `sha1` 0.10.7 is new, for names' NIDs.
+
+| Call | What it does |
+|---|---|
+| `sceKernelLoadStartModule` | First binds every slot that imports from the module, then lets the queries report it, and then calls `DT_INIT(args, argp, 0)`. What that returns goes to `pRes`, and a negative value does not undo the load. Another load adds a reference. A missing file is ENOENT |
+| `sceKernelStopUnloadModule` | For the last reference: calls `DT_FINI(args, argp, 0)`, hides the module and puts back what its slots held. Before that it only drops one. An unknown handle, or one of a module that is not loaded, is ESRCH |
+| `sceKernelDlsym` | Finds a name's NID among the module's exports. Handle 0 is the main program. Anything not found is ESRCH |
+
+- **These stop by name:** flags, options, null arguments, stopping handle 0, a `pRes` for a missing
+  file, for another load or for a stop that only drops a reference, a relative path, a path
+  outside the title's mounts (system modules too), a file that is not a module or is not in the
+  build, the main program, unloading the last reference of a startup module, loading a module
+  again after it was unloaded, and stopping a module while it starts or stops. So do a
+  symbol that has two addresses, a name that is itself a NID, and, for handle 0, a symbol that
+  only other modules have.
+- **No lock is held while the title's code runs.** If a module is starting, a load from main or a
+  thread made with `scePthreadCreate` waits for it. A load from any other thread stops by name,
+  as it could be the thread that runs the start: `FUNCTION` does not say which thread it made. So
+  two starts that load each other stop too. A thread made with libSceUlt counts as "other", and
+  so can one that loads before its `scePthreadCreate` call has recorded it. If a title's thread
+  waits for a module whose start waits for that thread, both wait for ever. The console would
+  probably hang there too, so this is not looked for.
+- **Slot writes:** each is one aligned write of eight bytes, made before any of the module's code
+  runs. Another thread can find some slots bound and others not. `NtWriteVirtualMemory` is not
+  documented to be atomic. Before a load, function slots hold the stop and data slots hold an
+  address that faults, so **a torn write could only be seen during the load itself.** That is not
+  ruled out.
+
+**What a title can tell from the console:**
+
+- `DT_INIT` and `DT_FINI` run on a new thread, with its own id, TLS and `errno`, and a stack of
+  1 MiB. They can wait for ever for a lock that the caller holds. The host's limit of 30 s for an
+  answer also applies to them: a longer start fails by name while its thread goes on. Il2cpp's 13
+  constructors have not been timed, so it is not known whether they come near it.
+- Before the load, a late module's memory is mapped and can be read, and its TLS blocks exist. Its
+  address is the same in every run. After it is unloaded, its memory stays mapped, and its code
+  can be called through a kept pointer. Handles are places in the build's list.
+
+**Tests.** `relinker/tests/late_modules.rs`, `os/tests/late_modules`, and the host's
+`lift_run/tests/late_modules.rs` and `closed.rs`. `lift/tests/late_run` is opt-in: it takes two
+real ELF modules, which clang and lld make, through discovery, the real build, the real runner and
+the real host. Its cases: the whole life of a module, with TLS in a thread that started before the
+load, the queries, an exception caught across its functions, and the unload; a call before the
+load, after a load that failed, and after the unload; a use of its data before the load, whose
+fault is at that symbol's address; and a start that halts. The old code has none of these calls.
+Four changes made on purpose made tests fail: a second load that starts the module again, slots
+that are not bound, a halted start that counts as a return, and a `DT_FINI` that is not lifted.
+
+## 6. Size
 
 **Size:** the lift plan gives Samurai Maiden (with its update) 15,169,472 strong instructions.
 9,286,985 are in late modules (il2cpp has 8,871,404), and 5,882,487 in the others. The same plan

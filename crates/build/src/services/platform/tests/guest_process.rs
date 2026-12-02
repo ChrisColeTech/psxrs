@@ -61,6 +61,62 @@ fn memory_that_refuses_the_access_is_an_error() {
     unsafe { VirtualFree(base, 0, MEM_RELEASE) };
 }
 
+/// Opt-in (`PSXRS_WRITE_TEAR=<writes>`, in release): a late module's slot is bound with one write
+/// of eight aligned bytes while other threads may read it. Windows does not say that a thread
+/// sees all of such a write or none of it, so this only looks: readers spin on the word while it
+/// is written over and over with two values, and must only ever see one of them.
+#[test]
+fn readers_see_an_aligned_eight_byte_write_whole() {
+    let Some(writes) = std::env::var("PSXRS_WRITE_TEAR").ok() else {
+        return;
+    };
+    let writes: u64 = writes.parse().expect("a count");
+    const VALUES: [u64; 2] = [0x1111_1111_1111_1111, 0x7fff_0000_0000_0007];
+    let flags = MEM_RESERVE | MEM_COMMIT;
+    // SAFETY: a plain allocation at an address the system picks; checked below.
+    let base = unsafe { VirtualAlloc(std::ptr::null(), PAGE, flags, PAGE_READWRITE) };
+    assert!(!base.is_null());
+    let word = base as usize + 8;
+    // SAFETY: the pseudo-handle is always live.
+    let memory = ProcessMemory::duplicate(unsafe { GetCurrentProcess() }).expect("handle");
+    memory
+        .write(word as u64, &VALUES[0].to_le_bytes())
+        .expect("write");
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let (reads, torn) = std::thread::scope(|scope| {
+        let readers: Vec<_> = (0..4)
+            .map(|_| {
+                scope.spawn(|| {
+                    let (mut reads, mut torn) = (0u64, 0u64);
+                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                        // SAFETY: an aligned word of the committed page above, which outlives
+                        // the scope; only `memory` writes it.
+                        let seen = unsafe { (word as *const u64).read_volatile() };
+                        reads += 1;
+                        torn += u64::from(!VALUES.contains(&seen));
+                    }
+                    (reads, torn)
+                })
+            })
+            .collect();
+        for index in 0..writes {
+            let value = VALUES[(index % 2) as usize];
+            memory
+                .write(word as u64, &value.to_le_bytes())
+                .expect("write");
+        }
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        let each = readers
+            .into_iter()
+            .map(|reader| reader.join().expect("reader"));
+        each.fold((0, 0), |sum, one| (sum.0 + one.0, sum.1 + one.1))
+    });
+    // SAFETY: the allocation made above, released whole; the readers have ended.
+    unsafe { VirtualFree(base, 0, MEM_RELEASE) };
+    println!("{writes} writes, {reads} reads, {torn} torn");
+    assert_eq!(torn, 0);
+}
+
 /// Opt-in (`PSXRS_WRITE_COST=1`, `--nocapture` in release): what a small write costs in a small
 /// region and in a large one whose pages are all in use, as a title's memory is.
 #[test]

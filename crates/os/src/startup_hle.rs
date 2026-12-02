@@ -9,6 +9,7 @@ pub struct KernelServices {
     pub(crate) direct: crate::startup_memory::DirectMemory,
     pub(crate) queues: crate::startup_event_queues::Queues,
     pub(crate) sync: crate::startup_sync::State,
+    pub(crate) threads: crate::late_modules::CreatedThreads,
 }
 
 pub fn register_startup(
@@ -69,7 +70,7 @@ pub fn register_kernel_with(
     crate::startup_rtc::register(registry)?;
     crate::startup_app_content::register(registry)?;
     let attributes = crate::startup_thread_attributes::register(registry)?;
-    crate::startup_threads::register(registry, attributes, Arc::clone(&sync))?;
+    let threads = crate::startup_threads::register(registry, attributes, Arc::clone(&sync))?;
     crate::startup_tls::register(registry)?;
     crate::startup_thread_exit::register(registry)?;
     crate::ult_threads::register(registry)?;
@@ -104,5 +105,6 @@ pub fn register_kernel_with(
         direct,
         queues,
         sync,
+        threads,
     })
 }

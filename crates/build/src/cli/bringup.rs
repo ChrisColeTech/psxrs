@@ -112,7 +112,9 @@ fn register_all(registry: &mut os::Registry, source: &str) -> Result<(), os::Reg
     os::register_process_parameters(registry, None)?;
     super::lift_run::families::register(registry, Default::default())?;
     let root = Path::new(source).to_path_buf();
-    os::register_files(registry, os::Vfs::new(root.clone()))?;
+    let vfs = os::Vfs::new(root.clone());
+    os::late_modules::register_late_modules(registry, &kernel, vfs.clone(), Vec::new())?;
+    os::register_files(registry, vfs)?;
     super::lift_run::families::register_saves(registry, os::Vfs::new(root.clone()), "", None)?;
     super::lift_run::families::register_movies(registry, os::Vfs::new(root.clone()))?;
     os::register_np_trophy(registry, os::Vfs::new(root.clone()))?;

@@ -123,7 +123,11 @@ fn write_tls(out: &mut String, manifest: &NativeManifest) {
 }
 fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &str)]) {
     out.push_str("static const Import imports[]={");
-    for import in &manifest.imports {
+    // A late module's data is left as the build made its slot, until the module is loaded.
+    let data = |import: &&relinker::ImportPlan| {
+        import.resolution == ImportResolution::Deferred && import.symbol_kind != 2
+    };
+    for import in manifest.imports.iter().filter(|import| !data(import)) {
         let target = if import.resolution == ImportResolution::BundledGuest {
             manifest
                 .exports

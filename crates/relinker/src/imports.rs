@@ -15,6 +15,7 @@ pub fn plan(modules: &[ModuleInput]) -> Result<Vec<ImportPlan>, RelinkError> {
             }
         }
     }
+    let late = crate::late::paths(modules);
     let mut plans = Vec::new();
     for module in modules {
         let imports = module
@@ -28,12 +29,17 @@ pub fn plan(modules: &[ModuleInput]) -> Result<Vec<ImportPlan>, RelinkError> {
                 .iter()
                 .filter(|(from, _)| *from == import.library)
                 .find_map(|(_, to)| exports.get(&((*to).to_owned(), import.nid.clone())));
-            let (resolution, provider) = exports
-                .get(&key)
-                .or(aliased)
-                .map_or((ImportResolution::Missing, None), |provider| {
-                    (ImportResolution::BundledGuest, Some(provider.clone()))
-                });
+            let (resolution, provider) = exports.get(&key).or(aliased).map_or(
+                (ImportResolution::Missing, None),
+                |provider| {
+                    let waits = *provider != module.path && late.contains(provider.as_str());
+                    let resolution = match waits {
+                        true => ImportResolution::Deferred,
+                        false => ImportResolution::BundledGuest,
+                    };
+                    (resolution, Some(provider.clone()))
+                },
+            );
             plans.push(ImportPlan {
                 requester: import.requester,
                 slot: import.slot,
