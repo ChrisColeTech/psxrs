@@ -1,5 +1,7 @@
+mod submits;
+
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::Duration;
 
 use ash::vk;
 
@@ -8,7 +10,8 @@ use crate::model::Error;
 use crate::services::batch_times::Timing;
 use crate::services::platform::context::{Context, vk_error};
 
-/// One command buffer that is recorded, submitted and waited for, one batch at a time.
+/// One command buffer that is recorded, submitted and waited for, one batch at a time. It is
+/// recorded again only after its wait.
 pub(in crate::services::platform) struct Commands {
     context: Arc<Context>,
     pool: vk::CommandPool,
@@ -20,6 +23,10 @@ pub(in crate::services::platform) struct Commands {
     timestamps: Option<Timestamps>,
     /// The last submit's times, when it worked, until they are taken.
     timing: Option<Timing>,
+    /// How long the last `send` blocked the CPU.
+    blocked: Duration,
+    /// Submitted and not yet waited for: the buffer is in use.
+    sent: bool,
 }
 
 impl Commands {
@@ -39,6 +46,8 @@ impl Commands {
             failed: false,
             timestamps: None,
             timing: None,
+            blocked: Duration::ZERO,
+            sent: false,
         };
         let allocate = vk::CommandBufferAllocateInfo::default()
             .command_pool(pool)
@@ -90,6 +99,10 @@ impl Commands {
     /// Starts recording. What an earlier recording that was never submitted held is dropped.
     pub fn begin(&mut self) -> Result<vk::CommandBuffer, Error> {
         self.check()?;
+        if self.sent {
+            let reason = "a command buffer was to be recorded before its submission finished";
+            return Err(Error::Driver(reason.into()));
+        }
         let begin = vk::CommandBufferBeginInfo::default()
             .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
         // SAFETY: the buffer is idle (every submission is waited for) and its pool allows
@@ -112,72 +125,6 @@ impl Commands {
             .map_err(|error| vk_error("command-buffer end", error))
     }
 
-    /// Submits what was recorded since `begin` and blocks until the device has finished.
-    /// **Nothing that was submitted is still running when this returns, even after an
-    /// error.**
-    pub fn submit(
-        &mut self,
-        wait: Option<vk::Semaphore>,
-        signal: Option<vk::Semaphore>,
-    ) -> Result<(), Error> {
-        if let Some(timestamps) = &self.timestamps {
-            timestamps.stop(&self.context.device, self.buffer);
-        }
-        let submitted = self.end().and_then(|()| self.submit_and_wait(wait, signal));
-        self.timing = submitted.as_ref().ok().copied();
-        let submitted = submitted.map(drop);
-        if submitted.is_err() {
-            self.failed = true;
-            // This ends at once when the device is lost. Its own error says nothing that the
-            // first one doesn't.
-            let device = &self.context.device;
-            let wait = || {
-                // SAFETY: the queue's lock is held around this, as the wait needs.
-                unsafe { device.device_wait_idle() }
-            };
-            let _ = self.context.queue.with(|_| wait());
-        }
-        submitted
-    }
-
-    /// And its times: the wait is from just before the submit to the fence's signal.
-    fn submit_and_wait(
-        &self,
-        wait: Option<vk::Semaphore>,
-        signal: Option<vk::Semaphore>,
-    ) -> Result<Timing, Error> {
-        let device = &self.context.device;
-        let buffers = [self.buffer];
-        let waits: Vec<vk::Semaphore> = wait.into_iter().collect();
-        let stages = vec![vk::PipelineStageFlags::ALL_COMMANDS; waits.len()];
-        let signals: Vec<vk::Semaphore> = signal.into_iter().collect();
-        let submit = [vk::SubmitInfo::default()
-            .command_buffers(&buffers)
-            .wait_semaphores(&waits)
-            .wait_dst_stage_mask(&stages)
-            .signal_semaphores(&signals)];
-        let start = Instant::now();
-        // SAFETY: every array outlives the call; the fence is unsignalled; the queue's lock is
-        // held for the submit.
-        let submitted = self
-            .context
-            .queue
-            .with(|queue| unsafe { device.queue_submit(queue, &submit, self.fence) });
-        submitted.map_err(|error| vk_error("queue submit", error))?;
-        // SAFETY: the fence was given to the submit above.
-        unsafe {
-            device
-                .wait_for_fences(&[self.fence], true, u64::MAX)
-                .map_err(|error| vk_error("fence wait", error))?;
-        }
-        let waited = start.elapsed();
-        let gpu = self.timestamps.as_ref().and_then(|it| it.read(device));
-        // SAFETY: the fence was signalled and nothing else waits for it.
-        unsafe { device.reset_fences(&[self.fence]) }
-            .map_err(|error| vk_error("fence reset", error))?;
-        Ok(Timing { gpu, waited })
-    }
-
     /// As after a submission that failed.
     #[cfg(test)]
     pub fn fail(&mut self) {
@@ -187,6 +134,10 @@ impl Commands {
 
 impl Drop for Commands {
     fn drop(&mut self) {
+        if self.sent {
+            // Its own error says nothing more: a failed wait leaves the device idle.
+            let _ = self.wait_sent();
+        }
         if let Some(timestamps) = &self.timestamps {
             timestamps.destroy(&self.context.device);
         }

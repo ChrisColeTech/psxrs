@@ -1,5 +1,6 @@
 mod batch_times;
 mod draw_buffers;
+mod draws_done;
 mod executor;
 mod flushes;
 mod frame_dump;
@@ -22,7 +23,7 @@ mod watch_check;
 
 pub use batch_times::{BatchTimes, take_batch_times};
 pub use draw_buffers::{DrawBuffers, take_draw_buffers};
-pub use executor::{Executor, Renderer};
+pub use executor::{DrawsDone, Executor, Renderer};
 pub use flushes::{Flush, take_flushes};
 pub use gfx10::{Gfx10Counts, Gfx10Queue, HostSource};
 pub use gfx10_textures::{Gfx10Textures, take_gfx10_textures};

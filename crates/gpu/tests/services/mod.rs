@@ -7,6 +7,8 @@
 pub mod batch_times;
 #[path = "../../src/services/draw_buffers.rs"]
 pub mod draw_buffers;
+#[path = "../../src/services/draws_done.rs"]
+pub mod draws_done;
 #[path = "../../src/services/flushes.rs"]
 pub mod flushes;
 #[path = "../../src/services/kept.rs"]

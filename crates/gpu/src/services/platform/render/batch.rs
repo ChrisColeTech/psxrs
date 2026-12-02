@@ -1,6 +1,6 @@
-//! Draws recorded into one command buffer, and submitted and waited for together. **Nothing
-//! is in flight while the next draws are recorded.** A draw's objects stay here until its
-//! batch has finished, so nothing it uses is destroyed or reused early.
+//! Draws recorded into one command buffer, and submitted together. A draw's objects stay
+//! here until its batch is submitted, and then with the batch in flight (`flight.rs`) until
+//! it has finished, so nothing it uses is destroyed or reused early.
 //!
 //! When a batch must end: `docs/waves/BATCH.md`, "Flush rules".
 
@@ -9,6 +9,7 @@ use ash::vk;
 use super::objects::DrawObjects;
 use crate::constants::{BATCH_BYTES, BATCH_DRAWS, BATCH_IMAGES, BATCH_SAMPLERS};
 use crate::model::Error;
+#[cfg(test)]
 use crate::services::batch_times::Timing;
 use crate::services::platform::resources::Commands;
 
@@ -52,9 +53,6 @@ pub(super) struct Batch {
     pub timed: Vec<Timing>,
 }
 
-/// A finished batch's draws, whether its submit worked, and its times when it did.
-pub(super) type Finished = (Vec<DrawObjects>, Result<(), Error>, Option<Timing>);
-
 impl Batch {
     pub fn new() -> Self {
         Self {
@@ -91,20 +89,14 @@ impl Batch {
         self.load.add(load);
     }
 
-    /// Submits the draws and waits for them. Whether or not that works, none is still
-    /// running when this returns them, and the batch is empty. Its submit's times come with
-    /// them, when it worked.
-    pub fn finish(&mut self, commands: &mut Commands) -> Finished {
-        let submitted = commands.submit(None, None);
-        let timing = commands.take_timing();
+    /// Ends the batch: its draws, whose command buffer the caller submits. The batch is then
+    /// empty, and a new one begins with the next draw.
+    pub fn end(&mut self) -> Vec<DrawObjects> {
         self.open = false;
         self.load = Load::default();
         #[cfg(test)]
-        {
-            self.ended.push(self.draws.len());
-            self.timed.extend(timing);
-        }
-        (std::mem::take(&mut self.draws), submitted, timing)
+        self.ended.push(self.draws.len());
+        std::mem::take(&mut self.draws)
     }
 }
 

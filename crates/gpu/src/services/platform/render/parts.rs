@@ -56,6 +56,12 @@ impl PartImages {
         Some(part.image)
     }
 
+    /// How many images are free.
+    #[cfg(test)]
+    pub fn free_count(&self) -> usize {
+        self.free.len()
+    }
+
     /// Keeps a finished batch's part for a later one, while the kept ones stay within
     /// `KEPT_PART_BYTES`; past it, the image is freed.
     pub fn give(&mut self, part: Part) {

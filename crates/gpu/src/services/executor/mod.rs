@@ -7,7 +7,9 @@
 
 mod constant_engine;
 mod constant_packets;
+mod deferred;
 mod draws;
+mod end_of_pipe;
 mod memory;
 mod pair;
 mod remaining;
@@ -20,7 +22,8 @@ use crate::constants::opcodes::*;
 use crate::formats::pm4::{self, Packet};
 use crate::model::{Error, Registers};
 use constant_engine::{ConstantEngine, Frame};
-pub use renderer::Renderer;
+use deferred::Deferred;
+pub use renderer::{DrawsDone, Renderer};
 use renderer::{finished, needs_draws_done};
 
 /// Indirect buffers may nest this deep.
@@ -39,6 +42,8 @@ pub struct Executor {
     /// (depth, words, first word not run), and the constant stream's, outermost first.
     stopped: Vec<(u32, Vec<u32>, usize)>,
     left: Vec<Frame>,
+    /// End-of-pipe writes waiting for their draws; none is left once a run ends.
+    deferred: std::sync::Arc<Deferred>,
 }
 
 impl Executor {
@@ -52,6 +57,7 @@ impl Executor {
             constants: ConstantEngine::new(),
             stopped: Vec::new(),
             left: Vec::new(),
+            deferred: Default::default(),
         })
     }
 
@@ -74,8 +80,9 @@ impl Executor {
     ) -> Result<(), Error> {
         self.stopped.clear();
         self.left.clear();
-        let ran = self.run_nested(words, memory, renderer, 0);
-        finished(ran, renderer)
+        let memory = self.ordered(memory, renderer)?;
+        let ran = self.run_nested(words, &memory, renderer, 0);
+        finished(ran, renderer, &memory)
     }
 
     fn run_nested(
@@ -149,6 +156,7 @@ impl Executor {
         let stop = |reason: String| Error::command(0, reason);
         if let Some(why) = needs_draws_done(opcode) {
             renderer.finish(why)?;
+            self.deferred.settle(memory).map_err(stop)?;
         }
         if let Some((first, values)) = pm4::register_write(opcode, body) {
             return self
@@ -179,13 +187,7 @@ impl Executor {
             WRITE_DATA => memory::write_data(body, memory).map_err(stop),
             DMA_DATA => transfers::dma_data(body, &mut self.registers, memory).map_err(stop),
             EVENT_WRITE => memory::event(body).map_err(stop),
-            EVENT_WRITE_END_OF_PIPE => {
-                if memory::end_of_pipe(body, memory).map_err(stop)? {
-                    let ident = END_OF_PIPE_EVENT;
-                    self.events.push(GraphicsEvent::EndOfPipe { ident });
-                }
-                Ok(())
-            }
+            EVENT_WRITE_END_OF_PIPE => self.end_of_pipe(body, memory, renderer),
             EVENT_WRITE_END_OF_SHADER => memory::end_of_shader(body, memory).map_err(stop),
             WAIT_REGISTER_OR_MEMORY => memory::wait(body, &self.registers, memory).map_err(stop),
             other => {

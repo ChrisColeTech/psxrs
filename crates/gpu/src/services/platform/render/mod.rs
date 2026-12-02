@@ -5,6 +5,7 @@
 
 mod batch;
 mod draw_memory;
+mod flight;
 mod held;
 mod kept_texture;
 mod key_parts;
@@ -16,6 +17,7 @@ mod pipeline_key;
 mod record;
 mod rectangles;
 mod samples;
+mod sending;
 mod sets;
 mod stream_buffers;
 mod targets;
@@ -28,11 +30,12 @@ use std::sync::Arc;
 
 use super::{context::Context, resources::Commands};
 use crate::model::Error;
-use crate::services::batch_times;
-use crate::services::flushes::{self, Flush};
+use crate::services::draws_done::DrawsDone;
+use crate::services::flushes::Flush;
 use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::{DrawRequest, TextureKey};
 use batch::Batch;
+use flight::Flight;
 use held::Held;
 pub(crate) use kept_texture::KeptTexture;
 use objects::DrawObjects;
@@ -40,6 +43,9 @@ use samples::Samples;
 use targets::Target;
 
 pub(crate) struct RenderDevice {
+    /// First, so it is dropped first: its batches' fences are waited for before anything
+    /// they use is destroyed.
+    flight: Flight,
     targets: HashMap<u64, Target>,
     held: Held,
     batch: Batch,
@@ -55,6 +61,7 @@ pub(crate) struct RenderDevice {
 impl RenderDevice {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
+            flight: Flight::create(context)?,
             targets: HashMap::new(),
             held: Held::create(context)?,
             batch: Batch::new(),
@@ -97,20 +104,27 @@ impl RenderDevice {
     }
 
     /// Records one draw after the ones before it. It is done when `finish` returns, at the
-    /// latest. A draw that is refused leaves the ones before it as they were.
+    /// latest. A draw that is refused leaves the ones before it as they were. A full batch is
+    /// submitted, and the next draws are recorded while it runs.
     pub fn record(&mut self, request: &DrawRequest) -> Result<(), Error> {
         self.add(request, false)?;
         match self.batch.is_full() || self.held.memory.is_full() {
-            true => self.finish(Flush::Full),
+            true => self.send(Flush::Full),
             false => Ok(()),
         }
     }
 
-    /// Executes every recorded draw and waits for the device to finish them. It refuses once
-    /// a submission has failed, even when nothing is recorded.
+    /// Executes every recorded draw and waits for the device to finish them, and every batch
+    /// still in flight. It refuses once a submission has failed, even when nothing is
+    /// recorded.
     pub fn finish(&mut self, why: Flush) -> Result<(), Error> {
-        self.commands.check()?;
+        self.check()?;
         self.end_batch(why).map(drop)
+    }
+
+    /// The fences of the batches in flight, for waits from outside the renderer.
+    pub fn drawing(&self) -> Arc<dyn DrawsDone> {
+        Arc::clone(&self.flight.fences) as Arc<dyn DrawsDone>
     }
 
     fn add(&mut self, request: &DrawRequest, counting: bool) -> Result<(), Error> {
@@ -135,35 +149,6 @@ impl RenderDevice {
             recorded
         })
     }
-
-    /// Submits the batch, waits for it and releases what it used. Answers its counted draw's
-    /// samples; such a draw is its batch's only one.
-    fn end_batch(&mut self, why: Flush) -> Result<Option<u64>, Error> {
-        if !self.batch.is_open() {
-            return Ok(None);
-        }
-        let finish = || self.batch.finish(&mut self.commands);
-        let (draws, finished, timing) = timed(Phase::Batches, finish);
-        flushes::add(why, draws.len());
-        if let Some(timing) = timing {
-            batch_times::add(why, timing);
-        }
-        let mut passed = Ok(None);
-        if finished.is_ok() {
-            for objects in &draws {
-                if let Some(count) = &objects.rectangles {
-                    passed = passed.and_then(|found| count.check().map(|()| found));
-                }
-                if let Some(samples) = &objects.samples {
-                    passed = passed.and_then(|_| samples.count().map(Some));
-                }
-            }
-        }
-        objects::release(draws, &mut self.held.parts);
-        // Nothing uses the places any more: the batch has ended, even when it failed.
-        self.held.memory.restart();
-        finished.and(passed)
-    }
 }
 
 #[cfg(test)]
@@ -178,6 +163,9 @@ mod batches;
 #[cfg(test)]
 #[path = "tests/depth_ranges.rs"]
 mod depth_ranges;
+#[cfg(test)]
+#[path = "tests/flight.rs"]
+mod flight_tests;
 #[cfg(test)]
 #[path = "tests/requests.rs"]
 mod requests;

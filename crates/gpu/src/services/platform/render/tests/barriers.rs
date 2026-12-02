@@ -115,3 +115,57 @@ fn a_target_read_after_a_draw_and_drawn_again() {
     ordered(&again, [copying, COLOR], "drawing into a copied target");
     device.finish(Flush::Wait).expect("finished");
 }
+
+/// A batch recorded while the one before it is still in flight: its first use of a target
+/// that one drew into, or sampled, waits for it. The queue orders submissions, and these
+/// barriers order the accesses.
+#[test]
+fn a_target_used_after_a_batch_in_flight() {
+    let Some(mut device) = device() else { return };
+    barriers(&mut device, &into(RED, true), AT);
+    device.send(Flush::EndOfPipe).expect("sent");
+    assert_eq!(device.flight.sent.len(), 1, "in flight");
+    let colour = barriers(&mut device, &into(GREEN, true), AT);
+    ordered(
+        &colour,
+        [COLOR, COLOR],
+        "a colour target drawn after a sent batch",
+    );
+    let depth = device.targets[&OTHER].image.image;
+    let recorded = RECORDED.with_borrow(Clone::clone);
+    let depth: Vec<Recorded> = recorded
+        .into_iter()
+        .filter(|it| it.image == depth)
+        .collect();
+    ordered(
+        &depth,
+        [DEPTH, DEPTH],
+        "a depth target drawn after a sent batch",
+    );
+    let mut sampling = draw((OTHER + 0x1000, SIDE), RED, SIDE);
+    sampling
+        .vertex
+        .bound
+        .push((0, Bound::Target(AT, sampled_whole())));
+    device.send(Flush::EndOfPipe).expect("sent");
+    let sampled = barriers(&mut device, &sampling, AT);
+    ordered(
+        &sampled,
+        [COLOR, SAMPLED],
+        "sampling a target drawn in a sent batch",
+    );
+    device.send(Flush::EndOfPipe).expect("sent");
+    let again = barriers(&mut device, &into(RED, false), AT);
+    ordered(
+        &again,
+        [SAMPLED, COLOR],
+        "drawing into a target sampled in a sent batch",
+    );
+    device.finish(Flush::Wait).expect("finished");
+}
+
+/// A texture over all of a `SIDE`-square target.
+fn sampled_whole() -> Texture {
+    let side = SIDE - 1;
+    Texture::from_words([0, 0, side | side << 14, 0xfac, 0, 0, 0, 0])
+}

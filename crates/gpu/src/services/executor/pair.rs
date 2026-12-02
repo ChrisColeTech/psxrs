@@ -22,6 +22,8 @@ impl Executor {
         }
         self.stopped.clear();
         self.left.clear();
+        let ordered = self.ordered(memory, renderer)?;
+        let memory = &ordered;
         let ran = match self.constants.begin(address, constant) {
             Ok(()) => self
                 .run_nested(draw, memory, renderer, 0)
@@ -35,7 +37,7 @@ impl Executor {
         if ran.is_err() {
             self.left = left;
         }
-        finished(ran, renderer)
+        finished(ran, renderer, memory)
     }
 
     /// `operation`, measured.

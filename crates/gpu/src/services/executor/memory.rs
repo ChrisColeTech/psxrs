@@ -5,11 +5,12 @@
 //! `:716-747` (write data), `:749-797` (end of shader);
 //! `liverpool.cpp:598-615, 617-642, 676-687, 726-741`.
 
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 
 use os::GuestAccess;
 
-use crate::constants::opcodes::{GPU_CORE_CLOCK_HZ, WAIT_LIMIT};
+use super::deferred::{Value, Write};
+use crate::constants::opcodes::WAIT_LIMIT;
 use crate::model::Registers;
 
 pub(super) fn words<const N: usize>(body: &[u32]) -> Result<[u32; N], String> {
@@ -50,33 +51,27 @@ pub(super) fn event(body: &[u32]) -> Result<(), String> {
     Ok(())
 }
 
-/// `IT_EVENT_WRITE_EOP`: writes the fence value the packet selects; true when it also raises
-/// the end-of-pipe interrupt.
-pub(super) fn end_of_pipe(body: &[u32], memory: &dyn GuestAccess) -> Result<bool, String> {
+/// `IT_EVENT_WRITE_EOP`: the fence value the packet selects, to be written once the draws
+/// before it are done (`deferred.rs`); true when it also raises the end-of-pipe interrupt.
+pub(super) fn end_of_pipe(body: &[u32]) -> Result<(Option<Write>, bool), String> {
     let [_, low, control, data_low, data_high] = words(body)?;
     let address = u64::from(low) | u64::from(control & 0xffff) << 32;
     let data = u64::from(data_low) | u64::from(data_high) << 32;
     let (interrupt, select) = (control >> 24 & 3, control >> 29);
-    match select {
-        0 => {}
-        1 => store(memory, address, &data_low.to_le_bytes())?,
-        2 => store(memory, address, &data.to_le_bytes())?,
-        3 | 4 => {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH);
-            let nanoseconds = now.map_err(|error| error.to_string())?.as_nanos();
-            // 3 is the clock in nanoseconds; 4 counts cycles of the GPU's core clock.
-            let clock = match select {
-                3 => nanoseconds,
-                _ => nanoseconds * GPU_CORE_CLOCK_HZ / 1_000_000_000,
-            } as u64;
-            store(memory, address, &clock.to_le_bytes())?;
-        }
+    let value = match select {
+        0 => None,
+        1 => Some(Value::Word(data_low)),
+        2 => Some(Value::Double(data)),
+        // 3 is the clock in nanoseconds; 4 counts cycles of the GPU's core clock.
+        3 => Some(Value::Nanoseconds),
+        4 => Some(Value::Cycles),
         other => return Err(format!("an end-of-pipe data select of {other}")),
-    }
+    };
+    let write = value.map(|value| Write { address, value });
     match interrupt {
-        0 => Ok(false),
+        0 => Ok((write, false)),
         1 if select != 0 => Err("an interrupt-only end of pipe that writes data".to_owned()),
-        1 | 2 => Ok(true),
+        1 | 2 => Ok((write, true)),
         other => Err(format!("an end-of-pipe interrupt select of {other}")),
     }
 }
