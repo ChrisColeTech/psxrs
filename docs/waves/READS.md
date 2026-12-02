@@ -1041,3 +1041,96 @@ lead.
 3. **Hand kept stream bytes over without copying,** if the draw buffer can reference them
    safely (today `VertexStream.bytes` is a `Vec<u8>` from the pool, copied into draw memory).
 
+## (g)'s cost (branch `wave-wcost`, base main `427c36b`)
+
+### Step 1: the two timers (`d557723`)
+
+`measured` has two more timers: **`watch looks`** (`Span::Looks`, around every
+`GuestAccess::watch` call in `texture_watch.rs` and `kept_streams.rs`) and **`kept copies`**
+(`Span::KeptCopies`, around a skipped stream's `pool.take` and its copy of the kept bytes).
+They show in the `measured timers` progress line and in `play.py summary`. A timer's own time
+is left out of the phase it sits in (the totals' `phases`), but the renderer's `reads` line
+still holds it, so the two can be set against the 218 s directly. Tests:
+`renderer/tests/kept_streams.rs` `looks_and_kept_copies_are_timed` (three uses of one stream
+make three looks and two kept copies; the first use reads) and `renderer/tests/bound_watch.rs`
+`a_texture_look_is_timed` (one look, no copy). Both fail to build without the timers. The
+measuring lock moved from the `measured` tests into `measured` (`measuring_alone`,
+`taken_spans`, test-only) so that renderer tests can measure too. Gate: fmt, clippy, 1,954
+workspace tests, 38 script tests.
+
+### Step 2, before building: why a batched look is exact
+
+**What a look promises today.** A use's look `L` (one `NtGetWriteWatch` over its range, with
+reset, under the tracker's lock) records every page of the range written before `L`. If none
+was written since the kept bytes' stamp, memory at `L` holds the kept bytes, and the use takes
+them: the picture it draws is memory as of `L`, a moment during its own draw's processing.
+
+**What the console requires.** A GPU read in a submit must see a guest write only when the
+write is *ordered* before it. Only two things order a guest write before a GPU read:
+1. **The submit**: what the guest wrote before the submit started (or before our processing of
+   it started, which is later).
+2. **A wait in the command buffer** (`WAIT_REG_MEM`, PS4 `executor/memory.rs::wait`; PS5
+   `Command::Wait` and `Command::WaitSafe` in `gfx10/effects.rs`): the GPU stops until the
+   guest writes a value, so whatever the guest wrote before releasing it is ordered before
+   every later read.
+
+A label or fence the GPU writes tells the guest that the GPU *passed* a point, never that it
+hasn't reached a later one, so a guest write after a label, with no wait after it, is still
+unordered with the later draws: on the console the GPU may already have read that memory. A
+guest write that nothing orders may be seen or missed. Our host writes (DMA, `WRITE_DATA`,
+fence labels, constant-engine dumps, the PS5 `Write`/`Release`, all through
+`GuestAccess::write`) are the GPU's own and must always be seen by later reads.
+
+**The batched look.** The tracker keeps a **generation**: the page ranges already looked at
+since it began (merged intervals). A use whose whole range is in the generation makes no new
+look. It is answered from the recorded pages as today (`unchanged` = same layout and no page
+of the range recorded after `since`). A use with any page outside the generation looks at its
+whole range as today, and the range joins the generation. The generation **ends** (its ranges
+are cleared, so the next use looks again):
+- when a submit's processing starts, on either console (after it holds its lock);
+- when a wait ends, on either console (memory or register: always, to be safe);
+- when the layout changes (`MAP`, `UNMAP`, `PROTECT`: the started count differs from the
+  generation's, or one is under way);
+- when the tracker starts over (`WATCH_REMEMBERED`).
+
+**Host writes** don't end it: `Access::write` records the written pages at a new epoch,
+under the same lock, right after the write. A later use of a range holding them, with kept
+bytes stamped before, is "changed" and reads; the write watch's flag is also set, so the next
+real look records them again (only a later epoch: at worst one extra read).
+
+**The stamp** a use gets is the epoch recorded last and the layout, both taken under the lock
+when it is answered (as today, the layout before the look, or `MOVING`). Bytes read after
+that answer hold every write recorded up to that epoch. A write not yet recorded, such as a
+guest write after the generation's look, is recorded by a later look at a later epoch, so the
+next generation calls the range changed.
+
+**Why that is exact:**
+- *The look comes before every read it vouches for.* A skip is answered only from a look made
+  earlier in the same generation, at the latest one whose answer included the range.
+- *A write between the look and a use is caught when the console orders it.* A host write
+  is recorded before the next use. A guest write ordered by the submit or by a wait comes
+  before the generation's start, so the generation's looks (all made after its start) record
+  it. A layout change ends the generation. A guest write that nothing orders, made after the
+  look in the same generation, may be missed. That is a picture the console allows: the GPU
+  could have read the range at the look.
+- *Several threads:* the generation is one for the tracker, under its lock, and every event
+  ends it for every thread. A use's covering look was made after the last event of its own
+  submit (events on its thread come before its uses, and an end clears the ranges under the
+  lock), so another thread's events can only cause more looks.
+- *Monotonic within a generation, for the same exact range:* a read keeps bytes with a stamp
+  newer than its look, so a later skip of that range hands the same bytes.
+
+**What it gives up, stated plainly.** For a guest write that nothing orders (a race on the
+console too), a later draw may see memory older than an earlier draw's fresh read of an
+overlapping range. Today's per-use look would see the write. **The checking run tests the
+assumption:** in a generation, a read and compare that finds different bytes where the
+watch said unchanged is counted as a disagreement, so a game that writes memory a submit
+reads without a wait shows up as disagreements, not as silently wrong pictures.
+
+**Tests to write (each case):** a host write after the generation's look and before a use
+(changed); a range not in the generation (looks); a partly covered range (looks, all of it);
+`MAP`/`UNMAP`/`PROTECT` between the look and a use (ends the generation; changed); a submit
+start and a wait each end it (looks again); a start-over ends it; two threads, one ending the
+generation while the other uses (the second looks again); the stamp after a host write is newer
+than the write's epoch.
+
