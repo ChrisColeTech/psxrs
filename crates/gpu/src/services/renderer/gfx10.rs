@@ -45,8 +45,8 @@ pub(crate) struct Draw<'a> {
 }
 
 impl DeviceRenderer {
-    /// Draws, and waits until the device has finished. Answers whether it tested depth on a
-    /// surface with HTILE.
+    /// Draws, or records the draw into the open batch (`htile::Cleared::draw`). Answers whether
+    /// it tested depth on a surface with HTILE.
     pub fn draw_gfx10(&mut self, draw: Draw<'_>, guest: &dyn GuestAccess) -> Result<bool, Error> {
         let rendered = &self.rendered;
         let check = |address, bytes| rendered.check_memory(address, bytes);

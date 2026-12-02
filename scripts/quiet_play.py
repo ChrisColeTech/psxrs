@@ -1,8 +1,9 @@
 """Plays a package as a test run that leaves the owner alone (docs/waves/QUIET.md).
 
     py scripts/quiet_play.py <psxrs-build.exe> <package> --folder <new folder> --seconds N
-        [--every S] [--at S "press Cross~0.1"]...
+        [--every S] [--watch] [--at S "press Cross~0.1"]...
     py scripts/quiet_play.py --close <pid>
+    py scripts/quiet_play.py --send <pid> "press Cross~0.3"
 
 It starts the player without a console window at Below Normal priority, and goes on only when
 the player's status says that it is a silent test run in that folder which nobody has used, and
@@ -23,6 +24,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 import play_control
+import quiet_gpu
 
 AT_HELP = (
     'send a control pipe command after S seconds (may be repeated). Examples: "press Cross~0.1"; '
@@ -33,6 +35,7 @@ AT_HELP = (
     'even after this script ends, until a "release" names them, such as "release L0/0" (both of '
     'the left stick\'s directions, whatever their values) or "release Cross+L2:1".')
 
+WATCH_EVERY = 2.0
 START_LIMIT = 30.0
 QUIT_LIMIT = 10.0
 FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(
@@ -146,9 +149,18 @@ def drive(player, arguments, started):
     """Captures and sends commands until the limit: why it stopped early, or None."""
     due = sorted((float(at), line) for at, line in arguments.at)
     captures, next_capture = 0, arguments.every
+    watch, next_look = getattr(arguments, 'watch', False), 0.0
     while (now := time.monotonic() - started) < arguments.seconds:
         if not player.running():
             return 'the player ended with exit code %s' % player.process.poll()
+        if watch and now >= next_look:
+            next_look = now + WATCH_EVERY
+            try:
+                found = quiet_gpu.look(player.pid)
+            except (OSError, subprocess.SubprocessError) as error:
+                found = ['GPU 1 cannot be read: %s' % error]
+            if found:
+                return 'GPU 1 is in use: %s' % '; '.join(found)
         if foreground()[1] == player.pid:
             return "the player's window is in front"
         status = fields(player.pid)
@@ -206,6 +218,17 @@ def close(pid):
     return 0
 
 
+def send_one(pid, line):
+    """Sends one command to a running test run, such as a press after its last capture shows
+    a menu. Only when its status says that it is a test run that nobody has used."""
+    status = fields(pid)
+    if status is None or 'test_run' not in status or not unused(status):
+        print('process %d is not an unused test run that answers: nothing was sent' % pid)
+        return 1
+    print(send(argparse.Namespace(pid=pid), line))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -216,10 +239,17 @@ def main():
     parser.add_argument('--every', type=float, default=10.0)
     parser.add_argument('--at', nargs=2, action='append', default=[], metavar=('S', 'COMMAND'),
                         help=AT_HELP)
+    parser.add_argument('--watch', action='store_true',
+                        help='every 2 s, stop and close the run if anything that is not ours '
+                             'uses GPU 1 (quiet_gpu.py)')
     parser.add_argument('--close', type=int, metavar='PID')
+    parser.add_argument('--send', nargs=2, metavar=('PID', 'COMMAND'),
+                        help='send one command to a running test run that nobody has used')
     arguments = parser.parse_args()
     if arguments.close is not None:
         return close(arguments.close)
+    if arguments.send is not None:
+        return send_one(int(arguments.send[0]), arguments.send[1])
     if not (arguments.exe and arguments.package and arguments.folder and arguments.seconds):
         parser.error('an exe, a package, --folder and --seconds are needed')
     return play(arguments)

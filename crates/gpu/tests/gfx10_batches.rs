@@ -1,9 +1,10 @@
 #![allow(clippy::expect_used)]
 
 //! Which PS5 draws share a batch, on physical device 1. Opt-in: `PSXRS_VULKAN=1`. A draw that
-//! neither tests nor clears a surface with HTILE joins the open batch; a test and a clear are
-//! each alone; a release, a flip and the buffer's end finish what is open first. The batches
-//! are counted by the process, so this program has one test, which takes them before each case.
+//! doesn't clear a surface with HTILE joins the open batch; a clear is alone; a release, a flip
+//! and the buffer's end finish what is open first. Tests on HTILE in batches are in
+//! `gfx10_htile_batches`. The batches are counted by the process, so this program has one
+//! test, which takes them before each case.
 
 #[path = "support/gfx10_htile.rs"]
 mod htile;
@@ -66,10 +67,10 @@ fn draws_share_a_batch_unless_a_rule_or_a_point_ends_it() {
     assert_eq!(title.submit(&frame), Ok(0));
     all_green(&title);
     assert_eq!(batches(), [("end of pipe", 1, 1), ("target shown", 1, 1)]);
-    // The red draw before the clear is finished by the clear, which is alone and counted, and
-    // the test on the surface with HTILE is alone too.
+    // The red draw before the clear is finished by the clear, which is alone and counted. The
+    // test on the surface with HTILE joins the next batch, which the flip finishes.
     assert_eq!(title.submit(&[clear(&[]), test(0.25)].concat()), Ok(0));
     all_green(&title);
-    assert_eq!(batches(), [("alone", 3, 3)]);
+    assert_eq!(batches(), [("target shown", 1, 1), ("alone", 2, 2)]);
     assert_eq!(title.queue.counts().htile_tests, 1);
 }

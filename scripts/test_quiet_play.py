@@ -13,6 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import play_control  # noqa: E402
+import quiet_gpu  # noqa: E402
 import quiet_play  # noqa: E402
 
 
@@ -165,6 +166,49 @@ class QuietPlay(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(quiet_play.close(1234), 1)
         self.assertEqual([call.args[1] for call in pipe.call_args_list], ['status'])
+
+    def test_a_watched_run_stops_and_closes_when_gpu_1_is_in_use(self):
+        looks = iter([[], ['77 D:\\Projects\\other\\target\\release\\game.exe']])
+        original = quiet_play.play
+
+        def play(arguments):
+            arguments.watch = True
+            return original(arguments)
+        with mock.patch.object(quiet_gpu, 'look', lambda _: next(looks, [])), \
+                mock.patch.object(quiet_play, 'WATCH_EVERY', 0.3), \
+                mock.patch.object(quiet_play, 'play', play):
+            code, said, lines = self.play(seconds=10)
+        self.assertEqual(code, 1)
+        self.assertIn('STOPPED: GPU 1 is in use: 77 D:\\Projects\\other', said)
+        self.assertIn('quit', lines)
+
+    def test_gpu_1_is_busy_only_with_a_game_or_test_that_is_not_ours(self):
+        listed = quiet_gpu.parse(
+            '00000000:04:00.0, 10, D:\\Projects\\psxrs\\target\\release\\psxrs-build.exe\n'
+            '00000000:04:00.0, 11, C:\\x\\lift-image.exe\n'
+            '00000000:04:00.0, 12, C:\\Program Files\\Claude\\claude.exe\n'
+            '00000000:04:00.0, 13, C:\\Users\\a\\.cargo\\bin\\cargo.exe\n'
+            '00000000:02:00.0, 14, D:\\Projects\\nxrs\\target\\nxrs.exe\n'
+            '00000000:04:00.0, 15, E:\\Games\\shadps4.exe\n')
+        family = quiet_gpu.parents('Node,ParentProcessId,ProcessId\nPC,1,10\nPC,10,11\nPC,1,15\n')
+        ours = quiet_gpu.descendants(10, family)
+        self.assertEqual(ours, {10, 11})
+        self.assertEqual(quiet_gpu.busy(listed, ours), ['15 E:\\Games\\shadps4.exe'])
+
+    def test_send_goes_only_to_an_unused_test_run(self):
+        run = 'focused 0\ntest_run D:\\r\ntest_run_used 0\ntest_run_audio silent\n'
+        for status, sent in [(run, True), (run.replace('used 0', 'used 1'), False),
+                             ('focused 0\n', False), (None, False)]:
+            def pipe(_, line, timeout=10.0):
+                if status is None:
+                    raise TimeoutError('no reply')
+                return status if line == 'status' else 'ok\n'
+            with mock.patch.object(play_control, 'pipe', side_effect=pipe) as called, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = quiet_play.send_one(1234, 'press Cross~0.3')
+            lines = [call.args[1] for call in called.call_args_list]
+            self.assertEqual(code, 0 if sent else 1)
+            self.assertEqual(lines, ['status', 'press Cross~0.3'] if sent else ['status'])
 
 
 if __name__ == '__main__':

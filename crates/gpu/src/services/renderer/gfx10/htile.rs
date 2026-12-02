@@ -17,7 +17,9 @@
 //!   (`Gfx10Queue::points`). So a title that waits for the GPU before it clears HTILE from the
 //!   CPU, with any bytes, can't do it unseen in between.
 //! - **The HTILE holds what it did at that clear.** It is read before and after the clear,
-//!   and both must be the same. Every test compares all of it.
+//!   and both must be the same. Every test compares all of it, when it is recorded.
+//!
+//! A test joins the open batch once it is checked; a clear stays alone and counted.
 //!
 //! **What this can't show (open in docs/waves/TETRIS.md):**
 //! - A CPU write of the bytes that HTILE already holds, between the clear and the test, that
@@ -85,8 +87,12 @@ fn read(target: &Target, memory: &dyn GuestAccess) -> Result<Vec<u8>, String> {
 impl Cleared {
     /// Draws, and answers whether it tested depth with HTILE. `used` has the last point before
     /// the draw where the CPU could act. `memory` is the guest's, without the check for
-    /// targets. A test or a clear on a surface with HTILE is alone in its batch and finished
-    /// when this returns; any other draw is recorded into the open batch.
+    /// targets. A clear on a surface with HTILE is alone in its batch and finished when this
+    /// returns, so its record is there before the next draw is checked. A test is checked in
+    /// full and then recorded into the open batch, as any other draw: the check reads only
+    /// the record, the point and guest memory, which no draw changes, and every point where
+    /// the CPU could see what a draw did finishes the batch first (`docs/waves/TETRIS.md`,
+    /// W-HTILE).
     pub(super) fn draw(
         &mut self,
         device: &mut RenderDevice,
@@ -100,7 +106,7 @@ impl Cleared {
             None => device.record(request).map(|()| false),
             Some((Use::Tests(target), point)) => {
                 self.check(&target, point, memory)?;
-                device.draw(request).map(|()| true)
+                device.record(request).map(|()| true)
             }
             Some((Use::Clears(target), point)) => {
                 let before = read(&target, memory);
