@@ -128,11 +128,15 @@ nested calls both ways, two calls at once, a halt in the exit hook, and an acces
 changes made on purpose each made tests fail: no check, the flag recorded after the hook, and one
 flag for the whole run.
 
-**`INVOKE` (not changed):** `scePthreadOnce` uses it. If its function halts, `INVOKE` still
-answers with rax. The control is then marked as done, and the other threads go on as if it had
-run. If it answered `ERROR`, the control would go back to not done, the waiting threads would be
-woken, and the import would stop the run by name. So none would wait for ever. (Read from
-`startup_threads.rs`.) **Recommended:** make the same change there, as its own step.
+**`INVOKE` (its own commit):** only `scePthreadOnce` uses it. If its function halted, `INVOKE`
+answered with rax, and the control was marked as done: the other threads went on as if the
+function had run. Now it answers `ERROR`, so the control goes back to not done. The waiting
+threads are woken, and the first caller's error stops the run by name. One of the woken threads
+may call the function again before the run ends, and none waits for ever. `runner_halt.rs` tests
+`INVOKE` like `FUNCTION`, and fails without the change. `os/tests/once_failed.rs` tests the once
+control with three waiting threads. It passes without the change too: `startup_threads.rs` already
+handled a failed call, and the runner did not report one. `PROTOCOL` and `CODE` stay as they are,
+for the same reasons as for `FUNCTION`.
 
 **Also found:** the host waits 30 s for an answer (`channel.rs`), so a longer call fails while its
 thread goes on.

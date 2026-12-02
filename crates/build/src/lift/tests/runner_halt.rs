@@ -132,6 +132,25 @@ fn calls_on_two_threads_at_once_are_judged_apart() {
     finish(runner, &main);
 }
 
+/// `INVOKE` (a once function) answers the same way, call by call.
+#[test]
+fn an_invoked_function_that_halts_has_no_result_either() {
+    if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
+        return;
+    }
+    let (mut runner, main) = start("runner-halt-invoke");
+    for (index, (entry, _)) in (0u64..).zip(HALTS) {
+        runner.say(&format!("REQ {:x} 1 INVOKE {entry:x} 1", 0xa0 + index));
+        assert_eq!(answer(&mut runner), format!("RES {:x} ERROR", 0xa0 + index));
+        runner.say(&format!("REQ {:x} 1 INVOKE 1010000 9", 0xb0 + index));
+        assert_eq!(
+            answer(&mut runner),
+            format!("RES {:x} CALL 0 9", 0xb0 + index)
+        );
+    }
+    finish(runner, &main);
+}
+
 /// The hook runs after the function came back, so it has a result whatever the hook does.
 #[test]
 fn a_halt_in_the_thread_exit_hook_does_not_take_the_result_away() {

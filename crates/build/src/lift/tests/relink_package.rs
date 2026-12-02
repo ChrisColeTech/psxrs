@@ -13,7 +13,8 @@ use crate::lift::{Manifest, cache, hash, publish, runner};
 
 const ENTRY: u64 = 0x40_0000;
 const SECOND: u64 = 0x40_1000;
-/// What makes `FUNCTION` answer `ERROR` for a function that halts. The older runner has none.
+/// What makes `FUNCTION` and `INVOKE` answer `ERROR` for a function that halts. The older runner
+/// has neither.
 pub const HALTED: &str = "&&!halted";
 
 pub struct Package {
@@ -117,7 +118,8 @@ pub fn build(name: &str, split: bool, old: bool, recorded: bool) -> Package {
     if old {
         assert_eq!(source.matches("output(\"DONE").count(), 1);
         source = source.replace("output(\"DONE", "output(\"OLD");
-        assert_eq!(source.matches(HALTED).count(), 1);
+        // in `FUNCTION`'s answer and in `INVOKE`'s
+        assert_eq!(source.matches(HALTED).count(), 2);
         source = source.replace(HALTED, "");
     }
     write("runner.c", source.as_bytes());

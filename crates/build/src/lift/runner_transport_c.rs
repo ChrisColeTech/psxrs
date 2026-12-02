@@ -71,8 +71,8 @@ static const Host hosts[];static void start_self(void);
  else if(!strcmp(op,"JOIN")&&sscanf(cursor+5,"%llx",&a)==1&&!join_guest(a,&b,0))output("RES %llx CALL %llx %llx\n",request,a,b);
  else if(!strcmp(op,"DETACH")&&sscanf(cursor+7,"%llx",&a)==1&&a<LX_THREADS&&threads[a].handle&&!threads[a].detached){threads[a].detached=1;output("RES %llx CALL %llx 0\n",request,a);}
  else if(!strcmp(op,"DTORS")&&sscanf(cursor+6,"%llx",&a)==1&&a){InterlockedExchange64(&thread_exit_hook,(LONG64)a);output("RES %llx CALL 0 0\n",request);}
- else if(!strcmp(op,"INVOKE")&&sscanf(cursor+7,"%llx %llx",&a,&b)==2&&!spawn_guest(a,b,0,0x100000,0,&a)&&!join_guest(a,&c,0))output("RES %llx CALL 0 %llx\n",request,c);
  /* A function that halts has no result, so its answer is ERROR. Its thread says why on stderr. */
+ else if(!strcmp(op,"INVOKE")){int halted=1;if(sscanf(cursor+7,"%llx %llx",&a,&b)==2&&!spawn_guest(a,b,0,0x100000,0,&a)&&!join_guest(a,&c,&halted)&&!halted)output("RES %llx CALL 0 %llx\n",request,c);else output("RES %llx ERROR\n",request);}
  else if(!strcmp(op,"FUNCTION")){int halted=1;uint64_t more[3];unsigned long long m0,m1,m2;if(sscanf(cursor+9,"%llx %llx %llx %llx %llx",&a,&b,&m0,&m1,&m2)==5&&(more[0]=m0,more[1]=m1,more[2]=m2,!spawn_guest(a,b,more,0x100000,0,&a))&&!join_guest(a,&c,&halted)&&!halted)output("RES %llx CALL 0 %llx\n",request,c);else output("RES %llx ERROR\n",request);}
  else output("RES %llx ERROR\n",request);free(line);return 0;}
 static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16384];while(fgets(line,sizeof(line),stdin)){if(!strncmp(line,"RES ",4)){unsigned long long id;int used=0;

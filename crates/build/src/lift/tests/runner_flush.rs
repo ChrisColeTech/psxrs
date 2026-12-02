@@ -132,7 +132,7 @@ fn guest_threads_flush_denormals_and_host_code_never_does() {
     println!("{results:x?}");
     // A thread that stopped does not ask for its destructors.
     for (start, answer) in [
-        ("INVOKE 500000 0", "RES 78 CALL 0 "),
+        ("INVOKE 500000 0", "RES 78 ERROR"),
         ("FUNCTION 510000 0 0 0 0", "RES 78 ERROR"),
     ] {
         runner.say(&format!("REQ 78 1 {start}"));
