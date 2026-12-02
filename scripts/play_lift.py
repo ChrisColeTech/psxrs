@@ -53,8 +53,9 @@ def preflight(arguments, scenario, source):
     image = Path(source) / IMAGE
     if not image.is_file():
         return 'no %s in %s' % (IMAGE, source)
-    if scenario.get('image_sha256') and sha256(image) != scenario['image_sha256']:
-        return 'the image is not the scenario\'s (%s)' % scenario['image_sha256']
+    wanted = getattr(arguments, 'image_sha256', None) or scenario.get('image_sha256')
+    if wanted and sha256(image) != wanted:
+        return 'the image is not the one wanted (%s)' % wanted
     if scenario.get('route'):
         missing = play_screens.missing_references(scenario['match'], scenario['references'])
         if missing:

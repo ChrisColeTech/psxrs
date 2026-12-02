@@ -709,3 +709,29 @@ the watch is asked first, for exactly the range that is read, and its stamp goes
 bytes; with the look moved after the read, both fail. `services/tests/watch_check.rs` (2): the
 counting and the line.
 
+**Gate on `32ab68b`:** fmt exit 0 with no output, workspace clippy exit 0, `cargo test
+--workspace` exit 0 (1,921 passed).
+
+**The relink.** Main's package (`D:\Projects\psxrs\target\packages\neptunia`, image
+`6e4b1a8c...`) is left as it is. A copy in this worktree, `target\packages\neptunia`, was
+relinked with this branch's release `psxrs-build` (`848f51ba...`): `relink --outdir <copy>
+--priority below --machine`, "linked with this runner from kept objects: 192", 2 s, exit 0.
+Its `runner.c` reserves with `MEM_RESERVE|MEM_WRITE_WATCH`; its image is
+`cc3c75ea6b20080cbdb724304c629e67940fdc8ad3227ef89b549853384a1968`. **Harness:** the scenario
+pins the old image, so `play.py` takes `--image-sha256` for a relinked copy (`play_lift.py`'s
+check uses it in place of the scenario's); the harness's 21 tests pass, and its preflight
+refuses the copy without the option and accepts it with it.
+
+**The checking run** (on the lead's GPU 1 turn), from this worktree:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE = '1'; (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs-writewatch\target\packages\neptunia `
+  --image-sha256 cc3c75ea6b20080cbdb724304c629e67940fdc8ad3227ef89b549853384a1968 `
+  --exe D:\Projects\psxrs-writewatch\target\release\psxrs-build.exe --label watchcheck
+```
+
+What it must show: `lift progress watch check` lines with no unknowns once the battle runs (an
+unknown would mean the watch is off), unchanged uses in the thousands, **and 0 disagreements
+over the whole battle**, with no `DISAGREEMENT` line in the player's output.
+
