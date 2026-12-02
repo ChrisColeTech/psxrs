@@ -3,6 +3,11 @@
 
 /// The guest's address range starts at 0 and is this long (`LX_GUEST_SIZE`), on both consoles.
 pub const WINDOW_SIZE: u64 = 0x40_0000_0000;
+/// The page the write watch reports by (`GetWriteWatch`'s granularity on x86-64 Windows).
+pub const WATCH_PAGE: u64 = 0x1000;
+/// The most pages the host's write-watch tracker remembers before it starts over (16 MB of
+/// entries at most); a look older than the start-over is never "unchanged".
+pub const WATCH_REMEMBERED: usize = 1 << 20;
 /// The main stack area's base in the guest (`LX_STACK`).
 pub const STACK_BASE: u64 = 0x3_0000_0000;
 /// Where the last thread's stack starts: the runner has 256 threads (`LX_THREADS`), the first at

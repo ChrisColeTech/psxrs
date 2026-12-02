@@ -17,6 +17,7 @@ mod renderer;
 mod shown;
 mod submission;
 mod tiled_display;
+mod watch_check;
 
 pub use batch_times::{BatchTimes, take_batch_times};
 pub use draw_buffers::{DrawBuffers, take_draw_buffers};
@@ -30,3 +31,4 @@ pub use measured::{start_measuring, take_measures};
 pub use new_targets::{NewTargets, take_new_targets};
 pub use phases::take_phases;
 pub use platform::{execute_compute, execute_copy};
+pub use watch_check::{WatchChecks, watch_checks};

@@ -29,7 +29,21 @@ mod windows {
             count: usize,
             done: *mut usize,
         ) -> i32;
+        /// `GetWriteWatch` for another process: the written pages of a range of a reservation
+        /// made with `MEM_WRITE_WATCH`, and with flag 1 their flags cleared in the same call.
+        fn NtGetWriteWatch(
+            process: HANDLE,
+            flags: u32,
+            address: *const c_void,
+            size: usize,
+            pages: *mut *mut c_void,
+            count: *mut usize,
+            granularity: *mut u32,
+        ) -> i32;
     }
+
+    /// Clears the written flags in `NtGetWriteWatch`.
+    const RESET: u32 = 1;
 
     /// A handle of our own to the guest process, kept after the `Child` is gone.
     pub struct ProcessMemory(HANDLE);
@@ -42,6 +56,13 @@ mod windows {
     impl ProcessMemory {
         pub fn open(child: &Child) -> Result<Self, String> {
             Self::duplicate(child.as_raw_handle())
+        }
+
+        /// This process, for tests that watch their own memory.
+        #[cfg(test)]
+        pub(crate) fn this_process() -> Result<Self, String> {
+            // SAFETY: the pseudo-handle is always live.
+            Self::duplicate(unsafe { GetCurrentProcess() })
         }
 
         pub(super) fn duplicate(source: HANDLE) -> Result<Self, String> {
@@ -97,6 +118,39 @@ mod windows {
             }
             Ok(())
         }
+
+        /// The host addresses of the pages of `[address, address + size)` written since their
+        /// flags were last cleared, into `pages`, and their flags cleared. Fails for memory
+        /// reserved without a write watch.
+        pub fn written(
+            &self,
+            address: u64,
+            size: usize,
+            pages: &mut Vec<u64>,
+        ) -> Result<(), String> {
+            pages.clear();
+            let page = crate::constants::guest::WATCH_PAGE as usize;
+            pages.resize(size.div_ceil(page).max(1), 0);
+            let (mut count, mut granularity) = (pages.len(), 0u32);
+            // SAFETY: `pages` holds `count` entries for the kernel to fill; it checks the range.
+            let status = unsafe {
+                NtGetWriteWatch(
+                    self.0,
+                    RESET,
+                    address as usize as *const _,
+                    size,
+                    pages.as_mut_ptr().cast(),
+                    &mut count,
+                    &mut granularity,
+                )
+            };
+            if status < 0 {
+                pages.clear();
+                return Err(format!("NTSTATUS {status:#010x}"));
+            }
+            pages.truncate(count);
+            Ok(())
+        }
     }
 
     impl Drop for ProcessMemory {
@@ -124,6 +178,15 @@ impl ProcessMemory {
     }
 
     pub fn write(&self, _address: u64, _bytes: &[u8]) -> Result<(), String> {
+        Err("access to the guest process is implemented for Windows only".to_owned())
+    }
+
+    pub fn written(
+        &self,
+        _address: u64,
+        _size: usize,
+        _pages: &mut Vec<u64>,
+    ) -> Result<(), String> {
         Err("access to the guest process is implemented for Windows only".to_owned())
     }
 }

@@ -156,6 +156,7 @@ pub fn pixel_bindings(program: &CompiledShader) -> Bindings {
             layers: (0, 1),
         },
         bytes: TextureBytes::New(bytes),
+        stamp: None,
     };
     let sampler = SamplerSpec {
         magnify: Filter::NEAREST,
