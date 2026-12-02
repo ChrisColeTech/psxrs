@@ -12,4 +12,4 @@ mod render;
 mod resources;
 
 pub(crate) use context::Context;
-pub(crate) use render::RenderDevice;
+pub(crate) use render::{KeptTexture, RenderDevice};

@@ -69,7 +69,7 @@ fn stage(name: &str, stage: &StageRequest) -> String {
             Bound::Storage(bytes) => format!("{binding}: buffer {}", words(bytes)),
             Bound::Words(bytes) => format!("{binding}: draw words {}", words(bytes)),
             Bound::Texture(texture) => {
-                let texels = texture.bytes.as_chunks::<4>().0;
+                let texels = texture.bytes.bytes().as_chunks::<4>().0;
                 let first = texels.first().copied().unwrap_or_default();
                 let one = texels.iter().all(|texel| *texel == first);
                 let (surface, format) = (&texture.key.surface, texture.key.format);

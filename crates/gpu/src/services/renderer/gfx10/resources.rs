@@ -19,7 +19,7 @@ use crate::model::gfx10::DrawSource;
 use crate::model::gfx10::descriptors::{Image, sampler};
 use crate::model::gfx10::surfaces::Rendered;
 use crate::services::gfx10_times::{self, Part};
-use crate::services::renderer::request::{Bound, TextureSpec};
+use crate::services::renderer::request::{Bound, TextureBytes, TextureSpec};
 use crate::services::renderer::stages::{read, words_at};
 use crate::services::renderer::{samplers, textures};
 
@@ -106,7 +106,7 @@ impl Sources<'_> {
         let (key, view) = textures::texture(&texture, shape)?;
         let length = key.surface.layout()?.bytes;
         let read_all = || read(self.guest.memory, key.address, length);
-        let bytes = gfx10_times::read(Part::TextureReads, length, read_all)?;
+        let bytes = TextureBytes::New(gfx10_times::read(Part::TextureReads, length, read_all)?);
         Ok(Bound::Texture(TextureSpec { key, view, bytes }))
     }
 }

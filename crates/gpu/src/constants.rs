@@ -28,6 +28,9 @@ pub const GFX10_COUNTS_ENV: &str = "PSXRS_GFX10_COUNTS";
 
 /// The most guest bytes the textures kept between draws may have been made from.
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
+/// A kept texture is compared with memory in blocks of this many bytes, each read into one
+/// buffer and compared before the next is read.
+pub const TEXTURE_BLOCK_BYTES: usize = 256 << 10;
 
 /// The most programs, and the most fetch shaders, kept with the guest bytes they came from.
 /// A program spans at most 128 KB, so that is at most 128 MB each.

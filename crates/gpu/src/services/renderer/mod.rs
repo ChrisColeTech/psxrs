@@ -20,6 +20,7 @@ mod sources;
 mod stages;
 mod stencil;
 mod targets;
+mod texture_reads;
 pub(crate) mod textures;
 
 use std::sync::Arc;
@@ -121,6 +122,8 @@ impl DeviceRenderer {
         });
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
         let is_target = |address: u64| self.device.has_target(address);
+        let kept = |key: &request::TextureKey| self.device.kept_texture(key);
+        let device: bound::Device = (&is_target, &kept);
         timed(Phase::Reads, || {
             Ok(Some(DrawRequest {
                 color,
@@ -151,12 +154,12 @@ impl DeviceRenderer {
                     .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
                 depth_test,
                 vertex: StageRequest {
-                    bound: bindings::bound(&vertex, memory, &is_target, &mut self.pool)?,
+                    bound: bindings::bound(&vertex, memory, device, &mut self.pool)?,
                     spirv: vertex_words,
                 },
                 geometry: None,
                 pixel: Some(StageRequest {
-                    bound: bindings::bound(&pixel, memory, &is_target, &mut self.pool)?,
+                    bound: bindings::bound(&pixel, memory, device, &mut self.pool)?,
                     spirv: pixel_words,
                 }),
             }))
