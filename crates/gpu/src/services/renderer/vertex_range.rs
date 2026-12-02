@@ -14,6 +14,7 @@ use super::attributes;
 use super::formats::element;
 use crate::model::Error;
 use crate::model::descriptors::BufferView;
+use crate::services::measured::{Span, spent};
 
 /// The vertex and instance indices a draw fetches with, before any V# limits them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -99,15 +100,7 @@ impl Reach {
         instances: u32,
     ) -> Self {
         let ends = match indices {
-            Some((bytes, kind)) => {
-                let size = if *kind == vk::IndexType::UINT32 { 4 } else { 2 };
-                let value = |index: &[u8]| {
-                    let place = index.iter().rev();
-                    place.fold(0u32, |value, byte| value << 8 | u32::from(*byte))
-                };
-                let values = || bytes.chunks_exact(size).map(value);
-                values().min().zip(values().max())
-            }
+            Some((bytes, kind)) => spent(Span::IndexRange, || index_range(bytes, *kind)),
             None => count.checked_sub(1).map(|last| (0, last)),
         };
         let add = |index: u32| i64::from(index) + i64::from(offset);
@@ -116,7 +109,13 @@ impl Reach {
             instances,
         }
     }
+}
 
+#[path = "index_range.rs"]
+mod index_range;
+use index_range::index_range;
+
+impl Reach {
     /// The first record that every per-vertex stream's copy starts at; the draw's vertex offset
     /// is lowered by it.
     pub fn first_vertex(&self) -> u64 {

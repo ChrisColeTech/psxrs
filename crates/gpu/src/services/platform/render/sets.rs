@@ -7,6 +7,7 @@ use ash::vk;
 
 use super::key_parts::kind;
 use super::objects::DrawObjects;
+use super::parts::PartImages;
 use super::textures::Textures;
 use super::{Held, Target};
 use crate::model::Error;
@@ -69,7 +70,7 @@ impl DrawObjects {
                         Error::Driver(format!("no render target at {address:#x}"))
                     })?;
                     self.sampled_targets.push(*address);
-                    let view = self.target(target, texture)?;
+                    let view = self.target((target, texture), &mut held.parts)?;
                     (Vec::new(), image(view).to_vec())
                 }
                 Bound::Sampler(sampler) => {
@@ -116,10 +117,14 @@ impl DrawObjects {
 
     /// A render target as a texture: its own size of it, with the descriptor's channels, and
     /// the depth plane alone when it has a stencil plane too.
-    fn target(&mut self, target: &Target, texture: &Texture) -> Result<vk::ImageView, Error> {
+    fn target(
+        &mut self,
+        (target, texture): (&Target, &Texture),
+        images: &mut PartImages,
+    ) -> Result<vk::ImageView, Error> {
         let format = target.spec.format;
         let info = vk::ImageViewCreateInfo::default()
-            .image(self.shown_part(target, texture)?)
+            .image(self.shown_part(target, texture, images)?)
             .view_type(vk::ImageViewType::TYPE_2D)
             .format(format)
             .components(target_channels(texture, format)?)

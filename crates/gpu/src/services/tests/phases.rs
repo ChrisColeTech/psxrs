@@ -21,3 +21,32 @@ fn phases_are_counted_apart_and_taken_once() {
     let again = totals.take();
     assert!(again.iter().all(|phase| phase.1 == 0 && phase.2.is_zero()));
 }
+
+/// Each kind of release is counted under its own name, which the summary's pattern reads
+/// (`[a-z-]+`), and no two phases share a name.
+#[test]
+fn release_kinds_have_names_of_their_own() {
+    let totals = Totals::new();
+    let kinds = [
+        (Phase::ReleaseViews, "release-views"),
+        (Phase::ReleaseSamplers, "release-samplers"),
+        (Phase::ReleaseParts, "release-parts"),
+        (Phase::ReleaseTextures, "release-textures"),
+        (Phase::ReleaseOthers, "release-others"),
+        (Phase::Releases, "releases"),
+    ];
+    for (times, (phase, _)) in (1..).zip(kinds) {
+        (0..times).for_each(|_| totals.timed(phase, || ()));
+    }
+    let taken = totals.take();
+    for (times, (_, name)) in (1..).zip(kinds) {
+        let found = taken.iter().find(|phase| phase.0 == name);
+        assert_eq!(found.map(|phase| phase.1), Some(times), "{name}");
+    }
+    let mut names: Vec<_> = taken.iter().map(|phase| phase.0).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), taken.len());
+    let summary = |name: &str| name.chars().all(|it| it.is_ascii_lowercase() || it == '-');
+    assert!(names.iter().all(|name| summary(name)));
+}

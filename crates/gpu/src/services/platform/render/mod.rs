@@ -5,6 +5,7 @@
 
 mod batch;
 mod draw_memory;
+mod held;
 mod kept_texture;
 mod key_parts;
 mod layouts;
@@ -26,30 +27,17 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::{context::Context, resources::Commands};
-use crate::constants::KEPT_PIPELINES;
 use crate::model::Error;
+use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
 use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::{DrawRequest, TextureKey};
-use crate::services::{batch_times, kept::Kept};
 use batch::Batch;
-use draw_memory::DrawMemory;
+use held::Held;
 pub(crate) use kept_texture::KeptTexture;
-use layouts::Pipeline;
 use objects::DrawObjects;
-use pipeline_key::PipelineKey;
 use samples::Samples;
-use stream_buffers::StreamBuffers;
 use targets::Target;
-use textures::Textures;
-
-/// What draws share, besides the targets.
-struct Held {
-    textures: Textures,
-    memory: DrawMemory,
-    streams: StreamBuffers,
-    pipelines: Kept<PipelineKey, Pipeline>,
-}
 
 pub(crate) struct RenderDevice {
     targets: HashMap<u64, Target>,
@@ -68,12 +56,7 @@ impl RenderDevice {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
             targets: HashMap::new(),
-            held: Held {
-                textures: Textures::create(context)?,
-                memory: DrawMemory::create(context),
-                streams: StreamBuffers::create(context)?,
-                pipelines: Kept::new(KEPT_PIPELINES),
-            },
+            held: Held::create(context)?,
             batch: Batch::new(),
             commands: Commands::create(context)?,
             fills: Commands::create(context)?,
@@ -176,7 +159,7 @@ impl RenderDevice {
                 }
             }
         }
-        timed(Phase::Releases, || drop(draws));
+        objects::release(draws, &mut self.held.parts);
         // Nothing uses the places any more: the batch has ended, even when it failed.
         self.held.memory.restart();
         finished.and(passed)

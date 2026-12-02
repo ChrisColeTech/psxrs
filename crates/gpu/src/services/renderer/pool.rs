@@ -6,6 +6,7 @@
 use super::request::{Bound, DrawRequest, StreamBytes, TextureBytes, VertexStream};
 use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
 use crate::model::Error;
+use crate::services::measured::{Span, spent};
 
 #[path = "kept_streams.rs"]
 mod kept_streams;
@@ -25,6 +26,10 @@ impl Pool {
     /// A buffer of exactly `length` bytes whose contents are not to be used: the smallest
     /// kept one that holds them, or a new one.
     pub fn take(&mut self, length: usize) -> Vec<u8> {
+        spent(Span::PoolTakes, || self.taken(length))
+    }
+
+    fn taken(&mut self, length: usize) -> Vec<u8> {
         let fits = self.kept.iter().enumerate();
         let fits = fits.filter(|(_, buffer)| buffer.capacity() >= length);
         let smallest = fits.min_by_key(|(_, buffer)| buffer.capacity());

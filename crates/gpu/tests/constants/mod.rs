@@ -20,6 +20,7 @@ pub const BATCH_DRAWS: usize = 128;
 pub const BATCH_SAMPLERS: usize = 1024;
 pub const BATCH_IMAGES: usize = 256;
 pub const BATCH_BYTES: u64 = 256 << 20;
+pub const KEPT_PART_BYTES: u64 = 256 << 20;
 pub const DRAW_CHUNK_BYTES: u64 = 32 << 20;
 pub const KEPT_DRAW_BYTES: u64 = BATCH_BYTES + DRAW_CHUNK_BYTES;
 pub const FULL_DRAW_BYTES: u64 = KEPT_DRAW_BYTES - DRAW_CHUNK_BYTES;

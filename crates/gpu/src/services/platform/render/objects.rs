@@ -9,6 +9,7 @@ use ash::vk;
 use super::batch::Load;
 use super::draw_memory::{Place, lengths};
 use super::layouts::Pipeline;
+use super::parts::PartImages;
 use super::pipeline_key::PipelineKey;
 use super::{Held, Target};
 use crate::model::Error;
@@ -130,19 +131,51 @@ impl DrawObjects {
     }
 }
 
+/// Releases a finished batch's draws, each kind of object in its own phase, so the progress
+/// line says which costs what. What is left (pools, places, pipelines) is `releases`. Views go
+/// before the images they show, as in `Drop`. The batch has finished: its parts' images are
+/// kept for later batches.
+pub(super) fn release(mut draws: Vec<DrawObjects>, images: &mut PartImages) {
+    let mut each = |phase, take: &dyn Fn(&mut DrawObjects)| {
+        timed(phase, || draws.iter_mut().for_each(take));
+    };
+    each(Phase::ReleaseViews, &|draw| draw.destroy_views());
+    each(Phase::ReleaseSamplers, &|draw| draw.destroy_samplers());
+    each(Phase::ReleaseTextures, &|draw| draw.textures.clear());
+    each(Phase::ReleaseOthers, &|draw| {
+        draw.kept_streams.clear();
+        drop((draw.rectangles.take(), draw.samples.take()));
+    });
+    let parts = draws.iter_mut().flat_map(|draw| draw.parts.drain(..));
+    timed(Phase::ReleaseParts, || {
+        parts.for_each(|part| images.give(part))
+    });
+    timed(Phase::Releases, || drop(draws));
+}
+
+impl DrawObjects {
+    fn destroy_views(&mut self) {
+        for view in self.views.drain(..) {
+            // SAFETY: the view is owned here, and its draw's batch has finished, or nothing
+            // recorded with it was or will be submitted.
+            unsafe { self.context.device.destroy_image_view(view, None) };
+        }
+    }
+
+    fn destroy_samplers(&mut self) {
+        for sampler in self.samplers.drain(..) {
+            // SAFETY: as for the views.
+            unsafe { self.context.device.destroy_sampler(sampler, None) };
+        }
+    }
+}
+
 impl Drop for DrawObjects {
     fn drop(&mut self) {
-        let device = &self.context.device;
-        // SAFETY: the handles are owned here. The draw's batch has finished, or nothing that
-        // was recorded with them was or will be submitted. Destroying the pool frees its sets.
-        unsafe {
-            device.destroy_descriptor_pool(self.pool, None);
-            for view in &self.views {
-                device.destroy_image_view(*view, None);
-            }
-            for sampler in &self.samplers {
-                device.destroy_sampler(*sampler, None);
-            }
-        }
+        self.destroy_views();
+        self.destroy_samplers();
+        // SAFETY: the pool is owned here. The draw's batch has finished, or nothing that was
+        // recorded with it was or will be submitted. Destroying the pool frees its sets.
+        unsafe { self.context.device.destroy_descriptor_pool(self.pool, None) };
     }
 }

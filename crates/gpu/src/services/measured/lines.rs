@@ -47,6 +47,15 @@ impl Totals {
             let bytes = bytes as f64 / 1e6;
             format!("{count} {name} {bytes:.1} MB {}", time(&reads.time))
         });
+        let same = kinds().map(|(name, reads)| {
+            let Amount(count, bytes) = reads.same_draw;
+            let bytes = bytes as f64 / 1e6;
+            format!(
+                "{count} {name} {bytes:.1} MB {}",
+                time(&reads.same_draw_time)
+            )
+        });
+        let same = format!("again in the same draw: {}", join(same));
         let points = POINTS.iter().zip(self.points);
         let points = points.map(|(name, count)| format!("{count} {name}"));
         let [first, next, again] = self.textures.map(|uses| {
@@ -75,6 +84,7 @@ impl Totals {
             ),
             format!("timers, each without those inside it: {}", join(spans)),
             format!("reads: {}", join(reads)),
+            same,
             format!("points: {}", join(points)),
             repeats(KINDS[0], &self.reads[0]),
             repeats("other reads", &rest),

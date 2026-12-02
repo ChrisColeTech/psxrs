@@ -558,6 +558,205 @@ nothing to (c); it stays off `wave-batchc`.**
 reads 23 ms (looks 5 ms, descriptors 5 ms), releases 12 ms, device set-ups 7 ms. Full batches
 are now ended by `BATCH_DRAWS` (128), about one a frame.
 
+## W-BATCH: the CPU side of a frame (2026-12-02, branch `wave-cpu`, base main `6e7603f`)
+
+### Plan (written before the code)
+
+Each step is measured with a Neptunia battle run (`play.py neptunia-battle`) on a quiet machine,
+against (c)'s 4.97 fps; G38 comes first and is recorded in its own section below.
+
+1. **Releases (12 ms a frame).** The timer spans one batch: `end_batch` drops the batch's
+   `DrawObjects` (`render/objects.rs`) inside `Phase::Releases`. A draw owns a descriptor pool
+   (made and destroyed per draw), its image views and samplers, copies of target parts (an image
+   with memory of its own each, `parts.rs`), and holds textures, kept-stream pieces and query
+   pools. First the phase is split, kind by kind (`release-views`, `release-samplers`,
+   `release-parts`, `release-textures`, `release-others`, and `releases` for pools, places and
+   pipelines), with views still destroyed before the images they show. Then the biggest exact
+   cause is fixed, with tests.
+2. **Reads of descriptors, buffers and indices (23 ms with the rest of the reads phase).** Each is
+   one `ReadProcessMemory` into the guest process. Measured kind by kind (count, bytes, time),
+   and whether the write watch can vouch for them exactly as it does for textures. The
+   exactness is stated and sent to the lead before anything is built.
+3. **`BATCH_DRAWS` (128).** Measured with a higher limit; what it risks (the device's
+   allocation and sampler limits, the time a draw's results wait) stated.
+
+### Releases, by kind (`e40731f`; run `20261202-114445-cpurel`)
+
+The releases phase split into `release-views`, `release-samplers`, `release-parts`,
+`release-textures`, `release-others` and `releases` (pools, places, pipelines), in
+`render/objects.rs::release`, views still destroyed before the images they show. Test:
+`phases.rs` `release_kinds_have_names_of_their_own` (each kind counted under its own name, all
+names distinct and readable by the summary's pattern).
+
+**The run** (11:44:45, the lead's quiet turn): host `68d2619b...` (`e40731f`; the `release-*`
+lines show it is this build), `target\packages\neptunia` (image `cc3c75ea...`, unchanged
+after), `play.py neptunia-battle`, 1,500 s. Route done at 259 s, quit at the limit, exit code
+0, `test_run_used` 0, 0 refusal, fault or stop lines; load 20% mean (20 to 23%). Over 395 to
+1,495 s: **5.15 fps** (5,665 flips in 1,100.6 s; (c)'s run was 4.97), submits 442.9 s, row
+medians 191 to 196 ms.
+
+| Releases (56,650 batches) | Time | A frame |
+|---|---|---|
+| **Parts of targets** | **62.4 s** | **11.0 ms** |
+| Pools, places, pipelines (`releases`) | 1.8 s | 0.3 ms |
+| Views | 0.6 s | 0.1 ms |
+| Samplers | 0.4 s | 0.1 ms |
+| Stream pieces and query pools | 0.1 s | 0 |
+| Textures | 0.0 s | 0 |
+
+**What it shows:** 96% of the releases are the images of parts of targets. Every draw that
+samples a target through a smaller texture (Neptunia's 1920 x 1088 targets as 1920 x 1080
+textures, `parts.rs`) made an image with its own memory, about 8 MB, and the release freed it
+(`vkDestroyImage`, `vkFreeMemory`). Making them is in the device set-ups (37.5 s).
+
+### Step 2: part images kept after their batch (`6c8393a`)
+
+**Built.** `PartImages` (`render/parts.rs`, in `Held`, which moved to `render/held.rs`): a
+finished batch's parts go to a free list, up to `KEPT_PART_BYTES` (256 MB, 32 of Neptunia's)
+and freed past it; `shown_part` takes a free image of the same format and size before making
+one. **Exactness:** an image comes back only in `release`, after its batch's fence, so two
+draws that may run together never share one; a part's copy writes all of it, from
+`UNDEFINED`, before its draw samples it (`parts::record`), so nothing it held before is seen.
+
+**Tests** (device, opt-in, `render/tests/parts.rs`): `part_images_are_used_again_after_their_
+batch`: two parts in one batch get two images, both kept after the fence and read back red
+through a device copy; the next batch, after the target is drawn green, takes one of them
+(same handle), a smaller part gets its own, the one taken is not free while its draw holds it,
+and after the fence it reads back **green** (filled again); `part_images_past_the_limit_are_
+freed`: with room for one, one is kept. Gate: fmt, clippy, 2,049 workspace tests, the script
+tests.
+
+**The device suite** (on `6c8393a` exactly, a detached worktree, GPU 1, 12:15 to 12:25,
+`PSXRS_VULKAN=1`, the `vksdk-x` layer, `--no-fail-fast --nocapture`): exit code 0, 62
+programs, 874 passed, none failed; 108 device lines. Messages: `04441` (178, as before), and
+**two new ones, both from the new test's read-back**: `vkCmdCopyImageToBuffer-srcImage-00186`
+(32) and `VkImageMemoryBarrier-oldLayout-01212` (64): a part image had no `TRANSFER_SRC`
+usage, so the test's copy out of it was invalid. Fixed in the product's usage (a part image
+is now also a transfer source, so it can be read back); the test is otherwise unchanged.
+
+### Step 3: what the reads phase's reads cost (the same run), and the decision
+
+| Kind | Reads | Bytes | Time | Each | A frame |
+|---|---|---|---|---|---|
+| Descriptors | 25,192,255 | 457.5 MB | 26.5 s | 1.05 us | 4.7 ms |
+| Buffers | 7,817,700 | 11,395 MB | 11.3 s | 1.45 us | 2.0 ms |
+| Indices | 1,359,600 | 19,632 MB | 6.0 s | 4.4 us | 1.1 ms |
+| Streams (read, not skipped) | 464,530 | 795 MB | 0.9 s | | 0.2 ms |
+| Watch looks | 12,621,620 | | 28.7 s | 2.3 us | 5.1 ms |
+
+The reads phase was 125.4 s (22 ms a frame); about 50 s of it (8.9 ms a frame) was timed by
+nothing. **Can the write watch cover descriptors, buffers and indices exactly?** Yes, by the
+rule accepted for textures and streams: each use looks at its own range, and bytes kept since
+a stamp with no page of the range reported written since are memory as of the look. **But it
+doesn't pay:** a look (2.3 us) costs more than a descriptor read (1.05 us, almost all of it
+the `ReadProcessMemory` call) or a buffer read (1.45 us); only indices could gain, at most
+about 2 us a read (2.7 s, 0.5 ms a frame), and only for ranges that didn't change. **The lead
+agreed: they are not watched.** Approved instead: (a) count a draw's reads of exactly a range
+it already read (they can be answered from its first read under the accepted once-per-draw
+rule, identical ranges only, so a reused read is never newer than what is reached through
+it); (b) timers for the untimed 50 s.
+
+**(a) and (b), built (`b67f812`).** `measured/same_draw.rs`: from the start of a draw's
+program loads (`stages::load`), a read of a place (kind, address, length) the draw read before
+is counted with its bytes and time, per kind, in a line `again in the same draw`. Timers:
+`index ranges` (`Reach::new`'s least and greatest index), `stream words` (integer streams made
+into words), `texture set-ups` (a T#'s key, view and byte count), `pool takes`; `play.py
+summary` lists them. Tests: `measured/tests/same_draw.rs` (exact repeats only, per kind, a new
+draw starts from nothing, counted with bytes through `read`), `renderer/tests/pool.rs`
+`takes_and_index_ranges_are_timed`. Gate: 2,066 workspace tests, the script tests.
+
+**Seen while timing:** `Reach::new` found the least and greatest index with two passes over a
+draw's indices, each folding every byte; Neptunia reads 19.6 GB of indices in the window.
+`index_range.rs` does it in one pass over whole indices; `tests/index_range.rs` checks it
+against the two passes for both widths, every length up to 4,099 bytes of random indices,
+trailing partial indices, the extremes, and none.
+
+### The measuring run for step 2, (a) and (b) (`20261202-122533-cpuparts`, 12:25:33)
+
+On the lead's quiet turn: `b67f812`'s release host (`ea233062...`; its `again in the same
+draw` lines show it is this build), image `cc3c75ea...` unchanged, `play.py
+neptunia-battle`, 1,500 s. Route done at 260 s, quit at the limit, exit code 0,
+`test_run_used` 0, 0 refusal, fault or stop lines; load 20% mean (19 to 23%). Over 395 to
+1,495 s, against `cpurel`:
+
+| | `cpurel` (`e40731f`) | This run (`b67f812`) |
+|---|---|---|
+| **fps** | 5.15 (5,665 flips) | **5.65** (6,210 flips in 1,099.9 s) |
+| Submit time a frame | 78 ms (442.9 s) | **62 ms** (386.1 s) |
+| Row medians | 191 to 196 ms | 175 to 179 ms |
+| `release-parts` | 62.4 s | **0.0 s** |
+| Device set-ups | 37.5 s | **19.3 s** |
+| Reads phase | 125.4 s | 149.3 s (more frames; 24.0 ms a frame against 22.1, with the new timers' cost) |
+| Batches | 151.3 s | 142.0 s |
+
+**(a), the repeats in one draw**, over the window: descriptors 3,409,290 of 27,615,870 reads
+(12%, 109 MB, 3.9 s); buffers 1,875,420 of 8,569,800 (22%, 251 MB, 2.4 s); none of the other
+kinds. Answering them from the draw's first read would save at most about 6.3 s, **1 ms a
+frame (1.6% of submits)**: not built.
+
+**(b), the untimed rest of the reads phase**, now timed: **index ranges 33.9 s (5.5 ms a
+frame)**, stream words 6.5 s, pool takes 4.8 s (10.6 M takes, 0.45 us each), texture set-ups
+2.5 s. The index ranges are the two-pass scan, replaced by one pass in `d7e6cef`.
+
+### The measuring run for the index range (`20261202-125506-cpuindex`, 12:55:06)
+
+The lead's quiet turn: `d7e6cef`'s release host (`76a3b57e...`; its `index ranges` timer
+shows the new pass), image `cc3c75ea...` unchanged. Route done at 257 s, quit at the limit,
+exit code 0, `test_run_used` 0, 0 refusal, fault or stop lines; load 20% mean (19 to 22%).
+Over 395 to 1,495 s: **5.83 fps** (6,352 flips in 1,089.1 s), submits 356.8 s (**56 ms a
+frame**, from 62), row medians 168 to 174 ms. **Index ranges 3.3 s** (from 33.9 s: 2.2 us a
+draw against 22.8), the reads phase 118.3 s (18.6 ms a frame, from 24.0). Batches 144.6 s
+(22.8 ms a frame), device set-ups 19.3 s, watch looks 31.8 s, stream words 6.6 s, pool takes
+4.6 s.
+
+**This wave, on a quiet machine:** 4.97 fps (`8cfa5fc`) to **5.83** (+17%): part images kept
+(5.15 to 5.65; the release split's own run was 5.15) and the one-pass index range (5.65 to
+5.83). What is left of a frame's 56 ms of submits: batches 23 ms (end-of-pipe waits about
+11, full batches 20 ms each), reads 19 ms (looks 5, descriptors about 5, buffers 2), programs
+3, device set-ups 3.
+
+### Step 4: `BATCH_DRAWS`, from the numbers (not run)
+
+In `cpurel`, full batches were 5,665 of 725,120 draws (128 each, one a frame: GPU 8.73 ms and
+waited 11.7 ms each), and end-of-pipe batches 50,985 of 934,725 draws (about 9 a frame, 18
+draws each: GPU 0.79 ms, waited 1.66 ms each). A batch is submitted and waited for before the
+next is recorded, so a higher limit saves only a full batch's fixed cost, about 0.9 ms
+(waited less GPU, from the end-of-pipe batches), on one batch in two at 256: **under 0.5 ms
+of a 194-ms frame.** It risks the other limits: every part of a target counts as an image
+(`BATCH_IMAGES` 256) and every sampler too (`BATCH_SAMPLERS` 1,024), so twice the draws
+would end batches on those more often, and twice the draw memory (`FULL_DRAW_BYTES`). Not
+worth a run on its own: the end-of-pipe flushes (about 15 ms of waits a frame) and recording
+while the previous batch runs are where batch time can come from.
+
+## G38: Tetris on main, measured on a quiet machine (2026-12-02)
+
+**The quiet run** (`20261202-105302-g38quiet`, 10:53 to 11:03, the lead's quiet turn: the nxrs
+Yoshi agent paused, nothing else on either GPU): main `6e7603f`'s release host (`60052987...`, built in
+`psxrs-cpu`), `target\packages\tetris` (image `cb685fbc...`, `tetrisg37b`'s, unchanged after),
+`play.py tetris-gameplay`. The route by itself (done at 150 s), quit at the limit, exit code 0,
+`test_run_used` 0, 0 refusal, fault or stop lines. Machine load 12% mean (12 to 14%) over the
+window. Over 200 to 590 s: **20.94 fps** (7,979 flips in 381.1 s); row medians 58 to 60 ms to
+330 s, then 41 to 42 ms. Flips per 10-s row in gameplay: 166 to 171 to 300 s, then 230 to 240.
+`tetrisg37b` (the G37 host, **with** the validation layer, which only slows a run) had 293 to
+294 a row, frame median 33.5 ms. So the drop isn't the load: the best rows here are about 24
+fps against 29.4.
+
+**The bisect's first point, the G37 merge itself** (`20261202-111648-g38at54c`, 11:16 to 11:27,
+the same quiet turn): `54c74f7`'s release host (`2ed4d130...`, built in a detached worktree), the
+same image `cb685fbc...`, the same scenario. Route done at 147 s, quit at the limit, exit code 0,
+`test_run_used` 0, 0 refusal, fault or stop lines; load 13% mean (12 to 16%). Over 200 to 590 s:
+**21.71 fps** (8,488 flips in 390.9 s); row medians 56 to 59 ms to 330 s, then 40 to 43 ms;
+flips a row 171 to 183 to 330 s, then 233 to 246.
+
+**Verdict: no regression since G37.** The code that `tetrisg37b` measured gives the same rate
+as main on a quiet machine (21.7 against 20.9 fps, within 4%, the same row shape and the same
+41 to 42 ms medians), so none of the merges since (`641682d`, `100d6c5`, `8cfa5fc`) slowed
+Tetris; the second bisect point (`641682d`) was not run, since it sits between two equal ends.
+`tetrisg37b`'s 29.4 isn't reproduced by its own code. It differed in two ways: the validation
+layer was on, and one 600-s watch doesn't reach the same game state each time (the rate here
+changes at 330 to 340 s with what is on screen). Tetris on main is about 21 fps over this
+window, about 24 in its later rows.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |

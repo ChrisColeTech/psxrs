@@ -43,6 +43,9 @@ pub(super) struct Reads {
     pub no_overlap: Amount,
     /// The ones with a point of each kind since then. One read can be in several.
     pub between: [Amount; POINTS.len()],
+    /// Reads of a place that the same draw read before, and their time.
+    pub same_draw: Amount,
+    pub same_draw_time: Duration,
 }
 
 impl Reads {
@@ -57,6 +60,8 @@ impl Reads {
         self.again.more(other.again);
         self.no_write.more(other.no_write);
         self.no_overlap.more(other.no_overlap);
+        self.same_draw.more(other.same_draw);
+        self.same_draw_time += other.same_draw_time;
         for (mine, theirs) in self.between.iter_mut().zip(other.between) {
             mine.more(theirs);
         }
