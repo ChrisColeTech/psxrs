@@ -832,7 +832,8 @@ showing 0 disagreements before its skip; Tetris through a harness scenario, not 
   s, as in run 37; the others keep 1.2 s), and `tetris-gameplay` is in `scenarios.toml`.
 - **Gate on `938d687`:** fmt exit 0, clippy exit 0, 1,926 workspace tests passed; the
   harness's tests passed (one `test_quiet_play` test, `..._is_said_to_have_ended`, failed once
-  while the Tetris run loaded the machine and passed alone; that file isn't changed here).
+  while the Tetris run loaded the machine and passed alone; that file isn't changed here. For
+the lead's G32).
 
 **The Tetris package:** a copy of main's (`fe72b5f9...`) in this worktree, relinked with the
 flag (155 kept objects; image `cb685fbc67ae2dad3708c3afa1ebc4c5b195e1ab24f452bfac0ae01a3c1971ef`),
