@@ -106,6 +106,39 @@ service). The host's check is unchanged.
 The native guest fault was not run: the native tests check the pages and the host's access,
 not a guest write that stops a run.
 
+## W-TETRIS-FPS: why gameplay runs at about 9 FPS (2026-12-01, branch `wave-tetris-fps`)
+
+Worktree `D:\Projects\psxrs-tetrisfps`, base main `c4b9732`. Package `tetris-fixed`, read-only,
+as in runs 32 to 37. The X9 line is "first controllable gameplay at the FPS goal"; run 37
+reached gameplay at about 9 FPS (its `metrics` say 7.8 to 7.9 at the end, with a build beside
+it).
+
+### Plan (written before the code)
+
+1. **What prints for a PS5 title now** (read from `c4b9732`). `lift progress graphics` counts
+   flips (through `present_rendered`) and their frame times, but no submits: a PS5 buffer goes
+   through `AgcQueue::submit`, not `GraphicsHost::submit`. The renderer's phases print, but a
+   PS5 draw never enters "programs" or "reads", because `draw_gfx10` builds its request
+   without them. Batches, batch times, new targets and draw buffers print. The `measured`
+   lines are PS4 only. The import line gives each guest thread's calls and host time, which
+   includes `sceAgcDriverSubmitDcb`.
+2. **What is added, as its own commit** (`services/gfx10_times.rs`, its hooks in
+   `services/gfx10.rs`, `gfx10/device.rs`, `renderer/gfx10.rs`, `gfx10/stage.rs` and
+   `gfx10/code.rs`, and one line in `graphics_rate.rs`): for each interval, the PS5 buffers
+   and their time, and inside them the draws (building the request, of which compiling the
+   programs and reading their code; then the device), the waits on memory, the safe-buffer
+   waits, the flips, and the rest. Only counting; nothing that is drawn changes.
+3. **Measure:** one quiet run to gameplay (run 37's route, presses held 0.3 s), then 60 s of
+   gameplay with no input, then `quit`, with `PSXRS_LIFT_PROGRESS=1` and nothing else.
+4. **Fix the biggest exact cause**, with tests, without changing a picture: checked against
+   run 37's captures, and against the 300 scenes if a PS4 path changes.
+5. **Measure again** the same way.
+
+**Read from the code, not yet measured:** each PS5 draw compiles both its programs again
+(`gfx10/stage.rs`, no kept modules as the PS4 has since W-BATCH), reads its code 256 bytes at
+a time, and is submitted and waited for alone (`RenderDevice::draw`). Any of these could be
+the cause; the run decides which.
+
 ## W-AGC: A6, textures in guest memory (started 2026-12-01, 13:13)
 
 Base `610bbab`, branch `wave-a6`, with main merged up to `b821eb6` (`88a461f`). **The title ran

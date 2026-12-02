@@ -16,6 +16,7 @@ use super::{code, programs, refuse, resources};
 use crate::constants::gfx10_draw::*;
 use crate::formats::{rectangles, spirv};
 use crate::model::Error;
+use crate::services::gfx10_times::{self, Part};
 use crate::services::renderer::request::StageRequest;
 
 /// `DB_SHADER_CONTROL` in the title's draw without colour whose program needs its translation
@@ -26,8 +27,8 @@ const TITLE_CONTROL: u32 = 0x10;
 /// said, every gfx10 module asks for that, and is invalid on a device that can't.
 fn compile(binary: &mut ShaderBinary, preserves: bool) -> Result<CompiledShader, Error> {
     binary.registers.preserves_special_floats = Some(preserves);
-    shader::compile(binary)
-        .map_err(|error| Error::Shader(format!("a {:?} program: {error}", binary.stage)))
+    let compiled = gfx10_times::timed(Part::Compiles, || shader::compile(binary));
+    compiled.map_err(|error| Error::Shader(format!("a {:?} program: {error}", binary.stage)))
 }
 
 /// The locations of the attributes a vertex program exports, in order.
