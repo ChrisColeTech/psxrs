@@ -18,6 +18,15 @@ use crate::services::renderer::request::{Bound, DrawRequest};
 /// The least each place is aligned to.
 const LEAST_ALIGNMENT: u64 = 16;
 
+/// What a draw buffer is used as: a draw's storage, constants, vertices and indices.
+pub(in crate::services::platform) const DRAW_USAGE: vk::BufferUsageFlags =
+    vk::BufferUsageFlags::from_raw(
+        vk::BufferUsageFlags::STORAGE_BUFFER.as_raw()
+            | vk::BufferUsageFlags::UNIFORM_BUFFER.as_raw()
+            | vk::BufferUsageFlags::VERTEX_BUFFER.as_raw()
+            | vk::BufferUsageFlags::INDEX_BUFFER.as_raw(),
+    );
+
 /// Where some of a draw's bytes are.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Place {
@@ -94,12 +103,8 @@ impl DrawMemory {
             self.current += 1;
             self.used = 0;
         }
-        let usage = vk::BufferUsageFlags::STORAGE_BUFFER
-            | vk::BufferUsageFlags::UNIFORM_BUFFER
-            | vk::BufferUsageFlags::VERTEX_BUFFER
-            | vk::BufferUsageFlags::INDEX_BUFFER;
         let size = wanted.next_power_of_two().max(DRAW_CHUNK_BYTES);
-        let made = draw_buffers::made(size, || HostBuffer::create(&self.context, size, usage));
+        let made = draw_buffers::made(size, || HostBuffer::create(&self.context, size, DRAW_USAGE));
         self.buffers.push(made?);
         #[cfg(test)]
         {
