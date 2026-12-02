@@ -137,11 +137,12 @@ protocol 1, as the host does, and its `CODE` is 2. `tetris-lift-2` lacks several
 has (REBUILD.md), and isn't run for a comparison unless the lead says so. **Every dump address
 comes from a run's own draw report.**
 
-### State after run 31 (2026-12-01, 18:40): pictures, up to "PRESS ✕ TO PLAY"
+### State after run 33 (2026-12-01, 19:20): the first menu
 
-**The paragraphs above stop at run 26.** Since then the title draws real pictures. No run has
-used the depth clamp or the new package yet. All these runs used `tetris-relinked` and GPU 1,
-and other builds ran beside some of them, so no speed is reported.
+**The paragraphs above stop at run 26.** Since then the title draws real pictures, and with the
+depth clamp and the new package it reaches its first menu (run 33, below). Runs 27 to 31 used
+`tetris-relinked`, and 32 and 33 `tetris-fixed`, all on GPU 1. Other builds ran beside some of
+them, so no speed is reported.
 
 | Run | What it was | What it showed |
 |---|---|---|
@@ -150,9 +151,11 @@ and other builds ran beside some of them, so no speed is reported.
 | 29 | quiet, with a window, 80 s | No stop, and nobody used the window. After the first frame, a capture is 1920 x 1080 |
 | 30 | headless, flips 1181 to 1667, every 9th | The same stop, after 1,676 flips. The title's logo fades in |
 | 31 | headless, flips 1660 to 1674 | The same stop, after 1,675 flips and 3,619 `htile_tests`. **"PRESS ✕ TO PLAY"** is in flip 1674 |
+| 32 | headless, run 31's tool, **only the package changed** (`tetris-fixed`), flips 1660 to 1681 | The same stop, after 1,682 flips and 3,636 `htile_tests`. The same screens, about 7 flips later |
+| 33 | quiet, with a window, tool `a6-AC005CFA` (from `7d60f6a`, with the clamp), `tetris-fixed` | **Past the old stop, to the full title screen, and one Cross: the first menu, "PLAY TETRIS!"** No stop, refusal or fault |
 
 Run 27 used tool `a6-1E3901CE`, runs 28 to 30 `a6-7E1D36A3`, and run 31 `a6-F94724A7` (tree
-`55e258e`). Nothing has been pressed, so no menu or game has been reached.
+`55e258e`). Nothing was pressed in those runs.
 
 - **The stop** is a refused buffer, at word 1585: depth control `0x7007f6` (always passes, writes
   depth) with depths from -1 to 1, which the first rule below refused. The depth clamp allows
@@ -164,7 +167,8 @@ Run 27 used tool `a6-1E3901CE`, runs 28 to 30 `a6-7E1D36A3`, and run 31 `a6-F947
   4. `0x7007b0`: no depth test. It copies to a display buffer, with another matrix.
 
   Every vertex has z = 0 and w = 1. Draws 1 to 3 have the same matrix. Then come the flip and
-  the release, with no dispatch. **That they are a depth mask is an inference until they run.**
+  the release, with no dispatch. **That they are a depth mask is an inference.** They ran in run
+  33, whose title screen looks right, but no picture was compared with a console.
 - **z in the draw log:** in runs 28 and 31, every logged draw with depths from -1 to 1 has z = 0
   at every vertex. Run 28's 3,623 such draws all came after a clear to 1.0. So for those draws,
   rounding and values next to 1.0 change nothing, and there was no NaN. A refused buffer's
@@ -176,7 +180,37 @@ Run 27 used tool `a6-1E3901CE`, runs 28 to 30 `a6-7E1D36A3`, and run 31 `a6-F947
 - **Frame dumps were not opaque.** The Gold Master frame looked wrong only because the viewer
   used the PNG's alpha. The window ignores alpha (run 29). Dumps are opaque since `1dffc37`.
 - **The shapes near the end** (run 31) are an animation. Its line starts about 480 pixels long at
-  flip 1670. Look at that flip again with the new package.
+  flip 1670.
+- **Run 32 against run 31** (alpha ignored, ImageMagick): the same flip numbers differ in
+  366,000 to 422,000 pixels, because the same moments come about 7 flips later. Seven flips
+  apart, 1660 and 1667 differ only in the logo's fade, by at most 8 of 255. From 1670 and 1677
+  on, the logo is the same, and 16,000 to 20,000 pixels differ: the tumbling shapes are turned
+  otherwise, the line is a little longer, and the text fades a little differently. So the line
+  starts the same. Whether the shapes' turn is random or comes from the lifter fix isn't
+  known. All 3,636 draws from -1 to 1 have z = 0 and no NaN, as all 3,619 of run 31's do, and
+  neither log has a fault. **A difference alone doesn't show its cause.**
+
+### Run 33: the first menu (2026-12-01, 19:14 to 19:19)
+
+A quiet run with a window (`scripts/quiet_play.py`, no timed presses, a capture every 5 s),
+with the depth clamp and the new package. **The title went past the old stop** (frame 1,902 at
+19:16:30, against about 1,682) **to its full title screen** (`captures\042.png`): the logo, the
+line, the shapes, a "03" badge, "PRESS ✕ TO PLAY" and the legal text. That screen has the
+four draws of the old stop, so the mask has run. That it looks as on a console wasn't compared.
+
+- **One Cross** through the control pipe (`press Cross~0.1`, at 226.1 s, frame 3,113), with
+  `test_run_used 0` and `focused 0` before and after, and `input_events 1`.
+- **The first menu** came straight after (`045.png` to `047.png`): "PLAY TETRIS!" and its
+  welcome text, CHAPTER 1 THE PERFECT GAME (EXPLORED: 0%) selected, then TETRIS BREAKS FREE,
+  TETRIS MANIA, THE NEXT PIECE and A TETRIS WORLD, with OPTIONS and PLAY GAMES at the top. On
+  the left, a green Tetris animation in the style of a text screen, which fades by 047.
+  Nothing more was pressed: the run stops at the first menu.
+- **The end:** `quit` through the pipe at 269.5 s, sent only with `test_run_used 0`. The shell
+  closed, and no psxrs or lift-image process was left. `quiet_play.py` said "LEFT RUNNING", and
+  that is only because the player stopped answering while it quit. `run.log` has one input, the
+  Cross, and no other command but `status` and `quit`. The window took no focus.
+- The logs have no stop, refusal or fault. The title bar's 9.9 to 12 FPS isn't a measurement:
+  other builds may have run beside it.
 
 ### The depth clamp (replaces the first rule for depths from -1 to 1, below)
 
@@ -211,6 +245,8 @@ its structures, and tests check their layouts.
 
 1. **A device without the clamp:** `range` (`gfx10/range.rs`) refuses the draw without both
    extensions, and `create` (`platform/render/pipeline.rs`) refuses any draw with its own clamp.
+   **That is a narrower path on such a device than before:** every draw from -1 to 1 stops
+   there, also the less-or-equal tests without a write that the first rule allowed.
 2. **An ordinary draw whose depths are outside 0 to 1:** `range` refuses it if it tests or
    writes depth. Inside 0 to 1, also reversed, it is clamped to its own range. Only a draw with
    no depth surface has its range clamped, and that draw writes no depth.
@@ -285,9 +321,10 @@ of this holds** (`67c4f2f`, `3b6c83c`):
   `s_wqm_b64 exec, exec`, once it is saved, and by `s_mov_b64 exec, vcc`. Every export has the
   valid-mask bit, and there is at least one. The translation's own lanes don't cover helper
   lanes, so they aren't relied on.
-- There is no jump and no `v_readfirstlane_b32`. **That refusal stays** until the loaded-value fix
-  it needs (`bc6c5c6`) is on main. Any other lane rule that W-SHADERS reports as wrong is
-  refused the same way.
+- There is no jump and no `v_readfirstlane_b32`. The loaded-value fix that the second needs
+  (`bc6c5c6`) is on main now. **The refusal stays** until the merged rule has been checked
+  against this check. Any other lane rule that W-SHADERS reports as wrong is refused the same
+  way.
 
 W-SHADERS read this `code.rs` and found `Masks` and `unfollowed` enough for the `s_wqm` gap. It
 didn't check the rest. The real 116 bytes of `449c9551` are left out, with made-up registers, a
@@ -326,7 +363,7 @@ number of compares and calls in the optimised IR with both headers, and with
   arguments (25 calls became 24), so that comparison says nothing there. One of its calls has
   two ways in, and both reach all its argument setup. That it is the merged one wasn't shown.
 - **Nothing was removed as unreachable:** with a `volatile` marker of its own before and after
-  each use, all 5,178 uses in the 84 units are still there with the new header. The markers
+  each use, all 5,178 uses in the 84 units are still there, with each header. The markers
   change the optimising, and may stop the compiler from working back from something undefined,
   so they don't prove it for the build without them.
 - **Against the C, the same with both headers:** 14 functions have 24 fewer. In the two that were
@@ -659,10 +696,12 @@ options, for the owner of `crates/front`:
 
 **This list is from before run 27, and all of it is done except as the sections above say.** Now:
 
-1. Run 32, headless, with run 31's tool and only the package changed. Compare the same flips with
-   run 31's without alpha, and look at the line at flip 1670. A difference alone doesn't show
-   its cause.
-2. Run 33, quiet and with a window, with the clamp and the new package: past the old stop, with
+1. Run 32 is done (above).
+2. Run 33 is done (above). The next stop is past the first menu, and the wave stops there.
+   Later: check the merged `v_readfirstlane_b32` rule (`bc6c5c6`) against the lane check
+   before the refusal is lifted. What follows was the plan for run 33:
+3. Run 33 (approved, on the host `a6-AC005CFA`, built from `7d60f6a`), quiet and with a window,
+   with the clamp and the new package: past the old stop, with
    the title's logo fully in. Press Cross once, read `status` straight away, and look at what is
    shown before pressing anything else.
 
