@@ -3,6 +3,7 @@
     py scripts/quiet_play.py <psxrs-build.exe> <package> --folder <new folder> --seconds N
         [--every S] [--at S "press Cross~0.1"]...
     py scripts/quiet_play.py --close <pid>
+    py scripts/quiet_play.py --send <pid> "press Cross~0.3"
 
 It starts the player without a console window at Below Normal priority, and goes on only when
 the player's status says that it is a silent test run in that folder which nobody has used, and
@@ -206,6 +207,17 @@ def close(pid):
     return 0
 
 
+def send_one(pid, line):
+    """Sends one command to a running test run, such as a press after its last capture shows
+    a menu. Only when its status says that it is a test run that nobody has used."""
+    status = fields(pid)
+    if status is None or 'test_run' not in status or not unused(status):
+        print('process %d is not an unused test run that answers: nothing was sent' % pid)
+        return 1
+    print(send(argparse.Namespace(pid=pid), line))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -217,9 +229,13 @@ def main():
     parser.add_argument('--at', nargs=2, action='append', default=[], metavar=('S', 'COMMAND'),
                         help=AT_HELP)
     parser.add_argument('--close', type=int, metavar='PID')
+    parser.add_argument('--send', nargs=2, metavar=('PID', 'COMMAND'),
+                        help='send one command to a running test run that nobody has used')
     arguments = parser.parse_args()
     if arguments.close is not None:
         return close(arguments.close)
+    if arguments.send is not None:
+        return send_one(int(arguments.send[0]), arguments.send[1])
     if not (arguments.exe and arguments.package and arguments.folder and arguments.seconds):
         parser.error('an exe, a package, --folder and --seconds are needed')
     return play(arguments)

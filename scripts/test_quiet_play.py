@@ -166,6 +166,21 @@ class QuietPlay(unittest.TestCase):
             self.assertEqual(quiet_play.close(1234), 1)
         self.assertEqual([call.args[1] for call in pipe.call_args_list], ['status'])
 
+    def test_send_goes_only_to_an_unused_test_run(self):
+        run = 'focused 0\ntest_run D:\\r\ntest_run_used 0\ntest_run_audio silent\n'
+        for status, sent in [(run, True), (run.replace('used 0', 'used 1'), False),
+                             ('focused 0\n', False), (None, False)]:
+            def pipe(_, line, timeout=10.0):
+                if status is None:
+                    raise TimeoutError('no reply')
+                return status if line == 'status' else 'ok\n'
+            with mock.patch.object(play_control, 'pipe', side_effect=pipe) as called, \
+                    contextlib.redirect_stdout(io.StringIO()):
+                code = quiet_play.send_one(1234, 'press Cross~0.3')
+            lines = [call.args[1] for call in called.call_args_list]
+            self.assertEqual(code, 0 if sent else 1)
+            self.assertEqual(lines, ['status', 'press Cross~0.3'] if sent else ['status'])
+
 
 if __name__ == '__main__':
     if sys.argv[1:2] == ['host']:
