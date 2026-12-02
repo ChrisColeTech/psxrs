@@ -9,6 +9,7 @@ pub(super) use super::bound::bound;
 use super::pool::Pool;
 use super::request::VertexStream;
 use super::stages::{self, Stage, words_at};
+use super::vertex_range::{Fetch, Reach};
 use super::{attributes, formats};
 use crate::model::descriptors::BufferView;
 use crate::model::{Draw, Error, Indices};
@@ -34,14 +35,18 @@ pub(super) fn read(
     })
 }
 
-/// One stream per vertex input the module declares, read as the fetch shader reads it.
+/// One stream per vertex input the module declares, read as the fetch shader reads it: only the
+/// records `reach` says the draw uses (`vertex_range`). A per-vertex stream starts at
+/// `reach.first_vertex()`. A fetch past a V#'s records reads 0 only on a `robust` device; on any
+/// other, its draw is refused by name.
 pub(super) fn streams(
     vertex: &Stage,
-    memory: &dyn GuestAccess,
-    pool: &mut Pool,
+    (memory, pool): (&dyn GuestAccess, &mut Pool),
+    reach: &Reach,
+    robust: bool,
 ) -> Result<Vec<VertexStream>, Error> {
     pool.all(
-        |pool, streams| add_streams(vertex, (memory, pool), streams),
+        |pool, streams| add_streams(vertex, (memory, pool), (reach, robust), streams),
         Pool::keep_streams,
     )
 }
@@ -76,6 +81,7 @@ pub(super) fn stream_bytes(
 fn add_streams(
     vertex: &Stage,
     (memory, pool): (&dyn GuestAccess, &mut Pool),
+    (reach, robust): (&Reach, bool),
     streams: &mut Vec<VertexStream>,
 ) -> Result<(), Error> {
     let mut raw: Vec<Raw> = Vec::new();
@@ -90,13 +96,16 @@ fn add_streams(
         let view = BufferView::from_words(fixed(&words));
         // The index register is the vertex index (v0) or an instance index.
         let per_instance = attribute.index_register != 0;
+        let offset = u32::from(attribute.offset);
+        let range = reach.checked(Fetch::new(&view, offset, per_instance), robust)?;
+        let address = view.address + range.start;
         let mut stream = VertexStream {
             location: u32::from(input.location),
             format: vk::Format::R32G32B32A32_SFLOAT,
             stride: view.stride,
             offset: u32::from(attribute.offset),
             per_instance,
-            bytes: stream_bytes((&raw, streams), (memory, pool), view.address, view.bytes())?,
+            bytes: stream_bytes((&raw, streams), (memory, pool), address, range.length)?,
         };
         // Pushed first, so that a refusal of its format still gives its buffer back.
         let format = match attributes::integers(&view) {
@@ -113,7 +122,7 @@ fn add_streams(
         streams.push(stream);
         if let (Some(view), Some(stream)) = (format, streams.last_mut()) {
             // Its bytes are as read: a later stream of this draw may share them.
-            raw.push((view.address, view.bytes(), place));
+            raw.push((address, range.length, place));
             stream.format = formats::vertex(&view)?;
         }
     }
