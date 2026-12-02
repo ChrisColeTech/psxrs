@@ -5,6 +5,7 @@
 
 mod batch;
 mod draw_memory;
+mod kept_texture;
 mod key_parts;
 mod layouts;
 mod objects;
@@ -16,6 +17,7 @@ mod rectangles;
 mod samples;
 mod sets;
 mod targets;
+mod texture_limits;
 mod textures;
 mod zeros;
 
@@ -30,9 +32,10 @@ use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
 use crate::services::kept::Kept;
 use crate::services::phases::{Phase, timed};
-use crate::services::renderer::request::DrawRequest;
+use crate::services::renderer::request::{DrawRequest, TextureKey};
 use batch::Batch;
 use draw_memory::DrawMemory;
+pub(crate) use kept_texture::KeptTexture;
 use layouts::Pipeline;
 use objects::DrawObjects;
 use pipeline_key::PipelineKey;
@@ -77,6 +80,12 @@ impl RenderDevice {
             dirty: None,
             context: Arc::clone(context),
         })
+    }
+
+    /// The kept image of the texture and the bytes it was made from. Only a look: it changes
+    /// nothing, isn't a use, and never ends a batch.
+    pub fn kept_texture(&self, key: &TextureKey) -> Option<KeptTexture> {
+        self.held.textures.kept(key)
     }
 
     /// Executes one draw alone, after everything recorded before it, and waits for the device
