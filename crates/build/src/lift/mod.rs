@@ -1,6 +1,9 @@
 mod cache;
 mod generate;
 mod hash;
+#[cfg(test)]
+#[path = "tests/late_run/mod.rs"]
+mod late_run;
 mod model;
 mod progress;
 mod publish;
@@ -16,6 +19,10 @@ mod schedule;
 mod toolchain;
 mod translate;
 mod unlifted;
+#[cfg(test)]
+pub fn runner_header() -> &'static str {
+    runner_c::HEADER
+}
 pub use hash::file as hash_file;
 pub use model::{LiftError, Manifest, Options};
 use publish::{stage_runner, write_manifest};
@@ -25,6 +32,10 @@ use std::time::Instant;
 pub use toolchain::{clang, identity};
 pub fn build(source: &Path, outdir: &Path, options: Options) -> Result<Manifest, LiftError> {
     cache::confine(options)?;
+    build_here(source, outdir, options.jobs)
+}
+/// `build`, without putting this process and its compilers in the build's job.
+fn build_here(source: &Path, outdir: &Path, jobs: usize) -> Result<Manifest, LiftError> {
     let total = Instant::now();
     let mut elapsed = BTreeMap::new();
     let timer = Instant::now();
@@ -46,14 +57,7 @@ pub fn build(source: &Path, outdir: &Path, options: Options) -> Result<Manifest,
         ));
     }
     let stage = publish::staging(outdir)?;
-    let result = build_stage(
-        &stage,
-        &program,
-        &native,
-        &translation,
-        options.jobs,
-        &mut elapsed,
-    );
+    let result = build_stage(&stage, &program, &native, &translation, jobs, &mut elapsed);
     let manifest = match result {
         Ok(manifest) => manifest,
         Err(error) => {

@@ -5,6 +5,9 @@
 pub const WINDOW_SIZE: u64 = 0x40_0000_0000;
 /// The main stack area's base in the guest (`LX_STACK`).
 pub const STACK_BASE: u64 = 0x3_0000_0000;
+/// Where the last thread's stack starts: the runner has 256 threads (`LX_THREADS`), the first at
+/// `STACK_BASE`, and their stacks are 64 MiB apart (`LX_STACK_STRIDE`).
+pub const LAST_STACK: u64 = STACK_BASE + 254 * 0x400_0000;
 /// The program name's offset in the stack area; the entry argument block follows 0x20 later:
 /// the count, then the argument vector.
 pub const PARAMETERS_OFFSET: u64 = 0x100;

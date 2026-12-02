@@ -11,12 +11,12 @@ mod formats;
 pub(crate) mod gfx10;
 mod module_key;
 mod modules;
+mod pictures;
 pub(crate) mod request;
 mod samplers;
 mod sources;
 mod stages;
 mod stencil;
-mod target_dump;
 mod targets;
 pub(crate) mod textures;
 
@@ -25,11 +25,12 @@ use std::sync::Arc;
 use os::GuestAccess;
 
 use super::executor::Renderer;
+use super::flushes::Flush;
 use super::phases::{Phase, timed};
-use super::platform::{Context, Presenter, RenderDevice};
+use super::platform::{Context, RenderDevice};
 use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
-use crate::model::{Draw, Error, Registers, SurfaceShape, pipeline_state};
+use crate::model::{Draw, Error, Registers, pipeline_state};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
@@ -63,16 +64,6 @@ impl DeviceRenderer {
             cleared: Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
         })
-    }
-
-    /// Shows what was rendered into a display buffer; false when nothing was.
-    pub fn present(
-        &mut self,
-        presenter: &mut Presenter,
-        address: u64,
-        shape: SurfaceShape,
-    ) -> Result<bool, Error> {
-        presenter.present_target(&mut self.device, address, shape)
     }
 
     /// The draw in the device's terms; `None` when it has no target or its scissor leaves
@@ -178,6 +169,10 @@ impl Renderer for DeviceRenderer {
         };
         let pairs = &mut self.float_pairs;
         pairs.check(&request, registers, &mut self.modules, memory)?;
-        super::measured::draw(request, |it| self.device.draw(it))
+        super::measured::draw(request, |it| self.device.record(it))
+    }
+
+    fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        self.device.finish(why)
     }
 }

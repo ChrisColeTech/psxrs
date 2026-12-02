@@ -14,22 +14,44 @@ fn missing(address: u64) -> Error {
     Error::Driver(format!("no render target at {address:#x}"))
 }
 
-/// Puts the target at `address` in `layout` and returns its view and whether it is fresh
-/// (never drawn into); it is no longer fresh afterwards when `drawn`.
-fn prepare(
+/// Puts the target at `address` in `layout` to be drawn into, after every earlier draw, and
+/// returns its view. It is no longer fresh (never drawn into) afterwards.
+fn attach(
     targets: &mut HashMap<u64, Target>,
     buffer: vk::CommandBuffer,
     address: u64,
     layout: vk::ImageLayout,
-    drawn: bool,
-) -> Result<(vk::ImageView, bool), Error> {
+) -> Result<vk::ImageView, Error> {
     let target = targets.get_mut(&address).ok_or_else(|| missing(address))?;
-    target.image.transition(buffer, layout);
-    let fresh = target.fresh;
-    target.fresh &= !drawn;
-    Ok((target.image.view(), fresh))
+    target.image.attach(buffer, layout);
+    target.fresh = false;
+    Ok(target.image.view())
 }
 
+/// Refuses a draw that can't be recorded, **before any of it is**: the rest of its batch must
+/// still be submitted.
+pub(super) fn check(
+    request: &DrawRequest,
+    objects: &DrawObjects,
+    targets: &HashMap<u64, Target>,
+) -> Result<(), Error> {
+    let drawn_into = [request.color, request.depth.map(|depth| depth.target)];
+    let drawn_into = || drawn_into.iter().flatten().map(|spec| spec.address);
+    let sampled = &objects.sampled_targets;
+    if let Some(address) = sampled.iter().find(|it| drawn_into().any(|at| at == **it)) {
+        return Err(Error::Unsupported(format!(
+            "a draw that samples its own target at {address:#x}"
+        )));
+    }
+    let parts = objects.parts.iter().map(|part| part.source);
+    let mut used = sampled.iter().copied().chain(drawn_into()).chain(parts);
+    match used.find(|address| !targets.contains_key(address)) {
+        Some(address) => Err(missing(address)),
+        None => Ok(()),
+    }
+}
+
+/// Records a draw that `check` allowed.
 pub(super) fn draw(
     device: &ash::Device,
     buffer: vk::CommandBuffer,
@@ -38,43 +60,25 @@ pub(super) fn draw(
     targets: &mut HashMap<u64, Target>,
 ) -> Result<(), Error> {
     use vk::ImageLayout as Layout;
-    let drawn_into = [request.color, request.depth.map(|depth| depth.target)];
     for address in &objects.sampled_targets {
-        if drawn_into
-            .iter()
-            .flatten()
-            .any(|spec| spec.address == *address)
-        {
-            return Err(Error::Unsupported(format!(
-                "a draw that samples its own target at {address:#x}"
-            )));
-        }
-        prepare(
-            targets,
-            buffer,
-            *address,
-            Layout::SHADER_READ_ONLY_OPTIMAL,
-            false,
-        )?;
+        let target = targets.get_mut(address).ok_or_else(|| missing(*address))?;
+        let sampled = Layout::SHADER_READ_ONLY_OPTIMAL;
+        target.image.transition(buffer, sampled);
     }
     super::parts::record(device, buffer, &objects.parts, targets)?;
-    let load = |clear: bool| match clear {
-        true => vk::AttachmentLoadOp::CLEAR,
-        false => vk::AttachmentLoadOp::LOAD,
-    };
-    let attachment = |view: vk::ImageView, layout: Layout, clear: bool| {
+    // A target has its zeros, all of them, from when it was made (`RenderDevice::ensure`).
+    let attachment = |view: vk::ImageView, layout: Layout| {
         vk::RenderingAttachmentInfo::default()
             .image_view(view)
             .image_layout(layout)
-            .load_op(load(clear))
+            .load_op(vk::AttachmentLoadOp::LOAD)
             .store_op(vk::AttachmentStoreOp::STORE)
     };
-    // A target nothing drew into starts as zeros.
     let mut colors = Vec::new();
     if let Some(color) = &request.color {
         let layout = Layout::COLOR_ATTACHMENT_OPTIMAL;
-        let (view, fresh) = prepare(targets, buffer, color.address, layout, true)?;
-        colors.push(attachment(view, layout, fresh));
+        let view = attach(targets, buffer, color.address, layout)?;
+        colors.push(attachment(view, layout));
     }
     let mut rendering = vk::RenderingInfo::default()
         .render_area(vk::Rect2D::default().extent(request.extent))
@@ -85,11 +89,11 @@ pub(super) fn draw(
     let mut clears = Vec::new();
     if let Some(depth) = &request.depth {
         let layout = Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        let (view, fresh) = prepare(targets, buffer, depth.target.address, layout, true)?;
-        depth_info = attachment(view, layout, fresh);
+        let view = attach(targets, buffer, depth.target.address, layout)?;
+        depth_info = attachment(view, layout);
         rendering = rendering.depth_attachment(&depth_info);
         if depth.target.has_stencil() {
-            stencil_info = attachment(view, layout, fresh);
+            stencil_info = attachment(view, layout);
             rendering = rendering.stencil_attachment(&stencil_info);
         }
         let planes = [

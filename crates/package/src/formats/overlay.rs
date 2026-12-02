@@ -3,6 +3,8 @@
 //! (often just `eboot.bin`); everything else is the application's (`gd...`, same title id). The
 //! patch's files win by path.
 
+use std::collections::BTreeSet;
+
 use crate::constants::cnt_ids::{CATEGORY_APPLICATION, CATEGORY_PATCH};
 
 /// What decides a package's role: read from its own `param.sfo`.
@@ -38,14 +40,12 @@ pub fn base(patch: &Identity, candidates: &[Identity]) -> Option<usize> {
     best
 }
 
-/// `upper`'s items, then every item of `lower` whose path `upper` does not hold.
-pub fn merge<T>(upper: Vec<T>, lower: Vec<T>, path: impl Fn(&T) -> &str) -> Vec<T> {
-    let mut merged = upper;
-    let held = merged.len();
-    for item in lower {
-        if !merged[..held].iter().any(|kept| path(kept) == path(&item)) {
-            merged.push(item);
-        }
-    }
-    merged
+/// The paths of the next layer down that no layer above it holds (`held`), in path order. Then
+/// `held` has them too. A path is hidden whatever its file is: a file that is no module in a
+/// patch hides the application's module there.
+pub fn uncovered(held: &mut BTreeSet<String>, mut layer: Vec<String>) -> Vec<String> {
+    layer.retain(|path| !held.contains(path));
+    layer.sort();
+    held.extend(layer.iter().cloned());
+    layer
 }

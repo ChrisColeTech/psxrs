@@ -10,6 +10,7 @@ mod fixture_pe;
 mod image;
 mod imports;
 mod input;
+mod late;
 mod layout;
 mod lower;
 mod manifest;
@@ -38,7 +39,8 @@ pub use image::{CodeExtent, ModuleInput, RelinkInput};
 pub use input::load;
 pub use manifest::{
     BoundaryManifest, EhManifest, ExportManifest, FallbackManifest, ImportPlan, ImportResolution,
-    ModuleManifest, NativeManifest, PatchManifest, RuntimeHooks, SegmentManifest, TlsManifest,
+    LateManifest, ModuleManifest, NativeManifest, PatchManifest, RuntimeHooks, SegmentManifest,
+    TlsManifest,
 };
 pub use model::{PatchAction, PatchClass, PatchError, PatchRecord};
 pub use package_fixture::build_trace_fixture;

@@ -108,6 +108,7 @@ fn module(path: &str, main: bool, elf_type: u16, bytes: Vec<u8>) -> ModuleInput 
     ModuleInput {
         path: path.to_owned(),
         main,
+        late: false,
         bytes: bytes.clone(),
         image: ElfImage {
             file: path.to_owned(),

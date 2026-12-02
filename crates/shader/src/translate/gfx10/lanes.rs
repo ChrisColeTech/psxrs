@@ -80,6 +80,9 @@ impl Translator<'_> {
     /// `v_readfirstlane_b32` of a value that is the same in every lane that could be read is
     /// that value.
     pub(super) fn first_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        // Whole-quad mode can turn on a lane that comes first.
+        self.check_effect(instruction)?;
+        self.check_word(instruction, instruction.sources[0])?;
         let exec = self.in_exec()?;
         let mut value = self.fetch(instruction, instruction.sources[0])?;
         while let ValueKind::Select {

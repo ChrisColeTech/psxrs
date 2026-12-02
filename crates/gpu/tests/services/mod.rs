@@ -3,10 +3,14 @@
 //! 2). Only the files the device layer needs are listed. When it starts to use another module
 //! of `src/services`, that module's line goes here.
 
+#[path = "../../src/services/flushes.rs"]
+pub mod flushes;
 #[path = "../../src/services/kept.rs"]
 pub mod kept;
 #[path = "../../src/services/measured/mod.rs"]
 pub mod measured;
+#[path = "../../src/services/new_targets.rs"]
+pub mod new_targets;
 #[path = "../../src/services/phases.rs"]
 pub mod phases;
 pub mod platform;

@@ -126,20 +126,22 @@ pub fn submit(host: &Host, memory: &Memory, steps: &[Vec<u32>]) -> Result<(), St
     ran.map(drop).map_err(|error| error.to_string())
 }
 
+/// Every pixel of a colour target, as B, G, R, A bytes.
+pub fn pixels_of(host: &Host, memory: &Memory, index: u32) -> Vec<u8> {
+    let surface = Surface {
+        address: color(index),
+        width: SIDE,
+        height: SIDE,
+        pitch: SIDE,
+        pixel_format: 0x8000_0000,
+        tiled: true,
+    };
+    host.present(Some(&surface), memory).expect("present");
+    host.last_frame().expect("a frame").2
+}
+
 /// Every pixel of every colour target, in order.
 pub fn pixels(host: &Host, memory: &Memory) -> Vec<u8> {
-    let mut all = Vec::new();
-    for index in 0..COLORS {
-        let surface = Surface {
-            address: color(index),
-            width: SIDE,
-            height: SIDE,
-            pitch: SIDE,
-            pixel_format: 0x8000_0000,
-            tiled: true,
-        };
-        host.present(Some(&surface), memory).expect("present");
-        all.extend(host.last_frame().expect("a frame").2);
-    }
-    all
+    let each = (0..COLORS).map(|index| pixels_of(host, memory, index));
+    each.collect::<Vec<_>>().concat()
 }

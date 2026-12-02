@@ -17,6 +17,8 @@ const VERTICES: u64 = 3;
 pub(super) struct Count {
     context: Arc<Context>,
     pool: vk::QueryPool,
+    /// How many rectangles the draw has.
+    rectangles: u64,
 }
 
 impl Count {
@@ -39,8 +41,11 @@ impl Count {
         // SAFETY: the info has no pointers and the feature is on; released in Drop.
         let pool = unsafe { context.device.create_query_pool(&info, None) }
             .map_err(|error| vk_error("query-pool creation", error))?;
-        let context = Arc::clone(context);
-        Ok(Some(Self { context, pool }))
+        Ok(Some(Self {
+            context: Arc::clone(context),
+            pool,
+            rectangles: u64::from(request.count) / VERTICES * u64::from(request.instances),
+        }))
     }
 
     /// Records the count's start, outside rendering.
@@ -61,7 +66,7 @@ impl Count {
     }
 
     /// Checks that a finished draw made every one of its rectangles.
-    pub fn check(&self, request: &DrawRequest) -> Result<(), Error> {
+    pub fn check(&self) -> Result<(), Error> {
         let mut made = [0u64];
         let flags = vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT;
         // SAFETY: the draw that ended the query has finished, and its result is one 64-bit
@@ -71,7 +76,7 @@ impl Count {
             device.get_query_pool_results(self.pool, 0, &mut made, flags)
         }
         .map_err(|error| vk_error("query result", error))?;
-        let rectangles = u64::from(request.count) / VERTICES * u64::from(request.instances);
+        let rectangles = self.rectangles;
         if made == [rectangles * TRIANGLES] {
             return Ok(());
         }

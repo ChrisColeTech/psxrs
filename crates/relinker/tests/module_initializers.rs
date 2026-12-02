@@ -13,6 +13,7 @@ fn module(path: &str, main: bool, entries: &[(i64, u64)]) -> ModuleInput {
     ModuleInput {
         path: path.to_owned(),
         main,
+        late: false,
         bytes: code.clone(),
         image: ElfImage {
             file: path.to_owned(),

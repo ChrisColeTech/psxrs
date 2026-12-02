@@ -24,6 +24,7 @@ fn module() -> ModuleInput {
     ModuleInput {
         path: "eboot.bin".to_owned(),
         main: true,
+        late: false,
         bytes,
         image: ElfImage {
             file: "eboot.bin".to_owned(),

@@ -2,6 +2,7 @@ pub mod executables;
 pub mod folder;
 pub mod keys_chain;
 pub mod memory_budget;
+pub(crate) mod module_search;
 pub mod outer_read;
 pub mod overlay;
 pub mod pkg4;

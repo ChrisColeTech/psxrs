@@ -33,6 +33,15 @@ pub struct ModuleManifest {
     /// The unwind header and records at their mapped addresses (`sceKernelGetModuleInfoFromAddr`).
     #[serde(default)]
     pub eh_frame: Option<EhManifest>,
+    /// Only for a module that the title loads while it runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub late: Option<LateManifest>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+pub struct LateManifest {
+    /// Why it cannot be loaded, if it cannot.
+    pub refused: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
@@ -95,6 +104,8 @@ pub enum ImportResolution {
     BundledGuest,
     HostLibrary,
     Missing,
+    /// `provider` is a late module: the slot gets its address when the title loads it.
+    Deferred,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

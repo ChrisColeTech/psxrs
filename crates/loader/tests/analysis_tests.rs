@@ -87,6 +87,21 @@ fn relinker_roots_do_not_promote_relocation_addressed_rx_data() {
     assert!(!roots::strong(&image).contains(&0x1010));
 }
 
+/// Nothing but the call that unloads a late module names its stop routine, so it is a root there.
+/// The roots of every other module are as before.
+#[test]
+fn a_late_modules_stop_routine_is_a_root_and_no_others() {
+    let data = support::elf(0xfe18, &[0xc3; 0x20], false);
+    let mut image = formats::parse("stop.prx", &data).expect("ELF");
+    let fini = loader::constants::DT_FINI;
+    image.dynamic.entries = vec![(fini, 0x1010)];
+    assert_eq!(roots::lifted(&image, false), roots::strong(&image));
+    assert_eq!(roots::lifted(&image, false), [0x1000]);
+    assert_eq!(roots::lifted(&image, true), [0x1000, 0x1010]);
+    image.dynamic.entries = vec![(fini, 0x9000)];
+    assert_eq!(roots::lifted(&image, true), [0x1000], "it is not in code");
+}
+
 #[test]
 fn every_isa_patch_class_is_counted() {
     use iced_x86::{Decoder, DecoderOptions};

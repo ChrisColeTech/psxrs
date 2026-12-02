@@ -16,7 +16,7 @@ pub(crate) enum Phase {
     Textures,
     /// Creating the pipeline.
     Pipelines,
-    /// Recording a draw, submitting it and waiting for the device.
+    /// Recording a draw.
     Draws,
     /// Reading the frame last shown back, for a capture or a frame dump.
     ReadBack,
@@ -26,11 +26,13 @@ pub(crate) enum Phase {
     Waits,
     /// Making a draw's buffers, each with memory of its own.
     Buffers,
-    /// Releasing what a draw owned.
+    /// Releasing what a batch's draws owned.
     Releases,
+    /// Submitting a batch of recorded draws and waiting for the device.
+    Batches,
 }
 
-const NAMES: [&str; 10] = [
+const NAMES: [&str; 11] = [
     "programs",
     "reads",
     "textures",
@@ -41,6 +43,7 @@ const NAMES: [&str; 10] = [
     "waits",
     "buffers",
     "releases",
+    "batches",
 ];
 
 /// Each phase's count and nanoseconds.

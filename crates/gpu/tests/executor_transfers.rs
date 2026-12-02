@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use gpu::{Draw, Error, Executor, Registers, Renderer};
+use gpu::{Draw, Error, Executor, Flush, Registers, Renderer};
 use os::{GuestAccess, RegistryError};
 
 /// Guest memory from address 0x1000.
@@ -41,6 +41,10 @@ struct NoDraws;
 impl Renderer for NoDraws {
     fn draw(&mut self, _: &Registers, _: &Draw, _: &dyn GuestAccess) -> Result<(), Error> {
         Err(Error::Unsupported("a draw in a transfer test".to_owned()))
+    }
+
+    fn finish(&mut self, _: Flush) -> Result<(), Error> {
+        Ok(())
     }
 }
 

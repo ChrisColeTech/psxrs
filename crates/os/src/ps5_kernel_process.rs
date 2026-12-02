@@ -58,5 +58,6 @@ fn holds(module: &ModuleRecord, address: u64) -> bool {
         .iter()
         .map(|segment| segment.0.saturating_add(segment.1))
         .max();
-    matches!((low, high), (Some(low), Some(high)) if address >= low && address < high)
+    let inside = matches!((low, high), (Some(low), Some(high)) if address >= low && address < high);
+    inside && module.gate.is_open()
 }
