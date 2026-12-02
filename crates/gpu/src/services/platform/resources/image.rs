@@ -21,8 +21,9 @@ pub(in crate::services::platform) struct Image {
     context: Arc<Context>,
     pub image: vk::Image,
     memory: vk::DeviceMemory,
-    /// The size of its memory.
+    /// The size of its memory, and the memory type it was allocated from.
     pub bytes: u64,
+    pub memory_type: u32,
     view: vk::ImageView,
     pub extent: vk::Extent2D,
     pub aspect: vk::ImageAspectFlags,
@@ -81,6 +82,7 @@ impl Image {
             image,
             memory: vk::DeviceMemory::null(),
             bytes: 0,
+            memory_type: 0,
             view: vk::ImageView::null(),
             extent,
             aspect,
@@ -90,9 +92,10 @@ impl Image {
         let requirements = unsafe { device.get_image_memory_requirements(image) };
         let local = vk::MemoryPropertyFlags::DEVICE_LOCAL;
         created.bytes = requirements.size;
+        created.memory_type = context.memory_type(requirements, local)?;
         let allocation = vk::MemoryAllocateInfo::default()
             .allocation_size(requirements.size)
-            .memory_type_index(context.memory_type(requirements, local)?);
+            .memory_type_index(created.memory_type);
         // SAFETY: the memory type was chosen from this image's requirements.
         created.memory = unsafe { device.allocate_memory(&allocation, None) }
             .map_err(|error| vk_error("image memory allocation", error))?;

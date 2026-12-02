@@ -6,6 +6,8 @@ mod buffer;
 mod commands;
 mod format_features;
 mod image;
+#[cfg(test)]
+mod memory_place;
 mod texels;
 mod timestamps;
 
@@ -15,4 +17,6 @@ pub(super) use barriers::{layers, range, transition};
 pub(super) use buffer::HostBuffer;
 pub(super) use commands::Commands;
 pub(super) use image::{Image, Parts};
+#[cfg(test)]
+pub(super) use memory_place::{is_device_local, memory_place};
 pub(super) use texels::four_byte_texels;

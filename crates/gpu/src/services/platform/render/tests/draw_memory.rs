@@ -123,3 +123,32 @@ fn a_batch_the_size_of_the_last_makes_no_buffer() {
     memory.restart();
     assert_eq!(handles(&memory), kept);
 }
+
+/// Opt-in (`PSXRS_VULKAN=1`, `--nocapture`): prints where a draw buffer's memory is, and a
+/// texture image's (made with `textures.rs`'s usage), and every memory type of the device.
+/// BATCH.md, W-BATCH: whether a draw's data crosses the bus each time the device reads it.
+#[test]
+fn where_draw_memory_and_textures_are() {
+    use crate::services::platform::resources::{Image, is_device_local, memory_place};
+    let Some(mut memory) = memory() else { return };
+    put(&mut memory, &[&[1; 64]]);
+    let context = Arc::clone(&memory.context);
+    let types = &context.memory;
+    let drawn = memory.buffers[0].memory_type;
+    let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
+    let (format, color) = (vk::Format::R8G8B8A8_UNORM, vk::ImageAspectFlags::COLOR);
+    let extent = vk::Extent2D {
+        width: 256,
+        height: 256,
+    };
+    let texture = Image::create(&context, format, extent, usage, color).expect("image");
+    println!("memory place: draw buffers {}", memory_place(types, drawn));
+    println!(
+        "memory place: textures {}",
+        memory_place(types, texture.memory_type)
+    );
+    for index in 0..types.memory_type_count {
+        println!("memory place: {}", memory_place(types, index));
+    }
+    assert!(is_device_local(types, texture.memory_type));
+}
