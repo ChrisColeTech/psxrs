@@ -12,6 +12,8 @@ pub(in crate::services::platform) struct HostBuffer {
     memory: vk::DeviceMemory,
     pointer: *mut u8,
     pub size: u64,
+    /// The memory type its memory was allocated from.
+    pub memory_type: u32,
 }
 
 // SAFETY: the mapping belongs to this buffer alone and is only reached through `&mut self` or
@@ -78,13 +80,15 @@ impl HostBuffer {
             memory: vk::DeviceMemory::null(),
             pointer: std::ptr::null_mut(),
             size,
+            memory_type: 0,
         };
         // SAFETY: the buffer was just created on this device.
         let requirements = unsafe { device.get_buffer_memory_requirements(buffer) };
         let flags = flags(requirements.memory_type_bits);
+        created.memory_type = context.memory_type(requirements, flags)?;
         let allocation = vk::MemoryAllocateInfo::default()
             .allocation_size(requirements.size)
-            .memory_type_index(context.memory_type(requirements, flags)?);
+            .memory_type_index(created.memory_type);
         // SAFETY: the memory type was chosen from this buffer's requirements.
         created.memory = unsafe { device.allocate_memory(&allocation, None) }
             .map_err(|error| vk_error("buffer memory allocation", error))?;
