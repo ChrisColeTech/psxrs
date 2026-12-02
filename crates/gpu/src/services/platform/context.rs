@@ -4,6 +4,7 @@ use ash::{Entry, Instance, vk};
 
 use super::depth_clamp::Features;
 use super::device_features::Supported;
+use super::device_order::Place;
 use crate::constants::APPLICATION_NAME;
 use crate::model::Error;
 
@@ -30,6 +31,7 @@ pub(crate) struct Context {
     /// The greatest anisotropy a sampler may have; `None` when the device has none.
     pub max_anisotropy: Option<f32>,
     pub supported: Supported,
+    pub place: Place,
 }
 
 struct DeviceParts {
@@ -41,6 +43,7 @@ struct DeviceParts {
     memory: vk::PhysicalDeviceMemoryProperties,
     max_anisotropy: Option<f32>,
     supported: Supported,
+    place: Place,
 }
 
 impl Context {
@@ -77,6 +80,7 @@ impl Context {
                 memory: parts.memory,
                 max_anisotropy: parts.max_anisotropy,
                 supported: parts.supported,
+                place: parts.place,
             }),
             Err(error) => {
                 // SAFETY: instance was created above and no device escaped on failure.
@@ -91,13 +95,7 @@ impl Context {
         index: usize,
         presenting: bool,
     ) -> Result<DeviceParts, Error> {
-        // SAFETY: instance is live for the enumeration.
-        let physicals = unsafe { instance.enumerate_physical_devices() }
-            .map_err(|error| vk_error("physical-device enumeration", error))?;
-        let physical = *physicals.get(index).ok_or_else(|| Error::Device {
-            index,
-            reason: format!("only {} physical devices were enumerated", physicals.len()),
-        })?;
+        let (physical, place) = super::device_order::physical_at(instance, index)?;
         // SAFETY: physical was returned by this instance.
         let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
         let queue_family = families
@@ -159,6 +157,7 @@ impl Context {
             supported,
             properties,
             memory,
+            place,
         })
     }
 
@@ -183,8 +182,9 @@ impl Context {
     pub fn device_name(&self) -> Result<String, Error> {
         // SAFETY: Vulkan guarantees device_name is a null-terminated fixed-size C string.
         let name = unsafe { CStr::from_ptr(self.properties.device_name.as_ptr()) };
+        let Place { bus, device, .. } = self.place;
         name.to_str()
-            .map(str::to_owned)
+            .map(|name| format!("{name} at PCI bus {bus:02x}, device {device:02x}"))
             .map_err(|error| Error::Driver(format!("device name is not UTF-8: {error}")))
     }
 }

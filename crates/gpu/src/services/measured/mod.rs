@@ -106,10 +106,11 @@ pub(crate) fn write(address: u64, bytes: usize) {
     tracked(|open| open.write(address, bytes as u64));
 }
 
-/// Draws with `draw`, then frees the draw's data.
-pub(crate) fn draw<R, T>(request: R, draw: impl FnOnce(&R) -> T) -> T {
+/// Draws with `draw`, then gives the draw's data to `keep` ("frees": its buffers are kept for
+/// later reads, and anything else is freed).
+pub(crate) fn draw<R, T>(request: R, draw: impl FnOnce(&R) -> T, keep: impl FnOnce(R)) -> T {
     let drawn = spent(Span::DeviceSetup, || draw(&request));
-    spent(Span::Frees, || drop(request));
+    spent(Span::Frees, || keep(request));
     drawn
 }
 

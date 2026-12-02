@@ -79,6 +79,12 @@ display, so it was quit through the pipe. The host picks Vulkan device 1, and Vu
 seems to follow the display, which has moved to GPU 1. That cause is inferred. There is no
 battle data from it.
 
+**Run 48 again (main `a612014`, bus 04, survey off) reached the battle with no refusal.** By eye,
+Purple Heart now has a shadow (`run48b\captures\121-watch.png`). The battle ran at about 1.2 fps
+(frames of 807 to 858 ms), with 0.03% of submit time not timed. The reads, now 48.6%, are the
+largest share; streams and textures are most of them. Batches take 13.8% and device set-ups
+14.5%. Other agents ran too (load 13 to 46%), so this isn't a clean speed result.
+
 **Open, for the ledger:**
 1. **Float-pair blending.** W-TARGETS' rule must cover export format 4, shader mask `0xf`,
    target mask `0xf` and blend `0x40000504`, with no bypass. Merged in `a97b632`, but no run
@@ -90,4 +96,5 @@ battle data from it.
 4. **What the constant engine's packets produce.** The packets ran, but their results aren't
    checked.
 5. **The GPU is picked by Vulkan's index (`crates/gpu/src/constants.rs:7`), not by the card.**
-   After the display moved, a "GPU 1" run lands on nvidia-smi GPU 0.
+   After the display moved, a "GPU 1" run lands on nvidia-smi GPU 0. Fixed in `a612014`; run 48
+   again was on bus 04.

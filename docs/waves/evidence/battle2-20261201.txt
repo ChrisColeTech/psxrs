@@ -179,3 +179,39 @@ run 48 (approved by the lead after the four title runs): main a97b632 (W-TARGETS
     say only "graphics: NVIDIA GeForce RTX 5090", with no bus, so which card runs 46 and 47
     used is not shown
   output: runs\run48-20261201-203904.out.txt, 28169 lines, SHA-256 f1caeb8444cc6fd3...
+
+run 48 again (run folder run48b): main a612014 (the lead's device order: discrete GPUs by PCI
+  address) merged into this branch, survey off
+  host: target\battle2\host48b\psxrs-build.exe, SHA-256
+    51038fa701b6db626c221cc168057e35ab7082f94f53ee14ad38cde0b69e1917, the same after. A copy
+    built there first was of the old tree (53f0e017..., the old index); it was replaced before
+    the run
+  GPU 1 checks 20:52:25 and 20:52:57 (desktop programs and the two claude.exe only). Player PID
+    2261324, started 20:52:57. At 20:53:00 the log said "graphics: NVIDIA GeForce RTX 5090 at
+    PCI bus 04, device 00", and nvidia-smi --query-compute-apps listed psxrs-build.exe 2261324 on
+    00000000:04:00.0
+  checks: notice 1.14, 1.01; create 0.94, 0.91; title 4.00, 4.57; part 1 1.08, 1.03; part 2
+    1.30, 1.29; part 3 3.45, 3.45; steps done at 264.6 s
+  the battle: first at about 413 s, with no input; the tutorial came up at about 455 s. Ended by
+    the driver's "end" at 503.6 s: quit through the pipe, closed True, exit code 0, nothing
+    left. No refusal, fault or stop in the log (0 lines). Inputs in run.log: 24, all "input:
+    control" (the driver's); no other input. Foreground: no window (0x0) at all 1689 checks.
+    Load 13 to 46%, mean 22%. GPU 1 in the battle: 960 to 971 MiB, 1 to 60%
+  picture: runs\run48b\captures\121-watch.png (444.8 s). BY EYE, A SHADOW OF PURPLE HEART'S
+    FIGURE falls on the ground to her left; runs 45 and 47 have none. No enemy in view. There is
+    no console picture to compare
+  the battle, 413 to 503 s (shares.py, 8 rows, 97 frames; flips 97 in 82.5 s, 1.18 fps; row
+    medians 807 to 858 ms; not clean)
+    submits 70.3 s: reads 34.1 s (48.6%), batches 9.7 (13.8%), buffers 4.8 (6.8%), textures
+      4.5 (6.5%), releases 0.9 (1.3%), draws 0.3 (0.5%), pipelines 0.1 (0.1%); 21.7% not
+      listed by the renderer; 989 batches; 280 draws a frame
+    W-READS' lines: 70.29 s = timers 15.08 + phases 54.92 + tracking 0.27 + not timed 0.02 s
+      (0.03%). Reads: streams 139896, 71161 MB, 18.43 s (26.2%); textures 70265, 47114 MB,
+      14.22 s (20.2%); descriptors 0.48 s; buffers 0.21 s; indices 0.15 s. Timers: device
+      set-ups 10.20 s (14.5%), frees 3.88 s (5.5%), fences 0.61 s, constant engine 49719
+      packets 0.06 s
+    run 47 (survey on, 456 to 535 s): reads 46.3%, draws 23.8%, textures 8.8%, buffers 8.3%,
+      frees 5.0 s of 66.4 (7.5%), not timed 0.01 s, device set-ups 0.96 s; frames 787 to
+      1818 ms. The draws phase moved into "batches"; device set-ups grew from 0.96 to 10.2 s
+    no line in the log gives flushes by reason or new targets and their time
+  output: runs\run48b-20261201-205257.out.txt, 50991 lines, SHA-256 c03eddb5e7ce0d22...

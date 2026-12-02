@@ -5,6 +5,8 @@ mod context;
 mod depth_clamp;
 #[path = "../../../../src/services/platform/device_features.rs"]
 mod device_features;
+#[path = "../../../../src/services/platform/device_order.rs"]
+mod device_order;
 mod objects;
 // It also names images, which no test here uses.
 #[allow(unused_imports)]
