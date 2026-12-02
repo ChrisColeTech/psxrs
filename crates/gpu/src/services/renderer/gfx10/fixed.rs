@@ -67,13 +67,16 @@ pub(super) fn raster(reader: Reader<'_>, rectangles: bool) -> Result<Raster, Err
         polygon_mode: FILLED,
         clip_disabled: false,
         depth_minus_one_to_one: clip & DEPTH_FROM_ZERO == 0,
+        // `viewport` sets it.
+        depth_clamp: None,
     })
 }
 
-/// The viewport. `range` says which depths it gets. `unrestricted` says the device takes any.
+/// The viewport, and `raster`'s depth clamp. `range` says which depths they get.
+/// `unrestricted` says the device takes any, and a clamp of its own.
 pub(super) fn viewport(
     reader: Reader<'_>,
-    raster: &Raster,
+    raster: &mut Raster,
     depth: Option<&Depth>,
     unrestricted: bool,
 ) -> Result<Viewport, Error> {
@@ -96,7 +99,8 @@ pub(super) fn viewport(
         ));
     }
     let device = (raster.depth_minus_one_to_one, unrestricted);
-    let [min_depth, max_depth] = range(reader, [near, far], depth, device)?;
+    let ([min_depth, max_depth], clamp) = range(reader, [near, far], depth, device)?;
+    raster.depth_clamp = clamp;
     Ok(Viewport {
         x: at_x - x,
         y: at_y - y,

@@ -8,7 +8,18 @@ use super::Presenter;
 use crate::model::{Error, SurfaceShape};
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::RenderDevice;
-use crate::services::platform::resources::{HostBuffer, layers};
+use crate::services::platform::resources::{HostBuffer, four_byte_texels, layers};
+
+/// Refuses a flip of a target whose texels don't have four bytes, as a display buffer's do:
+/// the copy between the two formats would be invalid.
+fn check(format: vk::Format, address: u64) -> Result<(), Error> {
+    match four_byte_texels(format) {
+        true => Ok(()),
+        false => Err(Error::Unsupported(format!(
+            "a flip of the target at {address:#x}, whose format is {format:?}"
+        ))),
+    }
+}
 
 impl Presenter {
     /// Shows the top-left `shape` of the colour target at `address`; false when nothing was
@@ -19,9 +30,10 @@ impl Presenter {
         address: u64,
         shape: SurfaceShape,
     ) -> Result<bool, Error> {
-        let Some(target) = renderer.shown(address) else {
+        let Some((format, target)) = renderer.shown(address) else {
             return Ok(false);
         };
+        check(format, address)?;
         if shape.width > target.extent.width || shape.height > target.extent.height {
             return Err(Error::Unsupported(format!(
                 "the {} x {} display buffer at {address:#x} is larger than the target rendered \
@@ -47,7 +59,8 @@ impl Presenter {
                 .dst_subresource(color)
                 .extent(image.extent.into())];
             // SAFETY: both images are live, in the layouts named and of four-byte colour
-            // formats, whose texels a copy keeps; the region is inside both (checked above).
+            // formats, whose texels a copy keeps; the region is inside both. The target's
+            // format and size were checked above, and display formats have four bytes.
             unsafe {
                 device.cmd_copy_image(buffer, target.image, reading, image.image, writing, &region);
             }
@@ -98,3 +111,7 @@ impl Presenter {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "tests/from_target.rs"]
+mod tests;

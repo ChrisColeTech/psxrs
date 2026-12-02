@@ -1,0 +1,34 @@
+//! The frame dump's pictures of the targets drawn so far.
+
+use ash::vk::Format;
+
+use super::DeviceRenderer;
+use crate::model::{DisplayFormat, Error, SurfaceShape};
+use crate::services::frame_dump;
+
+impl DeviceRenderer {
+    /// A frame in progress, for the frame dump: every 8-bit colour target drawn into so far,
+    /// as `submit-<n>-<address>.png`.
+    pub fn dump_targets(&mut self, folder: &std::path::Path, submit: u64) -> Result<(), Error> {
+        for spec in self.device.drawn_targets() {
+            let format = match spec.format {
+                Format::B8G8R8A8_UNORM | Format::B8G8R8A8_SRGB => DisplayFormat::Bgra8Srgb,
+                Format::R8G8B8A8_UNORM | Format::R8G8B8A8_SRGB => DisplayFormat::Rgba8Srgb,
+                _ => continue,
+            };
+            let (width, height) = (spec.width, spec.height);
+            let Some(rows) = self.device.read_target(spec.address, width, height)? else {
+                continue;
+            };
+            let shape = SurfaceShape {
+                format,
+                width,
+                height,
+                pitch: width,
+            };
+            let name = format!("submit-{submit:04}-{:x}", spec.address);
+            frame_dump::write(folder, &name, &shape, &rows)?;
+        }
+        Ok(())
+    }
+}

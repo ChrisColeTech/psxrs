@@ -1,0 +1,253 @@
+W-BATTLE: Neptunia x SK (CUSA29604), runs 38 to 45 (lift backend), and the flag fault
+date: 2026-12-01
+host: Core Ultra 9 285K, NVIDIA GeForce RTX 5090 (physical device 1), Windows 10. Other agents
+  were building throughout: no time here is a speed result, and none is comparable.
+Every run was quiet: --test-run, silent, no pads, control pipe only. Captures show the game's art
+  and stay under target\battle\runs\ (not committed). Every run had PSXRS_LIFT_PROGRESS=1,
+  PSXRS_LIFT_WHERE=10 and PSXRS_X6_DRAW_SURVEY=1 (refused draws are skipped and logged).
+hosts (psxrs-build.exe, under D:\Projects\psxrs-render\target\battle):
+  old  release\        a85d9a4, SHA-256 EEB10831...31BAC
+  new  host2\release\  the tree of bd8b27c, SHA-256
+       52478FD6B5AF87E0D1C0AEF92F5B3317E98A6FBD3E9AC38A42433E7AC769325B
+
+runs (the marks are from the saved run 34 screens: notice, its icon's colour, create data, panel)
+  38  relinked 68e728cd, old    15:45:12-15:47:48  icon and panel missing; notice 1.32,
+                                                   create 22.94. Title run 1 of 4
+  39  unmodified a03eab4d, old  same wrong picture
+  40  package 35 9c39ab9f, old, draw log   RIGHT: icon 89, panel 0.06
+  41  unmodified, old, draw log            wrong; none of the missing TRIANGLE_LIST draws
+  42  build B 57146d6e, old                wrong
+  43  candidate 6e4b1a8c, old, draw log    RIGHT: notice 1.16 then 1.21, icon 39, dialog 0.92,
+                                           panel 0.06; all 7 missing kinds of draw are back
+  44  candidate, new, draw log             RIGHT: 1.22 then 1.08, icon 36, 0.92, 0.06; the same
+                                           20 kinds of draw as 43 (3 mixed-up lines skipped)
+  45  candidate, new, no draw log          17:55:09-18:09:53. Title run 2 of 4. Below
+  39 to 44 are 6 of the 12 extra cause runs (43 is the 5th, not the 6th as first reported).
+  Waits for GPU 1 before a run: 17:39:11 to 17:42:02 (43), and up to about 0.7 min before 45
+  (from 44's end at 17:54:25, its checks included). Earlier waits were not totalled.
+  Runs 38 and 39 each pressed Cross at a notice without its icon: the notice limit alone (1.5)
+  had passed it. The icon and panel checks were added after them.
+
+builds
+  candidate (the tool of 300c771, SHA-256 109871CB...DFE45E), the second try, 17:24:21 to 17:32:49:
+    39212 functions, 2712337 instructions, 191 chunks, 192 units, 53 cache hits, 139 misses,
+    compile 475 s, total 508 s. 0 unlifted targets in code; 12995 in decoded data (13533 sites);
+    871 ends reached only if a call returns. Image
+    6e4b1a8cf1dc4f5af2c4161d7093fef2fa04864d9f2b2d399209ef54dfc019f3
+    Against the unmodified rebuild: the 192 generated files are the same, and its header differs
+    only by the two fixes. runner.c is the same text as the relinked package's
+    The FIRST try failed at 17:23:50 on chunk_00067.c: the compiler gave exit code 1 and no text.
+    NOT EXPLAINED. The second try built every unit; whether chunk 67 was compiled then or came
+    from the cache is not checked. Other agents had silent failures or failure notices at 17:22 to
+    17:24. One success does not show that it was random
+  main check, 17:51: main plus 7f35cbb as the tool, with a copy of the candidate's cache: 192 of
+    192 hits. Generated files, header, runner, module images and final image all match
+  build B (6b1539b, image 57146d6e): 1602 s, 190 units, 0 hits. The first WRONG build
+  build A (d05b6d3): never finished (7 of 190, then 127 of 190). Not run
+
+the fault: clang 23.1.5 (392dfff97d29), x86_64-w64-windows-gnu, -O2 -fno-vectorize
+-fno-slp-vectorize. The helper of 6705e72 (W-LIFT7, item 1) took ZF, PF and CF from one block:
+    asm volatile(OP " %4,%3" : "=@ccz"(zf), "=@ccp"(pf), "=@ccc"(cf) : "x"(v), "x"(w));
+  Alone, it passed its tests. In a whole function, other code is put between the compare and the
+  read of CF. The synthetic test's f_1fb0, built with the old helper:
+    ucomisd %xmm1, %xmm0
+    sete    %al
+    setp    %dl
+    xorl    %r9d, %r9d
+    movq    $-0x8d6, %rdi
+    andq    0x88(%rcx), %rdi
+    movb    %dl, %r9b
+    shll    $0x6, %eax
+    leaq    0x14d963ca(%r12), %rbx
+    xorl    %r11d, %r11d
+    xorl    %edx, %edx
+    setb    %r11b            <- xorl always clears the carry, so this CF is always 0
+  Fixed: the block itself stores the three flags (setz, setp, setc into "=&q" bytes, "cc"
+  clobbered). LX_CAS stores ZF with sete the same way. No header block has an "=@cc" now
+  (a default test checks it).
+  This is a note about the compiler for our own use. It has not been reported to anyone.
+
+proof, on the real objects (stubs for everything else, this CPU):
+                          f_140809cf0 against its code   f_140413910 against ucomiss
+  package 35              0 of 3240 wrong                0 of 176 wrong
+  build B                 940 wrong                      12 wrong
+  unmodified, relinked    940 wrong each                 26 wrong each
+  f_140413910's fifth choice is a tail jump, which the probe cannot record, so it is left out
+synthetic whole functions (compare_flags): old helper 44 of 97 wrong; fixed 0 of 97, and all 630
+  compares have sete, setp and setb straight after
+  The old helper's count of changed flags in that test was 64. It was too high. A separate look
+  at the same object found 21 that went past a jump or another compare, had another carry reader
+  first, or had no setp, and 43 without any of those. The stricter count also needs sete and setp
+  straight after the compare. It is 36 of 639, and the test (> 3) still passes. The other 7 of
+  the 43 were not looked at one by one. The 44 wrong results came from running
+  the code, so they stand. The new counter has a default test of its own
+
+places where an object's flags change between a compare's setp and its setb (clobber.py, fixed):
+  Neptunia, unmodified rebuild   21 in 20 functions (4469 followed of 4528 compares)
+  build B                        16 in 16 (4603 of 4666)
+  Tetris, unmodified rebuild      5 in 3 (4849 of 4907)
+  candidate                       0 (4137 of 4149); package 35 has no such helper
+  CORRECTION: 3d6d142's message says 485 places in 327 functions (build B). THAT IS WRONG. So are
+  the 429 in 290 (Neptunia) and 231 in 187 (Tetris) first reported. The scan kept going past the
+  helper's own setb. History is not rewritten, so this is the correction
+  In the candidate, 12 of the 4149 compares have something else straight after. All are in
+  f_141f00d90 (the range of libSceS3DConversion), with jae straight after. TRACED: they are
+  clang's own checks around sqrtf in lx_vec_approx (3 reciprocal square roots of 4 lanes each).
+  The object has 12 sqrtss and 12 sqrtf calls, each call after "ucomiss; jae". They are not the
+  flag helper's, and jae reads their flags straight after
+  LX_CAS, unmodified rebuild, 523 lock cmpxchg: ZF is read straight in 473, the flags change first
+  in 37 (the last change is always cmp, test, or, or and), and 13 could not be followed. NONE of
+  those 50 is traced. Package 35: 472, 37 and 12 of 521. Candidate: 523 of 523 straight
+The credit for the right picture is to the TWO fixes together. Which compare made the game skip
+its draws was not found.
+
+ruled out, or made less likely
+  LIFT7: build B has none of it and is wrong. The relinked package's x87 and MXCSR fixes: wrong
+  with them, and wrong without them. PROTECT (e1b0e54): the title imports neither
+  sceKernelMprotect nor sceKernelDlsym. Continued ends: 916 of the 925 after a call follow
+  __stack_chk_fail; no direct callers were found for the 637 that lead into a function; none was
+  counted at run time. resume_pc: no way was found for it to stay set; all 37966 points are in
+  their own function's entry switch (6610 functions)
+  item 1's SSE helpers alone, 643 forms, old header against new: 637 the same, 6 lx_vec_to_int
+  forms differ. Two of those were tested against the CPU: the new header matches in every mode,
+  and the old one is wrong after a roundss in a mode other than the default
+  x87: the two headers give the same 34680 results. With the host at control word 0x027f, both are
+  wrong against the CPU's 64-bit results (2889 of 6936 results, 852 flag sets), and the old one
+  leaves the word changed (0x027f to 0x0e7f, 0x0b7f to 0x0f7f)
+  whole libc functions: 10 new ones match the CPU in all 1.2 million checks. The old lrint family
+  is wrong at 0x0e7f, and no module imports it. Not tested: sincosf, and inputs beyond +-1000
+  the Cvt/Vcvt rule: 21 functions now have LX_HAS_FP=1. The conversions printed for them truncate
+  836 functions without loops, package 35 against the fixed header: 20 differed before the fix,
+  9 after. 8 of those differ only when a stub for __stack_chk_fail returns. The 9th, f_1402e6330,
+  is in the NaN finding below
+corrections to what was reported on the way
+  ends.py left out each segment's list of extra copy ranges, so its byte counts for later
+  segments may be wrong (873, 3688, 6 and 63). The %Lg values from x87.c were garbage. cdiff.py
+  and order.py left out each function's opening line. prologue.py compared package 35 with B
+  (21 functions differ) and did not cover the unmodified rebuild
+
+THE NaN FINDING (open; not this fault; in both packages): f_1402e6330, input 103: the CPU and the
+  fixed code give 7fc00000, package 35 gives ffc00000. On 200 inputs, the fixed code differs from
+  the CPU on 58 and package 35's on 59. Every vector lane that differs is a NaN in both. No
+  general register differs, but some stored memory does (32-bit words, the heap and the pages the
+  code touched, all 200 inputs):
+    fixed code       74 words differ: 53 are NaNs in both, 21 are not
+    package 35's C   75 words differ: 53 are NaNs in both, 22 are not
+  Each of the 21 and 22 differs in exactly one bit, the top bit of a byte: 0x80, 0x8000 or
+  0x800000. That fits the sign bit of a NaN stored at an address that is not a multiple of 4
+  (for example 8000007f against 800000ff). Which bits differ in the 53 was not checked.
+  A guess, not tested: the order of the operands (x86 keeps the first operand's NaN)
+the functions with loops, package 35's code against the fixed header's (17:23:23 to 18:36:51;
+  its compiles had no time limit until a watcher was added at 18:16). 1848 functions use a
+  changed helper, 1012 of them have loops, 5 were left out for C loops, and 1007 were tested with
+  200 inputs each. Every call is a stub, and 500 jumps back stop a function (code 98).
+  INCOMPLETE: both programs ended with 3221225477 (0xC0000005, an access violation). Each wrote
+  135389 results, and the two outputs are the same byte for byte. 676 functions are complete,
+  f_1407e10e0 has 189 lines and the last is cut short, and 330 have none. The output is
+  buffered, so the crash may be in a later function. NOT EXPLAINED
+  how the results ended (halted:code, the six most common): 0:0 64743, 1:5 49702, 1:98 8471,
+  1:0 8077, 1:4 2263, 1:99 2133. Only 98 was looked up. 48% (64743 of 135389) were not halted
+
+run 45, the first battle
+  Player PID 6950584. At 882.3 s the driver was told to end (its limit was 1500 s). It closed with
+  exit code 0, and no psxrs or lift-image process was left. Before and after: the image's hash,
+  P:, shared files, manifest and runner are the same. test_run_used 0 and focused 0 in every
+  status read around an input after the stick, but none was read by hand between the stick
+  (706 s) and Square (737 s); the driver's own check ran before each press. One foreground
+  process (chrome.exe) in all 2524 checks
+  Load: 86 samples over the whole run, 36 to 82%, mean 63%
+  12 scripted presses, each after its screen matched twice:
+    notice 1.14 then 0.92 (icon 70 then 62); create 0.97 then 0.94 (panel 0.06)
+    title 3.41 at 87 s, 5.99 at 134 s; part 1 1.05 then 1.03; part 2 1.12 then 1.35; part 3 3.47
+    skip dialogs matched "No" (1.45, 4.37, 2.86) and "Yes" (2.44, 4.01, 3.96); done at 291.8 s
+  Then, by hand, one at a time (captures named by number):
+    304-430 s  the loading card; 435 its fade (new); 439-470 black
+    476        133 the first battle picture; 481-497 the mission's text and banner
+    533-553    146 the battle and its HUD; 558 the tutorial "Basic Controls 1", page 1 of 5
+    Right, 4 times   page 1 to 5. Circle: the tutorial closes; 690 s 187 the battle's own list:
+               Square normal attack, Triangle ninja weapon, Cross jump, L3 switch weapon, L2
+               lock on. Neither it nor the pages looked at names a guard button
+    left stick up 5 s (706)  194 and 196: she runs forward; the gate and fence come nearer
+    Square (737)  201 a sword pose; 204 a slash trail, with a "Legion Dogoo" appearing
+    Cross (762)   210 possibly the take-off; 211 high above the ground, over a Dogoo
+    Square (784)  217 and 218: no hit is seen, and what it did cannot be told
+    Square (807)  226 a slash and the damage numbers 63 and 54. After the next press, 230 and 232
+                  show 62 and 65, taken to be later hits of the same attack, which is not proved
+    R1 (829)      A GUESS for guard, against the rule not to guess a button. She was still in her
+                  attack, so it shows nothing. GUARD IS NOT TESTED
+    Options (856) 241 the System Menu, HP 513/513. Nothing was pressed in it
+  Not tested: Triangle, L2, L3, the camera, guard and taking damage (nobody attacked her in the
+  captures that were opened)
+  No fault, no refusal other than the survey's, and no game stop in the log
+
+  skipped draws: 6972, ALL with one reason
+    draw survey: not supported yet: a colour target of data format 11, number type 7, component
+    swap 0 at 0x997760000
+    the target is 3072x3072, tile mode 14
+    6596 have indices in a buffer (primitive type 4). Those read have depth info 0x80000003, with
+      vertex and pixel programs 0x80c471900 and 0x80c481900, and in one 0x80c472500 and 0x80c481c00
+    376 have generated indices (type 6, count 4). Those read have depth info 0x0, with programs
+      0x80c430100 and 0x80c43bb00. Not every line was grouped by its programs
+    They are lines 48022 to 69625 of run45-20261201-175509.out.txt (its SHA-256 starts
+    5019864bdf07b65e). The run folder has 243 captures, run.log and lift-run.log. W-TARGETS
+    reads them: keep them all
+    Later use: no other line has that address. The draw log was off and the survey lines do not
+    list textures, so this does NOT show that the target is never sampled
+    A shadow map is a GUESS. The tutorial's page 5 (179), the game's own screenshot of the same
+    place, has shadows under both characters, and our 146 has none. That fits and does not prove it
+    Without PSXRS_X6_DRAW_SURVEY, a run stops at the first of these draws
+  constant engine: NO evidence. Searching the three logs for the constant engine or RAM,
+    WriteConstRam, DumpConstRam, LoadConstRam and CCB gave only register values, and the survey is
+    on. Passing runs 34 and 35's stop (WriteConstRam) does not prove that it ran
+  pictures: every battle capture lacks the draws above, so NONE can be called right. The models,
+    textures, HUD and text look complete by eye. Colours, lighting, effects and motion cannot be
+    judged without a console picture
+
+  the title and the first dialogue against run 35's captures (the whole picture, averaged to
+    64 x 36 cells; 0 is the same; the script is target\battle\kit\phase.ps1). Run 35's
+    are of the window and run 45's of the frame, and the phases are not controlled:
+    title: 048 is 3.62 and 049 is 6.29 from drive-008. The file names give the screen that the
+      driver was waiting for, so drive-005 to 007 are other pictures: the nearest to drive-008 is
+      71.67 away
+    first dialogue: 060 is 1.40 and 061 is 1.43 from drive-016, the nearest
+    The pairs 049/drive-008 and 061/drive-016 were looked at: the same art, text and layout
+    run 45's 048 and 049, 46 s apart in one run: 4.17. Run 35's title from run 34's: 2.24. Run
+    37's was 3.97 from run 35's. So the animation can move the number that far, which does not
+    prove that it was the cause
+
+  per screen: each row is about 10 s. The frame time is the row's median, or the range of the
+  rows' medians. A screen can share a row with its neighbour
+    logos and notice, 50-70 s          27.5 to 32.3 ms
+    title, 90-140 s                    74.8 to 78.8 ms
+    after the title, 150-160 s         64.6 and 55.9 ms, with a frame of 2718 ms
+    first dialogue (part 1 matched at 158.0 s), 170-200 s   185.2 to 193.7 ms
+    parts 2 and 3, their dialogs and the loads between, 210-290 s   52.3 to 266.9 ms, with
+                                       frames of 2335 and 2680 ms (230 and 260)
+    loading, 300-330 s                 108.3 to 151.9 ms, with a frame of 7444 ms (320)
+    loading, 340-360 s                 129.1 to 133.6 ms. thread 3 asks scePthreadSelf up to
+                                       367646 times in 10 s (360); all answered in the image
+    loading, 370 and 390 s             3768 and 3535 ms (3 frames each). The 380 s row has no
+                                       frame line
+    loading to the battle, 400-470 s   140.5 to 333.7 ms, with frames of up to 4104 ms. The
+                                       fade and the black are in here
+    the battle, its tutorial and the menu, 480-880 s   1100.3 to 1902.1 ms (0.5 to 0.9 fps). The
+                                       600 and 800 s rows have no frame line
+    files opened: 898 at 360 s, 905 at 420 s (and when the battle first showed), 951 at the end
+    thread 3's unlocks: 2.33 to 2.57 us at 370 to 420 s, and 2.28 to 2.68 in the battle rows that
+    list them. Locks there: 2.36 to 3.99 at 370 to 420 s; in the battle rows, 2.68 to 14.74 us,
+    with few of them in many rows
+  where a battle frame's time goes: submits take nearly all of it (8.7 to 10.4 s of each row with
+  a frame line). The renderer lines say where a submit's time goes. A row is about 10 s, and the
+  sums are over the rows stamped 480 to 885 s (38 rows, 304 presents, the load as above; 310.0 s
+  listed). It is NOT checked whether the kinds overlap, so the percentages are of the listed
+  times, not of a frame. (The stamps come from the last progress line before the renderer line,
+  so the rows at the edges can belong to their neighbours.)
+    reads 175.8 s (56.7%)   draws 50.6 (16.3%)     textures 34.6 (11.2%)   buffers 20.9 (6.7%)
+    pipelines 20.0 (6.4%)   releases 4.9 (1.6%)    programs 1.9 (0.6%)     present 0.7 (0.2%)
+    read-back 0.7 (0.2%)    waits 0.0
+    690 to 855 s alone (16 rows, 132 presents): reads 71.7 of 128.4 s (55.9%), draws 22.0,
+    textures 14.1, pipelines 8.9, buffers 8.2
+  the last row (11.07 s, 8 frames, 9669 ms in submits): 2184 reads 4555 ms, 2184 draws 1309,
+    5976 textures 1008, 24848 buffers 567, 2184 pipelines 538, 2184 releases 143, 2184 programs
+    55. The 567 ms is for 24848 buffers, not 2184. Reads are 47% of that row's submit time.
+    W-READS takes the reads

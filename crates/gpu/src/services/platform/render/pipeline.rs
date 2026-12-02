@@ -8,6 +8,7 @@ use crate::constants::ENTRY_POINT;
 use crate::model::Error;
 use crate::model::pipeline_state::Raster;
 use crate::services::platform::context::{Context, vk_error};
+use crate::services::platform::depth_clamp::{ClampInfo, Range};
 
 fn compare(number: u32) -> vk::CompareOp {
     // The register's compare numbers are Vulkan's: never, less, equal, less or equal,
@@ -68,6 +69,7 @@ pub(super) fn create(
         front_clockwise,
         clip_disabled,
         depth_minus_one_to_one,
+        depth_clamp,
         // Always 2, filled: both renderers refuse the others.
         polygon_mode: _,
     } = *raster;
@@ -104,12 +106,21 @@ pub(super) fn create(
     }];
     let mut clip_range = vk::PipelineViewportDepthClipControlCreateInfoEXT::default()
         .negative_one_to_one(depth_minus_one_to_one);
-    let viewport = vk::PipelineViewportStateCreateInfo::default()
+    let clamp_range = depth_clamp.map(Range::new);
+    let mut clamp = clamp_range.as_ref().map(ClampInfo::new);
+    if clamp.is_some() && !context.supported.depth_clamp_control {
+        let what = "a depth clamp of its own, without VK_EXT_depth_clamp_control";
+        return Err(Error::Unsupported(what.to_owned()));
+    }
+    let mut viewport = vk::PipelineViewportStateCreateInfo::default()
         .viewports(&viewports)
         .scissor_count(1)
         .push_next(&mut clip_range);
-    // Depth is always clamped to the viewport's range; clipping at the near and far
-    // planes is the title's choice.
+    if let Some(clamp) = &mut clamp {
+        viewport = viewport.push_next(clamp);
+    }
+    // Depth is always clamped, to the viewport's range unless the draw has its own; clipping
+    // at the near and far planes is the title's choice.
     let mut clipping = vk::PipelineRasterizationDepthClipStateCreateInfoEXT::default()
         .depth_clip_enable(!clip_disabled);
     let mut cull = vk::CullModeFlags::NONE;

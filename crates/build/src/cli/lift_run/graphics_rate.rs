@@ -9,7 +9,10 @@ use std::time::{Duration, Instant};
 const INTERVAL: Duration = Duration::from_secs(10);
 
 static RATE: LazyLock<Option<Mutex<Rate>>> = LazyLock::new(|| {
-    std::env::var_os("PSXRS_LIFT_PROGRESS").map(|_| Mutex::new(Rate::new(Instant::now())))
+    std::env::var_os("PSXRS_LIFT_PROGRESS").map(|_| {
+        gpu::start_measuring();
+        Mutex::new(Rate::new(Instant::now()))
+    })
 });
 
 #[derive(Clone, Copy)]
@@ -130,6 +133,9 @@ pub(super) fn measure_when<T>(
     if let Some(mut line) = line {
         line.push_str(&phases(&gpu::take_phases()));
         line.push_str(&audio(&os::AudioUse::take()));
+        for measured in gpu::take_measures() {
+            line.push_str(&format!("lift progress measured {measured}\n"));
+        }
         // One write, so another writer of the log cannot land inside the line.
         let _ = std::io::stderr().write_all(line.as_bytes());
     }

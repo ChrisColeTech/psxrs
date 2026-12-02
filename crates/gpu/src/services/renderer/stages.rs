@@ -11,6 +11,7 @@ use crate::constants::registers::*;
 use crate::model::draw_state::stage_program;
 use crate::model::{Error, Registers};
 use crate::services::kept::Shared;
+use crate::services::measured::{self, Kind};
 
 /// A pointer in a register pair or a table is 48 bits wide.
 const POINTER_MASK: u64 = 0xffff_ffff_ffff;
@@ -38,7 +39,10 @@ pub(super) fn read(memory: &dyn GuestAccess, address: u64, count: u64) -> Result
 }
 
 fn read_words(memory: &dyn GuestAccess, address: u64, count: usize) -> Result<Vec<u32>, Error> {
-    let bytes = read(memory, address, count as u64 * 4)?;
+    let length = count as u64 * 4;
+    let bytes = measured::read(Kind::Descriptors, address, length, || {
+        read(memory, address, length)
+    })?;
     let words = bytes.as_chunks::<4>().0;
     Ok(words.iter().map(|word| u32::from_le_bytes(*word)).collect())
 }
@@ -85,6 +89,9 @@ fn stage(
         )));
     }
     let program = modules.program(bound.address, memory)?;
+    if kind == ShaderStage::Pixel {
+        measured::pixel_program(program.found.hash);
+    }
     let user_data = bound.user_data;
     let mut fetch = None;
     if kind == ShaderStage::Vertex

@@ -8,11 +8,12 @@ use shader::{ImageShape, WordPath};
 
 use super::formats;
 use super::request::{Bound, TextureSpec, VertexStream};
-use super::stages::{Stage, read, words_at};
+use super::stages::{self, Stage, words_at};
 use super::{attributes, samplers, textures};
 use crate::model::descriptors::{BufferView, Sampler, Texture};
 use crate::model::texture_format::element;
 use crate::model::{Draw, Error, Indices};
+use crate::services::measured::{self, Kind};
 
 fn fixed<const N: usize>(words: &[u32]) -> [u32; N] {
     let mut fixed = [0; N];
@@ -20,6 +21,13 @@ fn fixed<const N: usize>(words: &[u32]) -> [u32; N] {
         *slot = *word;
     }
     fixed
+}
+
+/// `stages::read`, measured as `kind`.
+fn read(kind: Kind, memory: &dyn GuestAccess, address: u64, count: u64) -> Result<Vec<u8>, Error> {
+    measured::read(kind, address, count, || {
+        stages::read(memory, address, count)
+    })
 }
 
 /// One stream per vertex input the module declares, read as the fetch shader reads it.
@@ -45,7 +53,7 @@ pub(super) fn streams(
             stride: view.stride,
             offset: u32::from(attribute.offset),
             per_instance,
-            bytes: read(memory, view.address, view.bytes())?,
+            bytes: read(Kind::Streams, memory, view.address, view.bytes())?,
         };
         match attributes::integers(&view) {
             Some(integers) => {
@@ -78,7 +86,8 @@ pub(super) fn indices(
         false => (2, vk::IndexType::UINT16),
     };
     let start = address + u64::from(first) * size;
-    let bytes = read(memory, start, u64::from(draw.count) * size)?;
+    let count = u64::from(draw.count) * size;
+    let bytes = read(Kind::Indices, memory, start, count)?;
     Ok(Some((bytes, kind)))
 }
 
@@ -124,7 +133,8 @@ fn texture(
         return Ok(Bound::Target(texture.address, *texture));
     }
     let (key, view) = textures::texture(texture, shape)?;
-    let bytes = read(memory, key.address, key.surface.layout()?.bytes)?;
+    let count = key.surface.layout()?.bytes;
+    let bytes = read(Kind::Textures, memory, key.address, count)?;
     Ok(Bound::Texture(TextureSpec { key, view, bytes }))
 }
 
@@ -139,7 +149,7 @@ pub(super) fn bound(
     let mut bound = Vec::new();
     for buffer in &plan.buffers {
         let view = BufferView::from_words(fixed(&words(&buffer.location, 4)?));
-        let mut bytes = read(memory, view.address, view.bytes())?;
+        let mut bytes = read(Kind::Buffers, memory, view.address, view.bytes())?;
         // The program reads whole dwords, and a buffer needs at least one.
         bytes.resize(bytes.len().next_multiple_of(4).max(4), 0);
         bound.push((buffer.binding, Bound::Storage(bytes)));

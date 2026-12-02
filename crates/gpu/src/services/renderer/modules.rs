@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 use os::GuestAccess;
-use shader::{FetchShader, ResourcePlan};
+use shader::{Control, ExportControl, FetchShader, Generation, ResourcePlan};
 
 pub(super) use super::module_key::Key;
 use super::sources::Sources;
@@ -61,6 +61,7 @@ pub(super) struct Modules {
     pub preserves_special_floats: bool,
     programs: Sources<Program>,
     calls: Kept<Shared<u8>, Option<u8>>,
+    exports: Kept<Shared<u8>, Vec<ExportControl>>,
     fetches: Sources<FetchShader>,
     compiled: Kept<Key, Module>,
     /// Modules fitted to a pipeline, by module, descriptor set and their inputs' locations.
@@ -73,6 +74,7 @@ impl Modules {
             preserves_special_floats,
             programs: Sources::new(KEPT_PROGRAMS),
             calls: Kept::new(KEPT_PROGRAMS),
+            exports: Kept::new(KEPT_PROGRAMS),
             fetches: Sources::new(KEPT_PROGRAMS),
             compiled: Kept::new(KEPT_MODULES),
             linked: Kept::new(KEPT_MODULES),
@@ -96,6 +98,20 @@ impl Modules {
         let find = |_: &Shared<u8>| programs::fetch_call(&program.found);
         let pair = self.calls.get_or(program.code.clone(), find)?;
         Ok(*pair)
+    }
+
+    /// Every export in a program, in program order.
+    pub fn exports(&mut self, program: &Program) -> Result<Arc<Vec<ExportControl>>, Error> {
+        self.exports.get_or(program.code.clone(), |code| {
+            let decoded = shader::disassemble(Generation::Gfx7, code).map_err(|error| {
+                Error::Shader(format!("program {:016x}: {error}", program.found.hash))
+            })?;
+            let exports = decoded.iter().filter_map(|it| match it.control {
+                Control::Export(export) => Some(export),
+                _ => None,
+            });
+            Ok(exports.collect())
+        })
     }
 
     pub fn fetch(

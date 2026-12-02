@@ -11,6 +11,7 @@ use os::GuestAccess;
 use super::memory::store;
 use crate::constants::opcodes::CONSTANT_RAM_BYTES;
 use crate::formats::pm4;
+use crate::services::measured::{Span, spent};
 
 /// A load's address, offset and size are whole units of this many bytes.
 const LOAD_UNIT: u32 = 32;
@@ -110,7 +111,7 @@ pub(super) fn indirect(body: &[u32], memory: &dyn GuestAccess) -> Result<(u64, V
     let count = field(size & 0xff_ffff, 20, "size (chained or reserved)")?;
     let mut bytes = vec![0u8; count as usize * 4];
     if !bytes.is_empty() {
-        let read = memory.read(address, &mut bytes);
+        let read = spent(Span::CommandReads, || memory.read(address, &mut bytes));
         read.map_err(|error| error.to_string())?;
     }
     let words = pm4::words(&bytes).map_err(|error| error.to_string())?;
