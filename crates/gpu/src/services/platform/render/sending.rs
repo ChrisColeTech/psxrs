@@ -8,7 +8,7 @@ use super::objects;
 use crate::model::Error;
 use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
-use crate::services::phases::{Phase, timed};
+use crate::services::phases::{Phase, timed, timed_uncounted};
 
 impl RenderDevice {
     /// Refuses once a submission or a wait has failed.
@@ -30,7 +30,7 @@ impl RenderDevice {
         }
         let draws = self.batch.end();
         flushes::add(why, draws.len());
-        let sent = timed(Phase::Batches, || self.commands.send(None, None));
+        let sent = timed_uncounted(Phase::Batches, || self.commands.send(None, None));
         if let Err(error) = sent {
             // The device is idle after a failed submit, and nothing it held is used again.
             self.flight.failed = true;

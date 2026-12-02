@@ -2,15 +2,17 @@ use std::time::Duration;
 
 use super::{Phase, Totals};
 
-/// A phase's time is its own, its result is passed on, and taking the totals clears them.
-/// (Its own totals: device tests of the same program may draw meanwhile.)
+/// A phase's time is its own, its result is passed on, and taking the totals clears them. An
+/// uncounted use adds its time and not its count. (Its own totals: device tests of the same
+/// program may draw meanwhile.)
 #[test]
 fn phases_are_counted_apart_and_taken_once() {
     let totals = Totals::new();
     let pause = Duration::from_millis(20);
-    assert_eq!(totals.timed(Phase::Draws, || 7), 7);
-    totals.timed(Phase::Draws, || std::thread::sleep(pause));
-    totals.timed(Phase::Present, || ());
+    assert_eq!(totals.timed(Phase::Draws, true, || 7), 7);
+    totals.timed(Phase::Draws, true, || ());
+    totals.timed(Phase::Draws, false, || std::thread::sleep(pause));
+    totals.timed(Phase::Present, true, || ());
     let taken = totals.take();
     let found = |name| taken.iter().find(|phase| phase.0 == name).copied();
     let draws = found("draws").unwrap_or_default();
@@ -36,7 +38,7 @@ fn release_kinds_have_names_of_their_own() {
         (Phase::Releases, "releases"),
     ];
     for (times, (phase, _)) in (1..).zip(kinds) {
-        (0..times).for_each(|_| totals.timed(phase, || ()));
+        (0..times).for_each(|_| totals.timed(phase, true, || ()));
     }
     let taken = totals.take();
     for (times, (_, name)) in (1..).zip(kinds) {

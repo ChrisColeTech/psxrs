@@ -29,7 +29,8 @@ pub(crate) enum Phase {
     /// Releasing what a batch's draws owned that the phases below don't: descriptor pools,
     /// draw-memory places and shared pipelines.
     Releases,
-    /// Submitting a batch of recorded draws and waiting for the device.
+    /// Submitting a batch of recorded draws and waiting for the device. It counts the batches
+    /// waited for; a submit that doesn't wait adds its time only (`timed_uncounted`).
     Batches,
     /// Releasing a batch's copies of target parts (an image and its memory each).
     ReleaseParts,
@@ -70,14 +71,14 @@ impl Totals {
         Self([const { (AtomicU64::new(0), AtomicU64::new(0)) }; NAMES.len()])
     }
 
-    fn timed<T>(&self, phase: Phase, work: impl FnOnce() -> T) -> T {
+    fn timed<T>(&self, phase: Phase, counted: bool, work: impl FnOnce() -> T) -> T {
         let outer = measured::enter_phase();
         let start = Instant::now();
         let result = work();
         let all = start.elapsed();
         let took = all.saturating_sub(measured::leave_phase(outer, all));
         let (count, nanoseconds) = &self.0[phase as usize];
-        count.fetch_add(1, Ordering::Relaxed);
+        count.fetch_add(u64::from(counted), Ordering::Relaxed);
         nanoseconds.fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
         result
     }
@@ -99,7 +100,12 @@ pub(crate) fn timed<T>(phase: Phase, work: impl FnOnce() -> T) -> T {
     if matches!(phase, Phase::Present) {
         measured::flip();
     }
-    TOTALS.timed(phase, work)
+    TOTALS.timed(phase, true, work)
+}
+
+/// As `timed`, adding to the phase's time but not to its count.
+pub(crate) fn timed_uncounted<T>(phase: Phase, work: impl FnOnce() -> T) -> T {
+    TOTALS.timed(phase, false, work)
 }
 
 /// Each phase's name, count and total time since the last call.

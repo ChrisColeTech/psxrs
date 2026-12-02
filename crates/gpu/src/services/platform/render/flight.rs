@@ -14,6 +14,7 @@ use super::objects::DrawObjects;
 use crate::model::Error;
 use crate::services::draws_done::DrawsDone;
 use crate::services::flushes::Flush;
+use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::{Context, vk_error};
 use crate::services::platform::resources::Commands;
 
@@ -90,14 +91,18 @@ impl DrawsDone for Fences {
     }
 
     /// Waits without resetting: the renderer resets each fence when it takes its batch back.
+    /// A wait counts as one of the batches phase's.
     fn wait(&self) -> Result<(), Error> {
         let open = self.open()?;
         if open.is_empty() {
             return Ok(());
         }
-        // SAFETY: each fence was given to a submit and is reset only after it is taken out of
-        // this list, which this lock keeps from happening during the wait.
-        unsafe { self.context.device.wait_for_fences(&open, true, u64::MAX) }
-            .map_err(|error| vk_error("fence wait", error))
+        let device = &self.context.device;
+        let wait = || {
+            // SAFETY: each fence was given to a submit and is reset only after it is taken out
+            // of this list, which this lock keeps from happening during the wait.
+            unsafe { device.wait_for_fences(&open, true, u64::MAX) }
+        };
+        timed(Phase::Batches, wait).map_err(|error| vk_error("fence wait", error))
     }
 }
