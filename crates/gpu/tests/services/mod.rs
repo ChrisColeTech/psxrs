@@ -19,3 +19,5 @@ pub mod new_targets;
 pub mod phases;
 pub mod platform;
 pub mod renderer;
+#[path = "../../src/services/stream_copies.rs"]
+pub mod stream_copies;

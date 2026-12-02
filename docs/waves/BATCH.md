@@ -414,6 +414,150 @@ buffer needs a staging upload; `HostBuffer` is host-visible only).
 5. If (c) leaves most of the full batches' GPU time, try type 4 for the rest of draw memory
    (the paragraph above), measured the same way.
 
+## W-BATCH (c): kept streams in the device's memory (2026-12-02, branch `wave-batchc`, base main `100d6c5`)
+
+### Plan (written before the code)
+
+**1. Device memory for kept streams** (`resources/blocks.rs`, new). Device-local memory
+(`DEVICE_LOCAL`, type 1 here) in blocks of `STREAM_BLOCK_BYTES` (64 MB), each one buffer
+(`VERTEX_BUFFER | TRANSFER_DST | TRANSFER_SRC`) with one allocation. A `Piece` is a range of
+a block, taken first-fit from the block's free ranges; dropping it gives the range back,
+merged with its free neighbours. A piece holds its block, so a block is destroyed only when no
+piece of it is held. A stream larger than a block gets a block of its own size. *Why blocks:*
+one allocation per kept range would pass the device's allocation limit (4,096 on many
+devices) with a cache of thousands of ranges.
+
+**2. The kept streams' buffers** (`render/stream_buffers.rs`, new, in `Held`). A
+`StreamBytes::Kept(Arc<[u8]>)` is keyed by the `Arc`'s address. The entry holds a clone of
+the `Arc`, so that address can't be another allocation's while the entry exists; a lookup
+also checks `Arc::ptr_eq`. The first draw that binds an `Arc` makes its piece and uploads it:
+the bytes into a staging buffer, `vkCmdCopyBuffer`, then a barrier from the copy's writes to
+vertex-attribute reads, submitted and **waited for on its own command buffer before `bind`
+returns**, so before the batch that binds it is submitted (as `textures.rs` uploads an image).
+The piece is **never written again**: nothing else writes it, and new bytes come as a new
+`Arc` (`KeptStreams::keep`), so a new piece. Counted against `STREAM_CACHE_BYTES` (1 GiB,
+the host cache's limit); past it, entries whose `Arc` nothing else holds go first (the host
+cache let them go, so no draw can bring them again), then the least used, down to three
+quarters, and blocks with nothing in them are freed.
+
+**3. Binding** (`objects.rs`, `draw_memory.rs`). A `Kept` stream binds its piece (buffer,
+offset, length) where it put its bytes in draw memory; the draw holds the `Arc<Piece>` until
+its batch has finished, so a piece evicted or replaced meanwhile lives until that fence, as a
+kept texture's image does. `draw_memory::lengths` stops counting `Kept` streams, so they
+take no draw memory and don't count toward a full batch. A `Read` stream is put as now.
+
+**Exactness.** Each draw reads exactly the bytes its look vouched for (the `Arc`'s), as
+today; only where they are changes. The upload completes before any batch binding the piece
+is submitted (fence wait, and the barrier orders the copy's writes before the later
+submissions' vertex reads); the piece's range is reused only after every draw holding it has
+been released, which is after its batch's fence.
+
+**Tests** (device, opt-in, `render/tests/stream_buffers.rs`): the bound piece holds the kept
+bytes (read back through a device copy); the same `Arc` binds the same piece and uploads once,
+while equal bytes in a new `Arc` get a new piece; a piece evicted mid-batch, or whose entry is
+replaced, stays held by the draw, unchanged and not reused, until the batch's fence, and its
+range is free after; a `Read` stream still goes through draw memory and a `Kept` one takes
+none; a draw with a `Kept` stream records and finishes with validation on. Unit tests for the
+free ranges (`resources/tests/blocks.rs` where they need no device).
+
+**4. Type 4, measured too.** If the device has `DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT`,
+draw memory can come from it, with no other change; measured after (c) on the same window.
+
+Expected files: `constants.rs`, `resources/{mod,blocks}.rs`, `render/{mod,objects,
+draw_memory,stream_buffers}.rs`, their tests, and this section.
+
+### Results
+
+**Built (`19618a7`, the progress line `b672256`, the test fix below).** As planned: `blocks.rs`
+and `free_ranges.rs` in `resources/`, `stream_buffers.rs` in `render/`, bound in `objects.rs`,
+and `draw_memory::lengths` without `Kept` streams. A progress line, `lift progress kept stream
+copies: N uploaded, MB, ms` (`services/stream_copies.rs`), counts uploads, waits included; only
+this build prints it, which is how the runs below show their host is this one.
+
+**Tests.** Unit: `resources/tests/free_ranges.rs` (first fit, never twice, merging before and
+after, an empty range), `services/tests/stream_copies.rs`, the line's format in
+`lift_run/tests/graphics_rate.rs`. Device (`render/tests/stream_buffers.rs`, opt-in):
+- `a_kept_stream_is_bound_from_its_copy_uploaded_once`: the bound piece is in device-local
+  memory and holds the kept bytes **read back through a device copy right after `record`,
+  before the batch is submitted** (the upload was waited for); the same `Arc` binds the same
+  piece three times with one upload; equal bytes in a new `Arc` get a new, disjoint piece (two
+  uploads); a `Read` stream goes through draw memory and a `Kept` one takes no length there;
+  the first piece reads back unchanged at the end (never written again); the target is red.
+- `a_copy_let_go_mid_batch_lives_until_the_fence`: with a limit of 1 byte each copy is let go
+  at once, but the draw holding it keeps it (two references), two later copies in the same
+  batch get ranges apart from it, and it still reads back its bytes; after the fence only the
+  test holds it, and once dropped its range is the next copy's (same block, same offset).
+- `copies_nothing_can_bring_again_go_first`: over the limit, a copy whose `Arc` nothing else
+  holds goes before a less recently used one that is still held; a stream larger than a block
+  gets its own block, which is freed once no copy holds it, leaving the first block empty.
+
+The first device suite showed one of these wrong **in the test**: it expected the bare test
+draw to put 2 lengths in draw memory, and it has none (its stages bind nothing). Fixed to 0 and
+1; rerun with validation, 3 of 3 passed, no messages. Gate after: fmt, clippy, 2,025 workspace
+tests, the script tests.
+
+**Device checks (GPU 1, 2026-12-02).** The gpu suite with validation (`PSXRS_VULKAN=1`, the
+`vksdk-x` layer, `--no-fail-fast --nocapture`, 09:19 to 09:27): 842 passed, 8 failed, all 8 the
+test above (compiled into 8 programs); the only message `04441` (178 times); all 108 device
+lines on PCI bus 04. The 300 scenes: main's (`100d6c5`, 117,964,800 bytes) written, and this
+branch's matched them byte for byte (bus 04). The scenes never reach a `Kept` stream (their
+memory has no write watch, READS.md (b)), so they show the `Read` path unchanged.
+
+**Neptunia (`20261202-092856-batchc`, 09:28:56, 1,500 s).** Host `5d5dda10...` (`b672256`),
+main's package unchanged (`cc3c75ea...`, no relink: the change is in the host). Quit at the
+limit, exit code 0, `test_run_used` 0, image unchanged, 0 refusal, fault or stop lines; the
+sheets show the battle tutorial with its moving preview, as before. The copies line is in the
+log every interval. `play.py summary` over 395 to 1,495 s, against `shareskip`:
+
+| | `shareskip` | This run |
+|---|---|---|
+| **fps** | 4.77 (5,253 flips in 1,101.5 s) | **4.97** (5,471 in 1,099.8 s) |
+| Submit time a frame | 93 ms (487.2 s) | 81 ms (444.4 s) |
+| Batches | 182.6 s (37.5%) | **147.3 s** (33.1%) |
+| Full batches | 5,253, GPU 120.1 s, **22.9 ms** each, waited 128.2 s | 5,471, GPU 47.7 s, **8.7 ms** each, waited 64.3 s |
+| End-of-pipe batches | 47,277, GPU 31.1 s, 0.66 ms each, waited 53.9 s | 49,239, GPU 39.1 s, 0.79 ms each, waited 82.4 s |
+| Buffers phase (the `put`) | 52.4 s | **4.2 s** |
+| Reads phase | 120.0 s | 127.8 s |
+| Releases | not recorded | 66.4 s (14.9%) |
+
+**What it shows.** The full batches' GPU time fell by 60% (22.9 to 8.7 ms each) and the `put`
+by 92%: the kept streams were most of both. The frame rate rose only 4%: the full batches are
+now ended by `BATCH_DRAWS` (128 draws each, 700,288 draws in 5,471), not by bytes, and the CPU
+side of a frame (reads, releases, set-ups) now dominates. End-of-pipe batches wait longer (82
+s against 54) for their GPU time of 39 s. Releases (66 s, dropping a batch's draw objects:
+descriptor pools, views, samplers) were not in `shareskip`'s recorded numbers, so whether they
+moved can't be said from these.
+
+**Tetris (`20261202-095532-batchctetris`, 600 s, the same host, main's package `cb685fbc...`
+unchanged).** The route by itself (done at 147 s), quit at the limit, exit code 0, image
+unchanged, 0 refusal, fault or stop lines. Over 200 to 590 s: **19.51 fps** (7,627 flips in
+390.9 s), row medians 60 ms to 350 s, then 43 to 46 ms. That is well under `tetrisg37b`'s 29.4,
+so **main's own host was run the same way right after** (`100d6c5`'s release, `fb3e448b...`,
+`20261202-100751-maintetris`): **20.20 fps** (7,902 in 391.1 s), the same medians (60 ms, then
+43 to 44 ms), exit code 0, image unchanged, 0 fault lines. So (c) doesn't hurt the PS5 (a PS5
+stream is never `Kept`, READS.md (g) step 5), and today's Tetris rate on this machine is about
+20 fps with main as well. **Side finding for the ledger:** main's Tetris at about 20 fps
+against 29.4 in `tetrisg37b`; not examined (another agent's run was using GPU 0 at the time,
+and main has had several merges since G37).
+
+**Type 4, measured (branch `wave-batchc-bar`, `e690e13`, not for merging).** On top of (c),
+draw buffers ask for `DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT` when a type allows it
+(`HostBuffer::for_draws`; unit test `draw_memory_asks_for_the_devices_memory_it_can_have`);
+gate: fmt, clippy, 2,035 workspace tests, the script tests. Neptunia
+(`20261202-101849-batchbar`, host `f31153c8...`, the same package, 1,500 s): quit at the limit,
+exit code 0, image unchanged, 0 refusal, fault or stop lines. Over 395 to 1,495 s: **4.75 fps**
+(5,222 flips in 1,100.5 s); full batches 5,223, GPU 46.3 s, **8.87 ms** each; end of pipe
+46,986, GPU 38.6 s, 0.82 ms each; buffers phase **15.0 s** (4.2 s with (c) alone); batches
+142.2 s. The machine's load was higher during it (38% mean, against 28% in the (c) run), so the
+frame rate is not a clean comparison, but the parts that type 4 could change say enough: the
+GPU's time per batch didn't fall (with the kept streams on the device, what is left in draw
+memory is read little), and the `put` costs more, writing across the bus. **Type 4 adds
+nothing to (c); it stays off `wave-batchc`.**
+
+**What is left of a Neptunia frame** (81 ms of submits, (c)): batches 27 ms (GPU about 16 ms),
+reads 23 ms (looks 5 ms, descriptors 5 ms), releases 12 ms, device set-ups 7 ms. Full batches
+are now ended by `BATCH_DRAWS` (128), about one a frame.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |

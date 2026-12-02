@@ -131,6 +131,16 @@ fn draw_buffers(used: &gpu::DrawBuffers) -> String {
     )
 }
 
+/// The device's copies of kept streams uploaded in the same interval (BATCH.md, W-BATCH (c)).
+fn stream_copies(copies: &gpu::StreamCopies) -> String {
+    let megabytes = copies.bytes as f64 / f64::from(1 << 20);
+    format!(
+        "lift progress kept stream copies: {} uploaded, {megabytes:.1} MB, {} ms\n",
+        copies.uploaded,
+        copies.time.as_millis()
+    )
+}
+
 /// What the audio devices were given in the same interval.
 fn audio(used: &os::AudioUse) -> String {
     format!(
@@ -173,6 +183,7 @@ pub(super) fn measure_when<T>(
         line.push_str(&gpu::watch_check_lines());
         line.push_str(&new_targets(&gpu::take_new_targets()));
         line.push_str(&draw_buffers(&gpu::take_draw_buffers()));
+        line.push_str(&stream_copies(&gpu::take_stream_copies()));
         line.push_str(&audio(&os::AudioUse::take()));
         for measured in gpu::take_measures() {
             line.push_str(&format!("lift progress measured {measured}\n"));
