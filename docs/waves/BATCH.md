@@ -254,6 +254,53 @@ Expected files: `constants.rs` (and `tests/constants/mod.rs`), `render/draw_memo
 a new `services/batch_times.rs` (listed in `tests/services/mod.rs`), `lib.rs`, the progress
 line in `graphics_rate.rs`, and their tests.
 
+### Results
+
+**1. The last chunk (`be63ac8`, tree `97c38e0`).** Gate: fmt exit 0 with no output, clippy exit
+0, 1,816 workspace tests. `render/tests/batches.rs::full_batches_make_no_new_draw_buffer`
+counts the buffers draw memory has made by the end of each of three full batches. On
+`c854773` (a copy with only the test, its counter and the constant added) it fails with
+`[16, 23, 30]`: 7 chunks made and freed again in each batch after the first. On the fix it
+passes with validation on, each batch ending full after 8 draws. Only the place of the data
+changes, never what is drawn: the 300 scenes match main's pixels (below).
+
+**2. Batch times (`c4fbfa4`, tree `fa6b528`).** Gate: fmt exit 0 with no output, clippy exit
+0, 1,855 workspace tests. The unit tests are new code, so nothing older can fail them: the
+totals by reason, taken once, with an unmeasured GPU time counting the batch and its wait but
+no GPU time (`services/tests/batch_times.rs`); ticks masked, wrapped and scaled
+(`resources/tests/timestamps.rs`); the line, with reasons left out, "GPU not measured", a
+partly measured reason and "none" (`lift_run/tests/batch_times.rs`). On GPU 1 with validation
+on (`render/tests/batch_timing.rs`): 100 draws over a 1024-square target took the GPU more
+than 0 and no more than the CPU's wait; an empty finish timed nothing; one draw took 5.6 us
+and 100 draws 559.5 us.
+- **The timestamps change no batching.** They add two commands to each recording and a read
+  after the fence that was already waited for: no fence, wait, barrier or flush of their own.
+  The device tests that assert exact batch sequences (`batch.ended`, 10 of them, written
+  before this part) pass unchanged, and the 300 scenes match main's pixels.
+
+**3. The new-target count raced (`15f34a3`, tree `e0d456c`).** The new device tests make
+targets while `zeros.rs::what_a_new_target_costs` counts them through the process-wide
+totals, so it saw 61 to 97 of its 60 in every program that compiles the render tests (6 of
+them in one suite run). Under `cfg(test)` the totals are now per thread: each test makes its
+targets on its own thread, so it counts only its own, and the check is as strict as before.
+The program's totals stay process-wide. Gate: fmt exit 0 with no output, clippy exit 0, 1,855
+workspace tests. The gpu device tests in one program, run three times side by side with
+validation, passed each time (120 tests).
+
+**The device turn.** GPU 1 was idle (only the Claude desktop app) at two checks 30 s apart.
+Every device name printed was "at PCI bus 04". Main's 300 scenes (`c854773`, 117,964,800
+bytes) were saved, and the new code's matched them byte for byte. The first suite run with
+validation stopped inside `gfx7_arithmetic` with exit code 1 and no result line, after its
+other failures were all the race above; the only kind of validation message was `04441`
+(148 times). W-BATCH saw the same unexplained exit once; its cause isn't known.
+- **On exactly the committed tree `e0d456c`**, the whole gpu suite with validation and
+  `--no-fail-fast`: all 57 programs ran, 688 tests passed and none failed. The only kind of
+  validation message was `04441` (150 times), and all 94 device names printed were on PCI bus
+  04. The 300 scenes again matched main's pixels byte for byte.
+- **Not shown here:** what a battle's flushes cost. The next clean battle run's
+  `lift progress batch times` line gives the GPU time and the wait for each reason, and its
+  draw buffers line should show no buffers made after the first full batches.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
