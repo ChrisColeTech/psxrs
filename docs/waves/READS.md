@@ -815,3 +815,53 @@ is likely the 3.3 million looks, about 15 us each, but nothing times them apart.
 now:** streams (24% of submits) and batches (31%, full batches 28 ms of GPU each). Step 5 (PS5
 textures and streams) waits for the lead.
 
+## (g), step 5: PS5 textures (merged main `c53b84a` and `b49783a` in first)
+
+The lead's answer: PS5 textures, then streams on both consoles, each with one checking run
+showing 0 disagreements before its skip; Tetris through a harness scenario, not by hand.
+
+- **One path for both consoles** (`renderer/texture_watch.rs`, declared from
+  `texture_reads.rs`): `watched_texture` does the look, the skip and the counting; PS4's
+  `bound.rs` and PS5's `gfx10/resources.rs` both call it. **The PS5's checked memory**
+  (`gfx10/checked.rs`, which refuses a target's memory and its HTILE) answers "unknown" for a
+  range it refuses, without asking memory, so a texture over a target is read and refused as
+  before; a skip can never pass the check (`gfx10/tests/checked.rs`, 2 tests).
+- `watch_check` counts textures and streams apart, one progress line each (`lift progress watch
+  check: <n> texture uses; ...` and `... stream uses; ...`).
+- **The harness:** a scenario's `hold` (seconds) sets how long its presses are held (Tetris 0.3
+  s, as in run 37; the others keep 1.2 s), and `tetris-gameplay` is in `scenarios.toml`.
+- **Gate on `938d687`:** fmt exit 0, clippy exit 0, 1,926 workspace tests passed; the
+  harness's tests passed (one `test_quiet_play` test, `..._is_said_to_have_ended`, failed once
+  while the Tetris run loaded the machine and passed alone; that file isn't changed here).
+
+**The Tetris package:** a copy of main's (`fe72b5f9...`) in this worktree, relinked with the
+flag (155 kept objects; image `cb685fbc67ae2dad3708c3afa1ebc4c5b195e1ab24f452bfac0ae01a3c1971ef`),
+then host-relinked for each new host.
+
+### The Tetris checking run (2026-12-02, 05:07:50, `--label tetrischeck`)
+
+`play.py tetris-gameplay --source <copy> --image-sha256 cb685fbc... --env PSXRS_WATCH_CHECK=1`,
+on the lead's GPU 1 turn. Bus 04; the full 600 s; quit at the limit, exit code 0,
+`test_run_used` 0, image unchanged. **Run 37's captures are gone**, so this one run was driven
+through the harness's operator lines (`commands.txt`, each press logged with captures around
+it; the lead's decision): Cross on the title, Square on the menu, Cross on the library, Cross on
+PLAY GAME, Cross on Time Warp's title, Cross on SINGLE PLAYER, Cross on TIME WARP SCORE
+ATTACK, Cross on START, each held 0.3 s and each seen the first time. Gameplay from about
+220 s (`084-watch.png`: the board, an L piece, TIME 00:00:04).
+
+**The totals:** `132243 texture uses; 0 unknown, 45 with nothing to compare, changed 11653
+(same bytes 10517, different 1136), unchanged 120545 (skipped 0; checked: same bytes 120545,
+different 0 = disagreements)`. **0 disagreements**, no `DISAGREEMENT` line, 0 unknown. **This
+run also shows the watch catching real changes:** 1,136 uses whose bytes differed, every one
+called changed.
+
+**The references and the route.** The eight "before" captures are the references, in
+`D:\Projects\psxrs\target\references\tetris\run-tetrischeck` (game art, outside git): title,
+menu, library, page, twtitle, select, type, setup. Every capture of the run was scored against
+them with `play_screens`' matcher: each screen scores 12 to 31 against its own reference and
+at least about 4 more against the others, except select and type, which look alike (on type,
+select 13.6 and type 14.4; on select, type 18.1 to 19.6). So select also needs `type >= 17`,
+and type's limit is 14.5. Tests (`test_play.py`, `TetrisRoute`): the run's recorded rows give
+the eight presses in order; no screen is taken for another; every route screen has a
+reference. **Not yet run:** the matched route itself, on the measuring run.
+

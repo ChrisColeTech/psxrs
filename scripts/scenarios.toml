@@ -99,9 +99,12 @@ cyan = [0.48, 0.222, 0.06, 0.10]
 # Tetris Forever (PS5) to Tetris Time Warp's Score Attack (TETRIS.md, run 37's route): presses
 # held 0.3 s, since the game draws about 9 to 17 frames a second and a shorter press can fall
 # between two frames. The package is main's, relinked with the write watch only in a worktree's
-# copy (pass --source and --image-sha256). **The route has no screens yet:** run 37's captures
-# are gone, so the first run is driven through `commands.txt` (the operator lines, logged with
-# captures around each press), and its captures become the references in `references`.
+# copy (pass --source and --image-sha256). Run 37's captures are gone, so the references are the
+# "before" captures of run 20261202-050750-tetrischeck (driven once through `commands.txt`).
+# Limits from that run's scores (READS.md (g)): each screen scores 12 to 31 against its own
+# reference and at least 4 more against the others, except select and type, which look alike;
+# select needs type >= 17 (18.1 to 19.6 on it), and type's limit (14.5) is below select's
+# screens' type scores (15.1 and up).
 [tetris-gameplay]
 title = "Tetris Forever"
 backend = "lift"
@@ -115,6 +118,25 @@ window = [300, 590]
 hold = 0.3
 env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
 steps = ["watch"]
+route = [
+  {screen = "title", limit = 15, settle = 5, wait = 300, press = "Cross"},
+  {screen = "menu", limit = 32, settle = 3, wait = 60, press = "Square"},
+  {screen = "library", limit = 25, settle = 3, wait = 60, press = "Cross"},
+  {screen = "page", limit = 25, settle = 3, wait = 60, press = "Cross"},
+  {screen = "twtitle", limit = 30, settle = 3, wait = 120, press = "Cross"},
+  {screen = "select", limit = 14, settle = 3, wait = 60, press = "Cross", need = ["type >= 17"]},
+  {screen = "type", limit = 14.5, settle = 3, wait = 60, press = "Cross"},
+  {screen = "setup", limit = 20, settle = 3, wait = 60, press = "Cross"},
+]
+[tetris-gameplay.match.screens]
+title = 'run-tetrischeck\title.png'
+menu = 'run-tetrischeck\menu.png'
+library = 'run-tetrischeck\library.png'
+page = 'run-tetrischeck\page.png'
+twtitle = 'run-tetrischeck\twtitle.png'
+select = 'run-tetrischeck\select.png'
+type = 'run-tetrischeck\type.png'
+setup = 'run-tetrischeck\setup.png'
 
 # The window's input as the guest's pad data: the line under the details is scePadReadState's
 # output, and run.log carries one "run: Pad as a title reads it: ..." line per change.
