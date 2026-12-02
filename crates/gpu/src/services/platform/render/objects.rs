@@ -1,10 +1,12 @@
-//! Everything one draw owns on the device besides its targets; released when the draw is over.
+//! Everything one draw owns or shares on the device besides its targets; released when its
+//! batch has finished.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use ash::vk;
 
+use super::batch::Load;
 use super::draw_memory::{Place, lengths};
 use super::layouts::Pipeline;
 use super::pipeline_key::PipelineKey;
@@ -41,14 +43,15 @@ pub(super) struct DrawObjects {
 const POOL_DESCRIPTORS: u32 = 64;
 
 impl DrawObjects {
-    /// The draw's data goes into the held memory, which holds it until the next draw.
+    /// The draw's objects and what its batch must hold. Its data goes into the held memory,
+    /// which holds it until the batch has finished.
     pub fn build(
         context: &Arc<Context>,
         request: &DrawRequest,
         targets: &HashMap<u64, Target>,
         held: &mut Held,
-    ) -> Result<Self, Error> {
-        held.memory.begin(lengths(request))?;
+    ) -> Result<(Self, Load), Error> {
+        let data = held.memory.begin(lengths(request))?;
         let pipeline = timed(Phase::Pipelines, || {
             let make = |key: &PipelineKey| Pipeline::create(context, key);
             held.pipelines.get_or(PipelineKey::new(request), make)
@@ -98,15 +101,23 @@ impl DrawObjects {
         if let Some((bytes, _)) = &request.indices {
             objects.index_buffer = Some(held.memory.put(bytes)?);
         }
-        Ok(objects)
+        let (textures, texture_bytes) = held.textures.take_made();
+        let parts: u64 = objects.parts.iter().map(|part| part.image.bytes).sum();
+        let load = Load {
+            draws: 1,
+            samplers: objects.samplers.len(),
+            images: objects.parts.len() + textures,
+            bytes: data + parts + texture_bytes,
+        };
+        Ok((objects, load))
     }
 }
 
 impl Drop for DrawObjects {
     fn drop(&mut self) {
         let device = &self.context.device;
-        // SAFETY: the handles are owned here or null, and the draw's submission was waited
-        // for before this runs; destroying the pool frees its sets.
+        // SAFETY: the handles are owned here. The draw's batch has finished, or nothing that
+        // was recorded with them was or will be submitted. Destroying the pool frees its sets.
         unsafe {
             device.destroy_descriptor_pool(self.pool, None);
             for view in &self.views {

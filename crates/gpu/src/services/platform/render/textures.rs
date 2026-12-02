@@ -27,6 +27,8 @@ pub(super) struct Textures {
     /// The source bytes of everything held.
     bytes: u64,
     uses: u64,
+    /// The images made since `take_made`, and their memory.
+    made: (usize, u64),
     commands: Commands,
     context: Arc<Context>,
 }
@@ -40,6 +42,7 @@ impl Textures {
             held: HashMap::new(),
             bytes: 0,
             uses: 0,
+            made: (0, 0),
             commands: Commands::create(context)?,
             context: Arc::clone(context),
         })
@@ -58,6 +61,8 @@ impl Textures {
         let kept = || Compared::different(self.held.contains_key(&texture.key));
         measured::texture(&texture.key, texture.bytes.len(), kept);
         let image = Arc::new(self.upload(texture)?);
+        self.made.0 += 1;
+        self.made.1 += image.bytes;
         let held = Held {
             image: Arc::clone(&image),
             source: texture.bytes.clone(),
@@ -69,6 +74,12 @@ impl Textures {
         }
         self.make_room();
         Ok(image)
+    }
+
+    /// How many images were made since the last call, and their memory. A batch that shares
+    /// one keeps it even when another has taken its place.
+    pub fn take_made(&mut self) -> (usize, u64) {
+        std::mem::take(&mut self.made)
     }
 
     /// Lets the longest unused go until the rest fit; a draw that still uses one shares it.

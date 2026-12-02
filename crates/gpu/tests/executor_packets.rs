@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use gpu::{Draw, Error, Executor, Indices, Registers, Renderer};
+use gpu::{Draw, Error, Executor, Flush, Indices, Registers, Renderer};
 use os::{GraphicsEvent, GuestAccess, RegistryError};
 
 /// Guest memory from address 0x1000.
@@ -52,6 +52,10 @@ impl Renderer for Recorder {
         _: &dyn GuestAccess,
     ) -> Result<(), Error> {
         self.0.push((*draw, registers.get(0xa202)));
+        Ok(())
+    }
+
+    fn finish(&mut self, _: Flush) -> Result<(), Error> {
         Ok(())
     }
 }

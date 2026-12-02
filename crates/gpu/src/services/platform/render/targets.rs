@@ -5,6 +5,7 @@ use ash::vk;
 use super::RenderDevice;
 use super::zeros::{ZEROS, fill};
 use crate::model::Error;
+use crate::services::flushes::Flush;
 use crate::services::new_targets::counted;
 use crate::services::platform::resources::{HostBuffer, Image, four_byte_texels, layers};
 use crate::services::renderer::request::TargetSpec;
@@ -33,7 +34,7 @@ impl RenderDevice {
     }
 
     /// The colour target at this address, with its format, when something was rendered into
-    /// it.
+    /// it. The caller has called `finish`.
     pub(in crate::services::platform) fn shown(
         &mut self,
         address: u64,
@@ -63,6 +64,10 @@ impl RenderDevice {
             .is_some_and(|held| held.spec == spec)
         {
             return Ok(());
+        }
+        if self.targets.contains_key(&spec.address) {
+            // Recorded draws may use the image that this one replaces.
+            self.finish(Flush::TargetReplaced)?;
         }
         let (usage, aspect) = if depth {
             let stencil = match spec.has_stencil() {
@@ -112,6 +117,7 @@ impl RenderDevice {
         width: u32,
         height: u32,
     ) -> Result<Option<Vec<u8>>, Error> {
+        self.finish(Flush::TargetShown)?;
         let Some(target) = self.targets.get_mut(&address) else {
             return Ok(None);
         };
