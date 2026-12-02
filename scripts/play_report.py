@@ -10,9 +10,15 @@ import play_sheet
 SHEET_COLUMNS, SHEET_ROWS, CELL_WIDTH = 4, 3, 480
 
 
+def places(folder):
+    """The run folder, and a lift run's test-run folder inside it."""
+    folder = Path(folder)
+    return [folder] + ([folder / 'game'] if (folder / 'game').is_dir() else [])
+
+
 def metrics(folder, window):
     rows, names = [], []
-    for path in sorted(Path(folder).glob('metrics-*.csv')):
+    for path in sorted(path for place in places(folder) for path in place.glob('metrics-*.csv')):
         for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
             if line.startswith('#seconds'):
                 names = line[1:].split(',')
@@ -50,7 +56,21 @@ def screenshots(folder):
             if match:
                 times[Path(match.group(1)).name] = entry.get('t')
     paths = sorted(folder.glob('[0-9][0-9]-*.png'))
+    paths += sorted((folder / 'game' / 'captures').glob('[0-9][0-9][0-9]-*.png'))
     return [(path, times.get(path.name)) for path in paths]
+
+
+def spaced(shots, every):
+    """At most one shot every `every` seconds (all of them for 0): decoding a full frame takes
+    about 2 s, and a lift run takes hundreds."""
+    if not every:
+        return shots
+    kept, last = [], None
+    for path, seconds in shots:
+        if seconds is not None and (last is None or seconds - last >= every):
+            kept.append((path, seconds))
+            last = seconds
+    return kept
 
 
 def sheets(folder, shots):
@@ -68,7 +88,7 @@ def sheets(folder, shots):
 
 
 def anomalies(folder, window, shots):
-    events, engine_shots = play_events.from_log(Path(folder) / 'run.log')
+    events, engine_shots = play_events.from_log(places(folder)[-1] / 'run.log')
     events += play_events.from_steps(Path(folder) / 'steps.jsonl')
     events.sort(key=lambda event: event[0])
     near = []
@@ -98,6 +118,22 @@ def route_markdown(route):
     return lines
 
 
+SAID = ('seen:', 'again:', 'dialog on', 'NO MORE', 'route is done', 'GAME STOPPED', 'GPU 1',
+        'ACTIVATED', 'test_run_used', 'END:', 'PRESS', 'OPERATOR', 'NOT ON')
+
+
+def said(folder):
+    """A lift run's route and run events, from what its driver said."""
+    lines = ['', '## Route and run', '']
+    steps = Path(folder) / 'steps.jsonl'
+    entries = ([json.loads(line) for line in steps.read_text(encoding='utf-8').splitlines()]
+               if steps.exists() else [])
+    for entry in entries:
+        if any(word in entry.get('say', '') for word in SAID):
+            lines.append('- %.1f s: %s' % (entry['t'], entry['say'][:300]))
+    return lines if len(lines) > 3 else lines + ['- nothing said']
+
+
 def anomaly_markdown(anomaly):
     lines = ['', '## Anomaly timeline', '']
     if not anomaly['kinds']:
@@ -125,20 +161,34 @@ def write(folder):
     shots = screenshots(folder)
     route = play_route.check(folder, meta['scenario'], meta.get('checks', {}), [path for path, _ in shots])
     off_route = [item['shot'] for item in route if item['off']]
+    lift = meta['backend'] == 'lift'
+    measured = metrics(folder, meta.get('window'))
+    if lift:
+        measured.update(backend='lift', game_reason=None, gpu_reason=None)
     report = dict(scenario=meta['scenario'], source=meta['source'], backend=meta['backend'], **result,
-                  metrics=metrics(folder, meta.get('window')), route=route, off_route=off_route,
+                  metrics=measured, route=route, off_route=off_route,
                   anomalies=anomalies(folder, meta.get('window'), shots),
-                  screenshots=[path.name for path, _ in shots], sheets=sheets(folder, shots))
+                  screenshots=[path.name for path, _ in shots],
+                  sheets=sheets(folder, spaced(shots, meta.get('sheet_every', 0))))
     (folder / 'report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
     lines = ['# %s: %s%s' % (meta['scenario'], result['outcome'], ' - OFF-ROUTE' if off_route else ''), '',
              '- backend: `%s`' % meta['backend'], '- source: `%s`' % meta['source'],
              '- exit: %s' % result.get('exit_code'),
-             '- ran %s s, steps %s/%s' % (result['seconds'], result['steps_done'], result['steps']),
-             '- runtime frames: 0 (runtime not active); GPU counters: unavailable (runtime not active)',
-             '- metrics rows: %s; input events: %s; captures: %s' %
-             (report['metrics']['seconds_recorded'], report['metrics'].get('input_events', 0),
-              report['metrics'].get('captures', 0))]
-    lines += route_markdown(route) + anomaly_markdown(report['anomalies'])
+             '- ran %s s, steps %s/%s' % (result['seconds'], result['steps_done'], result['steps'])]
+    if lift:
+        lines += ['- host SHA-256 `%s`; image SHA-256 `%s`, unchanged after: %s' % (
+                      meta['host_sha256'], meta['image_sha256'], result.get('image_unchanged')),
+                  '- error: %s; end: %s; closed: %s' % (result.get('step_error'),
+                                                        result.get('ended'), result.get('closed')),
+                  '- frames %s; fps mean %s over the window %s' % (
+                      measured.get('frames'), measured.get('fps_mean'), meta.get('window'))]
+    else:
+        lines.append('- runtime frames: 0 (runtime not active); '
+                     'GPU counters: unavailable (runtime not active)')
+    lines.append('- metrics rows: %s; input events: %s; captures: %s' %
+                 (measured['seconds_recorded'], measured.get('input_events', 0),
+                  measured.get('captures', 0)))
+    lines += (said(folder) if lift else route_markdown(route)) + anomaly_markdown(report['anomalies'])
     lines += ['', '## Screenshots'] + ['- sheet: `%s`' % name for name in report['sheets']]
     lines += ['- `%s`' % name for name in report['screenshots']]
     text = '\n'.join(lines) + '\n'

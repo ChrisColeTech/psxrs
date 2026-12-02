@@ -269,6 +269,11 @@ run 51: main c4b9732 (the draw-memory fix, its last chunk and the batch-times li
     batches ended by end of pipe 657 (9673 draws) and full 273 (13650 draws); batch times: end
     of pipe GPU 1.10 s (1.67 ms each), waited 1.72 s (2.61 ms); full GPU 7.69 s (28.2 ms each),
     waited 8.11 s (29.7 ms). New targets: 0
+    reads by kind (W-READS' measured reads, summed by W-HARNESS's play.py summary, which also
+    gives every number above): textures 64,026, 43,113.9 MB in 15.5 s; streams 122,395,
+    66,743.2 MB in 22.8 s; indices 19,766, 315.4 MB in 0.1 s; buffers 115,126, 148.1 MB in
+    0.2 s; descriptors 386,353, 7.2 MB in 0.5 s. Refusal, fault and stop lines: 0 in the whole
+    run. The raw output was not kept (the owner's rule)
   output: runs\run51-20261201-235312.out.txt, 51419 lines, SHA-256 6dfa5995f2c08bc7...
 
 the owner's rules for runs from now on (2026-12-01, after run 50), in the kit's battle.py
