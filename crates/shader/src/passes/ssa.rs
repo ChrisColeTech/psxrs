@@ -78,6 +78,19 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
             require(program, *value, ValueType::U32)?;
             guarded(guard)
         }
+        Operation::StoreBits {
+            resource,
+            dword,
+            value,
+            mask,
+            guard,
+        } => {
+            require(program, *resource, ValueType::Buffer)?;
+            for word in [dword, value, mask] {
+                require(program, *word, ValueType::U32)?;
+            }
+            guarded(guard)
+        }
         Operation::Export { values, guard, .. } => {
             for value in values.iter().flatten() {
                 require(program, *value, ValueType::U32)?;

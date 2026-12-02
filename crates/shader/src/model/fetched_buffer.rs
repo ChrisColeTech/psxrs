@@ -2,14 +2,16 @@
 
 use std::ops::RangeInclusive;
 
-use super::{BufferShape, Error, Input, RangeCheck, ValueId};
+use super::{BufferAccess, BufferShape, Error, Input, RangeCheck, ValueId};
 use crate::constants::gfx10::ADDRESS_HIGH_MASK;
 use crate::constants::{BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, DWORD_BYTES, MAX_FETCH_ALIGNMENT};
 
-/// A formatted load as the program makes it: the values of its V#'s four words, its record
-/// index, its scalar offset, and the instruction's own offset.
+/// A buffer access as the program makes it: the values of its V#'s four words, its record
+/// index, its scalar offset, and the instruction's own offset. A vertex program only has
+/// formatted loads. A compute program also has formatted stores and dword accesses.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FormattedLoad {
+    pub access: BufferAccess,
     pub descriptor: [ValueId; 4],
     pub index: ValueId,
     pub scalar_offset: ValueId,

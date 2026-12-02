@@ -11,16 +11,16 @@ pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{
     AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage, BinaryOp,
-    BoundMemory, BufferControl, BufferResource, BufferShape, Carry, ChannelSelect, CheckedDispatch,
-    Class, ColorFormat, CompiledShader, Control, DispatchEntry, DispatchInputs, DispatchMemory,
-    DispatchModule, DispatchSize, Domain, DrawWord, EmbeddedProgram, Error, ExportControl,
-    ExportTarget, FetchAttribute, FetchPlan, FetchShader, FetchedBuffer, FetchedResource,
-    FetchedWord, FlowRefusal, FormattedLoad, Generation, ImageControl, ImageResource, ImageShape,
-    IndexSource, Input, Instruction, Interpolation, LogicOp, Loop, MemoryAccess, MemoryRange,
-    Operand, Operation, OtherAccess, OtherWork, Place, Program, RangeCheck, ReadDword,
-    ResourcePlan, SampleLevel, SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage,
-    ShapedImage, TernaryOp, UnaryOp, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath,
-    Work, mnemonic,
+    BoundMemory, BufferAccess, BufferControl, BufferElement, BufferResource, BufferShape, Carry,
+    ChannelSelect, CheckedDispatch, Class, ColorFormat, CompiledShader, Control, DispatchEntry,
+    DispatchInputs, DispatchMemory, DispatchModule, DispatchSize, Domain, DrawWord,
+    EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader,
+    FetchedBuffer, FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation,
+    ImageControl, ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation,
+    LogicOp, Loop, MemoryAccess, MemoryRange, Operand, Operation, OtherAccess, OtherWork, Place,
+    Program, RangeCheck, ReadDword, ResourcePlan, SampleLevel, SamplerResource, ShaderBinary,
+    ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp, Value, ValueId, ValueKind,
+    ValueType, VertexInput, WordPath, Work, mnemonic,
 };
 
 use constants::{

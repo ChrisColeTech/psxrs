@@ -27,6 +27,15 @@ pub enum Operation {
         value: ValueId,
         guard: Option<ValueId>,
     },
+    /// Replaces the bits of `mask` in dword `dword` of a buffer with `value`'s, and leaves the
+    /// others to whichever thread stores them. With no bit set, the dword isn't accessed.
+    StoreBits {
+        resource: ValueId,
+        dword: ValueId,
+        value: ValueId,
+        mask: ValueId,
+        guard: Option<ValueId>,
+    },
     /// Channels the instruction's enable mask leaves out are `None`.
     Export {
         target: ExportTarget,
@@ -51,6 +60,16 @@ impl Operation {
             } => [Some(*resource), Some(*byte_offset), Some(*value), *guard]
                 .into_iter()
                 .flatten()
+                .collect(),
+            Self::StoreBits {
+                resource,
+                dword,
+                value,
+                mask,
+                guard,
+            } => [*resource, *dword, *value, *mask]
+                .into_iter()
+                .chain(*guard)
                 .collect(),
             Self::Export { values, guard, .. } => {
                 values.iter().chain([guard]).flatten().copied().collect()

@@ -5,6 +5,7 @@ mod buffer_shape;
 mod color;
 mod dispatch;
 mod dispatch_approval;
+mod dispatch_buffer;
 mod dispatch_descriptors;
 mod dispatch_memory;
 mod dispatch_module;
@@ -34,6 +35,7 @@ pub use color::ColorFormat;
 pub use dispatch::DispatchEntry;
 pub(crate) use dispatch::check_group;
 pub use dispatch_approval::{CheckedDispatch, DispatchInputs};
+pub use dispatch_buffer::{BufferAccess, BufferElement, DispatchBuffer};
 pub use dispatch_memory::{
     BoundMemory, DispatchMemory, DispatchSize, MemoryRange, OtherAccess, OtherWork, Work,
 };
