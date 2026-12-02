@@ -137,7 +137,7 @@ impl Executor {
                 body,
                 ..
             } => self
-                .operation(opcode, predicated, body, memory, renderer)
+                .measured(opcode, predicated, body, memory, renderer)
                 .map_err(|error| match error {
                     Error::Command { reason, .. } => at(reason),
                     other => at(other.to_string()),

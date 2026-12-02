@@ -1,6 +1,6 @@
 use shader::{
     Error as ShaderError, Generation, ShaderBinary, ShaderRegisters, ShaderStage, WordPath,
-    compile, decode,
+    compile_dispatch, decode,
 };
 
 const SLICE: [u8; 16] = [
@@ -30,11 +30,11 @@ fn known_generation_bytes_normalize_to_identical_ir() -> Result<(), ShaderError>
 
 #[test]
 fn discovers_constant_descriptor_and_binding() -> Result<(), ShaderError> {
-    let compiled = compile(&binary(Generation::Gfx7, SLICE.to_vec()))?;
-    assert_eq!(compiled.constants.len(), 1);
-    assert_eq!(compiled.constants[0].1, 2);
-    assert_eq!(compiled.resources.buffers.len(), 1);
-    let buffer = &compiled.resources.buffers[0];
+    let module = compile_dispatch(&binary(Generation::Gfx7, SLICE.to_vec()))?;
+    assert_eq!(module.constants().len(), 1);
+    assert_eq!(module.constants()[0].1, 2);
+    assert_eq!(module.resources().buffers.len(), 1);
+    let buffer = &module.resources().buffers[0];
     assert_eq!(buffer.location, WordPath::user_data(0));
     assert_eq!(buffer.descriptor, Some([0x0060_0000, 0, 4096, 0x0002_491c]));
     assert_eq!((buffer.descriptor_set, buffer.binding), (0, 0));
@@ -73,7 +73,7 @@ fn trailing_padding_and_short_user_data_are_rejected() {
     let mut missing = binary(Generation::Gfx10, SLICE.to_vec());
     missing.registers.user_sgprs = vec![0; 3];
     assert!(matches!(
-        compile(&missing),
+        compile_dispatch(&missing),
         Err(ShaderError::MissingUserSgpr {
             base: 0,
             available: 3

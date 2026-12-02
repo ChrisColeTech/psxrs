@@ -1,5 +1,7 @@
 #[path = "../../../src/services/platform/context.rs"]
 mod context;
+#[path = "../../../src/services/platform/depth_clamp.rs"]
+mod depth_clamp;
 #[path = "../../../src/services/platform/device_features.rs"]
 mod device_features;
 #[path = "../../../src/services/platform/render/mod.rs"]

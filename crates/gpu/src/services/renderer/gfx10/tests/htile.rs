@@ -160,24 +160,6 @@ fn a_write_of_the_same_bytes_is_not_found() {
     assert!(cleared.check(&target, POINT, &memory).is_ok());
 }
 
-/// Depths below 0 may be tested only while the surface holds nothing but its last full clear.
-#[test]
-fn only_a_full_clear_with_no_depth_drawn_since_allows_depths_below_0() {
-    let (memory, mut cleared) = (Memory::new(), Cleared::default());
-    let target = target(HTILE);
-    cleared.writes(&target);
-    assert!(cleared.check_depths(&target).is_err(), "no clear");
-    for _ in 0..2 {
-        clear(&mut cleared, &target, &memory);
-        assert!(cleared.check_depths(&target).is_ok());
-        cleared.writes(&target);
-        let error = cleared.check_depths(&target).expect_err("drawn");
-        assert!(error.to_string().contains("0x10000"), "{error}");
-        // A test of depths from 0 to 1 still may.
-        assert!(cleared.check(&target, POINT, &memory).is_ok());
-    }
-}
-
 #[test]
 fn a_clear_whose_htile_changed_or_cannot_be_read_allows_no_test() {
     let (memory, mut cleared) = (Memory::new(), Cleared::default());

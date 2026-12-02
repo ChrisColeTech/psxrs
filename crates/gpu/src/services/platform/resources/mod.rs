@@ -3,6 +3,7 @@
 
 mod buffer;
 mod commands;
+mod format_features;
 mod image;
 mod texels;
 

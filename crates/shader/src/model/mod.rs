@@ -4,6 +4,11 @@ mod binary;
 mod buffer_shape;
 mod color;
 mod dispatch;
+mod dispatch_approval;
+mod dispatch_descriptors;
+mod dispatch_memory;
+mod dispatch_module;
+mod dispatch_races;
 mod draw_values;
 mod error;
 mod evaluate;
@@ -14,10 +19,12 @@ mod image;
 mod inputs;
 mod instruction;
 mod ir;
+mod memory_access;
 mod operands;
 mod ops;
 mod plan;
 mod program;
+mod thread_address;
 mod vertex;
 
 pub use agc::{AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage};
@@ -26,6 +33,11 @@ pub use buffer_shape::{BufferShape, ChannelSelect, RangeCheck};
 pub use color::ColorFormat;
 pub use dispatch::DispatchEntry;
 pub(crate) use dispatch::check_group;
+pub use dispatch_approval::{CheckedDispatch, DispatchInputs};
+pub use dispatch_memory::{
+    BoundMemory, DispatchMemory, DispatchSize, MemoryRange, OtherAccess, OtherWork, Work,
+};
+pub use dispatch_module::DispatchModule;
 pub use draw_values::ReadDword;
 pub use error::{Error, FlowRefusal};
 pub use fetch_plan::FetchPlan;
@@ -37,6 +49,8 @@ pub use instruction::{
     mnemonic,
 };
 pub use ir::{FetchedWord, ValueId, ValueKind, ValueType};
+pub use memory_access::{MemoryAccess, Place};
+pub(crate) use memory_access::{accesses, writes_memory};
 pub use ops::{BinaryOp, Domain, LogicOp, TernaryOp, UnaryOp};
 pub use plan::{
     BufferResource, CompiledShader, DrawWord, FetchedResource, ImageResource, ResourcePlan,

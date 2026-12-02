@@ -15,7 +15,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use shader::natural_loops;
-use shader::{Error, Generation, ShaderStage, compile, disassemble, has_translation};
+use shader::{
+    Error, Generation, ShaderStage, compile, compile_dispatch, disassemble, has_translation,
+};
 
 const BLOCKERS_SHOWN: usize = 40;
 
@@ -24,6 +26,9 @@ struct Coverage {
     programs: u64,
     other_stage: u64,
     validated: BTreeMap<&'static str, u64>,
+    /// Refused by `compile`, and compiled by `compile_dispatch`. Nothing validates these:
+    /// only a checked dispatch can have their words.
+    need_check: u64,
     by_stage: BTreeMap<&'static str, u64>,
     invalid: Vec<String>,
     instructions: u64,
@@ -98,8 +103,9 @@ impl Coverage {
         if let Some(shape) = &shape {
             self.loop_shapes.entry(shape.clone()).or_default().0 += 1;
         }
+        let binary = support::dumps::assumed(stage, code);
         let started = Instant::now();
-        let compiled = compile(&support::dumps::assumed(stage, code));
+        let compiled = compile(&binary);
         let compiling = started.elapsed();
         self.compiling += compiling;
         self.slowest = self.slowest.max((compiling, code.len()));
@@ -126,7 +132,13 @@ impl Coverage {
                 Some(Err(message)) => self.invalid.push(message),
                 None => panic!("spirv-val is required for the coverage run"),
             },
-            Err(error) => *self.blockers.entry(blocker(&error)).or_default() += 1,
+            Err(error) => {
+                if matches!(error, Error::Dispatch(_)) && compile_dispatch(&binary).is_ok() {
+                    println!("compiles with a dispatch check: {name} {hash:016x}");
+                    self.need_check += 1;
+                }
+                *self.blockers.entry(blocker(&error)).or_default() += 1;
+            }
         }
     }
 }
@@ -152,12 +164,14 @@ fn coverage_of_every_distinct_program_in_the_dumps_when_enabled() {
          --test coverage_dumps -- --nocapture\n{}\n\
          distinct programs {}; other stages (not pixel, vertex or compute) {}\n\
          compile and pass spirv-val: {validated} ({:.1}%); compiled but invalid: {}\n\
+         compile only with a dispatch check, not validated: {}\n\
          instructions {}; with a translation rule {} ({:.1}%)",
         support::dumps::ASSUMPTION,
         coverage.programs,
         coverage.other_stage,
         share(validated, coverage.programs),
         coverage.invalid.len(),
+        coverage.need_check,
         coverage.instructions,
         coverage.instructions_with_rule,
         share(coverage.instructions_with_rule, coverage.instructions),

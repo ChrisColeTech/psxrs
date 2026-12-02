@@ -40,6 +40,9 @@ pub struct Raster {
     pub clip_disabled: bool,
     /// Clip-space depth runs from -w to w rather than 0 to w.
     pub depth_minus_one_to_one: bool,
+    /// The least and greatest depth that depth is clamped to, as their bits. `None` is the
+    /// viewport's own range, as in every PS4 draw.
+    pub depth_clamp: Option<[u32; 2]>,
 }
 
 /// One target's blend equation, in the register's own factor and function numbers.
@@ -144,6 +147,7 @@ pub fn raster(registers: &Registers) -> Raster {
         },
         clip_disabled: clipper & 1 << 16 != 0 || registers.get(PRIMITIVE_TYPE) == RECT_LIST,
         depth_minus_one_to_one: clipper & 1 << 19 == 0,
+        depth_clamp: None,
     }
 }
 
