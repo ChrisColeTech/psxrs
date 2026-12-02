@@ -150,8 +150,7 @@ impl AgcQueue for Gfx10Queue {
         display: &dyn AgcDisplay,
         guest: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
-        let run = || self.execute(buffer, display, guest);
-        gfx10_times::timed(Part::Buffers, run)
+        gfx10_times::timed(Part::Buffers, || self.execute(buffer, display, guest))
     }
 
     fn frame_done(&self) -> Result<(), RegistryError> {
@@ -169,6 +168,7 @@ impl Gfx10Queue {
         guest: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
         let mut held = self.lock()?;
+        crate::services::gfx10_textures::buffer_starts();
         self.counts.submitted();
         self.points.fetch_add(1, Ordering::Relaxed);
         let refuse = |error: Error| {

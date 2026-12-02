@@ -20,7 +20,12 @@ fn read(count: u64, ms: u64, bytes: u64) -> gpu::Gfx10Spent {
 /// An interval with no PS5 buffer adds nothing, so a PS4 title's lines don't change.
 #[test]
 fn no_buffers_no_line() {
-    assert_eq!(line(&gpu::Gfx10Times::default()), "");
+    let repeats = gpu::Gfx10Textures {
+        reads: 3,
+        same_draw: 1,
+        same_buffer: 1,
+    };
+    assert_eq!(line(&gpu::Gfx10Times::default(), &repeats), "");
 }
 
 /// Every part is named with its count and time, the nested ones inside their own.
@@ -42,12 +47,19 @@ fn the_line_names_every_part() {
         fetch_reads: read(4_500, 50, 3 << 19),
         index_reads: read(4_000, 10, 0),
     };
+    let repeats = gpu::Gfx10Textures {
+        reads: 1_000,
+        same_draw: 120,
+        same_buffer: 700,
+    };
     assert_eq!(
-        line(&times),
+        line(&times, &repeats),
         "lift progress gfx10: 90 buffers 9000 ms, with 4500 draws 8000 ms (building 6000 ms, \
          with 9000 module lookups 20 ms, 9000 compiles 5500 ms and 9000 code reads 300 ms; the \
          device 1900 ms), 90 waits on memory 12 ms, 90 safe-buffer waits 3 ms and 90 flips 40 \
          ms\nlift progress gfx10 reads: 6000 buffers 3072.0 MB 2000 ms, 1000 textures 512.0 MB \
-         900 ms, 4500 formatted loads 1.5 MB 50 ms, 4000 index lists 0.0 MB 10 ms\n"
+         900 ms, 4500 formatted loads 1.5 MB 50 ms, 4000 index lists 0.0 MB 10 ms\nlift \
+         progress gfx10 textures: 1000 reads, 120 of them again in the same draw and 700 again \
+         in another draw of the same buffer\n"
     );
 }

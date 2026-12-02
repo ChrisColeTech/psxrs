@@ -31,6 +31,7 @@ pub(super) fn draw(
     source: DrawSource,
     count: u32,
 ) -> Result<(), String> {
+    crate::services::gfx10_textures::draw_starts();
     let Some(host) = outside.source else {
         return Err("a gfx10 draw with no device to draw on".to_owned());
     };

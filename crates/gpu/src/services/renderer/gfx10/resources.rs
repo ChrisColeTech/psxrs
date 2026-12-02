@@ -18,6 +18,7 @@ use crate::model::Error;
 use crate::model::gfx10::DrawSource;
 use crate::model::gfx10::descriptors::{Image, sampler};
 use crate::model::gfx10::surfaces::Rendered;
+use crate::services::gfx10_textures;
 use crate::services::gfx10_times::{self, Part};
 use crate::services::renderer::bound::Lookup;
 use crate::services::renderer::pool::Pool;
@@ -111,6 +112,7 @@ impl Sources<'_> {
         let texture = image.in_memory().map_err(Error::Unsupported)?;
         let (key, view) = textures::texture(&texture, shape)?;
         let length = key.surface.layout()?.bytes;
+        gfx10_textures::read(key.address, length);
         let kept = (self.guest.textures)(&key);
         let mut pool = Pool::default();
         let reading = (self.guest.memory, &mut pool);
