@@ -860,6 +860,120 @@ The exactness statement sent to the lead:
 - The run's log line `graphics: ...` ends with "a batch records while the one before it runs;
   end-of-pipe writes wait for their draws", which only this build prints.
 
+### Verified
+
+- **The gpu device suite with validation** (`6137ccd`, GPU 1, `PSXRS_VULKAN=1`, the `vksdk-x`
+  layer, `--no-fail-fast --nocapture`): exit code 0, 63 programs, 938 passed, none failed; all
+  108 device lines on PCI bus 04; the only message was `04441` (178, as before). An earlier
+  run on `8abc31e` (63 programs, 937 passed) failed only `device_batch_label`, which found the
+  `Describing` gap above.
+- **The 300 scenes match main's pixels byte for byte:** main `dd3cd5d`'s were saved
+  (`PSXRS_BATCH_PIXELS_OUT`, 117,964,800 bytes) and the suite run above compared them
+  (`PSXRS_BATCH_PIXELS_IN`).
+
+### The measuring runs (the lead's quiet turn, 14:12 to 15:00)
+
+Main first, as the lead asked: `20261202-141246-overlapmain2`, main `dd3cd5d`'s host
+(`929c2766...`). **This time the route was done** (notice 62 s, title 121 s, part 3 at 244 s);
+quit at the limit, exit code 0, `test_run_used` 0, image `cc3c75ea...` unchanged, 0 refusal,
+fault or stop lines, load 20% (19 to 25%). The first run's stall didn't come back.
+
+Then this wave: `20261202-143829-overlapmine`, `1011fb9`'s host (`b27bd6bb...`; its graphics
+line shows this build). Route done (part 3 at 253 s), image unchanged, 0 refusal, fault or stop
+lines, load 21% (20 to 28%). **`play.py` died at about 1,358 s** (exit code 1, no
+`result.json`), at the same moment as two unrelated waiting shells of this agent, so the shells
+were probably ended from outside; the player was left running and was quit through its control
+pipe (`quit`, by PID), and exited. **That is a harness fault** (the lead, 2026-12-02): a run
+must survive its parent shell dying, or at least write `result.json`; here `play.py` died with
+its shell and left neither a result nor a closed player. So both runs are compared over
+**395 to 1,350 s**:
+
+| | Main (`dd3cd5d`) | This wave (`1011fb9`) |
+|---|---|---|
+| **fps** | 6.09 (5,824 flips in 956.0 s) | **6.17** (5,961 in 966.6 s), +1.3% |
+| Submits a frame | 55.6 ms (324.0 s) | **45.5 ms** (271.0 s) |
+| Batches a frame | 22.9 ms (133.3 s) | **10.2 ms** (60.7 s) |
+| Reads a frame | 18.1 ms | 18.9 ms |
+| End of pipe: batches, GPU, CPU waited | 52,416, 41.8 s (0.80 ms each), 65.9 s | 53,649, 47.0 s (0.88 ms each), **47.2 s** |
+| Full: batches, GPU, CPU waited | 5,824, 49.1 s (8.44 ms each), 66.9 s | 5,961, 50.9 s (8.54 ms each), **13.4 s** |
+| Waits for a queued write (`Ordered`) | | none (the batches phase counts equal the batches) |
+
+Over the whole of main's window (395 to 1,495 s) it was 6.09 fps too.
+
+**What it shows.** The batch waits fell by more than half (22.9 to 10.2 ms a frame) and the
+submits by 10 ms a frame, but **the frame rate moved by 1.3%**: Neptunia's battle flip (about
+162 ms) isn't paced by the thread that submits (45 to 56 ms of it). A full batch's GPU time is
+now almost all hidden behind recording (13.4 s waited for 50.9 s of GPU). An end-of-pipe batch
+is still waited for about as long as its GPU time: about 18 draws (about 2 ms of recording)
+separate two of them, and the next send must take back the one before, while the GPU's time
+for each grew from 0.80 to 0.88 ms with the overlap. The rest of the frame (about 115 ms) is
+outside the submits, in the guest's own threads; that is where Neptunia's rate is set now.
+
+### What paces Neptunia's flip (existing lines only, nothing built)
+
+From the per-thread HLE lines (`lift progress <ms>: ... threads: ...`, 96 rows of 10 s each in
+400 to 1,350 s), per 10 s, main / this wave:
+
+| Thread | In HLE | Of it | Outside HLE |
+|---|---|---|---|
+| **1, the flip thread** (61 / 62 `sceVideoOutSubmitFlip`) | 4.83 / 4.35 s | `sceGnmSubmitCommandBuffers` 3.39 / 2.81 s (56 / 45 ms a frame), `sceKernelWaitEqueue` 0.53 / 0.51 s, `scePthreadCondWait` 0.30 / 0.40 s, the flip 0.21 / 0.20 s, about 31,000 mutex locks and unlocks and 14,000 shader updates | **5.17 / 5.65 s, about 85 / 91 ms a frame** |
+| 104 | 1.47 / 1.54 s | about 250,000 / 224,000 calls, nearly all `scePthreadYield` | about 8.5 s: a worker spinning with yields |
+| 3, 4, 5, 71, 77, 78 | 8.3 to 9.5 s | `scePthreadCondWait`, `nanosleep` | idle |
+
+**Thread 1 paces the flip**, and more than half of its frame is outside HLE, in lifted code: the
+10 ms that the wave took out of its submits came back as time outside HLE (85 to 91 ms a
+frame). Whether that time is computing or a guest-side wait (on thread 104, say) isn't visible:
+`PSXRS_LIFT_WHERE`'s samples of thread 1 are all at import trampolines (`rip=7fff...`; 37 of 149
+in one import called under `14074980f`, 17 under `140753d61`), so it sees a thread only inside an
+import.
+
+### Tetris (the same quiet turn, `play.py tetris-gameplay`, window 200 to 590 s)
+
+| | fps | Rows | Renderer, all phases | Alone: batches, waited each | Target shown: waited each |
+|---|---|---|---|---|---|
+| This wave (`20261202-150227-overlaptetris`) | 18.82 (7,358 flips) | 61 to 64 ms to 380 s, then 44 to 45 | 32.0 s, **4.35 ms a frame** | 88,296, 0.162 ms | 1.25 ms |
+| Main (`20261202-151602-overlaptetrismain`) | 20.85 (8,147 flips) | 57 ms to 340 s, then 41 to 42 | 35.1 s, **4.31 ms a frame** | 97,764, 0.162 ms | 1.22 ms |
+
+Both: exit code 0, `test_run_used` 0, image `cb685fbc...` unchanged, 0 refusal, fault or stop
+lines, load 11%. **The wave's run was about 10% slower, but not in the renderer:** its time a
+frame and each batch's wait are the same on both. Tetris is a PS5 title; its batches end only at
+waiting flushes (alone, target shown), so the wave's only change on its path is the submit
+split into `send` and `wait_sent` and the buffer and ring swap, inside those 4.3 ms. The other
+5 ms a frame are outside the renderer, and the step to the fast segment came at 340 s on main and
+390 s here (G38 saw the same step move between runs).
+
+**The repeat** (`20261202-152942-overlaptetris2`, this wave's host, the same quiet turn): exit
+code 0, `test_run_used` 0, image unchanged, 0 refusal, fault or stop lines, load 12%. **19.81
+fps** (7,743 flips in 390.9 s), 5.0% below main's 20.85; rows 59 to 61 ms to 340 s, then 44 to
+45 ms (main: 57, then 41 to 42). The renderer again took no more a frame: 33.0 s, **4.26 ms**
+(main 4.31). Batch waits alone 0.160 ms each, target shown 1.20 ms.
+
+**So Tetris is slower with this wave, twice (10% and 5%), with the renderer's own time a frame
+unchanged: the gap is outside it,** in time this wave's code doesn't time. Not yet explained.
+By the lead's rule (more than 3% slower) **the wave is not offered for merge** until the cause
+is found. Candidates not yet checked: the second command buffer's pool and ring (more host
+memory touched per batch, 2 x `KEPT_DRAW_BYTES`), the submit lock held in a different pattern,
+or the guest threads reacting to a different flip or label timing; a main / wave pair of runs
+with the per-thread HLE lines compared (as for Neptunia above) is the next step.
+
+### Brief for the next agent: a sampler of the flip thread (asked by the lead)
+
+Not started: the wave's 3 hours ran out. The lead's request: an opt-in host-side sampler (an
+environment switch, off by default; Win32 calls only in `services/platform`) that suspends a
+chosen guest thread about 1,000 times a second, reads its RIP and resumes it; maps each RIP to
+its lifted guest function; and reports the top functions with their guest addresses and shares.
+It also tracks thread 104: what address it spins on between its yields, and whether thread 1
+ever waits on it. **The top-20 table goes to the lead before any fix is chosen.** Facts found:
+- Guest threads run in `lift-image.exe`, a process of their own (`READS.md`, `guest_process.rs`):
+  the sampler opens their threads from the host (`OpenThread`, `SuspendThread`,
+  `GetThreadContext`, `ResumeThread`).
+- Lifted functions are C functions named `f_<guest address>` in the package's
+  `generated/chunk_*.c` (`void f_140000020(Cpu *c)`). The package has no `.pdb` or `.map`, so
+  mapping a host RIP needs the image linked with a map file, or a table of function starts
+  the image carries; samples inside import trampolines (`7fff...`) count under the import.
+- `PSXRS_LIFT_WHERE` already names threads by guest id and prints their registers; reuse its
+  thread lookup rather than adding another.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
