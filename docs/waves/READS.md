@@ -782,3 +782,36 @@ and the line. `renderer/tests/bound_watch.rs`: an "unchanged" with nothing kept 
 A `KeptTexture` holds a device image, so no test without a device reaches the skip itself; the
 measuring run does, through its `skipped` count.
 
+**Gate on `d78201b`:** fmt exit 0 with no output, workspace clippy exit 0, `cargo test
+--workspace` 1,924 passed. The copy was relinked host-only (the image unchanged,
+`cc3c75ea...`, "already holds this runner"; `psxrs-lift-run.exe` is this build, `e067b6b5...`).
+
+### The measuring run (2026-12-02, 04:29:07, `--label watchskip`, on the lead's GPU 1 turn)
+
+`build\play\20261202-042907-watchskip`: the whole 1,500 s, bus 04, quit at the time limit, exit
+code 0, `test_run_used` 0, image unchanged; 0 refusal, fault or stop lines. Route done, battle
+from about 390 s; the last capture is the same first-battle tutorial screen as the checking
+run's (by eye). Load 25% mean (20 to 32%; run 52: 21%). `play.py summary` over 395 to 1,495 s,
+against run 52's battle (380 to 465 s):
+
+| | Run 52 | This run |
+|---|---|---|
+| fps | 2.80 (257 flips in 91.8 s) | **3.92** (4,331 in 1,104.3 s); 395 to 485 s alone: 3.58 |
+| Row medians | 300 to 360 ms | 229 to 284 ms |
+| Submit time a frame | 242 ms (62.3 s) | 136 ms (588.3 s) |
+| Reads, share of submits | 57.4% | 38.6% |
+| Batches, share of submits | 22.8% | 30.9% |
+| Texture reads | 185,336, 124,755 MB, 22.1 s | **16, 6.6 MB, 0.0 s** |
+| Streams a frame | 147 MB | 147 MB (637,382 MB in 141.7 s) |
+
+The last watch-check line: `3336472 texture uses; 0 unknown, 357 with nothing to compare,
+changed 11303 (same bytes 11303, different 0), unchanged 3324812 (skipped 3324812; checked:
+same bytes 0, different 0 = disagreements)`. 99.65% of uses were skipped; every "changed" use
+was read and compared, and all had the same bytes.
+
+**Not timed on its own: the looks.** The reads phase is 227.1 s, and the read kinds add up to
+176.4 s (streams 141.7, descriptors 20.9, buffers 9.0, indices 4.8). Most of the other 50.7 s
+is likely the 3.3 million looks, about 15 us each, but nothing times them apart. **The limits
+now:** streams (24% of submits) and batches (31%, full batches 28 ms of GPU each). Step 5 (PS5
+textures and streams) waits for the lead.
+
