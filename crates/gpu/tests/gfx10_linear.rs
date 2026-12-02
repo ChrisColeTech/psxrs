@@ -156,6 +156,35 @@ fn a_change_to_the_memory_is_seen_by_the_next_draw() {
     check(&title, |x, y| [if (x, y) == corner { 77 } else { 200 }; 3]);
 }
 
+/// A texture of two compare blocks (512 KB) that the device keeps: drawn again unchanged, then
+/// with only its second block changed, then with only its first three rows changed. Each frame
+/// must show what memory held at its own draw, in both halves.
+#[test]
+fn a_change_in_any_block_of_a_kept_texture_is_seen() {
+    let Some(title) = title() else { return };
+    let size = (1024, 512);
+    let half = 0x4_0000;
+    title.put(FREE, &rows(size, |_, _| [30]));
+    let textures = [plane(FREE, size); 3];
+    let row = |y: u32| nearest(y, size.1);
+    for _ in 0..2 {
+        assert_eq!(title.submit(&frame(textures)), Ok(0));
+        check(&title, |_, _| [30; 3]);
+    }
+    title.put(FREE + half, &vec![90; half as usize]);
+    assert_eq!(title.submit(&frame(textures)), Ok(0));
+    check(&title, |_, y| [if row(y) >= 256 { 90 } else { 30 }; 3]);
+    // Row 2 is the first that a pixel samples.
+    title.put(FREE, &rows((1024, 3), |_, _| [150]));
+    assert_eq!(title.submit(&frame(textures)), Ok(0));
+    let wanted = |y: u32| match row(y) {
+        ..=2 => 150,
+        at if at >= 256 => 90,
+        _ => 30,
+    };
+    check(&title, |_, y| [wanted(y); 3]);
+}
+
 /// Textures that share memory with a target, its HTILE, or the target of the same draw, at
 /// either end. One that ends where a target starts is read.
 #[test]

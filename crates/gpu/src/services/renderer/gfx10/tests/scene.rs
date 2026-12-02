@@ -15,6 +15,8 @@ use crate::formats::gfx10::decode;
 use crate::model::gfx10::DrawSource;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::services::gfx10::State;
+use crate::services::renderer::bound::Lookup;
+use crate::services::renderer::request::TextureKey;
 use words::*;
 
 const VERTEX: u64 = 0x1000;
@@ -108,9 +110,11 @@ fn run(
         point: 1,
         unrestricted_depth,
     };
-    // Each build compiles for itself: nothing is kept from one to the next.
+    // Each build compiles for itself and reads each texture as new: nothing is kept from one
+    // to the next.
     let modules = Modules::default();
-    let kept = (rendered, &modules);
+    let textures = |_: &TextureKey| None;
+    let kept = (rendered, &modules, &textures as Lookup);
     request(draw, kept, preserves, memory).map_err(|error| error.to_string())
 }
 

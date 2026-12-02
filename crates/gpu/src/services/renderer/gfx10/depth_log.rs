@@ -121,6 +121,8 @@ pub(super) fn unmade(
         rendered,
         memory,
         modules: &modules,
+        // Nor does it use a kept texture: every texture is read as new.
+        textures: &|_| None,
     };
     // The layers, the rectangles and special floats change the module, and not what it reads.
     let vertex = stage::vertex(Reader(draw.state), (1, false), &reach, false, guest)?;

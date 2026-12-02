@@ -19,8 +19,11 @@ use crate::model::gfx10::DrawSource;
 use crate::model::gfx10::descriptors::{Image, sampler};
 use crate::model::gfx10::surfaces::Rendered;
 use crate::services::gfx10_times::{self, Part};
-use crate::services::renderer::request::{Bound, TextureBytes, TextureSpec};
+use crate::services::renderer::bound::Lookup;
+use crate::services::renderer::pool::Pool;
+use crate::services::renderer::request::{Bound, TextureSpec};
 use crate::services::renderer::stages::{read, words_at};
+use crate::services::renderer::texture_reads::texture_bytes;
 use crate::services::renderer::{samplers, textures};
 
 /// The type's two bits, and bit 10, which the title sets. Both references read only the first
@@ -28,12 +31,14 @@ use crate::services::renderer::{samplers, textures};
 const INDEX_TYPE_BITS: u32 = 0x403;
 
 /// What a draw can read: the targets drawn into, and the memory that isn't theirs. With them,
-/// the modules kept for its programs.
+/// the modules kept for its programs, and the device's kept textures (a lookup that changes
+/// nothing there).
 #[derive(Clone, Copy)]
 pub(super) struct Guest<'a> {
     pub rendered: &'a Rendered,
     pub memory: &'a dyn GuestAccess,
     pub modules: &'a Modules,
+    pub textures: Lookup<'a>,
 }
 
 impl<'a> Guest<'a> {
@@ -97,16 +102,20 @@ impl Sources<'_> {
     }
 
     /// The texture's bytes as memory holds them now. Its whole range must be outside every
-    /// target and its HTILE, which the checked memory refuses. The device keeps the image with
-    /// the bytes it was made from and compares them on every use, as it does for the PS4's
-    /// (`platform/render/textures.rs`), so a change is seen by the next draw. A write **during**
-    /// this read isn't: only the title can prevent that.
+    /// target and its HTILE, which the checked memory refuses for every block it reads. As
+    /// for the PS4's (`texture_reads`), **every byte is read and compared on every use** with
+    /// those of the image the device keeps for it: when all match, the draw uses that image,
+    /// and otherwise the bytes memory holds. So a change is seen by the next draw. A write
+    /// **during** this read isn't: only the title can prevent that.
     fn in_memory(&self, image: &Image, shape: ImageShape) -> Result<Bound, Error> {
         let texture = image.in_memory().map_err(Error::Unsupported)?;
         let (key, view) = textures::texture(&texture, shape)?;
         let length = key.surface.layout()?.bytes;
-        let read_all = || read(self.guest.memory, key.address, length);
-        let bytes = TextureBytes::New(gfx10_times::read(Part::TextureReads, length, read_all)?);
+        let kept = (self.guest.textures)(&key);
+        let mut pool = Pool::default();
+        let reading = (self.guest.memory, &mut pool);
+        let compared = || texture_bytes(kept, reading, key.address, length);
+        let bytes = gfx10_times::read(Part::TextureReads, length, compared)?;
         Ok(Bound::Texture(TextureSpec { key, view, bytes }))
     }
 }
