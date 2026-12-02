@@ -109,6 +109,7 @@ impl Translator<'_> {
                 continue;
             }
             let value = self.read(instruction, register)?;
+            self.check_effect(instruction)?;
             let lane = self.lane()?;
             let guard = (self.known(lane) != Some(true)).then_some(lane);
             self.program.block.push(Operation::StoreDword {

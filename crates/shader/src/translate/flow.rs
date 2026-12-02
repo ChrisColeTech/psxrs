@@ -5,7 +5,7 @@
 
 use super::Translator;
 use crate::constants::opcodes::sopp;
-use crate::constants::{DWORD_BYTES, FIELD_BRANCH, SOPP_BRANCHES};
+use crate::constants::{DWORD_BYTES, FIELD_BRANCH, QUAD_DOUBT_LOOP, SOPP_BRANCHES};
 use crate::formats::branch_target;
 use crate::model::{Class, Error, Instruction, Operand, ValueId};
 
@@ -39,9 +39,11 @@ impl Translator<'_> {
             return Ok(());
         };
         self.not_empty = None;
+        let reached = self.reachable();
         for edge in edges {
             self.active = self.or(self.active, edge)?;
         }
+        self.rejoin(offset, reached);
         Ok(())
     }
 
@@ -78,10 +80,14 @@ impl Translator<'_> {
                 let reason = "a backward branch to a loop that is not open";
                 return Err(self.error(instruction, FIELD_BRANCH, reason));
             };
+            if self.branch_in_doubt() {
+                return Err(self.error(instruction, FIELD_BRANCH, QUAD_DOUBT_LOOP));
+            }
             let again = self.or(self.frames[depth].again, edge)?;
             self.frames[depth].again = again;
         } else {
             self.pending.entry(target).or_default().push(edge);
+            self.fork(target, self.active);
         }
         let stays = self.not(taken)?;
         self.active = self.and(self.active, stays)?;

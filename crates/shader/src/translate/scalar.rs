@@ -119,6 +119,9 @@ impl Translator<'_> {
         let opcode = instruction.opcode;
         if let Some((_, invert)) = MASK_MOVE.iter().find(|row| row.0 == opcode) {
             let mut value = self.mask(instruction, instruction.sources[0])?;
+            if opcode == sop1::S_WQM_B64 {
+                self.whole_quads(value)?;
+            }
             if *invert {
                 value = self.not(value)?;
             }
