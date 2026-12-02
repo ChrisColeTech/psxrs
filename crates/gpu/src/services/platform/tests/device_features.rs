@@ -10,6 +10,7 @@ use super::{Supported, listed};
 
 const RANGE: &CStr = c"VK_EXT_depth_range_unrestricted";
 const CLAMP: &CStr = c"VK_EXT_depth_clamp_control";
+const ROBUST: &CStr = c"VK_EXT_robustness2";
 
 fn extension(name: &CStr) -> vk::ExtensionProperties {
     let extension = vk::ExtensionProperties::default();
@@ -21,13 +22,16 @@ fn each_extension_is_found_only_by_its_own_name() {
     let others = [
         c"VK_EXT_depth_range_unrestricted_2",
         c"VK_EXT_depth_clamp_zero_one",
+        c"VK_EXT_robustness",
     ];
     for (names, wanted) in [
-        (vec![], [false, false]),
-        (others.to_vec(), [false, false]),
-        (vec![others[0], RANGE], [true, false]),
-        (vec![others[1], CLAMP], [false, true]),
-        (vec![CLAMP, RANGE], [true, true]),
+        (vec![], [false, false, false]),
+        (others.to_vec(), [false, false, false]),
+        (vec![others[0], RANGE], [true, false, false]),
+        (vec![others[1], CLAMP], [false, true, false]),
+        (vec![CLAMP, RANGE], [true, true, false]),
+        (vec![others[2], ROBUST], [false, false, true]),
+        (vec![ROBUST, CLAMP, RANGE], [true, true, true]),
     ] {
         let list = names.iter().map(|name| extension(name)).collect();
         assert_eq!(listed(Ok(list)), (wanted, None), "{names:?}");
@@ -37,15 +41,15 @@ fn each_extension_is_found_only_by_its_own_name() {
 /// Both are off, and the log gets one line with the error. Nothing fails, so a device is still
 /// made, and a draw that needs one stops by name (`gfx10/tests/range.rs`).
 #[test]
-fn a_list_that_cannot_be_read_turns_both_off_with_one_line() {
+fn a_list_that_cannot_be_read_turns_all_off_with_one_line() {
     let error = vk::Result::ERROR_OUT_OF_HOST_MEMORY;
     let (on, line) = listed(Err(error));
     let line = line.expect("a line");
-    assert_eq!(on, [false, false]);
+    assert_eq!(on, [false, false, false]);
     assert_eq!(line.lines().count(), 1);
     let code = error.as_raw().to_string();
-    let names = [RANGE, CLAMP].map(|name| name.to_str().expect("a name"));
-    for part in [names[0], names[1], "aren't used", &code] {
+    let names = [RANGE, CLAMP, ROBUST].map(|name| name.to_str().expect("a name"));
+    for part in [names[0], names[1], names[2], "aren't used", &code] {
         assert!(line.contains(part), "{part}: {line}");
     }
 }
@@ -53,7 +57,8 @@ fn a_list_that_cannot_be_read_turns_both_off_with_one_line() {
 /// Only what is supported is turned on.
 #[test]
 fn only_the_supported_extensions_are_turned_on() {
-    for (range, clamp) in [(false, false), (true, false), (false, true), (true, true)] {
+    for bits in 0..8 {
+        let [range, clamp, robust] = [1, 2, 4].map(|bit| bits & bit != 0);
         let supported = Supported {
             anisotropic: false,
             rectangles: false,
@@ -61,9 +66,20 @@ fn only_the_supported_extensions_are_turned_on() {
             preserves_special_floats: false,
             unrestricted_depth_range: range,
             depth_clamp_control: clamp,
+            robust_buffers: robust,
         };
-        let expected = [(range, RANGE), (clamp, CLAMP)];
-        let expected = expected.iter().filter(|(on, _)| *on).count();
-        assert_eq!(supported.extensions().count(), expected);
+        let expected = [(range, RANGE), (clamp, CLAMP), (robust, ROBUST)];
+        let expected: Vec<&CStr> = expected
+            .iter()
+            .filter(|(on, _)| *on)
+            .map(|it| it.1)
+            .collect();
+        let names: Vec<&CStr> = supported
+            .extensions()
+            // SAFETY: each pointer is one of `OPTIONAL`'s static, terminated names.
+            .map(|name| unsafe { CStr::from_ptr(name) })
+            .collect();
+        assert_eq!(names, expected);
+        assert_eq!(supported.features().robust_buffer_access, u32::from(robust));
     }
 }

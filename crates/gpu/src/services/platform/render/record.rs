@@ -132,9 +132,13 @@ pub(super) fn draw(
         samples.begin(buffer);
     }
     let (graphics, pipeline) = (vk::PipelineBindPoint::GRAPHICS, &objects.pipeline);
+    // Each stream is bound with its own size, so a read past it is out of range (0 on a robust
+    // device), not the next stream's bytes.
     let streams = objects.vertex_buffers.iter();
-    let (vertex_buffers, offsets): (Vec<_>, Vec<_>) =
-        streams.map(|place| (place.buffer, place.offset)).unzip();
+    let (vertex_buffers, places): (Vec<_>, Vec<_>) = streams
+        .map(|place| (place.buffer, (place.offset, place.size)))
+        .unzip();
+    let (offsets, sizes): (Vec<_>, Vec<_>) = places.into_iter().unzip();
     // SAFETY: the buffer is recording; the pipeline, sets and views are owned by `objects` and
     // the targets, and the buffer by the draw memory, which all outlive the submission; the
     // arrays above live through the calls that read them; the targets are in the layouts the
@@ -149,7 +153,8 @@ pub(super) fn draw(
         device.cmd_set_blend_constants(buffer, &request.blend_constants);
         device.cmd_bind_descriptor_sets(buffer, graphics, pipeline.layout, 0, &objects.sets, &[]);
         if !vertex_buffers.is_empty() {
-            device.cmd_bind_vertex_buffers(buffer, 0, &vertex_buffers, &offsets);
+            let sizes = Some(sizes.as_slice());
+            device.cmd_bind_vertex_buffers2(buffer, 0, &vertex_buffers, &offsets, sizes, None);
         }
         let (count, instances) = (request.count, request.instances);
         match (&objects.index_buffer, &request.indices) {

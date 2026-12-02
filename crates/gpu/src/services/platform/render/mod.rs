@@ -88,6 +88,11 @@ impl RenderDevice {
         self.held.textures.kept(key)
     }
 
+    /// Whether a read past a bound buffer reads 0 (`Supported::robust_buffers`).
+    pub fn robust_buffers(&self) -> bool {
+        self.context.supported.robust_buffers
+    }
+
     /// Executes one draw alone, after everything recorded before it, and waits for the device
     /// to finish it.
     pub fn draw(&mut self, request: &DrawRequest) -> Result<(), Error> {

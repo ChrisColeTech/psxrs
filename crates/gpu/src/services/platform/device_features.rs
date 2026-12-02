@@ -26,33 +26,82 @@ pub(crate) struct Supported {
     /// Depth may be clamped to a range of its own, and not to the viewport's: the device has
     /// `VK_EXT_depth_clamp_control` and its feature, and both are turned on.
     pub depth_clamp_control: bool,
+    /// A read past a bound buffer's range reads 0, as the console's past a V#'s records
+    /// (docs/waves/READS.md, W-STREAMS): the device has `VK_EXT_robustness2`'s
+    /// `robustBufferAccess2` and the core `robustBufferAccess` it needs, and both are turned on.
+    /// Without it, a draw that fetches past its records is refused by name.
+    pub robust_buffers: bool,
 }
 
 /// The extensions that only some devices have, in the order that `listed` answers.
-const OPTIONAL: [&CStr; 2] = [ash::ext::depth_range_unrestricted::NAME, depth_clamp::NAME];
+const OPTIONAL: [&CStr; 3] = [
+    ash::ext::depth_range_unrestricted::NAME,
+    depth_clamp::NAME,
+    ash::ext::robustness2::NAME,
+];
+
+/// The features of optional extensions that are turned on when the device is made.
+pub(super) struct Chained {
+    clamp: depth_clamp::Features,
+    robust: vk::PhysicalDeviceRobustness2FeaturesEXT<'static>,
+}
+
+impl Chained {
+    /// `info` with each supported one chained to it.
+    pub fn chain<'a>(
+        &'a mut self,
+        supported: &Supported,
+        mut info: vk::DeviceCreateInfo<'a>,
+    ) -> vk::DeviceCreateInfo<'a> {
+        if supported.depth_clamp_control {
+            info = info.push_next(&mut self.clamp);
+        }
+        if supported.robust_buffers {
+            info = info.push_next(&mut self.robust);
+        }
+        info
+    }
+}
 
 impl Supported {
     /// The optional extensions to turn on.
     pub(super) fn extensions(&self) -> impl Iterator<Item = *const c_char> {
-        let on = [self.unrestricted_depth_range, self.depth_clamp_control];
+        let on = [
+            self.unrestricted_depth_range,
+            self.depth_clamp_control,
+            self.robust_buffers,
+        ];
         let pairs = OPTIONAL.into_iter().zip(on);
         pairs.filter_map(|(name, on)| on.then_some(name.as_ptr()))
+    }
+
+    /// The optional features to chain to the device's creation, all on.
+    pub(super) fn chained() -> Chained {
+        Chained {
+            clamp: depth_clamp::Features::new(true),
+            robust: vk::PhysicalDeviceRobustness2FeaturesEXT::default().robust_buffer_access2(true),
+        }
     }
 
     pub(super) fn query(instance: &Instance, physical: vk::PhysicalDevice) -> Self {
         // SAFETY: physical belongs to instance and the list is returned by value.
         let extensions = unsafe { instance.enumerate_device_extension_properties(physical) };
-        let ([unrestricted_depth_range, has_clamp], problem) = listed(extensions);
+        let ([unrestricted_depth_range, has_clamp, has_robust], problem) = listed(extensions);
         if let Some(problem) = problem {
             eprintln!("{problem}");
         }
         let mut clamp = depth_clamp::Features::new(false);
+        let mut robust = vk::PhysicalDeviceRobustness2FeaturesEXT::default();
+        let mut all = vk::PhysicalDeviceFeatures2::default();
         if has_clamp {
-            let mut all = vk::PhysicalDeviceFeatures2::default().push_next(&mut clamp);
-            // SAFETY: physical belongs to instance, which is for Vulkan 1.3. The device has the
-            // chained structure's extension, and the structure lives through the call.
-            unsafe { instance.get_physical_device_features2(physical, &mut all) };
+            all = all.push_next(&mut clamp);
         }
+        if has_robust {
+            all = all.push_next(&mut robust);
+        }
+        // SAFETY: physical belongs to instance, which is for Vulkan 1.3. The device has each
+        // chained structure's extension, and the structures live through the call.
+        unsafe { instance.get_physical_device_features2(physical, &mut all) };
         // SAFETY: physical belongs to instance and the features are returned by value.
         let features = unsafe { instance.get_physical_device_features(physical) };
         let on = |feature: vk::Bool32| feature == vk::TRUE;
@@ -65,6 +114,9 @@ impl Supported {
             preserves_special_floats: on(floats.shader_signed_zero_inf_nan_preserve_float32),
             unrestricted_depth_range,
             depth_clamp_control: has_clamp && clamp.is_on(),
+            robust_buffers: has_robust
+                && on(robust.robust_buffer_access2)
+                && on(features.robust_buffer_access),
             anisotropic: on(features.sampler_anisotropy),
             rectangles: on(features.geometry_shader) && on(features.pipeline_statistics_query),
             exact_samples: on(features.occlusion_query_precise),
@@ -75,6 +127,7 @@ impl Supported {
     pub(super) fn features(&self) -> vk::PhysicalDeviceFeatures {
         vk::PhysicalDeviceFeatures::default()
             .depth_clamp(true)
+            .robust_buffer_access(self.robust_buffers)
             .sampler_anisotropy(self.anisotropic)
             .texture_compression_bc(true)
             .geometry_shader(self.rectangles)
@@ -84,9 +137,9 @@ impl Supported {
 }
 
 /// Whether the device's list of extensions has each of `OPTIONAL`. A list that can't be read
-/// counts as one without them, with one line for the log: only some PS5 draws need them, and
-/// they stop by name. Device creation reads the list for nothing else.
-fn listed(extensions: VkResult<Vec<vk::ExtensionProperties>>) -> ([bool; 2], Option<String>) {
+/// counts as one without them, with one line for the log: only some draws need them, and they
+/// stop by name. Device creation reads the list for nothing else.
+fn listed(extensions: VkResult<Vec<vk::ExtensionProperties>>) -> ([bool; 3], Option<String>) {
     match extensions {
         Ok(all) => {
             let has = |name| {
@@ -97,9 +150,9 @@ fn listed(extensions: VkResult<Vec<vk::ExtensionProperties>>) -> ([bool; 2], Opt
         }
         Err(error) => {
             let error = vk_error("device-extension enumeration", error);
-            let [range, clamp] = OPTIONAL.map(CStr::to_string_lossy);
-            let line = format!("{range} and {clamp} aren't used: {error}");
-            ([false; 2], Some(line))
+            let [range, clamp, robust] = OPTIONAL.map(CStr::to_string_lossy);
+            let line = format!("{range}, {clamp} and {robust} aren't used: {error}");
+            ([false; 3], Some(line))
         }
     }
 }

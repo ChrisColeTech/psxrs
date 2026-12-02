@@ -146,7 +146,9 @@ pub(crate) struct DrawRequest {
     pub topology: vk::PrimitiveTopology,
     pub count: u32,
     pub instances: u32,
-    /// Added to every vertex index.
+    /// Added to every vertex index. A PS4 draw's per-vertex streams start at its least vertex
+    /// record, and this is the fetch shader's offset lowered by that record
+    /// (`renderer/vertex_range.rs`).
     pub vertex_offset: i32,
     pub viewport: Viewport,
     pub scissor: Scissor,
