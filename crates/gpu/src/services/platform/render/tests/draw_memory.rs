@@ -2,8 +2,10 @@
 
 use std::sync::Arc;
 
-use super::{DrawMemory, LEAST_BYTES, Place};
-use crate::constants::{KEPT_DRAW_BYTES, PHYSICAL_DEVICE_INDEX};
+use ash::vk;
+
+use super::{DrawMemory, Place};
+use crate::constants::{DRAW_CHUNK_BYTES, KEPT_DRAW_BYTES, PHYSICAL_DEVICE_INDEX};
 use crate::services::platform::context::Context;
 
 fn memory() -> Option<DrawMemory> {
@@ -32,6 +34,14 @@ fn held<'a>(memory: &'a DrawMemory, place: &Place) -> &'a [u8] {
     &buffer.expect("its buffer").bytes()[start..start + place.size as usize]
 }
 
+fn sizes(memory: &DrawMemory) -> Vec<u64> {
+    memory.buffers.iter().map(|held| held.size).collect()
+}
+
+fn handles(memory: &DrawMemory) -> Vec<vk::Buffer> {
+    memory.buffers.iter().map(|held| held.buffer).collect()
+}
+
 /// Opt-in (`PSXRS_VULKAN=1`): no draw's place is another's until `restart`, over several
 /// buffers, and every draw's bytes are still there. Each draw's are in one buffer. After
 /// `restart` the same places come again, and bytes nobody counted are refused.
@@ -39,12 +49,12 @@ fn held<'a>(memory: &'a DrawMemory, place: &Place) -> &'a [u8] {
 fn places_are_used_once_until_restart() {
     let Some(mut memory) = memory() else { return };
     assert!(memory.put(&[1]).is_err(), "nothing was begun");
-    let least = LEAST_BYTES as usize;
+    let chunk = DRAW_CHUNK_BYTES as usize;
     let mut first = None;
     for _ in 0..3 {
         let mut placed: Vec<(Place, u8)> = Vec::new();
         for value in 0..20 {
-            let large = vec![value; least / 5];
+            let large = vec![value; chunk / 5];
             let places = put(&mut memory, &[&[value; 5], &large, &[value; 300]]);
             assert!(places.iter().all(|it| it.buffer == places[0].buffer));
             placed.extend(places.into_iter().map(|place| (place, value)));
@@ -64,28 +74,52 @@ fn places_are_used_once_until_restart() {
         memory.restart();
     }
     put(&mut memory, &[&[]]);
-    assert!(memory.put(&vec![4; least]).is_err(), "not counted");
+    assert!(memory.put(&vec![4; chunk]).is_err(), "not counted");
 }
 
-/// Opt-in (`PSXRS_VULKAN=1`): a draw larger than any buffer gets one of its own, rounded up
-/// to a power of two, and only so many bytes of buffers are kept.
+/// Opt-in (`PSXRS_VULKAN=1`): a draw larger than a chunk gets a buffer of its own, rounded up
+/// to a power of two. After a batch, buffers past `KEPT_DRAW_BYTES` are freed, last first.
 #[test]
-fn large_draws_grow_and_few_bytes_are_kept() {
+fn large_draws_grow_and_the_kept_bytes_are_bounded() {
     let Some(mut memory) = memory() else { return };
     put(&mut memory, &[&[1]]);
-    let large = vec![5; LEAST_BYTES as usize + 1];
+    let large = vec![5; DRAW_CHUNK_BYTES as usize + 1];
     let [place] = put(&mut memory, &[&large])[..] else {
         panic!("one place")
     };
-    assert_eq!((place.offset, place.size), (0, LEAST_BYTES + 1));
-    assert_eq!(memory.buffers[1].size, LEAST_BYTES * 2);
+    assert_eq!((place.offset, place.size), (0, DRAW_CHUNK_BYTES + 1));
+    assert_eq!(sizes(&memory), [DRAW_CHUNK_BYTES, DRAW_CHUNK_BYTES * 2]);
     for _ in 0..2 {
-        let half = (KEPT_DRAW_BYTES / 2) as usize;
-        memory.begin([half + 1].into_iter()).expect("begin");
+        // Room counted and taken, with nothing written: four chunks each.
+        let three = (DRAW_CHUNK_BYTES * 3) as usize + 1;
+        memory.begin([three].into_iter()).expect("begin");
         memory.used = memory.buffers[memory.current].size;
     }
-    assert_eq!(memory.buffers.len(), 4);
+    let total: u64 = sizes(&memory).iter().sum();
+    assert!(total > KEPT_DRAW_BYTES, "{total}");
     memory.restart();
-    let sizes: Vec<u64> = memory.buffers.iter().map(|held| held.size).collect();
-    assert_eq!(sizes, [LEAST_BYTES, LEAST_BYTES * 2]);
+    let chunks = [1, 2, 4].map(|count| DRAW_CHUNK_BYTES * count);
+    assert_eq!(sizes(&memory), chunks);
+}
+
+/// Opt-in (`PSXRS_VULKAN=1`): a batch that needs more than 64 MB keeps its buffers, so the next
+/// batch of the same size makes none.
+#[test]
+fn a_batch_the_size_of_the_last_makes_no_buffer() {
+    let Some(mut memory) = memory() else { return };
+    let draw = vec![7; 5 << 19];
+    let batch = |memory: &mut DrawMemory| {
+        for _ in 0..40 {
+            put(memory, &[&draw]);
+        }
+    };
+    batch(&mut memory);
+    let total: u64 = sizes(&memory).iter().sum();
+    assert!(total > 64 << 20, "{total}");
+    memory.restart();
+    let kept = handles(&memory);
+    batch(&mut memory);
+    assert_eq!(handles(&memory), kept, "a new buffer");
+    memory.restart();
+    assert_eq!(handles(&memory), kept);
 }
