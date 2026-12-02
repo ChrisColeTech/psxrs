@@ -6,6 +6,7 @@ mod dispatch;
 mod graphics;
 mod pipeline;
 mod present;
+mod queue;
 mod render;
 mod resources;
 mod state;

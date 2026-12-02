@@ -61,12 +61,15 @@ impl State<'_> {
         let command_buffers = [command];
         let submits = [vk::SubmitInfo::default().command_buffers(&command_buffers)];
         let started = Instant::now();
-        // SAFETY: queue, command, and fence are live and synchronization is host-owned.
+        let device = &self.context.device;
+        // SAFETY: queue, command, and fence are live; the queue's lock is held for the submit.
+        let submitted = self
+            .context
+            .queue
+            .with(|queue| unsafe { device.queue_submit(queue, &submits, self.fence) });
+        submitted.map_err(|error| vk_error("compute queue submission", error))?;
+        // SAFETY: the fence was given to the submit above.
         unsafe {
-            self.context
-                .device
-                .queue_submit(self.context.queue, &submits, self.fence)
-                .map_err(|error| vk_error("compute queue submission", error))?;
             self.context
                 .device
                 .wait_for_fences(&[self.fence], true, u64::MAX)

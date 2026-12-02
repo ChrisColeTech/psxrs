@@ -82,7 +82,7 @@ impl Drop for State<'_> {
         // SAFETY: handles are either null or owned by this device; destruction order follows use.
         unsafe {
             let device = &self.context.device;
-            let _ = device.device_wait_idle();
+            let _ = self.context.queue.with(|_| device.device_wait_idle());
             device.destroy_fence(self.fence, None);
             device.destroy_command_pool(self.command_pool, None);
             device.destroy_pipeline(self.pipeline, None);

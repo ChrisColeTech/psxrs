@@ -103,8 +103,7 @@ cyan = [0.48, 0.222, 0.06, 0.10]
 # "before" captures of run 20261202-050750-tetrischeck (driven once through `commands.txt`).
 # Limits from that run's scores (READS.md (g)): each screen scores 12 to 31 against its own
 # reference and at least 4 more against the others, except select and type, which look alike;
-# select needs type >= 17 (18.1 to 19.6 on it), and type's limit (14.5) is below select's
-# screens' type scores (15.1 and up).
+# they are told apart by the type screen's header (`typehead`, below).
 [tetris-gameplay]
 title = "Tetris Forever"
 backend = "lift"
@@ -124,8 +123,8 @@ route = [
   {screen = "library", limit = 25, settle = 3, wait = 60, press = "Cross"},
   {screen = "page", limit = 25, settle = 3, wait = 60, press = "Cross"},
   {screen = "twtitle", limit = 30, settle = 3, wait = 120, press = "Cross"},
-  {screen = "select", limit = 14, settle = 3, wait = 60, press = "Cross", need = ["type >= 17"]},
-  {screen = "type", limit = 14.5, settle = 3, wait = 60, press = "Cross"},
+  {screen = "select", limit = 15, settle = 3, wait = 60, press = "Cross", need = ["typehead >= 60"]},
+  {screen = "type", limit = 19, settle = 3, wait = 60, press = "Cross", need = ["typehead <= 50"]},
   {screen = "setup", limit = 20, settle = 3, wait = 60, press = "Cross"},
 ]
 [tetris-gameplay.match.screens]
@@ -137,6 +136,11 @@ twtitle = 'run-tetrischeck\twtitle.png'
 select = 'run-tetrischeck\select.png'
 type = 'run-tetrischeck\type.png'
 setup = 'run-tetrischeck\setup.png'
+# The type screen's header ("SINGLE PLAYER GAME TYPE"): 46.6 on every type capture of three
+# runs, 79.3 on every select one, 91.5 on setup. The whole screens' scores move with their
+# animated background (type 13.3 to 18.3), which stopped run 20261202-062540-tetrisg37's route.
+[tetris-gameplay.match.parts]
+typehead = {region = [0.39, 0.21, 0.22, 0.06], refs = ['run-tetrischeck\type.png']}
 
 # The window's input as the guest's pad data: the line under the details is scePadReadState's
 # output, and run.log carries one "run: Pad as a title reads it: ..." line per change.

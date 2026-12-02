@@ -914,3 +914,75 @@ what changed is the frame rate, about 50% higher. Not done: a repeat, or a run w
 validation layer. Watch check at the end: 87,139 texture uses, 0 unknown, 78,858 skipped,
 8,236 changed (1,139 with different bytes, all read).
 
+The lead: no PS5 merge until the loss is understood; `nvlddmkm` event 153 also fired twice the
+day before (21:51) with no Tetris work running. `wave-writewatch-ps4` (`ffe4a31`) is this branch
+with the PS5 path reading in full again (no stamp), for a PS4-only merge; its gate: fmt, clippy,
+1,932 passed.
+
+### The Tetris validation run (2026-12-02, 05:34:02, `--label tetrisvalid`)
+
+One release host for this and the Neptunia streams run, from `7d9e2ab` (the PS5 skip and PS4
+streams; `b7e72900...`), with both copies host-relinked (images unchanged). `--env
+VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin --env
+VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`; the player's loaded modules showed the
+layer's DLL (and **RivaTuner's `RTSSVkLayer64.dll`, which is injected into the player too**).
+The whole 600 s, the route by itself, quit at the limit, exit code 0, image unchanged; **no
+device loss and no new `nvlddmkm` event**; about 29 fps (289 to 290 flips in 10 s, frame median
+about 34 ms). Watch check: 159,907 texture uses, 0 unknown, 145,439 skipped.
+
+**The layer found a race on the host** (`player.out.txt` line 722, about 150 s in):
+`UNASSIGNED-Threading-MultipleThreads-Write: vkQueueSubmit(): THREADING ERROR : object of type
+VkQueue is simultaneously used in current thread "main" (vkQueueSubmit) and thread
+"lift-import" (vkQueueSubmit)`. A queue must be synchronized by its user, and two submits at
+once are undefined; a lost device is one of the known results. From the source: `Context`
+holds a bare `vk::Queue`, with no lock, submitted to by `graphics/draw.rs`, `dispatch.rs`,
+`resources/commands.rs` and `present/swapchain.rs` (present); the window's thread submits while
+`lift-import` submits draws. **This is older than the write watch**; a higher frame rate makes
+an overlap likelier, which fits the loss coming in the first run at 26 fps, but it isn't
+proven: here the race was seen once without a loss. The only other message was the known
+`04441`. **Side finding for the ledger:** the unlocked queue; the fix (one lock taken by every
+submit and present) is its own wave, not this one's. *(The lead made it G37 and gave it to
+this wave, below.)*
+
+### The Neptunia streams checking run (2026-12-02, 05:45:08, `--label streamscheck`)
+
+The same host (`b7e72900...`), the Neptunia copy (image `cc3c75ea...`), `PSXRS_WATCH_CHECK=1`.
+The whole 1,500 s, quit at the limit, exit code 0, image unchanged. **Streams:** `4934186
+stream uses; 0 unknown, 7759 with nothing to compare, changed 435338 (same bytes 431674,
+different 3664), unchanged 4491089 (skipped 0; checked: same bytes 4491089, different 0 =
+disagreements)`: **0 disagreements**, no `DISAGREEMENT` line, and 3,664 real changes all called
+changed. **Textures** (checked too): 2,303,899 uses, 2,291,948 unchanged with the same bytes, 0
+disagreements. So the PS4 streams' skip is cleared on the lead's rule; its measuring run is
+next. `wave-writewatch-ps4` is for the lead to merge.
+
+## G37: one lock for the Vulkan queue (`79fecc1`)
+
+`platform/queue.rs`: `Queue { queue, lock }`, whose `with` runs a use of the queue holding the
+lock; `Context::queue` is one. Every `vkQueueSubmit` (`graphics/draw.rs`, `dispatch.rs`,
+`resources/commands.rs`), the `vkQueuePresentKHR` (`present/swapchain.rs`) and the four
+`vkDeviceWaitIdle` (`graphics/mod.rs`, `state.rs`, `swapchain.rs`, `commands.rs`) go through it,
+each holding it only for that call; fence waits are outside it. The two integration-test
+platform modules include `queue.rs` too. Tests (`platform/tests/queue.rs`): sixteen threads
+using the queue fifty times each, with a pause inside, never have two uses inside at once
+(**with the lock removed it fails, 16 inside**); a use that panicked doesn't lock it for good.
+Gate: fmt, clippy, 1,952 workspace tests.
+
+**The device suite** (on `3c60a8c`, whose `crates/` are `79fecc1`'s; 06:16:53 to 06:25:24;
+`PSXRS_VULKAN=1`, the `vksdk-x` layer through `VK_LAYER_PATH` and `VK_INSTANCE_LAYERS`,
+`--no-fail-fast --nocapture`): exit code 0, 777 passed, none failed or ignored; all 108 device
+lines name PCI bus 04; the only message is `04441` (178 times).
+
+**Tetris with the layer and the G37 host** (`1c0d2ad1...`, the copy host-relinked):
+- `20261202-062540-tetrisg37`: no threading error and no loss in 600 s, **but its route stopped
+  at the type screen**: its animated background moved the whole-screen score to 16.6, past the
+  14.5 limit, so it never reached gameplay. Fixed in `03f4cd3`: the type screen's header
+  (`typehead`) scores 46.6 on every type capture of three runs, 79.3 on every select one and
+  91.5 on setup; select needs `typehead >= 60`, type `typehead <= 50` (limits 15 and 19); the
+  drifted capture is a test row.
+- **`20261202-063811-tetrisg37b`:** the route by itself to gameplay (type 14.6); the whole 600
+  s, exit code 0, image unchanged; about 29.4 fps (293 to 294 flips in 10 s, frame median 33.5
+  ms); **no threading error** (the only message, `04441`), no device loss, no `nvlddmkm` event.
+  Watch check: 184,807 texture uses, 0 unknown, 168,212 skipped, 884 real changes called
+  changed. One clean run doesn't prove the race gone, only that this run didn't show it, where
+  `tetrisvalid` (before G37) did.
+

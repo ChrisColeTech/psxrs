@@ -230,21 +230,26 @@ class Gpu(unittest.TestCase):
 
 TETRIS_NAMES = ('title', 'menu', 'library', 'page', 'twtitle', 'select', 'type', 'setup')
 # Run 20261202-050750-tetrischeck's scores of one capture of each screen against the eight
-# references (captures 023, 030, 038, 045, 055, 062, 068 and 075), in TETRIS_NAMES' order.
+# references (captures 023, 030, 038, 045, 055, 062, 068 and 075), in TETRIS_NAMES' order, then
+# the `typehead` part.
 TETRIS_ROWS = dict(
-    title=(13.3, 41.5, 35.4, 38.4, 45.1, 94.2, 92.4, 100.3),
-    menu=(34.8, 29.0, 48.2, 43.1, 47.0, 82.2, 81.1, 90.7),
-    library=(35.9, 51.5, 21.5, 32.9, 51.9, 77.3, 75.4, 82.5),
-    page=(40.0, 50.7, 29.7, 21.3, 47.2, 74.1, 71.4, 81.2),
-    twtitle=(45.5, 47.0, 47.2, 41.8, 26.9, 81.5, 79.7, 92.0),
-    select=(91.2, 77.7, 79.9, 74.8, 79.9, 12.3, 18.1, 27.9),
-    type=(90.9, 76.9, 77.4, 75.3, 81.6, 13.6, 14.4, 27.0),
-    setup=(96.0, 83.2, 85.2, 81.1, 89.2, 23.3, 26.2, 18.3),
+    title=(13.3, 41.5, 35.4, 38.4, 45.1, 94.2, 92.4, 100.3, 96.0),
+    menu=(34.8, 29.0, 48.2, 43.1, 47.0, 82.2, 81.1, 90.7, 40.5),
+    library=(35.9, 51.5, 21.5, 32.9, 51.9, 77.3, 75.4, 82.5, 37.3),
+    page=(40.0, 50.7, 29.7, 21.3, 47.2, 74.1, 71.4, 81.2, 35.8),
+    twtitle=(45.5, 47.0, 47.2, 41.8, 26.9, 81.5, 79.7, 92.0, 71.6),
+    select=(91.2, 77.7, 79.9, 74.8, 79.9, 12.3, 18.1, 27.9, 79.3),
+    type=(90.9, 76.9, 77.4, 75.3, 81.6, 13.6, 14.4, 27.0, 46.6),
+    setup=(96.0, 83.2, 85.2, 81.1, 89.2, 23.3, 26.2, 18.3, 91.5),
 )
+# Run 20261202-062540-tetrisg37's type screen with its background moved (capture 072), which
+# a whole-screen limit of 14.5 didn't take: the header still says it is the type screen.
+TETRIS_DRIFTED_TYPE = (92.5, 78.2, 78.8, 76.6, 82.9, 14.6, 16.6, 28.4, 46.6)
 
 
 def tetris_scores(screen):
-    return dict(zip(TETRIS_NAMES, TETRIS_ROWS[screen]))
+    row = TETRIS_DRIFTED_TYPE if screen == 'drifted' else TETRIS_ROWS[screen]
+    return dict(zip((*TETRIS_NAMES, 'typehead'), row))
 
 
 class TetrisRoute(unittest.TestCase):
@@ -262,6 +267,8 @@ class TetrisRoute(unittest.TestCase):
         steps = {step['screen']: step for step in self.route()}
         self.assertFalse(play_screens.meets(steps['select'], tetris_scores('type')))
         self.assertFalse(play_screens.meets(steps['type'], tetris_scores('select')))
+        self.assertTrue(play_screens.meets(steps['type'], tetris_scores('drifted')))
+        self.assertFalse(play_screens.meets(steps['select'], tetris_scores('drifted')))
         for screen, step in steps.items():
             self.assertTrue(play_screens.meets(step, tetris_scores(screen)), screen)
             others = [name for name in TETRIS_NAMES if name != screen]
@@ -272,7 +279,12 @@ class TetrisRoute(unittest.TestCase):
         scenario = play.load_scenarios()['tetris-gameplay']
         table = play_screens.config(scenario['match'], scenario['references'])
         self.assertEqual(set(table['screens']), set(TETRIS_NAMES))
+        self.assertEqual(set(table['parts']), {'typehead'})
         self.assertEqual([step['screen'] for step in scenario['route']], list(TETRIS_NAMES))
+        scores = {*TETRIS_NAMES, 'typehead'}
+        for step in scenario['route']:
+            for text in step.get('need', []):
+                self.assertIn(play_screens.NEED.fullmatch(text).group(1), scores)
 
 
 class FakeRun:

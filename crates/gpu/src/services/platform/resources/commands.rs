@@ -128,9 +128,14 @@ impl Commands {
         let submitted = submitted.map(drop);
         if submitted.is_err() {
             self.failed = true;
-            // SAFETY: the queue is used only under the owner's lock. This ends at once when
-            // the device is lost. Its own error says nothing that the first one doesn't.
-            let _ = unsafe { self.context.device.device_wait_idle() };
+            // This ends at once when the device is lost. Its own error says nothing that the
+            // first one doesn't.
+            let device = &self.context.device;
+            let wait = || {
+                // SAFETY: the queue's lock is held around this, as the wait needs.
+                unsafe { device.device_wait_idle() }
+            };
+            let _ = self.context.queue.with(|_| wait());
         }
         submitted
     }
@@ -152,12 +157,15 @@ impl Commands {
             .wait_dst_stage_mask(&stages)
             .signal_semaphores(&signals)];
         let start = Instant::now();
-        // SAFETY: every array outlives the call; the fence is unsignalled; the queue is used
-        // only under the owner's lock.
+        // SAFETY: every array outlives the call; the fence is unsignalled; the queue's lock is
+        // held for the submit.
+        let submitted = self
+            .context
+            .queue
+            .with(|queue| unsafe { device.queue_submit(queue, &submit, self.fence) });
+        submitted.map_err(|error| vk_error("queue submit", error))?;
+        // SAFETY: the fence was given to the submit above.
         unsafe {
-            device
-                .queue_submit(self.context.queue, &submit, self.fence)
-                .map_err(|error| vk_error("queue submit", error))?;
             device
                 .wait_for_fences(&[self.fence], true, u64::MAX)
                 .map_err(|error| vk_error("fence wait", error))?;
