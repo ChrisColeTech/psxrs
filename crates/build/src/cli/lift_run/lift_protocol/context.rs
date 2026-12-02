@@ -5,7 +5,7 @@ use os::{Args, GuestAccess, GuestCall, GuestCallResult, RegistryError};
 use super::channel::Channel;
 use super::guest_access::Access;
 use super::guest_call::{encode, parse_result};
-use super::protect::protect;
+use super::protect::{map, protect, unmap};
 
 pub(super) struct Context {
     request: u64,
@@ -110,26 +110,13 @@ impl Args for Context {
         _physical: u64,
         alignment: u64,
     ) -> Result<u64, RegistryError> {
-        super::closed::check(&self.memory.closed, hint, size)?;
-        let line = self
-            .channel
-            .transact(
-                self.thread,
-                &format!("MAP {hint:x} {size:x} {protection:x} {alignment:x}"),
-            )
-            .map_err(|error| protocol_error("map", error))?;
-        let mapped = line
-            .strip_prefix("MAPPED ")
-            .ok_or_else(|| protocol_error("map", line.clone()))
-            .and_then(|value| hex(value).map_err(|error| protocol_error("map", error)))?;
-        let given = if mapped == 0 { 0 } else { size };
-        self.memory.protections.set(mapped, given, protection)?;
-        Ok(mapped)
+        let caller = (&self.channel, self.thread);
+        map(caller, &self.memory, (hint, size, alignment), protection)
     }
 
     fn protect_memory(&self, start: u64, size: u64, bits: u32) -> Result<(), RegistryError> {
         let caller = (&self.channel, self.thread);
-        protect(caller, &self.memory.protections, (start, size), bits)
+        protect(caller, &self.memory, (start, size), bits)
     }
 
     fn memory_protection(&self, address: u64) -> Result<Option<u32>, RegistryError> {
@@ -137,14 +124,7 @@ impl Args for Context {
     }
 
     fn unmap_memory(&self, address: u64, size: u64) -> Result<(), RegistryError> {
-        let line = self
-            .channel
-            .transact(self.thread, &format!("UNMAP {address:x} {size:x}"))
-            .map_err(|error| protocol_error("unmap", error))?;
-        if line != "OK" {
-            return Err(protocol_error("unmap", line));
-        }
-        self.memory.protections.forget(address, size)
+        unmap((&self.channel, self.thread), &self.memory, (address, size))
     }
 
     fn is_mapped(&self, address: u64, size: u64) -> Result<bool, RegistryError> {

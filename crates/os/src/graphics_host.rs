@@ -4,12 +4,21 @@
 //! memory outside an import call: the GPU reads surfaces and command buffers through it, and the
 //! vblank thread writes the buffer labels.
 
+pub mod watch;
+
 use crate::RegistryError;
 
 /// Guest memory by guest address, usable from any thread at any time.
 pub trait GuestAccess: Send + Sync {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError>;
     fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError>;
+
+    /// Looks at `length` bytes at `address` with the write watch, and says whether they are
+    /// unchanged since `since`. A read made after this call holds memory as of this look or
+    /// later. Memory without a write watch doesn't know.
+    fn watch(&self, _address: u64, _length: u64, _since: Option<watch::Stamp>) -> watch::Watched {
+        watch::Watched::unknown()
+    }
 }
 
 /// A registered display buffer: where its texels are and how they are stored.

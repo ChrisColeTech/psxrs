@@ -101,6 +101,8 @@ def main():
     parser.add_argument('scenario', nargs='?', choices=sorted(scenarios))
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--source')
+    # A relinked copy of the scenario's package has another image: name its hash here.
+    parser.add_argument('--image-sha256')
     parser.add_argument('--exe')
     parser.add_argument('--seconds', type=int)
     parser.add_argument('--stall', type=int, default=30)

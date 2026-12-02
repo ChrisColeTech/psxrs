@@ -25,6 +25,9 @@ pub const DRAW_SURVEY_ENV: &str = "PSXRS_X6_DRAW_SURVEY";
 pub const DRAW_LOG_ENV: &str = "PSXRS_X6_DRAW_LOG";
 /// A developer's switch: what the PS5's queue has done is printed as it goes.
 pub const GFX10_COUNTS_ENV: &str = "PSXRS_GFX10_COUNTS";
+/// An auditor's switch (READS.md (g)): a PS4 texture the write watch calls unchanged is still
+/// read and compared, and any difference is counted, instead of being skipped.
+pub const WATCH_CHECK_ENV: &str = "PSXRS_WATCH_CHECK";
 
 /// The most guest bytes the textures kept between draws may have been made from.
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;

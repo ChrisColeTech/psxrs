@@ -59,7 +59,13 @@ fn with(address: u64, bytes: TextureBytes) -> DrawRequest {
     };
     let key = key(address);
     let mut request = draw((AT, SIDE), RED, SIDE);
-    let texture = Bound::Texture(TextureSpec { key, view, bytes });
+    let stamp = None;
+    let texture = Bound::Texture(TextureSpec {
+        key,
+        view,
+        bytes,
+        stamp,
+    });
     request.vertex.bound.push((0, texture));
     request
 }

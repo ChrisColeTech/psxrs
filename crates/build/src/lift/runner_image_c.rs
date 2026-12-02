@@ -1,4 +1,6 @@
-pub const IMAGE: &str = r#"static int reserve_guest(void){guest_base=VirtualAlloc(0,LX_GUEST_SIZE,MEM_RESERVE,PAGE_NOACCESS);return!guest_base;}
+pub const IMAGE: &str = r#"/* With a write watch, so that lift-run can ask which pages were written since it last looked
+   (NtGetWriteWatch on its handle, READS.md (g)). Nothing here reads it. */
+static int reserve_guest(void){guest_base=VirtualAlloc(0,LX_GUEST_SIZE,MEM_RESERVE|MEM_WRITE_WATCH,PAGE_NOACCESS);return!guest_base;}
 static void*commit_guest(uint64_t a,uint64_t n,DWORD protection){return VirtualAlloc(guest_base+a,(size_t)n,MEM_COMMIT,protection);}
 static void set_root(void){char p[MAX_PATH];DWORD n=GetModuleFileNameA(0,p,MAX_PATH);while(n&&p[n]!='\\')n--;
  if(n){p[n]=0;SetCurrentDirectoryA(p);}}

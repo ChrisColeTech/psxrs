@@ -4,7 +4,11 @@
 mod guest_process;
 mod job;
 mod memory;
+#[cfg(all(test, windows))]
+mod watched;
 
 pub use guest_process::ProcessMemory;
 pub use job::confine_children;
 pub use memory::available_bytes;
+#[cfg(all(test, windows))]
+pub(crate) use watched::watched_pages;

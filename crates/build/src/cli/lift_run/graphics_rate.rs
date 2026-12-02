@@ -170,6 +170,7 @@ pub(super) fn measure_when<T>(
         line.push_str(&super::batch_times::line(&gpu::take_batch_times()));
         let (times, repeats) = (gpu::take_gfx10_times(), gpu::take_gfx10_textures());
         line.push_str(&super::gfx10_times::line(&times, &repeats));
+        line.push_str(&gpu::watch_checks().line());
         line.push_str(&new_targets(&gpu::take_new_targets()));
         line.push_str(&draw_buffers(&gpu::take_draw_buffers()));
         line.push_str(&audio(&os::AudioUse::take()));

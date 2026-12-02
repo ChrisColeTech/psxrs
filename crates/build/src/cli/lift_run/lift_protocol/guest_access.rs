@@ -9,6 +9,7 @@
 
 use std::sync::OnceLock;
 
+use os::watch::{Stamp, Watched};
 use os::{GuestAccess, Protections, RegistryError};
 
 use super::channel::Channel;
@@ -29,7 +30,12 @@ pub(super) struct Access {
     pub(super) protections: Protections,
     /// Where nothing may be mapped (`closed`).
     pub(super) closed: std::ops::Range<u64>,
+    /// Which pages the guest's write watch has reported written.
+    pub(super) watch: write_watch::Tracker,
 }
+
+#[path = "write_watch.rs"]
+mod write_watch;
 
 impl Access {
     /// Access to `child`'s guest memory, with nothing to be mapped in `closed`.
@@ -44,6 +50,7 @@ impl Access {
             memory: ProcessMemory::open(child)?,
             base: OnceLock::new(),
             protections: Protections::default(),
+            watch: write_watch::Tracker::default(),
         })
     }
 
@@ -114,6 +121,17 @@ impl GuestAccess for Access {
             }
         }
         Ok(())
+    }
+
+    /// Only an image that answers `BASE` can be asked, and only one reserved with the write
+    /// watch answers.
+    fn watch(&self, address: u64, length: u64, since: Option<Stamp>) -> Watched {
+        match self.base() {
+            Some(base) => self
+                .watch
+                .watch(&self.memory, base, (address, length), since),
+            None => Watched::unknown(),
+        }
     }
 }
 

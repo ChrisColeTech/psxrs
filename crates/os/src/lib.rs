@@ -161,7 +161,7 @@ pub use av_player::{
 };
 pub use gnm_events::{GnmDriver, register_gnm_driver};
 pub use gnm_submit::register_gnm_submit;
-pub use graphics_host::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, Surface};
+pub use graphics_host::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, Surface, watch};
 pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
 pub use host_data_table::SYMBOLS;
 pub use json2::register_json2;

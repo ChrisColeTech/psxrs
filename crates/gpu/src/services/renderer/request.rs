@@ -71,6 +71,9 @@ pub(crate) struct TextureSpec {
     pub key: TextureKey,
     pub view: TextureView,
     pub bytes: TextureBytes,
+    /// The write watch's look made before `bytes` were read (READS.md (g)); none when memory
+    /// couldn't say.
+    pub stamp: Option<os::watch::Stamp>,
 }
 
 /// A texture's bytes: read for this draw, or those of a kept image that every one of them

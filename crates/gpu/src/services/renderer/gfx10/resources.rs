@@ -118,7 +118,13 @@ impl Sources<'_> {
         let reading = (self.guest.memory, &mut pool);
         let compared = || texture_bytes(kept, reading, key.address, length);
         let bytes = gfx10_times::read(Part::TextureReads, length, compared)?;
-        Ok(Bound::Texture(TextureSpec { key, view, bytes }))
+        // No write-watch stamp: READS.md (g) checks PS4 textures first.
+        Ok(Bound::Texture(TextureSpec {
+            key,
+            view,
+            bytes,
+            stamp: None,
+        }))
     }
 }
 
