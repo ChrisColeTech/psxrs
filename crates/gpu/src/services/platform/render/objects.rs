@@ -9,6 +9,7 @@ use ash::vk;
 use super::batch::Load;
 use super::draw_memory::{Place, lengths};
 use super::layouts::Pipeline;
+use super::parts::PartImages;
 use super::pipeline_key::PipelineKey;
 use super::{Held, Target};
 use crate::model::Error;
@@ -132,18 +133,22 @@ impl DrawObjects {
 
 /// Releases a finished batch's draws, each kind of object in its own phase, so the progress
 /// line says which costs what. What is left (pools, places, pipelines) is `releases`. Views go
-/// before the images they show, as in `Drop`.
-pub(super) fn release(mut draws: Vec<DrawObjects>) {
+/// before the images they show, as in `Drop`. The batch has finished: its parts' images are
+/// kept for later batches.
+pub(super) fn release(mut draws: Vec<DrawObjects>, images: &mut PartImages) {
     let mut each = |phase, take: &dyn Fn(&mut DrawObjects)| {
         timed(phase, || draws.iter_mut().for_each(take));
     };
     each(Phase::ReleaseViews, &|draw| draw.destroy_views());
     each(Phase::ReleaseSamplers, &|draw| draw.destroy_samplers());
-    each(Phase::ReleaseParts, &|draw| draw.parts.clear());
     each(Phase::ReleaseTextures, &|draw| draw.textures.clear());
     each(Phase::ReleaseOthers, &|draw| {
         draw.kept_streams.clear();
         drop((draw.rectangles.take(), draw.samples.take()));
+    });
+    let parts = draws.iter_mut().flat_map(|draw| draw.parts.drain(..));
+    timed(Phase::ReleaseParts, || {
+        parts.for_each(|part| images.give(part))
     });
     timed(Phase::Releases, || drop(draws));
 }
