@@ -114,7 +114,8 @@ impl Masks {
 ///   isn't settled here.
 /// - **A jump:** a lane could end before the export.
 /// - **`v_readfirstlane_b32`:** its rule was reported wrong twice (W-SHADERS). The second fix,
-///   for values loaded from memory, isn't merged.
+///   for values loaded from memory, is on main (`bc6c5c6`). It is still refused here until the
+///   merged rule has been checked against this check.
 pub(super) fn unfollowed(code: &[u8]) -> Result<Option<String>, Error> {
     for wave in [WaveSize::Wave64, WaveSize::Wave32] {
         let decoded = shader::disassemble_gfx10(wave, code);
