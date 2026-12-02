@@ -28,6 +28,7 @@ use std::collections::BTreeMap;
 
 use super::Translator;
 use super::doubt_flow::Fork;
+use super::registers::Slot;
 use crate::constants::{FIELD_REGISTER, QUAD_DOUBT};
 use crate::model::{Error, Instruction, Operand, ValueId};
 
@@ -73,6 +74,14 @@ pub(super) fn join(into: &mut Vec<ValueId>, from: &[ValueId]) {
 impl Translator<'_> {
     /// The doubts that a read of `operand` here has.
     pub(super) fn in_doubt(&self, operand: Operand) -> Vec<ValueId> {
+        let mut found = self.all_doubts(operand);
+        found.retain(|bit| !self.implied(operand, *bit));
+        found
+    }
+
+    /// The same, before what the reader's predicate implies is taken out. The predicate may
+    /// come from a branch on this register, so it can't rule out the register's own doubts.
+    fn all_doubts(&self, operand: Operand) -> Vec<ValueId> {
         let mut found = Vec::new();
         let layers = self.doubts.layers.iter().find(|entry| entry.0 == operand);
         for layer in layers.iter().flat_map(|entry| entry.1.iter().rev()) {
@@ -82,7 +91,6 @@ impl Translator<'_> {
             }
             join(&mut found, &layer.skipped);
         }
-        found.retain(|bit| !self.implied(operand, *bit));
         found
     }
 
@@ -99,9 +107,26 @@ impl Translator<'_> {
         Err(self.error(instruction, FIELD_REGISTER, reason))
     }
 
+    /// The lanes in doubt of a vector effect or write: EXEC's doubts, or, when it has none,
+    /// the block's that EXEC doesn't imply. A lane where such a doubt is off is off in EXEC on
+    /// the hardware too. The block's predicate can't rule its own doubts out.
+    fn lanes_in_doubt(&self) -> Vec<ValueId> {
+        let exec = self.all_doubts(Operand::ExecLo);
+        if !exec.is_empty() {
+            let mut all = self.doubts.active.clone();
+            join(&mut all, &exec);
+            return all;
+        }
+        let mut active = self.doubts.active.clone();
+        if let Slot::Value(exec) = self.registers.exec {
+            active.retain(|bit| !self.covers(exec, *bit));
+        }
+        active
+    }
+
     /// Refuses an effect that the hardware may have for a lane that is off here.
     pub(super) fn check_effect(&self, instruction: &Instruction) -> Result<(), Error> {
-        if self.doubts.active.is_empty() && self.in_doubt(Operand::ExecLo).is_empty() {
+        if self.lanes_in_doubt().is_empty() {
             return Ok(());
         }
         Err(self.error(
@@ -117,10 +142,10 @@ impl Translator<'_> {
     /// the hardware didn't write then has no value to compare with. If they aren't, a lane
     /// that was off may have had other ones, so its write stays in doubt.
     pub(super) fn record_write(&mut self, operand: Operand, guard: ValueId, replaced: bool) {
-        let mut skipped = self.doubts.active.clone();
-        if matches!(operand, Operand::Vgpr(_)) {
-            join(&mut skipped, &self.in_doubt(Operand::ExecLo));
-        }
+        let mut skipped = match operand {
+            Operand::Vgpr(_) => self.lanes_in_doubt(),
+            _ => self.doubts.active.clone(),
+        };
         if replaced && !self.doubts.inexact {
             skipped.clear();
         }
