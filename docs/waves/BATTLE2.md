@@ -1,0 +1,84 @@
+# W-BATTLE2 - Neptunia's first battle without the draw survey (2026-12-01, branch `wave-battle2`, base `113dcdb`)
+
+Run 45 (X6.md, "W-BATTLE") reached the first battle only with the draw survey, which skipped 6,972
+draws into a target that W-TARGETS has since added. This wave takes the same route with the
+survey off.
+
+## Plan (written before anything else)
+
+1. **Host:** a release build of main in `target\battle2\cargo`, copied to `target\battle2\host`.
+   Its commit and SHA-256 are recorded. It is rebuilt if W-READS' measurements merge first.
+2. **Kit:** a copy in `target\battle2\kit`. Nothing under the rest of `target\` changes.
+   - **W-BATTLE's `battle.py` sets `PSXRS_X6_DRAW_SURVEY=1`, so the copy must not.** The survey is
+     on whenever the variable exists, whatever its value, so it must be missing, not 0.
+   - Run folders and outputs go under `target\battle2\`. GPU 1 is checked twice, 30 s apart, just
+     before the launch. The screens and limits stay the same.
+   - Without starting a title: the checks of the survey and paths, the matcher on the four
+     captures that W-BATTLE scored, and a battle capture that must match no screen.
+3. **Title run 3 of 4** (run 46): only on this wave's GPU 1 turn, quiet, 1,500 s at most, on the
+   unchanged candidate package (`6e4b1a8c`). Every press needs its screen first. If a limit
+   fails, the presses stop. If the game stops, its exact line is the result.
+4. **If the battle starts:** read and close the tutorial, take captures for at least 60 s without
+   input, then send run 45's inputs one at a time, without R1, which was a guess. A control the
+   game names may follow. Its pictures are compared with run 45's by eye.
+5. **Afterwards:** the battle's frame and phase lines with the load, any sign of the constant
+   engine in the log, and the owner's steps as a draft marked "not tested".
+
+Run 4 needs the lead's yes. No source change is planned. What would disprove the goal: a stop
+before or in the battle without the survey. Expected files: this document and one evidence file,
+`evidence/battle2-20261201.txt`.
+
+## Result
+
+**Without the survey, the game stops before the battle (run 46, 409 s, on the loading card).** It
+refused a draw that blends into a target of two 32-bit floats. With the survey (run 47), the
+battle starts, and every one of its 5,496 refused draws is that same blend. No battle picture
+can be called right, and there are no shadows under Purple Heart. The details, and how each
+number was taken, are in `evidence/battle2-20261201.txt`. Other agents' builds ran throughout,
+so no time here is a speed result.
+
+The host was a release build of main `32627ad` (W-READS' measuring), SHA-256 `7d119dbc...`. The
+package was the unchanged candidate, `6e4b1a8c...`.
+
+**Run 46 (title run 3 of 4, no survey):**
+- **The early checks match run 43's:** the notice scored 1.10 then 1.22 (icon colour 88), and
+  create data 0.96 then 0.92 (panel 0.06). Every later screen matched within the tightened
+  limits.
+- **The stop:** "a target of two 32-bit floats with blending (0x40000504) at 0x997780000". The
+  programs and depth info are those of run 45's largest group of refused draws.
+- **The blend:** by shadPS4Plus' register layout, `0x40000504` is SrcAlpha, Add and
+  OneMinusSrcAlpha. Blending is enabled, and BLEND_BYPASS is off.
+- **Flips, not explained:** from 360 s, flips took about 300 to 380 ms each, and frames were 500
+  ms each. Run 47 didn't do this.
+
+**Run 47 (title run 4 of 4, survey on; its timings and pictures don't count):**
+- **The refused draws:** all 5,496 have one reason, the blend above. They are indexed triangle
+  lists in three program pairs. Each has export format `0x4`, shader mask `0xf`, target mask
+  `0xf`, blend control `0x40000504` and no bypass. No generated strip was refused.
+- **The target moves:** it was at `0x997750000` in this run, `0x997780000` in run 46 and
+  `0x997760000` in run 45.
+- **The battle:** it first shows in `127-watch.png` at 456 s. The tutorial pages were read and
+  closed. Then the driver was ended from outside (19:31:29, not explained). The player stayed
+  unused and was closed through the pipe. Run 45's inputs weren't sent again.
+- **The constant engine: its packets ran.** W-READS' timer counts them from 420 s on (1,165 to
+  7,957 a row), with 3,300 dumps a row. Whether they were right isn't shown.
+- **Where time goes** in the battle without input, 456 to 535 s (shares only):
+  - The submits' time: reads 46.3%, draws 23.8%, textures 8.8%, buffers 8.3%, pipelines 0.1%.
+    10.0% of it isn't listed by the renderer.
+  - W-READS' lines: not timed 0.01 s of 66.4 s.
+  - The reads by kind: streams 35.2 GB in 17.8 s, and textures 22.1 GB in 11.6 s.
+  - Frees: 5.0 s.
+
+**For the owner:** don't try it yet. Without the survey, the game stops on the loading card
+before the first battle. With the survey, the battle can be played, but its shadows are among
+the 5,496 draws left out.
+
+**Open, for the ledger:**
+1. **Float-pair blending.** W-TARGETS' rule must cover export format 4, shader mask `0xf`,
+   target mask `0xf` and blend `0x40000504`, with no bypass.
+2. **Run 46's flips.** Frames took 500 ms and flips about 300 to 380 ms each, from 360 s, in
+   run 46 only. W-BATCH is reading the logs.
+3. **The driver's end at 19:31:29.** All of this wave's background shells ended at once, like
+   the event at 17:23. Not looked into.
+4. **What the constant engine's packets produce.** The packets ran, but their results aren't
+   checked.
