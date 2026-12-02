@@ -92,6 +92,11 @@ submit time. Run 50 never reached the battle, because its window was clicked and
 time stopped there. The owner's rules since then are in the evidence: clicks on our window are
 only logged, and an agent always closes the window it opened.
 
+**Run 51 (main `c4b9732`, with the draw-memory fix).** It reached the battle cleanly, with the
+shadow. Device set-ups fell from 12.8 to 14.5% of submit time (runs 49 and 48) to 1.5%, and no
+draw buffer was made in the battle. It ran at 1.10 fps, against run 48's 1.18, but the CPU load
+was 48% against 22%, so that isn't a speed result. Reads are now 56.6% of submit time.
+
 **Open, for the ledger:**
 1. **Float-pair blending.** W-TARGETS' rule must cover export format 4, shader mask `0xf`,
    target mask `0xf` and blend `0x40000504`, with no bypass. Merged in `a97b632`, but no run
