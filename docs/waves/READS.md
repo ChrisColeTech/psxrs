@@ -866,3 +866,25 @@ and type's limit is 14.5. Tests (`test_play.py`, `TetrisRoute`): the run's recor
 the eight presses in order; no screen is taken for another; every route screen has a
 reference. **Not yet run:** the matched route itself, on the measuring run.
 
+## (g), step 5: PS4 streams (`6a898ff`)
+
+A stream's bytes have no device image to keep, so the host keeps them: `KeptStreams`
+(`renderer/kept_streams.rs`, inside the renderer's persistent `Pool`, since a draw's reads get
+that and nothing else) holds each exact range's bytes with the stamp of the look made before
+they were read. `watched_stream` (called from `bindings::stream_bytes` where it read before;
+the once-per-draw share of an equal range stays first) looks first; unchanged and kept, and not
+checking, **copies the kept bytes into the pool buffer instead of reading the guest's memory**;
+anything else reads, compares with the kept bytes, counts (`stream uses`), and keeps what it
+read (only the stamp when the bytes are the same). "Unknown" keeps nothing, so an old image pays
+no copy. The cache holds at most 1 GiB (`STREAM_CACHE_BYTES`); a full one drops its least used
+in one pass down to three quarters, and a range of more than a quarter isn't kept. What a skip
+saves is the read across processes, not the copy into draw memory. Tests
+(`renderer/tests/kept_streams.rs`, 6): unchanged is copied, not read, when skipping; checking
+reads every use and still keeps; a changed stream is read and its new bytes kept; unknown is
+always read and keeps nothing; another length at the same address isn't the kept one; the
+cache's eviction and its quarter limit.
+
+**PS5 streams are not done, by the numbers:** in the Tetris checking run, formatted loads (the
+PS5's streams) took about 68 ms in each 10 s (440 MB), against about 2.5 s for its textures, so
+they aren't worth plumbing a kept store through `gfx10/build.rs` for now.
+
