@@ -7,11 +7,18 @@ use super::request::{Bound, DrawRequest, TextureBytes, VertexStream};
 use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
 use crate::model::Error;
 
+#[path = "kept_streams.rs"]
+mod kept_streams;
+pub(super) use kept_streams::watched_stream;
+
 #[derive(Default)]
 pub(super) struct Pool {
     kept: Vec<Vec<u8>>,
     /// The memory of everything kept, by capacity.
     bytes: usize,
+    /// Streams' bytes kept between draws for the write watch: not buffers to reuse, but kept
+    /// here because a draw's reads get this pool and nothing else.
+    pub(super) streams: kept_streams::KeptStreams,
 }
 
 impl Pool {

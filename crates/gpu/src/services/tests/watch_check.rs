@@ -52,7 +52,7 @@ fn each_read_use_is_counted_by_what_the_watch_said_and_the_compare_found() {
 
 #[test]
 fn the_line_names_skips_and_disagreements_and_is_empty_before_any_use() {
-    assert_eq!(WatchChecks::default().line(), "");
+    assert_eq!(WatchChecks::default().line("texture"), "");
     let checks = WatchChecks {
         unknown: 1,
         first: 2,
@@ -62,7 +62,8 @@ fn the_line_names_skips_and_disagreements_and_is_empty_before_any_use() {
         disagreed: 6,
         skipped: 7,
     };
-    let line = checks.line();
+    let line = checks.line("texture");
+    assert!(checks.line("stream").contains(" 28 stream uses;"));
     assert!(line.starts_with("lift progress watch check: 28 texture uses; 1 unknown, 2 with"));
     assert!(
         line.contains("changed 7 (same bytes 3, different 4)"),

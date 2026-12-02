@@ -1,0 +1,43 @@
+//! A texture use with the write watch (READS.md (g)), for both consoles' draws: look before any
+//! read; "unchanged" since the look made before the kept bytes were read means memory holds
+//! those bytes now (this look listed no page of the range, so its stamp is as good as theirs),
+//! and the kept image is used with no read, unless the run is checking
+//! (`watch_check`). Any other answer reads and compares in full, through `read`.
+
+use os::GuestAccess;
+use os::watch::{Stamp, Watched};
+
+use crate::model::Error;
+use crate::services::renderer::request::{KeptTexture, TextureBytes};
+use crate::services::watch_check::{self, Watching};
+
+/// The bytes of `count` at `address` for a draw, and the stamp of the look made before them.
+/// `read` is the use's read and compare, given the kept texture when there is one of that
+/// length.
+pub(in crate::services::renderer) fn watched_texture(
+    kept: Option<KeptTexture>,
+    memory: &dyn GuestAccess,
+    (address, count): (u64, u64),
+    read: impl FnOnce(Option<KeptTexture>) -> Result<TextureBytes, Error>,
+) -> Result<(TextureBytes, Option<Stamp>), Error> {
+    let kept = kept.filter(|kept| kept.bytes().len() as u64 == count);
+    let since = kept.as_ref().and_then(KeptTexture::stamp);
+    let watched = memory.watch(address, count, since);
+    let compared = kept.is_some();
+    let kept = match kept {
+        Some(kept) if skip(&watched, compared) => {
+            watch_check::note_skipped(Watching::Textures);
+            return Ok((TextureBytes::Kept(kept), watched.stamp));
+        }
+        kept => kept,
+    };
+    let bytes = read(kept)?;
+    let same = matches!(bytes, TextureBytes::Kept(_));
+    let found = (&watched, compared, same);
+    watch_check::note(Watching::Textures, found, (address, count));
+    Ok((bytes, watched.stamp))
+}
+
+fn skip(watched: &Watched, kept: bool) -> bool {
+    watch_check::skips(watched, kept, watch_check::checking())
+}

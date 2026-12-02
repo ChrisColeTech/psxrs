@@ -214,6 +214,67 @@ class Gpu(unittest.TestCase):
         self.assertIn('9 C:\\Games\\g.exe', watcher.found)
 
 
+    def test_tetris_holds_its_presses_0_3_s_and_others_keep_the_default(self):
+        scenarios = play.load_scenarios()
+        tetris = scenarios['tetris-gameplay']
+        self.assertEqual(tetris['backend'], 'lift')
+        self.assertEqual(len(tetris['image_sha256']), 64)
+        self.assertTrue(Path(tetris['references']).is_absolute())
+        self.assertEqual(play_lift_run.press_hold(tetris), '~0.3')
+        self.assertEqual(play_lift_run.press_hold(scenarios['neptunia-battle']),
+                         play_screens.PRESS_HOLD)
+        for wrong in (0, -1, 6):
+            with self.assertRaises(ValueError):
+                play_lift_run.press_hold(dict(hold=wrong))
+
+
+TETRIS_NAMES = ('title', 'menu', 'library', 'page', 'twtitle', 'select', 'type', 'setup')
+# Run 20261202-050750-tetrischeck's scores of one capture of each screen against the eight
+# references (captures 023, 030, 038, 045, 055, 062, 068 and 075), in TETRIS_NAMES' order.
+TETRIS_ROWS = dict(
+    title=(13.3, 41.5, 35.4, 38.4, 45.1, 94.2, 92.4, 100.3),
+    menu=(34.8, 29.0, 48.2, 43.1, 47.0, 82.2, 81.1, 90.7),
+    library=(35.9, 51.5, 21.5, 32.9, 51.9, 77.3, 75.4, 82.5),
+    page=(40.0, 50.7, 29.7, 21.3, 47.2, 74.1, 71.4, 81.2),
+    twtitle=(45.5, 47.0, 47.2, 41.8, 26.9, 81.5, 79.7, 92.0),
+    select=(91.2, 77.7, 79.9, 74.8, 79.9, 12.3, 18.1, 27.9),
+    type=(90.9, 76.9, 77.4, 75.3, 81.6, 13.6, 14.4, 27.0),
+    setup=(96.0, 83.2, 85.2, 81.1, 89.2, 23.3, 26.2, 18.3),
+)
+
+
+def tetris_scores(screen):
+    return dict(zip(TETRIS_NAMES, TETRIS_ROWS[screen]))
+
+
+class TetrisRoute(unittest.TestCase):
+    def route(self):
+        return play.load_scenarios()['tetris-gameplay']['route']
+
+    def test_the_recorded_screens_give_the_eight_presses_in_order(self):
+        scores = [tetris_scores(step['screen']) for step in self.route() for _ in range(2)]
+        run = FakeRun(scores)
+        self.assertTrue(play_screens.drive(run, self.route(), {}))
+        self.assertEqual([button for button, _ in run.done],
+                         ['Cross', 'Square', 'Cross', 'Cross', 'Cross', 'Cross', 'Cross', 'Cross'])
+
+    def test_select_and_type_are_never_taken_for_each_other(self):
+        steps = {step['screen']: step for step in self.route()}
+        self.assertFalse(play_screens.meets(steps['select'], tetris_scores('type')))
+        self.assertFalse(play_screens.meets(steps['type'], tetris_scores('select')))
+        for screen, step in steps.items():
+            self.assertTrue(play_screens.meets(step, tetris_scores(screen)), screen)
+            others = [name for name in TETRIS_NAMES if name != screen]
+            self.assertFalse([name for name in others
+                              if play_screens.meets(step, tetris_scores(name))], screen)
+
+    def test_the_references_are_named_for_every_route_screen(self):
+        scenario = play.load_scenarios()['tetris-gameplay']
+        table = play_screens.config(scenario['match'], scenario['references'])
+        self.assertEqual(set(table['screens']), set(TETRIS_NAMES))
+        self.assertEqual([step['screen'] for step in scenario['route']], list(TETRIS_NAMES))
+
+
 class FakeRun:
     """A run without a player for the route: scores come from a list, time from a counter."""
 
