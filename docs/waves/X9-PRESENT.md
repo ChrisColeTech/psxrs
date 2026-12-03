@@ -240,3 +240,47 @@ fixture or injected-error child remained. CPU slot released with the correction 
 
 None blocking CPU handoff. Lead review and the explicitly bounded device grant are the next
 acceptance step; P05 overlap remains dependent on verified P07a, not this CPU result alone.
+
+## Granted device fixture — scope before launch
+
+Lead granted exactly one foreground fixture on GPU1/PCI04 at `2655cca`, outer180s/internal150s.
+Use corrected workspace binary `gpu-90464d36c63830ed.exe` (10:51:09 build, after final10:50:38
+source/test edits), not the earlier documented `3ff4...` binary. No build or extra run.
+10:59:01 preflight: PCI04 0 MiB/0%, no player/compiler/Python; GPU0 desktop load17%/2274 MiB.
+Stop on any new VUID/assertion/unsupported maintenance1/device loss/timeout; no fix-and-rerun.
+
+### Result — failed fixture; grant exhausted
+
+- Clean code HEAD `2655cca`; workspace compile began10:50:59, executable finished10:51:09.
+  SHA256 `1cc20fad25dbbf67715424e0ecc54862dfb71c117185ccf305ec8eca089eabad`.
+  Cargo fingerprint `gpu-90464d36c63830ed/test-lib-gpu.json` identifies the final workspace build.
+- Cleared inherited PSXRS/VK variables, then used the five settings above unchanged. Exact child:
+  `target/debug/deps/gpu-90464d36c63830ed.exe --exact services::platform::present::lifecycle::repeated_present_resize_and_panel --nocapture --test-threads=1`.
+  Foreground owner `p07a_fixture_once.py` (approved temp folder) logs PID, forwards output,
+  terminates its own child on first VUID/assertion/fatal error, and waits; no detached workload.
+- Owned PID **25596**, actual **GPU1 PCI00000000:04:00.0**, RTX5090. Context creation succeeded:
+  required EXT maintenance1 extension/dependencies and feature=true negotiation passed in source;
+  no separate capability dump. Validation requested through the granted layer environment.
+- **1.047 seconds, exit1 after owner termination on first assertion**, not watchdog/deadline.
+  `lifecycle.rs:42:37`, control client `read_to_string(...).expect("reply")`:
+  `reply: Os { code: 233, kind: Uncategorized, message: "No process is on the other end of the pipe." }`
+  The first capture command was logged at0.57s and its PNG saved at0.62s. The server writes/flushes
+  and disconnects each reply (`front/platform/pipe.rs:130–135`); exact reply bytes were not retained.
+  This is a fixture capture-reply read failure; no GPU/Vulkan failure was reported. No fix/retry.
+- Raw output preserved at `target/g33/window-25596/fixture-output.txt`; frontend logs, metrics
+  header and original PNG remain under `target/g33/window-25596/run/`.
+  Manually opened `captures/0-0-frame.png`: solid red central square with black side letterboxing,
+  consistent with the synthetic source. Automatic PNG assertion was not reached.
+- Source reached the first capture after96 successful present_surface calls; accepted-frame
+  total was never printed, so **>=1000 is unproven**. Remaining resize/minimize/panel/retained-frame/
+  normal-close checks, final foreground equality and `test_run_used 0` assertion were not reached.
+  Test-run/no-focus/silent setup is logged; metrics contain no samples. No validation/VUID
+  messages (including00067/04441) occurred in this short prefix; this does not clear those issues.
+- **11:01:47 cleanup:** owned PID and children/Python exited, PCI04 **0 MiB/0%**, no bus04 process.
+  Grant released; zero Display/nvlddmkm system events since preflight. Immediate launch
+  preflight was also PCI04 empty (GPU0 desktop13%/1880MiB).
+- Next: separate CPU-only correction/coverage of the fixture's one-line reply/disconnect
+  handling, then a newly granted single fixture. TITLE checks remain conditional on its pass
+  and an approved matching host: one Neptunia observation360s (outer600s), then separately one
+  Tetris controlled240s (outer480s), checking detach-before-destroy logs, real faults and owned
+  guest/worker exit. No performance/G41 claim, title execution or host/game build in this grant.
