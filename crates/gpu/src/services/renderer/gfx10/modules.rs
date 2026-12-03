@@ -18,6 +18,19 @@ use crate::constants::KEPT_GFX10_MODULES;
 use crate::model::Error;
 use crate::services::gfx10_times::{self, Part};
 use crate::services::kept::Kept;
+use crate::services::renderer::read_plan::{Cursor, Plan, Scratch};
+
+#[derive(Debug)]
+pub(crate) struct Module {
+    program: CompiledShader,
+    pub(in crate::services::renderer) reads: Plan,
+}
+impl std::ops::Deref for Module {
+    type Target = CompiledShader;
+    fn deref(&self) -> &Self::Target {
+        &self.program
+    }
+}
 
 /// One compile's input, with a hash of its code.
 #[derive(Clone)]
@@ -54,7 +67,7 @@ impl Hash for Input {
 
 /// Behind a lock, so that a draw's report, which only reads, can use it too. The renderer's own
 /// lock is held around every use, so it is never waited for.
-pub(crate) struct Modules(Mutex<Kept<Input, CompiledShader>>);
+pub(crate) struct Modules(Mutex<Kept<Input, Module>>, Mutex<Scratch>);
 
 impl Default for Modules {
     fn default() -> Self {
@@ -64,11 +77,11 @@ impl Default for Modules {
 
 impl Modules {
     pub fn new(limit: usize) -> Self {
-        Self(Mutex::new(Kept::new(limit)))
+        Self(Mutex::new(Kept::new(limit)), Mutex::default())
     }
 
     /// The module for exactly this input: kept, or compiled now and kept.
-    pub fn compile(&self, binary: &ShaderBinary) -> Result<Arc<CompiledShader>, Error> {
+    pub fn compile(&self, binary: &ShaderBinary) -> Result<Arc<Module>, Error> {
         let failed = |error| Error::Shader(format!("a {:?} program: {error}", binary.stage));
         let mut kept = self
             .0
@@ -79,7 +92,23 @@ impl Modules {
             return Ok(module);
         }
         let compiled = gfx10_times::timed(Part::Compiles, || shader::compile(&input.binary));
-        Ok(kept.add(input, compiled.map_err(failed)?))
+        let program = compiled.map_err(failed)?;
+        let reads = Plan::bindings(&program.resources);
+        Ok(kept.add(input, Module { program, reads }))
+    }
+
+    pub(super) fn described<T>(
+        &self,
+        module: &Module,
+        user: &[u32],
+        memory: &dyn os::GuestAccess,
+        fill: impl FnOnce(&mut Cursor<'_>) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut scratch = self
+            .1
+            .lock()
+            .map_err(|_| Error::Shader("the kept gfx10 modules' lock is poisoned".to_owned()))?;
+        module.reads.with(&mut scratch, user, memory, fill)
     }
 }
 

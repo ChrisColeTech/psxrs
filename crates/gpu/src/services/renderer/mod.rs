@@ -13,6 +13,7 @@ mod module_key;
 mod modules;
 mod pictures;
 mod pool;
+mod read_plan;
 pub(crate) mod request;
 mod samplers;
 mod sources;
@@ -22,7 +23,6 @@ mod targets;
 mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
-
 use std::sync::Arc;
 
 use os::GuestAccess;

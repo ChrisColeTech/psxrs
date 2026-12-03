@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use os::{GuestAccess, RegistryError};
 
+use crate::constants::PREPARE_SCRATCH_BYTES;
 use crate::model::Error;
 use crate::services::kept::Kept;
 
@@ -18,7 +19,7 @@ struct Source<T> {
 }
 
 /// Values by the address that they were made from.
-pub(super) struct Sources<T>(Kept<u64, Source<T>>);
+pub(super) struct Sources<T>(Kept<u64, Source<T>>, Vec<u8>);
 
 /// Guest memory that notes each read.
 struct Noting<'a> {
@@ -42,16 +43,30 @@ impl GuestAccess for Noting<'_> {
     }
 }
 
-fn unchanged(reads: &[Read], memory: &dyn GuestAccess) -> bool {
+fn unchanged(reads: &[Read], memory: &dyn GuestAccess, scratch: &mut Vec<u8>) -> bool {
     reads.iter().all(|(address, held)| {
-        let mut now = vec![0; held.len()];
-        memory.read(*address, &mut now).is_ok() && now == *held
+        let mut temporary = Vec::new();
+        let now = if held.len() <= PREPARE_SCRATCH_BYTES {
+            &mut *scratch
+        } else {
+            &mut temporary
+        };
+        if now.capacity() < held.len() {
+            now.reserve_exact(held.len() - now.len());
+        }
+        now.resize(held.len(), 0);
+        let same = memory.read(*address, now).is_ok() && *now == *held;
+        now.clear();
+        if scratch.capacity() > PREPARE_SCRATCH_BYTES {
+            *scratch = Vec::new();
+        }
+        same
     })
 }
 
 impl<T> Sources<T> {
     pub fn new(limit: usize) -> Self {
-        Self(Kept::new(limit))
+        Self(Kept::new(limit), Vec::new())
     }
 
     /// The kept value when everything read for it is unchanged, or a new one from `make`,
@@ -63,7 +78,7 @@ impl<T> Sources<T> {
         make: impl FnOnce(&dyn GuestAccess) -> Result<T, Error>,
     ) -> Result<Arc<T>, Error> {
         if let Some(source) = self.0.get(&address)
-            && unchanged(&source.reads, memory)
+            && unchanged(&source.reads, memory, &mut self.1)
         {
             return Ok(Arc::clone(&source.value));
         }

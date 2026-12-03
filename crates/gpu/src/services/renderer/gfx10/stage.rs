@@ -31,7 +31,7 @@ fn compile(
     binary: &mut ShaderBinary,
     preserves: bool,
     modules: &Modules,
-) -> Result<Arc<CompiledShader>, Error> {
+) -> Result<Arc<super::modules::Module>, Error> {
     binary.registers.preserves_special_floats = Some(preserves);
     modules.compile(binary)
 }

@@ -2,12 +2,13 @@
 //! plan.
 
 use os::GuestAccess;
-use shader::{ImageShape, WordPath};
+use shader::ImageShape;
 
 use super::bindings::{fixed, read};
 use super::pool::Pool;
+use super::read_plan::Cursor;
 use super::request::{Bound, KeptTexture, TextureKey, TextureSpec};
-use super::stages::{Stage, words_at};
+use super::stages::Stage;
 use super::texture_reads::texture_bytes;
 use super::texture_reads::texture_watch::watched_texture;
 use super::{samplers, textures};
@@ -72,8 +73,17 @@ pub(super) fn bound(
     device: Device<'_>,
     pool: &mut Pool,
 ) -> Result<Vec<(u32, Bound)>, Error> {
-    let fill = |pool: &mut Pool, bound: &mut Vec<_>| add(stage, (memory, pool), device, bound);
-    pool.all(fill, Pool::keep_bound)
+    pool.described(
+        &stage.module.reads,
+        &stage.user_data,
+        memory,
+        |words, pool| {
+            let fill = |pool: &mut Pool, bound: &mut Vec<_>| {
+                add(stage, (memory, pool), device, bound, words)
+            };
+            pool.all(fill, Pool::keep_bound)
+        },
+    )
 }
 
 fn add(
@@ -81,32 +91,31 @@ fn add(
     (memory, pool): (&dyn GuestAccess, &mut Pool),
     (is_target, kept): Device<'_>,
     bound: &mut Vec<(u32, Bound)>,
+    words: &mut Cursor<'_>,
 ) -> Result<(), Error> {
     let plan = &stage.module.resources;
-    let words = |path: &WordPath, count: usize| words_at(path, &stage.user_data, memory, count);
     for buffer in &plan.buffers {
-        let view = BufferView::from_words(fixed(&words(&buffer.location, 4)?));
+        let view = BufferView::from_words(fixed(words.next()?));
         let mut bytes = read(Kind::Buffers, (memory, pool), view.address, view.bytes())?;
         // The program reads whole dwords, and a buffer needs at least one.
         bytes.resize(bytes.len().next_multiple_of(4).max(4), 0);
         bound.push((buffer.binding, Bound::Storage(bytes)));
     }
     for image in &plan.images {
-        let count = if image.short_descriptor { 4 } else { 8 };
-        let described = Texture::from_words(fixed(&words(&image.location, count)?));
+        let described = Texture::from_words(fixed(words.next()?));
         let is_target = is_target(described.address);
         let source = texture(&described, image.shape, (is_target, kept), (memory, pool))?;
         bound.push((image.binding, source));
     }
     for sampler in &plan.samplers {
-        let described = Sampler::from_words(fixed(&words(&sampler.location, 4)?));
+        let described = Sampler::from_words(fixed(words.next()?));
         let spec = samplers::sampler(&described)?;
         bound.push((sampler.binding, Bound::Sampler(spec)));
     }
     if let Some(binding) = plan.words_binding {
         let mut block = vec![0u8; plan.words.len() * 4];
         for planned in &plan.words {
-            let word = words(&planned.location, 1)?;
+            let word = words.next()?;
             let at = planned.index as usize * 4;
             let slot = block.get_mut(at..at + 4);
             let (Some(slot), Some(word)) = (slot, word.first()) else {
