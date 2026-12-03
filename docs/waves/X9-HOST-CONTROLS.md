@@ -513,3 +513,37 @@ no GUI/GPU run was performed by this CPU send-back.
 
 Revised fullscreen geometry/status and focus restoration await lead's final bounded window run.
 No physical-input or gameplay-FPS claim. Slips: none. Questions: none blocking these corrections.
+
+### Grant5 fresh build / next lead run
+
+Source fix: `5079172b765d8069a4821cc69e59f389c15c8ee6`. At16:43:08-05:00 executed once:
+
+```powershell
+& .\scripts\build\host.ps1 -Packages @('target/packages/tetris-slots','target/packages/neptunia-slots')
+```
+
+Exact emitted Cargo command remains:
+`cargo build --release --locked --offline --target-dir D:\Projects\psxrs\target --target x86_64-pc-windows-msvc -p cli --bin psxrs-build`.
+Release compile7.43s, build+identity7.532s, entire script with hashing11.578s.
+Artifact `D:\Projects\psxrs\target\x86_64-pc-windows-msvc\release\psxrs-build.exe`:
+**SHA256 `abb1c7447706b5b2bbb6a20ee2c37104a5b43b605f2e6460f8ea9c52ca644288`**.
+Executed identity reports5079172b…, protocol2/code2, dirty=true (only the preserved lead-ledger
+edit was uncommitted at build time). Rust1.99.0 / MSVC x64 / LLVM23.1.1. Fixture hash updated.
+
+All318 Tetris and402 Neptunia package files remain byte-hash equal before/after; images,
+manifests and packaged runners match the earlier recorded values. Inventory SHA256:
+- Tetris `2516fa175a2e97f1eb66216284e4cc3358a26bc1832ddb01448e13aeba430add`.
+- Neptunia `cb41db5a1c616bc8f7f3334f1be7776596a828e6f5985c049133881efef6972a`.
+No game relink, publication, GUI/GPU run or workspace-test repeat. CPU work complete.
+
+Next bounded **lead-granted** run, not executed here:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+py scripts/host_window_check.py --grant X9-HOST-CONTROLS-bus04-240s --output build/host-window-20261203-grant6
+```
+
+The fixture now logs pre/post parent geometry and native focus before restoration assertions,
+requires config/status/input-focus agreement, and verifies actual geometry returns. Existing
+cross-card/bus/hash checks and220/235s cleanup bounds remain. Grant5's partial evidence remains
+under `build/host-window-20261203-grant5`; no new acceptance images exist for this source fix.
