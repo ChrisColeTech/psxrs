@@ -201,3 +201,107 @@ in owned source, not waived gates.
 ## Questions
 
 None blocking the bounded implementation. Lead retains P07a integration and visual-grant scheduling.
+
+## Continuation: visible acceptance plan (base8940438)
+
+Lead grants one normal Tetris window run, existing fresh explicit target executable, GPU1
+PCI00000000:04:00.0, at most240s. Immediate `play_gpu.start_check` before spawn; no other GPU
+test or automatic retry. Existing scenario Python and lead's dirty docs/05 remain untouched.
+New fixture files only: `scripts/host_window_check.py` and concern-split `host_window_*.py`
+support/tests. PostMessage to owned HWNDs exercises real key/repeat dispatch; PrintWindow of
+owned help/result HWNDs supplies visual evidence. No physical-input or gameplay-FPS claim.
+
+Source inspection: presenter uses compiled PHYSICAL_DEVICE_INDEX=1, PCI-sorted in device_order;
+PSXRS_GPU is not read. Supply requested PSXRS_GPU=1 as metadata and verify actual bus from log
+and play_gpu; do not represent the environment value as an effective runtime selector.
+
+Record exe/image/manifest identity and settings before/after. Owned PSXRS_RUN_DIR holds outputs;
+normal package-host ini is restored through actual host actions if needed. No game navigation,
+audio/cheat change or expanded resize/close stress. Check F1/readability/frame advancement,
+all dismissals, modal shield, F4, captures/diagnostics/pending responses, F11/Alt+Enter repeats.
+Independent bound/fault watcher closes only the spawned process, with PID-bound escalation.
+One normal close at completion; report shutdown/G40 separately. Inspect selected PNGs with Read
+and retain paths for lead review. A product defect stops GPU work; fix CPU-only and request a
+new explicit grant rather than reusing this one.
+
+### Continuation Built
+
+Added only new Python files: `host_window_check.py` (explicit grant/hash-pinned single launch),
+`host_window_matrix.py` (PostMessage key/repeat assertions), `host_window_win32.py` (PID-checked
+HWND access), `host_window_capture.py` (owned HWND PrintWindow PNG), `host_window_owner.py`
+(kill-on-close job for the launched process), `host_window_run.py` (fault/deadline/output/close),
+and `host_window_tests.py` (CPU-only fixtures), all under scripts/.
+
+The proposed run uses normal play, unchanged audio, no navigation or cheats; PSXRS_RUN_DIR is
+owned output. It records and restores cap/fullscreen through actual actions when safe; runtime
+faults close immediately.220s action cutoff/235s hard bound and a kill-on-close job bound cleanup.
+No existing Python, Rust, scenario or lead-ledger file was changed in this continuation.
+
+### Continuation Tests
+
+`PYTHONDONTWRITEBYTECODE=1 py -m unittest discover -s scripts -p host_window_tests.py -v`:
+**6 passed,0.014s**. Covers Win32 structure sizes and exact repeat/system-key message bits,
+foreign-PID refusal before PostMessage, decoded PNG pixels, device/surface/validation fault
+recognition, owned-handle termination on timeout, and busy-preflight report with zero spawn/input.
+`py scripts/host_window_check.py --help` and own-document `git diff --check` passed.
+An added mock-preflight test initially exposed the test's short/long temporary-path spelling;
+resolving the fixture root corrected it. No window was involved in those tests.
+
+### Continuation Verified — blocked before launch
+
+At2026-12-03 **15:45:32-05:00**, executed the fixture:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+py scripts/host_window_check.py --grant X9-HOST-CONTROLS-bus04-240s --output build/host-window-20261203-grant1
+```
+
+The required immediate `play_gpu.start_check` **refused**. Its actual nvidia-smi/process snapshot
+listed both of these on buses02 and04:
+- PID31068: `D:\Projects\RecompLauncherEngine-WGPU\target\release\nxrs.exe`, classified by the
+  existing checker as a game/emulator/test.
+- PID20932: `D:\Projects\RecompLauncherEngine\dist\nxrs\nxrs.exe`, with child PID31220,
+  classified by the existing checker as a launcher with children.
+
+This is the existing checker's refusal, not an independent claim about what those windows were
+doing. No override, termination, input, further foreign-process investigation or availability
+retry followed. **No Tetris process was launched: owned PID/device/children are none.**
+
+Before that check, a15:45:08 invocation refused the inherited VK_SDK_PATH before any GPU query
+or launch. That installation-path variable is not a runtime override; the new fixture now permits
+it while refusing inherited runtime/layer overrides. This was not a second game/GPU workload.
+
+Actual existing executable identity was checked by hash and its `identity` command:
+`D:\Projects\psxrs\target\x86_64-pc-windows-msvc\release\psxrs-build.exe`, SHA256
+`d8ad1203f80e8977dcbb72a4005844d96af3c9e6b49ed6cf83f162e298792b4f`, build98364e78…,
+protocol2/code2. Image/manifest hashes still match the earlier Tetris evidence above.
+The package-local host ini was absent both before/after; legacy ini remains1280x720,
+fullscreen=false, implicit cap60, unchanged. No save/title execution occurred.
+
+Retained lead-review artifact (opened with Read):
+`D:\Projects\psxrs\build\host-window-20261203-grant1\result.json`.
+It records the exact refusal, selected executable/hash, environment, unchanged image/manifest/
+legacy settings, absent runtime log and empty owned-PID list. No PNG was generated or inspected.
+
+### Continuation Unproven
+
+Every visible matrix item remains unproven: F1 readability/advancing presentation/dismissals,
+modal input shielding, F4 actual window/title toggle, F3/F8 game capture/result appearance,
+F5 runtime file, F6/F7 result windows, F11/Alt+Enter repeat suppression and restoration.
+The fixture has not yet exercised real HWNDs. No physical-keyboard or gameplay-FPS claim.
+No runtime existed to close or inspect for G40; its status is unchanged, not passed.
+
+After lead resolves or dispositions the reported conflict and explicitly authorizes another
+attempt, use the same command with a **new** output directory such as
+`build/host-window-20261203-grant2`. Keep the existing result for review. No automatic retry.
+
+### Continuation Slips
+
+None. Availability refusal was honored before spawn; the lead's docs/05 edit is preserved.
+
+### Continuation Questions
+
+Lead action needed: resolve the cross-card checker refusal (or disposition its classification
+with the scenario owner), then authorize the bounded visible attempt. Recommendation: retain
+the unchanged checker and existing exact host until that conflict is resolved. No owned GPU
+process exists; this verification allocation is released without a title launch.
