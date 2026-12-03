@@ -287,3 +287,88 @@ None. One-file apply_patch edits, synthetic CPU tests only, same branch, no push
 ### Questions — send-back
 
 None blocking this narrow product correction.
+
+## Second send-back — complete replies at Windows pipe disconnect (plan before code)
+
+Base `6fc1931`, same branch. Read grant3's existing `result.json` and `player.out.txt`: the
+first status failed with an incomplete-reply exception, host37672/guest40384 exited normally,
+elapsed0.938s, no recorded runtime faults or remaining owned PIDs. This is prior lead evidence,
+not a launch or process query by this send-back. Read-only front pipe source confirms
+write_all -> FlushFileBuffers -> DisconnectNamedPipe -> close.
+
+Own only `scripts/play_control.py`, focused pipe tests (new `test_play_control.py` and narrow
+existing fixture adjustments if required), and this document. First reproduce the real server
+disconnect sequence with a harness-owned Windows pipe. Accept normal EOF/WinError109/233 only
+after a nonempty, valid UTF-8, newline-terminated reply, retaining multi-line framing until
+disconnect. Empty/partial/invalid/error/cancelled exchanges must fail; preserve native error
+code/context and existing maximum-size/deadline/cancellation limits. Run focused and full Python
+gates with bytecode disabled. No host/game/GPU launch, owner-process query or grant retry;
+preserve lead's uncommitted ledger and all other-agent scripts. Commit only the bounded fix.
+
+### Built — second send-back
+
+The real owned-server reproduction exposed a second detail: Python's CRT-backed FileIO.read
+turns the server's disconnected pipe into generic errno22, losing WinError233. The Windows
+reader now uses synchronous `_winapi.ReadFile` on its already-owned file handle, retaining
+native WinError values. No generic EINVAL exception is treated as EOF. Other platforms keep
+their stream read path; the open/write/close ownership and worker cancellation model are intact.
+
+Only zero-byte EOF, ERROR_BROKEN_PIPE109, or ERROR_PIPE_NOT_CONNECTED233 can finish a reply.
+Completion requires nonblank bytes, a final newline and strict UTF-8 decoding. A complete first
+line does not end a multiline status: the reader continues until the server disconnects.
+Empty/whitespace-only replies, partial final lines, invalid UTF-8 and every unexpected read
+error fail. Transport failures retain errno, WinError, original exception as cause, and pipe/
+command context. Native transport timeouts keep those fields rather than being reclassified
+as harness deadlines. The1MiB limit, deadline and bounded CancelSynchronousIo cleanup remain.
+
+Owned files: `play_control.py`; new `test_play_control.py`; two existing mocked read fixtures in
+`test_play_deadline.py` now inject at the read-chunk boundary; this wave document. The real
+Windows cancellation fixture still exercises actual OS I/O rather than that injected boundary.
+
+### Tests — second send-back
+
+All commands used `PYTHONDONTWRITEBYTECODE=1`:
+
+```powershell
+py -m unittest discover -s scripts -p 'test_play_control.py'
+py -m unittest discover -s scripts -p 'test_play_deadline.py'
+py -m unittest discover -s scripts -p 'test_*.py'
+```
+
+Final: **11 reply tests passed in0.104s**, **12 deadline tests passed in0.345s**, and
+**153 total Python tests passed in25.998s**, with no failures/skips. New tests use either
+synthetic stream chunks/errors or a real harness-owned Windows pipe server. That server writes
+full reply bytes, flushes, disconnects and closes like front. A gated two-write response proves
+the first newline does not return early; empty/partial/invalid UTF-8 cases are real server tests
+too. Synthetic cases cover EOF and109/233, split UTF-8, unexpected codes5/6/234/995, generic
+errno22, native timeout1460, original error preservation, maximum size and cancellation after
+a complete line. Existing real blocked-pipe cancellation and the full stand-in suite still pass.
+
+The initial10-test reproduction reported9 failures and4 errors including subtests; the actual
+server test showed `OSError: [Errno 22] Invalid argument` beneath the old incomplete-reply error.
+After the first correction,10 reply tests and the152-test suite passed. Review added the native
+timeout preservation negative, which failed once and was fixed before the final gates above.
+An initial dotted-module deadline-test invocation failed to import the scripts path; the correct
+discovery invocation above then passed. No product check was disabled or waived.
+
+### Verified — second send-back
+
+Verified the protocol fix against owned Windows test pipes and all Python fixtures. Read prior
+grant3 artifacts only; no game/GPU run, host launch, owner-process query, or grant retry. Reviewed
+Git status/log/diff and diff --check. Lead's uncommitted docs/05 and other-agent scripts remain
+outside this four-file commit.
+
+### Unproven — second send-back
+
+The fresh host's next real status/visible-window run remains for the lead's separate grant.
+This is protocol framing verification, not an F-key, gameplay, capture or performance pass.
+The existing runtime reply schema has no message length/trailer beyond disconnect/newline;
+semantic status/action validation remains with its callers. Previous wave limitations remain.
+
+### Slips — second send-back
+
+None. One-file apply_patch edits, CPU-only fixture runs, same branch, no push or delegation.
+
+### Questions — second send-back
+
+None blocking this correction.

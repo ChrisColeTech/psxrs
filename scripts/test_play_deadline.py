@@ -79,6 +79,8 @@ class Deadlines(unittest.TestCase):
         stream = BlockingStream()
         start = time.monotonic()
         with mock.patch('builtins.open', return_value=stream), \
+                mock.patch('play_control.read_chunk', side_effect=lambda stream, size:
+                           stream.read(size)), \
                 mock.patch('play_deadline.cancel_io', side_effect=lambda thread:
                            stream.cancelled.set()) as cancel:
             with self.assertRaisesRegex(TimeoutError, 'deadline'):
@@ -92,7 +94,9 @@ class Deadlines(unittest.TestCase):
         stream = mock.MagicMock()
         stream.__enter__.return_value = stream
         stream.read.side_effect = [b'pressed Cross', OSError('broken')]
-        with mock.patch('builtins.open', return_value=stream):
+        with mock.patch('builtins.open', return_value=stream), \
+                mock.patch('play_control.read_chunk', side_effect=lambda stream, size:
+                           stream.read(size)):
             with self.assertRaisesRegex(OSError, 'incomplete control reply'):
                 play_control.pipe(123, 'press Cross', 1)
 
