@@ -70,14 +70,14 @@ impl Totals {
         Self([const { (AtomicU64::new(0), AtomicU64::new(0)) }; NAMES.len()])
     }
 
-    fn timed<T>(&self, phase: Phase, work: impl FnOnce() -> T) -> T {
+    fn timed<T>(&self, phase: Phase, counted: u64, work: impl FnOnce() -> T) -> T {
         let outer = measured::enter_phase();
         let start = Instant::now();
         let result = work();
         let all = start.elapsed();
         let took = all.saturating_sub(measured::leave_phase(outer, all));
         let (count, nanoseconds) = &self.0[phase as usize];
-        count.fetch_add(1, Ordering::Relaxed);
+        count.fetch_add(counted, Ordering::Relaxed);
         nanoseconds.fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
         result
     }
@@ -99,7 +99,12 @@ pub(crate) fn timed<T>(phase: Phase, work: impl FnOnce() -> T) -> T {
     if matches!(phase, Phase::Present) {
         measured::flip();
     }
-    TOTALS.timed(phase, work)
+    TOTALS.timed(phase, 1, work)
+}
+
+/// Charge an earlier dependency wait or submission without counting the batch twice.
+pub(crate) fn timed_uncounted<T>(phase: Phase, work: impl FnOnce() -> T) -> T {
+    TOTALS.timed(phase, 0, work)
 }
 
 /// Each phase's name, count and total time since the last call.

@@ -10,6 +10,7 @@ mod descriptor_device;
 mod descriptor_writes;
 mod draw_memory;
 mod ending;
+mod flight;
 mod held;
 mod kept_texture;
 mod key_parts;
@@ -18,6 +19,7 @@ mod objects;
 mod parts;
 mod pipeline;
 mod pipeline_key;
+mod query_completion;
 mod record;
 mod rectangles;
 mod retirement;
@@ -25,6 +27,7 @@ mod sampler_cache;
 mod sampler_key;
 mod samples;
 mod sets;
+mod slots;
 mod stream_buffers;
 mod targets;
 mod texture_limits;
@@ -49,6 +52,7 @@ use targets::Target;
 
 pub(crate) struct RenderDevice {
     retention: Retention,
+    flight: Retained<flight::Flight>,
     targets: Retained<HashMap<u64, Target>>,
     held: Retained<Held>,
     batch: Retained<Batch>,
@@ -65,6 +69,7 @@ impl RenderDevice {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
         let retention = Retention::default();
         Ok(Self {
+            flight: Retained::new(flight::Flight::default(), &retention),
             targets: Retained::new(HashMap::new(), &retention),
             held: Retained::new(Held::create(context)?, &retention),
             batch: Retained::new(Batch::new(), &retention),
@@ -171,6 +176,9 @@ mod descriptor_batches;
 #[cfg(test)]
 #[path = "tests/object_caches.rs"]
 mod object_caches;
+#[cfg(test)]
+#[path = "tests/overlap_device.rs"]
+mod overlap_device;
 #[cfg(test)]
 #[path = "tests/requests.rs"]
 mod requests;

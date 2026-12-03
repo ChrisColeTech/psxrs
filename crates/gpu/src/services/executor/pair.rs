@@ -3,6 +3,7 @@
 use os::GuestAccess;
 
 use super::constant_engine::Frame;
+use super::deferred::Ordered;
 use super::{Executor, Renderer, finished, remaining};
 use crate::model::Error;
 use crate::services::measured::{self, Span, spent};
@@ -22,6 +23,8 @@ impl Executor {
         }
         self.stopped.clear();
         self.left.clear();
+        let ordered = Ordered::new(memory);
+        let memory = &ordered;
         let ran = match self.constants.begin(address, constant) {
             Ok(()) => self
                 .run_nested(draw, memory, renderer, 0)
@@ -35,7 +38,11 @@ impl Executor {
         if ran.is_err() {
             self.left = left;
         }
-        finished(ran, renderer)
+        let result = finished(ran, renderer, memory);
+        if result.is_err() {
+            self.events.clear();
+        }
+        result
     }
 
     /// `operation`, measured.
@@ -44,7 +51,7 @@ impl Executor {
         opcode: u8,
         predicated: bool,
         body: &[u32],
-        memory: &dyn GuestAccess,
+        memory: &Ordered<'_>,
         renderer: &mut dyn Renderer,
     ) -> Result<(), Error> {
         let run = || self.operation(opcode, predicated, body, memory, renderer);

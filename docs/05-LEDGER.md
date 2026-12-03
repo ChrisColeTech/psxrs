@@ -22,8 +22,8 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none; owner finished validation and closed PID6508 | no active grant until a concrete gameplay patch is ready | no host-key matrix reruns |
-| Heavy CPU build/test gate | fresh gameplay execution agent, explicitly requested by owner | implement gameplay lifetime/overlap patches from docs/09; focused changed-behavior checks and one host build at handoff | no repeated full-suite/benchmark cycles |
+| GPU workloads, both cards | none; P05 fixture PID24536 exited | accepted one bus04 pixel/barrier fixture in0.62s, exit0, no validation messages | next real gameplay/device work needs its specific grant; no host-key matrix reruns |
+| Heavy CPU build/test gate | none; fresh gameplay agent completed P05 | source/targeted checks and host-only build complete | no repeated full-suite/benchmark cycles |
 | W-R3 graphics | preserved branch `wave-r3-graphics`, `0ba5ae5`; no worktree | unfinished source retained; dormant checkout removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | P07a / G33 / G40 | preserved branch `wave-playability`, checkpoint `325254e`; no worktree | corrected source `2655cca`; fixture stopped on reply error233; paused correction plan committed | unfinished, not merged; no automatic GPU retry |
@@ -99,6 +99,17 @@ build passed with clean identity and hash
 PID6508 was already closed; no owner process was stopped. Owner now explicitly requests a
 fresh gameplay agent, superseding the earlier same-agent preference. The attempted old-agent
 continuation was aborted before making changes. Remaining host parity is backlog, not a gate.
+Fresh agent implemented P05 candidate `7db2489`: two completion-owned PS4 recording slots and
+packet-ordered deferred EOP writes. Focused CPU cases and one host-only build pass; packages
+unchanged. Candidate host hash `9fec0e2c58198bc46fe253e010c1389eb4c91fc6848cd6a94db86b08c3eba987`.
+Lead reviews source and runs only the necessary pixel/barrier/ownership device acceptance
+above. PS5 counted-clear batching is P06; no new gameplay FPS result yet. P07a/G40 remains open.
+Lead acceptance: reviewed completion slots/EOP ordering/dependency lifetime source, reran fmt,
+GPU-scoped clippy and focused overlap cases, then the one real device fixture. Exact pixels
+and barriers match across24×40 indexed draws; reuse/warm-allocation/counting assertions pass.
+P05 is accepted for integration; no title-performance gain or full gameplay completion claimed.
+Next concrete work remains P06 counted-clear batching and P07a lifetime integration, with
+state-valid gameplay measurement at the next meaningful milestone.
 
 ### Cleanup disposition (owner request, 2026-12-03)
 

@@ -5,6 +5,8 @@
 
 #[path = "../../src/services/batch_times.rs"]
 pub mod batch_times;
+#[path = "../../src/services/completion.rs"]
+pub mod completion;
 #[path = "../../src/services/draw_buffers.rs"]
 pub mod draw_buffers;
 #[path = "../../src/services/flushes.rs"]

@@ -6,7 +6,7 @@ use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
 use crate::services::phases::{Phase, timed};
 
-fn queries(draws: &[DrawObjects]) -> Result<Option<u64>, Error> {
+pub(super) fn queries(draws: &[DrawObjects]) -> Result<Option<u64>, Error> {
     let mut passed = None;
     for objects in draws {
         if let Some(count) = &objects.rectangles {
@@ -21,6 +21,7 @@ fn queries(draws: &[DrawObjects]) -> Result<Option<u64>, Error> {
 
 impl RenderDevice {
     pub(super) fn end_batch(&mut self, why: Flush) -> Result<Option<u64>, Error> {
+        self.retire_sent()?;
         if !self.batch.is_open() {
             if !self.held.descriptors.needs_discard() {
                 return Ok(None);
@@ -67,6 +68,9 @@ impl RenderDevice {
 
 impl Drop for RenderDevice {
     fn drop(&mut self) {
+        if self.retention.check().is_ok() && self.retire_sent().is_err() {
+            self.retention.quarantine();
+        }
         // A recorded-but-unsubmitted batch must cease being executable before its draws or
         // pools are destroyed. Uncertain submitted work already quarantined every owner.
         if self.retention.check().is_ok()

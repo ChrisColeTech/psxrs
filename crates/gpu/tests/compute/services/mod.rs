@@ -6,6 +6,8 @@
 #[allow(dead_code)]
 #[path = "../../../src/services/batch_times.rs"]
 pub mod batch_times;
+#[path = "../../../src/services/completion.rs"]
+pub mod completion;
 #[allow(dead_code)]
 #[path = "../../../src/services/flushes.rs"]
 pub mod flushes;

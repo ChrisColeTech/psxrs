@@ -6,6 +6,8 @@ pub mod descriptors;
 pub mod objects;
 #[path = "../../src/constants/opcodes.rs"]
 pub mod opcodes;
+#[path = "../../src/constants/overlap.rs"]
+pub mod overlap;
 #[path = "../../src/constants/tiling.rs"]
 pub mod tiling;
 

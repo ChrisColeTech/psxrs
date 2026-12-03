@@ -1,4 +1,5 @@
 mod batch_times;
+mod completion;
 mod diagnostics;
 mod draw_buffers;
 mod executor;
@@ -23,6 +24,7 @@ mod tiled_display;
 mod watch_check;
 
 pub use batch_times::{BatchTimes, take_batch_times};
+pub use completion::{Completion, Done};
 pub use draw_buffers::{DrawBuffers, take_draw_buffers};
 pub use executor::{Executor, Renderer};
 pub use flushes::{Flush, take_flushes};

@@ -8,6 +8,12 @@ This is an implementation plan, not an implemented speedup or X9 acceptance repo
 
 P01–P04 and the active-control support are merged. The release/build-prune workflow is also
 implemented; the normal interactive player is `dist/psxrs/psxrs-build.exe play <package>`.
+P05 is now implemented by the owner-requested fresh agent (`7db2489`), with focused CPU and
+lead device acceptance:24×40 draws match synchronous pixels/barriers, slot reuse and counted
+coverage pass. Actual title speedup is not yet measured. Core F keys are owner-validated;
+intrusive popup feedback is removed. The newest host is the host-only build under
+`target/x86_64-pc-windows-msvc/release/psxrs-build.exe`; dist is the older published release.
+Owner directs focused checks and gameplay implementation, not repeated broad test cycles.
 Completed run captures/logs were removed after review. Historical artifact paths in this plan
 record the original evidence locations, not retained archives. Current packages live under
 `target/packages`; required harness input references live outside the checkout.
@@ -24,10 +30,9 @@ The next implementation queue is concrete:
    and detach-before-DestroyWindow boundary; correct the fixture's complete-reply/pipe-disconnect
    handling and verify the bounded resize/close case. Source is on `wave-playability`; its
    unmerged state and G40 must not be described as fixed in the release.
-2. **P05, PS4 submission overlap:** move command buffers, transient draw memory, descriptor
-   arenas and query owners into two completion slots. Record the next batch while the previous
-   one executes; retire only before reuse or an actual dependency. Publish EOP labels/events
-   only after their fence. Use `wave-overlap` as reviewed prior work, not a blind merge.
+2. **P05 implemented:** two completion-owned PS4 slots and fence-ordered EOP writes are accepted
+   for integration. Include its actual active-gameplay effect in the next meaningful title run;
+   do not repeat the device fixture without a new change/failure. See `X9-P05-OVERLAP.md`.
 3. **P06, PS5 counted-clear batching:** queue independent counted clears and their query tokens,
    then resolve coverage in order before the first dependent draw/side effect. Current Tetris
    rows show twelve one-draw alone batches plus a normal batch per frame. Remove unnecessary
