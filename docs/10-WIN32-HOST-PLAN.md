@@ -2,6 +2,14 @@
 
 ## 1. Decision, baseline and evidence rules
 
+**Owner priority correction, 2026-12-03:** stop repeated host verification cycles and prioritize
+finishing controllable gameplay. The core-key milestone is implemented; deliver the existing
+host-only build for owner testing. Advanced parity below (including cheats, recording, framegen
+and native interaction) is a backlog, not a prerequisite for gameplay/performance patches.
+Use focused checks for changed behavior and one bounded gameplay acceptance run at a meaningful
+milestone. No more full host-key matrices for this handoff. Resume docs/09 with its established
+execution agent; preserve truthful route/input/FPS results rather than expanding the harness.
+
 **Finish the usable Win32 host and trustworthy scenarios before resuming the remaining 60fps
 optimizations.** First deliver visible F1, complete key dispatch, correct input ownership and a
 repeatable host-only build loop. Then complete the remaining host features and scenario gates.
