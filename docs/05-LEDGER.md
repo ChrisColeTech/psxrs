@@ -22,15 +22,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none | corrected P03 PS4 run completed; all owned processes exited | explicit next grant |
-| Heavy CPU build/test gate | none | corrected P03 lead integration gate passed | explicit next grant |
+| GPU workloads, both cards | none | P04 runs complete; owned processes exited; end-of-run surface-loss finding preserved | explicit next grant |
+| Heavy CPU build/test gate | none | P04 lead integration gate completed | explicit next grant |
 | W-R3 graphics | report `0ba5ae5`, `psxrs-native-graphics` | lead fmt/clippy/native synthetic tests passed; inspect real next boundary under exclusive grant | report first flip or exact next stop; no gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
 | 60-fps implementation plan | reviewed `2b211a1` | source-backed `docs/09-60FPS-PLAN.md`; same agent executes at owner's direction | P01 then P02, independently reviewed and gated |
 | P01 / PS5 texture watch | merged `54b56f3` | active Tetris 56.90 fps; accepted worktree removed, outputs at `target/accepted-p01/` | sustained controlled 60-fps acceptance remains open |
 | P02 / descriptor arenas | merged `08a7e5b` | correctness/device/300-scene equality and lead full gate pass; no isolated FPS-gain claim. Accepted worktree removed, outputs preserved under `target/accepted-p02/` | P03 builds on completion-owned resources |
-| P03 / immutable draw objects | accepted `6960cb5`, correction `fe7760e` | corrected device/scene/title and lead full integration gates pass; Tetris active 55.434 fps within 3% of P02; corrected Neptunia tutorial 14.9604 fps, no fault | merge approved; no isolated FPS-gain or 60-fps claim; historical surface-loss gap remains |
+| P03 / immutable draw objects | merged `86eab42` | corrected device/scene/title and lead full gates pass; worktree removed, outputs preserved at `target/accepted-p03/` | no isolated FPS-gain or 60-fps claim; historical surface-loss gap remains |
+| P04 / draw preparation | accepted `43b4b17`, code `7fc692e` | device/pixel checks, watch check and lead full gate pass. Actual PS4 descriptors 4,447→972/frame, read phase 17.559→13.026 ms/frame; Tetris55.52, tutorial15.30 fps. Surface-loss finding stays open as G40 | accept read/preparation reduction, not fault-free title completion; next active-control route |
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
 reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;
@@ -128,6 +129,16 @@ comparison establishes an isolated FPS gain. Corrected title runs exit 0, images
 Earlier candidate surface loss remains unresolved for P07; it did not recur in corrected runs.
 Lead reviewed source/captures and reran fmt/clippy/full workspace plus 44 scripts successfully.
 
+**P04 acceptance:** lead reviewed traversal/union/fallback and tracker locking, inspected title
+captures and accepted the independently measured read reduction after rerunning fmt/clippy/full
+workspace and 44 scripts in `psxrs-x6`. Real PS4 descriptor calls/frame fall 4,447→972 (78.14%),
+descriptor time 4.381→0.909 ms/frame and reads phase 17.559→13.026; submit 39.724→33.797.
+Watch queries remain 2,228/frame (no bypass); checking mode sees 1,349 real changed comparisons
+and 63,339 unchanged equal, 0 disagreements. Device scenes remain byte-equal. Tetris normal
+preparation/draw is +0.82%, within its gate. Neptunia has a late surface-loss error despite exit0;
+same class predates P04, but exact quit ordering is unproven. It is tracked as G40, not erased
+or represented as a fault-free completion. X9 remains open; controls must move beyond tutorial.
+
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
 | W-PKG4 | PS4 fake-package extraction (`info` + `list` on the Senran Kagura dump; retail refused) | `merged` (cf3b195; history rewritten, original SHA f4968e0 orphaned) | docs/waves/PKG4.md; 57 tests at merge (49 package + 7 CLI + 1 style); `info`/`list` re-run by the lead on the dump: PS4, CUSA03235, 209 files, eboot SELF magic ok | sfo entries 16 B (measured); eboot.bin 10,461,853 B; 209 inner files |
@@ -197,6 +208,7 @@ Lead reviewed source/captures and reran fmt/clippy/full workspace plus 44 script
 
 | Id | Source | What | Status |
 |---|---|---|---|
+| G40 | BATCH/P03/P04 title runs | `VK_ERROR_SURFACE_LOST_KHR` can be logged near window shutdown while the harness reports exit0. P04 error follows the 350 s block; quit/window closure at 360.02–360.05 s, but the error is untimestamped, so order/cause is unproven. | open, P07 presentation/lifecycle carrier; preserve error reporting and fix ordering rather than suppressing errors |
 | G3 | X2/R1 imports | partition complete (GTA 736, zero unknown libraries); HLE bodies unresolved | open; carrier: X5 HLE entry |
 | G4 | L2 | wasm SIMD emitted but never executed | open; carrier: L4 when requested |
 | G5 | P1 | physical Sony pad button transition unproven | open; carrier: X8 |
