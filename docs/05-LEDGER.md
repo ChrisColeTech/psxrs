@@ -22,14 +22,15 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none | P02 matched pair complete; owned processes exited | explicit next grant |
-| Heavy CPU build/test gate | none | P02 lead integration gate completed | explicit next grant |
+| GPU workloads, both cards | none | corrected P03 PS4 run completed; all owned processes exited | explicit next grant |
+| Heavy CPU build/test gate | none | corrected P03 lead integration gate passed | explicit next grant |
 | W-R3 graphics | report `0ba5ae5`, `psxrs-native-graphics` | lead fmt/clippy/native synthetic tests passed; inspect real next boundary under exclusive grant | report first flip or exact next stop; no gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
 | 60-fps implementation plan | reviewed `2b211a1` | source-backed `docs/09-60FPS-PLAN.md`; same agent executes at owner's direction | P01 then P02, independently reviewed and gated |
 | P01 / PS5 texture watch | merged `54b56f3` | active Tetris 56.90 fps; accepted worktree removed, outputs at `target/accepted-p01/` | sustained controlled 60-fps acceptance remains open |
-| P02 / descriptor arenas | accepted, report `21989c3`, implementation `e14b398` | correctness/device/300-scene equality and lead full integration gate pass. Matched pair: P01 53.59 fps, P02 56.76; initial slowdown not reproduced. Device cost/draw within 1.2%, waits/frame unchanged | accept allocation/lifetime foundation without an isolated FPS-gain claim; P03 follows |
+| P02 / descriptor arenas | merged `08a7e5b` | correctness/device/300-scene equality and lead full gate pass; no isolated FPS-gain claim. Accepted worktree removed, outputs preserved under `target/accepted-p02/` | P03 builds on completion-owned resources |
+| P03 / immutable draw objects | accepted `6960cb5`, correction `fe7760e` | corrected device/scene/title and lead full integration gates pass; Tetris active 55.434 fps within 3% of P02; corrected Neptunia tutorial 14.9604 fps, no fault | merge approved; no isolated FPS-gain or 60-fps claim; historical surface-loss gap remains |
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
 reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;
@@ -114,6 +115,18 @@ extra draw/frame, so neither speedup nor strict equivalence is claimed. Neptunia
 reuse, not an FPS win, after reviewing code/captures and rerunning fmt/clippy/workspace plus
 44 scripts in the gate worktree. Uncertain submission failures poison and retain resources
 until process exit; this is explicitly not leak-free driver-error recovery.
+
+**P03 acceptance (2026-12-03):** full-key sampler/view reuse, allocation-owned image lifetimes
+and grouped descriptor writes are implemented. The initial view lookup was held for device
+cost regression; `fe7760e` adds a full-key MRU fast path under the same mutex. Actual GPU tests
+cover 1,000 replacement/eviction cycles, 32 independent one-shot sampling comparisons and the
+300-scene baseline, all byte-equal; only known `04441`. Corrected Tetris active whole window
+55.434 fps is 2.085% below the paired P02 baseline, within the predeclared 3% gate. Corrected
+Neptunia tutorial is 14.9604 fps (1,350 / 90.238 s), 293 draws/frame, no fault or throughput
+regression; setup 2.640→1.516 ms/frame and batch phase 14.095→10.052 versus P02. Neither
+comparison establishes an isolated FPS gain. Corrected title runs exit 0, images unchanged.
+Earlier candidate surface loss remains unresolved for P07; it did not recur in corrected runs.
+Lead reviewed source/captures and reran fmt/clippy/full workspace plus 44 scripts successfully.
 
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
