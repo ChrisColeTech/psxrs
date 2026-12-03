@@ -284,3 +284,8 @@ Stop on any new VUID/assertion/unsupported maintenance1/device loss/timeout; no 
   and an approved matching host: one Neptunia observation360s (outer600s), then separately one
   Tetris controlled240s (outer480s), checking detach-before-destroy logs, real faults and owned
   guest/worker exit. No performance/G41 claim, title execution or host/game build in this grant.
+
+### Fixture reply correction — CPU plan before code
+Existing Rust/Python clients discard read errors without checking completeness; not reused.
+Add fixture-local bounded reading: EOF/109/233 only after a complete command-valid reply;
+reject empty/partial/error/unexpected I/O replies. Preserve PNG assertions; CPU tests only.
