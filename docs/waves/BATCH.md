@@ -1282,3 +1282,185 @@ bulk formatter). No main, push, ledger, runtime_native, harness or graphics-core
 ### Questions
 
 None for CPU acceptance. Title work remains subject to the lead's next explicit resource grant.
+
+## Option C title grant (2026-12-02, after `51b6a30` review)
+
+### Plan and exact commands before launch
+
+Exclusive heavy CPU and GPU grant: **GPU 1, PCI 00000000:04:00.0 only**. Tetris first (300 s),
+then Neptunia (600 s), sequentially, with up to 30 s for each player's shutdown. No device suite.
+Stop immediately on device loss/driver reset, with no retry and no second title after a reset.
+The first `nvidia-smi` check at 17:43:50 showed bus 04 at 0% and 0 MiB with no processes.
+Availability is checked again immediately before each run, including the harness's own checks.
+
+Sources discovered: `D:\Projects\psxrs\target\packages\tetris` and `neptunia`.
+Private destinations: `D:\Projects\psxrs-sampler\target\packages\tetris-slots` and
+`D:\Projects\psxrs-sampler\target\packages\neptunia-slots`. No package-copy helper was found
+in `scripts/`; use ordinary copies (no junctions/hard links), excluding junction traversal.
+Record source image/manifest hashes before copying and compare again after the runs.
+
+Commands from this worktree, with inherited PSXRS variables cleared as above:
+
+```powershell
+cargo build --release -p cli --bin psxrs-build
+robocopy "D:\Projects\psxrs\target\packages\tetris" "D:\Projects\psxrs-sampler\target\packages\tetris-slots" /E /XJ /NFL /NDL /NP
+robocopy "D:\Projects\psxrs\target\packages\neptunia" "D:\Projects\psxrs-sampler\target\packages\neptunia-slots" /E /XJ /NFL /NDL /NP
+target\release\psxrs-build.exe relink --outdir target\packages\tetris-slots --priority below
+target\release\psxrs-build.exe relink --outdir target\packages\neptunia-slots --priority below
+```
+
+Each build/copy/relink command has a 120 s bound; a blocking relink is reported instead of
+starting a full game build. The image hashes are obtained after relink and substituted below:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 300 --label slots-tetris --image-sha256 <tetris-copy-sha256>
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs-sampler\target\packages\neptunia-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 600 --label slots-neptunia --image-sha256 <neptunia-copy-sha256>
+```
+
+The existing lift harness starts `play <copy> --test-run <run>/game`, silent, below-normal and
+without focus; it verifies test storage, foreground preservation, bus 04 and owner-game exclusion.
+Keep all route matching/settling/presses unchanged: Tetris's eight checkpoints through setup,
+Neptunia's six through part3 and its checked skip dialogs. Its preflight takes two GPU looks
+30 s apart; this is availability checking, not waiting for low CPU load. After launch, bound
+each player by its authorized duration plus 30 s shutdown. Inspect gameplay captures rather
+than treating route completion as proof, select only the established gameplay interval for
+FPS, check changing frames/counters, fault/refusal/skipped draws, `test_run_used`, image hashes
+and owned-process exit. Preserve captures in the normal ignored run folders; write evidence
+and commands here, then commit this report on `wave-sampler`.
+
+Build and copies completed: release build 5.41 s; robocopy copied 318 Tetris files (952.06 MiB)
+and 402 Neptunia files (1009.44 MiB), no failures. Both relinks exited 0, using 155/192 kept
+objects respectively. Final commands (each launched only after the preceding run is checked):
+
+```powershell
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 300 --label slots-tetris --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs-sampler\target\packages\neptunia-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 600 --label slots-neptunia --image-sha256 09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5
+```
+
+Release host SHA-256: `bb3fdb434134149667c9162ccff68c3092163c9062321bf0699b40d4dff59624`.
+Harness stdout/stderr go to this worktree's ignored `build/slots-<title>-harness.{out,err}.txt`
+so the agent can monitor the run and stop its own processes if needed. The player time limits
+are 300/600 s plus at most 30 s shutdown, separate from the existing 30 s GPU preflight.
+
+**Tetris preflight blocked:** harness PID 1012 (`py.exe`, 17:46:06); run folder
+`build/play/20261202-174606-slots-tetris`. After both bus-04 availability checks passed, the
+player exited 1 in 1.3 s, before a window, graphics line, route action or capture:
+`test run refused: E:\Games\PS5\PS5JBPINAS-PPSA25646_TetrisForever-A0107-V0107:
+The system cannot find the path specified. (os error 3)`.
+`Get-PSDrive`/`Get-Volume` show no E volume. Checked available game directories on N, B, P and D;
+P's PS5/games is empty and no alternate Tetris dump was found. No manifest/source substitution.
+The launch tool timed out after 20 s while the harness was in its 30 s GPU preflight; the harness
+continued and recorded this normal refusal. At 17:46:49 no py/python/player/image process remained,
+and the System log query found no Display event 4101 since 17:43. This was not a device-loss run.
+The authorized Neptunia source is present on P; proceed to that sequential run after cleanup.
+
+### Built / tests (title grant result)
+
+No product code changed in this grant. Release host and both private package relinks succeeded
+as recorded above. This report does **not** satisfy the requested two-title gameplay/no-regression
+acceptance: Tetris lacks its source volume; Neptunia's harness was interrupted before the route
+completed. Neither title was retried. The CPU acceptance of `51b6a30` remains separate evidence.
+
+### Verified: Neptunia's interrupted run
+
+`build/play/20261202-190934-slots-neptunia`, command exactly as above. Before launch at
+**19:09:34**, `nvidia-smi` showed bus 04 at 0 MiB/0%, no owner game. Harness launcher PID **23100**,
+Python PID **27864**, player PID **27560**, guest image PID **22100**. Actual player argv:
+
+```text
+D:\Projects\psxrs-sampler\target\release\psxrs-build.exe play D:\Projects\psxrs-sampler\target\packages\neptunia-slots --test-run D:\Projects\psxrs-sampler\build\play\20261202-190934-slots-neptunia\game
+```
+
+Player started at 19:10:05; guest at 19:10:06. The log and nvidia-smi both identify **RTX 5090,
+PCI bus 04/device 00**. No psxrs workload was listed on bus 02. Initial harness checks confirmed
+silent test storage, unused window and unchanged foreground. Route checks passed notice twice
+(41.1/41.3 s), create twice (44.3/44.4), title twice (54.4/100.6), part1 twice (112.9/159.2),
+part2 twice (176.3/180.4), and both checked skip-dialog choices for parts 1 and 2.
+The last harness action was Cross on part2's checked Yes dialog at 186.6 s. `run.log` records a
+part3 capture at 189.36 s and the last automatic status request at 190.26 s. There is no
+"route is done" line, no final `result.json`, and no normal harness completion report.
+
+The detached launch command returned a tool timeout (20 s). Later, at 19:13:39 and 19:14:06,
+process inspection showed the Python/launcher gone but player/guest still alive. Harness stderr
+was empty. **Why the harness disappeared is not established.** It is not reported as a guest
+fault or a transport hang. The still-running player was explicitly captured and closed through
+its existing control pipe, not driven past unchecked route steps:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+py scripts/quiet_play.py --send 27560 status
+py scripts/quiet_play.py --send 27560 "capture captures\interrupted.png"
+py scripts/quiet_play.py --close 27560
+```
+
+Status at 255.9 s: backend lift, lifecycle running, **frame 14847**, 60.2 instantaneous fps,
+**focused 0, test_run_used 0, test_run_audio silent**, 18 input events and 46 captures before
+the final capture. Quit was accepted at **256.59 s** and `run.log` records the shell closed at
+256.60 s. The bounded waiter did not need to kill the player. By **19:14:22** all four recorded
+PIDs were absent; another process check at 19:14:52 also found no Python/player/guest/compiler.
+At 19:14:36 nvidia-smi listed no process on bus 04.
+
+**Pictures inspected:** `game/captures/045-part2_yes.png` shows the checked story-skip dialog;
+`046-part3.png` is a white transition; `interrupted.png` shows the moonlit story scene and the
+dialogue "Both / Haaah!!", **not battle gameplay**. The captures and frame progression show
+changing output and successful scripted input, but no controllable gameplay interval.
+
+Read-only counter summary:
+
+```powershell
+py scripts/play.py summary build\play\20261202-190934-slots-neptunia 0 260
+```
+
+It reports **58.16 presented flips/s** (14,551 flips over 250.2 s of progress rows), row medians
+about 16.7 ms, CPU load **11% mean (6–17%)** over recorded harness samples. This is explicitly
+**startup/menu/story throughput, not gameplay FPS**, and cannot be compared to the historical
+6.09 fps battle. Recorded GPU utilization samples were about 11–21%, memory up to 619 MiB;
+the last load sample is at 182.2 s, so no whole-run CPU-load claim is made after harness loss.
+
+**Fault scan:** before manual close, no import-failure/device-loss/draw-survey line was found.
+After close the full output contains **one** import failure:
+`sceVideoOutSubmitFlip ... gpu present: Vulkan surface capability query failed with
+VkResult -1000000000` (`VK_ERROR_SURFACE_LOST_KHR`). It first appeared in the scan after quit;
+the precise cause is not established. Do not call the run zero-fault. No `VK_ERROR_DEVICE_LOST`
+line or System Display event 4101 was found by the queries covering this grant. No retry followed.
+No draw-survey/skipped-draw report was found; write-watch lines do contain skipped **reads**,
+which are cache hits and must not be mislabeled as skipped draws. An all-gameplay zero-refusal/
+zero-skipped-draw result is unproven because gameplay was not reached.
+
+### Package integrity
+
+After cleanup, both copied image hashes still equal their post-relink hashes above. Main's
+source image **and manifest** hashes equal the pre-copy readings:
+
+| Main package file | SHA-256, unchanged |
+|---|---|
+| `tetris/lift-image.exe` | `cb685fbc67ae2dad3708c3afa1ebc4c5b195e1ab24f452bfac0ae01a3c1971ef` |
+| `tetris/manifest.json` | `ad0545800b964794123af10e0a5b6006ad6d292626ffd02a4ddf77e0416bd15b` |
+| `neptunia/lift-image.exe` | `cc3c75ea6b20080cbdb724304c629e67940fdc8ad3227ef89b549853384a1968` |
+| `neptunia/manifest.json` | `4a65f0a5fa46552921edf08835be08c8f3276e5e3364cdd1c97eaae2c1da956d` |
+
+### Unproven / next steps
+
+Both gameplay speed/no-regression checks remain unmet. Restore or identify Tetris's source
+volume before its next granted run. Neptunia needs a new explicitly granted run with the
+harness kept alive through the whole route and duration (use a foreground command with a
+sufficient enclosing timeout rather than this detached launch). Investigate the shutdown
+surface-loss message separately; no graphics-core change was attempted. Keep the interrupted
+run's raw output and captures for that diagnosis; no successful result file was fabricated.
+
+### Slips
+
+The intended roughly 30-minute wall-clock grant was exceeded: first check 17:43:50, Neptunia
+launch 19:09:34, cleanup 19:14:22. The available evidence does not explain the long gap; no
+continuous run or measurement is claimed during it. Both detached launch tool calls timed out;
+the later harness loss left its player running until detected and explicitly closed. This launch
+method did not provide the promised end-to-end supervision. The active allocation still named
+W-BATCH exclusively when checked, but that does not excuse the deadline/supervision failure.
+No GPU failure was retried, no main package was modified, and no GPU0 workload was launched.
+
+### Questions
+
+Where is the Tetris source previously on E, or can that volume be restored? Checked mounted
+volumes and the available Games directories; recommendation: restore the original source
+before scheduling another Tetris attempt. No additional title run is requested within this grant.
