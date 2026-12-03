@@ -209,3 +209,154 @@ ledger or unrelated implementation changes.
 
 None blocking CPU review. Next lead decision is the explicit focused GPU grant, then the bounded
 Tetris grant if device checks pass. Keep gains unknown until those runs.
+
+## Granted device/title continuation — 2026-12-02
+
+Lead accepted CPU commit `4d7f230` for this verification slice and granted this agent exclusive
+heavy CPU and sole GPU workload ownership, **GPU1 / PCI 00000000:04:00.0 only**. All other agents
+are paused. Execute the two focused device commands above sequentially (180 s each), then only
+if both pass build the release host and run the two 240 s Tetris checks (360 s enclosing commands).
+No detached launches, GPU0, relink, game build or additional device suites. Stop on device loss or
+driver reset without retry. An assertion failure requires a report/renewal before another GPU run.
+
+Initial preflight: bus04 0% / 0 MiB and no listed process; bus02 desktop applications present.
+No matching project/game/compiler/Python process was found by the preflight query. Total CPU
+sample 12%; no quiet-machine wait. Verified the validation JSON and DLL exist at the path above.
+Results and final cleanup follow below; earlier CPU-only statements describe the preceding grant.
+
+### Built
+
+No product or test code changed in this continuation. Executed the granted commands on `4d7f230`;
+only this report is appended. Both device modes passed, then the release host built successfully
+in **34.17 s** (21:08:19 start). No game build, relink, package edit or extra GPU suite.
+
+### Tests — actual device results
+
+Validation manifest: `VkLayer_khronos_validation.json`, API **1.4.363**, beside the verified DLL.
+Both commands used the exact environment/argv above, on the RTX 5090 at **PCI bus04/device00**:
+
+| Invocation | Local start | Result |
+|---|---|---|
+| `cargo test -p gpu --test gfx10_texture_watch_device -- --nocapture --test-threads=1`, `PSXRS_VULKAN=1` | 21:06:50.872 | **1 passed**, 17.28 s execution; 2.15 s compile |
+| Same, separate process with `PSXRS_WATCH_CHECK=1` | 21:07:37.686 | **1 passed**, 16.96 s execution |
+
+The executed assertions prove: one initial 65,536-byte texture read, then **1,000 draws with no
+additional texture-byte read** in skip mode; 1,000 fallback reads in checking mode; **1,001 watch
+calls** in either. Both gfx10 fallback counters match. All 128×128 pixels match after initial
+upload, the reuse sequence, and each first/last-texel mutation. A cached texture overlapping the
+draw's new target is refused, and the previous completed frame remains unchanged. Watch-disagreement
+assertions passed in both modes. This is now actual device evidence, not the CPU image double.
+
+**Validation was not clean:** each invocation emitted **one**
+`VUID-VkImageViewCreateInfo-image-04441`, for a view of the transfer-only presenter image.
+This is the preexisting message recorded throughout BATCH/READS, not a newly observed kind.
+No other validation message, device loss or reset appeared. No `00067` was reported in these
+headless tests (they do not exercise a windowed swapchain). No retry or correction was needed.
+After each invocation the process query found no test/cargo/player process and bus04 was 0 MiB.
+CPU cleanup samples were 3% and 13%; these are boundary samples, not in-test averages.
+
+### Verified — bounded Tetris runs
+
+Commands were exactly the two `play.py` commands above, with **360000 ms** foreground tool bounds,
+cleared inherited PSXRS/VK variables, and `PYTHONDONTWRITEBYTECODE=1`. Khronos validation was enabled
+for the focused device tests, **not** these performance runs. The same new host and preserved
+read-only package/image served both modes. Local run roots under this worktree's `build/play/`:
+
+- **Check:** `20261202-210916-p01-tetris-check`, player PID **6164** (control-pipe identity).
+  Route complete **138.1 s**. Player quit normally at the cap; `result.json`: **240.8 s, exit 0**,
+  `test_run_used 0`, image unchanged. The post-player report generation exceeded the enclosing
+  360 s limit; result/log/captures were already valid. No game rerun. At 21:15:33 no owned project/
+  Python process remained and bus04 was empty. Counters were recovered by read-only summary.
+- **Skip:** `20261202-211553-p01-tetris-skip`, player PID **15472**. Route complete **126.4 s**.
+  `result.json`: **240.6 s, exit 0**, `test_run_used 0`, image unchanged. Report generation completed
+  inside the enclosing bound. Its default `[300,590]` window lies outside the run: the report's
+  aggregate 52.7 and empty-window 0.00 are **not** active-gameplay results.
+
+Active comparisons use five whole progress rows each, selected by these exact read-only commands:
+
+```powershell
+py scripts/play.py summary build/play/20261202-210916-p01-tetris-check 180 230
+py scripts/play.py summary build/play/20261202-211553-p01-tetris-skip 170 220
+```
+
+| Active interval | Check 180–230 s | Skip 170–220 s |
+|---|---|---|
+| Completed flips / whole-row elapsed | **1,293 / 50.1 s = 25.82 fps** | **2,848 / 50.1 s = 56.90 fps** |
+| Row frame medians (precise log values) | 37.6, 37.7, 37.9, 39.3, 39.2 ms | 17.4, 17.5, 17.5, 17.5, 17.5 ms |
+| Row p95 range | 40.9–42.3 ms | 18.3–18.5 ms |
+| Worst frame in these rows | 50.8 ms | 24.1 ms |
+| Texture full-read/compare fallback uses | **22,065** | **2,848** |
+| Texture fallback bytes (sum of rounded MB rows) | **134,657.8 MB** | **5.5 MB** |
+| Texture fallback time (sum of ms rows) | **23,518 ms** | **10 ms** |
+| Actual skipped texture uses in this interval | 0 (checking) | **45,774** |
+| CPU load samples | 7% | 7–8% |
+| Observed active GPU1 load / memory | about 10–14% / 760 MiB | about 14–16% / 760 MiB |
+| Refusal/fault/stop lines, interval and whole run | **0 / 0** | **0 / 0** |
+
+Traceability for texture totals: check `player.out.txt` gfx10-read rows **916,963,1010,1057,1104**;
+skip **869,916,963,1010,1057**. Skip watch cumulative skipped count changes from **69,188** before
+the window to **114,962** after it. These are read skips, not omitted draws. PS4-only submit/
+measured counters still report zero on PS5; that is missing counter coverage, not zero work.
+
+Visual/state checks (opened, 1920×1080): check `073-watch.png` at 183.9 s shows a falling green
+piece, TIME 00:00:36; `082-watch.png` at 229.5 s shows a falling orange piece, TIME 00:01:15.
+Skip `067-watch.png` at 172.6 s shows a falling blue piece, TIME 00:00:44; `076-watch.png` at
+218.2 s shows a falling orange piece, TIME 00:01:29. Its final `080-watch.png` at 238.7 s is
+still active, TIME 00:01:50. No menu/game-over frame is counted in the selected windows. Both
+are the same early Score Attack phase, shifted for the different route duration; piece sequences,
+background and precise game clocks differ, so this is **not deterministic same-board A/B**.
+The comparison is check versus skip on the same candidate, not a rebuilt old-main comparison.
+It exceeds the required 120 active frames in both modes, but neither is sustained controlled play.
+
+**Write-watch evidence (last emitted progress row, cumulative, not an invented shutdown total):**
+
+| Counter | Check | Skip |
+|---|---|---|
+| Texture uses | 71,046 | 145,159 |
+| Nothing cached yet | 45 | 45 |
+| Changed, same bytes | 6,212 | 10,903 |
+| Changed, genuinely different bytes | **1,037** | **905** |
+| Unchanged checked equal | **63,752** | 0 |
+| Unchanged skipped | 0 | **133,306** |
+| Checked disagreements | **0** | 0 (unchanged uses are not checked in skip mode) |
+| Unknown-watch responses | **0** | **0** |
+
+The real changed-byte events occur during bring-up/menu transitions; these selected active rows
+have no new different-byte events. Changed reports still enter fallback during active play.
+**Unknown fallback was not exercised by either real title run.** Its previous CPU caller fixture
+and real-adapter tests remain the evidence for that contract; these runs cannot satisfy a demand
+for an observed unknown title response. No artificial untracked-memory mode or new run was added.
+
+**Integrity:** SHA-256 before the runs and after both completed was identical:
+
+| File | SHA-256 |
+|---|---|
+| Preserved `tetris-slots/lift-image.exe` | `986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c` |
+| Preserved `tetris-slots/manifest.json` | `ffcf5d17e9be9faa93f86c1769c329829f43ae5ff5adb9ed7ae1e5f284f4b4cd` |
+| This worktree's release `psxrs-build.exe` | `5c8fe8518b618b3dda1bbc772019d54ee11efe91b2f287247b9c2fe8e75ab789` |
+
+Cleanup at 21:22:12: bus04 **0 MiB/0%**, no player/guest/test/compiler process; the concurrently
+invoked read-only summary was the sole matching Python launcher (PID15440). After it returned,
+the final 21:22:57 process query found no matching project/compiler/Python process. Both known
+player PIDs were absent. No kill was needed. System event queries from 21:06:50 through cleanup
+found no Display/nvlddmkm event. Bus02 retained desktop applications; no workload was launched
+there. No whole-machine quiet wait. Both CPU/GPU grants are released after this report commit.
+
+### Unproven
+
+P01 now has real device correctness and a substantial short active-play improvement; **56.90 fps
+does not close 60 fps/X9**. Physical controls, long active play, audio verification, unknown-watch
+fallback in a real title, broader PS5 games and Neptunia regression evidence remain outside these
+runs. The known 04441 validation defect remains. Report generation timeout is a harness issue,
+not hidden as a clean full-harness result. Do not sum texture savings with nested timers.
+
+### Slips
+
+None in resource/source ownership. Check-run report generation hit the authorized timeout after
+clean player exit; preserved artifacts were summarized without a rerun, as instructed. All four
+GPU invocations were authorized and sequential. No new assertion failed and no retry occurred.
+
+### Questions
+
+No implementation question. Lead acceptance should retain the explicit unknown-fallback title
+coverage gap and the 04441 debt, then decide P01 merge and the accepted-base P02 continuation.
