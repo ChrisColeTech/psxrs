@@ -18,12 +18,12 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
-### Active resource allocation — cleanup/release work, 2026-12-03
+### Active resource allocation — Win32 host parity, 2026-12-03
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
 | GPU workloads, both cards | owner normal Tetris player, PID27872, GPU 1 / PCI04 | published `dist/psxrs/psxrs-build.exe play target/packages/tetris-slots`, no test-run flag; reopened after owner closed PID5540 | leave interactive player for owner; no automated GPU tests alongside it |
-| Heavy CPU build/test gate | none | clean-main release validated and lean cleanup completed | no build/prune while distribution is in use |
+| Heavy CPU build/test gate | Win32 host implementation wave | CPU-only host builds and focused tests in ordinary target; no dist publication while owner player uses it | lead reassigns after wave report; all GPU/window opt-ins disabled |
 | W-R3 graphics | preserved branch `wave-r3-graphics`, `0ba5ae5`; no worktree | unfinished source retained; dormant checkout removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | P07a / G33 / G40 | preserved branch `wave-playability`, checkpoint `325254e`; no worktree | corrected source `2655cca`; fixture stopped on reply error233; paused correction plan committed | unfinished, not merged; no automatic GPU retry |
@@ -33,6 +33,15 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | P03 / immutable draw objects | merged `86eab42` | corrected device/scene/title and lead full gates pass; completed output cleaned | no isolated FPS-gain or 60-fps claim; historical surface-loss gap remains |
 | P04 / draw preparation | merged `d81acbe` | actual PS4 descriptor reads -78.14%, prep reduced; completed output cleaned | G40 remains open; no fault-free title-completion or 60-fps claim |
 | Active-control route | merged `09abfd1` | actual Neptunia combat response acquired; completed captures removed after review | sustained/automatic-combat acceptance unproven; G40 and G41 remain open |
+| Win32 host parity plan | fresh audit `f2428d9` | `docs/10-WIN32-HOST-PLAN.md`, full nxrs source census, host-only build topology and scenario gaps | implementation before next performance measurement; audit made no runtime claims |
+
+Owner reports only F11 works and Tetris remains at its title. Source audit finds missing
+F4–F8 dispatch, live F1 painted behind Vulkan, and an F3 relative-path defect. Normal play
+does not run a scenario; separately, watch routes can continue after failed navigation and
+report invalid FPS. First implement visible host actions and a fresh-host iteration loop,
+then required-route/deadline/report corrections. Advanced nxrs parity stays explicitly tracked
+in docs/10; labels or unavailable replies do not count as implemented features. Resume docs/09
+with the established execution agent after the operational host/scenario handoff.
 
 ### Cleanup disposition (owner request, 2026-12-03)
 
