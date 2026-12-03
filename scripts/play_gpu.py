@@ -2,11 +2,11 @@
 Builds and desktop apps do not count. Availability never substitutes for the lead's grant.
 """
 import ctypes
-import re
 import subprocess
 import threading
 import time
 from ctypes import wintypes
+from play_gpu_process import BUILD, GAME, LAUNCHER, ancestors, descendants, verdict
 
 BUS = '00000000:04:00.0'
 LOG_BUS = 'PCI bus 04'
@@ -14,11 +14,6 @@ LOOK_GAP = 0.0
 LAND_LIMIT = 30.0
 WATCH_EVERY = 1.0
 FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-LAUNCHER = re.compile(r'\\dist\\nxrs\\nxrs\.exe$', re.I)
-BUILD = re.compile(r'(^|\\)(cargo|rustc|rustdoc|clippy-driver|link|lld-link|clang[\w+-]*|cl|'
-                   r'nxrs-build[\w-]*)\.exe$', re.I)
-GAME = re.compile(r'shadps4|ryujinx|yuzu|suyu|\\eden|rpcs3|pcsx|\\games\\|steamapps|'
-                  r'^[a-z]:\\projects\\|\\target\\|lift-image|psxrs|nxrs', re.I)
 
 
 def parse(text):
@@ -86,44 +81,6 @@ def family():
 
 def look():
     return listed(), family()
-
-
-def descendants(root, processes):
-    found, grew = {root}, True
-    while grew:
-        grew = False
-        for pid, (parent, _) in processes.items():
-            if parent in found and pid not in found and pid != parent:
-                found.add(pid)
-                grew = True
-    return found
-
-
-def ancestors(pid, processes):
-    chain = []
-    while pid in processes and len(chain) < 32:
-        pid = processes[pid][0]
-        if not pid or pid in chain:
-            break
-        chain.append(pid)
-    return chain
-
-
-def verdict(pid, path, processes):
-    """Why this process on bus 04 makes GPU 1 busy, or None when it does not."""
-    path = path if path and '\\' in path else processes.get(pid, (0, path))[1]
-    if BUILD.search(path or ''):
-        return None
-    if LAUNCHER.search(path or ''):
-        children = sorted(child for child in descendants(pid, processes) - {pid}
-                          if not BUILD.search(processes[child][1]))
-        return 'the nxrs launcher, with child processes %s' % children if children else None
-    for parent in ancestors(pid, processes):
-        if LAUNCHER.search(processes.get(parent, (0, ''))[1]):
-            return 'a child of the nxrs launcher (%d)' % parent
-    if not path or '\\' not in path:
-        return 'a program whose path cannot be read'
-    return 'a game, emulator or test' if GAME.search(path) else None
 
 
 def busy(rows, processes, ours=()):

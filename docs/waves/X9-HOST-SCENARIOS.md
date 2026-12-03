@@ -217,3 +217,73 @@ corrected, not waived. Only this wave document and owned Python/scenario/test fi
 
 None blocking this bounded patch. Remaining runtime evidence and external strict references are
 explicit verification inputs, not a request to fabricate checkpoints or relax board assertions.
+
+## Bounded send-back — build console classification (plan before code)
+
+Base `2cdf093`, same `wave-host-controls` branch. Lead reports grant2 refused before launch:
+launcher20932's descendant39616 is `C:\WINDOWS\system32\conhost.exe`, parent24948 is an
+`nxrs-build.exe` compiling Super Mario Galaxy2. This is supplied lead CIM evidence, not a
+process query performed by this wave.
+
+Own only `scripts/play_gpu.py`, a small new `scripts/play_gpu_process.py` classification split,
+new `scripts/test_play_gpu_process.py`, and this document. Preserve uncommitted docs/05 and
+other agents' scripts. Fix the launcher/console classification using only existing synthetic
+`pid: (parent, image)` records: a known Windows console host with a continuous recognized-build
+ancestry back to the launcher is build support. Games, unknown children, unrelated consoles and
+consoles behind a game/unknown intermediary remain conflicts. Do not exempt builder subtrees.
+
+First reproduce the failure with CPU synthetic fixtures, then test the correction and existing
+pure GPU classification tests. Both cards must remain checked. No process/GPU queries, title
+launches, heavy CPU work or grant retries. Keep the existing filename-based BUILD limitation
+explicit: `nxrs-build*.exe` can also host play, but command-line-aware process schema is outside
+this send-back. Commit only the listed owned files with the supplied trailer once.
+
+### Built — send-back
+
+Split the pure ancestry/classification functions into `play_gpu_process.py`, retaining their
+`play_gpu` imports for callers. The launcher child census and individually listed processes now
+use the same build-support predicate. The new exception requires an exact, case-insensitive
+`<drive>:\Windows\System32\conhost.exe` image and at least one recognized builder, with only
+recognized builders between the console and launcher. Missing/cyclic ancestry, an intervening
+game/unknown process, a different console path or a console directly under the launcher cannot
+qualify. A separately listed console without that proof is a conservative conflict. Actual games
+and unknown builder descendants remain conflicts; the both-card loop is unchanged.
+
+### Tests — send-back
+
+With `PYTHONDONTWRITEBYTECODE=1`, only synthetic CPU fixtures:
+
+```powershell
+py -m unittest discover -s scripts -p 'test_play_gpu_process.py'
+py -m unittest scripts.test_play.Gpu
+```
+
+Before the product fix, the9 new tests reported12 failures including subtests, reproducing the
+reported launcher/compiler/console false positive and lack of conservative unrelated-console
+handling. After the fix: **9 passed in0.001s**, plus **5 existing GPU tests passed in1.003s**.
+The14 cases cover the reported tree, a compiler chain, mixed game/build trees on either card,
+unknown children, unrelated consoles, game/unknown intermediaries, unreadable/non-system console
+paths, incomplete/cyclic ancestry, and preflight with supplied rows. No actual process/device
+enumeration occurs. The lead's prior133-test full-suite pass is supplied evidence, not a new
+full-suite run by this send-back.
+
+### Verified — send-back
+
+Synthetic classification and preflight only; Git diff/status/log reviewed and diff --check passes.
+Only the four planned files are staged. Lead's uncommitted docs/05 remains outside this commit;
+other scripts, packages and runtime code are untouched. No grant retry or live workload query.
+
+### Unproven — send-back
+
+Actual grant acceptance remains for the lead. The existing BUILD regex still classifies
+`nxrs-build*.exe` by filename, regardless of whether its command is build or play. This patch
+does not fix that false-negative possibility or add command-line process-query fields. Nonstandard
+Windows installation paths cannot obtain the new System32-console exception and stay conservative.
+
+### Slips — send-back
+
+None. One-file apply_patch edits, synthetic CPU tests only, same branch, no push or delegation.
+
+### Questions — send-back
+
+None blocking this narrow product correction.
