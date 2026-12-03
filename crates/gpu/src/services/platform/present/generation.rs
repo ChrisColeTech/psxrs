@@ -1,5 +1,5 @@
 //! A swapchain generation owns its image semaphores until all present fences retire.
-use super::{signals::Signals, sync_device::VulkanSync};
+use super::{render_use::RenderUse, signals::Signals, sync_device::VulkanSync};
 use crate::services::platform::context::{Context, vk_error};
 use crate::{constants::present as words, model::Error};
 use ash::vk;
@@ -12,6 +12,7 @@ pub(super) struct Generation {
     pub images: Vec<vk::Image>,
     pub signals: Option<Signals<VulkanSync>>,
     pub held: Option<u32>,
+    pub render: RenderUse,
 }
 
 impl Generation {
@@ -30,6 +31,7 @@ impl Generation {
             images: Vec::new(),
             signals: None,
             held: None,
+            render: RenderUse::default(),
         };
         // SAFETY: newly created swapchain. Drop handles image query/partial signal failures.
         result.images = unsafe { result.loader.get_swapchain_images(handle) }
@@ -42,6 +44,7 @@ impl Generation {
     }
 
     pub fn retire(&mut self) -> Result<(), Error> {
+        self.render.check()?;
         if let Some(signals) = &mut self.signals {
             signals.drain()?;
         }
@@ -54,7 +57,7 @@ impl Generation {
             let info = vk::ReleaseSwapchainImagesInfoEXT::default()
                 .swapchain(self.handle)
                 .image_indices(&indices);
-            // SAFETY: acquire fence retired; synchronous Commands completed any submitted work.
+            // SAFETY: acquire fence retired; render ownership has positive completion proof.
             // The image was never enqueued for presentation (including OOM present failures).
             unsafe { maintenance.release_swapchain_images(&info) }
                 .map_err(|error| vk_error("unused acquired image release", error))?;

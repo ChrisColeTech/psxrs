@@ -113,8 +113,8 @@ impl Commands {
     }
 
     /// Submits what was recorded since `begin` and blocks until the device has finished.
-    /// **Nothing that was submitted is still running when this returns, even after an
-    /// error.**
+    /// Only Ok proves completion. On Err the best-effort idle result is discarded: callers
+    /// must quarantine/fail-stop before releasing anything the submission could reference.
     pub fn submit(
         &mut self,
         wait: Option<vk::Semaphore>,

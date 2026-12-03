@@ -93,8 +93,11 @@ impl Graphics {
     }
 
     fn host(&self) -> Result<&gpu::Host, RegistryError> {
-        let closed = || RegistryError::new("gpu", "device", "presentation is closed");
-        let closing = self.closing.lock().map_err(|_| closed())?;
+        let closed = || RegistryError::new(os::LIFECYCLE_STOP, "device", "presentation is closed");
+        let closing = self
+            .closing
+            .lock()
+            .map_err(|error| RegistryError::new("gpu", "device", error.to_string()))?;
         if *closing {
             return Err(closed());
         }
@@ -140,7 +143,7 @@ impl GraphicsHost for Graphics {
     fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {
         let host = self.host()?;
         // When it shows nothing, the flip goes on to `present`, which counts it.
-        let counted = |shown: &Result<bool, RegistryError>| *shown != Ok(false);
+        let counted = |shown: &Result<bool, RegistryError>| *shown == Ok(true);
         measure_when(Kind::Flip, || host.present_rendered(surface), counted)
     }
 
@@ -149,8 +152,8 @@ impl GraphicsHost for Graphics {
         buffers: &[(CommandBuffer, CommandBuffer)],
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
-        self.dump(buffers, memory)?;
         let host = self.host()?;
+        self.dump(buffers, memory)?;
         measure(Kind::Submit, || host.submit(buffers, memory))
     }
 
@@ -170,8 +173,25 @@ mod close_tests {
     fn closing_before_first_graphics_call_never_creates_a_device_or_surface() {
         let graphics = create(Some(-1));
         graphics.close_window().unwrap();
-        assert!(graphics.host().is_err());
+        assert_eq!(graphics.host().err().unwrap().kind, os::LIFECYCLE_STOP);
         assert!(graphics.host.get().is_none());
         graphics.close_window().unwrap();
+    }
+
+    #[test]
+    fn poisoned_graphics_lifecycle_lock_is_not_requested_close() {
+        let graphics = create(Some(-1));
+        let poisoned = graphics.clone();
+        assert!(
+            std::thread::spawn(move || {
+                let _held = poisoned.closing.lock().unwrap();
+                panic!("injected lifecycle poison");
+            })
+            .join()
+            .is_err()
+        );
+        assert_eq!(graphics.host().err().unwrap().kind, "gpu");
+        assert!(graphics.close_window().is_err());
+        assert!(graphics.host.get().is_none());
     }
 }

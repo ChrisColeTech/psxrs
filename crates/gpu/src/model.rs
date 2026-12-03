@@ -28,6 +28,8 @@ pub enum Error {
         reason: String,
     },
     Driver(String),
+    /// Explicit lifecycle cancellation, not a Vulkan/driver failure or a successful frame.
+    LifecycleStop(String),
     Shader(String),
     Request(String),
     /// A malformed command stream: the word offset of the packet and what is wrong with it.
@@ -44,6 +46,14 @@ pub enum Error {
 }
 
 impl Error {
+    pub fn into_registry(self, operation: &str) -> os::RegistryError {
+        let kind = match self {
+            Self::LifecycleStop(_) => os::LIFECYCLE_STOP,
+            _ => crate::constants::HOST,
+        };
+        os::RegistryError::new(kind, operation, self.to_string())
+    }
+
     pub fn command(offset: usize, reason: impl Into<String>) -> Self {
         Self::Command {
             offset,
@@ -63,6 +73,7 @@ impl std::fmt::Display for Error {
                 write!(formatter, "Vulkan physical device {index}: {reason}")
             }
             Self::Driver(reason) => write!(formatter, "Vulkan driver: {reason}"),
+            Self::LifecycleStop(reason) => formatter.write_str(reason),
             Self::Shader(reason) => write!(formatter, "Vulkan shader module: {reason}"),
             Self::Request(reason) => write!(formatter, "GPU run request: {reason}"),
             Self::Command { offset, reason } => {
@@ -76,6 +87,21 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+impl From<String> for Error {
+    fn from(reason: String) -> Self {
+        Self::Submitted(reason)
+    }
+}
+
+impl From<os::RegistryError> for Error {
+    fn from(error: os::RegistryError) -> Self {
+        match error.kind {
+            os::LIFECYCLE_STOP => Self::LifecycleStop(error.to_string()),
+            _ => Self::Guest(error.to_string()),
+        }
+    }
+}
 
 /// A full-screen draw: three vertices through `vertex` and `pixel`, sampling one RGBA8 texture
 /// of `width` x `height` into a target of the same size.

@@ -57,10 +57,12 @@ impl Swapchain {
         let (drawn, presented) = signals.image(index as usize)?;
         let device = &self.context.device;
         let target = generation.images[index as usize];
-        commands.run(Some(acquire), Some(drawn), |buffer| {
-            draw(device, buffer, target, self.extent, source);
-            Ok(())
-        })?;
+        generation.render.run(|| {
+            commands.run(Some(acquire), Some(drawn), |buffer| {
+                draw(device, buffer, target, self.extent, source);
+                Ok(())
+            })
+        });
         let (chains, indices, waits, fences) = ([generation.handle], [index], [drawn], [presented]);
         let mut retirement = vk::SwapchainPresentFenceInfoEXT::default().fences(&fences);
         let info = vk::PresentInfoKHR::default()

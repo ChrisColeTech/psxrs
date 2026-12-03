@@ -8,3 +8,7 @@ pub const SURFACE_REQUIRED: &str =
 pub const CLOSED: &str = "presentation is closed";
 pub const FAILED: &str = "presentation stopped after an earlier failure";
 pub const RETIRE_FATAL: &str = "fatal: cannot prove presentation retirement; terminating process";
+pub const RENDER_UNCONFIRMED: &str = "present render submission has no completion proof";
+pub const RENDER_FATAL: &str =
+    "fatal: unconfirmed present render ownership; retaining all owners until process termination";
+pub const LOCK_POISONED: &str = "the presentation close gate lock is poisoned";

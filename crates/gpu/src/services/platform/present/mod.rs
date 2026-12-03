@@ -7,6 +7,7 @@ mod blit;
 mod from_target;
 mod generation;
 mod panel;
+mod render_use;
 mod signals;
 mod submission;
 mod surface_choice;

@@ -57,6 +57,19 @@ expected PCI `00000000:04:00.0`, watchdog and owned-process cleanup, no retries.
 
 ## Built
 
+### Lead send-back plan before code (base `9ab9c8d`, CPU-only)
+
+1. Mark render ownership unconfirmed before the acquired-image command call; only successful
+   completion clears it. Gate retirement on that proof. Unknown completion must fail-stop
+   before caller-owned source images or command owners can drop, retaining original diagnostics.
+   Add injected CPU state/destructor regressions; no reliance on Commands' discarded idle error.
+2. Give requested-close cancellation its own GPU error and map only that variant to
+   `os::LIFECYCLE_STOP` at graphics/HLE boundaries. Poisoned locks and running Vulkan failures
+   remain faults. Test late HLE calls, the enter/close race, unchanged accepted-present count
+   and running-error propagation. Preserve explicit maintenance1 refusal.
+3. Focused CPU tests, fmt, warnings-denied clippy, workspace and 81-script milestone;
+   no device/window/title run. Target 20–30 minutes, scoped own-branch commit and CPU release.
+
 - **04441, separate commit `fe98465`:** source confirmed `Presenter::hold`/panel allocate
   TRANSFER_SRC|TRANSFER_DST images while `Allocation::create` always made an image view.
   Transfer-only images now retain a null view; sampled/storage/attachment usages keep their
@@ -101,6 +114,28 @@ expected PCI `00000000:04:00.0`, watchdog and owned-process cleanup, no retries.
   refusal of new access, retained capture and transfer-only null view. PrintWindow captures
   check color/panel centers. No activation or physical input; internal watchdog150s.
 
+### Send-back corrections
+
+- **Exact ownership invariant:** generation render ownership becomes unconfirmed **before**
+  the acquired-image `Commands::run` call and clears only on Ok (positive completion proof).
+  `Generation::retire` checks it before fence draining, image release or semaphore destruction.
+  An error retains that state and immediately emits the original operation/VkResult and
+  fail-stops before returning to caller scopes: temporary panel/source images cannot drop.
+  `Presenter::drop` checks the same invariant before Rust drops its first field (`Commands`).
+  A discarded device-idle error, acquire fence or present fence never clears render ownership.
+  Pre-submit errors are conservatively terminal because this API does not distinguish them.
+  Corrected Commands' misleading error-completion documentation; its API was not weakened.
+- **Explicit cancellation:** `Error::LifecycleStop` maps to `os::LIFECYCLE_STOP` at the GPU/HLE
+  boundary. Only this typed cancellation is nonfaulting; no current-closing-state blanket
+  conversion exists. CloseGate checks poison separately (including when closing); Graphics'
+  lazy-init mutex poison remains a GPU error. A blocked entrant rechecks close after locking.
+  Flip counters are not incremented before admission; rendered-flip measurement requires Ok(true).
+- AGC draw/effect/finalization paths preserve the typed result instead of stringifying
+  cancellation. Lazy HostSource resolution retains its RegistryError before the memory guard;
+  the concrete host's gate handles a subsequent race. Real failures outrank cancellation when
+  combining execution and finalization outcomes. Buffer-entry code moved to `gfx10/submission.rs`
+  to retain line limits. Maintenance1 support refusal and running Vulkan diagnostics remain.
+
 ## Tests
 
 All commands run foreground in this worktree, with inherited `PSXRS_*` and `VK_*` removed,
@@ -108,16 +143,18 @@ All commands run foreground in this worktree, with inherited `PSXRS_*` and `VK_*
 
 | Command | Result |
 |---|---|
-| `cargo test -p gpu --lib` | 246 passed, 1 ignored; device/window bodies return at their opt-in guards |
+| GPU library (workspace milestone) | 253 passed, 1 ignored; device/window bodies return at their opt-in guards |
+| CLI unit tests (workspace milestone) | 160 passed |
+| `cargo test -p gpu --test present_close` | 2 passed, CPU-only AGC boundary regressions |
 | `cargo test -p front --lib` | 19 passed |
 | `cargo fmt --all --check` | passed |
 | `cargo clippy --workspace --all-targets -- -D warnings` | passed |
 | `cargo test --workspace` | passed, including style and new lazy-close CPU case |
 | `cargo test -p gpu --lib --no-run` | fixture compiled, no device execution |
-| `py -m unittest discover -s scripts -p 'test_*.py'` | 81 passed, 24.275 s |
+| `py -m unittest discover -s scripts -p 'test_*.py'` | 81 passed, 24.300 s on send-back |
 | `git diff --check` | passed |
 
-Ten new CPU cases: four semaphore ownership/cleanup cases (out-of-order acquired image
+Initial slice's ten CPU cases: four semaphore ownership/cleanup cases (out-of-order acquired image
 sequence, no reuse from render completion, each partial-create failure, acquired-without-submit
 drain); present error enqueue classification; three close-gate cases (in-flight barrier,
 failure propagation/no reopening, retained frame); close-before-lazy-device initialization;
@@ -129,6 +166,20 @@ Initial CPU iteration found a MutexGuard dereference error, a 206-line context, 
 path-module imports and test-helper dead-code/lint issues. Fixed them, then ran the passing
 full gate. Device-name formatting moved unchanged into its own small platform module to
 keep source limits. Test-only includes now import the same support modules/constants.
+
+Send-back focused gates: `cargo test -p gpu --lib render_use -- --nocapture` (4 entries,
+including the inert child-test entry); `cargo test -p gpu --lib close_gate` (6);
+`cargo test -p cli --bin psxrs-build requested_close` (2); `present_close` integration (2).
+New regressions exercise unknown completion refusing retirement/reuse, positive completion,
+and two five-second-bounded **CPU-only child processes**: injected run error and destructor
+backstop. Both exit nonzero with the named fatal diagnostic and no DROP/REUSE/RELEASE/DESTROY
+probe; the run-error case preserves its original Vulkan operation and code. These are fake
+handles/owners, not Vulkan execution. The parent waits for both owned children to exit.
+Further cases cover the deterministic first-check/lock/close race, actual Faults::record on a
+late GraphicsHost call, zero accepted-frame/AGC-flip counts, lock poison, lazy AGC cancellation,
+and surface-loss/device-loss errors remaining GPU faults. Expected injected fault diagnostics
+in CPU test output are not real runtime observations. Initial test inference/lint issues were
+fixed before the passing fmt/clippy/workspace/81-script milestone.
 
 ## Verified
 
@@ -180,6 +231,10 @@ The implemented full CPU slice is returned rather than an unproved retirement me
 No resource/scope rule slip: all execution was CPU-only, with no main/push/ledger edit.
 At **10:30:50**, no owned compiler, Python, player or fixture process remained. CPU slot
 released with the committed handoff; no device grant was used.
+Send-back: the initial gate missed the two lifecycle defects identified by lead review;
+both are corrected above. CPU milestone and final process check completed by **10:54:02**
+(start10:37:08), within this send-back's 20–30-minute aim. No owned compiler, Python, player,
+fixture or injected-error child remained. CPU slot released with the correction handoff.
 
 ## Questions
 
