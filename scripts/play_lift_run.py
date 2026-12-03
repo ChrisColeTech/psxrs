@@ -8,6 +8,8 @@ import time
 from pathlib import Path
 
 import play_control
+import play_controls
+import play_activity
 import play_gpu
 import play_screens
 import play_steps
@@ -60,6 +62,7 @@ class QuietRun(play_steps.Run):
         self.frames, self.used, self.front_seen, self.mute = -1, '0', False, False
         self.next_status, self.load, self.log_at = 0.0, Load(), 0
         self.reader, self.gpu_text = play_gpu.look, play_gpu.memory
+        self.controlled = scenario.get('controlled')
 
     def now(self):
         return time.monotonic() - self.started
@@ -141,12 +144,29 @@ class QuietRun(play_steps.Run):
 
     def press(self, button, why):
         self.check()
-        self.say('PRESS %s (%s): %s' % (button, why, self.control('press %s%s' % (
-            button, self.hold))))
-        self.wait(PRESS_SETTLE)
+        if self.controlled and self.mute:
+            raise Stop('controlled route status unavailable; press withheld')
+        try:
+            reply = self.control('press %s%s' % (button, self.hold))
+            self.say('PRESS %s (%s): %s' % (button, why, reply))
+            if self.controlled and (not reply or not reply.startswith('pressed ')):
+                raise Stop('controlled route press response missing/rejected: %r' % reply)
+            self.wait(PRESS_SETTLE)
+        finally:
+            if self.controlled:
+                reply = self.control('release ' + button)
+                if not reply or not reply.startswith('released '):
+                    raise Stop('controlled route release response missing/rejected: %r' % reply)
 
     def step(self, word, rest, step):
-        if word == 'watch':
+        if word == 'controlled':
+            if not self.controlled:
+                raise Stop('controlled step has no observer configuration')
+            try:
+                play_controls.drive(self, self.controlled)
+            except play_controls.Inconclusive as error:
+                raise Stop('controlled evidence inconclusive: %s' % error) from error
+        elif word == 'watch':
             self.watch()
         elif word == 'press':
             self.check()
@@ -209,7 +229,10 @@ class QuietRun(play_steps.Run):
         self.note(started=str(self.process.args[0]), pid=self.process.pid)
         self.land()
         if self.route:
-            play_screens.drive(self, self.route, self.dialog)
+            routed = play_screens.drive(self, self.route, self.dialog)
+            if self.controlled and not routed:
+                play_activity.Activity().save(self.folder, 'inconclusive: required menu/story route failed')
+                return 'required controlled route failed; no probe input sent'
         return super().execute()
 
 
