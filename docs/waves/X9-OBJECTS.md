@@ -353,3 +353,203 @@ plus cargo fmt; no runtime workaround, unrelated gate rerun, GPU execution or la
 ### Questions — follow-up
 
 None. Ready for lead review and its explicit resource allocation; GPU verification remains owed.
+
+## Granted GPU/title verification — 2026-12-02
+
+Lead accepted CPU ownership/control review of `ba22df8` + `42cc98c` and granted exclusive CPU
+plus sole GPU1 / PCI 00000000:04:00.0, all other agents paused. Exact sequence, 180 s each:
+`objects_device_` (all four cases), `descriptor_device_`, `services::platform::render::batches`,
+then `--test device_batch_scenes` with only the approved baseline IN set. Khronos validation is
+required. Stop the grant on assertion/new VUID/device loss/reset; no automatic correction/retry.
+
+Only if all four pass: build the release psxrs-build host, then existing foreground lift harness
+scenarios tetris-gameplay (240 s, label p03-tetris, 480 s tool limit) and neptunia-battle (360 s,
+label p03-neptunia, 600 s tool limit) with preserved accepted-sampler packages and approved hashes.
+Clear inherited PSXRS/VK variables for release/title commands; retain the existing harness's
+preflight, foreground and test-run rules. At most these six GPU workloads; no relink/source change.
+
+Initial 23:46:14 availability: GPU1 PCI04 0 MiB/0%, no listed process on that bus and no matching
+project/compiler/Python process. GPU0 PCI02 carries desktop applications and is excluded. Layer
+manifest names VK_LAYER_KHRONOS_validation, API 1.4.363. Further preflight/results follow below.
+
+### Built — granted verification
+
+Candidate source/tests stayed at `42cc98c`; only this report changed. After all four validation
+commands passed, `cargo build --release -p cli --bin psxrs-build` passed in **34.675 s** at
+2026-12-03 03:27:29, with inherited PSXRS/VK variables cleared. No game build/relink occurred.
+Release host SHA-256: `ec6cbc94db640513420ba34a83222714ff047ea1f01e788e56d35e22a2c993e7`.
+
+### Tests — actual device execution
+
+Before each command: cleared inherited PSXRS/VK variables, verified bus04 0 MiB/0% and no bus04
+owner/process, and checked previous project processes were gone. Validation manifest and DLL
+were present at `D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin`; set
+`PSXRS_VULKAN=1`, `VK_LAYER_PATH` to that directory and
+`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`. No validation suppression was added.
+
+| Exact command (all with `-- --nocapture --test-threads=1`) | Local launch | Executed result |
+|---|---|---|
+| `cargo test -p gpu --lib objects_device_` | Dec 2, 23:47:39 | **4 passed**, 4.11 s tests, 2.72 s compile; no validation message |
+| `cargo test -p gpu --lib descriptor_device_` | Dec 3, 03:26:18 | **2 passed**, 0.54 s; no validation message |
+| `cargo test -p gpu --lib services::platform::render::batches` | Dec 3, 03:26:34 | **5 passed**, 1.35 s; no validation message |
+| `cargo test -p gpu --test device_batch_scenes` | Dec 3, 03:26:49 | **1 passed**, 18.11 s tests, 5.65 s compile; known 04441 twice |
+
+All exited 0 within their 180-second bounds; no assertion, new VUID, device loss or reset occurred.
+Foreground output monitoring retained the exact cargo argv and would stop on the first new error.
+The first command used an inline standard-library monitor; the later commands used its temporary
+file equivalent outside the repo. No detached workload or retry was used. Recorded cargo/test
+PIDs: first root **19920** (test child PID not captured); descriptor **14232 -> 13220 -> 11116**;
+batch **1916 -> 19916 -> 14088**; scenes **29544 -> 27484 -> 32756**. All exited. The command
+timestamps contain a gap between the first and second invocation; it is not test execution time
+or a measured quiet-machine wait. Availability was freshly checked before continuation.
+
+**Actual assertions now passed:**
+
+- 1,000 same-key draws: one sampler and one sampled view creation, no new creation after warmup,
+  unique live stage sets, and 1,000 descriptor updates for the two-binding nonempty pixel stages.
+  Swizzle, nearest/linear filtering, target replacement and part-image recopy pixels passed.
+- 1,000 eviction/replacement cycles: all four outputs checked every cycle while old and new
+  generations were queued together. Actual production creation/weak-owner assertions passed:
+  **3,000 samplers, 4,000 sampled views, 2,000 parent allocations** normally released, plus all
+  four output allocations at shutdown. Test strong leases were dropped before submission.
+- Independent reference: **32 byte-equal draws**, all four filter/swizzle outputs distinct and
+  analytically correct; **32 independent samplers and 32 views created and destroyed**. Cached
+  side created two of each; uncached production owners also created each use and retired normally.
+- P02 descriptor counters after three 128-draw batches: one pool, zero pool destructions during
+  the batches, allocation counts **128/256/384**, reset counts **1/2/3**. Refusal/empty-finish,
+  counted-draw, full-batch, replacement and shutdown cases passed.
+- **300 scenes x40 draws** matched the approved external baseline byte-for-byte, and their own
+  together-versus-one-at-a-time output. Only `PSXRS_BATCH_PIXELS_IN` was set for this command;
+  OUT was unset. Baseline SHA-256 was verified before and after:
+  `5a4413db914042ce2dbed5ed47a41f94c1f291662cf2676ad4dcf90be9d4e98c`.
+
+The scene test emitted **two `VUID-VkImageViewCreateInfo-image-04441` errors** for transfer-only
+presenter images, matching the accepted baseline's named debt. Validation is not globally clean.
+Printed placement for object/descriptor tests and scene host was domain0/bus4/device0/function0.
+
+### Verified — title runs and raw comparisons
+
+Cleared inherited PSXRS/VK variables again and set `PYTHONDONTWRITEBYTECODE=1`. Exact commands:
+
+```powershell
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs\target\accepted-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-x9-objects\target\release\psxrs-build.exe --seconds 240 --label p03-tetris --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs\target\accepted-sampler\target\packages\neptunia-slots --exe D:\Projects\psxrs-x9-objects\target\release\psxrs-build.exe --seconds 360 --label p03-neptunia --image-sha256 09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5
+```
+
+Both foreground commands, including report generation, finished within 480/600-second enclosing
+bounds. No timeout salvage or rerun was needed. The unchanged harness performed its two bus04
+availability checks, quiet `--test-run`/foreground-preservation checks and live bus monitoring.
+Its 30-second availability interval was retained, not an added wait for low CPU load.
+
+| Run under `build/play/` | Player PID / route complete | Result |
+|---|---|---|
+| `20261203-032855-p03-tetris` | 25948 / 140.5 s | 240.6 s, exit0, normal quit, test_run_used0; 11,957 total frames, 84 captures |
+| `20261203-033543-p03-neptunia` | 21924 / 211.2 s | 360.8 s, exit0, normal quit, test_run_used0; 14,806 total frames, 83 captures |
+
+Total frames include loading/menus. The reports' default windows [300,590] and [430,513] fall
+outside these shorter runs and were not used as gameplay results. Read-only summaries:
+
+```powershell
+py scripts/play.py summary build/play/20261203-032855-p03-tetris 190 230
+py scripts/play.py summary build/play/20261203-033543-p03-neptunia 260 350
+```
+
+**Tetris active comparison:** inspected 1920x1080 captures `074-watch.png` at 186.8 s (game
+00:00:44), `075-watch.png` at 191.9 s (00:00:49), `082-watch.png` at 227.9 s (00:01:25),
+`083-watch.png` at 233.0 s (00:01:30), plus sheet-7. Pieces are falling throughout, with no menu
+or game-over. The start offset is about 143 s, versus about 130 s in P02. Selection 190–230 uses
+the nearest complete ten-second rows to P02's game-clock checkpoints, rather than reusing its
+180–220 wall interval. Midpoint game times differ by about three seconds due to row granularity.
+No window was selected for its FPS. P02 `068-watch.png` at game 00:00:44 was also opened: its
+board/pieces and geometric background differ from P03's circles/background. These are not
+deterministic identical workloads.
+
+| Metric | Accepted P02 paired candidate, 180–220 s | P03 active, 190–230 s |
+|---|---|---|
+| Flips / exact elapsed / FPS | 2,273 / 40.044 s / **56.76** | 2,117 / 40.041 s / **52.87** |
+| Row medians | 17.5, 17.5, 17.5, 17.6 ms | 18.8, 18.8, 18.8, 19.0 ms |
+| Row p95 / worst frame | 18.5 ms / 24.5 ms | 19.6–19.9 ms / 25.8 ms |
+| Draws / draws per frame | 72,944 / **32.0915** | 70,006 / **33.0685** |
+| gfx10 whole buffers | 33.782 s / **14.862 ms/frame** | 34.056 s / **16.087 ms/frame** |
+| Nested building | 13.141 s / **5.781 ms/frame** | 13.635 s / **6.441 ms/frame** |
+| Nested device | 17.346 s / **7.631 ms/frame** | 17.589 s / **8.308 ms/frame** |
+| Device per draw | **0.23780 ms** | **0.25125 ms** |
+| Batch waits, shown + alone | 2.041 + 3.095 s / **2.260 ms/frame** | 1.591 + 2.927 s / **2.134 ms/frame** |
+| Batch GPU spans, shown + alone | 1.312 + 0.783 s | 1.296 + 0.759 s |
+| CPU / observed active GPU1 / memory | 8–9% / about 14–16% / 760 MiB | 8–9% / about 13–16% / 760 MiB |
+
+P03 is **6.86% lower FPS** than the specified P02 baseline; draws/frame are **3.04% higher**,
+and device cost/draw is **5.66% higher**. Workload variance prevents attributing this directly to
+P03, but it does not erase the regression concern. Building also increased; batch waits/frame
+decreased. **Hold performance acceptance for lead disposition**, rather than claiming a speedup
+or declaring the entire slowdown explained by one extra draw.
+
+Traceability: P03 graphics lines **988/1035/1082/1129**, gfx10 lines **992/1039/1086/1133**;
+P02 paired graphics **911/958/1005/1052**, gfx10 **915/962/1009/1056** in their player.out.txt.
+Totals divided by total flips give frame costs; nested timers are not added together. P03 selected
+texture fallback reads: **2,117, 8 ms**, with no unknown watch and no shader compile. Skipped uses
+increase **80,128 -> 116,262** across the window (36,134 skipped). This skip run is not a new
+byte-validation/check-mode test. View/sampler release timers print 0 ms in these rows; their integer
+precision does not prove zero execution cost. Title logs do not expose sampler/view create counts.
+
+**Neptunia tutorial comparison:** inspected `064-watch.png` at 263.2 s, `083-watch.png` at
+359.8 s and sheet-1. They show **Basic Controls 1 / Normal Attack / page 1/5**, not free combat.
+
+| Metric, both 260–350 s | Accepted P02 | P03 |
+|---|---|---|
+| Flips / elapsed / FPS | 1,350 / 90.236 s / **14.96** | 1,349 / 90.303 s / **14.94** |
+| Row medians / p95 range / worst | 66.6–66.8 / 68.2–69.2 / 81.0 ms | 66.6–66.9 / 70.2–73.6 / 83.9 ms |
+| Draws / per frame | 395,550 / **293** | 395,257 / **293** |
+| Whole submit | 61.112 s / **45.268 ms/frame** | 54.172 s / **40.157 ms/frame** |
+| Reads phase | 23.946 s / **17.738 ms/frame** | 24.169 s / **17.916 ms/frame** |
+| Device setup timer | 3.5646 s / **2.640 ms/frame** | 2.1721 s / **1.610 ms/frame** |
+| View + sampler release phases | 0.316 s / **0.234 ms/frame** | 0.029 s / **0.0215 ms/frame** |
+| Batch waits, EOP + full | 9.937 + 9.014 s / **14.038 ms/frame** | 7.270 + 5.959 s / **9.807 ms/frame** |
+| Batch GPU spans, EOP + full | 5.797 + 6.129 s / **8.834 ms/frame** | 5.870 + 5.760 s / **8.621 ms/frame** |
+| CPU / active GPU1 / memory | 15–17% / about 14–23% / 1,064 MiB | 15–19% / about 10–18% / 1,064 MiB |
+
+Tutorial throughput differs by **-0.15%**, with broader p95 tails. Lower observed submit/setup/
+release/wait costs did not increase FPS; they are measured component differences, not an isolated
+P03 causal speedup. P03 counters: **12,141 EOP + 1,349 full batches**, 3,005,572 watch looks
+(6.5163 s), 5,999,003 descriptor reads (108.8 MB, about 5.9 s). Both windows have zero new draw
+buffers/targets or kept-stream uploads. P03 graphics row references:
+**44060/44346/44632/44918/45360/45646/45932/46218/46626**; a raw timer block is **44346–44365**.
+Row percentiles are reported as row ranges, not invented pooled percentiles.
+
+**Integrity and cleanup:** both complete player logs have zero actual refusal/fault/stop, survey,
+quarantine/poison, new VUID or device-loss lines. A broad substring scan initially matched seven
+Neptunia `default`/`action_default` lines; inspection confirmed these are not faults. The harness
+independently reports no anomalies and normal exit. Both image hashes still equal their approved
+values, and manifests are unchanged: Tetris
+`ffcf5d17e9be9faa93f86c1769c329829f43ae5ff5adb9ed7ae1e5f284f4b4cd`, Neptunia
+`2ba511e77c1783beeb5e9f5428cc3dfc61c484f4b32efe19385d22a8aca6295e`.
+The baseline pixel hash also remains unchanged. At **03:42:59**, all owned project/compiler/
+Python processes were gone and bus04 was 0 MiB/0% with no process. No kill was needed. System
+Display/nvlddmkm event query since the initial grant preflight returned **zero events**. Exactly
+the six granted GPU workloads ran; the GPU grant is released. Only read-only analysis/reporting
+followed the completed title commands.
+
+### Unproven — acceptance boundary
+
+Device correctness/reuse/lifetime fixtures and external scene equality now pass. This does not
+prove sustained 1080p60, physical gameplay controls, free combat, or title-level cache hit counts.
+Tetris's lower FPS and higher per-draw device cost require lead regression disposition before full
+P03 performance acceptance. The captures/counters establish workload differences, not a diagnosis
+that clears the candidate. No additional run or speculative correction was made under this grant.
+
+### Slips — granted verification
+
+No source/test, main, ledger, push, relink or extra GPU workload change. Foreground commands stayed
+within their individual limits; the calendar gap between validation invocations is disclosed.
+No automatic retry, validation suppression or assertion weakening. The optional psutil availability
+check failed before execution; standard-library PID/output monitoring was used instead.
+
+### Questions — granted verification
+
+No implementation question. Lead decision remains performance disposition of unchanged `42cc98c`
+given passing correctness gates, stable tutorial throughput and the active Tetris regression
+concern. P04 remains unstarted; any further experiment needs a new explicit grant.
+
+Final pre-commit check at **03:50:09** again found no owned executable/compiler/Python process
+and bus04 at 0 MiB/0%. CPU and GPU grants are both released with this handoff. Only this report
+is staged; configured identity is unchanged and the attribution footer is omitted as requested.
