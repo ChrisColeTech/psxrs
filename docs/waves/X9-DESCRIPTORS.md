@@ -430,3 +430,158 @@ change or P03 implementation. The report states the performance concern rather t
 No implementation question for the owner. Recommendation to lead: retain P02 as correctness-proven
 but performance-pending; renew only a bounded matched P01/P02 comparison to distinguish scene/load
 variation from the higher building time before accepting it or issuing the next patch.
+
+## One matched-pair grant — brief before runs (2026-12-02)
+
+P02 remains **held, not merged**. Lead authorizes exactly two sequential foreground Tetris runs:
+preserved P01 host first, existing P02 host second, each 240 s with 480 s enclosing tool bound.
+Only this agent owns GPU1/bus04; no heavy CPU work, code change, build, third run or P03. Use the
+same current P02 harness, unchanged route and preserved slot image. Reset/device-loss/new fault
+ends the grant without retry. No OS/GPU setting changes or quiet-machine wait.
+
+Existing evidence compared before launch: 170–220 s windows had similar 7–8% CPU and ~32 draws/frame,
+but P02 52.18 versus P01 56.90 fps; building 7.11 versus 5.88 ms/frame, device 7.51 versus 7.57.
+Raw-row sources are listed above. Thus device-allocation causality is not established; do not patch
+gfx10 building merely because that timer grew.
+
+Window rule, fixed before seeing results: compare early active Score Attack around game clock
+**00:00:40–00:01:20**, deriving each run's wall-clock offset from captured game clocks. Select four
+whole progress rows with midpoints nearest game-clock 45/55/65/75 s; use the enclosing low/high
+timestamps in `play.py summary`, not the scenario's out-of-run default window. Confirm captures
+bracket active falling pieces, no menu/game-over. Report total flips/elapsed and row distributions,
+per-frame component costs and load. Boards/backgrounds may differ; disclose rather than claiming
+deterministic same-scene input. No window selection based on which FPS looks better.
+
+Source inspection before the pair: `ending.rs` explicitly resets/discards the command buffer and
+resets pools at each completed batch; Tetris has 12 counted-clear batches plus target-shown. Pools
+are sized for 128 draws, so reset cost for tiny clear batches is a concrete candidate if regression
+persists. `Commands::begin` calls vkBeginCommandBuffer with RESET_COMMAND_BUFFER pool capability;
+after explicit reset it begins an initial buffer, so **two reset API actions are not established**.
+The explicit discard protects recorded-reference lifetime; quarantine/fence/lease checks cannot
+simply be removed. Driver allocation/thread behavior is not measured by the existing rows.
+
+At 22:29:08: both host hashes match their recorded values, preserved image matches `986b73a3...`;
+bus04 0 MiB/0%, P8, graphics180/memory405 MHz, no listed process or project/compiler/Python process.
+Bus02 desktop load remains present. Clock observations are boundary samples only; do not infer
+in-run throttling from idle clocks. Actual pair commands/results follow.
+
+### Built / commands executed
+
+Documentation only; no build, code edit, setting change or extra probe. Exactly two authorized
+foreground commands, 480000 ms enclosing bound each, cleared PSXRS/VK environment and
+`PYTHONDONTWRITEBYTECODE=1`:
+
+```powershell
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs\target\accepted-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs\target\accepted-p01\target\release\psxrs-build.exe --seconds 240 --label p02-paired-base --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs\target\accepted-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-x9-descriptors\target\release\psxrs-build.exe --seconds 240 --label p02-paired-candidate --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+```
+
+Outputs under this worktree's `build/play/`:
+
+| Run | Player PID | Route done | Result |
+|---|---|---|---|
+| `20261202-223040-p02-paired-base` | 15316 | 126.9 s | 240.7 s, exit0, normal quit, test_run_used0, image unchanged |
+| `20261202-223719-p02-paired-candidate` | 11784 | 128.4 s | 240.6 s, exit0, normal quit, test_run_used0, image unchanged |
+
+Both report generators finished inside their enclosing bounds. No game was rerun after a timeout.
+No title fault, quarantine/poison error, device loss or reset was observed. There was no third run.
+
+### Tests / verified window selection
+
+The predeclared game-clock rule selects **180–220 s** in both runs, not the report's `[300,590]`.
+Opened base `067-watch.png` at 173.1 s, game **00:00:44**, and `074-watch.png` at 208.8 s,
+game **00:01:19**. Opened candidate `068-watch.png` at 174.6 s, game **00:00:44**, and
+`075-watch.png` at 210.2 s, game **00:01:19**. Both show active falling pieces at 1920×1080.
+Offsets are approximately 129–130 s; the four complete rows ending near 180/190/200/210 have
+midpoints nearest the preselected 45/55/65/75 game seconds. No FPS-driven window adjustment.
+
+```powershell
+py scripts/play.py summary build/play/20261202-223040-p02-paired-base 180 220
+py scripts/play.py summary build/play/20261202-223719-p02-paired-candidate 180 220
+```
+
+| Metric | Paired P01 base | Paired P02 candidate |
+|---|---|---|
+| Flips / exact row elapsed | **2,146 / 40.042 s = 53.59 fps** | **2,273 / 40.044 s = 56.76 fps** |
+| Row medians | 18.5, 18.6, 18.4, 18.5 ms | 17.5, 17.5, 17.5, 17.6 ms |
+| Row p95 range / worst frame | 19.8–20.1 ms / 25.3 ms | 18.5 ms / 24.5 ms |
+| Draws / draws per frame | 71,010 / **33.09** | 72,944 / **32.09** |
+| Whole gfx10 buffers | 33.848 s / **15.77 ms/frame** | 33.782 s / **14.86 ms/frame** |
+| Nested building | 13.475 s / **6.28 ms/frame** | 13.141 s / **5.78 ms/frame** |
+| Nested device | 17.097 s / **7.97 ms/frame** | 17.346 s / **7.63 ms/frame** |
+| Device per draw | **0.2408 ms** | **0.2378 ms** (about 1.2% lower) |
+| Batch waits, target shown + alone | 2.01 + 2.85 s / **2.26 ms/frame** | 2.04 + 3.10 s / **2.26 ms/frame** |
+| CPU samples | 8–9% | 8–9% |
+| Observed active GPU1 utilization / memory | about 13–15% / 760 MiB | about 14–16% / 760 MiB |
+| Refusal/fault/stop lines, window and whole run | **0 / 0** | **0 / 0** |
+
+Traceability: both `player.out.txt` files' graphics rows **911,958,1005,1052** and gfx10 rows
+**915,962,1009,1056**. Totals divided by total flips produce the per-frame values; row FPS were
+not averaged. Distributions are the existing row medians/p95 and maximum, not invented pooled
+percentiles. Building/device are nested in buffers and must not be added to that total.
+
+The candidate is **5.9% faster in this pair**, not slower. Its 56.76 fps is within about 0.25%
+of the original P01 56.90 result. The original P02 52.18 regression therefore **did not repeat**.
+However, the paired baseline now has about one extra draw per frame, and captures show different
+background patterns/boards. Equal game clocks do not make them identical workloads. The direction
+reversal is evidence against a stable 8.3% P02 penalty; it does **not** prove a 5.9% P02 speedup.
+
+### Decision and bounded next experiment
+
+**No persistent regression was established, but this pair is inconclusive for strict matched
+performance acceptance. Keep P02 held pending lead disposition; do not claim an FPS gain or start
+P03.** The pair's absolute FPS difference exceeds the 3% equivalence threshold, and the changed
+draw count prevents explaining it as measurement noise alone. The changed device path is within
+~1.2% per draw and batch wait/frame is essentially unchanged; unmodified building cost also moved
+with the workload. There is no causal basis to optimize gfx10 building as a P02 correction.
+
+Choose a **code-local retirement-cost experiment**, not another title-test loop, if further proof
+is required. Proposed scope for the next explicit grant (not executed here):
+
+1. Add a CPU fixture for alternating 12 single-counted-draw batches plus one multi-draw batch,
+   verifying reset counts, pending/lease guards, retention limits and immutable sets. Keep all
+   existing quarantine/discard/error semantics. No HLE, shader or gfx10-building change.
+2. Request one deterministic Vulkan micro-cost invocation, at most 120 identical synthetic frames
+   after bounded warmup, 180 s enclosing limit. Time only pool allocation/reset and command
+   discard/begin separately, count every API call, and compare identical inputs/pixels. This
+   isolates the decision **large default pool per counted clear versus demand-sized clear pool**.
+   No GPU invocation is authorized by this report.
+3. If large-pool recycling shows meaningful exposed cost (proposed decision threshold 0.25 ms per
+   synthetic 13-batch frame), minimal candidate correction is a demand-sized pool class for known
+   single counted draws, retaining the current normal block for multi-draw batches. Preserve the
+   two-block total retention bound, checked capacities, one fresh retry and all completion gates.
+   If it does not, reject that correction and present the unchanged foundation to the lead with
+   this workload-variance evidence; do not keep inventing title runs.
+
+On the other suspects: explicit `vkResetCommandBuffer` plus the next `vkBeginCommandBuffer` is
+an extra API call compared with relying on implicit reset, but beginning an already initial buffer
+is not proof of a second driver reset. Any change must retain the guarantee that no executable
+recording can use recycled sets; never remove discard wholesale, especially at unsubmitted
+shutdown. Descriptor allocation stays on the renderer-owning host thread; P02 introduced no
+allocation worker or thread-affinity change. Driver-internal effects are possible, not diagnosed.
+Quarantine correctness remains accepted and untouched by either candidate experiment.
+
+### Cleanup, integrity and limitations
+
+Baseline cleanup at **22:37:04**: no project/compiler/Python process, bus04 0 MiB/0%, P8,
+graphics180/memory405 MHz; identical idle values immediately before candidate launch. Final
+cleanup at **22:43:48** again had no matching processes, bus04 empty at the same idle clocks.
+After read-only summaries, **22:45:55** process query was also empty. No kill needed. Event queries
+from 22:30:40 through final cleanup found no Display/nvlddmkm event. Boundary clocks do not measure
+in-run clocks, and no throttling or hardware diagnosis is claimed. CPU/GPU settings were unchanged.
+
+Final hashes equal their recorded values: P01 host `5c8fe851...5ab789`, P02 host
+`93b76760...fa19f44`, image `986b73a3...7f3f2c`, manifest `ffcf5d17...f4b4cd`; the full hashes are
+recorded above. Both result files independently record unchanged images. Source package remained
+read-only. This pair did not re-run validation-layer suites; previous known 04441 debt remains.
+
+Only this document changed; diff/whitespace review precedes its commit. No CPU test/build was
+needed for the report. GPU slot released; no processes or pending workloads retained. Commands
+finished within their 480 s bounds; the two player runs plus report generation occupied about
+13 minutes, with no unexplained wait. Reporting/analysis follows those completed commands.
+
+### Slips / questions
+
+No resource/source ownership slip, extra run, build, main/push/ledger edit or P03 work. No owner
+implementation question. Lead decision: disposition of the unchanged lifetime foundation under
+this inconclusive workload match, or the single bounded retirement-cost experiment above.
