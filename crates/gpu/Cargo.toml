@@ -18,3 +18,7 @@ windows-sys = { version = "0.61", features = [
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+front = { path = "../front" }
+input = { path = "../input" }

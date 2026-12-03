@@ -1,5 +1,36 @@
 # W-PLAYER: the stop panel, sticks through the control pipe, and missing functions
 
+## W-X9 G33 plan (2026-12-02, before code)
+
+Bounded slice on `wave-playability`, base `ff6da4c`, in `D:\Projects\psxrs-playability`.
+Own GPU present/swapchain code and its tests only, plus this document. G33 reports four
+`VUID-vkQueueSubmit-pSignalSemaphores-00067` messages in `present_in_window`.
+
+1. Reproduce with a meaningful background/test-run window regression before changing product
+   code. The existing `present_in_window` uses an ordinary foreground window, so use the
+   existing front `TestRun` API in a GPU-owned test instead. Exercise repeated frames, blank
+   flips, resizes/recreation, the stop panel and destruction. Select GPU 0 explicitly in the
+   test (PCI `00000000:02:00.0`); the product currently hardcodes GPU 1.
+2. Trace acquire -> submit -> present and retirement. The current single `drawn` semaphore is
+   reused after a submit fence, which does not prove presentation has consumed it. Read
+   Khronos's semaphore-reuse guide and normative lifetime rules; implement our own fix with
+   image-indexed synchronization and account for recreation separately.
+3. Expected files: `crates/gpu/src/services/platform/present/{swapchain.rs,mod.rs}`,
+   focused synchronization/recreation modules and tests beside them, and GPU test dependencies
+   if needed. GPU context extension setup only if presentation retirement requires it.
+4. Acceptance: zero 00067 and zero new validation faults over repeated present/recreate loops,
+   including resize and acquired-image ordering; unchanged frame counts, last-frame/panel
+   behavior; GPU suite passes. Run focused validation first, then the relevant suite, fmt,
+   workspace clippy/tests, release build and Python gate. Record exact commands and captures.
+5. Before every device launch recheck `nvidia-smi`. Correctness may share the machine; GPU 1
+   belongs to W-BATCH's title tests. Never use an owner's game GPU or send desktop input.
+   Initial check: GPU 0 5% / 5291 MiB (desktop applications), GPU 1 0% / 134 MiB (Claude),
+   driver 616.92; no game listed. This slice makes no speed or gameplay-completion claim.
+
+Reference: https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html (read today).
+The guide also warns that device-idle alone is not a normative presentation retirement proof;
+that distinction must remain explicit in the implementation and report.
+
 Branch `wave-player`, from main b821eb6.
 
 ## Plan (written before the code)
