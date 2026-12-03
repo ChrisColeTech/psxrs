@@ -18,21 +18,41 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
-### Active resource allocation — 2026-12-02, after restart
+### Active resource allocation — cleanup/release work, 2026-12-03
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none | active-control runs completed; all owned processes exited | explicit next grant |
-| Heavy CPU build/test gate | none | active-control lead integration gate completed | explicit next grant |
-| W-R3 graphics | report `0ba5ae5`, `psxrs-native-graphics` | lead fmt/clippy/native synthetic tests passed; inspect real next boundary under exclusive grant | report first flip or exact next stop; no gameplay claim |
+| GPU workloads, both cards | none | cleanup and release preparation only; normal visible launch gets an explicit owner/slot | no automated GPU run authorized |
+| Heavy CPU build/test gate | none | next: release build/prune workflow after cleanup | explicit maintenance brief |
+| W-R3 graphics | preserved branch `wave-r3-graphics`, `0ba5ae5`; no worktree | unfinished source retained; dormant checkout removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
-| G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
+| P07a / G33 / G40 | preserved branch `wave-playability`, checkpoint `325254e`; no worktree | corrected source `2655cca`; fixture stopped on reply error233; paused correction plan committed | unfinished, not merged; no automatic GPU retry |
 | 60-fps implementation plan | reviewed `2b211a1` | source-backed `docs/09-60FPS-PLAN.md`; same agent executes at owner's direction | P01 then P02, independently reviewed and gated |
-| P01 / PS5 texture watch | merged `54b56f3` | active Tetris 56.90 fps; accepted worktree removed, outputs at `target/accepted-p01/` | sustained controlled 60-fps acceptance remains open |
-| P02 / descriptor arenas | merged `08a7e5b` | correctness/device/300-scene equality and lead full gate pass; no isolated FPS-gain claim. Accepted worktree removed, outputs preserved under `target/accepted-p02/` | P03 builds on completion-owned resources |
-| P03 / immutable draw objects | merged `86eab42` | corrected device/scene/title and lead full gates pass; worktree removed, outputs preserved at `target/accepted-p03/` | no isolated FPS-gain or 60-fps claim; historical surface-loss gap remains |
-| P04 / draw preparation | merged `d81acbe` | actual PS4 descriptor reads -78.14%, prep reduced; accepted worktree removed and outputs preserved under `target/accepted-p04/` | G40 remains open; no fault-free title-completion or 60-fps claim |
-| Active-control route | accepted `0f145d1`, code `185849e` | lead source/capture review and fmt/clippy/workspace/81-script gate pass. Actual Neptunia movement/camera/hits observed outside tutorial; Tetris8/9 response checks pass | integrate support without sustained/automatic-combat claim; G40 and G41 remain open |
+| P01 / PS5 texture watch | merged `54b56f3` | active Tetris 56.90 fps; completed worktree/output cleaned | sustained controlled 60-fps acceptance remains open |
+| P02 / descriptor arenas | merged `08a7e5b` | correctness/device/300-scene equality and lead full gate pass; completed output cleaned; no isolated FPS-gain claim | P03 builds on completion-owned resources |
+| P03 / immutable draw objects | merged `86eab42` | corrected device/scene/title and lead full gates pass; completed output cleaned | no isolated FPS-gain or 60-fps claim; historical surface-loss gap remains |
+| P04 / draw preparation | merged `d81acbe` | actual PS4 descriptor reads -78.14%, prep reduced; completed output cleaned | G40 remains open; no fault-free title-completion or 60-fps claim |
+| Active-control route | merged `09abfd1` | actual Neptunia combat response acquired; completed captures removed after review | sustained/automatic-combat acceptance unproven; G40 and G41 remain open |
+
+### Cleanup disposition (owner request, 2026-12-03)
+
+All secondary Git worktrees are removed. Eight merged local branches and the merged remote
+`wave-sampler` branch are removed; unfinished source remains on its unmerged branches. The
+presentation branch's five-line interrupted correction plan is checkpointed as `325254e`.
+There are no running project test/player/compiler processes at the cleanup check.
+
+Completed-wave `target/accepted-*`, retired-worktree archives and `build/play` outputs have
+been deleted, including captures, raw logs and superseded Cargo caches. Historical artifact
+paths below and in wave reports record past runs; they no longer imply retained files.
+Concise measured results remain in these documents. Current game packages were preserved at
+`target/packages/neptunia-slots`, `tetris-slots`, and `neptunia-native`; older existing game
+builds were retained under `target/packages` rather than deleting game files as build caches.
+Image hashes of both current lift packages are unchanged.
+
+The small input-reference set needed by the optional harness is now outside the checkout at
+`%LOCALAPPDATA%/psxrs/references`; the two Neptunia tutorial/loading references have explicit
+names there rather than pointing into completed-run output. Maintenance work must update
+scenario resolution to those stable paths and produce the requested release distribution.
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
 reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;

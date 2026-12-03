@@ -68,6 +68,12 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 - The shell runs things: builds, clippy, tests, the CLI.
 - Verify by running the real thing. Keep the default test run seconds-fast; heavy runs are opt-in.
 - Verify a window visibly: `PrintWindow` capture (3x scaling here; never a screen copy), close by PID.
+- A user-requested play/demo uses the normal interactive player, not `--test-run`. State separately
+  whether a window was directly observed or only its process/control status was checked.
+- After acceptance and merge, delete run captures, raw logs and disposable wave outputs; remove the
+  completed worktree and merged branch. Do not retain whole `target/` trees in archive folders.
+  Preserve game builds and concise results. Required harness input references live outside the
+  checkout under `%LOCALAPPDATA%/psxrs/references` (or `PSXRS_REFERENCES_DIR`).
 - The shell and harness keep nxrs parity: control pipe, metrics/stats, captures, help, input, graceful
   exit; `scripts/play.py` scenarios produce report.md, sheets, route checks, anomalies and `--faults`.
   Every build/run/report names `lift` or `native` backend.

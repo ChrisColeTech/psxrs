@@ -4,3 +4,8 @@
 *.log
 __pycache__/
 *.pyc
+/docs/waves/evidence/*.png
+/docs/waves/evidence/*.jpg
+/docs/waves/evidence/*.jpeg
+/docs/waves/evidence/*.webp
+/docs/waves/evidence/*.mp4

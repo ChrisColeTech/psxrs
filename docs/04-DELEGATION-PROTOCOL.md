@@ -130,8 +130,11 @@ The lead merges a wave only when every line holds:
 - [ ] Every wave commit has the configured person's author/committer and the current session's correct
       `Co-Authored-By` trailer (checked with the command in §4).
 - [ ] Merge into `main` (`git merge --no-ff <wave>`), with the same correct trailer; the ledger row
-      updated and committed; the worktree removed right after its merge. A next wave branches from the
-      merged `main`, not from an unmerged wave branch.
+      updated and committed; the completed worktree and merged branch removed right after its merge.
+      Delete reviewed captures, raw logs and disposable build output instead of archiving entire
+      target trees. Preserve game builds, required input references and concise results. Checkpoint
+      unfinished edits before removing a paused checkout; retain its unmerged source reference.
+      A next wave branches from the merged `main`, not from an unmerged wave branch.
 - [ ] Push after each merge, once the CI checks pass locally. `main` is always green.
 
 Any unticked line sends the work back with the exact output and whether the product or the test is at

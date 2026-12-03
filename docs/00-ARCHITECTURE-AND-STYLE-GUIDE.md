@@ -103,9 +103,15 @@ Enforced by CI (`.github/workflows/ci.yml`) and by `crates/build/tests/style.rs`
 - A window is verified by a `PrintWindow` capture (this machine is at 3x scaling; never a screen copy),
   closed by PID afterwards.
 - Heavy runs are opt-in and never part of `cargo test`.
-- A measuring test/probe run with `PSXRS_EVIDENCE=1` writes a small text/JSON summary for review under
-  `docs/waves/evidence/` (command, date, host, totals/medians, hashes, verdict). Large/raw/game-derived
-  artifacts remain ignored under `build/` or `target/`; summaries contain no game bytes or secrets.
+- Keep concise command/date/host/count/hash/verdict summaries in the wave document and ledger.
+  Captures and raw logs are temporary verification output: remove them after acceptance and merge,
+  along with disposable wave build output. Do not commit game screenshots or archive entire target
+  directories. Existing textual historical summaries remain documentation, not a reason to keep raw
+  runs. Required harness input references are separate from run output and live outside the checkout
+  under `%LOCALAPPDATA%/psxrs/references` (or `PSXRS_REFERENCES_DIR`). Preserve game builds.
+- A requested play/demo is a normal interactive launch. Quiet `--test-run` sessions are automated
+  verification, not delivery of a visible application. Distinguish direct visual confirmation from
+  process/control-status checks when reporting the result.
 
 **Front/harness parity with nxrs is a product contract, not optional polish.** The psxrs front carries
 the same operational features: ini/log, keyboard and pads, control pipe, metrics/stats, captures, help,

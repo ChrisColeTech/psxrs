@@ -290,7 +290,7 @@ and the final post-probe capture. All are 1920x1080. Times below are activity ca
 | `075-controls_before_attack` -> `076-controls_after_attack` | 279.781 -> 283.969 | Sword-strike pose/arc and enemy impact effects; visible damage numbers **61** and **59** on Legion Dogoo enemies |
 | `077` through `081-observation_post_probes` | 286.969–303.062 | World/HUD/enemies continue outside tutorial; final frame shows the player standing with sword; no new modal overlay/unsupported-operation stop seen during probes |
 
-![Manually inspected world attack: damage 61 and 59, outside the tutorial preview](../../build/play/20261203-081404-controls-neptunia-observe/game/captures/076-controls_after_attack.png)
+The attack capture was inspected during verification; completed run images were removed after merge.
 
 This is direct visual evidence of unoverlaid encounter controls and hit feedback, not a claim
 that enemies were defeated or their remaining HP quantified. **Acquisition metadata is unchanged:**
@@ -317,7 +317,7 @@ The purple landing is visible, but the strict single-piece (+4 cells) predicate 
 the +8-cell transition. Input-repeat versus capture-latency/next-piece handling is unresolved;
 no check was weakened and no retry occurred. This is not evidence of game-over or renderer failure.
 
-![Final Tetris transition: additional settled piece explains strict single-landing refusal](../../build/play/20261203-082131-controls-tetris/game/captures/077-controls_after_landing.png)
+The extra-piece transition was inspected during verification; completed run images were removed.
 
 Implemented verified board interval: **130.687–166.125 s**. Only whole rows at lines **770/817**
 fit: **993 flips / 20.015 s = 49.613 fps**, row medians 18.6/17.4 ms, p95 32.0/18.5 ms,
