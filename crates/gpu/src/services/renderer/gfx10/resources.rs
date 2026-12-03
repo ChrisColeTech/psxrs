@@ -6,6 +6,9 @@
 //! is refused, and so is one at the same address. Any other is read from memory, if it is
 //! linear: there is no gfx10 detiler.
 
+#[path = "resource_textures.rs"]
+mod texture;
+
 use ash::vk;
 use os::GuestAccess;
 use shader::{BufferShape, CompiledShader, FetchedBuffer, FetchedWord, ImageShape, WordPath};
@@ -16,16 +19,13 @@ use super::{Draw, refuse};
 use crate::constants::gfx10_draw::INDEX_TYPE;
 use crate::model::Error;
 use crate::model::gfx10::DrawSource;
-use crate::model::gfx10::descriptors::{Image, sampler};
+use crate::model::gfx10::descriptors::sampler;
 use crate::model::gfx10::surfaces::Rendered;
-use crate::services::gfx10_textures;
 use crate::services::gfx10_times::{self, Part};
 use crate::services::renderer::bound::Lookup;
-use crate::services::renderer::pool::Pool;
-use crate::services::renderer::request::{Bound, TextureSpec};
+use crate::services::renderer::request::Bound;
+use crate::services::renderer::samplers;
 use crate::services::renderer::stages::{read, words_at};
-use crate::services::renderer::texture_reads::texture_bytes;
-use crate::services::renderer::{samplers, textures};
 
 /// The type's two bits, and bit 10, which the title sets. Both references read only the first
 /// two (rps5e `render/mod.rs:194-200`, AnyPS5 `Execution/src/Pm4.cpp:158`).
@@ -87,40 +87,13 @@ impl Sources<'_> {
     }
 
     fn texture(&self, words: [u32; 8], shape: ImageShape) -> Result<Bound, Error> {
-        let image = Image::from_words(words).map_err(Error::Unsupported)?;
-        let at = image.texture.address;
-        if shape != ImageShape::Plane {
-            return refuse(format!("the texture at {at:#x} read as {shape:?}"));
-        }
-        match self.guest.rendered.at(at) {
-            Some(target) if image.is(target) => Ok(Bound::Target(at, image.texture)),
-            Some(target) => refuse(format!(
-                "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
-                target.layout
-            )),
-            None => self.in_memory(&image, shape),
-        }
-    }
-
-    /// The texture's bytes as memory holds them now, outside every target and its HTILE (the
-    /// checked memory refuses them): every byte read and compared with the kept image
-    /// (`texture_reads`). No write-watch skip on the PS5 yet (READS.md (g)).
-    fn in_memory(&self, image: &Image, shape: ImageShape) -> Result<Bound, Error> {
-        let texture = image.in_memory().map_err(Error::Unsupported)?;
-        let (key, view) = textures::texture(&texture, shape)?;
-        let length = key.surface.layout()?.bytes;
-        gfx10_textures::read(key.address, length);
-        let kept = (self.guest.textures)(&key);
-        let mut pool = Pool::default();
-        let reading = (self.guest.memory, &mut pool);
-        let compared = || texture_bytes(kept, reading, key.address, length);
-        let bytes = gfx10_times::read(Part::TextureReads, length, compared)?;
-        Ok(Bound::Texture(TextureSpec {
-            key,
-            view,
-            bytes,
-            stamp: None,
-        }))
+        texture::bound(
+            words,
+            shape,
+            self.guest.rendered,
+            self.guest.memory,
+            self.guest.textures,
+        )
     }
 }
 

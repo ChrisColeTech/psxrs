@@ -94,6 +94,13 @@ pub struct Title {
 impl Title {
     /// `None` unless the opt-in GPU runs are on.
     pub fn new() -> Option<Self> {
+        Self::with_access(|memory| memory)
+    }
+
+    /// A test may observe or track accesses without replacing the real queue or renderer.
+    pub fn with_access(
+        wrap: impl FnOnce(Arc<dyn GuestAccess>) -> Arc<dyn GuestAccess>,
+    ) -> Option<Self> {
         if std::env::var("PSXRS_VULKAN").as_deref() != Ok("1") {
             println!("skipped: set PSXRS_VULKAN=1");
             return None;
@@ -103,7 +110,7 @@ impl Title {
         let mut registry = Registry::default();
         let memory = fixture_memory(MEMORY);
         let trap = Trap::default();
-        let access = Arc::new(Shared(Arc::clone(&memory), Arc::clone(&trap)));
+        let access = wrap(Arc::new(Shared(Arc::clone(&memory), Arc::clone(&trap))));
         let kernel = os::register_kernel(&mut registry, 0x1_2000_0000).expect("kernel");
         let video = os::register_video_out(&mut registry, &kernel, host.clone(), access);
         let video = video.expect("video out");
