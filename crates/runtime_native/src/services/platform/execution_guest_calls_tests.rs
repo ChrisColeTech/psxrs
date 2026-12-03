@@ -16,6 +16,7 @@ fn calls() -> (GuestCalls, Slot) {
             dtv_present: vec![false],
         },
         slot.index(),
+        os::Registry::default(),
     );
     (calls, slot)
 }

@@ -15,7 +15,7 @@ use std::sync::{Mutex, PoisonError};
 
 use os::watch::{Stamp, Watched};
 
-use crate::constants::guest::{WATCH_PAGE, WATCH_REMEMBERED, WINDOW_SIZE};
+use crate::constants::guest::{WATCH_PAGE, WATCH_REMEMBERED, WATCH_SCRATCH_BYTES, WINDOW_SIZE};
 use crate::services::platform::ProcessMemory;
 
 /// The pages reported written, by the report that last listed them.
@@ -25,9 +25,36 @@ pub(super) struct Pages {
     /// Looks older than this can't be answered: what was recorded before it is gone.
     floor: u64,
     last: BTreeMap<u64, u64>,
+    written: Vec<u64>,
 }
 
 impl Pages {
+    /// Caller holds the tracker mutex through the destructive query AND recording its report.
+    fn report(
+        &mut self,
+        base: u64,
+        size: usize,
+        query: impl FnOnce(&mut Vec<u64>) -> Result<(), String>,
+    ) -> Result<u64, String> {
+        let count = size.div_ceil(WATCH_PAGE as usize).max(1);
+        let small = count <= WATCH_SCRATCH_BYTES / size_of::<u64>();
+        let mut written = if small {
+            std::mem::take(&mut self.written)
+        } else {
+            Vec::new()
+        };
+        if written.capacity() < count {
+            written.reserve_exact(count - written.len());
+        }
+        let result = query(&mut written)
+            .map(|()| self.record(written.iter().map(|host| (host - base) / WATCH_PAGE)));
+        written.clear();
+        if small && written.capacity() <= WATCH_SCRATCH_BYTES / size_of::<u64>() {
+            self.written = written;
+        }
+        result
+    }
+
     /// Records one report listing `written` (guest page numbers), and returns its number.
     pub(super) fn record(&mut self, written: impl IntoIterator<Item = u64>) -> u64 {
         self.epoch += 1;
@@ -91,15 +118,18 @@ impl Tracker {
             return Watched::unknown();
         };
         let before = self.layout();
-        let mut written = Vec::new();
         let mut recorded = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
-        let start = base + pages.start() * WATCH_PAGE;
+        let Some(start) = base.checked_add(pages.start() * WATCH_PAGE) else {
+            return Watched::unknown();
+        };
         let size = (pages.end() - pages.start() + 1) * WATCH_PAGE;
-        if memory.written(start, size as usize, &mut written).is_err() {
+        let report = recorded.report(base, size as usize, |written| {
+            memory.written(start, size as usize, written)
+        });
+        let Ok(epoch) = report else {
             self.off.store(true, Ordering::Relaxed);
             return Watched::unknown();
-        }
-        let epoch = recorded.record(written.iter().map(|host| (host - base) / WATCH_PAGE));
+        };
         let after = self.layout();
         let unchanged = since.is_some_and(|since| {
             same_layout(since.layout, after) && recorded.unchanged(pages, since.epoch)

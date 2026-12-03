@@ -8,6 +8,7 @@ use os::GuestAccess;
 use shader::{Control, ExportControl, FetchShader, Generation, ResourcePlan};
 
 pub(super) use super::module_key::Key;
+use super::read_plan::{Plan, Scratch};
 use super::sources::Sources;
 use crate::constants::{KEPT_MODULES, KEPT_PROGRAMS};
 use crate::formats::spirv;
@@ -22,6 +23,9 @@ pub(super) struct Program {
 }
 
 pub(super) struct Module {
+    pub reads: Plan,
+    pub image_reads: Plan,
+    pub stream_reads: Plan,
     /// Where the draw finds what the module binds. It has no descriptor's own words: they
     /// would be the draw's that it was compiled for.
     pub resources: ResourcePlan,
@@ -32,7 +36,8 @@ pub(super) struct Module {
 
 impl Module {
     fn compile(key: &Key, hash: u64) -> Result<Self, Error> {
-        let compiled = shader::compile(&key.binary())
+        let binary = key.binary();
+        let compiled = shader::compile(&binary)
             .map_err(|error| Error::Shader(format!("program {hash:016x}: {error}")))?;
         let mut resources = compiled.resources;
         for buffer in &mut resources.buffers {
@@ -50,6 +55,9 @@ impl Module {
             Some(input)
         })?;
         Ok(Self {
+            reads: Plan::bindings(&resources),
+            image_reads: Plan::images(&resources),
+            stream_reads: Plan::streams(&resources, &binary.registers.fetch),
             resources,
             spirv: compiled.spirv.into(),
             inputs: inputs.into_inner(),
@@ -58,6 +66,7 @@ impl Module {
 }
 
 pub(super) struct Modules {
+    pub read_scratch: Scratch,
     pub preserves_special_floats: bool,
     programs: Sources<Program>,
     calls: Kept<Shared<u8>, Option<u8>>,
@@ -71,6 +80,7 @@ pub(super) struct Modules {
 impl Modules {
     pub fn new(preserves_special_floats: bool) -> Self {
         Self {
+            read_scratch: Scratch::default(),
             preserves_special_floats,
             programs: Sources::new(KEPT_PROGRAMS),
             calls: Kept::new(KEPT_PROGRAMS),
@@ -149,6 +159,9 @@ impl Modules {
     }
 }
 
+#[cfg(test)]
+#[path = "tests/prepare_bindings.rs"]
+mod prepare;
 #[cfg(test)]
 #[path = "tests/modules.rs"]
 mod tests;

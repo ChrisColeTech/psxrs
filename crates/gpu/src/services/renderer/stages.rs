@@ -11,10 +11,12 @@ use crate::constants::registers::*;
 use crate::model::draw_state::stage_program;
 use crate::model::{Error, Registers};
 use crate::services::kept::Shared;
-use crate::services::measured::{self, Kind};
+use crate::services::measured;
 
-/// A pointer in a register pair or a table is 48 bits wide.
-const POINTER_MASK: u64 = 0xffff_ffff_ffff;
+#[path = "word_path.rs"]
+mod words;
+use words::pointer;
+pub(super) use words::{terminal, words_at};
 /// The most one guest read for a draw may ask for.
 const READ_LIMIT: u64 = 1 << 28;
 
@@ -46,48 +48,12 @@ pub(super) fn read_into(
 
 /// Refuses a read past what one read for a draw may ask for.
 pub(super) fn within_limit(address: u64, count: u64) -> Result<(), Error> {
-    match count > READ_LIMIT {
+    match count > READ_LIMIT || address.checked_add(count).is_none() {
         true => Err(Error::Guest(format!(
             "a draw reads {count:#x} bytes at {address:#x}"
         ))),
         false => Ok(()),
     }
-}
-
-fn read_words(memory: &dyn GuestAccess, address: u64, count: usize) -> Result<Vec<u32>, Error> {
-    let length = count as u64 * 4;
-    let bytes = measured::read(Kind::Descriptors, address, length, || {
-        read(memory, address, length)
-    })?;
-    let words = bytes.as_chunks::<4>().0;
-    Ok(words.iter().map(|word| u32::from_le_bytes(*word)).collect())
-}
-
-fn pointer(words: &[u32]) -> u64 {
-    match words {
-        [low, high, ..] => (u64::from(*low) | u64::from(*high) << 32) & POINTER_MASK,
-        _ => 0,
-    }
-}
-
-/// The `count` words at `path`: user data itself, or behind the pointers it leads through.
-pub(super) fn words_at(
-    path: &WordPath,
-    user_data: &[u32],
-    memory: &dyn GuestAccess,
-    count: usize,
-) -> Result<Vec<u32>, Error> {
-    let start = usize::from(path.register);
-    let missing = || Error::Request(format!("{path} is outside the stage's user data"));
-    let Some((last, pointers)) = path.hops.split_last() else {
-        let words = user_data.get(start..start + count).ok_or_else(missing)?;
-        return Ok(words.to_vec());
-    };
-    let mut address = pointer(user_data.get(start..start + 2).ok_or_else(missing)?);
-    for hop in pointers {
-        address = pointer(&read_words(memory, address + u64::from(*hop) * 4, 2)?);
-    }
-    read_words(memory, address + u64::from(*last) * 4, count)
 }
 
 /// Loads the program bound at `base` (a stage's program registers) and its module, compiling
@@ -125,14 +91,18 @@ fn stage(
     let key = Key::new(code, modes, &user_data, fetch.as_deref());
     let mut module = modules.module(&key, program.found.hash)?;
     if !module.resources.images.is_empty() {
-        let mut tables = Vec::new();
-        for image in &module.resources.images {
-            let count = if image.short_descriptor { 4 } else { 8 };
-            if !image.location.hops.is_empty() {
-                let words = words_at(&image.location, &user_data, memory, count)?;
-                tables.push((image.location.clone(), words));
-            }
-        }
+        let tables =
+            module
+                .image_reads
+                .with(&mut modules.read_scratch, &user_data, memory, |words| {
+                    module
+                        .resources
+                        .images
+                        .iter()
+                        .filter(|r| !r.location.hops.is_empty())
+                        .map(|r| Ok((r.location.clone(), words.next()?.to_vec())))
+                        .collect::<Result<Vec<_>, Error>>()
+                })?;
         module = modules.module(&key.with_tables(tables), program.found.hash)?;
     }
     Ok(Stage {

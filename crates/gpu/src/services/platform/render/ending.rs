@@ -1,0 +1,78 @@
+//! Completion/discard before resource retirement, including errors and empty recordings.
+use super::retirement::Retained;
+use super::{DrawObjects, RenderDevice, objects, retirement};
+use crate::model::Error;
+use crate::services::batch_times;
+use crate::services::flushes::{self, Flush};
+use crate::services::phases::{Phase, timed};
+
+fn queries(draws: &[DrawObjects]) -> Result<Option<u64>, Error> {
+    let mut passed = None;
+    for objects in draws {
+        if let Some(count) = &objects.rectangles {
+            count.check()?;
+        }
+        if let Some(samples) = &objects.samples {
+            passed = Some(samples.count()?);
+        }
+    }
+    Ok(passed)
+}
+
+impl RenderDevice {
+    pub(super) fn end_batch(&mut self, why: Flush) -> Result<Option<u64>, Error> {
+        if !self.batch.is_open() {
+            if !self.held.descriptors.needs_discard() {
+                return Ok(None);
+            }
+            // A refused draw may have allocated sets without recording any commands.
+            if let Err(error) = retirement::discard(&self.context, self.commands.buffer) {
+                self.retention.quarantine();
+                return Err(error);
+            }
+            self.held.descriptors.discarded()?;
+            self.held.descriptors.reset()?;
+            self.held.memory.restart();
+            return Ok(None);
+        }
+        self.held.descriptors.submitted()?;
+        let finish = || self.batch.finish(&mut self.commands);
+        let (draws, finished, timing) = timed(Phase::Batches, finish);
+        let draws = Retained::new(draws, &self.retention);
+        flushes::add(why, draws.len());
+        if let Some(timing) = timing {
+            batch_times::add(why, timing);
+        }
+        let (context, buffer) = (&self.context, self.commands.buffer);
+        let held = &mut *self.held;
+        let (parts, memory, descriptors) =
+            (&mut held.parts, &mut held.memory, &mut held.descriptors);
+        retirement::retire(
+            &self.retention,
+            draws,
+            finished,
+            |draws| queries(draws),
+            || retirement::discard(context, buffer),
+            |draws| {
+                objects::release(draws, parts);
+                memory.restart();
+            },
+            || {
+                descriptors.completed()?;
+                descriptors.reset()
+            },
+        )
+    }
+}
+
+impl Drop for RenderDevice {
+    fn drop(&mut self) {
+        // A recorded-but-unsubmitted batch must cease being executable before its draws or
+        // pools are destroyed. Uncertain submitted work already quarantined every owner.
+        if self.retention.check().is_ok()
+            && retirement::discard(&self.context, self.commands.buffer).is_err()
+        {
+            self.retention.quarantine();
+        }
+    }
+}

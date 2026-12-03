@@ -1,9 +1,14 @@
 #[macro_use]
+mod destructors;
+#[macro_use]
 mod mappings;
 #[macro_use]
 mod self_id;
+#[macro_use]
+mod slots;
 
 pub const TRANSPORT: &str = concat!(
+    slots!(),
     r#"/* A request claims any free slot (a waiting import such as a condition wait holds its slot until
    answered, so slot id%LX_PENDING may stay taken); the reader finds the slot by its id. */
 static Pending*find_slot(uint64_t id){for(size_t i=0;i<LX_PENDING;i++){Pending*q=&pending[(id+i)%LX_PENDING];if(q->id==id)return q;}return 0;}
@@ -12,15 +17,9 @@ static int transact(uint64_t thread,const char*command,char*response){uint64_t i
  output("REQ %llx %llx %s\n",(unsigned long long)id,(unsigned long long)thread,command);
  while(!p->done)SleepConditionVariableCS(&p->changed,&p->lock,INFINITE);strcpy(response,p->text);LeaveCriticalSection(&p->lock);
  EnterCriticalSection(&slot_lock);EnterCriticalSection(&p->lock);p->id=0;LeaveCriticalSection(&p->lock);WakeAllConditionVariable(&slot_free);LeaveCriticalSection(&slot_lock);return 0;}
-/* A finishing thread's key destructors: the runtime's own call (import index LX_KEY_NEXT) writes
-   one (destructor, value) pair at `out` per request and answers 1, until it answers 0; each
-   destructor runs on this thread with its value. */
-static void run_key_destructors(Cpu*c,uint64_t out){char command[256],response[8192];char kind;unsigned long long more;
- while(!c->halted&&!InterlockedCompareExchange(&lifecycle_fault,0,0)){
-  snprintf(command,sizeof(command),"CALL %u 0 %llx 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 %llx",LX_KEY_NEXT,(unsigned long long)out,(unsigned long long)c->fs_base);
-  if(transact(current_thread_id(),command,response)||sscanf(response,"RETURN %c %llx",&kind,&more)!=2){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
-  if(!more)return;uint64_t destructor=lx_load(c,out,8);c->gpr[7]=lx_load(c,out+8,8);run_at(c,destructor);}}
-/* Every guest thread's `Cpu` starts here, main's too: x87 as after `fninit` (control 0x37f, no
+"#,
+    destructors!(),
+    r#"/* Every guest thread's `Cpu` starts here, main's too: x87 as after `fninit` (control 0x37f, no
    register in use), and MXCSR with flush to zero and denormals are zero, whatever the thread that
    made it has set. Both values are in each title's libc (`__fe_dfl_env`): REBUILD.md.
    This is the thread that runs the guest, and its own x87 works at the guest's 64-bit precision
@@ -42,7 +41,7 @@ static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_
  /* The thread finishes: the registered thread-destructor hook runs on it, without arguments. */
  uint64_t hook=(uint64_t)thread_exit_hook;if(hook&&!c->halted){c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}
  /* Then its thread-specific destructors; the pair lands in the lowest bytes of its stack. */
- run_key_destructors(c,base);EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;LeaveCriticalSection(&thread_lock);_aligned_free(c);return 0;}
+ run_key_destructors(c,base);retire_slot(t->id);EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;LeaveCriticalSection(&thread_lock);_aligned_free(c);return 0;}
 /* `more` is the second to fourth argument of a called guest function, or null. */
 static int spawn_guest(uint64_t entry,uint64_t arg,const uint64_t*more,uint64_t stack,int detached,uint64_t*out){if(!entry||stack<0x4000)return 1;
  EnterCriticalSection(&thread_lock);uint64_t id=(uint64_t)InterlockedIncrement64(&next_thread);if(id>=LX_THREADS){LeaveCriticalSection(&thread_lock);return 1;}
@@ -80,13 +79,16 @@ static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16
  /* The handle is closed at once: one kept per request keeps every finished thread in the process. */
  else if(!strncmp(line,"REQ ",4)){char*copy=_strdup(line);uintptr_t service=copy?_beginthreadex(0,0,service_request,copy,0,0):0;if(service)CloseHandle((HANDLE)service);else free(copy);}}return 0;}
 static int start_protocol(void){InitializeCriticalSection(&output_lock);InitializeCriticalSection(&thread_lock);InitializeCriticalSection(&slot_lock);InitializeConditionVariable(&slot_free);for(size_t i=0;i<LX_PENDING;i++){InitializeCriticalSection(&pending[i].lock);InitializeConditionVariable(&pending[i].changed);}context_slot=TlsAlloc();if(context_slot==TLS_OUT_OF_INDEXES)return 1;
- exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);start_watch();start_self();return 0;}
+ exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);if(open_slots())return 1;start_watch();start_self();return 0;}
 /* Main has stopped and reported DONE, so the process ends, as the guest's exit ends every thread:
    a thread that has not finished (one waiting on a request lift-run no longer answers) is ended. */
 static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].handle){if(WaitForSingleObject(threads[i].handle,0)!=WAIT_OBJECT_0)TerminateThread(threads[i].handle,0);WaitForSingleObject(threads[i].handle,INFINITE);CloseHandle(threads[i].handle);threads[i].handle=0;}if(exception_handler){RemoveVectoredExceptionHandler(exception_handler);exception_handler=0;}if(context_slot!=TLS_OUT_OF_INDEXES){TlsFree(context_slot);context_slot=TLS_OUT_OF_INDEXES;}}
 "#,
     self_id!(),
-    r#"void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){c->halted=1;return;}if(answers_self(c,x))return;uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8);char command[4096],response[8192];int n=snprintf(command,sizeof(command),"CALL %u %llx",x,(unsigned long long)caller);
+    r#"void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){c->halted=1;return;}if(answers_self(c,x))return;uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8);
+ if(lx_slots){uint64_t value;uint32_t kind;if(slot_call(c,x,caller,rsp,&value,&kind)||!kind){InterlockedExchange(&lifecycle_fault,1);c->halted=1;return;}
+  if(kind==1)c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);return;}
+ char command[4096],response[8192];int n=snprintf(command,sizeof(command),"CALL %u %llx",x,(unsigned long long)caller);
  unsigned r[]={7,6,2,1,8,9};for(int i=0;i<6;i++)n+=snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)c->gpr[r[i]]);
  for(int i=0;i<8;i++){uint64_t lo=0,hi=0;memcpy(&lo,c->ymm[i].bytes,8);memcpy(&hi,c->ymm[i].bytes+8,8);n+=snprintf(command+n,sizeof(command)-n," %llx%016llx",(unsigned long long)hi,(unsigned long long)lo);}
  for(int i=0;i<4;i++)n+=snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)lx_load(c,rsp+8+i*8,8));snprintf(command+n,sizeof(command)-n," %llx",(unsigned long long)c->fs_base);

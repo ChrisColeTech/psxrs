@@ -11,6 +11,7 @@ see play_lift.py and docs/waves/BATTLE2.md, "Battle runs". While it runs, a line
 `press ...`) added to <run folder>/commands.txt ends the watching (or is sent with captures).
 """
 import argparse
+import copy
 import json
 import os
 import subprocess
@@ -20,6 +21,7 @@ import tomllib
 from pathlib import Path
 
 import play_lift
+import play_native
 import play_progress
 import play_report
 import play_route
@@ -33,19 +35,37 @@ expand, shot_file, Run = play_steps.expand, play_steps.shot_file, play_steps.Run
 
 def load_scenarios():
     with SCENARIOS.open('rb') as stream:
-        return tomllib.load(stream)
+        raw = tomllib.load(stream)
+    def resolve(name, seen=()):
+        if name in seen:
+            raise ValueError('scenario inheritance cycle: %s' % name)
+        own = copy.deepcopy(raw[name])
+        parent = own.pop('extends', None)
+        base = resolve(parent, (*seen, name)) if parent else {}
+        base.update(own)
+        return base
+    return {name: resolve(name) for name in raw}
 
 
 def start(arguments, scenario, name):
     source = Path(arguments.source or scenario['source'])
-    executable = Path(arguments.exe) if arguments.exe else ROOT / 'target' / 'release' / 'psxrs-build.exe'
+    if not source.is_absolute() and not arguments.source:
+        source = ROOT / source
+    backend = scenario['backend']
+    if backend not in ('shell', 'lift', 'native'):
+        raise SystemExit('unknown backend: %s' % backend)
+    program = 'native-run.exe' if backend == 'native' else 'psxrs-build.exe'
+    executable = Path(arguments.exe) if arguments.exe else ROOT / 'target' / 'release' / program
     if not executable.is_file() or not source.exists():
         raise SystemExit('missing executable or source: %s / %s' % (executable, source))
     if arguments.option or arguments.ab_lanes:
         raise SystemExit('runtime options/A-B lanes are unavailable for backend %s'
                          % scenario['backend'])
     stamp = time.strftime('%Y%m%d-%H%M%S')
-    folder = RUNS / ('%s-%s' % (stamp, arguments.label or name))
+    runs = ROOT / 'target' / 'play' if backend == 'native' else RUNS
+    folder = runs / ('%s-%s' % (stamp, arguments.label or name))
+    if backend == 'native':
+        return play_native.start(arguments, scenario, name, source, executable, folder)
     if scenario['backend'] == 'lift':
         return play_lift.start(arguments, scenario, name, source, executable, folder)
     folder.mkdir(parents=True)

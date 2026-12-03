@@ -52,6 +52,17 @@ pub trait AudioSink: Send {
     /// Queues interleaved samples, and returns once the device has room for the next buffer:
     /// this wait is what paces a title's audio thread.
     fn write(&mut self, samples: &[i16]) -> Result<(), RegistryError>;
+
+    /// Blocking device sinks check this lifecycle guard while waiting for room. Simple sinks
+    /// need only the default, which preserves their existing write contract.
+    fn write_cancellable(
+        &mut self,
+        samples: &[i16],
+        running: &dyn Fn() -> Result<(), RegistryError>,
+    ) -> Result<(), RegistryError> {
+        running()?;
+        self.write(samples)
+    }
 }
 
 /// How a port's buffer is laid out.

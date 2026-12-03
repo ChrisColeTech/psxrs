@@ -1,6 +1,6 @@
 //! The real `psxrs-build lift-run` refuses a package whose image speaks another version of the
-//! protocol, before it starts it. A package that records the current version runs, like one that
-//! records none (`lift_fault.rs` and the others run those).
+//! protocol, before it starts it. Protocol 2 requires a recorded version; unrecorded images
+//! belong to protocol 1. The other lifecycle fixtures now record protocol 2 explicitly.
 
 #![allow(clippy::expect_used)]
 
@@ -23,12 +23,14 @@ fn run(version: u32) -> (Option<i32>, String) {
 
 #[test]
 fn an_image_of_another_protocol_version_is_not_started() {
-    let (code, text) = run(2);
-    assert_eq!(code, Some(1), "{text}");
-    assert!(text.contains("different versions"), "{text}");
-    assert!(!text.contains("zz-not-there"), "the guest ran: {text}");
+    for version in [1, 3] {
+        let (code, text) = run(version);
+        assert_eq!(code, Some(1), "{text}");
+        assert!(text.contains("different versions"), "{text}");
+        assert!(!text.contains("zz-not-there"), "the guest ran: {text}");
+    }
 
-    let (code, text) = run(1);
+    let (code, text) = run(2);
     assert_eq!(code, Some(1), "{text}");
     assert!(text.contains("stopped at Unimplemented"), "{text}");
 }

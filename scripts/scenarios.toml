@@ -157,3 +157,48 @@ steps = ["status", "focus", "press Cross+Up", "wait 0.3", "shot held",
 [ps4-folder-pad.checks]
 held = "pad line shows buttons 0x00004010 while Cross and Up are held"
 rest = "pad line shows buttons 0x00000000 after every release"
+
+[neptunia-native-startup]
+backend = "native"
+headless = true
+source = 'target/r3-neptunia'
+app0 = 'P:\Games\PS4\DUMPS\Senran Kagura Neptunia X Senran Kagura Ninja Wars [CUSA29604]\CUSA29604'
+seconds = 30
+steps = []
+about = "Bounded native startup; reports exact stop, no graphics or gameplay claim"
+
+# Controlled variants inherit an independent copy of the established route. Original benchmarks
+# remain watch-only. Response references are reviewed, ignored artifacts, never fabricated here.
+[neptunia-controlled]
+extends = "neptunia-battle"
+source = 'D:\Projects\psxrs\target\accepted-sampler\target\packages\neptunia-slots'
+image_sha256 = "09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5"
+seconds = 360
+window = [0, 360]
+steps = ["controlled"]
+about = "Close the matched tutorial, then checkpoint-gated movement/camera/attack probes"
+[neptunia-controlled.controlled]
+kind = "neptunia"
+tutorial_reference = 'D:\Projects\psxrs\target\accepted-p04\build\play\20261203-063412-p04-neptunia\game\captures\061-watch.png'
+response_references = 'D:\Projects\psxrs\target\references\neptunia-controls.json'
+
+[tetris-controlled]
+extends = "tetris-gameplay"
+source = 'D:\Projects\psxrs\target\accepted-sampler\target\packages\tetris-slots'
+image_sha256 = "986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c"
+seconds = 240
+window = [0, 240]
+steps = ["controlled"]
+about = "Board-aware lateral/rotation/landing probes; unknown/game-over intervals excluded"
+[tetris-controlled.controlled]
+kind = "tetris"
+
+# Evidence acquisition without after-action templates. No automatic response/active/FPS pass.
+[neptunia-observe]
+extends = "neptunia-controlled"
+about = "Observation only: close tutorial, capture bounded input probes, manual review pending"
+[neptunia-observe.controlled]
+kind = "neptunia"
+mode = "observation"
+tutorial_reference = 'D:\Projects\psxrs\target\accepted-p04\build\play\20261203-063412-p04-neptunia\game\captures\061-watch.png'
+loading_reference = 'D:\Projects\psxrs\target\accepted-p04\build\play\20261203-063412-p04-neptunia\game\captures\056-watch.png'

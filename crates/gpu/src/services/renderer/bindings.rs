@@ -3,12 +3,12 @@
 
 use ash::vk;
 use os::GuestAccess;
-use shader::WordPath;
 
 pub(super) use super::bound::bound;
 use super::pool::{Pool, watched_stream};
+use super::read_plan::Cursor;
 use super::request::{StreamBytes, VertexStream};
-use super::stages::{self, Stage, words_at};
+use super::stages::{self, Stage};
 use super::vertex_range::{Fetch, Reach};
 use super::{attributes, formats};
 use crate::model::descriptors::BufferView;
@@ -46,9 +46,18 @@ pub(super) fn streams(
     reach: &Reach,
     robust: bool,
 ) -> Result<Vec<VertexStream>, Error> {
-    pool.all(
-        |pool, streams| add_streams(vertex, (memory, pool), (reach, robust), streams),
-        Pool::keep_streams,
+    pool.described(
+        &vertex.module.stream_reads,
+        &vertex.user_data,
+        memory,
+        |words, pool| {
+            pool.all(
+                |pool, streams| {
+                    add_streams(vertex, (memory, pool), (reach, robust), streams, words)
+                },
+                Pool::keep_streams,
+            )
+        },
     )
 }
 
@@ -87,6 +96,7 @@ fn add_streams(
     (memory, pool): (&dyn GuestAccess, &mut Pool),
     (reach, robust): (&Reach, bool),
     streams: &mut Vec<VertexStream>,
+    words: &mut Cursor<'_>,
 ) -> Result<(), Error> {
     let mut raw: Vec<Raw> = Vec::new();
     for input in &vertex.module.resources.vertex_inputs {
@@ -95,9 +105,7 @@ fn add_streams(
             .as_ref()
             .and_then(|fetch| fetch.attributes.get(usize::from(input.fetch_index)))
             .ok_or_else(|| Error::Request("a vertex input without a fetch entry".to_owned()))?;
-        let table = WordPath::user_data(attribute.table_register).behind(attribute.table_dword);
-        let words = words_at(&table, &vertex.user_data, memory, 4)?;
-        let view = BufferView::from_words(fixed(&words));
+        let view = BufferView::from_words(fixed(words.next()?));
         // The index register is the vertex index (v0) or an instance index.
         let per_instance = attribute.index_register != 0;
         let offset = u32::from(attribute.offset);

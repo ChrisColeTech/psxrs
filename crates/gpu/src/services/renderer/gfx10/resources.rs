@@ -6,26 +6,28 @@
 //! is refused, and so is one at the same address. Any other is read from memory, if it is
 //! linear: there is no gfx10 detiler.
 
+#[path = "resource_textures.rs"]
+mod texture;
+
 use ash::vk;
 use os::GuestAccess;
-use shader::{BufferShape, CompiledShader, FetchedBuffer, FetchedWord, ImageShape, WordPath};
+use shader::{BufferShape, FetchedBuffer, FetchedWord, ImageShape};
 
 use super::fetch::{self, Indices};
-use super::modules::Modules;
+use super::modules::{Module, Modules};
 use super::{Draw, refuse};
 use crate::constants::gfx10_draw::INDEX_TYPE;
 use crate::model::Error;
 use crate::model::gfx10::DrawSource;
-use crate::model::gfx10::descriptors::{Image, sampler};
+use crate::model::gfx10::descriptors::sampler;
 use crate::model::gfx10::surfaces::Rendered;
-use crate::services::gfx10_textures;
 use crate::services::gfx10_times::{self, Part};
+use crate::services::renderer::bindings::fixed;
 use crate::services::renderer::bound::Lookup;
-use crate::services::renderer::pool::Pool;
-use crate::services::renderer::request::{Bound, TextureSpec};
-use crate::services::renderer::stages::{read, words_at};
-use crate::services::renderer::texture_reads::texture_bytes;
-use crate::services::renderer::{samplers, textures};
+use crate::services::renderer::read_plan::Cursor;
+use crate::services::renderer::request::Bound;
+use crate::services::renderer::samplers;
+use crate::services::renderer::stages::read;
 
 /// The type's two bits, and bit 10, which the title sets. Both references read only the first
 /// two (rps5e `render/mod.rs:194-200`, AnyPS5 `Execution/src/Pm4.cpp:158`).
@@ -60,12 +62,6 @@ pub(super) struct Sources<'a> {
 }
 
 impl Sources<'_> {
-    fn words<const N: usize>(&self, path: &WordPath) -> Result<[u32; N], Error> {
-        let words = words_at(path, self.user_data, self.guest.memory, N)?;
-        let words = words.try_into();
-        words.map_err(|_| Error::Request(format!("{path} has another number of words")))
-    }
-
     /// The bytes a program reads dwords from. A V# that swizzles, adds the lane, or isn't a
     /// buffer has no shape.
     fn buffer(&self, words: [u32; 4]) -> Result<Bound, Error> {
@@ -87,72 +83,58 @@ impl Sources<'_> {
     }
 
     fn texture(&self, words: [u32; 8], shape: ImageShape) -> Result<Bound, Error> {
-        let image = Image::from_words(words).map_err(Error::Unsupported)?;
-        let at = image.texture.address;
-        if shape != ImageShape::Plane {
-            return refuse(format!("the texture at {at:#x} read as {shape:?}"));
-        }
-        match self.guest.rendered.at(at) {
-            Some(target) if image.is(target) => Ok(Bound::Target(at, image.texture)),
-            Some(target) => refuse(format!(
-                "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
-                target.layout
-            )),
-            None => self.in_memory(&image, shape),
-        }
-    }
-
-    /// The texture's bytes as memory holds them now, outside every target and its HTILE (the
-    /// checked memory refuses them): every byte read and compared with the kept image
-    /// (`texture_reads`). No write-watch skip on the PS5 yet (READS.md (g)).
-    fn in_memory(&self, image: &Image, shape: ImageShape) -> Result<Bound, Error> {
-        let texture = image.in_memory().map_err(Error::Unsupported)?;
-        let (key, view) = textures::texture(&texture, shape)?;
-        let length = key.surface.layout()?.bytes;
-        gfx10_textures::read(key.address, length);
-        let kept = (self.guest.textures)(&key);
-        let mut pool = Pool::default();
-        let reading = (self.guest.memory, &mut pool);
-        let compared = || texture_bytes(kept, reading, key.address, length);
-        let bytes = gfx10_times::read(Part::TextureReads, length, compared)?;
-        Ok(Bound::Texture(TextureSpec {
-            key,
-            view,
-            bytes,
-            stamp: None,
-        }))
+        texture::bound(
+            words,
+            shape,
+            self.guest.rendered,
+            self.guest.memory,
+            self.guest.textures,
+        )
     }
 }
 
 /// The stage's descriptor set, by binding number. `loads` are its formatted loads.
 pub(super) fn bound(
-    program: &CompiledShader,
+    program: &Module,
     sources: Sources<'_>,
     loads: Option<(&[FetchedBuffer], &Indices)>,
+) -> Result<Vec<(u32, Bound)>, Error> {
+    sources
+        .guest
+        .modules
+        .described(program, sources.user_data, sources.guest.memory, |words| {
+            add(program, sources, loads, words)
+        })
+}
+
+fn add(
+    program: &Module,
+    sources: Sources<'_>,
+    loads: Option<(&[FetchedBuffer], &Indices)>,
+    words: &mut Cursor<'_>,
 ) -> Result<Vec<(u32, Bound)>, Error> {
     let plan = &program.resources;
     let mut bound = Vec::new();
     for buffer in &plan.buffers {
-        let words = sources.words(&buffer.location)?;
-        bound.push((buffer.binding, sources.buffer(words)?));
+        let described = fixed(words.next()?);
+        bound.push((buffer.binding, sources.buffer(described)?));
     }
     for image in &plan.images {
         if image.short_descriptor {
             return refuse(format!("a texture of four words at {}", image.location));
         }
-        let words = sources.words(&image.location)?;
-        bound.push((image.binding, sources.texture(words, image.shape)?));
+        let described = fixed(words.next()?);
+        bound.push((image.binding, sources.texture(described, image.shape)?));
     }
     for planned in &plan.samplers {
-        let words = sources.words(&planned.location)?;
-        let described = sampler(words).map_err(Error::Unsupported)?;
+        let described = sampler(fixed(words.next()?)).map_err(Error::Unsupported)?;
         let spec = samplers::sampler(&described)?;
         bound.push((planned.binding, Bound::Sampler(spec)));
     }
     // The draw words, then the words of each formatted load.
     let mut block = vec![0; plan.words.len() + plan.fetched.len() * FetchedWord::COUNT];
     for planned in &plan.words {
-        let [word] = sources.words(&planned.location)?;
+        let [word] = fixed(words.next()?);
         let slot = block.get_mut(planned.index as usize);
         *slot.ok_or_else(|| Error::Request("a draw word outside its block".to_owned()))? = word;
     }

@@ -6,23 +6,54 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
 use crate::constants::play;
 
+/// Setup failures must reap the child too, before the protocol loop owns its shutdown.
+pub(super) struct Image(Child);
+
+impl std::ops::Deref for Image {
+    type Target = Child;
+    fn deref(&self) -> &Child {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Image {
+    fn deref_mut(&mut self) -> &mut Child {
+        &mut self.0
+    }
+}
+
+impl Drop for Image {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
 /// Spawns the image. It reads the same switch as the run: it stops at the startup boundary
-/// unless `continuing` tells it to go on into the game.
+/// unless `continuing` tells it to go on into the game. `slots` names its import slots
+/// (protocol 2); empty, it makes its calls over the pipe.
 pub(super) fn spawn(
     root: &Path,
     continuing: bool,
-) -> Result<(Child, ChildStdin, ChildStdout), String> {
+    slots: &str,
+) -> Result<(Image, ChildStdin, ChildStdout), String> {
     let mut image = Command::new(root.join("lift-image.exe"));
+    match slots.is_empty() {
+        true => image.env_remove(crate::constants::slots::ENV),
+        false => image.env(crate::constants::slots::ENV, slots),
+    };
     match continuing {
         true => image.env(play::CONTINUE_ENV, "1"),
         false => image.env_remove(play::CONTINUE_ENV),
     };
-    let mut child = image
-        .current_dir(root)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|error| error.to_string())?;
+    let mut child = Image(
+        image
+            .current_dir(root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|error| error.to_string())?,
+    );
     let stdin = child
         .stdin
         .take()

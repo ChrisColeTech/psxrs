@@ -87,6 +87,7 @@ fn register_lock(
     write: bool,
     try_only: bool,
 ) -> Result<(), RegistryError> {
+    let lifecycle = registry.lifecycle();
     registry.register(
         "libkernel",
         nid,
@@ -109,10 +110,7 @@ fn register_lock(
                 if try_only {
                     return Ok(Value::Integer(BUSY));
                 }
-                objects = locks
-                    .wake
-                    .wait(objects)
-                    .map_err(|_| RegistryError::new(name, "state", "wait lock poisoned"))?;
+                objects = lifecycle.wait(&locks.wake, objects, None, name)?;
             }
         }),
     )

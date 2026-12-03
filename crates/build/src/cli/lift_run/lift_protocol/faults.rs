@@ -43,6 +43,10 @@ impl Faults {
     pub(super) fn end(&self) {
         *self.ending.lock().unwrap_or_else(|lock| lock.into_inner()) = true;
     }
+
+    pub(super) fn transport(&self, detail: String) {
+        let _ = self.events.send(Event::Error(detail));
+    }
 }
 
 /// Whether an import's error is the run's stop. A wait released by the lifecycle stop that ends

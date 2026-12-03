@@ -59,6 +59,26 @@ impl Context {
         })
     }
 
+    #[cfg(windows)]
+    pub(super) fn from_slot(
+        call: &crate::services::platform::SlotRequest,
+        channel: Channel,
+        memory: &Arc<Access>,
+    ) -> Self {
+        Self {
+            request: call.request,
+            thread: call.thread,
+            index: call.index as usize,
+            caller: call.caller,
+            integers: call.integers,
+            xmm: call.xmm,
+            stack: call.stack,
+            thread_pointer: call.thread_pointer,
+            channel,
+            memory: Arc::clone(memory),
+        }
+    }
+
     pub(super) fn request(&self) -> u64 {
         self.request
     }

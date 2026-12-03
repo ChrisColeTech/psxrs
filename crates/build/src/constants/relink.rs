@@ -3,7 +3,7 @@
 /// What the host (`lift_run`) and `lift-image.exe` say to each other. Raise it when a message's
 /// form or meaning changes: a host then refuses a package whose image speaks another version.
 /// `lift/tests/relink_protocol.rs` fails when a message changes.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 /// What the generated code and the runner expect of each other beyond what `psxrs_cpu.h` and the
 /// dispatch table say. Raise it when that changes: older builds then need a full build.
 /// 2 (W-LIFT7): every guest call checks that it came back, through `lx_return`, and so does each

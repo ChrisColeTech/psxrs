@@ -1,10 +1,15 @@
 //! The device side of a draw: recorded with others and submitted with them (`record`), or
 //! alone (`draw`). Targets, textures, pipelines, the buffers that draws put their data in and
 //! the device's copies of kept vertex streams are kept between batches. A draw's descriptor
-//! sets, views and samplers are made for it, and released when its batch has finished.
+//! sets come from a completion-owned arena; draws lease cached immutable views and samplers.
 
 mod batch;
+mod descriptor_arena;
+mod descriptor_capacity;
+mod descriptor_device;
+mod descriptor_writes;
 mod draw_memory;
+mod ending;
 mod held;
 mod kept_texture;
 mod key_parts;
@@ -15,6 +20,9 @@ mod pipeline;
 mod pipeline_key;
 mod record;
 mod rectangles;
+mod retirement;
+mod sampler_cache;
+mod sampler_key;
 mod samples;
 mod sets;
 mod stream_buffers;
@@ -28,24 +36,25 @@ use std::sync::Arc;
 
 use super::{context::Context, resources::Commands};
 use crate::model::Error;
-use crate::services::batch_times;
-use crate::services::flushes::{self, Flush};
+use crate::services::flushes::Flush;
 use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::{DrawRequest, TextureKey};
 use batch::Batch;
 use held::Held;
 pub(crate) use kept_texture::KeptTexture;
 use objects::DrawObjects;
+use retirement::{Retained, Retention};
 use samples::Samples;
 use targets::Target;
 
 pub(crate) struct RenderDevice {
-    targets: HashMap<u64, Target>,
-    held: Held,
-    batch: Batch,
-    commands: Commands,
+    retention: Retention,
+    targets: Retained<HashMap<u64, Target>>,
+    held: Retained<Held>,
+    batch: Retained<Batch>,
+    commands: Retained<Commands>,
     /// For new targets only, whose contents are set before any draw that uses them.
-    fills: Commands,
+    fills: Retained<Commands>,
     /// What a test fills each new target with before its zeros, so no area is zero by chance.
     #[cfg(test)]
     dirty: Option<zeros::Fill>,
@@ -54,12 +63,14 @@ pub(crate) struct RenderDevice {
 
 impl RenderDevice {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
+        let retention = Retention::default();
         Ok(Self {
-            targets: HashMap::new(),
-            held: Held::create(context)?,
-            batch: Batch::new(),
-            commands: Commands::create(context)?,
-            fills: Commands::create(context)?,
+            targets: Retained::new(HashMap::new(), &retention),
+            held: Retained::new(Held::create(context)?, &retention),
+            batch: Retained::new(Batch::new(), &retention),
+            commands: Retained::new(Commands::create(context)?, &retention),
+            fills: Retained::new(Commands::create(context)?, &retention),
+            retention,
             #[cfg(test)]
             dirty: None,
             context: Arc::clone(context),
@@ -110,10 +121,15 @@ impl RenderDevice {
     /// a submission has failed, even when nothing is recorded.
     pub fn finish(&mut self, why: Flush) -> Result<(), Error> {
         self.commands.check()?;
+        self.retention.check()?;
+        self.held.descriptors.check()?;
         self.end_batch(why).map(drop)
     }
 
     fn add(&mut self, request: &DrawRequest, counting: bool) -> Result<(), Error> {
+        self.commands.check()?;
+        self.retention.check()?;
+        self.held.descriptors.check()?;
         if let Some(color) = request.color {
             self.ensure(color, false)?;
         }
@@ -135,35 +151,6 @@ impl RenderDevice {
             recorded
         })
     }
-
-    /// Submits the batch, waits for it and releases what it used. Answers its counted draw's
-    /// samples; such a draw is its batch's only one.
-    fn end_batch(&mut self, why: Flush) -> Result<Option<u64>, Error> {
-        if !self.batch.is_open() {
-            return Ok(None);
-        }
-        let finish = || self.batch.finish(&mut self.commands);
-        let (draws, finished, timing) = timed(Phase::Batches, finish);
-        flushes::add(why, draws.len());
-        if let Some(timing) = timing {
-            batch_times::add(why, timing);
-        }
-        let mut passed = Ok(None);
-        if finished.is_ok() {
-            for objects in &draws {
-                if let Some(count) = &objects.rectangles {
-                    passed = passed.and_then(|found| count.check().map(|()| found));
-                }
-                if let Some(samples) = &objects.samples {
-                    passed = passed.and_then(|_| samples.count().map(Some));
-                }
-            }
-        }
-        objects::release(draws, &mut self.held.parts);
-        // Nothing uses the places any more: the batch has ended, even when it failed.
-        self.held.memory.restart();
-        finished.and(passed)
-    }
 }
 
 #[cfg(test)]
@@ -178,6 +165,12 @@ mod batches;
 #[cfg(test)]
 #[path = "tests/depth_ranges.rs"]
 mod depth_ranges;
+#[cfg(test)]
+#[path = "tests/descriptor_batches.rs"]
+mod descriptor_batches;
+#[cfg(test)]
+#[path = "tests/object_caches.rs"]
+mod object_caches;
 #[cfg(test)]
 #[path = "tests/requests.rs"]
 mod requests;

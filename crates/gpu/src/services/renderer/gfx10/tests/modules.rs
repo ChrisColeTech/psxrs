@@ -3,6 +3,8 @@ use std::sync::Arc;
 use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 
 use super::Modules;
+#[path = "prepare.rs"]
+mod prepare;
 
 const S_NOP: u32 = 0xbf80_0000;
 /// v_mov_b32 v0, 1.0

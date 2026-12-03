@@ -18,6 +18,138 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### Active resource allocation — 2026-12-02, after restart
+
+| Resource | Owner | Allowed work | Release condition |
+|---|---|---|---|
+| GPU workloads, both cards | none | active-control runs completed; all owned processes exited | explicit next grant |
+| Heavy CPU build/test gate | none | active-control lead integration gate completed | explicit next grant |
+| W-R3 graphics | report `0ba5ae5`, `psxrs-native-graphics` | lead fmt/clippy/native synthetic tests passed; inspect real next boundary under exclusive grant | report first flip or exact next stop; no gameplay claim |
+| W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
+| G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
+| 60-fps implementation plan | reviewed `2b211a1` | source-backed `docs/09-60FPS-PLAN.md`; same agent executes at owner's direction | P01 then P02, independently reviewed and gated |
+| P01 / PS5 texture watch | merged `54b56f3` | active Tetris 56.90 fps; accepted worktree removed, outputs at `target/accepted-p01/` | sustained controlled 60-fps acceptance remains open |
+| P02 / descriptor arenas | merged `08a7e5b` | correctness/device/300-scene equality and lead full gate pass; no isolated FPS-gain claim. Accepted worktree removed, outputs preserved under `target/accepted-p02/` | P03 builds on completion-owned resources |
+| P03 / immutable draw objects | merged `86eab42` | corrected device/scene/title and lead full gates pass; worktree removed, outputs preserved at `target/accepted-p03/` | no isolated FPS-gain or 60-fps claim; historical surface-loss gap remains |
+| P04 / draw preparation | merged `d81acbe` | actual PS4 descriptor reads -78.14%, prep reduced; accepted worktree removed and outputs preserved under `target/accepted-p04/` | G40 remains open; no fault-free title-completion or 60-fps claim |
+| Active-control route | accepted `0f145d1`, code `185849e` | lead source/capture review and fmt/clippy/workspace/81-script gate pass. Actual Neptunia movement/camera/hits observed outside tutorial; Tetris8/9 response checks pass | integrate support without sustained/automatic-combat claim; G40 and G41 remain open |
+
+At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
+reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;
+those events do not establish its cause. Pre-restart runs without completed results are not
+accepted evidence. GPU grants require a bus, exact command, timeout and PID owner; agents cannot
+self-allocate. Timing runs need not wait for a quiet machine, per the owner's latest direction.
+
+Recovery reports: W-BATCH launched no GPU work in its interrupted continuation. Its new
+cancellable-wait changes are saved but uncommitted; the last submitted Python suite was
+interrupted. The agent reports 18 completed lifecycle cases and 35 runner tests before the
+restart; full post-change workspace/Python gates and title verification remain owed.
+W-R3 is paused after checkpoint `4bda2cb`. Lead reruns after restart passed fmt, workspace
+clippy, the native crate (22 results, execution opt-in enabled) and 44 Python tests. The first
+Python invocation was rejected by the harness's environment guard because the lead left
+`PSXRS_NATIVE_EXEC` set; clearing it produced the passing run without source changes.
+Neither implementation is accepted as full R3/X9 completion. G33's incomplete work is preserved.
+
+W-BATCH lead title verification resumed with foreground tool supervision: Neptunia run
+`20261202-191805-slots-lead-neptunia`, 600.6 s, exit 0, unchanged private image, route complete
+at 210.8 s, 0 refusal/fault/stop lines. Capture `130-watch.png` shows the battle tutorial
+page 1/5, not free-control combat. The existing 430–513 s progress window gives 14.85 fps
+(1,340 flips / 90.2 s of whole counter rows), 67 ms median frames, CPU load 15–17%.
+All owned player/guest processes were absent and GPU 1 empty after exit. Tetris's source on
+E: is available again; the next grant above validates it. This is not full X9 acceptance.
+
+Tetris run `20261202-192932-slots-lead-tetris` completed its route at 159.4 s and exited 0
+at 600.7 s, private image unchanged, test_run_used 0. Active falling-piece interval 180–290 s:
+24.46 fps (2,696 flips / 110.2 s), CPU 6–9%, 0 refusal/fault/stop lines throughout the run.
+Capture `080-watch.png` shows active play; `100-watch.png` shows GAME OVER. Later 35–37 fps
+rows are game-over rendering and must not count as gameplay performance. Post-run report
+generation exceeded the terminal's 720 s limit after the player had closed; `result.json`
+was written. A separate summary command recovered the counters. All project processes were
+absent and GPU 1 empty at 19:41. Both title checks used bus 04 exclusively and no concurrent
+project workload. Transport acceptance can proceed to the full workspace gate; X9 remains open.
+
+**Integration:** W-BATCH transport merged as `6aefcf5`; R3 startup merged as `0300616`.
+Each candidate passed lead fmt, clippy with warnings denied, `cargo test --workspace --quiet`
+and the script gate in `psxrs-x6` (38 scripts for transport, 44 with R3). Lead's native rerun
+`20261202-194838-r3-lead-acceptance` reproduced 1,239 imports then the named VideoOut boundary.
+Accepted worktrees were removed after preserving outputs under `target/accepted-sampler/`
+and `target/accepted-r3/` (the old target/build directory structure is retained). Both
+implementation branches remain in git. No full R3, free-control combat or X9 closure is claimed.
+
+**R3 graphics follow-on:** `0ba5ae5` on `wave-r3-graphics` implements scoped identity-memory
+access and shared VideoOut/GNM wiring, after reserving guest mappings before device creation.
+Agent full CPU gate passed; lead fmt/clippy and native tests (25 results, execution opt-in)
+passed. Lead headless probe PID 17100 successfully created the RTX 5090 device at bus 04,
+passed VideoOutOpen (handle 1) and buffer registration, and recorded 23,211 imports in 45 s.
+No submit/flip counter was printed; the process was terminated by its owned handle at the
+deadline (exit -1), not a clean title exit. Log: `psxrs-native-graphics/target/r3-lead-probe/`.
+GPU 1 was empty afterward. Next: diagnose pre-submit native execution and measure native
+import cost before further performance claims. Graphics follow-on is not merged yet.
+
+**60-fps plan review:** `docs/09-60FPS-PLAN.md` (planning commit `2b211a1`) specifies concrete
+patches P01–P08 and conditional native work. Lead independently confirmed its key correction:
+at `58a412c`, `renderer/gfx10/resources.rs::Sources::in_memory` reads full texture bytes and
+sets `stamp: None`. The earlier W-READS claim that PS5 texture skipping merged with G37 is
+incorrect for the current call path. Tetris's preserved 251-frame row records 4,361 ms of
+texture reads (17.37 ms/frame); this is existing cost, not a promised saving. P01 restores
+the shared helper connection; P02 replaces per-draw descriptor pools with completion-owned
+arenas. Owner explicitly requested the same planning agent execute the plan.
+
+**P01 acceptance:** `docs/waves/X9-PS5-WATCH.md` records actual PS5-call-path mutation proof
+(old behavior: 1,001 reads; fixed: 1), device pixels for 1,000 unchanged uses and first/last
+texel changes, and target-alias refusal. Both device modes pass; known `04441` remains, no
+new validation message. Tetris check run `20261202-210916-p01-tetris-check` compares 63,752
+unchanged uses with 0 disagreements and observes 1,037 real changed-byte cases. Skip run
+`20261202-211553-p01-tetris-skip`: 2,848 flips / 50.1 s = 56.90 fps in active falling-piece
+play, median rows 17.4–17.5 ms; checking: 25.82 fps. Fallback read time is 10 ms versus
+23,518 ms across the selected windows. Both players exit 0 at 240 s with images unchanged.
+Lead inspected active captures and raw timing rows, then reran fmt/clippy/full workspace and
+44 Python tests on the integration candidate in `psxrs-x6`; all pass. Unknown fallback in
+a real title, Neptunia regression, controlled sustained play and audio acceptance remain open.
+
+**P02 acceptance:** `docs/waves/X9-DESCRIPTORS.md` records one pool total over three actual
+128-draw device batches, 384 allocation calls, 256 unique live sets/batch, and 300×40 scenes
+byte-equal to the accepted baseline. Known `04441` only. The first Tetris comparison was held
+(52.18 versus historical 56.90 fps); a bounded back-to-back pair did not reproduce the slowdown:
+P01 53.59, P02 56.76 fps, device cost/draw within 1.2%, wait/frame unchanged. The base has one
+extra draw/frame, so neither speedup nor strict equivalence is claimed. Neptunia tutorial is
+14.96 fps with no fault. Lead accepts the tested allocation/lifetime foundation for subsequent
+reuse, not an FPS win, after reviewing code/captures and rerunning fmt/clippy/workspace plus
+44 scripts in the gate worktree. Uncertain submission failures poison and retain resources
+until process exit; this is explicitly not leak-free driver-error recovery.
+
+**P03 acceptance (2026-12-03):** full-key sampler/view reuse, allocation-owned image lifetimes
+and grouped descriptor writes are implemented. The initial view lookup was held for device
+cost regression; `fe7760e` adds a full-key MRU fast path under the same mutex. Actual GPU tests
+cover 1,000 replacement/eviction cycles, 32 independent one-shot sampling comparisons and the
+300-scene baseline, all byte-equal; only known `04441`. Corrected Tetris active whole window
+55.434 fps is 2.085% below the paired P02 baseline, within the predeclared 3% gate. Corrected
+Neptunia tutorial is 14.9604 fps (1,350 / 90.238 s), 293 draws/frame, no fault or throughput
+regression; setup 2.640→1.516 ms/frame and batch phase 14.095→10.052 versus P02. Neither
+comparison establishes an isolated FPS gain. Corrected title runs exit 0, images unchanged.
+Earlier candidate surface loss remains unresolved for P07; it did not recur in corrected runs.
+Lead reviewed source/captures and reran fmt/clippy/full workspace plus 44 scripts successfully.
+
+**P04 acceptance:** lead reviewed traversal/union/fallback and tracker locking, inspected title
+captures and accepted the independently measured read reduction after rerunning fmt/clippy/full
+workspace and 44 scripts in `psxrs-x6`. Real PS4 descriptor calls/frame fall 4,447→972 (78.14%),
+descriptor time 4.381→0.909 ms/frame and reads phase 17.559→13.026; submit 39.724→33.797.
+Watch queries remain 2,228/frame (no bypass); checking mode sees 1,349 real changed comparisons
+and 63,339 unchanged equal, 0 disagreements. Device scenes remain byte-equal. Tetris normal
+preparation/draw is +0.82%, within its gate. Neptunia has a late surface-loss error despite exit0;
+same class predates P04, but exact quit ordering is unproven. It is tracked as G40, not erased
+or represented as a fault-free completion. X9 remains open; controls must move beyond tutorial.
+
+**Control support acceptance:** `docs/waves/X9-CONTROLS.md` contains live acquisition evidence.
+Lead inspected Neptunia's before/after attack images: unoverlaid world, sword arc, and 61/59
+damage feedback; the agent also inspected left/right movement and camera responses. The raw
+manually observed encounter span gives 597 flips / 40.089 s = 14.892 fps, not an automated
+combat-performance acceptance. Observation mode correctly retains false verification flags.
+Tetris verifies 8/9 responses; the final +8 settled-cell transition is correctly inconclusive
+instead of pretending a single-piece landing. Runtime G40 recurs in Neptunia; Tetris has no
+guest/render fault. Both processes exit, package hashes unchanged. Lead full integration gate
+and all 81 scripts pass. This accepts the harness/support slice, not sustained60/input parity.
+
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
 | W-PKG4 | PS4 fake-package extraction (`info` + `list` on the Senran Kagura dump; retail refused) | `merged` (cf3b195; history rewritten, original SHA f4968e0 orphaned) | docs/waves/PKG4.md; 57 tests at merge (49 package + 7 CLI + 1 style); `info`/`list` re-run by the lead on the dump: PS4, CUSA03235, 209 files, eboot SELF magic ok | sfo entries 16 B (measured); eboot.bin 10,461,853 B; 209 inner files |
@@ -32,7 +164,7 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | W-R0 | native/run-in-place probes (address, sysv64, TLS, red zone, SIGILL) | `merged` (6c6c5c1) | docs/waves/R0.md; full suite and native-probe rerun by lead | exact PS4/PS5 reservations; ABI 0x4ee; TLS 0xc0de5a17d15ca11e; red-zone overlap removed; VEH lifecycle clean |
 | W-R1 | native relinker (ELF/PRX→PE, AMD lowering, NID imports) | `merged` (68d9f41) | docs/waves/R1.md; suite/synthetic PE/LLVM inspection + four real conversions rerun by lead | GTA pkg/folder byte-identical, 302,120,567 B; 132,677 patches; 736 unresolved NIDs; all static AMD/TLS classes lowered |
 | W-R2 | native runtime package execution (synthetic headless main) | `merged` (d5f4c12) | docs/waves/R2.md; full suite + repeat execution/probe rerun by lead | deterministic two-thread trace; zero leaked mappings/handlers/TLS slots |
-| W-R3 | dual-backend build/harness parity | `not started` | — | — |
+| W-R3 | dual-backend build/harness parity | `in progress`; startup slice merged as `0300616` | docs/waves/R3.md; startup metadata, RELRO binding, thread destructors and backend-labelled headless harness; lead full integration gate and real headless rerun pass the slice's boundary criteria | native Neptunia 1,239 imports, 1,238 Ok, stop at `sceVideoOutOpen`; next: graphics wiring; no first flip or gameplay parity claim |
 | W-X2 | shared loader/census for C-lift and run-in-place backends | `merged` (5589c54) | docs/waves/X2.md; full suite + four real-source census runs rerun by lead | GTA VI pkg/folder identical: 3 executables, 326,535 functions, 32,671,894 instructions; 30–35 s real suite |
 | W-X3 | shader spike (GCN/RDNA slice 1) | `merged` (40830c6) | docs/waves/X3.md; full suite + GPU 1 + validation rerun by lead | RTX 5090 driver 616.92; exact 0..63; lead dispatch 0.510 ms, validation 0.319 ms; no VUIDs |
 | W-X4F | shared dual-backend boot foundation | `merged` (2fde38b) | docs/waves/X4.md; full Rust/Python/release suite rerun by lead | inFAMOUS native build: 1,012 import records, 28 libraries, 421 unresolved slots; no boot claim |
@@ -87,6 +219,8 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Id | Source | What | Status |
 |---|---|---|---|
+| G41 | X9-CONTROLS live Tetris | Last hard-drop probe observes +8 settled cells instead of +4; two pieces land, strict single-piece verifier correctly stays inconclusive. Input repetition/capture latency/game behavior not yet distinguished. | open, active-control support; preserve strict evidence rather than weakening the predicate |
+| G40 | BATCH/P03/P04 title runs | `VK_ERROR_SURFACE_LOST_KHR` can be logged near window shutdown while the harness reports exit0. P04 error follows the 350 s block; quit/window closure at 360.02–360.05 s, but the error is untimestamped, so order/cause is unproven. | open, P07 presentation/lifecycle carrier; preserve error reporting and fix ordering rather than suppressing errors |
 | G3 | X2/R1 imports | partition complete (GTA 736, zero unknown libraries); HLE bodies unresolved | open; carrier: X5 HLE entry |
 | G4 | L2 | wasm SIMD emitted but never executed | open; carrier: L4 when requested |
 | G5 | P1 | physical Sony pad button transition unproven | open; carrier: X8 |

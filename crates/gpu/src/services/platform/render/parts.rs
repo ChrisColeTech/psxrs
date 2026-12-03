@@ -69,17 +69,17 @@ impl PartImages {
 impl DrawObjects {
     /// The image the draw samples for `texture` over `target`: the target's own, or a copy of
     /// the part the texture shows (filled when the draw is recorded).
-    pub(super) fn shown_part(
-        &mut self,
-        target: &Target,
+    pub(super) fn shown_part<'a>(
+        &'a mut self,
+        target: &'a Target,
         texture: &Texture,
         images: &mut PartImages,
-    ) -> Result<vk::Image, Error> {
+    ) -> Result<&'a Image, Error> {
         let color = vk::ImageAspectFlags::COLOR;
         let whole = target.image.extent;
         let part = texture.part_of((whole.width, whole.height));
         let (Some((width, height)), true) = (part, target.image.aspect == color) else {
-            return Ok(target.image.image);
+            return Ok(&target.image);
         };
         let extent = vk::Extent2D { width, height };
         let format = target.spec.format;
@@ -93,14 +93,14 @@ impl DrawObjects {
                 Image::create(&self.context, format, extent, usage, color)?
             }
         };
-        let handle = image.image;
+        let index = self.parts.len();
         let source = target.spec.address;
         self.parts.push(Part {
             image,
             format,
             source,
         });
-        Ok(handle)
+        Ok(&self.parts[index].image)
     }
 }
 

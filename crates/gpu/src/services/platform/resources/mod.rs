@@ -8,10 +8,13 @@ mod commands;
 mod format_features;
 mod free_ranges;
 mod image;
+mod image_allocation;
 #[cfg(test)]
 mod memory_place;
 mod texels;
 mod timestamps;
+mod view_cache;
+mod view_key;
 
 #[cfg(test)]
 pub(super) use barriers::{RECORDED, Recorded};
@@ -23,3 +26,5 @@ pub(super) use image::{Image, Parts};
 #[cfg(test)]
 pub(super) use memory_place::{is_device_local, memory_place};
 pub(super) use texels::four_byte_texels;
+pub(super) use view_cache::ImageView;
+pub(super) use view_key::ViewKey;

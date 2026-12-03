@@ -1,0 +1,86 @@
+//! Immutable image allocation retained by Image and all sampled views. No back-pointer to cache.
+use super::{barriers::range, view_cache::ViewDevice, view_key::ViewKey};
+use crate::constants::objects as words;
+use crate::model::Error;
+use crate::services::platform::context::{Context, vk_error};
+use ash::vk;
+use std::sync::Arc;
+
+pub(super) struct Allocation {
+    pub context: Arc<Context>,
+    pub image: vk::Image,
+    memory: vk::DeviceMemory,
+    pub bytes: u64,
+    pub memory_type: u32,
+    pub view: vk::ImageView,
+}
+impl Allocation {
+    pub fn create(
+        context: &Arc<Context>,
+        info: &vk::ImageCreateInfo<'_>,
+        view_type: vk::ImageViewType,
+        aspect: vk::ImageAspectFlags,
+    ) -> Result<Arc<Self>, Error> {
+        let device = &context.device;
+        // SAFETY: info's owned data outlives the call; every partial result is owned below.
+        let image = unsafe { device.create_image(info, None) }
+            .map_err(|error| vk_error("image creation", error))?;
+        let mut created = Self {
+            context: context.clone(),
+            image,
+            memory: vk::DeviceMemory::null(),
+            bytes: 0,
+            memory_type: 0,
+            view: vk::ImageView::null(),
+        };
+        // SAFETY: the image was just created on this device.
+        let requirements = unsafe { device.get_image_memory_requirements(image) };
+        created.bytes = requirements.size;
+        created.memory_type =
+            context.memory_type(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
+        let allocation = vk::MemoryAllocateInfo::default()
+            .allocation_size(requirements.size)
+            .memory_type_index(created.memory_type);
+        // SAFETY: the selected memory type satisfies this image's requirements.
+        created.memory = unsafe { device.allocate_memory(&allocation, None) }
+            .map_err(|error| vk_error("image memory allocation", error))?;
+        // SAFETY: the memory satisfies requirements and offset zero is aligned.
+        unsafe { device.bind_image_memory(image, created.memory, 0) }
+            .map_err(|error| vk_error("image memory binding", error))?;
+        let view = vk::ImageViewCreateInfo::default()
+            .image(image)
+            .view_type(view_type)
+            .format(info.format)
+            .subresource_range(range(aspect));
+        // SAFETY: preserves the existing whole-image view construction; owned until Drop.
+        created.view = unsafe { device.create_image_view(&view, None) }
+            .map_err(|error| vk_error("image-view creation", error))?;
+        Ok(Arc::new(created))
+    }
+}
+impl ViewDevice for Allocation {
+    fn create(&self, key: &ViewKey) -> Result<vk::ImageView, Error> {
+        // SAFETY: this allocation owns the live image; caller's validated key names its view.
+        unsafe {
+            self.context
+                .device
+                .create_image_view(&key.info(self.image), None)
+        }
+        .map_err(|error| vk_error(words::VIEW_CREATE, error))
+    }
+    fn destroy(&self, view: vk::ImageView) {
+        // SAFETY: last view lease; its parent Arc keeps this image/memory alive through the call.
+        unsafe { self.context.device.destroy_image_view(view, None) };
+    }
+}
+impl Drop for Allocation {
+    fn drop(&mut self) {
+        // SAFETY: all sampled view owners released their parent Arcs; submitted draws retain
+        // their owners through completion (or P02 quarantine). Null partial handles are allowed.
+        unsafe {
+            self.context.device.destroy_image_view(self.view, None);
+            self.context.device.destroy_image(self.image, None);
+            self.context.device.free_memory(self.memory, None);
+        }
+    }
+}

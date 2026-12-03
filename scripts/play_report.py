@@ -6,6 +6,7 @@ from pathlib import Path
 import play_events
 import play_route
 import play_sheet
+import play_activity
 
 SHEET_COLUMNS, SHEET_ROWS, CELL_WIDTH = 4, 3, 480
 
@@ -163,13 +164,24 @@ def write(folder):
     off_route = [item['shot'] for item in route if item['off']]
     lift = meta['backend'] == 'lift'
     measured = metrics(folder, meta.get('window'))
+    controlled = meta.get('controlled')
+    activity = play_activity.load(folder) if controlled else None
+    active_progress = play_activity.progress(folder) if controlled else None
+    if controlled:
+        measured.update(fps_mean=None, window=None, verified_active_fps=active_progress['fps'])
     if lift:
         measured.update(backend='lift', game_reason=None, gpu_reason=None)
+    elif meta['backend'] == 'native':
+        measured.update(backend='native', game_reason='headless native probe',
+                        gpu_reason='graphics not connected', frames=None)
     report = dict(scenario=meta['scenario'], source=meta['source'], backend=meta['backend'], **result,
                   metrics=measured, route=route, off_route=off_route,
                   anomalies=anomalies(folder, meta.get('window'), shots),
                   screenshots=[path.name for path, _ in shots],
                   sheets=sheets(folder, spaced(shots, meta.get('sheet_every', 0))))
+    if controlled:
+        report.update(control_evidence=activity, active_progress=active_progress,
+                      host_sha256=meta.get('host_sha256'), image_sha256=meta.get('image_sha256'))
     (folder / 'report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
     lines = ['# %s: %s%s' % (meta['scenario'], result['outcome'], ' - OFF-ROUTE' if off_route else ''), '',
              '- backend: `%s`' % meta['backend'], '- source: `%s`' % meta['source'],
@@ -182,6 +194,11 @@ def write(folder):
                                                         result.get('ended'), result.get('closed')),
                   '- frames %s; fps mean %s over the window %s' % (
                       measured.get('frames'), measured.get('fps_mean'), meta.get('window'))]
+    elif meta['backend'] == 'native':
+        lines += ['- headless imports: %s; first flip: %s' % (
+                      result.get('native_imports'), result.get('first_flip')),
+                  '- stop: %s' % result.get('step_error'),
+                  '- GPU counters: unavailable (graphics not connected)']
     else:
         lines.append('- runtime frames: 0 (runtime not active); '
                      'GPU counters: unavailable (runtime not active)')
@@ -189,6 +206,8 @@ def write(folder):
                  (measured['seconds_recorded'], measured.get('input_events', 0),
                   measured.get('captures', 0)))
     lines += (said(folder) if lift else route_markdown(route)) + anomaly_markdown(report['anomalies'])
+    if controlled:
+        lines += play_activity.markdown(activity, active_progress)
     lines += ['', '## Screenshots'] + ['- sheet: `%s`' % name for name in report['sheets']]
     lines += ['- `%s`' % name for name in report['screenshots']]
     text = '\n'.join(lines) + '\n'

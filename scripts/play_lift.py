@@ -60,6 +60,11 @@ def preflight(arguments, scenario, source):
         missing = play_screens.missing_references(scenario['match'], scenario['references'])
         if missing:
             return 'screen references are missing: %s' % ', '.join(missing)
+    controlled = scenario.get('controlled', {})
+    if controlled.get('kind') == 'neptunia' and not Path(controlled['tutorial_reference']).is_file():
+        return 'controlled tutorial reference is missing: %s' % controlled['tutorial_reference']
+    if controlled.get('mode') == 'observation' and not Path(controlled['loading_reference']).is_file():
+        return 'observation loading reference is missing: %s' % controlled['loading_reference']
     return None
 
 
@@ -104,7 +109,7 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                 env=sorted(key for key in env if key.startswith('PSXRS_')),
                 host_sha256=sha256(executable), image_sha256=sha256(Path(source) / IMAGE),
                 sheet_every=scenario.get('sheet_every', 0), started=folder.name[:15],
-                gpu=play_gpu.BUS)
+                 gpu=play_gpu.BUS, controlled=scenario.get('controlled'))
     (folder / 'run.json').write_text(json.dumps(meta, indent=1), encoding='utf-8')
     print(folder, flush=True)
     matcher = (play_screens.Matcher(play_screens.config(scenario['match'],

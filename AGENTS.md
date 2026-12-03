@@ -74,10 +74,15 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 
 ## Machine rules
 
-- Two GPUs, and test runs may use either. A speed measurement needs the machine quiet: no other title or device
-  suite running on either GPU. Correctness runs (device suites, pixel checks, title runs looking for faults) may
-  share the GPUs. Never start on a GPU where one of the owner's
-  games runs, and quit ours if one appears. Builds use every core.
+- The lead assigns GPU runs explicitly; agents never claim an idle GPU independently. After the
+  2026-12-02 unexpected restart, allow only one GPU workload across both cards until the lead
+  revises the allocation. Each grant names the wave, PCI bus, command, timeout and owned PIDs.
+  Check availability immediately before launch; never run beside the owner's game on that GPU.
+  Release the grant only after its processes have exited. Stop on device loss or a driver reset;
+  do not retry automatically. The active allocation is in docs/05-LEDGER.md.
+- Do not wait for a quiet machine (owner, 2026-12-02). Record concurrent load with timings.
+  CPU-only work may continue beside a GPU run, but only one heavy build/test gate at a time;
+  the lead assigns it too. Keep opt-in GPU/window tests disabled outside a GPU grant.
 - **Never kill by image name** (`taskkill /IM`): kill by PID.
 - No throwaway temp builds of games; builds land in the normal `target/`.
 - `py` (with `PYTHONDONTWRITEBYTECODE=1`) for Python. `rg`/`fd`/`bat`/`eza` are installed system-wide.

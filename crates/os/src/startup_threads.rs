@@ -146,9 +146,9 @@ fn register_once(registry: &mut Registry, state: State) -> Result<(), RegistryEr
                         "stop requested while blocked in a wait",
                     ));
                 }
-                values = changed
-                    .wait(values)
-                    .map_err(|_| RegistryError::new("scePthreadOnce", "state", "lock poisoned"))?;
+                values =
+                    crate::startup_blocking::step(&state, changed, values, None, "scePthreadOnce")?
+                        .0;
             }
             if values.get(&control) == Some(&1) {
                 return Ok(Value::Integer(0));

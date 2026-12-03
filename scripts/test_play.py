@@ -52,8 +52,14 @@ class Steps(unittest.TestCase):
     def test_every_scenario_is_a_truthful_route(self):
         for name, scenario in play.load_scenarios().items():
             with self.subTest(name):
-                self.assertIn(scenario['backend'], ('shell', 'lift'))
+                self.assertIn(scenario['backend'], ('shell', 'lift', 'native'))
                 self.assertTrue(scenario['source'] and scenario['seconds'] > 0)
+                if scenario['backend'] == 'native':
+                    self.assertTrue(scenario['headless'])
+                    self.assertEqual(scenario['steps'], [])
+                    self.assertFalse(scenario.get('route'))
+                    self.assertTrue(scenario['app0'])
+                    continue
                 low, high = scenario['window']
                 self.assertLess(low, high)
                 shots = {play.shot_file(step[5:]) for step, _ in play.expand(scenario['steps'])

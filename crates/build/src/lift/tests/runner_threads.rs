@@ -18,6 +18,9 @@ mod halt;
 mod precision;
 #[path = "runner_self.rs"]
 mod self_calls;
+#[cfg(windows)]
+#[path = "runner_slots.rs"]
+mod slots;
 #[path = "runner_start.rs"]
 mod start;
 

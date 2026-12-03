@@ -17,6 +17,15 @@ the owner's instructions govern both. The ledger is `05-LEDGER.md`; the plan and
 
 ## 2. Parallel waves: one worktree each
 
+**Current resource allocation (lead correction, 2026-12-02).** Agents may work on code in
+parallel, but an idle GPU is not permission to launch a test. The lead grants one GPU workload
+across both cards at a time, naming the wave, PCI bus, exact command, timeout and process owner
+in the ledger. No automatic device-loss retries. Release only after owned processes exit.
+CPU-only checks may continue; one heavy build/test gate is separately assigned. The owner said
+not to wait for a quiet machine: record concurrent load rather than waiting. This allocation
+overrides earlier unrestricted GPU-sharing advice in the handoff and wave documents. Every
+active worktree receives the restriction in its brief before it resumes.
+
 - **Each wave gets its own git worktree and branch**, opened by the lead from a committed `main`:
   `git worktree add D:\Projects\psxrs-<wave> -b <wave> main`. The agent builds there (its own `target/`).
   Nothing is shared but the machine, so there are no lock files and no waiting on other agents.
