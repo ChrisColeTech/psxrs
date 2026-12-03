@@ -101,7 +101,71 @@ PSXRS/NX/Cargo/Rust opt-in variables were absent. At14:52:35-05:00, the system-o
 counter read3%,24 logical CPUs; concurrent owner player load was declared in the brief. No owner
 PID or GPU query was made. No quiet-machine waiting or performance benchmark was performed.
 
-Actual narrow release build and package equality evidence follows below when complete.
+### Actual narrow release host build
+
+Executed once at14:56:14-05:00 from clean `98364e78f379cb9c81292ef6acdd901b399ad56c`:
+
+```powershell
+& .\scripts\build\host.ps1 -Packages @('target/packages/tetris-slots','target/packages/neptunia-slots')
+# The exact Cargo invocation emitted by that script:
+cargo build --release --locked --offline --target-dir D:\Projects\psxrs\target --target x86_64-pc-windows-msvc -p cli --bin psxrs-build
+```
+
+Successful optimized release compile38.49s; compile plus executable identity38.603s; whole script
+including both before/after package inventories43.988s. Default Cargo parallelism,24 logical CPUs.
+Rust1.99.0 (`b940084d7eb6a299eb4bfeb8e34901bc051e7ac4`), MSVC x64 host, LLVM23.1.1.
+
+Artifact: `D:\Projects\psxrs\target\x86_64-pc-windows-msvc\release\psxrs-build.exe`.
+SHA256: `d8ad1203f80e8977dcbb72a4005844d96af3c9e6b49ed6cf83f162e298792b4f`.
+Executing its `identity` command separately returned exit0 and that exact path/hash,
+source revision98364e78…, dirty=false, protocol2/code2. Subsequent changes are this report only.
+
+Read-only before/after equality covered **every package file**, including generated sources,
+objects, modules, headers, runners and manifests. Both packages are monolithic: no lift-part DLL
+is present. The PowerShell split-package fixture separately verifies part-file mutation refusal.
+
+| Package | Files | Image SHA256 | Manifest SHA256 |
+|---|---:|---|---|
+| `tetris-slots`, PPSA25646 |318|`986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c`|`ffcf5d17e9be9faa93f86c1769c329829f43ae5ff5adb9ed7ae1e5f284f4b4cd`|
+| `neptunia-slots`, CUSA29604 |402|`09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5`|`2ba511e77c1783beeb5e9f5428cc3dfc61c484f4b32efe19385d22a8aca6295e`|
+
+Sorted relative-path/content-SHA256 inventory digests (identical before/after):
+- Tetris: `2516fa175a2e97f1eb66216284e4cc3358a26bc1832ddb01448e13aeba430add`.
+- Neptunia: `cb41db5a1c616bc8f7f3334f1be7776596a828e6f5985c049133881efef6972a`.
+- Both kept `psxrs-lift-run.exe` hashes:
+  `bb3fdb434134149667c9162ccff68c3092163c9062321bf0699b40d4dff59624`.
+- Published dist host independently still hashes
+  `2bb72bc5e5466f5bb772a9f43f345b96346574f7f99a807792efb5676d153ef3`.
+
+No source-title run, game relink, compiler-identity relink check, dist publication or prune occurred.
+Package protocol/code2 match the freshly executed host identity. That is direct-host compatibility
+evidence, not an executed title or proof of every future relink precondition. Packaged player/runner
+copies intentionally retain their prior hashes; direct play uses the selected new host.
+
+### Changed-file inventory
+
+Exact72-file list: `git diff --name-only 568261b..98364e7` (later report-only commit adds no path).
+Grouped paths, including module wiring:
+
+- `crates/build/src/cli/{identity,lift_run,mod,play}.rs`;
+  `cli/lift_run/{diagnostics,graphics}.rs`, `graphics/diagnostics.rs`, `lift_protocol/serve.rs`;
+  `cli/play/run.rs`, `run/host.rs`; `cli/tests/pad_route.rs`;
+  `crates/build/src/constants/{identity,mod,play}.rs`.
+- `crates/config/src/{constants,ini,lib,store}.rs`, `tests/ini_tests.rs`.
+- `crates/front/src/lib.rs`, `constants/{actions,control,keys,mod}.rs`,
+  `model/{actions,control,host,mod,status}.rs`;
+  `services/{capture,control,diagnostics,metrics,mod,output,session}.rs`;
+  `services/platform/{actions,commands,feedback,help,help_window,input_events,message_loop,mod}.rs`,
+  `services/platform/{presses,screenshot,title,window}.rs`;
+  `services/tests/{actions,output}.rs`, `crates/front/tests/host_actions.rs`.
+- `crates/gpu/src/{constants,lib}.rs`, `services/{diagnostics,host,mod,pacing}.rs`,
+  `services/gfx10/device.rs`, `services/tests/pacing.rs`.
+- `crates/input/src/{lib,model}.rs`, `constants/mod.rs`, `formats/keyboard.rs`,
+  `model/source_state.rs`, `crates/input/tests/source_state.rs`.
+- `scripts/build/{host,host_tools,tests-host}.ps1`; README, PROVENANCE.tsv,
+  docs/03-LAUNCHER-CONTRACT.md and this wave document.
+
+All wave commits carry exactly the supplied session trailer once. No other branch was changed.
 
 ## Unproven / later visible-grant recipe
 
