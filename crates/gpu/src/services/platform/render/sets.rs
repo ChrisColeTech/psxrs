@@ -19,28 +19,17 @@ use crate::services::renderer::request::{Bound, SamplerSpec, StageRequest, Textu
 use crate::services::renderer::textures::target_channels;
 
 impl DrawObjects {
-    /// Adds the stage's set, in stage order (vertex is set 0, pixel set 1). Its layout is the
-    /// pipeline's, whose key has what the stage binds.
+    /// Fills the stage's newly allocated set before recording. Both stage sets were allocated
+    /// together by DrawObjects::build; a recorded set is never updated or recycled here.
     pub(super) fn stage_set(
         &mut self,
         stage: &StageRequest,
-        layout: vk::DescriptorSetLayout,
+        set: vk::DescriptorSet,
         targets: &HashMap<u64, Target>,
         held: &mut Held,
     ) -> Result<(), Error> {
         let context = std::sync::Arc::clone(&self.context);
         let device = &context.device;
-        let layouts = [layout];
-        let allocation = vk::DescriptorSetAllocateInfo::default()
-            .descriptor_pool(self.pool)
-            .set_layouts(&layouts);
-        // SAFETY: the pool and layout are live and belong to this device.
-        let set = unsafe { device.allocate_descriptor_sets(&allocation) }
-            .map_err(|error| vk_error("descriptor-set allocation", error))?
-            .into_iter()
-            .next()
-            .ok_or_else(|| Error::Driver("no descriptor set was allocated".into()))?;
-        self.sets.push(set);
         for (binding, bound) in &stage.bound {
             let write = vk::WriteDescriptorSet::default()
                 .dst_set(set)

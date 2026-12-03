@@ -7,20 +7,24 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::batch::Load;
+use super::descriptor_arena::{Allocation, Lease};
+use super::descriptor_capacity::Capacity;
 use super::draw_memory::{Place, lengths};
+use super::key_parts::kind;
 use super::layouts::Pipeline;
 use super::parts::PartImages;
 use super::pipeline_key::PipelineKey;
 use super::{Held, Target};
 use crate::model::Error;
 use crate::services::phases::{Phase, timed};
-use crate::services::platform::context::{Context, vk_error};
+use crate::services::platform::context::Context;
 use crate::services::platform::resources::{Image, Piece};
 use crate::services::renderer::request::{DrawRequest, StreamBytes};
 
 pub(super) struct DrawObjects {
     pub(super) context: Arc<Context>,
-    pub pool: vk::DescriptorPool,
+    /// Prevents arena reset while any recorded draw still owns these immutable sets.
+    _descriptors: Lease,
     pub sets: Vec<vk::DescriptorSet>,
     /// Shared with the ones kept between draws.
     pub pipeline: Arc<Pipeline>,
@@ -42,9 +46,6 @@ pub(super) struct DrawObjects {
     pub samples: Option<super::samples::Samples>,
 }
 
-/// How many descriptors of each kind one draw may bind.
-const POOL_DESCRIPTORS: u32 = 64;
-
 impl DrawObjects {
     /// The draw's objects and what its batch must hold. Its data goes into the held memory,
     /// which holds it until the batch has finished.
@@ -60,28 +61,19 @@ impl DrawObjects {
             held.pipelines.get_or(PipelineKey::new(request), make)
         })?;
         let rectangles = super::rectangles::Count::create(context, request)?;
-        let device = &context.device;
-        let kinds = [
-            vk::DescriptorType::STORAGE_BUFFER,
-            vk::DescriptorType::UNIFORM_BUFFER,
-            vk::DescriptorType::SAMPLED_IMAGE,
-            vk::DescriptorType::SAMPLER,
-        ];
-        let sizes = kinds.map(|kind| {
-            vk::DescriptorPoolSize::default()
-                .ty(kind)
-                .descriptor_count(POOL_DESCRIPTORS)
-        });
-        let pool_info = vk::DescriptorPoolCreateInfo::default()
-            .max_sets(2)
-            .pool_sizes(&sizes);
-        // SAFETY: pool_info points at the live sizes array; the pool is released in Drop.
-        let pool = unsafe { device.create_descriptor_pool(&pool_info, None) }
-            .map_err(|error| vk_error("descriptor-pool creation", error))?;
+        let stages = [Some(&request.vertex), request.pixel.as_ref()];
+        let mut needed = Capacity::new(stages.iter().flatten().count())?;
+        for stage in stages.iter().flatten() {
+            for (_, bound) in &stage.bound {
+                needed.add(kind(bound), 1)?;
+            }
+        }
+        let Allocation { sets, lease } =
+            held.descriptors.allocate(&pipeline.set_layouts, needed)?;
         let mut objects = Self {
             context: Arc::clone(context),
-            pool,
-            sets: Vec::new(),
+            _descriptors: lease,
+            sets,
             pipeline,
             samplers: Vec::new(),
             views: Vec::new(),
@@ -94,10 +86,8 @@ impl DrawObjects {
             rectangles,
             samples: None,
         };
-        let layouts = objects.pipeline.set_layouts.clone();
-        let stages = [Some(&request.vertex), request.pixel.as_ref()];
-        for (stage, layout) in stages.into_iter().flatten().zip(layouts) {
-            objects.stage_set(stage, layout, targets, held)?;
+        for (index, stage) in stages.into_iter().flatten().enumerate() {
+            objects.stage_set(stage, objects.sets[index], targets, held)?;
         }
         for stream in &request.streams {
             let place = match &stream.bytes {
@@ -132,7 +122,7 @@ impl DrawObjects {
 }
 
 /// Releases a finished batch's draws, each kind of object in its own phase, so the progress
-/// line says which costs what. What is left (pools, places, pipelines) is `releases`. Views go
+/// line says which costs what. What is left (leases, places, pipelines) is `releases`. Views go
 /// before the images they show, as in `Drop`. The batch has finished: its parts' images are
 /// kept for later batches.
 pub(super) fn release(mut draws: Vec<DrawObjects>, images: &mut PartImages) {
@@ -174,8 +164,5 @@ impl Drop for DrawObjects {
     fn drop(&mut self) {
         self.destroy_views();
         self.destroy_samplers();
-        // SAFETY: the pool is owned here. The draw's batch has finished, or nothing that was
-        // recorded with it was or will be submitted. Destroying the pool frees its sets.
-        unsafe { self.context.device.destroy_descriptor_pool(self.pool, None) };
     }
 }
