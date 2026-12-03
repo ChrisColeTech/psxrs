@@ -14,11 +14,12 @@ use super::key_parts::kind;
 use super::layouts::Pipeline;
 use super::parts::PartImages;
 use super::pipeline_key::PipelineKey;
+use super::sampler_cache::Sampler;
 use super::{Held, Target};
 use crate::model::Error;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::Context;
-use crate::services::platform::resources::{Image, Piece};
+use crate::services::platform::resources::{Image, ImageView, Piece};
 use crate::services::renderer::request::{DrawRequest, StreamBytes};
 
 pub(super) struct DrawObjects {
@@ -28,8 +29,8 @@ pub(super) struct DrawObjects {
     pub sets: Vec<vk::DescriptorSet>,
     /// Shared with the ones kept between draws.
     pub pipeline: Arc<Pipeline>,
-    pub samplers: Vec<vk::Sampler>,
-    pub views: Vec<vk::ImageView>,
+    pub samplers: Vec<Arc<Sampler>>,
+    pub views: Vec<Arc<ImageView>>,
     /// The textures the draw samples, shared with the ones kept between draws.
     pub textures: Vec<Arc<Image>>,
     /// Render targets this draw samples, by guest address.
@@ -145,18 +146,11 @@ pub(super) fn release(mut draws: Vec<DrawObjects>, images: &mut PartImages) {
 
 impl DrawObjects {
     fn destroy_views(&mut self) {
-        for view in self.views.drain(..) {
-            // SAFETY: the view is owned here, and its draw's batch has finished, or nothing
-            // recorded with it was or will be submitted.
-            unsafe { self.context.device.destroy_image_view(view, None) };
-        }
+        self.views.clear();
     }
 
     fn destroy_samplers(&mut self) {
-        for sampler in self.samplers.drain(..) {
-            // SAFETY: as for the views.
-            unsafe { self.context.device.destroy_sampler(sampler, None) };
-        }
+        self.samplers.clear();
     }
 }
 

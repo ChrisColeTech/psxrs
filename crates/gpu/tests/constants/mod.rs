@@ -2,6 +2,8 @@
 
 #[path = "../../src/constants/descriptors.rs"]
 pub mod descriptors;
+#[path = "../../src/constants/objects.rs"]
+pub mod objects;
 #[path = "../../src/constants/opcodes.rs"]
 pub mod opcodes;
 #[path = "../../src/constants/tiling.rs"]

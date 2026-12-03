@@ -3,6 +3,10 @@ pub mod formats;
 pub mod model;
 mod services;
 
+// Shared device fixtures also compile as integration tests, where this name is external.
+#[cfg(test)]
+extern crate self as gpu;
+
 pub use model::{
     CopyReport, CopyRequest, DisplayFormat, Draw, Error, ExecutionReport, Indices, Registers,
     SurfaceShape,
