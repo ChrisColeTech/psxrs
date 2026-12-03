@@ -12,6 +12,22 @@ function Assert-NoReleaseUsers([string]$Root) {
     }
 }
 
+function Assert-DeletionPlanIdle([string]$Root, [string[]]$Paths) {
+    # Validate every tree and take one process snapshot before the first candidate is removed.
+    foreach ($path in $Paths) {
+        Assert-OwnedPath $Root $path
+        $null = @(Get-TreeFiles $path)
+    }
+    foreach ($process in Get-CimInstance Win32_Process) {
+        if (-not $process.ExecutablePath) { continue }
+        foreach ($path in $Paths) {
+            if (Test-Within $path $process.ExecutablePath) {
+                throw "deletion plan in use by PID $($process.ProcessId): $($process.ExecutablePath); nothing removed"
+            }
+        }
+    }
+}
+
 function Save-ReleaseEnvironment {
     $saved = @{}
     foreach ($entry in Get-ChildItem Env:) {

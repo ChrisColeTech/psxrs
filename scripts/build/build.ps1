@@ -11,7 +11,7 @@ param(
     [string]$LlvmMingw = 'D:\Projects\RecompLauncherEngine\build\tools\llvm-mingw'
 )
 $ErrorActionPreference = 'Stop'
-foreach ($module in 'paths', 'process', 'cache', 'dependencies', 'package', 'verify', 'publish') {
+foreach ($module in 'paths', 'process', 'cache', 'cleanup', 'dependencies', 'package', 'verify', 'publish') {
     . (Join-Path $PSScriptRoot "$module.ps1")
 }
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -37,10 +37,7 @@ try {
     Assert-OwnedPath $root $target
     $marker = Join-Path $target '.psxrs-cargo.json'
     if (Test-Path -LiteralPath $target) {
-        if (-not (Test-Path -LiteralPath $marker)) { throw "unowned build directory: $target" }
-        Assert-NoLinks $marker
-        $owner = Get-Content -LiteralPath $marker -Raw | ConvertFrom-Json
-        if ($owner.root -ne $root) { throw "build-directory owner mismatch: $target" }
+        $null = Assert-OwnedCargoTarget $root
     } else {
         $null = New-Item -ItemType Directory -Path $target
         @{ schema=1; root=$root } | ConvertTo-Json | Set-Content -LiteralPath $marker
@@ -68,12 +65,7 @@ try {
     }
     $published = Invoke-ReleaseTransaction $root $compile $assemble $verify
     Write-Host "Validated release: $published"
-    if (-not $KeepCache) {
-        foreach ($entry in @(Get-PrunePlan $root 0 0)) {
-            Write-Host "lean: $($entry.Path)"
-            Remove-OwnedTree $root $entry.Path
-        }
-    }
+    Invoke-ReleaseCleanup -Root $root -KeepCache:$KeepCache
 } finally {
     if ($lock) { $lock.Dispose() }
     Restore-ReleaseEnvironment $saved

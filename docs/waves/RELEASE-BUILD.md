@@ -33,7 +33,8 @@ Their numeric contract gate, nxrs libraries and target-wide deletion do not appl
 Implemented build/prune with independent path, process/environment, cache, PE-dependency,
 package/hash, verification and transactional-publication helpers. Cargo has an explicit owned
 target and x64 MSVC target, release optimization3, locked/offline dependencies, all cores.
-Only Cargo cache subdirectories are eligible for pruning; reparse trees and rollback data stay.
+Standalone prune selects Cargo cache subdirectories; reparse trees and rollback data stay.
+Default post-publication lean also removes the whole validated script-owned Cargo target.
 Compiler precedence and external reference/default-package relocation are implemented; normal
 interactive commands and current title status are documented. No nxrs source was transcribed.
 Implementation checkpoint `4210934`; subsequent packaging-only fixes classify Windows Media
@@ -119,3 +120,26 @@ None.
 
 ## Questions
 None blocking implementation.
+
+## Cleanup send-back — plan before code
+
+CPU-only on `wave-release-build`, base `3be6e6e`; candidate distribution and lead ledger untouched.
+After validated publication, default lean removes exactly the marker-owned `target/cargo-release`
+as a unit; KeepCache/failed publication retain it. Validate the entire deletion plan against live
+executable paths before any removal, retaining existing boundary/link checks. Add focused
+PowerShell fixtures and a real WhatIf only; no Cargo build, Rust change or device/title run.
+
+Implemented `cleanup.ps1`: exact `target/cargo-release` path plus schema1/root ownership check,
+shared by build preflight and lean cleanup. KeepCache returns without deletion; cleanup runs
+only after publication returns successfully. The complete combined lean/prune plan is checked
+for links/boundaries and live executable paths before its first deletion; no conflicting PID
+is killed. Standalone prune retains ordinary release binaries and protected package paths.
+Focused tests cover invalid/missing owner, whole owned-target/duplicate removal, KeepCache,
+failed validation/publication rename retaining cache, and an actual finite CPU test executable
+running from a selected cache. Both real deletion and WhatIf refuse that live PID with every
+candidate unchanged; it remains alive and exits on its own. Protected-package and sibling-prefix
+process cases use mocks and permit cache cleanup. Existing PowerShell regression fixtures pass.
+Real prune WhatIf selected16 cache directories, no deletions. Candidate dist and compiled
+artifacts remain intact for lead publication; no Cargo/Rust/GPU/title work was performed.
+At13:06:39 the final PowerShell gate had passed and no owned test/compiler/player/Python
+process remained. CPU slot released; the lead-owned ledger edit remains unstaged and untouched.

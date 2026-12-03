@@ -14,6 +14,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/paths.ps1"
 . "$PSScriptRoot/process.ps1"
 . "$PSScriptRoot/cache.ps1"
+. "$PSScriptRoot/cleanup.ps1"
 $Root = [IO.Path]::GetFullPath($Root)
 Assert-NoLinks $Root
 Assert-NoReleaseUsers $Root
@@ -22,11 +23,6 @@ try {
     # A dry run must not even create a lock file or directory.
     if (-not $WhatIfPreference) { $lock = Open-ReleaseLock $Root }
     $plan = @(Get-PrunePlan $Root $BudgetGB $KeepDays)
-    foreach ($entry in $plan) {
-        Write-Host ("{0}: {1} ({2:N1} MiB)" -f $entry.Kind, $entry.Path, ($entry.Bytes / 1MB))
-        if ($PSCmdlet.ShouldProcess($entry.Path, 'Remove recognized cache/stage')) {
-            Remove-OwnedTree $Root $entry.Path
-        }
-    }
+    Invoke-DeletionPlan -Root $Root -Plan $plan -WhatIf:$WhatIfPreference
     Write-Host "Selected $($plan.Count) cache/stage directories; packages and unknown paths preserved."
 } finally { if ($lock) { $lock.Dispose() } }

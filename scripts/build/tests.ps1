@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
-foreach ($module in 'paths','process','cache','dependencies','package','publish') { . "$PSScriptRoot/$module.ps1" }
+foreach ($module in 'paths','process','cache','cleanup','dependencies','package','publish') { . "$PSScriptRoot/$module.ps1" }
+. "$PSScriptRoot/cleanup_tests.ps1"
 function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Refuses([scriptblock]$Call) {
     $refused = $false
@@ -119,6 +120,7 @@ try {
         }
         Assert ($env:CARGO_TARGET_DIR -eq 'old redirect with spaces') 'original environment was not restored'
     } finally { [Environment]::SetEnvironmentVariable('CARGO_TARGET_DIR', $original, 'Process') }
+    Test-ReleaseCleanup $root
     Write-Host 'PASS: dry-run, spaces, protected games, link/escape guards, age/budget, stage ownership, rollback, contents, hashes, environment'
 } finally {
     if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link -Force }

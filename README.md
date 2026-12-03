@@ -38,10 +38,16 @@ license/provenance files, x64 llvm-mingw, and `release.json` with commit/dirty s
 The bundled compiler resolves relative to the executable after relocation; `PSXRS_LLVM_MINGW`
 remains an explicit override. Windows system components and a suitable Vulkan driver are host needs.
 
-Lean/prune remove only recognized Cargo cache subdirectories and marked stale staging directories.
-They preserve `target/packages`, game build/object data, tools, unknown directories and user data;
-links are refused, active compilers/releases are not killed. `-WhatIf` makes no filesystem changes.
-No branch/worktree deletion or whole-target archive is performed.
+After successful publication, default lean removes the entire marker-owned `target/cargo-release`
+directory, including duplicate executables, plus eligible ordinary Cargo caches/stale stages.
+`-KeepCache` retains the owned target and caches; failed publication never reaches lean cleanup.
+Standalone prune preserves ordinary release binaries and selects only recognized cache subdirectories
+and marked stale stages. Both validate the complete deletion plan against live executable paths
+before removing anything: a running selected test/tool causes refusal, without killing it.
+They preserve `target/packages`, other game build/object data, tools, unknown directories and user data;
+links are refused and `-WhatIf` makes no filesystem changes. Protected-package or sibling-prefix
+processes are not mistaken for selected cache users. No whole-target deletion/archive or automatic
+branch/worktree deletion is performed.
 
 ## Use
 
