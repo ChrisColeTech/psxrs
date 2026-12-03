@@ -23,10 +23,12 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
 | GPU workloads, both cards | none | native probe ended at its 45 s limit; GPU 1 empty afterward | explicit next bounded grant |
-| Heavy CPU build/test gate | none | R3 CPU acceptance finished; no concurrent gate during probe | explicit next grant |
+| Heavy CPU build/test gate | planning agent continuing as P01 implementer | PS5 texture-watch integration and CPU-only gate; no GPU/window opt-ins | report and owned processes exit |
 | W-R3 graphics | report `0ba5ae5`, `psxrs-native-graphics` | lead fmt/clippy/native synthetic tests passed; inspect real next boundary under exclusive grant | report first flip or exact next stop; no gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
+| 60-fps implementation plan | reviewed `2b211a1` | source-backed `docs/09-60FPS-PLAN.md`; same agent executes at owner's direction | P01 then P02, independently reviewed and gated |
+| P01 / PS5 texture watch | same planning agent, `psxrs-x9-ps5-watch` | wire existing shared helper into gfx10 resource caller and add mutation/alias regressions | CPU report first; GPU tests require a separate grant |
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
 reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;
@@ -79,6 +81,15 @@ No submit/flip counter was printed; the process was terminated by its owned hand
 deadline (exit -1), not a clean title exit. Log: `psxrs-native-graphics/target/r3-lead-probe/`.
 GPU 1 was empty afterward. Next: diagnose pre-submit native execution and measure native
 import cost before further performance claims. Graphics follow-on is not merged yet.
+
+**60-fps plan review:** `docs/09-60FPS-PLAN.md` (planning commit `2b211a1`) specifies concrete
+patches P01–P08 and conditional native work. Lead independently confirmed its key correction:
+at `58a412c`, `renderer/gfx10/resources.rs::Sources::in_memory` reads full texture bytes and
+sets `stamp: None`. The earlier W-READS claim that PS5 texture skipping merged with G37 is
+incorrect for the current call path. Tetris's preserved 251-frame row records 4,361 ms of
+texture reads (17.37 ms/frame); this is existing cost, not a promised saving. P01 restores
+the shared helper connection; P02 replaces per-draw descriptor pools with completion-owned
+arenas. Owner explicitly requested the same planning agent execute the plan.
 
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
