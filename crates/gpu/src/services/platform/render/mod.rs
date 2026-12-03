@@ -1,12 +1,13 @@
 //! The device side of a draw: recorded with others and submitted with them (`record`), or
 //! alone (`draw`). Targets, textures, pipelines, the buffers that draws put their data in and
 //! the device's copies of kept vertex streams are kept between batches. A draw's descriptor
-//! sets come from a completion-owned arena; views and samplers stay draw-owned.
+//! sets come from a completion-owned arena; draws lease cached immutable views and samplers.
 
 mod batch;
 mod descriptor_arena;
 mod descriptor_capacity;
 mod descriptor_device;
+mod descriptor_writes;
 mod draw_memory;
 mod ending;
 mod held;
@@ -20,6 +21,8 @@ mod pipeline_key;
 mod record;
 mod rectangles;
 mod retirement;
+mod sampler_cache;
+mod sampler_key;
 mod samples;
 mod sets;
 mod stream_buffers;
@@ -165,6 +168,9 @@ mod depth_ranges;
 #[cfg(test)]
 #[path = "tests/descriptor_batches.rs"]
 mod descriptor_batches;
+#[cfg(test)]
+#[path = "tests/object_caches.rs"]
+mod object_caches;
 #[cfg(test)]
 #[path = "tests/requests.rs"]
 mod requests;

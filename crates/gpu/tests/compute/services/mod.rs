@@ -9,4 +9,7 @@ pub mod batch_times;
 #[allow(dead_code)]
 #[path = "../../../src/services/flushes.rs"]
 pub mod flushes;
+#[allow(dead_code)]
+#[path = "../../../src/services/kept.rs"]
+pub mod kept;
 pub mod platform;

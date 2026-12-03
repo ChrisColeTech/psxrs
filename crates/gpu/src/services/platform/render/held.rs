@@ -7,6 +7,7 @@ use super::draw_memory::DrawMemory;
 use super::layouts::Pipeline;
 use super::parts::PartImages;
 use super::pipeline_key::PipelineKey;
+use super::sampler_cache::Samplers;
 use super::stream_buffers::StreamBuffers;
 use super::textures::Textures;
 use crate::constants::KEPT_PIPELINES;
@@ -15,6 +16,8 @@ use crate::services::kept::Kept;
 use crate::services::platform::context::Context;
 
 pub(super) struct Held {
+    pub(super) samplers: Samplers,
+    pub(super) descriptor_updates: u64,
     /// All sets allocated for this recording slot, retired with its command buffer.
     pub(super) descriptors: DescriptorArena,
     pub(super) textures: Textures,
@@ -28,6 +31,8 @@ pub(super) struct Held {
 impl Held {
     pub(super) fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
+            samplers: Samplers::new(context),
+            descriptor_updates: 0,
             descriptors: DescriptorArena::new(context),
             textures: Textures::create(context)?,
             memory: DrawMemory::create(context),
