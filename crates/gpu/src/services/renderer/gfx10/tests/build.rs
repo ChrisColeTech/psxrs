@@ -11,6 +11,50 @@ use super::scene::{
     KILLING_AT, SIZE, SOLID_AT, TARGET, and, build, build_on, colored, rectangle, refused,
 };
 
+/// The texture starts outside a new target, but its complete range reaches into it. A skip
+/// must retain that length: checking only its address (or zero bytes) would accept this draw.
+#[test]
+fn ps5_own_new_target_check_uses_the_whole_texture_range() {
+    use crate::model::gfx10::descriptors::Image;
+    use crate::services::renderer::request::{Bound, TextureBytes, TextureSpec};
+    let mut made = build(&colored()).expect("request").expect("draw");
+    let at = TARGET - 256;
+    let words = [
+        (at >> 8) as u32,
+        (at >> 40) as u32 | 56 << 20 | 3 << 30,
+        15 | 7 << 14,
+        0x9000_0fac,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let texture = Image::from_words(words)
+        .expect("PS5 descriptor")
+        .in_memory()
+        .expect("linear");
+    let (key, view) =
+        crate::services::renderer::textures::texture(&texture, shader::ImageShape::Plane)
+            .expect("texture");
+    let length = key.surface.layout().expect("layout").bytes as usize;
+    assert_eq!(length, 2048);
+    made.request.vertex.bound.push((
+        0,
+        Bound::Texture(TextureSpec {
+            key,
+            view,
+            bytes: TextureBytes::New(vec![0; length]),
+            stamp: None,
+        }),
+    ));
+    let error = super::apart(&made.request.vertex, &made.targets).expect_err("new-target alias");
+    assert!(
+        error.to_string().contains("are in the render target"),
+        "{error}"
+    );
+    assert!(super::apart(&made.request.vertex, &[]).is_ok());
+}
+
 const DEPTH: u64 = 0x1_8201_0000;
 const STENCIL: u64 = 0x1_8301_0000;
 
