@@ -85,6 +85,7 @@ class HostWindowFixture(unittest.TestCase):
         self.assertEqual(ctypes.sizeof(capture.Header), 40)
         self.assertEqual(ctypes.sizeof(owner.Limits), 64)
         self.assertEqual(ctypes.sizeof(owner.Extended), 144)
+        self.assertEqual(ctypes.sizeof(win.GuiThread), 72)
         calls = []
         with patch.object(win, 'post', side_effect=lambda *args: calls.append(args)):
             win.key(111, 222, 0x70, repeats=3)
@@ -94,6 +95,19 @@ class HostWindowFixture(unittest.TestCase):
         self.assertEqual(calls[4][2], win.WM_KEYUP)
         self.assertEqual(calls[5][-1], 1 | win.ALT_CONTEXT)
         self.assertTrue(calls[6][-1] & win.KEY_UP)
+
+    def test_native_focus_requires_both_owned_thread_focus_and_foreground(self):
+        def thread_info(thread, pointer):
+            self.assertEqual(thread, 7)
+            ctypes.cast(pointer, ctypes.POINTER(win.GuiThread)).contents.focus = 111
+            return True
+        with patch.object(win, 'owned') as ownership, \
+                patch.object(win.user, 'GetWindowThreadProcessId', return_value=7), \
+                patch.object(win.user, 'GetGUIThreadInfo', side_effect=thread_info), \
+                patch.object(win.user, 'GetForegroundWindow', side_effect=[111, 333]):
+            self.assertTrue(win.native_focus(111, 222))
+            self.assertFalse(win.native_focus(111, 222))
+            self.assertEqual(ownership.call_count, 2)
 
     def test_foreign_window_is_never_posted_to(self):
         with patch.object(win, 'owned', side_effect=RuntimeError('foreign')), \

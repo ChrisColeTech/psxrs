@@ -1,4 +1,4 @@
-use windows_sys::Win32::Foundation::{HWND, RECT};
+use windows_sys::Win32::Foundation::{GetLastError, HWND, RECT, SetLastError};
 use windows_sys::Win32::Graphics::Gdi::{
     GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
 };
@@ -28,9 +28,18 @@ pub fn enter(hwnd: HWND) -> Result<Restore, String> {
         if GetMonitorInfoW(monitor, &mut info) == 0 {
             return Err(crate::constants::window::WINDOW_ERROR.to_string());
         }
-        SetWindowLongPtrW(hwnd, GWL_STYLE, style & !(WS_OVERLAPPEDWINDOW as isize));
-        position(hwnd, info.rcMonitor);
-        Ok(Restore { style, placement })
+        SetLastError(0);
+        if SetWindowLongPtrW(hwnd, GWL_STYLE, style & !(WS_OVERLAPPEDWINDOW as isize)) == 0
+            && GetLastError() != 0
+        {
+            return Err(crate::constants::window::WINDOW_ERROR.to_string());
+        }
+        let restore = Restore { style, placement };
+        if !position(hwnd, info.rcMonitor) {
+            leave(hwnd, &restore);
+            return Err(crate::constants::window::WINDOW_ERROR.to_string());
+        }
+        Ok(restore)
     }
 }
 
@@ -52,7 +61,7 @@ pub fn leave(hwnd: HWND, restore: &Restore) {
     }
 }
 
-unsafe fn position(hwnd: HWND, rect: RECT) {
+unsafe fn position(hwnd: HWND, rect: RECT) -> bool {
     // SAFETY: caller supplied a live window and a monitor rectangle returned by GetMonitorInfoW.
     unsafe {
         SetWindowPos(
@@ -63,6 +72,10 @@ unsafe fn position(hwnd: HWND, rect: RECT) {
             rect.right - rect.left,
             rect.bottom - rect.top,
             SWP_FRAMECHANGED | SWP_NOOWNERZORDER,
-        );
+        ) != 0
     }
 }
+
+#[cfg(test)]
+#[path = "tests/window_state.rs"]
+mod tests;

@@ -85,11 +85,12 @@ pub fn snapshot(state: &mut State<'_>) -> String {
     let runtime = state.host.diagnostics();
     let input = &state.axes.sent;
     format!(
-        "{text}host_cap {}\nhost_cap_effective {:?}\nhelp {}\nlast_action {}\n\
+        "{text}host_cap {}\nhost_cap_effective {:?}\nhelp {}\ninput_focused {}\nlast_action {}\n\
         cpu_seconds {:.3}\nprivate_mb {:.3}\ninput_sources {:?}\neffective_input {:?}\n{runtime}",
         state.config.fps_limit,
         state.cap_effective,
         state.help,
+        u8::from(state.axes.sources.focused),
         state.feedback,
         super::process::cpu_seconds(),
         super::process::private_mb(),

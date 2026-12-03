@@ -429,3 +429,87 @@ owned output and the existing220/235s bounds. It now rejects off-work-area help 
 both first and last help pages while testing wheel/arrow/page/Home/End navigation. Full status
 evidence remains in owned files; console summaries avoid the earlier flood. Existing grant4
 PNG/result/events/player logs remain available for lead review. No new acceptance PNG exists.
+
+## Grant5 send-back plan (base5cdacab; CPU-only)
+
+Lead's grant5 progresses through help dismissal/modal/presentation, cap, captures, diagnostics
+and pending-feature responses, then fails fullscreen-help restoration status. Inspect actual
+sizing/focus ordering; unify initial/restore/toggle entry publication and truthful failure state.
+Make modal close reconcile actual focus after native activation, without a later blind physical-
+source reset. Keep focus callbacks from recursively borrowing the active mutable window state.
+Add CPU regressions through the actual state routes, not reply-string assertions; enhance the
+bounded fixture to record geometry/focus on restoration. No unrelated lifecycle/present changes.
+
+Only focused front tests, fmt/clippy/style and one host.ps1 build with both package inventories;
+update fixture hash and record partial grant5 evidence. No GUI/GPU run, no workspace2504 repeat.
+Preserve the lead's docs/05 edit and other agents' Python work. Final visible rerun belongs to lead.
+
+### Grant5 Built / causal correction
+
+The fullscreen defect is definite: initial_fullscreen wrote the restore token but omitted
+set_fullscreen, leaving status0 after help's temporary windowed transition. Initial preference,
+help restoration and toggle-entry now use one enter_with transition. Success publishes config
+and status true; an existing restore token is retained without re-entering. Failure publishes
+false, resets resizing, preserves the named error and logs it. Native entry now checks style/
+position API failures and attempts rollback rather than reporting a failed SetWindowPos as success.
+Help restoration failures also reach the existing visible action-feedback path.
+
+The focus mismatch has a sufficient ordering cause independent of speculative compiler behavior:
+EnableWindow can restore focus synchronously, then the old closed() unconditionally called
+shield(false,false). SetFocus on an already focused parent need not send WM_SETFOCUS again.
+Close now clears modal/physical input **before** enabling, then reconciles actual thread focus
+and foreground ownership after the native calls. Status, source focus and host callback update
+together. Repeated identical focus observations are idempotent and cannot release newly held keys.
+
+WM_SETFOCUS/KILLFOCUS now post scalar reconciliation messages before dereferencing State, avoiding
+recursive mutable State access from EnableWindow/SetFocus. The queued loss still releases physical
+holds; reconciliation uses current native focus rather than stale event order. Quiet-run focus-use
+accounting remains intact. This is a bounded focus-path correction, not a general WndProc/lifecycle
+refactor or a claim that every preexisting native reentrancy/lifetime issue is resolved.
+
+Fixture restoration records parent rectangles before/after, native GUI-thread focus plus foreground,
+and input_focused versus focused status before asserting. It will distinguish an actual geometry
+failure from a status-only failure and catch focus/source divergence. No game-navigation input is
+added. Owned paths: front constants/actions, platform/{sizing,fullscreen,help_window,input_events,
+message_loop,actions}, new platform/tests/window_state; host_window_{matrix,win32,tests,check}.py
+and this report. The strict pipe/scenario files, renderer and lead ledger remain untouched.
+
+### Grant5 Tests
+
+- `cargo test -p front --lib --tests`: **53 passed**. Three new tests construct the actual
+  message-loop State/Session with no window, pipe listener or physical monitor. They exercise
+  initial/restore entry, original-token retention, injected failure plus a real invalid-HWND
+  failure, modal close/focus reconciliation, and real keyboard-to-FrontHost button/axis delivery.
+  Assertions inspect restore ownership, config/status/source state and delivered pad values;
+  there are no mirrored status-string acceptance tests. Duplicate focus cannot clear W/Cross,
+  and denied activation remains unfocused and cannot deliver keyboard input.
+- `cargo fmt --all --check`; `cargo clippy -p front --all-targets -- -D warnings`; and
+  `cargo test -p cli --test style`: passed (style2; final combined gate9.495s). A test-only
+  SAFETY comment was moved immediately above its unsafe field initializer to satisfy clippy.
+- `PYTHONDONTWRITEBYTECODE=1 py -m unittest discover -s scripts -p host_window_tests.py -v`:
+  **9 passed**, including GUI-thread/foreground focus agreement. No native window was created.
+- No full workspace suite repeat. At16:39:20-05:00 aggregate CPU load9%; no quiet-machine wait
+  or other-process manipulation. Fresh host build/package equality evidence follows after commit.
+
+### Grant5 partial verification reviewed
+
+Read grant5 result/events/player output and directly opened `01-help-escape.png` and
+`05-cap-feedback.png`: complete readable help and cap-result text at DPI288. Programmatic events
+record all four help dismissals, modal input shielding/presentation advance, F4 repeat/persistence,
+F3/F8 actual PNG production, F5 diagnostics and named F6/F7 unavailability before the failure.
+`help-content-fits` was reported, so this run did not need to exercise scrolling.
+
+Lead run PID5948/child35008 on bus04 failed fullscreen-help restoration status around13.36s;
+before reported fullscreen1, after0 while frames advanced69→106. Source focus was false while
+status focused1. Grant5 did not record the parent rectangle at that failed point, so actual
+restored geometry is not retroactively inferred from source or status. New fixture records it.
+Recorded cleanup: exit0, forced=false,13.625s, faults=[], remaining_owned_pids=[]; effective
+cap60/fullscreenfalse restored, legacy settings/image/manifest unchanged. Runtime log contains
+identity only; player output is only the RTX5090 bus04 line. No G40 line was observed, but the
+failed matrix is not full acceptance and P07a/G40 remains open. These are lead-run observations;
+no GUI/GPU run was performed by this CPU send-back.
+
+### Grant5 Unproven / Slips / Questions
+
+Revised fullscreen geometry/status and focus restoration await lead's final bounded window run.
+No physical-input or gameplay-FPS claim. Slips: none. Questions: none blocking these corrections.

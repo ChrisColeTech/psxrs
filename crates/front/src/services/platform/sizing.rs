@@ -8,31 +8,49 @@ use super::fullscreen;
 use super::message_loop::State;
 
 pub fn initial_fullscreen(hwnd: HWND, state: &mut State<'_>) {
+    initial_with(state, || fullscreen::enter(hwnd));
+}
+
+pub(super) fn initial_with(
+    state: &mut State<'_>,
+    enter: impl FnOnce() -> Result<fullscreen::Restore, String>,
+) {
     if state.config.fullscreen {
-        state.resizing = true;
-        match fullscreen::enter(hwnd) {
-            Ok(restore) => state.restore = Some(restore),
-            Err(error) => state.error = Some(error),
-        }
-        state.resizing = false;
+        enter_with(state, enter);
     }
 }
 
 pub fn toggle(hwnd: HWND, state: &mut State<'_>) {
-    state.resizing = true;
     if let Some(restore) = state.restore.take() {
+        state.resizing = true;
         fullscreen::leave(hwnd, &restore);
         set_fullscreen(state, false);
+        state.resizing = false;
     } else {
-        match fullscreen::enter(hwnd) {
-            Ok(restore) => {
-                state.restore = Some(restore);
-                set_fullscreen(state, true);
-            }
-            Err(error) => state.error = Some(error),
+        enter_with(state, || fullscreen::enter(hwnd));
+    }
+}
+
+/// Initial preference, modal restoration and explicit toggle publish the same actual outcome.
+fn enter_with(state: &mut State<'_>, enter: impl FnOnce() -> Result<fullscreen::Restore, String>) {
+    if state.restore.is_some() {
+        set_fullscreen(state, true);
+        return;
+    }
+    state.resizing = true;
+    let outcome = enter();
+    state.resizing = false;
+    match outcome {
+        Ok(restore) => {
+            state.restore = Some(restore);
+            set_fullscreen(state, true);
+        }
+        Err(error) => {
+            set_fullscreen(state, false);
+            state.session.logger.line(&error);
+            state.error = Some(error);
         }
     }
-    state.resizing = false;
 }
 
 fn set_fullscreen(state: &mut State<'_>, fullscreen: bool) {

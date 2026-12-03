@@ -25,6 +25,7 @@ def active(run):
 
 def help_cycle(run, main, dismiss, name, inspect=False):
     before = run.status()
+    before_window = metadata(main, run.process.pid)
     run.key(main, F1, repeats=4)
     help_hwnd = run.hwnd(HELP_CLASS)
     run.wait(lambda: run.status().get('help') == 'true', 'help open')
@@ -53,8 +54,16 @@ def help_cycle(run, main, dismiss, name, inspect=False):
     run.wait(lambda: HELP_CLASS not in windows(run.process.pid), 'help dismissed')
     after = run.wait(lambda: (status if (status := run.status()).get('help') == 'false'
                               else None), 'parent restored after dismissal')
-    assert after['help'] == 'false' and metadata(main, run.process.pid)['enabled']
+    after_window = metadata(main, run.process.pid)
+    run.log('help-restoration-observed', before=before, after=after,
+            before_window=before_window, after_window=after_window)
+    assert after['help'] == 'false' and after_window['enabled']
     assert after['fullscreen'] == before['fullscreen'], (before, after)
+    assert after_window['rect'] == before_window['rect'], (before_window, after_window)
+    assert after['input_focused'] == after['focused'], after
+    assert bool(int(after['focused'])) == after_window['native_focus'], (after, after_window)
+    if before_window['native_focus']:
+        assert after_window['native_focus'], (before_window, after_window)
     run.mark(name + '-dismiss', dismissal=dismiss, before=before, after=after)
 
 

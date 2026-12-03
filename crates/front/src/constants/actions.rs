@@ -5,6 +5,7 @@ pub const HELP_WIDTH: i32 = 660;
 pub const HELP_HEIGHT: i32 = 580;
 pub const BASE_DPI: i32 = 96;
 pub const HELP_CLOSED: u32 = 0x8002;
+pub const FOCUS_SYNC: u32 = 0x8003;
 pub const HELP_ERROR: &str = "error: could not create Controls window";
 pub const HELP_OPEN: &str = "Controls opened; game input shielded";
 pub const HELP_CLOSE: &str = "Controls closed";

@@ -4,9 +4,9 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW, MSG,
-    PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN, WM_KEYUP,
-    WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP,
-    WM_TIMER,
+    PostMessageW, PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,
+    WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN,
+    WM_SYSKEYUP, WM_TIMER,
 };
 
 use super::{
@@ -67,6 +67,19 @@ pub unsafe extern "system" fn procedure(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    if matches!(message, WM_SETFOCUS | WM_KILLFOCUS) {
+        // SAFETY: EnableWindow/SetFocus may synchronously re-enter while State is borrowed by
+        // a host action. Post only scalar data; reconcile after that outer action has returned.
+        unsafe {
+            PostMessageW(
+                hwnd,
+                crate::constants::actions::FOCUS_SYNC,
+                message as usize,
+                0,
+            )
+        };
+        return 0;
+    }
     if message == WM_NCCREATE {
         // SAFETY: lparam is CREATESTRUCTW for WM_NCCREATE, and lpCreateParams is State from run().
         unsafe {
@@ -86,8 +99,14 @@ pub unsafe extern "system" fn procedure(
         return answer;
     }
     match message {
-        WM_SETFOCUS => input_events::focus(state, true),
-        WM_KILLFOCUS => input_events::focus(state, false),
+        crate::constants::actions::FOCUS_SYNC => {
+            // Retain quiet-run focus-use accounting for the original native message.
+            let _ = test_window::message(hwnd, state, wparam as u32, 0, 0);
+            if wparam as u32 == WM_KILLFOCUS {
+                input_events::focus(state, false);
+            }
+            input_events::reconcile(hwnd, state);
+        }
         WM_KEYDOWN | WM_SYSKEYDOWN if !input_events::is_alt_f4(message, wparam) => {
             key_down(hwnd, state, wparam as u16, message == WM_SYSKEYDOWN, lparam)
         }

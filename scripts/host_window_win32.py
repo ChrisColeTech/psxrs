@@ -30,6 +30,27 @@ bind(user, 'GetWindowRect', w.BOOL, w.HWND, c.POINTER(w.RECT))
 bind(user, 'GetDpiForWindow', w.UINT, w.HWND)
 bind(user, 'PostMessageW', w.BOOL, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 bind(user, 'SetProcessDpiAwarenessContext', w.BOOL, c.c_void_p)
+bind(user, 'GetForegroundWindow', w.HWND)
+
+
+class GuiThread(c.Structure):
+    _fields_ = [('size', w.DWORD), ('flags', w.DWORD), ('active', w.HWND), ('focus', w.HWND),
+                ('capture', w.HWND), ('menu', w.HWND), ('move_size', w.HWND), ('caret', w.HWND),
+                ('caret_rect', w.RECT)]
+
+
+bind(user, 'GetGUIThreadInfo', w.BOOL, w.DWORD, c.POINTER(GuiThread))
+
+
+def native_focus(hwnd, pid):
+    owned(hwnd, pid)
+    process = w.DWORD()
+    thread = user.GetWindowThreadProcessId(hwnd, c.byref(process))
+    info = GuiThread()
+    info.size = c.sizeof(info)
+    if not user.GetGUIThreadInfo(thread, c.byref(info)):
+        raise c.WinError(c.get_last_error())
+    return info.focus == hwnd and user.GetForegroundWindow() == hwnd
 
 
 class Monitor(c.Structure):
@@ -100,7 +121,7 @@ def metadata(hwnd, pid):
     return dict(hwnd=hwnd, pid=pid, title=text(hwnd), window_class=text(hwnd, True),
                 owner=user.GetWindow(hwnd, GW_OWNER), enabled=bool(user.IsWindowEnabled(hwnd)),
                 rect=[rect.left, rect.top, rect.right, rect.bottom], dpi=user.GetDpiForWindow(hwnd),
-                work_area=work_area(hwnd, pid))
+                work_area=work_area(hwnd, pid), native_focus=native_focus(hwnd, pid))
 
 
 def post(hwnd, pid, message, key=0, flags=0):
