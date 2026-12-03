@@ -927,3 +927,208 @@ unstarted; this report does not self-authorize further comparisons.
 
 Final pre-commit process check at **04:43:11** found no owned build/test process. The CPU grant
 is released with the committed handoff after foreground Git exits; no GPU grant was used.
+
+## Corrected candidate final bounded GPU grant — scope before execution
+
+Lead reviewed `fe7760e`. Exclusive CPU/sole GPU1 PCI04 grant, maximum three GPU workloads:
+`objects_device_` (four cases), then external-baseline `device_batch_scenes`, each 180 seconds
+with Khronos validation; only if both pass, build the corrected release host and run exactly
+one existing foreground Tetris 240-second scenario, label `p03-corrected`, 480-second tool bound.
+No retry, third title comparison, relink, game build, incidental P07 fix or source change.
+
+Predeclared title rule stays identical to the bounded pair: infer game-clock offset from at
+least two readable captures; primary rows have midpoint game times **40–80 s**. Whole active
+window includes every complete progress row fully between first clearly active and last active
+captures, excluding countdown/menu/game-over by images only. Against the last P02 base
+`20261203-035726-p03-paired-base`, also pair all qualifying chronological nearest-game-clock
+rows (<=10 s apart, <=0.25 draws/frame difference), without FPS ranking. Report primary, whole
+and matched subsets, not just favorable rows. Baseline primary 56.413 fps / 0.236689 ms per draw;
+whole 56.614 fps. Candidate FPS target is within 3% of baseline; no isolated causal claim.
+
+Stop on new VUID/assertion/device loss/reset. Retain any surface-loss error and quit-ordering
+uncertainty explicitly. This grant has no corrected PS4 title run: final PS4 regression remains
+owed if merging, despite shared-renderer pixel checks and earlier healthy tutorial runs.
+
+Initial 04:46:33 preflight: bus04 0 MiB/0%, graphics180/memory405 MHz, P8, no listed owner game
+or project/compiler/Python process. Layer manifest API1.4.363; approved baseline pixel, P02 host
+and source image hashes verified. Availability and process cleanup will be checked per command.
+
+### Built — corrected final verification
+
+Source remained `fe7760e`; report-only changes during this grant. After both device gates passed,
+`cargo build --release -p cli --bin psxrs-build` passed at 04:48:16 in **10.414 s**. Corrected host
+SHA-256: `de8468eef72d5ffb25f09d41d458323982de5b4af7ab0bec85eb28dff1c075ca`.
+No relink/game build, source correction, retry or extra comparison was performed.
+
+### Tests — corrected cache on the device
+
+Cleared inherited PSXRS/VK variables before each group. Validation commands used
+`PSXRS_VULKAN=1`, `VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin`,
+`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`; manifest API1.4.363 and DLL verified present.
+The second command alone set `PSXRS_BATCH_PIXELS_IN`; OUT remained unset.
+
+```powershell
+cargo test -p gpu --lib objects_device_ -- --nocapture --test-threads=1
+$env:PSXRS_BATCH_PIXELS_IN='D:\Projects\psxrs-x6\target\p02-baseline-pixels.bin'
+cargo test -p gpu --test device_batch_scenes -- --nocapture --test-threads=1
+```
+
+| Local launch | Result | Owned cargo -> cargo -> test PIDs |
+|---|---|---|
+| 04:47:19 | **4 passed**, 3.93 s; no validation message | 29912 -> 35076 -> 16248 |
+| 04:47:41 | **1 passed**, 17.12 s plus 3.68 s compile; known 04441 twice | 33904 -> 18348 -> 33628 |
+
+Both exited 0 within 180-second enclosing limits. Every printed device placement was bus04.
+Before each launch and after completion: bus04 empty, no owner game and previous owned processes
+gone. No new VUID/assertion/device loss/reset occurred. Exactly two validation workloads ran.
+
+New resident-cache behavior passed the unchanged real-device assertions: **1,000 stable draws**
+reuse one sampler and sampled view, with grouped descriptor updates; **1,000 replacement/eviction
+cycles** check pixels and queued parent leases, normal releases of **3,000 samplers / 4,000 views /
+2,000 parents**, and four outputs at shutdown. The independent one-shot fixture passed **32
+byte-equal draws** and 32 normal sampler/view creates/destroys. Part-image view reuse still
+recopied changed pixels. These are corrected-code results, not inherited CPU/debug timing claims.
+
+The **300 scenes x40 draws** matched every approved baseline byte and their own together-versus-
+alone output. Baseline SHA-256 before/after:
+`5a4413db914042ce2dbed5ed47a41f94c1f291662cf2676ad4dcf90be9d4e98c`.
+The only validation errors were **two `VUID-VkImageViewCreateInfo-image-04441`** messages for
+transfer-only presenter images, the existing baseline debt. No globally validation-clean claim.
+
+### Verified — one corrected Tetris run
+
+After clearing PSXRS/VK variables again, with `PYTHONDONTWRITEBYTECODE=1`, exact foreground argv:
+
+```powershell
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs\target\accepted-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-x9-objects\target\release\psxrs-build.exe --seconds 240 --label p03-corrected --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+```
+
+Used the existing foreground telemetry wrapper and unchanged routes/harness. Output:
+`build/play/20261203-044858-p03-corrected`; harness PID **32972**, player **36664**. Route complete
+**148.3 s**; player **240.9 s, exit0**, normal quit, **test_run_used0**, unchanged image. Whole
+foreground command including reports/telemetry: **363.812 s**, within 480 s. It produced **11,489
+total frames and 88 captures**; that total includes startup/menus and is not an active FPS sample.
+No timeout, replay or extra title run. Raw clocks: `target/p03-corrected-telemetry.jsonl`.
+
+**Whole-log outcome:** zero actual refusal/fault/stop/survey/quarantine/poison/device-loss lines,
+and no surface-loss occurrence in this run. Normal exit alone was not used as proof: the complete
+player log was scanned independently. Previous surface-loss evidence is retained, not declared
+fixed or proven after quit. System Display/nvlddmkm events during this grant: zero.
+
+**Window selection from captures, not FPS:** `070-watch.png` at 148.6 s is countdown and excluded.
+`071-watch.png` at 153.7 s shows active game 00:00:03; `079-watch.png` at 194.4 s shows 00:00:43;
+`088-watch.png` at 240.0 s shows a falling piece at 00:01:29. Inspected these 1920x1080 images and
+sheets 7/8; no menu/game-over in the selected span. Game-clock offset is about **151 s**, versus
+about **131–132 s** for the retained P02 base. Different board/pieces and striped versus starfield
+background remain visible; this is not deterministic identical-workload evidence.
+
+- Primary rule selects corrected rows **200/210/220/230 s** (midpoint game clocks about 44/54/64/74),
+  versus baseline **180/190/200/210 s**. The default scenario [300,590] window is not used.
+- Whole active span is **153.7–240.0 s**, yielding all seven complete corrected rows **170–230 s**;
+  baseline retains its nine complete rows **150–230 s**. The durations differ because this run's
+  route finished later; neither run's whole window is trimmed for better FPS.
+- Six chronological matched-draw pairs qualify: baseline **160/170/180/190/200/210** -> corrected
+  **180/190/200/210/220/230**. Midpoint game clocks differ by roughly 0.05–0.09 s and draw counts
+  differ by <=0.25/frame. Baseline150/corrected170 differs by **0.4823 draws/frame** and fails the
+  threshold; both remain in whole-window results. Later base rows have no unused clock-matched
+  corrected partner. No FPS-ranked subset or additional run was selected.
+
+Read-only standard summaries:
+
+```powershell
+py scripts/play.py summary build/play/20261203-044858-p03-corrected 200 240
+py scripts/play.py summary build/play/20261203-044858-p03-corrected 170 240
+```
+
+| Comparison | Last P02 base | Corrected P03 | Difference |
+|---|---|---|---|
+| Primary flips / elapsed / FPS | 2,259 / 40.044 s / **56.413** | 2,213 / 40.036 s / **55.275** | **-2.017% FPS** |
+| Primary draws/frame | **32.067729**, 72,441 draws | **32.089923**, 71,015 draws | +0.022194 draws/frame |
+| Primary device/draw | **0.236689 ms** | **0.242949 ms** | **+2.645%** |
+| Whole flips / elapsed / FPS | 5,100 / 90.083 s / **56.614** | 3,884 / 70.065 s / **55.434** | **-2.085% FPS** |
+| Whole draws/frame | **32.021765**, 163,311 draws | **32.071318**, 124,565 draws | +0.049553 draws/frame |
+| Whole device/draw | **0.236359 ms** | **0.242363 ms** | **+2.540%** |
+| Matched flips / elapsed / FPS | 3,398 / 60.064 s / **56.573** | 3,329 / 60.059 s / **55.429** | **-2.022% FPS** |
+| Matched draws/frame | **32.060330**, 108,941 draws | **32.074797**, 106,777 draws | +0.014468 draws/frame |
+| Matched device/draw | **0.236321 ms** | **0.242374 ms** | **+2.562%** |
+
+**Primary raw components**, normalized by total flips and total draws, not averaged row rates:
+
+| Component | P02 / corrected totals ms | P02 / corrected ms/frame | P02 / corrected ms/draw |
+|---|---|---|---|
+| gfx10 buffers | 33,858 / 33,632 | 14.988 / 15.197 | 0.467387 / 0.473590 |
+| Nested building | 13,429 / 13,248 | 5.945 / 5.986 | 0.185378 / 0.186552 |
+| Nested device | 17,146 / 17,253 | 7.590 / 7.796 | 0.236689 / 0.242949 |
+| gfx10 flips | 2,747 / 2,634 | 1.216 / 1.190 | 0.037921 / 0.037091 |
+| Present phase | 661 / 771 | 0.293 / 0.348 | 0.009125 / 0.010857 |
+| Batch waits | 5,062 / 4,836 | 2.241 / 2.185 | 0.069878 / 0.068098 |
+| sceAgcDriverSubmitDcb | 33,875 / 33,636 | 14.996 / 15.199 | 0.467622 / 0.473646 |
+| sceAgcSetCxRegIndirectPatchAddRegisters | 1,087 / 1,070 | 0.4812 / 0.4835 | 0.015005 / 0.015067 |
+
+Submit-call counts are 2,262 / 2,219; Cx-register call counts 342,798 / 336,281. These independent
+snapshots need not equal graphics counts exactly. Nested components must not be added together.
+Corrected primary batches: **2,213 target-shown + 26,556 alone**; GPU times **1,392 + 791 ms**,
+waits **1,788 + 3,048 ms**. Zero new targets/draw buffers/kept uploads in these rows. Title logs
+do not directly expose cache hits/creates; dedicated fixtures establish reuse, not title hit rates.
+
+Corrected whole buffer/build/device/flip totals: **58,842/23,182/30,190/4,607 ms**;
+ms/frame **15.150/5.969/7.773/1.186**, ms/draw **0.472380/0.186104/0.242363/0.036985**.
+Matched corrected totals: **50,436/19,867/25,880/3,945 ms**; ms/frame
+**15.150/5.968/7.774/1.185**, ms/draw **0.472349/0.186061/0.242374/0.036946**.
+The corresponding matched base totals are **50,768/20,094/25,745/4,120 ms**; ms/frame
+**14.941/5.913/7.577/1.212**, ms/draw **0.466014/0.184448/0.236321/0.037819**.
+
+Primary medians: P02 **17.5/17.6/17.7/17.7 ms**, corrected **18.0/18.0/17.9/18.0 ms**;
+p95 ranges **18.3–18.8 / 19.2–19.3 ms**, worst **23.8 / 24.1 ms**. Whole corrected median/p95/
+worst ranges **17.7–18.0 / 19.0–19.3 / 25.0 ms**, versus base **17.4–17.7 / 18.3–18.8 / 24.3**.
+Matched corrected ranges are **17.7–18.0 / 19.0–19.3 / 25.0**, base
+**17.5–17.7 / 18.3–18.8 / 24.3 ms**. These are row distributions, not pooled percentiles.
+Corrected primary graphics lines **944/991/1038/1085**, gfx10 **948/995/1042/1089**;
+whole graphics lines **803/850/897/944/991/1038/1085**, matched omits 803. Baseline row references
+remain recorded in the preceding pair section.
+
+**Load/clocks:** corrected active harness CPU **7–8%**, versus base **8–9%**. Read-only active
+GPU samples **1492–1612 MHz graphics**, **810 MHz memory**, **P5**, **14–16%**, **760 MiB**;
+base **1530–1612 MHz**, 810 MHz/P5, 14–16%, 760 MiB. Windows nominal ProcessorFrequency 3366 MHz,
+PercentProcessorPerformance **94–96 corrected / 96 base**; this is not per-core effective frequency.
+Sampled CPU utility **7–13% corrected / 7–9% base**. No clock/power/priority change or added quiet
+wait. These observations are disclosure, not a hardware explanation for the difference.
+
+### Unproven — decisive disposition
+
+**Recommend retaining corrected P03 and clearing its PS5 performance hold.** The corrected
+candidate meets the explicit within-3% FPS target in primary, whole and matched-draw comparisons;
+the residual device/draw difference is also below 3% in all three. Device/lifetime/independent-
+sampling and baseline scene gates pass on corrected code. No further PS5 A/B loop or speculative
+cache change is warranted by this grant's results; dropping the view cache is not recommended.
+
+This is acceptance evidence for the bounded foundation, not a causal FPS-gain claim or 60-fps
+proof. Backgrounds, input state and load differ; the CPU debug 677->123 ns result is not the title
+measurement. Compared with the earlier matched pair the >5% device/draw concern narrowed, but
+this run does not isolate that entire change to the last-hit path.
+
+**Final corrected PS4 title regression remains owed before full merge acceptance**, as the lead
+specified. Earlier PS4 tutorial runs used the pre-correction cache. Shared renderer pixel checks
+are useful cross-console protection, not proof of both guest title paths or actual free combat.
+Keep that single acceptance item explicit; do not reopen PS5 diagnosis or start P04 before the
+lead's accepted-main disposition. The earlier surface-loss finding likewise remains for separate
+P07 follow-up; non-recurrence here does not prove it fixed or establish prior quit ordering.
+
+### Slips — corrected grant
+
+None. Exactly the three authorized GPU workloads ran, within individual bounds. No retry, game
+build/relink, source change, GPU0 workload, main/push/ledger edit or incidental surface fix.
+Source image/manifest, external baseline pixels and preserved P02 host hashes were reverified
+unchanged. The corrected host hash also remained unchanged after the title run. At **04:55:54**
+all owned processes had exited and bus04 was 0 MiB/0%, graphics180/memory405 MHz, P8; no kill needed.
+GPU work is complete and the grant is released; subsequent work is read-only analysis/reporting.
+
+### Questions — corrected grant
+
+No implementation question. Lead decision: retain this corrected foundation, finish the explicitly
+owed corrected PS4 regression under its own grant, then merge/dispose and move to the next planned
+implementation from accepted main. No additional PS5 comparison is proposed.
+
+Final pre-commit check **05:01:54** again found no owned player/harness/compiler/Python process
+and bus04 at 0 MiB/0%. CPU and GPU grants are released. Only this report is committed on the wave
+branch with configured identity and no attribution footer.
