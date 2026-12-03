@@ -1,11 +1,11 @@
 """A lift scenario's screen route: each press waits for its screen, matched twice by
-play_match.ps1, before it is sent. A screen that does not come stops the presses; the run goes on
-watching. The scenario gives the screens, limits and references (`route`, `dialog`, `match`).
+play_match.ps1, before it is sent. A missing required screen stops the scenario.
 """
 import json
 import re
 import subprocess
 from pathlib import Path
+from play_deadline import bounded
 
 MATCHER = Path(__file__).resolve().parent / 'play_match.ps1'
 FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(
@@ -43,25 +43,35 @@ class Matcher:
         self.process = subprocess.Popen(
             command or ['pwsh', '-NoProfile', '-File', str(MATCHER)], text=True,
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, creationflags=FLAGS)
-        self.process.stdin.write(json.dumps(table) + '\n')
-        self.process.stdin.flush()
-        if self.process.stdout.readline().strip() != 'ready':
+        self.timeout = 20.0
+        try:
+            ready = self.exchange(json.dumps(table))
+            if ready != 'ready':
+                raise RuntimeError('the matcher did not start')
+        except BaseException:
             self.close()
-            raise RuntimeError('the matcher did not start')
+            raise
+
+    def exchange(self, line):
+        def action():
+            self.process.stdin.write(line + '\n')
+            self.process.stdin.flush()
+            return self.process.stdout.readline().strip()
+        return bounded(action, self.timeout, self.process.kill)
 
     def score(self, path, kind='frame'):
         """The scores of a capture, or {} for one that is not the title's frame."""
-        self.process.stdin.write('%s %s\n' % (kind, path))
-        self.process.stdin.flush()
-        answer = self.process.stdout.readline().strip()
+        answer = self.exchange('%s %s' % (kind, path))
         if not answer or answer.startswith('error='):
             return {}
         return {key: float(value) for key, value in (part.split('=') for part in answer.split())}
 
     def close(self):
+        if self.process.poll() is None:
+            self.process.kill()
+        self.process.wait(2)
         if self.process.stdin and not self.process.stdin.closed:
             self.process.stdin.close()
-        self.process.wait(20)
         self.process.stdout.close()
 
 
@@ -74,7 +84,7 @@ def need(text, scores):
 
 
 def meets(step, scores):
-    return (bool(scores) and scores[step['screen']] <= step['limit']
+    return (bool(scores) and scores.get(step['screen'], float('inf')) <= step['limit']
             and all(need(text, scores) for text in step.get('need', [])))
 
 
@@ -119,16 +129,24 @@ def skip(run, name, dialog):
 
 
 def drive(run, route, dialog):
-    """Every route step in order. Missing stops the presses and is said; the run goes on."""
+    """Record a structured verdict even if status/input/matching interrupts navigation."""
+    run.route_result = dict(required=True, verdict='running', stage=None, completed=0)
     try:
         for step in route:
+            run.route_result['stage'] = step['screen']
             seen(run, step)
             if step['press'] == 'skip':
                 skip(run, step['screen'], dialog)
             else:
                 run.press(step['press'], step['screen'])
+            run.route_result['completed'] += 1
     except Missing as missing:
+        run.route_result.update(verdict='failed', reason=str(missing))
         run.say('NO MORE SCRIPTED PRESSES: %s' % missing)
         return False
+    except BaseException as error:
+        run.route_result.update(verdict='failed', reason=str(error))
+        raise
+    run.route_result.update(verdict='passed', reason=None)
     run.say('the route is done')
     return True

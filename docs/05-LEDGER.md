@@ -22,8 +22,8 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | owner normal Tetris player, PID27872, GPU 1 / PCI04 | published `dist/psxrs/psxrs-build.exe play target/packages/tetris-slots`, no test-run flag; reopened after owner closed PID5540 | leave interactive player for owner; no automated GPU tests alongside it |
-| Heavy CPU build/test gate | Win32 host implementation wave | CPU-only host builds and focused tests in ordinary target; no dist publication while owner player uses it | lead reassigns after wave report; all GPU/window opt-ins disabled |
+| GPU workloads, both cards | owner handoff, GPU1 / PCI `00000000:04:00.0` | normal fresh host `target/x86_64-pc-windows-msvc/release/psxrs-build.exe play target/packages/tetris-slots`; immediate conflict check, then leave for owner | no further host-window matrix; no automated GPU work beside owner player |
+| Heavy CPU build/test gate | lead final focused correction check, then gameplay execution agent | only changed fullscreen/focus regressions before integration; next implementation follows docs/09 | no repeat full suite or benchmark without a new change/failure |
 | W-R3 graphics | preserved branch `wave-r3-graphics`, `0ba5ae5`; no worktree | unfinished source retained; dormant checkout removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | P07a / G33 / G40 | preserved branch `wave-playability`, checkpoint `325254e`; no worktree | corrected source `2655cca`; fixture stopped on reply error233; paused correction plan committed | unfinished, not merged; no automatic GPU retry |
@@ -42,6 +42,52 @@ report invalid FPS. First implement visible host actions and a fresh-host iterat
 then required-route/deadline/report corrections. Advanced nxrs parity stays explicitly tracked
 in docs/10; labels or unavailable replies do not count as implemented features. Resume docs/09
 with the established execution agent after the operational host/scenario handoff.
+
+Candidate host commits `07e5bb3`/`98364e7`/`3ec2c22` and scenario trust patch `8940438`
+are under lead review on the single `wave-host-controls` branch. Source/CPU gates pass;
+visible acceptance is pending. The unrelated nxrs compiler observed earlier has exited at
+the latest process check. The grant above allows only the existing fresh host, not an owner
+process or dist replacement. Programmatic window-message/PrintWindow fixture evidence will be
+distinguished from physical keyboard/controller and desktop observation.
+
+First fixture grant refused at preflight with no launch because nxrs processes were listed.
+Lead inspection after that report finds PIDs31068/31220 exited; remaining PID20932 is the
+normal nxrs launcher with only build child24948. No owner game is present. Grant2 transfers
+the same bus04/240s normal-window test to lead via
+`py scripts/host_window_check.py --grant X9-HOST-CONTROLS-bus04-240s --output build/host-window-20261203-grant2`.
+The immediate conflict check remains mandatory; record the owner's concurrent compiler load,
+do not close it, and do not run any other local build/test. No device fault occurred in grant1.
+Grant2 likewise launched nothing: the reported child39616 was the compiler's Windows
+`conhost.exe`, confirmed through CIM. Narrow build-console classification fixed/tested as
+`6fc1931` without exempting games or unknown descendants. Grant3 authorizes lead's same
+240s fixture with output `build/host-window-20261203-grant3`, under the corrected immediate
+check; compiler load is recorded, and no other local heavy work runs concurrently.
+Grant3 launched PID37672/guest40384 on bus04, then stopped on a client reply-reader error;
+normal exit0 in0.938s, no Vulkan/device/surface fault, all owned processes exited. The real
+owned-pipe reproduction showed CRT errno22 hides normal Windows disconnect; `69b945e` now
+uses ReadFile and validates full UTF8 newline-terminated replies before accepting109/233.
+CPU suite153 passes. Grant4 authorizes the same bounded fixture after this transport fix,
+output `build/host-window-20261203-grant4`; all other allocation constraints still apply.
+Grant4 reached real Vulkan frames/F1 and revealed a missing newline on modal rejection plus
+off-workarea help at DPI288. Both fixed in `061cf4b`; new host hash
+`38f4666553cb577f16d201ab25e97c78559715e4581120a8f80c5faa83c20b4b`, packages unchanged.
+Lead re-ran front50 tests/fmt/clippy; new workarea/scroll/real-pipe tests pass. Grant5 authorizes
+the same bounded fixture with output `build/host-window-20261203-grant5` against this new host.
+Grant4 ended exit0, no detected device/surface fault and no owned processes remained.
+
+Grant5 directly demonstrated readable F1 at DPI288, all help dismissals, input shielding with
+advancing real presents, F4 persistence, F3/F8 PNGs and F5 diagnostics. Lead inspected help and
+feedback PNGs. It caught stale fullscreen status and focus reconciliation on modal dismissal;
+fixed/tested in `5079172`, fresh host hash
+`abb1c7447706b5b2bbb6a20ee2c37104a5b43b605f2e6460f8ea9c52ca644288`.
+All318/402 package files remain unchanged. Grant5 exited0 without detected device faults and
+left no owned processes. Final correction has focused CPU evidence; no final full-window pass
+is claimed. F6/F7 remain unavailable, captures retained/synchronous, P07a/G40 still open.
+
+Owner now prioritizes shipping gameplay and explicitly rejects excessive host-testing cycles.
+No grant6 run: hand off the existing executable, retain remaining parity as docs/10 backlog,
+and return the established agent to concrete gameplay/performance implementation. Avoid broad
+reverification; use changed-behavior checks and bounded real gameplay only when needed.
 
 ### Cleanup disposition (owner request, 2026-12-03)
 

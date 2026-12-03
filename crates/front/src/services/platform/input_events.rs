@@ -1,8 +1,8 @@
 use std::sync::atomic::Ordering;
 
-use windows_sys::Win32::Foundation::WPARAM;
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_F4;
-use windows_sys::Win32::UI::WindowsAndMessaging::WM_SYSKEYDOWN;
+use windows_sys::Win32::Foundation::{HWND, WPARAM};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetFocus, VK_F4};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, WM_SYSKEYDOWN};
 
 use super::message_loop::State;
 
@@ -13,6 +13,13 @@ pub fn is_alt_f4(message: u32, key: WPARAM) -> bool {
 }
 
 pub fn focus(state: &mut State<'_>, focused: bool) {
+    if state.session.status.focused.load(Ordering::Acquire) == focused
+        && state.axes.sources.focused == focused
+        && state.axes.sources.modal == state.help
+    {
+        return;
+    }
+    super::presses::shield(state, focused, state.help);
     state.host.focus_changed(focused);
     state
         .session
@@ -26,18 +33,18 @@ pub fn focus(state: &mut State<'_>, focused: bool) {
 }
 
 pub fn keyboard(state: &mut State<'_>, virtual_key: u32, pressed: bool) {
-    if let Some(button) = input::formats::keyboard::button(virtual_key) {
-        state.host.button_changed("keyboard", button, pressed);
-        state
-            .session
-            .status
-            .input_events
-            .fetch_add(1, Ordering::AcqRel);
-        state.session.logger.line(&format!(
-            "input: keyboard {button} {}",
-            if pressed { "pressed" } else { "released" }
-        ));
-    }
+    super::presses::keyboard(state, virtual_key, pressed);
+}
+
+pub fn reconcile(hwnd: HWND, state: &mut State<'_>) {
+    // SAFETY: read-only query of this UI thread's current keyboard focus, after activation returns.
+    reconcile_with(state, || unsafe {
+        GetFocus() == hwnd && GetForegroundWindow() == hwnd
+    });
+}
+
+pub(super) fn reconcile_with(state: &mut State<'_>, observed: impl FnOnce() -> bool) {
+    focus(state, observed());
 }
 
 #[cfg(test)]

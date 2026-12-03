@@ -15,13 +15,15 @@ class Controller:
     def __init__(self, run, spec, observer=None):
         self.run, self.spec = run, spec
         mode = spec.get('mode', 'strict')
-        if mode not in ('strict', 'observation') or (mode == 'observation' and spec['kind'] != 'neptunia'):
+        if mode not in ('strict', 'observation') or (
+                mode == 'observation' and spec['kind'] != 'neptunia'):
             raise ValueError('observation mode is a Neptunia evidence-acquisition variant only')
         self.observation_only = mode == 'observation'
         self.observer = observer or (play_observe.Neptunia(spec) if spec['kind'] == 'neptunia'
                                      else play_board)
         self.activity = play_activity.Activity(observation_only=self.observation_only)
-        self.required = ({'move_left', 'move_right', 'camera', 'attack'} if spec['kind'] == 'neptunia'
+        self.required = ({'move_left', 'move_right', 'camera', 'attack'}
+                         if spec['kind'] == 'neptunia'
                          else {'lateral', 'rotation', 'landing'})
 
     def snapshot(self, name):
@@ -51,13 +53,17 @@ class Controller:
         action = dict(kind=kind, command='press %s~%g' % (names, hold),
                       before=before['capture'], issued=False,
                       observed=None if self.observation_only else False,
-                      review_status='pending/manual-review' if self.observation_only else 'automatic')
+                      review_status='pending/manual-review' if self.observation_only
+                      else 'automatic')
         self.activity.actions.append(action)
         try:
             self.run.check()
             if getattr(self.run, 'mute', False):
                 raise Inconclusive('fresh status unavailable; press withheld')
+            action['requested_at'] = self.run.now()
             reply = self.run.control(action['command'])
+            action['acknowledged_at'] = self.run.now()
+            action['host_applied_at'] = None  # Current runtime reply has no application timestamp.
             action['reply'] = reply
             if not reply or not reply.startswith('pressed '):
                 raise Inconclusive('missing/rejected press response: %r' % reply)
@@ -65,7 +71,9 @@ class Controller:
             self.run.wait(hold + 0.05)
         finally:
             # Even a lost reply may follow a delivered press. Release the exact buttons/axes.
+            action['release_requested_at'] = self.run.now()
             reply = self.run.control('release ' + names)
+            action['release_acknowledged_at'] = self.run.now()
             action['release_reply'] = reply
             self.run.note(control_probe=action.copy())
             if not reply or not reply.startswith('released '):
@@ -100,7 +108,8 @@ class Controller:
             if self.observation_only:
                 self.world_frame(before)
             elif not self.observer.ready(kind, before):
-                raise Inconclusive('needs reviewed HUD and localized %s before/after references; no input' % kind)
+                raise Inconclusive('needs reviewed HUD and localized %s before/after references; '
+                                   'no input' % kind)
             action = self.pulse(kind, names, hold, before)
             after = self.snapshot('controls-after-' + kind)
             if self.observation_only:
@@ -109,7 +118,8 @@ class Controller:
                 if kind == 'attack': action['enemy_progress_observed'] = None
                 self.world_frame(after)
                 continue
-            action.update(after=after['capture'], observed=self.observer.response(kind, before, after))
+            action.update(after=after['capture'],
+                          observed=self.observer.response(kind, before, after))
             if kind == 'attack':
                 action['enemy_progress_observed'] = self.observer.response('enemy', before, after)
             if not action['observed']:
@@ -117,7 +127,8 @@ class Controller:
 
     def world_frame(self, row):
         if row.get('overlay_gone') is not True or row.get('world_candidate') is not True:
-            raise Inconclusive('observation probe stopped: overlay, blank/loading-only or unavailable scene')
+            raise Inconclusive('observation probe stopped: overlay, blank/loading-only '
+                               'or unavailable scene')
 
     def observe_after(self):
         # No more inputs. The existing run.check/wait retains the outer hard run limit.
@@ -145,7 +156,8 @@ class Controller:
                     names = 'Up'
                 action = self.pulse(kind, names, 0.15, before)
                 after = self.await_state('play', 10, 'controls-after-' + kind)
-                action.update(after=after['capture'], observed=play_board.response(kind, before, after, direction))
+                action.update(after=after['capture'],
+                              observed=play_board.response(kind, before, after, direction))
                 if not action['observed']:
                     raise Inconclusive('%s input issued, board response not established' % kind)
 
@@ -156,7 +168,8 @@ class Controller:
             else: self.tetris()
             if self.observation_only:
                 self.observe_after()
-                reason = 'observation-only probes captured; effects and activity pending/manual-review'
+                reason = ('observation-only probes captured; effects and activity '
+                          'pending/manual-review')
                 return
             while True:
                 row = self.snapshot('controls-watch')
@@ -178,7 +191,8 @@ class Controller:
 def drive(run, spec):
     try:
         controller = Controller(run, spec)
-    except (OSError, ValueError, KeyError, TypeError, IndexError, struct.error, zlib.error) as error:
+    except (OSError, ValueError, KeyError, TypeError, IndexError,
+            struct.error, zlib.error) as error:
         play_activity.Activity(observation_only=spec.get('mode') == 'observation').save(
             run.folder, 'inconclusive: observer configuration: %s' % error)
         raise Inconclusive(str(error)) from error

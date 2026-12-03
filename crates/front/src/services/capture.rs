@@ -7,13 +7,16 @@ pub struct Frame {
 }
 
 pub fn write_png(path: &Path, frame: &Frame) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|error| format!("{}: create capture directory: {error}", parent.display()))?;
+    let length = u64::from(frame.width) * u64::from(frame.height) * 4;
+    if frame.width == 0 || frame.height == 0 || length != frame.bgra.len() as u64 {
+        return Err(format!(
+            "{}: {}",
+            path.display(),
+            crate::constants::actions::BAD_FRAME
+        ));
     }
-    let file = std::fs::File::create(path)
-        .map_err(|error| format!("{}: create capture: {error}", path.display()))?;
-    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), frame.width, frame.height);
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, frame.width, frame.height);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder
@@ -25,5 +28,9 @@ pub fn write_png(path: &Path, frame: &Frame) -> Result<(), String> {
     }
     writer
         .write_image_data(&rgb)
-        .map_err(|error| format!("{}: PNG pixels: {error}", path.display()))
+        .map_err(|error| format!("{}: PNG pixels: {error}", path.display()))?;
+    writer
+        .finish()
+        .map_err(|error| format!("{}: PNG finish: {error}", path.display()))?;
+    super::output::publish(path, &bytes)
 }

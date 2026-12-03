@@ -1,23 +1,45 @@
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::*;
 
-const TEXT: &str = "psxrs shell controls\n\nF1    Help\nF3    Capture window\nF11 / Alt+Enter    Fullscreen\nEsc    Close\n\nKeyboard\nX / Space Cross    Z Circle    C Square    V Triangle\nQ / E L1 / R1      1 / 3 L2 / R2\nArrows D-pad       Enter Options       Backspace Create\n\nControllers\nDualSense, DualShock 4, and XInput pads are detected automatically.\nInput and control-pipe events are written to run.log.";
+use crate::constants::actions::*;
 
 pub fn paint(dc: HDC, client: RECT) {
+    paint_scaled(dc, client, BASE_DPI as u32);
+}
+
+#[cfg(test)]
+#[path = "tests/help.rs"]
+mod tests;
+
+pub fn paint_scaled(dc: HDC, client: RECT, dpi: u32) {
+    text(dc, client, dpi, HELP_TEXT);
+}
+
+pub fn text(dc: HDC, client: RECT, dpi: u32, words: &str) {
+    render(dc, client, dpi, words, 0, true);
+}
+
+/// Measured and painted with the same readable font and wrap width for screen and WM_PRINTCLIENT.
+pub fn render(dc: HDC, client: RECT, dpi: u32, words: &str, offset: i32, paint: bool) -> i32 {
+    let scale = |value| crate::model::help_layout::scaled(value, dpi);
     // SAFETY: dc is valid for the active paint cycle; GDI objects are restored and deleted before return.
     unsafe {
-        let brush = CreateSolidBrush(0x00f5f5f5);
-        FillRect(dc, &client, brush);
-        DeleteObject(brush);
+        let saved = SaveDC(dc);
+        IntersectClipRect(dc, client.left, client.top, client.right, client.bottom);
+        if paint {
+            let brush = CreateSolidBrush(PAPER);
+            FillRect(dc, &client, brush);
+            DeleteObject(brush);
+        }
         SetBkMode(dc, TRANSPARENT as i32);
-        SetTextColor(dc, 0x002d2d2d);
-        let face: Vec<u16> = "Segoe UI\0".encode_utf16().collect();
+        SetTextColor(dc, INK);
+        let face: Vec<u16> = FONT_FACE.encode_utf16().collect();
         let font = CreateFontW(
-            -20,
+            -scale(TEXT_SIZE),
             0,
             0,
             0,
-            400,
+            FONT_WEIGHT,
             0,
             0,
             0,
@@ -30,20 +52,29 @@ pub fn paint(dc: HDC, client: RECT) {
         );
         let old = SelectObject(dc, font);
         let mut area = RECT {
-            left: 36,
-            top: 28,
-            right: client.right - 36,
-            bottom: client.bottom - 28,
+            left: scale(TEXT_MARGIN),
+            top: scale(TEXT_MARGIN),
+            right: client.right - scale(TEXT_MARGIN),
+            bottom: scale(TEXT_MARGIN),
         };
-        let mut text: Vec<u16> = TEXT.encode_utf16().collect();
+        let mut text: Vec<u16> = words.encode_utf16().collect();
+        let flags = DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX;
         DrawTextW(
             dc,
             text.as_mut_ptr(),
             text.len() as i32,
             &mut area,
-            DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX,
+            flags | DT_CALCRECT,
         );
+        let extent = area.bottom + scale(TEXT_MARGIN);
+        if paint {
+            area.top -= offset;
+            area.bottom -= offset;
+            DrawTextW(dc, text.as_mut_ptr(), text.len() as i32, &mut area, flags);
+        }
         SelectObject(dc, old);
         DeleteObject(font);
+        RestoreDC(dc, saved);
+        extent
     }
 }

@@ -1,9 +1,12 @@
 pub mod capture;
 pub mod control;
+pub mod diagnostics;
 pub mod icon;
 pub mod log;
 pub mod metrics;
+pub mod output;
 pub mod panel_layout;
 pub mod platform;
+pub mod reply;
 pub mod session;
 pub mod test_run;

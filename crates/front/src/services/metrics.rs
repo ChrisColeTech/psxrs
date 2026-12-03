@@ -13,14 +13,14 @@ pub struct Metrics {
 }
 
 impl Metrics {
-    pub fn start(directory: &Path) -> Result<Self, String> {
+    pub fn start(directory: &Path, backend: &str) -> Result<Self, String> {
         std::fs::create_dir_all(directory).map_err(|error| {
             format!("{}: create metrics directory: {error}", directory.display())
         })?;
         let path = directory.join(format!("metrics-{}.csv", std::process::id()));
         let mut file = std::fs::File::create(&path)
             .map_err(|error| format!("{}: create metrics: {error}", path.display()))?;
-        writeln!(file, "#backend=shell,game=unavailable: runtime not active,gpu=unavailable: runtime not active")
+        writeln!(file, "#backend={backend},gpu=see gpu_available column")
             .map_err(|error| format!("{}: write metrics metadata: {error}", path.display()))?;
         writeln!(
             file,
@@ -41,7 +41,7 @@ impl Metrics {
         let elapsed = (now - self.last_time).max(0.001);
         let cpu_percent = (cpu - self.last_cpu) / elapsed * 100.0;
         let row = format!(
-            "{now:.1},{},{:.1},{cpu_percent:.1},{:.1},0,{},{},{},{},{},{},{},{},0,0",
+            "{now:.1},{},{:.1},{cpu_percent:.1},{:.1},0,{},{},{},{},{},{},{},{},{},{}",
             status.frames.load(Ordering::Acquire),
             status.fps(),
             crate::services::platform::process::private_mb(),
@@ -53,6 +53,8 @@ impl Metrics {
             status.height.load(Ordering::Acquire),
             status.captures.load(Ordering::Acquire),
             u8::from(status.touch_down.load(Ordering::Acquire)),
+            u8::from(status.backend != "shell"),
+            u8::from(status.gpu_available.load(Ordering::Acquire)),
         );
         let _ = writeln!(self.file, "{row}");
         let _ = self.file.flush();

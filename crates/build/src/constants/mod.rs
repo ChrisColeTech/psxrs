@@ -1,5 +1,6 @@
 pub mod compile;
 pub mod guest;
+pub mod identity;
 pub mod out;
 pub mod pad;
 pub mod play;

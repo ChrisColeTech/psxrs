@@ -56,3 +56,5 @@ pub const STOP_OTHER: &str = "Stopped: {}";
 pub const ENDED: &str = "The run ended without a stop.";
 pub const NOT_STARTED: &str = "The run did not start: {}";
 pub const DETAILS: &str = "The run's output is in {}.";
+pub const HOST_DATA_SUFFIX: &str = ".host";
+pub const HOST_NOT_READY: &str = "host frame cap unavailable: window adapter not initialized";

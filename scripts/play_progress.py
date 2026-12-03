@@ -16,7 +16,9 @@ GRAPHICS = re.compile(r'graphics: (\d+) submits took (\d+) ms and (\d+) flips (\
 # A refused draw stops the run without the survey (run 46: "lift import failed: ... not supported
 # yet: ...") and is a "draw survey: not supported yet" line with it (run 47).
 TROUBLE = re.compile(r'refused|not supported|import failed|not run:|lift fault|host exception|'
-                     r'transfer stopped|panicked|lift guest stopped|psxrs-build:|survey|halted')
+                     r'transfer stopped|panicked|lift guest stopped|psxrs-build:|survey|halted|'
+                     r'VK_ERROR_|VkResult -|device lost|surface.*failed|trap:|error:|run: Stopped:',
+                     re.I)
 PREFIX = 'lift progress '
 
 
@@ -121,9 +123,11 @@ def summary(path, low, high):
     window, everywhere = collect(path, low, high)
     _, submits, flips, _, spent, frames = window.graphics
     loads = load(path, low, high)
-    lines = ['window %g to %g s of %s' % (low, high, output_of(path)),
-             'fps %.2f: %d flips in %.1f s; %d frames; submits %.1f s; load %s' % (
-                 flips / (spent / 1000) if spent else 0, flips, spent / 1000, frames,
+    lines = ['Diagnostic only; route/watch rows are not performance eligible.',
+             'window %g to %g s of %s' % (low, high, output_of(path)),
+             'fps %s: %d flips in %.1f s; %d frames; submits %.1f s; load %s' % (
+                 '%.2f' % (flips / (spent / 1000)) if spent else 'None',
+                 flips, spent / 1000, frames,
                  submits / 1000, '%d%% mean (%d to %d%%)' % (
                      sum(loads) / len(loads), min(loads), max(loads)) if loads else 'not noted')]
     listed = sum(spent for _, spent in window.renderer.values())

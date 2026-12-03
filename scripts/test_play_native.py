@@ -89,14 +89,17 @@ class Native(unittest.TestCase):
     def test_failed_native_run_keeps_exact_stop_in_shared_report(self):
         process, report = self.run_fixture(False)
         process.kill.assert_not_called()
-        self.assertEqual(report['outcome'], 'exited')
+        self.assertEqual(report['outcome'], 'failed')
+        self.assertEqual(report['process_outcome'], 'exited')
+        self.assertFalse(report['success'])
         self.assertEqual(report['exit_code'], 7)
         self.assertEqual(report['step_error'], 'native import trap: exact stop')
 
     def test_timeout_kills_only_the_owned_process_and_is_not_completion(self):
         process, report = self.run_fixture(True)
         process.kill.assert_called_once_with()
-        self.assertEqual(report['outcome'], 'timeout')
+        self.assertEqual(report['outcome'], 'failed')
+        self.assertEqual(report['process_outcome'], 'timeout')
         self.assertEqual(report['step_error'], 'bounded timeout')
 
 

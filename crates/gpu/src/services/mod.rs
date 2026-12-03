@@ -1,4 +1,5 @@
 mod batch_times;
+mod diagnostics;
 mod draw_buffers;
 mod executor;
 mod flushes;
@@ -10,6 +11,7 @@ mod host;
 mod kept;
 mod measured;
 mod new_targets;
+pub mod pacing;
 mod phases;
 mod platform;
 pub mod programs;

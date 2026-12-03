@@ -10,11 +10,12 @@ pub struct Status {
     pub captures: AtomicU64,
     pub touch_down: AtomicBool,
     pub closing: AtomicBool,
+    pub gpu_available: AtomicBool,
     /// the frames the run has shown, and its frames per second (the bits of an f64)
     pub frames: AtomicU64,
     fps: AtomicU64,
     /// `shell` (the developer window) or the backend running the game (`lift`)
-    backend: String,
+    pub backend: String,
 }
 
 impl Status {
@@ -30,6 +31,7 @@ impl Status {
             captures: AtomicU64::new(0),
             touch_down: AtomicBool::new(false),
             closing: AtomicBool::new(false),
+            gpu_available: AtomicBool::new(false),
             frames: AtomicU64::new(0),
             fps: AtomicU64::new(0),
         }
@@ -51,7 +53,7 @@ impl Status {
         let frames = self.frames.load(Ordering::Acquire);
         format!(
             "backend {}\nlifecycle {}\nseconds {:.1}\nframe {frames}\nfps {:.1}\nframes_reason {}\n\
-             gpu_reason runtime unavailable\nfocused {}\nfullscreen {}\nwindow {}x{}\ninput_events {}\n\
+             gpu_available {}\nfocused {}\nfullscreen {}\nwindow {}x{}\ninput_events {}\n\
              touch {}\ncaptures {}\npads {}\n",
             self.backend,
             if self.closing.load(Ordering::Acquire) {
@@ -65,6 +67,7 @@ impl Status {
                 0 => "no frame has been shown",
                 _ => "none",
             },
+            u8::from(self.gpu_available.load(Ordering::Acquire)),
             u8::from(self.focused.load(Ordering::Acquire)),
             u8::from(self.fullscreen.load(Ordering::Acquire)),
             self.width.load(Ordering::Acquire),

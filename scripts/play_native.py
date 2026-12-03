@@ -5,7 +5,8 @@ import time
 from pathlib import Path
 
 import play_lift
-import play_report
+import play_preflight
+import play_result
 
 
 def preflight(scenario, source):
@@ -24,7 +25,7 @@ def preflight(scenario, source):
 
 
 def start(arguments, scenario, name, source, executable, folder):
-    why = preflight(scenario, source)
+    why = play_preflight.unsupported(arguments, scenario) or preflight(scenario, source)
     if arguments.real_save:
         why = '--real-save is unavailable for a native headless test'
     wanted = getattr(arguments, 'image_sha256', None) or scenario.get('image_sha256')
@@ -48,26 +49,34 @@ def start(arguments, scenario, name, source, executable, folder):
                 manifest_sha256=play_lift.sha256(Path(source) / 'manifest.json'))
     (folder / 'run.json').write_text(json.dumps(meta, indent=1), encoding='utf-8')
     print(folder, flush=True)
-    started, timed_out = time.monotonic(), False
-    with (folder / 'run.log').open('xb') as stream:
-        process = subprocess.Popen([str(executable), str(source)], env=env,
-                                   stdin=subprocess.DEVNULL, stdout=stream,
-                                   stderr=subprocess.STDOUT)
-        try:
+    started, timed_out, code = time.monotonic(), False, None
+    process, failure, cleanup = None, None, []
+    try:
+        with (folder / 'run.log').open('xb') as stream:
+            process = subprocess.Popen([str(executable), str(source)], env=env,
+                                       stdin=subprocess.DEVNULL, stdout=stream,
+                                       stderr=subprocess.STDOUT)
             code = process.wait(timeout=seconds)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            process.kill()
-            code = process.wait()
+    except subprocess.TimeoutExpired:
+        timed_out = True
+    except (Exception, KeyboardInterrupt) as error:
+        failure = '%s: %s' % (type(error).__name__, error)
+    finally:
+        if process and code is None:
+            try:
+                process.kill()
+                code = process.wait(timeout=5)
+            except Exception as error:
+                cleanup.append('native cleanup: %s' % error)
     lines = (folder / 'run.log').read_text(encoding='utf-8', errors='replace').splitlines()
     stops = [line for line in lines if 'error:' in line or 'trap:' in line or 'fault' in line]
-    result = dict(outcome='timeout' if timed_out else 'completed' if code == 0 else 'exited',
+    outcome = 'timeout' if timed_out else 'completed' if code == 0 else 'exited'
+    result = dict(process_outcome=outcome,
                   exit_code=code, seconds=round(time.monotonic() - started, 3),
                   steps_done=0, steps=0, step_error='bounded timeout' if timed_out else
-                  (stops[-1] if stops else None),
+                  (failure or (stops[-1] if stops else None)), cleanup_errors=cleanup,
                   native_imports=sum(line.startswith('native import:') for line in lines),
                   native_metrics=[line for line in lines if line.startswith('metrics ')],
                   first_flip=False)
-    (folder / 'result.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
-    print(play_report.write(folder))
+    play_result.finish(folder, result)
     return folder

@@ -1,13 +1,25 @@
 #[cfg(windows)]
+mod actions;
+#[cfg(windows)]
 mod canvas;
 #[cfg(windows)]
 pub mod capture;
 #[cfg(windows)]
 mod commands;
 #[cfg(windows)]
+mod feedback;
+#[cfg(windows)]
 mod fullscreen;
 #[cfg(windows)]
 mod help;
+#[cfg(windows)]
+mod help_events;
+#[cfg(windows)]
+mod help_geometry;
+#[cfg(windows)]
+mod help_scroll;
+#[cfg(windows)]
+mod help_window;
 #[cfg(windows)]
 mod icon;
 #[cfg(windows)]

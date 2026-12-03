@@ -1,15 +1,17 @@
 use std::ptr;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_F1, VK_F3, VK_F11};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW, MSG,
-    PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN, WM_KEYUP,
-    WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP,
-    WM_TIMER,
+    PostMessageW, PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_DPICHANGED,
+    WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN,
+    WM_SYSKEYUP, WM_TIMER,
 };
 
-use super::{commands, fullscreen, input_events, paint, sizing, test_window, title};
+use super::{
+    actions, commands, fullscreen, help_window, input_events, paint, sizing, test_window, title,
+};
 use crate::model::{FrontHost, Key, Shows, events};
 use crate::services::icon::Image;
 
@@ -25,6 +27,10 @@ pub struct State<'a> {
     pub resizing: bool,
     pub error: Option<String>,
     pub help: bool,
+    pub help_window: HWND,
+    pub feedback: String,
+    pub feedback_window: HWND,
+    pub cap_effective: Option<u32>,
     pub last_metrics: f64,
     pub title: title::Title,
     /// What the window showed at the last tick.
@@ -61,6 +67,19 @@ pub unsafe extern "system" fn procedure(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    if matches!(message, WM_SETFOCUS | WM_KILLFOCUS) {
+        // SAFETY: EnableWindow/SetFocus may synchronously re-enter while State is borrowed by
+        // a host action. Post only scalar data; reconcile after that outer action has returned.
+        unsafe {
+            PostMessageW(
+                hwnd,
+                crate::constants::actions::FOCUS_SYNC,
+                message as usize,
+                0,
+            )
+        };
+        return 0;
+    }
     if message == WM_NCCREATE {
         // SAFETY: lparam is CREATESTRUCTW for WM_NCCREATE, and lpCreateParams is State from run().
         unsafe {
@@ -80,13 +99,22 @@ pub unsafe extern "system" fn procedure(
         return answer;
     }
     match message {
-        WM_SETFOCUS => input_events::focus(state, true),
-        WM_KILLFOCUS => input_events::focus(state, false),
+        crate::constants::actions::FOCUS_SYNC => {
+            // Retain quiet-run focus-use accounting for the original native message.
+            let _ = test_window::message(hwnd, state, wparam as u32, 0, 0);
+            if wparam as u32 == WM_KILLFOCUS {
+                input_events::focus(state, false);
+            }
+            input_events::reconcile(hwnd, state);
+        }
         WM_KEYDOWN | WM_SYSKEYDOWN if !input_events::is_alt_f4(message, wparam) => {
-            key_down(hwnd, state, wparam as u16, message == WM_SYSKEYDOWN)
+            key_down(hwnd, state, wparam as u16, message == WM_SYSKEYDOWN, lparam)
         }
         WM_KEYUP | WM_SYSKEYUP => input_events::keyboard(state, wparam as u32, false),
-        WM_SIZE if state.restore.is_none() && !state.resizing => sizing::resize(state, lparam),
+        WM_SIZE if state.restore.is_none() && !state.resizing && !state.help => {
+            sizing::resize(state, lparam)
+        }
+        crate::constants::actions::HELP_CLOSED => help_window::closed(hwnd, state),
         // the panel's text follows the screen's scale
         WM_DPICHANGED => commands::repaint(hwnd),
         WM_TIMER => commands::tick(hwnd, state),
@@ -95,7 +123,7 @@ pub unsafe extern "system" fn procedure(
             let run = state.run_state.as_deref().unwrap_or("");
             let content = paint::Content {
                 image: state.image,
-                help: state.help,
+                help: false,
                 lines: [&state.details, run],
             };
             let painted = paint::window(hwnd, &content);
@@ -127,23 +155,22 @@ pub unsafe extern "system" fn procedure(
     0
 }
 
-fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16, system: bool) {
+fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16, system: bool, lparam: LPARAM) {
+    if lparam & crate::constants::actions::REPEAT_BIT != 0 {
+        return;
+    }
+    if state.help {
+        if crate::model::actions::dismiss_help(key, false) {
+            actions::execute(hwnd, state, crate::model::actions::Action::Help);
+        }
+        return;
+    }
     if key == VK_ESCAPE {
         events::key(state.host, Key::Escape);
         // SAFETY: hwnd is live while processing its key message.
         unsafe { DestroyWindow(hwnd) };
-    } else if key == VK_F1 {
-        events::key(state.host, Key::F1);
-        commands::toggle_help(hwnd, state);
-    } else if key == VK_F3 {
-        events::key(state.host, Key::F3);
-        commands::hotkey_capture(hwnd, state);
-    } else if key == VK_F11 {
-        events::key(state.host, Key::F11);
-        sizing::toggle(hwnd, state);
-    } else if key == b'\r' as u16 && system {
-        events::key(state.host, Key::AltEnter);
-        sizing::toggle(hwnd, state);
+    } else if let Some(action) = crate::model::actions::key(key, system, false) {
+        actions::execute(hwnd, state, action);
     } else {
         input_events::keyboard(state, u32::from(key), true);
     }

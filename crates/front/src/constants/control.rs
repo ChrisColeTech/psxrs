@@ -1,6 +1,11 @@
 pub const PIPE_PREFIX: &str = r"\\.\pipe\psxrs_ctl_";
+pub const INVALID_REPLY: &str = "error: host produced an empty or invalid control reply";
+pub const REPLY_IO: &str = "control pipe reply";
 pub const HELP: &str = "commands: status, focus, press <inputs>[~seconds], release <inputs>, \
-     touch <x> <y> [seconds], capture|shot <path>, help, quit; inputs, joined with +: buttons \
+     touch <x> <y> [seconds], capture <path>, shot [path] (window), \
+     game-shot|fullres [path] (retained game), controls, cap 0|60, fullscreen 0|1, \
+     get <fps_limit|fullscreen>, set <fps_limit|fullscreen> <value>, diagnostics, \
+     cheats|record (unavailable), help, quit; inputs, joined with +: buttons \
      (Cross), a stick all the way (LUp, RLeft) or part way (L<x>/<y>, R<x>/<y>, -1 to 1, y up), \
      a trigger part way (L2:<n>, R2:<n>, above 0, up to 1); without ~seconds (30 at most) they \
      are held until they are released";
@@ -13,4 +18,5 @@ pub const BAD_RELEASE: &str = "usage: release <input[+input...]>";
 pub const BAD_TOUCH: &str = "usage: touch <x> <y> [seconds]";
 pub const BAD_CAPTURE: &str = "usage: capture <path>";
 pub const UNKNOWN: &str = "unknown command";
-pub const RUNTIME_UNAVAILABLE: &str = "unavailable: runtime is not active in shell backend";
+pub const RUNTIME_UNAVAILABLE: &str =
+    "unavailable: this diagnostic command is not connected; use diagnostics";

@@ -1,7 +1,9 @@
+pub mod actions;
 pub mod control;
 pub mod display;
 pub mod events;
 pub mod frame_rate;
+pub mod help_layout;
 pub mod host;
 pub mod shows;
 pub mod status;

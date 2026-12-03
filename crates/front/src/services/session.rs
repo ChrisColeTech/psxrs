@@ -13,6 +13,7 @@ pub struct Session {
     pub monitor: input::Monitor,
     pub metrics: super::metrics::Metrics,
     pub run_dir: PathBuf,
+    pub config_path: PathBuf,
     /// A test run: its folder holds everything written, and no controller is read.
     pub test: Option<Arc<TestRun>>,
 }
@@ -36,6 +37,7 @@ impl Session {
     ) -> Result<Self, String> {
         let run_dir =
             asked("PSXRS_RUN_DIR", test.as_ref()).unwrap_or_else(|| data_dir.to_path_buf());
+        let run_dir = std::path::absolute(&run_dir).map_err(|error| error.to_string())?;
         std::fs::create_dir_all(&run_dir)
             .map_err(|error| format!("{}: create run directory: {error}", run_dir.display()))?;
         let logger = super::log::Logger::open(&run_dir.join(crate::constants::window::LOG_FILE))?;
@@ -45,14 +47,14 @@ impl Session {
             logger.line(&line);
         }
         let metrics_dir = asked("PSXRS_METRICS", test.as_ref()).unwrap_or_else(|| run_dir.clone());
-        let metrics = super::metrics::Metrics::start(&metrics_dir)?;
+        let metrics = super::metrics::Metrics::start(&metrics_dir, backend)?;
         let (command_sender, commands) = mpsc::channel();
         super::platform::pipe::start(command_sender, logger.clone());
         let (input_sender, input) = mpsc::channel();
         let pads = input::services::monitor::pads;
         let monitor = input::Monitor::start_with(input_sender, test.is_none(), pads);
         logger.line(crate::constants::window::LOG_STARTED);
-        logger.line(&format!("backend: {backend} (GPU unavailable)"));
+        logger.line(&format!("backend: {backend}"));
         logger.line(&format!("metrics: {}", metrics.path().display()));
         Ok(Self {
             logger,
@@ -62,6 +64,7 @@ impl Session {
             monitor,
             metrics,
             run_dir,
+            config_path: data_dir.join(crate::constants::window::CONFIG_FILE),
             test,
         })
     }

@@ -26,6 +26,8 @@ impl Pressed {
 
 #[derive(Debug)]
 pub enum Command {
+    Action(super::actions::Action),
+    Get(String),
     Status,
     Focus,
     Press {

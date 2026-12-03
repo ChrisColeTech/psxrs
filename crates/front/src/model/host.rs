@@ -2,6 +2,19 @@
 /// P1's `show` verb implements it to hold the window open; the runtime's control path implements it
 /// later. Called from the message loop, on the window's thread.
 pub trait FrontHost {
+    /// Changes only the host-added presentation wait, never the guest clock or vblank.
+    fn set_fps_limit(&mut self, _fps: u32) -> Result<(), String> {
+        Err(crate::constants::actions::CAP_UNAVAILABLE.to_owned())
+    }
+
+    /// Real backend snapshot, with missing capabilities described rather than fabricated.
+    fn diagnostics(&mut self) -> String {
+        String::new()
+    }
+
+    fn gpu_available(&self) -> bool {
+        false
+    }
     /// The window gained or lost the foreground.
     fn focus_changed(&mut self, focused: bool);
 

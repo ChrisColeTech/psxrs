@@ -30,8 +30,12 @@ class Run:
         self.folder, self.process, self.steps, self.limit = folder, process, steps, seconds
         self.started = time.monotonic()
         self.steps_done = 0
+        self.current_step = None
         self.shots = 0
         self.quit_sent = False
+        self.pending = set()
+        self.deadline = None
+        self.cleaning = False
         self.events = (folder / 'steps.jsonl').open('a', encoding='utf-8')
 
     def note(self, **values):
@@ -40,34 +44,70 @@ class Run:
         self.events.flush()
 
     def control(self, line, timeout=10):
+        word, _, rest = line.partition(' ')
+        inputs = rest.split('~', 1)[0]
+        if word == 'press':
+            self.pending.add(inputs)  # Missing reply may still mean the press was applied.
+        if self.deadline and not self.cleaning and word not in ('release', 'quit'):
+            timeout = min(timeout, self.deadline.remaining())
+            if timeout <= 0:
+                raise TimeoutError('overall run deadline')
         try:
             reply = play_control.pipe(self.process.pid, line, timeout).strip()
             self.note(ctl=line, reply=reply)
+            if word == 'release' and reply.startswith('released '):
+                self.pending.discard(inputs)
             return reply
         except (OSError, TimeoutError) as error:
             self.note(ctl=line, error=str(error))
             return None
 
+    def release_inputs(self):
+        self.cleaning = True
+        if self.process.poll() is not None:
+            self.pending.clear()  # Exited host owns no live inputs; never contact a reused PID.
+            return []
+        failures = []
+        until = time.monotonic() + 2
+        for inputs in sorted(self.pending):
+            if time.monotonic() >= until:
+                failures.append('release cleanup deadline; remaining input cleared by player exit')
+                break
+            reply = self.control('release ' + inputs, 0.25)
+            if not reply or not reply.startswith('released '):
+                failures.append(inputs)
+        return failures
+
     def shot(self, name):
         self.shots += 1
         path = self.folder / ('%02d-%s.png' % (self.shots, shot_file(name)))
-        self.control('capture %s' % path, 20)
-        if not path.is_file():
-            self.note(shot=path.name, error='capture did not produce a PNG')
+        reply = self.control('capture %s' % path, 20)
+        if not reply or reply.startswith('error') or not path.is_file():
+            raise ValueError('required capture failed: %s: %r' % (path, reply))
 
     def step(self, word, rest, step):
         """One step other than wait and shot. A backend's run adds its own words here."""
         if word == 'replay':
-            source = INPUTS / rest
-            self.note(ctl=step, error='runtime is not active in shell backend' if source.exists()
-                      else 'input replay file does not exist')
-            return
-        self.control(step)
+            raise ValueError('replay is unavailable for this backend')
+        if word == 'quit':
+            if failures := self.release_inputs():
+                raise ValueError('release before quit failed: %s' % failures)
+        reply = self.control(step)
+        prefix = {'press': 'pressed ', 'release': 'released ', 'touch': 'touch down '}.get(word)
+        if prefix and (not reply or not reply.startswith(prefix)):
+            raise ValueError('required %s reply missing/rejected: %r' % (word, reply))
+        expected = (reply and 'unavailable: runtime is not active in shell backend' in reply
+                    and word in ('gfx', 'threads', 'gaps', 'counters'))
+        if not expected and (not reply or reply.startswith('error')):
+            raise ValueError('required command failed: %s: %r' % (step, reply))
         if word == 'quit':
             self.quit_sent = True
 
     def settle(self, seconds):
-        time.sleep(seconds)
+        remaining = max(0, self.limit - (time.monotonic() - self.started))
+        time.sleep(min(seconds, remaining))
+        if seconds > remaining:
+            raise TimeoutError('deadline before required wait completed')
 
     def execute(self):
         self.note(started=str(self.process.args[0]), pid=self.process.pid)
@@ -76,8 +116,9 @@ class Run:
             return 'pipe unavailable'
         for index, (step, settle) in enumerate(self.steps):
             if self.process.poll() is not None or time.monotonic() - self.started > self.limit:
-                break
+                return 'player ended or deadline before required steps completed'
             word, _, rest = step.partition(' ')
+            self.current_step = word
             self.note(step=index + 1, of=len(self.steps), action=step)
             if word == 'wait':
                 settle += float(rest)
@@ -85,7 +126,7 @@ class Run:
                 self.shot(rest)
             else:
                 self.step(word, rest, step)
-            self.steps_done = index + 1
             if settle:
                 self.settle(settle)
+            self.steps_done = index + 1
         return None

@@ -1,5 +1,6 @@
 mod app0;
 mod batch_times;
+pub(crate) mod diagnostics;
 pub mod families;
 mod gfx10_times;
 pub mod graphics;
