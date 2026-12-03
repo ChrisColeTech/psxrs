@@ -553,3 +553,219 @@ concern. P04 remains unstarted; any further experiment needs a new explicit gran
 Final pre-commit check at **03:50:09** again found no owned executable/compiler/Python process
 and bus04 at 0 MiB/0%. CPU and GPU grants are both released with this handoff. Only this report
 is staged; configured identity is unchanged and the attribution footer is omitted as requested.
+
+## One bounded matched Tetris pair — rule recorded before launch
+
+Lead holds P03 performance acceptance while accepting its device correctness. New exclusive
+GPU1/bus04 grant: exactly two foreground 240-second tetris-gameplay runs, preserved P02 host first
+(`p03-paired-base`), unchanged own P03 host second (`p03-paired-candidate`), 480-second tool bound
+each. Same accepted-sampler tetris-slots image; clear inherited PSXRS/VK options. No build/source
+change, third run, profile or automatic retry. Stop on new fault/reset/device loss.
+
+**Predeclared selection, independent of FPS:**
+
+1. Infer each run's game-clock offset from at least two readable active captures. The primary
+   comparable interval is game seconds **40–80**, selecting complete progress rows whose midpoint
+   game clocks lie in that interval. Exclude menus/loading/game-over by captures, never by FPS.
+2. Also report the **whole verified active window**: every complete progress row fully between
+   the first clearly active gameplay capture and last active capture (or before game-over).
+3. Secondary matched-draw subset: within those full active windows, pair rows chronologically
+   one-to-one by nearest midpoint game clock, at most **10 seconds apart**, requiring draws/frame
+   to differ by **at most 0.25**. Use all qualifying pairs, no FPS ranking; unmatched rows remain
+   in the full-window report. If no such pair exists, explicitly report no matched-draw evidence.
+4. Sum flips/time and component totals before dividing. Report row distributions, building/device/
+   flip and recorded call timings per frame and per draw. Similar game states or draw counts do
+   not prove identical shaders/textures/work. No pooled percentile inferred from row percentiles.
+5. Record existing harness CPU/GPU load plus read-only GPU clock/P-state and host CPU counter
+   samples during each foreground command, with the same sampler on both. Keep outputs outside
+   source; do not change clocks/power/priority or wait for low load.
+
+Existing P03 raw rows were re-read before the pair: graphics 988/1035/1082/1129 and gfx10
+992/1039/1086/1133. Exact selected totals: 2,117 flips/40.041 s, 70,006 draws, buffer/build/device
+34,056/13,635/17,589 ms, gfx10 flips 2,321 ms; CPU 8–9%. Against the specified earlier P02 pair:
+FPS -6.856%, draws/frame +3.044%, device/draw +5.656%; batch waits/frame 2.134 versus 2.260 ms.
+P03 per-frame buffer/build/device 16.087/6.441/8.308 ms. This is the concern to reproduce, not
+evidence that it is already attributed to caching. The earlier Neptunia component saving is useful
+but not end-to-end speed proof.
+
+03:54:09 preflight hashes verified: P02 host
+`93b76760267b6fcde20cacabe874a0de6a7669924ea04f5a84f3130f3fa19f44`; P03 host
+`ec6cbc94db640513420ba34a83222714ff047ea1f01e788e56d35e22a2c993e7`; source image
+`986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c`.
+
+### Built — bounded pair
+
+Report only; unchanged P02/P03 hosts above, no build, source/test modification or runtime option.
+Exactly two authorized foreground commands ran, with `PYTHONDONTWRITEBYTECODE=1` and cleared
+inherited PSXRS/VK variables:
+
+```powershell
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs\target\accepted-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs\target\accepted-p02\target\release\psxrs-build.exe --seconds 240 --label p03-paired-base --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs\target\accepted-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-x9-objects\target\release\psxrs-build.exe --seconds 240 --label p03-paired-candidate --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+```
+
+A foreground temporary wrapper passed those argv unchanged and sampled read-only clocks/counters
+about every 10.6 seconds on both runs. It joined its telemetry thread before exiting. Raw samples
+are `target/p03-paired-{base,candidate}-telemetry.jsonl`; no harness/source file was altered.
+
+### Tests — pair execution and stop condition
+
+| Output under `build/play/` | Harness / player PID | Route / player result | Whole command |
+|---|---|---|---|
+| `20261203-035726-p03-paired-base` | 35796 / 34548 | route 129.0 s; 240.7 s, exit0, test_run_used0 | 359.968 s, within 480 s |
+| `20261203-040409-p03-paired-candidate` | 34512 / 35752 | route 125.2 s; 240.8 s, exit0, test_run_used0 | 355.968 s, within 480 s |
+
+Both images remained unchanged and both control-pipe quits returned normally. Base has zero
+fault/refusal/stop lines. **Candidate has one new import failure despite harness exit0**:
+
+```text
+player.out.txt:1168:
+lift import failed: library=libSceAgcDriver function=sceAgcDriverSubmitDcb nid=UglJIZjGssM thread=4 caller=0x140a8058f reason=gpu gfx10 submit: the gfx10 buffer at 0x880c00580: PM4 packet at word 1817: gpu present rendered: Vulkan surface capability query failed with VkResult -1000000000
+```
+
+`-1000000000` is `VK_ERROR_SURFACE_LOST_KHR`, not device loss. The following report explicitly
+marks a Flip and Release **not done**. The error follows the completed 230.084-second progress
+block; it has no timestamp. Front log lines 1098–1100 record quit at 240.24/240.27 s and window
+closure at 240.28 s. This is consistent with a close/present race, but cross-file ordering does
+not prove the error occurred after quit. Do not classify this candidate as fault-free or hide
+the error behind result.json's `completed` status. Its primary/full performance rows had already
+been emitted before the error line and remain diagnostic measurements, not clean acceptance.
+
+The grant stopped on discovery of that error in the completed command's full-log summary. No
+third run, correction or retry followed. At 04:10:29 all owned processes were gone and bus04 was
+0 MiB/0%, P8, graphics180/memory405 MHz. Display/nvlddmkm events since pair launch: **zero**.
+
+### Verified — predeclared windows and comparisons
+
+Opened first active captures, sheets 6/7 and individual game-clock captures. Base `059-watch`
+(129.2 s) and candidate `057-watch` (125.4 s) still show countdown; they are excluded. Base
+`060-watch` at 134.3 s and candidate `058-watch` at 130.6 s show falling pieces at game 00:00:03.
+Base `068-watch` at 175.0 s and candidate `066-watch` at 171.2 s both show 00:00:43. Later
+candidate `074-watch` at 211.8 s shows 00:01:24; base sheet-7 also provides later clocks. Offsets
+are approximately **131–132 s / 127–128 s**, with integer game-clock/capture granularity.
+
+The rule therefore selects primary rows stamped **180/190/200/210 s in each run**, with midpoint
+game clocks approximately 43/53/63/73 versus 47/57/67/77. Equal wall selection here is a consequence
+of the predeclared rule, not an assumption of equal route completion or identical work.
+
+Whole verified active spans: **134.3–236.0 s base, 130.6–232.2 s candidate**. Candidate's final
+237.3-second capture shows a gray-block fill/end transition and is excluded; the preceding active
+232.2-second capture is the bound. Every complete row fully inside those spans is retained:
+**150/160/170/180/190/200/210/220/230**, nine rows each. Menus/countdown/end transition are not
+counted as active gameplay. Different pieces and starfield versus hexagonal backgrounds remain
+visible, so equal draw counts still do not prove an identical workload.
+
+Matched-draw subset: **eight pairs**, rows **160 through 230** paired in chronological order.
+Each pair is about four game seconds apart and within 0.25 draws/frame. The sole excluded pair
+at 150 s differs by **0.2852 draws/frame** (31.5682 versus 31.8534), so it fails the predeclared
+threshold; it remains in the whole-window results. No FPS-ranking selection was used.
+
+| Window | P02 base | P03 candidate | Candidate difference |
+|---|---|---|---|
+| Primary flips / time / FPS | 2,259 / 40.044 s / **56.413** | 2,194 / 40.043 s / **54.791** | **-2.875% FPS** |
+| Primary draws/frame | **32.067729** (72,441 draws) | **32.067001** (70,355 draws) | essentially equal |
+| Primary device/draw | **0.236689 ms** | **0.248938 ms** | **+5.175%** |
+| Whole flips / time / FPS | 5,100 / 90.083 s / **56.614** | 4,966 / 90.092 s / **55.121** | **-2.637% FPS** |
+| Whole draws/frame | **32.021765** (163,311 draws) | **32.062626** (159,223 draws) | +0.040861 draws/frame |
+| Whole device/draw | **0.236359 ms** | **0.248161 ms** | **+4.993%** |
+| Matched flips / time / FPS | 4,528 / 80.083 s / **56.541** | 4,400 / 80.086 s / **54.941** | **-2.830% FPS** |
+| Matched draws/frame | **32.079064** (145,254 draws) | **32.089545** (141,194 draws) | +0.010482 draws/frame |
+| Matched device/draw | **0.236255 ms** | **0.248523 ms** | **+5.193%** |
+
+**Primary exact raw totals and normalization** (times nested where noted; do not add them):
+
+| Component | Base total ms | P03 total ms | Base / P03 ms per frame | Base / P03 ms per draw |
+|---|---:|---:|---|---|
+| gfx10 buffers | 33,858 | 33,871 | 14.988 / 15.438 | 0.467387 / 0.481430 |
+| Nested building | 13,429 | 13,555 | 5.945 / 6.178 | 0.185378 / 0.192666 |
+| Nested device | 17,146 | 17,514 | 7.590 / 7.983 | 0.236689 / 0.248938 |
+| gfx10 flips | 2,747 | 2,276 | 1.216 / 1.037 | 0.037921 / 0.032350 |
+| Present phase | 661 | 689 | 0.293 / 0.314 | 0.009125 / 0.009793 |
+| Batch waits, shown + alone | 5,062 | 4,511 | 2.241 / 2.056 | 0.069878 / 0.064118 |
+| sceAgcDriverSubmitDcb calls | 33,875 (2,262 calls) | 33,872 (2,190 calls) | 14.996 / 15.438 | 0.467622 / 0.481444 |
+| sceAgcSetCxRegIndirectPatchAddRegisters | 1,087 (342,798 calls) | 1,056 (331,833 calls) | 0.4812 / 0.4813 | 0.015005 / 0.015010 |
+
+Call rows were deduplicated between the same progress line's most/longest lists. Call and graphics
+snapshots have slightly different boundaries, so submit-call counts need not equal flips exactly.
+These are named emitted call totals, not a fabricated sum over all HLE calls or a profiler.
+
+Whole-window buffer/build/device/flip totals: base **76,122/30,134/38,600/6,176 ms**, candidate
+**76,122/30,273/39,513/5,159 ms**. Corresponding ms/frame:
+**14.926/5.909/7.569/1.211** versus **15.329/6.096/7.957/1.039**; ms/draw:
+**0.466117/0.184519/0.236359/0.037817** versus **0.478084/0.190130/0.248161/0.032401**.
+Matched-subset totals: **67,697/26,812/34,317/5,491 ms** versus
+**67,677/26,959/35,090/4,584 ms**, with device ms/frame **7.579 versus 7.975**.
+
+Primary distributions: base medians **17.5/17.6/17.7/17.7 ms**, p95 **18.3–18.8**, worst **23.8**;
+candidate medians **18.2/18.1/18.1/18.2 ms**, p95 **19.3–19.6**, worst **26.5**.
+Whole-window medians/p95/worst: base **17.4–17.7 / 18.3–18.8 / 24.3 ms**; candidate
+**17.6–18.2 / 18.9–19.8 / 30.2 ms**. These are row distributions, not pooled percentiles.
+Matched subset retains base **17.5–17.7 / 18.3–18.8 / 24.3**, candidate
+**17.6–18.2 / 19.0–19.8 / 30.2 ms**.
+
+Traceability: both runs' primary graphics rows **911/958/1005/1052**; whole graphics rows
+**770/817/864/911/958/1005/1052/1099/1146**, with gfx10 four lines after each. Read-only analysis
+uses the existing progress parser for phases plus direct raw gfx10/call rows. The independent
+full-log scan still records the candidate failure, regardless of window selection.
+
+**Load/clock observations, not a hardware diagnosis:** the harness sampled active CPU load
+**8–9% base / 9–11% candidate**. Extra read-only samples over verified active captures:
+GPU graphics **1530–1612 / 1492–1590 MHz**, memory **810 MHz both**, **P5 both**, GPU utilization
+**14–16% / 13–16%**, memory **760 MiB both**. Windows ProcessorInformation reported nominal
+ProcessorFrequency **3366 MHz** and PercentProcessorPerformance **96** for both active sample
+sets; these are aggregate Windows counters, not a per-core effective-frequency measurement.
+Sampled CPU utility was **7–9% / 9–14%**. The same telemetry ran on both; no clock/power/priority
+change or quiet-machine wait occurred. The modest observed clock/load differences do not establish
+hardware as the cause, and are not used to dismiss the measured per-draw disadvantage.
+
+### Unproven — decision and one bounded code proposal
+
+**The device/draw disadvantage reproduced above 3%, even with matched draw counts.** The original
+6.86% FPS gap narrowed to about 2.9%, but the repeated ~5.2% device/draw increase is evidence
+against explaining the entire concern by one extra draw/frame. Background/shader/texture state
+and CPU load still differ; this is not an isolated causal proof. Keep P03 held for a bounded
+code-local correction decision and the new surface-loss finding, rather than another title loop.
+
+Concrete next candidate, **proposed only, not implemented**: specialize the small image-owned
+view cache with a last-hit **resident index and full-key equality** before a bounded 32-entry
+lookup, retaining the current mutex and LRU eviction semantics. A compact resident-entry vector
+can avoid a full HashMap hash/probe for repeated one/few-view images without an extra owning hot
+Arc or a pinned entry outside the 32-key bound. Capacity zero/one, old leases, fallible creation,
+creation counters and view-before-parent drop behavior must continue passing unchanged tests.
+Limit changes to view retention and its focused tests; leave sampler ownership, image contents,
+descriptors and synchronization alone. This is a hypothesis to test, not a promised 5% recovery.
+
+Source evidence: `resources/view_cache.rs:50–62` locks on every lookup and calls
+`Kept::get_or`; `services/kept.rs:68–72,91–101` performs HashMap lookup/full-key hashing and clones
+the Arc on every hit. `ViewKey` is fixed-size; **there is no established heap allocation on a hit**.
+The sampler path also hashes and clones but the Arc is the accepted lifetime lease; removing it
+is not an acceptable shortcut. The proposed bounded lookup targets identifiable added CPU work,
+without pretending its isolated cost was measured by this pair. Require focused CPU policy/key/
+lifetime tests and a separately granted existing device-fixture comparison before title acceptance;
+no new profiling run or extra feature has been launched here.
+
+The separate surface-loss hypothesis has source support: `front/.../commands.rs:113–118` sets
+closing, calls `quit_requested`, then immediately destroys the HWND; `gpu/.../present/swapchain.rs:
+75–82` queries surface capabilities during present and propagates failure. These paths were not
+changed by P03. Review producer-stop/window-destruction ordering under its own brief; do not hide
+SURFACE_LOST or count its unexecuted Flip/Release as success. Exact cross-thread timing remains
+unproven, so this report does not declare the new failure harmless or definitively preexisting.
+
+### Slips — bounded pair
+
+No extra GPU run, retry, build, source change, main/push/ledger edit or automatic optimization.
+Both foreground commands completed within bounds, including reports; total command time was
+**715.936 s (11.93 minutes)**. Source/host hashes were unchanged between runs and after both;
+manifest stayed `ffcf5d17e9be9faa93f86c1769c329829f43ae5ff5adb9ed7ae1e5f284f4b4cd`.
+The new error was discovered by the full-log summary after the player closed, then the grant
+was stopped. It is explicitly retained in the report; no clean-run claim is made for candidate.
+
+### Questions — bounded pair
+
+Lead disposition requested: a single scoped view-cache lookup correction versus retaining the
+held candidate, plus ownership of the surface-loss/close-order finding. No third title run is
+proposed. P04 remains unstarted and must branch only from accepted main after P03 disposition.
+
+Final pre-commit check **04:21:07**: no owned player/harness/telemetry/compiler process; bus04
+0 MiB/0%, no retained workload. Grant released. Only this report is committed on the wave branch,
+using configured identity and no attribution footer.
