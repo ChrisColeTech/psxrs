@@ -1,6 +1,5 @@
-//! Draws recorded into one command buffer, and submitted and waited for together. **Nothing
-//! is in flight while the next draws are recorded.** A draw's objects stay here until its
-//! batch has finished, so nothing it uses is destroyed or reused early.
+//! Draws recorded into one command buffer. Submission transfers their owners to a completion
+//! slot, or waits synchronously. Recording the next batch cannot recycle a pending slot.
 //!
 //! When a batch must end: `docs/waves/BATCH.md`, "Flush rules".
 
@@ -91,20 +90,22 @@ impl Batch {
         self.load.add(load);
     }
 
-    /// Submits the draws and waits for them. Whether or not that works, none is still
-    /// running when this returns them, and the batch is empty. Its submit's times come with
-    /// them, when it worked.
+    /// Submits and waits. An error is not completion: the caller quarantines the returned owners.
     pub fn finish(&mut self, commands: &mut Commands) -> Finished {
         let submitted = commands.submit(None, None);
         let timing = commands.take_timing();
+        #[cfg(test)]
+        self.timed.extend(timing);
+        (self.end(), submitted, timing)
+    }
+
+    /// Transfer owners only after submission has an owner, or into the synchronous retirement path.
+    pub fn end(&mut self) -> Vec<DrawObjects> {
         self.open = false;
         self.load = Load::default();
         #[cfg(test)]
-        {
-            self.ended.push(self.draws.len());
-            self.timed.extend(timing);
-        }
-        (std::mem::take(&mut self.draws), submitted, timing)
+        self.ended.push(self.draws.len());
+        std::mem::take(&mut self.draws)
     }
 }
 

@@ -42,7 +42,7 @@ pub(super) struct DrawObjects {
     pub kept_streams: Vec<Arc<Piece>>,
     pub index_buffer: Option<Place>,
     /// What a rectangle list's rectangles are counted with.
-    pub rectangles: Option<super::rectangles::Count>,
+    pub rectangles: Option<Arc<super::rectangles::Count>>,
     /// What the draw's samples are counted with, when they are.
     pub samples: Option<super::samples::Samples>,
 }
@@ -61,7 +61,7 @@ impl DrawObjects {
             let make = |key: &PipelineKey| Pipeline::create(context, key);
             held.pipelines.get_or(PipelineKey::new(request), make)
         })?;
-        let rectangles = super::rectangles::Count::create(context, request)?;
+        let rectangles = super::rectangles::Count::create(context, request)?.map(Arc::new);
         let stages = [Some(&request.vertex), request.pixel.as_ref()];
         let mut needed = Capacity::new(stages.iter().flatten().count())?;
         for stage in stages.iter().flatten() {

@@ -1,6 +1,6 @@
 //! How long batches of recorded draws took, for each reason they ended, since they were last
 //! taken: the GPU's own time between the first and last command (timestamp queries), and how
-//! long the CPU waited from the submit to its fence. For a developer's progress line. A batch
+//! long the CPU blocked on its fence, including deferred-label dependencies before retirement. A batch
 //! whose submit failed counts in neither.
 
 use std::sync::atomic::{AtomicU64, Ordering};

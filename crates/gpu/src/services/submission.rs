@@ -8,7 +8,6 @@ use super::host::Host;
 use super::measured::{self, Span, spent};
 use super::phases::{Phase, timed};
 use super::programs;
-use super::renderer::DeviceRenderer;
 use std::sync::atomic::Ordering;
 
 use crate::constants::registers::{PIXEL_PROGRAM, VERTEX_PROGRAM};
@@ -31,8 +30,12 @@ fn surveyed(registers: &Registers, memory: &dyn GuestAccess) -> String {
     format!("{state}; vertex program {vertex}, pixel program {pixel}")
 }
 
+#[cfg(test)]
+#[path = "tests/overlap_executor.rs"]
+mod overlap_executor;
+
 /// The device renderer, with what the draw used added to a refusal.
-struct Describing<'a>(&'a mut DeviceRenderer);
+struct Describing<'a>(&'a mut dyn Renderer);
 
 impl Renderer for Describing<'_> {
     fn draw(
@@ -59,6 +62,10 @@ impl Renderer for Describing<'_> {
     /// The survey leaves out refused draws only: a batch that fails still stops the run.
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
         self.0.finish(why)
+    }
+
+    fn send(&mut self, why: Flush) -> Result<Option<super::completion::Done>, Error> {
+        self.0.send(why)
     }
 }
 
@@ -106,7 +113,7 @@ impl Host {
             let words = spent(Span::CommandReads, || read(draw, memory))?;
             let pair = (constant.address, constants);
             let ran = spent(Span::Packets, || {
-                executor.run_pair(&words, pair, memory, &mut Describing(&mut renderer))
+                executor.run_pair(&words, pair, memory, &mut Describing(&mut *renderer))
             });
             if ran.is_err() {
                 for line in executor.take_remaining(memory) {
@@ -128,6 +135,6 @@ impl Host {
         let mut executor = self.executor()?;
         let mut renderer = self.renderer()?;
         let _queue = self.lock()?;
-        executor.run(words, memory, &mut Describing(&mut renderer))
+        executor.run(words, memory, &mut Describing(&mut *renderer))
     }
 }

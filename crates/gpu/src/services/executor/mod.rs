@@ -7,8 +7,10 @@
 
 mod constant_engine;
 mod constant_packets;
+mod deferred;
 mod draws;
 mod memory;
+mod operation;
 mod pair;
 mod remaining;
 mod renderer;
@@ -20,6 +22,7 @@ use crate::constants::opcodes::*;
 use crate::formats::pm4::{self, Packet};
 use crate::model::{Error, Registers};
 use constant_engine::{ConstantEngine, Frame};
+use deferred::Ordered;
 pub use renderer::Renderer;
 use renderer::{finished, needs_draws_done};
 
@@ -74,14 +77,19 @@ impl Executor {
     ) -> Result<(), Error> {
         self.stopped.clear();
         self.left.clear();
-        let ran = self.run_nested(words, memory, renderer, 0);
-        finished(ran, renderer)
+        let memory = Ordered::new(memory);
+        let ran = self.run_nested(words, &memory, renderer, 0);
+        let result = finished(ran, renderer, &memory);
+        if result.is_err() {
+            self.events.clear();
+        }
+        result
     }
 
     fn run_nested(
         &mut self,
         words: &[u32],
-        memory: &dyn GuestAccess,
+        memory: &Ordered<'_>,
         renderer: &mut dyn Renderer,
         depth: u32,
     ) -> Result<(), Error> {
@@ -106,7 +114,7 @@ impl Executor {
     fn packet(
         &mut self,
         (offset, packet): (usize, Packet<'_>),
-        memory: &dyn GuestAccess,
+        memory: &Ordered<'_>,
         renderer: &mut dyn Renderer,
         depth: u32,
     ) -> Result<(), Error> {
@@ -135,63 +143,6 @@ impl Executor {
                     Error::Command { reason, .. } => at(reason),
                     other => at(other.to_string()),
                 }),
-        }
-    }
-
-    fn operation(
-        &mut self,
-        opcode: u8,
-        predicated: bool,
-        body: &[u32],
-        memory: &dyn GuestAccess,
-        renderer: &mut dyn Renderer,
-    ) -> Result<(), Error> {
-        let stop = |reason: String| Error::command(0, reason);
-        if let Some(why) = needs_draws_done(opcode) {
-            renderer.finish(why)?;
-        }
-        if let Some((first, values)) = pm4::register_write(opcode, body) {
-            return self
-                .registers
-                .write(first, values)
-                .ok_or_else(|| stop(format!("registers from {first:#x} leave the file")));
-        }
-        match opcode {
-            // Fillers, markers and hints the driver leaves for itself.
-            NOP => Ok(()),
-            // Which register blocks a context switch loads and shadows: there is one context.
-            CONTEXT_CONTROL => Ok(()),
-            // Waits inside the draw engine and cache flushes: the draws run in order, with the
-            // barriers they need between them, and none reads guest memory once recorded.
-            ACQUIRE_MEMORY | PFP_SYNC_ME => Ok(()),
-            // The constant engine may now change what the draws before the increment read:
-            // each has its own copy.
-            INCREMENT_DRAW_COUNTER => self.constants.draws_done(memory),
-            WAIT_ON_CONSTANT_COUNTER => self.constants.catch_up(memory),
-            CLEAR_STATE => self.registers.clear_context(),
-            INDEX_TYPE | INDEX_BASE | INDEX_BUFFER_SIZE | NUM_INSTANCES => {
-                self.index_state(opcode, body).map_err(stop)
-            }
-            DRAW_INDEX_2 | DRAW_INDEX_OFFSET_2 | DRAW_INDEX_AUTO => {
-                let draw = self.draw(opcode, predicated, body).map_err(stop)?;
-                renderer.draw(&self.registers, &draw, memory)
-            }
-            WRITE_DATA => memory::write_data(body, memory).map_err(stop),
-            DMA_DATA => transfers::dma_data(body, &mut self.registers, memory).map_err(stop),
-            EVENT_WRITE => memory::event(body).map_err(stop),
-            EVENT_WRITE_END_OF_PIPE => {
-                if memory::end_of_pipe(body, memory).map_err(stop)? {
-                    let ident = END_OF_PIPE_EVENT;
-                    self.events.push(GraphicsEvent::EndOfPipe { ident });
-                }
-                Ok(())
-            }
-            EVENT_WRITE_END_OF_SHADER => memory::end_of_shader(body, memory).map_err(stop),
-            WAIT_REGISTER_OR_MEMORY => memory::wait(body, &self.registers, memory).map_err(stop),
-            other => {
-                let name = pm4::opcode_name(other).unwrap_or("an unknown operation");
-                Err(stop(format!("{name} ({other:#04x}) is not executed yet")))
-            }
         }
     }
 }

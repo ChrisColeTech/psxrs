@@ -13,9 +13,9 @@ pub use model::{
     SurfaceShape,
 };
 pub use services::{
-    BatchTimes, DrawBuffers, Executor, Flush, Gfx10Counts, Gfx10Queue, Gfx10Spent, Gfx10Textures,
-    Gfx10Times, Host, HostOptions, HostSource, NewTargets, Renderer, StreamCopies, WatchChecks,
-    execute_compute, execute_copy, programs, start_measuring, take_batch_times, take_draw_buffers,
-    take_flushes, take_gfx10_textures, take_gfx10_times, take_measures, take_new_targets,
-    take_phases, take_stream_copies, watch_check_lines,
+    BatchTimes, Completion, Done, DrawBuffers, Executor, Flush, Gfx10Counts, Gfx10Queue,
+    Gfx10Spent, Gfx10Textures, Gfx10Times, Host, HostOptions, HostSource, NewTargets, Renderer,
+    StreamCopies, WatchChecks, execute_compute, execute_copy, programs, start_measuring,
+    take_batch_times, take_draw_buffers, take_flushes, take_gfx10_textures, take_gfx10_times,
+    take_measures, take_new_targets, take_phases, take_stream_copies, watch_check_lines,
 };

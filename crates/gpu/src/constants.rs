@@ -3,6 +3,7 @@ pub mod gfx10;
 pub mod gfx10_draw;
 pub mod objects;
 pub mod opcodes;
+pub mod overlap;
 pub mod prepare;
 pub use prepare::{DESCRIPTOR_SPAN_BYTES, PREPARE_SCRATCH_BYTES, READ_PLAN_RANGE};
 pub mod registers;

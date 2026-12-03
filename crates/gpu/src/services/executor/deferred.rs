@@ -1,0 +1,154 @@
+//! Bounded packet-ordered writes, carrying the exact submission proof that precedes each.
+use super::memory;
+use crate::constants::overlap as words;
+use crate::model::Error;
+use crate::services::completion::Done;
+use crate::services::phases::{Phase, timed_uncounted};
+use os::{GuestAccess, RegistryError, watch};
+use std::collections::VecDeque;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
+
+struct Entry {
+    body: [u32; 5],
+    address: u64,
+    length: u64,
+    done: Option<Done>,
+}
+
+pub(super) struct Ordered<'a> {
+    pub memory: &'a dyn GuestAccess,
+    queue: Mutex<VecDeque<Entry>>,
+    pending: AtomicBool,
+}
+
+impl<'a> Ordered<'a> {
+    pub fn new(memory: &'a dyn GuestAccess) -> Self {
+        Self {
+            memory,
+            queue: Mutex::new(VecDeque::new()),
+            pending: AtomicBool::new(false),
+        }
+    }
+
+    /// Validate before submitting anything or writing bytes, including interrupt-only forms.
+    pub fn validate(body: &[u32]) -> Result<[u32; 5], Error> {
+        let body = memory::words(body).map_err(|reason| Error::command(0, reason))?;
+        let [_, _, control, _, _] = body;
+        let (interrupt, select) = (control >> 24 & 3, control >> 29);
+        if select > 4 || interrupt == 3 || (interrupt == 1 && select != 0) {
+            return Err(Error::command(
+                0,
+                format!("{} {control:#x}", words::EOP_CONTROL),
+            ));
+        }
+        Ok(body)
+    }
+
+    pub fn push(&self, body: [u32; 5], done: Option<Done>) -> Result<(), Error> {
+        let synchronous = done.is_none();
+        if self
+            .queue
+            .lock()
+            .map_err(|_| Error::Driver(words::DEFERRED.into()))?
+            .len()
+            == words::DEFERRED_LIMIT
+        {
+            self.settle()?;
+        }
+        let [_, low, control, _, _] = body;
+        let address = u64::from(low) | u64::from(control & 0xffff) << 32;
+        let length = match control >> 29 {
+            0 => 0,
+            1 => 4,
+            _ => 8,
+        };
+        let mut queue = self
+            .queue
+            .lock()
+            .map_err(|_| Error::Driver(words::DEFERRED.into()))?;
+        queue.push_back(Entry {
+            body,
+            address,
+            length,
+            done,
+        });
+        self.pending.store(true, Ordering::Release);
+        drop(queue);
+        if synchronous {
+            self.settle()?;
+        }
+        Ok(())
+    }
+
+    /// A later completion never bypasses an earlier packet. Failed waits leave entries intact.
+    pub fn settle(&self) -> Result<(), Error> {
+        self.through(None)
+    }
+
+    fn through(&self, last: Option<usize>) -> Result<(), Error> {
+        let mut queue = self
+            .queue
+            .lock()
+            .map_err(|_| Error::Driver(words::DEFERRED.into()))?;
+        let count = last.map_or(queue.len(), |index| index + 1);
+        for _ in 0..count {
+            let Some(entry) = queue.front() else { break };
+            if let Some(done) = &entry.done {
+                timed_uncounted(Phase::Batches, || done.wait())?;
+            }
+            memory::end_of_pipe(&entry.body, self.memory)
+                .map_err(|reason| Error::command(0, reason))?;
+            queue.pop_front();
+        }
+        self.pending.store(!queue.is_empty(), Ordering::Release);
+        Ok(())
+    }
+
+    fn before(&self, address: u64, length: u64) -> Result<(), RegistryError> {
+        if !self.pending.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let check = || {
+            let queue = self
+                .queue
+                .lock()
+                .map_err(|_| Error::Driver(words::DEFERRED.into()))?;
+            let last = queue.iter().rposition(|entry| {
+                entry.length != 0
+                    && length != 0
+                    && address < entry.address.saturating_add(entry.length)
+                    && entry.address < address.saturating_add(length)
+            });
+            drop(queue);
+            if let Some(last) = last {
+                self.through(Some(last))?;
+            }
+            Ok::<_, Error>(())
+        };
+        check().map_err(|error| RegistryError::new("gpu", "deferred write", error.to_string()))
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/overlap_deferred.rs"]
+mod tests;
+
+impl GuestAccess for Ordered<'_> {
+    fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
+        self.before(address, bytes.len() as u64)?;
+        self.memory.read(address, bytes)
+    }
+    fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
+        self.before(address, bytes.len() as u64)?;
+        self.memory.write(address, bytes)
+    }
+    fn watch(&self, address: u64, length: u64, since: Option<watch::Stamp>) -> watch::Watched {
+        match self.before(address, length) {
+            Ok(()) => self.memory.watch(address, length, since),
+            Err(_) => watch::Watched::unknown(),
+        }
+    }
+}

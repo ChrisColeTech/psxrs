@@ -1,0 +1,63 @@
+//! Packet side effects and completion boundaries, shared by nested and paired streams.
+use super::{Executor, Ordered, Renderer, memory, needs_draws_done, transfers};
+use crate::constants::opcodes::*;
+use crate::formats::pm4;
+use crate::model::Error;
+use os::GraphicsEvent;
+
+impl Executor {
+    pub(super) fn operation(
+        &mut self,
+        opcode: u8,
+        predicated: bool,
+        body: &[u32],
+        memory: &Ordered<'_>,
+        renderer: &mut dyn Renderer,
+    ) -> Result<(), Error> {
+        let stop = |reason: String| Error::command(0, reason);
+        if let Some(why) = needs_draws_done(opcode) {
+            renderer.finish(why)?;
+            memory.settle()?;
+        }
+        if let Some((first, values)) = pm4::register_write(opcode, body) {
+            return self
+                .registers
+                .write(first, values)
+                .ok_or_else(|| stop(format!("registers from {first:#x} leave the file")));
+        }
+        match opcode {
+            NOP | CONTEXT_CONTROL => Ok(()),
+            // Draws have immutable host snapshots; device target uses retain their barriers.
+            ACQUIRE_MEMORY | PFP_SYNC_ME => Ok(()),
+            INCREMENT_DRAW_COUNTER => self.constants.draws_done(memory),
+            WAIT_ON_CONSTANT_COUNTER => self.constants.catch_up(memory),
+            CLEAR_STATE => self.registers.clear_context(),
+            INDEX_TYPE | INDEX_BASE | INDEX_BUFFER_SIZE | NUM_INSTANCES => {
+                self.index_state(opcode, body).map_err(stop)
+            }
+            DRAW_INDEX_2 | DRAW_INDEX_OFFSET_2 | DRAW_INDEX_AUTO => {
+                let draw = self.draw(opcode, predicated, body).map_err(stop)?;
+                renderer.draw(&self.registers, &draw, memory)
+            }
+            WRITE_DATA => memory::write_data(body, memory).map_err(stop),
+            DMA_DATA => transfers::dma_data(body, &mut self.registers, memory).map_err(stop),
+            EVENT_WRITE => memory::event(body).map_err(stop),
+            EVENT_WRITE_END_OF_PIPE => {
+                let body = Ordered::validate(body)?;
+                let done = renderer.send(crate::services::flushes::Flush::EndOfPipe)?;
+                memory.push(body, done)?;
+                if body[2] >> 24 & 3 != 0 {
+                    let ident = END_OF_PIPE_EVENT;
+                    self.events.push(GraphicsEvent::EndOfPipe { ident });
+                }
+                Ok(())
+            }
+            EVENT_WRITE_END_OF_SHADER => memory::end_of_shader(body, memory).map_err(stop),
+            WAIT_REGISTER_OR_MEMORY => memory::wait(body, &self.registers, memory).map_err(stop),
+            other => {
+                let name = pm4::opcode_name(other).unwrap_or("an unknown operation");
+                Err(stop(format!("{name} ({other:#04x}) is not executed yet")))
+            }
+        }
+    }
+}

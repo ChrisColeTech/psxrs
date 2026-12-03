@@ -5,6 +5,8 @@ mod barriers;
 mod blocks;
 mod buffer;
 mod commands;
+mod completion;
+mod fence_state;
 mod format_features;
 mod free_ranges;
 mod image;
@@ -13,6 +15,7 @@ mod image_allocation;
 mod memory_place;
 mod texels;
 mod timestamps;
+mod uncertain;
 mod view_cache;
 mod view_key;
 

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
+use crate::constants::overlap::{DRAW_LIMIT, MAX_DRAW_BYTES, SLOTS};
 use crate::constants::{DRAW_CHUNK_BYTES, FULL_DRAW_BYTES, KEPT_DRAW_BYTES};
 use crate::model::Error;
 use crate::services::draw_buffers;
@@ -101,8 +102,11 @@ impl DrawMemory {
 
     /// Starts a draw whose data has these lengths: it goes after every earlier draw's, in one
     /// buffer. Answers how many bytes it takes.
-    pub fn begin(&mut self, lengths: impl Iterator<Item = usize>) -> Result<u64, Error> {
-        let wanted: u64 = lengths.map(|length| self.room(length)).sum();
+    pub fn begin(&mut self, mut lengths: impl Iterator<Item = usize>) -> Result<u64, Error> {
+        let wanted = lengths
+            .try_fold(0u64, |sum, length| sum.checked_add(self.room(length)))
+            .filter(|wanted| *wanted <= crate::constants::BATCH_BYTES)
+            .ok_or_else(|| Error::Unsupported(DRAW_LIMIT.into()))?;
         while let Some(held) = self.buffers.get(self.current) {
             if self.used + wanted <= held.size {
                 return Ok(wanted);
@@ -111,6 +115,10 @@ impl DrawMemory {
             self.used = 0;
         }
         let size = wanted.next_power_of_two().max(DRAW_CHUNK_BYTES);
+        let allocated: u64 = self.buffers.iter().map(|held| held.size).sum();
+        if allocated.saturating_add(size) > MAX_DRAW_BYTES / SLOTS as u64 {
+            return Err(Error::Unsupported(DRAW_LIMIT.into()));
+        }
         let made = draw_buffers::made(size, || HostBuffer::create(&self.context, size, DRAW_USAGE));
         self.buffers.push(made?);
         #[cfg(test)]
