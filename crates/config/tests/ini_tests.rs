@@ -119,8 +119,10 @@ fn invalid_save_does_not_damage_last_good_document() {
     let _ = std::fs::remove_file(&path);
     Config::default().save(&path).expect("default");
     let old = std::fs::read(&path).expect("old");
-    let mut config = Config::default();
-    config.fps_limit = 30;
+    let config = Config {
+        fps_limit: 30,
+        ..Config::default()
+    };
     assert!(config.save(&path).is_err());
     assert_eq!(std::fs::read(&path).expect("preserved"), old);
     std::fs::remove_file(path).expect("cleanup");

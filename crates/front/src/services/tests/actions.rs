@@ -25,7 +25,7 @@ fn pipe_routes_to_the_keyboard_actions_and_preserves_capture_compatibility() {
     }
     assert!(
         matches!(parse("capture captures/a.png"), Ok(Command::Capture(path))
-        if path == PathBuf::from("captures/a.png"))
+        if path == std::path::Path::new("captures/a.png"))
     );
     for line in [
         "cap 30",

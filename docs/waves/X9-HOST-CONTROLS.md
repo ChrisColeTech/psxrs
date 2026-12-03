@@ -86,9 +86,22 @@ fixtures establish file/dispatch behavior only; none establishes visible accepta
 
 ## Verified
 
-Final workspace CPU gate and actual narrow release build pending at this checkpoint.
-All inherited PSXRS/NX/Cargo/Rust opt-in variables were absent at the focused gate.
-Concurrent load is the owner's declared active player; no owner PID or GPU query was made.
+Implementation checkpoint: `07e5bb3`. Final CPU gate on2026-12-03:
+
+| Command | Result / elapsed |
+|---|---|
+| `cargo fmt --all --check` | passed |
+| `cargo clippy --workspace --all-targets -- -D warnings` | passed; final fmt+clippy14.346s |
+| `cargo test --workspace` | exit0,87.673s;2497 reported passed,10 ignored,0 failed across371 summaries |
+
+The workspace count includes opt-in tests that return without doing their device/title work;
+it is not2497 exercised device/title cases. Two new test-only clippy issues were corrected
+(default-field reassignment and an owned comparison); no check was disabled. All inherited
+PSXRS/NX/Cargo/Rust opt-in variables were absent. At14:52:35-05:00, the system-only total CPU
+counter read3%,24 logical CPUs; concurrent owner player load was declared in the brief. No owner
+PID or GPU query was made. No quiet-machine waiting or performance benchmark was performed.
+
+Actual narrow release build and package equality evidence follows below when complete.
 
 ## Unproven / later visible-grant recipe
 
