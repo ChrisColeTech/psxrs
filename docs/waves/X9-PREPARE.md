@@ -174,3 +174,161 @@ lead review and separately granted device/title evidence are the next acceptance
 Final 06:12:21 check: no owned build/test process, total CPU boundary sample 4% (not an in-test
 timing/load measurement). The slice took about 48 minutes against the 45-minute aim, including
 fresh compilation and the full gates. CPU slot released with this committed handoff.
+
+## Granted device/title acceptance — scope before execution
+
+Lead reviewed `7fc692e`; exclusive CPU/sole GPU1 PCI04 grant, five workloads maximum: validated
+300-scene baseline comparison and gfx10_textured (180 s each), then own release-host build only;
+Tetris checking and skipping (240 s each, 480 s enclosing bounds), then Neptunia (360 s, 600 s).
+Checking must show zero disagreements before proceeding. No retry after assertion/new VUID/reset/
+device loss. No package/source change or relink. Clear inherited PSXRS/VK options per group.
+Use the unchanged isolated silent/no-focus harness; preserve reports if post-player reporting
+times out. Initial 06:17:10 preflight: bus04 0 MiB/0%, no project/compiler/Python process;
+approved baseline and game-image hashes verified, Khronos manifest API1.4.363 and DLL present.
+Tetris primary rule: complete rows with midpoint game clocks 40–80 s, plus the whole captured
+active interval; exclude countdown/menu/game-over by captures. Neptunia: same tutorial checkpoint,
+row stamps [260,350) if captured throughout, otherwise disclose a changed stable interval.
+
+### Built
+
+Candidate stayed `7fc692e`; only this report changed. Both device gates passed, then
+`cargo build --release -p cli --bin psxrs-build` passed in **33.993 s** at 06:19:28. Host SHA-256:
+`4afd0cb90f00426afa186ed6e4952bae199f793cb9e82be057e7818bf972ee32`. No game build/relink.
+
+### Tests
+
+Ran the two exact validation commands proposed above, with PSXRS_VULKAN=1 and the verified
+Khronos layer. IN was the approved baseline for scenes only; cleared before gfx10_textured;
+OUT unset. Each command had a 180-second bound and printed bus04. Baseline hash verified before
+and after: `5a4413db914042ce2dbed5ed47a41f94c1f291662cf2676ad4dcf90be9d4e98c`.
+
+| Launch | Workload | Result | cargo -> cargo -> test PIDs |
+|---|---|---|---|
+| 06:18:21 | `device_batch_scenes` | **1 passed**, 17.47 s + 5.66 s compile; 300x40 scenes byte-equal to baseline and alone execution | 31164 -> 12692 -> 31356 |
+| 06:19:03 | `gfx10_textured` | **3 passed**, 0.94 s + 1.31 s compile; exact textured pixels and named refusals | 31740 -> 26184 -> 13704 |
+
+Only known `VUID-VkImageViewCreateInfo-image-04441`: **two** scene messages and **four** textured
+messages, on transfer-only presenter images. No new VUID/assertion/device loss/reset. Not globally
+validation-clean. Availability/owner absence and prior process exit were checked before every run.
+
+Cleared inherited PSXRS/VK options for each title, PYTHONDONTWRITEBYTECODE=1. Exact commands:
+
+```powershell
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs\target\accepted-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-x9-prepare\target\release\psxrs-build.exe --seconds 240 --label p04-tetris-check --env PSXRS_WATCH_CHECK=1 --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs\target\accepted-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-x9-prepare\target\release\psxrs-build.exe --seconds 240 --label p04-tetris-skip --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs\target\accepted-sampler\target\packages\neptunia-slots --exe D:\Projects\psxrs-x9-prepare\target\release\psxrs-build.exe --seconds 360 --label p04-neptunia --image-sha256 09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5
+```
+
+Raw runs under this worktree's `build/play/`; foreground clocks under `target/p04-*-telemetry.jsonl`.
+The unchanged silent/no-focus harness performed its existing preflight and bus checks. A temporary
+foreground wrapper passed argv unchanged and joined its read-only clock sampler on exit.
+
+| Run folder | Harness / player PID | Route / result | Whole command |
+|---|---|---|---|
+| `20261203-062044-p04-tetris-check` | 31308 / 36072 | 141.1 s / 240.6 s, exit0 | 366.234 s (<480) |
+| `20261203-062742-p04-tetris-skip` | 16768 / 25940 | 126.7 s / 240.8 s, exit0 | 360.422 s (<480) |
+| `20261203-063412-p04-neptunia` | 14760 / 27420 | 210.8 s / 360.7 s, exit0, **one logged failure below** | 405.063 s (<600) |
+
+All closed normally with test_run_used0 and unchanged images. No report timeout/replay. Check run
+was scanned before skip: last cumulative report **70,881 uses, 63,339 unchanged-byte checks,
+1,349 genuinely different changed comparisons, zero unknowns, zero disagreements**. Genuine
+changes occurred earlier in the run; the active window's cumulative different count stayed 1,349.
+All check rows show zero disagreements. Skip's last report: 142,719 uses, **131,028 skipped**,
+875 genuinely changed comparisons, zero unknowns. Checking overhead is not a P04 performance baseline.
+
+### Verified
+
+**Tetris:** inspected check sheet-7 and captures 066 (146.5 s, game00:00:01), 075 (192.3 s,
+00:00:41), 084 (238.2 s, 00:01:20); skip sheets6/7 and 059 (132.0 s, 00:00:03), 067 (172.7 s,
+00:00:43), through 080 (238.6 s). Active falling pieces, no selected menu/game-over. Checking
+game time progresses differently: use captured clocks, not a constant wall offset. Available
+primary midpoint rows are check200–230 (roughly game43–69), skip180–210 (roughly game45–75),
+versus accepted P03 corrected200–230 (roughly game44–74). Different pieces/boards remain; no
+identical-scene claim. Whole spans use all complete rows inside the captured active bounds.
+
+| Tetris metric | Accepted P03 corrected | P04 skipping | P04 checking |
+|---|---:|---:|---:|
+| Primary flips / elapsed / FPS | 2,213 / 40.036 s / **55.275** | 2,223 / 40.038 s / **55.522** | 1,037 / 40.104 s / **25.858** |
+| Primary draws/frame | 32.0899 | 32.0670 | 32.0810 |
+| Primary row medians, ms | 17.9–18.0 | 17.8–18.0 | 37.9–39.1 |
+| Primary p95 / worst, ms | 19.2–19.3 / 24.1 | 18.7–19.1 / 23.6 | 40.6–42.2 / 50.5 |
+| Building ms/frame; ms/draw | 5.986; 0.186552 | **6.031; 0.188090** | 24.393; 0.760370 |
+| Device ms/frame; ms/draw | 7.796; 0.242949 | 7.958; 0.248159 | 9.321; 0.290549 |
+| Whole flips / time / FPS | 3,884 / 70.065 s / 55.434 | **4,998 / 90.084 s / 55.482** | 2,072 / 80.179 s / 25.842 |
+| Whole median / p95 / worst ranges, ms | 17.7–18.0 / 19.0–19.3 / 25.0 | 17.8–18.2 / 18.7–19.1 / 24.6 | 37.7–39.1 / 39.6–42.7 / 50.5 |
+
+Skip primary building/draw is +0.82%, device/draw +2.14%, FPS +0.45% versus P03; no >3% preparation
+regression established. Raw skip totals: 71,285 draws, buffers/build/device **33,922/13,408/17,690 ms**;
+check **33,268 draws, 36,931/25,296/9,666 ms**. Check texture reads total 18,284 ms (**17.632 ms/frame**);
+skip 2,223 texture reads total 5 ms. PS5's existing measured-descriptor/watch-look counters are
+not active (`measured/mod.rs` explicitly excludes PS5 submits): their printed zero is **unmeasured**,
+not evidence of zero descriptor reads. PS5 reduction is CPU-fixture evidence, not quantified title evidence.
+
+**Neptunia:** captures 061 (247.6 s), 081 (349.1 s) show **Basic Controls 1 / Normal Attack /
+page1/5**, not free combat. Compare the same nine row stamps [260,350), after tutorial is captured.
+P04 **1,381 flips / 90.272 s = 15.2982 fps**, P03 **1,350 / 90.238 s = 14.9604**; both **293
+draws/frame**. Current medians **66.1–66.5 ms**, p95 **68.2–70.5**, worst **76.7**; P03
+**66.6–66.8 / 68.7–70.5 / 83.7 ms**. Approximately 66.7-ms cadence remains an observation,
+not a CPU-bound/pacing diagnosis. No timing/sleep change or isolated +2.26% FPS-gain claim.
+
+| PS4 actual title metric | P03 corrected | P04 |
+|---|---:|---:|
+| Descriptor read calls, total | 6,003,450 | **1,342,332** |
+| Descriptor calls/frame; calls/draw | 4,447; 15.1775 | **972; 3.3174** |
+| Descriptor bytes, logged total / frame / draw | 108.9 MB / ~80,667 B / ~275.31 B | **107.5 MB / ~77,842 B / ~265.67 B** |
+| Descriptor read time, total / frame | 5,914.1 ms / 4.381 ms | **1,255.1 ms / 0.909 ms** |
+| Reads phase, ms/frame | 17.559 | **13.026** |
+| Programs phase, ms/frame | 2.983 | **2.411** |
+| Watch looks/frame; time ms/frame | 2,228; 4.531 | **2,228; 4.076** |
+| Submit / device setup / batches, ms/frame | 39.724 / 1.516 / 10.052 | **33.797 / 1.585 / 9.878** |
+
+Descriptor calls/frame fell **78.14%**, so reduction is **real-title, not synthetic-only**. MB in
+logs is decimal and rounded to 0.1 MB per row; byte normalizations are approximate, not exact
+unlogged byte counts. Unchanged 2,228 watch calls/frame confirms no watch bypass. Reads phase fell
+25.81%; device setup rose ~0.070 ms/frame and is reported rather than hidden. Nested timings
+are not additive. Title scratch-allocation counts are not exposed: warm allocation evidence
+remains the CPU tests. Selected title rows report zero new GPU draw buffers/targets, a narrower metric.
+
+Read-only summaries: `py scripts/play.py summary <run> 200 239.999` (check), `180 219.999` (skip),
+`260 349.999` (Neptunia); whole check `160 239.999`, skip `150 239.999`. P03 references are preserved
+under `D:\Projects\psxrs\target\accepted-p03\build\play\20261203-044858-p03-corrected` and
+`20261203-050459-p03-corrected-neptunia`. Raw graphics lines: check **1035/1082/1129/1176**;
+skip **911/958/1005/1052**; Neptunia **44058/44344/44630/44924/45360/45646/45932/46218/46648**.
+Detailed read/timer lines follow each graphics row. Row distributions are not pooled percentiles.
+
+Observed active CPU: check7–8%, skip10–12%, Neptunia14–16%. GPU1 samples: check870–1012 MHz,
+405 MHz memory/P8; skip1477–1560 MHz, 810 MHz/P5; Neptunia1252–1522 MHz, 810 MHz/P5. Each title's
+memory was 760/760/1,064 MiB. P03 corrected Tetris recorded CPU7–8%, graphics1492–1612 MHz,
+810 MHz/P5; comparable Neptunia baseline GPU clocks were not recorded. These disclose load/state
+differences, not a hardware explanation. No clock/power/priority changes or added quiet wait.
+
+### Unproven / end-of-run failure
+
+Both Tetris full logs have zero faults. Neptunia has **one** failure despite result.json exit0:
+`player.out.txt:46954`: `sceVideoOutSubmitFlip ... gpu present: Vulkan surface capability query
+failed with VkResult -1000000000` (`VK_ERROR_SURFACE_LOST_KHR`). It follows the completed 350-s
+block, beyond the selected rows. `game/run.log:1417–1419` records quit360.02 s and window closure
+360.05 s; the failure itself is untimestamped, so occurrence after quit is **unproven**. Same
+surface-loss class was previously reported by BATCH/P03; no incidental fix or retry was attempted.
+Do not call this run fault-free. No device-loss/reset or System Display/nvlddmkm event was found.
+
+Mechanical P04 acceptance is supported by exact device pixels, checked watch behavior and real
+PS4 call/preparation reductions; Tetris normal-mode preparation stayed within the regression bound.
+Lead must disposition the explicit surface-loss finding. No sustained 60-fps/free-combat claim,
+or attribution of all residual frame time to computation. No new experiment is proposed here.
+
+### Slips
+
+No source/package edit, relink, retry, detached workload, main/push/ledger change or extra GPU run.
+Exactly five authorized workloads; all title commands including reports totaled **1,131.719 s**
+(18.86 min), and all individual bounds held. Hashes of host, baseline pixels, both images and
+manifests matched their accepted hashes: Tetris
+`ffcf5d17e9be9faa93f86c1769c329829f43ae5ff5adb9ed7ae1e5f284f4b4cd`, Neptunia
+`2ba511e77c1783beeb5e9f5428cc3dfc61c484f4b32efe19385d22a8aca6295e`.
+At **06:41:34** all owned processes were gone and bus04 was **0 MiB/0%**; no kill needed. Slots
+released; only read-only analysis/reporting followed. Final 06:53:10 process check was also empty.
+
+### Questions
+
+No implementation question. Lead disposition of the named surface-loss finding remains needed;
+P05/P06 await acceptance and a new accepted-base brief. No extra experiment is requested here.
