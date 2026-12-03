@@ -22,8 +22,8 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | owner normal host PID6508, GPU1 / PCI `00000000:04:00.0` | normal fresh host `target/x86_64-pc-windows-msvc/release/psxrs-build.exe play target/packages/tetris-slots`; conflict check passed before launch | no further host-window matrix; no automated GPU work beside owner player |
-| Heavy CPU build/test gate | established gameplay execution agent | concrete P07a/gameplay-lifetime integration and focused changed-behavior tests; no rebuilding the in-use owner executable | no repeat full suite or benchmark without a new change/failure |
+| GPU workloads, both cards | none; owner finished validation and closed PID6508 | no active grant until a concrete gameplay patch is ready | no host-key matrix reruns |
+| Heavy CPU build/test gate | fresh gameplay execution agent, explicitly requested by owner | implement gameplay lifetime/overlap patches from docs/09; focused changed-behavior checks and one host build at handoff | no repeated full-suite/benchmark cycles |
 | W-R3 graphics | preserved branch `wave-r3-graphics`, `0ba5ae5`; no worktree | unfinished source retained; dormant checkout removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | P07a / G33 / G40 | preserved branch `wave-playability`, checkpoint `325254e`; no worktree | corrected source `2655cca`; fixture stopped on reply error233; paused correction plan committed | unfinished, not merged; no automatic GPU retry |
@@ -92,6 +92,13 @@ Core host/scenario milestone merged and pushed as `9affc61`. Lead reran the fina
 fullscreen/focus regressions (all pass) and opened the existing corrected executable normally
 as PID6508. This handoff is a process-image launch confirmation, not another claimed visual
 matrix pass. No game translation/relink was required for these host changes.
+Owner subsequently confirmed F keys work and reported intrusive white notifications. Removed
+the separate popup entirely in `45928ff`; results stay in title/status/log. One14s host-only
+build passed with clean identity and hash
+`e650efcebf88cc76dd75b156712204be57a242284eb5660fd698bb156063530f`.
+PID6508 was already closed; no owner process was stopped. Owner now explicitly requests a
+fresh gameplay agent, superseding the earlier same-agent preference. The attempted old-agent
+continuation was aborted before making changes. Remaining host parity is backlog, not a gate.
 
 ### Cleanup disposition (owner request, 2026-12-03)
 
