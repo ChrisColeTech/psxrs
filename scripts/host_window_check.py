@@ -55,9 +55,9 @@ def main():
                   initial_settings=original, physical_input_verified=False)
     folder.mkdir(parents=True)
     user.SetProcessDpiAwarenessContext(-4)
-    environment = dict(os.environ, PSXRS_GPU='1', PSXRS_RUN_DIR=str(folder))
-    report['environment'] = {key: environment[key] for key in ('PSXRS_GPU', 'PSXRS_RUN_DIR')}
-    report['gpu_selector'] = 'compiled PCI-sorted index1; PSXRS_GPU not consumed by this binary'
+    environment = dict(os.environ, PSXRS_RUN_DIR=str(folder))
+    report['environment'] = {'PSXRS_RUN_DIR': str(folder)}
+    report['gpu_selector'] = 'compiled PCI-sorted index1; actual bus verified after launch'
     job, process, run, watcher = Job(), None, None, None
     output = folder / 'player.out.txt'
     try:

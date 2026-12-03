@@ -32,3 +32,4 @@ crates/front/src/model/frame_rate.rs	src/front/src/lib.rs	c68b7c227da3a1c41cbe41
 crates/front/src/services/platform/title.rs	src/front/src/window.rs	c68b7c227da3a1c41cbe416a579e6c7d051d702b
 crates/front/src/model/actions.rs	src/front/src/window.rs	57cfca4f8bc67d012d6bb69e3670b7cd9fce053f
 crates/front/src/services/platform/help_window.rs	src/front/src/help.rs	57cfca4f8bc67d012d6bb69e3670b7cd9fce053f
+crates/front/src/services/platform/help_events.rs	src/front/src/help.rs	57cfca4f8bc67d012d6bb69e3670b7cd9fce053f

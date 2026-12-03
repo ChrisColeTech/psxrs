@@ -18,6 +18,23 @@ def fields(text):
     return dict(line.split(' ', 1) for line in text.splitlines() if ' ' in line)
 
 
+STATUS_SUMMARY = ('frame', 'fps', 'window_shows', 'help', 'fullscreen', 'host_cap',
+                  'gpu_available', 'lifecycle')
+
+
+def terminal_event(event):
+    """Summarize terminal output only; events.jsonl/result retain the complete evidence."""
+    summary = {key: value for key, value in event.items()
+               if key != 'reply' and not isinstance(value, (dict, list))}
+    if event.get('command') == 'status':
+        status = fields(event['reply'])
+        summary['status'] = {key: status[key] for key in STATUS_SUMMARY if key in status}
+        summary['reply_bytes'] = len(event['reply'].encode('utf-8'))
+    elif 'reply' in event:
+        summary['reply'] = event['reply']
+    return summary
+
+
 class Run:
     def __init__(self, process, folder, output):
         self.process, self.folder, self.output = process, folder, output
@@ -36,7 +53,7 @@ class Run:
         self.events.append(event)
         with (self.folder / 'events.jsonl').open('a', encoding='utf-8') as stream:
             stream.write(json.dumps(event) + '\n')
-        print(json.dumps(event), flush=True)
+        print(json.dumps(terminal_event(event)), flush=True)
 
     def watch(self):
         while not self.stopped.wait(.2) and self.process.poll() is None:

@@ -13,6 +13,12 @@ mod fullscreen;
 #[cfg(windows)]
 mod help;
 #[cfg(windows)]
+mod help_events;
+#[cfg(windows)]
+mod help_geometry;
+#[cfg(windows)]
+mod help_scroll;
+#[cfg(windows)]
 mod help_window;
 #[cfg(windows)]
 mod icon;

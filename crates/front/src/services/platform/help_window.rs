@@ -1,13 +1,12 @@
 use std::ptr;
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows_sys::Win32::Graphics::Gdi::{BeginPaint, EndPaint, PAINTSTRUCT};
+use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows_sys::Win32::UI::HiDpi::{AdjustWindowRectExForDpi, GetDpiForWindow};
+use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use super::{message_loop::State, presses, sizing};
+use super::{help_events, help_geometry, message_loop::State, presses, sizing};
 use crate::constants::actions as words;
 
 pub fn toggle(parent: HWND, state: &mut State<'_>) -> String {
@@ -62,7 +61,7 @@ fn create(parent: HWND) -> HWND {
     unsafe {
         let instance = GetModuleHandleW(ptr::null());
         let descriptor = WNDCLASSW {
-            lpfnWndProc: Some(procedure),
+            lpfnWndProc: Some(help_events::procedure),
             hInstance: instance,
             hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
             lpszClassName: class.as_ptr(),
@@ -70,25 +69,21 @@ fn create(parent: HWND) -> HWND {
         };
         RegisterClassW(&descriptor);
         let dpi = GetDpiForWindow(parent).max(words::BASE_DPI as u32);
-        let scale = |value| value * dpi as i32 / words::BASE_DPI;
-        let style = WS_CAPTION | WS_SYSMENU;
-        let mut rect = RECT {
-            left: 0,
-            top: 0,
-            right: scale(words::HELP_WIDTH),
-            bottom: scale(words::HELP_HEIGHT),
-        };
-        AdjustWindowRectExForDpi(&mut rect, style, 0, 0, dpi);
         let mut owner = std::mem::zeroed();
-        GetWindowRect(parent, &mut owner);
+        if GetWindowRect(parent, &mut owner) == 0 {
+            return ptr::null_mut();
+        }
+        let Some(rect) = help_geometry::placement(owner, dpi) else {
+            return ptr::null_mut();
+        };
         let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
         CreateWindowExW(
             0,
             class.as_ptr(),
             title.as_ptr(),
-            style,
-            owner.left + (owner.right - owner.left - width) / 2,
-            owner.top + (owner.bottom - owner.top - height) / 2,
+            help_geometry::STYLE,
+            rect.left,
+            rect.top,
             width,
             height,
             parent,
@@ -97,47 +92,4 @@ fn create(parent: HWND) -> HWND {
             ptr::null(),
         )
     }
-}
-
-unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    // SAFETY: this is the registered procedure; all handles and message payloads come from Win32.
-    unsafe {
-        match msg {
-            WM_PAINT => {
-                let mut paint: PAINTSTRUCT = std::mem::zeroed();
-                let dc = BeginPaint(hwnd, &mut paint);
-                let mut rect = std::mem::zeroed();
-                GetClientRect(hwnd, &mut rect);
-                super::help::paint_scaled(dc, rect, GetDpiForWindow(hwnd));
-                EndPaint(hwnd, &paint);
-            }
-            WM_KEYDOWN | WM_SYSKEYDOWN => {
-                if crate::model::actions::dismiss_help(w as u16, l & words::REPEAT_BIT != 0) {
-                    DestroyWindow(hwnd);
-                } else if super::input_events::is_alt_f4(msg, w) {
-                    return DefWindowProcW(hwnd, msg, w, l);
-                }
-            }
-            WM_CLOSE => {
-                DestroyWindow(hwnd);
-            }
-            WM_DESTROY => {
-                PostMessageW(GetWindow(hwnd, GW_OWNER), words::HELP_CLOSED, 0, 0);
-            }
-            WM_DPICHANGED => {
-                let rect = &*(l as *const RECT);
-                SetWindowPos(
-                    hwnd,
-                    ptr::null_mut(),
-                    rect.left,
-                    rect.top,
-                    rect.right - rect.left,
-                    rect.bottom - rect.top,
-                    SWP_NOZORDER | SWP_NOACTIVATE,
-                );
-            }
-            _ => return DefWindowProcW(hwnd, msg, w, l),
-        }
-    }
-    0
 }

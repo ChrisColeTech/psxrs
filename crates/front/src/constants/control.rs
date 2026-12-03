@@ -1,4 +1,6 @@
 pub const PIPE_PREFIX: &str = r"\\.\pipe\psxrs_ctl_";
+pub const INVALID_REPLY: &str = "error: host produced an empty or invalid control reply";
+pub const REPLY_IO: &str = "control pipe reply";
 pub const HELP: &str = "commands: status, focus, press <inputs>[~seconds], release <inputs>, \
      touch <x> <y> [seconds], capture <path>, shot [path] (window), \
      game-shot|fullres [path] (retained game), controls, cap 0|60, fullscreen 0|1, \

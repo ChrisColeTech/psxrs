@@ -2,6 +2,7 @@
 import configparser
 import struct
 from pathlib import Path
+from host_window_help import check as check_help, contained
 
 from host_window_win32 import (HELP_CLASS, RESULT_CLASS, MAIN_CLASS, REPEAT, WM_CLOSE,
                                WM_KEYDOWN, metadata, post, windows)
@@ -28,10 +29,12 @@ def help_cycle(run, main, dismiss, name, inspect=False):
     help_hwnd = run.hwnd(HELP_CLASS)
     run.wait(lambda: run.status().get('help') == 'true', 'help open')
     assert metadata(help_hwnd, run.process.pid)['owner'] == main
+    info = metadata(help_hwnd, run.process.pid)
+    assert contained(info['rect'], info['work_area']), info
     assert not metadata(main, run.process.pid)['enabled']
     post(help_hwnd, run.process.pid, WM_KEYDOWN, F1, 1 | REPEAT)
     if inspect:
-        run.snap(name, HELP_CLASS)
+        check_help(run, help_hwnd, name)
         for hwnd in (main, help_hwnd):
             run.key(hwnd, ord('W'), repeats=3)
             run.key(hwnd, ord('X'), repeats=3)

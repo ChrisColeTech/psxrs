@@ -21,6 +21,8 @@ pub const FEEDBACK_SECONDS: u32 = 6000;
 pub const FEEDBACK_WIDTH: i32 = 600;
 pub const FEEDBACK_HEIGHT: i32 = 100;
 pub const TEXT_SIZE: i32 = 18;
+pub const WHEEL_UNITS: i32 = 120;
+pub const WHEEL_LINES: i32 = 3;
 pub const TEXT_MARGIN: i32 = 24;
 pub const FONT_FACE: &str = "Segoe UI\0";
 pub const FONT_WEIGHT: i32 = 400;
@@ -36,7 +38,8 @@ pub const FULLRES: &str = "fullres";
 pub const WINDOW: &str = "window";
 pub const DIAGNOSTICS: &str = "diagnostics";
 pub const HELP_TEXT: &str = concat!(
-    "psxrs Controls\n\n",
+    "psxrs Controls\n",
+    "Scroll: wheel / arrows / PageUp / PageDown / Home / End\n\n",
     "F1  Controls (Esc / F1 / Backspace / X-close dismiss)\n",
     "F3  Retained game picture     F8  Full-resolution retained picture\n",
     "F4  Host cap 60 / off     F5  Runtime / GPU / input diagnostics\n",

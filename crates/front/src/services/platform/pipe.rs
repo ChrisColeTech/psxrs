@@ -59,8 +59,11 @@ impl Write for Pipe {
 
     fn flush(&mut self) -> std::io::Result<()> {
         // SAFETY: self owns a connected pipe handle.
-        unsafe { FlushFileBuffers(self.0) };
-        Ok(())
+        if unsafe { FlushFileBuffers(self.0) } == 0 {
+            Err(std::io::Error::last_os_error())
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -127,14 +130,19 @@ fn handle_request(mut pipe: Pipe, sender: Sender<Request>, logger: Logger) {
         Ok(command) => exchange(command, &sender),
         Err(error) => format!("error: {error}\n"),
     };
-    let _ = pipe.write_all(reply.as_bytes());
-    let _ = pipe.flush();
+    if let Err(error) = crate::services::reply::write(&mut pipe, &reply) {
+        logger.line(&format!("{}: {error}", control::REPLY_IO));
+    }
     // SAFETY: this handler owns the connected handle and no operation follows disconnect/close.
     unsafe {
         DisconnectNamedPipe(pipe.0);
         CloseHandle(pipe.0);
     }
 }
+
+#[cfg(test)]
+#[path = "tests/pipe.rs"]
+mod tests;
 
 fn exchange(command: crate::model::control::Command, sender: &Sender<Request>) -> String {
     let followup = crate::services::control::followup(&command);

@@ -78,20 +78,29 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
             WM_PAINT => {
                 let mut paint: PAINTSTRUCT = std::mem::zeroed();
                 let dc = BeginPaint(hwnd, &mut paint);
-                let mut rect: RECT = std::mem::zeroed();
-                GetClientRect(hwnd, &mut rect);
-                let mut text = vec![0; GetWindowTextLengthW(hwnd).max(0) as usize + 1];
-                GetWindowTextW(hwnd, text.as_mut_ptr(), text.len() as i32);
-                super::help::text(
-                    dc,
-                    rect,
-                    GetDpiForWindow(hwnd),
-                    &String::from_utf16_lossy(&text),
-                );
+                paint_client(hwnd, dc);
                 EndPaint(hwnd, &paint);
             }
+            WM_PRINTCLIENT => paint_client(hwnd, w as HDC),
+            WM_PRINT => return DefWindowProcW(hwnd, msg, w, l),
             _ => return DefWindowProcW(hwnd, msg, w, l),
         }
     }
     0
+}
+
+fn paint_client(hwnd: HWND, dc: HDC) {
+    // SAFETY: this owned window receives a paint/print DC; text storage lives through drawing.
+    unsafe {
+        let mut rect: RECT = std::mem::zeroed();
+        GetClientRect(hwnd, &mut rect);
+        let mut text = vec![0; GetWindowTextLengthW(hwnd).max(0) as usize + 1];
+        let length = GetWindowTextW(hwnd, text.as_mut_ptr(), text.len() as i32).max(0) as usize;
+        super::help::text(
+            dc,
+            rect,
+            GetDpiForWindow(hwnd),
+            &String::from_utf16_lossy(&text[..length]),
+        );
+    }
 }

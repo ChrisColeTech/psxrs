@@ -7,5 +7,6 @@ pub mod metrics;
 pub mod output;
 pub mod panel_layout;
 pub mod platform;
+pub mod reply;
 pub mod session;
 pub mod test_run;

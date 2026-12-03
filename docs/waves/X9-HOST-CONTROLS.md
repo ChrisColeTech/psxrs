@@ -305,3 +305,93 @@ Lead action needed: resolve the cross-card checker refusal (or disposition its c
 with the scenario owner), then authorize the bounded visible attempt. Recommendation: retain
 the unchanged checker and existing exact host until that conflict is resolved. No owned GPU
 process exists; this verification allocation is released without a title launch.
+
+## Grant4 send-back plan (base69b945e; CPU-only)
+
+Lead's grant4 evidence identifies two product defects: unterminated modal-input error replies,
+and a288-DPI help rectangle outside the monitor work area. Fix every server reply at the shared
+write/flush boundary, retaining the strict client. Add pure and real named-pipe CPU regressions.
+Replace unconstrained help sizing with DPI/nonclient-aware nearest-work-area placement; keep
+the readable font and measure/scroll the entire content using wheel, arrows, PageUp/PageDown,
+Home/End and scrollbar. Share client painting with WM_PRINTCLIENT/WM_PRINT handling.
+
+Expected owned files: front reply service/pipe, help geometry/layout/paint/scroll services,
+constants/wiring and regression tests; host-window fixture containment/navigation assertions,
+stdout summaries with complete file evidence, truthful compiled GPU selector; this report.
+No existing scenario/client Python or lead docs/05 edits. No window/GPU launch. CPU checks and
+one narrow host.ps1 release build with both retained-package inventories; update fixture hash
+after actual build. Product visual acceptance still requires a new explicitly granted run.
+
+### Send-back Built
+
+- `services/reply.rs` is the single wire-format boundary used by pipe.handle_request after all
+  command/action/parser/timeout/closing routes. It preserves multiline text, adds exactly one
+  final LF, and turns empty/whitespace/NUL-invalid responses into a named terminated error.
+  Short writes are completed before flush; real FlushFileBuffers failures now propagate/log.
+  The strict Python pipe client is unchanged. The40-byte modal denial now has41 wire bytes.
+- Help placement uses nearest-monitor rcWork, DPI-aware nonclient metrics plus the separate
+  scrollbar metric, and pure bounded positioning. Negative monitor origins are supported.
+  `help_geometry`, `help_events`, `help_scroll` split responsibilities below the source limit.
+- The complete help document is measured with DrawText using the same18-logical-pixel font
+  and wrap width as painting. At288 DPI the font is54 pixels, never shrunk to fit. Native vertical
+  scroll range/page/position supports scrollbar thumb, wheel, arrows, PageUp/PageDown, Home/End.
+  Resizing/DPI changes remeasure and clamp scroll position. Scroll instructions appear at the top.
+- Help and result windows now paint WM_PRINTCLIENT into the supplied client DC; WM_PRINT uses
+  DefWindowProc for nonclient drawing and its client-DC translation/delegation. This removes
+  dependence on the visible on-screen portion when capturing owned client content.
+- Fixture metadata now records actual monitor work areas; help assertions require full outer-
+  rectangle containment and exercise scrolling to the bottom and back, including top/bottom
+  PrintWindow captures. Full status remains in events.jsonl/result; stdout gets concise summaries.
+  The unused PSXRS_GPU override is removed; compiled PCI-sorted index1 and actual bus verification
+  are recorded truthfully. Expected host hash is repinned after the actual narrow build.
+
+Changed paths: front Cargo feature Win32_UI_Controls; constants/{actions,control}; model/mod and
+new help_layout; services/mod and new reply; platform/{pipe,help,help_window,feedback,mod}, new
+help_geometry/help_events/help_scroll; platform/tests/{pipe,help}, services/tests/reply and
+front/tests/help_layout. Fixture files host_window_{check,matrix,run,win32,tests}.py plus new
+host_window_help.py; PROVENANCE records the split help callback's prior behavioral port.
+No GPU, guest lifecycle, scenario, strict-client or docs/05 source was changed.
+
+### Send-back Tests
+
+- `cargo test -p front --lib --tests`:50 passed. New regressions include all action/error payload
+  classes, short writes/flush failures, real named-pipe server roundtrips (modal, unavailable,
+  multiline status, empty and parser error) through disconnect, DPI96/144/192/288/384 placement
+  over small/offset/negative-origin work areas, full pixel-range scroll coverage and clamping.
+- CPU-only GDI bitmaps at96/192/288 DPI compare top/middle/bottom viewport pixels against exact
+  slices of the entire rendered help document, including a600px-wide288-DPI case. These tests
+  create memory DCs/bitmaps, not HWNDs or Vulkan devices; they do not prove visible acceptance.
+- `py -m unittest discover -s scripts -p host_window_tests.py -v`, with bytecode disabled:
+  **8 passed**. New cases reject grant4's out-of-area rectangle and verify complete status-file
+  content while terminal output contains only its summary; existing ownership/cleanup cases pass.
+- `cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D warnings`: passed,
+  final combined gate15.042s. One missing Windows Controls feature/import and one new test-only
+  chunks_exact lint were fixed during iteration; no warning/check was suppressed.
+- `cargo test --workspace`: exit0 in93.035s, **2504 reported passed,10 ignored,0 failed**,372
+  summaries. Device/title opt-ins remained unset; guarded early returns are not device execution.
+- `pwsh -NoProfile -File scripts/build/tests-host.ps1`: passed. Workspace style gates passed
+  without exemptions. No GUI/GPU run or automatic retry occurred in this send-back.
+
+At16:20:54-05:00 the aggregate CPU counter read33%; the owner's concurrent nxrs compiler was
+declared in the brief. No quiet-machine wait or other-process manipulation. Default parallelism.
+
+### Send-back Verified / evidence review
+
+Read grant4 result/events/player output and directly inspected
+`build/host-window-20261203-grant4/01-help-escape.png`: upper client text is blank/cropped while
+lower content is readable. Captured rectangle[217,-358,2233,1485],2016x1843, DPI288 confirms the
+placement defect. Actual F1 was posted at18.954s; capture and modal probes at19.219s; the40-byte
+unterminated `press Cross` denial then correctly failed the strict client. The failed matrix is
+not promoted to acceptance. Lead-owned PID25208/child35432 exited: recorded exit0, forced=false,
+19.438s, faults=[], remaining_owned_pids=[]; player.out contains only the bus04 RTX5090 graphics
+line. The recorded runtime log contains identity only, with no G40 line; this bounded observation
+does not close P07a/G40. Settings, image and manifest were unchanged in that lead run.
+
+Fresh narrow-build identity and package inventories will be appended after source commit.
+
+### Send-back Unproven, Slips, Questions
+
+Unproven: revised work-area placement, native scrollbar interaction and WM_PRINT delivery on a
+real window, plus the remaining F-key matrix. No new visual/product acceptance or gameplay-FPS
+claim. Next step is a separately granted bounded fixture run after fresh host hash publication.
+Slips: none. Questions: none blocking the CPU fixes; lead schedules the next GPU/window grant.

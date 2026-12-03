@@ -11,9 +11,36 @@ import host_window_run as runner
 import host_window_win32 as win
 import host_window_check as check
 import play_png
+from host_window_help import contained
 
 
 class HostWindowFixture(unittest.TestCase):
+    def test_help_containment_rejects_grant4_and_supports_negative_monitor_origins(self):
+        self.assertFalse(contained([217, -358, 2233, 1485], [0, 0, 2560, 1400]))
+        self.assertTrue(contained([-1900, -200, -100, 900], [-1920, -200, 0, 1040]))
+        self.assertFalse(contained([-1900, -201, -100, 900], [-1920, -200, 0, 1040]))
+        self.assertFalse(contained([0, 0, 1920, 1080], [0, 0, 1920, 1040]))
+
+    def test_status_is_complete_in_file_but_only_summary_reaches_stdout(self):
+        import io
+        import json
+        import time
+        from contextlib import redirect_stdout
+        with tempfile.TemporaryDirectory(prefix='host-window-log-') as root:
+            run = runner.Run.__new__(runner.Run)
+            run.folder, run.started, run.events = Path(root), time.monotonic(), []
+            reply = 'frame 42\nhelp true\nthread 7: latest_caller=0x12345\n'
+            stdout = io.StringIO()
+            with redirect_stdout(stdout):
+                run.log('pipe', command='status', reply=reply)
+            event = json.loads((run.folder / 'events.jsonl').read_text(encoding='utf-8'))
+            self.assertEqual(event['reply'], reply)
+            self.assertEqual(run.events[0], event)
+            summary = json.loads(stdout.getvalue())
+            self.assertEqual(summary['status'], {'frame': '42', 'help': 'true'})
+            self.assertNotIn('thread 7', stdout.getvalue())
+            self.assertEqual(summary['reply_bytes'], len(reply.encode('utf-8')))
+
     def test_busy_preflight_creates_report_without_launch_or_input(self):
         import json
         from contextlib import ExitStack

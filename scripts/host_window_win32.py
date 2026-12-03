@@ -4,6 +4,7 @@ from ctypes import wintypes as w
 
 WM_CLOSE, WM_KEYDOWN, WM_KEYUP = 0x10, 0x100, 0x101
 WM_SYSKEYDOWN, WM_SYSKEYUP = 0x104, 0x105
+WM_MOUSEWHEEL = 0x020a
 REPEAT, ALT_CONTEXT, KEY_UP = 1 << 30, 1 << 29, 1 << 31
 GW_OWNER = 4
 MAIN_CLASS, HELP_CLASS, RESULT_CLASS = 'psxrs_window', 'PsxrsControls', 'PsxrsActionResult'
@@ -29,6 +30,39 @@ bind(user, 'GetWindowRect', w.BOOL, w.HWND, c.POINTER(w.RECT))
 bind(user, 'GetDpiForWindow', w.UINT, w.HWND)
 bind(user, 'PostMessageW', w.BOOL, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
 bind(user, 'SetProcessDpiAwarenessContext', w.BOOL, c.c_void_p)
+
+
+class Monitor(c.Structure):
+    _fields_ = [('size', w.DWORD), ('monitor', w.RECT), ('work', w.RECT), ('flags', w.DWORD)]
+
+
+class Scroll(c.Structure):
+    _fields_ = [('size', w.UINT), ('mask', w.UINT), ('minimum', c.c_int),
+                ('maximum', c.c_int), ('page', w.UINT), ('position', c.c_int), ('track', c.c_int)]
+
+
+bind(user, 'MonitorFromWindow', w.HANDLE, w.HWND, w.DWORD)
+bind(user, 'GetMonitorInfoW', w.BOOL, w.HANDLE, c.POINTER(Monitor))
+bind(user, 'GetScrollInfo', w.BOOL, w.HWND, c.c_int, c.POINTER(Scroll))
+
+
+def work_area(hwnd, pid):
+    owned(hwnd, pid)
+    info = Monitor()
+    info.size = c.sizeof(info)
+    if not user.GetMonitorInfoW(user.MonitorFromWindow(hwnd, 2), c.byref(info)):
+        raise c.WinError(c.get_last_error())
+    return [info.work.left, info.work.top, info.work.right, info.work.bottom]
+
+
+def scroll(hwnd, pid):
+    owned(hwnd, pid)
+    info = Scroll()
+    info.size, info.mask = c.sizeof(info), 0x17
+    if not user.GetScrollInfo(hwnd, 1, c.byref(info)):
+        raise c.WinError(c.get_last_error())
+    return dict(position=info.position, maximum=max(0, info.maximum - info.page + 1),
+                page=info.page, extent=info.maximum + 1)
 
 
 def owned(hwnd, pid):
@@ -65,7 +99,8 @@ def metadata(hwnd, pid):
         raise c.WinError(c.get_last_error())
     return dict(hwnd=hwnd, pid=pid, title=text(hwnd), window_class=text(hwnd, True),
                 owner=user.GetWindow(hwnd, GW_OWNER), enabled=bool(user.IsWindowEnabled(hwnd)),
-                rect=[rect.left, rect.top, rect.right, rect.bottom], dpi=user.GetDpiForWindow(hwnd))
+                rect=[rect.left, rect.top, rect.right, rect.bottom], dpi=user.GetDpiForWindow(hwnd),
+                work_area=work_area(hwnd, pid))
 
 
 def post(hwnd, pid, message, key=0, flags=0):
