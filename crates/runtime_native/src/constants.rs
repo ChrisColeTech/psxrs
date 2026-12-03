@@ -1,5 +1,7 @@
 //! Native probe addresses, sizes, and environment names.
 
+pub mod access;
+
 pub const PROBE_ENV: &str = "PSXRS_NATIVE_PROBE";
 pub const RESERVATION_BYTES: usize = 64 * 1024 * 1024;
 pub const PS4_LOW_BASE: u64 = 0x0040_0000;

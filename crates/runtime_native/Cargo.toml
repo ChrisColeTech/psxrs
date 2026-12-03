@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 os = { path = "../os" }
+gpu = { path = "../gpu" }
 relinker = { path = "../relinker" }
 serde_json = "1.0"
 sha2 = "0.10"

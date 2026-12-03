@@ -7,8 +7,8 @@ use std::sync::atomic::Ordering;
 
 use windows_sys::Win32::System::Memory::{
     MEM_COMMIT, MEMORY_BASIC_INFORMATION, PAGE_EXECUTE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE,
-    PAGE_EXECUTE_WRITECOPY, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE, PAGE_WRITECOPY,
-    VirtualProtect, VirtualQuery,
+    PAGE_EXECUTE_WRITECOPY, PAGE_GUARD, PAGE_NOACCESS, PAGE_READONLY, PAGE_READWRITE,
+    PAGE_WRITECOPY, VirtualProtect, VirtualQuery,
 };
 
 use super::execution_active;
@@ -96,18 +96,24 @@ pub(crate) fn protect(
 
 /// Whether the whole of `[address, address + size)` can be read, or written, by the host.
 pub(crate) fn allows(address: u64, size: usize, write: bool) -> bool {
-    let end = address.saturating_add(size as u64);
-    regions(address, end).iter().all(|region| {
-        let access = region.protection & ACCESS_MASK;
-        let refused = match access {
-            PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY => {
-                false
-            }
-            PAGE_READONLY | PAGE_EXECUTE_READ => write,
-            _ => true,
-        };
-        region.state == MEM_COMMIT && !refused
-    })
+    let Some(end) = address.checked_add(size as u64) else {
+        return false;
+    };
+    let regions = regions(address, end);
+    let complete = size == 0 || regions.last().is_some_and(|region| region.end == end);
+    complete
+        && regions.iter().all(|region| {
+            let access = region.protection & ACCESS_MASK;
+            let refused = match access {
+                PAGE_READWRITE
+                | PAGE_WRITECOPY
+                | PAGE_EXECUTE_READWRITE
+                | PAGE_EXECUTE_WRITECOPY => false,
+                PAGE_READONLY | PAGE_EXECUTE_READ => write,
+                _ => true,
+            };
+            region.state == MEM_COMMIT && region.protection & PAGE_GUARD == 0 && !refused
+        })
 }
 
 struct Region {

@@ -10,15 +10,17 @@ pub(crate) fn run_thread(
     registry: os::Registry,
     stack_size: usize,
     startup_boundary: bool,
+    graphics: Option<crate::graphics::GraphicsSetup>,
 ) -> Result<(u64, Vec<String>), RuntimeError> {
     let tls = ThreadLocalAllocation::new(package.thread_local()?, Some(THREAD_LOCAL_BASE))?;
     let tcb = tls.tcb();
-    let session = Session::new(
+    let session = Session::with_graphics(
         &package,
         &raw,
         &registry,
         Some(tcb as u64),
         startup_boundary,
+        graphics.as_ref(),
     )?;
     let _binding = ThreadBinding::new(session.tls_slot(), tcb.cast())?;
     session.bind_current(1, tcb as u64);

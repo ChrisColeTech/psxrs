@@ -6,26 +6,23 @@ pub(super) fn run(package: LoadedPackage) -> Result<u64, RuntimeError> {
     let app0 = environment_path("PSXRS_APP0", "real app0 folder is required")?;
     let evidence = environment_path("PSXRS_RUN_ROOT", "isolated root is required")?;
     let direct_memory_size = package.direct_memory_size()?;
-    let host_imports: Vec<_> = package
-        .manifest
-        .imports
-        .iter()
-        .filter(|import| import.resolution != relinker::ImportResolution::BundledGuest)
-        .filter(|import| import.symbol_kind == 2)
-        .map(|import| (import.library.clone(), import.nid.clone()))
-        .collect();
     let first_vfs = prepare_vfs(&app0, &evidence.join("run-1"))?;
-    let mut first_runtime = runtime(
-        package.clone(),
-        direct_memory_size,
-        &host_imports,
-        first_vfs,
-    )?;
+    let mut first_runtime = runtime(package.clone(), direct_memory_size, first_vfs)?;
     let first = first_runtime.run_real()?;
+    if super::graphics::enabled() {
+        println!(
+            "metrics backend=native status={} leaked-mappings={} leaked-handlers={} leaked-tls={}",
+            first.exit_status,
+            first.metrics.leaked_mappings,
+            first.metrics.leaked_handlers,
+            first.metrics.leaked_tls_slots
+        );
+        return Ok(first.exit_status);
+    }
     let first_imports = trace(&mut first_runtime, "first")?;
     drop(first_runtime);
     let second_vfs = prepare_vfs(&app0, &evidence.join("run-2"))?;
-    let mut second_runtime = runtime(package, direct_memory_size, &host_imports, second_vfs)?;
+    let mut second_runtime = runtime(package, direct_memory_size, second_vfs)?;
     let second = second_runtime.run_real()?;
     let second_imports = trace(&mut second_runtime, "second")?;
     let equal = first_imports.len() == second_imports.len()
@@ -79,13 +76,13 @@ pub(super) fn run(package: LoadedPackage) -> Result<u64, RuntimeError> {
 fn runtime(
     package: LoadedPackage,
     direct_memory_size: u64,
-    host_imports: &[(String, String)],
     vfs: Vfs,
 ) -> Result<NativeRuntime, RuntimeError> {
     let mut registry = os::Registry::default();
-    os::register_kernel_with(&mut registry, direct_memory_size, os::silent_audio()).map_err(
-        |error| RuntimeError::new("OS startup registry", "registration", error.to_string()),
-    )?;
+    let kernel = os::register_kernel_with(&mut registry, direct_memory_size, os::silent_audio())
+        .map_err(|error| {
+            RuntimeError::new("OS startup registry", "registration", error.to_string())
+        })?;
     package.register_process(&mut registry)?;
     os::register_files(&mut registry, vfs.clone())
         .and_then(|()| os::register_np_trophy(&mut registry, vfs.clone()))
@@ -100,16 +97,9 @@ fn runtime(
     }
     runtime.set_vfs(vfs);
     *runtime.registry_mut() = registry;
-    for (library, nid) in host_imports {
-        if !runtime.registry_mut().contains(library, nid) {
-            let name = os::nid_name(library, nid).unwrap_or(nid);
-            runtime
-                .registry_mut()
-                .register_unimplemented(library, nid, name)
-                .map_err(|error| {
-                    RuntimeError::new("OS registry", format!("{library}:{nid}"), error.to_string())
-                })?;
-        }
+    if super::graphics::enabled() {
+        let root = environment_path("PSXRS_RUN_ROOT", "isolated root is required")?;
+        runtime.set_graphics(kernel, super::graphics::factory(root.join("frames")));
     }
     Ok(runtime)
 }

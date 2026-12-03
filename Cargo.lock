@@ -539,6 +539,7 @@ version = "0.1.0"
 name = "runtime_native"
 version = "0.1.0"
 dependencies = [
+ "gpu",
  "os",
  "relinker",
  "serde_json",

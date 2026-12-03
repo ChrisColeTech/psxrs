@@ -45,6 +45,7 @@ pub struct NativeRuntime {
     pub(crate) registry: os::Registry,
     vfs: Option<os::Vfs>,
     pub(crate) startup_boundary: bool,
+    pub(crate) graphics: Option<crate::graphics::GraphicsSetup>,
 }
 
 impl NativeRuntime {
@@ -57,6 +58,7 @@ impl NativeRuntime {
             registry: os::Registry::default(),
             vfs: None,
             startup_boundary: true,
+            graphics: None,
         })
     }
 
@@ -78,6 +80,12 @@ impl NativeRuntime {
 
     pub fn continue_past_startup(&mut self) {
         self.startup_boundary = false;
+    }
+
+    /// Register shared graphics on the kernel already installed in this runtime's registry.
+    /// The factory runs only after fixed module mappings have succeeded.
+    pub fn set_graphics(&mut self, kernel: os::KernelServices, factory: crate::GraphicsFactory) {
+        self.graphics = Some(crate::graphics::GraphicsSetup { kernel, factory });
     }
 
     pub fn run(&self, hooks: &SyntheticHooks) -> Result<RunReport, RuntimeError> {

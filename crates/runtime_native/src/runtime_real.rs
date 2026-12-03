@@ -8,6 +8,7 @@ pub(crate) fn run(runtime: &NativeRuntime) -> Result<RunReport, RuntimeError> {
     let raw = runtime.raw.clone();
     let registry = runtime.registry.clone();
     let startup_boundary = runtime.startup_boundary;
+    let graphics = runtime.graphics.clone();
     let stack_size = usize::try_from(package.manifest.runtime.main_stack_size)
         .map_err(|_| RuntimeError::new("main stack", "size", "does not fit host"))?;
     let before = counters();
@@ -21,6 +22,7 @@ pub(crate) fn run(runtime: &NativeRuntime) -> Result<RunReport, RuntimeError> {
                 registry,
                 stack_size,
                 startup_boundary,
+                graphics,
             )
         })
         .map_err(|error| RuntimeError::new("main thread", "spawn", error.to_string()))?;

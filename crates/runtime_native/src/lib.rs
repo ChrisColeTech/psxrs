@@ -5,6 +5,7 @@ pub mod constants;
 mod dispatch;
 mod error;
 mod fault;
+mod graphics;
 pub mod model;
 mod module_image;
 mod package;
@@ -25,6 +26,7 @@ pub use args::{Args, NativeArgs, NativeReturn, SysvCallFrame, Value};
 pub use dispatch::{EntryTable, HostFunction, RawDispatcher};
 pub use error::RuntimeError;
 pub use fault::{FaultKind, FaultReport, validate_fallbacks};
+pub use graphics::GraphicsFactory;
 pub use model::{
     AbiReport, AddressRange, ExceptionClass, NativeProbeReport, ProbeError, RedZoneReport,
     ReservationReport, TlsReport, VehReport,

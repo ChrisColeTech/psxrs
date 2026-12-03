@@ -5,6 +5,8 @@ use std::sync::Arc;
 use runtime_native::constants::NATIVE_EXEC_ENV;
 use runtime_native::{Args, NativeRuntime, RuntimeError, SyntheticHooks, Value};
 
+#[path = "native-run/graphics.rs"]
+mod graphics;
 #[path = "native-run/package.rs"]
 mod package_reader;
 #[path = "native-run/real.rs"]

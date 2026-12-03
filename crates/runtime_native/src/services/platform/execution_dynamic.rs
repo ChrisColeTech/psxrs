@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::{Arc, Mutex};
 
 use windows_sys::Win32::System::Memory::{
-    MEM_COMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_READONLY,
-    PAGE_READWRITE, VirtualAlloc, VirtualFree,
+    MEM_COMMIT, MEM_DECOMMIT, MEM_RELEASE, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE,
+    PAGE_READONLY, PAGE_READWRITE, VirtualAlloc, VirtualFree,
 };
 
 use super::execution::{count, decrement, increment};
@@ -21,6 +21,7 @@ pub(crate) struct DynamicMappings(Arc<Mutex<State>>, Arc<Protected>);
 struct State {
     next: u64,
     mappings: Vec<Mapping>,
+    arena: Option<super::execution_arena::Arena>,
 }
 
 #[derive(Default)]
@@ -31,7 +32,7 @@ pub(crate) struct Protected {
 }
 
 /// A reservation and its size.
-struct Mapping(*mut c_void, u64);
+struct Mapping(*mut c_void, u64, bool);
 
 // SAFETY: Mapping only owns an address released under the enclosing mutex; no pointee is accessed.
 unsafe impl Send for Mapping {}
@@ -41,12 +42,22 @@ impl DynamicMappings {
         let state = State {
             next: GUEST_MAP_START,
             mappings: Vec::new(),
+            arena: None,
         };
         Self(Arc::new(Mutex::new(state)), Arc::default())
     }
 
     pub(crate) fn protected(&self) -> &Protected {
         &self.1
+    }
+
+    pub(crate) fn reserve(&self, size: u64) -> Result<(), RuntimeError> {
+        let mut state = self
+            .0
+            .lock()
+            .map_err(|e| RuntimeError::new("native arena", "state", e.to_string()))?;
+        state.arena = Some(super::execution_arena::Arena::new(GUEST_MAP_START, size)?);
+        Ok(())
     }
 
     /// The start and end of every mapping.
@@ -91,12 +102,30 @@ impl DynamicMappings {
         };
         let bytes = usize::try_from(size)
             .map_err(|_| RuntimeError::new("guest mapping", "size", "does not fit host"))?;
-        // SAFETY: requests a private committed mapping at the checked identity address.
+        let in_arena = state
+            .arena
+            .as_ref()
+            .is_some_and(|arena| arena.contains(address, size));
+        if state.mappings.iter().any(|mapping| {
+            address < mapping.0 as u64 + mapping.1
+                && address.saturating_add(size) > mapping.0 as u64
+        }) {
+            return Err(RuntimeError::new(
+                "guest mapping",
+                "range",
+                "overlaps a live mapping",
+            ));
+        }
+        // SAFETY: commits inside our reserved arena or claims a new fixed-address mapping.
         let pointer = unsafe {
             VirtualAlloc(
                 address as *const c_void,
                 bytes,
-                MEM_RESERVE | MEM_COMMIT,
+                if in_arena {
+                    MEM_COMMIT
+                } else {
+                    MEM_RESERVE | MEM_COMMIT
+                },
                 page_protection(protection),
             )
         };
@@ -110,7 +139,7 @@ impl DynamicMappings {
         state.next = address
             .checked_add(size)
             .ok_or_else(|| RuntimeError::new("guest mapping", "end", "overflow"))?;
-        state.mappings.push(Mapping(pointer, size));
+        state.mappings.push(Mapping(pointer, size, in_arena));
         increment(&MAPPINGS);
         self.1
             .asked
@@ -122,8 +151,13 @@ impl DynamicMappings {
 
 impl Drop for Mapping {
     fn drop(&mut self) {
-        // SAFETY: this object uniquely owns the complete VirtualAlloc reservation.
-        if unsafe { VirtualFree(self.0, 0, MEM_RELEASE) } != 0 {
+        let (size, kind) = if self.2 {
+            (self.1 as usize, MEM_DECOMMIT)
+        } else {
+            (0, MEM_RELEASE)
+        };
+        // SAFETY: owns this committed submapping, or the complete independent reservation.
+        if unsafe { VirtualFree(self.0, size, kind) } != 0 {
             decrement(&MAPPINGS);
         }
     }

@@ -17,6 +17,7 @@ pub(crate) struct Session {
     guest_calls: GuestCalls,
     registry: os::Registry,
     _handler: Handler,
+    access: super::execution_access::AccessLease,
     _mappings: Vec<Mapping>,
     _imports: ImportTargets,
     _dynamic: DynamicMappings,
@@ -32,25 +33,25 @@ impl Session {
         tcb: Option<u64>,
         startup_boundary: bool,
     ) -> Result<Self, RuntimeError> {
+        Self::with_graphics(package, raw, registry, tcb, startup_boundary, None)
+    }
+
+    pub(crate) fn with_graphics(
+        package: &LoadedPackage,
+        raw: &RawDispatcher,
+        registry: &os::Registry,
+        tcb: Option<u64>,
+        startup_boundary: bool,
+        graphics: Option<&crate::graphics::GraphicsSetup>,
+    ) -> Result<Self, RuntimeError> {
         let imports = ImportTargets::new(&package.manifest.imports)?;
         let dynamic = DynamicMappings::new();
         let slot = Slot::new()?;
-        let guest_calls = GuestCalls::new(package.thread_local()?, slot.index(), registry.clone());
         let boundary_hit = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let boundary = startup_boundary
             .then_some(package.manifest.runtime.boundary.as_ref())
             .flatten()
             .map(|value| value.callsite);
-        let config = HandlerConfig::new(
-            registry.clone(),
-            imports.sites.clone(),
-            dynamic.clone(),
-            guest_calls.clone(),
-            boundary,
-            boundary_hit.clone(),
-            super::execution_stop::main_thread(),
-        );
-        let handler = Handler::install(package, raw, config)?;
         let mut bound = package.clone();
         bound.bind_imports(|import| imports.target(import))?;
         if let Some(tcb) = tcb {
@@ -63,10 +64,24 @@ impl Session {
         for module in &bound.modules {
             mappings.push(Mapping::new(module)?);
         }
+        let (registry, access) =
+            super::execution_graphics::prepare(package, registry, dynamic.clone(), graphics)?;
+        let guest_calls = GuestCalls::new(package.thread_local()?, slot.index(), registry.clone());
+        let config = HandlerConfig::new(
+            registry.clone(),
+            imports.sites.clone(),
+            dynamic.clone(),
+            guest_calls.clone(),
+            boundary,
+            boundary_hit.clone(),
+            super::execution_stop::main_thread(),
+        );
+        let handler = Handler::install(package, raw, config)?;
         Ok(Self {
             guest_calls,
             registry: registry.clone(),
             _handler: handler,
+            access,
             _mappings: mappings,
             _imports: imports,
             _dynamic: dynamic,
@@ -101,6 +116,7 @@ impl Drop for Session {
         self.guest_calls.begin_stop();
         self.registry.stop_lifecycle();
         self.guest_calls.shutdown();
+        self.access.close();
     }
 }
 

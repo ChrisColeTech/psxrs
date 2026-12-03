@@ -2,7 +2,11 @@
 
 mod abi;
 pub(crate) mod execution;
+mod execution_access;
+#[cfg(test)]
+mod execution_access_tests;
 mod execution_active;
+mod execution_arena;
 mod execution_boundary;
 mod execution_call_args;
 mod execution_dynamic;
@@ -10,6 +14,7 @@ mod execution_fault;
 mod execution_finish;
 #[cfg(test)]
 mod execution_finish_tests;
+mod execution_graphics;
 pub(crate) mod execution_guest_calls;
 mod execution_guest_calls_stop;
 #[cfg(test)]
