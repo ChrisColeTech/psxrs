@@ -22,8 +22,9 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none | lead's sequential title verification completed; no agent GPU grant | explicit next bounded grant |
-| Heavy CPU build/test gate | none | integration gates completed | explicit next grant |
+| GPU workloads, both cards | none | native probe ended at its 45 s limit; GPU 1 empty afterward | explicit next bounded grant |
+| Heavy CPU build/test gate | none | R3 CPU acceptance finished; no concurrent gate during probe | explicit next grant |
+| W-R3 graphics | report `0ba5ae5`, `psxrs-native-graphics` | lead fmt/clippy/native synthetic tests passed; inspect real next boundary under exclusive grant | report first flip or exact next stop; no gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
 
@@ -68,6 +69,16 @@ and the script gate in `psxrs-x6` (38 scripts for transport, 44 with R3). Lead's
 Accepted worktrees were removed after preserving outputs under `target/accepted-sampler/`
 and `target/accepted-r3/` (the old target/build directory structure is retained). Both
 implementation branches remain in git. No full R3, free-control combat or X9 closure is claimed.
+
+**R3 graphics follow-on:** `0ba5ae5` on `wave-r3-graphics` implements scoped identity-memory
+access and shared VideoOut/GNM wiring, after reserving guest mappings before device creation.
+Agent full CPU gate passed; lead fmt/clippy and native tests (25 results, execution opt-in)
+passed. Lead headless probe PID 17100 successfully created the RTX 5090 device at bus 04,
+passed VideoOutOpen (handle 1) and buffer registration, and recorded 23,211 imports in 45 s.
+No submit/flip counter was printed; the process was terminated by its owned handle at the
+deadline (exit -1), not a clean title exit. Log: `psxrs-native-graphics/target/r3-lead-probe/`.
+GPU 1 was empty afterward. Next: diagnose pre-submit native execution and measure native
+import cost before further performance claims. Graphics follow-on is not merged yet.
 
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
