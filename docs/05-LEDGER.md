@@ -22,13 +22,14 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none | P01 device and sequential title runs completed; all owned processes exited | explicit next grant |
-| Heavy CPU build/test gate | none | P01 lead integration gate passed; next grant is same-agent P02 | explicit next grant |
+| GPU workloads, both cards | none | P02 matched pair complete; owned processes exited | explicit next grant |
+| Heavy CPU build/test gate | none | P02 lead integration gate completed | explicit next grant |
 | W-R3 graphics | report `0ba5ae5`, `psxrs-native-graphics` | lead fmt/clippy/native synthetic tests passed; inspect real next boundary under exclusive grant | report first flip or exact next stop; no gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
 | 60-fps implementation plan | reviewed `2b211a1` | source-backed `docs/09-60FPS-PLAN.md`; same agent executes at owner's direction | P01 then P02, independently reviewed and gated |
-| P01 / PS5 texture watch | accepted `e9cae2e`, implementation `4d7f230` | 1,000-use device test passes in skip/check modes; active Tetris 56.90 fps skip versus 25.82 fps check, 0 disagreements; lead inspected captures/raw rows and reran full integration gate | merge approved; not sustained controlled 60-fps acceptance |
+| P01 / PS5 texture watch | merged `54b56f3` | active Tetris 56.90 fps; accepted worktree removed, outputs at `target/accepted-p01/` | sustained controlled 60-fps acceptance remains open |
+| P02 / descriptor arenas | accepted, report `21989c3`, implementation `e14b398` | correctness/device/300-scene equality and lead full integration gate pass. Matched pair: P01 53.59 fps, P02 56.76; initial slowdown not reproduced. Device cost/draw within 1.2%, waits/frame unchanged | accept allocation/lifetime foundation without an isolated FPS-gain claim; P03 follows |
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
 reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;
@@ -102,6 +103,17 @@ play, median rows 17.4–17.5 ms; checking: 25.82 fps. Fallback read time is 10 
 Lead inspected active captures and raw timing rows, then reran fmt/clippy/full workspace and
 44 Python tests on the integration candidate in `psxrs-x6`; all pass. Unknown fallback in
 a real title, Neptunia regression, controlled sustained play and audio acceptance remain open.
+
+**P02 acceptance:** `docs/waves/X9-DESCRIPTORS.md` records one pool total over three actual
+128-draw device batches, 384 allocation calls, 256 unique live sets/batch, and 300×40 scenes
+byte-equal to the accepted baseline. Known `04441` only. The first Tetris comparison was held
+(52.18 versus historical 56.90 fps); a bounded back-to-back pair did not reproduce the slowdown:
+P01 53.59, P02 56.76 fps, device cost/draw within 1.2%, wait/frame unchanged. The base has one
+extra draw/frame, so neither speedup nor strict equivalence is claimed. Neptunia tutorial is
+14.96 fps with no fault. Lead accepts the tested allocation/lifetime foundation for subsequent
+reuse, not an FPS win, after reviewing code/captures and rerunning fmt/clippy/workspace plus
+44 scripts in the gate worktree. Uncertain submission failures poison and retain resources
+until process exit; this is explicitly not leak-free driver-error recovery.
 
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
