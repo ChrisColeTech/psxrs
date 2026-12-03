@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 
 function Test-ReleasePackage([string]$Package, [string]$Scratch) {
-    $verification = Join-Path $Package 'verification'
+    $verification = Join-Path $Scratch 'verification'
     $null = New-Item -ItemType Directory -Force -Path $verification, $Scratch
     $executable = Join-Path $Package 'psxrs-build.exe'
     $compiler = Join-Path $Package 'toolchain/llvm-mingw/bin/clang.exe'

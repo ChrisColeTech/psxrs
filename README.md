@@ -7,9 +7,9 @@ a claim of completed launcher integration. A clean implementation in Rust: rps5e
 shadPS4 and pkg-to-anyps5
 are the references we read; the code here is written new. MIT licensed.
 
-Status: package lane (PS4/PS5), loader/census, both CPU backends (C-lift and run in place) and the
-GPU/shader paths run real titles. Neptunia has reached an actual encounter with observed movement,
-camera and sword-hit feedback; Tetris Forever has reached Time Warp with observed board controls.
+Status: C-lift and the GPU/shader paths render real titles. The native backend remains experimental
+and has not reached its first rendered frame. Neptunia has reached an actual encounter with observed
+movement, camera and sword-hit feedback; Tetris Forever has reached Time Warp with board controls.
 These bounded checks do not establish complete game compatibility or sustained 60 fps. Presentation
 lifecycle and performance work remains open. The plan and verification lines: `docs/01-PLAN.md` and
 `docs/09-60FPS-PLAN.md`.

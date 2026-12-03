@@ -121,6 +121,15 @@ None.
 ## Questions
 None blocking implementation.
 
+## Lead review before final main publication
+
+Reviewed path containment/link handling, whole-plan process checks, owned-cache removal,
+transaction rollback, DLL closure, bundled compiler discovery and reference-path migration.
+Lead reran fmt, all-target clippy, CLI crate tests, PowerShell fixtures and all86 Python tests;
+all passed. Validation command output now stays in temporary staging scratch and is removed
+after publication, rather than shipping raw validation logs. The candidate evidence above
+describes the earlier candidate; the final clean-main build is verified separately.
+
 ## Cleanup send-back — plan before code
 
 CPU-only on `wave-release-build`, base `3be6e6e`; candidate distribution and lead ledger untouched.
