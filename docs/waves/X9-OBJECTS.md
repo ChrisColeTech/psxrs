@@ -214,3 +214,142 @@ rather than represented as completed acceptance. Initial build failures were cor
 
 None blocking CPU review. The next step is lead lifetime/key review and completion of the named
 device-test coverage, followed by an explicit GPU grant. P04 is not started by this handoff.
+
+## Follow-up brief before test changes — continued CPU grant
+
+Base `ba22df8`; same worktree/branch and agent. Lead requested completion of the two device-fixture
+gaps before any GPU grant. This invocation compiles device cases only; all GPU opt-ins stay cleared.
+
+1. Add a bounded 1,000-cycle actual-device replacement/eviction fixture using small sampled images.
+   Retain old draw view/sampler leases while commands remain queued, remove old image controllers,
+   and track parent allocation liveness through completion and final normal drops. Check pixels
+   each cycle, full keys/layouts, eviction and resource counts without giant retained allocations.
+2. Add cached versus one-shot sampling comparison with independent old-P02 creation inputs.
+   Use test-only capacity controls/fresh owners and the existing renderer/recording machinery;
+   no runtime flag, alternate production backend, or product workaround for a test.
+3. Add narrow test-only observation/control access where necessary, split fixtures by concern at
+   250 lines/file, and CPU-test independently constructed creation inputs and fixture requests.
+4. Run focused CPU checks, compile all test targets, style/fmt/clippy. Reuse the already-passing
+   workspace milestone unless implementation changes justify repeating it. Record early returns
+   separately from actual execution; update this report and commit on the wave branch.
+
+Expected files: focused `render/tests/object_*` fixtures and test-only access in sampler cache and
+image/view ownership modules, their module wiring, and this wave document. Proposed GPU filters
+will be listed with separate 180-second limits. No device reset/wait probe, title or P04 work.
+
+### Built — follow-up fixtures
+
+Both previously named **fixture implementation gaps are now filled**. Their GPU assertions remain
+unexecuted; this supersedes the earlier missing-fixture status, not its unproven device results.
+
+- `render/tests/object_cycles.rs`: one device case, exactly 1,000 cycles. Four persistent 8x8
+  outputs and at most two live 2x2 sampled source generations bound image memory. Capacity one
+  forces A -> B -> A view/sampler eviction; normal/swapped channels and nearest/linear states
+  distinguish the keys. The source content alternates red/green between cycles and generations.
+- Each cycle records the old source and three samples, removes its Image controller, then records
+  a replacement source and sample at the same guest address. It asserts six draws remain queued
+  without a hidden batch completion. Removing controllers is a test-only stress of ownership
+  beyond ordinary `ensure` (which flushes replacements), not a change to production synchronization.
+- Weak allocation probes assert three old view owners and one replacement owner after both
+  controllers are removed. All test-owned strong leases are dropped **before submission**; weak
+  view probes then assert one draw owner each. Only the real DrawObjects leases keep both image
+  generations alive. After successful finish, all sampled views/parents must be gone; releasing
+  the remaining sampler cache lease must clear all sampler probes. Every cycle reads and checks
+  all four outputs. Expected aggregate normal owner releases: 3,000 samplers, 4,000 sampled views,
+  2,000 source image/memory allocations; four output allocations must also expire on renderer drop.
+  These are weak-owner observations plus production create counts, not a driver object census.
+- `render/tests/object_compare.rs`: one device case, 32 cached-versus-fresh draws across all four
+  normal/swapped and nearest/linear combinations. Both sides use the same existing renderer,
+  shader/pipeline/descriptor allocation and recording/retirement code. The reference has capacity
+  zero and additionally creates independent one-shot sampler/view owners on every use. It replaces
+  only the new, never-recorded set's infos before ordinary recording; no in-flight set is mutated.
+- `render/tests/object_reference.rs`: the reference sampler info is built directly from SamplerSpec
+  using old P02 semantics, without SamplerKey. View type/format, channels and full subresource range
+  are independently specified from the fixture's intended RGBA8 interpretation, without ViewKey
+  or target_channels. Thus common key/creation-input bugs are not reproduced by the reference.
+  One-shot owners retain their parent and share P02's Retained quarantine guard. Normal Drop counts
+  actual destroy calls. Every comparison checks exact byte equality and an independent analytic
+  pixel expectation; four distinct outputs are required. Expected cached creates are 2 samplers
+  and 2 views, versus 32 of each independent one-shot object, all normally destroyed.
+- Fresh creation is established by create counters and distinct Arc owners, not unequal raw
+  sampler handles: Vulkan may deduplicate identical sampler creations. Both fixtures assert the
+  sampled source layout is SHADER_READ_ONLY_OPTIMAL and track parent release.
+- `render/tests/object_inputs.rs`: three CPU cases check all emitted sampler fields/float bits
+  against independent P02 inputs (36 combinations), independent view swizzles/full ranges, and
+  all four small sampling requests. Existing complete-key mutation tests are retained.
+
+Existing-file changes: `render/tests/{object_caches,object_scene}.rs` module/small-request wiring;
+`render/sampler_cache.rs`, `resources/{image,view_cache}.rs` test-only controls/probes. The controls
+only replace cache retention with `Kept::new(limit)` (0 or 1 in these fixtures); they do not reset
+creation counters, change keys, inject success, alter driver calls, or modify pool/record/wait
+behavior. The allocation probe owns only a Weak reference. All new accessors are `#[cfg(test)]`.
+There is no product runtime flag or second renderer implementation.
+
+### Tests — follow-up actually executed
+
+The same cleared PSXRS/VK environment prefix above was used for every command group. All commands
+ran foreground under the continued CPU grant.
+
+| Exact command | Result |
+|---|---|
+| `cargo test -p gpu --lib object_inputs_ -- --nocapture --test-threads=1` | **3 new CPU cases passed**, 0 failed |
+| `cargo test -p gpu --lib sampler_cache::tests -- --test-threads=1` | 4 passed |
+| `cargo test -p gpu --lib sampler_key::tests -- --test-threads=1` | 3 passed |
+| `cargo test -p gpu --lib resources::view_ -- --test-threads=1` | 4 passed; this filter excludes the opt-in part-view case |
+| `cargo test -p gpu --lib descriptor_writes::tests -- --test-threads=1` | 2 passed |
+| `cargo test -p gpu --lib object_scene_compiles_sampling_bindings_without_a_device -- --test-threads=1` | 1 passed |
+| `cargo test --workspace --all-targets --no-run --quiet` | exit 0; all test targets compiled, no test bodies executed |
+| `cargo test -p cli --test style` | 2 passed, all source/test line limits satisfied |
+| `cargo fmt --all` then `cargo fmt --all --check` | exit 0 |
+| `cargo clippy --all-targets -- -D warnings` | exit 0 |
+
+Total distinct CPU cases exercised: **17 focused GPU-crate cases plus 2 style cases**. New cases:
+**3 CPU executed, 2 device compiled only** (4 P03 device cases now exist). No device test filter
+was invoked in this continuation, even for an early-return result. The previous 2,379-result
+workspace/44-script milestone was not repeated: this follow-up adds tests and cfg(test) controls,
+not production behavior. All-target compilation/clippy and style were rerun after final fixture
+review changes. The first compile caught an invalid associated-constant import for ash's swizzle
+newtype; it was fixed with qualified constants, without weakening any check.
+
+### Verified — follow-up
+
+Independent reference input equality and fixture shader/request construction executed on CPU.
+All device fixture code type-checks, all targets compile, and Clippy/style/fmt pass. Reviewed the
+test capacity controls, weak-only parent probes, queued-draw ownership and one-shot destruction/
+quarantine path. No actual Vulkan creation, sampling, submission, reset/wait or GPU probe ran.
+
+At 23:41:07 local, a process query found no matching compiler/cargo/worktree executable or Python
+command; total CPU boundary sample was 6%. This is not an in-test timing/load claim.
+Final 23:44:00 process check again found no owned build/test process; none needed termination.
+The continued CPU grant is released with the committed handoff after foreground Git exits.
+
+### Unproven — exact proposed GPU filters
+
+Real pixels, real creation/drop assertions, validation, elapsed time and title performance remain
+unproven. Full P03 is not accepted. After lead review, request sole GPU1 / PCI 00000000:04:00.0,
+with a separate **180-second** limit per command, foreground owned PIDs and availability/layer/PCI
+verification immediately before launch. These are proposals only; no GPU grant was used here:
+
+```powershell
+# After clearing inherited PSXRS/VK opt-ins, under an explicit grant only:
+$env:PSXRS_VULKAN='1'
+$env:VK_LAYER_PATH='D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin'
+$env:VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'
+cargo test -p gpu --lib objects_device_1000_replacement_eviction_pixel_cycles -- --nocapture --test-threads=1
+cargo test -p gpu --lib objects_device_cached_matches_independent_one_shot_sampling -- --nocapture --test-threads=1
+```
+
+Each filter selects exactly **one** new device case. The cycle case must report all 1,000 cycles
+and the asserted owner totals; the comparison must report 32 byte-equal draws and 32 created/
+destroyed independent samplers/views. Stop on failure/new VUID/reset/device loss, with no automatic
+retry. A timeout is an incomplete run, not permission to extend the grant. Earlier P03/P02/scene
+filters remain separately reviewable; neither new filter launches those cases or any title.
+
+### Slips — follow-up
+
+None identified. The brief was updated before test edits. All changes were one-file apply_patch
+plus cargo fmt; no runtime workaround, unrelated gate rerun, GPU execution or later-patch work.
+
+### Questions — follow-up
+
+None. Ready for lead review and its explicit resource allocation; GPU verification remains owed.

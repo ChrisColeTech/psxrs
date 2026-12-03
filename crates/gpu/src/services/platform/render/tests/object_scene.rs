@@ -9,6 +9,13 @@ use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 pub const SOURCE: u64 = 0x2_0000;
 pub const INTO: u64 = 0x4_0000;
 pub const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
+pub const SMALL: u32 = 8;
+
+pub fn small_sampling(address: u64, swapped: bool, linear: bool) -> DrawRequest {
+    let mut request = draw((address, SMALL), RED, SMALL);
+    request.pixel = sampling(2, swapped, linear).pixel;
+    request
+}
 
 pub fn sampling(side: u32, swapped: bool, linear: bool) -> DrawRequest {
     let code: [u32; 12] = [

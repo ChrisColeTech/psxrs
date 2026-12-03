@@ -32,6 +32,11 @@ pub(super) struct Views {
     pub created: AtomicU64,
 }
 impl Views {
+    #[cfg(test)]
+    pub fn test_limit(&mut self, limit: usize) {
+        self.held = Mutex::new(Kept::new(limit));
+    }
+
     pub fn new(parent: Arc<dyn ViewDevice>) -> Self {
         Self::with_limit(parent, words::VIEWS_PER_IMAGE)
     }

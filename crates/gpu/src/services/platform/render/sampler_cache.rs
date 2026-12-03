@@ -42,6 +42,11 @@ pub(super) struct Samplers {
     pub created: u64,
 }
 impl Samplers {
+    #[cfg(test)]
+    pub fn test_limit(&mut self, limit: usize) {
+        self.held = Kept::new(limit);
+    }
+
     pub fn new(context: &Arc<Context>) -> Self {
         Self::with_device(
             Arc::new(VulkanSamplers(context.clone())),

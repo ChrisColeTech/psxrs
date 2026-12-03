@@ -1,5 +1,11 @@
 #![allow(clippy::expect_used)]
 //! Opt-in real Vulkan sampler/view reuse, pixel and P02 lifetime integration.
+#[path = "object_compare.rs"]
+mod compare;
+#[path = "object_cycles.rs"]
+mod cycles;
+#[path = "object_reference.rs"]
+mod reference;
 #[path = "object_scene.rs"]
 mod scene;
 use super::requests::{RED, SIDE, device, draw};

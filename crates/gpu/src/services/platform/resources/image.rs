@@ -107,6 +107,18 @@ impl Image {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    #[cfg(test)]
+    pub fn test_view_limit(&mut self, limit: usize) {
+        self.views.test_limit(limit);
+    }
+
+    /// A weak observation: this probe cannot keep an allocation alive for a broken view lease.
+    #[cfg(test)]
+    pub fn test_allocation_owners(&self) -> impl Fn() -> usize + use<> {
+        let weak = Arc::downgrade(&self.allocation);
+        move || weak.strong_count()
+    }
+
     /// Records a barrier between everything before and everything after it, with the change
     /// to `layout`. Two draws into one target need it even when the layout stays as it is:
     /// nothing else orders two rendering passes.
