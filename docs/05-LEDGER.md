@@ -22,8 +22,8 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | owner handoff, GPU1 / PCI `00000000:04:00.0` | normal fresh host `target/x86_64-pc-windows-msvc/release/psxrs-build.exe play target/packages/tetris-slots`; immediate conflict check, then leave for owner | no further host-window matrix; no automated GPU work beside owner player |
-| Heavy CPU build/test gate | lead final focused correction check, then gameplay execution agent | only changed fullscreen/focus regressions before integration; next implementation follows docs/09 | no repeat full suite or benchmark without a new change/failure |
+| GPU workloads, both cards | owner normal host PID6508, GPU1 / PCI `00000000:04:00.0` | normal fresh host `target/x86_64-pc-windows-msvc/release/psxrs-build.exe play target/packages/tetris-slots`; conflict check passed before launch | no further host-window matrix; no automated GPU work beside owner player |
+| Heavy CPU build/test gate | established gameplay execution agent | concrete P07a/gameplay-lifetime integration and focused changed-behavior tests; no rebuilding the in-use owner executable | no repeat full suite or benchmark without a new change/failure |
 | W-R3 graphics | preserved branch `wave-r3-graphics`, `0ba5ae5`; no worktree | unfinished source retained; dormant checkout removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | P07a / G33 / G40 | preserved branch `wave-playability`, checkpoint `325254e`; no worktree | corrected source `2655cca`; fixture stopped on reply error233; paused correction plan committed | unfinished, not merged; no automatic GPU retry |
@@ -88,6 +88,10 @@ Owner now prioritizes shipping gameplay and explicitly rejects excessive host-te
 No grant6 run: hand off the existing executable, retain remaining parity as docs/10 backlog,
 and return the established agent to concrete gameplay/performance implementation. Avoid broad
 reverification; use changed-behavior checks and bounded real gameplay only when needed.
+Core host/scenario milestone merged and pushed as `9affc61`. Lead reran the final three
+fullscreen/focus regressions (all pass) and opened the existing corrected executable normally
+as PID6508. This handoff is a process-image launch confirmation, not another claimed visual
+matrix pass. No game translation/relink was required for these host changes.
 
 ### Cleanup disposition (owner request, 2026-12-03)
 
