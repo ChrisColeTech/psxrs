@@ -35,7 +35,7 @@ impl Session {
         let imports = ImportTargets::new(&package.manifest.imports)?;
         let dynamic = DynamicMappings::new();
         let slot = Slot::new()?;
-        let guest_calls = GuestCalls::new(package.thread_local()?, slot.index());
+        let guest_calls = GuestCalls::new(package.thread_local()?, slot.index(), registry.clone());
         let boundary_hit = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let boundary = startup_boundary
             .then_some(package.manifest.runtime.boundary.as_ref())
@@ -89,6 +89,10 @@ impl Session {
 
     pub(crate) fn bind_current(&self, handle: u64, thread_pointer: u64) {
         self.guest_calls.bind_current(handle, thread_pointer);
+    }
+
+    pub(crate) fn finish_current(&self) -> Result<(), RuntimeError> {
+        self.guest_calls.finish()
     }
 }
 

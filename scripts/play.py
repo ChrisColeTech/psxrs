@@ -20,6 +20,7 @@ import tomllib
 from pathlib import Path
 
 import play_lift
+import play_native
 import play_progress
 import play_report
 import play_route
@@ -38,14 +39,23 @@ def load_scenarios():
 
 def start(arguments, scenario, name):
     source = Path(arguments.source or scenario['source'])
-    executable = Path(arguments.exe) if arguments.exe else ROOT / 'target' / 'release' / 'psxrs-build.exe'
+    if not source.is_absolute() and not arguments.source:
+        source = ROOT / source
+    backend = scenario['backend']
+    if backend not in ('shell', 'lift', 'native'):
+        raise SystemExit('unknown backend: %s' % backend)
+    program = 'native-run.exe' if backend == 'native' else 'psxrs-build.exe'
+    executable = Path(arguments.exe) if arguments.exe else ROOT / 'target' / 'release' / program
     if not executable.is_file() or not source.exists():
         raise SystemExit('missing executable or source: %s / %s' % (executable, source))
     if arguments.option or arguments.ab_lanes:
         raise SystemExit('runtime options/A-B lanes are unavailable for backend %s'
                          % scenario['backend'])
     stamp = time.strftime('%Y%m%d-%H%M%S')
-    folder = RUNS / ('%s-%s' % (stamp, arguments.label or name))
+    runs = ROOT / 'target' / 'play' if backend == 'native' else RUNS
+    folder = runs / ('%s-%s' % (stamp, arguments.label or name))
+    if backend == 'native':
+        return play_native.start(arguments, scenario, name, source, executable, folder)
     if scenario['backend'] == 'lift':
         return play_lift.start(arguments, scenario, name, source, executable, folder)
     folder.mkdir(parents=True)

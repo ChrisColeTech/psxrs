@@ -104,12 +104,12 @@ fn validate_imports(manifest: &NativeManifest) -> Result<(), RuntimeError> {
                     "requester not present",
                 )
             })?;
-        let writable_slot = modules_slot(manifest, requester, import.slot);
-        if !writable_slot {
+        let mapped_slot = modules_slot(manifest, requester, import.slot);
+        if !mapped_slot {
             return Err(RuntimeError::new(
                 "manifest import",
                 format!("{}:{:#x}", import.requester, import.slot),
-                "slot is outside a writable requester segment",
+                "slot is outside a mapped requester segment",
             ));
         }
         match import.resolution {
@@ -135,8 +135,9 @@ fn validate_imports(manifest: &NativeManifest) -> Result<(), RuntimeError> {
 
 fn modules_slot(manifest: &NativeManifest, requester: usize, slot: u64) -> bool {
     manifest.modules[requester].segments.iter().any(|segment| {
-        segment.flags & 2 != 0
-            && slot >= segment.address
+        // Relocations include PT_SCE_RELRO (read-only after binding). Session binds the
+        // package bytes before Mapping applies final permissions; PF_W is not required here.
+        slot >= segment.address
             && slot
                 .checked_add(8)
                 .is_some_and(|end| end <= segment.address + segment.size)

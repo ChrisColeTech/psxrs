@@ -51,6 +51,9 @@ pub(crate) fn run_thread(
             boundary.name, boundary.address, boundary.callsite
         ));
     }
+    if !startup_boundary {
+        session.finish_current()?;
+    }
     Ok((status, trace))
 }
 

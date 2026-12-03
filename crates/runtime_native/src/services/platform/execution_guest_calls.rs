@@ -27,6 +27,8 @@ pub(crate) struct GuestCalls {
 
 pub(crate) struct Inner {
     next: AtomicU64,
+    pub(crate) exit_hook: AtomicU64,
+    pub(crate) registry: os::Registry,
     pub(crate) threads: Mutex<ThreadMap>,
     tls: ThreadLocal,
     slot: u32,
@@ -34,10 +36,12 @@ pub(crate) struct Inner {
 }
 
 impl GuestCalls {
-    pub(crate) fn new(tls: ThreadLocal, slot: u32) -> Self {
+    pub(crate) fn new(tls: ThreadLocal, slot: u32, registry: os::Registry) -> Self {
         Self {
             inner: Arc::new(Inner {
                 next: AtomicU64::new(2),
+                exit_hook: AtomicU64::new(0),
+                registry,
                 threads: Mutex::new(BTreeMap::new()),
                 tls,
                 slot,
@@ -73,11 +77,7 @@ impl GuestCalls {
                 "exit",
                 "nonlocal thread exit is not active",
             )),
-            os::GuestCall::ThreadExitHook { .. } => Err(os::RegistryError::new(
-                "native guest call",
-                "thread exit hook",
-                "thread finish callbacks are not active on the native backend",
-            )),
+            os::GuestCall::ThreadExitHook { entry } => self.set_exit_hook(entry),
         }
     }
 
@@ -104,12 +104,9 @@ impl GuestCalls {
             handle,
             ThreadEntry {
                 handle: thread,
-                detached: false,
+                detached,
             },
         );
-        if detached {
-            self.detach(handle)?;
-        }
         Ok(os::GuestCallResult {
             thread: handle,
             value: 0,
@@ -126,7 +123,9 @@ impl GuestCalls {
         let _binding = ThreadBinding::new(self.inner.slot, tcb.cast())?;
         self.bind_current(handle, tcb as u64);
         verify_stack_limits(context.stack_size as usize)?;
-        call_guest_args(context.entry, [context.argument, 0, 0, 0, 0, 0])
+        let value = call_guest_args(context.entry, [context.argument, 0, 0, 0, 0, 0])?;
+        self.finish()?;
+        Ok(value)
     }
 
     fn join(&self, thread: u64) -> Result<os::GuestCallResult, os::RegistryError> {
