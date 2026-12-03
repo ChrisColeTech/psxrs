@@ -68,14 +68,15 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             Arc::new(move |_| Ok(Value::Integer(clock()?))),
         )?;
     }
+    let lifecycle = registry.lifecycle();
     registry.register_with_arity(
         LIBKERNEL,
         "-ZR+hG7aDHw",
         "sceKernelSleep",
         1,
-        Arc::new(|args| {
+        Arc::new(move |args| {
             let seconds = args.integer(0).unwrap_or(0) & u64::from(u32::MAX);
-            std::thread::sleep(Duration::from_secs(seconds));
+            lifecycle.sleep(Duration::from_secs(seconds), "sceKernelSleep")?;
             Ok(Value::Integer(0))
         }),
     )?;

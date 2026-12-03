@@ -3,7 +3,7 @@
 //! through discovery, the real build, the real runner and the real host. The package is built
 //! once, and runs once for each case that `main.c` has.
 
-mod elf;
+pub(super) mod elf;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -14,17 +14,17 @@ use relinker::ImportResolution;
 use crate::cli::lift_run::{self, families::Devices, graphics};
 use crate::lift::{Manifest, build_here, publish, toolchain};
 
-const PARAM: &str = r#"{"titleId":"PPSA00009","contentId":"UP0000-PPSA00009_00-0000000000000000","contentVersion":"01.000.000","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Late"}}}"#;
+pub(super) const PARAM: &str = r#"{"titleId":"PPSA00009","contentId":"UP0000-PPSA00009_00-0000000000000000","contentVersion":"01.000.000","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Late"}}}"#;
 #[rustfmt::skip]
-const FLAGS: [&str; 10] = ["--target=x86_64-linux-gnu", "-O2", "-fPIC", "-ffreestanding",
+pub(super) const FLAGS: [&str; 10] = ["--target=x86_64-linux-gnu", "-O2", "-fPIC", "-ffreestanding",
     "-fvisibility=hidden", "-fno-stack-protector", "-fno-jump-tables", "-fno-vectorize",
     "-fno-slp-vectorize", "-c"];
-const MAIN: u16 = 0xfe10;
+pub(super) const MAIN: u16 = 0xfe10;
 const MODULE: u16 = 0xfe18;
-const KERNEL: (char, &str) = ('K', "libkernel");
+pub(super) const KERNEL: (char, &str) = ('K', "libkernel");
 const LATE: (char, &str) = ('L', "libLate");
 
-struct Folder(PathBuf);
+pub(super) struct Folder(pub(super) PathBuf);
 
 impl Drop for Folder {
     fn drop(&mut self) {
@@ -32,7 +32,7 @@ impl Drop for Folder {
     }
 }
 
-fn tool(program: &Path, root: &Path, arguments: &[&str]) {
+pub(super) fn tool(program: &Path, root: &Path, arguments: &[&str]) {
     let output = Command::new(program)
         .args(arguments)
         .current_dir(root)

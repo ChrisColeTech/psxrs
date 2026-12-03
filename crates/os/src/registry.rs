@@ -1,4 +1,5 @@
 mod history;
+pub(crate) mod lifecycle;
 mod wrap;
 
 use std::collections::BTreeMap;
@@ -37,9 +38,14 @@ pub struct Registry {
     entries: BTreeMap<(String, String), Entry>,
     history: Arc<History>,
     stop: Arc<Mutex<Option<LifecycleStop>>>,
+    lifecycle: Arc<lifecycle::Lifecycle>,
 }
 
 impl Registry {
+    pub(crate) fn lifecycle(&self) -> Arc<lifecycle::Lifecycle> {
+        Arc::clone(&self.lifecycle)
+    }
+
     /// Installs the lifecycle stop invoked when a backend tears down a session.
     pub fn set_lifecycle_stop(&self, stop: LifecycleStop) -> Result<(), RegistryError> {
         self.stop
@@ -52,6 +58,7 @@ impl Registry {
     /// Breaks every blocked HLE waiter with a named refusal; a registry without
     /// blocking HLE has nothing to break and returns without action.
     pub fn stop_lifecycle(&self) {
+        self.lifecycle.stop();
         let stop = self.stop.lock().ok().and_then(|state| state.clone());
         if let Some(stop) = stop {
             stop();

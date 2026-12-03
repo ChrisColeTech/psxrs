@@ -9,6 +9,9 @@ mod progress;
 mod publish;
 pub mod relink;
 mod resume_points;
+#[cfg(test)]
+#[path = "tests/round_trip/mod.rs"]
+mod round_trip;
 mod runner;
 mod runner_c;
 mod runner_data_c;

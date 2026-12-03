@@ -757,6 +757,180 @@ layer was on, and one 600-s watch doesn't reach the same game state each time (t
 changes at 330 to 340 s with what is on screen). Tetris on main is about 21 fps over this
 window, about 24 in its later rows.
 
+## W-BATCH sampler: what thread 1's lifted code does (2026-12-02, branch `wave-sampler`, base main `0edcebd`)
+
+The brief is the lead's (its first version is in `wave-overlap`'s BATCH.md, "Brief for the next
+agent"): Neptunia's battle runs at about 6.1 fps, thread 1 makes the flips and spends 85 to 91 ms
+a frame in lifted code outside HLE, and thread 104 yield-spins about 25,000 times a second.
+`PSXRS_LIFT_WHERE` sees a thread only inside an import. An opt-in sampler, then one quiet run;
+the top-20 table goes to the lead before any fix.
+
+### Plan (written before the code)
+
+1. **Host address to lifted function.** `lift-image.exe` already carries a COFF symbol table
+   (`llvm-nm` on Neptunia's image: 45,542 symbols, 44,322 of them `f_<guest address>`), and it is
+   linked at a fixed base (`--image-base 0x180000000`, `--disable-dynamicbase`). So the map is
+   read from the image itself: no linker `.map`, no relink, **and the image hash doesn't
+   change**. A pure reader of the PE headers and the symbol table gives a sorted table of
+   function starts; a RIP maps to the last start at or below it, inside the code section.
+2. **The sampler** lives in the host (`lift-run`), not in the runner, so the image stays exact.
+   `PSXRS_LIFT_SAMPLE=1,104` (off by default) starts one host thread. About every millisecond (a
+   high-resolution waitable timer, so the machine's timer resolution isn't changed) it suspends
+   each chosen guest thread, reads RIP, resumes it, and only then records the sample (nothing is
+   allocated or locked while a thread is suspended). Win32 calls are only in
+   `services/platform`.
+   - **Which OS thread is guest thread N.** The runner keeps `ThreadContext {id, cpu}` in one TLS
+     slot for every guest thread (`runner_c.rs`; the same lookup `PSXRS_LIFT_WHERE` and the fault
+     report use). The sampler reads each guest-process thread's TEB TLS slots, finds the slot
+     where the process's first thread holds id 1, and reads every thread's id from it. A test
+     guards the runner text this depends on.
+   - **HLE share.** The host marks a guest thread as inside an import (which one, and its guest
+     call site) from the moment its request is read until it is answered. A sample taken then
+     counts as HLE, under that import and call site.
+   - **Output:** every 10 s a `lift sample <ms> ms: thread=<id> ...` line per thread with its
+     samples, HLE share and top 20 (guest address or runner symbol, count and share), and the
+     same for the whole run at exit.
+3. **Tests:** the reader on a PE built in the test (a known function's offset gives its `f_`
+   name); the sampler on a host test thread spinning in a known function (most samples land in
+   it); the HLE mark; the guarded runner text.
+4. **One quiet Neptunia run** with this host in a copy of the package (relinked with the host
+   only: the image is not linked again, so its hash stays `cc3c75ea...`), after the lead gives
+   the quiet turn. The top-20 for thread 1 and thread 104's findings go to the lead first.
+
+What would disprove the approach: the image's symbols not covering the hot code (samples landing
+between functions, or in `lx_*` helpers), or the sampler costing more than a few percent of the
+frame rate (compared with main's 6.09 fps).
+
+### Built (`67f78dc`)
+
+- `sampler/symbols.rs`: the PE headers and the COFF symbol table (external and static symbols in
+  code sections), giving a sorted table; a RIP gives `Lifted(guest address)`, a runner symbol, or
+  `Outside`. On Neptunia's image it holds 45,355 functions, and it agrees with `llvm-nm`.
+- `services/platform/thread_sample.rs` (threads of a process with their TEBs; suspend, RIP,
+  resume) and `ticker.rs` (a high-resolution waitable timer).
+- `sampler/identify.rs`: the runner's TLS slot found by its contents (thread 1 holds id 1, every
+  set value a distinct guest id with a `Cpu`). `sampler/marks.rs`: the import each guest thread
+  is in, set when the host reads its request and cleared after the call, **before** the answer
+  is written. `sampler/tally.rs` and `sampler/run.rs`: the counts and the lines.
+- The import-index helpers moved from `lift_protocol.rs` to `lift_protocol/imports.rs`, which
+  keeps that file within its 200 lines.
+- **The image isn't changed or relinked:** `play` runs the host in-process (`--exe`), so the run
+  used main's package read-only (`cc3c75ea...`, `image_unchanged: true`).
+
+### Tests
+
+13 new: the reader on a PE built in the test (`f_` names at their offsets and inside, runner
+names, data and other modules outside, refusals); an opt-in check against a real image
+(`PSXRS_SAMPLE_IMAGE`, `PSXRS_SAMPLE_EXPECT`, run on Neptunia's for two `llvm-nm` pairs); a host
+thread spinning in a known function (at least 285 of 300 samples in it, then 50 of 50 HLE while
+it's marked); a thread's `TlsSetValue` read back from its TEB at `TEB_TLS_SLOTS`; slot
+identification (one slot, none, two); the switch's parsing; the marks; and the runner text that
+identification depends on. Gate: fmt, clippy `-D warnings`, 2,080 passed, 38 script tests OK.
+
+### The run (`20261202-160344-sampler`, 16:03:44, the lead's quiet turn)
+
+`play.py neptunia-battle --exe <this host> --env PSXRS_LIFT_SAMPLE=1,104`. Its own line
+`lift sample: threads [1, 104] every 1000 us, 45355 image functions` confirms the build. The
+route was done (part 3 at 252 s). **At 1,462 s the harness quit the run because the owner started a
+shadPS4 game on GPU 1** (exit code 0, `image_unchanged` true), so the window is **395 to 1,450 s**.
+**5.98 fps** (6,274 flips in 1,048.4 s; main 6.09), so the sampler costs about 2%. 644 samples a
+second per thread, not 1,000 (the tick plus two suspensions); they are spread evenly in time, so
+the shares hold. The `total` lines weren't written: a quit run ends without `DONE`. These
+numbers sum the 105 rows' top-20s (each row's tail beyond 20 places is left out; the kind shares
+are exact).
+
+**Thread 1** (676,488 samples; a frame is 167.1 ms):
+
+| Where | Share | ms a frame |
+|---|---|---|
+| **outside**: system code, not inside an import the host is answering | **37.1%** | **62.0** |
+| HLE `sceGnmSubmitCommandBuffers` (`zwY0YV91TTI`) from `14088d7a1` | 33.7% | 56.3 |
+| HLE `sceKernelWaitEqueue` (`fzyMKs9kim0`) from `1407498d1` | 5.0% | 8.4 |
+| HLE `scePthreadCondWait` from `14204be99` | 4.6% | 7.7 |
+| HLE `sceGnmUpdateVsShader` from `1408603be` / `UpdatePsShader350` from `140860275` / `DrawIndex` from `14085f248` | 1.3 / 1.2 / 1.0% | 2.2 / 2.0 / 1.7 |
+| runner `lx_dispatch` | 0.8% | 1.3 |
+| HLE mutex unlock / lock (`1420525d1`, `142051721`, `14204e061`, `14204ec2e`) | 0.7% each | 1.2 each |
+| `f_14071c940` | 0.5% | 0.9 |
+| HLE `5uFKckiJYRM` from `1408601b5`, `sceGnmSetVsShader` from `1408602de`, `sceVideoOutSubmitFlip` from `1407498b8` | 0.4 / 0.4 / 0.3% | |
+| `f_14072c9d0`, `f_14088b3b0`, `f_1405f8d20`, `f_14072d5d0` | 0.3 / 0.3 / 0.2 / 0.2% | |
+| runner `lx_materialize`, `f_14088bff0`, `GGsn7jMTxw4`, runner `transact`, `f_142042442` | under 0.2% | |
+| **all lifted code** / all runner / all HLE | **8.8%** / 2.3% / 51.8% | **14.7** / 3.8 / 86.6 |
+
+**So thread 1 isn't paced by lifted code** (about 15 ms a frame, spread thinly; the top function
+is 0.5%). Its time "outside HLE" (85 to 91 ms by the HLE lines) is mostly **outside**: 62 ms a
+frame of system code outside any import the host is answering. Thread 1 makes about 11,900
+imports a second (119,000 in a 10-s progress row: 30,700 mutex locks, 30,700 unlocks, 14,600
+VS and 14,000 PS shader updates), so that is **about 31 µs per import**. Thread 104's is the same
+(73.0% outside at 24,600 imports a second, about 30 µs each). The likeliest reading, **not yet
+proven**, is that "outside" is the import round trip outside the host's call: the request line's
+transit and its wait for the host's one reader thread (583,000 imports per 10 s from all threads
+go through it, 212,000 of them thread 104's yields), the hand-off to a worker, the answer's write
+(the mark is cleared before it), and the guest thread's wake-up in the runner. Samples outside
+the image aren't attributed to a module or a caller yet, and that is what would prove it.
+
+**Thread 104** (676,488 samples): outside 73.0%, HLE 23.3% (`scePthreadCondWait` from
+`14204be99` 11.8%, **`scePthreadYield` (`T72hz6ffq08`) from `14204c349` 9.6%**, mutexes about
+2%), runner 1.6%, **lifted 2.1%** (`f_140677580` 0.3%, `f_14204c340` 0.2%, `f_142042442`,
+`f_1405f80e0`, `f_1408a3110` 0.1% each). **What it spins on:** `f_140677580` (read from
+`generated/chunk_00132.c`) is a worker loop. At `140677672` it reads a vector's begin and end at
+`[obj+0x4e0]` and `[obj+0x4e8]` (72-byte entries: the difference is divided by 72) and a byte at
+`[obj+0x4f8]`. While the vector is empty it calls `f_1408a3110`, then `f_142000438`, then the yield at
+`14204c349`, and reads them again; a byte at `[obj+0x578]` ends the loop. So it polls an empty job
+queue between yields. **Thread 1 doesn't wait on it by spinning:** `f_140677580` and the yield never
+appear in thread 1's samples. Its waits are `sceKernelWaitEqueue` (8.4 ms a frame) and
+`scePthreadCondWait` (7.7 ms) at the same libc site that thread 104 uses, so which condition variable
+it waits on isn't shown. What 104 costs thread 1 is indirect: its 21,000 yields a second are 36%
+of all the requests on the host's one reader.
+
+Raw output: the run folder's `player.out.txt` was deleted after these numbers were written.
+
+### The round trip, measured (no title run: the owner is playing)
+
+The lead asked for proof of the round-trip cost. `lift/tests/round_trip` (opt-in,
+`PSXRS_LIFT_BENCH=1 cargo test --release -p cli --bin psxrs-build round_trip -- --nocapture`)
+builds a title from `main.c` and runs it through the real build, runner and host, in-process.
+Main locks and unlocks one mutex 3,000 times each. In case 2, a second thread yield-spins
+meanwhile, as thread 104 does. The guest stamps each call with `rdtsc` (lowered to the host's),
+passed in rsi and rdx, which those functions don't read. The host stamps the same requests at
+each of its steps (`lift_protocol/transit.rs`, enabled only by the test). Two runs at
+below-normal priority, the owner's game running on GPU 1; medians in µs:
+
+| Step | Case 1 (runs 1, 2) | Case 2: yield-spinner at 20,600 to 20,900 imports/s |
+|---|---|---|
+| Request to the host's reader (runner `transact`, `printf`/`fflush`, pipe, reader wake) | 9.1, 9.2 | 9.7, 12.6 |
+| The reader's queue to the main loop (`mpsc`, wake) | 3.8, 4.0 | 3.6, 3.9 |
+| Hand-off to a worker (parse, `workers.run`, wake) | 5.3, 5.3 | 6.2, 5.1 |
+| **The call** (`scePthreadMutexLock`/`Unlock`) | **1.9, 2.4** | 1.9, 2.3 |
+| Answer written (format, lock, `writeln`, flush) | 4.2, 5.7 | 4.5, 7.3 |
+| Answer to the guest (pipe, runner reader wake, condition-variable wake) | 12.3, 5.4 | 7.5, 8.8 |
+| **Whole round trip** | **38.5, 33.8** (means 44.9, 39.2) | **35.7, 42.1** (means 43.0, 45.3) |
+
+**So it's proven.** An uncontended mutex call costs about 2 µs, and its round trip costs 34 to 42
+µs. Five thread wake-ups in series (the host's reader, main loop and worker, the runner's
+reader, the guest thread) and two pipe writes take the rest, about 4 to 9 µs each. That matches
+the run's 31 µs per import outside the host's call (and the host-side hops inside it). **A
+yield-spinner costs thread 1 little here** (0 to 8 µs a call, within the runs' spread). In
+Neptunia, all threads together make 58,000 imports a second, not 21,000, so contention may matter
+more there, but **it isn't the main cost: the bare path is.** Thread 1 makes about 1,990 imports a
+frame, which at about 33 µs of overhead each is about 66 ms a frame.
+
+### Design (sent to the lead; nothing built)
+
+What each would save of thread 1's 62 ms a frame, from about 1,990 imports a frame (about
+1,025 mutex locks and unlocks, about 480 shader updates, and draws):
+
+| | Change | Saves (thread 1, a frame) | Cost | Exactness |
+|---|---|---|---|---|
+| E | The guest spins on its answer for some µs before its condition-variable sleep (runner only) | 10 to 18 ms (the answer's last wake) | smallest: a few lines in `transact`, a relink | exact: same calls, timing only |
+| D′ | The reader hands a request to a worker itself, with no main-loop hop | about 8 ms | small, host only | exact; the order per guest thread is kept, since calls are synchronous |
+| D | A channel per guest thread, its reader calling the registry | about 18 ms, plus any contention | medium | exact, as D′ |
+| B | Gnm command writers (shader updates, draws) answered in the image | 17 to 21 ms | medium: a C port of `os`'s writers | exact only with a differential test, byte for byte against `os`, on generated inputs |
+| A | Uncontended mutex lock and unlock answered in the image | about 36 ms | **largest risk**: mutex state, and the condition variables that release it, move into the image | hard: recursive and error-checking kinds, owners and timed waits must match `os` |
+| **C** | **A shared-memory slot per guest thread with binary arguments, spin-then-wait on both sides, and one host worker per guest thread calling the registry** (no reader, no main loop, no text) | **about 55 to 60 ms** (a round trip of a few µs instead of about 35) | largest build: runner transport, `services/platform` shared memory, protocol version, relink of both packages | **exact by construction:** the registry gets the same `Call`s with the same arguments, and each thread's order is kept |
+
+**Recommendation: C**, measured with this benchmark first (the target is under 5 µs a round trip),
+then Neptunia. E is a cheap first step that shows whether spinning pays before C is built.
+
 ## What a PS4 module depends on (read from `crates/shader`)
 
 | Input | Used for |
@@ -809,3 +983,513 @@ each reason.
 | Device loss | the flush returns the error, and the device refuses all later work. No fence is waited for again |
 | Shutdown with draws recorded but not submitted | they are dropped unsubmitted. A submission whose wait failed is waited for (device idle) before anything is destroyed |
 | **PS5 draws** | `draw` and `draw_counting` flush what is open, record one draw, and flush it before they return. So a counted draw is always alone in its batch, and HTILE reads stay in order around draws. Only counted draws and rectangle lists make queries; normal draws don't. Since W-HTILE, only a clear on a surface with HTILE is drawn this way; a depth test on one is checked when it is recorded and joins the open batch (`docs/waves/TETRIS.md`, W-HTILE) |
+
+## W-BATCH/X9 option C takeover (2026-12-02, `wave-sampler`, WIP `19bb4b6`)
+
+### Bounded plan (before corrective code)
+
+The existing WIP is retained and investigated. This slice owns only the build crate's import
+transport and sampler, with synthetic workloads. The hypothesis is removal of the measured
+34–42 us round trip; the target is a median below 5 us, reported as missed if it is missed.
+R3 is running in another tree: measurements here are provisional until repeated on a quiet CPU.
+
+1. Audit the shared slot publication/wait protocol, binary layout and resource ownership.
+   Correct shutdown to wake both peers, handle worker startup failure, and release workers,
+   mappings and event handles. Keep bounded spins followed by waits and existing registry calls.
+2. Bump the package protocol and guard the C/Rust layout. Keep the control pipe for host-to-guest
+   callbacks and memory operations: nested callbacks must still be serviced while imports wait.
+3. Exercise actual synthetic runners for round trips, nested callbacks, thread exit/destructors,
+   fault during an outstanding call and quit with outstanding calls. Add targeted transport
+   tests for idle waits, wake/stop races and cleanup, with bounded failure deadlines.
+4. Run fmt, clippy with warnings denied, workspace tests, Python script tests with
+   `PYTHONDONTWRITEBYTECODE=1`, runner opt-ins and `PSXRS_LIFT_BENCH=1`. Record exact results and
+   actual medians here. Leave tested modifications in this worktree for review.
+
+Expected files: `crates/build/src/constants/{slots,relink}.rs`,
+`services/platform/slots.rs` (split mapping ownership from slot operations if needed),
+`cli/lift_run/lift_protocol{.rs,/{slot_workers,channel,image,serve}.rs}`,
+`lift/runner_transport_c{.rs,/slots.rs}`, protocol/runner tests under `lift/tests/`, the
+`lift/tests/round_trip/` benchmark if measurement needs correction, and this document.
+No title speed or gameplay acceptance is implied by this bounded slice.
+
+### Built
+
+The retained WIP now passes the default gate. Package protocol is **2** (slot layout stays 1).
+The C compiler checks slot size, payload offsets and the header offset; real C/Rust round trips
+check the payload. Both peers still spin for at most 25 us before advertising and rechecking a
+wait. Stop now signals guest answer events as well as host request events, and the guest checks
+stop before publishing, while spinning and before waiting. Guest mapping handles are closed
+after mapping; partial event opens are cleaned up; retiring threads close their two event handles.
+
+Host mapping ownership moved to `services/platform/slots/mapping.rs`. Slot indices are bounded
+before pointer access. Worker-spawn and bad-import-index errors reach the protocol loop instead
+of silently abandoning the request. Routing errors use lifecycle cleanup; a child guard reaps
+the image even if setup fails. Slot workers are joined after lifecycle stop, rather than silently
+detached at a fault timeout. **The long-sleep limitation below prevents unconditional shutdown
+acceptance.** Registry call semantics were not changed.
+
+Changed files, relative to `crates/build/` (plus this document):
+- `src/cli/lift_run/lift_protocol.rs` and
+  `src/cli/lift_run/lift_protocol/{context,faults,image,slot_workers}.rs`;
+- `src/constants/relink.rs`;
+- `src/lift/runner_transport_c.rs`, `src/lift/runner_transport_c/{slots,destructors}.rs`;
+- `src/lift/tests/{relink_protocol,runner,runner_threads,runner_slots}.rs`,
+  `src/lift/tests/round_trip/{mod.rs,lifecycle.rs,lifecycle.c}`,
+  `src/lift/tests/unwinding/mod.rs`;
+- `src/services/platform/{mod,cpu_time,slots}.rs`,
+  `src/services/platform/slots/mapping.rs`, `src/services/platform/tests/slots.rs`;
+- `tests/lift_package/mod.rs`, `tests/lift_protocol_version.rs`.
+
+### Tests
+
+- **Platform slots:** 2,000 ordered publications, every integer/XMM/stack/TLS field and response;
+  delayed publications force the host into its wait. Retirement wakes that waiter. Stop signals
+  both directions. Dropping the final mapping owner makes its name impossible to reopen.
+- **Real C runner:** main's import remains outstanding through two nested callbacks, whose
+  own imports return integer and floating-point results. Both callback threads retire, including
+  their destructor requests. A guest asleep beyond its spin wakes on stop. A real access violation
+  ends the process with two imports outstanding; main's normal exit also ends a waiting callback.
+- **Full build/host/runner lifecycle:** a lifted synthetic ELF makes nested `pthread_once`
+  callbacks, then places a worker in a real condition wait. Main's acquisition of that worker's
+  mutex proves the condition wait has released it inside the host. Three endings (normal exit,
+  missing import, access violation) repeat three times. Each run must finish within 5 s; a
+  subprocess watchdog bounds the complete fixture at 30 s. Live process handles and threads
+  must match after each round. A protocol-1 package is rejected before execution.
+- **Existing tests:** adjusted two source-match boundaries to exclude the new slot preamble or
+  retain `retire_slot`; their behavioral assertions remain. Synthetic CLI manifests now record
+  protocol 2. The real CLI rejects protocol 1 and 3 and executes protocol 2.
+
+New lifecycle tests were not run on a separate old-code checkout; no before/after failure claim.
+The first WIP clippy failed on unused CPU instrumentation, IDLE, and an indexed loop. The first
+style gate found WIP files over their limits. Both are corrected. Default tests then exposed the
+old report-region match and protocol-1 fixture assumptions; those failures are corrected too.
+
+### Verified
+
+Commands ran in `D:\Projects\psxrs-sampler` (PowerShell; opt-ins set only in their command):
+
+| Command | Result |
+|---|---|
+| `cargo fmt --all -- --check` | exit 0; no output |
+| `cargo clippy --all-targets -- -D warnings` | exit 0 |
+| `cargo test --workspace --quiet` | exit 0; every test program passed |
+| `$env:PYTHONDONTWRITEBYTECODE='1'; py -m unittest discover -s scripts -p "test_*.py"` | exit 0; 38 tests, 25.251 s |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build slots -- --nocapture --test-threads=1` | exit 0; 7 passed (initial targeted run) |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build slot_host_lifecycle -- --nocapture --test-threads=1` | exit 0; parent and watchdog child passed; nine runs |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build lift::runner -- --test-threads=1` | exit 0; 35 passed, 27.12 s; includes final integer/float slot test |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build exceptions_and_longjmp_match_the_host -- --nocapture --test-threads=1` | exit 0; 1 passed, 9.63 s; whole/piece functions, single/split images |
+| `$env:PSXRS_LIFT_BENCH='1'; cargo test --release -p cli --bin psxrs-build an_imports_round_trip_step_by_step -- --nocapture --test-threads=1` | exit 0 twice on the final source; 1 passed each, 0.66/0.65 s |
+| `git diff --check` | exit 0 |
+
+The initial broad opt-in command (`PSXRS_LIFT_PROBE=1`, all bin tests, one test thread) exceeded
+the 120 s tool limit after reporting the unwinding test failed. The cause found in source was its
+old destructor-removal match, invalidated by WIP's retirement insertion. The corrected test's
+individual run above passes. The broad command itself is **not counted as passed**. After its
+timeout a process query found no matching cargo, test-bin, clang or lift-image process.
+
+**Cleanup measurements:** the platform-only run observed 170 handles before mapping, 684 with
+the mapping/events, and 170 after release. The isolated full-host fixture measured **186 handles
+and 5 threads after each of its three rounds**, with equality asserted. Its last run took
+19.6–103.9 ms per case. These are actual OS queries; the pre-existing printed `leaked-*=0`
+metrics are fixed text and are **not** used as evidence. The idle platform test saw its host wait
+flag set and 15.625 ms family CPU over 100 ms wall; that coarse reading is not an idle CPU bound.
+
+**Round-trip measurement (lift, synthetic, instrumented):** each case has 5,999 complete stamped
+round trips from 3,000 mutex locks and unlocks. Final two repeats:
+
+| Case | Median us | Mean us | p90 us |
+|---|---|---|---|
+| Alone, repeat 1 / 2 | **1.7 / 1.7** | 1.8 / 1.8 | 1.8 / 1.9 |
+| Yield-spinner, repeat 1 / 2 | **2.3 / 2.3** | 2.7 / 2.6 | 3.0 / 2.8 |
+
+The initial run before the added tests measured 1.6 us alone and 2.0 us with the spinner. The
+historical pipe baseline above is 33.8–42.1 us; it was not rebuilt in this slice. Instrumentation
+is still enabled, including its record locks. The whole round-trip interval is guest stamp to
+guest stamp; individual step medians do not sum, and the post-publication host stamp can race
+the guest's return (the existing step report saturates negative subintervals at zero).
+**Under 5 us in these runs, but speed acceptance remains provisional:** R3 shares the CPU and
+no quiet-machine reservation/load proof was obtained. No title FPS saving is claimed.
+
+### Unproven / next steps
+
+1. **Shutdown blocker outside this slice's ownership:** `os/src/startup_sleep.rs` and
+   `startup_process_time.rs` use `std::thread::sleep`; `Registry::stop_lifecycle()` cannot wake
+   those sleeps. Joining all slot workers therefore waits for any such sleep to expire. The
+   former fault-timeout path could instead detach a worker and retain its registry/mapping.
+   Neither behavior meets unrestricted prompt-shutdown plus no-leak acceptance. A small
+   lifecycle-cancellable sleep follow-up in `os`, with long-sleep shutdown tests, is needed
+   before this transport has full lifecycle acceptance. No OS files were changed here.
+2. Repeat the benchmark in a coordinated quiet CPU window before speed acceptance; then obtain
+   approval for relinked package copies and the title runs. No games or GPU suites ran here.
+3. Worker creation failure and partial Win32 allocation failure have cleanup paths but were not
+   fault-injected. Actual front-window quit with this transport was not driven; tested endings
+   are slot stop, main exit, import fault, guest fault and the existing CLI child/host lifetime.
+
+### Slips
+
+No repository edit/ownership rule was broken: patches were one file per call; cargo fmt was the
+only bulk rewrite. One PowerShell command failed to parse before execution (assignment after
+`&&`); corrected and rerun. No commit, merge, push or ledger edit was made.
+
+### Questions
+
+May the next bounded slice include lifecycle-cancellable HLE sleeps in `os`? The current
+build-only scope excludes that fix. Recommendation: authorize that narrow follow-up; preserve
+ordinary sleep behavior and cancel only when the entire guest lifecycle ends.
+
+## Option C continuation: cancellable waits and bounded title verification (2026-12-02)
+
+### Plan before code (owner's extended scope)
+
+1. Add a per-registry lifecycle sleep primitive, notified when the lifecycle ends. Route kernel
+   and POSIX sleeps through it, retaining validation, normal return values and successful
+   nanosleep remainder writes. Cancellation is a named lifecycle stop, never a successful sleep.
+   Inspect other blocking paths reached by slot workers and correct lifecycle wake races in
+   scope. Expected OS files: `registry.rs`, new lifecycle support, `startup_sleep.rs`,
+   `startup_process_time.rs`, relevant synchronization support and tests.
+2. Extend the synthetic full-host fixture to prove long-sleep quit/fault cleanup under 2 s,
+   with actual handle/thread counts. Run the full gate, script tests, relevant runner opt-ins
+   and repeated round-trip benchmark; commit this independently on `wave-sampler` after review.
+3. Build the release host. Copy main's Neptunia and Tetris packages into this worktree's
+   `target`, then relink those copies only. Inspect route checkpoints and use bounded existing
+   `play.py` gameplay scenarios with isolated test storage, silent audio and no focus. Check
+   `nvidia-smi` before starting; use GPU 1 if available, otherwise an idle GPU 0. Never wait for
+   a quiet machine; record CPU load, GPU/bus, captures, actual gameplay FPS and fault/refusal/
+   skipped-draw counters. Compare with recorded baselines, qualifying shared-load comparisons.
+4. Record the results in this wave document, including blockers and remaining acceptance work;
+   commit the report on this branch. No runtime_native, harness or graphics-core edits.
+
+The owner's new direction authorizes branch commits and supersedes the prior no-commit and
+quiet-machine restrictions. Main, pushes and ledger edits remain outside this worktree's work.
+
+### CPU-only acceptance resume (17:35 grant)
+
+The lead paused this wave after the restart, then assigned it the exclusive heavy CPU slot.
+Main's updated AGENTS and delegation rules (`393d91b`) have been read. This acceptance pass
+supersedes the title-run portion above: no GPU/window/device opt-ins, title builds, relinks or
+title runs. Clear inherited `PSXRS_*` variables, run the default gate and Python tests, then
+the explicit synthetic lifecycle/runner opt-ins and repeated benchmark. Record concurrent CPU
+load without waiting for a quiet machine. Inspect and commit only this wave's build/OS/doc
+changes on `wave-sampler`, and verify its owned processes have exited before releasing the grant.
+
+### Built: CPU acceptance result
+
+The earlier long-sleep blocker is addressed by the scope extension. Each registry now owns a
+lifecycle cancellation object, shared by its clones. `stop_lifecycle` wakes sleeps before
+notifying the existing synchronization state. Ordinary sleeps retain their full duration and
+return values; a successful nanosleep still writes zero remaining time. Teardown returns the
+existing named `lifecycle-stop` refusal, without pretending the sleep completed or writing a
+success remainder. Sleep timeouts are chunked to avoid overflowing the OS wait on huge valid
+timespecs; spurious wakeups recompute the remaining duration.
+
+The blocking-call audit also found uncancellable rwlock and RUDP waits, and a possible lost
+shutdown notification in the once wait. Foreign condition waits now check cancellation at most
+50 ms apart while keeping their existing object locks and predicates. The WinMM audio queue
+wait checks a lifecycle guard at its existing polling interval. Silent audio retains its normal
+buffer pacing (at most 2,048 frames per call at 48 kHz); the guard prevents subsequent writes
+from blocking after stop. Vblank already checks lifecycle stop between its bounded ticks.
+
+Additional changed OS files: `src/registry.rs`, new `src/registry/lifecycle.rs`,
+`src/startup_{sleep,process_time,rwlock,threads,audio_out}.rs`, `src/startup_rudp/poll.rs`,
+`src/audio_out.rs`, `src/services/platform/audio.rs`, and new `tests/lifecycle_waits.rs`.
+The build fixture `lift/tests/round_trip/lifecycle.{c,rs}` now covers six cases per round,
+three rounds, with a **2 s** per-run bound. The original transport changes are retained.
+
+### Tests: resumed grant
+
+Every command below ran in `D:\Projects\psxrs-sampler`. Before each command group, inherited
+PSXRS opt-ins were removed with this PowerShell prefix (environment only, no file edits):
+
+```powershell
+foreach ($name in @([Environment]::GetEnvironmentVariables('Process').Keys)) {
+    if ($name -like 'PSXRS_*') {
+        [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+    }
+}
+```
+
+| Exact command after that prefix | Result |
+|---|---|
+| `cargo fmt --all -- --check` | exit 0, no output |
+| `cargo clippy --all-targets -- -D warnings` | exit 0 |
+| `cargo test --workspace --quiet` | exit 0, every program passed, including new lifecycle/normal-sleep tests |
+| `$env:PYTHONDONTWRITEBYTECODE='1'; py -m unittest discover -s scripts -p "test_*.py"` | exit 0, 38 passed, 24.252 s |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build slot_host_lifecycle -- --nocapture --test-threads=1` | exit 0, parent and watchdog child passed, 18 cases, 2.86 s total |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build lift::runner -- --test-threads=1` | exit 0, 35 passed, 24.44 s |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build lift::late_run -- --test-threads=1` | exit 0, 1 passed, 1.38 s |
+| `$env:PSXRS_LIFT_PROBE='1'; cargo test -p cli --bin psxrs-build exceptions_and_longjmp_match_the_host -- --test-threads=1` | exit 0, 1 passed, 9.47 s |
+| `$env:PSXRS_LIFT_BENCH='1'; cargo test --release -p cli --bin psxrs-build an_imports_round_trip_step_by_step -- --nocapture --test-threads=1` | exit 0 three times, 1 passed each, 0.63/0.61/0.61 s; first release compilation 21.64 s |
+| `git diff --check` | exit 0 |
+
+The three new OS tests exercise all nine registered sleep forms, stop-before-sleep as well as
+stop-during-sleep, both rwlock waiter kinds, unbounded RUDP poll cancellation, normal sleep
+returns and unchanged/zero nanosleep remainders on cancellation/success respectively. Existing
+time-of-day and RUDP tests retain input-validation and normal timeout checks. No test was
+weakened to pass. The new OS tests were not separately run on the original source, so there is
+no measured old-code failure claim. No new source correction was needed during this resume.
+
+### Verified: timings and resource counts
+
+The full-host fixture makes nested once callbacks before its worker waits. Cases 1–3 exercise
+condition-wait exit/import-fault/access-violation; cases 4–6 exercise those endings during a
+**60-second sleep**. On this resume the long-sleep cases took **121.2491–142.2989 ms**, including
+the guest's deliberate 100 ms delay before ending. All 18 cases met the 2 s assertion.
+Actual OS snapshots after each six-case round were **(185 handles, 5 threads)**, identical in
+all three rounds. The pre-restart run had (189, 5); absolute counts vary between test processes,
+and equality is asserted within each isolated run, not across restarts. Printed fixed-text
+`leaked-*=0` fields are still not evidence.
+
+**Benchmark: lift, instrumented, synthetic.** Three consecutive runs, each with 5,999 complete
+round trips per case (guest stamp to guest stamp):
+
+| Case | Median us, runs 1 / 2 / 3 | Mean us | p90 us |
+|---|---|---|---|
+| Alone | **1.7 / 1.7 / 1.7** | 1.8 / 1.8 / 1.9 | 1.9 / 1.8 / 2.0 |
+| Yield-spinner | **2.1 / 2.1 / 2.1** | 2.4 / 2.4 / 2.4 | 2.7 / 2.5 / 2.6 |
+
+**The replicated CPU benchmark meets the <5 us target.** Historical pipe measurements remain
+33.8–42.1 us; that older build was not rerun. No title FPS projection follows from this result.
+
+**Concurrent load, not a quiet-machine prerequisite:** Windows
+`Get-Counter '\Processor(_Total)\% Processor Time'` sampled during the gate (15 samples, 2 s
+intervals, 17:35:39–17:36:08) saw **14.26–100%** CPU, including our tests. A separate 40-sample,
+1 s recording at 17:38:39–17:39:19 covered release compilation, all benchmark runs and their
+tail: **14.24% mean, 0.40–92.87% range**. The overlapping samples at 17:39:00/01/02/03 were
+26.63/9.61/7.21/3.99%; the first includes compilation ending. These coarse samples are not
+per-call CPU measurements. Benchmark command starts were 17:38:38.718 (with compilation),
+17:39:01.060 and 17:39:01.814, local time (UTC-05:00).
+`Get-CimInstance Win32_Process` snapshots filtered for cargo/rustc/clang/psxrs/nxrs/shad/python/
+py/opencode showed only OpenCode and our cargo/fmt commands; no other matching worker was seen
+at those snapshots. This does not assert the absence of every possible background workload.
+At **17:41:01** the final process query found no cargo/rustc/clang/LLVM linker, psxrs/lift-image,
+synthetic one-image/native, or Python process. All commands and the load sampler had returned.
+
+### Unproven
+
+No GPU/window/device opt-in, game build, package relink or title run was launched in this grant.
+Title regression checks and visual gameplay remain for a separately granted follow-up. Physical
+audio-device cancellation, partial Win32 allocation failures and thread-creation failure were
+not fault-injected. Arbitrary external host implementations and driver calls are not covered by
+the synthetic shutdown bound. The documented old long-sleep blocker and quiet-machine waiting
+requirement above are superseded by this implementation and the current resource rules.
+
+### Slips
+
+None in the resumed grant. The interrupted pre-restart Python run was not counted; the resumed
+run passed with PSXRS variables cleared. Edits remain one-file patches (cargo fmt is the sole
+bulk formatter). No main, push, ledger, runtime_native, harness or graphics-core change.
+
+### Questions
+
+None for CPU acceptance. Title work remains subject to the lead's next explicit resource grant.
+
+## Option C title grant (2026-12-02, after `51b6a30` review)
+
+### Plan and exact commands before launch
+
+Exclusive heavy CPU and GPU grant: **GPU 1, PCI 00000000:04:00.0 only**. Tetris first (300 s),
+then Neptunia (600 s), sequentially, with up to 30 s for each player's shutdown. No device suite.
+Stop immediately on device loss/driver reset, with no retry and no second title after a reset.
+The first `nvidia-smi` check at 17:43:50 showed bus 04 at 0% and 0 MiB with no processes.
+Availability is checked again immediately before each run, including the harness's own checks.
+
+Sources discovered: `D:\Projects\psxrs\target\packages\tetris` and `neptunia`.
+Private destinations: `D:\Projects\psxrs-sampler\target\packages\tetris-slots` and
+`D:\Projects\psxrs-sampler\target\packages\neptunia-slots`. No package-copy helper was found
+in `scripts/`; use ordinary copies (no junctions/hard links), excluding junction traversal.
+Record source image/manifest hashes before copying and compare again after the runs.
+
+Commands from this worktree, with inherited PSXRS variables cleared as above:
+
+```powershell
+cargo build --release -p cli --bin psxrs-build
+robocopy "D:\Projects\psxrs\target\packages\tetris" "D:\Projects\psxrs-sampler\target\packages\tetris-slots" /E /XJ /NFL /NDL /NP
+robocopy "D:\Projects\psxrs\target\packages\neptunia" "D:\Projects\psxrs-sampler\target\packages\neptunia-slots" /E /XJ /NFL /NDL /NP
+target\release\psxrs-build.exe relink --outdir target\packages\tetris-slots --priority below
+target\release\psxrs-build.exe relink --outdir target\packages\neptunia-slots --priority below
+```
+
+Each build/copy/relink command has a 120 s bound; a blocking relink is reported instead of
+starting a full game build. The image hashes are obtained after relink and substituted below:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 300 --label slots-tetris --image-sha256 <tetris-copy-sha256>
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs-sampler\target\packages\neptunia-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 600 --label slots-neptunia --image-sha256 <neptunia-copy-sha256>
+```
+
+The existing lift harness starts `play <copy> --test-run <run>/game`, silent, below-normal and
+without focus; it verifies test storage, foreground preservation, bus 04 and owner-game exclusion.
+Keep all route matching/settling/presses unchanged: Tetris's eight checkpoints through setup,
+Neptunia's six through part3 and its checked skip dialogs. Its preflight takes two GPU looks
+30 s apart; this is availability checking, not waiting for low CPU load. After launch, bound
+each player by its authorized duration plus 30 s shutdown. Inspect gameplay captures rather
+than treating route completion as proof, select only the established gameplay interval for
+FPS, check changing frames/counters, fault/refusal/skipped draws, `test_run_used`, image hashes
+and owned-process exit. Preserve captures in the normal ignored run folders; write evidence
+and commands here, then commit this report on `wave-sampler`.
+
+Build and copies completed: release build 5.41 s; robocopy copied 318 Tetris files (952.06 MiB)
+and 402 Neptunia files (1009.44 MiB), no failures. Both relinks exited 0, using 155/192 kept
+objects respectively. Final commands (each launched only after the preceding run is checked):
+
+```powershell
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 300 --label slots-tetris --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs-sampler\target\packages\neptunia-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 600 --label slots-neptunia --image-sha256 09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5
+```
+
+Release host SHA-256: `bb3fdb434134149667c9162ccff68c3092163c9062321bf0699b40d4dff59624`.
+Harness stdout/stderr go to this worktree's ignored `build/slots-<title>-harness.{out,err}.txt`
+so the agent can monitor the run and stop its own processes if needed. The player time limits
+are 300/600 s plus at most 30 s shutdown, separate from the existing 30 s GPU preflight.
+
+**Tetris preflight blocked:** harness PID 1012 (`py.exe`, 17:46:06); run folder
+`build/play/20261202-174606-slots-tetris`. After both bus-04 availability checks passed, the
+player exited 1 in 1.3 s, before a window, graphics line, route action or capture:
+`test run refused: E:\Games\PS5\PS5JBPINAS-PPSA25646_TetrisForever-A0107-V0107:
+The system cannot find the path specified. (os error 3)`.
+`Get-PSDrive`/`Get-Volume` show no E volume. Checked available game directories on N, B, P and D;
+P's PS5/games is empty and no alternate Tetris dump was found. No manifest/source substitution.
+The launch tool timed out after 20 s while the harness was in its 30 s GPU preflight; the harness
+continued and recorded this normal refusal. At 17:46:49 no py/python/player/image process remained,
+and the System log query found no Display event 4101 since 17:43. This was not a device-loss run.
+The authorized Neptunia source is present on P; proceed to that sequential run after cleanup.
+
+### Built / tests (title grant result)
+
+No product code changed in this grant. Release host and both private package relinks succeeded
+as recorded above. This report does **not** satisfy the requested two-title gameplay/no-regression
+acceptance: Tetris lacks its source volume; Neptunia's harness was interrupted before the route
+completed. Neither title was retried. The CPU acceptance of `51b6a30` remains separate evidence.
+
+### Verified: Neptunia's interrupted run
+
+`build/play/20261202-190934-slots-neptunia`, command exactly as above. Before launch at
+**19:09:34**, `nvidia-smi` showed bus 04 at 0 MiB/0%, no owner game. Harness launcher PID **23100**,
+Python PID **27864**, player PID **27560**, guest image PID **22100**. Actual player argv:
+
+```text
+D:\Projects\psxrs-sampler\target\release\psxrs-build.exe play D:\Projects\psxrs-sampler\target\packages\neptunia-slots --test-run D:\Projects\psxrs-sampler\build\play\20261202-190934-slots-neptunia\game
+```
+
+Player started at 19:10:05; guest at 19:10:06. The log and nvidia-smi both identify **RTX 5090,
+PCI bus 04/device 00**. No psxrs workload was listed on bus 02. Initial harness checks confirmed
+silent test storage, unused window and unchanged foreground. Route checks passed notice twice
+(41.1/41.3 s), create twice (44.3/44.4), title twice (54.4/100.6), part1 twice (112.9/159.2),
+part2 twice (176.3/180.4), and both checked skip-dialog choices for parts 1 and 2.
+The last harness action was Cross on part2's checked Yes dialog at 186.6 s. `run.log` records a
+part3 capture at 189.36 s and the last automatic status request at 190.26 s. There is no
+"route is done" line, no final `result.json`, and no normal harness completion report.
+
+The detached launch command returned a tool timeout (20 s). Later, at 19:13:39 and 19:14:06,
+process inspection showed the Python/launcher gone but player/guest still alive. Harness stderr
+was empty. **Why the harness disappeared is not established.** It is not reported as a guest
+fault or a transport hang. The still-running player was explicitly captured and closed through
+its existing control pipe, not driven past unchecked route steps:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+py scripts/quiet_play.py --send 27560 status
+py scripts/quiet_play.py --send 27560 "capture captures\interrupted.png"
+py scripts/quiet_play.py --close 27560
+```
+
+Status at 255.9 s: backend lift, lifecycle running, **frame 14847**, 60.2 instantaneous fps,
+**focused 0, test_run_used 0, test_run_audio silent**, 18 input events and 46 captures before
+the final capture. Quit was accepted at **256.59 s** and `run.log` records the shell closed at
+256.60 s. The bounded waiter did not need to kill the player. By **19:14:22** all four recorded
+PIDs were absent; another process check at 19:14:52 also found no Python/player/guest/compiler.
+At 19:14:36 nvidia-smi listed no process on bus 04.
+
+**Pictures inspected:** `game/captures/045-part2_yes.png` shows the checked story-skip dialog;
+`046-part3.png` is a white transition; `interrupted.png` shows the moonlit story scene and the
+dialogue "Both / Haaah!!", **not battle gameplay**. The captures and frame progression show
+changing output and successful scripted input, but no controllable gameplay interval.
+
+Read-only counter summary:
+
+```powershell
+py scripts/play.py summary build\play\20261202-190934-slots-neptunia 0 260
+```
+
+It reports **58.16 presented flips/s** (14,551 flips over 250.2 s of progress rows), row medians
+about 16.7 ms, CPU load **11% mean (6–17%)** over recorded harness samples. This is explicitly
+**startup/menu/story throughput, not gameplay FPS**, and cannot be compared to the historical
+6.09 fps battle. Recorded GPU utilization samples were about 11–21%, memory up to 619 MiB;
+the last load sample is at 182.2 s, so no whole-run CPU-load claim is made after harness loss.
+
+**Fault scan:** before manual close, no import-failure/device-loss/draw-survey line was found.
+After close the full output contains **one** import failure:
+`sceVideoOutSubmitFlip ... gpu present: Vulkan surface capability query failed with
+VkResult -1000000000` (`VK_ERROR_SURFACE_LOST_KHR`). It first appeared in the scan after quit;
+the precise cause is not established. Do not call the run zero-fault. No `VK_ERROR_DEVICE_LOST`
+line or System Display event 4101 was found by the queries covering this grant. No retry followed.
+No draw-survey/skipped-draw report was found; write-watch lines do contain skipped **reads**,
+which are cache hits and must not be mislabeled as skipped draws. An all-gameplay zero-refusal/
+zero-skipped-draw result is unproven because gameplay was not reached.
+
+### Package integrity
+
+After cleanup, both copied image hashes still equal their post-relink hashes above. Main's
+source image **and manifest** hashes equal the pre-copy readings:
+
+| Main package file | SHA-256, unchanged |
+|---|---|
+| `tetris/lift-image.exe` | `cb685fbc67ae2dad3708c3afa1ebc4c5b195e1ab24f452bfac0ae01a3c1971ef` |
+| `tetris/manifest.json` | `ad0545800b964794123af10e0a5b6006ad6d292626ffd02a4ddf77e0416bd15b` |
+| `neptunia/lift-image.exe` | `cc3c75ea6b20080cbdb724304c629e67940fdc8ad3227ef89b549853384a1968` |
+| `neptunia/manifest.json` | `4a65f0a5fa46552921edf08835be08c8f3276e5e3364cdd1c97eaae2c1da956d` |
+
+### Unproven / next steps
+
+Both gameplay speed/no-regression checks remain unmet. Restore or identify Tetris's source
+volume before its next granted run. Neptunia needs a new explicitly granted run with the
+harness kept alive through the whole route and duration (use a foreground command with a
+sufficient enclosing timeout rather than this detached launch). Investigate the shutdown
+surface-loss message separately; no graphics-core change was attempted. Keep the interrupted
+run's raw output and captures for that diagnosis; no successful result file was fabricated.
+
+### Slips
+
+The intended roughly 30-minute wall-clock grant was exceeded: first check 17:43:50, Neptunia
+launch 19:09:34, cleanup 19:14:22. The available evidence does not explain the long gap; no
+continuous run or measurement is claimed during it. Both detached launch tool calls timed out;
+the later harness loss left its player running until detected and explicitly closed. This launch
+method did not provide the promised end-to-end supervision. The active allocation still named
+W-BATCH exclusively when checked, but that does not excuse the deadline/supervision failure.
+No GPU failure was retried, no main package was modified, and no GPU0 workload was launched.
+
+### Questions
+
+Where is the Tetris source previously on E, or can that volume be restored? Checked mounted
+volumes and the available Games directories; recommendation: restore the original source
+before scheduling another Tetris attempt. No additional title run is requested within this grant.
+
+## Lead acceptance runs (2026-12-02, foreground supervision)
+
+The source volume E: was available again at the lead's check. All agents were paused during
+these sequential runs; only GPU 1, PCI bus 04, was granted. Both used the host and private image
+hashes above. The lead reran fmt, workspace clippy, `cargo test -p cli -p os --quiet` and all
+38 script tests successfully before title verification.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs-sampler\target\packages\neptunia-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 600 --label slots-lead-neptunia --image-sha256 09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 600 --label slots-lead-tetris --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+```
+
+Each terminal invocation had a 720 s timeout; no detached launches or automatic retries.
+
+| Run | Observed state and performance | Lifecycle |
+|---|---|---|
+| `20261202-191805-slots-lead-neptunia` | Route complete 210.8 s; battle tutorial page 1/5 (`130-watch.png` inspected). 430–513 s progress window: 1,340 flips / 90.2 s of whole rows = **14.85 fps**, median frame 67 ms; CPU 15–17%. | 600.6 s, exit 0, image unchanged, test_run_used 0, 0 refusal/fault/stop lines. |
+| `20261202-192932-slots-lead-tetris` | Route complete 159.4 s; `080-watch.png` shows falling-piece play. 180–290 s: 2,696 flips / 110.2 s = **24.46 fps**, CPU 6–9%. `100-watch.png` is GAME OVER: later 35–37 fps is not gameplay. | 600.7 s, exit 0, image unchanged, test_run_used 0, 0 refusal/fault/stop lines. |
+
+Tetris's post-run report generation exceeded the 720 s terminal limit after the player exited;
+its completed `result.json` was already written. Counters were recovered without rerunning:
+`py scripts/play.py summary build/play/20261202-192932-slots-lead-tetris 180 290`.
+After each run, process checks found no project player/guest/Python process and nvidia-smi
+showed GPU 1 empty. The Neptunia interval improves on the historical 6.09 fps tutorial
+checkpoint, but it is not free-control combat. Tetris's earlier broad 200–590 s baseline mixes
+playing and game-over states; it must not be used as an exact active-gameplay comparison.
+No same-session old-host A/B was run. Neither result closes X9 or proves physical pad input.

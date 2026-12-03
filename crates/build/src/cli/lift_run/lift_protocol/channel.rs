@@ -130,6 +130,7 @@ fn dispatch(line: &str, pending: &Mutex<Pending>, events: &Sender<Event>) {
         }
         let _ = events.send(Event::Error(format!("malformed lift response: {line}")));
     } else {
+        super::transit::read(line);
         let _ = events.send(Event::Request(line.to_owned()));
     }
 }

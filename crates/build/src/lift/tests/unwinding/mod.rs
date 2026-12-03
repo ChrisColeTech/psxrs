@@ -86,10 +86,7 @@ fn runner_source(manifest: &relinker::NativeManifest, entry: u64) -> String {
         ("if(load_modules())return 3;", load),
         ("int continuing=", "if(drive(&c))return 0;int continuing="),
         ("int main(void){", DRIVER),
-        (
-            "run_key_destructors(c,base);EnterCriticalSection",
-            "EnterCriticalSection",
-        ),
+        ("run_key_destructors(c,base);", ""),
     ];
     changed(source, &changes)
 }
