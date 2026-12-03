@@ -15,7 +15,7 @@ from host_window_win32 import user
 ROOT = Path(__file__).resolve().parents[1]
 EXE = ROOT / 'target/x86_64-pc-windows-msvc/release/psxrs-build.exe'
 PACKAGE = ROOT / 'target/packages/tetris-slots'
-HOST_HASH = 'd8ad1203f80e8977dcbb72a4005844d96af3c9e6b49ed6cf83f162e298792b4f'
+HOST_HASH = '38f4666553cb577f16d201ab25e97c78559715e4581120a8f80c5faa83c20b4b'
 IMAGE_HASH = '986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c'
 GRANT = 'X9-HOST-CONTROLS-bus04-240s'
 

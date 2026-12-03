@@ -387,7 +387,28 @@ not promoted to acceptance. Lead-owned PID25208/child35432 exited: recorded exit
 line. The recorded runtime log contains identity only, with no G40 line; this bounded observation
 does not close P07a/G40. Settings, image and manifest were unchanged in that lead run.
 
-Fresh narrow-build identity and package inventories will be appended after source commit.
+Source-fix commit: `061cf4bf8c2f76b31e77ff63355a6edd95851f64`.
+One actual narrow release build at16:25:44-05:00:
+
+```powershell
+& .\scripts\build\host.ps1 -Packages @('target/packages/tetris-slots','target/packages/neptunia-slots')
+```
+
+Exact emitted build command:
+`cargo build --release --locked --offline --target-dir D:\Projects\psxrs\target --target x86_64-pc-windows-msvc -p cli --bin psxrs-build`.
+Release compile21.87s; build+identity21.976s; complete script with before/after hashing27.300s.
+Artifact: `D:\Projects\psxrs\target\x86_64-pc-windows-msvc\release\psxrs-build.exe`.
+**New SHA256:** `38f4666553cb577f16d201ab25e97c78559715e4581120a8f80c5faa83c20b4b`.
+Its executed identity reports061cf4bf…, protocol2/code2, dirty=true. At build time the only
+uncommitted file was the lead-owned docs/05 edit; it was neither changed nor staged here.
+Compiler remains Rust1.99.0 / MSVC x64 / LLVM23.1.1. Fixture HOST_HASH is pinned to this artifact.
+
+Every file in both retained packages hashed identically before/after: Tetris318, Neptunia402.
+Their images/manifests/packaged runners retain the SHA256 values listed in the earlier build
+table. Fresh inventory digests are likewise unchanged:
+- Tetris: `2516fa175a2e97f1eb66216284e4cc3358a26bc1832ddb01448e13aeba430add`.
+- Neptunia: `cb41db5a1c616bc8f7f3334f1be7776596a828e6f5985c049133881efef6972a`.
+No game relink, title run, device/window test, dist publication/prune, or other-process action.
 
 ### Send-back Unproven, Slips, Questions
 
@@ -395,3 +416,16 @@ Unproven: revised work-area placement, native scrollbar interaction and WM_PRINT
 real window, plus the remaining F-key matrix. No new visual/product acceptance or gameplay-FPS
 claim. Next step is a separately granted bounded fixture run after fresh host hash publication.
 Slips: none. Questions: none blocking the CPU fixes; lead schedules the next GPU/window grant.
+
+Next bounded recipe, **not executed here**, only after renewed lead authorization:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+py scripts/host_window_check.py --grant X9-HOST-CONTROLS-bus04-240s --output build/host-window-20261203-grant5
+```
+
+This uses the new pinned host, normal play, compiled device index1, immediate cross-card check,
+owned output and the existing220/235s bounds. It now rejects off-work-area help and captures
+both first and last help pages while testing wheel/arrow/page/Home/End navigation. Full status
+evidence remains in owned files; console summaries avoid the earlier flood. Existing grant4
+PNG/result/events/player logs remain available for lead review. No new acceptance PNG exists.
