@@ -13,6 +13,7 @@ pub fn is_alt_f4(message: u32, key: WPARAM) -> bool {
 }
 
 pub fn focus(state: &mut State<'_>, focused: bool) {
+    super::presses::shield(state, focused, state.help);
     state.host.focus_changed(focused);
     state
         .session
@@ -26,18 +27,7 @@ pub fn focus(state: &mut State<'_>, focused: bool) {
 }
 
 pub fn keyboard(state: &mut State<'_>, virtual_key: u32, pressed: bool) {
-    if let Some(button) = input::formats::keyboard::button(virtual_key) {
-        state.host.button_changed("keyboard", button, pressed);
-        state
-            .session
-            .status
-            .input_events
-            .fetch_add(1, Ordering::AcqRel);
-        state.session.logger.line(&format!(
-            "input: keyboard {button} {}",
-            if pressed { "pressed" } else { "released" }
-        ));
-    }
+    super::presses::keyboard(state, virtual_key, pressed);
 }
 
 #[cfg(test)]

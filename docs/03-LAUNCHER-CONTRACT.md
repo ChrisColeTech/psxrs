@@ -71,13 +71,18 @@ writes no settings file: the player keeps its own `psxrs.ini`.
 The launcher starts `<buildDir>\<outputName>.exe` with no arguments, working directory `<buildDir>`, detached.
 Started with no arguments under a name other than `psxrs-build` and with `<its name>_data\manifest.json` beside it,
 the program plays that package (the same as `psxrs-build play <buildDir>\<outputName>_data`); `psxrs.ini`,
-`run.log` and `lift-run.log` go into the folder holding the package (`<buildDir>`):
+`run.log` and `lift-run.log` now go into a sibling `<package-folder-name>.host` directory
+(for example `target/packages/tetris-slots.host`). On first normal play, the complete legacy
+parent `psxrs.ini` is imported if no host-folder ini exists; the parent file stays intact.
+Separate packages have separate preferences, preserved when a full build replaces the package:
 
 1. It reads the manifest and probes the source it names: the window's caption is the game's title, its icon the
    game's `icon0.png`, and under the icon the title ID and version, all from the package or folder.
 2. It opens the `front` window (docs/waves/P1.md: input, control pipe, metrics, captures, F1 help, F11 fullscreen,
-   `psxrs.ini`, `run.log`), backend `lift`, and runs `psxrs-build lift-run <package>` inside a kill-on-close job
-   past the startup boundary (`PSXRS_X5_CONTINUE=1`), its output in `lift-run.log`.
+   `psxrs.ini`, `run.log`), backend `lift`. HLE, input and Vulkan run on threads of this same
+   host process. It starts `lift-image.exe` as the guest child, confined by the existing
+   kill-on-close job, and continues past startup. `psxrs-lift-run.exe` is not spawned by play.
+   `lift-run.log` records host identity and the terminal result; runtime stderr remains separate.
 3. The window states the run under the details, and `run.log` records each change (`run: ...`):
    "Running the game (lift backend)…", or a named stop read from the run's error. Supported
    titles now render their own frames; current compatibility and performance are recorded in
@@ -141,3 +146,50 @@ is killed while the files are being moved, the build can be left incomplete: the
 run whose package records another version is refused before the game starts; a package that records none counts as
 version 1. A test fails when a message in the runner changes without a new version. A host from before this check
 does not read the field, so it cannot refuse.
+
+## 9. Development host loop and first host-controls milestone
+
+```powershell
+pwsh -NoProfile -File scripts/build/host.ps1 -Packages target/packages/tetris-slots
+.\target\x86_64-pc-windows-msvc\release\psxrs-build.exe identity
+# Normal visible play, only under the separately assigned window/GPU grant:
+.\target\x86_64-pc-windows-msvc\release\psxrs-build.exe play .\target\packages\tetris-slots
+```
+
+The host-only script builds `cli --bin psxrs-build`, locked/offline, default Cargo parallelism,
+in explicit ordinary `target`. It prints the absolute executable path, SHA256, embedded source
+revision/dirty state, Rust compiler and protocol/code. Optional `-Packages` hashes every retained
+package file before/after and validates image SHA256 and protocol/code against the selected host.
+It neither translates/relinks a game nor publishes/prunes dist. Existing named players remain
+copies of their earlier host until an explicitly scheduled `relink` (§8). Matching these fields
+does not prove a future kept-object/compiler relink succeeds; no generated-code compiler runs
+in this loop. Direct `play` uses the selected fresh host with the kept guest image.
+
+Current normal Win32 controls (implemented; visible acceptance is recorded separately in the wave):
+
+| Key / pipe | Effect |
+|---|---|
+| F1 / `controls` | Owned Controls window, above the game; game presentation continues. Temporarily windowed, parent disabled, physical input cleared and all game input shielded. Esc/F1/Backspace/child-X returns and restores fullscreen preference |
+| F11 / Alt+Enter / `fullscreen 0|1` | Borderless fullscreen / restore; preference saved immediately. While Controls is open the request applies at dismissal |
+| F4 / `cap 0|60` / `set fps_limit 0|60` | Toggle or set host-added wait, default60. Off removes only this wait; guest vblank, simulation and draws stay unchanged |
+| F3 / `game-shot [path]` | Native-resolution **retained** game frame PNG; no-frame is an error |
+| F8 / `fullres [path]` | Same retained native picture, distinct fullres filename |
+| `shot [path]` / `shot window [path]` | Parent window PrintWindow capture; separate owned Controls/result windows are not composited into it |
+| `capture <path>` | Compatibility path: retained game frame, otherwise shell PrintWindow |
+| F5 / `diagnostics` | Text file: runtime state/log, observed imports/in-flight counts/latest caller and refusal, GPU availability/flips/GNM submits/accepted presents, CPU/private memory and source/effective input |
+| F6 / `cheats`; F7 / `record` | Named unavailable feedback: VM and encoder remain future work |
+| `get fps_limit|fullscreen`, `set fullscreen 0|1` | Read session preference / set and persist through the same action |
+
+Host key repeats are suppressed. Action feedback goes to a nonactivating owned result window,
+title, status and run.log (quiet test mode keeps file/status feedback without activation).
+WASD/IJKL drive sticks; opposing directions cancel. Keyboard aliases and separate physical/pipe
+button holds release independently. Blur clears physical sources while keeping scripted holds;
+Controls shields scripted holds too, and pipe presses/touches during help are refused by name.
+
+Run directories become absolute once. Supplied relative capture paths resolve once beneath that
+root; automatic names include time/PID/sequence. PNG/text publication refuses collisions and
+never overwrites an existing output. Encoding/readback remains synchronous, and these are not
+next-frame requests. Capture frame IDs, asynchronous bounded jobs, diagnostic stacks/pass dumps/
+AGC submission counts, run-only settings/live reload, mouse/pad extensions, scenario changes and
+native interactive adapters remain docs/10 work. Quiet `--test-run` still refuses physical keys
+and visible Controls activation. P07a shutdown/present retirement remains a separate dependency.

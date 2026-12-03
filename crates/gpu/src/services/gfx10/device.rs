@@ -149,6 +149,11 @@ impl Host {
             let flip = self.flips.fetch_add(1, Ordering::Relaxed);
             frame_dump::write_flip(self.frame_dump.as_deref(), flip, &mut presenter)?;
         }
+        drop(presenter);
+        drop(renderer);
+        if shown {
+            self.pacing.wait();
+        }
         Ok(shown)
     }
 }

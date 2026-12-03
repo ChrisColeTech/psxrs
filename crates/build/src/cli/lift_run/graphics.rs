@@ -10,11 +10,13 @@ use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError,
 
 use super::graphics_rate::{Kind, measure, measure_when};
 use crate::constants::play;
+mod diagnostics;
 
 pub struct Graphics {
     window: Option<isize>,
     host: OnceLock<Result<gpu::Host, String>>,
     submits: AtomicU32,
+    pacing: Arc<gpu::Pacer>,
 }
 
 pub fn create(window: Option<isize>) -> Arc<Graphics> {
@@ -22,6 +24,7 @@ pub fn create(window: Option<isize>) -> Arc<Graphics> {
         window,
         host: OnceLock::new(),
         submits: AtomicU32::new(0),
+        pacing: Arc::new(gpu::Pacer::default()),
     })
 }
 
@@ -87,7 +90,8 @@ impl Graphics {
                     window: self.window,
                     frame_dump: std::env::var_os(play::FRAME_DUMP_ENV).map(Into::into),
                 };
-                let host = gpu::Host::create(options).map_err(|error| error.to_string())?;
+                let host = gpu::Host::create_with_pacer(options, self.pacing.clone())
+                    .map_err(|error| error.to_string())?;
                 eprintln!(
                     "graphics: {}",
                     host.describe().map_err(|error| error.to_string())?

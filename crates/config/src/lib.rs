@@ -3,6 +3,9 @@
 //! Files are written through a sibling temporary file and rename, so an interrupted write cannot
 //! leave a partial ini.
 
+pub mod constants;
 mod ini;
+mod store;
 
 pub use ini::{Config, Error};
+pub use store::inherit;

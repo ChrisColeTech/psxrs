@@ -37,6 +37,10 @@ pub fn run(
         resizing: false,
         error: None,
         help: false,
+        help_window: ptr::null_mut(),
+        feedback: String::new(),
+        feedback_window: ptr::null_mut(),
+        cap_effective: None,
         last_metrics: 0.0,
         title: super::title::Title::new(shown.title),
         shows: Default::default(),
@@ -101,6 +105,10 @@ pub fn run(
         UpdateWindow(hwnd);
         SetTimer(hwnd, 1, 16, None);
         state.host.window_ready(hwnd as isize);
+        match state.host.set_fps_limit(state.config.fps_limit) {
+            Ok(()) => state.cap_effective = Some(state.config.fps_limit),
+            Err(error) => state.session.logger.line(&error),
+        }
         sizing::initial_fullscreen(hwnd, &mut state);
         let result = message_loop::run(&mut state);
         KillTimer(hwnd, 1);

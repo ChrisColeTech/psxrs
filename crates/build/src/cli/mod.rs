@@ -5,6 +5,7 @@ mod build;
 mod build_args;
 mod census;
 mod doctor;
+mod identity;
 mod info;
 pub(crate) mod lift_run;
 mod list;
@@ -52,6 +53,7 @@ pub fn run(arguments: &[String]) -> i32 {
         }
         "info" => info::run(&arguments[1..]),
         "doctor" if arguments.len() == 1 => doctor::run(),
+        "identity" if arguments.len() == 1 => identity::run(),
         "contract" if arguments.len() == 1 => doctor::contract(),
         "list" | "show" | "census" | "bringup" => {
             if arguments.len() != 2 {

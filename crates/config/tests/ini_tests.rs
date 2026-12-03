@@ -19,6 +19,7 @@ fn config_round_trips_through_atomic_file() {
         width: 1600,
         height: 900,
         fullscreen: true,
+        fps_limit: 0,
     };
     config.save(&path).expect("save");
     assert_eq!(Config::load(&path).expect("load"), config);
@@ -36,11 +37,13 @@ fn config_round_trips_through_atomic_file() {
 #[test]
 fn config_atomically_replaces_an_existing_file() {
     let path = path("replace");
-    std::fs::write(&path, "old").expect("old fixture");
+    std::fs::write(&path, "[window]\nwidth=800\nheight=600\nfullscreen=false\n")
+        .expect("old fixture");
     let config = Config {
         width: 1920,
         height: 1080,
         fullscreen: false,
+        fps_limit: 60,
     };
     config.save(&path).expect("replace");
     assert_eq!(Config::load(&path).expect("load"), config);
@@ -62,9 +65,9 @@ fn malformed_values_name_path_and_field() {
         ),
         ("missing", "[window]\nwidth=800\nheight=600\n", "fullscreen"),
         (
-            "unknown",
-            "[window]\nwidth=800\nheight=600\nfullscreen=false\ngpu=1\n",
-            "gpu",
+            "bad-cap",
+            "[window]\nwidth=800\nheight=600\nfullscreen=false\nfps_limit=30\n",
+            "fps_limit",
         ),
     ] {
         let path = path(name);
@@ -74,4 +77,51 @@ fn malformed_values_name_path_and_field() {
         assert!(error.contains(field), "{error}");
         std::fs::remove_file(path).expect("remove");
     }
+}
+
+#[test]
+fn lossless_migration_and_live_cap_save_preserve_future_settings() {
+    let root = std::env::temp_dir().join(format!("host-config-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("game-a")).expect("a");
+    std::fs::create_dir_all(root.join("game-b")).expect("b");
+    let legacy = root.join("psxrs.ini");
+    let old = concat!(
+        "; owner settings\r\n[window]\r\nwidth=800\r\nheight=600\r\n",
+        "fullscreen = false ; keep comment\r\nfuture = value\r\n[custom]\r\nanswer=42\r\n"
+    );
+    std::fs::write(&legacy, old).expect("legacy");
+    let a = root.join("game-a/psxrs.ini");
+    let b = root.join("game-b/psxrs.ini");
+    config::inherit(&a, &legacy).expect("inherit a");
+    config::inherit(&b, &legacy).expect("inherit b");
+    let mut config = Config::load(&a).expect("load a");
+    assert_eq!(config.fps_limit, 60);
+    config.fps_limit = 0;
+    config.fullscreen = true;
+    config.save(&a).expect("save");
+    config::inherit(&a, &legacy).expect("not repeated");
+    let text = std::fs::read_to_string(&a).expect("read");
+    assert!(text.contains("fullscreen = true ; keep comment\r\nfuture = value\r\n"));
+    assert!(text.contains("fps_limit=0\r\n[custom]\r\nanswer=42\r\n"));
+    assert!(text.starts_with("; owner settings\r\n"));
+    assert_eq!(Config::load(&a).expect("restart"), config);
+    assert_eq!(
+        std::fs::read_to_string(&legacy).expect("legacy intact"),
+        old
+    );
+    assert_eq!(std::fs::read_to_string(&b).expect("other game"), old);
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[test]
+fn invalid_save_does_not_damage_last_good_document() {
+    let path = path("invalid-save");
+    let _ = std::fs::remove_file(&path);
+    Config::default().save(&path).expect("default");
+    let old = std::fs::read(&path).expect("old");
+    let mut config = Config::default();
+    config.fps_limit = 30;
+    assert!(config.save(&path).is_err());
+    assert_eq!(std::fs::read(&path).expect("preserved"), old);
+    std::fs::remove_file(path).expect("cleanup");
 }

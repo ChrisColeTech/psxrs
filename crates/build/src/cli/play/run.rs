@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use front::model::{Frames, FrontHost, Key, Shows, VideoFrame};
+mod host;
 
 use super::panel::StopPanel;
 use super::stop_text::{details, fill, stop_text};
@@ -47,12 +47,11 @@ impl RunHost {
     ) -> Result<RunHost, String> {
         let logs = test.as_ref().map_or(logs, |test| test.folder());
         let log = logs.join(play::RUN_LOG);
-        let mut opening = String::new();
+        let mut opening = format!("{}\n", crate::cli::identity::text()?);
         if silent_audio {
-            opening = format!("{}\n", silent_line(test.is_some()));
-            std::fs::write(&log, &opening)
-                .map_err(|error| format!("{}: {error}", log.display()))?;
+            opening.push_str(&format!("{}\n", silent_line(test.is_some())));
         }
+        std::fs::write(&log, &opening).map_err(|error| format!("{}: {error}", log.display()))?;
         Ok(RunHost {
             silent_audio,
             test,
@@ -70,6 +69,7 @@ impl RunHost {
     /// Starts the run, which shows its frames inside `window`; its end becomes the window's
     /// sentence and lift-run.log's last line.
     fn launch(&mut self, window: isize) {
+        lift_run::diagnostics::enable();
         let (state, root, log) = (Arc::clone(&self.state), self.root.clone(), self.log.clone());
         let graphics = graphics::create(Some(window));
         self.graphics = Some(Arc::clone(&graphics));
@@ -103,82 +103,5 @@ impl RunHost {
 fn set(state: &Mutex<String>, text: String) {
     if let Ok(mut slot) = state.lock() {
         *slot = text;
-    }
-}
-
-impl FrontHost for RunHost {
-    fn focus_changed(&mut self, _focused: bool) {}
-
-    fn key_down(&mut self, _key: Key) {}
-
-    fn button_changed(&mut self, _device: &str, button: input::Button, pressed: bool) {
-        self.route.button(button, pressed);
-    }
-
-    fn touch_changed(&mut self, x: u32, y: u32, pressed: bool) {
-        self.route.touch(x, y, pressed);
-    }
-
-    fn quit_requested(&mut self) {}
-
-    fn axes_changed(&mut self, _device: &str, axes: input::Axes) {
-        self.route.axes(axes);
-    }
-
-    fn pad_output(&mut self) -> Option<input::Output> {
-        Some(self.route.output())
-    }
-
-    fn window_ready(&mut self, handle: isize) {
-        self.launch(handle);
-    }
-
-    fn video_frame(&mut self) -> Option<VideoFrame> {
-        let (width, height, bgra) = self.graphics.as_ref()?.last_frame()?;
-        Some(VideoFrame {
-            width,
-            height,
-            bgra,
-        })
-    }
-
-    fn frames(&mut self) -> Frames {
-        Frames {
-            shown: self.graphics.as_ref().map_or(0, |run| run.frames_shown()),
-            running: self.thread.as_ref().is_some_and(|run| !run.is_finished()),
-        }
-    }
-
-    fn window_shows(&mut self) -> Shows {
-        let covered = self
-            .graphics
-            .as_ref()
-            .is_some_and(|run| run.covers_window());
-        match (covered, self.frames().running) {
-            (false, _) => Shows::Painted,
-            (true, true) => Shows::Frames,
-            (true, false) => self.panel.shows(),
-        }
-    }
-
-    fn show_panel(&mut self, panel: VideoFrame) {
-        if let Some(graphics) = self.graphics.clone() {
-            self.panel.show(panel, move |panel| {
-                graphics.show_panel(panel.width, panel.height, &panel.bgra)
-            });
-        }
-    }
-
-    fn run_state(&mut self) -> Option<String> {
-        let ended = self.thread.as_ref().is_some_and(|run| run.is_finished());
-        let mut state = match self.state.lock() {
-            Ok(state) => state,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        // The thread writes why it ended before it ends, unless it panicked.
-        if ended && *state == play::RUNNING {
-            *state = format!("{} {}", play::THREAD_ENDED, details(&self.log));
-        }
-        Some(state.clone())
     }
 }

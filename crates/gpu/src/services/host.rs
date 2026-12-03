@@ -4,8 +4,8 @@
 mod from_memory;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
@@ -30,6 +30,7 @@ pub struct HostOptions {
 /// Locks are taken in the order executor, renderer, presenter; whoever uses the device's
 /// queue holds the presenter's.
 pub struct Host {
+    pub(super) pacing: Arc<super::pacing::Pacer>,
     presenter: Mutex<Presenter>,
     executor: Mutex<Executor>,
     renderer: Mutex<DeviceRenderer>,
@@ -41,9 +42,17 @@ pub struct Host {
 
 impl Host {
     pub fn create(options: HostOptions) -> Result<Self, Error> {
+        Self::create_with_pacer(options, Arc::new(super::pacing::Pacer::default()))
+    }
+
+    pub fn create_with_pacer(
+        options: HostOptions,
+        pacing: Arc<super::pacing::Pacer>,
+    ) -> Result<Self, Error> {
         let presenter = Presenter::create(options.window)?;
         let renderer = DeviceRenderer::create(presenter.context())?;
         Ok(Self {
+            pacing,
             shown: presenter.shown.clone(),
             presenter: Mutex::new(presenter),
             executor: Mutex::new(Executor::new()?),
@@ -127,7 +136,11 @@ impl GraphicsHost for Host {
             })?;
         }
         frame_dump::write_flip(self.frame_dump.as_deref(), flip, &mut presenter)
-            .map_err(|error| refuse("frame dump", error))
+            .map_err(|error| refuse("frame dump", error))?;
+        drop(presenter);
+        drop(renderer);
+        self.pacing.wait();
+        Ok(())
     }
 
     fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {

@@ -1,8 +1,8 @@
 //! `play <package>` (docs/03): the built game's window, its real metadata (title, title ID,
 //! version, icon, read from the source the package was built from), with the lifted package
 //! running inside it. A player `<name>.exe` started with no arguments does this for the
-//! `<name>_data` package beside it; psxrs.ini, run.log and lift-run.log go in the folder that holds
-//! the package. A test run (`--test-run <folder>`) keeps all of them in its own folder.
+//! `<name>_data` package beside it; settings and logs go in a sibling `<package>.host` folder.
+//! A test run (`--test-run <folder>`) keeps all of them in its own folder.
 //! The window and its run.log say where the run stopped; nothing pretends a frame.
 
 mod panel;
@@ -37,8 +37,16 @@ fn open(root: &Path, arguments: &RunArgs) -> Result<(), String> {
         return Err(format!("{}: backend is not lift", path.display()));
     }
     let game = package::probe(Path::new(&manifest.source)).map_err(|error| error.to_string())?;
-    // the window's settings and logs live in the build folder that holds the package
-    let folder = root.parent().unwrap_or(root).to_path_buf();
+    let absolute = std::path::absolute(root).map_err(|error| error.to_string())?;
+    let name = absolute
+        .file_name()
+        .ok_or(play::MANIFEST)?
+        .to_string_lossy();
+    let folder = absolute.with_file_name(format!("{name}{}", play::HOST_DATA_SUFFIX));
+    if test.is_none() {
+        std::fs::create_dir_all(&folder)
+            .map_err(|error| format!("{}: {error}", folder.display()))?;
+    }
     // every process of the run ends with this window, however it closes
     crate::services::platform::confine_children(false)?;
     let mut host = run::RunHost::start(root, &folder, arguments.silent_audio, test.clone())?;

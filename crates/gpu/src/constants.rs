@@ -17,6 +17,7 @@ pub const SPIRV_MAGIC: u32 = 0x0723_0203;
 
 /// The name the GPU stack's refusals carry.
 pub const HOST: &str = "gpu";
+pub const HOST_FPS: u32 = 60;
 /// How many of a run's first flips `PSXRS_X6_FRAME_DUMP` writes.
 pub const FRAME_DUMP_LIMIT: u64 = 8;
 /// A developer's setting: which flips it writes instead, `<the first>:<how many apart>`, both

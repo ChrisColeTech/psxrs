@@ -2,6 +2,7 @@ mod constants;
 pub mod formats;
 pub mod model;
 mod services;
+pub use services::pacing::{HOST_FPS, Pacer};
 
 // Shared device fixtures also compile as integration tests, where this name is external.
 #[cfg(test)]

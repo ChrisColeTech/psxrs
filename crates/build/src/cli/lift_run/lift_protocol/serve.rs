@@ -30,6 +30,8 @@ pub(super) fn serve(
         trace::write(&trace::start_line(library, nid, &site()));
     }
     let start = Instant::now();
+    let diagnostic =
+        super::super::diagnostics::enter(context.thread(), context.index(), context.caller());
     let result = registry.call(Call {
         backend: Backend::Lift,
         thread: context.thread(),
@@ -48,6 +50,9 @@ pub(super) fn serve(
         trace::write(&trace::thread_line(nid, thread, &result));
     }
     if let Err(error) = &result {
+        if let Some(call) = &diagnostic {
+            call.error(error);
+        }
         faults.record(library, nid, &site(), error);
     }
     marks::leave(thread);

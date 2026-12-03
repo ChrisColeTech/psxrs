@@ -36,10 +36,18 @@ pub fn run_with(
         Some(test) => test.settings(),
         None => display.data_dir.join(constants::window::CONFIG_FILE),
     };
+    if test.is_none()
+        && display.backend == "lift"
+        && let Some(parent) = display.data_dir.parent()
+    {
+        config::inherit(&config_path, &parent.join(constants::window::CONFIG_FILE))
+            .map_err(|error| error.to_string())?;
+    }
     let mut config = config::Config::load(&config_path).map_err(|error| error.to_string())?;
     config.fullscreen &= test.is_none();
     let (folder, backend) = (&display.data_dir, &display.backend);
     let mut session = services::session::Session::start(folder, config, backend, test)?;
+    session.config_path = config_path.clone();
     let image = services::icon::decode(&display.icon_png)?;
     let title = window_title(&display.title);
     let shown = services::platform::Shown {

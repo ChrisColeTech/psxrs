@@ -113,3 +113,28 @@ fn the_shells_pad_line_is_what_read_state_wrote() {
         "nothing asked of the pads"
     );
 }
+
+#[test]
+fn keyboard_sticks_reach_real_guest_pad_queries_and_clear() {
+    let route = PadRoute::default();
+    let view = PadView::open(&route).expect("pad registry");
+    let mut keyboard = input::formats::keyboard::Keyboard::default();
+    keyboard.key(b'W' as u32, true);
+    keyboard.key(b'D' as u32, true);
+    keyboard.key(b'I' as u32, true);
+    let state = keyboard.key(b'J' as u32, true);
+    route.axes(state.axes);
+    assert!(view.line().contains("left stick 255,0, right stick 0,0"));
+    keyboard.key(b'S' as u32, true);
+    route.axes(keyboard.key(b'L' as u32, true).axes);
+    assert!(
+        view.line()
+            .contains("left stick 255,128, right stick 128,0")
+    );
+    keyboard.clear();
+    route.axes(keyboard.key(b'J' as u32, false).axes);
+    assert!(
+        view.line()
+            .contains("left stick 128,128, right stick 128,128")
+    );
+}

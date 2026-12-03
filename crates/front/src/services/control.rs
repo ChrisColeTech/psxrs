@@ -3,6 +3,7 @@ mod press;
 use std::path::PathBuf;
 
 use crate::constants::control as words;
+use crate::model::actions::{Action, CaptureKind};
 use crate::model::control::Command;
 
 pub fn parse(line: &str) -> Result<Command, String> {
@@ -14,15 +15,52 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "press" => press::press(arguments),
         "release" => press::release(arguments),
         "touch" => touch(arguments),
-        "capture" | "shot" => capture(arguments),
+        "capture" => capture(arguments),
+        "shot" => shot(
+            CaptureKind::Window,
+            if arguments == "window" {
+                ""
+            } else {
+                arguments.strip_prefix("window ").unwrap_or(arguments)
+            },
+        ),
+        "fullres" => shot(CaptureKind::FullResolution, arguments),
+        "game-shot" => shot(CaptureKind::Game, arguments),
+        "controls" => Ok(Command::Action(Action::Help)),
+        "diagnostics" => Ok(Command::Action(Action::Diagnostics)),
+        "cheats" => Ok(Command::Action(Action::Cheats)),
+        "record" => Ok(Command::Action(Action::Record)),
+        "cap" => setting("fps_limit", arguments),
+        "fullscreen" => setting("fullscreen", arguments),
+        "set" => {
+            let (key, value) = arguments.split_once(' ').unwrap_or((arguments, ""));
+            setting(key, value)
+        }
+        "get" if matches!(arguments.trim(), "fps_limit" | "fullscreen") => {
+            Ok(Command::Get(arguments.trim().to_owned()))
+        }
         "help" => Ok(Command::Help),
         "quit" => Ok(Command::Quit),
-        "fullres" | "threads" | "gfx" | "counters" | "gaps" | "record" => {
-            Ok(Command::Unsupported(verb.to_string()))
-        }
+        "threads" | "gfx" | "counters" | "gaps" => Ok(Command::Unsupported(verb.to_string())),
         "" => Err(words::HELP.to_string()),
         _ => Err(format!("{}: {verb}", words::UNKNOWN)),
     }
+}
+
+fn shot(kind: CaptureKind, arguments: &str) -> Result<Command, String> {
+    let path = (!arguments.trim().is_empty()).then(|| PathBuf::from(arguments.trim()));
+    Ok(Command::Action(Action::Capture(kind, path)))
+}
+
+fn setting(key: &str, value: &str) -> Result<Command, String> {
+    let action = match (key, value.trim()) {
+        ("fps_limit", "0") => Action::Cap(Some(0)),
+        ("fps_limit", "60") => Action::Cap(Some(config::constants::HOST_FPS)),
+        ("fullscreen", "0") => Action::Fullscreen(Some(false)),
+        ("fullscreen", "1") => Action::Fullscreen(Some(true)),
+        _ => return Err(crate::constants::actions::BAD_SETTING.to_owned()),
+    };
+    Ok(Command::Action(action))
 }
 
 fn touch(arguments: &str) -> Result<Command, String> {
@@ -38,13 +76,15 @@ fn touch(arguments: &str) -> Result<Command, String> {
         .map(|value| value.parse::<f64>())
         .transpose()
         .map_err(|_| words::BAD_TOUCH.to_string())?
-        .unwrap_or(0.1)
-        .clamp(0.0, 30.0);
+        .unwrap_or(0.1);
+    if !seconds.is_finite() || values.len() > 3 {
+        return Err(words::BAD_TOUCH.to_owned());
+    }
     Ok(Command::Touch {
         x: x.min(1279),
         y: y.min(719),
         pressed: true,
-        duration: Some(std::time::Duration::from_secs_f64(seconds)),
+        duration: Some(std::time::Duration::from_secs_f64(seconds.clamp(0.0, 30.0))),
     })
 }
 
@@ -78,6 +118,10 @@ pub fn followup(command: &Command) -> Option<(std::time::Duration, Command)> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "tests/actions.rs"]
+mod action_tests;
 
 #[cfg(test)]
 mod tests {

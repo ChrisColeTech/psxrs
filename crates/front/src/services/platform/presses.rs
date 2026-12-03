@@ -3,24 +3,25 @@
 use std::sync::atomic::Ordering;
 
 use input::Axes;
+use input::constants::{CONTROL, KEYBOARD};
 use input::formats::scripted::ScriptedAxes;
+use input::model::source_state::{Snapshot, Sources};
 
 use super::message_loop::State;
 use crate::model::control::Pressed;
 
-/// What the control pipe's input is called.
-const CONTROL: &str = "control";
-
-/// The last real axes, and those the control pipe holds in their place.
+/// Independent input sources and the control pipe's per-axis overrides.
 #[derive(Default)]
 pub struct PadAxes {
-    real: Axes,
     scripted: ScriptedAxes,
+    pub sources: Sources,
+    pub sent: Snapshot,
+    pub keyboard: input::formats::keyboard::Keyboard,
 }
 
 /// A real pad's sticks or triggers moved.
 pub fn real_axes(state: &mut State<'_>, device: &str, axes: Axes) {
-    state.axes.real = axes;
+    state.axes.sources.axes(device, axes);
     send_axes(state, device);
 }
 
@@ -45,19 +46,65 @@ pub fn control(state: &mut State<'_>, pressed: &Pressed, down: bool) -> String {
 }
 
 fn send_axes(state: &mut State<'_>, device: &str) -> Axes {
-    let axes = state.axes.scripted.over(state.axes.real);
+    let mut snapshot = state.axes.sources.snapshot();
+    if !state.axes.sources.modal {
+        snapshot.axes = state.axes.scripted.over(snapshot.axes);
+    }
+    for button in snapshot.buttons.difference(&state.axes.sent.buttons) {
+        state.host.button_changed(device, *button, true);
+    }
+    for button in state.axes.sent.buttons.difference(&snapshot.buttons) {
+        state.host.button_changed(device, *button, false);
+    }
+    let axes = snapshot.axes;
     state.host.axes_changed(device, axes);
+    state.axes.sent = snapshot;
     count(state);
     axes
 }
 
 pub fn button(state: &mut State<'_>, device: &str, button: input::Button, pressed: bool) {
-    state.host.button_changed(device, button, pressed);
+    state.axes.sources.button(device, button, pressed);
+    send_axes(state, device);
     count(state);
     state.session.logger.line(&format!(
         "input: {device} {button} {}",
         if pressed { "pressed" } else { "released" }
     ));
+}
+
+pub fn keyboard(state: &mut State<'_>, key: u32, down: bool) {
+    if !state.axes.sources.focused || state.axes.sources.modal {
+        return;
+    }
+    let snapshot = state.axes.keyboard.key(key, down);
+    state.axes.sources.remove(KEYBOARD);
+    for button in snapshot.buttons {
+        state.axes.sources.button(KEYBOARD, button, true);
+    }
+    state.axes.sources.axes(KEYBOARD, snapshot.axes);
+    send_axes(state, KEYBOARD);
+}
+
+pub fn shield(state: &mut State<'_>, focused: bool, modal: bool) {
+    state.axes.sources.focused = focused;
+    state.axes.sources.modal = modal;
+    state.axes.sources.release_physical();
+    state.axes.keyboard.clear();
+    send_axes(state, KEYBOARD);
+    if modal {
+        state.host.touch_changed(0, 0, false);
+        state
+            .session
+            .status
+            .touch_down
+            .store(false, Ordering::Release);
+    }
+}
+
+pub fn disconnect(state: &mut State<'_>, device: &str) {
+    state.axes.sources.remove(device);
+    send_axes(state, device);
 }
 
 fn count(state: &State<'_>) {

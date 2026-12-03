@@ -35,7 +35,12 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
     let fps = state.title.rate.sample(status.seconds(), frames);
     status.frames.store(frames.shown, Ordering::Release);
     status.set_fps(fps.unwrap_or(0.0));
-    let text = caption(&state.title.name, fps);
+    let base = caption(&state.title.name, fps);
+    let cap = state
+        .cap_effective
+        .map(|fps| format!(" | cap {fps}"))
+        .unwrap_or_default();
+    let text = format!("{base}{cap} | {}", state.feedback);
     if text != state.title.shown {
         state.title.shown = text;
         // SAFETY: hwnd is the live window whose timer this is; the message carries no pointer.
