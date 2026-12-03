@@ -14,9 +14,13 @@ class Inconclusive(Exception):
 class Controller:
     def __init__(self, run, spec, observer=None):
         self.run, self.spec = run, spec
+        mode = spec.get('mode', 'strict')
+        if mode not in ('strict', 'observation') or (mode == 'observation' and spec['kind'] != 'neptunia'):
+            raise ValueError('observation mode is a Neptunia evidence-acquisition variant only')
+        self.observation_only = mode == 'observation'
         self.observer = observer or (play_observe.Neptunia(spec) if spec['kind'] == 'neptunia'
                                      else play_board)
-        self.activity = play_activity.Activity()
+        self.activity = play_activity.Activity(observation_only=self.observation_only)
         self.required = ({'move_left', 'move_right', 'camera', 'attack'} if spec['kind'] == 'neptunia'
                          else {'lateral', 'rotation', 'landing'})
 
@@ -45,7 +49,9 @@ class Controller:
 
     def pulse(self, kind, names, hold, before):
         action = dict(kind=kind, command='press %s~%g' % (names, hold),
-                      before=before['capture'], issued=False, observed=False)
+                      before=before['capture'], issued=False,
+                      observed=None if self.observation_only else False,
+                      review_status='pending/manual-review' if self.observation_only else 'automatic')
         self.activity.actions.append(action)
         try:
             self.run.check()
@@ -75,25 +81,50 @@ class Controller:
             raise Inconclusive('tutorial checkpoint was not stable; no Circle sent')
         action = self.pulse('close', 'Circle', 0.3, before)
         gone = []
+        after_close = []
         for _ in range(2):
             row = self.snapshot('controls-after-close')
             gone.append(row.get('overlay_gone') is True)
+            after_close.append(row)
             self.run.wait(0.5)
-        action.update(after=row['capture'], observed=all(gone))
+        action.update(after=row['capture'], dismissal_guard_passed=all(gone),
+                      observed=None if self.observation_only else all(gone))
         if not all(gone):
             raise Inconclusive('tutorial disappearance not verified; movement/attacks withheld')
+        if self.observation_only:
+            for row in after_close:
+                self.world_frame(row)
         for kind, names, hold in [('move_left', 'LLeft', 0.8), ('move_right', 'LRight', 0.8),
                                   ('camera', 'RRight', 0.5), ('attack', 'Square', 0.3)]:
             before = self.snapshot('controls-before-' + kind)
-            if not self.observer.ready(kind, before):
+            if self.observation_only:
+                self.world_frame(before)
+            elif not self.observer.ready(kind, before):
                 raise Inconclusive('needs reviewed HUD and localized %s before/after references; no input' % kind)
             action = self.pulse(kind, names, hold, before)
             after = self.snapshot('controls-after-' + kind)
+            if self.observation_only:
+                action.update(after=after['capture'], observed=None,
+                              response_note='command acknowledged; effect unverified')
+                if kind == 'attack': action['enemy_progress_observed'] = None
+                self.world_frame(after)
+                continue
             action.update(after=after['capture'], observed=self.observer.response(kind, before, after))
             if kind == 'attack':
                 action['enemy_progress_observed'] = self.observer.response('enemy', before, after)
             if not action['observed']:
                 raise Inconclusive('%s input issued, response not established' % kind)
+
+    def world_frame(self, row):
+        if row.get('overlay_gone') is not True or row.get('world_candidate') is not True:
+            raise Inconclusive('observation probe stopped: overlay, blank/loading-only or unavailable scene')
+
+    def observe_after(self):
+        # No more inputs. The existing run.check/wait retains the outer hard run limit.
+        end = self.run.now() + 20
+        while self.run.now() < end:
+            self.world_frame(self.snapshot('observation-post-probes'))
+            self.run.wait(1)
 
     def tetris(self):
         for _ in range(3):  # Bounded manipulation probes, not a survival policy.
@@ -123,6 +154,10 @@ class Controller:
         try:
             if self.spec['kind'] == 'neptunia': self.neptunia()
             else: self.tetris()
+            if self.observation_only:
+                self.observe_after()
+                reason = 'observation-only probes captured; effects and activity pending/manual-review'
+                return
             while True:
                 row = self.snapshot('controls-watch')
                 if row['state'] == 'game-over':
@@ -144,6 +179,7 @@ def drive(run, spec):
     try:
         controller = Controller(run, spec)
     except (OSError, ValueError, KeyError, TypeError, IndexError, struct.error, zlib.error) as error:
-        play_activity.Activity().save(run.folder, 'inconclusive: observer configuration: %s' % error)
+        play_activity.Activity(observation_only=spec.get('mode') == 'observation').save(
+            run.folder, 'inconclusive: observer configuration: %s' % error)
         raise Inconclusive(str(error)) from error
     controller.drive()

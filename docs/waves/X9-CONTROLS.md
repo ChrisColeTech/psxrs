@@ -105,7 +105,7 @@ process remained. All tests ran foreground; no quiet-machine wait or detached wo
 
 ## Unproven / exact next evidence
 
-**Neptunia's default controlled variant currently stops inconclusive after the Circle probe
+**The strict `neptunia-controlled` variant stops inconclusive after the Circle probe
 if reviewed post-close references are absent.** This is intentional: no prior accepted capture
 establishes the unoverlaid HUD/player/action endpoints. Fresh evidence needed under a grant:
 two unoverlaid frames with visible HUD/player/world; annotated player-position crops before/after
@@ -139,13 +139,13 @@ Proposed **one** later exclusive bus04 controlled run per title, cleared options
 harness preflight/ownership checks; no execution authorized by this report:
 
 ```powershell
-py scripts/play.py neptunia-controlled --exe D:\Projects\psxrs\target\accepted-p04\target\release\psxrs-build.exe --seconds 360 --label controls-neptunia
+py scripts/play.py neptunia-observe --exe D:\Projects\psxrs\target\accepted-p04\target\release\psxrs-build.exe --seconds 360 --label controls-neptunia-observe
 py scripts/play.py tetris-controlled --exe D:\Projects\psxrs\target\accepted-p04\target\release\psxrs-build.exe --seconds 240 --label controls-tetris
 ```
 
 The variants specify preserved accepted-sampler packages and approved image hashes. Use 600/480 s
-enclosing bounds. Neptunia may yield only the needed post-Circle checkpoint, not movement/hit
-acceptance; preserve that evidence rather than fabricate a reference or automatically retry.
+enclosing bounds. The first Neptunia command is observation-only (follow-up below), without
+response templates; Tetris remains strict. Preserve the evidence without inventing success.
 Existing G40 surface-loss/quit-order uncertainty is separate; no incidental host fix was made.
 
 ## Slips
@@ -163,3 +163,73 @@ still require separate accepted-base work. CPU slot released after owned tests a
 Final 07:45:36 process check found no owned Python/test/player/compiler process. Initial full
 script gate passed at about 20 minutes; final page-label tightening and review/reporting brought
 the handoff to about 39 minutes. No background work or unreported wait remains.
+
+## Follow-up scope before code — observation-only bootstrap
+
+Lead identified the after-template bootstrap problem. Keep strict scenarios/checks, and add
+`neptunia-observe` for ordinary bounded evidence acquisition without response-reference files.
+Require the existing route, two tutorial matches, Circle and two dismissal captures. Then require
+nonblank spatial scene content and reject known loading-only frames before each acknowledged
+left/right/camera/Square pulse; capture both endpoints and always release. Briefly observe after
+the probes within the existing run limit. Frame-content heuristics are provisional acquisition
+guards, never proof of world/HUD state or successful input effects. Observation-only results must
+force empty verified-active intervals and false response/sustained/60fps eligibility, even if an
+observer supplies a positive state. CPU fake/synthetic tests only, no title or Rust build.
+
+### Built — observation bootstrap
+
+Added the explicit `neptunia-observe` variant. Strict Neptunia/Tetris and benchmark routes remain.
+After the same checked route and stable tutorial/Circle/two-dismissal-capture gates, observation
+mode issues exactly one LLeft0.8s, LRight0.8s, RRight0.5s and Square0.3s pulse, with acknowledged
+press/release and before/after captures for every action. It never reads a response manifest.
+Then it captures for up to 20 seconds with no further inputs, subject to the existing hard limit.
+
+Before/after probes reject missing captures, persistent overlay, blank/flat frames, localized
+spinner-only frames and the preserved illustrated Loading label. The latter is read from
+accepted P04 `056-watch.png`; no image was invented or overwritten. Spatial-content/label
+thresholds are explicitly **provisional acquisition guards, not calibrated world/response proof**.
+Unrecognized loading artwork remains a limitation to inspect in real captures.
+
+Every action effect is null/pending-manual-review, even after an accepted command. Activity
+accounting and report loading force no verified-active intervals, false input-response/sustained
+verification and no eligible FPS rows, even with positive observer states or stale success flags.
+Mode/review status survives configuration or route failure. No user approval request is added.
+
+Changed: `play_controls.py`, `play_observe.py`, `play_activity.py`, `play_lift.py`,
+`play_lift_run.py`, `scenarios.toml`, new `test_play_observation.py`, and this doc.
+
+### Tests — observation bootstrap
+
+`PYTHONDONTWRITEBYTECODE=1`, inherited PSXRS options cleared:
+`py -m unittest discover -s scripts -p 'test_*.py'` — **81 passed**, 24.332 s, including **14 new
+cases**. Existing strict-mode inconclusive checks remain passing. New cases cover absent response
+files, all acknowledged/released probes and post-capture dwell, missing tutorial/dismissal,
+blank/loading before and after an action, rejected controls/releases, outer-limit interruption,
+and non-promotable report metrics. `git diff --check` passed; no Rust build.
+
+### Verified — observation bootstrap
+
+CPU-only saved-image check recognized the tutorial (three distances 0.0) and rejected the actual
+preserved loading screen: five detailed patches, Loading-label distance **0.0**, world_candidate
+**false**. Synthetic detailed nonloading frames are only candidates, never verified effects.
+No GPU/window/title run, real input, reference-file write or guest state change occurred.
+
+### Unproven — observation bootstrap
+
+Live tutorial dismissal, world availability, controls and all input effects still need the one
+bounded evidence run. The exact commands above now propose observation-only Neptunia360s and
+strict Tetris240s using accepted-p04. Real endpoint captures can be inspected afterward; neither
+the provisional guard nor the observation run can award a verification/60fps pass.
+
+### Slips — observation bootstrap
+
+No scope/resource slip. No title is authorized yet. All owned CPU
+tests exited; release the CPU slot with the committed handoff. The strict after-reference
+bootstrap restriction is resolved for acquisition without weakening automatic-verification mode.
+
+### Questions — observation bootstrap
+
+None blocking the acquisition implementation; the proposed real runs still require a GPU grant.
+
+Final 08:10:14 process check: no owned Python/test/player/compiler process. CPU slot released
+with this follow-up commit; no GPU grant was used.

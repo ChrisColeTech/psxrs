@@ -192,3 +192,13 @@ steps = ["controlled"]
 about = "Board-aware lateral/rotation/landing probes; unknown/game-over intervals excluded"
 [tetris-controlled.controlled]
 kind = "tetris"
+
+# Evidence acquisition without after-action templates. No automatic response/active/FPS pass.
+[neptunia-observe]
+extends = "neptunia-controlled"
+about = "Observation only: close tutorial, capture bounded input probes, manual review pending"
+[neptunia-observe.controlled]
+kind = "neptunia"
+mode = "observation"
+tutorial_reference = 'D:\Projects\psxrs\target\accepted-p04\build\play\20261203-063412-p04-neptunia\game\captures\061-watch.png'
+loading_reference = 'D:\Projects\psxrs\target\accepted-p04\build\play\20261203-063412-p04-neptunia\game\captures\056-watch.png'

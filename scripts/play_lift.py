@@ -63,6 +63,8 @@ def preflight(arguments, scenario, source):
     controlled = scenario.get('controlled', {})
     if controlled.get('kind') == 'neptunia' and not Path(controlled['tutorial_reference']).is_file():
         return 'controlled tutorial reference is missing: %s' % controlled['tutorial_reference']
+    if controlled.get('mode') == 'observation' and not Path(controlled['loading_reference']).is_file():
+        return 'observation loading reference is missing: %s' % controlled['loading_reference']
     return None
 
 

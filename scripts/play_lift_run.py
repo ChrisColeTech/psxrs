@@ -231,7 +231,8 @@ class QuietRun(play_steps.Run):
         if self.route:
             routed = play_screens.drive(self, self.route, self.dialog)
             if self.controlled and not routed:
-                play_activity.Activity().save(self.folder, 'inconclusive: required menu/story route failed')
+                play_activity.Activity(observation_only=self.controlled.get('mode') == 'observation').save(
+                    self.folder, 'inconclusive: required menu/story route failed')
                 return 'required controlled route failed; no probe input sent'
         return super().execute()
 
