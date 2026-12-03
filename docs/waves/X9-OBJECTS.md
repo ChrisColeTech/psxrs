@@ -769,3 +769,161 @@ proposed. P04 remains unstarted and must branch only from accepted main after P0
 Final pre-commit check **04:21:07**: no owned player/harness/telemetry/compiler process; bus04
 0 MiB/0%, no retained workload. Grant released. Only this report is committed on the wave branch,
 using configured identity and no attribution footer.
+
+## CPU correction brief before code — image-view last-hit lookup
+
+Base `e3768ad`, same worktree/branch. Exclusive CPU grant only; no GPU/window/title execution,
+including idle devices. One bounded image-view retention correction; no host/surface, sampler,
+descriptor, renderer policy or P04 change. Surface-loss remains a separately reported finding.
+
+Source decision: `Kept` exposes only key-based access; an external hot Arc would duplicate cache
+ownership and bypass its LRU updates, while calling `Kept::get` still pays the hash lookup.
+It cannot safely provide this fast path without changing generic internals. Leave `Kept` unchanged
+and use a view-only resident vector, ordered LRU -> MRU, under the existing mutex. The last-hit
+resident index is **derived as len-1**, not stored as an independently stale index. Revalidate the
+FULL key at that current slot under lock and clone its current owner. Cold hits move the resident
+to the MRU end; misses create before evicting the oldest. This single recency representation avoids
+duplicate LRU/generation state and has no pointer/index token outside the lock. Capacity 0 returns
+an uncached owner, capacity 1 replacement and reset invalidate the derived index automatically.
+
+Expected files: `resources/view_cache.rs`, focused `resources/tests/view_*` tests and this report;
+view key fields/emission and allocation ownership remain authoritative. Keep 32 retained owners,
+all draw leases, failure behavior and parent-before-memory teardown. Hot hits remove full-key
+hashing/probing and recency-counter writes; they retain the mutex, full Eq and one Arc clone.
+No claim that HashMap hits allocated, or that this alone explains the measured ~12 us/draw gap.
+
+CPU proof: every key-field mutation, actual hot/cold/miss comparison counts, exact LRU ordering,
+capacity 0/1/32, slot replacement/reset, create failure, old leases and normal drop order. Compare
+policy traces with the previous Kept-backed algorithm at the real view driver boundary. Optionally
+run one bounded CPU old/new hit microcomparison (at most 5 s each); no title extrapolation.
+Run fmt/clippy, focused CPU cases, all-test-target compilation and the full workspace milestone
+because production code changes. Report actual CPU execution separately from opt-in early returns.
+
+### Built — CPU correction
+
+Implemented the scoped view-only resident lookup in `resources/view_cache.rs` (129 lines).
+Private `Residents` owns at most 32 `(ViewKey, Arc<ImageView>)` entries in LRU -> MRU order;
+the existing `Views` mutex protects the entire lookup/create/retain operation. Generic `Kept`
+is unchanged. No external hot Arc, independent recency table or stored stale index was added.
+
+The actual hot index is `entries.len().checked_sub(1)`, derived afresh under the lock. The key
+at that slot is compared using unchanged full `ViewKey::Eq`, then the CURRENT slot's Arc is
+cloned. No old key/value snapshot is consulted. Thus reuse of a numeric slot after eviction is
+generation-safe without a second generation counter: the key and owner are fetched together
+from the current resident. Empty/reset/capacity-zero caches have no index; cold-hit movement or
+replacement changes the final slot before the lock is released.
+
+| Path | Mechanical work now | Work removed / tradeoff |
+|---|---|---|
+| Repeated MRU hit | mutex, one full-key equality, one Arc clone | no full-key hashing/probe or LRU counter writes; MRU order already correct |
+| Other resident hit | full hot-key check, bounded search, move entry to MRU, one Arc clone | no hashing; up to 32 total key comparisons and at most 31 entry moves |
+| Miss | bounded key checks, real create, success counter/Arc owner; evict oldest if full | bounded vector movement replaces HashMap insertion/oldest scan; failed create changes no residency |
+| Capacity zero | real creation, returned owner only | no retained entry or last index |
+
+No heap allocation was established on the previous HashMap hit, and no allocation saving is
+claimed there. Both hot paths retain synchronization and draw leases. New vector storage grows
+only while filling on misses; a cold hit removes/reinserts within existing capacity. Mixed-key
+performance can differ from repeated-hit performance, so the bounded scan is an explicit tradeoff.
+
+Files changed: `resources/view_cache.rs`, test module wiring in `resources/tests/view_cache.rs`,
+new `resources/tests/view_residents.rs` and `resources/tests/view_policy.rs`, plus this report.
+View keys/emitted creation inputs, allocation ownership, samplers and grouped writes were not
+changed. Production ImageView Drop still destroys the view before releasing its parent Arc.
+
+### Tests — CPU correction
+
+All PSXRS/VK variables were cleared before command groups. Actual foreground results:
+
+| Exact command | Result |
+|---|---|
+| `cargo test -p gpu --lib resources::view_ -- --nocapture --test-threads=1` | **9 passed**, 0 failed; 1 CPU microcomparison ignored by default; 0.07 s execution |
+| `cargo test -p gpu --lib view_residents_cpu_hit_microcomparison -- --ignored --nocapture --test-threads=1` | **1 passed**, CPU only; 0.50 s execution |
+| `cargo fmt --all` then `cargo fmt --all --check` | exit0 |
+| `cargo clippy --all-targets -- -D warnings` | exit0 |
+| `cargo test --workspace --all-targets --no-run --quiet` | exit0; all test targets compile |
+| `cargo test --workspace --quiet` | **2,469 reported passed, 0 failed, 10 ignored**, exit0, 34.245 s; style gate included |
+| `git diff --check` | exit0 |
+
+**Five new regular CPU cases plus one explicitly selected CPU microcomparison** were added.
+The focused regular filter includes four existing key/cache cases. Workspace totals include
+repeated source tests and opt-in device/window early returns; they are not a count of distinct
+executed GPU behaviors. The microcomparison remains ignored in the default workspace gate.
+No Vulkan/window/title path or GPU timing was executed. Unchanged Python scripts were not rerun.
+
+New counter/policy assertions actually exercised:
+
+- After warming 32 residents, 1,000 same-key gets perform exactly **1,000 hot full-key checks,
+  zero cold checks, zero creates**, retaining 32 entries. A cold hit to the oldest adds one hot
+  and one cold check, moves it to MRU, and the next access uses only the hot check. The subsequent
+  miss evicts the correct other key, not the promoted key.
+- Every one of the **12 individual view fields** (flags/type/format/four channels/aspect/two
+  mip fields/two layer fields) is mutated through capacity-one hot lookup. Each mutation misses;
+  returning to the original key creates a new owner rather than recovering a stale old lease.
+- Capacity zero/one, reset, replacement and failed creation preserve old leases and exact LRU.
+  Failed creation does not increment the success counter or evict the MRU/LRU entries.
+- Eight concurrent first users plus 800 hits yield **one created owner, 807 hot checks, zero
+  cold checks**. Dropping the cache does not destroy the leased view/parent; dropping final leases
+  produces the observed **view -> image -> memory** event order.
+- **8,000 deterministic steps**, 2,000 at each capacity 0/1/2/32, compare the actual new cache
+  against the prior mutex+unmodified-Kept algorithm using identical inert-driver create failures
+  and retained leases. Returned handle identity, successful create count, live-handle sets and
+  final normal release counts match at every step. This checks LRU behavior, not a second
+  implementation used by production. Existing 1,000 replacement/eviction lifetime cases also pass.
+
+### Verified — bounded CPU evidence and ownership
+
+The microcomparison warmed 32 inert views and repeatedly requested the last key. Both arms used
+the same uncontended mutex shape, full key input, one returned/dropped Arc and no further driver
+creation. Previous: **370,000 gets / 250.5317 ms = 677.11 ns/get**. New resident path:
+**2,035,000 gets / 250.0997 ms = 122.90 ns/get**. Both retained exactly 32 successful creates.
+Each arm stayed far below the 5-second authorization. This is a single **debug/test-profile,
+CPU-only repeated-hit** sample, including test counters on the new path, not release-driver or
+title performance. No repeat, mixed-key timing series or GPU comparison was launched.
+
+There is one resident owner per cached key, no extra hot owner outside the bound. A cache miss
+creates successfully before eviction; eviction releases only cache ownership. Cold-hit movement
+moves the resident Arc without releasing its view. The immutable parent allocation still owns
+no cache, so the accepted view/parent ownership remains acyclic. Access and creation remain under
+one mutex; test reset requires exclusive `&mut Views`. No new unsafe code was introduced.
+
+At 04:34:30 the CPU boundary sample was 0%; no quiet-machine wait was used. At 04:38:46 no owned
+worktree/compiler/cargo/Python process remained. All verification ran foreground under the CPU
+grant; no GPU availability probe, device initialization, game launch or reset/wait test ran.
+
+### Unproven — performance cause and separate surface-loss follow-up
+
+This correction has CPU policy/lifetime evidence only. The observed ~554 ns/debug hot-get
+difference cannot be mapped to the prior **~12 us/draw** gap without release/title lookup counts
+and a newly granted comparison. Cold scans, actual hit distribution and real driver performance
+remain unmeasured. P03 performance stays held; prior device results belong to pre-correction
+`42cc98c`, while its fixtures have only been recompiled/early-returned for this correction.
+
+Surface loss remains separate and unresolved. `BATCH.md:1421–1426` records the same surface
+capability-query `VK_ERROR_SURFACE_LOST_KHR` after an earlier manual close; this makes a preexisting
+issue **possible**, not proof of the timing/cause of the current occurrence. Current evidence:
+paired candidate `player.out.txt:1168` is untimestamped, after the 230.084 s block; its front
+`run.log:1098–1100` records ctl quit at 240.24 s, quit handling at 240.27 s and closure at 240.28 s.
+Occurrence after quit is still **UNPROVEN**.
+
+Separate P07 follow-up should correlate monotonic timestamps and thread/order for:
+`front/src/services/platform/commands.rs:113–118` (closing store -> quit_requested -> DestroyWindow)
+and `gpu/src/services/platform/present/swapchain.rs:75–82` (surface-capability query/error), plus
+producer-stop acknowledgement and window/surface teardown. Establish whether a producer can still
+enter present after the HWND is destroyed; preserve completion semantics and report failures rather
+than suppressing SURFACE_LOST or counting the unfinished Flip/Release as success. No such tracing
+or incidental host/surface fix was added here.
+
+### Slips — CPU correction
+
+None identified. Scope was recorded before code; source stayed within the authorized view cache
+and focused tests. No generic cache modification, broad renderer rewrite, GPU run, main/push/ledger
+edit or unrelated feature. Initial and final compile/test gates passed without weakening checks.
+
+### Questions — CPU correction
+
+None blocking the bounded correction. Lead review should assess the single resident-order/LRU
+representation and bounded cold-scan tradeoff before any new GPU grant. P03 remains held and P04
+unstarted; this report does not self-authorize further comparisons.
+
+Final pre-commit process check at **04:43:11** found no owned build/test process. The CPU grant
+is released with the committed handoff after foreground Git exits; no GPU grant was used.

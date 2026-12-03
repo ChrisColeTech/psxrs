@@ -5,6 +5,11 @@ use ash::vk::{self, Handle};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, atomic::Ordering};
 
+#[path = "view_policy.rs"]
+mod policy;
+#[path = "view_residents.rs"]
+mod residents;
+
 #[derive(Default)]
 struct State {
     next: u64,
