@@ -75,7 +75,7 @@ def generated(run, main, code, prefix, name):
     path = run.wait(lambda: next(iter(set(directory.glob(pattern)) - before), None), name)
     run.wait(lambda: str(path) in run.status().get('last_action', ''), name + ' feedback')
     assert len(set(directory.glob(pattern)) - before) == 1, 'repeat generated extra files'
-    result = run.snap(name + '-feedback', RESULT_CLASS)
+    result = feedback(run, main)
     if path.suffix == '.png':
         data = path.read_bytes()
         assert data[:8] == b'\x89PNG\r\n\x1a\n'
@@ -86,6 +86,14 @@ def generated(run, main, code, prefix, name):
         assert 'thread ' in text and 'in_flight=' in text and 'accepted_presents ' in text
         run.mark(name, path=str(path), bytes=len(text), result=result)
     return path
+
+
+def feedback(run, main):
+    status = run.status()
+    title = metadata(main, run.process.pid)['title']
+    assert status['last_action'] in title
+    assert RESULT_CLASS not in windows(run.process.pid), 'action popup must not cover gameplay'
+    return dict(title=title, action=status['last_action'])
 
 
 def matrix(run, ini):
@@ -104,7 +112,7 @@ def matrix(run, ini):
     run.wait(lambda: run.status().get('host_cap') == str(wanted), 'F4 effective toggle')
     assert settings(ini)['fps_limit'] == wanted
     assert 'cap %d' % wanted in metadata(main, run.process.pid)['title']
-    run.snap('05-cap-feedback', RESULT_CLASS)
+    feedback(run, main)
     run.key(main, F4, repeats=5)
     run.wait(lambda: run.status().get('host_cap') == str(old_cap), 'F4 restore')
     run.mark('F4-repeat-and-persistence', original=old_cap, toggled=wanted,
@@ -116,7 +124,7 @@ def matrix(run, ini):
         run.key(main, code, repeats=5)
         expected = 'F6 cheats unavailable' if code == F6 else 'F7 recording unavailable'
         run.wait(lambda: expected in run.status().get('last_action', ''), label)
-        run.snap(label + '-pending', RESULT_CLASS)
+        feedback(run, main)
         run.mark(label, result=run.status()['last_action'])
     reply = run.command('shot window captures/11-parent-window.png')
     assert not reply.startswith('error:'), reply

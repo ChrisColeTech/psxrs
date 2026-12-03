@@ -29,7 +29,6 @@ pub fn feedback(hwnd: HWND, state: &mut State<'_>, reply: &str) {
     state.feedback = reply.trim().replace(['\r', '\n'], " ");
     state.session.logger.line(&state.feedback);
     title::tick(hwnd, state);
-    super::feedback::show(hwnd, state);
 }
 
 fn save(state: &State<'_>) -> Result<(), String> {

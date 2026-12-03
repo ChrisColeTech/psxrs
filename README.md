@@ -81,7 +81,7 @@ overrides remain available. `play.py` prefers `dist/psxrs` executables when pres
 
 The development host implements **F1 owned Controls**, F11/Alt+Enter fullscreen, **F4 host cap
 60/off**, **F3/F8 retained game PNGs**, and **F5 diagnostic text files**. Results appear in an
-owned nonactivating notification, title, status and log. F6 cheats and F7 recording explicitly
+action result in the title, status and log, without a popup covering the game. F6 cheats and F7 recording explicitly
 report their pending VM/encoder. These features have CPU/file tests; live Vulkan/DPI/input
 acceptance remains unproven pending a window grant (see `docs/waves/X9-HOST-CONTROLS.md`).
 

@@ -29,7 +29,6 @@ pub struct State<'a> {
     pub help: bool,
     pub help_window: HWND,
     pub feedback: String,
-    pub feedback_window: HWND,
     pub cap_effective: Option<u32>,
     pub last_metrics: f64,
     pub title: title::Title,

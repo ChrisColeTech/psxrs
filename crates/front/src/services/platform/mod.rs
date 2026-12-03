@@ -7,8 +7,6 @@ pub mod capture;
 #[cfg(windows)]
 mod commands;
 #[cfg(windows)]
-mod feedback;
-#[cfg(windows)]
 mod fullscreen;
 #[cfg(windows)]
 mod help;
