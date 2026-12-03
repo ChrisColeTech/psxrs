@@ -1464,3 +1464,32 @@ No GPU failure was retried, no main package was modified, and no GPU0 workload w
 Where is the Tetris source previously on E, or can that volume be restored? Checked mounted
 volumes and the available Games directories; recommendation: restore the original source
 before scheduling another Tetris attempt. No additional title run is requested within this grant.
+
+## Lead acceptance runs (2026-12-02, foreground supervision)
+
+The source volume E: was available again at the lead's check. All agents were paused during
+these sequential runs; only GPU 1, PCI bus 04, was granted. Both used the host and private image
+hashes above. The lead reran fmt, workspace clippy, `cargo test -p cli -p os --quiet` and all
+38 script tests successfully before title verification.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs-sampler\target\packages\neptunia-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 600 --label slots-lead-neptunia --image-sha256 09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5
+py scripts/play.py tetris-gameplay --source D:\Projects\psxrs-sampler\target\packages\tetris-slots --exe D:\Projects\psxrs-sampler\target\release\psxrs-build.exe --seconds 600 --label slots-lead-tetris --image-sha256 986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c
+```
+
+Each terminal invocation had a 720 s timeout; no detached launches or automatic retries.
+
+| Run | Observed state and performance | Lifecycle |
+|---|---|---|
+| `20261202-191805-slots-lead-neptunia` | Route complete 210.8 s; battle tutorial page 1/5 (`130-watch.png` inspected). 430–513 s progress window: 1,340 flips / 90.2 s of whole rows = **14.85 fps**, median frame 67 ms; CPU 15–17%. | 600.6 s, exit 0, image unchanged, test_run_used 0, 0 refusal/fault/stop lines. |
+| `20261202-192932-slots-lead-tetris` | Route complete 159.4 s; `080-watch.png` shows falling-piece play. 180–290 s: 2,696 flips / 110.2 s = **24.46 fps**, CPU 6–9%. `100-watch.png` is GAME OVER: later 35–37 fps is not gameplay. | 600.7 s, exit 0, image unchanged, test_run_used 0, 0 refusal/fault/stop lines. |
+
+Tetris's post-run report generation exceeded the 720 s terminal limit after the player exited;
+its completed `result.json` was already written. Counters were recovered without rerunning:
+`py scripts/play.py summary build/play/20261202-192932-slots-lead-tetris 180 290`.
+After each run, process checks found no project player/guest/Python process and nvidia-smi
+showed GPU 1 empty. The Neptunia interval improves on the historical 6.09 fps tutorial
+checkpoint, but it is not free-control combat. Tetris's earlier broad 200–590 s baseline mixes
+playing and game-over states; it must not be used as an exact active-gameplay comparison.
+No same-session old-host A/B was run. Neither result closes X9 or proves physical pad input.
