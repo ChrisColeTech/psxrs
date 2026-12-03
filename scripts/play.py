@@ -22,6 +22,7 @@ from pathlib import Path
 
 import play_lift
 import play_native
+import play_paths
 import play_progress
 import play_report
 import play_route
@@ -44,7 +45,7 @@ def load_scenarios():
         base = resolve(parent, (*seen, name)) if parent else {}
         base.update(own)
         return base
-    return {name: resolve(name) for name in raw}
+    return {name: play_paths.resolve_references(resolve(name)) for name in raw}
 
 
 def start(arguments, scenario, name):
@@ -55,7 +56,10 @@ def start(arguments, scenario, name):
     if backend not in ('shell', 'lift', 'native'):
         raise SystemExit('unknown backend: %s' % backend)
     program = 'native-run.exe' if backend == 'native' else 'psxrs-build.exe'
-    executable = Path(arguments.exe) if arguments.exe else ROOT / 'target' / 'release' / program
+    default = ROOT / 'dist' / 'psxrs' / program
+    if not default.is_file():
+        default = ROOT / 'target' / 'release' / program
+    executable = Path(arguments.exe) if arguments.exe else default
     if not executable.is_file() or not source.exists():
         raise SystemExit('missing executable or source: %s / %s' % (executable, source))
     if arguments.option or arguments.ab_lanes:

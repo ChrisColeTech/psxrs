@@ -1,0 +1,111 @@
+# CPU-only generated fixtures. No existing package, compiler build, device or window is used.
+[CmdletBinding()]
+param()
+$ErrorActionPreference = 'Stop'
+foreach ($module in 'paths','process','cache','package','publish') { . "$PSScriptRoot/$module.ps1" }
+function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
+function Refuses([scriptblock]$Call) {
+    $refused = $false
+    try { & $Call } catch { $refused = $true }
+    Assert $refused 'operation should have refused'
+}
+function Put([string]$Path, [string]$Text = 'fixture') {
+    $null = New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($Path))
+    [IO.File]::WriteAllText($Path, $Text)
+}
+function Snapshot([string]$Path) {
+    return (@(Get-TreeFiles $Path | Sort-Object FullName | ForEach-Object {
+        $_.FullName + ':' + (Get-FileHash -LiteralPath $_.FullName).Hash
+    }) -join "`n")
+}
+$root = Join-Path ([IO.Path]::GetTempPath()) ('psxrs release tests spaces ' + [guid]::NewGuid().ToString('N'))
+$outside = "$root-neighbor"
+$link = Join-Path $root 'target/debug/deps/escape'
+try {
+    Put (Join-Path $root 'target/debug/.cargo-lock')
+    Put (Join-Path $root 'target/debug/deps/compiler.rlib')
+    Put (Join-Path $root 'target/debug/incremental/cache.bin')
+    foreach ($path in 'target/packages/game/lift-image.exe', 'target/game-build/objects/chunk.o',
+        'target/debug/user-data/save.bin', 'target/tools/tool.exe', '.git/keep') { Put (Join-Path $root $path) }
+    Put (Join-Path $outside 'keep.bin')
+    $before = Snapshot $root
+    & "$PSScriptRoot/prune.ps1" -Root $root -BudgetGB 0 -KeepDays 0 -WhatIf
+    Assert ((Snapshot $root) -eq $before) 'WhatIf mutated the fixture'
+    Refuses { Remove-OwnedTree $root $outside }
+    Refuses { Remove-OwnedTree $root (Join-Path $root '../outside') }
+    $null = New-Item -ItemType Junction -Path $link -Target $outside
+    Refuses { Get-TreeFiles (Join-Path $root 'target/debug/deps') }
+    Refuses { Copy-VerifiedTree (Join-Path $root 'target/debug/deps') (Join-Path $root 'copied') }
+    $plan = @(Get-PrunePlan $root 0 0)
+    Assert (-not ($plan.Path -contains (Join-Path $root 'target/debug/deps'))) 'linked cache selected'
+    Remove-Item -LiteralPath $link -Force
+    foreach ($entry in @(Get-PrunePlan $root 0 0)) { Remove-OwnedTree $root $entry.Path }
+    Assert (Test-Path -LiteralPath (Join-Path $outside 'keep.bin')) 'sibling/link target damaged'
+    foreach ($path in 'target/packages/game/lift-image.exe', 'target/game-build/objects/chunk.o',
+        'target/debug/user-data/save.bin', 'target/tools/tool.exe', '.git/keep') {
+        Assert (Test-Path -LiteralPath (Join-Path $root $path)) "protected file removed: $path"
+    }
+    Put (Join-Path $root 'target/release/.cargo-lock')
+    Put (Join-Path $root 'target/release/deps/new.rlib')
+    Assert (@(Get-PrunePlan $root 100 14).Count -eq 0) 'fresh cache pruned under budget'
+    Assert (@(Get-PrunePlan $root 0 14).Count -eq 1) 'budget did not select fresh cache'
+    (Get-Item -LiteralPath (Join-Path $root 'target/release/deps/new.rlib')).LastWriteTimeUtc = [datetime]::UtcNow.AddDays(-30)
+    (Get-Item -LiteralPath (Join-Path $root 'target/release/deps')).LastWriteTimeUtc = [datetime]::UtcNow.AddDays(-30)
+    Assert (@(Get-PrunePlan $root 100 14).Count -eq 1) 'age did not select old cache'
+    $stage = Join-Path $root ('dist/.psxrs-stage-' + ('a' * 32))
+    Put (Join-Path $stage 'orphan')
+    Assert (-not (Test-StageOwner $root $stage)) 'unmarked stage accepted'
+    $owner = @{ schema=1; kind='psxrs-release-stage'; root=$outside; name=[IO.Path]::GetFileName($stage)
+        pid=2147483647; created=[datetime]::UtcNow.AddDays(-30).ToString('o') }
+    Put (Join-Path $stage '.psxrs-stage.json') ($owner | ConvertTo-Json)
+    Assert (-not (Test-StageOwner $root $stage)) 'foreign owner accepted'
+    $owner.root = $root
+    Put (Join-Path $stage '.psxrs-stage.json') ($owner | ConvertTo-Json)
+    Assert (@(Get-PrunePlan $root 100 14 | Where-Object Kind -eq 'owned stale stage').Count -eq 1) 'stale stage missed'
+    Put (Join-Path $stage 'previous/keep')
+    Assert (@(Get-PrunePlan $root 100 14 | Where-Object Kind -eq 'owned stale stage').Count -eq 0) 'rollback data selected'
+    $old = Join-Path $root 'dist/psxrs/old.exe'
+    Put $old 'previous validated release'
+    $compile = { }
+    $assemble = { param($at) Put (Join-Path $at 'psxrs-build.exe') 'mock lift host'
+        Put (Join-Path $at 'native-run.exe') 'mock native host'
+        Put (Join-Path $at 'toolchain/llvm-mingw/bin/clang.exe') 'mock compiler' }
+    $verify = { param($at, $scratch)
+        foreach ($file in 'psxrs-build.exe','native-run.exe','toolchain/llvm-mingw/bin/clang.exe') {
+            Assert (Test-Path -LiteralPath (Join-Path $at $file)) "mock release missing $file"
+        }
+        Assert ($at.Contains('relocated release')) 'validation was not relocated'
+    }
+    Refuses { Invoke-ReleaseTransaction $root { throw 'injected build failure' } $assemble $verify }
+    Assert ((Get-Content -LiteralPath $old -Raw) -eq 'previous validated release') 'build failure lost old release'
+    Refuses { Invoke-ReleaseTransaction $root $compile { throw 'injected packaging failure' } $verify }
+    Assert (Test-Path -LiteralPath $old) 'package failure lost old release'
+    Refuses { Invoke-ReleaseTransaction $root $compile $assemble { throw 'injected verification failure' } }
+    Assert (Test-Path -LiteralPath $old) 'verification failure lost old release'
+    $published = Invoke-ReleaseTransaction $root $compile $assemble $verify
+    Assert ($published -eq (Join-Path $root 'dist/psxrs')) 'wrong publication destination'
+    Assert (-not (Test-Path -LiteralPath $old)) 'successful mock release was not replaced'
+    function Get-CimInstance { [pscustomobject]@{ Name='cargo.exe'; ProcessId=123; ExecutablePath='elsewhere' } }
+    try { Refuses { Assert-NoReleaseUsers $root } } finally { Remove-Item Function:Get-CimInstance }
+    function Get-CimInstance {
+        [pscustomobject]@{ Name='renamed-player.exe'; ProcessId=123; ExecutablePath=(Join-Path $root 'dist/psxrs/game.exe') }
+    }
+    try { Refuses { Assert-NoReleaseUsers $root } } finally { Remove-Item Function:Get-CimInstance }
+    function Get-CimInstance {
+        [pscustomobject]@{ Name='unrelated.exe'; ProcessId=123; ExecutablePath=(Join-Path $root 'dist-neighbor/tool.exe') }
+    }
+    try { Assert-NoReleaseUsers $root } finally { Remove-Item Function:Get-CimInstance }
+    Put (Join-Path $root 'source with spaces') 'verified bytes'
+    Copy-VerifiedFile (Join-Path $root 'source with spaces') (Join-Path $root 'copy with spaces')
+    Assert ((Get-FileHash (Join-Path $root 'source with spaces')).Hash -eq
+        (Get-FileHash (Join-Path $root 'copy with spaces')).Hash) 'copy differed'
+    $saved = Save-ReleaseEnvironment
+    try { $env:CARGO_TARGET_DIR = 'injected'; $env:PSXRS_LLVM_MINGW = 'injected' }
+    finally { Restore-ReleaseEnvironment $saved }
+    Assert ($env:CARGO_TARGET_DIR -ne 'injected') 'environment was not restored'
+    Write-Host 'PASS: dry-run, spaces, protected games, link/escape guards, age/budget, stage ownership, rollback, contents, hashes, environment'
+} finally {
+    if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link -Force }
+    if (Test-Path -LiteralPath $root) { Remove-OwnedTree ([IO.Path]::GetTempPath()) $root }
+    if (Test-Path -LiteralPath $outside) { Remove-OwnedTree ([IO.Path]::GetTempPath()) $outside }
+}
