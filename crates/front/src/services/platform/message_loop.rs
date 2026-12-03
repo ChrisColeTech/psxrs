@@ -3,10 +3,9 @@ use std::ptr;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_F1, VK_F3, VK_F11};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CREATESTRUCTW, DefWindowProcW, DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW, MSG,
-    PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN, WM_KEYUP,
-    WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP,
-    WM_TIMER,
+    CREATESTRUCTW, DefWindowProcW, GWLP_USERDATA, GetWindowLongPtrW, MSG, PostQuitMessage,
+    SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS,
+    WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_TIMER,
 };
 
 use super::{commands, fullscreen, input_events, paint, sizing, test_window, title};
@@ -30,6 +29,7 @@ pub struct State<'a> {
     /// What the window showed at the last tick.
     pub shows: Shows,
     pub axes: super::presses::PadAxes,
+    pub close_started: Option<std::time::Instant>,
 }
 
 pub fn run(state: &mut State<'_>) -> Result<(), String> {
@@ -99,21 +99,16 @@ pub unsafe extern "system" fn procedure(
                 lines: [&state.details, run],
             };
             let painted = paint::window(hwnd, &content);
-            if state.shows.takes_panel()
+            if state.close_started.is_none()
+                && state.shows.takes_panel()
                 && let Some(panel) = painted
             {
                 state.host.show_panel(panel);
             }
         }
         WM_CLOSE => {
-            events::key(state.host, Key::Close);
-            state
-                .session
-                .status
-                .closing
-                .store(true, std::sync::atomic::Ordering::Release);
-            // SAFETY: hwnd is the live shell window receiving WM_CLOSE.
-            unsafe { DestroyWindow(hwnd) };
+            state.host.key_down(Key::Close);
+            super::closing::request(state);
         }
         WM_DESTROY => {
             // SAFETY: called on the shell window's owning message-loop thread.
@@ -128,10 +123,13 @@ pub unsafe extern "system" fn procedure(
 }
 
 fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16, system: bool) {
+    // In particular F3 must not block the UI on the presenter while close drains WSI.
+    if state.close_started.is_some() {
+        return;
+    }
     if key == VK_ESCAPE {
-        events::key(state.host, Key::Escape);
-        // SAFETY: hwnd is live while processing its key message.
-        unsafe { DestroyWindow(hwnd) };
+        state.host.key_down(Key::Escape);
+        super::closing::request(state);
     } else if key == VK_F1 {
         events::key(state.host, Key::F1);
         commands::toggle_help(hwnd, state);

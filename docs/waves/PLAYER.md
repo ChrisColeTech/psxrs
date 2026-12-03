@@ -2,6 +2,9 @@
 
 ## W-X9 G33 plan (2026-12-02, before code)
 
+**Superseded 2026-12-03 by `X9-PRESENT.md` (P07a).** The recovered fixture is preserved;
+the GPU0 choice and execution permissions below are historical, not current authorization.
+
 Bounded slice on `wave-playability`, base `ff6da4c`, in `D:\Projects\psxrs-playability`.
 Own GPU present/swapchain code and its tests only, plus this document. G33 reports four
 `VUID-vkQueueSubmit-pSignalSemaphores-00067` messages in `present_in_window`.

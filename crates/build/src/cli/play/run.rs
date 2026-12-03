@@ -33,6 +33,7 @@ pub struct RunHost {
     opening: String,
     /// Shows why the run stopped, over its last frame.
     panel: StopPanel,
+    closing: super::closing::Closing,
 }
 
 impl RunHost {
@@ -64,6 +65,7 @@ impl RunHost {
             thread: None,
             route: PadRoute::default(),
             panel: StopPanel::default(),
+            closing: super::closing::Closing::default(),
         })
     }
 
@@ -119,7 +121,17 @@ impl FrontHost for RunHost {
         self.route.touch(x, y, pressed);
     }
 
-    fn quit_requested(&mut self) {}
+    fn quit_requested(&mut self) {
+        self.panel.close();
+    }
+
+    fn close_ready(&mut self) -> Result<bool, String> {
+        if !self.panel.stopped() {
+            return Ok(false);
+        }
+        self.closing.begin(self.graphics.clone());
+        self.closing.ready()
+    }
 
     fn axes_changed(&mut self, _device: &str, axes: input::Axes) {
         self.route.axes(axes);

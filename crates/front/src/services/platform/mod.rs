@@ -3,6 +3,8 @@ mod canvas;
 #[cfg(windows)]
 pub mod capture;
 #[cfg(windows)]
+mod closing;
+#[cfg(windows)]
 mod commands;
 #[cfg(windows)]
 mod fullscreen;

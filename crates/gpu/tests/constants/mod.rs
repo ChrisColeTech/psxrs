@@ -6,6 +6,8 @@ pub mod descriptors;
 pub mod objects;
 #[path = "../../src/constants/opcodes.rs"]
 pub mod opcodes;
+#[path = "../../src/constants/present.rs"]
+pub mod present;
 #[path = "../../src/constants/tiling.rs"]
 pub mod tiling;
 

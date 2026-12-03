@@ -5,6 +5,7 @@
 //! the package. A test run (`--test-run <folder>`) keeps all of them in its own folder.
 //! The window and its run.log say where the run stopped; nothing pretends a frame.
 
+mod closing;
 mod panel;
 mod run;
 mod stop_text;

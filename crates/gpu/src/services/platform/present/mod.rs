@@ -5,9 +5,13 @@
 
 mod blit;
 mod from_target;
+mod generation;
 mod panel;
+mod signals;
+mod submission;
 mod surface_choice;
 mod swapchain;
+mod sync_device;
 
 #[cfg(test)]
 #[path = "tests/lifecycle.rs"]
@@ -76,6 +80,15 @@ impl Presenter {
         self.swapchain.is_some()
     }
 
+    /// Caller has stopped new entries and holds the presenter lock; retained frame survives.
+    pub fn detach(&mut self) -> Result<(), Error> {
+        if let Some(swapchain) = &mut self.swapchain {
+            swapchain.retire()?;
+        }
+        self.swapchain = None;
+        Ok(())
+    }
+
     /// Makes sure the image and its staging buffer are for surfaces of this shape.
     fn hold(&mut self, shape: SurfaceShape) -> Result<(), Error> {
         let bytes = shape.byte_count()?;
@@ -108,7 +121,11 @@ impl Presenter {
         }
         if let (Some(swapchain), Some(upload)) = (self.swapchain.as_mut(), self.upload.as_mut()) {
             let image = Some(&mut upload.image);
-            let presented = swapchain.present(&mut self.commands, image, u64::MAX);
+            let presented = swapchain.present(
+                &mut self.commands,
+                image,
+                crate::constants::present::ACQUIRE_NS,
+            );
             if swapchain.exists() {
                 self.shown.cover();
             }
@@ -153,7 +170,11 @@ impl Presenter {
     /// Shows a black frame.
     pub fn present_blank(&mut self) -> Result<(), Error> {
         if let (false, Some(swapchain)) = (self.panel, self.swapchain.as_mut()) {
-            let presented = swapchain.present(&mut self.commands, None, u64::MAX);
+            let presented = swapchain.present(
+                &mut self.commands,
+                None,
+                crate::constants::present::ACQUIRE_NS,
+            );
             if swapchain.exists() {
                 self.shown.cover();
             }

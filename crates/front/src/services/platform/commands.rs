@@ -2,7 +2,7 @@ use std::sync::atomic::Ordering;
 
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Graphics::Gdi::InvalidateRect;
-use windows_sys::Win32::UI::WindowsAndMessaging::{DestroyWindow, SetForegroundWindow};
+use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
 use crate::constants::control;
 use crate::model::control::Command;
@@ -11,6 +11,9 @@ use super::screenshot::capture;
 use super::{message_loop::State, presses, test_window, title};
 
 pub fn tick(hwnd: HWND, state: &mut State<'_>) {
+    if super::closing::poll(hwnd, state) {
+        return;
+    }
     while let Ok(event) = state.session.input.try_recv() {
         match event {
             input::Event::Connected { device } => {
@@ -39,6 +42,9 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
     while let Ok(request) = state.session.commands.try_recv() {
         let reply = command(hwnd, state, request.command);
         let _ = request.reply.send(reply);
+        if state.close_started.is_some() {
+            return;
+        }
     }
     title::tick(hwnd, state);
     let seconds = state.session.status.seconds();
@@ -112,10 +118,7 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
         Command::Help => control::HELP.to_string() + "\n",
         Command::Quit => {
             state.session.logger.line("quit: control pipe");
-            state.session.status.closing.store(true, Ordering::Release);
-            state.host.quit_requested();
-            // SAFETY: hwnd is the live shell window and destruction stays on its owning thread.
-            unsafe { DestroyWindow(hwnd) };
+            super::closing::request(state);
             "quitting\n".to_string()
         }
         Command::Unsupported(name) => {
