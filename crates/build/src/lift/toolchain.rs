@@ -4,6 +4,7 @@ use std::process::{Command, Output};
 use super::model::LiftError;
 use crate::constants::compile;
 
+mod discovery;
 pub mod parts;
 pub mod split_link;
 pub use split_link::kept as kept_parts;
@@ -85,23 +86,11 @@ pub fn relink(
 }
 
 pub fn clang() -> Result<PathBuf, LiftError> {
-    let root = std::env::var_os("PSXRS_LLVM_MINGW")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(r"D:\Projects\RecompLauncherEngine\build\tools\llvm-mingw")
-        });
-    let clang = if root.is_file() {
-        root
-    } else {
-        root.join("bin/clang.exe")
-    };
-    if !clang.is_file() {
-        return Err(LiftError(format!(
-            "llvm-mingw clang is missing at {}",
-            clang.display()
-        )));
-    }
-    Ok(clang)
+    discovery::resolve(
+        std::env::var_os("PSXRS_LLVM_MINGW").map(PathBuf::from),
+        &std::env::current_exe()?,
+        Path::new(r"D:\Projects\RecompLauncherEngine\build\tools\llvm-mingw"),
+    )
 }
 
 pub fn identity(clang: &Path) -> Result<String, LiftError> {

@@ -31,7 +31,16 @@ exemption like nxrs's engine has.
 cargo build --release        # the workspace, including psxrs-build
 cargo test                   # seconds-fast; real dumps opt-in via PSXRS_DUMP_PS4 / PSXRS_DUMP_PS5
 cargo fmt --all --check      # CI runs this, clippy --all-targets -- -D warnings, and cargo test
+pwsh -File scripts/build/build.ps1             # validated dist/psxrs; lean Cargo caches by default
+pwsh -File scripts/build/build.ps1 -KeepCache  # keep caches; -Jobs and -LlvmMingw overrides
+pwsh -File scripts/build/prune.ps1 -BudgetGB 5 -KeepDays 14 -WhatIf
+pwsh -File scripts/build/tests.ps1            # CPU-only temporary packaging/prune fixtures
 ```
+
+Release scripts own `target/cargo-release` and stage before publishing `dist/psxrs`; never
+remove target wholesale (it also holds games). Prune preserves packages, game objects, tools,
+unknown paths and user data, refuses links/active users, and never deletes branches/worktrees.
+Normal interactive play: `dist/psxrs/psxrs-build.exe play target/packages/neptunia-slots`.
 
 `crates/build/tests/style.rs` enforces the line limits (200 source, 250 test, wrapped at 100 columns) over
 the whole workspace; its exemptions table lives in docs/00 §6 and stays empty until a file earns a row.

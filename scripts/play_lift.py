@@ -38,6 +38,8 @@ def sha256(path):
 def environment(scenario, extra, current=None):
     """The player's environment: the current one with only the intended PSXRS_ variables."""
     current = dict(os.environ if current is None else current)
+    # Harness input location was resolved when loading scenarios; it is not a runtime option.
+    current.pop('PSXRS_REFERENCES_DIR', None)
     given = sorted(name for name in current if name.startswith('PSXRS_'))
     if given:
         raise SystemExit('PSXRS_ variables are already set (%s): nothing was started'

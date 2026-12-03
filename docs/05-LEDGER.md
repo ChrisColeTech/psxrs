@@ -23,7 +23,7 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
 | GPU workloads, both cards | none | cleanup and release preparation only; normal visible launch gets an explicit owner/slot | no automated GPU run authorized |
-| Heavy CPU build/test gate | none | next: release build/prune workflow after cleanup | explicit maintenance brief |
+| Heavy CPU build/test gate | lead | reviewed release/prune implementation; final clean-main build with default lean cleanup next | no automated GPU work |
 | W-R3 graphics | preserved branch `wave-r3-graphics`, `0ba5ae5`; no worktree | unfinished source retained; dormant checkout removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | P07a / G33 / G40 | preserved branch `wave-playability`, checkpoint `325254e`; no worktree | corrected source `2655cca`; fixture stopped on reply error233; paused correction plan committed | unfinished, not merged; no automatic GPU retry |
@@ -53,6 +53,16 @@ The small input-reference set needed by the optional harness is now outside the 
 `%LOCALAPPDATA%/psxrs/references`; the two Neptunia tutorial/loading references have explicit
 names there rather than pointing into completed-run output. Maintenance work must update
 scenario resolution to those stable paths and produce the requested release distribution.
+
+Release workflow candidate is implemented in `scripts/build/build.ps1` and `prune.ps1`.
+Lead source review and fmt/clippy/CLI tests, PowerShell cleanup/rollback fixtures and86 script
+tests pass. Candidate real build/relocation/doctor/bundled-C-compiler smoke passed. The final
+main release build will publish `dist/psxrs`, then remove its owned compile target and stale
+Cargo cache directories while preserving games. Validation logs are temporary, not shipped.
+Active scenario paths now use `target/packages` and external input references. A requested
+demo must launch normal `play <package>`, without `--test-run`; that earlier instruction to
+use quiet tests was why the agents' sessions were background-only and did not deliver an
+interactive window to the owner.
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
 reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;
