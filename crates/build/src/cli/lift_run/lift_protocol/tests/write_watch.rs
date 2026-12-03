@@ -7,6 +7,8 @@ use crate::constants::guest::{WATCH_PAGE, WATCH_REMEMBERED, WINDOW_SIZE};
 use crate::services::platform::ProcessMemory;
 
 const PAGE: u64 = WATCH_PAGE;
+#[path = "watch_scratch.rs"]
+mod scratch;
 
 #[test]
 fn a_range_touches_every_page_it_overlaps() {

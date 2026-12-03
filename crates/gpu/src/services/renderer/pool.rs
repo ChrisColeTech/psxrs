@@ -3,6 +3,7 @@
 //! used again, never what it held:** a buffer has exactly the read's length, and the read
 //! writes every byte of it before anyone sees it.
 
+use super::read_plan::{Cursor, Plan, Scratch};
 use super::request::{Bound, DrawRequest, StreamBytes, TextureBytes, VertexStream};
 use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
 use crate::model::Error;
@@ -14,6 +15,7 @@ pub(super) use kept_streams::watched_stream;
 
 #[derive(Default)]
 pub(super) struct Pool {
+    descriptors: Scratch,
     kept: Vec<Vec<u8>>,
     /// The memory of everything kept, by capacity.
     bytes: usize,
@@ -23,6 +25,19 @@ pub(super) struct Pool {
 }
 
 impl Pool {
+    pub fn described<T>(
+        &mut self,
+        plan: &Plan,
+        user: &[u32],
+        memory: &dyn os::GuestAccess,
+        fill: impl FnOnce(&mut Cursor<'_>, &mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let mut scratch = std::mem::take(&mut self.descriptors);
+        let result = plan.with(&mut scratch, user, memory, |words| fill(words, self));
+        self.descriptors = scratch;
+        result
+    }
+
     /// A buffer of exactly `length` bytes whose contents are not to be used: the smallest
     /// kept one that holds them, or a new one.
     pub fn take(&mut self, length: usize) -> Vec<u8> {
