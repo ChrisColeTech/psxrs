@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
-foreach ($module in 'paths','process','cache','package','publish') { . "$PSScriptRoot/$module.ps1" }
+foreach ($module in 'paths','process','cache','dependencies','package','publish') { . "$PSScriptRoot/$module.ps1" }
 function Assert([bool]$Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Refuses([scriptblock]$Call) {
     $refused = $false
@@ -22,6 +22,12 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ('psxrs release tests spaces ' + [g
 $outside = "$root-neighbor"
 $link = Join-Path $root 'target/debug/deps/escape'
 try {
+    Assert (@(Get-PrunePlan $root 0 0).Count -eq 0) 'empty checkout has prune candidates'
+    Assert (Test-SystemDll 'mfplat.dll') 'Media Foundation system dependency misclassified'
+    Assert (Test-SystemDll 'mfreadwrite.dll') 'Media Foundation reader dependency misclassified'
+    foreach ($dll in 'vcruntime140.dll','libLLVM-23.dll','unknown-plugin.dll') {
+        Assert (-not (Test-SystemDll $dll)) "non-system DLL would be omitted: $dll"
+    }
     Put (Join-Path $root 'target/debug/.cargo-lock')
     Put (Join-Path $root 'target/debug/deps/compiler.rlib')
     Put (Join-Path $root 'target/debug/incremental/cache.bin')
@@ -46,6 +52,9 @@ try {
         Assert (Test-Path -LiteralPath (Join-Path $root $path)) "protected file removed: $path"
     }
     Put (Join-Path $root 'target/release/.cargo-lock')
+    $null = New-Item -ItemType Directory -Force -Path (Join-Path $root 'target/release/incremental')
+    Assert (@(Get-PrunePlan $root 0 0).Count -eq 1) 'empty cache is not safely recognized'
+    Remove-OwnedTree $root (Join-Path $root 'target/release/incremental')
     Put (Join-Path $root 'target/release/deps/new.rlib')
     Assert (@(Get-PrunePlan $root 100 14).Count -eq 0) 'fresh cache pruned under budget'
     Assert (@(Get-PrunePlan $root 0 14).Count -eq 1) 'budget did not select fresh cache'
@@ -99,10 +108,17 @@ try {
     Copy-VerifiedFile (Join-Path $root 'source with spaces') (Join-Path $root 'copy with spaces')
     Assert ((Get-FileHash (Join-Path $root 'source with spaces')).Hash -eq
         (Get-FileHash (Join-Path $root 'copy with spaces')).Hash) 'copy differed'
-    $saved = Save-ReleaseEnvironment
-    try { $env:CARGO_TARGET_DIR = 'injected'; $env:PSXRS_LLVM_MINGW = 'injected' }
-    finally { Restore-ReleaseEnvironment $saved }
-    Assert ($env:CARGO_TARGET_DIR -ne 'injected') 'environment was not restored'
+    $original = [Environment]::GetEnvironmentVariable('CARGO_TARGET_DIR', 'Process')
+    try {
+        $env:CARGO_TARGET_DIR = 'old redirect with spaces'
+        $saved = Save-ReleaseEnvironment
+        Assert (-not $env:CARGO_TARGET_DIR) 'stale redirect was retained'
+        Refuses {
+            try { $env:CARGO_TARGET_DIR = 'injected'; $env:PSXRS_LLVM_MINGW = 'injected'; throw 'failure' }
+            finally { Restore-ReleaseEnvironment $saved }
+        }
+        Assert ($env:CARGO_TARGET_DIR -eq 'old redirect with spaces') 'original environment was not restored'
+    } finally { [Environment]::SetEnvironmentVariable('CARGO_TARGET_DIR', $original, 'Process') }
     Write-Host 'PASS: dry-run, spaces, protected games, link/escape guards, age/budget, stage ownership, rollback, contents, hashes, environment'
 } finally {
     if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link -Force }

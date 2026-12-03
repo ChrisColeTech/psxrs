@@ -21,7 +21,7 @@ function Test-SystemDll([string]$Name) {
         'combase.dll','msvcrt.dll','dbghelp.dll','psapi.dll','rpcrt4.dll','normaliz.dll',
         'propsys.dll','cfgmgr32.dll','iphlpapi.dll','shcore.dll','winhttp.dll','netapi32.dll',
         'wsock32.dll','powrprof.dll','hid.dll','wintrust.dll','dwmapi.dll','uxtheme.dll',
-        'bcryptprimitives.dll')
+        'bcryptprimitives.dll','mfplat.dll','mfreadwrite.dll')
 }
 
 function Complete-PeDependencies([string]$Reader, [string[]]$Seeds, [string[]]$Search) {

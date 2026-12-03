@@ -36,6 +36,15 @@ target and x64 MSVC target, release optimization3, locked/offline dependencies, 
 Only Cargo cache subdirectories are eligible for pruning; reparse trees and rollback data stay.
 Compiler precedence and external reference/default-package relocation are implemented; normal
 interactive commands and current title status are documented. No nxrs source was transcribed.
+Implementation checkpoint `4210934`; subsequent packaging-only fixes classify Windows Media
+Foundation imports as OS components and handle empty caches under PowerShell StrictMode.
+Published `D:\Projects\psxrs\dist\psxrs`: **5,085 files, 350,538,537 bytes** (~334.3 MiB).
+Runtime tools: `psxrs-build.exe`, `native-run.exe`; their audited app-local dependency is
+`VCRUNTIME140.dll`. Bundled compiler tools: clang wrapper/clang23, lld, dlltool, nm, objcopy,
+readobj, x64 sysroot/import libraries and headers. Audited compiler DLL closure includes
+libLLVM23, libclang-cpp, libc++ and libunwind; no nxrs libraries, debugger/Python, downloads,
+other target sysroots or external launcher are shipped. `imports.json` records PE imports;
+`release.json` records actual commit/dirty state and hashes of all 5,084 payload files.
 
 ## Tests
 Temporary PowerShell fixtures pass: unchanged WhatIf, spaces, protected games/objects/data,
@@ -45,15 +54,65 @@ conflict refusal and environment restoration. Mock artifacts are not an actual r
 Rust compiler discovery precedence/relocation/invalid-override test and style2 pass; fmt and
 workspace/all-target clippy -Dwarnings pass. Python86 tests pass (81 existing +5 path cases),
 24.297s. Initial path test needed canonical Windows short-name/long-name comparison.
+Additional fixture cases cover empty checkout/cache directories, Media Foundation vs non-system
+DLL classification, active compiler/distribution refusal, sibling-prefix non-conflict, and
+restoring an existing stale Cargo redirect after an injected failure. Final PowerShell tests pass.
+Real `prune.ps1 -BudgetGB 0 -KeepDays 0 -WhatIf` selected16 Cargo cache subdirectories only;
+no real cache/game data was deleted. Its first dry-run exposed empty-cache Sum access under
+StrictMode; fixed and retested, then the final real dry-run completed without that warning.
 
 ## Verified
-Actual release and synthetic compiler smoke follow this implementation checkpoint; no
-clean-VM or visible-game claim. Original compiler PE inspection confirms system UCRT imports;
-current psxrs tools import VCRUNTIME140, which will be copied from the installed x64 redist.
+**One actual optimized Cargo release build**, via `pwsh -NoProfile -File scripts/build/build.ps1
+-KeepCache`, using24 jobs (all logical processors), completed in **34.68 seconds**:
+
+```text
+cargo build --release --locked --offline --jobs 24 --target-dir D:\Projects\psxrs\target\cargo-release --target x86_64-pc-windows-msvc -p cli -p runtime_native --bin psxrs-build --bin native-run
+Finished release profile [optimized + debuginfo]
+```
+
+Build output: `target/cargo-release/release-build.log`; optimized artifacts are in
+`target/cargo-release/x86_64-pc-windows-msvc/release`. Cache retained for lead's final build.
+Initial packaging refused `mfplat.dll`; actual PE inspection showed `mfplat.dll` and
+`mfreadwrite.dll` are Windows Media Foundation imports. Corrected that classification and
+reused **the same compiled candidate** through package/verify/publish helpers, with no second
+Cargo build. The failed stage was removed; publication happened only after all checks passed.
+
+Actual verification (not mocks): every source/copy hash checked; all final manifest hashes
+rechecked; real contract lists info/build/relink/doctor/play, with no numeric-version gate.
+Doctor resolved the **bundled compiler** from the relocated `relocated release` directory
+with spaces and no PSXRS override; PATH contained only Windows/System32. It reported clang
+23.1.5 and105.5GB free. The shipped compiler compiled/linked a synthetic C program using
+Windows/stdint/stdio headers, then its output was exactly `psxrs bundled compiler smoke: 42`.
+The executable and compiler DLL imports were audited. Published-path contract and doctor
+also passed; final doctor names `dist/psxrs/toolchain/llvm-mingw/bin/clang.exe`.
+Outputs are in `dist/psxrs/verification/{contract,doctor,smoke}.txt`.
+
+| Artifact | SHA256 (copied bytes equal optimized build) |
+|---|---|
+| `dist/psxrs/psxrs-build.exe` | `a30ec547c09f042b2b42e434e159b2b355d09222394a74ba9a310ddc14a39f9f` |
+| `dist/psxrs/native-run.exe` | `6f8ae2790aa816645cd411f7428ff34cdabed4ef702901dc33a4ec90ffb25b86` |
+
+Release metadata truthfully records build-code HEAD `421093495f27a95510b076ed01326b7ddba91d52`
+and dirty=true: lead's ledger edit plus packaging dependency/test corrections present when
+the candidate was packaged. This is a candidate, not an assertion of a clean main release.
+Neptunia image remains `09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5`;
+Tetris remains `986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c`.
+External small-reference directories retain their input filenames; active configuration no
+longer points at removed accepted/build-play/reference archives. At12:49:48 no owned compiler,
+smoke, player, native runner or Python process remained. First working release was ready12:45,
+within the45-minute aim from12:24. No window/device/title run occurred; CPU slot released.
 
 ## Unproven
 Visible normal title launch is a later lead grant; sustained60fps and remaining performance work
-are separate. Existing packages and external harness references must remain intact.
+are separate. A clean Windows VM, relocated game builds and full game compatibility were not
+tested. Windows UCRT/Media Foundation and the installed Vulkan driver remain system requirements.
+Lead next: review/merge, final main release build with default lean cleanup, then grant/perform
+normal visible launch (without --test-run):
+
+```powershell
+.\dist\psxrs\psxrs-build.exe play .\target\packages\neptunia-slots
+.\dist\psxrs\psxrs-build.exe play .\target\packages\tetris-slots
+```
 
 ## Slips
 None.

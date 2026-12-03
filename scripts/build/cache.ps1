@@ -38,9 +38,10 @@ function Get-CacheCandidates([string]$Root) {
                     try {
                         Assert-OwnedPath $target $cache
                         $files = @(Get-TreeFiles $cache)
-                        $bytes = ($files | Measure-Object Length -Sum).Sum
+                        $bytes = 0L
                         $latest = (Get-Item -LiteralPath $cache).LastWriteTimeUtc
                         foreach ($file in $files) {
+                            $bytes += $file.Length
                             if ($file.LastWriteTimeUtc -gt $latest) { $latest = $file.LastWriteTimeUtc }
                         }
                         [pscustomobject]@{ Path=$cache; Bytes=[long]$bytes; Time=$latest; Kind='cargo cache' }
@@ -61,7 +62,9 @@ function Get-CacheCandidates([string]$Root) {
             if (Test-Path -LiteralPath (Join-Path $stage.FullName 'previous')) { continue }
             try {
                 $files = @(Get-TreeFiles $stage.FullName)
-                [pscustomobject]@{ Path=$stage.FullName; Bytes=[long](($files | Measure-Object Length -Sum).Sum)
+                $bytes = 0L
+                foreach ($file in $files) { $bytes += $file.Length }
+                [pscustomobject]@{ Path=$stage.FullName; Bytes=$bytes
                     Time=[datetime]$owner.created; Kind='owned stale stage' }
             } catch { Write-Warning "preserved stage: $_" }
         }
@@ -70,7 +73,8 @@ function Get-CacheCandidates([string]$Root) {
 
 function Get-PrunePlan([string]$Root, [double]$BudgetGB, [int]$KeepDays) {
     $candidates = @(Get-CacheCandidates $Root | Sort-Object Time,Path)
-    $remaining = [long](($candidates | Measure-Object Bytes -Sum).Sum)
+    $remaining = 0L
+    foreach ($candidate in $candidates) { $remaining += $candidate.Bytes }
     $cutoff = [datetime]::UtcNow.AddDays(-$KeepDays)
     foreach ($candidate in $candidates) {
         $old = $candidate.Time -lt $cutoff
