@@ -180,8 +180,8 @@ Current normal Win32 controls (implemented; visible acceptance is recorded separ
 | F6 / `cheats`; F7 / `record` | Named unavailable feedback: VM and encoder remain future work |
 | `get fps_limit|fullscreen`, `set fullscreen 0|1` | Read session preference / set and persist through the same action |
 
-Host key repeats are suppressed. Action feedback goes to a nonactivating owned result window,
-title, status and run.log (quiet test mode keeps file/status feedback without activation).
+Host key repeats are suppressed. Action feedback goes to the title, status and run.log;
+no action-result popup covers gameplay. F1 remains the explicitly requested Controls window.
 WASD/IJKL drive sticks; opposing directions cancel. Keyboard aliases and separate physical/pipe
 button holds release independently. Blur clears physical sources while keeping scripted holds;
 Controls shields scripted holds too, and pipe presses/touches during help are refused by name.

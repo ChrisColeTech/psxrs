@@ -39,7 +39,6 @@ pub fn run(
         help: false,
         help_window: ptr::null_mut(),
         feedback: String::new(),
-        feedback_window: ptr::null_mut(),
         cap_effective: None,
         last_metrics: 0.0,
         title: super::title::Title::new(shown.title),

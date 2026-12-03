@@ -73,7 +73,6 @@ fn with_state(name: &str, test: impl FnOnce(&mut State<'_>, &Rc<RefCell<Seen>>))
         help: false,
         help_window: std::ptr::null_mut(),
         feedback: String::new(),
-        feedback_window: std::ptr::null_mut(),
         cap_effective: None,
         last_metrics: 0.0,
         title: Title::new("fixture"),
