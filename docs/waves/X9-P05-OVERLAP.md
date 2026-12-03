@@ -127,6 +127,17 @@ records, stale-generation proof reuse, steady descriptor-pool/draw-buffer creati
 then exact counted coverage. This is a compiled candidate fixture, not an executed acceptance.
 Actual active PS4/PS5 comparison requires a subsequent gameplay grant; no game rebuild is needed.
 
+## Lead acceptance
+
+Lead source review, fmt, GPU-scoped all-target clippy and focused `overlap` library cases pass
+(21 reported, including guarded device entry and existing matching cases). One explicitly
+granted real device fixture ran as PID24536 after immediate cross-card conflict check: the
+exact command above passed in0.62s, exit0, no validation messages. It compared24 scenes of40
+draws against synchronous pixels/barriers and exercised slot reuse and counted coverage.
+The process exited and the device grant is released. No host-key matrix or full-suite rerun.
+This accepts implementation/device correctness for P05, not a measured gameplay speedup or
+sustained60fps. Actual title performance and P07a/G40 remain open.
+
 ## Slips
 
 None in scope/resource/edit/branch rules. Focused compile corrections are listed above.
