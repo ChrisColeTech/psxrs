@@ -84,8 +84,23 @@ CPU-only, device opt-ins unset (only SDK-location `VK_SDK_PATH` inherited):
 
 ## Verified
 
-Source/CPU behavior only. Host-only release build identity will be recorded after the code commit.
-No Vulkan device, window, title, capture, relink or translated-game build was executed.
+Code committed as `7db24890374d1cbc0d295b1e2ba9fb16117dac41` with configured owner identity.
+One host-only release build passed in10.99s, exit0, from clean source (`source_dirty=false`):
+
+```powershell
+& .\scripts\build\host.ps1 -Packages @('target/packages/neptunia-slots', 'target/packages/tetris-slots')
+```
+
+Artifact: `D:\Projects\psxrs\target\x86_64-pc-windows-msvc\release\psxrs-build.exe`.
+SHA256: `9fec0e2c58198bc46fe253e010c1389eb4c91fc6848cd6a94db86b08c3eba987`.
+Protocol/code2; Rust1.99.0; source revision is the implementation commit above. Immediate CIM
+preflight found no `psxrs-build.exe` process, so the output was not in use. The build script's
+before/after inventories confirm all402 Neptunia and318 Tetris package files unchanged, with
+lift-image hashes `09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5` and
+`986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c` respectively.
+
+Source/CPU verification only: no Vulkan device, window, title, capture, relink or translated-game
+build was executed. The executable's identity verb was the only product invocation.
 No external-project code was copied; existing packet semantics remain reference-matched to the
 citations in `executor/memory.rs`. P07a source325254e was inspected, not merged.
 
