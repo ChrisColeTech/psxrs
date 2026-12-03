@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use super::descriptor_arena::DescriptorArena;
 use super::draw_memory::DrawMemory;
 use super::layouts::Pipeline;
 use super::parts::PartImages;
@@ -14,6 +15,8 @@ use crate::services::kept::Kept;
 use crate::services::platform::context::Context;
 
 pub(super) struct Held {
+    /// All sets allocated for this recording slot, retired with its command buffer.
+    pub(super) descriptors: DescriptorArena,
     pub(super) textures: Textures,
     pub(super) memory: DrawMemory,
     pub(super) streams: StreamBuffers,
@@ -25,6 +28,7 @@ pub(super) struct Held {
 impl Held {
     pub(super) fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
+            descriptors: DescriptorArena::new(context),
             textures: Textures::create(context)?,
             memory: DrawMemory::create(context),
             streams: StreamBuffers::create(context)?,

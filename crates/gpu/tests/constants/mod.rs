@@ -1,5 +1,7 @@
 //! The constants that the device layer in `tests/services` reads, which gpu keeps to itself.
 
+#[path = "../../src/constants/descriptors.rs"]
+pub mod descriptors;
 #[path = "../../src/constants/opcodes.rs"]
 pub mod opcodes;
 #[path = "../../src/constants/tiling.rs"]
