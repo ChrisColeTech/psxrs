@@ -17,6 +17,10 @@ The launcher looks, in order, at `PSXRS_BUILD` (a file or the folder holding `ps
 a release's `psxrs-engine\psxrs-build.exe` beside `nxrs.exe`. Settings > Engine > Status shows whether it was found,
 whether it runs, and its `doctor` checks. Ready to build a psxrs entry: psxrs-build found.
 
+The standalone release script now produces `dist/psxrs/psxrs-build.exe` with its bundled
+toolchain. That file can be selected through the existing setting/override above. Building this
+distribution does not itself rebuild the separate nxrs launcher or change its saved engine path.
+
 ## 2. Which sources are psxrs's
 
 Decided by the launcher from the container's bytes and files, never by a name: a `.pkg` starting `\x7FCNT` (PS4) or
@@ -74,12 +78,11 @@ the program plays that package (the same as `psxrs-build play <buildDir>\<output
 2. It opens the `front` window (docs/waves/P1.md: input, control pipe, metrics, captures, F1 help, F11 fullscreen,
    `psxrs.ini`, `run.log`), backend `lift`, and runs `psxrs-build lift-run <package>` inside a kill-on-close job
    past the startup boundary (`PSXRS_X5_CONTINUE=1`), its output in `lift-run.log`.
-3. The window states the run under the details, and `run.log` records each change (`run: ...`): "Running the game
-   (lift backend)…", then where it stopped, read from lift-run's error line. Today every title stops at
-   `sceVideoOutOpen` (no graphics until X6), which the window says as the run's state: "Stopped at sceVideoOutOpen:
-   the game asked to open its video output, and psxrs has no graphics yet (the GPU slice, X6). This is where psxrs
-   ends today; it is not a crash." Another unimplemented function is named the same way; any other stop carries
-   lift-run's reason. No frame is drawn that the game did not draw.
+3. The window states the run under the details, and `run.log` records each change (`run: ...`):
+   "Running the game (lift backend)…", or a named stop read from the run's error. Supported
+   titles now render their own frames; current compatibility and performance are recorded in
+   the ledger. Missing functions and other failures retain their actual reason. No frame is
+   invented to stand in for missing game execution.
 4. Closing the window (X, Escape, the control pipe's `quit`, or the launcher's Stop) ends the run's processes.
 
 The launcher's running-game watch sees `<outputName>.exe` by its full path, as for an nxrs game.

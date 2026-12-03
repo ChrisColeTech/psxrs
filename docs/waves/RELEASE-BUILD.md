@@ -130,6 +130,24 @@ all passed. Validation command output now stays in temporary staging scratch and
 after publication, rather than shipping raw validation logs. The candidate evidence above
 describes the earlier candidate; the final clean-main build is verified separately.
 
+## Final main build and normal launch
+
+Lead ran `pwsh -NoProfile -File scripts/build/build.ps1` from clean main `c0e6c41`.
+The optimized compile completed in 5.59 s, relocated contract/doctor and bundled C smoke passed,
+and the verified distribution was published. The default lean step removed its owned Cargo
+target and old Cargo cache directories. No `dist/psxrs/verification` logs remain in the payload.
+`release.json` records the full main commit and dirty=false. Final host SHA256 is
+`2bb72bc5e5466f5bb772a9f43f345b96346574f7f99a807792efb5676d153ef3`;
+native-run retains `6f8ae2790aa816645cd411f7428ff34cdabed4ef702901dc33a4ec90ffb25b86`.
+Both current game-image hashes remain unchanged after cleanup.
+
+Tetris was started normally from dist, with no `--test-run`, and left for the owner. The first
+PID5540 exposed a top-level window and reported running/rendered frames, focused1 after the
+player's focus request, captures0 and no test-run metadata. After the owner accidentally
+closed it, PID27872 was started and focused. No desktop-control tool was available; these
+are process/window/control-status observations, not a direct desktop screenshot or a 60-fps
+gameplay claim. No automated test workload runs alongside this interactive session.
+
 ## Cleanup send-back — plan before code
 
 CPU-only on `wave-release-build`, base `3be6e6e`; candidate distribution and lead ledger untouched.

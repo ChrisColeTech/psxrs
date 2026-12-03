@@ -4,6 +4,44 @@ Owner-requested W-X9 planning audit, 2026-12-02. Source baseline: **`58a412c`**.
 Planning branch/worktree: `wave-60fps-plan`, `D:\Projects\psxrs-60fps-plan`.
 This is an implementation plan, not an implemented speedup or X9 acceptance report.
 
+## Current execution status and next patches (2026-12-03)
+
+P01–P04 and the active-control support are merged. The release/build-prune workflow is also
+implemented; the normal interactive player is `dist/psxrs/psxrs-build.exe play <package>`.
+Completed run captures/logs were removed after review. Historical artifact paths in this plan
+record the original evidence locations, not retained archives. Current packages live under
+`target/packages`; required harness input references live outside the checkout.
+
+The earlier agent runs used `--test-run`, silent audio and no-focus windows by explicit lead
+direction. Those are automated checks, not delivery of an interactive app. User-requested demos
+must use normal play and distinguish actual gameplay from title/menu FPS. `PSXRS_LIFT_PROGRESS`
+also enables detailed PS4 measuring hooks; instrumented background rates are not automatically
+the normal interactive baseline. Keep error reporting intact in both modes.
+
+The next implementation queue is concrete:
+
+1. **Finish P07a, then merge:** preserve the implemented maintenance1 present-fence ownership
+   and detach-before-DestroyWindow boundary; correct the fixture's complete-reply/pipe-disconnect
+   handling and verify the bounded resize/close case. Source is on `wave-playability`; its
+   unmerged state and G40 must not be described as fixed in the release.
+2. **P05, PS4 submission overlap:** move command buffers, transient draw memory, descriptor
+   arenas and query owners into two completion slots. Record the next batch while the previous
+   one executes; retire only before reuse or an actual dependency. Publish EOP labels/events
+   only after their fence. Use `wave-overlap` as reviewed prior work, not a blind merge.
+3. **P06, PS5 counted-clear batching:** queue independent counted clears and their query tokens,
+   then resolve coverage in order before the first dependent draw/side effect. Current Tetris
+   rows show twelve one-draw alone batches plus a normal batch per frame. Remove unnecessary
+   submit/wait round trips without assuming coverage or ignoring HTILE dependencies.
+4. **P08, dispatch/import work:** bind import handles once instead of allocating module/NID
+   lookup strings on every call; preserve the same accounting, lifecycle and error wrapper.
+   Direct known transfers retain must-tail semantics and exception checks. Indexed indirect
+   dispatch remains conditional on the specific hot-path evidence in the original brief.
+
+Continue actual combat/piece-control checks alongside these patches. Neptunia movement/camera
+and sword-hit feedback have been observed outside its tutorial; strict automation, Tetris's
+single-drop ambiguity (G41), physical-pad verification and sustained 60 fps remain open. A live
+player handed to the owner occupies the GPU slot; no automated GPU workload runs beside it.
+
 ## 1. Executive decision — what to change
 
 **Keep C-lift primary. Fix the shared renderer's repeated work and completion lifetimes before

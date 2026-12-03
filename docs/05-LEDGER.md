@@ -22,8 +22,8 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none | cleanup and release preparation only; normal visible launch gets an explicit owner/slot | no automated GPU run authorized |
-| Heavy CPU build/test gate | lead | reviewed release/prune implementation; final clean-main build with default lean cleanup next | no automated GPU work |
+| GPU workloads, both cards | owner normal Tetris player, PID27872, GPU 1 / PCI04 | published `dist/psxrs/psxrs-build.exe play target/packages/tetris-slots`, no test-run flag; reopened after owner closed PID5540 | leave interactive player for owner; no automated GPU tests alongside it |
+| Heavy CPU build/test gate | none | clean-main release validated and lean cleanup completed | no build/prune while distribution is in use |
 | W-R3 graphics | preserved branch `wave-r3-graphics`, `0ba5ae5`; no worktree | unfinished source retained; dormant checkout removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | P07a / G33 / G40 | preserved branch `wave-playability`, checkpoint `325254e`; no worktree | corrected source `2655cca`; fixture stopped on reply error233; paused correction plan committed | unfinished, not merged; no automatic GPU retry |
@@ -63,6 +63,21 @@ Active scenario paths now use `target/packages` and external input references. A
 demo must launch normal `play <package>`, without `--test-run`; that earlier instruction to
 use quiet tests was why the agents' sessions were background-only and did not deliver an
 interactive window to the owner.
+
+Final release built from clean main `c0e6c41064a7cf64e39a62bd9658fa3b0c2bc6a3` with
+`pwsh -NoProfile -File scripts/build/build.ps1` (default lean). Compilation, copied hashes,
+relocated contract/doctor and bundled C compiler smoke passed. `dist/psxrs/release.json`
+records dirty=false. The owned compile target and stale Cargo caches were removed, followed
+by obsolete ordinary debug/release executables; game image hashes remain unchanged.
+No verification-log directory is shipped. Release host SHA256:
+`2bb72bc5e5466f5bb772a9f43f345b96346574f7f99a807792efb5676d153ef3`.
+
+Normal Tetris launched without `--test-run` as PID5540, created a top-level window and reported
+frames, no capture activity and no test-run metadata. The owner accidentally closed it; it was
+reopened as PID27872 and its own focus command reported focused1. No desktop-control tool was
+available, so this is process/window-handle/control-status verification, not a claimed direct
+desktop screenshot. Title/menu FPS is not promoted to a 60-fps gameplay result. The player is
+left running for the owner; no automated GPU tests are active.
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
 reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;
