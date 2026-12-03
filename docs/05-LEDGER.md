@@ -23,8 +23,8 @@ inventing a value from nothing, or claiming verification that did not happen (do
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
 | GPU workloads, both cards | none | lead's sequential title verification completed; no agent GPU grant | explicit next bounded grant |
-| Heavy CPU build/test gate | lead | combined workspace acceptance in `psxrs-x6`, GPU/window opt-ins off | full gate complete and owned processes exit |
-| W-BATCH / `wave-sampler` | report `7b2051d` | transport CPU checks pass; agent's detached title supervision failed, so no gameplay acceptance | lead verifies with a foreground, bounded tool invocation |
+| Heavy CPU build/test gate | none | integration gates completed | explicit next grant |
+| W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
@@ -61,6 +61,14 @@ was written. A separate summary command recovered the counters. All project proc
 absent and GPU 1 empty at 19:41. Both title checks used bus 04 exclusively and no concurrent
 project workload. Transport acceptance can proceed to the full workspace gate; X9 remains open.
 
+**Integration:** W-BATCH transport merged as `6aefcf5`; R3 startup merged as `0300616`.
+Each candidate passed lead fmt, clippy with warnings denied, `cargo test --workspace --quiet`
+and the script gate in `psxrs-x6` (38 scripts for transport, 44 with R3). Lead's native rerun
+`20261202-194838-r3-lead-acceptance` reproduced 1,239 imports then the named VideoOut boundary.
+Accepted worktrees were removed after preserving outputs under `target/accepted-sampler/`
+and `target/accepted-r3/` (the old target/build directory structure is retained). Both
+implementation branches remain in git. No full R3, free-control combat or X9 closure is claimed.
+
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
 | W-PKG4 | PS4 fake-package extraction (`info` + `list` on the Senran Kagura dump; retail refused) | `merged` (cf3b195; history rewritten, original SHA f4968e0 orphaned) | docs/waves/PKG4.md; 57 tests at merge (49 package + 7 CLI + 1 style); `info`/`list` re-run by the lead on the dump: PS4, CUSA03235, 209 files, eboot SELF magic ok | sfo entries 16 B (measured); eboot.bin 10,461,853 B; 209 inner files |
@@ -75,7 +83,7 @@ project workload. Transport acceptance can proceed to the full workspace gate; X
 | W-R0 | native/run-in-place probes (address, sysv64, TLS, red zone, SIGILL) | `merged` (6c6c5c1) | docs/waves/R0.md; full suite and native-probe rerun by lead | exact PS4/PS5 reservations; ABI 0x4ee; TLS 0xc0de5a17d15ca11e; red-zone overlap removed; VEH lifecycle clean |
 | W-R1 | native relinker (ELF/PRX→PE, AMD lowering, NID imports) | `merged` (68d9f41) | docs/waves/R1.md; suite/synthetic PE/LLVM inspection + four real conversions rerun by lead | GTA pkg/folder byte-identical, 302,120,567 B; 132,677 patches; 736 unresolved NIDs; all static AMD/TLS classes lowered |
 | W-R2 | native runtime package execution (synthetic headless main) | `merged` (d5f4c12) | docs/waves/R2.md; full suite + repeat execution/probe rerun by lead | deterministic two-thread trace; zero leaked mappings/handlers/TLS slots |
-| W-R3 | dual-backend build/harness parity | `report`, bounded startup slice on `wave-r3` (`4bda2cb`); lead review in progress, GPU work paused | docs/waves/R3.md on branch; startup metadata, RELRO binding, thread destructors and backend-labelled headless harness; lead fmt/clippy/native/script checks pass | agent: native Neptunia 1,239 imports, 1,238 Ok, stop at `sceVideoOutOpen`; no first flip or gameplay parity claim |
+| W-R3 | dual-backend build/harness parity | `in progress`; startup slice merged as `0300616` | docs/waves/R3.md; startup metadata, RELRO binding, thread destructors and backend-labelled headless harness; lead full integration gate and real headless rerun pass the slice's boundary criteria | native Neptunia 1,239 imports, 1,238 Ok, stop at `sceVideoOutOpen`; next: graphics wiring; no first flip or gameplay parity claim |
 | W-X2 | shared loader/census for C-lift and run-in-place backends | `merged` (5589c54) | docs/waves/X2.md; full suite + four real-source census runs rerun by lead | GTA VI pkg/folder identical: 3 executables, 326,535 functions, 32,671,894 instructions; 30–35 s real suite |
 | W-X3 | shader spike (GCN/RDNA slice 1) | `merged` (40830c6) | docs/waves/X3.md; full suite + GPU 1 + validation rerun by lead | RTX 5090 driver 616.92; exact 0..63; lead dispatch 0.510 ms, validation 0.319 ms; no VUIDs |
 | W-X4F | shared dual-backend boot foundation | `merged` (2fde38b) | docs/waves/X4.md; full Rust/Python/release suite rerun by lead | inFAMOUS native build: 1,012 import records, 28 libraries, 421 unresolved slots; no boot claim |
