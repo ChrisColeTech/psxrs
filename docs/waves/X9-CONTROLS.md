@@ -233,3 +233,116 @@ None blocking the acquisition implementation; the proposed real runs still requi
 
 Final 08:10:14 process check: no owned Python/test/player/compiler process. CPU slot released
 with this follow-up commit; no GPU grant was used.
+
+## Granted acquisition — scope before execution
+
+Exclusive GPU1/PCI04 grant, exactly two foreground existing commands: neptunia-observe360s
+(600-second tool bound), then tetris-controlled240s (480-second bound) only after cleanup and
+no unexpected runtime failure/reset/device loss. No build/source change, physical input, retry
+or extra workload. Observation flags remain false; manually inspected effects are reported
+separately. Initial 08:13:18 check: bus04 0 MiB/0%, no project/compiler/Python processes.
+Verified accepted-P04 host `4afd0cb90f00426afa186ed6e4952bae199f793cb9e82be057e7818bf972ee32`,
+Neptunia image `09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5`, Tetris image
+`986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c` against variant declarations.
+
+### Built — acquisition result
+
+Evidence only; implementation remains `185849e`, host is accepted P04, backend **lift**. No build, source,
+save or reference-file change. Host and both approved image hashes above were reverified unchanged.
+
+### Tests — authorized real runs
+
+Inherited PSXRS/VK variables cleared, PYTHONDONTWRITEBYTECODE=1; exact foreground commands:
+
+```powershell
+py scripts/play.py neptunia-observe --exe D:\Projects\psxrs\target\accepted-p04\target\release\psxrs-build.exe --seconds 360 --label controls-neptunia-observe
+py scripts/play.py tetris-controlled --exe D:\Projects\psxrs\target\accepted-p04\target\release\psxrs-build.exe --seconds 240 --label controls-tetris
+```
+
+Both returned inside 600/480-second tool bounds. Raw evidence roots in this worktree:
+**N** = `build/play/20261203-081404-controls-neptunia-observe`,
+**T** = `build/play/20261203-082131-controls-tetris`; captures are under each `game/captures/`.
+Each root retains run/result/report/activity JSON, steps.jsonl, player output and original PNGs.
+
+| Run | Player PID | Route / elapsed / result |
+|---|---:|---|
+| N | 30024 | route211.2 s; **306.6 s**, exit0, probes completed, test_run_used0; **known G40 below** |
+| T | 14972 | route126.7 s; **168.2 s**, exit0, controlled result **inconclusive**, test_run_used0 |
+
+All press/release replies for the probes were acknowledged. No reset/device-loss event or new
+VUID was observed. N's only runtime-fault line is the explicitly anticipated G40 class; it was
+retained, not treated as fault-free. After its process exit and empty bus04 check, the grant's
+conditional second run proceeded. T has **zero** full-log guest/render failure lines: its strict
+landing-verification failure is a harness evidence result, not a guest crash.
+
+### Verified — manually inspected images (not automatic flag promotion)
+
+Neptunia: opened tutorial confirmation, both after-Circle captures, every pulse's before/after,
+and the final post-probe capture. All are 1920x1080. Times below are activity capture timestamps.
+
+| Capture(s) in N | Time, s | Manual observation |
+|---|---|---|
+| `065-controls_tutorial`, `066-controls_tutorial_confirm` | 243.375 / 246.484 | Basic Controls1/page1/5 still present before Circle |
+| `067-controls_after_close`, `068-controls_after_close` | 250.406 / 253.984 | Tutorial gone; full player/world, health/ability HUD and minimap visible; compact objective/control hints remain |
+| `069-controls_before_move_left` -> `070-controls_after_move_left` | 257.453 -> 262.078 | Player turns and changes position relative to ground/fence; courtyard/minimap relationship shifts, not just animated background |
+| `071-controls_before_move_right` -> `072-controls_after_move_right` | 265.078 -> 269.734 | Opposite-facing locomotion response and further world/minimap-relative displacement; not claimed an exact return to the starting position |
+| `073-controls_before_camera` -> `074-controls_after_camera` | 272.750 -> 276.828 | Door/stair landmarks shift from center-right toward left; view rotates while screen HUD remains fixed |
+| `075-controls_before_attack` -> `076-controls_after_attack` | 279.781 -> 283.969 | Sword-strike pose/arc and enemy impact effects; visible damage numbers **61** and **59** on Legion Dogoo enemies |
+| `077` through `081-observation_post_probes` | 286.969–303.062 | World/HUD/enemies continue outside tutorial; final frame shows the player standing with sword; no new modal overlay/unsupported-operation stop seen during probes |
+
+![Manually inspected world attack: damage 61 and 59, outside the tutorial preview](../../build/play/20261203-081404-controls-neptunia-observe/game/captures/076-controls_after_attack.png)
+
+This is direct visual evidence of unoverlaid encounter controls and hit feedback, not a claim
+that enemies were defeated or their remaining HP quantified. **Acquisition metadata is unchanged:**
+all action effects null/pending-manual-review, verified_active=[], input_response_verified=false,
+sustained_verified=false, eligible_for_60fps=false. No references were fabricated or promoted.
+Useful later crop candidates, in frame pixels: HUD `[35,745,850,1045]`; player/ground
+`[760,380,1230,925]` paired with minimap `[1640,30,1875,290]`; attack contact/damage
+`[1000,430,1750,1020]`. These are inspection regions, not calibrated pass thresholds or new files.
+
+For diagnostic context only, complete raw progress rows within manually inspected unoverlaid
+captures 250.406–303.062 s: lines **45269/45555/45935/46325**, **597 flips / 40.089 s = 14.892 fps**;
+medians 66.6–66.8 ms, p95 69.2–71.0 ms, worst181.5 ms. This span mixes movement/camera, one attack
+and idle observation; it is **not** an automatically verified active-combat performance gate.
+Automatic report correctly selects zero rows/FPS None. Future speed work can now target this
+actual encounter and hit-feedback state instead of using the tutorial overlay as combat evidence.
+
+Tetris: inspected sheets6/7 and individual 060, 076, 077. Captures 060–075 show three leftward
+board translations, three orientation changes and the first two expected landings (orange/red).
+All nine commands were acknowledged/released; eight automatic responses passed. Final pair:
+`076-controls_before_landing.png` **163.578 s**, eight settled cells, purple T falling;
+`077-controls_after_landing.png` **166.125 s**, sixteen settled cells, purple T and an additional
+green piece settled, blue piece active. Score progressed **0 -> 12 -> 16 -> 34**, lines stayed0.
+The purple landing is visible, but the strict single-piece (+4 cells) predicate correctly refuses
+the +8-cell transition. Input-repeat versus capture-latency/next-piece handling is unresolved;
+no check was weakened and no retry occurred. This is not evidence of game-over or renderer failure.
+
+![Final Tetris transition: additional settled piece explains strict single-landing refusal](../../build/play/20261203-082131-controls-tetris/game/captures/077-controls_after_landing.png)
+
+Implemented verified board interval: **130.687–166.125 s**. Only whole rows at lines **770/817**
+fit: **993 flips / 20.015 s = 49.613 fps**, row medians 18.6/17.4 ms, p95 32.0/18.5 ms,
+worst 39.3 ms. Countdown126.922/128.734 s excluded; no game-over observed.
+The overall input-response flag is false because the ninth response failed; sustained/60fps
+eligibility remains false. Short manipulation/capture-heavy timings are not a survival benchmark.
+
+### Unproven — runtime lifecycle and remaining control coverage
+
+N `player.out.txt:46345` records `sceVideoOutSubmitFlip ... Vulkan surface capability query failed
+with VkResult -1000000000` (`VK_ERROR_SURFACE_LOST_KHR`), after the completed 301.058-s block.
+Front log1128–1130 records quit305.92 s and close305.94 s. The fault line has no timestamp:
+**after-quit ordering remains unproven**. No other import/shader refusal was found. Existing G40
+remains open; no clean completion claim for N. Strict Neptunia automation, repeatable combat
+workload, Tetris single-drop/line-clear coverage, physical pad and sustained600s/60fps are unproven.
+
+### Slips
+
+No implementation change, extra run, retry, build/relink, physical input or reference overwrite.
+Both owned players/harnesses exited (harness exit0); hashes stayed unchanged. At **08:27:08**
+no owned Python/compiler/player process remained and bus04 was **0 MiB/0%**. No termination needed;
+grant released. Remaining work was read-only capture/log review and this evidence commit.
+
+### Questions
+
+No new runtime experiment requested. Lead can use the acquired unoverlaid encounter/hit evidence
+for subsequent speed acceptance; separately disposition strict Tetris multi-piece ambiguity and
+G40. No pose-reference treadmill or automatic success promotion was introduced during this grant.
