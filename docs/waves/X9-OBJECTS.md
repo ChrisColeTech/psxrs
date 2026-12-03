@@ -1132,3 +1132,99 @@ implementation from accepted main. No additional PS5 comparison is proposed.
 Final pre-commit check **05:01:54** again found no owned player/harness/compiler/Python process
 and bus04 at 0 MiB/0%. CPU and GPU grants are released. Only this report is committed on the wave
 branch with configured identity and no attribution footer.
+
+## Final corrected PS4 checkpoint — one-run grant
+
+Lead accepted the corrected PS5 within-3% gate without an isolated-gain claim. Authorizes only
+one existing foreground neptunia-battle run, 360 seconds / 600-second tool bound, corrected
+`fe7760e` host, label `p03-corrected-neptunia`. No build/CPU gate, relink, source change, retry or
+concurrent workload. Clear inherited PSXRS/VK options; use unchanged isolated silent/no-focus
+harness. Expected state is tutorial Basic Controls 1, page 1/5, not free combat. Select 260–350 s
+only if captures confirm that checkpoint throughout; otherwise use a captured stable interval
+of at least 120 frames and disclose the changed state/window. Stop on new fault/reset/device loss.
+
+05:04:25 preflight: bus04 0 MiB/0%, no project/compiler/Python process. Host SHA-256
+`de8468eef72d5ffb25f09d41d458323982de5b4af7ab0bec85eb28dff1c075ca`; preserved image
+`09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5`; manifest
+`2ba511e77c1783beeb5e9f5428cc3dfc61c484f4b32efe19385d22a8aca6295e`, all verified before launch.
+
+### Built
+
+Report only; existing `fe7760e` release host above. No build, source change or retry.
+
+### Tests
+
+Cleared all inherited PSXRS/VK options, no validation layer for this performance run,
+`PYTHONDONTWRITEBYTECODE=1`. Exact sole foreground command (600-second tool bound):
+
+```powershell
+py scripts/play.py neptunia-battle --source D:\Projects\psxrs\target\accepted-sampler\target\packages\neptunia-slots --exe D:\Projects\psxrs-x9-objects\target\release\psxrs-build.exe --seconds 360 --label p03-corrected-neptunia --image-sha256 09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5
+```
+
+Run `build/play/20261203-050459-p03-corrected-neptunia`, player PID **36564**: route complete
+**210.7 s**, result **361.0 s, exit0**, normal quit, **test_run_used0**, unchanged image. Harness
+and report finished within the enclosing bound. **14,806 total frames, 83 captures**; total
+frames include startup/story. The unchanged silent/no-focus harness verified bus04 by log and
+nvidia-smi and performed its normal availability checks. No concurrent build/CPU gate occurred.
+
+### Verified
+
+Inspected 1920x1080 `061-watch.png` (247.6 s), `063-watch.png` (257.9 s), `081-watch.png`
+(349.4 s), plus sheet-1: **Basic Controls 1 / Normal Attack / page 1/5**, not free combat.
+These bracket all selected complete rows. Same visible checkpoint and **293 draws/frame** in
+all three runs, but no deterministic/pixel-identical scene match is claimed.
+
+Compared the same nine progress rows ending near **260 through 340 s**, all after the actual
+tutorial capture and totaling **1,350 frames**, well above 120. Read-only command:
+
+```powershell
+py scripts/play.py summary build/play/20261203-050459-p03-corrected-neptunia 260 349.999
+```
+
+The parser's upper endpoint is inclusive: this run has an exact 350.000 s stamp, unlike the
+older runs' slightly later stamp. Using 349.999 preserves the same nine-row comparison rather
+than accidentally including a tenth row. For transparency, inclusive 260–350 gives 1,500 flips /
+100.264 s = 14.9605 fps; the nine-row result below is not an FPS-selected subset.
+
+| Metric | P02 | Earlier P03 | Corrected P03 |
+|---|---:|---:|---:|
+| Flips / elapsed | 1,350 / 90.236 s | 1,349 / 90.303 s | **1,350 / 90.238 s** |
+| FPS | 14.9608 | 14.9386 | **14.9604** |
+| Draws/frame | 293 | 293 | **293** |
+| Row medians, ms | 66.6–66.8 | 66.6–66.9 | **66.6–66.8** |
+| Row p95 range / worst, ms | 68.2–69.2 / 81.0 | 70.2–73.6 / 83.9 | **68.7–70.5 / 83.7** |
+| Submit, ms/frame | 45.268 | 40.157 | **39.724** |
+| Programs, ms/frame | 2.928 | 3.053 | **2.983** |
+| Reads, ms/frame | 17.738 | 17.916 | **17.559** |
+| Batches phase, ms/frame | 14.095 | 9.867 | **10.052** |
+| Device setup, ms/frame | 2.640 | 1.610 | **1.516** |
+| Batch waits, ms/frame | 14.038 | 9.807 | **10.000** |
+
+Corrected raw totals: **395,550 draws**, submits **53,627 ms**, programs **4,027 ms**, reads
+**23,704 ms**, batches **13,570 ms**, device setups **2,046.0 ms**. Batch counts **12,150 EOP +
+1,350 full**; GPU spans **5,850 + 5,775 ms**, waits **7,456 + 6,044 ms**. Device setup is
+**0.005173 ms/draw**. Nested timers are not summed together. No new targets/draw buffers or
+kept-stream uploads in this interval. Raw graphics references in player.out.txt:
+**44065/44351/44637/44931/45367/45653/45939/46225/46667**. Percentiles are row ranges, not pooled.
+Observed checkpoint CPU **14–15%**, GPU1 approximately **10–18%**, **1,064 MiB**.
+
+Full-log scan: **zero** refusal/fault/stop/survey/quarantine/poison/device-loss/surface-loss lines.
+No Display/nvlddmkm event during the grant. Host, image and manifest hashes were reverified equal
+to the preflight hashes. At **05:12:09** all owned player/harness/Python/compiler processes were
+gone and bus04 was **0 MiB/0%**; no process needed termination. **Grant released.**
+
+### Unproven
+
+The corrected PS4 checkpoint shows no throughput regression against P02/earlier P03; tails remain
+broader than P02's recorded rows. Component reductions are useful evidence, not an isolated causal
+FPS gain. This completes the explicitly owed corrected tutorial regression check, not free-combat,
+physical-control or sustained 60-fps acceptance. Previous surface-loss uncertainty remains for P07.
+
+### Slips
+
+None. Exactly one authorized run, with no retry, build, source change or extra GPU workload.
+
+### Questions
+
+None. Recommend lead integration of corrected P03 on the accepted gates and this final checkpoint;
+P04 awaits the lead's accepted-main base. No further diagnostic run is proposed.
