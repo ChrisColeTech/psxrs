@@ -22,9 +22,9 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none; paused | no device suites, window tests or title runs | lead grants one bounded run explicitly |
-| Heavy CPU build/test gate | none | next: W-BATCH lifecycle gate, after explicit lead brief | commands finish and owned processes exit |
-| W-BATCH / `wave-sampler` | agent, paused for recovery report | inspect saved changes and report interrupted command; no builds/runs | lead reissues bounded brief |
+| GPU workloads, both cards | none | lead's sequential title verification completed; no agent GPU grant | explicit next bounded grant |
+| Heavy CPU build/test gate | lead | combined workspace acceptance in `psxrs-x6`, GPU/window opt-ins off | full gate complete and owned processes exit |
+| W-BATCH / `wave-sampler` | report `7b2051d` | transport CPU checks pass; agent's detached title supervision failed, so no gameplay acceptance | lead verifies with a foreground, bounded tool invocation |
 | G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
@@ -42,6 +42,24 @@ clippy, the native crate (22 results, execution opt-in enabled) and 44 Python te
 Python invocation was rejected by the harness's environment guard because the lead left
 `PSXRS_NATIVE_EXEC` set; clearing it produced the passing run without source changes.
 Neither implementation is accepted as full R3/X9 completion. G33's incomplete work is preserved.
+
+W-BATCH lead title verification resumed with foreground tool supervision: Neptunia run
+`20261202-191805-slots-lead-neptunia`, 600.6 s, exit 0, unchanged private image, route complete
+at 210.8 s, 0 refusal/fault/stop lines. Capture `130-watch.png` shows the battle tutorial
+page 1/5, not free-control combat. The existing 430–513 s progress window gives 14.85 fps
+(1,340 flips / 90.2 s of whole counter rows), 67 ms median frames, CPU load 15–17%.
+All owned player/guest processes were absent and GPU 1 empty after exit. Tetris's source on
+E: is available again; the next grant above validates it. This is not full X9 acceptance.
+
+Tetris run `20261202-192932-slots-lead-tetris` completed its route at 159.4 s and exited 0
+at 600.7 s, private image unchanged, test_run_used 0. Active falling-piece interval 180–290 s:
+24.46 fps (2,696 flips / 110.2 s), CPU 6–9%, 0 refusal/fault/stop lines throughout the run.
+Capture `080-watch.png` shows active play; `100-watch.png` shows GAME OVER. Later 35–37 fps
+rows are game-over rendering and must not count as gameplay performance. Post-run report
+generation exceeded the terminal's 720 s limit after the player had closed; `result.json`
+was written. A separate summary command recovered the counters. All project processes were
+absent and GPU 1 empty at 19:41. Both title checks used bus 04 exclusively and no concurrent
+project workload. Transport acceptance can proceed to the full workspace gate; X9 remains open.
 
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
