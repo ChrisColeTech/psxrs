@@ -22,13 +22,13 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none | native probe ended at its 45 s limit; GPU 1 empty afterward | explicit next bounded grant |
-| Heavy CPU build/test gate | planning agent continuing as P01 implementer | PS5 texture-watch integration and CPU-only gate; no GPU/window opt-ins | report and owned processes exit |
+| GPU workloads, both cards | none | P01 device and sequential title runs completed; all owned processes exited | explicit next grant |
+| Heavy CPU build/test gate | none | P01 lead integration gate passed; next grant is same-agent P02 | explicit next grant |
 | W-R3 graphics | report `0ba5ae5`, `psxrs-native-graphics` | lead fmt/clippy/native synthetic tests passed; inspect real next boundary under exclusive grant | report first flip or exact next stop; no gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
 | G33 / `wave-playability` | paused | preserve unfinished changes; no builds/runs | lead reissues bounded brief |
 | 60-fps implementation plan | reviewed `2b211a1` | source-backed `docs/09-60FPS-PLAN.md`; same agent executes at owner's direction | P01 then P02, independently reviewed and gated |
-| P01 / PS5 texture watch | same planning agent, `psxrs-x9-ps5-watch` | wire existing shared helper into gfx10 resource caller and add mutation/alias regressions | CPU report first; GPU tests require a separate grant |
+| P01 / PS5 texture watch | accepted `e9cae2e`, implementation `4d7f230` | 1,000-use device test passes in skip/check modes; active Tetris 56.90 fps skip versus 25.82 fps check, 0 disagreements; lead inspected captures/raw rows and reran full integration gate | merge approved; not sustained controlled 60-fps acceptance |
 
 At 17:28, no psxrs/native/lift/compiler/Python test process was found and GPU 1 (PCI bus 04)
 reported 0 MiB in use. Windows records an unexpected shutdown at 17:19:58 and boot at 17:21:10;
@@ -90,6 +90,18 @@ incorrect for the current call path. Tetris's preserved 251-frame row records 4,
 texture reads (17.37 ms/frame); this is existing cost, not a promised saving. P01 restores
 the shared helper connection; P02 replaces per-draw descriptor pools with completion-owned
 arenas. Owner explicitly requested the same planning agent execute the plan.
+
+**P01 acceptance:** `docs/waves/X9-PS5-WATCH.md` records actual PS5-call-path mutation proof
+(old behavior: 1,001 reads; fixed: 1), device pixels for 1,000 unchanged uses and first/last
+texel changes, and target-alias refusal. Both device modes pass; known `04441` remains, no
+new validation message. Tetris check run `20261202-210916-p01-tetris-check` compares 63,752
+unchanged uses with 0 disagreements and observes 1,037 real changed-byte cases. Skip run
+`20261202-211553-p01-tetris-skip`: 2,848 flips / 50.1 s = 56.90 fps in active falling-piece
+play, median rows 17.4–17.5 ms; checking: 25.82 fps. Fallback read time is 10 ms versus
+23,518 ms across the selected windows. Both players exit 0 at 240 s with images unchanged.
+Lead inspected active captures and raw timing rows, then reran fmt/clippy/full workspace and
+44 Python tests on the integration candidate in `psxrs-x6`; all pass. Unknown fallback in
+a real title, Neptunia regression, controlled sustained play and audio acceptance remain open.
 
 | Wave | Slice/step | Status | Report / evidence | Numbers recorded |
 |---|---|---|---|---|
