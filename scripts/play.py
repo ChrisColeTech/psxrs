@@ -11,6 +11,7 @@ see play_lift.py and docs/waves/BATTLE2.md, "Battle runs". While it runs, a line
 `press ...`) added to <run folder>/commands.txt ends the watching (or is sent with captures).
 """
 import argparse
+import copy
 import json
 import os
 import subprocess
@@ -34,7 +35,16 @@ expand, shot_file, Run = play_steps.expand, play_steps.shot_file, play_steps.Run
 
 def load_scenarios():
     with SCENARIOS.open('rb') as stream:
-        return tomllib.load(stream)
+        raw = tomllib.load(stream)
+    def resolve(name, seen=()):
+        if name in seen:
+            raise ValueError('scenario inheritance cycle: %s' % name)
+        own = copy.deepcopy(raw[name])
+        parent = own.pop('extends', None)
+        base = resolve(parent, (*seen, name)) if parent else {}
+        base.update(own)
+        return base
+    return {name: resolve(name) for name in raw}
 
 
 def start(arguments, scenario, name):
