@@ -109,7 +109,8 @@ class Route(unittest.TestCase):
     def test_checkpoint_then_same_picture_is_on_route(self):
         shot = self.folder / '01-shell.png'
         png(shot, 64, 36, (40, 120, 200))
-        self.assertEqual(play_route.record(self.folder, 'shell', {'shell': 'icon'}), ['shell'])
+        self.assertEqual(play_route.record(self.folder, 'shell', {'shell': 'icon'}, reviewed=True),
+                         ['shell'])
         result = play_route.check(self.folder, 'shell', {'shell': 'icon'}, [shot])[0]
         self.assertFalse(result['off'])
         self.assertEqual(play_route.describe(result), '0.0')
@@ -172,7 +173,7 @@ class Gpu(unittest.TestCase):
             '%s, 41, C:\\x\\lift-image.exe\n'  # ours: our player's child
             '%s, 60, D:\\Projects\\shadPS4\\shadps4.exe\n'  # on GPU 0: not counted
             % (BUS, BUS, BUS, LAUNCHER, BUS, OTHER))
-        self.assertEqual(play_gpu.busy(rows, family, play_gpu.descendants(40, family)), [])
+        self.assertEqual(len(play_gpu.busy(rows, family, play_gpu.descendants(40, family))), 1)
         busy = play_gpu.parse('%s, 11, P:\\Games\\x\\game.exe\n%s, 10, %s\n'
                               '%s, 70, D:\\Projects\\psxrs-x\\target\\debug\\deps\\t.exe\n'
                               '%s, 80, C:\\emu\\Ryujinx.exe\n%s, 90, [Insufficient Permissions]\n'
@@ -183,12 +184,12 @@ class Gpu(unittest.TestCase):
         self.assertIn('child processes [11]', found[1])
         self.assertIn('cannot be read', found[4])
 
-    def test_the_start_looks_twice_30_s_apart_and_refuses_when_busy(self):
-        looks, sleeps, said = iter([([], {}), ([(BUS, 7, r'C:\Games\g.exe')], {})]), [], []
+    def test_the_start_checks_both_cards_immediately_and_refuses_when_busy(self):
+        looks, sleeps, said = iter([([(OTHER, 7, r'C:\Games\g.exe')], {})]), [], []
         why = play_gpu.start_check(said.append, reader=lambda: next(looks), sleep=sleeps.append)
-        self.assertEqual(sleeps, [30.0])
+        self.assertEqual(sleeps, [])
         self.assertIn('GPU 1 is in use: 7', why)
-        self.assertEqual(len(said), 2)
+        self.assertEqual(len(said), 1)
         free = play_gpu.start_check(said.append, reader=lambda: ([(BUS, 8, r'C:\a\b.exe')], {}),
                                     sleep=sleeps.append)
         self.assertIsNone(free)

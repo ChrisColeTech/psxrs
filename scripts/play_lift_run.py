@@ -3,9 +3,7 @@ run's checks between every action. The owner's window rules (2026-12-01): quiet 
 user's keys, clicks and pads before the game, so a change of test_run_used is only logged and the
 run goes on; our window coming to the front is noted for the timings.
 """
-import ctypes
 import time
-from pathlib import Path
 
 import play_control
 import play_controls
@@ -14,43 +12,14 @@ import play_gpu
 import play_screens
 import play_steps
 import quiet_play
+from play_watch import End, Load, Stop, Watch
 
 TICK = 0.25
 STATUS_EVERY = 10.0
-WATCH_EVERY = 5.0
 PRESS_SETTLE = 2.5
-AROUND = (0.4, 1.0, 1.5)
 
 
-class Stop(Exception):
-    """The run cannot go on: the player ended, or GPU 1 became busy."""
-
-
-class End(Exception):
-    """The run's planned end: the limit, `end` in commands.txt, or the game stopped by name."""
-
-
-class Load:
-    """The machine's CPU load since the last reading, in percent."""
-
-    def __init__(self):
-        self.last = self.read()
-
-    @staticmethod
-    def read():
-        parts = [ctypes.c_ulonglong() for _ in range(3)]
-        ctypes.WinDLL('kernel32').GetSystemTimes(*[ctypes.byref(part) for part in parts])
-        idle, kernel, user = (part.value for part in parts)
-        return idle, kernel + user
-
-    def percent(self):
-        now = self.read()
-        idle, total = now[0] - self.last[0], now[1] - self.last[1]
-        self.last = now
-        return round(100 * (1 - idle / total)) if total else 0
-
-
-class QuietRun(play_steps.Run):
+class QuietRun(Watch, play_steps.Run):
     def __init__(self, folder, process, steps, seconds, scenario, matcher, watcher):
         super().__init__(folder, process, steps, seconds)
         self.game, self.matcher, self.watcher = folder / 'game', matcher, watcher
@@ -63,6 +32,8 @@ class QuietRun(play_steps.Run):
         self.next_status, self.load, self.log_at = 0.0, Load(), 0
         self.reader, self.gpu_text = play_gpu.look, play_gpu.memory
         self.controlled = scenario.get('controlled')
+        self.route_result = dict(required=bool(self.route), verdict='pending' if self.route
+                                 else 'not-required', stage=None, completed=0)
 
     def now(self):
         return time.monotonic() - self.started
@@ -72,6 +43,10 @@ class QuietRun(play_steps.Run):
         self.note(say=text)
 
     def check(self):
+        if self.now() >= self.limit:
+            if self.mute:
+                raise Stop('overall deadline with missing status')
+            raise End('the time limit')
         if self.watcher and self.watcher.found:
             raise Stop('ANOTHER GAME OR TEST ON GPU 1: %s' % self.watcher.found)
         if self.process.poll() is not None:
@@ -79,8 +54,13 @@ class QuietRun(play_steps.Run):
         if quiet_play.foreground()[1] == self.process.pid and not self.front_seen:
             self.front_seen = True
             self.say('OUR WINDOW WAS ACTIVATED (in front): noted for the timings')
-        status = quiet_play.fields(self.process.pid)
-        if status is None:
+        reply = self.control('status', min(2, max(0, self.limit - self.now())))
+        status = dict(line.split(' ', 1) for line in (reply or '').splitlines() if ' ' in line)
+        if self.now() >= self.limit:
+            if not status or 'frame' not in status:
+                raise Stop('overall deadline with missing status')
+            raise End('the time limit')
+        if not status or 'frame' not in status:
             if not self.mute:
                 self.say('the player does not answer its status')
             self.mute = True
@@ -91,8 +71,6 @@ class QuietRun(play_steps.Run):
             self.say('test_run_used %s focused %s (dropped events; the run goes on)' % (
                 self.used, status.get('focused')))
         self.frames = int(status.get('frame', '0') or 0)
-        if self.now() >= self.limit:
-            raise End('the time limit')
         if self.now() >= self.next_status:
             self.next_status = self.now() + STATUS_EVERY
             load = self.load.percent()
@@ -114,7 +92,7 @@ class QuietRun(play_steps.Run):
             if '] run: ' in line and 'Running the game' not in line:
                 self.say('GAME STOPPED: %s' % line)
                 self.capture('stopped')
-                raise End('the game stopped')
+                raise Stop('the game stopped')
 
     def wait(self, seconds):
         end = self.now() + seconds
@@ -130,13 +108,17 @@ class QuietRun(play_steps.Run):
         title's first frame: the player's own page is not the game's)."""
         self.shots += 1
         file = 'captures\\%03d-%s.png' % (self.shots, play_steps.shot_file(name))
+        requested = self.now()
         reply = self.control('capture %s' % file, 20)
         path = self.game / file
+        self.note(capture=str(path.relative_to(self.folder)), capture_kind='legacy-game-fallback',
+                  status_frame_before=self.frames, captured_frame_id=None,
+                  requested_at=requested, reply_at=self.now(), reply=reply)
         if reply is None or reply.startswith('error') or not path.is_file():
-            self.say('capture %s: %s' % (file, reply))
-            return path, {}
+            raise Stop('required capture %s failed: %s' % (file, reply))
         if self.matcher is None or self.frames < 1:
             return path, {}
+        self.matcher.timeout = min(20, max(0, self.limit - self.now()))
         return path, self.matcher.score(path)
 
     def shot(self, name):
@@ -144,19 +126,18 @@ class QuietRun(play_steps.Run):
 
     def press(self, button, why):
         self.check()
-        if self.controlled and self.mute:
-            raise Stop('controlled route status unavailable; press withheld')
+        if self.mute:
+            raise Stop('required route status unavailable; press withheld')
         try:
             reply = self.control('press %s%s' % (button, self.hold))
             self.say('PRESS %s (%s): %s' % (button, why, reply))
-            if self.controlled and (not reply or not reply.startswith('pressed ')):
-                raise Stop('controlled route press response missing/rejected: %r' % reply)
+            if not reply or not reply.startswith('pressed '):
+                raise Stop('required route press response missing/rejected: %r' % reply)
             self.wait(PRESS_SETTLE)
         finally:
-            if self.controlled:
-                reply = self.control('release ' + button)
-                if not reply or not reply.startswith('released '):
-                    raise Stop('controlled route release response missing/rejected: %r' % reply)
+            reply = self.control('release ' + button, 0.5)
+            if not reply or not reply.startswith('released '):
+                raise Stop('required route release response missing/rejected: %r' % reply)
 
     def step(self, word, rest, step):
         if word == 'controlled':
@@ -168,72 +149,21 @@ class QuietRun(play_steps.Run):
                 raise Stop('controlled evidence inconclusive: %s' % error) from error
         elif word == 'watch':
             self.watch()
-        elif word == 'press':
-            self.check()
-            self.say('STEP %s: %s' % (step, self.control(step)))
         else:
+            self.check()
             super().step(word, rest, step)
-
-    def operator(self):
-        """Lines added to commands.txt: `end`, or a press sent with captures around it."""
-        if not self.commands.is_file():
-            return
-        lines = self.commands.read_text(encoding='utf-8').splitlines()
-        for line in lines[self.sent:]:
-            self.sent += 1
-            if line.strip() == 'end':
-                raise End('asked to end')
-            if not line.startswith('press '):
-                self.say('not a command: %s' % line)
-                continue
-            before, _ = self.capture('before')
-            self.check()
-            self.say('OPERATOR %s: %s' % (line, self.control(line)))
-            for delay in AROUND:
-                self.wait(delay)
-                after, _ = self.capture('after')
-                self.say('captured %s after %s' % (after.name, before.name))
-
-    def watch(self):
-        """Captures every 5 s and sends commands.txt's lines, until the run's end."""
-        due = 0.0
-        while True:
-            self.check()
-            self.operator()
-            if self.now() >= due:
-                due = self.now() + WATCH_EVERY
-                path, scores = self.capture('watch')
-                self.say('watch %s frames %d mean %s' % (path.name, self.frames,
-                                                         scores.get('mean')))
-            time.sleep(TICK)
-
-    def land(self, limit=play_gpu.LAND_LIMIT):
-        """Within `limit` s of the start, our player must be on bus 04 by its log and nvidia-smi."""
-        output, why = self.folder / 'player.out.txt', 'not looked at'
-        while self.now() < limit:
-            self.check()
-            try:
-                done, why = play_gpu.landed(*self.reader(), self.process.pid, Path(output).read_text(
-                    encoding='utf-8', errors='replace'))
-            except OSError as error:
-                done, why = False, str(error)
-            if done and why is None:
-                self.say('on GPU 1 (bus 04) by the log and nvidia-smi')
-                return
-            if done:
-                break
-            time.sleep(1.0)
-        raise Stop('NOT ON GPU 1: %s' % why)
 
     def execute(self):
         self.note(started=str(self.process.args[0]), pid=self.process.pid)
         self.land()
         if self.route:
             routed = play_screens.drive(self, self.route, self.dialog)
-            if self.controlled and not routed:
-                play_activity.Activity(observation_only=self.controlled.get('mode') == 'observation').save(
-                    self.folder, 'inconclusive: required menu/story route failed')
-                return 'required controlled route failed; no probe input sent'
+            if not routed:
+                if self.controlled:
+                    observation = self.controlled.get('mode') == 'observation'
+                    play_activity.Activity(observation_only=observation).save(
+                        self.folder, 'inconclusive: required menu/story route failed')
+                return 'required route failed; no later steps sent'
         return super().execute()
 
 

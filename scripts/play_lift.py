@@ -1,38 +1,26 @@
-"""A `lift` scenario: the title played as a quiet test run (docs/waves/QUIET.md) on GPU 1.
-
-Before the start: the image's SHA-256 is the scenario's, no PSXRS_ variable is set but the
-scenario's and --env's, the screen references exist, and GPU 1 (PCI bus 04) is free at two looks
-30 s apart. The player starts with `play <package> --test-run <run>\\game`, without a console, at
-Below Normal. Within 30 s it must be on bus 04 by its log and nvidia-smi; while it runs, it is
-asked to quit within 2 s of anything busy appearing there. At the end it is always closed: the
-pipe's quit, then, 30 s later, its own process through the handle it was started with.
+"""Granted isolated lift scenarios: preflight, independent deadline, cleanup, failure-safe report.
+The lead grants GPU bus04; the immediate conflict check covers both cards without quiet waiting.
 """
 import contextlib
-import hashlib
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import play_control
 import play_gpu
 import play_lift_run
-import play_progress
-import play_report
 import play_screens
 import play_steps
 import quiet_play
+import play_preflight
+import play_result
+from play_deadline import Deadline
+from play_preflight import sha256
 
 QUIT_WAIT = 30.0
 IMAGE = 'lift-image.exe'
-
-
-def sha256(path):
-    value = hashlib.sha256()
-    with open(path, 'rb') as stream:
-        while block := stream.read(1 << 22):
-            value.update(block)
-    return value.hexdigest()
 
 
 def environment(scenario, extra, current=None):
@@ -48,25 +36,26 @@ def environment(scenario, extra, current=None):
     return dict(current, **wanted)
 
 
-def preflight(arguments, scenario, source):
+def preflight(arguments, scenario, source, name=None, records=None):
     """Why the run must not start, or None. Reads only."""
     if arguments.real_save:
         return '--real-save is refused: a test run keeps its saves in its own folder'
+    why = play_preflight.unsupported(arguments, scenario)
+    if why:
+        return why
     image = Path(source) / IMAGE
     if not image.is_file():
         return 'no %s in %s' % (IMAGE, source)
     wanted = getattr(arguments, 'image_sha256', None) or scenario.get('image_sha256')
     if wanted and sha256(image) != wanted:
         return 'the image is not the one wanted (%s)' % wanted
-    if scenario.get('route'):
-        missing = play_screens.missing_references(scenario['match'], scenario['references'])
-        if missing:
-            return 'screen references are missing: %s' % ', '.join(missing)
-    controlled = scenario.get('controlled', {})
-    if controlled.get('kind') == 'neptunia' and not Path(controlled['tutorial_reference']).is_file():
-        return 'controlled tutorial reference is missing: %s' % controlled['tutorial_reference']
-    if controlled.get('mode') == 'observation' and not Path(controlled['loading_reference']).is_file():
-        return 'observation loading reference is missing: %s' % controlled['loading_reference']
+    try:
+        play_lift_run.press_hold(scenario)
+        found = play_preflight.references(scenario, name)
+        if records is not None:
+            records.extend(found)
+    except Exception as error:
+        return 'scenario references: %s' % error
     return None
 
 
@@ -79,15 +68,13 @@ def close(process, asked=False):
             process.wait(QUIT_WAIT)
     if process.poll() is not None:
         return 'exited (code %s)%s' % (process.poll(), ' after the quit sent' if asked else '')
-    status = quiet_play.fields(process.pid)
-    used = status and status.get('test_run_used')
     try:
         reply = play_control.pipe(process.pid, 'quit', 5.0).strip()
     except (OSError, TimeoutError) as error:
         reply = 'error: %s' % error
     try:
         process.wait(QUIT_WAIT)
-        return 'quit (%s), test_run_used %s, exit code %s' % (reply, used, process.poll())
+        return 'quit (%s), exit code %s' % (reply, process.poll())
     except subprocess.TimeoutExpired:
         process.terminate()
     try:
@@ -99,37 +86,51 @@ def close(process, asked=False):
 
 def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     env = environment(scenario, arguments.env)
-    why = preflight(arguments, scenario, source)
+    references = []
+    why = preflight(arguments, scenario, source, name, references)
+    if why:
+        raise SystemExit('%s: nothing was started' % why)
     why = why or gpu.start_check(print)
     if why:
         raise SystemExit('%s: nothing was started' % why)
     folder.mkdir(parents=True)
-    seconds = arguments.seconds or scenario['seconds']
+    seconds = arguments.seconds if arguments.seconds is not None else scenario['seconds']
     meta = dict(scenario=name, source=str(source), exe=str(executable), backend='lift',
                 seconds=seconds, window=scenario.get('window'), steps=scenario['steps'],
-                route=[step['screen'] for step in scenario.get('route', [])],
-                env=sorted(key for key in env if key.startswith('PSXRS_')),
+                route=scenario.get('route', []), checks=scenario.get('checks', {}),
+                definition=scenario, references=references,
+                purpose=scenario.get('purpose', 'route'),
+                save_origin='fresh isolated run root',
+                env={key: value for key, value in env.items() if key.startswith('PSXRS_')},
                 host_sha256=sha256(executable), image_sha256=sha256(Path(source) / IMAGE),
                 sheet_every=scenario.get('sheet_every', 0), started=folder.name[:15],
-                 gpu=play_gpu.BUS, controlled=scenario.get('controlled'))
+                gpu=play_gpu.BUS, controlled=scenario.get('controlled'))
+    manifest = Path(source) / 'manifest.json'
+    meta['manifest_sha256'] = sha256(manifest) if manifest.is_file() else None
     (folder / 'run.json').write_text(json.dumps(meta, indent=1), encoding='utf-8')
     print(folder, flush=True)
-    matcher = (play_screens.Matcher(play_screens.config(scenario['match'],
-                                                        scenario['references']))
-               if scenario.get('route') else None)
-    game, before = folder / 'game', quiet_play.foreground()
-    with (folder / 'player.out.txt').open('xb') as stream:
-        process = subprocess.Popen([str(executable), 'play', str(source), '--test-run', str(game)],
-                                   stdin=subprocess.DEVNULL, stdout=stream,
-                                   stderr=subprocess.STDOUT, creationflags=quiet_play.FLAGS,
-                                   env=env)
-    run = play_lift_run.QuietRun(folder, process, play_steps.expand(scenario['steps']), seconds,
-                                 scenario, matcher, None)
-    run.reader, run.gpu_text = gpu.look, gpu.memory
-    run.watcher = gpu.Watcher(process.pid, lambda found: play_lift_run.quit_now(
-        process.pid, run.say))
-    error, ended = None, None
+    matcher = process = run = deadline = None
+    error, ended, closed, cleanup = None, None, 'not started', []
+    started = time.monotonic()
     try:
+        matcher = (play_screens.Matcher(play_screens.config(scenario['match'],
+                                                          scenario['references']))
+                   if scenario.get('route') else None)
+        game, before = folder / 'game', quiet_play.foreground()
+        with (folder / 'player.out.txt').open('xb') as stream:
+            started = time.monotonic()
+            command = [str(executable), 'play', str(source), '--test-run', str(game)]
+            process = subprocess.Popen(command,
+                                       stdin=subprocess.DEVNULL, stdout=stream,
+                                       stderr=subprocess.STDOUT, creationflags=quiet_play.FLAGS,
+                                       env=env)
+        deadline = Deadline(process, seconds, started)
+        run = play_lift_run.QuietRun(folder, process, play_steps.expand(scenario['steps']), seconds,
+                                     scenario, matcher, None)
+        run.started, run.deadline = started, deadline
+        run.reader, run.gpu_text = gpu.look, gpu.memory
+        run.watcher = gpu.Watcher(process.pid, lambda found: play_lift_run.quit_now(
+            process.pid, run.say))
         error = quiet_play.check_start(quiet_play.Player(process), str(game), before)
         if error is None:
             run.say('silent test run, unused; the foreground window has not changed')
@@ -137,23 +138,53 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
             error = run.execute()
     except play_lift_run.End as end:
         ended = str(end)
-    except play_lift_run.Stop as stop:
-        error = str(stop)
+        if run and run.current_step in ('watch', 'controlled'):
+            run.steps_done += 1
+        else:
+            error = 'deadline/end before required route or steps completed'
+    except (Exception, KeyboardInterrupt) as stop:
+        error = '%s: %s' % (type(stop).__name__, stop)
     finally:
-        if run.watcher.is_alive():
-            run.watcher.stop()
-        closed = close(process, asked=run.watcher.found is not None)
-        run.say('END: %s; closed: %s' % (ended or error or 'the steps are done', closed))
-        if matcher:
-            matcher.close()
-        run.events.close()
-    image = sha256(Path(source) / IMAGE)
-    result = dict(outcome='exited' if error else 'completed', exit_code=process.poll(),
-                  seconds=round(run.now(), 1), steps_done=run.steps_done, steps=len(run.steps),
+        for label, action in cleanup_actions(run, process, matcher, deadline):
+            try:
+                value = action()
+                if label == 'player':
+                    closed = value
+                    if 'ended by' in value or 'STILL RUNNING' in value:
+                        cleanup.append(value)
+                elif value:
+                    cleanup.append('%s: %s' % (label, value))
+            except Exception as failure:
+                cleanup.append('%s: %s' % (label, failure))
+    try:
+        unchanged = sha256(Path(source) / IMAGE) == meta['image_sha256']
+    except OSError as failure:
+        unchanged, error = False, str(failure)
+    result = dict(exit_code=process.poll() if process else None,
+                  seconds=round(time.monotonic() - started, 1),
+                  steps_done=run.steps_done if run else 0,
+                  steps=len(play_steps.expand(scenario['steps'])),
                   step_error=error, ended=ended, closed=closed,
-                  image_unchanged=image == meta['image_sha256'])
-    (folder / 'result.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
-    print(play_report.write(folder))
-    low, high = scenario.get('window', [0, seconds])
-    print(play_progress.summary(folder, low, high))
+                  cleanup_errors=cleanup, image_unchanged=unchanged,
+                  route_result=run.route_result if run else dict(
+                      required=bool(scenario.get('route')), verdict='not-started'))
+    if deadline and deadline.forced:
+        cleanup.append('independent deadline ended the player')
+    play_result.finish(folder, result)
     return folder
+
+
+def cleanup_actions(run, process, matcher, deadline):
+    if run:
+        yield 'input releases', run.release_inputs
+        if run.watcher and run.watcher.is_alive():
+            yield 'watcher', run.watcher.stop
+    if process:
+        asked = bool(run and run.watcher and run.watcher.found)
+        yield 'player', lambda: close(process, asked=asked)
+    if matcher:
+        yield 'matcher', matcher.close
+    if run:
+        yield 'events', run.events.close
+    if deadline:
+        yield 'deadline', deadline.close

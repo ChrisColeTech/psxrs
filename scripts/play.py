@@ -13,8 +13,6 @@ see play_lift.py and docs/waves/BATTLE2.md, "Battle runs". While it runs, a line
 import argparse
 import copy
 import json
-import os
-import subprocess
 import sys
 import time
 import tomllib
@@ -27,6 +25,9 @@ import play_progress
 import play_report
 import play_route
 import play_steps
+import play_preflight
+import play_result
+import play_shell
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENARIOS = ROOT / 'scripts' / 'scenarios.toml'
@@ -49,6 +50,9 @@ def load_scenarios():
 
 
 def start(arguments, scenario, name):
+    why = play_preflight.unsupported(arguments, scenario)
+    if why:
+        raise SystemExit('%s: nothing was started' % why)
     source = Path(arguments.source or scenario['source'])
     if not source.is_absolute() and not arguments.source:
         source = ROOT / source
@@ -72,56 +76,33 @@ def start(arguments, scenario, name):
         return play_native.start(arguments, scenario, name, source, executable, folder)
     if scenario['backend'] == 'lift':
         return play_lift.start(arguments, scenario, name, source, executable, folder)
-    folder.mkdir(parents=True)
-    if arguments.faults:
-        (folder / 'faults').mkdir()
-    env = dict(os.environ, PSXRS_RUN_DIR=str(folder), PSXRS_METRICS=str(folder))
-    env.update(dict(value.split('=', 1) for value in [*scenario.get('env', []), *arguments.env]))
-    seconds = arguments.seconds or scenario['seconds']
-    meta = dict(scenario=name, source=str(source), exe=str(executable), backend='shell',
-                seconds=seconds, window=scenario.get('window'), fps=scenario.get('fps', 0),
-                steps=scenario['steps'], checks=scenario.get('checks', {}), faults=arguments.faults,
-                diag=arguments.diag, real_save=arguments.real_save, started=stamp)
-    (folder / 'run.json').write_text(json.dumps(meta, indent=1), encoding='utf-8')
-    print(folder, flush=True)
-    process = subprocess.Popen([str(executable), 'show', str(source)], cwd=ROOT, env=env)
-    run = Run(folder, process, expand(scenario['steps']), seconds)
-    error = run.execute()
-    if process.poll() is None and not run.quit_sent:
-        run.control('quit', 5)
-    try:
-        code = process.wait(timeout=5)
-        outcome = 'completed' if code == 0 and not error else 'exited'
-    except subprocess.TimeoutExpired:
-        process.kill()
-        code, outcome = process.wait(), 'completed (quit ignored, killed)'
-    result = dict(outcome=outcome, exit_code=code, seconds=round(time.monotonic() - run.started, 1),
-                  steps_done=run.steps_done, steps=len(run.steps), step_error=error)
-    (folder / 'result.json').write_text(json.dumps(result, indent=1), encoding='utf-8')
-    print(play_report.write(folder))
-    return folder
+    return play_shell.start(arguments, scenario, name, source, executable, folder, ROOT)
 
 
-def checkpoint(folder, scenarios):
+def checkpoint(folder, scenarios, reviewed=False):
     folder = Path(folder)
-    scenario = json.loads((folder / 'run.json').read_text(encoding='utf-8'))['scenario']
-    checks = scenarios.get(scenario, {}).get('checks', {})
-    stored = play_route.record(folder, scenario, checks)
-    print('%s: references from %s for %s' % (scenario, folder.name, ', '.join(stored) or 'nothing'))
+    meta = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
+    scenario = meta['scenario']
+    checks = meta.get('checks', scenarios.get(scenario, {}).get('checks', {}))
+    stored = play_route.record(folder, scenario, checks, reviewed=reviewed)
+    print('%s: references from %s for %s' %
+          (scenario, folder.name, ', '.join(stored) or 'nothing'))
 
 
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == 'report':
-        print(play_report.write(Path(sys.argv[2])))
-        return
+        folder = Path(sys.argv[2])
+        result = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
+        return 0 if play_result.finish(folder, result) else 1
     if len(sys.argv) == 5 and sys.argv[1] == 'summary':
         print(play_progress.summary(Path(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])))
         return
     scenarios = load_scenarios()
     if len(sys.argv) > 2 and sys.argv[1] == 'checkpoint':
-        checkpoint(sys.argv[2], scenarios)
+        checkpoint(sys.argv[2], scenarios, reviewed=sys.argv[3:] == ['--reviewed'])
         return
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('scenario', nargs='?', choices=sorted(scenarios))
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--source')
@@ -129,7 +110,7 @@ def main():
     parser.add_argument('--image-sha256')
     parser.add_argument('--exe')
     parser.add_argument('--seconds', type=int)
-    parser.add_argument('--stall', type=int, default=30)
+    parser.add_argument('--stall', type=int, default=None)
     parser.add_argument('--diag', choices=['none', 'pipeline', 'render'], default='none')
     parser.add_argument('--env', action='append', default=[])
     parser.add_argument('--option', action='append', default=[])
@@ -143,8 +124,9 @@ def main():
             print('%-14s %-7s %4d s  %s' %
                   (name, scenario['backend'], scenario['seconds'], scenario.get('about', '')))
         return
-    start(arguments, scenarios[arguments.scenario], arguments.scenario)
+    folder = start(arguments, scenarios[arguments.scenario], arguments.scenario)
+    return play_result.exit_code(folder)
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

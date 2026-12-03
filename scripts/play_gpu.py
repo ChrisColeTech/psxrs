@@ -1,8 +1,5 @@
-"""GPU 1 for test runs: PCI bus 04, whatever index Vulkan or nvidia-smi gives it (BATTLE2.md, run
-48). Busy means a process that nvidia-smi lists on bus 04 which is not ours and is a game, an
-emulator, a test program (from D:\\Projects or a target folder), or a child of the owner's nxrs
-launcher. Builds and desktop apps never count, nor the launcher left open with no child but builds.
-Everything here only reads; nothing is ended.
+"""Granted runs use PCI bus04; one game/test workload across both cards.
+Builds and desktop apps do not count. Availability never substitutes for the lead's grant.
 """
 import ctypes
 import re
@@ -13,7 +10,7 @@ from ctypes import wintypes
 
 BUS = '00000000:04:00.0'
 LOG_BUS = 'PCI bus 04'
-LOOK_GAP = 30.0
+LOOK_GAP = 0.0
 LAND_LIMIT = 30.0
 WATCH_EVERY = 1.0
 FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
@@ -130,10 +127,10 @@ def verdict(pid, path, processes):
 
 
 def busy(rows, processes, ours=()):
-    """A line for each process on bus 04 that is not ours and makes GPU 1 busy."""
+    """A line for each conflicting workload on either card, excluding our owned tree."""
     found = []
     for bus, pid, path in rows:
-        if bus != BUS or pid in ours:
+        if pid in ours:
             continue
         why = verdict(pid, path, processes)
         if why:
@@ -141,8 +138,8 @@ def busy(rows, processes, ours=()):
     return found
 
 
-def start_check(say, looks=2, gap=LOOK_GAP, reader=look, sleep=time.sleep):
-    """Two looks, `gap` seconds apart: why the start must be refused, or None."""
+def start_check(say, looks=1, gap=LOOK_GAP, reader=look, sleep=time.sleep):
+    """Immediate cross-card check; availability does not confer a lead GPU grant."""
     for number in range(looks):
         if number:
             sleep(gap)
@@ -150,8 +147,8 @@ def start_check(say, looks=2, gap=LOOK_GAP, reader=look, sleep=time.sleep):
             rows, processes = reader()
         except (OSError, subprocess.SubprocessError) as error:
             return 'GPU 1 cannot be read: %s' % error
-        on = ['%d %s' % (pid, path) for bus, pid, path in rows if bus == BUS]
-        say('GPU 1 look %d: %s' % (number + 1, '; '.join(on) or 'nothing listed'))
+        on = ['%s %d %s' % (bus, pid, path) for bus, pid, path in rows]
+        say('Both GPUs look %d: %s' % (number + 1, '; '.join(on) or 'nothing listed'))
         found = busy(rows, processes)
         if found:
             return 'GPU 1 is in use: %s' % '; '.join(found)
@@ -200,3 +197,4 @@ class Watcher(threading.Thread):
     def stop(self):
         self.stopped.set()
         self.join(10)
+        return 'GPU watcher did not stop within 10 seconds' if self.is_alive() else None

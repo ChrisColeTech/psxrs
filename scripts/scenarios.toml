@@ -54,15 +54,16 @@ shell = "Grand Theft Auto VI title icon centered in the psxrs shell"
 # `end` in <run folder>\commands.txt. The package and references are outside the repository and
 # read only: they are game data. The limits were measured on runs 34 to 37 and 43 to 51.
 [neptunia-battle]
+purpose = "route-observation"
 title = "Hyperdimension Neptunia"
 backend = "lift"
 source = 'target/packages/neptunia-slots'
 image_sha256 = "09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5"
 references = 'neptunia'
-about = "Quiet run through the notice, title and story parts to the first battle, then watching"
+about = "Diagnostic story route then watch; tutorial is not controlled combat or eligible FPS"
 seconds = 1500
-# run 51's battle; pick a run's own with play.py summary <folder> <from> <to>
-window = [430, 513]
+# Diagnostic window only; active eligibility requires separate controlled evidence.
+window = [0, 1500]
 sheet_every = 30
 env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
 steps = ["watch"]
@@ -105,15 +106,15 @@ cyan = [0.48, 0.222, 0.06, 0.10]
 # reference and at least 4 more against the others, except select and type, which look alike;
 # they are told apart by the type screen's header (`typehead`, below).
 [tetris-gameplay]
+purpose = "route-observation"
 title = "Tetris Forever"
 backend = "lift"
 source = 'target/packages/tetris-slots'
 image_sha256 = "986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c"
 references = 'tetris'
-about = "Quiet run through Tetris Forever's menus into Time Warp's Score Attack, then watching"
+about = "Diagnostic Time Warp Score Attack route then watch; no sustained piece control/FPS pass"
 seconds = 600
-# gameplay; pick a run's own with play.py summary <folder> <from> <to>
-window = [300, 590]
+window = [0, 600]
 hold = 0.3
 env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
 steps = ["watch"]
@@ -159,6 +160,7 @@ held = "pad line shows buttons 0x00004010 while Cross and Up are held"
 rest = "pad line shows buttons 0x00000000 after every release"
 
 [neptunia-native-startup]
+purpose = "smoke"
 backend = "native"
 headless = true
 source = 'target/packages/neptunia-native'
@@ -170,6 +172,7 @@ about = "Bounded native startup; reports exact stop, no graphics or gameplay cla
 # Controlled variants inherit an independent copy of the established route. Original benchmarks
 # remain watch-only. Response references are reviewed, ignored artifacts, never fabricated here.
 [neptunia-controlled]
+purpose = "controlled"
 extends = "neptunia-battle"
 source = 'target/packages/neptunia-slots'
 image_sha256 = "09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5"
@@ -183,6 +186,7 @@ tutorial_reference = 'neptunia-tutorial.png'
 response_references = 'neptunia-controls.json'
 
 [tetris-controlled]
+purpose = "controlled"
 extends = "tetris-gameplay"
 source = 'target/packages/tetris-slots'
 image_sha256 = "986b73a3826944de1693d0d0e23e4561157571ba5db2b3d6fcc4bf817b7f3f2c"
@@ -195,6 +199,7 @@ kind = "tetris"
 
 # Evidence acquisition without after-action templates. No automatic response/active/FPS pass.
 [neptunia-observe]
+purpose = "observation"
 extends = "neptunia-controlled"
 about = "Observation only: close tutorial, capture bounded input probes, manual review pending"
 [neptunia-observe.controlled]
@@ -202,3 +207,33 @@ kind = "neptunia"
 mode = "observation"
 tutorial_reference = 'neptunia-tutorial.png'
 loading_reference = 'neptunia-loading.png'
+
+# Current explicit navigation selections. A failed required screen stops either route.
+[tetris-route]
+extends = "tetris-gameplay"
+purpose = "route"
+about = "Required eight-stage navigation only; final Start acknowledgement is not active-play proof"
+steps = []
+
+[neptunia-route]
+extends = "neptunia-battle"
+purpose = "route"
+about = "Required notice/create/title/story navigation only; use observe for encounter acquisition"
+steps = []
+
+# No scripted input. Normal owner-play is the separate interactive CLI, never a quiet scenario.
+[tetris-smoke]
+extends = "tetris-gameplay"
+purpose = "smoke"
+about = "30-second isolated observation, no input; title wait is expected, no route/FPS claim"
+seconds = 30
+window = [0, 30]
+route = []
+
+[neptunia-smoke]
+extends = "neptunia-battle"
+purpose = "smoke"
+about = "30-second isolated observation, no input; no encounter or performance claim"
+seconds = 30
+window = [0, 30]
+route = []

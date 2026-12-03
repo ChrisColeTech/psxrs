@@ -1,0 +1,82 @@
+"""Quiet-run machine observations and optional operator capture probes."""
+import ctypes
+import time
+
+import play_gpu
+import play_steps
+
+
+class Stop(Exception):
+    """A required operation failed."""
+
+
+class End(Exception):
+    """The planned observation ended."""
+
+
+class Load:
+    def __init__(self):
+        self.last = self.read()
+
+    @staticmethod
+    def read():
+        parts = [ctypes.c_ulonglong() for _ in range(3)]
+        ctypes.WinDLL('kernel32').GetSystemTimes(*[ctypes.byref(part) for part in parts])
+        idle, kernel, user = (part.value for part in parts)
+        return idle, kernel + user
+
+    def percent(self):
+        now = self.read()
+        idle, total = now[0] - self.last[0], now[1] - self.last[1]
+        self.last = now
+        return round(100 * (1 - idle / total)) if total else 0
+
+
+class Watch:
+    def operator(self):
+        if not self.commands.is_file():
+            return
+        lines = self.commands.read_text(encoding='utf-8').splitlines()
+        for line in lines[self.sent:]:
+            self.sent += 1
+            if line.strip() == 'end':
+                raise End('asked to end')
+            if not line.startswith('press '):
+                self.say('not a command: %s' % line)
+                continue
+            before, _ = self.capture('before')
+            self.check()
+            play_steps.Run.step(self, 'press', line[6:], line)
+            for delay in (0.4, 1.0, 1.5):
+                self.wait(delay)
+                after, _ = self.capture('after')
+                self.say('captured %s after %s' % (after.name, before.name))
+
+    def watch(self):
+        due = 0.0
+        while True:
+            self.check()
+            self.operator()
+            if self.now() >= due:
+                due = self.now() + 5.0
+                path, scores = self.capture('watch')
+                self.say('watch %s frames %d mean %s' %
+                         (path.name, self.frames, scores.get('mean')))
+            time.sleep(0.25)
+
+    def land(self, limit=play_gpu.LAND_LIMIT):
+        output, why = self.folder / 'player.out.txt', 'not looked at'
+        while self.now() < limit:
+            self.check()
+            try:
+                done, why = play_gpu.landed(*self.reader(), self.process.pid,
+                                           output.read_text(encoding='utf-8', errors='replace'))
+            except OSError as error:
+                done, why = False, str(error)
+            if done and why is None:
+                self.say('on GPU 1 (bus 04) by the log and nvidia-smi')
+                return
+            if done:
+                break
+            time.sleep(1.0)
+        raise Stop('NOT ON GPU 1: %s' % why)
