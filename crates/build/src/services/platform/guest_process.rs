@@ -194,3 +194,6 @@ impl ProcessMemory {
 #[cfg(all(test, windows))]
 #[path = "tests/guest_process.rs"]
 mod tests;
+#[cfg(all(test, windows))]
+#[path = "tests/watch_sweep.rs"]
+mod watch_sweep;

@@ -332,3 +332,299 @@ released; only read-only analysis/reporting followed. Final 06:53:10 process che
 
 No implementation question. Lead disposition of the named surface-loss finding remains needed;
 P05/P06 await acceptance and a new accepted-base brief. No extra experiment is requested here.
+
+# S7c / S7d — Neptunia submit reads and per-draw CPU (lane 1, docs/11 S7c/S7d)
+
+Base: `wave-x9-present` at `2e1693b` (main `945f8a5` merged). Source of the numbers:
+lane 3's S1 (`HARNESS-LANE.md` "S1", runs N1/N2). Neptunia free combat is about 67 ms a frame
+on thread 1. Submit takes 35.4 ms of it over 296 draws:
+
+| Part | ms/frame |
+|---|---:|
+| Reads phase (S7c) | 16.5 |
+| Batch recording (S7d) | 5.5 |
+| Programs 2.6, draws 1.7, buffers 1.0, release-parts 0.9, pipelines 0.4, textures 0.2 (S7d) | 6.8 |
+| GPU waits (S7b, not this lane's diagnosis) | 5.1 |
+
+## What is known, and what isn't
+
+- **P04's tutorial run (`X9-PREPARE.md` table above), reads phase 13.0 ms:** descriptors
+  0.9 ms (972 calls), watch looks 4.1 ms (2,228 a frame, about 1.8 µs each), buffers about
+  2 ms.
+- **S1 combat:** reads are 16.5 ms. Watch looks 4.4 ms, buffers 1,436 reads 2.2 ms, texture
+  bytes 6.7 MB 1.3 ms.
+- **Unattributed:** about 8 ms of the 16.5, plus the internal split of S7d's 12.3. The
+  progress lines that would split them (per-kind reads and times, same-draw repeats, repeats
+  between points, and every span: looks, kept streams, index ranges, stream words, texture
+  set-ups, pool takes, device set-ups) were on in N1, but its raw logs were deleted.
+- **Why the looks are not cut by skipping across draws:** a look is one destructive
+  write-watch report under the tracker mutex (`lift_protocol/write_watch.rs`, lane 2's file).
+  docs/09 §6.2 rejects whole-submit or cross-draw "unchanged" shortcuts. Any cut must keep a
+  look at each use, or prove the same answer by a rule docs/09 accepts.
+
+## Plan
+
+1. **Profile (one grant, CPU-side analysis after).** One Neptunia run from main's harness in
+   this worktree:
+   - Scenario: `neptunia-observe`, `PSXRS_LIFT_PROGRESS=1`, no sampler, about 420 s.
+   - Host: this branch's release build. Package: `09ce5872…`, copied into this worktree.
+   - Read the progress rows over the free-combat window (verified on captures). Write a table
+     of reads time by kind and span, the reads-phase remainder (preparation CPU), and S7d's
+     per-draw split. Rank by ms a frame.
+2. **S7c cut**, chosen from step 1's ranking and written here before code. Candidates, each
+   with what keeps it correct:
+   - (a) fewer looks per draw: one look per distinct range per draw, using the same-draw
+     repeat counts;
+   - (b) a cheaper look on the gpu side (scratch, no allocation per look);
+   - (c) coalescing adjacent buffer or stream reads within one draw, as P04 did for
+     descriptors;
+   - (d) moving preparation work that does not depend on guest bytes out of the per-draw path.
+   Every exact check, the watch per use, and the target/HTILE alias rules stay. Nothing is
+   kept across draws without the watch's answer at that draw.
+3. **S7d cut** from the same rows: repeated per-draw work. Candidates are the pipeline key and
+   state hashing, descriptor writes, the pipeline lookup, barrier bookkeeping, and pool takes.
+   Cache by full key only, as P03 did.
+4. **Measure each cut on the CPU first.** Use the existing synthetic scene fixtures
+   (`device_batch_scenes`, 300 × 40, byte-equal) for correctness, and component counts (calls,
+   reads, µs a draw) in a CPU test where the code allows. Then one matched Neptunia A/B (same
+   scenario, same window rule; docs/09 §7.2 ≤3% rule) per item, after the Tetris A/B in the
+   queue.
+
+Files expected: `gpu/src/services/renderer/{bindings,bound,stages,read_plan,read_resolve,sources,
+texture_reads,texture_watch}.rs`, `renderer/mod.rs`, `platform/render/*` for S7d; lane 2's
+`write_watch.rs` only through the lead, if the ranking points there.
+
+## Profile grant request (step 1)
+
+```powershell
+# from D:\Projects\psxrs-x9-present, PYTHONDONTWRITEBYTECODE=1, inherited PSXRS_*/VK_* cleared
+py scripts/play.py neptunia-observe --source target\packages\neptunia-slots `
+  --exe target\release\psxrs-build.exe --seconds 420 --label s7-reads-profile `
+  --env PSXRS_LIFT_PROGRESS=1 `
+  --image-sha256 09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5
+```
+
+Bus 04, one run, about 8 minutes wall with a 600-s bound. It proves the reads and per-draw
+split in free combat. Without the sampler the progress cost is about 4% (S1 N1 vs N2).
+
+## Profile result (granted run `build/play/20261203-232342-s7-reads-profile`)
+
+Host `2e1693b` (release `1a77eef4…`), package `09ce5872…` (unchanged), bus 04, test run, player
+exit 0. The harness reports "failed" because this is an observation-only scenario with no
+automatic pass. Free combat outside the tutorial is verified on capture 078: Purple Heart,
+Legion Dogoo, HUD and minimap. Progress row at 279–302 s (`player.out.txt:46287-46306`):
+
+- 150 frames in 10.0 s, median 66.8 ms, 292.6 draws a frame.
+- Submit 33.5 ms a frame, reads phase 13.7 ms.
+- Nested timers overlap, so the parts below are not additive.
+
+| S7c (reads phase) | ms/frame | Count/frame |
+|---|---:|---:|
+| Watch looks (`NtGetWriteWatch` on the runner's handle) | **4.33** | 2,295 (1.89 µs) |
+| Buffer reads | **2.19** | 1,426, of which 318 again in the same draw (0.43 ms) |
+| Stream words (integer streams to words) | **1.16** | 148 (7.9 µs) |
+| Index reads (3.2 MB/frame, not watched) + index ranges | **0.99 + 0.48** | 246 |
+| Descriptor reads (after P04) | 0.96 | 1,003 |
+| Pool takes | 0.82 | 1,746 |
+| Texture set-ups 0.41, kept streams 0.33, stream reads 0.15 | 0.89 | |
+
+| S7d (per draw) | ms/frame | Note |
+|---|---:|---|
+| Release-parts | **2.45** | 350 µs per batch. `give` only pushes, so this is images destroyed past the 256 MiB part pool (about 30 parts of 1920×1080) |
+| Programs phase | **2.45** | 293 loads, byte-exact compare each |
+| Device set-ups | **2.34** | Includes part images made again |
+| Draws (recording) | 1.78 | |
+| DMA | 1.11 | 585 packets |
+| Buffers phase 0.69, draw packets 0.51, constant engine 0.49 | 1.69 | |
+
+**Ranked cuts:**
+
+- **S7c:**
+  1. Looks (lane 2, through the lead). One `NtGetWriteWatch` over the union of a draw's
+     watched ranges when they are close together, recorded under the same lock. Per-draw
+     sharing is allowed by docs/09 §6.2. First count the span lengths.
+  2. Buffers: remove same-draw repeat reads, then coalesce adjacent ranges in one draw.
+  3. Stream words: keep the converted words with the kept stream bytes. It is a pure function
+     of identical bytes.
+  4. Watched indices with a kept min/max.
+- **S7d:**
+  1. Part copies shared within a batch.
+  2. Program watch (docs/09 §6.2 size sweep first).
+  3. Device set-ups.
+  4. Draw recording.
+
+## First cut: share a target part within a batch (S7d 1)
+
+Each draw that samples a padded target through a smaller texture gets its own part copy: an
+image plus a copy recorded before the draw. Draws in one batch that sample the same target,
+at the same size and format, with no draw into that target in between, copy the same texels.
+
+**Change.** Each target counts the draws that write it. The batch keeps
+`(target address, extent, format, write count) → part image`. A later draw in the same batch
+with the same key binds that image and records no copy. The image stays owned by the first
+draw's objects, so it is released with the batch. A draw into the target raises the count, so
+no copy is shared across a write. Batches never share. This means fewer copies, fewer images
+over the pool limit, and less GPU copy work.
+
+**Tests:**
+- Synthetic (device): two draws sampling one target share one copy; a draw into the target
+  between them gives a second copy.
+- `device_batch_scenes` (300 × 40) stays byte-equal.
+- A CPU-countable test of copies per batch.
+- Then the Neptunia A/B.
+
+Built as `c65865a`. Device tests are written: the parts tests now assert one shared copy and
+a fresh copy after a write. They have not run yet. The batch-scene byte-equal run goes with
+the next grant.
+
+## Second cut: watched program identity (S7d-2)
+
+**Where the time goes.** The programs phase is 2.45 ms a frame, 8.4 µs per draw. Each draw
+calls `Sources::get` (`renderer/sources.rs`) for the vertex program, the fetch shader and the
+pixel program, and each call reads every place it was made from again and compares the
+bytes. Module keys are not the cost: `Shared` keeps a precomputed hash and compares pointers
+first. So the cost is about three cross-process reads plus compares per draw.
+
+**Change.** Each `Source` keeps the stamp of a write-watch look made before its bytes were
+read (when it was made, or when it was last compared equal). On `get`:
+
+1. When the source's reads span at least `PROGRAM_WATCH_BYTES`, one look covers the union of
+   its read ranges since that stamp.
+2. "Unchanged" (no page written, layout unchanged) returns the kept value with no read. This
+   is the same rule as textures and streams (READS.md (g)).
+3. Any other answer (unknown, changed, no stamp) does the full exact compare as today. When
+   the compare finds the bytes equal, the source keeps the new stamp; when they differ, the
+   value is made again under that look.
+4. Hash-only equality is never used.
+5. `PSXRS_WATCH_CHECK` compares every time and counts disagreements under a new `programs`
+   kind.
+6. Smaller sources keep byte reads (docs/09 §6.2).
+
+**Threshold.** It comes from the docs/09 §6.2 sweep: 256 B to 128 KiB, five repetitions,
+read+compare against look, through `ProcessMemory` on a write-watched region. The fixture is
+same-process, so it approximates the runner's cross-process cost; that is recorded with the
+numbers.
+
+**Tests:** CPU tests over a fake `GuestAccess` with a scripted watch:
+- unchanged skips the read;
+- changed with equal bytes keeps the value and takes the new stamp;
+- changed with different bytes makes the value again;
+- unknown compares;
+- checking mode compares and counts;
+- below the threshold, no look.
+
+**Sweep result** (same-process, median of 5 × 2,000; µs per call):
+
+| Bytes | 256 | 512 | 1 K | 4 K | 16 K | 128 K |
+|---|---|---|---|---|---|---|
+| Read + compare | 0.14 | 0.76 | 0.96 | 2.24 | 4.05 | 13.17 |
+| Look | 0.29 | 0.29 | 0.30 | 0.30 | 0.31 | 0.41 |
+
+The threshold is 512 B. Built as `0f8e1cf`. Checking mode and the unknown case reuse the
+texture/stream `watch_check` paths and are not tested separately: checking is read once
+from the environment.
+
+## S7c-2, S7c-3, S7c-4 (CPU done; device run and Neptunia A/B pending)
+
+| Commit | Change | Rule kept | Profile cost addressed |
+|---|---|---|---|
+| `65d42fe` S7c-2 | A buffer range bound twice in one draw is read once. The memo is cleared when each draw's reads begin | Sharing only within a draw (docs/09 §6.2) | 318 repeats, 0.43 ms |
+| `b57186f` S7c-3 | Integer-stream words are kept with the kept stream bytes, keyed by format, stride and offset | A pure function of bytes the watch already proved unchanged; new bytes drop them | 148 conversions, 1.16 ms |
+| `70cf034` S7c-4 | Index bytes go through the watch like streams (`index` watch-check kind). Least/greatest index is kept with kept bytes | Per-use look; read, compare and keep on any other answer | 246 reads (3.2 MB) 0.99 ms + ranges 0.48 ms |
+
+Not done: coalescing adjacent buffer ranges (S7c-2 second half). No span-length data yet;
+the next Neptunia progress run can count them.
+
+**A/B hosts.**
+- A: main `700b8c8`, built from an extracted tree under `target\ab-a` (`308ad123…`).
+- B: `f08ec84` (S7d-1, S7d-2 and the present-mode log on `700b8c8`), `target\release`
+  (`c8faf401…`). It is not rebuilt until after the A/B.
+- Both use the same unrelinked `neptunia-slots` package.
+- S7c-2/3/4 get their own A/B later.
+
+Superseded by the lead: one A/B for all five cuts. B was rebuilt from `92945f1`
+(`b8034b4d…`).
+
+## Granted runs (2026-12-04, bus 04)
+
+**Device tests** (validation layer, binaries built from `92945f1`), 0 VUID in all:
+
+| Binary | Result |
+|---|---|
+| gpu lib `services::platform::render::` | 68 passed, incl. the shared-part tests and `counted_batches` |
+| `device_batch_scenes` | 300 × 40 scenes byte-equal, batched against one draw at a time |
+| `gfx10_htile_batches` | passed |
+
+**Neptunia A/B.** Scenario `neptunia-observe` with `PSXRS_LIFT_PROGRESS=1`, same package. The
+last three progress rows of each run are free combat (captures 080 checked in A and B):
+
+| Run | Load | Frames | Row medians ms | Submit | Reads | Programs | Release-parts | Set-ups | Batches |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|
+| A `700b8c8` | 16–19% | 448 | 66.7, 66.9, 66.7 | 34.6 | 14.2 | 2.49 | 2.70 | 2.26 | 5.96 |
+| B `92945f1` | 23–31% | 506 | 62.0, 64.4, 50.8 | 28.8 | 13.2 | 2.39 | 0.00 | 1.60 | 4.29 |
+| A2 | 18–19% | 455 | 65.2, 66.8, 66.8 | 33.8 | 14.8 | 2.53 | 1.77 | 2.12 | 5.36 |
+| B2 | 19% | 532 | 51.4, 51.9, 50.4 | 28.0 | 12.8 | 2.34 | 0.00 | 1.58 | 4.17 |
+
+All figures except frames and medians are ms/frame.
+
+**Components, A → B:**
+- Indices: 1.04 → 0.015 ms, 252 → 3.6 reads.
+- Index ranges: 0.54 → 0.01.
+- Stream words: 1.18 → 0.03.
+- Buffer reads: 1,455 → 1,140, 2.18 → 1.73 ms.
+- Watch looks rise: 2,343 → 3,087, 4.39 → 5.36 ms. These are the new program and index
+  looks.
+
+**Watch-check rows (B, B2).** Program and index uses have 0 disagreements and 0 unknown.
+Skipping mode never read unchanged ranges back, so "different" is 0 by construction.
+
+**Frame rate.** Free combat moved from about 66.7 ms (4 vblanks) to about 50–52 ms (3 vblanks)
+in the matched-load pair, about +17% frames. The submit saves about 5.8 ms. The rest of the
+frame step comes from the frame no longer missing the third vblank; the equeue wait (S7b) is
+not attributed here.
+
+**Fault in B2, at quit only.** At 307 s, after the pipe's quit and after
+"presentation detached", before `DestroyWindow`, guest thread 82 took a host access
+violation (`c0000005`, rip `7fff0000000001f5`, source `142000388`,
+`player.out.txt:46472`). The measured rows end before it. A, A2 and B did not show it. The
+close path (P07a) is the same in A and B, so this needs a ledger row, not a revert.
+
+### B2 quit fault: diagnosis (CPU, from the log and source)
+
+**Who reported it.** `lift host exception` is written by the **runner's** vectored handler
+(`lift/runner_c/fault.rs`), inside the lifted guest's own process, on the faulting thread.
+
+**The fault.**
+- `instruction=00007FFB3023329F` is in a Windows system DLL of the runner.
+- `access=0` is a read, of `target=10ff8c8`. That is a runner host address below guest
+  memory (`outside-guest`), not guest memory and not anything the player process owns.
+
+**What thread 82 was doing.**
+- Guest thread 82's stack holds `ThreadPool3`: it is the title's thread-pool worker.
+- Its guest `rip` is `LX_HOST_BASE + 0x1f5` (`runner_transport_c/self_id.rs`), host import 501
+  in the package's `runner.c` table, which is libkernel `WKAXJ4XBPQ4`, `scePthreadCondWait`.
+  The worker was parked in a condition wait served by the player over the transport.
+
+**When.** Between "presentation detached" (`.319`) and `DestroyWindow` (`.326`), after the
+pipe's quit at 307 s. That is when the player halts the run. The runner's main thread then
+writes `DONE` and `stop_threads()` terminates guest threads that are still running
+(`lift/runner.rs:81`, `runner_transport_c.rs:85`). The worker, woken from its import by the
+halt, races that teardown.
+
+**Why the S7 cuts can't reach it.**
+1. Everything S7 changed runs in the **player** (gpu crate): part images, kept stream words
+   and index ends (player-heap `Arc`s), the per-draw buffer memo, program and index watch
+   lookups.
+2. The player touches the runner only through `ReadProcessMemory` and `NtGetWriteWatch` on its
+   process handle (`services/platform/guest_process.rs`). Both return a failure status for bad
+   or unmapped ranges. They never fault the target process, and `NtGetWriteWatch` only reads
+   and resets write-watch bits; it never unmaps or reprotects.
+3. After "presentation stop", the close gate refuses every device entry with
+   `LifecycleStop`, so no renderer work (and no S7 path) runs after detach.
+4. The runner binary is the same file for A and B: same unrelinked package `09ce5872…`.
+   The player's quit order is the same code in both (P07a/G40 ordering, merged before
+   `700b8c8`). The race exists in A; it was hit once in four runs.
+
+**Disposition.** A runner teardown race, lane 2's area: a guest thread returning from a host
+import while `DONE`/`stop_threads` tears down. It needs a ledger row with this evidence. No
+change in lane 1's files fixes it; the S7 cuts stay as they are.

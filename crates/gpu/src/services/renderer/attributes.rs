@@ -13,7 +13,7 @@ const SIGNED: u32 = 5;
 pub(super) const WORDS_STRIDE: u32 = 16;
 
 /// An integer format: how many channels it has and the bytes of each.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct Integers {
     channels: usize,
     size: usize,

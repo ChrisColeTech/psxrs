@@ -10,6 +10,8 @@ use crate::model::Error;
 
 #[path = "source_scratch.rs"]
 mod scratch;
+#[path = "sources_watch.rs"]
+mod watch;
 
 /// Memory from 0, and how many times it was read.
 struct Memory(Mutex<Vec<u8>>, AtomicUsize);

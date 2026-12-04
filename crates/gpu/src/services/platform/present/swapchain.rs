@@ -82,6 +82,14 @@ impl Swapchain {
             .clipped(false);
         self.generation = Some(Generation::create(&self.context, &info)?);
         self.extent = extent;
+        // Once a swapchain: the acceptance report names the present mode (docs/09 §7.3).
+        eprintln!(
+            "graphics: swapchain {} x {}, {:?}, present mode {}",
+            extent.width,
+            extent.height,
+            self.format.format,
+            mode_name(self.mode)
+        );
         Ok(true)
     }
 
@@ -94,6 +102,16 @@ impl Swapchain {
             generation.retire()?;
         }
         Ok(())
+    }
+}
+
+/// Vulkan's name for the modes `surface_choice` picks from.
+fn mode_name(mode: vk::PresentModeKHR) -> &'static str {
+    match mode {
+        vk::PresentModeKHR::MAILBOX => "MAILBOX",
+        vk::PresentModeKHR::IMMEDIATE => "IMMEDIATE",
+        vk::PresentModeKHR::FIFO => "FIFO",
+        _ => "other",
     }
 }
 

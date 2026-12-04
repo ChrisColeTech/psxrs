@@ -8,13 +8,10 @@
 //! bytes, `records` bytes with stride 0, and 0 is read past it); AnyPS5
 //! `docs/dev/debt/libSceAgcDriver.md:389` (W reads 0 too, measured on RDNA2).
 
-use ash::vk;
-
 use super::attributes;
 use super::formats::element;
 use crate::model::Error;
 use crate::model::descriptors::BufferView;
-use crate::services::measured::{Span, spent};
 
 /// The vertex and instance indices a draw fetches with, before any V# limits them.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -91,18 +88,10 @@ impl Reach {
         })
     }
 
-    /// From the draw's index bytes (each index counts, since psxrs never restarts a
-    /// primitive), or `count` generated indices; `offset` is the fetch shader's vertex offset.
-    pub fn new(
-        indices: Option<&(Vec<u8>, vk::IndexType)>,
-        count: u32,
-        offset: i32,
-        instances: u32,
-    ) -> Self {
-        let ends = match indices {
-            Some((bytes, kind)) => spent(Span::IndexRange, || index_range(bytes, *kind)),
-            None => count.checked_sub(1).map(|last| (0, last)),
-        };
+    /// From the least and greatest index (each index counts, since psxrs never restarts a
+    /// primitive), found by `bindings::indices` (kept with unchanged index bytes since S7c-4);
+    /// `offset` is the fetch shader's vertex offset.
+    pub fn indexed(ends: Option<(u32, u32)>, offset: i32, instances: u32) -> Self {
         let add = |index: u32| i64::from(index) + i64::from(offset);
         Self {
             vertices: ends.map(|(least, most)| (add(least), add(most))),
@@ -113,7 +102,11 @@ impl Reach {
 
 #[path = "index_range.rs"]
 mod index_range;
-use index_range::index_range;
+/// For a draw's index bytes, kept with their least and greatest index (`kept_derived.rs`).
+pub(super) use index_range::index_range as index_ends;
+#[cfg(test)]
+#[path = "tests/reach_new.rs"]
+mod reach_new;
 
 impl Reach {
     /// The first record that every per-vertex stream's copy starts at; the draw's vertex offset

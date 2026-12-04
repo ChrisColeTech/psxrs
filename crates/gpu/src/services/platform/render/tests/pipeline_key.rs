@@ -9,7 +9,7 @@ use ash::vk;
 use super::PipelineKey;
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
 use crate::services::renderer::request::{
-    Bound, DepthSpec, DrawRequest, StageRequest, TargetSpec, VertexStream,
+    Bound, DepthSpec, DrawRequest, StageRequest, StreamBytes, TargetSpec, VertexStream,
 };
 
 fn target(address: u64, format: vk::Format) -> TargetSpec {
@@ -163,7 +163,7 @@ const IN_THE_KEY: &[Change] = &[
 const NOT_IN_THE_KEY: &[Change] = &[
     |it| it.vertex.bound[0].1 = Bound::Storage(vec![1; 8]),
     |it| it.streams[0].bytes = vec![1; 8].into(),
-    |it| it.indices = Some((vec![0; 2], vk::IndexType::UINT16)),
+    |it| it.indices = Some((StreamBytes::Read(vec![0; 2]), vk::IndexType::UINT16)),
     |it| (it.count, it.instances, it.vertex_offset) = (6, 2, 1),
     |it| it.extent.width = 8,
     |it| it.scissor.right = 8,

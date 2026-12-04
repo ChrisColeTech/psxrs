@@ -172,8 +172,8 @@ pub(crate) struct DrawRequest {
     /// `None` runs no pixel program, in a draw that writes no colour.
     pub pixel: Option<StageRequest>,
     pub streams: Vec<VertexStream>,
-    /// The index buffer's bytes; `None` draws vertices 0, 1, 2, ...
-    pub indices: Option<(Vec<u8>, vk::IndexType)>,
+    /// The index buffer's bytes, read or kept (S7c-4); `None` draws vertices 0, 1, 2, ...
+    pub indices: Option<(StreamBytes, vk::IndexType)>,
     pub topology: vk::PrimitiveTopology,
     pub count: u32,
     pub instances: u32,

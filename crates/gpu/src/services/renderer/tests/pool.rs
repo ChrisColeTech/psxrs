@@ -188,3 +188,29 @@ fn takes_and_index_ranges_are_timed() {
     assert_eq!(spans[Span::PoolTakes as usize].0, 1);
     assert_eq!(reach.first_vertex(), 1, "the least index");
 }
+
+/// S7c-2: within one draw, the same range is read once; another range, or the next draw,
+/// reads memory again and sees what it holds then.
+#[test]
+fn a_buffer_is_read_once_in_a_draw_and_again_in_the_next() {
+    let mut bytes: Vec<u8> = (0..4096u32).map(|it| (it * 5 + 1) as u8).collect();
+    let memory = Counting(bytes.clone(), AtomicU64::new(0));
+    let mut pool = Pool::default();
+    pool.draw_begins();
+    let first = read(Kind::Buffers, (&memory, &mut pool), 64, 256).expect("read");
+    pool.read_in_this_draw(64, &first);
+    let again = pool.read_this_draw(64, 256).expect("same range, same draw");
+    assert_eq!(again, first);
+    assert_eq!(memory.1.load(Ordering::Relaxed), 256, "read once");
+    assert!(pool.read_this_draw(64, 255).is_none(), "another length");
+    assert!(pool.read_this_draw(65, 256).is_none(), "another place");
+    pool.draw_begins();
+    assert!(
+        pool.read_this_draw(64, 256).is_none(),
+        "the next draw reads again"
+    );
+    bytes[100] ^= 0xff;
+    let memory = Counting(bytes.clone(), AtomicU64::new(0));
+    let next = read(Kind::Buffers, (&memory, &mut pool), 64, 256).expect("read");
+    assert_eq!(next[36], bytes[100], "what memory holds now");
+}

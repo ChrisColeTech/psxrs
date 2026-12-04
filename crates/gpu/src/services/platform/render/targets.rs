@@ -15,6 +15,9 @@ pub(super) struct Target {
     pub image: Image,
     /// Nothing has drawn into it yet: it is all zeros.
     pub fresh: bool,
+    /// The draws recorded into it so far. A part copied at one count shows what any later
+    /// draw would copy until this changes (`parts.rs`, shared parts).
+    pub writes: u64,
 }
 
 /// How many bytes a read-back of `extent` texels takes. Its readers expect four bytes a
@@ -104,7 +107,12 @@ impl RenderDevice {
             Ok::<_, Error>(image)
         })?;
         let fresh = true;
-        let target = Target { spec, image, fresh };
+        let target = Target {
+            spec,
+            image,
+            fresh,
+            writes: 0,
+        };
         self.targets.insert(spec.address, target);
         Ok(())
     }
