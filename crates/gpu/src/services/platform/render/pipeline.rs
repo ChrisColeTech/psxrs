@@ -185,10 +185,10 @@ pub(super) fn create(
         .dynamic_state(&dynamic)
         .layout(layout)
         .push_next(&mut rendering)];
-    let none = vk::PipelineCache::null();
+    let cache = context.pipeline_cache.handle();
     // SAFETY: every pointed-to state struct lives until the call returns; the modules and
     // layout are live; dynamic rendering was enabled at device creation.
-    let created = unsafe { context.device.create_graphics_pipelines(none, &info, None) }
+    let created = unsafe { context.device.create_graphics_pipelines(cache, &info, None) }
         .map_err(|(_, error)| vk_error("graphics-pipeline creation", error))?;
     created
         .first()

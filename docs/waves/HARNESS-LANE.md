@@ -547,6 +547,52 @@ attacks (hit effects) are the strongest trigger. Not periodic: gaps median 1.35 
 guest both). File reads and shader/pipeline compiles cannot be attributed: this scenario runs
 without `PSXRS_LIFT_PROGRESS`, and the frame rows only carry the submit total, not its phases.
 
+## F9 — shader work at create time, per-title cache (docs/12 §3 F9; lead, 2026-12-04)
+
+Base: main `89adc29` merged. Target: Neptunia's attack-triggered stalls (135 of 169 long
+frames inside a submit). Kyty facts read (GPL; no code): `--shader-cache` keeps pipelines on
+disk in `_PipelineCache/` beside the binary, through a pipeline cache with serialization
+(`renderer/pipeline/{pipelineCache,pipelineSerialization}.cpp`, `emulatorConfig.h:88`); docs/12
+§6 row "Caches". rps5e: shaders are prepared when the game hands them over (`created.rs`), and a
+per-title module list and SPIR-V cache are kept (`prewarm.rs`).
+
+### Plan (before code)
+
+**Stage A — one pipeline cache per device, kept per title (build now).**
+1. `crates/gpu/src/services/platform/pipeline_cache.rs` (new): the device's single
+   `VkPipelineCache`, made with the device; `load(path)` merges a file's data into it only
+   after checking our wrapper (magic, format, payload length, SHA-256 of the payload) and the
+   Vulkan header inside (header version ONE, vendor ID, device ID, `pipelineCacheUUID`, and our
+   own stored driver version): any mismatch starts empty and says why — a stale or foreign
+   file is never handed to the driver. `save()` writes atomically (temporary file, rename).
+2. `crates/gpu/src/services/platform/context.rs`: owns it; saves it, then destroys it, before
+   the device is destroyed.
+3. Pipeline creation uses it instead of `VK_NULL_HANDLE`:
+   `platform/render/pipeline.rs` (draw pipelines), `platform/graphics/pipeline.rs`,
+   `platform/pipeline.rs` (compute). Lane 1's executor/submission files are not touched.
+4. `crates/gpu/src/services/host.rs`: `HostOptions::pipeline_cache: Option<PathBuf>`, loaded
+   when the host is made. `crates/build/src/cli/lift_run/graphics.rs` and
+   `cli/play/run.rs`: the play host passes `<package>/cache/pipelines.bin` (per title, kept
+   across runs; host-side, outside the guest's test-run storage). Other `HostOptions` sites
+   (tests) pass `None`.
+5. Tests: wrapper round trip; every refusal (magic, format, length, hash, Vulkan header
+   version, vendor, device, UUID, driver); atomic save path.
+
+**Stage B — translate at bind, persist SPIR-V by full program key (next, after the run).**
+A module is compiled from `module_key::Key` (`renderer/modules.rs`), which holds the program
+*and* the draw's registers and tables, so a PS4 module cannot be fully built before the draw
+that sets those registers; and `shader::CompiledShader`'s `ResourcePlan` (with the IR) has no
+serialised form, so a disk SPIR-V cache needs a versioned encoder in `crates/shader`. Stage B
+is: a serialiser for `CompiledShader` in `crates/shader/src/model` keyed by SHA-256 of
+`Key::binary()` plus the shader crate's translation version; `renderer/modules.rs`
+`Module::compile` reads/writes it; and a bind-time prewarm that translates the program at the
+`SET_SH_REG` of its address with the registers known at that point. Its value depends on the
+run below: the frame rows' per-frame translated-module and pipeline-created counts say which
+of translation or pipeline creation fills the stall frames.
+
+**Run (GPU, end):** one `neptunia-play` twice in a row on the same package (cold cache, then
+warm), stall table by phase with translated-module and pipeline-created counts.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

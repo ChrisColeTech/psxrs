@@ -39,6 +39,8 @@ pub const NO_LOCAL_DATA: &str = "test run refused: LOCALAPPDATA is not set, so t
      place is not known";
 /// The lift run's own output, beside the window's run.log.
 pub const RUN_LOG: &str = "lift-run.log";
+/// The title's Vulkan pipeline cache, beside its package's files (docs/12 F9).
+pub const PIPELINE_CACHE: &str = "cache/pipelines.bin";
 pub const MANIFEST: &str = "manifest.json";
 /// A player `<name>.exe` plays the package in `<name>_data` beside it (nxrs's build layout).
 pub const DATA_SUFFIX: &str = "_data";

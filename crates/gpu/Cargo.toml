@@ -8,6 +8,7 @@ license.workspace = true
 ash = "0.38"
 os = { path = "../os" }
 png = "0.18"
+sha2 = "0.10"
 shader = { path = "../shader" }
 
 [target.'cfg(windows)'.dependencies]

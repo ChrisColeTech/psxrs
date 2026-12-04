@@ -73,7 +73,9 @@ impl RunHost {
     fn launch(&mut self, window: isize) {
         lift_run::diagnostics::enable();
         let (state, root, log) = (Arc::clone(&self.state), self.root.clone(), self.log.clone());
-        let graphics = graphics::create(Some(window));
+        // The title's pipeline cache, kept with its package across runs (docs/12 F9).
+        let kept = root.join(play::PIPELINE_CACHE);
+        let graphics = graphics::create_kept(Some(window), Some(kept));
         self.graphics = Some(Arc::clone(&graphics));
         let devices = Devices {
             graphics,

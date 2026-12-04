@@ -183,6 +183,7 @@ impl FrontHost for Host {
             let options = gpu::HostOptions {
                 window: Some(handle),
                 frame_dump: None,
+                pipeline_cache: None,
             };
             let host = video.get_or_init(|| gpu::Host::create(options).expect("host"));
             println!("graphics: {}", host.describe().expect("describe"));

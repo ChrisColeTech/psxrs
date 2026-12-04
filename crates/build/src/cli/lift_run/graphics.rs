@@ -20,15 +20,26 @@ pub struct Graphics {
     pacing: Arc<gpu::Pacer>,
     /// Orders lazy device construction against close, including a close before the first flip.
     closing: Mutex<bool>,
+    /// The title's pipeline-cache file (docs/12 F9), when the run has a package.
+    pipeline_cache: Option<std::path::PathBuf>,
 }
 
 pub fn create(window: Option<isize>) -> Arc<Graphics> {
+    create_kept(window, None)
+}
+
+/// As `create`, keeping the device's pipeline cache in `pipeline_cache` across runs.
+pub fn create_kept(
+    window: Option<isize>,
+    pipeline_cache: Option<std::path::PathBuf>,
+) -> Arc<Graphics> {
     Arc::new(Graphics {
         window,
         host: OnceLock::new(),
         submits: AtomicU32::new(0),
         pacing: Arc::new(gpu::Pacer::default()),
         closing: Mutex::new(false),
+        pipeline_cache,
     })
 }
 
@@ -110,6 +121,7 @@ impl Graphics {
                 let options = gpu::HostOptions {
                     window: self.window,
                     frame_dump: std::env::var_os(play::FRAME_DUMP_ENV).map(Into::into),
+                    pipeline_cache: self.pipeline_cache.clone(),
                 };
                 let host = gpu::Host::create_with_pacer(options, self.pacing.clone())
                     .map_err(|error| error.to_string())?;
