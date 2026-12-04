@@ -70,6 +70,20 @@ impl Module {
             inputs: inputs.into_inner(),
         })
     }
+
+    /// A module that binds `resources` and reads no streams, with no program.
+    #[cfg(test)]
+    pub fn binding(resources: ResourcePlan) -> Self {
+        Self {
+            reads: Plan::bindings(&resources),
+            image_reads: Plan::images(&resources),
+            stream_reads: Plan::default(),
+            untyped_reads: Plan::default(),
+            resources,
+            spirv: Vec::<u32>::new().into(),
+            inputs: Vec::new(),
+        }
+    }
 }
 
 pub(super) struct Modules {

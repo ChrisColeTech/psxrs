@@ -33,16 +33,21 @@ pub(super) struct Pool {
     /// the same range **in the same draw** is these bytes, as one GPU draw reads them once.
     /// Emptied when each draw's reads begin, so nothing here outlives its draw.
     this_draw: Vec<(u64, u64, Vec<u8>)>,
-    /// This draw's batched write-watch looks (S7c-1).
+    /// This draw's batched write-watch looks (S7c-1, cut 1).
     pub(super) looks: super::look_batch::LookBatch,
+    /// What this draw's first pass worked out from its descriptors (cut 1).
+    pub(super) draw_words: super::draw_words::DrawWords,
 }
 
 impl Pool {
-    /// A draw's reads begin: buffers read for an earlier draw are never used again.
+    /// A draw's reads begin: buffers read, looks made and words read for an earlier draw are
+    /// never used again.
     pub fn draw_begins(&mut self) {
         while let Some((_, _, bytes)) = self.this_draw.pop() {
             self.keep(bytes);
         }
+        self.looks.begin();
+        self.draw_words.clear();
     }
 
     /// The bytes of `count` at `address` when this draw already read exactly that range.
@@ -69,6 +74,12 @@ impl Pool {
         memory: &dyn os::GuestAccess,
         fill: impl FnOnce(&mut Cursor<'_>, &mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
+        // This draw's first pass read these words already: they are used, not read again.
+        if let Some((index, mut scratch)) = self.draw_words.take(plan, user) {
+            let result = fill(&mut scratch.cursor(), self);
+            self.draw_words.give_back(index, scratch);
+            return result;
+        }
         let mut scratch = std::mem::take(&mut self.descriptors);
         let result = plan.with(&mut scratch, user, memory, |words| fill(words, self));
         self.descriptors = scratch;

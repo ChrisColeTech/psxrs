@@ -5,7 +5,7 @@ use os::GuestAccess;
 use shader::ImageShape;
 
 use super::bindings::{fixed, read};
-use super::look_batch::Planned;
+use super::draw_words::SetUp;
 use super::pool::Pool;
 use super::read_plan::Cursor;
 use super::request::{Bound, KeptTexture, TextureKey, TextureSpec};
@@ -24,6 +24,23 @@ use crate::services::measured::{self, Kind};
 pub(super) type Device<'a> = (&'a dyn Fn(u64) -> bool, Lookup<'a>);
 pub(super) type Lookup<'a> = &'a dyn Fn(&TextureKey) -> Option<KeptTexture>;
 
+/// Whether the texture is read as the render target at its address (`is_target`). A
+/// block-compressed texture is never a target: its memory was a target's before.
+pub(super) fn target_read(texture: &Texture, is_target: bool) -> bool {
+    let compressed = element(texture.data_format).is_some_and(|(_, block)| block > 1);
+    is_target && !compressed
+}
+
+/// The texture's key and view as a program that addresses it as `shape` reads it, and its
+/// bytes' length.
+pub(super) fn set_up(texture: &Texture, shape: ImageShape) -> Result<SetUp, Error> {
+    let set_up = || {
+        let (key, view) = textures::texture(texture, shape)?;
+        key.surface.layout().map(|layout| (key, view, layout.bytes))
+    };
+    measured::spent(measured::Span::TextureSetup, set_up)
+}
+
 /// The texture as a program that addresses it as `shape` reads it: the render target at its
 /// address, or its bytes as guest memory holds them now, compared as they are read with those
 /// of the image the device keeps for it (`texture_reads`).
@@ -33,9 +50,7 @@ fn texture(
     (is_target, kept): (bool, Lookup<'_>),
     reading: (&dyn GuestAccess, &mut Pool),
 ) -> Result<Bound, Error> {
-    // A block-compressed texture is never a target: its memory was a target's before.
-    let compressed = element(texture.data_format).is_some_and(|(_, block)| block > 1);
-    if is_target && !compressed {
+    if target_read(texture, is_target) {
         if shape != ImageShape::Plane {
             let at = texture.address;
             return Err(Error::Unsupported(format!(
@@ -44,18 +59,19 @@ fn texture(
         }
         return Ok(Bound::Target(texture.address, *texture));
     }
-    let set_up = || {
-        let (key, view) = textures::texture(texture, shape)?;
-        key.surface.layout().map(|layout| (key, view, layout.bytes))
-    };
-    let (key, view, count) = measured::spent(measured::Span::TextureSetup, set_up)?;
     let (memory, pool) = reading;
-    let kept = kept(&key);
+    // Set up by the draw's first pass (`draw_looks.rs`), with the kept texture it looked
+    // since; or both now.
+    let ((key, view, count), kept) = match pool.draw_words.take_texture(texture, shape) {
+        Some(found) => found,
+        None => {
+            let set_up = set_up(texture, shape)?;
+            (set_up, kept(&set_up.0))
+        }
+    };
     let since = texture_watch::since(kept.as_ref(), count);
-    let planned = Planned::Texture(key, key.address, count);
-    let watched = pool
-        .looks
-        .look(memory, (key.address, count, since), planned);
+    // The draw's batched answer for exactly this range and stamp, or a look of its own.
+    let watched = pool.looks.look(memory, (key.address, count, since));
     let read = |kept, since| {
         let whole = |kept, pool: &mut Pool| {
             let bytes = || texture_bytes(kept, (memory, pool), key.address, count);

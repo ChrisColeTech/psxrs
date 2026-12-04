@@ -112,9 +112,31 @@ impl Plan {
         scratch.clear();
         result
     }
+
+    /// Reads the words into `scratch` and leaves them there, for a draw's first pass to look
+    /// at (`values`) and its second to use once (`cursor`): one read of them for both.
+    pub fn prepare(&self, scratch: &mut Scratch, user: &[u32], memory: &dyn GuestAccess) {
+        scratch.clear();
+        scratch.prepare(self, user, memory);
+    }
 }
 
 impl Scratch {
+    /// The prepared words, each with its error as `Cursor::next` gives it.
+    pub fn cursor(&mut self) -> Cursor<'_> {
+        Cursor {
+            words: &mut self.words,
+            next: 0,
+        }
+    }
+
+    /// Each prepared word's values, or `None` where its error is, which is left for `cursor`.
+    pub fn values(&self) -> impl Iterator<Item = Option<&[u32]>> {
+        self.words
+            .iter()
+            .map(|words| words.error.is_none().then(|| &words.value[..words.count]))
+    }
+
     fn clear(&mut self) {
         self.locations.clear();
         self.words.clear();

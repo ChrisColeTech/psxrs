@@ -1,5 +1,5 @@
-//! S7c-1: a draw's planned looks go in one `watch_many`; a use takes a batched answer only for
-//! exactly its range and stamp, once; nothing is answered across draws.
+//! Cut 1: a draw's looks go in one `watch_many`; a use takes a batched answer only for exactly
+//! its range and stamp, once; nothing is answered across draws.
 
 #![allow(clippy::expect_used)]
 
@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use os::watch::{Stamp, Watched};
 use os::{GuestAccess, RegistryError};
 
-use super::{LookBatch, Planned};
+use super::LookBatch;
 
 /// Memory that counts single and batched looks and answers each with a new stamp.
 #[derive(Default)]
@@ -58,47 +58,41 @@ fn stamp(epoch: u64) -> Option<Stamp> {
 }
 
 #[test]
-fn the_last_draws_looks_are_batched_and_taken_only_on_an_exact_match() {
+fn a_batched_answer_is_taken_only_on_an_exact_match_and_once() {
     let (memory, mut batch) = (Looks::default(), LookBatch::default());
-    // First draw of these programs: nothing planned, every use looks by itself.
-    assert!(batch.begin((1, 2)).is_empty());
-    batch.look(&memory, (0x10, 4, stamp(1)), Planned::Range(0x10, 4));
-    batch.look(&memory, (0x20, 8, None), Planned::Range(0x20, 8));
-    assert_eq!(memory.singles(), 2);
-    // Another pair between: its plan is its own.
-    assert!(batch.begin((3, 4)).is_empty());
-    // The same pair again: its two ranges are planned and batched in one call.
-    let plan = batch.begin((1, 2));
-    assert_eq!(plan, [Planned::Range(0x10, 4), Planned::Range(0x20, 8)]);
-    let looks = LookBatch::since(&plan, |(address, _)| stamp(address), |_, _| None);
-    batch.batch(&memory, looks);
+    batch.begin();
+    batch.batch(&memory, vec![(0x10, 4, stamp(1)), (0x20, 8, None)]);
     assert_eq!(memory.batches(), [2]);
     // Exact range and stamp: the batched answer, once.
-    let taken = batch.look(&memory, (0x10, 4, stamp(0x10)), Planned::Range(0x10, 4));
+    let taken = batch.look(&memory, (0x10, 4, stamp(1)));
     assert_eq!(taken.stamp, stamp(0x10));
-    assert_eq!(memory.singles(), 2);
-    let again = batch.look(&memory, (0x10, 4, stamp(0x10)), Planned::Range(0x10, 4));
+    assert_eq!(memory.singles(), 0);
+    let again = batch.look(&memory, (0x10, 4, stamp(1)));
     assert_eq!(
         again.stamp,
         stamp(100 + 0x10),
         "used once: a second use looks by itself"
     );
-    // Another stamp for a planned range: a look of its own.
-    let other = batch.look(&memory, (0x20, 8, stamp(9)), Planned::Range(0x20, 8));
+    // Another stamp, or another length, for a batched range: a look of its own.
+    let other = batch.look(&memory, (0x20, 8, stamp(9)));
     assert_eq!(other.stamp, stamp(100 + 0x20));
-    assert_eq!(memory.singles(), 4);
+    let longer = batch.look(&memory, (0x20, 16, None));
+    assert_eq!(longer.stamp, stamp(100 + 0x20));
+    assert_eq!(memory.singles(), 3);
+    // An empty draw makes no call.
+    batch.begin();
+    batch.batch(&memory, Vec::new());
+    assert_eq!(memory.batches(), [2]);
 }
 
 #[test]
 fn answers_never_reach_the_next_draw() {
     let (memory, mut batch) = (Looks::default(), LookBatch::default());
-    batch.begin((1, 2));
-    batch.look(&memory, (0x10, 4, None), Planned::Range(0x10, 4));
-    let plan = batch.begin((1, 2));
-    batch.batch(&memory, LookBatch::since(&plan, |_| None, |_, _| None));
-    // The draw after it has the same programs, but the batched answer is gone.
-    batch.begin((1, 2));
-    let mine = batch.look(&memory, (0x10, 4, None), Planned::Range(0x10, 4));
+    batch.begin();
+    batch.batch(&memory, vec![(0x10, 4, None)]);
+    // The next draw asks for the same range and stamp, but the batched answer is gone.
+    batch.begin();
+    let mine = batch.look(&memory, (0x10, 4, None));
     assert_eq!(mine.stamp, stamp(100 + 0x10), "a look of its own");
-    assert_eq!(memory.batches(), [1]);
+    assert_eq!(memory.singles(), 1);
 }

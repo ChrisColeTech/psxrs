@@ -861,3 +861,129 @@ Per 10 s window (7440b05f, reverted in 1acba406):
   binding layout, with every range read as now (through the patch paths). It saves the
   programs phase (1.85 ms) and the per-draw plan work, not the reads.
 - Watch looks in the same run: 160-180 ms per 10 s with audit-exec's look fix (2.6 s before).
+
+## What separates Neptunia's combat from 16.7 ms (2026-12-04, bus 04, `20261204-084015-rank-nep`)
+
+`neptunia-play`, host f3ddda74 (main b82c4587), progress and the thread-1 sampler on,
+nothing else of mine running. Combat windows have a median of 26.3-27.7 ms. Two stalls
+(5.8 s and 8.7 s), and the audio check failed on them (325 underruns); no runtime faults.
+
+**One steady combat window (379 frames in 10 s, 26.4 ms a frame):**
+
+| Who | What | ms/frame |
+|---|---|---:|
+| guest thread 1 | its own code (lifted 45%, runner 8%, outside 1%) | **14.2** |
+| guest thread 1 | waiting in `sceKernelWaitEqueue` (45%, one call site) | 11.9 |
+| interpreter | submit time | **11.6** |
+| recorder (beside it) | draws 1.6, batch waits 1.9, pipelines 0.4, other 0.6 | 4.5 |
+
+**The frame is serial:** the guest's own work, then it waits for its own buffer while the
+interpreter runs it (11.9 ms of wait against 11.6 of interpreter). Even an interpreter of 0
+leaves about 14.2 ms of guest work plus the GPU. **16.7 needs both:** the interpreter down to
+about 2 ms, or work that overlaps the guest's.
+
+**The interpreter's 11.6 ms:**
+
+| Part | ms/frame |
+|---|---:|
+| watch looks (2,820 a frame, 1.0 µs each) | 2.83 |
+| programs phase | 1.32 |
+| memory waits (`WAIT_REG_MEM`, for the GPU) | 0.97 |
+| draw packets | 0.71 |
+| pool takes | 0.43 |
+| buffer reads (774 MB in 10 s) | 0.51 |
+| tracking | 0.52 |
+| packet runs, kept streams, texture set-ups, DMA, constant engine, descriptors | about 1.6 |
+| the rest of the phases (reads and buffers bookkeeping) | about 2.7 |
+
+**Next cuts, each with an upper bound on the frame:**
+1. **One batched look per draw** instead of about 9 (audit-exec's API, `watch_many` with the
+   tracker's own answer). Bounded by the 2.83 ms of looks; about 2 ms if a batched look costs
+   about two single ones.
+2. **The narrower recipe** (signature → modules, second passes, read plans, binding layout;
+   every range read as now). Bounded by programs 1.32 plus the plan work, about 1.5-2 ms in
+   all.
+3. Both cut the wait one for one, which takes the frame to about 22-23 ms. **The rest, past
+   16.7, is the guest's own 14.2 ms**: lifted code and the runner, which is the recompiler's
+   and the runtime's work, not the GPU lanes'.
+
+**The two stalls (5.8 and 8.7 s) were CPU starvation.**
+- In the stall window: 4 submits and 187 ms of our submit work in 10 s. Thread 1 was
+  sampled 696 times instead of about 6,000.
+- Machine load was 81-100% (12-43% around it): audit-exec's game on bus 02 and other lanes'
+  builds. Lane 2's bus-04 launch (08:49:17) came after both.
+- The 780 textures (503 MB) re-read after it came from a host older than audit-exec's
+  in-flight fix (1258ec05). They are to be checked again on a host from main.
+
+## Cut 2 result: dropped
+
+`20261204-085932-cut2e-nep` (bus 04, host b2ff98af):
+- **Correctness:** the route passed and there were no runtime faults. The audio check failed
+  on 4 stalls of 1.2-3.6 s (99 underruns).
+- **Combat:** a median of 26.8-29.0 ms. The interpreter's submit time is 12.4 ms a frame.
+- **The programs phase was 1.46 ms a frame (1.32 before),** with the new "program checks"
+  timer taking 0.26 ms out of it. Building and hashing the key wasn't the cost, so the
+  recipe is out (removal committed after b27d2812); the timer stays.
+- What the phase still holds, by the code: the fetch pointer's read, the image-table
+  second pass (table reads and their comparison), both stages' links (route vectors, their
+  hash and lookup), and the draw's start of measuring. Not separated yet.
+
+## Cut 1 plan: one exact-range look per draw (for audit-exec's review; no code in its files until it agrees)
+
+**Now.** Each binding's read makes its own look: textures (`texture_watch::since`), streams
+(`kept_streams`), buffers (`bound.rs`). That's about 9 looks a draw, 2.83 ms a combat
+frame. The per-draw batch (`look_batch.rs`) guesses ranges from the last draw of the same
+programs, and hits about 18%.
+
+**Two passes, in `bindings.rs` and `bound.rs`:**
+1. **Ranges.** Read the draw's descriptors (as now) and work out every range it will read:
+   each T#'s bytes, each V#'s reach, each stream's reach, the indices. Nothing is read from
+   those ranges yet.
+2. **One look.** A single `watch_many` over exactly those ranges, each with the stamp its
+   kept copy was made after. One call per draw, never across draws or a CPU-visible point.
+3. **Reads.** Each binding takes its own answer.
+   - Unchanged means the kept bytes are used, as now.
+   - Changed means `written_since`, then the existing paths: `kept_patch::changed_bytes` /
+     `watched_range`, `texture_patch::texture_bytes_since`, or a whole read.
+
+**What changes in audit-exec's files.** `texture_watch::since` and the `kept_streams` lookups
+take an answer the caller already has, instead of looking themselves. The present form
+stays for every other caller. The stamps, `TextureBytes::{Kept, New}` and the patch paths
+don't change.
+
+**Bound and check.** The upper bound is 2.83 ms a combat frame, about 2 ms if one batched
+look costs about two single ones. Checks: `watch_check`'s disagreements stay 0, the 300 ×
+40 batch scenes stay byte-equal, and a Neptunia correctness run.
+
+## Cut 1 result (2026-12-04, bus 04; be15260e, 3ce56d2f)
+
+As planned, with these details:
+- The first pass (`renderer/draw_looks.rs`) reads each plan's descriptor words once for both
+  passes, and keeps each texture's set-up with the kept texture it looked since
+  (`draw_words.rs`). The recorder can keep a newer stamp between the passes; without this
+  the second pass's look differed from the batched one.
+- A stream's reach uses the index ends kept with the kept index bytes; when the indices
+  changed, a stream whose range moved looks by itself. Those are timed as **lone looks**.
+- The learned per-program plans (`LOOK_PLANS`) are gone.
+
+**Exactness** (`20261204-093526-cut1-check2`, `PSXRS_WATCH_CHECK=1`): route passed, no
+runtime faults; **0 disagreements and 0 unknown in every kind** (textures 1.35 M uses,
+streams 3.12 M, programs 0.85 M, indices 0.48 M; patched streams 297 k, 0 different). Lone
+looks 0-7 per 10 s. Device suite: 1,508 passed, 0 failed.
+
+**Speed** (`20261204-094456-cut1-nep`, plain; combat 235-300 s at load 13-17%):
+
+| | rank-nep (before) | cut 1 |
+|---|---:|---:|
+| looks a frame | 2,820 | 755 (300 draws: 1 batch each, the rest program looks) |
+| look time a frame | 2.83 ms | 1.74 ms (2.3 µs a call) |
+| lone looks a frame | — | 0.1 |
+| interpreter submit time a frame | 11.6 ms | 11.2 ms |
+| combat median | 26.3-27.7 ms | 25.4-26.5 ms (p95 30.5-31.1) |
+
+- From 310 s another load took the machine to 55-74%; our process fell to 32% CPU and
+  frames to a 93 ms median (starvation, as in rank-nep's stalls), so only 235-300 s counts.
+- What is left of the looks is mostly the programs' (`sources.rs`, about 1.5 a draw, in
+  the programs phase before the descriptors are known). The average call is 2.3 µs against
+  1.0 before, as a batched call covers several ranges; batched and program looks share one
+  timer, so their split isn't measured.
