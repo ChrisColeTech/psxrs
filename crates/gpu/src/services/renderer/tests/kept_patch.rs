@@ -75,12 +75,21 @@ fn only_the_written_ranges_are_read_and_the_result_is_a_full_read() {
     // Stale bytes in the written pages only: what the title changed since the kept copy.
     let kept = kept_with_stale(&guest, at, &[0x900, 0x2900]);
     let mut pool = Pool::default();
-    let bytes = patched(&kept, (&guest, &mut pool), at, (STAMP, Kind::Streams))
+    let patch = patched(&kept, (&guest, &mut pool), at, (STAMP, Kind::Streams))
         .expect("read")
         .expect("memory can say");
-    assert_eq!(bytes, guest.bytes[0x800..0x3800], "equal to a full read");
+    assert_eq!(
+        patch.bytes,
+        guest.bytes[0x800..0x3800],
+        "equal to a full read"
+    );
     assert_eq!(guest.reads(), vec![(0x1000, 0x1000), (0x3000, 0x800)]);
-    assert_ne!(kept, bytes, "the kept copy is not changed in place");
+    assert_ne!(kept, patch.bytes, "the kept copy is not changed in place");
+    assert_eq!(patch.differ, vec![(0x800, 0x1000), (0x2800, 0x800)]);
+    // Pages written with the same bytes: read again, and nothing differs.
+    let kept = kept_with_stale(&guest, at, &[]);
+    let patch = patched(&kept, (&guest, &mut pool), at, (STAMP, Kind::Streams));
+    assert!(patch.expect("read").expect("can say").differ.is_empty());
 }
 
 #[test]

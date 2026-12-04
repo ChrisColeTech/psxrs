@@ -12,6 +12,14 @@ use crate::services::measured::{self, Kind};
 use crate::services::renderer::bindings;
 use crate::services::watch_check::{self, Watching};
 
+/// Kept bytes with the written ranges read again.
+pub(in crate::services::renderer) struct Patch {
+    pub bytes: Vec<u8>,
+    /// The ranges read again whose bytes differ from the kept ones: (offset, length) in
+    /// `bytes`. Empty when the pages were written with the same bytes.
+    pub differ: Vec<(usize, usize)>,
+}
+
 /// The kept `bytes` of `count` at `address` with the ranges written since `since` read again,
 /// or `None` when memory can't say which (read whole). Ranges are clipped to the copy.
 pub(in crate::services::renderer) fn patched(
@@ -19,7 +27,7 @@ pub(in crate::services::renderer) fn patched(
     (memory, pool): (&dyn GuestAccess, &mut Pool),
     (address, count): (u64, u64),
     (since, kind): (Stamp, Kind),
-) -> Result<Option<Vec<u8>>, Error> {
+) -> Result<Option<Patch>, Error> {
     if kept.len() as u64 != count {
         return Ok(None);
     }
@@ -28,6 +36,7 @@ pub(in crate::services::renderer) fn patched(
     };
     let mut bytes = pool.take(kept.len());
     bytes.copy_from_slice(kept);
+    let mut differ = Vec::new();
     for (start, length) in ranges {
         let offset = start.saturating_sub(address) as usize;
         let end = (offset + length as usize).min(bytes.len());
@@ -44,8 +53,11 @@ pub(in crate::services::renderer) fn patched(
             pool.keep(bytes);
             return Err(error);
         }
+        if *part != kept[offset..end] {
+            differ.push((offset, end - offset));
+        }
     }
-    Ok(Some(bytes))
+    Ok(Some(Patch { bytes, differ }))
 }
 
 /// A changed range's bytes: the `kept` ones (read after the look `since`) patched when memory can
@@ -61,7 +73,8 @@ pub(in crate::services::renderer) fn changed_bytes(
     let Some((kept, since)) = kept else {
         return full(pool);
     };
-    let Some(patched) = patched(kept, (memory, pool), at, (since, kind))? else {
+    let Some(Patch { bytes: patched, .. }) = patched(kept, (memory, pool), at, (since, kind))?
+    else {
         return full(pool);
     };
     if !checking {

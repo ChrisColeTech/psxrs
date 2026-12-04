@@ -20,6 +20,9 @@ pub mod measured {
     pub enum Span {
         Looks,
     }
+    pub enum Kind {
+        Textures,
+    }
     pub fn spent<T>(_: Span, run: impl FnOnce() -> T) -> T {
         run()
     }

@@ -11,6 +11,7 @@ use crate::services::measured::{Span, spent};
 
 #[path = "kept_patch.rs"]
 mod kept_patch;
+pub(super) use kept_patch::patched;
 #[path = "kept_streams.rs"]
 mod kept_streams;
 pub(super) use kept_streams::{watched_range, watched_stream};

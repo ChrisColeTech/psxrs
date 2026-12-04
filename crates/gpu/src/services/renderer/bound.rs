@@ -11,6 +11,7 @@ use super::read_plan::Cursor;
 use super::request::{Bound, KeptTexture, TextureKey, TextureSpec};
 use super::stages::Stage;
 use super::texture_reads::texture_bytes;
+use super::texture_reads::texture_patch::texture_bytes_since;
 use super::texture_reads::texture_watch;
 use super::{samplers, textures};
 use crate::model::Error;
@@ -55,9 +56,12 @@ fn texture(
     let watched = pool
         .looks
         .look(memory, (key.address, count, since), planned);
-    let read = |kept| {
-        let bytes = || texture_bytes(kept, (memory, pool), key.address, count);
-        measured::read(Kind::Textures, key.address, count, bytes)
+    let read = |kept, since| {
+        let whole = |kept, pool: &mut Pool| {
+            let bytes = || texture_bytes(kept, (memory, pool), key.address, count);
+            measured::read(Kind::Textures, key.address, count, bytes)
+        };
+        texture_bytes_since(kept, since, (memory, pool), (key.address, count), whole)
     };
     let (bytes, stamp) = texture_watch::after_look(kept, watched, (key.address, count), read)?;
     Ok(Bound::Texture(TextureSpec {

@@ -25,6 +25,20 @@ pub mod pool {
         }
         pub fn keep(&mut self, _: Vec<u8>) {}
     }
+    pub struct Patch {
+        pub bytes: Vec<u8>,
+        pub differ: Vec<(usize, usize)>,
+    }
+    /// Page-granular re-reads are not part of these cases: memory can't say, so every changed
+    /// texture is read whole, as before.
+    pub fn patched(
+        _: &[u8],
+        _: (&dyn os::GuestAccess, &mut Pool),
+        _: (u64, u64),
+        _: (os::watch::Stamp, crate::services::measured::Kind),
+    ) -> Result<Option<Patch>, crate::model::Error> {
+        Ok(None)
+    }
 }
 pub mod stages {
     use crate::model::Error;

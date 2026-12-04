@@ -14,6 +14,7 @@ use crate::services::renderer::pool::Pool;
 use crate::services::renderer::request::{Bound, TextureSpec};
 use crate::services::renderer::stages::within_limit;
 use crate::services::renderer::texture_reads::texture_bytes;
+use crate::services::renderer::texture_reads::texture_patch::texture_bytes_since;
 use crate::services::renderer::texture_reads::texture_watch::watched_texture;
 use crate::services::renderer::textures;
 
@@ -53,11 +54,15 @@ fn in_memory(
     // A skip must satisfy the same full-range limit as the read it replaces. Checked::watch
     // retains target/HTILE exclusion; build::apart also checks this draw's own new targets.
     within_limit(key.address, length)?;
-    let read = |kept| {
+    let read = |kept, since| {
         gfx10_textures::read(key.address, length);
         let mut pool = Pool::default();
-        let compared = || texture_bytes(kept, (memory, &mut pool), key.address, length);
-        gfx10_times::read(Part::TextureReads, length, compared)
+        let whole = |kept, pool: &mut Pool| {
+            let compared = || texture_bytes(kept, (memory, pool), key.address, length);
+            gfx10_times::read(Part::TextureReads, length, compared)
+        };
+        let at = (key.address, length);
+        texture_bytes_since(kept, since, (memory, &mut pool), at, whole)
     };
     let (bytes, stamp) = watched_texture(kept(&key), memory, (key.address, length), read)?;
     Ok(Bound::Texture(TextureSpec {
