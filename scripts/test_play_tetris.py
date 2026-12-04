@@ -17,7 +17,9 @@ I, O, T = {(3, 0), (4, 0), (5, 0), (6, 0)}, {(4, 0), (5, 0), (4, 1), (5, 1)}, \
 
 class Board:
     """Applies the commands the run sent since the last look, then shows the board."""
-    def __init__(self, run, pieces, double_long_drops=False, start=(), trail=False):
+    def __init__(self, run, pieces, double_long_drops=False, start=(), trail=False,
+                 countdown=0):
+        self.countdown = countdown
         self.run, self.pieces, self.seen = run, list(pieces), 0
         self.settled, self.piece = set(start), set(self.pieces.pop(0))
         self.double, self.held, self.over = double_long_drops, None, False
@@ -63,6 +65,9 @@ class Board:
         for command in self.run.commands[self.seen:]:
             self.apply(command)
         self.seen = len(self.run.commands)
+        if self.countdown:
+            self.countdown -= 1
+            return dict(state='countdown', reason='simulated')
         if self.over:
             return dict(state='game-over', reason='simulated')
         shown, self.fading = self.settled | (self.fading - self.piece), set()
@@ -100,6 +105,11 @@ class Sustained(unittest.TestCase):
         presses = [cmd for cmd in c.run.commands if cmd.startswith('press')]
         self.assertEqual(len(presses), len([cmd for cmd in c.run.commands
                                             if cmd.startswith('release')]))
+
+    def test_the_countdown_is_waited_out_before_the_first_piece(self):
+        c, _, result = self.drive([I, O, T] * 20, seconds=20, countdown=12)  # ~12 s of 2, 1, GO!
+        self.assertGreater(result['sustained']['pieces'], 0)
+        self.assertEqual(result['sustained']['reason'], 'sustained budget completed')
 
     def test_the_drop_trail_is_waited_out_not_counted_as_cells(self):
         _, _, result = self.drive([I, O, T, I, O, I, I] * 8, seconds=40, trail=True)

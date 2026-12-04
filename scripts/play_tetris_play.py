@@ -13,6 +13,7 @@ TAP, GAP = 0.05, 0.06
 OLD_DROPS, OLD_HOLD = 4, 0.15  # G41 comparison: the probes' drop hold, then TAP
 HOLD_BUTTONS = ('L1', 'R1')  # tried in order once; the hold box must fill
 ROUNDS = 2  # bounded corrections of rotation/column per piece
+FIRST_PIECE = 30.0  # seconds for the countdown to end in a first floating piece
 SETTLE_LOOKS = 3  # extra captures after a drop until the settled cells stop changing
 
 
@@ -139,7 +140,8 @@ class Player:
     def play(self, seconds):
         end = self.run.now() + seconds
         try:
-            row = self.look('sustain-piece')
+            # The first piece follows the countdown and GO! (C1 rerun: 8 s ran out on them).
+            row = self.c.await_state('play', FIRST_PIECE, 'sustain-piece')
             while self.run.now() < end:
                 if self.stats['pieces'] == 1 and self.stats['hold'] is None:
                     row = self.try_hold(row)
