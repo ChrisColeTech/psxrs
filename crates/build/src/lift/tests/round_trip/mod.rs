@@ -28,6 +28,8 @@ mod teardown;
 #[cfg(windows)]
 mod yields;
 
+use super::late_run::alone;
+
 const STEPS: [&str; 7] = [
     "request to slot worker",
     "queue (none for slots)",
@@ -124,6 +126,7 @@ fn an_imports_round_trip_step_by_step() {
     if std::env::var_os("PSXRS_LIFT_BENCH").is_none() {
         return;
     }
+    let _alone = alone();
     let root = std::env::temp_dir().join(format!("psxrs-round-trip-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();

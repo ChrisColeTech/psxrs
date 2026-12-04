@@ -16,6 +16,7 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
+    let _alone = super::alone();
     let root = std::env::temp_dir().join(format!("psxrs-teardown-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
