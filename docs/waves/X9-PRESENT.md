@@ -838,3 +838,26 @@ F5) change the device side; they come after, if the recorder becomes the bound.
   `texture_patch::texture_bytes_since`.
 - `written_since` is called after the batched look, before that range is read.
 - The `Ordered` and `Checked` wrappers keep forwarding `watch_many` and `written_since`.
+
+### Step 0 result (2026-12-04, bus 02, `20261204-083351-f5s0-nep`): the gate is not met
+
+Per 10 s window (7440b05f, reverted in 1acba406):
+
+| Scene | Signature made before | Same bytes as well |
+|---|---:|---:|
+| Title, menus | 94-100% | 83-96% |
+| Story, animated | 98-100% | about 22% |
+| Story, still | 83-99% | 74-90% |
+| **Combat** | **40-68%** | **10-45%** |
+
+- The counter hashed every bound byte, kept textures whole, on every draw: about 620 µs a
+  draw. Combat fell to 5 fps and the route's tutorial check failed. No runtime faults.
+  Reverted, so it can't slow anyone's progress runs. The combat figures are from those slow
+  frames.
+- **F5 as planned (reuse a whole request when nothing changed) is a no-go:** in combat, at
+  most 45% of draws keep their bytes.
+- Most draws do keep their **signature** outside combat (83-100%), and 40-68% in it. A
+  narrower recipe would still pay: signature → modules, second passes, read plans and
+  binding layout, with every range read as now (through the patch paths). It saves the
+  programs phase (1.85 ms) and the per-draw plan work, not the reads.
+- Watch looks in the same run: 160-180 ms per 10 s with audit-exec's look fix (2.6 s before).
