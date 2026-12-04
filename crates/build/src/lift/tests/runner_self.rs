@@ -63,7 +63,7 @@ fn probing() -> bool {
 fn the_image_answers_only_after_the_end_check_and_only_in_an_untraced_run() {
     let source = super::super::source(&super::super::manifest(&[]), 0x40_0000).expect("source");
     let first = "{lx_ending(c);return;}\
-                 if(answers_self(c,x)||answers_mutex(c,x)||answers_agc(c,x)||answers_gnm(c,x)\
+                 if(answers_self(c,x)||answers_sync(c,x)||answers_agc(c,x)||answers_gnm(c,x)\
                  ||answers_yield(c,x))return;";
     assert!(source.contains(first));
     assert!(source.contains("static uint32_t self_index=UINT32_MAX;"));
@@ -75,39 +75,30 @@ fn the_image_answers_only_after_the_end_check_and_only_in_an_untraced_run() {
     assert!(source.contains(&base));
 }
 
-/// The image's mutex protocol uses os's word layout, seal, answer and call order, and the host's
-/// index for its calls; it is off in the runs that are compared or traced.
+/// F6 uses os's slot layout and seals and the host's index for its make calls; it answers every
+/// mutex and condition in a continuing, untraced run unless `PSXRS_LIFT_SYNC_HOST` is set.
 #[test]
-fn the_runner_and_os_agree_on_the_mutex_protocol() {
-    use os::startup_mutex::image::{PROTOCOL, RETRY, SEAL};
+fn the_runner_and_os_agree_on_f6() {
+    use os::startup_mutex::image::{SEAL, WORD_AT};
+    use os::startup_mutex::make::{COND_SEAL, PROTOCOL};
     let source = super::super::source(&super::super::manifest(&[]), 0x40_0000).expect("source");
-    let slow = crate::cli::lift_run::lift_protocol::imports::MUTEX_SLOW_INDEX;
+    let make = crate::cli::lift_run::lift_protocol::imports::SYNC_MAKE_INDEX;
     for line in [
-        format!("#define LX_MUTEX_SEAL {SEAL:#x}ull"),
-        format!("#define LX_MUTEX_RETRY {RETRY:#x}ull"),
-        format!("#define LX_MUTEX_SLOW {slow:#x}u"),
-        "#define LX_MUTEX_WORD 0x60".to_owned(),
-        "#define LX_MUTEX_MAGIC 0x68".to_owned(),
-        "#define LX_MUTEX_KIND 0x70".to_owned(),
+        format!("#define LX_SYNC_MUTEX {SEAL:#x}ull"),
+        format!("#define LX_SYNC_COND {COND_SEAL:#x}ull"),
+        format!("#define LX_SYNC_MAKE {make:#x}u"),
+        format!("#define LX_SYNC_WORD {WORD_AT:#x}"),
+        "#define LX_SYNC_MAGIC 0x68".to_owned(),
+        "#define LX_SYNC_KIND 0x70".to_owned(),
     ] {
         assert!(source.contains(&line), "{line}");
     }
-    let order = "enum{MX_LOCK,MX_TRY,MX_TIMED,MX_UNLOCK,MX_DESTROY,MX_WAIT,MX_TIMEDWAIT};";
-    assert!(source.contains(order));
-    let wanted = [
-        "mutex_lock",
-        "mutex_trylock",
-        "mutex_timedlock",
-        "mutex_unlock",
-        "mutex_destroy",
-        "cond_wait",
-        "cond_timedwait",
-    ];
-    assert_eq!(PROTOCOL, wanted);
-    // Off unless asked for (G44): the host answers every mutex call by default.
-    let unless = "if(!getenv(\"PSXRS_LIFT_MUTEX_IMAGE\")||!getenv(\"PSXRS_X5_CONTINUE\")\
-                  ||getenv(\"PSXRS_X5_IMPORT_TRACE\")||getenv(\"PSXRS_THREAD_TRACE\"))return;";
-    assert!(source.contains(&format!("static void start_mutexes(void){{{unless}")));
+    assert_eq!(PROTOCOL, ["sync_mutex_make", "sync_cond_make"]);
+    let gate = "static void start_sync(void){if(getenv(\"PSXRS_LIFT_SYNC_HOST\")\
+                ||!getenv(\"PSXRS_X5_CONTINUE\")||getenv(\"PSXRS_X5_IMPORT_TRACE\")\
+                ||getenv(\"PSXRS_THREAD_TRACE\"))return;";
+    assert!(source.contains(gate));
+    assert!(!source.contains("answers_mutex"), "S7a is gone");
 }
 
 #[test]
