@@ -125,6 +125,16 @@ class Sustain(unittest.TestCase):
         self.assertFalse(result['sustained_verified'])
         self.assertTrue(all(a['observed'] is None for a in result['actions']))
 
+    def test_one_slow_status_is_retried_but_silence_is_still_inconclusive(self):
+        c = self.controller([WORLD])
+        answers = iter([True, False])  # first check muted, second answers
+        def check(): c.run.mute = next(answers, True)
+        c.run.check = check
+        self.assertEqual(c.snapshot('x')['capture'][-5:], 'x.png')
+        c.run.check = lambda: setattr(c.run, 'mute', True)
+        with self.assertRaises(play_controls.Inconclusive):
+            c.snapshot('y')
+
     def test_a_failed_guard_stops_sustaining_without_input(self):
         loading = dict(WORLD, world_candidate=False)
         c = self.controller([TUTORIAL] * 2 + [WORLD] * 10 + [loading])

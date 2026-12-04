@@ -32,6 +32,8 @@ class QuietRun(Watch, play_steps.Run):
         self.next_status, self.load, self.log_at = 0.0, Load(), 0
         self.reader, self.gpu_text = play_gpu.look, play_gpu.memory
         self.controlled = scenario.get('controlled')
+        # Seconds between watch captures: a PS5 capture can stall the guest for seconds (S1).
+        self.watch_every = float(scenario.get('watch_every', 5.0))
         self.route_result = dict(required=bool(self.route), verdict='pending' if self.route
                                  else 'not-required', stage=None, completed=0)
 
