@@ -53,6 +53,12 @@ impl Context {
         Self::create_for(index, false)
     }
 
+    /// On the card `PSXRS_GPU_BUS` names (`device_order::selected_index`).
+    #[allow(dead_code)] // The tests' own devices; the host picks its card in `present`.
+    pub fn create_selected() -> Result<Self, Error> {
+        Self::create(super::device_order::selected_index()?)
+    }
+
     /// `presenting` adds the surface and swapchain extensions a window needs.
     pub fn create_for(index: usize, presenting: bool) -> Result<Self, Error> {
         // SAFETY: ash loads the process Vulkan loader and owns its function table.

@@ -27,6 +27,12 @@ pub(crate) struct Place {
 
 /// The bus `PSXRS_GPU_BUS` asks for (bus 04 when unset); anything but one or two hex digits is
 /// refused by name.
+/// The physical device index of the card `PSXRS_GPU_BUS` names (bus 04 unless set): what
+/// every device the crate opens uses, its tests' included.
+pub(crate) fn selected_index() -> Result<usize, Error> {
+    index_of_bus(requested_bus()?)
+}
+
 pub(crate) fn requested_bus() -> Result<u32, Error> {
     parse_bus(std::env::var(GPU_BUS_ENV).ok().as_deref())
 }

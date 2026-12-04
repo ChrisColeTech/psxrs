@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use os::GuestAccess;
-use shader::{FetchShader, ShaderStage, WordPath};
+use shader::{FetchShader, ShaderStage, UntypedFormat, WordPath};
 
 use super::modules::{Key, Module, Modules};
 use crate::constants::registers::*;
@@ -86,10 +86,12 @@ fn stage(
     let code = (kind == ShaderStage::Vertex, &program.code);
     let input_enable = registers.get(PIXEL_INPUT_ENABLE);
     let modes = (input_enable, modules.preserves_special_floats);
-    // The first pass finds where the program's image descriptors are; the second is given
-    // their words, so each image has the shape its descriptor says.
+    // The first pass finds where the program's image descriptors and untyped loads' V#s are;
+    // the second is given their words, so each image has the shape its descriptor says and
+    // each untyped load the format its V# says.
     let key = Key::new(code, modes, &user_data, fetch.as_deref());
     let mut module = modules.module(&key, program.found.hash)?;
+    let mut second = None;
     if !module.resources.images.is_empty() {
         let tables =
             module
@@ -103,12 +105,37 @@ fn stage(
                         .map(|r| Ok((r.location.clone(), words.next()?.to_vec())))
                         .collect::<Result<Vec<_>, Error>>()
                 })?;
-        module = modules.module(&key.with_tables(tables), program.found.hash)?;
+        second = Some(key.clone().with_tables(tables));
+    }
+    if !module.resources.untyped.is_empty() {
+        let formats = untyped_formats(&module, modules, &user_data, memory)?;
+        second = Some(second.unwrap_or_else(|| key.clone()).with_untyped(formats));
+    }
+    if let Some(key) = second {
+        module = modules.module(&key, program.found.hash)?;
     }
     Ok(Stage {
         module,
         user_data,
         fetch,
+    })
+}
+
+/// Each untyped format load's format, from word 3 of its V# (`shader::UntypedFormat`). A V#
+/// without a rule stops the draw by name.
+fn untyped_formats(
+    module: &Module,
+    modules: &mut Modules,
+    user_data: &[u32],
+    memory: &dyn GuestAccess,
+) -> Result<Vec<UntypedFormat>, Error> {
+    let reads = &module.untyped_reads;
+    reads.with(&mut modules.read_scratch, user_data, memory, |words| {
+        let each = module.resources.untyped.iter().map(|_| {
+            let word = words.next()?.get(3).copied().unwrap_or_default();
+            UntypedFormat::of_gfx7(word).map_err(|error| Error::Shader(error.to_string()))
+        });
+        each.collect()
     })
 }
 

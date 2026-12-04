@@ -25,6 +25,7 @@ mod ops;
 mod plan;
 mod program;
 mod thread_address;
+mod untyped_format;
 mod vertex;
 
 pub use agc::{AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage};
@@ -57,4 +58,5 @@ pub use plan::{
     SamplerResource,
 };
 pub use program::{Carry, ExportTarget, Loop, Operation, Program, Value};
+pub use untyped_format::UntypedFormat;
 pub use vertex::{FetchAttribute, FetchShader, VertexInput};

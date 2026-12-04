@@ -8,7 +8,6 @@ use gpu::formats::spirv::relink;
 use gpu::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
 use shader::CompiledShader;
 
-use crate::constants::PHYSICAL_DEVICE_INDEX;
 use crate::services::platform::{Context, RenderDevice};
 use crate::services::renderer::request::{
     Bound, DrawRequest, StageRequest, StreamBytes, TargetSpec,
@@ -103,12 +102,12 @@ pub struct Device {
 
 impl Device {
     pub fn create() -> Self {
-        let context = Context::create(PHYSICAL_DEVICE_INDEX).expect("physical device 1");
-        let driver = context.properties.driver_version;
+        let context = Context::create_selected().expect("the PSXRS_GPU_BUS device");
+        let (driver, bus) = (context.properties.driver_version, context.place.bus);
         let name = context.device_name().expect("a device name");
         Self {
             device: RenderDevice::create(&Arc::new(context)).expect("a render device"),
-            name: format!("physical device {PHYSICAL_DEVICE_INDEX}, {name}, driver {driver}"),
+            name: format!("PCI bus {bus:02x}, {name}, driver {driver}"),
             next: 0x1000,
         }
     }

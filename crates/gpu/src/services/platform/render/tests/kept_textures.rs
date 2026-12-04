@@ -71,11 +71,14 @@ fn with(address: u64, bytes: TextureBytes) -> DrawRequest {
 }
 
 fn kept(device: &RenderDevice, address: u64) -> KeptTexture {
-    device.kept_texture(&key(address)).expect("kept")
+    device.texture_index().kept(&key(address)).expect("kept")
 }
 
 fn held(device: &RenderDevice, address: u64) -> Option<Arc<Image>> {
-    device.kept_texture(&key(address)).map(|kept| kept.image)
+    device
+        .texture_index()
+        .kept(&key(address))
+        .map(|kept| kept.image)
 }
 
 /// The image the batch's last draw holds.

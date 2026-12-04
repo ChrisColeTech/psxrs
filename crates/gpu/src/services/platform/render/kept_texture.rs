@@ -7,11 +7,32 @@ use std::sync::Arc;
 use os::watch::Stamp;
 
 use crate::services::platform::resources::Image;
+use crate::services::renderer::request::TextureKey;
 
 pub(crate) struct KeptTexture {
     pub(super) image: Arc<Image>,
     pub(super) source: Arc<[u8]>,
     pub(super) stamp: Option<Stamp>,
+}
+
+/// The kept textures, looked up without the device: the recorder records under the device's
+/// lock while the interpreter looks (docs/12 F4). A look takes only the cache's own lock.
+#[derive(Clone)]
+pub(crate) struct KeptIndex(Arc<Look>);
+
+type Look = dyn Fn(&TextureKey) -> Option<KeptTexture> + Send + Sync;
+
+impl KeptIndex {
+    pub(super) fn new(
+        kept: impl Fn(&TextureKey) -> Option<KeptTexture> + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(kept))
+    }
+
+    /// The image held for `key` and the bytes it was made from. Changes nothing.
+    pub fn kept(&self, key: &TextureKey) -> Option<KeptTexture> {
+        (self.0)(key)
+    }
 }
 
 impl KeptTexture {

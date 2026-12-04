@@ -19,5 +19,5 @@ mod vulkan;
 pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use present::Presenter;
-pub(crate) use render::{KeptTexture, RenderDevice};
+pub(crate) use render::{KeptIndex, KeptTexture, RenderDevice};
 pub use vulkan::execute_compute;

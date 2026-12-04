@@ -31,11 +31,6 @@ fn read_bytes(format: vk::Format, extent: vk::Extent2D) -> Result<u64, Error> {
 }
 
 impl RenderDevice {
-    /// Whether a render target lives at this guest address.
-    pub fn has_target(&self, address: u64) -> bool {
-        self.targets.contains_key(&address)
-    }
-
     /// The colour target at this address, with its format, when something was rendered into
     /// it. The caller has called `finish`.
     pub(in crate::services::platform) fn shown(

@@ -78,6 +78,7 @@ impl DeviceRenderer {
         // Only this reads a target's memory, and only its HTILE, so it needs the memory
         // without the check. It never writes it. Its counted clears and checks need the
         // device as it stands.
+        self.recorder.note_targets(&made.request);
         let mut device = self.recorder.device()?;
         let on_device = || self.cleared.draw(&mut device, &made.request, used, guest);
         gfx10_times::timed(Part::Device, on_device)
