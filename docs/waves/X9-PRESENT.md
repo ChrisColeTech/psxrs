@@ -207,7 +207,25 @@ P06 deviation from the plan above: the 12-surface case runs at the `RenderDevice
 a title of 12 HTILE surfaces, which do not fit the 1 MiB title fixture. The CPU test covers
 12 waiting clears settled by one finish, each recorded.
 
-**Device-unproven until the granted fixture run:** 1,000+ presents with resizes, minimizes
+**Device run (lead grant, bus 04 / PCI `00000000:04:00.0`, RTX 5090, after merging main
+`c066109`; validation layer 1.4.363 from `VK_LAYER_PATH`, loaded per loader log):**
+
+| Run | Result |
+|---|---|
+| Lifecycle fixture (PID 40204, 6 s) | pass: 1,359 accepted frames, 12 sizes, 3 minimizes, 96 panel presents, 3 lifetimes; 18 captures incl. 3 grey at 0x80 (R4); P07b 1 submit per target and per surface present (32 + 2 minimized, ×3), retained read-back byte-equal every frame; **0 VUID lines (0 `00067`, 0 `04441`)** |
+| Close order | close requested `.116` → presentation stop `.117` → detached `.137` → destroying window `.146` → DestroyWindow returned `.149`; no present failure line |
+| `gpu` lib `services::platform::render::` | 67 passed, incl. `counted_batches` (12 counted draws, 1 batch, 12 exact counts); 0 VUID |
+| `gfx10_htile_batches` | passed with the new P06 batch counts; 0 VUID |
+| `gfx10_batches` | passed; 0 VUID |
+
+G40: the fixture's close shows detach completing before `DestroyWindow`, with no
+surface-loss error. The title-run occurrences (P03/P04) predate this ordering; a title close
+is not yet observed with it.
+
+**Still device-unproven:** the Tetris A/B for P06 (alone batches 12 → 1 per frame, 0 pixel
+differences), a stop panel in a stopped title window (G34), a title close (G40).
+
+Superseded note, before the run: 1,000+ presents with resizes, minimizes
 and close and no `00067` or new VUID; the close-order lines in the fixture's output; one
 submission per target and per surface present (32 frames each per lifetime, plus 2 while
 minimized); retained read-back byte-equal to the frame just presented, every frame.
