@@ -107,6 +107,46 @@ each run the copy into the retained image (one submit + wait), then `show` runs 
    per present of a target and of a surface, and that every retained read-back is
    byte-equal to the bytes written. Acceptance: 2→1 submits, captures byte-equal.
 
+## S2 plan (P06, PS5 counted-clear batching)
+
+**Characterization (from recorded evidence; CPU only).** docs/09 E-T row: 2,696 frames,
+target-shown 2,696 batches (1 a frame), alone 32,352 (12.000 a frame). Today every HTILE
+clear runs `alone()`: it first finishes the open batch (counted as `alone` too when it holds
+draws), then the clear by itself. So 12 alone batches a frame is either 12 clears with no
+recorded draw between them, or fewer clears each after a draw (the boot frame of run 17 had
+14 clears, 7 colour and 7 depth). Batch counts cannot tell these apart. What makes P06 safe
+either way is that it never relies on adjacency: a clear joins the open batch whatever came
+before it, and dependence, not position, decides when the batch must end. Tetris's A/B
+settles the count: `alone` batches a frame should fall from 12 to 1 if nothing between the
+clears depends on them.
+
+**What depends on a pending clear.** The query wraps only the clear draw, so other draws in
+the same batch never change its count (the queue order is the same as before). The cleared
+record is read only by `Cleared::check`, which a depth test on a surface with HTILE runs. So
+pending clears are settled before: any such test; any draw whose depth target is a pending
+surface; a second clear of the same surface. Settling = finish the batch (`Flush::Alone`),
+then in queue order: take each clear's own count, read HTILE again (after), and `add` the
+record only if the exact count is width × height of one 3-vertex rectangle and before ==
+after. A pending clear is never "cleared". Its point is the queue-time point, so a point
+between the clear and a test refuses the test exactly as before. A late after-read can only
+find more changes (a refusal), never fewer.
+
+**Device side.** Each counted draw already owns its occlusion pool (`DrawObjects.samples`);
+only `ending::queries` collapsed them to one count. Now each counted draw carries a token,
+`queries` returns every (token, count) in record order, and the device keeps them until taken,
+whatever ended the batch (full, target shown, buffer end, alone). `record_counting` returns
+the token; `count(token)` takes it. A count that is missing (a batch sent on the overlap path,
+which PS5 does not use) is unknown, so coverage is not proven. `draw_counting` stays for the
+device tests only. Query-pool reuse is not part of this slice (a pool a counted draw, as
+today).
+
+**Tests.** CPU: pending/settle order, same-surface clear, partial clear, missing count and
+HTILE changes, over a fake count source. Device (folded into the grant):
+`gfx10_htile_batches` and `gfx10_batches` expectations updated (a clear no longer adds its own
+batch; alternating clear/test still ends one batch per test), plus a new case: 12 clears on 12
+surfaces, then 12 tests, give one `alone` batch, 12 HTILE tests accepted (each proves an exact
+count) and an all-green frame.
+
 ## Built
 
 | Commit | What | CPU evidence |
@@ -116,6 +156,13 @@ each run the copy into the retained image (one submit + wait), then `show` runs 
 | `288c83b` | `2655cca` typed `LifecycleStop`, without `RenderUse` | same, plus `present_close`, close-gate and graphics close tests |
 | `ae41469` | G40 close-order lines; fixture reply contract | `reply_ends_at_disconnect_only_when_terminated` |
 | S4 commit | P07b: `present/fill.rs`; `Swapchain::present` records the fill before the blit; the fill runs alone only when nothing was acquired; `present_image` seam; `Commands` submission count (test builds only) | gpu tests; the fixture part `tests/one_submit.rs` is device-only |
+
+| S2 commit | P06: `render/samples.rs` `Counts`, `record_counting`, `count`; `ending::queries` keeps every (token, count); `gfx10/pending.rs` waiting clears and `settle`; `htile.rs` queues clears and settles before tests, draws on a waiting surface and a second clear of one; `draw_counting` is test-only | 4 CPU tests in `gfx10/tests/pending.rs`; gpu tests, clippy, style; device expectations updated in `gfx10_htile_batches`/`gfx10_batches`; new device test `render/tests/counted_batches.rs` |
+
+P06 deviation from the plan above: the 12-surface case runs at the `RenderDevice` level
+(12 counted draws among 13 normal ones: one batch, 12 exact counts, each taken once), not as
+a title of 12 HTILE surfaces, which do not fit the 1 MiB title fixture. The CPU test covers
+12 waiting clears settled by one finish, each recorded.
 
 **Device-unproven until the granted fixture run:** 1,000+ presents with resizes, minimizes
 and close and no `00067` or new VUID; the close-order lines in the fixture's output; one

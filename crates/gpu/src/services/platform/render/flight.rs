@@ -54,7 +54,7 @@ impl RenderDevice {
         &mut self,
         request: &crate::services::renderer::request::DrawRequest,
     ) -> Result<(), Error> {
-        self.add(request, false)?;
+        self.add(request, None)?;
         if self.batch.is_full() || self.held.memory.is_full() {
             self.send(Flush::Full)?;
         }
