@@ -102,6 +102,19 @@ def references(scenario, name=None):
         paths.add(controlled['tutorial_reference'])
         if controlled.get('mode') == 'observation':
             paths.add(controlled['loading_reference'])
+        elif controlled.get('combat_references'):  # C2: reviewed HUD + response regions
+            import play_combat
+            manifest = external(controlled['combat_references'])
+            if play_combat.load(manifest) is None:
+                raise ValueError('strict combat requires its reviewed manifest (inconclusive)')
+            data = json.loads(manifest.read_text(encoding='utf-8'))
+            for check in data['hud'].values():
+                image = (manifest.parent / check['file']).resolve()
+                if not image.is_relative_to(manifest.parent):
+                    raise ValueError('combat reference escapes manifest directory')
+                paths.add(str(image))
+            paths.add(str(manifest))
+            manifests.add(manifest)
         else:
             manifest = external(controlled['response_references'])
             data = json.loads(manifest.read_text(encoding='utf-8'))

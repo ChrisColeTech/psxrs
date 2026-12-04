@@ -1,4 +1,5 @@
-"""Granted runs use PCI bus04; one game/test workload across both cards.
+"""Granted runs use the PCI bus the grant names (`--bus`, bus 04 unless given); one game/test
+workload on that card. The other card is another lane's and is not looked at.
 Builds and desktop apps do not count. Availability never substitutes for the lead's grant.
 """
 import ctypes
@@ -10,6 +11,19 @@ from play_gpu_process import BUILD, GAME, LAUNCHER, ancestors, descendants, verd
 
 BUS = '00000000:04:00.0'
 LOG_BUS = 'PCI bus 04'
+# The host's variable for its card (crates/gpu/src/constants.rs).
+ENV = 'PSXRS_GPU_BUS'
+
+
+def use(bus):
+    """Makes `bus` (two hex digits, '02' or '04') the granted card; its name, as the game's
+    environment takes it. Anything else is refused before a run starts."""
+    global BUS, LOG_BUS
+    text = str(bus).strip().lower()
+    if len(text) != 2 or any(digit not in '0123456789abcdef' for digit in text):
+        raise SystemExit('--bus %r is not a PCI bus: two hex digits, such as 02 or 04' % bus)
+    BUS, LOG_BUS = '00000000:%s:00.0' % text.upper(), 'PCI bus %s' % text
+    return '%s=%s' % (ENV, text)
 LOOK_GAP = 0.0
 LAND_LIMIT = 30.0
 WATCH_EVERY = 1.0
@@ -84,10 +98,10 @@ def look():
 
 
 def busy(rows, processes, ours=()):
-    """A line for each conflicting workload on either card, excluding our owned tree."""
+    """A line for each conflicting workload on the granted card, excluding our owned tree."""
     found = []
     for bus, pid, path in rows:
-        if pid in ours:
+        if pid in ours or bus != BUS:
             continue
         why = verdict(pid, path, processes)
         if why:
@@ -96,24 +110,24 @@ def busy(rows, processes, ours=()):
 
 
 def start_check(say, looks=1, gap=LOOK_GAP, reader=look, sleep=time.sleep):
-    """Immediate cross-card check; availability does not confer a lead GPU grant."""
+    """Immediate check of the granted card; availability does not confer a lead GPU grant."""
     for number in range(looks):
         if number:
             sleep(gap)
         try:
             rows, processes = reader()
         except (OSError, subprocess.SubprocessError) as error:
-            return 'GPU 1 cannot be read: %s' % error
-        on = ['%s %d %s' % (bus, pid, path) for bus, pid, path in rows]
-        say('Both GPUs look %d: %s' % (number + 1, '; '.join(on) or 'nothing listed'))
+            return '%s cannot be read: %s' % (LOG_BUS, error)
+        on = ['%s %d %s' % (bus, pid, path) for bus, pid, path in rows if bus == BUS]
+        say('%s look %d: %s' % (LOG_BUS, number + 1, '; '.join(on) or 'nothing listed'))
         found = busy(rows, processes)
         if found:
-            return 'GPU 1 is in use: %s' % '; '.join(found)
+            return '%s is in use: %s' % (LOG_BUS, '; '.join(found))
     return None
 
 
 def landed(rows, processes, player, output):
-    """(done, why not): whether our player is on bus 04 by its log's graphics line and by
+    """(done, why not): whether our player is on the granted bus by its log's graphics line and by
     nvidia-smi. `done` is set when the answer can no longer change."""
     graphics = [line for line in output.splitlines() if line.startswith('graphics:')]
     if graphics and LOG_BUS not in graphics[0]:
@@ -130,8 +144,9 @@ def landed(rows, processes, player, output):
 
 
 class Watcher(threading.Thread):
-    """Looks at bus 04 every `every` seconds while a run goes on. The first time something that
-    is not ours makes it busy, `on_busy` is called with why (it quits our player) and it stops."""
+    """Looks at the granted bus every `every` seconds while a run goes on. The first time
+    something that is not ours makes it busy, `on_busy` is called with why (it quits our player)
+    and it stops."""
 
     def __init__(self, player, on_busy, reader=look, every=WATCH_EVERY):
         super().__init__(daemon=True)

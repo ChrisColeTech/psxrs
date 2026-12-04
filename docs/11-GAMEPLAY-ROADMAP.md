@@ -9,11 +9,16 @@ CPU-only command for this document (no build, no title run, no GPU work).
 
 ## 1. Definition: what "playable" means here
 
-Governing order (docs/00 head): the owner's instructions, then docs/00, then older docs. The most
-recent owner-directed acceptance text is docs/09 §7.4 (with §1, §7.3) and docs/10 §1's owner
-correction; docs/01 X9 ("first controllable gameplay at the FPS goal") is the older, looser line.
+**Owner correction, 2026-12-04:** the table below was never signed off. It was the analysis
+agent's copy of docs/09 §7.4 (a planning audit's own acceptance design), not the owner's standard.
+**The standard is the one the owner set for nxrs:** each title gets past its intro into controllable
+gameplay and plays **a few minutes of real movement at 60 fps**, with a correct picture and no crash,
+on the real build with the owner's settings. Its sources are nxrs rule zero (2026-11-18) and
+"test like the owner plays" (2026-12-02). Not required: 2×600 s sessions,
+percentile/rolling-window gates, an audio drift limit, or strict per-action combat proofs. The
+table is kept below for history only; it does not govern.
 
-| # | Criterion (checkable) | Source |
+| # | Criterion (superseded, history only) | Source |
 |---|---|---|
 | D1 | **Titles:** PS4 *Neptunia x Senran Kagura: Ninja Wars* (CUSA29604) and PS5 *Tetris Forever* (PPSA25646), **lift** backend. Two-title acceptance is "not all PS4/PS5 games". Native counts only if a native claim is made | docs/09 §1, §7.4; docs/01 X9 "where supported" |
 | D2 | **Controls:** a state-verified active route through the pipe — Neptunia movement, camera, attacks outside the tutorial with hit/HUD progression; Tetris move/rotate/drop/hold with board, line and score progression; game-over ends the sample | docs/09 §7.3, §7.4 |
@@ -64,6 +69,7 @@ Sizes: **S** ≤ half day, **M** 1–2 days, **L** 3–5 days, for one agent. "G
 | **S5** | P08a resolved import handles | Not in source: every call builds owned `(module, nid)` keys (**checked** `crates/os/src/registry.rs:70-79`) | docs/09 P08 row: 0 semantic differences across both `Args` adapters; `PSXRS_LIFT_BENCH` round trip measured before/after | S | no (bench is CPU); title effect folds into S7 | `os/src/registry.rs`, `build/src/cli/lift_run/lift_protocol/{slot_workers,serve}.rs` |
 | **S6** | P08b dispatch | Conditional on S1's ≤20 s sample (docs/09 P08 row) | as docs/09 | M | sample only | translator `emit_flow.rs`, `emit_table.rs`, `runner.rs` |
 | **S7a–d** | **From S1 (2026-12-03, HARNESS-LANE.md `1264795`):** Neptunia combat 14.1–14.8 fps, ~67 ms/frame on thread 1 (submit 35.4 = reads 16.5 + recording 5.5 + other draw 6.8 + GPU waits 5.1; equeue wait 10.8; game code 10.6; import transport 10.0 = 3,130 × 3.2 µs; other 3.5). Tetris 57.9 fps, paced by its submit thread (building 5.8, device 7.65, present 1.07). Items: **S7a** mutex fast path in the image (≤6.4 ms, lane 2); **S7b** identify and remove the exposed equeue/GPU waits (≤16 ms, lane 2 diagnoses, gpu fix lane 1); **S7c** submit reads phase (≤16.5 ms, lane 1); **S7d** per-draw CPU work, 296 draws (≤12 ms, lane 1). All four together still leave ~20 ms, so Neptunia needs nearly all of them | each with its matched A/B | M each | per A/B | as listed |
+| **A1–A3 (owner-approved 2026-12-04, docs/12)** | **A1 = F1:** asynchronous GPU command thread, one frame in flight (lane 1 leads, lane 2 does the os side). **A2 = F2:** fault-based write tracking with a shared dirty bitmap. **A3 = F3:** guest memory as a section shared with the player (both A2 and A3 go to the audit-exec agent, `wave-audit-exec`, with F8 shader ops alongside). Owner: "plan it then build it"; no benchmark gate | both titles at 60 | L each | A/B | per plan |
 | **S8a–c** | **Tetris residual (lane 1, `e2b4fd3`, 2026-12-04):** median 17.0–17.7 ms comes from the submit thread's own work, about 17.8 ms/frame, not pacing. `sceAgcDriverSubmitDcb` 15.0 ms (draw building 6.6, device 7.3 with two GPU waits of 0.77 and 0.68, flips 0.96); import transport about 1.7 ms (about 570 AGC calls). **S8a** AGC register-patch/state calls answered in the runner (≤1.7 ms, lane 2); **S8b** no CPU wait for the last batch before present (≤0.68 ms, lane 1); **S8c** sampler on draw building if still short (lane 1) | Tetris §7.4 | S–M | A/B | runner; present |
 | **S7** | Neptunia patches from S1 | Unknown until S1. docs/09 §2.4: 22 ms residual is unattributed; P01–P06 are mostly PS5 or already merged. The known queue does not close a 4× gap | Each patch: component count removed + matched A/B ≤3% rule (docs/09 §7.2) | M each, count open | yes per patch A/B | decided by S1 |
 

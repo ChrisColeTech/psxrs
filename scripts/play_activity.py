@@ -38,7 +38,7 @@ class Activity:
 
     def result(self, reason):
         probes = [a for a in self.actions if a['kind'] != 'close']
-        verified = {a['kind'] for a in probes if a.get('observed') is True}
+        verified = {a['kind'].replace('sustain-', '') for a in probes if proven(a)}
         return dict(reason=reason, observations=self.observations, actions=self.actions,
                     mode='observation' if self.observation_only else 'strict',
                     active_interval_status='pending/manual-review' if self.observation_only else 'observed',
@@ -46,17 +46,27 @@ class Activity:
                     game_over_at=self.game_over_at, sustained=self.sustained,
                     sustained_verified=sustained_verified(self.sustained, self.observation_only),
                     input_response_verified=not self.observation_only and bool(probes) and self.required <= verified and all(
-                        a.get('observed') is True for a in self.actions))
+                        proven(a) for a in self.actions))
 
     def save(self, folder, reason):
         (Path(folder) / 'activity.json').write_text(
             json.dumps(self.result(reason), indent=1), encoding='utf-8')
 
 
+def proven(action):
+    """An action's verified response; a C2 attack in a sustained cycle is proved by its cycle
+    (one hit or defeat per lock-on and three attacks; lead, swings miss)."""
+    if action.get('navigation'):
+        return True  # a move toward an enemy (no-target cycle) is not a claimed response
+    return action.get('cycle_proved', action.get('observed')) is True
+
+
 def sustained_verified(stats, observation_only=False):
     """A sustained policy ran its whole budget: pieces placed, every landing exact, no
     game-over. Never true for observation-only acquisition or when no policy ran."""
-    return bool(stats) and not observation_only and stats['pieces'] > 0 and \
+    done = stats.get('pieces', stats.get('actions', 0)) if stats else 0
+    return bool(stats) and not observation_only and done > 0 and \
+        stats.get('progressed', True) and stats.get('engaged', True) and \
         stats['mismatches'] == 0 and not stats['game_over'] and \
         stats['reason'] == 'sustained budget completed'
 
@@ -126,8 +136,17 @@ def markdown(activity, measured):
                 measured['frame_source'], measured['accepted_presents'],
                 measured['ps5_submit_counters']),
             '- Full-log faults: %d' % len(measured['faults']),
-            '', '| probe | command accepted | observed response | before / after |',
-            '|---|---|---|---|'] + [
-                '| %s | %s | %s | %s / %s |' % (
+            '', '| probe | command accepted | observed response | change / no-input baseline '
+            '(min, margin) | before / after |', '|---|---|---|---|---|'] + [
+                '| %s | %s | %s | %s | %s / %s |' % (
                     a['kind'], a.get('issued', False), a.get('observed', False),
-                    a.get('before', ''), a.get('after', '')) for a in activity['actions']]
+                    against_baseline(a.get('measured')), a.get('before', ''), a.get('after', ''))
+                for a in activity['actions']]
+
+
+def against_baseline(found):
+    """A C2 response beside its no-input baseline, or '-' for actions without one."""
+    if not found:
+        return '-'
+    return '%s / %s (%s, %s)' % (found['change'], found['baseline'], found['min_change'],
+                                 found['margin'])

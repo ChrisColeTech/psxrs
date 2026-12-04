@@ -53,8 +53,8 @@ class Controller:
             row = self.snapshot(name)
             if row['state'] == state:
                 return row
-            if row['state'] == 'game-over':
-                raise Inconclusive('game-over: active interval ended')
+            if row['state'] in ('game-over', 'complete'):
+                raise Inconclusive('%s: active interval ended' % row['state'])
             self.run.wait(0.5)
         raise Inconclusive('required %s checkpoint not established' % state)
 
@@ -111,6 +111,12 @@ class Controller:
                 self.world_frame(row)
         for kind, names, hold in [('move_left', 'LLeft', 0.8), ('move_right', 'LRight', 0.8),
                                   ('camera', 'RRight', 0.5), ('attack', 'Square', 0.3)]:
+            if not self.observation_only and play_sustain.combat_of(self):  # C2 baseline proof
+                if kind == 'attack':
+                    continue  # swings miss: attacks are proved per lock-on cycle (sustained)
+                if not (play_sustain.proved(self, kind, names, hold, kind) or {}).get('observed'):
+                    raise Inconclusive('%s not proved over its no-input baseline' % kind)
+                continue
             before = self.snapshot('controls-before-' + kind)
             if self.observation_only:
                 self.world_frame(before)
@@ -131,6 +137,8 @@ class Controller:
                 action['enemy_progress_observed'] = self.observer.response('enemy', before, after)
             if not action['observed']:
                 raise Inconclusive('%s input issued, response not established' % kind)
+        if self.spec.get('sustain') and not self.observation_only:  # C2: proved cycles
+            return play_sustain.strict(self, float(self.spec['sustain']))
 
     def world_frame(self, row):
         if row.get('overlay_gone') is not True or row.get('world_candidate') is not True:
