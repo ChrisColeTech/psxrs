@@ -152,7 +152,9 @@ static inline void lx_vec_fp(Cpu *c,int op,int d,int ar,uint64_t aa,int br,uint6
   uint8_t a[32],b[32],z[32]; lx_vec_get(c,ar,aa,n,a); lx_vec_get(c,br,ba,n,b); memcpy(z,a,n);
   uint32_t lanes=scalar?1:n/ew;
 #if !defined(__wasm__)
-  int old_round=fegetround(); fesetround(lx_round_mode(c->mxcsr)); feclearexcept(FE_ALL_EXCEPT);
+  /* feclearexcept clears the hardware's flags, which may be the guest's not yet folded. */
+  lx_mxcsr_fold(c); int old_round=fegetround(); fesetround(lx_round_mode(c->mxcsr));
+  feclearexcept(FE_ALL_EXCEPT);
 #endif
   for(uint32_t i=0;i<lanes;i++) { if(ew==4) { float x,y,r; memcpy(&x,a+i*4,4);
     memcpy(&y,b+i*4,4); r=lx_fp32(c,op,x,y); memcpy(z+i*4,&r,4); }

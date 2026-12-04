@@ -37,7 +37,7 @@ int main(void) {
       c.gpr[0] = 0x123456789abcdefull; c.gpr[1] = 3; c.gpr[2] = 0x804;
       c.gpr[4] = 0x3000; c.gpr[6] = PASSES; c.gpr[7] = 0x2000;
       QueryPerformanceCounter(&start);
-      functions[i](&c);
+      lx_guest_call(&c, functions[i]);
       QueryPerformanceCounter(&end);
       double ns = (double)(end.QuadPart - start.QuadPart) * 1e9 / (double)hz.QuadPart / PASSES;
       if (c.halted) { best = -1; break; }

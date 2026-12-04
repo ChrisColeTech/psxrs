@@ -84,6 +84,7 @@ fn runner_source() -> String {
     let measure = MEASURE.replace("LX_BOUND", &BOUND.to_string());
     let changes = [
         ("void lx_trace_dispatch(Cpu*c){", measure.as_str()),
+        runner::EVERY_DISPATCH,
         ("if(load_modules())return 3;", &data),
         ("output(\"DONE", report),
     ];

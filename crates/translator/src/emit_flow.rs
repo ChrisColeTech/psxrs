@@ -2,8 +2,16 @@ use std::collections::BTreeSet;
 
 use crate::{DecodedFunction, JumpTable};
 
-pub fn direct_call(target: u64, ip: u64, next_ip: u64, starts: &BTreeSet<u64>) -> String {
-    let invoke = if starts.contains(&target) {
+/// What a call needs to know: the functions it can call directly, and whether it publishes the
+/// flags (`flag_live.rs`).
+pub struct Flow<'a> {
+    pub starts: &'a BTreeSet<u64>,
+    /// Calls and returns leave the flags as they are (SysV): `c->rflags` keeps its other bits.
+    pub abi: bool,
+}
+
+pub fn direct_call(target: u64, ip: u64, next_ip: u64, flow: &Flow) -> String {
+    let invoke = if flow.starts.contains(&target) {
         format!("f_{target:x}(c)")
     } else {
         format!(
@@ -12,7 +20,7 @@ pub fn direct_call(target: u64, ip: u64, next_ip: u64, starts: &BTreeSet<u64>) -
     };
     format!(
         "r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}{invoke};if(c->halted)return;{}{}",
-        sync_state(target),
+        call_state(target, flow.abi),
         return_check(ip, next_ip),
         reload_volatile()
     )
@@ -46,12 +54,12 @@ pub fn indirect_jump(
     dispatch
 }
 
-pub fn indirect_call(value: String, ip: u64, next_ip: u64) -> String {
+pub fn indirect_call(value: String, ip: u64, next_ip: u64, abi: bool) -> String {
     format!(
         "{{uint64_t t={value};r4-=8;lx_store(c,r4,8,0x{next_ip:x}ull);{}\
          c->dispatch_source=0x{ip:x}ull;c->dispatch_kind=2;c->rip=t;lx_dispatch(c);\
          if(c->halted)return;{}{}}}",
-        sync_state(ip),
+        call_state(ip, abi),
         return_check(ip, next_ip),
         reload_volatile()
     )
@@ -74,18 +82,28 @@ pub fn jump(function: &DecodedFunction, target: u64, source: u64) -> String {
 }
 
 pub fn sync_state(rip: u64) -> String {
+    call_state(rip, false)
+}
+
+/// The state a call or return publishes. Under the ABI the status flags have no role there, so
+/// they are not worked out: `F.old` still has the direction flag and the rest.
+pub fn call_state(rip: u64, abi: bool) -> String {
     let stores = (0..16)
         .map(|index| format!("c->gpr[{index}]=r{index};"))
         .collect::<String>();
-    format!("{stores}c->rflags=lx_materialize(&F);lx_mxcsr_leave(c,LX_MXCSR);c->rip=0x{rip:x}ull;")
+    let flags = if abi {
+        "c->rflags=F.old|2;"
+    } else {
+        "c->rflags=lx_materialize(&F);"
+    };
+    format!("{stores}{flags}c->rip=0x{rip:x}ull;")
 }
 
 fn reload_volatile() -> String {
-    let loads = [0, 1, 2, 4, 6, 7, 8, 9, 10, 11]
+    [0, 1, 2, 4, 6, 7, 8, 9, 10, 11]
         .into_iter()
         .map(|index| format!("r{index}=c->gpr[{index}];"))
-        .collect::<String>();
-    format!("{loads}if(LX_HAS_FP)LX_MXCSR=lx_mxcsr_enter(c);")
+        .collect()
 }
 
 /// The call returned only if the guest is at its return address with `rsp` just above the slot

@@ -96,9 +96,9 @@ static inline void lx_x87_state(Cpu*c,uint64_t a,int load){if(!lx_range(c,a,108)
 static inline void lx_fxstate(Cpu*c,uint64_t a,int load){uint8_t q[512]={0};if(!lx_range(c,a,512))return;
   if(load){lx_guest_read(c->memory_base+a,q,512);memcpy(&c->x87.control,q,2);memcpy(&c->x87.status,q+2,2);
     uint8_t abr=q[4];c->x87.tag=0;for(int i=0;i<8;i++)if(!(abr&(1u<<i)))c->x87.tag|=(uint16_t)(3u<<(i*2));
-    memcpy(&c->mxcsr,q+24,4);lx_x87_stack(c,q+32,16,1);for(int i=0;i<16;i++)memcpy(c->ymm[i].bytes,q+160+i*16,16);}
+    memcpy(&c->mxcsr,q+24,4);lx_mxcsr_load(c);lx_x87_stack(c,q+32,16,1);for(int i=0;i<16;i++)memcpy(c->ymm[i].bytes,q+160+i*16,16);}
   else{memcpy(q,&c->x87.control,2);memcpy(q+2,&c->x87.status,2);for(int i=0;i<8;i++)if(((c->x87.tag>>(i*2))&3)!=3)q[4]|=1u<<i;
-    memcpy(q+24,&c->mxcsr,4);uint32_t mask=0xffff;memcpy(q+28,&mask,4);lx_x87_stack(c,q+32,16,0);
+    lx_mxcsr_fold(c);memcpy(q+24,&c->mxcsr,4);uint32_t mask=0xffff;memcpy(q+28,&mask,4);lx_x87_stack(c,q+32,16,0);
     for(int i=0;i<16;i++)memcpy(q+160+i*16,c->ymm[i].bytes,16);
     lx_guest_write(c->memory_base+a,q,416);/* the rest is not written */}}
 "#;

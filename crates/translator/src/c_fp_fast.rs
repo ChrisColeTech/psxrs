@@ -31,29 +31,42 @@ typedef v128_t lx_ps; typedef v128_t lx_pd;
 #define LX_DSQRT(a,b) wasm_f64x2_replace_lane(a,0,wasm_f64x2_extract_lane(LX_PD_SQRT(b),0))
 #elif defined(LX_NATIVE_X86)
 typedef __m128 lx_ps; typedef __m128d lx_pd;
-#define LX_PS_ADD(a,b) _mm_add_ps(a,b)
+/* Add and multiply are commutative to the compiler, which may swap their operands; x86 returns
+   the first operand's NaN when both are NaN, so these are the instruction itself, in its order. */
+#if defined(__AVX__)
+#define LX_EXACT(NAME,OP,TYPE) static inline TYPE NAME(TYPE a,TYPE b){TYPE r; \
+  __asm__("v" OP " %2,%1,%0":"=x"(r):"x"(a),"x"(b));return r;}
+#else
+#define LX_EXACT(NAME,OP,TYPE) static inline TYPE NAME(TYPE a,TYPE b){ \
+  __asm__(OP " %1,%0":"+x"(a):"x"(b));return a;}
+#endif
+LX_EXACT(lx_addps,"addps",__m128) LX_EXACT(lx_mulps,"mulps",__m128)
+LX_EXACT(lx_addpd,"addpd",__m128d) LX_EXACT(lx_mulpd,"mulpd",__m128d)
+LX_EXACT(lx_addss,"addss",__m128) LX_EXACT(lx_mulss,"mulss",__m128)
+LX_EXACT(lx_addsd,"addsd",__m128d) LX_EXACT(lx_mulsd,"mulsd",__m128d)
+#define LX_PS_ADD(a,b) lx_addps(a,b)
 #define LX_PS_SUB(a,b) _mm_sub_ps(a,b)
-#define LX_PS_MUL(a,b) _mm_mul_ps(a,b)
+#define LX_PS_MUL(a,b) lx_mulps(a,b)
 #define LX_PS_DIV(a,b) _mm_div_ps(a,b)
 #define LX_PS_MIN(a,b) _mm_min_ps(a,b)
 #define LX_PS_MAX(a,b) _mm_max_ps(a,b)
 #define LX_PS_SQRT(a) _mm_sqrt_ps(a)
-#define LX_PD_ADD(a,b) _mm_add_pd(a,b)
+#define LX_PD_ADD(a,b) lx_addpd(a,b)
 #define LX_PD_SUB(a,b) _mm_sub_pd(a,b)
-#define LX_PD_MUL(a,b) _mm_mul_pd(a,b)
+#define LX_PD_MUL(a,b) lx_mulpd(a,b)
 #define LX_PD_DIV(a,b) _mm_div_pd(a,b)
 #define LX_PD_MIN(a,b) _mm_min_pd(a,b)
 #define LX_PD_MAX(a,b) _mm_max_pd(a,b)
 #define LX_PD_SQRT(a) _mm_sqrt_pd(a)
-#define LX_SS_add(a,b) _mm_add_ss(a,b)
+#define LX_SS_add(a,b) lx_addss(a,b)
 #define LX_SS_sub(a,b) _mm_sub_ss(a,b)
-#define LX_SS_mul(a,b) _mm_mul_ss(a,b)
+#define LX_SS_mul(a,b) lx_mulss(a,b)
 #define LX_SS_div(a,b) _mm_div_ss(a,b)
 #define LX_SS_min(a,b) _mm_min_ss(a,b)
 #define LX_SS_max(a,b) _mm_max_ss(a,b)
-#define LX_SD_add(a,b) _mm_add_sd(a,b)
+#define LX_SD_add(a,b) lx_addsd(a,b)
 #define LX_SD_sub(a,b) _mm_sub_sd(a,b)
-#define LX_SD_mul(a,b) _mm_mul_sd(a,b)
+#define LX_SD_mul(a,b) lx_mulsd(a,b)
 #define LX_SD_div(a,b) _mm_div_sd(a,b)
 #define LX_SD_min(a,b) _mm_min_sd(a,b)
 #define LX_SD_max(a,b) _mm_max_sd(a,b)

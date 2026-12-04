@@ -54,7 +54,7 @@ static int run(const Function *f, char *why, size_t n) {
   c.rflags = host_in.rflags; c.mxcsr = host_in.mxcsr; c.memory_size = ~0ull;
   c.x87.control = 0x37f; c.x87.tag = 0xffff;
   c.stack_base = (uint64_t)(uintptr_t)memory; c.stack_size = WINDOW;
-  f->lifted(&c);
+  lx_guest_call(&c, f->lifted);
   lx_host_return(&c, host_in.gpr[4], back);
 #define DIFFERENT(what, at, a, b) { snprintf(why, n, what "%d lifted=%llx host=%llx", at, \
     (unsigned long long)(a), (unsigned long long)(b)); return 1; }

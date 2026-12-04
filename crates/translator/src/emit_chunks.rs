@@ -17,6 +17,9 @@ pub struct EmitOptions {
     pub resume_points: BTreeSet<u64>,
     pub traced_functions: BTreeSet<u64>,
     pub declarations_per_chunk: bool,
+    /// Every call and return publishes every status flag, as before flag liveness (`flag_live.rs`):
+    /// the exact mode a title is compared against. Off, they follow the SysV ABI.
+    pub exact_flags: bool,
 }
 
 impl Default for EmitOptions {
@@ -28,6 +31,7 @@ impl Default for EmitOptions {
             resume_points: BTreeSet::new(),
             traced_functions: BTreeSet::new(),
             declarations_per_chunk: true,
+            exact_flags: false,
         }
     }
 }
@@ -67,6 +71,7 @@ pub fn emit_chunks(
             &starts,
             &options.resume_points,
             options.traced_functions.contains(&function.start),
+            options.exact_flags,
         )?;
         c.push('\n');
         let big = options.big_function_bytes > 0 && c.len() >= options.big_function_bytes;

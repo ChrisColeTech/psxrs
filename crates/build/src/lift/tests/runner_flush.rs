@@ -89,7 +89,8 @@ const LOOK: &str = r#"static void look(const char*kind){volatile float a=0x1p-10
 
 /// Looks in every import and after every call into the guest. Threads' own calls start with 0x3f80.
 fn watched(source: String) -> String {
-    let import = "void lx_host_import(Cpu*c,uint32_t x){";
+    // Inside the wrapper that puts the host's MXCSR back for the import.
+    let import = "static void host_import(Cpu*c,uint32_t x){";
     let changes = [
         ("#define LX_SENTINEL", format!("{LOOK}#define LX_SENTINEL")),
         (import, format!("{import}look(\"import\");")),

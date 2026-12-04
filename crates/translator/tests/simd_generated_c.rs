@@ -75,7 +75,15 @@ fn generated_simd_matches_native_destination_bytes() {
     let calls = fma_body.lines().filter(|line| line.contains("callq"));
     let calls: Vec<_> = calls.filter(|line| !line.contains("lx_dispatch")).collect();
     assert!(calls.is_empty(), "FMA helper did not inline: {calls:?}");
-    assert!(assembly.contains("stmxcsr") && assembly.contains("ldmxcsr"));
+    // The guest's `ldmxcsr` loads the hardware; an ordinary SIMD function leaves MXCSR alone,
+    // since the runner keeps the guest's loaded (LIFT-SPEED item 3).
+    assert!(assembly.contains("ldmxcsr"));
+    let addps = assembly.split("f_2000:").nth(1).unwrap();
+    let addps = addps.split(".seh_endproc").next().unwrap();
+    assert!(
+        !addps.contains("ldmxcsr") && !addps.contains("stmxcsr"),
+        "{addps}"
+    );
     for forbidden in ["fegetround", "fesetround", "feclearexcept", "fetestexcept"] {
         assert!(
             !assembly.contains(forbidden),
@@ -108,27 +116,27 @@ int main(void){uint32_t seed=7;for(unsigned k=0;k<20000;k++){Cpu n={0},l={0};
   n.mxcsr=l.mxcsr=0x1f80;for(unsigned i=0;i<32;i++){uint8_t q=(uint8_t)next(&seed);
     n.ymm[0].bytes[i]=l.ymm[0].bytes[i]=q;q=(uint8_t)next(&seed);
     n.ymm[1].bytes[i]=l.ymm[1].bytes[i]=q;}
-  _mm_setcsr(n.mxcsr);native_addps(&n);f_2000(&l);if(memcmp(n.ymm[0].bytes,l.ymm[0].bytes,32)||((n.mxcsr^l.mxcsr)&0x3f))return 1;
+  _mm_setcsr(n.mxcsr);native_addps(&n);lx_guest_call(&l,f_2000);if(memcmp(n.ymm[0].bytes,l.ymm[0].bytes,32)||((n.mxcsr^l.mxcsr)&0x3f))return 1;
   Cpu v={0};v.mxcsr=0x1f80;memcpy(v.ymm[2].bytes,n.ymm[0].bytes,32);
-  memset(v.ymm[0].bytes,0xaa,32);f_2010(&v);
+  memset(v.ymm[0].bytes,0xaa,32);lx_guest_call(&v,f_2010);
   if(memcmp(v.ymm[0].bytes,n.ymm[0].bytes,16))return 2;
   for(unsigned i=16;i<32;i++)if(v.ymm[0].bytes[i])return 3;
   for(unsigned j=0;j<8;j++){float a=(float)j+0.25f,b=(float)j-0.5f;memcpy(l.ymm[1].bytes+j*4,&a,4);memcpy(l.ymm[2].bytes+j*4,&b,4);}
   Cpu w=l;w.ymm[0]=l.ymm[1];w.ymm[1]=l.ymm[2];native_addps256(&w);
-  memset(l.ymm[0].bytes,0,32);f_2020(&l);if(memcmp(w.ymm[0].bytes,l.ymm[0].bytes,32))return 4;
-  Cpu s=n;s.ymm[0]=n.ymm[0];f_2030(&s);if(memcmp(s.ymm[0].bytes+4,n.ymm[0].bytes+4,12))return 5;}
+  memset(l.ymm[0].bytes,0,32);lx_guest_call(&l,f_2020);if(memcmp(w.ymm[0].bytes,l.ymm[0].bytes,32))return 4;
+  Cpu s=n;s.ymm[0]=n.ymm[0];lx_guest_call(&s,f_2030);if(memcmp(s.ymm[0].bytes+4,n.ymm[0].bytes+4,12))return 5;}
   uint32_t controls[]={0x1f80,0x3f80,0x5f80,0x7f80,0x1fc0};for(unsigned k=0;k<5;k++){Cpu n={0},l={0};
     n.mxcsr=l.mxcsr=controls[k];uint32_t a=k==4?1:0x3f800000u,b=k==4?0:0x33800000u;
     for(int j=0;j<4;j++)memcpy(n.ymm[0].bytes+j*4,&a,4),memcpy(l.ymm[0].bytes+j*4,&a,4),
       memcpy(n.ymm[1].bytes+j*4,&b,4),memcpy(l.ymm[1].bytes+j*4,&b,4);
-    _mm_setcsr(n.mxcsr);native_addps(&n);f_2000(&l);if(memcmp(n.ymm[0].bytes,l.ymm[0].bytes,16)||
+    _mm_setcsr(n.mxcsr);native_addps(&n);lx_guest_call(&l,f_2000);if(memcmp(n.ymm[0].bytes,l.ymm[0].bytes,16)||
       ((n.mxcsr^l.mxcsr)&0x603f))return 8;}
-  Cpu x={0};x.x87.tag=0xffff;f_2040(&x);if(lx_x87_get(&x,0)!=1.0L)return 6;
-  uint32_t m=0x9fc0;Cpu z={0};z.memory_base=(uint64_t)(uintptr_t)&m;z.memory_size=4;f_2050(&z);if(z.mxcsr!=m)return 7;
+  Cpu x={0};x.x87.tag=0xffff;lx_guest_call(&x,f_2040);if(lx_x87_get(&x,0)!=1.0L)return 6;
+  uint32_t m=0x9fc0;Cpu z={0};z.memory_base=(uint64_t)(uintptr_t)&m;z.memory_size=4;lx_guest_call(&z,f_2050);if(z.mxcsr!=m)return 7;
   Cpu fn={0},fl={0};fn.mxcsr=fl.mxcsr=0x1f80;for(int i=0;i<8;i++){float a=i+.5f,b=i+1.25f,d=i-2.0f;
     memcpy(fn.ymm[0].bytes+i*4,&d,4);memcpy(fl.ymm[0].bytes+i*4,&d,4);memcpy(fn.ymm[1].bytes+i*4,&a,4);
     memcpy(fl.ymm[1].bytes+i*4,&a,4);memcpy(fn.ymm[2].bytes+i*4,&b,4);memcpy(fl.ymm[2].bytes+i*4,&b,4);}
-  _mm_setcsr(fn.mxcsr);native_fmadd(&fn);f_2060(&fl);if(memcmp(fn.ymm[0].bytes,fl.ymm[0].bytes,32))return 9;
+  _mm_setcsr(fn.mxcsr);native_fmadd(&fn);lx_guest_call(&fl,f_2060);if(memcmp(fn.ymm[0].bytes,fl.ymm[0].bytes,32))return 9;
   puts("simd=byte-identical");return 0;}
 "#
 }

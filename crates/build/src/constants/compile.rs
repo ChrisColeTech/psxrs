@@ -28,3 +28,6 @@ pub const DISPATCH_TABLE: &str = "functions.c";
 pub const PRINTED_NOTHING: &str = "and it printed no error";
 /// The environment form of `--jobs`.
 pub const JOBS_ENV: &str = "PSXRS_JOBS";
+/// A build with every call and return publishing every status flag, as before flag liveness
+/// (`translator` `flag_live.rs`): the exact mode a title's run is compared against.
+pub const EXACT_FLAGS_ENV: &str = "PSXRS_LIFT_EXACT_FLAGS";

@@ -9,7 +9,9 @@ pub mod parts;
 pub mod split_link;
 pub use split_link::kept as kept_parts;
 
-pub const FLAGS: [&str; 3] = ["-O2", "-fno-vectorize", "-fno-slp-vectorize"];
+/// `-march=x86-64-v3` (AVX2, BMI2, FMA): the host lifted code runs on, not the guest's CPU.
+/// LIFT-SPEED item 7 / E1: `-O3` and this level against `-O2` for baseline x86-64.
+pub const FLAGS: [&str; 2] = ["-O3", "-march=x86-64-v3"];
 /// How `lift-image.exe` is linked, as one image or beside parts.
 pub const IMAGE_FLAGS: &str =
     "-Wl,--no-insert-timestamp,--disable-dynamicbase,--image-base,0x180000000";
