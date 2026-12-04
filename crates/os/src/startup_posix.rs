@@ -20,7 +20,7 @@ const ERRNO_OFFSET: u64 = 0x30;
 
 /// How the `sce` result becomes the POSIX one.
 #[derive(Clone, Copy)]
-enum Form {
+pub(crate) enum Form {
     /// pthread calls: the errno itself.
     Errno,
     /// A value, not a status (`pthread_self`).
@@ -30,7 +30,7 @@ enum Form {
 }
 
 /// (POSIX NID, POSIX name, libkernel NID it shares its work with, result form).
-const ALIASES: &[(&str, &str, &str, Form)] = &[
+pub(crate) const ALIASES: &[(&str, &str, &str, Form)] = &[
     (
         "7H0iTOciTLo",
         "pthread_mutex_lock",

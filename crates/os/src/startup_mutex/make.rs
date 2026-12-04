@@ -11,6 +11,15 @@ use crate::{Args, Registry, RegistryError, Value};
 
 /// "PSXRCND!": a condition's seal (`startup_cond.rs`), beside the mutexes' "PSXRMTX!".
 pub const COND_SEAL: u64 = 0x5053_5852_434e_4421;
+/// Every other name of a libkernel call (POSIX, PS4 and PS5), as (its NID, the libkernel NID whose
+/// work it is): F6 must answer each name of a call it answers, or a signal through one name misses
+/// a waiter through another (the PS5 `pthread_cond_signal`).
+pub fn aliases() -> Vec<(&'static str, &'static str)> {
+    let posix = crate::startup_posix::ALIASES.iter().map(|alias| (alias.0, alias.2));
+    let ps5 = crate::ps5_hle::posix_threads::ALIASES.iter().map(|alias| (alias.0, alias.2));
+    posix.chain(ps5).collect()
+}
+
 /// The calls, in the order the image numbers them (`LX_SYNC_MAKE` and the next).
 pub const PROTOCOL: [&str; 2] = ["sync_mutex_make", "sync_cond_make"];
 
