@@ -16,8 +16,8 @@ impl Executor {
     ) -> Result<(), Error> {
         let stop = |reason: String| Error::command(0, reason);
         if let Some(why) = needs_draws_done(opcode) {
-            renderer.finish(why)?;
-            memory.settle()?;
+            let flush = || renderer.finish(why).and_then(|()| memory.settle());
+            crate::services::measured::spent(crate::services::measured::Span::WaitFlushes, flush)?;
         }
         if let Some((first, values)) = pm4::register_write(opcode, body) {
             return self
