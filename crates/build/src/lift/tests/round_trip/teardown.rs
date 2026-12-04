@@ -9,7 +9,7 @@ use super::*;
 
 /// The runner before the fix hung at its end in round 16 of 300 (it never answered DONE's
 /// end); with it, 300 of 300 end in about 28 ms each.
-const ROUNDS: usize = 100;
+const ROUNDS: usize = 150;
 
 #[test]
 fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
@@ -41,11 +41,15 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
         test: Some(Arc::new(test)),
     });
     for round in 0..ROUNDS {
-        // SAFETY: this opt-in test is the only one that reads or writes the variable.
+        // S7a, the host, and F6 (whose waiters sleep in the runner, not the host) in turn.
+        // SAFETY: this opt-in test is the only one that reads or writes the variables.
         unsafe {
-            match round % 2 {
+            std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE");
+            std::env::remove_var(super::mutexes::SYNC);
+            match round % 3 {
                 0 => std::env::set_var("PSXRS_LIFT_MUTEX_IMAGE", "1"),
-                _ => std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE"),
+                1 => {}
+                _ => std::env::set_var(super::mutexes::SYNC, "1"),
             }
         }
         // A run that does not end is a failure, not a test that waits forever.
@@ -58,5 +62,8 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
         assert_eq!(result, Ok(Ok(())), "round {round}");
     }
     // SAFETY: as above.
-    unsafe { std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE") };
+    unsafe {
+        std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE");
+        std::env::remove_var(super::mutexes::SYNC);
+    }
 }

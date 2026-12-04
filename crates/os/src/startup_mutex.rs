@@ -8,6 +8,7 @@
 //! `ps5hle/pthread/sync.rs:394-418, 958-965`; shadPS4Plus `mutex.cpp:459`. Also `image.rs`'s.
 
 pub mod image;
+pub mod make;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -71,7 +72,8 @@ pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), Regi
         let function = Arc::new(move |args: &dyn Args| run(args, &state, name, call, false));
         registry.register(LIBKERNEL, nid, name, function)?;
     }
-    image::register(registry, &state)
+    image::register(registry, &state)?;
+    make::register(registry, &state)
 }
 
 fn run(

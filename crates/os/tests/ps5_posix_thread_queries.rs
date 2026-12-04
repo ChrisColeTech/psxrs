@@ -54,6 +54,19 @@ impl Args for ThreadArgs {
         vec_memory::write(&self.memory, address, input)
     }
 
+    /// A condition's object is a slot in mapped guest memory (F6).
+    fn map_memory(
+        &self,
+        hint: u64,
+        size: u64,
+        _protection: u32,
+        _flags: u64,
+        _physical: u64,
+        alignment: u64,
+    ) -> Result<u64, RegistryError> {
+        vec_memory::map(&self.memory, hint, size, alignment)
+    }
+
     fn thread_pointer(&self) -> Option<u64> {
         Some(0x1000)
     }

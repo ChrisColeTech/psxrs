@@ -8,29 +8,41 @@
 use super::*;
 
 const IMAGE: &str = "PSXRS_LIFT_MUTEX_IMAGE";
+/// F6 (`runner_transport_c/sync.rs`): every mutex and condition call in the runner.
+pub(super) const SYNC: &str = "PSXRS_LIFT_SYNC";
 
-fn run(package: &std::path::Path, devices: &Devices, host_only: bool) -> usize {
-    // SAFETY: this opt-in test is the only one that reads or writes the variable; the image
-    // started next inherits it.
+/// Runs with `switch` set (none: the host answers every call) and counts the host's calls.
+pub(super) fn run_with(
+    package: &std::path::Path,
+    devices: &Devices,
+    switch: Option<&str>,
+) -> usize {
+    // SAFETY: the opt-in tests that read or write these variables run one at a time; the image
+    // started next inherits them.
     unsafe {
-        match host_only {
-            true => std::env::remove_var(IMAGE),
-            false => std::env::set_var(IMAGE, "1"),
+        for name in [IMAGE, SYNC] {
+            match switch == Some(name) {
+                true => std::env::set_var(name, "1"),
+                false => std::env::remove_var(name),
+            }
         }
     }
     let _ = transit::take();
     let started = Instant::now();
-    assert_eq!(
-        lift_run::execute(package, true, devices),
-        Ok(()),
-        "host only: {host_only}"
-    );
+    let ran = lift_run::execute(package, true, devices);
+    // SAFETY: as above.
+    unsafe {
+        std::env::remove_var(IMAGE);
+        std::env::remove_var(SYNC);
+    }
+    assert_eq!(ran, Ok(()), "{switch:?}");
     let calls = transit::take().len();
-    eprintln!(
-        "mutexes, host only {host_only}: {calls} host calls, {:?}",
-        started.elapsed()
-    );
+    eprintln!("{switch:?}: {calls} host calls, {:?}", started.elapsed());
     calls
+}
+
+fn run(package: &std::path::Path, devices: &Devices, host_only: bool) -> usize {
+    run_with(package, devices, (!host_only).then_some(IMAGE))
 }
 
 #[test]
@@ -71,7 +83,9 @@ fn every_mutex_rule_holds_with_and_without_the_image_answering() {
         // host-managed (until it is free with nobody waiting).
         assert!(host > 28_000, "{host}");
         assert!(host - image >= 20_000, "image {image} host {host}");
+        // F6: every rule holds with no mutex or condition call reaching the host but the
+        // makes, the destroys and the attribute calls.
+        let sync = run_with(&package, &devices, Some(SYNC));
+        assert!(sync < 100, "F6 {sync}");
     }
-    // SAFETY: as in `run`.
-    unsafe { std::env::remove_var(IMAGE) };
 }

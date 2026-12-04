@@ -30,8 +30,10 @@ impl Bound {
                 .map(|&(library, nid)| registry.bind(library, nid))
                 .collect(),
             key_next: registry.bind(os::RUNTIME_LIBRARY, os::THREAD_SPECIFIC_NEXT),
+            // Then the F6 calls that make static objects (`LX_SYNC_MAKE`, the next indexes).
             mutexes: os::startup_mutex::image::PROTOCOL
                 .iter()
+                .chain(os::startup_mutex::make::PROTOCOL.iter())
                 .map(|name| registry.bind(runtime, name))
                 .collect(),
         }

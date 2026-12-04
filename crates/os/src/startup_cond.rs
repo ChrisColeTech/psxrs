@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
 use crate::startup_attributes::read_pointer;
+use crate::startup_mutex::image;
 use crate::startup_sync::{ConditionObject, State, objects};
 use crate::{Args, Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
 const INVALID: u64 = 0x8002_0016;
+use crate::startup_mutex::make::COND_SEAL;
 
 pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
     register_init(registry, Arc::clone(&state))?;
@@ -37,12 +39,9 @@ fn register_init(registry: &mut Registry, state: State) -> Result<(), RegistryEr
             if output == 0 {
                 return Ok(Value::Integer(INVALID));
             }
-            let mut object = Box::<ConditionObject>::default();
-            let address = (&mut *object as *mut ConditionObject) as u64;
+            let mut values = objects(&state, "scePthreadCondInit")?;
+            let address = create(args, &state, &mut values)?;
             args.write_memory(output, &address.to_le_bytes())?;
-            objects(&state, "scePthreadCondInit")?
-                .conditions
-                .insert(address, object);
             Ok(Value::Integer(0))
         }),
     )
@@ -53,6 +52,7 @@ fn register_init(registry: &mut Registry, state: State) -> Result<(), RegistryEr
 /// Kagura's `__cxa_guard_release` broadcasts a static condition no thread ever waited on.
 pub(crate) fn condition(
     args: &dyn Args,
+    state: &State,
     values: &mut crate::startup_sync::Objects,
     pointer: u64,
 ) -> Result<u64, RegistryError> {
@@ -60,9 +60,23 @@ pub(crate) fn condition(
     if address != 0 {
         return Ok(address);
     }
-    let mut object = Box::<ConditionObject>::default();
-    let address = (&mut *object as *mut ConditionObject) as u64;
+    let address = create(args, state, values)?;
     args.write_memory(pointer, &address.to_le_bytes())?;
+    Ok(address)
+}
+
+/// A new condition: a zeroed slot in guest memory (`guest_objects`), sealed `COND_SEAL ^ address`
+/// at the mutexes' `MAGIC_AT`, so that the lift image's F6 code can find its sequence word at
+/// `WORD_AT` (docs/waves/RUNTIME-LANE.md, F6).
+fn create(
+    args: &dyn Args,
+    state: &State,
+    values: &mut crate::startup_sync::Objects,
+) -> Result<u64, RegistryError> {
+    let address = state.memory.allocate(args, "scePthreadCondInit")?;
+    let seal = COND_SEAL ^ address;
+    args.write_memory(address + image::MAGIC_AT, &seal.to_le_bytes())?;
+    let object = Box::<ConditionObject>::default();
     values.conditions.insert(address, object);
     Ok(address)
 }
@@ -80,7 +94,7 @@ fn register_wake(
         name,
         Arc::new(move |args| {
             let mut values = objects(&state, name)?;
-            let address = condition(args, &mut values, args.integer(0).unwrap_or(0))?;
+            let address = condition(args, &state, &mut values, args.integer(0).unwrap_or(0))?;
             let Some(object) = values.conditions.get_mut(&address) else {
                 return Ok(Value::Integer(INVALID));
             };
@@ -113,6 +127,8 @@ fn register_destroy(registry: &mut Registry, state: State) -> Result<(), Registr
             if values.conditions.remove(&address).is_none() {
                 return Ok(Value::Integer(INVALID));
             }
+            args.write_memory(address + image::MAGIC_AT, &0u64.to_le_bytes())?;
+            state.memory.release(address, "scePthreadCondDestroy")?;
             args.write_memory(pointer, &1u64.to_le_bytes())?;
             Ok(Value::Integer(0))
         }),

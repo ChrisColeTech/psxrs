@@ -63,7 +63,7 @@ fn cond_wait(
     let thread = current_thread(args)?;
     let mut values = objects(state, name)?;
     let mut result = 0;
-    let condition = condition(args, &mut values, args.integer(0).unwrap_or(0))?;
+    let condition = condition(args, state, &mut values, args.integer(0).unwrap_or(0))?;
     if !values.conditions.contains_key(&condition) || !values.mutexes.contains_key(&mutex) {
         return Ok(Value::Integer(INVALID));
     }

@@ -63,7 +63,8 @@ fn probing() -> bool {
 fn the_image_answers_only_after_the_end_check_and_only_in_an_untraced_run() {
     let source = super::super::source(&super::super::manifest(&[]), 0x40_0000).expect("source");
     let first = "{lx_ending(c);return;}\
-                 if(answers_self(c,x)||answers_mutex(c,x)||answers_agc(c,x)||answers_gnm(c,x)\
+                 if(answers_self(c,x)||answers_sync(c,x)||answers_mutex(c,x)||answers_agc(c,x)\
+                 ||answers_gnm(c,x)\
                  ||answers_yield(c,x))return;";
     assert!(source.contains(first));
     assert!(source.contains("static uint32_t self_index=UINT32_MAX;"));
@@ -104,6 +105,18 @@ fn the_runner_and_os_agree_on_the_mutex_protocol() {
         "cond_timedwait",
     ];
     assert_eq!(PROTOCOL, wanted);
+    // F6's make calls follow, at LX_SYNC_MAKE; F6 is opt-in and never beside S7a.
+    let make = os::startup_mutex::make::PROTOCOL;
+    assert_eq!(make, ["sync_mutex_make", "sync_cond_make"]);
+    let index = slow + PROTOCOL.len();
+    assert!(source.contains(&format!("#define LX_SYNC_MAKE {index:#x}u")));
+    let gate = "static void start_sync(void){if(!getenv(\"PSXRS_LIFT_SYNC\")\
+                ||getenv(\"PSXRS_LIFT_MUTEX_IMAGE\")||!getenv(\"PSXRS_X5_CONTINUE\")";
+    assert!(source.contains(gate));
+    let seals = [SEAL, os::startup_mutex::make::COND_SEAL];
+    for seal in seals {
+        assert!(source.contains(&format!("{seal:#x}ull")), "{seal:#x}");
+    }
     // Off unless asked for (G44): the host answers every mutex call by default.
     let unless = "if(!getenv(\"PSXRS_LIFT_MUTEX_IMAGE\")||!getenv(\"PSXRS_X5_CONTINUE\")\
                   ||getenv(\"PSXRS_X5_IMPORT_TRACE\")||getenv(\"PSXRS_THREAD_TRACE\"))return;";

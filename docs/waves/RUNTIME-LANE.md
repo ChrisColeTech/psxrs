@@ -100,3 +100,15 @@ an A/B.
    implementations, counts and invariants exact.
 3. GPU (grant): one long Neptunia combat run with zero refusals and no `int 0x44` before F6
    becomes the default.
+
+**Built (opt-in `PSXRS_LIFT_SYNC=1`).** `runner_transport_c/sync.rs` (call sites: `answers_sync`
+in `lx_host_import`, `start_sync` in `start_protocol`); `WaitOnAddress`/`WakeByAddress*` loaded
+from `api-ms-win-core-synch-l1-2-0.dll` at start (no link change). os: conditions are sealed
+guest slots (`startup_cond.rs`, seal "PSXRCND!"), freed on destroy; `startup_mutex/make.rs`
+makes static mutexes and conditions for the image (`LX_SYNC_MAKE` = the protocol index after
+S7a's seven, pinned by `runner_self`). CPU results: `round_trip::mutexes` passes every rule in
+all three modes (host 28,049 host calls, S7a 368–3,515, F6 15); `round_trip::sync_stress` 200
+rounds alternating F6 and host, every count exact (F6 ≈ 0.1 s and 40 host calls a round, host
+≈ 2.6 s and 510,000); `round_trip::teardown` now rotates S7a, host and F6: 6 × 150 rounds pass
+alone (one host-mode round 25 exceeded its 10-s watchdog once while the machine was loaded by
+the stress run and an A/B; not reproduced in 900 rounds since).
