@@ -41,7 +41,7 @@ fn held(device: &RenderDevice) -> Vec<vk::Image> {
 
 fn free(device: &RenderDevice) -> Vec<vk::Image> {
     let parts = device.held.parts.free.iter();
-    parts.map(|part| part.image.image).collect()
+    parts.map(|(_, image)| image.image).collect()
 }
 
 /// The texels of the free part image, read back through a device copy.
@@ -85,8 +85,9 @@ fn all(texels: &[u8], color: [f32; 4]) -> bool {
 }
 
 /// A finished batch's part images are kept, and a later batch's part of the same size takes
-/// one, which its copy fills again: the second batch's image shows the new colour. Two parts
-/// in one batch never share an image, and another size gets one of its own.
+/// one, which its copy fills again: the second batch's image shows the new colour. Two draws
+/// of one batch that sample the same part with no draw into its target between them share one
+/// copy (S7d-1); another size gets one of its own.
 #[test]
 fn part_images_are_used_again_after_their_batch() {
     let Some(mut device) = device() else { return };
@@ -96,10 +97,11 @@ fn part_images_are_used_again_after_their_batch() {
     device.record(&sampling(HALF)).expect("sampled");
     device.record(&sampling(HALF)).expect("sampled again");
     let first = held(&device);
-    assert_eq!(first.len(), 2);
-    assert_ne!(first[0], first[1], "one image for each draw in a batch");
+    assert_eq!(first.len(), 1, "one copy for both draws");
+    let shared = &device.batch.draws[2].shared_parts;
+    assert_eq!(shared.iter().map(|it| it.image).collect::<Vec<_>>(), first);
     device.finish(Flush::Wait).expect("finished");
-    assert_eq!(free(&device), first, "both kept");
+    assert_eq!(free(&device), first, "kept once its last holder let it go");
     assert!(all(&texels(&mut device, first[0]), RED));
 
     device
@@ -108,12 +110,45 @@ fn part_images_are_used_again_after_their_batch() {
     device.record(&sampling(HALF)).expect("sampled");
     device.record(&sampling(HALF / 2)).expect("a smaller part");
     let second = held(&device);
-    assert!(first.contains(&second[0]), "a kept image");
+    assert_eq!(second[0], first[0], "a kept image");
     assert!(!first.contains(&second[1]), "another size");
-    assert_eq!(free(&device).len(), 1, "taken while its draw holds it");
+    assert!(free(&device).is_empty(), "taken while its draw holds it");
     device.finish(Flush::Wait).expect("finished");
-    assert_eq!(free(&device).len(), 3);
+    assert_eq!(free(&device).len(), 2);
     assert!(all(&texels(&mut device, second[0]), GREEN), "filled again");
+}
+
+/// A draw into the target between two samplings ends the sharing: the second draw gets its
+/// own copy, which shows what was drawn in between, and the first copy keeps the old texels.
+#[test]
+fn a_draw_into_the_target_between_gives_a_new_copy() {
+    let Some(mut device) = device() else { return };
+    device
+        .record(&draw((SOURCE, SIDE), RED, SIDE))
+        .expect("red");
+    device.record(&sampling(HALF)).expect("sampled");
+    device
+        .record(&draw((SOURCE, SIDE), GREEN, SIDE))
+        .expect("green");
+    device.record(&sampling(HALF)).expect("sampled after");
+    let images = held(&device);
+    assert_eq!(images.len(), 2, "a copy for each side of the write");
+    assert!(
+        device
+            .batch
+            .draws
+            .iter()
+            .all(|it| it.shared_parts.is_empty())
+    );
+    device.finish(Flush::Wait).expect("finished");
+    assert!(
+        all(&texels(&mut device, images[0]), RED),
+        "before the write"
+    );
+    assert!(
+        all(&texels(&mut device, images[1]), GREEN),
+        "after the write"
+    );
 }
 
 /// Past the limit, a finished batch's part images are freed, not kept.
@@ -124,7 +159,7 @@ fn part_images_past_the_limit_are_freed() {
         .record(&draw((SOURCE, SIDE), RED, SIDE))
         .expect("red");
     device.record(&sampling(HALF)).expect("sampled");
-    device.record(&sampling(HALF)).expect("sampled again");
+    device.record(&sampling(HALF / 2)).expect("another size");
     let one = device.batch.draws[1].parts[0].image.bytes;
     device.held.parts.limit = one;
     device.finish(Flush::Wait).expect("finished");

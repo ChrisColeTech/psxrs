@@ -3,7 +3,7 @@
 //! Opt-in (`PSXRS_VULKAN=1`): counted draws share a batch (P06). Each keeps its own exact
 //! count, whatever else the batch holds, and the counts are there once the batch has finished.
 
-use super::requests::{AT, RED, SIDE, device, draw};
+use super::super::requests::{AT, RED, SIDE, device, draw};
 use crate::services::flushes::Flush;
 
 const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
