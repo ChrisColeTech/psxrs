@@ -21,9 +21,28 @@ pub(in crate::services::renderer) fn watched_texture(
     (address, count): (u64, u64),
     read: impl FnOnce(Option<KeptTexture>) -> Result<TextureBytes, Error>,
 ) -> Result<(TextureBytes, Option<Stamp>), Error> {
-    let kept = kept.filter(|kept| kept.bytes().len() as u64 == count);
-    let since = kept.as_ref().and_then(KeptTexture::stamp);
+    let since = since(kept.as_ref(), count);
     let watched = spent(Span::Looks, || memory.watch(address, count, since));
+    after_look(kept, watched, (address, count), read)
+}
+
+/// The stamp a use of `count` bytes looks since: its kept texture's, when it has that length.
+pub(in crate::services::renderer) fn since(
+    kept: Option<&KeptTexture>,
+    count: u64,
+) -> Option<Stamp> {
+    let kept = kept.filter(|kept| kept.bytes().len() as u64 == count);
+    kept.and_then(KeptTexture::stamp)
+}
+
+/// `watched_texture` once its look was made (by itself, or in a draw's batch, S7c-1).
+pub(in crate::services::renderer) fn after_look(
+    kept: Option<KeptTexture>,
+    watched: Watched,
+    (address, count): (u64, u64),
+    read: impl FnOnce(Option<KeptTexture>) -> Result<TextureBytes, Error>,
+) -> Result<(TextureBytes, Option<Stamp>), Error> {
+    let kept = kept.filter(|kept| kept.bytes().len() as u64 == count);
     let compared = kept.is_some();
     let kept = match kept {
         Some(kept) if skip(&watched, compared) => {

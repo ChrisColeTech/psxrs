@@ -43,6 +43,20 @@ fn the_same_input_is_compiled_once() {
     assert_eq!(first.spirv, compiled(&binary));
 }
 
+/// A module's words in set 0 are made once, shared by its draws, and are what a relink makes.
+#[test]
+fn set_zero_is_made_once() {
+    let modules = Modules::default();
+    let module = modules.compile(&pixel(&[S_NOP])).expect("a module");
+    let first = module.in_set_zero().expect("relinked");
+    let again = module.in_set_zero().expect("relinked");
+    assert_eq!(
+        &*first,
+        crate::formats::spirv::relink(&module.spirv, 0, &Some).expect("relinked")
+    );
+    assert!(std::ptr::eq(first.as_ptr(), again.as_ptr()));
+}
+
 /// Any difference in the input is another module: one byte of code, one user word, one
 /// register field. Each is the module that its own input compiles to.
 #[test]

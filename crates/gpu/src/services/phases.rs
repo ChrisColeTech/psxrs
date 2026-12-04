@@ -29,8 +29,11 @@ pub(crate) enum Phase {
     /// Releasing what a batch's draws owned that the phases below don't: descriptor pools,
     /// draw-memory places and shared pipelines.
     Releases,
-    /// Submitting a batch of recorded draws and waiting for the device.
+    /// Submitting a batch of recorded draws: ending it and the queue submit.
     Batches,
+    /// Waiting for a sent batch's fence: a synchronous batch, a flight slot's retirement, or a
+    /// pending end-of-pipe write.
+    BatchWaits,
     /// Releasing a batch's copies of target parts (an image and its memory each).
     ReleaseParts,
     /// Letting go of a batch's textures (an image is destroyed when it was the last holder).
@@ -43,7 +46,7 @@ pub(crate) enum Phase {
     ReleaseOthers,
 }
 
-const NAMES: [&str; 16] = [
+const NAMES: [&str; 17] = [
     "programs",
     "reads",
     "textures",
@@ -55,6 +58,7 @@ const NAMES: [&str; 16] = [
     "buffers",
     "releases",
     "batches",
+    "batch-waits",
     "release-parts",
     "release-textures",
     "release-views",
@@ -79,6 +83,7 @@ impl Totals {
         let (count, nanoseconds) = &self.0[phase as usize];
         count.fetch_add(counted, Ordering::Relaxed);
         nanoseconds.fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
+        EVER[phase as usize].fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
         result
     }
 
@@ -93,6 +98,27 @@ impl Totals {
 }
 
 static TOTALS: Totals = Totals::new();
+
+/// Each phase's nanoseconds since the run began, never taken: the frame rows' differences.
+static EVER: [AtomicU64; NAMES.len()] = [const { AtomicU64::new(0) }; NAMES.len()];
+
+/// `phase`'s time since the run began.
+pub(crate) fn ever(phase: Phase) -> Duration {
+    Duration::from_nanos(EVER[phase as usize].load(Ordering::Relaxed))
+}
+
+/// Shader modules translated and Vulkan pipelines created since the run began (not kept ones).
+pub(crate) static MADE: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// A shader module was translated.
+pub(crate) fn module_translated() {
+    MADE[0].fetch_add(1, Ordering::Relaxed);
+}
+
+/// A Vulkan pipeline was created.
+pub(crate) fn pipeline_created() {
+    MADE[1].fetch_add(1, Ordering::Relaxed);
+}
 
 /// Does `work` and adds its time to `phase`.
 pub(crate) fn timed<T>(phase: Phase, work: impl FnOnce() -> T) -> T {

@@ -97,7 +97,7 @@ impl<'a> Ordered<'a> {
         for _ in 0..count {
             let Some(entry) = queue.front() else { break };
             if let Some(done) = &entry.done {
-                timed_uncounted(Phase::Batches, || done.wait())?;
+                timed_uncounted(Phase::BatchWaits, || done.wait())?;
             }
             memory::end_of_pipe(&entry.body, self.memory)
                 .map_err(|reason| Error::command(0, reason))?;
@@ -124,7 +124,8 @@ impl<'a> Ordered<'a> {
             });
             drop(queue);
             if let Some(last) = last {
-                self.through(Some(last))?;
+                use crate::services::measured::{Span, spent};
+                spent(Span::OverlapWaits, || self.through(Some(last)))?;
             }
             Ok::<_, Error>(())
         };
@@ -150,5 +151,13 @@ impl GuestAccess for Ordered<'_> {
             Ok(()) => self.memory.watch(address, length, since),
             Err(_) => watch::Watched::unknown(),
         }
+    }
+
+    /// One report for the looks this memory allows (S7c-1); a refused one is unknown.
+    fn watch_many(&self, looks: &[(u64, u64, Option<watch::Stamp>)]) -> Vec<watch::Watched> {
+        let allowed = |&(address, length, _): &(u64, u64, Option<watch::Stamp>)| {
+            self.before(address, length).is_ok()
+        };
+        crate::services::watch_many::forward(looks, allowed, |kept| self.memory.watch_many(kept))
     }
 }

@@ -46,6 +46,8 @@ pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
 /// The most bytes of vertex streams kept between draws for the write watch (READS.md (g)); a
 /// full cache drops its least used until it is down to three quarters of this.
 pub const STREAM_CACHE_BYTES: usize = 1 << 30;
+/// Program pairs whose last draw's looks are kept to batch the next draw's (S7c-1).
+pub const LOOK_PLANS: usize = 4096;
 /// The device's copies of kept streams (BATCH.md, W-BATCH (c)) are cut from blocks of device
 /// memory of this many bytes, one allocation each; a larger stream has a block of its own.
 pub const STREAM_BLOCK_BYTES: u64 = 64 << 20;

@@ -26,6 +26,8 @@ pub(super) struct Pool {
     /// the same range **in the same draw** is these bytes, as one GPU draw reads them once.
     /// Emptied when each draw's reads begin, so nothing here outlives its draw.
     this_draw: Vec<(u64, u64, Vec<u8>)>,
+    /// This draw's batched write-watch looks (S7c-1).
+    pub(super) looks: super::look_batch::LookBatch,
 }
 
 impl Pool {

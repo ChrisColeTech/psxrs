@@ -47,9 +47,11 @@ pub(super) fn finished(
     renderer: &mut dyn Renderer,
     memory: &Ordered<'_>,
 ) -> Result<(), Error> {
-    let done = renderer
-        .finish(Flush::BufferEnd)
-        .and_then(|()| memory.settle());
+    let done = renderer.finish(Flush::BufferEnd).and_then(|()| {
+        crate::services::measured::spent(crate::services::measured::Span::BufferEndWaits, || {
+            memory.settle()
+        })
+    });
     let Err(stop) = ran else {
         return done;
     };

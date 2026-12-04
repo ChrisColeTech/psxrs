@@ -10,21 +10,46 @@
 //! is refused again in the same words.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use shader::{CompiledShader, ShaderBinary};
 
 use crate::constants::KEPT_GFX10_MODULES;
+use crate::formats::spirv;
 use crate::model::Error;
 use crate::services::gfx10_times::{self, Part};
-use crate::services::kept::Kept;
+use crate::services::kept::{Kept, Shared};
 use crate::services::renderer::read_plan::{Cursor, Plan, Scratch};
 
 #[derive(Debug)]
 pub(crate) struct Module {
     program: CompiledShader,
     pub(in crate::services::renderer) reads: Plan,
+    /// The words relinked into set 0 with its own input locations, made at its first use.
+    set_zero: OnceLock<Shared<u32>>,
 }
+
+impl Module {
+    pub(super) fn new(program: CompiledShader) -> Self {
+        let reads = Plan::bindings(&program.resources);
+        Self {
+            program,
+            reads,
+            set_zero: OnceLock::new(),
+        }
+    }
+
+    /// The module in descriptor set 0 with its own input locations: what a vertex stage
+    /// binds. It depends on the module alone, so it is made once and its draws share it.
+    pub(super) fn in_set_zero(&self) -> Result<Shared<u32>, Error> {
+        if let Some(kept) = self.set_zero.get() {
+            return Ok(kept.clone());
+        }
+        let linked = spirv::relink(&self.program.spirv, 0, &Some)?.into();
+        Ok(self.set_zero.get_or_init(|| linked).clone())
+    }
+}
+
 impl std::ops::Deref for Module {
     type Target = CompiledShader;
     fn deref(&self) -> &Self::Target {
@@ -91,10 +116,10 @@ impl Modules {
         if let Some(module) = gfx10_times::timed(Part::Lookups, || kept.get(&input)) {
             return Ok(module);
         }
+        crate::services::phases::module_translated();
         let compiled = gfx10_times::timed(Part::Compiles, || shader::compile(&input.binary));
         let program = compiled.map_err(failed)?;
-        let reads = Plan::bindings(&program.resources);
-        Ok(kept.add(input, Module { program, reads }))
+        Ok(kept.add(input, Module::new(program)))
     }
 
     pub(super) fn described<T>(

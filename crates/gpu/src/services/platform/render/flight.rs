@@ -6,7 +6,7 @@ use super::{DrawObjects, RenderDevice, objects, retirement};
 use crate::model::Error;
 use crate::services::completion::Done;
 use crate::services::flushes::{self, Flush};
-use crate::services::phases::{Phase, timed, timed_uncounted};
+use crate::services::phases::{Phase, timed};
 use crate::services::platform::{context::Context, resources::Commands};
 use std::sync::Arc;
 
@@ -72,7 +72,7 @@ impl RenderDevice {
             .slots
             .prepare(&self.retention, || Slot::create(&self.context))?;
         self.held.descriptors.submitted()?;
-        let sent = timed_uncounted(Phase::Batches, || self.commands.send(None, None));
+        let sent = timed(Phase::Batches, || self.commands.send(None, None));
         let done = match sent {
             Ok(done) => done,
             Err(error) => {
@@ -97,7 +97,7 @@ impl RenderDevice {
 
     pub(super) fn retire_sent(&mut self) -> Result<(), Error> {
         self.flight.slots.retire(&self.retention, |slot| {
-            let finished = timed(Phase::Batches, || slot.commands.wait_sent());
+            let finished = timed(Phase::BatchWaits, || slot.commands.wait_sent());
             finished?;
             let timing = slot.commands.take_timing();
             if let Some(timing) = timing {
@@ -113,7 +113,10 @@ impl RenderDevice {
                 .descriptors
                 .completed()
                 .and_then(|()| slot.descriptors.reset());
-            queried.map(drop).and(recycled)
+            // Counted draws keep their counts whichever way their batch ended (P06).
+            queried
+                .map(|found| self.counts.finished(found))
+                .and(recycled)
         })
     }
 }

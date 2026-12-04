@@ -24,7 +24,7 @@ pub(super) use barriers::{RECORDED, Recorded};
 pub(super) use barriers::{layers, range, transition};
 pub(super) use blocks::{Blocks, Piece};
 pub(super) use buffer::HostBuffer;
-pub(super) use commands::Commands;
+pub(super) use commands::{Commands, Step};
 pub(super) use image::{Image, Parts};
 #[cfg(test)]
 pub(super) use memory_place::{is_device_local, memory_place};
