@@ -456,3 +456,30 @@ the frame.
 heavier fifth frame fit one interval. Before changing it, split `stage::vertex` itself (fetch
 decode, formatted-load reads, module key and lookup, interpolants) with nested timers, CPU
 only, from a fixture where possible.
+
+### Vertex-stage split and first cut (7c6394a and the next commit)
+
+**Timers.** A new progress line, `gfx10 vertex stage`, gives each part's count, total and
+mean per call:
+- program (registers and code read);
+- fetch plan (formatted loads);
+- module (key, lookup, compile);
+- bound (resources);
+- relink (SPIR-V into set 0);
+- geometry (a rectangle list's module).
+
+**Cut 1: the set-0 relink is kept on the module.** Before, every draw parsed the module's
+SPIR-V, copied it, rewrote its set decorations, and hashed the copy into a new `Shared`. A
+pipeline lookup then compared the copy word for word, because two copies never share
+storage.
+- A vertex relink uses the module's own input locations, so its words depend on the module
+  alone.
+- `Module::in_set_zero` makes the words at first use and keeps them (`OnceLock`).
+- The draws of one module now share one `Shared`, and the pipeline key compares it by
+  pointer.
+- Pixel relinks route inputs through registers and stay per draw (0.49 ms in all).
+- CPU test: `set_zero_is_made_once` (same storage twice, equal to a fresh relink).
+
+**Gate.** A Tetris A/B, quiet, on one relinked image: the vertex-stage line on both sides,
+and the share of frames over 17.5 ms. If the relink isn't the larger part, the next cut
+follows the line's largest part.

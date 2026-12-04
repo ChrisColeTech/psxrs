@@ -86,10 +86,7 @@ pub(super) fn vertex(
     })?;
     let stage = StageRequest {
         bound,
-        spirv: timed(Part::VertexRelink, || {
-            spirv::relink(&program.spirv, 0, &Some)
-        })?
-        .into(),
+        spirv: timed(Part::VertexRelink, || program.in_set_zero())?,
     };
     let planned = program.resources.fetched.iter();
     let fetched = planned.filter_map(|planned| {

@@ -3,7 +3,6 @@ use super::{Modules, S_NOP, pixel};
 use crate::model::gfx10::surfaces::Rendered;
 use crate::services::renderer::{
     gfx10::resources::{self, Guest},
-    read_plan::Plan,
     request::Bound,
 };
 use os::{GuestAccess, RegistryError};
@@ -43,10 +42,7 @@ fn prepare_integrated_ps5_resources_use_shared_plan_and_refresh_each_call() {
             binding: i,
         })
         .collect();
-    let module = Module {
-        reads: Plan::bindings(&program.resources),
-        program,
-    };
+    let module = Module::new(program);
     let modules = Modules::default();
     let rendered = Rendered::default();
     let memory = Memory {
