@@ -27,4 +27,6 @@ needed, never edited here.
   triggered by the routes.
 - S5: done (BATCH.md §S5). Bound calls allocate nothing; the bench's call step falls from
   1.0–1.3 to 0.7–0.8 µs median.
-- A1: in progress.
+- A1: done (X8.md §A1). Per-device underruns, queue depth and drift in the progress lines;
+  fake-clock tests.
+- C5: in progress.

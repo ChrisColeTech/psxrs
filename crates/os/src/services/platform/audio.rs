@@ -2,8 +2,13 @@
 //! while at most `depth` buffers are waiting, and otherwise waits for the device to finish
 //! one, so a caller is paced at the rate the device plays.
 
+mod position;
+
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::Instant;
+
+use position::Position;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
 use windows_sys::Win32::Media::Audio::{
@@ -38,6 +43,8 @@ struct WaveOut {
     queued: VecDeque<Box<Block>>,
     channels: u16,
     usage: Device,
+    opened: Instant,
+    position: Position,
 }
 
 // SAFETY: the device and event handles are owned by this value alone and Windows allows
@@ -85,7 +92,9 @@ impl WaveOut {
             event,
             queued: VecDeque::new(),
             channels,
-            usage: Device::opened(channels),
+            usage: Device::opened(channels, sample_rate),
+            opened: Instant::now(),
+            position: Position::default(),
         })
     }
 
@@ -133,7 +142,9 @@ impl AudioSink for WaveOut {
             return Err(failed("waveOutPrepareHeader", code));
         }
         self.reap();
-        self.usage.given(samples, self.queued.len());
+        let played = self.position.played(self.device);
+        let now = self.opened.elapsed();
+        self.usage.given(samples, self.queued.len(), now, played);
         // SAFETY: as above; the header was just prepared for this device.
         let code = unsafe { waveOutWrite(self.device, &raw mut block.header, HEADER_BYTES) };
         if code != 0 {

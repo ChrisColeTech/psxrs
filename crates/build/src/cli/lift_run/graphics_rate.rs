@@ -2,6 +2,8 @@
 //! title made and how long the host took over them, so a slow frame can be told apart from a
 //! slow renderer. The times include waiting for the renderer's lock.
 
+mod audio;
+
 use std::io::Write;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -141,15 +143,6 @@ fn stream_copies(copies: &gpu::StreamCopies) -> String {
     )
 }
 
-/// What the audio devices were given in the same interval.
-fn audio(used: &os::AudioUse) -> String {
-    format!(
-        "lift progress audio: {} devices opened so far; {} buffers ({} silent), {} ms of sound; \
-         {} found their device with nothing left to play\n",
-        used.opened, used.buffers, used.silent, used.milliseconds, used.empty
-    )
-}
-
 /// Does `work`, and counts it with its time when the switch is set.
 pub(super) fn measure<T>(kind: Kind, work: impl FnOnce() -> T) -> T {
     measure_when(kind, work, |_| true)
@@ -184,7 +177,7 @@ pub(super) fn measure_when<T>(
         line.push_str(&new_targets(&gpu::take_new_targets()));
         line.push_str(&draw_buffers(&gpu::take_draw_buffers()));
         line.push_str(&stream_copies(&gpu::take_stream_copies()));
-        line.push_str(&audio(&os::AudioUse::take()));
+        line.push_str(&audio::lines(&os::AudioUse::take()));
         for measured in gpu::take_measures() {
             line.push_str(&format!("lift progress measured {measured}\n"));
         }
