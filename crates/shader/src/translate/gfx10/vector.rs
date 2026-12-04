@@ -130,7 +130,7 @@ impl Translator<'_> {
     }
 
     /// The floor as a signed integer, saturated. NaN gives the largest integer of its sign.
-    fn floor_to_signed(&mut self, x: ValueId) -> Result<ValueId, Error> {
+    pub(in crate::translate) fn floor_to_signed(&mut self, x: ValueId) -> Result<ValueId, Error> {
         let floor = self.unary(UnaryOp::Floor, x)?;
         let number = self.unary(UnaryOp::FloatToSigned, floor)?;
         let shift = self.constant(SIGN_BIT.trailing_zeros())?;

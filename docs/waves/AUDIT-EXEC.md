@@ -273,6 +273,33 @@ Tests (all pass; fmt, clippy, style clean):
   probe suite, `yields` and `mutexes` failed once (without the switch); they pass alone. Not
   checked on main.
 
+### F8 / G42: four of the five gfx7 rules (CPU done)
+
+- `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.
+- `v_cvt_flr_i32_f32`: floor, then the saturating convert; NaN gives `0x7fffffff` with a
+  positive sign and `0x80000000` with a negative one (the gfx10 rule's `floor_to_signed`,
+  shared).
+- `v_mad_u64_u32`: `S0.u32 * S1.u32 + S2.u64` into a VGPR pair, the carry out of bit 63 per lane
+  into the SGPR-pair destination (`translate/vector_wide.rs`). On Sea Islands it is a VOP3b
+  instruction: the decoder now reads its carry destination (bits 8–14) instead of taking them
+  as the absolute-value and clamp bits. The VOP3b encoding has no clamp bit on gfx7, so the
+  RDNA clamp rule does not arise. A 64-bit inline-integer addend is sign-extended; any other
+  constant is refused by name.
+- Tests (`crates/shader/tests/g42_ops.rs`, folded constants, every module through
+  `spirv-val`): bit reverse of five words; floor of -1.5, 2.75, -0.0, ±3e9, ±inf, ±NaN; the
+  64-bit multiply-add with and without a carry out (2^64 exactly), a carry between the halves,
+  and an inline -1 addend.
+- **Neptunia census** (`coverage_dumps`, a root holding only a junction to the Neptunia dump):
+  main `89adc29` 570 of 591 compile and pass `spirv-val`, 21 refused (fingerprint
+  `5be60a4f525502b8`, as R1); this branch **575, 16 refused** (`6b4d7a4bd1db4844`). The five
+  gone are exactly `s_brev_b32` ×3, `v_cvt_flr_i32_f32`, `v_mad_u64_u32`; no other program
+  changed status.
+- **Not done: untyped `buffer_load_format_*`** (9 graphics programs, 7 of Neptunia's 16). The
+  gfx10 rule compiles a module per draw from the V#'s shape (`BufferShape`, `formatted.rs`,
+  fed by `gpu/src/services/renderer/gfx10/fetch.rs`); gfx7 has no such feed. The rule needs a
+  gfx7 `BufferShape::of` (separate data and number formats in the V#) and the PS4 draw path in
+  lane 1's renderer to pass the shapes and bind the fetched buffers. Proposed as its own item.
+
 Package for the A/B: `target\packages\neptunia-slots` copied from main's and relinked here with
 the host from `scripts/build/host.ps1` at `b4ce878`: host `7dbf725e…`, `lift-image.exe`
 `6266fc41…` (the runner with the tracking code; without `PSXRS_LIFT_MEMORY` it does not map the

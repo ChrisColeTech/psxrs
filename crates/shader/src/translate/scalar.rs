@@ -5,7 +5,9 @@ use super::Translator;
 use super::scalar_tables::{COMPARE, Flag, IMMEDIATE, MASK, MASK_MOVE, WORD};
 use crate::constants::opcodes::{sop1, sop2};
 use crate::constants::{COMPARE_LESS, COMPARE_NOT_EQUAL};
-use crate::model::{BinaryOp, Class, Control, Domain, Error, Instruction, Operand, ValueId};
+use crate::model::{
+    BinaryOp, Class, Control, Domain, Error, Instruction, Operand, UnaryOp, ValueId,
+};
 
 impl Translator<'_> {
     pub(super) fn set_scc(
@@ -131,6 +133,12 @@ impl Translator<'_> {
         match opcode {
             sop1::S_MOV_B32 => {
                 let value = self.read(instruction, instruction.sources[0])?;
+                self.write(instruction, instruction.destination, value)
+            }
+            // The source's bits in reverse order; SCC is unchanged.
+            sop1::S_BREV_B32 => {
+                let value = self.read(instruction, instruction.sources[0])?;
+                let value = self.unary(UnaryOp::BitReverse, value)?;
                 self.write(instruction, instruction.destination, value)
             }
             sop1::S_MOV_B64 => self.move64(instruction),
