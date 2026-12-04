@@ -5,10 +5,15 @@ use std::sync::{Arc, Mutex, PoisonError, mpsc::Sender};
 
 use crate::formats::layout::{self, PadMap};
 use crate::formats::xinput::{self, Gamepad};
-use crate::model::{Axes, Event};
+use crate::model::{Axes, Event, Motion};
 
-/// A pad's buttons and sticks as last reported.
-pub type Held = (u32, Axes);
+/// A pad's buttons (through the button table), sticks and sensors as last reported.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Held {
+    pub buttons: u32,
+    pub axes: Axes,
+    pub motion: Option<Motion>,
+}
 
 /// Where the polling thread reports: the event channel, the list of present devices, and the
 /// button table (`button_layout` / `button_map`) every pad's buttons go through.
@@ -78,22 +83,40 @@ impl Link {
     /// since `held`, which it then becomes. A report of another kind changes nothing.
     pub fn sony_report(&self, device: &str, pad: (u8, u8), report: &[u8], held: &mut Held) {
         if let Some(state) = crate::formats::sony::decode(pad.0, pad.1, report) {
-            self.state(device, held, (state.buttons, state.axes));
+            let map = *self.map.lock().unwrap_or_else(PoisonError::into_inner);
+            let now = Held {
+                buttons: layout::apply(&map, state.buttons),
+                axes: state.axes,
+                motion: state.motion,
+            };
+            self.state(device, held, now);
         }
     }
 
     /// One XInput state, through the XInput parser: what changed since `held`.
     pub fn xinput_state(&self, device: &str, gamepad: &Gamepad, held: &mut Held) {
-        let now = (xinput::buttons(gamepad), xinput::axes(gamepad));
+        let map = *self.map.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Held {
+            buttons: layout::apply(&map, xinput::buttons(gamepad)),
+            axes: xinput::axes(gamepad),
+            motion: None,
+        };
         self.state(device, held, now);
     }
 
-    fn state(&self, device: &str, held: &mut Held, (buttons, axes): (u32, Axes)) {
-        let map = *self.map.lock().unwrap_or_else(PoisonError::into_inner);
-        let buttons = layout::apply(&map, buttons);
-        self.buttons(device, held.0, buttons);
-        self.axes(device, held.1, axes);
-        *held = (buttons, axes);
+    fn state(&self, device: &str, held: &mut Held, now: Held) {
+        self.buttons(device, held.buttons, now.buttons);
+        self.axes(device, held.axes, now.axes);
+        // Every reading is sent, an unchanged one too: a pad turning steadily reads the same,
+        // and the guest's orientation is integrated over each one.
+        if let Some(motion) = now.motion {
+            let device = device.to_owned();
+            let _ = self.sender.send(Event::Motion { device, motion });
+        }
+        *held = Held {
+            motion: now.motion.or(held.motion),
+            ..now
+        };
     }
 
     fn update(&self, update: impl FnOnce(&mut Vec<String>)) {

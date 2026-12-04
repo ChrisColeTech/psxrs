@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use super::{Held, Link, PadSource};
 use crate::constants::{FIRMWARE_REPORT, FIRMWARE_REPORT_MOST, FIRMWARE_VERSION_AT};
 use crate::formats::{sony, sony_output};
-use crate::model::{Axes, Output};
+use crate::model::Output;
 use crate::services::platform::{hid_device, hid_discovery};
 
 const SCAN_EVERY: Duration = Duration::from_secs(2);
@@ -104,7 +104,7 @@ impl SonyPads {
                     name,
                     model,
                     transport,
-                    held: (0, Axes::default()),
+                    held: Held::default(),
                     v2,
                     sent: None,
                     sequence: 0,

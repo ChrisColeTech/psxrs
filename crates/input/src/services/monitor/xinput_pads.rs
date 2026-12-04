@@ -1,7 +1,7 @@
 //! The four XInput pads: polled for buttons, sticks and triggers; driven with the motors.
 
 use super::{Held, Link, PadSource};
-use crate::model::{Axes, Output};
+use crate::model::Output;
 use crate::services::platform::xinput as platform;
 
 const USERS: u32 = 4;
@@ -34,7 +34,7 @@ impl PadSource for XinputPads {
             let mut pad = slot.unwrap_or_else(|| {
                 link.connected(&name);
                 Pad {
-                    held: (0, Axes::default()),
+                    held: Held::default(),
                     motors: (0, 0),
                 }
             });

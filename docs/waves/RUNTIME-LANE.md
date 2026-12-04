@@ -32,3 +32,5 @@ needed, never edited here.
 - C5: done (X8.md §C5). nxrs changed only its test-run switch since the port; dead zone, PS
   button in every report form and the firmware vibration gate ported; every button and stick
   of six Sony report forms and XInput proven to `scePadRead`.
+- C5 gaps (lead, "implemented like nxrs"): (a) controls ini keys and (b) motion done (X8.md);
+  (c) instant rescan on `WM_DEVICECHANGE` waits for lane 1's merge.
