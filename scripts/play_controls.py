@@ -1,10 +1,12 @@
 """Bounded controlled probes through the existing pipe, gated by observable checkpoints."""
 from pathlib import Path
-import struct
-import zlib
+import struct, zlib
 import play_activity
 import play_board
 import play_observe
+import play_sustain
+import play_tetris
+import play_tetris_play
 
 
 class Inconclusive(Exception):
@@ -26,10 +28,17 @@ class Controller:
                          if spec['kind'] == 'neptunia'
                          else {'lateral', 'rotation', 'landing'})
 
+    def fresh(self, why, tries=3):
+        """A fresh status before any checkpoint or input; one slow reply (a long guest frame)
+        is retried, a player that stays silent is still inconclusive."""
+        for _ in range(tries):
+            self.run.check()
+            if not getattr(self.run, 'mute', False):
+                return
+        raise Inconclusive('fresh status unavailable; ' + why)
+
     def snapshot(self, name):
-        self.run.check()
-        if getattr(self.run, 'mute', False):
-            raise Inconclusive('fresh status unavailable; no checkpoint/input')
+        self.fresh('no checkpoint/input')
         path, _ = self.run.capture(name)
         at = self.run.now()
         observation = self.observer.observe(path) if Path(path).is_file() else dict(
@@ -57,9 +66,7 @@ class Controller:
                       else 'automatic')
         self.activity.actions.append(action)
         try:
-            self.run.check()
-            if getattr(self.run, 'mute', False):
-                raise Inconclusive('fresh status unavailable; press withheld')
+            self.fresh('press withheld')
             action['requested_at'] = self.run.now()
             reply = self.run.control(action['command'])
             action['acknowledged_at'] = self.run.now()
@@ -131,41 +138,25 @@ class Controller:
                                'or unavailable scene')
 
     def observe_after(self):
-        # No more inputs. The existing run.check/wait retains the outer hard run limit.
+        if self.spec.get('sustain'):  # Bounded pulses; else no inputs (outer hard limit kept).
+            return play_sustain.neptunia(self, float(self.spec['sustain']))
         end = self.run.now() + 20
         while self.run.now() < end:
             self.world_frame(self.snapshot('observation-post-probes'))
             self.run.wait(1)
 
     def tetris(self):
-        for _ in range(3):  # Bounded manipulation probes, not a survival policy.
-            for kind in ('lateral', 'rotation', 'landing'):
-                before = self.await_state('play', 15, 'controls-before-' + kind)
-                direction = -1
-                if kind == 'lateral':
-                    move = play_board.lateral(before)
-                    if move is None:
-                        raise Inconclusive('no verified clear lateral cell')
-                    names, direction = move
-                elif kind == 'rotation':
-                    piece = set(map(tuple, before['piece']))
-                    if play_board.normalized(piece) == play_board.rotated(piece):
-                        continue  # O rotation has no visible board effect; never claim a pass.
-                    names = 'Cross'
-                else:
-                    names = 'Up'
-                action = self.pulse(kind, names, 0.15, before)
-                after = self.await_state('play', 10, 'controls-after-' + kind)
-                action.update(after=after['capture'],
-                              observed=play_board.response(kind, before, after, direction))
-                if not action['observed']:
-                    raise Inconclusive('%s input issued, board response not established' % kind)
+        if self.spec.get('sustain'):  # docs/11 C1: state-aware placement for a bounded time
+            return play_tetris_play.Player(self, Inconclusive).play(float(self.spec['sustain']))
+        play_tetris.probes(self, Inconclusive)
 
     def drive(self):
         reason = 'interrupted; no unobserved tail counted'
         try:
-            if self.spec['kind'] == 'neptunia': self.neptunia()
-            else: self.tetris()
+            sustained = self.neptunia() if self.spec['kind'] == 'neptunia' else self.tetris()
+            if sustained:  # A sustained policy ends its own sample (budget or game-over).
+                reason = 'sustained: %s' % sustained['reason']
+                return
             if self.observation_only:
                 self.observe_after()
                 reason = ('observation-only probes captured; effects and activity '

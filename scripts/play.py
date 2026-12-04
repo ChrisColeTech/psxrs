@@ -5,6 +5,7 @@
     py scripts/play.py report <run folder>
     py scripts/play.py checkpoint <run folder>
     py scripts/play.py summary <run folder> <from s> <to s>
+    py scripts/play.py frames <run folder> <from s> <to s>
 
 A `lift` scenario plays its title as a quiet test run (docs/waves/QUIET.md) on GPU 1 (PCI bus 04):
 see play_lift.py and docs/waves/BATTLE2.md, "Battle runs". While it runs, a line `end` (or a
@@ -18,6 +19,7 @@ import time
 import tomllib
 from pathlib import Path
 
+import play_frames
 import play_lift
 import play_native
 import play_paths
@@ -96,6 +98,9 @@ def main():
         return 0 if play_result.finish(folder, result) else 1
     if len(sys.argv) == 5 and sys.argv[1] == 'summary':
         print(play_progress.summary(Path(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])))
+        return
+    if len(sys.argv) == 5 and sys.argv[1] == 'frames':
+        print(play_frames.summary(Path(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])))
         return
     scenarios = load_scenarios()
     if len(sys.argv) > 2 and sys.argv[1] == 'checkpoint':

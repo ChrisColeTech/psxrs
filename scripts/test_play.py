@@ -146,7 +146,11 @@ class Report(unittest.TestCase):
         play_route.CHECKPOINTS = self.folder / 'checkpoints.json'
         self.addCleanup(setattr, play_route, 'CHECKPOINTS', previous)
         text = play_report.write(self.folder)
+        self.assertEqual(json.loads((self.folder / 'report.json').read_text(encoding='utf-8'))
+                         ['sheets_status'], 'pending')
+        play_report.write_sheets(self.folder)
         report = json.loads((self.folder / 'report.json').read_text(encoding='utf-8'))
+        self.assertEqual(report['sheets_status'], 'complete')
         self.assertEqual(report['backend'], 'shell')
         self.assertEqual(report['metrics']['input_events'], 4)
         self.assertEqual(report['sheets'], ['sheet-1.png'])

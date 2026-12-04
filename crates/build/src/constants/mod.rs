@@ -1,4 +1,5 @@
 pub mod compile;
+pub mod frames;
 pub mod guest;
 pub mod identity;
 pub mod out;

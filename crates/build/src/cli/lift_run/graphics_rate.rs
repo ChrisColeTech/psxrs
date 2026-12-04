@@ -3,7 +3,9 @@
 //! slow renderer. The times include waiting for the renderer's lock.
 
 mod audio;
+mod memory;
 
+use memory::{draw_buffers, new_targets, stream_copies};
 use std::io::Write;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -42,8 +44,16 @@ impl Rate {
         }
     }
 
-    /// Adds one that took `took` and ended at `now`. At the end of an interval, its line.
-    fn add(&mut self, kind: Kind, took: Duration, now: Instant) -> Option<String> {
+    /// Adds one that took `took` and ended at `now`. At the end of an interval, its line, whose
+    /// submits include the PS5 command buffers `ps5` gives for the interval (count and time,
+    /// asked for only then): a PS5 title's submissions never reach `Kind::Submit`.
+    fn add(
+        &mut self,
+        kind: Kind,
+        took: Duration,
+        now: Instant,
+        ps5: impl FnOnce() -> (u64, Duration),
+    ) -> Option<String> {
         let (count, total) = &mut self.done[kind as usize];
         *count += 1;
         *total += took;
@@ -57,6 +67,13 @@ impl Rate {
             return None;
         }
         let [(submits, submitting), (flips, flipping)] = self.done;
+        let (buffers, building) = ps5();
+        let (submits, submitting) = (u64::from(submits) + buffers, submitting + building);
+        let ps5 = if buffers > 0 {
+            format!(" ({buffers} of them PS5 command buffers)")
+        } else {
+            String::new()
+        };
         let spread = spread(std::mem::take(&mut self.frames));
         let flipped = self.flipped;
         *self = Self {
@@ -64,8 +81,8 @@ impl Rate {
             ..Self::new(now)
         };
         Some(format!(
-            "lift progress graphics: {submits} submits took {} ms and {flips} flips {} ms in {} ms; \
-             {spread}\n",
+            "lift progress graphics: {submits} submits{ps5} took {} ms and {flips} flips {} ms in \
+             {} ms; {spread}\n",
             submitting.as_millis(),
             flipping.as_millis(),
             length.as_millis()
@@ -109,47 +126,9 @@ fn batches(taken: &[(&str, u64, u64)]) -> String {
     format!("lift progress batches ended by: {each}\n")
 }
 
-/// The render targets made in the same interval, zeros included.
-fn new_targets(made: &gpu::NewTargets) -> String {
-    format!(
-        "lift progress new targets: {} made, {} of them in another's place, {} ms\n",
-        made.made,
-        made.replaced,
-        made.time.as_millis()
-    )
-}
-
-/// The draw-data buffers made and freed in the same interval.
-fn draw_buffers(used: &gpu::DrawBuffers) -> String {
-    let megabytes = |bytes: u64| bytes as f64 / f64::from(1 << 20);
-    format!(
-        "lift progress draw buffers: {} made, {:.1} MB, {} ms; {} freed, {:.1} MB, {} ms\n",
-        used.made,
-        megabytes(used.made_bytes),
-        used.made_time.as_millis(),
-        used.freed,
-        megabytes(used.freed_bytes),
-        used.freed_time.as_millis()
-    )
-}
-
-/// The device's copies of kept streams uploaded in the same interval (BATCH.md, W-BATCH (c)).
-fn stream_copies(copies: &gpu::StreamCopies) -> String {
-    let megabytes = copies.bytes as f64 / f64::from(1 << 20);
-    format!(
-        "lift progress kept stream copies: {} uploaded, {megabytes:.1} MB, {} ms\n",
-        copies.uploaded,
-        copies.time.as_millis()
-    )
-}
-
-/// Does `work`, and counts it with its time when the switch is set.
-pub(super) fn measure<T>(kind: Kind, work: impl FnOnce() -> T) -> T {
-    measure_when(kind, work, |_| true)
-}
-
-/// As `measure`, but counts only a result that is `counted`: work that found nothing to do is
-/// not one.
+/// Does `work`, and counts it with its time when the switch is set, but counts only a result
+/// that is `counted`: work that found nothing to do is not one. (`frame_rows::measure` is the
+/// callers' entry point.)
 pub(super) fn measure_when<T>(
     kind: Kind,
     work: impl FnOnce() -> T,
@@ -163,15 +142,21 @@ pub(super) fn measure_when<T>(
     if !counted(&result) {
         return result;
     }
+    let mut taken = None;
     let line = rate.lock().ok().and_then(|mut rate| {
         let now = Instant::now();
-        rate.add(kind, now - start, now)
+        rate.add(kind, now - start, now, || {
+            let times = gpu::take_gfx10_times();
+            taken = Some(times);
+            (times.buffers.count, times.buffers.time)
+        })
     });
     if let Some(mut line) = line {
         line.push_str(&phases(&gpu::take_phases()));
         line.push_str(&batches(&gpu::take_flushes()));
         line.push_str(&super::batch_times::line(&gpu::take_batch_times()));
-        let (times, repeats) = (gpu::take_gfx10_times(), gpu::take_gfx10_textures());
+        let times = taken.unwrap_or_else(gpu::take_gfx10_times);
+        let repeats = gpu::take_gfx10_textures();
         line.push_str(&super::gfx10_times::line(&times, &repeats));
         line.push_str(&gpu::watch_check_lines());
         line.push_str(&new_targets(&gpu::take_new_targets()));

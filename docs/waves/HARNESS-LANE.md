@@ -1,0 +1,259 @@
+# HARNESS-LANE — roadmap lane 3 (docs/11 §5.2): S1 → C3 → C1 → C2 → C4
+
+Base main `4710b8f`, branch `wave-harness`, worktree `D:\Projects\psxrs-harness`. Owns
+`scripts/play*.py`, `scripts/scenarios.toml`, the scripts tests and this document. Host
+instrumentation only where a needed timer is missing, never in `gpu/` (lane 1) or
+`os/`/`lift_protocol`/input/shader (lane 2) without asking the lead. Titles: Neptunia
+(CUSA29604, `target/packages/neptunia-slots`) and Tetris Forever (PPSA25646,
+`target/packages/tetris-slots`), copied from main's packages with robocopy; host built here with
+`scripts/build/host.ps1` (no relink, no re-translation).
+
+## Plan (before code)
+
+### S1 — post-P05 profile (GPU grant: bus 04, ≤4 runs, ≤12 min each, one at a time)
+
+1. **Per-frame rows (missing timer).** The host prints only 10-s aggregates (least/median/95%/
+   most flip interval). Add one opt-in switch, `PSXRS_LIFT_FRAMES=<csv path>`, in
+   `build/src/cli/lift_run` (not `gpu`/`os`): one row per counted guest flip with its end time,
+   interval, flip (present) time, and the submits and submit time since the previous flip.
+   Independent of `PSXRS_LIFT_PROGRESS`, so a clean run can have rows without detailed timers.
+2. **Sustained Neptunia acquisition.** `neptunia-observe` probes once and idles 20 s. Add an
+   optional bounded `sustain` loop to observation mode (alternating LLeft/LRight/RRight/Square
+   pulses, a capture every few cycles, same frame-content guard); still observation-only, so it
+   never promotes a verdict. The active window is then verified by manual review of the
+   captures, as the X9-CONTROLS acquisition did.
+3. **Profile scenarios** `neptunia-profile` (observe + sustain, frames + progress + sampler on
+   the flip thread) and `tetris-profile` (route + watch with frames + progress; state from the
+   board observer on captures; game-over ends the window).
+4. **Summary:** a frames reader over a window: flips, FPS, median/p95/p99, share >33.34 ms,
+   stalls >100 ms, submit ms/frame; combined with the 10-s rows for the phase split, the
+   sampler lines for the flip thread, and the metrics CSV for accepted presents and CPU load.
+5. Runs: (1) Neptunia profile with sampler, (2) Tetris profile, (3) Neptunia without
+   progress/sampler (frames only: clean FPS and instrumentation cost), (4) spare/Tetris clean.
+   P05 A/B: `gpu::constants::overlap::SLOTS = 2` is a compile-time constant with no runtime
+   switch, so no A/B is possible without a lane-1 change; reported, not built.
+
+### C3 — report fields (CPU only; plan and result)
+
+Merged main `f34fe39` first (merge `52dbc44`; conflict in `graphics_rate.rs`: main moved the
+audio line to `graphics_rate/audio.rs` and kept `measure`, this branch routes callers through
+`frame_rows`; resolved keeping both moves). Then:
+
+- **PS5 submit counter** (`build/src/cli/lift_run/graphics_rate.rs`, no `gpu/` change): the
+  progress `graphics:` line now counts the interval's PS5 command buffers (the `gfx10` times'
+  `buffers`, taken once at the interval's end and still printed in the `gfx10` line) among its
+  submits: `590 submits (590 of them PS5 command buffers) took 8582 ms …`. Zero now means zero.
+  The memory formatters moved to `graphics_rate/memory.rs` (line limit). Per-frame rows still
+  count only PS4 submits (a per-frame PS5 count needs a hook in `gpu`; not done).
+- **`play_acceptance.py`** (new): every §7.3 label — backend, frame source, presented
+  dimensions (first capture's PNG header), present mode (**not logged by the host**: `gpu`
+  picks MAILBOX, IMMEDIATE, FIFO; a log line is lane 1's), route state, controls used (press
+  counts in the window), guest flips vs accepted presents, errors, skipped draws (draw-survey
+  lines, whole run), cache-hit skipped reads (watch-check `skipped`), submits and PS5 buffers,
+  machine load and player CPU, device bus — plus the §7.4 per-frame verdicts (median, p95,
+  p99, >33.34 ms share, >100 ms stalls, slowest rolling 60 s, computed from `frames.csv` rows over
+  the verified active intervals; the rolling window never spans a gap between intervals) and
+  the **audio verdict** from main's per-device lines: every device 0 underruns since open and
+  |drift| ≤ 50 ms at the window's end; no device line → verdict `None`. In `report.json`
+  (`acceptance`) and `report.md`. Progress-row windows use the host's progress clock (starts at
+  the first import, ≈1 s after spawn); per-frame rows are aligned exactly.
+- **Report budget:** contact sheets are now a separate step after the verdict
+  (`play_report.write_sheets`, 120 s budget); a sheet failure or timeout is `sheets_status`,
+  never a verdict. The verdict step keeps its 60 s.
+- **GAME OVER:** `play_board.end_screen` classifies the summary (five centred text lines at
+  rows 348/474/558/642/726 with dark gaps, no board border) and the sinking gray board (rows
+  996–1050 bright) as `game-over`. Calibrated on S1's T1/T2 end screens **at 1/3 scale
+  upscaled** (the full captures were already deleted): 4 end frames → game-over, 3 play frames
+  → play. Recheck on the first C1 run's full-size captures.
+- **Test-run only:** already enforced — lift always starts `play … --test-run` (asserted in
+  `test_play.py`); native refuses anything but headless (`play_native.preflight`); the shell
+  runs no title.
+
+Tests: `test_play_acceptance.py` (3: every label from its source, audio pass/fail/None,
+interval selection and gap-free rolling), `test_play_board.py` (+1 with 4 sub-cases),
+`test_play_trust.py` (sheet failure is not the verdict; slow sheets never fail a clean verdict),
+`test_play.py` (sheets as a second step), Rust `ps5_command_buffers_are_counted_as_submits`.
+Full Python suite 167 passed; `cargo test -p cli` all passed; clippy `-D warnings`, fmt, style.
+
+- **Close order (G40):** main's `close-order <unix s> <thread>: <event>` lines are lifecycle,
+  not faults (`play_progress.fault` is now the one fault predicate for every reader). New
+  `play_close.py` lists them in the report and `play.py summary`, and gives the G40 verdict for
+  the quit: presentation detached before DestroyWindow **by stamp** (two threads write these
+  lines), no failed step (detach/present/close failed, `destroyed false`), and no surface error
+  anywhere in the output; no lines → `None`. A surface error on its own line still counts as
+  a runtime fault. Tests: `test_play_close.py` (3).
+
+### C1 — Tetris strict active route (plan and CPU result; GPU run pending)
+
+**G41 diagnosis (from source and S1, before a run):** in X9-CONTROLS's run the +8 transition
+spanned 163.6 → 166.1 s between captures; gravity alone cannot land a second piece from the top
+in 2.5 s of play (S1: ~3.6 s a piece), so the second landing needs a second hard drop. The
+probe holds `Up` 0.15 s (~8 frames at 55 fps); if the next piece spawns while `Up` is still
+held, the game may take it as a second hard drop (**input repeat across the spawn**). Capture
+latency alone would not add cells. Test in the run: drops 1–4 keep the 0.15 s hold, the rest
+use a 0.05 s tap; each drop records hold, expected vs observed cells and exactness. Input
+repeat predicts mismatches only at 0.15 s. If 0.05 s drops are still double, the cause is
+elsewhere (pipe or game), and that is reported.
+
+**Built:** `play_tetris_model.py` (landing, clears, four-feature evaluation (height, lines,
+holes, bumpiness), rotation counting and direction), `play_tetris_play.py` (per piece: observe
+→ best placement → rotate (direction learned from the first press) → shift → hard drop →
+verify the whole board against the model, lines included; bounded corrections; one hold
+(`L1`, then `R1`) verified by the HOLD box filling; game-over ends the sample and fails the
+gate). `tetris-sustained` scenario (route, then 330 s of placement, frame rows, a capture per
+observation). `sustained_verified` is true only when the budget completed with pieces placed,
+every landing exact and no game-over; `play_result` fails the run otherwise. Probes are kept.
+Tests: `test_play_tetris.py` (5: a simulated board clears lines, holds and passes; a long-hold
+double landing is a mismatch and short holds are exact; game-over fails the gate; model).
+
+**Unproven until the run:** the HOLD box sample points and hold button; tap length 0.05 s being
+seen by the game at its frame rate; capture cost per observation (S1: PS5 captures stalled the
+guest 2–5 s at a 5-s cadence); the GAME OVER classifier on full-size frames. Score is not read
+(no digit reader); line progression comes from verified board clears.
+
+### C2, C4 — written when started
+
+Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
+`play.py`, focused tests; `crates/build/src/cli/lift_run/frame_rows.rs` (new) and its hook in
+`graphics.rs`.
+
+## S1 — results
+
+Host `50812bf5…` (source `aa3dbdf`, clean), backend **lift**, test-run (silent, no focus, user
+input blocked), bus 04 only, 1920×1080 render, present mode unchanged from main. Package images
+unchanged (Neptunia `09ce5872…`, Tetris `986b73a3…`). Raw run folders deleted after these
+numbers were written; reports read: `build/play/20261203-223033-s1-neptunia-profile/report.md`,
+`build/play/20261203-223924-s1-tetris-profile/` (report timed out, see below),
+`build/play/20261203-225216-s1-neptunia-frames/report.md`, `build/play/20261203-230316-s1-tetris-sampled/`.
+
+Harness changes made during S1 (scripts only, after N1): `Controller.fresh()` retries a missed
+status up to three checks before declaring the run inconclusive (N1 stopped on one 2-s timeout);
+the Tetris probes moved to `play_tetris.py` (room in `play_controls.py`, C1 builds there);
+`watch_every` scenario key (T2 used 15 s). Tests: `test_play_frames.py` (9 cases: steady 60 passes
+every gate, percentiles/long/stalls/short window, slowest rolling minute, alignment, refusal when
+unaligned, presents + load, sustain bounds/releases/observation-only, guard stop, status retry).
+Full suite 162 passed (two earlier full-suite runs under the other lanes' build load showed the
+pre-existing timing-sensitive subprocess tests failing; a rerun passed unchanged).
+
+| Run | Scenario / env | Wall | Exit | Notes |
+|---|---|---|---|---|
+| N1 | neptunia-profile: frames + progress + `PSXRS_LIFT_SAMPLE=1` | 22:30:33–22:38:02 | player 0, harness 1 | route 228 s; tutorial closed; probes + sustain from 303 s; harness stopped at 416 s on **one** 2-s status timeout (fixed since: `fresh()` retries 3 checks). No fault/refusal/VUID/device loss |
+| T1 | tetris-profile: frames + progress | 22:39:35–22:49:58 | player 0, harness 1 | route 8/8; play 143–269 s; GAME OVER (timer 1:49) by 274 s; report worker exceeded 60 s (144 captures) |
+| N2 | neptunia-frames: frame rows only | 22:52:16–23:02:05 | player 0, harness 1 | sustain completed (285–550 s, 24 cycles); harness failed only on the known G40 `VK_ERROR_SURFACE_LOST_KHR` at quit (`player.out.txt:21`, after close) |
+| T2 | tetris-sampled: frames + progress + `PSXRS_LIFT_SAMPLE=4`, capture every 15 s | 23:03:16–23:13:49 | player 0, harness 1 | play 168–262 s (timer 0:13–1:44), GAME OVER at 1:55; report worker exceeded 60 s |
+
+All four players exited 0; no refusal, skipped draw, guest fault, device loss or new VUID line;
+no psxrs/nxrs game process before any launch; bus 04 empty after each run. Grant released
+23:14 (4 of 4 runs used).
+
+### Neptunia (N1, single run, sampler on: ~2% cost per BATCH.md)
+
+Active window **270–413 s**, verified by inspecting captures 067–085 (free combat outside the
+tutorial: Purple Heart, Legion Dogoo enemies, damage numbers, HUD/minimap; movement, camera,
+attacks every cycle). 2,020 guest flips / 142.9 s = **14.14 fps**; accepted presents 2,004 /
+141.3 s = **14.18**. Median **66.7 ms**, p95 81.5, p99 188.0, max 502; 100% of frames >33.34 ms;
+67 stalls >100 ms (mostly 150–210 ms, during combat pulses; cause not attributed); slowest rolling
+60 s 13.7 fps. Machine load 24% mean (17–34%), player process 180% of one core.
+
+Per-frame split of **thread 1** (the flip *and* submit thread; sampler 93,420 samples, 70.9 ms
+mean interval from the progress rows):
+
+| Component | ms/frame | Evidence |
+|---|---:|---|
+| HLE `sceGnmSubmitCommandBuffers` (submit) | **35.4** | sampler 49.9%; progress 34.9 ms/flip |
+| ↳ reads phase (296 reads; watch looks 4.4 ms; buffers 1,436 reads 2.2 ms) | 16.5 | renderer phases |
+| ↳ batch recording (7.0 batches) | 5.5 | |
+| ↳ programs 2.6, draws 1.7, buffers 1.0, release-parts 0.9, pipelines 0.4, textures 0.2 | 6.8 | |
+| ↳ exposed GPU waits in submit (EOP 6.0 batches 4.3 ms; full 1.0 batch 0.8 ms) | 5.1 | batch times; GPU busy 9.4 ms/frame |
+| HLE `sceKernelWaitEqueue` from `1407498d1` (1 call/frame) | **10.8** | sampler 15.3%; which event it waits for is unproven |
+| Lifted guest code (spread: top `f_14071c940` 1.3%) | **10.6** | sampler 15.0% |
+| Import transport: runner `lx_host_import` 7.7 + `lx_dispatch`/`materialize`/trace 2.3 | **10.0** | 3,130 imports/frame (≈1,006 mutex lock + 1,006 unlock) → **≈3.2 µs each** (was 33 µs before option C) |
+| Outside (system code) | 2.8 | sampler 3.9% |
+| Present (`sceVideoOutSubmitFlip`) | 0.7 | sampler 1.0%; frame rows 0.77 ms |
+| **Sum** | **70.3** | vs 70.9 mean interval |
+
+**N2 (no sampler, no progress timers)**: captures 067–100 inspected, combat throughout (100 shows
+world/HUD with the player off-frame). Window 253–539 s: 4,225 flips / 285.9 s = **14.78 fps**,
+presents 14.78; median **66.2 ms**, p95 72.0, p99 175.5, max 673; 100% >33.34 ms; 128 stalls
+>100 ms; rolling-60 s min 14.1; submit 34.9 ms/frame (rows), present 0.41. Load 21% (16–31%).
+Same 270–413 s span as N1: 14.68 fps vs N1 14.14, so sampler + progress cost ≈4%; submit time is
+unchanged by the progress timers (34.6 vs 34.9 ms).
+
+Thread 104 yield-spins 46,400 imports/frame (`scePthreadYield`), now cheap per call; it costs
+CPU, not thread 1's path. **Critical path: thread 1** (submit 35 + equeue wait 11 + lifted 11 +
+transport 10). Against docs/09 §2.4's E-N: submit 44.9 → 34.9 ms, batches 13.4 → 5.5, reads
+17.3 → 16.5; the frame stayed ~67 ms because the equeue wait (10.8) and lifted/transport time
+now fill it.
+
+### Tetris (T1, single run, no sampler)
+
+Active window **143–269 s** (play_board `play` on captures 064–088; 080 ambiguous landing;
+game-over 089 is classified `unknown`, a play_board gap for C1). 5,435 flips / 126.0 s =
+**43.1 fps**, accepted presents 43.0; median **18.5 ms**, p95 21.6, p99 40.8, 1.4% >33.34 ms,
+29 stalls. **Five stalls of 2.3–5.2 s coincide with harness captures** (158.5, 163.7, 206.4,
+212.9, 218.1 s): PS5 captures stall the guest for seconds. Without frames >1 s: 49.8 fps, median
+18.5, p99 37.7. Machine load 30% mean (7–96%: the other lanes' builds), player 80% of a core.
+
+The PS4 submit counter reads **0** (frames rows `submits=0`, progress `graphics: 0 submits`):
+PS5 work goes through `sceAgcDriverSubmitDcb`, counted only in the `gfx10` lines. Split per frame:
+
+| Component (thread 4 = submit thread) | ms/frame | Evidence |
+|---|---:|---|
+| `sceAgcDriverSubmitDcb` buffer (1/frame) | **19.1** (incl. flip) | gfx10 `buffers` |
+| ↳ draw building (33 draws, 59 module lookups 0.1, code reads 0.2) | 6.8 | gfx10 `building` |
+| ↳ device (recording, 13 submits, waits) | 9.2 | gfx10 `the device` |
+| ↳↳ exposed waits: 12 `alone` (counted clears) 1.67 ms + `target shown` 2.32 ms | 4.0 | batch times; GPU 0.39 + 0.62 ms |
+| ↳ flip (present, nested) | 2.8 | gfx10 `flips` |
+| Transport: 548 imports/frame (register patch calls) × ≈3 µs | ≈1.7 | progress thread counts (estimate, not sampled) |
+
+**T2 (sampler on thread 4, a capture every 15 s, machine load 7%)**: 5,444 flips / 94.0 s =
+**57.9 fps**, presents 58.0; median **17.16 ms**, p95 18.04, p99 18.77, max 26.3; 0% >33.34 ms;
+0 stalls. T1 vs T2 differ by capture rate (5 s vs 15 s) and machine load (30% with 96% peaks vs
+7%), so T1's 43 fps is a capture/load artifact; T2 is the better baseline (still one run).
+
+Thread 4 split in T2 (63,342 samples, 17.24 ms/frame):
+
+| Component | ms/frame | Evidence |
+|---|---:|---|
+| HLE `sceAgcDriverSubmitDcb` from `140a8058f` | **14.9** | sampler 86.4%; gfx10 buffers 14.7 |
+| ↳ draw building (32 draws) | 5.8 | gfx10 |
+| ↳ device: recording + 13 submits; exposed waits 12 alone 1.41 + shown 0.68 | 7.65 (waits 2.1) | gfx10, batch times; GPU 0.35 + 0.54 ms |
+| ↳ flip (present, nested) | 1.07 | gfx10 |
+| Transport `lx_host_import` (500 imports × 2.6 µs) | 1.3 | sampler 7.5% |
+| Other HLE (context-state ops) 0.2, outside 0.65, lifted **0.14** | 1.0 | sampler |
+
+**Critical path: thread 4** (synchronous PS5 submit, 87% inside `sceAgcDriverSubmitDcb`);
+thread 1 waits in `7H0iTOciTLo` and thread 2 in `QOQtbeDqsT4` almost all their time. Gap to the
+gate: median −0.5 ms, p95 −0.55 ms. Candidates: P06 (12 alone clear submits, 1.4 ms of waits +
+their recording), P07b one-submit present (part of 1.07), S5 import handles (part of 1.3).
+
+### P05 one-slot vs two-slot A/B
+
+**No switch exists**: `crates/gpu/src/constants/overlap.rs` `SLOTS = 2` is a compile-time
+constant. An A/B needs a lane-1 build with `SLOTS = 1`; not done.
+
+### Ranked next Neptunia patches (upper bounds per 67–71 ms frame, thread 1)
+
+1. **Exposed GPU completion waits — ≤16 ms** (equeue 10.8 + in-submit 5.1). First identify the
+   equeue event (EOP vs flip vs vblank) with a `PSXRS_LIFT_WHERE`/equeue trace; GPU is busy only
+   9.4 ms/frame, so most of it is ordering, not GPU work.
+2. **Submit reads phase — ≤16.5 ms** (296 reads/frame; watch looks 4.4, buffer reads 2.2,
+   texture reads 6.7 MB/frame 1.3 ms); skip unchanged reads (cache hits) earlier.
+3. **Per-draw CPU in submit — ≤12 ms** (296 draws: recording 5.5, programs 2.6, device set-ups
+   1.85, pool takes 1.3, DMA 1.2, draws 1.7): ≈40 µs/draw.
+4. **Mutex lock/unlock in the image (docs BATCH option A) — ≤6.4 ms** (2,012 × 3.2 µs); S5/P08a
+   (import handles) only shaves the host side of the same 10 ms.
+5. Lifted code 10.6 ms is spread thin (no function >1.3%): no single target; S6 only if a
+   dispatch share shows up.
+
+Even all four bounds (≈51 ms) leave ≈20 ms (lifted + outside + present): 60 fps on Neptunia
+needs every one of them nearly in full.
+
+### Unproven
+
+Two runs per title, but not matched repeats (different instrumentation; Tetris also different
+capture rate and load). The equeue event's identity; the Neptunia 150–200 ms stall causes; P05's
+effect (no switch); Tetris windows are gravity-only play (no input) ending in game-over at ~1:50
+of game time, so ≈95–125 s, not a 600-s sample; play_board classifies the GAME OVER screen as
+`unknown`, not `game-over` (C1). PS5 harness captures stall the guest 2–5 s (T1), and the report
+worker's 60-s budget fails on capture-heavy runs.
