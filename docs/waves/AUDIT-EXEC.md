@@ -273,6 +273,51 @@ Tests (all pass; fmt, clippy, style clean):
   probe suite, `yields` and `mutexes` failed once (without the switch); they pass alone. Not
   checked on main.
 
+### F2 correctness run and the default (2026-12-04)
+
+Lead's grant, bus 04, 05:23–05:28 (the owner dropped the speed A/B): `py scripts/play.py
+neptunia-observe --source …\target\packages\neptunia-slots --exe …\psxrs-build.exe
+--image-sha256 6266fc41… --seconds 420 --label f2-check --bus 04 --env PSXRS_LIFT_TRACK=push
+--env PSXRS_WATCH_CHECK=1 --env PSXRS_LIFT_PROGRESS=1` (run `build\play\20261204-052312-f2-check`;
+two earlier launches started nothing: a path and the image hash were wrong).
+- Route through the menus and parts 1–3 into the first battle; the scenario stopped itself at
+  268 s ("controlled evidence inconclusive: tutorial disappearance not verified"), player exit
+  0, no host exception. The battle ran at 3–6 fps with every use compared (checking mode).
+- **Watch check, last rows: 0 disagreements and 0 unknown in every kind**: textures 269,676
+  uses (254,093 unchanged, all same bytes), streams 1,125,841 (724,929 unchanged, all same;
+  8,061 of the changed ones really had different bytes, so the tracker caught real writes),
+  programs 185,386, indices 154,356.
+- `lift track: 1800000 looks, 175342 pages reported written, 175082 armed in 66076 protection
+  calls, 260 hot pages left unarmed, 75514 runner faults`. Over the whole run: about 0.1 page
+  reported written per look, 0.04 runner faults per look.
+
+Push tracking is now the default (`194c984`); `PSXRS_LIFT_TRACK=watch` keeps the write watch.
+
+### F3 (`194c984`, CPU done; opt-in `PSXRS_LIFT_VIEWS` until its run)
+
+As planned, with these details:
+- Runner (`lift/runner_c/views.rs`): `reserve_guest` maps the block, then reserves the window as
+  one placeholder (`VirtualAlloc2`, found at run time in kernelbase). `commit_guest` maps a new
+  section per placeholder piece where there is no view and changes the protection where there
+  is one (as a commit over committed memory does). `decommit_guest` unmaps (`UnmapViewOfFile2`,
+  keeping the placeholder) and maps the remaining parts of a partly unmapped view again from the
+  same section, with the protections they had. Block additions: mapped bitmap, a log of 65,536
+  entries (address, size, offset, handle, died-at, serial), generation and host-seen words, and
+  a flag word. A dead view's handle is closed once the host's seen generation passes its death;
+  its entry is then reused.
+- Host (`services/platform/guest_view.rs`, `guest_view_map.rs`, `tracking_log.rs`): its own
+  placeholder window; follows the log when the generation moves (unmaps dead or replaced views,
+  then maps new ones with `DuplicateHandle` + `MapViewOfFile3`); a read or write is a copy after
+  checking the range is wholly mirrored. `Access::read`/`write` use it when the image says it
+  keeps sections, and keep `ReadProcessMemory`'s refusals by the guest's protections
+  (`guest_track::allowed`). Host writes still disarm their pages (F2).
+- Spike extended: 4 KiB pieces at 4 KiB section offsets map too.
+- Test `lift::runner::tests::track::views` (real runner, `PSXRS_LIFT_PROBE`): a new mapping
+  reads zero through the mirror; the runner reads the host's write (`READ`); the host reads the
+  guest's store; a commit over committed memory keeps its bytes; an `UNMAP` in the middle of a
+  view keeps both sides and the hole is refused (and `QUERY` says unmapped); mapped again it
+  reads zero; every view is logged.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.
