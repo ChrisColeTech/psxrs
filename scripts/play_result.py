@@ -109,6 +109,8 @@ def finish(folder, result):
                     reasons.append('observation acquisition interrupted/incomplete')
             elif not activity.get('input_response_verified'):
                 reasons.append('required controlled effects unproven')
+            if activity.get('sustained') and not activity.get('sustained_verified'):
+                reasons.append('sustained gate failed: %s' % activity['sustained']['reason'])
         result.update(report_status='complete', success=not reasons,
                       outcome='failed' if reasons else 'completed')
         report.update(result)

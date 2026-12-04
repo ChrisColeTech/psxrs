@@ -144,6 +144,11 @@ def observe(path):
                      ((754, 300), (754, 600), (1166, 300), (1166, 600)))
         queue = sum(cell(x, y) not in (None, 'gray') for x in (1230, 1270, 1310)
                     for y in (200, 240, 320, 360, 440, 480)) >= 4
-        return classify(grid, queue, border, end_screen(pixel))
+        found = classify(grid, queue, border, end_screen(pixel))
+        # The HOLD box left of the board: provisional sample points, to recheck on the first
+        # full-size C1 captures (S1's frames had it empty).
+        found['hold'] = sum(cell(x, y) not in (None, 'gray') for x in (560, 600, 640, 680)
+                            for y in (170, 200, 230, 260)) >= 4
+        return found
     except (OSError, ValueError, IndexError, TypeError, struct.error, zlib.error):
         return dict(state='unknown', reason='unreadable/unrecognized board')

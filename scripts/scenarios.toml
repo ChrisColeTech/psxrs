@@ -197,6 +197,20 @@ about = "Board-aware lateral/rotation/landing probes; unknown/game-over interval
 [tetris-controlled.controlled]
 kind = "tetris"
 
+# docs/11 C1: state-aware placement (rotate, shift, hard drop, one hold) verified piece by
+# piece against the board model, for `sustain` seconds after the route. Game-over ends the
+# sample and fails the gate. Frame rows and progress for the acceptance fields; a capture
+# per observation, so no periodic watch captures.
+[tetris-sustained]
+extends = "tetris-controlled"
+about = "C1: sustained placement with board/line verification; game-over fails the gate"
+seconds = 560
+window = [0, 560]
+frames = true
+[tetris-sustained.controlled]
+kind = "tetris"
+sustain = 330
+
 # Evidence acquisition without after-action templates. No automatic response/active/FPS pass.
 [neptunia-observe]
 purpose = "observation"

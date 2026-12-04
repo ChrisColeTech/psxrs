@@ -6,6 +6,7 @@ import play_board
 import play_observe
 import play_sustain
 import play_tetris
+import play_tetris_play
 
 
 class Inconclusive(Exception):
@@ -145,13 +146,17 @@ class Controller:
             self.run.wait(1)
 
     def tetris(self):
+        if self.spec.get('sustain'):  # docs/11 C1: state-aware placement for a bounded time
+            return play_tetris_play.Player(self, Inconclusive).play(float(self.spec['sustain']))
         play_tetris.probes(self, Inconclusive)
 
     def drive(self):
         reason = 'interrupted; no unobserved tail counted'
         try:
-            if self.spec['kind'] == 'neptunia': self.neptunia()
-            else: self.tetris()
+            sustained = self.neptunia() if self.spec['kind'] == 'neptunia' else self.tetris()
+            if sustained:  # A sustained policy ends its own sample (budget or game-over).
+                reason = 'sustained: %s' % sustained['reason']
+                return
             if self.observation_only:
                 self.observe_after()
                 reason = ('observation-only probes captured; effects and activity '
