@@ -470,6 +470,32 @@ is the device suite (300 scenes byte-equal) plus a capture compare on Neptunia's
 **Order and GPU.** 0 + A + B are CPU work; then one check run (watch check on), then one clean
 run against f3-reads's attack frames. C follows, with the device suite and a check run.
 
+### Page-granular re-reads: steps 0, A, B (CPU) and f3-clean3c
+
+- `1c7b2fee` step 0 + API: `GuestAccess::written_since` (default `None`), the tracker's
+  answer from `Pages::last` (`write_watch_since.rs`), forwarded by `Access`, `Ordered`,
+  `Checked`; `lift watch share:` counts changed looks by the share of pages written.
+- `539a14d8` step A: streams and index bytes patch the kept copy (`renderer/kept_patch.rs`);
+  checking compares the patch with a full read (`watch_patched.rs`, new progress line).
+- `0ac9e4f4` step B: textures patch likewise (`renderer/texture_patch.rs`); pages written with
+  the same bytes keep the kept image; other patches are new bytes (whole upload).
+
+**f3-clean3c** (bus 04, 07:17–07:22, host `a112fb94…`, watch check on): route complete, exit 0.
+0 disagreements and 0 unknown in every kind (textures 569,764, streams 1,824,941, programs
+373,286, indices 263,556); **patched streams: 370,597 checked, 0 different**; hot pages 0 (the
+`85f1c776` rule holds); look cost 1.73 µs (checking mode); reads 297 µs a draw (checking).
+**No texture was patched, and no share line printed:** every `MAP`, `UNMAP` or `PROTECT` moved
+every look's layout, so a texture kept across one read whole and `written_since` answered
+`None`. Streams are kept for a frame or so, and their stamps were mostly newer than the last
+change.
+
+`36a3dafa`: a change now records its own range (`write_watch_moved.rs`): a look over pages it
+touched is changed and `written_since` says read whole; a look elsewhere is not affected. A
+change whose range isn't known still moves every layout. `protect.rs` passes the range (`MAP`:
+the answered address, rounded to the runner's 16 KiB granule). Tests: a change elsewhere leaves
+a range unchanged, one over its last page doesn't; no range moves all; a look during a change
+is never unchanged; too many kept changes raise the floor.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.
