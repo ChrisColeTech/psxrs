@@ -1,31 +1,44 @@
 //! Where a pad source reports: the event channel and the list of present devices, and the one
 //! way every source turns a report into events (the parser, then what changed).
 
-use std::sync::{Arc, Mutex, mpsc::Sender};
+use std::sync::{Arc, Mutex, PoisonError, mpsc::Sender};
 
+use crate::formats::layout::{self, PadMap};
 use crate::formats::xinput::{self, Gamepad};
 use crate::model::{Axes, Event};
 
 /// A pad's buttons and sticks as last reported.
 pub type Held = (u32, Axes);
 
-/// Where the polling thread reports: the event channel and the list of present devices.
+/// Where the polling thread reports: the event channel, the list of present devices, and the
+/// button table (`button_layout` / `button_map`) every pad's buttons go through.
 pub struct Link {
     sender: Sender<Event>,
     devices: Arc<Mutex<Vec<String>>>,
+    map: Arc<Mutex<PadMap>>,
 }
 
 impl Link {
     /// A link of its own, for driving a source without the polling thread.
     pub fn new(sender: Sender<Event>) -> Self {
+        Self::with_shared(sender, Arc::default(), Arc::default())
+    }
+
+    pub(super) fn with_shared(
+        sender: Sender<Event>,
+        devices: Arc<Mutex<Vec<String>>>,
+        map: Arc<Mutex<PadMap>>,
+    ) -> Self {
         Self {
             sender,
-            devices: Arc::default(),
+            devices,
+            map,
         }
     }
 
-    pub(super) fn with_devices(sender: Sender<Event>, devices: Arc<Mutex<Vec<String>>>) -> Self {
-        Self { sender, devices }
+    /// The button table from now on.
+    pub fn set_map(&self, map: PadMap) {
+        *self.map.lock().unwrap_or_else(PoisonError::into_inner) = map;
     }
 
     pub fn connected(&self, name: &str) {
@@ -76,6 +89,8 @@ impl Link {
     }
 
     fn state(&self, device: &str, held: &mut Held, (buttons, axes): (u32, Axes)) {
+        let map = *self.map.lock().unwrap_or_else(PoisonError::into_inner);
+        let buttons = layout::apply(&map, buttons);
         self.buttons(device, held.0, buttons);
         self.axes(device, held.1, axes);
         *held = (buttons, axes);

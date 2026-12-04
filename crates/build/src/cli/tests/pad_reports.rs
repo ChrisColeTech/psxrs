@@ -21,6 +21,8 @@ use super::PadRoute;
 pub mod bytes;
 #[path = "pad_report_cases.rs"]
 mod cases;
+#[path = "pad_report_settings.rs"]
+mod settings;
 
 const LIBRARY: &str = "libScePad";
 const INIT: &str = "hv1luiJrqQM";
@@ -109,6 +111,13 @@ impl Path {
         }
     }
 
+    /// The `button_layout` / `button_map` table the pads' buttons go through.
+    pub fn map(&self, layout: &str, map: &str) {
+        let (table, bad, error) = input::formats::layout::build(layout, map);
+        assert_eq!(bad, 0, "{error}");
+        self.link.set_map(table);
+    }
+
     /// Lets `source` take its next report, and moves every event it made to the guest pad.
     pub fn poll(&mut self, source: &mut Recorded) {
         source.poll(&self.link, &input::Output::default());
@@ -154,7 +163,18 @@ impl Path {
     }
 }
 
-/// A source that plays `reports` one a poll.
-pub fn source(name: &str, reports: Vec<Report>) -> Recorded {
-    Recorded::new(name, reports)
+/// What `scePadRead` should give: buttons, sticks, triggers.
+pub type Read = (u32, [u8; 4], [u8; 2]);
+pub const REST: Read = (0, [128; 4], [0; 2]);
+
+/// Plays `steps` (a report each, from a source named `name`) through `path`, and checks the
+/// guest after each one.
+pub fn play_through(mut path: Path, name: &str, steps: Vec<(Report, Read)>) -> Path {
+    let (reports, reads): (Vec<_>, Vec<_>) = steps.into_iter().unzip();
+    let mut pad = Recorded::new(name, reports);
+    for (index, wanted) in reads.into_iter().enumerate() {
+        path.poll(&mut pad);
+        assert_eq!(path.read(), wanted, "{name}, step {index}");
+    }
+    path
 }

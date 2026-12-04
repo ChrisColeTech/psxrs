@@ -4,11 +4,7 @@ use input::services::monitor::recorded::Report;
 use os::PadButton;
 
 use super::bytes::{FORMS, Form, HAT_RELEASED, Held, report, xinput_mask as mask};
-use super::{Path, source};
-
-/// What `scePadRead` should give: buttons, sticks, triggers.
-type Read = (u32, [u8; 4], [u8; 2]);
-const REST: Read = (0, [128; 4], [0; 2]);
+use super::{Path, REST, Read, play_through};
 
 /// The Sony button bytes (SDL's), the host button, and the guest bit (none for Create and PS,
 /// which are the system's). L2 and R2 also pull their trigger to 200.
@@ -101,14 +97,7 @@ fn sony_steps() -> Vec<(Held, Read)> {
 
 /// Plays `steps` through a fresh path and checks the guest after each one.
 fn play(name: &str, steps: Vec<(Report, Read)>) -> Path {
-    let mut path = Path::new();
-    let (reports, reads): (Vec<_>, Vec<_>) = steps.into_iter().unzip();
-    let mut pad = source(name, reports);
-    for (index, wanted) in reads.into_iter().enumerate() {
-        path.poll(&mut pad);
-        assert_eq!(path.read(), wanted, "{name}, step {index}");
-    }
-    path
+    play_through(Path::new(), name, steps)
 }
 
 fn pressed(path: &Path, wanted: Button) -> bool {

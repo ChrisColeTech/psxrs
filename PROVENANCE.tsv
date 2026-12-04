@@ -34,3 +34,6 @@ crates/front/src/model/actions.rs	src/front/src/window.rs	57cfca4f8bc67d012d6bb6
 crates/front/src/services/platform/help_window.rs	src/front/src/help.rs	57cfca4f8bc67d012d6bb69e3670b7cd9fce053f
 crates/front/src/services/platform/help_events.rs	src/front/src/help.rs	57cfca4f8bc67d012d6bb69e3670b7cd9fce053f
 crates/input/src/services/monitor/link.rs	src/os/src/input/mod.rs	d0849db9ca44d8f1e43325c401e8d8db101f6349
+crates/input/src/formats/layout.rs	src/os/src/input/layout.rs	d0849db9ca44d8f1e43325c401e8d8db101f6349
+crates/input/src/formats/rumble.rs	src/os/src/input/mod.rs	d0849db9ca44d8f1e43325c401e8d8db101f6349
+crates/config/src/controls.rs	src/config/src/options.rs	d0849db9ca44d8f1e43325c401e8d8db101f6349
