@@ -8,7 +8,6 @@ use ash::vk;
 use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 
 use super::RenderDevice;
-use crate::constants::PHYSICAL_DEVICE_INDEX;
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
 use crate::services::kept::Shared;
 use crate::services::platform::context::Context;
@@ -135,6 +134,6 @@ pub fn draw((address, side): (u64, u32), color: [f32; 4], right: u32) -> DrawReq
 /// A device, when the device tests are on.
 pub fn device() -> Option<RenderDevice> {
     std::env::var_os("PSXRS_VULKAN")?;
-    let context = Arc::new(Context::create(PHYSICAL_DEVICE_INDEX).expect("device"));
+    let context = Arc::new(Context::create_selected().expect("device"));
     Some(RenderDevice::create(&context).expect("a render device"))
 }
