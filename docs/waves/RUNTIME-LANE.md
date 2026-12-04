@@ -25,4 +25,6 @@ needed, never edited here.
 - R1: done (X7.md §R1). Neptunia 570 of 591 compile, 21 refused (14 graphics, 7 compute);
   Tetris 67 of 128, all 61 refused are compute. No refused program on either route; R2 not
   triggered by the routes.
-- S5: in progress.
+- S5: done (BATCH.md §S5). Bound calls allocate nothing; the bench's call step falls from
+  1.0–1.3 to 0.7–0.8 µs median.
+- A1: in progress.
