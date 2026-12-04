@@ -18,7 +18,8 @@ macro_rules! requests {
  else if(!strcmp(op,"BASE"))output("RES %llx BASE %llx\n",request,(unsigned long long)(uintptr_t)guest_base);
  else if(!strcmp(op,"SPAWN")){long priority;int detached;if(sscanf(cursor+6,"%llx %llx %llx %d %ld",&a,&b,&c,&detached,&priority)==5&&!spawn_guest(a,b,0,c,detached,&a))output("RES %llx CALL %llx 0\n",request,a);else output("RES %llx ERROR\n",request);}
  else if(!strcmp(op,"JOIN")&&sscanf(cursor+5,"%llx",&a)==1&&!join_guest(a,&b,0))output("RES %llx CALL %llx %llx\n",request,a,b);
- else if(!strcmp(op,"DETACH")&&sscanf(cursor+7,"%llx",&a)==1&&a<LX_THREADS&&threads[a].handle&&!threads[a].detached){threads[a].detached=1;output("RES %llx CALL %llx 0\n",request,a);}
+ /* A thread that has already finished is not joined after this, so its id is free at once. */
+ else if(!strcmp(op,"DETACH")&&sscanf(cursor+7,"%llx",&a)==1&&a<LX_THREADS&&detach_guest(a))output("RES %llx CALL %llx 0\n",request,a);
  else if(!strcmp(op,"DTORS")&&sscanf(cursor+6,"%llx",&a)==1&&a){InterlockedExchange64(&thread_exit_hook,(LONG64)a);output("RES %llx CALL 0 0\n",request);}
  /* A function that halts has no result, so its answer is ERROR. Its thread says why on stderr. */
  else if(!strcmp(op,"INVOKE")){int halted=1;if(sscanf(cursor+7,"%llx %llx",&a,&b)==2&&!spawn_guest(a,b,0,0x100000,0,&a)&&!join_guest(a,&c,&halted)&&!halted)output("RES %llx CALL 0 %llx\n",request,c);else output("RES %llx ERROR\n",request);}

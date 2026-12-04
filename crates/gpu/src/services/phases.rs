@@ -44,9 +44,11 @@ pub(crate) enum Phase {
     ReleaseSamplers,
     /// Letting go of a batch's kept-stream pieces, and its query pools.
     ReleaseOthers,
+    /// The fps limit's wait after a flip's present (`pacing.rs`), before the flip completes.
+    Limit,
 }
 
-const NAMES: [&str; 17] = [
+const NAMES: [&str; 18] = [
     "programs",
     "reads",
     "textures",
@@ -64,6 +66,7 @@ const NAMES: [&str; 17] = [
     "release-views",
     "release-samplers",
     "release-others",
+    "limit",
 ];
 
 /// Each phase's count and nanoseconds.

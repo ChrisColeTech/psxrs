@@ -19,7 +19,8 @@ static int open_slots(void){const char*name=getenv("PSXRS_LIFT_SLOTS");if(!name)
  if(!slot_door){if(s)UnmapViewOfFile(s);fprintf(stderr,"lift image: the import slots %s cannot be opened, or are not of layout 1\n",name);fflush(stderr);return 1;}
  strcpy(slots_name,name);LARGE_INTEGER f;QueryPerformanceFrequency(&f);slot_spin=f.QuadPart*LX_SLOT_SPIN_MICROS/1000000;lx_slots=s;return 0;}
 /* A thread's first call opens its slot's two events and rings the door, so the host starts the
-   slot's worker. Ids are never reused, so a slot has one thread. */
+   slot's worker. Ids are reused, one thread at a time: the last one retired the slot (closing
+   its events) before its id was free, so the next one opens them again. */
 static int slot_ready(uint64_t thread){if(slot_events[thread][0])return 1;char e[256];
  snprintf(e,sizeof e,"%s-q%llu",slots_name,(unsigned long long)thread);HANDLE q=OpenEventA(EVENT_MODIFY_STATE,FALSE,e);
  snprintf(e,sizeof e,"%s-a%llu",slots_name,(unsigned long long)thread);HANDLE a=OpenEventA(SYNCHRONIZE|EVENT_MODIFY_STATE,FALSE,e);

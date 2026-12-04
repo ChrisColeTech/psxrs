@@ -88,6 +88,39 @@ fn slots_carry_all_registers_and_nested_callbacks_retire_their_threads() {
     assert_eq!(runner.exit_code(), Some(0), "{}", runner.errors());
 }
 
+/// Neptunia stopped at its 255th guest thread: ids were never reused, so `SPAWN` answered `ERROR`
+/// once they reached `LX_THREADS` (X9-NEP). Host callbacks one after another, more than there
+/// are ids, each on a thread that imports through its slot: ids come back round-robin, and each
+/// reused slot carries its new thread's call.
+#[test]
+fn slot_ids_are_reused_past_the_thread_limit() {
+    if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
+        return;
+    }
+    let (mut runner, slots) = start("runner-slots-reuse");
+    next(&slots, 1);
+    let ids = words::SLOTS - 2;
+    for call in 0..ids + 46 {
+        runner.say(&format!("REQ {:x} 1 INVOKE 500000 0", 0x100 + call));
+        let thread = 2 + call % ids;
+        // A reused slot reads retired until its new thread's first call (the host's door
+        // starts a worker only for a slot in use).
+        let started = std::time::Instant::now();
+        while slots.active(thread) != words::IN_USE && started.elapsed().as_secs() < 5 {
+            std::thread::yield_now();
+        }
+        let request = next(&slots, thread);
+        assert_eq!((request.thread, request.index), (thread as u64, 1));
+        slots.answer(thread, words::INTEGER, call as u64);
+        let answer = format!("RES {:x} CALL 0 {call:x}", 0x100 + call);
+        assert_eq!(answer_control(&mut runner), answer);
+        assert_eq!(slots.active(thread), words::RETIRED);
+    }
+    slots.answer(1, words::INTEGER, 0);
+    assert!(answer_control(&mut runner).starts_with("DONE 0 "));
+    assert_eq!(runner.exit_code(), Some(0), "{}", runner.errors());
+}
+
 #[test]
 fn slots_stop_wakes_a_guest_with_a_call_in_flight() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {

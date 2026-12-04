@@ -46,6 +46,11 @@ static void cpu_start(Cpu*c){uint16_t host=0x37f;__asm__ volatile("fldcw %0"::"m
 static Cpu*cpu_create(uint64_t thread){Cpu*c=_aligned_malloc(sizeof(Cpu),_Alignof(Cpu));
  if((uintptr_t)c%_Alignof(Cpu)){fprintf(stderr,"lift thread misaligned thread=%llu cpu=%p alignment=%u\n",(unsigned long long)thread,(void*)c,(unsigned)_Alignof(Cpu));fflush(stderr);ExitProcess(9);}
  if(c)cpu_start(c);return c;}
+/* Under `thread_lock`: an entry with no thread is free; spawned threads always have a handle. */
+static uint64_t thread_cursor;
+static uint64_t free_thread_id(void){for(uint64_t n=0;n<LX_THREADS-2;n++){uint64_t id=2+(thread_cursor+n)%(LX_THREADS-2);
+ if(!threads[id].handle){thread_cursor=id-1;return id;}}return 0;}
+static void free_thread(GuestThread*t){if(t->handle)CloseHandle(t->handle);memset(t,0,sizeof(*t));}
 static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);if(!c)return 1;ThreadContext context={t->id,c};if(!TlsSetValue(context_slot,&context)){_aligned_free(c);return 1;}
  uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;if(!commit_guest(base,t->stack,PAGE_READWRITE)||setup_tls(c,t->id)){_aligned_free(c);return 1;}
  c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_SIZE;c->stack_base=base;c->stack_size=t->stack;c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->gpr[6]=t->more[0];c->gpr[2]=t->more[1];c->gpr[1]=t->more[2];t->cpu=c;run_at(c,t->entry);t->result=c->gpr[0];
@@ -58,17 +63,24 @@ static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_
  /* The thread finishes: the registered thread-destructor hook runs on it, without arguments. */
  uint64_t hook=(uint64_t)thread_exit_hook;if(hook&&!c->halted){c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}
  /* Then its thread-specific destructors; the pair lands in the lowest bytes of its stack. */
- run_key_destructors(c,base);retire_slot(t->id);EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;LeaveCriticalSection(&thread_lock);_aligned_free(c);return 0;}
-/* `more` is the second to fourth argument of a called guest function, or null. */
+ run_key_destructors(c,base);retire_slot(t->id);EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;
+ /* A detached thread is not joined, so its id is free once it has finished. */
+ if(t->detached)free_thread(t);LeaveCriticalSection(&thread_lock);_aligned_free(c);return 0;}
+/* `more` is the second to fourth argument of a called guest function, or null. Ids are reused:
+   the next entry without a thread, round-robin from 2, so a freed id is the last to come back.
+   Every pthread and every host callback (INVOKE, FUNCTION) takes one; never reusing them ended
+   Neptunia's run at its 255th thread (X9-NEP). */
 static int spawn_guest(uint64_t entry,uint64_t arg,const uint64_t*more,uint64_t stack,int detached,uint64_t*out){if(!entry||stack<0x4000)return 1;
- EnterCriticalSection(&thread_lock);uint64_t id=(uint64_t)InterlockedIncrement64(&next_thread);if(id>=LX_THREADS){LeaveCriticalSection(&thread_lock);return 1;}
+ EnterCriticalSection(&thread_lock);uint64_t id=free_thread_id();if(!id){LeaveCriticalSection(&thread_lock);return 1;}InterlockedIncrement64(&next_thread);
  GuestThread*t=&threads[id];memset(t,0,sizeof(*t));t->id=id;t->entry=entry;t->arg=arg;if(more)memcpy(t->more,more,sizeof(t->more));t->stack=stack;t->detached=detached;
  uintptr_t handle=_beginthreadex(0,(unsigned)stack,guest_start,t,CREATE_SUSPENDED,0);if(!handle){LeaveCriticalSection(&thread_lock);return 1;}t->handle=(HANDLE)handle;ResumeThread(t->handle);LeaveCriticalSection(&thread_lock);*out=id;return 0;}
 /* `halted`, unless it is null, says whether the thread's function halted: `result` is then only
    what was in rax. */
 static int join_guest(uint64_t id,uint64_t*result,int*halted){if(id>=LX_THREADS||id==current_thread_id())return 1;EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];
  HANDLE h=t->handle;if(!h||t->detached){LeaveCriticalSection(&thread_lock);return 1;}LeaveCriticalSection(&thread_lock);if(WaitForSingleObject(h,INFINITE)!=WAIT_OBJECT_0)return 1;
- EnterCriticalSection(&thread_lock);*result=t->result;if(halted)*halted=t->halted;CloseHandle(t->handle);memset(t,0,sizeof(*t));LeaveCriticalSection(&thread_lock);return 0;}
+ EnterCriticalSection(&thread_lock);*result=t->result;if(halted)*halted=t->halted;free_thread(t);LeaveCriticalSection(&thread_lock);return 0;}
+static int detach_guest(uint64_t id){EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];int ok=t->handle&&!t->detached;
+ if(ok){t->detached=1;if(t->done)free_thread(t);}LeaveCriticalSection(&thread_lock);return ok;}
 static const Host hosts[];static void start_self(void);static void start_agc(void);static void start_gnm(void);static void start_yields(void);static void start_sync(void);
 "#,
     mappings!(),

@@ -39,7 +39,9 @@ static int bind_imports(void){for(size_t i=0;imports[i].slot;i++){uint64_t t=imp
 static int setup_tls(Cpu*c,uint64_t thread){uint64_t total=0,max=0;for(size_t i=0;tls[i].id;i++){
  uint64_t n=(uint64_t)(-tls[i].offset);if(n>total)total=n;if(tls[i].id>max)max=tls[i].id;}
  size_t dto=(size_t)((total+0x10f)&~15ull),size=dto+(size_t)(max+1)*8;
- uint64_t base=LX_TLS+(thread?thread-1:0)*LX_TLS_STRIDE;unsigned char*p=commit_guest(base,size,PAGE_READWRITE);if(!p)return 1;uint64_t*dtv=(uint64_t*)(p+dto);
+ uint64_t base=LX_TLS+(thread?thread-1:0)*LX_TLS_STRIDE;unsigned char*p=commit_guest(base,size,PAGE_READWRITE);if(!p)return 1;
+ /* A reused thread id must not see the last thread's `.tbss` or dtv. */
+ memset(p,0,size);uint64_t*dtv=(uint64_t*)(p+dto);
  for(size_t i=0;tls[i].id;i++){unsigned char*d=p+total+tls[i].offset;memcpy(d,guest_base+tls[i].image,(size_t)tls[i].file);
  dtv[tls[i].id]=base+total+tls[i].offset;}unsigned char*tcb=p+total;uint64_t gtcb=base+total;
  *(uint64_t*)tcb=gtcb;*(uint64_t*)(tcb+8)=base+dto;*(uint64_t*)(tcb+0x10)=gtcb;

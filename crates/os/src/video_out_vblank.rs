@@ -77,7 +77,7 @@ fn run(service: &Service) {
 /// One vblank, at its scheduled time `at`: the oldest queued flip completes if the flip rate
 /// allows one now (`video_out_flip/pacing.rs`), then the count, the time and the event.
 pub(crate) fn tick(service: &Service, at: Instant) -> Result<(), RegistryError> {
-    crate::video_out_flip::complete(service, at)?;
+    crate::video_out_flip::complete(service, at, true)?;
     let queues = {
         let mut port = service.port()?;
         port.vblank_count += 1;

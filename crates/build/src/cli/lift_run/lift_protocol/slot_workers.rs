@@ -85,34 +85,39 @@ impl Drop for SlotWorkers {
     }
 }
 
+/// Starts a worker for each slot in use that has none. Thread ids are reused, so a slot is used
+/// again after its thread retired it: its worker ends on the retirement (`next_request`), is
+/// joined here, and the slot's next thread gets a new one. A worker that has not seen the
+/// retirement yet when the next thread starts simply serves that thread.
 fn open_doors(slots: Arc<Slots>, shared: Arc<Shared>, workers: Arc<Mutex<Vec<JoinHandle<()>>>>) {
-    let mut started = [false; words::SLOTS];
+    let mut running: Vec<Option<JoinHandle<()>>> = (0..words::SLOTS).map(|_| None).collect();
     while !slots.stopped() {
         slots.wait_door(100);
-        for (slot, started) in started.iter_mut().enumerate().skip(1) {
-            if *started || slots.active(slot) != words::IN_USE {
+        for (slot, running) in running.iter_mut().enumerate().skip(1) {
+            if running.as_ref().is_some_and(JoinHandle::is_finished) {
+                let _ = running.take().map(JoinHandle::join);
+            }
+            if running.is_some() || slots.active(slot) != words::IN_USE {
                 continue;
             }
-            *started = true;
             let (worker_slots, worker_shared) = (Arc::clone(&slots), Arc::clone(&shared));
             let worker = std::thread::Builder::new()
                 .name(format!("lift-slot-{slot}"))
                 .spawn(move || work(&worker_slots, &worker_shared, slot));
             match worker {
-                Ok(worker) => workers
-                    .lock()
-                    .unwrap_or_else(|lock| lock.into_inner())
-                    .push(worker),
+                Ok(worker) => *running = Some(worker),
                 Err(error) => {
                     shared
                         .faults
                         .transport(format!("lift slot {slot} worker: {error}"));
                     slots.stop();
-                    return;
                 }
             }
         }
     }
+    // `finish` joins what is still running.
+    let mut held = workers.lock().unwrap_or_else(|lock| lock.into_inner());
+    held.extend(running.into_iter().flatten());
 }
 
 fn work(slots: &Slots, shared: &Shared, slot: usize) {

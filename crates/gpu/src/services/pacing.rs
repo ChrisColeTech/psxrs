@@ -74,13 +74,17 @@ impl Pacer {
         let generation = state.generation;
         let delay = state.deadline.delay(self.start.elapsed(), fps);
         let until = Instant::now() + delay;
+        let slice = Duration::from_micros(crate::constants::PACING_SLICE_MICROS);
         while !state.cancelled && state.generation == generation {
             let remaining = until.saturating_duration_since(Instant::now());
             if remaining.is_zero() {
                 break;
             }
-            let result = self.changed.wait_timeout(state, remaining);
-            state = result.unwrap_or_else(|error| error.into_inner()).0;
+            // Rust's sleep is a high-resolution timer on Windows, whatever the system timer's
+            // resolution; a cancel or a new setting is seen after at most one slice.
+            drop(state);
+            std::thread::sleep(remaining.min(slice));
+            state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         }
     }
 }
