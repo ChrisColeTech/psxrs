@@ -11,6 +11,18 @@ CYCLE_SECONDS = sum(hold + 0.6 for _, _, hold in CYCLE)
 PROBE = dict(move_left='move_left', move_right='move_right', camera='camera', attack='attack')
 
 
+def cycle(spec):
+    """The scenario's own observation cycle (`cycle = [[kind, buttons, hold], ...]`), else the
+    default. Calibration runs use it to gather more pairs of one action (C2)."""
+    given = spec.get('cycle')
+    if not given:
+        return CYCLE
+    found = tuple((str(kind), str(names), float(hold)) for kind, names, hold in given)
+    if any(not 0 < hold <= 2 for _, _, hold in found):
+        raise ValueError('cycle holds must be more than 0 and at most 2 s')
+    return found
+
+
 def guarded(row):
     return row.get('overlay_gone') is True and row.get('world_candidate') is True
 
@@ -98,7 +110,7 @@ def neptunia(controller, seconds):
         if not guarded(row):
             why = 'sustain stopped: overlay, blank/loading-only or unavailable scene'
             break
-        for kind, names, hold in CYCLE:
+        for kind, names, hold in cycle(controller.spec):
             if controller.spec.get('calibration'):
                 row = triple(controller, kind, names, hold)
                 if row is None:

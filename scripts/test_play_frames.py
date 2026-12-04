@@ -150,6 +150,18 @@ class Sustain(unittest.TestCase):
             self.assertIn('calib-after', action['after'])
             self.assertIsNone(action['observed'])  # observation only: nothing judged
 
+    def test_a_scenario_cycle_replaces_the_default_and_bad_holds_are_refused(self):
+        spec = dict(kind='neptunia', mode='observation', sustain=30, calibration=True,
+                    cycle=[['lock_on', 'L2', 0.3], ['attack', 'Square', 0.3]])
+        c = play_controls.Controller(Run(self.folder), spec,
+                                     Observer([TUTORIAL] * 2 + [WORLD] * 400))
+        c.drive()
+        kinds = {a['kind'] for a in play_activity.load(self.folder)['actions']
+                 if a['kind'].startswith('sustain-')}
+        self.assertEqual(kinds, {'sustain-lock_on', 'sustain-attack'})
+        with self.assertRaises(ValueError):
+            play_sustain.cycle(dict(cycle=[['attack', 'Square', 5]]))
+
     def test_a_failed_guard_stops_sustaining_without_input(self):
         loading = dict(WORLD, world_candidate=False)
         c = self.controller([TUTORIAL] * 2 + [WORLD] * 10 + [loading])

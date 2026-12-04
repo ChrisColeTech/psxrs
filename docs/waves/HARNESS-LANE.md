@@ -316,6 +316,26 @@ minimap's enemy dots relative to the player arrow, damage-number glyph detection
 enemy HP bar; or accept a C2 gate on HUD + camera + issued inputs only (weaker; owner rule
 says no inference from issued commands alone).
 
+### C2 movement (minimap) and attack (HP bar / damage numbers) on the kept captures
+
+- **Minimap movement:** enemy-dot centroid (orange pixels inside the minimap circle, centre
+  (1755, 169), radius 105) relative to the player arrow at the centre. Displacement magnitude
+  over the action vs the no-input interval: LLeft 16.1/4.6, 45.8/15.2, **3.4/12.3**,
+  45.7/0.1; LRight 25.6/6.3, **12.8/11.1**, 48.6/10.2, 37.9/1.6 → beats the baseline by ≥ 5 in
+  **6/8**. **Direction is not checkable:** the minimap is north-up (fixed N), so "left" on the
+  stick maps to a minimap direction only through the camera heading, which nothing reads yet
+  (x-sign agrees with the pressed side in 6/8, by chance or heading). Does not separate.
+- **Attack:** **no enemy HP bar is on screen** in any of the 24 triples (no lock-on was
+  pressed). Damage numbers appear in 6/8 after-frames and 1/16 base/before frames (manual
+  look), but a pixel-colour count conflates them with white enemy bodies and slash effects
+  (4/8). Digit templates would need 0–9 crops; this run shows only some digits.
+- **Neither is built.** Proposed run: `neptunia-calibrate-hits` (observation only, frame rows):
+  per cycle L2 lock-on (to bring up the target's HP bar, if lock-on shows one) before three
+  attacks, and four move pairs; ≈270 s → about 10 cycles: ~30 attack and ~40 move triples,
+  plus lock-on frames. A scenario `cycle` override (`play_sustain.cycle`, tested) makes this a
+  scenario, not code. The camera heading for the minimap direction needs a separate decision
+  (e.g. read the minimap's view cone, if it has one, from the new frames).
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

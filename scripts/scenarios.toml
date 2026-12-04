@@ -296,6 +296,23 @@ loading_reference = 'neptunia-loading.png'
 sustain = 240
 calibration = true
 
+# C2 calibration, second set: lock-on (L2) before attacks, to bring up the enemy's HP bar if
+# lock-on shows it, and more movement pairs (6 per direction per cycle pair). Observation only.
+[neptunia-calibrate-hits]
+extends = "neptunia-calibrate"
+about = "C2 calibration: lock-on + attack and extra move pairs as no-input/action triples"
+[neptunia-calibrate-hits.controlled]
+kind = "neptunia"
+mode = "observation"
+tutorial_reference = 'neptunia-tutorial.png'
+loading_reference = 'neptunia-loading.png'
+sustain = 270
+calibration = true
+cycle = [["lock_on", "L2", 0.3], ["attack", "Square", 0.3], ["attack", "Square", 0.3],
+         ["move_left", "LLeft", 0.8], ["move_right", "LRight", 0.8],
+         ["lock_on", "L2", 0.3], ["attack", "Square", 0.3], ["move_left", "LLeft", 0.8],
+         ["move_right", "LRight", 0.8]]
+
 # Current explicit navigation selections. A failed required screen stops either route.
 [tetris-route]
 extends = "tetris-gameplay"
