@@ -54,6 +54,14 @@ class Board(unittest.TestCase):
             self.assertEqual(board.observe('synthetic.png')['state'],'play')
         self.assertIsNone(board.colour((24,36,70)))
         self.assertEqual(board.colour((0,200,255)),'cyan')
+    def test_time_warp_tiles_and_brightened_cells_are_occupied_empty_cells_are_not(self):
+        # Sampled from the C1 run's 169-sustain_rotated.png.
+        self.assertEqual(board.colour((48, 98, 48)), 'tile')
+        self.assertEqual(board.colour((227, 209, 145)), 'pale')
+        for empty in ((20, 21, 22), (41, 45, 53), (24, 28, 40)):
+            self.assertIsNone(board.colour(empty))
+        self.assertEqual(board.colour((191, 0, 67)), 'red')
+
     def end_frame(self, summary=True, sinking=False, gap_text=False):
         rows = [bytearray(1920*3) for _ in range(1080)]
         def line(y, x0=900, x1=1020):

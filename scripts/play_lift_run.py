@@ -137,7 +137,11 @@ class QuietRun(Watch, play_steps.Run):
                 raise Stop('required route press response missing/rejected: %r' % reply)
             self.wait(PRESS_SETTLE)
         finally:
-            reply = self.control('release ' + button, 0.5)
+            # C2 run: a 0.5 s budget lost a release reply during a frame stall. Releasing is
+            # idempotent, so a missing reply is asked once more before the route stops.
+            reply = self.control('release ' + button, 2.0)
+            if not reply:
+                reply = self.control('release ' + button, 2.0)
             if not reply or not reply.startswith('released '):
                 raise Stop('required route release response missing/rejected: %r' % reply)
 

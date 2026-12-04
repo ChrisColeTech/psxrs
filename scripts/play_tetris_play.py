@@ -13,6 +13,7 @@ TAP, GAP = 0.05, 0.06
 OLD_DROPS, OLD_HOLD = 4, 0.15  # G41 comparison: the probes' drop hold, then TAP
 HOLD_BUTTONS = ('L1', 'R1')  # tried in order once; the hold box must fill
 ROUNDS = 2  # bounded corrections of rotation/column per piece
+SETTLE_LOOKS = 3  # extra captures after a drop until the settled cells stop changing
 
 
 def cells(row):
@@ -95,7 +96,7 @@ class Player:
         self.run.check()
         frame = self.run.frames
         self.tap('Up', hold)
-        after = self.c.await_state('play', 8, 'sustain-landed')
+        after = self.settled_view()
         got = settled(after)
         record = dict(hold=hold, frame_before=frame, expected_cells=len(expected),
                       observed_cells=len(got), lines=lines, exact=got == expected)
@@ -106,6 +107,18 @@ class Player:
         else:
             self.stats['mismatches'] += 1
         return after
+
+    def settled_view(self):
+        """The board after a drop once two captures in a row agree on its settled cells. The
+        C1 run showed the cause of G41: the hard drop's fading trail, captured right after the
+        drop, reads as settled cells (it did so at 0.15 s and 0.05 s holds alike)."""
+        row = self.c.await_state('play', 8, 'sustain-landed')
+        for _ in range(SETTLE_LOOKS):
+            again = self.c.await_state('play', 8, 'sustain-settled')
+            if settled(again) == settled(row):
+                return again
+            row = again
+        return row
 
     def try_hold(self, row):
         for button in HOLD_BUTTONS:

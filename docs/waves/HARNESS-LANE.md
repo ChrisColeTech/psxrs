@@ -203,6 +203,36 @@ Tests: `test_play_combat.py` (5: manifest absent/unreviewed/incomplete/weak refu
 the state and only a localized change above the minimum counts; preflight refusal; proved
 cycles pass the gate; a mismatch or the encounter ending fails it). Full suite 184 passed.
 
+### Granted runs 2026-12-04 01:07–01:18 (bus 04): C1 rerun, C2 calibration
+
+**C1 (`tetris-sustained`, 01:07:06–01:15:34, player exit 0, no fault, G40 closed by the quit).**
+Route 8/8 with **no retry needed** (`retries: []`). Sustained placement from 162 s to 366 s:
+**34 pieces placed, 9 line clears verified by the model; the game showed LINES 10, LEVEL 2,
+SCORE 1,902 at 3:11 game time** (gravity-only play topped out at ~1:50). **Hold = `R1`**
+(verified by the HOLD box filling; `L1` did nothing visible). Verified active intervals cover
+most of 162–365 s. The policy did not top out; it stopped at 366 s because the board read
+`unknown` for 8 s.
+
+- **G41 cause (resolved; harness, not input):** landings were not exact in 23 of 34 drops,
+  at the 0.15 s hold (2 of 4) **and** the 0.05 s tap (21 of 30) alike, always with *more*
+  observed cells than expected (e.g. 26 vs 4). The captures show the hard drop's fading
+  colour **trail** above the landing (`072-sustain_landed.png`), which `play_board` read as
+  settled cells. Input repeat would only affect long holds; it doesn't. Fix:
+  `Player.settled_view` re-captures after a drop until two captures agree on the settled
+  cells (≤3 extra looks).
+- **Why it stopped:** Time Warp's dark patterned tiles (48, 98, 48) and brightened cells
+  (227, 209, 145) were not colours, so pieces resting on them looked floating → two floating
+  pieces → `unknown`. `colour()` now reads them as `tile` / `pale` (occupied); 90 of the run's
+  105 sustain captures now classify `play`; the rest are trail/countdown frames that the
+  waits handle. Test added.
+
+**C2 (`neptunia-calibrate`, 01:15:51–01:17:57): no calibration material.** At the title
+(107 s) the Cross press was acknowledged but its **release reply was lost** during a frame
+stall (status fps 0.0 at 102 s; the release had a 0.5 s budget), and the route stopped by
+rule. Player quit cleanly (close order correct). The retry did not fire (it covers a missing
+screen, not a lost release). Fix: route releases get 2 s and one re-send (idempotent).
+Lane 2's title press that did not advance is the case the retry covers; it did not occur here.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

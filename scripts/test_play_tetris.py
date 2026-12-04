@@ -17,10 +17,11 @@ I, O, T = {(3, 0), (4, 0), (5, 0), (6, 0)}, {(4, 0), (5, 0), (4, 1), (5, 1)}, \
 
 class Board:
     """Applies the commands the run sent since the last look, then shows the board."""
-    def __init__(self, run, pieces, double_long_drops=False, start=()):
+    def __init__(self, run, pieces, double_long_drops=False, start=(), trail=False):
         self.run, self.pieces, self.seen = run, list(pieces), 0
         self.settled, self.piece = set(start), set(self.pieces.pop(0))
         self.double, self.held, self.over = double_long_drops, None, False
+        self.trail, self.fading = trail, set()
 
     def spawn(self):
         self.piece = set(self.pieces.pop(0) if self.pieces else T)
@@ -34,6 +35,8 @@ class Board:
             self.over = True
             return
         self.settled, _ = model.clear(self.settled | placed)
+        if self.trail:  # the hard drop's fading streak above the landing, seen once
+            self.fading = {(x, y) for x, _ in placed for y in range(5, 10)} - self.settled
         self.spawn()
 
     def apply(self, command):
@@ -62,8 +65,9 @@ class Board:
         self.seen = len(self.run.commands)
         if self.over:
             return dict(state='game-over', reason='simulated')
+        shown, self.fading = self.settled | (self.fading - self.piece), set()
         return dict(state='play', piece=sorted(self.piece), colour='blue', hold=bool(self.held),
-                    settled=sorted((x, y, 'gray') for x, y in self.settled))
+                    settled=sorted((x, y, 'gray') for x, y in shown))
 
 
 class Sustained(unittest.TestCase):
@@ -96,6 +100,11 @@ class Sustained(unittest.TestCase):
         presses = [cmd for cmd in c.run.commands if cmd.startswith('press')]
         self.assertEqual(len(presses), len([cmd for cmd in c.run.commands
                                             if cmd.startswith('release')]))
+
+    def test_the_drop_trail_is_waited_out_not_counted_as_cells(self):
+        _, _, result = self.drive([I, O, T, I, O, I, I] * 8, seconds=40, trail=True)
+        self.assertEqual(result['sustained']['mismatches'], 0)
+        self.assertGreater(result['sustained']['pieces'], 5)
 
     def test_double_landing_from_a_long_hold_is_a_mismatch_not_a_pass(self):
         _, _, result = self.drive([I, O, T] * 30, seconds=30, double_long_drops=True)

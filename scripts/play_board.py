@@ -92,6 +92,9 @@ def lateral(observation):
 
 def colour(rgb):
     r, g, b = rgb
+    # Time Warp's dark patterned tile (C1 run: (48, 98, 48)); empty cells stay under ~55.
+    if 80 <= max(rgb) < 110 and g > r * 1.6 and g > b * 1.6:
+        return 'tile'
     if max(rgb) < 110:
         return None
     if max(rgb)-min(rgb) < 35:
@@ -102,7 +105,8 @@ def colour(rgb):
     if g > r*1.3 and g > b*1.3: return 'green'
     if b > r*1.3 and b > g*1.3: return 'blue'
     if r > g*1.4 and r > b*1.4: return 'red'
-    return None
+    # Brightened cells (C1 run: (227, 209, 145)): occupied, colour unknown.
+    return 'pale' if min(rgb) > 120 else None
 
 
 # The GAME OVER summary (GAME OVER, LINES, SCORE, LEVEL, TIME): five centred light text lines
