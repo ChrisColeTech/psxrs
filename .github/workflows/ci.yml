@@ -2,17 +2,22 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
+    branches: [main]
 
 jobs:
   check:
     runs-on: windows-latest
+    env:
+      PSXRS_SPIRV_VAL: C:\msys64\ucrt64\bin\spirv-val.exe
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - name: spirv-val for the shader and GPU tests
+        run: C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed mingw-w64-ucrt-x86_64-spirv-tools
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: cargo test --no-fail-fast
