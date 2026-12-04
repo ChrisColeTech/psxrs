@@ -779,4 +779,85 @@ Host 93bb8284 (6f646a61, 9b87c2f8, c6cf0dc7).
     | packet runs, kept streams, texture set-ups, DMA, constant engine, descriptors | about 1.9 |
 
   - Texture reads are 0 and streams are 42 MB in 10 s (G47's patching works). The looks
-    didn't get cheaper per look in this run (2.95 µs, against 2.5 before).
+    didn't get cheaper per look in this run (2.95 µs, against 2.5 before). This host
+    predates audit-exec's look-scan fix (04d463a4: 2.84 → 1.06 µs in its runs), so on main
+    the looks should be about 3 ms.
+
+## F5: remember each prepared draw (docs/12 §3 F5) — plan
+
+**Why.** The interpreter is about 18 ms a Neptunia frame (about 15 with the look fix)
+across about 300 draws. Every draw repeats the same work:
+- two program lookups and the second-pass keys;
+- descriptor and buffer reads, about 9 watch looks, pool takes;
+- building the request.
+
+Most draws repeat from one frame to the next with the same state; only memory behind them
+may change.
+
+**The recipe.** A draw's prepared request is kept with everything it was made from:
+- its **signature**: both programs' addresses, both stages' user data, and the register
+  words `request()` reads (targets, viewport, scissor, raster, blend, depth, primitive),
+  hashed with the words kept for an exact compare;
+- its **reads**: every guest range read to make it (descriptors, buffers, streams,
+  indices, image tables, V#s), with the look stamp from before each read.
+
+**A draw that matches a kept signature:**
+1. One batched look over all of its ranges (audit-exec's tracking API: one call, many
+   ranges, as `watch_many`).
+2. If every range is unchanged, the request is made from the kept one: the same modules,
+   bindings and stream sources, with buffers shared, not copied, and new pool buffers only
+   where a range changed (read and compared as now).
+3. Otherwise, the draw is prepared as now, and its recipe replaces the kept one.
+
+**What doesn't change.** Equality is never taken from a hash, and any range the look can't
+vouch for is read. The device still records every draw (F4's recorder).
+
+**Steps** (lane 1; gpu `renderer/`):
+
+| Step | What | Size | Check |
+|---|---|---|---|
+| 0 | Count the repeat rate: per frame, draws whose signature matches a kept recipe, and of those, how many had all ranges unchanged. A progress line, no reuse. | S | one correctness run gives the rate. **Steps 1-3 only if it is high** (most draws repeat) |
+| 1 | Shared request buffers: bound and stream bytes as `Arc<[u8]>` (now `Vec<u8>` from the pool), so a request can be made again without copying. `request.rs` is audit-exec's: I name the change to them first. | M | the 300 × 40 batch scenes, byte-equal |
+| 2 | The recipe store and the batched look on a hit (`renderer/recipe.rs`, `renderer/mod.rs::request`). | M | CPU: a hit, a changed range, a changed register; device suite |
+| 3 | gfx10 the same, for Tetris's vertex stages. | M | `gfx10_*` device tests |
+
+**Not in this plan.** Push descriptors and addresses as push constants (the rest of docs/12
+F5) change the device side; they come after, if the recorder becomes the bound.
+
+**Binding constraints** (audit-exec, 2026-12-04; it reviews the `request.rs` diff):
+- **Shared buffers:**
+  - A kept or shared buffer is never changed; patched bytes go into a new buffer.
+  - Pool reuse never hands out a buffer that a request or a kept copy still holds.
+- `TextureBytes::{Kept, New}` keep their meaning (`New` is bytes read or patched after this
+  use's look), and `KeptTexture::bytes()` and `stamp()` stay.
+- **Stamps:** each recipe range's stamp is the look made before that range was read. Recipe
+  code never compares stamps itself: "unchanged" comes only from the tracker.
+- **One batched look per draw,** never across draws or across a CPU-visible point.
+- **A changed range** goes through the existing read paths, or is read whole; nothing goes
+  around them. Those paths are `kept_patch::changed_bytes` / `watched_range` and
+  `texture_patch::texture_bytes_since`.
+- `written_since` is called after the batched look, before that range is read.
+- The `Ordered` and `Checked` wrappers keep forwarding `watch_many` and `written_since`.
+
+### Step 0 result (2026-12-04, bus 02, `20261204-083351-f5s0-nep`): the gate is not met
+
+Per 10 s window (7440b05f, reverted in 1acba406):
+
+| Scene | Signature made before | Same bytes as well |
+|---|---:|---:|
+| Title, menus | 94-100% | 83-96% |
+| Story, animated | 98-100% | about 22% |
+| Story, still | 83-99% | 74-90% |
+| **Combat** | **40-68%** | **10-45%** |
+
+- The counter hashed every bound byte, kept textures whole, on every draw: about 620 µs a
+  draw. Combat fell to 5 fps and the route's tutorial check failed. No runtime faults.
+  Reverted, so it can't slow anyone's progress runs. The combat figures are from those slow
+  frames.
+- **F5 as planned (reuse a whole request when nothing changed) is a no-go:** in combat, at
+  most 45% of draws keep their bytes.
+- Most draws do keep their **signature** outside combat (83-100%), and 40-68% in it. A
+  narrower recipe would still pay: signature → modules, second passes, read plans and
+  binding layout, with every range read as now (through the patch paths). It saves the
+  programs phase (1.85 ms) and the per-draw plan work, not the reads.
+- Watch looks in the same run: 160-180 ms per 10 s with audit-exec's look fix (2.6 s before).
