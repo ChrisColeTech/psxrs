@@ -150,12 +150,7 @@ fn audio(used: &os::AudioUse) -> String {
     )
 }
 
-/// Does `work`, and counts it with its time when the switch is set.
-pub(super) fn measure<T>(kind: Kind, work: impl FnOnce() -> T) -> T {
-    measure_when(kind, work, |_| true)
-}
-
-/// As `measure`, but counts only a result that is `counted`: work that found nothing to do is
+/// Does `work`, and counts it with its time when the switch is set, but counts only a result that is `counted`: work that found nothing to do is
 /// not one.
 pub(super) fn measure_when<T>(
     kind: Kind,

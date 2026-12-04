@@ -86,6 +86,8 @@ def close(process, asked=False):
 
 def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     env = environment(scenario, arguments.env)
+    if scenario.get('frames'):  # One host row per guest flip, aligned by its start_unix_ms.
+        env['PSXRS_LIFT_FRAMES'] = str(folder / 'frames.csv')
     references = []
     why = preflight(arguments, scenario, source, name, references)
     if why:
@@ -111,14 +113,14 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     print(folder, flush=True)
     matcher = process = run = deadline = None
     error, ended, closed, cleanup = None, None, 'not started', []
-    started = time.monotonic()
+    started, spawned_unix = time.monotonic(), None
     try:
         matcher = (play_screens.Matcher(play_screens.config(scenario['match'],
                                                           scenario['references']))
                    if scenario.get('route') else None)
         game, before = folder / 'game', quiet_play.foreground()
         with (folder / 'player.out.txt').open('xb') as stream:
-            started = time.monotonic()
+            started, spawned_unix = time.monotonic(), time.time()
             command = [str(executable), 'play', str(source), '--test-run', str(game)]
             process = subprocess.Popen(command,
                                        stdin=subprocess.DEVNULL, stdout=stream,
@@ -161,7 +163,7 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     except OSError as failure:
         unchanged, error = False, str(failure)
     result = dict(exit_code=process.poll() if process else None,
-                  seconds=round(time.monotonic() - started, 1),
+                  seconds=round(time.monotonic() - started, 1), spawned_unix=spawned_unix,
                   steps_done=run.steps_done if run else 0,
                   steps=len(play_steps.expand(scenario['steps'])),
                   step_error=error, ended=ended, closed=closed,

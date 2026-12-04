@@ -1,10 +1,10 @@
 """Bounded controlled probes through the existing pipe, gated by observable checkpoints."""
 from pathlib import Path
-import struct
-import zlib
+import struct, zlib
 import play_activity
 import play_board
 import play_observe
+import play_sustain
 
 
 class Inconclusive(Exception):
@@ -131,7 +131,8 @@ class Controller:
                                'or unavailable scene')
 
     def observe_after(self):
-        # No more inputs. The existing run.check/wait retains the outer hard run limit.
+        if self.spec.get('sustain'):  # Bounded pulses; else no inputs (outer hard limit kept).
+            return play_sustain.neptunia(self, float(self.spec['sustain']))
         end = self.run.now() + 20
         while self.run.now() < end:
             self.world_frame(self.snapshot('observation-post-probes'))

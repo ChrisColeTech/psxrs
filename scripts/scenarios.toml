@@ -208,6 +208,38 @@ mode = "observation"
 tutorial_reference = 'neptunia-tutorial.png'
 loading_reference = 'neptunia-loading.png'
 
+# S1 profile (docs/11): one host row per guest flip (`frames.csv`), the 10-s progress rows and
+# the flip thread's sampler; sustained observation-only combat pulses after the probes. The
+# active window is verified by reviewing the captures; nothing here promotes a verdict.
+[neptunia-profile]
+extends = "neptunia-observe"
+purpose = "observation"
+about = "S1: observe, then bounded sustained combat pulses; frame rows, progress, sampler"
+seconds = 590
+window = [0, 590]
+frames = true
+env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10", "PSXRS_LIFT_SAMPLE=1"]
+[neptunia-profile.controlled]
+kind = "neptunia"
+mode = "observation"
+tutorial_reference = 'neptunia-tutorial.png'
+loading_reference = 'neptunia-loading.png'
+sustain = 270
+
+# The same without progress timers or sampler: frame rows only (clean rate, instrument cost).
+[neptunia-frames]
+extends = "neptunia-profile"
+about = "S1: as neptunia-profile with frame rows only (no progress timers, no sampler)"
+env = []
+
+# Route then watch to the first game-over; the board observer classifies the captures.
+[tetris-profile]
+extends = "tetris-gameplay"
+about = "S1: route and watch with frame rows and progress; window ends at the first game-over"
+seconds = 560
+window = [0, 560]
+frames = true
+
 # Current explicit navigation selections. A failed required screen stops either route.
 [tetris-route]
 extends = "tetris-gameplay"

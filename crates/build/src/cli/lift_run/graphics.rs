@@ -8,7 +8,8 @@ use std::sync::{Arc, OnceLock};
 
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
-use super::graphics_rate::{Kind, measure, measure_when};
+use super::frame_rows::{measure, measure_when};
+use super::graphics_rate::Kind;
 use crate::constants::play;
 mod diagnostics;
 
