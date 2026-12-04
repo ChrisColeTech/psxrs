@@ -58,7 +58,7 @@ class Watch:
             self.check()
             self.operator()
             if self.now() >= due:
-                due = self.now() + 5.0
+                due = self.now() + getattr(self, 'watch_every', 5.0)
                 path, scores = self.capture('watch')
                 self.say('watch %s frames %d mean %s' %
                          (path.name, self.frames, scores.get('mean')))

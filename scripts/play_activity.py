@@ -11,6 +11,7 @@ class Activity:
         self.last = None
         self.game_over_at = None
         self.required = set()
+        self.sustained = None  # play_tetris_play.Player's stats, when a sustained policy ran
 
     def observe(self, time, frame, observation, capture):
         row = dict(t=time, frame=frame, capture=str(capture), **observation)
@@ -42,14 +43,22 @@ class Activity:
                     mode='observation' if self.observation_only else 'strict',
                     active_interval_status='pending/manual-review' if self.observation_only else 'observed',
                     verified_active=[] if self.observation_only else self.intervals,
-                    game_over_at=self.game_over_at,
-                    sustained_verified=False,
+                    game_over_at=self.game_over_at, sustained=self.sustained,
+                    sustained_verified=sustained_verified(self.sustained, self.observation_only),
                     input_response_verified=not self.observation_only and bool(probes) and self.required <= verified and all(
                         a.get('observed') is True for a in self.actions))
 
     def save(self, folder, reason):
         (Path(folder) / 'activity.json').write_text(
             json.dumps(self.result(reason), indent=1), encoding='utf-8')
+
+
+def sustained_verified(stats, observation_only=False):
+    """A sustained policy ran its whole budget: pieces placed, every landing exact, no
+    game-over. Never true for observation-only acquisition or when no policy ran."""
+    return bool(stats) and not observation_only and stats['pieces'] > 0 and \
+        stats['mismatches'] == 0 and not stats['game_over'] and \
+        stats['reason'] == 'sustained budget completed'
 
 
 def load(folder):
@@ -81,7 +90,7 @@ def progress(folder, low=None, high=None):
             for number, line in enumerate(stream, 1):
                 if found := play_progress.STAMP.match(line):
                     stamp = int(found[1]) / 1000
-                if play_progress.TROUBLE.search(line) and not line.startswith(play_progress.PREFIX):
+                if play_progress.fault(line):
                     all_faults.append(dict(line=number, text=line.rstrip()))
                 if found := play_progress.GRAPHICS.search(line):
                     duration = int(found[5]) / 1000
@@ -95,8 +104,8 @@ def progress(folder, low=None, high=None):
     return dict(rows=rows, seconds=seconds, flips=flips,
                 fps=flips/seconds if seconds else None, faults=all_faults,
                 frame_source='guest graphics progress flips',
-                accepted_presents='not separately instrumented',
-                ps5_submit_counters='not instrumented',
+                accepted_presents='see report acceptance (front metrics frames shown)',
+                ps5_submit_counters='counted in graphics submits (C3)',
                 eligible_for_60fps=False)
 
 
@@ -110,7 +119,9 @@ def markdown(activity, measured):
             '- Observed input responses verified: %s' % activity['input_response_verified'],
             '- Whole active progress rows: %d; flips %d / %.3f s; FPS %s' % (
                 len(measured['rows']), measured['flips'], measured['seconds'], measured['fps']),
-            '- Sustained/60fps acceptance: unproven; no fallback to whole-run/menu FPS.',
+            '- Sustained control verified: %s (%s); 60 fps: see acceptance fields; no '
+            'fallback to whole-run/menu FPS' % (
+                activity.get('sustained_verified'), activity.get('sustained')),
             '- Frame source: %s; accepted presents: %s; PS5 submit counters: %s' % (
                 measured['frame_source'], measured['accepted_presents'],
                 measured['ps5_submit_counters']),

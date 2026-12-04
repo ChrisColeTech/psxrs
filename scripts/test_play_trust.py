@@ -27,7 +27,9 @@ class Trust(unittest.TestCase):
         return dict(exit_code=0, seconds=1, steps_done=0, steps=0, **extra)
 
     def finish(self, result):
-        with mock.patch('play_result.render', side_effect=play_report.write):
+        def render(folder, timeout=None, part='report'):  # in-process, same two parts
+            (play_report.write if part == 'report' else play_report.write_sheets)(folder)
+        with mock.patch('play_result.render', side_effect=render):
             success = play_result.finish(self.folder, result)
         saved = json.loads((self.folder / 'result.json').read_text())
         self.assertEqual(play_result.exit_code(self.folder), 0 if success else 1)
@@ -105,8 +107,18 @@ class Trust(unittest.TestCase):
         with mock.patch('play_report.sheets', side_effect=OSError('encode failed')):
             saved = self.finish(self.result())
         self.assertFalse(saved['success'])
-        self.assertEqual(saved['report_status'], 'failed')
+        # A contact-sheet failure is recorded but is not the verdict; the fault still is.
+        self.assertEqual(saved['report_status'], 'complete')
+        self.assertTrue(saved['sheets_status'].startswith('failed: encode failed'))
+        self.assertIn('runtime faults in final logs', saved['failure_reasons'])
         self.assertIn('lift import failed', saved['runtime_faults'][0]['text'])
+
+    def test_slow_sheets_never_fail_a_clean_verdict(self):
+        with mock.patch('play_report.sheets', side_effect=TimeoutError('sheets exceeded 1 s')):
+            saved = self.finish(self.result())
+        self.assertEqual(saved['report_status'], 'complete')
+        self.assertTrue(saved['sheets_status'].startswith('failed'))
+        self.assertNotIn('report failure', ' '.join(saved['failure_reasons']))
 
     def test_zero_exit_with_missing_control_evidence_stays_failure(self):
         self.meta['controlled'] = dict(kind='tetris')
