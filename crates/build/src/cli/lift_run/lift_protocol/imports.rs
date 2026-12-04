@@ -1,5 +1,8 @@
 //! The host's import indexes: a request names its import by index into the manifest's host
-//! imports, sorted and without repeats.
+//! imports, sorted and without repeats. Each index is bound once to the run's registry
+//! (docs/09 P08a), so a call finds its entry by the index alone.
+
+use os::{BoundImport, Registry};
 
 use crate::lift::Manifest;
 
@@ -7,18 +10,33 @@ use crate::lift::Manifest;
 /// title's import.
 const KEY_NEXT_INDEX: usize = u32::MAX as usize;
 
-/// The (library, NID) a request's import index names.
-pub(super) fn import_of<S: AsRef<str>>(
-    hosts: &[(S, S)],
-    index: usize,
-) -> Result<(&str, &str), String> {
-    if index == KEY_NEXT_INDEX {
-        return Ok((os::RUNTIME_LIBRARY, os::THREAD_SPECIFIC_NEXT));
+/// The run's host imports bound to its registry, by index. Built after the registry is
+/// complete; a new registry gets a new table.
+pub(super) struct Bound {
+    imports: Vec<BoundImport>,
+    key_next: BoundImport,
+}
+
+impl Bound {
+    pub(super) fn new(registry: &Registry, hosts: &[(&str, &str)]) -> Self {
+        Self {
+            imports: hosts
+                .iter()
+                .map(|&(library, nid)| registry.bind(library, nid))
+                .collect(),
+            key_next: registry.bind(os::RUNTIME_LIBRARY, os::THREAD_SPECIFIC_NEXT),
+        }
     }
-    hosts
-        .get(index)
-        .map(|(library, nid)| (library.as_ref(), nid.as_ref()))
-        .ok_or_else(|| format!("import context index {index} is invalid"))
+
+    /// The import a request's index names.
+    pub(super) fn get(&self, index: usize) -> Result<&BoundImport, String> {
+        if index == KEY_NEXT_INDEX {
+            return Ok(&self.key_next);
+        }
+        self.imports
+            .get(index)
+            .ok_or_else(|| format!("import context index {index} is invalid"))
+    }
 }
 
 pub(super) fn host_imports(manifest: &Manifest) -> Vec<(&str, &str)> {

@@ -3,7 +3,7 @@
 
 use std::time::Instant;
 
-use os::{Backend, Call, Registry, RegistryError, Value};
+use os::{Backend, BoundCall, BoundImport, Registry, RegistryError, Value};
 
 use super::context::Context;
 use super::faults::Faults;
@@ -11,15 +11,15 @@ use super::sampler::marks;
 use super::transit::{self, Step};
 use super::{progress, trace};
 
-/// Calls `library`'s `nid` for `context`; the answer is the caller's to send.
+/// Calls `import` (bound to `registry`) for `context`; the answer is the caller's to send.
 pub(super) fn serve(
     context: &Context,
-    library: &str,
-    nid: &str,
+    import: &BoundImport,
     registry: &Registry,
     faults: &Faults,
 ) -> Result<Value, RegistryError> {
     transit::step(context.request(), Step::Worker);
+    let (library, nid) = (import.module(), import.nid());
     let site = || trace::Site::of(context);
     if trace::imports()
         && matches!(
@@ -32,14 +32,13 @@ pub(super) fn serve(
     let start = Instant::now();
     let diagnostic =
         super::super::diagnostics::enter(context.thread(), context.index(), context.caller());
-    let result = registry.call(Call {
+    let call = BoundCall {
         backend: Backend::Lift,
         thread: context.thread(),
-        module: library,
-        nid,
         caller: context.caller(),
         args: context,
-    });
+    };
+    let result = registry.call_bound(import, call);
     let (took, thread) = (start.elapsed(), context.thread());
     transit::step(context.request(), Step::Called);
     if trace::imports() {

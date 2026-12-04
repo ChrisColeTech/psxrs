@@ -24,7 +24,7 @@ use std::time::Duration;
 use channel::{Channel, Event};
 use context::Context;
 use faults::Faults;
-use imports::{host_imports, import_of};
+use imports::{Bound, host_imports};
 use os::{ImportTrace, RegistryError, Value};
 use sampler::marks;
 use transit::Step;
@@ -68,15 +68,14 @@ pub(super) fn execute(
         registry.forget_calls().map_err(|error| error.to_string())?;
     }
     let hosts = host_imports(manifest);
+    // Bound once, after the registry is complete (docs/09 P08a).
+    let bound = Arc::new(Bound::new(&registry, &hosts));
     let sampler = sampler::start(&child, root, imports::names(&hosts))?;
     #[cfg(windows)]
     let slot_workers = slot_workers::SlotWorkers::start(
         slots,
         slot_workers::Shared {
-            hosts: hosts
-                .iter()
-                .map(|&(l, n)| (l.to_owned(), n.to_owned()))
-                .collect(),
+            imports: Arc::clone(&bound),
             registry: Arc::clone(&registry),
             faults: Arc::clone(&faults),
             channel: channel.clone(),
@@ -107,16 +106,23 @@ pub(super) fn execute(
                 break;
             }
             let context = Context::parse(&line, channel.clone(), Arc::clone(&access))?;
-            let (library, nid) = import_of(&hosts, context.index())?;
-            let (library, nid) = (library.to_owned(), nid.to_owned());
-            marks::enter(context.thread(), context.index(), context.caller());
+            let index = context.index();
+            bound.get(index)?;
+            marks::enter(context.thread(), index, context.caller());
             transit::queued(context.request(), received, &context);
             let worker_registry = Arc::clone(&registry);
+            let worker_imports = Arc::clone(&bound);
             let worker_channel = channel.clone();
             let worker_faults = Arc::clone(&faults);
             workers.run(Box::new(move || {
-                let result =
-                    serve::serve(&context, &library, &nid, &worker_registry, &worker_faults);
+                // Checked above, and the table does not change during the run.
+                let result = match worker_imports.get(index) {
+                    Ok(import) => serve::serve(&context, import, &worker_registry, &worker_faults),
+                    Err(error) => {
+                        worker_faults.transport(error.clone());
+                        Err(RegistryError::new("lift import", "index", error))
+                    }
+                };
                 // The response channel is advisory: after the lifecycle stop the child may
                 // already be gone, and the reported fault plus its exit status carry the run
                 // result, so a failed write never becomes the reported boundary.
