@@ -406,3 +406,69 @@ py scripts/play.py neptunia-observe --source target\packages\neptunia-slots `
 
 Bus 04, one run, about 8 minutes wall with a 600-s bound. It proves the reads and per-draw
 split in free combat. Without the sampler the progress cost is about 4% (S1 N1 vs N2).
+
+## Profile result (granted run `build/play/20261203-232342-s7-reads-profile`)
+
+Host `2e1693b` (release `1a77eef4…`), package `09ce5872…` (unchanged), bus 04, test run, player
+exit 0. The harness reports "failed" because this is an observation-only scenario with no
+automatic pass. Free combat outside the tutorial is verified on capture 078: Purple Heart,
+Legion Dogoo, HUD and minimap. Progress row at 279–302 s (`player.out.txt:46287-46306`):
+
+- 150 frames in 10.0 s, median 66.8 ms, 292.6 draws a frame.
+- Submit 33.5 ms a frame, reads phase 13.7 ms.
+- Nested timers overlap, so the parts below are not additive.
+
+| S7c (reads phase) | ms/frame | Count/frame |
+|---|---:|---:|
+| Watch looks (`NtGetWriteWatch` on the runner's handle) | **4.33** | 2,295 (1.89 µs) |
+| Buffer reads | **2.19** | 1,426, of which 318 again in the same draw (0.43 ms) |
+| Stream words (integer streams to words) | **1.16** | 148 (7.9 µs) |
+| Index reads (3.2 MB/frame, not watched) + index ranges | **0.99 + 0.48** | 246 |
+| Descriptor reads (after P04) | 0.96 | 1,003 |
+| Pool takes | 0.82 | 1,746 |
+| Texture set-ups 0.41, kept streams 0.33, stream reads 0.15 | 0.89 | |
+
+| S7d (per draw) | ms/frame | Note |
+|---|---:|---|
+| Release-parts | **2.45** | 350 µs per batch. `give` only pushes, so this is images destroyed past the 256 MiB part pool (about 30 parts of 1920×1080) |
+| Programs phase | **2.45** | 293 loads, byte-exact compare each |
+| Device set-ups | **2.34** | Includes part images made again |
+| Draws (recording) | 1.78 | |
+| DMA | 1.11 | 585 packets |
+| Buffers phase 0.69, draw packets 0.51, constant engine 0.49 | 1.69 | |
+
+**Ranked cuts:**
+
+- **S7c:**
+  1. Looks (lane 2, through the lead). One `NtGetWriteWatch` over the union of a draw's
+     watched ranges when they are close together, recorded under the same lock. Per-draw
+     sharing is allowed by docs/09 §6.2. First count the span lengths.
+  2. Buffers: remove same-draw repeat reads, then coalesce adjacent ranges in one draw.
+  3. Stream words: keep the converted words with the kept stream bytes. It is a pure function
+     of identical bytes.
+  4. Watched indices with a kept min/max.
+- **S7d:**
+  1. Part copies shared within a batch.
+  2. Program watch (docs/09 §6.2 size sweep first).
+  3. Device set-ups.
+  4. Draw recording.
+
+## First cut: share a target part within a batch (S7d 1)
+
+Each draw that samples a padded target through a smaller texture gets its own part copy: an
+image plus a copy recorded before the draw. Draws in one batch that sample the same target,
+at the same size and format, with no draw into that target in between, copy the same texels.
+
+**Change.** Each target counts the draws that write it. The batch keeps
+`(target address, extent, format, write count) → part image`. A later draw in the same batch
+with the same key binds that image and records no copy. The image stays owned by the first
+draw's objects, so it is released with the batch. A draw into the target raises the count, so
+no copy is shared across a write. Batches never share. This means fewer copies, fewer images
+over the pool limit, and less GPU copy work.
+
+**Tests:**
+- Synthetic (device): two draws sampling one target share one copy; a draw into the target
+  between them gives a second copy.
+- `device_batch_scenes` (300 × 40) stays byte-equal.
+- A CPU-countable test of copies per batch.
+- Then the Neptunia A/B.
