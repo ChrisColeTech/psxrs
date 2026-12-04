@@ -27,7 +27,7 @@ these two titles. Work order and lanes: docs/11 §5.
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | lane 1 (`wave-x9-present`), S7c/S7d reads and per-draw profile, bus 04 | one `neptunia-observe` run, 420 s, `PSXRS_LIFT_PROGRESS=1` | after it exits; next: Tetris A/B once lane 3's frame tooling merges. S1 (lane 3) done 23:14: Neptunia combat 14.1–14.8 fps, Tetris 57.9 fps (HARNESS-LANE.md). Queue: docs/11 §5.2 |
+| GPU workloads, both cards | none. Lane 1's S7 profile exited (combat 66.8 ms/frame; ranked cuts in X9-PREPARE.md `9a8f982`) | next: Tetris A/B once lane 3's frame tooling merges, then lane 1's Neptunia A/B after S7d-1/2 | —. S1 (lane 3) done 23:14: Neptunia combat 14.1–14.8 fps, Tetris 57.9 fps (HARNESS-LANE.md). Queue: docs/11 §5.2 |
 | Heavy CPU build/test gate | none; fresh gameplay agent completed P05 | source/targeted checks and host-only build complete | no repeated full-suite/benchmark cycles |
 | W-R3 graphics | archive tag `archive/2026-12-03/wave-r3-graphics`, `0ba5ae5` | unfinished source retained; branch/worktree removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
