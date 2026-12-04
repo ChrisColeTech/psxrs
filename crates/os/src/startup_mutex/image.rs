@@ -23,6 +23,7 @@
 //! +0x20 can gain flag bits). The three words sit past FreeBSD libthr's `pthread_mutex` fields.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::startup_attributes::read_pointer;
 use crate::startup_sync::{Objects, State, objects};
@@ -107,6 +108,23 @@ pub(crate) fn release_if_idle(
         args.write_memory(address + WORD_AT, &0u64.to_le_bytes())?;
     }
     Ok(())
+}
+
+/// How many refused unlocks are reported (G44: a title asserts on one).
+const REFUSALS_SHOWN: u32 = 32;
+static REFUSALS: AtomicU32 = AtomicU32::new(0);
+
+/// An unlock by a thread that doesn't hold the mutex: INVALID for no mutex, else NOT_PERMITTED,
+/// reported with what the host holds for it (G44).
+pub(crate) fn refused(values: &Objects, address: u64, thread: u64) -> u64 {
+    let object = values.mutexes.get(&address);
+    let code = object.map_or(super::INVALID, |_| super::NOT_PERMITTED);
+    if REFUSALS.fetch_add(1, Ordering::Relaxed) < REFUSALS_SHOWN {
+        let held = object.map(|o| (o.owner, o.depth, o.image.managed, o.image.waiters));
+        let mutex = format!("mutex {address:#x} thread {thread} held {held:?}");
+        eprintln!("os: mutex unlock refused {code:#x}: {mutex}");
+    }
+    code
 }
 
 /// The protocol calls, under the runtime's library: the same work as the console's names, with
