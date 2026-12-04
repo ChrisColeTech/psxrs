@@ -16,6 +16,7 @@ use super::channel::Channel;
 use super::context::Context;
 use super::faults::Faults;
 use super::guest_access::Access;
+use super::imports::Bound;
 use super::sampler::marks;
 use super::serve::serve;
 use super::transit::{self, Step};
@@ -24,7 +25,7 @@ use crate::services::platform::{SlotRequest, Slots};
 
 /// What every worker shares.
 pub(super) struct Shared {
-    pub hosts: Vec<(String, String)>,
+    pub imports: Arc<Bound>,
     pub registry: Arc<Registry>,
     pub faults: Arc<Faults>,
     pub channel: Channel,
@@ -133,7 +134,7 @@ fn answer(
     at: Option<u64>,
 ) -> (u32, u64) {
     let index = request.index as usize;
-    let (library, nid) = match super::import_of(&shared.hosts, index) {
+    let import = match shared.imports.get(index) {
         Ok(import) => import,
         Err(error) => {
             shared.faults.transport(error);
@@ -142,7 +143,7 @@ fn answer(
     };
     marks::enter(request.thread, index, request.caller);
     transit::queued(request.request, at, context);
-    match serve(context, library, nid, &shared.registry, &shared.faults) {
+    match serve(context, import, &shared.registry, &shared.faults) {
         Ok(Value::Integer(value)) => (words::INTEGER, value),
         Ok(Value::Float(value)) => (words::FLOAT, value.to_bits()),
         Err(_) => (words::ERROR, 0),
