@@ -66,6 +66,10 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 
 - Change files with the editor tools (Edit for existing, Write for new), one file at a time, so every
   change is a readable diff.
+- Branches (owner, 2026-12-04): wave branches merge into the feature branch `gameplay-60fps`, which
+  is pushed after each merge; GitHub CI runs on every branch push. `main` moves (fast-forward to a
+  pushed `gameplay-60fps` commit) only after that commit's CI is green. Nothing lands on `main`
+  directly.
 - **Never write a script to write a file** (no Python/Node/shell program that rewrites `.rs`, `.toml` or
   `.md`; no multi-file replace batches). `cargo fmt` is the only bulk rewrite.
 - Commits use the configured person's real identity (`ChrisColeTech <chris@chriscole.tech>` here), never
