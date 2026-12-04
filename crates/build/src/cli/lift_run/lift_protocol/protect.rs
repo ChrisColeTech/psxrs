@@ -27,7 +27,7 @@ pub(super) fn protect(
     let request = format!("PROTECT {address:x} {size:x} {access:x}");
     let line = memory
         .watch
-        .changing_at(|| (channel.transact(thread, &request), Some((address, size))))
+        .changing_range((address, size), || channel.transact(thread, &request))
         .map_err(failed)?;
     if line != "OK" {
         return Err(failed(line));
@@ -51,7 +51,7 @@ pub(super) fn map(
     // The runner places whole 16 KiB pages (`map_place`); an answer it can't give moves all.
     let line = memory
         .watch
-        .changing_at(|| {
+        .placing(|| {
             let line = channel.transact(thread, &request);
             let at = line
                 .as_deref()
@@ -75,7 +75,7 @@ pub(super) fn unmap(
     let request = format!("UNMAP {address:x} {size:x}");
     let line = memory
         .watch
-        .changing_at(|| (channel.transact(thread, &request), Some((address, size))))
+        .changing_range((address, size), || channel.transact(thread, &request))
         .map_err(|error| protocol_error("unmap", error))?;
     if line != "OK" {
         return Err(protocol_error("unmap", line));

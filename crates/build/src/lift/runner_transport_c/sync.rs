@@ -32,7 +32,7 @@ typedef struct{const char*nid;int call,posix;}SyncName;
 static const SyncName sync_names[]={{"9UK1vLZQft4",SY_LOCK,0},{"upoVrzMHFeE",SY_TRY,0},{"IafI2PxcPnQ",SY_TIMED,0},{"tn3VlD0hG60",SY_UNLOCK,0},
  {"2Of0f+3mhhE",SY_DESTROY,0},{"WKAXJ4XBPQ4",SY_WAIT,0},{"BmMjYxmew1w",SY_TIMEDWAIT,0},{"kDh-NfxgMtE",SY_SIGNAL,0},{"JGgj7Uvrl+A",SY_BROADCAST,0},
  {"7H0iTOciTLo",SY_LOCK,1},{"2Z+PpY6CaJg",SY_UNLOCK,1},{"K-jXhbt2gn4",SY_TRY,1},{"ltCfaGr2JGE",SY_DESTROY,1},{"Op8TBGY5KHg",SY_WAIT,1},
- {"mkx2fVhNMsg",SY_BROADCAST,1}};
+ {"mkx2fVhNMsg",SY_BROADCAST,1},{"2MOy+rUfuhQ",SY_SIGNAL,1}};
 #define LX_SYNC_NAMES (sizeof sync_names/sizeof sync_names[0])
 static struct{uint32_t x,name;}sync_map[2*LX_SYNC_NAMES];static uint32_t sync_count,sync_low=UINT32_MAX,sync_high;
 static volatile LONG64 sync_calls[LX_THREADS],sync_sleeps[LX_THREADS];
