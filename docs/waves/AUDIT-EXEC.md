@@ -345,6 +345,57 @@ As planned, with these details:
   gfx7 `BufferShape::of` (separate data and number formats in the V#) and the PS4 draw path in
   lane 1's renderer to pass the shapes and bind the fetched buffers. Proposed as its own item.
 
+### Proposed item: gfx7 untyped `buffer_load_format_*` (G42's last 9 graphics programs)
+
+For lane 1 after F1 (lead, 2026-12-04). Neptunia: 6 of 64 `skyvs.cat` and 3 of 39 `vshader.cat`
+vertex programs (`xyz` ×7, `xyzw` ×2; list in docs/waves/X7.md "R1") and one compute program.
+
+**What is missing.** An untyped MUBUF format load (`buffer_load_format_x…xyzw`) takes its
+element format from its V#, which only the draw knows. The gfx7 translator refuses it by name
+(`shader/src/translate/typed.rs`, "a load whose format comes from the V# is not translated").
+The buffer itself is already bound on gfx7: it is an ordinary `resources.buffers` entry whose
+descriptor the draw finds through user data (`buffer_resource`, `descriptors.rs:92`). The
+element is read with `BufferWord` exactly as the typed (`tbuffer_load_format_*`) path does. So
+the draw only has to supply the **format**, not a new binding. That is unlike gfx10, whose
+loads are fetched into buffers of their own (`gfx10/fetch.rs::plan`/`bind`).
+
+**Facts (Sea Islands V#, word 3).** `DST_SEL_X..W` bits 0–11 (3 bits each: 0 zero, 1 one,
+4–7 x–w); `NUM_FORMAT` bits 12–14; `DATA_FORMAT` bits 15–18; `ADD_TID_ENABLE` bit 23; `TYPE`
+bits 30–31 (0 = buffer). Untyped loads use the V#'s stride (word 1 bits 16–29), as typed ones
+already do. A V# whose `DATA_FORMAT` is 0 (invalid) reads raw dwords (rps5e behaviour, docs/12
+F8).
+
+**Shader side** (shader crate):
+1. `ShaderRegisters` gets the per-load shapes the draw supplies, in program order. The gfx10
+   field `buffer_shapes` can serve, with a gfx7 constructor `BufferShape::of_gfx7(word3)`
+   that maps (`DATA_FORMAT`, `NUM_FORMAT`, `DST_SEL`) onto the existing shape. Refuse by name:
+   `TYPE` ≠ 0, `ADD_TID_ENABLE`, and formats without a rule. The first rules are the 32-bit
+   component formats `typed.rs` already reads; packed formats come later, as on the typed path.
+2. `typed_load` for `Class::Mubuf` takes load *n*'s shape. Without one it refuses as today, so
+   the census and any caller that supplies nothing keep the named refusal.
+3. `ResourcePlan` says, per format load, which `buffers[i]` it reads, so the draw knows which
+   V# to look at.
+4. A planning mode (as `shader::fetch_plan` does for gfx10: `BufferShape::PLANNING`) lets the
+   first compile succeed so the draw can learn the resource plan.
+
+**gpu side** (lane 1, PS4 draw path; the pattern already used for image descriptors):
+- `gpu/src/services/renderer/stages.rs::stage()`: after `modules.module(&key, …)`, when the
+  module has format loads, read each load's V# word 3 through the existing descriptor reads
+  (`module.reads` / `modules.read_scratch`, as the image tables do with `module.image_reads`).
+  Build the shapes, then `module = modules.module(&key.with_shapes(shapes), hash)`.
+- `gpu/src/services/renderer/module_key.rs`: `Key` gets the shapes, in its identity and in
+  `Key::binary()` (which sets `registers.buffer_shapes`), like `with_tables` (`:63`, `:77`).
+  A module is compiled from its key alone (`modules.rs`), so a draw with another format gets
+  another module.
+- A V# without a rule stops the draw by name, as gfx10's `BufferShape::of` does.
+
+**Tests.** Shader: folded loads for each supported format and `DST_SEL`, the refusals, and the
+planning compile. gpu: a CPU stage test with a fake V# in user data that checks the key carries
+the shape. Census: a "compiles with a draw's shape" column for these programs. **GPU:** device
+op tests (one sky program's draw) on a grant.
+
+**Effort.** M: about half shader, half `stages.rs`/`module_key.rs`.
+
 Package for the A/B: `target\packages\neptunia-slots` copied from main's and relinked here with
 the host from `scripts/build/host.ps1` at `b4ce878`: host `7dbf725e…`, `lift-image.exe`
 `6266fc41…` (the runner with the tracking code; without `PSXRS_LIFT_MEMORY` it does not map the
