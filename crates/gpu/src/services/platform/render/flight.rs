@@ -113,7 +113,10 @@ impl RenderDevice {
                 .descriptors
                 .completed()
                 .and_then(|()| slot.descriptors.reset());
-            queried.map(drop).and(recycled)
+            // Counted draws keep their counts whichever way their batch ended (P06).
+            queried
+                .map(|found| self.counts.finished(found))
+                .and(recycled)
         })
     }
 }
