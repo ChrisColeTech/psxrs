@@ -133,6 +133,14 @@ impl GuestAccess for Access {
             None => Watched::unknown(),
         }
     }
+
+    /// One report for each group of nearby looks (`write_watch_many.rs`).
+    fn watch_many(&self, looks: &[write_watch::Look]) -> Vec<Watched> {
+        match self.base() {
+            Some(base) => self.watch.watch_many(&self.memory, base, looks),
+            None => vec![Watched::unknown(); looks.len()],
+        }
+    }
 }
 
 #[cfg(test)]

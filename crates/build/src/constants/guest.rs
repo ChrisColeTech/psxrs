@@ -8,6 +8,9 @@ pub const WATCH_PAGE: u64 = 0x1000;
 /// The most pages the host's write-watch tracker remembers before it starts over (16 MB of
 /// entries at most); a look older than the start-over is never "unchanged".
 pub const WATCH_REMEMBERED: usize = 1 << 20;
+/// One draw's looks whose pages are at most this many pages apart share one write-watch report
+/// over their union (`write_watch_many.rs`); chosen from the report's cost by size (X9 S7c-1).
+pub const WATCH_MERGE_GAP_PAGES: u64 = 16;
 /// Maximum retained write-watch output allocation, in bytes (not number of pages).
 pub const WATCH_SCRATCH_BYTES: usize = 1 << 20;
 /// The main stack area's base in the guest (`LX_STACK`).
