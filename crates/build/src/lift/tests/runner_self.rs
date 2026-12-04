@@ -62,7 +62,8 @@ fn probing() -> bool {
 #[test]
 fn the_image_answers_only_after_the_end_check_and_only_in_an_untraced_run() {
     let source = super::super::source(&super::super::manifest(&[]), 0x40_0000).expect("source");
-    let first = "c->halted=1;return;}if(answers_self(c,x)||answers_mutex(c,x))return;";
+    let first = "{lx_ending(c);return;}\
+                 if(answers_self(c,x)||answers_mutex(c,x)||answers_agc(c,x))return;";
     assert!(source.contains(first));
     assert!(source.contains("static uint32_t self_index=UINT32_MAX;"));
     let unless = "if(!getenv(\"PSXRS_X5_CONTINUE\")||getenv(\"PSXRS_X5_IMPORT_TRACE\")\

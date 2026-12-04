@@ -25,6 +25,7 @@ pub struct Monitor {
     output: Arc<Mutex<Output>>,
     map: Arc<Mutex<PadMap>>,
     rumble: Mutex<Rumble>,
+    rescan: Arc<AtomicBool>,
 }
 
 /// Pads the polling thread reads and drives. A source opens nothing before its first `poll`.
@@ -56,6 +57,7 @@ impl Monitor {
         let output = Arc::new(Mutex::new(Output::default()));
         let map = Arc::new(Mutex::new(PadMap::default()));
         let link = Link::with_shared(sender, devices.clone(), map.clone());
+        let rescan = link.rescan_flag();
         let (thread_stop, thread_output) = (stop.clone(), output.clone());
         let start = move || {
             std::thread::Builder::new()
@@ -71,7 +73,15 @@ impl Monitor {
             output,
             map,
             rumble: Mutex::new(Rumble::default()),
+            rescan,
         }
+    }
+
+    /// A device arrived or left (the window's `WM_DEVICECHANGE`, as nxrs's `device_changed`):
+    /// the HID pads are scanned at the next poll instead of within two seconds. XInput's four
+    /// slots are read at every poll anyway.
+    pub fn rescan(&self) {
+        self.rescan.store(true, Ordering::Release);
     }
 
     /// The player's `button_layout` / `button_map` table and rumble settings, from now on.

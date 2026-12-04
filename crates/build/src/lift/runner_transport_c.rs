@@ -1,5 +1,9 @@
 #[macro_use]
+mod agc;
+#[macro_use]
 mod destructors;
+#[macro_use]
+mod ending;
 #[macro_use]
 mod host_call;
 #[macro_use]
@@ -12,6 +16,7 @@ mod self_id;
 mod slots;
 
 pub const TRANSPORT: &str = concat!(
+    ending!(),
     slots!(),
     r#"/* A request claims any free slot (a waiting import such as a condition wait holds its slot until
    answered, so slot id%LX_PENDING may stay taken); the reader finds the slot by its id. */
@@ -42,6 +47,8 @@ static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_
  t->halted=c->halted!=0;
  /* A thread that halted by itself (not because the run is ending) says where and why. */
  if(c->halted&&!InterlockedCompareExchange(&lifecycle_fault,0,0))report_thread("halted",t->id,c);
+ /* A run that is ending runs no exit hook, destructors or thread exit (G43, `ending.rs`). */
+ if(InterlockedCompareExchange(&lifecycle_fault,0,0))lx_park();
  /* The thread finishes: the registered thread-destructor hook runs on it, without arguments. */
  uint64_t hook=(uint64_t)thread_exit_hook;if(hook&&!c->halted){c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}
  /* Then its thread-specific destructors; the pair lands in the lowest bytes of its stack. */
@@ -56,7 +63,7 @@ static int spawn_guest(uint64_t entry,uint64_t arg,const uint64_t*more,uint64_t 
 static int join_guest(uint64_t id,uint64_t*result,int*halted){if(id>=LX_THREADS||id==current_thread_id())return 1;EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];
  HANDLE h=t->handle;if(!h||t->detached){LeaveCriticalSection(&thread_lock);return 1;}LeaveCriticalSection(&thread_lock);if(WaitForSingleObject(h,INFINITE)!=WAIT_OBJECT_0)return 1;
  EnterCriticalSection(&thread_lock);*result=t->result;if(halted)*halted=t->halted;CloseHandle(t->handle);memset(t,0,sizeof(*t));LeaveCriticalSection(&thread_lock);return 0;}
-static const Host hosts[];static void start_self(void);static void start_mutexes(void);
+static const Host hosts[];static void start_self(void);static void start_mutexes(void);static void start_agc(void);
 "#,
     mappings!(),
     r#"static unsigned __stdcall service_request(void*value){char*line=value,*cursor=line;unsigned long long request,thread,a,b,c,d=0;char op[16];
@@ -83,7 +90,7 @@ static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16
  /* The handle is closed at once: one kept per request keeps every finished thread in the process. */
  else if(!strncmp(line,"REQ ",4)){char*copy=_strdup(line);uintptr_t service=copy?_beginthreadex(0,0,service_request,copy,0,0):0;if(service)CloseHandle((HANDLE)service);else free(copy);}}return 0;}
 static int start_protocol(void){InitializeCriticalSection(&output_lock);InitializeCriticalSection(&thread_lock);InitializeCriticalSection(&slot_lock);InitializeConditionVariable(&slot_free);for(size_t i=0;i<LX_PENDING;i++){InitializeCriticalSection(&pending[i].lock);InitializeConditionVariable(&pending[i].changed);}context_slot=TlsAlloc();if(context_slot==TLS_OUT_OF_INDEXES)return 1;
- exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);if(open_slots())return 1;start_watch();start_self();start_mutexes();return 0;}
+ exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);if(open_slots())return 1;start_watch();start_self();start_mutexes();start_agc();return 0;}
 /* Main has stopped and reported DONE, so the process ends, as the guest's exit ends every thread:
    a thread that has not finished (one waiting on a request lift-run no longer answers) is ended. */
 static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].handle){if(WaitForSingleObject(threads[i].handle,0)!=WAIT_OBJECT_0)TerminateThread(threads[i].handle,0);WaitForSingleObject(threads[i].handle,INFINITE);CloseHandle(threads[i].handle);threads[i].handle=0;}if(exception_handler){RemoveVectoredExceptionHandler(exception_handler);exception_handler=0;}if(context_slot!=TLS_OUT_OF_INDEXES){TlsFree(context_slot);context_slot=TLS_OUT_OF_INDEXES;}}
@@ -91,7 +98,8 @@ static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].han
     self_id!(),
     host_call!(),
     mutexes!(),
-    r#"void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){c->halted=1;return;}if(answers_self(c,x)||answers_mutex(c,x))return;
+    agc!(),
+    r#"void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){lx_ending(c);return;}if(answers_self(c,x)||answers_mutex(c,x)||answers_agc(c,x))return;
  uint64_t value;int integer;if(host_call(c,x,&value,&integer))return;if(integer)c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);}
 "#
 );

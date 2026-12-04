@@ -81,6 +81,42 @@ fn without_reading_no_pad_is_opened_read_or_driven() {
     assert!(events.try_recv().is_err(), "and nothing is reported");
 }
 
+/// A source that counts the scans asked of it, as the HID pads' scan does.
+struct Scanner(Arc<AtomicUsize>);
+
+impl PadSource for Scanner {
+    fn poll(&mut self, link: &Link, _wanted: &Output) {
+        if link.take_rescan() {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn deliver(&mut self, _output: &Output) {}
+}
+
+/// A device change (`Monitor::rescan`, from the window's `WM_DEVICECHANGE`) reaches the sources
+/// at the next poll, once per change; without one, nothing is asked.
+#[test]
+fn a_device_change_asks_for_a_scan_at_the_next_poll() {
+    let scans = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&scans);
+    let (sender, _events) = mpsc::channel();
+    let open = move || -> PadSources { vec![Box::new(Scanner(counted))] };
+    let monitor = Monitor::start_with(sender, true, open);
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(scans.load(Ordering::SeqCst), 0, "no change, no scan asked");
+    for wanted in 1..=2 {
+        monitor.rescan();
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        while scans.load(Ordering::SeqCst) < wanted {
+            assert!(std::time::Instant::now() < deadline, "the scan was asked");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+    std::thread::sleep(Duration::from_millis(50));
+    assert_eq!(scans.load(Ordering::SeqCst), 2, "once per change");
+}
+
 /// The normal path: opened once, its events arrive, the output reaches it, and the motors stop
 /// when the monitor ends.
 #[test]
