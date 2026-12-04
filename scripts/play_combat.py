@@ -19,6 +19,7 @@ Manifest (`neptunia-combat.json` beside the references; values below are a shape
 import json
 from pathlib import Path
 
+import play_minimap
 import play_png
 from play_observe import distance, region
 
@@ -73,6 +74,10 @@ def load(path):
             raise ValueError('%s min_change must exceed 8 (twice a HUD limit)' % name)
         if not float(spec.get('margin', 0)) > 0:
             raise ValueError('%s needs a calibrated margin over its no-input baseline' % name)
+        if spec.get('type') == 'minimap':
+            if len(spec['centre']) != 2 or not 0 < float(spec['radius']) <= 400:
+                raise ValueError('invalid minimap circle: %s' % name)
+            continue
         left, top, width, height = spec['region']
         if not (0 <= left < left + width <= 1 and 0 <= top < top + height <= 1):
             raise ValueError('invalid response region: %s' % name)
@@ -89,8 +94,10 @@ class Combat:
     def observe(self, image, capture, overlay_gone):
         hud = {name: masked(region(image, box), held, keep) <= limit
                for name, (box, held, limit, keep) in self.hud.items()}
-        self.seen[str(capture)] = {name: region(image, spec['region'])
-                                   for name, spec in self.responses.items()}
+        self.seen[str(capture)] = {
+            name: play_minimap.centroid(image, spec['centre'], spec['radius'])
+            if spec.get('type') == 'minimap' else region(image, spec['region'])
+            for name, spec in self.responses.items()}
         play = overlay_gone and all(hud.values())
         return dict(state='play' if play else 'unknown', overlay_gone=overlay_gone, hud=hud,
                     reason='overlay gone and every reviewed HUD checkpoint matches' if play
@@ -102,6 +109,8 @@ class Combat:
 
     def change(self, name, first, second):
         a, b = self.seen[str(first['capture'])][name], self.seen[str(second['capture'])][name]
+        if self.responses[name].get('type') == 'minimap':
+            return play_minimap.shift(a, b)  # None: no enemy dots to measure against
         return distance(a, b)
 
     def measure(self, kind, base, before, after):
@@ -119,8 +128,10 @@ class Combat:
         if not all(row.get('state') == 'play' and str(row.get('capture')) in self.seen
                    for row in rows):
             return found
-        found.update(change=round(self.change(name, before, after), 2),
-                     baseline=round(self.change(name, base, before), 2))
+        change, baseline = self.change(name, before, after), self.change(name, base, before)
+        if change is None or baseline is None:
+            return dict(found, why='nothing to measure (no minimap dots)')
+        found.update(change=round(change, 2), baseline=round(baseline, 2))
         found['passed'] = (found['change'] >= found['min_change'] and
                            found['change'] >= found['baseline'] + found['margin'])
         return found

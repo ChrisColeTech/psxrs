@@ -72,6 +72,33 @@ class Checkpoints(unittest.TestCase):
         with mock.patch('play_png.decode', return_value=text(20)), self.assertRaises(ValueError):
             play_combat.load(path)
 
+    def test_minimap_movement_is_dot_displacement_beating_its_baseline(self):
+        def dots(dx=0, present=True):
+            def pixels(x, y):
+                if x / 1920 < 0.2 and y / 1080 >= 0.7:  # the HUD panel of `frame`
+                    return (200, 40, 40) if (x // 8) % 2 else (20, 20, 20)
+                for ox, oy in ((40, 10), (-30, 50)):  # two enemy dots around the arrow
+                    if present and abs(x - (1755 + ox + dx)) < 6 and abs(y - (169 + oy)) < 6:
+                        return (240, 110, 50)
+                return (60, 60, 60)
+            return image(pixels)
+        path, data = manifest(self.folder)
+        data['responses']['move'] = dict(type='minimap', centre=[1755, 169], radius=105,
+                                         min_change=15, margin=5)
+        path.write_text(json.dumps(data), encoding='utf-8')
+        with mock.patch('play_png.decode', return_value=frame()):
+            combat = play_combat.Combat(play_combat.load(path))
+        rows = {name: dict(combat.observe(picture, name, True), capture=name) for name, picture
+                in (('a', dots()), ('b', dots()), ('c', dots(20)), ('d', dots(4)),
+                    ('e', dots(present=False)), ('f', dots(12)), ('g', dots(15)))}
+        self.assertTrue(combat.measure('move_left', rows['a'], rows['b'], rows['c'])['passed'])
+        self.assertFalse(combat.measure('move_left', rows['a'], rows['b'], rows['d'])['passed'])
+        # The dots drifted 12 without input; a 15 move reaches min_change but not 12 + margin.
+        moving = combat.measure('move_right', rows['f'], rows['b'], rows['g'])
+        self.assertEqual((moving['baseline'] >= 12, moving['passed']), (True, False))
+        empty = combat.measure('move_left', rows['a'], rows['b'], rows['e'])
+        self.assertEqual((empty['passed'], empty['why'][:7]), (False, 'nothing'))
+
     def test_manifest_absent_unreviewed_incomplete_or_weak_is_never_ready(self):
         self.assertIsNone(play_combat.load(self.folder / 'none.json'))
         path, data = manifest(self.folder)

@@ -336,6 +336,18 @@ says no inference from issued commands alone).
   scenario, not code. The camera heading for the minimap direction needs a separate decision
   (e.g. read the minimap's view cone, if it has one, from the new frames).
 
+### C2 movement built: minimap displacement (lead: no direction check)
+
+`play_minimap.py` + `play_combat` response `type: minimap` (`centre`, `radius`,
+`min_change`, `margin`): the enemy dots' centroid relative to the arrow at the centre; the
+response is its displacement over the action, which must reach `min_change` and beat the
+no-input displacement by `margin`; a frame with no dots measures nothing (fails, says why).
+Through the real `Combat.measure` on the kept move triples with `centre [1755,169]`,
+`radius 105`, `min_change 15`, `margin 5`: **6/8 pass** (16.0/4.6, 25.7/6.3, 45.8/15.3,
+48.6/10.1, 45.7/0.2, 37.9/1.7); fails 12.7/11.1 and 3.5/12.2 (not yet known whether the player
+moved there). Test added. Values are proposals; `neptunia-calibrate-hits` adds ~40 move
+triples to confirm or tune them, and the attack signal still has none.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
