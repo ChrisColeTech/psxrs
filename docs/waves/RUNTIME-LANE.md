@@ -45,3 +45,58 @@ needed, never edited here.
   round, alternating image- and host-answered mutexes. The runner before the fix hung at its
   end in round 16 of 300; with it, 300 of 300 ended (about 28 ms each), no host exception line.
   All lift probes (83, incl. the slot lifecycle cases) pass.
+- G44: caught on bus 02 (`20261204-045521-gyA1`): `mutex unlock refused 80020001 by the image:
+  thread 3 … mutex 800000000 word seen 0` — the S7a word lost a held malloc lock's owner.
+  `69858ba`: the host answers every mutex call unless `PSXRS_LIFT_MUTEX_IMAGE=1`. F6 below
+  replaces S7a.
+
+## F6 — one truth per mutex and condition, in the runner (docs/12 §3 F6), plan
+
+**Principle.** A run picks its mutex implementation once, at start, and never mixes them: a
+continuing, untraced lift run uses the runner's (F6); a traced or compared lift run, and the
+native backend, use os's `MutexObject`s as today. Within an F6 run the guest word is the only
+truth: there is no adoption, no RETRY and no hand-back, so there is no second record to lose.
+The host keeps only what needs it: making objects (a zeroed, sealed slot in guest memory),
+attributes, destroying (freeing the slot) and the static initializers' first use.
+
+**Mutex word** (the existing slot, +0x60): bits 0–31 owner thread id (0 free), bit 32
+CONTENDED (a thread may sleep on it). Depth at +0x74 (u32, written only by the owner). Type at
++0x70 as now.
+
+| Call | F6 (runner) |
+|---|---|
+| lock | CAS 0→id. Owner relocks: recursive depth+1; errorcheck EDEADLK; normal blocks forever (as today). Else set CONTENDED (CAS) and `WaitOnAddress(word, seen)`; on waking, CAS 0→id\|CONTENDED (a sleeper may remain) |
+| trylock | CAS 0→id or recursive depth+1; else BUSY (owner and others), as today |
+| timed lock | as lock with a deadline from the microseconds; `WaitOnAddress` timeouts in ms rounded up, rechecked against a QPC deadline; ETIMEDOUT. An owner's timed relock waits out its time unless recursive (as today) |
+| unlock | owner ≠ id or 0 → EPERM. depth > 1 → depth−1. Else swap → 0; if the old word had CONTENDED, `WakeByAddressSingle` |
+| destroy | owner ≠ 0 → BUSY; else the host destroys (slot freed, seal cleared), as today |
+| static initializer (handle 0/1) | the first call asks the host to make it (one protocol call returning the address), then continues here |
+| thread exit holding a mutex | stays held, as today and on the console (no robust mutexes); waiters stay asleep |
+
+**Condition** (new: a sealed guest slot from the same arena, made by `scePthreadCondInit` and
+on the static initializer's first use; today a condition is a host heap object): a sequence word
+at +0x60.
+
+| Call | F6 (runner) |
+|---|---|
+| wait / timed wait | caller must own the mutex, else EPERM. Read seq; release the mutex fully (keep its depth); `WaitOnAddress(seq, seen, timeout)`; retake the mutex blocking (CONTENDED), restore depth. Timed: ETIMEDOUT after the deadline, the mutex still retaken. Spurious wakeups are allowed (POSIX) |
+| signal / broadcast | seq+1, then `WakeByAddressSingle` / `WakeByAddressAll` |
+| destroy | the host frees the slot (a condition with sleepers: BUSY, as today) |
+
+**Files.** New `crates/build/src/lift/runner_transport_c/sync.rs` (the runner's mutex and
+condition code, its gate, its progress counts) with one call site in `lx_host_import` and one in
+`start_protocol`; S7a's `mutexes.rs` and os `startup_mutex/image.rs` are deleted when F6 becomes
+the default. os: condition slots in `startup_cond.rs` and `startup_sync.rs`, a protocol call to
+make a static mutex or condition. `PSXRS_LIFT_SYNC_HOST=1` keeps the host's implementation for
+an A/B.
+
+**Verification.**
+1. Existing probes (`round_trip::mutexes`, `::teardown`, `::condition` rules) pass in both
+   implementations: every error code (EPERM, BUSY, EDEADLK, ETIMEDOUT, EINVAL) the same.
+2. New CPU stress probe `round_trip::sync_stress`: 8 guest threads × thousands of rounds —
+   contended increments under normal, recursive and errorcheck mutexes; trylock and timed-lock
+   loops; a producer/consumer queue on two conditions with signal and broadcast; a malloc-like
+   free list under one global lock checked for double allocation; a watchdog per round. Both
+   implementations, counts and invariants exact.
+3. GPU (grant): one long Neptunia combat run with zero refusals and no `int 0x44` before F6
+   becomes the default.

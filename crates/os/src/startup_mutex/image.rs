@@ -1,5 +1,7 @@
-//! The lift image's mutex protocol (docs/11 S7a). A continuing lift run answers an uncontended
-//! `scePthreadMutexLock`/`Trylock`/`Timedlock`/`Unlock` inside the image, on a lock word in the
+//! The lift image's mutex protocol (docs/11 S7a), used only when `PSXRS_LIFT_MUTEX_IMAGE` is set
+//! (G44: the word lost an owner in Neptunia; F6 replaces it). Then a continuing lift run answers
+//! an uncontended `scePthreadMutexLock`/`Trylock`/`Timedlock`/`Unlock` inside the image, on a
+//! lock word in the
 //! mutex's own guest object, and calls the host only when it must wait, a condition wait
 //! releases the mutex, or the mutex is destroyed. Which side holds the truth is in the word:
 //!

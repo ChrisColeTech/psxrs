@@ -4,11 +4,12 @@
 
 macro_rules! mutexes {
     () => {
-        r#"/* A run that continues into the game answers an uncontended mutex lock, trylock, timed lock or
-   unlock here, with a compare-and-swap on the mutex object's lock word; a call that must wait, a
-   condition wait and a destroy go to the host's protocol calls (LX_MUTEX_SLOW + the call), after
-   the word is marked host-managed. A run whose calls are compared or traced, or that sets
-   PSXRS_LIFT_MUTEX_HOST, asks the host for every call, as before. The constants are os's. */
+        r#"/* Off unless PSXRS_LIFT_MUTEX_IMAGE is set (G44: the lock word lost an owner in Neptunia; the
+   host answers every mutex call until F6 replaces this). With it, a run that continues into the
+   game answers an uncontended mutex lock, trylock, timed lock or unlock here, with a
+   compare-and-swap on the mutex object's lock word; a call that must wait, a condition wait and
+   a destroy go to the host's protocol calls (LX_MUTEX_SLOW + the call), after the word is marked
+   host-managed. A run whose calls are compared or traced asks the host. The constants are os's. */
 #define LX_MUTEX_WORD 0x60
 #define LX_MUTEX_MAGIC 0x68
 #define LX_MUTEX_KIND 0x70
@@ -62,7 +63,7 @@ static int answers_mutex(Cpu*c,uint32_t x){if(x<mutex_low||x>mutex_high)return 0
 static unsigned __stdcall report_mutexes(void*unused){(void)unused;static LONG64 last[LX_THREADS];for(;;){Sleep(10000);LONG64 all=0;
  for(size_t i=1;i<LX_THREADS;i++){LONG64 now=InterlockedCompareExchange64(&mutex_fast_calls[i],0,0);all+=now-last[i];last[i]=now;}
  char text[160];DWORD wrote;int n=snprintf(text,sizeof text,"lift image: %lld mutex calls answered here, not by the host, in 10 s\n",(long long)all);if(all)WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);}return 0;}
-static void start_mutexes(void){if(!getenv("PSXRS_X5_CONTINUE")||getenv("PSXRS_X5_IMPORT_TRACE")||getenv("PSXRS_THREAD_TRACE")||getenv("PSXRS_LIFT_MUTEX_HOST"))return;
+static void start_mutexes(void){if(!getenv("PSXRS_LIFT_MUTEX_IMAGE")||!getenv("PSXRS_X5_CONTINUE")||getenv("PSXRS_X5_IMPORT_TRACE")||getenv("PSXRS_THREAD_TRACE"))return;
  for(size_t i=0;imports[i].slot;i++){if(imports[i].target<LX_HOST_BASE)continue;uint32_t x=(uint32_t)(imports[i].target-LX_HOST_BASE);
   if(strcmp(hosts[x].library,"libkernel")&&strcmp(hosts[x].library,"libScePosix"))continue;
   for(uint32_t n=0;n<LX_MUTEX_NAMES&&mutex_count<2*LX_MUTEX_NAMES;n++){if(strcmp(imports[i].nid,mutex_names[n].nid))continue;int seen=0;

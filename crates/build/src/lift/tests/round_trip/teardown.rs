@@ -44,8 +44,8 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
         // SAFETY: this opt-in test is the only one that reads or writes the variable.
         unsafe {
             match round % 2 {
-                0 => std::env::remove_var("PSXRS_LIFT_MUTEX_HOST"),
-                _ => std::env::set_var("PSXRS_LIFT_MUTEX_HOST", "1"),
+                0 => std::env::set_var("PSXRS_LIFT_MUTEX_IMAGE", "1"),
+                _ => std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE"),
             }
         }
         // A run that does not end is a failure, not a test that waits forever.
@@ -58,5 +58,5 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
         assert_eq!(result, Ok(Ok(())), "round {round}");
     }
     // SAFETY: as above.
-    unsafe { std::env::remove_var("PSXRS_LIFT_MUTEX_HOST") };
+    unsafe { std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE") };
 }
