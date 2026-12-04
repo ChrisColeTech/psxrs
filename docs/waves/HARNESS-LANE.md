@@ -661,6 +661,18 @@ seen 0, mutex word 0); thread 2 spends all its time in `QOQtbeDqsT4` (about 235 
 10 s); no submit, no flip. Looks like a lost wake-up in the host mutex/condition path (F6,
 default since this main). One run: not yet known to repeat.
 
+## Harness: timed sequences, no pixel reading (owner, 2026-12-04)
+
+The harness drives the game and takes screenshots, like nxrs's; an agent reads the contact
+sheets. A run passes on no crash, no hang and its steps done; its fps comes from the frame rows
+(the scenario's `window`). `neptunia-play` and `tetris-play` (`scripts/scenarios.toml`) are timed
+sequences of presses, waits and screenshots; `(a | b) * N` repeats a group of steps. Deleted:
+the screen route and matcher, route checkpoints, the Tetris board reader, the Neptunia observer,
+the combat/HP bar/minimap/HUD judges, sustain/calibration, activity verdicts, reference preflight,
+and the save-start experiment (it steered by screen recognition). Kept: frame rows, the stall
+table, progress/audio and close-order info, contact sheets, window use as information only
+(e4f95f2), the capture-timeout retry (9bfd8dd).
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
