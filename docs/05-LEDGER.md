@@ -22,7 +22,7 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | none; P05 fixture PID24536 exited | accepted one bus04 pixel/barrier fixture in0.62s, exit0, no validation messages | next real gameplay/device work needs its specific grant; no host-key matrix reruns |
+| GPU workloads, both cards | X9-PROFILE (`wave-x9-profile`), bus 04, granted 2026-12-03 | ≤4 title runs, ≤12 min each, one at a time, test-run/no-focus; frame-time breakdown of active Neptunia combat and Tetris gameplay on main `2fbd5e6` | after its runs exit; X9-PRESENT, X9-CLEARS, X9-DISPATCH and GAMEPLAY-CONTROLS are CPU-only until granted |
 | Heavy CPU build/test gate | none; fresh gameplay agent completed P05 | source/targeted checks and host-only build complete | no repeated full-suite/benchmark cycles |
 | W-R3 graphics | archive tag `archive/2026-12-03/wave-r3-graphics`, `0ba5ae5` | unfinished source retained; branch/worktree removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
