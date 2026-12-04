@@ -6,7 +6,7 @@ mod faults;
 mod guest_access;
 mod guest_call;
 mod image;
-mod imports;
+pub(crate) mod imports;
 mod progress;
 mod protect;
 pub(crate) mod sampler;

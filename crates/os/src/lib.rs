@@ -86,7 +86,7 @@ mod startup_memory_release;
 mod startup_mmap;
 mod startup_modules;
 mod startup_munmap;
-mod startup_mutex;
+pub mod startup_mutex;
 mod startup_net;
 mod startup_net_pool;
 mod startup_net_socket;

@@ -62,7 +62,8 @@ fn probing() -> bool {
 #[test]
 fn the_image_answers_only_after_the_end_check_and_only_in_an_untraced_run() {
     let source = super::super::source(&super::super::manifest(&[]), 0x40_0000).expect("source");
-    assert!(source.contains("c->halted=1;return;}if(answers_self(c,x))return;"));
+    let first = "c->halted=1;return;}if(answers_self(c,x)||answers_mutex(c,x))return;";
+    assert!(source.contains(first));
     assert!(source.contains("static uint32_t self_index=UINT32_MAX;"));
     let unless = "if(!getenv(\"PSXRS_X5_CONTINUE\")||getenv(\"PSXRS_X5_IMPORT_TRACE\")\
                   ||getenv(\"PSXRS_THREAD_TRACE\"))return;";
@@ -70,6 +71,40 @@ fn the_image_answers_only_after_the_end_check_and_only_in_an_untraced_run() {
     assert!(source[start..].starts_with(&format!("static void start_self(void){{{unless}")));
     let base = format!("#define LX_HOST_BASE {:#x}ull", super::super::HOST_BASE);
     assert!(source.contains(&base));
+}
+
+/// The image's mutex protocol uses os's word layout, seal, answer and call order, and the host's
+/// index for its calls; it is off in the runs that are compared or traced.
+#[test]
+fn the_runner_and_os_agree_on_the_mutex_protocol() {
+    use os::startup_mutex::image::{PROTOCOL, RETRY, SEAL};
+    let source = super::super::source(&super::super::manifest(&[]), 0x40_0000).expect("source");
+    let slow = crate::cli::lift_run::lift_protocol::imports::MUTEX_SLOW_INDEX;
+    for line in [
+        format!("#define LX_MUTEX_SEAL {SEAL:#x}ull"),
+        format!("#define LX_MUTEX_RETRY {RETRY:#x}ull"),
+        format!("#define LX_MUTEX_SLOW {slow:#x}u"),
+        "#define LX_MUTEX_WORD 0x60".to_owned(),
+        "#define LX_MUTEX_MAGIC 0x68".to_owned(),
+        "#define LX_MUTEX_KIND 0x70".to_owned(),
+    ] {
+        assert!(source.contains(&line), "{line}");
+    }
+    let order = "enum{MX_LOCK,MX_TRY,MX_TIMED,MX_UNLOCK,MX_DESTROY,MX_WAIT,MX_TIMEDWAIT};";
+    assert!(source.contains(order));
+    let wanted = [
+        "mutex_lock",
+        "mutex_trylock",
+        "mutex_timedlock",
+        "mutex_unlock",
+        "mutex_destroy",
+        "cond_wait",
+        "cond_timedwait",
+    ];
+    assert_eq!(PROTOCOL, wanted);
+    let unless = "if(!getenv(\"PSXRS_X5_CONTINUE\")||getenv(\"PSXRS_X5_IMPORT_TRACE\")\
+                  ||getenv(\"PSXRS_THREAD_TRACE\")||getenv(\"PSXRS_LIFT_MUTEX_HOST\"))return;";
+    assert!(source.contains(&format!("static void start_mutexes(void){{{unless}")));
 }
 
 #[test]

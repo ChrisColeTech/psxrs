@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use crate::startup_attributes::read_pointer;
 use crate::startup_cond::condition;
+use crate::startup_mutex::image;
 use crate::startup_sync::{State, current_thread, objects, wait, wait_until};
 use crate::{Args, Registry, RegistryError, Value};
 
@@ -24,19 +25,31 @@ pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), Regi
         "scePthreadCondWait",
         Arc::new({
             let state = Arc::clone(&state);
-            move |args| cond_wait(args, &state, None, "scePthreadCondWait")
+            move |args| wait_call(args, &state, false, false)
         }),
     )?;
     registry.register(
         LIBKERNEL,
         "BmMjYxmew1w",
         "scePthreadCondTimedwait",
-        Arc::new(move |args| {
-            let wait = Duration::from_micros(args.integer(2).unwrap_or(0));
-            let deadline = Instant::now().checked_add(wait);
-            cond_wait(args, &state, deadline, "scePthreadCondTimedwait")
-        }),
+        Arc::new(move |args| wait_call(args, &state, true, false)),
     )
+}
+
+/// A condition wait, timed (`usec` in argument 2) or not; `protocol` for the lift image's call
+/// (`startup_mutex/image.rs`).
+pub(crate) fn wait_call(
+    args: &dyn Args,
+    state: &State,
+    timed: bool,
+    protocol: bool,
+) -> Result<Value, RegistryError> {
+    if !timed {
+        return cond_wait(args, state, None, "scePthreadCondWait", protocol);
+    }
+    let wait = Duration::from_micros(args.integer(2).unwrap_or(0));
+    let deadline = Instant::now().checked_add(wait);
+    cond_wait(args, state, deadline, "scePthreadCondTimedwait", protocol)
 }
 
 fn cond_wait(
@@ -44,6 +57,7 @@ fn cond_wait(
     state: &State,
     deadline: Option<Instant>,
     name: &'static str,
+    protocol: bool,
 ) -> Result<Value, RegistryError> {
     let mutex = read_pointer(args, args.integer(1).unwrap_or(0))?;
     let thread = current_thread(args)?;
@@ -52,6 +66,9 @@ fn cond_wait(
     let condition = condition(args, &mut values, args.integer(0).unwrap_or(0))?;
     if !values.conditions.contains_key(&condition) || !values.mutexes.contains_key(&mutex) {
         return Ok(Value::Integer(INVALID));
+    }
+    if protocol && !image::adopt(args, &mut values, mutex)? {
+        return Ok(Value::Integer(image::RETRY));
     }
     let Some(object) = values.mutexes.get_mut(&mutex) else {
         return Ok(Value::Integer(INVALID));
@@ -62,6 +79,8 @@ fn cond_wait(
     let depth = object.depth;
     object.owner = 0;
     object.depth = 0;
+    // The mutex stays the host's until this thread has it again.
+    object.image.pinned += 1;
     // Its waiters go on once this thread sleeps and so lets go of the state lock.
     object.wake.notify_all();
     let Some(object) = values.conditions.get_mut(&condition) else {
@@ -91,6 +110,7 @@ fn cond_wait(
         if object.owner == 0 {
             object.owner = thread;
             object.depth = depth;
+            object.image.pinned = object.image.pinned.saturating_sub(1);
             return Ok(Value::Integer(result));
         }
         let wake = Arc::clone(&object.wake);

@@ -1532,3 +1532,47 @@ bound_imports -- --nocapture`, 600 entries, no history): looked up 199–334 ns 
 17–26 ns. **Title effect unmeasured:** at thread 104's 21,000 yields a second (above),
 0.3 µs a call is about 6 ms of host worker time a second, spread over threads; no frame-time
 claim is made. It folds into S1's re-run or S7's A/B (docs/11 §5.1).
+
+### S7a: uncontended mutexes answered inside the lift image (2026-12-03, runtime lane)
+
+From lane 3's S1 (HARNESS-LANE.md, `1264795`): thread 1 makes 3,130 imports a frame, about
+1,006 `scePthreadMutexLock` and 1,006 `scePthreadMutexUnlock`, at ≈3.2 µs each: an upper bound
+of 6.4 ms a frame. Neptunia's package imports the libkernel `sce` names and the POSIX names
+(`pthread_mutex_lock`/`unlock`, `pthread_cond_wait`) from libkernel and libScePosix.
+
+**Design** (docs: `os/src/startup_mutex/image.rs`). The mutex's guest object (0x80 bytes, past
+FreeBSD libthr's fields) gets a lock word at +0x60, a seal `0x5053_5852_4d54_5821 ^ address` at
++0x68 and the type at +0x70, written when the host makes the mutex. Bit 63 of the word says who
+holds the truth:
+- **image-managed** (clear): owner thread id in bits 0–31, depth in 32–62, changed only by the
+  image with compare-and-swap. The runner answers lock, trylock, timed lock and unlock of a
+  sealed mutex here: take a free one; a recursive owner's relock; trylock busy; an error-checking
+  owner's relock is EDEADLK; unlock by a non-owner is EPERM; the POSIX names get the errno.
+- **host-managed** (set): the host's `MutexObject` is the truth. Anything that must wait, a
+  condition wait, a destroy, a self-deadlock of a normal mutex: the runner marks the word
+  host-managed (keeping owner and depth) and calls the host's protocol calls
+  (`psxrs-runtime:mutex_*`/`cond_*`, runner indexes `0xfffffff0 + n`). The host adopts owner and
+  depth from the word, writes bare bit 63, and does the same work as the console's names; when
+  the mutex is free with no waiter in a host wait and no thread in a condition wait on it, it
+  writes 0: image-managed again. A protocol call that finds the word image-managed answers
+  RETRY and the runner starts again. The host never compare-and-swaps (it cannot, across
+  processes): it writes only while bit 63 is set, when the image only reads; a torn write reads
+  either value.
+- Off in compared/traced runs and with `PSXRS_LIFT_MUTEX_HOST` (as `scePthreadSelf`); the native
+  backend and the console names never touch the word. Under `PSXRS_LIFT_PROGRESS` the image prints
+  how many calls it answered.
+
+**Tests:**
+
+| Test | Asserts |
+|---|---|
+| `os` `startup_sync::tests::image` (4) | sealing; RETRY while image-managed; adoption of the image's owner/depth (trylock BUSY, non-owner EPERM, relock EDEADLK); hand-back on the last unlock; condition wait keeps it host-managed until re-held; destroy BUSY while held, then unsealed and destroyed; a host waiter keeps it until its own unlock; console names leave the word alone |
+| `round_trip::mutexes` (opt-in `PSXRS_LIFT_PROBE`, real build/runner/host) | `mutexes.c` checks every rule from the guest (error-checking, recursive, normal, static initializer, POSIX errno, destroy BUSY/INVALID, a second thread's EPERM/BUSY/ETIMEDOUT while main holds it, a condition wait that releases it, 2 × 2,000 contended increments exact). **Passes host-only and image-answering**, 3 rounds × 2 modes in each of 6 runs (36 runs, 0 failures). Host calls: host-only 28,049; image 3,205–6,138 (the 20,000 lone calls gone; contended ones still reach the host) |
+| `runner_self::the_runner_and_os_agree_on_the_mutex_protocol` | the runner's constants, call order and gating equal os's |
+| round-trip bench (opt-in `PSXRS_LIFT_BENCH`) | case 1 host-only as before (call 0.8 µs, round trip 1.4 µs median); **with the image answering, the 6,000 mutex calls make 3 host calls in all** |
+
+**Relinked copies** (`target\packages\{neptunia,tetris}-slots` in this worktree only, copied from
+main's; `psxrs-build relink --outdir … --priority below`, 1.6 s and 1.5 s): lift-image
+`65ccafae…` (Neptunia), `9fd224eb…` (Tetris). **Title effect unmeasured**: needs a granted run.
+A mutex that stays contended stays host-managed until it is free and idle, so the saving on
+Neptunia is the uncontended share of its 2,012 calls, up to the 6.4 ms bound.
