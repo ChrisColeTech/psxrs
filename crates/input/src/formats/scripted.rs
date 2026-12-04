@@ -2,7 +2,7 @@
 //! on push a stick all the way, and `L<x>/<y>` and `R<x>/<y>` part way (-1 to 1, y up).
 //! `L2:<n>` and `R2:<n>` pull a trigger part way (above 0, up to 1); nxrs has no such word.
 
-use crate::formats::xinput::{Gamepad, axes};
+use crate::formats::xinput::{Gamepad, exact_axes as axes};
 use crate::model::Axes;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

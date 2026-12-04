@@ -97,3 +97,7 @@ fn guest_button(button: input::Button) -> Option<PadButton> {
 #[cfg(test)]
 #[path = "tests/pad_route.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "tests/pad_reports.rs"]
+mod reports;

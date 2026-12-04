@@ -1,7 +1,6 @@
 //! The four XInput pads: polled for buttons, sticks and triggers; driven with the motors.
 
-use super::{Link, PadSource};
-use crate::formats::xinput;
+use super::{Held, Link, PadSource};
 use crate::model::{Axes, Output};
 use crate::services::platform::xinput as platform;
 
@@ -11,8 +10,7 @@ const MOTOR_SCALE: u16 = 257;
 
 #[derive(Clone, Copy)]
 struct Pad {
-    buttons: u32,
-    axes: Axes,
+    held: Held,
     /// The motors this pad was last given.
     motors: (u8, u8),
 }
@@ -33,27 +31,19 @@ impl PadSource for XinputPads {
                 }
                 continue;
             };
-            let (buttons, axes) = (xinput::buttons(&state), xinput::axes(&state));
-            let before = slot.unwrap_or_else(|| {
+            let mut pad = slot.unwrap_or_else(|| {
                 link.connected(&name);
                 Pad {
-                    buttons: 0,
-                    axes: Axes::default(),
+                    held: (0, Axes::default()),
                     motors: (0, 0),
                 }
             });
-            link.buttons(&name, before.buttons, buttons);
-            link.axes(&name, before.axes, axes);
-            let mut motors = before.motors;
+            link.xinput_state(&name, &state, &mut pad.held);
             let asked = (wanted.large_motor, wanted.small_motor);
-            if asked != motors && vibrate(user, asked) {
-                motors = asked;
+            if asked != pad.motors && vibrate(user, asked) {
+                pad.motors = asked;
             }
-            *slot = Some(Pad {
-                buttons,
-                axes,
-                motors,
-            });
+            *slot = Some(pad);
         }
     }
 

@@ -3,7 +3,8 @@
 
 use std::time::{Duration, Instant};
 
-use super::{Link, PadSource};
+use super::{Held, Link, PadSource};
+use crate::constants::{FIRMWARE_REPORT, FIRMWARE_REPORT_MOST, FIRMWARE_VERSION_AT};
 use crate::formats::{sony, sony_output};
 use crate::model::{Axes, Output};
 use crate::services::platform::{hid_device, hid_discovery};
@@ -15,8 +16,9 @@ struct Pad {
     name: String,
     model: u8,
     transport: u8,
-    buttons: u32,
-    axes: Axes,
+    held: Held,
+    /// A DualSense whose firmware takes "compatible vibration 2" (`sony::vibration_v2`).
+    v2: bool,
     /// What this pad was last given; None before its first report went out.
     sent: Option<Output>,
     sequence: u8,
@@ -39,11 +41,8 @@ impl PadSource for SonyPads {
             let pad = &mut self.pads[index];
             match pad.device.read() {
                 hid_device::Read::Report(report) => {
-                    if let Some(state) = sony::decode(pad.model, pad.transport, &report) {
-                        link.buttons(&pad.name, pad.buttons, state.buttons);
-                        link.axes(&pad.name, pad.axes, state.axes);
-                        (pad.buttons, pad.axes) = (state.buttons, state.axes);
-                    }
+                    let kind = (pad.model, pad.transport);
+                    link.sony_report(&pad.name, kind, &report, &mut pad.held);
                 }
                 hid_device::Read::Empty => {}
                 hid_device::Read::Gone(_) => {
@@ -93,13 +92,20 @@ impl SonyPads {
             };
             if let Some(device) = hid_device::Device::open(info) {
                 link.connected(&name);
+                let v2 = model == sony::DS5 && {
+                    let shortest = FIRMWARE_VERSION_AT + 2;
+                    let length = usize::from(device.info.feature_len);
+                    let length = length.clamp(shortest, FIRMWARE_REPORT_MOST);
+                    let firmware = device.feature(FIRMWARE_REPORT, length);
+                    sony::vibration_v2(device.info.product_id, firmware.as_deref())
+                };
                 self.pads.push(Pad {
                     device,
                     name,
                     model,
                     transport,
-                    buttons: 0,
-                    axes: Axes::default(),
+                    held: (0, Axes::default()),
+                    v2,
                     sent: None,
                     sequence: 0,
                 });
@@ -110,7 +116,8 @@ impl SonyPads {
 
 impl Pad {
     fn send(&mut self, output: &Output) {
-        let Some(report) = sony_output::report(self.model, self.transport, self.sequence, output)
+        let (model, transport) = (self.model, self.transport);
+        let Some(report) = sony_output::report(model, transport, self.sequence, output, self.v2)
         else {
             return;
         };

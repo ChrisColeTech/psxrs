@@ -1,3 +1,4 @@
+use windows_sys::Win32::Devices::HumanInterfaceDevice::HidD_GetFeature;
 use windows_sys::Win32::Foundation::*;
 use windows_sys::Win32::Storage::FileSystem::*;
 use windows_sys::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
@@ -95,6 +96,16 @@ impl Device {
             CloseHandle(overlapped.hEvent);
             sent
         }
+    }
+
+    /// Feature report `id`, `length` bytes with the id; None when the pad does not give it.
+    pub fn feature(&self, id: u8, length: usize) -> Option<Vec<u8>> {
+        let mut report = vec![0u8; length.max(2)];
+        report[0] = id;
+        let size = u32::try_from(report.len()).ok()?;
+        // SAFETY: the handle is live and `report` is a writable buffer of `size` bytes.
+        let given = unsafe { HidD_GetFeature(self.handle, report.as_mut_ptr().cast(), size) };
+        given.then_some(report)
     }
 
     pub fn read(&mut self) -> Read {
