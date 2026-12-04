@@ -4,7 +4,6 @@ use super::{DrawObjects, RenderDevice, objects, retirement};
 use crate::model::Error;
 use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
-use crate::services::phases::{Phase, timed};
 
 /// Checks rectangle counts and answers every counted draw's (token, count), in record order.
 pub(super) fn queries(draws: &[DrawObjects]) -> Result<Vec<(u64, Option<u64>)>, Error> {
@@ -40,8 +39,8 @@ impl RenderDevice {
             return Ok(());
         }
         self.held.descriptors.submitted()?;
-        let finish = || self.batch.finish(&mut self.commands);
-        let (draws, finished, timing) = timed(Phase::Batches, finish);
+        // `Commands::submit` times its send and its wait as two phases.
+        let (draws, finished, timing) = self.batch.finish(&mut self.commands);
         let draws = Retained::new(draws, &self.retention);
         flushes::add(why, draws.len());
         if let Some(timing) = timing {

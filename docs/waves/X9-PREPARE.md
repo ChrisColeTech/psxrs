@@ -795,3 +795,19 @@ Same row, per frame, after S7a (relinked package):
 | Device set-ups | 1.5 |
 | DMA | 1.2 |
 | Pool takes | 1.0 |
+
+### Batches split (lane 1)
+
+`batches` now times sends only: a batch's end and its queue submit, counted once a batch.
+A new `batch-waits` phase times fence waits:
+- a synchronous batch's wait, inside `Commands::submit_timed`;
+- a flight slot's retirement in `send` (`retire_sent`);
+- a pending end-of-pipe write's wait in `deferred.rs`, uncounted.
+
+`Commands::submit` keeps its old behaviour through `submit_timed` with no timer, so the
+compute tests' copy of the module is unchanged. The device test `device_batch_label` counts
+batches at send, not at retirement; it runs with the next device grant.
+
+**Next:** the Neptunia free-combat row with the split. If waits dominate, the cut is a third
+flight slot or a later retirement. If sends dominate, the cut is fewer submits (the 6
+end-of-pipe batches a frame).

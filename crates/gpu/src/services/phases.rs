@@ -29,8 +29,11 @@ pub(crate) enum Phase {
     /// Releasing what a batch's draws owned that the phases below don't: descriptor pools,
     /// draw-memory places and shared pipelines.
     Releases,
-    /// Submitting a batch of recorded draws and waiting for the device.
+    /// Submitting a batch of recorded draws: ending it and the queue submit.
     Batches,
+    /// Waiting for a sent batch's fence: a synchronous batch, a flight slot's retirement, or a
+    /// pending end-of-pipe write.
+    BatchWaits,
     /// Releasing a batch's copies of target parts (an image and its memory each).
     ReleaseParts,
     /// Letting go of a batch's textures (an image is destroyed when it was the last holder).
@@ -43,7 +46,7 @@ pub(crate) enum Phase {
     ReleaseOthers,
 }
 
-const NAMES: [&str; 16] = [
+const NAMES: [&str; 17] = [
     "programs",
     "reads",
     "textures",
@@ -55,6 +58,7 @@ const NAMES: [&str; 16] = [
     "buffers",
     "releases",
     "batches",
+    "batch-waits",
     "release-parts",
     "release-textures",
     "release-views",

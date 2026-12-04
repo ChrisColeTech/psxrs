@@ -14,6 +14,12 @@ mod early;
 #[path = "command_submit.rs"]
 mod submission;
 
+/// A step of a synchronous submit: the queue submit, then the wait for its fence.
+pub(in crate::services::platform) enum Step {
+    Send,
+    Wait,
+}
+
 /// One command buffer that is recorded, submitted and waited for, one batch at a time.
 pub(in crate::services::platform) struct Commands {
     context: Arc<Context>,
@@ -145,8 +151,19 @@ impl Commands {
         wait: Option<vk::Semaphore>,
         signal: Option<vk::Semaphore>,
     ) -> Result<(), Error> {
+        self.submit_timed(wait, signal, |_, work| work())
+    }
+
+    /// As `submit`, with `time` around each step, for a caller that times them apart.
+    pub fn submit_timed(
+        &mut self,
+        wait: Option<vk::Semaphore>,
+        signal: Option<vk::Semaphore>,
+        time: impl Fn(Step, &mut dyn FnMut() -> Result<(), Error>) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         let started = std::time::Instant::now();
-        let result = self.send(wait, signal).and_then(|_| self.wait_sent());
+        let sent = time(Step::Send, &mut || self.send(wait, signal).map(drop));
+        let result = sent.and_then(|()| time(Step::Wait, &mut || self.wait_sent()));
         if result.is_ok()
             && let Some(timing) = &mut self.timing
         {

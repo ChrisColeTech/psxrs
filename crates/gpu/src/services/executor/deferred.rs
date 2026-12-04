@@ -97,7 +97,7 @@ impl<'a> Ordered<'a> {
         for _ in 0..count {
             let Some(entry) = queue.front() else { break };
             if let Some(done) = &entry.done {
-                timed_uncounted(Phase::Batches, || done.wait())?;
+                timed_uncounted(Phase::BatchWaits, || done.wait())?;
             }
             memory::end_of_pipe(&entry.body, self.memory)
                 .map_err(|reason| Error::command(0, reason))?;
