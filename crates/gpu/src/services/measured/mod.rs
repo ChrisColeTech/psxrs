@@ -35,7 +35,7 @@ thread_local! {
     static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
 }
 
-pub(crate) fn on() -> bool {
+fn on() -> bool {
     ON.load(Ordering::Relaxed)
 }
 
