@@ -1576,3 +1576,76 @@ main's; `psxrs-build relink --outdir … --priority below`, 1.6 s and 1.5 s): li
 `65ccafae…` (Neptunia), `9fd224eb…` (Tetris). **Title effect unmeasured**: needs a granted run.
 A mutex that stays contended stays host-managed until it is free and idle, so the saving on
 Neptunia is the uncontended share of its 2,012 calls, up to the 6.4 ms bound.
+
+**A/B (GPU grant, bus 04, `neptunia-observe`, same host `be249b95…` and package `65ccafae…`,
+2026-12-03):** A = `PSXRS_LIFT_MUTEX_HOST=1`, B = image answering. Free combat confirmed by the
+move/camera/attack captures (A 072–079, B 065–072); 10-s progress rows over that phase: A 11.3–
+14.1 fps, median 66.4–67.3 ms, p95 110–203, submit 33–42 ms/flip, thread 1 ≈1,600–2,000 host
+mutex calls a frame; B 17.1–18.6 fps, median 50.2–52.1, p95 64.8–68.3, submit 30–32, 0 host
+mutex calls on thread 1, 1.0–1.13 M image-answered mutex calls per 10 s (all threads). Both
+routes passed, no fault but the close-order log line. **Machine load differed (A 48–73%, B
+16–29%)**: no gain is quoted until a load-matched repeat. Frame times step by vblanks (50 = 3,
+66.7 = 4): see S7b.
+
+### S7b: what thread 1's `sceKernelWaitEqueue` waits for, and the fix (2026-12-03)
+
+**Diagnosis (source, no run).** `f_140749880` (Neptunia `generated/chunk_00141.c`): calls through
+the stubs at `1408a34f0` (`sceVideoOutSubmitFlip`, slot `140c398b8`), then `1408a3470`
+(`sceKernelWaitEqueue`, return `1407498d1`, queue `[obj+0x20]`, one event, no timeout), then
+`1408a34b0` (`sceVideoOutGetFlipStatus`), looping while the status's `currentBuffer` (+0x38) is
+not the buffer it wants (`[obj+0x3c]`). So it is the flip event: thread 1 waits for its submitted
+flip to be shown. os completed flips only at its simulated 59.94 Hz vblank tick
+(`video_out_vblank.rs`), so every frame waited for the next tick: about half a vblank plus the
+wake-up at 15 fps (S1: 10.8 ms), and frame times stepped by 16.7 ms. The title calls
+`sceVideoOutSetFlipRate(handle, 0)` at open (`140750572`) and later with `[obj+0x7c]`
+(`140750787`), whose value the source does not settle; any rate is handled.
+
+**Fix** (`os/src/video_out_flip/pacing.rs`): a presented flip completes at once when one
+flip-rate interval (`rate + 1` vblanks; shadPS4Plus `driver.cpp:265-333`) has passed since the
+last completion, else at the first vblank tick where it has (the tick's scheduled time is the
+pacing clock, so tick-paced flips stay exactly one interval apart). Completion is the same code
+as before (status, labels, then the flip event), the vblank count, time and event are untouched.
+
+| Test (`video_out_flip::pacing::tests`, fake clock) | Asserts |
+|---|---|
+| `at_60_fps_the_cadence_is_the_vblanks` | 10 ms of work: every gap exactly one vblank, the same ticks as the old rule after the first flip; rate 1 every two vblanks |
+| `at_15_fps_there_is_no_vblank_wait` | 60–65 ms of work: each frame takes its work and nothing more; the old rule waited between ¼ and 1 vblank a frame on average |
+| `completions_are_never_closer_than_the_flip_rate` | 2,000 pseudo-random frames at rates 0–2: no two completions closer than the interval; no wait over interval + one vblank |
+| `video_out_queries::flip_presents_completes_and_raises_the_event` (updated) | event, its argument, status, current buffer, queue-full refusal; the event count may be 2 when a queued flip also completed at a tick before the wait |
+
+Upper bound ≈10.8 ms a frame at 15 fps; unmeasured on a title until its granted A/B.
+
+**A/B (GPU grant, bus 04, 2026-12-04, `neptunia-observe`, package `65ccafae…`):** A host
+`dbcde877…` (`450f5ac`), B `fcd12b15…` (`6bed5b9`). The first A stopped at the title (a Cross
+press at 109.9 s did not advance it; no fault), so A was run again (A2). Matched phase, captures
+`controls_before_move_left` → `after_attack` (A2 251–278 s, B 251–278 s), 10-s rows 260/270/280:
+A2 19.5/19.2/16.3 fps, median 50.0/50.2/63.8, p95 52.7/65.2/69.1, submit 29.9/29.5/34.7 ms,
+load 16–17%; B 20.7/18.3/18.1 fps, median 47.1/52.6/52.6, p95 49.4/63.0/59.6, submit
+30.0/35.2/36.2, load 18–20%. Next row (290, after the probes): A2 65.3 ms median, B 52.1. A2's
+frame times sit on vblank multiples (50, 63.8–66.4); B's do not (47.1, 52.6). Over 250–290 s:
+A2 704 flips, B 755 (+7%). All four players exited 0; route passed (A2, B, gaps run); the only
+fault-like line in each is the close-order log; no guest fault at quit.
+
+### S7c-1: one write-watch report for a draw's nearby looks (2026-12-04)
+
+`GuestAccess::watch_many` (default: `watch` per look, so every other memory is unchanged) and
+the lift tracker's `watch_many` (`write_watch_many.rs`): looks within `WATCH_MERGE_GAP_PAGES`
+share one `NtGetWriteWatch` over their union, made and recorded under the tracker lock; the gap
+pages are recorded too, and each look is answered for its own pages. Within one draw only
+(docs/09 §6.2): the caller passes one draw's looks.
+
+**Cost** (opt-in `watch_cost`, in-process, release): 0.44 µs fixed; +3.1 ns a clean page,
++7 ns with every 8th page written (64 pages 0.61/1.44 µs, 256 pages 1.16/2.95 µs). Lane 1
+measured 1.89 µs a call across processes. **Gaps** (opt-in `PSXRS_WATCH_GAPS`, data run on
+`65d12eb`, Neptunia to combat, 4.8 M looks): gap to the previous look ≤0 pages (overlap or
+adjacent) 66.7%, 1: 0.4%, 2–4: 3.5%, 5–16: 1.4%, 17–32: 0.6%, 33–64: 1.3%, 65–256: 3.1%,
+257–1024: 10.6%, more 12.5%; spans 1 page 37.9%, 2–4 17.8%, 5–16 11.2%, over 1024 1.0%.
+**Merge distance 64 pages**: 73.9% of looks qualify, and the extra scan (≤0.45 µs) stays well
+under a second call; 256 would add 3.1% more at about a call's cost.
+
+Tests (`lift_protocol::tests::write_watch::many`): grouping at the distance (exactly GAP shares,
+GAP+1 does not); a write in the gap is recorded for a later look that covers it; writes at a
+range's first and last byte are seen by that range only; each shared report resets per range
+(a quiet look after is unchanged); a mapping change since makes every look changed; an
+impossible look is unknown on its own. Lane 1 integrates (one call per draw; `deferred.rs` and
+`gfx10/checked.rs` must forward `watch_many`).

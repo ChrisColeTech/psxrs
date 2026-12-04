@@ -114,6 +114,9 @@ impl Tracker {
         since: Option<Stamp>,
     ) -> Watched {
         let pages = pages_of(address, length);
+        if let Some(pages) = &pages {
+            gaps::look(pages);
+        }
         let Some(pages) = pages.filter(|_| !self.off.load(Ordering::Relaxed)) else {
             return Watched::unknown();
         };
@@ -159,6 +162,12 @@ pub(super) fn pages_of(address: u64, length: u64) -> Option<RangeInclusive<u64>>
     }
     Some(address / WATCH_PAGE..=(end - 1) / WATCH_PAGE)
 }
+
+#[path = "write_watch_gaps.rs"]
+mod gaps;
+#[path = "write_watch_many.rs"]
+mod many;
+pub(crate) use many::Look;
 
 #[cfg(test)]
 #[path = "tests/write_watch.rs"]
