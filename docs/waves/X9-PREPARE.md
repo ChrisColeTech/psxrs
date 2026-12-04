@@ -524,6 +524,67 @@ The threshold is 512 B. Built as `0f8e1cf`. Checking mode and the unknown case r
 texture/stream `watch_check` paths and are not tested separately: checking is read once
 from the environment.
 
+## Next Neptunia step (plan on paper, 2026-12-04; no runs)
+
+Source: run `20261204-020808-wm-a` (host `ff3869c`, everything merged), last progress row.
+192 frames in 10.04 s, median 50.6 ms (3 vblanks), p95 56.1. Per frame, thread 1:
+
+| Part | ms | Count/frame |
+|---|---:|---:|
+| **Submit** | **27.6** | |
+| ↳ reads phase | 12.4 | |
+| ↳↳ watch looks | 5.2 | 3,069 |
+| ↳↳ buffer reads | 1.70 | 1,136 |
+| ↳↳ descriptor reads | 1.01 | 1,026 |
+| ↳↳ pool takes | 0.98 | 2,695 |
+| ↳↳ kept streams 0.40, texture set-ups 0.38, stream reads 0.42, texture reads 0.37 | 1.57 | |
+| ↳ batches (6 EOP batches waited 3.47 ms; full 0.27) | 4.04 | 7 |
+| ↳ programs | 2.40 | 300 |
+| ↳ draws 1.74, device set-ups 1.58, DMA 1.16, buffers 0.84 | 5.32 | |
+| ↳ constant engine 0.48, draw packets 0.45, packet runs 0.45, pipelines 0.35, frees 0.19 | 1.92 | |
+| **Mutex lock + unlock imports on thread 1** (host time only) | 2.7 | 2,020 |
+| **Not measured here:** lifted game code (S1: 10.6), transport for about 3,000 imports (S1: 10.0 at 3.2 µs), equeue wait after S7b, present (about 0.4) | about 20 | |
+
+**`watch_many`, hit rate (estimated from the A/B; no counter yet).**
+- Calls fell from 3,045 to 2,784 while about 293 batch calls a frame were added. So batched
+  answers replaced about 554 of 3,045 looks, an 18% hit rate.
+- Each report got dearer: look time rose 1.5 ms.
+- Why it misses: a plan copies the previous same-program draw's ranges. Stream ranges follow
+  each draw's own index range, so they rarely repeat; textures, programs and indices mostly do.
+
+**Redesign worth doing: exact ranges, not predicted ones.**
+- Split each draw's reads into resolve (descriptors, reach, texture keys: every range and its
+  since-stamp, no look), then one `watch_many` with exactly those ranges, then read/compare
+  with the answers. Every look is then batched (100% hit by construction) and stays inside
+  the draw.
+- The resolve steps already compute each range before its look (`bound.rs`,
+  `bindings::add_streams`, `index_bytes.rs`), so this is a reordering, not new logic.
+  Stream ranges need the index ends first: indices stay a single look ahead of the batch.
+- Ceiling: lane 2's 73.9% shareable with 64-page groups. 3,069 looks would become about
+  1,100 reports, saving up to about 3.5 ms.
+- First a counter (planned, taken, missed by range, missed by stamp) on the current batch, to
+  confirm the 18% and confirm that streams are the misses. CPU only.
+
+**Next cuts, ranked (upper bounds, ms/frame):**
+1. **EOP batch waits, 3.5 (lane 1 with lane 2).** Six end-of-pipe batches a frame are still
+   waited for. Find which guest waits or label reads force each one (S7b's lane-2 diagnosis
+   named the equeue wait). Any EOP whose label nobody reads before the next batch can be sent
+   instead (the P05 path).
+2. **Watch looks, ≤3.5 (lane 1):** the exact-range `watch_many` above.
+3. **Mutex imports, 2.7 host + transport (lane 2, S7a):** 2,020 lock/unlock imports a frame
+   still reach the host. S7a's in-image fast path either hasn't landed in this package or
+   isn't taken. A relinked package is needed to tell.
+4. **Pool takes, ≤0.9 (lane 1, small):** 2,695 takes a frame, each a linear scan of kept
+   buffers (`pool.rs::taken`). Size-class free lists make a take O(1). CPU-provable with a
+   micro test.
+5. **Programs, ≤2.4 (lane 1):** S7d-2 removed program reads (2.49 → 2.37). What is left is
+   per-draw stage work (module key, image-read tables, link lookups); profile before cutting.
+6. Device set-ups, DMA and draw recording (4.5 together): no single item stands out; leave
+   them until 1–5 have landed.
+
+Game code (about 10.6) and the transport (about 10) are lanes 2 and 3: the transport by S5
+handles and in-image answers, game code by S6/S8 if a sample shows dispatch.
+
 ## S7c-2, S7c-3, S7c-4 (CPU done; device run and Neptunia A/B pending)
 
 | Commit | Change | Rule kept | Profile cost addressed |
