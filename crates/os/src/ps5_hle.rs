@@ -6,7 +6,7 @@ mod display_buffers;
 mod named_memory;
 mod pad_modes;
 mod posix_semaphores;
-mod posix_threads;
+pub(crate) mod posix_threads;
 mod save_forms;
 mod shown_buffers;
 mod unwind_info;

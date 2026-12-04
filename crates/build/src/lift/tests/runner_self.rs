@@ -101,6 +101,24 @@ fn the_runner_and_os_agree_on_f6() {
     assert!(!source.contains("answers_mutex"), "S7a is gone");
 }
 
+/// F6 answers every name of each call it answers (Tetris signalled through the PS5
+/// `pthread_cond_signal` while its waiters were F6's, and never woke).
+#[test]
+fn f6_answers_every_name_of_its_calls() {
+    let source = super::super::source(&super::super::manifest(&[]), 0x40_0000).expect("source");
+    let table = "static const SyncName sync_names[]=";
+    let start = source.find(table).expect("names");
+    let end = start + source[start..].find("};").expect("end");
+    let names = &source[start..end];
+    let answered = |nid: &str| names.contains(&format!("{{\"{nid}\",SY_"));
+    let aliases = os::startup_mutex::make::aliases();
+    assert!(aliases.len() > 20, "{}", aliases.len());
+    for (alias, target) in aliases {
+        let covered = !answered(target) || answered(alias);
+        assert!(covered, "{alias} names {target}");
+    }
+}
+
 #[test]
 fn every_kind_of_thread_gets_its_own_id_without_a_request() {
     if !probing() {

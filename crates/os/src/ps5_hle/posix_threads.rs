@@ -19,7 +19,7 @@ const SCE_ERROR: u64 = 0x8002_0000;
 const SCE_ERROR_MASK: u64 = 0xffff_0000;
 
 /// (POSIX NID, POSIX name, the libkernel NID whose work it is).
-const ALIASES: [(&str, &str, &str); 10] = [
+pub(crate) const ALIASES: [(&str, &str, &str); 10] = [
     ("+U1R4WtXvoc", "pthread_detach", "4qGrR6eoP9Y"),
     ("0TyVk4MSLt0", "pthread_cond_init", "2Tb92quprl0"),
     ("2MOy+rUfuhQ", "pthread_cond_signal", "kDh-NfxgMtE"),
