@@ -247,6 +247,33 @@ Lane 2's title press that did not advance is the case the retry covers; it did n
   in both = the host. Scenarios still pin the old hashes, so the reruns pass
   `--image-sha256`.
 
+### Granted runs 2026-12-04 01:49–02:04 (bus 04, merged host `baf13666…`, relinked copies)
+
+**C1 (01:49:49–01:53:20): no placement.** Route 8/8, no retry, no release re-send needed.
+The first look gave the countdown 8 s and saw only `2` and `GO!` (two captures, 5 s apart,
+machine load 80%), so the run stopped before the first piece. Player exit 0, no fault, G40
+closed. Fix `9c50fea`: up to 30 s for the first piece (sim test with a 12-look countdown).
+Exact landings, the full 330 s and the G41 fix remain **untested live**.
+
+**C2 calibration (01:53:45–02:03:49): completed, 24 no-input/action triples** (move_left 4,
+move_right 4, camera 8, attack 8), route 6/6 with no retry, G40 closed, no fault. Kept for
+calibration: `build/play/20261204-015345-c2-neptunia-calibrate` (147 captures; delete after
+C2 calibration). Region statistics (mean absolute difference, `play_observe.region`):
+
+| Candidate | Result |
+|---|---|
+| HUD "static" regions (objective text, duties banner, control hints, portrait) vs one frame | median 12–18, max 31–59: semi-transparent panels over the moving world; **no limit ≤ 8 holds** |
+| camera, world band `[0.25, 0.05, 0.5, 0.3]` | action > baseline in **8/8** (margins 6.7–39.2); action 35.5–52.1, baseline 0.4–38.9 |
+| move_left / move_right, same band | 3/4 and 4/4 (one −7.3) |
+| attack, any region (player, around, world, minimap, ground) | no separation (mean margin −2.3 to +8.5, signs mixed) |
+
+**Proposal for review (not installed):** camera `world [0.25, 0.05, 0.5, 0.3]`, `min_change`
+30, `margin` 5 (passes 8/8 here). The rest cannot be calibrated with region difference:
+(1) HUD checks need a text mask (compare only pixels bright in the reference glyphs);
+(2) movement needs direction (horizontal shift of the world band, or the minimap arrow);
+(3) attack needs a hit signal (damage numbers / hit-spark colour count near the player).
+These are CPU changes against the kept captures; no new run is needed to try them.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
