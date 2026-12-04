@@ -229,3 +229,67 @@ Superseded note, before the run: 1,000+ presents with resizes, minimizes
 and close and no `00067` or new VUID; the close-order lines in the fixture's output; one
 submission per target and per surface present (32 frames each per lifetime, plus 2 while
 minimized); retained read-back byte-equal to the frame just presented, every frame.
+
+## Present regression follow-up (lane 3's Tetris finding, 2026-12-04)
+
+Lane 3 measured after P07: host present mean 0.47 → 0.73 ms, p95 0.56 → 1.96 ms, PS5 flip
+1.84 → 1.44 ms.
+
+**Built:**
+
+| Commit | Change |
+|---|---|
+| `b5c4111` | `present split` progress line: acquire, acquire wait, image wait, submit, queue present, each with count, total, longest and number over 1 ms |
+| `c1c2606` | Acquire fence retired at the next acquire; two render-finished semaphores per image, used in turn (G33 still holds) |
+| `ff3869c` | The retained-image fill runs in an early batch of the same submission, not waiting for the swapchain image |
+
+**Window fixture** (`90da15b` binary, validation on): 1,359 frames, 0 VUID, one submit per
+present, byte-equal, grey 0x80 captures; present mode MAILBOX.
+
+**Tetris A/B 1** (A `b5c4111` timers only, B `ff3869c`; `tetris-gameplay`, 240 s,
+`PSXRS_LIFT_PROGRESS=1`; load 6–7% in both; last 8 progress rows):
+
+| Per frame | A | B |
+|---|---|---|
+| acquire | 4.6 µs | 4.4 µs |
+| acquire wait | 0.9 µs | 1.8 µs |
+| image wait | 0.9 µs | 1.2 µs |
+| submit | 190 µs | 174 µs |
+| queue present | 39 µs | 42 µs |
+| any part over 1 ms | none | none |
+| present phase (own) | 0.254 ms | 0.244 ms |
+| target-shown / alone waits | 0.69 / 0.77 ms | 0.73 / 0.84 ms |
+| gfx10 flips | 1.43 ms | 1.29 ms |
+| rows: frames | steady 580–587 | 4 of 8 rows 416–485 |
+
+**Diagnosis.** The swapchain present was never the spike: its CPU waits are about a
+microsecond in both builds. On PS5, the `present` phase includes `DeviceRenderer::present`,
+which first finishes the frame's last batch (`Flush::TargetShown`) and waits for the GPU.
+P06 (merged with P07) moved the counted clears into the open batch. The present therefore
+now waits for more of the frame's GPU work, while the whole flip got shorter (one alone
+batch a frame instead of 12; confirmed above: 587 alone batches in 587 frames). That is
+work moved, not a present regression.
+
+**Repeat pair** (A2 load 6–7%, B2 load 8–10%; last 8 rows):
+
+| Per frame | A2 | B2 |
+|---|---|---|
+| acquire wait / image wait | 0.9 / 0.9 µs | 1.8 / 1.1 µs |
+| submit / queue present | 185 / 39 µs | 165 / 43 µs |
+| any part over 1 ms | none | none |
+| present phase (own) | 0.249 ms | 0.235 ms |
+| target-shown / alone waits | 0.74 / 0.77 ms | 0.68 / 0.77 ms |
+| gfx10 flips | 1.34 ms | 1.04 ms |
+| row frames; medians; p95 | 573–586; 17.0–17.4; 18.2–18.5 | 563–584; 17.1–17.7; 18.1–18.9 |
+
+**Conclusions:**
+- B1's dips did not recur in B2. They were not reproducible.
+- **Kept:** the present fix. Flip time is lower in both pairs (1.43 → 1.29 and 1.34 → 1.04 ms),
+  and submit is lower (about −20 µs). The waits it removes were already about a microsecond
+  here: MAILBOX on this machine releases images at once.
+- **Unchanged:** frame rate, within load noise (B2 ran at 2–3 points higher load).
+- **Cause of lane 3's "host present" growth:** the P06 batch move described above, not the
+  swapchain present.
+
+**`watch_many` (`90da15b`), device:** `device_batch_scenes` (300 × 40, byte-equal), validation
+on, passed. Its Neptunia A/B did not fit this slot's 40 minutes after the repeat pair.
