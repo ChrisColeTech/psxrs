@@ -11,7 +11,6 @@ from pathlib import Path
 import play_control
 import play_gpu
 import play_lift_run
-import play_screens
 import play_steps
 import quiet_play
 import play_preflight
@@ -36,7 +35,7 @@ def environment(scenario, extra, current=None):
     return dict(current, **wanted)
 
 
-def preflight(arguments, scenario, source, name=None, records=None):
+def preflight(arguments, scenario, source):
     """Why the run must not start, or None. Reads only."""
     if arguments.real_save:
         return '--real-save is refused: a test run keeps its saves in its own folder'
@@ -50,12 +49,9 @@ def preflight(arguments, scenario, source, name=None, records=None):
     if wanted and sha256(image) != wanted:
         return 'the image is not the one wanted (%s)' % wanted
     try:
-        play_lift_run.press_hold(scenario)
-        found = play_preflight.references(scenario, name)
-        if records is not None:
-            records.extend(found)
-    except Exception as error:
-        return 'scenario references: %s' % error
+        play_steps.expand(scenario['steps'])
+    except ValueError as error:
+        return 'scenario steps: %s' % error
     return None
 
 
@@ -88,8 +84,7 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     env = environment(scenario, arguments.env)
     if scenario.get('frames'):  # One host row per guest flip, aligned by its start_unix_ms.
         env['PSXRS_LIFT_FRAMES'] = str(folder / 'frames.csv')
-    references = []
-    why = preflight(arguments, scenario, source, name, references)
+    why = preflight(arguments, scenario, source)
     if why:
         raise SystemExit('%s: nothing was started' % why)
     why = why or gpu.start_check(print)
@@ -99,25 +94,20 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     seconds = arguments.seconds if arguments.seconds is not None else scenario['seconds']
     meta = dict(scenario=name, source=str(source), exe=str(executable), backend='lift',
                 seconds=seconds, window=scenario.get('window'), steps=scenario['steps'],
-                route=scenario.get('route', []), checks=scenario.get('checks', {}),
-                definition=scenario, references=references,
-                purpose=scenario.get('purpose', 'route'),
+                definition=scenario, purpose=scenario.get('purpose', 'play'),
                 save_origin='fresh isolated run root',
                 env={key: value for key, value in env.items() if key.startswith('PSXRS_')},
                 host_sha256=sha256(executable), image_sha256=sha256(Path(source) / IMAGE),
                 sheet_every=scenario.get('sheet_every', 0), started=folder.name[:15],
-                gpu=play_gpu.BUS, controlled=scenario.get('controlled'))
+                gpu=play_gpu.BUS)
     manifest = Path(source) / 'manifest.json'
     meta['manifest_sha256'] = sha256(manifest) if manifest.is_file() else None
     (folder / 'run.json').write_text(json.dumps(meta, indent=1), encoding='utf-8')
     print(folder, flush=True)
-    matcher = process = run = deadline = None
+    process = run = deadline = None
     error, ended, closed, cleanup = None, None, 'not started', []
     started, spawned_unix = time.monotonic(), None
     try:
-        matcher = (play_screens.Matcher(play_screens.config(scenario['match'],
-                                                          scenario['references']))
-                   if scenario.get('route') else None)
         game, before = folder / 'game', quiet_play.foreground()
         with (folder / 'player.out.txt').open('xb') as stream:
             started, spawned_unix = time.monotonic(), time.time()
@@ -128,7 +118,7 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                                        env=env)
         deadline = Deadline(process, seconds, started)
         run = play_lift_run.QuietRun(folder, process, play_steps.expand(scenario['steps']), seconds,
-                                     scenario, matcher, None)
+                                     scenario, None)
         run.started, run.deadline = started, deadline
         run.reader, run.gpu_text = gpu.look, gpu.memory
         run.watcher = gpu.Watcher(process.pid, lambda found: play_lift_run.quit_now(
@@ -141,14 +131,14 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
             error = run.execute()
     except play_lift_run.End as end:
         ended = str(end)
-        if run and run.current_step in ('watch', 'controlled'):
+        if run and run.current_step == 'watch':
             run.steps_done += 1
         else:
-            error = 'deadline/end before required route or steps completed'
+            error = 'deadline/end before the steps completed'
     except (Exception, KeyboardInterrupt) as stop:
         error = '%s: %s' % (type(stop).__name__, stop)
     finally:
-        for label, action in cleanup_actions(run, process, matcher, deadline):
+        for label, action in cleanup_actions(run, process, deadline):
             try:
                 value = action()
                 if label == 'player':
@@ -168,16 +158,14 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                   steps_done=run.steps_done if run else 0,
                   steps=len(play_steps.expand(scenario['steps'])),
                   step_error=error, ended=ended, closed=closed,
-                  cleanup_errors=cleanup, image_unchanged=unchanged,
-                  route_result=run.route_result if run else dict(
-                      required=bool(scenario.get('route')), verdict='not-started'))
+                  cleanup_errors=cleanup, image_unchanged=unchanged)
     if deadline and deadline.forced:
         cleanup.append('independent deadline ended the player')
     play_result.finish(folder, result)
     return folder
 
 
-def cleanup_actions(run, process, matcher, deadline):
+def cleanup_actions(run, process, deadline):
     if run:
         yield 'input releases', run.release_inputs
         if run.watcher and run.watcher.is_alive():
@@ -185,8 +173,6 @@ def cleanup_actions(run, process, matcher, deadline):
     if process:
         asked = bool(run and run.watcher and run.watcher.found)
         yield 'player', lambda: close(process, asked=asked)
-    if matcher:
-        yield 'matcher', matcher.close
     if run:
         yield 'events', run.events.close
     if deadline:

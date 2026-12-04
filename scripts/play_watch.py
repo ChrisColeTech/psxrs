@@ -44,12 +44,12 @@ class Watch:
             if not line.startswith('press '):
                 self.say('not a command: %s' % line)
                 continue
-            before, _ = self.capture('before')
+            before = self.capture('before')
             self.check()
             play_steps.Run.step(self, 'press', line[6:], line)
             for delay in (0.4, 1.0, 1.5):
                 self.wait(delay)
-                after, _ = self.capture('after')
+                after = self.capture('after')
                 self.say('captured %s after %s' % (after.name, before.name))
 
     def watch(self):
@@ -59,9 +59,8 @@ class Watch:
             self.operator()
             if self.now() >= due:
                 due = self.now() + getattr(self, 'watch_every', 5.0)
-                path, scores = self.capture('watch')
-                self.say('watch %s frames %d mean %s' %
-                         (path.name, self.frames, scores.get('mean')))
+                path = self.capture('watch')
+                self.say('watch %s frames %d' % (path.name, self.frames))
             time.sleep(0.25)
 
     def land(self, limit=play_gpu.LAND_LIMIT):

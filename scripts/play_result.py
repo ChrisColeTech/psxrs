@@ -75,7 +75,8 @@ def finish(folder, result):
     result.update(success=False, outcome='failed', report_status='pending',
                   eligible_for_60fps=False)
     save(folder, 'result.json', result)
-    route = result.get('route_result', {})
+    # A run passes on no crash, no hang and its steps done; its fps is in the frame rows and its
+    # pictures are for an agent to read (owner, 2026-12-04): no picture decides a run.
     reasons = []
     if result.get('step_error'):
         reasons.append(result['step_error'])
@@ -83,8 +84,6 @@ def finish(folder, result):
         reasons.append('player exit is not zero')
     if result.get('steps_done', 0) < result.get('steps', 0):
         reasons.append('required steps incomplete')
-    if route.get('required') and route.get('verdict') != 'passed':
-        reasons.append('required route did not pass')
     if result.get('image_unchanged') is False:
         reasons.append('package image changed')
     if result.get('cleanup_errors'):
@@ -98,19 +97,6 @@ def finish(folder, result):
         result['runtime_faults'] = report['anomalies']['runtime_faults']
         if result['runtime_faults']:
             reasons.append('runtime faults in final logs')
-        if report.get('reference_changes'):
-            reasons.append('reference files changed after preflight')
-        if any(row['off'] is not False for row in report.get('route', [])):
-            reasons.append('required checkpoint failed or inconclusive')
-        activity = report.get('control_evidence')
-        if activity:
-            if activity.get('mode') == 'observation':
-                if not activity.get('reason', '').startswith('observation-only probes captured'):
-                    reasons.append('observation acquisition interrupted/incomplete')
-            elif not activity.get('input_response_verified'):
-                reasons.append('required controlled effects unproven')
-            if activity.get('sustained') and not activity.get('sustained_verified'):
-                reasons.append('sustained gate failed: %s' % activity['sustained']['reason'])
         result.update(report_status='complete', success=not reasons,
                       outcome='failed' if reasons else 'completed')
         report.update(result)

@@ -12,14 +12,13 @@ from play_deadline import Deadline
 
 
 def start(arguments, scenario, name, source, executable, folder, root):
-    references = play_preflight.references(scenario, name)
     folder.mkdir(parents=True)
     env = dict(os.environ, PSXRS_RUN_DIR=str(folder), PSXRS_METRICS=str(folder))
     env.update(dict(value.split('=', 1) for value in [*scenario.get('env', []), *arguments.env]))
     seconds = arguments.seconds if arguments.seconds is not None else scenario['seconds']
     meta = dict(scenario=name, source=str(source), exe=str(executable), backend='shell',
                 seconds=seconds, window=scenario.get('window'), purpose='smoke',
-                steps=scenario['steps'], checks=scenario.get('checks', {}), references=references)
+                steps=scenario['steps'])
     (folder / 'run.json').write_text(json.dumps(meta, indent=1), encoding='utf-8')
     process = run = deadline = None
     error, cleanup, closed = None, [], 'not started'

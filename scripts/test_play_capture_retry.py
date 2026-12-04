@@ -20,7 +20,7 @@ class Run(play_lift_run.QuietRun):
 
     def __init__(self, folder, replies, lands_on, advance=10, answering=True):
         self.folder, self.game = folder, folder / 'game'
-        self.limit, self.shots, self.frames, self.matcher = 360.0, 0, 100, None
+        self.limit, self.shots, self.frames = 360.0, 0, 100
         self.clock, self.mute, self.replies, self.lands_on = 100.0, False, list(replies), lands_on
         self.advance, self.answering = advance, answering
         self.captures, self.notes, self.said = 0, [], []
@@ -63,7 +63,7 @@ class CaptureRetry(unittest.TestCase):
 
     def test_a_slow_game_gets_one_retry_and_its_capture_counts(self):
         run = Run(self.folder, [TIMED_OUT, TIMED_OUT], lands_on=2)
-        path, _ = run.capture('controls after close')
+        path = run.capture('controls after close')
         self.assertTrue(path.is_file())
         self.assertEqual(run.captures, 2)
         retry = self.retries(run)[0]

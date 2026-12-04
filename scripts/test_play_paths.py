@@ -1,45 +1,16 @@
-"""CPU-only relocation/default tests; no process, window or device."""
-import os
+"""CPU-only scenario and environment tests; no process, window or device."""
 from pathlib import Path
 import sys
-import tempfile
 import unittest
-from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import play
 import play_lift
-import play_paths
+import play_steps
 
 
-class Paths(unittest.TestCase):
-    def test_local_application_data_default(self):
-        with tempfile.TemporaryDirectory(prefix='psxrs refs spaces ') as root:
-            expected = Path(root) / 'psxrs' / 'references'
-            self.assertEqual(play_paths.references_root({'LOCALAPPDATA': root}), expected)
-
-    def test_override_applies_to_routes_and_control_inputs(self):
-        with tempfile.TemporaryDirectory(prefix='psxrs refs spaces ') as root:
-            root = str(Path(root).resolve())
-            with mock.patch.dict(os.environ, {'PSXRS_REFERENCES_DIR': root}, clear=True):
-                scenarios = play.load_scenarios()
-            observe = scenarios['neptunia-observe']
-            self.assertEqual(Path(observe['references']), Path(root) / 'neptunia')
-            self.assertEqual(Path(observe['controlled']['tutorial_reference']),
-                             Path(root) / 'neptunia-tutorial.png')
-            self.assertEqual(Path(observe['controlled']['loading_reference']),
-                             Path(root) / 'neptunia-loading.png')
-            self.assertEqual(observe['controlled']['mode'], 'observation')
-            self.assertEqual(scenarios['tetris-controlled']['source'], 'target/packages/tetris-slots')
-            self.assertEqual(observe['source'], 'target/packages/neptunia-slots')
-
-    def test_explicit_absolute_reference_is_preserved(self):
-        with tempfile.TemporaryDirectory() as root:
-            absolute = str(Path(root) / 'custom.png')
-            scenario = {'controlled': {'tutorial_reference': absolute}}
-            self.assertEqual(play_paths.resolve_references(scenario)['controlled']['tutorial_reference'], absolute)
-
-    def test_reference_setting_is_not_a_runtime_option(self):
+class Scenarios(unittest.TestCase):
+    def test_a_runs_environment_has_only_the_intended_psxrs_variables(self):
         env = play_lift.environment({}, [], {'PSXRS_REFERENCES_DIR': 'custom', 'PATH': 'kept'})
         self.assertEqual(env, {'PATH': 'kept'})
         with self.assertRaises(SystemExit):
@@ -49,6 +20,27 @@ class Paths(unittest.TestCase):
         text = play.SCENARIOS.read_text()
         for retired in ('accepted-', 'retired-worktrees', 'target\\references', 'build\\play'):
             self.assertNotIn(retired, text)
+
+    def test_lift_scenarios_are_timed_sequences_without_pixel_reading(self):
+        """The harness drives and takes pictures, like nxrs's (owner, 2026-12-04): no screen
+        route, reference, controlled observer or check reads a picture."""
+        for name, scenario in play.load_scenarios().items():
+            if scenario['backend'] != 'lift':
+                continue
+            for key in ('route', 'match', 'references', 'controlled', 'checks', 'dialog'):
+                self.assertNotIn(key, scenario, name)
+            steps = play_steps.expand(scenario['steps'])
+            self.assertTrue(all(step.split()[0] in ('wait', 'shot', 'press', 'release')
+                                for step, _ in steps), name)
+            planned = sum(settle for _, settle in steps) + sum(
+                float(step.split()[1]) for step, _ in steps if step.startswith('wait '))
+            self.assertLess(planned, scenario['seconds'], name)
+
+    def test_a_group_of_steps_repeats(self):
+        self.assertEqual(play_steps.expand(['(press A ; 1 | shot x) * 2', 'wait 3']),
+                         [('press A', 1.0), ('shot x', 0.0)] * 2 + [('wait 3', 0.0)])
+        self.assertEqual(play_steps.expand(['(press B ; 0.5 * 2 | shot y) * 1']),
+                         [('press B', 0.5), ('press B', 0.5), ('shot y', 0.0)])
 
 
 if __name__ == '__main__':

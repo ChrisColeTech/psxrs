@@ -124,17 +124,10 @@ def share(ms, whole):
 def summary(path, low, high):
     """The window's numbers as text, one subject a line."""
     folder = output_of(path).parent
-    meta = folder / 'run.json'
-    if meta.is_file() and json.loads(meta.read_text(encoding='utf-8')).get('controlled'):
-        import play_activity
-        measured = play_activity.progress(folder, low, high)
-        return ('verified active whole rows only: %(flips)d flips in %(seconds).3f s; '
-                'FPS %(fps)s; full-log faults %(faults)s; 60fps acceptance unproven' % measured)
     window, everywhere = collect(path, low, high)
     _, submits, flips, _, spent, frames = window.graphics
     loads = load(path, low, high)
-    lines = ['Diagnostic only; route/watch rows are not performance eligible.',
-             'window %g to %g s of %s' % (low, high, output_of(path)),
+    lines = ['window %g to %g s of %s' % (low, high, output_of(path)),
              'fps %s: %d flips in %.1f s; %d frames; submits %.1f s; load %s' % (
                  '%.2f' % (flips / (spent / 1000)) if spent else 'None',
                  flips, spent / 1000, frames,

@@ -7,10 +7,8 @@ from pathlib import Path
 from unittest import mock
 
 import play
-import play_lift_run
 import play_report
 import play_result
-import play_screens
 import play_steps
 
 
@@ -35,42 +33,13 @@ class Trust(unittest.TestCase):
         self.assertEqual(play_result.exit_code(self.folder), 0 if success else 1)
         return saved
 
-    def test_failed_watch_route_sends_no_watch_or_later_input(self):
-        run = object.__new__(play_lift_run.QuietRun)
-        run.folder, run.route, run.dialog = self.folder, [{'screen': 'title'}], {}
-        run.controlled = None
-        run.process = mock.Mock(args=['fake'])
-        run.note = mock.Mock()
-        run.land = mock.Mock()
-        with mock.patch('play_screens.drive', return_value=False), \
-                mock.patch('play_steps.Run.execute') as later:
-            self.assertIn('required route failed', run.execute())
-            later.assert_not_called()
-
-    def test_route_outcome_records_exact_failed_stage_and_stops(self):
-        run = types.SimpleNamespace(say=mock.Mock(), press=mock.Mock())
-        route = [dict(screen='title', press='Cross'), dict(screen='menu', press='Square')]
-        # The retry check finds the title gone too, so no retry press: the menu's miss stands.
-        missing = [None, play_screens.Missing('no menu'), play_screens.Missing('no title')]
-        with mock.patch('play_screens.seen', side_effect=missing):
-            self.assertFalse(play_screens.drive(run, route, {}))
-        run.press.assert_called_once_with('Cross', 'title')
-        self.assertEqual(run.route_result, dict(required=True, verdict='failed', stage='menu',
-                                               completed=1, reason='no menu', retries=[]))
-
-    def test_route_input_exception_retains_failed_stage(self):
-        run = types.SimpleNamespace(say=mock.Mock(), press=mock.Mock(side_effect=OSError('pipe')))
-        with mock.patch('play_screens.seen'), self.assertRaises(OSError):
-            play_screens.drive(run, [dict(screen='title', press='Cross')], {})
-        self.assertEqual(run.route_result['verdict'], 'failed')
-        self.assertEqual(run.route_result['stage'], 'title')
-
-    def test_required_route_failure_invalidates_even_zero_player_exit(self):
-        saved = self.finish(self.result(route_result=dict(required=True, verdict='failed',
-                                                          stage='title')))
+    def test_unfinished_steps_fail_even_a_zero_player_exit(self):
+        result = self.result()
+        result.update(steps_done=3, steps=5)
+        saved = self.finish(result)
         self.assertFalse(saved['success'])
         self.assertEqual(saved['report_status'], 'complete')
-        self.assertIn('required route did not pass', saved['failure_reasons'])
+        self.assertIn('required steps incomplete', saved['failure_reasons'])
 
     def test_no_empty_window_fallback_or_menu_fps(self):
         (self.folder / 'metrics-1.csv').write_text(
@@ -79,10 +48,9 @@ class Trust(unittest.TestCase):
         measured = play_report.metrics(self.folder, [300, 590])
         self.assertIsNone(measured['fps_mean'])
         self.assertEqual(measured['selected_rows'], 0)
-        self.finish(self.result(route_result=dict(required=True, verdict='failed')))
+        self.finish(self.result())
         report = json.loads((self.folder / 'report.json').read_text())
-        self.assertIsNone(report['metrics']['diagnostic_fps_mean'])
-        self.assertFalse(report['eligible_for_60fps'])
+        self.assertIsNone(report['metrics']['fps_mean'])
 
     def test_runtime_fault_only_in_player_output_fails_final_report(self):
         (self.folder / 'player.out.txt').write_text(
@@ -122,12 +90,13 @@ class Trust(unittest.TestCase):
         self.assertTrue(saved['sheets_status'].startswith('failed'))
         self.assertNotIn('report failure', ' '.join(saved['failure_reasons']))
 
-    def test_zero_exit_with_missing_control_evidence_stays_failure(self):
-        self.meta['controlled'] = dict(kind='tetris')
-        (self.folder / 'run.json').write_text(json.dumps(self.meta))
+    def test_a_clean_run_passes_with_no_picture_read(self):
+        """The harness drives, agents judge the sheets (owner, 2026-12-04): no crash, no hang
+        and the steps done make a pass; nothing in the run decides from a picture."""
         saved = self.finish(self.result())
-        self.assertIn('required controlled effects unproven', saved['failure_reasons'])
-        self.assertFalse(saved['success'])
+        self.assertEqual(saved['failure_reasons'], [])
+        self.assertTrue(saved['success'])
+        self.assertIn('read the sheets', (self.folder / 'report.md').read_text())
 
     def test_release_failure_and_changed_image_are_not_success(self):
         for extra in (dict(cleanup_errors=['release Cross rejected']),

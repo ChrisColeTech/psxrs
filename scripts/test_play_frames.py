@@ -1,4 +1,4 @@
-"""Frame rows, their window statistics and sustained observation pulses: synthetic data only."""
+"""Frame rows and their window statistics: synthetic data only."""
 import json
 from pathlib import Path
 import sys
@@ -6,12 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import play_activity
-import play_controls
 import play_frames
-import play_sustain
-from test_play_controls import Run
-from test_play_observation import Observer, TUTORIAL, WORLD
 
 
 def rows_file(folder, intervals, start_ms=1_000_000, first_end=1000.0, submits=2, submit=3.0):
@@ -106,78 +101,6 @@ class Frames(unittest.TestCase):
         self.assertEqual(found['presents']['shown'], 75)
         self.assertEqual(found['presents']['process_cpu_percent'], 20.0)
         self.assertEqual(found['machine_load'], dict(mean=15.0, low=12, high=18))
-
-
-class Sustain(unittest.TestCase):
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.folder = Path(self.temp.name)
-
-    def controller(self, rows, sustain=30):
-        spec = dict(kind='neptunia', mode='observation', sustain=sustain)
-        return play_controls.Controller(Run(self.folder), spec, Observer(rows))
-
-    def test_bounded_cycles_stay_observation_only_and_release_everything(self):
-        c = self.controller([TUTORIAL] * 2 + [WORLD] * 40)
-        c.drive()
-        cycle = [names for _, names, _ in play_sustain.CYCLE]
-        presses = [cmd.split()[1].split('~')[0] for cmd in c.run.commands
-                   if cmd.startswith('press')]
-        releases = [cmd.split()[1] for cmd in c.run.commands if cmd.startswith('release')]
-        self.assertEqual(presses, releases)
-        self.assertEqual(presses[5:5 + len(cycle)], cycle)
-        noted = [event['sustain'] for event in c.run.events if 'sustain' in event]
-        self.assertEqual(noted[0]['reason'], 'sustain completed')
-        self.assertGreaterEqual(noted[0]['cycles'], 2)
-        result = play_activity.load(self.folder)
-        self.assertEqual(result['verified_active'], [])
-        self.assertFalse(result['sustained_verified'])
-        self.assertTrue(all(a['observed'] is None for a in result['actions']))
-
-    def test_one_slow_status_is_retried_but_silence_is_still_inconclusive(self):
-        c = self.controller([WORLD])
-        answers = iter([True, False])  # first check muted, second answers
-        def check(): c.run.mute = next(answers, True)
-        c.run.check = check
-        self.assertEqual(c.snapshot('x')['capture'][-5:], 'x.png')
-        c.run.check = lambda: setattr(c.run, 'mute', True)
-        with self.assertRaises(play_controls.Inconclusive):
-            c.snapshot('y')
-
-    def test_calibration_captures_a_no_input_interval_before_every_action(self):
-        spec = dict(kind='neptunia', mode='observation', sustain=60, calibration=True)
-        c = play_controls.Controller(Run(self.folder), spec,
-                                     Observer([TUTORIAL] * 2 + [WORLD] * 400))
-        c.drive()
-        sustained = [a for a in play_activity.load(self.folder)['actions']
-                     if a['kind'].startswith('sustain-')]
-        self.assertGreaterEqual(len(sustained), len(play_sustain.CYCLE))
-        for action in sustained:
-            self.assertIn('calib-base', action['base'])
-            self.assertIn('calib-before', action['before'])
-            self.assertIn('calib-after', action['after'])
-            self.assertIsNone(action['observed'])  # observation only: nothing judged
-
-    def test_a_scenario_cycle_replaces_the_default_and_bad_holds_are_refused(self):
-        spec = dict(kind='neptunia', mode='observation', sustain=30, calibration=True,
-                    cycle=[['lock_on', 'L2', 0.3], ['attack', 'Square', 0.3]])
-        c = play_controls.Controller(Run(self.folder), spec,
-                                     Observer([TUTORIAL] * 2 + [WORLD] * 400))
-        c.drive()
-        kinds = {a['kind'] for a in play_activity.load(self.folder)['actions']
-                 if a['kind'].startswith('sustain-')}
-        self.assertEqual(kinds, {'sustain-lock_on', 'sustain-attack'})
-        with self.assertRaises(ValueError):
-            play_sustain.cycle(dict(cycle=[['attack', 'Square', 5]]))
-
-    def test_a_failed_guard_stops_sustaining_without_input(self):
-        loading = dict(WORLD, world_candidate=False)
-        c = self.controller([TUTORIAL] * 2 + [WORLD] * 10 + [loading])
-        c.drive()
-        noted = [event['sustain'] for event in c.run.events if 'sustain' in event]
-        self.assertEqual((noted[0]['cycles'], noted[0]['reason'][:15]), (0, 'sustain stopped'))
-        self.assertEqual(len([cmd for cmd in c.run.commands if cmd.startswith('press')]), 5)
 
 
 if __name__ == '__main__':

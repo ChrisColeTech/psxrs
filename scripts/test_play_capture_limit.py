@@ -20,7 +20,7 @@ class Run(play_lift_run.QuietRun):
 
     def __init__(self, folder, clock, reply=None, takes=0.0):
         self.folder, self.game = folder, folder / 'game'
-        self.limit, self.shots, self.frames, self.matcher = 360.0, 0, 100, None
+        self.limit, self.shots, self.frames = 360.0, 0, 100
         self.clock, self.reply, self.takes = clock, reply, takes
         self.asked, self.notes = [], []
 

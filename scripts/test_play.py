@@ -20,11 +20,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import play  # noqa: E402
 import play_events  # noqa: E402
-import play_png  # noqa: E402
 import play_report  # noqa: E402
-import play_route  # noqa: E402
-import play_screens  # noqa: E402
-import play_sheet  # noqa: E402
 import play_gpu  # noqa: E402
 import play_lift  # noqa: E402
 import play_lift_run  # noqa: E402
@@ -66,23 +62,11 @@ class Steps(unittest.TestCase):
                          if step.startswith('shot ')}
                 self.assertLessEqual(set(scenario.get('checks', {})), shots)
 
-    def test_the_battle_route_names_only_matched_scores_and_no_survey(self):
-        scenario = play.load_scenarios()['neptunia-battle']
-        self.assertEqual(scenario['backend'], 'lift')
-        self.assertEqual(len(scenario['image_sha256']), 64)
+    def test_no_play_scenario_turns_the_draw_survey_on(self):
         # the survey is on whenever its variable exists, whatever its value
-        self.assertFalse([value for value in scenario['env'] if 'SURVEY' in value])
-        table = play_screens.config(scenario['match'], scenario['references'])
-        scores = {*table['screens'], *table['parts'], *table['colours'], 'mean'}
-        self.assertEqual([step['screen'] for step in scenario['route']],
-                         ['notice', 'create', 'title', 'part1', 'part2', 'part3'])
-        for step in scenario['route']:
-            self.assertIn(step['screen'], table['screens'])
-            for text in step.get('need', []):
-                self.assertIn(play_screens.NEED.fullmatch(text).group(1), scores)
-        self.assertLessEqual({'yes', 'no', 'yesbox', 'nobox'}, scores)
-        self.assertTrue(all(Path(ref).is_absolute() for part in table['parts'].values()
-                            for ref in part['refs']))
+        for name in ('neptunia-play', 'tetris-play', 'neptunia-profile'):
+            scenario = play.load_scenarios()[name]
+            self.assertFalse([value for value in scenario['env'] if 'SURVEY' in value], name)
 
 
 class Events(unittest.TestCase):
@@ -95,26 +79,6 @@ class Events(unittest.TestCase):
             ]), encoding='utf-8')
             events = play_events.from_steps(path)
             self.assertEqual([(event[0], event[1]) for event in events], [(2, 'control-error')])
-
-
-class Route(unittest.TestCase):
-    def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.folder = Path(temporary.name)
-        self.previous = play_route.CHECKPOINTS
-        play_route.CHECKPOINTS = self.folder / 'checkpoints.json'
-        self.addCleanup(setattr, play_route, 'CHECKPOINTS', self.previous)
-
-    def test_checkpoint_then_same_picture_is_on_route(self):
-        shot = self.folder / '01-shell.png'
-        png(shot, 64, 36, (40, 120, 200))
-        self.assertEqual(play_route.record(self.folder, 'shell', {'shell': 'icon'}, reviewed=True),
-                         ['shell'])
-        result = play_route.check(self.folder, 'shell', {'shell': 'icon'}, [shot])[0]
-        self.assertFalse(result['off'])
-        self.assertEqual(play_route.describe(result), '0.0')
-        self.assertIsNotNone(play_png.signature(shot))
 
 
 class Report(unittest.TestCase):
@@ -142,9 +106,6 @@ class Report(unittest.TestCase):
         png(self.folder / '01-shell.png', 64, 36, (80, 120, 160))
 
     def test_report_names_backend_fields_sections_and_sheet(self):
-        previous = play_route.CHECKPOINTS
-        play_route.CHECKPOINTS = self.folder / 'checkpoints.json'
-        self.addCleanup(setattr, play_route, 'CHECKPOINTS', previous)
         text = play_report.write(self.folder)
         self.assertEqual(json.loads((self.folder / 'report.json').read_text(encoding='utf-8'))
                          ['sheets_status'], 'pending')
@@ -154,7 +115,7 @@ class Report(unittest.TestCase):
         self.assertEqual(report['backend'], 'shell')
         self.assertEqual(report['metrics']['input_events'], 4)
         self.assertEqual(report['sheets'], ['sheet-1.png'])
-        self.assertIn('## Route checks', text)
+        self.assertNotIn('Route checks', text)
         self.assertIn('## Anomaly timeline', text)
         self.assertIn('## Fault captures (--faults)', text)
         self.assertTrue((self.folder / 'sheet-1.png').is_file())
@@ -261,161 +222,7 @@ class Gpu(unittest.TestCase):
         self.assertIn('9 C:\\Games\\g.exe', watcher.found)
 
 
-    def test_tetris_holds_its_presses_0_3_s_and_others_keep_the_default(self):
-        scenarios = play.load_scenarios()
-        tetris = scenarios['tetris-gameplay']
-        self.assertEqual(tetris['backend'], 'lift')
-        self.assertEqual(len(tetris['image_sha256']), 64)
-        self.assertTrue(Path(tetris['references']).is_absolute())
-        self.assertEqual(play_lift_run.press_hold(tetris), '~0.3')
-        self.assertEqual(play_lift_run.press_hold(scenarios['neptunia-battle']),
-                         play_screens.PRESS_HOLD)
-        for wrong in (0, -1, 6):
-            with self.assertRaises(ValueError):
-                play_lift_run.press_hold(dict(hold=wrong))
-
-
-TETRIS_NAMES = ('title', 'menu', 'library', 'page', 'twtitle', 'select', 'type', 'setup')
-# Run 20261202-050750-tetrischeck's scores of one capture of each screen against the eight
-# references (captures 023, 030, 038, 045, 055, 062, 068 and 075), in TETRIS_NAMES' order, then
-# the `typehead` part.
-TETRIS_ROWS = dict(
-    title=(13.3, 41.5, 35.4, 38.4, 45.1, 94.2, 92.4, 100.3, 96.0),
-    menu=(34.8, 29.0, 48.2, 43.1, 47.0, 82.2, 81.1, 90.7, 40.5),
-    library=(35.9, 51.5, 21.5, 32.9, 51.9, 77.3, 75.4, 82.5, 37.3),
-    page=(40.0, 50.7, 29.7, 21.3, 47.2, 74.1, 71.4, 81.2, 35.8),
-    twtitle=(45.5, 47.0, 47.2, 41.8, 26.9, 81.5, 79.7, 92.0, 71.6),
-    select=(91.2, 77.7, 79.9, 74.8, 79.9, 12.3, 18.1, 27.9, 79.3),
-    type=(90.9, 76.9, 77.4, 75.3, 81.6, 13.6, 14.4, 27.0, 46.6),
-    setup=(96.0, 83.2, 85.2, 81.1, 89.2, 23.3, 26.2, 18.3, 91.5),
-)
-# Run 20261202-062540-tetrisg37's type screen with its background moved (capture 072), which
-# a whole-screen limit of 14.5 didn't take: the header still says it is the type screen.
-TETRIS_DRIFTED_TYPE = (92.5, 78.2, 78.8, 76.6, 82.9, 14.6, 16.6, 28.4, 46.6)
-
-
-def tetris_scores(screen):
-    row = TETRIS_DRIFTED_TYPE if screen == 'drifted' else TETRIS_ROWS[screen]
-    return dict(zip((*TETRIS_NAMES, 'typehead'), row))
-
-
-class TetrisRoute(unittest.TestCase):
-    def route(self):
-        return play.load_scenarios()['tetris-gameplay']['route']
-
-    def test_the_recorded_screens_give_the_eight_presses_in_order(self):
-        scores = [tetris_scores(step['screen']) for step in self.route() for _ in range(2)]
-        run = FakeRun(scores)
-        self.assertTrue(play_screens.drive(run, self.route(), {}))
-        self.assertEqual([button for button, _ in run.done],
-                         ['Cross', 'Square', 'Cross', 'Cross', 'Cross', 'Cross', 'Cross', 'Cross'])
-
-    def test_select_and_type_are_never_taken_for_each_other(self):
-        steps = {step['screen']: step for step in self.route()}
-        self.assertFalse(play_screens.meets(steps['select'], tetris_scores('type')))
-        self.assertFalse(play_screens.meets(steps['type'], tetris_scores('select')))
-        self.assertTrue(play_screens.meets(steps['type'], tetris_scores('drifted')))
-        self.assertFalse(play_screens.meets(steps['select'], tetris_scores('drifted')))
-        for screen, step in steps.items():
-            self.assertTrue(play_screens.meets(step, tetris_scores(screen)), screen)
-            others = [name for name in TETRIS_NAMES if name != screen]
-            self.assertFalse([name for name in others
-                              if play_screens.meets(step, tetris_scores(name))], screen)
-
-    def test_the_references_are_named_for_every_route_screen(self):
-        scenario = play.load_scenarios()['tetris-gameplay']
-        table = play_screens.config(scenario['match'], scenario['references'])
-        self.assertEqual(set(table['screens']), set(TETRIS_NAMES))
-        self.assertEqual(set(table['parts']), {'typehead'})
-        self.assertEqual([step['screen'] for step in scenario['route']], list(TETRIS_NAMES))
-        scores = {*TETRIS_NAMES, 'typehead'}
-        for step in scenario['route']:
-            for text in step.get('need', []):
-                self.assertIn(play_screens.NEED.fullmatch(text).group(1), scores)
-
-
-class FakeRun:
-    """A run without a player for the route: scores come from a list, time from a counter."""
-
-    def __init__(self, scores):
-        self.scores, self.clock, self.done, self.said = list(scores), 0.0, [], []
-
-    def now(self):
-        return self.clock
-
-    def check(self):
-        pass
-
-    def wait(self, seconds):
-        self.clock += seconds
-
-    def say(self, text):
-        self.said.append(text)
-
-    def capture(self, name):
-        self.clock += 0.5
-        return Path('%s.png' % name), self.scores.pop(0) if self.scores else {}
-
-    def press(self, button, why):
-        self.done.append((button, why))
-
-
-SCORES = dict(notice=60, cyan=0, yes=30, no=30, yesbox=30, nobox=30)
-STEP = dict(screen='notice', limit=1.5, settle=0, wait=10, press='Cross', need=['cyan >= 30'])
-
-
-class Screens(unittest.TestCase):
-    def test_a_press_needs_its_screen_twice_with_every_need(self):
-        lacking, good = dict(SCORES, notice=1.1), dict(SCORES, notice=1.1, cyan=88)
-        run = FakeRun([{}, lacking, good, dict(SCORES), good])
-        self.assertTrue(play_screens.drive(run, [STEP], {}))
-        self.assertEqual(run.done, [('Cross', 'notice')])
-        self.assertEqual(len(run.scores), 0, 'the far picture between was not pressed past')
-
-    def test_a_screen_that_does_not_come_stops_the_presses(self):
-        run = FakeRun([dict(SCORES)] * 40)
-        self.assertFalse(play_screens.drive(run, [STEP, dict(STEP, screen='create')], {}))
-        self.assertEqual(run.done, [])
-        self.assertIn('NO MORE SCRIPTED PRESSES: notice did not come in 10 s', run.said[-1])
-
-    def test_the_skip_dialog_moves_from_no_to_yes_with_a_margin(self):
-        no = dict(SCORES, nobox=0.5, no=2.2, yes=24.5)
-        yes = dict(SCORES, yesbox=3.5, yes=4.4, no=22.8)
-        close = dict(yes, no=12)  # within the box and buttons, but only 7.6 nearer than No
-        run = FakeRun([no, close, yes])
-        play_screens.skip(run, 'part1', dict(box=5, buttons=6, margin=10))
-        self.assertEqual([button for button, _ in run.done], ['Options', 'Left', 'Cross'])
-        self.assertEqual(run.scores, [])
-
-    def test_the_matcher_scores_frames_against_window_references(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            # a whole-window reference: an 18 px frame, 85 px at the top, around 1920 x 1080
-            play_sheet.png_rgb(root / 'grey.png', bytes([100, 100, 100]) * (1956 * 1183),
-                               1956, 1183)
-            play_sheet.png_rgb(root / 'same.png', bytes([100, 100, 100]) * (1920 * 1080),
-                               1920, 1080)
-            play_sheet.png_rgb(root / 'blue.png', bytes([40, 100, 200]) * (1920 * 1080),
-                               1920, 1080)
-            table = play_screens.config(dict(
-                screens=dict(grey='grey.png'),
-                parts=dict(box=dict(region=[0.2, 0.3, 0.5, 0.4], refs=['grey.png'])),
-                colours=dict(cyan=[0.4, 0.2, 0.1, 0.1])), root)
-            matcher = play_screens.Matcher(table)
-            try:
-                same, blue = matcher.score(root / 'same.png'), matcher.score(root / 'blue.png')
-                small = matcher.score(root / 'grey.png')  # not a presented frame
-            finally:
-                matcher.close()
-        # bicubic sampling blends the picture's edges a little, as it did for the kit's limits
-        for got, wanted in ((same['grey'], 0), (same['box'], 0), (same['cyan'], 0),
-                            (same['mean'], 100), (blue['grey'], 160 / 3), (blue['box'], 160 / 3),
-                            (blue['cyan'], 160)):
-            self.assertAlmostEqual(got, wanted, delta=1.0)
-        self.assertEqual(small, {})
-
-
-LOG = '''graphics: Stand-in at PCI bus 04, device 00
+LOG ='''graphics: Stand-in at PCI bus 04, device 00
 lift progress 10000 ms: 5 imports answered in 10000 ms
 lift progress graphics: 4 submits took 3000 ms and 4 flips 20 ms in 10000 ms; 4 frame times: least 1 ms, median 800.0 ms, 95% 900 ms, most 900 ms
 lift progress renderer: 100 reads 1500 ms, 50 textures 300 ms, 100 draws 30 ms
@@ -558,11 +365,11 @@ class Lift(unittest.TestCase):
         self.scenario['seconds'] = 20
         self.intruder = time.monotonic() + 2.5
         result, commands, text = self.start(self.gpu())
-        self.assertIn('ANOTHER GAME OR TEST ON GPU 1: 99', result['step_error'])
-        self.assertIn('GPU 1 busy: quit: quitting', text)
+        self.assertIn('ANOTHER GAME OR TEST ON THE GRANTED CARD: 99', result['step_error'])
+        self.assertIn('card busy: quit: quitting', text)
         said = [json.loads(line) for line in (self.root / 'run' / 'steps.jsonl').read_text(
             encoding='utf-8').splitlines()]
-        quit_at = next(entry['t'] for entry in said if 'GPU 1 busy' in entry.get('say', ''))
+        quit_at = next(entry['t'] for entry in said if 'card busy' in entry.get('say', ''))
         self.assertLess(self.launched + quit_at - self.intruder, 2.0)
         self.assertEqual(result['exit_code'], 0)
         self.assertIn('after the quit sent', result['closed'])
