@@ -364,6 +364,24 @@ on every armed page. Opt-in bench `PSXRS_HARVEST_BENCH`, every page armed: 1 pag
 look reports only the written pages and protects them in runs; writes further apart than the
 window never make a page hot.
 
+### f3-clean2 (bus 04, 06:53–06:59, watch check on) and the hot rule
+
+Host `723e46b0…` (`3ae16de8`), image `6fc45bf1…`, `PSXRS_WATCH_CHECK=1`
+(`build\play\20261204-065309-f3-clean2`). Route complete, exit 0, shared memory on.
+- **0 disagreements and 0 unknown in every kind**: textures 552,497, streams 1,744,227 (11,828
+  really changed, caught), programs 358,380, indices 249,005.
+- Look cost 1.79 µs over 2.94 M looks, in checking mode (f3-check, same mode: 3.64 µs).
+- **But** `lift track: 3200000 looks, 608562 pages reported written, 124001 armed …, 483222 hot
+  pages left unarmed`. The age rule (`HOT_WINDOW`) took any page written about once a second or
+  more often as hot. Unarmed pages answer "written", so more uses re-read (texture "changed"
+  26,052, against 78 in f3-check), and reads rose to 317 µs a draw in checking mode (f3-check:
+  195).
+- Fixed in `85f1c776`: a streak ends when a look finds the page armed, as before, but through a
+  bit per page that has an entry, checked a 64-page word at a time (no per-page work for armed
+  pages without an entry). Bench, every page armed: 64 pages 66 ns, 1,024 pages 0.84 µs (9.5 µs
+  before `3ae16de8`, 0.46 µs with the age rule). Test: a page found armed between writes never
+  becomes hot.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.
