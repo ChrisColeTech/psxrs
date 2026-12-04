@@ -541,3 +541,50 @@ the next Neptunia progress run can count them.
   (`c8faf401…`). It is not rebuilt until after the A/B.
 - Both use the same unrelinked `neptunia-slots` package.
 - S7c-2/3/4 get their own A/B later.
+
+Superseded by the lead: one A/B for all five cuts. B was rebuilt from `92945f1`
+(`b8034b4d…`).
+
+## Granted runs (2026-12-04, bus 04)
+
+**Device tests** (validation layer, binaries built from `92945f1`), 0 VUID in all:
+
+| Binary | Result |
+|---|---|
+| gpu lib `services::platform::render::` | 68 passed, incl. the shared-part tests and `counted_batches` |
+| `device_batch_scenes` | 300 × 40 scenes byte-equal, batched against one draw at a time |
+| `gfx10_htile_batches` | passed |
+
+**Neptunia A/B.** Scenario `neptunia-observe` with `PSXRS_LIFT_PROGRESS=1`, same package. The
+last three progress rows of each run are free combat (captures 080 checked in A and B):
+
+| Run | Load | Frames | Row medians ms | Submit | Reads | Programs | Release-parts | Set-ups | Batches |
+|---|---|---:|---|---:|---:|---:|---:|---:|---:|
+| A `700b8c8` | 16–19% | 448 | 66.7, 66.9, 66.7 | 34.6 | 14.2 | 2.49 | 2.70 | 2.26 | 5.96 |
+| B `92945f1` | 23–31% | 506 | 62.0, 64.4, 50.8 | 28.8 | 13.2 | 2.39 | 0.00 | 1.60 | 4.29 |
+| A2 | 18–19% | 455 | 65.2, 66.8, 66.8 | 33.8 | 14.8 | 2.53 | 1.77 | 2.12 | 5.36 |
+| B2 | 19% | 532 | 51.4, 51.9, 50.4 | 28.0 | 12.8 | 2.34 | 0.00 | 1.58 | 4.17 |
+
+All figures except frames and medians are ms/frame.
+
+**Components, A → B:**
+- Indices: 1.04 → 0.015 ms, 252 → 3.6 reads.
+- Index ranges: 0.54 → 0.01.
+- Stream words: 1.18 → 0.03.
+- Buffer reads: 1,455 → 1,140, 2.18 → 1.73 ms.
+- Watch looks rise: 2,343 → 3,087, 4.39 → 5.36 ms. These are the new program and index
+  looks.
+
+**Watch-check rows (B, B2).** Program and index uses have 0 disagreements and 0 unknown.
+Skipping mode never read unchanged ranges back, so "different" is 0 by construction.
+
+**Frame rate.** Free combat moved from about 66.7 ms (4 vblanks) to about 50–52 ms (3 vblanks)
+in the matched-load pair, about +17% frames. The submit saves about 5.8 ms. The rest of the
+frame step comes from the frame no longer missing the third vblank; the equeue wait (S7b) is
+not attributed here.
+
+**Fault in B2, at quit only.** At 307 s, after the pipe's quit and after
+"presentation detached", before `DestroyWindow`, guest thread 82 took a host access
+violation (`c0000005`, rip `7fff0000000001f5`, source `142000388`,
+`player.out.txt:46472`). The measured rows end before it. A, A2 and B did not show it. The
+close path (P07a) is the same in A and B, so this needs a ledger row, not a revert.
