@@ -111,7 +111,372 @@ seen by the game at its frame rate; capture cost per observation (S1: PS5 captur
 guest 2–5 s at a 5-s cadence); the GAME OVER classifier on full-size frames. Score is not read
 (no digit reader); line progression comes from verified board clears.
 
-### C2, C4 — written when started
+### Granted runs 2026-12-03/04 (bus 04): lane 1 Tetris A/B and C1
+
+Single runs each, test-run, `tetris-ab` (route + watch, frame rows + progress, a capture every
+15 s). The A/B tests **lane 1's whole merge** (`5ed61d1`: P07a, P07b, P06, G35, close order),
+not S2/S4 alone. Before host `a61fc42f…` = `dba8d67` + the frame-row instrumentation only
+(`aa3dbdf` crates, applied in a detached checkout under `target/ab-before`); after host
+`a468abcf…` (`1e1e3b2`). Same package `986b73a3…`. Windows from the board classifier on
+captures (first `play` to the last `play` before `game-over`).
+
+| | Before (23:48) | After (23:59) |
+|---|---|---|
+| Active window | 144.6–251.7 s | 142.4–248.6 s |
+| **Machine load in window** | **33% mean, 14–86%** | **6% mean, 6–7%** |
+| Flips / fps; presents | 5,005 / 46.8; 46.8 | 6,238 / 58.8; 58.7 |
+| Median / p95 / p99 / max ms | 18.0 / 22.1 / 65.7 / 2,692 | 17.0 / 18.1 / 18.6 / 23.2 |
+| >33.34 ms; stalls >100 ms | 1.7%; 31 | 0%; 0 |
+| Alone batches / frame (waited ms) | **12.0** (1.58) | **1.0** (0.76) |
+| Target-shown waited ms / frame | 1.29 | 0.68 |
+| gfx10 buffer / draws / flip ms per frame | 16.9 / 14.9 / 1.84 | 14.4 / 12.8 / 1.44 |
+| Present (host flip call) ms, mean / p95 | 0.47 / 0.56 | 0.73 / 1.96 |
+
+**The load differs a lot between the two runs, so no FPS or frame-time gain is claimed.**
+Load-independent counts: alone batches 12 → 1 per frame (P06 does what it says); exposed
+waits 2.9 → 1.4 ms/frame. The host flip call got slower (0.47 → 0.73 ms, p95 0.56 → 1.96)
+while gfx10's nested flip time fell (1.84 → 1.44); unexplained, lane 1 to look. After run:
+**G40 closed by this quit** (close-order: detached before DestroyWindow, no surface error);
+audio 0 underruns, drift 0.0 ms. The before host has no close-order lines; its audio line
+shows 114 underruns and −22 s drift at the end (whole-run diagnostic window, heavy load).
+PS5 submits counted: 31,417 command buffers in the after run.
+
+**C1 run (00:10:45–00:14:45): the route failed, so no placement happened.** The `Square` press
+on the menu (82.8 s) was acknowledged, but the library screen never came (`074-library.png`
+still shows the menu); frames stalled briefly near the press (status fps 0.0 at 91.5 s). The
+route does not retry by design, so the run stopped at 147 s, player exit 0, no fault, G40
+closed again. G41 and the sustained policy are **not tested**. GAME OVER classification was
+confirmed on full-size frames in both A/B runs (`066`/`067-watch.png` → `game-over`).
+Fix found: the acceptance `dimensions` took the first capture (the player's 1280×720 page);
+it now takes the most common capture size (1920×1080 on these runs).
+
+### Route press retry (lead-approved after the C1 run)
+
+`play_screens.drive`: when a step's screen does not come within its wait, and the previous
+step's screen still matches **twice** (the same two-match rule, settle 0), that previous press
+is sent once more, then the awaited screen must match twice again. One retry per press; never
+for the first screen or the skip dialog; any other miss keeps the original failure.
+Every retry is recorded in `route_result.retries` (step index, screen, press, time, awaited
+screen) and said as `RETRY PRESS …` in the report's route section. Tests:
+`test_play_route_retry.py` (4: retried and recorded, second miss stops, no retry unless the
+earlier screen still shows twice, first screen never retried); `test_play_trust.py` updated.
+
+### C2 — Neptunia strict combat (CPU part; checkpoints unfilled)
+
+The X9-CONTROLS strict design compared each action's after-frame with a fixed after-image,
+which cannot hold in a moving fight. C2 instead separates **state** from **response**
+(`play_combat.py`, external reviewed manifest `neptunia-combat.json`, not written here):
+
+- **Combat state:** tutorial overlay gone and every reviewed static HUD checkpoint (portrait
+  panel, objective line, minimap frame — regions to choose from S1-style captures) within its
+  limit (≤8).
+- **Response:** in the action's declared localized region (`move` for both sticks, `camera`,
+  `attack`, optional `enemy`), before and after differ by at least the calibrated
+  `min_change` (> 8, twice a HUD limit), and the HUD still matches afterwards, so a loading
+  screen, menu or overlay never counts. Region samples are kept in memory per capture, not in
+  activity.json.
+- **Sustained cycles** (`play_sustain.strict`): after the four strict probes, the S1 cycle
+  (left, camera, attack, right, attack, camera) for `sustain` seconds with every action proved;
+  a missed response is a mismatch; the encounter ending (HUD gone) ends the sample. Either
+  fails `sustained_verified`. Scenario `neptunia-combat` (300 s of cycles, frame rows).
+  Preflight refuses it until the manifest exists and is reviewed (inconclusive, nothing
+  started).
+- **Still needed (GPU, later):** one observation run to capture full-size HUD and action
+  frames; then choose regions and `min_change` from those, review, write the manifest outside
+  the repo. No values were invented here. **Lead decision:** the change-based response
+  proof replaces X9-CONTROLS's after-template rule; accept or return.
+
+**No-input baseline (lead condition, accepted design):** fights animate by themselves, so each
+action is proved by `play_sustain.proved`: a capture, the same interval without input
+(hold + 0.55 s, the pulse's own length), the before capture, the pulse, the after capture.
+`Combat.measure` passes only if the region's change over the action reaches `min_change` AND
+exceeds the no-input change by the manifest's calibrated `margin` (> 0, required); the HUD
+must match in all three frames. `Combat.response` without a baseline now refuses. Each
+action records change, baseline, minimum and margin, and the report's controls table shows
+`change / baseline (min, margin)` beside every response. Directional movement (minimap shift
+in the pressed direction) is **not** checked: it needs its own calibrated minimap region.
+Calibration material: scenario `neptunia-calibrate` (observation only, frame rows) captures
+every cycle action as a no-input/action triple for 240 s; regions, minimums and margins are
+then chosen from those captures by review. Test added in `test_play_frames.py`.
+
+Tests: `test_play_combat.py` (5: manifest absent/unreviewed/incomplete/weak refused; HUD gates
+the state and only a localized change above the minimum counts; preflight refusal; proved
+cycles pass the gate; a mismatch or the encounter ending fails it). Full suite 184 passed.
+
+### Granted runs 2026-12-04 01:07–01:18 (bus 04): C1 rerun, C2 calibration
+
+**C1 (`tetris-sustained`, 01:07:06–01:15:34, player exit 0, no fault, G40 closed by the quit).**
+Route 8/8 with **no retry needed** (`retries: []`). Sustained placement from 162 s to 366 s:
+**34 pieces placed, 9 line clears verified by the model; the game showed LINES 10, LEVEL 2,
+SCORE 1,902 at 3:11 game time** (gravity-only play topped out at ~1:50). **Hold = `R1`**
+(verified by the HOLD box filling; `L1` did nothing visible). Verified active intervals cover
+most of 162–365 s. The policy did not top out; it stopped at 366 s because the board read
+`unknown` for 8 s.
+
+- **G41 cause (resolved; harness, not input):** landings were not exact in 23 of 34 drops,
+  at the 0.15 s hold (2 of 4) **and** the 0.05 s tap (21 of 30) alike, always with *more*
+  observed cells than expected (e.g. 26 vs 4). The captures show the hard drop's fading
+  colour **trail** above the landing (`072-sustain_landed.png`), which `play_board` read as
+  settled cells. Input repeat would only affect long holds; it doesn't. Fix:
+  `Player.settled_view` re-captures after a drop until two captures agree on the settled
+  cells (≤3 extra looks).
+- **Why it stopped:** Time Warp's dark patterned tiles (48, 98, 48) and brightened cells
+  (227, 209, 145) were not colours, so pieces resting on them looked floating → two floating
+  pieces → `unknown`. `colour()` now reads them as `tile` / `pale` (occupied); 90 of the run's
+  105 sustain captures now classify `play`; the rest are trail/countdown frames that the
+  waits handle. Test added.
+
+**C2 (`neptunia-calibrate`, 01:15:51–01:17:57): no calibration material.** At the title
+(107 s) the Cross press was acknowledged but its **release reply was lost** during a frame
+stall (status fps 0.0 at 102 s; the release had a 0.5 s budget), and the route stopped by
+rule. Player quit cleanly (close order correct). The retry did not fire (it covers a missing
+screen, not a lost release). Fix: route releases get 2 s and one re-send (idempotent).
+Lane 2's title press that did not advance is the case the retry covers; it did not occur here.
+
+### Before the reruns (lead, 2026-12-04)
+
+- Release re-send test: `test_play_release.py` (3: a lost reply is re-sent once with 2 s; two
+  lost or a rejected reply still stop; an answered release is not re-sent).
+- Merged main `958b7a3` (includes `59993cf`: S7 cuts, S7a/S7b, present fixes) as `04ab806`;
+  fmt, clippy `-D warnings`, `cargo test -p cli` all pass, Python 190 OK. Host rebuilt:
+  `baf13666…` (`04ab806`, clean).
+- Worktree package copies relinked against it (`psxrs-build relink --outdir … --priority
+  below`, 2 s each, kept objects 155/192, no re-translation): Tetris image `986b73a3…` →
+  **`9fd224eb7c81c21ee530e723e2c002d479ce8d855f915a47a71d107d7e0df77b`**, Neptunia
+  `09ce5872…` → **`65ccafaedf03651685172f5913a38b11946865e0e66c0a3e45a338d00336ca89`**; runner
+  in both = the host. Scenarios still pin the old hashes, so the reruns pass
+  `--image-sha256`.
+
+### Granted runs 2026-12-04 01:49–02:04 (bus 04, merged host `baf13666…`, relinked copies)
+
+**C1 (01:49:49–01:53:20): no placement.** Route 8/8, no retry, no release re-send needed.
+The first look gave the countdown 8 s and saw only `2` and `GO!` (two captures, 5 s apart,
+machine load 80%), so the run stopped before the first piece. Player exit 0, no fault, G40
+closed. Fix `9c50fea`: up to 30 s for the first piece (sim test with a 12-look countdown).
+Exact landings, the full 330 s and the G41 fix remain **untested live**.
+
+**C2 calibration (01:53:45–02:03:49): completed, 24 no-input/action triples** (move_left 4,
+move_right 4, camera 8, attack 8), route 6/6 with no retry, G40 closed, no fault. Kept for
+calibration: `build/play/20261204-015345-c2-neptunia-calibrate` (147 captures; delete after
+C2 calibration). Region statistics (mean absolute difference, `play_observe.region`):
+
+| Candidate | Result |
+|---|---|
+| HUD "static" regions (objective text, duties banner, control hints, portrait) vs one frame | median 12–18, max 31–59: semi-transparent panels over the moving world; **no limit ≤ 8 holds** |
+| camera, world band `[0.25, 0.05, 0.5, 0.3]` | action > baseline in **8/8** (margins 6.7–39.2); action 35.5–52.1, baseline 0.4–38.9 |
+| move_left / move_right, same band | 3/4 and 4/4 (one −7.3) |
+| attack, any region (player, around, world, minimap, ground) | no separation (mean margin −2.3 to +8.5, signs mixed) |
+
+**Proposal for review (not installed):** camera `world [0.25, 0.05, 0.5, 0.3]`, `min_change`
+30, `margin` 5 (passes 8/8 here). The rest cannot be calibrated with region difference:
+(1) HUD checks need a text mask (compare only pixels bright in the reference glyphs);
+(2) movement needs direction (horizontal shift of the world band, or the minimap arrow);
+(3) attack needs a hit signal (damage numbers / hit-spark colour count near the player).
+These are CPU changes against the kept captures; no new run is needed to try them.
+
+### C2 measures against the kept captures (lead-approved, CPU)
+
+Evaluated on the 24 triples of `20261204-015345-c2-neptunia-calibrate` (scratch scripts outside
+the repo; only `play_combat` code is used for the HUD and camera figures).
+
+- **HUD text mask — works, built.** `play_combat.glyphs`: with `mask` set, a HUD check
+  compares only the sample pixels whose every channel is ≥ `mask` in the reference (≥20
+  pixels required). Candidates `objective [0.02,0.155,0.12,0.04]`, `duties
+  [0.06,0.055,0.22,0.035]`, `name [0.02,0.72,0.05,0.22]`, mask 190 (173/227/243 pixels):
+  **combat frames ≤ 0.36** on all three (86 frames incl. probes); **every non-combat frame
+  ≥ 10.65** on at least one (60 frames: notices, title, story, skip dialogs, tutorial, white
+  transitions; the closest is the white notice frame). Test added (mask ignores the world
+  behind the glyphs; a too-sparse mask is refused).
+- **Camera — works (accepted values).** `world [0.25,0.05,0.5,0.3]`, `min_change` 30, `margin`
+  5: 8/8 camera actions pass through `Combat.measure` (change 35.5–52.1 vs baseline 0.4–38.9).
+- **Directional movement — does not separate; not built.** Horizontal shift of the world band
+  (column-profile alignment, ±40 samples): LLeft 0/0/0/+3, LRight 0/0/−32/−22 (base intervals
+  0 to ±10). The camera follows the player, so the world rarely shifts on a move. (Camera
+  itself: RLeft +23..+40 in 4/4, RRight in 1/4.)
+- **Attack hit signal — does not separate; not built.** Bright warm / white pixel count near
+  the player (`[0.3,0.15,0.5,0.65]`): the after-minus-before count beat the base-minus-before
+  count in only 4/8 attacks (one baseline swing of +370 from an effect already on screen).
+
+**Proposed manifest for review (not installed):**
+
+```json
+{"reviewed": true,
+ "hud": {"objective": {"file": "combat/hud.png", "region": [0.02,0.155,0.12,0.04], "limit": 3, "mask": 190},
+         "duties":    {"file": "combat/hud.png", "region": [0.06,0.055,0.22,0.035], "limit": 3, "mask": 190},
+         "name":      {"file": "combat/hud.png", "region": [0.02,0.72,0.05,0.22], "limit": 3, "mask": 190}},
+ "responses": {"camera": {"region": [0.25,0.05,0.5,0.3], "min_change": 30, "margin": 5}}}
+```
+
+`combat/hud.png` would be `074-calib_before_move_left.png` from the kept run, copied under
+`%LOCALAPPDATA%\psxrs\references\neptunia\` after review. `play_combat.load` still requires
+`move` and `attack` responses, so **this manifest is refused as incomplete**: strict C2 cannot
+pass until movement and attack have a signal that beats the no-input baseline. Options for
+the lead: player-relative displacement against the ground (needs feature tracking), the
+minimap's enemy dots relative to the player arrow, damage-number glyph detection, or the
+enemy HP bar; or accept a C2 gate on HUD + camera + issued inputs only (weaker; owner rule
+says no inference from issued commands alone).
+
+### C2 movement (minimap) and attack (HP bar / damage numbers) on the kept captures
+
+- **Minimap movement:** enemy-dot centroid (orange pixels inside the minimap circle, centre
+  (1755, 169), radius 105) relative to the player arrow at the centre. Displacement magnitude
+  over the action vs the no-input interval: LLeft 16.1/4.6, 45.8/15.2, **3.4/12.3**,
+  45.7/0.1; LRight 25.6/6.3, **12.8/11.1**, 48.6/10.2, 37.9/1.6 → beats the baseline by ≥ 5 in
+  **6/8**. **Direction is not checkable:** the minimap is north-up (fixed N), so "left" on the
+  stick maps to a minimap direction only through the camera heading, which nothing reads yet
+  (x-sign agrees with the pressed side in 6/8, by chance or heading). Does not separate.
+- **Attack:** **no enemy HP bar is on screen** in any of the 24 triples (no lock-on was
+  pressed). Damage numbers appear in 6/8 after-frames and 1/16 base/before frames (manual
+  look), but a pixel-colour count conflates them with white enemy bodies and slash effects
+  (4/8). Digit templates would need 0–9 crops; this run shows only some digits.
+- **Neither is built.** Proposed run: `neptunia-calibrate-hits` (observation only, frame rows):
+  per cycle L2 lock-on (to bring up the target's HP bar, if lock-on shows one) before three
+  attacks, and four move pairs; ≈270 s → about 10 cycles: ~30 attack and ~40 move triples,
+  plus lock-on frames. A scenario `cycle` override (`play_sustain.cycle`, tested) makes this a
+  scenario, not code. The camera heading for the minimap direction needs a separate decision
+  (e.g. read the minimap's view cone, if it has one, from the new frames).
+
+### C2 movement built: minimap displacement (lead: no direction check)
+
+`play_minimap.py` + `play_combat` response `type: minimap` (`centre`, `radius`,
+`min_change`, `margin`): the enemy dots' centroid relative to the arrow at the centre; the
+response is its displacement over the action, which must reach `min_change` and beat the
+no-input displacement by `margin`; a frame with no dots measures nothing (fails, says why).
+Through the real `Combat.measure` on the kept move triples with `centre [1755,169]`,
+`radius 105`, `min_change 15`, `margin 5`: **6/8 pass** (16.0/4.6, 25.7/6.3, 45.8/15.3,
+48.6/10.1, 45.7/0.2, 37.9/1.7); fails 12.7/11.1 and 3.5/12.2 (not yet known whether the player
+moved there). Test added. Values are proposals; `neptunia-calibrate-hits` adds ~40 move
+triples to confirm or tune them, and the attack signal still has none.
+
+### Granted runs 2026-12-04 03:08–03:29 (bus 04, host `baf13666…`, relinked copies)
+
+**C1 (`tetris-sustained`, 03:08:29–03:18:08): every landing exact.** Route 8/8, no retry.
+Sustained placement 149.8–434 s: **30 pieces, 30/30 drops exact** (0.15 s and 0.05 s holds),
+**10 line clears verified**, Hold on `R1` verified, verified-active intervals over most of it.
+**G41 is fixed** (the settle look removed every phantom landing). It stopped at 434 s, 285 s
+into its 330 s budget, not by top-out: **Time Warp opened a retro era** (a Game Boy-style
+LCD board, "17 CLEAR A DOUBLE"), which `play_board` does not read, so the board went
+`unknown` and the strict run ended as inconclusive. Player exit 0, no fault.
+Consequence: Time Warp Score Attack cannot give a 600-s sample with a modern-board reader
+alone; either read the warp eras or choose a mode without warps (C4 looks at other modes).
+
+**C2 hits (`neptunia-calibrate-hits`, 03:18:18–03:28:38): completed, 27 triples** (attack 9,
+lock_on 6, move_left 6, move_right 6; fewer cycles than planned, captures ~2 s each), no
+fault. Kept: `build/play/*-c2-neptunia-hits` (with the earlier calibrate folder, until the
+manifest is reviewed).
+
+- **Lock-on shows the target's HP bar:** a red bar under the locked enemy's name with a
+  chevron, in 5 of 6 lock-on after-frames. It follows the target on screen.
+- **Attack via the bar:** a longest-red-run locator sees clear drops in some attacks
+  (135 → 72, 71 → 34 px) but is confused by red scenery (constant 195–197 px runs) and by the
+  bar moving; several attacks visibly miss. **Not built.** Next (CPU, these captures): find
+  the bar from the lock-on chevron below the name and measure its red fraction; and because
+  swings miss, gate attack on "at least one proven hit (bar drop beating its baseline) per N
+  attacks" rather than every press — a lead decision.
+- **Movement (minimap) confirmed:** 12 new move triples, displacement vs no-input:
+  24.1/10.8, 55.2/20.5, 52.3/22.4, 35.9/15.9, 51.5/8.4, 48.7/8.1, 9.5/0.0, 29.2/2.0,
+  41.1/14.4, 18.1/5.8, 50.2/24.2, 20.5/5.5. With min 15 / margin 5: **11/12** (the 9.5 move
+  misses the minimum); with **min 9 / margin 5: 12/12** here and 6/8 on the first set
+  (18/20 overall). Proposed: `min_change 9`, `margin 5`.
+
+### C2 attack built: lock-on HP bar, periodic gate (lead decisions 2026-12-04)
+
+- `play_hpbar.py`: the locked target's bar is a red run whose left end + half the full width
+  sits over the cream lock-on chevron (20–75 px below); its red length over the full width
+  (197 px) is the HP fraction. Red scenery without a chevron is ignored.
+- `play_combat` response `type: hpbar`: a lock-on is proved by the bar appearing; an attack
+  by the bar's drop beating the drop over its no-input interval by `margin` (≥ `min_drop`);
+  a bar gone after the attack while the minimap loses ≥ `defeat_dots` enemy-dot samples is a
+  **defeat**. Minimap centroids now carry their dot count.
+- `play_combat_cycle.py` (strict sustained C2): each cycle = lock-on, three attacks, move left,
+  camera right, move right, camera left. Moves/camera proved per press; the cycle's attacks
+  proved together (one hit or defeat, after a proved lock-on). Over the sample the locked HP
+  must fall by `progress_drop` in all, or an enemy must be defeated (`progressed`);
+  `sustained_verified` requires it. The strict probes skip the single attack (cycles prove it).
+- Kept hits triples, `fraction()` per lock-on/attack (base, before, after): lock-ons found
+  the bar in 4/6; attack drops 0.995→0.964, 0.142→0.091, 0.685→0.365, 0.36→0.137 (hits),
+  0.36→gone (likely a defeat), and misses at full HP (1.0→1.0); target switches show as rises
+  (0.066 → 0.68 on lock-on). By the cycle rule: cycles 1, 2, 3, 5 proved; 4 (no bar at all)
+  and 6 (bar lost before the attack) fail. The full-manifest pass through `play_combat` was
+  stopped for the quiet window and will be finished before the manifest is final.
+- Tests: `test_play_combat.py` (HP bar found by its chevron, a hit beats its baseline, a
+  drift does not, lock-on needs the bar), `test_play_combat_cycle.py` (one hit per cycle
+  proves it; a defeat counts; misses, no progress, a failed press or the encounter ending
+  fail). Python suite 196 OK.
+
+**Proposed full manifest for review (not installed; HP bar values from this evaluation):**
+
+```json
+{"reviewed": true,
+ "hud": {"objective": {"file": "combat/hud.png", "region": [0.02,0.155,0.12,0.04], "limit": 3, "mask": 190},
+         "duties":    {"file": "combat/hud.png", "region": [0.06,0.055,0.22,0.035], "limit": 3, "mask": 190},
+         "name":      {"file": "combat/hud.png", "region": [0.02,0.72,0.05,0.22], "limit": 3, "mask": 190}},
+ "responses": {
+   "camera": {"region": [0.25,0.05,0.5,0.3], "min_change": 30, "margin": 5},
+   "move":   {"type": "minimap", "centre": [1755,169], "radius": 105, "min_change": 9, "margin": 5},
+   "attack": {"type": "hpbar", "rows": [100,800], "shortest": 12, "full_width": 197,
+              "chevron_below": [20,75,25], "chevron_pixels": 6, "min_drop": 0.03,
+              "margin": 0.02, "progress_drop": 0.2, "defeat_dots": 6}}}
+```
+
+### C2 manifest approved and installed (2026-12-04)
+
+Lead rule added and built (`da16119`): a lock-on without a bar is a **no-target** cycle (no
+attacks; `play_approach` presses the left stick toward the nearest minimap enemy, learning
+the minimap-to-stick quarter turn from whether the dot got closer; the press is navigation,
+never a proved response); more than a third no-target cycles fails ("couldn't engage");
+every targeted cycle must pass the attack rule; whole-sample HP progress or defeat stands.
+
+End-to-end through `play_combat` with the approved manifest on the 27 kept hits triples:
+every frame `play` (masked HUD); **moves 12/12**; lock-on found the bar 4/6 (2 no-target);
+targeted cycles: hit 0.031, hit 0.051, hit 0.32 + a defeat (bar gone, fewer minimap dots),
+and one where the bar was lost before the attack (fails) → 3/4 targeted cycles pass;
+no-target 2/6 = exactly the one-third cap. Camera: 8/8 on the first set (no camera actions
+in the hits cycle). Python suite 199 OK.
+
+Installed (outside the repo): `%LOCALAPPDATA%\psxrs\references\neptunia-combat.json` and
+`combat\hud.png` (sha256 `f8a3c140…`, capture 074 of the first calibration run);
+`neptunia-combat` preflight accepts it (12 references). Both calibration capture folders
+deleted.
+
+### C4 — plan (run pending the GPU queue)
+
+Tetris Time Warp's own mode list (sources: the Netflix *Tetris Time Warp* help page and GOG
+reviews of *Tetris Forever*; to be confirmed in-game): **Score Attack** (endless, warps on —
+what C1 used), **Modern Marathon** (150 lines, **no Time Warps**, modern board, Hold),
+**1989 Marathon** (150 lines, no warps, 1989 board), a 3-minute Time Attack (warps stop the
+clock), plus 40-line variants added later. Modern Marathon is the candidate for the §7.4
+600-s sample on one board style (with its own baseline). Scenario `tetris-modes`: route to
+the game-type list, capture every entry (Down ×5), take the second entry (expected Modern
+Marathon), its setup, then the C1 policy for 400 s; records the first stop, if any.
+
+### C4 run (`tetris-modes`, 03:58:08–04:06:45, bus 04, single run)
+
+**Game-type list (captures 057–062):** Time Warp Score Attack ("highest score in Tetris Time
+Warp"); 3-Min. Time Attack ("freeze the clock … with Time Warps"); **Modern Marathon ("Clear
+150 lines in a traditional Marathon without Time Warps")**; 40-Line Attack (warps stop the
+clock); 1989 Marathon (150 lines, no warps, "locked in the era from 1989"); 1989 40-Line
+Attack. Modern Marathon is the **third** entry, not the second: the run started
+**3-Min. Time Attack** (setup: START, LEVEL 1–9, MUSIC).
+**Placement there:** 168.9–373.8 s, 22 pieces, **22/22 exact landings**, 6 lines, Hold `R1`,
+modern board throughout (no warp appeared in those 3 minutes). **First stop:** the mode's own
+end, "TIME ATTACK COMPLETE — LINES 6, SCORE 1,104, LEVEL 1" (read as `unknown`, so the run
+ended inconclusive; not a fault). Player exit 0. Modern Marathon itself is **not yet run**.
+Fixed: `tetris-modes` now takes Down ×2; new `tetris-marathon` scenario goes straight to
+Modern Marathon for the §7.4 sample.
+
+**End-of-mode state (lead, CPU):** `play_board_end.summary` reads the end summaries as
+centred light text lines (4–6 lines, each ≤ 33 px tall, ≥ 20 px apart, no board border): a
+short title (≤ 260 px, "GAME OVER") is `game-over`, a long one ("TIME ATTACK COMPLETE",
+~366 px; a Marathon completion screen is expected to be long) is **`complete`**. The fixed
+GAME OVER rows and the sinking-board rule stay first. Checked on the 1/3-scale upscaled
+TIME ATTACK COMPLETE and GAME OVER frames (complete / game-over / game-over ×3, play ×3);
+full-size recheck on the Marathon run. A `complete` observation ends the sustained sample
+without an error (`stats.completed`), never as a pass when shorter than its budget. Tests in
+`test_play_board.py` and `test_play_tetris.py`. Python 201 OK (one known timing-sensitive
+subprocess test failed once under load and passed on rerun).
+
+### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
 `play.py`, focused tests; `crates/build/src/cli/lift_run/frame_rows.rs` (new) and its hook in

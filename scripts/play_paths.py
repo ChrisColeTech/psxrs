@@ -19,7 +19,8 @@ def resolve_references(scenario, environ=None):
     if 'references' in scenario:
         scenario['references'] = resolved(scenario['references'])
     controlled = scenario.get('controlled', {})
-    for key in ('tutorial_reference', 'loading_reference', 'response_references'):
+    for key in ('tutorial_reference', 'loading_reference', 'response_references',
+                'combat_references'):
         if key in controlled:
             controlled[key] = resolved(controlled[key])
     return scenario

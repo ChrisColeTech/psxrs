@@ -60,6 +60,12 @@ class Neptunia:
         if self.observation_only:
             self.loading = region(play_png.decode(spec['loading_reference']), LOADING_LABEL)
             return  # Acquisition never reads/depends on an action-response manifest.
+        self.combat = None
+        if spec.get('combat_references'):  # C2: HUD state + localized responses
+            import play_combat
+            found = play_combat.load(spec['combat_references'])
+            self.combat = play_combat.Combat(found) if found else None
+            return
         path = Path(spec['response_references'])
         if path.is_file():
             manifest = json.loads(path.read_text(encoding='utf-8'))
@@ -85,6 +91,8 @@ class Neptunia:
             if all(score <= 4 for score in scores):
                 return dict(state='tutorial', reason='Basic Controls header/footer/page match', scores=scores)
             gone = all(score >= 15 for score in scores)
+            if getattr(self, 'combat', None):
+                return dict(self.combat.observe(image, path, gone), scores=scores)
             if self.observation_only:
                 content = frame_content(image, self.loading)
                 return dict(state='unknown', overlay_gone=gone, scores=scores, **content,
@@ -100,9 +108,13 @@ class Neptunia:
             return dict(state='unknown', reason='unreadable checkpoint')
 
     def ready(self, kind, observation):
+        if getattr(self, 'combat', None):
+            return self.combat.ready(kind, observation)
         return observation.get('state') == 'play' and observation.get('checks', {}).get(kind+'_before', False)
 
     def response(self, kind, before, after):
+        if getattr(self, 'combat', None):
+            return self.combat.response(kind, before, after)
         return (self.ready(kind, before) and after.get('state') == 'play'
                 and after.get('checks', {}).get(kind+'_after', False)
                 and not after.get('checks', {}).get(kind+'_before', False))

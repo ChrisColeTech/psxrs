@@ -50,11 +50,13 @@ class Trust(unittest.TestCase):
     def test_route_outcome_records_exact_failed_stage_and_stops(self):
         run = types.SimpleNamespace(say=mock.Mock(), press=mock.Mock())
         route = [dict(screen='title', press='Cross'), dict(screen='menu', press='Square')]
-        with mock.patch('play_screens.seen', side_effect=[None, play_screens.Missing('no menu')]):
+        # The retry check finds the title gone too, so no retry press: the menu's miss stands.
+        missing = [None, play_screens.Missing('no menu'), play_screens.Missing('no title')]
+        with mock.patch('play_screens.seen', side_effect=missing):
             self.assertFalse(play_screens.drive(run, route, {}))
         run.press.assert_called_once_with('Cross', 'title')
         self.assertEqual(run.route_result, dict(required=True, verdict='failed', stage='menu',
-                                               completed=1, reason='no menu'))
+                                               completed=1, reason='no menu', retries=[]))
 
     def test_route_input_exception_retains_failed_stage(self):
         run = types.SimpleNamespace(say=mock.Mock(), press=mock.Mock(side_effect=OSError('pipe')))

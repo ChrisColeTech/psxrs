@@ -20,13 +20,16 @@ PRESENT_MODE = 'not logged by the host (gpu chooses MAILBOX, then IMMEDIATE, the
 
 
 def dimensions(folder):
-    """Width and height of the first capture (the presented frame), from its PNG header."""
+    """The most common capture size (the presented frame), from the PNG headers. Not the first
+    capture: before the title's first frame a capture is the player's own window page."""
+    sizes = {}
     for path in sorted(Path(folder).glob('game/captures/*.png')):
         with path.open('rb') as stream:
             head = stream.read(24)
         if head[:8] == b'\x89PNG\r\n\x1a\n' and head[12:16] == b'IHDR':
-            return list(struct.unpack('>II', head[16:24]))
-    return None
+            size = struct.unpack('>II', head[16:24])
+            sizes[size] = sizes.get(size, 0) + 1
+    return list(max(sizes, key=sizes.get)) if sizes else None
 
 
 def progress(folder, low, high):

@@ -45,7 +45,7 @@ def route_markdown(route):
 
 
 SAID = ('seen:', 'again:', 'dialog on', 'NO MORE', 'route is done', 'GAME STOPPED', 'GPU 1',
-        'ACTIVATED', 'test_run_used', 'END:', 'PRESS', 'OPERATOR', 'NOT ON')
+        'ACTIVATED', 'test_run_used', 'END:', 'PRESS', 'OPERATOR', 'NOT ON', 'RETRY')
 
 
 def said(folder):
