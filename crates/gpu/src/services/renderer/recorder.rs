@@ -21,9 +21,12 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use super::request::{Bound, DrawRequest, KeptTexture, TextureKey};
 use crate::model::Error;
 use crate::services::command_thread::CommandThread;
-use crate::services::completion::{Completion, Done};
+use crate::services::completion::Done;
 use crate::services::flushes::Flush;
 use crate::services::platform::RenderDevice;
+#[path = "recorder_sent.rs"]
+mod sent;
+use sent::Sent;
 
 /// Draws that may wait to be recorded: about two of Neptunia's frames.
 const QUEUED_DRAWS: usize = 640;
@@ -172,33 +175,6 @@ fn refused(request: &DrawRequest) -> Result<(), Error> {
         }
     }
     Ok(())
-}
-
-/// A batch sent through the queue: its own `Done` once the queue has sent it.
-struct Sent {
-    thread: Arc<CommandThread>,
-    done: Mutex<Option<Option<Done>>>,
-}
-
-impl Completion for Sent {
-    fn wait(&self, _: u64) -> Result<(), Error> {
-        let sent = || {
-            self.done
-                .lock()
-                .map(|it| it.clone())
-                .map_err(|_| poisoned())
-        };
-        let done = match sent()? {
-            Some(done) => done,
-            None => {
-                // Not sent yet: what was queued before it, and it, are sent by the end of
-                // the queue. A failure or a stop there is this batch's.
-                self.thread.drain()?;
-                sent()?.ok_or_else(|| Error::Driver("a queued batch was never sent".into()))?
-            }
-        };
-        done.map_or(Ok(()), |done| done.wait())
-    }
 }
 
 #[cfg(test)]
