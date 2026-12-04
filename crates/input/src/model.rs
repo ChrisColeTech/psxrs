@@ -107,8 +107,22 @@ pub struct Output {
     pub light_bar: Option<[u8; 3]>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A pad's motion sensors, in the pad's own frame (a DualSense's or DualShock 4's, as its
+/// reports and SDL give it): acceleration in G, gravity included, and turn rate in radians a
+/// second.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Motion {
+    pub acceleration: [f32; 3],
+    pub angular_velocity: [f32; 3],
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Event {
+    /// A pad's motion sensors gave a new reading.
+    Motion {
+        device: String,
+        motion: Motion,
+    },
     /// A pad's sticks or triggers moved.
     Axes {
         device: String,

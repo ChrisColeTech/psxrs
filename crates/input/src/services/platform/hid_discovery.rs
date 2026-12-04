@@ -12,6 +12,7 @@ pub struct DeviceInfo {
     pub product_id: u16,
     pub input_len: u16,
     pub output_len: u16,
+    pub feature_len: u16,
     pub product: String,
     pub bluetooth: bool,
 }
@@ -73,6 +74,7 @@ fn describe(path: Vec<u16>) -> Option<DeviceInfo> {
             product_id: attributes.ProductID,
             input_len: caps.InputReportByteLength,
             output_len: caps.OutputReportByteLength,
+            feature_len: caps.FeatureReportByteLength,
             product: String::from_utf16_lossy(&name[..length]),
             bluetooth: lower.contains("bthenum") || lower.contains("{00001124-"),
         }

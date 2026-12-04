@@ -1,3 +1,4 @@
+mod bound;
 mod history;
 pub(crate) mod lifecycle;
 mod wrap;
@@ -7,6 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::registry_error::RegistryError;
 use crate::{Args, Backend, Value};
+pub use bound::{BoundCall, BoundImport};
 use history::History;
 
 pub type HostFunction = Arc<dyn Fn(&dyn Args) -> Result<Value, RegistryError> + Send + Sync>;
@@ -159,7 +161,11 @@ impl Registry {
 
     pub fn call(&self, call: Call<'_>) -> Result<Value, RegistryError> {
         let key = (call.module.to_owned(), call.nid.to_owned());
-        let entry = self.entries.get(&key);
+        self.answer(&call, self.entries.get(&key))
+    }
+
+    /// The one answer for a looked-up call and a bound one (`bound.rs`).
+    fn answer(&self, call: &Call<'_>, entry: Option<&Entry>) -> Result<Value, RegistryError> {
         let result = entry.map_or_else(
             || {
                 Err(RegistryError::new(
@@ -170,7 +176,7 @@ impl Registry {
             },
             |entry| (entry.function)(call.args),
         );
-        self.history.record(&call, entry, &result);
+        self.history.record(call, entry, &result);
         result
     }
 }

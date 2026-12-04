@@ -1,3 +1,7 @@
+use crate::constants::{
+    CENTRE, DUALSENSE_EDGE, FIRMWARE_REPORT, FIRMWARE_VERSION_AT, FIRMWARE_VIBRATION_V2,
+    REPORT_DEAD_ZONE,
+};
 use crate::model::Button;
 
 pub const VENDOR: u16 = 0x054c;
@@ -6,10 +10,12 @@ pub const DS5: u8 = 5;
 pub const USB: u8 = 1;
 pub const BLUETOOTH: u8 = 2;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct State {
     pub buttons: u32,
     pub axes: crate::model::Axes,
+    /// The sensors, from a full report.
+    pub motion: Option<crate::model::Motion>,
 }
 
 pub fn model(vendor: u16, product: u16) -> u8 {
@@ -39,11 +45,12 @@ pub fn decode(model: u8, transport: u8, report: &[u8]) -> Option<State> {
     if report.is_empty() || !matches!(model, DS4 | DS5) {
         return None;
     }
-    let (data, button_offset, full) = match transport {
+    let (data, button_offset) = match transport {
         USB if report.len() == 64 && report[0] == 1 => {
-            (&report[1..], if model == DS5 { 7 } else { 4 }, true)
+            (&report[1..], if model == DS5 { 7 } else { 4 })
         }
-        BLUETOOTH if report[0] == 1 && report.len() >= 10 => (&report[1..], 4, false),
+        // The short Bluetooth report: sticks, buttons, triggers; no sensors.
+        BLUETOOTH if report[0] == 1 && report.len() >= 10 => (&report[1..], 4),
         BLUETOOTH if report.len() == 78 && report[0] == if model == DS5 { 0x31 } else { 0x11 } => {
             let expected = u32::from_le_bytes(report[74..78].try_into().ok()?);
             if crc(0xa1, &report[..74]) != expected {
@@ -52,7 +59,6 @@ pub fn decode(model: u8, transport: u8, report: &[u8]) -> Option<State> {
             (
                 &report[if model == DS5 { 2 } else { 3 }..],
                 if model == DS5 { 7 } else { 4 },
-                true,
             )
         }
         _ => return None,
@@ -78,8 +84,10 @@ pub fn decode(model: u8, transport: u8, report: &[u8]) -> Option<State> {
     set(extra & 0x20 != 0, bit(Button::Options));
     set(extra & 0x40 != 0, bit(Button::L3));
     set(extra & 0x80 != 0, bit(Button::R3));
-    set(full && system & 1 != 0, bit(Button::Ps));
-    set(full && system & 2 != 0, bit(Button::Touchpad));
+    // The third button byte holds PS and the touch pad's click in every report form (nxrs
+    // `sony.rs` reads PS from it in each; SDL's simple-report handler reads both).
+    set(system & 1 != 0, bit(Button::Ps));
+    set(system & 2 != 0, bit(Button::Touchpad));
     let hat = face & 15;
     set(matches!(hat, 7 | 0 | 1), bit(Button::Up));
     set(matches!(hat, 3..=5), bit(Button::Down));
@@ -88,14 +96,48 @@ pub fn decode(model: u8, transport: u8, report: &[u8]) -> Option<State> {
     // The sticks lead every report; the triggers sit before the buttons on a DualSense's full
     // report and after them everywhere else.
     let at = |index: usize| data.get(index).copied().unwrap_or(0);
+    let stick = |index: usize| stick(at(index));
     let triggers = if button_offset == 7 { 4 } else { 7 };
     let axes = crate::model::Axes {
-        left: (at(0), at(1)),
-        right: (at(2), at(3)),
+        left: (stick(0), stick(1)),
+        right: (stick(2), stick(3)),
         l2: at(triggers),
         r2: at(triggers + 1),
     };
-    Some(State { buttons, axes })
+    // Only the full reports carry the sensors.
+    let short = transport == BLUETOOTH && report[0] == 1;
+    let motion = (!short)
+        .then(|| super::sony_motion::motion(model, data))
+        .flatten();
+    Some(State {
+        buttons,
+        axes,
+        motion,
+    })
+}
+
+/// A stick byte with nxrs's dead zone: near the centre reads as the centre.
+fn stick(value: u8) -> u8 {
+    if value.abs_diff(CENTRE) <= REPORT_DEAD_ZONE {
+        CENTRE
+    } else {
+        value
+    }
+}
+
+/// Whether a DualSense's motors take "compatible vibration 2", from its firmware feature report
+/// (`FIRMWARE_REPORT`); a pad whose report is missing or short is taken to, as nxrs and SDL do.
+pub fn vibration_v2(product: u16, firmware: Option<&[u8]>) -> bool {
+    if product == DUALSENSE_EDGE {
+        return true;
+    }
+    match firmware {
+        Some(report) if report.len() > FIRMWARE_VERSION_AT + 1 && report[0] == FIRMWARE_REPORT => {
+            let at = FIRMWARE_VERSION_AT;
+            u16::from_le_bytes([report[at], report[at + 1]]) >= FIRMWARE_VIBRATION_V2
+        }
+        _ => true,
+    }
 }
 
 pub fn crc(seed: u8, bytes: &[u8]) -> u32 {

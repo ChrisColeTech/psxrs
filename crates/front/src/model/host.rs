@@ -24,6 +24,9 @@ pub trait FrontHost {
     /// A keyboard, real pad or control-pipe button changed state.
     fn button_changed(&mut self, device: &str, button: input::Button, pressed: bool);
 
+    /// A real pad's motion sensors gave a reading.
+    fn motion_changed(&mut self, _device: &str, _motion: input::Motion) {}
+
     /// The control pipe changed the shell touch state in 1280x720 coordinates.
     fn touch_changed(&mut self, x: u32, y: u32, pressed: bool);
 
