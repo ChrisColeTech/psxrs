@@ -512,3 +512,32 @@ numbers.
 - unknown compares;
 - checking mode compares and counts;
 - below the threshold, no look.
+
+**Sweep result** (same-process, median of 5 × 2,000; µs per call):
+
+| Bytes | 256 | 512 | 1 K | 4 K | 16 K | 128 K |
+|---|---|---|---|---|---|---|
+| Read + compare | 0.14 | 0.76 | 0.96 | 2.24 | 4.05 | 13.17 |
+| Look | 0.29 | 0.29 | 0.30 | 0.30 | 0.31 | 0.41 |
+
+The threshold is 512 B. Built as `0f8e1cf`. Checking mode and the unknown case reuse the
+texture/stream `watch_check` paths and are not tested separately: checking is read once
+from the environment.
+
+## S7c-2, S7c-3, S7c-4 (CPU done; device run and Neptunia A/B pending)
+
+| Commit | Change | Rule kept | Profile cost addressed |
+|---|---|---|---|
+| `65d42fe` S7c-2 | A buffer range bound twice in one draw is read once. The memo is cleared when each draw's reads begin | Sharing only within a draw (docs/09 §6.2) | 318 repeats, 0.43 ms |
+| `b57186f` S7c-3 | Integer-stream words are kept with the kept stream bytes, keyed by format, stride and offset | A pure function of bytes the watch already proved unchanged; new bytes drop them | 148 conversions, 1.16 ms |
+| `70cf034` S7c-4 | Index bytes go through the watch like streams (`index` watch-check kind). Least/greatest index is kept with kept bytes | Per-use look; read, compare and keep on any other answer | 246 reads (3.2 MB) 0.99 ms + ranges 0.48 ms |
+
+Not done: coalescing adjacent buffer ranges (S7c-2 second half). No span-length data yet;
+the next Neptunia progress run can count them.
+
+**A/B hosts.**
+- A: main `700b8c8`, built from an extracted tree under `target\ab-a` (`308ad123…`).
+- B: `f08ec84` (S7d-1, S7d-2 and the present-mode log on `700b8c8`), `target\release`
+  (`c8faf401…`). It is not rebuilt until after the A/B.
+- Both use the same unrelinked `neptunia-slots` package.
+- S7c-2/3/4 get their own A/B later.
