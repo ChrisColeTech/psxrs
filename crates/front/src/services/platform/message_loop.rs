@@ -4,9 +4,9 @@ use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CREATESTRUCTW, DefWindowProcW, GWLP_USERDATA, GetWindowLongPtrW, MSG, PostMessageW,
-    PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_KEYDOWN, WM_KEYUP,
-    WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN, WM_SYSKEYUP,
-    WM_TIMER,
+    PostQuitMessage, SetWindowLongPtrW, WM_CLOSE, WM_DESTROY, WM_DEVICECHANGE, WM_DPICHANGED,
+    WM_KEYDOWN, WM_KEYUP, WM_KILLFOCUS, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SIZE, WM_SYSKEYDOWN,
+    WM_SYSKEYUP, WM_TIMER,
 };
 
 use super::{
@@ -118,6 +118,13 @@ pub unsafe extern "system" fn procedure(
         // the panel's text follows the screen's scale
         WM_DPICHANGED => commands::repaint(hwnd),
         WM_TIMER => commands::tick(hwnd, state),
+        // A device arrived or left: the pads are scanned now (nxrs `device_changed`). A test
+        // run reads no pad, so its monitor has nothing to scan.
+        WM_DEVICECHANGE => {
+            state.session.monitor.rescan();
+            // SAFETY: the default procedure answers the change notification as Windows expects.
+            return unsafe { DefWindowProcW(hwnd, message, wparam, lparam) };
+        }
         title::MESSAGE => title::show(hwnd, &state.title),
         WM_PAINT => {
             let run = state.run_state.as_deref().unwrap_or("");
