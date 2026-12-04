@@ -46,7 +46,10 @@ pub(crate) fn register(registry: &mut Registry, state: &State) -> Result<(), Reg
             if !is_port(args, 0) {
                 return Ok(Value::Integer(INVALID_HANDLE));
             }
-            Ok(Value::Integer(service.port()?.pending.len() as u64))
+            let port = service.port()?;
+            Ok(Value::Integer(
+                (port.pending.len() + port.presenting) as u64,
+            ))
         }),
     )?;
     let service = Arc::clone(state);
@@ -80,15 +83,18 @@ pub(crate) fn accepted(
     if index != -1 && surface.is_none() {
         return Ok(Err(INVALID_INDEX));
     }
-    if index != -1 && port.pending.len() >= port.registered() {
+    // A flip handed to the GPU and not presented yet is queued too (`submit`).
+    if index != -1 && port.pending.len() + port.presenting >= port.registered() {
         return Ok(Err(FLIP_QUEUE_FULL));
     }
     Ok(Ok(surface))
 }
 
-/// Presents slot `index` (or a blank frame) and queues its flip for the next vblank.
+/// Presents slot `index` (or a blank frame) and queues its flip for the next vblank. A host
+/// that runs the GPU's work on its own thread presents after what was submitted before, and
+/// the flip is queued then (`GraphicsHost::present_then`); until then it counts as pending.
 pub(crate) fn submit(
-    service: &Service,
+    service: &State,
     index: i32,
     argument: i64,
     end_of_pipe: bool,
@@ -97,9 +103,31 @@ pub(crate) fn submit(
         Ok(surface) => surface,
         Err(code) => return Ok(code),
     };
-    if !crate::ps5_hle::present(service, index, surface)? {
-        service.host.present(surface.as_ref(), &*service.memory)?;
+    if crate::ps5_hle::present(service, index, surface)? {
+        return presented(service, index, argument, end_of_pipe).map(|()| 0);
     }
+    service.port()?.presenting += 1;
+    let after = Arc::clone(service);
+    let then: crate::Presented = Box::new(move |shown| {
+        let mut port = after.port()?;
+        port.presenting = port.presenting.saturating_sub(1);
+        drop(port);
+        shown?;
+        presented(&after, index, argument, end_of_pipe)
+    });
+    service
+        .host
+        .present_then(surface.as_ref(), &*service.memory, then)?;
+    Ok(0)
+}
+
+/// The flip of a presented buffer is queued, and completes now if the flip rate allows.
+fn presented(
+    service: &Service,
+    index: i32,
+    argument: i64,
+    end_of_pipe: bool,
+) -> Result<(), RegistryError> {
     let mut port = service.port()?;
     port.gpu_queued += i32::from(end_of_pipe);
     port.submit_tsc = platform::read_tsc();
@@ -110,8 +138,7 @@ pub(crate) fn submit(
     });
     drop(port);
     // Presented: it completes now if the flip rate allows (`pacing.rs`).
-    complete(service, Instant::now())?;
-    Ok(0)
+    complete(service, Instant::now())
 }
 
 /// Completes the oldest queued flip, if any, when the flip rate allows one at `at` (a vblank

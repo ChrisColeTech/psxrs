@@ -1,5 +1,6 @@
 mod batch_times;
 mod close_gate;
+mod command_thread;
 mod completion;
 mod diagnostics;
 mod draw_buffers;
@@ -28,6 +29,7 @@ mod watch_check;
 mod watch_many;
 
 pub use batch_times::{BatchTimes, take_batch_times};
+pub use command_thread::{CommandThread, Job as CommandJob};
 pub use completion::{Completion, Done};
 pub use draw_buffers::{DrawBuffers, take_draw_buffers};
 pub use executor::{Executor, Renderer};

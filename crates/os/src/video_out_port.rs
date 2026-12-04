@@ -61,6 +61,9 @@ pub(crate) struct Port {
     pub(crate) gpu_queued: i32,
     pub(crate) current: i32,
     pub(crate) pending: VecDeque<PendingFlip>,
+    /// Flips handed to a host that presents on its own thread, not presented yet: they count
+    /// as pending (`video_out_flip::submit`).
+    pub(crate) presenting: usize,
     pub(crate) vblank_count: u64,
     pub(crate) vblank_time: u64,
     pub(crate) vblank_tsc: u64,
@@ -89,6 +92,7 @@ impl Default for Port {
             gpu_queued: 0,
             current: -1,
             pending: VecDeque::new(),
+            presenting: 0,
             vblank_count: 0,
             vblank_time: 0,
             vblank_tsc: 0,

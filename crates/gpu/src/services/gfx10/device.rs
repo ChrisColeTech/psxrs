@@ -17,6 +17,11 @@ use crate::services::renderer::gfx10::Draw;
 /// Who has the host. It may be made when it is first asked for.
 pub trait HostSource: Send + Sync {
     fn host(&self) -> Result<&Host, RegistryError>;
+
+    /// The thread the host's command buffers run on, if they are queued (docs/12 F1).
+    fn commands(&self) -> Result<Option<&crate::CommandThread>, RegistryError> {
+        Ok(None)
+    }
 }
 
 impl HostSource for Host {
