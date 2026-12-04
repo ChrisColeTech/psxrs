@@ -10,6 +10,7 @@ use os::{Protections, RegistryError};
 
 use super::channel::Channel;
 use super::guest_access::Access;
+use crate::constants::guest::MAP_PAGE;
 
 pub(super) fn protect(
     (channel, thread): (&Channel, u64),
@@ -26,7 +27,7 @@ pub(super) fn protect(
     let request = format!("PROTECT {address:x} {size:x} {access:x}");
     let line = memory
         .watch
-        .changing(|| channel.transact(thread, &request))
+        .changing_at(|| (channel.transact(thread, &request), Some((address, size))))
         .map_err(failed)?;
     if line != "OK" {
         return Err(failed(line));
@@ -43,14 +44,24 @@ pub(super) fn map(
 ) -> Result<u64, RegistryError> {
     super::closed::check(&memory.closed, hint, size)?;
     let request = format!("MAP {hint:x} {size:x} {protection:x} {alignment:x}");
+    let mapped_at = |line: &str| {
+        let value = line.strip_prefix("MAPPED ")?;
+        u64::from_str_radix(value, 16).ok()
+    };
+    // The runner places whole 16 KiB pages (`map_place`); an answer it can't give moves all.
     let line = memory
         .watch
-        .changing(|| channel.transact(thread, &request))
+        .changing_at(|| {
+            let line = channel.transact(thread, &request);
+            let at = line
+                .as_deref()
+                .ok()
+                .and_then(mapped_at)
+                .filter(|at| *at != 0);
+            (line, at.map(|at| (at, size.next_multiple_of(MAP_PAGE))))
+        })
         .map_err(|error| protocol_error("map", error))?;
-    let mapped = line
-        .strip_prefix("MAPPED ")
-        .and_then(|value| u64::from_str_radix(value, 16).ok())
-        .ok_or_else(|| protocol_error("map", line.clone()))?;
+    let mapped = mapped_at(&line).ok_or_else(|| protocol_error("map", line.clone()))?;
     let given = if mapped == 0 { 0 } else { size };
     memory.protections.set(mapped, given, protection)?;
     Ok(mapped)
@@ -64,7 +75,7 @@ pub(super) fn unmap(
     let request = format!("UNMAP {address:x} {size:x}");
     let line = memory
         .watch
-        .changing(|| channel.transact(thread, &request))
+        .changing_at(|| (channel.transact(thread, &request), Some((address, size))))
         .map_err(|error| protocol_error("unmap", error))?;
     if line != "OK" {
         return Err(protocol_error("unmap", line));

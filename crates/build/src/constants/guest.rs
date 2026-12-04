@@ -13,6 +13,12 @@ pub const WATCH_REMEMBERED: usize = 1 << 20;
 /// overlap the previous one, 73.9% are within 64 pages, 77% within 256; 64 more pages cost a
 /// report 0.2-0.45 us against 1.89 us for a second call, 256 about as much as the call.
 pub const WATCH_MERGE_GAP_PAGES: u64 = 64;
+/// The runner's mapping granule: `MAP` places whole pages of this size (`map_place` in
+/// `lift/runner_transport_c/mappings.rs`).
+pub const MAP_PAGE: u64 = 0x4000;
+/// Layout changes (`MAP`, `UNMAP`, `PROTECT`) the tracker keeps by range; past this the older
+/// half goes, and a look from before them is "changed".
+pub const WATCH_MOVED_KEPT: usize = 4096;
 /// Maximum retained write-watch output allocation, in bytes (not number of pages).
 pub const WATCH_SCRATCH_BYTES: usize = 1 << 20;
 /// The main stack area's base in the guest (`LX_STACK`).
