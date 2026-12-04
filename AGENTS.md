@@ -89,9 +89,12 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 
 ## Machine rules
 
-- The lead assigns GPU runs explicitly; agents never claim an idle GPU independently. After the
-  2026-12-02 unexpected restart, allow only one GPU workload across both cards until the lead
-  revises the allocation. Each grant names the wave, PCI bus, command, timeout and owned PIDs.
+- The lead assigns GPU runs explicitly; agents never claim an idle GPU independently. Both cards
+  are used (lead revision 2026-12-04; the 2026-12-02 one-workload limit was ours, not the
+  owner's): speed A/Bs run on bus 04, interleaved (A, B, A, B) so both sides share the same load, with
+  no quiet windows; non-speed runs (play routes, captures, correctness fixtures) run on bus 02 at
+  the same time. Bus 02 drives the monitor: stop at once on any hang or device loss
+  there. Each grant names the wave, PCI bus, command, timeout and owned PIDs.
   Check availability immediately before launch; never run beside the owner's game on that GPU.
   Release the grant only after its processes have exited. Stop on device loss or a driver reset;
   do not retry automatically. The active allocation is in docs/05-LEDGER.md.

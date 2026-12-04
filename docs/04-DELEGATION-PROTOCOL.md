@@ -17,10 +17,13 @@ the owner's instructions govern both. The ledger is `05-LEDGER.md`; the plan and
 
 ## 2. Parallel waves: one worktree each
 
-**Current resource allocation (lead correction, 2026-12-02).** Agents may work on code in
-parallel, but an idle GPU is not permission to launch a test. The lead grants one GPU workload
-across both cards at a time, naming the wave, PCI bus, exact command, timeout and process owner
-in the ledger. No automatic device-loss retries. Release only after owned processes exit.
+**Current resource allocation (lead revision, 2026-12-04; replaces the 2026-12-02 one-workload
+limit, which was ours, not the owner's).** Both cards run work at once. Bus 04 takes speed
+comparisons, run **interleaved** (A, B, A, B) so both sides see the same background load; there
+are no quiet windows. Bus 02, which drives the monitor, takes non-speed runs (play routes,
+captures, correctness fixtures) at the same time; stop at once on any hang or device loss there.
+An idle GPU is still not permission to launch: the lead grants each run, naming the wave, PCI bus,
+exact command, timeout and process owner in the ledger. No automatic device-loss retries. Release only after owned processes exit.
 CPU-only checks may continue; one heavy build/test gate is separately assigned. The owner said
 not to wait for a quiet machine: record concurrent load rather than waiting. This allocation
 overrides earlier unrestricted GPU-sharing advice in the handoff and wave documents. Every

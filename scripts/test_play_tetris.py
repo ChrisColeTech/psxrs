@@ -120,6 +120,23 @@ class Sustained(unittest.TestCase):
         self.assertFalse(result['sustained']['game_over'])
         self.assertFalse(result['sustained_verified'])  # shorter than its budget
 
+    def test_lean_play_takes_fewer_captures_and_lands_exactly(self):
+        counts = {}
+        for lean in (False, True):
+            folder = self.folder / str(lean)
+            folder.mkdir()
+            run = Run(folder)
+            run.pause = run.wait
+            board = Board(run, [I, O, T, I, O, I, I] * 8)
+            spec = dict(kind='tetris', sustain=40, lean=lean)
+            play_controls.Controller(run, spec, board).drive()
+            result = play_activity.load(folder)
+            stats = result['sustained']
+            self.assertEqual(stats['mismatches'], 0)
+            self.assertTrue(result['input_response_verified'])
+            counts[lean] = len(result['observations']) / stats['pieces']
+        self.assertLess(counts[True], counts[False])  # captures per piece
+
     def test_the_countdown_is_waited_out_before_the_first_piece(self):
         c, _, result = self.drive([I, O, T] * 20, seconds=20, countdown=12)  # ~12 s of 2, 1, GO!
         self.assertGreater(result['sustained']['pieces'], 0)

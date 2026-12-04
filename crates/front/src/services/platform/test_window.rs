@@ -1,100 +1,39 @@
-//! A test run's window: shown normally (on the desktop, with a taskbar button, so the owner can
-//! watch it), never activated by the run, and deaf to the keyboard and mouse except for closing
-//! it. nxrs's `NXRS_NO_ACTIVATE` only shows its window without taking the focus; this also
-//! covers everything after that.
+//! A test run's window, as nxrs's (`window.rs` `test_run_drops`, `NXRS_NO_ACTIVATE`): the same
+//! window as normal play, shown without taking the focus, whose key and mouse messages are
+//! dropped before the game sees them (Alt+F4 still closes it). Everything else — the caption,
+//! moving, minimising, maximising, resizing, z-order and activation — is Windows' own.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_F4;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use super::input_events;
 use super::message_loop::State;
 
-/// What becomes of a message.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Rule {
-    /// As in any other run.
-    Usual,
-    /// Windows' own handling alone.
-    Windows,
-    /// Nothing happens, and this is the answer.
-    Answer(LRESULT),
-    /// A change of place, as asked, but without activation.
-    NoActivate,
-}
-
-fn rule(message: u32, wparam: WPARAM) -> Rule {
+/// Whether a test run drops this message: a key or mouse message, except Alt+F4 (which closes
+/// the window as the close button does).
+fn drops(message: u32, wparam: WPARAM) -> bool {
     match message {
-        // the answer is "do not activate" for a pen or touch (PA_NOACTIVATE) too
-        WM_MOUSEACTIVATE | WM_POINTERACTIVATE => Rule::Answer(MA_NOACTIVATE as LRESULT),
-        WM_WINDOWPOSCHANGING => Rule::NoActivate,
-        WM_SYSKEYDOWN if input_events::is_alt_f4(message, wparam) => Rule::Windows,
-        WM_KEYFIRST..=WM_KEYLAST | WM_MOUSEWHEEL | WM_MOUSEHWHEEL | WM_CONTEXTMENU => {
-            Rule::Answer(0)
-        }
-        WM_LBUTTONDOWN..=WM_MBUTTONDBLCLK | WM_XBUTTONDOWN..=WM_XBUTTONDBLCLK => Rule::Answer(0),
-        // a press on the caption would activate the window, so only the close button's counts
-        WM_NCLBUTTONDOWN | WM_NCLBUTTONUP if wparam == HTCLOSE as usize => Rule::Windows,
-        WM_NCLBUTTONDOWN..=WM_NCMBUTTONDBLCLK | WM_NCXBUTTONDOWN..=WM_NCXBUTTONDBLCLK => {
-            Rule::Answer(0)
-        }
-        // no minimise, maximise, move, size or window menu
-        WM_SYSCOMMAND if wparam & 0xfff0 == SC_CLOSE as usize => Rule::Windows,
-        WM_SYSCOMMAND => Rule::Answer(0),
-        _ => Rule::Usual,
+        WM_SYSKEYDOWN => wparam as u32 != u32::from(VK_F4),
+        WM_KEYDOWN | WM_KEYUP | WM_SYSKEYUP | WM_CHAR | WM_SYSCHAR | WM_DEADCHAR
+        | WM_SYSDEADCHAR | WM_INPUT => true,
+        _ => (WM_MOUSEFIRST..=WM_MOUSELAST).contains(&message),
     }
 }
 
-/// Whether a message shows that somebody used the window: a press, a key, a window command or
-/// the focus. The pointer passing over it, or a wheel turned there, is not use.
-fn is_use(message: u32) -> bool {
-    matches!(
-        message,
-        WM_SETFOCUS
-            | WM_KEYDOWN
-            | WM_SYSKEYDOWN
-            | WM_SYSCOMMAND
-            | WM_LBUTTONDOWN
-            | WM_RBUTTONDOWN
-            | WM_MBUTTONDOWN
-            | WM_XBUTTONDOWN
-            | WM_NCLBUTTONDOWN
-            | WM_NCRBUTTONDOWN
-            | WM_NCMBUTTONDOWN
-            | WM_NCXBUTTONDOWN
-    )
+/// The extended style and style of a run's window: a test run's is the same as normal play's.
+pub fn styles(_test: bool) -> (u32, u32) {
+    (0, WS_OVERLAPPEDWINDOW)
 }
 
-/// The extended style and style of a run's window. A test run's can't be activated by a click
-/// (`WS_EX_NOACTIVATE`), but keeps a taskbar button (`WS_EX_APPWINDOW`, which a no-activate
-/// window otherwise loses) and has a close button but no others (owner, 2026-12-04: the owner
-/// watches test runs; only their input is blocked).
-pub fn styles(test: bool) -> (u32, u32) {
-    match test {
-        true => (WS_EX_NOACTIVATE | WS_EX_APPWINDOW, WS_CAPTION | WS_SYSMENU),
-        false => (0, WS_OVERLAPPEDWINDOW),
-    }
-}
-
-/// Where and how a test run's window is first shown: on top of the others, as a new window is,
-/// visible, and never activated.
-fn show_place() -> (HWND, u32) {
-    (
-        HWND_TOP,
-        SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
-    )
-}
-
-/// Shows the window without activating it. Not `ShowWindow`: its first call can follow the
-/// process's start-up settings instead of what it was asked.
+/// Shows a test run's window without taking the focus from whoever works at the PC.
 pub fn show(hwnd: HWND) {
-    let (after, flags) = show_place();
     // SAFETY: hwnd is the live shell window on its own thread; no pointer is passed.
-    unsafe { SetWindowPos(hwnd, after, 0, 0, 0, 0, flags) };
+    unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
 }
 
-/// A test run's answer to a message, when it is not handled as usual.
+/// A test run's answer to a message it drops; None for every other message.
 pub fn message(
     hwnd: HWND,
     state: &State<'_>,
@@ -103,45 +42,22 @@ pub fn message(
     lparam: LPARAM,
 ) -> Option<LRESULT> {
     let test = state.session.test.as_ref()?;
-    if is_use(message) {
-        let count = test.note_use();
-        let logger = &state.session.logger;
-        logger.line(&format!(
-            "test run: the window was used ({count}): message {message:#06x}"
+    if !drops(message, wparam) {
+        return None;
+    }
+    // A counter only (`status` test_run_used): it never stops a run.
+    test.note_use();
+    static SAID: AtomicBool = AtomicBool::new(false);
+    if !SAID.swap(true, Ordering::Relaxed) {
+        state.session.logger.line(&format!(
+            "test run: a key or mouse message dropped (message {message:#06x})"
         ));
     }
-    match rule(message, wparam) {
-        Rule::Usual if message == WM_TIMER => unminimise(hwnd),
-        Rule::Usual => {}
-        Rule::Answer(answer) => return Some(answer),
-        Rule::NoActivate => {
-            // SAFETY: lparam is the WINDOWPOS of WM_WINDOWPOSCHANGING, which may be changed.
-            let place = unsafe { &mut *(lparam as *mut WINDOWPOS) };
-            place.flags |= SWP_NOACTIVATE;
-            // SAFETY: Windows' own handling of the message it sent, with its own arguments.
-            return Some(unsafe { DefWindowProcW(hwnd, message, wparam, lparam) });
-        }
-        // SAFETY: as above.
-        Rule::Windows => return Some(unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }),
+    if message == WM_INPUT {
+        // SAFETY: Windows' own handling of the message it sent, with its own arguments.
+        return Some(unsafe { DefWindowProcW(hwnd, message, wparam, lparam) });
     }
-    None
-}
-
-/// A minimised window has no area to show frames in: puts it back, without activation. The
-/// swapchain then fits it again by itself.
-fn unminimise(hwnd: HWND) {
-    // SAFETY: hwnd is the live shell window on its own thread; the placement has its size set.
-    unsafe {
-        if IsIconic(hwnd) == 0 {
-            return;
-        }
-        let mut placement: WINDOWPLACEMENT = std::mem::zeroed();
-        placement.length = std::mem::size_of::<WINDOWPLACEMENT>() as u32;
-        if GetWindowPlacement(hwnd, &mut placement) != 0 {
-            placement.showCmd = SW_SHOWNOACTIVATE as u32;
-            SetWindowPlacement(hwnd, &placement);
-        }
-    }
+    Some(0)
 }
 
 /// `status` for a test run: the lines it adds, and whether the window has the focus now.
