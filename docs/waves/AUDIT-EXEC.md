@@ -496,6 +496,26 @@ the answered address, rounded to the runner's 16 KiB granule). Tests: a change e
 a range unchanged, one over its last page doesn't; no range moves all; a look during a change
 is never unchanged; too many kept changes raise the floor.
 
+### f3-clean4, f3-clean5, f3-clean6 (bus 04)
+
+| Run | Host | Mode | Result | Battle frame median | Look | Reads µs a draw (battle) |
+|---|---|---|---|---|---|---|
+| f3-clean4 | `a112fb94` (`0ac9e4f4`) | clean | route complete, 0 host exceptions | 28.6–30.6 ms | 1.10 µs | ≈ 42 |
+| f3-clean5 | `411e0a83` (`36a3dafa`) | checking | **0 disagreements, 0 unknown, every kind; patched textures 233 checked, 0 different; patched streams 408,432, 0 different** | — | — | — |
+| f3-clean6 | `411e0a83` | clean | route complete, 0 host exceptions | 29.9–32.0 ms | 2.84 µs | ≈ 41 |
+
+- f3-clean5's share lines: `400000 changed looks …: <=1% 0, <=10% 0, <=50% 0, more 400000;
+  489905 of 489905 pages written`. **On this route every changed look had all its pages
+  written**, with about 1.2 pages a look: stream ranges of one page or so, rewritten whole. Page
+  granularity can't shrink those. Texture changes fell from 26,886 to 12,784 with ranged layout
+  changes. Only 233 were patched; the rest read whole (the next counter says why).
+- The look cost rose in f3-clean6 (2.84 against 1.10 µs): every look scanned all kept layout
+  changes. `04d463a4` scans only those after the look's stamp. The share line now also counts
+  changed looks that had to read whole.
+- **These runs are `neptunia-observe`, which has no attacks.** The G47 attack frames (lane 3's
+  f3-reads) need the `neptunia-play` scenario (move, camera and attacks for about 4.5 min).
+  Step C waits for a check run and a clean run of that.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.
