@@ -5,6 +5,8 @@
 #[cfg(all(test, windows))]
 mod cpu_time;
 mod guest_process;
+#[cfg(windows)]
+mod guest_view;
 mod job;
 mod memory;
 mod slots;
@@ -12,12 +14,16 @@ mod thread_sample;
 mod ticker;
 #[cfg(windows)]
 mod tracking;
+#[cfg(windows)]
+mod tracking_log;
 #[cfg(all(test, windows))]
 mod watched;
 
 #[cfg(all(test, windows))]
 pub(crate) use cpu_time::{family_cpu, resources};
 pub use guest_process::ProcessMemory;
+#[cfg(windows)]
+pub use guest_view::GuestView;
 pub use job::confine_children;
 pub use memory::available_bytes;
 #[cfg(windows)]
@@ -31,5 +37,7 @@ pub use thread_sample::{SampledThread, threads_of};
 pub use ticker::Ticker;
 #[cfg(windows)]
 pub use tracking::TrackBlock;
+#[cfg(windows)]
+pub use tracking_log::LoggedView;
 #[cfg(all(test, windows))]
 pub(crate) use watched::watched_pages;

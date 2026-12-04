@@ -32,13 +32,15 @@ pub(super) struct Access {
     pub(super) closed: std::ops::Range<u64>,
     /// Which pages the guest's write watch has reported written.
     pub(super) watch: write_watch::Tracker,
+    /// The mirror of guest memory, when the run keeps it as shared sections (docs/12 F3).
+    views: Option<track::View>,
 }
 
 #[path = "guest_track.rs"]
 pub(super) mod track;
 #[path = "write_watch.rs"]
 mod write_watch;
-use track::{Tracking, attach};
+use track::{Tracking, allowed, attach};
 
 impl Access {
     /// Access to `child`'s guest memory, with nothing to be mapped in `closed`, tracked by
@@ -49,9 +51,12 @@ impl Access {
         closed: std::ops::Range<u64>,
         track: Option<Tracking>,
     ) -> Result<Self, String> {
-        let watch = match track {
-            Some(block) => write_watch::Tracker::with_push(attach(block, child)?),
-            None => write_watch::Tracker::default(),
+        let (watch, views) = match track {
+            Some(block) => {
+                let (push, views) = attach(block, child)?;
+                (write_watch::Tracker::with_push(push), views)
+            }
+            None => (write_watch::Tracker::default(), None),
         };
         Ok(Self {
             closed,
@@ -60,7 +65,13 @@ impl Access {
             base: OnceLock::new(),
             protections: Protections::default(),
             watch,
+            views,
         })
+    }
+
+    /// The mirror, once the image keeps guest memory as shared sections.
+    fn mirror(&self) -> Option<&track::View> {
+        self.views.as_ref().filter(|view| view.active())
     }
 
     fn transact(&self, kind: &'static str, command: &str) -> Result<String, RegistryError> {
@@ -101,10 +112,12 @@ impl GuestAccess for Access {
         }
         if let Some(base) = self.base() {
             let length = bytes.len();
-            return self
-                .memory
-                .read(base + address, bytes)
-                .map_err(|error| refused("read", address, length, &error));
+            let read = match self.mirror() {
+                Some(view) => allowed(&self.protections, (address, length), Protections::READ)
+                    .and_then(|()| view.read(address, bytes)),
+                None => self.memory.read(base + address, bytes),
+            };
+            return read.map_err(|error| refused("read", address, length, &error));
         }
         let line = self.transact("read", &format!("READ {address:x} {:x}", bytes.len()))?;
         decode(&line, bytes)
@@ -116,7 +129,15 @@ impl GuestAccess for Access {
             return Ok(());
         }
         if let Some(base) = self.base() {
-            let write = || self.memory.write(base + address, bytes);
+            let write = || match self.mirror() {
+                Some(view) => allowed(
+                    &self.protections,
+                    (address, bytes.len()),
+                    Protections::WRITE,
+                )
+                .and_then(|()| view.write(address, bytes)),
+                None => self.memory.write(base + address, bytes),
+            };
             let pages = write_watch::pages_of(address, bytes.len() as u64);
             let written = match (self.watch.push(), pages) {
                 (Some(push), Some(pages)) => push.disarmed(base, pages, write),

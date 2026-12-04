@@ -93,7 +93,7 @@ impl TrackBlock {
         Ok(())
     }
 
-    fn word64(&self, offset: usize) -> &AtomicU64 {
+    pub(super) fn word64(&self, offset: usize) -> &AtomicU64 {
         debug_assert!(offset + 8 <= words::BLOCK_BYTES && offset.is_multiple_of(8));
         // SAFETY: inside the mapped block, 8-aligned (the view is page-aligned); shared words
         // are only accessed atomically, by both processes.

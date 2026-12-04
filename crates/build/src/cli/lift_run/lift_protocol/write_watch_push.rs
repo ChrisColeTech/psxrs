@@ -1,5 +1,5 @@
-//! Push-model write tracking (docs/12 F2, docs/waves/AUDIT-EXEC.md), opt-in with
-//! `PSXRS_LIFT_TRACK=push`: a look's report comes from the shared tracking block instead of
+//! Push-model write tracking (docs/12 F2, docs/waves/AUDIT-EXEC.md), the default
+//! (`PSXRS_LIFT_TRACK=watch` keeps the write watch): a look's report comes from the shared tracking block instead of
 //! `NtGetWriteWatch`. A page that is **armed** (read-only in the runner since a look reported it,
 //! so its first write faults and disarms it) was not written since; any other page was, or is not
 //! tracked, and is reported written. The policy is `write_watch_harvest.rs`.
@@ -139,5 +139,36 @@ impl Block for crate::services::platform::TrackBlock {
     }
     fn protect(&self, base: u64, page: u64, count: u64, writable: bool) -> bool {
         self.protect(base, page, count, writable)
+    }
+}
+
+/// The block shared with the guest-memory mirror (`GuestView`).
+impl<T: Block> Block for std::sync::Arc<T> {
+    fn ready(&self) -> bool {
+        T::ready(self)
+    }
+    fn faults(&self) -> u64 {
+        T::faults(self)
+    }
+    fn lock(&self, stripe: u64) -> bool {
+        T::lock(self, stripe)
+    }
+    fn unlock(&self, stripe: u64) {
+        T::unlock(self, stripe)
+    }
+    fn armed(&self, page: u64) -> bool {
+        T::armed(self, page)
+    }
+    fn plain(&self, page: u64) -> bool {
+        T::plain(self, page)
+    }
+    fn set_armed(&self, page: u64, on: bool) {
+        T::set_armed(self, page, on)
+    }
+    fn set_plain(&self, page: u64, on: bool) {
+        T::set_plain(self, page, on)
+    }
+    fn protect(&self, base: u64, page: u64, count: u64, writable: bool) -> bool {
+        T::protect(self, base, page, count, writable)
     }
 }

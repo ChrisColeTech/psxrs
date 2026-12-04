@@ -6,9 +6,13 @@
 //! not tracked: either way a look reports it written. The runner's side is
 //! `lift/runner_c/track.rs`; `lift/tests/runner_track.rs` checks the two layouts agree.
 
-/// The switch: `push` tracks this way; anything else (or unset) keeps the write watch.
+/// The switch: tracking by page protection is the default; `watch` keeps the write watch (the
+/// F2 correctness run passed with 0 watch-check disagreements, AUDIT-EXEC.md).
 pub const SWITCH_ENV: &str = "PSXRS_LIFT_TRACK";
-pub const SWITCH_PUSH: &str = "push";
+pub const SWITCH_WATCH: &str = "watch";
+/// Opt-in while it is checked (docs/12 F3): guest memory as shared sections. The image reads the
+/// same variable from the environment it inherits.
+pub const VIEWS_ENV: &str = "PSXRS_LIFT_VIEWS";
 /// The environment variable that names the block for the image.
 pub const ENV: &str = "PSXRS_LIFT_MEMORY";
 /// The header's first word once the runner has mapped the block and installed its handler.
@@ -27,7 +31,23 @@ pub const STRIPES: u64 = PAGES / STRIPE_PAGES;
 pub const LOCKS: usize = HEADER_BYTES;
 pub const ARMED: usize = LOCKS + STRIPES as usize * 4;
 pub const PLAIN: usize = ARMED + (PAGES / 8) as usize;
-pub const BLOCK_BYTES: usize = PLAIN + (PAGES / 8) as usize;
+/// Shared guest memory (docs/12 F3): which pages have a view, and the log of views.
+pub const MAPPED: usize = PLAIN + (PAGES / 8) as usize;
+pub const LOG: usize = MAPPED + (PAGES / 8) as usize;
+/// Header words of the view log: entries written (u64), a generation bumped after every change
+/// (u64), and the generation the host has caught up with (u64): the runner closes a dead view's
+/// section handle only once the host has seen it die.
+pub const LOG_COUNT: usize = 16;
+pub const LOG_GENERATION: usize = 24;
+pub const LOG_SEEN: usize = 32;
+/// Header word set to 1 once the runner keeps guest memory as logged sections.
+pub const VIEWS: usize = 40;
+/// One entry: guest address, size, offset in its section, the runner's section handle (0 once
+/// the view is gone), the generation it went at, and a serial number that differs for every
+/// view an entry has held (u64 each). A dead entry is reused once the host has seen it die.
+pub const LOG_ENTRY_BYTES: usize = 48;
+pub const LOG_ENTRIES: usize = 0x1_0000;
+pub const BLOCK_BYTES: usize = LOG + LOG_ENTRIES * LOG_ENTRY_BYTES;
 /// Hot pages: one found written at this many looks in a row is left unarmed (always reported
 /// written, as it would be) for the next `HOT_SKIP` looks of it, so a page rewritten every
 /// frame costs no fault and no re-arm.

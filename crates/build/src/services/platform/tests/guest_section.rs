@@ -155,16 +155,21 @@ fn small_views() {
     };
     assert!(!section.is_null());
     let mut left = base;
-    for (offset, within) in [(0x14000usize, 0x4000u64), (0x24000, 0x8000)] {
+    let pieces = [
+        (0x14000usize, 0x4000u64, 0x4000usize),
+        (0x24000, 0x8000, 0x4000),
+        (0x31000, 0x1000, 0x1000),
+    ];
+    for (offset, within, size) in pieces {
         let at = base + offset;
         let flags = MEM_RELEASE | MEM_PRESERVE_PLACEHOLDER;
-        // SAFETY: splits [left, at) and then [at, at + 16K) off the placeholder's front.
+        // SAFETY: splits [left, at) and then [at, at + size) off the placeholder's front.
         let split = unsafe {
             VirtualFree(left as *mut _, at - left, flags);
-            VirtualFree(at as *mut _, 0x4000, flags)
+            VirtualFree(at as *mut _, size, flags)
         };
-        left = at + 0x4000;
-        // SAFETY: maps 16 KiB of the section over the split piece.
+        left = at + size;
+        // SAFETY: maps `size` bytes of the section over the split piece.
         let view = unsafe {
             let (me, none) = (GetCurrentProcess(), std::ptr::null_mut());
             let kind = MEM_REPLACE_PLACEHOLDER;
@@ -173,7 +178,7 @@ fn small_views() {
                 me,
                 at as _,
                 within,
-                0x4000,
+                size,
                 kind,
                 PAGE_READWRITE,
                 none,
@@ -187,7 +192,7 @@ fn small_views() {
             "ok".to_owned()
         };
         println!(
-            "16 KiB view, window +{offset:#x}, section +{within:#x} (split {split}): {result}"
+            "{size:#x}-byte view, window +{offset:#x}, section +{within:#x} (split {split}): {result}"
         );
         if !view.Value.is_null() {
             // SAFETY: the view just made; the placeholder is kept.

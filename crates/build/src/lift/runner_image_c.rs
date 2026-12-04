@@ -1,17 +1,24 @@
 #[path = "runner_c/track.rs"]
 #[macro_use]
 mod track;
+#[path = "runner_c/views.rs"]
+#[macro_use]
+mod views;
 
 pub const IMAGE: &str = concat!(
     track!(),
+    views!(),
     r#"/* With a write watch, so that lift-run can ask which pages were written since it last looked
    (NtGetWriteWatch on its handle, READS.md (g)); with the tracking block too when the host names
-   one (runner_c/track.rs). Nothing here reads either. */
-static int reserve_guest(void){guest_base=VirtualAlloc(0,LX_GUEST_SIZE,MEM_RESERVE|MEM_WRITE_WATCH,PAGE_NOACCESS);return!guest_base||track_open();}
-static void*commit_guest(uint64_t a,uint64_t n,DWORD protection){track_hold(a,n,1);track_mark(a,n,0);void*r=VirtualAlloc(guest_base+a,(size_t)n,MEM_COMMIT,protection);
+   one (runner_c/track.rs), and as shared sections when asked (runner_c/views.rs). */
+static int reserve_guest(void){if(track_open())return 1;guest_base=views_reserve();
+ if(!guest_base)guest_base=VirtualAlloc(0,LX_GUEST_SIZE,MEM_RESERVE|MEM_WRITE_WATCH,PAGE_NOACCESS);return!guest_base;}
+static void*commit_guest(uint64_t a,uint64_t n,DWORD protection){track_hold(a,n,1);track_mark(a,n,0);
+ void*r=lx_views?view_commit(a,n,protection):VirtualAlloc(guest_base+a,(size_t)n,MEM_COMMIT,protection);
  if(r)track_mark(a,n,track_plain(protection));track_hold(a,n,0);return r;}
 /* UNMAP: the pages come back zero and untracked at their next commit. */
-static int decommit_guest(uint64_t a,uint64_t n){track_hold(a,n,1);track_mark(a,n,0);int ok=VirtualFree(guest_base+a,(size_t)n,MEM_DECOMMIT)!=0;track_hold(a,n,0);return ok;}
+static int decommit_guest(uint64_t a,uint64_t n){track_hold(a,n,1);track_mark(a,n,0);
+ int ok=lx_views?view_unmap(a,n):VirtualFree(guest_base+a,(size_t)n,MEM_DECOMMIT)!=0;track_hold(a,n,0);return ok;}
 static void set_root(void){char p[MAX_PATH];DWORD n=GetModuleFileNameA(0,p,MAX_PATH);while(n&&p[n]!='\\')n--;
  if(n){p[n]=0;SetCurrentDirectoryA(p);}}
 static int map_range(uint64_t a,uint64_t n){uint64_t p=a&~0xfffull,e=(a+n+0xfff)&~0xfffull;

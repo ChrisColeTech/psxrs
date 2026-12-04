@@ -11,6 +11,9 @@ use std::process::{Child, Command, Stdio};
 use crate::constants::track as words;
 use crate::services::platform::{ProcessMemory, TrackBlock};
 
+#[path = "runner_views.rs"]
+mod views;
+
 const FIRST: u64 = 0x8_0000_0000;
 const SECOND: u64 = FIRST + 0x8000;
 
@@ -28,6 +31,25 @@ fn the_runner_and_the_host_agree_on_the_tracking_layout() {
         let line = format!("#define LX_TRACK_{name} {value:#x}ull\n");
         assert!(source.contains(&line), "{line}");
     }
+    for (name, value) in [
+        ("MAPPED", words::MAPPED),
+        ("LOG", words::LOG),
+        ("ENTRIES", words::LOG_ENTRIES),
+    ] {
+        let line = format!("#define LX_VIEW_{name} {value:#x}ull\n");
+        assert!(source.contains(&line), "{line}");
+    }
+    for (name, value) in [
+        ("COUNT", words::LOG_COUNT),
+        ("GENERATION", words::LOG_GENERATION),
+        ("SEEN", words::LOG_SEEN),
+    ] {
+        assert!(
+            source.contains(&format!("#define LX_VIEW_{name} {value}\n")),
+            "{name}"
+        );
+    }
+    assert_eq!(words::LOG_ENTRY_BYTES, 6 * 8, "LxView is six u64 words");
     assert!(source.contains(&format!("getenv(\"{}\")", words::ENV)));
     assert_eq!(words::FAULTS, 8, "the handler counts at lx_track+8");
 }
