@@ -537,7 +537,7 @@ class Lift(unittest.TestCase):
         self.assertTrue(result['image_unchanged'])
         self.assertEqual(commands[-1], 'quit')
         self.assertIn(r'capture captures\001-watch.png', commands)
-        self.assertIn('on GPU 1 (bus 04) by the log and nvidia-smi', text)
+        self.assertIn('on the granted card (PCI bus 04) by the log and nvidia-smi', text)
         self.assertEqual({key: value for key, value in self.environment.items()
                           if key.startswith('PSXRS_')}, {'PSXRS_LIFT_PROGRESS': '1'})
 
@@ -567,10 +567,21 @@ class Lift(unittest.TestCase):
         self.assertEqual(result['exit_code'], 0)
         self.assertIn('after the quit sent', result['closed'])
 
+    def test_the_landing_line_names_the_granted_bus(self):
+        """A `--bus 02` run said "GPU 1 (bus 04)" while it ran on bus 02 (f3-clean)."""
+        try:
+            play_gpu.use('02')
+            result, _, text = self.start(self.gpu(bus=OTHER), bus='02')
+        finally:
+            play_gpu.use('04')
+        self.assertEqual(result['ended'], 'the time limit')
+        self.assertIn('on the granted card (PCI bus 02) by the log and nvidia-smi', text)
+        self.assertNotIn('GPU 1', text)
+
     def test_a_player_on_another_gpu_is_quit_at_once(self):
         result, commands, _ = self.start(self.gpu(), bus='02')
-        self.assertIn('NOT ON GPU 1: the log says: graphics: Stand-in at PCI bus 02',
-                      result['step_error'])
+        self.assertIn('NOT ON THE GRANTED CARD (PCI bus 04): the log says: graphics: Stand-in '
+                      'at PCI bus 02', result['step_error'])
         self.assertNotIn(r'capture captures\001-watch.png', commands)
         self.assertEqual(commands[-1], 'quit')
 

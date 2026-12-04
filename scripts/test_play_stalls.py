@@ -46,6 +46,17 @@ class Stalls(unittest.TestCase):
         self.assertIn('| programs | 2 |', text)
         self.assertIn('pipelines 3, shaders 4', text)
 
+    def test_queued_submits_leave_the_frame_to_the_renderer_phases(self):
+        """F1: a submit only queues (submit_ms near 0); the renderer's reads still fill the
+        frame, so it is a reads frame, not an outside-submit one."""
+        self.write(HEADER, [
+            '1000.0,20.0,1.0,1,0.1,5.0,2.0,0,0',
+            '1200.0,200.0,1.0,1,0.1,150.0,20.0,0,0',    # reads, on the command thread
+            '1600.0,400.0,1.0,1,0.1,20.0,10.0,0,0'])    # guest time: outside submit
+        found = {entry['phase']: entry for entry in play_stalls.table(self.folder, [[0, 10]])}
+        self.assertEqual(found['reads']['frames'], 1)
+        self.assertEqual(found['outside submit']['max_ms'], 400.0)
+
     def test_read_kinds_split_the_reads_and_are_never_phases(self):
         header = '#end_ms,interval_ms,flip_ms,submits,submit_ms,reads_ms,programs_ms,' \
                  'read_textures_ms,read_textures_bytes,read_looks_ms'

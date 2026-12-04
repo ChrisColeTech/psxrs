@@ -17,6 +17,8 @@ from play_watch import End, Load, Stop, Watch
 TICK = 0.25
 STATUS_EVERY = 10.0
 PRESS_SETTLE = 2.5
+# No capture is asked for this close to the time limit: its reply could not come in time.
+CAPTURE_MARGIN = 1.0
 
 
 class QuietRun(Watch, play_steps.Run):
@@ -59,7 +61,9 @@ class QuietRun(Watch, play_steps.Run):
         reply = self.control('status', min(2, max(0, self.limit - self.now())))
         status = dict(line.split(' ', 1) for line in (reply or '').splitlines() if ' ' in line)
         if self.now() >= self.limit:
-            if not status or 'frame' not in status:
+            # A status asked for just before the limit gets almost no time to answer: only a
+            # player that had already stopped answering fails the run (f3-reads, 2026-12-04).
+            if self.mute and (not status or 'frame' not in status):
                 raise Stop('overall deadline with missing status')
             raise End('the time limit')
         if not status or 'frame' not in status:
@@ -107,12 +111,21 @@ class QuietRun(Watch, play_steps.Run):
 
     def capture(self, name):
         """A pipe capture in the run's own captures folder, and its scores (none before the
-        title's first frame: the player's own page is not the game's)."""
+        title's first frame: the player's own page is not the game's). None is asked for in the
+        run's last second, and one whose reply the time limit cut off is not taken: both end
+        the run at its time limit instead of failing it (F4 runs, 2026-12-04)."""
+        if self.limit - self.now() < CAPTURE_MARGIN:
+            self.note(capture_skipped=name, why='the last second of the run')
+            raise End('the time limit')
         self.shots += 1
         file = 'captures\\%03d-%s.png' % (self.shots, play_steps.shot_file(name))
         requested = self.now()
         reply = self.control('capture %s' % file, 20)
         path = self.game / file
+        if reply is None and self.now() >= self.limit:
+            self.note(capture_not_taken=str(path.relative_to(self.folder)),
+                      requested_at=requested, why='the time limit came before its reply')
+            raise End('the time limit')
         self.note(capture=str(path.relative_to(self.folder)), capture_kind='legacy-game-fallback',
                   status_frame_before=self.frames, captured_frame_id=None,
                   requested_at=requested, reply_at=self.now(), reply=reply)
