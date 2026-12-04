@@ -14,11 +14,8 @@ use crate::model::{Error, Registers};
 use crate::services::kept::Shared;
 use crate::services::measured;
 
-#[path = "stage_recipe.rs"]
-mod recipe;
 #[path = "stage_second.rs"]
 mod second;
-pub(super) use recipe::Recipe;
 #[path = "word_path.rs"]
 mod words;
 use second::{image_tables, untyped_formats};
@@ -100,18 +97,7 @@ fn stage(
     // the second is given their words, so each image has the shape its descriptor says and
     // each untyped load the format its V# says.
     let key = || Key::new(code, modes, &user_data, fetch.as_deref());
-    let first = recipe::first(
-        modules,
-        (&program, fetch.as_ref(), input_enable),
-        &user_data,
-    )
-    .map_or_else(|| modules.module(&key(), program.found.hash), Ok)?;
-    recipe::keep(
-        modules,
-        (&program, fetch.as_ref(), input_enable),
-        &user_data,
-        &first,
-    );
+    let first = modules.module(&key(), program.found.hash)?;
     let (images, untyped) = (
         !first.resources.images.is_empty(),
         !first.resources.untyped.is_empty(),

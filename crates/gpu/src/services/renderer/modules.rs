@@ -85,8 +85,6 @@ pub(super) struct Modules {
     /// Each first-pass module's last second pass (`stages.rs`): the words it was given and
     /// the module they made. The first module is held, so its address names only it.
     pub seconds: HashMap<usize, (Arc<Module>, Second, Arc<Module>)>,
-    /// First-pass modules by what made their key (`stage_recipe.rs`).
-    pub recipes: HashMap<(usize, usize, u32), super::stages::Recipe>,
 }
 
 /// What a second pass is given: image tables' words and untyped loads' formats, as read.
@@ -104,7 +102,6 @@ impl Modules {
             compiled: Kept::new(KEPT_MODULES),
             linked: Kept::new(KEPT_MODULES),
             seconds: HashMap::new(),
-            recipes: HashMap::new(),
         }
     }
 
