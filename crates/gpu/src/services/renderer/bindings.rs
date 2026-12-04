@@ -148,7 +148,7 @@ fn add_streams(
 
 #[path = "index_bytes.rs"]
 mod index_bytes;
-pub(super) use index_bytes::indices;
+pub(super) use index_bytes::{index_range, indices, unindexed};
 
 /// The first vertex the fetch shader adds to every index, from its user-data register.
 pub(super) fn vertex_offset(vertex: &Stage) -> Result<i32, Error> {

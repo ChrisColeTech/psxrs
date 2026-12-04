@@ -6,6 +6,8 @@ mod attributes;
 mod bindings;
 mod bound;
 mod draw_log;
+mod draw_looks;
+mod draw_words;
 mod execution;
 mod float_pairs;
 mod formats;
@@ -38,12 +40,10 @@ use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{Draw, Error, Registers, pipeline_state};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
-use look_batch::LookBatch;
 use modules::Modules;
 use pool::Pool;
 use request::{DrawRequest, StageRequest};
 use targets::Targets;
-use texture_reads::texture_watch;
 use vertex_range::Reach;
 
 pub(crate) struct DeviceRenderer {
@@ -131,23 +131,13 @@ impl DeviceRenderer {
         let device: bound::Device = (&is_target, &kept);
         timed(Phase::Reads, || {
             self.pool.draw_begins();
-            // One batched look for the ranges this pair of programs used last time (S7c-1).
-            let programs = (Arc::as_ptr(&vertex.module), Arc::as_ptr(&pixel.module));
-            let plan = self
-                .pool
-                .looks
-                .begin((programs.0 as usize, programs.1 as usize));
-            let streams = &self.pool.streams;
-            let looks = LookBatch::since(
-                &plan,
-                |at| streams.since(at),
-                |key, count| texture_watch::since(kept(key).as_ref(), count),
-            );
-            self.pool.looks.batch(memory, looks);
+            let robust = self.recorder.robust_buffers();
+            // One look for every range the draw will read, before any is read (cut 1).
+            let stages = (&vertex, &pixel);
+            draw_looks::look_once(draw, stages, memory, (device, robust), &mut self.pool);
             let (indices, ends) = bindings::indices(draw, memory, &mut self.pool)?;
             let offset = bindings::vertex_offset(&vertex)?;
             let reach = Reach::indexed(ends, offset, draw.instances);
-            let robust = self.recorder.robust_buffers();
             Ok(Some(DrawRequest {
                 color,
                 depth,

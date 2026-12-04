@@ -84,4 +84,16 @@ impl Pool {
         held.derived.ends = Some((kind, ends));
         ends
     }
+
+    /// The least and greatest index of the kept index bytes of exactly `at`, when they are
+    /// kept: what the draw's indices give if the watch says they are unchanged (cut 1's first
+    /// pass, which reads nothing of the range).
+    pub(in crate::services::renderer) fn kept_index_ends(
+        &mut self,
+        at: Range,
+        kind: vk::IndexType,
+    ) -> Option<Option<(u32, u32)>> {
+        let kept = self.streams.kept(at)?;
+        Some(self.index_ends((at, &StreamBytes::Kept(kept)), kind))
+    }
 }

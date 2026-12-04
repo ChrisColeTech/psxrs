@@ -21,13 +21,26 @@ pub(in crate::services::renderer) fn indices(
     memory: &dyn GuestAccess,
     pool: &mut Pool,
 ) -> Result<DrawIndices, Error> {
+    let Some((at, kind)) = index_range(draw) else {
+        return Ok((None, unindexed(draw)));
+    };
+    let which = (watch_check::checking(), (Kind::Indices, Watching::Indices));
+    let bytes = watched_range((memory, pool), at, which)?;
+    let ends = pool.index_ends((at, &bytes), kind);
+    Ok((Some((bytes, kind)), ends))
+}
+
+/// The range of a draw's index bytes and their width; `None` without an index buffer.
+pub(in crate::services::renderer) fn index_range(
+    draw: &Draw,
+) -> Option<((u64, u64), vk::IndexType)> {
     let Indices::Buffer {
         address,
         wide,
         first,
     } = draw.indices
     else {
-        return Ok((None, draw.count.checked_sub(1).map(|last| (0, last))));
+        return None;
     };
     let (size, kind) = match wide {
         true => (4, vk::IndexType::UINT32),
@@ -37,8 +50,10 @@ pub(in crate::services::renderer) fn indices(
         address + u64::from(first) * size,
         u64::from(draw.count) * size,
     );
-    let which = (watch_check::checking(), (Kind::Indices, Watching::Indices));
-    let bytes = watched_range((memory, pool), at, which)?;
-    let ends = pool.index_ends((at, &bytes), kind);
-    Ok((Some((bytes, kind)), ends))
+    Some((at, kind))
+}
+
+/// The least and greatest index of a draw without an index buffer: 0 to count - 1.
+pub(in crate::services::renderer) fn unindexed(draw: &Draw) -> Option<(u32, u32)> {
+    draw.count.checked_sub(1).map(|last| (0, last))
 }
