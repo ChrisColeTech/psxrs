@@ -58,6 +58,55 @@ close_gate,shown}.rs`, gfx10 submission/effects/device (typed cancellation only)
 Acceptance (P07 row): 1,000 presents incl. resize/minimize/close: 0 `00067`, 0 new VUID;
 copy+blit 2→1 submit; retained captures byte-equal and no stale capture.
 
+## Plan update (lane 1 take-over, roadmap docs/11 S3 → S4 → S2 → R4)
+
+Branch re-checked at take-over: 2 commits plus `fe98465`'s two files staged. The staged hunks
+are identical to `fe98465`; only render targets (attachments) read an allocation's whole
+view (`render/record.rs:28`), so dropping views on transfer-only images is safe. Committed
+as `cbf4402`; main `4710b8f` merged (`3693422`, docs only).
+
+**S3 decisions.**
+
+- `9ab9c8d` ported with main's host changes kept (Pacer, `run/host.rs`, action-table keys,
+  `cancel_host_wait` in `quit_requested`).
+- `2655cca` ported **without `RenderUse`**. Main's P05 `Commands::submit` already ends the
+  process on an error after a send (`resources/uncertain.rs`), so an error that returns from
+  `Commands::run` proves nothing is in flight. `RenderUse` would also abort on those certain
+  errors and lose the reported error and the stop panel.
+- Fixture reply (step 2): `window_host::reply` reads to EOF or disconnect (109/233), then
+  requires a non-empty LF-terminated reply, as `front::services::reply` writes it and
+  `scripts/play_control.py` checks it. Any other read error fails. CPU test covers both codes,
+  a truncated reply and an unrelated error.
+- G40 order (step 3): every close step writes `close-order <unix s.ms> <thread>: <event>` to
+  stderr (the player's `player.out.txt`), with the front also writing its own run log:
+  close requested, presentation stop, detached or detach failed, DestroyWindow before and
+  after, and every `Swapchain::present` failure (surface query, acquire, present). Errors are
+  still returned; nothing is suppressed.
+- G34 (step 4), settled by source, no change: PS4 flips (`os/src/video_out_flip.rs:97`) and
+  PS5 flips (`os/src/ps5_hle/shown_buffers.rs:36`) both go through `service.host`, which is
+  the same `Graphics` → `gpu::Host` → `Presenter`. After a stop in a covered window,
+  `window_shows` gives `PanelWaiting`, the tick invalidates, and `WM_PAINT` sends the painted
+  panel to `Presenter::present_panel` through the swapchain (`f7d92db`). Later frames are
+  kept for captures, not shown. The fixture presents the panel 32 times per lifetime and
+  captures it. Not yet observed in a stopped title window.
+
+**S4 plan (P07b, one submit per present).** Today `present_target` and `present_surface`
+each run the copy into the retained image (one submit + wait), then `show` runs the blit
+(second submit + wait), then queue-present.
+
+1. A `Fill` (render target → retained image copy, or staging → retained image upload) is
+   handed to `Swapchain::present`, which records it in the same command buffer before the
+   clear+blit, so copy and blit are one submission that waits on the acquire semaphore,
+   signals the image's render-finished semaphore and has one fence wait.
+2. When no back buffer is acquired (no window, panel shown, minimized, timeout or out of
+   date), the fill runs alone: still one submit. The retained image stays the last completed
+   frame, so `last_surface` never reads a frame that was not copied.
+3. `present_target`'s body takes the target image (`present_image`) so the window fixture
+   can drive the real target path with an image it cleared to known bytes.
+4. `Commands` counts accepted queue submissions. The fixture asserts exactly one submission
+   per present of a target and of a surface, and that every retained read-back is
+   byte-equal to the bytes written. Acceptance: 2→1 submits, captures byte-equal.
+
 ## Built
 
 (filled as work lands)

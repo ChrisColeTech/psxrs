@@ -8,5 +8,6 @@ pub const NO_DATA_DIR: &str = "source has no data/output directory";
 pub const INVALID_ICON: &str = "icon0.png is not a supported RGBA/RGB PNG";
 pub const WINDOW_ERROR: &str = "Win32 window operation failed";
 pub const CLOSE_SECONDS: u64 = 20;
+pub const CLOSE_ORDER: &str = "close-order";
 pub const CLOSE_FAILED: &str = "fatal: presentation could not detach before window destruction";
 pub const CLOSE_TIMEOUT: &str = "presentation close exceeded its 20-second deadline";

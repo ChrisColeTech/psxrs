@@ -50,6 +50,53 @@ impl FrontHost for Window {
     }
 }
 
+/// The host's reply contract (`front::services::reply`): the server writes one LF-terminated
+/// reply, then disconnects. EOF, ERROR_BROKEN_PIPE (109) and ERROR_PIPE_NOT_CONNECTED (233)
+/// end the read; only a non-empty reply ending in LF is complete. Any other error fails.
+pub(super) fn reply(pipe: &mut impl std::io::Read, line: &str) -> String {
+    let mut reply = Vec::new();
+    let mut chunk = [0u8; 4096];
+    let ended = loop {
+        match pipe.read(&mut chunk) {
+            Ok(0) => break None,
+            Ok(read) => reply.extend_from_slice(&chunk[..read]),
+            Err(error) if matches!(error.raw_os_error(), Some(109 | 233)) => break Some(error),
+            Err(error) => panic!("control reply to {line:?}: read failed: {error}"),
+        }
+    };
+    let text = String::from_utf8(reply).expect("control reply is UTF-8");
+    assert!(
+        !text.trim().is_empty() && text.ends_with('\n'),
+        "incomplete control reply to {line:?} ({} bytes, end {ended:?}): {text:?}",
+        text.len()
+    );
+    text
+}
+
+struct Disconnecting(Vec<&'static [u8]>, i32);
+impl std::io::Read for Disconnecting {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        if self.0.is_empty() {
+            return Err(std::io::Error::from_raw_os_error(self.1));
+        }
+        let part = self.0.remove(0);
+        buffer[..part.len()].copy_from_slice(part);
+        Ok(part.len())
+    }
+}
+
+#[test]
+fn reply_ends_at_disconnect_only_when_terminated() {
+    for code in [109, 233] {
+        let mut pipe = Disconnecting(vec![b"quit", b"ting\n"], code);
+        assert_eq!(reply(&mut pipe, "quit"), "quitting\n");
+    }
+    let truncated = std::panic::catch_unwind(|| reply(&mut Disconnecting(vec![b"st"], 233), "x"));
+    assert!(truncated.is_err());
+    let other = std::panic::catch_unwind(|| reply(&mut Disconnecting(vec![b"ok\n"], 5), "x"));
+    assert!(other.is_err());
+}
+
 pub(super) struct Watchdog(mpsc::Sender<()>, Option<JoinHandle<()>>);
 impl Watchdog {
     pub fn start() -> Self {

@@ -17,6 +17,10 @@ impl Swapchain {
             return Err(Error::Driver(words::FAILED.into()));
         }
         let result = self.submit_present(commands, source, wait);
+        if let Err(error) = &result {
+            // Surface queries, acquire and present all fail here; the error is still returned.
+            crate::services::close_gate::note(&format!("present failed: {error}"));
+        }
         self.failed = result.is_err();
         result
     }

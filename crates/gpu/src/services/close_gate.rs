@@ -1,6 +1,6 @@
 //! Serialize detachment with in-flight device access; refuse newcomers once close begins.
 use crate::{
-    constants::present::{CLOSED, LOCK_POISONED},
+    constants::present::{CLOSE_ORDER, CLOSED, LOCK_POISONED},
     model::Error,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,8 +50,25 @@ impl<T> CloseGate<T> {
 
     pub fn close(&self, detach: impl FnOnce(&mut T) -> Result<(), Error>) -> Result<(), Error> {
         self.closing.store(true, Ordering::Release);
-        detach(&mut *self.retained()?)
+        note("presentation stop: new device access refused; draining the current user");
+        let detached = self.retained().and_then(|mut value| detach(&mut value));
+        match &detached {
+            Ok(()) => note("presentation detached: swapchain retired, surface destroyed"),
+            Err(error) => note(&format!("presentation detach failed: {error}")),
+        }
+        detached
     }
+}
+
+/// One close-order line on stderr, stamped with wall-clock time so it orders against the
+/// front's own close lines (G40). Reports only; never changes or hides an error.
+pub(super) fn note(event: &str) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    let thread = std::thread::current();
+    let name = thread.name().unwrap_or("unnamed");
+    eprintln!("{CLOSE_ORDER} {:.3} {name}: {event}", now.as_secs_f64());
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 //! Grant-only background fixture; default GPU1, explicit expected PCI required before opening.
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -38,9 +38,7 @@ fn control(line: &str) -> String {
         })
         .expect("control pipe");
     writeln!(pipe, "{line}").expect("send");
-    let mut reply = String::new();
-    pipe.read_to_string(&mut reply).expect("reply");
-    reply
+    window_host::reply(&mut pipe, line)
 }
 
 fn capture(folder: &Path, name: &str, expected: [u8; 3]) {

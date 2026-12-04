@@ -8,6 +8,10 @@ use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::DestroyWindo
 pub(super) fn request(state: &mut State<'_>) {
     if state.close_started.is_none() {
         state.close_started = Some(Instant::now());
+        note(
+            state,
+            "close requested: the window stays until presentation detaches",
+        );
         state.session.status.closing.store(true, Ordering::Release);
         state.host.quit_requested();
     }
@@ -21,24 +25,35 @@ pub(super) fn poll(hwnd: HWND, state: &mut State<'_>) -> bool {
     let result = state.host.close_ready();
     match result {
         Ok(true) => {
-            state
-                .session
-                .logger
-                .line("presentation detached; destroying window");
+            note(state, "presentation detached; destroying window");
             // SAFETY: the host has acknowledged detachment; only the owning UI thread destroys.
-            unsafe { DestroyWindow(hwnd) };
+            let destroyed = unsafe { DestroyWindow(hwnd) } != 0;
+            note(
+                state,
+                &format!("DestroyWindow returned (destroyed {destroyed})"),
+            );
         }
         Ok(false) if started.elapsed() < Duration::from_secs(words::CLOSE_SECONDS) => {}
         result => {
             let error = result.err().unwrap_or_else(|| words::CLOSE_TIMEOUT.into());
-            state
-                .session
-                .logger
-                .line(&format!("{}: {error}", words::CLOSE_FAILED));
-            eprintln!("{}: {error}", words::CLOSE_FAILED);
+            note(state, &format!("{}: {error}", words::CLOSE_FAILED));
             // Never invalidate a surface still in use. The player's job ends its guest too.
             std::process::abort();
         }
     }
     true
+}
+
+/// The run log line plus a wall-clock stamped stderr line, ordered with the GPU's own
+/// close-order lines (G40).
+fn note(state: &State<'_>, event: &str) {
+    state.session.logger.line(event);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    eprintln!(
+        "{} {:.3} window: {event}",
+        words::CLOSE_ORDER,
+        now.as_secs_f64()
+    );
 }
