@@ -954,3 +954,36 @@ don't change.
 **Bound and check.** The upper bound is 2.83 ms a combat frame, about 2 ms if one batched
 look costs about two single ones. Checks: `watch_check`'s disagreements stay 0, the 300 ×
 40 batch scenes stay byte-equal, and a Neptunia correctness run.
+
+## Cut 1 result (2026-12-04, bus 04; be15260e, 3ce56d2f)
+
+As planned, with these details:
+- The first pass (`renderer/draw_looks.rs`) reads each plan's descriptor words once for both
+  passes, and keeps each texture's set-up with the kept texture it looked since
+  (`draw_words.rs`). The recorder can keep a newer stamp between the passes; without this
+  the second pass's look differed from the batched one.
+- A stream's reach uses the index ends kept with the kept index bytes; when the indices
+  changed, a stream whose range moved looks by itself. Those are timed as **lone looks**.
+- The learned per-program plans (`LOOK_PLANS`) are gone.
+
+**Exactness** (`20261204-093526-cut1-check2`, `PSXRS_WATCH_CHECK=1`): route passed, no
+runtime faults; **0 disagreements and 0 unknown in every kind** (textures 1.35 M uses,
+streams 3.12 M, programs 0.85 M, indices 0.48 M; patched streams 297 k, 0 different). Lone
+looks 0-7 per 10 s. Device suite: 1,508 passed, 0 failed.
+
+**Speed** (`20261204-094456-cut1-nep`, plain; combat 235-300 s at load 13-17%):
+
+| | rank-nep (before) | cut 1 |
+|---|---:|---:|
+| looks a frame | 2,820 | 755 (300 draws: 1 batch each, the rest program looks) |
+| look time a frame | 2.83 ms | 1.74 ms (2.3 µs a call) |
+| lone looks a frame | — | 0.1 |
+| interpreter submit time a frame | 11.6 ms | 11.2 ms |
+| combat median | 26.3-27.7 ms | 25.4-26.5 ms (p95 30.5-31.1) |
+
+- From 310 s another load took the machine to 55-74%; our process fell to 32% CPU and
+  frames to a 93 ms median (starvation, as in rank-nep's stalls), so only 235-300 s counts.
+- What is left of the looks is mostly the programs' (`sources.rs`, about 1.5 a draw, in
+  the programs phase before the descriptors are known). The average call is 2.3 µs against
+  1.0 before, as a batched call covers several ranges; batched and program looks share one
+  timer, so their split isn't measured.
