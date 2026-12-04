@@ -8,6 +8,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use super::{Context, DisplayFormat, Presenter, SurfaceShape};
 
+#[path = "one_submit.rs"]
+mod one_submit;
 #[path = "window_host.rs"]
 mod window_host;
 use crate::services::close_gate::CloseGate;
@@ -169,12 +171,14 @@ fn repeated_present_resize_and_panel() {
             capture(&folder, &format!("{generation}-{size}-frame"), [255, 0, 0]);
             presenter.present_blank().expect("blank");
         }
+        one_submit::check(&context, presenter, 32);
         // SAFETY: minimize/restore this fixture's window without activation; no physical input.
         unsafe {
             ShowWindowAsync(handle as _, SW_SHOWMINNOACTIVE);
         }
         std::thread::sleep(Duration::from_millis(100));
         presenter.present_blank().expect("minimized blank");
+        one_submit::check(&context, presenter, 2);
         // SAFETY: no activation when restoring the owned window.
         unsafe {
             ShowWindowAsync(handle as _, SW_SHOWNOACTIVATE);

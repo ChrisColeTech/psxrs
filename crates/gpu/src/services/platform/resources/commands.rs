@@ -25,6 +25,9 @@ pub(in crate::services::platform) struct Commands {
     timestamps: Option<Timestamps>,
     /// The last submit's times, when it worked, until they are taken.
     timing: Option<Timing>,
+    /// Queue submissions the device accepted, for counting submits per present (P07b).
+    #[cfg(test)]
+    submissions: u64,
 }
 
 impl Commands {
@@ -46,6 +49,8 @@ impl Commands {
             failed: false,
             timestamps: None,
             timing: None,
+            #[cfg(test)]
+            submissions: 0,
         };
         let allocate = vk::CommandBufferAllocateInfo::default()
             .command_pool(pool)
@@ -64,6 +69,12 @@ impl Commands {
     /// The last submit's times, once. `None` when it failed or they were taken.
     pub fn take_timing(&mut self) -> Option<Timing> {
         self.timing.take()
+    }
+
+    /// Queue submissions the device accepted so far.
+    #[cfg(test)]
+    pub fn submissions(&self) -> u64 {
+        self.submissions
     }
 
     /// Refuses when an earlier submission failed.

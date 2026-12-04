@@ -109,4 +109,15 @@ each run the copy into the retained image (one submit + wait), then `show` runs 
 
 ## Built
 
-(filled as work lands)
+| Commit | What | CPU evidence |
+|---|---|---|
+| `cbf4402` | `fe98465` transfer-only views | `image_allocation` unit test |
+| `82a7887` | `9ab9c8d` per-image ownership, close gate, detach before `DestroyWindow` | gpu/front/cli tests, clippy, style |
+| `288c83b` | `2655cca` typed `LifecycleStop`, without `RenderUse` | same, plus `present_close`, close-gate and graphics close tests |
+| `ae41469` | G40 close-order lines; fixture reply contract | `reply_ends_at_disconnect_only_when_terminated` |
+| S4 commit | P07b: `present/fill.rs`; `Swapchain::present` records the fill before the blit; the fill runs alone only when nothing was acquired; `present_image` seam; `Commands` submission count (test builds only) | gpu tests; the fixture part `tests/one_submit.rs` is device-only |
+
+**Device-unproven until the granted fixture run:** 1,000+ presents with resizes, minimizes
+and close and no `00067` or new VUID; the close-order lines in the fixture's output; one
+submission per target and per surface present (32 frames each per lifetime, plus 2 while
+minimized); retained read-back byte-equal to the frame just presented, every frame.

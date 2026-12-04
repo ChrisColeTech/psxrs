@@ -1,3 +1,4 @@
+use super::fill::{Fill, record};
 use super::{blit::draw, swapchain::Swapchain};
 use crate::services::platform::{
     context::vk_error,
@@ -7,16 +8,19 @@ use crate::{constants::present as words, model::Error};
 use ash::vk;
 
 impl Swapchain {
+    /// Shows `source` (black without one). A `fill` of `source` is recorded in the same
+    /// submission and taken; it is left in place when no back buffer was acquired.
     pub fn present(
         &mut self,
         commands: &mut Commands,
         source: Option<&mut Image>,
+        fill: &mut Option<Fill<'_>>,
         wait: u64,
     ) -> Result<bool, Error> {
         if self.failed {
             return Err(Error::Driver(words::FAILED.into()));
         }
-        let result = self.submit_present(commands, source, wait);
+        let result = self.submit_present(commands, source, fill, wait);
         if let Err(error) = &result {
             // Surface queries, acquire and present all fail here; the error is still returned.
             crate::services::close_gate::note(&format!("present failed: {error}"));
@@ -29,6 +33,7 @@ impl Swapchain {
         &mut self,
         commands: &mut Commands,
         source: Option<&mut Image>,
+        fill: &mut Option<Fill<'_>>,
         wait: u64,
     ) -> Result<bool, Error> {
         commands.check()?;
@@ -61,7 +66,14 @@ impl Swapchain {
         let (drawn, presented) = signals.image(index as usize)?;
         let device = &self.context.device;
         let target = generation.images[index as usize];
+        let mut source = source;
+        // One submission: the retained image's fill, then the clear and blit (P07b).
         commands.run(Some(acquire), Some(drawn), |buffer| {
+            if let Some(image) = source.as_deref_mut()
+                && let Some(fill) = fill.take()
+            {
+                record(device, buffer, fill, image);
+            }
             draw(device, buffer, target, self.extent, source);
             Ok(())
         })?;

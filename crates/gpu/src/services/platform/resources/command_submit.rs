@@ -34,6 +34,10 @@ impl Commands {
             self.fence.fail();
             return Err(vk_error("queue submit", error));
         }
+        #[cfg(test)]
+        {
+            self.submissions += 1;
+        }
         Ok(done)
     }
 
