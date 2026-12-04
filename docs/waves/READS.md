@@ -458,6 +458,12 @@ bytes. Neither line can be compared with an older run's.
 
 # W-READS (g): the write watch (W-WRITEWATCH, 2026-12-02, branch `wave-writewatch`, base `391f653`)
 
+**Historical experiment, removed from the working tree on 2026-12-03.** The standalone
+`poc/writewatch` project was introduced in `75171fa`; its source remains in that Git commit.
+It is not an application workspace member or a product/build dependency. Production write-watch
+code lives in the normal crates. Paths and commands in this study describe the original experiment,
+not a maintained tool or a remaining implementation task.
+
 W-READS' option (g), taken up again. First a study (below, up to "Verdict"), then, on the lead's
 answer, steps 1 to 3 of its plan ("(g), steps 1 to 3: built", at the end).
 

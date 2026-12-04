@@ -133,8 +133,15 @@ Each tag is `archive/2026-12-03/<retired-branch>`. Read a preserved file directl
 starts from current main and reconciles needed archived changes; do not recreate dormant branches.
 
 All secondary Git worktrees are removed. Eight merged local branches and the merged remote
-`wave-sampler` branch are removed; unfinished source remains on its unmerged branches. The
+`wave-sampler` branch were removed in the earlier pass; unfinished source now remains in the
+archive tags listed above. The
 presentation branch's five-line interrupted correction plan is checkpointed as `325254e`.
+
+The obsolete standalone `poc/writewatch` workspace is removed. It was introduced by `75171fa`
+as a memory-watch experiment and referenced only by the historical READS wave report, not by
+application code, workspace membership or build scripts. Its15 tracked files are retained in
+Git history; production write-watch implementations stay in their existing crates. This cleanup
+does not add a feature or require a title run/rebuild.
 There are no running project test/player/compiler processes at the cleanup check.
 
 Completed-wave `target/accepted-*`, retired-worktree archives and `build/play` outputs have
