@@ -137,7 +137,7 @@ impl GraphicsHost for Host {
     ) -> Result<(), RegistryError> {
         let failed = |error: Error| refuse("present", error);
         let mut renderer = timed(Phase::Waits, || self.renderer()).map_err(failed)?;
-        let mut presenter = self.lock().map_err(failed)?;
+        let mut presenter = timed(Phase::Waits, || self.lock()).map_err(failed)?;
         let flip = self.flips.fetch_add(1, Ordering::Relaxed);
         let Some(surface) = surface else {
             return presenter.present_blank().map_err(failed);
@@ -157,7 +157,7 @@ impl GraphicsHost for Host {
             .map_err(|error| refuse("frame dump", error))?;
         drop(presenter);
         drop(renderer);
-        self.pacing.wait();
+        timed(Phase::Limit, || self.pacing.wait());
         Ok(())
     }
 
