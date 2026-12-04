@@ -371,5 +371,28 @@ keep counted-draw counts at retirement.
   fence-observed time, not CPU blocking, on the send path. **Unproven**; it needs a quiet
   pair.
 
+**Quiet pair** (quiet window, nothing else running; Tetris package relinked in this worktree,
+image `9fd224eb…`, S7a runner, without S8a; A `90da15b`, B `30a7472`; load 6–8% both; last
+8 rows plus the per-second CSV over 150–240 s):
+
+| | A | B |
+|---|---|---|
+| Flips per 10 s | 572–591 | 570–579 |
+| Median | 16.9–17.2 ms | 17.2–17.4 ms |
+| p95 | 18.0–18.7 ms | 18.3–18.7 ms |
+| Longest frame per row | 21.2–33.5 ms (5 rows at 31–34) | 21.9–26.0 ms |
+| Mean fps; slowest rolling 60 s | 57.65; 57.59 | 57.52; 57.42 |
+| gfx10 flips | 1.42 ms | 1.08 ms |
+
+The progress rows give no per-frame count over 17.5 ms; this scenario writes no frame rows.
+
+**Fix 2's effect.**
+- It removes the flip's CPU wait (flips −0.35 ms) and the 31–34 ms single frames.
+- It does not lower the median or the p95: the median rises about 0.2 ms. The batch's
+  completion is waited for later instead (its slot retires at the frame's next batch end), so
+  the frame total doesn't shrink.
+- **Not a tail fix**; keep it out of the Tetris acceptance path. Merge it only if the outlier
+  removal is wanted, and re-measure on S8a.
+
 **`watch_many` (`90da15b`), device:** `device_batch_scenes` (300 × 40, byte-equal), validation
 on, passed. Its Neptunia A/B did not fit this slot's 40 minutes after the repeat pair.
