@@ -130,7 +130,7 @@ H09, H12; G15 NaN bits, G25 background-window present, G39 one-off stall (record
 S1 profile ──> S7 Neptunia patches ──> Neptunia acceptance (D1-D8)
 S3 P07a ──> S4 P07b ──> S2 P06 ──> Tetris A/B ──┐
 C1 + C3 (CPU) ──────────────────────────────────┼─> Tetris acceptance (first full §7.4 pass)
-A1 (CPU) ──> A2 + C5 (owner session) ───────────┘
+A1 + C5 nxrs input parity (CPU) ────────────────┘
 R1 (CPU) ──> R2 (if Neptunia is exposed) ──> C4 route breadth
 S5 (CPU) ──> folds into S1's re-run or S7's A/B;  S6 only if S1's sample says ≥5% dispatch
 ```
@@ -148,14 +148,13 @@ GPU queue (`b70da77`) left four waiting on grants.
 | Lane | Agent | Items, in order | Owns | GPU use |
 |---|---|---|---|---|
 | **1 Present/renderer** | the X9-PRESENT agent (existing worktree) | S3 → S4 → S2 → R4 | `gpu/src/services/platform/present/*`, `resources/{commands,image_allocation}.rs`, `front` closing/message loop, then `renderer/gfx10/htile.rs`, `renderer/{mod,samples,record}.rs` | fixture after S3/S4; P06 device test + Tetris A/B |
-| **2 Runtime/OS (CPU)** | fresh | S5 → A1 → R1 (report) → R2 if R1 says so | `os/src/registry.rs`, `lift_protocol/{serve,slot_workers}.rs`, `os/src/audio_out*`, `os/.../platform/audio.rs`, then `shader/` | none until R2's device op tests |
-| **3 Harness (CPU)** | fresh | C3 → C1 → C2 | `scripts/play*.py`, `scenarios.toml`; `gfx10_times.rs` only after lane 1 releases gfx10 files (or lane 1 adds the counter) | one route run each for C1, C2 |
-| **Lead** | — | S1 runs, C4, grants, gates, ledger, owner sessions | ledger | holds the single GPU slot |
+| **2 Runtime/OS/input (CPU)** | fresh | R1 (report) → S5 → A1 → C5 (nxrs input parity) → R2 if R1 says so | `os/src/registry.rs`, `lift_protocol/{serve,slot_workers}.rs`, `os/src/audio_out*`, `os/.../platform/audio.rs`, `crates/input`, the pad HLE, then `shader/` | none until R2's device op tests |
+| **3 Harness** | fresh | S1 (profile runs, first GPU grant) → C3 → C1 → C2 → C4 | `scripts/play*.py`, `scenarios.toml`; `gfx10_times.rs` only after lane 1 releases gfx10 files (or lane 1 adds the counter) | S1 runs; one route run each for C1, C2; C4 |
+| **Lead** | — | grants, gates, merges, ledger, issue list | ledger | holds the single GPU slot's queue; runs no games while agents work (docs/04 §2) |
 
 **GPU queue (one workload across both cards, in this order):** (1) S1 — runs now, nothing blocks
-it; (2) S3/S4 fixture; (3) C1 Tetris route; (4) S2 device + Tetris A/B; (5) owner session C5 + A2
-(the owner's own normal play, nothing automated beside it); (6) Tetris §7.4 2×600 s; (7) S7 A/Bs,
-C2, C4 Neptunia; (8) Neptunia §7.4. **Heavy gate:** one at a time, lead-assigned; lanes 2 and 3
+it; (2) S3/S4 fixture; (3) C1 Tetris route; (4) S2 device + Tetris A/B; (5) Tetris §7.4
+2×600 s; (6) S7 A/Bs, C2, C4 Neptunia; (7) Neptunia §7.4; then GTA VI (§6.4). **Heavy gate:** one at a time, lead-assigned; lanes 2 and 3
 run targeted crate tests / `py` tests only and queue for the workspace gate at merge.
 
 Lanes never share files: lane 1 is `gpu`/`front`; lane 2 is `os`/`build lift_protocol`/`shader`;
@@ -179,11 +178,17 @@ lane 3 is `scripts`. The one crossing (PS5 submit counter in `gfx10_times.rs`) i
 Each item's wave doc stays the existing one where it exists (X9-PRESENT, X9-CONTROLS,
 X9-HOST-SCENARIOS, X8, X7); the row's status line names the item ID from this document.
 
-## 6. Questions for the owner
+## 6. Owner decisions (2026-12-03)
 
-1. **FPS goal per title:** 60 for both (docs/09), or each game's console rate from a reference
-   capture (docs/08)? If Neptunia runs at 30 on a PS4, its bar halves and S7 shrinks a lot.
-2. **Physical pad and listening (C5, A2):** can you spend ~5 minutes per title pressing every
-   button and listening, in normal play, when we ask? An agent cannot press a physical pad.
-3. **Scope of "core gameplay":** are these two titles enough, or should a third PS4 title (docs/08
-   §4C) count before X9 closes?
+1. **FPS goal: 60 for both titles** ("all the games play at 60fps"). docs/09's 60 governs; the
+   docs/08 §4A.4 console-rate wording is superseded.
+2. **Controls are unattended:** no owner pad or listening session. C5 becomes **input parity with
+   nxrs**: `crates/input` was ported from nxrs `eef2eed` (PROVENANCE.tsv rows 2–9, 15, 28);
+   census nxrs's current `src/os/src/input/*` and `src/front/src/keys.rs`, port what differs
+   (pads, mapping, hot-plug, layout), and prove each pad path with recorded HID/XInput reports
+   driven through the real parsers to the guest pad state. A2 becomes A1's measured metrics plus
+   a captured audio-output check, not a listen. G5 closes on that evidence.
+3. **Automated tests block user input:** every harness run uses test-run mode, where only the
+   control pipe reaches the game (**checked** `front/src/constants/test_run.rs` `INPUT`). The
+   harness refuses to start a title any other way.
+4. **Scope:** these two titles first; **GTA VI (PS5) next**, after both pass §1.
