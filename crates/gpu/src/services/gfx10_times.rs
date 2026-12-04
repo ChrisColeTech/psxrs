@@ -47,9 +47,21 @@ pub(crate) enum Part {
     VertexStages,
     /// Building a draw's pixel stage: its program and resources (inside `Building`).
     PixelStages,
+    /// Inside a vertex stage: reading its program's registers and code.
+    VertexProgram,
+    /// Inside a vertex stage: planning its formatted loads.
+    VertexFetch,
+    /// Inside a vertex stage: its module, looked up or compiled.
+    VertexCompile,
+    /// Inside a vertex stage: its bound resources (buffers, textures, loads).
+    VertexBound,
+    /// Inside a vertex stage: relinking its SPIR-V into set 0.
+    VertexRelink,
+    /// Inside a vertex stage: a rectangle list's geometry module.
+    VertexGeometry,
 }
 
-const PARTS: usize = 16;
+const PARTS: usize = 22;
 
 /// How many of one part there were, their time, and the guest bytes they read (0 for a part
 /// that isn't a read).
@@ -79,6 +91,8 @@ pub struct Gfx10Times {
     pub index_reads: Spent,
     pub vertex_stages: Spent,
     pub pixel_stages: Spent,
+    /// The parts of a vertex stage, in `Part`'s order.
+    pub vertex_parts: [Spent; 6],
 }
 
 /// Each part's count, nanoseconds and bytes.
@@ -114,6 +128,7 @@ impl Totals {
             index_reads,
             vertex_stages,
             pixel_stages,
+            vertex_parts @ ..,
         ] = self.0.each_ref().map(|[count, nanoseconds, bytes]| Spent {
             count: count.swap(0, Ordering::Relaxed),
             time: Duration::from_nanos(nanoseconds.swap(0, Ordering::Relaxed)),
@@ -136,6 +151,7 @@ impl Totals {
             index_reads,
             vertex_stages,
             pixel_stages,
+            vertex_parts,
         }
     }
 }
