@@ -106,6 +106,20 @@ class Sustained(unittest.TestCase):
         self.assertEqual(len(presses), len([cmd for cmd in c.run.commands
                                             if cmd.startswith('release')]))
 
+    def test_the_mode_completing_ends_the_sample_without_an_error_or_a_pass(self):
+        run = Run(self.folder)
+        run.pause = run.wait
+        board = Board(run, [I, O, T] * 20)
+        real = board.observe
+        board.observe = lambda path: (dict(state='complete', reason='simulated')
+                                      if len(run.commands) > 40 else real(path))
+        c = play_controls.Controller(run, dict(kind='tetris', sustain=200), board)
+        c.drive()
+        result = play_activity.load(self.folder)
+        self.assertTrue(result['sustained']['completed'])
+        self.assertFalse(result['sustained']['game_over'])
+        self.assertFalse(result['sustained_verified'])  # shorter than its budget
+
     def test_the_countdown_is_waited_out_before_the_first_piece(self):
         c, _, result = self.drive([I, O, T] * 20, seconds=20, countdown=12)  # ~12 s of 2, 1, GO!
         self.assertGreater(result['sustained']['pieces'], 0)

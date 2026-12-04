@@ -62,6 +62,23 @@ class Board(unittest.TestCase):
             self.assertIsNone(board.colour(empty))
         self.assertEqual(board.colour((191, 0, 67)), 'red')
 
+    def test_a_long_title_summary_is_the_mode_complete_and_a_short_one_game_over(self):
+        def summary(title_width, tops):
+            rows = [bytearray(1920*3) for _ in range(1080)]
+            for index, top in enumerate(tops):
+                width = title_width if index == 0 else 120
+                for y in range(top, top + 18):
+                    for x in range(960 - width // 2, 960 + width // 2, 6):
+                        rows[y][x*3:x*3+3] = b'\xdd\xdd\xdd'
+            return (1920, 1080, 3, rows)
+        cases = [(366, (399, 525, 609, 693), 'complete'),  # TIME ATTACK COMPLETE
+                 (180, (300, 420, 500, 580), 'game-over'),  # GAME OVER, other positions
+                 (366, (399, 410, 609, 693), 'unknown')]    # lines run together: not a summary
+        for width, tops, state in cases:
+            with self.subTest(state=state), mock.patch('play_png.decode',
+                                                       return_value=summary(width, tops)):
+                self.assertEqual(board.observe('end.png')['state'], state)
+
     def end_frame(self, summary=True, sinking=False, gap_text=False):
         rows = [bytearray(1920*3) for _ in range(1080)]
         def line(y, x0=900, x1=1020):

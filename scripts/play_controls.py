@@ -53,8 +53,8 @@ class Controller:
             row = self.snapshot(name)
             if row['state'] == state:
                 return row
-            if row['state'] == 'game-over':
-                raise Inconclusive('game-over: active interval ended')
+            if row['state'] in ('game-over', 'complete'):
+                raise Inconclusive('%s: active interval ended' % row['state'])
             self.run.wait(0.5)
         raise Inconclusive('required %s checkpoint not established' % state)
 

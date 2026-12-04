@@ -154,8 +154,9 @@ class Player:
             self.stats['reason'] = 'sustained budget completed'
         except self.inconclusive as error:
             game_over = self.c.activity.game_over_at is not None
-            self.stats.update(game_over=game_over, reason=str(error))
-            if not game_over:
+            complete = str(error).startswith('complete')  # the mode's own end (C4)
+            self.stats.update(game_over=game_over, completed=complete, reason=str(error))
+            if not (game_over or complete):
                 raise
         finally:
             self.c.activity.sustained = self.stats

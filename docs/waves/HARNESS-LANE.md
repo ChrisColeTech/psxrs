@@ -465,6 +465,17 @@ ended inconclusive; not a fault). Player exit 0. Modern Marathon itself is **not
 Fixed: `tetris-modes` now takes Down ×2; new `tetris-marathon` scenario goes straight to
 Modern Marathon for the §7.4 sample.
 
+**End-of-mode state (lead, CPU):** `play_board_end.summary` reads the end summaries as
+centred light text lines (4–6 lines, each ≤ 33 px tall, ≥ 20 px apart, no board border): a
+short title (≤ 260 px, "GAME OVER") is `game-over`, a long one ("TIME ATTACK COMPLETE",
+~366 px; a Marathon completion screen is expected to be long) is **`complete`**. The fixed
+GAME OVER rows and the sinking-board rule stay first. Checked on the 1/3-scale upscaled
+TIME ATTACK COMPLETE and GAME OVER frames (complete / game-over / game-over ×3, play ×3);
+full-size recheck on the Marathon run. A `complete` observation ends the sustained sample
+without an error (`stats.completed`), never as a pass when shorter than its budget. Tests in
+`test_play_board.py` and `test_play_tetris.py`. Python 201 OK (one known timing-sensitive
+subprocess test failed once under load and passed on rerun).
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

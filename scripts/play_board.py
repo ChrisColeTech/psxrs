@@ -1,4 +1,5 @@
 """Small Time Warp board observer/model. No guest memory and no sustained-placement bot."""
+import play_board_end
 import play_png
 import struct
 import zlib
@@ -29,7 +30,7 @@ for shape in ({(0, 0), (1, 0), (2, 0), (3, 0)}, {(0, 0), (1, 0), (0, 1), (1, 1)}
 def classify(grid, queue_present=True, border=True, ended=None):
     unknown = dict(state='unknown', reason='board/piece not established')
     if ended and not border:
-        return dict(state='game-over', reason=ended)
+        return dict(state=ended[0], reason=ended[1])
     if not border or len(grid) != HEIGHT or any(len(row) != WIDTH for row in grid):
         return unknown
     occupied = {(x, y): colour for y, row in enumerate(grid)
@@ -122,13 +123,14 @@ def bright(pixel, y):
 
 
 def end_screen(pixel):
-    """Why the frame is the game-over summary or its sinking gray board, or None."""
+    """(state, why) for the game-over summary, its sinking gray board, or a mode-complete
+    summary (`play_board_end`); None otherwise."""
     lines = sum(any(bright(pixel, y + d) >= 2 for d in range(0, 20, 3)) for y in SUMMARY_LINES)
     if lines == len(SUMMARY_LINES) and not any(bright(pixel, y) for y in SUMMARY_GAPS):
-        return 'GAME OVER summary: five centred text lines'
+        return 'game-over', 'GAME OVER summary: five centred text lines'
     if all(bright(pixel, y) >= 30 for y in SINKING_ROWS):
-        return 'GAME OVER transition: gray board below its playing place'
-    return None
+        return 'game-over', 'GAME OVER transition: gray board below its playing place'
+    return play_board_end.summary(pixel)
 
 
 def observe(path):
