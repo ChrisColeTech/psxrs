@@ -233,6 +233,20 @@ rule. Player quit cleanly (close order correct). The retry did not fire (it cove
 screen, not a lost release). Fix: route releases get 2 s and one re-send (idempotent).
 Lane 2's title press that did not advance is the case the retry covers; it did not occur here.
 
+### Before the reruns (lead, 2026-12-04)
+
+- Release re-send test: `test_play_release.py` (3: a lost reply is re-sent once with 2 s; two
+  lost or a rejected reply still stop; an answered release is not re-sent).
+- Merged main `958b7a3` (includes `59993cf`: S7 cuts, S7a/S7b, present fixes) as `04ab806`;
+  fmt, clippy `-D warnings`, `cargo test -p cli` all pass, Python 190 OK. Host rebuilt:
+  `baf13666…` (`04ab806`, clean).
+- Worktree package copies relinked against it (`psxrs-build relink --outdir … --priority
+  below`, 2 s each, kept objects 155/192, no re-translation): Tetris image `986b73a3…` →
+  **`9fd224eb7c81c21ee530e723e2c002d479ce8d855f915a47a71d107d7e0df77b`**, Neptunia
+  `09ce5872…` → **`65ccafaedf03651685172f5913a38b11946865e0e66c0a3e45a338d00336ca89`**; runner
+  in both = the host. Scenarios still pin the old hashes, so the reruns pass
+  `--image-sha256`.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
