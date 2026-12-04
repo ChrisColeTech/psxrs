@@ -382,6 +382,94 @@ Host `723e46b0…` (`3ae16de8`), image `6fc45bf1…`, `PSXRS_WATCH_CHECK=1`
   before `3ae16de8`, 0.46 µs with the age rule). Test: a page found armed between writes never
   becomes hot.
 
+### Plan: page-granular re-reads of kept textures and streams (G47, lead 2026-12-04)
+
+**Why.** Lane 3's f3-reads run (HARNESS-LANE.md, `a2d3252`): 150 reads-dominated long frames,
+attack-triggered. Each re-reads about 160 MB of textures (23 ms) and 100 MB of streams (19 ms);
+an ordinary frame reads 0.7 MB and 0.1 MB. The reads run near copy speed, so the cost is how much
+is read. Today one written page sends the whole kept texture or stream back through a full read
+and compare (`texture_reads.rs::texture_bytes`, `kept_streams.rs::watched_range`). The tracker
+already knows which pages were written, and when (`write_watch.rs::Pages::last`, page → epoch of
+the report that last listed it).
+
+**Exactness argument.** A kept copy was read after the look stamped `since`, so it is memory as
+of that look. A page that no report after `since` lists was not written since; it still holds
+those bytes at the new look. A page that one did list is read again after the new look. So "kept
+bytes, with the listed pages read again after this look" equals a full read after this look, page
+for page. This is the same per-use contract the watch already uses (docs/09 §6.2, READS.md (g)).
+It does not hold, and the answer is "read whole", when: the layout moved since `since` (MAP,
+UNMAP, PROTECT); `since` is older than the tracker's floor (`WATCH_REMEMBERED` start-over); or
+memory can't say (no watch, an old image).
+
+**Step 0: measure first** (CPU, then a run under any grant). Add a counter to the `lift track:`
+line: for "changed" texture and stream looks, the written pages over the range's pages, as a
+histogram (≤1%, ≤10%, ≤50%, more). If attack frames rewrite whole textures (render targets
+sampled later, streamed animation), page granularity cannot help them, and this tells us before
+anything is built.
+
+**The API (narrow).**
+- `os::GuestAccess` gets one default method (`os/src/graphics_host.rs`, type in
+  `graphics_host/watch.rs`):
+  `fn written_since(&self, address: u64, length: u64, since: Stamp) -> Option<Vec<(u64, u64)>>`.
+  It returns the guest byte ranges (page-aligned, clipped to the range, merged) that were
+  written since `since`, as of the last look made on the range. `None` means read whole. The
+  default is `None`, so every other memory (the PS5 path, tests, bring-up) is unchanged.
+- build: `Tracker::written_since` (`lift_protocol/write_watch.rs`: `Pages::last.range(pages)`
+  where `epoch > since.epoch`, with the layout and floor checks), and `Access` forwards it
+  (`guest_access.rs`).
+- gpu wrappers that implement `GuestAccess` forward it: `executor/deferred.rs` (`Ordered`),
+  `gfx10/checked.rs` (`Checked`), `renderer/sources.rs` (`Noting`). Forwarding is one line each.
+  A wrapper that does not forward answers `None`, which is safe.
+
+**Streams (step A).** `renderer/kept_streams.rs::watched_range`: when the look says changed and
+bytes are kept for exactly this range, ask `written_since`; with `Some(ranges)`, copy the kept
+bytes and read only those ranges into the copy (`bindings::read` per range). The kept `Arc` is
+never changed in place (draws may hold it). Keep the result with the new stamp. `None` reads
+whole as today. The stream's derived words (`kept_derived.rs`) go with the old bytes, as today.
+
+**Textures (step B, the read).** `renderer/texture_watch.rs::after_look` and
+`texture_reads.rs`: when changed and the kept texture has this length, ask `written_since`;
+with `Some(ranges)`, build the bytes from `kept.source` plus the ranges read now. The result is a
+new `TextureBytes::Patched { bytes, changed }` (`renderer/request.rs`), where `changed` is byte
+ranges in the source. `platform/render/textures.rs::image` treats `Patched` as `New` (whole
+upload from the patched bytes). This step removes the 160 MB read; the upload stays whole.
+
+**Textures (step C, the upload).** In `platform/render/textures.rs`, `Patched` with a held image
+of the same key does copy-on-write: a new image, a device copy of the held image's levels
+(`vkCmdCopyImage`), then a buffer-to-image copy of only the affected regions. Draws in flight
+keep the old image. Regions:
+- linear: the rows the changed ranges cover, per level (`model/tiling/layout.rs` gives each
+  level's offset and pitch);
+- tiled: the tiles whose bytes intersect a changed range, detiled alone. This needs a
+  per-tile entry point beside `Layout::read_level` (`model/tiling/layout.rs:164`). Modes it
+  can't place exactly fall back to the whole upload.
+- More than half the texture changed: whole upload, as now.
+
+**Exact by construction, checked in runs.** `services/watch_check.rs` gets a `patched` outcome.
+In checking mode every patched result is compared with a full fresh read: equal counts "same",
+any difference is a **disagreement**. Pass bar: 0 disagreements, 0 unknown. For step C the check
+is the device suite (300 scenes byte-equal) plus a capture compare on Neptunia's attack.
+
+**Tests (CPU).**
+- Tracker: pages written after `since` only; merged ranges clipped to the range; `None` for a
+  moved layout, a stamp below the floor, and no watch.
+- Streams: a kept stream with two written pages reads exactly those two (fake `GuestAccess`
+  counting reads) and equals a full read; `None` reads whole; the shared `Arc` is untouched.
+- Textures: patched bytes equal a full read; `Patched` uploads whole in step B; in step C the
+  region list for linear rows and for tiles matches a whole detile of the patched bytes.
+
+**Files and owners.**
+
+| Step | Files | Owner |
+|---|---|---|
+| 0, A (tracker) | `crates/build/src/cli/lift_run/lift_protocol/{write_watch,write_watch_push,guest_access}.rs` | this wave |
+| API | `crates/os/src/graphics_host.rs`, `crates/os/src/graphics_host/watch.rs` | this wave (one default method) |
+| A, B (gpu) | `gpu/src/services/renderer/{kept_streams,texture_watch,texture_reads,request}.rs`, `gpu/src/services/watch_check.rs`, forwarders `executor/deferred.rs`, `gfx10/checked.rs`, `renderer/sources.rs` | lane 1's renderer: proposed for this wave under lane 1's review, as small edits behind the API |
+| C | `gpu/src/services/platform/render/textures.rs`, `gpu/src/model/tiling/layout.rs` | lane 1 (or this wave if the lead assigns it) |
+
+**Order and GPU.** 0 + A + B are CPU work; then one check run (watch check on), then one clean
+run against f3-reads's attack frames. C follows, with the device suite and a check run.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.
