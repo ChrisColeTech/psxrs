@@ -55,6 +55,7 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
         eprintln!("{}", super::test_run::silent_line(devices.test.is_some()));
     }
     let manifest = read_manifest(root)?;
+    crate::lift::cpu_level::check(manifest.cpu.as_deref())?;
     let image = root.join("lift-image.exe");
     let hash = crate::lift::hash_file(&image).map_err(|error| error.to_string())?;
     if hash != manifest.output_sha256 {
