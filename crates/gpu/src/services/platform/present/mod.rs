@@ -24,7 +24,6 @@ use ash::vk;
 
 use super::context::Context;
 use super::resources::{Commands, HostBuffer, Image};
-use crate::constants::PHYSICAL_DEVICE_INDEX;
 use crate::model::{DisplayFormat, Error, SurfaceShape};
 use crate::services::shown::Shown;
 use fill::Fill;
@@ -52,10 +51,9 @@ pub(crate) struct Presenter {
 impl Presenter {
     /// `window` is the player's window handle; `None` runs without a window.
     pub fn create(window: Option<isize>) -> Result<Self, Error> {
-        let context = Arc::new(Context::create_for(
-            PHYSICAL_DEVICE_INDEX,
-            window.is_some(),
-        )?);
+        // The card `PSXRS_GPU_BUS` names (bus 04 unless set); the graphics line says its bus.
+        let index = super::device_order::index_of_bus(super::device_order::requested_bus()?)?;
+        let context = Arc::new(Context::create_for(index, window.is_some())?);
         let swapchain = window
             .map(|window| Swapchain::create(&context, window))
             .transpose()?;

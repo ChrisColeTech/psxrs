@@ -5,7 +5,7 @@ mod pipeline;
 use ash::vk;
 
 use super::context::Context;
-use crate::constants::{COPY_TEXEL_BYTES, PHYSICAL_DEVICE_INDEX};
+use crate::constants::COPY_TEXEL_BYTES;
 use crate::model::{CopyReport, CopyRequest, Error};
 
 /// Everything one full-screen copy owns on the device; dropped in reverse order of use.
@@ -108,14 +108,15 @@ pub fn execute_copy(request: CopyRequest<'_>) -> Result<CopyReport, Error> {
             request.texels.len()
         )));
     }
-    let context = Context::create(PHYSICAL_DEVICE_INDEX)?;
+    let index = super::device_order::index_of_bus(super::device_order::requested_bus()?)?;
+    let context = Context::create(index)?;
     let mut graphics = Graphics::new(&context, request);
     graphics.create_images()?;
     let descriptor = graphics.create_pipeline()?;
     let draw_time = graphics.draw(descriptor)?;
     let pixels = graphics.read_target()?;
     Ok(CopyReport {
-        physical_device_index: PHYSICAL_DEVICE_INDEX,
+        physical_device_index: index,
         device_name: context.device_name()?,
         driver_version: context.properties.driver_version,
         draw_time,

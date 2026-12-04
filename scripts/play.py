@@ -1,13 +1,14 @@
 """psxrs shell scenario harness with nxrs-compatible CLI, steps, captures and reports.
 
     py scripts/play.py --list
-    py scripts/play.py <scenario> [--seconds N] [--env K=V] [--label text] [--faults]
+    py scripts/play.py <scenario> [--seconds N] [--env K=V] [--label text] [--faults] [--bus 02]
     py scripts/play.py report <run folder>
     py scripts/play.py checkpoint <run folder>
     py scripts/play.py summary <run folder> <from s> <to s>
     py scripts/play.py frames <run folder> <from s> <to s>
 
-A `lift` scenario plays its title as a quiet test run (docs/waves/QUIET.md) on GPU 1 (PCI bus 04):
+A `lift` scenario plays its title as a quiet test run (docs/waves/QUIET.md) on the granted card
+(`--bus`, PCI bus 04 unless given):
 see play_lift.py and docs/waves/BATTLE2.md, "Battle runs". While it runs, a line `end` (or a
 `press ...`) added to <run folder>/commands.txt ends the watching (or is sent with captures).
 """
@@ -20,6 +21,7 @@ import tomllib
 from pathlib import Path
 
 import play_frames
+import play_gpu
 import play_lift
 import play_native
 import play_paths
@@ -123,7 +125,10 @@ def main():
     parser.add_argument('--faults', action='store_true')
     parser.add_argument('--ab-lanes', action='store_true')
     parser.add_argument('--label')
+    # The granted card by PCI bus: the harness watches only it and the game is told to use it.
+    parser.add_argument('--bus', default='04')
     arguments = parser.parse_args()
+    arguments.env.append(play_gpu.use(arguments.bus))
     if arguments.list or not arguments.scenario:
         for name, scenario in sorted(scenarios.items()):
             print('%-14s %-7s %4d s  %s' %

@@ -175,8 +175,9 @@ class Gpu(unittest.TestCase):
             '%s, 50, C:\\Users\\o\\.cargo\\bin\\cargo.exe\n'  # a build
             '%s, 20, %s\n'  # the launcher with only a build under it
             '%s, 41, C:\\x\\lift-image.exe\n'  # ours: our player's child
-            '%s, 60, D:\\Projects\\shadPS4\\shadps4.exe\n'  # on GPU 0: not counted
-            % (BUS, BUS, BUS, LAUNCHER, BUS, OTHER))
+            '%s, 60, D:\\Projects\\shadPS4\\shadps4.exe\n'  # on the other card: not counted
+            '%s, 61, D:\\Projects\\shadPS4\\shadps4.exe\n'  # a game on the granted card
+            % (BUS, BUS, BUS, LAUNCHER, BUS, OTHER, BUS))
         self.assertEqual(len(play_gpu.busy(rows, family, play_gpu.descendants(40, family))), 1)
         busy = play_gpu.parse('%s, 11, P:\\Games\\x\\game.exe\n%s, 10, %s\n'
                               '%s, 70, D:\\Projects\\psxrs-x\\target\\debug\\deps\\t.exe\n'
@@ -188,19 +189,45 @@ class Gpu(unittest.TestCase):
         self.assertIn('child processes [11]', found[1])
         self.assertIn('cannot be read', found[4])
 
-    def test_the_start_checks_both_cards_immediately_and_refuses_when_busy(self):
-        looks, sleeps, said = iter([([(OTHER, 7, r'C:\Games\g.exe')], {})]), [], []
+    def test_the_start_checks_only_the_granted_card_immediately_and_refuses_when_busy(self):
+        looks, sleeps, said = iter([([(BUS, 7, r'C:\Games\g.exe')], {})]), [], []
         why = play_gpu.start_check(said.append, reader=lambda: next(looks), sleep=sleeps.append)
         self.assertEqual(sleeps, [])
-        self.assertIn('GPU 1 is in use: 7', why)
+        self.assertIn('PCI bus 04 is in use: 7', why)
         self.assertEqual(len(said), 1)
         free = play_gpu.start_check(said.append, reader=lambda: ([(BUS, 8, r'C:\a\b.exe')], {}),
                                     sleep=sleeps.append)
         self.assertIsNone(free)
+        # Another lane's game on the other card is not ours to refuse.
+        other = play_gpu.start_check(said.append,
+                                     reader=lambda: ([(OTHER, 9, r'C:\Games\g.exe')], {}))
+        self.assertIsNone(other)
 
         def broken():
             raise subprocess.SubprocessError('nvidia-smi failed')
         self.assertIn('cannot be read', play_gpu.start_check(said.append, reader=broken))
+
+    def test_bus_names_the_card_the_harness_watches_and_the_game_is_told(self):
+        try:
+            self.assertEqual(play_gpu.use('02'), 'PSXRS_GPU_BUS=02')
+            self.assertEqual((play_gpu.BUS, play_gpu.LOG_BUS), (OTHER, 'PCI bus 02'))
+            game = [(OTHER, 7, r'C:\Games\g.exe')]
+            self.assertIn('PCI bus 02 is in use: 7',
+                          play_gpu.start_check(lambda line: None, reader=lambda: (game, {})))
+            self.assertIsNone(play_gpu.start_check(
+                lambda line: None, reader=lambda: ([(BUS, 7, r'C:\Games\g.exe')], {})))
+            family, log = {5: (4, 'x')}, 'graphics: GPU at PCI bus 02, device 00\n'
+            self.assertEqual(play_gpu.landed([(OTHER, 5, 'x')], family, 4, log), (True, None))
+            done, why = play_gpu.landed([], family, 4, 'graphics: GPU at PCI bus 04, device 00')
+            self.assertTrue(done and 'bus 04' in why)
+            env = play_lift.environment({'env': []}, [play_gpu.use('02')], current={})
+            self.assertEqual(env, {'PSXRS_GPU_BUS': '02'})
+            for refused in ['2', 'bus 02', '004', 'zz']:
+                with self.assertRaises(SystemExit):
+                    play_gpu.use(refused)
+        finally:
+            play_gpu.use('04')
+        self.assertEqual((play_gpu.BUS, play_gpu.LOG_BUS), (BUS, 'PCI bus 04'))
 
     def test_our_player_must_be_on_bus_04_by_its_log_and_nvidia_smi(self):
         family, log = {5: (4, r'C:\x\lift-image.exe')}, 'graphics: GPU at PCI bus 04, device 00\n'
