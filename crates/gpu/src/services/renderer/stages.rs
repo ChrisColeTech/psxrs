@@ -4,17 +4,21 @@
 use std::sync::Arc;
 
 use os::GuestAccess;
-use shader::{FetchShader, ShaderStage, UntypedFormat, WordPath};
+use shader::{FetchShader, ShaderStage, WordPath};
 
 use super::modules::{Key, Module, Modules};
+use crate::constants::KEPT_MODULES;
 use crate::constants::registers::*;
 use crate::model::draw_state::stage_program;
 use crate::model::{Error, Registers};
 use crate::services::kept::Shared;
 use crate::services::measured;
 
+#[path = "stage_second.rs"]
+mod second;
 #[path = "word_path.rs"]
 mod words;
+use second::{image_tables, untyped_formats};
 use words::pointer;
 pub(super) use words::{terminal, words_at};
 /// The most one guest read for a draw may ask for.
@@ -90,52 +94,47 @@ fn stage(
     // the second is given their words, so each image has the shape its descriptor says and
     // each untyped load the format its V# says.
     let key = Key::new(code, modes, &user_data, fetch.as_deref());
-    let mut module = modules.module(&key, program.found.hash)?;
-    let mut second = None;
-    if !module.resources.images.is_empty() {
-        let tables =
-            module
-                .image_reads
-                .with(&mut modules.read_scratch, &user_data, memory, |words| {
-                    module
-                        .resources
-                        .images
-                        .iter()
-                        .filter(|r| !r.location.hops.is_empty())
-                        .map(|r| Ok((r.location.clone(), words.next()?.to_vec())))
-                        .collect::<Result<Vec<_>, Error>>()
-                })?;
-        second = Some(key.clone().with_tables(tables));
-    }
-    if !module.resources.untyped.is_empty() {
-        let formats = untyped_formats(&module, modules, &user_data, memory)?;
-        second = Some(second.unwrap_or_else(|| key.clone()).with_untyped(formats));
-    }
-    if let Some(key) = second {
-        module = modules.module(&key, program.found.hash)?;
+    let first = modules.module(&key, program.found.hash)?;
+    let (images, untyped) = (
+        !first.resources.images.is_empty(),
+        !first.resources.untyped.is_empty(),
+    );
+    let mut module = Arc::clone(&first);
+    if images || untyped {
+        let tables = match images {
+            true => image_tables(&first, modules, &user_data, memory)?,
+            false => Vec::new(),
+        };
+        let formats = match untyped {
+            true => untyped_formats(&first, modules, &user_data, memory)?,
+            false => Vec::new(),
+        };
+        let wanted = (tables, formats);
+        // The same words as this module's last second pass: the same key, so its module.
+        let held = modules.seconds.get(&(Arc::as_ptr(&first) as usize));
+        match held.filter(|(held, words, _)| Arc::ptr_eq(held, &first) && *words == wanted) {
+            Some((_, _, second)) => module = Arc::clone(second),
+            None => {
+                let mut second = key.clone();
+                if images {
+                    second = second.with_tables(wanted.0.clone());
+                }
+                if untyped {
+                    second = second.with_untyped(wanted.1.clone());
+                }
+                module = modules.module(&second, program.found.hash)?;
+                if modules.seconds.len() >= KEPT_MODULES {
+                    modules.seconds.clear();
+                }
+                let entry = (Arc::clone(&first), wanted, Arc::clone(&module));
+                modules.seconds.insert(Arc::as_ptr(&first) as usize, entry);
+            }
+        }
     }
     Ok(Stage {
         module,
         user_data,
         fetch,
-    })
-}
-
-/// Each untyped format load's format, from word 3 of its V# (`shader::UntypedFormat`). A V#
-/// without a rule stops the draw by name.
-fn untyped_formats(
-    module: &Module,
-    modules: &mut Modules,
-    user_data: &[u32],
-    memory: &dyn GuestAccess,
-) -> Result<Vec<UntypedFormat>, Error> {
-    let reads = &module.untyped_reads;
-    reads.with(&mut modules.read_scratch, user_data, memory, |words| {
-        let each = module.resources.untyped.iter().map(|_| {
-            let word = words.next()?.get(3).copied().unwrap_or_default();
-            UntypedFormat::of_gfx7(word).map_err(|error| Error::Shader(error.to_string()))
-        });
-        each.collect()
     })
 }
 

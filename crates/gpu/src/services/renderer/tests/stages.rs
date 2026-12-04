@@ -62,7 +62,7 @@ fn an_untyped_load_takes_the_format_of_its_v_sharp() {
         memory[start..start + bytes.len()].copy_from_slice(&bytes);
     }
     let memory = Memory(memory);
-    let drawn = |word3: u32| {
+    let drawn = |word3: u32, modules: &mut Modules| {
         let mut registers = Registers::new().expect("registers");
         registers
             .write(PIXEL_PROGRAM, &[(PIXEL >> 8) as u32, 0, 0, 0])
@@ -74,13 +74,19 @@ fn an_untyped_load_takes_the_format_of_its_v_sharp() {
         words[3] = 16 << 1;
         words[4 + 11] = word3;
         registers.write(VERTEX_PROGRAM, &words).expect("a program");
-        let mut modules = Modules::new(true);
-        load(&registers, &mut modules, &memory).map(|[(vertex, _), _]| vertex.module)
+        load(&registers, modules, &memory).map(|[(vertex, _), _]| vertex.module)
     };
+    let mut modules = Modules::new(true);
     // 32_32_32_32 float, x y z w.
-    let module = drawn(4 | 5 << 3 | 6 << 6 | 7 << 9 | 7 << 12 | 14 << 15).expect("drawn");
+    let float = 4 | 5 << 3 | 6 << 6 | 7 << 9 | 7 << 12 | 14 << 15;
+    let module = drawn(float, &mut modules).expect("drawn");
     assert_eq!(module.resources.untyped.len(), 1);
-    let refused = drawn(1 << 30).err().expect("refused");
+    // The same V# again is the same module; another format, another one.
+    let again = drawn(float, &mut modules).expect("drawn");
+    assert!(std::sync::Arc::ptr_eq(&module, &again));
+    let uint = drawn(float & !(7 << 12) | 4 << 12, &mut modules).expect("drawn");
+    assert!(!std::sync::Arc::ptr_eq(&module, &uint));
+    let refused = drawn(1 << 30, &mut modules).err().expect("refused");
     assert!(refused.to_string().contains("not a buffer's"), "{refused}");
 }
 

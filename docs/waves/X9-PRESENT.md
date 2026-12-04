@@ -738,3 +738,22 @@ before each step.
   - The reads phase is 12.5 ms a frame (17.8 on F4); the interpreter's submit time is
     17.9 ms.
   - Machine load: audit-exec's game on bus 04, no builds.
+
+### Interpreter cuts: end-of-shader put off, pool by capacity, second passes kept (bus 02)
+
+Host 93bb8284 (6f646a61, 9b87c2f8, c6cf0dc7).
+- **Device suite:** 1,503 passed. G45 is the one failure, now `[(3, 1), (0, 0), (1, 2),
+  (0, 0)]` against the test's `[(2, 1), (1, 0), (0, 1), (0, 0)]`: an end-of-shader write no
+  longer ends a batch.
+- **Neptunia** (`20261204-074551-g3-nep`; audit-exec's game on bus 04, no builds while it
+  played): no runtime faults, completed, with correct captures.
+  - Frames: a median **28.9 ms** (29.9 before), p95 33.6. The interpreter's submit time is
+    16.9 ms a frame (17.9).
+  - Fences are 0.01 ms a frame (2.06). Memory waits rose to 1.1 ms (0.01): the title's next
+    `WAIT_REG_MEM` now waits for what the end-of-shader write waited for. The net is about
+    1 ms.
+  - Pool takes are 0.61 ms a frame (0.95).
+  - The programs phase is 1.32 ms (1.17): **the kept second pass doesn't hit.** The table
+    words a draw reads change between draws (addresses inside the descriptors), so a word
+    match is too strict. It costs nothing measurable; a narrower key (shape bits only, as
+    `Key::with_tables` masks) is the follow-up.
