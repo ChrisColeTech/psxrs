@@ -104,8 +104,9 @@ fn the_runner_and_os_agree_on_the_mutex_protocol() {
         "cond_timedwait",
     ];
     assert_eq!(PROTOCOL, wanted);
-    let unless = "if(!getenv(\"PSXRS_X5_CONTINUE\")||getenv(\"PSXRS_X5_IMPORT_TRACE\")\
-                  ||getenv(\"PSXRS_THREAD_TRACE\")||getenv(\"PSXRS_LIFT_MUTEX_HOST\"))return;";
+    // Off unless asked for (G44): the host answers every mutex call by default.
+    let unless = "if(!getenv(\"PSXRS_LIFT_MUTEX_IMAGE\")||!getenv(\"PSXRS_X5_CONTINUE\")\
+                  ||getenv(\"PSXRS_X5_IMPORT_TRACE\")||getenv(\"PSXRS_THREAD_TRACE\"))return;";
     assert!(source.contains(&format!("static void start_mutexes(void){{{unless}")));
 }
 
