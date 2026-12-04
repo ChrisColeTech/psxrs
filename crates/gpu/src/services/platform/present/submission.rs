@@ -4,6 +4,7 @@ use crate::services::platform::{
     context::vk_error,
     resources::{Commands, Image},
 };
+use crate::services::present_split::{self as split, Part};
 use crate::{constants::present as words, model::Error};
 use ash::vk;
 
@@ -47,10 +48,13 @@ impl Swapchain {
             return Err(Error::Driver(words::FAILED.into()));
         };
         let loader = ash::khr::swapchain::Device::new(&self.context.instance, &self.context.device);
-        let (acquire, fence) = signals.acquire();
+        // Retires the previous acquisition: long done, as its submission has completed.
+        let (acquire, fence) = split::timed(Part::AcquireWait, || signals.acquire())?;
         // SAFETY: one CPU slot; previous submission consumed its acquire semaphore. Failed
         // submissions poison the chain and cannot reach another acquire with a signaled semaphore.
-        let next = unsafe { loader.acquire_next_image(generation.handle, wait, acquire, fence) };
+        let next = split::timed(Part::Acquire, || unsafe {
+            loader.acquire_next_image(generation.handle, wait, acquire, fence)
+        });
         let (index, suboptimal) = match next {
             Ok(value) => value,
             Err(vk::Result::TIMEOUT | vk::Result::NOT_READY) => return Ok(false),
@@ -62,20 +66,35 @@ impl Swapchain {
         };
         generation.held = Some(index);
         signals.acquired();
-        signals.acquired_ready()?;
-        let (drawn, presented) = signals.image(index as usize)?;
+        let (drawn, presented) = split::timed(Part::ImageWait, || signals.image(index as usize))?;
         let device = &self.context.device;
         let target = generation.images[index as usize];
         let mut source = source;
-        // One submission: the retained image's fill, then the clear and blit (P07b).
-        commands.run(Some(acquire), Some(drawn), |buffer| {
-            if let Some(image) = source.as_deref_mut()
-                && let Some(fill) = fill.take()
-            {
-                record(device, buffer, fill, image);
+        // One submission: the retained image's fill in a batch that doesn't wait for the
+        // swapchain image, then the clear and blit, which do (P07b).
+        let extent = self.extent;
+        let semaphores = (Some(acquire), Some(drawn));
+        split::timed(Part::Submit, || match (source.is_some(), fill.take()) {
+            (true, Some(fill)) => commands.run_split(
+                semaphores,
+                &mut source,
+                |buffer, source| {
+                    if let Some(image) = source.as_deref_mut() {
+                        record(device, buffer, fill, image);
+                    }
+                },
+                |buffer, source| {
+                    draw(device, buffer, target, extent, source.as_deref_mut());
+                    Ok(())
+                },
+            ),
+            (_, unused) => {
+                *fill = unused;
+                commands.run(semaphores.0, semaphores.1, |buffer| {
+                    draw(device, buffer, target, extent, source);
+                    Ok(())
+                })
             }
-            draw(device, buffer, target, self.extent, source);
-            Ok(())
         })?;
         let (chains, indices, waits, fences) = ([generation.handle], [index], [drawn], [presented]);
         let mut retirement = vk::SwapchainPresentFenceInfoEXT::default().fences(&fences);
@@ -84,12 +103,14 @@ impl Swapchain {
             .swapchains(&chains)
             .image_indices(&indices)
             .push_next(&mut retirement);
-        // SAFETY: acquired image, completed render, unsignaled image-owned present fence;
-        // maintenance1 was queried/enabled. The queue lock serializes queue API calls.
-        let result = self
-            .context
-            .queue
-            .with(|queue| unsafe { loader.queue_present(queue, &info) });
+        let result = split::timed(Part::Queue, || {
+            self.context.queue.with(|queue| {
+                // SAFETY: acquired image, completed render, unsignaled image-owned present
+                // fence; maintenance1 was queried/enabled. The queue lock serializes queue API
+                // calls.
+                unsafe { loader.queue_present(queue, &info) }
+            })
+        });
         if enqueued(&result) {
             generation.held = None;
             signals.queued(index as usize);
