@@ -14,6 +14,9 @@ coverage pass. Actual title speedup is not yet measured. Core F keys are owner-v
 intrusive popup feedback is removed. The newest host is the host-only build under
 `target/x86_64-pc-windows-msvc/release/psxrs-build.exe`; dist is the older published release.
 Owner directs focused checks and gameplay implementation, not repeated broad test cycles.
+All dormant branches have now been retired. Older branch names in this plan resolve to
+`archive/2026-12-03/<branch-name>` tags; only main has a branch/worktree. Preserve these
+snapshots as reference and start new implementation from current main.
 Completed run captures/logs were removed after review. Historical artifact paths in this plan
 record the original evidence locations, not retained archives. Current packages live under
 `target/packages`; required harness input references live outside the checkout.
@@ -28,7 +31,8 @@ The next implementation queue is concrete:
 
 1. **Finish P07a, then merge:** preserve the implemented maintenance1 present-fence ownership
    and detach-before-DestroyWindow boundary; correct the fixture's complete-reply/pipe-disconnect
-   handling and verify the bounded resize/close case. Source is on `wave-playability`; its
+   handling and verify the bounded resize/close case. Source is tagged
+   `archive/2026-12-03/wave-playability`; its
    unmerged state and G40 must not be described as fixed in the release.
 2. **P05 implemented:** two completion-owned PS4 slots and fence-ordered EOP writes are accepted
    for integration. Include its actual active-gameplay effect in the next meaningful title run;
@@ -531,10 +535,10 @@ P08b's enablement is conditional on its bounded decision measurement. Native nev
 | Renderer lifetime owner, sequential P02/P03/P05 | `wave-x9-descriptors` / `D:\Projects\psxrs-x9-descriptors`; follow-on `wave-x9-overlap` / `D:\Projects\psxrs-x9-overlap` | `R/` and resources/commands; follow-on branches only after predecessor merge; existing overlap read-only |
 | Preparation owner | `wave-x9-prepare` / `D:\Projects\psxrs-x9-prepare` | P04's `D/` files + Tracker only; no P01 resources.rs overlap |
 | PS5 clear owner | `wave-x9-clears` / `D:\Projects\psxrs-x9-clears` | P06 after renderer ownership released; not parallel edits to R/mod.rs |
-| Present owner | existing paused `wave-playability` preserved; lead rebriefs, or after its disposition `wave-x9-present` / `D:\Projects\psxrs-x9-present` | P07; inspect existing user/agent work before assigning; no overwrite |
+| Present owner | preserved tag `archive/2026-12-03/wave-playability`; next wave starts from current main | P07; reconcile archived source before assigning; no dormant branch/worktree |
 | Lift/runtime owner | `wave-x9-dispatch` / `D:\Projects\psxrs-x9-dispatch` | P08 registry/runner/translator; coordinate Tracker extraction with preparation/native owners |
 | Acceptance harness owner | `wave-x9-controls` / `D:\Projects\psxrs-x9-controls` | `scripts/play*.py`, `scripts/scenarios.toml`, focused tests; existing frontend input reused |
-| Native owner | existing `wave-r3-graphics` / `D:\Projects\psxrs-native-graphics`, then lead-created accepted-base follow-on | N01; shared OS/watch extraction only with explicit transferred ownership |
+| Native owner | preserved tag `archive/2026-12-03/wave-r3-graphics`; next wave starts from current main | N01; shared OS/watch extraction only with explicit transferred ownership |
 
 These are **future briefs**, not worktrees or agents created by this audit. Each lead-issued brief
 pins the actual accepted base hash, owned sources and expected files; branches do not build on

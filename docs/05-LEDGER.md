@@ -24,9 +24,9 @@ inventing a value from nothing, or claiming verification that did not happen (do
 |---|---|---|---|
 | GPU workloads, both cards | none; P05 fixture PID24536 exited | accepted one bus04 pixel/barrier fixture in0.62s, exit0, no validation messages | next real gameplay/device work needs its specific grant; no host-key matrix reruns |
 | Heavy CPU build/test gate | none; fresh gameplay agent completed P05 | source/targeted checks and host-only build complete | no repeated full-suite/benchmark cycles |
-| W-R3 graphics | preserved branch `wave-r3-graphics`, `0ba5ae5`; no worktree | unfinished source retained; dormant checkout removed | no first-flip or gameplay claim |
+| W-R3 graphics | archive tag `archive/2026-12-03/wave-r3-graphics`, `0ba5ae5` | unfinished source retained; branch/worktree removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
-| P07a / G33 / G40 | preserved branch `wave-playability`, checkpoint `325254e`; no worktree | corrected source `2655cca`; fixture stopped on reply error233; paused correction plan committed | unfinished, not merged; no automatic GPU retry |
+| P07a / G33 / G40 | archive tag `archive/2026-12-03/wave-playability`, checkpoint `325254e` | corrected source `2655cca`; fixture stopped on reply error233; branch/worktree removed | unfinished, not merged; no automatic GPU retry |
 | 60-fps implementation plan | reviewed `2b211a1` | source-backed `docs/09-60FPS-PLAN.md`; same agent executes at owner's direction | P01 then P02, independently reviewed and gated |
 | P01 / PS5 texture watch | merged `54b56f3` | active Tetris 56.90 fps; completed worktree/output cleaned | sustained controlled 60-fps acceptance remains open |
 | P02 / descriptor arenas | merged `08a7e5b` | correctness/device/300-scene equality and lead full gate pass; completed output cleaned; no isolated FPS-gain claim | P03 builds on completion-owned resources |
@@ -112,6 +112,25 @@ Next concrete work remains P06 counted-clear batching and P07a lifetime integrat
 state-valid gameplay measurement at the next meaningful milestone.
 
 ### Cleanup disposition (owner request, 2026-12-03)
+
+**Final branch cleanup:** only local `main`, remote `origin/main` and the main worktree remain.
+All six dormant local branches were removed after their exact tips were verified against
+annotated archive tags and those tags were pushed atomically. These tags retain source history,
+not active branches, checkouts, builds or archived captures. Historical branch names below refer
+to these retired snapshots; unfinished changes were not merged merely to clear the branch list.
+
+| Retired branch | Commit | Disposition |
+|---|---|---|
+| `wave-playability` | `325254e` | Unfinished P07a, retained for integration |
+| `wave-r3-graphics` | `0ba5ae5` | Unfinished native graphics, retained for later work |
+| `wave-overlap` | `d049ac3` | Earlier implementation superseded by accepted P05 |
+| `wave-buffers-step3-wip` | `4a89ef1` | Closed/deferred compute-buffer WIP, not for merging |
+| `wave-shaders-buffers-wip` | `13b11d1` | Closed/deferred shader-buffer WIP, not for merging |
+| `wave-g12` | `3f161ff` | Withdrawn Kraken verification work, no active product gap |
+
+Each tag is `archive/2026-12-03/<retired-branch>`. Read a preserved file directly with
+`git show archive/2026-12-03/wave-playability:docs/waves/X9-PRESENT.md`. Future implementation
+starts from current main and reconciles needed archived changes; do not recreate dormant branches.
 
 All secondary Git worktrees are removed. Eight merged local branches and the merged remote
 `wave-sampler` branch are removed; unfinished source remains on its unmerged branches. The

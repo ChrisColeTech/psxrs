@@ -10,6 +10,10 @@ Use focused checks for changed behavior and one bounded gameplay acceptance run 
 milestone. No more full host-key matrices for this handoff. Resume docs/09 with its established
 execution agent; preserve truthful route/input/FPS results rather than expanding the harness.
 
+Dormant source branches are retired to `archive/2026-12-03/<branch-name>` tags; only main remains
+as a branch/worktree. Historical branch references below denote archived source, not active waves.
+The owner's later fresh-agent request supersedes the earlier same-agent preference.
+
 **Finish the usable Win32 host and trustworthy scenarios before resuming the remaining 60fps
 optimizations.** First deliver visible F1, complete key dispatch, correct input ownership and a
 repeatable host-only build loop. Then complete the remaining host features and scenario gates.
@@ -481,7 +485,8 @@ Update docs/03's old child-host description to the in-process HLE/GPU topology p
 **Own:** `F/model/host.rs`, `F/services/platform/{message_loop,commands,pipe}.rs`,
 `B/cli/play/{run,panel}.rs`, relevant lift cancellation entry points, and transferred
 `G/services/platform/present/{mod,swapchain}.rs` ownership. Read/reconcile existing
-`wave-playability` work via lead review before editing these files; preserve its maintenance1
+`archive/2026-12-03/wave-playability` tagged work via lead review before editing these files;
+preserve its maintenance1
 fence/detach design rather than blindly merging or rewriting it.
 The cancellation ownership set is `B/cli/lift_run/lift_protocol.rs` plus
 `lift_protocol/{closed,context,image,workers,slot_workers}.rs`; add **new**
