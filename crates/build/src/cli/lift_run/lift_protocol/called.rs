@@ -9,6 +9,8 @@ use std::time::Duration;
 const SHOWN: usize = 8;
 /// Main and the first job threads are always named: a slow frame is theirs.
 const FIRST_THREADS: u64 = 5;
+/// The guest's main thread, whose imports are all named, most called first.
+const MAIN_THREAD: u64 = 1;
 
 /// By guest thread, library and NID. A name is found by a search through them all, so it is
 /// looked up for a line and not for a call.
@@ -48,6 +50,9 @@ impl Called {
             (Reverse(left.1.0), &left.0).cmp(&(Reverse(right.1.0), &right.0))
         });
         let functions = named(all.iter().take(SHOWN));
+        // Every import of the main thread: what its frame spends outside game code.
+        let on_main = |((thread, _, _), _): &&Function| *thread == MAIN_THREAD;
+        let main = named(all.iter().filter(on_main));
         // What the first threads wait for: few calls, so not among the most called.
         all.retain(|((thread, _, _), _)| *thread <= FIRST_THREADS);
         all.sort_by(|left, right| {
@@ -63,7 +68,10 @@ impl Called {
             format!("{thread}: {count} calls {} ms", took.as_millis())
         });
         let threads = threads.collect::<Vec<_>>().join(", ");
-        format!("most: {functions}; longest of the first threads: {longest}; threads: {threads}")
+        format!(
+            "most: {functions}; longest of the first threads: {longest}; threads: {threads}; \
+             main thread: {main}"
+        )
     }
 }
 
