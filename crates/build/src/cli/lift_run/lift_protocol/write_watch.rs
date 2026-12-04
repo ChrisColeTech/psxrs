@@ -15,7 +15,7 @@ use std::sync::{Mutex, PoisonError};
 
 use os::watch::{Stamp, Watched};
 
-use crate::constants::guest::{WATCH_PAGE, WATCH_REMEMBERED, WATCH_SCRATCH_BYTES, WINDOW_SIZE};
+use crate::constants::guest::{WATCH_PAGE, WATCH_SCRATCH_BYTES, WINDOW_SIZE};
 use crate::services::platform::ProcessMemory;
 
 /// The pages reported written, by the report that last listed them.
@@ -25,6 +25,8 @@ pub(super) struct Pages {
     /// Looks older than this can't be answered: what was recorded before it is gone.
     floor: u64,
     last: BTreeMap<u64, u64>,
+    /// The newest report that listed a page of each block of pages (`write_watch_blocks.rs`).
+    blocks: Vec<u64>,
     written: Vec<u64>,
     /// Ranges a `MAP`, `UNMAP` or `PROTECT` changed, or is changing (`write_watch_moved.rs`).
     moved: moved::Moved,
@@ -55,26 +57,6 @@ impl Pages {
             self.written = written;
         }
         result
-    }
-
-    /// Records one report listing `written` (guest page numbers), and returns its number.
-    pub(super) fn record(&mut self, written: impl IntoIterator<Item = u64>) -> u64 {
-        self.epoch += 1;
-        if self.last.len() >= WATCH_REMEMBERED {
-            self.last.clear();
-            self.floor = self.epoch;
-        }
-        for page in written {
-            self.last.insert(page, self.epoch);
-        }
-        self.epoch
-    }
-
-    /// Whether no report after the one numbered `since` listed a page of `pages`.
-    pub(super) fn unchanged(&self, pages: RangeInclusive<u64>, since: u64) -> bool {
-        since >= self.floor
-            && !self.moved_since(&pages, since)
-            && self.last.range(pages).all(|(_, &epoch)| epoch <= since)
     }
 }
 
@@ -179,6 +161,8 @@ pub(super) fn pages_of(address: u64, length: u64) -> Option<RangeInclusive<u64>>
     Some(address / WATCH_PAGE..=(end - 1) / WATCH_PAGE)
 }
 
+#[path = "write_watch_blocks.rs"]
+mod blocks;
 #[path = "write_watch_gaps.rs"]
 mod gaps;
 #[path = "write_watch_harvest.rs"]
