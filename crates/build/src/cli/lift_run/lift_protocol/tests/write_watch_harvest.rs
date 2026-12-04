@@ -111,16 +111,20 @@ fn a_page_written_at_every_look_is_left_unarmed_for_a_while() {
 }
 
 #[test]
-fn writes_further_apart_than_the_window_never_make_a_page_hot() {
-    use crate::constants::track::HOT_WINDOW;
-    let fake = Fake::plain([7]);
+fn a_page_found_armed_between_writes_never_becomes_hot() {
+    let fake = Fake::plain(7..=70);
     let mut hot = Hot::default();
-    for round in 1..=u64::from(HOT_HARVESTS) * 3 {
-        let mut counts = Counts([round * (HOT_WINDOW + 1), 0, 0, 0, 0]);
-        let mut written = Vec::new();
-        harvest(&fake, &mut hot, (BASE, 7..=7), &mut written, &mut counts);
-        assert!(fake.armed(7), "round {round}: written again, armed again");
-        fake.state().armed.remove(&7);
+    look(&fake, &mut hot, 7..=70);
+    fake.state().armed.retain(|page| ![7, 70].contains(page));
+    for round in 1..=u32::from(HOT_HARVESTS) * 3 {
+        assert_eq!(look(&fake, &mut hot, 7..=70), vec![7, 70], "round {round}");
+        assert!(
+            fake.armed(7) && fake.armed(70),
+            "round {round}: armed again"
+        );
+        // A quiet look: both found armed, which ends their streaks.
+        assert!(look(&fake, &mut hot, 7..=70).is_empty());
+        fake.state().armed.retain(|page| ![7, 70].contains(page));
     }
 }
 
