@@ -71,7 +71,11 @@ impl Access {
 
     /// The mirror, once the image keeps guest memory as shared sections.
     fn mirror(&self) -> Option<&track::View> {
-        self.views.as_ref().filter(|view| view.active())
+        let view = self.views.as_ref().filter(|view| view.active());
+        if view.is_some() {
+            track::announce();
+        }
+        view
     }
 
     fn transact(&self, kind: &'static str, command: &str) -> Result<String, RegistryError> {

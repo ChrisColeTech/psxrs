@@ -318,6 +318,24 @@ As planned, with these details:
   view keeps both sides and the hole is refused (and `QUERY` says unmapped); mapped again it
   reads zero; every view is logged.
 
+### F3 correctness run and the default (2026-12-04)
+
+Lead's grant, bus 02, 06:29–06:35: the f2-check command with `--env PSXRS_LIFT_VIEWS=1` in place
+of the switch, label `f3-check`, host `22ecfa63…`, image `0ea7851c…` (run
+`build\play\20261204-062908-f3-check`). Menus, parts 1–3, into the first battle; the scenario
+stopped itself at 343 s (tutorial checkpoint not established), player exit 0, no host exception.
+- **0 disagreements and 0 unknown in every kind**: textures 236,518 uses, streams 1,272,944
+  (6,892 really changed and were caught), programs 152,509, indices 145,544.
+- `lift track: 1800000 looks, 158502 pages reported written, … 109951 runner faults`.
+- **Reads phase, both runs in checking mode** (every use read and compared, so not the clean
+  figure): f2-check (private memory, `ReadProcessMemory`) 109.7 s over 357,871 draws =
+  **307 µs a draw**; f3-check (mirrored sections, copies) 93.4 s over 477,922 draws =
+  **195 µs a draw**. Phase by phase: menus about 271 → 188 µs a draw, battle about 749 → 490 µs.
+  A clean run (no checking) gives the real figure.
+
+Shared memory is now the default (`PSXRS_LIFT_VIEWS=off` keeps private memory). The host prints
+`lift memory: guest memory is shared (mirrored sections)` once per run when it uses the mirror.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.

@@ -5,8 +5,8 @@
 //! handle) so the host can map the same sections in its own process. A decommit unmaps the
 //! views, keeping the placeholder; the rest of a view that is only partly decommitted is mapped
 //! again from the same section. A dead view's handle is closed once the host has seen it die.
-//! Opt-in with `PSXRS_LIFT_VIEWS` (the image inherits the host's environment) while it is
-//! checked; without it, the block, or placeholders, guest memory stays one private reservation.
+//! The default since its check run (AUDIT-EXEC.md); `PSXRS_LIFT_VIEWS=off` (the image inherits
+//! the host's environment), no block, or no placeholders keep one private reservation.
 
 macro_rules! views {
     () => {
@@ -35,7 +35,7 @@ static HANDLE view_handles[LX_VIEW_ENTRIES];static uint64_t view_free[LX_VIEW_EN
 static LxView*view_log(void){return(LxView*)(lx_track+LX_VIEW_LOG);}
 static volatile LONG64*view_word(uint64_t at){return(volatile LONG64*)(lx_track+at);}
 /* The window as one placeholder; 0 when the block is not mapped or the system has none. */
-static unsigned char*views_reserve(void){if(!lx_track||!getenv("PSXRS_LIFT_VIEWS"))return 0;HMODULE k=GetModuleHandleA("kernelbase.dll");if(!k)return 0;
+static unsigned char*views_reserve(void){const char*off=getenv("PSXRS_LIFT_VIEWS");if(!lx_track||(off&&!strcmp(off,"off")))return 0;HMODULE k=GetModuleHandleA("kernelbase.dll");if(!k)return 0;
  LxAlloc2 alloc2=(LxAlloc2)(void*)GetProcAddress(k,"VirtualAlloc2");lx_map3=(LxMap3)(void*)GetProcAddress(k,"MapViewOfFile3");
  lx_unmap2=(LxUnmap2)(void*)GetProcAddress(k,"UnmapViewOfFile2");if(!alloc2||!lx_map3||!lx_unmap2)return 0;
  unsigned char*b=alloc2(0,0,(SIZE_T)LX_GUEST_SIZE,MEM_RESERVE|MEM_RESERVE_PLACEHOLDER,PAGE_NOACCESS,0,0);lx_views=b!=0;

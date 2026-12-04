@@ -87,19 +87,27 @@ fn named(track: &Tracking) -> &str {
     track.name()
 }
 
-/// The tracker's backend for `block`, and the mirror when the run asks for shared memory.
+/// The tracker's backend for `block`, and the mirror unless the run keeps private memory.
 #[cfg(windows)]
 pub(super) fn attach(
     mut block: Tracking,
     child: &std::process::Child,
 ) -> Result<(Push, Option<View>), String> {
+    use crate::constants::track::{VIEWS_ENV, VIEWS_OFF};
     block.attach(child)?;
     let block = std::sync::Arc::new(block);
-    let view = match std::env::var_os(crate::constants::track::VIEWS_ENV) {
-        Some(_) => Some(View::open(std::sync::Arc::clone(&block), child)?),
-        None => None,
+    let view = match std::env::var(VIEWS_ENV).ok().as_deref() {
+        Some(VIEWS_OFF) => None,
+        _ => Some(View::open(std::sync::Arc::clone(&block), child)?),
     };
     Ok((Push::new(Box::new(block)), view))
+}
+
+/// Says once per process that guest memory is read through the mirror, so a run's log shows
+/// which memory model it had.
+pub(super) fn announce() {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| eprintln!("lift memory: guest memory is shared (mirrored sections)"));
 }
 
 #[cfg(not(windows))]
