@@ -41,6 +41,7 @@ fn block_must_end_exactly_once_at_its_end() {
         block: vec![export(0)],
         loops: Vec::new(),
         formatted: Vec::new(),
+        untyped: Vec::new(),
     };
     assert!(invalid(&unterminated).contains("one final end"));
     let early = Program {
@@ -48,6 +49,7 @@ fn block_must_end_exactly_once_at_its_end() {
         block: vec![Operation::End, export(0), Operation::End],
         loops: Vec::new(),
         formatted: Vec::new(),
+        untyped: Vec::new(),
     };
     assert!(invalid(&early).contains("one final end"));
     let good = Program {
@@ -55,6 +57,7 @@ fn block_must_end_exactly_once_at_its_end() {
         block: vec![export(0), Operation::End],
         loops: Vec::new(),
         formatted: Vec::new(),
+        untyped: Vec::new(),
     };
     verify(&good).expect("a well-formed block");
 }
@@ -73,6 +76,7 @@ fn values_are_defined_before_use_with_matching_types() {
         block: vec![Operation::End],
         loops: Vec::new(),
         formatted: Vec::new(),
+        untyped: Vec::new(),
     };
     assert!(invalid(&forward).contains("topological"));
 
@@ -81,6 +85,7 @@ fn values_are_defined_before_use_with_matching_types() {
         block: vec![export(7), Operation::End],
         loops: Vec::new(),
         formatted: Vec::new(),
+        untyped: Vec::new(),
     };
     assert!(invalid(&outside).contains("outside the arena"));
 
@@ -96,6 +101,7 @@ fn values_are_defined_before_use_with_matching_types() {
         block: vec![Operation::End],
         loops: Vec::new(),
         formatted: Vec::new(),
+        untyped: Vec::new(),
     };
     assert!(invalid(&mistyped).contains("expected U32"));
     let exported = Program {
@@ -103,6 +109,7 @@ fn values_are_defined_before_use_with_matching_types() {
         block: vec![export(0), Operation::End],
         loops: Vec::new(),
         formatted: Vec::new(),
+        untyped: Vec::new(),
     };
     assert!(invalid(&exported).contains("expected U32"));
 
@@ -115,6 +122,7 @@ fn values_are_defined_before_use_with_matching_types() {
         block: vec![Operation::End],
         loops: Vec::new(),
         formatted: Vec::new(),
+        untyped: Vec::new(),
     };
     assert!(invalid(&wrong).contains("its kind produces U32"));
 
@@ -136,6 +144,7 @@ fn values_are_defined_before_use_with_matching_types() {
         block: vec![Operation::End],
         loops: Vec::new(),
         formatted: Vec::new(),
+        untyped: Vec::new(),
     };
     assert!(invalid(&component).contains("expected Vector4"));
 }

@@ -19,8 +19,8 @@ pub use model::{
     IndexSource, Input, Instruction, Interpolation, LogicOp, Loop, MemoryAccess, MemoryRange,
     Operand, Operation, OtherAccess, OtherWork, Place, Program, RangeCheck, ReadDword,
     ResourcePlan, SampleLevel, SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage,
-    ShapedImage, TernaryOp, UnaryOp, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath,
-    Work, mnemonic,
+    ShapedImage, TernaryOp, UnaryOp, UntypedFormat, Value, ValueId, ValueKind, ValueType,
+    VertexInput, WordPath, Work, mnemonic,
 };
 
 use constants::{

@@ -26,6 +26,8 @@ pub(super) struct Module {
     pub reads: Plan,
     pub image_reads: Plan,
     pub stream_reads: Plan,
+    /// The V#s of its untyped format loads, whose word 3 gives each one's format.
+    pub untyped_reads: Plan,
     /// Where the draw finds what the module binds. It has no descriptor's own words: they
     /// would be the draw's that it was compiled for.
     pub resources: ResourcePlan,
@@ -59,6 +61,7 @@ impl Module {
             reads: Plan::bindings(&resources),
             image_reads: Plan::images(&resources),
             stream_reads: Plan::streams(&resources, &binary.registers.fetch),
+            untyped_reads: Plan::new(resources.untyped.iter().map(|it| (it.clone(), 4))),
             resources,
             spirv: compiled.spirv.into(),
             inputs: inputs.into_inner(),

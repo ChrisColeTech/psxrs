@@ -56,6 +56,7 @@ fn prepare_integrated_ps4_bindings_reduce_64_reads_to_one_and_follow_new_root() 
         reads: Plan::bindings(&resources),
         image_reads: Plan::images(&resources),
         stream_reads: Plan::default(),
+        untyped_reads: Plan::default(),
         resources,
         spirv: Vec::<u32>::new().into(),
         inputs: Vec::new(),
