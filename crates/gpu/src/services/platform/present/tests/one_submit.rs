@@ -60,13 +60,30 @@ fn target(context: &Arc<Context>, presenter: &mut Presenter, bytes: &[u8]) -> Im
     image
 }
 
-pub(super) fn check(context: &Arc<Context>, presenter: &mut Presenter, frames: u32) -> u64 {
-    let shape = SurfaceShape {
+/// What Tetris registers: `0x8000_0000_0000_0000`, B, G, R, A bytes, sRGB.
+fn shape() -> SurfaceShape {
+    SurfaceShape {
         width: SIZE,
         height: SIZE,
         pitch: SIZE,
         format: DisplayFormat::Bgra8Srgb,
-    };
+    }
+}
+
+/// G35: a unorm target (the only colour targets PS5 draws take) shown through an sRGB display
+/// buffer. The display scans the stored bytes out as sRGB-encoded values, so the window must
+/// show them as they are: mid grey stays 0x80, where a conversion would make it 0x37 or 0xbc.
+/// The caller captures the window.
+pub(super) fn grey(context: &Arc<Context>, presenter: &mut Presenter) {
+    let bytes = [0x80, 0x80, 0x80, 0xff].repeat((SIZE * SIZE) as usize);
+    let mut rendered = target(context, presenter, &bytes);
+    presenter
+        .present_image(&mut rendered, 0, shape())
+        .expect("grey present");
+}
+
+pub(super) fn check(context: &Arc<Context>, presenter: &mut Presenter, frames: u32) -> u64 {
+    let shape = shape();
     for frame in 0..frames {
         let bytes = pattern(frame);
         let mut rendered = target(context, presenter, &bytes);

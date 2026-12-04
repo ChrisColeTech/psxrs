@@ -172,6 +172,8 @@ fn repeated_present_resize_and_panel() {
             presenter.present_blank().expect("blank");
         }
         one_submit::check(&context, presenter, 32);
+        one_submit::grey(&context, presenter);
+        capture(&folder, &format!("{generation}-grey"), [0x80; 3]);
         // SAFETY: minimize/restore this fixture's window without activation; no physical input.
         unsafe {
             ShowWindowAsync(handle as _, SW_SHOWMINNOACTIVE);

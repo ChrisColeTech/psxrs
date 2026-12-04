@@ -147,6 +147,49 @@ batch; alternating clear/test still ends one batch per test), plus a new case: 1
 surfaces, then 12 tests, give one `alone` batch, 12 HTILE tests accepted (each proves an exact
 count) and an all-green frame.
 
+## R4 (G35, sRGB display buffers on PS5): decided from the registers, no path change
+
+**Registers.**
+- **Display buffer:** Tetris registers its buffers with the 64-bit format word
+  `0x8000_0000_0000_0000` (`os/src/ps5_hle/display_buffers.rs:33`). That is rps5e's
+  `FMT2_B8G8R8A8_SRGB` (`ps5gpu/src/format.rs:23`): B, G, R, A bytes, sRGB-encoded.
+- **Render target:** `CB_COLOR0_INFO` for every PS5 colour target is format 10 (8_8_8_8) with
+  number type 0, UNORM (`renderer/gfx10/color.rs:56-62`). Any other number type, sRGB (6)
+  included, is refused by name. Tetris runs, so its display target is UNORM.
+
+**What the console shows.** The display engine scans the stored bytes out as sRGB-encoded
+values. A UNORM target stores the shader's values with no encoding, so the bytes in the
+display buffer are exactly what the screen shows. rps5e documents the same rule: "display
+formats keep their encoded (gamma) values, so 8-bit … formats are passed through as stored"
+(`ps5gpu/src/format.rs:5-11`). It shows them through a UNORM swapchain in the sRGB colour
+space (`hdr.rs:108-115`).
+
+**Our path already does that.**
+- The target is copied bit for bit into the B8G8R8A8_SRGB retained image (`fill.rs`; a copy
+  never converts).
+- The blit goes to a B8G8R8A8_SRGB swapchain (`surface_choice.rs:28-33`), and an sRGB-to-sRGB
+  blit keeps the bytes at 1:1. When the picture is scaled, only the filter runs in linear
+  light.
+
+So G35 needs no conversion step. Adding one, such as encoding UNORM values on the way to the
+screen, would brighten every frame. A future sRGB target (number type 6) would store
+sRGB-encoded bytes, and the same bit copy would still be right.
+
+**Proof.**
+- `one_submit::check` copies a B8G8R8A8_UNORM target into the Bgra8Srgb display and reads it
+  back byte-equal.
+- `one_submit::grey` shows a 0x80 grey UNORM target in the window, and the fixture captures
+  the window centre and requires 0x80. A decode with no re-encode would show 0x37; an extra
+  encode would show 0xbc. Red and green cannot show this, because 0 and 255 survive any sRGB
+  conversion.
+
+**Open, not changed.**
+- If a window surface offers no B8G8R8A8_SRGB, `surface_choice` takes the first format. If
+  that is UNORM, the blit would decode the bytes (darker). Nothing has shown such a surface on
+  this machine; the swapchain format is in the device log.
+- Docs/11 also asks for a Tetris capture compared to a console reference capture. No console
+  capture exists (ledger W-AGC), so that comparison stays open.
+
 ## Built
 
 | Commit | What | CPU evidence |
