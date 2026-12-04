@@ -176,6 +176,12 @@ class Combat:
                            found['change'] >= found['baseline'] + found['margin'])
         return found
 
+    def dots(self, row):
+        """The minimap sample of an observed row (`play_minimap.centroid`), or None."""
+        moves = [n for n, spec in self.responses.items() if spec.get('type') == 'minimap']
+        seen = self.seen.get(str(row.get('capture')), {})
+        return seen.get(moves[0]) if moves else None
+
     def fewer_dots(self, before_row, after_row, least):
         """The minimap shows at least `least` fewer enemy-dot samples after than before."""
         moves = [n for n, spec in self.responses.items() if spec.get('type') == 'minimap']

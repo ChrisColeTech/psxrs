@@ -18,6 +18,7 @@ class Observer:
         self.hits = iter(hits)
         self.responses = dict(attack=dict(progress_drop=0.2))  # as play_combat.Combat
     def observe(self, path): return dict(next(self.states, dict(state='unknown')))
+    def dots(self, row): return (0.0, 0.0, 10, 20.0, -30.0)  # nearest enemy up-right
     def ready(self, kind, row): return row['state'] == 'play'
     def measure(self, kind, base, before, after):
         if kind == 'attack':
@@ -44,7 +45,7 @@ class StrictCycles(unittest.TestCase):
     def drive(self, **options):
         play = dict(state='play', overlay_gone=True)
         options.setdefault('responses', [True] * 400)
-        self.controller([dict(state='tutorial')] * 2 + [play] * 600, **options).drive()
+        self.controller([dict(state='tutorial')] * 2 + [play] * 1200, **options).drive()
         return play_activity.load(self.folder)
 
     def test_one_hit_per_lock_on_cycle_proves_its_attacks_and_hp_progresses(self):
@@ -71,6 +72,30 @@ class StrictCycles(unittest.TestCase):
         self.assertEqual(stats['cycle_failures'], 1)
         self.assertGreaterEqual(stats['defeats'], 1)
         self.assertFalse(result['sustained_verified'])
+
+    def test_a_no_target_cycle_moves_toward_an_enemy_and_is_not_a_failed_response(self):
+        # probes (3), then a cycle whose lock-on finds no bar, then every lock-on finds one
+        result = self.drive(responses=[True] * 3 + [False] + [True] * 400, seconds=120)
+        stats = result['sustained']
+        self.assertEqual((stats['no_target'], stats['cycle_failures']), (1, 0))
+        self.assertTrue(stats['engaged'])
+        self.assertEqual(len(stats['approaches']), 1)
+        approach = [a for a in result['actions'] if a['kind'] == 'approach'][0]
+        self.assertEqual(approach['command'], 'press L0.67/1.00~1')  # toward (20, -30)
+        self.assertTrue(result['sustained_verified'])
+
+    def test_more_than_a_third_no_target_cycles_cannot_engage(self):
+        lock_misses = ([False] + [True] * 4) * 20  # every lock-on misses its target
+        result = self.drive(responses=[True] * 3 + lock_misses, seconds=120)
+        stats = result['sustained']
+        self.assertFalse(stats['engaged'])
+        self.assertEqual(stats['failed'][-1]['kind'], "couldn't engage")
+        self.assertFalse(result['sustained_verified'])
+
+    def test_stick_directions_follow_the_learned_quarter_turn(self):
+        import play_approach
+        self.assertEqual(play_approach.stick(0, -10, 0), 'L0.00/1.00')  # minimap up: stick up
+        self.assertEqual(play_approach.stick(0, -10, 1), 'L1.00/0.00')  # turned: stick right
 
     def test_no_hp_progress_or_a_failed_press_or_the_encounter_ending_fails_the_gate(self):
         result = self.drive(hits=['miss'] * 200)  # never a hit: every cycle fails

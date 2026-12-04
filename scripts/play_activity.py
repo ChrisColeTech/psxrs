@@ -56,6 +56,8 @@ class Activity:
 def proven(action):
     """An action's verified response; a C2 attack in a sustained cycle is proved by its cycle
     (one hit or defeat per lock-on and three attacks; lead, swings miss)."""
+    if action.get('navigation'):
+        return True  # a move toward an enemy (no-target cycle) is not a claimed response
     return action.get('cycle_proved', action.get('observed')) is True
 
 
@@ -64,7 +66,7 @@ def sustained_verified(stats, observation_only=False):
     game-over. Never true for observation-only acquisition or when no policy ran."""
     done = stats.get('pieces', stats.get('actions', 0)) if stats else 0
     return bool(stats) and not observation_only and done > 0 and \
-        stats.get('progressed', True) and \
+        stats.get('progressed', True) and stats.get('engaged', True) and \
         stats['mismatches'] == 0 and not stats['game_over'] and \
         stats['reason'] == 'sustained budget completed'
 

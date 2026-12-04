@@ -16,8 +16,9 @@ def enemy(rgb):
 
 
 def centroid(image, centre, radius):
-    """The enemy dots' mean offset from the centre, in frame pixels, and how many dot samples
-    there were (fewer after an attack: an enemy defeated); None without dots."""
+    """The enemy dots' mean offset from the centre, in frame pixels, how many dot samples there
+    were (fewer after an attack: an enemy defeated), and the nearest dot sample's offset (where
+    to go when lock-on finds no target); None without dots."""
     width, height, channels, rows = image
     cx, cy, radius = int(centre[0]), int(centre[1]), int(radius)
     xs, ys = [], []
@@ -31,7 +32,13 @@ def centroid(image, centre, radius):
                 ys.append(y - cy)
     if len(xs) < MIN_DOT_PIXELS:
         return None
-    return sum(xs) / len(xs), sum(ys) / len(ys), len(xs)
+    near = min(zip(xs, ys), key=lambda point: point[0] ** 2 + point[1] ** 2)
+    return sum(xs) / len(xs), sum(ys) / len(ys), len(xs), near[0], near[1]
+
+
+def distance(found):
+    """How far the nearest enemy dot is from the arrow; None without dots."""
+    return None if found is None else math.hypot(found[3], found[4])
 
 
 def shift(first, second):
