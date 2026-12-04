@@ -14,8 +14,11 @@ use crate::model::{Error, Registers};
 use crate::services::kept::Shared;
 use crate::services::measured;
 
+#[path = "stage_recipe.rs"]
+mod recipe;
 #[path = "stage_second.rs"]
 mod second;
+pub(super) use recipe::Recipe;
 #[path = "word_path.rs"]
 mod words;
 use second::{image_tables, untyped_formats};
@@ -74,7 +77,9 @@ fn stage(
             "a draw without a {kind:?} program"
         )));
     }
-    let program = modules.program(bound.address, memory)?;
+    let program = measured::spent(measured::Span::ProgramChecks, || {
+        modules.program(bound.address, memory)
+    })?;
     if kind == ShaderStage::Pixel {
         measured::pixel_program(program.found.hash);
     }
@@ -85,7 +90,8 @@ fn stage(
     {
         let pair = WordPath::user_data(pair);
         let address = pointer(&words_at(&pair, &user_data, memory, 2)?);
-        fetch = Some(modules.fetch(address, memory)?);
+        let checked = || modules.fetch(address, memory);
+        fetch = Some(measured::spent(measured::Span::ProgramChecks, checked)?);
     }
     let code = (kind == ShaderStage::Vertex, &program.code);
     let input_enable = registers.get(PIXEL_INPUT_ENABLE);
@@ -93,8 +99,19 @@ fn stage(
     // The first pass finds where the program's image descriptors and untyped loads' V#s are;
     // the second is given their words, so each image has the shape its descriptor says and
     // each untyped load the format its V# says.
-    let key = Key::new(code, modes, &user_data, fetch.as_deref());
-    let first = modules.module(&key, program.found.hash)?;
+    let key = || Key::new(code, modes, &user_data, fetch.as_deref());
+    let first = recipe::first(
+        modules,
+        (&program, fetch.as_ref(), input_enable),
+        &user_data,
+    )
+    .map_or_else(|| modules.module(&key(), program.found.hash), Ok)?;
+    recipe::keep(
+        modules,
+        (&program, fetch.as_ref(), input_enable),
+        &user_data,
+        &first,
+    );
     let (images, untyped) = (
         !first.resources.images.is_empty(),
         !first.resources.untyped.is_empty(),
@@ -115,7 +132,7 @@ fn stage(
         match held.filter(|(held, words, _)| Arc::ptr_eq(held, &first) && *words == wanted) {
             Some((_, _, second)) => module = Arc::clone(second),
             None => {
-                let mut second = key.clone();
+                let mut second = key();
                 if images {
                     second = second.with_tables(wanted.0.clone());
                 }

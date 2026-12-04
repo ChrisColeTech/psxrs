@@ -86,6 +86,9 @@ fn an_untyped_load_takes_the_format_of_its_v_sharp() {
     assert!(std::sync::Arc::ptr_eq(&module, &again));
     let uint = drawn(float & !(7 << 12) | 4 << 12, &mut modules).expect("drawn");
     assert!(!std::sync::Arc::ptr_eq(&module, &uint));
+    // Each stage's first pass is kept once, by its program and user data's shape: a V# word
+    // past the shape bits changes the second pass, not the recipe.
+    assert_eq!(modules.recipes.len(), 2);
     let refused = drawn(1 << 30, &mut modules).err().expect("refused");
     assert!(refused.to_string().contains("not a buffer's"), "{refused}");
 }

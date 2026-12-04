@@ -56,9 +56,11 @@ pub(crate) enum Span {
     /// Waiting for a pending end-of-pipe write that a packet's own read or write overlaps
     /// (`executor/deferred.rs::before`).
     OverlapWaits,
+    /// Checking that a PS4 draw's programs and fetch shader are as kept (`renderer/sources.rs`).
+    ProgramChecks,
 }
 
-pub(super) const SPANS: [&str; 18] = [
+pub(super) const SPANS: [&str; 19] = [
     "command reads",
     "packet runs",
     "draw packets",
@@ -77,6 +79,7 @@ pub(super) const SPANS: [&str; 18] = [
     "pool takes",
     "buffer-end waits",
     "overlap waits",
+    "program checks",
 ];
 
 /// What may come between two reads of one place. **This only counts them. It isn't a rule for
