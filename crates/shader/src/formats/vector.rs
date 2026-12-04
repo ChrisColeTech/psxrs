@@ -8,7 +8,7 @@ use crate::model::{Class, Control, Error, Instruction, Operand};
 /// VOP3 opcodes below this are the compares, whose destination is a scalar mask register.
 const VOP3_COMPARE_END: u16 = 256;
 /// VOP3 opcodes that also write a carry or scale flag (the VOP3b layout).
-const VOP3_CARRY: [u16; 8] = [293, 294, 295, 296, 297, 298, 365, 366];
+const VOP3_CARRY: [u16; 9] = [293, 294, 295, 296, 297, 298, 365, 366, 374];
 
 /// VOP2, VOP1, VOPC, VOP3 and VINTRP.
 pub(super) fn decode(

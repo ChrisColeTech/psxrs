@@ -15,6 +15,7 @@
 //!   Here both waits have a limit, and then stop by name.
 //! - Only flip mode 1 (at the vertical blank), which the title uses, is taken.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::startup_blocking::step;
@@ -36,6 +37,11 @@ pub trait AgcDisplay {
 
 /// The PS5's graphics queue.
 pub trait AgcQueue: Send + Sync {
+    /// The display and memory every later buffer uses, for a queue that runs its buffers after
+    /// `submit` returns (docs/12 F1): their callbacks may then come from the queue's own
+    /// thread. The default keeps using what each `submit` is given.
+    fn attach(&self, _display: Arc<dyn AgcDisplay + Send + Sync>, _memory: Arc<dyn GuestAccess>) {}
+
     /// Runs a graphics command buffer. It has run to its end when this returns.
     fn submit(
         &self,

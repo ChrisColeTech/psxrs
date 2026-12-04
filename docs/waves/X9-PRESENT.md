@@ -530,3 +530,96 @@ bound 16, relink 0, geometry 6. The fetch plan is 80% of the stage: 3.1 ms a fra
 The heavier fifth frame (+0.9 ms in the flip, +1.0 ms elsewhere) is checked against the
 per-call means. If its draws cost the same, it has more draws, and cuts 1–2 still apply per
 draw.
+
+## F1: command thread (docs/12 §3 F1; owner-approved 2026-12-04)
+
+The guest's submit enqueues and returns. One host thread runs the command buffers in
+submission order, with one frame in flight.
+
+**Queue.** `gpu::CommandThread` (new, `gpu/src/services/command_thread.rs`):
+- One worker thread and a FIFO of jobs (`FnOnce() -> Result<(), RegistryError>`).
+- A job may be marked as a frame boundary.
+- `push`, `push_frame`, `wait_ahead(n)` (block while more than `n` boundaries are queued),
+  `drain`, and a sticky first error.
+- A call that is made *on* the worker thread runs inline, never queued. PS5's flip and
+  safe-buffer callbacks run inside a buffer and reach the host again.
+- PS4 and PS5 share the one thread. A title uses only one of them.
+
+**Lifetimes.**
+- A job owns what it needs: the buffer descriptors (address, size), copied at submit. The
+  command words aren't copied; the console GPU also reads them later.
+- Jobs reach the host through `Arc<Graphics>` (the runner's wrapper), and guest memory
+  through the runner's `Arc<dyn GuestAccess>`.
+- The thread lives in `Graphics`, beside the lazily made `gpu::Host`. `Host` itself is
+  unchanged: its locks still order executor, renderer and presenter.
+
+**Labels, EOP and interrupts.**
+- The executor, P05's flight slots and the deferred end-of-pipe writes all run unchanged on
+  the worker, in packet order, so labels are written from there.
+- `submit`'s returned events go to an event sink that the os attaches, raised from the
+  worker in order.
+
+**Waits that stay.**
+- PS4: `sceGnmSubmitDone` (`frame_done`) blocks while more than one flip is queued ahead.
+- PS5: `sceAgcSuspendPoint` queues the frame's end (the state reset) and blocks the same
+  way.
+- The flip itself is queued: the os's flip completion runs from the worker after the present.
+- PS5 safe-buffer waits and `WAIT_REG_MEM` block the worker, not the guest.
+- Nothing else drains: captures read the presenter's last frame as now.
+- Teardown and close drain, see below.
+
+**G37.** No new queue user. The worker replaces the import thread as the device's submitter,
+and the `VkQueue` stays behind `Context::queue.with`.
+
+**Failure and teardown.**
+- A job's error is kept (the first one), printed at once, and returned by the guest's next
+  host call. The run stops as today, one call later.
+- `close_window` stops intake, discards queued jobs, waits for the running one, joins the
+  worker, then closes the presenter as now.
+- A job blocked in a memory or safe-buffer wait ends through those waits' own limits (5 s).
+- Lifecycle stops pass through like other errors.
+
+**Measurement.** The frame rows' `submit_ms` becomes enqueue time. The GPU work moves into
+the worker's own phases.
+
+### Steps (lane 1, gpu and runner files)
+
+| Step | Files | Tests |
+|---|---|---|
+| 1 | `gpu/src/services/command_thread.rs` (+ tests), `gpu/src/lib.rs` export | order, inline-on-worker, `wait_ahead`, drain, sticky error, stop with queued jobs (CPU) |
+| 2 | PS4: `build/src/cli/lift_run/graphics.rs` (async submit/execute, queued flip, `frame_done` back-pressure), its tests | a fake host: events in order through the sink, flips completed after their submits, errors returned on the next call (CPU) |
+| 3 | PS5: `gpu/src/services/gfx10.rs` (submit enqueues; `frame_done` queues the reset and back-pressures) | `gfx10_*` fixtures unchanged (CPU) |
+| 4 | device suite, then one Neptunia and one Tetris play run: no faults, correct pictures | GPU, by grant |
+
+### Step 4 result (2026-12-04, bus 04, host from 118b02f, then 85e65e8)
+
+- **Device suite** (`PSXRS_VULKAN=1 cargo test -p gpu --no-fail-fast`): 1,470 passed. The
+  one failure is `device_batch_label`'s draw counts (G45, already on main).
+- **Neptunia** (`20261204-055107-f1-nep`, observe):
+  - Completed with no runtime faults; the route passed through part 3.
+  - Combat captures are correct (enemies, effects, HUD).
+  - Guest submits took 0 ms (queued), but frames are still a median 46.5 ms: the command
+    thread's submit work is about 29 ms a frame, and the title waits on the GPU's
+    completion each frame. Making that thread faster is F2–F5's work.
+- **Tetris** (`20261204-055704-f1-tetris`): active play reached at 142.7 s with correct
+  captures, at about 60 fps, with no runtime faults.
+  - It hung at quit (exit 1): `close_window` held its lock while waiting for a PS5 job that
+    asks for the device.
+  - Fixed in 85e65e8, with a test that reproduces the hang.
+  - Rerun `20261204-060654-f1-tetris-quit`: completed, play reached at 125.5 s, exit 0.
+
+### os side (lane 2), all with synchronous defaults so either side can land first
+
+1. `GraphicsHost::attach_events(&self, sink: Arc<dyn Fn(GraphicsEvent) -> Result<(),
+   RegistryError> + Send + Sync>)`, default no-op. `register_gnm_submit` attaches
+   `driver.raise`. Returned events stay raised as now; an attached host returns none.
+2. `GraphicsHost::present_then(&self, surface: Option<Surface>, memory: &dyn GuestAccess,
+   then: Box<dyn FnOnce(Result<(), RegistryError>) + Send>)`, default: `then(present(..))`.
+   - `video_out_flip::submit` moves the pending push and `complete` into `then`.
+   - A flip handed to the GPU but not yet presented must count toward `FLIP_QUEUE_FULL`.
+3. `AgcQueue::attach(&self, display: Arc<dyn AgcDisplay + Send + Sync>, memory: Arc<dyn
+   GuestAccess>)`, default no-op, called by `register_agc_submit`. `AgcDisplay`'s
+   callbacks (flip packet, safe-buffer wait, labels) must be callable from the worker
+   thread.
+4. Teardown: the runner's quit path calls `Graphics::close_window` before the os tears down
+   memory (as now).

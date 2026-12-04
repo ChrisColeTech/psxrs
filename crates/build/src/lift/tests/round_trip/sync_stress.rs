@@ -16,7 +16,7 @@ fn eight_threads_keep_every_count_exact_with_f6_and_with_the_host() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
-    let _environment = super::reap::environment();
+    let _alone = super::alone();
     let rounds: usize = std::env::var("PSXRS_SYNC_ROUNDS")
         .ok()
         .and_then(|value| value.parse().ok())

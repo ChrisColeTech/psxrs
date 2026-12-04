@@ -45,6 +45,12 @@ pub fn register_gnm_submit(
         video: Arc::clone(&video.0),
         process_parameters,
     });
+    // A host that runs submits on its own thread raises their interrupts there, in order.
+    let raising = Arc::clone(&driver.0);
+    video.0.host.attach_events(Arc::new(move |event| {
+        let GraphicsEvent::EndOfPipe { ident } = event;
+        raising.raise(ident)
+    }));
     type Call = fn(&Submit, &dyn Args) -> Result<u64, RegistryError>;
     let calls: [(&str, &str, usize, Call); 4] = [
         (

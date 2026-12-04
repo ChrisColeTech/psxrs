@@ -83,6 +83,8 @@ pub(crate) struct Tracker {
     /// Set once a report fails: an image linked without the write watch answers
     /// `0xC00000EF`, and is not asked again.
     off: AtomicBool,
+    /// The shared tracking block, when the run tracks by page protection (`push.rs`).
+    push: Option<push::Push>,
 }
 
 /// A layout that no later one equals: a change was under way.
@@ -122,12 +124,12 @@ impl Tracker {
         };
         let before = self.layout();
         let mut recorded = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(start) = base.checked_add(pages.start() * WATCH_PAGE) else {
+        if base.checked_add(pages.end() * WATCH_PAGE).is_none() {
             return Watched::unknown();
-        };
+        }
         let size = (pages.end() - pages.start() + 1) * WATCH_PAGE;
         let report = recorded.report(base, size as usize, |written| {
-            memory.written(start, size as usize, written)
+            self.query(memory, base, pages.clone(), written)
         });
         let Ok(epoch) = report else {
             self.off.store(true, Ordering::Relaxed);
@@ -165,8 +167,12 @@ pub(super) fn pages_of(address: u64, length: u64) -> Option<RangeInclusive<u64>>
 
 #[path = "write_watch_gaps.rs"]
 mod gaps;
+#[path = "write_watch_harvest.rs"]
+pub(super) mod harvest;
 #[path = "write_watch_many.rs"]
 mod many;
+#[path = "write_watch_push.rs"]
+pub(super) mod push;
 pub(crate) use many::Look;
 
 #[cfg(test)]

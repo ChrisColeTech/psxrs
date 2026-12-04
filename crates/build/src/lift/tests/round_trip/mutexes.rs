@@ -37,7 +37,7 @@ fn every_mutex_rule_holds_with_f6_and_with_the_host() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
-    let _environment = super::reap::environment();
+    let _alone = super::alone();
     let root = std::env::temp_dir().join(format!("psxrs-mutexes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();

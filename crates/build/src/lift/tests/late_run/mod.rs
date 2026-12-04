@@ -24,6 +24,18 @@ const MODULE: u16 = 0xfe18;
 pub(super) const KERNEL: (char, &str) = ('K', "libkernel");
 const LATE: (char, &str) = ('L', "libLate");
 
+/// The probes that run the image (here and `round_trip`) share process-wide state: the host's
+/// call recorder (`transit`) and the variables their images inherit (`PSXRS_LIFT_SYNC_HOST`,
+/// `PSXRS_LIFT_GNM_HOST`, ...). Each holds this while it runs, so the
+/// harness never interleaves two of them (one's `transit::take` drained another's calls).
+static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(super) fn alone() -> std::sync::MutexGuard<'static, ()> {
+    ALONE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 pub(super) struct Folder(pub(super) PathBuf);
 
 impl Drop for Folder {
@@ -122,6 +134,7 @@ fn a_title_loads_uses_and_unloads_a_module_and_stops_by_name_without_it() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
+    let _alone = alone();
     let clang = toolchain::clang().unwrap();
     let root = std::env::temp_dir().join(format!("psxrs-late-run-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);

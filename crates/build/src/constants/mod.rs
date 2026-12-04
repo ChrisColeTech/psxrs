@@ -8,4 +8,5 @@ pub mod play;
 pub mod relink;
 pub mod sample;
 pub mod slots;
+pub mod track;
 pub mod words;
