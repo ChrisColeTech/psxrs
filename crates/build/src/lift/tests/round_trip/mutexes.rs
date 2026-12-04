@@ -2,20 +2,20 @@
 //! and host. `mutexes.c` checks every rule of os's mutex HLE from the guest (types, owners,
 //! recursion, trylock, timed lock, destroy, static initializer, POSIX errno form, contention
 //! between two threads and a condition wait that releases the mutex). It must pass with the host
-//! answering every call (`PSXRS_LIFT_MUTEX_HOST`) and with the image answering the uncontended
-//! ones; the host's call count shows what the image took off the transport.
+//! answering every call (the default) and with the image answering the uncontended ones
+//! (`PSXRS_LIFT_MUTEX_IMAGE`); the host's call count shows what the image took off the transport.
 
 use super::*;
 
-const HOST_ONLY: &str = "PSXRS_LIFT_MUTEX_HOST";
+const IMAGE: &str = "PSXRS_LIFT_MUTEX_IMAGE";
 
 fn run(package: &std::path::Path, devices: &Devices, host_only: bool) -> usize {
     // SAFETY: this opt-in test is the only one that reads or writes the variable; the image
     // started next inherits it.
     unsafe {
         match host_only {
-            true => std::env::set_var(HOST_ONLY, "1"),
-            false => std::env::remove_var(HOST_ONLY),
+            true => std::env::remove_var(IMAGE),
+            false => std::env::set_var(IMAGE, "1"),
         }
     }
     let _ = transit::take();
@@ -72,4 +72,6 @@ fn every_mutex_rule_holds_with_and_without_the_image_answering() {
         assert!(host > 28_000, "{host}");
         assert!(host - image >= 20_000, "image {image} host {host}");
     }
+    // SAFETY: as in `run`.
+    unsafe { std::env::remove_var(IMAGE) };
 }
