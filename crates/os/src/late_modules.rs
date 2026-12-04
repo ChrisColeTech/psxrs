@@ -93,6 +93,14 @@ impl CreatedThreads {
         Ok(())
     }
 
+    /// The thread has been joined or has exited: the backend may give its id to another thread,
+    /// which may be one made to call a function.
+    pub(crate) fn remove(&self, thread: u64) -> Result<(), RegistryError> {
+        let mut threads = self.0.lock().map_err(|_| poisoned("created threads"))?;
+        threads.remove(&thread);
+        Ok(())
+    }
+
     /// Whether this is main or a thread the title made, so not one made to call a function.
     fn holds(&self, thread: u64) -> Result<bool, RegistryError> {
         let threads = self.0.lock().map_err(|_| poisoned("created threads"))?;

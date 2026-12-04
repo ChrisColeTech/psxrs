@@ -46,7 +46,7 @@ impl ThreadRecords {
 
     pub(crate) fn ended(&self, thread: u64) -> Result<(), RegistryError> {
         self.values("thread end")?.remove(&thread);
-        Ok(())
+        self.1.remove(thread)
     }
 
     /// Whether `thread` runs: it has a record, or it is the calling thread (main has none until

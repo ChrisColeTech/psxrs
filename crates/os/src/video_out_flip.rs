@@ -138,20 +138,23 @@ fn presented(
     });
     drop(port);
     // Presented: it completes now if the flip rate allows (`pacing.rs`).
-    complete(service, Instant::now())
+    complete(service, Instant::now(), false)
 }
 
 /// Completes the oldest queued flip, if any, when the flip rate allows one at `at` (a vblank
 /// tick's time, or a present's).
-pub(crate) fn complete(service: &Service, at: Instant) -> Result<(), RegistryError> {
+pub(crate) fn complete(service: &Service, at: Instant, tick: bool) -> Result<(), RegistryError> {
     let mut port = service.port()?;
-    if port.pending.is_empty() || !port.pacer.due(port.flip_rate, at) {
+    // A tick completes before it is counted (`video_out_vblank::tick`), in its own vblank.
+    let vblank = port.vblank_count + u64::from(tick);
+    if port.pending.is_empty() || !port.pacer.due(port.flip_rate, at, vblank) {
         return Ok(());
     }
     let Some(flip) = port.pending.pop_front() else {
         return Ok(());
     };
-    port.pacer.completed(at);
+    let rate = port.flip_rate;
+    port.pacer.completed(rate, at, vblank);
     port.flip_count += 1;
     port.flip_time = process_time();
     port.flip_tsc = platform::read_tsc();
