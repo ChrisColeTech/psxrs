@@ -823,3 +823,18 @@ vouch for is read. The device still records every draw (F4's recorder).
 
 **Not in this plan.** Push descriptors and addresses as push constants (the rest of docs/12
 F5) change the device side; they come after, if the recorder becomes the bound.
+
+**Binding constraints** (audit-exec, 2026-12-04; it reviews the `request.rs` diff):
+- **Shared buffers:**
+  - A kept or shared buffer is never changed; patched bytes go into a new buffer.
+  - Pool reuse never hands out a buffer that a request or a kept copy still holds.
+- `TextureBytes::{Kept, New}` keep their meaning (`New` is bytes read or patched after this
+  use's look), and `KeptTexture::bytes()` and `stamp()` stay.
+- **Stamps:** each recipe range's stamp is the look made before that range was read. Recipe
+  code never compares stamps itself: "unchanged" comes only from the tracker.
+- **One batched look per draw,** never across draws or across a CPU-visible point.
+- **A changed range** goes through the existing read paths, or is read whole; nothing goes
+  around them. Those paths are `kept_patch::changed_bytes` / `watched_range` and
+  `texture_patch::texture_bytes_since`.
+- `written_since` is called after the batched look, before that range is read.
+- The `Ordered` and `Checked` wrappers keep forwarding `watch_many` and `written_since`.
