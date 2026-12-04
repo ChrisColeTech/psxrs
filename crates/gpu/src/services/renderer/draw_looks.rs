@@ -22,6 +22,7 @@ use super::texture_reads::texture_watch;
 use super::vertex_range::{Fetch, Reach};
 use crate::model::Draw;
 use crate::model::descriptors::{BufferView, Texture};
+use crate::services::measured::{Span, spent};
 
 /// Works out the draw's looks and makes them, in one call.
 pub(super) fn look_once(
@@ -122,7 +123,7 @@ fn textures(
         };
         let (key, _, count) = set_up;
         // Each use of a texture takes its own answer, so one used twice is looked at twice.
-        let kept = kept(&key);
+        let kept = spent(Span::KeptLookups, || kept(&key));
         let since = texture_watch::since(kept.as_ref(), count);
         looks.push((key.address, count, since));
         pool.draw_words.found((texture, shape), (set_up, kept));

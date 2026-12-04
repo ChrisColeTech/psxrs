@@ -55,7 +55,14 @@ impl Tracker {
         let pages: Vec<_> = looks.iter().map(|(a, l, _)| pages_of(*a, *l)).collect();
         let before = self.layout();
         let mut recorded = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
-        for (union, members) in groups(&pages, WATCH_MERGE_GAP_PAGES) {
+        let groups = groups(&pages, WATCH_MERGE_GAP_PAGES);
+        if super::gaps::on() {
+            let size = |pages: &std::ops::RangeInclusive<u64>| pages.end() - pages.start() + 1;
+            let own = pages.iter().flatten().map(size).sum();
+            let queried = groups.iter().map(|(union, _)| size(union)).sum();
+            super::gaps::batch(looks.len() as u64, own, queried);
+        }
+        for (union, members) in groups {
             if base.checked_add(union.end() * WATCH_PAGE).is_none() {
                 continue;
             }

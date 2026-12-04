@@ -72,8 +72,11 @@ pub const MEASURED_PROGRAMS: usize = 1024;
 
 /// What ends a batch of recorded draws when it has this many draws, samplers, images with
 /// memory of their own, or bytes. Devices allow at least 4,000 samplers and 4,096 memory
-/// allocations, and one draw adds at most 64 of each.
-pub const BATCH_DRAWS: usize = 128;
+/// allocations, and one draw adds at most 64 of each. 16 draws, not 128: the device starts on
+/// a buffer's draws while the rest are still read, so a wait or an end-of-pipe write finds at
+/// most 16 left to finish (Neptunia combat: end-of-pipe waits 0.97 → 0.25 s in 10 s, the
+/// interpreter 10.5 → 9.9 ms a frame; X9-PRESENT).
+pub const BATCH_DRAWS: usize = 16;
 pub const BATCH_SAMPLERS: usize = 1024;
 pub const BATCH_IMAGES: usize = 256;
 pub const BATCH_BYTES: u64 = 256 << 20;

@@ -47,7 +47,10 @@ impl DrawWords {
         *at = place(plan);
         users.clear();
         users.extend_from_slice(user);
-        plan.prepare(scratch, user, memory);
+        use crate::services::measured::{Span, spent};
+        spent(Span::DescriptorWords, || {
+            plan.prepare(scratch, user, memory)
+        });
         scratch
     }
 

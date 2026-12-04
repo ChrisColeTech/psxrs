@@ -131,6 +131,7 @@ pub(super) fn wait(
                 control & 7
             ));
         }
-        std::thread::sleep(std::time::Duration::from_millis(1));
+        let sleep = || std::thread::sleep(std::time::Duration::from_millis(1));
+        crate::services::measured::spent(crate::services::measured::Span::WaitSleeps, sleep);
     }
 }

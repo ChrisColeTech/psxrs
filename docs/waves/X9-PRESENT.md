@@ -987,3 +987,52 @@ looks 0-7 per 10 s. Device suite: 1,508 passed, 0 failed.
   the programs phase before the descriptors are known). The average call is 2.3 µs against
   1.0 before, as a batched call covers several ranges; batched and program looks share one
   timer, so their split isn't measured.
+
+## The interpreter after lift speed (2026-12-04, bus 04, main's lift build)
+
+Package `neptunia-slots` built again from main (lift speed), new timers (0390550b, ac09d740,
+c6d5ab0f). Combat rows 230-470 s, load 9-12%.
+
+**Ranking** (`20261204-101429-rank2-nep`, 12,537 frames; combat median 17.6 ms, p95 32.3):
+
+| Part (interpreter) | ms/frame | per frame |
+|---|---:|---:|
+| submit time | **10.48** | |
+| batched looks | 1.54 | 284 calls (5.4 µs each) |
+| first passes (own) | 1.46 | 305 draws |
+| bindings (own) | 1.02 | 609 |
+| wait flushes (draws done before a wait) | 0.98 | 1 |
+| phases (own) | 0.98 | |
+| draw packets | 0.74 | 305 |
+| streams (own) | 0.70 | 305 |
+| tracking | 0.52 | |
+| program looks | 0.43 | 482 (0.9 µs each) |
+| pool takes | 0.42 | 2,713 |
+| packet runs, texture set-ups, program checks, DMA, kept streams, constant engine | 1.5 | |
+
+- **Batched looks are page-bound, not gap-bound** (`PSXRS_WATCH_GAPS`): over the last
+  100,000 calls, 941 k looks over 61.0 M pages, and the reports queried 43.7 M pages: about
+  440 pages a call, fewer than the looks' own because they overlap. The cost tracks pages
+  queried and compared (about 12 ns a page), so a smaller merge gap would not help.
+- Wait flushes: every combat frame has one wait whose word is met before the draws finish.
+  Skipping the finish there (534cd23c, reverted in 23b89141) only moved the same GPU wait
+  to the buffer's end (10.48 → 10.38 ms, median unchanged).
+- The end-of-pipe batches were waited for almost whole: 6 a frame, GPU 0.32 ms each,
+  waited 0.31 ms. Each started on the GPU only when its end-of-pipe write ended it.
+
+**Cut: 16-draw batches** (`20261204-103704-batch16-nep`): the device starts on a buffer's
+draws while the rest are still read, so a wait or an end-of-pipe write finds at most 16
+left. Route passed, no runtime faults.
+
+| | 128 draws | 16 draws |
+|---|---:|---:|
+| interpreter submit time | 10.48 ms | **9.86 ms** |
+| wait flushes | 0.98 ms | 0.21 ms |
+| end-of-pipe batch waits (10 s) | 973 ms | 253 ms |
+| GPU time (10 s) | 1,748 ms | 1,727 ms |
+| combat median | 17.57 ms | 17.37 ms |
+
+**Past 9 ms.** What is left over 9 ms is mostly the batched looks' 1.58 ms, which is the
+tracker's per-page work (audit-exec). The rest is spread out with no single part over 1 ms:
+bindings 1.02, first passes 0.94 (descriptor words 0.44, kept-texture lookups 0.17), draw
+packets 0.71, streams 0.65.

@@ -50,7 +50,7 @@ impl<T> Source<T> {
             return unchanged(&self.reads, memory, scratch);
         };
         let mut stamp = self.stamp.lock().unwrap_or_else(PoisonError::into_inner);
-        let look = spent(Span::Looks, || memory.watch(address, count, *stamp));
+        let look = spent(Span::ProgramLooks, || memory.watch(address, count, *stamp));
         if watch_check::skips(&look, true, watch_check::checking()) {
             watch_check::note_skipped(Watching::Programs);
             return true;

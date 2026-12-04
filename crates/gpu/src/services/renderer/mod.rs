@@ -33,6 +33,7 @@ use std::sync::Arc;
 use os::GuestAccess;
 
 use super::executor::Renderer;
+use super::measured::{Span, spent};
 use super::phases::{Phase, timed};
 use super::platform::{Context, RenderDevice};
 use crate::constants::registers::*;
@@ -133,46 +134,64 @@ impl DeviceRenderer {
             self.pool.draw_begins();
             let robust = self.recorder.robust_buffers();
             // One look for every range the draw will read, before any is read (cut 1).
-            let stages = (&vertex, &pixel);
-            draw_looks::look_once(draw, stages, memory, (device, robust), &mut self.pool);
-            let (indices, ends) = bindings::indices(draw, memory, &mut self.pool)?;
+            let (stages, pool) = ((&vertex, &pixel), &mut self.pool);
+            spent(Span::FirstPasses, || {
+                draw_looks::look_once(draw, stages, memory, (device, robust), pool)
+            });
+            let indices = || bindings::indices(draw, memory, &mut self.pool);
+            let (indices, ends) = spent(Span::Indices, indices)?;
             let offset = bindings::vertex_offset(&vertex)?;
             let reach = Reach::indexed(ends, offset, draw.instances);
+            let pool = &mut self.pool;
+            let streams = spent(Span::Streams, || {
+                bindings::streams(&vertex, (memory, &mut *pool), &reach, robust)
+            })?;
+            // In the order the request's fields were refused before they were timed apart.
+            let topology = formats::topology(registers.get(PRIMITIVE_TYPE))?;
+            let vertex_offset = reach.lowered(offset)?;
+            let blend_factors = [
+                formats::blend_factor(source)?,
+                formats::blend_factor(target)?,
+                formats::blend_factor(alpha_source)?,
+                formats::blend_factor(alpha_target)?,
+            ];
+            let blend_functions = [
+                formats::blend_function(function)?,
+                formats::blend_function(alpha_function)?,
+            ];
+            let vertex_bound = spent(Span::Bindings, || {
+                bindings::bound(&vertex, memory, device, &mut *pool)
+            })?;
+            let pixel_bound = spent(Span::Bindings, || {
+                bindings::bound(&pixel, memory, device, pool)
+            })?;
             Ok(Some(DrawRequest {
                 color,
                 depth,
                 extent,
                 stencil,
-                streams: bindings::streams(&vertex, (memory, &mut self.pool), &reach, robust)?,
+                streams,
                 indices,
-                topology: formats::topology(registers.get(PRIMITIVE_TYPE))?,
+                topology,
                 count: draw.count,
                 instances: draw.instances,
-                vertex_offset: reach.lowered(offset)?,
+                vertex_offset,
                 viewport,
                 scissor,
                 raster,
                 blend,
-                blend_factors: [
-                    formats::blend_factor(source)?,
-                    formats::blend_factor(target)?,
-                    formats::blend_factor(alpha_source)?,
-                    formats::blend_factor(alpha_target)?,
-                ],
-                blend_functions: [
-                    formats::blend_function(function)?,
-                    formats::blend_function(alpha_function)?,
-                ],
+                blend_factors,
+                blend_functions,
                 blend_constants: [0, 1, 2, 3]
                     .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
                 depth_test,
                 vertex: StageRequest {
-                    bound: bindings::bound(&vertex, memory, device, &mut self.pool)?,
+                    bound: vertex_bound,
                     spirv: vertex_words,
                 },
                 geometry: None,
                 pixel: Some(StageRequest {
-                    bound: bindings::bound(&pixel, memory, device, &mut self.pool)?,
+                    bound: pixel_bound,
                     spirv: pixel_words,
                 }),
             }))
