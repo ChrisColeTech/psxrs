@@ -52,6 +52,10 @@ pub struct Manifest {
     /// The source the package was built from, as given; `lift-run` serves `/app0` from it.
     #[serde(default)]
     pub source: String,
+    /// The CPU level the code was compiled for (`toolchain::CPU_LEVEL`); none in a build made
+    /// before levels were recorded (baseline x86-64).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpu: Option<String>,
 }
 
 /// Direct jumps, switch cases and function ends that continue at addresses that are not lifted

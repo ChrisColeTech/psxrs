@@ -1,4 +1,5 @@
 mod cache;
+pub mod cpu_level;
 mod generate;
 mod hash;
 #[cfg(test)]
@@ -122,6 +123,7 @@ fn build_stage(
     let link = relink::LinkRecord::of(stage, &native.manifest, entry, &identity)?;
     Ok(Manifest {
         link: Some(link),
+        cpu: Some(toolchain::CPU_LEVEL.to_owned()),
         schema: 2,
         backend: "lift".to_owned(),
         title_id: program.report.title_id.clone(),

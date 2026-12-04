@@ -240,6 +240,12 @@ older CPU.
   every lateral, rotation and landing probe answered, 0 faults, no game over, exit 0. The scenario
   reports "inconclusive: active state lost" at 210 s: its placement drops every piece in one
   column, and the sheets show the board still playing. No hang or crash.
+- **CPU requirement (lead's decision, accepted):** lifted code is built for `x86-64-v3` (AVX, AVX2,
+  BMI1, BMI2, F16C, FMA, LZCNT, MOVBE: Intel Haswell or AMD Excavator and later). The manifest
+  records it (`"cpu": "x86-64-v3"`, `toolchain::CPU_LEVEL`), and `lift-run` and `play` check this
+  CPU before starting the image (`lift/cpu_level.rs`): a package copied to an older CPU stops
+  with a message naming the missing features and asking for a new build, instead of crashing. A
+  manifest without the field (built before) is baseline x86-64 and is not checked.
 - **Not run:** a Neptunia title run of the exact mode. The tests that compare flags across calls
   use it; one run costs a full build and about 9 minutes on bus 02.
 
