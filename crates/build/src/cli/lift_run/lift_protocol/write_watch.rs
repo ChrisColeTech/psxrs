@@ -26,8 +26,8 @@ pub(super) struct Pages {
     floor: u64,
     last: BTreeMap<u64, u64>,
     written: Vec<u64>,
-    /// Ranges a `MAP`, `UNMAP` or `PROTECT` changed, with the number it was recorded at.
-    moved: Vec<(RangeInclusive<u64>, u64)>,
+    /// Ranges a `MAP`, `UNMAP` or `PROTECT` changed, or is changing (`write_watch_moved.rs`).
+    moved: moved::Moved,
 }
 
 impl Pages {
@@ -102,7 +102,7 @@ impl Tracker {
     /// requests all know theirs now; tests use this for the general case.
     #[cfg(test)]
     pub(crate) fn changing<T>(&self, work: impl FnOnce() -> T) -> T {
-        self.changing_at(|| (work(), None))
+        self.changing_at(moved::Change::Unknown, || (work(), None))
     }
 
     /// The changes with no range so far, or `MOVING` while any change is under way.
