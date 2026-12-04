@@ -25,6 +25,7 @@ fn eight_threads_keep_every_count_exact_with_f6_and_with_the_host() {
     let root = Folder(root);
     let folder = title_with(&root.0, include_str!("sync_stress.c"), &[KERNEL]);
     let package = root.0.join("package");
+    let _reaper = super::reap::guard(&package);
     let mut manifest = build_here(&folder, &package, 2).unwrap();
     manifest.runtime.boundary = Some(relinker::BoundaryManifest {
         name: "none".to_owned(),
@@ -58,4 +59,5 @@ fn eight_threads_keep_every_count_exact_with_f6_and_with_the_host() {
         let took = started.elapsed();
         eprintln!("round {round} {switch:?}: {calls:?} host calls, {took:?}");
     }
+    super::reap::none_left(&package);
 }

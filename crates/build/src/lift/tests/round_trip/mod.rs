@@ -24,6 +24,8 @@ mod lifecycle;
 #[cfg(windows)]
 mod mutexes;
 #[cfg(windows)]
+mod reap;
+#[cfg(windows)]
 mod sync_stress;
 #[cfg(windows)]
 mod teardown;

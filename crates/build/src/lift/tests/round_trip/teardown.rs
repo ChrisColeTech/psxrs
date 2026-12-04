@@ -22,6 +22,7 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
     let root = Folder(root);
     let folder = title(&root.0, include_str!("teardown.c"));
     let package = root.0.join("package");
+    let _reaper = super::reap::guard(&package);
     let mut manifest = build_here(&folder, &package, 2).unwrap();
     manifest.runtime.boundary = Some(relinker::BoundaryManifest {
         name: "none".to_owned(),
@@ -66,4 +67,5 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
         std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE");
         std::env::remove_var(super::mutexes::SYNC);
     }
+    super::reap::none_left(&package);
 }

@@ -56,6 +56,7 @@ fn every_mutex_rule_holds_with_and_without_the_image_answering() {
     let root = Folder(root);
     let folder = title(&root.0, include_str!("mutexes.c"));
     let package = root.0.join("package");
+    let _reaper = super::reap::guard(&package);
     let mut manifest = build_here(&folder, &package, 2).unwrap();
     manifest.runtime.boundary = Some(relinker::BoundaryManifest {
         name: "none".to_owned(),
@@ -88,4 +89,5 @@ fn every_mutex_rule_holds_with_and_without_the_image_answering() {
         let sync = run_with(&package, &devices, Some(SYNC));
         assert!(sync < 100, "F6 {sync}");
     }
+    super::reap::none_left(&package);
 }

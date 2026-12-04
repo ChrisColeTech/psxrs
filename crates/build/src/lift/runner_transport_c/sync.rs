@@ -53,19 +53,26 @@ static int sync_object(Cpu*c,uint64_t pointer,uint64_t seal,int statics,uint32_t
  if(statics>=0&&h<=(uint64_t)statics){uint64_t value;int integer;if(host_call(c,LX_SYNC_MAKE+make,&value,&integer))return -1;h=value;}
  if(h<8||(h&7)||h>LX_GUEST_SIZE-0x80||*(volatile uint64_t*)(guest_base+h+LX_SYNC_MAGIC)!=(seal^h))return 0;*object=h;return 1;}
 static volatile LONG64*sync_word(uint64_t m){return (volatile LONG64*)(guest_base+m+LX_SYNC_WORD);}
+/* A wait that has lasted LX_SYNC_SLOW ms says so once, with what it waits on (sleeps are cut to
+   that length so that it can look; a timed wait keeps its own deadline). */
+#define LX_SYNC_SLOW 5000u
+static void sync_slow(const char*what,uint64_t object,uint64_t value,uint64_t seen,uint64_t m,uint64_t word){char text[256];DWORD wrote;
+ int n=snprintf(text,sizeof text,"lift image: F6 %s wait over 5 s: thread %llu object %llx value %llx seen %llx mutex %llx word %llx\n",what,(unsigned long long)current_thread_id(),
+  (unsigned long long)object,(unsigned long long)value,(unsigned long long)seen,(unsigned long long)m,(unsigned long long)word);WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);}
 static volatile uint32_t*sync_depth(uint64_t m){return (volatile uint32_t*)(guest_base+m+LX_SYNC_DEPTH);}
 /* os's lock rules: a free mutex is taken; its owner takes a recursive one again, gets EDEADLK
    from an errorcheck lock and BUSY from a trylock, and otherwise waits (a timed lock to its
    deadline, a normal or adaptive lock for ever); another thread's trylock is BUSY. */
 static uint64_t sync_lock(uint64_t m,uint64_t id,int call,uint64_t deadline){volatile LONG64*w=sync_word(m);
- uint32_t kind=*(volatile uint32_t*)(guest_base+m+LX_SYNC_KIND);int slept=0;
+ uint32_t kind=*(volatile uint32_t*)(guest_base+m+LX_SYNC_KIND);int slept=0,told=0;ULONGLONG since=GetTickCount64();
  for(;;){LONG64 old=*w;uint64_t owner=(uint64_t)old&LX_SYNC_OWNER;
   if(!owner){LONG64 next=(LONG64)(id|(slept?LX_SYNC_CONTENDED:0));if(InterlockedCompareExchange64(w,next,old)!=old)continue;*sync_depth(m)=1;return 0;}
   if(owner==id){if(kind==2){if(*sync_depth(m)<UINT32_MAX)(*sync_depth(m))++;return 0;}if(call==SY_TRY)return SY_BUSY;if(call==SY_LOCK&&kind==1)return SY_DEADLK;}
   else if(call==SY_TRY)return SY_BUSY;
   if(!((uint64_t)old&LX_SYNC_CONTENDED)){LONG64 marked=(LONG64)((uint64_t)old|LX_SYNC_CONTENDED);if(InterlockedCompareExchange64(w,marked,old)!=old)continue;old=marked;}
   DWORD ms=sync_left(deadline);if(!ms)return SY_TIMEDOUT;uint64_t t=current_thread_id();if(t<LX_THREADS)InterlockedIncrement64(&sync_sleeps[t]);
-  sync_wait_on(w,&old,8,ms);slept=1;}}
+  sync_wait_on(w,&old,8,ms<LX_SYNC_SLOW?ms:LX_SYNC_SLOW);slept=1;
+  if(!told&&GetTickCount64()-since>=LX_SYNC_SLOW){told=1;sync_slow("mutex",m,(uint64_t)*w,(uint64_t)old,m,(uint64_t)*w);}}}
 /* Not the owner (or free): EPERM. A recursive one held again is released once. */
 static uint64_t sync_unlock(uint64_t m,uint64_t id){volatile LONG64*w=sync_word(m);if(((uint64_t)*w&LX_SYNC_OWNER)!=id)return SY_PERM;
  if(*sync_depth(m)>1){(*sync_depth(m))--;return 0;}*sync_depth(m)=0;LONG64 was=InterlockedExchange64(w,0);
@@ -74,8 +81,10 @@ static uint64_t sync_unlock(uint64_t m,uint64_t id){volatile LONG64*w=sync_word(
    the sequence or the deadline passes (ETIMEDOUT), and holds it again at its depth either way. */
 static uint64_t sync_wait(uint64_t cv,uint64_t m,uint64_t id,uint64_t deadline){if(((uint64_t)*sync_word(m)&LX_SYNC_OWNER)!=id)return SY_PERM;
  volatile LONG*seq=(volatile LONG*)(guest_base+cv+LX_SYNC_WORD);LONG seen=*seq;uint32_t depth=*sync_depth(m);*sync_depth(m)=1;sync_unlock(m,id);
- uint64_t result=0;while(*seq==seen){DWORD ms=sync_left(deadline);if(!ms){result=SY_TIMEDOUT;break;}uint64_t t=current_thread_id();
-  if(t<LX_THREADS)InterlockedIncrement64(&sync_sleeps[t]);sync_wait_on(seq,&seen,4,ms);}
+ uint64_t result=0;int told=0;ULONGLONG since=GetTickCount64();
+ while(*seq==seen){DWORD ms=sync_left(deadline);if(!ms){result=SY_TIMEDOUT;break;}uint64_t t=current_thread_id();
+  if(t<LX_THREADS)InterlockedIncrement64(&sync_sleeps[t]);sync_wait_on(seq,&seen,4,ms<LX_SYNC_SLOW?ms:LX_SYNC_SLOW);
+  if(!told&&GetTickCount64()-since>=LX_SYNC_SLOW){told=1;sync_slow("condition",cv,(uint64_t)(uint32_t)*seq,(uint64_t)(uint32_t)seen,m,(uint64_t)*sync_word(m));}}
  sync_lock(m,id,SY_LOCK,UINT64_MAX);*sync_depth(m)=depth;return result;}
 static void sync_wake(uint64_t cv,int all){volatile LONG*seq=(volatile LONG*)(guest_base+cv+LX_SYNC_WORD);InterlockedIncrement(seq);
  if(all)sync_wake_all((PVOID)seq);else sync_wake_one((PVOID)seq);}
