@@ -7,6 +7,7 @@ from pathlib import Path
 import play_progress
 
 REPORT_SECONDS = 60.0
+SHEET_SECONDS = 120.0  # Contact sheets only; the verdict never waits for them.
 
 
 def runtime_faults(folder):
@@ -31,17 +32,27 @@ def save(folder, name, value):
     stage.replace(path)
 
 
-def report_worker(folder):
+def report_worker(folder, part='report'):
     import play_report
     try:
-        play_report.write(folder)
+        (play_report.write if part == 'report' else play_report.write_sheets)(folder)
     except BaseException as error:
         (Path(folder) / 'report-error.txt').write_text(repr(error), encoding='utf-8')
         raise
 
 
-def render(folder, timeout=REPORT_SECONDS):
-    process = multiprocessing.get_context('spawn').Process(target=report_worker, args=(folder,))
+def sheets(folder, timeout=SHEET_SECONDS):
+    """Contact sheets after the verdict: a failure or timeout is recorded, never a verdict."""
+    try:
+        render(folder, timeout, 'sheets')
+        return 'complete'
+    except BaseException as error:
+        return 'failed: %s' % error
+
+
+def render(folder, timeout=REPORT_SECONDS, part='report'):
+    process = multiprocessing.get_context('spawn').Process(target=report_worker,
+                                                           args=(folder, part))
     process.start()
     try:
         process.join(timeout)
@@ -109,6 +120,7 @@ def finish(folder, result):
         heading = heading.replace(': failed', ': ' + result['outcome'], 1)
         path.write_text(heading + separator + body + '\n- Final verdict: %s\n' %
                         result['outcome'], encoding='utf-8')
+        result['sheets_status'] = sheets(folder)
     except BaseException as error:
         reasons.append('report failure: %s' % error)
         result.update(report_status='failed', success=False, outcome='failed')

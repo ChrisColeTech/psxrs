@@ -11,7 +11,9 @@ from pathlib import Path
 
 OUTPUT = 'player.out.txt'
 STAMP = re.compile(r'lift progress (\d+) ms')
-GRAPHICS = re.compile(r'graphics: (\d+) submits took (\d+) ms and (\d+) flips (\d+) ms in (\d+) '
+# PS5 command buffers are counted among the submits and named in brackets (C3).
+GRAPHICS = re.compile(r'graphics: (\d+) submits(?: \((?:\d+) of them PS5 command buffers\))? '
+                      r'took (\d+) ms and (\d+) flips (\d+) ms in (\d+) '
                       r'ms; (\d+) frame times: .*?median ([\d.]+) ms')
 # A refused draw stops the run without the survey (run 46: "lift import failed: ... not supported
 # yet: ...") and is a "draw survey: not supported yet" line with it (run 47).

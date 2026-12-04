@@ -60,8 +60,7 @@ def start(arguments, scenario, name):
         source = ROOT / source
     backend = scenario['backend']
     if backend not in ('shell', 'lift', 'native'):
-        raise SystemExit('unknown backend: %s' % backend)
-    program = 'native-run.exe' if backend == 'native' else 'psxrs-build.exe'
+        raise SystemExit('unknown backend: %s' % backend)    program = 'native-run.exe' if backend == 'native' else 'psxrs-build.exe'
     default = ROOT / 'dist' / 'psxrs' / program
     if not default.is_file():
         default = ROOT / 'target' / 'release' / program

@@ -54,3 +54,21 @@ class Board(unittest.TestCase):
             self.assertEqual(board.observe('synthetic.png')['state'],'play')
         self.assertIsNone(board.colour((24,36,70)))
         self.assertEqual(board.colour((0,200,255)),'cyan')
+    def end_frame(self, summary=True, sinking=False, gap_text=False):
+        rows = [bytearray(1920*3) for _ in range(1080)]
+        def line(y, x0=900, x1=1020):
+            for x in range(x0, x1, 6): rows[y][x*3:x*3+3] = b'\xdd\xdd\xdd'
+        if summary:
+            for top in board.SUMMARY_LINES:
+                for y in range(top, top+18, 3): line(y)
+        if gap_text: line(board.SUMMARY_GAPS[0])
+        if sinking:
+            for y in range(990, 1080): line(y, 780, 1140)
+        return (1920, 1080, 3, rows)
+    def test_game_over_summary_and_sinking_board_end_the_game(self):
+        cases = [(dict(), 'game-over'), (dict(summary=False, sinking=True), 'game-over'),
+                 (dict(gap_text=True), 'unknown'), (dict(summary=False), 'unknown')]
+        for options, state in cases:
+            with self.subTest(options=options), mock.patch(
+                    'play_png.decode', return_value=self.end_frame(**options)):
+                self.assertEqual(board.observe('end.png')['state'], state)

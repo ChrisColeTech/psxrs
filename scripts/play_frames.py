@@ -118,13 +118,34 @@ def loads(folder, low, high):
     return [entry['load'] for entry in values if 'load' in entry and low <= entry['t'] <= high]
 
 
-def summary(folder, low, high):
+def measure(folder, intervals):
+    """Statistics over the rows inside any of `intervals` ([low, high] harness seconds). The
+    rolling 60 s is the slowest within one interval: a gap between intervals is not a frame."""
     folder = Path(folder)
     start, rows = read(folder / 'frames.csv')
     offset = shift(folder, start)
-    found = stats(select(rows, low, high, offset))
-    load = loads(folder, low, high)
-    found.update(window=[low, high], offset_s=round(offset, 3), presents=presents(folder, low, high),
-                 machine_load=dict(mean=round(sum(load) / len(load), 1), low=min(load),
-                                   high=max(load)) if load else None)
-    return json.dumps(found, indent=1)
+    parts = [select(rows, low, high, offset) for low, high in intervals]
+    found = stats([row for part in parts for row in part])
+    if len(parts) > 1 and found['frames']:
+        each = [rolling([row['end'] for row in part]) for part in parts]
+        each = [value for value in each if value is not None]
+        found['rolling_60s_min_fps'] = min(each) if each else None
+        found['gate']['rolling_60s'] = bool(each) and min(each) >= ROLLING_FPS
+    load = [value for low, high in intervals for value in loads(folder, low, high)]
+    shown = [presents(folder, low, high) for low, high in intervals]
+    shown = [part for part in shown if part]
+    found.update(window=intervals, offset_s=round(offset, 3), presents=dict(
+        shown=sum(part['shown'] for part in shown),
+        seconds=round(sum(part['seconds'] for part in shown), 1),
+        process_cpu_percent=max(part['process_cpu_percent'] for part in shown),
+        file=shown[0]['file']) if shown else None,
+        machine_load=dict(mean=round(sum(load) / len(load), 1), low=min(load),
+                          high=max(load)) if load else None)
+    if found['presents'] and found['presents']['seconds']:
+        found['presents']['fps'] = round(found['presents']['shown'] /
+                                         found['presents']['seconds'], 3)
+    return found
+
+
+def summary(folder, low, high):
+    return json.dumps(measure(folder, [[low, high]]), indent=1)

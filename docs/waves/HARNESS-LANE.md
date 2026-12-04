@@ -33,7 +33,49 @@ instrumentation only where a needed timer is missing, never in `gpu/` (lane 1) o
    P05 A/B: `gpu::constants::overlap::SLOTS = 2` is a compile-time constant with no runtime
    switch, so no A/B is possible without a lane-1 change; reported, not built.
 
-### C3, C1, C2, C4 — written when started
+### C3 — report fields (CPU only; plan and result)
+
+Merged main `f34fe39` first (merge `52dbc44`; conflict in `graphics_rate.rs`: main moved the
+audio line to `graphics_rate/audio.rs` and kept `measure`, this branch routes callers through
+`frame_rows`; resolved keeping both moves). Then:
+
+- **PS5 submit counter** (`build/src/cli/lift_run/graphics_rate.rs`, no `gpu/` change): the
+  progress `graphics:` line now counts the interval's PS5 command buffers (the `gfx10` times'
+  `buffers`, taken once at the interval's end and still printed in the `gfx10` line) among its
+  submits: `590 submits (590 of them PS5 command buffers) took 8582 ms …`. Zero now means zero.
+  The memory formatters moved to `graphics_rate/memory.rs` (line limit). Per-frame rows still
+  count only PS4 submits (a per-frame PS5 count needs a hook in `gpu`; not done).
+- **`play_acceptance.py`** (new): every §7.3 label — backend, frame source, presented
+  dimensions (first capture's PNG header), present mode (**not logged by the host**: `gpu`
+  picks MAILBOX, IMMEDIATE, FIFO; a log line is lane 1's), route state, controls used (press
+  counts in the window), guest flips vs accepted presents, errors, skipped draws (draw-survey
+  lines, whole run), cache-hit skipped reads (watch-check `skipped`), submits and PS5 buffers,
+  machine load and player CPU, device bus — plus the §7.4 per-frame verdicts (median, p95,
+  p99, >33.34 ms share, >100 ms stalls, slowest rolling 60 s, computed from `frames.csv` rows over
+  the verified active intervals; the rolling window never spans a gap between intervals) and
+  the **audio verdict** from main's per-device lines: every device 0 underruns since open and
+  |drift| ≤ 50 ms at the window's end; no device line → verdict `None`. In `report.json`
+  (`acceptance`) and `report.md`. Progress-row windows use the host's progress clock (starts at
+  the first import, ≈1 s after spawn); per-frame rows are aligned exactly.
+- **Report budget:** contact sheets are now a separate step after the verdict
+  (`play_report.write_sheets`, 120 s budget); a sheet failure or timeout is `sheets_status`,
+  never a verdict. The verdict step keeps its 60 s.
+- **GAME OVER:** `play_board.end_screen` classifies the summary (five centred text lines at
+  rows 348/474/558/642/726 with dark gaps, no board border) and the sinking gray board (rows
+  996–1050 bright) as `game-over`. Calibrated on S1's T1/T2 end screens **at 1/3 scale
+  upscaled** (the full captures were already deleted): 4 end frames → game-over, 3 play frames
+  → play. Recheck on the first C1 run's full-size captures.
+- **Test-run only:** already enforced — lift always starts `play … --test-run` (asserted in
+  `test_play.py`); native refuses anything but headless (`play_native.preflight`); the shell
+  runs no title.
+
+Tests: `test_play_acceptance.py` (3: every label from its source, audio pass/fail/None,
+interval selection and gap-free rolling), `test_play_board.py` (+1 with 4 sub-cases),
+`test_play_trust.py` (sheet failure is not the verdict; slow sheets never fail a clean verdict),
+`test_play.py` (sheets as a second step), Rust `ps5_command_buffers_are_counted_as_submits`.
+Full Python suite 167 passed; `cargo test -p cli` all passed; clippy `-D warnings`, fmt, style.
+
+### C1, C2, C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
 `play.py`, focused tests; `crates/build/src/cli/lift_run/frame_rows.rs` (new) and its hook in

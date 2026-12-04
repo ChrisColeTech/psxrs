@@ -4,6 +4,7 @@ from pathlib import Path
 
 import play_events
 import play_route
+import play_acceptance
 import play_activity
 from play_artifacts import metrics, places, screenshots, sheets, spaced
 from play_result import runtime_faults
@@ -122,9 +123,12 @@ def write(folder):
     if controlled:
         report.update(control_evidence=activity, active_progress=active_progress,
                       host_sha256=meta.get('host_sha256'), image_sha256=meta.get('image_sha256'))
-    (folder / 'report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
-    # Persist fault/check facts before expensive image decoding/encoding can fail or time out.
-    report['sheets'] = sheets(folder, spaced(shots, meta.get('sheet_every', 0)))
+    if lift:
+        report['acceptance'] = play_acceptance.build(
+            folder, meta, result, activity, report['anomalies']['runtime_faults'])
+    # Contact sheets are a separate, separately bounded step (`write_sheets`): decoding many
+    # captures must never fail or delay the verdict (S1: 144 captures exceeded 60 s).
+    report['sheets_status'] = 'pending'
     (folder / 'report.json').write_text(json.dumps(report, indent=1), encoding='utf-8')
     lines = ['# %s: %s%s' % (meta['scenario'], report['outcome'],
                             ' - OFF-ROUTE' if off_route else ''), '',
@@ -156,8 +160,23 @@ def write(folder):
     lines += anomaly_markdown(report['anomalies'])
     if controlled:
         lines += play_activity.markdown(activity, active_progress)
-    lines += ['', '## Screenshots'] + ['- sheet: `%s`' % name for name in report['sheets']]
-    lines += ['- `%s`' % name for name in report['screenshots']]
+    if lift:
+        lines += play_acceptance.markdown(report['acceptance'])
+    lines += ['', '## Screenshots'] + ['- `%s`' % name for name in report['screenshots']]
     text = '\n'.join(lines) + '\n'
     (folder / 'report.md').write_text(text, encoding='utf-8')
     return text
+
+
+def write_sheets(folder):
+    """The contact sheets for a written report; adds them to report.json and report.md."""
+    folder = Path(folder)
+    meta = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
+    made = sheets(folder, spaced(screenshots(folder), meta.get('sheet_every', 0)))
+    path = folder / 'report.json'
+    report = json.loads(path.read_text(encoding='utf-8'))
+    report.update(sheets=made, sheets_status='complete')
+    path.write_text(json.dumps(report, indent=1), encoding='utf-8')
+    with (folder / 'report.md').open('a', encoding='utf-8') as stream:
+        stream.write(''.join('- sheet: `%s`\n' % name for name in made))
+    return made

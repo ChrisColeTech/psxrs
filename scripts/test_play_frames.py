@@ -113,7 +113,8 @@ class Sustain(unittest.TestCase):
         c = self.controller([TUTORIAL] * 2 + [WORLD] * 40)
         c.drive()
         cycle = [names for _, names, _ in play_sustain.CYCLE]
-        presses = [cmd.split()[1].split('~')[0] for cmd in c.run.commands if cmd.startswith('press')]
+        presses = [cmd.split()[1].split('~')[0] for cmd in c.run.commands
+                   if cmd.startswith('press')]
         releases = [cmd.split()[1] for cmd in c.run.commands if cmd.startswith('release')]
         self.assertEqual(presses, releases)
         self.assertEqual(presses[5:5 + len(cycle)], cycle)

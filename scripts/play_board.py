@@ -26,8 +26,10 @@ for shape in ({(0, 0), (1, 0), (2, 0), (3, 0)}, {(0, 0), (1, 0), (0, 1), (1, 1)}
         SHAPES.add(shape)
 
 
-def classify(grid, queue_present=True, border=True):
+def classify(grid, queue_present=True, border=True, ended=None):
     unknown = dict(state='unknown', reason='board/piece not established')
+    if ended and not border:
+        return dict(state='game-over', reason=ended)
     if not border or len(grid) != HEIGHT or any(len(row) != WIDTH for row in grid):
         return unknown
     occupied = {(x, y): colour for y, row in enumerate(grid)
@@ -103,6 +105,28 @@ def colour(rgb):
     return None
 
 
+# The GAME OVER summary (GAME OVER, LINES, SCORE, LEVEL, TIME): five centred light text lines
+# with dark gaps between them; while it rises, the grayed board sinks below the board's place.
+# Rows measured on S1's T1/T2 end screens (HARNESS-LANE.md, C3), x 780..1140 every 3 px.
+SUMMARY_LINES = (348, 474, 558, 642, 726)  # top row of each text line; each is ~18 px tall
+SUMMARY_GAPS = (396, 420, 516, 600, 684)
+SINKING_ROWS = (996, 1014, 1032, 1050)
+
+
+def bright(pixel, y):
+    return sum(min(pixel(x, y)) > 150 for x in range(780, 1140, 3))
+
+
+def end_screen(pixel):
+    """Why the frame is the game-over summary or its sinking gray board, or None."""
+    lines = sum(any(bright(pixel, y + d) >= 2 for d in range(0, 20, 3)) for y in SUMMARY_LINES)
+    if lines == len(SUMMARY_LINES) and not any(bright(pixel, y) for y in SUMMARY_GAPS):
+        return 'GAME OVER summary: five centred text lines'
+    if all(bright(pixel, y) >= 30 for y in SINKING_ROWS):
+        return 'GAME OVER transition: gray board below its playing place'
+    return None
+
+
 def observe(path):
     try:
         image = play_png.decode(path)
@@ -120,6 +144,6 @@ def observe(path):
                      ((754, 300), (754, 600), (1166, 300), (1166, 600)))
         queue = sum(cell(x, y) not in (None, 'gray') for x in (1230, 1270, 1310)
                     for y in (200, 240, 320, 360, 440, 480)) >= 4
-        return classify(grid, queue, border)
+        return classify(grid, queue, border, end_screen(pixel))
     except (OSError, ValueError, IndexError, TypeError, struct.error, zlib.error):
         return dict(state='unknown', reason='unreadable/unrecognized board')

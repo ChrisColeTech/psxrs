@@ -110,9 +110,10 @@ fn a_line_covers_one_interval() {
     let at = |seconds: u64| start + Duration::from_secs(seconds);
     let took = Duration::from_millis;
     let mut rate = Rate::new(start);
-    assert_eq!(rate.add(Kind::Submit, took(5), at(1)), None);
-    assert_eq!(rate.add(Kind::Submit, took(20), at(9)), None);
-    let line = rate.add(Kind::Flip, took(7), at(12));
+    let none = || -> (u64, Duration) { panic!("PS5 buffers asked for before the interval ended") };
+    assert_eq!(rate.add(Kind::Submit, took(5), at(1), none), None);
+    assert_eq!(rate.add(Kind::Submit, took(20), at(9), none), None);
+    let line = rate.add(Kind::Flip, took(7), at(12), || (0, Duration::ZERO));
     assert_eq!(
         line.as_deref(),
         Some(
@@ -121,13 +122,35 @@ fn a_line_covers_one_interval() {
         )
     );
     // The first of these frames began in the interval before.
-    assert_eq!(rate.add(Kind::Flip, took(1), at(13)), None);
-    let next = rate.add(Kind::Flip, took(2), at(22));
+    assert_eq!(rate.add(Kind::Flip, took(1), at(13), none), None);
+    let next = rate.add(Kind::Flip, took(2), at(22), || (0, Duration::ZERO));
     assert_eq!(
         next.as_deref(),
         Some(
             "lift progress graphics: 0 submits took 0 ms and 2 flips 3 ms in 10000 ms; 2 frame \
              times: least 1000.0 ms, median 1000.0 ms, 95% 9000.0 ms, most 9000.0 ms\n"
+        )
+    );
+}
+
+/// A PS5 title's command buffers are its submits: zero means none were made, not that the PS5
+/// path is uncounted (docs/09 §7.3).
+#[test]
+fn ps5_command_buffers_are_counted_as_submits() {
+    let start = Instant::now();
+    let mut rate = Rate::new(start);
+    let ps5 = || (590, Duration::from_millis(8_582));
+    let line = rate.add(
+        Kind::Flip,
+        Duration::from_millis(3),
+        start + Duration::from_secs(10),
+        ps5,
+    );
+    assert_eq!(
+        line.as_deref(),
+        Some(
+            "lift progress graphics: 590 submits (590 of them PS5 command buffers) took 8582 ms \
+             and 1 flips 3 ms in 10000 ms; no frame times\n"
         )
     );
 }
