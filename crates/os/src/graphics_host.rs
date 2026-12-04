@@ -59,10 +59,36 @@ pub enum GraphicsEvent {
     EndOfPipe { ident: u64 },
 }
 
+/// Where a host that runs command buffers later raises their events, in order.
+pub type GraphicsEvents =
+    std::sync::Arc<dyn Fn(GraphicsEvent) -> Result<(), RegistryError> + Send + Sync>;
+
+/// What runs once a queued present has happened, given its answer; its own answer is the
+/// flip's.
+pub type Presented = Box<dyn FnOnce(Result<(), RegistryError>) -> Result<(), RegistryError> + Send>;
+
 pub trait GraphicsHost: Send + Sync {
     /// The surface is registered as a display buffer: the GPU may render to it, and a flip of it
     /// shows its contents.
     fn register_surface(&self, surface: &Surface) -> Result<(), RegistryError>;
+
+    /// Where events go from now on. A host that runs submits after they return (docs/12 F1)
+    /// raises their events here and returns none from `submit`; the default keeps returning
+    /// them, and they are raised by the caller.
+    fn attach_events(&self, _events: GraphicsEvents) {}
+
+    /// Shows a display buffer as `present` does, then runs `then` with the answer. A host that
+    /// queues its work may do both later, after everything submitted before: `then` runs on
+    /// the host's thread, and a failure is answered by a later call. The default presents now
+    /// and answers `then`'s answer.
+    fn present_then(
+        &self,
+        surface: Option<&Surface>,
+        memory: &dyn GuestAccess,
+        then: Presented,
+    ) -> Result<(), RegistryError> {
+        then(self.present(surface, memory))
+    }
 
     /// Shows a display buffer's current contents (`None`: a blank frame).
     fn present(

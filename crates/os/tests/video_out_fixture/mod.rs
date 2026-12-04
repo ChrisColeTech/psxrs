@@ -14,6 +14,9 @@ use crate::support::{fixture_memory, query, vec_memory};
 const VIDEO: &str = "libSceVideoOut";
 const KERNEL: &str = "libkernel";
 
+/// A present the host holds: its surface and what runs once it is shown.
+pub(crate) type Held = (Option<Surface>, os::Presented);
+
 #[derive(Default)]
 pub(crate) struct Recorder {
     pub(crate) registered: Mutex<Vec<Surface>>,
@@ -29,6 +32,26 @@ pub(crate) struct Recorder {
     pub(crate) rendered: Mutex<Vec<u64>>,
     #[allow(dead_code)]
     pub(crate) shown_rendered: Mutex<Vec<Surface>>,
+    /// Some: presents are held, as a host with its own thread holds them, until the test runs
+    /// them (`present_then`).
+    #[allow(dead_code)]
+    pub(crate) held: Mutex<Option<Vec<Held>>>,
+    /// The event sink the GnmDriver attached.
+    #[allow(dead_code)]
+    pub(crate) sink: Mutex<Option<os::GraphicsEvents>>,
+}
+
+impl Recorder {
+    /// Runs the held presents in order, as the host's thread would.
+    #[allow(dead_code)]
+    pub(crate) fn run_held(&self) -> Result<(), RegistryError> {
+        let held = self.held.lock().expect("h").as_mut().map(std::mem::take);
+        for (surface, then) in held.unwrap_or_default() {
+            self.presented.lock().expect("p").push(surface);
+            then(Ok(()))?;
+        }
+        Ok(())
+    }
 }
 
 impl GraphicsHost for Recorder {
@@ -40,6 +63,23 @@ impl GraphicsHost for Recorder {
     fn present(&self, surface: Option<&Surface>, _: &dyn GuestAccess) -> Result<(), RegistryError> {
         self.presented.lock().expect("p").push(surface.copied());
         Ok(())
+    }
+
+    fn attach_events(&self, events: os::GraphicsEvents) {
+        *self.sink.lock().expect("k") = Some(events);
+    }
+
+    fn present_then(
+        &self,
+        surface: Option<&Surface>,
+        memory: &dyn GuestAccess,
+        then: os::Presented,
+    ) -> Result<(), RegistryError> {
+        if let Some(held) = self.held.lock().expect("h").as_mut() {
+            held.push((surface.copied(), then));
+            return Ok(());
+        }
+        then(self.present(surface, memory))
     }
 
     fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {
