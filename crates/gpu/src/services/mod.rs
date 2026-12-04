@@ -45,5 +45,6 @@ pub use new_targets::{NewTargets, take_new_targets};
 pub use phases::take_phases;
 pub use platform::{execute_compute, execute_copy};
 pub use present_split::present_split_line;
+pub use renderer::take_recipe_counts;
 pub use stream_copies::{StreamCopies, take_stream_copies};
 pub use watch_check::{WatchChecks, watch_check_lines};

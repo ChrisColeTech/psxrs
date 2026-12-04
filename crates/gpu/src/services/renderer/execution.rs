@@ -19,6 +19,9 @@ impl Renderer for DeviceRenderer {
         let Some(request) = request else {
             return Ok(());
         };
+        if crate::services::measured::on() {
+            self.recipes.note(registers, draw, &request);
+        }
         let (pairs, pool) = (&mut self.float_pairs, &mut self.pool);
         if let Err(error) = pairs.check(&request, registers, &mut self.modules, memory) {
             pool.keep_request(request);

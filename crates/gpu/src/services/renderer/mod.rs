@@ -16,6 +16,8 @@ mod modules;
 mod pictures;
 mod pool;
 mod read_plan;
+mod recipe_count;
+pub use recipe_count::take_recipe_counts;
 mod recorder;
 pub(crate) mod request;
 mod samplers;
@@ -61,6 +63,7 @@ pub(crate) struct DeviceRenderer {
     preserves_special_floats: bool,
     /// The buffers that PS4 draws read into, used again.
     pool: Pool,
+    recipes: recipe_count::RecipeCount,
 }
 
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
@@ -78,6 +81,7 @@ impl DeviceRenderer {
             cleared: Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
             pool: Pool::default(),
+            recipes: recipe_count::RecipeCount::default(),
         })
     }
 

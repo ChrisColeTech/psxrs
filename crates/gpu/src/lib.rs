@@ -18,5 +18,5 @@ pub use services::{
     HostSource, NewTargets, READ_KINDS, Renderer, StreamCopies, WatchChecks, execute_compute,
     execute_copy, frame_parts, present_split_line, programs, start_measuring, take_batch_times,
     take_draw_buffers, take_flushes, take_gfx10_textures, take_gfx10_times, take_measures,
-    take_new_targets, take_phases, take_stream_copies, watch_check_lines,
+    take_new_targets, take_phases, take_recipe_counts, take_stream_copies, watch_check_lines,
 };
