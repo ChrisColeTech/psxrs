@@ -111,6 +111,45 @@ seen by the game at its frame rate; capture cost per observation (S1: PS5 captur
 guest 2–5 s at a 5-s cadence); the GAME OVER classifier on full-size frames. Score is not read
 (no digit reader); line progression comes from verified board clears.
 
+### Granted runs 2026-12-03/04 (bus 04): lane 1 Tetris A/B and C1
+
+Single runs each, test-run, `tetris-ab` (route + watch, frame rows + progress, a capture every
+15 s). The A/B tests **lane 1's whole merge** (`5ed61d1`: P07a, P07b, P06, G35, close order),
+not S2/S4 alone. Before host `a61fc42f…` = `dba8d67` + the frame-row instrumentation only
+(`aa3dbdf` crates, applied in a detached checkout under `target/ab-before`); after host
+`a468abcf…` (`1e1e3b2`). Same package `986b73a3…`. Windows from the board classifier on
+captures (first `play` to the last `play` before `game-over`).
+
+| | Before (23:48) | After (23:59) |
+|---|---|---|
+| Active window | 144.6–251.7 s | 142.4–248.6 s |
+| **Machine load in window** | **33% mean, 14–86%** | **6% mean, 6–7%** |
+| Flips / fps; presents | 5,005 / 46.8; 46.8 | 6,238 / 58.8; 58.7 |
+| Median / p95 / p99 / max ms | 18.0 / 22.1 / 65.7 / 2,692 | 17.0 / 18.1 / 18.6 / 23.2 |
+| >33.34 ms; stalls >100 ms | 1.7%; 31 | 0%; 0 |
+| Alone batches / frame (waited ms) | **12.0** (1.58) | **1.0** (0.76) |
+| Target-shown waited ms / frame | 1.29 | 0.68 |
+| gfx10 buffer / draws / flip ms per frame | 16.9 / 14.9 / 1.84 | 14.4 / 12.8 / 1.44 |
+| Present (host flip call) ms, mean / p95 | 0.47 / 0.56 | 0.73 / 1.96 |
+
+**The load differs a lot between the two runs, so no FPS or frame-time gain is claimed.**
+Load-independent counts: alone batches 12 → 1 per frame (P06 does what it says); exposed
+waits 2.9 → 1.4 ms/frame. The host flip call got slower (0.47 → 0.73 ms, p95 0.56 → 1.96)
+while gfx10's nested flip time fell (1.84 → 1.44); unexplained, lane 1 to look. After run:
+**G40 closed by this quit** (close-order: detached before DestroyWindow, no surface error);
+audio 0 underruns, drift 0.0 ms. The before host has no close-order lines; its audio line
+shows 114 underruns and −22 s drift at the end (whole-run diagnostic window, heavy load).
+PS5 submits counted: 31,417 command buffers in the after run.
+
+**C1 run (00:10:45–00:14:45): the route failed, so no placement happened.** The `Square` press
+on the menu (82.8 s) was acknowledged, but the library screen never came (`074-library.png`
+still shows the menu); frames stalled briefly near the press (status fps 0.0 at 91.5 s). The
+route does not retry by design, so the run stopped at 147 s, player exit 0, no fault, G40
+closed again. G41 and the sustained policy are **not tested**. GAME OVER classification was
+confirmed on full-size frames in both A/B runs (`066`/`067-watch.png` → `game-over`).
+Fix found: the acceptance `dimensions` took the first capture (the player's 1280×720 page);
+it now takes the most common capture size (1920×1080 on these runs).
+
 ### C2, C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

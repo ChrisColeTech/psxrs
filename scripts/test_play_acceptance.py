@@ -45,8 +45,11 @@ class Acceptance(unittest.TestCase):
             '{"t": 4, "ctl": "press Left~0.15"}\n{"t": 4, "load": 9}\n', encoding='utf-8')
         captures = self.folder / 'game' / 'captures'
         captures.mkdir(parents=True)
-        (captures / '001-watch.png').write_bytes(
-            b'\x89PNG\r\n\x1a\n' + struct.pack('>I', 13) + b'IHDR' + struct.pack('>II', 1920, 1080))
+        header = lambda w, h: (b'\x89PNG\r\n\x1a\n' + struct.pack('>I', 13) + b'IHDR' +
+                               struct.pack('>II', w, h))
+        (captures / '000-title.png').write_bytes(header(1280, 720))  # the player's own page
+        for name in ('001-watch.png', '002-watch.png'):
+            (captures / name).write_bytes(header(1920, 1080))
 
     def build(self, activity=None):
         meta = dict(backend='lift', gpu='00000000:04:00.0', window=[0, 50])
