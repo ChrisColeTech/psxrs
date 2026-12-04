@@ -173,5 +173,26 @@ In this loop, flag liveness alone is a **3.7–4.2×** speed-up at the package's
 -march=x86-64-v3` alone is 1.7× on the generated code and nothing more once the flags are gone:
 the compiler's gain was mostly in the flag code. This supports item 1 as the largest change.
 
+### E1 result (2026-12-04, bus 02, run `build\play\20261204-091740-e1-o3`)
+
+The Neptunia package built again with `FLAGS = -O3 -march=x86-64-v3` (`target\packages\neptunia-v3`,
+5 min 47 s at Below Normal; items 3 and 6 not in it), one `neptunia-play` run with
+`PSXRS_LIFT_SAMPLE=1`: the route passed (part3), exit 0. Thread 1 in the combat windows
+250–470 s (21 ten-second rows; per frame = the row's share of thread 1 times its frames' length;
+the same script on both runs):
+
+| | rank-nep (`-O2`, lane 1's host) | e1-o3 |
+|---|---|---|
+| Frame | 34.9 ms | 27.8 ms |
+| Lifted | 15.2 ms | **12.1 ms (−20%)** |
+| Runner | 2.9 ms | 2.3 ms |
+| Own work (lifted + runner + outside) | 19.0 ms | **14.7 ms (−23%)** |
+
+The hosts differ (lane 1's branch against this one), so the frame time is not a pure
+comparison; the lifted and runner time per frame is the game's own code and is. `-march=x86-64-v3`
+needs AVX2, BMI2 and FMA on the machine that runs the package (any Intel since Haswell, AMD since
+Excavator). The build runs where it is played, so this holds unless a package is copied to an
+older CPU.
+
 **Recommended order:** E1 (cheap, one run) and E3 (scratch) now; then item 6's trace fix (S),
 item 3 (S–M), item 1 (L) and item 2 (M); E2 before committing to 4 and 5.
