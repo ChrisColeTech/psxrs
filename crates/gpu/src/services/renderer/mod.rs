@@ -125,6 +125,7 @@ impl DeviceRenderer {
         let kept = |key: &request::TextureKey| self.device.kept_texture(key);
         let device: bound::Device = (&is_target, &kept);
         timed(Phase::Reads, || {
+            self.pool.draw_begins();
             let indices = bindings::indices(draw, memory, &mut self.pool)?;
             let offset = bindings::vertex_offset(&vertex)?;
             let reach = Reach::new(indices.as_ref(), draw.count, offset, draw.instances);

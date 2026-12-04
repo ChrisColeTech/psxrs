@@ -96,7 +96,15 @@ fn add(
     let plan = &stage.module.resources;
     for buffer in &plan.buffers {
         let view = BufferView::from_words(fixed(words.next()?));
-        let mut bytes = read(Kind::Buffers, (memory, pool), view.address, view.bytes())?;
+        let (address, count) = (view.address, view.bytes());
+        let mut bytes = match pool.read_this_draw(address, count) {
+            Some(bytes) => bytes,
+            None => {
+                let bytes = read(Kind::Buffers, (memory, pool), address, count)?;
+                pool.read_in_this_draw(address, &bytes);
+                bytes
+            }
+        };
         // The program reads whole dwords, and a buffer needs at least one.
         bytes.resize(bytes.len().next_multiple_of(4).max(4), 0);
         bound.push((buffer.binding, Bound::Storage(bytes)));

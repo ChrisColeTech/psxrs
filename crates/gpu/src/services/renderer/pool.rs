@@ -22,9 +22,37 @@ pub(super) struct Pool {
     /// Streams' bytes kept between draws for the write watch: not buffers to reuse, but kept
     /// here because a draw's reads get this pool and nothing else.
     pub(super) streams: kept_streams::KeptStreams,
+    /// The buffers this draw has read so far, by place and length (S7c-2): a later binding of
+    /// the same range **in the same draw** is these bytes, as one GPU draw reads them once.
+    /// Emptied when each draw's reads begin, so nothing here outlives its draw.
+    this_draw: Vec<(u64, u64, Vec<u8>)>,
 }
 
 impl Pool {
+    /// A draw's reads begin: buffers read for an earlier draw are never used again.
+    pub fn draw_begins(&mut self) {
+        while let Some((_, _, bytes)) = self.this_draw.pop() {
+            self.keep(bytes);
+        }
+    }
+
+    /// The bytes of `count` at `address` when this draw already read exactly that range.
+    pub fn read_this_draw(&mut self, address: u64, count: u64) -> Option<Vec<u8>> {
+        let index = self
+            .this_draw
+            .iter()
+            .position(|(at, length, _)| (*at, *length) == (address, count))?;
+        let mut copy = self.take(count as usize);
+        copy.copy_from_slice(&self.this_draw[index].2);
+        Some(copy)
+    }
+
+    /// Remembers a buffer this draw read, for `read_this_draw`.
+    pub fn read_in_this_draw(&mut self, address: u64, bytes: &[u8]) {
+        let mut copy = self.take(bytes.len());
+        copy.copy_from_slice(bytes);
+        self.this_draw.push((address, bytes.len() as u64, copy));
+    }
     pub fn described<T>(
         &mut self,
         plan: &Plan,
