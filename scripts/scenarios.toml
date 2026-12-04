@@ -334,12 +334,24 @@ steps = ["wait 4", "shot type-0",
          "press Down~0.2 ; 1.5", "shot type-1", "press Down~0.2 ; 1.5", "shot type-2",
          "press Down~0.2 ; 1.5", "shot type-3", "press Down~0.2 ; 1.5", "shot type-4",
          "press Down~0.2 ; 1.5", "shot type-5",
-         "press Up~0.2 ; 1 * 5", "press Down~0.2 ; 1.5", "shot chosen",
+         "press Up~0.2 ; 1 * 5", "press Down~0.2 ; 1.5 * 2", "shot chosen",
          "press Cross~0.3 ; 3", "shot setup", "press Cross~0.3 ; 4", "shot started",
          "controlled"]
 [tetris-modes.controlled]
 kind = "tetris"
 sustain = 400
+
+# The §7.4 sustained Tetris mode (C4 survey, 2026-12-04): the type list is Time Warp Score
+# Attack, 3-Min. Time Attack, Modern Marathon ("150 lines ... without Time Warps"), 40-Line
+# Attack, 1989 Marathon, 1989 40-Line Attack. Modern Marathon is the third entry (Down x2).
+[tetris-marathon]
+extends = "tetris-modes"
+about = "C1/§7.4: Modern Marathon (no Time Warps), sustained placement to the first stop"
+steps = ["wait 4", "press Down~0.2 ; 1.5 * 2", "shot chosen", "press Cross~0.3 ; 3",
+         "shot setup", "press Cross~0.3 ; 4", "shot started", "controlled"]
+[tetris-marathon.controlled]
+kind = "tetris"
+sustain = 420
 
 # Current explicit navigation selections. A failed required screen stops either route.
 [tetris-route]

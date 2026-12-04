@@ -419,6 +419,26 @@ manifest is reviewed).
               "margin": 0.02, "progress_drop": 0.2, "defeat_dots": 6}}}
 ```
 
+### C2 manifest approved and installed (2026-12-04)
+
+Lead rule added and built (`da16119`): a lock-on without a bar is a **no-target** cycle (no
+attacks; `play_approach` presses the left stick toward the nearest minimap enemy, learning
+the minimap-to-stick quarter turn from whether the dot got closer; the press is navigation,
+never a proved response); more than a third no-target cycles fails ("couldn't engage");
+every targeted cycle must pass the attack rule; whole-sample HP progress or defeat stands.
+
+End-to-end through `play_combat` with the approved manifest on the 27 kept hits triples:
+every frame `play` (masked HUD); **moves 12/12**; lock-on found the bar 4/6 (2 no-target);
+targeted cycles: hit 0.031, hit 0.051, hit 0.32 + a defeat (bar gone, fewer minimap dots),
+and one where the bar was lost before the attack (fails) → 3/4 targeted cycles pass;
+no-target 2/6 = exactly the one-third cap. Camera: 8/8 on the first set (no camera actions
+in the hits cycle). Python suite 199 OK.
+
+Installed (outside the repo): `%LOCALAPPDATA%\psxrs\references\neptunia-combat.json` and
+`combat\hud.png` (sha256 `f8a3c140…`, capture 074 of the first calibration run);
+`neptunia-combat` preflight accepts it (12 references). Both calibration capture folders
+deleted.
+
 ### C4 — plan (run pending the GPU queue)
 
 Tetris Time Warp's own mode list (sources: the Netflix *Tetris Time Warp* help page and GOG
@@ -429,6 +449,21 @@ clock), plus 40-line variants added later. Modern Marathon is the candidate for 
 600-s sample on one board style (with its own baseline). Scenario `tetris-modes`: route to
 the game-type list, capture every entry (Down ×5), take the second entry (expected Modern
 Marathon), its setup, then the C1 policy for 400 s; records the first stop, if any.
+
+### C4 run (`tetris-modes`, 03:58:08–04:06:45, bus 04, single run)
+
+**Game-type list (captures 057–062):** Time Warp Score Attack ("highest score in Tetris Time
+Warp"); 3-Min. Time Attack ("freeze the clock … with Time Warps"); **Modern Marathon ("Clear
+150 lines in a traditional Marathon without Time Warps")**; 40-Line Attack (warps stop the
+clock); 1989 Marathon (150 lines, no warps, "locked in the era from 1989"); 1989 40-Line
+Attack. Modern Marathon is the **third** entry, not the second: the run started
+**3-Min. Time Attack** (setup: START, LEVEL 1–9, MUSIC).
+**Placement there:** 168.9–373.8 s, 22 pieces, **22/22 exact landings**, 6 lines, Hold `R1`,
+modern board throughout (no warp appeared in those 3 minutes). **First stop:** the mode's own
+end, "TIME ATTACK COMPLETE — LINES 6, SCORE 1,104, LEVEL 1" (read as `unknown`, so the run
+ended inconclusive; not a fault). Player exit 0. Modern Marathon itself is **not yet run**.
+Fixed: `tetris-modes` now takes Down ×2; new `tetris-marathon` scenario goes straight to
+Modern Marathon for the §7.4 sample.
 
 ### C4 — written when started
 
