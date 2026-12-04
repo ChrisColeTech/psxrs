@@ -689,3 +689,58 @@ halt, races that teardown.
 **Disposition.** A runner teardown race, lane 2's area: a guest thread returning from a host
 import while `DONE`/`stop_threads` tears down. It needs a ledger row with this evidence. No
 change in lane 1's files fixes it; the S7 cuts stay as they are.
+
+## Neptunia end-of-pipe waits: diagnosis from source (2026-12-04, no runs)
+
+**Figures** (wm-a, per frame): 6 end-of-pipe batches with 3.65 ms of GPU time; 3.47 ms of it is
+waited on the CPU. Almost none overlaps.
+
+**Where the wait is.**
+- `EVENT_WRITE_END_OF_PIPE` only sends its batch and queues the label write with its completion
+  (`executor/operation.rs:45-53`, `Ordered::push`).
+- The waits come later, in `Ordered::through`, from one of two callers:
+  1. **Buffer end** (`executor/renderer.rs::finished`): every command buffer, run whole or
+     stopped, finishes the open batch and settles every pending write before
+     `sceGnmSubmitCommandBuffers` returns. This is P05's kept "submit-return completion
+     boundary" (docs/09 P05 row).
+  2. **Overlap** (`Ordered::before`): a packet's own read or write overlapping a pending label,
+     for example a `WAIT_REG_MEM` on it.
+
+  Only end-of-shader and memory waits force a settle in the stream (`needs_draws_done`).
+- Neptunia's flushes are 6 end-of-pipe and 1 full batch a frame, with no "buffer end" batch, so
+  each buffer ends right after its last end-of-pipe. The buffer-end settle then waits for the
+  GPU to finish the batches it just sent: that fits a wait of nearly the whole GPU time.
+- **Instrumented (`4940de7`):** two spans, `buffer-end waits` and `overlap waits`, split it in
+  the next progress run.
+
+**The fix, if the buffer-end wait carries it.**
+- Return from the submit with the writes still pending, as the console does. Its GPU runs
+  after `sceGnmSubmitCommandBuffers` returns, and the guest learns of completion through the
+  label write and the end-of-pipe event.
+- A completion owner (one thread, or the next host entry) waits for each pending completion in
+  order. It then writes the label (and its 64-bit clock value) and raises the end-of-pipe event
+  at that moment, not at submit return.
+- Unchanged:
+  - packet order of the writes;
+  - an overlapping executor access still waits (`before`);
+  - an end-of-shader or memory wait still settles;
+  - a failure suppresses the writes after it (docs/09 P05 rules);
+  - flips and captures still wait (submit-return only).
+
+**Who owns what.**
+- Lane 1 (`gpu`): the executor side, the deferred queue outliving the submit, and the
+  completion owner.
+- Lane 2 (`os`): the event side. Today the end-of-pipe events are returned from `submit`
+  (`GraphicsEvent::EndOfPipe`) and triggered when it returns; they must be deliverable later,
+  from the completion owner.
+
+**Bound.** Up to 3.5 ms a frame, plus the GPU's 3.65 ms overlapping the next frame's CPU work.
+
+**Risks to rule out first.**
+- A guest that reads a label right after submit expecting it written: the console doesn't
+  promise that, but a title that relies on our current behaviour would show it.
+- Memory the guest frees or reuses after submit while a batch still reads it. The batches
+  hold device copies, not guest memory, so the risk is only the label write target.
+
+**Next.** One Neptunia progress run with `4940de7` names the split. Then the design goes to the
+lead as a lane 1 plus lane 2 change.
