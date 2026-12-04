@@ -32,7 +32,9 @@ pub(crate) struct SonyPads {
 
 impl PadSource for SonyPads {
     fn poll(&mut self, link: &Link, wanted: &Output) {
-        if self.next_scan.is_none_or(|due| Instant::now() >= due) {
+        // Every two seconds, or at once when a device arrived or left.
+        let asked = link.take_rescan();
+        if asked || self.next_scan.is_none_or(|due| Instant::now() >= due) {
             self.scan(link);
             self.next_scan = Some(Instant::now() + SCAN_EVERY);
         }

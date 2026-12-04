@@ -16,9 +16,13 @@ use crate::lift::{build_here, publish, toolchain};
 use crate::services::platform::ticks;
 
 #[cfg(windows)]
+mod agc;
+#[cfg(windows)]
 mod lifecycle;
 #[cfg(windows)]
 mod mutexes;
+#[cfg(windows)]
+mod teardown;
 
 const STEPS: [&str; 7] = [
     "request to slot worker",
@@ -31,6 +35,15 @@ const STEPS: [&str; 7] = [
 ];
 
 fn title(root: &std::path::Path, source: &str) -> std::path::PathBuf {
+    title_with(root, source, &[KERNEL])
+}
+
+/// A title from `source` that imports from `libraries` (each a character and a name).
+fn title_with(
+    root: &std::path::Path,
+    source: &str,
+    libraries: &[(char, &str)],
+) -> std::path::PathBuf {
     let clang = toolchain::clang().unwrap();
     std::fs::write(root.join("main.c"), source).unwrap();
     let module = include_str!("../late_run/module.ld");
@@ -48,7 +61,7 @@ fn title(root: &std::path::Path, source: &str) -> std::path::PathBuf {
     let folder = root.join("title");
     std::fs::create_dir_all(folder.join("sce_sys")).unwrap();
     let main = std::fs::read(root.join("main.so")).unwrap();
-    let main = elf::console(main, MAIN, &[KERNEL], &[], &[]);
+    let main = elf::console(main, MAIN, libraries, &[], &[]);
     std::fs::write(folder.join("eboot.bin"), main).unwrap();
     std::fs::write(folder.join("sce_sys/param.json"), PARAM).unwrap();
     std::fs::write(folder.join("sce_sys/icon0.png"), b"png").unwrap();

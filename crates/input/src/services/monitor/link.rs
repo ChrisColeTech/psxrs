@@ -1,6 +1,7 @@
 //! Where a pad source reports: the event channel and the list of present devices, and the one
 //! way every source turns a report into events (the parser, then what changed).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, mpsc::Sender};
 
 use crate::formats::layout::{self, PadMap};
@@ -21,6 +22,8 @@ pub struct Link {
     sender: Sender<Event>,
     devices: Arc<Mutex<Vec<String>>>,
     map: Arc<Mutex<PadMap>>,
+    /// A device arrived or left (`Monitor::rescan`): the sources that scan do it now.
+    rescan: Arc<AtomicBool>,
 }
 
 impl Link {
@@ -38,7 +41,22 @@ impl Link {
             sender,
             devices,
             map,
+            rescan: Arc::default(),
         }
+    }
+
+    pub(super) fn rescan_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.rescan)
+    }
+
+    /// Asks for a scan now, as `Monitor::rescan` does.
+    pub fn ask_rescan(&self) {
+        self.rescan.store(true, Ordering::Release);
+    }
+
+    /// Whether a scan was asked for since the last call (and clears the request).
+    pub fn take_rescan(&self) -> bool {
+        self.rescan.swap(false, Ordering::AcqRel)
     }
 
     /// The button table from now on.
