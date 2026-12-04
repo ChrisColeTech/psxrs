@@ -7,8 +7,12 @@ use std::time::Duration;
 
 use super::RenderDevice;
 use super::requests::{AT, RED, device, draw};
+use crate::constants::BATCH_DRAWS;
 use crate::services::batch_times::Timing;
 use crate::services::flushes::Flush;
+
+/// The most draws a batch holds without ending itself.
+const MANY: usize = BATCH_DRAWS - 1;
 
 /// A target large enough for each draw to take the GPU some time.
 const LARGE: u32 = 1024;
@@ -37,24 +41,24 @@ fn measured(timing: Timing) -> Duration {
 #[test]
 fn a_batchs_gpu_time_is_within_its_wait() {
     let Some(mut device) = device() else { return };
-    let timing = batch(&mut device, 100);
+    let timing = batch(&mut device, MANY);
     let gpu = measured(timing);
     assert!(gpu > Duration::ZERO, "{timing:?}");
     assert!(gpu <= timing.waited, "{timing:?}");
     device.finish(Flush::Wait).expect("nothing to finish");
     device.finish(Flush::EndOfPipe).expect("nothing to finish");
     assert_eq!(device.batch.timed, [timing]);
-    assert_eq!(device.batch.ended, [100]);
+    assert_eq!(device.batch.ended, [MANY]);
 }
 
-/// More draws take the GPU more time: 100 draws over a large target against one, each after
-/// a batch that made the target and the pipeline.
+/// More draws take the GPU more time: a batch of many draws over a large target against one,
+/// each after a batch that made the target and the pipeline.
 #[test]
 fn gpu_time_grows_with_draws() {
     let Some(mut device) = device() else { return };
     batch(&mut device, 1);
     let one = measured(batch(&mut device, 1));
-    let many = measured(batch(&mut device, 100));
-    assert!(many > one, "one draw {one:?}, 100 draws {many:?}");
-    println!("one draw {one:?}, 100 draws {many:?}");
+    let many = measured(batch(&mut device, MANY));
+    assert!(many > one, "one draw {one:?}, {MANY} draws {many:?}");
+    println!("one draw {one:?}, {MANY} draws {many:?}");
 }
