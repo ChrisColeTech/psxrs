@@ -535,6 +535,18 @@ z-order), not foreground; the log line names the nxrs-style window. Not seen by 
 Screenshots: `build/play/20261204-050444-neptunia-play/game/captures/075-sustain.png`,
 `086-sustain.png`, `097-sustain.png` (kept for the owner).
 
+**Long frames (> 100 ms) in that run, 260–555 s (CPU, frame rows + steps.jsonl):** 169 frames,
+36.4 s of the 295 s (median frame 44.5 ms). By where the time went, per frame row:
+**135 inside a submit** (`submit_ms` ≥ half the interval; median ~137 ms, i.e. one submit of
+~100 ms on top of a normal frame; max 2.1 s), **20 during a harness capture** (median 140 ms,
+max 1.3 s), **14 outside submit/present** (guest/HLE; median ~300 ms, including the 4.0 s and
+1.9 s frames). None in present. Ties to input: a stall began within 1 s of 53 of the 45 Square
+presses (some presses are followed by two), against 7–15 of ~23 for each stick direction — the
+attacks (hit effects) are the strongest trigger. Not periodic: gaps median 1.35 s, spread 0–11 s
+(the action cadence). The four largest (1.9–4.0 s) cluster in 436–452 s, one event (submit and
+guest both). File reads and shader/pipeline compiles cannot be attributed: this scenario runs
+without `PSXRS_LIFT_PROGRESS`, and the frame rows only carry the submit total, not its phases.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
