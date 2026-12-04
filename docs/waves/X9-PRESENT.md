@@ -480,6 +480,27 @@ storage.
 - Pixel relinks route inputs through registers and stay per draw (0.49 ms in all).
 - CPU test: `set_zero_is_made_once` (same storage twice, equal to a fresh relink).
 
-**Gate.** A Tetris A/B, quiet, on one relinked image: the vertex-stage line on both sides,
-and the share of frames over 17.5 ms. If the relink isn't the larger part, the next cut
-follows the line's largest part.
+**Gate.** A Tetris A/B, interleaved A, B, A, B on one relinked image (quiet windows are
+retired): the vertex-stage line on B, and the share of frames over 16.7 and 17.5 ms in
+active play. If the relink isn't the larger part, the next cut follows the line's largest
+part.
+
+**Next cuts, ranked from the source (to be confirmed by the timer line):**
+1. **The relink (cut 1).** Per draw it parsed the whole module into a `Vec` of instructions,
+   copied it, and hashed the copy with `DefaultHasher` (SipHash) for `Shared`. A pipeline
+   lookup then compared it word for word. On a vertex module of tens of KB, the hash and the
+   compare alone could be most of the 165 µs a draw. This is an estimate from the code, not
+   a measurement.
+2. **The module key.** `Input::new` clones the whole `ShaderBinary` (code and registers)
+   and SipHashes the code every draw. A kept module is then found by comparing all of it.
+   Code reads and lookups are 0.26 ms a frame, so the clone and the hash outside them are
+   the part still unmeasured. A cut keeps the key and drops the clone: look up by
+   reference, and clone only on a miss.
+3. **Bound resources** (`resources::bound` for the vertex stage). Its guest reads are timed
+   apart (about 0.4 ms a frame). What's left is descriptor decoding, which has no cut until
+   the line shows its size.
+4. **The fetch plan.** Its formatted-load reads are small in the S8c rows. Last.
+
+The heavier fifth frame (+0.9 ms in the flip, +1.0 ms elsewhere) is checked against the
+per-call means. If its draws cost the same, it has more draws, and cuts 1–2 still apply per
+draw.
