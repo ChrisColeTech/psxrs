@@ -9,6 +9,8 @@ use crate::services::batch_times::Timing;
 use crate::services::completion::Done;
 use crate::services::platform::context::{Context, vk_error};
 
+#[path = "command_early.rs"]
+mod early;
 #[path = "command_submit.rs"]
 mod submission;
 
@@ -28,6 +30,10 @@ pub(in crate::services::platform) struct Commands {
     /// Queue submissions the device accepted, for counting submits per present (P07b).
     #[cfg(test)]
     submissions: u64,
+    /// A buffer submitted ahead of `buffer` in its submission (`command_early.rs`), made on
+    /// first use, and whether it holds a recording for the next submission.
+    early: Option<vk::CommandBuffer>,
+    early_recorded: bool,
 }
 
 impl Commands {
@@ -51,6 +57,8 @@ impl Commands {
             timing: None,
             #[cfg(test)]
             submissions: 0,
+            early: None,
+            early_recorded: false,
         };
         let allocate = vk::CommandBufferAllocateInfo::default()
             .command_pool(pool)

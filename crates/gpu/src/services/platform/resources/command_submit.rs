@@ -19,11 +19,21 @@ impl Commands {
         let waits = wait.map(|value| [value]);
         let signals = signal.map(|value| [value]);
         let stages = [vk::PipelineStageFlags::ALL_COMMANDS];
-        let submit = [vk::SubmitInfo::default()
+        let main = vk::SubmitInfo::default()
             .command_buffers(&buffers)
             .wait_semaphores(waits.as_ref().map_or(&[], |values| values.as_slice()))
             .wait_dst_stage_mask(if wait.is_some() { &stages } else { &[] })
-            .signal_semaphores(signals.as_ref().map_or(&[], |values| values.as_slice()))];
+            .signal_semaphores(signals.as_ref().map_or(&[], |values| values.as_slice()));
+        // An early recording goes first, in a batch of its own that waits for nothing; the
+        // main batch's barriers order after it (submission order). One fence for both.
+        let early = self
+            .early
+            .filter(|_| std::mem::take(&mut self.early_recorded));
+        let early = early.map(|buffer| [buffer]);
+        let first = early
+            .as_ref()
+            .map(|it| vk::SubmitInfo::default().command_buffers(it));
+        let submit: Vec<vk::SubmitInfo<'_>> = first.into_iter().chain([main]).collect();
         // SAFETY: arrays live through the call, fence is armed and the queue lock covers submit.
         let submitted = self
             .context

@@ -70,18 +70,31 @@ impl Swapchain {
         let device = &self.context.device;
         let target = generation.images[index as usize];
         let mut source = source;
-        // One submission: the retained image's fill, then the clear and blit (P07b).
+        // One submission: the retained image's fill in a batch that doesn't wait for the
+        // swapchain image, then the clear and blit, which do (P07b).
         let extent = self.extent;
-        split::timed(Part::Submit, || {
-            commands.run(Some(acquire), Some(drawn), |buffer| {
-                if let Some(image) = source.as_deref_mut()
-                    && let Some(fill) = fill.take()
-                {
-                    record(device, buffer, fill, image);
-                }
-                draw(device, buffer, target, extent, source);
-                Ok(())
-            })
+        let semaphores = (Some(acquire), Some(drawn));
+        split::timed(Part::Submit, || match (source.is_some(), fill.take()) {
+            (true, Some(fill)) => commands.run_split(
+                semaphores,
+                &mut source,
+                |buffer, source| {
+                    if let Some(image) = source.as_deref_mut() {
+                        record(device, buffer, fill, image);
+                    }
+                },
+                |buffer, source| {
+                    draw(device, buffer, target, extent, source.as_deref_mut());
+                    Ok(())
+                },
+            ),
+            (_, unused) => {
+                *fill = unused;
+                commands.run(semaphores.0, semaphores.1, |buffer| {
+                    draw(device, buffer, target, extent, source);
+                    Ok(())
+                })
+            }
         })?;
         let (chains, indices, waits, fences) = ([generation.handle], [index], [drawn], [presented]);
         let mut retirement = vk::SwapchainPresentFenceInfoEXT::default().fences(&fences);
