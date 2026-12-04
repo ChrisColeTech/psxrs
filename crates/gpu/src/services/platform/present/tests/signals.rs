@@ -90,44 +90,77 @@ impl SyncDevice for Fake {
     }
 }
 
+/// The acquired image's index, not CPU frame order, picks the semaphores, and an image's two
+/// take turns: each is waited for only when it comes round again.
 #[test]
 fn acquired_image_order_not_cpu_frame_order_owns_the_signal() {
     let device = Fake::default();
     let mut signals = Signals::create(device.clone(), 3).unwrap();
-    let mut seen = BTreeMap::new();
+    let mut seen: BTreeMap<usize, Vec<vk::Semaphore>> = BTreeMap::new();
     for index in [2, 0, 2, 1, 0, 1, 2] {
         let (semaphore, fence) = signals.image(index).unwrap();
-        if let Some(previous) = seen.insert(index, semaphore) {
-            assert_eq!(previous, semaphore);
-        }
+        seen.entry(index).or_default().push(semaphore);
         device.queued(semaphore, fence);
         signals.queued(index);
         device.complete(fence);
     }
-    assert_eq!(seen.values().copied().collect::<BTreeSet<_>>().len(), 3);
+    assert_eq!(
+        device.0.borrow().waited.len(),
+        1,
+        "only image 2's third present waited"
+    );
+    let two = &seen[&2];
+    assert!(two[0] != two[1] && two[0] == two[2], "{two:?}");
+    let all: BTreeSet<_> = seen.values().flatten().copied().collect();
+    assert_eq!(all.len(), 6);
     drop(signals);
     assert!(device.0.borrow().live.is_empty());
-    assert_eq!(device.0.borrow().waited.len(), 7);
 }
 
 #[test]
 fn render_completion_cannot_release_present_ownership() {
     let device = Fake::default();
     let mut signals = Signals::create(device.clone(), 2).unwrap();
-    let (semaphore, fence) = signals.image(1).unwrap();
-    device.queued(semaphore, fence);
+    let (first, fence) = signals.image(1).unwrap();
+    device.queued(first, fence);
+    signals.queued(1);
+    let (second, other) = signals.image(1).unwrap();
+    assert_ne!(
+        first, second,
+        "the next present takes the other semaphore, waiting for none"
+    );
+    device.queued(second, other);
     signals.queued(1);
     // A completed render is deliberately not a signal of the present fence.
     assert!(signals.image(1).is_err());
     assert!(device.0.borrow().pending.contains_key(&fence.as_raw()));
     assert!(signals.image(0).is_ok());
     device.complete(fence);
-    assert_eq!(signals.image(1).unwrap().0, semaphore);
+    assert_eq!(signals.image(1).unwrap().0, first);
+    device.complete(other);
+}
+
+/// The acquire fence is retired at the next acquire: never reused while pending.
+#[test]
+fn an_acquisition_is_retired_before_the_next_one_reuses_it() {
+    let device = Fake::default();
+    let mut signals = Signals::create(device.clone(), 2).unwrap();
+    let (semaphore, fence) = signals.acquire().unwrap();
+    signals.acquired();
+    assert!(
+        device.0.borrow().waited.is_empty(),
+        "no wait right after acquiring"
+    );
+    device.queued(semaphore, fence);
+    assert!(signals.acquire().is_err(), "still pending: not reused");
+    device.complete(fence);
+    assert_eq!(signals.acquire().unwrap(), (semaphore, fence));
+    assert_eq!(device.0.borrow().waited, [fence.as_raw(), fence.as_raw()]);
 }
 
 #[test]
 fn every_partial_create_failure_frees_exactly_its_owned_handles() {
-    for fail_at in 1..=8 {
+    for fail_at in 1..=14 {
         let device = Fake::default();
         device.0.borrow_mut().fail_at = Some(fail_at);
         assert!(Signals::create(device.clone(), 3).is_err());
@@ -139,7 +172,7 @@ fn every_partial_create_failure_frees_exactly_its_owned_handles() {
 fn acquired_without_submission_waits_for_acquisition_before_destruction() {
     let device = Fake::default();
     let mut signals = Signals::create(device.clone(), 2).unwrap();
-    let (semaphore, fence) = signals.acquire();
+    let (semaphore, fence) = signals.acquire().unwrap();
     signals.acquired();
     device.queued(semaphore, fence);
     assert!(signals.drain().is_err());

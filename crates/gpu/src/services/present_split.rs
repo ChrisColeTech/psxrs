@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 pub(crate) enum Part {
     /// `vkAcquireNextImageKHR`.
     Acquire,
-    /// Waiting on the CPU for the acquire fence of an earlier acquire, before reusing it.
+    /// Waiting on the CPU for an acquire fence before reusing it: this acquire's own, right
+    /// after it (until the deferral), or the previous acquire's, before this one.
     AcquireWait,
     /// Waiting on the CPU for a render-finished semaphore's earlier present to let it go.
     ImageWait,

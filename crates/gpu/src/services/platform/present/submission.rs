@@ -48,7 +48,8 @@ impl Swapchain {
             return Err(Error::Driver(words::FAILED.into()));
         };
         let loader = ash::khr::swapchain::Device::new(&self.context.instance, &self.context.device);
-        let (acquire, fence) = signals.acquire();
+        // Retires the previous acquisition: long done, as its submission has completed.
+        let (acquire, fence) = split::timed(Part::AcquireWait, || signals.acquire())?;
         // SAFETY: one CPU slot; previous submission consumed its acquire semaphore. Failed
         // submissions poison the chain and cannot reach another acquire with a signaled semaphore.
         let next = split::timed(Part::Acquire, || unsafe {
@@ -65,7 +66,6 @@ impl Swapchain {
         };
         generation.held = Some(index);
         signals.acquired();
-        split::timed(Part::AcquireWait, || signals.acquired_ready())?;
         let (drawn, presented) = split::timed(Part::ImageWait, || signals.image(index as usize))?;
         let device = &self.context.device;
         let target = generation.images[index as usize];
