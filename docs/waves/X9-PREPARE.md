@@ -770,3 +770,28 @@ lead as a lane 1 plus lane 2 change.
 
 **Neptunia run prepared:** host `target\ab-nep` (main `4711c91` + `a27a82c` + `4940de7`,
 `c6b27226…`). The copy is relinked with it in this worktree: image `06956de9…`, main's runner.
+
+**Result** (run `20261204-035139-eop-split`, quiet window; exit 0, no fault, no G44 abort).
+Free combat, last row: 217 frames in 10 s, median 44.1 ms, p95 48.7.
+
+- **Buffer-end waits: 217 for 0.3 ms in all; overlap waits: 0.** Deferring end-of-pipe writes
+  would save about nothing. **The design is dropped.**
+- "end of pipe … waited 691 ms" in batch times is the completion's own record
+  (`completion.rs::waited`), not CPU blocking.
+- The CPU time spent on batches is the `batches` phase: 3.8 ms a frame (823 ms / 217). That
+  covers 7 queue submits a frame and any slot-retirement wait in `send`.
+- **Next step for the 3.8 ms:** split `batches` into submit and retirement wait before any
+  change.
+
+Same row, per frame, after S7a (relinked package):
+
+| Part | ms/frame |
+|---|---:|
+| Submit | 27.3 |
+| Reads phase | 12.7 |
+| Watch looks (3,074) | 5.15 |
+| Batches | 3.8 |
+| Programs | 2.3 |
+| Device set-ups | 1.5 |
+| DMA | 1.2 |
+| Pool takes | 1.0 |

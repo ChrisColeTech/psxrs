@@ -423,3 +423,36 @@ stages, printed in the building group. Building was 6.6 ms a frame with only 0.7
 3. Thread 4's sampler split (HLE, transport, lifted code, outside) on the same window.
 
 Then the cut, chosen from 1 and 2.
+
+### S8c result (run `20261204-034033-s8c-profile`, quiet window, exit 0)
+
+Last progress row: 599 frames in 10 s, median 16.6 ms, p95 18.0. Thread 4's sampler: 98.9%
+`sceAgcDriverSubmitDcb`; lifted code 0.2%, runner 0.4%. After S8a the transport is gone from
+the frame.
+
+| Per frame | ms |
+|---|---:|
+| SubmitDcb buffers | 16.2 |
+| ↳ draw building (26 draws) | 5.1 |
+| ↳↳ **vertex stages** (165 µs a draw) | **4.29** |
+| ↳↳ pixel stages | 0.49 |
+| ↳↳ code reads + module lookups | 0.26 |
+| ↳ device | 5.5 |
+| ↳ safe-buffer waits (until the display buffer has no queued flip: the vblank pacing) | 2.54 |
+| ↳ flips (present + target-shown wait) | 2.81 |
+
+**Tail.** Frame rows over 150–560 s; frames within 3 s of the 28 captures are left out
+(9,077 of 22,742).
+- Median 16.69, p95 18.01, p99 18.45; **2,216 frames over 17.5 ms (16.2%)**.
+- Against frames at or under 17.0 ms, tail frames (mean 18.09) spend +0.9 ms in the flip
+  (2.64 vs 1.76, the last batch's GPU wait) and +1.0 ms elsewhere in the submit.
+- They recur about every 83 ms (median gap), about every fifth frame. That fits a periodic
+  heavier frame whose work runs past one interval; since S7b it completes at submit, at about
+  18 ms.
+- The frame rows don't count PS5 submits (C3 gap), so the submit split per frame comes from
+  the progress rows only.
+
+**Cut.** Vertex-stage building: 4.3 ms of the 16.2. Taking about 1.5–2 ms off it lets the
+heavier fifth frame fit one interval. Before changing it, split `stage::vertex` itself (fetch
+decode, formatted-load reads, module key and lookup, interpolants) with nested timers, CPU
+only, from a fixture where possible.
