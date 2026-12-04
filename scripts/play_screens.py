@@ -128,13 +128,37 @@ def skip(run, name, dialog):
     run.press('Cross', name + ' dialog, Yes')
 
 
+def retried(run, before, step, index, missing):
+    """One retry of a press that left its screen showing (S1/C1: an acknowledged menu press
+    the game never took). The earlier screen must match twice again before the press, the
+    next one twice after; otherwise the original Missing stands. Skip dialogs never retry."""
+    if before is None or before['press'] == 'skip':
+        raise missing
+    try:
+        seen(run, dict(before, wait=AGAIN_LIMIT, settle=0))
+    except Missing:
+        raise missing from None
+    retry = dict(step=index - 1, screen=before['screen'], press=before['press'],
+                 t=round(run.now(), 1), waited_for=step['screen'])
+    run.route_result.setdefault('retries', []).append(retry)
+    run.say('RETRY PRESS %s: %s still showing, %s did not come' % (
+        before['press'], before['screen'], step['screen']))
+    run.press(before['press'], before['screen'] + ' (retry)')
+    seen(run, step)
+
+
 def drive(run, route, dialog):
     """Record a structured verdict even if status/input/matching interrupts navigation."""
-    run.route_result = dict(required=True, verdict='running', stage=None, completed=0)
+    run.route_result = dict(required=True, verdict='running', stage=None, completed=0,
+                            retries=[])
     try:
-        for step in route:
+        for index, step in enumerate(route):
             run.route_result['stage'] = step['screen']
-            seen(run, step)
+            try:
+                seen(run, step)
+            except Missing as missing:
+                # Each screen is waited for once, so each press is retried at most once.
+                retried(run, route[index - 1] if index else None, step, index, missing)
             if step['press'] == 'skip':
                 skip(run, step['screen'], dialog)
             else:

@@ -9,11 +9,16 @@ CPU-only command for this document (no build, no title run, no GPU work).
 
 ## 1. Definition: what "playable" means here
 
-Governing order (docs/00 head): the owner's instructions, then docs/00, then older docs. The most
-recent owner-directed acceptance text is docs/09 §7.4 (with §1, §7.3) and docs/10 §1's owner
-correction; docs/01 X9 ("first controllable gameplay at the FPS goal") is the older, looser line.
+**Owner correction, 2026-12-04:** the table below was never signed off. It was the analysis
+agent's copy of docs/09 §7.4 (a planning audit's own acceptance design), not the owner's standard.
+**The standard is the one the owner set for nxrs:** each title gets past its intro into controllable
+gameplay and plays **a few minutes of real movement at 60 fps**, with a correct picture and no crash,
+on the real build with the owner's settings. Its sources are nxrs rule zero (2026-11-18) and
+"test like the owner plays" (2026-12-02). Not required: 2×600 s sessions,
+percentile/rolling-window gates, an audio drift limit, or strict per-action combat proofs. The
+table is kept below for history only; it does not govern.
 
-| # | Criterion (checkable) | Source |
+| # | Criterion (superseded, history only) | Source |
 |---|---|---|
 | D1 | **Titles:** PS4 *Neptunia x Senran Kagura: Ninja Wars* (CUSA29604) and PS5 *Tetris Forever* (PPSA25646), **lift** backend. Two-title acceptance is "not all PS4/PS5 games". Native counts only if a native claim is made | docs/09 §1, §7.4; docs/01 X9 "where supported" |
 | D2 | **Controls:** a state-verified active route through the pipe — Neptunia movement, camera, attacks outside the tutorial with hit/HUD progression; Tetris move/rotate/drop/hold with board, line and score progression; game-over ends the sample | docs/09 §7.3, §7.4 |

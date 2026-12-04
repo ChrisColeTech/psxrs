@@ -211,6 +211,21 @@ frames = true
 kind = "tetris"
 sustain = 330
 
+# docs/11 C2: strict combat. Reviewed static HUD checkpoints say "in combat"; each action's
+# localized region must change by its calibrated minimum. The manifest is external and is
+# not written by the harness; until it exists, preflight refuses (inconclusive, no launch).
+[neptunia-combat]
+extends = "neptunia-controlled"
+about = "C2: strict combat probes, then 300 s of proved cycles; needs neptunia-combat.json"
+seconds = 590
+window = [0, 590]
+frames = true
+[neptunia-combat.controlled]
+kind = "neptunia"
+tutorial_reference = 'neptunia-tutorial.png'
+combat_references = 'neptunia-combat.json'
+sustain = 300
+
 # Evidence acquisition without after-action templates. No automatic response/active/FPS pass.
 [neptunia-observe]
 purpose = "observation"
@@ -260,6 +275,83 @@ extends = "tetris-profile"
 about = "S1: as tetris-profile with a capture every 15 s and thread 4 (submit) sampled"
 watch_every = 15
 env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10", "PSXRS_LIFT_SAMPLE=4"]
+
+# Lane 1 S2/S4 Tetris A/B (before/after hosts, same package): frame rows and progress (alone
+# batches, present time), a capture every 15 s, no sampler.
+[tetris-ab]
+extends = "tetris-profile"
+about = "A/B: route and watch, frame rows + progress, a capture every 15 s, no sampler"
+watch_every = 15
+
+# C2 calibration material (observation only): every cycle action captured as a no-input
+# interval and an action interval of the same length. Frame rows only, no progress timers.
+[neptunia-calibrate]
+extends = "neptunia-frames"
+about = "C2 calibration: observe, then no-input/action capture triples for 240 s; review only"
+[neptunia-calibrate.controlled]
+kind = "neptunia"
+mode = "observation"
+tutorial_reference = 'neptunia-tutorial.png'
+loading_reference = 'neptunia-loading.png'
+sustain = 240
+calibration = true
+
+# C2 calibration, second set: lock-on (L2) before attacks, to bring up the enemy's HP bar if
+# lock-on shows it, and more movement pairs (6 per direction per cycle pair). Observation only.
+[neptunia-calibrate-hits]
+extends = "neptunia-calibrate"
+about = "C2 calibration: lock-on + attack and extra move pairs as no-input/action triples"
+[neptunia-calibrate-hits.controlled]
+kind = "neptunia"
+mode = "observation"
+tutorial_reference = 'neptunia-tutorial.png'
+loading_reference = 'neptunia-loading.png'
+sustain = 270
+calibration = true
+cycle = [["lock_on", "L2", 0.3], ["attack", "Square", 0.3], ["attack", "Square", 0.3],
+         ["move_left", "LLeft", 0.8], ["move_right", "LRight", 0.8],
+         ["lock_on", "L2", 0.3], ["attack", "Square", 0.3], ["move_left", "LLeft", 0.8],
+         ["move_right", "LRight", 0.8]]
+
+# C4 survey: route to Time Warp's game-type list, capture every entry (Down x5), go back,
+# take the second entry (documented as Modern Marathon: 150 lines, no Time Warps; to be
+# confirmed by the captures), then the C1 placement policy until the first stop.
+[tetris-modes]
+extends = "tetris-controlled"
+about = "C4: capture the game-type list, start the second type, sustained placement to first stop"
+seconds = 630
+window = [0, 630]
+frames = true
+route = [
+  {screen = "title", limit = 15, settle = 5, wait = 300, press = "Cross"},
+  {screen = "menu", limit = 32, settle = 3, wait = 60, press = "Square"},
+  {screen = "library", limit = 25, settle = 3, wait = 60, press = "Cross"},
+  {screen = "page", limit = 25, settle = 3, wait = 60, press = "Cross"},
+  {screen = "twtitle", limit = 30, settle = 3, wait = 120, press = "Cross"},
+  {screen = "select", limit = 15, settle = 3, wait = 60, press = "Cross", need = ["typehead >= 60"]},
+]
+steps = ["wait 4", "shot type-0",
+         "press Down~0.2 ; 1.5", "shot type-1", "press Down~0.2 ; 1.5", "shot type-2",
+         "press Down~0.2 ; 1.5", "shot type-3", "press Down~0.2 ; 1.5", "shot type-4",
+         "press Down~0.2 ; 1.5", "shot type-5",
+         "press Up~0.2 ; 1 * 5", "press Down~0.2 ; 1.5 * 2", "shot chosen",
+         "press Cross~0.3 ; 3", "shot setup", "press Cross~0.3 ; 4", "shot started",
+         "controlled"]
+[tetris-modes.controlled]
+kind = "tetris"
+sustain = 400
+
+# The §7.4 sustained Tetris mode (C4 survey, 2026-12-04): the type list is Time Warp Score
+# Attack, 3-Min. Time Attack, Modern Marathon ("150 lines ... without Time Warps"), 40-Line
+# Attack, 1989 Marathon, 1989 40-Line Attack. Modern Marathon is the third entry (Down x2).
+[tetris-marathon]
+extends = "tetris-modes"
+about = "C1/§7.4: Modern Marathon (no Time Warps), sustained placement to the first stop"
+steps = ["wait 4", "press Down~0.2 ; 1.5 * 2", "shot chosen", "press Cross~0.3 ; 3",
+         "shot setup", "press Cross~0.3 ; 4", "shot started", "controlled"]
+[tetris-marathon.controlled]
+kind = "tetris"
+sustain = 420
 
 # Current explicit navigation selections. A failed required screen stops either route.
 [tetris-route]

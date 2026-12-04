@@ -26,5 +26,6 @@ pub const AUDIO_SILENT: &str = "audio is silent: this is a test run, so no audio
 pub const AUDIO_ON: &str = "audio is ON: --sound was given, so the owner can hear this run";
 pub const INPUT: &str = "test run: only the control pipe's input reaches the game; no controller \
      is opened, and the keyboard and mouse do nothing";
-pub const WINDOW: &str = "test run: the window is behind all others and takes no focus; it has no \
-     taskbar button and is not in Alt+Tab. Its close button, Alt+F4 and the pipe's quit close it";
+pub const WINDOW: &str = "test run: the window is shown on the desktop with a taskbar button so \
+     it can be watched, but it never takes the focus; the keyboard, mouse and controllers do \
+     nothing. Its close button, Alt+F4 and the pipe's quit close it";
