@@ -27,7 +27,7 @@ these two titles. Work order and lanes: docs/11 §5.
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | roadmap lane 3 (`wave-harness`), item S1, bus 04 | ≤4 title runs, ≤12 min each, one at a time, test-run; post-P05 profile of active Neptunia combat and Tetris play (docs/11 S1) | after its runs exit; lanes 1 and 2 are CPU-only until granted. Queue: docs/11 §5.2 |
+| GPU workloads, both cards | roadmap lane 1 (`wave-x9-present`), S3/S4 lifecycle fixture + S2 device tests, bus 04 | one slot, ≤10 min, validation layer on | after its processes exit. S1 (lane 3) done 23:14: Neptunia combat 14.1–14.8 fps, Tetris 57.9 fps (HARNESS-LANE.md). Queue: docs/11 §5.2 |
 | Heavy CPU build/test gate | none; fresh gameplay agent completed P05 | source/targeted checks and host-only build complete | no repeated full-suite/benchmark cycles |
 | W-R3 graphics | archive tag `archive/2026-12-03/wave-r3-graphics`, `0ba5ae5` | unfinished source retained; branch/worktree removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
