@@ -1,5 +1,5 @@
 use crate::c_header::HEADER;
-use crate::emit_class::{needs_fma, needs_fp};
+use crate::emit_class::needs_fma;
 use crate::emit_flow::{direct_call, indirect_call, indirect_jump, jump, sync_state};
 use crate::lower::{Lowered, lower};
 use crate::targets::continues_at;
@@ -57,17 +57,7 @@ pub(crate) fn emit_function(
             .collect::<Vec<_>>()
             .join(","),
     );
-    out.push_str("; LazyFlags F={.old=c->rflags,.width=64,.defined=0};");
-    let has_fp = function.instructions.iter().any(needs_fp);
-    out.push_str(&format!(
-        "const int LX_HAS_FP={};uint32_t LX_MXCSR={};\n",
-        has_fp as u8,
-        if has_fp {
-            "lx_mxcsr_enter(c)"
-        } else {
-            "UINT32_MAX"
-        }
-    ));
+    out.push_str("; LazyFlags F={.old=c->rflags,.width=64,.defined=0};\n");
     if !points.is_empty() {
         out.push_str(&crate::emit_resume::entry(&points));
     }

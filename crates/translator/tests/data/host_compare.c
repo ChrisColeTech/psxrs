@@ -112,7 +112,7 @@ int main(void) {
       native(host);
       c.memory_base = (uint64_t)(uintptr_t)memory; c.memory_size = sizeof memory;
       c.gpr[4] = 0x100; c.gpr[6] = DATA; c.rflags = 2; c.mxcsr = 0x1f80;
-      k->lifted(&c);
+      lx_guest_call(&c, k->lifted);
       faults += fault.hit;
       if (differs(k, host, &c, why, sizeof why) && !bad++)
         snprintf(first, sizeof first, "rax=%llx rdx=%llx rcx=%llx: %.160s",

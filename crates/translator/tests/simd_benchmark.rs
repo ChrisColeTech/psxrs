@@ -92,11 +92,11 @@ fn fixture() -> &'static str {
 typedef struct Sample{double ns;uint64_t sum;}Sample;static volatile uint64_t consumed;
 #define DEFINE_RUN(NAME,CALL,OFFSET) __declspec(noinline) static Sample run_##NAME(void){Cpu c={0};c.mxcsr=0x1f80;uint64_t state=7,sum=0; \
   for(int i=0;i<32;i++)c.ymm[0].bytes[i]=(uint8_t)(i+1),c.ymm[1].bytes[i]=(uint8_t)(33-i); \
-  uint32_t old=lx_mxcsr_enter(&c);LARGE_INTEGER hz,a,b;QueryPerformanceFrequency(&hz);QueryPerformanceCounter(&a); \
+  uint32_t old=_mm_getcsr();lx_mxcsr_load(&c);LARGE_INTEGER hz,a,b;QueryPerformanceFrequency(&hz);QueryPerformanceCounter(&a); \
   for(unsigned i=0;i<2000000;i++){state=state*0x9e3779b97f4a7c15ull+0xd1b54a32d192ed03ull; \
     float x=(float)(int32_t)state,y=(float)(int32_t)(state>>32);memcpy(c.ymm[0].bytes,&x,4);memcpy(c.ymm[1].bytes,&y,4); \
     CALL;uint64_t q;memcpy(&q,c.ymm[0].bytes+OFFSET,8);sum^=q^state;} \
-  QueryPerformanceCounter(&b);lx_mxcsr_leave(&c,old);consumed^=sum;Sample s={(double)(b.QuadPart-a.QuadPart)*1e9/hz.QuadPart/2000000.0,sum};return s;}
+  QueryPerformanceCounter(&b);lx_mxcsr_fold(&c);_mm_setcsr(old);consumed^=sum;Sample s={(double)(b.QuadPart-a.QuadPart)*1e9/hz.QuadPart/2000000.0,sum};return s;}
 DEFINE_RUN(scalar,lx_add_ss(&c,0,0,0,1,0,0),0)
 DEFINE_RUN(v128,lx_add_ps128(&c,0,0,0,1,0,0),8)
 DEFINE_RUN(v256,lx_add_ps256(&c,0,0,0,1,0,0),24)

@@ -154,7 +154,7 @@ fn only_the_listed_points_get_a_label_and_a_case() {
     let plain = &emit_chunks(&functions, &EmitOptions::default()).unwrap()[0].c;
     assert!(!plain.contains("resume_pc"), "{plain}");
     // State is published by the call itself (to the callee's RIP), not after every instruction.
-    assert!(c.contains("c->rflags=lx_materialize(&F);lx_mxcsr_leave(c,LX_MXCSR);c->rip=0x2000ull"));
+    assert!(c.contains("c->rflags=lx_materialize(&F);c->rip=0x2000ull"));
     assert!(
         !c.contains("c->rflags=lx_materialize(&F);c->rip=0x1005ull"),
         "{c}"

@@ -115,7 +115,7 @@ static int run_round(const Case *k, int round, char *why, size_t n) {
   memcpy(window, before, WINDOW);
   load_lifted(&c);
   lifted_end = k->address + k->length;
-  k->lifted(&c);
+  lx_guest_call(&c, k->lifted);
   if (fault.hit) {
     if (fault.rip != k->address) return hex(why, n, "host fault elsewhere", 0, 0, fault.rip);
     /* `pop [rsp]` moves rsp to the guard page first: the lifted code stops at its bad access. */

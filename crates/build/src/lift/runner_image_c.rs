@@ -43,10 +43,13 @@ static int setup_tls(Cpu*c,uint64_t thread){uint64_t total=0,max=0;for(size_t i=
  *(uint64_t*)tcb=gtcb;*(uint64_t*)(tcb+8)=base+dto;*(uint64_t*)(tcb+0x10)=gtcb;
  *(uint64_t*)(tcb+0x28)=0x595e9fbd94fda766ull;if(thread<=1)for(size_t i=0;tls_slots[i];i++)
  *(uint64_t*)(guest_base+tls_slots[i])=gtcb;c->fs_base=gtcb;return 0;}
-/* The host's only way into the guest, at `c->rip`. A guest that stops early (`ud2`, say) can leave
-   its own MXCSR loaded, so the caller's is put back on every way out. */
-static void enter_guest(Cpu*c,uint64_t slot,uint64_t back){uint32_t host=_mm_getcsr();lx_dispatch(c);
-  lx_host_return(c,slot,back);_mm_setcsr(host);}
+/* The host's only way into the guest, at `c->rip`. The guest's MXCSR is loaded for all the guest
+   code that runs from here, and the caller's is put back on every way out (`lx_mxcsr_load` in
+   psxrs_cpu.h). Host imports put the caller's back for their own time (`host_csr`). */
+static __thread uint32_t host_csr=0x1f80;
+static void enter_guest(Cpu*c,uint64_t slot,uint64_t back){uint32_t host=_mm_getcsr(),outer=host_csr;
+  host_csr=host;lx_mxcsr_load(c);lx_dispatch(c);lx_host_return(c,slot,back);lx_mxcsr_fold(c);
+  host_csr=outer;_mm_setcsr(host);}
 static void run_at(Cpu*c,uint64_t a){uint64_t slot=c->gpr[4]-=8;lx_store(c,slot,8,LX_SENTINEL);c->rip=a;
   enter_guest(c,slot,LX_SENTINEL);}
 void lx_dynamic_dispatch(Cpu*c){unsigned char*p=guest_base+c->rip;if(p[0]==0xff&&p[1]==0x25){int32_t d;

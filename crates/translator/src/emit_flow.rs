@@ -77,15 +77,14 @@ pub fn sync_state(rip: u64) -> String {
     let stores = (0..16)
         .map(|index| format!("c->gpr[{index}]=r{index};"))
         .collect::<String>();
-    format!("{stores}c->rflags=lx_materialize(&F);lx_mxcsr_leave(c,LX_MXCSR);c->rip=0x{rip:x}ull;")
+    format!("{stores}c->rflags=lx_materialize(&F);c->rip=0x{rip:x}ull;")
 }
 
 fn reload_volatile() -> String {
-    let loads = [0, 1, 2, 4, 6, 7, 8, 9, 10, 11]
+    [0, 1, 2, 4, 6, 7, 8, 9, 10, 11]
         .into_iter()
         .map(|index| format!("r{index}=c->gpr[{index}];"))
-        .collect::<String>();
-    format!("{loads}if(LX_HAS_FP)LX_MXCSR=lx_mxcsr_enter(c);")
+        .collect()
 }
 
 /// The call returned only if the guest is at its return address with `rsp` just above the slot
