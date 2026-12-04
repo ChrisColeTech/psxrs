@@ -30,6 +30,9 @@ class Player:
         self.c, self.run, self.inconclusive = controller, controller.run, inconclusive
         self.pause = getattr(self.run, 'pause', time.sleep)
         self.turn, self.hold_button = None, None
+        # Fewer captures (each stalls a PS5 guest): no look after a shift, one after a rotation;
+        # the landing check proves both. Off unless the scenario asks (`lean = true`).
+        self.lean = bool(controller.spec.get('lean'))
         self.stats = dict(pieces=0, lines=0, mismatches=0, game_over=False, drops=[],
                           hold=None, reason=None)
 
@@ -57,7 +60,7 @@ class Player:
                                             **extra))
 
     def rotate(self, row, target):
-        for _ in range(ROUNDS):
+        for _ in range(1 if self.lean else ROUNDS):
             if self.turn is None and normalized(cells(row)) != target:
                 self.tap('Cross')
                 after = self.look('sustain-turn')
@@ -75,6 +78,12 @@ class Player:
         return row
 
     def shift(self, row, left):
+        if self.lean:  # no capture: the landing (its exact cells) proves the column
+            moves = left - min(x for x, _ in cells(row))
+            for _ in range(abs(moves)):
+                self.tap('Right' if moves > 0 else 'Left')
+            moved = [[x + moves, y] for x, y in cells(row)]
+            return dict(row, piece=sorted(moved), moved=moves)
         for _ in range(ROUNDS):
             moves = left - min(x for x, _ in cells(row))
             if not moves:
@@ -103,6 +112,8 @@ class Player:
                       observed_cells=len(got), lines=lines, exact=got == expected)
         self.stats['drops'].append(record)
         self.action('landing', row, after, record['exact'], hold=hold)
+        if row.get('moved'):  # lean: the shift is proved by this exact landing
+            self.action('lateral', row, after, record['exact'], moves=row['moved'])
         if record['exact']:
             self.stats['lines'] += lines
         else:

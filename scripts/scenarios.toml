@@ -363,6 +363,10 @@ about = "Playable: route, close the tutorial, ~4.5 min of move/camera/attack, ca
 [tetris-play]
 extends = "tetris-marathon"
 about = "Playable: Modern Marathon, ~7 min of verified placement, captures, fps"
+[tetris-play.controlled]
+kind = "tetris"
+sustain = 420
+lean = true  # fewer captures: none after a shift, one after a rotation (fps readout)
 
 # Current explicit navigation selections. A failed required screen stops either route.
 [tetris-route]

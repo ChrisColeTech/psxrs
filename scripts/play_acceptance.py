@@ -120,7 +120,7 @@ def build(folder, meta, result, activity=None, runtime_faults=()):
         process_cpu_percent=((frames or {}).get('presents') or {}).get('process_cpu_percent'),
         per_frame={key: (frames or {}).get(key) for key in (
             'fps', 'median', 'p95', 'p99', 'most', 'long_share', 'stalls',
-            'rolling_60s_min_fps', 'gate', 'error')},
+            'rolling_60s_min_fps', 'gate', 'error', 'away_from_captures')},
         audio=audio_verdict(counted['audio']))
 
 
@@ -144,5 +144,7 @@ def markdown(acceptance):
              'max %(most)s, >33.34 ms %(long_share)s%%, stalls >100 ms %(stalls)s, '
              'slowest rolling 60 s %(rolling_60s_min_fps)s fps' % frame,
              '- per-frame gate: %s' % (frame['gate'] or frame.get('error') or 'no rows'),
+             '- fps away from captures (no capture within 1 s): %s' % (
+                 frame.get('away_from_captures'),),
              '- audio verdict: %s' % a['audio']]
     return lines

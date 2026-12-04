@@ -499,6 +499,26 @@ machine load 17% (14–32%). No crash: player exit 0, no runtime fault, clean qu
 Screenshots: `build/play/20261204-042458-tetris-play/game/captures/070-sustain_moved.png`,
 `170-sustain_settled.png`, `288-sustain_landed.png` (kept for the owner).
 
+**Capture cost (frame rows of this run, 228 captures in 140–555 s):** a capture's
+request-to-reply is 109 ms (median), but the guest's worst frame around it is only **5.4 ms
+over the 20.5 ms median** (p90 8.9 ms, max 58.8 ms). Captures are ~1.8 s apart, so only
+4.0 s of frames lie more than 1 s from any capture: those run at **47.97 fps**, median
+20.5 ms — the same as the whole window (48.25 fps). So the 48 fps here is **not** capture
+stalls (unlike T1's 2–5 s PS5 stalls at 30% load); the whole movement window ran at ~20.5 ms
+frames. Different from T2 (57.9 fps, 15-s captures, Time Warp Score Attack): mode, capture
+rate and harness pipe traffic all differ, so the cause is unproven from this run.
+
+**Correction (lead, 2026-12-04):** Tetris Modern Marathon really runs at about **20.5 ms a
+frame (≈ 48 fps)** under this route; captures cost only about **5 ms** each and do not explain
+the gap to 60. The earlier "capture cadence" reading of the 48.3 fps is withdrawn.
+
+**Route change (CPU, not yet run):** there is no lighter board source than a capture (the
+pipe's `status` has counters, not the board). `tetris-play` now sets `lean = true`: no
+capture after a shift and one rotation round (one capture), the landing's exact cells prove
+both (a `lateral` action is recorded from the landing). Per piece ≤ 3 captures (rotated,
+landed, settled) instead of ≤ 5. The fps readout adds **fps away from captures** (frames
+ending > 1 s from any capture's request/reply; `play_frames.away`) beside the plain fps.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
