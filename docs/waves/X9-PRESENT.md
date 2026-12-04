@@ -861,3 +861,48 @@ Per 10 s window (7440b05f, reverted in 1acba406):
   binding layout, with every range read as now (through the patch paths). It saves the
   programs phase (1.85 ms) and the per-draw plan work, not the reads.
 - Watch looks in the same run: 160-180 ms per 10 s with audit-exec's look fix (2.6 s before).
+
+## What separates Neptunia's combat from 16.7 ms (2026-12-04, bus 04, `20261204-084015-rank-nep`)
+
+`neptunia-play`, host f3ddda74 (main b82c4587), progress and the thread-1 sampler on,
+nothing else of mine running. Combat windows have a median of 26.3-27.7 ms. Two stalls
+(5.8 s and 8.7 s), and the audio check failed on them (325 underruns); no runtime faults.
+
+**One steady combat window (379 frames in 10 s, 26.4 ms a frame):**
+
+| Who | What | ms/frame |
+|---|---|---:|
+| guest thread 1 | its own code (lifted 45%, runner 8%, outside 1%) | **14.2** |
+| guest thread 1 | waiting in `sceKernelWaitEqueue` (45%, one call site) | 11.9 |
+| interpreter | submit time | **11.6** |
+| recorder (beside it) | draws 1.6, batch waits 1.9, pipelines 0.4, other 0.6 | 4.5 |
+
+**The frame is serial:** the guest's own work, then it waits for its own buffer while the
+interpreter runs it (11.9 ms of wait against 11.6 of interpreter). Even an interpreter of 0
+leaves about 14.2 ms of guest work plus the GPU. **16.7 needs both:** the interpreter down to
+about 2 ms, or work that overlaps the guest's.
+
+**The interpreter's 11.6 ms:**
+
+| Part | ms/frame |
+|---|---:|
+| watch looks (2,820 a frame, 1.0 µs each) | 2.83 |
+| programs phase | 1.32 |
+| memory waits (`WAIT_REG_MEM`, for the GPU) | 0.97 |
+| draw packets | 0.71 |
+| pool takes | 0.43 |
+| buffer reads (774 MB in 10 s) | 0.51 |
+| tracking | 0.52 |
+| packet runs, kept streams, texture set-ups, DMA, constant engine, descriptors | about 1.6 |
+| the rest of the phases (reads and buffers bookkeeping) | about 2.7 |
+
+**Next cuts, each with an upper bound on the frame:**
+1. **One batched look per draw** instead of about 9 (audit-exec's API, `watch_many` with the
+   tracker's own answer). Bounded by the 2.83 ms of looks; about 2 ms if a batched look costs
+   about two single ones.
+2. **The narrower recipe** (signature → modules, second passes, read plans, binding layout;
+   every range read as now). Bounded by programs 1.32 plus the plan work, about 1.5-2 ms in
+   all.
+3. Both cut the wait one for one, which takes the frame to about 22-23 ms. **The rest, past
+   16.7, is the guest's own 14.2 ms**: lifted code and the runner, which is the recompiler's
+   and the runtime's work, not the GPU lanes'.
