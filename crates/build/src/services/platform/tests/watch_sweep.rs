@@ -11,7 +11,7 @@ use windows_sys::Win32::System::Memory::{
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
-use super::ProcessMemory;
+use super::super::ProcessMemory;
 
 /// winnt.h's `MEM_WRITE_WATCH`, which the runner reserves guest memory with
 /// (`runner_image_c.rs`); windows-sys doesn't name it.

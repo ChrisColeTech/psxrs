@@ -56,12 +56,12 @@ impl Tracker {
         let before = self.layout();
         let mut recorded = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
         for (union, members) in groups(&pages, WATCH_MERGE_GAP_PAGES) {
-            let Some(start) = base.checked_add(union.start() * WATCH_PAGE) else {
+            if base.checked_add(union.end() * WATCH_PAGE).is_none() {
                 continue;
-            };
+            }
             let size = (union.end() - union.start() + 1) * WATCH_PAGE;
             let report = recorded.report(base, size as usize, |written| {
-                memory.written(start, size as usize, written)
+                self.query(memory, base, union.clone(), written)
             });
             let Ok(epoch) = report else {
                 self.off.store(true, std::sync::atomic::Ordering::Relaxed);

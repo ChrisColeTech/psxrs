@@ -101,6 +101,7 @@ pub(super) fn has_translation(class: crate::model::Class, opcode: u16) -> bool {
             MASK_MOVE.iter().any(|row| row.0 == opcode)
                 || [
                     sop1::S_MOV_B32,
+                    sop1::S_BREV_B32,
                     sop1::S_MOV_B64,
                     sop1::S_AND_SAVEEXEC_B64,
                     sop1::S_SWAPPC_B64,

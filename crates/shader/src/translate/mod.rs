@@ -35,6 +35,7 @@ mod vector;
 mod vector_carry;
 mod vector_composite;
 mod vector_tables;
+mod vector_wide;
 mod vertex_input;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
