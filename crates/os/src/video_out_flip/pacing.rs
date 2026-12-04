@@ -47,13 +47,12 @@ impl Pacer {
         })
     }
 
-    /// A completion that the interval allowed before its vblank ticked (a late tick) still
-    /// takes the next vblank, so that tick completes nothing more.
-    pub(crate) fn completed(&mut self, rate: i32, at: Instant, vblank: u64) {
-        let next = self
-            .last
-            .map_or(0, |(_, taken)| taken + Self::vblanks(rate));
-        self.last = Some((at, vblank.max(next)));
+    /// The vblank recorded is the count as it is. The vblank thread ticks a little after each
+    /// tick's ideal time, so a completion the interval allows just before a tick is common
+    /// (Tetris, whose fps limit presents at 60.000 Hz); counting it into the coming vblank made
+    /// the next frame skip a whole vblank (25 ms frames, X9-NEP).
+    pub(crate) fn completed(&mut self, at: Instant, vblank: u64) {
+        self.last = Some((at, vblank));
     }
 }
 

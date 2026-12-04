@@ -153,8 +153,7 @@ pub(crate) fn complete(service: &Service, at: Instant, tick: bool) -> Result<(),
     let Some(flip) = port.pending.pop_front() else {
         return Ok(());
     };
-    let rate = port.flip_rate;
-    port.pacer.completed(rate, at, vblank);
+    port.pacer.completed(at, vblank);
     port.flip_count += 1;
     port.flip_time = process_time();
     port.flip_tsc = platform::read_tsc();

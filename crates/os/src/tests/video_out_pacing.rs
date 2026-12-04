@@ -37,7 +37,7 @@ fn run(rate: i32, frames: usize, work: impl Fn(usize) -> Duration, rule: Rule) -
         let at_submit =
             rule != Rule::Ticks && pacer.due(rate, zero + submit, count(ticked(submit)));
         let completion = if at_submit {
-            pacer.completed(rate, zero + submit, count(ticked(submit)));
+            pacer.completed(zero + submit, count(ticked(submit)));
             submit
         } else {
             let mut tick = submit.as_nanos().div_ceil(PERIOD.as_nanos()) as u64;
@@ -48,7 +48,7 @@ fn run(rate: i32, frames: usize, work: impl Fn(usize) -> Duration, rule: Rule) -
                     _ => pacer.due(rate, zero + at, count(tick)),
                 };
                 if allowed {
-                    pacer.completed(rate, zero + at, count(tick));
+                    pacer.completed(zero + at, count(tick));
                     break at;
                 }
                 tick += 1;
@@ -126,6 +126,36 @@ fn a_frame_after_a_late_one_waits_for_one_tick_only() {
     // Over the run, no more flips than vblanks.
     let last = new.last().copied().unwrap_or_default();
     assert!(new.len() as u64 <= ticked(last) + 1);
+}
+
+/// Tetris (X9-NEP): presents on the fps limit's 60.000 Hz grid, without waiting for their flips,
+/// against a vblank thread that ticks 0.3 ms after each tick's ideal time. A flip the interval
+/// lets complete just before a late tick must not take that tick's vblank too, or the next
+/// flip skips a vblank (25 ms frames).
+#[test]
+fn a_late_tick_costs_no_vblank() {
+    let (zero, late) = (Instant::now(), Duration::from_micros(300));
+    let mut pacer = Pacer::default();
+    let mut done: Vec<Duration> = Vec::new();
+    for frame in 1..2_000u32 {
+        let present = Duration::from_secs(1) / 60 * frame;
+        // The ticks the vblank thread has made by then.
+        let vblank = ticked(present.saturating_sub(late));
+        let completion = if pacer.due(0, zero + present, vblank) {
+            pacer.completed(zero + present, vblank);
+            present
+        } else {
+            let mut tick = vblank + 1;
+            while !pacer.due(0, zero + PERIOD * tick as u32, tick) {
+                tick += 1;
+            }
+            pacer.completed(zero + PERIOD * tick as u32, tick);
+            PERIOD * tick as u32 + late
+        };
+        done.push(completion);
+    }
+    let longest = gaps(&done).into_iter().max().unwrap_or_default();
+    assert!(longest < PERIOD * 3 / 2, "{longest:?}");
 }
 
 /// Whatever the work, each completion takes vblanks of its own (rate + 1 of them), at rates 0 to

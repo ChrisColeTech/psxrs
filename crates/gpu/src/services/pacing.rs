@@ -1,11 +1,4 @@
 //! Host-only wait after a completed game flip, outside renderer/presenter locks.
-//!
-//! The limit is kept on average with one frame of slack: a present may go as soon as the one
-//! before it could have, plus one period, so a title that stays under the limit on average
-//! never waits for the jitter of its frames. A title paced by its console's vblank (59.94 Hz,
-//! under the 60 Hz limit) therefore never waits here. With no slack, every frame that came
-//! early was held to a 60.000 Hz grid of its own, which drifted against the vblank and kept
-//! Neptunia's flips off the ticks: about 1.3 ms a frame, a combat median of 16.8 ms (X9-NEP).
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -13,7 +6,6 @@ pub use crate::constants::HOST_FPS;
 
 #[derive(Default)]
 pub struct Deadline {
-    /// When the next present may go.
     next: Option<Duration>,
 }
 
@@ -25,9 +17,7 @@ impl Deadline {
         }
         let period = Duration::from_secs_f64(1.0 / f64::from(fps));
         let due = self.next.unwrap_or(now).max(now);
-        // The one after may go a period after this one could have, or at once if this one
-        // went later than that: the slack is one frame, never more.
-        self.next = Some(self.next.map_or(due, |next| (next + period).max(due)));
+        self.next = Some(due + period);
         due.saturating_sub(now)
     }
 
