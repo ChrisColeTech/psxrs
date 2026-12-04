@@ -261,6 +261,13 @@ about = "S1: as tetris-profile with a capture every 15 s and thread 4 (submit) s
 watch_every = 15
 env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10", "PSXRS_LIFT_SAMPLE=4"]
 
+# Lane 1 S2/S4 Tetris A/B (before/after hosts, same package): frame rows and progress (alone
+# batches, present time), a capture every 15 s, no sampler.
+[tetris-ab]
+extends = "tetris-profile"
+about = "A/B: route and watch, frame rows + progress, a capture every 15 s, no sampler"
+watch_every = 15
+
 # Current explicit navigation selections. A failed required screen stops either route.
 [tetris-route]
 extends = "tetris-gameplay"
