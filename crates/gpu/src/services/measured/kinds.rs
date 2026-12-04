@@ -75,9 +75,13 @@ pub(crate) enum Span {
     Indices,
     Streams,
     Bindings,
+    /// A PS4 draw's descriptor words, read for both of its passes (`renderer/draw_words.rs`).
+    DescriptorWords,
+    /// Asking the device for a texture's kept image (`renderer/draw_looks.rs`).
+    KeptLookups,
 }
 
-pub(super) const SPANS: [&str; 27] = [
+pub(super) const SPANS: [&str; 29] = [
     "command reads",
     "packet runs",
     "draw packets",
@@ -105,6 +109,8 @@ pub(super) const SPANS: [&str; 27] = [
     "indices",
     "streams",
     "bindings",
+    "descriptor words",
+    "kept lookups",
 ];
 
 /// What may come between two reads of one place. **This only counts them. It isn't a rule for
