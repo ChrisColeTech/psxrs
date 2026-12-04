@@ -32,13 +32,14 @@ pub(super) fn line(times: &gpu::Gfx10Times, repeats: &gpu::Gfx10Textures) -> Str
 
 /// The parts of the vertex stages, inside their time.
 fn vertex(times: &gpu::Gfx10Times) -> String {
-    const NAMES: [&str; 6] = [
+    const NAMES: [&str; 7] = [
         "program",
         "fetch plan",
         "module",
         "bound",
         "relink",
         "geometry",
+        "fetch decode (in the plan)",
     ];
     let each = NAMES.iter().zip(times.vertex_parts).map(|(name, spent)| {
         let microseconds = spent.time.as_micros() / u128::from(spent.count.max(1));

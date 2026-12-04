@@ -55,6 +55,7 @@ fn the_line_names_every_part() {
             spent(4_500, 1_000),
             spent(4_500, 450),
             spent(0, 0),
+            spent(4_500, 45),
         ],
     };
     let repeats = gpu::Gfx10Textures {
@@ -70,7 +71,7 @@ fn the_line_names_every_part() {
          memory 12 ms, 90 safe-buffer waits 3 ms and 90 flips 40 ms\nlift progress gfx10 \
          vertex stage: 4500 program 450 ms (100 us), 4500 fetch plan 90 ms (20 us), 4500 module \
          900 ms (200 us), 4500 bound 1000 ms (222 us), 4500 relink 450 ms (100 us), 0 geometry 0 \
-         ms (0 us)\nlift progress gfx10 reads: 6000 buffers 3072.0 MB 2000 ms, 1000 textures 512.0 MB \
+         ms (0 us), 4500 fetch decode (in the plan) 45 ms (10 us)\nlift progress gfx10 reads: 6000 buffers 3072.0 MB 2000 ms, 1000 textures 512.0 MB \
          900 ms, 4500 formatted loads 1.5 MB 50 ms, 4000 index lists 0.0 MB 10 ms\nlift \
          progress gfx10 textures: 1000 reads, 120 of them again in the same draw and 700 again \
          in another draw of the same buffer\n"

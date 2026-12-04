@@ -66,7 +66,8 @@ pub(super) fn plan(
     memory: &dyn GuestAccess,
 ) -> Result<Vec<FetchedBuffer>, Error> {
     let failed = |error: shader::Error| Error::Shader(format!("the vertex fetch: {error}"));
-    let plan = shader::fetch_plan(binary).map_err(failed)?;
+    let plan = gfx10_times::timed(Part::FetchDecode, || shader::fetch_plan(binary));
+    let plan = plan.map_err(failed)?;
     // The plan only knows that a word couldn't be read, not why.
     let mut reason = None;
     let mut word = |address: u64| {

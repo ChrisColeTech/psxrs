@@ -59,9 +59,11 @@ pub(crate) enum Part {
     VertexRelink,
     /// Inside a vertex stage: a rectangle list's geometry module.
     VertexGeometry,
+    /// Inside the fetch plan: decoding the program's loads (`shader::fetch_plan`).
+    FetchDecode,
 }
 
-const PARTS: usize = 22;
+const PARTS: usize = 23;
 
 /// How many of one part there were, their time, and the guest bytes they read (0 for a part
 /// that isn't a read).
@@ -92,7 +94,7 @@ pub struct Gfx10Times {
     pub vertex_stages: Spent,
     pub pixel_stages: Spent,
     /// The parts of a vertex stage, in `Part`'s order.
-    pub vertex_parts: [Spent; 6],
+    pub vertex_parts: [Spent; 7],
 }
 
 /// Each part's count, nanoseconds and bytes.
