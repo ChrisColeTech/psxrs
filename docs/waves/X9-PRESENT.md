@@ -757,3 +757,26 @@ Host 93bb8284 (6f646a61, 9b87c2f8, c6cf0dc7).
     words a draw reads change between draws (addresses inside the descriptors), so a word
     match is too strict. It costs nothing measurable; a narrower key (shape bits only, as
     `Key::with_tables` masks) is the follow-up.
+
+### Masked second pass (3d5f4735) and G45 (59c51a7e): correctness pair, bus 02
+
+- **Device suite:** 1,507 passed, 0 failed. `device_batch_label` passes, so G45 is closed.
+- **Neptunia** (`20261204-080447-g4-nep`, host 1b84db13 on main with audit-exec's look and
+  patch work): no runtime faults, completed, with correct captures.
+  - Machine load during play was 27-28% (12-17% on the last run), with audit-exec's game
+    on bus 04. Frames are a median 32.1 ms, p95 35.2, not comparable with the last 28.9.
+  - **Interpreter ranking**, per frame (308 frames, submit time 18.1 ms):
+
+    | Part | ms/frame |
+    |---|---:|
+    | watch looks (2,835 a frame, 2.95 µs each) | 8.4 |
+    | programs phase | 1.85 |
+    | memory waits (the title's `WAIT_REG_MEM`) | 1.03 |
+    | draw packets | 0.90 |
+    | buffers phase | 0.90 |
+    | buffer reads (654 MB in 10 s) | 0.55 |
+    | pool takes | 0.47 |
+    | packet runs, kept streams, texture set-ups, DMA, constant engine, descriptors | about 1.9 |
+
+  - Texture reads are 0 and streams are 42 MB in 10 s (G47's patching works). The looks
+    didn't get cheaper per look in this run (2.95 µs, against 2.5 before).
