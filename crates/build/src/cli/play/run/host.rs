@@ -21,6 +21,15 @@ impl FrontHost for RunHost {
         if let Some(graphics) = &self.graphics {
             graphics.cancel_host_wait();
         }
+        self.panel.close();
+    }
+
+    fn close_ready(&mut self) -> Result<bool, String> {
+        if !self.panel.stopped() {
+            return Ok(false);
+        }
+        self.closing.begin(self.graphics.clone());
+        self.closing.ready()
     }
 
     fn set_fps_limit(&mut self, fps: u32) -> Result<(), String> {

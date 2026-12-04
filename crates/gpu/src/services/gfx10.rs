@@ -23,15 +23,14 @@ mod device;
 mod effects;
 mod report;
 mod state;
+mod submission;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use os::{AgcDisplay, AgcQueue, CommandBuffer, GuestAccess, RegistryError};
 
-use crate::constants::HOST;
 use crate::formats::gfx10::decode;
-use crate::formats::pm4;
 use crate::model::Error;
 use crate::model::gfx10::Command;
 use crate::services::gfx10_times::{self, Part};
@@ -97,9 +96,13 @@ impl Gfx10Queue {
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, Option<State>>, RegistryError> {
-        self.state
-            .lock()
-            .map_err(|_| RegistryError::new(HOST, "gfx10 queue", "the lock is poisoned"))
+        self.state.lock().map_err(|_| {
+            RegistryError::new(
+                crate::constants::HOST,
+                "gfx10 queue",
+                "the lock is poisoned",
+            )
+        })
     }
 }
 
@@ -109,6 +112,9 @@ fn run(words: &[u32], state: &mut State, outside: Outside<'_>) -> Result<(), Err
         let stop = |reason| Error::command(offset, reason);
         let (command, length) = decode(words, offset).map_err(stop)?;
         step(&command, state, outside).map_err(|reason| {
+            if matches!(reason, Error::LifecycleStop(_)) {
+                return reason;
+            }
             let rest = report::rest(words, offset, state.clone(), outside);
             Error::command(offset, format!("{reason}\n{rest}"))
         })?;
@@ -117,7 +123,7 @@ fn run(words: &[u32], state: &mut State, outside: Outside<'_>) -> Result<(), Err
     Ok(())
 }
 
-fn step(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Result<(), String> {
+fn step(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Result<(), Error> {
     if state.apply(command, outside.memory)? {
         return Ok(());
     }
@@ -130,7 +136,7 @@ fn step(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Resul
 }
 
 /// What a command does once the state has taken what it holds.
-fn act(command: &Command<'_>, state: &State, outside: Outside<'_>) -> Result<(), String> {
+fn act(command: &Command<'_>, state: &State, outside: Outside<'_>) -> Result<(), Error> {
     match *command {
         Command::Draw { source, count, .. } => device::draw(outside, state, source, count)?,
         Command::Nothing | Command::Ordering => {}
@@ -156,45 +162,5 @@ impl AgcQueue for Gfx10Queue {
     fn frame_done(&self) -> Result<(), RegistryError> {
         *self.lock()? = None;
         Ok(())
-    }
-}
-
-impl Gfx10Queue {
-    /// Runs one buffer to its end, or to the command that stops it.
-    fn execute(
-        &self,
-        buffer: CommandBuffer,
-        display: &dyn AgcDisplay,
-        guest: &dyn GuestAccess,
-    ) -> Result<(), RegistryError> {
-        let mut held = self.lock()?;
-        crate::services::gfx10_textures::buffer_starts();
-        self.counts.submitted();
-        self.points.fetch_add(1, Ordering::Relaxed);
-        let refuse = |error: Error| {
-            let name = format!("the gfx10 buffer at {:#x}", buffer.address);
-            RegistryError::new(HOST, "gfx10 submit", format!("{name}: {error}"))
-        };
-        let source = self.source.as_deref();
-        let check = |address, bytes| device::check_memory(source, address, bytes);
-        let memory = Checked::new(guest, &check);
-        let mut bytes = vec![0; buffer.bytes as usize];
-        memory.read(buffer.address, &mut bytes)?;
-        let words = pm4::words(&bytes).map_err(refuse)?;
-        let state = match &mut *held {
-            Some(state) => state,
-            empty => empty.insert(State::new().map_err(refuse)?),
-        };
-        let outside = Outside {
-            display,
-            memory: &memory,
-            guest,
-            source,
-            counts: &self.counts,
-            points: &self.points,
-        };
-        let ended = device::finished(run(&words, state, outside), source).map_err(refuse);
-        self.counts.ended(ended.is_ok());
-        ended
     }
 }

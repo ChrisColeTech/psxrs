@@ -45,6 +45,8 @@ pub(super) struct DrawObjects {
     pub rectangles: Option<Arc<super::rectangles::Count>>,
     /// What the draw's samples are counted with, when they are.
     pub samples: Option<super::samples::Samples>,
+    /// The token its count is kept under once its batch has finished, when it is counted.
+    pub counted: Option<u64>,
 }
 
 impl DrawObjects {
@@ -86,6 +88,7 @@ impl DrawObjects {
             index_buffer: None,
             rectangles,
             samples: None,
+            counted: None,
         };
         for (index, stage) in stages.into_iter().flatten().enumerate() {
             objects.stage_set(stage, objects.sets[index], targets, held)?;

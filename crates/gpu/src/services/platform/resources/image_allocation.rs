@@ -52,14 +52,19 @@ impl Allocation {
             .view_type(view_type)
             .format(info.format)
             .subresource_range(range(aspect));
-        // SAFETY: preserves the existing whole-image view construction; owned until Drop.
-        created.view = unsafe { device.create_image_view(&view, None) }
-            .map_err(|error| vk_error("image-view creation", error))?;
+        if needs_view(info.usage) {
+            // SAFETY: sampled/storage/attachment usage permits views (04441); owned until Drop.
+            created.view = unsafe { device.create_image_view(&view, None) }
+                .map_err(|error| vk_error("image-view creation", error))?;
+        }
         Ok(Arc::new(created))
     }
 }
 impl ViewDevice for Allocation {
     fn create(&self, key: &ViewKey) -> Result<vk::ImageView, Error> {
+        if self.view == vk::ImageView::null() {
+            return Err(Error::Request(words::TRANSFER_VIEW.into()));
+        }
         // SAFETY: this allocation owns the live image; caller's validated key names its view.
         unsafe {
             self.context
@@ -73,6 +78,17 @@ impl ViewDevice for Allocation {
         unsafe { self.context.device.destroy_image_view(view, None) };
     }
 }
+
+fn needs_view(usage: vk::ImageUsageFlags) -> bool {
+    usage.intersects(
+        vk::ImageUsageFlags::SAMPLED
+            | vk::ImageUsageFlags::STORAGE
+            | vk::ImageUsageFlags::COLOR_ATTACHMENT
+            | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
+            | vk::ImageUsageFlags::INPUT_ATTACHMENT,
+    )
+}
+
 impl Drop for Allocation {
     fn drop(&mut self) {
         // SAFETY: all sampled view owners released their parent Arcs; submitted draws retain
@@ -81,6 +97,25 @@ impl Drop for Allocation {
             self.context.device.destroy_image_view(self.view, None);
             self.context.device.destroy_image(self.image, None);
             self.context.device.free_memory(self.memory, None);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn transfer_images_have_no_view_but_shader_and_attachment_images_do() {
+        let transfer = vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST;
+        assert!(!needs_view(transfer));
+        for usage in [
+            vk::ImageUsageFlags::SAMPLED,
+            vk::ImageUsageFlags::STORAGE,
+            vk::ImageUsageFlags::COLOR_ATTACHMENT,
+            vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+            vk::ImageUsageFlags::INPUT_ATTACHMENT,
+        ] {
+            assert!(needs_view(transfer | usage));
         }
     }
 }

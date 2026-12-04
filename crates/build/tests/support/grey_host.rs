@@ -70,6 +70,7 @@ pub const SURFACE: Surface = Surface {
 pub struct Host {
     thread: Option<std::thread::JoinHandle<()>>,
     panel: StopPanel,
+    closing: Option<std::thread::JoinHandle<Result<(), String>>>,
 }
 
 impl FrontHost for Host {
@@ -95,9 +96,40 @@ impl FrontHost for Host {
     fn quit_requested(&mut self) {
         STOP.store(true, Ordering::Release);
         CLOSING.store(true, Ordering::Release);
+        self.panel.close();
+    }
+
+    fn close_ready(&mut self) -> Result<bool, String> {
+        if self
+            .thread
+            .as_ref()
+            .is_some_and(|thread| !thread.is_finished())
+            || !self.panel.stopped()
+        {
+            return Ok(false);
+        }
         if let Some(thread) = self.thread.take() {
             thread.join().expect("presenter");
         }
+        if let Some(worker) = &self.closing {
+            if !worker.is_finished() {
+                return Ok(false);
+            }
+            self.closing
+                .take()
+                .expect("close worker")
+                .join()
+                .expect("close")?;
+            return Ok(true);
+        }
+        let video = Arc::clone(GRAPHICS.get().expect("graphics"));
+        self.closing = Some(std::thread::spawn(move || {
+            if let Some(host) = video.get() {
+                host.close_window().map_err(|error| error.to_string())?;
+            }
+            Ok(())
+        }));
+        Ok(false)
     }
 
     fn frames(&mut self) -> Frames {

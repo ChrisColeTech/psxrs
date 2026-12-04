@@ -2,7 +2,8 @@
 
 //! Depth tests on a surface with HTILE in batches, on physical device 1. Opt-in:
 //! `PSXRS_VULKAN=1`. A test is checked when it is recorded and joins the open batch; a clear
-//! stays alone and counted, so no batch holds one; every point where the CPU could act still
+//! joins it counted and waits, and the first test after it finishes that batch (`alone`, with
+//! the draws before the clear) before it is checked (P06); every point where the CPU could act still
 //! finishes the batch, and a test after it is refused; a guest write to HTILE between two tests
 //! of one batch refuses the second, and the first is still drawn. Each condition of the study
 //! (`docs/waves/TETRIS.md`, W-HTILE) has a case here. The batches are counted by the process,
@@ -68,17 +69,18 @@ fn tests_share_a_batch_and_each_condition_still_ends_one() {
             Ok(0)
         );
         shown(&title, wanted, "two tests");
-        assert_eq!(batches(), [("target shown", 1, 2), ("alone", 2, 2)], "{z}");
+        assert_eq!(batches(), [("target shown", 1, 2), ("alone", 1, 2)], "{z}");
         assert_eq!(title.queue.counts().htile_tests, 2);
         assert_eq!(title.get(AROUND.0, AROUND.1), before, "never written");
     }
-    // A clear between two tests ends the batch: the first test and the red draw before the
-    // second clear are finished by it, then the clear is alone, and the last test sees 0.5.
+    // Alternating clears and tests keep their waits: each test after a clear ends the batch
+    // that holds it (the first test, the red draw and the second clear end together), and
+    // the last test sees 0.5.
     let title = prepared().expect("the device");
     let all = [clear(&[]), writes_red(), clear(&[]), test(0.375)].concat();
     assert_eq!(title.submit(&all), Ok(0));
     shown(&title, GREEN, "a clear between");
-    assert_eq!(batches(), [("target shown", 1, 1), ("alone", 4, 5)]);
+    assert_eq!(batches(), [("target shown", 1, 1), ("alone", 2, 5)]);
     // Each point between two tests ends the batch before it acts, and the test after it is
     // refused. A write ends nothing, and the buffer's end, after the stop, finishes the first.
     let label = LABEL as u32;
@@ -101,7 +103,7 @@ fn tests_share_a_batch_and_each_condition_still_ends_one() {
         let all = [clear(&[]), writes_red(), vec![point], test(0.125)].concat();
         println!("{name}");
         refused(&title, &all, &["HTILE at 0x80000", POINT]);
-        assert_eq!(batches(), [(reason, 1, 1), ("alone", 2, 2)], "{name}");
+        assert_eq!(batches(), [(reason, 1, 1), ("alone", 1, 2)], "{name}");
         assert_eq!(title.queue.counts().htile_tests, 1, "{name}");
         assert_eq!(title.submit(&[flip()]), Ok(0), "{name}");
         shown(&title, SHOWN_RED, name);
@@ -110,7 +112,7 @@ fn tests_share_a_batch_and_each_condition_still_ends_one() {
     // second test's own check finds it, and the first test is still drawn.
     let title = prepared().expect("the device");
     let changed = vec![title.get(HTILE, 1)[0] ^ 0xff];
-    // Two reads at the clear and one at the first test come before it.
+    // Two reads for the clear (queued, settled) and one at the first test come before it.
     title.write_after_reads(HTILE, 3, changed);
     let all = [clear(&[]), writes_red(), test(0.125)].concat();
     refused(
@@ -118,7 +120,7 @@ fn tests_share_a_batch_and_each_condition_still_ends_one() {
         &all,
         &["HTILE at 0x80000", "which something wrote after"],
     );
-    assert_eq!(batches(), [("buffer end", 1, 1), ("alone", 2, 2)]);
+    assert_eq!(batches(), [("buffer end", 1, 1), ("alone", 1, 2)]);
     assert_eq!(title.queue.counts().htile_tests, 1);
     assert_eq!(title.submit(&[flip()]), Ok(0));
     shown(&title, SHOWN_RED, "a guest write");

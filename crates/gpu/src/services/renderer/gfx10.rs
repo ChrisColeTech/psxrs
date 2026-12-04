@@ -14,6 +14,7 @@ mod fetch;
 mod fixed;
 pub(super) mod htile;
 pub(super) mod modules;
+mod pending;
 mod programs;
 mod range;
 mod reader;

@@ -4,11 +4,11 @@
 
 use ash::vk;
 
-use super::Presenter;
+use super::{Presenter, fill::Fill};
 use crate::model::{Error, SurfaceShape};
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::RenderDevice;
-use crate::services::platform::resources::{HostBuffer, four_byte_texels, layers};
+use crate::services::platform::resources::{HostBuffer, Image, four_byte_texels, layers};
 
 /// Refuses a flip of a target whose texels don't have four bytes, as a display buffer's do:
 /// the copy between the two formats would be invalid.
@@ -34,6 +34,18 @@ impl Presenter {
             return Ok(false);
         };
         check(format, address)?;
+        self.present_image(target, address, shape)?;
+        Ok(true)
+    }
+
+    /// Copies the top-left `shape` of `target` (four-byte texels, checked by the caller) into
+    /// the retained image and shows it, in one submission when a back buffer is acquired.
+    pub(super) fn present_image(
+        &mut self,
+        target: &mut Image,
+        address: u64,
+        shape: SurfaceShape,
+    ) -> Result<(), Error> {
         if shape.width > target.extent.width || shape.height > target.extent.height {
             return Err(Error::Unsupported(format!(
                 "the {} x {} display buffer at {address:#x} is larger than the target rendered \
@@ -42,33 +54,10 @@ impl Presenter {
             )));
         }
         self.hold(shape)?;
-        let Some(upload) = self.upload.as_mut() else {
-            return Err(Error::Driver("the upload image was not created".into()));
-        };
-        let (device, image) = (self.context.device.clone(), &mut upload.image);
-        self.commands.run(None, None, |buffer| {
-            let (reading, writing) = (
-                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-            );
-            target.transition(buffer, reading);
-            image.transition(buffer, writing);
-            let color = layers(vk::ImageAspectFlags::COLOR);
-            let region = [vk::ImageCopy::default()
-                .src_subresource(color)
-                .dst_subresource(color)
-                .extent(image.extent.into())];
-            // SAFETY: both images are live, in the layouts named and of four-byte colour
-            // formats, whose texels a copy keeps; the region is inside both. The target's
-            // format and size were checked above, and display formats have four bytes.
-            unsafe {
-                device.cmd_copy_image(buffer, target.image, reading, image.image, writing, &region);
-            }
-            Ok(())
-        })?;
-        upload.from_target = true;
-        self.show()?;
-        Ok(true)
+        if let Some(upload) = self.upload.as_mut() {
+            upload.from_target = true;
+        }
+        self.show(Fill::Target(target))
     }
 
     /// The surface last shown: its shape and its bytes as they were presented.
