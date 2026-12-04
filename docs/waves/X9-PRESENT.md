@@ -686,3 +686,18 @@ side drains first, and the `VkQueue` lock stays.
 
 Reads paths aren't restructured: F3 (audit-exec) changes them underneath. I merge main
 before each step.
+
+### As built (46152f2f), and where it differs from the plan
+
+- The recorder is a second `CommandThread`. Draws count as its items, and the queue holds
+  at most 640 (`renderer/recorder.rs`).
+- **The kept-texture index stays on the device**, read under its lock. A queued upload
+  that isn't kept yet only costs a re-read. Moving it to the interpreter wasn't needed for
+  correctness.
+- **gfx10:** draws that neither test nor clear HTILE, and whose depth surface has no
+  waiting clear, are queued. The others drain the queue and run against the device as now
+  (counted clears and checks).
+- **The executor's `finish` at each buffer's end still waits** for the recorder and its
+  batches. So the overlap is the recording during the buffer, and the buffer-end batch wait
+  (3.5 ms a frame on Neptunia) stays on the interpreter. Moving that wait is the next step,
+  if the device runs show it matters.
