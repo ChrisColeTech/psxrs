@@ -744,3 +744,29 @@ waited on the CPU. Almost none overlaps.
 
 **Next.** One Neptunia progress run with `4940de7` names the split. Then the design goes to the
 lead as a lane 1 plus lane 2 change.
+
+**Survey of label use (risk check, from source and logs, before any code):**
+
+- **Neptunia (PS4).**
+  - Per frame (wm-a, `measured points`): 1 command buffer, 10 fences, 9 labels,
+    **0 interrupts, 0 events**, and 1 in-stream memory wait.
+  - Its end-of-pipe packets raise no end-of-pipe event, so deferring them needs **no lane 2
+    event change** for this title.
+  - The labels are read either by a later packet (the one memory wait: today `Ordered::before`
+    within a submit) or by guest CPU code, which the logs can't show.
+  - Thread 104's 42,000 `scePthreadYield` calls a frame fit a CPU poll. Deferral makes a poller
+    see the label later, when the GPU is done, as on the console; a single read straight after
+    submit would see "not yet", which the console allows too.
+  - The pending writes must outlive the submit, so that the next submit's packets still order
+    against them (`before` across submits).
+- **Tetris (PS5):** a `RELEASE_MEM` already finishes the draws in the stream and writes its
+  label at once (`gfx10/effects.rs:26-60`). The PS4 executor's deferred queue isn't used, so the
+  change doesn't touch Tetris.
+- **Design narrowed by this:**
+  - Defer only label-only end-of-pipe writes.
+  - An end-of-pipe that raises an interrupt keeps today's submit-return completion, so no title
+    needs late events. The lane 2 part is then empty unless a title shows interrupt-raising
+    end-of-pipes on its critical path.
+
+**Neptunia run prepared:** host `target\ab-nep` (main `4711c91` + `a27a82c` + `4940de7`,
+`c6b27226…`). The copy is relinked with it in this worktree: image `06956de9…`, main's runner.
