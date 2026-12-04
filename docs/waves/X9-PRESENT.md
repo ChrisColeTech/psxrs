@@ -915,6 +915,19 @@ about 2 ms, or work that overlaps the guest's.
 - The 780 textures (503 MB) re-read after it came from a host older than audit-exec's
   in-flight fix (1258ec05). They are to be checked again on a host from main.
 
+## Cut 2 result: dropped
+
+`20261204-085932-cut2e-nep` (bus 04, host b2ff98af):
+- **Correctness:** the route passed and there were no runtime faults. The audio check failed
+  on 4 stalls of 1.2-3.6 s (99 underruns).
+- **Combat:** a median of 26.8-29.0 ms. The interpreter's submit time is 12.4 ms a frame.
+- **The programs phase was 1.46 ms a frame (1.32 before),** with the new "program checks"
+  timer taking 0.26 ms out of it. Building and hashing the key wasn't the cost, so the
+  recipe is out (removal committed after b27d2812); the timer stays.
+- What the phase still holds, by the code: the fetch pointer's read, the image-table
+  second pass (table reads and their comparison), both stages' links (route vectors, their
+  hash and lookup), and the draw's start of measuring. Not separated yet.
+
 ## Cut 1 plan: one exact-range look per draw (for audit-exec's review; no code in its files until it agrees)
 
 **Now.** Each binding's read makes its own look: textures (`texture_watch::since`), streams
