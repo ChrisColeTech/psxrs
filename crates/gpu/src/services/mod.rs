@@ -1,4 +1,5 @@
 mod batch_times;
+mod close_gate;
 mod completion;
 mod diagnostics;
 mod draw_buffers;

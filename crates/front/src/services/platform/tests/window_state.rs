@@ -78,6 +78,7 @@ fn with_state(name: &str, test: impl FnOnce(&mut State<'_>, &Rc<RefCell<Seen>>))
         title: Title::new("fixture"),
         shows: Default::default(),
         axes: Default::default(),
+        close_started: None,
     };
     test(&mut state, &seen);
     drop(state);

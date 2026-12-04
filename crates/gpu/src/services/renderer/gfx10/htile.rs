@@ -19,7 +19,8 @@
 //! - **The HTILE holds what it did at that clear.** It is read before and after the clear,
 //!   and both must be the same. Every test compares all of it, when it is recorded.
 //!
-//! A test joins the open batch once it is checked; a clear stays alone and counted.
+//! A test joins the open batch once it is checked; a clear joins it counted, and is settled
+//! before anything that depends on it (`pending.rs`, P06).
 //!
 //! **What this can't show (open in docs/waves/TETRIS.md):**
 //! - A CPU write of the bytes that HTILE already holds, between the clear and the test, that
@@ -43,6 +44,7 @@ use std::collections::HashMap;
 
 use os::GuestAccess;
 
+use super::pending::{Pending, one};
 use super::refuse;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::Target;
@@ -66,18 +68,15 @@ struct Clear {
     held: Result<Vec<u8>, String>,
 }
 
-/// The last full clear of each surface, by the surface's address.
+/// The last full clear of each surface, by the surface's address, and the clears that wait in
+/// the open batch (`pending.rs`).
 #[derive(Default)]
-pub(in crate::services::renderer) struct Cleared(HashMap<u64, Clear>);
-
-/// Whether a clear that `passed` this many samples covered the whole surface.
-pub(super) fn covers(request: &DrawRequest, target: &Target, passed: Option<u64>) -> bool {
-    let one = request.geometry.is_some() && (request.count, request.instances) == (3, 1);
-    let (width, height) = (target.layout.width, target.layout.height);
-    one && passed == Some(u64::from(width) * u64::from(height))
+pub(in crate::services::renderer) struct Cleared {
+    done: HashMap<u64, Clear>,
+    pub(super) pending: Vec<Pending>,
 }
 
-fn read(target: &Target, memory: &dyn GuestAccess) -> Result<Vec<u8>, String> {
+pub(super) fn read(target: &Target, memory: &dyn GuestAccess) -> Result<Vec<u8>, String> {
     let (address, bytes) = target.htile().ok_or("the surface has no HTILE")?;
     let mut held = vec![0; bytes as usize];
     let read = memory.read(address, &mut held);
@@ -87,12 +86,13 @@ fn read(target: &Target, memory: &dyn GuestAccess) -> Result<Vec<u8>, String> {
 impl Cleared {
     /// Draws, and answers whether it tested depth with HTILE. `used` has the last point before
     /// the draw where the CPU could act. `memory` is the guest's, without the check for
-    /// targets. A clear on a surface with HTILE is alone in its batch and finished when this
-    /// returns, so its record is there before the next draw is checked. A test is checked in
-    /// full and then recorded into the open batch, as any other draw: the check reads only
-    /// the record, the point and guest memory, which no draw changes, and every point where
-    /// the CPU could see what a draw did finishes the batch first (`docs/waves/TETRIS.md`,
-    /// W-HTILE).
+    /// targets. A clear on a surface with HTILE joins the open batch, counted, and waits
+    /// (`pending.rs`); the clears that wait are settled before a test, before another draw on
+    /// a waiting surface and before a second clear of one, so a record is there before the
+    /// draw that needs it is checked. A test is checked in full and then recorded into the
+    /// open batch, as any other draw: the check reads only the record, the point and guest
+    /// memory, which no draw changes, and every point where the CPU could see what a draw did
+    /// finishes the batch first (`docs/waves/TETRIS.md`, W-HTILE).
     pub(super) fn draw(
         &mut self,
         device: &mut RenderDevice,
@@ -103,24 +103,40 @@ impl Cleared {
         match used {
             // Neither rule applies: it joins the open batch, which the queue finishes before
             // anything the CPU could see (`gfx10/device.rs`, `finish`).
-            None => device.record(request).map(|()| false),
+            None => {
+                if let Some(depth) = &request.depth
+                    && self.waits_on(depth.target.address)
+                {
+                    self.settle(device, memory)?;
+                }
+                device.record(request).map(|()| false)
+            }
             Some((Use::Tests(target), point)) => {
+                self.settle(device, memory)?;
                 self.check(&target, point, memory)?;
                 device.record(request).map(|()| true)
             }
             Some((Use::Clears(target), point)) => {
-                let before = read(&target, memory);
-                let passed = device.draw_counting(request)?;
-                if covers(request, &target, passed) {
-                    self.add(&target, point, before, read(&target, memory));
+                if self.waits_on(target.address) {
+                    self.settle(device, memory)?;
                 }
+                let before = read(&target, memory);
+                let token = device.record_counting(request)?;
+                let one = one(request);
+                self.queue(Pending {
+                    target,
+                    point,
+                    before,
+                    token,
+                    one,
+                });
                 Ok(false)
             }
         }
     }
 
     /// Records a full clear, with what the HTILE held before and after it.
-    fn add(
+    pub(super) fn add(
         &mut self,
         target: &Target,
         point: u64,
@@ -132,14 +148,19 @@ impl Cleared {
             (Ok(_), Ok(_)) => Err("it changed during the clear".to_owned()),
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
-        self.0.insert(target.address, Clear { point, held });
+        self.done.insert(target.address, Clear { point, held });
     }
 
     /// Refuses a test that the host's image might not answer as the console would.
-    fn check(&self, target: &Target, point: u64, memory: &dyn GuestAccess) -> Result<(), Error> {
+    pub(super) fn check(
+        &self,
+        target: &Target,
+        point: u64,
+        memory: &dyn GuestAccess,
+    ) -> Result<(), Error> {
         let htile = target.layout.htile;
         let what = format!("a depth test on a surface with HTILE at {htile:#x}");
-        let Some(clear) = self.0.get(&target.address) else {
+        let Some(clear) = self.done.get(&target.address) else {
             return refuse(format!("{what}, which no draw has cleared in full"));
         };
         if clear.point != point {

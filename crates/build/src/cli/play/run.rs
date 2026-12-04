@@ -33,6 +33,7 @@ pub struct RunHost {
     opening: String,
     /// Shows why the run stopped, over its last frame.
     panel: StopPanel,
+    closing: super::closing::Closing,
 }
 
 impl RunHost {
@@ -63,6 +64,7 @@ impl RunHost {
             thread: None,
             route: PadRoute::default(),
             panel: StopPanel::default(),
+            closing: super::closing::Closing::default(),
         })
     }
 

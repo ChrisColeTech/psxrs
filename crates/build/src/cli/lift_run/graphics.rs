@@ -4,7 +4,7 @@
 //! names a folder.
 
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
@@ -17,6 +17,8 @@ pub struct Graphics {
     host: OnceLock<Result<gpu::Host, String>>,
     submits: AtomicU32,
     pacing: Arc<gpu::Pacer>,
+    /// Orders lazy device construction against close, including a close before the first flip.
+    closing: Mutex<bool>,
 }
 
 pub fn create(window: Option<isize>) -> Arc<Graphics> {
@@ -25,10 +27,20 @@ pub fn create(window: Option<isize>) -> Arc<Graphics> {
         host: OnceLock::new(),
         submits: AtomicU32::new(0),
         pacing: Arc::new(gpu::Pacer::default()),
+        closing: Mutex::new(false),
     })
 }
 
 impl Graphics {
+    /// Called off the window thread; HWND stays live until this returns successfully.
+    pub fn close_window(&self) -> Result<(), String> {
+        let mut closing = self.closing.lock().map_err(|e| e.to_string())?;
+        *closing = true;
+        if let Some(Ok(host)) = self.host.get() {
+            host.close_window().map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
     /// With `PSXRS_X6_SUBMIT_DUMP`: each draw command buffer's bytes as
     /// `submit-<n>-<index>.bin` in that folder, written before anything executes.
     fn dump(
@@ -84,6 +96,14 @@ impl Graphics {
     }
 
     fn host(&self) -> Result<&gpu::Host, RegistryError> {
+        let closed = || RegistryError::new(os::LIFECYCLE_STOP, "device", "presentation is closed");
+        let closing = self
+            .closing
+            .lock()
+            .map_err(|error| RegistryError::new("gpu", "device", error.to_string()))?;
+        if *closing {
+            return Err(closed());
+        }
         self.host
             .get_or_init(|| {
                 let options = gpu::HostOptions {
@@ -127,7 +147,7 @@ impl GraphicsHost for Graphics {
     fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {
         let host = self.host()?;
         // When it shows nothing, the flip goes on to `present`, which counts it.
-        let counted = |shown: &Result<bool, RegistryError>| *shown != Ok(false);
+        let counted = |shown: &Result<bool, RegistryError>| *shown == Ok(true);
         measure_when(Kind::Flip, || host.present_rendered(surface), counted)
     }
 
@@ -136,8 +156,8 @@ impl GraphicsHost for Graphics {
         buffers: &[(CommandBuffer, CommandBuffer)],
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
-        self.dump(buffers, memory)?;
         let host = self.host()?;
+        self.dump(buffers, memory)?;
         measure(Kind::Submit, || host.submit(buffers, memory))
     }
 
@@ -149,3 +169,7 @@ impl GraphicsHost for Graphics {
         self.host()?.frame_done()
     }
 }
+
+#[cfg(test)]
+#[path = "tests/graphics_close.rs"]
+mod close_tests;
