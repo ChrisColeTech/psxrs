@@ -5,7 +5,8 @@
 //! submits counted since the previous flip with their time. Then what the renderer spent since
 //! the previous row (`gpu::frame_parts`): its reads, programs (PS4, with their compiles),
 //! pipelines, batch sends, batch waits and lock waits in ms, and how many shader modules were
-//! translated and Vulkan pipelines created, which tells first-use work apart. Independent of
+//! translated and Vulkan pipelines created, which tells first-use work apart. Then each kind of
+//! draw read (`gpu::READ_KINDS`): its ms and bytes, and the watch's looks in ms. Independent of
 //! `PSXRS_LIFT_PROGRESS`: a run can have its rows without the detailed timers.
 
 use std::io::Write;
@@ -77,8 +78,16 @@ impl<W: Write> Rows<W> {
         let interval = interval.map_or_else(String::new, |time| format!("{:.3}", ms(time)));
         let spent = parts.since(&self.parts);
         self.parts = parts;
+        let mut kinds = String::new();
+        for (index, (time, bytes)) in spent.read_kinds.iter().enumerate() {
+            kinds.push_str(&format!(",{:.3}", ms(*time)));
+            // The last kind is the watch's looks, which read no bytes.
+            if index + 1 < spent.read_kinds.len() {
+                kinds.push_str(&format!(",{bytes}"));
+            }
+        }
         let row = format!(
-            "{:.3},{interval},{:.3},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{},{}\n",
+            "{:.3},{interval},{:.3},{},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{:.3},{},{}{kinds}\n",
             ms(now.saturating_duration_since(self.start)),
             ms(took),
             self.submits,

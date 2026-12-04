@@ -2,15 +2,14 @@ use std::time::{Duration, Instant};
 
 use super::super::graphics_rate::Kind;
 use super::Rows;
-
-const HEADER: &str = "#end_ms,interval_ms,flip_ms,submits,submit_ms,reads_ms,programs_ms,\
-                      pipelines_ms,batches_ms,batch_waits_ms,waits_ms,modules,pipelines\n";
+use crate::constants::frames::HEADER;
 
 fn text(rows: Rows<Vec<u8>>) -> String {
     String::from_utf8(rows.into_inner()).expect("utf-8 rows")
 }
 
-/// The renderer's totals with `ms` in every phase and `made` modules and pipelines.
+/// The renderer's totals with `ms` in every phase and every read kind, `ms * 10` bytes in each
+/// kind, and `made` modules and pipelines.
 fn totals(ms: u64, made: u64) -> gpu::FrameParts {
     let time = Duration::from_millis(ms);
     gpu::FrameParts {
@@ -22,7 +21,31 @@ fn totals(ms: u64, made: u64) -> gpu::FrameParts {
         waits: time,
         modules: made,
         pipelines_made: made * 2,
+        read_kinds: [(time, ms * 10); gpu::READ_KINDS.len()],
     }
+}
+
+/// The read-kind columns of a row where each kind spent `ms` and read `ms * 10` bytes: the
+/// looks, last, have no bytes column.
+fn kinds(ms: u64) -> String {
+    let each = format!(",{ms}.000,{}", ms * 10).repeat(gpu::READ_KINDS.len() - 1);
+    format!("{each},{ms}.000")
+}
+
+/// The header names each read kind in `gpu::READ_KINDS`' order, ms and bytes, looks in ms.
+#[test]
+fn the_header_names_every_read_kind() {
+    let mut expected = String::new();
+    for kind in gpu::READ_KINDS {
+        expected.push_str(&format!(",read_{kind}_ms"));
+        if kind != "looks" {
+            expected.push_str(&format!(",read_{kind}_bytes"));
+        }
+    }
+    assert!(
+        HEADER.ends_with(&format!("pipelines{expected}\n")),
+        "{HEADER}"
+    );
 }
 
 /// The start's wall-clock time and the header, then one row per flip: the first has no
@@ -55,9 +78,12 @@ fn a_row_per_flip_with_its_submits() {
         text(rows),
         format!(
             "#start_unix_ms=1700000000123\n{HEADER}\
-             10.000,,2.250,1,1.500,1.000,2.000,3.000,1.000,1.000,1.000,1,2\n\
-             27.000,17.000,1.000,2,7.000,2.000,4.000,6.000,2.000,2.000,2.000,3,6\n\
-             44.000,17.000,1.000,0,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0,0\n"
+             10.000,,2.250,1,1.500,1.000,2.000,3.000,1.000,1.000,1.000,1,2{}\n\
+             27.000,17.000,1.000,2,7.000,2.000,4.000,6.000,2.000,2.000,2.000,3,6{}\n\
+             44.000,17.000,1.000,0,0.000,0.000,0.000,0.000,0.000,0.000,0.000,0,0{}\n",
+            kinds(1),
+            kinds(2),
+            kinds(0)
         )
     );
 }

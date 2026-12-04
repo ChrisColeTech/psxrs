@@ -1,4 +1,5 @@
 mod context;
+mod context_memory;
 mod depth_clamp;
 mod device_features;
 mod device_name;
@@ -6,6 +7,7 @@ mod device_order;
 mod dispatch;
 mod graphics;
 mod pipeline;
+mod pipeline_cache;
 mod present;
 mod present_support;
 mod queue;

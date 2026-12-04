@@ -3,17 +3,22 @@ spent its time on, from the per-frame rows. Phases are the frame rows' `*_ms` co
 the base five (lane 1's per-frame submit phases, when the host writes them), plus `present`
 (the flip), `capture` (a harness capture overlapped the frame) and `outside submit` (the rest:
 guest code, HLE, transport). Count columns (any extra column not ending in `_ms`, e.g. shader
-translations and pipeline creations) are summed per group. Without phase columns a frame's
-submit is one phase, `submit`. Only reads.
+translations and pipeline creations) are summed per group, and so are the read kinds
+(`read_<kind>_ms`, `read_<kind>_bytes`): they split the reads, so they are never phases of their
+own. Without phase columns a frame's submit is one phase, `submit`. Only reads.
 """
 import statistics
 
 from play_frames import STALL_MS, captures, read, select, shift
 
+# The frame rows' read-kind columns' prefix (`constants/frames.rs`).
+READ_KIND = 'read_'
+
 
 def phases(row):
     """The frame's time by phase, in ms."""
-    extra = {name[:-3]: value for name, value in row['extra'].items() if name.endswith('_ms')}
+    extra = {name[:-3]: value for name, value in row['extra'].items()
+             if name.endswith('_ms') and not name.startswith(READ_KIND)}
     found = dict(extra) if extra else dict(submit=row['submit'])
     found['present'] = row['flip']
     found['outside submit'] = max(0.0, row['interval'] - row['submit'] - row['flip'])
@@ -28,7 +33,16 @@ def overlaps(row, offset, taken, margin=0.05):
 
 
 def counts(row):
-    return {name: value for name, value in row['extra'].items() if not name.endswith('_ms')}
+    """The row's counts and its read kinds' ms and bytes."""
+    return {name: value for name, value in row['extra'].items()
+            if not name.endswith('_ms') or name.startswith(READ_KIND)}
+
+
+def shown(name, value):
+    """A summed count as the table shows it: bytes in MB, ms to a tenth."""
+    if name.endswith('_bytes'):
+        return '%s %.1f MB' % (name[:-6], value / 1e6)
+    return '%s %s' % (name, round(value, 1) if name.endswith('_ms') else '%g' % value)
 
 
 def table(folder, intervals, longest=STALL_MS):
@@ -62,7 +76,7 @@ def markdown(found):
     lines += ['| phase | frames | seconds | median ms | max ms | counts |',
               '|---|---|---|---|---|---|']
     for entry in found:
-        named = ', '.join('%s %g' % item for item in sorted(entry['counts'].items()))
+        named = ', '.join(shown(*item) for item in sorted(entry['counts'].items()))
         lines.append('| %(phase)s | %(frames)d | %(seconds)s | %(median_ms)s | %(max_ms)s | '
                      % entry + (named or '-') + ' |')
     return lines

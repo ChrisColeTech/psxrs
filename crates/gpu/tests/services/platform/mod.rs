@@ -1,5 +1,7 @@
 #[path = "../../../src/services/platform/context.rs"]
 mod context;
+#[path = "../../../src/services/platform/context_memory.rs"]
+mod context_memory;
 #[path = "../../../src/services/platform/depth_clamp.rs"]
 mod depth_clamp;
 #[path = "../../../src/services/platform/device_features.rs"]
@@ -8,6 +10,8 @@ mod device_features;
 mod device_name;
 #[path = "../../../src/services/platform/device_order.rs"]
 mod device_order;
+#[path = "../../../src/services/platform/pipeline_cache.rs"]
+mod pipeline_cache;
 #[path = "../../../src/services/platform/present_support.rs"]
 mod present_support;
 #[path = "../../../src/services/platform/queue.rs"]

@@ -46,6 +46,21 @@ class Stalls(unittest.TestCase):
         self.assertIn('| programs | 2 |', text)
         self.assertIn('pipelines 3, shaders 4', text)
 
+    def test_read_kinds_split_the_reads_and_are_never_phases(self):
+        header = '#end_ms,interval_ms,flip_ms,submits,submit_ms,reads_ms,programs_ms,' \
+                 'read_textures_ms,read_textures_bytes,read_looks_ms'
+        self.write(header, [
+            '1000.0,20.0,1.0,1,10.0,5.0,2.0,4.0,100,1.0',
+            '1200.0,200.0,1.0,1,190.0,150.0,20.0,140.0,2500000,8.0',
+            '1400.0,200.0,1.0,1,180.0,150.0,20.0,130.0,1500000,9.0'])
+        found = play_stalls.table(self.folder, [[0, 10]])
+        self.assertEqual([(entry['phase'], entry['frames']) for entry in found], [('reads', 2)])
+        self.assertEqual(found[0]['counts'], dict(read_textures_ms=270.0,
+                                                  read_textures_bytes=4000000.0,
+                                                  read_looks_ms=17.0))
+        text = '\n'.join(play_stalls.markdown(found))
+        self.assertIn('read_looks_ms 17.0, read_textures 4.0 MB, read_textures_ms 270.0', text)
+
     def test_old_rows_group_the_submit_as_one_phase(self):
         self.write('#end_ms,interval_ms,flip_ms,submits,submit_ms',
                    ['1000.0,20.0,1.0,1,10.0', '1200.0,200.0,1.0,1,180.0'])

@@ -46,9 +46,11 @@ impl State<'_> {
             .layout(self.pipeline_layout)];
         // SAFETY: shader and pipeline layout are live; no derivative pipeline is used.
         let pipelines = unsafe {
-            self.context
-                .device
-                .create_compute_pipelines(vk::PipelineCache::null(), &compute, None)
+            self.context.device.create_compute_pipelines(
+                self.context.pipeline_cache.handle(),
+                &compute,
+                None,
+            )
         }
         .map_err(|(_, error)| vk_error("compute-pipeline creation", error))?;
         self.pipeline = pipelines

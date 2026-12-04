@@ -7,6 +7,7 @@ mod kinds;
 mod lines;
 mod open;
 mod packets;
+pub(crate) mod read_kinds;
 pub(crate) mod same_draw;
 mod totals;
 
@@ -20,6 +21,8 @@ use kinds::Place;
 pub(crate) use kinds::{Compared, Kind, Span};
 use open::{Frame, Open, Seen};
 pub(crate) use packets::packet;
+/// `read` and `spent` also count each kind of read for the frame rows (`read_kinds`).
+pub(crate) use read_kinds::{read, spent};
 use totals::Totals;
 
 static ON: AtomicBool = AtomicBool::new(false);
@@ -72,7 +75,7 @@ pub fn take_measures() -> Vec<String> {
 }
 
 /// Does `work` and adds its own time, without the timers inside it, to `span`.
-pub(crate) fn spent<T>(span: Span, work: impl FnOnce() -> T) -> T {
+fn measured_span<T>(span: Span, work: impl FnOnce() -> T) -> T {
     let Some(outer) = with(|open| open.enter(Some(span))) else {
         return work();
     };
@@ -116,7 +119,7 @@ pub(crate) fn draw<R, T>(request: R, draw: impl FnOnce(&R) -> T, keep: impl FnOn
 }
 
 /// Does `work`, which reads `bytes` bytes at `address` for a draw.
-pub(crate) fn read<T>(kind: Kind, address: u64, bytes: u64, work: impl FnOnce() -> T) -> T {
+fn measured_read<T>(kind: Kind, address: u64, bytes: u64, work: impl FnOnce() -> T) -> T {
     if !on() {
         return work();
     }
