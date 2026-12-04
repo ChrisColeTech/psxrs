@@ -58,6 +58,15 @@ impl KeptStreams {
         Some(Arc::clone(&held.bytes))
     }
 
+    /// The kept bytes of exactly `at`, shared, without counting a use.
+    pub fn kept(&self, at: Range) -> Option<Arc<[u8]>> {
+        let held = self
+            .held
+            .get(&at)
+            .filter(|held| held.bytes.len() as u64 == at.1);
+        held.map(|held| Arc::clone(&held.bytes))
+    }
+
     /// Whether the kept bytes of `at` are `bytes`.
     pub fn same(&self, at: Range, bytes: &[u8]) -> bool {
         self.held.get(&at).is_some_and(|held| *held.bytes == *bytes)
@@ -146,7 +155,17 @@ pub(in crate::services::renderer) fn watched_range(
             return Ok(StreamBytes::Kept(bytes));
         }
     }
-    let bytes = read(kind, (memory, pool), address, count)?;
+    // Changed since kept bytes: only the pages written since are read again (`kept_patch.rs`).
+    let held = pool.streams.kept(at).filter(|_| !watched.unchanged);
+    let kept_since = since.zip(held.as_deref());
+    let patch = kept_since.map(|(since, bytes)| (bytes, since));
+    let bytes = match patch {
+        Some(patch) => {
+            let reading = (kind, watching, checking);
+            super::kept_patch::changed_bytes(Some(patch), (memory, pool), at, reading)?
+        }
+        None => read(kind, (memory, pool), address, count)?,
+    };
     let same = kept && pool.streams.same(at, &bytes);
     watch_check::note(watching, (&watched, kept, same), at);
     if let Some(stamp) = watched.stamp {

@@ -135,8 +135,12 @@ pub fn watch_check_lines() -> String {
     ]
     .into_iter()
     .map(|kind| counts(kind).line(kind.name()))
+    .chain([patched::lines()])
     .collect()
 }
+
+#[path = "watch_patched.rs"]
+pub mod patched;
 
 impl WatchChecks {
     /// The progress line for `name`s, or nothing before the first use.
