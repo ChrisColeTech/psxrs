@@ -4,10 +4,12 @@
 use os::GuestAccess;
 use shader::{UntypedFormat, WordPath};
 
+use super::super::module_key::SHAPE_BITS;
 use super::super::modules::{Module, Modules};
 use crate::model::Error;
 
-/// The words of each image descriptor behind a pointer.
+/// The words of each image descriptor behind a pointer, held to the bits a module is compiled
+/// for (`module_key::SHAPE_BITS`): what the key keeps, so equal words are an equal key.
 pub(super) fn image_tables(
     module: &Module,
     modules: &mut Modules,
@@ -18,8 +20,9 @@ pub(super) fn image_tables(
     let behind = images.filter(|r| !r.location.hops.is_empty());
     let reads = &module.image_reads;
     reads.with(&mut modules.read_scratch, user_data, memory, |words| {
+        let shape = |words: &[u32]| words.iter().map(|word| word & SHAPE_BITS).collect();
         behind
-            .map(|r| Ok((r.location.clone(), words.next()?.to_vec())))
+            .map(|r| Ok((r.location.clone(), shape(words.next()?))))
             .collect()
     })
 }

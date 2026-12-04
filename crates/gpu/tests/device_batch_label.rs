@@ -1,6 +1,6 @@
 #![allow(clippy::expect_used)]
 
-//! Opt-in (`PSXRS_VULKAN=1`): on physical device 1, through `gpu::Host`, a label is written
+//! Opt-in (`PSXRS_VULKAN=1`): on the `PSXRS_GPU_BUS` card, through `gpu::Host`, a label is written
 //! only when the draws before it are done, and a flip finds nothing left to do. (One test: the
 //! phase counts are the process's.)
 
@@ -24,8 +24,8 @@ fn counts() -> (u64, u64) {
     (draws.expect("draws"), batches.expect("batches"))
 }
 
-/// The scene's memory, with the counts at each write to the label.
-struct Watched<'a>(&'a Memory, Mutex<Vec<(u64, u64)>>);
+/// The scene's memory, with each value written to the label and the counts at its write.
+struct Watched<'a>(&'a Memory, Mutex<Vec<(u32, (u64, u64))>>);
 
 impl GuestAccess for Watched<'_> {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
@@ -34,7 +34,8 @@ impl GuestAccess for Watched<'_> {
 
     fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
         if address == LABEL {
-            self.1.lock().expect("counts").push(counts());
+            let value = u32::from_le_bytes(bytes[..4].try_into().expect("a word"));
+            self.1.lock().expect("counts").push((value, counts()));
         }
         self.0.write(address, bytes)
     }
@@ -75,11 +76,19 @@ fn a_label_is_written_after_its_draws_are_done() {
     let ran = host.submit(&[(commands, none)], &watched);
     ran.expect("submit");
     let seen = watched.1.into_inner().expect("counts");
-    // Two draws and their batch; one draw that a data write says nothing about; its batch,
-    // before the next label; and nothing between that one and the last.
-    assert_eq!(seen, [(2, 1), (1, 0), (0, 1), (0, 0)]);
-    // The last draw's batch ended with the submit, so a flip has none to end.
-    assert_eq!(counts(), (1, 1));
+    // The writes keep packet order. Draws are recorded on the recorder's thread (docs/12 F4),
+    // so how many were recorded at a write isn't fixed; the batches sent are.
+    let values: Vec<u32> = seen.iter().map(|(value, _)| *value).collect();
+    assert_eq!(values, [1, 2, 3, 3]);
+    let batches: Vec<u64> = seen.iter().map(|(_, (_, batches))| *batches).collect();
+    // The end of pipe sends the first two draws' batch. The data write sends nothing. The
+    // first end of shader sends the third draw's; the second has nothing new to send, and the
+    // buffer's end sends the fourth's. Both end-of-shader writes land at the buffer's end.
+    assert_eq!(batches, [1, 0, 2, 0]);
+    let (left, after) = counts();
+    let drawn: u64 = seen.iter().map(|(_, (draws, _))| *draws).sum();
+    assert_eq!((drawn + left, after), (4, 0));
+    // Every batch ended with the submit, so a flip has none to end.
     let frame = pixels_of(&host, &memory, 3);
     assert_eq!(counts(), (0, 0));
     assert!(frame.iter().all(|value| *value == 127 || *value == 128));
