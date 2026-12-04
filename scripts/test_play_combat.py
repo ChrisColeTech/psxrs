@@ -1,4 +1,4 @@
-"""C2 strict combat checkpoints and proved sustained cycles: synthetic images and fakes only."""
+"""C2 strict combat checkpoints (HUD mask, camera, minimap, HP bar): synthetic images only."""
 import json
 from pathlib import Path
 import sys
@@ -7,12 +7,8 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import play_activity
 import play_combat
-import play_controls
 import play_preflight
-import play_sustain
-from test_play_controls import Run
 from test_play_observation import image
 
 HUD_BOX, MOVE_BOX = [0.0, 0.7, 0.2, 0.3], [0.4, 0.3, 0.2, 0.3]
@@ -99,6 +95,38 @@ class Checkpoints(unittest.TestCase):
         empty = combat.measure('move_left', rows['a'], rows['b'], rows['e'])
         self.assertEqual((empty['passed'], empty['why'][:7]), (False, 'nothing'))
 
+    def test_the_locked_hp_bar_is_found_by_its_chevron_and_a_hit_beats_its_baseline(self):
+        def locked(hp, chevron=True, scenery=False):
+            def pixels(x, y):
+                if x / 1920 < 0.2 and y / 1080 >= 0.7:  # the HUD panel of `frame`
+                    return (200, 40, 40) if (x // 8) % 2 else (20, 20, 20)
+                if 396 <= y <= 406 and 680 <= x < 680 + 197 * hp:
+                    return (230, 40, 50)
+                if scenery and 300 <= y <= 304 and 100 <= x < 300:
+                    return (230, 40, 50)  # a red banner with no chevron under it
+                if chevron and 440 <= y <= 460 and 770 <= x <= 790:
+                    return (250, 235, 170)
+                return (60, 60, 60)
+            return image(pixels)
+        path, data = manifest(self.folder)
+        data['responses']['attack'] = dict(
+            type='hpbar', rows=[100, 800], shortest=12, full_width=197,
+            chevron_below=[20, 75, 25], chevron_pixels=6, min_drop=0.03, margin=0.02)
+        path.write_text(json.dumps(data), encoding='utf-8')
+        with mock.patch('play_png.decode', return_value=frame()):
+            combat = play_combat.Combat(play_combat.load(path))
+        rows = {name: dict(combat.observe(picture, name, True), capture=name)
+                for name, picture in (('full', locked(1.0, scenery=True)), ('hit', locked(0.6)),
+                                      ('less', locked(0.55)), ('none', locked(0.6, False)))}
+        hit = combat.measure('attack', rows['full'], rows['full'], rows['hit'])
+        self.assertEqual((hit['change'], hit['passed']), (0.396, True))
+        drift = combat.measure('attack', rows['full'], rows['hit'], rows['less'])
+        self.assertFalse(drift['passed'])  # 0.05 drop after a 0.4 drop with no input
+        self.assertTrue(combat.measure('lock_on', rows['none'], rows['none'],
+                                       rows['full'])['passed'])
+        self.assertFalse(combat.measure('lock_on', rows['full'], rows['full'],
+                                        rows['none'])['passed'])  # no chevron: no bar
+
     def test_manifest_absent_unreviewed_incomplete_or_weak_is_never_ready(self):
         self.assertIsNone(play_combat.load(self.folder / 'none.json'))
         path, data = manifest(self.folder)
@@ -140,63 +168,6 @@ class Checkpoints(unittest.TestCase):
             combat_references=str(self.folder / 'neptunia-combat.json')))
         with self.assertRaisesRegex(ValueError, 'missing reference|reviewed manifest'):
             play_preflight.references(scenario)
-
-
-class Observer:
-    """States from a scripted list; its combat checker's measures from another."""
-    def __init__(self, states, responses):
-        self.states, self.responses, self.combat = iter(states), iter(responses), self
-    def observe(self, path): return dict(next(self.states, dict(state='unknown')))
-    def ready(self, kind, row): return row['state'] == 'play'
-    def measure(self, kind, base, before, after):
-        passed = next(self.responses, False)
-        return dict(kind=kind, change=30 if passed else 12, baseline=5, min_change=20,
-                    margin=10, passed=passed)
-
-
-class StrictCycles(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.folder = Path(temp.name)
-
-    def controller(self, states, responses):
-        spec = dict(kind='neptunia', sustain=30)
-        return play_controls.Controller(Run(self.folder), spec, Observer(states, responses))
-
-    def test_every_cycle_action_is_proved_and_the_budget_passes_the_gate(self):
-        play = dict(state='play', overlay_gone=True)
-        c = self.controller([dict(state='tutorial')] * 2 + [play] * 400, [True] * 400)
-        c.drive()
-        result = play_activity.load(self.folder)
-        self.assertEqual(result['sustained']['reason'], 'sustained budget completed')
-        self.assertGreaterEqual(result['sustained']['cycles'], 1)
-        self.assertEqual(result['sustained']['mismatches'], 0)
-        self.assertTrue(result['sustained_verified'])
-        self.assertTrue(result['input_response_verified'])
-        proved = [a for a in result['actions'] if a['kind'] != 'close']
-        self.assertTrue(all(a['measured']['baseline'] == 5 for a in proved))
-        table = '\n'.join(play_activity.markdown(result, dict(rows=[], flips=0, seconds=0,
-                                                              fps=None, faults=[],
-                                                              frame_source='-',
-                                                              accepted_presents='-',
-                                                              ps5_submit_counters='-')))
-        self.assertIn('| 30 / 5 (20, 10) |', table)  # each response beside its baseline
-
-    def test_a_missing_response_or_the_encounter_ending_fails_the_sustained_gate(self):
-        play = dict(state='play', overlay_gone=True)
-        c = self.controller([dict(state='tutorial')] * 2 + [play] * 400,
-                            [True] * 6 + [False] + [True] * 400)
-        c.drive()
-        self.assertEqual(play_activity.load(self.folder)['sustained']['mismatches'], 1)
-        self.assertFalse(play_activity.load(self.folder)['sustained_verified'])
-        # 2 after-close + 4 probes x 3 captures + one cycle action (3) + the next base: then
-        # the HUD is gone, so the cycle stops before its input.
-        c = self.controller([dict(state='tutorial')] * 2 + [play] * 18, [True] * 400)
-        c.drive()
-        result = play_activity.load(self.folder)
-        self.assertTrue(result['sustained']['reason'].startswith('combat state ended'))
-        self.assertFalse(result['sustained_verified'])
 
 
 if __name__ == '__main__':

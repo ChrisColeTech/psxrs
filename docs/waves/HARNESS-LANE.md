@@ -379,6 +379,57 @@ manifest is reviewed).
   misses the minimum); with **min 9 / margin 5: 12/12** here and 6/8 on the first set
   (18/20 overall). Proposed: `min_change 9`, `margin 5`.
 
+### C2 attack built: lock-on HP bar, periodic gate (lead decisions 2026-12-04)
+
+- `play_hpbar.py`: the locked target's bar is a red run whose left end + half the full width
+  sits over the cream lock-on chevron (20–75 px below); its red length over the full width
+  (197 px) is the HP fraction. Red scenery without a chevron is ignored.
+- `play_combat` response `type: hpbar`: a lock-on is proved by the bar appearing; an attack
+  by the bar's drop beating the drop over its no-input interval by `margin` (≥ `min_drop`);
+  a bar gone after the attack while the minimap loses ≥ `defeat_dots` enemy-dot samples is a
+  **defeat**. Minimap centroids now carry their dot count.
+- `play_combat_cycle.py` (strict sustained C2): each cycle = lock-on, three attacks, move left,
+  camera right, move right, camera left. Moves/camera proved per press; the cycle's attacks
+  proved together (one hit or defeat, after a proved lock-on). Over the sample the locked HP
+  must fall by `progress_drop` in all, or an enemy must be defeated (`progressed`);
+  `sustained_verified` requires it. The strict probes skip the single attack (cycles prove it).
+- Kept hits triples, `fraction()` per lock-on/attack (base, before, after): lock-ons found
+  the bar in 4/6; attack drops 0.995→0.964, 0.142→0.091, 0.685→0.365, 0.36→0.137 (hits),
+  0.36→gone (likely a defeat), and misses at full HP (1.0→1.0); target switches show as rises
+  (0.066 → 0.68 on lock-on). By the cycle rule: cycles 1, 2, 3, 5 proved; 4 (no bar at all)
+  and 6 (bar lost before the attack) fail. The full-manifest pass through `play_combat` was
+  stopped for the quiet window and will be finished before the manifest is final.
+- Tests: `test_play_combat.py` (HP bar found by its chevron, a hit beats its baseline, a
+  drift does not, lock-on needs the bar), `test_play_combat_cycle.py` (one hit per cycle
+  proves it; a defeat counts; misses, no progress, a failed press or the encounter ending
+  fail). Python suite 196 OK.
+
+**Proposed full manifest for review (not installed; HP bar values from this evaluation):**
+
+```json
+{"reviewed": true,
+ "hud": {"objective": {"file": "combat/hud.png", "region": [0.02,0.155,0.12,0.04], "limit": 3, "mask": 190},
+         "duties":    {"file": "combat/hud.png", "region": [0.06,0.055,0.22,0.035], "limit": 3, "mask": 190},
+         "name":      {"file": "combat/hud.png", "region": [0.02,0.72,0.05,0.22], "limit": 3, "mask": 190}},
+ "responses": {
+   "camera": {"region": [0.25,0.05,0.5,0.3], "min_change": 30, "margin": 5},
+   "move":   {"type": "minimap", "centre": [1755,169], "radius": 105, "min_change": 9, "margin": 5},
+   "attack": {"type": "hpbar", "rows": [100,800], "shortest": 12, "full_width": 197,
+              "chevron_below": [20,75,25], "chevron_pixels": 6, "min_drop": 0.03,
+              "margin": 0.02, "progress_drop": 0.2, "defeat_dots": 6}}}
+```
+
+### C4 — plan (run pending the GPU queue)
+
+Tetris Time Warp's own mode list (sources: the Netflix *Tetris Time Warp* help page and GOG
+reviews of *Tetris Forever*; to be confirmed in-game): **Score Attack** (endless, warps on —
+what C1 used), **Modern Marathon** (150 lines, **no Time Warps**, modern board, Hold),
+**1989 Marathon** (150 lines, no warps, 1989 board), a 3-minute Time Attack (warps stop the
+clock), plus 40-line variants added later. Modern Marathon is the candidate for the §7.4
+600-s sample on one board style (with its own baseline). Scenario `tetris-modes`: route to
+the game-type list, capture every entry (Down ×5), take the second entry (expected Modern
+Marathon), its setup, then the C1 policy for 400 s; records the first stop, if any.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

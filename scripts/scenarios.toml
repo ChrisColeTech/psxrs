@@ -313,6 +313,34 @@ cycle = [["lock_on", "L2", 0.3], ["attack", "Square", 0.3], ["attack", "Square",
          ["lock_on", "L2", 0.3], ["attack", "Square", 0.3], ["move_left", "LLeft", 0.8],
          ["move_right", "LRight", 0.8]]
 
+# C4 survey: route to Time Warp's game-type list, capture every entry (Down x5), go back,
+# take the second entry (documented as Modern Marathon: 150 lines, no Time Warps; to be
+# confirmed by the captures), then the C1 placement policy until the first stop.
+[tetris-modes]
+extends = "tetris-controlled"
+about = "C4: capture the game-type list, start the second type, sustained placement to first stop"
+seconds = 630
+window = [0, 630]
+frames = true
+route = [
+  {screen = "title", limit = 15, settle = 5, wait = 300, press = "Cross"},
+  {screen = "menu", limit = 32, settle = 3, wait = 60, press = "Square"},
+  {screen = "library", limit = 25, settle = 3, wait = 60, press = "Cross"},
+  {screen = "page", limit = 25, settle = 3, wait = 60, press = "Cross"},
+  {screen = "twtitle", limit = 30, settle = 3, wait = 120, press = "Cross"},
+  {screen = "select", limit = 15, settle = 3, wait = 60, press = "Cross", need = ["typehead >= 60"]},
+]
+steps = ["wait 4", "shot type-0",
+         "press Down~0.2 ; 1.5", "shot type-1", "press Down~0.2 ; 1.5", "shot type-2",
+         "press Down~0.2 ; 1.5", "shot type-3", "press Down~0.2 ; 1.5", "shot type-4",
+         "press Down~0.2 ; 1.5", "shot type-5",
+         "press Up~0.2 ; 1 * 5", "press Down~0.2 ; 1.5", "shot chosen",
+         "press Cross~0.3 ; 3", "shot setup", "press Cross~0.3 ; 4", "shot started",
+         "controlled"]
+[tetris-modes.controlled]
+kind = "tetris"
+sustain = 400
+
 # Current explicit navigation selections. A failed required screen stops either route.
 [tetris-route]
 extends = "tetris-gameplay"

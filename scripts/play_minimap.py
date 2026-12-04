@@ -16,7 +16,8 @@ def enemy(rgb):
 
 
 def centroid(image, centre, radius):
-    """The enemy dots' mean offset from the centre, in frame pixels; None without dots."""
+    """The enemy dots' mean offset from the centre, in frame pixels, and how many dot samples
+    there were (fewer after an attack: an enemy defeated); None without dots."""
     width, height, channels, rows = image
     cx, cy, radius = int(centre[0]), int(centre[1]), int(radius)
     xs, ys = [], []
@@ -30,7 +31,7 @@ def centroid(image, centre, radius):
                 ys.append(y - cy)
     if len(xs) < MIN_DOT_PIXELS:
         return None
-    return sum(xs) / len(xs), sum(ys) / len(ys)
+    return sum(xs) / len(xs), sum(ys) / len(ys), len(xs)
 
 
 def shift(first, second):

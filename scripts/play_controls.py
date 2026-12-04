@@ -112,6 +112,8 @@ class Controller:
         for kind, names, hold in [('move_left', 'LLeft', 0.8), ('move_right', 'LRight', 0.8),
                                   ('camera', 'RRight', 0.5), ('attack', 'Square', 0.3)]:
             if not self.observation_only and play_sustain.combat_of(self):  # C2 baseline proof
+                if kind == 'attack':
+                    continue  # swings miss: attacks are proved per lock-on cycle (sustained)
                 if not (play_sustain.proved(self, kind, names, hold, kind) or {}).get('observed'):
                     raise Inconclusive('%s not proved over its no-input baseline' % kind)
                 continue

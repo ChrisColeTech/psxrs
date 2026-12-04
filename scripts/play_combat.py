@@ -19,12 +19,15 @@ Manifest (`neptunia-combat.json` beside the references; values below are a shape
 import json
 from pathlib import Path
 
+import play_hpbar
 import play_minimap
 import play_png
 from play_observe import distance, region
 
 KINDS = dict(move_left='move', move_right='move', camera='camera', attack='attack',
-             enemy='enemy')
+             lock_on='attack', enemy='enemy')
+HPBAR_KEYS = ('rows', 'shortest', 'full_width', 'chevron_below', 'chevron_pixels',
+              'min_drop', 'margin')
 REQUIRED = ('move', 'camera', 'attack')
 MASK_PIXELS = 20  # fewest reference-bright pixels a masked HUD check may compare
 
@@ -70,6 +73,12 @@ def load(path):
         if name not in responses:
             raise ValueError('response region missing: %s' % name)
     for name, spec in responses.items():
+        if spec.get('type') == 'hpbar':  # fractions of the bar, not pixel distances
+            missing = [key for key in HPBAR_KEYS if key not in spec]
+            if missing or not (0 < float(spec['min_drop']) <= 1 and
+                               0 < float(spec['margin']) <= 1):
+                raise ValueError('invalid HP bar check %s: %s' % (name, missing or 'limits'))
+            continue
         if not float(spec['min_change']) > 8:
             raise ValueError('%s min_change must exceed 8 (twice a HUD limit)' % name)
         if not float(spec.get('margin', 0)) > 0:
@@ -84,6 +93,32 @@ def load(path):
     return dict(hud=hud, responses=responses)
 
 
+def sample(image, spec):
+    """What a response compares: minimap dots' centroid, the HP bar's fraction, or region
+    samples."""
+    if spec.get('type') == 'minimap':
+        return play_minimap.centroid(image, spec['centre'], spec['radius'])
+    if spec.get('type') == 'hpbar':
+        return play_hpbar.fraction(image, spec)
+    return region(image, spec['region'])
+
+
+def bar(kind, base, before, after, spec, found):
+    """C2 attack (lead): a hit is the locked bar's drop over the attack beating the drop over
+    the no-input interval by `margin`; a lock-on is proved by the bar appearing. A bar that
+    is gone after the attack is reported (`gone`), for the cycle's defeat check."""
+    found.update(min_change=float(spec['min_drop']), margin=float(spec['margin']),
+                 before_fraction=before, after_fraction=after)
+    if kind == 'lock_on':
+        return dict(found, change=after, passed=after is not None)
+    if before is None or after is None or base is None:
+        return dict(found, gone=before is not None and after is None,
+                    why='the locked bar is not on screen in every frame')
+    change, baseline = round(before - after, 3), round(base - before, 3)
+    return dict(found, change=change, baseline=baseline,
+                passed=change >= found['min_change'] and change >= baseline + found['margin'])
+
+
 class Combat:
     """The observer for strict combat: states and responses, from captures."""
 
@@ -94,10 +129,8 @@ class Combat:
     def observe(self, image, capture, overlay_gone):
         hud = {name: masked(region(image, box), held, keep) <= limit
                for name, (box, held, limit, keep) in self.hud.items()}
-        self.seen[str(capture)] = {
-            name: play_minimap.centroid(image, spec['centre'], spec['radius'])
-            if spec.get('type') == 'minimap' else region(image, spec['region'])
-            for name, spec in self.responses.items()}
+        self.seen[str(capture)] = {name: sample(image, spec)
+                                   for name, spec in self.responses.items()}
         play = overlay_gone and all(hud.values())
         return dict(state='play' if play else 'unknown', overlay_gone=overlay_gone, hud=hud,
                     reason='overlay gone and every reviewed HUD checkpoint matches' if play
@@ -122,11 +155,18 @@ class Combat:
         if name not in self.responses:
             return None
         spec = self.responses[name]
-        found = dict(kind=kind, region=name, min_change=float(spec['min_change']),
+        found = dict(kind=kind, region=name, min_change=float(spec.get('min_change', 0)),
                      margin=float(spec['margin']), change=None, baseline=None, passed=False)
         rows = (base, before, after)
         if not all(row.get('state') == 'play' and str(row.get('capture')) in self.seen
                    for row in rows):
+            return found
+        if spec.get('type') == 'hpbar':
+            base, before, after = (self.seen[str(row['capture'])][name] for row in rows)
+            found = bar(kind, base, before, after, spec, found)
+            if found.get('gone'):  # defeat signal: the minimap lost enemy dots too
+                found['defeated'] = self.fewer_dots(before_row=rows[1], after_row=rows[2],
+                                                    least=int(spec.get('defeat_dots', 1)))
             return found
         change, baseline = self.change(name, before, after), self.change(name, base, before)
         if change is None or baseline is None:
@@ -135,6 +175,14 @@ class Combat:
         found['passed'] = (found['change'] >= found['min_change'] and
                            found['change'] >= found['baseline'] + found['margin'])
         return found
+
+    def fewer_dots(self, before_row, after_row, least):
+        """The minimap shows at least `least` fewer enemy-dot samples after than before."""
+        moves = [n for n, spec in self.responses.items() if spec.get('type') == 'minimap']
+        if not moves:
+            return False
+        a, b = (self.seen[str(row['capture'])][moves[0]] for row in (before_row, after_row))
+        return a is not None and (b is None or a[2] - b[2] >= least)
 
     def response(self, kind, before, after):
         """Not without a baseline: strict combat measures through `measure`."""

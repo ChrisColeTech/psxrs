@@ -54,32 +54,11 @@ def proved(controller, kind, names, hold, label):
 
 
 def strict(controller, seconds):
-    """C2: the same cycle with every action proved by the combat observer (HUD state before,
-    localized response after). Combat ending (results, loading, overlay) ends the sample; a
-    missing response is a mismatch and fails the sustained gate. The game-over flag stays
-    false: Neptunia's sample ends with its encounter, not a game-over."""
-    run = controller.run
-    end = run.now() + seconds
-    stats = dict(actions=0, cycles=0, mismatches=0, game_over=False, reason=None,
-                 failed=[])
-    try:
-        while run.now() + CYCLE_SECONDS <= end:
-            for kind, names, hold in CYCLE:
-                action = proved(controller, PROBE[kind], names, hold, 'sustain-' + kind)
-                if action is None:
-                    stats['reason'] = 'combat state ended before %s' % kind
-                    return stats
-                stats['actions'] += 1
-                if not action['observed']:
-                    stats['mismatches'] += 1
-                    stats['failed'].append(dict(kind=kind, before=action['before'],
-                                                measured=action['measured']))
-            stats['cycles'] += 1
-        stats['reason'] = 'sustained budget completed'
-        return stats
-    finally:
-        controller.activity.sustained = stats
-        run.note(sustained=stats)
+    """C2: strict proved combat cycles (`play_combat_cycle`). Combat ending (results,
+    loading, overlay) ends the sample; a failed press or attack cycle is a mismatch and fails
+    the sustained gate. Neptunia's sample ends with its encounter, never a game-over."""
+    import play_combat_cycle  # lock-on + 3 attacks + moves + camera, per-cycle attack gate
+    return play_combat_cycle.run(controller, seconds)
 
 
 def triple(controller, kind, names, hold):
