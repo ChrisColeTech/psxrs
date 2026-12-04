@@ -42,7 +42,11 @@ fn no_write_is_lost_in_a_gap_or_at_an_edge() {
     let gap_look: Look = (6 * PAGE, 8, None);
     let gap = tracker.watch(&memory, base, (gap_look.0, gap_look.1), None);
     let looks = |since: [Option<Stamp>; 3]| -> Vec<Look> {
-        vec![(0, PAGE, since[0]), (12 * PAGE, 2 * PAGE, since[1]), (60 * PAGE, PAGE, since[2])]
+        vec![
+            (0, PAGE, since[0]),
+            (12 * PAGE, 2 * PAGE, since[1]),
+            (60 * PAGE, PAGE, since[2]),
+        ]
     };
     let first = tracker.watch_many(&memory, base, &looks([None; 3]));
     assert!(first.iter().all(|w| w.stamp.is_some() && !w.unchanged));
@@ -50,17 +54,29 @@ fn no_write_is_lost_in_a_gap_or_at_an_edge() {
     // A write between the first two ranges, which share a report.
     memory.write(base + 6 * PAGE + 4, &[7]).expect("write");
     let shared = tracker.watch_many(&memory, base, &looks(stamps(&first)));
-    assert!(shared.iter().all(|w| w.unchanged), "none of their pages was written");
+    assert!(
+        shared.iter().all(|w| w.unchanged),
+        "none of their pages was written"
+    );
     let seen = tracker.watch(&memory, base, (gap_look.0, gap_look.1), gap.stamp);
-    assert!(!seen.unchanged, "the shared report recorded the gap's write");
+    assert!(
+        !seen.unchanged,
+        "the shared report recorded the gap's write"
+    );
     // The edges: the first range's last byte, the second's first; the third is apart.
     memory.write(base + PAGE - 1, &[1]).expect("write");
     memory.write(base + 12 * PAGE, &[2]).expect("write");
     let edges = tracker.watch_many(&memory, base, &looks(stamps(&shared)));
-    assert_eq!(edges.iter().map(|w| w.unchanged).collect::<Vec<_>>(), [false, false, true]);
+    assert_eq!(
+        edges.iter().map(|w| w.unchanged).collect::<Vec<_>>(),
+        [false, false, true]
+    );
     memory.write(base + 61 * PAGE - 1, &[3]).expect("write");
     let apart = tracker.watch_many(&memory, base, &looks(stamps(&edges)));
-    assert_eq!(apart.iter().map(|w| w.unchanged).collect::<Vec<_>>(), [true, true, false]);
+    assert_eq!(
+        apart.iter().map(|w| w.unchanged).collect::<Vec<_>>(),
+        [true, true, false]
+    );
     // Each report clears what it listed, and was recorded: nothing since, for every range.
     let quiet = tracker.watch_many(&memory, base, &looks(stamps(&apart)));
     assert!(quiet.iter().all(|w| w.unchanged));
