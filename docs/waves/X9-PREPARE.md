@@ -588,3 +588,43 @@ not attributed here.
 violation (`c0000005`, rip `7fff0000000001f5`, source `142000388`,
 `player.out.txt:46472`). The measured rows end before it. A, A2 and B did not show it. The
 close path (P07a) is the same in A and B, so this needs a ledger row, not a revert.
+
+### B2 quit fault: diagnosis (CPU, from the log and source)
+
+**Who reported it.** `lift host exception` is written by the **runner's** vectored handler
+(`lift/runner_c/fault.rs`), inside the lifted guest's own process, on the faulting thread.
+
+**The fault.**
+- `instruction=00007FFB3023329F` is in a Windows system DLL of the runner.
+- `access=0` is a read, of `target=10ff8c8`. That is a runner host address below guest
+  memory (`outside-guest`), not guest memory and not anything the player process owns.
+
+**What thread 82 was doing.**
+- Guest thread 82's stack holds `ThreadPool3`: it is the title's thread-pool worker.
+- Its guest `rip` is `LX_HOST_BASE + 0x1f5` (`runner_transport_c/self_id.rs`), host import 501
+  in the package's `runner.c` table, which is libkernel `WKAXJ4XBPQ4`, `scePthreadCondWait`.
+  The worker was parked in a condition wait served by the player over the transport.
+
+**When.** Between "presentation detached" (`.319`) and `DestroyWindow` (`.326`), after the
+pipe's quit at 307 s. That is when the player halts the run. The runner's main thread then
+writes `DONE` and `stop_threads()` terminates guest threads that are still running
+(`lift/runner.rs:81`, `runner_transport_c.rs:85`). The worker, woken from its import by the
+halt, races that teardown.
+
+**Why the S7 cuts can't reach it.**
+1. Everything S7 changed runs in the **player** (gpu crate): part images, kept stream words
+   and index ends (player-heap `Arc`s), the per-draw buffer memo, program and index watch
+   lookups.
+2. The player touches the runner only through `ReadProcessMemory` and `NtGetWriteWatch` on its
+   process handle (`services/platform/guest_process.rs`). Both return a failure status for bad
+   or unmapped ranges. They never fault the target process, and `NtGetWriteWatch` only reads
+   and resets write-watch bits; it never unmaps or reprotects.
+3. After "presentation stop", the close gate refuses every device entry with
+   `LifecycleStop`, so no renderer work (and no S7 path) runs after detach.
+4. The runner binary is the same file for A and B: same unrelinked package `09ce5872…`.
+   The player's quit order is the same code in both (P07a/G40 ordering, merged before
+   `700b8c8`). The race exists in A; it was hit once in four runs.
+
+**Disposition.** A runner teardown race, lane 2's area: a guest thread returning from a host
+import while `DONE`/`stop_threads` tears down. It needs a ledger row with this evidence. No
+change in lane 1's files fixes it; the S7 cuts stay as they are.
