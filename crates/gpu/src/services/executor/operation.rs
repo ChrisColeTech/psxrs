@@ -15,12 +15,7 @@ impl Executor {
         renderer: &mut dyn Renderer,
     ) -> Result<(), Error> {
         let stop = |reason: String| Error::command(0, reason);
-        // A wait whose word is met already goes on without the draws before it: the command
-        // processor compares the word, and the draws run on beside it. Any other waits for them.
-        let met = || memory::met_already(body, &self.registers, memory).map_err(stop);
-        if let Some(why) = needs_draws_done(opcode)
-            && !met()?
-        {
+        if let Some(why) = needs_draws_done(opcode) {
             let flush = || renderer.finish(why).and_then(|()| memory.settle());
             crate::services::measured::spent(crate::services::measured::Span::WaitFlushes, flush)?;
         }
