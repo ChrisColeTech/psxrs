@@ -68,9 +68,16 @@ pub(crate) enum Span {
     WaitFlushes,
     /// A PS4 wait packet's sleeps while its value isn't met yet (`executor/memory.rs`).
     WaitSleeps,
+    /// A PS4 draw's first pass, without its batched look (`renderer/draw_looks.rs`).
+    FirstPasses,
+    /// A PS4 draw's indices, vertex streams, and each stage's bindings, without the timers
+    /// inside them: what is left of the reads phase is the request's own building.
+    Indices,
+    Streams,
+    Bindings,
 }
 
-pub(super) const SPANS: [&str; 23] = [
+pub(super) const SPANS: [&str; 27] = [
     "command reads",
     "packet runs",
     "draw packets",
@@ -94,6 +101,10 @@ pub(super) const SPANS: [&str; 23] = [
     "program looks",
     "wait flushes",
     "wait sleeps",
+    "first passes",
+    "indices",
+    "streams",
+    "bindings",
 ];
 
 /// What may come between two reads of one place. **This only counts them. It isn't a rule for
