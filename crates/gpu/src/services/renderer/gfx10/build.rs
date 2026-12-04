@@ -15,7 +15,7 @@ use crate::model::Error;
 use crate::model::gfx10::surfaces::{Rendered, Target};
 use crate::services::renderer::bound::Lookup;
 use crate::services::renderer::formats;
-use crate::services::renderer::request::{Bound, DrawRequest, StageRequest};
+use crate::services::renderer::request::{Bound, DrawRequest, StageRequest, StreamBytes};
 
 /// A draw in the device's terms, and the targets it draws into.
 pub(super) struct Made {
@@ -143,7 +143,7 @@ pub(super) fn request(
         geometry,
         pixel,
         streams: Vec::new(),
-        indices: index_buffer,
+        indices: index_buffer.map(|(bytes, kind)| (StreamBytes::Read(bytes), kind)),
         topology: vk::PrimitiveTopology::TRIANGLE_LIST,
         count: draw.count,
         instances: draw.state.instances,

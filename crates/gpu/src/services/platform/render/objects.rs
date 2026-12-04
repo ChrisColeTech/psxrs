@@ -37,6 +37,8 @@ pub(super) struct DrawObjects {
     pub sampled_targets: Vec<u64>,
     /// The parts of render targets that smaller textures show.
     pub parts: Vec<super::parts::Part>,
+    /// Parts copied by an earlier draw of the batch, which this one samples (`shared_parts.rs`).
+    pub shared_parts: Vec<Arc<Image>>,
     pub vertex_buffers: Vec<Place>,
     /// The device's copies of kept streams it binds, shared with the ones kept between draws.
     pub kept_streams: Vec<Arc<Piece>>,
@@ -83,6 +85,7 @@ impl DrawObjects {
             textures: Vec::new(),
             sampled_targets: Vec::new(),
             parts: Vec::new(),
+            shared_parts: Vec::new(),
             vertex_buffers: Vec::new(),
             kept_streams: Vec::new(),
             index_buffer: None,
@@ -138,6 +141,8 @@ pub(super) fn release(mut draws: Vec<DrawObjects>, images: &mut PartImages) {
     each(Phase::ReleaseTextures, &|draw| draw.textures.clear());
     each(Phase::ReleaseOthers, &|draw| {
         draw.kept_streams.clear();
+        // Before the parts: their first holders give them back to the pool.
+        draw.shared_parts.clear();
         drop((draw.rectangles.take(), draw.samples.take()));
     });
     let parts = draws.iter_mut().flat_map(|draw| draw.parts.drain(..));

@@ -6,21 +6,25 @@
 //! bound. Colour targets only: a sampled depth target is still bound whole.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use ash::vk;
 
 use super::Target;
 use super::objects::DrawObjects;
+use super::shared_parts::SharedParts;
 use crate::constants::KEPT_PART_BYTES;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::platform::resources::{Image, layers, transition};
 
-/// The copy of a target's top-left part, its format, and the target's guest address.
+/// The copy of a target's top-left part, its format, the target's guest address, and the
+/// target's draws recorded when it was copied. Later draws of the batch may share the image.
 pub(super) struct Part {
-    pub image: Image,
+    pub image: Arc<Image>,
     pub format: vk::Format,
     pub source: u64,
+    pub writes: u64,
 }
 
 /// Part images whose batches have finished, kept for later parts of the same format and size:
@@ -29,10 +33,12 @@ pub(super) struct Part {
 /// may run together ever share one; and a part's copy writes all of it, from `UNDEFINED`,
 /// before its draw samples it, so nothing it held before is ever seen.
 pub(super) struct PartImages {
-    free: Vec<Part>,
+    free: Vec<(vk::Format, Image)>,
     bytes: u64,
     /// `KEPT_PART_BYTES`, or a test's own.
     limit: u64,
+    /// The open batch's recorded parts (`shared_parts.rs`).
+    pub shared: SharedParts,
 }
 
 impl Default for PartImages {
@@ -41,6 +47,7 @@ impl Default for PartImages {
             free: Vec::new(),
             bytes: 0,
             limit: KEPT_PART_BYTES,
+            shared: SharedParts::default(),
         }
     }
 }
@@ -49,19 +56,23 @@ impl PartImages {
     /// A free image of the format and size, or a new one.
     fn take(&mut self, target: &Target, extent: vk::Extent2D) -> Option<Image> {
         let format = target.spec.format;
-        let same = |part: &Part| part.format == format && part.image.extent == extent;
+        let same = |(kept, image): &(vk::Format, Image)| *kept == format && image.extent == extent;
         let index = self.free.iter().position(same)?;
-        let part = self.free.swap_remove(index);
-        self.bytes -= part.image.bytes;
-        Some(part.image)
+        let (_, image) = self.free.swap_remove(index);
+        self.bytes -= image.bytes;
+        Some(image)
     }
 
     /// Keeps a finished batch's part for a later one, while the kept ones stay within
-    /// `KEPT_PART_BYTES`; past it, the image is freed.
+    /// `KEPT_PART_BYTES`; past it, the image is freed. The draws that shared it let it go
+    /// first (`objects::release`), so this is its last holder.
     pub fn give(&mut self, part: Part) {
-        if self.bytes + part.image.bytes <= self.limit {
-            self.bytes += part.image.bytes;
-            self.free.push(part);
+        let Ok(image) = Arc::try_unwrap(part.image) else {
+            return;
+        };
+        if self.bytes + image.bytes <= self.limit {
+            self.bytes += image.bytes;
+            self.free.push((part.format, image));
         }
     }
 }
@@ -83,6 +94,11 @@ impl DrawObjects {
         };
         let extent = vk::Extent2D { width, height };
         let format = target.spec.format;
+        if let Some(shared) = images.shared.find(target, extent, format) {
+            self.shared_parts.push(shared);
+            let index = self.shared_parts.len() - 1;
+            return Ok(&*self.shared_parts[index]);
+        }
         let image = match images.take(target, extent) {
             Some(image) => image,
             None => {
@@ -96,11 +112,12 @@ impl DrawObjects {
         let index = self.parts.len();
         let source = target.spec.address;
         self.parts.push(Part {
-            image,
+            image: Arc::new(image),
             format,
             source,
+            writes: target.writes,
         });
-        Ok(&self.parts[index].image)
+        Ok(&*self.parts[index].image)
     }
 }
 

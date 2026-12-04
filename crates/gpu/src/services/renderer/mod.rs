@@ -125,9 +125,10 @@ impl DeviceRenderer {
         let kept = |key: &request::TextureKey| self.device.kept_texture(key);
         let device: bound::Device = (&is_target, &kept);
         timed(Phase::Reads, || {
-            let indices = bindings::indices(draw, memory, &mut self.pool)?;
+            self.pool.draw_begins();
+            let (indices, ends) = bindings::indices(draw, memory, &mut self.pool)?;
             let offset = bindings::vertex_offset(&vertex)?;
-            let reach = Reach::new(indices.as_ref(), draw.count, offset, draw.instances);
+            let reach = Reach::indexed(ends, offset, draw.instances);
             let robust = self.device.robust_buffers();
             Ok(Some(DrawRequest {
                 color,

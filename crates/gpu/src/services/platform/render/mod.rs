@@ -27,6 +27,7 @@ mod sampler_cache;
 mod sampler_key;
 mod samples;
 mod sets;
+mod shared_parts;
 mod slots;
 mod stream_buffers;
 mod targets;
@@ -149,6 +150,9 @@ impl RenderDevice {
         if let Some(depth) = &request.depth {
             self.ensure(depth.target, true)?;
         }
+        if !self.batch.is_open() {
+            self.held.parts.shared.clear();
+        }
         let (mut objects, load) =
             DrawObjects::build(&self.context, request, &self.targets, &mut self.held)?;
         if counted.is_some() {
@@ -160,6 +164,9 @@ impl RenderDevice {
             let buffer = self.batch.record(&mut self.commands)?;
             let (device, targets) = (&self.context.device, &mut self.targets);
             let recorded = record::draw(device, buffer, request, &objects, targets);
+            if recorded.is_ok() {
+                self.held.parts.shared.add(&objects.parts);
+            }
             // Even after an error, the commands that were recorded use them.
             self.batch.hold(objects, load);
             recorded
@@ -176,9 +183,6 @@ mod batch_timing;
 #[cfg(test)]
 #[path = "tests/batches.rs"]
 mod batches;
-#[cfg(test)]
-#[path = "tests/counted_batches.rs"]
-mod counted_batches;
 #[cfg(test)]
 #[path = "tests/depth_ranges.rs"]
 mod depth_ranges;

@@ -110,3 +110,7 @@ impl Drop for Samples {
         unsafe { self.context.device.destroy_query_pool(self.pool, None) };
     }
 }
+
+#[cfg(test)]
+#[path = "tests/counted_batches.rs"]
+mod counted_batches;

@@ -2,6 +2,7 @@
 use super::requests::{AT, RED, SIDE, device, draw};
 use crate::services::flushes::Flush;
 use crate::services::platform::resources::RECORDED;
+use crate::services::renderer::request::StreamBytes;
 use ash::vk;
 
 #[test]
@@ -30,10 +31,12 @@ fn overlap_device_pixels_barriers_slots_and_reuse() {
         .map(|(index, color)| {
             let mut request = draw((AT, SIDE), color, SIDE - index as u32 * 8);
             request.indices = Some((
-                [0u16, 1, 2]
-                    .into_iter()
-                    .flat_map(u16::to_le_bytes)
-                    .collect(),
+                StreamBytes::Read(
+                    [0u16, 1, 2]
+                        .into_iter()
+                        .flat_map(u16::to_le_bytes)
+                        .collect(),
+                ),
                 vk::IndexType::UINT16,
             ));
             request

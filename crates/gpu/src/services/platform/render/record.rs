@@ -25,6 +25,7 @@ fn attach(
     let target = targets.get_mut(&address).ok_or_else(|| missing(address))?;
     target.image.attach(buffer, layout);
     target.fresh = false;
+    target.writes += 1;
     Ok(target.image.view())
 }
 

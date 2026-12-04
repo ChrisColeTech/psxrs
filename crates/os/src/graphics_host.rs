@@ -19,6 +19,16 @@ pub trait GuestAccess: Send + Sync {
     fn watch(&self, _address: u64, _length: u64, _since: Option<watch::Stamp>) -> watch::Watched {
         watch::Watched::unknown()
     }
+
+    /// `watch` for each of one draw's looks (address, length, since), answered in order.
+    /// Memory may make one report for nearby looks; only within one draw (docs/09 §6.2): never
+    /// pass looks of two draws, or from both sides of a CPU-visible point, in one call.
+    fn watch_many(&self, looks: &[(u64, u64, Option<watch::Stamp>)]) -> Vec<watch::Watched> {
+        looks
+            .iter()
+            .map(|&(address, length, since)| self.watch(address, length, since))
+            .collect()
+    }
 }
 
 /// A registered display buffer: where its texels are and how they are stored.

@@ -17,6 +17,8 @@ use crate::services::platform::ticks;
 
 #[cfg(windows)]
 mod lifecycle;
+#[cfg(windows)]
+mod mutexes;
 
 const STEPS: [&str; 7] = [
     "request to slot worker",
@@ -130,6 +132,9 @@ fn an_imports_round_trip_step_by_step() {
         test: Some(Arc::new(test)),
     };
     transit::enable();
+    // The host's round trip: the image must not answer the mutexes itself (S7a).
+    // SAFETY: this opt-in benchmark is the only test that reads or writes the variable.
+    unsafe { std::env::set_var("PSXRS_LIFT_MUTEX_HOST", "1") };
     for case in ["1", "2"] {
         std::fs::write(folder.join("case.txt"), case).unwrap();
         let (begin, clock) = (ticks(), Instant::now());
@@ -143,4 +148,18 @@ fn an_imports_round_trip_step_by_step() {
         assert!(steps.len() >= 5_000, "{} calls stamped", steps.len());
         report(case, &steps, per_micro, others, seconds);
     }
+    // Case 1 again with the image answering the uncontended mutex calls: the host's calls left.
+    // SAFETY: as above.
+    unsafe { std::env::remove_var("PSXRS_LIFT_MUTEX_HOST") };
+    std::fs::write(folder.join("case.txt"), "1").unwrap();
+    let _ = transit::take();
+    let clock = Instant::now();
+    assert_eq!(lift_run::execute(&package, true, &devices), Ok(()));
+    let seconds = clock.elapsed().as_secs_f64();
+    let left = transit::take().len();
+    eprintln!("case 1, image answering: {left} host calls in all, run {seconds:.3} s");
+    assert!(
+        left < 100,
+        "the 6,000 mutex calls stayed in the image: {left} host calls"
+    );
 }

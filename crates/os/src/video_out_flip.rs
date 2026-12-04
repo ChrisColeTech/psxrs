@@ -1,6 +1,7 @@
 //! Flips: `sceVideoOutSubmitFlip` shows a registered buffer (index -1: a blank frame) and queues
-//! the flip; a vblank completes the oldest queued flip (`video_out_vblank.rs`), which is when the
-//! flip status, the flip event and the labels change. `sceVideoOutIsFlipPending` and
+//! the flip; the oldest queued flip completes once presented if its flip-rate interval has
+//! passed, else at the vblank where it has (`pacing.rs`, `video_out_vblank.rs`): that is when
+//! the flip status, the flip event and the labels change. `sceVideoOutIsFlipPending` and
 //! `sceVideoOutSetFlipRate` beside it. The GnmDriver's submit-and-flip enters through `submit`
 //! with `end_of_pipe` set.
 //! reference-matched: shadPS4Plus `videoout/video_out.cpp:117-155` (index outside -1..=15 or an
@@ -10,7 +11,10 @@
 //! buffer's label reset), `:213-247` (queue full when the pending flips reach the registered
 //! buffers; a blank flip is never refused).
 
+pub(crate) mod pacing;
+
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::event_queue_system::{FILTER_VIDEO_OUT, trigger};
 use crate::services::platform;
@@ -104,15 +108,23 @@ pub(crate) fn submit(
         argument,
         end_of_pipe,
     });
+    drop(port);
+    // Presented: it completes now if the flip rate allows (`pacing.rs`).
+    complete(service, Instant::now())?;
     Ok(0)
 }
 
-/// A vblank completes the oldest queued flip, if any.
-pub(crate) fn complete(service: &Service) -> Result<(), RegistryError> {
+/// Completes the oldest queued flip, if any, when the flip rate allows one at `at` (a vblank
+/// tick's time, or a present's).
+pub(crate) fn complete(service: &Service, at: Instant) -> Result<(), RegistryError> {
     let mut port = service.port()?;
+    if port.pending.is_empty() || !port.pacer.due(port.flip_rate, at) {
+        return Ok(());
+    }
     let Some(flip) = port.pending.pop_front() else {
         return Ok(());
     };
+    port.pacer.completed(at);
     port.flip_count += 1;
     port.flip_time = process_time();
     port.flip_tsc = platform::read_tsc();

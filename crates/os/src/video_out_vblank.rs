@@ -1,5 +1,5 @@
 //! The vblank: one thread ticks at 59.94 Hz from the port's first open until the lifecycle stop.
-//! Each tick completes a queued flip when the flip rate allows (`count % (rate + 1) == 0`),
+//! Each tick completes a queued flip when the flip rate allows (`video_out_flip/pacing.rs`),
 //! then counts the vblank, stamps its time, wakes `sceVideoOutWaitVblank` and raises the vblank
 //! event on every queue that added it. `sceVideoOutWaitVblank` returns at the next tick.
 //! reference-matched: shadPS4Plus `videoout/driver.cpp:265-333` (the present thread: order of
@@ -65,23 +65,19 @@ fn run(service: &Service) {
             // the host stalled: vblanks that nobody could have seen are not replayed
             next = now;
         }
+        let at = next;
         next += period;
-        if let Err(error) = tick(service) {
+        if let Err(error) = tick(service, at) {
             eprintln!("{LIBRARY}: vblank stopped: {error}");
             return;
         }
     }
 }
 
-/// One vblank.
-pub(crate) fn tick(service: &Service) -> Result<(), RegistryError> {
-    let due = {
-        let port = service.port()?;
-        port.vblank_count % (u64::from(port.flip_rate.max(0) as u32) + 1) == 0
-    };
-    if due {
-        crate::video_out_flip::complete(service)?;
-    }
+/// One vblank, at its scheduled time `at`: the oldest queued flip completes if the flip rate
+/// allows one now (`video_out_flip/pacing.rs`), then the count, the time and the event.
+pub(crate) fn tick(service: &Service, at: Instant) -> Result<(), RegistryError> {
+    crate::video_out_flip::complete(service, at)?;
     let queues = {
         let mut port = service.port()?;
         port.vblank_count += 1;

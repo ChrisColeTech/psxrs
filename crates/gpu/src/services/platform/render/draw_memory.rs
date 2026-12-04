@@ -65,6 +65,7 @@ pub(super) fn lengths(request: &DrawRequest) -> impl Iterator<Item = usize> {
             StreamBytes::Read(bytes) => Some(bytes.len()),
             StreamBytes::Kept(_) => None,
         });
+    // Kept index bytes are put in draw memory too (`objects.rs`), so they count either way.
     let indices = request.indices.iter().map(|(bytes, _)| bytes.len());
     bound.chain(streams).chain(indices)
 }
