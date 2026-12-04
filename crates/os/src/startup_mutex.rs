@@ -182,12 +182,10 @@ fn unlock_mutex(args: &dyn Args, state: &State, protocol: bool) -> Result<Value,
     if protocol && !image::adopt(args, &mut values, address)? {
         return Ok(Value::Integer(image::RETRY));
     }
-    let Some(object) = values.mutexes.get_mut(&address) else {
-        return Ok(Value::Integer(INVALID));
+    let holds = |object: &&mut crate::startup_sync::MutexObject| object.owner == thread;
+    let Some(object) = values.mutexes.get_mut(&address).filter(holds) else {
+        return Ok(Value::Integer(image::refused(&values, address, thread)));
     };
-    if object.owner != thread {
-        return Ok(Value::Integer(NOT_PERMITTED));
-    }
     object.depth -= 1;
     if object.depth == 0 {
         object.owner = 0;

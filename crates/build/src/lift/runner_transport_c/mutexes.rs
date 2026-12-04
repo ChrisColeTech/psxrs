@@ -42,15 +42,22 @@ static int mutex_fast(int call,volatile LONG64*w,uint64_t thread,uint32_t kind,u
  if(owner==thread){if(kind==2){if(depth>=0x7fffffffull)return 0;if(InterlockedCompareExchange64(w,old+(LONG64)(1ull<<32),old)!=old)return -1;*result=0;return 1;}
   if(call==MX_TRY){*result=LX_E_BUSY;return 1;}if(call==MX_LOCK&&kind==1){*result=LX_E_DEADLK;return 1;}return 0;}
  if(call==MX_TRY){*result=LX_E_BUSY;return 1;}return 0;}
+/* G44: the first refused unlocks, with the word the image saw and who answered (a title asserts). */
+static void mutex_refused(uint64_t thread,uint64_t pointer,uint64_t address,uint64_t seen,uint64_t result,int here){static volatile LONG shown;
+ if(InterlockedIncrement(&shown)>32)return;uint64_t now=address?(uint64_t)*(volatile LONG64*)(guest_base+address+LX_MUTEX_WORD):0;char text[256];DWORD wrote;
+ int n=snprintf(text,sizeof text,"lift image: mutex unlock refused %llx by the %s: thread %llu handle at %llx mutex %llx word seen %llx now %llx\n",(unsigned long long)result,
+  here?"image":"host",(unsigned long long)thread,(unsigned long long)pointer,(unsigned long long)address,(unsigned long long)seen,(unsigned long long)now);
+ WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);}
 /* Hands the word to the host, keeping its owner and depth for the host to adopt. */
 static void mutex_mark(volatile LONG64*w){for(;;){LONG64 old=*w;if((uint64_t)old&LX_MUTEX_HOST)return;if(InterlockedCompareExchange64(w,(LONG64)((uint64_t)old|LX_MUTEX_HOST),old)==old)return;}}
 static int answers_mutex(Cpu*c,uint32_t x){if(x<mutex_low||x>mutex_high)return 0;int n=-1;for(uint32_t i=0;i<mutex_count;i++)if(mutex_map[i].x==x)n=(int)mutex_map[i].name;if(n<0)return 0;
- int call=mutex_names[n].call;uint64_t thread=current_thread_id(),result=0,pointer=c->gpr[call>=MX_WAIT?6:7];
- for(;;){uint64_t address=0;volatile LONG64*w=mutex_word(pointer,&address);
+ int call=mutex_names[n].call;uint64_t thread=current_thread_id(),result=0,pointer=c->gpr[call>=MX_WAIT?6:7],seen=0,address=0;int here=0;
+ for(;;){address=0;volatile LONG64*w=mutex_word(pointer,&address);seen=w?(uint64_t)*w:0;
   if(w&&thread&&thread<LX_THREADS){int fast=mutex_fast(call,w,thread,*(volatile uint32_t*)(guest_base+address+LX_MUTEX_KIND),&result);
-   if(fast<0)continue;if(fast){InterlockedIncrement64(&mutex_fast_calls[thread]);break;}}
+   if(fast<0)continue;if(fast){here=1;InterlockedIncrement64(&mutex_fast_calls[thread]);break;}}
   if(w)mutex_mark(w);uint64_t value;int integer;if(host_call(c,LX_MUTEX_SLOW+(uint32_t)call,&value,&integer))return 1;
   if(value!=LX_MUTEX_RETRY){result=value;break;}}
+ if(call==MX_UNLOCK&&result)mutex_refused(thread,pointer,address,seen,result,here);
  c->gpr[0]=mutex_names[n].posix?mutex_posix(result):result;lx_import_return(c);return 1;}
 static unsigned __stdcall report_mutexes(void*unused){(void)unused;static LONG64 last[LX_THREADS];for(;;){Sleep(10000);LONG64 all=0;
  for(size_t i=1;i<LX_THREADS;i++){LONG64 now=InterlockedCompareExchange64(&mutex_fast_calls[i],0,0);all+=now-last[i];last[i]=now;}
