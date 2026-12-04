@@ -40,6 +40,27 @@ fn synthetic_producer_really_waits_then_uncaps() {
     assert!(start.elapsed() < Duration::from_millis(100));
 }
 
+/// Each wait ends at its deadline, not on the millisecond grid of a condition variable's
+/// timeout (X9-NEP: those ended up to 1.5 ms late). The median lateness is checked, so one
+/// late wake on a loaded machine does not fail it.
+#[test]
+fn waits_end_at_their_deadlines() {
+    let pacer = Pacer::default();
+    pacer.set(HOST_FPS);
+    pacer.wait();
+    let (start, period) = (
+        Instant::now(),
+        Duration::from_secs_f64(1.0 / f64::from(HOST_FPS)),
+    );
+    let mut late = Vec::new();
+    for frame in 1..=20u32 {
+        pacer.wait();
+        late.push(start.elapsed().saturating_sub(period * frame));
+    }
+    late.sort();
+    assert!(late[10] < Duration::from_micros(500), "{late:?}");
+}
+
 #[test]
 fn cancellation_and_setting_change_wake_real_waits() {
     for cancel in [false, true] {
