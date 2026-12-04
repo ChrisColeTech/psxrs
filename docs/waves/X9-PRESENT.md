@@ -779,4 +779,47 @@ Host 93bb8284 (6f646a61, 9b87c2f8, c6cf0dc7).
     | packet runs, kept streams, texture set-ups, DMA, constant engine, descriptors | about 1.9 |
 
   - Texture reads are 0 and streams are 42 MB in 10 s (G47's patching works). The looks
-    didn't get cheaper per look in this run (2.95 µs, against 2.5 before).
+    didn't get cheaper per look in this run (2.95 µs, against 2.5 before). This host
+    predates audit-exec's look-scan fix (04d463a4: 2.84 → 1.06 µs in its runs), so on main
+    the looks should be about 3 ms.
+
+## F5: remember each prepared draw (docs/12 §3 F5) — plan
+
+**Why.** The interpreter is about 18 ms a Neptunia frame (about 15 with the look fix)
+across about 300 draws. Every draw repeats the same work:
+- two program lookups and the second-pass keys;
+- descriptor and buffer reads, about 9 watch looks, pool takes;
+- building the request.
+
+Most draws repeat from one frame to the next with the same state; only memory behind them
+may change.
+
+**The recipe.** A draw's prepared request is kept with everything it was made from:
+- its **signature**: both programs' addresses, both stages' user data, and the register
+  words `request()` reads (targets, viewport, scissor, raster, blend, depth, primitive),
+  hashed with the words kept for an exact compare;
+- its **reads**: every guest range read to make it (descriptors, buffers, streams,
+  indices, image tables, V#s), with the look stamp from before each read.
+
+**A draw that matches a kept signature:**
+1. One batched look over all of its ranges (audit-exec's tracking API: one call, many
+   ranges, as `watch_many`).
+2. If every range is unchanged, the request is made from the kept one: the same modules,
+   bindings and stream sources, with buffers shared, not copied, and new pool buffers only
+   where a range changed (read and compared as now).
+3. Otherwise, the draw is prepared as now, and its recipe replaces the kept one.
+
+**What doesn't change.** Equality is never taken from a hash, and any range the look can't
+vouch for is read. The device still records every draw (F4's recorder).
+
+**Steps** (lane 1; gpu `renderer/`):
+
+| Step | What | Size | Check |
+|---|---|---|---|
+| 0 | Count the repeat rate: per frame, draws whose signature matches a kept recipe, and of those, how many had all ranges unchanged. A progress line, no reuse. | S | one correctness run gives the rate. **Steps 1-3 only if it is high** (most draws repeat) |
+| 1 | Shared request buffers: bound and stream bytes as `Arc<[u8]>` (now `Vec<u8>` from the pool), so a request can be made again without copying. `request.rs` is audit-exec's: I name the change to them first. | M | the 300 × 40 batch scenes, byte-equal |
+| 2 | The recipe store and the batched look on a hit (`renderer/recipe.rs`, `renderer/mod.rs::request`). | M | CPU: a hit, a changed range, a changed register; device suite |
+| 3 | gfx10 the same, for Tetris's vertex stages. | M | `gfx10_*` device tests |
+
+**Not in this plan.** Push descriptors and addresses as push constants (the rest of docs/12
+F5) change the device side; they come after, if the recorder becomes the bound.
