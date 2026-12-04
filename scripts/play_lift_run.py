@@ -8,6 +8,7 @@ import time
 import play_control
 import play_controls
 import play_activity
+import play_capture_retry
 import play_gpu
 import play_screens
 import play_steps
@@ -119,15 +120,18 @@ class QuietRun(Watch, play_steps.Run):
             raise End('the time limit')
         self.shots += 1
         file = 'captures\\%03d-%s.png' % (self.shots, play_steps.shot_file(name))
-        requested = self.now()
+        requested, frames_before = self.now(), self.frames
         reply = self.control('capture %s' % file, 20)
         path = self.game / file
         if reply is None and self.now() >= self.limit:
             self.note(capture_not_taken=str(path.relative_to(self.folder)),
                       requested_at=requested, why='the time limit came before its reply')
             raise End('the time limit')
+        if play_capture_retry.timed_out(reply):
+            # A slow game is not a hung one: retried once (play_capture_retry).
+            reply = play_capture_retry.retry(self, file, path, frames_before, Stop)
         self.note(capture=str(path.relative_to(self.folder)), capture_kind='legacy-game-fallback',
-                  status_frame_before=self.frames, captured_frame_id=None,
+                  status_frame_before=frames_before, captured_frame_id=None,
                   requested_at=requested, reply_at=self.now(), reply=reply)
         if reply is None or reply.startswith('error') or not path.is_file():
             raise Stop('required capture %s failed: %s' % (file, reply))

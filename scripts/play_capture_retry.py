@@ -1,0 +1,50 @@
+"""A required capture that timed out while the game was only slow (lane 2's f6-neptunia-regress
+run, 2026-12-04: the tutorial load held the window thread past the player's 10 s reply limit, the
+capture's file came 18 s later, and the run had already ended). Retried once: only while the
+player still answers its status and its frames still advance, the same capture is asked for
+again and its file waited for, longer than the player's own limit. A file from either request
+counts. A player that has stopped answering or flipping, or a second timeout, ends the run.
+"""
+import time
+
+# How long the retry waits for the capture's file: the player gives up on a reply after 10 s.
+RETRY_WAIT = 30.0
+POLL = 0.5
+
+
+def timed_out(reply):
+    """Whether a capture's reply says it ran out of time (the player's limit, or our pipe's)."""
+    return reply is None or 'timed out' in reply
+
+
+def landed(path):
+    """Whether the capture's file is there and no longer growing."""
+    if not path.is_file():
+        return False
+    size = path.stat().st_size
+    time.sleep(0.1)
+    return size > 0 and path.stat().st_size == size
+
+
+def retry(run, file, path, frames_before, stop):
+    """Retries a capture that timed out; answers its reply once its file is there, or raises
+    `stop` (the run's Stop) with why not. Every outcome is noted and said."""
+    asked = run.now()
+    run.check()
+    if run.mute or run.frames <= frames_before:
+        why = 'not answering its status' if run.mute else 'its frames stopped at %d' % run.frames
+        run.note(capture_retry=file, outcome='not retried', why=why)
+        raise stop('required capture %s timed out, and the player is %s' % (file, why))
+    if not landed(path):
+        run.control('capture %s' % file, RETRY_WAIT)
+    while not landed(path):
+        if run.now() - asked >= RETRY_WAIT:
+            run.note(capture_retry=file, outcome='timed out again', waited=round(RETRY_WAIT, 1))
+            raise stop('required capture %s timed out twice (%.0f s retry)' % (file, RETRY_WAIT))
+        run.check()
+        time.sleep(POLL)
+    waited = round(run.now() - asked, 1)
+    run.note(capture_retry=file, outcome='taken', waited=waited)
+    run.say('capture %s timed out while the game was slow; retried, taken after %.1f s more'
+            % (file, waited))
+    return 'captured (retried)'
