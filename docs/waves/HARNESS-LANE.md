@@ -476,6 +476,19 @@ without an error (`stats.completed`), never as a pass when shorter than its budg
 `test_play_board.py` and `test_play_tetris.py`. Python 201 OK (one known timing-sensitive
 subprocess test failed once under load and passed on rerun).
 
+### Standard changed (owner, docs/11 §1, `afebd96`)
+
+Playable = past the intro into controllable gameplay, a few minutes of real movement at 60 fps,
+a correct picture, no crash, on the real build with the owner's settings (the nxrs standard).
+Stopped: strict C2 proofs (HP bar / minimap calibration), 2×600 s sessions, percentile and
+rolling-window gates, audio drift gates. Already merged code stays; nothing more is built on
+it. Remaining: simple routes with a few minutes of real movement, a screenshot every 5–10 s and
+an fps readout — `tetris-play` (= `tetris-marathon`, Modern Marathon placement, a capture
+per observation ~every 2 s) and `neptunia-play` (= `neptunia-frames`: route, tutorial close,
+the move/camera/attack loop with a capture per ~5–11 s cycle, no proof gates). Fps readout:
+the harness's 10-s status lines (`fps`), frame rows and the report's acceptance fps.
+Test-run windows are now visible (taskbar button, never focused; `25c800b`).
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

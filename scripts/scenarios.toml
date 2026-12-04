@@ -353,6 +353,17 @@ steps = ["wait 4", "press Down~0.2 ; 1.5 * 2", "shot chosen", "press Cross~0.3 ;
 kind = "tetris"
 sustain = 420
 
+# Playable standard (owner, docs/11 §1, afebd96): past the intro into controllable gameplay,
+# a few minutes of real movement, a screenshot every 5-10 s and an fps readout (frame rows,
+# status fps lines, the report's acceptance fps). No proof gates are added on top.
+[neptunia-play]
+extends = "neptunia-frames"
+about = "Playable: route, close the tutorial, ~4.5 min of move/camera/attack, captures, fps"
+
+[tetris-play]
+extends = "tetris-marathon"
+about = "Playable: Modern Marathon, ~7 min of verified placement, captures, fps"
+
 # Current explicit navigation selections. A failed required screen stops either route.
 [tetris-route]
 extends = "tetris-gameplay"
