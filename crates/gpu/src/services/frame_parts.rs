@@ -6,6 +6,7 @@
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use super::measured::read_kinds::{READ_KINDS, read_kinds};
 use super::phases::{MADE, Phase, ever};
 
 /// The renderer's phases and first-use work since the run began. Programs include their
@@ -20,11 +21,18 @@ pub struct FrameParts {
     pub waits: Duration,
     pub modules: u64,
     pub pipelines_made: u64,
+    /// Each kind of PS4 draw read's time and bytes, by `READ_KINDS`. They cross the phases:
+    /// most are in `reads`; program code and some descriptors are read in `programs`.
+    pub read_kinds: [(Duration, u64); READ_KINDS.len()],
 }
 
 impl FrameParts {
     /// What was spent between `earlier` and `self`.
     pub fn since(&self, earlier: &Self) -> Self {
+        let kind = |index: usize| {
+            let (now, then) = (self.read_kinds[index], earlier.read_kinds[index]);
+            (now.0.saturating_sub(then.0), now.1.saturating_sub(then.1))
+        };
         Self {
             reads: self.reads.saturating_sub(earlier.reads),
             programs: self.programs.saturating_sub(earlier.programs),
@@ -34,6 +42,7 @@ impl FrameParts {
             waits: self.waits.saturating_sub(earlier.waits),
             modules: self.modules.saturating_sub(earlier.modules),
             pipelines_made: self.pipelines_made.saturating_sub(earlier.pipelines_made),
+            read_kinds: [0, 1, 2, 3, 4, 5, 6].map(kind),
         }
     }
 }
@@ -49,5 +58,6 @@ pub fn frame_parts() -> FrameParts {
         waits: ever(Phase::Waits),
         modules: MADE[0].load(Ordering::Relaxed),
         pipelines_made: MADE[1].load(Ordering::Relaxed),
+        read_kinds: read_kinds(),
     }
 }
