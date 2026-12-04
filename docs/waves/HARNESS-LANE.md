@@ -489,6 +489,16 @@ the move/camera/attack loop with a capture per ~5–11 s cycle, no proof gates).
 the harness's 10-s status lines (`fps`), frame rows and the report's acceptance fps.
 Test-run windows are now visible (taskbar button, never focused; `25c800b`).
 
+### `tetris-play` (04:24:58–04:36:29, bus 04, host `2ca9cad2…`, window visible, single run)
+
+Modern Marathon, placement 138.5–555.9 s (the whole 420-s budget): 48 pieces, 18 lines,
+LEVEL 2, game time 0:18 → 6:57; 1 landing mismatch of 48. **Board stayed modern** ("MODERN
+MARATHON" in every inspected frame; no warp). **48.3 fps** over 415 s of movement (20,024
+guest flips; presents 48.3), median 20.5 ms, p95 22.6, p99 25.3, max 79 ms, no stall > 100 ms;
+machine load 17% (14–32%). No crash: player exit 0, no runtime fault, clean quit.
+Screenshots: `build/play/20261204-042458-tetris-play/game/captures/070-sustain_moved.png`,
+`170-sustain_settled.png`, `288-sustain_landed.png` (kept for the owner).
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
