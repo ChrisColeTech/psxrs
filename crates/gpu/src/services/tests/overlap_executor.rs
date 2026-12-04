@@ -105,6 +105,25 @@ fn overlap_real_describing_adapter_records_next_draw_before_label_wait() {
     assert_eq!(executor.take_events().len(), 2);
 }
 
+/// An end-of-shader write is sent and put off like an end-of-pipe one: the next draw is
+/// prepared without waiting, and the writes land in packet order, with no interrupt of its own.
+#[test]
+fn overlap_end_of_shader_write_is_put_off_in_order() {
+    let memory = Memory::default();
+    let mut drawing = Drawing::default();
+    let eos = packet(0x48, &[0x2f, 8, 2 << 29, 5]);
+    let words = [eos, packet(0x2d, &[3, 2]), eop(16, 22)].concat();
+    let mut executor = Executor::new().unwrap();
+    executor.run(&words, &memory, &mut drawing).unwrap();
+    assert_eq!((drawing.sent, drawing.draws), (2, 1));
+    let written = [
+        (8, 5u32.to_le_bytes().to_vec()),
+        (16, 22u32.to_le_bytes().to_vec()),
+    ];
+    assert_eq!(*memory.writes.lock().unwrap(), written);
+    assert_eq!(executor.take_events().len(), 1);
+}
+
 #[test]
 fn overlap_late_data_write_cannot_be_overwritten_by_earlier_eop() {
     let memory = Memory::default();

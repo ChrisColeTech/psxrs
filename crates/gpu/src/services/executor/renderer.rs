@@ -3,7 +3,7 @@
 use os::GuestAccess;
 
 use super::deferred::Ordered;
-use crate::constants::opcodes::{EVENT_WRITE_END_OF_SHADER, WAIT_REGISTER_OR_MEMORY};
+use crate::constants::opcodes::WAIT_REGISTER_OR_MEMORY;
 use crate::model::{Draw, Error, Registers};
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
@@ -30,11 +30,11 @@ pub trait Renderer {
     }
 }
 
-/// Why the draws before this packet must be done when it runs, if they must: it tells the CPU
-/// that they are, or waits for something.
+/// Why the draws before this packet must be done when it runs, if they must: it waits for
+/// something. An end-of-shader write is sent and put off instead, as an end-of-pipe one is
+/// (`operation.rs`).
 pub(super) fn needs_draws_done(opcode: u8) -> Option<Flush> {
     match opcode {
-        EVENT_WRITE_END_OF_SHADER => Some(Flush::EndOfShader),
         WAIT_REGISTER_OR_MEMORY => Some(Flush::Wait),
         _ => None,
     }
