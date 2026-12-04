@@ -13,16 +13,18 @@ pub const TOUCH_HEIGHT: u16 = 950;
 
 const STICKS: usize = 4;
 const TRIGGERS: usize = 8;
-/// The orientation quaternion's `w`: a pad that has not turned.
-const ORIENTATION_W: usize = 24;
+/// The orientation quaternion (x, y, z, w), then the acceleration and the angular velocity
+/// (x, y, z each): ten floats (shadPS4Plus `pad/pad.h` `OrbisPadData`).
+const ORIENTATION: usize = 12;
 const TOUCH_COUNT: usize = 52;
 const TOUCH_FIRST: usize = 60;
 const CONNECTED: usize = 76;
 const TIMESTAMP: usize = 80;
 const CONNECTED_COUNT: usize = 104;
 
-/// One sample as `ScePadData`. The motion fields are a pad lying still (identity orientation,
-/// no acceleration, no turn): no host device's sensors are carried yet (docs/waves/X8.md).
+/// One sample as `ScePadData`. With no sensor reading (no pad with sensors, the keyboard, the
+/// control pipe) the motion fields are those of a pad lying still: identity orientation, no
+/// acceleration, no turn.
 pub(crate) fn data(sample: &PadSample) -> [u8; DATA_BYTES] {
     let mut bytes = [0u8; DATA_BYTES];
     bytes[..4].copy_from_slice(&sample.buttons.to_le_bytes());
@@ -35,7 +37,15 @@ pub(crate) fn data(sample: &PadSample) -> [u8; DATA_BYTES] {
     ]);
     let (l2, r2) = sample.triggers();
     bytes[TRIGGERS..TRIGGERS + 2].copy_from_slice(&[l2, r2]);
-    bytes[ORIENTATION_W..ORIENTATION_W + 4].copy_from_slice(&1.0f32.to_le_bytes());
+    let motion = sample.motion;
+    let floats = motion.orientation.iter();
+    let floats = floats
+        .chain(&motion.acceleration)
+        .chain(&motion.angular_velocity);
+    for (index, value) in floats.enumerate() {
+        let at = ORIENTATION + 4 * index;
+        bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    }
     if let Some((id, x, y)) = sample.touch {
         bytes[TOUCH_COUNT] = 1;
         bytes[TOUCH_FIRST..TOUCH_FIRST + 2].copy_from_slice(&x.to_le_bytes());

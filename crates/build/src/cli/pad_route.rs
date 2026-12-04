@@ -44,6 +44,12 @@ impl PadRoute {
         });
     }
 
+    /// A pad's sensors gave a reading.
+    pub fn motion(&self, motion: input::Motion) {
+        self.pad
+            .set_motion(motion.acceleration, motion.angular_velocity);
+    }
+
     /// A touch in window coordinates lands on the touch pad at the same relative place.
     pub fn touch(&self, x: u32, y: u32, pressed: bool) {
         let scale = |value: u32, from: u32, to: u16| {

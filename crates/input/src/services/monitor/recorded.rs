@@ -7,7 +7,7 @@ use std::collections::VecDeque;
 
 use super::{Held, Link, PadSource};
 use crate::formats::xinput::Gamepad;
-use crate::model::{Axes, Output};
+use crate::model::Output;
 
 /// One thing a pad did, as its live source reads it.
 #[derive(Clone, Debug)]
@@ -53,7 +53,7 @@ impl PadSource for Recorded {
         }
         let held = self.held.get_or_insert_with(|| {
             link.connected(&self.name);
-            (0, Axes::default())
+            Held::default()
         });
         match &report {
             Report::Sony {

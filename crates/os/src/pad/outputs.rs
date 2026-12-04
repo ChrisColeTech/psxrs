@@ -73,13 +73,16 @@ pub(crate) const FUNCTIONS: [(&str, &str, Function); 7] = [
         "scePadSetAngularVelocityDeadbandState",
         |a, _, p| setting(a, p, 2),
     ),
-    // The orientation read back is always the identity (`data.rs`), so a reset has
-    // nothing to change; it still checks its handle.
-    ("rIZnR6eSpvk", "scePadResetOrientation", |args, _, port| {
-        Ok(if opened(args, port) {
-            0
-        } else {
-            INVALID_HANDLE
-        })
-    }),
+    // The orientation integrated from the sensors starts again from the identity.
+    (
+        "rIZnR6eSpvk",
+        "scePadResetOrientation",
+        |args, pad, port| {
+            if !opened(args, port) {
+                return Ok(INVALID_HANDLE);
+            }
+            pad.input.reset_orientation();
+            Ok(0)
+        },
+    ),
 ];

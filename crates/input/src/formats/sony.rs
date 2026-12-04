@@ -10,10 +10,12 @@ pub const DS5: u8 = 5;
 pub const USB: u8 = 1;
 pub const BLUETOOTH: u8 = 2;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct State {
     pub buttons: u32,
     pub axes: crate::model::Axes,
+    /// The sensors, from a full report.
+    pub motion: Option<crate::model::Motion>,
 }
 
 pub fn model(vendor: u16, product: u16) -> u8 {
@@ -102,7 +104,16 @@ pub fn decode(model: u8, transport: u8, report: &[u8]) -> Option<State> {
         l2: at(triggers),
         r2: at(triggers + 1),
     };
-    Some(State { buttons, axes })
+    // Only the full reports carry the sensors.
+    let short = transport == BLUETOOTH && report[0] == 1;
+    let motion = (!short)
+        .then(|| super::sony_motion::motion(model, data))
+        .flatten();
+    Some(State {
+        buttons,
+        axes,
+        motion,
+    })
 }
 
 /// A stick byte with nxrs's dead zone: near the centre reads as the centre.

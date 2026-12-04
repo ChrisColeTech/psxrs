@@ -29,6 +29,31 @@ fn asked(name: &str, test: Option<&Arc<TestRun>>) -> Option<PathBuf> {
 }
 
 impl Session {
+    /// The player's controller settings (nxrs's `button_layout`, `button_map`, `rumble`,
+    /// `rumble_gain`, `rumble_min`) for every pad from now on, logged as nxrs logs them.
+    pub fn configure_controls(&self, controls: &config::Controls) {
+        use input::formats::layout;
+        let (map, bad, error) = layout::build(&controls.button_layout, &controls.button_map);
+        if bad > 0 {
+            self.logger.line(&format!("input: {bad} rejected: {error}"));
+        }
+        let describe = layout::describe(&map);
+        self.logger
+            .line(&format!("input: button layout {describe}"));
+        let rumble = input::formats::rumble::Rumble {
+            on: controls.rumble,
+            gain: controls.rumble_gain,
+            min: controls.rumble_min,
+        };
+        self.logger.line(&format!(
+            "input: rumble {} gain {:.2} min {:.2}",
+            u8::from(rumble.on),
+            rumble.gain,
+            rumble.min
+        ));
+        self.monitor.configure(map, rumble);
+    }
+
     pub fn start(
         data_dir: &Path,
         config: config::Config,

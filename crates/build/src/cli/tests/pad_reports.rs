@@ -21,11 +21,16 @@ use super::PadRoute;
 pub mod bytes;
 #[path = "pad_report_cases.rs"]
 mod cases;
+#[path = "pad_report_motion.rs"]
+mod motion;
+#[path = "pad_report_settings.rs"]
+mod settings;
 
 const LIBRARY: &str = "libScePad";
 const INIT: &str = "hv1luiJrqQM";
 const OPEN: &str = "xk0AcarP3V4";
 const READ: &str = "q1cHNfGycLI";
+const RESET_ORIENTATION: &str = "rIZnR6eSpvk";
 const BUFFER: u64 = 0x1_0000;
 const DATA: usize = 120;
 const SAMPLES: usize = 64;
@@ -109,6 +114,13 @@ impl Path {
         }
     }
 
+    /// The `button_layout` / `button_map` table the pads' buttons go through.
+    pub fn map(&self, layout: &str, map: &str) {
+        let (table, bad, error) = input::formats::layout::build(layout, map);
+        assert_eq!(bad, 0, "{error}");
+        self.link.set_map(table);
+    }
+
     /// Lets `source` take its next report, and moves every event it made to the guest pad.
     pub fn poll(&mut self, source: &mut Recorded) {
         source.poll(&self.link, &input::Output::default());
@@ -122,6 +134,8 @@ impl Path {
                 } => self.sources.button(&device, button, pressed),
                 input::Event::Axes { device, axes } => self.sources.axes(&device, axes),
                 input::Event::Disconnected { device } => self.sources.remove(&device),
+                // As the front's `presses::motion`: straight to the host while focused.
+                input::Event::Motion { motion, .. } => self.route.motion(motion),
                 input::Event::Connected { .. } => {}
             }
             let snapshot = self.sources.snapshot();
@@ -138,13 +152,7 @@ impl Path {
 
     /// `scePadRead`'s newest sample: the buttons word, the sticks and the triggers.
     pub fn read(&self) -> (u32, [u8; 4], [u8; 2]) {
-        let count = self.call(READ, &[1, BUFFER, SAMPLES as u64]) as usize;
-        assert!(
-            (1..=SAMPLES).contains(&count),
-            "scePadRead answered {count}"
-        );
-        let memory = self.memory.lock().expect("memory");
-        let data = &memory[(count - 1) * DATA..count * DATA];
+        let data = self.newest();
         let buttons = u32::from_le_bytes(data[..4].try_into().expect("word"));
         (
             buttons,
@@ -152,9 +160,36 @@ impl Path {
             [data[8], data[9]],
         )
     }
+
+    /// `scePadRead`'s newest sample, whole.
+    pub fn newest(&self) -> Vec<u8> {
+        let count = self.call(READ, &[1, BUFFER, SAMPLES as u64]) as usize;
+        assert!(
+            (1..=SAMPLES).contains(&count),
+            "scePadRead answered {count}"
+        );
+        let memory = self.memory.lock().expect("memory");
+        memory[(count - 1) * DATA..count * DATA].to_vec()
+    }
+
+    /// `scePadResetOrientation` on the open handle.
+    pub fn reset_orientation(&self) {
+        assert_eq!(self.call(RESET_ORIENTATION, &[1]), 0);
+    }
 }
 
-/// A source that plays `reports` one a poll.
-pub fn source(name: &str, reports: Vec<Report>) -> Recorded {
-    Recorded::new(name, reports)
+/// What `scePadRead` should give: buttons, sticks, triggers.
+pub type Read = (u32, [u8; 4], [u8; 2]);
+pub const REST: Read = (0, [128; 4], [0; 2]);
+
+/// Plays `steps` (a report each, from a source named `name`) through `path`, and checks the
+/// guest after each one.
+pub fn play_through(mut path: Path, name: &str, steps: Vec<(Report, Read)>) -> Path {
+    let (reports, reads): (Vec<_>, Vec<_>) = steps.into_iter().unzip();
+    let mut pad = Recorded::new(name, reports);
+    for (index, wanted) in reads.into_iter().enumerate() {
+        path.poll(&mut pad);
+        assert_eq!(path.read(), wanted, "{name}, step {index}");
+    }
+    path
 }

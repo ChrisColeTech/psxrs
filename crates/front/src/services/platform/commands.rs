@@ -32,6 +32,7 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
                 pressed,
             } => presses::button(state, &device, input, pressed),
             input::Event::Axes { device, axes } => presses::real_axes(state, &device, axes),
+            input::Event::Motion { device, motion } => presses::motion(state, &device, motion),
         }
     }
     if let Some(output) = state.host.pad_output() {

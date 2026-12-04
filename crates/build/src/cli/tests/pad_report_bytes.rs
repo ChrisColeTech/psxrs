@@ -15,6 +15,9 @@ pub struct Held {
     pub buttons: [u8; 3],
     pub sticks: [u8; 4],
     pub triggers: [u8; 2],
+    /// Gyro x, y, z then accelerometer x, y, z, raw (`rgucGyroX`.. `rgucAccelZ`): full reports
+    /// only.
+    pub sensors: [i16; 6],
 }
 
 pub const HAT_RELEASED: u8 = 8;
@@ -25,6 +28,7 @@ impl Default for Held {
             buttons: [HAT_RELEASED, 0, 0],
             sticks: [128; 4],
             triggers: [0; 2],
+            sensors: [0; 6],
         }
     }
 }
@@ -77,6 +81,15 @@ pub fn report(form: Form, held: &Held) -> (u8, u8, Vec<u8>) {
     let (buttons, triggers) = if triggers_first { (7, 4) } else { (4, 7) };
     state[buttons..buttons + 3].copy_from_slice(&held.buttons);
     state[triggers..triggers + 2].copy_from_slice(&held.triggers);
+    if length != 10 {
+        // PS5StatePacket_t: rgucGyroX at 15, rgucAccelX at 21; PS4StatePacket_t: 12 and 18.
+        // Gyro then accelerometer are contiguous: six 16-bit words from the gyro.
+        let gyro = if model == DS5 { 15 } else { 12 };
+        for (index, word) in held.sensors.iter().enumerate() {
+            let at = gyro + 2 * index;
+            state[at..at + 2].copy_from_slice(&word.to_le_bytes());
+        }
+    }
     if length == 78 {
         let signature = sony::crc(0xa1, &bytes[..74]);
         bytes[74..].copy_from_slice(&signature.to_le_bytes());
