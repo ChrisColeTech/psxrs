@@ -5,7 +5,10 @@ use ash::vk;
 /// The least and greatest of little-endian indices, in one pass over whole indices (a trailing
 /// part of one is not an index); `None` when there are none. It used to take two passes, each
 /// folding every byte (BATCH.md, W-BATCH CPU).
-pub(super) fn index_range(bytes: &[u8], kind: vk::IndexType) -> Option<(u32, u32)> {
+pub(in crate::services::renderer) fn index_range(
+    bytes: &[u8],
+    kind: vk::IndexType,
+) -> Option<(u32, u32)> {
     let ends = |(least, most): (u32, u32), value: u32| (least.min(value), most.max(value));
     let start = (u32::MAX, 0);
     let (least, most) = match kind {

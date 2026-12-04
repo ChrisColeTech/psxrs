@@ -11,7 +11,7 @@ use crate::constants::{BATCH_DRAWS, DRAW_CHUNK_BYTES, FULL_DRAW_BYTES};
 use crate::model::descriptors::Texture;
 use crate::services::flushes::Flush;
 use crate::services::kept::Kept;
-use crate::services::renderer::request::Bound;
+use crate::services::renderer::request::{Bound, StreamBytes};
 
 const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
 
@@ -94,7 +94,7 @@ fn full_batches_make_no_new_draw_buffer() {
     let length = (DRAW_CHUNK_BYTES / 2) as usize + 4096;
     let indices = [0_u16, 1, 2].into_iter().flat_map(u16::to_le_bytes);
     let indices = indices.chain(std::iter::repeat(0)).take(length).collect();
-    red.indices = Some((indices, vk::IndexType::UINT16));
+    red.indices = Some((StreamBytes::Read(indices), vk::IndexType::UINT16));
     let mut made = Vec::new();
     for _ in 0..3 {
         let ended = device.batch.ended.len();

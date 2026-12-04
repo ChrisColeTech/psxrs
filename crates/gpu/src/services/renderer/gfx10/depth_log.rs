@@ -50,7 +50,11 @@ pub(super) fn log(made: &Made) {
 }
 
 /// The values that `VertexIndex` takes in a draw. `offset` is added to each index.
-fn vertices(indices: Option<&(Vec<u8>, vk::IndexType)>, count: u32, offset: i32) -> BTreeSet<u32> {
+fn vertices<B: std::ops::Deref<Target = [u8]>>(
+    indices: Option<&(B, vk::IndexType)>,
+    count: u32,
+    offset: i32,
+) -> BTreeSet<u32> {
     let offset = offset.cast_unsigned();
     match indices {
         None => (0..count).map(|index| index.wrapping_add(offset)).collect(),

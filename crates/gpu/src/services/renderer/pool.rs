@@ -11,7 +11,7 @@ use crate::services::measured::{Span, spent};
 
 #[path = "kept_streams.rs"]
 mod kept_streams;
-pub(super) use kept_streams::watched_stream;
+pub(super) use kept_streams::{watched_range, watched_stream};
 
 #[derive(Default)]
 pub(super) struct Pool {
@@ -151,7 +151,7 @@ impl Pool {
         }
         self.keep_streams(request.streams);
         if let Some((bytes, _)) = request.indices {
-            self.keep(bytes);
+            self.keep_stream_bytes(bytes);
         }
     }
 }

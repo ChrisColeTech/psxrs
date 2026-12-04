@@ -63,3 +63,31 @@ fn kept_stream_words_are_made_once_for_the_same_bytes() {
     };
     assert_ne!(*again, *a, "new bytes give new words");
 }
+
+/// S7c-4: kept index bytes keep their least and greatest index, found once and found again
+/// for new bytes or another width; read bytes are searched each time.
+#[test]
+fn kept_index_ends_follow_their_bytes() {
+    let mut pool = Pool::default();
+    let indices: Vec<u8> = [7u16, 3, 9, 3]
+        .iter()
+        .flat_map(|it| it.to_le_bytes())
+        .collect();
+    let mut bytes = indices.clone();
+    bytes.resize(64, 0);
+    let first = StreamBytes::Kept(kept(&mut pool, &bytes, 1));
+    let narrow = ash::vk::IndexType::UINT16;
+    assert_eq!(pool.index_ends((AT, &first), narrow), Some((0, 9)));
+    assert_eq!(pool.index_ends((AT, &first), narrow), Some((0, 9)), "kept");
+    let wide = ash::vk::IndexType::UINT32;
+    let as_wide = pool.index_ends((AT, &first), wide).expect("ends");
+    assert_eq!(as_wide.1, 0x0003_0009, "another width is searched again");
+    bytes.fill(2);
+    let second = StreamBytes::Kept(kept(&mut pool, &bytes, 2));
+    assert_eq!(
+        pool.index_ends((AT, &second), narrow),
+        Some((0x0202, 0x0202))
+    );
+    let read = StreamBytes::Read(indices);
+    assert_eq!(pool.index_ends((AT, &read), narrow), Some((3, 9)));
+}

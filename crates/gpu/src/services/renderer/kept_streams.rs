@@ -22,16 +22,15 @@ use crate::services::watch_check::{self, Watching};
 /// A range: its address and its length.
 type Range = (u64, u64);
 
-/// How an integer stream's bytes become words (`attributes::Integers::words`).
-pub(in crate::services::renderer) type WordsKey = (super::super::attributes::Integers, u32, u32);
+#[path = "kept_derived.rs"]
+mod derived;
 
 struct Held {
     bytes: Arc<[u8]>,
     stamp: Stamp,
     used: u64,
-    /// `bytes` made into words once (S7c-3): a pure function of these exact bytes, so it goes
-    /// when they do.
-    words: Option<(WordsKey, Arc<[u8]>)>,
+    /// What was worked out from these exact bytes (`kept_derived.rs`): it goes when they do.
+    derived: derived::Derived,
 }
 
 #[derive(Default)]
@@ -58,29 +57,6 @@ impl KeptStreams {
         Some(Arc::clone(&held.bytes))
     }
 
-    /// `bytes`, the kept bytes of `at` that `share` gave, made into words by `key`: kept from
-    /// an earlier draw when they were made from these same bytes by the same key, else made
-    /// now by `make` and kept with them. Bytes that aren't the kept ones are made, not kept.
-    pub fn words(
-        &mut self,
-        (at, bytes): (Range, &Arc<[u8]>),
-        key: WordsKey,
-        make: impl FnOnce() -> Vec<u8>,
-    ) -> Arc<[u8]> {
-        let held = self.held.get_mut(&at);
-        let Some(held) = held.filter(|held| Arc::ptr_eq(&held.bytes, bytes)) else {
-            return make().into();
-        };
-        if let Some((made_by, words)) = &held.words
-            && *made_by == key
-        {
-            return Arc::clone(words);
-        }
-        let words: Arc<[u8]> = make().into();
-        held.words = Some((key, Arc::clone(&words)));
-        words
-    }
-
     /// Whether the kept bytes of `at` are `bytes`.
     pub fn same(&self, at: Range, bytes: &[u8]) -> bool {
         self.held.get(&at).is_some_and(|held| *held.bytes == *bytes)
@@ -104,7 +80,7 @@ impl KeptStreams {
             bytes: bytes.into(),
             stamp,
             used: self.uses,
-            words: None,
+            derived: derived::Derived::default(),
         };
         self.bytes += held.bytes.len();
         self.held.insert(at, held);
@@ -140,9 +116,19 @@ impl KeptStreams {
 /// (and the run isn't `checking`), or a read, compared with the kept ones and counted, which
 /// is then kept.
 pub(in crate::services::renderer) fn watched_stream(
+    reading: (&dyn GuestAccess, &mut Pool),
+    at: Range,
+    checking: bool,
+) -> Result<StreamBytes, Error> {
+    let kind = (Kind::Streams, Watching::Streams);
+    watched_range(reading, at, (checking, kind))
+}
+
+/// As `watched_stream`, for a draw's bytes of another kind (indices, S7c-4), counted as such.
+pub(in crate::services::renderer) fn watched_range(
     (memory, pool): (&dyn GuestAccess, &mut Pool),
     (address, count): Range,
-    checking: bool,
+    (checking, (kind, watching)): (bool, (Kind, Watching)),
 ) -> Result<StreamBytes, Error> {
     let at = (address, count);
     let since = pool.streams.since(at);
@@ -154,37 +140,17 @@ pub(in crate::services::renderer) fn watched_stream(
     {
         let shared = spent(Span::KeptStreams, || pool.streams.share(at, stamp));
         if let Some(bytes) = shared {
-            watch_check::note_skipped(Watching::Streams);
+            watch_check::note_skipped(watching);
             return Ok(StreamBytes::Kept(bytes));
         }
     }
-    let bytes = read(Kind::Streams, (memory, pool), address, count)?;
+    let bytes = read(kind, (memory, pool), address, count)?;
     let same = kept && pool.streams.same(at, &bytes);
-    watch_check::note(Watching::Streams, (&watched, kept, same), at);
+    watch_check::note(watching, (&watched, kept, same), at);
     if let Some(stamp) = watched.stamp {
         pool.streams.keep(at, &bytes, same, stamp);
     }
     Ok(StreamBytes::Read(bytes))
-}
-
-impl Pool {
-    /// An integer stream's bytes as words: for kept bytes that the watch handed this draw,
-    /// their words, made once (S7c-3); for bytes this draw read, made now.
-    pub(in crate::services::renderer) fn stream_words(
-        &mut self,
-        (at, bytes): (Range, &StreamBytes),
-        key: WordsKey,
-    ) -> StreamBytes {
-        let (integers, stride, offset) = key;
-        match bytes {
-            StreamBytes::Kept(kept) => StreamBytes::Kept(self.streams.words(
-                (at, kept),
-                key,
-                || integers.words(kept, stride, offset),
-            )),
-            StreamBytes::Read(read) => StreamBytes::Read(integers.words(read, stride, offset)),
-        }
-    }
 }
 
 #[cfg(test)]

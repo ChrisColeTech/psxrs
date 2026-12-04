@@ -11,8 +11,8 @@ use super::request::{StreamBytes, VertexStream};
 use super::stages::{self, Stage};
 use super::vertex_range::{Fetch, Reach};
 use super::{attributes, formats};
+use crate::model::Error;
 use crate::model::descriptors::BufferView;
-use crate::model::{Draw, Error, Indices};
 use crate::services::measured::{self, Kind, Span, spent};
 use crate::services::watch_check;
 
@@ -146,29 +146,9 @@ fn add_streams(
     Ok(())
 }
 
-/// The draw's index bytes, when it has an index buffer.
-pub(super) fn indices(
-    draw: &Draw,
-    memory: &dyn GuestAccess,
-    pool: &mut Pool,
-) -> Result<Option<(Vec<u8>, vk::IndexType)>, Error> {
-    let Indices::Buffer {
-        address,
-        wide,
-        first,
-    } = draw.indices
-    else {
-        return Ok(None);
-    };
-    let (size, kind) = match wide {
-        true => (4, vk::IndexType::UINT32),
-        false => (2, vk::IndexType::UINT16),
-    };
-    let start = address + u64::from(first) * size;
-    let count = u64::from(draw.count) * size;
-    let bytes = read(Kind::Indices, (memory, pool), start, count)?;
-    Ok(Some((bytes, kind)))
-}
+#[path = "index_bytes.rs"]
+mod index_bytes;
+pub(super) use index_bytes::indices;
 
 /// The first vertex the fetch shader adds to every index, from its user-data register.
 pub(super) fn vertex_offset(vertex: &Stage) -> Result<i32, Error> {

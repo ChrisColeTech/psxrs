@@ -46,7 +46,8 @@ fn indices_of_both_sizes_give_each_vertex_once_with_the_offset() {
     assert_eq!(found, BTreeSet::from([6, 7, 8, 9]));
     let found = vertices(Some(&(long, vk::IndexType::UINT32)), 3, -1);
     assert_eq!(found, BTreeSet::from([2, 69_999]));
-    assert_eq!(vertices(None, 3, 5), BTreeSet::from([5, 6, 7]));
+    let none: Option<&(Vec<u8>, vk::IndexType)> = None;
+    assert_eq!(vertices(none, 3, 5), BTreeSet::from([5, 6, 7]));
 }
 
 /// All of the draw's vertices are read, however far into the buffer, and no others.

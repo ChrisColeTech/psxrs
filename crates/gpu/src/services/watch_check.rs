@@ -25,6 +25,8 @@ pub(crate) enum Watching {
     Streams,
     /// Shader programs and fetch shaders, kept with the bytes they were made from (S7d-2).
     Programs,
+    /// A draw's index bytes (S7c-4).
+    Indices,
 }
 
 impl Watching {
@@ -33,6 +35,7 @@ impl Watching {
             Self::Textures => "texture",
             Self::Streams => "stream",
             Self::Programs => "program",
+            Self::Indices => "index",
         }
     }
 }
@@ -54,7 +57,7 @@ pub struct WatchChecks {
     pub skipped: u64,
 }
 
-static COUNTS: [[AtomicU64; 7]; 3] = [const { [const { AtomicU64::new(0) }; 7] }; 3];
+static COUNTS: [[AtomicU64; 7]; 4] = [const { [const { AtomicU64::new(0) }; 7] }; 4];
 
 /// Disagreements named on stderr, of each kind; the rest are only counted.
 const NAMED: u64 = 16;
@@ -124,10 +127,15 @@ fn counts(kind: Watching) -> WatchChecks {
 
 /// The progress lines of every kind used so far.
 pub fn watch_check_lines() -> String {
-    [Watching::Textures, Watching::Streams, Watching::Programs]
-        .into_iter()
-        .map(|kind| counts(kind).line(kind.name()))
-        .collect()
+    [
+        Watching::Textures,
+        Watching::Streams,
+        Watching::Programs,
+        Watching::Indices,
+    ]
+    .into_iter()
+    .map(|kind| counts(kind).line(kind.name()))
+    .collect()
 }
 
 impl WatchChecks {

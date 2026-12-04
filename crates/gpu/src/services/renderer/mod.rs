@@ -126,9 +126,9 @@ impl DeviceRenderer {
         let device: bound::Device = (&is_target, &kept);
         timed(Phase::Reads, || {
             self.pool.draw_begins();
-            let indices = bindings::indices(draw, memory, &mut self.pool)?;
+            let (indices, ends) = bindings::indices(draw, memory, &mut self.pool)?;
             let offset = bindings::vertex_offset(&vertex)?;
-            let reach = Reach::new(indices.as_ref(), draw.count, offset, draw.instances);
+            let reach = Reach::indexed(ends, offset, draw.instances);
             let robust = self.device.robust_buffers();
             Ok(Some(DrawRequest {
                 color,

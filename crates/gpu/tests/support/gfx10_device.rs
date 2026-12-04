@@ -10,7 +10,9 @@ use shader::CompiledShader;
 
 use crate::constants::PHYSICAL_DEVICE_INDEX;
 use crate::services::platform::{Context, RenderDevice};
-use crate::services::renderer::request::{Bound, DrawRequest, StageRequest, TargetSpec};
+use crate::services::renderer::request::{
+    Bound, DrawRequest, StageRequest, StreamBytes, TargetSpec,
+};
 
 /// A vertex program with one triangle over the whole target: the toolkit's prologue, then
 /// corners (-1, 1), (-1, -3) and (3, 1). `llvm-mc -mcpu=gfx1013` assembled the words.
@@ -139,7 +141,7 @@ impl Device {
             streams: Vec::new(),
             indices: (!draw.indices.is_empty()).then(|| {
                 let bytes = draw.indices.iter().flat_map(|index| index.to_le_bytes());
-                (bytes.collect(), vk::IndexType::UINT16)
+                (StreamBytes::Read(bytes.collect()), vk::IndexType::UINT16)
             }),
             topology: draw.topology,
             count: draw.vertices.1,
