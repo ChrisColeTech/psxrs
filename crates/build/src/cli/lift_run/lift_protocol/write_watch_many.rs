@@ -72,9 +72,14 @@ impl Tracker {
                 let Some(own) = pages[index].clone() else {
                     continue;
                 };
-                let unchanged = looks[index].2.is_some_and(|since| {
-                    same_layout(since.layout, after) && recorded.unchanged(own, since.epoch)
-                });
+                let since = looks[index]
+                    .2
+                    .filter(|since| same_layout(since.layout, after));
+                let unchanged =
+                    since.is_some_and(|since| recorded.unchanged(own.clone(), since.epoch));
+                if let Some(since) = since.filter(|_| !unchanged) {
+                    super::share::note(&recorded, &own, since.epoch);
+                }
                 let stamp = Stamp {
                     epoch,
                     layout: before,
