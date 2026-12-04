@@ -51,23 +51,6 @@ _Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
 _Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
 _Static_assert(offsetof(Cpu,resume_owner)==872,"Cpu.resume_owner ABI");
 typedef void (*GuestFn)(Cpu *);
-#if defined(LX_NATIVE_X86)
-/* The guest's MXCSR is in the hardware the whole time a thread runs guest code (LIFT-SPEED item 3):
-   the runner loads it on the way in and puts the host's back on the way out and around host
-   imports, so a lifted function neither saves nor restores it. `c->mxcsr` has the control bits and
-   the flags up to the last fold; the hardware has the flags raised since. The masks are always set
-   in the hardware, so an exception the guest unmasked never traps on the host. */
-static inline void lx_mxcsr_load(Cpu*c){_mm_setcsr((c->mxcsr|0x1f80u)&0xffffu);}
-static inline void lx_mxcsr_fold(Cpu*c){c->mxcsr|=_mm_getcsr()&0x3fu;}
-/* The host's call into guest code, as the runner's `enter_guest` makes it: the guest's MXCSR for
-   the call, the flags it raised in `c->mxcsr` after, and the caller's MXCSR back. */
-static inline void lx_guest_call(Cpu*c,GuestFn f){uint32_t host=_mm_getcsr();lx_mxcsr_load(c);f(c);
-  lx_mxcsr_fold(c);_mm_setcsr(host);}
-#else
-static inline void lx_mxcsr_load(Cpu*c){(void)c;}
-static inline void lx_mxcsr_fold(Cpu*c){(void)c;}
-static inline void lx_guest_call(Cpu*c,GuestFn f){f(c);}
-#endif
 enum { LX_CF=1, LX_PF=4, LX_AF=16, LX_ZF=64, LX_SF=128, LX_OF=2048 };
 enum { LX_ADD, LX_SUB, LX_LOGIC, LX_SHIFT, LX_ROTATE, LX_MUL, LX_SCAN, LX_COUNT, LX_BIT };
 enum { LX_O, LX_NO, LX_B, LX_AE, LX_E, LX_NE, LX_BE, LX_A, LX_S, LX_NS,
@@ -88,6 +71,17 @@ static inline void lx_flags(LazyFlags *f, uint32_t kind, uint32_t width,
                             uint64_t a, uint64_t b, uint64_t r, uint64_t defined) {
   f->old=lx_materialize(f);
   f->kind=kind; f->width=width; f->left=a; f->right=b; f->result=r; f->defined=defined;
+}
+/* The earlier flags are dead after this instruction (`flag_live.rs`): `old` keeps only its
+   other bits (the direction flag) current. */
+static inline void lx_flags_new(LazyFlags *f, uint32_t kind, uint32_t width,
+                                uint64_t a, uint64_t b, uint64_t r, uint64_t defined) {
+  f->kind=kind; f->width=width; f->left=a; f->right=b; f->result=r; f->defined=defined;
+}
+/* No flag this instruction sets is read. */
+static inline void lx_flags_none(LazyFlags *f, uint32_t kind, uint32_t width,
+                                 uint64_t a, uint64_t b, uint64_t r, uint64_t defined) {
+  (void)f; (void)kind; (void)width; (void)a; (void)b; (void)r; (void)defined;
 }
 static inline uint64_t lx_materialize(const LazyFlags *f) {
   uint64_t m=lx_mask(f->width), a=f->left&m, b=f->right&m, r=f->result&m;

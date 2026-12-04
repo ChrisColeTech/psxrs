@@ -229,6 +229,8 @@ pub fn emitted(cases: &[Case]) -> Vec<Chunk> {
     let options = EmitOptions {
         functions_per_chunk: first,
         resume_points: resumable,
+        // The host's flags at the end are compared too: the exact mode.
+        exact_flags: true,
         ..EmitOptions::default()
     };
     emit_chunks(&functions, &options).unwrap()

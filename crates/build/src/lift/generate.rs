@@ -33,6 +33,7 @@ pub fn write(
         resume_points: translation.resume_points.clone(),
         traced_functions: traced_functions()?,
         declarations_per_chunk: false,
+        exact_flags: std::env::var_os(compile::EXACT_FLAGS_ENV).is_some(),
     };
     let chunks = emit_chunks(&translation.functions, &options)
         .map_err(|error| LiftError(error.to_string()))?;

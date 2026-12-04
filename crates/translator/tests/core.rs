@@ -28,7 +28,8 @@ fn generated_c_uses_locals_width_rules_and_lazy_flags() {
     assert!(c.contains("r0=c->gpr[0]"), "{c}");
     assert!(c.contains("r0=(0xffffffffull)&lx_mask(32)"), "{c}");
     assert!(c.contains("lx_mask(8)<<8"), "{c}");
-    assert!(c.contains("lx_flags(&F,LX_ADD,16"), "{c}");
+    // cmp redefines every flag add sets, so add records nothing (`flag_live.rs`).
+    assert!(c.contains("lx_flags_none(&F,LX_ADD,16"), "{c}");
     assert!(c.contains("lx_cond(&F,LX_NE)"), "{c}");
 }
 
@@ -154,11 +155,9 @@ fn only_the_listed_points_get_a_label_and_a_case() {
     let plain = &emit_chunks(&functions, &EmitOptions::default()).unwrap()[0].c;
     assert!(!plain.contains("resume_pc"), "{plain}");
     // State is published by the call itself (to the callee's RIP), not after every instruction.
-    assert!(c.contains("c->rflags=lx_materialize(&F);c->rip=0x2000ull"));
-    assert!(
-        !c.contains("c->rflags=lx_materialize(&F);c->rip=0x1005ull"),
-        "{c}"
-    );
+    // Under the ABI a call publishes no status flag (`flag_live.rs`).
+    assert!(c.contains("c->rflags=F.old|2;c->rip=0x2000ull"));
+    assert!(!c.contains("c->rflags=F.old|2;c->rip=0x1005ull"), "{c}");
     // The call must come back to its return address, with rsp just above the slot it was in.
     assert!(c.contains("(c->rip!=0x1005ull)|(c->gpr[4]!=r4+8)"), "{c}");
     assert!(c.contains("lx_return(c,r4,0x1005ull,0x1000ull))return;"));
