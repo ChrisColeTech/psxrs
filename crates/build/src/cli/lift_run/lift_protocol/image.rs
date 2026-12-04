@@ -31,16 +31,21 @@ impl Drop for Image {
 
 /// Spawns the image. It reads the same switch as the run: it stops at the startup boundary
 /// unless `continuing` tells it to go on into the game. `slots` names its import slots
-/// (protocol 2); empty, it makes its calls over the pipe.
+/// (protocol 2); empty, it makes its calls over the pipe. `track` names its tracking block, or
+/// is empty (`guest_track.rs`).
 pub(super) fn spawn(
     root: &Path,
     continuing: bool,
-    slots: &str,
+    (slots, track): (&str, &str),
 ) -> Result<(Image, ChildStdin, ChildStdout), String> {
     let mut image = Command::new(root.join("lift-image.exe"));
     match slots.is_empty() {
         true => image.env_remove(crate::constants::slots::ENV),
         false => image.env(crate::constants::slots::ENV, slots),
+    };
+    match track.is_empty() {
+        true => image.env_remove(crate::constants::track::ENV),
+        false => image.env(crate::constants::track::ENV, track),
     };
     match continuing {
         true => image.env(play::CONTINUE_ENV, "1"),

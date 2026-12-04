@@ -13,10 +13,13 @@ static uint64_t map_place(uint64_t hint,uint64_t size,uint64_t align){if(align<0
   if(want==next||InterlockedCompareExchange64(&map_next,(LONG64)want,(LONG64)next)==(LONG64)next)return base;}}
 /* Gives every committed page of a range its access (1: read, 2: write) and skips the others. Never
    an executable protection: WriteProcessMemory writes through PAGE_EXECUTE_READ, not PAGE_READONLY. */
-static int protect_guest(uint64_t a,uint64_t n,unsigned access){DWORD old,protection=access&2?PAGE_READWRITE:access?PAGE_READONLY:PAGE_NOACCESS;
+static int protect_pages(uint64_t a,uint64_t n,unsigned access){DWORD old,protection=access&2?PAGE_READWRITE:access?PAGE_READONLY:PAGE_NOACCESS;
  uint64_t end=a+n;MEMORY_BASIC_INFORMATION m;if(end<a)return 0;if(end>LX_GUEST_SIZE)end=LX_GUEST_SIZE;
  while(a<end){if(!VirtualQuery(guest_base+a,&m,sizeof m))return 0;uint64_t next=(uint64_t)((unsigned char*)m.BaseAddress+m.RegionSize-guest_base);if(next>end)next=end;
   if(m.State==MEM_COMMIT&&!VirtualProtect(guest_base+a,(size_t)(next-a),protection,&old))return 0;a=next;}return 1;}
+/* With the range's tracking stripes held: disarmed, and plain again only when made writable. */
+static int protect_guest(uint64_t a,uint64_t n,unsigned access){track_hold(a,n,1);track_mark(a,n,0);int ok=protect_pages(a,n,access);
+ if(ok&&(access&2))track_mark(a,n,1);track_hold(a,n,0);return ok;}
 "#
     };
 }

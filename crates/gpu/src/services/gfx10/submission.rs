@@ -1,10 +1,10 @@
 //! Buffer entry preserves lifecycle cancellation across lazy device creation and packet work.
-use super::{Checked, Gfx10Queue, HostSource, Outside, State, device, run};
+use super::{Checked, Core, HostSource, Outside, State, device, run};
 use crate::{constants::HOST, formats::pm4, model::Error};
 use os::{AgcDisplay, CommandBuffer, GuestAccess, RegistryError};
 use std::sync::atomic::Ordering;
 
-impl Gfx10Queue {
+impl Core {
     pub(super) fn execute(
         &self,
         buffer: CommandBuffer,

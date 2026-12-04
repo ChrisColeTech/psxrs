@@ -60,6 +60,8 @@ pub fn register_agc_submit(
     video: &VideoOut,
     queue: Arc<dyn AgcQueue>,
 ) -> Result<(), RegistryError> {
+    let shown = Arc::new(Display(Arc::clone(&video.0)));
+    queue.attach(shown, Arc::clone(&video.0.memory));
     let submits = Arc::new(Submits {
         queue,
         display: Display(Arc::clone(&video.0)),

@@ -35,6 +35,7 @@ fn every_agc_builder_writes_os_words_with_and_without_the_image_answering() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
+    let _alone = super::alone();
     let root = std::env::temp_dir().join(format!("psxrs-agc-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();

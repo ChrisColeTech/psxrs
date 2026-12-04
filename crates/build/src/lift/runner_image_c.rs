@@ -1,7 +1,24 @@
-pub const IMAGE: &str = r#"/* With a write watch, so that lift-run can ask which pages were written since it last looked
-   (NtGetWriteWatch on its handle, READS.md (g)). Nothing here reads it. */
-static int reserve_guest(void){guest_base=VirtualAlloc(0,LX_GUEST_SIZE,MEM_RESERVE|MEM_WRITE_WATCH,PAGE_NOACCESS);return!guest_base;}
-static void*commit_guest(uint64_t a,uint64_t n,DWORD protection){return VirtualAlloc(guest_base+a,(size_t)n,MEM_COMMIT,protection);}
+#[path = "runner_c/track.rs"]
+#[macro_use]
+mod track;
+#[path = "runner_c/views.rs"]
+#[macro_use]
+mod views;
+
+pub const IMAGE: &str = concat!(
+    track!(),
+    views!(),
+    r#"/* With a write watch, so that lift-run can ask which pages were written since it last looked
+   (NtGetWriteWatch on its handle, READS.md (g)); with the tracking block too when the host names
+   one (runner_c/track.rs), and as shared sections when asked (runner_c/views.rs). */
+static int reserve_guest(void){if(track_open())return 1;guest_base=views_reserve();
+ if(!guest_base)guest_base=VirtualAlloc(0,LX_GUEST_SIZE,MEM_RESERVE|MEM_WRITE_WATCH,PAGE_NOACCESS);return!guest_base;}
+static void*commit_guest(uint64_t a,uint64_t n,DWORD protection){track_hold(a,n,1);track_mark(a,n,0);
+ void*r=lx_views?view_commit(a,n,protection):VirtualAlloc(guest_base+a,(size_t)n,MEM_COMMIT,protection);
+ if(r)track_mark(a,n,track_plain(protection));track_hold(a,n,0);return r;}
+/* UNMAP: the pages come back zero and untracked at their next commit. */
+static int decommit_guest(uint64_t a,uint64_t n){track_hold(a,n,1);track_mark(a,n,0);
+ int ok=lx_views?view_unmap(a,n):VirtualFree(guest_base+a,(size_t)n,MEM_DECOMMIT)!=0;track_hold(a,n,0);return ok;}
 static void set_root(void){char p[MAX_PATH];DWORD n=GetModuleFileNameA(0,p,MAX_PATH);while(n&&p[n]!='\\')n--;
  if(n){p[n]=0;SetCurrentDirectoryA(p);}}
 static int map_range(uint64_t a,uint64_t n){uint64_t p=a&~0xfffull,e=(a+n+0xfff)&~0xfffull;
@@ -35,7 +52,8 @@ static void run_at(Cpu*c,uint64_t a){uint64_t slot=c->gpr[4]-=8;lx_store(c,slot,
 void lx_dynamic_dispatch(Cpu*c){unsigned char*p=guest_base+c->rip;if(p[0]==0xff&&p[1]==0x25){int32_t d;
   memcpy(&d,p+2,4);c->dispatch_kind=5;c->rip=lx_load(c,c->rip+6+d,8);LX_TAIL return lx_dispatch(c);}if(lx_listed(c->rip))return; /* a jump to a listed point: the pending call goes on there */
  if(getenv("PSXRS_LIFT_DYNAMIC_TRACE"))fprintf(stderr,"lift dynamic unsupported thread=%llu target=%llx source=%llx kind=%u rsp=%llx return=%llx\n",(unsigned long long)current_thread_id(),(unsigned long long)c->rip,(unsigned long long)c->dispatch_source,c->dispatch_kind,(unsigned long long)c->gpr[4],(unsigned long long)lx_load(c,c->gpr[4],8));lx_unsupported(c,c->rip,6);}
-"#;
+"#
+);
 
 /// The data-page initialization and lookup, emitted after the `lx_data` table: one writable
 /// guest object per row, the "eboot.bin" name string, and `__progname`'s pointer to it.

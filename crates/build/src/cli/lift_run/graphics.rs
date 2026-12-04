@@ -3,23 +3,24 @@
 //! (`PSXRS_FRONT_WINDOW`), with the first flips written as PNG files when `PSXRS_X6_FRAME_DUMP`
 //! names a folder.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
-use super::frame_rows::{measure, measure_when};
-use super::graphics_rate::Kind;
 use crate::constants::play;
 mod diagnostics;
+mod host_calls;
+mod queue;
 
 pub struct Graphics {
     window: Option<isize>,
-    host: OnceLock<Result<gpu::Host, String>>,
+    host: OnceLock<Result<Arc<gpu::Host>, String>>,
     submits: AtomicU32,
     pacing: Arc<gpu::Pacer>,
     /// Orders lazy device construction against close, including a close before the first flip.
     closing: Mutex<bool>,
+    queue: queue::Queue,
     /// The title's pipeline-cache file (docs/12 F9), when the run has a package.
     pipeline_cache: Option<std::path::PathBuf>,
 }
@@ -39,45 +40,34 @@ pub fn create_kept(
         submits: AtomicU32::new(0),
         pacing: Arc::new(gpu::Pacer::default()),
         closing: Mutex::new(false),
+        queue: queue::Queue::default(),
         pipeline_cache,
     })
 }
 
 impl Graphics {
-    /// Called off the window thread; HWND stays live until this returns successfully.
+    /// The guest memory queued work reads (`queue.rs`): the registry's own.
+    pub fn attach_memory(&self, memory: Arc<dyn GuestAccess>) {
+        self.queue.attach_memory(memory);
+    }
+
+    /// Waits for what was queued before, when the caller isn't the command thread: for a call
+    /// that must see the GPU's work done, as it was when submits ran at once.
+    fn settled(&self) -> Result<(), RegistryError> {
+        match self.queue.other_thread() {
+            Some(thread) => thread.drain(),
+            None => Ok(()),
+        }
+    }
+
+    /// Called off the window thread; HWND stays live until this returns successfully. The
+    /// command thread stops first: queued work is dropped and the running job ends. It may ask
+    /// for the device (a PS5 buffer does), so the lock is let go before: it is answered closed.
     pub fn close_window(&self) -> Result<(), String> {
-        let mut closing = self.closing.lock().map_err(|e| e.to_string())?;
-        *closing = true;
+        *self.closing.lock().map_err(|e| e.to_string())? = true;
+        self.queue.stop();
         if let Some(Ok(host)) = self.host.get() {
             host.close_window().map_err(|error| error.to_string())?;
-        }
-        Ok(())
-    }
-    /// With `PSXRS_X6_SUBMIT_DUMP`: each draw command buffer's bytes as
-    /// `submit-<n>-<index>.bin` in that folder, written before anything executes.
-    fn dump(
-        &self,
-        buffers: &[(CommandBuffer, CommandBuffer)],
-        memory: &dyn GuestAccess,
-    ) -> Result<(), RegistryError> {
-        let submit = self.submits.fetch_add(1, Ordering::Relaxed);
-        let Some(folder) = std::env::var_os(play::SUBMIT_DUMP_ENV) else {
-            return Ok(());
-        };
-        let folder = std::path::PathBuf::from(folder);
-        let failed = |error: std::io::Error| {
-            RegistryError::new(
-                "gpu",
-                "submit dump",
-                format!("{}: {error}", folder.display()),
-            )
-        };
-        std::fs::create_dir_all(&folder).map_err(failed)?;
-        for (index, (draw, _)) in buffers.iter().enumerate() {
-            let mut bytes = vec![0u8; draw.bytes as usize];
-            memory.read(draw.address, &mut bytes)?;
-            let name = format!("submit-{submit:04}-{index}.bin");
-            std::fs::write(folder.join(name), bytes).map_err(failed)?;
         }
         Ok(())
     }
@@ -90,13 +80,13 @@ impl Graphics {
     /// The frames the run has shown in its window; waits for nothing.
     pub fn frames_shown(&self) -> u64 {
         let host = self.host.get().and_then(|host| host.as_ref().ok());
-        host.map_or(0, gpu::Host::frames_shown)
+        host.map_or(0, |host| host.frames_shown())
     }
 
     /// Whether the run's swapchain covers what its window paints; waits for nothing.
     pub fn covers_window(&self) -> bool {
         let host = self.host.get().and_then(|host| host.as_ref().ok());
-        host.is_some_and(gpu::Host::covers_window)
+        host.is_some_and(|host| host.covers_window())
     }
 
     /// Shows the window's painted panel over the last frame (`gpu::Host::show_panel`).
@@ -107,7 +97,7 @@ impl Graphics {
             .map_err(|error| error.to_string())
     }
 
-    fn host(&self) -> Result<&gpu::Host, RegistryError> {
+    fn host(&self) -> Result<&Arc<gpu::Host>, RegistryError> {
         let closed = || RegistryError::new(os::LIFECYCLE_STOP, "device", "presentation is closed");
         let closing = self
             .closing
@@ -129,7 +119,7 @@ impl Graphics {
                     "graphics: {}",
                     host.describe().map_err(|error| error.to_string())?
                 );
-                Ok(host)
+                Ok(Arc::new(host))
             })
             .as_ref()
             .map_err(|error| RegistryError::new("gpu", "device", error.clone()))
@@ -139,7 +129,11 @@ impl Graphics {
 /// The PS5's queue draws on the same device, also made when it is first needed.
 impl gpu::HostSource for Graphics {
     fn host(&self) -> Result<&gpu::Host, RegistryError> {
-        Graphics::host(self)
+        Graphics::host(self).map(|host| &**host)
+    }
+
+    fn commands(&self) -> Result<Option<&gpu::CommandThread>, RegistryError> {
+        Ok(self.queue.active()?.map(|active| active.thread))
     }
 }
 
@@ -153,15 +147,24 @@ impl GraphicsHost for Graphics {
         surface: Option<&Surface>,
         memory: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
-        let host = self.host()?;
-        measure(Kind::Flip, || host.present(surface, memory))
+        host_calls::present(self, surface, memory)
+    }
+
+    fn present_then(
+        &self,
+        surface: Option<&Surface>,
+        memory: &dyn GuestAccess,
+        then: os::Presented,
+    ) -> Result<(), RegistryError> {
+        host_calls::present_then(self, surface, memory, then)
     }
 
     fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {
-        let host = self.host()?;
-        // When it shows nothing, the flip goes on to `present`, which counts it.
-        let counted = |shown: &Result<bool, RegistryError>| *shown == Ok(true);
-        measure_when(Kind::Flip, || host.present_rendered(surface), counted)
+        host_calls::present_rendered(self, surface)
+    }
+
+    fn attach_events(&self, events: os::GraphicsEvents) {
+        self.queue.attach_events(events);
     }
 
     fn submit(
@@ -169,17 +172,15 @@ impl GraphicsHost for Graphics {
         buffers: &[(CommandBuffer, CommandBuffer)],
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
-        let host = self.host()?;
-        self.dump(buffers, memory)?;
-        measure(Kind::Submit, || host.submit(buffers, memory))
+        host_calls::submit(self, buffers, memory)
     }
 
     fn execute(&self, words: &[u32], memory: &dyn GuestAccess) -> Result<(), RegistryError> {
-        self.host()?.execute(words, memory)
+        host_calls::execute(self, words, memory)
     }
 
     fn frame_done(&self) -> Result<(), RegistryError> {
-        self.host()?.frame_done()
+        host_calls::frame_done(self)
     }
 }
 

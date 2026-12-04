@@ -1,5 +1,5 @@
 use super::vector_tables::{BINARY, MULTIPLY_ADD, OUTPUT_SCALE, Term, UNARY};
-use super::{Translator, cube, vector_carry, vector_composite};
+use super::{Translator, cube, vector_carry, vector_composite, vector_wide};
 use crate::constants::opcodes::vop;
 use crate::constants::{FIELD_MODIFIERS, SIGN_BIT, VOP_COMPARE_END};
 use crate::model::{BinaryOp, Control, Error, Instruction, UnaryOp, ValueId, ValueKind};
@@ -98,6 +98,9 @@ impl Translator<'_> {
         if vector_carry::has_translation(opcode) {
             return self.carry(instruction);
         }
+        if vector_wide::has_translation(opcode) {
+            return self.wide_multiply_add(instruction);
+        }
         if cube::has_translation(opcode) {
             let result = self.cube(instruction)?;
             let result = self.modified(instruction, true, result)?;
@@ -140,6 +143,10 @@ impl Translator<'_> {
             };
             let product = self.binary(multiply, first, second)?;
             (self.binary(BinaryOp::FloatAdd, product, third)?, true)
+        } else if opcode == vop::V_CVT_FLR_I32_F32 {
+            // Floor, then a saturating convert; NaN gives the largest integer of its sign.
+            let x = self.source(instruction, 0, true)?;
+            (self.floor_to_signed(x)?, false)
         } else if opcode == vop::V_MOV_B32 {
             // The long form's absolute-value and negate bits act on the moved word's sign bit.
             (self.source(instruction, 0, true)?, false)

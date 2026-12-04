@@ -50,12 +50,22 @@ pub(super) fn execute(
     let (slots_name, slots) = slot_workers::create()?;
     #[cfg(not(windows))]
     let slots_name = String::new();
-    let (mut child, stdin, stdout) = image::spawn(root, continuing, &slots_name)?;
+    let track = guest_access::track::tracking()?;
+    let names = (
+        slots_name.as_str(),
+        guest_access::track::name(track.as_ref()),
+    );
+    let (mut child, stdin, stdout) = image::spawn(root, continuing, (names.0, &names.1))?;
     let (sender, events) = mpsc::channel();
     let faults = Arc::new(Faults::new(sender.clone()));
     let channel = Channel::new(stdin, stdout, sender);
     let closed = super::late_modules::closed(manifest);
-    let access = Arc::new(guest_access::Access::open(channel.clone(), &child, closed)?);
+    let access = Arc::new(guest_access::Access::open(
+        channel.clone(),
+        &child,
+        closed,
+        track,
+    )?);
     let gpu_access: Arc<dyn os::GuestAccess> = access.clone();
     // Shared by every call's thread: a clone of the registry itself copies every function in it.
     let registry = Arc::new(

@@ -21,6 +21,7 @@ mod counts;
 mod describe;
 mod device;
 mod effects;
+mod queued;
 mod report;
 mod state;
 mod submission;
@@ -28,19 +29,20 @@ mod submission;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use os::{AgcDisplay, AgcQueue, CommandBuffer, GuestAccess, RegistryError};
+use os::{AgcDisplay, GuestAccess, RegistryError};
 
 use crate::formats::gfx10::decode;
 use crate::model::Error;
 use crate::model::gfx10::Command;
-use crate::services::gfx10_times::{self, Part};
+use crate::services::gfx10_times;
 pub(crate) use checked::Checked;
 use counts::Counts;
 pub use counts::Gfx10Counts;
 pub use device::HostSource;
 pub(crate) use state::State;
 
-pub struct Gfx10Queue {
+/// The queue's state, shared with the buffers queued on the command thread (`queued.rs`).
+pub(crate) struct Core {
     /// The state of the next buffer; `None` starts a frame.
     state: Mutex<Option<State>>,
     /// Where draws run. Without one, a draw is refused.
@@ -50,6 +52,12 @@ pub struct Gfx10Queue {
     /// on what the CPU did: the start of each buffer, and each command that does something
     /// outside the GPU (`step`).
     points: AtomicU64,
+}
+
+pub struct Gfx10Queue {
+    core: Arc<Core>,
+    /// The display and memory queued buffers use (`AgcQueue::attach`).
+    attached: Mutex<Option<queued::Attached>>,
 }
 
 impl Default for Gfx10Queue {
@@ -74,27 +82,34 @@ struct Outside<'a> {
 impl Gfx10Queue {
     /// A queue with no device: it runs everything but draws.
     pub fn new() -> Self {
-        Self {
+        Self::with(None)
+    }
+
+    /// A queue whose draws run on this host. It must be the one the flips go to.
+    pub fn drawing(source: Arc<dyn HostSource>) -> Self {
+        Self::with(Some(source))
+    }
+
+    fn with(source: Option<Arc<dyn HostSource>>) -> Self {
+        let core = Core {
             state: Mutex::new(None),
-            source: None,
+            source,
             counts: Counts::default(),
             points: AtomicU64::new(0),
+        };
+        Self {
+            core: Arc::new(core),
+            attached: Mutex::new(None),
         }
     }
 
     /// What it has done so far.
     pub fn counts(&self) -> Gfx10Counts {
-        self.counts.now()
+        self.core.counts.now()
     }
+}
 
-    /// A queue whose draws run on this host. It must be the one the flips go to.
-    pub fn drawing(source: Arc<dyn HostSource>) -> Self {
-        Self {
-            source: Some(source),
-            ..Self::new()
-        }
-    }
-
+impl Core {
     fn lock(&self) -> Result<MutexGuard<'_, Option<State>>, RegistryError> {
         self.state.lock().map_err(|_| {
             RegistryError::new(
@@ -147,20 +162,4 @@ fn act(command: &Command<'_>, state: &State, outside: Outside<'_>) -> Result<(),
         }
     }
     Ok(())
-}
-
-impl AgcQueue for Gfx10Queue {
-    fn submit(
-        &self,
-        buffer: CommandBuffer,
-        display: &dyn AgcDisplay,
-        guest: &dyn GuestAccess,
-    ) -> Result<(), RegistryError> {
-        gfx10_times::timed(Part::Buffers, || self.execute(buffer, display, guest))
-    }
-
-    fn frame_done(&self) -> Result<(), RegistryError> {
-        *self.lock()? = None;
-        Ok(())
-    }
 }
