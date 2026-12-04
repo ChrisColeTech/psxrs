@@ -331,5 +331,45 @@ To reach 16.68 ms, about 1.1 ms has to go.
 4. **Kept as is:** the counted-clear settle wait (0.77 ms). The first depth test needs the
    exact counts, and speculative tests are rejected (docs/09 §6.3).
 
+**Fix 2 built** (`30a7472`): the flip sends its batch instead of finishing it; sent batches
+keep counted-draw counts at retirement.
+
+**Slot of 2026-12-04, 02:00 (bus 04).** Lane 2's CPU test ran throughout, at 10–48% load.
+
+- **Device tests, validation on, 0 VUID:** `gfx10_batches`, `gfx10_htile_batches`,
+  `device_batch_scenes` (300 × 40 byte-equal), and the window fixture (1,359 frames,
+  byte-equal).
+- **Neptunia `watch_many`, A `ff3869c` vs B `90da15b`, last 3 rows:**
+
+  | | A | B |
+  |---|---|---|
+  | Load | 27–48% | 21–24% |
+  | Look calls | 3,045 | 2,784 |
+  | Look time | 5.17 ms | 6.68 ms |
+  | Reads phase | 12.7 ms | 14.6 ms |
+  | Submit | 28.0 ms | 29.4 ms |
+  | Row medians | 49.5–50.6 ms | 50.6–51.3 ms |
+
+  B is slower at lower load. Watch checks show 0 disagreements and 0 unknowns in all kinds.
+  So the batch is correct but loses: it reported about 260 fewer looks a frame, yet each
+  batched report costs more than the singles it replaces. The likely cause is that stream
+  ranges follow each draw's own index range, so most planned ranges miss. **Not for merge**
+  as is; count the hit rate before any redesign.
+- **Tetris fix 2, A `90da15b` vs B `30a7472`, last 8 rows:**
+
+  | | A | B |
+  |---|---|---|
+  | Load | 10–12% | 11–18% |
+  | Median | 17.1–17.5 ms | 17.2–18.0 ms |
+  | p95 | 28.6–30.7 ms (half-rate frames every row) | 18.2–19.3 ms |
+  | gfx10 flips | 1.33 ms | 1.08 ms |
+  | Submit (present split) | 185 µs | 163 µs |
+  | Present phase own | 0.253 ms | 0.241 ms |
+
+  Under background load the medians don't separate. The flip difference (0.25 ms) is within
+  the 0.3 ms spread seen between earlier pairs. The batch-times "waited" figure is the
+  fence-observed time, not CPU blocking, on the send path. **Unproven**; it needs a quiet
+  pair.
+
 **`watch_many` (`90da15b`), device:** `device_batch_scenes` (300 × 40, byte-equal), validation
 on, passed. Its Neptunia A/B did not fit this slot's 40 minutes after the repeat pair.
