@@ -20,7 +20,7 @@ def runtime_faults(folder):
             for number, line in enumerate(stream, 1):
                 if 'unavailable: runtime is not active in shell backend' in line:
                     continue
-                if play_progress.TROUBLE.search(line) and not line.startswith(play_progress.PREFIX):
+                if play_progress.fault(line):
                     rows.append(dict(file=name, line=number, text=line.rstrip()[:1000]))
     return rows
 

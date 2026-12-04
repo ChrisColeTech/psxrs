@@ -6,6 +6,7 @@ import play_events
 import play_route
 import play_acceptance
 import play_activity
+import play_close
 from play_artifacts import metrics, places, screenshots, sheets, spaced
 from play_result import runtime_faults
 from play_preflight import sha256
@@ -126,6 +127,7 @@ def write(folder):
     if lift:
         report['acceptance'] = play_acceptance.build(
             folder, meta, result, activity, report['anomalies']['runtime_faults'])
+        report['close_order'] = play_close.summary(folder)
     # Contact sheets are a separate, separately bounded step (`write_sheets`): decoding many
     # captures must never fail or delay the verdict (S1: 144 captures exceeded 60 s).
     report['sheets_status'] = 'pending'
@@ -162,6 +164,7 @@ def write(folder):
         lines += play_activity.markdown(activity, active_progress)
     if lift:
         lines += play_acceptance.markdown(report['acceptance'])
+        lines += play_close.markdown(report['close_order'])
     lines += ['', '## Screenshots'] + ['- `%s`' % name for name in report['screenshots']]
     text = '\n'.join(lines) + '\n'
     (folder / 'report.md').write_text(text, encoding='utf-8')

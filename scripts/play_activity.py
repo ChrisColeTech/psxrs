@@ -90,7 +90,7 @@ def progress(folder, low=None, high=None):
             for number, line in enumerate(stream, 1):
                 if found := play_progress.STAMP.match(line):
                     stamp = int(found[1]) / 1000
-                if play_progress.TROUBLE.search(line) and not line.startswith(play_progress.PREFIX):
+                if play_progress.fault(line):
                     all_faults.append(dict(line=number, text=line.rstrip()))
                 if found := play_progress.GRAPHICS.search(line):
                     duration = int(found[5]) / 1000
