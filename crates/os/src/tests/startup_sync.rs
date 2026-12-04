@@ -13,6 +13,8 @@ use crate::{Backend, Call, GuestCallResult};
 mod cost;
 #[path = "sync_destroy.rs"]
 mod destroy;
+#[path = "sync_image.rs"]
+mod image;
 #[path = "sync_probe.rs"]
 mod probe;
 #[path = "sync_stress.rs"]
