@@ -233,3 +233,47 @@ Then the opt-in census on Neptunia (docs/waves/X7.md "R1"), refused count before
 Device op tests wait for a grant.
 
 ## Results
+
+### F2.1 (`b4ce878`, CPU done; GPU pending)
+
+Built as planned, opt-in `PSXRS_LIFT_TRACK=push`; the default stays the write watch. Two changes
+from the plan, both simplifications:
+- **No dirty bitmap.** Host writes disarm their pages before writing (the kernel cannot write
+  a read-only page), so "written since the last look" is exactly "not armed": two bitmaps
+  (armed, plain) suffice. The fault count lives in the block's header.
+- **The runner keeps "plain"** (committed read-write by the guest): `commit_guest`,
+  `decommit_guest` (new, `UNMAP`) and `protect_guest` reset it under the stripe locks, so the
+  host never arms a page the guest made read-only or no-access. A page the system refuses to
+  protect loses "plain" until the runner commits or protects it again.
+
+Files: `constants/track.rs`; `services/platform/tracking.rs` (block, locks, `VirtualProtectEx`);
+`lift_protocol/write_watch_harvest.rs` (policy over a `Block` trait), `write_watch_push.rs`
+(backend, counters: a `lift track:` line every 200,000 looks), `guest_track.rs` (switch, name);
+`write_watch.rs`/`write_watch_many.rs` (the report's query); `guest_access.rs` (open with the
+block; writes go through `disarmed`); `lift/runner_c/track.rs` (handler, locks, marks) included
+by `runner_image_c.rs`; `mappings.rs` (`protect_guest` wrapper). Lane 2 hooks, one line each:
+`requests.rs` (`UNMAP` → `decommit_guest`), `lift_protocol.rs` (make the block, pass it),
+`image.rs` (`PSXRS_LIFT_MEMORY`).
+
+Tests (all pass; fmt, clippy, style clean):
+- `write_watch_harvest` (8, seconds, fake block that asserts every bit and protection change
+  happens under its stripe lock): untracked pages written then armed by one protection *before*
+  the armed bits; armed pages not written; a disarmed page written again; non-plain pages never
+  protected; a refused run armed page by page and the refused page stops being plain (and is not
+  retried each look); hot rule (written at 4 looks in a row → unarmed for 64 looks, then armed
+  again); a stuck lock reports the stripe written and arms nothing; looks across stripes; a host
+  write runs with its pages writable and disarmed (protection before the bit) and the locks held.
+- `lift::runner::tests::track` (real runner built with clang, `PSXRS_LIFT_PROBE`): the layouts
+  agree (always on); the runner maps the block before its first call; `MAP` makes pages plain,
+  `PROTECT` read-only clears it; the kernel refuses a host write into an armed page and accepts
+  it once disarmed; the guest's write into an armed page faults once, is disarmed and lands; a
+  write into the guest's read-only page still ends in the host-exception report (`c0000005`).
+- The probe suite's round trips (`round_trip`, 7, real `lift_run::execute` with the image)
+  pass with and without `PSXRS_LIFT_TRACK=push` run serially. Run in parallel with the whole
+  probe suite, `yields` and `mutexes` failed once (without the switch); they pass alone. Not
+  checked on main.
+
+Package for the A/B: `target\packages\neptunia-slots` copied from main's and relinked here with
+the host from `scripts/build/host.ps1` at `b4ce878`: host `7dbf725e…`, `lift-image.exe`
+`6266fc41…` (the runner with the tracking code; without `PSXRS_LIFT_MEMORY` it does not map the
+block and behaves as before). A and B are the same binaries; only the switch differs.
