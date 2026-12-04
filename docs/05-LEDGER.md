@@ -372,6 +372,7 @@ and all 81 scripts pass. This accepts the harness/support slice, not sustained60
 
 | Id | Source | What | Status |
 |---|---|---|---|
+| G42 | docs/11 R1 (lane 2, `271f363`) | **Neptunia: 21 of 591 shader programs refused** (14 graphics: 9 untyped V#-format loads, mostly sky programs in `skyvs.cat`/`vshader.cat`, `s_brev_b32` ×3, `v_mad_u64_u32`, `v_cvt_flr_i32_f32`, imgui `image_sample`; 7 compute). None is drawn on the current routes (a refusal stops the run). Tetris: every graphics program compiles. List in docs/waves/X7.md "R1" | open; stop risk for C4 (longer play); R2 implements them when a route reaches one |
 | G41 | X9-CONTROLS live Tetris | Last hard-drop probe observes +8 settled cells instead of +4; two pieces land, strict single-piece verifier correctly stays inconclusive. Input repetition/capture latency/game behavior not yet distinguished. | open, active-control support; preserve strict evidence rather than weakening the predicate |
 | G40 | BATCH/P03/P04 title runs | `VK_ERROR_SURFACE_LOST_KHR` can be logged near window shutdown while the harness reports exit0. P04 error follows the 350 s block; quit/window closure at 360.02–360.05 s, but the error is untimestamped, so order/cause is unproven. | open, P07 presentation/lifecycle carrier; preserve error reporting and fix ordering rather than suppressing errors |
 | G3 | X2/R1 imports | partition complete (GTA 736, zero unknown libraries); HLE bodies unresolved | open; carrier: X5 HLE entry |
