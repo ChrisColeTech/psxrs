@@ -75,7 +75,43 @@ interval selection and gap-free rolling), `test_play_board.py` (+1 with 4 sub-ca
 `test_play.py` (sheets as a second step), Rust `ps5_command_buffers_are_counted_as_submits`.
 Full Python suite 167 passed; `cargo test -p cli` all passed; clippy `-D warnings`, fmt, style.
 
-### C1, C2, C4 — written when started
+- **Close order (G40):** main's `close-order <unix s> <thread>: <event>` lines are lifecycle,
+  not faults (`play_progress.fault` is now the one fault predicate for every reader). New
+  `play_close.py` lists them in the report and `play.py summary`, and gives the G40 verdict for
+  the quit: presentation detached before DestroyWindow **by stamp** (two threads write these
+  lines), no failed step (detach/present/close failed, `destroyed false`), and no surface error
+  anywhere in the output; no lines → `None`. A surface error on its own line still counts as
+  a runtime fault. Tests: `test_play_close.py` (3).
+
+### C1 — Tetris strict active route (plan and CPU result; GPU run pending)
+
+**G41 diagnosis (from source and S1, before a run):** in X9-CONTROLS's run the +8 transition
+spanned 163.6 → 166.1 s between captures; gravity alone cannot land a second piece from the top
+in 2.5 s of play (S1: ~3.6 s a piece), so the second landing needs a second hard drop. The
+probe holds `Up` 0.15 s (~8 frames at 55 fps); if the next piece spawns while `Up` is still
+held, the game may take it as a second hard drop (**input repeat across the spawn**). Capture
+latency alone would not add cells. Test in the run: drops 1–4 keep the 0.15 s hold, the rest
+use a 0.05 s tap; each drop records hold, expected vs observed cells and exactness. Input
+repeat predicts mismatches only at 0.15 s. If 0.05 s drops are still double, the cause is
+elsewhere (pipe or game), and that is reported.
+
+**Built:** `play_tetris_model.py` (landing, clears, four-feature evaluation (height, lines,
+holes, bumpiness), rotation counting and direction), `play_tetris_play.py` (per piece: observe
+→ best placement → rotate (direction learned from the first press) → shift → hard drop →
+verify the whole board against the model, lines included; bounded corrections; one hold
+(`L1`, then `R1`) verified by the HOLD box filling; game-over ends the sample and fails the
+gate). `tetris-sustained` scenario (route, then 330 s of placement, frame rows, a capture per
+observation). `sustained_verified` is true only when the budget completed with pieces placed,
+every landing exact and no game-over; `play_result` fails the run otherwise. Probes are kept.
+Tests: `test_play_tetris.py` (5: a simulated board clears lines, holds and passes; a long-hold
+double landing is a mismatch and short holds are exact; game-over fails the gate; model).
+
+**Unproven until the run:** the HOLD box sample points and hold button; tap length 0.05 s being
+seen by the game at its frame rate; capture cost per observation (S1: PS5 captures stalled the
+guest 2–5 s at a 5-s cadence); the GAME OVER classifier on full-size frames. Score is not read
+(no digit reader); line progression comes from verified board clears.
+
+### C2, C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
 `play.py`, focused tests; `crates/build/src/cli/lift_run/frame_rows.rs` (new) and its hook in
