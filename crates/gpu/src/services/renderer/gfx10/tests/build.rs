@@ -5,7 +5,8 @@
 
 use ash::vk;
 
-use super::super::htile::{Use, covers};
+use super::super::htile::Use;
+use super::super::pending::covers;
 use super::scene::words::*;
 use super::scene::{
     KILLING_AT, SIZE, SOLID_AT, TARGET, and, build, build_on, colored, rectangle, refused,

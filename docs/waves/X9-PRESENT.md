@@ -1,0 +1,231 @@
+# X9-PRESENT — P07a present ownership, then P07b one-submit present
+
+Brief: lead, 2026-12-03. Base `2fbd5e6` (main), branch `wave-x9-present`,
+worktree `D:\Projects\psxrs-x9-present`. CPU work only; every device/window run is a lead
+grant. Not owned: renderer `R/mod.rs`, `R/batch.rs`, gfx10 htile, docs/05-LEDGER.md.
+
+Closes (when device-verified): G33 (`VUID-vkQueueSubmit-pSignalSemaphores-00067` in
+`present_in_window`), G40 (`VK_ERROR_SURFACE_LOST_KHR` near window shutdown), G34 (stop
+panel hidden by the swapchain after a stop in a window that presented frames). Then P07b.
+
+## History carried in
+
+The first P07a attempt is preserved at tag `archive/2026-12-03/wave-playability`
+(code `2655cca`, docs to `325254e`); its wave doc of the same name there holds the full
+source facts, Khronos references and the failed fixture record. In short: per-image
+render-finished semaphores and maintenance1 present fences, one acquire semaphore/fence for
+the one synchronous CPU slot, generation-owned recreation retirement, a GPU close gate,
+front `close_ready` that detaches presentation before `DestroyWindow`, typed
+`LifecycleStop`, transfer-only images without views (04441). Its single granted fixture run
+stopped after 1.05 s on the fixture's own control-pipe read (`read_to_string` -> os error 233
+after the server's reply-and-disconnect), before any lifecycle assertion; no Vulkan error.
+
+Main since then gained P05 overlap (`uncertain` completion in `Commands`), the H02 host
+action work and `061cf4b` (pipe replies end with a terminator; full-reply read before
+disconnect) plus `69b945e` (Python client validates complete replies at disconnect).
+
+## Plan
+
+1. **Port by review.** Cherry-pick the archived code commits in order — `e071ddb`
+   (fixture), `fe98465` (transfer-only views), `9ab9c8d` (ownership + close order),
+   `2655cca` (uncertain renders, typed cancellation) — skipping `bd08d9e` (a merge of
+   already-merged main). Resolve each conflict against main's host changes (H02 message loop,
+   commands, `play/run.rs`, `resources/commands.rs` uncertain completion) by reading both
+   sides; keep main's behaviour where the archive only predates it.
+2. **Fixture reply.** Make the lifecycle fixture read the control reply by main's
+   terminated-reply contract (EOF/109/233 allowed only after a complete terminated reply),
+   instead of `read_to_string(..).expect`.
+3. **G40 order first.** Before claiming the fix, the close path logs timestamps for: close
+   request, presentation stop, detach complete, `DestroyWindow`, and every present/surface
+   query error, so the granted run shows the order. Errors stay reported, never suppressed.
+4. **G34.** Confirm by source that the stop panel goes through `present_panel` after a stop
+   in a window that has a swapchain (the panel must be presented through the swapchain, not
+   GDI), and that close/detach doesn't hide it. Fix only what the source shows is missing.
+5. **P07b (separate commit).** `present_target`: record target→retained copy and
+   retained→swapchain blit in one command buffer, one submit, one completion wait. Retained
+   image stays the last completed frame for `last_surface`. `present_surface` keeps its
+   upload. Count submissions per present in a CPU test (2→1).
+6. Gates: focused crate tests, `cargo fmt --all --check`, clippy `-D warnings` on the
+   changed crates, `cargo test --workspace` once at the end. Then a GRANT REQUEST for the
+   lifecycle fixture (>=1,000 accepted presents, resize/minimize/close, validation layer).
+
+Expected files: `gpu/src/services/platform/present/*`, `present_support.rs`, `context.rs`,
+`device_name.rs`, `resources/{commands,image_allocation}.rs`, `gpu/src/services/{host,
+close_gate,shown}.rs`, gfx10 submission/effects/device (typed cancellation only),
+`front/src/services/platform/{closing,commands,message_loop}.rs`, `front/model/host.rs`,
+`build/src/cli/play/{closing,panel,run}.rs`, `build/src/cli/lift_run/graphics.rs`, tests.
+
+Acceptance (P07 row): 1,000 presents incl. resize/minimize/close: 0 `00067`, 0 new VUID;
+copy+blit 2→1 submit; retained captures byte-equal and no stale capture.
+
+## Plan update (lane 1 take-over, roadmap docs/11 S3 → S4 → S2 → R4)
+
+Branch re-checked at take-over: 2 commits plus `fe98465`'s two files staged. The staged hunks
+are identical to `fe98465`; only render targets (attachments) read an allocation's whole
+view (`render/record.rs:28`), so dropping views on transfer-only images is safe. Committed
+as `cbf4402`; main `4710b8f` merged (`3693422`, docs only).
+
+**S3 decisions.**
+
+- `9ab9c8d` ported with main's host changes kept (Pacer, `run/host.rs`, action-table keys,
+  `cancel_host_wait` in `quit_requested`).
+- `2655cca` ported **without `RenderUse`**. Main's P05 `Commands::submit` already ends the
+  process on an error after a send (`resources/uncertain.rs`), so an error that returns from
+  `Commands::run` proves nothing is in flight. `RenderUse` would also abort on those certain
+  errors and lose the reported error and the stop panel.
+- Fixture reply (step 2): `window_host::reply` reads to EOF or disconnect (109/233), then
+  requires a non-empty LF-terminated reply, as `front::services::reply` writes it and
+  `scripts/play_control.py` checks it. Any other read error fails. CPU test covers both codes,
+  a truncated reply and an unrelated error.
+- G40 order (step 3): every close step writes `close-order <unix s.ms> <thread>: <event>` to
+  stderr (the player's `player.out.txt`), with the front also writing its own run log:
+  close requested, presentation stop, detached or detach failed, DestroyWindow before and
+  after, and every `Swapchain::present` failure (surface query, acquire, present). Errors are
+  still returned; nothing is suppressed.
+- G34 (step 4), settled by source, no change: PS4 flips (`os/src/video_out_flip.rs:97`) and
+  PS5 flips (`os/src/ps5_hle/shown_buffers.rs:36`) both go through `service.host`, which is
+  the same `Graphics` → `gpu::Host` → `Presenter`. After a stop in a covered window,
+  `window_shows` gives `PanelWaiting`, the tick invalidates, and `WM_PAINT` sends the painted
+  panel to `Presenter::present_panel` through the swapchain (`f7d92db`). Later frames are
+  kept for captures, not shown. The fixture presents the panel 32 times per lifetime and
+  captures it. Not yet observed in a stopped title window.
+
+**S4 plan (P07b, one submit per present).** Today `present_target` and `present_surface`
+each run the copy into the retained image (one submit + wait), then `show` runs the blit
+(second submit + wait), then queue-present.
+
+1. A `Fill` (render target → retained image copy, or staging → retained image upload) is
+   handed to `Swapchain::present`, which records it in the same command buffer before the
+   clear+blit, so copy and blit are one submission that waits on the acquire semaphore,
+   signals the image's render-finished semaphore and has one fence wait.
+2. When no back buffer is acquired (no window, panel shown, minimized, timeout or out of
+   date), the fill runs alone: still one submit. The retained image stays the last completed
+   frame, so `last_surface` never reads a frame that was not copied.
+3. `present_target`'s body takes the target image (`present_image`) so the window fixture
+   can drive the real target path with an image it cleared to known bytes.
+4. `Commands` counts accepted queue submissions. The fixture asserts exactly one submission
+   per present of a target and of a surface, and that every retained read-back is
+   byte-equal to the bytes written. Acceptance: 2→1 submits, captures byte-equal.
+
+## S2 plan (P06, PS5 counted-clear batching)
+
+**Characterization (from recorded evidence; CPU only).** docs/09 E-T row: 2,696 frames,
+target-shown 2,696 batches (1 a frame), alone 32,352 (12.000 a frame). Today every HTILE
+clear runs `alone()`: it first finishes the open batch (counted as `alone` too when it holds
+draws), then the clear by itself. So 12 alone batches a frame is either 12 clears with no
+recorded draw between them, or fewer clears each after a draw (the boot frame of run 17 had
+14 clears, 7 colour and 7 depth). Batch counts cannot tell these apart. What makes P06 safe
+either way is that it never relies on adjacency: a clear joins the open batch whatever came
+before it, and dependence, not position, decides when the batch must end. Tetris's A/B
+settles the count: `alone` batches a frame should fall from 12 to 1 if nothing between the
+clears depends on them.
+
+**What depends on a pending clear.** The query wraps only the clear draw, so other draws in
+the same batch never change its count (the queue order is the same as before). The cleared
+record is read only by `Cleared::check`, which a depth test on a surface with HTILE runs. So
+pending clears are settled before: any such test; any draw whose depth target is a pending
+surface; a second clear of the same surface. Settling = finish the batch (`Flush::Alone`),
+then in queue order: take each clear's own count, read HTILE again (after), and `add` the
+record only if the exact count is width × height of one 3-vertex rectangle and before ==
+after. A pending clear is never "cleared". Its point is the queue-time point, so a point
+between the clear and a test refuses the test exactly as before. A late after-read can only
+find more changes (a refusal), never fewer.
+
+**Device side.** Each counted draw already owns its occlusion pool (`DrawObjects.samples`);
+only `ending::queries` collapsed them to one count. Now each counted draw carries a token,
+`queries` returns every (token, count) in record order, and the device keeps them until taken,
+whatever ended the batch (full, target shown, buffer end, alone). `record_counting` returns
+the token; `count(token)` takes it. A count that is missing (a batch sent on the overlap path,
+which PS5 does not use) is unknown, so coverage is not proven. `draw_counting` stays for the
+device tests only. Query-pool reuse is not part of this slice (a pool a counted draw, as
+today).
+
+**Tests.** CPU: pending/settle order, same-surface clear, partial clear, missing count and
+HTILE changes, over a fake count source. Device (folded into the grant):
+`gfx10_htile_batches` and `gfx10_batches` expectations updated (a clear no longer adds its own
+batch; alternating clear/test still ends one batch per test), plus a new case: 12 clears on 12
+surfaces, then 12 tests, give one `alone` batch, 12 HTILE tests accepted (each proves an exact
+count) and an all-green frame.
+
+## R4 (G35, sRGB display buffers on PS5): decided from the registers, no path change
+
+**Registers.**
+- **Display buffer:** Tetris registers its buffers with the 64-bit format word
+  `0x8000_0000_0000_0000` (`os/src/ps5_hle/display_buffers.rs:33`). That is rps5e's
+  `FMT2_B8G8R8A8_SRGB` (`ps5gpu/src/format.rs:23`): B, G, R, A bytes, sRGB-encoded.
+- **Render target:** `CB_COLOR0_INFO` for every PS5 colour target is format 10 (8_8_8_8) with
+  number type 0, UNORM (`renderer/gfx10/color.rs:56-62`). Any other number type, sRGB (6)
+  included, is refused by name. Tetris runs, so its display target is UNORM.
+
+**What the console shows.** The display engine scans the stored bytes out as sRGB-encoded
+values. A UNORM target stores the shader's values with no encoding, so the bytes in the
+display buffer are exactly what the screen shows. rps5e documents the same rule: "display
+formats keep their encoded (gamma) values, so 8-bit … formats are passed through as stored"
+(`ps5gpu/src/format.rs:5-11`). It shows them through a UNORM swapchain in the sRGB colour
+space (`hdr.rs:108-115`).
+
+**Our path already does that.**
+- The target is copied bit for bit into the B8G8R8A8_SRGB retained image (`fill.rs`; a copy
+  never converts).
+- The blit goes to a B8G8R8A8_SRGB swapchain (`surface_choice.rs:28-33`), and an sRGB-to-sRGB
+  blit keeps the bytes at 1:1. When the picture is scaled, only the filter runs in linear
+  light.
+
+So G35 needs no conversion step. Adding one, such as encoding UNORM values on the way to the
+screen, would brighten every frame. A future sRGB target (number type 6) would store
+sRGB-encoded bytes, and the same bit copy would still be right.
+
+**Proof.**
+- `one_submit::check` copies a B8G8R8A8_UNORM target into the Bgra8Srgb display and reads it
+  back byte-equal.
+- `one_submit::grey` shows a 0x80 grey UNORM target in the window, and the fixture captures
+  the window centre and requires 0x80. A decode with no re-encode would show 0x37; an extra
+  encode would show 0xbc. Red and green cannot show this, because 0 and 255 survive any sRGB
+  conversion.
+
+**Open, not changed.**
+- If a window surface offers no B8G8R8A8_SRGB, `surface_choice` takes the first format. If
+  that is UNORM, the blit would decode the bytes (darker). Nothing has shown such a surface on
+  this machine; the swapchain format is in the device log.
+- Docs/11 also asks for a Tetris capture compared to a console reference capture. No console
+  capture exists (ledger W-AGC), so that comparison stays open.
+
+## Built
+
+| Commit | What | CPU evidence |
+|---|---|---|
+| `cbf4402` | `fe98465` transfer-only views | `image_allocation` unit test |
+| `82a7887` | `9ab9c8d` per-image ownership, close gate, detach before `DestroyWindow` | gpu/front/cli tests, clippy, style |
+| `288c83b` | `2655cca` typed `LifecycleStop`, without `RenderUse` | same, plus `present_close`, close-gate and graphics close tests |
+| `ae41469` | G40 close-order lines; fixture reply contract | `reply_ends_at_disconnect_only_when_terminated` |
+| S4 commit | P07b: `present/fill.rs`; `Swapchain::present` records the fill before the blit; the fill runs alone only when nothing was acquired; `present_image` seam; `Commands` submission count (test builds only) | gpu tests; the fixture part `tests/one_submit.rs` is device-only |
+
+| S2 commit | P06: `render/samples.rs` `Counts`, `record_counting`, `count`; `ending::queries` keeps every (token, count); `gfx10/pending.rs` waiting clears and `settle`; `htile.rs` queues clears and settles before tests, draws on a waiting surface and a second clear of one; `draw_counting` is test-only | 4 CPU tests in `gfx10/tests/pending.rs`; gpu tests, clippy, style; device expectations updated in `gfx10_htile_batches`/`gfx10_batches`; new device test `render/tests/counted_batches.rs` |
+
+P06 deviation from the plan above: the 12-surface case runs at the `RenderDevice` level
+(12 counted draws among 13 normal ones: one batch, 12 exact counts, each taken once), not as
+a title of 12 HTILE surfaces, which do not fit the 1 MiB title fixture. The CPU test covers
+12 waiting clears settled by one finish, each recorded.
+
+**Device run (lead grant, bus 04 / PCI `00000000:04:00.0`, RTX 5090, after merging main
+`c066109`; validation layer 1.4.363 from `VK_LAYER_PATH`, loaded per loader log):**
+
+| Run | Result |
+|---|---|
+| Lifecycle fixture (PID 40204, 6 s) | pass: 1,359 accepted frames, 12 sizes, 3 minimizes, 96 panel presents, 3 lifetimes; 18 captures incl. 3 grey at 0x80 (R4); P07b 1 submit per target and per surface present (32 + 2 minimized, ×3), retained read-back byte-equal every frame; **0 VUID lines (0 `00067`, 0 `04441`)** |
+| Close order | close requested `.116` → presentation stop `.117` → detached `.137` → destroying window `.146` → DestroyWindow returned `.149`; no present failure line |
+| `gpu` lib `services::platform::render::` | 67 passed, incl. `counted_batches` (12 counted draws, 1 batch, 12 exact counts); 0 VUID |
+| `gfx10_htile_batches` | passed with the new P06 batch counts; 0 VUID |
+| `gfx10_batches` | passed; 0 VUID |
+
+G40: the fixture's close shows detach completing before `DestroyWindow`, with no
+surface-loss error. The title-run occurrences (P03/P04) predate this ordering; a title close
+is not yet observed with it.
+
+**Still device-unproven:** the Tetris A/B for P06 (alone batches 12 → 1 per frame, 0 pixel
+differences), a stop panel in a stopped title window (G34), a title close (G40).
+
+Superseded note, before the run: 1,000+ presents with resizes, minimizes
+and close and no `00067` or new VUID; the close-order lines in the fixture's output; one
+submission per target and per surface present (32 frames each per lifetime, plus 2 while
+minimized); retained read-back byte-equal to the frame just presented, every frame.

@@ -59,6 +59,8 @@ pub(crate) struct RenderDevice {
     commands: Retained<Commands>,
     /// For new targets only, whose contents are set before any draw that uses them.
     fills: Retained<Commands>,
+    /// Counted draws' counts, kept until taken (`samples.rs`).
+    counts: samples::Counts,
     /// What a test fills each new target with before its zeros, so no area is zero by chance.
     #[cfg(test)]
     dirty: Option<zeros::Fill>,
@@ -75,6 +77,7 @@ impl RenderDevice {
             batch: Retained::new(Batch::new(), &retention),
             commands: Retained::new(Commands::create(context)?, &retention),
             fills: Retained::new(Commands::create(context)?, &retention),
+            counts: samples::Counts::default(),
             retention,
             #[cfg(test)]
             dirty: None,
@@ -101,21 +104,25 @@ impl RenderDevice {
     }
 
     /// As `draw`, and answers how many samples passed its tests; `None` when the device can't
-    /// count them exactly. The count is this draw's only: it is alone in its batch.
+    /// count them exactly. Titles count in batches since P06 (`record_counting`).
+    #[cfg(test)]
     pub fn draw_counting(&mut self, request: &DrawRequest) -> Result<Option<u64>, Error> {
         self.alone(request, true)
     }
 
+    #[cfg(test)]
     fn alone(&mut self, request: &DrawRequest, counting: bool) -> Result<Option<u64>, Error> {
         self.finish(Flush::Alone)?;
-        self.add(request, counting)?;
-        self.end_batch(Flush::Alone)
+        let token = counting.then(|| self.counts.token());
+        self.add(request, token)?;
+        self.end_batch(Flush::Alone)?;
+        Ok(token.and_then(|token| self.count(token)))
     }
 
     /// Records one draw after the ones before it. It is done when `finish` returns, at the
     /// latest. A draw that is refused leaves the ones before it as they were.
     pub fn record(&mut self, request: &DrawRequest) -> Result<(), Error> {
-        self.add(request, false)?;
+        self.add(request, None)?;
         match self.batch.is_full() || self.held.memory.is_full() {
             true => self.finish(Flush::Full),
             false => Ok(()),
@@ -128,10 +135,11 @@ impl RenderDevice {
         self.commands.check()?;
         self.retention.check()?;
         self.held.descriptors.check()?;
-        self.end_batch(why).map(drop)
+        self.end_batch(why)
     }
 
-    fn add(&mut self, request: &DrawRequest, counting: bool) -> Result<(), Error> {
+    /// `counted`: the token a counted draw's count is kept under.
+    fn add(&mut self, request: &DrawRequest, counted: Option<u64>) -> Result<(), Error> {
         self.commands.check()?;
         self.retention.check()?;
         self.held.descriptors.check()?;
@@ -143,9 +151,10 @@ impl RenderDevice {
         }
         let (mut objects, load) =
             DrawObjects::build(&self.context, request, &self.targets, &mut self.held)?;
-        if counting {
+        if counted.is_some() {
             objects.samples = Samples::create(&self.context)?;
         }
+        objects.counted = counted;
         record::check(request, &objects, &self.targets)?;
         timed(Phase::Draws, || {
             let buffer = self.batch.record(&mut self.commands)?;
@@ -167,6 +176,9 @@ mod batch_timing;
 #[cfg(test)]
 #[path = "tests/batches.rs"]
 mod batches;
+#[cfg(test)]
+#[path = "tests/counted_batches.rs"]
+mod counted_batches;
 #[cfg(test)]
 #[path = "tests/depth_ranges.rs"]
 mod depth_ranges;

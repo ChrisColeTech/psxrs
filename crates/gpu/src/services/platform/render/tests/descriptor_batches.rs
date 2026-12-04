@@ -16,7 +16,7 @@ fn descriptor_device_128_draws_reuse_pools_and_keep_unique_stage_sets() {
         let before = device.held.descriptors.counts;
         // Add without the automatic fullness flush so the entire batch can be inspected.
         for _ in 0..128 {
-            device.add(&request, false).expect("recorded");
+            device.add(&request, None).expect("recorded");
         }
         let sets: HashSet<_> = device
             .batch

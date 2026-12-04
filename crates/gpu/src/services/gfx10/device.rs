@@ -32,12 +32,14 @@ pub(super) fn draw(
     state: &State,
     source: DrawSource,
     count: u32,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     crate::services::gfx10_textures::draw_starts();
     let Some(host) = outside.source else {
-        return Err("a gfx10 draw with no device to draw on".to_owned());
+        return Err(Error::Driver(
+            "a gfx10 draw with no device to draw on".to_owned(),
+        ));
     };
-    let host = host.host().map_err(|error| error.to_string())?;
+    let host = host.host()?;
     let run = || -> Result<bool, Error> {
         let mut renderer = timed(Phase::Waits, || host.renderer())?;
         // Holding it also holds the device's queue, until the draw has finished.
@@ -52,7 +54,7 @@ pub(super) fn draw(
         };
         renderer.draw_gfx10(draw, outside.guest)
     };
-    if run().map_err(|error| error.to_string())? {
+    if run()? {
         outside.counts.tested_with_htile();
     }
     Ok(())
@@ -86,13 +88,13 @@ pub(super) fn report_depths(
 
 /// Finishes the draws recorded so far, before a command that the CPU could act on, as the
 /// PS4's executor does (`docs/waves/BATCH.md`, "Flush rules"). Nothing to do without a device.
-pub(super) fn finish(source: Option<&dyn HostSource>, why: Flush) -> Result<(), String> {
+pub(super) fn finish(source: Option<&dyn HostSource>, why: Flush) -> Result<(), Error> {
     let Some(source) = source else {
         return Ok(());
     };
-    let host = source.host().map_err(|error| error.to_string())?;
-    let mut renderer = timed(Phase::Waits, || host.renderer()).map_err(|e| e.to_string())?;
-    renderer.finish(why).map_err(|error| error.to_string())
+    let host = source.host()?;
+    let mut renderer = timed(Phase::Waits, || host.renderer())?;
+    renderer.finish(why)
 }
 
 /// A buffer's end: its draws are finished whether it ran to its end or stopped, and a stop
@@ -104,8 +106,10 @@ pub(super) fn finished(
     let done = finish(source, Flush::BufferEnd);
     match (ran, done) {
         (Ok(()), Ok(())) => Ok(()),
-        (Ok(()), Err(error)) => Err(Error::Submitted(error)),
+        (Ok(()), Err(error)) => Err(error),
         (Err(stop), Ok(())) => Err(stop),
+        (Err(Error::LifecycleStop(_)), Err(error)) => Err(error),
+        (Err(stop), Err(Error::LifecycleStop(_))) => Err(stop),
         (Err(stop), Err(error)) => Err(Error::Submitted(format!(
             "{stop}; finishing the draws before it: {error}"
         ))),

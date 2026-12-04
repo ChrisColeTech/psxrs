@@ -14,6 +14,7 @@ const AGAIN: Duration = Duration::from_millis(250);
 pub struct StopPanel {
     shows: Arc<Mutex<Shows>>,
     pictures: Option<Sender<VideoFrame>>,
+    worker: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Default for StopPanel {
@@ -21,11 +22,29 @@ impl Default for StopPanel {
         Self {
             shows: Arc::new(Mutex::new(Shows::PanelWaiting)),
             pictures: None,
+            worker: None,
         }
     }
 }
 
 impl StopPanel {
+    pub fn close(&mut self) {
+        self.pictures = None;
+    }
+
+    pub fn stopped(&mut self) -> bool {
+        if self
+            .worker
+            .as_ref()
+            .is_some_and(|worker| !worker.is_finished())
+        {
+            return false;
+        }
+        if let Some(worker) = self.worker.take() {
+            let _ = worker.join();
+        }
+        true
+    }
     /// What the window of a stopped run shows.
     pub fn shows(&self) -> Shows {
         lock(&self.shows).clone()
@@ -44,8 +63,9 @@ impl StopPanel {
             let started = std::thread::Builder::new()
                 .name("stop panel".to_owned())
                 .spawn(move || run(&receiver, &shows, present));
-            if let Err(error) = started {
-                *lock(&self.shows) = Shows::PanelFailed(error.to_string());
+            match started {
+                Ok(worker) => self.worker = Some(worker),
+                Err(error) => *lock(&self.shows) = Shows::PanelFailed(error.to_string()),
             }
             self.pictures = Some(sender);
         }

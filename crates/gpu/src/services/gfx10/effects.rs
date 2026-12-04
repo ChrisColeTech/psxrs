@@ -9,11 +9,12 @@ use os::{GuestAccess, RegistryError};
 
 use super::{Outside, device};
 use crate::constants::gfx10::WAIT_LIMIT;
+use crate::model::Error;
 use crate::model::gfx10::Command;
 use crate::services::flushes::Flush;
 
-fn failed(error: RegistryError) -> String {
-    error.to_string()
+fn failed(error: RegistryError) -> Error {
+    error.into()
 }
 
 /// Why the draws recorded before `command` must be finished when it runs, if they must: as on
@@ -29,7 +30,7 @@ fn needs_draws_done(command: &Command<'_>) -> Option<Flush> {
     }
 }
 
-pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), String> {
+pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Error> {
     let Outside {
         display, memory, ..
     } = outside;
@@ -82,7 +83,7 @@ pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Str
         | Command::Registers { .. }
         | Command::Table { .. }
         | Command::IndexBase(_)
-        | Command::Instances(_) => Err(format!("{command:x?} reached the effects")),
+        | Command::Instances(_) => Err(format!("{command:x?} reached the effects").into()),
     }
 }
 
@@ -93,7 +94,7 @@ fn wait(
     wide: bool,
     limit: Duration,
     met: impl Fn(u64) -> bool,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let started = Instant::now();
     loop {
         let mut bytes = [0; 8];
@@ -107,7 +108,8 @@ fn wait(
             return Err(format!(
                 "a wait on {address:#x} was not met in {} s; the value is {value:#x}",
                 limit.as_secs()
-            ));
+            )
+            .into());
         }
         std::thread::sleep(Duration::from_millis(1));
     }

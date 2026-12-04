@@ -4,20 +4,30 @@
 //! Without a window the surface is still uploaded, and nothing is shown.
 
 mod blit;
+mod fill;
 mod from_target;
+mod generation;
 mod panel;
+mod signals;
+mod submission;
 mod surface_choice;
 mod swapchain;
+mod sync_device;
+
+#[cfg(test)]
+#[path = "tests/lifecycle.rs"]
+mod lifecycle;
 
 use std::sync::Arc;
 
 use ash::vk;
 
 use super::context::Context;
-use super::resources::{Commands, HostBuffer, Image, layers};
+use super::resources::{Commands, HostBuffer, Image};
 use crate::constants::PHYSICAL_DEVICE_INDEX;
 use crate::model::{DisplayFormat, Error, SurfaceShape};
 use crate::services::shown::Shown;
+use fill::Fill;
 use swapchain::Swapchain;
 
 struct Upload {
@@ -72,6 +82,15 @@ impl Presenter {
         self.swapchain.is_some()
     }
 
+    /// Caller has stopped new entries and holds the presenter lock; retained frame survives.
+    pub fn detach(&mut self) -> Result<(), Error> {
+        if let Some(swapchain) = &mut self.swapchain {
+            swapchain.retire()?;
+        }
+        self.swapchain = None;
+        Ok(())
+    }
+
     /// Makes sure the image and its staging buffer are for surfaces of this shape.
     fn hold(&mut self, shape: SurfaceShape) -> Result<(), Error> {
         let bytes = shape.byte_count()?;
@@ -97,20 +116,35 @@ impl Presenter {
         Ok(())
     }
 
-    /// Shows the image in the window, when there is one.
-    fn show(&mut self) -> Result<(), Error> {
-        if self.panel {
-            return Ok(());
-        }
-        if let (Some(swapchain), Some(upload)) = (self.swapchain.as_mut(), self.upload.as_mut()) {
+    /// Fills the retained image and shows it in the window, when there is one: one submission
+    /// for both when a back buffer is acquired (P07b), else the fill alone. Either way the
+    /// retained image holds this frame once it returns Ok.
+    fn show(&mut self, fill: Fill<'_>) -> Result<(), Error> {
+        let Some(upload) = self.upload.as_mut() else {
+            return Err(Error::Driver("the upload image was not created".into()));
+        };
+        let mut fill = Some(fill);
+        if let (false, Some(swapchain)) = (self.panel, self.swapchain.as_mut()) {
             let image = Some(&mut upload.image);
-            let presented = swapchain.present(&mut self.commands, image, u64::MAX);
+            let presented = swapchain.present(
+                &mut self.commands,
+                image,
+                &mut fill,
+                crate::constants::present::ACQUIRE_NS,
+            );
             if swapchain.exists() {
                 self.shown.cover();
             }
             if presented? {
                 self.shown.add();
             }
+        }
+        if let Some(fill) = fill {
+            let (device, image) = (&self.context.device, &mut upload.image);
+            self.commands.run(None, None, |buffer| {
+                fill::record(device, buffer, fill, image);
+                Ok(())
+            })?;
         }
         Ok(())
     }
@@ -126,30 +160,23 @@ impl Presenter {
             return Err(Error::Driver("the upload image was not created".into()));
         };
         fill(upload.staging.bytes_mut())?;
-        let (device, staging) = (self.context.device.clone(), upload.staging.buffer);
-        let image = &mut upload.image;
-        self.commands.run(None, None, |buffer| {
-            let writing = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
-            image.transition(buffer, writing);
-            let region = [vk::BufferImageCopy::default()
-                .buffer_row_length(shape.pitch)
-                .image_subresource(layers(vk::ImageAspectFlags::COLOR))
-                .image_extent(image.extent.into())];
-            // SAFETY: the staging buffer holds pitch x height texels, the image is in the
-            // transfer layout, and the region is the whole image.
-            unsafe {
-                device.cmd_copy_buffer_to_image(buffer, staging, image.image, writing, &region)
-            };
-            Ok(())
-        })?;
         upload.from_target = false;
-        self.show()
+        let buffer = upload.staging.buffer;
+        self.show(Fill::Staging {
+            buffer,
+            pitch: shape.pitch,
+        })
     }
 
     /// Shows a black frame.
     pub fn present_blank(&mut self) -> Result<(), Error> {
         if let (false, Some(swapchain)) = (self.panel, self.swapchain.as_mut()) {
-            let presented = swapchain.present(&mut self.commands, None, u64::MAX);
+            let presented = swapchain.present(
+                &mut self.commands,
+                None,
+                &mut None,
+                crate::constants::present::ACQUIRE_NS,
+            );
             if swapchain.exists() {
                 self.shown.cover();
             }

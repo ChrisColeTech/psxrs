@@ -15,6 +15,11 @@ pub(crate) struct Shown {
 }
 
 impl Shown {
+    #[cfg(test)]
+    pub fn count(&self) -> u64 {
+        self.frames.load(Ordering::Acquire)
+    }
+
     pub fn add(&self) {
         self.frames.fetch_add(1, Ordering::Release);
     }

@@ -57,6 +57,11 @@ impl Presenter {
             };
             Ok(())
         })?;
-        swapchain.present(&mut self.commands, Some(&mut image), ACQUIRE_NANOSECONDS)
+        swapchain.present(
+            &mut self.commands,
+            Some(&mut image),
+            &mut None,
+            ACQUIRE_NANOSECONDS,
+        )
     }
 }

@@ -6,25 +6,28 @@ use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
 use crate::services::phases::{Phase, timed};
 
-pub(super) fn queries(draws: &[DrawObjects]) -> Result<Option<u64>, Error> {
-    let mut passed = None;
+/// Checks rectangle counts and answers every counted draw's (token, count), in record order.
+pub(super) fn queries(draws: &[DrawObjects]) -> Result<Vec<(u64, Option<u64>)>, Error> {
+    let mut counts = Vec::new();
     for objects in draws {
         if let Some(count) = &objects.rectangles {
             count.check()?;
         }
-        if let Some(samples) = &objects.samples {
-            passed = Some(samples.count()?);
+        if let Some(token) = objects.counted {
+            let passed = objects.samples.as_ref().map(|it| it.count()).transpose()?;
+            counts.push((token, passed));
         }
     }
-    Ok(passed)
+    Ok(counts)
 }
 
 impl RenderDevice {
-    pub(super) fn end_batch(&mut self, why: Flush) -> Result<Option<u64>, Error> {
+    /// Finishes the open batch; its counted draws' counts are kept for `count`.
+    pub(super) fn end_batch(&mut self, why: Flush) -> Result<(), Error> {
         self.retire_sent()?;
         if !self.batch.is_open() {
             if !self.held.descriptors.needs_discard() {
-                return Ok(None);
+                return Ok(());
             }
             // A refused draw may have allocated sets without recording any commands.
             if let Err(error) = retirement::discard(&self.context, self.commands.buffer) {
@@ -34,7 +37,7 @@ impl RenderDevice {
             self.held.descriptors.discarded()?;
             self.held.descriptors.reset()?;
             self.held.memory.restart();
-            return Ok(None);
+            return Ok(());
         }
         self.held.descriptors.submitted()?;
         let finish = || self.batch.finish(&mut self.commands);
@@ -48,7 +51,7 @@ impl RenderDevice {
         let held = &mut *self.held;
         let (parts, memory, descriptors) =
             (&mut held.parts, &mut held.memory, &mut held.descriptors);
-        retirement::retire(
+        let found = retirement::retire(
             &self.retention,
             draws,
             finished,
@@ -62,7 +65,9 @@ impl RenderDevice {
                 descriptors.completed()?;
                 descriptors.reset()
             },
-        )
+        )?;
+        self.counts.finished(found);
+        Ok(())
     }
 }
 

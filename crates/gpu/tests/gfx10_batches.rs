@@ -67,10 +67,11 @@ fn draws_share_a_batch_unless_a_rule_or_a_point_ends_it() {
     assert_eq!(title.submit(&frame), Ok(0));
     all_green(&title);
     assert_eq!(batches(), [("end of pipe", 1, 1), ("target shown", 1, 1)]);
-    // The red draw before the clear is finished by the clear, which is alone and counted. The
-    // test on the surface with HTILE joins the next batch, which the flip finishes.
+    // The red draw and the counted clear share a batch, which the test on the surface with
+    // HTILE finishes before it is checked (P06). The test joins the next batch, which the flip
+    // finishes.
     assert_eq!(title.submit(&[clear(&[]), test(0.25)].concat()), Ok(0));
     all_green(&title);
-    assert_eq!(batches(), [("target shown", 1, 1), ("alone", 2, 2)]);
+    assert_eq!(batches(), [("target shown", 1, 1), ("alone", 1, 2)]);
     assert_eq!(title.queue.counts().htile_tests, 1);
 }
