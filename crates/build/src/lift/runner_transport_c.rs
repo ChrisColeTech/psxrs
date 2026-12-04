@@ -89,7 +89,9 @@ static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].han
     gnm!(),
     yields!(),
     sync!(),
-    r#"void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){lx_ending(c);return;}if(answers_self(c,x)||answers_sync(c,x)||answers_agc(c,x)||answers_gnm(c,x)||answers_yield(c,x))return;
+    r#"static void host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){lx_ending(c);return;}if(answers_self(c,x)||answers_sync(c,x)||answers_agc(c,x)||answers_gnm(c,x)||answers_yield(c,x))return;
  uint64_t value;int integer;if(host_call(c,x,&value,&integer))return;if(integer)c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);}
+/* The host's MXCSR while the host answers, the guest's again after (enter_guest). */
+void lx_host_import(Cpu*c,uint32_t x){lx_mxcsr_fold(c);_mm_setcsr(host_csr);host_import(c,x);lx_mxcsr_load(c);}
 "#
 );

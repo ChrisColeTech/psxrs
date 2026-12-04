@@ -35,7 +35,7 @@ int main(void) {
       c.mxcsr = 0x9fc0; c.x87.control = 0x37f; c.x87.tag = 0xffff; c.rflags = 0x202;
       c.gpr[4] = 0x3000; c.gpr[6] = cases[i].rounds; c.gpr[7] = BUFFER;
       QueryPerformanceCounter(&start);
-      cases[i].lifted(&c);
+      lx_guest_call(&c, cases[i].lifted);
       QueryPerformanceCounter(&end);
       double ns = (double)(end.QuadPart - start.QuadPart) * 1e9 / (double)hz.QuadPart;
       if (ns < best) best = ns;

@@ -144,12 +144,11 @@ fn emitted() -> Vec<String> {
     let options = EmitOptions {
         functions_per_chunk: even.len(),
         resume_points: [at(RESUMABLE), at(LONGJMP) + 6].into(),
+        exact_flags: true, // the host's flags after calls and returns are compared too
         ..EmitOptions::default()
     };
-    let functions: Vec<_> = even
-        .chain(placed.iter().skip(1).step_by(2))
-        .map(decode)
-        .collect();
+    let odd = placed.iter().skip(1).step_by(2);
+    let functions: Vec<_> = even.chain(odd).map(decode).collect();
     let chunks = emit_chunks(&functions, &options).unwrap();
     let owners = resume_owners(&functions, &options.resume_points);
     assert_eq!(owners, [(at(LONGJMP) + 6, at(LONGJMP))]);

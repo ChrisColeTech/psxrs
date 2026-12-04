@@ -11,10 +11,13 @@ fn emitted(bytes: &[u8]) -> String {
     code.push(0xc3);
     let function = decode_function("bmi2", &code, 0x7000, 0x7000 + code.len() as u64)
         .expect("decode instruction");
+    // The lowering as written: flag liveness (`flag_live.rs`) drops records the `ret` never reads.
     emit_chunks(&[function], &EmitOptions::default())
         .expect("emit instruction")
         .remove(0)
         .c
+        .replace("lx_flags_none(&F,", "lx_flags(&F,")
+        .replace("lx_flags_new(&F,", "lx_flags(&F,")
 }
 
 #[test]

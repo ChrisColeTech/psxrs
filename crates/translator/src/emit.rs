@@ -1,6 +1,9 @@
 use crate::c_header::HEADER;
-use crate::emit_class::{needs_fma, needs_fp};
-use crate::emit_flow::{direct_call, indirect_call, indirect_jump, jump, sync_state};
+use crate::emit_class::needs_fma;
+use crate::emit_flow::{
+    Flow, call_state, direct_call, indirect_call, indirect_jump, jump, sync_state,
+};
+use crate::flag_live::Record;
 use crate::lower::{Lowered, lower};
 use crate::targets::continues_at;
 use crate::{DecodedFunction, JumpTable, TranslateError};
@@ -8,8 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub fn runtime_header() -> String {
     format!(
-        "{}{HEADER}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "{}{HEADER}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         crate::c_memory::MEMORY_HEADER,
+        crate::c_mxcsr::MXCSR_HEADER,
         crate::c_simd::SIMD_HEADER,
         crate::c_fp_fast::FP_FAST_HEADER,
         crate::c_permute::PERMUTE_HEADER,
@@ -29,6 +33,7 @@ pub(crate) fn emit_function(
     starts: &BTreeSet<u64>,
     resume_points: &BTreeSet<u64>,
     traced: bool,
+    exact_flags: bool,
 ) -> Result<String, TranslateError> {
     let mut labels = crate::emit_resume::labels(function);
     let tables: BTreeMap<u64, JumpTable> = function
@@ -57,21 +62,27 @@ pub(crate) fn emit_function(
             .collect::<Vec<_>>()
             .join(","),
     );
-    out.push_str("; LazyFlags F={.old=c->rflags,.width=64,.defined=0};");
-    let has_fp = function.instructions.iter().any(needs_fp);
-    out.push_str(&format!(
-        "const int LX_HAS_FP={};uint32_t LX_MXCSR={};\n",
-        has_fp as u8,
-        if has_fp {
-            "lx_mxcsr_enter(c)"
-        } else {
-            "UINT32_MAX"
-        }
-    ));
+    out.push_str("; LazyFlags F={.old=c->rflags,.width=64,.defined=0};\n");
     if !points.is_empty() {
         out.push_str(&crate::emit_resume::entry(&points));
     }
-    for instruction in &function.instructions {
+    let lowered = function
+        .instructions
+        .iter()
+        .map(lower)
+        .collect::<Result<Vec<_>, _>>()?;
+    // A traced function publishes every flag at every instruction, so it keeps them all.
+    let exact = exact_flags || traced;
+    let records = if traced {
+        vec![Record::Full; lowered.len()]
+    } else {
+        crate::flag_live::records(function, &lowered, &tables, exact)
+    };
+    let flow = Flow {
+        starts,
+        abi: !exact,
+    };
+    for ((instruction, lowered), record) in function.instructions.iter().zip(lowered).zip(records) {
         if labels.contains(&instruction.ip()) {
             out.push_str(&format!("L_{:x}:;\n", instruction.ip()));
         }
@@ -79,13 +90,16 @@ pub(crate) fn emit_function(
         // only starts inside a call, and every call already writes the registers, flags and RIP
         // back to `Cpu` (`emit_flow::sync_state`) before it runs.
         out.push_str(&crate::emit_trace::instruction(traced, instruction.ip()));
-        let lowered = lower(instruction)?;
+        let lowered = match lowered {
+            Lowered::Code(code) => Lowered::Code(crate::flag_live::apply(code, record)),
+            other => other,
+        };
         out.push_str(&emit_instruction(
             function,
             instruction.ip(),
             instruction.next_ip(),
             lowered,
-            starts,
+            &flow,
             tables.get(&instruction.ip()),
         ));
         out.push('\n');
@@ -104,7 +118,7 @@ fn emit_instruction(
     ip: u64,
     next_ip: u64,
     lowered: Lowered,
-    starts: &BTreeSet<u64>,
+    flow: &Flow,
     table: Option<&JumpTable>,
 ) -> String {
     match lowered {
@@ -113,17 +127,17 @@ fn emit_instruction(
             let jump = jump(function, target, ip);
             condition.map_or(jump.clone(), |cc| format!("if(lx_cond(&F,{cc})){{{jump}}}"))
         }
-        Lowered::Call(target) => direct_call(target, ip, next_ip, starts),
+        Lowered::Call(target) => direct_call(target, ip, next_ip, flow),
         Lowered::Return(bytes) => {
             // A return that also drops bytes leaves rsp above what its caller expects.
             let slot = if bytes > 8 { "c->return_slot=r4;" } else { "" };
             format!(
                 "{{{slot}uint64_t t=lx_load(c,r4,8);r4+={bytes};{}c->rip=t;return;}}",
-                sync_state(ip)
+                call_state(ip, flow.abi)
             )
         }
         Lowered::IndirectJump(value) => indirect_jump(function, value, ip, table),
-        Lowered::IndirectCall(value) => indirect_call(value, ip, next_ip),
+        Lowered::IndirectCall(value) => indirect_call(value, ip, next_ip, flow.abi),
         Lowered::ExpressionBranch { expression, target } => {
             format!("if({expression}){{{}}}", jump(function, target, ip))
         }

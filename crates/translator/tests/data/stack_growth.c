@@ -16,12 +16,14 @@ enum { WINDOW = 1024, FLAGS = 0xcd5, HOST_MXCSR = 0x3fa0 };
 static _Alignas(64) uint8_t memory[WINDOW], host_memory[WINDOW];
 static uintptr_t top, low;
 static uint64_t dispatches, wrong_host;
+/* The guest's control bits, which stay loaded between its functions (LIFT-SPEED item 3). */
+static uint32_t guest_control;
 
 static __attribute__((noinline)) void measure(void) {
   uintptr_t here = (uintptr_t)__builtin_frame_address(0);
   if (here < low) low = here;
   dispatches++;
-  if (_mm_getcsr() != HOST_MXCSR) wrong_host++;
+  if ((_mm_getcsr() & ~0x3fu) != guest_control) wrong_host++;
   if (top - low > BOUND) {
     printf("GREW past %d bytes after %llu dispatches\n", BOUND, (unsigned long long)dispatches);
     fflush(stdout);
@@ -98,8 +100,9 @@ int main(int count, char **arguments) {
       c.x87.control = 0x37f; c.x87.tag = 0xffff;
       dispatches = wrong_host = 0;
       low = top = (uintptr_t)__builtin_frame_address(0);
+      guest_control = (controls[i] | 0x1f80u) & ~0x3fu;
       _mm_setcsr(HOST_MXCSR);
-      lx_dispatch(&c);
+      lx_guest_call(&c, lx_dispatch);
       after = _mm_getcsr();
       _mm_setcsr(own);
       int ok = same(&c, after) && dispatches >= rounds * 2 - 1;

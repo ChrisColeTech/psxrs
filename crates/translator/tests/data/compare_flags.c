@@ -63,7 +63,7 @@ int main(void) {
       uint32_t status = native(code + (cases[i].start - IMAGE_START), host, mode);
       c.memory_base = (uint64_t)(uintptr_t)memory; c.memory_size = sizeof memory;
       c.gpr[4] = 0x300; c.gpr[6] = DATA; c.rflags = 2; c.mxcsr = mode; c.rip = cases[i].start;
-      cases[i].lifted(&c);
+      lx_guest_call(&c, cases[i].lifted);
       int at = OUTPUT;
       while (at < BYTES && host[at] == memory[DATA + at]) at++;
       int same = at == BYTES && !c.halted && c.rip == back && c.gpr[4] == 0x308 && c.mxcsr == status;

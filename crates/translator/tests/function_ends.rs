@@ -25,7 +25,7 @@ fn end_of(name: &str, bytes: &[u8]) -> Option<(bool, String)> {
     assert_eq!(lines.next(), Some("}"), "{name}");
     let last = lines.next().unwrap();
     let registers: String = (0..16).map(|r| format!("c->gpr[{r}]=r{r};")).collect();
-    let flags = "c->rflags=lx_materialize(&F);lx_mxcsr_leave(c,LX_MXCSR);";
+    let flags = "c->rflags=lx_materialize(&F);";
     let old = format!("{registers}{flags}c->rip=0x{end:x}ull;return;");
     let dispatch = format!("c->dispatch_kind=4;c->rip=0x{end:x}ull;{TRANSFER};");
     assert_eq!(last == old, !target, "{name}: {last}");
