@@ -124,7 +124,8 @@ impl<'a> Ordered<'a> {
             });
             drop(queue);
             if let Some(last) = last {
-                self.through(Some(last))?;
+                use crate::services::measured::{Span, spent};
+                spent(Span::OverlapWaits, || self.through(Some(last)))?;
             }
             Ok::<_, Error>(())
         };

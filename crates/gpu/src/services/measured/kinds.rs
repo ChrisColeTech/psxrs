@@ -50,9 +50,15 @@ pub(crate) enum Span {
     TextureSetup,
     /// Taking a buffer for a read from the pool.
     PoolTakes,
+    /// A command buffer's end: waiting for its sent batches and applying their end-of-pipe
+    /// writes before the submit returns (`executor/renderer.rs::finished`).
+    BufferEndWaits,
+    /// Waiting for a pending end-of-pipe write that a packet's own read or write overlaps
+    /// (`executor/deferred.rs::before`).
+    OverlapWaits,
 }
 
-pub(super) const SPANS: [&str; 16] = [
+pub(super) const SPANS: [&str; 18] = [
     "command reads",
     "packet runs",
     "draw packets",
@@ -69,6 +75,8 @@ pub(super) const SPANS: [&str; 16] = [
     "stream words",
     "texture set-ups",
     "pool takes",
+    "buffer-end waits",
+    "overlap waits",
 ];
 
 /// What may come between two reads of one place. **This only counts them. It isn't a rule for
