@@ -116,6 +116,7 @@ impl Modules {
         if let Some(module) = gfx10_times::timed(Part::Lookups, || kept.get(&input)) {
             return Ok(module);
         }
+        crate::services::phases::module_translated();
         let compiled = gfx10_times::timed(Part::Compiles, || shader::compile(&input.binary));
         let program = compiled.map_err(failed)?;
         Ok(kept.add(input, Module::new(program)))

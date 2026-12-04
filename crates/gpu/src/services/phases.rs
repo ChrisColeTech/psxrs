@@ -83,6 +83,7 @@ impl Totals {
         let (count, nanoseconds) = &self.0[phase as usize];
         count.fetch_add(counted, Ordering::Relaxed);
         nanoseconds.fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
+        EVER[phase as usize].fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
         result
     }
 
@@ -97,6 +98,27 @@ impl Totals {
 }
 
 static TOTALS: Totals = Totals::new();
+
+/// Each phase's nanoseconds since the run began, never taken: the frame rows' differences.
+static EVER: [AtomicU64; NAMES.len()] = [const { AtomicU64::new(0) }; NAMES.len()];
+
+/// `phase`'s time since the run began.
+pub(crate) fn ever(phase: Phase) -> Duration {
+    Duration::from_nanos(EVER[phase as usize].load(Ordering::Relaxed))
+}
+
+/// Shader modules translated and Vulkan pipelines created since the run began (not kept ones).
+pub(crate) static MADE: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// A shader module was translated.
+pub(crate) fn module_translated() {
+    MADE[0].fetch_add(1, Ordering::Relaxed);
+}
+
+/// A Vulkan pipeline was created.
+pub(crate) fn pipeline_created() {
+    MADE[1].fetch_add(1, Ordering::Relaxed);
+}
 
 /// Does `work` and adds its time to `phase`.
 pub(crate) fn timed<T>(phase: Phase, work: impl FnOnce() -> T) -> T {

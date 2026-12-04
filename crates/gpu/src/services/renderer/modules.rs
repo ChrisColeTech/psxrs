@@ -37,6 +37,7 @@ pub(super) struct Module {
 impl Module {
     fn compile(key: &Key, hash: u64) -> Result<Self, Error> {
         let binary = key.binary();
+        crate::services::phases::module_translated();
         let compiled = shader::compile(&binary)
             .map_err(|error| Error::Shader(format!("program {hash:016x}: {error}")))?;
         let mut resources = compiled.resources;
