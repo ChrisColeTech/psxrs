@@ -18,6 +18,8 @@ use crate::services::platform::ticks;
 #[cfg(windows)]
 mod agc;
 #[cfg(windows)]
+mod gnm;
+#[cfg(windows)]
 mod lifecycle;
 #[cfg(windows)]
 mod mutexes;
