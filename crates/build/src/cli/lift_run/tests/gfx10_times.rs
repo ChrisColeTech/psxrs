@@ -46,6 +46,8 @@ fn the_line_names_every_part() {
         texture_reads: read(1_000, 900, 1 << 29),
         fetch_reads: read(4_500, 50, 3 << 19),
         index_reads: read(4_000, 10, 0),
+        vertex_stages: spent(4_500, 3_000),
+        pixel_stages: spent(4_400, 2_000),
     };
     let repeats = gpu::Gfx10Textures {
         reads: 1_000,
@@ -55,9 +57,9 @@ fn the_line_names_every_part() {
     assert_eq!(
         line(&times, &repeats),
         "lift progress gfx10: 90 buffers 9000 ms, with 4500 draws 8000 ms (building 6000 ms, \
-         with 9000 module lookups 20 ms, 9000 compiles 5500 ms and 9000 code reads 300 ms; the \
-         device 1900 ms), 90 waits on memory 12 ms, 90 safe-buffer waits 3 ms and 90 flips 40 \
-         ms\nlift progress gfx10 reads: 6000 buffers 3072.0 MB 2000 ms, 1000 textures 512.0 MB \
+         with 4500 vertex stages 3000 ms, 4400 pixel stages 2000 ms, 9000 module lookups 20 ms, \
+         9000 compiles 5500 ms and 9000 code reads 300 ms; the device 1900 ms), 90 waits on \
+         memory 12 ms, 90 safe-buffer waits 3 ms and 90 flips 40 ms\nlift progress gfx10 reads: 6000 buffers 3072.0 MB 2000 ms, 1000 textures 512.0 MB \
          900 ms, 4500 formatted loads 1.5 MB 50 ms, 4000 index lists 0.0 MB 10 ms\nlift \
          progress gfx10 textures: 1000 reads, 120 of them again in the same draw and 700 again \
          in another draw of the same buffer\n"

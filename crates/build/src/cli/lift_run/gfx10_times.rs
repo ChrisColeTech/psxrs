@@ -11,11 +11,13 @@ pub(super) fn line(times: &gpu::Gfx10Times, repeats: &gpu::Gfx10Textures) -> Str
     let each =
         |spent: gpu::Gfx10Spent, name: &str| format!("{} {name} {} ms", spent.count, ms(spent));
     format!(
-        "lift progress gfx10: {}, with {} (building {} ms, with {}, {} and {}; the device {} \
-         ms), {}, {} and {}\n",
+        "lift progress gfx10: {}, with {} (building {} ms, with {}, {}, {}, {} and {}; the \
+         device {} ms), {}, {} and {}\n",
         each(times.buffers, "buffers"),
         each(times.draws, "draws"),
         ms(times.building),
+        each(times.vertex_stages, "vertex stages"),
+        each(times.pixel_stages, "pixel stages"),
         each(times.lookups, "module lookups"),
         each(times.compiles, "compiles"),
         each(times.code_reads, "code reads"),
