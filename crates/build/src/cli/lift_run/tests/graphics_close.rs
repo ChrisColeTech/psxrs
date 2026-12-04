@@ -18,8 +18,10 @@ fn closing_waits_for_a_job_that_asks_for_the_device() {
     graphics.queue.attach_events(Arc::new(|_| Ok(())));
     let active = graphics.queue.active().unwrap().unwrap();
     let (asking, answered) = std::sync::mpsc::channel();
+    let (starting, started) = std::sync::mpsc::channel();
     let inside = graphics.clone();
     let job = move || {
+        starting.send(()).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(100));
         asking
             .send(inside.host().err().map(|error| error.kind))
@@ -27,10 +29,12 @@ fn closing_waits_for_a_job_that_asks_for_the_device() {
         Ok(())
     };
     active.thread.push(Box::new(job)).unwrap();
+    // A close drops queued jobs that haven't started: this one is running first.
+    let wait = std::time::Duration::from_secs(10);
+    started.recv_timeout(wait).expect("the job started");
     let closing = graphics.clone();
     let (closed, done) = std::sync::mpsc::channel();
     std::thread::spawn(move || closed.send(closing.close_window()).unwrap());
-    let wait = std::time::Duration::from_secs(10);
     assert_eq!(done.recv_timeout(wait).expect("closed in time"), Ok(()));
     assert_eq!(
         answered.recv_timeout(wait).unwrap(),
