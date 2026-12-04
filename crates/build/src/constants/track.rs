@@ -10,9 +10,11 @@
 /// F2 correctness run passed with 0 watch-check disagreements, AUDIT-EXEC.md).
 pub const SWITCH_ENV: &str = "PSXRS_LIFT_TRACK";
 pub const SWITCH_WATCH: &str = "watch";
-/// Opt-in while it is checked (docs/12 F3): guest memory as shared sections. The image reads the
-/// same variable from the environment it inherits.
+/// Guest memory as shared sections (docs/12 F3) is the default since its check run; `off` keeps
+/// the runner's private reservation. The image reads the same variable from the environment it
+/// inherits.
 pub const VIEWS_ENV: &str = "PSXRS_LIFT_VIEWS";
+pub const VIEWS_OFF: &str = "off";
 /// The environment variable that names the block for the image.
 pub const ENV: &str = "PSXRS_LIFT_MEMORY";
 /// The header's first word once the runner has mapped the block and installed its handler.
