@@ -83,6 +83,7 @@ fn runner_source(manifest: &relinker::NativeManifest, entry: u64) -> String {
     );
     let changes = [
         ("void lx_trace_dispatch(Cpu*c){", MEASURE),
+        runner::EVERY_DISPATCH,
         ("if(load_modules())return 3;", load),
         ("int continuing=", "if(drive(&c))return 0;int continuing="),
         ("int main(void){", DRIVER),

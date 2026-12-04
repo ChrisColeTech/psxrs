@@ -12,7 +12,7 @@ const ROUNDS: usize = 4;
 /// how often those dispatches read the variable.
 const PROBE: &str = r#"
 #undef main
-void lx_dispatch(Cpu*c){lx_trace_dispatch(c);}
+void lx_dispatch(Cpu*c){if(lx_dispatch_trace!=1)lx_trace_dispatch(c);}
 static volatile LONG waiting;static HANDLE gate;
 static unsigned __stdcall first(void*value){Cpu c={0};c.memory_base=(uint64_t)(uintptr_t)guest_base;
  c.memory_size=LX_GUEST_SIZE;for(int i=0;i<16;i++)c.gpr[i]=0x10000;c.gpr[0]=(uint64_t)(uintptr_t)value;
@@ -33,6 +33,10 @@ static char*counted(const char*name){InterlockedIncrement(&reads);Sleep(20);retu
 "#;
 
 fn source() -> String {
+    runner::source(&manifest(), 0x40_0000).unwrap()
+}
+
+fn manifest() -> relinker::NativeManifest {
     let json = serde_json::json!({
         "schema": 1, "backend": "lift", "console": "PS4", "title": "t", "title_id": "TEST00005",
         "image_sha256": "", "modules": [], "exports": [], "imports": [], "patches": [],
@@ -43,21 +47,31 @@ fn source() -> String {
             "process_parameters": null, "main_stack_size": 0x10_0000, "boundary": null
         }
     });
-    runner::source(&serde_json::from_value(json).unwrap(), 0x40_0000).unwrap()
+    serde_json::from_value(json).unwrap()
 }
 
 #[test]
 fn a_dispatch_checks_a_stored_state_before_anything_else() {
     let source = source();
     let hook =
-        "void lx_trace_dispatch(Cpu*c){if(dispatch_trace==1||!dispatch_traced(c->rip))return;";
+        "void lx_trace_dispatch(Cpu*c){if(lx_dispatch_trace==1||!dispatch_traced(c->rip))return;";
     assert!(source.contains(hook));
     let address = source.find("InterlockedExchange64(&dispatch_address,");
-    let state = source.find("InterlockedExchange(&dispatch_trace,value?2:1)");
+    let state = source.find(runner::EVERY_DISPATCH.0);
     assert!(
         address.unwrap() < state.unwrap(),
         "the address is stored first"
     );
+}
+
+/// LIFT-SPEED item 6: an untraced dispatch makes no call; the table tests the state inline.
+#[test]
+fn the_table_calls_the_trace_only_when_it_is_not_off() {
+    let table = runner::function_table(&[], &Default::default(), &manifest());
+    assert!(table.contains(
+        "void lx_dispatch(Cpu*c){if(__builtin_expect(lx_dispatch_trace!=1,0))lx_trace_dispatch(c);"
+    ));
+    assert!(source().contains("volatile LONG lx_dispatch_trace;"));
 }
 
 #[test]

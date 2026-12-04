@@ -5,6 +5,13 @@ use super::model::LiftError;
 use relinker::{ImportResolution, NativeManifest};
 use translator::DecodedFunction;
 const HOST_BASE: u64 = 0x7fff_0000_0000_0000;
+/// For probes that hook `lx_trace_dispatch` to see every dispatch: the trace state is stored as 3
+/// for "off", which the table's inline test (`!=1`) does not skip and the hook still ignores.
+#[cfg(test)]
+pub const EVERY_DISPATCH: (&str, &str) = (
+    "InterlockedExchange(&lx_dispatch_trace,value?2:1)",
+    "InterlockedExchange(&lx_dispatch_trace,value?2:3)",
+);
 pub fn function_table(
     functions: &[DecodedFunction],
     points: &BTreeSet<u64>,
@@ -19,7 +26,8 @@ pub fn function_table(
         let _ = writeln!(out, "void f_{start:x}(Cpu *c);");
     }
     out.push_str(
-        "void lx_dynamic_dispatch(Cpu*c);\nvoid lx_trace_dispatch(Cpu*c);\nvoid lx_dispatch(Cpu*c){lx_trace_dispatch(c);switch(c->rip){\n",
+        "void lx_dynamic_dispatch(Cpu*c);\nvoid lx_trace_dispatch(Cpu*c);\nextern volatile long lx_dispatch_trace;\n\
+         void lx_dispatch(Cpu*c){if(__builtin_expect(lx_dispatch_trace!=1,0))lx_trace_dispatch(c);switch(c->rip){\n",
     );
     for start in starts {
         let _ = writeln!(out, "case 0x{start:x}ull:LX_TAIL return f_{start:x}(c);");

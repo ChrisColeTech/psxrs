@@ -152,5 +152,26 @@ tests:
   its C in scratch, and time both versions over a recorded input. This is the cheapest
   confirmation of the largest item before writing the pass.
 
+### E3 result (2026-12-04, CPU, scratch harness)
+
+`f_14071c940` as generated, against the same function with flag liveness applied by hand: every
+compare-and-branch as a C condition, no flags materialized at its returns, the rest unchanged.
+Built with llvm-mingw clang, timed with `QueryPerformanceCounter`, best of 5 rounds.
+- **Input:** synthetic, shaped like the function's use: a table of N entries, one in eight
+  passing the mask test, none ending the scan early. It was not recorded from the title; that
+  needs a run.
+- **Check:** before timing, both versions ran 49 seeds and left the same 16 registers, the same
+  return `rip` and the same stored result. They differ only in `rflags`, which is the point.
+
+| Entries | Package flags (`-O2`, baseline x86-64): generated / liveness | `-O3 -march=x86-64-v3`: generated / liveness |
+|---|---|---|
+| 8 | 67.4 / 32.4 ns (**2.1×**) | — |
+| 64 | 375.1 / 101.2 ns (**3.7×**) | 226.6 / 104.0 ns (2.2×) |
+| 512 | 2,837.5 / 682.2 ns (**4.2×**) | 1,679.1 / 699.5 ns (2.4×) |
+
+In this loop, flag liveness alone is a **3.7–4.2×** speed-up at the package's flags. `-O3
+-march=x86-64-v3` alone is 1.7× on the generated code and nothing more once the flags are gone:
+the compiler's gain was mostly in the flag code. This supports item 1 as the largest change.
+
 **Recommended order:** E1 (cheap, one run) and E3 (scratch) now; then item 6's trace fix (S),
 item 3 (S–M), item 1 (L) and item 2 (M); E2 before committing to 4 and 5.
