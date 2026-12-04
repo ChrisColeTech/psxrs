@@ -31,7 +31,8 @@ def frame(hud=True, move=0):
 
 
 def manifest(folder, **change):
-    responses = {name: dict(region=MOVE_BOX, min_change=change.get(name, 20))
+    responses = {name: dict(region=MOVE_BOX, min_change=change.get(name, 20),
+                            margin=change.get('margin', 10))
                  for name in ('move', 'camera', 'attack')}
     data = dict(reviewed=True, responses=responses,
                 hud=dict(portrait=dict(file='hud.png', region=HUD_BOX, limit=3)))
@@ -60,22 +61,31 @@ class Checkpoints(unittest.TestCase):
             with self.subTest(keys=sorted(broken)), self.assertRaises(ValueError), \
                     mock.patch('play_png.decode', return_value=frame()):
                 play_combat.load(path)
-        with self.assertRaises(ValueError):
-            self.load(move=8)
+        for weak in (dict(move=8), dict(margin=0)):
+            with self.subTest(weak=weak), self.assertRaises(ValueError):
+                self.load(**weak)
 
-    def test_hud_gates_state_and_only_a_localized_change_is_a_response(self):
+    def test_hud_gates_state_and_a_response_must_beat_its_no_input_baseline(self):
         combat = play_combat.Combat(self.load())
         rows = {}
         for name, picture, gone in (('a', frame(move=0), True), ('b', frame(move=120), True),
                                     ('c', frame(move=5), True), ('d', frame(False, 120), True),
-                                    ('e', frame(move=120), False)):
+                                    ('e', frame(move=120), False), ('f', frame(move=115), True),
+                                    ('g', frame(move=0), True)):
             rows[name] = dict(combat.observe(picture, name, gone), capture=name)
-        self.assertEqual([rows[n]['state'] for n in 'abcde'],
-                         ['play', 'play', 'play', 'unknown', 'unknown'])
-        self.assertTrue(combat.response('move_left', rows['a'], rows['b']))
-        self.assertFalse(combat.response('camera', rows['a'], rows['c']))  # under min_change
-        self.assertFalse(combat.response('attack', rows['a'], rows['d']))  # HUD lost after
-        self.assertIsNone(combat.response('enemy', rows['a'], rows['b']))  # optional, absent
+        self.assertEqual([rows[n]['state'] for n in 'abcdefg'],
+                         ['play', 'play', 'play', 'unknown', 'unknown', 'play', 'play'])
+        quiet = combat.measure('move_left', rows['a'], rows['g'], rows['b'])  # still, then moved
+        self.assertTrue(quiet['passed'])
+        self.assertEqual((quiet['baseline'], quiet['margin']), (0.0, 10.0))
+        self.assertGreater(quiet['change'], quiet['baseline'] + quiet['margin'])
+        busy = combat.measure('move_left', rows['f'], rows['a'], rows['b'])  # it moved anyway
+        self.assertFalse(busy['passed'])  # the change does not beat the baseline by the margin
+        self.assertFalse(combat.measure('camera', rows['a'], rows['g'], rows['c'])['passed'])
+        self.assertFalse(combat.measure('attack', rows['a'], rows['g'], rows['d'])['passed'])
+        self.assertIsNone(combat.measure('enemy', rows['a'], rows['g'], rows['b']))
+        with self.assertRaises(ValueError):
+            combat.response('move_left', rows['a'], rows['b'])  # never without a baseline
 
     def test_preflight_refuses_strict_combat_without_its_manifest(self):
         scenario = dict(steps=[], controlled=dict(
@@ -86,13 +96,15 @@ class Checkpoints(unittest.TestCase):
 
 
 class Observer:
-    """States and responses from scripted lists; `ready` follows the state."""
+    """States from a scripted list; its combat checker's measures from another."""
     def __init__(self, states, responses):
-        self.states, self.responses = iter(states), iter(responses)
+        self.states, self.responses, self.combat = iter(states), iter(responses), self
     def observe(self, path): return dict(next(self.states, dict(state='unknown')))
     def ready(self, kind, row): return row['state'] == 'play'
-    def response(self, kind, before, after):
-        return None if kind == 'enemy' else next(self.responses, False)
+    def measure(self, kind, base, before, after):
+        passed = next(self.responses, False)
+        return dict(kind=kind, change=30 if passed else 12, baseline=5, min_change=20,
+                    margin=10, passed=passed)
 
 
 class StrictCycles(unittest.TestCase):
@@ -115,6 +127,14 @@ class StrictCycles(unittest.TestCase):
         self.assertEqual(result['sustained']['mismatches'], 0)
         self.assertTrue(result['sustained_verified'])
         self.assertTrue(result['input_response_verified'])
+        proved = [a for a in result['actions'] if a['kind'] != 'close']
+        self.assertTrue(all(a['measured']['baseline'] == 5 for a in proved))
+        table = '\n'.join(play_activity.markdown(result, dict(rows=[], flips=0, seconds=0,
+                                                              fps=None, faults=[],
+                                                              frame_source='-',
+                                                              accepted_presents='-',
+                                                              ps5_submit_counters='-')))
+        self.assertIn('| 30 / 5 (20, 10) |', table)  # each response beside its baseline
 
     def test_a_missing_response_or_the_encounter_ending_fails_the_sustained_gate(self):
         play = dict(state='play', overlay_gone=True)
@@ -123,7 +143,9 @@ class StrictCycles(unittest.TestCase):
         c.drive()
         self.assertEqual(play_activity.load(self.folder)['sustained']['mismatches'], 1)
         self.assertFalse(play_activity.load(self.folder)['sustained_verified'])
-        c = self.controller([dict(state='tutorial')] * 2 + [play] * 12, [True] * 400)
+        # 2 after-close + 4 probes x 3 captures + one cycle action (3) + the next base: then
+        # the HUD is gone, so the cycle stops before its input.
+        c = self.controller([dict(state='tutorial')] * 2 + [play] * 18, [True] * 400)
         c.drive()
         result = play_activity.load(self.folder)
         self.assertTrue(result['sustained']['reason'].startswith('combat state ended'))

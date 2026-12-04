@@ -127,8 +127,17 @@ def markdown(activity, measured):
                 measured['frame_source'], measured['accepted_presents'],
                 measured['ps5_submit_counters']),
             '- Full-log faults: %d' % len(measured['faults']),
-            '', '| probe | command accepted | observed response | before / after |',
-            '|---|---|---|---|'] + [
-                '| %s | %s | %s | %s / %s |' % (
+            '', '| probe | command accepted | observed response | change / no-input baseline '
+            '(min, margin) | before / after |', '|---|---|---|---|---|'] + [
+                '| %s | %s | %s | %s | %s / %s |' % (
                     a['kind'], a.get('issued', False), a.get('observed', False),
-                    a.get('before', ''), a.get('after', '')) for a in activity['actions']]
+                    against_baseline(a.get('measured')), a.get('before', ''), a.get('after', ''))
+                for a in activity['actions']]
+
+
+def against_baseline(found):
+    """A C2 response beside its no-input baseline, or '-' for actions without one."""
+    if not found:
+        return '-'
+    return '%s / %s (%s, %s)' % (found['change'], found['baseline'], found['min_change'],
+                                 found['margin'])

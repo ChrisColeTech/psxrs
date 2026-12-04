@@ -186,6 +186,19 @@ which cannot hold in a moving fight. C2 instead separates **state** from **respo
   the repo. No values were invented here. **Lead decision:** the change-based response
   proof replaces X9-CONTROLS's after-template rule; accept or return.
 
+**No-input baseline (lead condition, accepted design):** fights animate by themselves, so each
+action is proved by `play_sustain.proved`: a capture, the same interval without input
+(hold + 0.55 s, the pulse's own length), the before capture, the pulse, the after capture.
+`Combat.measure` passes only if the region's change over the action reaches `min_change` AND
+exceeds the no-input change by the manifest's calibrated `margin` (> 0, required); the HUD
+must match in all three frames. `Combat.response` without a baseline now refuses. Each
+action records change, baseline, minimum and margin, and the report's controls table shows
+`change / baseline (min, margin)` beside every response. Directional movement (minimap shift
+in the pressed direction) is **not** checked: it needs its own calibrated minimap region.
+Calibration material: scenario `neptunia-calibrate` (observation only, frame rows) captures
+every cycle action as a no-input/action triple for 240 s; regions, minimums and margins are
+then chosen from those captures by review. Test added in `test_play_frames.py`.
+
 Tests: `test_play_combat.py` (5: manifest absent/unreviewed/incomplete/weak refused; HUD gates
 the state and only a localized change above the minimum counts; preflight refusal; proved
 cycles pass the gate; a mismatch or the encounter ending fails it). Full suite 184 passed.

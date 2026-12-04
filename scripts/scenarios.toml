@@ -283,6 +283,19 @@ extends = "tetris-profile"
 about = "A/B: route and watch, frame rows + progress, a capture every 15 s, no sampler"
 watch_every = 15
 
+# C2 calibration material (observation only): every cycle action captured as a no-input
+# interval and an action interval of the same length. Frame rows only, no progress timers.
+[neptunia-calibrate]
+extends = "neptunia-frames"
+about = "C2 calibration: observe, then no-input/action capture triples for 240 s; review only"
+[neptunia-calibrate.controlled]
+kind = "neptunia"
+mode = "observation"
+tutorial_reference = 'neptunia-tutorial.png'
+loading_reference = 'neptunia-loading.png'
+sustain = 240
+calibration = true
+
 # Current explicit navigation selections. A failed required screen stops either route.
 [tetris-route]
 extends = "tetris-gameplay"

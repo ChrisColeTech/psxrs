@@ -136,6 +136,20 @@ class Sustain(unittest.TestCase):
         with self.assertRaises(play_controls.Inconclusive):
             c.snapshot('y')
 
+    def test_calibration_captures_a_no_input_interval_before_every_action(self):
+        spec = dict(kind='neptunia', mode='observation', sustain=60, calibration=True)
+        c = play_controls.Controller(Run(self.folder), spec,
+                                     Observer([TUTORIAL] * 2 + [WORLD] * 400))
+        c.drive()
+        sustained = [a for a in play_activity.load(self.folder)['actions']
+                     if a['kind'].startswith('sustain-')]
+        self.assertGreaterEqual(len(sustained), len(play_sustain.CYCLE))
+        for action in sustained:
+            self.assertIn('calib-base', action['base'])
+            self.assertIn('calib-before', action['before'])
+            self.assertIn('calib-after', action['after'])
+            self.assertIsNone(action['observed'])  # observation only: nothing judged
+
     def test_a_failed_guard_stops_sustaining_without_input(self):
         loading = dict(WORLD, world_candidate=False)
         c = self.controller([TUTORIAL] * 2 + [WORLD] * 10 + [loading])

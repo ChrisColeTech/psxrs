@@ -3,13 +3,16 @@
 Combat state: the tutorial overlay is gone and every static HUD checkpoint (portrait panel,
 objective line, minimap frame...) matches its reviewed reference within its limit. A response
 to an action: inside the action's declared localized region, before and after differ by at
-least the calibrated `min_change`, while the HUD checkpoints still match afterwards (so a
-loading screen, menu or overlay cannot pass as a response). Every region, limit and minimum
-comes from the manifest; with no manifest nothing is ready and no input is sent.
+least the calibrated `min_change` AND by the calibrated `margin` more than the same region
+changed over a matched no-input interval just before (the fight animates by itself), while
+the HUD still matches (so a loading screen, menu or overlay cannot pass as a response).
+Directional movement (minimap shift) is not checked: it needs its own calibration. Every
+region, limit, minimum and margin comes from the manifest; with no manifest nothing is ready
+and no input is sent.
 
 Manifest (`neptunia-combat.json` beside the references; values below are a shape, not data):
 {"reviewed": true, "hud": {"portrait": {"file": "combat/hud.png", "region": [x,y,w,h],
- "limit": 3}}, "responses": {"move": {"region": [...], "min_change": 12},
+ "limit": 3}}, "responses": {"move": {"region": [...], "min_change": 12, "margin": 6},
  "camera": {...}, "attack": {...}, "enemy": {...}}}
 `move` serves move_left and move_right; `enemy` (optional) is hit/HUD progression.
 """
@@ -50,6 +53,8 @@ def load(path):
     for name, spec in responses.items():
         if not float(spec['min_change']) > 8:
             raise ValueError('%s min_change must exceed 8 (twice a HUD limit)' % name)
+        if not float(spec.get('margin', 0)) > 0:
+            raise ValueError('%s needs a calibrated margin over its no-input baseline' % name)
         left, top, width, height = spec['region']
         if not (0 <= left < left + width <= 1 and 0 <= top < top + height <= 1):
             raise ValueError('invalid response region: %s' % name)
@@ -77,13 +82,31 @@ class Combat:
         return row.get('state') == 'play' and KINDS.get(kind) in self.responses \
             and str(row.get('capture')) in self.seen
 
-    def response(self, kind, before, after):
-        """The localized change for `kind`, or False; None for an undeclared optional kind."""
+    def change(self, name, first, second):
+        a, b = self.seen[str(first['capture'])][name], self.seen[str(second['capture'])][name]
+        return distance(a, b)
+
+    def measure(self, kind, base, before, after):
+        """The response for `kind` against its no-input baseline: the region's change over the
+        action (before → after) must reach `min_change` and exceed the change over a matched
+        no-input interval just before it (base → before) by the calibrated `margin`; the fight
+        animates by itself. None for an undeclared optional kind."""
         name = KINDS.get(kind)
         if name not in self.responses:
             return None
-        if not (self.ready(kind, before) and after.get('state') == 'play'
-                and str(after.get('capture')) in self.seen):
-            return False
-        a, b = self.seen[str(before['capture'])][name], self.seen[str(after['capture'])][name]
-        return distance(a, b) >= float(self.responses[name]['min_change'])
+        spec = self.responses[name]
+        found = dict(kind=kind, region=name, min_change=float(spec['min_change']),
+                     margin=float(spec['margin']), change=None, baseline=None, passed=False)
+        rows = (base, before, after)
+        if not all(row.get('state') == 'play' and str(row.get('capture')) in self.seen
+                   for row in rows):
+            return found
+        found.update(change=round(self.change(name, before, after), 2),
+                     baseline=round(self.change(name, base, before), 2))
+        found['passed'] = (found['change'] >= found['min_change'] and
+                           found['change'] >= found['baseline'] + found['margin'])
+        return found
+
+    def response(self, kind, before, after):
+        """Not without a baseline: strict combat measures through `measure`."""
+        raise ValueError('combat responses need a no-input baseline (Combat.measure)')

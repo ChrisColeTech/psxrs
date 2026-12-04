@@ -15,6 +15,32 @@ def guarded(row):
     return row.get('overlay_gone') is True and row.get('world_candidate') is True
 
 
+def combat_of(controller):
+    """The strict combat checker (`play_combat.Combat`) behind the controller's observer."""
+    return getattr(controller.observer, 'combat', None)
+
+
+def proved(controller, kind, names, hold, label):
+    """One action proved against a matched no-input interval just before it (lead, C2): a
+    capture, the same time without input, the before capture, the pulse, the after capture.
+    The action records the change, the baseline, the minimum and the margin; None (no input
+    sent) when combat is not established at either earlier capture."""
+    combat = combat_of(controller)
+    base = controller.snapshot('combat-base-' + label)
+    if not combat.ready(kind, base):
+        return None
+    controller.run.wait(hold + 0.55)  # pulse(): hold + 0.05, release, then 0.5
+    before = controller.snapshot('combat-before-' + label)
+    if not combat.ready(kind, before):
+        return None
+    action = controller.pulse(label, names, hold, before)
+    after = controller.snapshot('combat-after-' + label)
+    measured = combat.measure(kind, base, before, after)
+    action.update(after=after['capture'], measured=measured,
+                  observed=bool(measured and measured['passed']))
+    return action
+
+
 def strict(controller, seconds):
     """C2: the same cycle with every action proved by the combat observer (HUD state before,
     localized response after). Combat ending (results, loading, overlay) ends the sample; a
@@ -27,24 +53,38 @@ def strict(controller, seconds):
     try:
         while run.now() + CYCLE_SECONDS <= end:
             for kind, names, hold in CYCLE:
-                before = controller.snapshot('combat-before-' + kind)
-                if not controller.observer.ready(PROBE[kind], before):
+                action = proved(controller, PROBE[kind], names, hold, 'sustain-' + kind)
+                if action is None:
                     stats['reason'] = 'combat state ended before %s' % kind
                     return stats
-                action = controller.pulse('sustain-' + kind, names, hold, before)
-                after = controller.snapshot('combat-after-' + kind)
-                observed = controller.observer.response(PROBE[kind], before, after)
-                action.update(after=after['capture'], observed=bool(observed))
                 stats['actions'] += 1
-                if not observed:
+                if not action['observed']:
                     stats['mismatches'] += 1
-                    stats['failed'].append(dict(kind=kind, before=before['capture']))
+                    stats['failed'].append(dict(kind=kind, before=action['before'],
+                                                measured=action['measured']))
             stats['cycles'] += 1
         stats['reason'] = 'sustained budget completed'
         return stats
     finally:
         controller.activity.sustained = stats
         run.note(sustained=stats)
+
+
+def triple(controller, kind, names, hold):
+    """C2 calibration material, observation only: a no-input interval (base, before) and the
+    action (before, after) of the same length, each frame guarded. The pair of captures is what
+    a reviewer chooses regions, minimums and margins from; nothing is judged here."""
+    base = controller.snapshot('calib-base-' + kind)
+    if not guarded(base):
+        return None
+    controller.run.wait(hold + 0.55)
+    before = controller.snapshot('calib-before-' + kind)
+    if not guarded(before):
+        return None
+    action = controller.pulse('sustain-' + kind, names, hold, before)
+    after = controller.snapshot('calib-after-' + kind)
+    action.update(base=base['capture'], after=after['capture'])
+    return after if guarded(after) else None
 
 
 def neptunia(controller, seconds):
@@ -59,8 +99,17 @@ def neptunia(controller, seconds):
             why = 'sustain stopped: overlay, blank/loading-only or unavailable scene'
             break
         for kind, names, hold in CYCLE:
-            controller.pulse('sustain-' + kind, names, hold, row)
-        cycles += 1
+            if controller.spec.get('calibration'):
+                row = triple(controller, kind, names, hold)
+                if row is None:
+                    why = 'sustain stopped: overlay, blank/loading-only or unavailable scene'
+                    break
+            else:
+                controller.pulse('sustain-' + kind, names, hold, row)
+        else:
+            cycles += 1
+            continue
+        break
     result = dict(cycles=cycles, seconds=seconds, reason=why,
                   review_status='pending/manual-review')
     run.note(sustain=result)
