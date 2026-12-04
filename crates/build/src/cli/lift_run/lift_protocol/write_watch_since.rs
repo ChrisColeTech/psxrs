@@ -19,13 +19,14 @@ mod tests;
 
 impl Pages {
     /// The runs of pages of `pages` that a report after the one numbered `since` listed, or
-    /// `None` when the record no longer reaches back that far.
+    /// `None` when the record no longer reaches back that far, or a `MAP`, `UNMAP` or `PROTECT`
+    /// changed part of the range since (read it whole).
     pub(super) fn written_pages(
         &self,
         pages: RangeInclusive<u64>,
         since: u64,
     ) -> Option<Vec<RangeInclusive<u64>>> {
-        if since < self.floor {
+        if since < self.floor || self.moved_since(&pages, since) {
             return None;
         }
         let mut runs: Vec<RangeInclusive<u64>> = Vec::new();
