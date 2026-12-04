@@ -396,3 +396,30 @@ The progress rows give no per-frame count over 17.5 ms; this scenario writes no 
 
 **`watch_many` (`90da15b`), device:** `device_batch_scenes` (300 × 40, byte-equal), validation
 on, passed. Its Neptunia A/B did not fit this slot's 40 minutes after the repeat pair.
+
+## S8c: Tetris tail profile (plan, before the run)
+
+Base: main `4711c91` (S8a: AGC answered in the image). Lane 2's figures at that base: median
+16.7 ms, p95 18.0, about 59.2 fps over 150-410 s. The section 7.4 gate wants p95 <= 17.5 ms and
+every rolling 60 s >= 59.5 fps.
+
+**Instrument (`a27a82c`).** Draw building gets two nested gfx10 parts, vertex stages and pixel
+stages, printed in the building group. Building was 6.6 ms a frame with only 0.7 ms named.
+
+**Run.**
+- Host: `target\ab-prof` (main `4711c91` plus `a27a82c`, `e15d4aed...`).
+- Package: this worktree's `tetris-slots`, relinked with main's host (image `58f5a12b...`, S8a
+  runner).
+- Scenario: lane 3's `tetris-sampled`: frame rows (`PSXRS_LIFT_FRAMES`), progress, thread 4
+  sampled, a capture every 15 s. The window ends at the first game over.
+
+**Questions it answers.**
+1. What draw building's 6.6 ms is: vertex stages, pixel stages, and the rest (fixed state,
+   indices, checks), with the reads and lookups inside them.
+2. What makes the tail: frame rows over 17.5 ms against the median rows. For each, whether
+   the time is in its submits (`submit_ms`) or its flip (`flip_ms`), and whether it falls
+   within 3 s of a capture. Those are excluded and counted apart, since captures stall the
+   guest (S1 T1).
+3. Thread 4's sampler split (HLE, transport, lifted code, outside) on the same window.
+
+Then the cut, chosen from 1 and 2.
