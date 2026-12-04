@@ -6,6 +6,8 @@ mod protect;
 mod sampler;
 #[path = "runner_threads.rs"]
 mod threads;
+#[path = "runner_track.rs"]
+mod track;
 
 fn manifest(initializers: &[u64]) -> NativeManifest {
     let json = serde_json::json!({

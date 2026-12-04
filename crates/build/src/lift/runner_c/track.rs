@@ -12,7 +12,7 @@ macro_rules! track {
     () => {
         r#"#define LX_TRACK_READY 0x4b43525458535850ull
 #define LX_TRACK_LOCKS 0x1000ull
-#define LX_TRACK_STRIPE 512ull
+#define LX_TRACK_STRIPE 0x200ull
 #define LX_TRACK_ARMED 0x81000ull
 #define LX_TRACK_PLAIN 0x881000ull
 #define LX_TRACK_BYTES 0x1081000ull

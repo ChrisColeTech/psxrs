@@ -34,23 +34,32 @@ pub(super) struct Access {
     pub(super) watch: write_watch::Tracker,
 }
 
+#[path = "guest_track.rs"]
+pub(super) mod track;
 #[path = "write_watch.rs"]
 mod write_watch;
+use track::{Tracking, attach};
 
 impl Access {
-    /// Access to `child`'s guest memory, with nothing to be mapped in `closed`.
+    /// Access to `child`'s guest memory, with nothing to be mapped in `closed`, tracked by
+    /// `track` when the run made one (`tracking`).
     pub(super) fn open(
         channel: Channel,
         child: &std::process::Child,
         closed: std::ops::Range<u64>,
+        track: Option<Tracking>,
     ) -> Result<Self, String> {
+        let watch = match track {
+            Some(block) => write_watch::Tracker::with_push(attach(block, child)?),
+            None => write_watch::Tracker::default(),
+        };
         Ok(Self {
             closed,
             channel,
             memory: ProcessMemory::open(child)?,
             base: OnceLock::new(),
             protections: Protections::default(),
-            watch: write_watch::Tracker::default(),
+            watch,
         })
     }
 
@@ -107,10 +116,13 @@ impl GuestAccess for Access {
             return Ok(());
         }
         if let Some(base) = self.base() {
-            return self
-                .memory
-                .write(base + address, bytes)
-                .map_err(|error| refused("write", address, bytes.len(), &error));
+            let write = || self.memory.write(base + address, bytes);
+            let pages = write_watch::pages_of(address, bytes.len() as u64);
+            let written = match (self.watch.push(), pages) {
+                (Some(push), Some(pages)) => push.disarmed(base, pages, write),
+                _ => write(),
+            };
+            return written.map_err(|error| refused("write", address, bytes.len(), &error));
         }
         for (index, chunk) in bytes.chunks(WRITE_CHUNK).enumerate() {
             let at = address + (index * WRITE_CHUNK) as u64;

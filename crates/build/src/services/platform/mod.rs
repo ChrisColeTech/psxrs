@@ -10,6 +10,8 @@ mod memory;
 mod slots;
 mod thread_sample;
 mod ticker;
+#[cfg(windows)]
+mod tracking;
 #[cfg(all(test, windows))]
 mod watched;
 
@@ -27,5 +29,7 @@ pub use thread_sample::ticks;
 pub use thread_sample::{SampledThread, threads_of};
 #[cfg(windows)]
 pub use ticker::Ticker;
+#[cfg(windows)]
+pub use tracking::TrackBlock;
 #[cfg(all(test, windows))]
 pub(crate) use watched::watched_pages;
