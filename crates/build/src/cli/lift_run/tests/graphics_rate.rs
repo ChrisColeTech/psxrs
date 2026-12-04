@@ -1,6 +1,7 @@
 use std::time::{Duration, Instant};
 
-use super::{Kind, Rate, audio, batches, draw_buffers, new_targets, phases, spread, stream_copies};
+use super::audio::lines as audio;
+use super::{Kind, Rate, batches, draw_buffers, new_targets, phases, spread, stream_copies};
 
 /// Reasons that ended no batch are left out, and an interval with none says so.
 #[test]
@@ -58,11 +59,35 @@ fn the_audio_devices_use_is_one_line() {
         silent: 11,
         empty: 3,
         milliseconds: 10_026,
+        ports: vec![
+            os::PortUse {
+                device: 1,
+                buffers: 470,
+                underruns: 3,
+                underruns_total: 5,
+                depth_max: 2,
+                depth_sum: 920,
+                drift: Some(-57_330),
+                drift_min: Some(-57_330),
+                drift_max: Some(-21),
+                closed: false,
+            },
+            os::PortUse {
+                device: 2,
+                buffers: 1,
+                closed: true,
+                ..os::PortUse::default()
+            },
+        ],
     };
     assert_eq!(
         audio(&used),
         "lift progress audio: 2 devices opened so far; 940 buffers (11 silent), 10026 ms of \
-         sound; 3 found their device with nothing left to play\n"
+         sound; 3 found their device with nothing left to play\n\
+         lift progress audio device 1: 470 buffers, 3 underruns (5 since open), queue depth max \
+         2 mean 1.96, drift -57.3 ms (interval -57.3 ms to -0.0 ms)\n\
+         lift progress audio device 2: 1 buffers, 0 underruns (0 since open), queue depth max \
+         0 mean 0.00, drift unknown (interval unknown to unknown), closed\n"
     );
 }
 
