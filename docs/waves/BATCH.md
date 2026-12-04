@@ -1649,3 +1649,32 @@ range's first and last byte are seen by that range only; each shared report rese
 (a quiet look after is unchanged); a mapping change since makes every look changed; an
 impossible look is unknown on its own. Lane 1 integrates (one call per draw; `deferred.rs` and
 `gfx10/checked.rs` must forward `watch_many`).
+
+### S8a: AGC packet builders answered inside the lift image (2026-12-04)
+
+**Census** (lane 1's Tetris run `pf-b2`, progress row 20–30 s, 553 submits, thread 4 237,238
+imports ≈ 429 a frame; the row lists its top eight): `sceAgcSetCxRegIndirectPatchAddRegisters`
+141 a frame, `…UcRegIndirectPatchAddRegisters` 46, `sceAgcDcbSetCxRegistersIndirect` 40,
+`sceAgcDcbContextStateOp_0100` 28, `sceAgcDcbSetNumInstances` 28,
+`sceAgcDcbSetShRegistersIndirect` 24 (lane 1 also names `sceAgcCbSetShRegisterRangeDirect` 43).
+What each writes (os `ps5_agc/{registers,draws,packets}.rs`, reference-matched to rps5e): the
+patches read a packet's header byte (opcode) and change its count (+16) or pairs address (+4);
+the builders reserve words at the command buffer object's write position (+0x10; end +0x18,
+callback +0x20, kept +0x30), write the PM4 words and move the position; none touches host
+state. The draw builders (`SetIndexBuffer`, `SetIndexSize_0600`, `DrawIndexAuto`,
+`DrawIndexOffset`) are the same kind and were moved too: 16 NIDs in all.
+
+**In the image** (`runner_transport_c/agc.rs`): the same words, and the host's call for
+everything else: a refusal (os's limits and alignments), a buffer that needs the title's
+callback for room, a context-state operation that does not fit whole (os then writes part of
+it), an address outside guest memory. Off in compared/traced runs and with
+`PSXRS_LIFT_AGC_HOST`; under `PSXRS_LIFT_PROGRESS` the image prints its count.
+
+**Tests:** `round_trip::agc` (opt-in `PSXRS_LIFT_PROBE`, real build/runner/host): `agc.c` checks
+every word of every moved builder against os's layout (tables of all three kinds and their
+limits, patches incl. wrong packet and null, ranges with and without values, the four
+context-state operations, draws and initiator bits, no room, kept words, partial context state,
+a refill through the title's callback), passing **host-only and image-answering, 3 × 2 runs**;
+seven refusal cases end the run with os's refusal by name in both modes. Host calls for the
+title: 2,038 host-only, 6 with the image answering. Tetris package copy relinked
+(`target\packages\tetris-slots`, lift-image `783e2abf…`).
