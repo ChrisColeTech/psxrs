@@ -38,7 +38,7 @@ static volatile LONG64*view_word(uint64_t at){return(volatile LONG64*)(lx_track+
 static unsigned char*views_reserve(void){const char*off=getenv("PSXRS_LIFT_VIEWS");if(!lx_track||(off&&!strcmp(off,"off")))return 0;HMODULE k=GetModuleHandleA("kernelbase.dll");if(!k)return 0;
  LxAlloc2 alloc2=(LxAlloc2)(void*)GetProcAddress(k,"VirtualAlloc2");lx_map3=(LxMap3)(void*)GetProcAddress(k,"MapViewOfFile3");
  lx_unmap2=(LxUnmap2)(void*)GetProcAddress(k,"UnmapViewOfFile2");if(!alloc2||!lx_map3||!lx_unmap2)return 0;
- unsigned char*b=alloc2(0,0,(SIZE_T)LX_GUEST_SIZE,MEM_RESERVE|MEM_RESERVE_PLACEHOLDER,PAGE_NOACCESS,0,0);lx_views=b!=0;
+ unsigned char*b=alloc2(0,LX_GUEST_AT,(SIZE_T)LX_GUEST_SIZE,MEM_RESERVE|MEM_RESERVE_PLACEHOLDER,PAGE_NOACCESS,0,0);lx_views=b!=0;
  if(lx_views)InterlockedExchange64(view_word(LX_VIEW_FLAG),1);return b;}
 /* Closes the handles of views the host has seen die, and frees their entries. */
 static void view_sweep(void){uint64_t seen=(uint64_t)*view_word(LX_VIEW_SEEN),n=(uint64_t)*view_word(LX_VIEW_COUNT);LxView*v=view_log();

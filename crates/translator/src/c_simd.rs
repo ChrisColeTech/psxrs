@@ -8,13 +8,13 @@ enum { LX_VAND, LX_VANDN, LX_VOR, LX_VXOR };
 static inline void lx_vec_get(Cpu *c,int r,uint64_t a,uint32_t n,uint8_t *v) {
   if (r>=16) memcpy(v,&c->x87.registers[r-16].significand,n);
   else if (r>=0) memcpy(v,c->ymm[r].bytes,n);
-  else if (lx_range(c,a,n)) lx_guest_read(c->memory_base+a,v,n);
+  else if (lx_range(c,a,n)) lx_guest_read(LX_MEMORY_BASE(c)+a,v,n);
   else memset(v,0,n);
 }
 static inline void lx_vec_put(Cpu *c,int r,uint64_t a,uint32_t n,const uint8_t *v) {
   if (r>=16) { memcpy(&c->x87.registers[r-16].significand,v,n);c->x87.mmx_active=1;c->x87.tag=0; }
   else if (r>=0) memcpy(c->ymm[r].bytes,v,n);
-  else if (lx_range(c,a,n)) lx_guest_write(c->memory_base+a,v,n);
+  else if (lx_range(c,a,n)) lx_guest_write(LX_MEMORY_BASE(c)+a,v,n);
 }
 static inline void lx_vec_zero_upper(Cpu *c,int r) {
   if (r>=0&&r<16) memset(c->ymm[r].bytes+16,0,16);

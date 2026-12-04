@@ -13,7 +13,13 @@ pub use split_link::kept as kept_parts;
 /// LIFT-SPEED item 7 / E1: `-O3` and this level against `-O2` for baseline x86-64. A package is
 /// built where it is played; the manifest records the level (`CPU_LEVEL`) and `lift-run` refuses a
 /// CPU without it (`cpu_level.rs`) rather than let the image crash.
-pub const FLAGS: [&str; 2] = ["-O3", "-march=x86-64-v3"];
+/// `LX_GUEST_FIXED` is where the runner reserves the guest window (LIFT-SPEED item 2): 1 TiB up,
+/// clear of the image, its parts and the system's DLLs. The lifted code adds it as a constant.
+pub const FLAGS: [&str; 3] = [
+    "-O3",
+    "-march=x86-64-v3",
+    "-DLX_GUEST_FIXED=0x10000000000ull",
+];
 /// The `-march` level in `FLAGS`, as the manifest records it.
 pub const CPU_LEVEL: &str = "x86-64-v3";
 /// How `lift-image.exe` is linked, as one image or beside parts.
