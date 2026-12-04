@@ -18,7 +18,7 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use super::request::{DrawRequest, KeptTexture, TextureKey};
+use super::request::{Bound, DrawRequest, KeptTexture, TextureKey};
 use crate::model::Error;
 use crate::services::command_thread::CommandThread;
 use crate::services::completion::{Completion, Done};
@@ -82,6 +82,7 @@ impl Recorder {
         request: DrawRequest,
         record: impl FnOnce(&mut RenderDevice, DrawRequest) -> Result<(), Error> + Send + 'static,
     ) -> Result<(), Error> {
+        refused(&request)?;
         let addresses = request.color.iter().map(|it| it.address);
         self.targets
             .extend(addresses.chain(request.depth.iter().map(|it| it.target.address)));
@@ -150,6 +151,27 @@ impl Recorder {
         self.thread.drain()?;
         locked(&self.device)
     }
+}
+
+/// The device's refusal of a draw that samples a target it draws into
+/// (`platform/render/record.rs`, `check`), made here before it is queued: a refused draw stops
+/// its submit at the draw, and nothing after it runs.
+fn refused(request: &DrawRequest) -> Result<(), Error> {
+    let drawn_into = [request.color, request.depth.map(|depth| depth.target)];
+    let stages = [Some(&request.vertex), request.pixel.as_ref()];
+    let bound = stages.into_iter().flatten().flat_map(|stage| &stage.bound);
+    let sampled = bound.filter_map(|(_, bound)| match bound {
+        Bound::Target(address, _) => Some(*address),
+        _ => None,
+    });
+    for address in sampled {
+        if drawn_into.iter().flatten().any(|it| it.address == address) {
+            return Err(Error::Unsupported(format!(
+                "a draw that samples its own target at {address:#x}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// A batch sent through the queue: its own `Done` once the queue has sent it.
