@@ -516,6 +516,39 @@ is never unchanged; too many kept changes raise the floor.
   f3-reads) need the `neptunia-play` scenario (move, camera and attacks for about 4.5 min).
   Step C waits for a check run and a clean run of that.
 
+### f3-play-check and f3-play (`neptunia-play`, bus 04, host `f6570f50…` with `04d463a4`)
+
+**f3-play-check** (07:50–08:00, watch check on): completed, exit 0, no host exception.
+0 disagreements and 0 unknown in every kind (textures 1,977,748, streams 4,678,611, programs
+1,243,380, indices 722,240); patched textures 241 checked, streams 500,455 checked, 0 different.
+Share: `500000 changed looks …: <=1% 0, <=10% 0, <=50% 4, more 499996; 635884 of 635888 pages
+written; 329 more read whole`. A changed look is a range of about 1.3 pages, rewritten whole.
+Texture changes: 12,867 of 1,977,748 uses.
+
+**f3-play** (08:00–08:10, clean): completed, exit 0, no host exception.
+
+| | lane 3 f3-reads (host `572715f`: main with F1, F3, F6) | f3-play (this branch: + F4, `85f1c776`, steps 0–B, ranged layout, `04d463a4`) |
+|---|---|---|
+| fps over the run | about 24 | 46.5 |
+| frame median / p95 / p99 | — | 18.0 / 29.2 / 31.8 ms |
+| frames over 100 ms | 150 reads-dominated (+ 50 capture, 30 outside submit, …) | 31: 19 outside submit, 10 capture, **2 reads** |
+| a reads frame | ≈ 160 MB textures (23 ms) + 100 MB streams (19 ms) | 2 frames, median 108.5 ms (393 MB textures, 64 MB streams over both) |
+| reads phase per draw | — | 25.1 µs over 3,973,127 draws |
+| watch look | — | 1.06 µs over 35.2 M looks |
+
+The attack frames' re-reads are gone. Lane 3 wasn't rerun on this host, so the split between
+the changes isn't measured. The likely main cause [I] is the ranged layout (`36a3dafa`):
+before it, any `MAP`, `UNMAP` or `PROTECT` made every kept texture "changed", so the next use of
+each read it whole, which matches about 160 MB of textures at once. The page-granular read itself
+does little on this title: changed ranges are about one page and written whole.
+
+**Step C decision: not built.** The texture upload no longer shows in long frames (2 reads
+frames in 542 s), and patched textures that differ are rare (241 in the check run). The
+copy-on-write upload needs layout transitions inside lane 1's batch order; it isn't worth that
+risk now. Reopen it if a title shows patched texture uploads dominating long frames. Open
+question: about 12,600 of the 12,867 changed texture uses in the check run had no kept stamp to
+patch from; why they had none is not yet known.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.
