@@ -623,3 +623,66 @@ the worker's own phases.
    thread.
 4. Teardown: the runner's quit path calls `Graphics::close_window` before the os tears down
    memory (as now).
+
+## F4: interpreter and recorder (docs/12 §3 F4) — plan
+
+**Where the command thread's time goes** (F1 Neptunia run, combat, 208 frames in 10 s):
+29.2 ms a frame.
+
+| Side | Part | ms/frame |
+|---|---|---:|
+| interpreter (reads, prep) | reads phase (watch looks 6.7 inside) | 14.6 |
+| | programs | 2.3 |
+| | DMA, constant engine, packet runs, draw packets | 2.6 |
+| | pool takes, buffers, texture set-ups, kept streams | 2.6 |
+| | **total** | **≈22** |
+| recorder (record, batches) | device set-ups (descriptors, targets) | 1.6 |
+| | draws (recording) | 1.7 |
+| | pipelines, batch sends, present, frees | 1.2 |
+| | batch waits | 3.5 |
+| | **total** | **≈8** |
+
+The split puts the bound at about 22 ms (from 29), and F2/F3 then shrink the reads side.
+
+**The cut:** `DeviceRenderer::draw` once its `DrawRequest` is built. The interpreter (the
+F1 command thread) runs the packets, programs, reads and bindings. A bounded FIFO hands
+requests to a recorder thread, which owns `RenderDevice`: targets, objects, pipelines,
+recording, batch send and retirement, and present.
+
+**What prep asks the device, and how each is answered:**
+1. **Is this address a target** (`has_target`, gfx10 `check_memory`)? A draw's target
+   addresses are known in its request, so the interpreter keeps the target set itself and
+   adds to it when it queues a draw. The recorder makes the images as now.
+2. **What textures are kept** (`kept_texture`)? The kept-texture index (keys, stamps,
+   counts) moves to the interpreter, which decides on reads as now. The recorder holds the
+   images, keyed the same way.
+3. **Things that need the GPU's results** (`read_target`, `drawn_targets`,
+   `record_overlapped`, present, read-back): the interpreter drains the FIFO, then asks.
+4. **`send` and `finish`** (end of pipe, flushes): queued in order. `send` returns a `Done`
+   at once. A new `Completion` waits first for the recorder to submit that batch, then for
+   its fence, so P05's deferred label writes keep packet order.
+
+**Bound:** about 2 frames of draws, a cap on request count and bytes. The interpreter waits
+when the FIFO is full.
+
+**Failure and teardown:** a recorder error is kept and answered by the next draw, send or
+drain, as with F1. Close stops the interpreter (F1), then the recorder, then the presenter.
+
+**G37 and G33:** the recorder becomes the only submitter. A present on the interpreter's
+side drains first, and the `VkQueue` lock stays.
+
+**PS4 first:** Neptunia's `renderer/` path. Then gfx10 (Tetris's `renderer/gfx10` building
+5.1 ms vs device 5.5 ms), the same way.
+
+### Steps
+
+| Step | Files | Tests |
+|---|---|---|
+| 1 | new `renderer/recorder.rs` (thread, FIFO, sticky error, drain); `completion.rs` (queued `Done`) | order, back-pressure, drain, error, a `Done` that waits for its submit (CPU) |
+| 2 | target set and kept-texture index on the interpreter side: `platform/render/{mod,targets}.rs`, `renderer/{mod,bound}.rs` | answers match the device's for queued draws (CPU) |
+| 3 | `renderer/mod.rs` split; `executor/renderer.rs` send/finish through the recorder; `host.rs` lock order (executor, renderer, recorder, presenter) | `device_batch_scenes` 300 × 40 byte-equal (GPU) |
+| 4 | gfx10 the same | `gfx10_*` device tests (GPU) |
+| 5 | device suite, one Neptunia and one Tetris run | GPU, by grant |
+
+Reads paths aren't restructured: F3 (audit-exec) changes them underneath. I merge main
+before each step.
