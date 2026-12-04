@@ -55,3 +55,8 @@ pub const BLOCK_BYTES: usize = LOG + LOG_ENTRIES * LOG_ENTRY_BYTES;
 /// frame costs no fault and no re-arm.
 pub const HOT_HARVESTS: u8 = 4;
 pub const HOT_SKIP: u8 = 64;
+/// "In a row": found written again within this many looks (all ranges) of the last time; about
+/// four Neptunia frames (≈ 2,700 looks a frame, AUDIT-EXEC.md).
+pub const HOT_WINDOW: u64 = 10_000;
+/// Entries kept before old ones are dropped.
+pub const HOT_KEPT: usize = 1 << 16;

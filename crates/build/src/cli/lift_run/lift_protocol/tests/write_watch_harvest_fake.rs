@@ -57,6 +57,12 @@ impl Block for Fake {
     fn armed(&self, page: u64) -> bool {
         self.state().armed.contains(&page)
     }
+    fn armed_word(&self, word: u64) -> u64 {
+        let state = self.state();
+        (0..64)
+            .filter(|bit| state.armed.contains(&(word * 64 + bit)))
+            .fold(0, |all, bit| all | 1 << bit)
+    }
     fn plain(&self, page: u64) -> bool {
         self.state().plain.contains(&page)
     }

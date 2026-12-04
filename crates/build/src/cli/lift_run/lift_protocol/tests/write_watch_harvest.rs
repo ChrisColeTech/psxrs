@@ -1,3 +1,6 @@
+#[cfg(windows)]
+#[path = "write_watch_harvest_bench.rs"]
+mod bench;
 #[path = "write_watch_harvest_fake.rs"]
 mod fake;
 
@@ -99,11 +102,52 @@ fn a_page_written_at_every_look_is_left_unarmed_for_a_while() {
         assert_eq!(armed, expected, "round {round}");
         fake.state().armed.remove(&7);
     }
-    look(&fake, &mut hot, 7..=7);
-    look(&fake, &mut hot, 7..=7);
+    // Written once more after its last round, it is armed (a new streak), then quiet.
+    assert_eq!(look(&fake, &mut hot, 7..=7), vec![7]);
     assert!(
         look(&fake, &mut hot, 7..=7).is_empty(),
         "a quiet page is armed again"
+    );
+}
+
+#[test]
+fn writes_further_apart_than_the_window_never_make_a_page_hot() {
+    use crate::constants::track::HOT_WINDOW;
+    let fake = Fake::plain([7]);
+    let mut hot = Hot::default();
+    for round in 1..=u64::from(HOT_HARVESTS) * 3 {
+        let mut counts = Counts([round * (HOT_WINDOW + 1), 0, 0, 0, 0]);
+        let mut written = Vec::new();
+        harvest(&fake, &mut hot, (BASE, 7..=7), &mut written, &mut counts);
+        assert!(fake.armed(7), "round {round}: written again, armed again");
+        fake.state().armed.remove(&7);
+    }
+}
+
+#[test]
+fn a_look_over_whole_words_reports_only_the_written_pages_in_runs() {
+    let fake = Fake::plain(0..200);
+    let mut hot = Hot::default();
+    look(&fake, &mut hot, 0..=199);
+    for page in [3, 4, 63, 64, 65, 130] {
+        fake.state().armed.remove(&page);
+    }
+    fake.state().log.clear();
+    assert_eq!(look(&fake, &mut hot, 0..=199), vec![3, 4, 63, 64, 65, 130]);
+    let protects: Vec<_> = fake
+        .state()
+        .log
+        .iter()
+        .filter(|l| l.starts_with("protect"))
+        .cloned()
+        .collect();
+    assert_eq!(
+        protects,
+        [
+            "protect 3+2 false",
+            "protect 63+3 false",
+            "protect 130+1 false"
+        ]
     );
 }
 
