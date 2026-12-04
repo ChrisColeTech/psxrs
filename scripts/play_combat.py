@@ -1,0 +1,89 @@
+"""Strict Neptunia combat checkpoints (docs/11 C2) from a reviewed external manifest.
+
+Combat state: the tutorial overlay is gone and every static HUD checkpoint (portrait panel,
+objective line, minimap frame...) matches its reviewed reference within its limit. A response
+to an action: inside the action's declared localized region, before and after differ by at
+least the calibrated `min_change`, while the HUD checkpoints still match afterwards (so a
+loading screen, menu or overlay cannot pass as a response). Every region, limit and minimum
+comes from the manifest; with no manifest nothing is ready and no input is sent.
+
+Manifest (`neptunia-combat.json` beside the references; values below are a shape, not data):
+{"reviewed": true, "hud": {"portrait": {"file": "combat/hud.png", "region": [x,y,w,h],
+ "limit": 3}}, "responses": {"move": {"region": [...], "min_change": 12},
+ "camera": {...}, "attack": {...}, "enemy": {...}}}
+`move` serves move_left and move_right; `enemy` (optional) is hit/HUD progression.
+"""
+import json
+from pathlib import Path
+
+import play_png
+from play_observe import distance, region
+
+KINDS = dict(move_left='move', move_right='move', camera='camera', attack='attack',
+             enemy='enemy')
+REQUIRED = ('move', 'camera', 'attack')
+
+
+def load(path):
+    """The reviewed manifest's HUD references and response regions; ValueError when it is
+    unreviewed or incomplete. None when there is no manifest (strict mode then withholds
+    input, as before)."""
+    path = Path(path)
+    if not path.is_file():
+        return None
+    manifest = json.loads(path.read_text(encoding='utf-8'))
+    if manifest.get('reviewed') is not True:
+        raise ValueError('combat checkpoints require explicit visual review')
+    hud = {}
+    for name, check in manifest.get('hud', {}).items():
+        limit = float(check['limit'])
+        if not 0 < limit <= 8:
+            raise ValueError('HUD limit must be 0 < limit <= 8: %s' % name)
+        pixels = play_png.decode(path.parent / check['file'])
+        hud[name] = (check['region'], region(pixels, check['region']), limit)
+    if not hud:
+        raise ValueError('at least one reviewed HUD checkpoint is required')
+    responses = manifest.get('responses', {})
+    for name in REQUIRED:
+        if name not in responses:
+            raise ValueError('response region missing: %s' % name)
+    for name, spec in responses.items():
+        if not float(spec['min_change']) > 8:
+            raise ValueError('%s min_change must exceed 8 (twice a HUD limit)' % name)
+        left, top, width, height = spec['region']
+        if not (0 <= left < left + width <= 1 and 0 <= top < top + height <= 1):
+            raise ValueError('invalid response region: %s' % name)
+    return dict(hud=hud, responses=responses)
+
+
+class Combat:
+    """The observer for strict combat: states and responses, from captures."""
+
+    def __init__(self, checkpoints):
+        self.hud, self.responses = checkpoints['hud'], checkpoints['responses']
+        self.seen = {}  # capture path -> {response name: region samples}
+
+    def observe(self, image, capture, overlay_gone):
+        hud = {name: distance(region(image, box), held) <= limit
+               for name, (box, held, limit) in self.hud.items()}
+        self.seen[str(capture)] = {name: region(image, spec['region'])
+                                   for name, spec in self.responses.items()}
+        play = overlay_gone and all(hud.values())
+        return dict(state='play' if play else 'unknown', overlay_gone=overlay_gone, hud=hud,
+                    reason='overlay gone and every reviewed HUD checkpoint matches' if play
+                    else 'overlay or HUD checkpoint not matched')
+
+    def ready(self, kind, row):
+        return row.get('state') == 'play' and KINDS.get(kind) in self.responses \
+            and str(row.get('capture')) in self.seen
+
+    def response(self, kind, before, after):
+        """The localized change for `kind`, or False; None for an undeclared optional kind."""
+        name = KINDS.get(kind)
+        if name not in self.responses:
+            return None
+        if not (self.ready(kind, before) and after.get('state') == 'play'
+                and str(after.get('capture')) in self.seen):
+            return False
+        a, b = self.seen[str(before['capture'])][name], self.seen[str(after['capture'])][name]
+        return distance(a, b) >= float(self.responses[name]['min_change'])

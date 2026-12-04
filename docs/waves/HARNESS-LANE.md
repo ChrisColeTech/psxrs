@@ -150,7 +150,47 @@ confirmed on full-size frames in both A/B runs (`066`/`067-watch.png` → `game-
 Fix found: the acceptance `dimensions` took the first capture (the player's 1280×720 page);
 it now takes the most common capture size (1920×1080 on these runs).
 
-### C2, C4 — written when started
+### Route press retry (lead-approved after the C1 run)
+
+`play_screens.drive`: when a step's screen does not come within its wait, and the previous
+step's screen still matches **twice** (the same two-match rule, settle 0), that previous press
+is sent once more, then the awaited screen must match twice again. One retry per press; never
+for the first screen or the skip dialog; any other miss keeps the original failure.
+Every retry is recorded in `route_result.retries` (step index, screen, press, time, awaited
+screen) and said as `RETRY PRESS …` in the report's route section. Tests:
+`test_play_route_retry.py` (4: retried and recorded, second miss stops, no retry unless the
+earlier screen still shows twice, first screen never retried); `test_play_trust.py` updated.
+
+### C2 — Neptunia strict combat (CPU part; checkpoints unfilled)
+
+The X9-CONTROLS strict design compared each action's after-frame with a fixed after-image,
+which cannot hold in a moving fight. C2 instead separates **state** from **response**
+(`play_combat.py`, external reviewed manifest `neptunia-combat.json`, not written here):
+
+- **Combat state:** tutorial overlay gone and every reviewed static HUD checkpoint (portrait
+  panel, objective line, minimap frame — regions to choose from S1-style captures) within its
+  limit (≤8).
+- **Response:** in the action's declared localized region (`move` for both sticks, `camera`,
+  `attack`, optional `enemy`), before and after differ by at least the calibrated
+  `min_change` (> 8, twice a HUD limit), and the HUD still matches afterwards, so a loading
+  screen, menu or overlay never counts. Region samples are kept in memory per capture, not in
+  activity.json.
+- **Sustained cycles** (`play_sustain.strict`): after the four strict probes, the S1 cycle
+  (left, camera, attack, right, attack, camera) for `sustain` seconds with every action proved;
+  a missed response is a mismatch; the encounter ending (HUD gone) ends the sample. Either
+  fails `sustained_verified`. Scenario `neptunia-combat` (300 s of cycles, frame rows).
+  Preflight refuses it until the manifest exists and is reviewed (inconclusive, nothing
+  started).
+- **Still needed (GPU, later):** one observation run to capture full-size HUD and action
+  frames; then choose regions and `min_change` from those, review, write the manifest outside
+  the repo. No values were invented here. **Lead decision:** the change-based response
+  proof replaces X9-CONTROLS's after-template rule; accept or return.
+
+Tests: `test_play_combat.py` (5: manifest absent/unreviewed/incomplete/weak refused; HUD gates
+the state and only a localized change above the minimum counts; preflight refusal; proved
+cycles pass the gate; a mismatch or the encounter ending fails it). Full suite 184 passed.
+
+### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
 `play.py`, focused tests; `crates/build/src/cli/lift_run/frame_rows.rs` (new) and its hook in

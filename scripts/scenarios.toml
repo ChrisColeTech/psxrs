@@ -211,6 +211,21 @@ frames = true
 kind = "tetris"
 sustain = 330
 
+# docs/11 C2: strict combat. Reviewed static HUD checkpoints say "in combat"; each action's
+# localized region must change by its calibrated minimum. The manifest is external and is
+# not written by the harness; until it exists, preflight refuses (inconclusive, no launch).
+[neptunia-combat]
+extends = "neptunia-controlled"
+about = "C2: strict combat probes, then 300 s of proved cycles; needs neptunia-combat.json"
+seconds = 590
+window = [0, 590]
+frames = true
+[neptunia-combat.controlled]
+kind = "neptunia"
+tutorial_reference = 'neptunia-tutorial.png'
+combat_references = 'neptunia-combat.json'
+sustain = 300
+
 # Evidence acquisition without after-action templates. No automatic response/active/FPS pass.
 [neptunia-observe]
 purpose = "observation"

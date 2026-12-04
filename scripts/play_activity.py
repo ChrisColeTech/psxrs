@@ -56,7 +56,8 @@ class Activity:
 def sustained_verified(stats, observation_only=False):
     """A sustained policy ran its whole budget: pieces placed, every landing exact, no
     game-over. Never true for observation-only acquisition or when no policy ran."""
-    return bool(stats) and not observation_only and stats['pieces'] > 0 and \
+    done = stats.get('pieces', stats.get('actions', 0)) if stats else 0
+    return bool(stats) and not observation_only and done > 0 and \
         stats['mismatches'] == 0 and not stats['game_over'] and \
         stats['reason'] == 'sustained budget completed'
 

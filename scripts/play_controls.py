@@ -131,6 +131,8 @@ class Controller:
                 action['enemy_progress_observed'] = self.observer.response('enemy', before, after)
             if not action['observed']:
                 raise Inconclusive('%s input issued, response not established' % kind)
+        if self.spec.get('sustain') and not self.observation_only:  # C2: proved cycles
+            return play_sustain.strict(self, float(self.spec['sustain']))
 
     def world_frame(self, row):
         if row.get('overlay_gone') is not True or row.get('world_candidate') is not True:
