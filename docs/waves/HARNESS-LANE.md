@@ -274,6 +274,48 @@ C2 calibration). Region statistics (mean absolute difference, `play_observe.regi
 (3) attack needs a hit signal (damage numbers / hit-spark colour count near the player).
 These are CPU changes against the kept captures; no new run is needed to try them.
 
+### C2 measures against the kept captures (lead-approved, CPU)
+
+Evaluated on the 24 triples of `20261204-015345-c2-neptunia-calibrate` (scratch scripts outside
+the repo; only `play_combat` code is used for the HUD and camera figures).
+
+- **HUD text mask — works, built.** `play_combat.glyphs`: with `mask` set, a HUD check
+  compares only the sample pixels whose every channel is ≥ `mask` in the reference (≥20
+  pixels required). Candidates `objective [0.02,0.155,0.12,0.04]`, `duties
+  [0.06,0.055,0.22,0.035]`, `name [0.02,0.72,0.05,0.22]`, mask 190 (173/227/243 pixels):
+  **combat frames ≤ 0.36** on all three (86 frames incl. probes); **every non-combat frame
+  ≥ 10.65** on at least one (60 frames: notices, title, story, skip dialogs, tutorial, white
+  transitions; the closest is the white notice frame). Test added (mask ignores the world
+  behind the glyphs; a too-sparse mask is refused).
+- **Camera — works (accepted values).** `world [0.25,0.05,0.5,0.3]`, `min_change` 30, `margin`
+  5: 8/8 camera actions pass through `Combat.measure` (change 35.5–52.1 vs baseline 0.4–38.9).
+- **Directional movement — does not separate; not built.** Horizontal shift of the world band
+  (column-profile alignment, ±40 samples): LLeft 0/0/0/+3, LRight 0/0/−32/−22 (base intervals
+  0 to ±10). The camera follows the player, so the world rarely shifts on a move. (Camera
+  itself: RLeft +23..+40 in 4/4, RRight in 1/4.)
+- **Attack hit signal — does not separate; not built.** Bright warm / white pixel count near
+  the player (`[0.3,0.15,0.5,0.65]`): the after-minus-before count beat the base-minus-before
+  count in only 4/8 attacks (one baseline swing of +370 from an effect already on screen).
+
+**Proposed manifest for review (not installed):**
+
+```json
+{"reviewed": true,
+ "hud": {"objective": {"file": "combat/hud.png", "region": [0.02,0.155,0.12,0.04], "limit": 3, "mask": 190},
+         "duties":    {"file": "combat/hud.png", "region": [0.06,0.055,0.22,0.035], "limit": 3, "mask": 190},
+         "name":      {"file": "combat/hud.png", "region": [0.02,0.72,0.05,0.22], "limit": 3, "mask": 190}},
+ "responses": {"camera": {"region": [0.25,0.05,0.5,0.3], "min_change": 30, "margin": 5}}}
+```
+
+`combat/hud.png` would be `074-calib_before_move_left.png` from the kept run, copied under
+`%LOCALAPPDATA%\psxrs\references\neptunia\` after review. `play_combat.load` still requires
+`move` and `attack` responses, so **this manifest is refused as incomplete**: strict C2 cannot
+pass until movement and attack have a signal that beats the no-input baseline. Options for
+the lead: player-relative displacement against the ground (needs feature tracking), the
+minimap's enemy dots relative to the player arrow, damage-number glyph detection, or the
+enemy HP bar; or accept a C2 gate on HUD + camera + issued inputs only (weaker; owner rule
+says no inference from issued commands alone).
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

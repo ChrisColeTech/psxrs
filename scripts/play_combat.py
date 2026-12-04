@@ -25,6 +25,24 @@ from play_observe import distance, region
 KINDS = dict(move_left='move', move_right='move', camera='camera', attack='attack',
              enemy='enemy')
 REQUIRED = ('move', 'camera', 'attack')
+MASK_PIXELS = 20  # fewest reference-bright pixels a masked HUD check may compare
+
+
+def glyphs(held, bright, name):
+    """The sample channels a HUD check compares: all of them, or with `mask` only the pixels
+    whose every channel is at least `mask` in the reference (opaque text glyphs; the
+    see-through panels behind them move with the world). C2 calibration: a whole-panel
+    distance varied 12-59 in combat, the masked one at most 0.3."""
+    if bright is None:
+        return list(range(len(held)))
+    pixels = [i for i in range(0, len(held), 3) if min(held[i:i + 3]) >= float(bright)]
+    if len(pixels) < MASK_PIXELS:
+        raise ValueError('HUD mask too sparse: %s (%d pixels)' % (name, len(pixels)))
+    return [i + c for i in pixels for c in range(3)]
+
+
+def masked(a, b, keep):
+    return sum(abs(a[i] - b[i]) for i in keep) / len(keep)
 
 
 def load(path):
@@ -42,8 +60,8 @@ def load(path):
         limit = float(check['limit'])
         if not 0 < limit <= 8:
             raise ValueError('HUD limit must be 0 < limit <= 8: %s' % name)
-        pixels = play_png.decode(path.parent / check['file'])
-        hud[name] = (check['region'], region(pixels, check['region']), limit)
+        held = region(play_png.decode(path.parent / check['file']), check['region'])
+        hud[name] = (check['region'], held, limit, glyphs(held, check.get('mask'), name))
     if not hud:
         raise ValueError('at least one reviewed HUD checkpoint is required')
     responses = manifest.get('responses', {})
@@ -69,8 +87,8 @@ class Combat:
         self.seen = {}  # capture path -> {response name: region samples}
 
     def observe(self, image, capture, overlay_gone):
-        hud = {name: distance(region(image, box), held) <= limit
-               for name, (box, held, limit) in self.hud.items()}
+        hud = {name: masked(region(image, box), held, keep) <= limit
+               for name, (box, held, limit, keep) in self.hud.items()}
         self.seen[str(capture)] = {name: region(image, spec['region'])
                                    for name, spec in self.responses.items()}
         play = overlay_gone and all(hud.values())

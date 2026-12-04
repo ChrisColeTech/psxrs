@@ -52,6 +52,26 @@ class Checkpoints(unittest.TestCase):
         with mock.patch('play_png.decode', return_value=frame()):
             return play_combat.load(path)
 
+    def test_a_masked_hud_check_ignores_the_world_behind_its_glyphs(self):
+        # Glyph pixels white; the see-through panel between them follows the world (`move`).
+        def text(world, glyphs=True):
+            def pixels(x, y):
+                if x / 1920 < 0.2 and y / 1080 >= 0.7:
+                    return (240, 240, 240) if glyphs and (x // 8) % 2 else (world,) * 3
+                return (60, 60, 60)
+            return image(pixels)
+        path, data = manifest(self.folder)
+        data['hud']['portrait']['mask'] = 190
+        path.write_text(json.dumps(data), encoding='utf-8')
+        with mock.patch('play_png.decode', return_value=text(20)):
+            combat = play_combat.Combat(play_combat.load(path))
+        self.assertTrue(combat.observe(text(150), 'a', True)['hud']['portrait'])
+        self.assertFalse(combat.observe(text(150, glyphs=False), 'b', True)['hud']['portrait'])
+        data['hud']['portrait']['mask'] = 250  # no reference pixel that bright: refused
+        path.write_text(json.dumps(data), encoding='utf-8')
+        with mock.patch('play_png.decode', return_value=text(20)), self.assertRaises(ValueError):
+            play_combat.load(path)
+
     def test_manifest_absent_unreviewed_incomplete_or_weak_is_never_ready(self):
         self.assertIsNone(play_combat.load(self.folder / 'none.json'))
         path, data = manifest(self.folder)
