@@ -11,11 +11,13 @@ pub(super) fn line(times: &gpu::Gfx10Times, repeats: &gpu::Gfx10Textures) -> Str
     let each =
         |spent: gpu::Gfx10Spent, name: &str| format!("{} {name} {} ms", spent.count, ms(spent));
     format!(
-        "lift progress gfx10: {}, with {} (building {} ms, with {}, {} and {}; the device {} \
-         ms), {}, {} and {}\n",
+        "lift progress gfx10: {}, with {} (building {} ms, with {}, {}, {}, {} and {}; the \
+         device {} ms), {}, {} and {}\n",
         each(times.buffers, "buffers"),
         each(times.draws, "draws"),
         ms(times.building),
+        each(times.vertex_stages, "vertex stages"),
+        each(times.pixel_stages, "pixel stages"),
         each(times.lookups, "module lookups"),
         each(times.compiles, "compiles"),
         each(times.code_reads, "code reads"),
@@ -23,8 +25,34 @@ pub(super) fn line(times: &gpu::Gfx10Times, repeats: &gpu::Gfx10Textures) -> Str
         each(times.waits, "waits on memory"),
         each(times.safe_waits, "safe-buffer waits"),
         each(times.flips, "flips"),
-    ) + &reads(times)
+    ) + &vertex(times)
+        + &reads(times)
         + &textures(repeats)
+}
+
+/// The parts of the vertex stages, inside their time.
+fn vertex(times: &gpu::Gfx10Times) -> String {
+    const NAMES: [&str; 7] = [
+        "program",
+        "fetch plan",
+        "module",
+        "bound",
+        "relink",
+        "geometry",
+        "fetch decode (in the plan)",
+    ];
+    let each = NAMES.iter().zip(times.vertex_parts).map(|(name, spent)| {
+        let microseconds = spent.time.as_micros() / u128::from(spent.count.max(1));
+        format!(
+            "{} {name} {} ms ({microseconds} us)",
+            spent.count,
+            spent.time.as_millis()
+        )
+    });
+    format!(
+        "lift progress gfx10 vertex stage: {}\n",
+        each.collect::<Vec<_>>().join(", ")
+    )
 }
 
 /// How the textures read repeat within their draws and their buffers.

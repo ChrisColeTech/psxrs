@@ -17,16 +17,28 @@ GATE = dict(median=16.67, p95=17.5, p99=20.0, long_share=0.1)
 CAPTURE_MARGIN = 1.0  # seconds around a capture whose frames the clean fps leaves out
 
 
+BASE = ('end_ms', 'interval_ms', 'flip_ms', 'submits', 'submit_ms')
+
+
 def read(path):
-    """(start_unix_ms or None, rows); a row: end s, interval ms or None, flip ms, submits, ms."""
-    start, rows = None, []
+    """(start_unix_ms or None, rows); a row: end s, interval ms or None, flip ms, submits, ms,
+    and `extra`: any further columns the header names (lane 1's per-frame submit phases and
+    compile counts), by name, as numbers. Columns follow the `#end_ms,...` header line."""
+    start, rows, names = None, [], list(BASE)
     for line in Path(path).read_text(encoding='utf-8').splitlines():
         if line.startswith('#start_unix_ms='):
             start = int(line.split('=', 1)[1])
+        elif line.startswith('#end_ms'):
+            names = line[1:].split(',')
         elif line and not line.startswith('#'):
-            end, interval, flip, submits, submit = line.split(',')
-            rows.append(dict(end=float(end) / 1000, interval=float(interval) if interval else None,
-                             flip=float(flip), submits=int(submits), submit=float(submit)))
+            value = dict(zip(names, line.split(',')))
+            interval = value['interval_ms']
+            rows.append(dict(end=float(value['end_ms']) / 1000,
+                             interval=float(interval) if interval else None,
+                             flip=float(value['flip_ms']), submits=int(value['submits']),
+                             submit=float(value['submit_ms']),
+                             extra={name: float(value[name] or 0) for name in names
+                                    if name not in BASE}))
     return start, rows
 
 

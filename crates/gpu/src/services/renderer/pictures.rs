@@ -1,4 +1,7 @@
-//! Showing and saving what was rendered. Both finish the draws recorded so far first.
+//! Showing and saving what was rendered. A flip sends the draws recorded so far without
+//! waiting for them: its present follows them in queue order and its copy's barrier orders
+//! after them, so the present's own completion is the frame's (Tetris residual, fix 2). Saving
+//! finishes them first.
 
 use std::path::Path;
 
@@ -16,7 +19,8 @@ impl DeviceRenderer {
         address: u64,
         shape: SurfaceShape,
     ) -> Result<bool, Error> {
-        self.device.finish(Flush::TargetShown)?;
+        // Sent, not waited for: the batch retires when its slot is next needed (P05 overlap).
+        self.device.send(Flush::TargetShown)?;
         presenter.present_target(&mut self.device, address, shape)
     }
 

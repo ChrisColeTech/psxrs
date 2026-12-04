@@ -524,6 +524,67 @@ The threshold is 512 B. Built as `0f8e1cf`. Checking mode and the unknown case r
 texture/stream `watch_check` paths and are not tested separately: checking is read once
 from the environment.
 
+## Next Neptunia step (plan on paper, 2026-12-04; no runs)
+
+Source: run `20261204-020808-wm-a` (host `ff3869c`, everything merged), last progress row.
+192 frames in 10.04 s, median 50.6 ms (3 vblanks), p95 56.1. Per frame, thread 1:
+
+| Part | ms | Count/frame |
+|---|---:|---:|
+| **Submit** | **27.6** | |
+| ↳ reads phase | 12.4 | |
+| ↳↳ watch looks | 5.2 | 3,069 |
+| ↳↳ buffer reads | 1.70 | 1,136 |
+| ↳↳ descriptor reads | 1.01 | 1,026 |
+| ↳↳ pool takes | 0.98 | 2,695 |
+| ↳↳ kept streams 0.40, texture set-ups 0.38, stream reads 0.42, texture reads 0.37 | 1.57 | |
+| ↳ batches (6 EOP batches waited 3.47 ms; full 0.27) | 4.04 | 7 |
+| ↳ programs | 2.40 | 300 |
+| ↳ draws 1.74, device set-ups 1.58, DMA 1.16, buffers 0.84 | 5.32 | |
+| ↳ constant engine 0.48, draw packets 0.45, packet runs 0.45, pipelines 0.35, frees 0.19 | 1.92 | |
+| **Mutex lock + unlock imports on thread 1** (host time only) | 2.7 | 2,020 |
+| **Not measured here:** lifted game code (S1: 10.6), transport for about 3,000 imports (S1: 10.0 at 3.2 µs), equeue wait after S7b, present (about 0.4) | about 20 | |
+
+**`watch_many`, hit rate (estimated from the A/B; no counter yet).**
+- Calls fell from 3,045 to 2,784 while about 293 batch calls a frame were added. So batched
+  answers replaced about 554 of 3,045 looks, an 18% hit rate.
+- Each report got dearer: look time rose 1.5 ms.
+- Why it misses: a plan copies the previous same-program draw's ranges. Stream ranges follow
+  each draw's own index range, so they rarely repeat; textures, programs and indices mostly do.
+
+**Redesign worth doing: exact ranges, not predicted ones.**
+- Split each draw's reads into resolve (descriptors, reach, texture keys: every range and its
+  since-stamp, no look), then one `watch_many` with exactly those ranges, then read/compare
+  with the answers. Every look is then batched (100% hit by construction) and stays inside
+  the draw.
+- The resolve steps already compute each range before its look (`bound.rs`,
+  `bindings::add_streams`, `index_bytes.rs`), so this is a reordering, not new logic.
+  Stream ranges need the index ends first: indices stay a single look ahead of the batch.
+- Ceiling: lane 2's 73.9% shareable with 64-page groups. 3,069 looks would become about
+  1,100 reports, saving up to about 3.5 ms.
+- First a counter (planned, taken, missed by range, missed by stamp) on the current batch, to
+  confirm the 18% and confirm that streams are the misses. CPU only.
+
+**Next cuts, ranked (upper bounds, ms/frame):**
+1. **EOP batch waits, 3.5 (lane 1 with lane 2).** Six end-of-pipe batches a frame are still
+   waited for. Find which guest waits or label reads force each one (S7b's lane-2 diagnosis
+   named the equeue wait). Any EOP whose label nobody reads before the next batch can be sent
+   instead (the P05 path).
+2. **Watch looks, ≤3.5 (lane 1):** the exact-range `watch_many` above.
+3. **Mutex imports, 2.7 host + transport (lane 2, S7a):** 2,020 lock/unlock imports a frame
+   still reach the host. S7a's in-image fast path either hasn't landed in this package or
+   isn't taken. A relinked package is needed to tell.
+4. **Pool takes, ≤0.9 (lane 1, small):** 2,695 takes a frame, each a linear scan of kept
+   buffers (`pool.rs::taken`). Size-class free lists make a take O(1). CPU-provable with a
+   micro test.
+5. **Programs, ≤2.4 (lane 1):** S7d-2 removed program reads (2.49 → 2.37). What is left is
+   per-draw stage work (module key, image-read tables, link lookups); profile before cutting.
+6. Device set-ups, DMA and draw recording (4.5 together): no single item stands out; leave
+   them until 1–5 have landed.
+
+Game code (about 10.6) and the transport (about 10) are lanes 2 and 3: the transport by S5
+handles and in-image answers, game code by S6/S8 if a sample shows dispatch.
+
 ## S7c-2, S7c-3, S7c-4 (CPU done; device run and Neptunia A/B pending)
 
 | Commit | Change | Rule kept | Profile cost addressed |
@@ -628,3 +689,142 @@ halt, races that teardown.
 **Disposition.** A runner teardown race, lane 2's area: a guest thread returning from a host
 import while `DONE`/`stop_threads` tears down. It needs a ledger row with this evidence. No
 change in lane 1's files fixes it; the S7 cuts stay as they are.
+
+## Neptunia end-of-pipe waits: diagnosis from source (2026-12-04, no runs)
+
+**Figures** (wm-a, per frame): 6 end-of-pipe batches with 3.65 ms of GPU time; 3.47 ms of it is
+waited on the CPU. Almost none overlaps.
+
+**Where the wait is.**
+- `EVENT_WRITE_END_OF_PIPE` only sends its batch and queues the label write with its completion
+  (`executor/operation.rs:45-53`, `Ordered::push`).
+- The waits come later, in `Ordered::through`, from one of two callers:
+  1. **Buffer end** (`executor/renderer.rs::finished`): every command buffer, run whole or
+     stopped, finishes the open batch and settles every pending write before
+     `sceGnmSubmitCommandBuffers` returns. This is P05's kept "submit-return completion
+     boundary" (docs/09 P05 row).
+  2. **Overlap** (`Ordered::before`): a packet's own read or write overlapping a pending label,
+     for example a `WAIT_REG_MEM` on it.
+
+  Only end-of-shader and memory waits force a settle in the stream (`needs_draws_done`).
+- Neptunia's flushes are 6 end-of-pipe and 1 full batch a frame, with no "buffer end" batch, so
+  each buffer ends right after its last end-of-pipe. The buffer-end settle then waits for the
+  GPU to finish the batches it just sent: that fits a wait of nearly the whole GPU time.
+- **Instrumented (`4940de7`):** two spans, `buffer-end waits` and `overlap waits`, split it in
+  the next progress run.
+
+**The fix, if the buffer-end wait carries it.**
+- Return from the submit with the writes still pending, as the console does. Its GPU runs
+  after `sceGnmSubmitCommandBuffers` returns, and the guest learns of completion through the
+  label write and the end-of-pipe event.
+- A completion owner (one thread, or the next host entry) waits for each pending completion in
+  order. It then writes the label (and its 64-bit clock value) and raises the end-of-pipe event
+  at that moment, not at submit return.
+- Unchanged:
+  - packet order of the writes;
+  - an overlapping executor access still waits (`before`);
+  - an end-of-shader or memory wait still settles;
+  - a failure suppresses the writes after it (docs/09 P05 rules);
+  - flips and captures still wait (submit-return only).
+
+**Who owns what.**
+- Lane 1 (`gpu`): the executor side, the deferred queue outliving the submit, and the
+  completion owner.
+- Lane 2 (`os`): the event side. Today the end-of-pipe events are returned from `submit`
+  (`GraphicsEvent::EndOfPipe`) and triggered when it returns; they must be deliverable later,
+  from the completion owner.
+
+**Bound.** Up to 3.5 ms a frame, plus the GPU's 3.65 ms overlapping the next frame's CPU work.
+
+**Risks to rule out first.**
+- A guest that reads a label right after submit expecting it written: the console doesn't
+  promise that, but a title that relies on our current behaviour would show it.
+- Memory the guest frees or reuses after submit while a batch still reads it. The batches
+  hold device copies, not guest memory, so the risk is only the label write target.
+
+**Next.** One Neptunia progress run with `4940de7` names the split. Then the design goes to the
+lead as a lane 1 plus lane 2 change.
+
+**Survey of label use (risk check, from source and logs, before any code):**
+
+- **Neptunia (PS4).**
+  - Per frame (wm-a, `measured points`): 1 command buffer, 10 fences, 9 labels,
+    **0 interrupts, 0 events**, and 1 in-stream memory wait.
+  - Its end-of-pipe packets raise no end-of-pipe event, so deferring them needs **no lane 2
+    event change** for this title.
+  - The labels are read either by a later packet (the one memory wait: today `Ordered::before`
+    within a submit) or by guest CPU code, which the logs can't show.
+  - Thread 104's 42,000 `scePthreadYield` calls a frame fit a CPU poll. Deferral makes a poller
+    see the label later, when the GPU is done, as on the console; a single read straight after
+    submit would see "not yet", which the console allows too.
+  - The pending writes must outlive the submit, so that the next submit's packets still order
+    against them (`before` across submits).
+- **Tetris (PS5):** a `RELEASE_MEM` already finishes the draws in the stream and writes its
+  label at once (`gfx10/effects.rs:26-60`). The PS4 executor's deferred queue isn't used, so the
+  change doesn't touch Tetris.
+- **Design narrowed by this:**
+  - Defer only label-only end-of-pipe writes.
+  - An end-of-pipe that raises an interrupt keeps today's submit-return completion, so no title
+    needs late events. The lane 2 part is then empty unless a title shows interrupt-raising
+    end-of-pipes on its critical path.
+
+**Neptunia run prepared:** host `target\ab-nep` (main `4711c91` + `a27a82c` + `4940de7`,
+`c6b27226…`). The copy is relinked with it in this worktree: image `06956de9…`, main's runner.
+
+**Result** (run `20261204-035139-eop-split`, quiet window; exit 0, no fault, no G44 abort).
+Free combat, last row: 217 frames in 10 s, median 44.1 ms, p95 48.7.
+
+- **Buffer-end waits: 217 for 0.3 ms in all; overlap waits: 0.** Deferring end-of-pipe writes
+  would save about nothing. **The design is dropped.**
+- "end of pipe … waited 691 ms" in batch times is the completion's own record
+  (`completion.rs::waited`), not CPU blocking.
+- The CPU time spent on batches is the `batches` phase: 3.8 ms a frame (823 ms / 217). That
+  covers 7 queue submits a frame and any slot-retirement wait in `send`.
+- **Next step for the 3.8 ms:** split `batches` into submit and retirement wait before any
+  change.
+
+Same row, per frame, after S7a (relinked package):
+
+| Part | ms/frame |
+|---|---:|
+| Submit | 27.3 |
+| Reads phase | 12.7 |
+| Watch looks (3,074) | 5.15 |
+| Batches | 3.8 |
+| Programs | 2.3 |
+| Device set-ups | 1.5 |
+| DMA | 1.2 |
+| Pool takes | 1.0 |
+
+### Batches split (lane 1)
+
+`batches` now times sends only: a batch's end and its queue submit, counted once a batch.
+A new `batch-waits` phase times fence waits:
+- a synchronous batch's wait, inside `Commands::submit_timed`;
+- a flight slot's retirement in `send` (`retire_sent`);
+- a pending end-of-pipe write's wait in `deferred.rs`, uncounted.
+
+`Commands::submit` keeps its old behaviour through `submit_timed` with no timer, so the
+compute tests' copy of the module is unchanged. The device test `device_batch_label` counts
+batches at send, not at retirement; it runs with the next device grant.
+
+**Next:** the Neptunia free-combat row with the split. If waits dominate, the cut is a third
+flight slot or a later retirement. If sends dominate, the cut is fewer submits (the 6
+end-of-pipe batches a frame).
+
+**Result (2026-12-04, image B on bus 04, run `20261204-051549-nep-split`).** Over 22
+progress rows, 23,034 batches:
+- sends 1,123 ms (49 µs a batch);
+- **waits 8,624 ms (374 µs a batch)**.
+
+In the 12 busy rows it is 43 vs 349 µs. About 7 batches a frame puts sends at about 0.3 ms
+and waits at about 2.5 ms a frame. Waits are 88%: the CPU waits for the GPU to finish
+batches it just sent.
+- That is F1's ground: on a command thread these waits leave the guest's thread. Before F1,
+  the cut would be a third flight slot.
+- The run stopped at 229.7 s in a G44-style abort (`mutex unlock refused 80020001 by the
+  image`, thread 1, then `DONE 1`). Recorded, not rerun.
+- `device_batch_label` on bus 04: the batch counts match the test, `[(_, 1), (_, 0),
+  (_, 1), (_, 0)]`. The draw counts don't (3 and 0 where the test has 2 and 1). Main's tree
+  (7e251c4) fails too, in both draws and batches (`[(3, 0), (0, 0), (0, 2), (0, 0)]`), so
+  the draw-count failure was already on main and needs its own row.

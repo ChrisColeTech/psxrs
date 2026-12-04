@@ -9,6 +9,7 @@ from pathlib import Path
 
 import play_frames
 import play_progress
+import play_stalls
 
 DRIFT_MS = 50.0
 AUDIO = re.compile(r'lift progress audio device (\d+): (\d+) buffers, (\d+) underruns \((\d+) '
@@ -96,10 +97,11 @@ def build(folder, meta, result, activity=None, runtime_faults=()):
     folder = Path(folder)
     intervals, kind = window_of(meta, activity)
     low, high = intervals[0][0], intervals[-1][1]
-    frames = None
+    frames, stalls = None, None
     if (folder / 'frames.csv').is_file():
         try:
             frames = play_frames.measure(folder, intervals)
+            stalls = play_stalls.table(folder, intervals)
         except (OSError, ValueError, KeyError) as error:
             frames = dict(error=str(error))
     counted = progress(folder, low, high)
@@ -121,7 +123,7 @@ def build(folder, meta, result, activity=None, runtime_faults=()):
         per_frame={key: (frames or {}).get(key) for key in (
             'fps', 'median', 'p95', 'p99', 'most', 'long_share', 'stalls',
             'rolling_60s_min_fps', 'gate', 'error', 'away_from_captures')},
-        audio=audio_verdict(counted['audio']))
+        audio=audio_verdict(counted['audio']), stalls_by_phase=stalls)
 
 
 def markdown(acceptance):
@@ -147,4 +149,6 @@ def markdown(acceptance):
              '- fps away from captures (no capture within 1 s): %s' % (
                  frame.get('away_from_captures'),),
              '- audio verdict: %s' % a['audio']]
+    if a.get('stalls_by_phase') is not None:
+        lines += play_stalls.markdown(a['stalls_by_phase'])
     return lines

@@ -519,6 +519,34 @@ both (a `lateral` action is recorded from the landing). Per piece ≤ 3 captures
 landed, settled) instead of ≤ 5. The fps readout adds **fps away from captures** (frames
 ending > 1 s from any capture's request/reply; `play_frames.away`) beside the plain fps.
 
+### `neptunia-play` (05:04:44–05:14:41, **bus 02**, single run)
+
+Host `f42ef961…` (merged main `3abdfe1`: nxrs window port `8865bb9`, `PSXRS_GPU_BUS`), the
+Neptunia copy relinked against it (image `dfc19be4…`), `--env PSXRS_LIFT_MUTEX_HOST=1` (G44:
+S7a mutex fast path off). Log: "RTX 5090 at PCI bus 02"; lane 1 ran on bus 04 meanwhile.
+Route 6/6, no retry; tutorial closed at 260 s; probes, then 23 move/camera/attack cycles to
+553 s (sustain completed). **20.1 fps** over 295 s of movement (5,936 flips; presents 20.1),
+median 44.5 ms, p95 53.1, p99 143, 169 stalls > 100 ms (max 4.0 s); away from captures 19.8.
+Machine load 30% (18–71%). **No crash**: player exit 0, no runtime fault, clean quit, outcome
+completed. Window (live query of the player's HWND at ~5 min): style `0x16CF0000`
+(`WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN`: caption, sizing frame, min/max —
+draggable), ex-style `0x100` (no topmost/no-activate), 3 visible windows above it (normal
+z-order), not foreground; the log line names the nxrs-style window. Not seen by eye.
+Screenshots: `build/play/20261204-050444-neptunia-play/game/captures/075-sustain.png`,
+`086-sustain.png`, `097-sustain.png` (kept for the owner).
+
+**Long frames (> 100 ms) in that run, 260–555 s (CPU, frame rows + steps.jsonl):** 169 frames,
+36.4 s of the 295 s (median frame 44.5 ms). By where the time went, per frame row:
+**135 inside a submit** (`submit_ms` ≥ half the interval; median ~137 ms, i.e. one submit of
+~100 ms on top of a normal frame; max 2.1 s), **20 during a harness capture** (median 140 ms,
+max 1.3 s), **14 outside submit/present** (guest/HLE; median ~300 ms, including the 4.0 s and
+1.9 s frames). None in present. Ties to input: a stall began within 1 s of 53 of the 45 Square
+presses (some presses are followed by two), against 7–15 of ~23 for each stick direction — the
+attacks (hit effects) are the strongest trigger. Not periodic: gaps median 1.35 s, spread 0–11 s
+(the action cadence). The four largest (1.9–4.0 s) cluster in 436–452 s, one event (submit and
+guest both). File reads and shader/pipeline compiles cannot be attributed: this scenario runs
+without `PSXRS_LIFT_PROGRESS`, and the frame rows only carry the submit total, not its phases.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

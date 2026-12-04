@@ -18,6 +18,7 @@ use super::{code, programs, refuse, resources};
 use crate::constants::gfx10_draw::*;
 use crate::formats::{rectangles, spirv};
 use crate::model::Error;
+use crate::services::gfx10_times::{Part, timed};
 use crate::services::renderer::request::StageRequest;
 
 /// `DB_SHADER_CONTROL` in the title's draw without colour whose program needs its translation
@@ -67,14 +68,25 @@ pub(super) fn vertex(
     preserves: bool,
     guest: Guest<'_>,
 ) -> Result<Vertex, Error> {
-    let mut binary = programs::vertex(reader, layers, guest.memory)?;
-    let loads = fetch::plan(&mut binary, guest.memory)?;
-    let program = compile(&mut binary, preserves, guest.modules)?;
-    let geometry = rectangle_list.then(|| rectangles::module(&attributes(&program)));
+    let mut binary = timed(Part::VertexProgram, || {
+        programs::vertex(reader, layers, guest.memory)
+    })?;
+    let loads = timed(Part::VertexFetch, || fetch::plan(&mut binary, guest.memory))?;
+    let program = timed(Part::VertexCompile, || {
+        compile(&mut binary, preserves, guest.modules)
+    })?;
+    let geometry = rectangle_list.then(|| {
+        timed(Part::VertexGeometry, || {
+            rectangles::module(&attributes(&program))
+        })
+    });
     let sources = guest.with(&binary.registers.user_sgprs);
+    let bound = timed(Part::VertexBound, || {
+        resources::bound(&program, sources, Some((&loads, indices)))
+    })?;
     let stage = StageRequest {
-        bound: resources::bound(&program, sources, Some((&loads, indices)))?,
-        spirv: spirv::relink(&program.spirv, 0, &Some)?.into(),
+        bound,
+        spirv: timed(Part::VertexRelink, || program.in_set_zero())?,
     };
     let planned = program.resources.fetched.iter();
     let fetched = planned.filter_map(|planned| {

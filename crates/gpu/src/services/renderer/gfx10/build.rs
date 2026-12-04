@@ -13,6 +13,7 @@ use super::{Draw, color, depth, fixed, refuse, resources, stage};
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Rendered, Target};
+use crate::services::gfx10_times::{self, Part};
 use crate::services::renderer::bound::Lookup;
 use crate::services::renderer::formats;
 use crate::services::renderer::request::{Bound, DrawRequest, StageRequest, StreamBytes};
@@ -118,9 +119,13 @@ pub(super) fn request(
     let offset = draw.state.user_config(INDEX_OFFSET).cast_signed();
     let source = (index_buffer.as_ref(), draw.count);
     let indices = Indices::new(source, offset, draw.state.instances)?;
-    let vertex = stage::vertex(reader, shape, &indices, preserves, guest)?;
+    let vertex = gfx10_times::timed(Part::VertexStages, || {
+        stage::vertex(reader, shape, &indices, preserves, guest)
+    })?;
     let (vertex, geometry, fetched) = (vertex.stage, vertex.geometry, vertex.fetched);
-    let pixel = stage::pixel(reader, writes_color, preserves, guest)?;
+    let pixel = gfx10_times::timed(Part::PixelStages, || {
+        stage::pixel(reader, writes_color, preserves, guest)
+    })?;
     for stage in [Some(&vertex), pixel.as_ref()].into_iter().flatten() {
         apart(stage, &targets)?;
     }

@@ -62,7 +62,10 @@ impl DrawObjects {
     ) -> Result<(Self, Load), Error> {
         let data = held.memory.begin(lengths(request))?;
         let pipeline = timed(Phase::Pipelines, || {
-            let make = |key: &PipelineKey| Pipeline::create(context, key);
+            let make = |key: &PipelineKey| {
+                crate::services::phases::pipeline_created();
+                Pipeline::create(context, key)
+            };
             held.pipelines.get_or(PipelineKey::new(request), make)
         })?;
         let rectangles = super::rectangles::Count::create(context, request)?.map(Arc::new);

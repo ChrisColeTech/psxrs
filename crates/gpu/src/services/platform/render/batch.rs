@@ -9,7 +9,8 @@ use super::objects::DrawObjects;
 use crate::constants::{BATCH_BYTES, BATCH_DRAWS, BATCH_IMAGES, BATCH_SAMPLERS};
 use crate::model::Error;
 use crate::services::batch_times::Timing;
-use crate::services::platform::resources::Commands;
+use crate::services::phases::{Phase, timed};
+use crate::services::platform::resources::{Commands, Step};
 
 /// What a batch holds until it has finished.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -90,9 +91,13 @@ impl Batch {
         self.load.add(load);
     }
 
-    /// Submits and waits. An error is not completion: the caller quarantines the returned owners.
+    /// Submits and waits, timed apart. An error is not completion: the caller quarantines the
+    /// returned owners.
     pub fn finish(&mut self, commands: &mut Commands) -> Finished {
-        let submitted = commands.submit(None, None);
+        let submitted = commands.submit_timed(None, None, |step, work| match step {
+            Step::Send => timed(Phase::Batches, work),
+            Step::Wait => timed(Phase::BatchWaits, work),
+        });
         let timing = commands.take_timing();
         #[cfg(test)]
         self.timed.extend(timing);
