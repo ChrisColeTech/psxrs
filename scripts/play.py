@@ -6,6 +6,7 @@
     py scripts/play.py checkpoint <run folder>
     py scripts/play.py summary <run folder> <from s> <to s>
     py scripts/play.py frames <run folder> <from s> <to s>
+    py scripts/play.py stalls <run folder> <from s> <to s>
 
 A `lift` scenario plays its title as a quiet test run (docs/waves/QUIET.md) on the granted card
 (`--bus`, PCI bus 04 unless given):
@@ -103,6 +104,11 @@ def main():
         return
     if len(sys.argv) == 5 and sys.argv[1] == 'frames':
         print(play_frames.summary(Path(sys.argv[2]), float(sys.argv[3]), float(sys.argv[4])))
+        return
+    if len(sys.argv) == 5 and sys.argv[1] == 'stalls':
+        import play_stalls
+        window = [[float(sys.argv[3]), float(sys.argv[4])]]
+        print('\n'.join(play_stalls.markdown(play_stalls.table(Path(sys.argv[2]), window))))
         return
     scenarios = load_scenarios()
     if len(sys.argv) > 2 and sys.argv[1] == 'checkpoint':
