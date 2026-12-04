@@ -9,6 +9,10 @@ mod panel;
 mod surface_choice;
 mod swapchain;
 
+#[cfg(test)]
+#[path = "tests/lifecycle.rs"]
+mod lifecycle;
+
 use std::sync::Arc;
 
 use ash::vk;

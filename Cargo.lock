@@ -208,6 +208,8 @@ name = "gpu"
 version = "0.1.0"
 dependencies = [
  "ash",
+ "front",
+ "input",
  "os",
  "png",
  "shader",
