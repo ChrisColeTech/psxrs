@@ -115,6 +115,7 @@ fn registry(
     devices: &families::Devices,
     access: Arc<dyn os::GuestAccess>,
 ) -> Result<Registry, RegistryError> {
+    devices.graphics.attach_memory(Arc::clone(&access));
     let graphics: Arc<dyn os::GraphicsHost> = devices.graphics.clone();
     let mut registry = Registry::default();
     let kernel = match devices.silent_audio {

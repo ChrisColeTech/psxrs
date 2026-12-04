@@ -8,7 +8,7 @@
 //! so the run stops where it would have, one call later.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{JoinHandle, ThreadId};
 
 use os::RegistryError;
@@ -40,7 +40,7 @@ struct Shared {
 pub struct CommandThread {
     shared: Arc<Shared>,
     worker: Mutex<Option<JoinHandle<()>>>,
-    id: OnceLock<ThreadId>,
+    id: ThreadId,
 }
 
 fn refused(detail: impl Into<String>) -> RegistryError {
@@ -97,18 +97,16 @@ impl CommandThread {
             .name(NAME.to_owned())
             .spawn(move || serving.serve())
             .map_err(|error| refused(format!("the thread could not start: {error}")))?;
-        let id = OnceLock::new();
-        let _ = id.set(worker.thread().id());
         Ok(Self {
             shared,
+            id: worker.thread().id(),
             worker: Mutex::new(Some(worker)),
-            id,
         })
     }
 
     /// Whether this is the command thread.
     pub fn on_thread(&self) -> bool {
-        self.id.get() == Some(&std::thread::current().id())
+        self.id == std::thread::current().id()
     }
 
     /// Queues `job`; on the command thread, runs it now.
@@ -116,7 +114,7 @@ impl CommandThread {
         self.queue(job, false)
     }
 
-    /// Queues `job`, which ends a frame; on the command thread, runs it now.
+    /// As `push`, for a job that ends a frame.
     pub fn push_frame(&self, job: Job) -> Result<(), RegistryError> {
         self.queue(job, true)
     }
@@ -143,27 +141,14 @@ impl CommandThread {
         self.wait_until(|queue| queue.jobs.is_empty() && !queue.running)
     }
 
-    /// The first failure, if a job has failed.
-    pub fn failed(&self) -> Result<(), RegistryError> {
-        answer(&*self.shared.lock()?)
-    }
-
     fn wait_until(&self, done: impl Fn(&Queue) -> bool) -> Result<(), RegistryError> {
         if self.on_thread() {
             return Ok(());
         }
-        let mut queue = self.shared.lock()?;
-        loop {
-            answer(&queue)?;
-            if done(&queue) {
-                return Ok(());
-            }
-            queue = self
-                .shared
-                .progress
-                .wait(queue)
-                .map_err(|_| refused("the queue's lock is poisoned"))?;
-        }
+        let queue = self.shared.lock()?;
+        let waiting = |queue: &mut Queue| answer(queue).is_ok() && !done(queue);
+        let queue = self.shared.progress.wait_while(queue, waiting);
+        answer(&*queue.map_err(|_| refused("the queue's lock is poisoned"))?)
     }
 
     /// Takes no more jobs, drops the queued ones, and waits for the running one to end.

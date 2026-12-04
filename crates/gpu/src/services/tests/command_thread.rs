@@ -107,7 +107,6 @@ fn the_first_failure_is_answered_later() {
     }
     release.send(()).expect("release");
     assert_eq!(thread.drain(), Err(failure("first")));
-    assert_eq!(thread.failed(), Err(failure("first")));
     assert_eq!(thread.push(job(|| Ok(()))), Err(failure("first")));
     assert_eq!(thread.wait_ahead(5), Err(failure("first")));
     assert!(ran.lock().expect("ran").is_empty());

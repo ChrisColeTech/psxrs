@@ -159,12 +159,8 @@ pub use av_player::{
     AudioBlock, MediaDecoder, MediaHost, MediaStream, MovieClock, OpenError, StreamKind,
     VideoFrame, host_decoders, register_av_player, register_av_player_with,
 };
-pub use gnm_events::{GnmDriver, register_gnm_driver};
-pub use gnm_submit::register_gnm_submit;
-pub use graphics_host::{
-    CommandBuffer, GraphicsEvent, GraphicsEvents, GraphicsHost, GuestAccess, Presented, Surface,
-    watch,
-};
+pub use graphics_host::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, Surface, watch};
+pub use graphics_host::{GraphicsEvents, Presented};
 pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
 pub use host_data_table::SYMBOLS;
 pub use json2::register_json2;
@@ -201,3 +197,4 @@ pub use startup_thread_specific_finish::{RUNTIME_LIBRARY, THREAD_SPECIFIC_NEXT};
 pub use trace::{Backend, ImportTrace, TraceResult};
 pub use vfs::Vfs;
 pub use video_out::{VideoOut, register_video_out};
+pub use {gnm_events::GnmDriver, gnm_events::register_gnm_driver, gnm_submit::register_gnm_submit};
