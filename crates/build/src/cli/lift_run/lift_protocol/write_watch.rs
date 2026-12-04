@@ -137,8 +137,11 @@ impl Tracker {
         };
         let after = self.layout();
         let unchanged = since.is_some_and(|since| {
-            same_layout(since.layout, after) && recorded.unchanged(pages, since.epoch)
+            same_layout(since.layout, after) && recorded.unchanged(pages.clone(), since.epoch)
         });
+        if let Some(since) = since.filter(|since| !unchanged && same_layout(since.layout, after)) {
+            share::note(&recorded, &pages, since.epoch);
+        }
         let stamp = Stamp {
             epoch,
             layout: before,
@@ -173,6 +176,8 @@ pub(super) mod harvest;
 mod many;
 #[path = "write_watch_push.rs"]
 pub(super) mod push;
+#[path = "write_watch_since.rs"]
+mod share;
 pub(crate) use many::Look;
 
 #[cfg(test)]

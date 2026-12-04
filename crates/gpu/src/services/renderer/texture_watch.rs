@@ -14,12 +14,13 @@ use crate::services::watch_check::{self, Watching};
 
 /// The bytes of `count` at `address` for a draw, and the stamp of the look made before them.
 /// `read` is the use's read and compare, given the kept texture when there is one of that
-/// length.
+/// length, and its stamp when the look said changed (so only the pages written since need
+/// reading, `texture_patch.rs`).
 pub(in crate::services::renderer) fn watched_texture(
     kept: Option<KeptTexture>,
     memory: &dyn GuestAccess,
     (address, count): (u64, u64),
-    read: impl FnOnce(Option<KeptTexture>) -> Result<TextureBytes, Error>,
+    read: impl FnOnce(Option<KeptTexture>, Option<Stamp>) -> Result<TextureBytes, Error>,
 ) -> Result<(TextureBytes, Option<Stamp>), Error> {
     let since = since(kept.as_ref(), count);
     let watched = spent(Span::Looks, || memory.watch(address, count, since));
@@ -40,9 +41,14 @@ pub(in crate::services::renderer) fn after_look(
     kept: Option<KeptTexture>,
     watched: Watched,
     (address, count): (u64, u64),
-    read: impl FnOnce(Option<KeptTexture>) -> Result<TextureBytes, Error>,
+    read: impl FnOnce(Option<KeptTexture>, Option<Stamp>) -> Result<TextureBytes, Error>,
 ) -> Result<(TextureBytes, Option<Stamp>), Error> {
     let kept = kept.filter(|kept| kept.bytes().len() as u64 == count);
+    let changed = watched.stamp.is_some() && !watched.unchanged;
+    let patch_since = kept
+        .as_ref()
+        .and_then(KeptTexture::stamp)
+        .filter(|_| changed);
     let compared = kept.is_some();
     let kept = match kept {
         Some(kept) if skip(&watched, compared) => {
@@ -51,7 +57,7 @@ pub(in crate::services::renderer) fn after_look(
         }
         kept => kept,
     };
-    let bytes = read(kept)?;
+    let bytes = read(kept, patch_since)?;
     let same = matches!(bytes, TextureBytes::Kept(_));
     let found = (&watched, compared, same);
     watch_check::note(Watching::Textures, found, (address, count));

@@ -128,6 +128,9 @@ impl Block for crate::services::platform::TrackBlock {
     fn armed(&self, page: u64) -> bool {
         self.page_bit(crate::constants::track::ARMED, page)
     }
+    fn armed_word(&self, word: u64) -> u64 {
+        self.page_word(crate::constants::track::ARMED, word)
+    }
     fn plain(&self, page: u64) -> bool {
         self.page_bit(crate::constants::track::PLAIN, page)
     }
@@ -158,6 +161,9 @@ impl<T: Block> Block for std::sync::Arc<T> {
     }
     fn armed(&self, page: u64) -> bool {
         T::armed(self, page)
+    }
+    fn armed_word(&self, word: u64) -> u64 {
+        T::armed_word(self, word)
     }
     fn plain(&self, page: u64) -> bool {
         T::plain(self, page)

@@ -109,6 +109,8 @@ fn rebuilt(
     Ok(bytes)
 }
 
+#[path = "texture_patch.rs"]
+pub(super) mod texture_patch;
 #[path = "texture_watch.rs"]
 pub(super) mod texture_watch;
 
