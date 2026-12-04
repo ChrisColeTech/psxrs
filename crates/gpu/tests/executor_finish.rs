@@ -85,8 +85,9 @@ fn draws_are_done_before_anything_says_so() {
             Flush::EndOfShader,
             9,
         ),
+        // A wait on a register (function 0: always met) is never met before the draws.
         (
-            operation(0x3c, &[0x13, LABEL, 0, 7, u32::MAX, 10]),
+            operation(0x3c, &[0x0, LABEL, 0, 7, u32::MAX, 10]),
             Flush::Wait,
             7,
         ),
@@ -100,6 +101,31 @@ fn draws_are_done_before_anything_says_so() {
         assert_eq!(steps, [draw, draw, said, draw, end], "{shown}");
         assert_eq!((ran, left), (Ok(()), label), "{shown}");
     }
+}
+
+/// A wait on a memory word that is met when the packet is reached goes on without the draws
+/// before it, as the command processor does; one that isn't met yet finishes them first, and
+/// is met by what they hold (here, the end-of-pipe write before it).
+#[test]
+fn a_wait_met_already_leaves_the_draws() {
+    let write = operation(0x37, &[0x500, LABEL, 0, 7]);
+    let wait = |reference| operation(0x3c, &[0x13, LABEL, 0, reference, u32::MAX, 10]);
+    let packets = [write.clone(), draw_only(), wait(7), draw_only()];
+    let (steps, ran, _) = run(&packets, &[], FINE);
+    let (draw, end) = (Step::Draw, Step::Finish(Flush::BufferEnd, 7));
+    assert_eq!(steps, [draw, draw, end], "met: no finish");
+    assert_eq!(ran, Ok(()));
+    let pipe = operation(0x47, &[0x504, LABEL, 1 << 29, 9, 0]);
+    let packets = [write, draw_only(), pipe, draw_only(), wait(9), draw_only()];
+    let (steps, ran, left) = run(&packets, &[], FINE);
+    let finished = |why| Step::Finish(why, 7);
+    let wanted = [draw, finished(Flush::EndOfPipe), draw, draw];
+    assert_eq!(
+        steps[..4],
+        wanted,
+        "the end-of-pipe write's finish, then no wait finish"
+    );
+    assert_eq!((ran, left), (Ok(()), 9));
 }
 
 /// Packets that don't say so leave the draws as they are: data writes, DMA, cache events, and

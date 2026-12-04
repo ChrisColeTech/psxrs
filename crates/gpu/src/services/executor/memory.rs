@@ -92,6 +92,51 @@ pub(super) fn end_of_shader(body: &[u32]) -> Result<[u32; 5], String> {
     }
 }
 
+/// Whether a wait's word compares as asked now, and the word (masked).
+fn compared(
+    body: &[u32],
+    registers: &Registers,
+    memory: &dyn GuestAccess,
+) -> Result<(bool, u32), String> {
+    let [control, low, high, reference, mask] = words(body)?;
+    let address = u64::from(low & !3) | u64::from(high) << 32;
+    let value = if control & 1 << 4 != 0 {
+        let mut bytes = [0u8; 4];
+        let read = memory.read(address, &mut bytes);
+        read.map_err(|error| error.to_string())?;
+        u32::from_le_bytes(bytes)
+    } else {
+        registers.get(low & 0xffff)
+    } & mask;
+    let met = match control & 7 {
+        0 => true,
+        1 => value < reference,
+        2 => value <= reference,
+        3 => value == reference,
+        4 => value != reference,
+        5 => value >= reference,
+        6 => value > reference,
+        other => return Err(format!("a wait with compare function {other}")),
+    };
+    Ok((met, value))
+}
+
+/// Whether a wait on a memory word is met already, as the command processor finds it when it
+/// reaches the packet. `memory` is the packet-ordered view: a read of the word first finishes
+/// any end-of-pipe write to it that comes before the wait (`deferred.rs`). A wait on a
+/// register is never met here.
+pub(super) fn met_already(
+    body: &[u32],
+    registers: &Registers,
+    memory: &dyn GuestAccess,
+) -> Result<bool, String> {
+    let [control, ..] = words::<5>(body)?;
+    if control & 1 << 4 == 0 {
+        return Ok(false);
+    }
+    compared(body, registers, memory).map(|(met, _)| met)
+}
+
 /// `IT_WAIT_REG_MEM`: blocks until the word at the address (or the register) compares as asked.
 pub(super) fn wait(
     body: &[u32],
@@ -103,24 +148,7 @@ pub(super) fn wait(
     let in_memory = control & 1 << 4 != 0;
     let started = Instant::now();
     loop {
-        let value = if in_memory {
-            let mut bytes = [0u8; 4];
-            let read = memory.read(address, &mut bytes);
-            read.map_err(|error| error.to_string())?;
-            u32::from_le_bytes(bytes)
-        } else {
-            registers.get(low & 0xffff)
-        } & mask;
-        let met = match control & 7 {
-            0 => true,
-            1 => value < reference,
-            2 => value <= reference,
-            3 => value == reference,
-            4 => value != reference,
-            5 => value >= reference,
-            6 => value > reference,
-            other => return Err(format!("a wait with compare function {other}")),
-        };
+        let (met, value) = compared(body, registers, memory)?;
         if met {
             return Ok(());
         }
