@@ -77,7 +77,9 @@ about = "Bounded native startup; reports exact stop, no graphics or gameplay cla
 
 # Neptunia x Senran Kagura (PS4): the notice, a new save, the title, three tutorial story pages
 # skipped (Options, Left to Yes, Cross), the tutorial pop-up closed (Circle), then combat on a
-# timer: attacks, moves and camera turns, a screenshot about every 10 s. Timings from the route
+# timer: attacks, moves and camera turns, a screenshot about every 10 s. The pop-up opens about
+# 20 s after the last skip (after "Loading..."), and each fight loop starts with Circle so any
+# later pop-up is closed too (2026-12-04: a Circle sent during loading left combat behind it). Timings from the route
 # runs of 2026-12-03/04 (notice -> create 3 s, title 13 s after, story page 13 s after Cross).
 [neptunia-play]
 purpose = "play"
@@ -97,9 +99,9 @@ steps = [
   "wait 40", "shot title",
   "press Cross~0.3 ; 60", "shot story",
   "(press Options~0.3 ; 4 | press Left~0.3 ; 3 | press Cross~0.3 ; 12 | shot skipped) * 3",
-  "wait 5", "shot tutorial",
+  "wait 30", "shot tutorial",
   "press Circle~0.3 ; 3", "shot combat",
-  "(press Square~0.3 ; 0.6 * 6 | press LLeft~0.8 ; 1 | press RRight~0.4 ; 0.6 | press Square~0.3 ; 0.6 * 3 | press LRight~0.8 ; 1 | press RLeft~0.4 ; 0.6 | shot fight) * 18",
+  "(press Circle~0.3 ; 1 | press Square~0.3 ; 0.6 * 6 | press LLeft~0.8 ; 1 | press RRight~0.4 ; 0.6 | press Square~0.3 ; 0.6 * 3 | press LRight~0.8 ; 1 | press RLeft~0.4 ; 0.6 | shot fight) * 18",
   "shot end",
 ]
 
