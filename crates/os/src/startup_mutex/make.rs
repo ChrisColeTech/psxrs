@@ -15,9 +15,11 @@ pub const COND_SEAL: u64 = 0x5053_5852_434e_4421;
 /// work it is): F6 must answer each name of a call it answers, or a signal through one name misses
 /// a waiter through another (the PS5 `pthread_cond_signal`).
 pub fn aliases() -> Vec<(&'static str, &'static str)> {
-    let posix = crate::startup_posix::ALIASES.iter().map(|alias| (alias.0, alias.2));
-    let ps5 = crate::ps5_hle::posix_threads::ALIASES.iter().map(|alias| (alias.0, alias.2));
-    posix.chain(ps5).collect()
+    use crate::{ps5_hle::posix_threads, startup_posix};
+    let named = |(alias, _, target): (&'static str, &'static str, &'static str)| (alias, target);
+    let posix = startup_posix::ALIASES.iter().map(|a| (a.0, a.1, a.2));
+    let ps5 = posix_threads::ALIASES.iter().copied();
+    posix.chain(ps5).map(named).collect()
 }
 
 /// The calls, in the order the image numbers them (`LX_SYNC_MAKE` and the next).
