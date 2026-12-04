@@ -21,6 +21,8 @@ mod agc;
 mod lifecycle;
 #[cfg(windows)]
 mod mutexes;
+#[cfg(windows)]
+mod teardown;
 
 const STEPS: [&str; 7] = [
     "request to slot worker",

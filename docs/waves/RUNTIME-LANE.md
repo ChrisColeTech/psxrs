@@ -32,5 +32,16 @@ needed, never edited here.
 - C5: done (X8.md §C5). nxrs changed only its test-run switch since the port; dead zone, PS
   button in every report form and the firmware vibration gate ported; every button and stick
   of six Sony report forms and XInput proven to `scePadRead`.
-- C5 gaps (lead, "implemented like nxrs"): (a) controls ini keys and (b) motion done (X8.md);
-  (c) instant rescan on `WM_DEVICECHANGE` waits for lane 1's merge.
+- C5 gaps (lead, "implemented like nxrs"): (a) controls ini keys, (b) motion and (c) instant
+  rescan on `WM_DEVICECHANGE` done (X8.md).
+- S7a, S7b, S7c-1, S8a: BATCH.md.
+- G43 (runner teardown race, X9-PREPARE.md's diagnosis): once the run is ending (a failed or
+  stopped host call, or main past its end, which now sets the end before DONE), a guest thread
+  other than main parks (`runner_transport_c/ending.rs`) instead of unwinding through its exit
+  hook, destructors, slot retirement and the C runtime's thread exit, which raced
+  `stop_threads()`'s `TerminateThread`; `stop_threads()` ends the parked threads. Probe
+  `round_trip::teardown` (opt-in `PSXRS_LIFT_PROBE`): main ends while six threads wait in a
+  host condition wait and two call the host without pause, 100 rounds with a 10-s watchdog per
+  round, alternating image- and host-answered mutexes. The runner before the fix hung at its
+  end in round 16 of 300; with it, 300 of 300 ended (about 28 ms each), no host exception line.
+  All lift probes (83, incl. the slot lifecycle cases) pass.

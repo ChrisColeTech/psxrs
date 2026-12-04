@@ -3,6 +3,8 @@ mod agc;
 #[macro_use]
 mod destructors;
 #[macro_use]
+mod ending;
+#[macro_use]
 mod host_call;
 #[macro_use]
 mod mappings;
@@ -14,6 +16,7 @@ mod self_id;
 mod slots;
 
 pub const TRANSPORT: &str = concat!(
+    ending!(),
     slots!(),
     r#"/* A request claims any free slot (a waiting import such as a condition wait holds its slot until
    answered, so slot id%LX_PENDING may stay taken); the reader finds the slot by its id. */
@@ -44,6 +47,8 @@ static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_
  t->halted=c->halted!=0;
  /* A thread that halted by itself (not because the run is ending) says where and why. */
  if(c->halted&&!InterlockedCompareExchange(&lifecycle_fault,0,0))report_thread("halted",t->id,c);
+ /* A run that is ending runs no exit hook, destructors or thread exit (G43, `ending.rs`). */
+ if(InterlockedCompareExchange(&lifecycle_fault,0,0))lx_park();
  /* The thread finishes: the registered thread-destructor hook runs on it, without arguments. */
  uint64_t hook=(uint64_t)thread_exit_hook;if(hook&&!c->halted){c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}
  /* Then its thread-specific destructors; the pair lands in the lowest bytes of its stack. */
@@ -94,7 +99,7 @@ static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].han
     host_call!(),
     mutexes!(),
     agc!(),
-    r#"void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){c->halted=1;return;}if(answers_self(c,x)||answers_mutex(c,x)||answers_agc(c,x))return;
+    r#"void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){lx_ending(c);return;}if(answers_self(c,x)||answers_mutex(c,x)||answers_agc(c,x))return;
  uint64_t value;int integer;if(host_call(c,x,&value,&integer))return;if(integer)c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);}
 "#
 );
