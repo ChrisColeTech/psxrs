@@ -74,9 +74,9 @@ class Watch:
             except OSError as error:
                 done, why = False, str(error)
             if done and why is None:
-                self.say('on GPU 1 (bus 04) by the log and nvidia-smi')
+                self.say('on the granted card (%s) by the log and nvidia-smi' % play_gpu.LOG_BUS)
                 return
             if done:
                 break
             time.sleep(1.0)
-        raise Stop('NOT ON GPU 1: %s' % why)
+        raise Stop('NOT ON THE GRANTED CARD (%s): %s' % (play_gpu.LOG_BUS, why))
