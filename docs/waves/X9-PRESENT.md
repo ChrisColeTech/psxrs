@@ -591,6 +591,23 @@ the worker's own phases.
 | 3 | PS5: `gpu/src/services/gfx10.rs` (submit enqueues; `frame_done` queues the reset and back-pressures) | `gfx10_*` fixtures unchanged (CPU) |
 | 4 | device suite, then one Neptunia and one Tetris play run: no faults, correct pictures | GPU, by grant |
 
+### Step 4 result (2026-12-04, bus 04, host from 118b02f, then 85e65e8)
+
+- **Device suite** (`PSXRS_VULKAN=1 cargo test -p gpu --no-fail-fast`): 1,470 passed. The
+  one failure is `device_batch_label`'s draw counts (G45, already on main).
+- **Neptunia** (`20261204-055107-f1-nep`, observe):
+  - Completed with no runtime faults; the route passed through part 3.
+  - Combat captures are correct (enemies, effects, HUD).
+  - Guest submits took 0 ms (queued), but frames are still a median 46.5 ms: the command
+    thread's submit work is about 29 ms a frame, and the title waits on the GPU's
+    completion each frame. Making that thread faster is F2–F5's work.
+- **Tetris** (`20261204-055704-f1-tetris`): active play reached at 142.7 s with correct
+  captures, at about 60 fps, with no runtime faults.
+  - It hung at quit (exit 1): `close_window` held its lock while waiting for a PS5 job that
+    asks for the device.
+  - Fixed in 85e65e8, with a test that reproduces the hang.
+  - Rerun `20261204-060654-f1-tetris-quit`: completed, play reached at 125.5 s, exit 0.
+
 ### os side (lane 2), all with synchronous defaults so either side can land first
 
 1. `GraphicsHost::attach_events(&self, sink: Arc<dyn Fn(GraphicsEvent) -> Result<(),
