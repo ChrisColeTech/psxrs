@@ -549,6 +549,35 @@ risk now. Reopen it if a title shows patched texture uploads dominating long fra
 question: about 12,600 of the 12,867 changed texture uses in the check run had no kept stamp to
 patch from; why they had none is not yet known.
 
+### In-flight changes by range (`5f4332d5`) and f3-inflight-check
+
+Cause of the 12,600 stamp-less changed texture uses (read from source and f3-play-check): any
+`MAP`, `UNMAP` or `PROTECT` in flight anywhere made every look's stamp "moving" (global
+started/finished), and a moving stamp never matches later, so each such look's next use read
+whole and `written_since` refused. The title made at least 9,178 `sceKernelMapDirectMemory`
+(1,615 ms) and as many `sceKernelReleaseDirectMemory` calls in the run's listed rows, so a change
+was in flight about 0.5% of the time or more; one draw's batched look spoils all its textures.
+
+Fix: `UNMAP` and `PROTECT` are in flight over their own range only, under the tracker lock; a
+look over it is changed, a look elsewhere is not. `MAP` places memory where no kept copy can be,
+so nothing is in flight; its answered range is recorded when done. An unknown change still moves
+every layout. Tests: in flight over a range spoils only looks over it, and leaves other stamps
+valid; `MAP` puts nothing in flight and records its range; no answer moves all.
+
+**f3-inflight-check** (`neptunia-play`, bus 02, 08:38–08:48, host `b4b4c2bd…`, watch check on):
+completed, exit 0, no host exception. **0 disagreements and 0 unknown in every kind**; patched
+streams 461,270 checked, 0 different.
+
+| Changed uses | f3-play-check | f3-inflight-check |
+|---|---|---|
+| textures | 12,867 of 1,977,748 | **4** of 1,747,543 |
+| programs | 9,972 of 1,243,380 | **4** of 1,101,208 |
+| indices | 9,778 of 722,240 | **0** of 645,222 |
+| streams | 556,034 of 4,678,611 | 461,610 of 4,183,495 (real writes: 38,035 different) |
+
+Nearly every texture, program and index re-read was this global in-flight effect. What is left
+is streams, which the title rewrites.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.
