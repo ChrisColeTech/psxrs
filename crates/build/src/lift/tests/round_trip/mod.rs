@@ -18,11 +18,15 @@ use crate::services::platform::ticks;
 #[cfg(windows)]
 mod agc;
 #[cfg(windows)]
+mod gnm;
+#[cfg(windows)]
 mod lifecycle;
 #[cfg(windows)]
 mod mutexes;
 #[cfg(windows)]
 mod teardown;
+#[cfg(windows)]
+mod yields;
 
 const STEPS: [&str; 7] = [
     "request to slot worker",

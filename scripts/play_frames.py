@@ -14,6 +14,7 @@ from pathlib import Path
 LONG_MS, STALL_MS = 33.34, 100.0
 ROLLING_SECONDS, ROLLING_FPS = 60.0, 59.5
 GATE = dict(median=16.67, p95=17.5, p99=20.0, long_share=0.1)
+CAPTURE_MARGIN = 1.0  # seconds around a capture whose frames the clean fps leaves out
 
 
 def read(path):
@@ -118,6 +119,23 @@ def loads(folder, low, high):
     return [entry['load'] for entry in values if 'load' in entry and low <= entry['t'] <= high]
 
 
+def captures(folder):
+    """(requested, replied) harness seconds of every capture, from steps.jsonl."""
+    steps = Path(folder) / 'steps.jsonl'
+    if not steps.is_file():
+        return []
+    rows = [json.loads(line) for line in steps.read_text(encoding='utf-8').splitlines()]
+    return [(row['requested_at'], row.get('reply_at', row['requested_at'])) for row in rows
+            if 'capture' in row and 'requested_at' in row]
+
+
+def away(rows, offset, taken, margin=CAPTURE_MARGIN):
+    """The rows whose frame ended more than `margin` s from every capture's request and reply
+    (lead: a capture can stall the guest; the fps readout must not count it)."""
+    return [row for row in rows
+            if all(abs(row['end'] + offset - at) > margin for pair in taken for at in pair)]
+
+
 def measure(folder, intervals):
     """Statistics over the rows inside any of `intervals` ([low, high] harness seconds). The
     rolling 60 s is the slowest within one interval: a gap between intervals is not a frame."""
@@ -126,6 +144,9 @@ def measure(folder, intervals):
     offset = shift(folder, start)
     parts = [select(rows, low, high, offset) for low, high in intervals]
     found = stats([row for part in parts for row in part])
+    clear = stats(away([row for part in parts for row in part], offset, captures(folder)))
+    found['away_from_captures'] = {key: clear.get(key) for key in
+                                   ('frames', 'seconds', 'fps', 'median', 'p95')}
     if len(parts) > 1 and found['frames']:
         each = [rolling([row['end'] for row in part]) for part in parts]
         each = [value for value in each if value is not None]

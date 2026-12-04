@@ -171,41 +171,25 @@ fn a_test_run_window_leaves_the_owner_alone() {
         post(hwnd, WM_KEYUP, key);
     }
     post(hwnd, WM_LBUTTONDOWN, 1);
-    post(hwnd, WM_NCLBUTTONDOWN, HTCAPTION as usize);
-    post(hwnd, WM_SYSCOMMAND, SC_MINIMIZE as usize);
-    post(hwnd, WM_SYSCOMMAND, SC_MAXIMIZE as usize);
     wait(300);
+    // nxrs's test run (window.rs `test_run_drops`): ten key messages and a click, dropped; the
+    // frame, caption, window commands and activation stay Windows' own.
     let status = control("status");
-    for line in ["test_run_used 9", "captures 0", "input_events 0"] {
+    for line in ["test_run_used 11", "captures 0", "input_events 0"] {
         assert!(status.contains(line), "{line}: {status}");
     }
     assert_eq!(KEYS.load(Ordering::Acquire), 0);
-    // SAFETY: the window is this process's own; the messages and calls carry no pointer.
-    unsafe {
-        let answer = SendMessageW(hwnd, WM_MOUSEACTIVATE, hwnd as usize, 0);
-        assert_eq!(answer, MA_NOACTIVATE as isize);
-        assert_eq!((IsIconic(hwnd), IsZoomed(hwnd)), (0, 0));
-    }
     control("press Cross~0.1");
     wait(300);
     assert_eq!(PRESSES.load(Ordering::Acquire), 2, "pressed and released");
     sticks_and_triggers();
 
+    // Normal z-order: a window shown over it covers it, and frames go on underneath.
     let cover = cover(hwnd);
-    let flags = SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
-    // SAFETY: the window is this process's own; asks for it to be raised without activation.
-    unsafe { SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, flags) };
-    assert!(is_above(cover, hwnd), "it stays behind");
+    assert!(is_above(cover, hwnd), "another window covers it");
     frames_go_on(&folder, "covered-printwindow");
     VIDEO.store(true, Ordering::Release);
     frames_go_on(&folder, "covered-frame");
-    // SAFETY: the window is this process's own; this minimise activates no window.
-    unsafe { ShowWindowAsync(hwnd, SW_SHOWMINNOACTIVE) };
-    wait(700);
-    // SAFETY: a plain query of this process's own window.
-    assert_eq!(unsafe { IsIconic(hwnd) }, 0, "the minimise is undone");
-    frames_go_on(&folder, "after-minimise");
-    assert!(is_above(cover, hwnd), "and it is still behind");
     let library: Vec<u16> = "xinput1_4.dll\0".encode_utf16().collect();
     // SAFETY: the name ends in NUL; the call loads nothing.
     assert!(unsafe { GetModuleHandleW(library.as_ptr()) }.is_null());

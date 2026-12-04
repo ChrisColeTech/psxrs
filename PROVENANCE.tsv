@@ -38,3 +38,4 @@ crates/input/src/formats/layout.rs	src/os/src/input/layout.rs	d0849db9ca44d8f1e4
 crates/input/src/formats/rumble.rs	src/os/src/input/mod.rs	d0849db9ca44d8f1e43325c401e8d8db101f6349
 crates/config/src/controls.rs	src/config/src/options.rs	d0849db9ca44d8f1e43325c401e8d8db101f6349
 crates/input/src/formats/sony_motion.rs	src/os/src/input/sony.rs	d0849db9ca44d8f1e43325c401e8d8db101f6349
+crates/front/src/services/platform/test_window.rs	src/front/src/window.rs	d0849db9ca44d8f1e43325c401e8d8db101f6349

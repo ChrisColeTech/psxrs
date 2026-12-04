@@ -14,6 +14,8 @@ pub mod present;
 pub mod tiling;
 
 pub const PHYSICAL_DEVICE_INDEX: usize = 1;
+pub const GPU_BUS_ENV: &str = "PSXRS_GPU_BUS";
+pub const DEFAULT_GPU_BUS: u32 = 0x04;
 pub const ENTRY_POINT: &std::ffi::CStr = c"main";
 pub const APPLICATION_NAME: &std::ffi::CStr = c"psxrs";
 pub const SPIRV_MAGIC: u32 = 0x0723_0203;

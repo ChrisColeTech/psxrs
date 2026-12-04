@@ -3,6 +3,8 @@ mod agc;
 #[macro_use]
 mod destructors;
 #[macro_use]
+mod gnm;
+#[macro_use]
 mod ending;
 #[macro_use]
 mod host_call;
@@ -10,6 +12,10 @@ mod host_call;
 mod mappings;
 #[macro_use]
 mod mutexes;
+#[macro_use]
+mod yields;
+#[macro_use]
+mod requests;
 #[macro_use]
 mod self_id;
 #[macro_use]
@@ -63,34 +69,16 @@ static int spawn_guest(uint64_t entry,uint64_t arg,const uint64_t*more,uint64_t 
 static int join_guest(uint64_t id,uint64_t*result,int*halted){if(id>=LX_THREADS||id==current_thread_id())return 1;EnterCriticalSection(&thread_lock);GuestThread*t=&threads[id];
  HANDLE h=t->handle;if(!h||t->detached){LeaveCriticalSection(&thread_lock);return 1;}LeaveCriticalSection(&thread_lock);if(WaitForSingleObject(h,INFINITE)!=WAIT_OBJECT_0)return 1;
  EnterCriticalSection(&thread_lock);*result=t->result;if(halted)*halted=t->halted;CloseHandle(t->handle);memset(t,0,sizeof(*t));LeaveCriticalSection(&thread_lock);return 0;}
-static const Host hosts[];static void start_self(void);static void start_mutexes(void);static void start_agc(void);
+static const Host hosts[];static void start_self(void);static void start_mutexes(void);static void start_agc(void);static void start_gnm(void);static void start_yields(void);
 "#,
     mappings!(),
-    r#"static unsigned __stdcall service_request(void*value){char*line=value,*cursor=line;unsigned long long request,thread,a,b,c,d=0;char op[16];
- if(sscanf(cursor,"REQ %llx %llx %15s",&request,&thread,op)!=3){free(line);return 1;}cursor=strchr(cursor,' ');cursor=strchr(cursor+1,' ');cursor=strchr(cursor+1,' ')+1;
- if(!strcmp(op,"READ")&&sscanf(cursor+5,"%llx %llx",&a,&b)==2){EnterCriticalSection(&output_lock);printf("RES %llx ",request);for(size_t i=0;i<b;i++)printf("%02x",guest_base[a+i]);printf("\n");fflush(stdout);LeaveCriticalSection(&output_lock);}
- else if(!strcmp(op,"WRITE")){char*data;if(sscanf(cursor+6,"%llx %llx",&a,&b)==2&&(data=strchr(strchr(cursor+6,' ')+1,' '))){data++;for(size_t i=0;i<b;i++){unsigned v;sscanf(data+i*2,"%2x",&v);guest_base[a+i]=(unsigned char)v;}output("RES %llx OK\n",request);}}
- else if(!strcmp(op,"MAP")&&sscanf(cursor+4,"%llx %llx %llx %llx",&a,&b,&c,&d)>=2){a=map_place(a,b,d);output("RES %llx MAPPED %llx\n",request,a&&commit_guest(a,b,PAGE_READWRITE)?a:0);}
- else if(!strcmp(op,"UNMAP")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2&&b&&a+b>=a&&a+b<=LX_GUEST_SIZE&&VirtualFree(guest_base+a,(size_t)b,MEM_DECOMMIT))output("RES %llx OK\n",request);
- else if(!strcmp(op,"PROTECT")&&sscanf(cursor+8,"%llx %llx %llx",&a,&b,&c)==3&&protect_guest(a,b,(unsigned)c))output("RES %llx OK\n",request);
- else if(!strcmp(op,"QUERY")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2){int ok=a+b>=a&&a+b<=LX_GUEST_SIZE;uint64_t p=a;MEMORY_BASIC_INFORMATION m;
-  while(ok&&p<a+b){if(!VirtualQuery(guest_base+p,&m,sizeof m)||m.State!=MEM_COMMIT)ok=0;else p=(uint64_t)((unsigned char*)m.BaseAddress+m.RegionSize-guest_base);}
-  if(ok&&!b)ok=VirtualQuery(guest_base+a,&m,sizeof m)&&m.State==MEM_COMMIT;output("RES %llx MAPPED %d\n",request,ok);}
- else if(!strcmp(op,"BASE"))output("RES %llx BASE %llx\n",request,(unsigned long long)(uintptr_t)guest_base);
- else if(!strcmp(op,"SPAWN")){long priority;int detached;if(sscanf(cursor+6,"%llx %llx %llx %d %ld",&a,&b,&c,&detached,&priority)==5&&!spawn_guest(a,b,0,c,detached,&a))output("RES %llx CALL %llx 0\n",request,a);else output("RES %llx ERROR\n",request);}
- else if(!strcmp(op,"JOIN")&&sscanf(cursor+5,"%llx",&a)==1&&!join_guest(a,&b,0))output("RES %llx CALL %llx %llx\n",request,a,b);
- else if(!strcmp(op,"DETACH")&&sscanf(cursor+7,"%llx",&a)==1&&a<LX_THREADS&&threads[a].handle&&!threads[a].detached){threads[a].detached=1;output("RES %llx CALL %llx 0\n",request,a);}
- else if(!strcmp(op,"DTORS")&&sscanf(cursor+6,"%llx",&a)==1&&a){InterlockedExchange64(&thread_exit_hook,(LONG64)a);output("RES %llx CALL 0 0\n",request);}
- /* A function that halts has no result, so its answer is ERROR. Its thread says why on stderr. */
- else if(!strcmp(op,"INVOKE")){int halted=1;if(sscanf(cursor+7,"%llx %llx",&a,&b)==2&&!spawn_guest(a,b,0,0x100000,0,&a)&&!join_guest(a,&c,&halted)&&!halted)output("RES %llx CALL 0 %llx\n",request,c);else output("RES %llx ERROR\n",request);}
- else if(!strcmp(op,"FUNCTION")){int halted=1;uint64_t more[3];unsigned long long m0,m1,m2;if(sscanf(cursor+9,"%llx %llx %llx %llx %llx",&a,&b,&m0,&m1,&m2)==5&&(more[0]=m0,more[1]=m1,more[2]=m2,!spawn_guest(a,b,more,0x100000,0,&a))&&!join_guest(a,&c,&halted)&&!halted)output("RES %llx CALL 0 %llx\n",request,c);else output("RES %llx ERROR\n",request);}
- else output("RES %llx ERROR\n",request);free(line);return 0;}
-static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16384];while(fgets(line,sizeof(line),stdin)){if(!strncmp(line,"RES ",4)){unsigned long long id;int used=0;
+    requests!(),
+    r#"static unsigned __stdcall protocol_reader(void*unused){(void)unused;char line[16384];while(fgets(line,sizeof(line),stdin)){if(!strncmp(line,"RES ",4)){unsigned long long id;int used=0;
  if(sscanf(line,"RES %llx %n",&id,&used)==1&&id){Pending*p=find_slot(id);if(p){EnterCriticalSection(&p->lock);if(p->id==id){strncpy(p->text,line+used,sizeof(p->text)-1);p->text[strcspn(p->text,"\r\n")]=0;p->done=1;WakeAllConditionVariable(&p->changed);}LeaveCriticalSection(&p->lock);}}}
  /* The handle is closed at once: one kept per request keeps every finished thread in the process. */
  else if(!strncmp(line,"REQ ",4)){char*copy=_strdup(line);uintptr_t service=copy?_beginthreadex(0,0,service_request,copy,0,0):0;if(service)CloseHandle((HANDLE)service);else free(copy);}}return 0;}
 static int start_protocol(void){InitializeCriticalSection(&output_lock);InitializeCriticalSection(&thread_lock);InitializeCriticalSection(&slot_lock);InitializeConditionVariable(&slot_free);for(size_t i=0;i<LX_PENDING;i++){InitializeCriticalSection(&pending[i].lock);InitializeConditionVariable(&pending[i].changed);}context_slot=TlsAlloc();if(context_slot==TLS_OUT_OF_INDEXES)return 1;
- exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);if(open_slots())return 1;start_watch();start_self();start_mutexes();start_agc();return 0;}
+ exception_handler=AddVectoredExceptionHandler(0,report_exception);if(!exception_handler)return 1;uintptr_t reader=_beginthreadex(0,0,protocol_reader,0,0,0);if(!reader)return 1;CloseHandle((HANDLE)reader);if(open_slots())return 1;start_watch();start_self();start_mutexes();start_agc();start_gnm();start_yields();return 0;}
 /* Main has stopped and reported DONE, so the process ends, as the guest's exit ends every thread:
    a thread that has not finished (one waiting on a request lift-run no longer answers) is ended. */
 static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].handle){if(WaitForSingleObject(threads[i].handle,0)!=WAIT_OBJECT_0)TerminateThread(threads[i].handle,0);WaitForSingleObject(threads[i].handle,INFINITE);CloseHandle(threads[i].handle);threads[i].handle=0;}if(exception_handler){RemoveVectoredExceptionHandler(exception_handler);exception_handler=0;}if(context_slot!=TLS_OUT_OF_INDEXES){TlsFree(context_slot);context_slot=TLS_OUT_OF_INDEXES;}}
@@ -99,7 +87,9 @@ static void stop_threads(void){for(size_t i=2;i<LX_THREADS;i++)if(threads[i].han
     host_call!(),
     mutexes!(),
     agc!(),
-    r#"void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){lx_ending(c);return;}if(answers_self(c,x)||answers_mutex(c,x)||answers_agc(c,x))return;
+    gnm!(),
+    yields!(),
+    r#"void lx_host_import(Cpu*c,uint32_t x){if(InterlockedCompareExchange(&lifecycle_fault,0,0)){lx_ending(c);return;}if(answers_self(c,x)||answers_mutex(c,x)||answers_agc(c,x)||answers_gnm(c,x)||answers_yield(c,x))return;
  uint64_t value;int integer;if(host_call(c,x,&value,&integer))return;if(integer)c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);}
 "#
 );
