@@ -519,6 +519,22 @@ both (a `lateral` action is recorded from the landing). Per piece ≤ 3 captures
 landed, settled) instead of ≤ 5. The fps readout adds **fps away from captures** (frames
 ending > 1 s from any capture's request/reply; `play_frames.away`) beside the plain fps.
 
+### `neptunia-play` (05:04:44–05:14:41, **bus 02**, single run)
+
+Host `f42ef961…` (merged main `3abdfe1`: nxrs window port `8865bb9`, `PSXRS_GPU_BUS`), the
+Neptunia copy relinked against it (image `dfc19be4…`), `--env PSXRS_LIFT_MUTEX_HOST=1` (G44:
+S7a mutex fast path off). Log: "RTX 5090 at PCI bus 02"; lane 1 ran on bus 04 meanwhile.
+Route 6/6, no retry; tutorial closed at 260 s; probes, then 23 move/camera/attack cycles to
+553 s (sustain completed). **20.1 fps** over 295 s of movement (5,936 flips; presents 20.1),
+median 44.5 ms, p95 53.1, p99 143, 169 stalls > 100 ms (max 4.0 s); away from captures 19.8.
+Machine load 30% (18–71%). **No crash**: player exit 0, no runtime fault, clean quit, outcome
+completed. Window (live query of the player's HWND at ~5 min): style `0x16CF0000`
+(`WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN`: caption, sizing frame, min/max —
+draggable), ex-style `0x100` (no topmost/no-activate), 3 visible windows above it (normal
+z-order), not foreground; the log line names the nxrs-style window. Not seen by eye.
+Screenshots: `build/play/20261204-050444-neptunia-play/game/captures/075-sustain.png`,
+`086-sustain.png`, `097-sustain.png` (kept for the owner).
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
