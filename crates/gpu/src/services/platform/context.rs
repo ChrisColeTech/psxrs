@@ -1,5 +1,3 @@
-use std::ffi::CStr;
-
 use ash::{Entry, Instance, vk};
 
 use super::device_features::Supported;
@@ -58,10 +56,11 @@ impl Context {
         let application = vk::ApplicationInfo::default()
             .application_name(APPLICATION_NAME)
             .api_version(vk::API_VERSION_1_3);
-        let surface = [
-            ash::khr::surface::NAME.as_ptr(),
-            ash::khr::win32_surface::NAME.as_ptr(),
-        ];
+        let surface = if presenting {
+            super::present_support::instance_extensions(&entry)?
+        } else {
+            Vec::new()
+        };
         let create = vk::InstanceCreateInfo::default()
             .application_info(&application)
             .enabled_extension_names(if presenting { &surface } else { &[] });
@@ -123,9 +122,13 @@ impl Context {
             ash::ext::depth_clip_enable::NAME.as_ptr(),
         ];
         extensions.extend(supported.extensions());
-        if presenting {
+        let mut maintenance = if presenting {
             extensions.push(ash::khr::swapchain::NAME.as_ptr());
-        }
+            extensions.push(ash::ext::swapchain_maintenance1::NAME.as_ptr());
+            Some(super::present_support::device_feature(instance, physical)?)
+        } else {
+            None
+        };
         let mut chained = Supported::chained();
         let device_info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queue_info)
@@ -134,7 +137,10 @@ impl Context {
             .push_next(&mut clip_range)
             .push_next(&mut clip_enable)
             .push_next(&mut vulkan13);
-        let device_info = chained.chain(&supported, device_info);
+        let mut device_info = chained.chain(&supported, device_info);
+        if let Some(feature) = &mut maintenance {
+            device_info = device_info.push_next(feature);
+        }
         // SAFETY: queue family belongs to physical and all pointed arrays live through the call.
         let device = unsafe { instance.create_device(physical, &device_info, None) }
             .map_err(|error| vk_error("logical-device creation", error))?;
@@ -175,15 +181,6 @@ impl Context {
                 index: crate::constants::PHYSICAL_DEVICE_INDEX,
                 reason: format!("no memory type with {flags:?}"),
             })
-    }
-
-    pub fn device_name(&self) -> Result<String, Error> {
-        // SAFETY: Vulkan guarantees device_name is a null-terminated fixed-size C string.
-        let name = unsafe { CStr::from_ptr(self.properties.device_name.as_ptr()) };
-        let Place { bus, device, .. } = self.place;
-        name.to_str()
-            .map(|name| format!("{name} at PCI bus {bus:02x}, device {device:02x}"))
-            .map_err(|error| Error::Driver(format!("device name is not UTF-8: {error}")))
     }
 }
 

@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
+use super::close_gate::CloseGate;
 use super::executor::Executor;
 use super::frame_dump;
 use super::phases::{Phase, timed};
@@ -31,7 +32,7 @@ pub struct HostOptions {
 /// queue holds the presenter's.
 pub struct Host {
     pub(super) pacing: Arc<super::pacing::Pacer>,
-    presenter: Mutex<Presenter>,
+    presenter: CloseGate<Presenter>,
     executor: Mutex<Executor>,
     renderer: Mutex<DeviceRenderer>,
     pub(super) frame_dump: Option<PathBuf>,
@@ -54,7 +55,7 @@ impl Host {
         Ok(Self {
             pacing,
             shown: presenter.shown.clone(),
-            presenter: Mutex::new(presenter),
+            presenter: CloseGate::new(presenter),
             executor: Mutex::new(Executor::new()?),
             renderer: Mutex::new(renderer),
             frame_dump: options.frame_dump,
@@ -82,7 +83,7 @@ impl Host {
 
     /// The frame last presented: width, height and its texels as B, G, R, A bytes.
     pub fn last_frame(&self) -> Option<(u32, u32, Vec<u8>)> {
-        let mut presenter = self.lock().ok()?;
+        let mut presenter = self.presenter.retained().ok()?;
         let (shape, bytes) = presenter.last_surface().ok()??;
         drop(presenter);
         Some((shape.width, shape.height, shape.to_bgra(&bytes)))
@@ -95,9 +96,12 @@ impl Host {
     }
 
     pub(super) fn lock(&self) -> Result<std::sync::MutexGuard<'_, Presenter>, Error> {
-        self.presenter
-            .lock()
-            .map_err(|_| Error::Driver("the presenter lock is poisoned".into()))
+        self.presenter.enter()
+    }
+
+    /// Off the UI thread: stop new access, drain the current presentation, detach its surface.
+    pub fn close_window(&self) -> Result<(), Error> {
+        self.presenter.close(Presenter::detach)
     }
 }
 

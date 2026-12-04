@@ -30,6 +30,12 @@ pub trait FrontHost {
     /// The user asked to close the window: the X, Escape, or the console's close.
     fn quit_requested(&mut self);
 
+    /// Poll after quit_requested while the message loop keeps HWND alive. True only after
+    /// all presentation users have drained/detached. Never block the window thread on WSI.
+    fn close_ready(&mut self) -> Result<bool, String> {
+        Ok(true)
+    }
+
     /// The window exists: `handle` is its native handle, for a run that shows its frames inside
     /// it. Called once, before the first message is dispatched.
     fn window_ready(&mut self, _handle: isize) {}
