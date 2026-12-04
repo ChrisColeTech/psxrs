@@ -8,6 +8,7 @@ fn slot_host_lifecycle() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
+    let _alone = super::alone();
     if std::env::var_os("PSXRS_SLOT_LIFECYCLE_CHILD").is_none() {
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args([

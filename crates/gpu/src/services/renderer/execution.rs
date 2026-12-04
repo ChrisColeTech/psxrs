@@ -4,12 +4,16 @@ use crate::services::flushes::Flush;
 use os::GuestAccess;
 
 impl Renderer for DeviceRenderer {
+    /// Prepares the draw here and queues it for the recorder (`recorder.rs`).
     fn draw(
         &mut self,
         registers: &Registers,
         draw: &Draw,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
+        for recorded in self.recorder.returned() {
+            self.pool.keep_request(recorded);
+        }
         let request = self.request(registers, draw, memory)?;
         draw_log::log(request.as_ref());
         let Some(request) = request else {
@@ -20,18 +24,14 @@ impl Renderer for DeviceRenderer {
             pool.keep_request(request);
             return Err(error);
         }
-        crate::services::measured::draw(
-            request,
-            |it| self.device.record_overlapped(it),
-            |it| pool.keep_request(it),
-        )
+        self.recorder.record(request)
     }
 
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
-        self.device.finish(why)
+        self.recorder.finish(why)
     }
 
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
-        self.device.send(why)
+        self.recorder.send(why)
     }
 }

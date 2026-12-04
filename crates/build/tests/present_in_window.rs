@@ -76,6 +76,7 @@ impl FrontHost for Host {
                 gpu::Host::create(gpu::HostOptions {
                     window: Some(handle),
                     frame_dump: None,
+                    pipeline_cache: None,
                 })
                 .expect("host")
             });

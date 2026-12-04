@@ -2,6 +2,7 @@ use ash::{Entry, Instance, vk};
 
 use super::device_features::Supported;
 use super::device_order::Place;
+use super::pipeline_cache::{Maker, PipelineCache};
 use crate::constants::APPLICATION_NAME;
 use crate::model::Error;
 
@@ -30,9 +31,12 @@ pub(crate) struct Context {
     pub max_anisotropy: Option<f32>,
     pub supported: Supported,
     pub place: Place,
+    /// Every pipeline this device makes goes through it; kept per title (docs/12 F9).
+    pub pipeline_cache: PipelineCache,
 }
 
 struct DeviceParts {
+    pipeline_cache: PipelineCache,
     physical: vk::PhysicalDevice,
     device: ash::Device,
     queue: vk::Queue,
@@ -80,6 +84,7 @@ impl Context {
                 max_anisotropy: parts.max_anisotropy,
                 supported: parts.supported,
                 place: parts.place,
+                pipeline_cache: parts.pipeline_cache,
             }),
             Err(error) => {
                 // SAFETY: instance was created above and no device escaped on failure.
@@ -150,7 +155,11 @@ impl Context {
         let properties = unsafe { instance.get_physical_device_properties(physical) };
         // SAFETY: physical belongs to instance and output structs are returned by value.
         let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
+        let pipeline_cache = PipelineCache::create(&device, Maker::of(&properties))
+            // SAFETY: the device was made above, and nothing else holds it yet.
+            .inspect_err(|_| unsafe { device.destroy_device(None) })?;
         Ok(DeviceParts {
+            pipeline_cache,
             physical,
             device,
             queue,
@@ -164,28 +173,11 @@ impl Context {
             place,
         })
     }
-
-    /// A memory type that satisfies `requirements` and has every flag in `flags`.
-    pub fn memory_type(
-        &self,
-        requirements: vk::MemoryRequirements,
-        flags: vk::MemoryPropertyFlags,
-    ) -> Result<u32, Error> {
-        (0..self.memory.memory_type_count)
-            .find(|index| {
-                let supported = requirements.memory_type_bits & (1 << index) != 0;
-                let available = self.memory.memory_types[*index as usize].property_flags;
-                supported && available.contains(flags)
-            })
-            .ok_or_else(|| Error::Device {
-                index: crate::constants::PHYSICAL_DEVICE_INDEX,
-                reason: format!("no memory type with {flags:?}"),
-            })
-    }
 }
 
 impl Drop for Context {
     fn drop(&mut self) {
+        self.pipeline_cache.finish(&self.device);
         // SAFETY: this context owns the device and instance, and resources drop before it.
         unsafe {
             self.device.destroy_device(None);

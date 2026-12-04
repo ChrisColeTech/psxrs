@@ -100,3 +100,48 @@ an A/B.
    implementations, counts and invariants exact.
 3. GPU (grant): one long Neptunia combat run with zero refusals and no `int 0x44` before F6
    becomes the default.
+
+**Built (opt-in `PSXRS_LIFT_SYNC=1`).** `runner_transport_c/sync.rs` (call sites: `answers_sync`
+in `lx_host_import`, `start_sync` in `start_protocol`); `WaitOnAddress`/`WakeByAddress*` loaded
+from `api-ms-win-core-synch-l1-2-0.dll` at start (no link change). os: conditions are sealed
+guest slots (`startup_cond.rs`, seal "PSXRCND!"), freed on destroy; `startup_mutex/make.rs`
+makes static mutexes and conditions for the image (`LX_SYNC_MAKE` = the protocol index after
+S7a's seven, pinned by `runner_self`). CPU results: `round_trip::mutexes` passes every rule in
+all three modes (host 28,049 host calls, S7a 368–3,515, F6 15); `round_trip::sync_stress` 200
+rounds alternating F6 and host, every count exact (F6 ≈ 0.1 s and 40 host calls a round, host
+≈ 2.6 s and 510,000); `round_trip::teardown` now rotates S7a, host and F6: 6 × 150 rounds pass
+alone (one host-mode round 25 exceeded its 10-s watchdog once while the machine was loaded by
+the stress run and an A/B; not reproduced in 900 rounds since).
+
+**First Neptunia run** (`20261204-053520-f6-neptunia`, bus 02): route passed, 557.8 s, no refusal,
+halt or `int 0x44`; but from about 535 s thread 1 sat in an F6 condition wait (libc
+`scePthreadCondWait` from `0x1406f5d6c`) to the end, frames 0, while my builds held the machine at
+98–100%. Not passed. `b7dea2a` adds a line for any F6 wait over 5 s (object, sequence or word now
+and seen, mutex word) for the rerun.
+
+**Condition-wait review** (lead's four classes): a signal between the sequence read and
+`WaitOnAddress` (the compare value catches it; `seen` is read before the mutex is released);
+broadcast (no requeue: every waiter wakes and retakes the mutex itself); a timeout racing a
+signal (the sequence is re-read before the deadline, so a woken waiter answers 0 and a late
+signal wakes another); the retake of a contended mutex (CONTENDED set before sleeping, every
+unlock with it wakes one). No defect found, and every condition NID Neptunia imports is mapped
+(no signal can reach os's own conditions). `round_trip::cond_races` tests each class: 20,000
+ping-pong turns, 2,000 broadcast generations to six waiters while two threads hammer the mutex,
+2,000 timed waits racing signals with the mutex held after each; 100 rounds pass, F6 ≈ 0.13 s and
+33 host calls a round, host ≈ 2.6 s and 400,000. Found on the way: with timeouts under ~50 µs the
+**host** implementation lets a timed waiter starve a locker of the mutex (it retakes the moment
+its time is out); F6 does not. The probe uses 100–499 µs so that both pass.
+
+**Rerun** (`20261204-061411-f6-neptunia-2`, bus 04, host `6ecbefeb`, package `cc3b94b6`, nothing
+else on the CPU): route passed, 560.8 s to the time limit, ~20 fps to the end, no refusal, halt
+or `int 0x44`. 387 over-5-s lines, all idle pool workers (373 on one job condition); none for
+thread 1. Those whose sequence moved had slept through signals that woke one other waiter each
+(POSIX signal semantics) and returned at their next 5-s look: no lost wakeup. (The harness's
+"failed" is its playable acceptance: the 60 fps gate, audio drift, unreviewed input; not F6.)
+
+**F6 is the default** (lead, after the rerun). `PSXRS_LIFT_SYNC_HOST=1` keeps os's
+implementation for a whole run. S7a is deleted: the runner's `mutexes.rs`, and os's adoption,
+hand-back, RETRY, protocol calls and `ImageState`; the make calls are now the slow-call indexes
+from `0xfffffff0` (`SYNC_MAKE_INDEX`). G44's watch moved into F6 (a refused unlock prints once,
+up to 32). The round-trip probes hold one lock for the process variables their images inherit,
+so the 88 lift probes pass in parallel (60 s) as well as one at a time (148 s).

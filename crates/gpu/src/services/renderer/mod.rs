@@ -16,6 +16,7 @@ mod modules;
 mod pictures;
 mod pool;
 mod read_plan;
+mod recorder;
 pub(crate) mod request;
 mod samplers;
 mod sources;
@@ -46,7 +47,8 @@ use texture_reads::texture_watch;
 use vertex_range::Reach;
 
 pub(crate) struct DeviceRenderer {
-    device: RenderDevice,
+    /// The device, on the recorder's thread (`recorder.rs`).
+    recorder: recorder::Recorder,
     /// The PS4 programs' modules, and then the PS5's.
     modules: Modules,
     gfx10_modules: gfx10::modules::Modules,
@@ -68,7 +70,7 @@ fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
 impl DeviceRenderer {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
-            device: RenderDevice::create(context)?,
+            recorder: recorder::Recorder::new(RenderDevice::create(context)?)?,
             modules: Modules::new(context.supported.preserves_special_floats),
             gfx10_modules: gfx10::modules::Modules::default(),
             float_pairs: FloatPairs::new(context.format_features(float_pairs::FORMAT)),
@@ -124,8 +126,8 @@ impl DeviceRenderer {
             stages::load(registers, &mut self.modules, memory)
         });
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
-        let is_target = |address: u64| self.device.has_target(address);
-        let kept = |key: &request::TextureKey| self.device.kept_texture(key);
+        let is_target = |address: u64| self.recorder.has_target(address);
+        let kept = |key: &request::TextureKey| self.recorder.kept_texture(key);
         let device: bound::Device = (&is_target, &kept);
         timed(Phase::Reads, || {
             self.pool.draw_begins();
@@ -145,7 +147,7 @@ impl DeviceRenderer {
             let (indices, ends) = bindings::indices(draw, memory, &mut self.pool)?;
             let offset = bindings::vertex_offset(&vertex)?;
             let reach = Reach::indexed(ends, offset, draw.instances);
-            let robust = self.device.robust_buffers();
+            let robust = self.recorder.robust_buffers();
             Ok(Some(DrawRequest {
                 color,
                 depth,

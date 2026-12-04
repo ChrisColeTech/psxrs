@@ -18,11 +18,17 @@ use crate::services::platform::ticks;
 #[cfg(windows)]
 mod agc;
 #[cfg(windows)]
+mod cond_races;
+#[cfg(windows)]
 mod gnm;
 #[cfg(windows)]
 mod lifecycle;
 #[cfg(windows)]
 mod mutexes;
+#[cfg(windows)]
+mod reap;
+#[cfg(windows)]
+mod sync_stress;
 #[cfg(windows)]
 mod teardown;
 #[cfg(windows)]
@@ -152,9 +158,9 @@ fn an_imports_round_trip_step_by_step() {
         test: Some(Arc::new(test)),
     };
     transit::enable();
-    // The host's round trip: the image must not answer the mutexes itself (S7a; the default).
+    // The host's round trip: the image must not answer the mutexes itself (F6 is the default).
     // SAFETY: this opt-in benchmark is the only test that reads or writes the variable.
-    unsafe { std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE") };
+    unsafe { std::env::set_var("PSXRS_LIFT_SYNC_HOST", "1") };
     for case in ["1", "2"] {
         std::fs::write(folder.join("case.txt"), case).unwrap();
         let (begin, clock) = (ticks(), Instant::now());
@@ -168,17 +174,15 @@ fn an_imports_round_trip_step_by_step() {
         assert!(steps.len() >= 5_000, "{} calls stamped", steps.len());
         report(case, &steps, per_micro, others, seconds);
     }
-    // Case 1 again with the image answering the uncontended mutex calls: the host's calls left.
+    // Case 1 again with F6 answering the mutex calls: the host's calls left.
     // SAFETY: as above.
-    unsafe { std::env::set_var("PSXRS_LIFT_MUTEX_IMAGE", "1") };
+    unsafe { std::env::remove_var("PSXRS_LIFT_SYNC_HOST") };
     std::fs::write(folder.join("case.txt"), "1").unwrap();
     let _ = transit::take();
     let clock = Instant::now();
     assert_eq!(lift_run::execute(&package, true, &devices), Ok(()));
     let seconds = clock.elapsed().as_secs_f64();
     let left = transit::take().len();
-    // SAFETY: as above.
-    unsafe { std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE") };
     eprintln!("case 1, image answering: {left} host calls in all, run {seconds:.3} s");
     assert!(
         left < 100,

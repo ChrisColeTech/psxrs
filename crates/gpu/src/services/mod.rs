@@ -39,6 +39,7 @@ pub use gfx10::{Gfx10Counts, Gfx10Queue, HostSource};
 pub use gfx10_textures::{Gfx10Textures, take_gfx10_textures};
 pub use gfx10_times::{Gfx10Times, Spent as Gfx10Spent, take_gfx10_times};
 pub use host::{Host, HostOptions};
+pub use measured::read_kinds::READ_KINDS;
 pub use measured::{start_measuring, take_measures};
 pub use new_targets::{NewTargets, take_new_targets};
 pub use phases::take_phases;

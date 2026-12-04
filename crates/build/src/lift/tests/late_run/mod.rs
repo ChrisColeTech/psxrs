@@ -25,7 +25,8 @@ pub(super) const KERNEL: (char, &str) = ('K', "libkernel");
 const LATE: (char, &str) = ('L', "libLate");
 
 /// The probes that run the image (here and `round_trip`) share process-wide state: the host's
-/// call recorder (`transit`) and `PSXRS_LIFT_MUTEX_IMAGE`. Each holds this while it runs, so the
+/// call recorder (`transit`) and the variables their images inherit (`PSXRS_LIFT_SYNC_HOST`,
+/// `PSXRS_LIFT_GNM_HOST`, ...). Each holds this while it runs, so the
 /// harness never interleaves two of them (one's `transit::take` drained another's calls).
 static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 

@@ -91,11 +91,11 @@ impl Graphics<'_> {
             .color_blend_state(&blend)
             .layout(self.pipeline_layout)
             .push_next(&mut rendering)];
+        let cache = context.pipeline_cache.handle();
         // SAFETY: every pointed-to state struct lives until the call returns; the modules and
         // layout are live; dynamic rendering was enabled at device creation.
-        let pipelines =
-            unsafe { device.create_graphics_pipelines(vk::PipelineCache::null(), &info, None) }
-                .map_err(|(_, error)| vk_error("graphics-pipeline creation", error))?;
+        let pipelines = unsafe { device.create_graphics_pipelines(cache, &info, None) }
+            .map_err(|(_, error)| vk_error("graphics-pipeline creation", error))?;
         self.pipeline = pipelines
             .first()
             .copied()

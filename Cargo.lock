@@ -212,6 +212,7 @@ dependencies = [
  "input",
  "os",
  "png",
+ "sha2",
  "shader",
  "windows-sys 0.61.2",
 ]

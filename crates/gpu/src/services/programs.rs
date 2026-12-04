@@ -30,10 +30,11 @@ pub struct GuestProgram {
     pub code: Vec<u8>,
 }
 
+/// Counted as program reads for the frame rows (`measured::read_kinds`).
 fn read(memory: &dyn GuestAccess, address: u64, count: usize) -> Result<Vec<u8>, Error> {
+    use crate::services::measured::read_kinds::{PROGRAMS, counted};
     let mut bytes = vec![0u8; count];
-    memory
-        .read(address, &mut bytes)
+    counted(PROGRAMS, count as u64, || memory.read(address, &mut bytes))
         .map_err(|error| Error::Guest(error.to_string()))?;
     Ok(bytes)
 }

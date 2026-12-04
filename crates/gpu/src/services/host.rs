@@ -25,6 +25,8 @@ pub struct HostOptions {
     pub window: Option<isize>,
     /// A folder that receives the first flips as PNG files.
     pub frame_dump: Option<PathBuf>,
+    /// The file the device's pipeline cache is kept in, per title (docs/12 F9).
+    pub pipeline_cache: Option<PathBuf>,
 }
 
 /// Locks are taken in the order executor, renderer, presenter; whoever uses the device's
@@ -50,6 +52,9 @@ impl Host {
         pacing: Arc<super::pacing::Pacer>,
     ) -> Result<Self, Error> {
         let presenter = Presenter::create(options.window)?;
+        if let Some(path) = &options.pipeline_cache {
+            eprintln!("{}", presenter.context().keep_pipeline_cache(path)?);
+        }
         let renderer = DeviceRenderer::create(presenter.context())?;
         Ok(Self {
             pacing,
@@ -99,8 +104,18 @@ impl Host {
     }
 
     /// Off the UI thread: stop new access, drain the current presentation, detach its surface.
+    /// The title's pipeline cache is saved then: a run's process ends after this without
+    /// dropping the device, so a save at drop alone never happens (docs/12 F9).
     pub fn close_window(&self) -> Result<(), Error> {
-        self.presenter.close(Presenter::detach)
+        let closed = self.presenter.close(Presenter::detach);
+        if let Ok(presenter) = self.presenter.retained() {
+            match presenter.context().save_pipeline_cache() {
+                Ok(Some(line)) => eprintln!("{line}"),
+                Ok(None) => {}
+                Err(error) => eprintln!("pipeline cache not saved: {error}"),
+            }
+        }
+        closed
     }
 }
 

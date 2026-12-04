@@ -90,6 +90,7 @@ fn surfaces_are_presented_linear_and_tiled() {
     let host = gpu::Host::create(gpu::HostOptions {
         window,
         frame_dump: frame_dump.clone(),
+        pipeline_cache: None,
     })
     .expect("host");
     println!("graphics: {}", host.describe().expect("describe"));

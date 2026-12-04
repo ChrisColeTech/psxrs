@@ -20,7 +20,6 @@ pub(crate) struct MutexObject {
     /// under the state lock and notifies it afterwards. A waiter looks at the owner and falls
     /// asleep here in one hold of that lock, so it cannot miss the notification.
     pub(crate) wake: Arc<Condvar>,
-    pub(crate) image: crate::startup_mutex::image::ImageState,
 }
 
 pub(crate) use crate::startup_cond_waiters::ConditionObject;
