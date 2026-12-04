@@ -15,7 +15,6 @@ use super::frame_dump;
 use super::phases::{Phase, timed};
 use super::platform::Presenter;
 use super::renderer::DeviceRenderer;
-use crate::constants::HOST;
 use crate::model::Error;
 use from_memory::shape;
 
@@ -106,7 +105,7 @@ impl Host {
 }
 
 fn refuse(operation: &str, error: Error) -> RegistryError {
-    RegistryError::new(HOST, operation, error.to_string())
+    error.into_registry(operation)
 }
 
 impl GraphicsHost for Host {
@@ -121,10 +120,10 @@ impl GraphicsHost for Host {
         surface: Option<&Surface>,
         memory: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
-        let flip = self.flips.fetch_add(1, Ordering::Relaxed);
         let failed = |error: Error| refuse("present", error);
         let mut renderer = timed(Phase::Waits, || self.renderer()).map_err(failed)?;
         let mut presenter = self.lock().map_err(failed)?;
+        let flip = self.flips.fetch_add(1, Ordering::Relaxed);
         let Some(surface) = surface else {
             return presenter.present_blank().map_err(failed);
         };

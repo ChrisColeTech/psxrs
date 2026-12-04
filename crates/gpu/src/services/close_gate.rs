@@ -1,5 +1,8 @@
 //! Serialize detachment with in-flight device access; refuse newcomers once close begins.
-use crate::{constants::present::CLOSED, model::Error};
+use crate::{
+    constants::present::{CLOSED, LOCK_POISONED},
+    model::Error,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
@@ -17,19 +20,32 @@ impl<T> CloseGate<T> {
     }
 
     pub fn enter(&self) -> Result<MutexGuard<'_, T>, Error> {
-        if self.closing.load(Ordering::Acquire) {
-            return Err(Error::Driver(CLOSED.into()));
-        }
+        self.enter_after_check(|| {})
+    }
+
+    fn enter_after_check(&self, before_lock: impl FnOnce()) -> Result<MutexGuard<'_, T>, Error> {
+        self.check()?;
+        before_lock();
         let value = self.retained()?;
-        if self.closing.load(Ordering::Acquire) {
-            return Err(Error::Driver(CLOSED.into()));
-        }
+        self.check()?;
         Ok(value)
+    }
+
+    fn check(&self) -> Result<(), Error> {
+        if self.value.is_poisoned() {
+            return Err(Error::Driver(LOCK_POISONED.into()));
+        }
+        if self.closing.load(Ordering::Acquire) {
+            return Err(Error::LifecycleStop(CLOSED.into()));
+        }
+        Ok(())
     }
 
     /// Capture of the retained last frame remains available after surface detachment.
     pub fn retained(&self) -> Result<MutexGuard<'_, T>, Error> {
-        self.value.lock().map_err(|_| Error::Driver(CLOSED.into()))
+        self.value
+            .lock()
+            .map_err(|_| Error::Driver(LOCK_POISONED.into()))
     }
 
     pub fn close(&self, detach: impl FnOnce(&mut T) -> Result<(), Error>) -> Result<(), Error> {

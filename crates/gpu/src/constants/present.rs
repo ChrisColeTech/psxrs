@@ -8,3 +8,4 @@ pub const SURFACE_REQUIRED: &str =
 pub const CLOSED: &str = "presentation is closed";
 pub const FAILED: &str = "presentation stopped after an earlier failure";
 pub const RETIRE_FATAL: &str = "fatal: cannot prove presentation retirement; terminating process";
+pub const LOCK_POISONED: &str = "the presentation close gate lock is poisoned";

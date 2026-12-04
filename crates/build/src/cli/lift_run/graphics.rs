@@ -96,8 +96,11 @@ impl Graphics {
     }
 
     fn host(&self) -> Result<&gpu::Host, RegistryError> {
-        let closed = || RegistryError::new("gpu", "device", "presentation is closed");
-        let closing = self.closing.lock().map_err(|_| closed())?;
+        let closed = || RegistryError::new(os::LIFECYCLE_STOP, "device", "presentation is closed");
+        let closing = self
+            .closing
+            .lock()
+            .map_err(|error| RegistryError::new("gpu", "device", error.to_string()))?;
         if *closing {
             return Err(closed());
         }
@@ -144,7 +147,7 @@ impl GraphicsHost for Graphics {
     fn present_rendered(&self, surface: &Surface) -> Result<bool, RegistryError> {
         let host = self.host()?;
         // When it shows nothing, the flip goes on to `present`, which counts it.
-        let counted = |shown: &Result<bool, RegistryError>| *shown != Ok(false);
+        let counted = |shown: &Result<bool, RegistryError>| *shown == Ok(true);
         measure_when(Kind::Flip, || host.present_rendered(surface), counted)
     }
 
@@ -153,8 +156,8 @@ impl GraphicsHost for Graphics {
         buffers: &[(CommandBuffer, CommandBuffer)],
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
-        self.dump(buffers, memory)?;
         let host = self.host()?;
+        self.dump(buffers, memory)?;
         measure(Kind::Submit, || host.submit(buffers, memory))
     }
 
@@ -168,14 +171,5 @@ impl GraphicsHost for Graphics {
 }
 
 #[cfg(test)]
-mod close_tests {
-    use super::*;
-    #[test]
-    fn closing_before_first_graphics_call_never_creates_a_device_or_surface() {
-        let graphics = create(Some(-1));
-        graphics.close_window().unwrap();
-        assert!(graphics.host().is_err());
-        assert!(graphics.host.get().is_none());
-        graphics.close_window().unwrap();
-    }
-}
+#[path = "tests/graphics_close.rs"]
+mod close_tests;
