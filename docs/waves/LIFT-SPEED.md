@@ -194,5 +194,54 @@ needs AVX2, BMI2 and FMA on the machine that runs the package (any Intel since H
 Excavator). The build runs where it is played, so this holds unless a package is copied to an
 older CPU.
 
+## 6. Built (2026-12-04, branch `wave-audit-exec`)
+
+- **Item 6, the dispatch trace inline** (`02cec7b6`): the table tests `lx_dispatch_trace` (no
+  longer static) and calls `lx_trace_dispatch` only when tracing is not off. Probes that hook the
+  trace store 3 for off (`runner::EVERY_DISPATCH`) so they still count every dispatch.
+- **Item 3, MXCSR once per thread** (`a2fe317a`): `enter_guest` loads the guest's MXCSR and puts
+  the caller's back; `lx_host_import` puts the host's back around the import. Lifted functions no
+  longer save, load and restore it at entry, at every call and at every exit. `ldmxcsr`/`fxrstor`
+  load the hardware; `stmxcsr`/`fxsave` and the fenv helper fold its flags into `c->mxcsr` first.
+  Harnesses call lifted code through `lx_guest_call`, as the runner does. form_compare then found
+  one form (`vaddps`, both operands NaN) the compiler had answered with the second operand's NaN:
+  add and multiply were commutative to it. They are now the instruction itself (inline asm).
+- **Item 1, flag liveness** (`862370d5`, `flag_live.rs`, `flag_scan.rs`): a backward pass per
+  function. A flag-setting instruction whose earlier flags nobody reads records only its own
+  (`lx_flags_new`); one whose own flags nobody reads records nothing (`lx_flags_none`). Code the
+  pass does not understand, records under a condition and every exit except calls and returns read
+  every flag. **Calls and returns follow the SysV ABI** (psABI 3.2.1: the status flags have no role
+  in the calling sequence and are not preserved across calls): they publish `F.old` and a call
+  leaves no flag defined. Before, a call published every flag and the caller kept its own record
+  after the call, so the ABI mode changes only what a guest could see by reading flags across a
+  call, which compiled code does not do. `PSXRS_LIFT_EXACT_FLAGS=1` at build time gives the exact
+  mode (every call and return publishes every flag, as before); call_compare and stack_growth,
+  which compare the host's flags after calls and returns, use it. form_compare, compare_flags and
+  the executed tests pass in the ABI mode.
+- **f_14071c940 from the real build** (`neptunia-live`, items 1/3/6, `-O3 -march=x86-64-v3`), in
+  the E3 harness against the hand version: 32.9/31.5, 110.1/104.2, 744.1/698.9 ns for 8/64/512
+  entries: **within 6% of the hand-written liveness**, where the generated code was 2.2× slower.
+  Its 15 flag records: 7 `new`, 8 `none`.
+- **Neptunia correctness and numbers** (bus 02, run `build\play\20261204-094011-live-136`,
+  package `neptunia-live`: items 1, 3, 6 and E1's flags, ABI mode, `PSXRS_LIFT_SAMPLE=1`): route
+  passed through part 3 into combat, exit 0, no anomaly, combat rendered (sheets). Thread 1, the
+  same 21 combat rows as §5:
+
+| | rank-nep (`-O2`) | e1-o3 (flags only) | live-136 (items 1/3/6 + flags) |
+|---|---|---|---|
+| Frame | 34.9 ms | 27.8 ms | **18.9 ms** |
+| Lifted | 15.2 ms | 12.1 ms | **4.8 ms** |
+| Runner | 2.9 ms | 2.3 ms | **1.5 ms** |
+| Own work | 19.0 ms | 14.7 ms | **7.3 ms** |
+
+  The goal was thread 1's own work at about 7 ms a frame in combat.
+- **Tetris regression check** (bus 02, run `build\play\20261204-095516-tetris-live`, package
+  `tetris-live`, the same build): route passed into play, 65 s of verified active play at 60 fps,
+  every lateral, rotation and landing probe answered, 0 faults, no game over, exit 0. The scenario
+  reports "inconclusive: active state lost" at 210 s: its placement drops every piece in one
+  column, and the sheets show the board still playing. No hang or crash.
+- **Not run:** a Neptunia title run of the exact mode. The tests that compare flags across calls
+  use it; one run costs a full build and about 9 minutes on bus 02.
+
 **Recommended order:** E1 (cheap, one run) and E3 (scratch) now; then item 6's trace fix (S),
 item 3 (S–M), item 1 (L) and item 2 (M); E2 before committing to 4 and 5.
