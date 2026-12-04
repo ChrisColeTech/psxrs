@@ -336,6 +336,34 @@ stopped itself at 343 s (tutorial checkpoint not established), player exit 0, no
 Shared memory is now the default (`PSXRS_LIFT_VIEWS=off` keeps private memory). The host prints
 `lift memory: guest memory is shared (mirrored sections)` once per run when it uses the mirror.
 
+### f3-clean (bus 02, 06:39–06:45) and the look fix
+
+Host `f070caf1…` (main with F1 merged: submits now show 0 ms on the game's thread), image
+`93f5d5ea…`, progress only (`build\play\20261204-063915-f3-clean`). Route complete, exit 0,
+`lift memory: guest memory is shared (mirrored sections)`. Lane 1's player (PID 38304) was
+still on bus 02 for the first seconds. The harness line says "GPU 1 (bus 04)" while nvidia-smi
+showed this run's PID on bus 02: the harness's label is wrong, not the bus.
+
+| Run | Mode | Reads µs a draw: menus / battle / all | Watch look µs | Battle frame median |
+|---|---|---|---|---|
+| B2 (X9-PREPARE, write watch) | clean | — / ≈ 12.8 ms a frame / — | 1.74 | ≈ 51 ms |
+| f2-check (push, private) | checking | 271 / 749 / 307 | 2.65 | not comparable |
+| f3-check (push, shared) | checking | 188 / 490 / 195 | 3.64 | not comparable |
+| f3-clean (push, shared) | clean | 31 / 30 / 32 | 2.32 | 33–35 ms |
+
+Battle in f3-clean: about 8.8 ms of reads a frame (2.5 s per 10 s at ≈ 290 frames), 4.9 ms of
+them watch looks (2,760 looks a frame). F1 is in the same build, so the frame median is not F3's
+alone.
+
+**The look was not the bitmap check the plan expected.** At 2.3 µs it cost as much as the old
+cross-process call. The harvest touched every armed page: a `HashMap` remove to end the page's
+hot streak, about 9 ns a page, so 1,024 pages cost 9.5 µs. Fixed in `3ae16de8`: armed pages
+are skipped a 64-page word at a time, and a streak ends by age (`HOT_WINDOW` looks) instead of
+on every armed page. Opt-in bench `PSXRS_HARVEST_BENCH`, every page armed: 1 page 45 → 44 ns,
+64 pages 606 → 66 ns, 1,024 pages 9.5 → 0.46 µs, 4,096 pages 38 → 1.8 µs. Tests: a whole-word
+look reports only the written pages and protects them in runs; writes further apart than the
+window never make a page hot.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.
