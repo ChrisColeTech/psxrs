@@ -70,6 +70,7 @@ pub(crate) struct Port {
     /// Guest address of the label page (0 until the port is first opened).
     pub(crate) labels: u64,
     pub(crate) ticking: bool,
+    pub(crate) pacer: crate::video_out_flip::pacing::Pacer,
 }
 
 impl Default for Port {
@@ -95,6 +96,7 @@ impl Default for Port {
             vblank_queues: Vec::new(),
             labels: 0,
             ticking: false,
+            pacer: Default::default(),
         }
     }
 }

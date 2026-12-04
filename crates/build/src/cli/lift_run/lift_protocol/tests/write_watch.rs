@@ -7,6 +7,10 @@ use crate::constants::guest::{WATCH_PAGE, WATCH_REMEMBERED, WINDOW_SIZE};
 use crate::services::platform::ProcessMemory;
 
 const PAGE: u64 = WATCH_PAGE;
+#[path = "watch_cost.rs"]
+mod cost;
+#[path = "watch_many.rs"]
+mod many;
 #[path = "watch_scratch.rs"]
 mod scratch;
 

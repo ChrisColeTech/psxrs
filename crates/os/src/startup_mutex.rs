@@ -5,7 +5,9 @@
 //! 248-306` (initializer values, default error-checking type, destroy and unlock rules).
 //! `scePthreadMutexTimedlock(mutex, microseconds)` is ETIMEDOUT when its time passes, also for
 //! a relock by the owner; a recursive mutex is taken again. reference-matched: rps5e
-//! `ps5hle/pthread/sync.rs:394-418, 958-965`; shadPS4Plus `mutex.cpp:459` (the same relative call).
+//! `ps5hle/pthread/sync.rs:394-418, 958-965`; shadPS4Plus `mutex.cpp:459`. Also `image.rs`'s.
+
+pub mod image;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -27,7 +29,6 @@ const DESTROYED: u64 = 2;
 const ERROR_CHECK: u32 = 1;
 const RECURSIVE: u32 = 2;
 const ADAPTIVE: u32 = 4;
-const TIMED_LOCK: &str = "scePthreadMutexTimedlock";
 const TIMED_OUT: u64 = 0x8002_003c;
 
 /// How long a lock call waits for a mutex that is held.
@@ -39,33 +40,52 @@ enum Patience {
     Microseconds,
 }
 
+#[derive(Clone, Copy)]
+enum Call {
+    Lock(Patience),
+    Unlock,
+    Destroy,
+}
+
 pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), RegistryError> {
-    for (nid, name, patience) in [
-        ("9UK1vLZQft4", "scePthreadMutexLock", Patience::Forever),
-        ("upoVrzMHFeE", "scePthreadMutexTrylock", Patience::None),
-        ("IafI2PxcPnQ", TIMED_LOCK, Patience::Microseconds),
+    for (nid, name, call) in [
+        (
+            "9UK1vLZQft4",
+            "scePthreadMutexLock",
+            Call::Lock(Patience::Forever),
+        ),
+        (
+            "upoVrzMHFeE",
+            "scePthreadMutexTrylock",
+            Call::Lock(Patience::None),
+        ),
+        (
+            "IafI2PxcPnQ",
+            "scePthreadMutexTimedlock",
+            Call::Lock(Patience::Microseconds),
+        ),
+        ("tn3VlD0hG60", "scePthreadMutexUnlock", Call::Unlock),
+        ("2Of0f+3mhhE", "scePthreadMutexDestroy", Call::Destroy),
     ] {
         let state = Arc::clone(&state);
-        registry.register(
-            LIBKERNEL,
-            nid,
-            name,
-            Arc::new(move |args| lock(args, &state, name, patience)),
-        )?;
+        let function = Arc::new(move |args: &dyn Args| run(args, &state, name, call, false));
+        registry.register(LIBKERNEL, nid, name, function)?;
     }
-    let unlock = Arc::clone(&state);
-    registry.register(
-        LIBKERNEL,
-        "tn3VlD0hG60",
-        "scePthreadMutexUnlock",
-        Arc::new(move |args| unlock_mutex(args, &unlock)),
-    )?;
-    registry.register(
-        LIBKERNEL,
-        "2Of0f+3mhhE",
-        "scePthreadMutexDestroy",
-        Arc::new(move |args| destroy(args, &state)),
-    )
+    image::register(registry, &state)
+}
+
+fn run(
+    args: &dyn Args,
+    state: &State,
+    name: &'static str,
+    call: Call,
+    protocol: bool,
+) -> Result<Value, RegistryError> {
+    match call {
+        Call::Lock(patience) => lock(args, state, name, patience, protocol),
+        Call::Unlock => unlock_mutex(args, state, protocol),
+        Call::Destroy => image::destroy(args, state, protocol),
+    }
 }
 
 /// The mutex a handle names, creating it from a static initializer; `None` if destroyed.
@@ -93,6 +113,7 @@ fn lock(
     state: &State,
     name: &'static str,
     patience: Patience,
+    protocol: bool,
 ) -> Result<Value, RegistryError> {
     let pointer = args.integer(0).unwrap_or(0);
     if pointer == 0 {
@@ -108,6 +129,9 @@ fn lock(
     let Some(address) = resolve(args, state, &mut values, pointer, name)? else {
         return Ok(Value::Integer(INVALID));
     };
+    if protocol && !image::adopt(args, &mut values, address)? {
+        return Ok(Value::Integer(image::RETRY));
+    }
     loop {
         let Some(object) = values.mutexes.get_mut(&address) else {
             return Ok(Value::Integer(INVALID));
@@ -130,16 +154,22 @@ fn lock(
         if !blocking {
             return Ok(Value::Integer(BUSY));
         }
+        object.image.waiters += 1;
         let wake = Arc::clone(&object.wake);
         let (next, late) = wait_until(state, &wake, values, deadline, name)?;
+        values = next;
+        if let Some(object) = values.mutexes.get_mut(&address) {
+            // A mutex made again at this address while the thread slept has none counted.
+            object.image.waiters = object.image.waiters.saturating_sub(1);
+        }
         if late {
+            image::release_if_idle(args, &mut values, address)?;
             return Ok(Value::Integer(TIMED_OUT));
         }
-        values = next;
     }
 }
 
-fn unlock_mutex(args: &dyn Args, state: &State) -> Result<Value, RegistryError> {
+fn unlock_mutex(args: &dyn Args, state: &State, protocol: bool) -> Result<Value, RegistryError> {
     let address = read_pointer(args, args.integer(0).unwrap_or(0))?;
     if address == DESTROYED {
         return Ok(Value::Integer(INVALID));
@@ -149,6 +179,9 @@ fn unlock_mutex(args: &dyn Args, state: &State) -> Result<Value, RegistryError> 
     }
     let thread = current_thread(args)?;
     let mut values = objects(state, "scePthreadMutexUnlock")?;
+    if protocol && !image::adopt(args, &mut values, address)? {
+        return Ok(Value::Integer(image::RETRY));
+    }
     let Some(object) = values.mutexes.get_mut(&address) else {
         return Ok(Value::Integer(INVALID));
     };
@@ -159,29 +192,9 @@ fn unlock_mutex(args: &dyn Args, state: &State) -> Result<Value, RegistryError> 
     if object.depth == 0 {
         object.owner = 0;
         let wake = Arc::clone(&object.wake);
+        image::release_if_idle(args, &mut values, address)?;
         drop(values);
         wake.notify_all();
     }
-    Ok(Value::Integer(0))
-}
-
-fn destroy(args: &dyn Args, state: &State) -> Result<Value, RegistryError> {
-    let pointer = args.integer(0).unwrap_or(0);
-    if pointer == 0 {
-        return Ok(Value::Integer(INVALID));
-    }
-    let address = read_pointer(args, pointer)?;
-    if address == STATIC_DEFAULT || address == STATIC_ADAPTIVE {
-        return Ok(Value::Integer(0));
-    }
-    let mut values = objects(state, "scePthreadMutexDestroy")?;
-    match values.mutexes.get(&address) {
-        None => return Ok(Value::Integer(INVALID)),
-        Some(object) if object.owner != 0 => return Ok(Value::Integer(BUSY)),
-        Some(_) => {}
-    }
-    values.mutexes.remove(&address);
-    state.memory.release(address, "scePthreadMutexDestroy")?;
-    args.write_memory(pointer, &DESTROYED.to_le_bytes())?;
     Ok(Value::Integer(0))
 }
