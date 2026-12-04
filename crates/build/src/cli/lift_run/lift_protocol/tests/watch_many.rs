@@ -33,19 +33,23 @@ fn looks_share_a_report_only_when_their_pages_are_close() {
 
 /// A shared report reports the gap's pages too, and records them: a later look that covers the
 /// gap still sees the write. Writes at a range's first and last byte are seen by that range only.
+/// A page well past the second range's merge distance.
+const FAR: u64 = 14 + GAP + 8;
+
 #[test]
 fn no_write_is_lost_in_a_gap_or_at_an_edge() {
     let memory = ProcessMemory::this_process().expect("handle");
-    let base = crate::services::platform::watched_pages(64);
+    let base = crate::services::platform::watched_pages(FAR as usize + 1);
     assert_ne!(base, 0);
     let tracker = Tracker::default();
     let gap_look: Look = (6 * PAGE, 8, None);
     let gap = tracker.watch(&memory, base, (gap_look.0, gap_look.1), None);
+    // The third range is more than GAP pages past the second: a report of its own.
     let looks = |since: [Option<Stamp>; 3]| -> Vec<Look> {
         vec![
             (0, PAGE, since[0]),
             (12 * PAGE, 2 * PAGE, since[1]),
-            (60 * PAGE, PAGE, since[2]),
+            (FAR * PAGE, PAGE, since[2]),
         ]
     };
     let first = tracker.watch_many(&memory, base, &looks([None; 3]));
@@ -71,7 +75,9 @@ fn no_write_is_lost_in_a_gap_or_at_an_edge() {
         edges.iter().map(|w| w.unchanged).collect::<Vec<_>>(),
         [false, false, true]
     );
-    memory.write(base + 61 * PAGE - 1, &[3]).expect("write");
+    memory
+        .write(base + (FAR + 1) * PAGE - 1, &[3])
+        .expect("write");
     let apart = tracker.watch_many(&memory, base, &looks(stamps(&edges)));
     assert_eq!(
         apart.iter().map(|w| w.unchanged).collect::<Vec<_>>(),

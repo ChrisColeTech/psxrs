@@ -9,8 +9,10 @@ pub const WATCH_PAGE: u64 = 0x1000;
 /// entries at most); a look older than the start-over is never "unchanged".
 pub const WATCH_REMEMBERED: usize = 1 << 20;
 /// One draw's looks whose pages are at most this many pages apart share one write-watch report
-/// over their union (`write_watch_many.rs`); chosen from the report's cost by size (X9 S7c-1).
-pub const WATCH_MERGE_GAP_PAGES: u64 = 16;
+/// over their union (`write_watch_many.rs`). Neptunia combat (BATCH.md S7c-1): 66.7% of looks
+/// overlap the previous one, 73.9% are within 64 pages, 77% within 256; 64 more pages cost a
+/// report 0.2-0.45 us against 1.89 us for a second call, 256 about as much as the call.
+pub const WATCH_MERGE_GAP_PAGES: u64 = 64;
 /// Maximum retained write-watch output allocation, in bytes (not number of pages).
 pub const WATCH_SCRATCH_BYTES: usize = 1 << 20;
 /// The main stack area's base in the guest (`LX_STACK`).
