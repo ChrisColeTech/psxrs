@@ -8,6 +8,8 @@ pub mod gfx10_times;
 pub mod kept;
 #[path = "../../../src/services/watch_check.rs"]
 pub mod watch_check;
+#[path = "../../../src/services/watch_many.rs"]
+pub mod watch_many;
 pub mod gfx10 {
     pub(crate) use super::checked::Checked;
 }

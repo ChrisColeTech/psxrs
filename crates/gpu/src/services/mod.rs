@@ -24,6 +24,7 @@ mod stream_copies;
 mod submission;
 mod tiled_display;
 mod watch_check;
+mod watch_many;
 
 pub use batch_times::{BatchTimes, take_batch_times};
 pub use completion::{Completion, Done};

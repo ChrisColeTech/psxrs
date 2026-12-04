@@ -5,12 +5,13 @@ use os::GuestAccess;
 use shader::ImageShape;
 
 use super::bindings::{fixed, read};
+use super::look_batch::Planned;
 use super::pool::Pool;
 use super::read_plan::Cursor;
 use super::request::{Bound, KeptTexture, TextureKey, TextureSpec};
 use super::stages::Stage;
 use super::texture_reads::texture_bytes;
-use super::texture_reads::texture_watch::watched_texture;
+use super::texture_reads::texture_watch;
 use super::{samplers, textures};
 use crate::model::Error;
 use crate::model::descriptors::{BufferView, Sampler, Texture};
@@ -47,12 +48,18 @@ fn texture(
         key.surface.layout().map(|layout| (key, view, layout.bytes))
     };
     let (key, view, count) = measured::spent(measured::Span::TextureSetup, set_up)?;
-    let memory = reading.0;
+    let (memory, pool) = reading;
+    let kept = kept(&key);
+    let since = texture_watch::since(kept.as_ref(), count);
+    let planned = Planned::Texture(key, key.address, count);
+    let watched = pool
+        .looks
+        .look(memory, (key.address, count, since), planned);
     let read = |kept| {
-        let bytes = || texture_bytes(kept, reading, key.address, count);
+        let bytes = || texture_bytes(kept, (memory, pool), key.address, count);
         measured::read(Kind::Textures, key.address, count, bytes)
     };
-    let (bytes, stamp) = watched_texture(kept(&key), memory, (key.address, count), read)?;
+    let (bytes, stamp) = texture_watch::after_look(kept, watched, (key.address, count), read)?;
     Ok(Bound::Texture(TextureSpec {
         key,
         view,

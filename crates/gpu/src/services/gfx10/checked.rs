@@ -54,6 +54,14 @@ impl GuestAccess for Checked<'_> {
             Err(_) => Watched::unknown(),
         }
     }
+
+    /// One report for the looks this memory allows (S7c-1); a refused one is unknown.
+    fn watch_many(&self, looks: &[(u64, u64, Option<Stamp>)]) -> Vec<Watched> {
+        let allowed = |&(address, length, _): &(u64, u64, Option<Stamp>)| {
+            usize::try_from(length).is_ok_and(|bytes| self.allowed(address, bytes).is_ok())
+        };
+        crate::services::watch_many::forward(looks, allowed, |kept| self.memory.watch_many(kept))
+    }
 }
 
 #[cfg(test)]
