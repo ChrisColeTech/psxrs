@@ -145,3 +145,26 @@ hand-back, RETRY, protocol calls and `ImageState`; the make calls are now the sl
 from `0xfffffff0` (`SYNC_MAKE_INDEX`). G44's watch moved into F6 (a refused unlock prints once,
 up to 32). The round-trip probes hold one lock for the process variables their images inherit,
 so the 88 lift probes pass in parallel (60 s) as well as one at a time (148 s).
+
+## Neptunia's multi-second frames outside submit (lead, 2026-12-04): machine contention
+
+Runs: lane 3's `20261204-061409-f9-cold` (no progress) and `20261204-065006-f3-reads` (main
+`572715f`, PROGRESS, WHERE=10, SAMPLE=1; read only). Stalls at 30–44, 220–236 (the tutorial load
+after the route) and 287–303 s, frames up to 6.6 s, submit and flip ≈ 0 ms in them.
+
+- Thread 1 is not busy: the sampler has it in `sceKernelWaitEqueue` (from `0x1407498d1`, the
+  flip/vblank wait) for most of each stall row; lifted code 3–6 %; no long host call, no F6 wait
+  over 5 s on thread 1. No file open or read during the stalls (only at their edges).
+- The whole player stalls with it: imports fall from ≈ 80,000 to 16,000–22,000 per 10 s, rows
+  stretch to 14 s, the host sampler gets ≈ 10 % of its samples, the harness's status goes
+  unanswered for 2–6 s, the host process uses 0–5 % CPU, and the thread dumps show every guest
+  thread waiting (77 of ≈ 89 in condition waits), none in game code.
+- Machine load explains it: every sample under 5 fps came at 53–92 % machine load (median 89),
+  those at 20 fps or more at a median of 19 % (1 of 46 above 70 %). The image was not the load (no
+  thread in game code, no spin). The cold run's stalls began two seconds apart from
+  `f6-neptunia-2`'s: two Neptunia instances loading the tutorial together.
+- So the player, at normal priority and unfocused in the harness (no foreground boost), is
+  starved by our parallel lanes' work, and thread 1 waits on host threads that do not run.
+
+Decision (lead): no priority change, which would alter the owner's normal play for a test-only
+artifact. Final play runs are made with nothing heavy alongside.
