@@ -11,7 +11,9 @@ from pathlib import Path
 
 OUTPUT = 'player.out.txt'
 STAMP = re.compile(r'lift progress (\d+) ms')
-GRAPHICS = re.compile(r'graphics: (\d+) submits took (\d+) ms and (\d+) flips (\d+) ms in (\d+) '
+# PS5 command buffers are counted among the submits and named in brackets (C3).
+GRAPHICS = re.compile(r'graphics: (\d+) submits(?: \((?:\d+) of them PS5 command buffers\))? '
+                      r'took (\d+) ms and (\d+) flips (\d+) ms in (\d+) '
                       r'ms; (\d+) frame times: .*?median ([\d.]+) ms')
 # A refused draw stops the run without the survey (run 46: "lift import failed: ... not supported
 # yet: ...") and is a "draw survey: not supported yet" line with it (run 47).
@@ -20,6 +22,14 @@ TROUBLE = re.compile(r'refused|not supported|import failed|not run:|lift fault|h
                      r'VK_ERROR_|VkResult -|device lost|surface.*failed|trap:|error:|run: Stopped:',
                      re.I)
 PREFIX = 'lift progress '
+# G40's timestamped close steps (lane 1): lifecycle information reported by play_close, not
+# faults. An error they name is also reported on its own line, which still counts.
+CLOSE_ORDER = 'close-order '
+
+
+def fault(line):
+    """A refusal, fault or stop line; progress and close-order lines never are."""
+    return bool(TROUBLE.search(line)) and not line.startswith((PREFIX, CLOSE_ORDER))
 
 
 def add(table, key, *values):
@@ -76,7 +86,7 @@ class Window:
             found = re.search(r'(\d+) made, (\d+) of them in another.s place, (\d+) ms', text)
             if found:
                 add(self.targets, 'new', *map(int, found.groups()))
-        elif TROUBLE.search(line) and not line.startswith(PREFIX):
+        elif fault(line):
             self.trouble.append(line.rstrip()[:300])
 
 
@@ -100,7 +110,7 @@ def collect(path, low, high):
         for line in stream:
             if found := STAMP.match(line):
                 stamp = int(found[1])
-            if TROUBLE.search(line) and not line.startswith(PREFIX):
+            if fault(line):
                 everywhere.append(line)
             if low * 1000 <= stamp <= high * 1000:
                 window.read(line, stamp)
@@ -164,4 +174,8 @@ def summary(path, low, high):
     lines.append('refusal, fault and stop lines: %d in the window, %d in the whole run' % (
         len(window.trouble), len(everywhere)))
     lines += ['  ' + line.rstrip()[:300] for line in everywhere[:5]]
+    import play_close  # Lifecycle lines: shown, never counted as faults.
+    closing = play_close.summary(folder)
+    lines.append('close order: %d close-order lines; G40 closed by this quit: %s (%s)' % (
+        len(closing['steps']), closing['g40']['closed'], closing['g40']['why']))
     return '\n'.join(lines)
