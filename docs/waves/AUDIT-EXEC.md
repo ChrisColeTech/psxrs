@@ -470,6 +470,85 @@ is the device suite (300 scenes byte-equal) plus a capture compare on Neptunia's
 **Order and GPU.** 0 + A + B are CPU work; then one check run (watch check on), then one clean
 run against f3-reads's attack frames. C follows, with the device suite and a check run.
 
+### Page-granular re-reads: steps 0, A, B (CPU) and f3-clean3c
+
+- `1c7b2fee` step 0 + API: `GuestAccess::written_since` (default `None`), the tracker's
+  answer from `Pages::last` (`write_watch_since.rs`), forwarded by `Access`, `Ordered`,
+  `Checked`; `lift watch share:` counts changed looks by the share of pages written.
+- `539a14d8` step A: streams and index bytes patch the kept copy (`renderer/kept_patch.rs`);
+  checking compares the patch with a full read (`watch_patched.rs`, new progress line).
+- `0ac9e4f4` step B: textures patch likewise (`renderer/texture_patch.rs`); pages written with
+  the same bytes keep the kept image; other patches are new bytes (whole upload).
+
+**f3-clean3c** (bus 04, 07:17–07:22, host `a112fb94…`, watch check on): route complete, exit 0.
+0 disagreements and 0 unknown in every kind (textures 569,764, streams 1,824,941, programs
+373,286, indices 263,556); **patched streams: 370,597 checked, 0 different**; hot pages 0 (the
+`85f1c776` rule holds); look cost 1.73 µs (checking mode); reads 297 µs a draw (checking).
+**No texture was patched, and no share line printed:** every `MAP`, `UNMAP` or `PROTECT` moved
+every look's layout, so a texture kept across one read whole and `written_since` answered
+`None`. Streams are kept for a frame or so, and their stamps were mostly newer than the last
+change.
+
+`36a3dafa`: a change now records its own range (`write_watch_moved.rs`): a look over pages it
+touched is changed and `written_since` says read whole; a look elsewhere is not affected. A
+change whose range isn't known still moves every layout. `protect.rs` passes the range (`MAP`:
+the answered address, rounded to the runner's 16 KiB granule). Tests: a change elsewhere leaves
+a range unchanged, one over its last page doesn't; no range moves all; a look during a change
+is never unchanged; too many kept changes raise the floor.
+
+### f3-clean4, f3-clean5, f3-clean6 (bus 04)
+
+| Run | Host | Mode | Result | Battle frame median | Look | Reads µs a draw (battle) |
+|---|---|---|---|---|---|---|
+| f3-clean4 | `a112fb94` (`0ac9e4f4`) | clean | route complete, 0 host exceptions | 28.6–30.6 ms | 1.10 µs | ≈ 42 |
+| f3-clean5 | `411e0a83` (`36a3dafa`) | checking | **0 disagreements, 0 unknown, every kind; patched textures 233 checked, 0 different; patched streams 408,432, 0 different** | — | — | — |
+| f3-clean6 | `411e0a83` | clean | route complete, 0 host exceptions | 29.9–32.0 ms | 2.84 µs | ≈ 41 |
+
+- f3-clean5's share lines: `400000 changed looks …: <=1% 0, <=10% 0, <=50% 0, more 400000;
+  489905 of 489905 pages written`. **On this route every changed look had all its pages
+  written**, with about 1.2 pages a look: stream ranges of one page or so, rewritten whole. Page
+  granularity can't shrink those. Texture changes fell from 26,886 to 12,784 with ranged layout
+  changes. Only 233 were patched; the rest read whole (the next counter says why).
+- The look cost rose in f3-clean6 (2.84 against 1.10 µs): every look scanned all kept layout
+  changes. `04d463a4` scans only those after the look's stamp. The share line now also counts
+  changed looks that had to read whole.
+- **These runs are `neptunia-observe`, which has no attacks.** The G47 attack frames (lane 3's
+  f3-reads) need the `neptunia-play` scenario (move, camera and attacks for about 4.5 min).
+  Step C waits for a check run and a clean run of that.
+
+### f3-play-check and f3-play (`neptunia-play`, bus 04, host `f6570f50…` with `04d463a4`)
+
+**f3-play-check** (07:50–08:00, watch check on): completed, exit 0, no host exception.
+0 disagreements and 0 unknown in every kind (textures 1,977,748, streams 4,678,611, programs
+1,243,380, indices 722,240); patched textures 241 checked, streams 500,455 checked, 0 different.
+Share: `500000 changed looks …: <=1% 0, <=10% 0, <=50% 4, more 499996; 635884 of 635888 pages
+written; 329 more read whole`. A changed look is a range of about 1.3 pages, rewritten whole.
+Texture changes: 12,867 of 1,977,748 uses.
+
+**f3-play** (08:00–08:10, clean): completed, exit 0, no host exception.
+
+| | lane 3 f3-reads (host `572715f`: main with F1, F3, F6) | f3-play (this branch: + F4, `85f1c776`, steps 0–B, ranged layout, `04d463a4`) |
+|---|---|---|
+| fps over the run | about 24 | 46.5 |
+| frame median / p95 / p99 | — | 18.0 / 29.2 / 31.8 ms |
+| frames over 100 ms | 150 reads-dominated (+ 50 capture, 30 outside submit, …) | 31: 19 outside submit, 10 capture, **2 reads** |
+| a reads frame | ≈ 160 MB textures (23 ms) + 100 MB streams (19 ms) | 2 frames, median 108.5 ms (393 MB textures, 64 MB streams over both) |
+| reads phase per draw | — | 25.1 µs over 3,973,127 draws |
+| watch look | — | 1.06 µs over 35.2 M looks |
+
+The attack frames' re-reads are gone. Lane 3 wasn't rerun on this host, so the split between
+the changes isn't measured. The likely main cause [I] is the ranged layout (`36a3dafa`):
+before it, any `MAP`, `UNMAP` or `PROTECT` made every kept texture "changed", so the next use of
+each read it whole, which matches about 160 MB of textures at once. The page-granular read itself
+does little on this title: changed ranges are about one page and written whole.
+
+**Step C decision: not built.** The texture upload no longer shows in long frames (2 reads
+frames in 542 s), and patched textures that differ are rare (241 in the check run). The
+copy-on-write upload needs layout transitions inside lane 1's batch order; it isn't worth that
+risk now. Reopen it if a title shows patched texture uploads dominating long frames. Open
+question: about 12,600 of the 12,867 changed texture uses in the check run had no kept stamp to
+patch from; why they had none is not yet known.
+
 ### F8 / G42: four of the five gfx7 rules (CPU done)
 
 - `s_brev_b32`: the source's bits reversed (`UnaryOp::BitReverse`); SCC unchanged.

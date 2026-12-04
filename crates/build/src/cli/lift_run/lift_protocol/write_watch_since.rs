@@ -68,13 +68,15 @@ impl Tracker {
 }
 
 /// Changed looks by the share of their pages written: ≤1%, ≤10%, ≤50%, more; then pages
-/// written and pages looked at in them.
-static SHARES: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+/// written and pages looked at in them; then looks that must read whole (a `MAP`, `UNMAP` or
+/// `PROTECT` touched the range since, or the record no longer reaches back).
+static SHARES: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
 const EVERY: u64 = 100_000;
 
 /// Counts one changed look over `pages` whose kept copy dates from report `since`.
 pub(super) fn note(recorded: &Pages, pages: &RangeInclusive<u64>, since: u64) {
     let Some(runs) = recorded.written_pages(pages.clone(), since) else {
+        SHARES[6].fetch_add(1, Ordering::Relaxed);
         return;
     };
     let written: u64 = runs.iter().map(|run| run.end() - run.start() + 1).sum();
@@ -93,10 +95,12 @@ pub(super) fn note(recorded: &Pages, pages: &RangeInclusive<u64>, since: u64) {
         .map(|count| count.load(Ordering::Relaxed))
         .sum();
     if looks.is_multiple_of(EVERY) {
-        let [a, b, c, d, w, t] = SHARES.each_ref().map(|count| count.load(Ordering::Relaxed));
+        let [a, b, c, d, w, t, whole] =
+            SHARES.each_ref().map(|count| count.load(Ordering::Relaxed));
         eprintln!(
             "lift watch share: {looks} changed looks by written share of their pages: \
-             <=1% {a}, <=10% {b}, <=50% {c}, more {d}; {w} of {t} pages written"
+             <=1% {a}, <=10% {b}, <=50% {c}, more {d}; {w} of {t} pages written; \
+             {whole} more read whole (layout moved there, or too old)"
         );
     }
 }

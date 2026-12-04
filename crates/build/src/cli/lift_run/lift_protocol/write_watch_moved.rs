@@ -14,14 +14,18 @@ use super::{Pages, Tracker, pages_of};
 use crate::constants::guest::WATCH_MOVED_KEPT;
 
 impl Pages {
-    /// Whether a change recorded after report `since` touched `pages`.
+    /// Whether a change recorded after report `since` touched `pages`. Changes are kept in the
+    /// order they were recorded, so only those after `since` are looked at, newest first: a
+    /// look's stamp is usually recent, while the kept changes grow to `WATCH_MOVED_KEPT`.
     pub(super) fn moved_since(&self, pages: &RangeInclusive<u64>, since: u64) -> bool {
         let touches = |range: &RangeInclusive<u64>| {
             range.start() <= pages.end() && pages.start() <= range.end()
         };
         self.moved
             .iter()
-            .any(|(range, epoch)| *epoch > since && touches(range))
+            .rev()
+            .take_while(|(_, epoch)| *epoch > since)
+            .any(|(range, _)| touches(range))
     }
 
     /// Records that a change touched `pages`, and returns its number. When too many are kept,
