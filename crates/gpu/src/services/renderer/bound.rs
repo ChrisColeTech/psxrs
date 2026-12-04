@@ -60,12 +60,15 @@ fn texture(
         return Ok(Bound::Target(texture.address, *texture));
     }
     let (memory, pool) = reading;
-    // Set up by the draw's first pass (`draw_looks.rs`), or now.
-    let (key, view, count) = match pool.draw_words.texture(texture, shape) {
-        Some(set_up) => set_up,
-        None => set_up(texture, shape)?,
+    // Set up by the draw's first pass (`draw_looks.rs`), with the kept texture it looked
+    // since; or both now.
+    let ((key, view, count), kept) = match pool.draw_words.take_texture(texture, shape) {
+        Some(found) => found,
+        None => {
+            let set_up = set_up(texture, shape)?;
+            (set_up, kept(&set_up.0))
+        }
     };
-    let kept = kept(&key);
     let since = texture_watch::since(kept.as_ref(), count);
     // The draw's batched answer for exactly this range and stamp, or a look of its own.
     let watched = pool.looks.look(memory, (key.address, count, since));

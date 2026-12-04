@@ -1,15 +1,21 @@
 //! What a PS4 draw's first pass (cut 1, `draw_looks.rs`) worked out from its descriptors, for
 //! its second pass to use instead of working it out again: each plan's words, read once, and
-//! each texture's set-up. All of it is this draw's only: `clear` when each draw's reads begin.
+//! each texture's set-up with the kept texture whose stamp its look was made since. All of it
+//! is this draw's only: `clear` when each draw's reads begin.
 
 use shader::ImageShape;
 
 use super::read_plan::{Plan, Scratch};
 use crate::model::descriptors::Texture;
-use crate::services::renderer::request::{TextureKey, TextureView};
+use crate::services::renderer::request::{KeptTexture, TextureKey, TextureView};
 
 /// A texture's key and view as a program reads it, and its bytes' length.
 pub(in crate::services::renderer) type SetUp = (TextureKey, TextureView, u64);
+
+/// A texture as the first pass found it: its set-up, and the kept texture it looked since.
+type Found = (Texture, ImageShape, SetUp, Option<KeptTexture>);
+/// What the second pass takes of it.
+pub(in crate::services::renderer) type Taken = (SetUp, Option<KeptTexture>);
 
 #[derive(Default)]
 pub(in crate::services::renderer) struct DrawWords {
@@ -17,7 +23,7 @@ pub(in crate::services::renderer) struct DrawWords {
     /// scratches stay for the next draw's words, so only `used` of them are this draw's.
     held: Vec<(usize, Vec<u32>, Scratch)>,
     used: usize,
-    textures: Vec<(Texture, ImageShape, SetUp)>,
+    textures: Vec<Found>,
 }
 
 fn place(plan: &Plan) -> usize {
@@ -63,19 +69,20 @@ impl DrawWords {
         }
     }
 
-    /// Keeps a texture's set-up for this draw's second pass.
-    pub fn set_up(&mut self, texture: Texture, shape: ImageShape, set_up: SetUp) {
-        self.textures.push((texture, shape, set_up));
+    /// Keeps a texture's set-up, and the kept texture its look was made since, for this
+    /// draw's second pass.
+    pub fn found(&mut self, (texture, shape): (Texture, ImageShape), found: Taken) {
+        self.textures.push((texture, shape, found.0, found.1));
     }
 
-    /// The set-up of `texture` read as `shape` that this draw's first pass made.
-    pub fn texture(&self, texture: &Texture, shape: ImageShape) -> Option<SetUp> {
-        let same = |(held, as_shape, _): &&(Texture, ImageShape, SetUp)| {
-            held == texture && *as_shape == shape
-        };
-        self.textures
-            .iter()
-            .find(same)
-            .map(|(_, _, set_up)| *set_up)
+    /// The set-up of `texture` read as `shape` that this draw's first pass made, and the kept
+    /// texture it looked since, taken: a texture used twice was found twice. The kept texture
+    /// is the one the batched look's stamp belongs with; the device may keep a newer one by
+    /// now, which this draw's first pass didn't look since.
+    pub fn take_texture(&mut self, texture: &Texture, shape: ImageShape) -> Option<Taken> {
+        let same = |found: &Found| found.0 == *texture && found.1 == shape;
+        let at = self.textures.iter().position(same)?;
+        let (_, _, set_up, kept) = self.textures.swap_remove(at);
+        Some((set_up, kept))
     }
 }

@@ -179,7 +179,8 @@ fn looks_and_kept_copies_are_timed() {
     drop(submit);
     let spans = measured::taken_spans();
     assert_eq!(guest.reads(), 1);
-    assert_eq!(spans[Span::Looks as usize].0, 3, "a look each");
+    // No draw's batched look answers these uses: each looks by itself.
+    assert_eq!(spans[Span::LoneLooks as usize].0, 3, "a look each");
     assert_eq!(
         spans[Span::KeptStreams as usize].0,
         2,

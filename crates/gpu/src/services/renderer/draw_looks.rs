@@ -121,10 +121,11 @@ fn textures(
             break;
         };
         let (key, _, count) = set_up;
-        pool.draw_words.set_up(texture, shape, set_up);
         // Each use of a texture takes its own answer, so one used twice is looked at twice.
-        let since = texture_watch::since(kept(&key).as_ref(), count);
+        let kept = kept(&key);
+        let since = texture_watch::since(kept.as_ref(), count);
         looks.push((key.address, count, since));
+        pool.draw_words.found((texture, shape), (set_up, kept));
     }
 }
 

@@ -45,7 +45,7 @@ impl LookBatch {
             return self.answers.swap_remove(at).1;
         }
         let (address, count, since) = look;
-        spent(Span::Looks, || memory.watch(address, count, since))
+        spent(Span::LoneLooks, || memory.watch(address, count, since))
     }
 }
 
