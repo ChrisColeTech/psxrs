@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 use ash::vk;
 
 use super::{HostBuffer, READ, WRITTEN, for_reading};
-use crate::constants::PHYSICAL_DEVICE_INDEX;
 use crate::services::platform::context::Context;
 
 /// Cached memory is asked for when a type the buffer may use has it, and only then.
@@ -42,7 +41,7 @@ fn what_a_small_buffer_costs() {
         return;
     }
     const COUNT: u32 = 500;
-    let context = Arc::new(Context::create(PHYSICAL_DEVICE_INDEX).expect("device"));
+    let context = Arc::new(Context::create_selected().expect("device"));
     let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
     let start = Instant::now();
     let buffers: Vec<_> = (0..COUNT)
@@ -63,7 +62,7 @@ fn a_read_back_buffer_is_quick_to_read() {
         return;
     }
     const SIZE: u64 = 1920 * 1080 * 4;
-    let context = Arc::new(Context::create(PHYSICAL_DEVICE_INDEX).expect("device"));
+    let context = Arc::new(Context::create_selected().expect("device"));
     let destination = vk::BufferUsageFlags::TRANSFER_DST;
     let written = HostBuffer::create(&context, SIZE, destination).expect("written");
     let read = HostBuffer::read_back(&context, SIZE).expect("read");

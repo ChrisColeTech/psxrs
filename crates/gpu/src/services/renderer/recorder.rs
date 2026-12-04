@@ -23,7 +23,7 @@ use crate::model::Error;
 use crate::services::command_thread::CommandThread;
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
-use crate::services::platform::RenderDevice;
+use crate::services::platform::{KeptIndex, RenderDevice};
 #[path = "recorder_sent.rs"]
 mod sent;
 use sent::Sent;
@@ -37,8 +37,9 @@ pub(crate) struct Recorder {
     thread: Arc<CommandThread>,
     device: Shared<RenderDevice>,
     returned: Shared<Vec<DrawRequest>>,
-    /// The targets of draws queued so far; the device's own are added to them.
+    /// The targets of every draw so far, noted before it is recorded.
     targets: HashSet<u64>,
+    textures: KeptIndex,
     robust: bool,
 }
 
@@ -55,6 +56,7 @@ impl Recorder {
         Ok(Self {
             thread: Arc::new(CommandThread::new()?),
             robust: device.robust_buffers(),
+            textures: device.texture_index(),
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
             targets: HashSet::new(),
@@ -86,9 +88,7 @@ impl Recorder {
         record: impl FnOnce(&mut RenderDevice, DrawRequest) -> Result<(), Error> + Send + 'static,
     ) -> Result<(), Error> {
         refused(&request)?;
-        let addresses = request.color.iter().map(|it| it.address);
-        self.targets
-            .extend(addresses.chain(request.depth.iter().map(|it| it.target.address)));
+        self.note_targets(&request);
         let device = Arc::clone(&self.device);
         self.thread.push_frame(Box::new(move || {
             let mut device = locked(&device).map_err(|error| error.into_registry("record"))?;
@@ -105,12 +105,22 @@ impl Recorder {
             .unwrap_or_default()
     }
 
+    /// Without the device's lock: every target is made by a draw, and every draw's targets
+    /// are noted here before it is recorded (`note_targets`).
     pub fn has_target(&self, address: u64) -> bool {
-        self.targets.contains(&address) || self.device.lock().is_ok_and(|it| it.has_target(address))
+        self.targets.contains(&address)
     }
 
+    /// The targets a draw recorded outside the queue makes (`gfx10.rs`, HTILE draws).
+    pub fn note_targets(&mut self, request: &DrawRequest) {
+        let addresses = request.color.iter().map(|it| it.address);
+        let depth = request.depth.iter().map(|it| it.target.address);
+        self.targets.extend(addresses.chain(depth));
+    }
+
+    /// Without the device's lock: the cache's own (`KeptIndex`).
     pub fn kept_texture(&self, key: &TextureKey) -> Option<KeptTexture> {
-        self.device.lock().ok()?.kept_texture(key)
+        self.textures.kept(key)
     }
 
     pub fn robust_buffers(&self) -> bool {

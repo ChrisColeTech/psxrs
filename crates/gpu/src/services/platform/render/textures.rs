@@ -6,12 +6,14 @@
 //! draws bring `New` bytes, compared here.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ash::vk;
 use os::watch::Stamp;
 
 use super::kept_texture::KeptTexture;
+#[path = "texture_room.rs"]
+mod room;
 use super::texture_limits::check;
 use crate::constants::TEXTURE_CACHE_BYTES;
 use crate::model::Error;
@@ -19,6 +21,7 @@ use crate::services::measured::{self, Compared};
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::{Commands, HostBuffer, Image, Parts, layers};
 use crate::services::renderer::request::{TextureBytes, TextureKey, TextureSpec};
+use room::lock;
 
 struct Held {
     image: Arc<Image>,
@@ -29,8 +32,12 @@ struct Held {
     used: u64,
 }
 
+type Shared = Arc<Mutex<HashMap<TextureKey, Held>>>;
+
 pub(super) struct Textures {
-    held: HashMap<TextureKey, Held>,
+    /// Behind a lock of its own, so the interpreter can look while the recorder records
+    /// (`kept_texture::KeptIndex`).
+    held: Shared,
     /// The source bytes of everything held, and the most they may be.
     bytes: u64,
     pub(super) limit: u64,
@@ -47,22 +54,13 @@ const LEVEL_ALIGNMENT: usize = 16;
 impl Textures {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
-            held: HashMap::new(),
+            held: Shared::default(),
             bytes: 0,
             limit: TEXTURE_CACHE_BYTES,
             uses: 0,
             made: (0, 0),
             commands: Commands::create(context)?,
             context: Arc::clone(context),
-        })
-    }
-
-    /// The image held for `key` and the bytes it was made from. Changes nothing.
-    pub fn kept(&self, key: &TextureKey) -> Option<KeptTexture> {
-        self.held.get(key).map(|held| KeptTexture {
-            image: Arc::clone(&held.image),
-            source: Arc::clone(&held.source),
-            stamp: held.stamp,
         })
     }
 
@@ -74,17 +72,20 @@ impl Textures {
             TextureBytes::Kept(kept) => return Ok(self.kept_image(texture, kept)),
             TextureBytes::New(bytes) => (&texture.key, bytes),
         };
-        if let Some(held) = self.held.get_mut(key)
+        let (shared, uses) = (Arc::clone(&self.held), self.uses);
+        let mut map = lock(&shared);
+        if let Some(held) = map.get_mut(key)
             && *held.source == **bytes
         {
             // The same bytes, read after this draw's look.
             held.stamp = texture.stamp;
-            held.used = self.uses;
+            held.used = uses;
             measured::texture(key, bytes.len(), || Compared::Same);
             return Ok(Arc::clone(&held.image));
         }
-        let kept = || Compared::different(self.held.contains_key(key));
-        measured::texture(key, bytes.len(), kept);
+        let kept = Compared::different(map.contains_key(key));
+        drop(map);
+        measured::texture(key, bytes.len(), || kept);
         let image = Arc::new(self.upload(key, bytes)?);
         self.made.0 += 1;
         self.made.1 += image.bytes;
@@ -95,7 +96,7 @@ impl Textures {
             used: self.uses,
         };
         self.bytes += held.source.len() as u64;
-        if let Some(old) = self.held.insert(*key, held) {
+        if let Some(old) = lock(&shared).insert(*key, held) {
             self.bytes -= old.source.len() as u64;
         }
         self.make_room();
@@ -108,7 +109,7 @@ impl Textures {
     /// Its entry takes this draw's look, made before the read that matched its bytes.
     fn kept_image(&mut self, texture: &TextureSpec, kept: &KeptTexture) -> Arc<Image> {
         measured::texture(&texture.key, kept.source.len(), || Compared::Same);
-        if let Some(held) = self.held.get_mut(&texture.key)
+        if let Some(held) = lock(&self.held).get_mut(&texture.key)
             && Arc::ptr_eq(&held.image, &kept.image)
         {
             held.stamp = texture.stamp;
@@ -121,19 +122,6 @@ impl Textures {
     /// one keeps it even when another has taken its place.
     pub fn take_made(&mut self) -> (usize, u64) {
         std::mem::take(&mut self.made)
-    }
-
-    /// Lets the longest unused go until the rest fit; a draw that still uses one shares it.
-    fn make_room(&mut self) {
-        while self.bytes > self.limit && self.held.len() > 1 {
-            let oldest = self.held.iter().min_by_key(|(_, held)| held.used);
-            let Some(key) = oldest.map(|(key, _)| *key) else {
-                return;
-            };
-            if let Some(old) = self.held.remove(&key) {
-                self.bytes -= old.source.len() as u64;
-            }
-        }
     }
 
     /// Detiles every level and copies it to a new image.

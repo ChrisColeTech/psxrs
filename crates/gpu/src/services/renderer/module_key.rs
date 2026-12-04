@@ -2,7 +2,8 @@
 //! depends on and why.
 
 use shader::{
-    FetchAttribute, FetchShader, Generation, ShaderBinary, ShaderRegisters, ShaderStage, WordPath,
+    FetchAttribute, FetchShader, Generation, ShaderBinary, ShaderRegisters, ShaderStage,
+    UntypedFormat, WordPath,
 };
 
 use crate::services::kept::Shared;
@@ -24,6 +25,9 @@ pub(super) struct Key {
     fetch: Vec<([u8; 4], u32, u16)>,
     tables: Vec<(WordPath, Vec<u32>)>,
     assume_2d_images: bool,
+    /// The untyped format loads' formats, from their V#s; none, and planning, at first.
+    untyped: Vec<UntypedFormat>,
+    untyped_planning: bool,
 }
 
 impl Key {
@@ -56,7 +60,16 @@ impl Key {
             fetch: attributes.iter().map(fields).collect(),
             tables: Vec::new(),
             assume_2d_images: true,
+            untyped: Vec::new(),
+            untyped_planning: true,
         }
+    }
+
+    /// The second compile, which is given each untyped load's format (`stages.rs`).
+    pub fn with_untyped(mut self, formats: Vec<UntypedFormat>) -> Self {
+        self.untyped = formats;
+        self.untyped_planning = false;
+        self
     }
 
     /// The second compile, which is given the image descriptors behind pointers.
@@ -75,6 +88,8 @@ impl Key {
         registers.preserves_special_floats = Some(self.preserves_special_floats);
         registers.assume_2d_images = self.assume_2d_images;
         registers.tables = self.tables.clone();
+        registers.untyped_formats = self.untyped.clone();
+        registers.untyped_planning = self.untyped_planning;
         let attribute = |(bytes, table_dword, offset): &([u8; 4], u32, u16)| {
             let [register, components, table_register, index_register] = *bytes;
             FetchAttribute {

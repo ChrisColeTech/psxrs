@@ -70,10 +70,7 @@ fn repeated_present_resize_and_panel() {
     if std::env::var_os("PSXRS_PRESENT_LIFECYCLE").is_none() {
         return;
     }
-    let index = std::env::var("PSXRS_PRESENT_GPU")
-        .ok()
-        .map(|s| s.parse().expect("GPU index"))
-        .unwrap_or(1);
+    let index = crate::services::platform::device_order::selected_index().expect("the bus");
     let expected = std::env::var("PSXRS_PRESENT_PCI").expect("explicit granted PCI address");
     let _watchdog = Watchdog::start();
     let context = Arc::new(Context::create_for(index, true).expect("context"));

@@ -71,6 +71,9 @@ pub struct ResourcePlan {
     pub thread_limits: Option<u32>,
     /// The vertex input locations the compiled module declares.
     pub vertex_inputs: Vec<VertexInput>,
+    /// Where each gfx7 untyped load's V# is, in program order: the draw reads word 3 of each
+    /// for `ShaderRegisters::untyped_formats`.
+    pub untyped: Vec<WordPath>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

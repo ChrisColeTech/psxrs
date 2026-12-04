@@ -723,3 +723,18 @@ before each step.
   within 50 ms of the time limit (359.94 of 360 s, 329.97 of 330 s). The quit cancelled its
   pipe, and Neptunia's report then crashed on the missing reply. That's lane 3's
   `play.py`, not F4.
+
+### Lock-free looks (46df3976) and G42's V# loads (72d9b510): correctness pair, bus 02
+
+- **Device suite:** 1,500 passed (`PSXRS_GPU_BUS=02`). The first try ran on bus 04 by
+  mistake: the tests opened `Context::create(PHYSICAL_DEVICE_INDEX)`.
+  - Fixed in 757c51e8: every test device goes through `selected_index`, and
+    `tests/device_selection.rs` guards it.
+  - The two tests that asserted index 1 were updated (a8f86194).
+  - G45 remains.
+- **Neptunia** (`20261204-071937-f4b-nep`, host `06641aba`): no runtime faults, completed,
+  with correct captures (title, story, combat). No program refused its V# format.
+  - Frames: a median **29.9 ms** (from 41.8 on F4), p95 32.7.
+  - The reads phase is 12.5 ms a frame (17.8 on F4); the interpreter's submit time is
+    17.9 ms.
+  - Machine load: audit-exec's game on bus 04, no builds.

@@ -150,6 +150,7 @@ pub(crate) fn discover(
             fetch_index,
         })
         .collect();
+    plan.untyped = program.untyped.clone();
     Ok(Discovery {
         constants,
         resources: plan,
