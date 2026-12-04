@@ -660,3 +660,40 @@ Package for the A/B: `target\packages\neptunia-slots` copied from main's and rel
 the host from `scripts/build/host.ps1` at `b4ce878`: host `7dbf725e…`, `lift-image.exe`
 `6266fc41…` (the runner with the tracking code; without `PSXRS_LIFT_MEMORY` it does not map the
 block and behaves as before). A and B are the same binaries; only the switch differs.
+
+### "Unchanged" a 64-page block at a time (lead 2026-12-04; `write_watch_blocks.rs`)
+
+Lane 1b's figures (X9-PRESENT ranking): batched looks 1.54 ms a combat frame, 284 calls, about
+440 report pages a call at about 12 ns a page, gaps not the cost. The per-page cost was
+`Pages::unchanged` walking `last` (a `BTreeMap` of every page ever reported, up to a million)
+over each look's pages: most of a texture's or stream's pages were written once, long ago, so
+each look walked every one of them to find no number after its stamp.
+
+**Change:** `Pages` also keeps, for each 64-page block (`WATCH_BLOCK_PAGES`), the newest report
+that listed any page of it (`blocks`, 8 B a block, 8 MB for the whole window at most). A block
+whose number is not after the look's stamp is passed with one compare; only blocks written since
+are searched page by page. `written_since` (`listed_after`) uses the same walk. The answer is
+the same as before by construction: a page listed after the stamp makes its block's number
+after the stamp. Cleared with `last` at a start-over. Tests: random records and looks against the
+page-by-page answer (20,000 looks), a write at either end of a block, the start-over, and the
+timing: a clean 440-page look among a million remembered pages, **9 ns against 2.5 µs** (release).
+
+**Exactness** (bus 02, `build\play\20261204-114316-blocks-check`, `PSXRS_WATCH_CHECK=1`, package
+`neptunia-fixed`, host before main's cut 1 merge): route passed into combat, exit 0, no anomaly;
+**0 disagreements and 0 unknown in every kind** (textures 2.06 M uses, streams 4.83 M, programs
+1.29 M, indices 0.75 M; patched streams 518 k checked, 0 different).
+
+**Speed** (bus 02, `build\play\20261204-121608-blocks-nep4`, main `b0447783` merged, item 2's
+package, `PSXRS_LIFT_PROGRESS=1 PSXRS_LIFT_SAMPLE=1` as rank2): rows 230–400 s against
+`20261204-101429-rank2-nep`'s same rows (the run stopped at 409 s: "GPU 1 busy", another lane's
+work on the other card; the route had passed):
+
+| Timer (ms a frame) | rank2 | blocks |
+|---|---:|---:|
+| batched looks | 1.54 (5.41 µs a call) | **0.73 (2.55 µs)** |
+| program looks | 0.33 | 0.28 |
+| first passes (own) | 1.44 | 1.04 |
+| bindings (own) | 1.02 | 1.02 |
+
+The rest of a call (2.55 µs) is the harvest itself (a word of armed bits per 64 pages, the stripe
+locks), the per-look `moved` scan and the report's bookkeeping.

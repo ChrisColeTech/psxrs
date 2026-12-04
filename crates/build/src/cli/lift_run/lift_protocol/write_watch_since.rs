@@ -30,8 +30,7 @@ impl Pages {
             return None;
         }
         let mut runs: Vec<RangeInclusive<u64>> = Vec::new();
-        let written = self.last.range(pages).filter(|(_, epoch)| **epoch > since);
-        for (&page, _) in written {
+        for page in self.listed_after(pages, since) {
             match runs.last_mut() {
                 Some(run) if *run.end() + 1 == page => *run = *run.start()..=page,
                 _ => runs.push(page..=page),

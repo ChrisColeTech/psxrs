@@ -51,6 +51,16 @@ _Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
 _Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
 _Static_assert(offsetof(Cpu,resume_owner)==872,"Cpu.resume_owner ABI");
 typedef void (*GuestFn)(Cpu *);
+/* A package's guest window is at a fixed host address (LIFT-SPEED item 2, `LX_GUEST_FIXED` from
+   the toolchain flags), so every access adds and checks constants instead of loading `Cpu`'s
+   fields again after each store. Harnesses with their own buffer leave it undefined. */
+#if defined(LX_GUEST_FIXED)
+#define LX_MEMORY_BASE(c) ((uint64_t)LX_GUEST_FIXED)
+#define LX_MEMORY_SIZE(c) 0x4000000000ull
+#else
+#define LX_MEMORY_BASE(c) ((c)->memory_base)
+#define LX_MEMORY_SIZE(c) ((c)->memory_size)
+#endif
 enum { LX_CF=1, LX_PF=4, LX_AF=16, LX_ZF=64, LX_SF=128, LX_OF=2048 };
 enum { LX_ADD, LX_SUB, LX_LOGIC, LX_SHIFT, LX_ROTATE, LX_MUL, LX_SCAN, LX_COUNT, LX_BIT };
 enum { LX_O, LX_NO, LX_B, LX_AE, LX_E, LX_NE, LX_BE, LX_A, LX_S, LX_NS,
@@ -115,20 +125,20 @@ static inline int lx_cond(const LazyFlags *f, int cc) {
   default:return !z&&s==o; }
 }
 static inline int lx_range(Cpu *c, uint64_t a, uint32_t n) {
-  if (a>c->memory_size || n>c->memory_size-a) { c->unsupported_address=a;
+  if (a>LX_MEMORY_SIZE(c) || n>LX_MEMORY_SIZE(c)-a) { c->unsupported_address=a;
     c->unsupported_class=5; c->halted=1; return 0; } return 1;
 }
 static inline uint64_t lx_load(Cpu *c, uint64_t a, uint32_t n) {
-  return lx_range(c,a,n) ? lx_guest_get(c->memory_base+a,n) : 0;
+  return lx_range(c,a,n) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
 }
 static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
-  if (lx_range(c,a,n)) lx_guest_put(c->memory_base+a,n,v);
+  if (lx_range(c,a,n)) lx_guest_put(LX_MEMORY_BASE(c)+a,n,v);
 }
 /* Stores `value` if memory still holds `*seen`, in one atomic step; if not, reads what it holds
    into `*seen` and returns 0. A bad address has stopped the run, so the caller's loop must end. */
 static inline int lx_cas(Cpu *c,uint64_t a,uint32_t n,uint64_t *seen,uint64_t value) {
   if (!lx_range(c,a,n)) return 1;
-  void *p=(void*)(uintptr_t)(c->memory_base+a); uint8_t same;
+  void *p=(void*)(uintptr_t)(LX_MEMORY_BASE(c)+a); uint8_t same;
 #if defined(LX_NATIVE_X86) /* the instruction itself: the address may be unaligned */
 #define LX_CAS(T,M) {T e=(T)*seen;__asm__ volatile("lock cmpxchg %3,%1\n\tsete %0" \
     :"=q"(same),"+m"(*(M*)p),"+a"(e):"r"((T)value):"cc","memory");*seen=e;}
@@ -146,7 +156,7 @@ static inline int lx_cas16(Cpu *c,uint64_t a,uint64_t *low,uint64_t *high,uint64
   if (!lx_range(c,a,16)) return 0;
 #if defined(LX_NATIVE_X86)
   uint8_t same; __asm__ volatile("lock cmpxchg16b %1\n\tsete %0"
-    :"=q"(same),"+m"(*(unsigned __int128*)(uintptr_t)(c->memory_base+a)),"+a"(*low),"+d"(*high)
+    :"=q"(same),"+m"(*(unsigned __int128*)(uintptr_t)(LX_MEMORY_BASE(c)+a)),"+a"(*low),"+d"(*high)
     :"b"(new_low),"c"(new_high):"cc","memory");
   return same;
 #else

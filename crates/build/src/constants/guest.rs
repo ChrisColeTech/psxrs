@@ -8,6 +8,9 @@ pub const WATCH_PAGE: u64 = 0x1000;
 /// The most pages the host's write-watch tracker remembers before it starts over (16 MB of
 /// entries at most); a look older than the start-over is never "unchanged".
 pub const WATCH_REMEMBERED: usize = 1 << 20;
+/// The tracker keeps the newest report that listed each block of this many pages, so a look
+/// passes a block nothing listed since its stamp with one compare (`write_watch_blocks.rs`).
+pub const WATCH_BLOCK_PAGES: u64 = 64;
 /// One draw's looks whose pages are at most this many pages apart share one write-watch report
 /// over their union (`write_watch_many.rs`). Neptunia combat (BATCH.md S7c-1): 66.7% of looks
 /// overlap the previous one, 73.9% are within 64 pages, 77% within 256; 64 more pages cost a

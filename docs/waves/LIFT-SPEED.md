@@ -246,6 +246,20 @@ older CPU.
   CPU before starting the image (`lift/cpu_level.rs`): a package copied to an older CPU stops
   with a message naming the missing features and asking for a new build, instead of crashing. A
   manifest without the field (built before) is baseline x86-64 and is not checked.
+- **Item 2, the guest window at a fixed address** (`b1f84a9a`): packages are compiled with
+  `-DLX_GUEST_FIXED=0x10000000000ull` (1 TiB up, in `toolchain::FLAGS`); the runtime header's
+  `LX_MEMORY_BASE(c)`/`LX_MEMORY_SIZE(c)` are then constants, so a guest access adds and checks
+  constants instead of loading `Cpu`'s fields again after every store. The runner reserves the
+  window there (and the views' placeholder), and prints why if it can't. Harnesses with their own
+  buffer leave the define out and keep the fields. In the E3 harness `f_14071c940` went from 110
+  to 31 ns (64 entries) and 746 to 165 ns (512): with no reload in its loop the compiler
+  vectorizes the scan. Neptunia (bus 02, `build\play\20261204-112237-fixed-2`): route passed into
+  combat, exit 0, no anomaly, combat rendered; thread 1 in the same 21 combat rows **lifted 4.8
+  → 3.7 ms, runner 1.5 → 1.3 ms, own work 7.3 → 6.2 ms** a frame. The `volatile` half of the
+  item (thread-private stack accesses) is not done. Tetris (`build\play\20261204-113642-tetris-fixed`,
+  the package's own host): route passed into play, 70 s of verified active play, every probe
+  answered, 0 faults; game over at 213 s, when the scenario's one-column placement topped out
+  the board (sheet 8).
 - **Not run:** a Neptunia title run of the exact mode. The tests that compare flags across calls
   use it; one run costs a full build and about 9 minutes on bus 02.
 

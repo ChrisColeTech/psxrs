@@ -12,7 +12,9 @@ pub const IMAGE: &str = concat!(
    (NtGetWriteWatch on its handle, READS.md (g)); with the tracking block too when the host names
    one (runner_c/track.rs), and as shared sections when asked (runner_c/views.rs). */
 static int reserve_guest(void){if(track_open())return 1;guest_base=views_reserve();
- if(!guest_base)guest_base=VirtualAlloc(0,LX_GUEST_SIZE,MEM_RESERVE|MEM_WRITE_WATCH,PAGE_NOACCESS);return!guest_base;}
+ if(!guest_base)guest_base=VirtualAlloc(LX_GUEST_AT,LX_GUEST_SIZE,MEM_RESERVE|MEM_WRITE_WATCH,PAGE_NOACCESS);
+ if(!guest_base)fprintf(stderr,"lift: the guest window at %p could not be reserved (error %lu)\n",LX_GUEST_AT,GetLastError());
+ return!guest_base;}
 static void*commit_guest(uint64_t a,uint64_t n,DWORD protection){track_hold(a,n,1);track_mark(a,n,0);
  void*r=lx_views?view_commit(a,n,protection):VirtualAlloc(guest_base+a,(size_t)n,MEM_COMMIT,protection);
  if(r)track_mark(a,n,track_plain(protection));track_hold(a,n,0);return r;}
