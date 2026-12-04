@@ -58,7 +58,9 @@ pub(crate) fn read<T>(kind: Kind, address: u64, bytes: u64, work: impl FnOnce() 
 /// is also counted.
 pub(crate) fn spent<T>(span: Span, work: impl FnOnce() -> T) -> T {
     match span {
-        Span::Looks => counted(LOOKS, 0, || super::measured_span(span, work)),
+        Span::Looks | Span::LoneLooks | Span::ProgramLooks => {
+            counted(LOOKS, 0, || super::measured_span(span, work))
+        }
         _ => super::measured_span(span, work),
     }
 }

@@ -56,9 +56,32 @@ pub(crate) enum Span {
     /// Waiting for a pending end-of-pipe write that a packet's own read or write overlaps
     /// (`executor/deferred.rs::before`).
     OverlapWaits,
+    /// Checking that a PS4 draw's programs and fetch shader are as kept (`renderer/sources.rs`).
+    ProgramChecks,
+    /// A PS4 draw's look at one range by itself, when its draw's batched look had no answer
+    /// for exactly that range and stamp (cut 1, `renderer/look_batch.rs`). Counted as a look.
+    LoneLooks,
+    /// A PS4 program's look, before its code is used (`renderer/sources.rs`). Counted as a look.
+    ProgramLooks,
+    /// Finishing every draw so far, and the end-of-pipe writes they hold, before a PS4 wait
+    /// packet (`executor/operation.rs`).
+    WaitFlushes,
+    /// A PS4 wait packet's sleeps while its value isn't met yet (`executor/memory.rs`).
+    WaitSleeps,
+    /// A PS4 draw's first pass, without its batched look (`renderer/draw_looks.rs`).
+    FirstPasses,
+    /// A PS4 draw's indices, vertex streams, and each stage's bindings, without the timers
+    /// inside them: what is left of the reads phase is the request's own building.
+    Indices,
+    Streams,
+    Bindings,
+    /// A PS4 draw's descriptor words, read for both of its passes (`renderer/draw_words.rs`).
+    DescriptorWords,
+    /// Asking the device for a texture's kept image (`renderer/draw_looks.rs`).
+    KeptLookups,
 }
 
-pub(super) const SPANS: [&str; 18] = [
+pub(super) const SPANS: [&str; 29] = [
     "command reads",
     "packet runs",
     "draw packets",
@@ -77,6 +100,17 @@ pub(super) const SPANS: [&str; 18] = [
     "pool takes",
     "buffer-end waits",
     "overlap waits",
+    "program checks",
+    "lone looks",
+    "program looks",
+    "wait flushes",
+    "wait sleeps",
+    "first passes",
+    "indices",
+    "streams",
+    "bindings",
+    "descriptor words",
+    "kept lookups",
 ];
 
 /// What may come between two reads of one place. **This only counts them. It isn't a rule for

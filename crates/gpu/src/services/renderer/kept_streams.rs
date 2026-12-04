@@ -16,7 +16,6 @@ use crate::constants::STREAM_CACHE_BYTES;
 use crate::model::Error;
 use crate::services::measured::{Kind, Span, spent};
 use crate::services::renderer::bindings::read;
-use crate::services::renderer::look_batch::Planned;
 use crate::services::renderer::request::StreamBytes;
 use crate::services::watch_check::{self, Watching};
 
@@ -142,8 +141,8 @@ pub(in crate::services::renderer) fn watched_range(
 ) -> Result<StreamBytes, Error> {
     let at = (address, count);
     let since = pool.streams.since(at);
-    let planned = Planned::Range(address, count);
-    let watched = pool.looks.look(memory, (address, count, since), planned);
+    // The draw's batched answer for exactly this range and stamp, or a look of its own.
+    let watched = pool.looks.look(memory, (address, count, since));
     let kept = since.is_some();
     if let Some(stamp) = watched
         .stamp

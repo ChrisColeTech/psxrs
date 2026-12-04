@@ -6,6 +6,8 @@ mod attributes;
 mod bindings;
 mod bound;
 mod draw_log;
+mod draw_looks;
+mod draw_words;
 mod execution;
 mod float_pairs;
 mod formats;
@@ -31,6 +33,7 @@ use std::sync::Arc;
 use os::GuestAccess;
 
 use super::executor::Renderer;
+use super::measured::{Span, spent};
 use super::phases::{Phase, timed};
 use super::platform::{Context, RenderDevice};
 use crate::constants::registers::*;
@@ -38,12 +41,10 @@ use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{Draw, Error, Registers, pipeline_state};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
-use look_batch::LookBatch;
 use modules::Modules;
 use pool::Pool;
 use request::{DrawRequest, StageRequest};
 use targets::Targets;
-use texture_reads::texture_watch;
 use vertex_range::Reach;
 
 pub(crate) struct DeviceRenderer {
@@ -131,58 +132,66 @@ impl DeviceRenderer {
         let device: bound::Device = (&is_target, &kept);
         timed(Phase::Reads, || {
             self.pool.draw_begins();
-            // One batched look for the ranges this pair of programs used last time (S7c-1).
-            let programs = (Arc::as_ptr(&vertex.module), Arc::as_ptr(&pixel.module));
-            let plan = self
-                .pool
-                .looks
-                .begin((programs.0 as usize, programs.1 as usize));
-            let streams = &self.pool.streams;
-            let looks = LookBatch::since(
-                &plan,
-                |at| streams.since(at),
-                |key, count| texture_watch::since(kept(key).as_ref(), count),
-            );
-            self.pool.looks.batch(memory, looks);
-            let (indices, ends) = bindings::indices(draw, memory, &mut self.pool)?;
+            let robust = self.recorder.robust_buffers();
+            // One look for every range the draw will read, before any is read (cut 1).
+            let (stages, pool) = ((&vertex, &pixel), &mut self.pool);
+            spent(Span::FirstPasses, || {
+                draw_looks::look_once(draw, stages, memory, (device, robust), pool)
+            });
+            let indices = || bindings::indices(draw, memory, &mut self.pool);
+            let (indices, ends) = spent(Span::Indices, indices)?;
             let offset = bindings::vertex_offset(&vertex)?;
             let reach = Reach::indexed(ends, offset, draw.instances);
-            let robust = self.recorder.robust_buffers();
+            let pool = &mut self.pool;
+            let streams = spent(Span::Streams, || {
+                bindings::streams(&vertex, (memory, &mut *pool), &reach, robust)
+            })?;
+            // In the order the request's fields were refused before they were timed apart.
+            let topology = formats::topology(registers.get(PRIMITIVE_TYPE))?;
+            let vertex_offset = reach.lowered(offset)?;
+            let blend_factors = [
+                formats::blend_factor(source)?,
+                formats::blend_factor(target)?,
+                formats::blend_factor(alpha_source)?,
+                formats::blend_factor(alpha_target)?,
+            ];
+            let blend_functions = [
+                formats::blend_function(function)?,
+                formats::blend_function(alpha_function)?,
+            ];
+            let vertex_bound = spent(Span::Bindings, || {
+                bindings::bound(&vertex, memory, device, &mut *pool)
+            })?;
+            let pixel_bound = spent(Span::Bindings, || {
+                bindings::bound(&pixel, memory, device, pool)
+            })?;
             Ok(Some(DrawRequest {
                 color,
                 depth,
                 extent,
                 stencil,
-                streams: bindings::streams(&vertex, (memory, &mut self.pool), &reach, robust)?,
+                streams,
                 indices,
-                topology: formats::topology(registers.get(PRIMITIVE_TYPE))?,
+                topology,
                 count: draw.count,
                 instances: draw.instances,
-                vertex_offset: reach.lowered(offset)?,
+                vertex_offset,
                 viewport,
                 scissor,
                 raster,
                 blend,
-                blend_factors: [
-                    formats::blend_factor(source)?,
-                    formats::blend_factor(target)?,
-                    formats::blend_factor(alpha_source)?,
-                    formats::blend_factor(alpha_target)?,
-                ],
-                blend_functions: [
-                    formats::blend_function(function)?,
-                    formats::blend_function(alpha_function)?,
-                ],
+                blend_factors,
+                blend_functions,
                 blend_constants: [0, 1, 2, 3]
                     .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
                 depth_test,
                 vertex: StageRequest {
-                    bound: bindings::bound(&vertex, memory, device, &mut self.pool)?,
+                    bound: vertex_bound,
                     spirv: vertex_words,
                 },
                 geometry: None,
                 pixel: Some(StageRequest {
-                    bound: bindings::bound(&pixel, memory, device, &mut self.pool)?,
+                    bound: pixel_bound,
                     spirv: pixel_words,
                 }),
             }))

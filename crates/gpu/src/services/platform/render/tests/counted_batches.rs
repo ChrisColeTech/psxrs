@@ -7,16 +7,19 @@ use super::super::requests::{AT, RED, SIDE, device, draw};
 use crate::services::flushes::Flush;
 
 const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
+/// Counted draws in the batch.
+const COUNTED: u32 = 7;
 
-/// Twelve counted draws of 1 to 12 columns, with normal draws between them: one batch, one
-/// submission, twelve exact counts in their own order. A count is taken once.
+/// Seven counted draws of 1 to 7 columns, with normal draws between them (15 draws, within
+/// one batch's `BATCH_DRAWS`): one batch, one submission, seven exact counts in their own
+/// order. A count is taken once.
 #[test]
-fn twelve_counted_draws_finish_in_one_batch_with_their_own_counts() {
+fn counted_draws_finish_in_one_batch_with_their_own_counts() {
     let Some(mut device) = device() else { return };
     let whole = draw((AT, SIDE), RED, SIDE);
     device.record(&whole).expect("recorded");
     let mut tokens = Vec::new();
-    for columns in 1..=12 {
+    for columns in 1..=COUNTED {
         let part = draw((AT, SIDE), GREEN, columns);
         tokens.push(device.record_counting(&part).expect("counted"));
         device.record(&whole).expect("recorded");
@@ -26,10 +29,12 @@ fn twelve_counted_draws_finish_in_one_batch_with_their_own_counts() {
         device.batch.ended.is_empty(),
         "nothing ended while they were recorded"
     );
-    assert_eq!(device.batch.draws.len(), 25);
+    let draws = 2 * COUNTED as usize + 1;
+    assert!(draws <= crate::constants::BATCH_DRAWS);
+    assert_eq!(device.batch.draws.len(), draws);
     device.finish(Flush::Alone).expect("finished");
-    assert_eq!(device.batch.ended, [25], "one submission");
-    for (columns, token) in (1..=12).zip(tokens.clone()) {
+    assert_eq!(device.batch.ended, [draws], "one submission");
+    for (columns, token) in (1..=COUNTED).zip(tokens.clone()) {
         let wanted = u64::from(columns * SIDE);
         assert_eq!(device.count(token), Some(wanted), "{columns} columns");
     }

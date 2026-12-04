@@ -17,6 +17,33 @@ static GAPS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 static LOOKS: AtomicU64 = AtomicU64::new(0);
 static LAST: Mutex<Option<RangeInclusive<u64>>> = Mutex::new(None);
 
+/// Batched looks (`watch_many`): calls, looks, the pages those looks are over, and the pages
+/// their reports queried (the gaps between looks that share a report are queried too).
+static BATCHES: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+const EVERY_BATCH: u64 = 100_000;
+
+/// Whether the counts are on: only then are they worked out.
+pub(super) fn on() -> bool {
+    *ON
+}
+
+/// Counts one batched look of `looks` looks over `own` pages, whose reports queried `queried`.
+pub(super) fn batch(looks: u64, own: u64, queried: u64) {
+    for (count, add) in BATCHES.iter().zip([1, looks, own, queried]) {
+        count.fetch_add(add, Ordering::Relaxed);
+    }
+    if BATCHES[0]
+        .load(Ordering::Relaxed)
+        .is_multiple_of(EVERY_BATCH)
+    {
+        let [calls, looks, own, queried] = BATCHES.each_ref().map(|c| c.load(Ordering::Relaxed));
+        eprintln!(
+            "watch batches: {calls} calls, {looks} looks over {own} pages; reports queried \
+             {queried} pages"
+        );
+    }
+}
+
 fn bucket(value: u64) -> usize {
     BOUNDS
         .iter()

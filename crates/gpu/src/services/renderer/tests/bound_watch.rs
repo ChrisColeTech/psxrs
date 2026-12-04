@@ -103,7 +103,8 @@ fn the_watch_is_asked_first_for_the_range_that_is_read_and_its_stamp_is_kept() {
     assert_eq!(reads[0].1, AT);
 }
 
-/// A texture's look is timed with the stream's, as the write watch's looks.
+/// A texture's look is timed with the stream's, as the write watch's looks: by itself here, as
+/// no batched look of its draw answered it.
 #[test]
 fn a_texture_look_is_timed() {
     use crate::services::measured::{self, Span};
@@ -116,7 +117,8 @@ fn a_texture_look_is_timed() {
     used(&guest);
     drop(submit);
     let spans = measured::taken_spans();
-    assert_eq!(spans[Span::Looks as usize].0, 1);
+    assert_eq!(spans[Span::LoneLooks as usize].0, 1);
+    assert_eq!(spans[Span::Looks as usize].0, 0);
     assert_eq!(spans[Span::KeptStreams as usize].0, 0);
 }
 
