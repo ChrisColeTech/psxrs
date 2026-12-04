@@ -11,7 +11,7 @@ use crate::{Args, Registry, RegistryError, Value};
 
 /// "PSXRCND!": a condition's seal (`startup_cond.rs`), beside the mutexes' "PSXRMTX!".
 pub const COND_SEAL: u64 = 0x5053_5852_434e_4421;
-/// The calls, in the order the image numbers them after `image::PROTOCOL`'s.
+/// The calls, in the order the image numbers them (`LX_SYNC_MAKE` and the next).
 pub const PROTOCOL: [&str; 2] = ["sync_mutex_make", "sync_cond_make"];
 
 pub(crate) fn register(registry: &mut Registry, state: &State) -> Result<(), RegistryError> {

@@ -7,8 +7,9 @@
 
 macro_rules! sync {
     () => {
-        r#"/* On when PSXRS_LIFT_SYNC is set in a run that continues into the game and is not compared or
-   traced (and S7a's PSXRS_LIFT_MUTEX_IMAGE is not set). The slot's words are os's:
+        r#"/* On in every run that continues into the game and is not compared or traced, unless
+   PSXRS_LIFT_SYNC_HOST asks for os's implementation (a whole run, never mixed). The slot's words
+   are os's:
    mutex: +0x60 owner thread id (bits 0-31) and CONTENDED (bit 32), +0x68 seal, +0x70 type,
    +0x74 depth (the owner's alone); condition: +0x60 sequence (32 bits), +0x68 seal. */
 #define LX_SYNC_WORD 0x60
@@ -19,8 +20,8 @@ macro_rules! sync {
 #define LX_SYNC_COND 0x50535852434e4421ull
 #define LX_SYNC_CONTENDED 0x100000000ull
 #define LX_SYNC_OWNER 0xffffffffull
-/* The host's calls that make a static mutex (+0) or condition (+1), after S7a's seven. */
-#define LX_SYNC_MAKE 0xfffffff7u
+/* The host's calls that make a static mutex (+0) or condition (+1). */
+#define LX_SYNC_MAKE 0xfffffff0u
 #define SY_PERM 0x80020001ull
 #define SY_DEADLK 0x8002000bull
 #define SY_BUSY 0x80020010ull
@@ -73,6 +74,10 @@ static uint64_t sync_lock(uint64_t m,uint64_t id,int call,uint64_t deadline){vol
   DWORD ms=sync_left(deadline);if(!ms)return SY_TIMEDOUT;uint64_t t=current_thread_id();if(t<LX_THREADS)InterlockedIncrement64(&sync_sleeps[t]);
   sync_wait_on(w,&old,8,ms<LX_SYNC_SLOW?ms:LX_SYNC_SLOW);slept=1;
   if(!told&&GetTickCount64()-since>=LX_SYNC_SLOW){told=1;sync_slow("mutex",m,(uint64_t)*w,(uint64_t)old,m,(uint64_t)*w);}}}
+/* G44's watch: the first refused unlocks, with the word (a title asserts on one). */
+static void sync_refused(uint64_t id,uint64_t m,uint64_t word){static volatile LONG shown;if(InterlockedIncrement(&shown)>32)return;char text[192];DWORD wrote;
+ int n=snprintf(text,sizeof text,"lift image: mutex unlock refused 80020001 by the image (F6): thread %llu mutex %llx word %llx\n",(unsigned long long)id,(unsigned long long)m,
+  (unsigned long long)word);WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);}
 /* Not the owner (or free): EPERM. A recursive one held again is released once. */
 static uint64_t sync_unlock(uint64_t m,uint64_t id){volatile LONG64*w=sync_word(m);if(((uint64_t)*w&LX_SYNC_OWNER)!=id)return SY_PERM;
  if(*sync_depth(m)>1){(*sync_depth(m))--;return 0;}*sync_depth(m)=0;LONG64 was=InterlockedExchange64(w,0);
@@ -95,7 +100,7 @@ static int answers_sync(Cpu*c,uint32_t x){if(x<sync_low||x>sync_high)return 0;in
  case SY_LOCK:case SY_TRY:case SY_TIMED:got=sync_object(c,c->gpr[7],LX_SYNC_MUTEX,1,0,&a);if(got<0)return 1;
   if(got)result=sync_lock(a,id,call,call==SY_TIMED?sync_deadline((uint32_t)c->gpr[6]):UINT64_MAX);break;
  case SY_UNLOCK:{uint64_t p=c->gpr[7],h=p&&!(p&7)&&p<=LX_GUEST_SIZE-8?*(volatile uint64_t*)(guest_base+p):2;
-  if(h<=1)result=SY_PERM;else if(sync_object(c,p,LX_SYNC_MUTEX,-1,0,&a)>0)result=sync_unlock(a,id);break;}
+  if(h<=1)result=SY_PERM;else if(sync_object(c,p,LX_SYNC_MUTEX,-1,0,&a)>0){result=sync_unlock(a,id);if(result==SY_PERM)sync_refused(id,a,(uint64_t)*sync_word(a));}break;}
  case SY_DESTROY:if(sync_object(c,c->gpr[7],LX_SYNC_MUTEX,-1,0,&a)<=0||!((uint64_t)*sync_word(a)&LX_SYNC_OWNER))return 0;result=SY_BUSY;break;
  case SY_WAIT:case SY_TIMEDWAIT:got=sync_object(c,c->gpr[7],LX_SYNC_COND,0,1,&a);if(got<0)return 1;
   if(got&&sync_object(c,c->gpr[6],LX_SYNC_MUTEX,-1,0,&b)>0)result=sync_wait(a,b,id,call==SY_TIMEDWAIT?sync_deadline(c->gpr[2]):UINT64_MAX);break;
@@ -107,7 +112,7 @@ static unsigned __stdcall report_sync(void*unused){(void)unused;static LONG64 la
   all+=now-last[i];last[i]=now;sleeps+=z-slept[i];slept[i]=z;}
  char text[192];DWORD wrote;int n=snprintf(text,sizeof text,"lift image: %lld mutex and condition calls answered here (F6), %lld sleeps, in 10 s\n",(long long)all,(long long)sleeps);
  if(all)WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);}return 0;}
-static void start_sync(void){if(!getenv("PSXRS_LIFT_SYNC")||getenv("PSXRS_LIFT_MUTEX_IMAGE")||!getenv("PSXRS_X5_CONTINUE")||getenv("PSXRS_X5_IMPORT_TRACE")||getenv("PSXRS_THREAD_TRACE"))return;
+static void start_sync(void){if(getenv("PSXRS_LIFT_SYNC_HOST")||!getenv("PSXRS_X5_CONTINUE")||getenv("PSXRS_X5_IMPORT_TRACE")||getenv("PSXRS_THREAD_TRACE"))return;
  HMODULE synch=LoadLibraryA("api-ms-win-core-synch-l1-2-0.dll");if(!synch)return;sync_wait_on=(SyncWait)(void*)GetProcAddress(synch,"WaitOnAddress");
  sync_wake_one=(SyncWake)(void*)GetProcAddress(synch,"WakeByAddressSingle");sync_wake_all=(SyncWake)(void*)GetProcAddress(synch,"WakeByAddressAll");
  if(!sync_wait_on||!sync_wake_one||!sync_wake_all)return;

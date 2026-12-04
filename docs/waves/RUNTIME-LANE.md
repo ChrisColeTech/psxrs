@@ -131,3 +131,17 @@ ping-pong turns, 2,000 broadcast generations to six waiters while two threads ha
 33 host calls a round, host ≈ 2.6 s and 400,000. Found on the way: with timeouts under ~50 µs the
 **host** implementation lets a timed waiter starve a locker of the mutex (it retakes the moment
 its time is out); F6 does not. The probe uses 100–499 µs so that both pass.
+
+**Rerun** (`20261204-061411-f6-neptunia-2`, bus 04, host `6ecbefeb`, package `cc3b94b6`, nothing
+else on the CPU): route passed, 560.8 s to the time limit, ~20 fps to the end, no refusal, halt
+or `int 0x44`. 387 over-5-s lines, all idle pool workers (373 on one job condition); none for
+thread 1. Those whose sequence moved had slept through signals that woke one other waiter each
+(POSIX signal semantics) and returned at their next 5-s look: no lost wakeup. (The harness's
+"failed" is its playable acceptance: the 60 fps gate, audio drift, unreviewed input; not F6.)
+
+**F6 is the default** (lead, after the rerun). `PSXRS_LIFT_SYNC_HOST=1` keeps os's
+implementation for a whole run. S7a is deleted: the runner's `mutexes.rs`, and os's adoption,
+hand-back, RETRY, protocol calls and `ImageState`; the make calls are now the slow-call indexes
+from `0xfffffff0` (`SYNC_MAKE_INDEX`). G44's watch moved into F6 (a refused unlock prints once,
+up to 32). The round-trip probes hold one lock for the process variables their images inherit,
+so the 88 lift probes pass in parallel (60 s) as well as one at a time (148 s).

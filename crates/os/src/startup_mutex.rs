@@ -69,24 +69,19 @@ pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), Regi
         ("2Of0f+3mhhE", "scePthreadMutexDestroy", Call::Destroy),
     ] {
         let state = Arc::clone(&state);
-        let function = Arc::new(move |args: &dyn Args| run(args, &state, name, call, false));
+        let function = Arc::new(move |args: &dyn Args| run(args, &state, name, call));
         registry.register(LIBKERNEL, nid, name, function)?;
     }
-    image::register(registry, &state)?;
     make::register(registry, &state)
 }
 
-fn run(
-    args: &dyn Args,
-    state: &State,
-    name: &'static str,
-    call: Call,
-    protocol: bool,
-) -> Result<Value, RegistryError> {
+type Answer = Result<Value, RegistryError>;
+
+fn run(args: &dyn Args, state: &State, name: &'static str, call: Call) -> Answer {
     match call {
-        Call::Lock(patience) => lock(args, state, name, patience, protocol),
-        Call::Unlock => unlock_mutex(args, state, protocol),
-        Call::Destroy => image::destroy(args, state, protocol),
+        Call::Lock(patience) => lock(args, state, name, patience),
+        Call::Unlock => unlock_mutex(args, state),
+        Call::Destroy => image::destroy(args, state),
     }
 }
 
@@ -115,7 +110,6 @@ fn lock(
     state: &State,
     name: &'static str,
     patience: Patience,
-    protocol: bool,
 ) -> Result<Value, RegistryError> {
     let pointer = args.integer(0).unwrap_or(0);
     if pointer == 0 {
@@ -131,9 +125,6 @@ fn lock(
     let Some(address) = resolve(args, state, &mut values, pointer, name)? else {
         return Ok(Value::Integer(INVALID));
     };
-    if protocol && !image::adopt(args, &mut values, address)? {
-        return Ok(Value::Integer(image::RETRY));
-    }
     loop {
         let Some(object) = values.mutexes.get_mut(&address) else {
             return Ok(Value::Integer(INVALID));
@@ -156,22 +147,16 @@ fn lock(
         if !blocking {
             return Ok(Value::Integer(BUSY));
         }
-        object.image.waiters += 1;
         let wake = Arc::clone(&object.wake);
         let (next, late) = wait_until(state, &wake, values, deadline, name)?;
         values = next;
-        if let Some(object) = values.mutexes.get_mut(&address) {
-            // A mutex made again at this address while the thread slept has none counted.
-            object.image.waiters = object.image.waiters.saturating_sub(1);
-        }
         if late {
-            image::release_if_idle(args, &mut values, address)?;
             return Ok(Value::Integer(TIMED_OUT));
         }
     }
 }
 
-fn unlock_mutex(args: &dyn Args, state: &State, protocol: bool) -> Result<Value, RegistryError> {
+fn unlock_mutex(args: &dyn Args, state: &State) -> Result<Value, RegistryError> {
     let address = read_pointer(args, args.integer(0).unwrap_or(0))?;
     if address == DESTROYED {
         return Ok(Value::Integer(INVALID));
@@ -181,9 +166,6 @@ fn unlock_mutex(args: &dyn Args, state: &State, protocol: bool) -> Result<Value,
     }
     let thread = current_thread(args)?;
     let mut values = objects(state, "scePthreadMutexUnlock")?;
-    if protocol && !image::adopt(args, &mut values, address)? {
-        return Ok(Value::Integer(image::RETRY));
-    }
     let holds = |object: &&mut crate::startup_sync::MutexObject| object.owner == thread;
     let Some(object) = values.mutexes.get_mut(&address).filter(holds) else {
         return Ok(Value::Integer(image::refused(&values, address, thread)));
@@ -192,7 +174,6 @@ fn unlock_mutex(args: &dyn Args, state: &State, protocol: bool) -> Result<Value,
     if object.depth == 0 {
         object.owner = 0;
         let wake = Arc::clone(&object.wake);
-        image::release_if_idle(args, &mut values, address)?;
         drop(values);
         wake.notify_all();
     }

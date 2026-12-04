@@ -1,7 +1,8 @@
 //! Opt-in (`PSXRS_LIFT_PROBE`): F6 under load, through the real build, runner and host.
 //! `sync_stress.c` runs eight threads on every kind of mutex, trylock and timed lock, a bounded
 //! queue on two conditions and a malloc-like free list, with exact counts. It must pass in every
-//! round with F6 (`PSXRS_LIFT_SYNC`) and with the host answering, and end within its watchdog.
+//! round with F6 (the default) and with the host answering (`PSXRS_LIFT_SYNC_HOST`), and end
+//! within its watchdog.
 //! `PSXRS_SYNC_ROUNDS` sets the rounds (default 10).
 
 use std::time::Duration;
@@ -15,6 +16,7 @@ fn eight_threads_keep_every_count_exact_with_f6_and_with_the_host() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
+    let _environment = super::reap::environment();
     let rounds: usize = std::env::var("PSXRS_SYNC_ROUNDS")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -46,7 +48,7 @@ fn eight_threads_keep_every_count_exact_with_f6_and_with_the_host() {
     });
     transit::enable();
     for round in 0..rounds {
-        let switch = (round % 2 == 0).then_some(super::mutexes::SYNC);
+        let switch = round % 2 == 1;
         // A run that does not end is a failure, not a test that waits forever.
         let (sender, ended) = std::sync::mpsc::channel();
         let (package, devices) = (package.clone(), Arc::clone(&devices));

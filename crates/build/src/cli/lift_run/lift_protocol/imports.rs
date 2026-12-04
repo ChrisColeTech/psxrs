@@ -9,31 +9,29 @@ use crate::lift::Manifest;
 /// The runner's index for the runtime's own thread-finish call (`LX_KEY_NEXT`), which is no
 /// title's import.
 const KEY_NEXT_INDEX: usize = u32::MAX as usize;
-/// The runner's indexes for the mutex protocol's calls (`LX_MUTEX_SLOW` in the runner), in
-/// `os::startup_mutex::image::PROTOCOL`'s order.
-pub(crate) const MUTEX_SLOW_INDEX: usize = 0xffff_fff0;
+/// The runner's indexes for F6's calls that make static objects (`LX_SYNC_MAKE` in the runner),
+/// in `os::startup_mutex::make::PROTOCOL`'s order.
+pub(crate) const SYNC_MAKE_INDEX: usize = 0xffff_fff0;
 
 /// The run's host imports bound to its registry, by index. Built after the registry is
 /// complete; a new registry gets a new table.
 pub(super) struct Bound {
     imports: Vec<BoundImport>,
     key_next: BoundImport,
-    mutexes: Vec<BoundImport>,
+    makes: Vec<BoundImport>,
 }
 
 impl Bound {
     pub(super) fn new(registry: &Registry, hosts: &[(&str, &str)]) -> Self {
-        let runtime = os::startup_mutex::image::RUNTIME_LIBRARY;
+        let runtime = os::RUNTIME_LIBRARY;
         Self {
             imports: hosts
                 .iter()
                 .map(|&(library, nid)| registry.bind(library, nid))
                 .collect(),
             key_next: registry.bind(os::RUNTIME_LIBRARY, os::THREAD_SPECIFIC_NEXT),
-            // Then the F6 calls that make static objects (`LX_SYNC_MAKE`, the next indexes).
-            mutexes: os::startup_mutex::image::PROTOCOL
+            makes: os::startup_mutex::make::PROTOCOL
                 .iter()
-                .chain(os::startup_mutex::make::PROTOCOL.iter())
                 .map(|name| registry.bind(runtime, name))
                 .collect(),
         }
@@ -44,11 +42,11 @@ impl Bound {
         if index == KEY_NEXT_INDEX {
             return Ok(&self.key_next);
         }
-        if let Some(call) = index.checked_sub(MUTEX_SLOW_INDEX) {
+        if let Some(call) = index.checked_sub(SYNC_MAKE_INDEX) {
             return self
-                .mutexes
+                .makes
                 .get(call)
-                .ok_or_else(|| format!("mutex protocol index {index} is invalid"));
+                .ok_or_else(|| format!("F6 make index {index} is invalid"));
         }
         self.imports
             .get(index)

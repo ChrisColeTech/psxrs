@@ -1,7 +1,7 @@
 //! Opt-in (`PSXRS_LIFT_PROBE`): G43, the runner's end with threads in host waits. `teardown.c`
 //! ends main while six threads wait in a condition wait and two call the host without pause; the
 //! run must end cleanly every time (the host's stop wakes the waiters while the runner ends its
-//! threads), in a bounded time, with the image answering mutexes and with the host answering.
+//! threads), in a bounded time, with F6 answering mutexes and conditions and with the host.
 
 use std::time::Duration;
 
@@ -16,6 +16,7 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
+    let _environment = super::reap::environment();
     let root = std::env::temp_dir().join(format!("psxrs-teardown-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
@@ -42,15 +43,12 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
         test: Some(Arc::new(test)),
     });
     for round in 0..ROUNDS {
-        // S7a, the host, and F6 (whose waiters sleep in the runner, not the host) in turn.
-        // SAFETY: this opt-in test is the only one that reads or writes the variables.
+        // F6 (whose waiters sleep in the runner) and the host in turn.
+        // SAFETY: this opt-in test is the only one that reads or writes the variable.
         unsafe {
-            std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE");
-            std::env::remove_var(super::mutexes::SYNC);
-            match round % 3 {
-                0 => std::env::set_var("PSXRS_LIFT_MUTEX_IMAGE", "1"),
-                1 => {}
-                _ => std::env::set_var(super::mutexes::SYNC, "1"),
+            match round % 2 {
+                0 => std::env::remove_var(super::mutexes::HOST),
+                _ => std::env::set_var(super::mutexes::HOST, "1"),
             }
         }
         // A run that does not end is a failure, not a test that waits forever.
@@ -63,9 +61,6 @@ fn the_run_ends_cleanly_with_threads_in_host_waits_every_time() {
         assert_eq!(result, Ok(Ok(())), "round {round}");
     }
     // SAFETY: as above.
-    unsafe {
-        std::env::remove_var("PSXRS_LIFT_MUTEX_IMAGE");
-        std::env::remove_var(super::mutexes::SYNC);
-    }
+    unsafe { std::env::remove_var(super::mutexes::HOST) };
     super::reap::none_left(&package);
 }

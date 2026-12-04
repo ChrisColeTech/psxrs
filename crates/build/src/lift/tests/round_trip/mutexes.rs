@@ -1,55 +1,43 @@
-//! Opt-in (`PSXRS_LIFT_PROBE`): the mutex protocol (docs/11 S7a) through the real build, runner
-//! and host. `mutexes.c` checks every rule of os's mutex HLE from the guest (types, owners,
-//! recursion, trylock, timed lock, destroy, static initializer, POSIX errno form, contention
-//! between two threads and a condition wait that releases the mutex). It must pass with the host
-//! answering every call (the default) and with the image answering the uncontended ones
-//! (`PSXRS_LIFT_MUTEX_IMAGE`); the host's call count shows what the image took off the transport.
+//! Opt-in (`PSXRS_LIFT_PROBE`): every mutex rule through the real build, runner and host.
+//! `mutexes.c` checks every rule of os's mutex HLE from the guest (types, owners, recursion,
+//! trylock, timed lock, destroy, static initializer, POSIX errno form, contention between two
+//! threads and a condition wait that releases the mutex). It must pass with F6 answering every
+//! call in the runner (the default) and with the host answering (`PSXRS_LIFT_SYNC_HOST`); the
+//! host's call count shows what F6 took off the transport.
 
 use super::*;
 
-const IMAGE: &str = "PSXRS_LIFT_MUTEX_IMAGE";
-/// F6 (`runner_transport_c/sync.rs`): every mutex and condition call in the runner.
-pub(super) const SYNC: &str = "PSXRS_LIFT_SYNC";
+/// os's implementation for a whole run instead of F6 (`runner_transport_c/sync.rs`).
+pub(super) const HOST: &str = "PSXRS_LIFT_SYNC_HOST";
 
-/// Runs with `switch` set (none: the host answers every call) and counts the host's calls.
-pub(super) fn run_with(
-    package: &std::path::Path,
-    devices: &Devices,
-    switch: Option<&str>,
-) -> usize {
-    // SAFETY: the opt-in tests that read or write these variables run one at a time; the image
-    // started next inherits them.
+/// Runs with the host answering every mutex and condition call (`host`) or F6, and counts the
+/// host's calls.
+pub(super) fn run_with(package: &std::path::Path, devices: &Devices, host: bool) -> usize {
+    // SAFETY: the opt-in tests that read or write this variable run one at a time; the image
+    // started next inherits it.
     unsafe {
-        for name in [IMAGE, SYNC] {
-            match switch == Some(name) {
-                true => std::env::set_var(name, "1"),
-                false => std::env::remove_var(name),
-            }
+        match host {
+            true => std::env::set_var(HOST, "1"),
+            false => std::env::remove_var(HOST),
         }
     }
     let _ = transit::take();
     let started = Instant::now();
     let ran = lift_run::execute(package, true, devices);
     // SAFETY: as above.
-    unsafe {
-        std::env::remove_var(IMAGE);
-        std::env::remove_var(SYNC);
-    }
-    assert_eq!(ran, Ok(()), "{switch:?}");
+    unsafe { std::env::remove_var(HOST) };
+    assert_eq!(ran, Ok(()), "host {host}");
     let calls = transit::take().len();
-    eprintln!("{switch:?}: {calls} host calls, {:?}", started.elapsed());
+    eprintln!("host {host}: {calls} host calls, {:?}", started.elapsed());
     calls
 }
 
-fn run(package: &std::path::Path, devices: &Devices, host_only: bool) -> usize {
-    run_with(package, devices, (!host_only).then_some(IMAGE))
-}
-
 #[test]
-fn every_mutex_rule_holds_with_and_without_the_image_answering() {
+fn every_mutex_rule_holds_with_f6_and_with_the_host() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
+    let _environment = super::reap::environment();
     let root = std::env::temp_dir().join(format!("psxrs-mutexes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(&root).unwrap();
@@ -77,17 +65,13 @@ fn every_mutex_rule_holds_with_and_without_the_image_answering() {
     };
     transit::enable();
     for _ in 0..3 {
-        let host = run(&package, &devices, true);
-        let image = run(&package, &devices, false);
-        // 10,000 lone rounds of a lock and an unlock, then 2 x 2,000 contended ones: the image
-        // answers every lone call; contended calls reach the host while the mutex stays
-        // host-managed (until it is free with nobody waiting).
+        // 10,000 lone rounds of a lock and an unlock, then 2 x 2,000 contended ones.
+        let host = run_with(&package, &devices, true);
         assert!(host > 28_000, "{host}");
-        assert!(host - image >= 20_000, "image {image} host {host}");
-        // F6: every rule holds with no mutex or condition call reaching the host but the
-        // makes, the destroys and the attribute calls.
-        let sync = run_with(&package, &devices, Some(SYNC));
-        assert!(sync < 100, "F6 {sync}");
+        // F6: no mutex or condition call reaches the host but the makes, the destroys and
+        // the attribute calls.
+        let f6 = run_with(&package, &devices, false);
+        assert!(f6 < 100, "F6 {f6}");
     }
     super::reap::none_left(&package);
 }

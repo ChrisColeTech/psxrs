@@ -16,6 +16,16 @@ use windows_sys::Win32::System::Threading::{
     QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
 };
 
+/// The probes set process variables their images inherit (`PSXRS_LIFT_SYNC_HOST`,
+/// `PSXRS_LIFT_GNM_HOST`, ...), so they hold this for their whole run: in a parallel test run they
+/// take turns instead of changing each other's images. A failed probe's poison is not passed on.
+pub(super) fn environment() -> std::sync::MutexGuard<'static, ()> {
+    static ENVIRONMENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    ENVIRONMENT
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// How long a finished run's image may take to leave after `execute` returns.
 const LEAVING: Duration = Duration::from_secs(5);
 

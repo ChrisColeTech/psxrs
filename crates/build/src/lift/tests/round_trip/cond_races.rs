@@ -1,8 +1,8 @@
 //! Opt-in (`PSXRS_LIFT_PROBE`): the lost-wakeup classes of a condition wait, one case each in
 //! `cond_races.c` (a signal near a wait's start, broadcast, a timeout racing the signal, a
 //! contended retake), through the real build, runner and host. Every round must end within the
-//! watchdog with F6 (`PSXRS_LIFT_SYNC`) and with the host answering. `PSXRS_COND_ROUNDS` sets the
-//! rounds (default 6).
+//! watchdog with F6 (the default) and with the host (`PSXRS_LIFT_SYNC_HOST`).
+//! `PSXRS_COND_ROUNDS` sets the rounds (default 6).
 
 use std::time::Duration;
 
@@ -15,6 +15,7 @@ fn no_condition_wakeup_is_lost_with_f6_or_with_the_host() {
     if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
         return;
     }
+    let _environment = super::reap::environment();
     let rounds: usize = std::env::var("PSXRS_COND_ROUNDS")
         .ok()
         .and_then(|value| value.parse().ok())
@@ -46,7 +47,7 @@ fn no_condition_wakeup_is_lost_with_f6_or_with_the_host() {
     });
     transit::enable();
     for round in 0..rounds {
-        let switch = (round % 2 == 0).then_some(super::mutexes::SYNC);
+        let switch = round % 2 == 1;
         let (sender, ended) = std::sync::mpsc::channel();
         let (package, devices) = (package.clone(), Arc::clone(&devices));
         let started = Instant::now();
