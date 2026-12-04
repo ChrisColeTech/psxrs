@@ -130,23 +130,14 @@ impl PipelineCache {
         if let Ok(mut file) = self.file.lock() {
             *file = Some(path.to_path_buf());
         }
+        let shown = path.display();
         let bytes = match std::fs::read(path) {
             Ok(bytes) => bytes,
-            Err(error) => {
-                return Ok(format!(
-                    "pipeline cache {}: empty ({error})",
-                    path.display()
-                ));
-            }
+            Err(error) => return Ok(format!("pipeline cache {shown}: empty ({error})")),
         };
         let payload = match unwrap(&self.maker, &bytes) {
             Ok(payload) => payload,
-            Err(why) => {
-                return Ok(format!(
-                    "pipeline cache {}: not used: {why}",
-                    path.display()
-                ));
-            }
+            Err(why) => return Ok(format!("pipeline cache {shown}: not used: {why}")),
         };
         let info = vk::PipelineCacheCreateInfo::default().initial_data(payload);
         // SAFETY: payload is live through the call and was checked against this device.
@@ -159,16 +150,15 @@ impl PipelineCache {
         unsafe { device.destroy_pipeline_cache(loaded, None) };
         merged.map_err(|error| vk_error("pipeline-cache merge", error))?;
         Ok(format!(
-            "pipeline cache {}: {} bytes loaded",
-            path.display(),
+            "pipeline cache {shown}: {} bytes loaded",
             payload.len()
         ))
     }
 
     /// Writes the cache to its file (a temporary file, then a rename), when one is named.
-    pub fn save(&self, device: &ash::Device) -> Result<(), String> {
+    pub fn save(&self, device: &ash::Device) -> Result<Option<String>, String> {
         let Some(path) = self.file.lock().ok().and_then(|file| file.clone()) else {
-            return Ok(());
+            return Ok(None);
         };
         // SAFETY: the cache is this device's and live.
         let payload = unsafe { device.get_pipeline_cache_data(self.handle) }
@@ -179,7 +169,13 @@ impl PipelineCache {
         }
         let staged = path.with_extension("tmp");
         std::fs::write(&staged, wrap(&self.maker, &payload)).map_err(failed)?;
-        std::fs::rename(&staged, &path).map_err(failed)
+        std::fs::rename(&staged, &path).map_err(failed)?;
+        let saved = format!(
+            "pipeline cache {}: {} bytes saved",
+            path.display(),
+            payload.len()
+        );
+        Ok(Some(saved))
     }
 
     /// Saves (a failure is printed, never fatal), then destroys the cache.

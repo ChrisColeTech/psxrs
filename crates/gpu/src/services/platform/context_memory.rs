@@ -33,4 +33,10 @@ impl Context {
     pub fn keep_pipeline_cache(&self, path: &Path) -> Result<String, Error> {
         self.pipeline_cache.load(&self.device, path)
     }
+
+    /// Writes the pipeline cache to its file now, when one is named; the line says where.
+    #[allow(dead_code)] // The test crates that include this file never keep a cache.
+    pub fn save_pipeline_cache(&self) -> Result<Option<String>, String> {
+        self.pipeline_cache.save(&self.device)
+    }
 }

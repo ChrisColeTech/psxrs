@@ -104,8 +104,18 @@ impl Host {
     }
 
     /// Off the UI thread: stop new access, drain the current presentation, detach its surface.
+    /// The title's pipeline cache is saved then: a run's process ends after this without
+    /// dropping the device, so a save at drop alone never happens (docs/12 F9).
     pub fn close_window(&self) -> Result<(), Error> {
-        self.presenter.close(Presenter::detach)
+        let closed = self.presenter.close(Presenter::detach);
+        if let Ok(presenter) = self.presenter.retained() {
+            match presenter.context().save_pipeline_cache() {
+                Ok(Some(line)) => eprintln!("{line}"),
+                Ok(None) => {}
+                Err(error) => eprintln!("pipeline cache not saved: {error}"),
+            }
+        }
+        closed
     }
 }
 

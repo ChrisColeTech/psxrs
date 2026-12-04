@@ -593,6 +593,32 @@ of translation or pipeline creation fills the stall frames.
 **Run (GPU, end):** one `neptunia-play` twice in a row on the same package (cold cache, then
 warm), stall table by phase with translated-module and pipeline-created counts.
 
+### F9 run 1 (cold), 2026-12-04, bus 02, host aeaa6c9 — one run
+
+`build/play/20261204-061409-f9-cold`: completed, Neptunia play route, 19212 frames, about 21 fps
+(one run). The cache file was **not saved**: the run's process ends after the window closes
+without dropping the device, so stage A's save-at-drop never ran. Fixed: `Host::close_window`
+now saves the cache once presentation has detached (drop still saves as a fallback). The warm
+run was not taken (grant time), so the cold/warm pair is still owed.
+
+Frames over 100 ms by dominant phase (counts = translated modules, pipelines created, summed
+over those frames):
+
+| phase | frames | seconds | median ms | max ms | modules | pipelines |
+|---|---|---|---|---|---|---|
+| reads | 152 | 23.52 | 156.3 | 228.8 | 11 | 17 |
+| capture | 49 | 20.83 | 167.6 | 3992.6 | 55 | 28 |
+| outside submit | 40 | 20.50 | 213.5 | 4074.3 | 0 | 0 |
+| batch_waits | 2 | 2.05 | 1025.5 | 1734.2 | 0 | 0 |
+
+Only 6 of the 243 long frames translated a module or made a pipeline. In long frames, the time
+went to `reads` (16.6 s), against `programs` (0.70 s) and `pipelines` (0.17 s). The whole run
+translated 129 modules and made 114 pipelines. **The attack stalls are not shader or pipeline
+creation:** they are the submit's guest-memory reads (`reads`), which is lane 1's
+executor/submission area. F9 cannot remove them. `programs` costs 17.5 s over the run (about
+0.9 ms each frame) with only 129 translations, so it is a steady per-frame cost (program loading
+per draw), not stalls. That is the part of stage B worth weighing, not a SPIR-V disk cache.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
