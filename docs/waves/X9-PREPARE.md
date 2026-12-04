@@ -811,3 +811,20 @@ batches at send, not at retirement; it runs with the next device grant.
 **Next:** the Neptunia free-combat row with the split. If waits dominate, the cut is a third
 flight slot or a later retirement. If sends dominate, the cut is fewer submits (the 6
 end-of-pipe batches a frame).
+
+**Result (2026-12-04, image B on bus 04, run `20261204-051549-nep-split`).** Over 22
+progress rows, 23,034 batches:
+- sends 1,123 ms (49 µs a batch);
+- **waits 8,624 ms (374 µs a batch)**.
+
+In the 12 busy rows it is 43 vs 349 µs. About 7 batches a frame puts sends at about 0.3 ms
+and waits at about 2.5 ms a frame. Waits are 88%: the CPU waits for the GPU to finish
+batches it just sent.
+- That is F1's ground: on a command thread these waits leave the guest's thread. Before F1,
+  the cut would be a third flight slot.
+- The run stopped at 229.7 s in a G44-style abort (`mutex unlock refused 80020001 by the
+  image`, thread 1, then `DONE 1`). Recorded, not rerun.
+- `device_batch_label` on bus 04: the batch counts match the test, `[(_, 1), (_, 0),
+  (_, 1), (_, 0)]`. The draw counts don't (3 and 0 where the test has 2 and 1). Main's tree
+  (7e251c4) fails too, in both draws and batches (`[(3, 0), (0, 0), (0, 2), (0, 0)]`), so
+  the draw-count failure was already on main and needs its own row.

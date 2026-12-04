@@ -501,6 +501,32 @@ part.
    the line shows its size.
 4. **The fetch plan.** Its formatted-load reads are small in the S8c rows. Last.
 
+### Cut 1 A/B (2026-12-04, interleaved, bus 04)
+
+Hosts: A = main 7e251c4; B = A + a27a82c, 4940de7, 7c6394a, 125b4d6, c29da1c. One Tetris
+image (`e93a1e23…`) relinked with A, 360 s per run. Rows are active play (from the route's
+end + 10 s), with frames within 3 s of a capture left out.
+
+| Run | Frames | Median | p95 | p99 | > 16.7 ms | > 17.5 ms | Load at start |
+|---|---:|---:|---:|---:|---:|---:|---|
+| A1 | 6,677 | 16.93 | 18.36 | 32.99 | 56.1% | 22.0% | Chrome only |
+| B1 | 7,779 | 16.72 | 18.05 | 30.90 | 51.2% | 17.4% | lane 2 cargo, lane 2 game on bus 02 |
+| A2 | 7,359 | 16.82 | 18.14 | 32.55 | 54.9% | 20.3% | lane cargo clippy (12 rustc) |
+| B2 | 6,662 | 16.92 | 18.30 | 31.45 | 60.1% | 23.2% | my own cargo clippy/test in its first minutes |
+
+**Verdict: no gate.** B's mean over 17.5 ms (20.3%) equals A's (21.2%) within the spread
+between runs. Cut 1 saved about 15 µs a draw (vertex stage 165 → 150 µs), about 0.4 ms a
+frame. It is kept because it costs nothing, but it doesn't make the heavy frame fit.
+
+**B's vertex-stage line** (B1, per call): program 5 µs, **fetch plan 120 µs**, module 3,
+bound 16, relink 0, geometry 6. The fetch plan is 80% of the stage: 3.1 ms a frame.
+- It decodes the program's loads (`shader::fetch_plan`) every draw, and that decode is the
+  same for the same code.
+- It also reads each V# word with its own 4-byte guest read (`plan.evaluate`).
+- 11fae1e times the decode apart. The cut is to keep the decoded plan on the module, if the
+  decode dominates. If the word reads dominate, they are a read path and wait for F2/F3
+  (owned by the wave-audit-exec agent).
+
 The heavier fifth frame (+0.9 ms in the flip, +1.0 ms elsewhere) is checked against the
 per-call means. If its draws cost the same, it has more draws, and cuts 1–2 still apply per
 draw.
