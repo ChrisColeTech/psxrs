@@ -4,8 +4,10 @@
 //! leave a partial ini.
 
 pub mod constants;
+mod controls;
 mod ini;
 mod store;
 
+pub use controls::Controls;
 pub use ini::{Config, Error};
 pub use store::inherit;

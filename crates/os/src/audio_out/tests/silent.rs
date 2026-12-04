@@ -1,6 +1,53 @@
 use std::time::Duration;
 
+use super::super::port_use::{Port, PortUse};
 use super::{Pace, depth};
+
+/// The silent sink's own pacing, on a pretend clock, measured as `SilentSink::given` measures
+/// it: a guest that writes as soon as each write returns, `late` after it on every `every`-th
+/// buffer. The port's use after `seconds` of sound.
+fn measured(frames: usize, seconds: u64, late: Duration, every: usize) -> PortUse {
+    let (mut pace, mut port) = (Pace::new(48_000), Port::new(1, 48_000));
+    let mut now = Duration::ZERO;
+    for buffer in 0..(48_000 * seconds as usize / frames) {
+        if every != 0 && buffer % every == every - 1 {
+            now += late;
+        }
+        port.given(now, pace.waiting(now), Some(pace.played(now)));
+        if let Some(room) = pace.queue(now, frames) {
+            now = now.max(room);
+        }
+    }
+    port.take()
+}
+
+/// 600 s of a guest on time: no underrun and no drift past the rounding of a frame, with the
+/// queue as deep as the device rule allows.
+#[test]
+fn a_guest_on_time_has_no_underrun_and_no_drift_over_ten_minutes() {
+    for frames in [256, 1024, 2048] {
+        let used = measured(frames, 600, Duration::ZERO, 0);
+        assert_eq!(used.underruns, 0, "{frames} frames");
+        assert_eq!(used.depth_max, depth(frames) as u64);
+        let (least, most) = (used.drift_min.unwrap(), used.drift_max.unwrap());
+        assert!(
+            least >= -21 && most <= 0,
+            "{frames}: drift {least}..{most} us"
+        );
+    }
+}
+
+/// A guest 100 ms late every 1,000 buffers runs the queue dry each time: each is an underrun,
+/// and the gaps (100 ms less the 42.7 ms queued) add up as drift.
+#[test]
+fn a_late_guest_underruns_and_drifts_by_its_gaps() {
+    let used = measured(1024, 600, Duration::from_millis(100), 1_000);
+    let gaps = 28_125 / 1_000;
+    assert_eq!(used.underruns, gaps);
+    let gap = 100_000 - 2 * 1024 * 1_000_000 / 48_000;
+    let drift = used.drift.unwrap();
+    assert!((drift + gaps as i64 * gap).abs() < 100, "drift {drift} us");
+}
 
 /// The most a computed time may differ from the exact one: each end is rounded down to 1 ns.
 const TOLERANCE: f64 = 2e-9;

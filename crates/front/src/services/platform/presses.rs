@@ -25,6 +25,13 @@ pub fn real_axes(state: &mut State<'_>, device: &str, axes: Axes) {
     send_axes(state, device);
 }
 
+/// A real pad's sensors, while the game has the input (the same rule as its buttons).
+pub fn motion(state: &mut State<'_>, device: &str, motion: input::Motion) {
+    if state.axes.sources.focused && !state.axes.sources.modal {
+        state.host.motion_changed(device, motion);
+    }
+}
+
 /// Presses or releases what the control pipe asks for, and gives its reply.
 pub fn control(state: &mut State<'_>, pressed: &Pressed, down: bool) -> String {
     if !pressed.axes.is_empty() {

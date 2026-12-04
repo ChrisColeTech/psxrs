@@ -27,7 +27,7 @@ these two titles. Work order and lanes: docs/11 §5.
 
 | Resource | Owner | Allowed work | Release condition |
 |---|---|---|---|
-| GPU workloads, both cards | roadmap lane 3 (`wave-harness`), item S1, bus 04 | ≤4 title runs, ≤12 min each, one at a time, test-run; post-P05 profile of active Neptunia combat and Tetris play (docs/11 S1) | after its runs exit; lanes 1 and 2 are CPU-only until granted. Queue: docs/11 §5.2 |
+| GPU workloads, both cards | roadmap lane 1 (`wave-x9-present`), S3/S4 lifecycle fixture + S2 device tests, bus 04 | one slot, ≤10 min, validation layer on | after its processes exit. S1 (lane 3) done 23:14: Neptunia combat 14.1–14.8 fps, Tetris 57.9 fps (HARNESS-LANE.md). Queue: docs/11 §5.2 |
 | Heavy CPU build/test gate | none; fresh gameplay agent completed P05 | source/targeted checks and host-only build complete | no repeated full-suite/benchmark cycles |
 | W-R3 graphics | archive tag `archive/2026-12-03/wave-r3-graphics`, `0ba5ae5` | unfinished source retained; branch/worktree removed | no first-flip or gameplay claim |
 | W-BATCH transport | merged `6aefcf5` | synthetic and sequential title verification accepted for this slice | next X9 slice: profile remaining host cost and verify active combat |
@@ -372,11 +372,12 @@ and all 81 scripts pass. This accepts the harness/support slice, not sustained60
 
 | Id | Source | What | Status |
 |---|---|---|---|
+| G42 | docs/11 R1 (lane 2, `271f363`) | **Neptunia: 21 of 591 shader programs refused** (14 graphics: 9 untyped V#-format loads, mostly sky programs in `skyvs.cat`/`vshader.cat`, `s_brev_b32` ×3, `v_mad_u64_u32`, `v_cvt_flr_i32_f32`, imgui `image_sample`; 7 compute). None is drawn on the current routes (a refusal stops the run). Tetris: every graphics program compiles. List in docs/waves/X7.md "R1" | open; stop risk for C4 (longer play); R2 implements them when a route reaches one |
 | G41 | X9-CONTROLS live Tetris | Last hard-drop probe observes +8 settled cells instead of +4; two pieces land, strict single-piece verifier correctly stays inconclusive. Input repetition/capture latency/game behavior not yet distinguished. | open, active-control support; preserve strict evidence rather than weakening the predicate |
 | G40 | BATCH/P03/P04 title runs | `VK_ERROR_SURFACE_LOST_KHR` can be logged near window shutdown while the harness reports exit0. P04 error follows the 350 s block; quit/window closure at 360.02–360.05 s, but the error is untimestamped, so order/cause is unproven. | open, P07 presentation/lifecycle carrier; preserve error reporting and fix ordering rather than suppressing errors |
 | G3 | X2/R1 imports | partition complete (GTA 736, zero unknown libraries); HLE bodies unresolved | open; carrier: X5 HLE entry |
 | G4 | L2 | wasm SIMD emitted but never executed | open; carrier: L4 when requested |
-| G5 | P1 | physical Sony pad button transition unproven | open; carrier: docs/11 C5 (nxrs input parity, proven with recorded HID/XInput reports through the real parsers; no owner session, owner 2026-12-03) |
+| G5 | P1 | physical Sony pad button transition unproven | **closed** (docs/11 C5, merged `2a3f1c4`): DualSense and DualShock 4 USB, Bluetooth and short reports, plus XInput, are built byte by byte from SDL3's layouts. Every button, hat, stick and trigger reaches `scePadRead` through the real parsers, source merge and `PadRoute`. Input now matches nxrs `d0849db` (dead zone, PS/touchpad, DualSense rumble mode). No hardware pad is attached to this machine; the owner chose unattended verification (2026-12-03). Remaining nxrs parity (ini mapping, gyro, instant rescan) is lane 2 |
 | G6 | audit | lead performance numbers lack committed evidence summaries | convention landed; historical five close on natural reruns |
 | G7 | X4-LIFT | conservative code ownership yielded 77,552 unsupported/data-like lift sites | closed by W-X4-LIFT; zero unsupported strong sites |
 | G8 | X4-NATIVE | 421 host imports and startup metadata block real native execution | closed by W-X4-NATIVE; evidence in docs/waves/X4-NATIVE.md |

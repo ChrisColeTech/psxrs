@@ -42,6 +42,8 @@ fn a_stick_part_way_has_the_byte_a_real_pad_gives_there() {
         assert_eq!(values(word), wanted, "{word}");
     }
     assert_eq!(values("R1/0"), [(Axis::RightX, 255), (Axis::RightY, 128)]);
+    // A real pad's byte there, except that a real stick has nxrs's dead zone and the pipe,
+    // which is exact, has none.
     for step in -100..=100i32 {
         let part = step as f32 / 100.0;
         let value = (part * 32_767.0).round() as i16;
@@ -50,9 +52,17 @@ fn a_stick_part_way_has_the_byte_a_real_pad_gives_there() {
             left_y: value,
             ..Default::default()
         });
+        let byte = |value: i32| ((value + 32_768) >> 8) as u8;
+        let (x, y) = (byte(value.into()), byte(-i32::from(value)));
         let word = format!("L{part}/{part}");
-        let wanted = [(Axis::LeftX, real.left.0), (Axis::LeftY, real.left.1)];
-        assert_eq!(values(&word), wanted, "{word}");
+        assert_eq!(
+            values(&word),
+            [(Axis::LeftX, x), (Axis::LeftY, y)],
+            "{word}"
+        );
+        let outside = value.unsigned_abs() >= 7_000;
+        let read = if outside { (x, y) } else { (128, 128) };
+        assert_eq!(real.left, read, "{word}");
     }
 }
 

@@ -80,7 +80,8 @@ impl<W: Write> Rows<W> {
     }
 }
 
-/// As `graphics_rate::measure`, also writing the frame rows when the switch is set.
+/// Does `work` and counts it (`graphics_rate`), also writing the frame rows when the switch is
+/// set.
 pub(super) fn measure<T>(kind: Kind, work: impl FnOnce() -> T) -> T {
     measure_when(kind, work, |_| true)
 }

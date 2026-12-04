@@ -154,7 +154,7 @@ mod video_out_vblank;
 pub use args::{
     Args, Callback, GuestCall, GuestCallResult, GuestThreadContext, Protections, ReturnValue, Value,
 };
-pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB, silent::silent_audio, usage::AudioUse};
+pub use audio_out::{AudioHost, AudioSink, VOLUME_0DB, silent::silent_audio, usage::*};
 pub use av_player::{
     AudioBlock, MediaDecoder, MediaHost, MediaStream, MovieClock, OpenError, StreamKind,
     VideoFrame, host_decoders, register_av_player, register_av_player_with,
@@ -180,7 +180,7 @@ pub use pad::{
 pub use ps5_agc::{AgcDisplay, AgcQueue, register_agc_submit};
 pub use ps5_arguments::ProcessArguments;
 pub use ps5_hle::{register_process_arguments, register_ps5};
-pub use registry::{Call, HostFunction, LIFECYCLE_STOP, LifecycleStop, Registry};
+pub use registry::*;
 pub use registry_error::RegistryError;
 pub use save_data::{SaveFolder, SpaceProbe, register_save_data, register_save_data_with};
 pub use startup::{GuestMemory, Process, Thread};

@@ -5,6 +5,7 @@
 
 mod button;
 mod data;
+mod motion;
 mod outputs;
 mod port;
 
@@ -13,6 +14,7 @@ use std::sync::Mutex;
 
 pub use button::PadButton;
 pub use data::{TOUCH_HEIGHT, TOUCH_WIDTH};
+use motion::PadMotion;
 pub use port::register_pad;
 pub(crate) use port::{Function, INVALID_ARG, INVALID_HANDLE, Pad, Port, initialized, opened};
 
@@ -44,10 +46,11 @@ impl Default for PadAxes {
 }
 
 /// One sample of the pad.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PadSample {
     pub buttons: u32,
     pub axes: PadAxes,
+    pub motion: PadMotion,
     /// The finger on the touch pad: its id and its place in the pad's own resolution.
     pub touch: Option<(u8, u16, u16)>,
     pub connected: bool,
@@ -88,6 +91,8 @@ struct Shared {
     history: VecDeque<PadSample>,
     next_touch: u8,
     output: PadOutput,
+    /// When the sensors last gave a reading, in process microseconds.
+    motion_at: Option<u64>,
 }
 
 /// The pad shared by the host's input (the writer) and `libScePad` (the reader).

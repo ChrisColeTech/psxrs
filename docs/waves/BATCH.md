@@ -1493,3 +1493,42 @@ showed GPU 1 empty. The Neptunia interval improves on the historical 6.09 fps tu
 checkpoint, but it is not free-control combat. Tetris's earlier broad 200–590 s baseline mixes
 playing and game-over states; it must not be used as an exact active-gameplay comparison.
 No same-session old-host A/B was run. Neither result closes X9 or proves physical pad input.
+
+### S5 / P08a: resolved import handles (2026-12-03, runtime lane, branch `wave-runtime`)
+
+Roadmap docs/11 §3.1 S5; docs/09 P08a. **Built:** `os::Registry::bind` resolves `module:nid`
+once into a `BoundImport` (names plus the registry's entry, or none for an unknown import);
+`Registry::call_bound` answers it through the same `answer` as `Registry::call` (same function,
+same "unknown import" refusal, same history entry and count), without building the owned
+`(module, nid)` key. The lift host binds every host import, plus the runtime's thread-finish
+call, by index after the registry is complete (`lift_protocol/imports.rs::Bound`); the slot
+workers and the pipe path call through it. A new registry gets a new table; late-module
+availability is unchanged (the "not loaded" traps are entries like any other, and late loads
+patch guest slots, not the registry). The native backend still calls `Registry::call`.
+
+**Tests:** `os` `registry::bound::tests` — bound and looked-up calls give equal answers and
+equal histories (`ImportTrace` equality and `semantic_eq`) for an implemented entry reading
+registers, vectors, stack and memory, a failing one, a refusal trap, a wrapped one and an
+unknown import, through a lift-shaped and a native-shaped `Args` with `Backend::Lift` and
+`Backend::Native`: 0 differences. `os/tests/bound_imports.rs` (counting allocator): 1,000
+bound calls on a registry that keeps no history allocate **0** times; a looked-up call
+allocates 2 (the key's strings). `cli` `lift_protocol::tests` checks index → import binding.
+
+**Bench** (`$env:PSXRS_LIFT_BENCH='1'; cargo test --release -p cli --bin psxrs-build
+an_imports_round_trip_step_by_step -- --nocapture --test-threads=1`, CPU only, no GPU; the
+five `lift_run` files swapped between `271f363` and `9f31d0e`, alternated, three pairs;
+other agents' builds ran meanwhile). Medians in µs, case 1 (one thread) / case 2 (a
+yield-spinning second thread):
+
+| Run | the call, before | the call, after | whole round trip, before | after |
+|---|---|---|---|---|
+| 1 | 1.0 / 1.3 | 0.7 / 0.9 | 1.6 / 2.3 | 1.3 / 2.1 |
+| 2 | 1.0 / 1.2 | 0.7 / 0.9 | 1.6 / 2.2 | 1.3 / 2.3 |
+| 3 | 1.3 / 1.2 | 0.8 / 0.8 | 1.9 / 2.3 | 1.3 / 2.1 |
+
+The call step falls by about 0.3–0.4 µs (~30%); the one-thread round trip by about 0.3 µs
+(~19%). The registry alone (`PSXRS_LIFT_BENCH=1 cargo test --release -p os --test
+bound_imports -- --nocapture`, 600 entries, no history): looked up 199–334 ns a call, bound
+17–26 ns. **Title effect unmeasured:** at thread 104's 21,000 yields a second (above),
+0.3 µs a call is about 6 ms of host worker time a second, spread over threads; no frame-time
+claim is made. It folds into S1's re-run or S7's A/B (docs/11 §5.1).

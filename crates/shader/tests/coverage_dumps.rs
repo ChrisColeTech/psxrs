@@ -1,6 +1,7 @@
 //! Coverage of the real programs: how many of the distinct programs in the dumps compile to a
 //! module `spirv-val` accepts, and what stops the others. Opt-in through `PSXRS_SHADER_CENSUS`;
-//! `PSXRS_EVIDENCE=1` also writes the summary under `docs/waves/evidence/`.
+//! `PSXRS_EVIDENCE=1` also writes the summary under `docs/waves/evidence/`;
+//! `PSXRS_REFUSED_LIST` names a file for each refused program and its first blocker.
 //!
 //! Offline there is no draw call, so the registers are assumed and the assumption is printed
 //! (`support::dumps::ASSUMPTION`).
@@ -48,6 +49,9 @@ struct Coverage {
     /// Each module that compiles, a line each: where its program was found, the stage, the
     /// hash in the program's record, and the module's own fingerprint.
     modules: String,
+    /// Each program that does not compile, a line each: where it was found, the stage, the
+    /// hash in its record, and its first blocker.
+    refused: String,
 }
 
 const FNV_START: u64 = 0xcbf2_9ce4_8422_2325;
@@ -137,7 +141,10 @@ impl Coverage {
                     println!("compiles with a dispatch check: {name} {hash:016x}");
                     self.need_check += 1;
                 }
-                *self.blockers.entry(blocker(&error)).or_default() += 1;
+                let first = blocker(&error);
+                let stage = stage_name(stage);
+                writeln!(self.refused, "{name}\t{stage}\t{hash:016x}\t{first}").expect("write");
+                *self.blockers.entry(first).or_default() += 1;
             }
         }
     }
@@ -205,6 +212,10 @@ fn coverage_of_every_distinct_program_in_the_dumps_when_enabled() {
     // Two of these lists show which modules a change of a rule changes.
     if let Some(list) = std::env::var_os("PSXRS_MODULE_LIST") {
         std::fs::write(list, &coverage.modules).expect("write the module list");
+    }
+    // The refused programs by name and hash, for a per-title exposure report (W-X7, R1).
+    if let Some(list) = std::env::var_os("PSXRS_REFUSED_LIST") {
+        std::fs::write(list, &coverage.refused).expect("write the refused list");
     }
     // Timings vary from run to run, so they are printed and kept out of the evidence file.
     println!(

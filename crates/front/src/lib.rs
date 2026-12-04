@@ -48,6 +48,8 @@ pub fn run_with(
     let (folder, backend) = (&display.data_dir, &display.backend);
     let mut session = services::session::Session::start(folder, config, backend, test)?;
     session.config_path = config_path.clone();
+    let controls = config::Controls::load(&config_path).map_err(|error| error.to_string())?;
+    session.configure_controls(&controls);
     let image = services::icon::decode(&display.icon_png)?;
     let title = window_title(&display.title);
     let shown = services::platform::Shown {

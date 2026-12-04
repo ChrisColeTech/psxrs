@@ -9,6 +9,10 @@ impl FrontHost for RunHost {
         self.route.button(button, pressed);
     }
 
+    fn motion_changed(&mut self, _device: &str, motion: input::Motion) {
+        self.route.motion(motion);
+    }
+
     fn touch_changed(&mut self, x: u32, y: u32, pressed: bool) {
         self.route.touch(x, y, pressed);
     }

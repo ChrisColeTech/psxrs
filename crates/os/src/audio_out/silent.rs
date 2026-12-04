@@ -20,6 +20,8 @@ struct Pace {
     /// When the queue was last empty, and the frames queued since.
     start: Duration,
     frames: u64,
+    /// The frames of the runs before that one, all played.
+    before: u64,
     ends: VecDeque<Duration>,
 }
 
@@ -29,8 +31,16 @@ impl Pace {
             rate,
             start: Duration::ZERO,
             frames: 0,
+            before: 0,
             ends: VecDeque::new(),
         }
+    }
+
+    /// The frames played by `now`: the earlier runs, and as much of this one as its time.
+    fn played(&self, now: Duration) -> u64 {
+        let elapsed = now.saturating_sub(self.start).as_nanos();
+        let this_run = elapsed * u128::from(self.rate) / 1_000_000_000;
+        self.before + u64::try_from(this_run).unwrap_or(u64::MAX).min(self.frames)
     }
 
     /// Lets go of the buffers that have ended by `now`: how many still wait.
@@ -44,6 +54,7 @@ impl Pace {
     /// Queues a buffer at `now`: when the write may return, if that is later.
     fn queue(&mut self, now: Duration, frames: usize) -> Option<Duration> {
         if self.waiting(now) == 0 {
+            self.before += self.frames;
             (self.start, self.frames) = (now, 0);
         }
         self.frames += frames as u64;
@@ -65,12 +76,19 @@ struct SilentSink {
 
 impl AudioSink for SilentSink {
     fn write(&mut self, samples: &[i16]) -> Result<(), RegistryError> {
-        let now = self.opened.elapsed();
-        self.usage.given(samples, self.pace.waiting(now));
-        if let Some(room) = self.pace.queue(now, samples.len() / self.channels) {
+        if let Some(room) = self.given(samples, self.opened.elapsed()) {
             std::thread::sleep(room.saturating_sub(self.opened.elapsed()));
         }
         Ok(())
+    }
+}
+
+impl SilentSink {
+    /// A buffer given at `now`: counted, queued, and when the write may return if later.
+    fn given(&mut self, samples: &[i16], now: Duration) -> Option<Duration> {
+        let (waiting, played) = (self.pace.waiting(now), self.pace.played(now));
+        self.usage.given(samples, waiting, now, Some(played));
+        self.pace.queue(now, samples.len() / self.channels)
     }
 }
 
@@ -86,7 +104,7 @@ impl AudioHost for SilentHost {
             opened: Instant::now(),
             pace: Pace::new(u64::from(sample_rate)),
             channels: usize::from(channels),
-            usage: Device::opened(channels),
+            usage: Device::opened(channels, sample_rate),
         }))
     }
 }
