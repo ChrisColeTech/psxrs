@@ -167,9 +167,9 @@ fn a_halted_thread_reports_where_it_stopped() {
     assert!(body.contains("getenv(\"PSXRS_LIFT_WHERE\")"));
     assert!(body.contains("report_thread(\"running\",i,threads[i].cpu)"));
     assert!(source.contains("threads[1].cpu=&c;"), "main is watched too");
-    let end = "EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;\
-               LeaveCriticalSection(&thread_lock);_aligned_free(c);";
-    assert!(source.contains(end));
+    let end = "EnterCriticalSection(&thread_lock);t->done=1;t->cpu=0;";
+    let free = "if(t->detached)free_thread(t);LeaveCriticalSection(&thread_lock);_aligned_free(c);";
+    assert!(source.contains(end) && source.contains(free));
 }
 
 /// An import's slot is bound to the symbol's address plus the relocation's addend (a type_info

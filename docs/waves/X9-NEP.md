@@ -43,22 +43,31 @@ completion over 2,000 random frames at rates 0–2).
 
 **Fix 2: the host fps limit (owner ini `fps_limit=60`).** With the 33 ms frames gone, frame
 times sat on a half-millisecond grid around 17.0 ms. A new `limit` renderer phase timed the
-limit's wait at 1.0–1.5 ms a frame, before the flip was handed back. Two causes, both in
-`gpu/services/pacing.rs`: its waits were condition-variable timeouts (system-timer granular, up
-to 1.5 ms late), and it held every early present to a 60.000 Hz grid of its own, which drifted
-against the 59.94 Hz vblank. Now it sleeps in high-resolution slices, and keeps the limit on
-average with one frame of slack, so a title under the limit on average never waits for jitter
-(a 70 fps producer is still held to 60). Tests: `gpu/services/tests/pacing.rs`.
+limit's wait at 1.0–1.5 ms a frame, before the flip was handed back. Its waits were
+condition-variable timeouts, granular to the system timer and up to 1.5 ms late; it now sleeps
+in high-resolution slices (`gpu/services/pacing.rs`, test `waits_end_at_their_deadlines`). A
+one-frame slack for the limit was tried as well and dropped: no measurable gain for Neptunia.
+
+**Tetris regression found and fixed.** A first version recorded a completion that the interval
+allowed just before a late vblank tick (the tick thread fires ~0.3 ms after each ideal time)
+into the coming vblank; Tetris, presenting on the limit's 60.000 Hz grid, then skipped a
+vblank every few frames (`20261204-175228-tetris-nep`: 56.5 fps, p95 25.0 ms). The count is
+now recorded as it is (test `a_late_tick_costs_no_vblank`).
 
 | Run (bus 04, combat rows 330–467 s) | median | mean fps | p95 | p99 | frames > 25 ms |
 |---|---:|---:|---:|---:|---:|
 | baseline `20261204-162128-final-nep2` | 16.998 | 55.8 | 31.2 | 33.3 | 472 |
 | pacing (fix 1) `20261204-165530-nep-pace` | 17.000 | 58.4 | 18.9 | 20.6 | 17 |
-| final (fixes 1, 2) `20261204-173755-nep-final` | 16.759 | 59.2 | 18.5 | 20.6 | 20 |
+| with slack (dropped) `20261204-173755-nep-final` | 16.759 | 59.2 | 18.5 | 20.6 | 20 |
+| **final** `20261204-180853-nep-final2` | **16.763** | **59.3** | **17.7** | **19.5** | 15 |
 
-The final run completed its whole route (297 steps, exit 0) through the second tutorial pop-up
-("Ninja Art Trigger", 425 s) to the story scene after the fight (576 s); the sheets show the
-fight and the pop-up drawn correctly.
+Final run: rolling 60 s minimum 59.1 fps; whole route done (297 steps, exit 0), through the
+"Ninja Art Trigger" pop-up (439 s, the one at which the baseline crashed) to the story scene
+after the fight; the sheets show the fight and the pop-ups drawn correctly.
+
+Tetris regression (`tetris-play`, package rebuilt with this runner, rows 170–480 s):
+`20261204-180217-tetris-nep2` 59.93 fps, median 16.668, p95 17.40, p99 17.63, no crash (the
+lead's `20261204-163029-final-tetris`: 59.35, 16.719, 18.00, 18.61).
 
 **What is left: work.** Frame-limit waits are gone (flip 0.36 ms a frame) and the intervals no
 longer cluster. The frame is serial: thread 1's own work (about 7 ms: lifted 27%, runner 9% of

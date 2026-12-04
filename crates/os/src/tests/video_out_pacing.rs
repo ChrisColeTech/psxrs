@@ -113,7 +113,13 @@ fn at_15_fps_there_is_no_vblank_wait() {
 /// next tick, and took about 33 ms. Counted in vblanks, it completes at the next tick.
 #[test]
 fn a_frame_after_a_late_one_waits_for_one_tick_only() {
-    let work = |frame: usize| Duration::from_micros(if frame % 5 == 0 { 17_000 } else { 16_000 });
+    let work = |frame: usize| {
+        Duration::from_micros(if frame.is_multiple_of(5) {
+            17_000
+        } else {
+            16_000
+        })
+    };
     let new = run(0, 300, work, Rule::Now);
     let old = run(0, 300, work, Rule::Interval);
     let longest = |done: &[Duration]| gaps(done).into_iter().max().unwrap_or_default();
