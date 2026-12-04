@@ -50,10 +50,10 @@ impl Graphics {
     }
 
     /// Called off the window thread; HWND stays live until this returns successfully. The
-    /// command thread stops first: queued work is dropped and the running job ends.
+    /// command thread stops first: queued work is dropped and the running job ends. It may ask
+    /// for the device (a PS5 buffer does), so the lock is let go before: it is answered closed.
     pub fn close_window(&self) -> Result<(), String> {
-        let mut closing = self.closing.lock().map_err(|e| e.to_string())?;
-        *closing = true;
+        *self.closing.lock().map_err(|e| e.to_string())? = true;
         self.queue.stop();
         if let Some(Ok(host)) = self.host.get() {
             host.close_window().map_err(|error| error.to_string())?;
