@@ -348,6 +348,37 @@ Through the real `Combat.measure` on the kept move triples with `centre [1755,16
 moved there). Test added. Values are proposals; `neptunia-calibrate-hits` adds ~40 move
 triples to confirm or tune them, and the attack signal still has none.
 
+### Granted runs 2026-12-04 03:08–03:29 (bus 04, host `baf13666…`, relinked copies)
+
+**C1 (`tetris-sustained`, 03:08:29–03:18:08): every landing exact.** Route 8/8, no retry.
+Sustained placement 149.8–434 s: **30 pieces, 30/30 drops exact** (0.15 s and 0.05 s holds),
+**10 line clears verified**, Hold on `R1` verified, verified-active intervals over most of it.
+**G41 is fixed** (the settle look removed every phantom landing). It stopped at 434 s, 285 s
+into its 330 s budget, not by top-out: **Time Warp opened a retro era** (a Game Boy-style
+LCD board, "17 CLEAR A DOUBLE"), which `play_board` does not read, so the board went
+`unknown` and the strict run ended as inconclusive. Player exit 0, no fault.
+Consequence: Time Warp Score Attack cannot give a 600-s sample with a modern-board reader
+alone; either read the warp eras or choose a mode without warps (C4 looks at other modes).
+
+**C2 hits (`neptunia-calibrate-hits`, 03:18:18–03:28:38): completed, 27 triples** (attack 9,
+lock_on 6, move_left 6, move_right 6; fewer cycles than planned, captures ~2 s each), no
+fault. Kept: `build/play/*-c2-neptunia-hits` (with the earlier calibrate folder, until the
+manifest is reviewed).
+
+- **Lock-on shows the target's HP bar:** a red bar under the locked enemy's name with a
+  chevron, in 5 of 6 lock-on after-frames. It follows the target on screen.
+- **Attack via the bar:** a longest-red-run locator sees clear drops in some attacks
+  (135 → 72, 71 → 34 px) but is confused by red scenery (constant 195–197 px runs) and by the
+  bar moving; several attacks visibly miss. **Not built.** Next (CPU, these captures): find
+  the bar from the lock-on chevron below the name and measure its red fraction; and because
+  swings miss, gate attack on "at least one proven hit (bar drop beating its baseline) per N
+  attacks" rather than every press — a lead decision.
+- **Movement (minimap) confirmed:** 12 new move triples, displacement vs no-input:
+  24.1/10.8, 55.2/20.5, 52.3/22.4, 35.9/15.9, 51.5/8.4, 48.7/8.1, 9.5/0.0, 29.2/2.0,
+  41.1/14.4, 18.1/5.8, 50.2/24.2, 20.5/5.5. With min 15 / margin 5: **11/12** (the 9.5 move
+  misses the minimum); with **min 9 / margin 5: 12/12** here and 6/8 on the first set
+  (18/20 overall). Proposed: `min_change 9`, `margin 5`.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
