@@ -1,3 +1,4 @@
+use crate::constants::STICK_DEAD_ZONE;
 use crate::formats::sony::{BUTTONS, bit};
 use crate::model::Button;
 
@@ -44,8 +45,28 @@ pub fn buttons(gamepad: &Gamepad) -> u32 {
     out
 }
 
-/// The sticks and triggers in the pad grammar: XInput's sticks are signed with up positive.
+/// A real pad's sticks and triggers in the pad grammar: as `exact_axes`, but a stick deflection
+/// inside nxrs's dead zone (`STICK_DEAD_ZONE`) reads as the centre, as nxrs reads its pads.
 pub fn axes(gamepad: &Gamepad) -> crate::model::Axes {
+    let dead = |value: i16| {
+        if value.unsigned_abs() < STICK_DEAD_ZONE.unsigned_abs() {
+            0
+        } else {
+            value
+        }
+    };
+    exact_axes(&Gamepad {
+        left_x: dead(gamepad.left_x),
+        left_y: dead(gamepad.left_y),
+        right_x: dead(gamepad.right_x),
+        right_y: dead(gamepad.right_y),
+        ..*gamepad
+    })
+}
+
+/// The sticks and triggers in the pad grammar: XInput's sticks are signed with up positive. No
+/// dead zone: the control pipe's scripted sticks (nxrs applies none to them either).
+pub fn exact_axes(gamepad: &Gamepad) -> crate::model::Axes {
     let across = |value: i16| ((i32::from(value) + 32_768) >> 8) as u8;
     let down = |value: i16| across(value.saturating_neg());
     crate::model::Axes {

@@ -1,6 +1,8 @@
 //! The polling thread: every pad's buttons, sticks and triggers as events, and the motors and
 //! light bar a title asks for delivered to every pad that has them.
 
+mod link;
+pub mod recorded;
 #[cfg(windows)]
 mod sony_pads;
 #[cfg(windows)]
@@ -10,7 +12,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc::Sender};
 use std::thread::JoinHandle;
 
-use crate::model::{Axes, Event, Output};
+pub use link::{Held, Link};
+
+use crate::model::{Event, Output};
 
 pub struct Monitor {
     stop: Arc<AtomicBool>,
@@ -46,10 +50,7 @@ impl Monitor {
         let stop = Arc::new(AtomicBool::new(false));
         let devices = Arc::new(Mutex::new(Vec::new()));
         let output = Arc::new(Mutex::new(Output::default()));
-        let link = Link {
-            sender,
-            devices: devices.clone(),
-        };
+        let link = Link::with_devices(sender, devices.clone());
         let (thread_stop, thread_output) = (stop.clone(), output.clone());
         let start = move || {
             std::thread::Builder::new()
@@ -87,54 +88,6 @@ impl Drop for Monitor {
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
-        }
-    }
-}
-
-/// Where the polling thread reports: the event channel and the list of present devices.
-pub struct Link {
-    sender: Sender<Event>,
-    devices: Arc<Mutex<Vec<String>>>,
-}
-
-impl Link {
-    pub fn connected(&self, name: &str) {
-        self.update(|list| list.push(name.to_string()));
-        let _ = self.sender.send(Event::Connected {
-            device: name.to_string(),
-        });
-    }
-
-    pub fn disconnected(&self, name: &str) {
-        self.update(|list| list.retain(|device| device != name));
-        let _ = self.sender.send(Event::Disconnected {
-            device: name.to_string(),
-        });
-    }
-
-    pub fn buttons(&self, device: &str, before: u32, after: u32) {
-        for (button, pressed) in crate::formats::xinput::changes(before, after) {
-            let _ = self.sender.send(Event::Button {
-                device: device.to_string(),
-                button,
-                pressed,
-            });
-        }
-    }
-
-    pub fn axes(&self, device: &str, before: Axes, after: Axes) {
-        if before != after {
-            let _ = self.sender.send(Event::Axes {
-                device: device.to_string(),
-                axes: after,
-            });
-        }
-    }
-
-    fn update(&self, update: impl FnOnce(&mut Vec<String>)) {
-        match self.devices.lock() {
-            Ok(mut list) => update(&mut list),
-            Err(poisoned) => update(&mut poisoned.into_inner()),
         }
     }
 }
