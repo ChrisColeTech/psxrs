@@ -88,15 +88,30 @@ class QuietPlay(unittest.TestCase):
         self.assertIn(r'capture captures\001.png', commands)
         self.assertIn('quit', commands)
 
-    def test_a_used_window_is_left_running_until_it_is_closed_on_purpose(self):
+    def test_a_used_window_is_only_logged_and_the_run_goes_on(self):
+        """Window use never stops a run (lead, 2026-12-04): it is driven to its limit and
+        closed, and the use is told once."""
         code, text, commands = self.play(used_after=3)
-        self.assertEqual(code, 1)
-        self.assertIn('LEFT RUNNING: player %d' % self.process.pid, text)
-        self.assertNotIn('quit', commands)
-        self.assertIsNone(self.process.poll(), 'still running')
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(quiet_play.close(self.process.pid), 0)
-        self.assertEqual(self.process.wait(10), 0)
+        self.assertEqual(code, 0, text)
+        self.assertIn('window used 1, focused 0 (information only)', text)
+        self.assertEqual(text.count('window used 1'), 1)
+        self.assertIn(r'capture captures\002.png', commands)
+        self.assertEqual(commands[-2:], ['quit', ''])
+        self.assertIsNotNone(self.process.poll(), 'closed: nobody can be playing a test run')
+
+    def test_a_focused_window_at_start_does_not_stop_the_run(self):
+        """Since the nxrs window port the window may hold focus at launch: lane 1's runs
+        stopped at 0.5 s three times in a row."""
+        said = []
+        status = {'test_run': 'D:\\r', 'test_run_audio': 'silent', 'test_run_used': '0',
+                  'focused': '1'}
+        player = mock.Mock(running=lambda: True, pid=1)
+        with mock.patch.object(quiet_play, 'fields', lambda pid, timeout=5.0: status), \
+                mock.patch.object(quiet_play, 'foreground', lambda: (2, 1)):
+            self.assertIsNone(quiet_play.check_start(player, 'D:\\r', (1, 1), said.append))
+        self.assertEqual(said, ['the foreground window changed while the player started '
+                                '(information only)',
+                                'window used 0, focused 1 (information only)'])
 
     def test_a_player_that_quits_while_it_is_driven_is_said_to_have_ended(self):
         # Statuses wait only briefly, so the player is still exiting when one goes unanswered.
@@ -117,9 +132,6 @@ class QuietPlay(unittest.TestCase):
                 contextlib.redirect_stdout(text):
             self.assertTrue(player.close())
         self.assertIn('player %d exited with code 0' % process.pid, text.getvalue())
-        self.assertNotIn('LEFT RUNNING', text.getvalue())
-        # A player that answers that it was used is still left running.
-        self.assertFalse(quiet_play.unused({'test_run_used': '1', 'focused': '0'}))
 
     def test_a_player_that_ignores_quit_is_ended_by_its_handle(self):
         with mock.patch.object(quiet_play, 'QUIT_LIMIT', 1.0):
