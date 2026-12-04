@@ -112,3 +112,22 @@ rounds alternating F6 and host, every count exact (F6 ≈ 0.1 s and 40 host call
 ≈ 2.6 s and 510,000); `round_trip::teardown` now rotates S7a, host and F6: 6 × 150 rounds pass
 alone (one host-mode round 25 exceeded its 10-s watchdog once while the machine was loaded by
 the stress run and an A/B; not reproduced in 900 rounds since).
+
+**First Neptunia run** (`20261204-053520-f6-neptunia`, bus 02): route passed, 557.8 s, no refusal,
+halt or `int 0x44`; but from about 535 s thread 1 sat in an F6 condition wait (libc
+`scePthreadCondWait` from `0x1406f5d6c`) to the end, frames 0, while my builds held the machine at
+98–100%. Not passed. `b7dea2a` adds a line for any F6 wait over 5 s (object, sequence or word now
+and seen, mutex word) for the rerun.
+
+**Condition-wait review** (lead's four classes): a signal between the sequence read and
+`WaitOnAddress` (the compare value catches it; `seen` is read before the mutex is released);
+broadcast (no requeue: every waiter wakes and retakes the mutex itself); a timeout racing a
+signal (the sequence is re-read before the deadline, so a woken waiter answers 0 and a late
+signal wakes another); the retake of a contended mutex (CONTENDED set before sleeping, every
+unlock with it wakes one). No defect found, and every condition NID Neptunia imports is mapped
+(no signal can reach os's own conditions). `round_trip::cond_races` tests each class: 20,000
+ping-pong turns, 2,000 broadcast generations to six waiters while two threads hammer the mutex,
+2,000 timed waits racing signals with the mutex held after each; 100 rounds pass, F6 ≈ 0.13 s and
+33 host calls a round, host ≈ 2.6 s and 400,000. Found on the way: with timeouts under ~50 µs the
+**host** implementation lets a timed waiter starve a locker of the mutex (it retakes the moment
+its time is out); F6 does not. The probe uses 100–499 µs so that both pass.

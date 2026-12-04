@@ -18,6 +18,8 @@ use crate::services::platform::ticks;
 #[cfg(windows)]
 mod agc;
 #[cfg(windows)]
+mod cond_races;
+#[cfg(windows)]
 mod gnm;
 #[cfg(windows)]
 mod lifecycle;
