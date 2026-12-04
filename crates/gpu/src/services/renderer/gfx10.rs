@@ -53,8 +53,8 @@ impl DeviceRenderer {
         let check = |address, bytes| rendered.check_memory(address, bytes);
         let memory = Checked::new(guest, &check);
         let preserves = self.preserves_special_floats;
-        let device = &self.device;
-        let textures = |key: &TextureKey| device.kept_texture(key);
+        let recorder = &self.recorder;
+        let textures = |key: &TextureKey| recorder.kept_texture(key);
         let kept = (rendered, &self.gfx10_modules, &textures as Lookup);
         let build = || build::request(draw, kept, preserves, &memory);
         let made = gfx10_times::timed(Part::Building, build)?;
@@ -63,16 +63,25 @@ impl DeviceRenderer {
             return Ok(false);
         };
         depth_log::log(&made);
-        // Only this reads a target's memory, and only its HTILE, so it needs the memory
-        // without the check. It never writes it.
-        let (device, request) = (&mut self.device, &made.request);
-        let used = made.htile.map(|htile| (htile, draw.point));
-        let on_device = || self.cleared.draw(device, request, used, guest);
-        let tested = gfx10_times::timed(Part::Device, on_device)?;
-        for target in made.targets {
-            self.rendered.add(target);
+        for target in &made.targets {
+            self.rendered.add(*target);
         }
-        Ok(tested)
+        let used = made.htile.map(|htile| (htile, draw.point));
+        let depth = made.request.depth.as_ref();
+        let waits = depth.is_some_and(|it| self.cleared.waits_on(it.target.address));
+        if used.is_none() && !waits {
+            // Neither HTILE rule applies: the recorder records it in order (F4).
+            let queued = || self.recorder.record_gfx10(made.request);
+            gfx10_times::timed(Part::Device, queued)?;
+            return Ok(false);
+        }
+        // Only this reads a target's memory, and only its HTILE, so it needs the memory
+        // without the check. It never writes it. Its counted clears and checks need the
+        // device as it stands.
+        self.recorder.note_targets(&made.request);
+        let mut device = self.recorder.device()?;
+        let on_device = || self.cleared.draw(&mut device, &made.request, used, guest);
+        gfx10_times::timed(Part::Device, on_device)
     }
 
     /// For a report, with the draw log on: the vertex z of a draw that isn't made, or why it

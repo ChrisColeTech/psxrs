@@ -2,10 +2,13 @@
 //! (`Key::binary`), so nothing that the key leaves out can be in it.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use os::GuestAccess;
-use shader::{Control, ExportControl, FetchShader, Generation, ResourcePlan};
+use shader::{
+    Control, ExportControl, FetchShader, Generation, ResourcePlan, UntypedFormat, WordPath,
+};
 
 pub(super) use super::module_key::Key;
 use super::read_plan::{Plan, Scratch};
@@ -26,6 +29,8 @@ pub(super) struct Module {
     pub reads: Plan,
     pub image_reads: Plan,
     pub stream_reads: Plan,
+    /// The V#s of its untyped format loads, whose word 3 gives each one's format.
+    pub untyped_reads: Plan,
     /// Where the draw finds what the module binds. It has no descriptor's own words: they
     /// would be the draw's that it was compiled for.
     pub resources: ResourcePlan,
@@ -59,6 +64,7 @@ impl Module {
             reads: Plan::bindings(&resources),
             image_reads: Plan::images(&resources),
             stream_reads: Plan::streams(&resources, &binary.registers.fetch),
+            untyped_reads: Plan::new(resources.untyped.iter().map(|it| (it.clone(), 4))),
             resources,
             spirv: compiled.spirv.into(),
             inputs: inputs.into_inner(),
@@ -76,7 +82,13 @@ pub(super) struct Modules {
     compiled: Kept<Key, Module>,
     /// Modules fitted to a pipeline, by module, descriptor set and their inputs' locations.
     linked: Kept<(Shared<u32>, u32, Vec<u32>), Shared<u32>>,
+    /// Each first-pass module's last second pass (`stages.rs`): the words it was given and
+    /// the module they made. The first module is held, so its address names only it.
+    pub seconds: HashMap<usize, (Arc<Module>, Second, Arc<Module>)>,
 }
+
+/// What a second pass is given: image tables' words and untyped loads' formats, as read.
+pub(super) type Second = (Vec<(WordPath, Vec<u32>)>, Vec<UntypedFormat>);
 
 impl Modules {
     pub fn new(preserves_special_floats: bool) -> Self {
@@ -89,6 +101,7 @@ impl Modules {
             fetches: Sources::new(KEPT_PROGRAMS),
             compiled: Kept::new(KEPT_MODULES),
             linked: Kept::new(KEPT_MODULES),
+            seconds: HashMap::new(),
         }
     }
 

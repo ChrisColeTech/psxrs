@@ -29,6 +29,19 @@ pub trait GuestAccess: Send + Sync {
             .map(|&(address, length, since)| self.watch(address, length, since))
             .collect()
     }
+
+    /// After a look at `[address, address + length)` that was not "unchanged": the byte ranges
+    /// in it written since the look `since` (page-aligned, clipped, in order). A copy read after
+    /// `since`, with these ranges read again after the new look, equals a full read after it.
+    /// `None`: memory can't say, so read the whole range.
+    fn written_since(
+        &self,
+        _address: u64,
+        _length: u64,
+        _since: watch::Stamp,
+    ) -> Option<Vec<(u64, u64)>> {
+        None
+    }
 }
 
 /// A registered display buffer: where its texels are and how they are stored.

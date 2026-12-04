@@ -26,6 +26,8 @@ pub(super) struct Pages {
     floor: u64,
     last: BTreeMap<u64, u64>,
     written: Vec<u64>,
+    /// Ranges a `MAP`, `UNMAP` or `PROTECT` changed, with the number it was recorded at.
+    moved: Vec<(RangeInclusive<u64>, u64)>,
 }
 
 impl Pages {
@@ -70,7 +72,9 @@ impl Pages {
 
     /// Whether no report after the one numbered `since` listed a page of `pages`.
     pub(super) fn unchanged(&self, pages: RangeInclusive<u64>, since: u64) -> bool {
-        since >= self.floor && self.last.range(pages).all(|(_, &epoch)| epoch <= since)
+        since >= self.floor
+            && !self.moved_since(&pages, since)
+            && self.last.range(pages).all(|(_, &epoch)| epoch <= since)
     }
 }
 
@@ -80,6 +84,8 @@ pub(crate) struct Tracker {
     /// `MAP`, `UNMAP` and `PROTECT` requests started, and finished (answered or failed).
     started: AtomicU64,
     finished: AtomicU64,
+    /// Those that changed no range the tracker was told of: each moves every look's layout.
+    unranged: AtomicU64,
     /// Set once a report fails: an image linked without the write watch answers
     /// `0xC00000EF`, and is not asked again.
     off: AtomicBool,
@@ -91,19 +97,24 @@ pub(crate) struct Tracker {
 const MOVING: u64 = u64::MAX;
 
 impl Tracker {
-    /// Does `work`, a request that changes what is mapped or what it allows, counted.
+    /// Does `work`, a request that changes what is mapped or what it allows, at a range not
+    /// known here: every look's layout moves (`changing_at` moves only its range's). The
+    /// requests all know theirs now; tests use this for the general case.
+    #[cfg(test)]
     pub(crate) fn changing<T>(&self, work: impl FnOnce() -> T) -> T {
-        self.started.fetch_add(1, Ordering::SeqCst);
-        let result = work();
-        self.finished.fetch_add(1, Ordering::SeqCst);
-        result
+        self.changing_at(|| (work(), None))
     }
 
-    /// The requests started so far, or `MOVING` while one is under way.
+    /// The changes with no range so far, or `MOVING` while any change is under way.
     fn layout(&self) -> u64 {
         let finished = self.finished.load(Ordering::SeqCst);
+        let unranged = self.unranged.load(Ordering::SeqCst);
         let started = self.started.load(Ordering::SeqCst);
-        if started == finished { started } else { MOVING }
+        if started == finished {
+            unranged
+        } else {
+            MOVING
+        }
     }
 
     /// Reports the pages of `length` bytes at guest `address` (`base` is guest address 0 in
@@ -137,8 +148,11 @@ impl Tracker {
         };
         let after = self.layout();
         let unchanged = since.is_some_and(|since| {
-            same_layout(since.layout, after) && recorded.unchanged(pages, since.epoch)
+            same_layout(since.layout, after) && recorded.unchanged(pages.clone(), since.epoch)
         });
+        if let Some(since) = since.filter(|since| !unchanged && same_layout(since.layout, after)) {
+            share::note(&recorded, &pages, since.epoch);
+        }
         let stamp = Stamp {
             epoch,
             layout: before,
@@ -171,8 +185,12 @@ mod gaps;
 pub(super) mod harvest;
 #[path = "write_watch_many.rs"]
 mod many;
+#[path = "write_watch_moved.rs"]
+mod moved;
 #[path = "write_watch_push.rs"]
 pub(super) mod push;
+#[path = "write_watch_since.rs"]
+mod share;
 pub(crate) use many::Look;
 
 #[cfg(test)]

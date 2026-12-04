@@ -6,7 +6,6 @@ mod constants;
 #[allow(unused_imports)]
 mod services;
 
-use constants::PHYSICAL_DEVICE_INDEX;
 use gpu::model::pipeline_state::viewport;
 use gpu::{Registers, model};
 use services::platform::Context;
@@ -26,7 +25,7 @@ fn depths(scale: f32, offset: f32, clip: u32) -> [f32; 2] {
 #[test]
 fn a_ps4_viewport_is_held_to_0_to_1_with_the_extension_on() {
     if std::env::var("PSXRS_VULKAN").as_deref() == Ok("1") {
-        let context = Context::create(PHYSICAL_DEVICE_INDEX).expect("physical device 1");
+        let context = Context::create_selected().expect("the PSXRS_GPU_BUS device");
         // The device is created with the extension exactly when this is set.
         assert!(context.supported.unrestricted_depth_range);
     } else {

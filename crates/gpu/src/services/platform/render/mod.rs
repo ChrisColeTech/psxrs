@@ -42,10 +42,10 @@ use super::{context::Context, resources::Commands};
 use crate::model::Error;
 use crate::services::flushes::Flush;
 use crate::services::phases::{Phase, timed};
-use crate::services::renderer::request::{DrawRequest, TextureKey};
+use crate::services::renderer::request::DrawRequest;
 use batch::Batch;
 use held::Held;
-pub(crate) use kept_texture::KeptTexture;
+pub(crate) use kept_texture::{KeptIndex, KeptTexture};
 use objects::DrawObjects;
 use retirement::{Retained, Retention};
 use samples::Samples;
@@ -86,10 +86,10 @@ impl RenderDevice {
         })
     }
 
-    /// The kept image of the texture and the bytes it was made from. Only a look: it changes
-    /// nothing, isn't a use, and never ends a batch.
-    pub fn kept_texture(&self, key: &TextureKey) -> Option<KeptTexture> {
-        self.held.textures.kept(key)
+    /// The kept textures, to look at without the device: a look changes nothing, isn't a use,
+    /// and never ends a batch.
+    pub fn texture_index(&self) -> KeptIndex {
+        self.held.textures.index()
     }
 
     /// Whether a read past a bound buffer reads 0 (`Supported::robust_buffers`).

@@ -2,7 +2,8 @@
 spent its time on, from the per-frame rows. Phases are the frame rows' `*_ms` columns beyond
 the base five (lane 1's per-frame submit phases, when the host writes them), plus `present`
 (the flip), `capture` (a harness capture overlapped the frame) and `outside submit` (the rest:
-guest code, HLE, transport). Count columns (any extra column not ending in `_ms`, e.g. shader
+guest code, HLE, transport; the interval less the flip and the larger of the submit and the
+renderer's phases, which since F1 run on the command thread after a submit that only queues). Count columns (any extra column not ending in `_ms`, e.g. shader
 translations and pipeline creations) are summed per group, and so are the read kinds
 (`read_<kind>_ms`, `read_<kind>_bytes`): they split the reads, so they are never phases of their
 own. Without phase columns a frame's submit is one phase, `submit`. Only reads.
@@ -21,7 +22,10 @@ def phases(row):
              if name.endswith('_ms') and not name.startswith(READ_KIND)}
     found = dict(extra) if extra else dict(submit=row['submit'])
     found['present'] = row['flip']
-    found['outside submit'] = max(0.0, row['interval'] - row['submit'] - row['flip'])
+    # Since F1 a submit only queues its work, which the command thread does beside the guest:
+    # the renderer's phases, not the submit's own time, are what the frame waited on then.
+    renderer = max(row['submit'], sum(extra.values()))
+    found['outside submit'] = max(0.0, row['interval'] - renderer - row['flip'])
     return found
 
 

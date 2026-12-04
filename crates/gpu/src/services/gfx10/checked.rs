@@ -55,6 +55,13 @@ impl GuestAccess for Checked<'_> {
         }
     }
 
+    /// A range this memory refuses can't say: it is read whole, and refused as before.
+    fn written_since(&self, address: u64, length: u64, since: Stamp) -> Option<Vec<(u64, u64)>> {
+        let bytes = usize::try_from(length).ok()?;
+        self.allowed(address, bytes).ok()?;
+        self.memory.written_since(address, length, since)
+    }
+
     /// One report for the looks this memory allows (S7c-1); a refused one is unknown.
     fn watch_many(&self, looks: &[(u64, u64, Option<Stamp>)]) -> Vec<Watched> {
         let allowed = |&(address, length, _): &(u64, u64, Option<Stamp>)| {

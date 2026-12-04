@@ -52,7 +52,11 @@ impl Executor {
                 }
                 Ok(())
             }
-            EVENT_WRITE_END_OF_SHADER => memory::end_of_shader(body, memory).map_err(stop),
+            EVENT_WRITE_END_OF_SHADER => {
+                let body = memory::end_of_shader(body).map_err(stop)?;
+                let done = renderer.send(crate::services::flushes::Flush::EndOfShader)?;
+                memory.push(body, done)
+            }
             WAIT_REGISTER_OR_MEMORY => memory::wait(body, &self.registers, memory).map_err(stop),
             other => {
                 let name = pm4::opcode_name(other).unwrap_or("an unknown operation");

@@ -5,6 +5,8 @@ use crate::model::Error;
 use crate::services::completion::Done;
 use crate::services::phases::{Phase, timed_uncounted};
 use os::{GuestAccess, RegistryError, watch};
+/// Guest byte ranges (address, length).
+type Ranges = Vec<(u64, u64)>;
 use std::collections::VecDeque;
 use std::sync::{
     Mutex,
@@ -151,6 +153,12 @@ impl GuestAccess for Ordered<'_> {
             Ok(()) => self.memory.watch(address, length, since),
             Err(_) => watch::Watched::unknown(),
         }
+    }
+
+    /// A range this memory refuses can't say: it is read whole, and refused as before.
+    fn written_since(&self, address: u64, length: u64, since: watch::Stamp) -> Option<Ranges> {
+        let allowed = self.before(address, length).is_ok();
+        allowed.then(|| self.memory.written_since(address, length, since))?
     }
 
     /// One report for the looks this memory allows (S7c-1); a refused one is unknown.

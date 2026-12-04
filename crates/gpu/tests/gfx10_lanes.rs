@@ -11,7 +11,6 @@ mod gfx10_support;
 #[path = "compute/services/mod.rs"]
 mod services;
 
-use constants::PHYSICAL_DEVICE_INDEX;
 use gfx10_support::lane_masks::inputs;
 use gfx10_support::lane_shapes::{PROLOGUE, SHAPES, Shape};
 use gfx10_support::wave::{LANES, Wave};
@@ -87,10 +86,10 @@ fn an_accepted_shape_gives_every_thread_its_lanes_value() {
         println!("skipped: set PSXRS_VULKAN=1");
         return;
     }
-    let context = Context::create(PHYSICAL_DEVICE_INDEX).expect("physical device 1");
+    let context = Context::create_selected().expect("the PSXRS_GPU_BUS device");
     let name = context.device_name().expect("a device name");
-    let driver = context.properties.driver_version;
-    println!("physical device {PHYSICAL_DEVICE_INDEX}, {name}, driver {driver}");
+    let (driver, bus) = (context.properties.driver_version, context.place.bus);
+    println!("PCI bus {bus:02x}, {name}, driver {driver}");
     let mut device = Compute::create(context).expect("a compute device");
     let mut failures = Vec::new();
     for shape in SHAPES.iter().filter(|shape| shape.accepted) {

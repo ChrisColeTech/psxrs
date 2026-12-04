@@ -619,6 +619,33 @@ executor/submission area. F9 cannot remove them. `programs` costs 17.5 s over th
 0.9 ms each frame) with only 129 translations, so it is a steady per-frame cost (program loading
 per draw), not stalls. That is the part of stage B worth weighing, not a SPIR-V disk cache.
 
+### f3-reads rerun, 2026-12-04, bus 02, host 572715f (main with F1, F3, F6) — one run
+
+`build/play/20261204-065006-f3-reads` (kept whole for lane 2), sampler on
+(`PSXRS_LIFT_PROGRESS=1`, `PSXRS_LIFT_WHERE=10`, `PSXRS_LIFT_SAMPLE=1`, about 2%). The game
+played its full 590 s, about 24 fps (one run). It was marked failed only by the harness: the
+status asked for at the limit got no time to answer (fixed below). The pipeline cache was saved
+on close (1,391,287 bytes).
+
+Since F1, `submit_ms` is about 0 (24 ms over the run, against 228 s cold): a submit only queues.
+The table's `outside submit` now subtracts the renderer's phases instead, or it took every frame.
+
+| phase | f9-cold frames | f3-reads frames | f3-reads seconds | median ms |
+|---|---|---|---|---|
+| reads | 152 | 150 | 25.73 | 148.7 |
+| capture | 49 | 50 | 35.30 | 153.6 |
+| outside submit | 40 | 30 | 14.85 | 217.6 |
+| batch_waits | 2 | 6 | 2.09 | 276.1 |
+| present | 0 | 1 | 0.22 | 218.9 |
+
+Read kinds in the 150 reads frames: textures 4.34 s / 30.4 GB, streams 3.84 s / 19.3 GB, watch
+looks 1.15 s, buffers 0.17 s / 0.3 GB, descriptors 0.10 s, indices 0.10 s / 0.5 GB, programs 0.
+In a long frame that is about 23 ms and 160 MB of textures and 19 ms and 100 MB of streams;
+an ordinary frame reads 0.7 MB of textures (0.14 ms) and 0.1 MB of streams (0.08 ms). The
+whole run's reads phase is 122 s (111 s cold). **F3 did not shrink the stalls:** the reads run
+near copy speed (about 7 GB/s); what costs is how much is read again, whole textures and
+streams on each attack, which is the write watch's and the texture keep's business.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,

@@ -18,6 +18,12 @@ pub struct LoggedView {
 }
 
 impl TrackBlock {
+    /// 64 pages' bits of `map` (`words::ARMED` or `words::PLAIN`), page `64 * word` in bit 0.
+    pub fn page_word(&self, map: usize, word: u64) -> u64 {
+        let word = word.min(words::PAGES / 64 - 1) as usize;
+        self.word64(map + word * 8).load(Ordering::Acquire)
+    }
+
     /// Whether the runner keeps guest memory as logged sections.
     pub fn views(&self) -> bool {
         self.word64(words::VIEWS).load(Ordering::Acquire) == 1

@@ -1,4 +1,4 @@
-use super::{Error, FormattedLoad, ValueId, ValueKind, ValueType};
+use super::{Error, FormattedLoad, ValueId, ValueKind, ValueType, WordPath};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Value {
@@ -89,6 +89,8 @@ pub struct Program {
     pub loops: Vec<Loop>,
     /// The formatted loads, in program order.
     pub formatted: Vec<FormattedLoad>,
+    /// Where each gfx7 untyped load's V# is, in program order (`UntypedFormat`).
+    pub untyped: Vec<WordPath>,
 }
 
 impl Program {

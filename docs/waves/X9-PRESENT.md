@@ -623,3 +623,160 @@ the worker's own phases.
    thread.
 4. Teardown: the runner's quit path calls `Graphics::close_window` before the os tears down
    memory (as now).
+
+## F4: interpreter and recorder (docs/12 §3 F4) — plan
+
+**Where the command thread's time goes** (F1 Neptunia run, combat, 208 frames in 10 s):
+29.2 ms a frame.
+
+| Side | Part | ms/frame |
+|---|---|---:|
+| interpreter (reads, prep) | reads phase (watch looks 6.7 inside) | 14.6 |
+| | programs | 2.3 |
+| | DMA, constant engine, packet runs, draw packets | 2.6 |
+| | pool takes, buffers, texture set-ups, kept streams | 2.6 |
+| | **total** | **≈22** |
+| recorder (record, batches) | device set-ups (descriptors, targets) | 1.6 |
+| | draws (recording) | 1.7 |
+| | pipelines, batch sends, present, frees | 1.2 |
+| | batch waits | 3.5 |
+| | **total** | **≈8** |
+
+The split puts the bound at about 22 ms (from 29), and F2/F3 then shrink the reads side.
+
+**The cut:** `DeviceRenderer::draw` once its `DrawRequest` is built. The interpreter (the
+F1 command thread) runs the packets, programs, reads and bindings. A bounded FIFO hands
+requests to a recorder thread, which owns `RenderDevice`: targets, objects, pipelines,
+recording, batch send and retirement, and present.
+
+**What prep asks the device, and how each is answered:**
+1. **Is this address a target** (`has_target`, gfx10 `check_memory`)? A draw's target
+   addresses are known in its request, so the interpreter keeps the target set itself and
+   adds to it when it queues a draw. The recorder makes the images as now.
+2. **What textures are kept** (`kept_texture`)? The kept-texture index (keys, stamps,
+   counts) moves to the interpreter, which decides on reads as now. The recorder holds the
+   images, keyed the same way.
+3. **Things that need the GPU's results** (`read_target`, `drawn_targets`,
+   `record_overlapped`, present, read-back): the interpreter drains the FIFO, then asks.
+4. **`send` and `finish`** (end of pipe, flushes): queued in order. `send` returns a `Done`
+   at once. A new `Completion` waits first for the recorder to submit that batch, then for
+   its fence, so P05's deferred label writes keep packet order.
+
+**Bound:** about 2 frames of draws, a cap on request count and bytes. The interpreter waits
+when the FIFO is full.
+
+**Failure and teardown:** a recorder error is kept and answered by the next draw, send or
+drain, as with F1. Close stops the interpreter (F1), then the recorder, then the presenter.
+
+**G37 and G33:** the recorder becomes the only submitter. A present on the interpreter's
+side drains first, and the `VkQueue` lock stays.
+
+**PS4 first:** Neptunia's `renderer/` path. Then gfx10 (Tetris's `renderer/gfx10` building
+5.1 ms vs device 5.5 ms), the same way.
+
+### Steps
+
+| Step | Files | Tests |
+|---|---|---|
+| 1 | new `renderer/recorder.rs` (thread, FIFO, sticky error, drain); `completion.rs` (queued `Done`) | order, back-pressure, drain, error, a `Done` that waits for its submit (CPU) |
+| 2 | target set and kept-texture index on the interpreter side: `platform/render/{mod,targets}.rs`, `renderer/{mod,bound}.rs` | answers match the device's for queued draws (CPU) |
+| 3 | `renderer/mod.rs` split; `executor/renderer.rs` send/finish through the recorder; `host.rs` lock order (executor, renderer, recorder, presenter) | `device_batch_scenes` 300 × 40 byte-equal (GPU) |
+| 4 | gfx10 the same | `gfx10_*` device tests (GPU) |
+| 5 | device suite, one Neptunia and one Tetris run | GPU, by grant |
+
+Reads paths aren't restructured: F3 (audit-exec) changes them underneath. I merge main
+before each step.
+
+### As built (46152f2f), and where it differs from the plan
+
+- The recorder is a second `CommandThread`. Draws count as its items, and the queue holds
+  at most 640 (`renderer/recorder.rs`).
+- **The kept-texture index stays on the device**, read under its lock. A queued upload
+  that isn't kept yet only costs a re-read. Moving it to the interpreter wasn't needed for
+  correctness.
+- **gfx10:** draws that neither test nor clear HTILE, and whose depth surface has no
+  waiting clear, are queued. The others drain the queue and run against the device as now
+  (counted clears and checks).
+- **The executor's `finish` at each buffer's end still waits** for the recorder and its
+  batches. So the overlap is the recording during the buffer, and the buffer-end batch wait
+  (3.5 ms a frame on Neptunia) stays on the interpreter. Moving that wait is the next step,
+  if the device runs show it matters.
+
+### Step 5 result (2026-12-04, bus 04, host 3b7f6e9c from 539945d4)
+
+- **Device suite:** 1,471 passed. The first run also failed `device_batch_order`'s
+  `a_refused_draw_in_the_middle`. The recorder refused the draw later than before: the
+  interpreter had run past it, and the failure stayed for the next submit. Fixed in 539945d4
+  (the check runs before queuing). The batch tests and the 300 × 40 `device_batch_scenes`
+  then pass. G45 remains.
+- **Neptunia** (`20261204-063550-f4-nep`): no runtime faults, ran to the limit and closed
+  cleanly, with correct captures (title, combat).
+  - Frames are a median **41.8 ms (from 46.5 on F1)**, p95 46.8.
+  - Per frame (229 frames in 10 s): the interpreter's submit time is 24.3 ms, including its
+    buffer-end waits. The recorder's phases are about 6.2 ms (draws 1.5, pipelines 0.4,
+    sends 0.2, batch waits 3.6, present 0.3), plus device set-ups not timed on that thread.
+  - The reads phase rose to 17.8 ms a frame (14.6 on F1): to look at next (the kept-texture
+    lookup takes the device's lock).
+- **Tetris** (`20261204-064217-f4-tetris`): no runtime faults; play reached at 126.6 s at a
+  steady 60 fps (median 17.0 ms), with correct captures; closed cleanly.
+- **Both runs are marked failed** by a harness edge: the last watch capture was asked for
+  within 50 ms of the time limit (359.94 of 360 s, 329.97 of 330 s). The quit cancelled its
+  pipe, and Neptunia's report then crashed on the missing reply. That's lane 3's
+  `play.py`, not F4.
+
+### Lock-free looks (46df3976) and G42's V# loads (72d9b510): correctness pair, bus 02
+
+- **Device suite:** 1,500 passed (`PSXRS_GPU_BUS=02`). The first try ran on bus 04 by
+  mistake: the tests opened `Context::create(PHYSICAL_DEVICE_INDEX)`.
+  - Fixed in 757c51e8: every test device goes through `selected_index`, and
+    `tests/device_selection.rs` guards it.
+  - The two tests that asserted index 1 were updated (a8f86194).
+  - G45 remains.
+- **Neptunia** (`20261204-071937-f4b-nep`, host `06641aba`): no runtime faults, completed,
+  with correct captures (title, story, combat). No program refused its V# format.
+  - Frames: a median **29.9 ms** (from 41.8 on F4), p95 32.7.
+  - The reads phase is 12.5 ms a frame (17.8 on F4); the interpreter's submit time is
+    17.9 ms.
+  - Machine load: audit-exec's game on bus 04, no builds.
+
+### Interpreter cuts: end-of-shader put off, pool by capacity, second passes kept (bus 02)
+
+Host 93bb8284 (6f646a61, 9b87c2f8, c6cf0dc7).
+- **Device suite:** 1,503 passed. G45 is the one failure, now `[(3, 1), (0, 0), (1, 2),
+  (0, 0)]` against the test's `[(2, 1), (1, 0), (0, 1), (0, 0)]`: an end-of-shader write no
+  longer ends a batch.
+- **Neptunia** (`20261204-074551-g3-nep`; audit-exec's game on bus 04, no builds while it
+  played): no runtime faults, completed, with correct captures.
+  - Frames: a median **28.9 ms** (29.9 before), p95 33.6. The interpreter's submit time is
+    16.9 ms a frame (17.9).
+  - Fences are 0.01 ms a frame (2.06). Memory waits rose to 1.1 ms (0.01): the title's next
+    `WAIT_REG_MEM` now waits for what the end-of-shader write waited for. The net is about
+    1 ms.
+  - Pool takes are 0.61 ms a frame (0.95).
+  - The programs phase is 1.32 ms (1.17): **the kept second pass doesn't hit.** The table
+    words a draw reads change between draws (addresses inside the descriptors), so a word
+    match is too strict. It costs nothing measurable; a narrower key (shape bits only, as
+    `Key::with_tables` masks) is the follow-up.
+
+### Masked second pass (3d5f4735) and G45 (59c51a7e): correctness pair, bus 02
+
+- **Device suite:** 1,507 passed, 0 failed. `device_batch_label` passes, so G45 is closed.
+- **Neptunia** (`20261204-080447-g4-nep`, host 1b84db13 on main with audit-exec's look and
+  patch work): no runtime faults, completed, with correct captures.
+  - Machine load during play was 27-28% (12-17% on the last run), with audit-exec's game
+    on bus 04. Frames are a median 32.1 ms, p95 35.2, not comparable with the last 28.9.
+  - **Interpreter ranking**, per frame (308 frames, submit time 18.1 ms):
+
+    | Part | ms/frame |
+    |---|---:|
+    | watch looks (2,835 a frame, 2.95 µs each) | 8.4 |
+    | programs phase | 1.85 |
+    | memory waits (the title's `WAIT_REG_MEM`) | 1.03 |
+    | draw packets | 0.90 |
+    | buffers phase | 0.90 |
+    | buffer reads (654 MB in 10 s) | 0.55 |
+    | pool takes | 0.47 |
+    | packet runs, kept streams, texture set-ups, DMA, constant engine, descriptors | about 1.9 |
+
+  - Texture reads are 0 and streams are 42 MB in 10 s (G47's patching works). The looks
+    didn't get cheaper per look in this run (2.95 µs, against 2.5 before).

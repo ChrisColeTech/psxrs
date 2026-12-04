@@ -43,7 +43,8 @@ def from_steps(path):
         return events
     for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
         entry = json.loads(line)
-        reply = entry.get('reply', '')
+        # A capture cut off by the run's end has a reply of None.
+        reply = entry.get('reply') or ''
         error = entry.get('error')
         if error or reply.startswith('error:'):
             text = error or reply.strip()

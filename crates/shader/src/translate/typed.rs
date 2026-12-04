@@ -2,6 +2,11 @@
 //! data and number format the instruction (or, for the untyped class, the V#) names. Real
 //! programs index these with computed values (bone indices), so they are buffer reads, not
 //! vertex attributes.
+//!
+//! The untyped class takes its format from `ShaderRegisters::untyped_formats`, which the draw
+//! reads from each load's V# (`UntypedFormat`); the load's V# location is kept, in program
+//! order, so the draw knows where to look. A V# whose data format is 0 (invalid) reads raw
+//! dwords (rps5e behaviour, docs/12 F8).
 
 use super::Translator;
 use crate::constants::{
@@ -10,7 +15,8 @@ use crate::constants::{
 };
 use crate::formats::typed_load_components;
 use crate::model::{
-    BinaryOp, Class, Control, Error, Instruction, Operand, UnaryOp, ValueId, ValueKind,
+    BinaryOp, ChannelSelect, Class, Control, Error, Instruction, Operand, UnaryOp, UntypedFormat,
+    ValueId, ValueKind,
 };
 
 impl Translator<'_> {
@@ -18,6 +24,19 @@ impl Translator<'_> {
     fn missing_channel(&mut self, channel: u8, integer: bool) -> Result<ValueId, Error> {
         let one = if integer { 1 } else { 1.0_f32.to_bits() };
         self.constant(if channel == 3 { one } else { 0 })
+    }
+
+    /// The untyped load's format: the draw's, or the planning one, or a refusal by name.
+    fn untyped_format(&self, instruction: &Instruction) -> Result<UntypedFormat, Error> {
+        let registers = &self.binary.registers;
+        let found = registers.untyped_formats.get(self.program.untyped.len());
+        let planned = registers
+            .untyped_planning
+            .then_some(UntypedFormat::PLANNING);
+        found.copied().or(planned).ok_or_else(|| {
+            let reason = "a load whose format comes from the V# is not translated";
+            self.error(instruction, FIELD_FORMAT, reason)
+        })
     }
 
     pub(super) fn typed_load(&mut self, instruction: &Instruction) -> Result<(), Error> {
@@ -28,21 +47,28 @@ impl Translator<'_> {
         ) else {
             return Err(self.untranslated(instruction));
         };
-        // The untyped class takes its format from the V#, which only the draw knows.
-        if instruction.class != Class::Mtbuf {
-            let reason = "a load whose format comes from the V# is not translated";
-            return Err(self.error(instruction, FIELD_FORMAT, reason));
-        }
-        // Elements made of whole dwords are read as they are; the packed formats need
-        // unpacking code that is not written yet.
-        let Some((_, present)) = DATA_FORMAT_WORDS
-            .iter()
-            .find(|row| row.0 == control.data_format)
-        else {
-            let reason = format!("data format {} is not translated", control.data_format);
-            return Err(self.error(instruction, FIELD_FORMAT, reason));
+        let untyped = match instruction.class {
+            Class::Mtbuf => None,
+            _ => Some(self.untyped_format(instruction)?),
         };
-        let (convert, integer) = match control.number_format {
+        let (data_format, number_format) = match untyped {
+            Some(format) => (format.data_format(), format.number_format()),
+            None => (control.data_format, control.number_format),
+        };
+        // Elements made of whole dwords are read as they are; the packed formats need
+        // unpacking code that is not written yet. An untyped V# with no data format reads raw
+        // dwords.
+        let raw = untyped.is_some() && data_format == 0;
+        let present = match DATA_FORMAT_WORDS.iter().find(|row| row.0 == data_format) {
+            Some((_, present)) => *present,
+            None if raw => count,
+            None => {
+                let reason = format!("data format {data_format} is not translated");
+                return Err(self.error(instruction, FIELD_FORMAT, reason));
+            }
+        };
+        let (convert, integer) = match number_format {
+            _ if raw => (None, false),
             NUMBER_FORMAT_FLOAT => (None, false),
             NUMBER_FORMAT_UINT | NUMBER_FORMAT_SINT => (None, true),
             NUMBER_FORMAT_USCALED => (Some(UnaryOp::UnsignedToFloat), false),
@@ -53,20 +79,32 @@ impl Translator<'_> {
             }
         };
         let (buffer, descriptor) = self.buffer_resource(instruction, instruction.sources[1])?;
+        if untyped.is_some() {
+            self.program.untyped.push(descriptor.clone());
+        }
         let bytes = self.address(instruction, control, &descriptor)?;
         let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
         let first = self.binary(BinaryOp::ShiftRightLogical, bytes, shift)?;
         for channel in 0..count {
-            let value = if channel < *present {
-                let step = self.constant(u32::from(channel))?;
-                let dword = self.binary(BinaryOp::Add, first, step)?;
-                let word = self.word(ValueKind::BufferWord { buffer, dword })?;
-                match convert {
-                    Some(op) => self.unary(op, word)?,
-                    None => word,
+            let select = match untyped {
+                Some(format) if !raw => format.channel(channel),
+                _ => ChannelSelect::Component(usize::from(channel)),
+            };
+            let value = match select {
+                ChannelSelect::Component(component) if component < usize::from(present) => {
+                    let step = self.constant(component as u32)?;
+                    let dword = self.binary(BinaryOp::Add, first, step)?;
+                    let word = self.word(ValueKind::BufferWord { buffer, dword })?;
+                    match convert {
+                        Some(op) => self.unary(op, word)?,
+                        None => word,
+                    }
                 }
-            } else {
-                self.missing_channel(channel, integer)?
+                ChannelSelect::Component(component) => {
+                    self.missing_channel(component as u8, integer)?
+                }
+                ChannelSelect::Zero => self.constant(0)?,
+                ChannelSelect::One => self.missing_channel(3, integer)?,
             };
             let register = Operand::Vgpr(data.wrapping_add(channel));
             self.write(instruction, register, value)?;

@@ -3,12 +3,17 @@
 //! used again, never what it held:** a buffer has exactly the read's length, and the read
 //! writes every byte of it before anyone sees it.
 
+use std::collections::BTreeMap;
+
 use super::read_plan::{Cursor, Plan, Scratch};
 use super::request::{Bound, DrawRequest, StreamBytes, TextureBytes, VertexStream};
 use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
 use crate::model::Error;
 use crate::services::measured::{Span, spent};
 
+#[path = "kept_patch.rs"]
+mod kept_patch;
+pub(super) use kept_patch::patched;
 #[path = "kept_streams.rs"]
 mod kept_streams;
 pub(super) use kept_streams::{watched_range, watched_stream};
@@ -16,8 +21,10 @@ pub(super) use kept_streams::{watched_range, watched_stream};
 #[derive(Default)]
 pub(super) struct Pool {
     descriptors: Scratch,
-    kept: Vec<Vec<u8>>,
-    /// The memory of everything kept, by capacity.
+    /// Kept buffers by capacity, so the smallest that fits is found without looking at all.
+    kept: BTreeMap<usize, Vec<Vec<u8>>>,
+    /// How many buffers are kept, and their memory by capacity.
+    count: usize,
     bytes: usize,
     /// Streams' bytes kept between draws for the write watch: not buffers to reuse, but kept
     /// here because a draw's reads get this pool and nothing else.
@@ -75,12 +82,14 @@ impl Pool {
     }
 
     fn taken(&mut self, length: usize) -> Vec<u8> {
-        let fits = self.kept.iter().enumerate();
-        let fits = fits.filter(|(_, buffer)| buffer.capacity() >= length);
-        let smallest = fits.min_by_key(|(_, buffer)| buffer.capacity());
-        let mut buffer = match smallest.map(|(index, _)| index) {
-            Some(index) => {
-                let buffer = self.kept.swap_remove(index);
+        let smallest = self.kept.range_mut(length..).next();
+        let found = smallest.and_then(|(capacity, held)| Some((*capacity, held.pop()?)));
+        let mut buffer = match found {
+            Some((capacity, buffer)) => {
+                if self.kept.get(&capacity).is_some_and(Vec::is_empty) {
+                    self.kept.remove(&capacity);
+                }
+                self.count -= 1;
                 self.bytes -= buffer.capacity();
                 buffer
             }
@@ -96,9 +105,10 @@ impl Pool {
     pub fn keep(&mut self, buffer: Vec<u8>) {
         let room = READ_POOL_BYTES.saturating_sub(self.bytes);
         let fits = buffer.capacity() != 0 && buffer.capacity() <= room;
-        if fits && self.kept.len() < READ_POOL_BUFFERS {
+        if fits && self.count < READ_POOL_BUFFERS {
+            self.count += 1;
             self.bytes += buffer.capacity();
-            self.kept.push(buffer);
+            self.kept.entry(buffer.capacity()).or_default().push(buffer);
         }
     }
 

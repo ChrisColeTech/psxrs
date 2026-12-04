@@ -81,14 +81,13 @@ pub(super) fn end_of_pipe(body: &[u32], memory: &dyn GuestAccess) -> Result<bool
     }
 }
 
-/// `IT_EVENT_WRITE_EOS`: the fence form writes one word.
-pub(super) fn end_of_shader(body: &[u32], memory: &dyn GuestAccess) -> Result<(), String> {
+/// `IT_EVENT_WRITE_EOS`: the fence form writes one word once the draws before it are done.
+/// It is the end-of-pipe write of that word (data select 1, no interrupt), so it is sent and
+/// put off with the end-of-pipe writes, in packet order (`deferred.rs`), and nothing waits.
+pub(super) fn end_of_shader(body: &[u32]) -> Result<[u32; 5], String> {
     let [_, low, control, data] = words(body)?;
     match control >> 29 {
-        2 => {
-            let address = u64::from(low) | u64::from(control & 0xffff) << 32;
-            store(memory, address, &data.to_le_bytes())
-        }
+        2 => Ok([0, low, (control & 0xffff) | 1 << 29, data, 0]),
         other => Err(format!("an end-of-shader command of {other}")),
     }
 }

@@ -7,14 +7,18 @@ use os::GuestAccess;
 use shader::{FetchShader, ShaderStage, WordPath};
 
 use super::modules::{Key, Module, Modules};
+use crate::constants::KEPT_MODULES;
 use crate::constants::registers::*;
 use crate::model::draw_state::stage_program;
 use crate::model::{Error, Registers};
 use crate::services::kept::Shared;
 use crate::services::measured;
 
+#[path = "stage_second.rs"]
+mod second;
 #[path = "word_path.rs"]
 mod words;
+use second::{image_tables, untyped_formats};
 use words::pointer;
 pub(super) use words::{terminal, words_at};
 /// The most one guest read for a draw may ask for.
@@ -86,24 +90,46 @@ fn stage(
     let code = (kind == ShaderStage::Vertex, &program.code);
     let input_enable = registers.get(PIXEL_INPUT_ENABLE);
     let modes = (input_enable, modules.preserves_special_floats);
-    // The first pass finds where the program's image descriptors are; the second is given
-    // their words, so each image has the shape its descriptor says.
+    // The first pass finds where the program's image descriptors and untyped loads' V#s are;
+    // the second is given their words, so each image has the shape its descriptor says and
+    // each untyped load the format its V# says.
     let key = Key::new(code, modes, &user_data, fetch.as_deref());
-    let mut module = modules.module(&key, program.found.hash)?;
-    if !module.resources.images.is_empty() {
-        let tables =
-            module
-                .image_reads
-                .with(&mut modules.read_scratch, &user_data, memory, |words| {
-                    module
-                        .resources
-                        .images
-                        .iter()
-                        .filter(|r| !r.location.hops.is_empty())
-                        .map(|r| Ok((r.location.clone(), words.next()?.to_vec())))
-                        .collect::<Result<Vec<_>, Error>>()
-                })?;
-        module = modules.module(&key.with_tables(tables), program.found.hash)?;
+    let first = modules.module(&key, program.found.hash)?;
+    let (images, untyped) = (
+        !first.resources.images.is_empty(),
+        !first.resources.untyped.is_empty(),
+    );
+    let mut module = Arc::clone(&first);
+    if images || untyped {
+        let tables = match images {
+            true => image_tables(&first, modules, &user_data, memory)?,
+            false => Vec::new(),
+        };
+        let formats = match untyped {
+            true => untyped_formats(&first, modules, &user_data, memory)?,
+            false => Vec::new(),
+        };
+        let wanted = (tables, formats);
+        // The same words as this module's last second pass: the same key, so its module.
+        let held = modules.seconds.get(&(Arc::as_ptr(&first) as usize));
+        match held.filter(|(held, words, _)| Arc::ptr_eq(held, &first) && *words == wanted) {
+            Some((_, _, second)) => module = Arc::clone(second),
+            None => {
+                let mut second = key.clone();
+                if images {
+                    second = second.with_tables(wanted.0.clone());
+                }
+                if untyped {
+                    second = second.with_untyped(wanted.1.clone());
+                }
+                module = modules.module(&second, program.found.hash)?;
+                if modules.seconds.len() >= KEPT_MODULES {
+                    modules.seconds.clear();
+                }
+                let entry = (Arc::clone(&first), wanted, Arc::clone(&module));
+                modules.seconds.insert(Arc::as_ptr(&first) as usize, entry);
+            }
+        }
     }
     Ok(Stage {
         module,

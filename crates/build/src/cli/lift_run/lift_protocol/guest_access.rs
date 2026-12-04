@@ -178,20 +178,13 @@ impl GuestAccess for Access {
             None => vec![Watched::unknown(); looks.len()],
         }
     }
+
+    /// From the tracker's record of which report listed each page (`write_watch_since.rs`).
+    fn written_since(&self, address: u64, length: u64, since: Stamp) -> Option<Vec<(u64, u64)>> {
+        self.watch.written_since(address, length, since)
+    }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{WINDOW_SIZE, inside};
-
-    #[test]
-    fn only_ranges_inside_the_window_are_accessed() {
-        assert!(inside("read", 0, 8).is_ok());
-        assert!(inside("read", WINDOW_SIZE - 8, 8).is_ok());
-        assert!(inside("read", WINDOW_SIZE - 7, 8).is_err());
-        // base + this address would wrap to just below the window
-        assert!(inside("write", u64::MAX - 0xf, 8).is_err());
-        let error = inside("write", u64::MAX, 8).expect_err("wraps").to_string();
-        assert!(error.contains("write") && error.contains("0xffffffffffffffff+0x8"));
-    }
-}
+#[path = "tests/guest_access.rs"]
+mod tests;

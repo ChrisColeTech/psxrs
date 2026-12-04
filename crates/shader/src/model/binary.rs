@@ -1,4 +1,4 @@
-use super::{BufferShape, DispatchEntry, FetchAttribute, WordPath};
+use super::{BufferShape, DispatchEntry, FetchAttribute, UntypedFormat, WordPath};
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
@@ -61,6 +61,11 @@ pub struct ShaderRegisters {
     /// The shape of each formatted load's V# (gfx10), in program order. `FetchPlan` works
     /// them out for a draw. A load whose shape is missing is refused.
     pub buffer_shapes: Vec<BufferShape>,
+    /// The format of each gfx7 untyped load (`buffer_load_format_*`), in program order, from
+    /// its V#. A load without one is refused, unless `untyped_planning` stands in for it.
+    pub untyped_formats: Vec<UntypedFormat>,
+    /// A first compile that learns where the untyped loads' V#s are (`UntypedFormat::PLANNING`).
+    pub untyped_planning: bool,
 }
 
 impl ShaderRegisters {
@@ -86,6 +91,8 @@ impl ShaderRegisters {
             assume_2d_images: false,
             fetch: Vec::new(),
             buffer_shapes: Vec::new(),
+            untyped_formats: Vec::new(),
+            untyped_planning: false,
         }
     }
 

@@ -5,12 +5,12 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::{DrawMemory, Place};
-use crate::constants::{DRAW_CHUNK_BYTES, KEPT_DRAW_BYTES, PHYSICAL_DEVICE_INDEX};
+use crate::constants::{DRAW_CHUNK_BYTES, KEPT_DRAW_BYTES};
 use crate::services::platform::context::Context;
 
 fn memory() -> Option<DrawMemory> {
     std::env::var_os("PSXRS_VULKAN")?;
-    let context = Arc::new(Context::create(PHYSICAL_DEVICE_INDEX).expect("device"));
+    let context = Arc::new(Context::create_selected().expect("device"));
     Some(DrawMemory::create(&context))
 }
 
