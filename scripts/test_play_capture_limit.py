@@ -20,7 +20,7 @@ class Run(play_lift_run.QuietRun):
 
     def __init__(self, folder, clock, reply=None, takes=0.0):
         self.folder, self.game = folder, folder / 'game'
-        self.limit, self.shots, self.frames, self.matcher = 360.0, 0, 100, None
+        self.limit, self.shots, self.frames = 360.0, 0, 100
         self.clock, self.reply, self.takes = clock, reply, takes
         self.asked, self.notes = [], []
 
@@ -60,7 +60,8 @@ class CaptureAtLimit(unittest.TestCase):
         self.assertNotIn('capture', run.notes[-1])
 
     def test_a_capture_failing_before_the_limit_still_stops_the_run(self):
-        run = Run(self.folder, clock=100.0, reply=None, takes=0.5)
+        """A timeout before the limit is retried first (test_play_capture_retry.py)."""
+        run = Run(self.folder, clock=100.0, reply='error: no frame yet', takes=0.5)
         with self.assertRaises(play_lift_run.Stop):
             run.capture('watch')
 

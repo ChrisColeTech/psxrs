@@ -1,0 +1,113 @@
+"""A required capture that times out while the game is only slow is retried once (lane 2's
+f6-neptunia-regress run, 2026-12-04); a player that stopped answering or flipping, or a second
+timeout, still ends the run. Stand-in run: the test's clock, status and pipe."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import play_capture_retry
+import play_lift_run
+
+TIMED_OUT = 'error: command timed out'
+
+
+class Run(play_lift_run.QuietRun):
+    """`replies` answers each capture in turn; the capture whose number is `lands_on` writes its
+    file (0: none does). Each status takes a second and adds `advance` frames."""
+
+    def __init__(self, folder, replies, lands_on, advance=10, answering=True):
+        self.folder, self.game = folder, folder / 'game'
+        self.limit, self.shots, self.frames = 360.0, 0, 100
+        self.clock, self.mute, self.replies, self.lands_on = 100.0, False, list(replies), lands_on
+        self.advance, self.answering = advance, answering
+        self.captures, self.notes, self.said = 0, [], []
+
+    def now(self):
+        return self.clock
+
+    def note(self, **values):
+        self.notes.append(values)
+
+    def say(self, text):
+        self.said.append(text)
+
+    def check(self):
+        self.clock += 1.0
+        self.mute = not self.answering
+        if self.answering:
+            self.frames += self.advance
+
+    def control(self, line, timeout=10):
+        self.captures += 1
+        if self.captures == self.lands_on:
+            target = self.game / line.split(' ', 1)[1]
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b'png')
+        return self.replies.pop(0)
+
+
+class CaptureRetry(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        sleeping = mock.patch.object(play_capture_retry.time, 'sleep', lambda seconds: None)
+        sleeping.start()
+        self.addCleanup(sleeping.stop)
+
+    def retries(self, entry):
+        return [note for note in entry.notes if 'capture_retry' in note]
+
+    def test_a_slow_game_gets_one_retry_and_its_capture_counts(self):
+        run = Run(self.folder, [TIMED_OUT, TIMED_OUT], lands_on=2)
+        path = run.capture('controls after close')
+        self.assertTrue(path.is_file())
+        self.assertEqual(run.captures, 2)
+        retry = self.retries(run)[0]
+        self.assertEqual((retry['outcome'], retry['waited']), ('taken', 1.0))
+        self.assertEqual(run.notes[-1]['reply'], 'captured (retried)')
+        self.assertEqual(run.notes[-1]['status_frame_before'], 100)
+        self.assertIn('retried, taken after 1.0 s more', run.said[0])
+
+    def test_the_first_request_landing_late_is_not_asked_for_again(self):
+        run = Run(self.folder, [TIMED_OUT], lands_on=1)
+        run.capture('controls after close')
+        self.assertEqual(run.captures, 1)
+        self.assertEqual(self.retries(run)[0]['outcome'], 'taken')
+
+    def test_a_player_that_stopped_answering_ends_the_run(self):
+        run = Run(self.folder, [TIMED_OUT], lands_on=0, answering=False)
+        with self.assertRaises(play_lift_run.Stop) as stopped:
+            run.capture('watch')
+        self.assertIn('not answering its status', str(stopped.exception))
+        self.assertEqual(run.captures, 1)
+        self.assertEqual(self.retries(run)[0]['outcome'], 'not retried')
+
+    def test_a_player_whose_frames_stopped_ends_the_run(self):
+        run = Run(self.folder, [None], lands_on=0, advance=0)
+        with self.assertRaises(play_lift_run.Stop) as stopped:
+            run.capture('watch')
+        self.assertIn('its frames stopped at 100', str(stopped.exception))
+        self.assertEqual(run.captures, 1)
+
+    def test_a_second_timeout_ends_the_run(self):
+        run = Run(self.folder, [TIMED_OUT, TIMED_OUT], lands_on=0)
+        with self.assertRaises(play_lift_run.Stop) as stopped:
+            run.capture('watch')
+        self.assertIn('timed out twice', str(stopped.exception))
+        self.assertEqual(run.captures, 2)
+        retry = self.retries(run)[0]
+        self.assertEqual((retry['outcome'], retry['waited']), ('timed out again', 30.0))
+
+    def test_any_other_capture_error_still_stops_at_once(self):
+        run = Run(self.folder, ['error: no frame yet'], lands_on=0)
+        with self.assertRaises(play_lift_run.Stop):
+            run.capture('watch')
+        self.assertEqual((run.captures, self.retries(run)), (1, []))
+
+
+if __name__ == '__main__':
+    unittest.main()

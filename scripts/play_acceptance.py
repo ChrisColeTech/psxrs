@@ -84,18 +84,14 @@ def controls(folder, low, high):
     return used
 
 
-def window_of(meta, activity):
-    """The verified active intervals of a controlled run, else the scenario window (then
-    labelled diagnostic)."""
-    intervals = (activity or {}).get('verified_active') or []
-    if intervals:
-        return [list(pair) for pair in intervals], 'verified active'
-    return [list(meta.get('window') or [0, meta.get('seconds', 0)])], 'diagnostic scenario window'
+def window_of(meta):
+    """The scenario's window: the stretch whose frames count (its timed play)."""
+    return [list(meta.get('window') or [0, meta.get('seconds', 0)])], 'scenario window'
 
 
-def build(folder, meta, result, activity=None, runtime_faults=()):
+def build(folder, meta, result, runtime_faults=()):
     folder = Path(folder)
-    intervals, kind = window_of(meta, activity)
+    intervals, kind = window_of(meta)
     low, high = intervals[0][0], intervals[-1][1]
     frames, stalls = None, None
     if (folder / 'frames.csv').is_file():
@@ -107,13 +103,11 @@ def build(folder, meta, result, activity=None, runtime_faults=()):
     counted = progress(folder, low, high)
     flips = (frames or {}).get('frames')
     presents = ((frames or {}).get('presents') or {}).get('shown')
-    route = result.get('route_result') or {}
     return dict(
         backend=meta.get('backend'), device_bus=meta.get('gpu'), window=intervals,
         window_kind=kind, frame_source='host per-flip rows (PSXRS_LIFT_FRAMES)' if frames
         else 'no per-frame rows (front 1-s metrics only)', dimensions=dimensions(folder),
-        present_mode=PRESENT_MODE, route_state='%s at %s' % (route.get('verdict'),
-                                                            route.get('stage')),
+        present_mode=PRESENT_MODE,
         controls_used=controls(folder, low, high), guest_flips=flips, accepted_presents=presents,
         errors=len(runtime_faults), skipped_draws=counted['survey_lines'],
         cache_hit_skipped_reads=counted['skipped_reads'], submits=counted['submits'],
@@ -134,7 +128,7 @@ def markdown(acceptance):
                  a['backend'], a['device_bus'], a['frame_source']),
              '- window %s (%s); dimensions %s; present mode: %s' % (
                  a['window'], a['window_kind'], a['dimensions'], a['present_mode']),
-             '- route %s; controls used %s' % (a['route_state'], a['controls_used'] or 'none'),
+             '- controls used %s' % (a['controls_used'] or 'none'),
              '- guest flips %s, accepted presents %s; submits %s (PS5 command buffers %s)' % (
                  a['guest_flips'], a['accepted_presents'], a['submits'],
                  a['ps5_command_buffers']),

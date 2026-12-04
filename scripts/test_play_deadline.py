@@ -12,7 +12,6 @@ import play_deadline
 import play_lift
 import play_lift_run
 import play_result
-import play_screens
 
 
 class BlockingStream:
@@ -146,31 +145,6 @@ class Deadlines(unittest.TestCase):
                 run.check()
             foreground.assert_not_called()
 
-    def test_blocked_matcher_read_kills_peer_and_bounds_close(self):
-        blocked = threading.Event()
-        process = mock.Mock()
-        process.stdin = io.StringIO()
-        process.stdout.readline.side_effect = lambda: blocked.wait(5) or ''
-        process.kill.side_effect = blocked.set
-        process.poll.return_value = None
-        matcher = object.__new__(play_screens.Matcher)
-        matcher.process, matcher.timeout = process, .02
-        with self.assertRaises(TimeoutError):
-            matcher.score(Path('fake.png'))
-        matcher.close()
-        self.assertTrue(blocked.is_set())
-        process.wait.assert_called_with(2)
-
-    def test_broken_matcher_start_closes_owned_peer(self):
-        process = mock.Mock()
-        process.stdin, process.stdout = io.StringIO(), io.StringIO('not ready\n')
-        process.poll.return_value = None
-        with mock.patch('play_screens.subprocess.Popen', return_value=process):
-            with self.assertRaisesRegex(RuntimeError, 'did not start'):
-                play_screens.Matcher({})
-        process.kill.assert_called_once_with()
-        self.assertTrue(process.stdout.closed)
-
     def test_report_timeout_kills_worker_and_waits_with_bound(self):
         process = mock.Mock(exitcode=None)
         process.is_alive.side_effect = [True, True, False]
@@ -183,21 +157,20 @@ class Deadlines(unittest.TestCase):
         self.assertEqual(process.join.call_args_list[-1].args, (2,))
 
     def test_cleanup_continues_after_failed_release(self):
-        run, process, matcher, deadline = (mock.Mock() for _ in range(4))
+        run, process, deadline = (mock.Mock() for _ in range(3))
         run.watcher.is_alive.return_value = True
         run.watcher.found = None
         run.release_inputs.side_effect = OSError('release failed')
         attempted = []
         with mock.patch('play_lift.close', return_value='exited'):
-            for label, action in play_lift.cleanup_actions(run, process, matcher, deadline):
+            for label, action in play_lift.cleanup_actions(run, process, deadline):
                 attempted.append(label)
                 try:
                     action()
                 except OSError:
                     pass
-        self.assertEqual(attempted, ['input releases', 'watcher', 'player', 'matcher',
-                                     'events', 'deadline'])
-        matcher.close.assert_called_once_with()
+        self.assertEqual(attempted, ['input releases', 'watcher', 'player', 'events',
+                                     'deadline'])
         deadline.close.assert_called_once_with()
 
 

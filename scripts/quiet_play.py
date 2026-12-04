@@ -6,13 +6,13 @@
     py scripts/quiet_play.py --send <pid> "press Cross~0.3"
 
 It starts the player without a console window at Below Normal priority, and goes on only when
-the player's status says that it is a silent test run in that folder which nobody has used, and
-the foreground window has not changed. It captures a frame every S seconds and sends the --at
-commands. At the end it closes its own player, unless somebody used the window or that cannot be
-known: then it leaves it running and says how to close it. The program's output goes beside the
+the player's status says that it is a silent test run in that folder. Window use, focus and the
+foreground window are only logged, never a reason to stop: a test run drops the user's keys and
+mouse, and its window takes focus like any other (lead, 2026-12-04). It captures a frame every S
+seconds and sends the --at commands. At the end it closes its own player. The output goes beside the
 folder, as <folder>-<time>.out.txt. If this script itself is ended, the player keeps running:
 close it with --close. --close only asks a test run to quit; it never ends a process.
-Exit code: 0 done, 1 stopped early or left running, 2 bad arguments.
+Exit code: 0 done, 1 stopped early, 2 bad arguments.
 """
 import argparse
 import ctypes
@@ -81,8 +81,17 @@ def problem(status, folder):
         return 'the test run is in another folder: %s' % status['test_run']
     if status.get('test_run_audio') != 'silent':
         return 'the test run is not silent'
-    if not unused(status):
-        return 'the window has been used'
+    return None
+
+
+def window_use(status):
+    """What a status says of the window's use, as information: never a reason to stop. A test
+    run drops the user's keys and mouse, the window takes focus like any other, and the owner
+    watches and drags it (lead, 2026-12-04)."""
+    if status is not None and (status.get('test_run_used', '0') != '0'
+                               or status.get('focused', '0') != '0'):
+        return 'window used %s, focused %s (information only)' % (
+            status.get('test_run_used'), status.get('focused'))
     return None
 
 
@@ -103,17 +112,14 @@ class Player:
         return True
 
     def close(self):
-        """Closes this script's own player, unless its window was used or that is not known."""
+        """Closes this script's own player, also when its window was used: a test run drops the
+        user's keys and mouse, so nobody can be playing it."""
         if not self.running():
             return True
         status = fields(self.pid)
         if status is None and self.exits():
             print('player %d exited with code %s' % (self.pid, self.process.poll()), flush=True)
             return True
-        if not unused(status):
-            print('LEFT RUNNING: player %d was used, or does not say. To close it: '
-                  'py scripts/quiet_play.py --close %d' % (self.pid, self.pid), flush=True)
-            return False
         try:
             play_control.pipe(self.pid, 'quit', 5.0)
         except (OSError, TimeoutError) as error:
@@ -129,16 +135,18 @@ class Player:
         return True
 
 
-def check_start(player, folder, before):
-    """Waits for the player's first status: why it must not go on, or None."""
+def check_start(player, folder, before, note=print):
+    """Waits for the player's first status: why it must not go on, or None. Window use and a
+    change of the foreground window are only told to `note`."""
     deadline = time.monotonic() + START_LIMIT
     while player.running() and time.monotonic() < deadline:
-        if foreground() != before:
-            return 'the foreground window changed while the player started'
         status = fields(player.pid, 1.0)
         if status is not None:
             if foreground() != before:
-                return 'the foreground window changed while the player started'
+                note('the foreground window changed while the player started '
+                     '(information only)')
+            if window_use(status):
+                note(window_use(status))
             return problem(status, folder)
     if not player.running():
         return 'the player ended with exit code %s (see the output file)' % player.process.poll()
@@ -150,6 +158,7 @@ def drive(player, arguments, started):
     due = sorted((float(at), line) for at, line in arguments.at)
     captures, next_capture = 0, arguments.every
     watch, next_look = getattr(arguments, 'watch', False), 0.0
+    seen = {}  # Window use already told, so each change is told once.
     while (now := time.monotonic() - started) < arguments.seconds:
         if not player.running():
             return 'the player ended with exit code %s' % player.process.poll()
@@ -161,13 +170,17 @@ def drive(player, arguments, started):
                 found = ['GPU 1 cannot be read: %s' % error]
             if found:
                 return 'GPU 1 is in use: %s' % '; '.join(found)
-        if foreground()[1] == player.pid:
-            return "the player's window is in front"
+        if foreground()[1] == player.pid and not seen.get('front'):
+            seen['front'] = True
+            print("%6.1f the player's window is in front (information only)" % now, flush=True)
         status = fields(player.pid)
         if status is None and player.exits():
             return 'the player ended with exit code %s' % player.process.poll()
-        if not unused(status):
-            return 'the window has been used, or the player does not answer'
+        if status is None:
+            return 'the player does not answer'
+        if window_use(status) and window_use(status) != seen.get('use'):
+            seen['use'] = window_use(status)
+            print('%6.1f %s' % (now, seen['use']), flush=True)
         while due and due[0][0] <= now:
             line = due.pop(0)[1]
             print('%6.1f %s: %s' % (now, line, send(player, line)), flush=True)
@@ -200,7 +213,7 @@ def play(arguments):
     try:
         error = check_start(player, arguments.folder, before)
         if error is None:
-            print('silent test run, unused; the foreground window has not changed', flush=True)
+            print('silent test run (window use is only logged)', flush=True)
             error = drive(player, arguments, started)
     finally:
         closed = player.close()

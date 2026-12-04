@@ -10,8 +10,14 @@ INPUTS = Path(__file__).resolve().parent / 'inputs'
 
 
 def expand(steps):
+    """Steps as (step, settle) pairs: 'press A ; 4 * 20' is 20 x ('press A', 4.0), as nxrs's;
+    '(press A ; 1 | shot fight) * 3' repeats a group of steps (minutes of timed play)."""
     result = []
     for value in steps:
+        group = re.fullmatch(r'\s*\((.+)\)\s*\*\s*(\d+)\s*', value)
+        if group:
+            result += expand(group.group(1).split('|')) * int(group.group(2))
+            continue
         match = re.fullmatch(r'\s*(.*?)\s*(?:;\s*([\d.]+))?\s*(?:\*\s*(\d+))?\s*', value)
         if not match or not match.group(1):
             raise ValueError('bad step %r' % value)

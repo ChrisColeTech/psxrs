@@ -51,14 +51,14 @@ class Acceptance(unittest.TestCase):
         for name in ('001-watch.png', '002-watch.png'):
             (captures / name).write_bytes(header(1920, 1080))
 
-    def build(self, activity=None):
-        meta = dict(backend='lift', gpu='00000000:04:00.0', window=[0, 50])
+    def build(self, window=(0, 50)):
+        meta = dict(backend='lift', gpu='00000000:04:00.0', window=list(window))
         return play_acceptance.build(self.folder, meta, json.loads(
-            (self.folder / 'result.json').read_text()), activity, runtime_faults=[1])
+            (self.folder / 'result.json').read_text()), runtime_faults=[1])
 
     def test_every_section_7_3_label_is_present_and_read_from_its_source(self):
         found = self.build()
-        for key in ('backend', 'frame_source', 'dimensions', 'present_mode', 'route_state',
+        for key in ('backend', 'frame_source', 'dimensions', 'present_mode',
                     'controls_used', 'accepted_presents', 'guest_flips', 'errors',
                     'skipped_draws', 'cache_hit_skipped_reads', 'cpu_load', 'device_bus'):
             self.assertIn(key, found)
@@ -67,8 +67,7 @@ class Acceptance(unittest.TestCase):
         self.assertEqual((found['submits'], found['ps5_command_buffers']), (590, 590))
         self.assertEqual(found['cache_hit_skipped_reads'], 897)
         self.assertEqual(found['skipped_draws'], 1)
-        self.assertEqual(found['route_state'], 'passed at setup')
-        self.assertEqual(found['window_kind'], 'diagnostic scenario window')
+        self.assertEqual(found['window_kind'], 'scenario window')
         self.assertIn('not logged', found['present_mode'])
         self.assertTrue(play_acceptance.markdown(found))
 
@@ -80,12 +79,11 @@ class Acceptance(unittest.TestCase):
         self.assertTrue(play_acceptance.audio_verdict({'1': good})['verdict'])
         self.assertIsNone(play_acceptance.audio_verdict({})['verdict'])
 
-    def test_verified_intervals_select_frames_and_rolling_never_spans_a_gap(self):
-        found = self.build(dict(verified_active=[[0, 20], [25, 50]]))
-        self.assertEqual(found['window_kind'], 'verified active')
+    def test_the_scenario_window_selects_the_frames(self):
+        """The fps covers the scenario's window (its timed play), from the frame rows."""
+        found = self.build(window=(25, 50))
         whole = play_frames.measure(self.folder, [[0, 50]])
         self.assertLess(found['guest_flips'], whole['frames'])
-        self.assertIsNone(found['per_frame']['rolling_60s_min_fps'])  # neither part is 60 s
         self.assertAlmostEqual(found['per_frame']['fps'], 60, places=1)
 
 

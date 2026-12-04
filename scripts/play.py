@@ -3,15 +3,16 @@
     py scripts/play.py --list
     py scripts/play.py <scenario> [--seconds N] [--env K=V] [--label text] [--faults] [--bus 02]
     py scripts/play.py report <run folder>
-    py scripts/play.py checkpoint <run folder>
     py scripts/play.py summary <run folder> <from s> <to s>
     py scripts/play.py frames <run folder> <from s> <to s>
     py scripts/play.py stalls <run folder> <from s> <to s>
 
 A `lift` scenario plays its title as a quiet test run (docs/waves/QUIET.md) on the granted card
-(`--bus`, PCI bus 04 unless given):
-see play_lift.py and docs/waves/BATTLE2.md, "Battle runs". While it runs, a line `end` (or a
-`press ...`) added to <run folder>/commands.txt ends the watching (or is sent with captures).
+(`--bus`, PCI bus 04 unless given): a timed sequence of presses, waits and screenshots, like
+nxrs's harness. The harness drives the game and takes pictures; it reads no pixels. A run's
+result is no crash, no hang and its fps from the frame rows; read the contact sheets yourself
+(owner, 2026-12-04). While it runs, a line `end` (or a `press ...`) added to
+<run folder>/commands.txt ends a `watch` step (or is sent with captures).
 """
 import argparse
 import copy
@@ -25,10 +26,8 @@ import play_frames
 import play_gpu
 import play_lift
 import play_native
-import play_paths
 import play_progress
 import play_report
-import play_route
 import play_steps
 import play_preflight
 import play_result
@@ -51,7 +50,7 @@ def load_scenarios():
         base = resolve(parent, (*seen, name)) if parent else {}
         base.update(own)
         return base
-    return {name: play_paths.resolve_references(resolve(name)) for name in raw}
+    return {name: resolve(name) for name in raw}
 
 
 def start(arguments, scenario, name):
@@ -84,16 +83,6 @@ def start(arguments, scenario, name):
     return play_shell.start(arguments, scenario, name, source, executable, folder, ROOT)
 
 
-def checkpoint(folder, scenarios, reviewed=False):
-    folder = Path(folder)
-    meta = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
-    scenario = meta['scenario']
-    checks = meta.get('checks', scenarios.get(scenario, {}).get('checks', {}))
-    stored = play_route.record(folder, scenario, checks, reviewed=reviewed)
-    print('%s: references from %s for %s' %
-          (scenario, folder.name, ', '.join(stored) or 'nothing'))
-
-
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == 'report':
         folder = Path(sys.argv[2])
@@ -111,9 +100,6 @@ def main():
         print('\n'.join(play_stalls.markdown(play_stalls.table(Path(sys.argv[2]), window))))
         return
     scenarios = load_scenarios()
-    if len(sys.argv) > 2 and sys.argv[1] == 'checkpoint':
-        checkpoint(sys.argv[2], scenarios, reviewed=sys.argv[3:] == ['--reviewed'])
-        return
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('scenario', nargs='?', choices=sorted(scenarios))
