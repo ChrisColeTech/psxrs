@@ -332,3 +332,77 @@ released; only read-only analysis/reporting followed. Final 06:53:10 process che
 
 No implementation question. Lead disposition of the named surface-loss finding remains needed;
 P05/P06 await acceptance and a new accepted-base brief. No extra experiment is requested here.
+
+# S7c / S7d — Neptunia submit reads and per-draw CPU (lane 1, docs/11 S7c/S7d)
+
+Base: `wave-x9-present` at `2e1693b` (main `945f8a5` merged). Source of the numbers:
+lane 3's S1 (`HARNESS-LANE.md` "S1", runs N1/N2). Neptunia free combat is about 67 ms a frame
+on thread 1. Submit takes 35.4 ms of it over 296 draws:
+
+| Part | ms/frame |
+|---|---:|
+| Reads phase (S7c) | 16.5 |
+| Batch recording (S7d) | 5.5 |
+| Programs 2.6, draws 1.7, buffers 1.0, release-parts 0.9, pipelines 0.4, textures 0.2 (S7d) | 6.8 |
+| GPU waits (S7b, not this lane's diagnosis) | 5.1 |
+
+## What is known, and what isn't
+
+- **P04's tutorial run (`X9-PREPARE.md` table above), reads phase 13.0 ms:** descriptors
+  0.9 ms (972 calls), watch looks 4.1 ms (2,228 a frame, about 1.8 µs each), buffers about
+  2 ms.
+- **S1 combat:** reads are 16.5 ms. Watch looks 4.4 ms, buffers 1,436 reads 2.2 ms, texture
+  bytes 6.7 MB 1.3 ms.
+- **Unattributed:** about 8 ms of the 16.5, plus the internal split of S7d's 12.3. The
+  progress lines that would split them (per-kind reads and times, same-draw repeats, repeats
+  between points, and every span: looks, kept streams, index ranges, stream words, texture
+  set-ups, pool takes, device set-ups) were on in N1, but its raw logs were deleted.
+- **Why the looks are not cut by skipping across draws:** a look is one destructive
+  write-watch report under the tracker mutex (`lift_protocol/write_watch.rs`, lane 2's file).
+  docs/09 §6.2 rejects whole-submit or cross-draw "unchanged" shortcuts. Any cut must keep a
+  look at each use, or prove the same answer by a rule docs/09 accepts.
+
+## Plan
+
+1. **Profile (one grant, CPU-side analysis after).** One Neptunia run from main's harness in
+   this worktree:
+   - Scenario: `neptunia-observe`, `PSXRS_LIFT_PROGRESS=1`, no sampler, about 420 s.
+   - Host: this branch's release build. Package: `09ce5872…`, copied into this worktree.
+   - Read the progress rows over the free-combat window (verified on captures). Write a table
+     of reads time by kind and span, the reads-phase remainder (preparation CPU), and S7d's
+     per-draw split. Rank by ms a frame.
+2. **S7c cut**, chosen from step 1's ranking and written here before code. Candidates, each
+   with what keeps it correct:
+   - (a) fewer looks per draw: one look per distinct range per draw, using the same-draw
+     repeat counts;
+   - (b) a cheaper look on the gpu side (scratch, no allocation per look);
+   - (c) coalescing adjacent buffer or stream reads within one draw, as P04 did for
+     descriptors;
+   - (d) moving preparation work that does not depend on guest bytes out of the per-draw path.
+   Every exact check, the watch per use, and the target/HTILE alias rules stay. Nothing is
+   kept across draws without the watch's answer at that draw.
+3. **S7d cut** from the same rows: repeated per-draw work. Candidates are the pipeline key and
+   state hashing, descriptor writes, the pipeline lookup, barrier bookkeeping, and pool takes.
+   Cache by full key only, as P03 did.
+4. **Measure each cut on the CPU first.** Use the existing synthetic scene fixtures
+   (`device_batch_scenes`, 300 × 40, byte-equal) for correctness, and component counts (calls,
+   reads, µs a draw) in a CPU test where the code allows. Then one matched Neptunia A/B (same
+   scenario, same window rule; docs/09 §7.2 ≤3% rule) per item, after the Tetris A/B in the
+   queue.
+
+Files expected: `gpu/src/services/renderer/{bindings,bound,stages,read_plan,read_resolve,sources,
+texture_reads,texture_watch}.rs`, `renderer/mod.rs`, `platform/render/*` for S7d; lane 2's
+`write_watch.rs` only through the lead, if the ranking points there.
+
+## Profile grant request (step 1)
+
+```powershell
+# from D:\Projects\psxrs-x9-present, PYTHONDONTWRITEBYTECODE=1, inherited PSXRS_*/VK_* cleared
+py scripts/play.py neptunia-observe --source target\packages\neptunia-slots `
+  --exe target\release\psxrs-build.exe --seconds 420 --label s7-reads-profile `
+  --env PSXRS_LIFT_PROGRESS=1 `
+  --image-sha256 09ce587218b568ba60edcbe7e3d31c4410b89b0c1453dabb2a2a93987a9028c5
+```
+
+Bus 04, one run, about 8 minutes wall with a 600-s bound. It proves the reads and per-draw
+split in free combat. Without the sampler the progress cost is about 4% (S1 N1 vs N2).
