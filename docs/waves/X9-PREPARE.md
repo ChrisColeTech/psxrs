@@ -472,3 +472,43 @@ over the pool limit, and less GPU copy work.
 - `device_batch_scenes` (300 × 40) stays byte-equal.
 - A CPU-countable test of copies per batch.
 - Then the Neptunia A/B.
+
+Built as `c65865a`. Device tests are written: the parts tests now assert one shared copy and
+a fresh copy after a write. They have not run yet. The batch-scene byte-equal run goes with
+the next grant.
+
+## Second cut: watched program identity (S7d-2)
+
+**Where the time goes.** The programs phase is 2.45 ms a frame, 8.4 µs per draw. Each draw
+calls `Sources::get` (`renderer/sources.rs`) for the vertex program, the fetch shader and the
+pixel program, and each call reads every place it was made from again and compares the
+bytes. Module keys are not the cost: `Shared` keeps a precomputed hash and compares pointers
+first. So the cost is about three cross-process reads plus compares per draw.
+
+**Change.** Each `Source` keeps the stamp of a write-watch look made before its bytes were
+read (when it was made, or when it was last compared equal). On `get`:
+
+1. When the source's reads span at least `PROGRAM_WATCH_BYTES`, one look covers the union of
+   its read ranges since that stamp.
+2. "Unchanged" (no page written, layout unchanged) returns the kept value with no read. This
+   is the same rule as textures and streams (READS.md (g)).
+3. Any other answer (unknown, changed, no stamp) does the full exact compare as today. When
+   the compare finds the bytes equal, the source keeps the new stamp; when they differ, the
+   value is made again under that look.
+4. Hash-only equality is never used.
+5. `PSXRS_WATCH_CHECK` compares every time and counts disagreements under a new `programs`
+   kind.
+6. Smaller sources keep byte reads (docs/09 §6.2).
+
+**Threshold.** It comes from the docs/09 §6.2 sweep: 256 B to 128 KiB, five repetitions,
+read+compare against look, through `ProcessMemory` on a write-watched region. The fixture is
+same-process, so it approximates the runner's cross-process cost; that is recorded with the
+numbers.
+
+**Tests:** CPU tests over a fake `GuestAccess` with a scripted watch:
+- unchanged skips the read;
+- changed with equal bytes keeps the value and takes the new stamp;
+- changed with different bytes makes the value again;
+- unknown compares;
+- checking mode compares and counts;
+- below the threshold, no look.

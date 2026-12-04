@@ -23,6 +23,8 @@ use crate::constants::WATCH_CHECK_ENV;
 pub(crate) enum Watching {
     Textures,
     Streams,
+    /// Shader programs and fetch shaders, kept with the bytes they were made from (S7d-2).
+    Programs,
 }
 
 impl Watching {
@@ -30,6 +32,7 @@ impl Watching {
         match self {
             Self::Textures => "texture",
             Self::Streams => "stream",
+            Self::Programs => "program",
         }
     }
 }
@@ -51,7 +54,7 @@ pub struct WatchChecks {
     pub skipped: u64,
 }
 
-static COUNTS: [[AtomicU64; 7]; 2] = [const { [const { AtomicU64::new(0) }; 7] }; 2];
+static COUNTS: [[AtomicU64; 7]; 3] = [const { [const { AtomicU64::new(0) }; 7] }; 3];
 
 /// Disagreements named on stderr, of each kind; the rest are only counted.
 const NAMED: u64 = 16;
@@ -121,7 +124,7 @@ fn counts(kind: Watching) -> WatchChecks {
 
 /// The progress lines of every kind used so far.
 pub fn watch_check_lines() -> String {
-    [Watching::Textures, Watching::Streams]
+    [Watching::Textures, Watching::Streams, Watching::Programs]
         .into_iter()
         .map(|kind| counts(kind).line(kind.name()))
         .collect()
