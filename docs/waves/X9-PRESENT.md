@@ -906,3 +906,38 @@ about 2 ms, or work that overlaps the guest's.
 3. Both cut the wait one for one, which takes the frame to about 22-23 ms. **The rest, past
    16.7, is the guest's own 14.2 ms**: lifted code and the runner, which is the recompiler's
    and the runtime's work, not the GPU lanes'.
+
+**The two stalls (5.8 and 8.7 s) were CPU starvation.**
+- In the stall window: 4 submits and 187 ms of our submit work in 10 s. Thread 1 was
+  sampled 696 times instead of about 6,000.
+- Machine load was 81-100% (12-43% around it): audit-exec's game on bus 02 and other lanes'
+  builds. Lane 2's bus-04 launch (08:49:17) came after both.
+- The 780 textures (503 MB) re-read after it came from a host older than audit-exec's
+  in-flight fix (1258ec05). They are to be checked again on a host from main.
+
+## Cut 1 plan: one exact-range look per draw (for audit-exec's review; no code in its files until it agrees)
+
+**Now.** Each binding's read makes its own look: textures (`texture_watch::since`), streams
+(`kept_streams`), buffers (`bound.rs`). That's about 9 looks a draw, 2.83 ms a combat
+frame. The per-draw batch (`look_batch.rs`) guesses ranges from the last draw of the same
+programs, and hits about 18%.
+
+**Two passes, in `bindings.rs` and `bound.rs`:**
+1. **Ranges.** Read the draw's descriptors (as now) and work out every range it will read:
+   each T#'s bytes, each V#'s reach, each stream's reach, the indices. Nothing is read from
+   those ranges yet.
+2. **One look.** A single `watch_many` over exactly those ranges, each with the stamp its
+   kept copy was made after. One call per draw, never across draws or a CPU-visible point.
+3. **Reads.** Each binding takes its own answer.
+   - Unchanged means the kept bytes are used, as now.
+   - Changed means `written_since`, then the existing paths: `kept_patch::changed_bytes` /
+     `watched_range`, `texture_patch::texture_bytes_since`, or a whole read.
+
+**What changes in audit-exec's files.** `texture_watch::since` and the `kept_streams` lookups
+take an answer the caller already has, instead of looking themselves. The present form
+stays for every other caller. The stamps, `TextureBytes::{Kept, New}` and the patch paths
+don't change.
+
+**Bound and check.** The upper bound is 2.83 ms a combat frame, about 2 ms if one batched
+look costs about two single ones. Checks: `watch_check`'s disagreements stay 0, the 300 ×
+40 batch scenes stay byte-equal, and a Neptunia correctness run.
