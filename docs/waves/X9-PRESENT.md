@@ -291,5 +291,45 @@ work moved, not a present regression.
 - **Cause of lane 3's "host present" growth:** the P06 batch move described above, not the
   swapchain present.
 
+## Tetris residual: why frames land at 17.0–17.7 ms, not 16.68 (CPU, from B2's rows)
+
+**Not vblank pacing.**
+- Since lane 2's S7b (`6bed5b9`), a flip that is due completes at its submit; only an early
+  flip waits for the next tick (`os/src/video_out_flip/pacing.rs`). The interval is 16.683 ms
+  (59.94 Hz, `video_out_constants.rs:38`).
+- A frame whose work runs past one interval therefore completes when it is submitted, and
+  the frame time is the work time.
+- The PS5 path shares this code (`ps5_hle/shown_buffers.rs` → `service.host.present_rendered`
+  → the same flip completion).
+- No guest pacing wait: S1's T2 sampler had thread 4 busy (86% `sceAgcDriverSubmitDcb`, 7.5%
+  transport).
+
+**The work** (B2, 563 frames in 10.0 s, 17.76 ms a frame):
+
+| Thread 4, per frame | ms |
+|---|---:|
+| `sceAgcDriverSubmitDcb` buffer | 15.0 |
+| ↳ draw building (32 draws, 204 µs each; module lookups and code reads 0.33 of it) | 6.6 |
+| ↳ device (draws, buffers, pipelines, 2 batches waited: alone 0.77 + target shown 0.68) | 7.3 |
+| ↳ flips (present split 0.25 + the target-shown wait) | 0.96 |
+| Import transport: 570 imports (top: `sceAgcSetCxRegIndirectPatchAddRegisters` 152, `UcReg…Patch` 44, `CbSetShRegisterRangeDirect` 43, `DcbSetCxRegistersIndirect` 42) × ~3 µs | ~1.7 |
+
+To reach 16.68 ms, about 1.1 ms has to go.
+
+**Ranked fixes:**
+1. **Lane 2, about 1.7 ms or less:** answer the AGC register-patch and state calls inside
+   the runner image, as `scePthreadSelf` already is (`runner_transport_c/self_id.rs`), when
+   all they do is write the guest's own command and patch memory. That makes 570 transport
+   round trips a frame in-image calls. Each function needs its reference-matched behaviour
+   kept, so a census of what the top five write comes first.
+2. **Lane 1, ≤ 0.68 ms:** don't wait on the CPU for the target-shown batch before presenting.
+   Send it (as P05's `send` does) and let the present's submission follow it in queue order.
+   The fill's layout barrier already orders after it, and the present's own fence wait then
+   covers the target. The batch retires as the P05 overlap path retires.
+3. **Lane 1, unknown size, profile first:** gfx10 draw building is 6.3 ms unattributed
+   (≈200 µs a draw). One `PSXRS_LIFT_SAMPLE=4` Tetris run names it before any change.
+4. **Kept as is:** the counted-clear settle wait (0.77 ms). The first depth test needs the
+   exact counts, and speculative tests are rejected (docs/09 §6.3).
+
 **`watch_many` (`90da15b`), device:** `device_batch_scenes` (300 × 40, byte-equal), validation
 on, passed. Its Neptunia A/B did not fit this slot's 40 minutes after the repeat pair.
