@@ -646,6 +646,21 @@ whole run's reads phase is 122 s (111 s cold). **F3 did not shrink the stalls:**
 near copy speed (about 7 GB/s); what costs is how much is read again, whole textures and
 streams on each attack, which is the write watch's and the texture keep's business.
 
+### Standing check, 2026-12-04, bus 04, host b02144c (clean), one run each, nothing else running
+
+**Neptunia** `build/play/20261204-081337-stand-nep` (image 6fc45bf1, pipeline cache warm): route
+passed, 503 s, exit 0, no faults, no crash, picture correct (combat, HUD, minimap). Combat
+window 215–500 s: 12000 frames, **42.1 fps**, median 23.1 ms, p95 27.3, p99 31.9, max 532;
+over 33 ms 87 (0.72%), over 100 ms 21; machine load 15%. Whole run: 49.4 fps, median 18.0 ms.
+Frames over 100 ms in the window: outside submit 12 (median 262 ms), capture 8, reads **1**
+(150 in f3-reads); the attack read stalls are gone.
+
+**Tetris** `build/play/20261204-082238-stand-tetris` (image 3a7928fa): **no frame in 300 s**, a
+hang at start-up, not a crash. Threads 1, 3 and 4 log `F6 condition wait over 5 s` (value 0,
+seen 0, mutex word 0); thread 2 spends all its time in `QOQtbeDqsT4` (about 235 calls every
+10 s); no submit, no flip. Looks like a lost wake-up in the host mutex/condition path (F6,
+default since this main). One run: not yet known to repeat.
+
 ### C4 — written when started
 
 Expected files: `scripts/play_frames.py` (new), `play_controls.py`, `scenarios.toml`,
