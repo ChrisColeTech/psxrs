@@ -2,7 +2,7 @@
 
 //! The order an index counts devices in. The last test is opt-in (`PSXRS_VULKAN=1`).
 
-use super::{Place, physical_at};
+use super::{Place, index_on_bus, parse_bus, physical_at};
 
 fn at(other: bool, bus: u32) -> Place {
     Place {
@@ -37,6 +37,31 @@ fn discrete_gpus_come_first_by_bus_whatever_the_loader_lists_first() {
     let mut listed = [at(false, 4), at(false, 2), at(true, 0)];
     listed.sort();
     assert_eq!(listed, [at(false, 2), at(false, 4), at(true, 0)]);
+}
+
+#[test]
+fn psxrs_gpu_bus_is_one_or_two_hex_digits_and_bus_04_when_unset() {
+    assert_eq!(parse_bus(None).ok(), Some(4));
+    assert_eq!(parse_bus(Some("02")).ok(), Some(2));
+    assert_eq!(parse_bus(Some(" 4 ")).ok(), Some(4));
+    assert_eq!(parse_bus(Some("0a")).ok(), Some(10));
+    for refused in ["", "bus 02", "100", "0x2", "-1"] {
+        let error = parse_bus(Some(refused)).expect_err(refused).to_string();
+        assert!(error.contains("PSXRS_GPU_BUS"), "{error}");
+    }
+}
+
+#[test]
+fn a_bus_names_the_discrete_gpu_on_it_and_nothing_else() {
+    let mut unplaced = at(false, 6);
+    unplaced.unplaced = true;
+    let places = [at(false, 2), at(false, 4), at(true, 5), unplaced];
+    assert_eq!(index_on_bus(&places, 2), Some(0));
+    assert_eq!(index_on_bus(&places, 4), Some(1));
+    // An integrated GPU, an unplaced one and an empty bus are never chosen.
+    assert_eq!(index_on_bus(&places, 5), None);
+    assert_eq!(index_on_bus(&places, 6), None);
+    assert_eq!(index_on_bus(&places, 3), None);
 }
 
 #[test]

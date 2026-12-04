@@ -13,6 +13,9 @@ pub mod registers;
 pub mod tiling;
 
 pub const PHYSICAL_DEVICE_INDEX: usize = 1;
+/// A run's GPU by PCI bus, in hex as `nvidia-smi` writes it ("02", "04"); bus 04 when unset.
+pub const GPU_BUS_ENV: &str = "PSXRS_GPU_BUS";
+pub const DEFAULT_GPU_BUS: u32 = 0x04;
 pub const OUTPUT_DWORDS: usize = 64;
 pub const OUTPUT_BYTES: u64 = (OUTPUT_DWORDS * size_of::<u32>()) as u64;
 pub const ENTRY_POINT: &std::ffi::CStr = c"main";

@@ -31,17 +31,18 @@ class BuildConsole(unittest.TestCase):
         self.assertIsNone(play_gpu.verdict(20932, LAUNCHER, family))
         self.assertIsNone(play_gpu.verdict(39616, CONSOLE.lower(), family))
 
-    def test_real_game_plus_compiler_is_refused_on_either_card(self):
+    def test_real_game_plus_compiler_is_refused_on_the_granted_card_only(self):
         for parent in (20932, 24948):
             family = self.family()
             family[40000] = (parent, r'P:\Games\other\game.exe')
-            for bus in (play_gpu.BUS, OTHER_BUS):
+            for bus, count in ((play_gpu.BUS, 2), (OTHER_BUS, 0)):
                 with self.subTest(parent=parent, bus=bus):
                     rows = [(bus, 20932, LAUNCHER), (bus, 40000, family[40000][1])]
                     conflicts = play_gpu.busy(rows, family)
-                    self.assertEqual(len(conflicts), 2)
-                    self.assertIn('40000', conflicts[0])
-                    self.assertNotIn('39616', conflicts[0])
+                    self.assertEqual(len(conflicts), count)
+                    if count:
+                        self.assertIn('40000', conflicts[0])
+                        self.assertNotIn('39616', conflicts[0])
 
     def test_unknown_children_of_builder_or_launcher_are_not_exempt(self):
         for parent in (20932, 24948):
@@ -84,18 +85,18 @@ class BuildConsole(unittest.TestCase):
             family[24948] = (parent, BUILDER)
             self.assertIsNotNone(play_gpu.verdict(39616, CONSOLE, family))
 
-    def test_preflight_uses_supplied_rows_and_still_checks_both_cards(self):
+    def test_preflight_uses_supplied_rows_and_checks_the_granted_card_only(self):
         family = self.family()
         rows = [(play_gpu.BUS, 20932, LAUNCHER), (OTHER_BUS, 39616, CONSOLE)]
         with mock.patch('play_gpu.listed', side_effect=AssertionError('device query')), \
                 mock.patch('play_gpu.family', side_effect=AssertionError('process query')):
             self.assertIsNone(play_gpu.start_check(lambda text: None,
                                                    reader=lambda: (rows, family)))
-            for bus in (play_gpu.BUS, OTHER_BUS):
+            for bus, refused in ((play_gpu.BUS, True), (OTHER_BUS, False)):
                 game = (bus, 40000, r'P:\Games\other\game.exe')
                 why = play_gpu.start_check(lambda text: None,
                                            reader=lambda: ([*rows, game], family))
-                self.assertIn('40000', why)
+                self.assertEqual(why is not None and '40000' in why, refused, why)
 
 
 if __name__ == '__main__':
