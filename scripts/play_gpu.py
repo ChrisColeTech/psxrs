@@ -11,6 +11,8 @@ from play_gpu_process import BUILD, GAME, LAUNCHER, ancestors, descendants, verd
 
 BUS = '00000000:04:00.0'
 LOG_BUS = 'PCI bus 04'
+# The card that drives the monitor (AGENTS.md): every windowed game is listed on it.
+DISPLAY_BUS = '00000000:02:00.0'
 # The host's variable for its card (crates/gpu/src/constants.rs).
 ENV = 'PSXRS_GPU_BUS'
 
@@ -98,10 +100,14 @@ def look():
 
 
 def busy(rows, processes, ours=()):
-    """A line for each conflicting workload on the granted card, excluding our owned tree."""
+    """A line for each conflicting workload on the granted card, excluding our owned tree. A
+    windowed game shows its frames on the monitor's card (DISPLAY_BUS) whatever card renders it,
+    so nvidia-smi lists it there too: on that card, a process also listed on another card renders
+    on the other one and is not counted (Windows reports no per-card memory to tell them apart)."""
+    elsewhere = {pid for bus, pid, _ in rows if bus != DISPLAY_BUS}
     found = []
     for bus, pid, path in rows:
-        if pid in ours or bus != BUS:
+        if pid in ours or bus != BUS or (bus == DISPLAY_BUS and pid in elsewhere):
             continue
         why = verdict(pid, path, processes)
         if why:
@@ -134,7 +140,8 @@ def landed(rows, processes, player, output):
         return True, 'the log says: %s' % graphics[0]
     ours = descendants(player, processes)
     buses = sorted({bus for bus, pid, _ in rows if pid in ours})
-    if any(bus != BUS for bus in buses):
+    # Shown on the monitor's card as well is not rendering there.
+    if any(bus not in (BUS, DISPLAY_BUS) for bus in buses) or buses == [DISPLAY_BUS] != [BUS]:
         return True, 'nvidia-smi lists our player on %s' % ', '.join(buses)
     if not graphics:
         return False, 'the log has no graphics line'

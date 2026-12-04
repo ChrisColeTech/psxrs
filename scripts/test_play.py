@@ -202,6 +202,9 @@ class Gpu(unittest.TestCase):
         other = play_gpu.start_check(said.append,
                                      reader=lambda: ([(OTHER, 9, r'C:\Games\g.exe')], {}))
         self.assertIsNone(other)
+        # A game on bus 04 is also listed on the monitor's card (bus 02): it counts on bus 04.
+        shown = [(OTHER, 9, r'C:\Games\g.exe'), (BUS, 9, r'C:\Games\g.exe')]
+        self.assertIn('9', play_gpu.start_check(said.append, reader=lambda: (shown, {})))
 
         def broken():
             raise subprocess.SubprocessError('nvidia-smi failed')
@@ -220,6 +223,9 @@ class Gpu(unittest.TestCase):
             self.assertEqual(play_gpu.landed([(OTHER, 5, 'x')], family, 4, log), (True, None))
             done, why = play_gpu.landed([], family, 4, 'graphics: GPU at PCI bus 04, device 00')
             self.assertTrue(done and 'bus 04' in why)
+            # A game rendering on bus 04 is listed on the monitor's card too: not ours to refuse.
+            shown = [(OTHER, 7, r'C:\Games\g.exe'), (BUS, 7, r'C:\Games\g.exe')]
+            self.assertIsNone(play_gpu.start_check(lambda line: None, reader=lambda: (shown, {})))
             env = play_lift.environment({'env': []}, [play_gpu.use('02')], current={})
             self.assertEqual(env, {'PSXRS_GPU_BUS': '02'})
             for refused in ['2', 'bus 02', '004', 'zz']:
@@ -236,6 +242,9 @@ class Gpu(unittest.TestCase):
         self.assertFalse(play_gpu.landed([], family, 4, log)[0])
         done, why = play_gpu.landed([(OTHER, 5, 'x')], family, 4, log)
         self.assertTrue(done and OTHER in why)
+        # Listed on the monitor's card as well as bus 04: it renders on bus 04.
+        self.assertEqual(play_gpu.landed([(BUS, 5, 'x'), (OTHER, 5, 'x')], family, 4, log),
+                         (True, None))
         done, why = play_gpu.landed([], family, 4, 'graphics: GPU at PCI bus 02, device 00')
         self.assertTrue(done and 'bus 02' in why)
 
