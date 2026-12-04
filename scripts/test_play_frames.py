@@ -75,6 +75,15 @@ class Frames(unittest.TestCase):
         self.assertEqual(len(chosen), 10)
         self.assertIsNone(rows[0]['interval'])
 
+    def test_fps_away_from_captures_leaves_out_frames_near_a_capture(self):
+        rows = [dict(end=i / 50, interval=20.0, flip=1.0, submits=0, submit=0.0)
+                for i in range(1, 501)]  # 10 s at 50 fps
+        rows[250]['interval'] = 120.0  # the stall a capture at 5.0 s caused
+        kept = play_frames.away(rows, 0.0, [(5.0, 5.1)])
+        self.assertFalse(any(row['interval'] == 120.0 for row in kept))
+        self.assertEqual(len(kept), 500 - 106)  # 4.0 s .. 6.1 s left out
+        self.assertAlmostEqual(play_frames.stats(kept)['fps'], 50.0, places=3)
+
     def test_unaligned_rows_are_refused(self):
         rows_file(self.folder, [16.0] * 3)
         self.write_result(None)
