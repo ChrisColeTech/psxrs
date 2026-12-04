@@ -701,3 +701,25 @@ before each step.
   batches. So the overlap is the recording during the buffer, and the buffer-end batch wait
   (3.5 ms a frame on Neptunia) stays on the interpreter. Moving that wait is the next step,
   if the device runs show it matters.
+
+### Step 5 result (2026-12-04, bus 04, host 3b7f6e9c from 539945d4)
+
+- **Device suite:** 1,471 passed. The first run also failed `device_batch_order`'s
+  `a_refused_draw_in_the_middle`. The recorder refused the draw later than before: the
+  interpreter had run past it, and the failure stayed for the next submit. Fixed in 539945d4
+  (the check runs before queuing). The batch tests and the 300 × 40 `device_batch_scenes`
+  then pass. G45 remains.
+- **Neptunia** (`20261204-063550-f4-nep`): no runtime faults, ran to the limit and closed
+  cleanly, with correct captures (title, combat).
+  - Frames are a median **41.8 ms (from 46.5 on F1)**, p95 46.8.
+  - Per frame (229 frames in 10 s): the interpreter's submit time is 24.3 ms, including its
+    buffer-end waits. The recorder's phases are about 6.2 ms (draws 1.5, pipelines 0.4,
+    sends 0.2, batch waits 3.6, present 0.3), plus device set-ups not timed on that thread.
+  - The reads phase rose to 17.8 ms a frame (14.6 on F1): to look at next (the kept-texture
+    lookup takes the device's lock).
+- **Tetris** (`20261204-064217-f4-tetris`): no runtime faults; play reached at 126.6 s at a
+  steady 60 fps (median 17.0 ms), with correct captures; closed cleanly.
+- **Both runs are marked failed** by a harness edge: the last watch capture was asked for
+  within 50 ms of the time limit (359.94 of 360 s, 329.97 of 330 s). The quit cancelled its
+  pipe, and Neptunia's report then crashed on the missing reply. That's lane 3's
+  `play.py`, not F4.
