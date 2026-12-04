@@ -119,9 +119,9 @@ fn register_and_unregister_buffers() {
     assert_eq!(register(0, 2), 0, "the group and its slots are free again");
 }
 
-/// A flip presents the slot's surface, completes at a vblank, raises the flip event with its
-/// argument, and shows in the flip status; a second flip while one is queued is refused when
-/// one buffer is registered.
+/// A flip presents the slot's surface, completes (at once when its flip-rate interval has
+/// passed, else at a vblank), raises the flip event with its argument, and shows in the flip
+/// status; a second flip while one is queued is refused when one buffer is registered.
 #[test]
 fn flip_presents_completes_and_raises_the_event() {
     let f = fixture();
@@ -138,6 +138,10 @@ fn flip_presents_completes_and_raises_the_event() {
     assert_eq!(f.video("U46NwOiJpys", vec![1, 5, 1, 0]), 0x8029_000a);
     let mut refused = false;
     for _ in 0..4 {
+        // A flip that was not due when presented completes at a vblank: wait for the queue.
+        while f.video("zgXifHT9ErY", vec![1]) != 0 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         assert_eq!(f.video("U46NwOiJpys", vec![1, 0, 1, 0x1234]), 0);
         refused = f.video("U46NwOiJpys", vec![1, 0, 1, 0x1234]) == 0x8029_0012;
         // wait for the queued flip's event before trying again
@@ -160,7 +164,9 @@ fn flip_presents_completes_and_raises_the_event() {
     assert_eq!(f.video("U2JJtSqNKZI", vec![0x1340]), 0);
     assert_eq!(f.video("rWUTcKdkUzQ", vec![0x1340, 0x1320]), 0);
     assert_eq!(f.word(0x1320), 0xffff_0000_0000_1234);
-    assert_eq!(f.video("Mt4QHHkxkOc", vec![0x1340]), 1);
+    // Each flip completed since the last delivery counts (two, when the queue's last flip
+    // completed at a vblank before the wait).
+    assert!((1..=2).contains(&f.video("Mt4QHHkxkOc", vec![0x1340])));
     assert_eq!(f.video("SbU3dwp80lQ", vec![1, 0x1360]), 0);
     assert!(f.word(0x1360) >= 1);
     assert_eq!(f.word(0x1378), 0x1234);

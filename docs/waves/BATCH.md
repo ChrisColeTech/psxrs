@@ -1576,3 +1576,41 @@ main's; `psxrs-build relink --outdir … --priority below`, 1.6 s and 1.5 s): li
 `65ccafae…` (Neptunia), `9fd224eb…` (Tetris). **Title effect unmeasured**: needs a granted run.
 A mutex that stays contended stays host-managed until it is free and idle, so the saving on
 Neptunia is the uncontended share of its 2,012 calls, up to the 6.4 ms bound.
+
+**A/B (GPU grant, bus 04, `neptunia-observe`, same host `be249b95…` and package `65ccafae…`,
+2026-12-03):** A = `PSXRS_LIFT_MUTEX_HOST=1`, B = image answering. Free combat confirmed by the
+move/camera/attack captures (A 072–079, B 065–072); 10-s progress rows over that phase: A 11.3–
+14.1 fps, median 66.4–67.3 ms, p95 110–203, submit 33–42 ms/flip, thread 1 ≈1,600–2,000 host
+mutex calls a frame; B 17.1–18.6 fps, median 50.2–52.1, p95 64.8–68.3, submit 30–32, 0 host
+mutex calls on thread 1, 1.0–1.13 M image-answered mutex calls per 10 s (all threads). Both
+routes passed, no fault but the close-order log line. **Machine load differed (A 48–73%, B
+16–29%)**: no gain is quoted until a load-matched repeat. Frame times step by vblanks (50 = 3,
+66.7 = 4): see S7b.
+
+### S7b: what thread 1's `sceKernelWaitEqueue` waits for, and the fix (2026-12-03)
+
+**Diagnosis (source, no run).** `f_140749880` (Neptunia `generated/chunk_00141.c`): calls through
+the stubs at `1408a34f0` (`sceVideoOutSubmitFlip`, slot `140c398b8`), then `1408a3470`
+(`sceKernelWaitEqueue`, return `1407498d1`, queue `[obj+0x20]`, one event, no timeout), then
+`1408a34b0` (`sceVideoOutGetFlipStatus`), looping while the status's `currentBuffer` (+0x38) is
+not the buffer it wants (`[obj+0x3c]`). So it is the flip event: thread 1 waits for its submitted
+flip to be shown. os completed flips only at its simulated 59.94 Hz vblank tick
+(`video_out_vblank.rs`), so every frame waited for the next tick: about half a vblank plus the
+wake-up at 15 fps (S1: 10.8 ms), and frame times stepped by 16.7 ms. The title calls
+`sceVideoOutSetFlipRate(handle, 0)` at open (`140750572`) and later with `[obj+0x7c]`
+(`140750787`), whose value the source does not settle; any rate is handled.
+
+**Fix** (`os/src/video_out_flip/pacing.rs`): a presented flip completes at once when one
+flip-rate interval (`rate + 1` vblanks; shadPS4Plus `driver.cpp:265-333`) has passed since the
+last completion, else at the first vblank tick where it has (the tick's scheduled time is the
+pacing clock, so tick-paced flips stay exactly one interval apart). Completion is the same code
+as before (status, labels, then the flip event), the vblank count, time and event are untouched.
+
+| Test (`video_out_flip::pacing::tests`, fake clock) | Asserts |
+|---|---|
+| `at_60_fps_the_cadence_is_the_vblanks` | 10 ms of work: every gap exactly one vblank, the same ticks as the old rule after the first flip; rate 1 every two vblanks |
+| `at_15_fps_there_is_no_vblank_wait` | 60–65 ms of work: each frame takes its work and nothing more; the old rule waited between ¼ and 1 vblank a frame on average |
+| `completions_are_never_closer_than_the_flip_rate` | 2,000 pseudo-random frames at rates 0–2: no two completions closer than the interval; no wait over interval + one vblank |
+| `video_out_queries::flip_presents_completes_and_raises_the_event` (updated) | event, its argument, status, current buffer, queue-full refusal; the event count may be 2 when a queued flip also completed at a tick before the wait |
+
+Upper bound ≈10.8 ms a frame at 15 fps; unmeasured on a title until its granted A/B.
