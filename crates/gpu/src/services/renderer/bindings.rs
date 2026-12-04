@@ -123,10 +123,11 @@ fn add_streams(
         let format = match attributes::integers(&view) {
             Some(integers) => {
                 let (stride, offset) = (stream.stride, stream.offset);
+                let at = ((address, range.length), &stream.bytes);
                 let words = spent(Span::StreamWords, || {
-                    integers.words(&stream.bytes, stride, offset)
+                    pool.stream_words(at, (integers, stride, offset))
                 });
-                let read = std::mem::replace(&mut stream.bytes, StreamBytes::Read(words));
+                let read = std::mem::replace(&mut stream.bytes, words);
                 pool.keep_stream_bytes(read);
                 stream.stride = stream.stride.min(1) * attributes::WORDS_STRIDE;
                 stream.offset = 0;
