@@ -1,0 +1,235 @@
+# AUDIT-EXEC — docs/12 F2 + F3 (push tracking, shared guest memory) and P6 (F8 / G42 ops)
+
+Base main `745e8b1`, branch `wave-audit-exec`, worktree `D:\Projects\psxrs-audit-exec`. CPU only
+unless the lead grants a GPU run. References (rps5e, KytyPS5: GPL-2) are read for behaviour only
+(docs/02 §2.8); ISA facts come from the AMD Sea Islands / GCN3 ISA op descriptions.
+
+**Owner decision (2026-12-04, via the lead):** F2 and F3 are approved outright ("we should plan
+it then build it to help us reach our goals"). P1 is no longer a go/no-go gate; its numbers stay
+below as sanity figures. Files transferred to this wave: the runner's guest memory
+(`lift/runner_image_c.rs`, `lift/runner_transport_c/mappings.rs`) and `lift_protocol`'s
+`write_watch*.rs`, `guest_access.rs`, `protect.rs`. Files in lane 2's area that this plan needs
+are named in §F2/F3 "Files" for the lead to arbitrate.
+
+## P1: Windows costs (sanity numbers, not a gate)
+
+Opt-in `PSXRS_WRITE_TRACK_BENCH=1 cargo test --release -p cli --bin psxrs-build write_track --
+--nocapture` (`crates/build/src/services/platform/tests/write_track*.rs`). Two processes as the
+lift runs them: the test process is the player; it starts itself again as the runner, which maps
+a shared bitmap section and keeps a region whose first write per page faults into a vectored
+handler (mark the bit, make the page writable, continue). Two runs, same numbers within 5%.
+Machine: Core Ultra 9 285K; other agents' builds running (load not controlled).
+
+| Pages in the range | 1 | 4 | 16 | 64 | 256 | 1,024 |
+|---|---|---|---|---|---|---|
+| (a) cross-process `NtGetWriteWatch` look, clean, ns | 690 | 560 | 610 | 840 | 1,720 | 4,450 |
+| (a) same, every 8th page written, ns | 1,100 | 1,150 | 1,250 | 2,100 | 4,100 | 13,400 |
+| (b) runner `VirtualProtect`, in-process, ns per call | 320 | 385 | 680 | 1,800 | 6,270 | 24,500 |
+| (b') player `VirtualProtectEx` re-arm, ns per call | 580 | 650 | 985 | 2,110 | 6,640 | 25,000 |
+| (c) bitmap look from the player, idle (512 KiB bitmap), ns | 4.1 | 4.9 | 7.6 | 4.8 | 6.2 | 12.3 |
+| (c) same, while the runner faults into those words, ns | 3.9 | 5.0 | 7.5 | 3.8 | 3.0 | 2.8 |
+
+**(b) first-write fault** (trap, vectored handler, bit set, `VirtualProtect` of one page,
+continue): **2.06 µs** per fault. Protection changes cost about 24 ns per page above ~64 pages.
+
+**Per Neptunia frame** (3,087 looks, B2 in X9-PREPARE.md; look spans from BATCH.md S7c-1):
+- Today: 5.36 ms measured in the title (1.74 µs a look). The bench's clean looks give 3.1–3.2 ms;
+  the title pays more (its tracker lock, the 256 GiB reservation, concurrent load).
+- Push: bitmap looks 0.013 ms, plus **2.6 µs per dirty watched page** (fault + one-page re-arm).
+  30 pages 0.09 ms, 100 pages 0.28 ms, 300 pages 0.8 ms, 1,000 pages 2.7 ms. Break-even ≈ 2,000
+  dirty watched pages a frame.
+- Dirty pages per frame are not measured. Combat's texture watch-check (READS.md: 11,586 changed
+  answers in 1,373,431 uses, about 550 s) is about 8 changed texture looks a frame. All looks
+  changing at that 0.84% rate gives about 26 changed looks a frame. F2.1 adds the counter
+  (harvested pages, re-arms, faults per frame), and the hot-page rule below caps the cost of
+  ranges that are rewritten every frame.
+
+## Guest-section facts (opt-in `PSXRS_SECTION_SPIKE=1`, same test binary)
+
+| Fact | Measured |
+|---|---|
+| One pagefile section `SEC_RESERVE` 16 / 64 / 256 GiB, created | ~0 commit, ~0 pool |
+| … mapped twice (runner + player views) | paged pool **+32 / +128 / +512 MiB**; commit +96…117 / +237…385 / **+1,540 MiB** |
+| Commit inside a `SEC_RESERVE` view; seen through the other view | works; yes |
+| `VirtualFree(MEM_DECOMMIT)` inside a view | **refused** (error 87): an `UNMAP` cannot decommit |
+| 256 GiB placeholder (`VirtualAlloc2`, `MEM_RESERVE_PLACEHOLDER`) | 0 commit, 0 pool |
+| 16 KiB pieces split at 16 KiB (not 64 KiB) boundaries, each replaced by a view of a 64 KiB section at section offset 0x4000 / 0x8000 | **works** (Windows 10 19045) |
+
+So one section for the whole window is out (256 GiB costs 512 MiB paged pool, 1.5 GiB commit, and
+no `UNMAP`); a placeholder window with **one section per committed range** charges exactly what is
+mapped, as today's private commits do, and an `UNMAP` releases it.
+
+## F2/F3 plan
+
+### What stays the same
+
+- The tracker's contract (docs/09 §6.2, READS.md (g)): a look answers "unchanged since stamp" per
+  use, exactly; the epoch map in `write_watch.rs` (`Pages`), the layout counters (`changing`), the
+  stamps, `watch_many`'s within-a-draw grouping and `PSXRS_WATCH_CHECK` stay as they are. Only the
+  source of "which pages were written" changes: a harvest of a shared bitmap instead of
+  `NtGetWriteWatch`.
+- **gpu/ does not change.** Every read and look goes through `os::GuestAccess`
+  (`os/src/graphics_host.rs:12`: `read`, `write`, `watch`, `watch_many`), implemented once by
+  `lift_protocol/guest_access.rs::Access`. The look call sites stay byte-for-byte:
+  `executor/deferred.rs:150`, `gfx10/checked.rs:53`, `renderer/kept_streams.rs:135`,
+  `renderer/sources.rs:53`, `renderer/texture_watch.rs:26` (and `watch_many` through
+  `deferred.rs`/`checked.rs`). The read call sites (24 files under `gpu/src/services`, e.g.
+  `renderer/texture_reads.rs`, `renderer/word_path.rs`, `executor/memory.rs`, `programs.rs`,
+  `submission.rs`) keep `GuestAccess::read`; it becomes a copy from a view in F3. Lane 1 needs
+  nothing from this wave; a borrow API (no copy) is a later, separate proposal.
+
+### F2 — push-model write tracking
+
+**Shared tracking section.** The player creates a named pagefile section beside the slot
+section (`PSXRS_LIFT_MEMORY=<name>` in the runner's environment, as `PSXRS_LIFT_SLOTS`). Layout
+(constants in `constants/guest.rs`): header (version, page size, fault counter), **armed** bitmap
+and **dirty** bitmap, 1 bit per 4 KiB guest page over the 256 GiB window (8 MiB each, zero-fill
+on demand), and stripe lock words (one per 2 MiB of window). F3 adds the view log here.
+
+**Page states.** armed=1: the runner's page is read-only for tracking, and it was clean when
+armed. dirty=1: written (fault, host write, or layout change) since the last harvest. armed=0
+and dirty=0: never armed or left hot. Only armed and dirty pages answer "not written".
+
+**Runner (C, in the image).**
+- `reserve_guest` opens the section and adds a vectored handler **first** in the chain. A write
+  fault on a guest page with armed=1: take the page's stripe lock, clear armed, set dirty, count
+  the fault, `VirtualProtect` the page back to read-write, unlock, continue. Anything else
+  (armed=0, a read, outside the window) goes on down the chain to `report_exception` unchanged,
+  so guest read-only pages still fault as today.
+- `MAP`, `UNMAP`, `PROTECT` (`map_place`/`commit_guest`, `VirtualFree`, `protect_guest`): before
+  changing the range, under the stripe locks, clear armed and set dirty for its pages. The
+  host's layout counter already makes every look over a changed layout "changed"; this keeps
+  the bits from claiming a protection that no longer holds.
+- Runner-side writes by the kernel into guest memory would fail rather than fault on an armed
+  page. The runner C has none (searched: no `ReadFile`/`recv` into `guest_base`; `fault_peek`
+  only reads); F2.1's test pins that, and the rule goes into the C file's header.
+
+**Player (Rust, `lift_protocol`).**
+- A look's report (`Pages::report`'s query, in `watch` and `watch_many`) becomes a **harvest**
+  of the look's page range: the pages with dirty=1 or armed=0 are "written". For those, in runs,
+  under the stripe locks and in this order: (1) `VirtualProtectEx` read-only, but only pages
+  the player's `Protections` table says are mapped read-write (others stay armed=0: always
+  written); (2) set armed; (3) clear dirty. Then record them at the new epoch, as today. The
+  harvest is destructive under the tracker mutex, exactly like today's reset.
+- **Exactness.** A write before (1) is before the look, and the use reads after the look. A
+  write after (1) faults and sets dirty after (3), so the next look sees it. The stripe lock
+  makes the handler's "clear armed, set dirty, unprotect" atomic against (1)–(3), so no page can
+  end armed=1 and writable. A failed `VirtualProtectEx` leaves armed=0: the page always reports
+  written (conservative, never stale).
+- **Host writes** (`Access::write`, HLE outputs, EOP labels, file reads into guest buffers): set
+  dirty for the range first (premark, as rps5e does); where any page is armed, under its stripe
+  lock `VirtualProtectEx` read-write and clear armed; then write. The premark is what keeps the
+  look exact for writes the runner never faults on.
+- **Hot pages.** A page harvested dirty at `HOT_HARVESTS` (4) looks in a row is not re-armed for
+  `HOT_SKIP` (64) harvests: it answers written, which is what a page rewritten every frame
+  answers today anyway. Exact by construction (unarmed = written); it only bounds the fault and
+  re-arm cost. Both constants are set from the F2.1 counters on Neptunia.
+- **Counters** (progress line, `PSXRS_LIFT_PROGRESS`): harvested pages, re-arm calls, runner
+  faults (header counter), hot pages, per 10-s row and per frame.
+
+**Steps and files.**
+
+| Step | Change | Files |
+|---|---|---|
+| F2.1 | Section, bitmaps, stripe locks; runner handler; layout hooks; player harvest + premark, behind `PSXRS_LIFT_TRACK=push` (default stays the write watch) | new `services/platform/tracking.rs` (section, bit words, `VirtualProtectEx` runs; all `unsafe` here), `services/platform/mod.rs`; `constants/guest.rs`; new `lift_protocol/write_watch_push.rs` (harvest over a `Bits` + `Protect` trait, pure Rust); `lift_protocol/write_watch.rs`, `write_watch_many.rs` (query closure → backend), `guest_access.rs` (open, premark), `protect.rs` (unchanged API); new `lift/runner_c/track.rs` (handler, lock, mark C text); `lift/runner_image_c.rs` (`reserve_guest` opens + registers); `lift/runner_transport_c/mappings.rs` (`protect_guest` hook). **Lane 2's area:** `lift/runner_transport_c.rs` lines 73–74 (`MAP`/`UNMAP` call the hook), `lift/runner_c.rs` (concatenates the new C piece), `cli/lift_run/lift_protocol.rs` (creates the section beside `slot_workers::create`, line 50), `cli/lift_run/lift_protocol/image.rs` (sets the env var, lines 42–43) |
+| F2.2 | After the A/B: push becomes the default; `MEM_WRITE_WATCH`, `NtGetWriteWatch`, `ProcessMemory::written` and the `off` fallback are removed | `services/platform/guest_process.rs`, `lift/runner_image_c.rs`, `lift_protocol/write_watch.rs`, `constants/guest.rs` (`WATCH_MERGE_GAP_PAGES` comment) |
+
+**Tests (CPU, seconds).**
+- `lift_protocol/tests/write_watch_push.rs`: over fake bits and a fake protector: armed+clean →
+  unchanged; dirty → written and re-armed; armed=0 → written and armed; protect order (protect,
+  arm, clear) asserted by the fake; a refused protect leaves armed=0; non-writable guest pages
+  are never armed; hot rule (4 dirty harvests → skipped for 64, then armed again); premark sets
+  dirty and disarms. The existing `tests/write_watch.rs` cases run against the push backend too.
+- `lift/tests/runner_track.rs` (the `runner_protect.rs` pattern: a small runner built with the
+  toolchain): a guest write to an armed page marks dirty, unprotects and continues; a write to a
+  guest read-only page still reaches `report_exception`; `PROTECT`/`MAP`/`UNMAP` clear armed and
+  set dirty; the host's write into an armed page lands and premarks; two threads faulting on one
+  page both continue.
+- The P1 bench stays as the cost probe.
+- GPU (grant): device suite (300 scenes byte-equal), then Neptunia A/B push vs write watch,
+  interleaved on bus 04, with `PSXRS_WATCH_CHECK` **0 disagreements** and the new counters.
+
+### F3 — guest memory as shared sections
+
+**Runner window.** `reserve_guest` reserves the 256 GiB window as one placeholder (measured: no
+commit, no pool). `commit_guest(a, n, protection)` (every commit: modules, `LX_DATA`, TLS,
+stacks, `MAP`) maps, for each part of `[a, a+n)` not already mapped, a **new pagefile section**
+of that size over the split placeholder (`MapViewOfFile3`, `MEM_REPLACE_PLACEHOLDER`). A shared
+**mapped** bitmap (1 bit per 4 KiB) says which pages have a view; a log in the tracking section
+records each view (guest address, size, section offset, the runner's section handle, a sequence
+number). Map and unmap run under one SRW lock in the runner (`MAP` comes from protocol threads,
+stacks from thread starts).
+
+**UNMAP.** Unmap the view keeping the placeholder (`UnmapViewOfFile2`,
+`MEM_PRESERVE_PLACEHOLDER`), log it, close the runner's handle. A partial `UNMAP` re-maps the
+remaining parts as views of the same section at their offsets (measured: works at 16 KiB
+offsets); that section's unmapped pages stay charged until its last part goes. A later `MAP` of
+the range gets a new section, so "decommitted memory comes back zero" holds.
+
+**PROTECT** is `VirtualProtect` on the runner's views, unchanged (`protect_guest` works on views),
+and F2's bits work on views the same way (protection is per view).
+
+**Player mirror** (`services/platform/guest_view.rs`, new; all `unsafe` here). The player
+reserves its own 256 GiB placeholder. A read or write of `[a, a+n)`: check the mapped bitmap
+(never touch an unmapped page: no fault in the player), find the views in its mirror table;
+for log entries it has not seen, `DuplicateHandle` the section from the runner and map it at the
+same window offset in its placeholder, then close the duplicate (the view keeps the section
+alive). The copy is a bounds-checked volatile copy, never a Rust slice over guest memory
+(docs/09 §3.4). A write copies into the player's view and premarks dirty (F2); the player's view
+is always read-write (the backing alias), so host writes never fault.
+
+**Exact parity with today's refusals.** `ReadProcessMemory` refuses a guest page the guest made
+no-access; the mirror reads it. `Access::read` keeps the refusal by checking the player's
+`Protections` table (already kept for `MAP`/`PROTECT`) before copying. HLE argument reads
+keep their errors.
+
+**Threads and lifetime.** Player readers (GPU thread, HLE workers, vblank) hold a read lock on
+the mirror table for the copy; the player's `UNMAP` path (`protect.rs::unmap`) takes the write
+lock and unmaps the mirror view after the runner answers. A read racing a guest `UNMAP` gets the
+old bytes or a refusal, never a fault. The runner is in the player's job object, so the
+sections die with either process.
+
+**PS5's 13.5 GiB.** No up-front reservation of memory. The runner reserves address space only
+(the 256 GiB placeholder); each `MAP` charges what it maps, as today. rps5e's shape (one 13.5 GiB
+section, charged at start on Windows) would cost, at the measured rates, about 27 MiB paged
+pool and 40–80 MiB commit for the two views before any use, plus the full charge if committed,
+and could not decommit. Direct-memory aliasing (two guest maps of one physical range) fits
+this design (a second view of the same section) and belongs to F10 (W-MEM5/W-AMPR), not here.
+
+**Steps and files.**
+
+| Step | Change | Files |
+|---|---|---|
+| F3.1 | Runner placeholder window, section per commit, mapped bitmap, view log, partial `UNMAP` | `lift/runner_image_c.rs` (`reserve_guest`, `commit_guest`, `map_range`), new `lift/runner_c/views.rs`; `lift/runner_transport_c/mappings.rs`; **lane 2's area:** `lift/runner_transport_c.rs` line 74 (`UNMAP` → `lx_unview`), `lift/runner.rs` line 67 (stack commit, API unchanged; only if the stack commit needs its own path) |
+| F3.2 | Player mirror; `Access::read`/`write` copy from views; `ReadProcessMemory`/`NtWriteVirtualMemory` kept only for an image without the section | new `services/platform/guest_view.rs`, `services/platform/mod.rs`, `lift_protocol/guest_access.rs`, `lift_protocol/protect.rs` (unmap hook) |
+| F3.3 | After the A/B: the old path is removed; `fault_peek` keeps `ReadProcessMemory` on itself | `services/platform/guest_process.rs`, `lift_protocol/guest_access.rs` |
+
+**Tests (CPU).**
+- Spike extended to 4 KiB pieces and to a view replaced next to an existing one (the module
+  loader commits page-rounded, adjacent ranges).
+- `lift/tests/runner_views.rs`: commit, write, read through a second mapping of the logged
+  section; overlapping commits map only the gap; `UNMAP` then `MAP` reads zero; partial `UNMAP`
+  keeps the rest readable and writable; protection on a view still faults the guest.
+- `services/platform/tests/guest_view.rs` (two processes, as the P1 bench): the player reads what
+  the runner wrote and the runner reads what the player wrote; a read of an unmapped range is
+  refused, not faulted; reads racing `UNMAP` on another thread never fault.
+- GPU (grant): device suite; Neptunia and Tetris A/B (interleaved, bus 04); `PSXRS_WATCH_CHECK`
+  0 disagreements.
+
+### Order
+
+F2.1 → (GPU: device suite, Neptunia A/B) → F2.2 → F3.1 → F3.2 → (GPU: device suite, both
+titles A/B) → F3.3. Each step lands as its own commit with fmt, clippy and the crate's tests.
+
+## P6 — G42 shader ops (docs/12 F8)
+
+gfx7 rules, each with translator tests:
+- `s_brev_b32`: bit reverse of the 32-bit source.
+- `v_mad_u64_u32`: 64-bit `a*b + c`, carry-out to the SGPR pair; clamp saturates.
+- `v_cvt_flr_i32_f32`: floor, then saturating convert; NaN by sign.
+- untyped `buffer_load_format_*`: the format from the V# (as gfx10's `buffer_shapes`).
+
+Then the opt-in census on Neptunia (docs/waves/X7.md "R1"), refused count before and after.
+Device op tests wait for a grant.
+
+## Results
