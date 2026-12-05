@@ -35,10 +35,13 @@ pub(crate) fn view_family(format: vk::Format) -> &'static [vk::Format] {
 /// place in memory; a target with swapped components is a BGRA image, whose first is blue.
 fn target_channels(texture: &Texture, format: vk::Format) -> Result<vk::ComponentMapping, Error> {
     let [r, g, b, a] = RGBA;
+    let (zero, one) = (vk::ComponentSwizzle::ZERO, vk::ComponentSwizzle::ONE);
     match format {
         vk::Format::B8G8R8A8_UNORM | vk::Format::B8G8R8A8_SNORM | vk::Format::B8G8R8A8_SRGB => {
             channels(texture, [b, g, r, a])
         }
+        // An alpha-only image holds a one-channel target's first channel (`formats::color`).
+        vk::Format::A8_UNORM_KHR => channels(texture, [a, zero, zero, one]),
         _ => channels(texture, RGBA),
     }
 }

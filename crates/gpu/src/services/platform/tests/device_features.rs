@@ -11,6 +11,7 @@ use super::{Supported, listed};
 const RANGE: &CStr = c"VK_EXT_depth_range_unrestricted";
 const CLAMP: &CStr = c"VK_EXT_depth_clamp_control";
 const ROBUST: &CStr = c"VK_EXT_robustness2";
+const ALPHA: &CStr = c"VK_KHR_maintenance5";
 
 fn extension(name: &CStr) -> vk::ExtensionProperties {
     let extension = vk::ExtensionProperties::default();
@@ -23,15 +24,17 @@ fn each_extension_is_found_only_by_its_own_name() {
         c"VK_EXT_depth_range_unrestricted_2",
         c"VK_EXT_depth_clamp_zero_one",
         c"VK_EXT_robustness",
+        c"VK_KHR_maintenance4",
     ];
     for (names, wanted) in [
-        (vec![], [false, false, false]),
-        (others.to_vec(), [false, false, false]),
-        (vec![others[0], RANGE], [true, false, false]),
-        (vec![others[1], CLAMP], [false, true, false]),
-        (vec![CLAMP, RANGE], [true, true, false]),
-        (vec![others[2], ROBUST], [false, false, true]),
-        (vec![ROBUST, CLAMP, RANGE], [true, true, true]),
+        (vec![], [false, false, false, false]),
+        (others.to_vec(), [false, false, false, false]),
+        (vec![others[0], RANGE], [true, false, false, false]),
+        (vec![others[1], CLAMP], [false, true, false, false]),
+        (vec![CLAMP, RANGE], [true, true, false, false]),
+        (vec![others[2], ROBUST], [false, false, true, false]),
+        (vec![others[3], ALPHA], [false, false, false, true]),
+        (vec![ALPHA, ROBUST, CLAMP, RANGE], [true, true, true, true]),
     ] {
         let list = names.iter().map(|name| extension(name)).collect();
         assert_eq!(listed(Ok(list)), (wanted, None), "{names:?}");
@@ -45,11 +48,11 @@ fn a_list_that_cannot_be_read_turns_all_off_with_one_line() {
     let error = vk::Result::ERROR_OUT_OF_HOST_MEMORY;
     let (on, line) = listed(Err(error));
     let line = line.expect("a line");
-    assert_eq!(on, [false, false, false]);
+    assert_eq!(on, [false; 4]);
     assert_eq!(line.lines().count(), 1);
     let code = error.as_raw().to_string();
-    let names = [RANGE, CLAMP, ROBUST].map(|name| name.to_str().expect("a name"));
-    for part in [names[0], names[1], names[2], "aren't used", &code] {
+    let names = [RANGE, CLAMP, ROBUST, ALPHA].map(|name| name.to_str().expect("a name"));
+    for part in [names[0], names[1], names[2], names[3], "aren't used", &code] {
         assert!(line.contains(part), "{part}: {line}");
     }
 }
@@ -57,8 +60,8 @@ fn a_list_that_cannot_be_read_turns_all_off_with_one_line() {
 /// Only what is supported is turned on.
 #[test]
 fn only_the_supported_extensions_are_turned_on() {
-    for bits in 0..8 {
-        let [range, clamp, robust] = [1, 2, 4].map(|bit| bits & bit != 0);
+    for bits in 0..16 {
+        let [range, clamp, robust, alpha] = [1, 2, 4, 8].map(|bit| bits & bit != 0);
         let supported = Supported {
             anisotropic: false,
             rectangles: false,
@@ -69,8 +72,14 @@ fn only_the_supported_extensions_are_turned_on() {
             robust_buffers: robust,
             storage_without_format: false,
             storage_read_without_format: clamp,
+            alpha_targets: alpha,
         };
-        let expected = [(range, RANGE), (clamp, CLAMP), (robust, ROBUST)];
+        let expected = [
+            (range, RANGE),
+            (clamp, CLAMP),
+            (robust, ROBUST),
+            (alpha, ALPHA),
+        ];
         let expected: Vec<&CStr> = expected
             .iter()
             .filter(|(on, _)| *on)

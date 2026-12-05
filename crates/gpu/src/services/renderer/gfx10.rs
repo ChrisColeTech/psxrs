@@ -48,6 +48,8 @@ pub(crate) struct Draw<'a> {
     /// Whether the device takes a viewport whose depths go outside 0 to 1, and clamps depth to
     /// a range of its own.
     pub unrestricted_depth: bool,
+    /// Whether the device has the alpha-only format (`Supported::alpha_targets`).
+    pub alpha_targets: bool,
 }
 
 impl DeviceRenderer {

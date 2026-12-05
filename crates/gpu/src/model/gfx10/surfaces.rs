@@ -44,7 +44,7 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// The bytes one plane with texels of this size covers: 4, or 1 for a stencil plane.
+    /// The bytes one plane of texels of this size covers: 4, or 1 (stencil, 8-bit colour).
     fn plane(&self, texel: u32) -> u64 {
         let (width, height) = (u64::from(self.width), u64::from(self.height));
         if self.swizzle == LINEAR {
@@ -54,9 +54,8 @@ impl Layout {
         width.div_ceil(side) * height.div_ceil(side) * BLOCK_BYTES
     }
 
-    /// The bytes of the compression data. A DCC key block covers 2^18 bytes of four-byte texels
-    /// (512 x 512) in 4 KiB. reference-matched: rps5e `ps5gpu/src/render/mod.rs:522-534`
-    /// (`dcc_slice_bytes`: 64 KiB colour blocks, one level, one sample).
+    /// The compression data's bytes: a DCC key block is 4 KiB for 512 x 512 four-byte texels.
+    /// reference-matched: rps5e `ps5gpu/src/render/mod.rs:522-534` (`dcc_slice_bytes`).
     pub fn htile_bytes(&self) -> u64 {
         let ((width, height), block) = match self.format {
             Format::Color { .. } => (DCC_TEXELS, DCC_BLOCK_BYTES),
@@ -79,8 +78,9 @@ impl Target {
     fn ranges(&self) -> [(u64, u64); 3] {
         let present = |address: u64, bytes: u64| (address, if address == 0 { 0 } else { bytes });
         let Layout { stencil, htile, .. } = self.layout;
+        let one = matches!(self.layout.format, Format::Color { data: 1, .. });
         [
-            (self.address, self.layout.plane(4)),
+            (self.address, self.layout.plane(if one { 1 } else { 4 })),
             present(stencil, self.layout.plane(1)),
             present(htile, self.layout.htile_bytes()),
         ]

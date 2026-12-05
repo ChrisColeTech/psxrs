@@ -1,5 +1,6 @@
-//! A draw's colour target: target 0, 8-bit RGBA or BGRA, unorm, uncompressed, one level, one
-//! layer and one sample, in linear rows or 64 KiB colour blocks. Nothing reads the memory, so
+//! A draw's colour target: target 0, 8-bit RGBA or BGRA unorm, or one 8-bit unorm channel
+//! (`formats::color`), one level, one layer and one sample, in linear rows or 64 KiB colour
+//! blocks. Nothing reads the memory, so
 //! the swizzle mode only says which target it is.
 //!
 //! reference-matched: rps5e `ps5gpu/src/render/mod.rs:1172-1272` (`resolve_color_target`) and
@@ -29,6 +30,7 @@ const INFO_BITS: u32 = 0x1000_9f7c;
 /// target covers.
 const DCC: u32 = 1 << 28;
 const FORMAT_8_8_8_8: u32 = 10;
+const FORMAT_8: u32 = 1;
 const TYPE_2D: u32 = 1;
 
 /// The channels of every target that the draw writes, four bits each.
@@ -59,7 +61,14 @@ pub(super) fn target(reader: Reader<'_>) -> Result<Option<(TargetSpec, Target)>,
     reader.equals(COLOR_CONTROL, NORMAL, "colour control")?;
     let info = reader.only(COLOR_INFO, INFO_BITS, "a colour target's format")?;
     let (data, number, order) = (info >> 2 & 0x1f, info >> 8 & 7, info >> 11 & 3);
-    if (data, number) != (FORMAT_8_8_8_8, 0) || order > 1 {
+    let known = match (data, number) {
+        (FORMAT_8_8_8_8, 0) => order <= 1,
+        // One channel: no DCC (its keys' size is for four-byte texels), in `formats::color`'s
+        // orders.
+        (FORMAT_8, 0) => info & DCC == 0 && (order == 0 || order == 3),
+        _ => false,
+    };
+    if !known {
         return refuse(format!(
             "a colour target of format {data}, number type {number} and order {order}: \
              context register {COLOR_INFO:#x} is {info:#x}"

@@ -18,9 +18,15 @@ fn refuse<T>(what: String) -> Result<T, Error> {
     Err(Error::Unsupported(what))
 }
 
-/// A colour target's format: 8-bit RGBA or BGRA, unorm or sRGB, or one or two 32-bit floats.
+/// A colour target's format: 8-bit RGBA or BGRA, unorm or sRGB, one or two 32-bit floats, or
+/// one 8-bit unorm channel. That channel takes the program's red in the standard order and its
+/// alpha in the reversed alternate one (3), which the device's alpha-only format does
+/// (reference-matched: rps5e `ps5gpu/src/render/formats.rs:133-138`, `ORDER_MAPPINGS[3][0]`
+/// is `AGBA`). The other two orders take green or blue: not built.
 pub(super) fn color(target: &ColorTarget) -> Result<vk::Format, Error> {
     match (target.format, target.number_type, target.component_swap) {
+        (1, 0, 0) => Ok(vk::Format::R8_UNORM),
+        (1, 0, 3) => Ok(vk::Format::A8_UNORM_KHR),
         (FORMAT_8_8_8_8, 0, 0) => Ok(vk::Format::R8G8B8A8_UNORM),
         (FORMAT_8_8_8_8, 6, 0) => Ok(vk::Format::R8G8B8A8_SRGB),
         (FORMAT_8_8_8_8, 0, 1) => Ok(vk::Format::B8G8R8A8_UNORM),

@@ -122,6 +122,7 @@ fn run(
         count: 3,
         point: 1,
         unrestricted_depth,
+        alpha_targets: true,
     };
     // Each build compiles for itself and reads each texture as new: nothing is kept from one
     // to the next.
