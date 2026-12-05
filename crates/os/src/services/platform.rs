@@ -20,6 +20,17 @@ mod media_reader;
 mod media_types;
 #[cfg(windows)]
 mod random;
+#[cfg(windows)]
+mod socket_addresses;
+#[cfg(windows)]
+mod socket_wait;
+#[cfg(windows)]
+mod sockets;
+#[cfg(not(windows))]
+#[path = "platform/sockets_absent.rs"]
+mod sockets;
+
+pub(crate) use sockets::{HostSocket, ready as sockets_ready};
 
 #[cfg(windows)]
 pub(crate) use local_time::offset_at as zone_offset_at;
