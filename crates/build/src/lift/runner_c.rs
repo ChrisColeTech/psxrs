@@ -10,15 +10,6 @@ pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #include <string.h>
 #define LX_SENTINEL 0x7ffeffffffffffffull
 #define LX_KEY_NEXT 0xffffffffu
-#define LX_GUEST_SIZE 0x4000000000ull
-/* Where the guest window is reserved: fixed in a package (`LX_GUEST_FIXED`, toolchain flags),
-   anywhere in a probe that leaves it out. */
-#if defined(LX_GUEST_FIXED)
-#define LX_GUEST_AT ((void*)(uintptr_t)LX_GUEST_FIXED)
-_Static_assert(LX_MEMORY_SIZE(0)==LX_GUEST_SIZE,"psxrs_cpu.h's guest size");
-#else
-#define LX_GUEST_AT ((void*)0)
-#endif
 #define LX_TLS 0x200000000ull
 #define LX_DATA 0x1f0000000ull
 #define LX_STACK 0x300000000ull
@@ -65,6 +56,15 @@ void lx_trace_dispatch(Cpu*c){if(lx_dispatch_trace==1||!dispatch_traced(c->rip))
 #[cfg(test)]
 #[path = "tests/runner_dispatch.rs"]
 mod tests;
+
+/// The guest window (W-ABI): `LX_GUEST_SIZE` bytes mapped from `lx_guest_base`, and the lifted
+/// code's bound `LX_GUEST_SPAN`, both from the manifest (`runner::source` writes them and the
+/// values); past the window the span is held reserved and inaccessible.
+pub const GUEST_LINKED: &str = "#define LX_GUEST_AT ((void*)(uintptr_t)lx_guest_base)\n\
+                                #define LX_GUEST_BOUND LX_GUEST_SPAN\n";
+/// A probe compiled without `LX_GUEST_LINKED` reserves its window anywhere, and bounds by it.
+pub const GUEST_PROBE: &str =
+    "#define LX_GUEST_AT ((void*)0)\n#define LX_GUEST_BOUND LX_GUEST_SIZE\n";
 
 /// The guest data-page size committed for the exported data objects.
 pub const LX_DATA_SIZE: u64 = 0x1000;

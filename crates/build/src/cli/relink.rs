@@ -77,8 +77,9 @@ fn host(request: &Arguments) -> Result<String, String> {
         None => (outdir.to_path_buf(), None),
     };
     let me = std::env::current_exe().map_err(|error| error.to_string())?;
+    // compiles only a chunk whose header items changed (W-ABI), with every core like a build
     let options = Options {
-        jobs: 1,
+        jobs: std::thread::available_parallelism().map_or(1, usize::from),
         below_normal: !request.normal,
     };
     let linked = relink(
@@ -91,8 +92,14 @@ fn host(request: &Arguments) -> Result<String, String> {
         options,
     )
     .map_err(|error| error.to_string())?;
-    match linked {
-        Some(objects) => println!("{} {objects}", messages::IMAGE_LINKED),
+    match linked.linked {
+        Some(objects) => {
+            println!("{} {objects}", messages::IMAGE_LINKED);
+            println!("{} {}", messages::COMPILED, linked.compiled);
+            if linked.parts {
+                println!("{}", messages::PARTS_LINKED);
+            }
+        }
         None => println!("{}", messages::IMAGE_KEPT),
     }
     println!("{} {}", messages::HOST_REPLACED, me.display());

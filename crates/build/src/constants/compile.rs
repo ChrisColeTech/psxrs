@@ -26,6 +26,12 @@ pub const PART_FUNCTIONS: usize = 60_000;
 pub const DISPATCH_TABLE: &str = "functions.c";
 /// After how a failed tool ended, when its error output is empty.
 pub const PRINTED_NOTHING: &str = "and it printed no error";
+/// How deep clang's configuration files may include others (`@name`) for the compiler's
+/// identity; llvm-mingw's go one level.
+pub const CONFIGURATION_DEPTH: usize = 4;
+/// Beside a package's `psxrs_cpu.h`: the generated code's function declarations, which the
+/// header includes last (W-ABI: the header itself is the same for every package).
+pub const FUNCTIONS_HEADER: &str = "psxrs_functions.h";
 /// The environment form of `--jobs`.
 pub const JOBS_ENV: &str = "PSXRS_JOBS";
 /// A build with every call and return publishing every status flag, as before flag liveness

@@ -129,6 +129,10 @@ fn build_package(input: &RelinkInput, native_rewrites: bool) -> Result<NativePac
             process_parameters: startup.process_parameters,
             main_stack_size: DEFAULT_MAIN_STACK_SIZE,
             boundary: startup.boundary,
+            guest: match input.generation {
+                loader::model::Generation::Ps4 => crate::constants::GUEST_PS4,
+                loader::model::Generation::Ps5 => crate::constants::GUEST_PS5,
+            },
             ..RuntimeHooks::default()
         },
     };

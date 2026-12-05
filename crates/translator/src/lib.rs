@@ -2,16 +2,21 @@
 
 mod c_convert;
 mod c_crypto;
+mod c_declared;
 mod c_fma_fast;
 mod c_fp_fast;
 mod c_header;
 mod c_integer_ext;
+mod c_items;
 mod c_lane_ext;
 mod c_memory;
 mod c_mxcsr;
 mod c_permute;
 mod c_remaining;
+mod c_runtime;
 mod c_simd;
+mod c_split;
+mod c_tokens;
 mod c_unwind;
 mod c_x87;
 mod c_x87_math;
@@ -61,6 +66,8 @@ mod tables;
 mod targets;
 mod x87;
 
+pub use c_items::HeaderIndex;
+pub use c_runtime::{ABI_VERSION, OUT_OF_LINE, package_header, package_runtime};
 pub use c_unwind::emit_unwind;
 pub use decode::{
     DecodedFunction, decode_function, decode_function_in_image, decode_instruction_extents,

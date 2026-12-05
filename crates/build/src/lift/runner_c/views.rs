@@ -10,8 +10,8 @@
 
 macro_rules! views {
     () => {
-        r#"#define LX_VIEW_MAPPED 0x1081000ull
-#define LX_VIEW_LOG 0x1881000ull
+        r#"#define LX_VIEW_MAPPED 0x4201000ull
+#define LX_VIEW_LOG 0x6201000ull
 #define LX_VIEW_ENTRIES 0x10000ull
 #define LX_VIEW_COUNT 16
 #define LX_VIEW_GENERATION 24

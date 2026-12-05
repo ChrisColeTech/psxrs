@@ -54,6 +54,10 @@ fn check(code: &[u8], count: usize, folder: &str, harness: (&str, &str)) {
     write("chunk.c", &text);
     write(harness.0, &table);
     write("harness.c", harness.1);
+    // W-ABI: a package's header and its out-of-line runtime, to compile with `LX_GUEST_LINKED`
+    // (the harness defines `lx_guest_base` and `lx_guest_bound` itself)
+    write("package_cpu.h", &translator::package_header().unwrap());
+    write("psxrs_runtime.c", &translator::package_runtime().unwrap());
 }
 
 #[test]

@@ -6,12 +6,13 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use super::part_relink::part_command;
 use super::parts::{Part, definition, symbols};
 use crate::constants::relink as words;
 use crate::lift::model::LiftError;
 
 const EXECUTABLE: &str = "lift-image.exe";
-const CORE: &str = "lift-core";
+pub(super) const CORE: &str = "lift-core";
 /// What the parts call back into the executable for.
 const CORE_SYMBOLS: [&str; 4] = [
     "lx_dispatch",
@@ -19,9 +20,16 @@ const CORE_SYMBOLS: [&str; 4] = [
     "lx_return",
     "lx_trace_instruction",
 ];
-const LINK_FLAGS: &str = "-Wl,--no-insert-timestamp";
+pub(super) const LINK_FLAGS: &str = "-Wl,--no-insert-timestamp";
 
-pub fn link(clang: &Path, root: &Path, parts: &[Part], table: &Path) -> Result<PathBuf, LiftError> {
+/// `runtime` is the runtime object built for parts (`runtime::compile`), linked into each.
+pub fn link(
+    clang: &Path,
+    root: &Path,
+    parts: &[Part],
+    table: &Path,
+    runtime: &Path,
+) -> Result<PathBuf, LiftError> {
     let dlltool = clang.with_file_name("llvm-dlltool.exe");
     if !dlltool.is_file() {
         return Err(LiftError(format!(
@@ -37,22 +45,8 @@ pub fn link(clang: &Path, root: &Path, parts: &[Part], table: &Path) -> Result<P
     for part in parts {
         let response = format!("{}.rsp", part.name);
         std::fs::write(root.join(&response), inputs(root, &part.objects))?;
-        let mut command = Command::new(clang);
-        command
-            .current_dir(root)
-            .args(super::FLAGS)
-            .arg("-shared")
-            .arg(format!("@{response}"))
-            .arg(format!("{}.def", part.name))
-            .arg("-L.")
-            .arg(format!("-l{CORE}"));
-        for other in parts.iter().filter(|other| other.name != part.name) {
-            command.arg(format!("-l{}", other.name));
-        }
-        command
-            .arg(LINK_FLAGS)
-            .arg("-o")
-            .arg(format!("{}.dll", part.name));
+        let names = parts.iter().map(|part| part.name.as_str());
+        let command = part_command(clang, root, &part.name, root, names.collect(), runtime);
         run(command, &part.name)?;
     }
     let names: Vec<String> = parts.iter().map(|part| part.name.clone()).collect();
@@ -171,7 +165,7 @@ pub(super) fn run(mut command: Command, what: &str) -> Result<(), LiftError> {
     )))
 }
 
-fn relative(root: &Path, path: &Path) -> String {
+pub(super) fn relative(root: &Path, path: &Path) -> String {
     path.strip_prefix(root)
         .unwrap_or(path)
         .display()
@@ -179,7 +173,7 @@ fn relative(root: &Path, path: &Path) -> String {
         .replace('\\', "/")
 }
 
-fn inputs(root: &Path, objects: &[PathBuf]) -> String {
+pub(super) fn inputs(root: &Path, objects: &[PathBuf]) -> String {
     objects
         .iter()
         .map(|object| format!("\"{}\"", relative(root, object)))

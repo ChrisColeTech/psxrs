@@ -1,6 +1,8 @@
 //! Opt-in (`PSXRS_LIFT_PROBE`: the real compiler and linker): a real build takes a new host and
 //! a new runner, keeps its objects, and is left as it was by every refusal and failure.
 
+#[path = "relink_abi.rs"]
+mod abi;
 #[cfg(windows)]
 #[path = "relink_in_use.rs"]
 mod in_use;
@@ -147,22 +149,10 @@ fn every_refusal_says_why_and_changes_nothing() {
         return;
     }
     type Change = fn(&Package);
-    let cases: [(&str, bool, &str, Change); 10] = [
-        ("header", false, words::HEADER_CHANGED, |game| {
-            edit(&game.data.join("psxrs_cpu.h"), |text| format!("//\n{text}"));
-        }),
-        ("damaged", false, words::HEADER_DAMAGED, |game| {
-            edit(&game.data.join("psxrs_cpu.h"), |text| format!("{text}//\n"));
-        }),
-        ("source", false, words::OBJECT_GONE, |game| {
-            edit(&game.data.join("generated/chunk_00001.c"), |text| {
-                format!("{text}//\n")
-            });
-        }),
-        ("object", false, words::OBJECT_GONE, |game| {
-            let mut objects = std::fs::read_dir(game.data.join("objects")).expect("objects");
-            let object = objects.next().expect("an object").expect("entry").path();
-            std::fs::remove_file(object).expect("remove");
+    let cases: [(&str, bool, &str, Change); 7] = [
+        ("functions", false, words::FUNCTIONS_GONE, |game| {
+            let functions = game.data.join(crate::constants::compile::FUNCTIONS_HEADER);
+            std::fs::remove_file(functions).expect("remove");
         }),
         ("table", false, words::TABLE_CHANGED, |game| {
             edit(&game.data.join("generated/functions.c"), |text| {
@@ -224,10 +214,13 @@ fn record(game: &Package, change: impl Fn(&mut LinkRecord)) {
 /// Another compiler, flags or runner is another image.
 #[test]
 fn the_image_key_covers_the_compiler_and_the_runner() {
-    let key = record::image_key("clang 21", b"runner");
-    assert_eq!(key, record::image_key("clang 21", b"runner"));
-    assert_ne!(key, record::image_key("clang 22", b"runner"));
-    assert_ne!(key, record::image_key("clang 21", b"runner "));
+    let key = record::image_key("clang 21", b"runner", b"runtime");
+    assert_eq!(key, record::image_key("clang 21", b"runner", b"runtime"));
+    assert_ne!(key, record::image_key("clang 22", b"runner", b"runtime"));
+    assert_ne!(key, record::image_key("clang 21", b"runner ", b"runtime"));
+    assert_ne!(key, record::image_key("clang 21", b"runner", b"runtime "));
+    let parts = record::runtime_key("clang 21", b"runtime");
+    assert_ne!(parts, record::runtime_key("clang 21", b"runtime "));
 }
 
 /// A native build is refused by name. This needs no compiler.
@@ -243,7 +236,7 @@ fn a_native_build_is_refused() {
         player: None,
         host: &manifest,
     };
-    let error = super::run(&request).expect_err("native").0;
+    let error = super::run(&request, 1).expect_err("native").0;
     assert!(error.contains(words::NATIVE), "{error}");
     std::fs::remove_dir_all(root).expect("remove");
 }

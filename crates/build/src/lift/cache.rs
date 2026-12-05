@@ -3,6 +3,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
+use translator::HeaderIndex;
 
 use super::model::LiftError;
 use super::schedule::{self, Limits};
@@ -22,13 +23,14 @@ pub fn confine(options: super::Options) -> Result<(), LiftError> {
 }
 
 /// Compiles every source whose object is not cached: at most `jobs` clang processes at once,
-/// admitted by free memory, largest first, stopping at the first failure.
+/// admitted by free memory, largest first, stopping at the first failure. `root` holds the
+/// header (`index` is its items) and gets the objects.
 pub fn compile(
     clang: &Path,
     identity: &str,
     root: &Path,
     sources: Vec<PathBuf>,
-    header: &[u8],
+    index: &HeaderIndex,
     jobs: usize,
 ) -> Result<CacheResult, LiftError> {
     let cache = cache_root();
@@ -39,7 +41,7 @@ pub fn compile(
     let mut objects = Vec::with_capacity(total);
     let mut misses = Vec::new();
     for source in sources {
-        let key = key(&source, identity, header)?;
+        let key = key(&source, identity, index)?;
         let task = Task { source, key };
         let object = object_dir.join(format!("{}.o", task.key));
         let cached = cache.join(format!("{}.o", task.key));
@@ -82,15 +84,20 @@ struct Task {
     key: String,
 }
 
-/// The name of a source's object: everything the object depends on.
-pub fn key(source: &Path, identity: &str, header: &[u8]) -> Result<String, LiftError> {
+/// The name of a source's object: everything the object depends on (W-ABI): the ABI version,
+/// the compiler (`toolchain::identity`, no install path), the flags, the header items the source
+/// uses as tokens (`translator::HeaderIndex`: no comment, no space, no unused helper), and the
+/// source. An out-of-line helper's body (`psxrs_runtime.c`) and the runner are not in it.
+pub fn key(source: &Path, identity: &str, index: &HeaderIndex) -> Result<String, LiftError> {
     let content = std::fs::read(source)?;
     let mut hash = Sha256::new();
-    hash.update(b"psxrs-lift-object-v1\0");
+    hash.update(b"psxrs-lift-object-v2\0");
+    hash.update(translator::ABI_VERSION.to_le_bytes());
     hash.update(identity.as_bytes());
     hash.update(flags(source).join("\0").as_bytes());
-    hash.update(b"-I.");
-    hash.update(header);
+    hash.update(b"-I.\0");
+    hash.update(index.needed(&content).as_bytes());
+    hash.update(b"\0");
     hash.update(content);
     let bytes = hash.finalize();
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
@@ -147,6 +154,9 @@ fn cache_root() -> PathBuf {
         .join("psxrs-lift-cache")
 }
 
+#[cfg(test)]
+#[path = "tests/cache_keys.rs"]
+mod keys;
 #[cfg(test)]
 #[path = "tests/cache.rs"]
 mod tests;
