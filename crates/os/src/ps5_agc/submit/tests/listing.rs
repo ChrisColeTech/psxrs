@@ -65,13 +65,68 @@ fn packets_are_listed_in_order_with_their_tables() {
         "0x000b NOP subtype 0x00 plain (1) ffff1000",
         "0x000c NOP subtype 0x17 flip (6) c004105c 00000001 00000000 00000001 00000007",
     ];
-    let lines: Vec<&str> = listing.text.lines().collect();
+    let lines: Vec<&str> = listing
+        .text
+        .lines()
+        .take_while(|line| !line.is_empty())
+        .collect();
     assert_eq!(lines.len(), expected.len(), "{}", listing.text);
     for (line, start) in lines.iter().zip(expected) {
         assert!(line.starts_with(start), "{line}");
     }
+    let summary = listing
+        .text
+        .split("opcodes in 1 buffers:\n")
+        .nth(1)
+        .expect("summary");
+    assert_eq!(
+        summary,
+        "0x10 NOP 3\n0x12 CLEAR_STATE 1\n0x9f SET_CONTEXT_REG_INDIRECT 1\n"
+    );
     assert_eq!(listing.memory[0], (BASE, buffer.to_vec()));
     assert_eq!(listing.memory[1], (table.into(), vec![0x318, 0xabcd]));
+}
+
+/// A jump is followed once, even when the buffer it leads to jumps back; a jump to memory that
+/// cannot be read is noted and the rest is kept.
+#[test]
+fn jumps_are_followed_once_each() {
+    let (first, second) = (BASE as u32, BASE as u32 + 6 * 4);
+    let words = [
+        0xc002_3f00,
+        second,
+        0,
+        8,
+        0xc000_4200,
+        0,
+        0xc002_3f00,
+        first,
+        0,
+        6,
+        0xc002_3f00,
+        0x8000,
+        0,
+        2,
+    ];
+    let listing = list(&Words(words.to_vec()), BASE, 6).expect("list");
+    assert!(
+        listing.text.contains("jumped to: 0x1018, 8 words"),
+        "{}",
+        listing.text
+    );
+    assert!(
+        listing
+            .text
+            .contains("jumped to: 0x8000, 2 words\nnot read"),
+        "{}",
+        listing.text
+    );
+    assert!(
+        listing
+            .text
+            .ends_with("0x3f INDIRECT_BUFFER 3\n0x42 PFP_SYNC_ME 1\n")
+    );
+    assert_eq!(listing.memory.len(), 2, "two buffers were read");
 }
 
 #[test]
