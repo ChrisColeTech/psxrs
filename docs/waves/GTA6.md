@@ -1211,6 +1211,68 @@ nine are refused "to byte Some(36)"; the eight were refused before).
 min). u1 (`811435b0`): past the SRGB target; the first screen, Cross, and at 87 s the strided
 V# stop above. u2: the same stop, now naming `156c0705`.
 
+3. **What `156c0705` does there** (disassembled from `shaders.rpf`, its footer at
+   `0x9e97dfe`): binding 0 is read only by `s_buffer_load`s at bytes 0x0 to 0x3f through a V#
+   of stride 32 (u3: "to byte Some(36)"; u4 with the vector rule above: range check 0, so the
+   bytes past 32 would be dropped). A scalar load has no record rule: rps5e
+   (`memory.rs:2250-2290`) checks its end against stride x records (the records without a
+   stride). The translator now notes each `s_buffer_load` dword's place
+   (`Program::scalar`, `translate/descriptors.rs`), `MemoryAccess::scalar` carries it, and
+   the record check takes such an access as raw; the size check (stride x records) still
+   applies. Range check 1 also takes a vector access anywhere in the buffer (index only).
+4. **A fast clear of a drawn target by compute** (u5, 208 s; `30121b4e`). Dispatch `94382e5b`
+   (in the eboot at `0x14a41c200`): `buffer_store_format_xyzw` of s[4:7] at index = thread,
+   [2800, 1, 1] groups, over exactly the scene target `0xfbdd080000`'s DCC keys (`0xfbdf060000`,
+   0x28000 bytes: 8 x 5 key blocks; the texels end there, 30 x 17 blocks of 64 KiB). A
+   dispatch that only stores inside a drawn colour target's keys now writes the guest keys
+   (`gfx10/dispatch/keys.rs`: the check is opened for those ranges only), then
+   `renderer/gfx10/dcc_fill.rs` reads them: one fixed clear code (0x00, 0x40, 0x80, 0xc0)
+   fills the device's target with its colour after the draws before
+   (`RenderDevice::fill_target`, new flush reason "target cleared"); 0x20 (the register colour,
+   which a dispatch doesn't name), 0xff and mixed keys stop by name. A dispatch's guest-memory
+   refusal names its program.
+5. **One-channel colour targets** (u7, 240 s). Format 1 (8-bit unorm), order 3, FP16 RGBA
+   export, blending off (`0x1059de0000`, 3840 x 2160, no DCC). rps5e
+   (`render/formats.rs:133-138`): one channel in order 3 stores the program's alpha (`AGBA`),
+   in order 0 its red. Order 0 is `R8_UNORM`; order 3 is `VK_FORMAT_A8_UNORM_KHR`, whose
+   attachment takes the alpha output (`VK_KHR_maintenance5` and its feature are now an optional
+   extension, `Supported::alpha_targets`; this card has both). Sampled, its first channel is
+   alpha (`target_channels`). The target's memory is one byte a texel (`Target::ranges`).
+   Orders 1 and 2, DCC on such a target, blending it, and a device without the format are
+   refused by name.
+
+**Tests (batches 3-5).** `shader dispatch_records`
+`a_scalar_load_through_a_stride_is_checked_against_the_whole_buffer` (GTA VI's case:
+`s_buffer_load` at 0x20 through stride 32 passes with two records, is refused "past 0x20
+bytes" with one; the record rule refused it before), and the range-check-1 cases. `gpu`
+`renderer::gfx10::dcc_fill` (a range is a target's keys only inside them: not its texels, not
+past, not HTILE), device (bus 04, validation) `render::zeros::
+a_drawn_target_is_filled_after_the_draws_before` (red drawn, filled white: every texel white;
+no target: false), `render::parts::an_alpha_only_target_is_drawn_and_sampled`,
+`platform::device_features` (maintenance5 found only by its name, turned on only when
+supported).
+
+**Runs.** u5 (`a6891153`, 208 s): Rockstar logo, Cross, the first-run setup: SUBTITLES "Off
+(Default)" on a purple gradient (sheet 006), then the DCC stop. u7 (`30121b4e`, 240 s): through
+BRIGHTNESS (the calibration logo, slider at 15) and FINISH SETUP? (text, flamingo art, button
+prompts; sheet 008), 30 fps at the menus; stop: the one-channel target above. u8/u9: the first
+one-channel draw passes; the next is blended (`CB_BLEND0_CONTROL` `0x65010504`: separate
+alpha, alpha = src x 1 + dst x (1 - src alpha)), first refused, then taken by the alpha
+equation as AnyPS5's test does. **u10 (`76158448`): no stop to the scenario's 300 s limit**,
+27-30 fps at the menus (20.7 mean over 80-300 s with the loads); the last screens are LEGAL
+NOTICES (Copyright text, Art Deco building art, sheets 009-010) with the cursor on
+"Copyright", where Cross doesn't advance.
+
+**Scenario.** `gta6-play` now runs 500 s: the ten Cross presses through the setup, then on
+LEGAL NOTICES Down, a wait while the health warning counts down ("Next" is disabled until each
+notice is read), Down to "Next", and Cross onward, a shot before each press. u11 (480 s, the
+first version, Down twice at once): **no stop for 480 s**, 23.9 fps mean over 80-480 s; the
+first Down reached the warning, the second came while "Next" was still locked (sheets 013,
+018: the warning shown, "Next" enabled, cursor on the warning). u12 (500 s, Down, wait, Down):
+no stop for 500 s, 24.3 fps mean; past the notices to ROCKSTAR GAMES LEGAL TERMS & POLICIES
+(Privacy Policy text, crocodile art; sheet 014), where each Cross toggled the privacy box
+(sheet 019). The scenario now ticks both boxes and confirms.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
