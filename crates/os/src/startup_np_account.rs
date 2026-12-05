@@ -32,8 +32,7 @@ const NP_ID_BYTES: usize = 36;
 const ACCOUNT_ID_BYTES: usize = 8;
 /// `SceNpOnlineId`: 16 characters, a terminator, padding.
 const ONLINE_ID_BYTES: usize = 20;
-/// `SceNpCountryCode`: two letters, a terminator, padding (rps5e `np_manager.rs:376-386`).
-const COUNTRY_CODE_BYTES: usize = 4;
+const COUNTRY_CODE_BYTES: usize = 4; // SceNpCountryCode (rps5e `np_manager.rs:376-386`)
 
 #[derive(Clone, Copy)]
 struct Callback {
