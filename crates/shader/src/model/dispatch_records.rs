@@ -6,14 +6,24 @@ use super::memory_access::MemoryAccess;
 use super::thread_address::ThreadAddresses;
 use super::{Error, ValueId};
 use crate::constants::DWORD_BYTES;
+use crate::constants::gfx10::{V_RANGE_SHIFT, V_TWO_BITS};
 
 const DWORD: u64 = DWORD_BYTES as u64;
 
-/// A buffer with a stride is only accessed with `idxen`, and every access's index is below the
-/// record count, with its dword inside its record. A raw buffer is never given an index:
-/// range check 1 would compare it with the record count, the others wouldn't.
+/// Every access with `idxen` has its index below the record count and its dword inside its
+/// record. An access without `idxen` to a buffer with a stride has index 0: it is in range
+/// under range checks 0 and 1 alike when its last dword, `end` bytes from the start, is inside
+/// the first record, and under check 1 anywhere in the buffer; it is then a raw access. A
+/// scalar load (`s_buffer_load`) has no range check field: it is in range below stride x
+/// records. reference-matched: rps5e `ps5gpu/src/pipeline/write_extent.rs:64-65` (the offset
+/// adds `index * stride` only with `idxen`), `ps5gpu/src/shader/memory.rs:1439-1458` (check 1:
+/// index below the records; check 0: that and the bytes inside the stride), `:2250-2290` (a
+/// scalar load: its end within stride x records, or the records without a stride). A raw
+/// buffer is never given an index: range check 1 would compare it with the record count, the
+/// others wouldn't.
 pub(super) fn check_record(
     access: &MemoryAccess,
+    end: Option<u64>,
     descriptors: &Descriptors,
     addresses: &ThreadAddresses,
     threads: &Threads,
@@ -28,8 +38,17 @@ pub(super) fn check_record(
             let text = format!("binding {binding}: an index into a V# with no stride");
             return refuse(text);
         }
+        (None, _) if records > 0 && end.is_some_and(|end| end <= u64::from(stride)) => {
+            return Ok(());
+        }
+        // Check 1 limits only the index, and a scalar load only its end: any byte the binding
+        // holds (stride x records, which the caller checks `end` against) is in range.
+        (None, _) if access.scalar || index_only(descriptors, binding) => return Ok(()),
         (None, _) => {
-            let text = format!("binding {binding}: a V# with a stride of {stride}, no index");
+            let text = format!(
+                "binding {binding}: a V# with a stride of {stride}, no index, may be past its \
+                 first record (to byte {end:?})"
+            );
             return refuse(text);
         }
         (Some(record), _) => record,
@@ -48,4 +67,14 @@ pub(super) fn check_record(
         ));
     }
     Ok(())
+}
+
+/// Whether the binding's V# has range check 1, which compares only the index.
+fn index_only(descriptors: &Descriptors, binding: u32) -> bool {
+    let found = descriptors
+        .buffers
+        .iter()
+        .find(|buffer| buffer.0 == binding);
+    let range = found.map(|(_, descriptor)| descriptor[3] >> V_RANGE_SHIFT & V_TWO_BITS);
+    descriptors.gfx10 && range == Some(1)
 }

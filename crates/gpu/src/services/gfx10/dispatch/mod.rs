@@ -38,7 +38,7 @@ use crate::model::Error;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::{Compute, DispatchRun};
 use crate::services::renderer::gfx10::dispatch_images::dispatch_samplers;
-use program::{Modules, refused};
+use program::{Modules, named, refused};
 
 /// The modules, and the device's compute objects once a dispatch has needed them.
 #[derive(Default)]
@@ -96,7 +96,8 @@ pub(super) fn run(
         Some(u32::from_le_bytes(bytes))
     };
     let mut read = read_dword;
-    let shader = |error: shader::Error| refused(&format!("isn't run: {error}"));
+    let name = named(state);
+    let shader = |error: shader::Error| refused(&format!("{name} isn't run: {error}"));
     let mut bindings = module
         .buffer_memory(&user_data, &mut read)
         .map_err(shader)?;

@@ -29,6 +29,8 @@ pub(super) struct Descriptors {
     pub buffers: Vec<(u32, [u32; 4])>,
     pub images: Vec<(u32, [u32; 8])>,
     pub samplers: Vec<(u32, [u32; 4])>,
+    /// A V#'s bits 28-29 of word 3 are its range check (gfx7 has none there).
+    pub gfx10: bool,
 }
 
 /// `count` words from `location` on, zero-extended to `N`.
@@ -64,6 +66,7 @@ impl Descriptors {
             buffers: Vec::new(),
             images: Vec::new(),
             samplers: Vec::new(),
+            gfx10: module.generation == Generation::Gfx10,
         };
         for buffer in &plan.buffers {
             let descriptor = words(values, &buffer.location, 4)?;

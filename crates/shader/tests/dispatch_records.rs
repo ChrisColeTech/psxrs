@@ -22,6 +22,10 @@ const STORE_X2: [u32; 2] = [0xe074_2000, 0x8000_0100];
 const STORE_X3: [u32; 2] = [0xe07c_2000, 0x8000_0100];
 /// buffer_store_dword v1, v0, s[0:3], 0 offen
 const STORE_OFFEN: [u32; 2] = [0xe070_1000, 0x8000_0100];
+/// s_buffer_load_dword s10, s[4:7], 0x20; s_waitcnt lgkmcnt(0); v_mov_b32 v1, s10
+const SCALAR: [u32; 4] = [0xf420_0282, 0xfa00_0020, 0xbf8c_c07f, 0x7e02_020a];
+/// v_lshlrev_b32 v0, 2, v0: the thread's place as a dword's offset.
+const DWORDS: [u32; 1] = [0x3400_0082];
 /// v_mov_b32 v2, s8; v_mov_b32 v3, s8: the rest of a wider store's data.
 const MOVES: [u32; 2] = [0x7e04_0208, 0x7e06_0208];
 const END: u32 = 0xbf81_0000;
@@ -160,13 +164,46 @@ fn a_stride_needs_an_index_and_an_index_needs_a_stride() {
     let offen = copy(STORE_OFFEN);
     refused(
         check(&offen, stored, loaded, 4),
-        "a V# with a stride of 4, no index",
+        "a V# with a stride of 4, no index, may be past its first record",
     );
+    // Without `idxen` the index is 0 (GTA VI's `156c0705`): a dword inside the first record is
+    // in range under checks 0 and 1 alike. Each thread stores its own dword (`DWORDS`).
+    let dwords = [&PLACE[..], &LOAD, &MOVES, &DWORDS, &STORE_OFFEN].concat();
+    let threads = |count| DispatchSize::Threads([count, 1, 1]);
+    for range in [0, 1] {
+        let stored = descriptor(STORED_AT, 32, 256, range);
+        sized(&dwords, stored, loaded, threads(8)).expect("inside the first record");
+    }
+    // Past it, check 0 drops the bytes and check 1, which limits only the index, doesn't.
+    let (first, second) = (
+        descriptor(STORED_AT, 32, 256, 0),
+        descriptor(STORED_AT, 32, 256, 1),
+    );
+    refused(
+        sized(&dwords, first, loaded, threads(9)),
+        "may be past its first record (to byte Some(36))",
+    );
+    sized(&dwords, second, loaded, threads(9)).expect("check 1, inside the binding");
+    let small = descriptor(STORED_AT, 32, 1, 1);
+    refused(sized(&dwords, small, loaded, threads(9)), "past 0x20 bytes");
     let raw = descriptor(STORED_AT, 0, 0x1000, 3);
     refused(
         check(&copy(STORE), raw, loaded, 4),
         "an index into a V# with no stride",
     );
+}
+
+/// GTA VI's `156c0705` reads its constants with `s_buffer_load`s through a V# of stride 32,
+/// past the first record. A scalar load has no record rule: it is in range below stride x
+/// records.
+#[test]
+fn a_scalar_load_through_a_stride_is_checked_against_the_whole_buffer() {
+    let scalar = [&PLACE[..], &SCALAR, &STORE].concat();
+    let stored = descriptor(STORED_AT, 4, 256, 0);
+    let two = descriptor(LOADED_AT, 32, 2, 0);
+    check(&scalar, stored, two, 4).expect("byte 0x20 of 0x40");
+    let one = descriptor(LOADED_AT, 32, 1, 0);
+    refused(check(&scalar, stored, one, 4), "past 0x20 bytes of binding");
 }
 
 #[test]

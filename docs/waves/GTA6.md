@@ -1167,6 +1167,50 @@ target `0x80404000000` (8_8_8_8 UNORM) is sampled through an SRGB T# (format 130
 `Image::is` refuses.** Binding a target through another number type needs a mutable-format
 target image and an SRGB view: device-images' view code, handed to the lead.
 
+### Targets in the T#'s number type, strided V#s without an index (from `aa934028`)
+
+1. **A target sampled in another number type** (`gpu`, `811435b0`). The console's texture unit
+   decodes a target's bits as the T# says. Colour targets are now created
+   `VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT` with a `VkImageFormatListCreateInfo` of their data
+   format's number types in their order (`renderer/textures/target_views.rs` `view_family`:
+   `R8G8B8A8` and `B8G8R8A8` each in UNORM, SNORM, SRGB; other formats stay immutable); the
+   platform `Parts` takes that list (`views`) in place of the old `mutable` flag, which the
+   stored `R32ui` case now gives as `[R32_UINT]`. `target_view` picks the view: the T#'s own
+   number type in the target's order when it is in the family, else the target's own format
+   as before (a T# of another data format, or an integer one). A reinterpreting view is
+   sampled-only (`ViewKey::sampled_only`, `VkImageViewUsageCreateInfo`) and refused by name if
+   the device can't sample its format. A part of a target (a smaller T#) is copied into an
+   image of the view's format: the copy keeps the bits, the view decodes them. The gfx10
+   `Image::is` compares the data format and takes a T# in the target's number type or in
+   UNORM, SNORM or SRGB (a target's and a T#'s number types are numbered differently: SRGB is
+   6 and 9). reference-matched: AnyPS5 `Texture.cpp:629,1557,1976-1994` (SRGB twin views of a
+   mutable image), rps5e `images/mod.rs:2816` (every colour image mutable). This applies to PS4
+   targets too (`Bound::Target`): a UNORM T# over an SRGB target now reads the raw bytes, as
+   the console does; not run on a PS4 title here (GTA VI only).
+2. **A buffer with a stride, accessed without `idxen`** (`shader` `model/dispatch_records.rs`,
+   a check row). u1 got past the SRGB stop and stopped at 87 s on dispatch program
+   `0x10709be400` (hash `156c0705`; the refusal now names the program, `gpu`
+   `dispatch/program.rs` `named`): "binding 0: a V# with a stride of 32, no index". Without
+   `idxen` the index is 0 (rps5e `write_extent.rs:64-65`), so under range check 1 (index below
+   the records) and 0 (that, and the bytes inside the stride; rps5e `memory.rs:1439-1458`) an
+   access whose last dword ends inside the first record is in range, and is a raw access. Such
+   an access is now taken; one that may pass the first record is refused by name with its end.
+
+**Tests.** `gpu` `renderer::textures::target_views` (4: the families; SRGB over UNORM, UNORM
+over SRGB, its own; a BGRA target viewed BGRA SRGB with swapped selects; other data formats
+and integer T#s keep the target's format), `gfx10_texture_words`
+`an_srgb_texture_over_a_unorm_target_is_the_target` (GTA VI's t6 T#; it failed before: the
+number types differ), device (opt-in `PSXRS_VULKAN`, bus 04, validation layer loaded, no
+message) `render::parts::a_unorm_target_is_sampled_through_an_srgb_view` (the part is an SRGB
+image with the red target's bits unchanged; the whole target is viewed SRGB through its list).
+`shader` `dispatch_records` `a_stride_needs_an_index_and_an_index_needs_a_stride` (eight
+threads storing dwords through a 32-byte stride without an index pass under checks 0 and 1;
+nine are refused "to byte Some(36)"; the eight were refused before).
+
+**Runs** (bus 04, `play.py gta6-play`, precheck before each: no game process, owner idle 25-45
+min). u1 (`811435b0`): past the SRGB target; the first screen, Cross, and at 87 s the strided
+V# stop above. u2: the same stop, now naming `156c0705`.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
