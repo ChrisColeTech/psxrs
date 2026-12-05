@@ -117,6 +117,21 @@ brings in (12 s).
   tutorial pages over combat, pictures correct. Both packages were then put back from their
   `-pre-gta6` backups (protocol 2), so the dist keeps playing them until this branch merges and
   they are relinked again.
+- **Batch 2 (after batch 1 merged as `7763f57f`):** `sceAgcDcbStallCommandBufferParser` and
+  `sceAgcSetNop`, with the gfx10 queue taking `PFP_SYNC_ME` as an ordering point (`4337139e`).
+- **Handover for the AGC builders left (30 of GTA VI's imports):** each needs its packet in the
+  builder *and* in the gfx10 decoder/run loop (`gpu/src/formats/gfx10.rs`, `services/gfx10.rs`
+  `run`), or the run stops at the packet by name. In order: `sceAgcDcbJump`/`AcbJump`
+  (INDIRECT_BUFFER, 4 words: `[hdr 0x3f, target & ~3, target >> 32, control]`, control
+  `0x0f20_0000 | cache << 28 | chain << 20 | words` on the DCB, `0x0f90_0000 | ...` on the ACB;
+  `run` must follow a call and return, and continue in a chained buffer without returning) and
+  `sceAgcJumpPatchSetTarget_0300`; `sceAgcDcbCondExec`/`AcbCondExec` (COND_EXEC, 5 words:
+  `[hdr, addr & ~3, addr >> 32, 0, count & 0x3fff]`, skip the next `count` words when the u32
+  at `addr` is 0) and the `CondExecPatchSetEnd` pair; `sceAgcDcbRewind`/`AcbRewind` and
+  `sceAgcRewindPatchSetRewindState` (2 words); the indirect draws and dispatches, `SetIndexCount`,
+  `SetBaseIndirectArgs`, `DmaData`, the `*RegisterDirect` setters, `AcquireMemSetEngine`, the
+  fused-shader pair; then the ACB set with a compute queue (`sceAgcDriverSubmitAcb`; PS5 compute
+  is refused today). Facts: rps5e `ps5hle/agc/builders.rs:590-680`, `agc/patch.rs`.
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
