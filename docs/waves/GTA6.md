@@ -771,3 +771,61 @@ same title code, so the rate varies run to run: the window was again activated b
 Slip (docs/04 §4): one `sed -i` on `crates/os/src/startup_dialogs.rs` (the call to the moved
 `status::initialize`, one line), and one on this document (the dialogs commit id filled in);
 each result is what the editor would have written.
+
+## Picture track (branch `wave-gta6-picture`, from `bba99d28`)
+
+Why GTA VI showed only black with flips running, and its fixes. Runs: `quiet_play.py` with
+the branch host on `target\packages\gta6-slots` (bus 04, 25-60 s, folders
+`build\play\p1`..`p7` in the worktree).
+
+**What each flip shows (p1, `PSXRS_X6_DRAW_LOG`, 30 s).** Four draws a frame, always the
+same: a full-screen triangle with no binding into the UI target `0x1058ac0000` (1920x1080),
+a second one there whose pixel program reads only the constant `[0 0 0 0]`, then into the
+display buffer (`0x1055c20000` / `0x10564a0000` in turn) a full-screen draw with no binding
+and a blended one that samples the UI target. No texture is read, no dispatch is reached,
+nothing is refused or dropped. So the GPU draws correctly what the render thread (19) gives
+it: an empty frame, a clear plus a transparent UI layer. The game itself never got past its
+start-up.
+
+**Why (p1-p3: `PSXRS_LIFT_WHERE`, `PSXRS_LIFT_SAMPLE`, an import trace, the eboot
+disassembled).**
+
+1. The main thread (1) waits from about 6 s on in `sceKernelWaitEventFlag(0x18f)` inside the
+   job barrier `f_14449d640` (through `0x148adc880`), 100% of its samples at 10-40 s: no
+   lifted code runs on it again.
+2. The job it waits for is a file load (`0x1483f9700`): under a lock (threads 10-12 wait for
+   it in `sceKernelWaitSema(0x3f)`) it records `ReadFile` and `WriteAddress(buf + 0x10100,
+   4)` in the APR buffer `0x14e062da0`, submits it at priority 1 and polls
+   `[buf + 0x10100] == 4` with `usleep(10)` (thread 4 in p1, thread 9 in p3). The word never
+   becomes 4.
+3. APR priority 1 also holds GTA VI's streaming submissions, each `WaitOnCounter(c > n)`
+   on a counter that a paired AMM submission (`MapAsPrt`/`UnmapToPrt`, then
+   `WriteCounter`) writes. A wait that is not met holds the priority's queue.
+4. The AMM engine was blocked in `UnmapToPrt`: `GuestMapper::unmap` settles the GPU first
+   (`Access::settle` -> `CommandThread::drain`), and **`drain` waited for an empty command
+   queue**. The render thread queues a buffer every frame (a frame may be ahead), so the
+   queue is never empty and the drain never returned. Proof: at quit every run printed the
+   blocked `UnmapToPrt`s ending with "the command thread has stopped"
+   (`0x80616040000+0x30000`, `0x80600000000+0xe910000`, `0x80400000000+0x19000000`).
+
+**Fix (`crates/gpu`, host only, no relink):** `CommandThread::drain` waits for the jobs
+queued *before* the call (a count of queued jobs, and of ended or dropped ones), as its
+callers mean (`graphics.rs` `settled`: "waits for what was queued before"). Test
+`a_drain_ends_while_frames_keep_coming` (a feeder holding one frame ahead, as the guest
+does): before, the drain timed out after 5 s; after, it returns at once.
+
+**After the fix (p5-p7, same package).** The barrier now waits on jobs that work: about
+1,650 APR reads and 10,900 `sceAgcCreateShader` calls in 10 s, against none before; the
+AMM unmaps complete. p7 stops at 15.5 s on a missing import, `sceSaveDataDirNameSearch`
+(libSceSaveData_native, the other track's group), called by worker thread 5 from inside that
+job graph. The picture is still black (flip 60 of p5, read): the game has not yet left its
+load. Two runs (p5, p6) without that stop slowed to a few flips per 10 s after about 25 s
+(the whole process: the host sampler itself got 209 ticks in 11 s); not yet explained, and
+another agent's scan was using the CPU then.
+
+**Unproven / next.** Whether GTA VI's first visible frame needs anything from the GPU side
+is still open, because no run has got past the load yet. When SaveData lands: run again and read
+the draw log for textured draws, and look again at the p5/p6 slowdown with
+`PSXRS_LIFT_SAMPLE` on 19 and the loader threads. Every run writes the shared package's
+`cache/pipelines.bin` at close (the player does this; nothing else in the package
+changes).
