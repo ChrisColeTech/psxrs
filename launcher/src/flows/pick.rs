@@ -10,15 +10,6 @@ pub enum Browse<'a> {
     Folder,
 }
 
-/// Several files (Add DLC…, Add update…), the picker opened in `start`.
-pub fn pick_files(title: &str, start: &str, filter: (&str, &[&str])) -> Vec<String> {
-    pickers::files(&Pick {
-        title,
-        filter: Some(filter),
-        start,
-    })
-}
-
 pub fn pick(title: &str, current: &str, browse: Browse) -> Option<String> {
     let now = from_native(current.trim());
     let start = if files::is_dir(&now) {

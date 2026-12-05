@@ -3,8 +3,8 @@
 use crate::constants::engine as e;
 use crate::model::path_text::{absolute, from_native, join};
 
-/// `NXRS_DATA_DIR` when set (development, tests), else `%LOCALAPPDATA%\nxrs` (`~/.local/share/nxrs`):
-/// the library and the installed keys.
+/// `PSXRS_DATA_DIR` when set (development, tests), else `%LOCALAPPDATA%\psxrs`
+/// (`~/.local/share/psxrs`): the library and the artwork copies.
 pub fn data_dir() -> String {
     if let Ok(dir) = std::env::var(e::ENV_DATA_DIR)
         && !dir.trim().is_empty()
@@ -17,10 +17,6 @@ pub fn data_dir() -> String {
 
 pub fn library_path() -> String {
     join(&data_dir(), e::LIBRARY_FILE)
-}
-
-pub fn installed_keys() -> String {
-    join(&data_dir(), e::KEYS_FILE)
 }
 
 /// The running launcher's folder.

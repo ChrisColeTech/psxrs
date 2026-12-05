@@ -1,4 +1,4 @@
-//! `nxrs-build doctor`'s answer: one `ok   <check>` / `FAIL <check>` line per check, the rest notes.
+//! `psxrs-build doctor`'s answer: one `ok   <check>` / `FAIL <check>` line per check, the rest notes.
 
 use super::fill::fill;
 use crate::constants::words_build as w;
@@ -10,20 +10,20 @@ pub struct DoctorCheck {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct NxrsDoctor {
+pub struct Doctor {
     pub checks: Vec<DoctorCheck>,
     pub notes: Vec<String>,
     pub exit_code: i32,
-    /// nxrs-build did not run, or did not finish
+    /// psxrs-build did not run, or did not finish
     pub error: String,
 }
 
-impl NxrsDoctor {
-    pub fn failed_to_run(error: &str) -> NxrsDoctor {
-        NxrsDoctor {
+impl Doctor {
+    pub fn failed_to_run(error: &str) -> Doctor {
+        Doctor {
             error: error.into(),
             exit_code: -1,
-            ..NxrsDoctor::default()
+            ..Doctor::default()
         }
     }
     pub fn ok(&self) -> bool {
@@ -59,10 +59,10 @@ impl NxrsDoctor {
     }
 }
 
-pub fn parse(output: &str, exit_code: i32) -> NxrsDoctor {
-    let mut d = NxrsDoctor {
+pub fn parse(output: &str, exit_code: i32) -> Doctor {
+    let mut d = Doctor {
         exit_code,
-        ..NxrsDoctor::default()
+        ..Doctor::default()
     };
     for line in output.split('\n') {
         let line = line.replace('\r', "");

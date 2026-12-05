@@ -1,11 +1,13 @@
-//! The launcher owns its artwork (LAUNCH-ART-WEBIMPORT): images set on an entry are copied into
-//! `<data folder>\artwork`, replaced with the art and removed with the entry; the start's step copies
-//! a library's outside artwork in once, backed up first, leaving missing images as they are.
+//! The launcher owns its artwork: images set on an entry are copied into `<data folder>\artwork`,
+//! replaced with the art and removed with the entry; the start's step copies a library's outside
+//! artwork in once, backed up first, leaving missing images as they are.
+#![allow(clippy::unwrap_used)]
+
 mod common;
 
 use common::*;
-use nxrs_launcher::constants::engine as e;
-use nxrs_launcher::flows::surface::Surface;
+use psxrs_launcher::constants::engine as e;
+use psxrs_launcher::flows::surface::Surface;
 
 fn png(path: &str, shade: u8) {
     std::fs::create_dir_all(std::path::Path::new(path).parent().unwrap()).unwrap();
@@ -18,7 +20,7 @@ fn png(path: &str, shade: u8) {
 fn the_start_copies_outside_artwork_in_once_and_leaves_missing_images() {
     let (_t, dir) = tmp();
     let mut g = built_game(&dir);
-    let picked = format!("{dir}/Downloads/kart cover.png");
+    let picked = format!("{dir}/Downloads/tetris cover.png");
     png(&picked, 9);
     g.cover = picked.clone();
     g.background = format!("{dir}/Downloads/gone.jpg");
@@ -62,7 +64,7 @@ fn properties_apply_copies_and_replaces_and_remove_deletes_the_copies() {
     png(&first, 1);
     png(&second, 2);
     let mut app = app_with(&dir, vec![built_game(&dir)]);
-    let apply = |app: &mut nxrs_launcher::flows::App, cover: &str| {
+    let apply = |app: &mut psxrs_launcher::flows::App, cover: &str| {
         app.show_properties(0);
         let Some(Surface::Properties(mut d)) = app.surfaces.pop() else {
             panic!("no Properties window")
@@ -97,13 +99,15 @@ fn properties_apply_copies_and_replaces_and_remove_deletes_the_copies() {
     );
 }
 
+/// The icon psxrs-build's `info` wrote at Add game becomes the entry's own cover copy.
 #[test]
-fn an_imported_build_gets_its_cover_copied_in() {
+fn an_added_game_gets_its_icon_copied_in() {
     let (_t, dir) = tmp();
-    let g = built_game(&dir);
-    png(&format!("{}/icon.png", g.data_dir()), 5);
+    let source = package(&format!("{dir}/games"), "Tetris");
     let mut app = app_with(&dir, vec![]);
-    assert!(app.import_build(&g.executable()));
+    assert!(app.import_source(&source, false, ""));
     let entry = app.lib.games[0].clone();
     assert_eq!(entry.cover, format!("{dir}/artwork/{}-cover.png", entry.id));
+    let copied = std::fs::read(&entry.cover).unwrap();
+    assert_eq!(copied, std::fs::read(format!("{source}.png")).unwrap());
 }

@@ -11,13 +11,8 @@ use crate::ui::widgets::{button, select};
 use egui::{Id, Rect, RichText, Ui, vec2};
 
 const STATES: [&str; 4] = ["All states", "Ready to play", "Needs build", "Running"];
-const SOURCES: [&str; 5] = [
-    "All sources",
-    "NUP / NSP packages",
-    "NRO homebrew",
-    "Extracted folders",
-    "Native builds",
-];
+/// In the order of `LibraryFilter::source`.
+const SOURCES: [&str; 3] = ["All sources", "Packages (.pkg)", "Game folders"];
 
 fn label(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).font(semibold(tokens::FONT_TOOL)));

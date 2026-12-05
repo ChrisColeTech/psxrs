@@ -94,7 +94,7 @@ pub fn show(ui: &mut Ui, app: &App) -> (Option<Action>, Rect) {
     let (badge, x) = pill(ui, &p, x, row, (label, ink), "engine-badge", false);
     let problem = app.tool_problem();
     let tip = if problem.is_empty() {
-        app.native(&app.tools.nxrs_build)
+        app.native(&app.tools.path)
     } else {
         problem
     };

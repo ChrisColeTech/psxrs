@@ -139,7 +139,7 @@ pub fn file_name(path: &str) -> String {
         .to_string()
 }
 
-/// The file name without its last suffix ("Game [v0].nsp" -> "Game [v0]").
+/// The file name without its last suffix ("Game [v0].pkg" -> "Game [v0]").
 pub fn base_name(path: &str) -> String {
     let name = file_name(path);
     match name.rfind('.') {

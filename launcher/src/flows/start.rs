@@ -1,22 +1,18 @@
-//! Opening the library (`Window::Window`), and what every command shares: the selected game, whether a
+//! Opening the library, and what every command shares: the selected game, whether a
 //! game is busy, what the disk says, saving, message and question boxes.
 
 use super::surface::{Ask, Check, Surface};
 use super::{Action, App};
-use crate::constants::{engine as e, words_contexts as c, words_library as w};
+use crate::constants::{words_contexts as c, words_library as w};
 use crate::model::facts::Facts;
 use crate::model::game::Game;
 use crate::services::library_file::{load, save};
-use crate::services::{build_facts, data_dir, files, platform};
+use crate::services::{build_facts, platform};
 
 impl App {
-    /// Loads the library; finds the installed keys; the demo library instead with `--demo`.
+    /// Loads the library; the demo library instead with `--demo`.
     pub fn open(&mut self) {
         let error = load(&mut self.lib, &mut self.store).err();
-        let installed = data_dir::installed_keys();
-        if self.lib.keys_path.is_empty() && files::is_file(&installed) {
-            self.lib.keys_path = installed;
-        }
         self.appearance = (self.lib.color_mode.clone(), self.lib.accent_color.clone());
         if self.demo {
             self.seed_demo();
@@ -34,9 +30,9 @@ impl App {
         self.store.writable = false;
         (self.lib.view_mode, self.lib.cover_width) = (0, 175);
         let names = [
-            "Donkey Kong Bananza",
-            "Mario Kart World",
-            "Homebrew collection",
+            "Racing collection",
+            "Puzzle game",
+            "Game folder",
             "Another game",
             "Test application",
             "Local collection",
@@ -48,9 +44,8 @@ impl App {
                 id: i.to_string(),
                 title: name.to_string(),
                 output_name: name.to_string(),
-                source: format!("Games/{name}{}", if i == 2 { ".nro" } else { ".nup" }),
-                build_dir: format!("Games/Native builds/{name}"),
-                engine: e::ENGINE_NXRS.into(),
+                source: format!("Games/{name}{}", if i == 2 { "" } else { ".pkg" }),
+                build_dir: format!("Games/psxrs/{name}"),
                 ..Game::default()
             })
             .collect();
@@ -72,15 +67,9 @@ impl App {
     pub fn is_running(&self, id: &str) -> bool {
         self.running.contains_key(id)
     }
-    /// Running or building: its build, DLC and updates cannot change.
+    /// Running or building: its build cannot change.
     pub fn busy(&self, id: &str) -> bool {
         self.is_running(id) || self.is_building(id)
-    }
-    pub fn probe_busy(&self) -> bool {
-        self.probe.is_some()
-    }
-    pub fn dlc_busy(&self) -> bool {
-        self.dlc_run.is_some()
     }
 
     /// What the disk says about a game (cached; `refresh_facts` reads it again).

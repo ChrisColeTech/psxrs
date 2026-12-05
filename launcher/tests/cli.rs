@@ -1,5 +1,5 @@
-//! Every command-line flag with its exit code, against a temporary library and data folder and the fake
-//! engine; the two cases of `tests/test_launcher_workflow.py` ported (import twice, a smoke build).
+//! The command line's flags with their exit codes, against a temporary library and data folder and
+//! the fake engine.
 
 mod common;
 
@@ -9,16 +9,19 @@ use serde_json::json;
 #[test]
 fn help_version_and_bad_flags() {
     let (_t, dir) = tmp();
-    let o = nxrs(&dir, &["--version"]);
+    let o = psxrs(&dir, &["--version"]);
     assert!(
-        o.status.success()
-            && text(&o).contains(env!("CARGO_PKG_VERSION").split('.').next().unwrap())
+        o.status.success() && text(&o).contains("psxrs"),
+        "{}",
+        text(&o)
     );
-    assert!(nxrs(&dir, &["--help"]).status.success());
-    assert_eq!(nxrs(&dir, &["--no-such-flag"]).status.code(), Some(2));
+    assert!(text(&o).contains(env!("CARGO_PKG_VERSION")));
+    let help = psxrs(&dir, &["--help"]);
+    assert!(help.status.success() && !text(&help).contains("nxrs"));
+    assert_eq!(psxrs(&dir, &["--no-such-flag"]).status.code(), Some(2));
     // --smoke-build needs --build-output and --library
     assert_eq!(
-        nxrs(&dir, &["--smoke-build", "x.nup"]).status.code(),
+        psxrs(&dir, &["--smoke-build", "x.pkg"]).status.code(),
         Some(2)
     );
 }
@@ -27,115 +30,74 @@ fn help_version_and_bad_flags() {
 fn smoke_build_saves_a_ready_entry() {
     let (_t, dir) = tmp();
     let source = format!("{dir}/Test game [v0] & input");
-    write(&format!("{source}/exefs/main"), b"NSO0");
+    write(&format!("{source}/eboot.bin"), b"\x7FELF");
+    write(&format!("{source}/sce_sys/param.sfo"), b"\0PSF");
+    write(&format!("{source}.png"), &png());
     let (lib, output) = (
         format!("{dir}/library.json"),
         format!("{dir}/Build output [test]"),
     );
     write(
         &lib,
-        json!({"schema": 1, "games": [], "nxrsBuild": FAKE})
+        json!({"schema": 1, "games": [], "psxrsBuild": FAKE})
             .to_string()
             .as_bytes(),
     );
-    let o = nxrs(
-        &dir,
-        &[
-            "--library",
-            &lib,
-            "--smoke-build",
-            &source,
-            "--build-output",
-            &output,
-        ],
-    );
+    let args = [
+        "--library",
+        &lib,
+        "--smoke-build",
+        &source,
+        "--build-output",
+        &output,
+    ];
+    let o = psxrs(&dir, &args);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o));
     let saved = library(&lib);
     let game = &saved["games"][0];
     assert_eq!(game["buildIncomplete"], false);
     assert_eq!(game["builtSource"], game["source"]);
+    // the card psxrs-build's info gave (the fake: the folder's name, its title ID)
+    assert_eq!(game["titleId"], "CUSA00001");
     let base = format!("{output}/{}", game["outputName"].as_str().unwrap());
     assert!(std::path::Path::new(&format!("{base}{}", std::env::consts::EXE_SUFFIX)).is_file());
-    assert!(read(&format!("{base}.ini")).contains("renderer=vulkan"));
+    assert!(std::path::Path::new(&format!("{base}_data/manifest.json")).is_file());
     // a source that is not one
     let bad = format!("{dir}/notes.txt");
     write(&bad, b"hello");
-    assert_eq!(
-        nxrs(
-            &dir,
-            &[
-                "--library",
-                &lib,
-                "--smoke-build",
-                &bad,
-                "--build-output",
-                &output
-            ]
-        )
-        .status
-        .code(),
-        Some(2)
-    );
+    let args = [
+        "--library",
+        &lib,
+        "--smoke-build",
+        &bad,
+        "--build-output",
+        &output,
+    ];
+    assert_eq!(psxrs(&dir, &args).status.code(), Some(2));
 }
 
-/// Needs a display (CI: xvfb on Linux): the window opens, imports, takes its picture and exits.
+/// Needs a display: the window opens over a library, takes its picture and exits, leaving the
+/// library as it was.
 #[test]
-fn import_existing_build_without_compiling_and_screenshot() {
+fn the_window_opens_and_takes_its_picture() {
     let (_t, dir) = tmp();
-    let exe = format!("{dir}/Mario Kart World 180{}", std::env::consts::EXE_SUFFIX);
-    write(&exe, b"fixture, never execute");
-    let module = if cfg!(windows) {
-        "_code.dll"
-    } else {
-        "_code.so"
-    };
-    write(&format!("{dir}/Mario Kart World 180{module}"), b"fixture");
-    let source = format!("{dir}/Source game 1.8.0.nsp");
-    write(&source, b"PFS0");
-    write(
-        &format!("{dir}/Mario Kart World 180_data/romfs.nsp"),
-        format!("SWRNSP1\n{source}\n100\n200\n").as_bytes(),
-    );
-    write(
-        &format!("{dir}/Mario Kart World 180.ini"),
-        b"[Graphics]\nrenderer=vulkan\n",
-    );
-    let lib = format!("{dir}/library.json");
-    let original = json!({"schema": 1, "jobs": 3, "colorMode": "light", "games": [{"id": "existing", "title": "Keep my game", "source": format!("{dir}/Other.nup"), "cover": "custom.png"}]});
-    write(&lib, original.to_string().as_bytes());
-    for _ in 0..2 {
-        let o = nxrs(
-            &dir,
-            &[
-                "--library",
-                &lib,
-                "--import-build",
-                &exe,
-                "--screenshot",
-                &format!("{dir}/preview.png"),
-                "--screenshot-delay",
-                "300",
-            ],
-        );
-        assert_eq!(o.status.code(), Some(0), "{}", text(&o));
-        let saved = library(&lib);
-        assert_eq!(saved["games"].as_array().unwrap().len(), 2);
-        assert_eq!(
-            (saved["jobs"].clone(), saved["colorMode"].clone()),
-            (json!(3), json!("light"))
-        );
-        for (k, v) in original["games"][0].as_object().unwrap() {
-            assert_eq!(&saved["games"][0][k], v);
-        }
-        let imported = &saved["games"][1];
-        assert_eq!(imported["title"], "Mario Kart World 180");
-        assert_eq!(
-            (imported["renderer"].clone(), imported["source"].clone()),
-            (json!("vulkan"), json!(source))
-        );
-        assert_eq!(imported["buildIncomplete"], false);
-        assert_eq!(read(&exe), "fixture, never execute");
+    let lib = fixture(&dir);
+    let before = library(&lib);
+    let shot = format!("{dir}/preview.png");
+    let args = [
+        "--library",
+        &lib,
+        "--screenshot",
+        &shot,
+        "--screenshot-delay",
+        "300",
+    ];
+    let o = psxrs(&dir, &args);
+    assert_eq!(o.status.code(), Some(0), "{}", text(&o));
+    let saved = library(&lib);
+    for (key, value) in before["games"][0].as_object().unwrap() {
+        assert_eq!(&saved["games"][0][key], value, "{key}");
     }
-    let shot = image::open(format!("{dir}/preview.png")).unwrap();
-    assert!(shot.width() <= 1600 && shot.width() > 600);
+    let picture = image::open(&shot).unwrap();
+    assert!(picture.width() <= 1600 && picture.width() > 600);
 }

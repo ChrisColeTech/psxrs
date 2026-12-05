@@ -22,6 +22,7 @@ fn wide_to_string(w: &[u16]) -> String {
 }
 
 pub fn process_path(pid: u32) -> String {
+    // SAFETY: a query-only handle opened on `pid`, a buffer that outlives the call, closed once.
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if h.is_null() {
@@ -47,6 +48,7 @@ pub fn find_running_games(games: &[Game]) -> BTreeMap<String, u32> {
     if names.is_empty() {
         return result;
     }
+    // SAFETY: a process snapshot of the system, walked with a sized entry, closed once.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if snapshot == INVALID_HANDLE_VALUE {
@@ -86,6 +88,7 @@ pub fn request_close(pid: u32, executable: &str) -> bool {
     }
     // SAFETY: `data` is the `Request` passed to EnumWindows below, alive for the whole call.
     unsafe extern "system" fn each(window: HWND, data: LPARAM) -> i32 {
+        // SAFETY: as above; `window` is the one EnumWindows hands this call.
         unsafe {
             let request = &mut *(data as *mut Request);
             let mut id = 0u32;
@@ -98,6 +101,7 @@ pub fn request_close(pid: u32, executable: &str) -> bool {
         1
     }
     let mut request = Request { pid, sent: false };
+    // SAFETY: `request` outlives the call, which returns only after the last callback.
     unsafe {
         EnumWindows(Some(each), &mut request as *mut Request as LPARAM);
     }

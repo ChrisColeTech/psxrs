@@ -1,4 +1,4 @@
-//! Reading the library file's values as the Qt launcher did: a missing or mistyped value is its default.
+//! Reading the library file's values: a missing or mistyped value is its default.
 
 use serde_json::{Map, Value};
 
@@ -34,17 +34,4 @@ pub fn f32_of(o: &Map<String, Value>, key: &str, default: f32) -> f32 {
         .and_then(Value::as_f64)
         .map(|f| f as f32)
         .unwrap_or(default)
-}
-/// The entries of a list of strings, empty and duplicate paths left out.
-pub fn paths_of(o: &Map<String, Value>, key: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    if let Some(Value::Array(list)) = o.get(key) {
-        for value in list {
-            let path = value.as_str().unwrap_or("");
-            if !path.is_empty() && !out.iter().any(|h| super::path_text::same_path(h, path)) {
-                out.push(path.to_string());
-            }
-        }
-    }
-    out
 }

@@ -50,8 +50,6 @@ pub fn run(path: &str, o: &Options) -> i32 {
     for line in probe.own_all_artwork() {
         crate::services::startup_log::note(&line);
     }
-    // no build-folder migration here: other tools use those folders; it runs only when asked
-    // (`--migrate-builds`, Settings > Build defaults)
     let builder = viewport(&probe);
     let native = eframe::NativeOptions {
         viewport: builder,
@@ -75,18 +73,13 @@ pub fn run(path: &str, o: &Options) -> i32 {
             let mut app = probe;
             app.notify = notify.clone();
             title_bar_install::install(cc, notify.clone(), app.appearance.0 != "light");
-            if let Err(code) = startup::apply(&mut app, &opts) {
-                if let Ok(mut e) = exit.lock() {
-                    *e = code;
-                }
-                cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-            }
+            startup::apply(&mut app, &opts);
             app.refresh_tools();
             startup::windows(&mut app, &opts);
             let mut shell = Shell::new(app, notify);
             if let Some(png) = &opts.screenshot {
                 shell.shot.take = Some((png.clone(), opts.screenshot_delay as f64 / 1000.0));
-                // a dialog is drawn inside the main window for the picture, as the Qt launcher composited it
+                // a dialog is drawn inside the main window for the picture
                 cc.egui_ctx.set_embed_viewports(true);
             }
             if let Some(menu) = &opts.show_menu {
@@ -101,7 +94,6 @@ pub fn run(path: &str, o: &Options) -> i32 {
             1
         }
         (Ok(()), true, Ok(code)) => *code,
-        (Ok(()), false, Ok(code)) if *code == 2 => 2,
         _ => 0,
     }
 }

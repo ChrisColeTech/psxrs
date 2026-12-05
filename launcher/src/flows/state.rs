@@ -1,17 +1,15 @@
-//! The main window's state (the Qt `Window`'s members): the library, the engine runs, what is open.
+//! The main window's state: the library, the engine runs, what is open.
 
-use super::runs::{BuildRun, DlcRun, ProbeRun};
+use super::Outcome;
+use super::runs::BuildRun;
 use super::surface::Surface;
 use super::view_state::{BuildProgress, Console, Filters};
-use super::{DlcReason, Outcome};
-use crate::model::doctor::NxrsDoctor;
+use crate::constants::theme::DEFAULT_ACCENT;
 use crate::model::facts::Facts;
 use crate::model::library::Library;
 use crate::services::jobs::Notify;
 use crate::services::library_file::Store;
-use crate::services::pickers::{self, Pick};
 use crate::services::toolchain::Toolchain;
-use crate::services::web_serve::WebServer;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc::Receiver;
 use std::time::Instant;
@@ -33,12 +31,6 @@ pub struct App {
     pub facts: HashMap<String, Facts>,
     pub(super) build: Option<BuildRun>,
     pub progress: BuildProgress,
-    pub(super) probe: Option<ProbeRun>,
-    pub(super) dlc_run: Option<DlcRun>,
-    pub(super) dlc_reason: DlcReason,
-    pub(super) dlc_quiet: bool,
-    pub(super) update_quiet: bool,
-    pub(super) build_dlc_pending: bool,
     /// closing waits for the cancelled build
     pub closing: bool,
     pub close_now: bool,
@@ -54,22 +46,15 @@ pub struct App {
     pub notify: Notify,
     /// the colour mode and accent shown (a preview or Settings' live choice), saved only by Settings
     pub appearance: (String, String),
-    pub(super) doctor_rx: Option<Receiver<NxrsDoctor>>,
-    pub doctor_text: String,
-    pub doctor_running: bool,
     pub scroll_to_selected: bool,
     /// counts F5 and artwork changes: the UI's image cache is dropped when it moves
     pub artwork_epoch: u64,
-    /// serves web builds to the browser; started at the first Play in browser
-    pub(super) web_server: Option<WebServer>,
-    /// the system's file picker Install keys opens (a test answers it instead)
-    pub pick_file: fn(&Pick) -> Option<String>,
 }
 
 impl App {
     pub fn new(library_path: &str, demo: bool, notify: Notify) -> App {
         App {
-            appearance: ("dark".into(), "lime".into()),
+            appearance: ("dark".into(), DEFAULT_ACCENT.into()),
             lib: Library::new(library_path),
             store: Store::default(),
             tools: Toolchain::default(),
@@ -83,12 +68,6 @@ impl App {
             facts: HashMap::new(),
             build: None,
             progress: BuildProgress::default(),
-            probe: None,
-            dlc_run: None,
-            dlc_reason: DlcReason::Installed,
-            dlc_quiet: false,
-            update_quiet: false,
-            build_dlc_pending: false,
             closing: false,
             close_now: false,
             console: Console::default(),
@@ -99,13 +78,8 @@ impl App {
             surfaces: Vec::new(),
             outcomes: Vec::new(),
             notify,
-            doctor_rx: None,
-            doctor_text: String::new(),
-            doctor_running: false,
             scroll_to_selected: true,
             artwork_epoch: 0,
-            web_server: None,
-            pick_file: pickers::file,
         }
     }
 }

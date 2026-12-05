@@ -5,15 +5,14 @@ use crate::constants::menus as m;
 use crate::flows::App;
 
 pub struct Enabled {
-    /// Play (it asks Native or Web): either can run now
+    /// Play: its build is there and it is neither running nor building
     pub play: bool,
-    /// Build (it asks Native or Web): either can build now
+    /// Build: psxrs-build was found, its source is there and no build runs
     pub build: bool,
     pub stop: bool,
     pub stop_label: &'static str,
     pub exists: bool,
     pub remove: bool,
-    pub per_game: bool,
     pub save_folder: bool,
     pub log: bool,
 }
@@ -25,16 +24,15 @@ pub fn enabled(app: &App) -> Enabled {
         .as_deref()
         .map_or((false, false), |i| (app.is_running(i), app.is_building(i)));
     let exists = id.is_some();
-    let can = |build| id.as_deref().is_some_and(|i| app.can_target(i, build));
+    let idle = exists && !app.demo && !playing && !building;
     Enabled {
-        play: can(false),
-        build: can(true),
+        play: idle && f.playable(),
+        build: idle && !app.builder_busy() && f.source_available && app.build_problem().is_empty(),
         stop: building || playing,
         stop_label: if building { m::CANCEL_BUILD } else { m::STOP },
         exists,
         remove: exists && !playing && !building,
-        per_game: exists && !app.demo,
-        save_folder: exists && f.has_build,
+        save_folder: exists && app.has_saves(),
         log: app.has_log(),
     }
 }

@@ -1,4 +1,4 @@
-//! The model's rules: paths, JSON, filters, statuses, names, the engine's lines (`tests.cpp`).
+//! The model's rules: paths, JSON, filters, statuses, names, psxrs-build's lines.
 
 use super::card_state::{card_state, status_for};
 use super::doctor;
@@ -7,12 +7,8 @@ use super::filter::LibraryFilter;
 use super::game::Game;
 use super::game_json;
 use super::names::{output_name_for, title_from_name};
-use super::output_lines::{UpdateLine, progress, reports_package_dlc, update_line};
+use super::output_lines::{progress, result_error};
 use super::path_text::{clean, native, same_path, suffix};
-use super::play::{
-    effective_button_layout, effective_docked, normalize_button_layout, normalize_screen_mode,
-    valid_button_layout,
-};
 use super::qtjson;
 use serde_json::json;
 
@@ -20,7 +16,7 @@ use serde_json::json;
 fn path_formatting_does_not_invalidate_build() {
     #[cfg(windows)]
     {
-        assert!(same_path("P:\\Games\\Title.nup", "P:/Games/Title.nup"));
+        assert!(same_path("P:\\Games\\Title.pkg", "P:/Games/Title.pkg"));
         assert_eq!(clean("D:\\x\\..\\y\\"), "D:/y");
         assert_eq!(clean("D:/"), "D:/");
         assert_eq!(super::path_text::parent("D:/a"), "D:/");
@@ -28,27 +24,28 @@ fn path_formatting_does_not_invalidate_build() {
     }
     assert!(same_path("", "") && !same_path("", "x"));
     assert_eq!(clean("a/b/../c//d/."), "a/c/d");
-    assert_eq!(suffix("x/a.NSP"), "nsp");
+    assert_eq!(suffix("x/a.PKG"), "pkg");
 }
 
 #[test]
-fn qt_json_writer() {
+fn json_writer_sorts_and_indents() {
     let v: serde_json::Value =
         serde_json::from_str(r#"{"b":[],"a":{"x":1,"y":[1,"z"]},"s":"D:\\a \"q\""}"#).unwrap();
-    let want = "{\n    \"a\": {\n        \"x\": 1,\n        \"y\": [\n            1,\n            \"z\"\n        ]\n    },\n    \"b\": [\n    ],\n    \"s\": \"D:\\\\a \\\"q\\\"\"\n}\n";
+    let want = "{\n    \"a\": {\n        \"x\": 1,\n        \"y\": [\n            1,\n            \
+                \"z\"\n        ]\n    },\n    \"b\": [\n    ],\n    \"s\": \"D:\\\\a \\\"q\\\"\"\n}\n";
     assert_eq!(qtjson::to_string(&v), want);
 }
 
 #[test]
 fn search_and_filters_combine() {
     let game = Game {
-        title: "Donkey Kong Bananza".into(),
-        source: "P:/Bananza.nup".into(),
+        title: "Tetris Forever".into(),
+        source: "P:/Tetris.pkg".into(),
         ..Game::default()
     };
     let f = Facts::default();
     let mut filter = LibraryFilter {
-        text: "BANAN".into(),
+        text: "TETR".into(),
         state: 2,
         source: 1,
     };
@@ -67,6 +64,15 @@ fn search_and_filters_combine() {
     filter = LibraryFilter::default();
     assert!(filter.matches(&game, &f, false, false));
     assert_eq!(filter.active_count(), 0);
+    let folder = Game {
+        source: "E:/Games/PPSA25646".into(),
+        ..game
+    };
+    let folders = LibraryFilter {
+        source: 2,
+        ..LibraryFilter::default()
+    };
+    assert!(folders.matches(&folder, &f, false, false));
 }
 
 #[test]
@@ -79,11 +85,11 @@ fn per_card_action_targets_correct_operation() {
     assert_eq!(s.action, "Build");
     assert!(s.needs_attention && s.action_enabled);
     assert!(!card_state(&f, false, false, true, true).action_enabled);
+    assert!(!card_state(&f, false, false, false, false).action_enabled);
     let s = card_state(&f, true, false, true, true);
     assert!(s.action == "Stop" && s.action_enabled);
     let s = card_state(&f, false, true, true, true);
     assert!(s.action == "Cancel build" && s.action_enabled);
-    // a built game plays whether or not its package is there
     let built = Facts {
         has_build: true,
         ..Facts::default()
@@ -91,51 +97,6 @@ fn per_card_action_targets_correct_operation() {
     let s = card_state(&built, false, false, false, true);
     assert!(s.status == "Ready to play" && s.action_enabled && !s.needs_attention);
     assert_eq!(status_for(&built, false, false, false), "Ready to play");
-    let pending = Facts {
-        update_pending: true,
-        source_available: true,
-        ..Facts::default()
-    };
-    assert_eq!(
-        card_state(&pending, false, false, false, true).action,
-        "Rebuild"
-    );
-    assert_eq!(
-        status_for(&pending, false, false, false),
-        "Update changed — build again"
-    );
-}
-
-#[test]
-fn layouts_and_screen_modes() {
-    let mut game = Game::default();
-    assert_eq!(effective_button_layout(&game, "xbox"), "xbox");
-    assert_eq!(effective_button_layout(&game, "bogus"), "switch");
-    game.button_layout = "switch".into();
-    assert_eq!(effective_button_layout(&game, "xbox"), "switch");
-    assert!(
-        valid_button_layout("") && valid_button_layout("xbox") && !valid_button_layout("label")
-    );
-    assert_eq!(normalize_button_layout("nintendo"), "switch");
-    assert_eq!(normalize_button_layout("labels"), "xbox");
-    assert_eq!(
-        game_json::from_json(&json!({"buttonLayout": "nintendo"})).button_layout,
-        "switch"
-    );
-    assert!(
-        game_json::from_json(&json!({"buttonLayout": "sega"}))
-            .button_layout
-            .is_empty()
-    );
-    assert!(effective_docked(&game, true) && !effective_docked(&game, false));
-    game.screen_mode = "handheld".into();
-    assert!(!effective_docked(&game, true));
-    assert_eq!(normalize_screen_mode("Docked"), "tv");
-    assert_eq!(normalize_screen_mode("x"), "");
-    assert_eq!(
-        game_json::from_json(&json!({"id": "x", "screenMode": "sideways"})).screen_mode,
-        ""
-    );
 }
 
 #[test]
@@ -150,56 +111,58 @@ fn names_and_folders() {
 }
 
 #[test]
-fn engine_lines() {
+fn a_game_round_trips_and_keeps_unknown_keys() {
+    let entry = json!({"id": "t", "title": "Tetris Forever", "source": "E:/T.pkg",
+        "buildDir": "E:/psxrs/Tetris", "outputName": "Tetris", "workers": 99,
+        "titleId": "PPSA25646", "mine": [1]});
+    let g = game_json::from_json(&entry);
+    assert_eq!((g.workers, g.title_id.as_str()), (64, "PPSA25646"));
+    assert_eq!(g.format(), "PKG");
+    assert!(g.executable().starts_with("E:/psxrs/Tetris/Tetris"));
+    assert_eq!(g.host_dir(), "E:/psxrs/Tetris/Tetris_data.host");
+    assert_eq!(g.run_log(), "E:/psxrs/Tetris/Tetris_data.host/run.log");
+    let back = game_json::to_json(&g);
+    assert_eq!(
+        (back["mine"].clone(), back["workers"].clone()),
+        (json!([1]), json!(64))
+    );
+    assert_eq!(back["titleId"], "PPSA25646");
+}
+
+#[test]
+fn psxrs_build_lines() {
     assert_eq!(
         progress("@progress\tcompile\t3\t9"),
         Some(("Compiling native code".into(), 3, 9))
     );
-    assert_eq!(progress("@result\tok\tx"), None);
     assert_eq!(
-        progress("C generated: 4/10 chunks"),
-        Some(("Generating native C".into(), 4, 10))
+        progress("@progress\tload\t1\t1"),
+        Some(("Opening the game".into(), 1, 1))
     );
-    assert!(reports_package_dlc(
-        "DLC: this package also holds add-on content 0100152000023001; install it"
-    ));
-    assert!(!reports_package_dlc(
-        "DLC: installed 0100152000023001 v65536"
-    ));
-    let line = format!(
-        "UPDATE\t{}\t01001f5010dfa000\t262144\t1.1.1",
-        native("D:/Games/Update [v262144].nsp")
+    assert_eq!(progress("@result\tok\tx"), None);
+    assert_eq!(progress("compiled 4/10"), None);
+    assert_eq!(
+        result_error("@result\terror\tE:/T.pkg: offset 0x10: not a package"),
+        Some("E:/T.pkg: offset 0x10: not a package")
     );
-    match update_line(&line) {
-        UpdateLine::Found(u) => assert_eq!(
-            (u.path.as_str(), u.version, u.display.as_str()),
-            ("D:/Games/Update [v262144].nsp", 262144, "1.1.1")
-        ),
-        other => panic!("{other:?}"),
-    }
-    assert!(
-        matches!(update_line("UPDATE\tD:\\bare.nca\t01001f5010dfa000\t0\t"), UpdateLine::Found(u) if u.display.is_empty())
-    );
-    assert!(
-        matches!(update_line("UPDATE error: X.nsp: this update is for 0100152000022000"), UpdateLine::Error(e) if e.starts_with("X.nsp"))
-    );
-    assert_eq!(update_line("anything else"), UpdateLine::Other);
+    assert_eq!(result_error("@result\tok\tE:/x.exe"), None);
 }
 
 #[test]
-fn nxrs_doctor_checks() {
+fn doctor_checks() {
     let d = doctor::parse(
-        "ok   CPU: AVX2\r\n     toolchain: llvm-mingw\r\nFAIL Vulkan: no device\r\nok   free disk (D:\\x): 10.0 GB\r\n",
+        "ok   compiler (lift builds): clang 21\r\n     note\r\nFAIL free memory for compilers: \
+         1 GB\r\n",
         1,
     );
-    assert_eq!((d.checks.len(), d.failed()), (3, 1));
+    assert_eq!((d.checks.len(), d.failed()), (2, 1));
     assert!(!d.ok());
-    assert_eq!(d.notes, vec!["toolchain: llvm-mingw".to_string()]);
-    assert_eq!(d.checks[1].text, "Vulkan: no device");
-    assert!(d.text().contains("\u{2717} Vulkan: no device"));
+    assert_eq!(d.notes, vec!["note".to_string()]);
+    assert_eq!(d.checks[1].text, "free memory for compilers: 1 GB");
+    assert!(d.text().contains("\u{2717} free memory"));
     assert!(doctor::parse("ok   one\n", 0).ok());
     assert!(
-        !doctor::parse("nxrs-build: unknown command\n", 2)
+        !doctor::parse("psxrs-build: unknown verb\n", 2)
             .error
             .is_empty()
     );

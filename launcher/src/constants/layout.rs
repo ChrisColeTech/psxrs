@@ -1,8 +1,8 @@
-//! The main window's sizes, in points (the Qt launcher's logical pixels).
+//! The main window's sizes, in points (logical pixels).
 
 pub const WINDOW_SIZE: [f32; 2] = [1280.0, 800.0];
 pub const WINDOW_MIN: [f32; 2] = [920.0, 600.0];
-pub const WINDOW_TITLE: &str = "nxrs";
+pub const WINDOW_TITLE: &str = "psxrs";
 
 /// The title bar row: its height, the window buttons' width, the app glyph.
 pub const BAR_HEIGHT: f32 = 36.0;
@@ -11,7 +11,7 @@ pub const GLYPH: f32 = 18.0;
 pub const GLYPH_LEFT: f32 = 13.0;
 /// The product name centred on the bar, in the family's wordmark type (giga-cut `brand.rs`: mono
 /// bold 12, 1.2 letter spacing); not drawn when it would come within `WORDMARK_GAP` of a control.
-pub const WORDMARK: &str = "NXRS";
+pub const WORDMARK: &str = "PSXRS";
 pub const WORDMARK_SIZE: f32 = 12.0;
 pub const WORDMARK_SPACING: f32 = 1.2;
 pub const WORDMARK_GAP: f32 = 12.0;
@@ -46,7 +46,7 @@ pub const COLUMNS: [&str; 6] = [
     "Name",
     "Status",
     "Format",
-    "Renderer",
+    "Title ID",
     "Last played",
     "Build folder",
 ];

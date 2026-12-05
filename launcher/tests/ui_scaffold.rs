@@ -1,8 +1,6 @@
-//! One scaffold for every dialog (owner, 2026-11-26; style guide §5): the header's X is the only
-//! dismissal (no Close, Cancel, No or Yes in any footer); a message has one filled OK, a question
-//! one verb, a rail window its commit, a list window its verbs and its filled Add; a message is
-//! titled by its task and headed by itself; a list's empty state as a status line; no Done on a
-//! Live popover.
+//! One scaffold for every dialog: the header's X is the only dismissal (no Close, Cancel, No or Yes
+//! in any footer); a message has one filled OK, a question one verb, a rail window its commit; a
+//! message is titled by its task and headed by itself; no Done on a Live popover.
 
 mod common;
 
@@ -10,9 +8,9 @@ use common::*;
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, HarnessBuilder};
-use nxrs_launcher::flows::{Action, App};
-use nxrs_launcher::services::jobs::noop;
-use nxrs_launcher::ui::shell::Shell;
+use psxrs_launcher::flows::{Action, App};
+use psxrs_launcher::services::jobs::noop;
+use psxrs_launcher::ui::shell::Shell;
 
 fn harness(app: App) -> Harness<'static, Shell> {
     HarnessBuilder::default()
@@ -44,17 +42,17 @@ fn a_message_has_the_header_and_one_filled_ok() {
     let mut h = opened(&dir, Action::About);
     // the window names its task, never the app alone; the heading is the message's own
     assert!(
-        h.query_by_label("Close About nxrs").is_some(),
-        "titled About nxrs"
+        h.query_by_label("Close About psxrs").is_some(),
+        "titled About psxrs"
     );
-    assert!(h.query_by_label("Close nxrs").is_none());
+    assert!(h.query_by_label("Close psxrs").is_none());
     no_footer_dismissal(&h);
     h.get_by_role_and_label(Role::Button, "OK").click();
     h.run_steps(4);
     assert!(h.state().app.surfaces.is_empty());
     // the X closes it too
     let mut h = opened(&dir, Action::About);
-    h.get_by_label("Close About nxrs").click();
+    h.get_by_label("Close About psxrs").click();
     h.run_steps(4);
     assert!(h.state().app.surfaces.is_empty());
 }
@@ -108,23 +106,19 @@ fn rail_windows_end_with_their_commit_only() {
     no_footer_dismissal(&h);
 }
 
-/// About's own verbs: ghost Website and GitHub at the footer's leading side, each asking for its
-/// page (the dialogs are drawn alone, so the answers are read without dispatching: no browser opens).
+/// About's own verb: a ghost GitHub at the footer's leading side, asking for psxrs's page (the
+/// dialogs are drawn alone, so the answers are read without dispatching: no browser opens).
 #[test]
-fn about_shows_the_website_and_its_buttons_ask_for_the_right_pages() {
-    use nxrs_launcher::constants::words_library as w;
+fn about_links_psxrs_and_names_no_other_product() {
+    use psxrs_launcher::constants::words_library as w;
     let (_t, dir) = tmp();
     let mut app = app_with(&dir, vec![built_game(&dir)]);
     app.interactive = true;
     app.dispatch(Action::About);
-    assert!(
-        w::ABOUT.contains(w::WEBSITE_URL),
-        "the text shows the website"
-    );
-    assert_eq!(w::WEBSITE_URL, "https://nxrs.app");
-    assert_eq!(w::GITHUB_URL, "https://github.com/ChrisColeTech/nxrs");
-    let mut fonts = Some(nxrs_launcher::ui::fonts::definitions(
-        nxrs_launcher::services::font_files::load(),
+    assert_eq!(w::GITHUB_URL, "https://github.com/ChrisColeTech/psxrs");
+    assert!(!w::ABOUT.contains("nxrs") && w::ABOUT.contains("psxrs"));
+    let mut fonts = Some(psxrs_launcher::ui::fonts::definitions(
+        psxrs_launcher::services::font_files::load(),
     ));
     let mut h = HarnessBuilder::default()
         .with_size([1280.0, 800.0])
@@ -135,7 +129,7 @@ fn about_shows_the_website_and_its_buttons_ask_for_the_right_pages() {
                     ui.ctx().set_fonts(f);
                     return;
                 }
-                let got = nxrs_launcher::ui::windows::show(ui.ctx(), &mut s.0);
+                let got = psxrs_launcher::ui::windows::show(ui.ctx(), &mut s.0);
                 s.1.extend(got);
             },
             (app, Vec::new()),
@@ -152,7 +146,7 @@ fn about_shows_the_website_and_its_buttons_ask_for_the_right_pages() {
         );
     }
     assert!(
-        h.query_by_label("Close About nxrs").is_some(),
+        h.query_by_label("Close About psxrs").is_some(),
         "the header's X"
     );
     assert!(
@@ -166,15 +160,16 @@ fn about_shows_the_website_and_its_buttons_ask_for_the_right_pages() {
     assert!(h.state().0.surfaces.is_empty(), "OK closes About");
 }
 
-/// "NXRS" sits at the centre of the window's full width; a bar too narrow for it leaves it out.
+/// "PSXRS" sits at the centre of the window's full width; a bar too narrow for it leaves it out.
 #[test]
-fn the_title_bar_centres_nxrs_and_drops_it_when_crowded() {
+fn the_title_bar_centres_psxrs_and_drops_it_when_crowded() {
     use egui::{Rect, pos2, vec2};
-    use nxrs_launcher::ui::chrome::wordmark::place;
+    use psxrs_launcher::ui::chrome::wordmark::place;
     let (_t, dir) = tmp();
     let mut h = harness(app_with(&dir, vec![built_game(&dir)]));
     h.run_steps(4);
-    let at = h.get_by_label("NXRS").rect();
+    assert!(h.query_by_label("NXRS").is_none());
+    let at = h.get_by_label("PSXRS").rect();
     assert!((at.center().x - 640.0).abs() < 1.0, "centred: {at:?}");
     let narrow = HarnessBuilder::default().with_size([420.0, 800.0]);
     let mut n = narrow.build_ui_state(
@@ -182,7 +177,7 @@ fn the_title_bar_centres_nxrs_and_drops_it_when_crowded() {
         Shell::new(app_with(&dir, vec![built_game(&dir)]), noop()),
     );
     n.run_steps(4);
-    assert!(n.query_by_label("NXRS").is_none(), "no room: not drawn");
+    assert!(n.query_by_label("PSXRS").is_none(), "no room: not drawn");
     let row = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 36.0));
     let size = vec2(40.0, 14.0);
     assert_eq!(
@@ -193,28 +188,6 @@ fn the_title_bar_centres_nxrs_and_drops_it_when_crowded() {
     assert!(
         place(row, size, 300.0, 525.0).is_none(),
         "near the window buttons"
-    );
-}
-
-#[test]
-fn a_list_window_has_the_shared_footer_and_its_empty_state() {
-    let (_t, dir) = tmp();
-    let h = opened(&dir, Action::InstallDlc);
-    for label in ["Close DLC — Kart", "Remove", "Add DLC…"] {
-        assert!(h.query_by_label(label).is_some(), "{label}");
-    }
-    no_footer_dismissal(&h);
-    assert!(
-        h.query_by_label("No DLC is installed for this game.")
-            .is_some()
-    );
-    let h = opened(&dir, Action::InstallUpdates);
-    for label in ["Remove", "Build now", "Add update…"] {
-        assert!(h.query_by_label(label).is_some(), "{label}");
-    }
-    assert!(
-        h.query_by_label("No update is installed for this game.")
-            .is_some()
     );
 }
 

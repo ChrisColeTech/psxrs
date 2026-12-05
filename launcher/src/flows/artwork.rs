@@ -1,5 +1,4 @@
-//! The launcher owns its artwork (owner, 2026-11-27): whatever sets a cover or background (Add game,
-//! Properties, Import build) copies the image into the artwork folder and the entry points there; at
+//! The launcher owns its artwork: whatever sets a cover or background (Add game, Properties) copies the image into the artwork folder and the entry points there; at
 //! the window's start every entry's outside artwork is copied in once (`own_all_artwork`).
 
 use super::App;

@@ -88,8 +88,8 @@ impl Palette {
 
 /// The palette in use (kept in the context each frame by the shell).
 pub fn of(ctx: &egui::Context) -> Palette {
-    ctx.data(|d| d.get_temp::<Palette>(egui::Id::unique("nxrs-palette")))
-        .unwrap_or_else(|| palette("dark", "lime"))
+    ctx.data(|d| d.get_temp::<Palette>(egui::Id::unique("psxrs-palette")))
+        .unwrap_or_else(|| palette("dark", t::DEFAULT_ACCENT))
 }
 
 pub const SEMIBOLD: &str = "semibold";
@@ -108,7 +108,7 @@ pub fn sans(size: f32) -> FontId {
 
 /// Applies `p` to egui (once per change).
 pub fn apply(ctx: &egui::Context, p: &Palette) {
-    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("nxrs-palette"), *p));
+    ctx.data_mut(|d| d.insert_temp(egui::Id::unique("psxrs-palette"), *p));
     let mut v = if p.light {
         Visuals::light()
     } else {

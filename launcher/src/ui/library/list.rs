@@ -1,4 +1,4 @@
-//! The details list: Name, Status, Format, Renderer, Last played, Build folder; sortable by a header
+//! The details list: Name, Status, Format, Title ID, Last played, Build folder; sortable by a header
 //! click (the popover's Sort follows), resizable columns, 32-point rows, alternating colours.
 
 use crate::constants::{layout, theme as tokens};
@@ -102,7 +102,7 @@ pub fn show(ui: &mut Ui, app: &mut App, games: &[Game]) -> Option<Action> {
                     g.title.clone(),
                     status.clone(),
                     g.format().into(),
-                    g.renderer.clone(),
+                    g.title_id.clone(),
                     dates::list(&g.last_played),
                     display(&g.build_dir),
                 ];

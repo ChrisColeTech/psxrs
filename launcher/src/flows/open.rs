@@ -1,10 +1,9 @@
-//! Opening a game's folders and files with the system (`openFolder`, `openGameFile`, the console's Open
-//! log).
+//! Opening a game's folders and files with the system: its build folder, its saves, the
+//! player's run.log, the build log.
 
 use super::App;
 use crate::constants::{words_contexts as c, words_play as w};
-use crate::model::path_text::join;
-use crate::services::{files, shell_open};
+use crate::services::{build_facts, files, shell_open};
 
 impl App {
     pub(super) fn open_folder(&mut self, saves: bool) {
@@ -12,11 +11,11 @@ impl App {
             return;
         };
         let path = if saves {
-            join(&g.data_dir(), "save")
+            build_facts::save_dir(g, &build_facts::save_root())
         } else {
             g.build_dir.clone()
         };
-        if files::is_dir(&path) {
+        if !path.is_empty() && files::is_dir(&path) {
             shell_open::open(&path);
         } else {
             let (context, text) = if saves {
@@ -28,11 +27,12 @@ impl App {
         }
     }
 
+    /// The player's `run.log` (in `<name>_data.host`).
     pub(super) fn open_game_log(&mut self) {
         let Some(g) = self.selected_game() else {
             return;
         };
-        let path = join(&g.build_dir, &format!("{}.log", g.output_name));
+        let path = g.run_log();
         if files::exists(&path) {
             shell_open::open(&path);
         } else {

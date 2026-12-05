@@ -12,22 +12,26 @@ use windows_sys::Win32::System::JobObjects::{
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
     SetInformationJobObject, TerminateJobObject,
 };
-use windows_sys::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, OpenThread, PROCESS_TERMINATE, ResumeThread, THREAD_SUSPEND_RESUME,
+    TerminateProcess,
+};
 
 const CREATE_SUSPENDED: u32 = 0x0000_0004;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
 
-/// No console, below normal priority (an engine job is a build, an update check or a DLC sync:
-/// batch work that must not starve the desktop or a running game, WEB-WFREEZE; everything it starts
+/// No console, below normal priority (an engine job is a build or a relink: batch work that must not starve the desktop or a running game, WEB-WFREEZE; everything it starts
 /// inherits the class), and suspended until it has joined its job.
 pub fn prepare_tree(cmd: &mut Command) {
     use std::os::windows::process::CommandExt;
     cmd.creation_flags(CREATE_NO_WINDOW | CREATE_SUSPENDED | BELOW_NORMAL_PRIORITY_CLASS);
 }
 
-/// SAFETY: a thread snapshot of the system, and the threads of our own child resumed.
+/// The threads of our own suspended child resumed.
 fn resume(pid: u32) {
+    // SAFETY: a thread snapshot of the system walked with a sized entry; only threads of our own
+    // child are opened and resumed; every handle is closed once.
     unsafe {
         let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
         if snapshot == INVALID_HANDLE_VALUE {
@@ -56,6 +60,7 @@ pub struct Tree {
 }
 // SAFETY: a job handle may be used from any thread.
 unsafe impl Send for Tree {}
+// SAFETY: the same: the handle is only passed to thread-safe Win32 calls.
 unsafe impl Sync for Tree {}
 
 impl Tree {
@@ -86,19 +91,23 @@ impl Tree {
         }
     }
 
-    /// Ends every process of the job; without a job, the tree by its pid (never by image name).
+    /// Ends every process of the job; without a job (it could not be made), the child itself
+    /// through a handle of its own, never by its name: psxrs-build's own job object ends the
+    /// compilers it started (docs/03 §3).
     pub fn terminate(&self, _grace: std::time::Duration) {
-        if !self.job.is_null() {
-            // SAFETY: our own job handle.
-            unsafe {
+        // SAFETY: our own job handle; or a handle opened on our own child, which the caller still
+        // holds (so its id cannot name another process), closed at once.
+        unsafe {
+            if !self.job.is_null() {
                 TerminateJobObject(self.job, 1);
+                return;
             }
-            return;
+            let process = OpenProcess(PROCESS_TERMINATE, 0, self.pid);
+            if !process.is_null() {
+                TerminateProcess(process, 1);
+                CloseHandle(process);
+            }
         }
-        let mut cmd = Command::new("taskkill.exe");
-        cmd.args(["/PID", &self.pid.to_string(), "/T", "/F"]);
-        super::no_console(&mut cmd);
-        let _ = cmd.status();
     }
 }
 

@@ -1,7 +1,7 @@
 //! The library's search and filters (`LibraryFilter`).
 
 use super::facts::Facts;
-use super::game::{Game, in_place_package};
+use super::game::Game;
 use super::path_text::ends_with_ci;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -9,7 +9,7 @@ pub struct LibraryFilter {
     pub text: String,
     /// All, Ready, Needs build, Running
     pub state: usize,
-    /// All, NUP/NSP packages, NRO, extracted, native builds
+    /// All, packages (`.pkg`), game folders
     pub source: usize,
 }
 
@@ -22,13 +22,10 @@ impl LibraryFilter {
         {
             return false;
         }
-        let package = in_place_package(&game.source);
-        let nro = ends_with_ci(&game.source, ".nro");
+        let package = ends_with_ci(&game.source, ".pkg");
         let source_ok = match self.source {
             1 => package,
-            2 => nro,
-            3 => !(package || nro || game.source.is_empty()),
-            4 => game.source.is_empty(),
+            2 => !package,
             _ => true,
         };
         if !source_ok {

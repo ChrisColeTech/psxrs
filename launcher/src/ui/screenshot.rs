@@ -1,6 +1,6 @@
 //! `--screenshot <png>`: after its delay the window's frame is saved (at most 1600 px wide) and the
-//! launcher exits; an open dialog is drawn inside the main window for it (as the Qt launcher composited
-//! it). Also the window's placement, kept on close.
+//! launcher exits; an open dialog is drawn inside the main window for it. Also the window's
+//! placement, kept on close.
 
 use crate::constants::layout;
 use crate::model::library::{Library, WindowPlacement};

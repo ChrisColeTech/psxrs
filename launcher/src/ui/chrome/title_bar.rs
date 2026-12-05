@@ -1,5 +1,5 @@
-//! The title bar row (`TitleBar`): the app glyph in the accent, File / Game / Keys / View / Help in the
-//! caption row (VS Code style), "NXRS" centred on the window (`wordmark`), the window buttons. Windows
+//! The title bar row (`TitleBar`): the app glyph in the accent, File / Game / View / Help in the
+//! caption row (VS Code style), "PSXRS" centred on the window (`wordmark`), the window buttons. Windows
 //! hit-tests it natively (drag, double-click, snap, Snap Layouts on the maximize button); elsewhere
 //! egui drags the window.
 

@@ -6,7 +6,6 @@ use crate::constants::words_library as w;
 use crate::model::card_state::{CardState, card_state, status_for};
 use crate::model::fill::{fill, plural};
 use crate::model::game::Game;
-use crate::services::build_facts;
 use std::cmp::Ordering;
 
 impl App {
@@ -25,13 +24,9 @@ impl App {
             self.is_running(&g.id),
             self.is_building(&g.id),
             self.builder_busy(),
-            self.build_problem(g).is_empty(),
+            self.build_problem().is_empty(),
         );
         s.action_enabled &= !self.demo;
-        if self.card_plays_web(&g.id, &s.action) {
-            s.action = crate::constants::menus::PLAY.into();
-            s.action_enabled = true;
-        }
         s
     }
 
@@ -39,7 +34,7 @@ impl App {
         match by {
             1 => self.status_of(a).cmp(&self.status_of(b)),
             2 => a.format().cmp(b.format()),
-            3 => a.renderer.cmp(&b.renderer),
+            3 => a.title_id.cmp(&b.title_id),
             4 => a.last_played.cmp(&b.last_played),
             5 => a.build_dir.to_lowercase().cmp(&b.build_dir.to_lowercase()),
             _ => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
@@ -143,32 +138,16 @@ impl App {
             fill(w::GAMES, &[&total.to_string(), plural(total)])
         }
     }
-    /// The selected game for the status bar: "title · status · format · vX · renderer".
+    /// The selected game for the status bar: "title · status · format · title ID".
     pub fn selection_text(&self) -> String {
         let Some(g) = self.selected_game() else {
             return w::NO_SELECTION.into();
         };
-        let version = if self.demo {
+        let id = if g.title_id.is_empty() {
             String::new()
         } else {
-            build_facts::version(g)
+            format!(" · {}", g.title_id)
         };
-        let v = if version.is_empty() {
-            String::new()
-        } else {
-            format!(" · v{version}")
-        };
-        // a psxrs entry: its title ID where an nxrs entry shows its renderer
-        let last = if g.title_id.is_empty() {
-            &g.renderer
-        } else {
-            &g.title_id
-        };
-        format!(
-            "{} · {} · {}{v} · {last}",
-            g.title,
-            self.status_of(g),
-            g.format()
-        )
+        format!("{} · {} · {}{id}", g.title, self.status_of(g), g.format())
     }
 }

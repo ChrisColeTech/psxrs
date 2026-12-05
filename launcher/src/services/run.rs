@@ -1,9 +1,6 @@
-//! Short runs of nxrs-build that are waited for: `contract`, `doctor`.
+//! Short runs of psxrs-build that are waited for: `doctor`, `contract`, `info`.
 
 use super::platform;
-use super::toolchain::Toolchain;
-use crate::constants::{timing, words_build as w};
-use crate::model::doctor::{self, NxrsDoctor};
 use crate::model::path_text::parent;
 use std::io::Read;
 use std::process::{Command, Stdio};
@@ -50,22 +47,5 @@ pub fn run_captured(
                 return None;
             }
         }
-    }
-}
-
-/// `nxrs-build doctor`, waited for.
-pub fn doctor(tools: &Toolchain) -> NxrsDoctor {
-    if !super::files::is_file(&tools.nxrs_build) {
-        return NxrsDoctor::failed_to_run(w::DOCTOR_MISSING);
-    }
-    let limit = Duration::from_millis(timing::DOCTOR_MS);
-    match run_captured(
-        &tools.nxrs_build,
-        &["doctor".into()],
-        &tools.environment(),
-        limit,
-    ) {
-        Some((code, out)) => doctor::parse(&out, code),
-        None => NxrsDoctor::failed_to_run(w::DOCTOR_LATE),
     }
 }

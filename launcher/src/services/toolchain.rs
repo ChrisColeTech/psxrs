@@ -1,25 +1,26 @@
-//! nxrs-build: where it is and what its runs are given; psxrs-build beside it (`psxrs`).
+//! psxrs-build (docs/03): where it is, what its `doctor` says, whether it can relink.
 //!
-//! No contract number is read or asked for (LAUNCH-ENGINES, owner 2026-11-30): the launcher and the
-//! engine ship together, the contract never changed, and a slow first answer after a fresh engine
-//! build was refusing builds. nxrs-build found is ready to build; `doctor` says what else is missing.
+//! No contract number is read or asked for (docs/03): the launcher and psxrs-build ship together.
+//! psxrs-build found is ready to build; `doctor` says what else is missing.
 
 use super::data_dir::{app_dir, env};
-use super::files::{is_dir, is_file, read_text};
-use super::psxrs::Psxrs;
-use crate::constants::{engine as e, words_build as w};
-use crate::model::path_text::{absolute, join, native, parent};
+use super::files::{is_dir, is_file};
+use super::run::run_captured;
+use crate::constants::{engine as e, timing, words_build as wb, words_settings as w};
+use crate::model::args::{CONTRACT, DOCTOR, RELINK};
+use crate::model::doctor::{self, Doctor};
+use crate::model::fill::fill;
+use crate::model::path_text::{absolute, join, native};
+use std::time::Duration;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Toolchain {
-    pub nxrs_build: String,
-    /// `engine.json`'s `version` beside nxrs-build, for display only
-    pub nxrs_version: String,
-    pub keys: String,
-    /// the browser Play in browser opens (looked for with nxrs-build, off the UI thread)
-    pub browser: Option<super::browser::Browser>,
-    /// the second engine, for PS4/PS5 sources (found and checked off the UI thread too)
-    pub psxrs: Psxrs,
+    /// psxrs-build's path; empty when it was not found
+    pub path: String,
+    /// its `doctor`'s answer; None while not found or not asked yet
+    pub doctor: Option<Doctor>,
+    /// its `contract` lists the `relink` verb (Relink host)
+    pub relinks: bool,
 }
 
 /// A file, or the program `name` inside a folder; empty when neither.
@@ -39,74 +40,83 @@ pub fn resolve(path: &str, name: &str) -> String {
     if is_file(&p) { p } else { String::new() }
 }
 
-impl Toolchain {
-    /// `NXRS_BUILD`, else the one chosen in Settings, else the release's `nxrs-engine/` beside the
-    /// launcher, else nxrs-build beside the launcher itself; its version from `engine.json` beside it
-    /// when there is one. nxrs-build is never started here.
-    pub fn find(chosen: &str, keys: &str) -> Toolchain {
-        let mut t = Toolchain {
-            keys: keys.to_string(),
-            browser: super::browser::find(),
-            ..Toolchain::default()
-        };
-        let bundled = join(&app_dir(), e::BUNDLED_FOLDER);
-        // last, the launcher's own folder: a development build puts nxrs-build beside nxrs
-        t.nxrs_build = [
-            env(e::ENV_NXRS_BUILD),
-            chosen.to_string(),
-            bundled,
-            app_dir(),
-        ]
-        .iter()
-        .map(|c| resolve(c, e::NXRS_BUILD_NAME))
-        .find(|p| !p.is_empty())
-        .unwrap_or_default();
-        if !t.nxrs_build.is_empty() {
-            t.nxrs_version = read_text(&join(&parent(&t.nxrs_build), e::MANIFEST))
-                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-                .and_then(|m| m.get("version")?.as_str().map(str::to_string))
-                .unwrap_or_default();
-        }
-        t
-    }
+/// `PSXRS_BUILD` (a file or its folder), else the one chosen in Settings or with `--psxrs-build`,
+/// else the psxrs-build beside the launcher (a release's `dist/psxrs`); empty when none is there.
+pub fn find(chosen: &str) -> String {
+    find_in(&env(e::ENV_PSXRS_BUILD), chosen, &app_dir())
+}
 
-    /// Why nxrs cannot build here; empty when it can: nxrs-build was found (Windows and Linux).
-    pub fn problem(&self) -> String {
-        if self.nxrs_build.is_empty() {
-            w::NOT_FOUND.into()
-        } else {
-            String::new()
+/// The search itself: `env` (the variable's value), then `chosen`, then `beside`; each a file or a
+/// folder that holds psxrs-build.
+pub fn find_in(env: &str, chosen: &str, beside: &str) -> String {
+    [env, chosen, beside]
+        .iter()
+        .map(|c| resolve(c, e::PSXRS_BUILD_NAME))
+        .find(|p| !p.is_empty())
+        .unwrap_or_default()
+}
+
+/// Found, then asked `doctor` (at most `limit`: whether it runs, and what it checks) and, when
+/// that answered, `contract` (whether it can relink, which nothing but Relink host depends on).
+pub fn check(chosen: &str, limit: Duration) -> Toolchain {
+    let path = find(chosen);
+    if path.is_empty() {
+        return Toolchain::default();
+    }
+    let (doctor, relinks) = match run_captured(&path, &[DOCTOR.into()], &[], limit) {
+        Some((code, out)) => (doctor::parse(&out, code), lists_relink(&path)),
+        None => {
+            let silent = fill(w::PSXRS_SILENT, &[&limit.as_secs().to_string()]);
+            (Doctor::failed_to_run(&silent), false)
         }
+    };
+    Toolchain {
+        path,
+        doctor: Some(doctor),
+        relinks,
+    }
+}
+
+/// A psxrs-build from before the verb has no such line (or no `contract`).
+fn lists_relink(path: &str) -> bool {
+    let limit = Duration::from_millis(timing::PSXRS_CONTRACT_MS);
+    run_captured(path, &[CONTRACT.into()], &[], limit).is_some_and(|(code, out)| {
+        let mut verbs = out.lines().map(|l| l.split_whitespace().next());
+        code == 0 && verbs.any(|verb| verb == Some(RELINK))
+    })
+}
+
+impl Toolchain {
+    pub fn found(&self) -> bool {
+        !self.path.is_empty()
     }
     pub fn can_build(&self) -> bool {
-        self.problem().is_empty()
+        self.found()
     }
-    /// The installed keys exist (they are passed as `--keys` then).
-    pub fn keys_exist(&self) -> bool {
-        is_file(&self.keys)
-    }
-    /// The launcher's environment plus `NXRS_PROD_KEYS`.
-    pub fn environment(&self) -> Vec<(String, String)> {
-        if self.keys.is_empty() {
-            Vec::new()
+    /// Why nothing can build; empty when it can (psxrs-build was found).
+    pub fn problem(&self) -> String {
+        if self.found() {
+            String::new()
         } else {
-            vec![(e::ENV_KEYS.into(), self.keys.clone())]
+            wb::NOT_FOUND.into()
         }
     }
-    /// For Settings and the engine badge: nxrs-build's path and version; the keys.
-    pub fn health_text(&self) -> String {
-        let nxrs = if self.nxrs_build.is_empty() {
-            w::MISSING.to_string()
-        } else if self.nxrs_version.is_empty() {
-            native(&self.nxrs_build)
-        } else {
-            format!("{} ({})", native(&self.nxrs_build), self.nxrs_version)
-        };
-        let keys = if self.keys.is_empty() {
-            w::MISSING.to_string()
-        } else {
-            native(&self.keys)
-        };
-        format!("Engine: {nxrs}\nKeys: {keys}")
+    /// Settings > Engine > Status: where it is, whether it runs, its checks.
+    pub fn status(&self) -> String {
+        if !self.found() {
+            return wb::NOT_FOUND.into();
+        }
+        let p = native(&self.path);
+        match &self.doctor {
+            None => fill(w::PSXRS_CHECKING, &[&p]),
+            Some(d) if !d.error.is_empty() => fill(w::PSXRS_NOT_RUNNING, &[&p, &d.error]),
+            // it started and answered, but has no doctor: a psxrs-build from before docs/03
+            Some(d) if d.checks.is_empty() => fill(w::PSXRS_NO_DOCTOR, &[&p]),
+            Some(d) if d.ok() => fill(w::PSXRS_READY, &[&p]),
+            Some(d) => {
+                let failed = d.checks.iter().find(|c| !c.ok).map_or("", |c| &c.text);
+                fill(w::PSXRS_FAILED, &[&p, failed])
+            }
+        }
     }
 }

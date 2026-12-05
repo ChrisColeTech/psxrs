@@ -1,4 +1,4 @@
-//! A few lines in `%TEMP%\nxrs-startup.log` (the system temp folder elsewhere) as the launcher starts:
+//! A few lines in `%TEMP%\psxrs-startup.log` (the system temp folder elsewhere) as the launcher starts:
 //! each step's name and the paths it uses, never the library's contents. A double-clicked program has
 //! no console, so this is where a start that ends early says how far it got. Each start begins a new
 //! file.
@@ -13,9 +13,9 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 /// user's launcher (the record of how its last start or crash went).
 fn path() -> std::path::PathBuf {
     let name = if std::env::var_os("CARGO_MANIFEST_DIR").is_some() {
-        "nxrs-startup-cargo.log"
+        "psxrs-startup-cargo.log"
     } else {
-        "nxrs-startup.log"
+        "psxrs-startup.log"
     };
     std::env::temp_dir().join(name)
 }

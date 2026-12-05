@@ -1,8 +1,13 @@
-//! The colour tokens (`Theme::colorsFor`): dark and light, five accents. The chosen accent is the only
-//! accent in use; the reds are semantic (close button, problem badge, error text).
+//! The colour tokens (`Theme::colorsFor`): dark and light, six accents, blue the default. The chosen
+//! accent is the only accent in use; the reds are semantic (close button, problem badge, error text).
 
-/// (id, label, dark, light)
-pub const ACCENTS: [(&str, &str, &str, &str); 5] = [
+/// The accent a new library starts with (and an unknown one falls back to).
+pub const DEFAULT_ACCENT: &str = "blue";
+
+/// (id, label, dark, light). Every accent keeps `ACCENT_TEXT` readable on it: dark text on the
+/// dark mode's bright accents, white on the light mode's deep ones (blue: 7.5:1 and 6.1:1).
+pub const ACCENTS: [(&str, &str, &str, &str); 6] = [
+    ("blue", "Blue", "#6fa8ff", "#1f5fbf"),
     ("lime", "Lime", "#b5f36b", "#38711b"),
     ("mint", "Mint", "#78e4ba", "#006b50"),
     ("violet", "Violet", "#c6adff", "#6741c0"),

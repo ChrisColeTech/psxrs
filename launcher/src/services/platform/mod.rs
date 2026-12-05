@@ -11,8 +11,6 @@ pub mod windows_caption;
 #[cfg(windows)]
 mod windows_process;
 #[cfg(windows)]
-mod windows_registry;
-#[cfg(windows)]
 use windows_process as sys;
 #[cfg(windows)]
 mod windows_tree;
@@ -46,7 +44,7 @@ pub fn attach_console() {
 /// double-clicked GUI program).
 pub fn fatal(text: &str) {
     super::startup_log::note(&format!("fatal: {text}"));
-    eprintln!("nxrs: {text}");
+    eprintln!("psxrs: {text}");
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Console::{GetStdHandle, STD_ERROR_HANDLE};
@@ -57,7 +55,7 @@ pub fn fatal(text: &str) {
             return;
         }
         let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-        let (body, title) = (wide(text), wide("nxrs"));
+        let (body, title) = (wide(text), wide("psxrs"));
         // SAFETY: two NUL-terminated UTF-16 buffers that outlive the call; no owner window.
         unsafe {
             MessageBoxW(
@@ -121,17 +119,6 @@ pub fn launch_detached(
     cmd.current_dir(cwd).envs(env.iter().map(|(k, v)| (k, v)));
     sys::detach(&mut cmd);
     cmd.spawn().map(|c| c.id()).map_err(|e| e.to_string())
-}
-
-/// A registry text value, HKLM (`machine`) or HKCU (Windows); None elsewhere or when missing.
-pub fn registry_text(machine: bool, key: &str, value: &str) -> Option<String> {
-    #[cfg(windows)]
-    return windows_registry::text(machine, key, value);
-    #[cfg(not(windows))]
-    {
-        let _ = (machine, key, value);
-        None
-    }
 }
 
 /// Before spawn: no console, its own process group (Linux).

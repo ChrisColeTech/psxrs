@@ -3,7 +3,7 @@
 
 use egui::{Context, Id};
 
-const KEY: &str = "nxrs-held";
+const KEY: &str = "psxrs-held";
 
 /// At the end of each frame.
 pub fn note(ctx: &Context) {

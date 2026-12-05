@@ -1,29 +1,18 @@
-//! The fake engine copied as `psxrs-build`: answers as psxrs's docs/03 says. `doctor` (both checks
-//! pass), `info <source> --icon <png>` (the title is the source's file name, the icon a copy of
-//! `<source>.png` when there is one), `build` (the player; the lifted image and the manifest in
-//! `<name>_data`), and unless it is an old one (`old()`), `contract` and `relink`.
+//! The fake engine's psxrs-build answers besides `build`, as docs/03 says: `doctor` (both checks
+//! pass; one fails when `FAKE_DOCTOR_FAIL` is set), `info <source> --icon <png>` (the title is the
+//! source's file name, the icon a copy of `<source>.png` when there is one), and unless it is an
+//! old one (`old()`), `contract` and `relink`.
 
 use std::path::Path;
 
-/// This copy is named psxrs-build.
-pub fn named() -> bool {
-    std::env::current_exe()
-        .ok()
-        .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
-        .is_some_and(|s| s == "psxrs-build")
-}
-
 pub fn main(args: &[String]) -> i32 {
     match args.first().map(String::as_str) {
-        Some("doctor") => {
-            println!("ok   compiler: llvm-mingw clang (fake)");
-            println!("ok   runner: this psxrs-build");
-            0
-        }
+        Some("doctor") => doctor(),
         Some("info") => info(args),
-        Some("build") => build(args),
         Some("contract") if !old() => {
             println!("psxrs launcher contract: docs/03-LAUNCHER-CONTRACT.md");
+            println!("info <source> --icon <png>");
+            println!("build <source> --outdir <dir> -o <name> --jobs <n> --machine");
             println!("relink --outdir <dir> -o <name> --machine\ndoctor");
             0
         }
@@ -37,6 +26,16 @@ pub fn main(args: &[String]) -> i32 {
             2
         }
     }
+}
+
+fn doctor() -> i32 {
+    println!("ok   compiler (lift builds): llvm-mingw clang (fake)");
+    if std::env::var("FAKE_DOCTOR_FAIL").is_ok() {
+        println!("FAIL free memory for compilers: 1.0 GB (fake)");
+        return 1;
+    }
+    println!("ok   free memory for compilers: 48.0 GB (fake)");
+    0
 }
 
 /// A psxrs-build from before `relink`: a file named `old` is beside this copy.
@@ -65,8 +64,7 @@ fn relink(args: &[String]) -> i32 {
     }
     eprintln!("@progress\tlink\t0\t1\n@progress\tlink\t1\t1");
     println!("lift-image.exe: linked with this runner from kept objects: 3");
-    let suffix = if cfg!(windows) { ".exe" } else { "" };
-    let player = root.join(format!("{name}{suffix}"));
+    let player = root.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
     let made = std::fs::write(&player, b"relinked player").is_ok();
     println!("@result\tok\t{}", player.display());
     if made { 0 } else { 1 }
@@ -89,35 +87,4 @@ fn info(args: &[String]) -> i32 {
         println!("icon: {icon}");
     }
     0
-}
-
-fn build(args: &[String]) -> i32 {
-    let (Some(dir), Some(name)) = (
-        super::arg_after(args, "--outdir"),
-        super::arg_after(args, "-o"),
-    ) else {
-        return 2;
-    };
-    for (stage, n) in [
-        ("load", 1),
-        ("translate", 1),
-        ("generate", 1),
-        ("compile", 3),
-    ] {
-        eprintln!("@progress\t{stage}\t{n}\t{n}");
-    }
-    if std::env::var("FAKE_FAIL").is_ok() {
-        println!("@result\terror\tfailed on purpose");
-        return 1;
-    }
-    let root = Path::new(&dir);
-    // the player's name follows the platform, as the fake nxrs-build's does (the launcher looks for it so)
-    let suffix = if cfg!(windows) { ".exe" } else { "" };
-    let (player, data) = (format!("{name}{suffix}"), root.join(format!("{name}_data")));
-    let made = std::fs::create_dir_all(&data).is_ok()
-        && std::fs::write(root.join(&player), b"fake player").is_ok()
-        && std::fs::write(data.join("lift-image.exe"), b"fake image").is_ok()
-        && std::fs::write(data.join("manifest.json"), b"{}").is_ok();
-    println!("@result\tok\t{}", root.join(&player).display());
-    if made { 0 } else { 1 }
 }

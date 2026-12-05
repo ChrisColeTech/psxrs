@@ -1,7 +1,5 @@
-//! Files and folders: reading, atomic writing, copying trees.
+//! Files and folders: reading, atomic writing, copying.
 
-use crate::constants::words_play as w;
-use crate::model::path_text::{join, native};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
@@ -16,13 +14,6 @@ pub fn exists(path: &str) -> bool {
 }
 pub fn size(path: &str) -> u64 {
     std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
-}
-
-/// The file as text (UTF-8, lossy); None when it cannot be read.
-pub fn read_text(path: &str) -> Option<String> {
-    std::fs::read(path)
-        .ok()
-        .map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 /// Up to `len` bytes from `at`.
@@ -76,36 +67,6 @@ pub fn list(dir: &str) -> Vec<(String, bool)> {
     out
 }
 
-/// A folder with at least one file anywhere under it.
-pub fn has_files(path: &str) -> bool {
-    list(path)
-        .iter()
-        .any(|(name, dir)| !*dir || has_files(&join(path, name)))
-}
-
-/// Copies `from` into `to` (created), replacing files there; counts the files.
-pub fn copy_tree(from: &str, to: &str, files: &mut usize) -> Result<(), String> {
-    std::fs::create_dir_all(to).map_err(|_| format!("{}{}", w::CANNOT_CREATE, native(to)))?;
-    for (name, dir) in list(from) {
-        let (source, target) = (join(from, &name), join(to, &name));
-        if dir {
-            copy_tree(&source, &target, files)?;
-            continue;
-        }
-        if exists(&target) && std::fs::remove_file(&target).is_err() {
-            return Err(format!("{}{}", w::CANNOT_REPLACE, native(&target)));
-        }
-        std::fs::copy(&source, &target)
-            .map_err(|_| format!("{}{}", w::CANNOT_COPY, native(&source)))?;
-        *files += 1;
-    }
-    Ok(())
-}
-
-pub fn remove_tree(path: &str) -> bool {
-    std::fs::remove_dir_all(path).is_ok()
-}
-
 pub fn copy_file(from: &str, to: &str) -> Result<(), String> {
     std::fs::copy(from, to)
         .map(|_| ())
@@ -122,9 +83,4 @@ pub fn stamp(path: &str) -> Option<(u64, u128)> {
         .ok()?
         .as_millis();
     meta.is_file().then_some((meta.len(), modified))
-}
-
-/// The bytes of a whole file.
-pub fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
-    std::fs::read(path).map_err(|e| e.to_string())
 }

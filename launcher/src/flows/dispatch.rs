@@ -3,36 +3,21 @@
 use super::surface::Surface;
 use super::{Action, App};
 use crate::constants::words_library as w;
-use crate::model::path_text::parent;
-use crate::services::{files, shell_open};
+use crate::services::shell_open;
 
 impl App {
     pub fn dispatch(&mut self, action: Action) {
         match action {
             Action::AddGame => self.pick_games(),
             Action::AddFolder => self.pick_folder(),
-            Action::ImportBuildPick => self.pick_build(),
             Action::Settings(tab) => self.show_settings(tab),
             Action::Exit => self.request_close(),
-            Action::Play => self.ask_target(false),
+            Action::Play => self.play(),
             Action::Stop => self.stop(),
-            Action::Build => self.ask_target(true),
+            Action::Build => self.start_build(),
             Action::Relink => self.start_relink(),
-            Action::PlayNative => self.play(),
-            Action::BuildNative => self.start_build(),
-            Action::BuildWeb => self.start_web_build(),
-            Action::PlayWeb => self.play_in_browser(),
             Action::Properties(tab) => self.show_properties(tab),
-            Action::InstallDlc => self.show_dlc(),
-            Action::InstallUpdates => self.show_updates(),
             Action::RemoveGame => self.remove_game(),
-            Action::InstallKeys => self.install_keys(),
-            Action::OpenKeysFolder => {
-                let dir = parent(&self.lib.keys_path);
-                if !self.lib.keys_path.is_empty() && files::is_dir(&dir) {
-                    shell_open::open(&dir);
-                }
-            }
             Action::ViewMode(m) => {
                 self.lib.view_mode = i64::from(m == 1);
                 self.save();
@@ -86,7 +71,7 @@ impl App {
         }
     }
 
-    /// The card's cover double-clicked: Play (the chooser) when it offers Play, else Properties > General.
+    /// The card's cover double-clicked: Play when it offers Play, else Properties > General.
     fn card_activate(&mut self, id: &str) {
         self.select(id);
         let plays = self

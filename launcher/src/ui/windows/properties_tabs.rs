@@ -1,25 +1,25 @@
-//! Properties' General, Build, Runtime and Artwork sections (`editGame`) in the family's page grammar:
-//! Groups of labelled rows, the explanations in the info marks' tooltips.
+//! Properties' General, Build and Artwork sections (`editGame`) in the family's page grammar: Groups
+//! of labelled rows, the explanations in the info marks' tooltips.
 
 use crate::constants::{words_library as l, words_settings as w};
 use crate::flows::App;
 use crate::flows::properties::PropertiesDraft;
-use crate::model::ini_text::DS_LAYOUTS;
 use crate::ui::widgets::field::{self, Browse};
 use crate::ui::widgets::page::{group, readout, row, rule};
 use crate::ui::widgets::rail::Icon;
-use crate::ui::widgets::select;
 use egui::Ui;
 
 const NAME_TIP: &str = "The name the library shows. The build keeps its executable name.";
-const SOURCE_TIP: &str = "The game package (NSP, XCI, NUP, an NRO) or an extracted folder (exefs/ + romfs/). The build copies its data into the game, which then plays without it.";
+const SOURCE_TIP: &str = "The game's PS4 or PS5 package (.pkg) or its game folder (eboot.bin and \
+    sce_sys/param.sfo, or app0 and sce_sys/param.json). The game reads its data from here while \
+    it plays.";
 const FOLDER_TIP: &str =
-    "Where this game's build goes: the executable, the compiled code and the caches.";
+    "Where this game's build goes: the player, the lifted program and its package, its settings.";
 const EXE_TIP: &str = "The build's file name; it is set when the game is added.";
 const WORKERS_TIP: &str =
     "Compiler processes for this game's builds; Use default follows Settings > Build defaults.";
-const LAYOUT_TIP: &str =
-    "This game's controller layout; Use default follows Settings > Controller.";
+const SETTINGS_TIP: &str = "The player's psxrs.ini (window, frame cap, controls), in the build's \
+    <name>_data.host folder; the game writes it the first time it plays.";
 const IMAGES: (&str, &[&str]) = ("Images", &["png", "jpg", "jpeg", "webp", "bmp"]);
 
 pub fn general(ui: &mut Ui, app: &App, d: &mut PropertiesDraft) {
@@ -33,11 +33,8 @@ pub fn general(ui: &mut Ui, app: &App, d: &mut PropertiesDraft) {
                 let filter = Browse::File(Some(l::GAME_FILTER));
                 field::path(ui, &mut d.source, "Source", "Choose source", filter, "");
                 if crate::ui::widgets::button::ghost(ui, w::CHOOSE_FOLDER, true).clicked()
-                    && let Some(folder) = crate::flows::pick(
-                        "Choose extracted game folder",
-                        &d.source,
-                        Browse::Folder,
-                    )
+                    && let Some(folder) =
+                        crate::flows::pick("Choose game folder", &d.source, Browse::Folder)
                 {
                     d.source = app.native(&folder);
                 }
@@ -47,14 +44,13 @@ pub fn general(ui: &mut Ui, app: &App, d: &mut PropertiesDraft) {
     rule(ui);
     group(ui, Icon::General, "About", w::ABOUT_GAME_NOTE);
     row(ui, "Format", "", |ui| readout(ui, d.game.format()));
-    let version = app.version_of(&d.game);
-    if !version.is_empty() {
-        row(ui, "Version", "", |ui| readout(ui, &version));
+    if !d.game.title_id.is_empty() {
+        row(ui, "Title ID", "", |ui| readout(ui, &d.game.title_id));
     }
     row(ui, "Status", "", |ui| readout(ui, &d.status));
 }
 
-pub fn build(ui: &mut Ui, d: &mut PropertiesDraft) {
+pub fn build(ui: &mut Ui, app: &App, d: &mut PropertiesDraft) {
     group(ui, Icon::Build, "Build", FOLDER_TIP);
     row(ui, "Build folder", FOLDER_TIP, |ui| {
         let pick = "Choose build output folder";
@@ -85,56 +81,15 @@ pub fn build(ui: &mut Ui, d: &mut PropertiesDraft) {
             .speed(0.1);
         ui.add(value.custom_formatter(move |_, _| shown.clone()));
     });
-    row(ui, "Engine", "", |ui| readout(ui, w::ENGINE_NXRS));
-}
-
-pub fn runtime(ui: &mut Ui, app: &App, d: &mut PropertiesDraft) {
-    let default = if app.lib.button_layout == "xbox" {
-        w::LAYOUT_DEFAULT_XBOX
-    } else {
-        w::LAYOUT_DEFAULT_SWITCH
-    };
-    let layouts = select::words(&[
-        (default, String::new()),
-        (w::LAYOUT_SWITCH, "switch".into()),
-        (w::LAYOUT_XBOX, "xbox".into()),
-    ]);
-    let screen_default = if app.lib.docked {
-        w::SCREEN_DEFAULT_TV
-    } else {
-        w::SCREEN_DEFAULT_HANDHELD
-    };
-    let modes = select::words(&[
-        (screen_default, String::new()),
-        (w::SCREEN_TV, "tv".into()),
-        (w::SCREEN_HANDHELD, "handheld".into()),
-    ]);
-    group(ui, Icon::Runtime, "Runtime", w::RUNTIME_NOTE);
-    row(ui, "Screen mode", w::SCREEN_TIP, |ui| {
-        select::select(ui, "Screen mode", &mut d.screen_mode, &modes);
-    });
-    row(ui, "Controller layout", LAYOUT_TIP, |ui| {
-        select::select(ui, "Controller layout", &mut d.button_layout, &layouts);
-    });
-    // 3DS titles: the screen layout (written into the game's INI on Apply)
-    if !d.ds_layout.is_empty() {
-        let screens: Vec<(&str, String)> = w::SCREENS
-            .iter()
-            .zip(DS_LAYOUTS)
-            .map(|(word, value)| (*word, value.to_string()))
-            .collect();
-        let screens = select::words(&screens);
-        row(ui, w::SCREENS_ROW, w::SCREENS_TIP, |ui| {
-            select::select(ui, w::SCREENS_ROW, &mut d.ds_layout, &screens);
+    if !d.adding {
+        let ini = d.game.settings_file();
+        row(ui, "Settings file", SETTINGS_TIP, |ui| {
+            let open = w::OPEN_SETTINGS_FILE;
+            if crate::ui::widgets::button::ghost(ui, open, app.exists(&ini)).clicked() {
+                app.open_path(&ini);
+            }
         });
     }
-    row(ui, "Graphics backend", "", |ui| readout(ui, w::VULKAN));
-    let ini = d.game.ini_path();
-    row(ui, "Settings file", w::RUNTIME_NOTE, |ui| {
-        if crate::ui::widgets::button::ghost(ui, w::OPEN_INI, app.exists(&ini)).clicked() {
-            app.open_path(&ini);
-        }
-    });
 }
 
 pub fn artwork(ui: &mut Ui, d: &mut PropertiesDraft) {

@@ -2,7 +2,7 @@
 //! a new one appears and the size of each of the launcher's surfaces.
 
 /// A child window's viewport id is a hash of this and its key: one native window per key.
-pub const VIEWPORT: &str = "nxrs-child-window";
+pub const VIEWPORT: &str = "psxrs-child-window";
 /// Its accessible node is `<title> window`.
 pub const NODE: &str = "window";
 pub const POPUP_NODE: &str = "popup";
@@ -30,16 +30,13 @@ pub const SCRIM_DARK: [u8; 4] = [0, 0, 0, 140];
 pub const SCRIM_LIGHT: [u8; 4] = [0x11, 0x18, 0x27, 89];
 pub const SCRIM_ID: &str = "child-window-scrim";
 
-/// The launcher's surfaces: (key, content width, body height, least width, least body), from the Qt
-/// dialogs' sizes (Properties 670 x 400, Settings 690 x 440, DLC 680 x 400, Updates 700 x 430).
+/// The launcher's surfaces: (key, content width, body height, least width, least body).
 pub type Surface = (&'static str, f32, f32, f32, f32);
 /// The rail work windows share one size (content width, body height, least width, least body).
 const RAIL: (f32, f32, f32, f32) = (840.0, 440.0, 730.0, 360.0);
 pub const PROPERTIES: Surface = ("properties", RAIL.0, RAIL.1, RAIL.2, RAIL.3);
 pub const ADD_GAME: Surface = ("add-game", RAIL.0, RAIL.1, RAIL.2, RAIL.3);
 pub const SETTINGS: Surface = ("settings", RAIL.0, RAIL.1, RAIL.2, RAIL.3);
-pub const DLC: Surface = ("dlc", 680.0, 400.0, 520.0, 300.0);
-pub const UPDATES: Surface = ("updates", 700.0, 430.0, 540.0, 320.0);
 /// A message or a question: its width; its body is measured from its text.
 pub const MESSAGE_WIDTH: f32 = 440.0;
 pub const MESSAGE_LEAST: f32 = 340.0;

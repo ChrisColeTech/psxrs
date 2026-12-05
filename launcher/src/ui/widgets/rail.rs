@@ -18,19 +18,11 @@ const GAP: f32 = 9.0;
 pub enum Icon {
     Engine,
     Build,
-    Controller,
     Appearance,
-    Play,
     /// a card with its title lines: what the game is
     General,
-    /// a speed dial: how the game runs
-    Runtime,
     /// a framed picture
     Artwork,
-    /// a box: add-on content
-    Dlc,
-    /// an arrow into a tray: updates
-    Updates,
     /// an "i": a message
     Info,
     /// an "!": an error (drawn in the error red)
@@ -61,13 +53,6 @@ pub fn paint(ui: &Ui, center: Pos2, kind: Icon, ink: Color32) {
             p.line_segment([at(-0.85, 0.85), at(0.35, -0.35)], s);
             p.line_segment([at(-0.3, -0.95), at(0.95, 0.3)], s);
         }
-        Icon::Controller => {
-            let body = Rect::from_center_size(center, vec2(ICON, ICON * 0.64));
-            p.rect_stroke(body, CornerRadius::same(4), s, StrokeKind::Middle);
-            p.line_segment([at(-0.62, 0.0), at(-0.18, 0.0)], s);
-            p.line_segment([at(-0.4, -0.22), at(-0.4, 0.22)], s);
-            p.circle_filled(at(0.45, -0.1), 1.3, ink);
-        }
         Icon::Appearance => {
             p.circle_stroke(center, h * 0.9, s);
             p.circle_filled(at(-0.3, -0.3), 1.5, ink);
@@ -80,11 +65,6 @@ pub fn paint(ui: &Ui, center: Pos2, kind: Icon, ink: Color32) {
             p.line_segment([at(-0.55, -0.25), at(0.55, -0.25)], s);
             p.line_segment([at(-0.55, 0.2), at(0.2, 0.2)], s);
         }
-        Icon::Runtime => {
-            p.circle_stroke(center, h * 0.9, s);
-            p.line_segment([center, at(0.45, -0.45)], s);
-            p.circle_filled(center, 1.6, ink);
-        }
         Icon::Artwork => {
             let frame = Rect::from_center_size(center, vec2(ICON, ICON * 0.8));
             p.rect_stroke(frame, CornerRadius::same(2), s, StrokeKind::Middle);
@@ -93,25 +73,6 @@ pub fn paint(ui: &Ui, center: Pos2, kind: Icon, ink: Color32) {
             p.line_segment([at(0.1, 0.25), at(0.4, 0.0)], s);
             p.line_segment([at(0.4, 0.0), at(0.8, 0.45)], s);
             p.circle_filled(at(0.4, -0.4), 1.4, ink);
-        }
-        Icon::Dlc => {
-            let lid = Rect::from_min_max(at(-0.9, -0.75), at(0.9, -0.25));
-            let body = Rect::from_min_max(at(-0.75, -0.25), at(0.75, 0.85));
-            p.rect_stroke(lid, CornerRadius::same(1), s, StrokeKind::Middle);
-            p.rect_stroke(body, CornerRadius::same(1), s, StrokeKind::Middle);
-            p.line_segment([at(-0.25, 0.1), at(0.25, 0.1)], s);
-        }
-        Icon::Updates => {
-            p.line_segment([at(0.0, -0.9), at(0.0, 0.3)], s);
-            p.line_segment([at(-0.4, -0.1), at(0.0, 0.3)], s);
-            p.line_segment([at(0.4, -0.1), at(0.0, 0.3)], s);
-            p.line_segment([at(-0.85, 0.35), at(-0.85, 0.85)], s);
-            p.line_segment([at(-0.85, 0.85), at(0.85, 0.85)], s);
-            p.line_segment([at(0.85, 0.85), at(0.85, 0.35)], s);
-        }
-        Icon::Play => {
-            let points = vec![at(-0.5, -0.8), at(0.8, 0.0), at(-0.5, 0.8)];
-            p.add(egui::Shape::convex_polygon(points, Color32::TRANSPARENT, s));
         }
         Icon::Info | Icon::Error => {
             let s = Stroke::new(2.0, ink);

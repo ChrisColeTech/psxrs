@@ -1,4 +1,4 @@
-//! The engine badge's popup (`showToolPopup`): ready, or the problem; nxrs-build's health; Open
+//! The engine badge's popup (`showToolPopup`): ready, or the problem; psxrs-build's health; Open
 //! Settings. Above the badge, kept on the window; the shared header's X, Escape or a press outside
 //! closes it.
 

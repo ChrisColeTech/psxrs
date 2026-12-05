@@ -1,4 +1,4 @@
-//! The flags' definitions (the Qt launcher's names and values); `options` reads them.
+//! The flags' definitions; `options` reads them.
 
 use clap::{Arg, ArgAction, Command};
 
@@ -16,56 +16,117 @@ pub fn command() -> Command {
             .help(help)
             .num_args(1)
     };
-    let many = |name: &'static str, v: &'static str, help: &'static str| {
-        Arg::new(name)
-            .long(name)
-            .value_name(v)
-            .help(help)
-            .action(ArgAction::Append)
-    };
-    Command::new("nxrs")
-        .about("nxrs — native game library and build launcher")
-        .version(env!("NXRS_VERSION"))
-        .arg(value("root", "directory", "Kept for older scripts; has no effect"))
+    Command::new("psxrs")
+        .about("psxrs — PS4 and PS5 game library and build launcher")
+        .version(env!("PSXRS_VERSION"))
         .arg(value("library", "file", "Use a specific library file"))
-        .arg(value("import-build", "exe", "Import an existing native game executable"))
         .arg(flag("demo", "Show a non-persistent preview library"))
         .arg(flag("list-view", "Start in the details-list view"))
         .arg(flag("show-console", "Show the build-output dock"))
-        .arg(flag("show-properties", "Open the selected game's Properties dialog"))
-        .arg(flag("show-filters", "Open the library search and filter popout"))
-        .arg(value("preview-theme", "mode", "Preview dark or light mode without saving"))
-        .arg(value("preview-accent", "color", "Preview an accent without saving"))
-        .arg(value("select-title", "title", "Select a library game by display title"))
-        .arg(value("source", "package", "Set the --select-title game's source package or extracted folder, saved before --build"))
+        .arg(flag(
+            "show-properties",
+            "Open the selected game's Properties dialog",
+        ))
+        .arg(flag(
+            "show-filters",
+            "Open the library search and filter popout",
+        ))
+        .arg(value(
+            "preview-theme",
+            "mode",
+            "Preview dark or light mode without saving",
+        ))
+        .arg(value(
+            "preview-accent",
+            "color",
+            "Preview an accent without saving",
+        ))
+        .arg(value(
+            "select-title",
+            "title",
+            "Select a library game by display title",
+        ))
+        .arg(value(
+            "source",
+            "package",
+            "Set the --select-title game's package or game folder, \
+            saved before --build",
+        ))
         .arg(value("check-image", "file", "Validate an artwork image"))
         .arg(flag("show-appearance", "Open appearance settings"))
-        .arg(flag("show-controller", "Open controller settings"))
-        .arg(value("properties-tab", "index", "Tab for --show-properties (0 General, 1 Build, 2 Runtime, 3 Artwork, 4 DLC, 5 Updates)"))
-        .arg(many("install-dlc", "package", "Install a DLC package for the --select-title game and exit (repeatable)"))
-        .arg(many("remove-dlc", "package", "Remove a DLC package from the --select-title game and exit (repeatable)"))
-        .arg(many("install-update", "package", "Add an update package to the --select-title game and exit (repeatable)"))
-        .arg(many("remove-update", "package", "Remove an update package from the --select-title game and exit (repeatable)"))
-        .arg(value("update-choice", "choice", "Version to build for the --select-title game: newest, none or an installed package"))
-        .arg(flag("show-updates", "Open the selected game's Updates window (Game > Install Updates…)"))
-        .arg(flag("build", "Build the --select-title game with its saved options and exit"))
-        .arg(flag("build-web", "Build the --select-title game for the web (the browser version) and exit"))
-        .arg(flag("relink", "Relink the --select-title game's native build (an nxrs or psxrs game) with the current engine (after a host change: the game's code is not translated or compiled again) and exit"))
-        .arg(value("serve-web", "folder", "Serve a web build folder on 127.0.0.1 (NXRS_WEB_PORT, default 8780) until closed"))
-        .arg(value("engine", "engine", "Engine of the --select-title game, saved: nxrs (before --build and the DLC/update options)"))
-        .arg(value("nxrs-build", "exe", "nxrs-build to use instead of the bundled one, saved in the library (empty: the bundled one)"))
-        .arg(value("psxrs-build", "exe", "psxrs-build to use instead of PSXRS_BUILD or the bundled one, saved in the library (empty: found)"))
-        .arg(flag("show-dlc", "Open the selected game's DLC window (Game > Install DLC…)"))
-        .arg(value("show-menu", "name", "Open a menu of the title bar (File, Game, Keys, View, Help)"))
-        .arg(value("screenshot", "png", "Save a launcher preview and exit"))
-        .arg(value("screenshot-delay", "ms", "Milliseconds before --screenshot grabs the window (default 1100)"))
-        .arg(flag("show-engine-settings", "Open Settings > Engine (nxrs-build doctor runs there)"))
-        .arg(flag("show-play-settings", "Open Settings > Play (screen mode, background pause and mute: every game)"))
-        .arg(flag("nxrs-doctor", "Run nxrs-build doctor for the configured nxrs-build, print its checks and exit (0 = all ok)"))
-        .arg(value("smoke-build", "input", "Build a synthetic test input and exit (diagnostics)"))
-        .arg(value("build-output", "directory", "Output folder for --smoke-build"))
-        .arg(flag("migrate-builds", "Move build folders of the old layout (SwitchRecomp Builds\\<name> [nxrs]) to <source folder>\\nxrs\\<name>, print what moved and exit (with --select-title: that game only)"))
-        .arg(value("show-window", "name", "Open a window: remove (Remove from library), about, build-settings (Settings > Build defaults), tool (the Build tools popover), close-build (the question a close during a build asks), play / build (the selected game's Play or Build: its Native or Web question)")
-            .value_parser(["remove", "about", "build-settings", "tool", "close-build", "play", "build"]))
-        .arg(value("show-add", "package", "Open the Add game window for a package or extracted folder"))
+        .arg(value(
+            "properties-tab",
+            "index",
+            "Tab for --show-properties (0 General, 1 Build, \
+            2 Artwork)",
+        ))
+        .arg(flag(
+            "build",
+            "Build the --select-title game with its saved options and exit",
+        ))
+        .arg(flag(
+            "relink",
+            "Relink the --select-title game's build with the current \
+            psxrs-build (after a host change: the game's code is not translated or compiled \
+            again) and exit",
+        ))
+        .arg(value(
+            "psxrs-build",
+            "exe",
+            "psxrs-build to use instead of PSXRS_BUILD or the one \
+            beside the launcher, saved in the library (empty: found)",
+        ))
+        .arg(value(
+            "show-menu",
+            "name",
+            "Open a menu of the title bar (File, Game, View, Help)",
+        ))
+        .arg(value(
+            "screenshot",
+            "png",
+            "Save a launcher preview and exit",
+        ))
+        .arg(value(
+            "screenshot-delay",
+            "ms",
+            "Milliseconds before --screenshot grabs the window \
+            (default 1100)",
+        ))
+        .arg(flag(
+            "show-engine-settings",
+            "Open Settings > Engine (psxrs-build doctor runs \
+            there)",
+        ))
+        .arg(flag(
+            "doctor",
+            "Run psxrs-build doctor for the configured psxrs-build, print its \
+            checks and exit (0 = all ok)",
+        ))
+        .arg(value(
+            "smoke-build",
+            "input",
+            "Add a package or game folder to the --library and \
+            build it into --build-output, then exit (diagnostics)",
+        ))
+        .arg(value(
+            "build-output",
+            "directory",
+            "Output folder for --smoke-build",
+        ))
+        .arg(
+            value(
+                "show-window",
+                "name",
+                "Open a window: remove (Remove from library), about, \
+            build-settings (Settings > Build defaults), tool (the Build tools popover), \
+            close-build (the question a close during a build asks)",
+            )
+            .value_parser(["remove", "about", "build-settings", "tool", "close-build"]),
+        )
+        .arg(value(
+            "show-add",
+            "package",
+            "Open the Add game window for a package or game \
+            folder",
+        ))
 }

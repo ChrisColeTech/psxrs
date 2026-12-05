@@ -24,6 +24,7 @@ fn y_of(l: LPARAM) -> i32 {
 
 /// SAFETY (whole module): every call is a documented Win32 call on our own window handle.
 fn frame_thickness(hwnd: HWND) -> i32 {
+    // SAFETY: reads the DPI and system metrics of our own window.
     unsafe {
         let dpi = GetDpiForWindow(hwnd);
         GetSystemMetricsForDpi(SM_CYSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER, dpi)
@@ -37,6 +38,7 @@ fn clear_max() {
 }
 
 unsafe fn hit_test(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    // SAFETY: the message our own window was sent, handed to its default procedure unchanged.
     let standard = unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
     if standard != HTCLIENT as LRESULT {
         return standard; // left, right and bottom resize borders
@@ -51,12 +53,15 @@ unsafe fn hit_test(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRES
         right: 0,
         bottom: 0,
     };
+    // SAFETY: our own window, and two locals that outlive the calls.
     unsafe {
         ScreenToClient(hwnd, &mut pt);
         GetClientRect(hwnd, &mut client);
     }
     let border = frame_thickness(hwnd);
-    if unsafe { IsZoomed(hwnd) } == 0 && pt.y < border {
+    // SAFETY: reads whether our own window is maximized.
+    let zoomed = unsafe { IsZoomed(hwnd) } != 0;
+    if !zoomed && pt.y < border {
         let code = if pt.x < border * 2 {
             HTTOPLEFT
         } else if pt.x >= client.right - border * 2 {
@@ -70,6 +75,7 @@ unsafe fn hit_test(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRES
 }
 
 unsafe fn system_menu(hwnd: HWND, x: i32, y: i32) {
+    // SAFETY: our own window's system menu, shown and answered on this (its) thread.
     unsafe {
         let menu = GetSystemMenu(hwnd, 0);
         if menu.is_null() {
@@ -114,6 +120,8 @@ pub unsafe extern "system" fn subclass(
     _data: usize,
 ) -> LRESULT {
     let max = wparam == HTMAXBUTTON as WPARAM;
+    // SAFETY: Windows calls this on the window's thread with a message for our own window; each
+    // arm reads its documented parameters and passes the rest to the default subclass procedure.
     unsafe {
         match msg {
             WM_NCCALCSIZE if wparam != 0 => {

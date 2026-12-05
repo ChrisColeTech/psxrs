@@ -40,7 +40,7 @@ fn check(label: &str, checked: bool, action: Action) -> Item {
     }
 }
 
-/// Relink host, for an nxrs or psxrs game with a native build: beside Build; disabled with its reason.
+/// Relink host, for a game whose build is there: beside Build; disabled with its reason.
 fn relink(app: &App) -> Vec<Item> {
     let Some(id) = app.selected_id().filter(|id| app.offers_relink(id)) else {
         return Vec::new();
@@ -71,27 +71,24 @@ pub fn menu(app: &App, name: &str) -> Vec<Item> {
         "File" => vec![
             cmd(m::ADD_GAME, m::KEY_ADD, true, Action::AddGame),
             cmd(m::ADD_FOLDER, "", true, Action::AddFolder),
-            cmd(m::IMPORT_BUILD, "", true, Action::ImportBuildPick),
             Item::Separator,
             cmd(m::SETTINGS, "", true, Action::Settings(0)),
             Item::Separator,
             cmd(m::EXIT, m::KEY_EXIT, true, Action::Exit),
         ],
-        // one Play and one Build: each asks Native or Web (owner, 2026-11-27)
-        "Game" => vec![
-            cmd(m::PLAY, "", e.play, Action::Play),
-            cmd(e.stop_label, "", e.stop, Action::Stop),
-            cmd(app.build_label(), m::KEY_BUILD, e.build, Action::Build),
-            Item::Separator,
-            cmd(m::INSTALL_DLC, "", e.per_game, Action::InstallDlc),
-            cmd(m::INSTALL_UPDATES, "", e.per_game, Action::InstallUpdates),
-            Item::Separator,
-            cmd(m::REMOVE, "", e.remove, Action::RemoveGame),
-        ],
-        "Keys" => vec![
-            cmd(m::INSTALL_KEYS, "", true, Action::InstallKeys),
-            cmd(m::KEYS_FOLDER, "", true, Action::OpenKeysFolder),
-        ],
+        "Game" => {
+            let mut items = vec![
+                cmd(m::PLAY, "", e.play, Action::Play),
+                cmd(e.stop_label, "", e.stop, Action::Stop),
+                cmd(m::BUILD, m::KEY_BUILD, e.build, Action::Build),
+            ];
+            items.extend(relink(app));
+            items.extend([
+                Item::Separator,
+                cmd(m::REMOVE, "", e.remove, Action::RemoveGame),
+            ]);
+            items
+        }
         "View" => vec![
             check(m::GALLERY, app.lib.view_mode == 0, Action::ViewMode(0)),
             check(m::LIST, app.lib.view_mode == 1, Action::ViewMode(1)),
@@ -126,7 +123,7 @@ pub fn context(app: &App) -> Vec<Item> {
     let e = enabled(app);
     let mut items = vec![
         cmd(m::PLAY, "", e.play, Action::Play),
-        cmd(app.build_label(), m::KEY_BUILD, e.build, Action::Build),
+        cmd(m::BUILD, m::KEY_BUILD, e.build, Action::Build),
     ];
     items.extend(relink(app));
     items.extend([
@@ -151,6 +148,5 @@ pub fn add_menu() -> Vec<Item> {
     vec![
         cmd(m::ADD_GAME, m::KEY_ADD, true, Action::AddGame),
         cmd(m::ADD_FOLDER, "", true, Action::AddFolder),
-        cmd(m::IMPORT_BUILD, "", true, Action::ImportBuildPick),
     ]
 }

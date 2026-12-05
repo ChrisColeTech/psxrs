@@ -23,7 +23,7 @@ fn state(action: &str, status: &str, enabled: bool, attention: bool) -> CardStat
     }
 }
 
-/// `other_build`: some game is building; `tools_ready`: nxrs-build can build.
+/// `other_build`: some game is building; `tools_ready`: psxrs-build was found.
 pub fn card_state(
     f: &Facts,
     running: bool,
@@ -47,13 +47,6 @@ pub fn card_state(
     if f.has_build {
         return state(m::PLAY, w::READY, true, false);
     }
-    if f.update_pending {
-        return state(m::REBUILD, w::UPDATE_CHANGED, can_build, true);
-    }
-    // nothing native to play, but a web build: nothing needs attention (the card plays it)
-    if f.web_build {
-        return state(m::BUILD, w::READY_WEB, can_build, false);
-    }
     state(
         m::BUILD,
         if f.build_incomplete {
@@ -74,12 +67,8 @@ pub fn status_for(f: &Facts, demo: bool, building: bool, running: bool) -> &'sta
         w::BUILDING
     } else if running {
         w::RUNNING
-    } else if f.update_pending {
-        w::UPDATE_CHANGED_LIST
     } else if f.has_build {
         w::READY
-    } else if f.web_build {
-        w::READY_WEB
     } else {
         w::BUILD_NEEDED
     }

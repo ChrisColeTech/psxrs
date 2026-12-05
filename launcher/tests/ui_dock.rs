@@ -9,10 +9,10 @@ use egui::accesskit::Role;
 use egui::{Event, PointerButton, Pos2, pos2, vec2};
 use egui_kittest::kittest::Queryable;
 use egui_kittest::{Harness, HarnessBuilder};
-use nxrs_launcher::constants::panes as p;
-use nxrs_launcher::flows::App;
-use nxrs_launcher::services::jobs::noop;
-use nxrs_launcher::ui::shell::Shell;
+use psxrs_launcher::constants::panes as p;
+use psxrs_launcher::flows::App;
+use psxrs_launcher::services::jobs::noop;
+use psxrs_launcher::ui::shell::Shell;
 
 fn harness(app: App, size: [f32; 2]) -> Harness<'static, Shell> {
     HarnessBuilder::default()

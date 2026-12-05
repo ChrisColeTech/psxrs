@@ -1,47 +1,53 @@
-//! The flags parse as the Qt launcher's did.
+//! The flags parse, and which of them run without a window.
 
 use super::*;
 #[test]
-fn flags_parse_as_before() {
+fn flags_parse() {
     let o = parse_from([
-        "nxrs",
+        "psxrs",
         "--library",
         "l.json",
-        "--install-dlc",
-        "a.nsp",
-        "--install-dlc",
-        "b.nsp",
         "--select-title",
-        "Kart",
+        "Tetris",
+        "--build",
         "--screenshot-delay",
         "50",
     ])
     .unwrap();
     assert_eq!(o.library.as_deref(), Some("l.json"));
-    assert_eq!(o.install_dlc, vec!["a.nsp".to_string(), "b.nsp".into()]);
+    assert_eq!(o.select_title.as_deref(), Some("Tetris"));
     assert_eq!(o.screenshot_delay, 50);
-    assert!(o.headless());
+    assert!(o.build && o.headless());
     let o = parse_from([
-        "nxrs",
+        "psxrs",
         "--demo",
         "--show-properties",
         "--properties-tab",
-        "3",
+        "2",
     ])
     .unwrap();
     assert!(o.demo && o.show_properties && !o.headless());
-    assert_eq!(o.properties_tab, 3);
-    assert!(parse_from(["nxrs", "--bogus"]).is_err());
+    assert_eq!(o.properties_tab, 2);
+    assert!(parse_from(["psxrs", "--bogus"]).is_err());
+    // what psxrs cannot do has no flag
+    for gone in [
+        "--build-web",
+        "--install-dlc",
+        "--nxrs-build",
+        "--engine",
+        "--migrate-builds",
+    ] {
+        assert!(parse_from(["psxrs", gone, "x"]).is_err(), "{gone}");
+    }
 }
 
-/// The capture openers: a named window (one of four), the Add game window for a package.
+/// The capture openers: a named window, the Add game window for a package.
 #[test]
 fn show_window_takes_known_names() {
-    let o = parse_from(["nxrs", "--show-window", "remove", "--show-add", "k.nsp"]).unwrap();
+    let o = parse_from(["psxrs", "--show-window", "remove", "--show-add", "t.pkg"]).unwrap();
     assert_eq!(o.show_window.as_deref(), Some("remove"));
-    assert_eq!(o.show_add.as_deref(), Some("k.nsp"));
+    assert_eq!(o.show_add.as_deref(), Some("t.pkg"));
     assert!(!o.headless());
-    assert!(parse_from(["nxrs", "--show-window", "nothing"]).is_err());
-    let o = parse_from(["nxrs", "--show-window", "play"]).unwrap();
-    assert_eq!(o.show_window.as_deref(), Some("play"));
+    assert!(parse_from(["psxrs", "--show-window", "nothing"]).is_err());
+    assert!(parse_from(["psxrs", "--show-window", "play"]).is_err());
 }
