@@ -106,7 +106,7 @@ pub(crate) fn target_channels(
 }
 
 /// What the texture is and the view the program's `shape` reads it through.
-pub(super) fn texture(
+pub(crate) fn texture(
     texture: &Texture,
     shape: ImageShape,
 ) -> Result<(TextureKey, TextureView), Error> {

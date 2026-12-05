@@ -13,6 +13,9 @@ pub const THIN_1D: u32 = 13;
 pub const THIN_2D: u32 = 14;
 pub const THICK_1D: u32 = 19;
 pub const LINEAR_GENERAL: u32 = 31;
+/// A PS5 texture's tile mode is this plus its gfx10 swizzle mode: no PS4 T# has a mode past
+/// 31 (five bits).
+pub const GFX10_SWIZZLES: u32 = 32;
 
 /// A micro tile is 8 x 8 elements (and four slices deep when it is thick).
 pub const MICRO_TILE: u32 = 8;

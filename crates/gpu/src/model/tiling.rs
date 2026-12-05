@@ -5,8 +5,10 @@
 mod address;
 mod layout;
 mod macro_tile;
+mod swizzle;
 
 pub use layout::{Level, Surface, SurfaceLayout};
+pub use swizzle::Swizzle;
 
 use super::Error;
 use crate::constants::tiling::*;
@@ -20,6 +22,9 @@ pub enum Arrangement {
     /// Micro tiles spread over pipes and banks (2D). A tile holding more than this many bytes
     /// is split across slices; `None` never splits one sample's tile.
     Macro { split: Option<u32> },
+    /// The PS5's blocks, in this gfx10 swizzle mode (`swizzle`). A volume's are thick when
+    /// the order is.
+    Swizzled { mode: u32 },
 }
 
 /// The order of the elements inside a micro tile.
@@ -53,6 +58,10 @@ impl TileMode {
             DEPTH_2D_64..=DEPTH_2D_1K => {
                 let split = Some(64 << (index - DEPTH_2D_64));
                 (Macro { split }, Order::Thin)
+            }
+            GFX10_SWIZZLES.. => {
+                let mode = index - GFX10_SWIZZLES;
+                (Arrangement::Swizzled { mode }, Order::Thin)
             }
             other => {
                 return Err(Error::Unsupported(format!(

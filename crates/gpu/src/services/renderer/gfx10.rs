@@ -10,6 +10,7 @@ pub(crate) mod code;
 mod color;
 mod depth;
 mod depth_log;
+pub(crate) mod dispatch_images;
 mod fetch;
 mod fixed;
 pub(super) mod htile;

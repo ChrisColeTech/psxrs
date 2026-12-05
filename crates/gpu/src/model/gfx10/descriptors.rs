@@ -14,18 +14,57 @@
 //!   bits that only gfx10 uses must be 0.
 
 use super::surfaces::{Format, LINEAR, ROW_ALIGNMENT, Target};
-use crate::constants::tiling::LINEAR_GENERAL;
+use crate::constants::tiling::{GFX10_SWIZZLES, LINEAR_GENERAL};
 use crate::model::descriptors::{Sampler, Texture};
+use crate::model::texture_format::element;
 
 /// The formats taken, each with the data format and number type that the PS4's descriptors and
-/// both consoles' colour targets have for the same texels, and a texel's bytes. They are
-/// `8_UNORM` and `8_8_8_8_UNORM` (red in the first byte; a target has it in either order).
-/// reference-matched for format 1: rps5e `ps5gpu/src/pipeline/sharps.rs:314`, AnyPS5
+/// both consoles' colour targets have for the same texels (`8_8_8_8_UNORM` has red in the
+/// first byte; a target has it in either order). reference-matched: rps5e
+/// `ps5gpu/src/pipeline/sharps.rs:314-401` (the device format of each number), AnyPS5
 /// `Graphics/include/VertexInput.hpp:42` (its vertex formats have the same numbers).
-const FORMATS: [(u32, (u32, u32), u32); 2] = [(1, (1, 0), 1), (56, (10, 0), 4)];
+const FORMATS: [(u32, (u32, u32)); 34] = [
+    (1, (1, 0)),
+    (2, (1, 1)),
+    (7, (2, 0)),
+    (8, (2, 1)),
+    (13, (2, 7)),
+    (14, (3, 0)),
+    (15, (3, 1)),
+    (22, (4, 7)),
+    (23, (5, 0)),
+    (24, (5, 1)),
+    (29, (5, 7)),
+    (36, (6, 7)),
+    (50, (9, 0)),
+    (56, (10, 0)),
+    (57, (10, 1)),
+    (64, (11, 7)),
+    (65, (12, 0)),
+    (66, (12, 1)),
+    (71, (12, 7)),
+    (77, (14, 7)),
+    (128, (1, 9)),
+    (129, (3, 9)),
+    (130, (10, 9)),
+    (169, (35, 0)),
+    (170, (35, 9)),
+    (171, (36, 0)),
+    (172, (36, 9)),
+    (173, (37, 0)),
+    (174, (37, 9)),
+    (175, (38, 0)),
+    (176, (38, 1)),
+    (177, (39, 0)),
+    (178, (39, 1)),
+    (179, (40, 0)),
+];
 const TYPE_2D: u32 = 9;
+const TYPE_3D: u32 = 10;
 /// What neither reference reads, in word 5.
 const UNREAD: u32 = 7 << 20;
+/// A volume's depth less one, in word 4 (a 2D image's last layer, which must be 0).
+const DEPTH_BITS: u32 = 0x1fff;
 
 /// The least level, and the bits around the width and the height.
 const FIRST_BITS: [u32; 2] = [0xfff << 8, 3 << 12 | 0xf << 28];
@@ -35,13 +74,13 @@ const THIRD_BITS: u32 = 0xff << 12 | 7 << 25;
 /// Clamp modes and the anisotropy ratio; levels; the bias and the four filters.
 const SAMPLER_BITS: [u32; 4] = [0xfff, 0xff_ffff, 0x0ff0_3fff, 0];
 
-/// A 2D texture of one level and one layer, uncompressed, as the renderer's own descriptor,
-/// with its swizzle mode.
+/// A 2D texture or a volume of one level and one layer, as the renderer's own descriptor, with
+/// its swizzle mode.
 #[derive(Clone, Copy, Debug)]
 pub struct Image {
     pub texture: Texture,
     pub swizzle: u32,
-    /// The bytes of one texel.
+    /// The bytes of one element (a texel, or a compressed format's block).
     texel: u32,
 }
 
@@ -49,11 +88,18 @@ impl Image {
     pub fn from_words(words: [u32; 8]) -> Result<Self, String> {
         let [low, second, size, third, rest @ ..] = words;
         let other = second & FIRST_BITS[0] | size & FIRST_BITS[1] | third & THIRD_BITS;
-        let rest = [rest[0], rest[1] & !UNREAD, rest[2], rest[3]];
+        let kind = third >> 28;
+        let depth = match kind {
+            TYPE_3D => (rest[0] & DEPTH_BITS) + 1,
+            _ => 1,
+        };
+        let rest = [rest[0] & !DEPTH_BITS, rest[1] & !UNREAD, rest[2], rest[3]];
         let format = second >> 20 & 0x1ff;
         let known = FORMATS.iter().find(|known| known.0 == format);
-        let taken = other == 0 && rest == [0; 4] && third >> 28 == TYPE_2D;
-        let Some((_, (data, number), texel)) = known.filter(|_| taken) else {
+        let one_layer = kind == TYPE_3D || words[4] & DEPTH_BITS == 0;
+        let taken = other == 0 && rest == [0; 4] && one_layer && matches!(kind, TYPE_2D | TYPE_3D);
+        let found = known.and_then(|(_, pair)| Some((*pair, element(pair.0)?.0)));
+        let Some(((data, number), texel)) = found.filter(|_| taken) else {
             return Err(format!("a texture with the words {words:08x?}"));
         };
         let width = (second >> 30 | (size & 0xfff) << 2) + 1;
@@ -63,8 +109,8 @@ impl Image {
             width,
             height: (size >> 14 & 0x3fff) + 1,
             pitch: width,
-            data_format: *data,
-            number_format: *number,
+            data_format: data,
+            number_format: number,
             channels: [select(0), select(1), select(2), select(3)],
             base_level: 0,
             last_level: 0,
@@ -72,8 +118,8 @@ impl Image {
             // The PS4's, which nothing reads for a texture over a target (`in_memory`).
             tile_mode: 0,
             padded: false,
-            kind: TYPE_2D,
-            depth: 1,
+            kind,
+            depth,
             base_layer: 0,
             last_layer: 0,
             neo: false,
@@ -82,20 +128,29 @@ impl Image {
         Ok(Self {
             texture,
             swizzle,
-            texel: *texel,
+            texel,
         })
     }
 
-    /// The texture as linear rows in memory, for the PS4's texture code: its general linear
-    /// mode has the same rows when the pitch is this one. **A row is padded to 256 bytes.**
-    /// Word 4, which could give another pitch, is 0 here. reference-matched, the same in both:
-    /// rps5e `ps5gpu/src/tiling_layout.rs:143-168` (`linear_mips`), AnyPS5
+    /// The texture as the PS4's texture code reads it from memory: in a swizzle mode
+    /// (`GFX10_SWIZZLES`, `tiling::Swizzle`), or in linear rows, which the PS4's general linear
+    /// mode has when the pitch is this one. **A linear row is padded to 256 bytes.** Word 4,
+    /// which could give another pitch, is 0 here. reference-matched, the same in both: rps5e
+    /// `ps5gpu/src/tiling_layout.rs:143-168` (`linear_mips`), AnyPS5
     /// `TextureTiling.cpp:26-28,166-200` (`FillLinearMipLayout`).
     pub fn in_memory(&self) -> Result<Texture, String> {
         if self.swizzle != LINEAR {
+            let tile_mode = GFX10_SWIZZLES + self.swizzle;
+            return Ok(Texture {
+                tile_mode,
+                ..self.texture
+            });
+        }
+        let compressed = element(self.texture.data_format).is_some_and(|(_, side)| side > 1);
+        if self.texture.kind != TYPE_2D || compressed {
             return Err(format!(
-                "a texture in memory at {:#x} with swizzle mode {}, which isn't linear",
-                self.texture.address, self.swizzle
+                "a linear volume or compressed texture at {:#x}",
+                self.texture.address
             ));
         }
         // What a select of a channel that the format doesn't have reads wasn't looked into.

@@ -1,5 +1,8 @@
 #[path = "../../../../src/services/platform/compute.rs"]
 mod compute;
+#[allow(dead_code)]
+#[path = "../../../../src/services/platform/compute_images.rs"]
+mod compute_images;
 #[path = "../../../../src/services/platform/compute_objects.rs"]
 mod compute_objects;
 #[path = "../../../../src/services/platform/context.rs"]

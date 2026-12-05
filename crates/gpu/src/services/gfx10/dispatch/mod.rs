@@ -6,7 +6,9 @@
 //! buffers (`submission.rs`). So a dispatch sees what every packet before it wrote, and every
 //! packet after it sees what it wrote, which is what the packets' acquire/release pairs ask
 //! for and more. A draw recorded before it read its memory when it was recorded, and no draw
-//! writes guest memory, so no draw has to be finished first.
+//! writes guest memory, so no draw has to be finished first. A dispatch with images runs on
+//! the renderer's device after the draws recorded before it, since one may sample an image
+//! it stores to; the device keeps what it stores (`renderer/gfx10/dispatch_images.rs`).
 //!
 //! **What else runs at the same time** (`OtherWork`), which the check needs:
 //! - the same queue, other queues and the GPU's own copies: nothing, for the reason above;
@@ -21,6 +23,7 @@
 //! memory, so it is compiled and checked but not run.
 
 mod device;
+mod images;
 mod program;
 
 use std::sync::Mutex;
@@ -32,7 +35,8 @@ use crate::constants::HOST;
 use crate::constants::gfx10_dispatch::{FORCE_START_AT_000, START, USE_THREAD_DIMENSIONS};
 use crate::formats::pm4;
 use crate::model::Error;
-use crate::services::platform::Compute;
+use crate::services::phases::{Phase, timed};
+use crate::services::platform::{Compute, DispatchRun};
 use program::{Modules, refused};
 
 /// The modules, and the device's compute objects once a dispatch has needed them.
@@ -92,9 +96,10 @@ pub(super) fn run(
     };
     let mut read = read_dword;
     let shader = |error: shader::Error| refused(&format!("isn't run: {error}"));
-    let bindings = module
+    let mut bindings = module
         .buffer_memory(&user_data, &mut read)
         .map_err(shader)?;
+    let textures = images::bind(module, &user_data, &mut read, &mut bindings)?;
     let others = OtherWork {
         same_queue: nothing(),
         other_queues: nothing(),
@@ -114,16 +119,31 @@ pub(super) fn run(
     if stored.is_empty() {
         return Ok(());
     }
+    let source = outside
+        .source
+        .ok_or_else(|| refused("has no device to run on"))?;
     let compute = match compute {
         Some(compute) => compute,
         empty => {
-            let source = outside
-                .source
-                .ok_or_else(|| refused("has no device to run on"))?;
             let context = source.host()?.lock()?.context().clone();
             empty.insert(Compute::create(context)?)
         }
     };
-    checked.run(|inputs| device::run(compute, outside.memory, inputs, &stored))?;
+    checked.run(|inputs| {
+        let execute = |bindings: &[_], memories: &[_]| {
+            if textures.is_empty() {
+                return compute.run(inputs.spirv, bindings, memories, inputs.groups);
+            }
+            let run = DispatchRun {
+                spirv: inputs.spirv,
+                bindings,
+                memories,
+                groups: inputs.groups,
+            };
+            let mut renderer = timed(Phase::Waits, || source.host()?.renderer())?;
+            renderer.dispatch_gfx10(compute, run, &textures, outside.guest)
+        };
+        device::run(execute, outside.memory, inputs, &stored)
+    })?;
     Ok(())
 }

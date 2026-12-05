@@ -9,7 +9,7 @@ use shader::{BoundMemory, DispatchInputs};
 use super::program::refused;
 use crate::constants::gfx10_dispatch::BINDING_LIMIT;
 use crate::model::Error;
-use crate::services::platform::{Binding, Compute, Kind};
+use crate::services::platform::{Binding, Kind};
 
 /// Reads a binding's memory.
 fn read(memory: &dyn GuestAccess, bound: &BoundMemory) -> Result<Vec<u8>, Error> {
@@ -52,17 +52,21 @@ fn write_changed(
     Ok(written)
 }
 
-/// Runs the checked inputs. `stored` are the bindings the module stores to. Answers how many
+/// Runs the checked inputs with `execute`, which is given the buffers and their memories and
+/// answers the memories after. `stored` are the bindings the module stores to. An image's
+/// memory isn't copied: the device has its texels (`dispatch_images.rs`). Answers how many
 /// dwords it changed.
 pub(super) fn run(
-    compute: &mut Compute,
+    execute: impl FnOnce(&[Binding], &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error>,
     memory: &dyn GuestAccess,
     inputs: &DispatchInputs<'_>,
     stored: &[u32],
 ) -> Result<usize, Error> {
     let mut memories = Vec::new();
     let mut bindings = Vec::new();
-    for bound in &inputs.memory {
+    let buffer = |bound: &&BoundMemory| inputs.buffers.iter().any(|it| it.0 == bound.binding);
+    let buffers: Vec<&BoundMemory> = inputs.memory.iter().filter(buffer).collect();
+    for bound in &buffers {
         bindings.push(Binding {
             binding: bound.binding,
             kind: Kind::Storage,
@@ -83,9 +87,9 @@ pub(super) fn run(
         });
         memories.push(words);
     }
-    let after = compute.run(inputs.spirv, &bindings, &memories, inputs.groups)?;
+    let after = execute(&bindings, &memories)?;
     let mut changed = 0;
-    for (index, bound) in inputs.memory.iter().enumerate() {
+    for (index, bound) in buffers.iter().enumerate() {
         if stored.contains(&bound.binding) {
             let address = bound.range.address;
             changed += write_changed(memory, address, &memories[index], &after[index])?;

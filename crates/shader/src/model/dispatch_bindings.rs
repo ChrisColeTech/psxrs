@@ -5,21 +5,24 @@ use super::dispatch_module::{DispatchModule, refuse};
 use super::draw_values::{DrawValues, ReadDword};
 use super::{BoundMemory, Error, MemoryRange};
 use crate::constants::gfx10::ADDRESS_HIGH_MASK;
-use crate::constants::{BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT};
+use crate::constants::{
+    BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, IMAGE_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_SHORT_DWORDS,
+};
 
 impl DispatchModule {
     /// Each buffer binding's memory: from its V#'s address, the record count, times the
     /// stride when it has one. That is all an access in range can reach, and the check then
-    /// shows that every access is in range. A module with an image or a sampler is refused:
-    /// no dispatch binds them yet.
+    /// shows that every access is in range. An image's memory comes from its T#
+    /// (`image_words`), which whoever runs the dispatch knows the layout of. A module with a
+    /// sampler is refused: no dispatch binds one yet.
     pub fn buffer_memory(
         &self,
         user_data: &[u32],
         read: ReadDword<'_>,
     ) -> Result<Vec<BoundMemory>, Error> {
         let plan = &self.shader.resources;
-        if !plan.images.is_empty() || !plan.samplers.is_empty() {
-            return refuse("a dispatch with an image or a sampler has no device path yet");
+        if !plan.samplers.is_empty() {
+            return refuse("a dispatch with a sampler has no device path yet");
         }
         let mut values = DrawValues::new(&self.shader.ir, user_data, read);
         let mut found = Vec::new();
@@ -39,6 +42,31 @@ impl DispatchModule {
                 binding: buffer.binding,
                 range: MemoryRange { address, bytes },
             });
+        }
+        Ok(found)
+    }
+
+    /// Each image binding's T#, by binding. A short T# leaves its upper four words zero.
+    pub fn image_words(
+        &self,
+        user_data: &[u32],
+        read: ReadDword<'_>,
+    ) -> Result<Vec<(u32, [u32; 8])>, Error> {
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        let mut found = Vec::new();
+        for image in &self.shader.resources.images {
+            let count = match image.short_descriptor {
+                true => IMAGE_DESCRIPTOR_SHORT_DWORDS,
+                false => IMAGE_DESCRIPTOR_DWORDS,
+            };
+            let mut words = [0; 8];
+            for (index, word) in (0..).zip(words.iter_mut().take(count)) {
+                let Some(path) = image.location.offset(index) else {
+                    return refuse(format!("no word {index} after {}", image.location));
+                };
+                *word = values.at(&path)?;
+            }
+            found.push((image.binding, words));
         }
         Ok(found)
     }

@@ -922,6 +922,67 @@ the draw log for textured draws, and look again at the p5/p6 slowdown with
 `cache/pipelines.bin` at close (the player does this; nothing else in the package
 changes).
 
+### Images in dispatches: GTA VI past `373d02fd` (from `2e661426`)
+
+1. **The texel store's check** (`shader` `model/dispatch_texels.rs`): each coordinate is a
+   constant or a constant plus the thread's place on one dispatch axis (thread number with
+   factor 1, group number with the group's size, an axis that takes one value ignored); no
+   two coordinates follow one axis, every axis on which threads differ is followed, nothing
+   wraps. Two texel stores through one binding must have the same place. A T# in a table
+   (no T# at compile time) is checked against the shape the instruction gave
+   (`ImageShape::of_type`). `373d02fd`'s coordinates pass.
+2. **Images in the dispatch** (`gpu` `services/gfx10/dispatch/images.rs`,
+   `renderer/gfx10/dispatch_images.rs`, `platform/compute_images.rs`,
+   `platform/render/stored.rs`): each image's `BoundMemory` is all its T# covers (the
+   layout's bytes); `DispatchModule::image_words` gives the T#s, `buffer_memory` no longer
+   refuses images (samplers still). A dispatch with images runs on the renderer's device
+   after the draws recorded before it: sampled images are untiled from guest memory and bound
+   as `SAMPLED_IMAGE` (a fetch, no sampler); stored ones are `STORAGE_IMAGE`s **kept on the
+   device by address** (`Held::stored`), their texels read from guest memory only the first
+   time, left in `SHADER_READ_ONLY_OPTIMAL` behind a barrier. `Rendered` records each stored
+   image's range: guest use of it is refused by name, like a target's. The device feature
+   `shaderStorageImageWriteWithoutFormat` is on when the device has it (a store is refused by
+   name without it), and a format without `STORAGE_IMAGE` is refused by name.
+3. **Guest images** (`model/tiling/swizzle.rs`): gfx10 `SW_256B/4KB/64KB` `_S` and `_D`
+   (modes 1, 2, 5, 6, 9, 10), thin, and thick volumes for 5 and 9 (rps5e's tables, which it
+   checked against the console's address library); `_X`/`_T` modes and levels past 0 are
+   refused by name. A PS5 T#'s tile mode is `GFX10_SWIZZLES` (32) plus its swizzle mode. The
+   T# reader takes 2D and 3D, one level, 34 formats (rps5e `sharps.rs:314-401`, mapped to
+   the PS4 data/number pairs the texture code has), including 56 and 71.
+
+**Tests:** `shader gfx10_image_store` (the 3D store passes its check for one group and for
+GTA VI's [5, 5, 33] place, SPIR-V valid; coordinates that ignore a group axis are refused,
+"coordinate 0", "the same texel", "coordinate 1"; the first failed before: "no check yet").
+`gpu gfx10_swizzle` (block bits, 4 KiB S and D, thick 8 x 8 x 8; the 1 x 1 image is 4,096
+bytes and the volume 125 x 4,096; a 40 x 36 surface reads out as rows). `gfx10_texture_words`
+updated (mode 27 now names its swizzle mode; format 2 is taken). `os ps5_agc_memory_queries`
+(below). **Device, bus 04, validation layer on:** `gpu gfx10_dispatch_images` runs
+`shaders.rpf@9e93be9` (hash `373d02fd`) through the AGC submit call twice, [5, 5, 33] groups,
+T#s in a table at `s[2:3]` and two constant pointers at `+0x40` (as the disassembly loads
+them): passes, the volume's guest memory unchanged (kept on the device), no validation
+message besides the layer's own `VUID-VkDeviceCreateInfo-pNext-pNext` (1.3.268 doesn't know
+depth-clamp-control's structure; not this change).
+
+**Runs (bus 04, `quiet_play.py`, branch host, `gta6-slots`, draw log on).**
+- q1 (60 s): **past the dispatch**; stopped on `sceAgcDcbAcquireMem` (thread 19): engine 1,
+  operations `0x4000000` (a depth flush), which the port refused because the references
+  differ. Fixed in `os` `ps5_agc/acquire.rs` with rps5e's rule, read from the module
+  (`builders.rs:206-232`): bit 14, base 0x100, all blocks, the first-level invalidate made
+  whole, bit 12 dropped. AnyPS5 doesn't change the bits. Test: GTA VI's call builds those
+  words (it was a refusal before).
+- q2 (90 s): past that; stops at a later dispatch, program `0x14a41c200` (hash `94382e5b`):
+  **`buffer_store_format_xyzw` has no gfx10 rule** (the compute agent's memory group).
+  Until then every frame is still the four-draw empty frame (1,050 draws: 524 UI pass, 263 and
+  263 into the two display buffers); no textured draw, black sheets.
+
+**Handover (next, in order).** (1) `buffer_store_format_xyzw` (compute track), then rerun.
+(2) Draws that sample a stored image: `resource_textures.rs` refuses them by name now
+(`Rendered::is_stored`); bind the kept image (`Held::stored`) as a `Bound` variant like
+`Target`, with the T#'s view (3D). (3) Draw textures now go through the gfx10 swizzles and
+3D (shape check moved to `textures::texture`); untried in a run. (4) Levels past 0 in gfx10
+modes (the mip tail) and the `_X` modes when a T# needs them. Not proven: the values the
+volume holds (no read-back of a kept image yet; the program's constants were zeros).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

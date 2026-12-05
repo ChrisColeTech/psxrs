@@ -39,19 +39,27 @@ fn a_row_is_padded_to_256_bytes() {
 fn another_channel_layout_pitch_or_level_is_refused() {
     let mut green = plane(AT, SIZE);
     green[3] = (green[3] & !7) | 5;
+    let image = Image::from_words(green).expect("a texture");
+    let error = image.in_memory().expect_err("of one channel");
+    assert!(error.contains("of one channel"), "{error}");
+    // A swizzle mode with an XOR has no rule (`tiling::Swizzle`).
     let mut tiled = plane(AT, SIZE);
     tiled[3] |= 27 << 20;
-    for (words, named) in [(green, "of one channel"), (tiled, "isn't linear")] {
-        let image = Image::from_words(words).expect("a texture");
-        let error = image.in_memory().expect_err(named);
-        assert!(error.contains(named), "{error}");
-    }
+    let image = Image::from_words(tiled).expect("a texture");
+    let surface = image
+        .in_memory()
+        .expect("swizzled")
+        .surface()
+        .expect("a surface");
+    let error = surface.layout().expect_err("mode 27").to_string();
+    assert!(error.contains("swizzle mode 27"), "{error}");
     let mut pitched = plane(AT, SIZE);
     pitched[4] = 255;
     let mut levels = plane(AT, SIZE);
     levels[3] |= 1 << 16;
     let mut format = plane(AT, SIZE);
-    format[1] += 1 << 20;
+    // 8_USCALED: the modules read floats.
+    format[1] += 2 << 20;
     for words in [pitched, levels, format] {
         assert!(Image::from_words(words).is_err(), "{words:08x?}");
     }

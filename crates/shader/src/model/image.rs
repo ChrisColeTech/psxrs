@@ -16,6 +16,16 @@ pub enum ImageShape {
 }
 
 impl ImageShape {
+    /// The shape of a T# type (word 3, bits 28 to 31): 2D, 3D, a cube or a 2D array.
+    pub fn of_type(kind: u32) -> Option<Self> {
+        match kind {
+            9 => Some(Self::Plane),
+            10 => Some(Self::Volume),
+            11 | 13 => Some(Self::Layers),
+            _ => None,
+        }
+    }
+
     /// How many address registers hold the coordinates.
     pub fn coordinates(self) -> usize {
         match self {
