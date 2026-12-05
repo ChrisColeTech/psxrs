@@ -1273,6 +1273,33 @@ no stop for 500 s, 24.3 fps mean; past the notices to ROCKSTAR GAMES LEGAL TERMS
 (Privacy Policy text, crocodile art; sheet 014), where each Cross toggled the privacy box
 (sheet 019). The scenario now ticks both boxes and confirms.
 
+**u13 (`76a5b868`, the full scenario):** both boxes ticked (sheet 015), Confirm, and the game
+goes to its loading screen (dark blue-grey, spinner at the bottom right; sheet 016). At 415 s
+it stops: **packet 30 of a jumped-to buffer is a `DMA_DATA` copy of 0xf00 bytes from memory
+(`0x104b6df100`) to `0x1060480000`, the first bytes of a render target drawn earlier**, which
+`Checked` refuses ("whose memory does not hold what was drawn"). The load reuses a target's
+memory for other data.
+
+**Handover (next, in order).**
+1. **A write into a drawn target's memory** (the u13 stop). On the console memory is memory:
+   the DMA replaces those bytes, the rest keeps the drawn texels. The faithful fix mirrors the
+   stored images' read-back (`renderer/gfx10/stored_back.rs`): copy the target's texels out,
+   tile them into guest memory (`Surface::write_level`), let the device forget the target, then
+   let the write through. That needs the gfx10 64 KiB `_R_X`/`_S_X` swizzle (target swizzle
+   mode 27; `model/tiling/swizzle.rs` refuses the `_X` modes) for 4-byte and 1-byte texels,
+   and the DCC keys left as "uncompressed" (0xff) after the read-back. Forgetting the target
+   without the read-back would be a guess about texels the title may still read: not done.
+   A draw log run (`PSXRS_X6_DRAW_LOG`) would show what the target was (its size, format) and
+   whether anything reads it after.
+2. Then rerun `gta6-play` (500 s): past the loading screen toward the intro; extend the
+   scenario with movement when gameplay shows.
+3. Perf at the menus is 27-30 fps with 1-2 flips a frame; not looked at.
+
+**Unproven.** The SRGB, one-channel and fast-clear paths were checked against GTA VI's own
+words and the device (validation layer silent), but not against console pictures; a UNORM T#
+over a PS4 SRGB target now reads raw bytes (as the console does), not run on a PS4 title.
+Fast-clear code 0x20 (the register colour) and 0xff keys after a draw still stop by name.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
