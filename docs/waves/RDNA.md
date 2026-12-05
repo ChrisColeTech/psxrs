@@ -1239,6 +1239,29 @@ Lead's priority (after merging `541d4c38`): 468 programs get their T#s from
 `s_buffer_load` refusal before, 0 after; programs stopping first at an image's descriptor went
 370 → 401, the T#s that are now `BufferWord`s of a V#.
 
+## W-BUFFERS batch 6: SDWA byte and word selects (2026-12-05)
+
+Merged `gameplay-60fps` at `a66922c1` first (`472c99f5`).
+
+**Ranking (the scan's `shader-gfx10-programs.tsv`, compute and pixel).** A row's count is the
+programs whose only missing forms are that row's; the next row is counted with the rows before
+it done. Compute: SDWA 101, then VOP3P 99, typed buffer loads (MTBUF) 47, global (FLAT with a
+register pair) 38, cross-lane (DPP, `permlane`, swizzle, permute) 13-62 depending on what is done
+before. Pixel: SDWA 198 (228 after `s_*` row 0x2d), cross-lane 229 and VOP3P 772 once SDWA and
+exports are done. The first blockers of the 3,822 compute programs (`gfx10_coverage_dumps`):
+MTBUF 813, SDWA sign extension 401 + 295, DPP 109, `s_getpc_b64` 102, `buffer_atomic_add` 99,
+SDWA carry forms 97. So the order is: SDWA, VOP3P, cross-lane, MTBUF, global addresses and
+stores, then the rest of the list.
+
+**Plan.** The decoder reads each source's sign-extension bit (bits 19 and 27; 22 and 30 stay
+refused). The lowering keeps the selects in one control (`model/sdwa.rs`) with the modifiers
+the operation runs with. The translator (`translate/sdwa.rs`) reads each selected part (shift,
+mask, extend), lets the operation run on it from a slot only it uses, and writes the result to
+its part of the destination (pad with zeros, extend the sign, or keep the other bits): one rule
+for every operation that has one, as the ISA describes SDWA. This replaces `Control::Halves`.
+The test interpreter takes the selects and destination parts from the ISA text; every case runs
+against it and on the device (`gpu gfx10_arithmetic`).
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures

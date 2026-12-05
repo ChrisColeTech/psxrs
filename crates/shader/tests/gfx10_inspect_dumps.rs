@@ -46,8 +46,18 @@ fn listing(named: &Named) -> String {
     let decoded = match disassemble_gfx10(shader.wave, &named.program.code) {
         Ok(decoded) => decoded,
         Err(error) => {
-            // LLVM's listing, for a program this decoder doesn't read to its end.
+            // LLVM's listing, for a program this decoder doesn't read to its end, after the
+            // dwords where it stops (LLVM drops a dword it can't read, so its places drift).
             writeln!(list, "; this decoder stops: {error}; LLVM's listing").expect("write");
+            if let shader::Error::Decode { offset, .. } = error {
+                let words = named.program.code.get(offset..).unwrap_or_default();
+                let words: Vec<String> = words
+                    .chunks_exact(4)
+                    .take(3)
+                    .map(|word| format!("{:08x}", u32::from_le_bytes([word[0], word[1], word[2], word[3]])))
+                    .collect();
+                writeln!(list, "; dwords there: {}", words.join(" ")).expect("write");
+            }
             let mut place = 0;
             for line in gfx10_support::llvm::disassemble(shader.wave, &named.program.code).lines {
                 writeln!(list, "{:04x}  {}", place / 4, line.text).expect("write");

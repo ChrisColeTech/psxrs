@@ -161,7 +161,7 @@ vop1	17	v_cvt_f32_ubyte0	1	1	los
 vop1	18	v_cvt_f32_ubyte1	1	1	los
 vop1	19	v_cvt_f32_ubyte2	1	1	los
 vop1	20	v_cvt_f32_ubyte3	1	1	los
-vop1	32	v_fract_f32	1	1	-
+vop1	32	v_fract_f32	1	1	anos
 vop1	33	v_trunc_f32	1	1	anlos
 vop1	34	v_ceil_f32	1	1	anlos
 vop1	35	v_rndne_f32	1	1	anlos
@@ -172,8 +172,8 @@ vop1	42	v_rcp_f32	1	1	anlos
 vop1	43	v_rcp_iflag_f32	1	1	-
 vop1	46	v_rsq_f32	1	1	anlos
 vop1	51	v_sqrt_f32	1	1	anos
-vop1	53	v_sin_f32	1	1	-
-vop1	54	v_cos_f32	1	1	-
+vop1	53	v_sin_f32	1	1	anos
+vop1	54	v_cos_f32	1	1	anos
 vop1	55	v_not_b32	1	1	ls
 vop1	56	v_bfrev_b32	1	1	ls
 vop1	57	v_ffbh_u32	1	1	ls
@@ -204,9 +204,9 @@ vop2	31	v_mac_f32	1	1 1	alno
 vop2	32	v_madmk_f32	1	1 1	K
 vop2	33	v_madak_f32	1	1 1	k
 vop2	37	v_add_nc_u32	1	1 1	s
-vop2	38	v_sub_nc_u32	1	1 1	-
-vop2	39	v_subrev_nc_u32	1	1 1	-
-vop2	40	v_add_co_ci_u32	1	1 1 m	cl
+vop2	38	v_sub_nc_u32	1	1 1	s
+vop2	39	v_subrev_nc_u32	1	1 1	s
+vop2	40	v_add_co_ci_u32	1	1 1 m	cls
 vop2	42	v_subrev_co_ci_u32	1	1 1 m	cl
 vop2	43	v_fmac_f32	1	1 1	-
 vop2	45	v_fmaak_f32	1	1 1	k

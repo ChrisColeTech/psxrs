@@ -1,4 +1,4 @@
-use shader::gfx10::{Control, Instruction, Operand, Register, SdwaSelect};
+use shader::gfx10::{Control, Instruction, Operand, Register, SdwaSelect, SdwaUnused};
 
 use super::float::{self, combine, flushed, half_toward_zero, normalized};
 use super::vector_more as more;
@@ -25,15 +25,57 @@ fn reads_floats(name: &str) -> bool {
         || combine(name, [0.0; 3], false).is_some()
 }
 
+/// A byte's or word's place in a register and its width.
+fn field(part: SdwaSelect) -> Option<(u32, u32)> {
+    match part {
+        SdwaSelect::Byte(byte) => Some((8 * u32::from(byte), 8)),
+        SdwaSelect::Word(half) => Some((16 * u32::from(half), 16)),
+        SdwaSelect::Dword => None,
+    }
+}
+
+/// SDWA: the source's selected part, moved to the low bits and extended with its sign
+/// (`sext`) or with zeros. The modifiers then act on that word.
+fn selected(instruction: &Instruction, index: usize, word: u32) -> u32 {
+    let Control::Sdwa(control) = instruction.control else {
+        return word;
+    };
+    let part = control.sources.get(index).copied().flatten();
+    let Some((shift, width)) = part.and_then(field) else {
+        return word;
+    };
+    let low = word >> shift & ((1 << width) - 1);
+    let sign = control.sign[index] && low >> (width - 1) != 0;
+    if sign { low | !0 << width } else { low }
+}
+
+/// SDWA: the result in its part of the destination; the other bits are zero, the part's sign,
+/// or the old bits.
+fn placed(instruction: &Instruction, old: u32, word: u32) -> u32 {
+    let Control::Sdwa(control) = instruction.control else {
+        return word;
+    };
+    let Some((part, unused)) = control.destination else {
+        return word;
+    };
+    let Some((shift, width)) = field(part) else {
+        return word;
+    };
+    let mask = ((1_u32 << width) - 1) << shift;
+    let value = word << shift & mask;
+    match unused {
+        SdwaUnused::Pad => value,
+        SdwaUnused::Preserve => old & !mask | value,
+        SdwaUnused::SignExtend if word >> (width - 1) & 1 != 0 => value | !0 << (shift + width),
+        SdwaUnused::SignExtend => value,
+    }
+}
+
 /// The result's scale and clamp, from either long form.
 fn result(instruction: &Instruction, word: u32) -> u32 {
     let (output, clamp) = match instruction.control {
         Control::Output { output, clamp } => (output, clamp),
-        Control::Sdwa(control) => {
-            let destination = control.destination.map(|(part, _)| part);
-            assert!(destination.is_none_or(|part| part == SdwaSelect::Dword));
-            (control.output, control.clamp)
-        }
+        Control::Sdwa(control) => (control.output, control.clamp),
         _ => (0, false),
     };
     if output == 0 && !clamp {
@@ -125,18 +167,9 @@ impl Machine<'_> {
             return self.image(instruction);
         }
         let mut words = [0; 3];
-        for (word, source) in words.iter_mut().zip(&instruction.sources) {
+        for (index, (word, source)) in words.iter_mut().zip(&instruction.sources).enumerate() {
             if source.dwords == 1 {
-                *word = modified(source, self.word(source));
-            }
-        }
-        if let Control::Sdwa(control) = instruction.control {
-            for (word, part) in words.iter_mut().zip(control.sources) {
-                *word = match part {
-                    Some(SdwaSelect::Word(half)) => *word >> (16 * half) & 0xffff,
-                    Some(SdwaSelect::Byte(byte)) => *word >> (8 * byte) & 0xff,
-                    Some(SdwaSelect::Dword) | None => *word,
-                };
+                *word = modified(source, selected(instruction, index, self.word(source)));
             }
         }
         let flush = self.flush && reads_floats(name);
@@ -157,6 +190,10 @@ impl Machine<'_> {
             self.scalar[Self::number(destination.register)] = words[0];
             return;
         }
+        let old = match destination.register {
+            Register::Vgpr(number) => self.vector[usize::from(number)],
+            other => panic!("{other:?}"),
+        };
         if let Some(carry) = &instruction.carry {
             let incoming = match instruction.sources.get(2) {
                 Some(source) => self.mask(Self::number(source.register)) & 1,
@@ -164,13 +201,9 @@ impl Machine<'_> {
             };
             let (value, out) = more::carried(name, [words[0], words[1]], incoming)
                 .unwrap_or_else(|| panic!("{name}"));
-            self.set_vector(&destination, 0, value);
+            self.set_vector(&destination, 0, placed(instruction, old, value));
             return self.set_mask(Self::number(carry.register), u64::from(self.on() && out));
         }
-        let old = match destination.register {
-            Register::Vgpr(number) => self.vector[usize::from(number)],
-            other => panic!("{other:?}"),
-        };
         if let Control::Interpolate { attribute, channel } = instruction.control {
             let [origin, along, across] = self.world.plane(attribute, channel);
             let weight = f32::from_bits(words[0]);
@@ -190,7 +223,8 @@ impl Machine<'_> {
         if name == "v_cndmask_b32" {
             let picks_second = self.long(&instruction.sources[2]) & 1 != 0;
             let chosen = if picks_second { words[1] } else { words[0] };
-            return self.set_vector(&destination, 0, result(instruction, chosen));
+            let value = placed(instruction, old, result(instruction, chosen));
+            return self.set_vector(&destination, 0, value);
         }
         if ["v_mac_f32", "v_fmac_f32"].contains(&name) {
             words[2] = if flush { flushed(old) } else { old };
@@ -202,6 +236,6 @@ impl Machine<'_> {
             Some(value) => result(instruction, value.to_bits()),
             None => result(instruction, integer(name, words)),
         };
-        self.set_vector(&destination, 0, value);
+        self.set_vector(&destination, 0, placed(instruction, old, value));
     }
 }

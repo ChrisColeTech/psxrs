@@ -1,12 +1,12 @@
 use super::compares::same_compare;
+use super::sdwa;
 use super::vector_rows::{OWN_MORE, SAME_MORE};
-use super::{no_rule, operands, own_record, record, refuse};
-use crate::constants::gfx10::FIELD_SDWA;
+use super::{no_rule, operands, own_record, record};
 use crate::constants::gfx10_opcodes::{
     vintrp as own_interp, vop1 as own1, vop2 as own2, vop3 as own3, vopc as ownc,
 };
 use crate::constants::opcodes::{vintrp, vop};
-use crate::model::gfx10::{self, SdwaControl, SdwaSelect, SdwaUnused};
+use crate::model::gfx10;
 use crate::model::{Class, Control, Error, Instruction};
 
 /// The opcode's class and number in the table, whatever form it was read from, and the gfx7
@@ -83,52 +83,23 @@ const OWN: [(&str, u16); 24] = [
     ("vop3", own3::V_CVT_PK_I16_I32),
 ];
 
-/// The halves an addition takes of its sources, when it writes a whole dword. The decoder
-/// refuses sign extension, so each is extended with zeros.
-fn halves(instruction: &gfx10::Instruction) -> Option<Control> {
-    let gfx10::Control::Sdwa(control) = instruction.control else {
-        return None;
-    };
-    let key = (instruction.operation.class, instruction.operation.number);
-    let plain = control.destination == Some((SdwaSelect::Dword, SdwaUnused::Pad))
-        && (control.output, control.clamp) == (0, false);
-    if key != ("vop2", own2::V_ADD_NC_U32) || !plain || whole(&control) {
-        return None;
-    }
-    let mut parts = [None; 2];
-    for (part, select) in parts.iter_mut().zip(control.sources) {
-        *part = match select? {
-            SdwaSelect::Word(half) => Some(half),
-            SdwaSelect::Dword => None,
-            SdwaSelect::Byte(_) => return None,
-        };
-    }
-    Some(Control::Halves(parts))
-}
-
-/// An SDWA form whose every select is the whole dword only adds scalar sources and modifiers
-/// to the short form. `halves` has the only other ones with a rule.
-fn whole(control: &SdwaControl) -> bool {
-    let sources = control.sources.iter().flatten();
-    matches!(
-        control.destination,
-        None | Some((SdwaSelect::Dword, SdwaUnused::Pad))
-    ) && sources.copied().all(|part| part == SdwaSelect::Dword)
-}
-
-/// The source and result modifiers, from whichever form has them.
+/// The source and result modifiers, from whichever form has them, and the parts an SDWA form
+/// reads and writes.
 fn modifiers(instruction: &gfx10::Instruction) -> Result<Control, Error> {
-    if let Some(control) = halves(instruction) {
-        return Ok(control);
+    let control = modifiers_only(instruction)?;
+    match &instruction.control {
+        gfx10::Control::Sdwa(sdwa) if !sdwa::whole(sdwa) => {
+            sdwa::parts(instruction, sdwa, control)
+        }
+        _ => Ok(control),
     }
+}
+
+fn modifiers_only(instruction: &gfx10::Instruction) -> Result<Control, Error> {
     let (output, clamp) = match &instruction.control {
         gfx10::Control::None => (0, false),
         gfx10::Control::Output { output, clamp } => (*output, *clamp),
-        gfx10::Control::Sdwa(control) if whole(control) => (control.output, control.clamp),
-        gfx10::Control::Sdwa(_) => {
-            let reason = "a byte or word of a register has no rule";
-            return Err(refuse(instruction, FIELD_SDWA, reason));
-        }
+        gfx10::Control::Sdwa(control) => (control.output, control.clamp),
         _ => return Err(no_rule(instruction)),
     };
     let bits = |set: fn(&gfx10::Operand) -> bool| {

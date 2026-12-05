@@ -15,6 +15,7 @@ pub mod pixel;
 pub mod read_address;
 pub mod scalar_cases;
 pub mod scan;
+pub mod sdwa_cases;
 pub mod shared_program;
 pub mod text;
 pub mod title;

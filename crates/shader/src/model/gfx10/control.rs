@@ -20,6 +20,8 @@ pub struct SdwaControl {
     pub destination: Option<(SdwaSelect, SdwaUnused)>,
     /// One per source the instruction encodes (one for VOP1, two for VOP2 and VOPC).
     pub sources: [Option<SdwaSelect>; 2],
+    /// `sext`: each source's selected part is extended with its sign, not with zeros.
+    pub sign: [bool; 2],
     /// Output scale: 0 none, 1 times two, 2 times four, 3 half.
     pub output: u8,
     pub clamp: bool,
