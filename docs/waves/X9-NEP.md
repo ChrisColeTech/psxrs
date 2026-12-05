@@ -75,3 +75,62 @@ its time in the profile run `20261204-164057-nep-fix1`), then the interpreter's 
 8.5 ms: reads 4.1, programs 1.2, batch waits 0.7), then the present (0.36 ms). Its sum sits at
 16.5–17.5 ms, so about half the frames run just past a vblank. Reaching the gate (median ≤ 16.67,
 p95 ≤ 17.5) needs about 1 ms off that sum: lift speed (LIFT-SPEED items 4–6) or the reads phase.
+
+## 3. Wave NEP2: steady 60 in combat (branch `wave-nep2` from `gameplay-60fps` @ `e5423a62`)
+
+Goal: combat rows of `neptunia-play` (bus 04) at median ≤ 16.7 ms and mean ≥ 59.8 fps, no crash,
+picture correct; Tetris regression after.
+
+**Profile first** (`build\play\20261204-183349-prof0`, `neptunia-profile`, this branch's host,
+the package from main; combat rows 330–467 s: median 16.70, mean 59.4 fps, p95 17.6):
+- Thread 1 in combat: own work about 35% of the frame (lifted 20–24%, runner 7–9%, outside
+  2–6%), the rest in one `sceKernelWaitEqueue` at `0x1407498d1`.
+- That wait follows `sceVideoOutSubmitFlip` (a CPU flip, call site `0x1407498b8`): the title
+  submits its buffer, flips, and waits for the flip's event. The flip completes only after the
+  command thread has run the buffer, presented, and passed the host fps limit, so the frame is
+  guest work + interpreter + present + limit, end to end.
+- The fps limit's wait is on that path: frames whose flip row took over 0.6 ms (the limit
+  waited) ran 16.67 ms; the rest (21% of combat rows) ran 17.9 ms on average. The limit pads
+  the fast frames; the slow ones are whole-path work over 16.7 ms.
+- The title's draw command buffers rotate over three frame contexts (`0x8001e6150`,
+  `0x800be6148`, `0x8015e6140`, diagnostic run `…-diag`, not kept), so it is built for a GPU a
+  frame or two behind the CPU.
+
+**Plan.** On the console a CPU flip is shown at a vblank whatever the GPU is doing; only
+`sceGnmSubmitAndFlipCommandBuffers` waits for the work before it. So a CPU flip's completion
+(status, label, event) need not wait for the command thread: it is queued at the call and
+completes at its present-or-vblank time by the flip rate (`pacing.rs`), while its present is
+still queued in order behind the submitted work (the picture is unchanged). The guest is still
+held at a flip while more than one frame is ahead of the command thread (`queue::AHEAD`), which
+the three contexts cover. The frame becomes max(guest work, interpreter), each well under 16.7 ms.
+`PSXRS_CPU_FLIP_IN_ORDER=1` keeps the old order (AnyPS5 has the same switch: a title that relies
+on its frame being done at the flip can ask for it). Files: `os/src/video_out_flip.rs`,
+`video_out_constants.rs`, `os/tests/video_out_queued_flips.rs`.
+
+**First run: the title does rely on the order for its memory** (`…-cpuflip`, not kept). At
+about 175 s (a scene change) the interpreter, a frame behind, read a draw's index buffer at
+`0x8b53bcec0` after the guest had already unmapped it ("has no view (not mapped)"), and the
+graphics stopped. On the console that frame's GPU work was long done when the title let the
+memory go. Fix: the lift protocol's `UNMAP` and `PROTECT` first wait for the command thread's
+queued work (`Access::settle` → `Graphics::settled`, `lift_protocol/protect.rs`), so memory
+leaves the guest only once no queued draw can read it. A thread that unmaps waits up to one
+interpreter frame; the frame's own path does not.
+
+**Results** (bus 04, `neptunia-play`, combat rows 330–467 s; load 8–11%):
+
+| Run | median | mean fps | p95 | p99 | rolling 60 s min |
+|---|---:|---:|---:|---:|---:|
+| baseline `20261204-180853-nep-final2` (main's lead run) | 16.763 | 59.31 | 17.72 | 19.46 | 59.13 |
+| profile `20261204-183349-prof0` (sampler on) | 16.696 | 59.39 | 17.62 | 20.15 | — |
+| CPU flips + settle `20261204-185444-cpuflip2` | 16.646 | 59.80 | 17.30 | 17.62 | 59.78 |
+| the same + a flip-rate log `20261204-190702-rate` | 16.645 | 59.82 | 17.25 | 17.61 | 59.77 |
+
+Both runs: route complete (297 steps, exit 0, no runtime fault); the sheets show the title,
+story, tutorials and the fight drawn correctly through the end. The frame rows are now the
+presents: the guest completes a flip a vblank apart (59.94 Hz), the command thread runs about
+a frame behind it, and the host fps limit paces the presents. **What is left of the mean**: the
+ceiling is the console's 59.94 Hz; the rest is about 0.12 fps of game-side bursts (76, 35, 41,
+55 ms in a row at ~429 s, and one at ~330 s, in every run including the baseline and the
+profile). Their interpreter phases are ordinary and the flip rate never changes (`…-rate`
+logged every `sceVideoOutSetFlipRate` change: none), so the guest itself takes about 200 ms
+there; not diagnosed.

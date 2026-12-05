@@ -53,7 +53,7 @@ impl Graphics {
 
     /// Waits for what was queued before, when the caller isn't the command thread: for a call
     /// that must see the GPU's work done, as it was when submits ran at once.
-    fn settled(&self) -> Result<(), RegistryError> {
+    pub(super) fn settled(&self) -> Result<(), RegistryError> {
         match self.queue.other_thread() {
             Some(thread) => thread.drain(),
             None => Ok(()),

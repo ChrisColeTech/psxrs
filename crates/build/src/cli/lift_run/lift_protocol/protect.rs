@@ -5,12 +5,17 @@
 //! `PROTECT` is done by the runner with real page protection, so the guest's own writes, and
 //! the host's straight into its memory, are refused by the system. An image linked before that
 //! request existed answers `ERROR`, which fails the call by name.
+//!
+//! `UNMAP` and `PROTECT` first wait for the GPU work queued so far (`Access::settle`): the
+//! guest may run a frame ahead of the command thread (a CPU flip completes without waiting for
+//! it, X9-NEP §3), and on the console that work was done before the title let its memory go.
 
 use os::{Protections, RegistryError};
 
 use super::channel::Channel;
-use super::guest_access::Access;
+use super::guest_access::{Access, Settle};
 use crate::constants::guest::MAP_PAGE;
+use std::sync::OnceLock;
 
 pub(super) fn protect(
     (channel, thread): (&Channel, u64),
@@ -25,6 +30,7 @@ pub(super) fn protect(
     // Guest code is lifted, not run from its pages, so they never need to be executable.
     let access = Protections::access(protection) & (Protections::READ | Protections::WRITE);
     let request = format!("PROTECT {address:x} {size:x} {access:x}");
+    settle(&memory.settle)?;
     let line = memory
         .watch
         .changing_range((address, size), || channel.transact(thread, &request))
@@ -73,6 +79,7 @@ pub(super) fn unmap(
     (address, size): (u64, u64),
 ) -> Result<(), RegistryError> {
     let request = format!("UNMAP {address:x} {size:x}");
+    settle(&memory.settle)?;
     let line = memory
         .watch
         .changing_range((address, size), || channel.transact(thread, &request))
@@ -83,6 +90,15 @@ pub(super) fn unmap(
     memory.protections.forget(address, size)
 }
 
+/// Waits for the queued GPU work, when the run has a GPU that queues it (`hook` is set).
+fn settle(hook: &OnceLock<Settle>) -> Result<(), RegistryError> {
+    hook.get().map_or(Ok(()), |settle| settle())
+}
+
 fn protocol_error(import: &'static str, detail: impl Into<String>) -> RegistryError {
     RegistryError::new("lift protocol", import, detail)
 }
+
+#[cfg(test)]
+#[path = "tests/protect_settle.rs"]
+mod tests;
