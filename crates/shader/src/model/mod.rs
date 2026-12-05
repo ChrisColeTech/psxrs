@@ -64,6 +64,6 @@ pub use plan::{
     BufferResource, BuiltResource, CompiledShader, DrawWord, FetchedResource, ImageResource,
     ResourcePlan, SamplerResource,
 };
-pub use program::{Carry, ExportTarget, Loop, Operation, Program, RecordAccess, Value};
+pub use program::{Carry, ExportTarget, Loop, Operation, Program, RecordAccess, UserWord, Value};
 pub use untyped_format::UntypedFormat;
 pub use vertex::{FetchAttribute, FetchShader, VertexInput};

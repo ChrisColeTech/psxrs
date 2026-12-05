@@ -1,6 +1,7 @@
 use shader::gfx10::{Control, Instruction, Operand, Register, SdwaSelect};
 
 use super::float::{self, combine, flushed, half_toward_zero, normalized};
+use super::vector_more as more;
 use super::{EXEC, Machine};
 
 /// A source with its modifiers: the absolute value first, then the sign.
@@ -19,7 +20,7 @@ fn modified(operand: &Operand, mut word: u32) -> u32 {
 /// from the one that takes the floor.
 fn reads_floats(name: &str) -> bool {
     name == "v_cvt_flr_i32_f32"
-        || (name.starts_with("v_cmp") && name.ends_with("_f32"))
+        || (name.starts_with("v_cmp") && name.ends_with("_f32") && !name.contains("class"))
         || float::unary(name, 0.0).is_some()
         || combine(name, [0.0; 3], false).is_some()
 }
@@ -58,7 +59,7 @@ fn compare(name: &str, a: u32, b: u32) -> bool {
         "ne_u32" => a != b,
         "le_u32" => a <= b,
         "gt_u32" => a > b,
-        other => panic!("compare {other}"),
+        other => more::compare(other, a, b).unwrap_or_else(|| panic!("compare {other}")),
     }
 }
 
@@ -104,7 +105,7 @@ fn integer(name: &str, [a, b, c]: [u32; 3]) -> u32 {
             let held = |word: u32| (word as i32).clamp(-0x8000, 0x7fff) as u32;
             pair(held(a), held(b))
         }
-        other => panic!("{other}"),
+        other => more::integer(other, [a, b, c]).unwrap_or_else(|| panic!("{other}")),
     }
 }
 
@@ -169,12 +170,12 @@ impl Machine<'_> {
         }
         if let Some(outcome) = name.strip_prefix("v_cmpx_") {
             let holds = self.on() && compare(outcome, words[0], words[1]);
-            return self.set_wide(EXEC, u64::from(holds));
+            return self.set_mask(EXEC, u64::from(holds));
         }
         let destination = instruction.destination.expect("a destination");
         if let Some(outcome) = name.strip_prefix("v_cmp_") {
             let holds = self.on() && compare(outcome, words[0], words[1]);
-            return self.set_wide(Self::number(destination.register), u64::from(holds));
+            return self.set_mask(Self::number(destination.register), u64::from(holds));
         }
         // The only lane that can be on is the one followed. With none on, lane 0 is read.
         if name == "v_readfirstlane_b32" {
@@ -182,11 +183,14 @@ impl Machine<'_> {
             return;
         }
         if let Some(carry) = &instruction.carry {
-            let incoming = self.long(&instruction.sources[2]) & 1;
-            let sum = u64::from(words[0]) + u64::from(words[1]) + incoming;
-            let out = u64::from(self.on() && sum >> 32 != 0);
-            self.set_vector(&destination, 0, sum as u32);
-            return self.set_wide(Self::number(carry.register), out);
+            let incoming = match instruction.sources.get(2) {
+                Some(source) => self.mask(Self::number(source.register)) & 1,
+                None => 0,
+            };
+            let (value, out) = more::carried(name, [words[0], words[1]], incoming)
+                .unwrap_or_else(|| panic!("{name}"));
+            self.set_vector(&destination, 0, value);
+            return self.set_mask(Self::number(carry.register), u64::from(self.on() && out));
         }
         let old = match destination.register {
             Register::Vgpr(number) => self.vector[usize::from(number)],

@@ -112,6 +112,26 @@ pub struct Program {
     pub untyped: Vec<WordPath>,
     /// A compute program's dword accesses with `idxen`, by the value that places them.
     pub records: Vec<RecordAccess>,
+    /// What the module was compiled for: user-data word `index`, masked, is `value`. A
+    /// formatted store's V# sets them; a dispatch whose words differ needs another module.
+    pub requires: Vec<UserWord>,
+}
+
+/// One user-data word's bits a module depends on.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct UserWord {
+    pub index: usize,
+    pub mask: u32,
+    pub value: u32,
+}
+
+impl UserWord {
+    /// Whether a dispatch's user data has these bits.
+    pub fn holds(&self, user_data: &[u32]) -> bool {
+        user_data
+            .get(self.index)
+            .is_some_and(|word| word & self.mask == self.value)
+    }
 }
 
 /// A dword a compute program loads or stores with `idxen`: `place` is the load's dword number

@@ -102,20 +102,21 @@ fn a_group_every_device_takes_compiles_and_a_larger_one_is_refused_with_its_numb
         binary.registers.workgroup_size = size;
         compile(&binary).map(|compiled| compiled.spirv)
     };
-    for group in [[1, 1, 1], [32, 1, 1], [8, 8, 1], [4, 4, 4], [128, 1, 1]] {
+    #[rustfmt::skip] // gfx10's own limit is 1,024 threads; the device's are a dispatch's.
+    let groups = [[1, 1, 1], [32, 1, 1], [8, 8, 1], [4, 4, 4],
+        [128, 1, 1], [16, 16, 1], [1024, 1, 1], [32, 32, 1]];
+    for group in groups {
         let spirv = size(group).expect("compiles");
         valid(&spirv);
         // OpExecutionMode <main> LocalSize: six words, opcode 16, mode 17.
-        let mode = spirv
-            .windows(6)
-            .find(|words| words[0] == 6 << 16 | 16 && words[2] == 17);
+        let local = |words: &[u32]| words[0] == 6 << 16 | 16 && words[2] == 17;
+        let mode = spirv.windows(6).find(|words| local(words));
         assert_eq!(mode.expect("a local size")[3..], group);
     }
     for (group, reason) in [
-        ([0, 1, 1], "0 threads on an axis that takes 1 to 128"),
-        ([1, 129, 1], "129 threads on an axis that takes 1 to 128"),
-        ([1, 1, 65], "65 threads on an axis that takes 1 to 64"),
-        ([16, 16, 1], "256 threads, 128 over the 128"),
+        ([0, 1, 1], "0 threads on an axis that takes 1 to 1024"),
+        ([1, 1025, 1], "1025 threads on an axis that takes 1 to 1024"),
+        ([64, 32, 1], "2048 threads, 1024 over the 1024"),
     ] {
         let error = size(group).expect_err("too large").to_string();
         assert!(error.contains("field COMPUTE_NUM_THREAD"), "{error}");

@@ -7,7 +7,7 @@ use super::{
     ShaderRegisters, ShaderStage,
 };
 use crate::constants::agc::*;
-use crate::constants::{ERROR_WAVE64_ONLY, FIELD_COMPUTE_RESOURCES};
+use crate::constants::{ERROR_WAVE_SIZE, FIELD_COMPUTE_RESOURCES};
 
 fn refuse(field: &'static str, reason: impl Into<String>) -> Error {
     Error::decode(Generation::Gfx10, 0, field, reason)
@@ -51,8 +51,9 @@ impl AgcProgram {
     /// must be what the program declares.
     pub fn binary(&self, user_sgprs: Vec<u32>) -> Result<ShaderBinary, Error> {
         let shader = &self.shader;
-        if shader.wave != WaveSize::Wave64 {
-            return Err(Error::InvalidMetadata(ERROR_WAVE64_ONLY));
+        // A vertex program's primitive prologue is only read for waves of 64.
+        if shader.wave != WaveSize::Wave64 && shader.stage == AgcStage::Geometry {
+            return Err(Error::InvalidMetadata(ERROR_WAVE_SIZE));
         }
         let expected = self.user_data_count()?;
         if user_sgprs.len() != expected {
@@ -62,6 +63,7 @@ impl AgcProgram {
         let context = |index, field| value(&shader.context, index, field);
         let own = |index, field| value(&shader.shader, index, field);
         let mut registers = ShaderRegisters::compute(user_sgprs);
+        registers.wave_size = shader.wave.lanes();
         let stage = match shader.stage {
             AgcStage::Compute => {
                 let size = |axis| own(COMPUTE_GROUP_SIZE + axis, "COMPUTE_NUM_THREAD");

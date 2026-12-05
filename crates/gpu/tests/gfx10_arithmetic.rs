@@ -16,6 +16,7 @@ use ash::vk::{Format, PrimitiveTopology};
 use gfx10_device::{COVER, Device, Draw, enabled, user_words};
 use gfx10_outcome::{Outcome, agrees};
 use gfx10_support::compare::Program;
+use gfx10_support::more_cases::MORE;
 use gfx10_support::operations::{CASES, Case, EDGES, PREPARE, inputs};
 use gpu::model;
 use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage};
@@ -134,7 +135,7 @@ fn every_operation_gives_the_interpreters_result_on_the_device() {
         return;
     };
     let mut failures = Vec::new();
-    for case in &CASES {
+    for case in CASES.iter().chain(&MORE) {
         let outcomes = runner.run(case);
         let name = case.name;
         let is = |expected: u32, drawn: u32| agrees(name, case.inexact, expected, drawn);

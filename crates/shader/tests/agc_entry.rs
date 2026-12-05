@@ -129,7 +129,15 @@ fn register_values_outside_the_rules_are_refused_by_name() {
             assert!(text.contains(&format!("field {field}")), "{text}");
         }
     }
+    // A wave of 32 keeps its size; only a vertex program, whose prologue is read for 64
+    // lanes, is refused one.
     let mut narrow = pixel();
     narrow.shader.wave = WaveSize::Wave32;
-    assert!(narrow.binary(vec![0; 12]).is_err());
+    let binary = narrow
+        .binary(vec![0; 12])
+        .expect("a pixel program of 32 lanes");
+    assert_eq!(binary.registers.wave_size, 32);
+    let mut narrow = geometry();
+    narrow.shader.wave = WaveSize::Wave32;
+    assert!(narrow.binary(vec![0; 10]).is_err());
 }

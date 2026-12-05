@@ -6,7 +6,7 @@ use super::scalar_tables::{COMPARE, Flag, IMMEDIATE, MASK, MASK_MOVE, WORD};
 use crate::constants::opcodes::{sop1, sop2};
 use crate::constants::{COMPARE_LESS, COMPARE_NOT_EQUAL};
 use crate::model::{
-    BinaryOp, Class, Control, Domain, Error, Instruction, Operand, UnaryOp, ValueId,
+    BinaryOp, Class, Control, Domain, Error, Instruction, LogicOp, Operand, UnaryOp, ValueId,
 };
 
 impl Translator<'_> {
@@ -80,6 +80,20 @@ impl Translator<'_> {
 
     fn two_source(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let (opcode, sources) = (instruction.opcode, instruction.sources);
+        // A wave of 32 uses the 32-bit forms on its masks.
+        if self.on_masks(instruction, 2) {
+            match opcode {
+                sop2::S_AND_B32 => {
+                    return self.mask_binary(instruction, LogicOp::And, false, false);
+                }
+                sop2::S_OR_B32 => return self.mask_binary(instruction, LogicOp::Or, false, false),
+                sop2::S_XOR_B32 => {
+                    return self.mask_binary(instruction, LogicOp::Xor, false, false);
+                }
+                sop2::S_CSELECT_B32 => return self.mask_select(instruction),
+                _ => {}
+            }
+        }
         if let Some((_, op, flag)) = WORD.iter().find(|row| row.0 == opcode) {
             return self.scalar_binary(instruction, (*op, *flag), [sources[0], sources[1]]);
         }
@@ -95,13 +109,7 @@ impl Translator<'_> {
                 let value = self.select(condition, if_true, if_false)?;
                 self.write(instruction, instruction.destination, value)
             }
-            sop2::S_CSELECT_B64 => {
-                let condition = condition(self)?;
-                let if_true = self.mask(instruction, sources[0])?;
-                let if_false = self.mask(instruction, sources[1])?;
-                let value = self.select(condition, if_true, if_false)?;
-                self.write_mask(instruction, instruction.destination, value)
-            }
+            sop2::S_CSELECT_B64 => self.mask_select(instruction),
             // ((1 << S0) - 1) << S1; shifts use the low five bits of their amount.
             sop2::S_BFM_B32 => {
                 let one = self.constant(1)?;
@@ -119,6 +127,10 @@ impl Translator<'_> {
 
     fn one_source(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let opcode = instruction.opcode;
+        if opcode == sop1::S_MOV_B32 && self.on_masks(instruction, 1) {
+            let value = self.mask(instruction, instruction.sources[0])?;
+            return self.write_mask(instruction, instruction.destination, value);
+        }
         if let Some((_, invert)) = MASK_MOVE.iter().find(|row| row.0 == opcode) {
             let mut value = self.mask(instruction, instruction.sources[0])?;
             if opcode == sop1::S_WQM_B64 {

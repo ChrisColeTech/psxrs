@@ -80,6 +80,7 @@ pub fn unary(name: &str, value: f32) -> Option<f32> {
         "v_trunc_f32" => value.trunc(),
         "v_ceil_f32" => value.ceil(),
         "v_floor_f32" => value.floor(),
+        "v_rndne_f32" => value.round_ties_even(),
         "v_fract_f32" => {
             let fraction = value - value.floor();
             if fraction >= 1.0 {
@@ -117,6 +118,17 @@ pub fn combine(name: &str, [a, b, c]: [f32; 3], flush: bool) -> Option<f32> {
         "v_mad_f32" | "v_mac_f32" | "v_madmk_f32" | "v_madak_f32" => product + c,
         "v_fma_f32" | "v_fmac_f32" | "v_fmaak_f32" => a.mul_add(b, c),
         "v_med3_f32" => median([a, b, c]),
+        "v_min3_f32" => a.min(b).min(c),
+        "v_max3_f32" => a.max(b).max(c),
+        // DX9's rule: a zero times anything, even infinity or NaN, is +0.
+        "v_mul_legacy_f32" | "v_mad_legacy_f32" => {
+            let product = if a == 0.0 || b == 0.0 { 0.0 } else { product };
+            if name == "v_mad_legacy_f32" {
+                product + c
+            } else {
+                product
+            }
+        }
         _ => return None,
     })
 }

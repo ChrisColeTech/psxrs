@@ -10,6 +10,7 @@ mod memory;
 mod operands;
 mod scalar;
 mod vector;
+mod vector_rows;
 
 use crate::constants::DWORD_BYTES;
 use crate::constants::gfx10::{FIELD_LOWERING, NOT_LOWERED};

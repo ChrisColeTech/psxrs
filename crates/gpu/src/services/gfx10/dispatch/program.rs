@@ -24,9 +24,12 @@ pub(super) struct Key {
     initiator_bits: u32,
 }
 
-/// Compiled modules, and why the others don't compile, by program and state.
+/// Compiled modules by program and state. A module that depends on user-data bits (a
+/// formatted store's V#, `Program::requires`) is kept beside the others for the same program,
+/// and a dispatch takes the one compiled for its bits. A program that doesn't compile isn't
+/// kept: it stops the dispatch.
 #[derive(Default)]
-pub(crate) struct Modules(HashMap<Key, Result<DispatchModule, String>>);
+pub(crate) struct Modules(HashMap<Key, Vec<DispatchModule>>);
 
 fn none() -> AgcRegister {
     AgcRegister { index: 0, value: 0 }
@@ -47,7 +50,11 @@ fn program(state: &State, code: Vec<u8>, initiator: u32) -> AgcProgram {
     ];
     let shader = AgcShader {
         stage: AgcStage::Compute,
-        wave: WaveSize::Wave64,
+        // The initiator's CS_W32_EN: the dispatch's waves have 32 lanes.
+        wave: match initiator & WAVE32 {
+            0 => WaveSize::Wave64,
+            _ => WaveSize::Wave32,
+        },
         shader_bytes: 0,
         context: Vec::new(),
         shader: indices.into_iter().map(register).collect(),
@@ -81,9 +88,6 @@ impl Modules {
         initiator: u32,
         memory: &dyn GuestAccess,
     ) -> Result<(&DispatchModule, Vec<u32>), Error> {
-        if initiator & WAVE32 != 0 {
-            return Err(refused("is wave32, and only 64-lane waves are translated"));
-        }
         let low = u64::from(state.shader(PROGRAM_LOW));
         let high = u64::from(state.shader(PROGRAM_HIGH) & PROGRAM_HIGH_MASK);
         let start = (high << u32::BITS | low) << PROGRAM_SHIFT;
@@ -109,22 +113,29 @@ impl Modules {
             ]
             .map(|index| state.shader(index)),
             user_words: count,
-            initiator_bits: initiator & USE_THREAD_DIMENSIONS,
+            initiator_bits: initiator & (USE_THREAD_DIMENSIONS | WAVE32),
         };
-        let compiled = self.0.entry(key).or_insert_with(|| {
-            let binary = program
-                .binary(user_data.clone())
-                .map_err(|error| error.to_string())?;
-            compile_dispatch(&binary).map_err(|error| error.to_string())
-        });
-        match compiled {
-            Ok(module) => Ok((module, user_data)),
-            Err(reason) => {
-                let hash = state.shader(CHECKSUM);
-                let text = format!("at {start:#x} (hash {hash:08x}) doesn't compile: {reason}");
-                Err(refused(&text))
+        let modules = self.0.entry(key).or_default();
+        let fits = |module: &DispatchModule| {
+            let requires = &module.program().requires;
+            requires.iter().all(|word| word.holds(&user_data))
+        };
+        let index = match modules.iter().position(fits) {
+            Some(index) => index,
+            None => {
+                let compiled = program
+                    .binary(user_data.clone())
+                    .and_then(|binary| compile_dispatch(&binary));
+                let module = compiled.map_err(|reason| {
+                    let hash = state.shader(CHECKSUM);
+                    let text = format!("at {start:#x} (hash {hash:08x}) doesn't compile: {reason}");
+                    refused(&text)
+                })?;
+                modules.push(module);
+                modules.len() - 1
             }
-        }
+        };
+        Ok((&modules[index], user_data))
     }
 }
 

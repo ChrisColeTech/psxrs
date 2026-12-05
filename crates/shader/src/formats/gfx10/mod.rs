@@ -169,9 +169,10 @@ pub(crate) fn decode_all(wave: WaveSize, code: &[u8]) -> Result<Vec<Instruction>
 /// may follow, and it is dropped. A vertex program loses its primitive prologue.
 pub(super) fn decode_program(
     stage: ShaderStage,
+    wave: WaveSize,
     code: &[u8],
 ) -> Result<Vec<model::Instruction>, Error> {
-    let mut decoded = decode_all(WaveSize::Wave64, code)?;
+    let mut decoded = decode_all(wave, code)?;
     let is = |instruction: &Instruction, opcode| {
         (instruction.encoding, instruction.opcode) == (Encoding::Sopp, opcode)
     };

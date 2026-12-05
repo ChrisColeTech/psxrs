@@ -36,6 +36,15 @@ impl Translator<'_> {
         self.set_scc(instruction, result)
     }
 
+    /// `s_cselect` of two masks.
+    pub(super) fn mask_select(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let condition = self.mask(instruction, Operand::Scc)?;
+        let if_true = self.mask(instruction, instruction.sources[0])?;
+        let if_false = self.mask(instruction, instruction.sources[1])?;
+        let value = self.select(condition, if_true, if_false)?;
+        self.write_mask(instruction, instruction.destination, value)
+    }
+
     /// `s_mov_b64`: a lane mask, or the two words of a 64-bit integer such as a pointer.
     pub(super) fn move64(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let (source, destination) = (instruction.sources[0], instruction.destination);

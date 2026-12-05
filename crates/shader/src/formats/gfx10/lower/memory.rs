@@ -115,6 +115,35 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             });
             Ok(lowered)
         }
+        // A formatted store: the record of a dword store, whose format the translator reads
+        // from the V# a dispatch supplies (`translate/gfx10/formatted_store.rs`).
+        (
+            Encoding::Mubuf,
+            own_mubuf::BUFFER_STORE_FORMAT_X
+            | own_mubuf::BUFFER_STORE_FORMAT_XY
+            | own_mubuf::BUFFER_STORE_FORMAT_XYZ
+            | own_mubuf::BUFFER_STORE_FORMAT_XYZW,
+            gfx10::Control::Buffer(
+                control @ gfx10::BufferControl {
+                    device_coherent: false,
+                    ..
+                },
+            ),
+        ) => {
+            let mut lowered = own_record(instruction)?;
+            let [data, address, resource, scalar] = lowered.sources;
+            lowered.destination = data;
+            lowered.sources = [address, resource, scalar, Operand::None];
+            lowered.control = Control::Buffer(BufferControl {
+                offset: control.offset,
+                offset_enable: control.offset_enable,
+                index_enable: control.index_enable,
+                globally_coherent: control.globally_coherent,
+                system_coherent: control.system_coherent,
+                ..BufferControl::default()
+            });
+            Ok(lowered)
+        }
         // The translator reads the format from the V# the draw works out.
         (
             Encoding::Mubuf,
