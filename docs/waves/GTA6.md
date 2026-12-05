@@ -411,3 +411,48 @@ there. `crates/shader/tests/gfx10_saved_program.rs` lists a program saved by
   dispatches, `DmaData`, the ACB set) together with the executor support each packet needs
   (compute queues first); AudioOut2 and Ajm; the network, NP and Json2 set; the dialogs and small
   services; PSML; `sceKernelVirtualQuery` with a range table.
+
+## Batch 7 (from `d0653a0d`)
+
+**Neptunia's battle load with the batch-6 host (for the lead's decision; owner, 2026-12-05:
+no more Neptunia or Tetris runs from this wave).** neptunia-play / neptunia-profile on bus 04,
+`neptunia-slots` relinked from its kept objects by the batch-6 host (`bfb1b78c`, 0 compiles,
+image `60bc2c74`), then put back from its backup (hashes as before: image `30ce17c3`, host
+`23586c9c`). The load is measured from the tip screen's texture reads (about 283 s) to the
+battle's 370 MB texture frame:
+
+| Host | Runs: load seconds (tip shown) |
+|---|---|
+| ABI-era host, 2026-12-04 (main checkout) | 16, 16 (Black Heart), 16, 42 |
+| gameplay-60fps / batch 3-5 hosts, 2026-12-05 | 53, 47, 48, 45, 44 (White, Purple) |
+| batch 6 (`bfb1b78c`) | 283 (Black Heart), 34 (Purple), 117 (Black Heart), 85 |
+
+So it is not a one-off: three of four batch-6 loads took 85 to 283 s. During the long ones
+the game renders the tip at 60 fps and its private memory stays flat (about 1,090 MB) until the
+battle's textures arrive, so the load is waiting, not working. The profile run's wait sites
+during it (10 s progress rows, 290-360 s): the main thread spends 4.3 to 6.2 s of each 10 s in
+`sceGnmSubmitDone` (`yvZ73uQUqrk`) and the rest in `sceKernelWaitEqueue` (`fzyMKs9kim0`);
+eight worker threads (5, 83, 84, 98, 99, 101, 102, 105) are in `nanosleep` 9.9 s of 10;
+thread 3 polls `sceKernelClockGettime` (25,000-38,000 calls per 10 s). Not bisected (lead,
+owner's direction). One more fact for whoever takes it: a Black Heart tip loaded in 16 s on
+2026-12-04, so the tip alone does not explain it.
+
+**GTA VI, the event-flag wait (0x18f).** The main thread's wait is a job barrier:
+`f_14449d640(object)` waits on `object + 0x5a8`, whose counter at `+0x68` is raised per job
+(`lock inc [object + 0x610]`) and whose flag (`+0x70`) the last finishing job sets
+(`lock xadd -1`, `== 0x80000001`, `sceKernelSetEventFlag(flag, 1)`); worker threads 3-8 and 10
+wait in `sceKernelWaitSema(0x3f)` for jobs, and thread 9 (the streaming thread) polls, with
+`usleep(10)`, an APR read's completion word at `0x806_0001_0100` (its buffer is in the AMM
+window). From 11:07 every run, the batch-6 host's included, goes past that point at about 6 s
+and stops at the next missing import instead (the package's only change since is its pipeline
+cache): the wait was a race at start-up, not a call psxrs never makes. Each of those stops is
+fixed below; an AMPR command that fails now names itself (`ampr: ... submission stopped at`).
+
+| Stop | Fix |
+|---|---|
+| quit while threads wait: the run ended by its handle after 30 s | a window close asks the registry's lifecycle stop (`graphics/close_stop.rs`): blocked waits break, main says DONE |
+| `scePadIsRemoteController` | the local pad: `false` (AnyPS5's checks) |
+| `sceImeKeyboardOpen` | open, close, and `sceImeUpdate` handing the open event to the opener's handler (rps5e's sizes and errors) |
+| `scePadGetTriggerEffectState`, `scePadSetTriggerEffect` | checked and taken; the host pad has no trigger motors, so no effect runs (state 0) |
+| `sceAppContentTemporaryDataMount2` | `/temp0` written, FORMAT empties it, BUSY after |
+| `sceAudioOut2Initialize` | **open** (AudioOut2: 19 functions) |
