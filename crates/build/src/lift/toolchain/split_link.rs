@@ -165,12 +165,18 @@ pub(super) fn run(mut command: Command, what: &str) -> Result<(), LiftError> {
     )))
 }
 
+/// `path` as a command run in `root` reads it: relative inside `root`, otherwise absolute (a
+/// path relative to this process would be read from inside `root`).
 pub(super) fn relative(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string()
-        .replace('\\', "/")
+    let kept;
+    let path = match path.strip_prefix(root) {
+        Ok(inside) => inside,
+        Err(_) => {
+            kept = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+            &kept
+        }
+    };
+    path.display().to_string().replace('\\', "/")
 }
 
 pub(super) fn inputs(root: &Path, objects: &[PathBuf]) -> String {

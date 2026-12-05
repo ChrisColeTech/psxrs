@@ -20,13 +20,17 @@ pub(super) fn part_command(
     parts: Vec<&str>,
     runtime: &Path,
 ) -> Command {
+    // The command runs in `dir`: a path given relative to this process (a relative
+    // `--outdir`) would be read from inside `dir` and miss.
+    let absolute = |path: &Path| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let (kept, runtime) = (absolute(kept), absolute(runtime));
     let mut command = Command::new(clang);
     command
         .current_dir(dir)
         .args(super::FLAGS)
         .arg("-shared")
         .arg(format!("@{name}.rsp"))
-        .arg(relative(dir, runtime))
+        .arg(relative(&absolute(dir), &runtime))
         .arg(kept.join(format!("{name}.def")))
         .arg("-L")
         .arg(kept)
@@ -36,6 +40,34 @@ pub(super) fn part_command(
     }
     command.arg(LINK_FLAGS).arg("-o").arg(format!("{name}.dll"));
     command
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// GTA VI's build 2 (`--outdir` relative): `-L` and the `.def` were read from inside the
+    /// package folder and missed every import library. Everything outside `dir` is absolute.
+    #[test]
+    fn paths_outside_the_folder_are_absolute() {
+        let (dir, runtime) = (Path::new("out/pkg"), Path::new("out/pkg/rt.o"));
+        let command = super::part_command(Path::new("clang"), dir, "p-00", dir, vec![], runtime);
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into())
+            .collect();
+        assert!(args.contains(&"rt.o".to_owned()), "{args:?}");
+        let at = args.iter().position(|a| a == "-L").expect("-L");
+        assert!(Path::new(&args[at + 1]).is_absolute(), "{args:?}");
+        assert!(Path::new(&args[at - 1]).is_absolute(), "the .def: {args:?}");
+        let elsewhere = Path::new("cache/rt.o");
+        let command = super::part_command(Path::new("clang"), dir, "p-00", dir, vec![], elsewhere);
+        let runtime = command
+            .get_args()
+            .nth(super::super::FLAGS.len() + 2)
+            .expect("runtime");
+        assert!(Path::new(runtime).is_absolute(), "{runtime:?}");
+    }
 }
 
 /// Links each part of `parts` in `stage` from `chunks` (every chunk object, in chunk order) and
