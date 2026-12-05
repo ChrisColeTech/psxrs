@@ -225,6 +225,15 @@ unchanged): exit 0, 325,024 strong functions, 0 unlifted jump targets. The runs 
 | 16 | `sceVideoOutRegisterBuffers2`: pixel format `0x8000000022000000` | R8G8B8A8 sRGB, the PS4's `0x80002200`, which the presenter shows |
 | 17 | at 5.8 s: `sceAmprAmmGetVirtualAddressRanges` | **open: AMM** (below) |
 
+**Regression for batch 4** (Tetris and Neptunia backed up, relinked from kept objects by the
+branch host with the dist toolchain, 0 compiles, then restored): neptunia-play on bus 02
+completed, 59.7 fps over [300, 600] s, median 16.66 ms, p99 17.60 ms, 0 errors, 2 stalls over
+100 ms. tetris-play on bus 02 completed at 55.9 fps, and a repeat at 29.8 fps: bus 02 drives
+the monitor, so an A/B on bus 04 (interleaved, the same package): the dist host 60.0 fps,
+median 16.671 ms, p99 17.618 ms; this branch 60.0 fps, median 16.675 ms, p99 17.604 ms; no
+frame over 33 ms in either. Sheets read: Tetris play, game over, top 10 and menu; Neptunia
+combat; pictures correct.
+
 **Handover (agent context low), the next stop is AMM.** `GetVirtualAddressRanges` alone is
 small, but the references differ (rps5e `ampr/mod.rs:953-962`: base `0x800_0000_0000`, 512
 GiB, an empty multimap range; AnyPS5 `libkernel/Apr/src/Apr.cpp:490-492,935-943`: 256 GiB and
