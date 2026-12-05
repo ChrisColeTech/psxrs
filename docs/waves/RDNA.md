@@ -1376,6 +1376,27 @@ pixel programs whose T# register held a lane mask on another path (`shaders.rpf@
 a write of another type replaces the register on every path), the rest V#s built past
 user data with `v_readfirstlane` or through a loaded V#.
 
+**After merging `gameplay-60fps` at `a66922c1`** (s_buffer_load with a register and a
+constant): the offset a T# is loaded at is often itself loaded and shifted in the sample's
+block, so the "seen written" rule now follows a built word through the scalar arithmetic and
+constant-buffer loads the draw evaluates (`Translator::seen_words`; `gfx10_loaded_descriptors`
+`...offset_loaded_in_a_block...`, which fails without it). Counts at `92329c87`: scan, every
+instruction has a rule: compute **842**, pixel **960**; `gfx10_coverage_dumps`: graphics
+passing `spirv-val` **1,391 → 1,397** (pixel 897, vertex 495), compute dispatchable
+**485 → 492** (5 + 487 with a check, `spirv-val` on them too), 0 rejected. Descriptor first
+blockers: **49** (the lead counted 401 programs stopping at a loaded T# on `a66922c1`
+without this batch): 18 `image_load` (the lane-mask register case above), the rest V#s
+built through `v_readfirstlane` or a loaded V#, and S#s past user data.
+
+### Batch 3, step 2: `_cl` samples (`f2c413df`)
+
+| Rule | Checked by |
+|---|---|
+| **`_cl` forms** (`image_sample_cl`, `_d_cl`, `_b_cl`, with `_c` and `_o`; their gather rows decode too): the clamp is the last address, after the coordinates (LLVM's order); the module passes it as `MinLod` (capability `MinLod`, which needs the device's `shaderResourceMinLod`: the device-images track's). gfx7 refuses `_cl` by name until PS4 is rerun | `gfx10_image_clamp` (five forms with NSA, interpreter 64 worlds each, `spirv-val`) |
+
+The `image_sample_d_cl` row (283 uses, 30 pixel programs) left the scan; those programs
+stop at other forms first, so no count moved.
+
 **Changed outside this wave's files:** `gpu/.../renderer/gfx10/resource_built.rs` (binds
 built T#s with `Sources::texture`) and `gpu/.../gfx10/dispatch/images.rs` (finds a built
 T#'s shape): the picture and compute tracks' files, a few lines each.
