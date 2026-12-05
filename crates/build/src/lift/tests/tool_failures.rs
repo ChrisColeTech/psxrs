@@ -36,10 +36,11 @@ fn a_silent_tool_gives_its_exit_code() {
         "lift link failed: exit code: 7, and it printed no error"
     );
     let split = split_link::run(Command::new(&tool), "lift-part-00.dll").unwrap_err();
-    assert_eq!(
-        split.to_string(),
-        "lift link of lift-part-00.dll failed: exit code: 7, and it printed no error"
-    );
+    let expected = "lift link of lift-part-00.dll failed: exit code: 7, and it printed no error \
+                    (in this folder: ";
+    let split = split.to_string();
+    assert!(split.starts_with(expected), "{split}");
+    assert!(split.contains("clang.bat"), "the command is named: {split}");
     let version = identity(&tool).unwrap_err();
     assert_eq!(
         version.to_string(),

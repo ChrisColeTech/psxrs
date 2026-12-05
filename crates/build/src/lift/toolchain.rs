@@ -6,6 +6,7 @@ use crate::constants::compile;
 
 mod discovery;
 mod identity;
+mod link_paths;
 mod part_relink;
 pub use identity::identity;
 #[cfg(test)]
