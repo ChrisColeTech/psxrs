@@ -6,6 +6,7 @@ mod float;
 mod formatted;
 mod global;
 mod image;
+mod packed;
 mod scalar;
 mod scalar_more;
 mod vector;

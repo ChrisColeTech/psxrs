@@ -16,6 +16,7 @@ pub(super) fn table_class(encoding: Encoding) -> (&'static str, &'static str) {
         Encoding::Vop2 => ("vop2", "VOP2 opcode"),
         Encoding::Vopc => ("vopc", "VOPC opcode"),
         Encoding::Vop3 => ("vop3", "VOP3 opcode"),
+        Encoding::Vop3p => ("vop3p", "VOP3P opcode"),
         Encoding::Vintrp => ("vintrp", "VINTRP opcode"),
         Encoding::Mubuf => ("mubuf", "MUBUF opcode"),
         Encoding::Mimg => ("mimg", "MIMG opcode"),
@@ -55,7 +56,7 @@ pub(super) fn classify(word: u32) -> Result<Encoding, &'static str> {
     }
     match word >> 26 {
         0x32 => Ok(Encoding::Vintrp),
-        0x33 => Err("VOP3P"),
+        0x33 => Ok(Encoding::Vop3p),
         0x35 => Ok(Encoding::Vop3),
         0x36 => Ok(Encoding::Ds),
         0x37 => Ok(Encoding::Flat),

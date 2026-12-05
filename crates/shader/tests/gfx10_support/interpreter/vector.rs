@@ -166,6 +166,9 @@ impl Machine<'_> {
         if name.starts_with("image_") {
             return self.image(instruction);
         }
+        if let Control::Packed { .. } = instruction.control {
+            return self.packed(instruction);
+        }
         let mut words = [0; 3];
         for (index, (word, source)) in words.iter_mut().zip(&instruction.sources).enumerate() {
             if source.dwords == 1 {

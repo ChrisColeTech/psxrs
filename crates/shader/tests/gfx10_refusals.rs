@@ -44,8 +44,10 @@ fn classes_and_opcodes_outside_the_table() {
     check(&[
         // s_cmovk_i32 s1, 5: SOPK is read, this opcode isn't
         (&[0xb101_0005], "SOPK opcode", "2"),
-        // v_fma_mix_f32 v1, v2, v3, v4
-        (&[0xcc20_0001, 0x0412_0702], "instruction class", "VOP3P"),
+        // v_pk_mad_i16 v1, v2, v3, v4: VOP3P is read, this opcode isn't
+        (&[0xcc00_4001, 0x1c12_0702], "VOP3P opcode", "opcode 0x0"),
+        // MTBUF
+        (&[0xe8c1_1000, 0x8000_0000], "instruction class", "MTBUF"),
         // ds_append v1: DS is read, this opcode isn't
         (&[0xd8f8_0000, 0x0100_0000], "DS opcode", "0x3e"),
         // ds_write_b32 v1, v0 gds

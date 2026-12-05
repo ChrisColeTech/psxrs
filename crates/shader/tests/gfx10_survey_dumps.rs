@@ -30,8 +30,8 @@ fn rule_for_the_name(instruction: &Instruction) -> Option<bool> {
         Encoding::Mimg => Class::Mimg,
         Encoding::Exp => Class::Exp,
         Encoding::Ds => Class::Ds,
-        // gfx7 has no global loads.
-        Encoding::Flat => return None,
+        // gfx7 has no global loads and no packed math.
+        Encoding::Flat | Encoding::Vop3p => return None,
     };
     if class == Class::Exp {
         return Some(true);

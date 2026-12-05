@@ -135,6 +135,17 @@ pub enum Control {
         clamp: bool,
     },
     Sdwa(SdwaControl),
+    /// VOP3P: one bit per source in each field. `op_sel` picks the half the low result (or
+    /// a mixed source) reads, `op_sel_hi` the half the high result reads (a mixed source:
+    /// whether it is a 16-bit float). `neg_lo` and `neg_hi` negate those halves; for the mixed
+    /// forms `neg_hi` is the absolute value.
+    Packed {
+        op_sel: u8,
+        op_sel_hi: u8,
+        neg_lo: u8,
+        neg_hi: u8,
+        clamp: bool,
+    },
     Interpolate {
         attribute: u8,
         channel: u8,

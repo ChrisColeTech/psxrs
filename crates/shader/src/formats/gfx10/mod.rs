@@ -14,6 +14,7 @@ mod sdwa;
 mod shared;
 mod vector;
 mod vop3;
+mod vop3p;
 
 use super::reader::Reader;
 use crate::constants::gfx10::{FIELD_RESERVED, NO_END, NO_FETCH_SHADER};
@@ -87,6 +88,7 @@ fn decode_one(reader: &mut Reader<'_>, wave: WaveSize) -> Result<Instruction, Er
             vector::decode(reader, site, encoding, word)?
         }
         Encoding::Vop3 => vop3::decode(reader, site, word)?,
+        Encoding::Vop3p => vop3p::decode(reader, site, word)?,
         Encoding::Mubuf | Encoding::Exp => memory::decode(reader, site, encoding, word)?,
         Encoding::Mimg => image::decode(reader, site, word)?,
         Encoding::Flat => flat::decode(reader, site, word)?,

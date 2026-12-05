@@ -29,6 +29,7 @@ mod ir;
 mod memory_access;
 mod operands;
 mod ops;
+mod packed;
 mod plan;
 mod program;
 mod program_records;
@@ -64,6 +65,7 @@ pub use ir::{FetchedWord, ValueId, ValueKind, ValueType};
 pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
 pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, TernaryOp, UnaryOp};
+pub use packed::Packed;
 pub use plan::{
     BufferResource, BuiltImageResource, BuiltResource, CompiledShader, DrawWord, FetchedResource,
     ImageResource, ResourcePlan, SamplerResource,

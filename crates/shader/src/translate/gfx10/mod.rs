@@ -8,6 +8,8 @@ mod exec;
 mod formatted;
 mod formatted_store;
 mod global;
+mod half_round;
+mod halves;
 mod image;
 mod image_atomic;
 mod image_read;
@@ -16,6 +18,7 @@ mod lane_slots;
 mod lanes;
 mod layer;
 mod pack;
+mod packed;
 mod scalar;
 mod scalar_bits;
 mod scalar_math;
@@ -59,6 +62,7 @@ impl Translator<'_> {
         };
         match operation {
             ("flat", number) => self.global_load(instruction, number),
+            ("vop3p", number) => self.packed(instruction, number),
             ("ds", number) if shared_rows::has_rule(number) => {
                 self.data_share_row(instruction, number)
             }

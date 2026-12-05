@@ -17,7 +17,7 @@ use crate::constants::DWORD_BYTES;
 use crate::constants::gfx10::{FIELD_LOWERING, NOT_LOWERED};
 use crate::constants::gfx10_opcodes::OPERATIONS;
 use crate::model::gfx10::{self, Encoding};
-use crate::model::{Class, Control, Error, Generation, Instruction, Operand};
+use crate::model::{Class, Control, Error, Generation, Instruction, Operand, Packed};
 
 /// A refusal of this instruction by mnemonic and word offset; the error has the byte offset.
 pub(super) fn refuse(
@@ -79,6 +79,7 @@ pub(crate) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             vector::lower(instruction)
         }
         Encoding::Vintrp => vector::interpolate(instruction),
+        Encoding::Vop3p => packed(instruction),
         Encoding::Mimg => image::lower(instruction),
         Encoding::Exp => export::lower(instruction),
         // Global loads and the data share: the operation's own record, its sources the
@@ -86,6 +87,29 @@ pub(crate) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         // data), and the encoded offset or the two offsets (`Control::Immediate`).
         Encoding::Flat | Encoding::Ds => with_offsets(instruction),
     }
+}
+
+/// VOP3P: the operation's own record with its selects and negations.
+fn packed(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
+    let gfx10::Control::Packed {
+        op_sel,
+        op_sel_hi,
+        neg_lo,
+        neg_hi,
+        clamp,
+    } = instruction.control
+    else {
+        return Err(no_rule(instruction));
+    };
+    let mut lowered = own_record(instruction)?;
+    lowered.control = Control::Packed(Packed {
+        op_sel,
+        op_sel_hi,
+        neg_lo,
+        neg_hi,
+        clamp,
+    });
+    Ok(lowered)
 }
 
 fn with_offsets(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {

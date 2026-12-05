@@ -11,6 +11,7 @@ pub mod llvm;
 pub mod more_cases;
 mod operands;
 pub mod operations;
+pub mod packed_cases;
 pub mod pixel;
 pub mod read_address;
 pub mod scalar_cases;

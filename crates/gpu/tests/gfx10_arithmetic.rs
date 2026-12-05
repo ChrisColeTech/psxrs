@@ -18,6 +18,7 @@ use gfx10_outcome::{Outcome, agrees};
 use gfx10_support::compare::Program;
 use gfx10_support::more_cases::MORE;
 use gfx10_support::operations::{CASES, Case, EDGES, PREPARE, inputs};
+use gfx10_support::packed_cases::{HALVES, INTEGERS, MEASURED, MEASURED_FORMS, MIXED};
 use gfx10_support::sdwa_cases::SDWA;
 use gpu::model;
 use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage};
@@ -136,7 +137,7 @@ fn every_operation_gives_the_interpreters_result_on_the_device() {
         return;
     };
     let mut failures = Vec::new();
-    for case in CASES.iter().chain(&MORE).chain(&SDWA) {
+    for case in CASES.iter().chain(&MORE).chain(&SDWA).chain(&MIXED) {
         let outcomes = runner.run(case);
         let name = case.name;
         let is = |expected: u32, drawn: u32| agrees(name, case.inexact, expected, drawn);
@@ -158,6 +159,65 @@ fn every_operation_gives_the_interpreters_result_on_the_device() {
         }
     }
     assert!(failures.is_empty(), "{failures:?}");
+}
+
+/// Packed and mixed 16-bit results: each half as the interpreter has it (NaN halves are any
+/// NaN), integer halves bit for bit.
+#[test]
+fn every_packed_operation_gives_the_interpreters_halves_on_the_device() {
+    let Some(mut runner) = runner() else {
+        return;
+    };
+    let mut failures = Vec::new();
+    let kinds = [(&HALVES[..], true), (&INTEGERS[..], false)];
+    for (case, float) in kinds
+        .iter()
+        .flat_map(|(cases, float)| cases.iter().map(|c| (c, *float)))
+    {
+        let outcomes = runner.run(case);
+        let is = |expected: u32, drawn: u32| match float {
+            true => gfx10_support::same_halves(expected, drawn),
+            false => expected == drawn,
+        };
+        let wrong: Vec<_> = outcomes
+            .iter()
+            .filter(|one| !is(one.console, one.drawn))
+            .collect();
+        println!(
+            "{}: {} inputs, {} wrong",
+            case.name,
+            outcomes.len(),
+            wrong.len()
+        );
+        for one in wrong.iter().take(3) {
+            let (input, console, drawn) = (one.input, one.console, one.drawn);
+            println!("  {input:08x?}: {console:08x} on the console, {drawn:08x} drawn");
+        }
+        if !wrong.is_empty() {
+            failures.push(case.name);
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+/// The console's measured `v_fma_mixlo_f16` rows, one draw each from user data.
+#[test]
+fn mixed_halves_are_the_consoles_on_the_device() {
+    let Some(mut runner) = runner() else {
+        return;
+    };
+    let mut wrong = 0;
+    for [a, b, c, form, expected] in MEASURED {
+        let words = [&PREPARE[..], &MEASURED_FORMS[form as usize], &EXPORT].concat();
+        let program = Program::new(binary(ShaderStage::Pixel, &words, 3, UINT_16));
+        let drawn = runner.draw(&program, &[a, b, c], Format::R16G16_UINT, 1)[0];
+        if drawn != expected | (c & 0xffff_0000) {
+            wrong += 1;
+            println!("  {a:08x} {b:08x} {c:08x} form {form}: {expected:04x}, {drawn:08x} drawn");
+        }
+    }
+    println!("measured rows: {wrong} of {} differ", MEASURED.len());
+    assert_eq!(wrong, 0);
 }
 
 /// What a 16-bit float target gets: the first input rounded toward zero, as nearly every pixel
