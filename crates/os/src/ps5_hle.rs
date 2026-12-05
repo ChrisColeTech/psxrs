@@ -13,6 +13,7 @@ mod ime_keyboard;
 mod named_memory;
 mod np_entitlement;
 mod np_trophy2;
+mod np_web_api2;
 mod pad_modes;
 mod pad_triggers;
 mod posix_semaphores;
@@ -46,6 +47,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     text_to_speech::register(registry)?;
     ajm::register(registry)?;
     acm::register(registry)?;
+    np_web_api2::register(registry)?;
     ime_keyboard::register(registry)?;
     share::register(registry)?;
     content_services::register(registry)?;
