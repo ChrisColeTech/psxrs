@@ -6,8 +6,9 @@
 //! The executor and the report of a refused submit both read packets with this.
 //! reference-matched: rps5e `ps5hle/agc/pm4/interp.rs`, AnyPS5 `Execution/src/Pm4.cpp`
 //! (`Validate`). Where one refuses what the other takes, it is refused here. `memory.rs` has the
-//! packets that wait for or write memory.
+//! packets that wait for or write memory, and `flow.rs` the ones that move the parser.
 
+mod flow;
 mod memory;
 
 use crate::constants::gfx10::*;
@@ -113,6 +114,9 @@ fn command(header: u32, body: &[u32]) -> Result<Command<'_>, String> {
         (WRITE_DATA, body) => memory::write(body)?,
         (WAIT, body) => memory::wait(body, false)?,
         (WAIT_WIDE, body) => memory::wait(body, true)?,
+        (INDIRECT_BUFFER, body) => flow::jump(body)?,
+        (COND_EXEC, body) => flow::skip(body)?,
+        (REWIND, body) => flow::rewind(body)?,
         _ => return odd(),
     })
 }

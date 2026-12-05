@@ -5,16 +5,19 @@
 
 pub const NOP: u32 = 0x10;
 pub const CLEAR_STATE: u32 = 0x12;
+pub const COND_EXEC: u32 = 0x22;
 pub const INDEX_BASE: u32 = 0x26;
 pub const DRAW_INDEX_AUTO: u32 = 0x2d;
 pub const NUM_INSTANCES: u32 = 0x2f;
 pub const DRAW_INDEX_OFFSET: u32 = 0x35;
 pub const WRITE_DATA: u32 = 0x37;
 pub const WAIT: u32 = 0x3c;
+pub const INDIRECT_BUFFER: u32 = 0x3f;
 pub const PFP_SYNC_ME: u32 = 0x42;
 pub const EVENT_WRITE: u32 = 0x46;
 pub const RELEASE: u32 = 0x49;
 pub const ACQUIRE: u32 = 0x58;
+pub const REWIND: u32 = 0x59;
 pub const SHADER_TABLE: u32 = 0x63;
 pub const USER_CONFIG_TABLE: u32 = 0x64;
 pub const SET_CONTEXT: u32 = 0x69;
@@ -53,6 +56,10 @@ pub const USER_CONFIG_COUNT: usize = 0x4000;
 /// `0x001` and the four clip rectangles' corners, and AnyPS5 sets `0x1b6` and `0x282`; the
 /// other reference has 0. Until one is written, its value is unknown here.
 pub const UNSETTLED: [usize; 7] = [0x001, 0x085, 0x087, 0x089, 0x08b, 0x1b6, 0x282];
+
+/// The buffers a run may be inside at once: the submitted one and the calls from it.
+/// reference-matched: rps5e `agc/pm4/interp.rs:40` (`MAX_DEPTH`).
+pub const CALL_DEPTH: usize = 16;
 
 /// How long a wait may stay unmet before the run stops by name.
 pub const WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);

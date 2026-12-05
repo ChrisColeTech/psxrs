@@ -186,7 +186,7 @@ fn anything_else_is_refused_by_name() {
     for (words, named) in [
         (packet(0x77, &[0]), "opcode 0x77"),
         (packet(0x12, &[1]), "opcode 0x12"),
-        (packet(0x3f, &[0, 0, 0]), "opcode 0x3f"),
+        (packet(0x3f, &[0, 0, 0x8000_0000]), "INDIRECT_BUFFER"),
         (packet(0x9f, &[0, 0, 0x10, 1]), "opcode 0x9f"),
         (packet(0x7a, &[0x1000_0242, 4]), "opcode 0x7a"),
         (packet(0x46, &[0x39]), "opcode 0x46"),

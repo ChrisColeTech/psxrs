@@ -77,18 +77,21 @@ pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Err
                 _ => value > reference,
             }
         }),
-        // The state and the draws take these before this is reached.
+        // The state, the draws and the parser (`flow`) take these before this is reached.
         Command::Draw { .. }
         | Command::ContextState(_)
         | Command::Registers { .. }
         | Command::Table { .. }
         | Command::IndexBase(_)
-        | Command::Instances(_) => Err(format!("{command:x?} reached the effects").into()),
+        | Command::Instances(_)
+        | Command::Jump { .. }
+        | Command::Skip { .. }
+        | Command::Rewind { .. } => Err(format!("{command:x?} reached the effects").into()),
     }
 }
 
 /// Waits until the value at `address` meets `met`, polling guest memory as the gfx7 wait does.
-fn wait(
+pub(super) fn wait(
     memory: &dyn GuestAccess,
     address: u64,
     wide: bool,

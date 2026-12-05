@@ -2,7 +2,8 @@
 //! given is gfx10, whatever its packets look like. The PS4's executor is never given one, since
 //! it skips every `NOP` and would drop the flips.
 //!
-//! A buffer runs in order on the calling thread, before the submit returns. **Every draw has
+//! A buffer runs in order on the calling thread, before the submit returns, with the buffers
+//! its jumps call or chain to (`flow`). **Every draw has
 //! finished on the device before a release, a wait, a safe-buffer wait or a flip runs, and
 //! before the buffer ends** (`effects`, `device::finished`). A draw on a surface with HTILE
 //! is alone and finished at its packet; any other joins the open batch. A write finishes
@@ -21,6 +22,7 @@ mod counts;
 mod describe;
 mod device;
 mod effects;
+mod flow;
 mod queued;
 mod report;
 mod state;
@@ -39,6 +41,7 @@ pub(crate) use checked::Checked;
 use counts::Counts;
 pub use counts::Gfx10Counts;
 pub use device::HostSource;
+use flow::{Flow, Frame};
 pub(crate) use state::State;
 
 /// The queue's state, shared with the buffers queued on the command thread (`queued.rs`).
@@ -121,19 +124,37 @@ impl Core {
     }
 }
 
-fn run(words: &[u32], state: &mut State, outside: Outside<'_>) -> Result<(), Error> {
-    let mut offset = 0;
-    while offset < words.len() {
-        let stop = |reason| Error::command(offset, reason);
-        let (command, length) = decode(words, offset).map_err(stop)?;
-        step(&command, state, outside).map_err(|reason| {
-            if matches!(reason, Error::LifecycleStop(_)) {
-                return reason;
-            }
-            let rest = report::rest(words, offset, state.clone(), outside);
-            Error::command(offset, format!("{reason}\n{rest}"))
-        })?;
-        offset += length;
+/// Runs the submitted buffer and every buffer its jumps lead to (`flow`).
+fn run(first: Frame, state: &mut State, outside: Outside<'_>) -> Result<(), Error> {
+    let mut frames = vec![first];
+    while let Some(frame) = frames.last() {
+        let offset = frame.offset;
+        if offset >= frame.words.len() {
+            frames.pop();
+            continue;
+        }
+        let place = frame.place();
+        let stop = |reason| Error::command(offset, place.named(reason));
+        let (command, length) = decode(&frame.words, offset).map_err(stop)?;
+        let flow = Flow::of(&command);
+        if flow.is_none() {
+            step(&command, state, outside).map_err(|reason| {
+                if matches!(reason, Error::LifecycleStop(_)) {
+                    return reason;
+                }
+                let rest = report::rest(&frame.words, offset, state.clone(), outside);
+                Error::command(offset, place.named(format!("{reason}\n{rest}")))
+            })?;
+        }
+        if let Some(top) = frames.last_mut() {
+            top.offset += length;
+        }
+        if let Some(flow) = flow {
+            flow::follow(flow, offset, &mut frames, outside).map_err(|reason| match reason {
+                Error::LifecycleStop(_) => reason,
+                _ => Error::command(offset, place.named(reason)),
+            })?;
+        }
     }
     Ok(())
 }

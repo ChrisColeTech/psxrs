@@ -85,4 +85,21 @@ pub enum Command<'a> {
         mask: u64,
         wide: bool,
     },
+    /// `INDIRECT_BUFFER`: run `words` words at `address`. A call returns to the next packet; a
+    /// chain replaces the buffer it is in.
+    Jump {
+        address: u64,
+        words: u32,
+        chain: bool,
+    },
+    /// `COND_EXEC`: skip the next `count` words when the word at `address` is 0.
+    Skip {
+        address: u64,
+        count: u32,
+    },
+    /// `REWIND`: the parser holds until the packet is valid, then reads the rest of its buffer
+    /// again from memory.
+    Rewind {
+        valid: bool,
+    },
 }

@@ -1,5 +1,5 @@
 //! Buffer entry preserves lifecycle cancellation across lazy device creation and packet work.
-use super::{Checked, Core, HostSource, Outside, State, device, run};
+use super::{Checked, Core, Frame, HostSource, Outside, State, device, run};
 use crate::{constants::HOST, formats::pm4, model::Error};
 use os::{AgcDisplay, CommandBuffer, GuestAccess, RegistryError};
 use std::sync::atomic::Ordering;
@@ -43,7 +43,8 @@ impl Core {
             counts: &self.counts,
             points: &self.points,
         };
-        let ended = device::finished(run(&words, state, outside), source).map_err(refuse);
+        let first = Frame::new(buffer.address, words);
+        let ended = device::finished(run(first, state, outside), source).map_err(refuse);
         self.counts.ended(ended.is_ok());
         ended
     }
