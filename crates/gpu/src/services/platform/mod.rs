@@ -23,7 +23,5 @@ pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use present::Presenter;
-pub(crate) use render::{
-    DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice, StoredKey,
-};
+pub(crate) use render::{DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice};
 pub use vulkan::execute_compute;

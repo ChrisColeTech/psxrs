@@ -178,3 +178,35 @@ fn ps5_checked_target_stencil_and_htile_ranges_cannot_reach_watch() {
         assert!(memory.calls.lock().expect("calls").is_empty());
     }
 }
+
+#[test]
+fn ps5_a_stored_image_binds_the_devices_image_as_it_was_stored() {
+    use crate::model::gfx10::descriptors::Image;
+    use crate::model::gfx10::stored_images::StoredImage;
+    let image = Image::from_words(words(8, 8)).expect("T#");
+    let texture = image.in_memory().expect("in memory");
+    let mut rendered = Rendered::default();
+    rendered.stored.store(StoredImage {
+        texture,
+        bytes: 2048,
+    });
+    let memory = Memory::default();
+    let found = bound(words(8, 8), ImageShape::Plane, &rendered, &memory, &|_| {
+        panic!("a stored image is not a kept texture")
+    });
+    let Bound::Stored(key, _) = found.expect("stored") else {
+        panic!("not the stored image")
+    };
+    assert_eq!(
+        (key.address, key.extent.width, key.extent.height),
+        (AT, 8, 8)
+    );
+    assert_eq!(key.format, ash::vk::Format::R8G8B8A8_UNORM);
+    assert!(!key.volume);
+    let other = bound(words(8, 4), ImageShape::Plane, &rendered, &memory, &|_| {
+        None
+    });
+    let error = other.err().expect("another size").to_string();
+    assert!(error.contains("that a dispatch stored as"), "{error}");
+    assert!(memory.calls.lock().expect("calls").is_empty());
+}

@@ -9,6 +9,8 @@
 //! whole 256-byte rows, so a range can only be larger than rps5e's. That can refuse a use next
 //! to a target, and never allows one inside it.
 
+use super::stored_images::StoredImages;
+
 /// Swizzle modes: linear rows, and the 64 KiB blocks of depth and of colour.
 pub const LINEAR: u32 = 0;
 pub const DEPTH_BLOCKS: u32 = 24;
@@ -19,6 +21,8 @@ pub const ROW_ALIGNMENT: u64 = 256;
 /// rps5e `ps5gpu/src/backend.rs:608` (`htile_metadata_bytes`), AnyPS5 `DepthSurface.cpp:5019`.
 const HTILE_TEXELS: (u32, u32) = (1024, 512);
 const HTILE_BLOCK_BYTES: u64 = 0x8000;
+const DCC_TEXELS: (u32, u32) = (512, 512);
+const DCC_BLOCK_BYTES: u64 = 0x1000;
 
 /// What a target's texels are. The numbers are the registers' own.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -33,7 +37,8 @@ pub struct Layout {
     pub height: u32,
     pub swizzle: u32,
     pub format: Format,
-    /// The depth surface's compression data; 0 for none, and for colour.
+    /// The compression data's address: a depth surface's HTILE, a colour target's DCC keys; 0
+    /// for none.
     pub htile: u64,
     /// A depth surface's stencil plane; 0 for none, and for colour.
     pub stencil: u64,
@@ -50,10 +55,16 @@ impl Layout {
         width.div_ceil(side) * height.div_ceil(side) * BLOCK_BYTES
     }
 
+    /// The bytes of the compression data. A DCC key block covers 2^18 bytes of four-byte texels
+    /// (512 x 512) in 4 KiB. reference-matched: rps5e `ps5gpu/src/render/mod.rs:522-534`
+    /// (`dcc_slice_bytes`: 64 KiB colour blocks, one level, one sample).
     fn htile_bytes(&self) -> u64 {
-        let (width, height) = HTILE_TEXELS;
+        let ((width, height), block) = match self.format {
+            Format::Color { .. } => (DCC_TEXELS, DCC_BLOCK_BYTES),
+            Format::Depth(_) => (HTILE_TEXELS, HTILE_BLOCK_BYTES),
+        };
         let blocks = self.width.div_ceil(width) * self.height.div_ceil(height);
-        u64::from(blocks) * HTILE_BLOCK_BYTES
+        u64::from(blocks) * block
     }
 }
 
@@ -76,10 +87,11 @@ impl Target {
         ]
     }
 
-    /// Its HTILE: the address and the bytes. `None` without one.
+    /// Its HTILE: the address and the bytes. `None` without one, and for colour.
     pub fn htile(&self) -> Option<(u64, u64)> {
         let [.., htile] = self.ranges();
-        (htile.1 != 0).then_some(htile)
+        let depth = matches!(self.layout.format, Format::Depth(_));
+        (depth && htile.1 != 0).then_some(htile)
     }
 
     /// Whether a display buffer of this size shows the target: four bytes in the display's
@@ -107,7 +119,7 @@ impl Target {
 #[derive(Debug, Default)]
 pub struct Rendered {
     targets: Vec<Target>,
-    stored: Vec<(u64, u64)>,
+    pub stored: StoredImages,
 }
 
 impl Rendered {
@@ -116,25 +128,12 @@ impl Rendered {
         self.targets.iter().find(|target| target.address == address)
     }
 
-    /// Whether a dispatch stored to the image at exactly this address.
-    pub fn is_stored(&self, address: u64) -> bool {
-        self.stored.iter().any(|(at, _)| *at == address)
-    }
-
-    /// Records a dispatch's store to the image at `address`, which covers `bytes`.
-    pub fn store(&mut self, address: u64, bytes: u64) {
-        self.stored.retain(|(at, _)| *at != address);
-        self.stored.push((address, bytes));
-    }
-
     /// Why the memory must not be used: it is in a target that has been drawn into, or in an
     /// image a dispatch stored to.
     pub fn check_memory(&self, address: u64, bytes: u64) -> Result<(), String> {
         let overlaps = |target: &&Target| target.overlaps((address, bytes));
-        if let Some(&(at, size)) = (self.stored.iter()).find(|(at, size)| {
-            let end = at.saturating_add(*size);
-            bytes != 0 && *at < address.saturating_add(bytes) && address < end
-        }) {
+        if let Some(image) = self.stored.overlapping(address, bytes) {
+            let (at, size) = (image.address(), image.bytes);
             return Err(format!(
                 "{bytes:#x} bytes at {address:#x} are in the image at {at:#x} ({size:#x} bytes) \
                  that a dispatch stored to, whose memory does not hold what was stored"

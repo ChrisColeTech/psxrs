@@ -84,6 +84,10 @@ fn stage(name: &str, stage: &StageRequest) -> String {
                 "{binding}: render target {address:#x} as {}x{}",
                 texture.width, texture.height
             ),
+            Bound::Stored(key, _) => format!(
+                "{binding}: stored image {:#x} as {}x{}x{} ({:?})",
+                key.address, key.extent.width, key.extent.height, key.extent.depth, key.format
+            ),
             Bound::Sampler(_) => format!("{binding}: sampler"),
         })
         .collect();

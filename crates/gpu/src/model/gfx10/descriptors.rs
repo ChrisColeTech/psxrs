@@ -18,51 +18,17 @@ use crate::constants::tiling::{GFX10_SWIZZLES, LINEAR_GENERAL};
 use crate::model::descriptors::{Sampler, Texture};
 use crate::model::texture_format::element;
 
-/// The formats taken, each with the data format and number type that the PS4's descriptors and
-/// both consoles' colour targets have for the same texels (`8_8_8_8_UNORM` has red in the
-/// first byte; a target has it in either order). reference-matched: rps5e
-/// `ps5gpu/src/pipeline/sharps.rs:314-401` (the device format of each number), AnyPS5
-/// `Graphics/include/VertexInput.hpp:42` (its vertex formats have the same numbers).
-const FORMATS: [(u32, (u32, u32)); 34] = [
-    (1, (1, 0)),
-    (2, (1, 1)),
-    (7, (2, 0)),
-    (8, (2, 1)),
-    (13, (2, 7)),
-    (14, (3, 0)),
-    (15, (3, 1)),
-    (22, (4, 7)),
-    (23, (5, 0)),
-    (24, (5, 1)),
-    (29, (5, 7)),
-    (36, (6, 7)),
-    (50, (9, 0)),
-    (56, (10, 0)),
-    (57, (10, 1)),
-    (64, (11, 7)),
-    (65, (12, 0)),
-    (66, (12, 1)),
-    (71, (12, 7)),
-    (77, (14, 7)),
-    (128, (1, 9)),
-    (129, (3, 9)),
-    (130, (10, 9)),
-    (169, (35, 0)),
-    (170, (35, 9)),
-    (171, (36, 0)),
-    (172, (36, 9)),
-    (173, (37, 0)),
-    (174, (37, 9)),
-    (175, (38, 0)),
-    (176, (38, 1)),
-    (177, (39, 0)),
-    (178, (39, 1)),
-    (179, (40, 0)),
-];
+use super::texture_formats::FORMATS;
+
 const TYPE_2D: u32 = 9;
 const TYPE_3D: u32 = 10;
 /// What neither reference reads, in word 5.
 const UNREAD: u32 = 7 << 20;
+/// Word 6: the DCC fields (block sizes, pipe alignment, compressed writes and reads, the alpha
+/// position) and the low byte of the keys' address, which goes on in word 7, in units of 256
+/// bytes. reference-matched: AnyPS5 `GuestTextureResource.cpp:217-225`.
+const METADATA: u32 = 0xff7f_8000;
+const METADATA_COMPRESSED: u32 = 1 << 21;
 /// A volume's depth less one, in word 4 (a 2D image's last layer, which must be 0).
 const DEPTH_BITS: u32 = 0x1fff;
 
@@ -82,6 +48,9 @@ pub struct Image {
     pub swizzle: u32,
     /// The bytes of one element (a texel, or a compressed format's block).
     texel: u32,
+    /// Where its DCC keys are, when it is read compressed; 0 when not. Only a render target
+    /// the device holds is read so: its image has the texels, whatever the keys say.
+    pub keys: u64,
 }
 
 impl Image {
@@ -93,7 +62,16 @@ impl Image {
             TYPE_3D => (rest[0] & DEPTH_BITS) + 1,
             _ => 1,
         };
-        let rest = [rest[0] & !DEPTH_BITS, rest[1] & !UNREAD, rest[2], rest[3]];
+        let keys = match rest[2] & METADATA_COMPRESSED {
+            0 => 0,
+            _ => (u64::from(rest[2] >> 24) | u64::from(rest[3]) << 8) << 8,
+        };
+        let rest = [
+            rest[0] & !DEPTH_BITS,
+            rest[1] & !UNREAD,
+            rest[2] & !METADATA,
+            0,
+        ];
         let format = second >> 20 & 0x1ff;
         let known = FORMATS.iter().find(|known| known.0 == format);
         let one_layer = kind == TYPE_3D || words[4] & DEPTH_BITS == 0;
@@ -129,6 +107,7 @@ impl Image {
             texture,
             swizzle,
             texel,
+            keys,
         })
     }
 
@@ -139,6 +118,12 @@ impl Image {
     /// `ps5gpu/src/tiling_layout.rs:143-168` (`linear_mips`), AnyPS5
     /// `TextureTiling.cpp:26-28,166-200` (`FillLinearMipLayout`).
     pub fn in_memory(&self) -> Result<Texture, String> {
+        if self.keys != 0 {
+            let (at, keys) = (self.texture.address, self.keys);
+            return Err(format!(
+                "a texture in memory at {at:#x} read through DCC keys at {keys:#x}"
+            ));
+        }
         if self.swizzle != LINEAR {
             let tile_mode = GFX10_SWIZZLES + self.swizzle;
             return Ok(Texture {
@@ -169,8 +154,12 @@ impl Image {
         })
     }
 
-    /// Whether this is all of the target, with the same texels.
+    /// Whether this is all of the target, with the same texels (and its keys, if read
+    /// compressed).
     pub fn is(&self, target: &Target) -> bool {
+        if self.keys != 0 && self.keys != target.layout.htile {
+            return false;
+        }
         let (texture, layout) = (&self.texture, &target.layout);
         let same_texels = match layout.format {
             Format::Color { data, number, .. } => {

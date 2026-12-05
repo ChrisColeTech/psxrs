@@ -22,8 +22,12 @@ use crate::services::renderer::request::TargetSpec;
 const ALL_CHANNELS: u32 = 0xf;
 /// Normal rendering, with the operation that copies the source.
 const NORMAL: u32 = 0x00cc_0010;
-/// Format, number type, component order and blend clamp. The clamp is what unorm does.
-const INFO_BITS: u32 = 0x9f7c;
+/// Format, number type, component order, blend clamp and DCC. The clamp is what unorm does.
+const INFO_BITS: u32 = 0x1000_9f7c;
+/// Delta colour compression: the target has keys at `COLOR_DCC_BASE` (rps5e
+/// `render/mod.rs:1258`). The device's image holds the texels, so the keys are only memory the
+/// target covers.
+const DCC: u32 = 1 << 28;
 const FORMAT_8_8_8_8: u32 = 10;
 const TYPE_2D: u32 = 1;
 
@@ -78,6 +82,16 @@ pub(super) fn target(reader: Reader<'_>) -> Result<Option<(TargetSpec, Target)>,
             "a colour target at {address:#x} with swizzle mode {swizzle}"
         ));
     }
+    let dcc = match info & DCC {
+        0 => 0,
+        _ => reader.address(COLOR_DCC_BASE, COLOR_DCC_BASE_HIGH)?,
+    };
+    if info & DCC != 0 && (swizzle != COLOR_BLOCKS || dcc == 0) {
+        return refuse(format!(
+            "a colour target with DCC (context register {COLOR_INFO:#x} is {info:#x}), its keys \
+             at {dcc:#x}, in swizzle mode {swizzle}"
+        ));
+    }
     let (width, height) = ((size >> 14 & 0x3fff) + 1, (size & 0x3fff) + 1);
     let format = formats::color(&ColorTarget {
         address,
@@ -104,7 +118,7 @@ pub(super) fn target(reader: Reader<'_>) -> Result<Option<(TargetSpec, Target)>,
         height,
         swizzle,
         format,
-        htile: 0,
+        htile: dcc,
         stencil: 0,
     };
     Ok(Some((spec, Target { address, layout })))

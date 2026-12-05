@@ -4,7 +4,6 @@
 //! only the first time. **Its guest memory then never holds what was stored** (`Rendered`), so
 //! any use of it is refused by name, and the draws that sample it read the device's image.
 
-use ash::vk;
 use os::GuestAccess;
 use shader::ImageShape;
 
@@ -12,8 +11,9 @@ use super::DeviceRenderer;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::model::gfx10::descriptors::Image;
-use crate::services::platform::{Compute, DispatchImage, DispatchRun, StoredKey};
-use crate::services::renderer::textures;
+use crate::model::gfx10::stored_images::StoredImage;
+use crate::services::platform::{Compute, DispatchImage, DispatchRun};
+use crate::services::renderer::textures::stored_key;
 
 /// An image binding of a checked dispatch.
 pub(crate) struct DispatchTexture {
@@ -29,6 +29,14 @@ pub(crate) fn image_memory(words: [u32; 8]) -> Result<(Texture, u64), Error> {
     let texture = image.in_memory().map_err(Error::Unsupported)?;
     let bytes = texture.surface()?.layout()?.bytes;
     Ok((texture, bytes))
+}
+
+/// What the queue records of an image a dispatch stored to.
+pub(crate) fn stored_image(texture: &Texture, bytes: u64) -> StoredImage {
+    StoredImage {
+        texture: *texture,
+        bytes,
+    }
 }
 
 /// The texels of level 0, as tight rows.
@@ -59,40 +67,34 @@ impl DeviceRenderer {
         let mut found = Vec::with_capacity(bound.len());
         for it in bound {
             let (texture, bytes) = image_memory(it.words)?;
-            let (key, view) = textures::texture(&texture, it.shape)?;
-            let depth = if key.volume { texture.depth } else { 1 };
-            let key = StoredKey {
-                address: texture.address,
-                format: key.format,
-                extent: vk::Extent3D {
-                    width: texture.width,
-                    height: texture.height,
-                    depth,
-                },
-                volume: key.volume,
-            };
+            let (key, channels) = stored_key(&texture, it.shape)?;
             images.push(DispatchImage {
                 binding: it.binding,
                 key,
-                channels: view.channels,
+                channels,
                 stored: it.stored,
                 texels: None,
             });
             found.push((texture, bytes));
         }
-        let mut device = self.recorder.device()?;
-        for (image, (texture, bytes)) in images.iter_mut().zip(&found) {
-            if !device.keeps(&image.key) {
+        let kept: Vec<bool> = {
+            let device = self.recorder.device()?;
+            images.iter().map(|it| device.keeps(&it.key)).collect()
+        };
+        for ((image, (texture, bytes)), kept) in images.iter_mut().zip(&found).zip(kept) {
+            if !kept {
+                // An image stored there before, as other texels, is put in the memory first.
                 let address = texture.address;
-                (self.rendered.check_memory(address, *bytes)).map_err(Error::Unsupported)?;
+                (self.use_memory(address, *bytes, guest)).map_err(Error::Unsupported)?;
                 image.texels = Some(texels(texture, *bytes, guest)?);
             }
         }
+        let mut device = self.recorder.device()?;
         let after = device.dispatch(compute, run, &images)?;
         drop(device);
         for (image, (texture, bytes)) in images.iter().zip(&found) {
             if image.stored {
-                self.rendered.store(texture.address, *bytes);
+                self.rendered.stored.store(stored_image(texture, *bytes));
             }
         }
         Ok(after)

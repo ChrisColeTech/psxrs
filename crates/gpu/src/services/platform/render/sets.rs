@@ -9,13 +9,14 @@ use super::descriptor_writes::Writes;
 use super::key_parts::kind;
 use super::objects::DrawObjects;
 use super::parts::PartImages;
+use super::stored::Stored;
 use super::textures::Textures;
 use super::{Held, Target};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::resources::ViewKey;
-use crate::services::renderer::request::{Bound, StageRequest, TextureSpec};
+use crate::services::renderer::request::{Bound, StageRequest, StoredKey, TextureSpec};
 use crate::services::renderer::textures::target_channels;
 
 impl DrawObjects {
@@ -59,6 +60,10 @@ impl DrawObjects {
                     let view = self.target((target, texture), &mut held.parts)?;
                     writes.image(*binding, kind(bound), image(view));
                 }
+                Bound::Stored(key, channels) => {
+                    let view = self.stored(key, *channels, &held.stored)?;
+                    writes.image(*binding, kind(bound), image(view));
+                }
                 Bound::Sampler(sampler) => {
                     let sampler = held.samplers.get(sampler)?;
                     let info = vk::DescriptorImageInfo::default().sampler(sampler.handle);
@@ -97,6 +102,30 @@ impl DrawObjects {
         let handle = view.handle;
         self.views.push(view);
         self.textures.push(image);
+        Ok(handle)
+    }
+
+    /// The image a dispatch stored to, as the device keeps it. The view keeps its memory alive
+    /// while the draw is on the device, even if a later dispatch replaces the image.
+    fn stored(
+        &mut self,
+        key: &StoredKey,
+        channels: vk::ComponentMapping,
+        stored: &HashMap<u64, Stored>,
+    ) -> Result<vk::ImageView, Error> {
+        let kept = stored.get(&key.address).filter(|it| it.key == *key);
+        let kept = kept.ok_or_else(|| {
+            Error::Driver(format!("no stored image at {:#x} as {key:?}", key.address))
+        })?;
+        let kind = match key.volume {
+            true => vk::ImageViewType::TYPE_3D,
+            false => vk::ImageViewType::TYPE_2D,
+        };
+        let color = vk::ImageAspectFlags::COLOR;
+        let view_key = ViewKey::new(kind, key.format, channels, color, (0, 1), (0, 1));
+        let view = kept.image.sampled_view(view_key)?;
+        let handle = view.handle;
+        self.views.push(view);
         Ok(handle)
     }
 

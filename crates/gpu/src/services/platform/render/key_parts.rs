@@ -29,7 +29,9 @@ pub(super) fn kind(bound: &Bound) -> vk::DescriptorType {
     match bound {
         Bound::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
         Bound::Words(_) => vk::DescriptorType::UNIFORM_BUFFER,
-        Bound::Texture(_) | Bound::Target(..) => vk::DescriptorType::SAMPLED_IMAGE,
+        Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) => {
+            vk::DescriptorType::SAMPLED_IMAGE
+        }
         Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
     }
 }
