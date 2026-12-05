@@ -57,7 +57,9 @@ impl Counts {
     /// Counts a command that has been done.
     pub fn done(&self, command: &Command<'_>) {
         let count = match command {
-            Command::Draw { .. } => &self.draws,
+            Command::Draw { .. } | Command::DrawListed { .. } | Command::DrawIndirect { .. } => {
+                &self.draws
+            }
             Command::Flip { .. } => &self.flips,
             Command::Release { bytes, .. } if *bytes != 0 => &self.labels,
             _ => return,

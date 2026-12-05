@@ -74,6 +74,8 @@ fn the_first_frames_packets_are_read() {
     let indexed = DrawSource::Indexed { first: 4 };
     becomes(&packet(0x35, &[6, 4, 6, 0]), draw(indexed, 6, 0));
     becomes(&packet(0x46, &[0x410]), Command::Ordering);
+    // the parser waiting for the engine (sceAgcDcbStallCommandBufferParser)
+    becomes(&packet(0x42, &[0]), Command::Ordering);
     let all = [0x200_7fc0, 0xffff_fffe, 0xff, 1, 0, 0x19, 0x300];
     becomes(&packet(0x58, &all), Command::Ordering);
     let one = [0x8000_0000, 1, 0, 0x881_0005, 0, 0x19, 0x9000];
@@ -184,7 +186,7 @@ fn anything_else_is_refused_by_name() {
     for (words, named) in [
         (packet(0x77, &[0]), "opcode 0x77"),
         (packet(0x12, &[1]), "opcode 0x12"),
-        (packet(0x3f, &[0, 0, 0]), "opcode 0x3f"),
+        (packet(0x3f, &[0, 0, 0x8000_0000]), "INDIRECT_BUFFER"),
         (packet(0x9f, &[0, 0, 0x10, 1]), "opcode 0x9f"),
         (packet(0x7a, &[0x1000_0242, 4]), "opcode 0x7a"),
         (packet(0x46, &[0x39]), "opcode 0x46"),

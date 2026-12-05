@@ -117,6 +117,62 @@ brings in (12 s).
   tutorial pages over combat, pictures correct. Both packages were then put back from their
   `-pre-gta6` backups (protocol 2), so the dist keeps playing them until this branch merges and
   they are relinked again.
+- **Batch 2 (after batch 1 merged as `7763f57f`):** `sceAgcDcbStallCommandBufferParser` and
+  `sceAgcSetNop`, with the gfx10 queue taking `PFP_SYNC_ME` as an ordering point (`4337139e`).
+- **Handover for the AGC builders left (30 of GTA VI's imports):** each needs its packet in the
+  builder *and* in the gfx10 decoder/run loop (`gpu/src/formats/gfx10.rs`, `services/gfx10.rs`
+  `run`), or the run stops at the packet by name. In order: `sceAgcDcbJump`/`AcbJump`
+  (INDIRECT_BUFFER, 4 words: `[hdr 0x3f, target & ~3, target >> 32, control]`, control
+  `0x0f20_0000 | cache << 28 | chain << 20 | words` on the DCB, `0x0f90_0000 | ...` on the ACB;
+  `run` must follow a call and return, and continue in a chained buffer without returning) and
+  `sceAgcJumpPatchSetTarget_0300`; `sceAgcDcbCondExec`/`AcbCondExec` (COND_EXEC, 5 words:
+  `[hdr, addr & ~3, addr >> 32, 0, count & 0x3fff]`, skip the next `count` words when the u32
+  at `addr` is 0) and the `CondExecPatchSetEnd` pair; `sceAgcDcbRewind`/`AcbRewind` and
+  `sceAgcRewindPatchSetRewindState` (2 words); the indirect draws and dispatches, `SetIndexCount`,
+  `SetBaseIndirectArgs`, `DmaData`, the `*RegisterDirect` setters, `AcquireMemSetEngine`, the
+  fused-shader pair; then the ACB set with a compute queue (`sceAgcDriverSubmitAcb`; PS5 compute
+  is refused today). Facts: rps5e `ps5hle/agc/builders.rs:590-680`, `agc/patch.rs`.
+- **Batch 3 (from `4064999e`):** the parser's flow (`a411e177`): `sceAgcDcbJump`/`AcbJump`,
+  `sceAgcJumpPatchSetTarget_0300`, `sceAgcDcbCondExec`/`AcbCondExec`, the two
+  `CondExecPatchSetEnd`, `sceAgcDcbRewind`/`AcbRewind`, the two `RewindPatchSetRewindState`;
+  the gfx10 run keeps a stack of buffers (`services/gfx10/flow.rs`): a call returns after its
+  packet (one from a last packet replaces the buffer), a chain replaces the buffer, 16 deep at
+  most (rps5e `MAX_DEPTH`); a skip reads its word when it runs; a rewind that is not valid
+  holds (finishing the draws first, 5 s limit as a wait) until the title's patch, then the rest
+  of its buffer is read again. Draws and registers (`0e741c9d`): `SetIndexCount`, `DrawIndex`
+  (`DRAW_INDEX_2`), `DrawIndirect`, `DrawIndexIndirect`, `SetBaseIndirectArgs`, `CbDispatch`,
+  `Dcb`/`AcbDispatchIndirect`, `SetCx`/`SetUcRegisterDirect`, `CbSetShRegistersDirect`,
+  `AcquireMemSetEngine`, `QueueEndOfPipeActionPatchData`; the queue keeps the index count and
+  the indirect bases, draws a listed draw from its own index address, reads an indirect draw's
+  arguments when it runs and writes its base vertex and first instance to the registers the
+  packet names (a value with no register stops by name). **A dispatch stops by name**: the
+  gfx10 queue has no device compute (only the opt-in `gfx10_dispatch` test compiles compute
+  programs); that is the next GPU piece before any GTA VI frame with compute can run.
+- **Handover after batch 3, still owed (AGC):** `sceAgcDcbDmaData` (7 words, rps5e
+  `builders.rs:745-810`; the run copies or fills guest memory through the checked view, the
+  register-space sources stop by name); `sceAgcGetFusedShaderSize_0080`,
+  `sceAgcFuseShaderHalves_0200` (rps5e `shader.rs`, its tests at `tests.rs:2229-2246`);
+  `sceAgcDebugRaiseException`, `sceAgcDriverSetTFRing`, `sceAgcDriverSetHsOffchipParam` (rps5e
+  `driver.rs:858-867`); the ACB set (`AcbAcquireMem`, `AcbEventWrite`, `AcbWriteData`,
+  `AcbWaitRegMem`; rps5e `builders.rs:1495-1581`) with a compute queue for
+  `sceAgcDriverSubmitAcb` (rps5e `driver.rs:823`) that runs its buffers on the same gfx10 run
+  loop, and device compute for dispatches.
+- **Merged gameplay-60fps (W-ABI, `a5ffb9a8`) into the branch (`e938a2a2`)**, then the
+  regression on bus 02 with the merged host: `tetris-slots` and `neptunia-slots` (rebuilt by the
+  lead on the new layout) backed up, relinked from their kept objects with the dist toolchain
+  (`PSXRS_LLVM_MINGW`, the objects' compiler), run, and restored from the backups. tetris-play
+  completed, 60.0 fps over [170, 480] s, median 16.67 ms, p99 17.60 ms, 0 stalls;
+  neptunia-play completed, 59.5 fps over [300, 600] s, median 16.65 ms, p99 17.62 ms, 6 stalls
+  over 100 ms (max 448 ms; the lead's dist build ran alongside). Sheets read: Tetris play,
+  game over, top 10 and menu; Neptunia's combat and tutorial pages; pictures correct.
+- **GTA VI build 2** (the lead cleared it after W-ABI): the merged host, 24 jobs, below normal,
+  launched detached at 05:32 into `target\packages\gta6-slots` (`gta6-slots-build2.*`).
+  **Handover (agent context low):** when `gta6-slots-build2.status` says exit 0, run
+  `gta6-smoke` on bus 02 with `--exe` the branch's release `psxrs-build` and record where it
+  stops; relinks of any package need `PSXRS_LLVM_MINGW` set to the dist toolchain, or the
+  kept objects miss. Then, in order: AMM (the 8.5 TiB span is in since W-ABI), the AGC items
+  owed above (DmaData, fused shaders, the ACB set and `SubmitAcb`, device compute), and the
+  rest of the list below.
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and

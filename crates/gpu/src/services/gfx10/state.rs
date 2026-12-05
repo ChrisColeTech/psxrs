@@ -31,6 +31,7 @@ pub struct State {
     user_config: Vec<u32>,
     pub index_base: u64,
     pub instances: u32,
+    pub bases: super::indirect::Bases,
 }
 
 fn set(context: &mut Context, first: usize, values: &[u32]) -> Result<(), Error> {
@@ -84,6 +85,7 @@ impl State {
             user_config: vec![0; USER_CONFIG_COUNT],
             index_base: 0,
             instances: 1,
+            bases: Default::default(),
         })
     }
 
@@ -134,6 +136,7 @@ impl State {
             Command::IndexBase(address) => self.index_base = address,
             // No instances draws one, as in rps5e.
             Command::Instances(count) => self.instances = count.max(1),
+            Command::IndexCount(_) | Command::IndirectBase { .. } => self.bases.take(command),
             _ => return Ok(false),
         }
         Ok(true)
@@ -160,7 +163,7 @@ impl State {
         Ok(())
     }
 
-    fn write(&mut self, bank: Bank, register: u32, value: u32) -> Result<(), String> {
+    pub(super) fn write(&mut self, bank: Bank, register: u32, value: u32) -> Result<(), String> {
         let at = register as usize;
         let written = match bank {
             Bank::Context => self.context.get_mut(at).map(|old| *old = Some(value)),
