@@ -1300,6 +1300,61 @@ MTBUF loads (813 compute first blockers), global addresses in a register pair an
 stores, `s_getpc_b64`/`s_swappc_b64`, buffer atomics; then the image and device-image
 handovers.
 
+## W-BUFFERS handover (2026-12-05, after batch 6, at `faea0716`)
+
+The one shader agent now owns every translator row, image rows included, and the device side
+they need (the W-IMAGES "Not proven / next" list and the W-DEVICE-IMAGES section). Work in
+programs-unblocked order, weighted by what GTA VI reaches; each batch merge-ready with counts,
+device proof and the PS4 fingerprint.
+
+**Order (the lead's, 2026-12-05):**
+1. **VOP3P**: `v_fma_mix_f32` (1,811 compute programs, 144,832 uses), `v_fma_mixlo/hi_f16`,
+   `v_pk_*`. The decoder refuses the class ("VOP3P is not read", `gfx10_refusals` has
+   `0xcc20_0001, 0x0412_0702`). `op_sel`/`op_sel_hi` pick each source's half and whether it
+   is f16 (mix forms) or which half (packed forms); `neg_lo`/`neg_hi` per half. Needs f16 in
+   the interpreter (`tests/gfx10_support/interpreter`) and SPIR-V `HalfToFloat`/`FloatToHalf`
+   (`model/ops.rs`). Pixel: 772 programs once SDWA is done. The f16 SDWA rows (`v_add_f16`,
+   `v_max_f16`, f16 compares) come with it: `translate/sdwa.rs` already places any result.
+2. **Cross-lane**: DPP16 (`row_ror`, `row_xmask`, `quad_perm`, `row_shr`, bank/row masks,
+   `bound_ctrl`), DPP8, `v_permlanex16_b32` (VOP3 0x378), `v_permlane16`, `ds_swizzle`,
+   `ds_bpermute/permute`. The RTX 5090's subgroup is 32: a wave of 64 is two subgroups, so a
+   form that crosses the halves (`row_bcast`, `permlanex16` across rows 16-31 to 32-47, `bpermute`
+   anywhere) needs shared memory or must be refused; check every form against the 64-lane
+   interpreter on the device, as `gpu gfx10_shared` does for LDS.
+3. **MTBUF** (`tbuffer_load_format_xy` and others: 813 compute first blockers), then global
+   addresses in a VGPR pair with no SGPR base and `flat_store_dword` (20 compute programs)
+   with the dispatch check, `s_getpc_b64`/`s_swappc_b64` (calls), buffer atomics
+   (`buffer_atomic_add` 99 first blockers), `buffer_load_ubyte/ushort`.
+4. The interleaved-store refusal (one store per register, 256 bytes apart): count GTA VI's
+   programs that hit it, and prove them disjoint if it matters.
+5. Owed device tests: the formatted store, wave32 integer-as-mask, a global load,
+   readlane/writelane on the device.
+6. The image and device-image handovers above.
+
+**How to measure (all CPU, seconds unless said):**
+- `PSXRS_GFX10_TITLE=E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001`, then
+  `cargo test --release -p shader --test gfx10_scan_dumps` (writes
+  `target/shader-gfx10-scan.txt` and `target/shader-gfx10-programs.tsv`: per program its
+  forms without a rule) and `--test gfx10_coverage_dumps -- --nocapture` (first blockers,
+  dispatchable counts). Rank a row by the programs whose only missing forms are that row's
+  (a short script over the TSV, kept outside the repo).
+- `--test gfx10_inspect_dumps` with `PSXRS_GFX10_ONLY=<hashes>` writes listings under
+  `target/shader-gfx10-listings/` (game code: never committed); a program the decoder stops
+  in gets LLVM's listing and the dwords at the stop.
+- A before-count at the base: a detached scratch worktree outside the repo, with
+  `PSXRS_SPIRV_VAL=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin\spirv-val.exe`
+  (the default path is relative to the checkout); remove it after.
+- PS4: `PSXRS_SHADER_CENSUS=P:\Games\PS4\DUMPS cargo test --release -p shader --test
+  coverage_dumps -- --nocapture` (about 6.5 min): fingerprint `e25a52b21ceb6470`.
+- Device: `PSXRS_VULKAN=1 PSXRS_GPU_BUS=02` (bus 04 when unset), check the foreground window,
+  the card's processes and CPU first. Operation cases go in `gfx10_support/*_cases.rs` and
+  are chained into `gpu gfx10_arithmetic` (`llvm-mc -mcpu=gfx1013 -show-encoding` assembles
+  them). A float result whose low bits are kept shows the device's NaN payload: keep such
+  cases off NaN.
+- Rules that bite here: 200 lines per source file (`translate/mod.rs`, `model/instruction.rs`
+  are near it), shared files through the lead, `v_mov_b32` modifiers are the picture
+  agent's (`formats/gfx10/vector.rs` `modify`).
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures
