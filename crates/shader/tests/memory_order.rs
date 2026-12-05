@@ -8,8 +8,10 @@ use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, decode};
 const S_ENDPGM: u32 = 0xbf81_0000;
 /// buffer_store_dword v0, v1, s[0:3], 0 offen, on both consoles.
 const STORE: &[u32] = &[0xe070_1000, 0x8000_0001];
-/// buffer_load_dword v0, v1, s[4:7], 0 offen
-const LOAD: &[u32] = &[0xe030_1000, 0x8001_0001];
+/// buffer_load_dword v0, v1, s[0:3], 0 offen: through the V# the store writes through.
+const LOAD: &[u32] = &[0xe030_1000, 0x8000_0001];
+/// buffer_load_dword v0, v1, s[4:7], 0 offen: through another V#.
+const LOAD_ELSEWHERE: &[u32] = &[0xe030_1000, 0x8001_0001];
 /// v_cmp_lt_u32 vcc, v0, v1; s_and_saveexec_b64 s[18:19], vcc; s_cbranch_execz over two words.
 const IF: &[u32] = &[0x7d82_0300, 0xbe92_246a, 0xbf88_0002];
 /// s_andn2_b64 exec, s[18:19], exec; s_cbranch_execz over two words.
@@ -57,10 +59,10 @@ fn refused(generation: Generation, cases: &[(&str, &[&[u32]])]) {
 fn every_kind_of_load_after_a_store_is_refused() {
     let kinds: [(&str, &[u32]); 3] = [
         ("buffer_load_dword", LOAD),
-        // tbuffer_load_format_x v0, v1, s[4:7], 0 offen, as one 32-bit float
-        ("tbuffer_load_format_x", &[0xeba0_1000, 0x8001_0001]),
-        // s_buffer_load_dword s20, s[4:7], 0
-        ("s_buffer_load_dword", &[0xc20a_0500]),
+        // tbuffer_load_format_x v0, v1, s[0:3], 0 offen, as one 32-bit float
+        ("tbuffer_load_format_x", &[0xeba0_1000, 0x8000_0001]),
+        // s_buffer_load_dword s20, s[0:3], 0
+        ("s_buffer_load_dword", &[0xc20a_0100]),
     ];
     for (name, load) in kinds {
         let before = result(Generation::Gfx7, &[load, STORE]);
@@ -77,6 +79,16 @@ fn a_dispatchs_image_read_may_follow_a_store_elsewhere() {
     // image_load v0, v[1:2], s[8:15] dmask:0x1 unorm
     let load: &[u32] = &[0xf000_1100, 0x0002_0001];
     assert_eq!(result(Generation::Gfx7, &[STORE, load]), Ok(()));
+}
+
+/// The same holds for a dword load through another V# (W-BUFFERS): if the two are the same
+/// memory, the dispatch's check refuses the dispatch (`check_overlaps`).
+#[test]
+fn a_dispatchs_buffer_load_may_follow_a_store_elsewhere() {
+    for generation in [Generation::Gfx7, Generation::Gfx10] {
+        let found = result(generation, &[STORE, LOAD_ELSEWHERE]);
+        assert_eq!(found, Ok(()), "{generation}");
+    }
 }
 
 #[test]
@@ -119,8 +131,8 @@ fn the_start_and_the_end_of_a_loop_separate_them() {
 
 #[test]
 fn it_is_refused_on_gfx10_too() {
-    // s_buffer_load_dword s16, s[4:7], 0
-    let load: &[u32] = &[0xf420_0402, 0xfa00_0000];
+    // s_buffer_load_dword s16, s[0:3], 0: the V# the store writes through.
+    let load: &[u32] = &[0xf420_0400, 0xfa00_0000];
     assert_eq!(result(Generation::Gfx10, &[load, STORE]), Ok(()));
     refused(Generation::Gfx10, &[("gfx10", &[STORE, load])]);
 }

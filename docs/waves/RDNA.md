@@ -1216,6 +1216,29 @@ scalar register.
 - **Compile counts:** compute 128 → 128 (the readlane programs stop first on other forms);
   pixel 387 → **390**; 0 rejected. Four programs stop first on a `v_writelane_b32` in a branch.
 
+## W-BUFFERS batch 5: `s_buffer_load` with a register and a constant; buffer loads after a store elsewhere (2026-12-05)
+
+Lead's priority (after merging `541d4c38`): 468 programs get their T#s from
+`s_buffer_load_dwordx8 s[..], s[..], <register> offset:<constant>`.
+
+| Rule | How it is checked |
+|---|---|
+| **`s_buffer_load_*` (every width) with a register and a constant offset**: the bytes are added and the address's two low bits dropped (ISA text); the record carries the constant as its third source, two's complement (`lower/memory.rs`), and `buffer_load` adds it to the register (`translate/descriptors.rs`). Each loaded word is `BufferWord { buffer, dword }` of the V#, the hop a descriptor path can follow (the image-rules agent builds that path). A pointer load (`s_load_*`) with both keeps its refusal by name | `gfx10_scalar_loads` (`a_buffer_load_adds_a_register_and_a_constant`, 64 worlds against the interpreter, eight `BufferWord`s); `gfx10_translation` |
+| The test interpreter's scalar loads now add the register and the constant before dropping the two bits, as the ISA text has it (it dropped each one's first; the same for every offset the titles use, which are whole dwords) | all interpreter tests |
+| **A buffer load after a store elsewhere, in a compute program** (`translate/order.rs`): the image agent's reason holds for buffers too. A dispatch's check (`check_overlaps`) refuses a store binding that overlaps any load's binding, and every compute program with a store compiles only through that check; so a load through another V# reads the same dwords whether it runs before or after the store. A load through the V# the stretch stored through stays refused; pixel and vertex programs keep the old rule | `memory_order` (`a_dispatchs_buffer_load_may_follow_a_store_elsewhere`, both generations; the refusals now load through the stored V#) |
+
+**Compile counts (GTA VI, against the merge `a24f372d`):**
+
+| | dispatchable compute (alone + with a check) | graphics (pixel + vertex) |
+|---|---|---|
+| merge of `gameplay-60fps` | 376 (5 + 371) | 1,065 (574 + 491) |
+| register + constant | 379 (5 + 374) | **1,098** (605 + 493) |
+| + loads after a store elsewhere | **391** (5 + 386) | 1,098 |
+
+0 rejected by `spirv-val` (dispatch-check modules included). 138 programs stopped first at the
+`s_buffer_load` refusal before, 0 after; programs stopping first at an image's descriptor went
+370 → 401, the T#s that are now `BufferWord`s of a V#.
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures
