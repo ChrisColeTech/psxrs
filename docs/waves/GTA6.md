@@ -614,3 +614,75 @@ input block from a run and check which layout makes the filter's impulse respons
 decaying) before writing the DSP. Until then the honest state is the stop by name. After Acm:
 device compute (dispatches stop by name), the owed VideoOut calls, Json2, NpWebApi2, dialogs,
 PSML.
+
+## Batch 10 (from `94d22ed7`): Acm, Trophy2, Http2, NpWebApi2
+
+**libSceAcm, settled from GTA VI's own use** (disassembly of `eboot.bin`, capstone over the
+ELF; the import slots from the package's `runner.c`). Its one `sceAcm_FFT` call
+(`0x1427378fe`) is the impulse-response loader `0x142737570`, fed by `0x142737070`: up to
+2,560 16-bit samples become floats times 1/32767 times a gain (`[ir + 0x1c]`), into a buffer
+cleared first; the call is `FFT(batch, 2 * block, n, 0, inputs, format, outputs, flags 1)`
+with the inputs `block` floats apart and `n = samples / 256`. So a real transform of `2 *
+block` points reads `block` samples and zero-pads (AnyPS5's record says the same: half the
+input blocks for a real forward transform), and nothing compensates for the transform's size,
+so forward, product and inverse must make a plain convolution (unscaled forward, `1/n`
+inverse). Its one `sceAcm_ConvReverb_SharedInput` call (`0x14078a3a1`) is a reverb effect
+(`0x140789da0`, set up by `0x14838ee70`/`0x14838f370`): one filter, gain 1.0, a start with
+argument 2 = 0 and one info, the next block's `BatchWait` with timeout 0 (not done: the
+output is silenced), then each output channel's buffer at the output's **`+0x10`** is copied
+into the mix and never cleared, while `+0x08` (also `block` floats, zeroed once) is never
+read: `+0x10` is the output block, `+0x08` the overlap (AnyPS5 names them the other way
+round). The title's input structure is 40 bytes and its output 24 (its own state follows
+each), so AnyPS5's `pendingBlocks`, `gain`, `previousGain` are not read. The bins' layout
+inside a block is psxrs's own (no title reads them): `block` bins, the first holding bins 0
+and `block` as its halves; format 0 two floats, format 1 two half floats.
+
+Built (`6e76b3f1`, `os/src/ps5_hle/acm/`): contexts, `BatchStartBuffers` (argument 2 other
+than 0 stops by name; a non-null error is refused), `BatchWait` (every batch has finished; an
+id never given stops by name), `sceAcm_FFT` (real forward transforms of floats, flags 1 or 9;
+paired, complex and 16-bit forms stop by name) and the reverb (the ring advanced as AnyPS5
+does, the new block transformed into its slot, then per channel and filter route the sum over
+k of ring block k times filter block k, inverse, plus the kept overlap, times the gain). Jobs
+are kept by batch buffer and record offset and run at the start; a rebuilt buffer drops the
+jobs at or past the record written. Records are zeroed at AnyPS5's sizes (the reverb's
+descriptors taken from the buffer's end). Tests: `acm/tests/` (the transform against the
+definition, a convolution, half floats; FFT jobs; five reverb blocks equal to the
+time-domain convolution of the input stream with the response times 0.5; the codes).
+
+**libSceNpTrophy2** (`e9a5e25f`): contexts, handles, registration reading
+`/app0/sce_sys/trophy2/trophyNN.ucp` (the container, `tropconf.json` and
+`tropmeta_en-US.json` through the Json2 tree parser), game and trophy records (AnyPS5's
+layouts). Nothing GTA VI imports unlocks, so every trophy reads as not earned. GTA VI's dump
+keeps the package only in the dump's own `sce_sys` (`app0/sce_sys/trophy2` is empty), so a
+dumped folder's `/app0` now has the dump's `sce_sys` layered below `app0`
+(`os::MetadataMount`, `lift_run/app0.rs`). **sceHttp2Init** (`227cc121`) and
+**libSceNpWebApi2** (`378e5070`, the 15 calls; signed out: a send answers `NOT_SIGNED_IN`, no
+response or push context exists). File splits for the line limits: `d5fd7ad6`.
+
+| Run (bus 04, `gta6-smoke`, branch host) | Stop |
+|---|---|
+| b10-run1 | 6.5 s, `sceNpTrophy2CreateContext` (Acm's context made) |
+| b10-run2 | 6.7 s, `sceHttp2Init` |
+| b10-run3 | 6.5 s, `sceNpWebApi2Initialize` |
+| b10-run4, run6 | 6.5 s, `sce::Json::Initializer::Initializer()` (C1, libSceJson2) |
+| b10-run5 (import trace) | the same; Trophy2 registered (0: the package found), WebApi2 library context 1; no Acm job yet |
+
+On screen: black, 13 frame rows by the stop (run 6's sheet, read). Gate: fmt, workspace
+clippy, `cargo test --workspace` 3,007 pass. Unproven: the DSP on the title's own data (no run
+reaches a reverb block yet; the unit tests are the proof); the reverb's loudness against a
+console (unity convolution is what the title's unscaled response implies).
+
+**Handover (batch 10): libSceJson2, the 30 calls GTA VI adds.** psxrs's Json2 lays documents
+out read-only (blocks written once by `Parser::parse`). GTA VI builds and changes them:
+`Initializer` C1/D1, `Value` constructors (bool, long, double, `const char*`, `Object`),
+`operator=`, `set(ValueType)`, `referObject`/`referArray`, `getReal`/`getType`/`getObject`/
+`getArray`, `serialize(String&)`; `String` (C1 empty and from `const char*`, D1, `=`,
+`length`); `Object` (C1, copy, D1, `=`, `operator[](String)` inserting, `clear`); `Array`
+(`push_back`, `back`, `size`). That needs mutable string, array and object blocks from the
+title's allocator (growable arrays and member lists) and the sizes of the title-embedded
+`String`/`Object` objects (AnyPS5 `libSceJson2/include/Api.hpp`; rps5e `ps5hle/src/json.rs`).
+Then whatever runs reach: device compute (dispatches stop by name), the owed VideoOut calls,
+dialogs, PSML, shader instructions. Runs: `gta6-smoke --bus 04 --seconds 40 --source
+D:\Projects\psxrs\target\packages\gta6-slots --exe <branch>\target\release\psxrs-build.exe`.
+Disassembly: capstone in a scratch Python folder over the dump's `source/eboot.bin` (image
+base `0x140000000`).
