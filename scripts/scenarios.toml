@@ -165,6 +165,20 @@ sheet_every = 10
 env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
 steps = ["(wait 10 | shot boot) * 11"]
 
+# GTA VI past its first screen (SCREEN NARRATION / CONTINUE, up by ~70 s): Cross to continue,
+# then Cross every 20 s for the screens after it, a shot before each press.
+[gta6-play]
+extends = "gta6-smoke"
+purpose = "play"
+about = "Timed: first screen at ~70 s, Cross to continue, then Cross and a shot every 20 s"
+seconds = 300
+window = [80, 300]
+steps = [
+  "wait 80", "shot first",
+  "press Cross~0.3 ; 20", "shot continued",
+  "(press Cross~0.3 ; 20 | shot next) * 10",
+]
+
 [neptunia-smoke]
 extends = "neptunia-play"
 purpose = "smoke"

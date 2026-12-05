@@ -1,7 +1,9 @@
 //! The requests lift-run sends the image (READ, WRITE, MAP, RESERVE, UNMAP, PROTECT, QUERY, BASE, SPAWN,
 //! JOIN, DETACH, DTORS, INVOKE, FUNCTION), each served on a thread of its own. A macro, so that
 //! its text can be part of the one transport constant: it comes after the guest-thread and mapping
-//! helpers it calls and before `protocol_reader`, which starts it.
+//! helpers it calls and before `protocol_reader`, which starts it. `FUNCTION` runs its function on
+//! a new thread; it serves only a host without import slots (a test's): with slots, the thread
+//! whose import calls back runs the function itself (`slots.rs`).
 
 macro_rules! requests {
     () => {

@@ -1085,6 +1085,45 @@ key too; one with bit 2 and a PS4 title keep 1080p; a string attribute3 is refus
 and a cut across three), opt-in `cli` `the_host_and_the_runner_share_guest_memory_through_
 logged_sections` (`PSXRS_LIFT_PROBE`, passes with the new follow).
 
+### Callbacks on the calling thread, past the first screen (from `bf706506`)
+
+1. **The cause.** r10's prints: all 685 calls of the out-of-room callback (`0x1401399a0`, buffer
+   `ctx+0x12610`, argument `ctx`) came with the buffer empty (0..0); 684 answered
+   `0x595e9fbd94fda701` (its one `ret`: the stack guard with `al = 1`) and gave room, the 685th
+   answered 0 and gave none. The function's only return sets `al = 1`, so a 0 is not its own
+   answer. It runs a lock on `ctx+0x12118` whose waiter slot is the byte at `fs:0 - 0x144`, a
+   recursive mutex (`0x140001050`) that caches its owner at `fs:0 - 0x10`, and nested AGC
+   imports (`sceAgcDcbJump`, `sceAgcJumpPatchSetTarget`) on the same buffer: each call ran on a
+   new guest thread with fresh TLS (`setup_tls` zeroes it), unlike the console. **Fixed and
+   rerun** (below): with the callback on the caller the fault does not come back (s1: 100 s;
+   t1: 95 s, past the screen). That is the proof by removal; why the 685th call on a fresh
+   thread returned 0 was not traced further.
+2. **Fix (runner + host; relink only).** A `GuestCall::Function` from a slot's import is handed
+   to the thread waiting in that slot: `Slots::call` writes the function and its four
+   arguments and answers with kind `CALL` (3); the runner's `slot_call` runs it on itself
+   (`slot_callback`: a frame 16-aligned below the red zone, the caller's fs and TLS, the whole
+   `Cpu` put back afterwards) and posts the result as a request of index `RESULT`
+   (`u32::MAX`, `integers[1]` = halted). Imports the callback makes come through the same slot;
+   the host's `SlotCallbacks` (`lift_protocol/slot_callbacks.rs`) serves them while it waits.
+   Nested callbacks nest the same way. `FUNCTION` (a new thread) remains for a host without
+   slots (tests only: `lift_run` always makes slots). Every HLE that calls back
+   (AGC room, AvPlayer, Json2, Ngs2, Ime, NpAccount, netctl, late modules) goes this way.
+3. **Test** (opt-in `PSXRS_LIFT_PROBE`): `runner_slots` `a_callback_runs_on_the_calling_thread_
+   with_its_fs`: the callback's result is the caller's `fs_base` plus its four arguments with
+   rsp 8 mod 16; a callback that imports does so through thread 1's own slot with thread 1's
+   thread pointer; rbx and fs clobbered by the callback are back for the caller (else main
+   faults); no slot 2 was ever used. The old runner took kind 3 as the import's answer and the
+   test timed out waiting for the result. The other four slot probes pass.
+4. **Runs** (bus 04, precheck before each: no game process, owner idle 15-20 min).
+   gta6-slots relinked (2 min 39 s, 0 objects compiled). s1 (`quiet_play`, 100 s, no input):
+   no fault; the first screen ("SCREEN NARRATION (OFF) / CONTINUE") from ~70 s to the end
+   (capture 009), 30 fps. t1 (`play.py gta6-play`, new scenario: Cross at 80 s, then Cross every
+   20 s): the Cross is taken, the prompt clears to the plain background and the game loads
+   (fps 4 to 1); at 95.7 s it stops: **dispatch program `0x10709be400` (hash `156c0705`)
+   doesn't compile: byte 0x270 (word 0x9c), `v_mov_b32` with an abs/neg source modifier**
+   (`shader` `formats/gfx10/vector.rs` `modify`): a shader row, handed to the lead. No DCC key
+   fill in either run (every target "fast clear 0"), so DCC fast clears still wait for one.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

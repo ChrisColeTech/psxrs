@@ -153,6 +153,16 @@ mod windows {
                 unsafe { SetEvent(self.answers[slot]) };
             }
         }
+
+        /// Asks slot `slot`'s waiting thread to call `entry` with `arguments`, on itself
+        /// (`words::CALL`); it posts the result as a `words::RESULT` request.
+        pub fn call(&self, slot: usize, entry: u64, arguments: [u64; 4]) {
+            assert!(slot < words::SLOTS);
+            for (index, argument) in arguments.into_iter().enumerate() {
+                self.write(slot, 48 + index * 8, argument);
+            }
+            self.answer(slot, words::CALL, entry);
+        }
     }
 
     #[cfg(test)]
