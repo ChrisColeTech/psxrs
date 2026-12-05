@@ -44,8 +44,10 @@ fn classes_and_opcodes_outside_the_table() {
     check(&[
         // s_cmovk_i32 s1, 5: SOPK is read, this opcode isn't
         (&[0xb101_0005], "SOPK opcode", "2"),
-        // v_fma_mix_f32 v1, v2, v3, v4
-        (&[0xcc20_0001, 0x0412_0702], "instruction class", "VOP3P"),
+        // v_pk_mad_i16 v1, v2, v3, v4: VOP3P is read, this opcode isn't
+        (&[0xcc00_4001, 0x1c12_0702], "VOP3P opcode", "opcode 0x0"),
+        // MTBUF
+        (&[0xe8c1_1000, 0x8000_0000], "instruction class", "MTBUF"),
         // ds_append v1: DS is read, this opcode isn't
         (&[0xd8f8_0000, 0x0100_0000], "DS opcode", "0x3e"),
         // ds_write_b32 v1, v0 gds
@@ -74,8 +76,12 @@ fn classes_and_opcodes_outside_the_table() {
 #[test]
 fn forms_outside_the_table() {
     check(&[
-        // v_mov_b32_dpp v1, v2 quad_perm:[0,1,2,3] row_mask:0xf bank_mask:0xf
-        (&[0x7e02_02fa, 0xff00_e402], "DPP", "250"),
+        // Not from llvm-mc: v_mov_b32_dpp v1, v2 with pattern 0x130 (gfx9's wave_shl:1), which
+        // gfx10 doesn't assign
+        (&[0x7e02_02fa, 0xff01_3002], "DPP", "0x130 is not assigned"),
+        // Not from llvm-mc (it has no gfx10 compare in DPP form): v_cmp_eq_u32 vcc, v2, v3 with
+        // a DPP16 dword, quad_perm:[0,1,2,3]
+        (&[0x7d84_06fa, 0xff00_e402], "encoding form", "in DPP form"),
         // v_mov_b32_dpp v1, v2 dpp8:[0,1,2,3,4,5,6,7]
         (&[0x7e02_02e9, 0xfac6_8802], "DPP", "233"),
         // v_add_f32_e64 v1, v2, v3

@@ -68,9 +68,10 @@ impl Translator<'_> {
         self.new_stretch();
         self.shared.restore((false, None));
         if group {
+            let reason = "a group barrier in a loop that may turn more often in some threads";
             self.frames
                 .iter_mut()
-                .for_each(|frame| frame.barrier = true);
+                .for_each(|frame| frame.together = Some(reason));
         }
         Ok(())
     }

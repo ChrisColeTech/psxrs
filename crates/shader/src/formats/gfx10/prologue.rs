@@ -74,6 +74,7 @@ fn add_user_word(word: R, result: R) -> Step {
     let none = Control::Output {
         output: 0,
         clamp: false,
+        halves: 0,
     };
     (
         Encoding::Vop3,

@@ -61,16 +61,17 @@ impl Translator<'_> {
         Ok(true)
     }
 
-    /// A loop with a group barrier must turn as often in every thread of the group.
-    pub(super) fn check_loop_barrier(
+    /// A loop with a group barrier, or a read of another lane, must turn as often in every
+    /// thread of the group.
+    pub(super) fn check_loop_together(
         &self,
         header: &Instruction,
         again: ValueId,
+        reason: &'static str,
     ) -> Result<(), Error> {
         if self.same_in_group(again)? {
             return Ok(());
         }
-        let reason = "a group barrier in a loop that may turn more often in some threads";
         Err(self.error(header, FIELD_SHARED, reason))
     }
 }

@@ -2,6 +2,7 @@
 //! compared with LLVM, and refuses everything else by name and word offset.
 
 mod classes;
+mod dpp;
 mod flat;
 mod image;
 mod lower;
@@ -14,6 +15,7 @@ mod sdwa;
 mod shared;
 mod vector;
 mod vop3;
+mod vop3p;
 
 use super::reader::Reader;
 use crate::constants::gfx10::{FIELD_RESERVED, NO_END, NO_FETCH_SHADER};
@@ -87,6 +89,7 @@ fn decode_one(reader: &mut Reader<'_>, wave: WaveSize) -> Result<Instruction, Er
             vector::decode(reader, site, encoding, word)?
         }
         Encoding::Vop3 => vop3::decode(reader, site, word)?,
+        Encoding::Vop3p => vop3p::decode(reader, site, word)?,
         Encoding::Mubuf | Encoding::Exp => memory::decode(reader, site, encoding, word)?,
         Encoding::Mimg => image::decode(reader, site, word)?,
         Encoding::Flat => flat::decode(reader, site, word)?,
@@ -94,6 +97,13 @@ fn decode_one(reader: &mut Reader<'_>, wave: WaveSize) -> Result<Instruction, Er
         // SOP2, SOP1, SOPC, SOPP, SOPK and SMEM.
         _ => scalar::decode(reader, site, encoding, word)?,
     };
+    // A 16-bit float source reads an inline float in its 16-bit form.
+    if instruction.operation.has('f') {
+        instruction
+            .sources
+            .iter_mut()
+            .for_each(vop3p::half_constant);
+    }
     // No form read here is longer than three dwords.
     instruction.dwords = ((reader.offset() - offset) / DWORD_BYTES) as u8;
     Ok(instruction)

@@ -6,12 +6,14 @@ use std::ffi::CStr;
 
 use ash::vk;
 
-use super::{Supported, listed};
+use super::super::device_extensions::listed;
+use super::Supported;
 
 const RANGE: &CStr = c"VK_EXT_depth_range_unrestricted";
 const CLAMP: &CStr = c"VK_EXT_depth_clamp_control";
 const ROBUST: &CStr = c"VK_EXT_robustness2";
 const ALPHA: &CStr = c"VK_KHR_maintenance5";
+const BARYCENTRIC: &CStr = c"VK_KHR_fragment_shader_barycentric";
 
 fn extension(name: &CStr) -> vk::ExtensionProperties {
     let extension = vk::ExtensionProperties::default();
@@ -25,34 +27,41 @@ fn each_extension_is_found_only_by_its_own_name() {
         c"VK_EXT_depth_clamp_zero_one",
         c"VK_EXT_robustness",
         c"VK_KHR_maintenance4",
+        c"VK_NV_fragment_shader_barycentric",
     ];
+    let none = [false; 5];
     for (names, wanted) in [
-        (vec![], [false, false, false, false]),
-        (others.to_vec(), [false, false, false, false]),
-        (vec![others[0], RANGE], [true, false, false, false]),
-        (vec![others[1], CLAMP], [false, true, false, false]),
-        (vec![CLAMP, RANGE], [true, true, false, false]),
-        (vec![others[2], ROBUST], [false, false, true, false]),
-        (vec![others[3], ALPHA], [false, false, false, true]),
-        (vec![ALPHA, ROBUST, CLAMP, RANGE], [true, true, true, true]),
+        (vec![], none),
+        (others.to_vec(), none),
+        (vec![others[0], RANGE], [true, false, false, false, false]),
+        (vec![others[1], CLAMP], [false, true, false, false, false]),
+        (vec![CLAMP, RANGE], [true, true, false, false, false]),
+        (vec![others[2], ROBUST], [false, false, true, false, false]),
+        (vec![others[3], ALPHA], [false, false, false, true, false]),
+        (
+            vec![others[4], BARYCENTRIC],
+            [false, false, false, false, true],
+        ),
+        (vec![BARYCENTRIC, ALPHA, ROBUST, CLAMP, RANGE], [true; 5]),
     ] {
         let list = names.iter().map(|name| extension(name)).collect();
         assert_eq!(listed(Ok(list)), (wanted, None), "{names:?}");
     }
 }
 
-/// Both are off, and the log gets one line with the error. Nothing fails, so a device is still
+/// All are off, and the log gets one line with the error. Nothing fails, so a device is still
 /// made, and a draw that needs one stops by name (`gfx10/tests/range.rs`).
 #[test]
 fn a_list_that_cannot_be_read_turns_all_off_with_one_line() {
     let error = vk::Result::ERROR_OUT_OF_HOST_MEMORY;
     let (on, line) = listed(Err(error));
     let line = line.expect("a line");
-    assert_eq!(on, [false; 4]);
+    assert_eq!(on, [false; 5]);
     assert_eq!(line.lines().count(), 1);
     let code = error.as_raw().to_string();
-    let names = [RANGE, CLAMP, ROBUST, ALPHA].map(|name| name.to_str().expect("a name"));
-    for part in [names[0], names[1], names[2], names[3], "aren't used", &code] {
+    let names = [RANGE, CLAMP, ROBUST, ALPHA, BARYCENTRIC];
+    let names = names.map(|name| name.to_str().expect("a name"));
+    for part in names.into_iter().chain(["aren't used", &code]) {
         assert!(line.contains(part), "{part}: {line}");
     }
 }
@@ -60,8 +69,9 @@ fn a_list_that_cannot_be_read_turns_all_off_with_one_line() {
 /// Only what is supported is turned on.
 #[test]
 fn only_the_supported_extensions_are_turned_on() {
-    for bits in 0..16 {
-        let [range, clamp, robust, alpha] = [1, 2, 4, 8].map(|bit| bits & bit != 0);
+    for bits in 0..32 {
+        let [range, clamp, robust, alpha, barycentric] =
+            [1, 2, 4, 8, 16].map(|bit| bits & bit != 0);
         let supported = Supported {
             anisotropic: false,
             rectangles: false,
@@ -73,12 +83,14 @@ fn only_the_supported_extensions_are_turned_on() {
             storage_without_format: false,
             storage_read_without_format: clamp,
             alpha_targets: alpha,
+            barycentric,
         };
         let expected = [
             (range, RANGE),
             (clamp, CLAMP),
             (robust, ROBUST),
             (alpha, ALPHA),
+            (barycentric, BARYCENTRIC),
         ];
         let expected: Vec<&CStr> = expected
             .iter()

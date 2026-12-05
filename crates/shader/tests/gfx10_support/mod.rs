@@ -3,14 +3,17 @@
 pub mod compare;
 pub mod evaluator;
 pub mod fetch;
+pub mod half_cases;
 pub mod interpreter;
 pub mod lane_masks;
+pub mod lane_program;
 pub mod lane_shapes;
 pub mod lengths;
 pub mod llvm;
 pub mod more_cases;
 mod operands;
 pub mod operations;
+pub mod packed_cases;
 pub mod pixel;
 pub mod read_address;
 pub mod scalar_cases;

@@ -8,6 +8,11 @@ mod exec;
 mod formatted;
 mod formatted_store;
 mod global;
+mod half_interpolation;
+mod half_ops;
+mod half_parts;
+mod half_round;
+mod halves;
 mod image;
 mod image_atomic;
 mod image_read;
@@ -16,6 +21,8 @@ mod lane_slots;
 mod lanes;
 mod layer;
 mod pack;
+mod packed;
+mod permlane;
 mod scalar;
 mod scalar_bits;
 mod scalar_math;
@@ -28,7 +35,7 @@ mod vector_ops;
 
 use super::Translator;
 use crate::constants::gfx10_opcodes::{
-    OPERATIONS, mubuf, sop1, sop2, sopp, vop1, vop2, vop3, vopc,
+    OPERATIONS, ds, mubuf, sop1, sop2, sopp, vop1, vop2, vop3, vopc,
 };
 use crate::model::{Control, Error, Instruction};
 
@@ -57,8 +64,21 @@ impl Translator<'_> {
         let Some(operation) = operation(instruction) else {
             return Err(self.untranslated(instruction));
         };
+        if let Control::Permlane(flags) = instruction.control {
+            let cross = operation == ("vop3", vop3::V_PERMLANEX16_B32);
+            return self.permlane(instruction, cross, flags);
+        }
+        if let Control::HalfInterpolate(control) = instruction.control {
+            let second = operation == ("vop3", vop3::V_INTERP_P2_F16);
+            return self.half_interpolation(instruction, control, second);
+        }
         match operation {
             ("flat", number) => self.global_load(instruction, number),
+            ("vop3p", number) => self.packed(instruction, number),
+            operation if half_ops::has_rule(instruction) => {
+                self.half_operation(instruction, operation)
+            }
+            ("ds", ds::DS_BPERMUTE_B32) => self.backward_permute(instruction),
             ("ds", number) if shared_rows::has_rule(number) => {
                 self.data_share_row(instruction, number)
             }

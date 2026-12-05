@@ -8,8 +8,8 @@ mod operand;
 
 pub use buffer_format::{BufferFormat, NumberFormat};
 pub use control::{
-    BufferControl, Control, Dimension, ExportTarget, ImageControl, SdwaControl, SdwaSelect,
-    SdwaUnused,
+    BufferControl, Control, Dimension, DppControl, ExportTarget, ImageControl, SdwaControl,
+    SdwaSelect, SdwaUnused,
 };
 pub use image_addresses::{ATOMICS, half_addresses, image_addresses};
 pub use operand::{Operand, Register};
@@ -57,6 +57,8 @@ pub enum Encoding {
     Vopc,
     /// `opcode` is the number in the VOP3 space, which also holds the short opcodes.
     Vop3,
+    /// Packed and mixed 16-bit math (`Control::Packed`).
+    Vop3p,
     Vintrp,
     Mubuf,
     Mimg,
@@ -79,7 +81,12 @@ pub struct Operation {
     /// `a` and `n` sources may be absolute or negated; `o` the result may be scaled or
     /// clamped; `s` and `l` the SDWA and VOP3 forms exist; `K` and `k` a literal is the second
     /// or last source; `c` a carry mask is also written; `x` only EXEC is written; `r` the
-    /// result is a scalar register; `w` the data register is read.
+    /// result is a scalar register; `w` the data register is read; `p` (VOP3P) every source
+    /// is two 16-bit halves; `h` (VOP3P) a source is a 16-bit float when its `op_sel_hi` bit
+    /// is set, else a 32-bit float; `f` the sources are 16-bit floats; `F` the result is a
+    /// 16-bit value written to one half of the destination (`translate/gfx10/half_ops.rs`);
+    /// `L` (permlanes) `op_sel` bits 0 and 1 are `fi` and `bound_ctrl`; `I` (16-bit
+    /// interpolation) the first source field is an attribute, channel and half.
     pub(crate) flags: &'static str,
 }
 

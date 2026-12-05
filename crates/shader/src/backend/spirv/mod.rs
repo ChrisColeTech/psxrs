@@ -11,6 +11,7 @@ mod image_types;
 mod images;
 mod inputs;
 mod interface;
+mod lanes;
 mod logic;
 mod loops;
 mod modes;
@@ -20,6 +21,7 @@ mod shared_updates;
 mod threads;
 mod unary;
 mod values;
+mod vertex_words;
 
 use std::collections::HashMap;
 
@@ -73,6 +75,12 @@ pub(super) struct Emitter<'a> {
     pub words: Option<Word>,
     pub fragment_position: Option<Word>,
     pub instance_index: Option<Word>,
+    /// `SubgroupLocalInvocationId`, when a shuffle reads by it.
+    pub subgroup_lane: Option<Word>,
+    /// The per-vertex arrays by attribute, and the barycentric weights by mode
+    /// (`vertex_words.rs`).
+    pub vertex_words: HashMap<u8, Word>,
+    pub barycentrics: HashMap<Interpolation, Word>,
     /// Vertex input variables by location.
     pub vertex_inputs: HashMap<u8, Word>,
     /// The `GLSL.std.450` instruction set, imported on first use.
@@ -144,6 +152,9 @@ pub(crate) fn emit(
         words: None,
         fragment_position: None,
         instance_index: None,
+        subgroup_lane: None,
+        vertex_words: HashMap::new(),
+        barycentrics: HashMap::new(),
         vertex_inputs: HashMap::new(),
         glsl: None,
         carried: HashMap::new(),

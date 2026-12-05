@@ -11,6 +11,8 @@ mod doubt_bits;
 mod doubt_flow;
 mod doubt_truth;
 mod doubts;
+mod dpp;
+mod dpp_write;
 mod export;
 mod flow;
 mod gfx10;
@@ -107,6 +109,9 @@ impl Translator<'_> {
         }
         if let Control::Sdwa(sdwa) = instruction.control {
             return self.sdwa(instruction, sdwa);
+        }
+        if let Control::Dpp(dpp) = instruction.control {
+            return self.dpp(instruction, dpp);
         }
         self.operation(instruction)
     }

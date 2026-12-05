@@ -8,12 +8,15 @@ mod constants;
 mod gfx10_device;
 #[path = "../../shader/tests/gfx10_support/mod.rs"]
 mod gfx10_support;
+#[path = "support/perspective.rs"]
+mod perspective;
 mod services;
 
 use ash::vk::{Format, PrimitiveTopology};
 use gfx10_device::{Device, Draw, buffer, enabled};
 use gfx10_support::title;
 use gpu::model;
+use perspective::PERSPECTIVE;
 use shader::{
     CompiledShader, Generation, ShaderBinary, ShaderRegisters, ShaderStage, WordPath, compile,
 };
@@ -128,48 +131,6 @@ fn attribute(channel: u32) -> CompiledShader {
         0xbf81_0000,
     ])
 }
-
-/// The toolkit's prologue, then one triangle that covers the target, with corners (-1, 1),
-/// (-1, -3) and (3, 1) and w = 1 + the vertex index. Parameter 0's x is the index, and its y
-/// is 1 at vertex 1 and 0 at the others.
-const PERSPECTIVE: [u32; 36] = [
-    0xbfa0_0001,
-    0x93eb_ff03,
-    0x0008_0008,
-    0x8700_ff03,
-    0x0000_00ff,
-    0x8f6a_8c6b,
-    0x887c_6a00,
-    0xbf80_0000,
-    0xbf90_0009,
-    0x81ea_6bc0,
-    0x90fe_6ac1,
-    0xf800_0941,
-    0x0000_0000,
-    0x81ea_00c0,
-    0xbf8c_ff0f,
-    0x90fe_6ac1,
-    0x3600_0a81, // v_and_b32 v0, 1, v5
-    0x3602_0a82, // v_and_b32 v1, 2, v5
-    0x7e00_0b00, // v_cvt_f32_i32 v0, v0
-    0x7e02_0b01, // v_cvt_f32_i32 v1, v1
-    0x7e04_0b05, // v_cvt_f32_i32 v2, v5
-    0xd541_0003, // v_mad_f32 v3, v1, 2.0, -1.0
-    0x03cd_e901,
-    0xd541_0004, // v_mad_f32 v4, v0, -4.0, 1.0
-    0x03c9_ef00,
-    0x060c_04f2, // v_add_f32 v6, 1.0, v2
-    0x1006_0d03, // v_mul_f32 v3, v3, v6
-    0x1008_0d04, // v_mul_f32 v4, v4, v6
-    0x7e0e_0280, // v_mov_b32 v7, 0
-    0xf800_08cf, // exp pos0, v3, v4, v7, v6 done
-    0x0607_0403,
-    0xf800_020f, // exp param0, v2, v0, v7, v6
-    0x0607_0002,
-    0xbf81_0000, // s_endpgm
-    0xbf9f_0000, // s_code_end
-    0xbf9f_0000,
-];
 
 /// The largest difference between the attribute drawn and `expected` at the pixel centers.
 fn difference(

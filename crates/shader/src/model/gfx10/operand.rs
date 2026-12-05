@@ -13,7 +13,7 @@ pub enum Register {
     Scc,
     /// An inline integer, -16 to 64.
     Integer(i8),
-    /// An inline float, as its 32 bits.
+    /// An inline float, as its 32 bits; for a 16-bit source, the 16-bit float in the low half.
     Float(u32),
     /// The dword after the instruction.
     Literal(u32),

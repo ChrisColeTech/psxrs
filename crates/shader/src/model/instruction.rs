@@ -1,4 +1,4 @@
-use super::{ImageShape, Sdwa};
+use super::{Dpp, Half, HalfInterpolation, ImageShape, LaneFlags, Packed, Sdwa};
 use crate::constants::gfx10::IMAGE_ADDRESSES;
 use crate::constants::gfx10_opcodes::OPERATIONS;
 use crate::constants::opcodes::OPCODE_NAMES;
@@ -121,6 +121,15 @@ pub enum Control {
     },
     /// gfx10: parts of the sources and of the destination (`translate/sdwa.rs`).
     Sdwa(Sdwa),
+    /// gfx10 lane reads: DPP16 (`translate/dpp.rs`), and the permlanes' `op_sel` bits.
+    Dpp(Dpp),
+    Permlane(LaneFlags),
+    /// gfx10 `v_interp_*_f16` (`translate/gfx10/half_interpolation.rs`).
+    HalfInterpolate(HalfInterpolation),
+    /// gfx10 VOP3P (`translate/gfx10/packed.rs`).
+    Packed(Packed),
+    /// gfx10 16-bit float operations (`translate/gfx10/half_ops.rs`).
+    Half(Half),
     Interpolate {
         attribute: u8,
         channel: u8,

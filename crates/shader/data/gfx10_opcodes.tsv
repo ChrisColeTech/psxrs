@@ -153,8 +153,8 @@ vop1	5	v_cvt_f32_i32	1	1	los
 vop1	6	v_cvt_f32_u32	1	1	los
 vop1	7	v_cvt_u32_f32	1	1	anls
 vop1	8	v_cvt_i32_f32	1	1	anls
-vop1	10	v_cvt_f16_f32	1	1	anlos
-vop1	11	v_cvt_f32_f16	1	1	anlos
+vop1	10	v_cvt_f16_f32	1	1	anlosF
+vop1	11	v_cvt_f32_f16	1	1	anlosf
 vop1	13	v_cvt_flr_i32_f32	1	1	-
 vop1	14	v_cvt_off_f32_i4	1	1	los
 vop1	17	v_cvt_f32_ubyte0	1	1	los
@@ -211,6 +211,56 @@ vop2	42	v_subrev_co_ci_u32	1	1 1 m	cl
 vop2	43	v_fmac_f32	1	1 1	-
 vop2	45	v_fmaak_f32	1	1 1	k
 vop2	47	v_cvt_pkrtz_f16_f32	1	1 1	aln
+vop1	84	v_rcp_f16	1	1	anlosfF
+vop1	85	v_sqrt_f16	1	1	anlosfF
+vop1	86	v_rsq_f16	1	1	anlosfF
+vop1	87	v_log_f16	1	1	anlosfF
+vop1	88	v_exp_f16	1	1	anlosfF
+vop1	96	v_sin_f16	1	1	anlosfF
+vop1	97	v_cos_f16	1	1	anlosfF
+vop2	50	v_add_f16	1	1 1	anlosfF
+vop2	51	v_sub_f16	1	1 1	anlosfF
+vop2	52	v_subrev_f16	1	1 1	anlosfF
+vop2	53	v_mul_f16	1	1 1	anlosfF
+vop2	57	v_max_f16	1	1 1	anlosfF
+vop2	58	v_min_f16	1	1 1	anlosfF
+vop3	843	v_fma_f16	1	1 1 1	anofF
+vop3	785	v_pack_b32_f16	1	1 1	anf
+vop3	849	v_min3_f16	1	1 1 1	anofF
+vop3	852	v_max3_f16	1	1 1 1	anofF
+vop3	855	v_med3_f16	1	1 1 1	anofF
+vopc	200	v_cmp_f_f16	m	1 1	ansf
+vopc	201	v_cmp_lt_f16	m	1 1	ansf
+vopc	202	v_cmp_eq_f16	m	1 1	ansf
+vopc	203	v_cmp_le_f16	m	1 1	ansf
+vopc	204	v_cmp_gt_f16	m	1 1	ansf
+vopc	205	v_cmp_lg_f16	m	1 1	ansf
+vopc	206	v_cmp_ge_f16	m	1 1	ansf
+vopc	207	v_cmp_o_f16	m	1 1	ansf
+vopc	232	v_cmp_u_f16	m	1 1	ansf
+vopc	233	v_cmp_nge_f16	m	1 1	ansf
+vopc	234	v_cmp_nlg_f16	m	1 1	ansf
+vopc	235	v_cmp_ngt_f16	m	1 1	ansf
+vopc	236	v_cmp_nle_f16	m	1 1	ansf
+vopc	237	v_cmp_neq_f16	m	1 1	ansf
+vopc	238	v_cmp_nlt_f16	m	1 1	ansf
+vopc	239	v_cmp_tru_f16	m	1 1	ansf
+vopc	216	v_cmpx_f_f16	m	1 1	ansfx
+vopc	217	v_cmpx_lt_f16	m	1 1	ansfx
+vopc	218	v_cmpx_eq_f16	m	1 1	ansfx
+vopc	219	v_cmpx_le_f16	m	1 1	ansfx
+vopc	220	v_cmpx_gt_f16	m	1 1	ansfx
+vopc	221	v_cmpx_lg_f16	m	1 1	ansfx
+vopc	222	v_cmpx_ge_f16	m	1 1	ansfx
+vopc	223	v_cmpx_o_f16	m	1 1	ansfx
+vopc	248	v_cmpx_u_f16	m	1 1	ansfx
+vopc	249	v_cmpx_nge_f16	m	1 1	ansfx
+vopc	250	v_cmpx_nlg_f16	m	1 1	ansfx
+vopc	251	v_cmpx_ngt_f16	m	1 1	ansfx
+vopc	252	v_cmpx_nle_f16	m	1 1	ansfx
+vopc	253	v_cmpx_neq_f16	m	1 1	ansfx
+vopc	254	v_cmpx_nlt_f16	m	1 1	ansfx
+vopc	255	v_cmpx_tru_f16	m	1 1	ansfx
 vopc	0	v_cmp_f_f32	m	1 1	ans
 vopc	1	v_cmp_lt_f32	m	1 1	ans
 vopc	2	v_cmp_eq_f32	m	1 1	ans
@@ -307,6 +357,8 @@ vop3	868	v_bcnt_u32_b32	1	1 1	-
 vop3	869	v_mbcnt_lo_u32_b32	1	1 1	-
 vop3	870	v_mbcnt_hi_u32_b32	1	1 1	-
 vop3	837	v_xad_u32	1	1 1 1	-
+vop3	834	v_interp_p1ll_f16	1	1 1	I
+vop3	858	v_interp_p2_f16	1	1 1 1	I
 vop3	838	v_lshl_add_u32	1	1 1 1	-
 vop3	839	v_add_lshl_u32	1	1 1 1	-
 vop3	872	v_cvt_pknorm_i16_f32	1	1 1	an
@@ -317,6 +369,8 @@ vop3	877	v_add3_u32	1	1 1 1	-
 vop3	879	v_lshl_or_b32	1	1 1 1	-
 vop3	881	v_and_or_b32	1	1 1 1	-
 vop3	882	v_or3_b32	1	1 1 1	-
+vop3	887	v_permlane16_b32	1	1 1 1	L
+vop3	888	v_permlanex16_b32	1	1 1 1	L
 vintrp	0	v_interp_p1_f32	1	1	-
 vintrp	1	v_interp_p2_f32	1	1	-
 vintrp	2	v_interp_mov_f32	1	1	-
@@ -469,7 +523,19 @@ ds	166	ds_read_u16_d16	1	1	-
 ds	167	ds_read_u16_d16_hi	1	1	-
 ds	176	ds_write_addtid_b32	-	- 1	-
 ds	177	ds_read_addtid_b32	1	-	-
+ds	179	ds_bpermute_b32	1	1 1	-
 ds	222	ds_write_b96	-	1 3	-
 ds	223	ds_write_b128	-	1 4	-
 ds	254	ds_read_b96	3	1	-
 ds	255	ds_read_b128	4	1	-
+vop3p	2	v_pk_add_i16	1	1 1	p
+vop3p	3	v_pk_sub_i16	1	1 1	p
+vop3p	4	v_pk_lshlrev_b16	1	1 1	p
+vop3p	14	v_pk_fma_f16	1	1 1 1	p
+vop3p	15	v_pk_add_f16	1	1 1	p
+vop3p	16	v_pk_mul_f16	1	1 1	p
+vop3p	17	v_pk_min_f16	1	1 1	p
+vop3p	18	v_pk_max_f16	1	1 1	p
+vop3p	32	v_fma_mix_f32	1	1 1 1	h
+vop3p	33	v_fma_mixlo_f16	1	1 1 1	h
+vop3p	34	v_fma_mixhi_f16	1	1 1 1	h

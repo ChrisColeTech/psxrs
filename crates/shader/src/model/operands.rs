@@ -9,6 +9,7 @@ impl ValueKind {
             | Self::QuadLane { value, .. }
             | Self::QuadDifference { value, .. } => vec![*value],
             Self::PointerWord { bytes, .. } => vec![*bytes],
+            Self::Shuffle { value, lane } => vec![*value, *lane],
             Self::Binary { left, right, .. }
             | Self::Compare { left, right, .. }
             | Self::Logic { left, right, .. } => vec![*left, *right],

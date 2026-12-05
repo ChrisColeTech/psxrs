@@ -1,9 +1,9 @@
 //! The registers the hardware loads at entry, as SPIR-V inputs.
 
-use rspirv::spirv::{BuiltIn, Op, StorageClass, Word};
+use rspirv::spirv::{BuiltIn, Capability, Decoration, Op, StorageClass, Word};
 
 use super::{Emitter, backend_error};
-use crate::model::{Error, Input};
+use crate::model::{Error, Input, ShaderStage};
 
 /// The component of a fragment coordinate that holds 1/w.
 const RECIPROCAL_W: u8 = 3;
@@ -16,6 +16,7 @@ impl Emitter<'_> {
     /// Declares the variable a live input needs, once.
     pub(super) fn declare_input(&mut self, input: Input) {
         let (word3, int, vec4) = (self.types.word3, self.types.int, self.types.vec4);
+        let word = self.types.word;
         let class = StorageClass::Input;
         match input {
             Input::ThreadId(_) if self.thread_id.is_none() => {
@@ -32,6 +33,14 @@ impl Emitter<'_> {
             }
             Input::FragmentPosition(_) if self.fragment_position.is_none() => {
                 self.fragment_position = Some(self.built_in(class, vec4, BuiltIn::FragCoord));
+            }
+            Input::SubgroupLane if self.subgroup_lane.is_none() => {
+                self.builder.capability(Capability::GroupNonUniform);
+                let lane = self.built_in(class, word, BuiltIn::SubgroupLocalInvocationId);
+                if self.binary.stage == ShaderStage::Pixel {
+                    self.builder.decorate(lane, Decoration::Flat, []);
+                }
+                self.subgroup_lane = Some(lane);
             }
             _ => {}
         }
@@ -104,6 +113,14 @@ impl Emitter<'_> {
                     .composite_extract(self.types.word, None, vector, [u32::from(component)])
                     .map_err(backend_error)?
             }
+            Input::SubgroupLane => {
+                let variable = self
+                    .subgroup_lane
+                    .ok_or_else(|| Self::missing("subgroup lane"))?;
+                self.builder
+                    .load(self.types.word, None, variable, None, [])
+                    .map_err(backend_error)?
+            }
             Input::VertexId => self.index(self.vertex_index, "vertex index")?,
             Input::InstanceId => self.index(self.instance_index, "instance index")?,
             Input::FragmentPosition(component) => {
@@ -118,11 +135,14 @@ impl Emitter<'_> {
                 }
                 return self.set_float(index, float);
             }
-            Input::Barycentric { .. } => {
-                return Err(Error::Spirv(
-                    "a barycentric weight is used outside a v_interp pair; not emitted".into(),
-                ));
+            Input::Barycentric { mode, component } => {
+                return self.barycentric(index, mode, component);
             }
+            Input::VertexWord {
+                index: attribute,
+                channel,
+                vertex,
+            } => return self.vertex_word(index, (attribute, channel, vertex)),
             Input::PrimitiveMask => {
                 return Err(Error::Spirv(
                     "the primitive mask is used as a value; not emitted".into(),

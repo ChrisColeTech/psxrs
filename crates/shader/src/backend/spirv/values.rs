@@ -116,6 +116,7 @@ impl Emitter<'_> {
                     self.quad_difference(index, *value, *vertical)?;
                 }
                 ValueKind::QuadLane { .. } => return Err(Error::Spirv(QUAD_LANE_UNUSED.into())),
+                ValueKind::Shuffle { value, lane } => self.shuffle(index, *value, *lane)?,
                 ValueKind::FetchedWord { load, word } => {
                     self.ids[index] = Some(self.fetched_word(*load, *word)?);
                 }
