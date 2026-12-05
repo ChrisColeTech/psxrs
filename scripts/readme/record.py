@@ -1,13 +1,13 @@
 """Records the README hero GIF's session, all real (docs/waves/README-GIF.md): the psxrs launcher's
-library, each game's card Build (the build itself) and Play, and the game window into real play,
-Tetris Forever (PS5) then Neptunia (PS4).
+library, one game's card Build (the build itself) and Play, and the game's boot and title screens
+with no input: Tetris Forever (PS5).
 
     py scripts/readme/record.py <capture dir> --dist <dist\\psxrs> --packages <target\\packages>
 
 The launcher saves its own frames (`psxrs.exe --record`, 12 a second) and is driven through its
-AccessKit tree with UI Automation (uia.ps1); the games are driven over their control pipe with the
-steps of their scenarios in scripts/scenarios.toml, and their retained frames are taken over the
-same pipe (`game-shot`). No mouse or keyboard is used and no window is copied from the screen: the
+AccessKit tree with UI Automation (uia.ps1); the game gets no input (its steps only wait and take
+a named shot), and its retained frames are taken over its control pipe (`game-shot`) at a steady
+rate. No mouse or keyboard is used and no window is copied from the screen: the
 owner's session may be disconnected, where PrintWindow returns black.
 
 The capture dir (build/README-GIF) gets data/ (the launcher's library: PSXRS_DATA_DIR, so the
@@ -15,7 +15,7 @@ games' title storage too), save/ (PSXRS_SAVE_DIR), out/ (the launcher's build lo
 (the lift object cache: a first build), raw/launcher (frames + frames.times), raw/<game> (the same),
 shots/ (the scenario's named shots), raw/events.jsonl (unix time, event, control rectangle in the
 launcher's frame). The sources are read from <packages>/<name>/manifest.json; nothing is written
-there. Games run on PCI bus 04 (PSXRS_GPU_BUS).
+there. Games run on PCI bus 02 (PSXRS_GPU_BUS).
 """
 import argparse
 import json
@@ -24,7 +24,6 @@ import subprocess
 import sys
 import threading
 import time
-import tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -36,18 +35,17 @@ from readme import win32  # noqa: E402
 BELOW_NORMAL = getattr(subprocess, 'BELOW_NORMAL_PRIORITY_CLASS', 0)
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 WINDOW = dict(x=0, y=0, width=1024, height=600, maximized=False)
-# The scenario, the shot from which game frames are taken 12 a second (2 before), and how many
-# seconds of play follow it.
+# One game (owner, 2026-12-05: "it just needs to show the build and play process of one game ...
+# the title screens like we did for nxrs"): its steps (play_steps syntax) wait through the boot to
+# the title screen and hold on it, with no input; its frames are taken `rate` a second throughout.
 GAMES = [
-    dict(key='tetris', package='tetris-slots', scenario='tetris-play', fast='setup', play=35),
-    dict(key='neptunia', package='neptunia-slots', scenario='neptunia-play', fast='tutorial',
-         play=45),
+    dict(key='tetris', package='tetris-slots', steps=['wait 150', 'shot title', 'wait 30'],
+         rate=4.0),
 ]
 
 
-def steps_of(scenario):
-    with open(HERE.parent / 'scenarios.toml', 'rb') as stream:
-        return play_steps.expand(tomllib.load(stream)[scenario]['steps'])
+def steps_of(game):
+    return play_steps.expand(game['steps'])
 
 
 def settings(library, out):
@@ -117,7 +115,7 @@ class Session:
         self.cap, self.dist, self.raw = cap, dist, cap / take
         for sub in (take, 'shots', 'save', 'data', 'out', 'cache'):
             (cap / sub).mkdir(parents=True, exist_ok=True)
-        self.env = dict(os.environ, PSXRS_GPU_BUS='04', PSXRS_SAVE_DIR=str(cap / 'save'),
+        self.env = dict(os.environ, PSXRS_GPU_BUS='02', PSXRS_SAVE_DIR=str(cap / 'save'),
                         PSXRS_DATA_DIR=str(cap / 'data'), CARGO_TARGET_DIR=str(cap / 'cache'))
         self.library = cap / 'data' / 'library.json'
         self.sources = {g['key']: json.loads((packages / g['package'] / 'manifest.json')
@@ -200,11 +198,9 @@ class Session:
         self.note('player', name=game['key'], pid=pid)
         lock = threading.Lock()
         frames = GameFrames(pid, self.raw / game['key'], lock)
+        frames.rate = game['rate']
         frames.start()
-        fast = None
-        for index, (step, settle) in enumerate(steps_of(game['scenario'])):
-            if fast and time.monotonic() - fast > game['play']:
-                break
+        for index, (step, settle) in enumerate(steps_of(game)):
             word, _, rest = step.partition(' ')
             if word == 'wait':
                 settle += float(rest)
@@ -214,8 +210,6 @@ class Session:
                 with lock:
                     play_control.pipe(pid, 'game-shot %s' % path, 20)
                 self.note('shot', name=game['key'], shot=rest)
-                if rest == game['fast']:
-                    frames.rate, fast = 12.0, time.monotonic()
             else:
                 with lock:
                     reply = play_control.pipe(pid, step, 10).strip()
@@ -252,7 +246,7 @@ def main(argv=None):
     ap.add_argument('--dist', type=Path, required=True)
     ap.add_argument('--packages', type=Path, required=True)
     ap.add_argument('--take', default='raw', help='the folder this recording goes in (a retake '
-                    'of one game after the builds: --take raw2 --games tetris)')
+                    'after the build plays the built game: --take raw2)')
     ap.add_argument('--games', default=','.join(g['key'] for g in GAMES))
     a = ap.parse_args(argv)
     cap = a.cap.resolve()

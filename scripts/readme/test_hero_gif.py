@@ -64,11 +64,11 @@ class Timeline(unittest.TestCase):
 
 
 class Session(unittest.TestCase):
-    def test_scenarios_drive_both_games_past_their_fast_shot(self):
-        for game in record.GAMES:
-            steps = record.steps_of(game['scenario'])
-            self.assertTrue(any(step.startswith('press ') for step, _ in steps), game)
-            self.assertIn('shot ' + game['fast'], [step for step, _ in steps], game)
+    def test_one_game_waits_to_its_title_with_no_input(self):
+        self.assertEqual(len(record.GAMES), 1)
+        steps = [step for step, _ in record.steps_of(record.GAMES[0])]
+        self.assertIn('shot title', steps)
+        self.assertTrue(all(s.split()[0] in ('wait', 'shot') for s in steps), steps)
 
     def test_settings_keep_the_library_and_set_the_recording(self):
         library = record.settings(dict(games=[1], schema=1), Path('D:/x/out'))

@@ -1,15 +1,17 @@
 """Composes the README hero GIF (docs/images/readme/hero.gif) from the README-GIF wave's captures
-(docs/waves/README-GIF.md), all real: the psxrs launcher's own frames (`psxrs.exe --record`,
-1024x631) and the retained frames of Tetris Forever and Neptunia (`game-shot` over their control
-pipes), each with a unix time per frame. nxrs's design (its scripts/readme/hero_gif.py): beats map
-output seconds onto capture times, so builds are sped up and holds are cheap; every click is
-emphasised by a 1.8x magnifier that grows out of the control and shrinks back, a ring in the
-launcher's accent on the control and a pointer that glides in and pulses at the exact point. Hard
-cuts, no captions, one palette, loops.
+(docs/waves/README-GIF.md, remake 2026-12-05), all real: the psxrs launcher's own frames
+(`psxrs.exe --record`, 1024x631) and Tetris Forever's retained frames (`game-shot` over its
+control pipe), each with a unix time per frame. One game: the library, Build, the build sped up,
+Play, then the game's boot logos and its title screen, each held long enough to read (nxrs's
+pacing), the title held last. nxrs's design (its scripts/readme/hero_gif.py): beats map output
+seconds onto capture times, so builds are sped up and holds are cheap; every click is emphasised
+by a 1.8x magnifier that grows out of the control and shrinks back, a ring in the launcher's
+accent on the control and a pointer that glides in and pulses at the exact point. Hard cuts, no
+captions, one palette, loops.
 
     py scripts/readme/hero_gif.py <capture dir> [--out GIF] [--fps 12] [--sheet PNG]
 
-<capture dir> is build/README-GIF: the SOURCES folders (NNNNN.png and
+<capture dir> is build/README-GIF2: the SOURCES folders (NNNNN.png and
 frames.times: "NNNNN<TAB>unix time" lines). Needs Pillow and ffmpeg (FFMPEG,
 C:\\ffmpeg\\bin\\ffmpeg.exe or on PATH). Game frames are letterboxed into the launcher's shape:
 the session's screen allowed no 16:9 launcher window (docs/waves/README-GIF.md).
@@ -34,47 +36,36 @@ ACCENT = (0x6F, 0xA8, 0xFF)  # the launcher's accent (Blue, dark mode)
 Z = 1.8                    # magnification
 LW, LH = 480, 296          # the magnifier's full size in the output
 M = 0.45                   # the magnifier's grow / shrink time
-B = 1796437000.0           # the captures' unix-time base (2026-12-04); keys are seconds after it
-# The launcher of the first take (both builds, both Play clicks) and the games' frames of the
-# takes that reached play (docs/waves/README-GIF.md: the games' first runs did not).
-SOURCES = {'L': 'raw/launcher', 'T': 'raw2/tetris', 'N': 'raw3/neptunia'}
+B = 1796456000.0           # the captures' unix-time base (2026-12-05); keys are seconds after it
+P = 548.22                 # the player's start (raw/events.jsonl "player"), after B
+# One take: the launcher (Build, the build, Play) and the game it started, with no input.
+SOURCES = {'L': 'raw/launcher', 'T': 'raw/tetris'}
 
-# Controls in the launcher's frames, from raw/events.jsonl (UI Automation rectangles). A card's
-# primary button is Build, then Cancel build, then Play, at one place.
-BUTTON_T = (214, 280, 357, 310)  # Tetris Forever's card
-BUTTON_N = (14, 280, 157, 310)   # Neptunia x SENRAN KAGURA: Ninja Wars's card
+# Tetris Forever's card's primary button (Build, then Cancel build, then Play, at one place), in
+# the launcher's frames, from raw/events.jsonl (UI Automation rectangle).
+BUTTON = (14, 280, 157, 310)
 
 # Beats: src, len (s), map [(beat s, capture s - B)] (a hold where two keys share a capture time),
 # lens [(open, close, rect it centres on)], rings [(on, off, rect)], clicks [(s, rect)],
 # q (capture time stepped to q frames a second: cheap holds of moving video).
 BEATS = [
-    # the library; Tetris Forever's Build (the card turns to Cancel build ~5 s later: cut)
-    dict(src='L', len=3.8, map=[(0, 9.0), (2.5, 14.4), (2.6, 19.8), (3.8, 21.5)],
-         lens=[(0.7, 3.6, BUTTON_T)], rings=[(1.1, 2.9, BUTTON_T)], clicks=[(2.45, BUTTON_T)]),
-    # the build, sped up (~87x), to "Build complete"
-    dict(src='L', len=3.0, map=[(0, 21.5), (2.4, 231.0), (3.0, 233.0)], q=6),
-    # Play
-    dict(src='L', len=3.0, map=[(0, 233.0), (2.1, 237.3), (2.2, 244.8), (3.0, 245.0)],
-         lens=[(0.3, 2.9, BUTTON_T)], rings=[(0.7, 2.5, BUTTON_T)], clicks=[(1.9, BUTTON_T)]),
-    # Tetris Forever: the title, the menus to Modern Marathon (sped up)
-    dict(src='T', len=3.2, map=[(0, 1340.0), (0.8, 1356.0), (1.6, 1366.0), (2.4, 1380.0),
-                                (3.2, 1408.0)], q=6),
-    # pieces falling, shifted, rotated, dropped (2.5x)
-    dict(src='T', len=5.0, map=[(0, 1416.0), (5.0, 1428.5)], q=6),
-    # back in the library; Neptunia's Build
-    dict(src='L', len=3.8, map=[(0, 445.5), (2.5, 447.0), (2.6, 452.0), (3.8, 454.0)],
-         lens=[(0.7, 3.6, BUTTON_N)], rings=[(1.1, 2.9, BUTTON_N)], clicks=[(2.45, BUTTON_N)]),
-    # the build, sped up (~60x)
-    dict(src='L', len=3.0, map=[(0, 454.0), (2.4, 600.8), (3.0, 602.5)], q=6),
-    # Play
-    dict(src='L', len=3.0, map=[(0, 602.5), (2.1, 606.1), (2.2, 608.7), (3.0, 609.0)],
-         lens=[(0.3, 2.9, BUTTON_N)], rings=[(0.7, 2.5, BUTTON_N)], clicks=[(1.9, BUTTON_N)]),
-    # Neptunia: the title, the story, the transformation card, the mission (sped up)
-    dict(src='N', len=3.2, map=[(0, 1830.0), (0.8, 1830.0), (0.81, 1900.0), (1.6, 1900.0),
-                                (1.61, 1995.0), (2.4, 1995.0), (2.41, 2030.0), (3.2, 2030.0)],
-         q=4),
-    # Purple Heart in combat: slashes, a dash, a throw (1.5x)
-    dict(src='N', len=5.0, map=[(0, 2043.0), (5.0, 2050.5)], q=6),
+    # the library; Tetris Forever's Build (the card turns to Cancel build within a second)
+    dict(src='L', len=3.8, map=[(0, 181.0), (2.45, 184.9), (2.6, 185.6), (3.8, 187.0)],
+         lens=[(0.7, 3.6, BUTTON)], rings=[(1.1, 2.9, BUTTON)], clicks=[(2.45, BUTTON)]),
+    # the build, sped up (~150x: 6 min beside another agent's GTA VI build), to "Build complete"
+    dict(src='L', len=3.0, map=[(0, 187.0), (2.4, 545.0), (3.0, 546.5)], q=6),
+    # Play; the card turns to Stop
+    dict(src='L', len=3.0, map=[(0, 546.5), (1.9, 547.9), (2.2, 549.0), (3.0, 550.0)],
+         lens=[(0.3, 2.9, BUTTON)], rings=[(0.7, 2.5, BUTTON)], clicks=[(1.9, BUTTON)]),
+    # the game, real time or slower, no input. Digital Eclipse: the crescent, the logo (cut
+    # before its static-noise and white-flash transition at 16.5-18.5 s)
+    dict(src='T', len=2.8, map=[(0, P + 14.0), (0.8, P + 15.0), (2.8, P + 15.8)]),
+    # Gold Master Series (held)
+    dict(src='T', len=2.4, map=[(0, P + 23.0), (2.4, P + 25.0)]),
+    # the Tetris licence screen (held; the white photosensitivity notice after it is cut)
+    dict(src='T', len=2.4, map=[(0, P + 28.5), (2.4, P + 30.2)]),
+    # the title screen fades in and is held (real time: tetrominoes drift behind it)
+    dict(src='T', len=10.0, map=[(0, P + 67.0), (3.0, P + 70.0), (10.0, P + 77.0)], q=4),
 ]
 
 
