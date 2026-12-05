@@ -5,7 +5,9 @@
 //! No two coordinates follow the same axis, and every axis on which threads differ is
 //! followed by one. Then two threads store to different texels. A texel outside the image is
 //! skipped by the module, so the coordinates need no range; one that could wrap past 32 bits
-//! is refused, because two places could then meet.
+//! is refused, because two places could then meet. A texel load of an image the module also
+//! stores to is checked the same way (its refusals name it a store too), and must then be at
+//! the stores' place (`dispatch_overlaps.rs`).
 
 use super::dispatch_module::{Threads, refuse};
 use super::thread_address::{ThreadAddress, ThreadAddresses};
@@ -15,6 +17,9 @@ use super::{Error, ValueId};
 pub(super) type TexelPlace = [Option<ThreadAddress>; 3];
 
 /// The dispatch axis a coordinate follows: `Ok(None)` for one that every thread has the same.
+/// It follows an axis with a step of one or more texels: the step times the thread's number,
+/// plus the step times the group's size times the group's number. Then two threads apart on
+/// that axis are at least a step apart.
 fn followed(address: ThreadAddress, threads: &Threads) -> Result<Option<usize>, ()> {
     let moving = |axis: usize| threads.counts[axis] > 1;
     let mut found = None;
@@ -24,9 +29,14 @@ fn followed(address: ThreadAddress, threads: &Threads) -> Result<Option<usize>, 
         if !uses(own) && !uses(group) {
             continue;
         }
-        let own_right = !moving(own) || address.factors[own] == 1;
-        let group_right = !moving(group) || address.factors[group] == group_size;
-        if found.is_some() || !own_right || !group_right {
+        let step = match moving(own) {
+            true => address.factors[own],
+            false => address.factors[group] / group_size.max(1),
+        };
+        let own_right = !moving(own) || address.factors[own] == step;
+        let whole_groups = step.checked_mul(group_size);
+        let group_right = !moving(group) || whole_groups == Some(address.factors[group]);
+        if found.is_some() || step == 0 || !own_right || !group_right {
             return Err(());
         }
         found = Some(axis);
@@ -34,14 +44,37 @@ fn followed(address: ThreadAddress, threads: &Threads) -> Result<Option<usize>, 
     Ok(found)
 }
 
+/// A store's mip level must be 0: the device binds a storage image's base level only
+/// (`backend/spirv/image_stores.rs`).
+fn check_level(
+    binding: u32,
+    level: Option<ValueId>,
+    addresses: &ThreadAddresses,
+) -> Result<(), Error> {
+    let Some(level) = level else { return Ok(()) };
+    match addresses.get(level) {
+        Some(address) if address.base == 0 && address.factors.iter().all(|f| *f == 0) => Ok(()),
+        Some(address) if address.factors.iter().all(|f| *f == 0) => refuse(format!(
+            "an image store through binding {binding} at mip level {}: the device binds level \
+             0 only",
+            address.base
+        )),
+        _ => refuse(format!(
+            "the mip level of an image store through binding {binding} isn't one number for \
+             the dispatch"
+        )),
+    }
+}
+
 /// The place of a store through `binding` at `coordinates`, once it is shown that no two
 /// threads' places are the same.
 pub(super) fn texel_place(
     binding: u32,
-    coordinates: [Option<ValueId>; 3],
+    (coordinates, level): ([Option<ValueId>; 3], Option<ValueId>),
     addresses: &ThreadAddresses,
     threads: &Threads,
 ) -> Result<TexelPlace, Error> {
+    check_level(binding, level, addresses)?;
     let mut place = [None; 3];
     let mut followers = [0_u32; 3];
     for (index, coordinate) in coordinates.into_iter().enumerate() {

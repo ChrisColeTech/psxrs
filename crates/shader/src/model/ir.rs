@@ -1,6 +1,6 @@
 use super::{
-    BinaryOp, Domain, ImageShape, Input, Interpolation, LogicOp, SampleLevel, TernaryOp, UnaryOp,
-    WordPath,
+    BinaryOp, Domain, ImageShape, Input, Interpolation, LogicOp, SampleLevel, SampleOp, TernaryOp,
+    UnaryOp, WordPath,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -125,8 +125,10 @@ pub enum ValueKind {
     },
     /// A filtered read: as many float coordinates as the image's shape has. With `compare`
     /// the texel is tested against that reference first and channel 0 holds the outcome.
-    /// `offset` moves the read by whole texels, one count per coordinate.
+    /// `offset` moves the read by whole texels, one count per coordinate. `op` says what the
+    /// read gives: a filtered texel, a gather, or the level of detail.
     Sample {
+        op: SampleOp,
         image: ValueId,
         sampler: ValueId,
         coordinates: Vec<ValueId>,

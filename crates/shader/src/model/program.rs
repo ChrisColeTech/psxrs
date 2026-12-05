@@ -1,4 +1,5 @@
-use super::{Error, FormattedLoad, SharedOp, ValueId, ValueKind, ValueType, WordPath};
+pub use super::program_records::{RecordAccess, UserWord};
+use super::{Error, FormattedLoad, SharedOp, TexelAtomic, ValueId, ValueKind, ValueType, WordPath};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Value {
@@ -28,11 +29,22 @@ pub enum Operation {
         guard: Option<ValueId>,
     },
     /// `image_store`: four float channels to the texel at the integer coordinates. A texel
-    /// outside the image is not written (the console drops it).
+    /// outside the image is not written (the console drops it). `level` is the mip level
+    /// `image_store_mip` names, from the T#'s base level.
     StoreTexel {
         image: ValueId,
         coordinates: Vec<ValueId>,
+        level: Option<ValueId>,
         values: [ValueId; 4],
+        guard: Option<ValueId>,
+    },
+    /// An image atomic that returns nothing: `op` combines the 32-bit texel at the integer
+    /// coordinates with `value`. A texel outside the image is left alone.
+    AtomicTexel {
+        image: ValueId,
+        coordinates: Vec<ValueId>,
+        op: TexelAtomic,
+        value: ValueId,
         guard: Option<ValueId>,
     },
     /// Channels the instruction's enable mask leaves out are `None`.
@@ -79,12 +91,26 @@ impl Operation {
             Self::StoreTexel {
                 image,
                 coordinates,
+                level,
                 values,
                 guard,
             } => [*image]
                 .into_iter()
                 .chain(coordinates.iter().copied())
+                .chain(*level)
                 .chain(values.iter().copied())
+                .chain(*guard)
+                .collect(),
+            Self::AtomicTexel {
+                image,
+                coordinates,
+                value,
+                guard,
+                ..
+            } => [*image]
+                .into_iter()
+                .chain(coordinates.iter().copied())
+                .chain([*value])
                 .chain(*guard)
                 .collect(),
             Self::Export { values, guard, .. } => {
@@ -140,34 +166,6 @@ pub struct Program {
     /// What the module was compiled for: user-data word `index`, masked, is `value`. A
     /// formatted store's V# sets them; a dispatch whose words differ needs another module.
     pub requires: Vec<UserWord>,
-}
-
-/// One user-data word's bits a module depends on.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct UserWord {
-    pub index: usize,
-    pub mask: u32,
-    pub value: u32,
-}
-
-impl UserWord {
-    /// Whether a dispatch's user data has these bits.
-    pub fn holds(&self, user_data: &[u32]) -> bool {
-        user_data
-            .get(self.index)
-            .is_some_and(|word| word & self.mask == self.value)
-    }
-}
-
-/// A dword a compute program loads or stores with `idxen`: `place` is the load's dword number
-/// or the store's byte offset, which is `index` times the V#'s stride plus `inside`. A
-/// dispatch's check needs the two apart, because the console's range check takes them apart.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct RecordAccess {
-    pub place: ValueId,
-    pub index: ValueId,
-    /// The dword's first byte from the start of its record.
-    pub inside: ValueId,
 }
 
 impl Program {

@@ -32,8 +32,12 @@ pub enum Dimension {
     D1,
     D2,
     D3,
+    /// The faces of a cube: two coordinates and the face, which the program computes
+    /// (`v_cubeid_f32`).
+    Cube,
     D1Array,
     D2Array,
+    D2Msaa,
     D2MsaaArray,
 }
 
@@ -44,8 +48,18 @@ impl Dimension {
         match self {
             Self::D1 => 1,
             Self::D2 | Self::D1Array => 2,
-            Self::D3 | Self::D2Array => 3,
+            Self::D3 | Self::Cube | Self::D2Array | Self::D2Msaa => 3,
             Self::D2MsaaArray => 4,
+        }
+    }
+
+    /// How many derivatives a sample takes each way: one per coordinate but the layer, two
+    /// for a cube's faces (LLVM's `SIMG_Cube` has four gradients).
+    pub fn derivatives(self) -> u8 {
+        match self {
+            Self::D1 | Self::D1Array => 1,
+            Self::D3 => 3,
+            _ => 2,
         }
     }
 }
@@ -55,8 +69,14 @@ pub struct ImageControl {
     pub dimension: Dimension,
     pub data_mask: u8,
     /// How many address operands there are: one range, or in the non-sequential (NSA) form one
-    /// single register per coordinate.
+    /// single register per address.
     pub addresses: u8,
+    /// How many address registers the form reads (`model::gfx10::image_addresses`).
+    pub address_count: u8,
+    /// `d16`: each channel of the data is 16 bits, two to a register.
+    pub half_data: bool,
+    /// `a16`: the coordinates and level are 16 bits, two to a register.
+    pub half_addresses: bool,
     pub non_sequential: bool,
     pub unnormalized: bool,
     pub globally_coherent: bool,

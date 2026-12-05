@@ -12,6 +12,7 @@ pub mod more_cases;
 mod operands;
 pub mod operations;
 pub mod pixel;
+pub mod read_address;
 pub mod scalar_cases;
 pub mod scan;
 pub mod shared_program;

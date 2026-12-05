@@ -32,8 +32,10 @@ fn image(control: &ImageControl) -> String {
         Dimension::D1 => "1D",
         Dimension::D2 => "2D",
         Dimension::D3 => "3D",
+        Dimension::Cube => "CUBE",
         Dimension::D1Array => "1D_ARRAY",
         Dimension::D2Array => "2D_ARRAY",
+        Dimension::D2Msaa => "2D_MSAA",
         Dimension::D2MsaaArray => "2D_MSAA_ARRAY",
     };
     let mask = control.data_mask;
@@ -43,6 +45,7 @@ fn image(control: &ImageControl) -> String {
             (control.globally_coherent, "glc"),
             (control.system_coherent, "slc"),
             (control.device_coherent, "dlc"),
+            (control.half_data, "d16"),
         ])
 }
 

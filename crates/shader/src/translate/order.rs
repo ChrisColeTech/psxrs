@@ -6,10 +6,25 @@
 //! Branches don't end a stretch: they become predicates. So the store and the load may be in
 //! different blocks, even two that no lane runs both of, and all of these are refused. A store
 //! in an earlier stretch, or in an earlier turn of the loop, has run by the time of the load.
+//!
+//! **An image read in a dispatch** may follow a store to another image: a dispatch's check
+//! refuses any store whose memory overlaps anything the dispatch loads
+//! (`model/dispatch_races.rs`, `check_overlaps`), so running the read first reads the same
+//! texels. A read of an image the stretch stored to is still refused.
 
 use super::Translator;
 use crate::constants::FIELD_ORDER;
-use crate::model::{Error, Instruction, Value, ValueKind, writes_memory};
+use crate::model::{
+    Error, Instruction, Operation, ShaderStage, Value, ValueId, ValueKind, writes_memory,
+};
+
+/// The image a texel read or a sample reads.
+fn image_read(value: &Value) -> Option<ValueId> {
+    match value.kind {
+        ValueKind::Sample { image, .. } | ValueKind::Texel { image, .. } => Some(image),
+        _ => None,
+    }
+}
 
 /// Memory that is read while the module runs. User data and table words aren't here: the draw
 /// or dispatch copies them before it starts. A vertex input may be read before that too, so
@@ -46,7 +61,19 @@ impl Translator<'_> {
         let added = self.program.values.get(before.0..).unwrap_or_default();
         let earlier = self.program.block.get(self.stretch..before.1);
         let earlier = earlier.unwrap_or_default();
-        if added.iter().any(reads_memory) && earlier.iter().any(writes_memory) {
+        if !earlier.iter().any(writes_memory) {
+            return Ok(());
+        }
+        let dispatch = self.binary.stage == ShaderStage::Compute;
+        let stored = |image: ValueId| {
+            let stores = |effect: &Operation| matches!(effect, Operation::StoreTexel { image: to, .. } if *to == image);
+            earlier.iter().any(stores)
+        };
+        let ordered = |value: &Value| match image_read(value) {
+            Some(image) => dispatch && !stored(image),
+            None => !reads_memory(value),
+        };
+        if !added.iter().all(ordered) {
             let reason = "a load after a store has no rule";
             return Err(self.error(instruction, FIELD_ORDER, reason));
         }

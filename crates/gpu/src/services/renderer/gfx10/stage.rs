@@ -133,6 +133,7 @@ fn only_exports_colour(
         Operation::End => true,
         Operation::StoreDword { .. }
         | Operation::StoreTexel { .. }
+        | Operation::AtomicTexel { .. }
         | Operation::Discard { .. }
         | Operation::Shared { .. }
         | Operation::Barrier { .. } => false,

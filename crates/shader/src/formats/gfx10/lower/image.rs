@@ -1,20 +1,31 @@
 use super::{no_rule, operands, own_record, refuse};
-use crate::constants::gfx10::{FIELD_ADDRESS, FIELD_DIMENSION, FIELD_IMAGE_FLAGS};
+use crate::constants::gfx10::{FIELD_ADDRESS, FIELD_DIMENSION, FIELD_IMAGE_FLAGS, IMAGE_ADDRESSES};
 use crate::constants::gfx10_opcodes::mimg;
-use crate::model::gfx10::{self, Dimension};
+use crate::model::gfx10::{self, ATOMICS, Dimension, half_addresses};
+use crate::model::image_form::{gather_form, sample_form, unadjusted};
 use crate::model::{Control, Error, ImageShape, Instruction, Operand, ShapedImage};
 
-/// `image_sample_a` is `image_sample` whose S# may set word 3's reserved bits, which change
-/// nothing (AnyPS5 `RdnaImageOpDecoder.cpp:68`, `ResourceTracker.cpp:307-314`; rps5e decodes
-/// it as an alias, `decode.rs:1540`).
-const SAMPLES: [u16; 2] = [mimg::IMAGE_SAMPLE, mimg::IMAGE_SAMPLE_A];
-const READS: [u16; 3] = [mimg::IMAGE_LOAD, mimg::IMAGE_SAMPLE, mimg::IMAGE_SAMPLE_A];
+/// The opcodes with a rule besides the samples and gathers (with gfx10's `_a` samples,
+/// `model::image_form::unadjusted`).
+const OTHERS: [u16; 6] = [
+    mimg::IMAGE_LOAD,
+    mimg::IMAGE_LOAD_MIP,
+    mimg::IMAGE_STORE,
+    mimg::IMAGE_STORE_MIP,
+    mimg::IMAGE_GET_RESINFO,
+    mimg::IMAGE_GET_LOD,
+];
+const STORES: [u16; 2] = [mimg::IMAGE_STORE, mimg::IMAGE_STORE_MIP];
 
 /// The shape the instruction addresses. gfx7 takes it from the T#, which the translator also
-/// checks here when the draw supplied it.
+/// checks here when the draw supplied it. A cube is addressed as its six faces (a layer each),
+/// as on gfx7; multisampled images have no rule.
 fn shape(instruction: &gfx10::Instruction, dimension: Dimension) -> Result<ImageShape, Error> {
     match dimension {
+        Dimension::D1 => Ok(ImageShape::Line),
+        Dimension::D1Array => Ok(ImageShape::LineLayers),
         Dimension::D2 => Ok(ImageShape::Plane),
+        Dimension::D2Array | Dimension::Cube => Ok(ImageShape::Layers),
         Dimension::D3 => Ok(ImageShape::Volume),
         other => Err(refuse(
             instruction,
@@ -24,19 +35,61 @@ fn shape(instruction: &gfx10::Instruction, dimension: Dimension) -> Result<Image
     }
 }
 
-/// `image_sample`, `image_load` and `image_store`. The record's first two sources are the T#
-/// and the S# (for a store, the T# and the first data register); the coordinates, in sequence
-/// or in separate registers, are in its control.
+/// An image atomic with a rule: one 32-bit word, nothing returned (`glc` would return the
+/// texel's old value), and an outcome no order of threads changes: swap, compare-swap,
+/// increment and decrement are refused by name.
+fn check_atomic(
+    instruction: &gfx10::Instruction,
+    control: &gfx10::ImageControl,
+) -> Result<(), Error> {
+    let ordered = [
+        mimg::IMAGE_ATOMIC_SWAP,
+        mimg::IMAGE_ATOMIC_CMPSWAP,
+        mimg::IMAGE_ATOMIC_INC,
+        mimg::IMAGE_ATOMIC_DEC,
+    ];
+    let reason = if ordered.contains(&instruction.opcode) {
+        "its outcome depends on the order threads run it in: no rule"
+    } else if control.data_mask != 1 {
+        "a 64-bit atomic has no rule"
+    } else if control.globally_coherent {
+        "glc returns the texel's old value: no rule"
+    } else {
+        return Ok(());
+    };
+    Err(refuse(instruction, FIELD_IMAGE_FLAGS, reason))
+}
+
+/// Whether the opcode samples through an S#: its address is in normalized coordinates.
+fn samples(opcode: u16) -> bool {
+    let opcode = unadjusted(opcode);
+    let sample = sample_form(opcode)
+        .or_else(|| gather_form(opcode))
+        .is_some();
+    sample || opcode == mimg::IMAGE_GET_LOD
+}
+
+/// Every image opcode with a row. The record's first two sources are the T# and the S# (for
+/// a store, the T# and the first data register); the address registers are in its control.
+///
+/// **Cache bits.** `glc`, `slc` and `dlc` choose how the caches keep the data. A dispatch's
+/// check shows that no thread reads a texel another thread of it stores, and the device
+/// orders separate work with barriers, so they change nothing the module can see.
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     let gfx10::Control::Image(control) = instruction.control else {
         return Err(no_rule(instruction));
     };
-    let store = instruction.opcode == mimg::IMAGE_STORE;
-    if !READS.contains(&instruction.opcode) && !store {
+    let opcode = instruction.opcode;
+    let atomic = ATOMICS.contains(&opcode);
+    let known = samples(opcode) || OTHERS.contains(&opcode) || atomic;
+    if !known {
         return Err(no_rule(instruction));
     }
-    // A store's data registers come first (`formats/gfx10/image.rs`).
-    let (data, sources) = match store {
+    if atomic {
+        check_atomic(instruction, &control)?;
+    }
+    // A store's or an atomic's data registers come first (`formats/gfx10/image.rs`).
+    let (data, sources) = match STORES.contains(&opcode) || atomic {
         true => instruction
             .sources
             .split_first()
@@ -44,36 +97,38 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         false => Some((None, instruction.sources.as_slice())),
     }
     .ok_or_else(|| no_rule(instruction))?;
-    if control.unnormalized && SAMPLES.contains(&instruction.opcode) {
+    if control.unnormalized && samples(opcode) {
         let reason = "unorm on a sample has no rule";
         return Err(refuse(instruction, FIELD_IMAGE_FLAGS, reason));
     }
-    if control.globally_coherent || control.device_coherent || control.system_coherent {
-        let reason = "glc, dlc and slc have no rule";
-        return Err(refuse(instruction, FIELD_IMAGE_FLAGS, reason));
-    }
     let shape = shape(instruction, control.dimension)?;
-    let mut coordinates = [0; 3];
-    let (addresses, descriptors) = sources
+    let (operands, descriptors) = sources
         .split_at_checked(usize::from(control.addresses))
         .ok_or_else(|| no_rule(instruction))?;
-    let count = shape.coordinates();
-    for (index, coordinate) in coordinates.iter_mut().enumerate().take(count) {
+    let count = usize::from(control.address_count);
+    let mut addresses = [0; IMAGE_ADDRESSES];
+    for (index, address) in addresses.iter_mut().enumerate().take(count) {
         // In sequence there is one operand, the first register.
-        let (operand, step) = if control.non_sequential {
-            (addresses.get(index), 0)
-        } else {
-            (addresses.first(), index as u8)
+        let (operand, step) = match control.non_sequential {
+            true => (operands.get(index), 0),
+            false => (operands.first(), index as u8),
         };
-        *coordinate = match operand.map(|operand| operands::source(*operand)) {
+        *address = match operand.map(|operand| operands::source(*operand)) {
             Some(Operand::Vgpr(register)) => register.checked_add(step),
             _ => None,
         }
         .ok_or_else(|| {
-            let reason = format!("coordinate {index} has no register");
+            let reason = format!("address {index} has no register");
             refuse(instruction, FIELD_ADDRESS, reason)
         })?;
     }
+    let halves_from = match control.half_addresses {
+        true => match half_addresses(opcode, control.dimension) {
+            Some((before, _)) => Some(before),
+            None => return Err(no_rule(instruction)),
+        },
+        false => None,
+    };
     let mut lowered = own_record(instruction)?;
     lowered.sources = [Operand::None; 4];
     for (slot, descriptor) in lowered.sources.iter_mut().zip(descriptors) {
@@ -85,7 +140,11 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     lowered.control = Control::ShapedImage(ShapedImage {
         shape,
         data_mask: control.data_mask,
-        coordinates,
+        addresses,
+        count: control.address_count,
+        half_data: control.half_data,
+        halves_from,
+        cube: control.dimension == Dimension::Cube,
     });
     Ok(lowered)
 }

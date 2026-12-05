@@ -1,4 +1,5 @@
 use super::ImageShape;
+use crate::constants::gfx10::IMAGE_ADDRESSES;
 use crate::constants::gfx10_opcodes::OPERATIONS;
 use crate::constants::opcodes::OPCODE_NAMES;
 
@@ -127,14 +128,28 @@ pub enum Control {
     Export(ExportControl),
 }
 
-/// A gfx10 image access. The instruction says which shape it addresses, and each coordinate
-/// is in a vector register of its own.
+/// A gfx10 image access. The instruction says which shape it addresses, and lists each of its
+/// address registers.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ShapedImage {
     pub shape: ImageShape,
     pub data_mask: u8,
-    /// One register per coordinate of `shape`; the rest are unused.
-    pub coordinates: [u8; 3],
+    /// The address registers in order (`model::gfx10::image_addresses`); `count` are used.
+    pub addresses: [u8; IMAGE_ADDRESSES],
+    pub count: u8,
+    /// `d16`: two 16-bit channels to a data register.
+    pub half_data: bool,
+    /// `a16`: the address registers from this one on hold two 16-bit addresses each, low
+    /// half first.
+    pub halves_from: Option<u8>,
+    /// The instruction addresses a cube's faces (`dim:CUBE`), not a 2D array's layers.
+    pub cube: bool,
+}
+
+impl ShapedImage {
+    pub fn addresses(&self) -> &[u8] {
+        &self.addresses[..usize::from(self.count)]
+    }
 }
 
 /// One decoded instruction. Memory classes use `destination` for the data register and
