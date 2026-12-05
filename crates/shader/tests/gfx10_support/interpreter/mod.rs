@@ -4,6 +4,7 @@
 
 mod float;
 mod formatted;
+mod global;
 mod scalar;
 mod scalar_more;
 mod vector;
@@ -208,6 +209,10 @@ impl<'a> Machine<'a> {
                 "buffer_load_format_xy" => self.formatted_load(instruction, 2),
                 "buffer_load_format_xyz" => self.formatted_load(instruction, 3),
                 "buffer_load_format_xyzw" => self.formatted_load(instruction, 4),
+                "global_load_dword" => self.global_load(instruction, 1),
+                "global_load_dwordx2" => self.global_load(instruction, 2),
+                "global_load_dwordx3" => self.global_load(instruction, 3),
+                "global_load_dwordx4" => self.global_load(instruction, 4),
                 _ if name.starts_with("s_branch") || name.starts_with("s_cbranch") => {
                     let taken = match name {
                         "s_branch" => true,

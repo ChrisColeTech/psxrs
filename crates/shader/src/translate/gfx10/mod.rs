@@ -7,6 +7,7 @@ mod component;
 mod exec;
 mod formatted;
 mod formatted_store;
+mod global;
 mod image;
 mod lanes;
 mod layer;
@@ -48,6 +49,7 @@ impl Translator<'_> {
             return Err(self.untranslated(instruction));
         };
         match operation {
+            ("flat", number) => self.global_load(instruction, number),
             ("sop2", sop2::S_BFE_U32) => self.scalar_field(instruction),
             ("sop2", sop2::S_BFE_U64) => self.scalar_long_field(instruction),
             ("sop2", sop2::S_LSHL_B64) => self.scalar_long_shift(instruction),
