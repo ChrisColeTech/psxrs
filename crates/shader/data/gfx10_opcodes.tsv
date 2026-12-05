@@ -319,6 +319,7 @@ mubuf	2	buffer_load_format_xyz	3	4	-
 mubuf	3	buffer_load_format_xyzw	4	4	-
 mubuf	4	buffer_store_format_x	1	4	w
 mubuf	5	buffer_store_format_xy	2	4	w
+mubuf	6	buffer_store_format_xyz	3	4	w
 mubuf	7	buffer_store_format_xyzw	4	4	w
 mubuf	12	buffer_load_dword	1	4	-
 mubuf	13	buffer_load_dwordx2	2	4	-

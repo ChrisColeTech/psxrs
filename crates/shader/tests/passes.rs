@@ -72,6 +72,7 @@ fn values_are_defined_before_use_with_matching_types() {
         formatted: Vec::new(),
         untyped: Vec::new(),
         records: Vec::new(),
+        requires: Vec::new(),
     };
     assert!(invalid(&forward).contains("topological"));
 
@@ -82,6 +83,7 @@ fn values_are_defined_before_use_with_matching_types() {
         formatted: Vec::new(),
         untyped: Vec::new(),
         records: Vec::new(),
+        requires: Vec::new(),
     };
     assert!(invalid(&outside).contains("outside the arena"));
 
@@ -99,6 +101,7 @@ fn values_are_defined_before_use_with_matching_types() {
         formatted: Vec::new(),
         untyped: Vec::new(),
         records: Vec::new(),
+        requires: Vec::new(),
     };
     assert!(invalid(&mistyped).contains("expected U32"));
     let exported = Program {
@@ -119,6 +122,7 @@ fn values_are_defined_before_use_with_matching_types() {
         formatted: Vec::new(),
         untyped: Vec::new(),
         records: Vec::new(),
+        requires: Vec::new(),
     };
     assert!(invalid(&wrong).contains("its kind produces U32"));
 
@@ -142,6 +146,7 @@ fn values_are_defined_before_use_with_matching_types() {
         formatted: Vec::new(),
         untyped: Vec::new(),
         records: Vec::new(),
+        requires: Vec::new(),
     };
     assert!(invalid(&component).contains("expected Vector4"));
 }

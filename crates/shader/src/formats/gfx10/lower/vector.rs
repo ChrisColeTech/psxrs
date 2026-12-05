@@ -55,8 +55,7 @@ const SAME: [(&str, u16, u16); 39] = [
     ("vop3", own3::V_SAD_U32, vop::V_SAD_U32),
 ];
 
-/// Operations with a rule in `translate/gfx10`, which says how each differs. Every
-/// `v_cmpx_*` has one too (it writes only EXEC).
+/// Operations with a rule in `translate/gfx10`, as has every `v_cmpx_*` (EXEC alone).
 const OWN: [(&str, u16); 24] = [
     ("vop1", own1::V_READFIRSTLANE_B32),
     ("vop3", own3::V_AND_OR_B32),

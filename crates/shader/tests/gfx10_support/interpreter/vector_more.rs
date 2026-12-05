@@ -1,12 +1,15 @@
 //! More vector operations from the ISA text: integer forms, every compare outcome and the
 //! class compare, and the carry forms.
 
+use std::cmp::Ordering::{Equal, Greater, Less};
+
 use super::float::half_to_float;
 
 /// A compare's outcome by the part of its name after `v_cmp_` or `v_cmpx_`.
 pub fn compare(name: &str, a: u32, b: u32) -> Option<bool> {
     let (x, y) = (f32::from_bits(a), f32::from_bits(b));
     let (ia, ib) = (a as i32, b as i32);
+    let order = x.partial_cmp(&y);
     Some(match name {
         "f_f32" | "f_i32" | "f_u32" => false,
         "tru_f32" | "t_i32" | "t_u32" => true,
@@ -14,16 +17,18 @@ pub fn compare(name: &str, a: u32, b: u32) -> Option<bool> {
         "eq_f32" => x == y,
         "le_f32" => x <= y,
         "gt_f32" => x > y,
-        "lg_f32" => x < y || x > y,
+        // Ordered and unequal: false for NaN. The `n` forms are each one's negation, so they
+        // are true for NaN.
+        "lg_f32" => matches!(order, Some(Less | Greater)),
         "ge_f32" => x >= y,
-        "o_f32" => !x.is_nan() && !y.is_nan(),
-        "u_f32" => x.is_nan() || y.is_nan(),
-        "nge_f32" => !(x >= y),
-        "nlg_f32" => !(x < y || x > y),
-        "ngt_f32" => !(x > y),
-        "nle_f32" => !(x <= y),
-        "neq_f32" => !(x == y),
-        "nlt_f32" => !(x < y),
+        "o_f32" => order.is_some(),
+        "u_f32" => order.is_none(),
+        "nge_f32" => !matches!(order, Some(Greater | Equal)),
+        "nlg_f32" => !matches!(order, Some(Less | Greater)),
+        "ngt_f32" => !matches!(order, Some(Greater)),
+        "nle_f32" => !matches!(order, Some(Less | Equal)),
+        "neq_f32" => order != Some(Equal),
+        "nlt_f32" => !matches!(order, Some(Less)),
         "lt_i32" => ia < ib,
         "eq_i32" => ia == ib,
         "le_i32" => ia <= ib,

@@ -1107,3 +1107,54 @@ initiator. `gfx10/counts.rs`: a dispatch count.
 2. The scalar and vector ALU groups of the scan (table rows plus gfx7 rules).
 3. Wave32 entry, `s_buffer_load` with register + constant offset, then LDS with barriers and
    the cross-lane group (subgroups), which need a design note first.
+
+**Lead's decision (2026-12-05):** stating the game's CPU threads as touching nothing during a
+dispatch (`cpu: Known([])`) is accepted. A thread writing memory a running dispatch uses is
+the game's own race on the console too.
+
+## W-BUFFERS batch 2: waves of 32, the ALU rows, formatted stores (2026-12-05)
+
+Merged `gameplay-60fps` at `2e661426` (image stores) and `27cbf385` (images in dispatches).
+
+### What the scan says the batch can reach
+
+`gfx10_scan_dumps` now also writes `target/shader-gfx10-programs.tsv`: per program, its hash,
+stage, wave, `COMPUTE_PGM_RSRC2`, group size and the forms it lacks (counts and forms only).
+**2,826 of the 3,822 compute programs have an image instruction**, so until those have rules
+at most 996 compute programs can compile from this wave's work alone. Runs couldn't weight
+the order at first (the first dispatch stopped on `image_store`), so it followed the scan.
+
+### Rules
+
+| Rule | How it is checked |
+|---|---|
+| **Waves of 32.** `ShaderRegisters::wave_size` comes from the program's object (and the dispatch initiator's `CS_W32_EN`); a lane mask is one register. VCC's high half and the register after a mask keep their words. The 32-bit logic forms, `s_mov_b32`, `s_cselect_b32` and `s_not_b32` work on masks when they write EXEC or read a mask | interpreter (`Machine::wave32`), 23 cases; refused in a wave of 64 |
+| **A word used as a mask in a wave of 32 is the lane's bit**, bit `place`, where the lane's place is its number in the group (`x + X (y + Y z)`) modulo 32: the order in which the hardware packs a group's threads into waves. Only a compute program knows it; a pixel program is refused | `a_word_as_a_mask_needs_the_lanes_place`; inferred from the ISA's wave packing, not yet run against a console |
+| The whole `saveexec`/`wrexec` family at both widths (`and`, `or`, `xor`, `andn1`, `andn2`, `orn1`, `orn2`, `nand`, `nor`, `xnor`) | interpreter, both widths; a broken `andn2` rule fails at both |
+| SOP2/SOP1/SOPC/SOPK: `s_add/sub_u32`, `s_addc/subb_u32`, min/max, `s_ashr_i32`, `s_bfe_i32`, `s_bfm_b64`, `s_absdiff`, `s_abs`, `s_lshl1-4_add`, `s_pack_*`, `s_mul_hi_i32`, `s_not_b32`, `s_brev`, `s_bcnt1`, `s_ff1`, `s_flbit`, `s_sext_*`, `s_bitset0/1`, `s_cmov_b32/b64`, every `s_cmp_*_i32/u32`, `s_bitcmp0/1`, `s_cmp_eq/lg_u64`, `s_cmpk_*`, the 64-bit mask forms, `s_cbranch_vccnz/execnz` | interpreter and device |
+| VOP rows: every `v_cmpx_*` of f32, i32 and u32 (EXEC alone), `v_cmp_class_f32` and `v_cmpx_class_f32` (from the float's bits), `v_cvt_f32_ubyte0-3`, `v_cvt_off_f32_i4`, `v_cvt_f16/f32`, `v_rndne`, `v_not`, `v_bfrev`, `v_ffbh/ffbl`, 24-bit multiplies and multiply-adds, int min/max/min3/max3/med3, `v_bfe_i32`, `v_alignbit/byte`, `v_bfm`, `v_bcnt`, `v_mbcnt_lo/hi` (the lane's place), the VOP3b carry forms, `v_subrev_co_ci`, legacy multiplies, cube, and the SDWA and VOP3 forms of these where the select is the whole dword | interpreter and device |
+| **Groups up to 1,024 threads** on gfx10 (its own limit); gfx7 keeps Vulkan's 128 | `compute_entry` |
+| **`buffer_store_format_*` in a dispatch** when the V# is in user data and its format has 32-bit components, as many as the store has channels: the dword store of as many dwords, its record checked as any `idxen` store's. The module records the user-data bits it was compiled for (`Program::requires`: the V#'s fourth word, and no swizzle); `dispatch/program.rs` keeps one module per set of bits. Every other format is refused by number | `gfx10_formatted_store` (GTA VI's fill `94382e5b`) |
+
+`gfx10_scalar_operations` checks the 144 added cases (`more_cases.rs`) and the wave-32 ones
+against the interpreter, with `spirv-val` on every module.
+
+### Verified
+
+- **Device, bus 02** (RTX 5090): `gpu gfx10_arithmetic` with the 144 added cases beside the
+  105 old ones: every case, 0 wrong (denormals as before).
+- **Compile counts (GTA VI):** compute **47 → 115** dispatchable of 3,822 (5 compile, 110 with
+  a dispatch check), measured against `2e661426` without this batch; graphics **566 → 708** of
+  14,518, 0 rejected by `spirv-val`. The scan's "every instruction has a rule": compute 303,
+  pixel 650.
+- PS4: 7,811 modules, fingerprint `e25a52b21ceb6470`, unchanged.
+- **GTA VI (`gta6-smoke`, bus 02, run `buffers-3`, 60 s):** gets past `94382e5b`, ~300 command
+  buffers and 1,200 draws at 30 fps, then stops at a colour target's format
+  (`0x31c = 0x10008028`), in the renderer.
+
+### Next
+
+LDS with barriers, `v_readlane/writelane` (mostly scalar spills), DPP and the other
+cross-lane forms, VOP3P (`v_fma_mix`), SDWA byte and word selects, `s_buffer_load` with a
+register and a constant, and the image-free programs' remaining forms
+(`shader-gfx10-programs.tsv`).

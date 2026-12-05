@@ -20,7 +20,7 @@ pub use model::{
     LogicOp, Loop, MemoryAccess, MemoryRange, Operand, Operation, OtherAccess, OtherWork, Place,
     Program, RangeCheck, ReadDword, RecordAccess, ResourcePlan, SampleLevel, SamplerResource,
     ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp, UntypedFormat,
-    Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, Work, mnemonic,
+    UserWord, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, Work, mnemonic,
 };
 
 use constants::{
