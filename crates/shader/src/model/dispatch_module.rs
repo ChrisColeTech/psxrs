@@ -20,7 +20,7 @@ use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, DispatchSize};
 use super::draw_values::{DrawValues, ReadDword};
 use super::memory_access::MemoryAccess;
-use super::thread_address::AXES;
+use super::thread_address::{AXES, ThreadAddress};
 use super::{CompiledShader, Error, Generation, Program, ResourcePlan, ValueId};
 
 /// A compute program's module and what it accesses. `check` is the only way to its words.
@@ -36,6 +36,41 @@ pub struct DispatchModule {
 pub(super) struct Threads {
     pub counts: [u32; AXES],
     pub largest: [u32; AXES],
+    /// The group's size, and for a size in threads, how many run on each axis.
+    pub group: [u32; 3],
+    pub limits: Option<[u32; 3]>,
+}
+
+impl Threads {
+    /// The largest address of any thread that runs, when none wraps past 32 bits. In a size in
+    /// threads, a thread's place on an axis (its group times the group's size, plus its
+    /// number) is below the limit; when the address grows with that place, the bound is
+    /// the place's, not each number's largest.
+    pub fn last(&self, address: ThreadAddress) -> Option<u32> {
+        let wide = address.last(self.largest)?;
+        let Some(limits) = self.limits else {
+            return Some(wide);
+        };
+        let mut last = u64::from(address.base);
+        for axis in 0..AXES {
+            let factor = u64::from(address.factors[axis]);
+            if axis >= 3 {
+                let own = u64::from(address.factors[axis - 3]) * u64::from(self.group[axis - 3]);
+                if own == factor && limits[axis - 3] > 0 {
+                    continue;
+                }
+                last += factor * u64::from(self.largest[axis]);
+                continue;
+            }
+            let through_group = u64::from(self.group[axis]) * factor;
+            let place = u64::from(address.factors[axis + 3]) == through_group;
+            last += match place {
+                true if limits[axis] > 0 => factor * u64::from(limits[axis] - 1),
+                _ => factor * u64::from(self.largest[axis]),
+            };
+        }
+        u32::try_from(last).ok().map(|last| last.min(wide))
+    }
 }
 
 pub(super) fn refuse<T>(reason: impl Into<String>) -> Result<T, Error> {
@@ -90,10 +125,16 @@ impl DispatchModule {
         }
     }
 
-    fn threads(&self, first: [u32; 3], groups: [u32; 3]) -> Result<Threads, Error> {
+    fn threads(&self, dispatch: &DispatchMemory<'_>, groups: [u32; 3]) -> Result<Threads, Error> {
+        let first = dispatch.first_group;
         let mut threads = Threads {
             counts: [0; AXES],
             largest: [0; AXES],
+            group: self.group_size,
+            limits: match dispatch.size {
+                DispatchSize::Threads(limits) => Some(limits),
+                DispatchSize::Groups(_) => None,
+            },
         };
         let sizes = self.group_size.into_iter().map(|size| (0, size));
         let axes = sizes.chain(first.into_iter().zip(groups));
@@ -142,7 +183,7 @@ impl DispatchModule {
     ) -> Result<CheckedDispatch<'a>, Error> {
         let others = dispatch.others.accesses()?;
         let groups = self.groups(dispatch)?;
-        let threads = self.threads(dispatch.first_group, groups)?;
+        let threads = self.threads(dispatch, groups)?;
         let mut tables = BTreeMap::new();
         let mut once = |address| *tables.entry(address).or_insert_with(|| read(address));
         let mut values = DrawValues::new(&self.shader.ir, dispatch.user_data, &mut once);

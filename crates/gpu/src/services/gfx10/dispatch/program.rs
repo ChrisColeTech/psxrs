@@ -1,0 +1,129 @@
+//! The program a dispatch runs, from the queue's registers, compiled once per program and
+//! state (`compile_dispatch`). There is no shader object: the registers are made into one, so
+//! `AgcProgram::binary` checks them as it checks a program read from a file.
+
+use std::collections::HashMap;
+
+use os::GuestAccess;
+use shader::gfx10::WaveSize;
+use shader::{
+    AgcProgram, AgcRegister, AgcShader, AgcSpecials, AgcStage, DispatchModule, compile_dispatch,
+};
+
+use super::super::State;
+use crate::constants::gfx10_dispatch::*;
+use crate::model::Error;
+use crate::services::renderer::gfx10::code;
+
+/// What makes two dispatches run the same module.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(super) struct Key {
+    code: Vec<u8>,
+    registers: [u32; 5],
+    user_words: usize,
+    initiator_bits: u32,
+}
+
+/// Compiled modules, and why the others don't compile, by program and state.
+#[derive(Default)]
+pub(crate) struct Modules(HashMap<Key, Result<DispatchModule, String>>);
+
+fn none() -> AgcRegister {
+    AgcRegister { index: 0, value: 0 }
+}
+
+/// The program's object, made from the registers.
+fn program(state: &State, code: Vec<u8>, initiator: u32) -> AgcProgram {
+    let register = |index: usize| AgcRegister {
+        index: index as u32,
+        value: state.shader(index),
+    };
+    let indices = [
+        GROUP_SIZE,
+        GROUP_SIZE + 1,
+        GROUP_SIZE + 2,
+        RESOURCES,
+        RESOURCES_2,
+    ];
+    let shader = AgcShader {
+        stage: AgcStage::Compute,
+        wave: WaveSize::Wave64,
+        shader_bytes: 0,
+        context: Vec::new(),
+        shader: indices.into_iter().map(register).collect(),
+        specials: AgcSpecials {
+            geometry_control: none(),
+            stages_enable: none(),
+            dispatch_modifier: initiator & USE_THREAD_DIMENSIONS,
+            user_data_range: [0, 0],
+            draw_modifier: 0,
+            output_primitive: none(),
+            user_vgprs: none(),
+        },
+        inputs: Vec::new(),
+        outputs: Vec::new(),
+    };
+    AgcProgram {
+        object_offset: 0,
+        code_offset: 0,
+        shader,
+        code,
+        hash: state.shader(CHECKSUM),
+    }
+}
+
+impl Modules {
+    /// The module for the bound program and its user data, compiled on first use. A program
+    /// that doesn't compile stops the dispatch by name, with the translator's reason.
+    pub fn get(
+        &mut self,
+        state: &State,
+        initiator: u32,
+        memory: &dyn GuestAccess,
+    ) -> Result<(&DispatchModule, Vec<u32>), Error> {
+        if initiator & WAVE32 != 0 {
+            return Err(refused("is wave32, and only 64-lane waves are translated"));
+        }
+        let low = u64::from(state.shader(PROGRAM_LOW));
+        let high = u64::from(state.shader(PROGRAM_HIGH) & PROGRAM_HIGH_MASK);
+        let start = (high << u32::BITS | low) << PROGRAM_SHIFT;
+        if start == 0 {
+            return Err(refused("has no program bound"));
+        }
+        let code = code::read(start, state.shader(CHECKSUM), memory)?;
+        let program = program(state, code, initiator);
+        let count = program
+            .user_data_count()
+            .map_err(|error| refused(&error.to_string()))?;
+        let user_data: Vec<u32> = (0..count)
+            .map(|index| state.shader(USER_DATA + index))
+            .collect();
+        let key = Key {
+            code: program.code.clone(),
+            registers: [
+                GROUP_SIZE,
+                GROUP_SIZE + 1,
+                GROUP_SIZE + 2,
+                RESOURCES,
+                RESOURCES_2,
+            ]
+            .map(|index| state.shader(index)),
+            user_words: count,
+            initiator_bits: initiator & USE_THREAD_DIMENSIONS,
+        };
+        let compiled = self.0.entry(key).or_insert_with(|| {
+            let binary = program
+                .binary(user_data.clone())
+                .map_err(|error| error.to_string())?;
+            compile_dispatch(&binary).map_err(|error| error.to_string())
+        });
+        match compiled {
+            Ok(module) => Ok((module, user_data)),
+            Err(reason) => Err(refused(&format!("at {start:#x} doesn't compile: {reason}"))),
+        }
+    }
+}
+
+pub(super) fn refused(reason: &str) -> Error {
+    Error::Unsupported(format!("a gfx10 dispatch's program {reason}"))
+}

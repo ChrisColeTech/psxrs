@@ -43,6 +43,8 @@ pub const OBJECT_INPUT_COUNT: usize = 0x50;
 pub const OBJECT_OUTPUT_COUNT: usize = 0x56;
 pub const OBJECT_SPECIALS_SIZE: usize = 0x58;
 pub const OBJECT_STAGE: usize = 0x5a;
+/// Compute 0, pixel 1, geometry 2; the stages after it aren't read.
+pub const STAGE_LAST_READ: u8 = 2;
 pub const OBJECT_CONTEXT_COUNT: usize = 0x5b;
 pub const OBJECT_SHADER_COUNT: usize = 0x5c;
 pub const REGISTER_BYTES: usize = 8;
@@ -110,6 +112,9 @@ pub const FOOTER_MAGIC: &[u8; 8] = b"barefoot";
 pub const FOOTER_BYTES: usize = 48;
 pub const FOOTER_HASH: usize = 8;
 pub const FOOTER_CODE_BYTES: usize = 20;
-/// The debug block after the code, which starts at the next multiple of 16.
+/// The size of a constant block that follows the code at the next multiple of 16 (GTA VI: 587
+/// of 18,997 footers; Tetris: none).
+pub const FOOTER_DATA_BYTES: usize = 24;
+/// The debug block after the code and its constants, which starts at the next multiple of 16.
 pub const DEBUG_MAGIC: &[u8; 4] = b"sl00";
 pub const DEBUG_ALIGNMENT: usize = 16;

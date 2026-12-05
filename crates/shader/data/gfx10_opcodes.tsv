@@ -141,7 +141,9 @@ mubuf	13	buffer_load_dwordx2	2	4	-
 mubuf	14	buffer_load_dwordx4	4	4	-
 mubuf	15	buffer_load_dwordx3	3	4	-
 mubuf	28	buffer_store_dword	1	4	w
+mubuf	29	buffer_store_dwordx2	2	4	w
 mubuf	30	buffer_store_dwordx4	4	4	w
+mubuf	31	buffer_store_dwordx3	3	4	w
 mimg	0	image_load	-	8	-
 mimg	8	image_store	-	8	w
 mimg	32	image_sample	-	8 4	-

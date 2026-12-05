@@ -6,6 +6,7 @@ mod built_buffers;
 mod color;
 mod dispatch;
 mod dispatch_approval;
+mod dispatch_bindings;
 mod dispatch_descriptors;
 mod dispatch_memory;
 mod dispatch_module;
@@ -29,7 +30,9 @@ mod thread_address;
 mod untyped_format;
 mod vertex;
 
-pub use agc::{AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage};
+pub use agc::{
+    AgcEffect, AgcProgram, AgcPrograms, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage,
+};
 pub use binary::{EmbeddedProgram, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 pub use buffer_shape::{BufferShape, ChannelSelect, RangeCheck};
 pub use color::ColorFormat;
@@ -58,6 +61,6 @@ pub use plan::{
     BufferResource, BuiltResource, CompiledShader, DrawWord, FetchedResource, ImageResource,
     ResourcePlan, SamplerResource,
 };
-pub use program::{Carry, ExportTarget, Loop, Operation, Program, Value};
+pub use program::{Carry, ExportTarget, Loop, Operation, Program, RecordAccess, Value};
 pub use untyped_format::UntypedFormat;
 pub use vertex::{FetchAttribute, FetchShader, VertexInput};

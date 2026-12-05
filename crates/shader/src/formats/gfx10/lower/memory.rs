@@ -20,6 +20,18 @@ const LOADS: [(u16, u16); 10] = [
     (smem::S_BUFFER_LOAD_DWORDX16, smrd::S_BUFFER_LOAD_DWORDX16),
 ];
 
+/// Dword loads and stores, and the gfx7 opcode each has. The dwords move as on gfx7.
+const DWORDS: [(u16, u16); 8] = [
+    (own_mubuf::BUFFER_LOAD_DWORD, mubuf::BUFFER_LOAD_DWORD),
+    (own_mubuf::BUFFER_LOAD_DWORDX2, mubuf::BUFFER_LOAD_DWORDX2),
+    (own_mubuf::BUFFER_LOAD_DWORDX3, mubuf::BUFFER_LOAD_DWORDX3),
+    (own_mubuf::BUFFER_LOAD_DWORDX4, mubuf::BUFFER_LOAD_DWORDX4),
+    (own_mubuf::BUFFER_STORE_DWORD, mubuf::BUFFER_STORE_DWORD),
+    (own_mubuf::BUFFER_STORE_DWORDX2, mubuf::BUFFER_STORE_DWORDX2),
+    (own_mubuf::BUFFER_STORE_DWORDX3, mubuf::BUFFER_STORE_DWORDX3),
+    (own_mubuf::BUFFER_STORE_DWORDX4, mubuf::BUFFER_STORE_DWORDX4),
+];
+
 /// The offset. gfx10 adds a signed constant and a register, both in **bytes**; the record
 /// holds either a constant in dwords, as gfx7 encodes it, or a register of bytes.
 fn offset(instruction: &gfx10::Instruction, bytes: i32) -> Result<Operand, Error> {
@@ -70,58 +82,29 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             lowered.sources[1] = offset(instruction, bytes)?;
             Ok(lowered)
         }
-        // The store of the first slice (docs/waves/X3.md).
+        // Dword loads and stores through a V# (GTA VI's vertex programs pull their vertices
+        // so; its compute programs copy). The opcodes are gfx7's, and so is the record: data
+        // in the destination, then the address, the V# and the offset. With neither `idxen`
+        // nor `offen` the address register isn't read.
         (
             Encoding::Mubuf,
-            own_mubuf::BUFFER_STORE_DWORD,
+            opcode,
             gfx10::Control::Buffer(
                 control @ gfx10::BufferControl {
                     device_coherent: false,
                     ..
                 },
             ),
-        ) if control.offset_enable || control.index_enable => {
-            let mut lowered = record(instruction, Class::Mubuf, mubuf::BUFFER_STORE_DWORD)?;
-            // gfx7 records keep the data apart from the address, resource and offset.
-            let [data, address, resource, scalar] = lowered.sources;
-            lowered.destination = data;
-            lowered.sources = [address, resource, scalar, Operand::None];
-            lowered.control = Control::Buffer(BufferControl {
-                offset: control.offset,
-                offset_enable: control.offset_enable,
-                index_enable: control.index_enable,
-                globally_coherent: control.globally_coherent,
-                system_coherent: control.system_coherent,
-                ..BufferControl::default()
-            });
-            Ok(lowered)
-        }
-        // Dword loads through a V# (GTA VI's vertex programs pull their vertices so): the
-        // record is gfx7's, data in the destination, then the address, the V# and the offset.
-        (
-            Encoding::Mubuf,
-            opcode @ (own_mubuf::BUFFER_LOAD_DWORD
-            | own_mubuf::BUFFER_LOAD_DWORDX2
-            | own_mubuf::BUFFER_LOAD_DWORDX3
-            | own_mubuf::BUFFER_LOAD_DWORDX4),
-            gfx10::Control::Buffer(
-                control @ gfx10::BufferControl {
-                    device_coherent: false,
-                    ..
-                },
-            ),
-        ) if control.offset_enable || control.index_enable => {
-            let dwords = opcode - own_mubuf::BUFFER_LOAD_DWORD;
-            let gfx7 = [
-                mubuf::BUFFER_LOAD_DWORD,
-                mubuf::BUFFER_LOAD_DWORDX2,
-                mubuf::BUFFER_LOAD_DWORDX4,
-                mubuf::BUFFER_LOAD_DWORDX3,
-            ];
-            let opcode = gfx7
-                .get(usize::from(dwords))
-                .ok_or_else(|| no_rule(instruction))?;
-            let mut lowered = record(instruction, Class::Mubuf, *opcode)?;
+        ) if DWORDS.iter().any(|row| row.0 == opcode) => {
+            let gfx7 = DWORDS.iter().find(|row| row.0 == opcode).map(|row| row.1);
+            let opcode = gfx7.ok_or_else(|| no_rule(instruction))?;
+            let mut lowered = record(instruction, Class::Mubuf, opcode)?;
+            if lowered.destination == Operand::None {
+                // A store: gfx10 lists its data first.
+                let [data, address, resource, scalar] = lowered.sources;
+                lowered.destination = data;
+                lowered.sources = [address, resource, scalar, Operand::None];
+            }
             lowered.control = Control::Buffer(BufferControl {
                 offset: control.offset,
                 offset_enable: control.offset_enable,

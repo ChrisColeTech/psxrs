@@ -64,7 +64,7 @@ fn device() -> Compute {
     let name = context.device_name().expect("a device name");
     let (driver, bus) = (context.properties.driver_version, context.place.bus);
     println!("PCI bus {bus:02x}, {name}, driver {driver}");
-    Compute::create(context).expect("a compute device")
+    Compute::create(std::sync::Arc::new(context)).expect("a compute device")
 }
 
 fn places(ends_inside_group: bool) -> DispatchModule {

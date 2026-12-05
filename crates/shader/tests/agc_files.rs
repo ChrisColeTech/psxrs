@@ -104,7 +104,7 @@ fn an_executables_objects_find_their_code_by_hash() {
     let objects = [object(0, false, 5), object(2, true, HASH)];
     let texts = [text(CODE, HASH), text(other, 5), text(CODE, HASH)];
     let bytes = executable(&objects, &texts);
-    let found: Vec<AgcProgram> = find_agc_programs("f", &bytes).expect("reads");
+    let found: Vec<AgcProgram> = find_agc_programs("f", &bytes).expect("reads").programs;
     let start = 16 + objects.concat().len();
     let size = texts[0].len();
     let places: Vec<_> = found
@@ -122,6 +122,54 @@ fn an_executables_objects_find_their_code_by_hash() {
     refused(spare, 16 + objects[0].len() + FOOTER_OFFSET, "footer");
     let missing = find_agc_programs("f", &executable(&objects, &texts[..1]));
     refused(missing, 16, "program checksum");
+}
+
+#[test]
+fn an_object_of_a_fused_half_is_listed_and_may_leave_its_footer() {
+    let mut half = object(2, false, HASH);
+    put(&mut half, 0x5a, &[6]);
+    let objects = [object(0, false, 5), half];
+    let other = [0xbf80_0000, 0xbf81_0000, 0xbf9f_0000];
+    let found = find_agc_programs(
+        "f",
+        &executable(&objects, &[text(CODE, HASH), text(other, 5)]),
+    );
+    let found = found.expect("reads");
+    assert_eq!(found.programs.len(), 1);
+    assert_eq!(found.unread, [(16 + objects[0].len(), 6)]);
+    assert_eq!(found.unmatched_footers, 1);
+    // One unread object can't account for two spare footers.
+    let texts = [text(CODE, HASH), text(other, 5), text(CODE, 9)];
+    let spare = find_agc_programs("f", &executable(&objects, &texts));
+    let first_spare = 16 + objects.concat().len() + FOOTER_OFFSET;
+    refused(spare, first_spare, "footer");
+}
+
+/// GTA VI: a block of constants follows the code at the next multiple of 16, and the footer
+/// gives its size at +24. The debug block comes after it.
+#[test]
+fn a_constant_block_comes_before_the_debug_block() {
+    const LONG: usize = 48;
+    let mut text = vec![0; LONG + 48];
+    put(&mut text, 0, &code(CODE));
+    put(&mut text, 16, &[0x3e; 16]);
+    put(&mut text, 32, b"sl00");
+    put(&mut text, LONG, b"barefoot");
+    for (offset, word) in [(8, HASH), (16, 1), (20, 12), (24, 16)] {
+        put(&mut text, LONG + offset, &word.to_le_bytes());
+    }
+    let mut long = object(1, false, HASH);
+    put(&mut long, 0x44, &((LONG + 48) as u32).to_le_bytes());
+    put(&mut long, 0x74, &(0x2100_0000 | LONG as u32).to_le_bytes());
+    let program = read_agc_elf("f", &elf(&text, &long)).expect("reads");
+    assert_eq!(program.code, code(CODE));
+    // Without the block's size, the debug block isn't where the footer says.
+    put(&mut text, LONG + 24, &[0]);
+    refused(
+        read_agc_elf("f", &elf(&text, &long)),
+        64 + 16,
+        "debug block signature",
+    );
 }
 
 #[test]

@@ -192,6 +192,11 @@ pub(super) fn decode_lowered(reader: &mut Reader<'_>) -> Result<model::Instructi
     lower::lower(&decode_one(reader, WaveSize::Wave64)?)
 }
 
+/// Lowers one decoded instruction, or refuses it by name.
+pub(crate) fn lower_one(instruction: &Instruction) -> Result<model::Instruction, Error> {
+    lower::lower(instruction)
+}
+
 pub(super) fn no_fetch_shader() -> Error {
     Error::decode(Generation::Gfx10, 0, FIELD_FETCH, NO_FETCH_SHADER)
 }

@@ -64,7 +64,10 @@ fn the_packets_are_read() {
         read(&[0xc003_2400, 0x20, 0, 0, 0]).is_err(),
         "not an auto draw"
     );
-    let groups = Command::Dispatch { groups: [4, 2, 1] };
+    let groups = Command::Dispatch {
+        groups: [4, 2, 1],
+        initiator: 0xa079,
+    };
     assert_eq!(read(&[0xc003_1500, 4, 2, 1, 0xa079]), Ok(groups));
     assert!(
         read(&[0xc003_1500, 4, 2, 1, 0x40]).is_err(),
@@ -73,6 +76,7 @@ fn the_packets_are_read() {
     let at = Command::DispatchIndirect {
         at: 0x5_0000_0010,
         from_base: false,
+        initiator: 0x41,
     };
     assert_eq!(read(&[0xc002_1600, 0x10, 5, 0x41]), Ok(at));
 }
@@ -120,19 +124,62 @@ fn a_listed_draw_reaches_the_device() {
     refused(&title, &[packet(0x13, &[3]), listed], NO_DEVICE);
 }
 
+/// A program as memory holds it: its code, the debug block and its footer with `HASH`.
+fn bind_program(title: &Title, code: &[u32]) -> Vec<Vec<u32>> {
+    let mut bytes = code.to_vec();
+    bytes.resize(bytes.len().next_multiple_of(4), 0);
+    bytes.extend([u32::from_le_bytes(*b"sl00"), 0, 0, 0]);
+    let [low, high] = [*b"bare", *b"foot"].map(u32::from_le_bytes);
+    bytes.extend([low, high, HASH, 0, 0, code.len() as u32 * 4]);
+    bytes.extend([0; 6]);
+    title.put(PROGRAM, &bytes);
+    let shader = |register: u32, values: &[u32]| packet(0x76, &[&[register], values].concat());
+    vec![
+        shader(0x20c, &[(PROGRAM >> 8) as u32, 0]),
+        shader(0x207, &[64, 1, 1]),
+        shader(0x212, &[0x402c_0000, 4 << 1]),
+        shader(0x22a, &[HASH]),
+        shader(0x240, &[STORED as u32, 0, 0x100, 3 << 28]),
+    ]
+}
+
+const PROGRAM: u64 = 0x1c00;
+const HASH: u32 = 0x1234_5678;
+const STORED: u64 = 0x1d00;
+const END: u32 = 0xbf81_0000;
+
+/// Without a program bound, a dispatch stops by name; with one that only ends, it compiles,
+/// passes its check and changes nothing, so it needs no device. One that stores needs one.
+/// `llvm-mc -mcpu=gfx1013` assembled the words.
 #[test]
-fn dispatches_stop_by_name() {
+fn dispatches_compile_check_and_need_a_device_to_store() {
     let title = Title::new();
     let direct = packet(0x15, &[4, 2, 1, 0x41]);
     refused(
         &title,
-        &[direct],
-        "a gfx10 dispatch of [4, 2, 1] groups: compute programs",
+        &[direct.clone()],
+        "a gfx10 dispatch's program has no program bound",
     );
     let indirect = packet(0x16, &[0x20, 0x41]);
     refused(
         &title,
-        &[base(true), indirect],
-        "dispatch with its groups at 0x1a20",
+        &[base(true), indirect.clone()],
+        "has no program bound",
+    );
+    let ends = bind_program(&title, &[END]);
+    title
+        .submit(&[ends.concat(), direct.clone()])
+        .expect("nothing to store");
+    title.put(ARGS + 0x20, &[2, 1, 1]);
+    title
+        .submit(&[ends.concat(), base(true), indirect])
+        .expect("its groups from memory");
+    // v_lshlrev_b32 v1, 2, v0; buffer_store_dword v0, v1, s[0:3], 0 offen: one dword a thread.
+    let stores = bind_program(&title, &[0x3402_0082, 0xe070_1000, 0x8000_0001, END]);
+    let one_group = packet(0x15, &[1, 1, 1, 0x41]);
+    refused(
+        &title,
+        &[stores.concat(), one_group],
+        "has no device to run on",
     );
 }

@@ -1,4 +1,7 @@
+#[path = "../../../../src/services/platform/compute.rs"]
 mod compute;
+#[path = "../../../../src/services/platform/compute_objects.rs"]
+mod compute_objects;
 #[path = "../../../../src/services/platform/context.rs"]
 mod context;
 #[path = "../../../../src/services/platform/context_memory.rs"]
@@ -11,7 +14,6 @@ mod device_features;
 mod device_name;
 #[path = "../../../../src/services/platform/device_order.rs"]
 mod device_order;
-mod objects;
 #[path = "../../../../src/services/platform/pipeline_cache.rs"]
 mod pipeline_cache;
 #[path = "../../../../src/services/platform/present_support.rs"]

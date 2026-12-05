@@ -59,7 +59,16 @@ fn list_the_title() {
     };
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shader-gfx10-listings");
     std::fs::create_dir_all(&target).expect("create the folder");
+    // `PSXRS_GFX10_ONLY` lists the programs to write, by name, separated by commas.
+    let only = std::env::var("PSXRS_GFX10_ONLY").ok();
+    let wanted = |name: &str| {
+        only.as_ref()
+            .is_none_or(|only| only.split(',').any(|n| n == name))
+    };
     for named in title::programs(&folder) {
+        if !wanted(&named.name) {
+            continue;
+        }
         let name = named.name.replace([':', '@'], "_");
         std::fs::write(target.join(name + ".txt"), listing(&named)).expect("write a listing");
     }

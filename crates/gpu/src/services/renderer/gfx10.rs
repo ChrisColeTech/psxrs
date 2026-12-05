@@ -6,7 +6,7 @@
 //! reads goes through a check for that, so memory inside a target is never read.
 
 mod build;
-mod code;
+pub(crate) mod code;
 mod color;
 mod depth;
 mod depth_log;

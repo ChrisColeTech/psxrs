@@ -1,3 +1,5 @@
+mod compute;
+mod compute_objects;
 mod context;
 mod context_memory;
 mod depth_clamp;
@@ -16,6 +18,7 @@ mod resources;
 mod state;
 mod vulkan;
 
+pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use present::Presenter;

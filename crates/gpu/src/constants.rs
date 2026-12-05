@@ -1,5 +1,6 @@
 pub mod descriptors;
 pub mod gfx10;
+pub mod gfx10_dispatch;
 pub mod gfx10_draw;
 pub mod objects;
 pub mod opcodes;

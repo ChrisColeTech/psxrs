@@ -10,17 +10,17 @@ pub use census::Census;
 pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{
-    AgcEffect, AgcProgram, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage, BinaryOp,
-    BoundMemory, BufferControl, BufferResource, BufferShape, BuiltResource, Carry, ChannelSelect,
-    CheckedDispatch, Class, ColorFormat, CompiledShader, Control, DispatchEntry, DispatchInputs,
-    DispatchMemory, DispatchModule, DispatchSize, Domain, DrawWord, EmbeddedProgram, Error,
-    ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader, FetchedBuffer,
-    FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation, ImageControl,
-    ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation, LogicOp, Loop,
-    MemoryAccess, MemoryRange, Operand, Operation, OtherAccess, OtherWork, Place, Program,
-    RangeCheck, ReadDword, ResourcePlan, SampleLevel, SamplerResource, ShaderBinary,
-    ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp, UntypedFormat, Value, ValueId,
-    ValueKind, ValueType, VertexInput, WordPath, Work, mnemonic,
+    AgcEffect, AgcProgram, AgcPrograms, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage,
+    BinaryOp, BoundMemory, BufferControl, BufferResource, BufferShape, BuiltResource, Carry,
+    ChannelSelect, CheckedDispatch, Class, ColorFormat, CompiledShader, Control, DispatchEntry,
+    DispatchInputs, DispatchMemory, DispatchModule, DispatchSize, Domain, DrawWord,
+    EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader,
+    FetchedBuffer, FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation,
+    ImageControl, ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation,
+    LogicOp, Loop, MemoryAccess, MemoryRange, Operand, Operation, OtherAccess, OtherWork, Place,
+    Program, RangeCheck, ReadDword, RecordAccess, ResourcePlan, SampleLevel, SamplerResource,
+    ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp, UntypedFormat,
+    Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, Work, mnemonic,
 };
 
 use constants::{
@@ -41,6 +41,12 @@ pub fn disassemble_gfx10(
     formats::gfx10::decode_all(wave, code)
 }
 
+/// Lowers one decoded gfx10 instruction to the record the translator takes, or refuses it by
+/// name. `has_translation` then says whether the translator has a rule for the record.
+pub fn lower_gfx10(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
+    formats::gfx10::lower_one(instruction)
+}
+
 /// Reads the program in an `.ags` file. `file` names it in errors.
 pub fn read_agc_elf(file: &str, bytes: &[u8]) -> Result<AgcProgram, Error> {
     formats::agc::read_elf(file, bytes)
@@ -51,8 +57,8 @@ pub fn read_agc_effect(file: &str, bytes: &[u8]) -> Result<AgcEffect, Error> {
     formats::agc::read_effect(file, bytes)
 }
 
-/// Finds the PS5 programs an executable holds. `file` names it in errors.
-pub fn find_agc_programs(file: &str, bytes: &[u8]) -> Result<Vec<AgcProgram>, Error> {
+/// Finds the PS5 programs an executable or archive holds. `file` names it in errors.
+pub fn find_agc_programs(file: &str, bytes: &[u8]) -> Result<AgcPrograms, Error> {
     formats::agc::find_programs(file, bytes)
 }
 
@@ -120,7 +126,10 @@ pub fn compile_dispatch(binary: &ShaderBinary) -> Result<DispatchModule, Error> 
     }
     validate_metadata(binary)?;
     let instructions = formats::decode_program(binary.generation, binary.stage, &binary.code)?;
-    if let Some(found) = instructions.iter().find(|found| !formats::is_raw(found)) {
+    if let Some(found) = instructions
+        .iter()
+        .find(|found| !formats::has_dispatch_rule(found))
+    {
         let text = format!(
             "{} at byte 0x{:x}: {ERROR_BUFFER_FORM}",
             found.mnemonic(),
