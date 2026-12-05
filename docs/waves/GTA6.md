@@ -1048,3 +1048,24 @@ Note: commit `794b858d` (NpAuth) took all of `ps5_hle.rs`, including the VideoOu
 lines, so it builds only with `eb468269` after it.
 
 Slips: none.
+
+## Imports track, batch 14 (branch `wave-gta6`, from `e131de9d`)
+
+**The import list: 2 → 0** (`target\gta6\bringup-b14.txt`: `missing imports: 0`).
+
+- `Store::free_bytes` (lead's choice over widening `Vfs::host_path`): `HostStore` answers from
+  `services::platform::free_bytes` on its root. `HostStore` moved to `mount_store/host.rs`.
+- `ps5_hle/content_space.rs`: `TemporaryDataGetAvailableSpaceKb` (`/temp0` once Mount2 has
+  mounted it: the volume's free bytes / 1024) and `DownloadDataGetAvailableSpaceKb`
+  (`/download0`: the title's quota, `downloadDataSize` MiB (GTA VI: 512) or the SFO's
+  `DOWNLOAD_DATA_SIZE`, less its files rounded up to KiB, at most the volume's free KiB; 0
+  without a quota). Null arguments PARAMETER, another mount point NOT_MOUNTED (AnyPS5
+  `Export.cpp:302-332,382-407`; rps5e `app_content.rs:196-226`). No session check, as Mount2.
+- Side finding: `HostStore` refused nothing a Windows name cannot hold, so a save could
+  create `a:b`, an NTFS stream of `a`. Every change to such a name is now NotFound (ENOENT),
+  as lookups answer since `6d93eb92`.
+
+Tests: `host_store_names` (2, both failed with the guard off), `ps5_content_space_queries` (4).
+
+Slips: one `sed` on `ps5_hle/content_space.rs` (its `use` line and the `used_kib` signature,
+`crate::Mount` to `Mount`); the diff of that file is the whole file, new in this batch.
