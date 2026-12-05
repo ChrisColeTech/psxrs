@@ -5,8 +5,8 @@
 //! `sceVideoOutSetBufferAttribute2` fills. The buffers join the VideoOut port's slots and the
 //! set is an attribute group, as with `sceVideoOutRegisterBuffers`.
 //!
-//! **Implemented for what Tetris Forever registers** (set 0, see the constants): blue, green,
-//! red and alpha bytes, sRGB, in tiling mode 0, uncompressed. Any other format, tiling mode,
+//! **Implemented for what Tetris Forever and GTA VI register** (set 0, see the constants):
+//! 8-bit sRGB bytes in either colour order, in tiling mode 0, uncompressed. Any other format, tiling mode,
 //! option, category or metadata is refused by name, before anything is registered.
 //!
 //! The group's record keeps what is the PS5's own (`Attribute::ps5`), and goes with the group.
@@ -30,8 +30,14 @@ const INVALID_OPTION: u64 = 0x8029_001a;
 const ATTRIBUTE_WORDS: usize = 20;
 const ENTRY_WORDS: usize = 8;
 
-/// The 64-bit format word and what it is as the PS4's, which `Surface` carries.
-const FORMAT: (u64, u32) = (0x8000_0000_0000_0000, 0x8000_0000);
+/// The 64-bit format words taken and what each is as the PS4's, which `Surface` carries: B, G,
+/// R, A bytes (Tetris Forever) and R, G, B, A bytes (GTA VI), both sRGB. reference-matched: rps5e
+/// `ps5gpu/src/format.rs:14-23` (`FMT2_B8G8R8A8_SRGB`, `FMT2_R8G8B8A8_SRGB`; the `0x22000000`
+/// field puts R first, the PS4's `A8B8G8R8_SRGB`).
+const FORMATS: [(u64, u32); 2] = [
+    (0x8000_0000_0000_0000, 0x8000_0000),
+    (0x8000_0000_2200_0000, 0x8000_2200),
+];
 const TILING: u32 = 0;
 /// Buffers are in 64 KiB blocks (AnyPS5 `Execution/src/DisplayBuffer.cpp:147-148`).
 const ALIGNMENT: u64 = 0x1_0000;
@@ -56,9 +62,9 @@ fn group(words: &[u32]) -> Result<Attribute, RegistryError> {
     let wide = |at: usize| u64::from(words[at]) | u64::from(words[at + 1]) << 32;
     let (tiling, width, height) = (words[1], words[3], words[4]);
     let (option, format) = (wide(6), wide(8));
-    if format != FORMAT.0 {
+    let Some(&(_, ps4_format)) = FORMATS.iter().find(|(word, _)| *word == format) else {
         return Err(refuse(format!("pixel format {format:#018x}")));
-    }
+    };
     if tiling != TILING {
         return Err(refuse(format!("tiling mode {tiling}")));
     }
@@ -83,7 +89,7 @@ fn group(words: &[u32]) -> Result<Attribute, RegistryError> {
     };
     Ok(Attribute {
         ps5: Some(display),
-        pixel_format: FORMAT.1,
+        pixel_format: ps4_format,
         tiling_mode: TILING as i32,
         width,
         height,
