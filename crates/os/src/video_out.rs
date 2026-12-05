@@ -15,6 +15,9 @@ use crate::video_out_constants::*;
 use crate::video_out_port::{Service, State, is_port};
 use crate::{Args, Registry, RegistryError, Value};
 
+#[path = "video_out_display.rs"]
+mod display;
+
 const READ_WRITE: u32 = 3;
 
 /// The VideoOut family as registered: what the GnmDriver's submit calls flip through.

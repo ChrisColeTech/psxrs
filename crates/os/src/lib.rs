@@ -145,7 +145,6 @@ mod vfs;
 mod video_out;
 mod video_out_buffers;
 mod video_out_constants;
-mod video_out_display;
 mod video_out_events;
 mod video_out_flip;
 mod video_out_port;
