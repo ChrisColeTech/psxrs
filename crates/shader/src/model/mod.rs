@@ -32,6 +32,7 @@ mod ops;
 mod plan;
 mod program;
 mod program_records;
+mod sdwa;
 mod thread_address;
 mod untyped_format;
 mod vertex;
@@ -68,5 +69,6 @@ pub use plan::{
     ImageResource, ResourcePlan, SamplerResource,
 };
 pub use program::{Carry, ExportTarget, Loop, Operation, Program, RecordAccess, UserWord, Value};
+pub use sdwa::{Sdwa, SdwaSource, field as sdwa_field};
 pub use untyped_format::UntypedFormat;
 pub use vertex::{FetchAttribute, FetchShader, VertexInput};

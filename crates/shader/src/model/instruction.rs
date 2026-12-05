@@ -1,4 +1,4 @@
-use super::ImageShape;
+use super::{ImageShape, Sdwa};
 use crate::constants::gfx10::IMAGE_ADDRESSES;
 use crate::constants::gfx10_opcodes::OPERATIONS;
 use crate::constants::opcodes::OPCODE_NAMES;
@@ -68,6 +68,9 @@ pub enum Operand {
     Tagged(u32),
     /// An operand number with no meaning assigned here.
     Special(u16),
+    /// A word only the translator makes: the selected part of an SDWA source (0, 1) or the
+    /// result before it is placed (2). No decoder gives it.
+    Selected(u8),
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -116,8 +119,8 @@ pub enum Control {
         clamp: bool,
         output: u8,
     },
-    /// gfx10: which half of each source is read, extended with zeros. `None` is all of it.
-    Halves([Option<u8>; 2]),
+    /// gfx10: parts of the sources and of the destination (`translate/sdwa.rs`).
+    Sdwa(Sdwa),
     Interpolate {
         attribute: u8,
         channel: u8,

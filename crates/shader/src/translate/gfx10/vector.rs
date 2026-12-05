@@ -3,13 +3,12 @@ use crate::constants::gfx10::FRACT_LIMIT;
 use crate::constants::gfx10_opcodes::{vop1, vop2, vop3};
 use crate::constants::{HALF_BITS, SIGN_BIT};
 use crate::model::{
-    BinaryOp as Op, Control, Domain, Error, Instruction, TernaryOp, UnaryOp, ValueId, ValueKind,
+    BinaryOp as Op, Domain, Error, Instruction, TernaryOp, UnaryOp, ValueId, ValueKind,
 };
 use crate::translate::Translator;
 
 const AT_LEAST: u8 = COMPARE_EQUAL | COMPARE_GREATER;
 const SIGNED_MAXIMUM: u32 = 0x7fff_ffff;
-const HALF_MASK: u32 = 0xffff;
 
 /// Integer operations that are `(a first b) second c`.
 pub(super) fn chained(operation: (&'static str, u16)) -> Option<[Op; 2]> {
@@ -51,15 +50,6 @@ impl Translator<'_> {
         let mut sources = [first; 3];
         for (index, source) in sources.iter_mut().enumerate().take(count).skip(1) {
             *source = self.source(instruction, index, float_sources)?;
-        }
-        if let Control::Halves(parts) = instruction.control {
-            for (source, part) in sources.iter_mut().zip(parts) {
-                *source = match part {
-                    None => *source,
-                    Some(0) => self.with(Op::And, *source, HALF_MASK)?,
-                    Some(_) => self.with(Op::ShiftRightLogical, *source, HALF_BITS)?,
-                };
-            }
         }
         if operation == ("vop2", vop2::V_FMAC_F32) {
             sources[2] = self.read(instruction, instruction.destination)?;

@@ -10,6 +10,7 @@ use gfx10_support::compare::Program;
 use gfx10_support::more_cases::MORE;
 use gfx10_support::operations::{PREPARE, inputs};
 use gfx10_support::scalar_cases::{EXEC, LOGIC, SECOND, exec_case, logic_case};
+use gfx10_support::sdwa_cases::SDWA;
 use gfx10_support::world::World;
 use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
 
@@ -52,6 +53,14 @@ fn check(name: &str, words: &[u32], lanes: u32) {
 #[test]
 fn every_added_operation_agrees_with_the_interpreter() {
     for case in &MORE {
+        check(case.name, case.words, 64);
+    }
+}
+
+/// Byte and word selects, sign extension, and results placed in a part of the destination.
+#[test]
+fn every_sdwa_part_agrees_with_the_interpreter() {
+    for case in &SDWA {
         check(case.name, case.words, 64);
     }
 }

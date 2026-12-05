@@ -1239,6 +1239,67 @@ Lead's priority (after merging `541d4c38`): 468 programs get their T#s from
 `s_buffer_load` refusal before, 0 after; programs stopping first at an image's descriptor went
 370 → 401, the T#s that are now `BufferWord`s of a V#.
 
+## W-BUFFERS batch 6: SDWA byte and word selects (2026-12-05)
+
+Merged `gameplay-60fps` at `a66922c1` first (`472c99f5`).
+
+**Ranking (the scan's `shader-gfx10-programs.tsv`, compute and pixel).** A row's count is the
+programs whose only missing forms are that row's; the next row is counted with the rows before
+it done. Compute: SDWA 101, then VOP3P 99, typed buffer loads (MTBUF) 47, global (FLAT with a
+register pair) 38, cross-lane (DPP, `permlane`, swizzle, permute) 13-62 depending on what is done
+before. Pixel: SDWA 198 (228 after `s_*` row 0x2d), cross-lane 229 and VOP3P 772 once SDWA and
+exports are done. The first blockers of the 3,822 compute programs (`gfx10_coverage_dumps`):
+MTBUF 813, SDWA sign extension 401 + 295, DPP 109, `s_getpc_b64` 102, `buffer_atomic_add` 99,
+SDWA carry forms 97. So the order is: SDWA, VOP3P, cross-lane, MTBUF, global addresses and
+stores, then the rest of the list.
+
+**Plan.** The decoder reads each source's sign-extension bit (bits 19 and 27; 22 and 30 stay
+refused). The lowering keeps the selects in one control (`model/sdwa.rs`) with the modifiers
+the operation runs with. The translator (`translate/sdwa.rs`) reads each selected part (shift,
+mask, extend), lets the operation run on it from a slot only it uses, and writes the result to
+its part of the destination (pad with zeros, extend the sign, or keep the other bits): one rule
+for every operation that has one, as the ISA describes SDWA. This replaces `Control::Halves`.
+The test interpreter takes the selects and destination parts from the ISA text; every case runs
+against it and on the device (`gpu gfx10_arithmetic`).
+
+| Rule | How it is checked |
+|---|---|
+| **Source parts**: a byte or word is shifted down and extended with zeros, or with its sign when the source's `sext` bit is set (bits 19 and 27, now read; 22 and 30 stay refused). Float modifiers then act on that word; a float modifier on a byte or word is refused by name (which bit it flips is not settled) | `gfx10_support/sdwa_cases.rs`, 18 cases against the interpreter (`gfx10_scalar_operations`) and on the device; `gfx10_translation` (the modifier refusal); `gfx10_refusals` (bit 22) |
+| **Destination parts**: the operation's whole result, clamped and scaled, goes to its byte or word; the other bits are zero (`PAD`), the part's sign (`SEXT`), or the destination's old bits (`PRESERVE`, a vector register only). A whole-dword destination ignores the rule, as the ISA says | the same cases; breaking the `SEXT` shift fails `v_lshlrev_b32_sdwa dst BYTE_1 SEXT` at once |
+| **One rule for every operation**: `translate/sdwa.rs` runs the operation itself on the selected words, from `Operand::Selected` slots only it uses, then places the result under the lane's predicate. `Control::Halves` (word selects of `v_add_nc_u32`) is gone into it. Rows that gained the SDWA form (LLVM has it): `v_add_co_ci_u32`, `v_sub_nc_u32`, `v_subrev_nc_u32`, `v_fract_f32`, `v_sin_f32`, `v_cos_f32` (with their float modifiers) | interpreter and device |
+| The inspect listing prints the dwords where the decoder stops (LLVM drops a dword it can't read, so its own places drift after it) | used to read `v_mov_b32_sdwa v4, -v4` (`0x00160604`): a negated move, 735 compute programs; that row is the picture agent's (`modify`) |
+
+**Device, bus 02** (RTX 5090; before the run: foreground a terminal, no psxrs process on the
+card, CPU 6-8%): `gpu gfx10_arithmetic` with the 18 SDWA cases beside the 249 others: every
+case, 0 wrong. A float result placed in a word shows its low half: for a NaN that is the
+payload, which Vulkan leaves to the device (this card's is `0x7fffffff`, so `v_mul_f32` of 0
+and infinity placed in `WORD_1` drew `ffff` where the console's has `0000`; a whole-word NaN
+is any NaN to the comparison). The placed float case is therefore a conversion, never NaN.
+Not changed: matching the console's NaN bits would need a canonical NaN after every float
+operation whose result is placed.
+
+**Counts (GTA VI; the base `41d9f223` measured in a scratch checkout, then this batch):**
+
+| | dispatchable compute (alone + with a check) | graphics passing `spirv-val` (pixel + vertex) |
+|---|---|---|
+| `41d9f223` | 497 (5 + 492) | 1,392 (897 + 495) |
+| SDWA | **521** (5 + 516) | **1,496** (907 + 589) |
+
+0 rejected by `spirv-val`. Scan, every instruction has a rule: compute 842 → **918**, pixel
+960 → **1,004**. PS4: fingerprint `e25a52b21ceb6470` over all modules of the eight titles,
+unchanged.
+
+After merging `gameplay-60fps` at `5d262a92` (device images): the same counts, fmt, clippy
+and the workspace tests clean. `gpu gfx10_dispatch_title` built its source pattern with a
+multiply that overflows past record 254 (a debug-build panic); it wraps now: on bus 02 in a
+debug build, 1,000 records, 0 bytes wrong, and 999 records refused by name.
+
+**Next (ranked the same way):** VOP3P (`v_fma_mix*`, `v_pk_*`), cross-lane (DPP, `permlane`,
+`ds_swizzle`/`bpermute` against the 64-lane interpreter, since the device's subgroup is 32),
+MTBUF loads (813 compute first blockers), global addresses in a register pair and global
+stores, `s_getpc_b64`/`s_swappc_b64`, buffer atomics; then the image and device-image
+handovers.
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures

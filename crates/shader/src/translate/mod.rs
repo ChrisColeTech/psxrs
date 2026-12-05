@@ -31,6 +31,7 @@ mod registers;
 mod scalar;
 mod scalar_masks;
 mod scalar_tables;
+mod sdwa;
 mod shared;
 mod shared_loops;
 mod shared_state;
@@ -49,8 +50,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::constants::{DWORD_BYTES, FIELD_OPCODE, SOPP_BRANCHES, opcodes::sopp};
 use crate::formats::typed_load_components;
 use crate::model::{
-    Class, Error, Generation, Instruction, Operation, Program, ShaderBinary, ValueId, ValueKind,
-    ValueType,
+    Class, Control, Error, Generation, Instruction, Operation, Program, ShaderBinary, ValueId,
+    ValueKind, ValueType,
 };
 
 pub(crate) use coverage::has_translation;
@@ -104,6 +105,15 @@ impl Translator<'_> {
         if !self.reachable() {
             return Ok(());
         }
+        if let Control::Sdwa(sdwa) = instruction.control {
+            return self.sdwa(instruction, sdwa);
+        }
+        self.operation(instruction)
+    }
+
+    /// One instruction's operation, by its class.
+    fn operation(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let (class, opcode) = (instruction.class, instruction.opcode);
         match class {
             // Waits, no-ops and trace markers do nothing a single lane can observe.
             Class::Sopp if [sopp::S_NOP, sopp::S_WAITCNT, sopp::S_TTRACEDATA].contains(&opcode) => {

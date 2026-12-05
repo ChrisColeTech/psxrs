@@ -8,9 +8,11 @@ use crate::model::gfx10::{
     Control, Encoding, Instruction, Operand, SdwaControl, SdwaSelect, SdwaUnused,
 };
 
-/// The sign-extension bit and the unassigned bit of each source's byte.
-const FIRST_UNREAD: u32 = 0x0048_0000;
-const SECOND_UNREAD: u32 = 0x4800_0000;
+/// The unassigned bit of each source's byte.
+const FIRST_UNREAD: u32 = 0x0040_0000;
+const SECOND_UNREAD: u32 = 0x4000_0000;
+/// Within a source's byte, from its select: the sign-extension bit.
+const SIGN: u32 = 3;
 /// The second source's byte, which VOP1 leaves clear.
 const SECOND: u32 = 0xff00_0000;
 /// A compare's destination field, which is clear when the compare writes VCC.
@@ -52,6 +54,7 @@ pub(super) fn decode(
     let mut control = SdwaControl {
         destination: None,
         sources: [Some(part), None],
+        sign: [flag(extra, 16 + SIGN), false],
         output: 0,
         clamp: false,
     };
@@ -62,6 +65,7 @@ pub(super) fn decode(
         let (operand, part) = source(bits(word, 9, 8), 24)?;
         instruction.sources.push(operand);
         control.sources[1] = Some(part);
+        control.sign[1] = flag(extra, 24 + SIGN);
     }
     if instruction.encoding == Encoding::Vopc {
         // A compare has a scalar destination here in place of the result fields.
