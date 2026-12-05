@@ -83,7 +83,7 @@ fn a_source_is_imported_with_its_card_and_built() {
     let (_t, dir) = tmp();
     let source = format!("{dir}/games/CUSA00001");
     write(&format!("{source}/eboot.bin"), b"\x7FELF");
-    write(&format!("{source}/sce_sys/param.sfo"), b"\0PSF");
+    write(&format!("{source}/sce_sys/param.json"), b"{}");
     write(&format!("{source}.png"), &png());
     let mut app = app_with(&dir, vec![]);
     app.lib.output_root = format!("{dir}/out");

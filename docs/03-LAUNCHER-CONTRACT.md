@@ -21,6 +21,12 @@ The standalone release script now produces `dist/psxrs/psxrs-build.exe` with its
 toolchain. That file can be selected through the existing setting/override above. Building this
 distribution does not itself rebuild the separate nxrs launcher or change its saved engine path.
 
+psxrs's own launcher (`launcher/`, `dist/psxrs/psxrs.exe`, wave LAUNCHER) drives the same verbs and
+psxrs-build alone. It looks at `PSXRS_BUILD`, then its Settings > Engine choice (`--psxrs-build`,
+library.json `"psxrsBuild"`), then the `psxrs-build.exe` beside `psxrs.exe`. Its library and artwork
+are in `%LOCALAPPDATA%\psxrs` (`PSXRS_DATA_DIR`, which a game it starts inherits), builds go to
+`<source folder>\psxrs\<name>`, and Build and Play act at once (no Web, Updates or DLC).
+
 ## 2. Which sources are psxrs's
 
 Decided by the launcher from the container's bytes and files, never by a name: a `.pkg` starting `\x7FCNT` (PS4) or

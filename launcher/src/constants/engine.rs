@@ -4,11 +4,13 @@
 pub const PSXRS_BUILD_NAME: &str = "psxrs-build";
 pub const ENV_PSXRS_BUILD: &str = "PSXRS_BUILD";
 /// What psxrs-build reads: a package by its magic (`\x7FCNT`, or `\x7FFIH` around one), or a game
-/// folder by these files.
+/// folder by the files its probe requires (`crates/package` `formats::folder::detect`): a PS4
+/// root, a dump tool's PS5 layout, a PS5 root.
 pub const PSXRS_PACKAGE_MAGICS: [&[u8]; 2] = [b"\x7FCNT", b"\x7FFIH"];
-pub const PSXRS_FOLDER_FILES: [[&str; 2]; 2] = [
-    ["eboot.bin", "sce_sys/param.sfo"],
-    ["app0", "sce_sys/param.json"],
+pub const PSXRS_FOLDER_FILES: [&[&str]; 3] = [
+    &["eboot.bin", "sce_module", "sce_sys/param.sfo"],
+    &["app0", "source/eboot.bin", "sce_sys/param.json"],
+    &["eboot.bin", "sce_sys/param.json"],
 ];
 /// In a build's data folder (`<name>_data`, its package): the lifted program and the manifest.
 pub const PSXRS_IMAGE: &str = "lift-image.exe";

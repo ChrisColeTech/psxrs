@@ -24,21 +24,37 @@ fn packages_are_known_by_their_magic() {
     assert!(valid_source(&format!("{dir}/missing.pkg")).is_err());
 }
 
+/// The layouts psxrs-build's probe reads (`formats::folder::detect`): a PS4 root, a dump tool's
+/// PS5 layout, a PS5 root (Tetris Forever's folder); a folder missing one required file is not.
 #[test]
 fn game_folders_are_known_by_their_files() {
     let (_t, dir) = tmp();
-    let plain = format!("{dir}/CUSA03235");
-    write(&format!("{plain}/eboot.bin"), b"\x7FELF");
-    write(&format!("{plain}/sce_sys/param.sfo"), b"\0PSF");
+    let ps4 = format!("{dir}/CUSA03235");
+    write(&format!("{ps4}/eboot.bin"), b"\x7FELF");
+    std::fs::create_dir_all(format!("{ps4}/sce_module")).unwrap();
+    write(&format!("{ps4}/sce_sys/param.sfo"), b"\0PSF");
     let dump = format!("{dir}/PPSA25646-app");
     std::fs::create_dir_all(format!("{dump}/app0")).unwrap();
+    write(&format!("{dump}/source/eboot.bin"), b"\x7FELF");
     write(&format!("{dump}/sce_sys/param.json"), b"{}");
+    let ps5 = format!("{dir}/PPSA25646");
+    write(&format!("{ps5}/eboot.bin"), b"\x7FELF");
+    write(&format!("{ps5}/sce_sys/param.json"), b"{}");
+    for folder in [&ps4, &dump, &ps5] {
+        assert!(
+            is_game_folder(folder) && valid_source(folder).is_ok(),
+            "{folder}"
+        );
+    }
+    let no_modules = format!("{dir}/no modules");
+    write(&format!("{no_modules}/eboot.bin"), b"\x7FELF");
+    write(&format!("{no_modules}/sce_sys/param.sfo"), b"\0PSF");
     let half = format!("{dir}/half");
     write(&format!("{half}/eboot.bin"), b"\x7FELF");
-    assert!(is_game_folder(&plain) && valid_source(&plain).is_ok());
-    assert!(is_game_folder(&dump) && valid_source(&dump).is_ok());
-    assert!(!is_game_folder(&half));
-    assert!(valid_source(&half).unwrap_err().contains("game folder"));
+    for folder in [&no_modules, &half] {
+        assert!(!is_game_folder(folder), "{folder}");
+        assert!(valid_source(folder).unwrap_err().contains("game folder"));
+    }
 }
 
 #[test]

@@ -11,7 +11,7 @@ use egui::Ui;
 
 const NAME_TIP: &str = "The name the library shows. The build keeps its executable name.";
 const SOURCE_TIP: &str = "The game's PS4 or PS5 package (.pkg) or its game folder (eboot.bin and \
-    sce_sys/param.sfo, or app0 and sce_sys/param.json). The game reads its data from here while \
+    sce_sys, or a dump tool's app0, source and sce_sys). The game reads its data from here while \
     it plays.";
 const FOLDER_TIP: &str =
     "Where this game's build goes: the player, the lifted program and its package, its settings.";

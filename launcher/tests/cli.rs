@@ -31,7 +31,7 @@ fn smoke_build_saves_a_ready_entry() {
     let (_t, dir) = tmp();
     let source = format!("{dir}/Test game [v0] & input");
     write(&format!("{source}/eboot.bin"), b"\x7FELF");
-    write(&format!("{source}/sce_sys/param.sfo"), b"\0PSF");
+    write(&format!("{source}/sce_sys/param.json"), b"{}");
     write(&format!("{source}.png"), &png());
     let (lib, output) = (
         format!("{dir}/library.json"),

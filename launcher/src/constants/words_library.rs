@@ -7,7 +7,8 @@ pub const NO_DIRECTORY: &str = "Cannot create the library directory.";
 pub const LOAD_FAILED: &str = "Library could not be loaded";
 pub const SAVE_FAILED: &str = "Could not save library";
 pub const NOT_GAME_FOLDER: &str = "This folder is not a PS4 or PS5 game folder: psxrs-build reads \
-    a folder holding eboot.bin and sce_sys/param.sfo, or app0 and sce_sys/param.json.";
+    a folder holding eboot.bin with sce_sys/param.sfo and sce_module (PS4) or with \
+    sce_sys/param.json (PS5), or a dump tool's app0, source/eboot.bin and sce_sys/param.json.";
 pub const NOT_PACKAGE: &str = "{} is not a PS4 or PS5 package (no \\x7FCNT or \\x7FFIH header).";
 pub const NOT_SOURCE: &str = "Select a PS4 or PS5 package (.pkg) or a game folder.";
 pub const NO_CARD: &str = "Card art: psxrs-build could not read {}'s icon and title: {}";
