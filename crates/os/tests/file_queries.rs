@@ -102,6 +102,30 @@ fn app0_refuses_writes_and_reports_missing_files() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+/// A relative path is the working directory's, `/app0`; a name no host file can have (GTA VI
+/// stats `memory:$...`) is missing, even beside a host file whose NTFS stream it would name.
+#[test]
+fn a_relative_path_is_app0s_and_a_colon_name_is_missing() {
+    let root = app0("relative");
+    std::fs::write(root.join("memory"), b"x").expect("a file the stream would belong to");
+    let registry = registry(root.clone());
+    let memory = fixture_memory(0x300);
+    let call = |nid, args| query(&registry, "libkernel", nid, args, &memory);
+    put(&memory, PATH, b"data.bin\0");
+    assert_eq!(call(STAT, vec![PATH, STATS]), 0);
+    assert_eq!(call(OPEN, vec![PATH, 0, 0]), 3);
+    put(
+        &memory,
+        PATH,
+        b"memory:$80614800000,926563,0:str:00004(1063799)\0",
+    );
+    assert_eq!(call(STAT, vec![PATH, STATS]), NOT_FOUND);
+    assert_eq!(call(OPEN, vec![PATH, 0, 0]), NOT_FOUND);
+    put(&memory, PATH, b"/app0/memory::$DATA\0");
+    assert_eq!(call(STAT, vec![PATH, STATS]), NOT_FOUND);
+    let _ = std::fs::remove_dir_all(root);
+}
+
 /// `sceKernelCheckReachability` answers 0 for a file or a directory that is there, and the
 /// error for a path that is missing, empty, null or longer than 255 bytes.
 #[test]

@@ -111,6 +111,8 @@ fn a_path_that_leaves_its_mount_is_refused_by_name_and_changes_nothing() {
         "/savedata0/C:beside",
         "/app0/../beside/kept",
         absolute.as_str(),
+        // relative, so `/app0`'s; a drive never reaches the host's
+        "C:/Windows/x",
     ];
     let good = "/savedata0/own";
     for path in outside {
@@ -129,8 +131,6 @@ fn a_path_that_leaves_its_mount_is_refused_by_name_and_changes_nothing() {
     for (path, reason) in [
         ("/nowhere/x", "mount is not configured"),
         ("/savedata01/x", "mount is not configured"),
-        ("savedata0/x", "mount is not configured"),
-        ("C:/Windows/x", "mount is not configured"),
         ("/data/x", "mount is not configured"),
     ] {
         for nid in FORMS.into_iter().flatten() {
@@ -142,9 +142,12 @@ fn a_path_that_leaves_its_mount_is_refused_by_name_and_changes_nothing() {
         assert!(error.expect_err(path).contains(reason), "{path}");
     }
     // the game's own folder is EROFS in the kernel form, for a rename in either direction
+    // and so is a relative path, the working directory's (rps5e `app0_rel`)
     for [_, kernel] in FORMS {
-        let answer = run(&registry, &memory, kernel, ["/app0/kept", good]);
-        assert_eq!(answer, Ok(0x8002_001e), "{kernel}");
+        for path in ["/app0/kept", "savedata0/x"] {
+            let answer = run(&registry, &memory, kernel, [path, good]);
+            assert_eq!(answer, Ok(0x8002_001e), "{kernel} {path}");
+        }
     }
     let answer = run(&registry, &memory, FORMS[2][1], [good, "/app0/kept/own"]);
     assert_eq!(answer, Ok(0x8002_001e));

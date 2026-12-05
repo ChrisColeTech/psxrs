@@ -819,9 +819,52 @@ does): before, the drain timed out after 5 s; after, it returns at once.
 AMM unmaps complete. p7 stops at 15.5 s on a missing import, `sceSaveDataDirNameSearch`
 (libSceSaveData_native, the other track's group), called by worker thread 5 from inside that
 job graph. The picture is still black (flip 60 of p5, read): the game has not yet left its
-load. Two runs (p5, p6) without that stop slowed to a few flips per 10 s after about 25 s
-(the whole process: the host sampler itself got 209 ticks in 11 s); not yet explained, and
-another agent's scan was using the CPU then.
+load.
+
+**The p5 slowdown, from the run data (no new run).** p6 is not a second case: it stops on the
+same `sceSaveDataDirNameSearch` at 20 s (thread 2), and its frames before that are uneven
+(median 37 ms, 95% 207 ms) but do not collapse. p7 (the same host, with timing prints)
+runs 30.4 fps from 8 s to its stop at 15.5 s, and none of its drains took over 100 ms or
+GPU jobs over 300 ms. Only p5 crawled, and it was slow from launch: its first flip came at
+14 s of the player's clock (p7: 7 s), 8.8 fps at 15 s, and from 30 s everything in both
+processes slowed together. The game's threads, the host's progress printer (its 40 s row
+covered 10.7 s) and the host-side sampler, which got 5,990 ticks in 10 s at first and 209 in
+the last 11.5 s, all slowed. No thread showed a wait of its own: thread 1 stayed in its
+barrier, the loader threads in their usual waits, and no import failed. A whole process
+starving at once, from the start, points to the machine and not to a lock in it: test
+runs start at Below Normal priority (`quiet_play.FLAGS`), another agent's
+`gfx10_scan_dumps` was running, and the owner was at the window (p5 logged window use).
+Not proven: the machine's load was not recorded during p5. The next runs record it before
+and after (top processes by CPU).
+
+**p8 (host at `5a0be9b1`: SaveData, sockets, libkernel merged).** Before launch: no game
+process, user idle 127 s, bus 04 free of games, the busiest process one core. The run gets
+past SaveData and stops at 12 s: `stat` (libScePosix `E6ao34wPw+U`, thread 18, caller
+`0x14357f25a`) on `memory:$80614800000,926563,0:str:00004(1063799)`, "mount is not
+configured". That is the engine's name for a file held in memory: a relative path with no
+mount. The console's kernel resolves a relative path against the working directory and
+answers ENOENT for a name that is not there; psxrs's VFS stops instead. That is an os/VFS item
+for the imports track. Until the stop, every frame is still the same four-draw empty frame
+(183 UI-pass draws, the composite into both display buffers; no texture; flip 60 read,
+black); the main thread is in its barrier 54% of the time and polls loads the rest.
+
+**Fix (`crates/os`, host only):** a guest path without a leading `/` is the working
+directory's, `/app0` (psxrs has no `chdir`; reference-matched: rps5e
+`ps5hle/src/filesystem.rs` `app0_rel`, which maps every relative spelling there). A name with a
+character no Windows file name can hold (`: * ? " < > | \`) names nothing in a host folder
+(`mount::host_can_hold`, in `HostMount` node/open and the host listing): otherwise `memory:$...`
+would reach the NTFS stream `$...` of a host file `memory`. Test
+`a_relative_path_is_app0s_and_a_colon_name_is_missing` (`os/tests/file_queries.rs`: a relative
+`data.bin` stats and opens as `/app0/data.bin`; the `memory:` name and `/app0/memory::$DATA`
+are missing beside a host file `memory`): it failed before, and it passes now. Side finding, not fixed:
+`HostStore`'s write side (`mount_store.rs`) would still create a `:` name as a stream.
+
+**p9 (the stat fix in).** Before launch: no game process, user idle 356 s, bus 04 free, under
+half a core busy. The run gets past the `stat` and stops at 19.9 s in the render thread's
+frame: `sceAgcDriverSubmitDcb` (thread 19) -> the buffer at `0x104c340040`, packet 81, a jump
+to `0x104c3400d0`, **a gfx10 dispatch of [5, 5, 33] groups: compute programs do not run on
+the device yet**. So the frame after the load depends on compute (W-BUFFERS). Until that
+stop, every frame was still the four-draw empty frame (385 UI-pass draws, no texture).
 
 **Unproven / next.** Whether GTA VI's first visible frame needs anything from the GPU side
 is still open, because no run has got past the load yet. When SaveData lands: run again and read

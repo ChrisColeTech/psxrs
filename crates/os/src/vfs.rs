@@ -1,8 +1,9 @@
 //! The guest's mount points: `/app0` (the title's read-only root, a host folder or packages
 //! served in place), when configured `/data` and `/temp` on host folders, and the mounts a
 //! family adds while the title runs (`/savedata0`...: writable save directories). A guest
-//! path is resolved to its mount and a relative path; `.` and empty names are stepped over, and
-//! anything but plain names (`..`, a root, a prefix) is refused. Every clone of a `Vfs` sees the
+//! path is resolved to its mount and a relative path; a path without a leading `/` is the
+//! working directory's (`/app0`); `.` and empty names are stepped over, and anything but plain
+//! names (`..`, a root, a prefix) is refused. Every clone of a `Vfs` sees the
 //! same added mounts.
 
 use std::path::{Component, Path, PathBuf};
@@ -122,7 +123,10 @@ impl Vfs {
                 .map(|rest| rest.trim_matches('/'))
         };
         let host = |mount: &HostMount| Arc::new(mount.clone()) as Arc<dyn Mount>;
-        let (mount, relative) = if let Some(relative) = under("/app0") {
+        // A relative path is the working directory's, which is `/app0` (psxrs has no chdir).
+        // reference-matched: rps5e `ps5hle/src/filesystem.rs` `app0_rel`.
+        let relative_to_app0 = (!guest.starts_with('/')).then_some(guest);
+        let (mount, relative) = if let Some(relative) = under("/app0").or(relative_to_app0) {
             (Arc::clone(&self.app0), relative)
         } else if let (Some(mount), Some(relative)) = (&self.data, under("/data")) {
             (host(mount), relative)
