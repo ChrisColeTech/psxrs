@@ -2,6 +2,7 @@
 //! guest buffer to what a sink takes. Values are reference-matched: shadPS4
 //! `core/libraries/audio/audioout.{h,cpp}` and `audioout_error.h` (docs/waves/X8.md).
 
+pub(crate) mod audio_out2;
 pub(crate) mod port_use;
 pub(crate) mod silent;
 pub(crate) mod usage;

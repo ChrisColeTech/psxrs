@@ -147,11 +147,13 @@ impl AudioOut {
     }
 }
 
-/// Registers `libSceAudioOut` with the host that plays its ports.
+/// Registers `libSceAudioOut` and the PS5's `libSceAudioOut2` with the host that plays their
+/// ports.
 pub fn register_audio_out(
     registry: &mut Registry,
     host: Arc<dyn AudioHost>,
 ) -> Result<(), RegistryError> {
+    crate::audio_out::audio_out2::register(registry, Arc::clone(&host))?;
     let state = Arc::new(AudioOut {
         host,
         lifecycle: registry.lifecycle(),
