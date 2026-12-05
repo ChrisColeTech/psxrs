@@ -983,6 +983,59 @@ depth-clamp-control's structure; not this change).
 modes (the mip tail) and the `_X` modes when a T# needs them. Not proven: the values the
 volume holds (no read-back of a kept image yet; the program's constants were zeros).
 
+### Kept images in draws, read-back, DCC targets (from `27cbf385`, then `6d11938f`)
+
+1. **Draws sample a stored image** (`Bound::Stored`, `renderer/stored_key.rs`,
+   `platform/render/sets.rs`): a T# at a stored image's address binds the device's image
+   through a view with the T#'s selects, only as the texels it was stored as (format, number
+   type, size, tiling; `model/gfx10/stored_images.rs` `refuses`, by name otherwise). The view
+   holds the image's memory while the draw is on the device.
+2. **Read-back** (`renderer/gfx10/stored_back.rs`, `platform/render/stored_read.rs`,
+   `model/tiling/write.rs`): when the queue (`Checked`, through `device::check_memory`), a draw
+   (it is built again after) or another dispatch uses memory a stored image covers, the device's
+   texels are copied out, tiled into guest memory as the T# lays them out
+   (`Surface::write_level`), and the device lets the image go; the memory then holds what the
+   console's dispatch wrote. Render-target memory is still refused. A guest CPU access is not
+   seen (the queue can't see it): unproven, as before.
+3. **DCC** (seen in GTA VI: `CB_COLOR0_INFO` = `0x10008028`, bit 28): a colour target in 64 KiB
+   blocks with DCC keys at `CB_COLOR0_DCC_BASE` (0x325/0x3a8, rps5e `regs.rs:98,104`) is drawn;
+   the device's image holds the texels, and the keys (4 KiB per 512 x 512, rps5e
+   `dcc_slice_bytes`) are memory the target covers (`Layout::htile` holds them for colour). A
+   T# read through DCC keys (word 6 bit 21, address in words 6-7, AnyPS5
+   `GuestTextureResource.cpp:217-225`) is taken only over the target with those keys; in memory
+   it is refused by name. **DCC fast clears (key fills) are not modelled**: a fill of the keys
+   after the target's first draw is refused by name; one before it is lost.
+
+**Tests:** `gpu` `resources::texture` `ps5_a_stored_image_binds_the_devices_image_as_it_was_stored`;
+`gfx10_swizzle` (write_level puts rows back, leaves the rest, refuses a short level);
+`refusals` `a_colour_target_with_dcc_keys_covers_them` (GTA VI's info word; the keys are in the
+target's ranges, one block for 128 x 64); `gfx10_texture_words`
+`a_texture_read_through_dcc_keys_is_only_its_target` (GTA VI's T#). **Device, bus 04,
+validation on:** `gfx10_dispatch_images` now sets the program's scale (constant block 2 +0x720)
+to 1/32 and, after the two dispatches, a `DMA_DATA` copy reads the volume: all 35,937 texels
+are (x, y, z) / 32 and 1 (the program's identity lookup, block 1 word 0 = 0 skips the grading),
+the guest memory unchanged before the copy.
+
+**Runs (bus 04, `quiet_play.py`, branch host, `gta6-slots`, draw log).** q3 (120 s): past the
+DCC target; stopped on GTA VI's 1920 x 1080 scene target `0xfbf61c0000` read as a texture
+through its DCC keys (fixed above). q4 (150 s): **first picture that isn't black**: draws into
+`0xfbf61c0000` (44), composites that sample it into both display buffers (20); the flips
+show a uniform dark blue (`#20202a`) rectangle over the **top-left quarter** (sheets 003, 005).
+The composite is a rectangle list of (0, 0), (0, 1080), (1920, 1080) with the matrix
+`[1/1920, -1/1080, -1, 1]` in its draw words, which maps the quad to x -1..0, y 1..0: either a
+4K canvas the game takes from some query (VideoOut answers 1080p) or a mistranslated vertex
+program. At about 30 s the queue stops: **a vertex program's fetch has a FLAT
+`global_load` (`0xdc388000`), "FLAT is not read"** (the compute agent's memory row); the render
+thread then spins on its label (`Wait 0x1055c00200 == 0x4a7`). Side finding: at the end of q4
+an access violation in a host call on thread 16 at `0x10000000000` (the 1 TiB window's end),
+guest `0x14847c55a`; not this track's.
+
+**Handover (next, in order).** (1) FLAT/global loads in the vertex fetch (compute agent), then
+rerun. (2) The quarter-screen composite: name the composite's vertex program (hash) in the draw
+log and check its translation against its disassembly, or find the 4K query. (3) DCC fast
+clears (rps5e `dcc.rs`: uniform key codes mean the clear colour). (4) Brief items 3 left:
+levels past 0, `_X`/`_T` swizzles, more T# formats, as GTA VI's draws need them.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

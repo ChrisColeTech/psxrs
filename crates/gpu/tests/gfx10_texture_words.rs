@@ -92,3 +92,40 @@ fn a_texture_is_a_target_only_with_its_address_size_and_format() {
         assert_eq!(image.is(&target), same, "{words:08x?}");
     }
 }
+
+/// GTA VI's T# of its 1920 x 1080 target in 64 KiB colour blocks, read through its DCC keys
+/// (word 6 bit 21; the keys' address in words 6 and 7), which follow the target's blocks.
+#[test]
+fn a_texture_read_through_dcc_keys_is_only_its_target() {
+    let words = [
+        0xfbf6_1c00,
+        0xc380_0000,
+        0x010d_c1df,
+        0x91b0_0fac,
+        0,
+        0x0070_0000,
+        0x006b_0000,
+        0x00fb_f6a3,
+    ];
+    let image = Image::from_words(words).expect("a texture");
+    assert_eq!(image.keys, 0xfb_f6a3_0000);
+    let error = image.in_memory().expect_err("compressed in memory");
+    assert!(error.contains("DCC keys at 0xfbf6a30000"), "{error}");
+    let format = Format::Color {
+        data: 10,
+        number: 0,
+        order: 0,
+    };
+    let mut layout = Layout {
+        width: 1920,
+        height: 1080,
+        swizzle: 27,
+        format,
+        htile: image.keys,
+        stencil: 0,
+    };
+    let address = 0xfb_f61c_0000;
+    assert!(image.is(&Target { address, layout }));
+    layout.htile += 0x1_0000;
+    assert!(!image.is(&Target { address, layout }), "other keys");
+}

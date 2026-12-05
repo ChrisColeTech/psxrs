@@ -6,6 +6,7 @@ use shader::ImageShape;
 
 use crate::model::Error;
 use crate::model::gfx10::descriptors::Image;
+use crate::model::gfx10::stored_images::StoredImage;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::services::gfx10_textures;
 use crate::services::gfx10_times::{self, Part};
@@ -27,11 +28,8 @@ pub(super) fn bound(
 ) -> Result<Bound, Error> {
     let image = Image::from_words(words).map_err(Error::Unsupported)?;
     let at = image.texture.address;
-    // The device's image of a dispatch's store isn't bound to draws yet (docs/waves/GTA6.md).
-    if rendered.is_stored(at) {
-        return Err(Error::Unsupported(format!(
-            "a draw that samples the image at {at:#x}, which a dispatch stored to"
-        )));
+    if let Some(stored) = rendered.stored.at(at) {
+        return stored_bound(&image, shape, stored);
     }
     match rendered.at(at) {
         Some(_) if shape != ImageShape::Plane => Err(Error::Unsupported(format!(
@@ -44,6 +42,17 @@ pub(super) fn bound(
         ))),
         None => in_memory(&image, shape, memory, kept),
     }
+}
+
+/// The device's image of a dispatch's store, read as the texels it was stored as. Its guest
+/// memory doesn't hold them (`Rendered`).
+fn stored_bound(image: &Image, shape: ImageShape, stored: &StoredImage) -> Result<Bound, Error> {
+    let texture = image.in_memory().map_err(Error::Unsupported)?;
+    if let Some(reason) = stored.refuses(&texture) {
+        return Err(Error::Unsupported(reason));
+    }
+    let (key, channels) = textures::stored_key(&texture, shape)?;
+    Ok(Bound::Stored(key, channels))
 }
 
 fn in_memory(

@@ -55,7 +55,7 @@ impl Core {
         // guard. Thereafter the concrete Host's gate reports any racing close at device entry.
         let host = self.source.as_deref().map(HostSource::host).transpose()?;
         let source = host.map(|host| host as &dyn HostSource);
-        let check = |address, bytes| device::check_memory(source, address, bytes);
+        let check = |address, bytes| device::check_memory((source, guest), address, bytes);
         let memory = Checked::new(guest, &check);
         let mut bytes = vec![0; buffer.bytes as usize];
         memory.read(buffer.address, &mut bytes)?;

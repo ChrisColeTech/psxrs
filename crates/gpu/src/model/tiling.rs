@@ -6,6 +6,7 @@ mod address;
 mod layout;
 mod macro_tile;
 mod swizzle;
+mod write;
 
 pub use layout::{Level, Surface, SurfaceLayout};
 pub use swizzle::Swizzle;

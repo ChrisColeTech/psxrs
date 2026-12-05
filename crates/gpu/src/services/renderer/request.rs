@@ -10,6 +10,9 @@ use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
 use crate::model::tiling::Surface;
 use crate::services::kept::Shared;
 pub(crate) use crate::services::platform::KeptTexture;
+#[path = "stored_key.rs"]
+mod stored_key;
+pub(crate) use stored_key::StoredKey;
 
 /// A render target: a host image keyed by the guest address the registers give it.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -148,6 +151,9 @@ pub(crate) enum Bound {
     /// A texture that is a render target drawn earlier, by its guest address, as the
     /// descriptor that shows it.
     Target(u64, Texture),
+    /// An image a dispatch stored to, which the device keeps (`platform/render/stored.rs`),
+    /// with the descriptor's channel selects.
+    Stored(StoredKey, vk::ComponentMapping),
     Sampler(SamplerSpec),
 }
 

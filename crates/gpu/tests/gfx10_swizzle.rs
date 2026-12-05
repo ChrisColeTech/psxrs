@@ -89,4 +89,18 @@ fn a_swizzled_surface_reads_out_as_rows() {
         .flat_map(|y| (0..40_u8).flat_map(move |x| [x, y, 0, 0]))
         .collect();
     assert_eq!(rows, expected);
+    // Written back over other bytes, the rows land where they were read from, and the bytes
+    // between the elements (past 40 x 36 in the blocks) stay as they were.
+    let mut written = vec![0xcc; bytes.len()];
+    let level = &layout.levels[0];
+    surface
+        .write_level(&mut written, level, 0, &rows)
+        .expect("written");
+    let shown = |bytes: &[u8]| surface.read_level(bytes, level, 0).expect("rows");
+    assert_eq!(shown(&written), expected);
+    let untouched = written.iter().zip(&bytes).filter(|(it, was)| it != was);
+    assert!(untouched.clone().all(|(it, _)| *it == 0xcc));
+    assert_eq!(untouched.count(), 4 * 4096 - 40 * 36 * 4);
+    let short = surface.write_level(&mut written, level, 0, &rows[4..]);
+    assert!(short.is_err(), "a level's texels, all of them");
 }
