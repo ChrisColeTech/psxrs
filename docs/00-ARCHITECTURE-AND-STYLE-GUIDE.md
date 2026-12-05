@@ -34,9 +34,11 @@ interface implemented by both backends; no HLE function branches on a backend.
 slices) → `services` (file and OS access) → the crate's commands. `unsafe` lives only in a crate's
 `services/platform` module.
 
-**The one boundary (at X10).** The nxrs launcher runs psxrs only as a child process through
-`psxrs-build`'s launcher contract (docs/03), never by linking a psxrs crate. Until that wave, psxrs runs
-from its own CLI.
+**The one boundary (at X10).** A launcher runs psxrs only as a child process through
+`psxrs-build`'s launcher contract (docs/03), never by linking a psxrs crate. psxrs's own launcher
+(`psxrs.exe`, ported from nxrs's, wave LAUNCHER) lives in `launcher/`: a workspace of its own with its
+own Cargo.lock, outside `crates/` so it is never a root member; these rules (and `style.rs`) apply
+to it too.
 
 **Console neutrality.** Nothing in `front` or `build` names a console; they take a `Game`. One
 `\x7FCNT` entry-table reader serves both consoles' packages; only the outer header differs

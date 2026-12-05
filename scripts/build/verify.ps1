@@ -7,9 +7,11 @@ function Test-ReleasePackage([string]$Package, [string]$Scratch) {
     $compiler = Join-Path $Package 'toolchain/llvm-mingw/bin/clang.exe'
     $savedPath = $env:PATH
     $savedOverride = $env:PSXRS_LLVM_MINGW
+    $savedBuild = $env:PSXRS_BUILD
     try {
         $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
         Remove-Item Env:PSXRS_LLVM_MINGW -ErrorAction SilentlyContinue
+        Remove-Item Env:PSXRS_BUILD -ErrorAction SilentlyContinue
         $contract = Invoke-ReleaseTool $executable @('contract') $Scratch 10
         foreach ($verb in 'info ', 'build ', 'relink ', 'doctor', 'play: ') {
             if (-not ($contract -split '\r?\n' | Where-Object { $_.StartsWith($verb) })) {
@@ -42,6 +44,13 @@ int main(void) {
             (Join-Path $Package 'toolchain/llvm-mingw/bin'), $Package)
         $answer = Invoke-ReleaseTool $smoke @() $Scratch 15
         if ($answer.Trim() -ne 'psxrs bundled compiler smoke: 42') { throw "invalid C smoke: $answer" }
+        # the launcher answers and finds psxrs-build beside itself (a library of its own, in scratch)
+        $launcher = Join-Path $Package 'psxrs.exe'
+        $version = Invoke-ReleaseTool $launcher @('--version') $Scratch 30
+        if ($version -notmatch '^psxrs \d') { throw "invalid launcher version: $version" }
+        $library = Join-Path $Scratch 'launcher/library.json'
+        $found = Invoke-ReleaseTool $launcher @('--library', $library, '--doctor') $Scratch 60
+        if ($found -notmatch 'compiler \(lift builds\)') { throw "launcher did not find psxrs-build: $found" }
         $contract | Set-Content -LiteralPath (Join-Path $verification 'contract.txt')
         $doctor | Set-Content -LiteralPath (Join-Path $verification 'doctor.txt')
         ($compile + $answer) | Set-Content -LiteralPath (Join-Path $verification 'smoke.txt')
@@ -51,5 +60,6 @@ int main(void) {
     } finally {
         $env:PATH = $savedPath
         [Environment]::SetEnvironmentVariable('PSXRS_LLVM_MINGW', $savedOverride, 'Process')
+        [Environment]::SetEnvironmentVariable('PSXRS_BUILD', $savedBuild, 'Process')
     }
 }

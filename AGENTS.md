@@ -22,7 +22,9 @@ exemption like nxrs's engine has.
   `os`, `gpu`, `shader`. Full graph: docs/01 §1 and docs/00 §1.
 - Layer order inside a crate: `constants` → `model` → `formats` → `services` → commands. `unsafe` only in
   `services/platform`, with `// SAFETY:` lines.
-- One boundary, at X10: the nxrs launcher drives `psxrs-build` as a child process, never a linked crate.
+- One boundary, at X10: a launcher drives `psxrs-build` as a child process, never a linked crate.
+  psxrs's own launcher (`psxrs.exe`, ported from nxrs's) is `launcher/`: its own workspace and
+  Cargo.lock, building into `target/launcher`, never a member of the root workspace.
 - Files ported from nxrs get a `PROVENANCE.tsv` row (psxrs path, nxrs path, nxrs commit).
 
 ## Commands
@@ -31,6 +33,7 @@ exemption like nxrs's engine has.
 cargo build --release        # the workspace, including psxrs-build
 cargo test                   # seconds-fast; real dumps opt-in via PSXRS_DUMP_PS4 / PSXRS_DUMP_PS5
 cargo fmt --all --check      # CI runs this, clippy --all-targets -- -D warnings, and cargo test
+cd launcher; cargo test      # the launcher (seconds: a fake psxrs-build, egui_kittest); fmt, clippy too
 pwsh -File scripts/build/build.ps1             # validated dist/psxrs; lean Cargo caches by default
 pwsh -File scripts/build/build.ps1 -KeepCache  # keep caches; -Jobs and -LlvmMingw overrides
 pwsh -File scripts/build/prune.ps1 -BudgetGB 5 -KeepDays 14 -WhatIf

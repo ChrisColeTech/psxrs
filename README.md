@@ -31,10 +31,13 @@ There is no release download yet; build from source (below). psxrs runs on Windo
 
 ## Getting started
 
-1. Build a game from its package or folder:
-   `psxrs-build build <game.pkg or folder> --outdir target/packages/<name>`.
-   The first build of a game takes a few minutes.
-2. Play it: `psxrs-build play target/packages/<name>`.
+1. Open `psxrs.exe` (the launcher, in `dist/psxrs` beside `psxrs-build.exe`).
+2. **Add game**: choose a `.pkg` or a game folder. Its title and icon are read from it.
+3. **Build**: the game's code is lifted to C and compiled. The first build takes a few minutes.
+4. **Play**.
+
+The command line does the same: `psxrs-build build <game.pkg or folder> --outdir <dir>`, then
+`psxrs-build play <dir>`.
 
 F1 shows the controls. The keyboard and pads both work; F11 or Alt+Enter toggles fullscreen.
 

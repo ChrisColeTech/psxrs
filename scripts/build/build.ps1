@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-Build an optimized, self-contained Windows-x64 psxrs distribution; prune Cargo caches by default.
+Build an optimized, self-contained Windows-x64 psxrs distribution (psxrs.exe, the launcher, beside
+psxrs-build.exe); prune Cargo caches by default.
 .EXAMPLE
 pwsh -File scripts/build/build.ps1 -KeepCache
 #>
@@ -52,6 +53,13 @@ try {
             '-p', 'cli', '-p', 'runtime_native', '--bin', 'psxrs-build', '--bin', 'native-run')
         Write-Host "cargo $($arguments -join ' ')"
         $output = Invoke-ReleaseTool 'cargo' $arguments $root 1800
+        # the launcher: its own workspace and lock file, built into the same target folder so
+        # psxrs.exe lands beside psxrs-build.exe
+        $launcher = @('build', '--release', '--locked', '--offline', '--jobs', "$Jobs",
+            '--manifest-path', (Join-Path $root 'launcher/Cargo.toml'),
+            '--target-dir', $target, '--target', 'x86_64-pc-windows-msvc', '--bin', 'psxrs')
+        Write-Host "cargo $($launcher -join ' ')"
+        $output += Invoke-ReleaseTool 'cargo' $launcher $root 1800
         $output | Set-Content -LiteralPath (Join-Path $target 'release-build.log')
         Write-Host $output
     }

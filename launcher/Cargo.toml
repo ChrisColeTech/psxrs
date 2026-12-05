@@ -1,0 +1,89 @@
+# The psxrs launcher: the game library, builds through psxrs-build (docs/03, a child process) and
+# Play. Its own workspace, never a member of the root one: own Cargo.lock, building into
+# target/launcher (.cargo/config.toml).
+[package]
+name = "psxrs-launcher"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+rust-version = "1.95"
+build = "build.rs"
+
+[workspace]
+
+[[bin]]
+name = "psxrs"
+path = "src/main.rs"
+
+# answers like psxrs-build (contract, doctor, info, build, relink) for the process and CLI tests
+[[bin]]
+name = "fake-engine"
+path = "src/bin/fake_engine.rs"
+test = false
+
+[lib]
+name = "psxrs_launcher"
+path = "src/lib.rs"
+
+[dependencies]
+eframe = { version = "0.37", default-features = false, features = ["accesskit", "default_fonts", "wgpu", "wayland", "x11"] }
+egui = "0.37"
+egui_extras = "0.37"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "rayon"] }
+rfd = "0.18"
+serde_json = "1"
+chrono = "0.4.45"
+dirs = "7"
+uuid = { version = "1", features = ["v4"] }
+unicode-normalization = "0.1"
+regex = "1"
+clap = { version = "4", features = ["std", "help", "usage", "error-context"], default-features = false }
+open = "5"
+raw-window-handle = "0.6"
+log = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_ProcessStatus",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_Console",
+] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+embed-resource = "3"
+
+[dev-dependencies]
+egui_kittest = "0.37"
+tempfile = "3"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+undocumented_unsafe_blocks = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = "debuginfo"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2

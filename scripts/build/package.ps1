@@ -21,7 +21,7 @@ function Get-ToolchainFiles([string]$Llvm) {
 function New-ReleasePackage([string]$Root, [string]$Artifacts, [string]$Llvm,
                            [string]$Crt, [string]$Destination) {
     $null = New-Item -ItemType Directory -Force -Path $Destination
-    foreach ($name in 'psxrs-build.exe', 'native-run.exe') {
+    foreach ($name in 'psxrs.exe', 'psxrs-build.exe', 'native-run.exe') {
         Copy-VerifiedFile (Join-Path $Artifacts $name) (Join-Path $Destination $name)
     }
     foreach ($name in 'LICENSE', 'PROVENANCE.tsv', 'README.md', 'Cargo.lock') {

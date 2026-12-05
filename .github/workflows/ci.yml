@@ -21,3 +21,20 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --no-fail-fast
+
+  # The launcher (launcher/): its own workspace and lock file, building into target/launcher. The
+  # fake engine stands in for psxrs-build; the window tests use egui_kittest, and the CLI's
+  # --screenshot round trip opens a real window.
+  launcher:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: launcher
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --no-fail-fast
