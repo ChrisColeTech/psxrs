@@ -10,9 +10,11 @@
 //! reference-matched: rps5e `ps5hle/np_uds.rs:30-36` (codes), `:148-196` (contexts: at most 8;
 //! options must be 0; a negative user is refused), `:316-336` (an event's properties are a copy
 //! of the object given, with a handle to them on request), `:364-391` (the checks of a post),
-//! `:581-640` (service handles carry no state: each is 1), `:695-735` (argument order).
+//! `:581-640` (service handles carry no state: each is 1; aborting one is 0), `:695-735`
+//! (argument order). The property setters are `setters.rs`'s.
 
 mod events;
+mod setters;
 
 use std::sync::{Arc, Mutex};
 
@@ -26,7 +28,7 @@ const HANDLE: u32 = 1;
 
 type Function = fn(&dyn Args, &mut Events) -> Result<u64, RegistryError>;
 
-const FUNCTIONS: [(&str, &str, usize, Function); 11] = [
+const FUNCTIONS: [(&str, &str, usize, Function); 14] = [
     (
         "sjaobBgqeB4",
         "sceNpUniversalDataSystemInitialize",
@@ -91,7 +93,26 @@ const FUNCTIONS: [(&str, &str, usize, Function); 11] = [
         "YE4dbtbz6OE",
         "sceNpUniversalDataSystemEventPropertyObjectSetInt32",
         3,
-        set_int32,
+        setters::set_int32,
+    ),
+    (
+        "lbPlT4+QVcE",
+        "sceNpUniversalDataSystemEventPropertyObjectSetFloat32",
+        2,
+        setters::set_float32,
+    ),
+    (
+        "MfDb+4Nln64",
+        "sceNpUniversalDataSystemEventPropertyObjectSetString",
+        3,
+        setters::set_string,
+    ),
+    // Handles carry no state and nothing is ever in flight on one: there is nothing to abort.
+    (
+        "jZCqWFgMehE",
+        "sceNpUniversalDataSystemAbortHandle",
+        1,
+        |_, _| Ok(0),
     ),
     (
         "CzkKf7ahIyU",
@@ -158,15 +179,4 @@ fn create_event(args: &dyn Args, events: &mut Events) -> Result<u64, RegistryErr
         args.write_memory(object, &properties.to_le_bytes())?;
     }
     write(args, output, &event.to_le_bytes())
-}
-
-/// `(object *properties, const char *key, int32_t value)`.
-fn set_int32(args: &dyn Args, events: &mut Events) -> Result<u64, RegistryError> {
-    const NAME: &str = "sceNpUniversalDataSystemEventPropertyObjectSetInt32";
-    let key = value(args, 1);
-    if key == 0 {
-        return Ok(INVALID_ARGUMENT);
-    }
-    let key = read_path(args, key, NAME)?;
-    Ok(events.set(value(args, 0), key, value(args, 2) as i32))
 }

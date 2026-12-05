@@ -8,6 +8,8 @@
 //! (connections: null server or scheme `INVALID_VALUE`, a null or empty URL `INVALID_URL`,
 //! a dead template `OUT_OF_MEMORY`).
 
+mod uri;
+
 use std::sync::Arc;
 
 use crate::http_objects::{FAULT, INVALID_URL, INVALID_VALUE, Kind, OUT_OF_MEMORY, Shared, lock};
@@ -21,6 +23,7 @@ pub(crate) fn register(
     pools: crate::startup_net_pool::Shared,
     ssl: crate::startup_ssl::Shared,
 ) -> Result<Shared, RegistryError> {
+    uri::register(registry)?;
     let http = Shared::default();
     let shared = Arc::clone(&http);
     registry.register_with_arity(
