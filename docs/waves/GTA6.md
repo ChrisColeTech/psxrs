@@ -109,6 +109,14 @@ brings in (12 s).
   sizes, submissions on a host worker over guest memory with seven priorities, results and waits
   by id. Counter forms other than a plain 32-bit counter fail by name. The 14 AGC measure
   functions GTA VI imports (`06adcd99`).
+- **Regression check (2026-12-05, bus 02, host `wave-gta6` at `06adcd99`, protocol 3):**
+  `tetris-slots` and `neptunia-slots` relinked from their kept objects (146 and 183, no
+  rebuild), then `tetris-play`: completed, 60.0 fps mean over [170, 480] s, no anomaly;
+  `neptunia-play`: completed, 59.6 fps over [300, 600] s, median 16.63 ms, p99 17.65 ms, 0
+  errors, 3 stalls over 100 ms. Shots read: Tetris Modern Marathon play and menu, Neptunia's
+  tutorial pages over combat, pictures correct. Both packages were then put back from their
+  `-pre-gta6` backups (protocol 2), so the dist keeps playing them until this branch merges and
+  they are relinked again.
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
