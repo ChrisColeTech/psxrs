@@ -17,7 +17,7 @@ mod calls;
 mod guest;
 mod layout;
 mod library;
-mod tree;
+pub(crate) mod tree;
 mod tree_text;
 mod value_calls;
 mod walk;

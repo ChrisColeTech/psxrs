@@ -12,6 +12,7 @@ mod display_buffers;
 mod ime_keyboard;
 mod named_memory;
 mod np_entitlement;
+mod np_trophy2;
 mod pad_modes;
 mod pad_triggers;
 mod posix_semaphores;
@@ -69,7 +70,8 @@ pub fn register_ps5(
 
 /// AMPR (file ids, command buffers that read files and map AMM memory, their submission) over
 /// the title's files, with guest memory and its mapper for the engines that run them; and the
-/// title's temporary data over the same file tree (`/temp0`).
+/// title's temporary data over the same file tree (`/temp0`), and its trophies (read from its
+/// trophy package there).
 pub fn register_ampr(
     registry: &mut Registry,
     vfs: crate::Vfs,
@@ -77,6 +79,7 @@ pub fn register_ampr(
     mapper: std::sync::Arc<dyn crate::GuestMapper>,
 ) -> Result<(), RegistryError> {
     temporary_data::register(registry, vfs.clone())?;
+    np_trophy2::register(registry, vfs.clone())?;
     ampr::register(registry, vfs, (memory, mapper))
 }
 

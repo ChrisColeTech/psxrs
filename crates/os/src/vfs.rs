@@ -31,6 +31,15 @@ impl Vfs {
         }
     }
 
+    /// `/app0` on a host folder with `mount` over it (the folder and what is layered below it,
+    /// a dump's own `sce_sys`); host paths are the folder's.
+    pub fn over_host(app0: PathBuf, mount: Arc<dyn Mount>) -> Self {
+        Self {
+            app0_host: Some(app0),
+            ..Self::mounted(mount)
+        }
+    }
+
     /// `/app0` on any mount (packages served in place).
     pub fn mounted(app0: Arc<dyn Mount>) -> Self {
         Self {
