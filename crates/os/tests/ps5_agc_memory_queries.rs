@@ -48,7 +48,12 @@ fn an_acquire_covers_its_blocks() {
         &[0, 1 << 14, 0, 0x200, all, 0],
         "operations 0x4000",
     );
-    agc.refuses(ACQUIRE, &[0, 1 << 26, 0, 0, 0, 0], "operations 0x4000000");
+    // GTA VI's depth flush (bit 26) covers everything from block 1, as bit 14 does; a ranged
+    // first-level invalidate (bit 1) becomes a whole one, and bit 12 takes itself away.
+    acquire(
+        [1, 1 << 26, 0x1002, 0xfb_f86f_0000, 0xaf_0000, 0],
+        [0x8400_4000, 0xffff_fffe, 0xff, 1, 0, 0, 1],
+    );
     agc.refuses(ACQUIRE, &[0, 1 << 14, 0, 0, 0, 0], "operations 0x4000");
     agc.refuses(ACQUIRE, &[2, 0, 0, 0, 0, 0], "engine 2");
     agc.refuses(ACQUIRE, &[0, 0, 0, 0x1000, all, 0], "bytes at 0x1000");

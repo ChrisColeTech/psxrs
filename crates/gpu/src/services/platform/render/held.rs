@@ -1,5 +1,6 @@
 //! What draws share besides the targets, kept from batch to batch.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::descriptor_arena::DescriptorArena;
@@ -8,6 +9,7 @@ use super::layouts::Pipeline;
 use super::parts::PartImages;
 use super::pipeline_key::PipelineKey;
 use super::sampler_cache::Samplers;
+use super::stored::Stored;
 use super::stream_buffers::StreamBuffers;
 use super::textures::Textures;
 use crate::constants::KEPT_PIPELINES;
@@ -26,6 +28,8 @@ pub(super) struct Held {
     pub(super) pipelines: Kept<PipelineKey, Pipeline>,
     /// Images for parts of targets whose batches have finished.
     pub(super) parts: PartImages,
+    /// The images dispatches stored to, by guest address (`stored.rs`).
+    pub(super) stored: HashMap<u64, Stored>,
 }
 
 impl Held {
@@ -39,6 +43,7 @@ impl Held {
             streams: StreamBuffers::create(context)?,
             pipelines: Kept::new(KEPT_PIPELINES),
             parts: PartImages::default(),
+            stored: HashMap::new(),
         })
     }
 }

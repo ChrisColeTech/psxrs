@@ -20,6 +20,7 @@ const FORMAT: u64 = 1;
 
 pub(super) fn register(registry: &mut Registry, vfs: Vfs) -> Result<(), RegistryError> {
     let mounted = Arc::new(AtomicBool::new(false));
+    super::content_space::register(registry, &vfs, Arc::clone(&mounted))?;
     registry.register_with_arity(
         LIBRARY,
         "buYbeLOGWmA",

@@ -50,26 +50,42 @@ fn parameter(args: &dyn Args, vfs: &Vfs) -> Result<Value, RegistryError> {
     Ok(Value::Integer(0))
 }
 
-/// The PS4's `param.sfo`, or else the PS5's `param.json`.
 fn user_parameter(vfs: &Vfs, id: u64) -> Result<u32, RegistryError> {
-    if let Some(bytes) = whole(vfs, PARAM_SFO)? {
-        let key = format!("USER_DEFINED_PARAM_{id}");
-        return sfo::integer(PARAM_SFO, 0, &bytes, &key)
+    let (sfo_key, json_key) = (
+        format!("USER_DEFINED_PARAM_{id}"),
+        format!("userDefinedParam{id}"),
+    );
+    title_integer(vfs, NAME, [&sfo_key, &json_key])
+}
+
+/// The title's integer `keys[0]` from the PS4's `param.sfo`, or else `keys[1]` from the PS5's
+/// `param.json`; 0 when the title does not set it. Errors are named for the call `name`.
+pub(crate) fn title_integer(
+    vfs: &Vfs,
+    name: &'static str,
+    keys: [&str; 2],
+) -> Result<u32, RegistryError> {
+    if let Some(bytes) = whole(vfs, name, PARAM_SFO)? {
+        return sfo::integer(PARAM_SFO, 0, &bytes, keys[0])
             .map(|value| value.unwrap_or(0))
-            .map_err(|error| RegistryError::new(NAME, PARAM_SFO, error.to_string()));
+            .map_err(|error| RegistryError::new(name, PARAM_SFO, error.to_string()));
     }
-    let Some(bytes) = whole(vfs, PARAM_JSON)? else {
+    let Some(bytes) = whole(vfs, name, PARAM_JSON)? else {
         let detail = "the title has neither param.sfo nor param.json";
-        return Err(RegistryError::new(NAME, PARAM_JSON, detail));
+        return Err(RegistryError::new(name, PARAM_JSON, detail));
     };
-    param_json::user_parameter(PARAM_JSON, &bytes, id)
+    param_json::integer(PARAM_JSON, &bytes, keys[1])
         .map(|value| value.unwrap_or(0))
-        .map_err(|error| RegistryError::new(NAME, PARAM_JSON, error.to_string()))
+        .map_err(|error| RegistryError::new(name, PARAM_JSON, error.to_string()))
 }
 
 /// The file's bytes, or none when the title has no such file.
-fn whole(vfs: &Vfs, path: &'static str) -> Result<Option<Vec<u8>>, RegistryError> {
-    let failed = |error: String| RegistryError::new(NAME, path, error);
+fn whole(
+    vfs: &Vfs,
+    name: &'static str,
+    path: &'static str,
+) -> Result<Option<Vec<u8>>, RegistryError> {
+    let failed = |error: String| RegistryError::new(name, path, error);
     let Some(mut file) = vfs.open(path)? else {
         return Ok(None);
     };

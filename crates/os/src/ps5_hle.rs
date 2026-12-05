@@ -5,14 +5,20 @@ mod acm;
 pub(crate) mod ajm;
 mod ampr;
 mod apr;
+mod buffer_changes;
 mod content_services;
+mod content_space;
 mod coredump;
 mod data_system;
 mod display_buffers;
+mod flip_control;
+mod font;
 mod http2;
+mod ime_dialog;
 mod ime_keyboard;
 mod kernel_internals;
 mod named_memory;
+mod np_auth;
 mod np_entitlement;
 mod np_game_intent;
 mod np_trophy2;
@@ -21,6 +27,7 @@ mod pad_modes;
 mod pad_triggers;
 mod posix_semaphores;
 pub(crate) mod posix_threads;
+mod psml_mfsr2;
 mod save_forms;
 mod share;
 mod shown_buffers;
@@ -28,6 +35,7 @@ mod temporary_data;
 mod text_to_speech;
 mod unwind_info;
 mod video_out;
+mod voice;
 
 use crate::startup_sync::State;
 use crate::{ModuleRecord, Registry, RegistryError};
@@ -46,6 +54,11 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     data_system::register(registry)?;
     named_memory::register(registry)?;
     np_entitlement::register(registry)?;
+    np_auth::register(registry)?;
+    psml_mfsr2::register(registry)?;
+    voice::register(registry)?;
+    ime_dialog::register(registry)?;
+    font::register(registry)?;
     coredump::register(registry)?;
     kernel_internals::register(registry)?;
     text_to_speech::register(registry)?;
@@ -91,12 +104,15 @@ pub fn register_ampr(
     ampr::register(registry, vfs, (memory, mapper))
 }
 
-/// The PS5's form of registering display buffers, on the VideoOut port.
+/// The PS5's forms on the VideoOut port: registering display buffers and changing their
+/// attribute, flip pairing and the latency calls.
 pub(crate) fn register_display_buffers(
     registry: &mut Registry,
     port: &crate::video_out_port::State,
 ) -> Result<(), RegistryError> {
-    display_buffers::register(registry, port)
+    display_buffers::register(registry, port)?;
+    buffer_changes::register(registry, port)?;
+    flip_control::register(registry, port)
 }
 
 /// Shows slot `index` if it is a PS5 buffer. Answers false, with nothing done, if it is not.

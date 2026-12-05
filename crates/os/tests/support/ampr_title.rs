@@ -62,6 +62,12 @@ pub(crate) fn temporary_root(test: &str) -> std::path::PathBuf {
     root(test).join("temp0")
 }
 
+/// The host folder of the title's `/download0`; `/app0` (its `sce_sys`) is the parent.
+#[allow(dead_code)]
+pub(crate) fn download_root(test: &str) -> std::path::PathBuf {
+    root(test).join("download0")
+}
+
 /// The title, and what its AMM engine mapped.
 pub(crate) fn title_mapped(test: &str) -> (Title, Arc<Mapped>) {
     let root = root(test);
@@ -77,6 +83,10 @@ pub(crate) fn title_mapped(test: &str) -> (Title, Arc<Mapped>) {
     std::fs::create_dir_all(root.join("temp0")).expect("temp0");
     let temp = Arc::new(os::HostStore::new(root.join("temp0")));
     assert!(vfs.add_mount("/temp0", temp).expect("mount"));
+    // The download data, served from `<root>/download0` (`download_root`).
+    std::fs::create_dir_all(root.join("download0")).expect("download0");
+    let download = Arc::new(os::HostStore::new(root.join("download0")));
+    assert!(vfs.add_mount("/download0", download).expect("mount"));
     os::register_files(&mut title.registry, vfs.clone()).expect("files");
     let mapper: Arc<dyn GuestMapper> = mapped.clone();
     os::register_ampr(&mut title.registry, vfs, memory, mapper).expect("ampr");

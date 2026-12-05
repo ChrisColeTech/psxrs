@@ -12,9 +12,8 @@
 //!
 //! **Stops by name:** a call before Initialize. **Not checked**, because only one reference does
 //! each: PS4Recomp limits the service label, and AnyPS5-ps4 checks the entitlement's letters
-//! (it has no key call). **Not added:** `sceAppContentAddcontMount` (NOT_FOUND in shadPS4Plus,
-//! PS4Recomp and AnyPS5-ps4, and DRM_NO_ENTITLEMENT in rps5e) and `...AddcontUnmount` (they
-//! all differ).
+//! (it has no key call). The add-on mount, unmount, delete and download calls are
+//! `addcont.rs`'s (AnyPS5's PS5 answers).
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

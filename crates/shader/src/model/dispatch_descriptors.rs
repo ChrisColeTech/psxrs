@@ -14,7 +14,7 @@
 use super::dispatch_memory::DispatchMemory;
 use super::dispatch_module::{DispatchModule, refuse};
 use super::draw_values::DrawValues;
-use super::{Error, Generation, WordPath};
+use super::{Error, Generation, ImageShape, WordPath};
 use crate::constants::gfx10::{
     ADDRESS_HIGH_MASK, V_ADD_LANE, V_RANGE_SHIFT, V_SWIZZLE, V_TWO_BITS, V_TYPE_SHIFT,
 };
@@ -74,9 +74,14 @@ impl Descriptors {
                 false => IMAGE_DESCRIPTOR_DWORDS,
             };
             let descriptor: [u32; 8] = words(values, &image.location, count)?;
-            // The module's image has the shape of the T# it was compiled with.
+            // The module's image has the shape of the T# it was compiled with, or without one
+            // (a T# in a table), the shape the instruction gave it.
             let kind = |words: [u32; 8]| words[3] >> IMAGE_TYPE_SHIFT;
-            if image.descriptor.map(kind) != Some(kind(descriptor)) {
+            let compiled = match image.descriptor {
+                Some(words) => kind(words) == kind(descriptor),
+                None => Some(image.shape) == ImageShape::of_type(kind(descriptor)),
+            };
+            if !compiled {
                 return refuse(format!(
                     "binding {}: the module wasn't compiled for this T#'s type, {}",
                     image.binding,

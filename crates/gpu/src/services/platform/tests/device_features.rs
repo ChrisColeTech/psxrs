@@ -67,6 +67,7 @@ fn only_the_supported_extensions_are_turned_on() {
             unrestricted_depth_range: range,
             depth_clamp_control: clamp,
             robust_buffers: robust,
+            storage_without_format: false,
         };
         let expected = [(range, RANGE), (clamp, CLAMP), (robust, ROBUST)];
         let expected: Vec<&CStr> = expected

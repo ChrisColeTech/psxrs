@@ -1,4 +1,5 @@
 mod compute;
+mod compute_images;
 mod compute_objects;
 mod context;
 mod context_memory;
@@ -22,5 +23,7 @@ pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use present::Presenter;
-pub(crate) use render::{KeptIndex, KeptTexture, RenderDevice};
+pub(crate) use render::{
+    DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice, StoredKey,
+};
 pub use vulkan::execute_compute;

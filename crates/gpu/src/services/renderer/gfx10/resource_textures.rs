@@ -27,12 +27,16 @@ pub(super) fn bound(
 ) -> Result<Bound, Error> {
     let image = Image::from_words(words).map_err(Error::Unsupported)?;
     let at = image.texture.address;
-    if shape != ImageShape::Plane {
+    // The device's image of a dispatch's store isn't bound to draws yet (docs/waves/GTA6.md).
+    if rendered.is_stored(at) {
         return Err(Error::Unsupported(format!(
-            "the texture at {at:#x} read as {shape:?}"
+            "a draw that samples the image at {at:#x}, which a dispatch stored to"
         )));
     }
     match rendered.at(at) {
+        Some(_) if shape != ImageShape::Plane => Err(Error::Unsupported(format!(
+            "the render target at {at:#x} read as {shape:?}"
+        ))),
         Some(target) if image.is(target) => Ok(Bound::Target(at, image.texture)),
         Some(target) => Err(Error::Unsupported(format!(
             "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",

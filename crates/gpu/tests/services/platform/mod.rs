@@ -1,3 +1,12 @@
+// A dispatch's images run on the render device (`render/stored.rs`); no test here runs one.
+#[allow(dead_code)]
+#[path = "../../../src/services/platform/compute.rs"]
+mod compute;
+#[allow(dead_code)]
+#[path = "../../../src/services/platform/compute_images.rs"]
+mod compute_images;
+#[path = "../../../src/services/platform/compute_objects.rs"]
+mod compute_objects;
 #[path = "../../../src/services/platform/context.rs"]
 mod context;
 #[path = "../../../src/services/platform/context_memory.rs"]
@@ -21,5 +30,9 @@ mod render;
 #[path = "../../../src/services/platform/resources/mod.rs"]
 mod resources;
 
+#[allow(unused_imports)]
+pub(crate) use compute::{Binding, Compute};
 pub(crate) use context::Context;
+#[allow(unused_imports)]
+pub(crate) use render::{DispatchImage, DispatchRun, StoredKey};
 pub(crate) use render::{KeptTexture, RenderDevice};

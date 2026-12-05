@@ -26,8 +26,8 @@ use crate::video_out_port::{Attribute, Ps5Display, State, is_port};
 use crate::{Args, Registry, RegistryError, Value};
 
 const NAME: &str = "sceVideoOutRegisterBuffers2";
-const INVALID_OPTION: u64 = 0x8029_001a;
-const ATTRIBUTE_WORDS: usize = 20;
+pub(super) const INVALID_OPTION: u64 = 0x8029_001a;
+pub(super) const ATTRIBUTE_WORDS: usize = 20;
 const ENTRY_WORDS: usize = 8;
 
 /// The 64-bit format words taken and what each is as the PS4's, which `Surface` carries: B, G,
@@ -58,7 +58,7 @@ fn refuse(detail: String) -> RegistryError {
 }
 
 /// The attribute as a group, if it is one this port takes.
-fn group(words: &[u32]) -> Result<Attribute, RegistryError> {
+pub(super) fn group(words: &[u32]) -> Result<Attribute, RegistryError> {
     let wide = |at: usize| u64::from(words[at]) | u64::from(words[at + 1]) << 32;
     let (tiling, width, height) = (words[1], words[3], words[4]);
     let (option, format) = (wide(6), wide(8));

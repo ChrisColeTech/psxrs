@@ -7,6 +7,8 @@
 //! PS4Recomp `runtime/modules/libkernel/ps4_kernel_sys.c:626-650`; AnyPS5-ps4
 //! `libSceLibcInternal/Export.cpp:116-118`.
 
+mod reports;
+
 use std::sync::{Arc, Mutex};
 
 use crate::{Registry, RegistryError, Value};
@@ -20,6 +22,7 @@ const TABLE_POINTER: u64 = 0x18;
 const TABLE_OFFSET: u64 = 8;
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+    reports::register(registry)?;
     let page = Arc::new(Mutex::new(None::<u64>));
     registry.register_with_arity(
         "libSceLibcInternalExt",

@@ -31,6 +31,10 @@ pub(crate) struct Supported {
     /// `robustBufferAccess2` and the core `robustBufferAccess` it needs, and both are turned on.
     /// Without it, a draw that fetches past its records is refused by name.
     pub robust_buffers: bool,
+    /// A storage image is written without a format in the module, which takes the bound
+    /// view's (`shaderStorageImageWriteWithoutFormat`). A dispatch that stores to an image
+    /// needs it, and is refused by name without it.
+    pub storage_without_format: bool,
 }
 
 /// The extensions that only some devices have, in the order that `listed` answers.
@@ -120,6 +124,7 @@ impl Supported {
             anisotropic: on(features.sampler_anisotropy),
             rectangles: on(features.geometry_shader) && on(features.pipeline_statistics_query),
             exact_samples: on(features.occlusion_query_precise),
+            storage_without_format: on(features.shader_storage_image_write_without_format),
         }
     }
 
@@ -133,6 +138,7 @@ impl Supported {
             .geometry_shader(self.rectangles)
             .pipeline_statistics_query(self.rectangles)
             .occlusion_query_precise(self.exact_samples)
+            .shader_storage_image_write_without_format(self.storage_without_format)
     }
 }
 

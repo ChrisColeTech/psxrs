@@ -21,7 +21,15 @@ const UNLOCK: &str = "_UnlockTrophy";
 const TROPHY: &str = "_trophy_id";
 const POST: &str = "sceNpUniversalDataSystemPostEvent";
 
-type Properties = Arc<Mutex<BTreeMap<String, i32>>>;
+/// A property's value, as the setter's type gives it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Property {
+    Int32(i32),
+    Float32(f32),
+    String(String),
+}
+
+type Properties = Arc<Mutex<BTreeMap<String, Property>>>;
 
 #[derive(Default)]
 pub(super) struct Events {
@@ -33,7 +41,9 @@ pub(super) struct Events {
     objects: BTreeMap<u64, Properties>,
 }
 
-fn read(properties: &Properties) -> Result<MutexGuard<'_, BTreeMap<String, i32>>, RegistryError> {
+fn read(
+    properties: &Properties,
+) -> Result<MutexGuard<'_, BTreeMap<String, Property>>, RegistryError> {
     properties
         .lock()
         .map_err(|_| RegistryError::new(POST, "properties", "lock poisoned"))
@@ -109,7 +119,7 @@ impl Events {
         }
     }
 
-    pub(super) fn set(&mut self, object: u64, key: String, value: i32) -> u64 {
+    pub(super) fn set(&mut self, object: u64, key: String, value: Property) -> u64 {
         let properties = self.objects.get(&object).map(read);
         let Some(Ok(mut properties)) = properties else {
             return INVALID_ARGUMENT;
@@ -134,7 +144,7 @@ impl Events {
             return Ok(0);
         }
         match read(properties)?.get(TROPHY) {
-            Some(trophy) if *trophy >= 0 => {
+            Some(Property::Int32(trophy)) if *trophy >= 0 => {
                 let subject = format!("{UNLOCK} of trophy {trophy}");
                 let reason = "PS5 trophies are not served";
                 Err(RegistryError::new(POST, subject, reason))

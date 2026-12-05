@@ -4,7 +4,7 @@
 
 use super::Error;
 use super::descriptors::Texture;
-use super::tiling::{Surface, TileMode};
+use super::tiling::{Arrangement, Order, Surface, TileMode};
 use crate::constants::tiling::*;
 
 /// The bytes of one element and the texels on its side (4 for block-compressed formats).
@@ -38,8 +38,12 @@ impl Texture {
         let Some((element_bytes, block)) = element(self.data_format) else {
             return refuse(format!("a texture of data format {}", self.data_format));
         };
-        let mode = TileMode::from_index(self.tile_mode)
+        let mut mode = TileMode::from_index(self.tile_mode)
             .map_err(|error| Error::Unsupported(format!("a texture at {at:#x}: {error}")))?;
+        // A PS5 volume's blocks are thick (`tiling::Swizzle`).
+        if matches!(mode.arrangement, Arrangement::Swizzled { .. }) && self.kind == IMAGE_3D {
+            mode.order = Order::Thick;
+        }
         Ok(Surface {
             mode,
             element_bytes,

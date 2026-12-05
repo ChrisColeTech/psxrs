@@ -23,6 +23,17 @@ impl Place {
             Self::Image | Self::Texel(_) => None,
         }
     }
+
+    /// Every value the place is made from.
+    pub(super) fn values(self) -> impl Iterator<Item = ValueId> {
+        let coordinates = match self {
+            Self::Texel(coordinates) => coordinates,
+            _ => [None; 3],
+        };
+        self.value()
+            .into_iter()
+            .chain(coordinates.into_iter().flatten())
+    }
 }
 
 /// A store's coordinates as a place.

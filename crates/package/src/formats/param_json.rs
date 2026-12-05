@@ -19,16 +19,21 @@ pub struct ParamJson {
 /// a 32-bit integer is an error naming the key. reference-matched: rps5e
 /// `ps5hle/app_content.rs:51-60` (the key; ids 1 to 4).
 pub fn user_parameter(file: &str, bytes: &[u8], id: u64) -> Result<Option<u32>, Error> {
-    let key = format!("userDefinedParam{id}");
+    integer(file, bytes, &format!("userDefinedParam{id}"))
+}
+
+/// The title's top-level integer `key` (`downloadDataSize`, in MiB, ...), or none when it has
+/// none; a value that is not a 32-bit integer is an error naming the key.
+pub fn integer(file: &str, bytes: &[u8], key: &str) -> Result<Option<u32>, Error> {
     let value: Value = serde_json::from_slice(bytes)
         .map_err(|_| Error::new(file, 0, "JSON", Reason::NotASource))?;
-    let Some(field) = value.get(&key) else {
+    let Some(field) = value.get(key) else {
         return Ok(None);
     };
     let fits = |number: &i64| (i64::from(i32::MIN)..=i64::from(u32::MAX)).contains(number);
     match field.as_i64().filter(fits) {
         Some(number) => Ok(Some(number as u32)),
-        None => Err(Error::new(file, 0, &key, Reason::NotASource)),
+        None => Err(Error::new(file, 0, key, Reason::NotASource)),
     }
 }
 

@@ -1,6 +1,8 @@
-//! `libSceAudioOut`: the five functions the DUMPS titles import. Reference-matched: shadPS4
-//! `core/libraries/audio/audioout.cpp` (argument checks and their order, handles, the blocking
-//! output); the facts are tabled in docs/waves/X8.md.
+//! `libSceAudioOut`: the five functions the DUMPS titles import, and GTA VI's pad-speaker mix
+//! level (`mix.rs`). Reference-matched: shadPS4 `core/libraries/audio/audioout.cpp` (argument
+//! checks and their order, handles, the blocking output); the facts are in docs/waves/X8.md.
+
+mod mix;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -19,6 +21,8 @@ struct Port {
     format: Format,
     frames: usize,
     volume: [i32; 2],
+    port_type: u64,
+    mix_level: i32,
     sink: Box<dyn AudioSink>,
 }
 
@@ -77,6 +81,8 @@ impl AudioOut {
             format,
             frames: frames as usize,
             volume: [VOLUME_0DB; 2],
+            port_type: argument(1),
+            mix_level: VOLUME_0DB,
             sink,
         })));
         Ok(Value::Integer(index as u64 + 1))
@@ -104,7 +110,7 @@ impl AudioOut {
         if args.read_memory(pointer, &mut guest).is_err() {
             return Ok(Value::Integer(INVALID_POINTER));
         }
-        let pcm = to_pcm(port.format, &port.volume, &guest);
+        let pcm = to_pcm(port.format, &mix::volume(&port), &guest);
         port.sink
             .write_cancellable(&pcm, &|| self.lifecycle.check_running(NAME))?;
         Ok(Value::Integer(samples as u64))
@@ -179,14 +185,7 @@ pub fn register_audio_out(
         Arc::new(move |args| open.open(args)),
     )?;
     crate::startup_audio_outputs::register(registry, &state)?;
-    let volume = Arc::clone(&state);
-    registry.register_with_arity(
-        LIBRARY,
-        "b+uAV89IlxE",
-        "sceAudioOutSetVolume",
-        3,
-        Arc::new(move |args| volume.set_volume(args)),
-    )?;
+    mix::register(registry, &state)?;
     registry.register_with_arity(
         LIBRARY,
         "s1--uE9mBFw",
