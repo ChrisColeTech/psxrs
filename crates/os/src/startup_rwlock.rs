@@ -1,11 +1,19 @@
+//! `scePthreadRwlock*`: readers share a lock, a writer holds it alone. The timed forms
+//! (`Timedrdlock`, `Timedwrlock`) take a relative timeout in microseconds and answer ETIMEDOUT
+//! when it passes. reference-matched: rps5e `ps5hle/pthread/sync.rs:1604-1615` and PS4Recomp
+//! `runtime/kernel/sync/ps4_sync.c:1562-1569` (relative microseconds; its test expects
+//! ETIMEDOUT). shadPS4Plus reads an absolute time there instead; the two that agree are used.
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::startup_attributes::read_pointer;
 use crate::{Registry, RegistryError, Value};
 
 const INVALID: u64 = 0x8002_0016;
 const BUSY: u64 = 0x8002_0010;
+const TIMED_OUT: u64 = 0x8002_003c;
 
 #[derive(Default)]
 struct RwLock {
@@ -24,38 +32,27 @@ type Locks = Arc<LockState>;
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     let locks: Locks = Arc::default();
     register_init(registry, Arc::clone(&locks))?;
-    register_lock(
-        registry,
-        "Ox9i0c7L5w0",
-        "scePthreadRwlockRdlock",
-        Arc::clone(&locks),
-        false,
-        false,
-    )?;
-    register_lock(
-        registry,
-        "mqdNorrB+gI",
-        "scePthreadRwlockWrlock",
-        Arc::clone(&locks),
-        true,
-        false,
-    )?;
-    register_lock(
-        registry,
-        "XD3mDeybCnk",
-        "scePthreadRwlockTryrdlock",
-        Arc::clone(&locks),
-        false,
-        true,
-    )?;
-    register_lock(
-        registry,
-        "bIHoZCTomsI",
-        "scePthreadRwlockTrywrlock",
-        Arc::clone(&locks),
-        true,
-        true,
-    )?;
+    let forms = [
+        ("Ox9i0c7L5w0", "scePthreadRwlockRdlock", false, Wait::Block),
+        ("mqdNorrB+gI", "scePthreadRwlockWrlock", true, Wait::Block),
+        ("XD3mDeybCnk", "scePthreadRwlockTryrdlock", false, Wait::Try),
+        ("bIHoZCTomsI", "scePthreadRwlockTrywrlock", true, Wait::Try),
+        (
+            "iPtZRWICjrM",
+            "scePthreadRwlockTimedrdlock",
+            false,
+            Wait::Timed,
+        ),
+        (
+            "adh--6nIqTk",
+            "scePthreadRwlockTimedwrlock",
+            true,
+            Wait::Timed,
+        ),
+    ];
+    for (nid, name, write, wait) in forms {
+        register_lock(registry, nid, name, Arc::clone(&locks), write, wait)?;
+    }
     register_unlock(registry, Arc::clone(&locks))?;
     register_destroy(registry, locks)
 }
@@ -79,13 +76,22 @@ fn register_init(registry: &mut Registry, locks: Locks) -> Result<(), RegistryEr
     )
 }
 
+/// How a lock call waits for a lock that is held: until it is free, not at all (BUSY), or for
+/// the microseconds in its second argument (ETIMEDOUT).
+#[derive(Clone, Copy)]
+enum Wait {
+    Block,
+    Try,
+    Timed,
+}
+
 fn register_lock(
     registry: &mut Registry,
     nid: &str,
     name: &'static str,
     locks: Locks,
     write: bool,
-    try_only: bool,
+    wait: Wait,
 ) -> Result<(), RegistryError> {
     let lifecycle = registry.lifecycle();
     registry.register(
@@ -94,6 +100,8 @@ fn register_lock(
         name,
         Arc::new(move |args| {
             let address = read_pointer(args, args.integer(0).unwrap_or(0))?;
+            let micros = args.integer(1).unwrap_or(0) & 0xffff_ffff;
+            let deadline = Instant::now() + Duration::from_micros(micros);
             let mut objects = state(&locks, name)?;
             loop {
                 let Some(lock) = objects.get_mut(&address) else {
@@ -107,10 +115,15 @@ fn register_lock(
                     }
                     return Ok(Value::Integer(0));
                 }
-                if try_only {
-                    return Ok(Value::Integer(BUSY));
-                }
-                objects = lifecycle.wait(&locks.wake, objects, None, name)?;
+                let left = match wait {
+                    Wait::Try => return Ok(Value::Integer(BUSY)),
+                    Wait::Block => None,
+                    Wait::Timed => match deadline.checked_duration_since(Instant::now()) {
+                        Some(left) if !left.is_zero() => Some(left),
+                        _ => return Ok(Value::Integer(TIMED_OUT)),
+                    },
+                };
+                objects = lifecycle.wait(&locks.wake, objects, left, name)?;
             }
         }),
     )
