@@ -89,8 +89,15 @@ fn a_test_runs_mounts_and_saves_are_below_its_own_folder() {
     }
     let made = call(&registry, MKDIR, "/temp0/other", "");
     assert_eq!(made, Value::Integer(0));
+    let made = call(&registry, MKDIR, "/download0/settings", "");
+    assert_eq!(made, Value::Integer(0));
     let mut wanted = Vec::new();
-    for (folder, inside) in [("data", &["moved"][..]), ("temp", &["moved", "other"])] {
+    let folders = [
+        ("data", &["moved"][..]),
+        ("temp", &["moved", "other"]),
+        ("download", &["settings"]),
+    ];
+    for (folder, inside) in folders {
         let title = Path::new(folder).join("CUSA00000");
         wanted.extend([PathBuf::from(folder), title.clone()]);
         wanted.extend(inside.iter().map(|name| title.join(name)));

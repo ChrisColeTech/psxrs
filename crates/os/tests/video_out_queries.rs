@@ -26,6 +26,12 @@ fn open_close_and_handles() {
     assert_eq!(f.word(0x1310), 3);
     assert_eq!(f.video("6kPnj51T62Y", vec![2, 0x1300]), 0x8029_000b);
     assert_eq!(f.video("6kPnj51T62Y", vec![1, 0]), 0x8029_0002);
+    // The PS5's output status: 1080p class, SDR, 59.94 Hz.
+    assert_eq!(f.video("utPrVdxio-8", vec![1, 0x1300]), 0);
+    assert_eq!((f.word(0x1300), f.word(0x1308)), (1 | 1 << 32, 3));
+    assert_eq!(f.video("utPrVdxio-8", vec![2, 0x1300]), 0x8029_000b);
+    assert_eq!(f.video("pA8xxaySl7A", vec![1, 1, 0]), 0, "a blend space");
+    assert_eq!(f.video("pA8xxaySl7A", vec![2, 1, 0]), 0x8029_000b);
     assert_eq!(f.video("uquVH4-Du78", vec![1]), 0);
     assert_eq!(f.video("6kPnj51T62Y", vec![1, 0x1300]), 0x8029_000b);
     assert_eq!(f.video("Up36PTk687E", vec![0xff, 0, 0, 0]), 1);

@@ -66,6 +66,7 @@ pub(crate) fn register(registry: &mut Registry, requests: Shared) -> Result<(), 
             Ok(Value::Integer(lock(&shared).complete_signed_out(id)))
         }),
     )?;
+    register_reachability(registry, Arc::clone(&requests))?;
     registry.register_with_arity(
         LIB,
         "m9L3O6yst-U",
@@ -78,6 +79,37 @@ pub(crate) fn register(registry: &mut Registry, requests: Shared) -> Result<(), 
             if age == 0 || information == 0 {
                 return Ok(Value::Integer(INVALID_ARGUMENT));
             }
+            Ok(Value::Integer(lock(&requests).complete_signed_out(id)))
+        }),
+    )
+}
+
+/// `sceNpCheckNpReachability(request, user)` and `sceNpGetAccountAge(request, user, u8 *age)`:
+/// a request is used up and completes `SIGNED_OUT`; the age is cleared first (null is
+/// INVALID_ARGUMENT). reference-matched: rps5e `ps5hle/np_manager.rs:399-419,529-536`.
+fn register_reachability(registry: &mut Registry, requests: Shared) -> Result<(), RegistryError> {
+    let shared = Arc::clone(&requests);
+    registry.register_with_arity(
+        LIB,
+        "KfGZg2y73oM",
+        "sceNpCheckNpReachability",
+        2,
+        Arc::new(move |args| {
+            let id = args.integer(0).unwrap_or(0);
+            Ok(Value::Integer(lock(&shared).complete_signed_out(id)))
+        }),
+    )?;
+    registry.register_with_arity(
+        LIB,
+        "+4DegjBqV1g",
+        "sceNpGetAccountAge",
+        3,
+        Arc::new(move |args| {
+            let (id, age) = (args.integer(0).unwrap_or(0), args.integer(2).unwrap_or(0));
+            if age == 0 {
+                return Ok(Value::Integer(INVALID_ARGUMENT));
+            }
+            args.write_memory(age, &[0])?;
             Ok(Value::Integer(lock(&requests).complete_signed_out(id)))
         }),
     )

@@ -5,6 +5,7 @@ use os::{AgcDisplay, CommandBuffer, GuestAccess, RegistryError};
 use std::sync::atomic::Ordering;
 
 impl Core {
+    /// Runs a graphics buffer, with the graphics state.
     pub(super) fn execute(
         &self,
         buffer: CommandBuffer,
@@ -12,6 +13,34 @@ impl Core {
         guest: &dyn GuestAccess,
     ) -> Result<(), RegistryError> {
         let mut held = self.lock()?;
+        self.execute_with(&mut held, buffer, display, guest)
+    }
+
+    /// Runs a compute buffer, with its queue's own state. The graphics state's lock is held
+    /// too, so the two never run at once: a compute buffer runs between graphics buffers.
+    pub(super) fn execute_compute(
+        &self,
+        queue: u32,
+        buffer: CommandBuffer,
+        display: &dyn AgcDisplay,
+        guest: &dyn GuestAccess,
+    ) -> Result<(), RegistryError> {
+        let _graphics = self.lock()?;
+        let mut queues = self
+            .compute
+            .lock()
+            .map_err(|_| RegistryError::new(HOST, "gfx10 compute queue", "the lock is poisoned"))?;
+        let state = queues.entry(queue).or_default();
+        self.execute_with(state, buffer, display, guest)
+    }
+
+    fn execute_with(
+        &self,
+        held: &mut Option<State>,
+        buffer: CommandBuffer,
+        display: &dyn AgcDisplay,
+        guest: &dyn GuestAccess,
+    ) -> Result<(), RegistryError> {
         crate::services::gfx10_textures::buffer_starts();
         self.counts.submitted();
         self.points.fetch_add(1, Ordering::Relaxed);
@@ -31,7 +60,7 @@ impl Core {
         let mut bytes = vec![0; buffer.bytes as usize];
         memory.read(buffer.address, &mut bytes)?;
         let words = pm4::words(&bytes).map_err(refuse)?;
-        let state = match &mut *held {
+        let state = match held {
             Some(state) => state,
             empty => empty.insert(State::new().map_err(refuse)?),
         };

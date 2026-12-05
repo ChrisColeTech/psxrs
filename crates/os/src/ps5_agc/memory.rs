@@ -1,14 +1,10 @@
-//! Packets that write or order memory: cache acquires and end-of-pipe releases, events and
-//! data writes. Waits are in `waits`, and the patch functions in `patches`.
+//! Packets that write memory: end-of-pipe releases, events and data writes. Cache acquires are
+//! in `acquire`, waits in `waits`, and the patch functions in `patches`.
 //!
 //! reference-matched, the same words in both unless noted: rps5e `agc/builders.rs:212-470,
 //! 960-990`, AnyPS5 `Command/src/Memory.cpp`, `Cb/src/Sync.cpp`, `DcbFlow/src/{Memory,Sync}.cpp`.
 //! - A release is the hardware's own packet (`0x49`), as in AnyPS5. rps5e writes the same
 //!   words as a `NOP` subtype (0x18), and its patches take both.
-//! - An acquire that flushes depth covers all memory. The library also changes its cache bits
-//!   for it (rps5e, from the module); AnyPS5 does not. That case stops by name.
-//! - With bit 14 alone, AnyPS5 always covers all memory and rps5e covers the range it is given.
-//!   They agree for a base of 0x100 and a size of all ones, which is taken; others stop by name.
 //! - Anything else that one masks and the other refuses stops by name.
 
 use super::packets::{allocate, header, high, low, packet};
@@ -18,20 +14,14 @@ use crate::{Args, RegistryError};
 
 pub(super) const WRITE_DATA: u32 = 0x37;
 pub(super) const RELEASE: u32 = 0x49;
-const EVENT: u32 = 0x46;
-const ACQUIRE: u32 = 0x58;
+pub(super) const EVENT: u32 = 0x46;
 pub(super) const ADDRESS_LIMIT: u64 = 1 << 48;
-const DEPTH_FLUSH: u32 = 1 << 26;
-const ALL_MEMORY: u32 = 1 << 14;
-const WHOLE_BASE: u64 = 0x100;
 
-const ACQUIRE_NAME: &str = "sceAgcDcbAcquireMem";
 const RELEASE_NAME: &str = "sceAgcCbReleaseMem";
 const EVENT_NAME: &str = "sceAgcDcbEventWrite";
 const WRITE_NAME: &str = "sceAgcDcbWriteData";
 
-pub(super) const FUNCTIONS: [Row; 4] = [
-    ("57labkp+rSQ", ACQUIRE_NAME, 7, acquire),
+pub(super) const FUNCTIONS: [Row; 3] = [
     ("wr23dPKyWc0", RELEASE_NAME, 12, release),
     ("aJf+j5yntiU", EVENT_NAME, 3, event),
     ("i1jyy49AjXU", WRITE_NAME, 8, write_data),
@@ -43,47 +33,6 @@ pub(super) fn stack(args: &dyn Args, index: usize) -> u64 {
 
 pub(super) fn byte(value: u64) -> u32 {
     low(value) & 0xff
-}
-
-/// `(buffer, engine, colour and depth operations, cache control, base, size, poll cycles)`.
-fn acquire(args: &dyn Args) -> Result<u64, RegistryError> {
-    let engine = byte(value(args, 1));
-    let [operations, cache] = [2, 3].map(|index| low(value(args, index)));
-    let (base, size, poll) = (value(args, 4), value(args, 5), low(stack(args, 0)));
-    let skew = base & 0xff;
-    // All of memory, or a range inside it.
-    let all = skew == 0 && size >= ADDRESS_LIMIT - 1;
-    // The range the title itself gives with bit 14: both references write the same words for it.
-    let whole = base == WHOLE_BASE && size == u64::MAX;
-    let end = base.checked_add(size).filter(|end| *end <= ADDRESS_LIMIT);
-    if operations & DEPTH_FLUSH != 0
-        || (operations & ALL_MEMORY != 0 && !whole)
-        || engine > 1
-        || base >= ADDRESS_LIMIT
-        || (end.is_none() && !(all && base == 0) && !whole)
-    {
-        let detail =
-            format!("engine {engine}, operations {operations:#x}, {size:#x} bytes at {base:#x}");
-        return Err(refuse(ACQUIRE_NAME, detail));
-    }
-    let most = (ADDRESS_LIMIT >> 8) - 1 - (base >> 8);
-    let blocks = match end {
-        Some(_) if !all => ((skew + size + 0xff) >> 8).min(most),
-        _ => most,
-    };
-    // Invalidating the second-level cache also writes it back.
-    let cache = cache & 0x7_ffff | (cache & 0x4000) << 1;
-    let words = [
-        header(ACQUIRE, 8, 0),
-        engine << 31 | operations & 0x0600_7fc0,
-        low(blocks),
-        high(blocks) & 0xff,
-        low(base >> 8),
-        high(base >> 8),
-        (poll >> 4).min(0xffff),
-        cache,
-    ];
-    packet(args, &words)
 }
 
 /// `(buffer, action, cache control, destination, cache policy, address, data kind, data, GDS
@@ -178,6 +127,17 @@ fn write_data(args: &dyn Args) -> Result<u64, RegistryError> {
         | increment << 16
         | confirm << 20
         | policy << 25;
+    data_packet(args, control, address, data, count)
+}
+
+/// A data write's packet: its control word, the address, then `count` words read from `data`.
+pub(super) fn data_packet(
+    args: &dyn Args,
+    control: u32,
+    address: u64,
+    data: u64,
+    count: u32,
+) -> Result<u64, RegistryError> {
     let first = header(WRITE_DATA, count + 4, 0);
     let mut words = vec![first, control, low(address), high(address)];
     words.extend(read(args, data, count as usize)?);

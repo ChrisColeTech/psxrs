@@ -7,7 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::split_link::{CORE, LINK_FLAGS, inputs, relative, run};
+use super::link_paths::{inputs, plain, relative};
+use super::split_link::{CORE, LINK_FLAGS, run};
 use crate::lift::model::LiftError;
 
 /// The command that links `<name>.dll` in `dir` from `<name>.rsp` there and the runtime, with
@@ -20,13 +21,16 @@ pub(super) fn part_command(
     parts: Vec<&str>,
     runtime: &Path,
 ) -> Command {
+    // The command runs in `dir`, and lld searches no verbatim (`\\?\`) folder: every path is
+    // plain and absolute (`plain`).
+    let (kept, runtime) = (plain(kept), plain(runtime));
     let mut command = Command::new(clang);
     command
         .current_dir(dir)
         .args(super::FLAGS)
         .arg("-shared")
         .arg(format!("@{name}.rsp"))
-        .arg(relative(dir, runtime))
+        .arg(relative(&plain(dir), &runtime))
         .arg(kept.join(format!("{name}.def")))
         .arg("-L")
         .arg(kept)
@@ -76,4 +80,50 @@ pub fn parts(
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// GTA VI's build 2 (`--outdir` relative): `-L` and the `.def` were read from inside the
+    /// package folder and missed every import library. Everything outside `dir` is absolute.
+    #[test]
+    fn paths_outside_the_folder_are_absolute() {
+        let (dir, runtime) = (Path::new("out/pkg"), Path::new("out/pkg/rt.o"));
+        let command = super::part_command(Path::new("clang"), dir, "p-00", dir, vec![], runtime);
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into())
+            .collect();
+        assert!(args.contains(&"rt.o".to_owned()), "{args:?}");
+        let at = args.iter().position(|a| a == "-L").expect("-L");
+        assert!(Path::new(&args[at + 1]).is_absolute(), "{args:?}");
+        assert!(Path::new(&args[at - 1]).is_absolute(), "the .def: {args:?}");
+        let elsewhere = Path::new("cache/rt.o");
+        let command = super::part_command(Path::new("clang"), dir, "p-00", dir, vec![], elsewhere);
+        let runtime = command
+            .get_args()
+            .nth(super::super::FLAGS.len() + 2)
+            .expect("runtime");
+        assert!(Path::new(runtime).is_absolute(), "{runtime:?}");
+    }
+
+    /// GTA VI's build 4: the stage was `\\?\D:\...` and lld searched `-L \\?\D:\...` in vain.
+    #[test]
+    fn verbatim_folders_reach_the_linker_plain() {
+        let dir = Path::new(r"\\?\D:\out\pkg");
+        let runtime = Path::new(r"\\?\D:\out\pkg\rt.o");
+        let command = super::part_command(Path::new("clang"), dir, "p-00", dir, vec![], runtime);
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into())
+            .collect();
+        let at = args.iter().position(|a| a == "-L").expect("-L");
+        assert_eq!(args[at + 1], r"D:\out\pkg");
+        assert_eq!(args[at - 1], r"D:\out\pkg\p-00.def");
+        assert!(args.contains(&"rt.o".to_owned()), "{args:?}");
+        let unc = super::super::link_paths::plain(Path::new(r"\\?\UNC\host\share\x"));
+        assert_eq!(unc, Path::new(r"\\host\share\x"));
+    }
 }

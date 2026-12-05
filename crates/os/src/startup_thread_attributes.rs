@@ -17,6 +17,8 @@ pub(crate) struct ThreadAttribute {
     pub affinity: u64,
     /// 1 FIFO (the default), 2 other, 3 round-robin (shadPS4Plus `pthread_attr.cpp:20-27`).
     pub policy: u32,
+    /// The guard size asked for (host threads keep the host's); 0 at first (shadPS4Plus).
+    pub guard_size: u64,
 }
 
 impl ThreadAttribute {
@@ -28,6 +30,7 @@ impl ThreadAttribute {
         priority: 700,
         affinity: u64::MAX,
         policy: 1,
+        guard_size: 0,
     };
 }
 

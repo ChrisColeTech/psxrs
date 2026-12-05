@@ -111,6 +111,16 @@ fn the_titles_buffers_are_registered() {
     assert_eq!(register(&fixture), Ok(0x8029_0010), "the slots are taken");
     let more = [1, 0, 3, BUFFERS, 1, ATTRIBUTE];
     assert_eq!(call(&fixture, REGISTER_PS5, more, [0, 0]), Ok(0x8029_0009));
+    // GTA VI's buffers: R, G, B, A bytes, the PS4's `A8B8G8R8_SRGB`.
+    let fixture = title();
+    put(&fixture, ATTRIBUTE + 0x20, 0x8000_0000_2200_0000);
+    assert_eq!(register(&fixture), Ok(0));
+    let surfaces = fixture.host.registered.lock().expect("surfaces").clone();
+    assert!(
+        surfaces
+            .iter()
+            .all(|surface| surface.pixel_format == 0x8000_2200)
+    );
 }
 
 #[test]
@@ -134,7 +144,7 @@ fn bad_arguments_have_their_codes() {
 #[test]
 fn what_the_title_does_not_use_is_refused_by_name() {
     let changes = [
-        (ATTRIBUTE + 0x20, 0x8000_0000_2200_0000, "pixel format"),
+        (ATTRIBUTE + 0x20, 0x8100_0000_2200_0000, "pixel format"),
         (ATTRIBUTE, 1 << 32, "tiling mode 1"),
         (ATTRIBUTE + 0x18, 8, "buffer option"),
         (ATTRIBUTE + 0x28, 1, "attribute word at 0x28"),

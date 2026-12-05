@@ -2,8 +2,8 @@
 //! bytes: count, process time, tsc, flip argument, submit tsc, reserved, GPU-queued flips,
 //! pending flips, current buffer), `sceVideoOutGetVblankStatus` (40 bytes: count, process time,
 //! tsc), `sceVideoOutGetResolutionStatus` (48 bytes: full and pane size, refresh-rate code,
-//! screen size in inches) and `sceVideoOutGetDeviceCapabilityInfo` (capability 0: no HDR
-//! output).
+//! screen size in inches), `sceVideoOutGetDeviceCapabilityInfo` (capability 0: no HDR
+//! output) and the PS5's `sceVideoOutGetOutputStatus` (`output`).
 //! reference-matched: shadPS4Plus `videoout/video_out.h:74-112` (layouts and defaults: flip
 //! argument and current buffer start at -1), `video_out.cpp:203-250, 308-321` (null output
 //! INVALID_ADDRESS before the handle check; the resolution needs an open port).
@@ -17,7 +17,8 @@ use crate::{Registry, RegistryError, Value};
 type Writer = fn(&Port) -> Vec<u8>;
 
 pub(crate) fn register(registry: &mut Registry, state: &State) -> Result<(), RegistryError> {
-    let statuses: [(&str, &str, bool, Writer); 4] = [
+    let statuses: [(&str, &str, bool, Writer); 5] = [
+        ("utPrVdxio-8", "sceVideoOutGetOutputStatus", true, output),
         ("SbU3dwp80lQ", "sceVideoOutGetFlipStatus", false, flip),
         ("1FZBKy8HeNU", "sceVideoOutGetVblankStatus", false, vblank),
         (
@@ -57,7 +58,23 @@ pub(crate) fn register(registry: &mut Registry, state: &State) -> Result<(), Reg
             }),
         )?;
     }
-    Ok(())
+    // `(handle, space, option)`: kept by the port (rps5e `videoout/exports.rs:588-598`).
+    let service = Arc::clone(state);
+    registry.register_with_arity(
+        LIBRARY,
+        "pA8xxaySl7A",
+        "sceVideoOutSetGlobalBlendSpace",
+        3,
+        Arc::new(move |args| {
+            let mut port = service.port()?;
+            if !is_port(args, 0) || !port.open {
+                return Ok(Value::Integer(INVALID_HANDLE));
+            }
+            let value = |index| args.integer(index).unwrap_or(0) as u32;
+            port.blend_space = (value(1), value(2));
+            Ok(Value::Integer(0))
+        }),
+    )
 }
 
 fn flip(port: &Port) -> Vec<u8> {
@@ -83,6 +100,18 @@ fn vblank(port: &Port) -> Vec<u8> {
     for value in [port.vblank_count, port.vblank_time, port.vblank_tsc, 0, 0] {
         bytes.extend_from_slice(&value.to_le_bytes());
     }
+    bytes
+}
+
+/// The PS5's output status (48 bytes): the resolution class (1 up to 1080p, 2 at 2160p), the
+/// dynamic range (1 SDR; the display has no HDR, as the capability says), the refresh-rate
+/// code at 8, zero after. reference-matched: rps5e `ps5hle/videoout/exports.rs:111-119,
+/// 161-166,409-421` (an open port; the layout and codes).
+fn output(_port: &Port) -> Vec<u8> {
+    let mut bytes = vec![0; 48];
+    bytes[..4].copy_from_slice(&1u32.to_le_bytes());
+    bytes[4..8].copy_from_slice(&1u32.to_le_bytes());
+    bytes[8..16].copy_from_slice(&REFRESH_59_94.to_le_bytes());
     bytes
 }
 

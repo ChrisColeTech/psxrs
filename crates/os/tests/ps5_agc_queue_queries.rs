@@ -68,8 +68,12 @@ impl Title {
     }
 
     fn call(&self, module: &str, nid: &str, argument: u64) -> Result<u64, RegistryError> {
+        self.call_with(module, nid, vec![argument])
+    }
+
+    fn call_with(&self, module: &str, nid: &str, integers: Vec<u64>) -> Result<u64, RegistryError> {
         let args = QueryArgs {
-            integers: vec![argument],
+            integers,
             memory: Arc::clone(&self.fixture.memory),
         };
         let call = Call {
@@ -131,6 +135,30 @@ fn a_submit_gives_its_buffer_to_the_gfx10_queue_only() {
     let error = error.expect_err("the asynchronous form");
     assert_eq!(error.kind, "Unimplemented");
     assert_eq!(title.queue.buffers.lock().expect("buffers").len(), 1);
+}
+
+/// A compute buffer reaches the queue's compute submit with its queue id; this queue has none,
+/// so it refuses by name. An empty buffer runs nothing; a queue outside the compute range
+/// and a missing description stop by name.
+#[test]
+fn a_compute_submit_names_its_queue() {
+    const ACB: &str = "gSRnr79F8tQ";
+    let title = Title::new();
+    title.describe(0x8_0000_0100, 16);
+    let error = title.call_with(DRIVER, ACB, vec![0x21, DESCRIPTION]);
+    let error = error.expect_err("no compute queue");
+    assert!(
+        error
+            .detail
+            .contains("compute queue 0x21: 64 bytes at 0x800000100")
+    );
+    title.describe(0x8_0000_0100, 0);
+    assert_eq!(title.call_with(DRIVER, ACB, vec![0x21, DESCRIPTION]), Ok(0));
+    for (queue, description) in [(0x1f, DESCRIPTION), (0x59, DESCRIPTION), (0x20, 0)] {
+        let error = title.call_with(DRIVER, ACB, vec![queue, description]);
+        assert_eq!(error.expect_err("refused").kind, "Unimplemented");
+    }
+    assert!(title.queue.buffers.lock().expect("buffers").is_empty());
 }
 
 #[test]

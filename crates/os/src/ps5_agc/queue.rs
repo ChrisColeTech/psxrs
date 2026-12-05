@@ -53,6 +53,22 @@ pub trait AgcQueue: Send + Sync {
     /// Ends the frame (`sceAgcSuspendPoint`) once the submitted buffers have run: the next
     /// buffer starts from the queue's first state.
     fn frame_done(&self) -> Result<(), RegistryError>;
+
+    /// Runs a compute command buffer on compute queue `queue` (`0x20` to `0x58`). A queue with
+    /// no compute refuses by name.
+    fn submit_compute(
+        &self,
+        queue: u32,
+        buffer: CommandBuffer,
+        _display: &dyn AgcDisplay,
+        _memory: &dyn GuestAccess,
+    ) -> Result<(), RegistryError> {
+        let detail = format!(
+            "compute queue {queue:#x}: {} bytes at {:#x}; this GPU stack has no compute queue",
+            buffer.bytes, buffer.address
+        );
+        Err(refuse("sceAgcDriverSubmitAcb", detail))
+    }
 }
 
 const WAIT: &str = "the wait until a buffer is safe to render to";

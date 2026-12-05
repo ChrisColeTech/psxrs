@@ -119,6 +119,8 @@ fn scheduling_attributes_and_live_threads_read_back() {
     assert_eq!(call("FXPWHNk8Of0", vec![0x1000, 0x1010]), 0);
     assert_eq!(read(&memory, 0x10, 4), 0x384);
     assert_eq!(call("3qxgM4ezETA", vec![0x1000, 0x3c]), 0);
+    assert_eq!(call("El+cQ20DynU", vec![0x1000, 0x4000]), 0, "a guard size");
+    assert_eq!(call("El+cQ20DynU", vec![0, 0x4000]), 0x8002_0016);
     assert_eq!(call("8+s5BzZjxSg", vec![0x1000, 0x1010]), 0);
     assert_eq!(read(&memory, 0x10, 8), 0x3c);
     assert_eq!(call("JaRMy+QcpeU", vec![0, 0x1010]), 0x8002_0016);

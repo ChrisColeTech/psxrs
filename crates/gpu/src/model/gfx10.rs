@@ -29,6 +29,15 @@ pub enum DrawSource {
     Indexed { first: u32 },
 }
 
+/// Where a `DMA_DATA` takes its bytes from.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DmaSource {
+    /// Guest memory at this address.
+    Memory(u64),
+    /// This 32-bit value, repeated.
+    Fill(u32),
+}
+
 /// A flip or a wait names the port, then the buffer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Command<'a> {
@@ -128,6 +137,13 @@ pub enum Command<'a> {
     /// `DISPATCH_DIRECT`: thread groups in x, y and z.
     Dispatch {
         groups: [u32; 3],
+    },
+    /// `DMA_DATA`: `bytes` bytes from the source to `destination`; none is a prefetch, which
+    /// moves nothing.
+    Dma {
+        source: DmaSource,
+        destination: Option<u64>,
+        bytes: u32,
     },
     /// `DISPATCH_INDIRECT`: the groups are in memory, at an offset from the dispatch base on
     /// the graphics queue, at an address on a compute queue.

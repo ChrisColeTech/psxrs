@@ -25,6 +25,20 @@ fn sourced_modules_load_and_unload_by_count() {
     assert_eq!(call(UNLOAD, 0x139), 0);
 }
 
+/// The PS5's public ids load too (AnyPS5 `kPublicModuleIds`): GTA VI loads 0x10f at start,
+/// which the PS4 table does not have.
+#[test]
+fn ps5_public_modules_load() {
+    const IS_LOADED: &str = "fMP5NHUOaMk";
+    let registry = fixture_registry();
+    let memory = fixture_memory(0x10);
+    let call = |nid, id| query(&registry, "libSceSysmodule", nid, vec![id], &memory);
+    assert_eq!(call(IS_LOADED, 0x10f), UNLOADED);
+    assert_eq!(call(LOAD, 0x10f), 0);
+    assert_eq!(call(IS_LOADED, 0x10f), 0);
+    assert_eq!(call(UNLOAD, 0x10f), 0);
+}
+
 /// An identity outside the table (0x0001, or a gap such as 0x0087) is refused by name.
 #[test]
 fn unknown_module_identities_are_refused_by_name() {

@@ -71,3 +71,33 @@ fn application_parameters_come_from_param_sfo() {
     assert_eq!(null, PARAMETER);
     let _ = std::fs::remove_dir_all(root);
 }
+
+/// A PS5 title has `param.json`: GTA VI's `userDefinedParam1` is 266768.
+#[test]
+fn a_ps5_title_has_them_in_param_json() {
+    let root = std::env::temp_dir().join(format!("psxrs-app-json-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("sce_sys")).expect("folder");
+    let json = r#"{"titleId": "PPSA38500", "userDefinedParam1": 266768}"#;
+    std::fs::write(root.join("sce_sys/param.json"), json).expect("param.json");
+    let mut registry = fixture_registry();
+    os::register_app_parameters(&mut registry, os::Vfs::new(root.clone())).expect("register");
+    let memory = fixture_memory(0x20);
+    let call = |id: u64| {
+        query(
+            &registry,
+            "libSceAppContent",
+            GET_INT,
+            vec![id, OUT],
+            &memory,
+        )
+    };
+    assert_eq!(call(1), 0);
+    assert_eq!(
+        memory.lock().expect("memory")[..4],
+        266_768u32.to_le_bytes()
+    );
+    assert_eq!(call(3), 0);
+    assert_eq!(memory.lock().expect("memory")[..4], [0; 4], "none defined");
+    let _ = std::fs::remove_dir_all(root);
+}

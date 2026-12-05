@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use super::link_paths::{inputs, relative};
 use super::part_relink::part_command;
 use super::parts::{Part, definition, symbols};
 use crate::constants::relink as words;
@@ -159,26 +160,22 @@ pub(super) fn run(mut command: Command, what: &str) -> Result<(), LiftError> {
     if result.status.success() {
         return Ok(());
     }
+    let folder = command.get_current_dir().map(Path::display);
+    let line: Vec<_> = command
+        .get_args()
+        .map(|arg| arg.to_string_lossy())
+        .collect();
     Err(LiftError(format!(
-        "lift link of {what} failed: {}",
-        super::failure(&result)
+        "lift link of {what} failed: {} (in {}: {} {})",
+        super::failure(&result),
+        folder.map_or("this folder".to_owned(), |folder| folder.to_string()),
+        command.get_program().to_string_lossy(),
+        line.iter()
+            .filter(|arg| !arg.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ")
     )))
-}
-
-pub(super) fn relative(root: &Path, path: &Path) -> String {
-    path.strip_prefix(root)
-        .unwrap_or(path)
-        .display()
-        .to_string()
-        .replace('\\', "/")
-}
-
-pub(super) fn inputs(root: &Path, objects: &[PathBuf]) -> String {
-    objects
-        .iter()
-        .map(|object| format!("\"{}\"", relative(root, object)))
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 #[cfg(test)]

@@ -14,3 +14,4 @@ mod table_bounds;
 mod table_compare;
 mod table_extent;
 mod table_view;
+pub mod taken_roots;

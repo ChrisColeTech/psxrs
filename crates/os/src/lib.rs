@@ -176,7 +176,7 @@ pub use pad::{
     PadAxes, PadButton, PadInput, PadOutput, PadSample, STICK_CENTRE, TOUCH_HEIGHT, TOUCH_WIDTH,
     register_pad,
 };
-pub use ps5_agc::{AgcDisplay, AgcQueue, register_agc_submit};
+pub use ps5_agc::{AgcDisplay, AgcQueue, Tessellation, register_agc_submit, tessellation};
 pub use ps5_arguments::ProcessArguments;
 pub use ps5_hle::{register_ampr, register_process_arguments, register_ps5};
 pub use registry::*;

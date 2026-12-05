@@ -10,7 +10,7 @@ use os::{GuestAccess, RegistryError};
 use super::{Outside, device};
 use crate::constants::gfx10::WAIT_LIMIT;
 use crate::model::Error;
-use crate::model::gfx10::Command;
+use crate::model::gfx10::{Command, DmaSource};
 use crate::services::flushes::Flush;
 
 fn failed(error: RegistryError) -> Error {
@@ -50,6 +50,11 @@ pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Err
             let bytes: Vec<u8> = values.iter().flat_map(|word| word.to_le_bytes()).collect();
             memory.write(address, &bytes).map_err(failed)
         }
+        Command::Dma {
+            source,
+            destination,
+            bytes,
+        } => dma(memory, source, destination, bytes),
         Command::Release { bytes: 0, .. } => Ok(()),
         Command::Release {
             address,
@@ -95,6 +100,38 @@ pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Err
         | Command::DispatchIndirect { .. } => {
             Err(format!("{command:x?} reached the effects").into())
         }
+    }
+}
+
+/// A `DMA_DATA`: the bytes are read whole, then written, so an overlapping copy moves what was
+/// there before it. A fill repeats its value's four bytes. A prefetch reads its source (which
+/// must be memory this queue may use) and writes nothing.
+fn dma(
+    memory: &dyn GuestAccess,
+    source: DmaSource,
+    destination: Option<u64>,
+    bytes: u32,
+) -> Result<(), Error> {
+    let length = bytes as usize;
+    if length == 0 {
+        return Ok(());
+    }
+    let data = match source {
+        DmaSource::Fill(value) => value
+            .to_le_bytes()
+            .into_iter()
+            .cycle()
+            .take(length)
+            .collect(),
+        DmaSource::Memory(address) => {
+            let mut data = vec![0; length];
+            memory.read(address, &mut data).map_err(failed)?;
+            data
+        }
+    };
+    match destination {
+        Some(address) => memory.write(address, &data).map_err(failed),
+        None => Ok(()),
     }
 }
 

@@ -33,11 +33,19 @@ pub fn register_movies(registry: &mut Registry, vfs: os::Vfs) -> Result<(), Regi
 /// Overrides the folder the title's writable mounts live under (tests, the harness).
 const DATA_DIR_ENV: &str = "PSXRS_DATA_DIR";
 /// The guest mount points a title writes to outside its saves, and the host folder of each.
-const STORAGE: [(&str, &str); 3] = [("/data", "data"), ("/temp", "temp"), ("/temp0", "temp")];
+/// `/download0` is the download data a title declares (GTA VI's `param.json`
+/// `downloadDataSize`; rps5e `ps5hle/app_content.rs:33`); a title without never names it.
+const STORAGE: [(&str, &str); 4] = [
+    ("/data", "data"),
+    ("/temp", "temp"),
+    ("/temp0", "temp"),
+    ("/download0", "download"),
+];
 
-/// Serves `/data`, `/temp` and `/temp0` read-write from `<root>\data\<title id>` and
-/// `<root>\temp\<title id>`, where the root is `own` (a test run's folder), or without one
-/// `%LOCALAPPDATA%\psxrs` or `PSXRS_DATA_DIR`. Nothing is emptied between runs.
+/// Serves `/data`, `/temp`, `/temp0` and `/download0` read-write from `<root>\data\<title id>`,
+/// `<root>\temp\<title id>` and `<root>\download\<title id>`, where the root is `own` (a test
+/// run's folder), or without one `%LOCALAPPDATA%\psxrs` or `PSXRS_DATA_DIR`. Nothing is
+/// emptied between runs.
 pub fn mount_storage(
     vfs: &os::Vfs,
     title_id: &str,

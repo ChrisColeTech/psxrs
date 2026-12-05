@@ -74,6 +74,8 @@ pub(crate) struct Port {
     pub(crate) labels: u64,
     pub(crate) ticking: bool,
     pub(crate) pacer: crate::video_out_flip::pacing::Pacer,
+    /// `sceVideoOutSetGlobalBlendSpace`'s space and option, kept (nothing is blended).
+    pub(crate) blend_space: (u32, u32),
 }
 
 impl Default for Port {
@@ -101,6 +103,7 @@ impl Default for Port {
             labels: 0,
             ticking: false,
             pacer: Default::default(),
+            blend_space: (0, 0),
         }
     }
 }

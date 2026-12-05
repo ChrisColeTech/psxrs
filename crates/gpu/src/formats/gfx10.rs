@@ -117,6 +117,7 @@ fn command(header: u32, body: &[u32]) -> Result<Command<'_>, String> {
         (ACQUIRE, body) => memory::acquire(body)?,
         (RELEASE, body) => memory::release(body)?,
         (WRITE_DATA, body) => memory::write(body)?,
+        (DMA_DATA, body) => memory::dma(body)?,
         (WAIT, body) => memory::wait(body, false)?,
         (WAIT_WIDE, body) => memory::wait(body, true)?,
         (INDIRECT_BUFFER, body) => flow::jump(body)?,
@@ -127,13 +128,14 @@ fn command(header: u32, body: &[u32]) -> Result<Command<'_>, String> {
 }
 
 /// The library's notes around a wait: its begin has the address's high bits and its low word.
+/// The graphics queue's have the flag; the compute queue's have none.
 fn note(flags: u32, body: &[u32]) -> Result<Command<'_>, String> {
     let known = match body {
         [_, begin, _] => NOTE_BEGIN.contains(&(begin & 0xffff_0000)),
         [_, end] => *end == NOTE_END,
         _ => false,
     };
-    if known && flags == NOTE_FLAG {
+    if known && (flags == NOTE_FLAG || flags == 0) {
         return Ok(Command::Nothing);
     }
     Err(format!(

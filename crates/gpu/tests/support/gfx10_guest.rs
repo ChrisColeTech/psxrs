@@ -76,6 +76,22 @@ impl Title {
         Gfx10Queue::new().submit(buffer, self, self)
     }
 
+    /// The packets as a compute buffer on compute queue `queue` of `gpu`.
+    pub fn compute(
+        &self,
+        gpu: &Gfx10Queue,
+        queue: u32,
+        packets: &[Vec<u32>],
+    ) -> Result<(), RegistryError> {
+        let words = packets.concat();
+        self.put(BASE, &words);
+        let buffer = CommandBuffer {
+            address: BASE,
+            bytes: words.len() as u32 * 4,
+        };
+        gpu.submit_compute(queue, buffer, self, self)
+    }
+
     pub fn flips(&self) -> Vec<u32> {
         self.flips.lock().expect("flips").clone()
     }
