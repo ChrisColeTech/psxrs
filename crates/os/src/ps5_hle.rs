@@ -24,6 +24,7 @@ mod pad_modes;
 mod pad_triggers;
 mod posix_semaphores;
 pub(crate) mod posix_threads;
+mod psml_mfsr2;
 mod save_forms;
 mod share;
 mod shown_buffers;
@@ -50,6 +51,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     named_memory::register(registry)?;
     np_entitlement::register(registry)?;
     np_auth::register(registry)?;
+    psml_mfsr2::register(registry)?;
     coredump::register(registry)?;
     kernel_internals::register(registry)?;
     text_to_speech::register(registry)?;
