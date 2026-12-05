@@ -63,6 +63,21 @@ pub(crate) fn modified(directory: &Path) -> u64 {
     )
 }
 
+/// The name (a directory, a title id) the guest gives in a fixed field at `address`, when
+/// it is a plain file name; None for anything that could leave the save folder.
+pub(crate) fn name_at(args: &dyn Args, address: u64) -> Result<Option<String>, RegistryError> {
+    let mut bytes = [0u8; super::NAME_BYTES];
+    args.read_memory(address, &mut bytes)?;
+    let name = super::param::c_string(&bytes);
+    let plain = !name.is_empty()
+        && name != "."
+        && name != ".."
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_-.%".contains(&byte));
+    Ok(plain.then_some(name))
+}
+
 /// The directory mounted at the mount point named at argument 0, with its read-only flag;
 /// the console error when the argument is null or nothing is mounted there.
 pub(crate) fn mounted_argument(
