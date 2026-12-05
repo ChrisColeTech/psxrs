@@ -1,9 +1,11 @@
 //! The windowed run: the main window (1280 x 800, at least 920 x 600, where it was last), the fonts, the
-//! title bar taken over on Windows, the flags' views and windows, `--screenshot`, `--show-menu`.
+//! title bar taken over on Windows, the flags' views and windows, `--screenshot`, `--record`,
+//! `--show-menu`.
 
 use super::{Options, startup};
 use crate::constants::{layout, timing};
 use crate::flows::App;
+use crate::ui::recording::Recording;
 use crate::ui::shell::Shell;
 use crate::ui::{screenshot, title_bar_install};
 use std::sync::Arc;
@@ -50,6 +52,13 @@ pub fn run(path: &str, o: &Options) -> i32 {
     for line in probe.own_all_artwork() {
         crate::services::startup_log::note(&line);
     }
+    let mut record = match o.record.as_deref().map(crate::flows::FrameRecord::start) {
+        Some(Err(e)) => {
+            crate::services::platform::fatal(&format!("--record: {e}"));
+            return 1;
+        }
+        started => started.and_then(Result::ok),
+    };
     let builder = viewport(&probe);
     let native = eframe::NativeOptions {
         viewport: builder,
@@ -80,6 +89,10 @@ pub fn run(path: &str, o: &Options) -> i32 {
             if let Some(png) = &opts.screenshot {
                 shell.shot.take = Some((png.clone(), opts.screenshot_delay as f64 / 1000.0));
                 // a dialog is drawn inside the main window for the picture
+                cc.egui_ctx.set_embed_viewports(true);
+            }
+            if let Some(record) = record.take() {
+                shell.record = Some(Recording::new(record));
                 cc.egui_ctx.set_embed_viewports(true);
             }
             if let Some(menu) = &opts.show_menu {

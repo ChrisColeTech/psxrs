@@ -10,6 +10,8 @@ use sha2::{Digest, Sha256};
 
 /// Far more than a run needs.
 const LIMIT: Duration = Duration::from_secs(30);
+/// What lift-run says first on a machine with no audio output device (constants/play.rs).
+const NO_AUDIO_DEVICE: &str = "audio is silent: this machine has no audio output device";
 
 /// Writes the package of `tests/guests/<guest>.rs` into a new folder, with one import of
 /// libkernel per NID, in this order (which must be their byte order: `lift-run` numbers them so).
@@ -92,6 +94,11 @@ pub fn run(root: &Path) -> (ExitStatus, String) {
         std::thread::sleep(Duration::from_millis(20));
     };
     let text = std::fs::read_to_string(&log).expect("log text");
+    // a machine without an audio output device (CI, a disconnected session) says so first
+    let text: String = text
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with(NO_AUDIO_DEVICE))
+        .collect();
     assert!(status.is_some(), "the run did not end; it printed {text:?}");
     let status = status.expect("status");
     // lift-run has the guest's end behind it, so its folder can go

@@ -23,9 +23,18 @@ fn a_silent_run_says_so_first_and_a_normal_one_does_not() {
         text.starts_with("audio is silent: --silent-audio was given"),
         "{text}"
     );
+    // a normal run is silent only on a machine without an audio output device, and says why
     let (code, text) = run(&["lift-run"]);
     assert_eq!(code, Some(1));
-    assert!(!text.contains("audio is silent"), "{text}");
+    let no_device = "audio is silent: this machine has no audio output device";
+    let silent = text
+        .lines()
+        .filter(|line| line.starts_with("audio is silent"));
+    assert!(
+        silent.clone().all(|line| line.starts_with(no_device)),
+        "{text}"
+    );
+    assert!(silent.count() <= 1, "{text}");
 }
 
 /// Without a folder, or with one that is not a full path, nothing starts and nothing is made.

@@ -14,7 +14,7 @@ use super::panel::StopPanel;
 use super::stop_text::{details, fill, stop_text};
 use crate::cli::lift_run::{self, families::Devices, graphics, graphics::Graphics};
 use crate::cli::pad_route::PadRoute;
-use crate::cli::test_run::silent_line;
+use crate::cli::test_run::silence;
 use crate::constants::play;
 
 pub struct RunHost {
@@ -49,8 +49,9 @@ impl RunHost {
         let logs = test.as_ref().map_or(logs, |test| test.folder());
         let log = logs.join(play::RUN_LOG);
         let mut opening = format!("{}\n", crate::cli::identity::text()?);
-        if silent_audio {
-            opening.push_str(&format!("{}\n", silent_line(test.is_some())));
+        let device = os::audio_output_present();
+        if let Some(line) = silence(silent_audio, test.is_some(), device) {
+            opening.push_str(&format!("{line}\n"));
         }
         std::fs::write(&log, &opening).map_err(|error| format!("{}: {error}", log.display()))?;
         Ok(RunHost {

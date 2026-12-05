@@ -23,6 +23,7 @@ pub struct Options {
     pub show_menu: Option<String>,
     pub screenshot: Option<String>,
     pub screenshot_delay: u64,
+    pub record: Option<String>,
     pub show_engine_settings: bool,
     pub doctor: bool,
     pub smoke_build: Option<String>,
@@ -81,6 +82,7 @@ fn from_matches(m: &ArgMatches) -> Options {
         screenshot_delay: s("screenshot-delay")
             .and_then(|t| t.parse().ok())
             .unwrap_or(1100),
+        record: s("record"),
         show_engine_settings: f("show-engine-settings"),
         doctor: f("doctor"),
         smoke_build: s("smoke-build"),

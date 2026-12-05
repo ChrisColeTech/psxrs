@@ -92,6 +92,12 @@ pub fn command() -> Command {
             "Milliseconds before --screenshot grabs the window \
             (default 1100)",
         ))
+        .arg(value(
+            "record",
+            "folder",
+            "Save the window's frames to a folder while it is open \
+            (up to 12 a second, numbered PNG files; frames.times lists each one's unix time)",
+        ))
         .arg(flag(
             "show-engine-settings",
             "Open Settings > Engine (psxrs-build doctor runs \

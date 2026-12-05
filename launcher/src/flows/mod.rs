@@ -27,6 +27,8 @@ pub mod view_state;
 /// Covers and backgrounds for the gallery's image cache.
 pub use crate::services::artwork_decode::decode as decode_artwork;
 pub use crate::services::files::stamp as file_stamp;
+/// `--record`: the window's frames to a folder.
+pub use crate::services::frame_record::{Frame, FrameRecord, unix_now};
 pub use action::{Action, Outcome};
 pub use pick::{Browse, pick};
 
