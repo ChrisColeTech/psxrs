@@ -95,6 +95,7 @@ mod startup_netctl_callbacks;
 mod startup_np;
 mod startup_np_account;
 mod startup_np_checks;
+mod startup_np_entitlement;
 mod startup_np_matching2;
 mod startup_np_matching2_requests;
 mod startup_np_matching2_start;
