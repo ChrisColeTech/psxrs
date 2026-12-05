@@ -271,6 +271,33 @@ gap, decodes), Tetris 0, GTA VI 26 (all in the kernel gaps around `0x14440cbd0`,
 None at or inside an unwind record. GTA VI's package keeps the one past-code demand function
 of build 6 until its next build (harmless: it runs only if reached, and nothing reaches it).
 
+**AMM, what the game asks for.** The only call of `sceAmprAmmGetVirtualAddressRanges` is a
+wrapper at `0x144387960` (`rsi/rdx/rcx = rdi+8/+0x10/+0x18`), called once at `0x148544382`;
+the caller reads back only `vaStart` (`[rbx]`, kept in the global `0x14e546058`) and then
+overwrites the other three fields: GTA VI uses neither the end nor the multimap range. It then
+gives AMM `0x185c00000` bytes (6.09 GiB) of direct memory for automatic use
+(`sceAmprAmmGiveDirectMemory(0, end, 0x185c00000, 2 MiB, 1, out)`, `0x1485443a2`). So the
+window's start and its 64 GiB alignment are what the title depends on, and its maps say how
+far it reaches. psxrs answers rps5e's layout (`0x800_0000_0000`, 512 GiB, an empty multimap
+range at its end), which lies inside the PS5 span W-ABI reserved (8.5 TiB); AnyPS5's (256
+GiB plus a 32 GiB multimap range at the top of its arena) would fit too. The runs record the
+highest offset GTA VI maps.
+
+The plan (relink-only: the runner, the host and `os`):
+
+- `os`: GetVirtualAddressRanges, GiveDirectMemory (through `sceKernelAllocateDirectMemory`,
+  the automatic part into the pool), the AMM buffer constructor and destructor, the PRT
+  records GTA VI imports (`MapAsPrt`, `AllocatePaForPrt`, `UnmapToPrt`) and
+  `sceAmprAmmSubmitCommandBuffer`, run by an AMM engine of its own (three priorities, the
+  counters shared with APR) that maps through a `GuestMapper` the host gives: PRT ranges,
+  backing taken first fit from the pool, EAGAIN when it is spent.
+- The runner: `MAP`, `UNMAP`, `PROTECT`, `QUERY` accept the span past the 1 TiB window; with
+  views, the whole span is one placeholder and a commit there maps a section like any other
+  (the mapped bitmap covers the window only; past it the system is asked).
+- The host: guest reads and writes reach the AMM window through a second mirrored region;
+  past the window there is no write tracking, so a look there is "unknown" and the GPU reads
+  it again (what `pages_of` already answers).
+
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and

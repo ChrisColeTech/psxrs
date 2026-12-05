@@ -5,7 +5,7 @@ use std::path::Path;
 
 use sha2::{Digest, Sha256};
 
-use crate::analysis::{bounds, cfg, demand, exceptions, roots, taken_roots};
+use crate::analysis::{bounds, cfg, demand, exceptions, roots};
 use crate::formats::{address, parse};
 use crate::model::{
     Error, LiftFunction, LiftInstruction, LiftModule, LiftProgram, LiftTable, OwnershipCounts,
@@ -28,9 +28,6 @@ pub fn load_lift_program(path: &Path) -> Result<LiftProgram, Error> {
         ownership.conservative_instructions += analysis.code_extents.len() as u64;
         let strong_seeds = roots::lifted(&image, file.late);
         let strong = cfg::analyze_strong(&image, &file.bytes, &strong_seeds)?;
-        let span = super::lift_roots::span(&strong);
-        let taken = taken_roots::taken_code_roots(&image, &file.bytes, &strong.code_extents, span);
-        demand_seeds.extend(taken);
         ownership.strong_functions += strong.functions.len() as u64;
         ownership.conservative_only_functions +=
             analysis.functions.difference(&strong.functions).count() as u64;

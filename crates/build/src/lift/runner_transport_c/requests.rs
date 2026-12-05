@@ -13,9 +13,9 @@ macro_rules! requests {
  /* Address space only (the window is reserved already): placed like MAP, nothing committed. With
     the last field set, a range with a committed page is refused (0). */
  else if(!strcmp(op,"RESERVE")&&sscanf(cursor+8,"%llx %llx %llx %llx",&a,&b,&d,&c)==4){a=c&&any_committed(a,b)?0:map_place(a,b,d);output("RES %llx MAPPED %llx\n",request,a);}
- else if(!strcmp(op,"UNMAP")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2&&b&&a+b>=a&&a+b<=LX_GUEST_SIZE&&decommit_guest(a,b))output("RES %llx OK\n",request);
+ else if(!strcmp(op,"UNMAP")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2&&b&&a+b>=a&&a+b<=LX_GUEST_BOUND&&decommit_guest(a,b))output("RES %llx OK\n",request);
  else if(!strcmp(op,"PROTECT")&&sscanf(cursor+8,"%llx %llx %llx",&a,&b,&c)==3&&protect_guest(a,b,(unsigned)c))output("RES %llx OK\n",request);
- else if(!strcmp(op,"QUERY")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2){int ok=a+b>=a&&a+b<=LX_GUEST_SIZE;uint64_t p=a;MEMORY_BASIC_INFORMATION m;
+ else if(!strcmp(op,"QUERY")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2){int ok=a+b>=a&&a+b<=LX_GUEST_BOUND;uint64_t p=a;MEMORY_BASIC_INFORMATION m;
   while(ok&&p<a+b){if(!VirtualQuery(guest_base+p,&m,sizeof m)||m.State!=MEM_COMMIT)ok=0;else p=(uint64_t)((unsigned char*)m.BaseAddress+m.RegionSize-guest_base);}
   if(ok&&!b)ok=VirtualQuery(guest_base+a,&m,sizeof m)&&m.State==MEM_COMMIT;output("RES %llx MAPPED %d\n",request,ok);}
  else if(!strcmp(op,"BASE"))output("RES %llx BASE %llx\n",request,(unsigned long long)(uintptr_t)guest_base);

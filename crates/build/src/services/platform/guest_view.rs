@@ -3,20 +3,19 @@
 //! reserves its own guest window as a placeholder and maps the same sections at the same offsets,
 //! so a guest read or write is a copy, not a system call. The mirror follows the log whenever its
 //! generation moves; a view that is gone from the log is unmapped here. A range that is not wholly
-//! mirrored is refused, never touched, so nothing here faults.
+//! mirrored is refused, never touched, so nothing here faults. The AMM window past the guest
+//! window (`os::mapper`) is mirrored in a second placeholder of its own.
 
 use std::collections::{BTreeMap, HashMap};
 use std::os::windows::io::AsRawHandle;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use windows_sys::Win32::Foundation::{CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
-use windows_sys::Win32::System::Memory::{
-    MEM_RESERVE, MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, VirtualAlloc2,
-};
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
 use super::{LoggedView, TrackBlock};
 use crate::constants::guest::WINDOW_SIZE;
+use os::mapper::AMM_SIZE;
 
 #[path = "guest_view_map.rs"]
 mod map;
@@ -32,6 +31,8 @@ struct Mirror {
 
 pub struct GuestView {
     base: usize,
+    /// The AMM window's mirror (guest `AMM_BASE` here).
+    amm: usize,
     runner: HANDLE,
     block: Arc<TrackBlock>,
     mirror: RwLock<Mirror>,
@@ -46,26 +47,14 @@ unsafe impl Sync for GuestView {}
 impl GuestView {
     /// A mirror of `child`'s guest memory, which `block` logs.
     pub fn open(block: Arc<TrackBlock>, child: &std::process::Child) -> Result<Self, String> {
-        let kind = MEM_RESERVE | MEM_RESERVE_PLACEHOLDER;
-        // SAFETY: a placeholder reservation of this process, released in `drop`.
-        let base = unsafe {
-            let none = std::ptr::null_mut();
-            VirtualAlloc2(
-                none,
-                none,
-                WINDOW_SIZE as usize,
-                kind,
-                PAGE_NOACCESS,
-                std::ptr::null_mut(),
-                0,
-            )
-        } as usize;
-        if base == 0 {
-            return Err(format!(
-                "VirtualAlloc2 placeholder: {}",
-                std::io::Error::last_os_error()
-            ));
-        }
+        let base = map::placeholder(WINDOW_SIZE)?;
+        let amm = match map::placeholder(AMM_SIZE) {
+            Ok(amm) => amm,
+            Err(error) => {
+                map::release(base, WINDOW_SIZE as usize);
+                return Err(error);
+            }
+        };
         let mut runner: HANDLE = std::ptr::null_mut();
         // SAFETY: the child's handle is live for this call and `runner` receives the copy.
         let ok = unsafe {
@@ -82,6 +71,7 @@ impl GuestView {
         };
         let view = Self {
             base,
+            amm,
             runner,
             block,
             mirror: RwLock::default(),
@@ -140,20 +130,17 @@ impl GuestView {
     ) -> Result<T, String> {
         self.follow();
         let mirror = self.mirror.read().unwrap_or_else(PoisonError::into_inner);
-        let end = address
-            .checked_add(length as u64)
-            .filter(|end| *end <= WINDOW_SIZE);
-        let Some(end) = end else {
-            return Err("outside the guest window".to_owned());
+        let Some(host) = self.host(address, length as u64) else {
+            return Err("outside the guest window and the AMM window".to_owned());
         };
-        let mut at = address;
+        let (mut at, end) = (address, address + length as u64);
         while at < end {
             match mirror.ranges.range(..=at).next_back() {
                 Some((_, view_end)) if *view_end > at => at = *view_end,
                 _ => return Err(format!("{at:#x} has no view (not mapped)")),
             }
         }
-        Ok(copy((self.base as u64 + address) as *mut u8))
+        Ok(copy(host as *mut u8))
     }
 
     pub fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), String> {
@@ -183,7 +170,8 @@ impl Drop for GuestView {
             .unwrap_or_else(PoisonError::into_inner);
         let held: Vec<_> = mirror.slots.values().copied().collect();
         held.iter().for_each(|entry| self.unmap(entry));
-        self.release_window(WINDOW_SIZE as usize);
+        map::release(self.base, WINDOW_SIZE as usize);
+        map::release(self.amm, AMM_SIZE as usize);
         // SAFETY: the runner's handle, closed once.
         unsafe { CloseHandle(self.runner) };
     }

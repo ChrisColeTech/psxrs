@@ -112,11 +112,14 @@ pub fn read_manifest(root: &Path) -> Result<Manifest, String> {
     Ok(manifest)
 }
 
+/// Guest memory, and its mapper for the AMM engine.
+type GuestMemory = (Arc<dyn os::GuestAccess>, Arc<dyn os::GuestMapper>);
+
 fn registry(
     manifest: &Manifest,
     memory: MemorySizes,
     devices: &families::Devices,
-    access: Arc<dyn os::GuestAccess>,
+    (access, mapper): GuestMemory,
 ) -> Result<Registry, RegistryError> {
     devices.graphics.attach_memory(Arc::clone(&access));
     let graphics: Arc<dyn os::GraphicsHost> = devices.graphics.clone();
@@ -145,7 +148,7 @@ fn registry(
         let vfs =
             app0::vfs(&root).map_err(|error| RegistryError::new("lift-run", "/app0", error))?;
         os::register_files(&mut registry, vfs.clone())?;
-        os::register_ampr(&mut registry, vfs.clone(), access)?;
+        os::register_ampr(&mut registry, vfs.clone(), access, mapper)?;
         let loadable = late_modules::loadable(manifest, &records)?;
         os::late_modules::register_late_modules(&mut registry, &kernel, vfs.clone(), loadable)?;
         let own = devices.test.as_ref().map(|test| test.folder());

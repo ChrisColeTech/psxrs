@@ -5,6 +5,7 @@
 //! submission; a counter wait holds its queue until another priority writes the counter; and the
 //! buffer and submission checks.
 
+#[allow(dead_code)]
 #[path = "support/ampr_title.rs"]
 mod ampr_title;
 

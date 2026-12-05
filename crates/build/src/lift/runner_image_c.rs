@@ -11,11 +11,12 @@ pub const IMAGE: &str = concat!(
     r#"/* With a write watch, so that lift-run can ask which pages were written since it last looked
    (NtGetWriteWatch on its handle, READS.md (g)); with the tracking block too when the host names
    one (runner_c/track.rs), and as shared sections when asked (runner_c/views.rs). The rest of the
-   lifted code's span past the window is held reserved and inaccessible (W-ABI). */
+   lifted code's span past the window is held reserved and inaccessible until AMM commits there
+   (W-ABI; views reserve the whole span as their placeholder). */
 static int reserve_guest(void){if(track_open())return 1;guest_base=views_reserve();
  if(!guest_base)guest_base=VirtualAlloc(LX_GUEST_AT,LX_GUEST_SIZE,MEM_RESERVE|MEM_WRITE_WATCH,PAGE_NOACCESS);
  if(!guest_base)fprintf(stderr,"lift: the guest window at %p could not be reserved (error %lu)\n",LX_GUEST_AT,GetLastError());
- if(guest_base&&LX_GUEST_BOUND>LX_GUEST_SIZE&&!VirtualAlloc(guest_base+LX_GUEST_SIZE,(SIZE_T)(LX_GUEST_BOUND-LX_GUEST_SIZE),MEM_RESERVE,PAGE_NOACCESS)){
+ if(guest_base&&!lx_views&&LX_GUEST_BOUND>LX_GUEST_SIZE&&!VirtualAlloc(guest_base+LX_GUEST_SIZE,(SIZE_T)(LX_GUEST_BOUND-LX_GUEST_SIZE),MEM_RESERVE,PAGE_NOACCESS)){
   fprintf(stderr,"lift: the guest span past the window could not be reserved (error %lu)\n",GetLastError());return 1;}
  return!guest_base;}
 static void*commit_guest(uint64_t a,uint64_t n,DWORD protection){track_hold(a,n,1);track_mark(a,n,0);
