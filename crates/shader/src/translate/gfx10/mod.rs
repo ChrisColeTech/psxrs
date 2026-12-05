@@ -36,6 +36,7 @@ impl Translator<'_> {
         match operation {
             ("sop2", sop2::S_BFE_U32) => self.scalar_field(instruction),
             ("sop2", sop2::S_BFE_U64) => self.scalar_long_field(instruction),
+            ("sop2", sop2::S_LSHL_B64) => self.scalar_long_shift(instruction),
             ("sop2", sop2::S_LSHL4_ADD_U32) => self.shift_add(instruction),
             ("sop2", sop2::S_MUL_HI_U32) => self.scalar_high_product(instruction),
             ("vop1", vop1::V_READFIRSTLANE_B32) => self.first_lane(instruction),

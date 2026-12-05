@@ -1,8 +1,9 @@
 //! The guest's mount points: `/app0` (the title's read-only root, a host folder or packages
 //! served in place), when configured `/data` and `/temp` on host folders, and the mounts a
 //! family adds while the title runs (`/savedata0`...: writable save directories). A guest
-//! path is resolved to its mount and a relative path; anything but plain names (`..`, a root,
-//! a prefix) is refused. Every clone of a `Vfs` sees the same added mounts.
+//! path is resolved to its mount and a relative path; `.` and empty names are stepped over, and
+//! anything but plain names (`..`, a root, a prefix) is refused. Every clone of a `Vfs` sees the
+//! same added mounts.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -82,7 +83,8 @@ impl Vfs {
         } else {
             return Err(unconfigured(guest));
         };
-        checked(guest, relative)?;
+        let relative = current(relative);
+        checked(guest, &relative)?;
         Ok(root.join(relative))
     }
 
@@ -124,9 +126,19 @@ impl Vfs {
                 .find_map(|(point, mount)| under(point).map(|rest| (Arc::clone(mount), rest)));
             found.ok_or_else(|| unconfigured(guest))?
         };
-        checked(guest, relative)?;
-        Ok((mount, relative.to_owned()))
+        let relative = current(relative);
+        checked(guest, &relative)?;
+        Ok((mount, relative))
     }
+}
+
+/// The path without its `.` components and empty ones (`a//b`), which name the same folder
+/// (the kernel's lookup steps over them: GTA VI opens `/app0/./data/...`).
+fn current(relative: &str) -> String {
+    let names: Vec<&str> = (relative.split('/'))
+        .filter(|name| !name.is_empty() && *name != ".")
+        .collect();
+    names.join("/")
 }
 
 fn poisoned(guest: &str) -> RegistryError {

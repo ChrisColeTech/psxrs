@@ -251,6 +251,97 @@ NpWebApi2, the dialogs, PSML. Every run here uses `--source
 D:\Projects\psxrs\target\packages\gta6-slots` and `--exe` the branch's release `psxrs-build`;
 os, gpu and loader fixes need only that binary (loader fixes need a build, from the cache).
 
+## Batch 5 (from `a4555534`)
+
+**The taken-roots census** (`loader/tests/taken_root_census.rs`, opt-in `PSXRS_TAKEN_CENSUS`,
+no build). Batch 4's rule (a `lea` target anywhere in an executable segment that no decoded
+instruction starts) would have added, on the next builds:
+
+| Title | New roots | Past the proven code | Not decoding to a return/jump | In a code gap |
+|---|---|---|---|---|
+| Neptunia (12 modules) | 14,175 (eboot 10,164, NpToolkit2 982, libc 971, Fios2 938, ...) | 14,174 | 12,179 | 1 |
+| Tetris | 1 | 1 | 0 | 0 |
+| GTA VI (build 6) | 27 | 1 | 0 | 26 |
+
+A PS4 module keeps its read-only data in the executable segment after the code, so almost all
+of Neptunia's were data (strings, tables). **Tightened** (`analysis/taken_roots.rs`): the
+target must lie in the proven code span (first function to last instruction, the span demand
+jumps already use) and inside no decoded instruction. Now: Neptunia 1 (eboot `0x8a2820`, a code
+gap, decodes), Tetris 0, GTA VI 26 (all in the kernel gaps around `0x14440cbd0`, all decode).
+None at or inside an unwind record. GTA VI's package keeps the one past-code demand function
+of build 6 until its next build (harmless: it runs only if reached, and nothing reaches it).
+
+**AMM, what the game asks for.** The only call of `sceAmprAmmGetVirtualAddressRanges` is a
+wrapper at `0x144387960` (`rsi/rdx/rcx = rdi+8/+0x10/+0x18`), called once at `0x148544382`;
+the caller reads back only `vaStart` (`[rbx]`, kept in the global `0x14e546058`) and then
+overwrites the other three fields: GTA VI uses neither the end nor the multimap range. It then
+gives AMM `0x185c00000` bytes (6.09 GiB) of direct memory for automatic use
+(`sceAmprAmmGiveDirectMemory(0, end, 0x185c00000, 2 MiB, 1, out)`, `0x1485443a2`). So the
+window's start and its 64 GiB alignment are what the title depends on, and its maps say how
+far it reaches. psxrs answers rps5e's layout (`0x800_0000_0000`, 512 GiB, an empty multimap
+range at its end), which lies inside the PS5 span W-ABI reserved (8.5 TiB); AnyPS5's (256
+GiB plus a 32 GiB multimap range at the top of its arena) would fit too. The runs record the
+highest offset GTA VI maps.
+
+The plan (relink-only: the runner, the host and `os`):
+
+- `os`: GetVirtualAddressRanges, GiveDirectMemory (through `sceKernelAllocateDirectMemory`,
+  the automatic part into the pool), the AMM buffer constructor and destructor, the PRT
+  records GTA VI imports (`MapAsPrt`, `AllocatePaForPrt`, `UnmapToPrt`) and
+  `sceAmprAmmSubmitCommandBuffer`, run by an AMM engine of its own (three priorities, the
+  counters shared with APR) that maps through a `GuestMapper` the host gives: PRT ranges,
+  backing taken first fit from the pool, EAGAIN when it is spent.
+- The runner: `MAP`, `UNMAP`, `PROTECT`, `QUERY` accept the span past the 1 TiB window; with
+  views, the whole span is one placeholder and a commit there maps a section like any other
+  (the mapped bitmap covers the window only; past it the system is asked).
+- The host: guest reads and writes reach the AMM window through a second mirrored region;
+  past the window there is no write tracking, so a look there is "unknown" and the GPU reads
+  it again (what `pages_of` already answers).
+
+**Done** (relink-only; GTA VI relinked once for the runner, 0 compiles, 77 s): the AMM plan
+above (`77b96f02`); then each stop the runs showed (`86004519`, `4e244264`), all bus 04,
+`gta6-smoke`:
+
+| Run | Stop | Fix |
+|---|---|---|
+| 18 | at 17.1 s: `/app0/./data/data/effects/animimgfilters.pmt`, "path traversal" | the VFS steps over `.` and empty names |
+| 19 | at 35.8 s, the game's watchdog (`0x14847c55a`: `mov [0],0` after 30 s without a heartbeat); its cause, at 5.8 s: the first gfx10 submission stopped at `RELEASE_MEM` data kind 3 | kinds 3 and 4 write the 100 MHz reference clock (rps5e `ps5gpu/clock.rs`) |
+| 20 | `PA_CL_CLIP_CNTL` `0xc080000` (near and far clipping off) | depth clipping off; one plane alone is refused |
+| 21 | `PA_SU_SC_MODE_CNTL` `0x1000248` (polygon mode, filled both ways, keep-together) | taken (AnyPS5 `State.cpp:1916-1921`) |
+| 22 | the vertex fetch: SOP2 opcode `0x1f` (`s_lshl_b64`) | translated (every amount against the interpreter) |
+| 23 | the vertex fetch: MUBUF opcode `0xf` (`buffer_load_dwordx3`) | dword loads x1-x4 lower to gfx7's |
+| 24 | the vertex fetch: "shader resource at user SGPR s0: descriptor needs more than the 2 words available" | **open** (below) |
+
+Every one of these runs ends at about 36 s in the watchdog: the main thread waits for its
+first frame, which the stopped GPU submission never finishes. So the GPU stops are the real
+stops now; the AMM calls run at start-up (the run no longer stops at them) but no run yet shows
+how far GTA VI maps into the window.
+
+**Regression for batch 5** (bus 04; Tetris and Neptunia backed up, relinked from kept
+objects by the branch host with the dist toolchain, 0 compiles, run, then restored):
+tetris-play completed, 59.8 fps over [170, 300] s, row medians 17 ms, no refusal or fault;
+neptunia-play completed, 59.7 fps over [300, 600] s, median 16.645 ms, p99 17.608 ms, 3 stalls
+over 100 ms (max 517 ms). Sheets read: Tetris play, game over, top 10 and menu; Neptunia
+combat; pictures correct. Gate: fmt, workspace clippy, `cargo test` all pass.
+
+**Handover (batch 5).** Next, in order:
+
+1. Run 24: GTA VI's first vertex program has two user SGPRs (`s[0:1]`, a pointer) and builds a
+   V# in registers (or loads one through that pointer at a constant offset) before its loads;
+   `shader::fetch_plan` / the resource discovery only take a V# that sits whole in user SGPRs
+   or is loaded by `s_load_dwordx4` from them. Dump the program (the error names it via the
+   submission at `0x104ae00040`, jump to `0x104ae000d0`, packet 127) and teach the discovery
+   the form it uses (rps5e `ps5gpu/src/render` resource tracking; AnyPS5 `Graphics/src`).
+2. Then the next gfx10/shader stops in the same submission, then device compute (dispatches
+   stop by name), the VideoOut calls owed (`SetFlipMaster`, `ClearFlipMaster`,
+   `LatencyMeasureSetStartPoint`, `LatencyControlWaitBeforeInput`,
+   `SubmitChangeBufferAttribute2`), AudioOut2/Ajm, Json2, NpWebApi2, dialogs, PSML.
+3. AMM evidence: log (or count in the progress line) the highest offset GTA VI maps in the
+   window once it gets further, and record it here against rps5e's 512 GiB and AnyPS5's
+   256 GiB.
+4. GTA VI's package keeps build 6's one past-code taken root (step 0) until its next build;
+   no build is needed for it.
+
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and

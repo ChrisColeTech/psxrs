@@ -59,6 +59,21 @@ fn the_titles_range_reaches_the_device_as_it_is_with_clipping_on() {
     assert_eq!((view.min_depth, view.max_depth), (-1.0, 1.0));
     assert!(raster.depth_minus_one_to_one && !raster.clip_disabled);
     assert_eq!(raster.depth_clamp, Some([0, 1f32.to_bits()]));
+    // Clipping off, or near and far clipping off together (GTA VI's 0xc080000): no depth clip.
+    for clip in [1 << 16, 0xc08_0000] {
+        let off = and(tested(), context(0x204, &[clip]));
+        let unclipped = build_over(&off, &rendered, (true, true)).expect("a request");
+        assert!(
+            unclipped.expect("pixels").request.raster.clip_disabled,
+            "{clip:#x}"
+        );
+    }
+    // GTA VI's rasterization: polygon mode with filled triangles both ways, kept together.
+    let filled = and(tested(), context(0x205, &[0x100_0248]));
+    let drawn = build_over(&filled, &rendered, (true, true)).expect("a request");
+    assert!(drawn.is_some());
+    let lines = reason(context(0x205, &[0x148]), true);
+    assert!(lines.contains("other than filled triangles"), "{lines}");
     assert!(matches!(made.htile, Some(Use::Tests(_))));
     // Without a depth surface, the range is held to 0 to 1.
     let untested = and(tested(), context(0x200, &[0x0070_07b0]));
@@ -191,8 +206,8 @@ fn what_could_change_or_show_the_depth_is_refused() {
         let reason = reason(more, true);
         assert!(reason.contains(named), "{named}: {reason}");
     }
-    // Clipping off (16), and near and far clipping off (26 and 27), among the rest.
-    for bit in (0..32).filter(|bit| *bit != 19) {
+    // Near or far clipping off alone (26 or 27), among the rest; clipping off (16) is taken.
+    for bit in (0..32).filter(|bit| ![16, 19].contains(bit)) {
         let reason = reason(context(0x204, &[1 << bit]), true);
         assert!(reason.contains("0x204"), "{bit}: {reason}");
     }

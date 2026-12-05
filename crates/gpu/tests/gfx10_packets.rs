@@ -89,6 +89,7 @@ fn a_releases_fields_are_checked() {
         address,
         value,
         bytes,
+        clock: false,
     };
     becomes(&packet(0x49, &title), release(0x8_8100_05a0, 2, 8));
     let with = |at: usize, value: u32| {
@@ -99,7 +100,17 @@ fn a_releases_fields_are_checked() {
     becomes(&with(1, 0x2000_0000), release(0x8_8100_05a0, 2, 4));
     becomes(&with(1, 0), release(0x8_8100_05a0, 0, 0));
     refused(&with(1, 0x4201_0000), "interrupt 2");
-    for kind in 3..8 {
+    // kinds 3 and 4 write the reference clock (GTA VI's frame timing), 64 bits
+    for kind in [3, 4] {
+        let clock = Command::Release {
+            address: 0x8_8100_05a0,
+            value: 2,
+            bytes: 8,
+            clock: true,
+        };
+        becomes(&with(1, kind << 29 | 0x1_0000), clock);
+    }
+    for kind in 5..8 {
         refused(&with(1, kind << 29), &format!("data kind {kind}"));
     }
     for (at, value) in [

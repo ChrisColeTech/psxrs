@@ -11,9 +11,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::analysis::cfg::Analysis;
 use crate::analysis::cross_jumps::{Jumps, direct_target};
+use crate::analysis::taken_roots::taken_code_roots;
 use crate::model::{ElfImage, Error, LiftFunction};
 
-/// The strong roots, split where a transfer enters a function's body, and the demand functions.
+/// The strong roots, split where a transfer enters a function's body, and the demand functions
+/// (from `demand_seeds` and the code whose address the code takes, `taken_roots`).
 pub fn resolve(
     image: &ElfImage,
     data: &[u8],
@@ -25,6 +27,7 @@ pub fn resolve(
     let span = span(strong);
     let mut roots = jumps.split(image, &strong.functions, code);
     let mut seeds: BTreeSet<u64> = demand_seeds.into_iter().collect();
+    seeds.extend(taken_code_roots(image, data, code, span.clone()));
     loop {
         let seeded = seeds.iter().copied();
         let mut functions = super::lift_demand::discover(image, data, seeded, &roots)?;

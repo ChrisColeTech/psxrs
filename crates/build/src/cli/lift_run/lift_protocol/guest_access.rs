@@ -18,13 +18,13 @@ use crate::constants::guest::WINDOW_SIZE;
 use crate::services::platform::ProcessMemory;
 
 /// The requests are not made on behalf of a guest thread.
-const NO_THREAD: u64 = 0;
+pub(super) const NO_THREAD: u64 = 0;
 /// Bytes per `WRITE` line: the runner reads lines of 16,384 characters.
 const WRITE_CHUNK: usize = 4096;
 const OUTSIDE: &str = "outside the guest's memory";
 
 pub(super) struct Access {
-    channel: Channel,
+    pub(super) channel: Channel,
     memory: ProcessMemory,
     base: OnceLock<Option<u64>>,
     pub(super) protections: Protections,
@@ -98,11 +98,12 @@ impl Access {
     }
 }
 
-/// Refuses a range that is not wholly inside the guest window: past it is the runner's own
-/// memory.
+/// Refuses a range that is not wholly inside the guest window or the AMM window: past them is
+/// the runner's own memory.
 fn inside(kind: &'static str, address: u64, length: usize) -> Result<(), RegistryError> {
     let end = address.checked_add(length as u64);
-    if end.is_some_and(|end| end <= WINDOW_SIZE) {
+    let amm = os::mapper::in_amm_window(address, length as u64);
+    if amm || end.is_some_and(|end| end <= WINDOW_SIZE) {
         return Ok(());
     }
     Err(refused(kind, address, length, OUTSIDE))

@@ -12,7 +12,7 @@ const BUSY: u64 = 0x8002_0010;
 const DENIED: u64 = 0x8002_0001;
 
 /// Records a command: EPERM without command memory, EBUSY when it doesn't fit.
-fn record(
+pub(super) fn record(
     buffers: &Buffers,
     args: &dyn Args,
     (size, opcode): (u64, u8),

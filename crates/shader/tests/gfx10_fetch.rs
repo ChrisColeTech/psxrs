@@ -138,6 +138,29 @@ fn a_reach_that_does_not_fit_is_refused() {
     assert!(matches!(reach, Err(Error::FetchReach { .. })), "{reach:?}");
 }
 
+/// `s_lshl_b64` (GTA VI's vertex fetch) for every amount, with stray bits above the six it
+/// reads.
+#[test]
+fn every_64_bit_left_shift_agrees_with_the_interpreter() {
+    // s_lshl_b64 s[4:5] or vcc, s[0:1], s2; s6 = scc ? s2 : 5; then v0 to v2 as below.
+    let sgprs = [0x8f84_0200, 0x8506_8502, 0x7e00_0204, 0x7e02_0205];
+    let vcc = [0x8fea_0200, 0x8506_8502, 0x7e00_026a, 0x7e02_026b];
+    let rest = [0x7e04_0206, 0xf800_180f, 0x0002_0100, 0xbf81_0000];
+    for start in [sgprs, vcc] {
+        let mut program = pixel(&[&start[..], &rest].concat(), 3);
+        program.registers.color_formats = 9;
+        let program = Program::new(program);
+        let mut world = World::new(0, 3);
+        for amount in 0..64 {
+            for [low, high] in [[0x89ab_cdef, 0x8123_4567], [0x8000_0000, 1], [0, 0]] {
+                world.user_data = vec![low, high, amount | 0xffff_ffc0 & low];
+                let error = program.compare(&world).err();
+                assert_eq!(error, None, "{high:08x}{low:08x} << {amount}");
+            }
+        }
+    }
+}
+
 /// `s_bfe_u64` for every first bit and width, over bits that make each result different.
 #[test]
 fn every_64_bit_field_agrees_with_the_interpreter() {

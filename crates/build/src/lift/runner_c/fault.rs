@@ -14,7 +14,7 @@ pub const FAULT: &str = r#"#define LX_FAULT_WORDS 64
 #define LX_FAULT_STALE 384
 static volatile LONG fault_busy;
 static int fault_peek(uint64_t a,void*out,size_t n){SIZE_T got=0;
- return a<LX_GUEST_SIZE&&n<=LX_GUEST_SIZE-a&&ReadProcessMemory(GetCurrentProcess(),guest_base+a,out,n,&got)&&got==n;}
+ return a<LX_GUEST_BOUND&&n<=LX_GUEST_BOUND-a&&ReadProcessMemory(GetCurrentProcess(),guest_base+a,out,n,&got)&&got==n;}
 /* Whether the bytes before `v` are a call: e8 rel32, or ff /2 in its 2, 3, 6 and 7 byte forms. */
 static int fault_after_call(uint64_t v){unsigned char b[7];if(v<7||!fault_peek(v-7,b,7))return 0;
  if(b[2]==0xe8)return 1;int at[]={5,4,1,0};for(int i=0;i<4;i++)if(b[at[i]]==0xff&&(b[at[i]+1]&0x38)==0x10)return 1;return 0;}

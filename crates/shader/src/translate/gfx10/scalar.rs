@@ -95,6 +95,40 @@ impl Translator<'_> {
         self.set_nonzero(instruction, any)
     }
 
+    /// `s_lshl_b64`: a register pair shifted left by six bits of the second source, and SCC
+    /// when any bit of the result is set.
+    pub(super) fn scalar_long_shift(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let Operand::Sgpr(source) = instruction.sources[0] else {
+            let reason = "a 64-bit shift of something other than a register pair has no rule";
+            return Err(self.error(instruction, FIELD_OPERAND, reason));
+        };
+        let destinations = match instruction.destination {
+            Operand::Sgpr(low) => [low, low.saturating_add(1)].map(Operand::Sgpr),
+            Operand::VccLo => [Operand::VccLo, Operand::VccHi],
+            _ => return Err(self.untranslated(instruction)),
+        };
+        let low = self.read(instruction, Operand::Sgpr(source))?;
+        let high = self.read(instruction, Operand::Sgpr(source.saturating_add(1)))?;
+        let amount = self.read(instruction, instruction.sources[1])?;
+        let amount = self.masked(amount, 0, LONG_SHIFT_MASK)?;
+        // Shifts use five bits: below 32 the low word's top bits move into the high word
+        // (`low >> 1 >> (31 - n)`, which is 0 for n = 0), from 32 the low word moves up.
+        let zero = self.constant(0)?;
+        let moved = self.binary(Op::ShiftLeft, low, amount)?;
+        let halved = self.with(Op::ShiftRightLogical, low, 1)?;
+        let rest = self.with(Op::Xor, amount, SHIFT_MASK)?;
+        let carried = self.binary(Op::ShiftRightLogical, halved, rest)?;
+        let raised = self.binary(Op::ShiftLeft, high, amount)?;
+        let near = self.binary(Op::Or, raised, carried)?;
+        let in_low = self.below(amount, HIGH_WORD)?;
+        let low_result = self.select(in_low, moved, zero)?;
+        let high_result = self.select(in_low, near, moved)?;
+        self.write(instruction, destinations[0], low_result)?;
+        self.write(instruction, destinations[1], high_result)?;
+        let any = self.binary(Op::Or, low_result, high_result)?;
+        self.set_nonzero(instruction, any)
+    }
+
     /// The low word of two words shifted right by 0 to 31 bits.
     pub(super) fn joined(
         &mut self,

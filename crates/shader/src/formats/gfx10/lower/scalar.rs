@@ -161,10 +161,11 @@ const SAME: [(Encoding, u16, Class, u16); 29] = [
 ];
 
 /// Operations gfx7 has no rule for. Adding one there would change what its programs give.
-const OWN: [(Encoding, u16); 4] = [
+const OWN: [(Encoding, u16); 5] = [
     (Encoding::Sop2, own2::S_MUL_HI_U32),
     (Encoding::Sop2, own2::S_BFE_U32),
     (Encoding::Sop2, own2::S_BFE_U64),
+    (Encoding::Sop2, own2::S_LSHL_B64),
     (Encoding::Sop2, own2::S_LSHL4_ADD_U32),
 ];
 

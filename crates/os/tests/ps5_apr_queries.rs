@@ -3,6 +3,7 @@
 //! The APR file ids: resolving paths (with a prefix, plain and `ForEach`), ids that stay the same
 //! for a path, the directory size, the errors, and a file's stat and size by id.
 
+#[allow(dead_code)]
 #[path = "support/ampr_title.rs"]
 mod ampr_title;
 

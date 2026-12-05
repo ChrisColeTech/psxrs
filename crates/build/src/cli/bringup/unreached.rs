@@ -4,7 +4,8 @@
 
 use std::sync::Arc;
 
-use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
+use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, GuestMapper};
+use os::{RegistryError, Surface};
 
 struct Unreached;
 
@@ -48,9 +49,24 @@ impl GuestAccess for Unreached {
     }
 }
 
-/// Guest memory for the families that take it at registration (APR's engine).
-pub(super) fn memory() -> Arc<dyn GuestAccess> {
-    Arc::new(Unreached)
+impl GuestMapper for Unreached {
+    fn map(&self, _: u64, _: u64, _: u32) -> Result<(), RegistryError> {
+        Err(unreached())
+    }
+
+    fn unmap(&self, _: u64, _: u64) -> Result<(), RegistryError> {
+        Err(unreached())
+    }
+
+    fn protect(&self, _: u64, _: u64, _: u32) -> Result<(), RegistryError> {
+        Err(unreached())
+    }
+}
+
+/// Guest memory and its mapper for the families that take them at registration (AMPR's
+/// engines).
+pub(super) fn memory() -> (Arc<dyn GuestAccess>, Arc<dyn GuestMapper>) {
+    (Arc::new(Unreached), Arc::new(Unreached))
 }
 
 /// Registers the VideoOut, GnmDriver and AGC submit names.

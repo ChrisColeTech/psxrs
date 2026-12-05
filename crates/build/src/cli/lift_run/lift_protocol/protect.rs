@@ -13,7 +13,7 @@
 use os::{Protections, RegistryError};
 
 use super::channel::Channel;
-use super::guest_access::{Access, Settle};
+use super::guest_access::{Access, NO_THREAD, Settle};
 use crate::constants::guest::MAP_PAGE;
 use std::sync::OnceLock;
 
@@ -134,6 +134,33 @@ fn settle(hook: &OnceLock<Settle>) -> Result<(), RegistryError> {
 
 fn protocol_error(import: &'static str, detail: impl Into<String>) -> RegistryError {
     RegistryError::new("lift protocol", import, detail)
+}
+
+/// The AMM engine's mappings (`os::GuestMapper`): the same requests, on no guest thread's
+/// behalf. A map lands at its address or fails.
+impl os::GuestMapper for Access {
+    fn map(&self, address: u64, size: u64, protection: u32) -> Result<(), RegistryError> {
+        let caller = (&self.channel, NO_THREAD);
+        let mapped = map(caller, self, (address, size, MAP_PAGE), protection)?;
+        if mapped != address {
+            let detail = format!("{address:#x}+{size:#x} placed at {mapped:#x}");
+            return Err(protocol_error("amm map", detail));
+        }
+        Ok(())
+    }
+
+    fn unmap(&self, address: u64, size: u64) -> Result<(), RegistryError> {
+        unmap((&self.channel, NO_THREAD), self, (address, size))
+    }
+
+    fn protect(&self, address: u64, size: u64, protection: u32) -> Result<(), RegistryError> {
+        protect(
+            (&self.channel, NO_THREAD),
+            self,
+            (address, size),
+            protection,
+        )
+    }
 }
 
 #[cfg(test)]

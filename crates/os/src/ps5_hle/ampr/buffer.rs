@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+pub(super) use super::amm_records::AmmKind;
 use crate::{Args, RegistryError};
 
 pub(super) const OFFSET: u64 = 0x04;
@@ -47,6 +48,13 @@ pub(super) enum Command {
         value: u64,
         compare: u8,
         counter: bool,
+    },
+    /// An AMM mapping command (`amm_pool.rs` runs it); `protection` is the AMM's bits.
+    Amm {
+        kind: AmmKind,
+        address: u64,
+        size: u64,
+        protection: u32,
     },
 }
 

@@ -11,6 +11,7 @@ use std::sync::MutexGuard;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use super::amm_pool;
 use super::buffer::Command;
 use super::engine::{Queues, Shared};
 
@@ -136,6 +137,20 @@ fn execute(shared: &Shared, command: &Command) -> u64 {
             shared.counters[usize::from(index)].store(value, Ordering::Release);
             0
         }
+        // A mapping command runs on the AMM engine only; APR refuses it.
+        Command::Amm {
+            kind,
+            address,
+            size,
+            protection,
+        } => match (&shared.amm, shared.amm.as_ref().map(|amm| amm.pool.lock())) {
+            (Some(amm), Some(Ok(mut pool))) => {
+                let command = (kind, address, size);
+                amm_pool::execute(&mut pool, amm.mapper.as_ref(), command, protection)
+            }
+            (None, _) => amm_pool::INVALID,
+            _ => FAULT,
+        },
         Command::Wait {
             source, counter, ..
         } => {

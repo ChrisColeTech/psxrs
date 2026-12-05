@@ -6,16 +6,17 @@
 //! - **Release** (8 words): word 1 has the event (bits 0-5), its index (8-11: 6 from event
 //!   `0x2f`, else 5), the cache control (12-23) and the cache policy (25-26). Word 2 has the
 //!   destination (16-17; 0 and 1 are both memory), the interrupt (24-26) and the data kind
-//!   (29-31: 0 none, 1 32 bits, 2 64 bits). Then the address, the data and the interrupt
-//!   context, which is used only with an interrupt. Interrupts, clocks (kinds 3 and 4) and GDS
-//!   (kind 5) are refused.
+//!   (29-31: 0 none, 1 32 bits, 2 64 bits, 3 and 4 the 64-bit reference clock when the pipe
+//!   drains). Then the address, the data and the interrupt context, which is used only with an
+//!   interrupt. Interrupts and GDS (kind 5) are refused.
 //! - **Wait** (7 or 9 words): the comparison (bits 0-2), memory (bit 4) and the cache policy
 //!   (25-26). Any other operation is refused.
 //! - **Write**: destinations 2 and 5 (memory), the write confirmation (bit 20), the cache
 //!   policy and the engine (bit 30). A write that does not move on (bit 16) is refused.
 //!
 //! reference-matched: rps5e `agc/pm4/interp.rs` (`release_mem_native`, `wait_reg_mem`,
-//! `write_data_native`), AnyPS5 `Execution/src/Pm4.cpp` (`Validate`).
+//! `write_data_native`; `end_of_pipe`: data kinds 3 and 4 are the clock), AnyPS5
+//! `Execution/src/Pm4.cpp` (`Validate`).
 
 use super::wide;
 use crate::model::gfx10::{Command, DmaSource};
@@ -54,9 +55,10 @@ pub(super) fn release(body: &[u32]) -> Result<Command<'_>, String> {
     let (bytes, value) = match control >> 29 {
         0 => (0, 0),
         1 => (4, value & 0xffff_ffff),
-        2 => (8, value),
+        2..=4 => (8, value),
         kind => return Err(format!("RELEASE_MEM with data kind {kind}: {body:x?}")),
     };
+    let clock = matches!(control >> 29, 3 | 4);
     let address = wide(low, high);
     let known = event & !(0xff_ff3f | POLICY) == 0
         && event >> 8 & 0xf == index
@@ -71,6 +73,7 @@ pub(super) fn release(body: &[u32]) -> Result<Command<'_>, String> {
         address,
         value,
         bytes,
+        clock,
     })
 }
 

@@ -31,6 +31,7 @@ fn scalar_classes() {
             "s_lshl4_add_u32 s5, s1, 0x12345678",
         ),
         (&[0x9486_6b08], "s_bfe_u64 s[6:7], s[8:9], vcc_hi"),
+        (&[0x8f84_0200], "s_lshl_b64 s[4:5], s[0:1], s2"),
         (&[0x90fe_03c1], "s_lshr_b64 exec, -1, s3"),
         (&[0x8569_d07d], "s_cselect_b32 s105, null, -16"),
         (&[0xbe92_246a], "s_and_saveexec_b64 s[18:19], vcc"),
@@ -170,6 +171,10 @@ fn buffers_and_exports() {
         (
             &[0xe070_1000, 0x8000_0001],
             "buffer_store_dword v0, v1, s[0:3], 0 offen",
+        ),
+        (
+            &[0xe03c_1000, 0x8000_0001],
+            "buffer_load_dwordx3 v[0:2], v1, s[0:3], 0 offen",
         ),
         (
             &[0xe038_0000, 0x7d01_0000],

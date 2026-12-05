@@ -1,7 +1,13 @@
-//! AMPR's APR half: the file ids (`apr.rs`), command buffers that read files and signal through
-//! memory and counters (`commands.rs`), and their submission to an engine that runs them on a
-//! host thread (`engine.rs`, `worker.rs`) with guest memory reached as the GPU reaches it.
+//! AMPR: the file ids (`apr.rs`), command buffers that read files and signal through memory and
+//! counters (`commands.rs`), AMM's buffers that map partially resident ranges
+//! (`amm_records.rs`) and its pool (`amm_pool.rs`), and their submission to two engines, APR's
+//! and AMM's, that run them on host threads (`engine.rs`, `worker.rs`) with guest memory
+//! reached as the GPU reaches it, and mapped through the backend's mapper.
 
+mod amm;
+mod amm_pool;
+mod amm_ranges;
+mod amm_records;
 mod buffer;
 mod commands;
 mod engine;
@@ -11,21 +17,40 @@ mod sizes;
 mod submit;
 mod worker;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::apr::{self, Ids};
-use crate::{GuestAccess, Registry, RegistryError, Vfs};
+use crate::{GuestAccess, GuestMapper, Registry, RegistryError, Vfs};
 
-/// Registers the APR calls over the title's files, with guest memory for the engine.
+/// Registers the AMPR calls over the title's files, with guest memory and its mapper for the
+/// engines. Call after the direct-memory family (GiveDirectMemory allocates through it).
 pub(super) fn register(
     registry: &mut Registry,
     vfs: Vfs,
-    memory: Arc<dyn GuestAccess>,
+    (memory, mapper): (Arc<dyn GuestAccess>, Arc<dyn GuestMapper>),
 ) -> Result<(), RegistryError> {
     let ids = Ids::new(vfs);
     apr::register(registry, &ids)?;
     let buffers = buffer::Buffers::default();
     commands::register(registry, &buffers)?;
-    let engine = engine::Engine::new(memory, reads::Reader::new(ids));
-    submit::register(registry, &buffers, &engine)
+    amm_records::register(registry, &buffers)?;
+    let (reader, counters) = (
+        Arc::new(Mutex::new(reads::Reader::new(ids))),
+        engine::counters(),
+    );
+    let pool = Arc::new(Mutex::new(amm_pool::Pool::default()));
+    let parts = |amm| engine::Parts {
+        memory: Arc::clone(&memory),
+        reader: Arc::clone(&reader),
+        counters: Arc::clone(&counters),
+        amm,
+    };
+    let apr = engine::Engine::new("ampr-apr", parts(None));
+    submit::register(registry, &buffers, &apr)?;
+    let amm_parts = engine::Amm {
+        mapper,
+        pool: Arc::clone(&pool),
+    };
+    let amm = engine::Engine::new("ampr-amm", parts(Some(amm_parts)));
+    amm::register(registry, &buffers, (&amm, &pool))
 }

@@ -95,6 +95,42 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             });
             Ok(lowered)
         }
+        // Dword loads through a V# (GTA VI's vertex programs pull their vertices so): the
+        // record is gfx7's, data in the destination, then the address, the V# and the offset.
+        (
+            Encoding::Mubuf,
+            opcode @ (own_mubuf::BUFFER_LOAD_DWORD
+            | own_mubuf::BUFFER_LOAD_DWORDX2
+            | own_mubuf::BUFFER_LOAD_DWORDX3
+            | own_mubuf::BUFFER_LOAD_DWORDX4),
+            gfx10::Control::Buffer(
+                control @ gfx10::BufferControl {
+                    device_coherent: false,
+                    ..
+                },
+            ),
+        ) if control.offset_enable || control.index_enable => {
+            let dwords = opcode - own_mubuf::BUFFER_LOAD_DWORD;
+            let gfx7 = [
+                mubuf::BUFFER_LOAD_DWORD,
+                mubuf::BUFFER_LOAD_DWORDX2,
+                mubuf::BUFFER_LOAD_DWORDX4,
+                mubuf::BUFFER_LOAD_DWORDX3,
+            ];
+            let opcode = gfx7
+                .get(usize::from(dwords))
+                .ok_or_else(|| no_rule(instruction))?;
+            let mut lowered = record(instruction, Class::Mubuf, *opcode)?;
+            lowered.control = Control::Buffer(BufferControl {
+                offset: control.offset,
+                offset_enable: control.offset_enable,
+                index_enable: control.index_enable,
+                globally_coherent: control.globally_coherent,
+                system_coherent: control.system_coherent,
+                ..BufferControl::default()
+            });
+            Ok(lowered)
+        }
         // The translator reads the format from the V# the draw works out.
         (
             Encoding::Mubuf,

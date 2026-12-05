@@ -53,14 +53,15 @@ pub fn register_ps5(
     crate::ps5_posix_files::register(registry)
 }
 
-/// APR (file ids, command buffers that read files, their submission) over the title's files,
-/// with guest memory for the engine that runs the submissions.
+/// AMPR (file ids, command buffers that read files and map AMM memory, their submission) over
+/// the title's files, with guest memory and its mapper for the engines that run them.
 pub fn register_ampr(
     registry: &mut Registry,
     vfs: crate::Vfs,
     memory: std::sync::Arc<dyn crate::GuestAccess>,
+    mapper: std::sync::Arc<dyn crate::GuestMapper>,
 ) -> Result<(), RegistryError> {
-    ampr::register(registry, vfs, memory)
+    ampr::register(registry, vfs, (memory, mapper))
 }
 
 /// The PS5's form of registering display buffers, on the VideoOut port.

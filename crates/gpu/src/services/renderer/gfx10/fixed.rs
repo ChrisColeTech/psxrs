@@ -24,9 +24,21 @@ const RECTANGLES: u32 = 7;
 const TRANSFORM: u32 = 0x43f;
 /// Clip-space depth from 0 to w.
 const DEPTH_FROM_ZERO: u32 = 1 << 19;
+/// Clipping off (`CLIP_DISABLE`): what lies outside the viewport is not drawn anyway, so it is
+/// depth clipping off.
+const NO_CLIPPING: u32 = 1 << 16;
+/// Near and far clipping off (`ZCLIP_NEAR_DISABLE`, `ZCLIP_FAR_DISABLE`; GTA VI sets both): the
+/// device turns depth clipping off for both planes or neither, so one alone is refused.
+const NO_DEPTH_CLIPPING: u32 = 3 << 26;
 /// Cull front, cull back and front face, then the two polygon types, which are only used in
 /// polygon mode (bits 3 and 4).
 const RASTER_BITS: u32 = 0x7e7;
+/// Polygon mode on (1 in bits 3-4), which GTA VI sets with both types filled triangles (2);
+/// keeping primitives together (bit 24) only spreads them over the chip. reference-matched:
+/// AnyPS5 `Graphics/src/State.cpp:1916-1921`.
+const POLYGON_MODE: u32 = 1 << 3;
+const KEEP_TOGETHER: u32 = 1 << 24;
+const FILLED_TYPES: u32 = 2 << 5 | 2 << 8;
 const CULLING: u32 = 3;
 const VIEWPORT_SCISSOR_ON: u32 = 2;
 /// The rule that draws in every combination of clip rectangles. Their corners aren't read.
@@ -53,8 +65,21 @@ pub(super) fn rectangles(reader: Reader<'_>, count: u32) -> Result<bool, Error> 
 }
 
 pub(super) fn raster(reader: Reader<'_>, rectangles: bool) -> Result<Raster, Error> {
-    let clip = reader.only(CLIP_CONTROL, DEPTH_FROM_ZERO, "clipping")?;
-    let raster = reader.only(RASTER_CONTROL, RASTER_BITS, "rasterization")?;
+    let allowed = DEPTH_FROM_ZERO | NO_CLIPPING | NO_DEPTH_CLIPPING;
+    let clip = reader.only(CLIP_CONTROL, allowed, "clipping")?;
+    if !matches!(clip & NO_DEPTH_CLIPPING, 0 | NO_DEPTH_CLIPPING) {
+        return refuse(format!(
+            "near or far clipping alone: context register {CLIP_CONTROL:#x} is {clip:#x}"
+        ));
+    }
+    let bits = RASTER_BITS | POLYGON_MODE | KEEP_TOGETHER;
+    let raster = reader.only(RASTER_CONTROL, bits, "rasterization")?;
+    if raster & POLYGON_MODE != 0 && raster & 0x7e0 != FILLED_TYPES {
+        return refuse(format!(
+            "polygon types other than filled triangles: context register {RASTER_CONTROL:#x} \
+             is {raster:#x}"
+        ));
+    }
     if rectangles && raster & CULLING != 0 {
         return refuse(format!(
             "a rectangle list that culls: context register {RASTER_CONTROL:#x} is {raster:#x}"
@@ -65,7 +90,7 @@ pub(super) fn raster(reader: Reader<'_>, rectangles: bool) -> Result<Raster, Err
         cull_back: raster & 2 != 0,
         front_clockwise: raster & 4 != 0,
         polygon_mode: FILLED,
-        clip_disabled: false,
+        clip_disabled: clip & (NO_CLIPPING | NO_DEPTH_CLIPPING) != 0,
         depth_minus_one_to_one: clip & DEPTH_FROM_ZERO == 0,
         // `viewport` sets it.
         depth_clamp: None,

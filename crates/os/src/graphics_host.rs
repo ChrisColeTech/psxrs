@@ -4,6 +4,7 @@
 //! memory outside an import call: the GPU reads surfaces and command buffers through it, and the
 //! vblank thread writes the buffer labels.
 
+pub mod mapper;
 pub mod watch;
 
 use crate::RegistryError;

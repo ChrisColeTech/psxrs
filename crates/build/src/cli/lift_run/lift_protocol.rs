@@ -68,7 +68,7 @@ pub(super) fn execute(
     )?);
     let graphics = Arc::clone(&devices.graphics);
     let _ = access.settle.set(Box::new(move || graphics.settled()));
-    let gpu_access: Arc<dyn os::GuestAccess> = access.clone();
+    let gpu_access: super::GuestMemory = (access.clone(), access.clone());
     // Shared by every call's thread: a clone of the registry itself copies every function in it.
     let registry = Arc::new(
         super::registry(manifest, memory, devices, gpu_access)

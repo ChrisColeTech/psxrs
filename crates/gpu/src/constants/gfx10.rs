@@ -69,5 +69,10 @@ pub const UNSETTLED: [usize; 7] = [0x001, 0x085, 0x087, 0x089, 0x08b, 0x1b6, 0x2
 /// reference-matched: rps5e `agc/pm4/interp.rs:40` (`MAX_DEPTH`).
 pub const CALL_DEPTH: usize = 16;
 
+/// The PS5's GPU reference clock, which an end-of-pipe release can write (data kinds 3 and 4)
+/// and a shader's `s_memrealtime` reads. reference-matched: rps5e `ps5gpu/clock.rs`
+/// (`REFERENCE_HZ`, 10 ns ticks).
+pub const REFERENCE_CLOCK_HZ: u64 = 100_000_000;
+
 /// How long a wait may stay unmet before the run stops by name.
 pub const WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);

@@ -180,6 +180,25 @@ fn only_a_buffer_that_is_never_stored_to_is_marked_read_only() {
     assert_eq!(read_only(&spirv), 0);
 }
 
+/// Dword loads through a V# (GTA VI's vertex pulling) read a buffer of the draw; a load with
+/// no address has no rule.
+#[test]
+fn dword_loads_read_a_buffer() {
+    // v_mov_b32 v1, 0; buffer_load_dword(x3) v0(-v2), v1, s[0:3], 0 offen
+    for load in [0xe030_1000, 0xe03c_1000] {
+        let words = [
+            &[0x7e02_0280, load, 0x8000_0001],
+            &EXPORT_ONE[..],
+            &[S_ENDPGM],
+        ]
+        .concat();
+        let compiled = compile(&pixel(&words, 4)).expect("compiles");
+        assert_eq!(compiled.resources.buffers.len(), 1, "{load:#x}");
+    }
+    let off = [&[0xe030_0000, 0x8000_0001], &EXPORT_ONE[..], &[S_ENDPGM]].concat();
+    assert!(compile(&pixel(&off, 4)).is_err());
+}
+
 /// gfx7 has sixteen user-data words. The mask register follows the last one here too.
 #[test]
 fn a_pixel_program_has_up_to_thirty_two_user_words() {
