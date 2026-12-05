@@ -1,6 +1,17 @@
 use ash::vk::Format as F;
 
-use super::four_byte_texels;
+use super::{four_byte_texels, read_back_bytes};
+
+/// A whole-target read-back copies four bytes, or one for the one-channel formats.
+#[test]
+fn a_read_back_copies_the_texels_own_bytes() {
+    assert_eq!(read_back_bytes(F::B8G8R8A8_UNORM), Some(4));
+    assert_eq!(read_back_bytes(F::R8_UNORM), Some(1));
+    assert_eq!(read_back_bytes(F::A8_UNORM_KHR), Some(1));
+    for other in [F::R16G16B16A16_SFLOAT, F::R16_SFLOAT, F::D32_SFLOAT_S8_UINT] {
+        assert_eq!(read_back_bytes(other), None, "{other:?}");
+    }
+}
 
 /// Only the listed formats count as four bytes a texel.
 #[test]

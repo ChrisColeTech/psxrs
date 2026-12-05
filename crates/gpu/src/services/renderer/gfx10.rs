@@ -24,6 +24,7 @@ mod reader;
 mod resources;
 mod stage;
 pub(crate) mod stored_back;
+mod target_back;
 
 use os::GuestAccess;
 use stored_back::Wanted;

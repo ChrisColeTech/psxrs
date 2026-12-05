@@ -1,7 +1,8 @@
 //! The memory a PS5 render target covers, and which targets have been drawn into. A target is a
-//! device image, known by its address and its layout. **Its guest memory is never written, so
-//! it does not hold what was drawn:** any use of that memory, or of part of it as another
-//! target, is refused by name.
+//! device image, known by its address and its layout. **Its guest memory is not written by its
+//! draws, so it does not hold what was drawn:** a use of a colour target's memory first puts
+//! its texels there (`memory.rs`, `renderer/gfx10/target_back.rs`); any other use of a depth
+//! target's, or of part of a target as another target, is refused by name.
 //!
 //! reference-matched: rps5e `ps5gpu/src/tiling.rs:231-241` (linear rows; whole 64 KiB blocks)
 //! and AnyPS5 `Execution/src/DisplayBuffer.cpp:147-148` (a four-byte block is 128 x 128).
@@ -9,6 +10,9 @@
 //! larger than rps5e's: that can refuse a use next to a target, never allow one inside it.
 
 use super::stored_images::StoredImages;
+
+mod memory;
+pub use memory::UNCOMPRESSED_KEY;
 
 /// Swizzle modes: linear rows, and the 64 KiB blocks of depth and of colour.
 pub const LINEAR: u32 = 0;
@@ -149,23 +153,6 @@ impl Rendered {
                 target.address
             )),
         }
-    }
-
-    /// As `check_memory`, for a display buffer of this size: colour blocks, four-byte texels.
-    pub fn check_display(&self, address: u64, width: u32, height: u32) -> Result<(), String> {
-        let layout = Layout {
-            width,
-            height,
-            swizzle: COLOR_BLOCKS,
-            format: Format::Color {
-                data: 0,
-                number: 0,
-                order: 0,
-            },
-            htile: 0,
-            stencil: 0,
-        };
-        self.check_memory(address, layout.plane(4))
     }
 
     /// Whether the target may be drawn into: it is new, or just as it was. Answers whether it

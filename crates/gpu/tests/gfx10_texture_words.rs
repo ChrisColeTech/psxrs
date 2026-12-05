@@ -176,4 +176,15 @@ fn an_srgb_texture_over_a_unorm_target_is_the_target() {
         !other.is(&Target { address, layout }),
         "another data format"
     );
+    // A target is one level and one layer: a T# showing a second held one reads past it.
+    let mut words = words;
+    (words[3], words[5]) = (words[3] | 1 << 16, words[5] | 1 << 4);
+    let levels = Image::from_words(words).expect("two levels");
+    assert!(!levels.is(&Target { address, layout }), "two levels");
+    words[5] &= !(0xf << 4);
+    let clamped = Image::from_words(words).expect("one level held");
+    assert!(
+        clamped.is(&Target { address, layout }),
+        "a view past the held level"
+    );
 }

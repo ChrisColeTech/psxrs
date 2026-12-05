@@ -15,12 +15,10 @@ use os::GuestAccess;
 use super::reader::Reader;
 use super::refuse;
 use crate::model::Error;
-use crate::model::gfx10::surfaces::{Format, Rendered, Target};
+use crate::model::gfx10::surfaces::{Format, Rendered, Target, UNCOMPRESSED_KEY as UNCOMPRESSED};
 
 /// `CB_COLOR0_CLEAR_WORD0`.
 const CLEAR_WORD: usize = 0x323;
-/// The code of uncompressed blocks.
-const UNCOMPRESSED: u8 = 0xff;
 
 /// Checks that the targets may be drawn into; with each is whether the draw uses what it held.
 /// Nothing is known about that for a new target, as its memory isn't read, unless its DCC keys

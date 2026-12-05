@@ -1,4 +1,7 @@
-//! Render targets: host images keyed by guest address.
+//! Render targets: host images keyed by guest address. Reading one back: `target_read.rs`.
+
+#[path = "target_read.rs"]
+mod target_read;
 
 use ash::vk;
 
@@ -7,7 +10,7 @@ use super::zeros::{Fill, ZEROS, fill};
 use crate::model::Error;
 use crate::services::flushes::Flush;
 use crate::services::new_targets::counted;
-use crate::services::platform::resources::{HostBuffer, Image, Parts, four_byte_texels, layers};
+use crate::services::platform::resources::{Image, Parts};
 use crate::services::renderer::request::TargetSpec;
 use crate::services::renderer::textures::target_views::view_family;
 
@@ -19,16 +22,6 @@ pub(super) struct Target {
     /// The draws recorded into it so far. A part copied at one count shows what any later
     /// draw would copy until this changes (`parts.rs`, shared parts).
     pub writes: u64,
-}
-
-/// How many bytes a read-back of `extent` texels takes. Its readers expect four bytes a
-/// texel, so any other format is refused by name: its copy would go past the buffer's end.
-fn read_bytes(format: vk::Format, extent: vk::Extent2D) -> Result<u64, Error> {
-    if !four_byte_texels(format) {
-        let reason = format!("reading back a target of format {format:?}");
-        return Err(Error::Unsupported(reason));
-    }
-    Ok(u64::from(extent.width) * u64::from(extent.height) * 4)
 }
 
 impl RenderDevice {
@@ -148,53 +141,4 @@ impl RenderDevice {
             value,
         )
     }
-
-    /// The top-left `width` x `height` texels of the colour target at `address`, as tight rows
-    /// of its own bytes; `None` when nothing was rendered there.
-    pub fn read_target(
-        &mut self,
-        address: u64,
-        width: u32,
-        height: u32,
-    ) -> Result<Option<Vec<u8>>, Error> {
-        self.finish(Flush::TargetShown)?;
-        let Some(target) = self.targets.get_mut(&address) else {
-            return Ok(None);
-        };
-        let color = vk::ImageAspectFlags::COLOR;
-        if target.image.aspect != color || target.fresh {
-            return Ok(None);
-        }
-        let extent = vk::Extent2D {
-            width: width.min(target.spec.width),
-            height: height.min(target.spec.height),
-        };
-        let bytes = read_bytes(target.spec.format, extent)?;
-        let staging = HostBuffer::read_back(&self.context, bytes)?;
-        let (device, image) = (self.context.device.clone(), &mut target.image);
-        self.commands.run(None, None, |buffer| {
-            let reading = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
-            image.transition(buffer, reading);
-            let region = [vk::BufferImageCopy::default()
-                .image_subresource(layers(color))
-                .image_extent(extent.into())];
-            // SAFETY: the image is in the transfer layout, the region is inside it, and the
-            // staging buffer holds width x height texels of its format (`read_bytes`).
-            unsafe {
-                device.cmd_copy_image_to_buffer(
-                    buffer,
-                    image.image,
-                    reading,
-                    staging.buffer,
-                    &region,
-                )
-            };
-            Ok(())
-        })?;
-        Ok(Some(staging.bytes()[..bytes as usize].to_vec()))
-    }
 }
-
-#[cfg(test)]
-#[path = "tests/targets.rs"]
-mod tests;

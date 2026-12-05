@@ -1300,6 +1300,55 @@ words and the device (validation layer silent), but not against console pictures
 over a PS4 SRGB target now reads raw bytes (as the console does), not run on a PS4 title.
 Fast-clear code 0x20 (the register colour) and 0xff keys after a draw still stop by name.
 
+### A drawn target's memory used again (from `ba68689e`, gameplay-60fps `da26f050` merged)
+
+**Merge.** gameplay-60fps brought `VK_KHR_fragment_shader_barycentric` (W-BUFFERS batch 9)
+beside this branch's `VK_KHR_maintenance5`: both are kept (detection, chaining, enabling,
+refusals, tests over all five optional extensions). `device_features.rs` would have passed
+200 lines, so the extension list, `listed` and the chained features moved to
+`platform/device_extensions.rs`.
+
+1. **A colour target's texels are put in its memory when the memory is used** (`gpu`
+   `renderer/gfx10/target_back.rs`, `model/gfx10/surfaces/memory.rs`,
+   `platform/render/target_read.rs`). u13's stop: a `DMA_DATA` copy into the first 0xf00
+   bytes of the drawn target `0x1060480000`. On the console memory is memory: the draws
+   left their texels there, the copy replaces those bytes and the rest keeps them. Now a use
+   of a drawn colour target's memory by the queue or a dispatch (`use_memory`, as for a
+   stored image) first takes the device's whole target (`RenderDevice::take_target`: four
+   bytes or one a texel, after every draw recorded before it), lays it out as its swizzle
+   mode places it (`Target::surface`: whole 256-byte rows, or mode 27's 64 KiB render
+   blocks through W-DEVICE-IMAGES' equations, `model/tiling/equations.rs`, which were
+   checked against the console tiler's offsets), writes it to guest memory, writes 0xff
+   (uncompressed, rps5e `dcc.rs:21`) over its DCC keys if it has them, and forgets the target
+   on the device and in `Rendered`. Then the use goes on as for any memory. A depth target's
+   memory is still refused by name (the HTILE rule depends on it). With the draw log on,
+   each read-back prints its layout.
+2. **A T# with more than one level or layer is not its target** (`gpu`
+   `model/gfx10/descriptors.rs` `Image::is`). Since W-DEVICE-IMAGES' levels (`dc2fff94`) a
+   T# may hold levels, and `is` did not compare them: a two-level surface over a one-level
+   target was sampled as the target. Now its last level and layer must be 0 (a view past
+   the held levels is clamped to them, so one naming level 1 over one held level is still
+   the target). Found by the merge's device run: `gfx10_textured`
+   `a_texture_that_is_not_a_whole_target_stops_by_name` had failed since `589e3c80` on both
+   branches (opt-in, not in CI): it expected a mode-27 texture in free memory to be refused
+   (now read through the equations) and an SRGB T# over a UNORM target to be refused (taken
+   since `811435b0`). The test now uses a T# holding two levels and an integer (UINT) read.
+
+**Tests.** `gpu gfx10_target_memory` (4: the surface's bytes are exactly the memory the
+target covers for mode 27 at four and one bytes and linear rows; texels land where the render
+equations put them, (1,0) at 4, (0,1) at 0x10, (8,0) at 0x100, (0,8) at 0x1100, (8,8) at
+0x1000, the next 128 across at 0x10000, and read back the same; depth and other modes refused
+by name; a colour target is found through its texels and its keys, a depth target's memory
+is not, and after `forget` the memory may be used). `resources::texels`
+(`read_back_bytes`). Device (opt-in, bus 04, validation layer):
+`render::target_read::tests::a_taken_target_is_all_its_texels_and_then_gone` (RGBA, BGRA,
+A8 and R8 targets drawn, taken whole in their own bytes, then gone). `gfx10_texture_words`
+`an_srgb_texture_over_a_unorm_target_is_the_target` (a T# holding two levels is not the
+target, it was before; one naming a level past the held one is). Device run of the merge
+(`4fb9afde`, `PSXRS_VULKAN=1`, vksdk-x validation layer, bus 04): 1,997 passed, the one
+failure the stale test above, no validation message, every device on PCI bus 04; after it,
+`gfx10_textured` 3 of 3 and the new device test pass with the layer silent.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
