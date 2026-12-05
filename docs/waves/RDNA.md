@@ -1359,6 +1359,60 @@ device proof and the PS4 fingerprint.
   are near it), shared files through the lead, `v_mov_b32` modifiers are the picture
   agent's (`formats/gfx10/vector.rs` `modify`).
 
+## W-BUFFERS batch 7: VOP3P and the 16-bit float rows (2026-12-05)
+
+The single shader agent's first batch. Merged `gameplay-60fps` at `1210d472` (fast-forward)
+and `aa934028` (`9f8594fd`) first.
+
+| Rule | How it is checked |
+|---|---|
+| **VOP3P decode** (`formats/gfx10/vop3p.rs`): opcode bits 16-22, bits 23-25 clear; `op_sel` (word 0 bits 11-13), `op_sel_hi` (word 1 bits 27-28, word 0 bit 14), `neg_lo` (word 1 bits 29-31), `neg_hi` (word 0 bits 8-10), clamp; a literal as any source. Rows: `v_pk_add/sub_i16`, `v_pk_lshlrev_b16`, `v_pk_fma/add/mul/min/max_f16`, `v_fma_mix_f32`, `v_fma_mixlo/hi_f16` (LLVM `VOP3Pe_gfx10`); other numbers refused by name | `gfx10_refusals` (`v_pk_mad_i16` refused; MTBUF still refused) |
+| **A 16-bit source reads an inline float as a 16-bit float** in the low half, 0 above (`HALF_FLOATS`; rps5e `src_f16_word`); integer constants keep their 32 bits. Packed sources are always 16-bit; a mixed source is when its `op_sel_hi` bit is set | cases with `2.0`, `-1.0`, `0.5` in both lists |
+| **A 16-bit result is rounded once**, to nearest even with denormals (the programs' float mode), in integer operations (`translate/gfx10/half_round.rs`): Vulkan leaves a conversion's rounding to the device. For +, -, x of 16-bit floats the 32-bit result's second rounding changes nothing (24 >= 2 x 11 + 2); a fused multiply-add passes what its 32-bit sum lost (Boldo-Muller `ErrFma`, and a product below 2^-60 as its sign, which a device's flushed denormals would otherwise lose) to break a tie. **Console fact:** rps5e's 64 hardware rows (`tests/vectors/valu_mix_rounding.rs`) round `v_fma_mixlo_f16`'s exact product-sum once, so LLVM's `fptrunc(fma)` reading (two roundings) is not the console's | `mixed_half_results_are_the_consoles` (64 measured rows: interpreter and translation); `a_vanishing_product_breaks_a_tie`; the CPU evaluator caught dropping the loss at once (`f89f` for `f89e`) |
+| **Packed math**: each half from `op_sel` (low) or `op_sel_hi` (high), negated by `neg_lo`/`neg_hi`, widened, computed, clamped, rounded; integer halves wrap at 16 bits (a clamp or negation of integer halves refused by name). **Mixed**: a 16-bit source's half from `op_sel`; `neg_hi` is the absolute value, `neg_lo` the negation (rps5e `src_mix`); `v_fma_mix_f32` is one 32-bit fused multiply-add | 20 VOP3P cases against the interpreter (`gfx10_packed`), 1,296 inputs each |
+| **gfx10 keeps the other half of a 16-bit result** (LLVM `GCNSubtarget::zeroesHigh16BitsOfDest`: "On gfx10, all 16-bit instructions preserve the high bits"; rps5e `write_vgpr_half`): `op_sel` bit 3 (VOP3) names the half; a register nothing wrote gives 0 for the other half. In SDWA form the 16 bits are extended with zeros and SDWA places them, so an f16 SDWA instruction always keeps its `Control::Sdwa` (even with whole-dword selects). `v_cvt_f16_f32` was gfx7's row, which clears the high half: it is gfx10's own now | `v_cvt_f16_f32_sdwa dst WORD_1 PRESERVE`, `v_mul_f16_sdwa dst DWORD PAD`, the mixhi cases |
+| **16-bit float rows** (`f`: 16-bit sources, `F`: 16-bit result; `lower/half.rs`, `translate/gfx10/half_ops.rs`, `half_parts.rs`): `v_add/sub/subrev/mul/min/max_f16`, `v_fma_f16`, `v_min3/max3/med3_f16`, `v_pack_b32_f16`, every `v_cmp_*_f16` and `v_cmpx_*_f16` (outcomes 0-7 at 0xc8, 8-15 at 0xe8, cmpx 0x10 above), `v_rcp/sqrt/rsq/log/exp/sin/cos_f16` (inexact: the 32-bit operation, rounded once), `v_cvt_f16_f32`, `v_cvt_f32_f16`. Modifiers act on the 16-bit sign, also under an SDWA word select (a byte select with one stays refused); VOP3 `op_sel` picks each source's half; an output scale on a 16-bit result is refused by name | 21 + 10 + 8 cases against the interpreter (`gfx10_packed`) |
+
+The test interpreter (`interpreter/packed.rs`, `half.rs`) computes each 16-bit result from an
+exact 64-bit sum and its error (`two_sum`), rounded once; it shares nothing with the
+translator. The device tests now share `gpu/tests/support/gfx10_runner.rs`; the 16-bit ones
+are `gpu gfx10_halves`.
+
+**Device, bus 02** (RTX 5090; before each run: foreground a terminal, no psxrs process on
+bus 02 (the picture agent's `psxrs-build` was on bus 04 for the last one), CPU idle but for
+the session): `gpu gfx10_halves`: every VOP3P, f16 and integer-half case, 1,296 inputs each,
+**0 wrong** (inexact ones within one 16-bit step, sine and cosine within Vulkan's 2^-11);
+**the 64 measured rows: 0 of 64 differ** (2 differed before the tiny-product rule: the
+device flushed the 2^-130 and 2^-128 products). `gpu gfx10_arithmetic` with the mixed
+f32 and the f16 compare and conversion cases beside the old ones: every case, 0 wrong.
+
+**Counts (GTA VI; base `9f8594fd` measured in a scratch checkout, then this batch):**
+
+| | dispatchable compute (alone + with a check) | graphics passing `spirv-val` (pixel + vertex) | scan, every instruction has a rule (compute, pixel) |
+|---|---|---|---|
+| `9f8594fd` | 534 (5 + 529) | 1,610 (1,015 + 595) | 943, 1,157 |
+| VOP3P | 556 (5 + 551) | 1,638 (1,035 + 603) | 1,035, 1,184 |
+| + 16-bit float rows | **562** (5 + 557) | **1,639** (1,035 + 604) | **1,063, 1,188** |
+
+0 rejected by `spirv-val`. PS4: fingerprint `e25a52b21ceb6470` over all modules of the eight
+titles, unchanged. After merging `gameplay-60fps` at `d6667d33`: workspace fmt, clippy
+(warnings denied), tests and the line limits clean.
+
+**Slip:** two visibility-only edits in test files were made with `sed`
+(`interpreter/packed.rs`: `two_sum`, `half_of`, `clamped` made `pub(super)`;
+`interpreter/vector.rs`: `selected`, `placed`, `result` made `pub(super)`).
+
+The pixel count barely moves because the f16 programs also use
+`v_interp_p1ll_f16`/`v_interp_p2_f16` (4,085 programs) and cross-lane forms.
+
+**Next (ranked by programs unblocked, `shader-gfx10-programs.tsv`):** cross-lane (pixel:
+397 programs need only it, 976 with the f16 rows done; compute 89); then `v_interp_*_f16`
+(needs a design: an attribute channel holds two 16-bit floats, so the vertex side's packed
+parameter exports and the pixel side's interpolation must agree on two varyings); MTBUF;
+global addresses; `s_getpc/s_swappc`; buffer atomics; the picture agent's two rows
+(`image_sample_a` with a V# built past the draw's words; `v_movrels_b32`, 169 uses in 27
+programs). `v_pk_fmac_f16` (VOP2, 10 programs) and `v_cvt_u16_f16` remain unread.
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures
