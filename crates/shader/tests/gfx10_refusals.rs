@@ -76,8 +76,12 @@ fn classes_and_opcodes_outside_the_table() {
 #[test]
 fn forms_outside_the_table() {
     check(&[
-        // v_mov_b32_dpp v1, v2 quad_perm:[0,1,2,3] row_mask:0xf bank_mask:0xf
-        (&[0x7e02_02fa, 0xff00_e402], "DPP", "250"),
+        // Not from llvm-mc: v_mov_b32_dpp v1, v2 with pattern 0x130 (gfx9's wave_shl:1), which
+        // gfx10 doesn't assign
+        (&[0x7e02_02fa, 0xff01_3002], "DPP", "0x130 is not assigned"),
+        // Not from llvm-mc (it has no gfx10 compare in DPP form): v_cmp_eq_u32 vcc, v2, v3 with
+        // a DPP16 dword, quad_perm:[0,1,2,3]
+        (&[0x7d84_06fa, 0xff00_e402], "encoding form", "in DPP form"),
         // v_mov_b32_dpp v1, v2 dpp8:[0,1,2,3,4,5,6,7]
         (&[0x7e02_02e9, 0xfac6_8802], "DPP", "233"),
         // v_add_f32_e64 v1, v2, v3
