@@ -70,6 +70,18 @@ fn chunks_carry_locus_mask_label_and_mchunk_sizes() {
     );
 }
 
+/// A PS5 package's file says `plgx` and has the same layout: the same file reads the same.
+#[test]
+fn ps5_files_have_the_same_layout() {
+    let mut ps5 = file();
+    ps5[..4].copy_from_slice(b"plgx");
+    let parsed = playgo::parse("playgo-chunk.dat", &ps5).expect("plgx");
+    assert_eq!(
+        parsed,
+        playgo::parse("playgo-chunk.dat", &file()).expect("plgo")
+    );
+}
+
 #[test]
 fn inconsistent_files_are_refused_by_field() {
     let mut magic = file();

@@ -173,6 +173,45 @@ brings in (12 s).
   kept objects miss. Then, in order: AMM (the 8.5 TiB span is in since W-ABI), the AGC items
   owed above (DmaData, fused shaders, the ACB set and `SubmitAcb`, device compute), and the
   rest of the list below.
+- **Batch 4 (from `89f44a2b`), AGC owed after batch 3** (`cf539d71`): `sceAgcDcbDmaData` and
+  the gfx10 `DMA_DATA` (copy, fill, prefetch through the checked view; GDS and register
+  sources stop by name); the ACB set (`AcbAcquireMem`, `AcbEventWrite`, `AcbWriteData`,
+  `AcbWaitRegMem`; the compute queue's wait notes have no flag, which the decoder now takes);
+  `sceAgcDriverSubmitAcb` through `AgcQueue::submit_compute`, run on the same parser in order
+  with graphics, each compute queue with its own state; the fused-shader pair (rps5e's
+  registers; AnyPS5 also copies the programs into its own memory); `SetTFRing`, `GetTFRing`,
+  `SetHsOffchipParam`; `sceAgcDebugRaiseException` (logged). `scePthreadRwlockTimed*`
+  (`ec05c0e3`). Dispatches still stop by name (no device compute yet).
+- **GTA VI build 2 failed at the part link** (exit 1 after 3,280 s, every object compiled):
+  `lift-part-00` found no import library. The part link runs in the stage folder, which is a
+  verbatim path (`\\?\D:\...`), and lld's `-L` takes no verbatim folder; a relative `--outdir`
+  also left the paths relative to the wrong folder. Fixed (`86c64428`, `2381ed02`:
+  `toolchain/link_paths.rs`, a failed link now names its folder and command). Build 5 then
+  linked from the cache in 655 s: six parts, the W-ABI layout. W-ABI's "a part title was
+  linked only in the probes" is now proven on a real title.
+
+## Runs 4 onward (2026-12-05, bus 02, `gta6-smoke`, the branch's `psxrs-build`)
+
+Each stop was fixed and the run repeated (a host rebuild of seconds, no game rebuild):
+
+| Run | Stop at 1.3 s | Fix |
+|---|---|---|
+| 4 | `sceSysmoduleLoadModule(0x10f)`: only the PS4 id table | the PS5's public ids (AnyPS5 `kPublicModuleIds`), `da06aad0` |
+| 5 | `sceNpEntitlementAccessInitialize` | libSceNpEntitlementAccess signed out, no add-on (9 calls) |
+| 6 | `sceCoredumpRegisterCoredumpHandler` | libSceCoredump outside a core dump (7 calls) |
+| 7 | `scePthreadAttrSetguardsize` | kept on the attribute object |
+| 8 | `sceAppContentAppParamGetInt`: no `param.sfo` | a PS5 title's `param.json` `userDefinedParamN` |
+| 9 | `sceNpGetAccountCountryA` | country, age, reachability, the reachability and premium callbacks, signed out |
+| 10 | `lift-image` halted: an indirect call at `0x141cc282a` to `0x14440cbd0`, which no lifted function starts | below |
+
+**Run 10's stop is a loader matter.** `0x14440cbd0` lies in a 16 KiB gap (`0x144409080` to
+`0x14440d120`) of AVX kernels with no unwind record or symbol; `lea rcx,[rip+...]` at
+`0x141cc1f12`, `0x141cc318d` and `0x1443a8b5e` takes it (with `0x14440ce70` and
+`0x14440ae00`), and nothing else roots it. Fix (`00250715`): a RIP-relative `lea` among the
+decoded instructions whose target is in an executable segment and is no decoded instruction
+is a demand root (`loader/src/analysis/taken_roots.rs`). It changes the lifted program, so
+GTA VI builds again (build 6, from the cache where chunks are unchanged).
+
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and

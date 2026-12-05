@@ -26,3 +26,6 @@ pub const PFSC_MAGIC: [u8; 4] = [0x50, 0x46, 0x53, 0x43];
 /// `sce_sys/playgo-chunk.dat`: `plgo` (shadPS4Plus `core/file_format/playgo_chunk.h:11`, and the
 /// first bytes of every DUMPS title's file).
 pub const PLAYGO_MAGIC: [u8; 4] = *b"plgo";
+/// A PS5 package's `playgo-chunk.dat`: `plgx`, the same layout (rps5e `ps5hle/playgo.rs:9-10,81`,
+/// AnyPS5 `libScePlayGo/Export.cpp:64`; GTA VI's file size and tables are where `plgo` has them).
+pub const PLAYGO_MAGIC_PS5: [u8; 4] = *b"plgx";

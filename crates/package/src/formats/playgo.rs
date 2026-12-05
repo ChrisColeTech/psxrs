@@ -3,7 +3,7 @@
 //! (shadPS4Plus `core/file_format/playgo_chunk.cpp:16-63`). Every table is checked against the
 //! file before it is read.
 
-use crate::constants::magic::PLAYGO_MAGIC;
+use crate::constants::magic::{PLAYGO_MAGIC, PLAYGO_MAGIC_PS5};
 use crate::constants::playgo as layout;
 use crate::model::error::{Error, Reason};
 
@@ -83,7 +83,7 @@ pub fn parse(file: &str, data: &[u8]) -> Result<PlayGo, Error> {
         data,
     };
     let magic = reader.bytes(0, 4, "playgo magic")?;
-    if magic != PLAYGO_MAGIC {
+    if magic != PLAYGO_MAGIC && magic != PLAYGO_MAGIC_PS5 {
         let mut found = [0u8; 4];
         found.copy_from_slice(magic);
         let reason = Reason::BadMagic {
