@@ -4,6 +4,7 @@ use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange, OtherAccess};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
 use super::dispatch_records::check_record;
+use super::dispatch_texels::{TexelPlace, texel_place};
 use super::draw_values::DrawValues;
 use super::memory_access::Place;
 use super::thread_address::{ThreadAddress, ThreadAddresses};
@@ -12,11 +13,19 @@ use crate::constants::DWORD_BYTES;
 
 const DWORD: u64 = DWORD_BYTES as u64;
 
-/// A store's binding, its memory, and where each thread's dword is in it.
+/// Where each thread's store is in its binding.
+#[derive(Clone, Copy)]
+enum StorePlace {
+    /// A dword's first byte.
+    Bytes(ThreadAddress),
+    Texel(TexelPlace),
+}
+
+/// A store's binding, its memory, and where each thread's store is in it.
 pub(super) struct Store {
     binding: u32,
     range: MemoryRange,
-    address: ThreadAddress,
+    place: StorePlace,
 }
 
 impl DispatchModule {
@@ -26,11 +35,7 @@ impl DispatchModule {
         let mut needed = vec![false; program.values.len()];
         let places = self.accesses.iter().flat_map(|access| {
             let record = access.record.map(|(index, inside)| [index, inside]);
-            access
-                .place
-                .value()
-                .into_iter()
-                .chain(record.into_iter().flatten())
+            access.place.values().chain(record.into_iter().flatten())
         });
         let mut open: Vec<ValueId> = places.collect();
         while let Some(id) = open.pop() {
@@ -63,12 +68,14 @@ impl DispatchModule {
             // The bytes that one step of the address moves.
             let (id, unit) = match access.place {
                 Place::Image => continue,
-                // Not yet: each coordinate's thread address, and that no two threads' texels
-                // are the same once the ones outside the image are dropped.
-                Place::Texel(_) => {
-                    return refuse(format!(
-                        "an image store through binding {binding} has no check yet"
-                    ));
+                Place::Texel(coordinates) => {
+                    let place = texel_place(binding, coordinates, &addresses, threads)?;
+                    stores.push(Store {
+                        binding,
+                        range,
+                        place: StorePlace::Texel(place),
+                    });
+                    continue;
                 }
                 Place::Dword(id) => (id, DWORD),
                 Place::Byte(id) => (id, 1),
@@ -96,7 +103,7 @@ impl DispatchModule {
                 stores.push(Store {
                     binding,
                     range,
-                    address,
+                    place: StorePlace::Bytes(address),
                 });
             }
         }
@@ -118,15 +125,20 @@ impl DispatchModule {
                     }
                     continue;
                 }
-                let (first, second) = (store.address, other.address);
+                let meet = |what| format!("two threads may store to the same {what} of binding");
+                // One thread's texel stores at the same place run in program order.
+                let (first, second) = match (store.place, other.place) {
+                    (StorePlace::Bytes(first), StorePlace::Bytes(second)) => (first, second),
+                    (StorePlace::Texel(first), StorePlace::Texel(second)) if first == second => {
+                        continue;
+                    }
+                    _ => return refuse(format!("{} {}", meet("texel"), store.binding)),
+                };
                 let base = first.base.min(second.base);
                 let end = u64::from(first.base.max(second.base)) + DWORD;
                 let apart = first.apart(threads.counts, end - u64::from(base));
                 if first.factors != second.factors || !apart {
-                    return refuse(format!(
-                        "two threads may store to the same bytes of binding {}",
-                        store.binding
-                    ));
+                    return refuse(format!("{} {}", meet("bytes"), store.binding));
                 }
             }
         }

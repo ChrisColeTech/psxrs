@@ -14,6 +14,16 @@ use shader::{
 const S_ENDPGM: u32 = 0xbf81_0000;
 /// v_mov_b32 v4, v0; v5, v1; v6, v2; v3, v0: the coordinates and a fourth channel.
 const MOVES: [u32; 4] = [0x7e08_0300, 0x7e0a_0301, 0x7e0c_0302, 0x7e06_0300];
+/// v_lshl_add_u32 v4, s8, 3, v0; v_lshl_add_u32 v5, s9, 3, v1; v_mov_b32 v6, s10; v3, v0:
+/// each thread's place in the dispatch, for groups of 8 x 8 x 1.
+const PLACES: [u32; 6] = [
+    0xd746_0004,
+    0x0401_0608,
+    0xd746_0005,
+    0x0405_0609,
+    0x7e0c_020a,
+    0x7e06_0300,
+];
 /// image_store v[0:3], v[4:6], s[0:7] dmask:0xf dim:SQ_RSRC_IMG_3D
 const STORE_3D: [u32; 2] = [0xf020_0f10, 0x0000_0004];
 /// The same with dmask 0x7 (data v[0:2]).
@@ -73,11 +83,35 @@ fn a_3d_store_of_four_channels_compiles_to_a_guarded_image_write() {
         })
         .collect();
     assert_eq!(stores, [3], "one store with three coordinates");
-    // The dispatch's check doesn't take a texel store yet (docs/waves/GTA6.md, picture track).
-    let size = shader::DispatchSize::Groups([1; 3]);
+    // One group: each thread's numbers are its texel.
+    valid(&support::dispatch::spirv(&module, &user_data));
+    // Two groups along x store to the same texels: x ignores the group.
+    let size = shader::DispatchSize::Groups([2, 1, 1]);
     let checked = support::dispatch::run(&module, size, &user_data, |_| ());
-    let error = checked.expect_err("no check for a texel store yet");
-    assert!(error.to_string().contains("an image store"), "{error}");
+    let error = checked.expect_err("two groups, the same texels");
+    assert!(error.to_string().contains("coordinate 0"), "{error}");
+    // Along z nothing follows the groups.
+    let size = shader::DispatchSize::Groups([1, 1, 2]);
+    let checked = support::dispatch::run(&module, size, &user_data, |_| ());
+    let error = checked.expect_err("two groups, the same texels");
+    assert!(error.to_string().contains("the same texel"), "{error}");
+}
+
+#[test]
+fn a_store_at_each_threads_place_in_the_dispatch_passes_its_check() {
+    // As GTA VI's 373d02fd: x and y are the group's number times 8 plus the thread's, z the
+    // group's, in a dispatch of [5, 5, 33] groups.
+    let user_data = t_sharp(TYPE_3D);
+    let words = [&PLACES[..], &STORE_3D].concat();
+    let module = compile_dispatch(&binary(&words, user_data.clone(), RESOURCES_8)).expect("ok");
+    let size = shader::DispatchSize::Groups([5, 5, 33]);
+    let spirv = support::dispatch::run(&module, size, &user_data, |inputs| inputs.spirv.to_vec());
+    valid(&spirv.expect("checked"));
+    // With y following x too, two threads meet.
+    let words = [&PLACES[..2], &[0x7e0a_0300], &PLACES[4..], &STORE_3D].concat();
+    let module = compile_dispatch(&binary(&words, user_data.clone(), RESOURCES_8)).expect("ok");
+    let error = support::dispatch::run(&module, size, &user_data, |_| ()).expect_err("meet");
+    assert!(error.to_string().contains("coordinate 1"), "{error}");
 }
 
 #[test]
