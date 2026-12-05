@@ -59,6 +59,8 @@ pub enum Encoding {
     Mubuf,
     Mimg,
     Exp,
+    /// Global loads: `Control::Immediate` holds the signed 12-bit offset as encoded.
+    Flat,
 }
 
 /// One row of the gfx10 opcode table.
