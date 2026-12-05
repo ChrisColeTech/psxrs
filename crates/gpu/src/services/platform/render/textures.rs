@@ -151,6 +151,8 @@ impl Textures {
             levels: surface.levels,
             layers: surface.layers,
             depth: key.volume.then_some(surface.depth),
+            line: key.line,
+            mutable: false,
         };
         let extent = vk::Extent2D {
             width: surface.width,

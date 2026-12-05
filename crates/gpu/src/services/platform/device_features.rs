@@ -35,6 +35,9 @@ pub(crate) struct Supported {
     /// view's (`shaderStorageImageWriteWithoutFormat`). A dispatch that stores to an image
     /// needs it, and is refused by name without it.
     pub storage_without_format: bool,
+    /// A storage image is read the same way (`shaderStorageImageReadWithoutFormat`): a
+    /// dispatch that reads an image it also stores to needs it, and is refused by name without.
+    pub storage_read_without_format: bool,
 }
 
 /// The extensions that only some devices have, in the order that `listed` answers.
@@ -125,6 +128,7 @@ impl Supported {
             rectangles: on(features.geometry_shader) && on(features.pipeline_statistics_query),
             exact_samples: on(features.occlusion_query_precise),
             storage_without_format: on(features.shader_storage_image_write_without_format),
+            storage_read_without_format: on(features.shader_storage_image_read_without_format),
         }
     }
 
@@ -139,6 +143,7 @@ impl Supported {
             .pipeline_statistics_query(self.rectangles)
             .occlusion_query_precise(self.exact_samples)
             .shader_storage_image_write_without_format(self.storage_without_format)
+            .shader_storage_image_read_without_format(self.storage_read_without_format)
     }
 }
 

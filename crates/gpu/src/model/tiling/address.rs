@@ -55,7 +55,7 @@ impl Surface {
             (Arrangement::Swizzled { mode }, _) => {
                 let thick = self.mode.order == Order::Thick;
                 return match super::Swizzle::new(mode, self.element_bytes, thick) {
-                    Ok(swizzle) => Self::swizzled_offset(&swizzle, level, at),
+                    Ok(found) => Self::swizzled_offset(&found, level, at, swizzle),
                     Err(_) => u64::MAX,
                 };
             }

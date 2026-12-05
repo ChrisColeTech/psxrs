@@ -6,6 +6,7 @@ pub mod descriptors;
 pub mod stored_images;
 pub mod surfaces;
 mod texture_formats;
+mod texture_shape;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Bank {

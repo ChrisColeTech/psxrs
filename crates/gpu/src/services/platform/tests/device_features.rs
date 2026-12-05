@@ -68,6 +68,7 @@ fn only_the_supported_extensions_are_turned_on() {
             depth_clamp_control: clamp,
             robust_buffers: robust,
             storage_without_format: false,
+            storage_read_without_format: clamp,
         };
         let expected = [(range, RANGE), (clamp, CLAMP), (robust, ROBUST)];
         let expected: Vec<&CStr> = expected
@@ -82,5 +83,13 @@ fn only_the_supported_extensions_are_turned_on() {
             .collect();
         assert_eq!(names, expected);
         assert_eq!(supported.features().robust_buffer_access, u32::from(robust));
+        let read = supported
+            .features()
+            .shader_storage_image_read_without_format;
+        assert_eq!(
+            read,
+            u32::from(clamp),
+            "a stored image's read is on only when supported"
+        );
     }
 }
