@@ -10,8 +10,10 @@
 //! `agc/driver.rs:189-194` and `agc/pm4/queue.rs:281` (it waits, and the frame boundary resets
 //! the queue), AnyPS5 `PacketExecution.cpp` (`submission.suspend` resets the graphics state).
 //!
-//! `sceAgcDriverAgrSubmitDcb` stops by name: rps5e refuses it unless asynchronous graphics was
-//! set up, and AnyPS5 does not.
+//! `sceAgcDriverSubmitAcb(queue, description *)`: a compute buffer (`submit_compute`); an empty
+//! one runs nothing; a queue outside `0x20..0x59` or no description stops by name (AnyPS5
+//! `Submit/src/Acb.cpp` stops, rps5e `driver.rs:161-179` drops it). `sceAgcDriverAgrSubmitDcb`
+//! stops by name: rps5e refuses it unless asynchronous graphics was set up, AnyPS5 always.
 //!
 //! With a dump folder set, some buffers (the first ones, unless told otherwise) and their
 //! packet lists (`listing`) are saved there before they run. reference-matched for the
@@ -33,6 +35,9 @@ use crate::{Args, CommandBuffer, Registry, RegistryError, Value};
 
 const DCB: &str = "sceAgcDriverSubmitDcb";
 const AGR: &str = "sceAgcDriverAgrSubmitDcb";
+const ACB: &str = "sceAgcDriverSubmitAcb";
+/// The compute queues' ids (AnyPS5 `SubmissionRing.hpp`, its `SubmissionQueueEnd`).
+const COMPUTE_QUEUES: std::ops::Range<u32> = 0x20..0x59;
 const SUSPEND: &str = "sceAgcSuspendPoint";
 /// The folder some submitted buffers are written to. Their contents are the title's, so it
 /// belongs under the ignored `target`.
@@ -68,8 +73,9 @@ pub fn register_agc_submit(
         count: AtomicU32::new(0),
     });
     type Call = fn(&Submits, &dyn Args) -> Result<u64, RegistryError>;
-    let calls: [(&str, &str, &str, usize, Call); 3] = [
+    let calls: [(&str, &str, &str, usize, Call); 4] = [
         (DRIVER, "UglJIZjGssM", DCB, 1, Submits::graphics),
+        (DRIVER, "gSRnr79F8tQ", ACB, 2, Submits::compute),
         (DRIVER, "AhGvpITrf4M", AGR, 1, |_, args| {
             let words = read(args, value(args, 0), 3)?;
             let detail = format!("the asynchronous graphics queue, description {words:x?}");
@@ -116,6 +122,29 @@ impl Submits {
         let memory = &*self.display.0.memory;
         self.queue
             .submit(CommandBuffer { address, bytes }, &self.display, memory)?;
+        Ok(0)
+    }
+
+    /// `(queue, description *)`: an empty buffer (no address or no words) runs nothing.
+    fn compute(&self, args: &dyn Args) -> Result<u64, RegistryError> {
+        let (queue, description) = (value(args, 0) as u32, value(args, 1));
+        if !COMPUTE_QUEUES.contains(&queue) || description == 0 {
+            let detail = format!("queue {queue:#x}, description at {description:#x}");
+            return Err(refuse(ACB, detail));
+        }
+        let words = read(args, description, 3)?;
+        let address = u64::from(words[0]) | u64::from(words[1]) << 32;
+        let count = words[2];
+        if address == 0 || count == 0 {
+            return Ok(0);
+        }
+        if address & 3 != 0 || count > WORD_LIMIT {
+            return Err(refuse(ACB, format!("{count} words at {address:#x}")));
+        }
+        let (bytes, memory) = (count * 4, &*self.display.0.memory);
+        let buffer = CommandBuffer { address, bytes };
+        self.queue
+            .submit_compute(queue, buffer, &self.display, memory)?;
         Ok(0)
     }
 }

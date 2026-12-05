@@ -23,6 +23,7 @@ pub const INDIRECT_BUFFER: u32 = 0x3f;
 pub const PFP_SYNC_ME: u32 = 0x42;
 pub const EVENT_WRITE: u32 = 0x46;
 pub const RELEASE: u32 = 0x49;
+pub const DMA_DATA: u32 = 0x50;
 pub const ACQUIRE: u32 = 0x58;
 pub const REWIND: u32 = 0x59;
 pub const SHADER_TABLE: u32 = 0x63;

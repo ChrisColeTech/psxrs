@@ -67,6 +67,27 @@ impl AgcQueue for Gfx10Queue {
         gfx10_times::timed(Part::Buffers, || core.execute(buffer, display, guest))
     }
 
+    /// A compute buffer: queued or run at the call as a graphics one is, so it runs in order
+    /// with them.
+    fn submit_compute(
+        &self,
+        queue: u32,
+        buffer: CommandBuffer,
+        display: &dyn AgcDisplay,
+        guest: &dyn GuestAccess,
+    ) -> Result<(), RegistryError> {
+        let core = Arc::clone(&self.core);
+        if let Some((thread, (shown, memory))) = self.queued()? {
+            return thread.push(Box::new(move || {
+                gfx10_times::timed(Part::Buffers, || {
+                    core.execute_compute(queue, buffer, &*shown, &*memory)
+                })
+            }));
+        }
+        let run = || core.execute_compute(queue, buffer, display, guest);
+        gfx10_times::timed(Part::Buffers, run)
+    }
+
     /// The frame's end resets the state after its buffers; a queued one holds the guest while
     /// more than `AHEAD` frames are ahead.
     fn frame_done(&self) -> Result<(), RegistryError> {

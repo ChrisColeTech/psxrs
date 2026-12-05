@@ -29,6 +29,7 @@ mod report;
 mod state;
 mod submission;
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -49,6 +50,9 @@ pub(crate) use state::State;
 pub(crate) struct Core {
     /// The state of the next buffer; `None` starts a frame.
     state: Mutex<Option<State>>,
+    /// Each compute queue's state, by its id. A compute queue's registers stay set from one
+    /// buffer to the next; the frame's end does not reset them (no reference does).
+    compute: Mutex<BTreeMap<u32, Option<State>>>,
     /// Where draws run. Without one, a draw is refused.
     source: Option<Arc<dyn HostSource>>,
     counts: Counts,
@@ -97,6 +101,7 @@ impl Gfx10Queue {
     fn with(source: Option<Arc<dyn HostSource>>) -> Self {
         let core = Core {
             state: Mutex::new(None),
+            compute: Mutex::new(BTreeMap::new()),
             source,
             counts: Counts::default(),
             points: AtomicU64::new(0),

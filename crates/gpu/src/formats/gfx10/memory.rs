@@ -18,7 +18,7 @@
 //! `write_data_native`), AnyPS5 `Execution/src/Pm4.cpp` (`Validate`).
 
 use super::wide;
-use crate::model::gfx10::Command;
+use crate::model::gfx10::{Command, DmaSource};
 
 const POLICY: u32 = 3 << 25;
 
@@ -89,6 +89,45 @@ pub(super) fn write(body: &[u32]) -> Result<Command<'_>, String> {
     Ok(Command::Write {
         address: wide(*low, *high),
         values,
+    })
+}
+
+/// `DMA_DATA` (7 words): the control word (engine bit 0, destination 20-21, its cache policy
+/// 25-26, source 29-30, its cache policy 13-14, blocking 31), the source and destination
+/// addresses, and the bytes (0-25) with the selectors' high bits, the wait and the
+/// confirmation. Selectors: 0 and 3 memory, 1 GDS (with bits 2 and 3 too), source 2 a 32-bit
+/// value, destination 2 nowhere (a prefetch of memory). GDS and the register sources stop
+/// by name.
+pub(super) fn dma(body: &[u32]) -> Result<Command<'_>, String> {
+    let &[control, source_low, source_high, low, high, last] = body else {
+        return refuse("DMA_DATA", body);
+    };
+    let selector = |two: u32, four: u32, eight: u32| match two & 3 | four & 4 | eight & 8 {
+        13 => 1,
+        other => other,
+    };
+    let source = selector(control >> 29, last >> 24, last >> 25);
+    let destination = selector(control >> 20, last >> 25, last >> 26);
+    let memory = |selector: u32| matches!(selector, 0 | 3);
+    let known = control & !(0xe030_0001 | 3 << 13 | POLICY) == 0;
+    let from = wide(source_low, source_high);
+    let source = match source {
+        _ if !known => return refuse("DMA_DATA", body),
+        2 if source_high == 0 && destination != 2 => DmaSource::Fill(source_low),
+        selector if memory(selector) => DmaSource::Memory(from),
+        1 => return Err(format!("DMA_DATA from GDS (not modeled): {body:x?}")),
+        other => return Err(format!("DMA_DATA from source {other}: {body:x?}")),
+    };
+    let destination = match destination {
+        2 => None,
+        selector if memory(selector) => Some(wide(low, high)),
+        1 => return Err(format!("DMA_DATA to GDS (not modeled): {body:x?}")),
+        other => return Err(format!("DMA_DATA to destination {other}: {body:x?}")),
+    };
+    Ok(Command::Dma {
+        source,
+        destination,
+        bytes: last & 0x03ff_ffff,
     })
 }
 
