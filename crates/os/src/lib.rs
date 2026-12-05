@@ -80,6 +80,7 @@ mod startup_heap_api;
 mod startup_heap_trace;
 mod startup_hle;
 mod startup_http;
+mod startup_http2;
 mod startup_http_request;
 mod startup_libc;
 mod startup_memory;
