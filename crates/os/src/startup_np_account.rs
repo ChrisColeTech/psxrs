@@ -9,6 +9,7 @@
 //! checks and the code). The game presence callback is kept and never called: nothing
 //! reports presence to a signed-out user (rps5e answers 0 for the older call of the pair).
 
+mod events;
 mod older;
 mod toolkit;
 
@@ -31,6 +32,8 @@ const NP_ID_BYTES: usize = 36;
 const ACCOUNT_ID_BYTES: usize = 8;
 /// `SceNpOnlineId`: 16 characters, a terminator, padding.
 const ONLINE_ID_BYTES: usize = 20;
+/// `SceNpCountryCode`: two letters, a terminator, padding (rps5e `np_manager.rs:376-386`).
+const COUNTRY_CODE_BYTES: usize = 4;
 
 #[derive(Clone, Copy)]
 struct Callback {
@@ -54,6 +57,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         ("p-o74CnoNzY", "sceNpGetNpId", NP_ID_BYTES),
         ("rbknaUjpqWo", "sceNpGetAccountIdA", ACCOUNT_ID_BYTES),
         ("XDncXQIJUSk", "sceNpGetOnlineId", ONLINE_ID_BYTES),
+        ("JT+t00a3TxA", "sceNpGetAccountCountryA", COUNTRY_CODE_BYTES),
     ] {
         registry.register_with_arity(
             LIB,
@@ -75,6 +79,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         )?;
     }
     toolkit::register(registry)?;
+    events::register(registry)?;
     let callbacks = Shared::default();
     older::register(registry, &callbacks)?;
     let shared = Arc::clone(&callbacks);
