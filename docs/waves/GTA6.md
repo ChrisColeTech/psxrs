@@ -107,4 +107,11 @@ brings in (12 s).
   (`9447a2c4`); APR command buffers and their engine (`51cbfb41`): construct, `SetBuffer`,
   `Reset`, offsets, reads, address writes, counter writes and waits at the console's record
   sizes, submissions on a host worker over guest memory with seven priorities, results and waits
-  by id. Counter forms other than a plain 32-bit counter fail by name.
+  by id. Counter forms other than a plain 32-bit counter fail by name. The 14 AGC measure
+  functions GTA VI imports (`06adcd99`).
+- **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
+  W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
+  imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
+  dispatches, `DmaData`, the ACB set) together with the executor support each packet needs
+  (compute queues first); AudioOut2 and Ajm; the network, NP and Json2 set; the dialogs and small
+  services; PSML; `sceKernelVirtualQuery` with a range table.
