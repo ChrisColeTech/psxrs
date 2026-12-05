@@ -1,6 +1,16 @@
 //! How an image is addressed: its shape, and which mip level a sample reads.
 
-use super::ValueId;
+use super::{ValueId, ValueKind};
+
+impl ValueKind {
+    /// The shape of an image value, whether the draw supplies its T# or works it out.
+    pub fn image_shape(&self) -> Option<ImageShape> {
+        match self {
+            Self::Image { shape, .. } | Self::BuiltImage { shape, .. } => Some(*shape),
+            _ => None,
+        }
+    }
+}
 
 /// The shape an image has for the instructions that address it. A cube is addressed as its
 /// six faces, one layer each: the program computes the face and the face coordinates itself

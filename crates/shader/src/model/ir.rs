@@ -125,8 +125,8 @@ pub enum ValueKind {
     },
     /// A filtered read: as many float coordinates as the image's shape has. With `compare`
     /// the texel is tested against that reference first and channel 0 holds the outcome.
-    /// `offset` moves the read by whole texels, one count per coordinate. `op` says what the
-    /// read gives: a filtered texel, a gather, or the level of detail.
+    /// `offset` moves it by whole texels per coordinate; `clamp` is its least level (`_cl`).
+    /// `op` says what the read gives: a filtered texel, a gather, or the level of detail.
     Sample {
         op: SampleOp,
         image: ValueId,
@@ -135,6 +135,7 @@ pub enum ValueKind {
         level: SampleLevel,
         compare: Option<ValueId>,
         offset: Option<[i8; 3]>,
+        clamp: Option<ValueId>,
     },
     /// One texel by its integer coordinates (`image_load`), from mip `lod` or from mip 0.
     Texel {
@@ -174,9 +175,8 @@ pub enum ValueKind {
     Buffer {
         descriptor: WordPath,
     },
-    /// A V# the program builds in registers from what the draw knows (user data, tables,
-    /// constants and scalar arithmetic on them). The draw works its words out
-    /// (`CompiledShader::built_descriptors`): no lane computes them, so they are not operands.
+    /// A V# built in registers from what the draw knows (user data, tables, constants, scalar
+    /// arithmetic on them): the draw works it out (`built_descriptors`), so not operands.
     BuiltBuffer {
         descriptor: [ValueId; 4],
     },
@@ -187,6 +187,11 @@ pub enum ValueKind {
     Image {
         descriptor: WordPath,
         short_descriptor: bool,
+        shape: ImageShape,
+    },
+    /// A T# the draw works out, as a `BuiltBuffer` (bindless tables too); the instruction's shape.
+    BuiltImage {
+        descriptor: [ValueId; 8],
         shape: ImageShape,
     },
     Sampler {

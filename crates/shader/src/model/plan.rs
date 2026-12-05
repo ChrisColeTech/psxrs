@@ -67,10 +67,21 @@ pub struct BuiltResource {
     pub binding: u32,
 }
 
+/// A T# the draw works out (`ValueKind::BuiltImage`): the draw evaluates `descriptor`'s values
+/// (`CompiledShader::built_images`) and binds the image it describes, in `shape`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BuiltImageResource {
+    pub value: ValueId,
+    pub descriptor: [ValueId; 8],
+    pub shape: ImageShape,
+    pub descriptor_set: u32,
+    pub binding: u32,
+}
+
 /// Bindings are assigned in one descriptor set: buffers, then images, then samplers, each
-/// group ordered by location, then formatted loads in program order, then built V#s in
-/// program order, then the word block when there are any words: the draw words, then each
-/// formatted load's.
+/// group ordered by location, then formatted loads in program order, then built V#s and S#s
+/// in program order, then built T#s in program order, then the word block when there are any
+/// words: the draw words, then each formatted load's.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ResourcePlan {
     pub buffers: Vec<BufferResource>,
@@ -78,6 +89,7 @@ pub struct ResourcePlan {
     pub samplers: Vec<SamplerResource>,
     pub fetched: Vec<FetchedResource>,
     pub built: Vec<BuiltResource>,
+    pub built_images: Vec<BuiltImageResource>,
     pub words: Vec<DrawWord>,
     pub words_binding: Option<u32>,
     /// Where the word block holds a dispatch's size in threads, as three words (x, y, z),

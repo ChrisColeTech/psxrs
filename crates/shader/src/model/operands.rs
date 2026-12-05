@@ -24,12 +24,14 @@ impl ValueKind {
                 coordinates,
                 level,
                 compare,
+                clamp,
                 ..
             } => [*image, *sampler]
                 .into_iter()
                 .chain(coordinates.iter().copied())
                 .chain(level.operands())
                 .chain(*compare)
+                .chain(*clamp)
                 .collect(),
             Self::Texel {
                 image,

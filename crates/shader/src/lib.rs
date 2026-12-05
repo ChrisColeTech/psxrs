@@ -11,16 +11,16 @@ pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{
     AgcEffect, AgcProgram, AgcPrograms, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage,
-    BinaryOp, BoundMemory, BufferControl, BufferResource, BufferShape, BuiltResource, Carry,
-    ChannelSelect, CheckedDispatch, Class, ColorFormat, CompiledShader, Control, DispatchEntry,
-    DispatchInputs, DispatchMemory, DispatchModule, DispatchSize, Domain, DrawWord,
-    EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader,
-    FetchedBuffer, FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation,
-    ImageControl, ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation,
-    LogicOp, Loop, MemoryAccess, MemoryRange, Operand, Operation, OtherAccess, OtherWork, Place,
-    Program, RangeCheck, ReadDword, RecordAccess, ResourcePlan, SampleLevel, SampleOp,
-    SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, SharedOp, TernaryOp,
-    TexelAtomic, UnaryOp, UntypedFormat, UserWord, Value, ValueId, ValueKind, ValueType,
+    BinaryOp, BoundMemory, BufferControl, BufferResource, BufferShape, BuiltImageResource,
+    BuiltResource, Carry, ChannelSelect, CheckedDispatch, Class, ColorFormat, CompiledShader,
+    Control, DispatchEntry, DispatchInputs, DispatchMemory, DispatchModule, DispatchSize, Domain,
+    DrawWord, EmbeddedProgram, Error, ExportControl, ExportTarget, FetchAttribute, FetchPlan,
+    FetchShader, FetchedBuffer, FetchedResource, FetchedWord, FlowRefusal, FormattedLoad,
+    Generation, ImageControl, ImageResource, ImageShape, IndexSource, Input, Instruction,
+    Interpolation, LogicOp, Loop, MemoryAccess, MemoryRange, Operand, Operation, OtherAccess,
+    OtherWork, Place, Program, RangeCheck, ReadDword, RecordAccess, ResourcePlan, SampleLevel,
+    SampleOp, SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, SharedOp,
+    TernaryOp, TexelAtomic, UnaryOp, UntypedFormat, UserWord, Value, ValueId, ValueKind, ValueType,
     VertexInput, WordPath, Work, mnemonic,
 };
 
