@@ -1,6 +1,7 @@
 //! Signal sets and per-thread signal masks: `sigemptyset`, `sigfillset`, `sigaddset`, `sigdelset`,
 //! `sigismember` (FreeBSD `sigset_t`, four 32-bit words, 128 signals) and `sigprocmask`,
-//! `_sigprocmask`, `pthread_sigmask` (how: 1 block, 2 unblock, 3 set). The set functions return 0
+//! `_sigprocmask`, `pthread_sigmask` (how: 1 block, 2 unblock, 3 set), and `signal`'s handler
+//! table. The set functions return 0
 //! or -1 with `errno` (at TCB+0x30, as `__error` reports); the mask functions return the errno.
 //! reference-matched: PS4Recomp `pkg/runtime/kernel/threading/ps4_signals.c:138-149,568-603,
 //! 662-690` and `ps4_threading.h:69` (`PS4_NSIG` 128).
@@ -83,7 +84,28 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             Arc::new(move |args| mask(args, &masks, name)),
         )?;
     }
-    Ok(())
+    // `signal(sig, handler)`: the previous handler (`SIG_DFL`, 0, at first); a signal outside
+    // 1..=128, or SIGKILL (9) or SIGSTOP (17), is `SIG_ERR` (-1) with EINVAL (FreeBSD
+    // `signal(3)`, `sigaction(2)`). psxrs raises no signal, so a handler is kept, never run.
+    let handlers: Arc<Mutex<BTreeMap<u64, u64>>> = Arc::default();
+    registry.register(
+        LIBKERNEL,
+        "VADc3MNQ3cM",
+        "signal",
+        Arc::new(move |args| {
+            let signal = args.integer(0).unwrap_or(0) & 0xffff_ffff;
+            if signal == 0 || signal > SIGNALS || signal == 9 || signal == 17 {
+                return failure(args);
+            }
+            let handler = args.integer(1).unwrap_or(0);
+            let mut handlers = handlers
+                .lock()
+                .map_err(|_| RegistryError::new("signal", "state", "lock poisoned"))?;
+            Ok(Value::Integer(
+                handlers.insert(signal, handler).unwrap_or(0),
+            ))
+        }),
+    )
 }
 
 fn mask(

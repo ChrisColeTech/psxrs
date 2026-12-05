@@ -21,6 +21,8 @@ const POSIX: &str = "libScePosix";
 const SCE_ERROR: u64 = 0x8002_0000;
 const SCE_ERROR_MASK: u64 = 0xffff_0000;
 const PATH_BYTES: u64 = 256;
+/// libkernel's `sceKernelClose`.
+const CLOSE: &str = "UK2Tl2DWUns";
 
 /// (POSIX NID, POSIX name, the libkernel NID whose work it is, whether that one returns the
 /// `sce` error form).
@@ -45,11 +47,14 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         };
         for library in [KERNEL, POSIX] {
             if !registry.contains(library, nid) {
-                let function = if sce_form {
+                let mut function = if sce_form {
                     posix_form(Arc::clone(&inner))
                 } else {
                     Arc::clone(&inner)
                 };
+                if kernel == CLOSE {
+                    function = sockets_first(registry, function);
+                }
                 registry.register(library, nid, name, function)?;
             }
         }
@@ -72,6 +77,19 @@ fn with_path(args: &dyn Args, mut error: RegistryError) -> RegistryError {
         error.detail = format!("{}: \"{}\"", error.detail, bytes.escape_ascii());
     }
     error
+}
+
+/// `close` of a descriptor the socket table holds closes the socket (one descriptor space on
+/// the console); any other goes to the file close `files`.
+fn sockets_first(registry: &Registry, files: HostFunction) -> HostFunction {
+    let Some(sockets) = registry.function(crate::net_sockets::INTERNAL, crate::net_sockets::CLOSE)
+    else {
+        return files;
+    };
+    Arc::new(move |args: &dyn Args| match sockets(args)? {
+        Value::Integer(1) => Ok(Value::Integer(0)),
+        _ => files(args),
+    })
 }
 
 /// `inner`, a function of the `sce` form, as its POSIX form.

@@ -771,3 +771,182 @@ same title code, so the rate varies run to run: the window was again activated b
 Slip (docs/04 §4): one `sed -i` on `crates/os/src/startup_dialogs.rs` (the call to the moved
 `status::initialize`, one line), and one on this document (the dialogs commit id filled in);
 each result is what the editor would have written.
+
+## Picture track (branch `wave-gta6-picture`, from `bba99d28`)
+
+Why GTA VI showed only black with flips running, and its fixes. Runs: `quiet_play.py` with
+the branch host on `target\packages\gta6-slots` (bus 04, 25-60 s, folders
+`build\play\p1`..`p7` in the worktree).
+
+**What each flip shows (p1, `PSXRS_X6_DRAW_LOG`, 30 s).** Four draws a frame, always the
+same: a full-screen triangle with no binding into the UI target `0x1058ac0000` (1920x1080),
+a second one there whose pixel program reads only the constant `[0 0 0 0]`, then into the
+display buffer (`0x1055c20000` / `0x10564a0000` in turn) a full-screen draw with no binding
+and a blended one that samples the UI target. No texture is read, no dispatch is reached,
+nothing is refused or dropped. So the GPU draws correctly what the render thread (19) gives
+it: an empty frame, a clear plus a transparent UI layer. The game itself never got past its
+start-up.
+
+**Why (p1-p3: `PSXRS_LIFT_WHERE`, `PSXRS_LIFT_SAMPLE`, an import trace, the eboot
+disassembled).**
+
+1. The main thread (1) waits from about 6 s on in `sceKernelWaitEventFlag(0x18f)` inside the
+   job barrier `f_14449d640` (through `0x148adc880`), 100% of its samples at 10-40 s: no
+   lifted code runs on it again.
+2. The job it waits for is a file load (`0x1483f9700`): under a lock (threads 10-12 wait for
+   it in `sceKernelWaitSema(0x3f)`) it records `ReadFile` and `WriteAddress(buf + 0x10100,
+   4)` in the APR buffer `0x14e062da0`, submits it at priority 1 and polls
+   `[buf + 0x10100] == 4` with `usleep(10)` (thread 4 in p1, thread 9 in p3). The word never
+   becomes 4.
+3. APR priority 1 also holds GTA VI's streaming submissions, each `WaitOnCounter(c > n)`
+   on a counter that a paired AMM submission (`MapAsPrt`/`UnmapToPrt`, then
+   `WriteCounter`) writes. A wait that is not met holds the priority's queue.
+4. The AMM engine was blocked in `UnmapToPrt`: `GuestMapper::unmap` settles the GPU first
+   (`Access::settle` -> `CommandThread::drain`), and **`drain` waited for an empty command
+   queue**. The render thread queues a buffer every frame (a frame may be ahead), so the
+   queue is never empty and the drain never returned. Proof: at quit every run printed the
+   blocked `UnmapToPrt`s ending with "the command thread has stopped"
+   (`0x80616040000+0x30000`, `0x80600000000+0xe910000`, `0x80400000000+0x19000000`).
+
+**Fix (`crates/gpu`, host only, no relink):** `CommandThread::drain` waits for the jobs
+queued *before* the call (a count of queued jobs, and of ended or dropped ones), as its
+callers mean (`graphics.rs` `settled`: "waits for what was queued before"). Test
+`a_drain_ends_while_frames_keep_coming` (a feeder holding one frame ahead, as the guest
+does): before, the drain timed out after 5 s; after, it returns at once.
+
+**After the fix (p5-p7, same package).** The barrier now waits on jobs that work: about
+1,650 APR reads and 10,900 `sceAgcCreateShader` calls in 10 s, against none before; the
+AMM unmaps complete. p7 stops at 15.5 s on a missing import, `sceSaveDataDirNameSearch`
+(libSceSaveData_native, the other track's group), called by worker thread 5 from inside that
+job graph. The picture is still black (flip 60 of p5, read): the game has not yet left its
+load.
+
+**The p5 slowdown, from the run data (no new run).** p6 is not a second case: it stops on the
+same `sceSaveDataDirNameSearch` at 20 s (thread 2), and its frames before that are uneven
+(median 37 ms, 95% 207 ms) but do not collapse. p7 (the same host, with timing prints)
+runs 30.4 fps from 8 s to its stop at 15.5 s, and none of its drains took over 100 ms or
+GPU jobs over 300 ms. Only p5 crawled, and it was slow from launch: its first flip came at
+14 s of the player's clock (p7: 7 s), 8.8 fps at 15 s, and from 30 s everything in both
+processes slowed together. The game's threads, the host's progress printer (its 40 s row
+covered 10.7 s) and the host-side sampler, which got 5,990 ticks in 10 s at first and 209 in
+the last 11.5 s, all slowed. No thread showed a wait of its own: thread 1 stayed in its
+barrier, the loader threads in their usual waits, and no import failed. A whole process
+starving at once, from the start, points to the machine and not to a lock in it: test
+runs start at Below Normal priority (`quiet_play.FLAGS`), another agent's
+`gfx10_scan_dumps` was running, and the owner was at the window (p5 logged window use).
+Not proven: the machine's load was not recorded during p5. The next runs record it before
+and after (top processes by CPU).
+
+**p8 (host at `5a0be9b1`: SaveData, sockets, libkernel merged).** Before launch: no game
+process, user idle 127 s, bus 04 free of games, the busiest process one core. The run gets
+past SaveData and stops at 12 s: `stat` (libScePosix `E6ao34wPw+U`, thread 18, caller
+`0x14357f25a`) on `memory:$80614800000,926563,0:str:00004(1063799)`, "mount is not
+configured". That is the engine's name for a file held in memory: a relative path with no
+mount. The console's kernel resolves a relative path against the working directory and
+answers ENOENT for a name that is not there; psxrs's VFS stops instead. That is an os/VFS item
+for the imports track. Until the stop, every frame is still the same four-draw empty frame
+(183 UI-pass draws, the composite into both display buffers; no texture; flip 60 read,
+black); the main thread is in its barrier 54% of the time and polls loads the rest.
+
+**Fix (`crates/os`, host only):** a guest path without a leading `/` is the working
+directory's, `/app0` (psxrs has no `chdir`; reference-matched: rps5e
+`ps5hle/src/filesystem.rs` `app0_rel`, which maps every relative spelling there). A name with a
+character no Windows file name can hold (`: * ? " < > | \`) names nothing in a host folder
+(`mount::host_can_hold`, in `HostMount` node/open and the host listing): otherwise `memory:$...`
+would reach the NTFS stream `$...` of a host file `memory`. Test
+`a_relative_path_is_app0s_and_a_colon_name_is_missing` (`os/tests/file_queries.rs`: a relative
+`data.bin` stats and opens as `/app0/data.bin`; the `memory:` name and `/app0/memory::$DATA`
+are missing beside a host file `memory`): it failed before, and it passes now. Side finding, not fixed:
+`HostStore`'s write side (`mount_store.rs`) would still create a `:` name as a stream.
+
+**p9 (the stat fix in).** Before launch: no game process, user idle 356 s, bus 04 free, under
+half a core busy. The run gets past the `stat` and stops at 19.9 s in the render thread's
+frame: `sceAgcDriverSubmitDcb` (thread 19) -> the buffer at `0x104c340040`, packet 81, a jump
+to `0x104c3400d0`, **a gfx10 dispatch of [5, 5, 33] groups: compute programs do not run on
+the device yet**. So the frame after the load depends on compute (W-BUFFERS). Until that
+stop, every frame was still the four-draw empty frame (385 UI-pass draws, no texture).
+
+**Unproven / next.** Whether GTA VI's first visible frame needs anything from the GPU side
+is still open, because no run has got past the load yet. When SaveData lands: run again and read
+the draw log for textured draws, and look again at the p5/p6 slowdown with
+`PSXRS_LIFT_SAMPLE` on 19 and the loader threads. Every run writes the shared package's
+`cache/pipelines.bin` at close (the player does this; nothing else in the package
+changes).
+
+## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
+
+Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
+moved to W-BUFFERS (which owns `crates/shader`); this track keeps the imports and the AGC
+packet types. gameplay-60fps (the picture track's GPU drain fix) merged in at `4514afc6`.
+
+**The import list.** `psxrs-build bringup` on the folder, 84 missing at the start
+(`target\gta6\bringup-b12.txt`, not in git). Each group, its commit, the count after it, and
+its `gta6-smoke` check (bus 02, the branch host, `--seconds 40`):
+
+| Group | Commit | Missing after | Check |
+|---|---|---|---|
+| sockets: libScePosix 11 + libSceNet 9 | `126da023` | 64 | b12-net: no stop, 40 s, 889 frames, black (the load deadlock, since fixed by the picture track) |
+| libkernel 9 | `2ba961a8` | 55 | (folded into the next run: someone was at the machine) |
+| SaveData 9 | `a210a419` | **46** | b12-save: past `sceSaveDataDirNameSearch`; stops at 12.9 s on POSIX `stat("memory:$80600000000,...")` (a relative path, caller `0x14357f25a`, thread 18), which the lead gave to the picture track |
+
+- **Sockets** (`os/src/net_sockets/`, `services/platform/sockets.rs`): one table for
+  `sceNetSocket` ids and POSIX descriptors (ids 128-1023, rps5e's; the console has one
+  descriptor space, so POSIX `close` of a socket closes it), each stream or datagram socket a
+  real Winsock socket. The console stays disconnected (netctl says so): binds and destinations
+  reach the loopback only, off it is ENETUNREACH, a name does not resolve (RESOLVER_NO_DNS), the
+  MAC reads zero. FreeBSD flags and options are translated (timeouts as `timeval`,
+  `SO_NBIO`, `SO_REUSEPORT` as Windows `SO_REUSEADDR`, linger); an option or flag outside the
+  list stops by name; peer-to-peer sockets carry no data yet and stop by name at send/recv.
+  libSceNet failures store the per-thread errno `sceNetErrnoLoc` answers.
+- **libkernel**: `chmod`/`utimes` (the host's read-only bit and file times; a directory's times
+  stop by name), `getrusage` (host CPU times), `signal` (a handler table; psxrs raises no
+  signal), `scePthreadAttrGetstackaddr` (null: no setter is served), libkernel's text range
+  (AnyPS5: `{0, 0}`, no guest text; rps5e answers the main module's, AnyPS5 names the call it is
+  made from), `__elf_phdr_match_addr` over the info's segment table (AnyPS5),
+  `__pthread_cxa_finalize` (no atfork handlers are kept), the uncaught C++ exception logged.
+- **SaveData**: DirNameSearch and SetParam under `libSceSaveData_native`; save data memory 2
+  over the host's `sce_sdmemory[N]` save directories (`memory.dat` written at its offsets, the
+  parameter in `param.sfo`, the icon); Commit (mounts are written in place: nothing is held
+  back; the backup mode stops by name); GetEventResult NOT_FOUND (no event source is served);
+  Convert NOT_FOUND (no PS4 save of the title is known), progress 0.
+
+Tests: `net_socket_queries.rs`, `net_socket_data.rs` (real loopback datagrams, select, a stream
+to a host listener, options), `ps5_kernel_internal_queries.rs`, `ps5_save_memory_queries.rs`;
+gate per commit: fmt, os clippy, `cargo test -p os`.
+
+**Left: 46** (`target\gta6\bringup-b12-save.txt`): libScePsml_mfsr2 9, libSceAppContent 7,
+libSceNpAuth 6, libSceVideoOut 5, libSceImeDialog 5, libSceVoice 3,
+libSceNpUniversalDataSystem 3, libSceLibcInternalExt 2, libSceFont 2, libSceAvPlayer 2,
+libSceHttp 1 (`sceHttpUriEscape`), libSceAudioOut 1 (`sceAudioOutSetMixLevelPadSpk`).
+AppContent facts (AnyPS5 `libSceAppContent/Export.cpp:188-228,302-330,382-405,439-462`): no
+add-on is installed, so Mount, Delete, EnqueueDownload and GetAddcontDownloadProgress answer
+NOT_FOUND (0x80d90005) after the label check (the 3 padding bytes of the 20-byte label zero)
+and Unmount of a point that is no add-on's NOT_FOUND; the two space calls need the host free
+space of `/temp0` and `/download0` (download: the `downloadDataSize` quota less what is used),
+which needs the mount's host folder from the store (a filesystem-layer change: coordinate with
+the lead while the picture track holds that layer).
+
+**AGC packet types.** Every opcode the AGC builders emit (`os/src/ps5_agc`: ACQUIRE_MEM,
+CLEAR_STATE, COND_EXEC, DISPATCH_DIRECT/INDIRECT, DMA_DATA, DRAW_INDEX_2/AUTO/OFFSET,
+DRAW_INDIRECT, DRAW_INDEX_INDIRECT, EVENT_WRITE, INDEX_BASE, INDEX_BUFFER_SIZE,
+INDIRECT_BUFFER, NOP, NUM_INSTANCES, PFP_SYNC_ME, RELEASE_MEM, REWIND, SET_BASE,
+SET_CONTEXT/SH/UCONFIG and their table forms, SET_UCONFIG_INDEX, WAIT_REG_MEM and its wide
+form, WRITE_DATA) has a gfx10 decoder rule (`gpu/src/formats/gfx10.rs`, `gfx10/*.rs`):
+**opcode gap 0**. No run has stopped at a packet since batch 6 (the runs reach 13 s with every
+submission decoded). What remains are field-level refusals in the decoder (gpu, the picture
+track's files): one-word NOPs with a low byte, type 0-2 packets, header flags on non-draw
+packets, marker NOPs, odd INDIRECT_BUFFER/REWIND words, the 14-word COND_EXEC,
+ACQUIRE_MEM operations other than the cache one, RELEASE_MEM interrupts, GDS (data kind 5) and
+non-advancing writes, DMA_DATA GDS and register sources, EVENT_WRITE types outside the
+ordering set: 12 forms. Packets GTA VI writes inline (without a builder import) are not in this
+static list; a submission dump (`PSXRS_AGC_DUMP`) once the load passes the `stat` stop would
+give their histogram.
+
+**Handover (batch 12, agent context low), in order:** the 46 above in groups (AppContent's
+five add-on calls need no filesystem change; NpAuth signed out like NpWebApi2; VideoOut's five
+per rps5e `videoout/exports.rs`, coordinating through the lead for present-path code; PSML
+needs a dispatch or stops by name at `GetDispatchPackets`), one `gta6-smoke` per group on bus
+02, `bringup` after each; then the inline-packet histogram from a submission dump.
+
+Slips: none (no sed; one uncommitted `vfs.rs` edit for the relative path was reverted when the
+lead gave that fix to the picture track).

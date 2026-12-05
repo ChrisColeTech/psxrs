@@ -58,6 +58,41 @@ fn a_call_on_the_thread_runs_inline() {
     assert_eq!(*seen.lock().expect("seen"), ["before", "inline", "after"]);
 }
 
+/// A drain waits for the jobs queued before it, not for a queue that is never empty: a title
+/// keeps submitting frames while a host thread waits for the GPU (GTA VI's AMM unmaps).
+#[test]
+fn a_drain_ends_while_frames_keep_coming() {
+    let thread = Arc::new(CommandThread::new().expect("thread"));
+    let (first, ran) = (Arc::new(Mutex::new(false)), Arc::clone(&thread));
+    let marked = Arc::clone(&first);
+    thread
+        .push(job(move || {
+            *marked.lock().expect("first") = true;
+            Ok(())
+        }))
+        .expect("queued");
+    let feeding = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (feeder, on) = (Arc::clone(&feeding), Arc::clone(&thread));
+    let fed = std::thread::spawn(move || {
+        while feeder.load(std::sync::atomic::Ordering::Relaxed) {
+            let frame = job(|| {
+                std::thread::sleep(Duration::from_millis(2));
+                Ok(())
+            });
+            on.push_frame(frame).expect("frame");
+            on.wait_ahead(2).expect("ahead");
+        }
+    });
+    std::thread::sleep(Duration::from_millis(20));
+    let (done, drained) = mpsc::channel();
+    std::thread::spawn(move || done.send(ran.drain()).expect("sent"));
+    let answer = drained.recv_timeout(Duration::from_secs(5));
+    feeding.store(false, std::sync::atomic::Ordering::Relaxed);
+    fed.join().expect("fed");
+    answer.expect("the drain ended").expect("drained");
+    assert!(*first.lock().expect("first"));
+}
+
 /// The guest is held while more frames than it allows are queued, and goes on as the thread
 /// ends them.
 #[test]
