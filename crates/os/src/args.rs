@@ -113,6 +113,11 @@ pub trait Args {
         ))
     }
 
+    /// Address space without memory: at a hint (0 over a committed page if `check`), or anywhere.
+    fn reserve_memory(&self, _: u64, _: u64, _: u64, _check: bool) -> Result<u64, RegistryError> {
+        Err(RegistryError::new("guest memory", "reserve", "not offered"))
+    }
+
     /// Takes `[address, address + size)` out of the guest's mapped memory.
     fn unmap_memory(&self, _address: u64, _size: u64) -> Result<(), RegistryError> {
         Err(RegistryError::new(

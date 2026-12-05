@@ -49,6 +49,19 @@ fn protocol_error(detail: impl Into<String>) -> RegistryError {
     RegistryError::new("lift protocol", "guest call", detail)
 }
 
+/// A `READ` answer's hex digits into `output`, which they must fill exactly.
+pub(super) fn decode(value: &str, output: &mut [u8]) -> Result<(), RegistryError> {
+    let failed = |detail: String| RegistryError::new("lift protocol", "read", detail);
+    if value.len() != output.len() * 2 {
+        return Err(failed("wrong byte count".to_owned()));
+    }
+    for (index, byte) in output.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16)
+            .map_err(|error| failed(error.to_string()))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::parse_result;

@@ -48,6 +48,11 @@ impl GuestAccess for Unreached {
     }
 }
 
+/// Guest memory for the families that take it at registration (APR's engine).
+pub(super) fn memory() -> Arc<dyn GuestAccess> {
+    Arc::new(Unreached)
+}
+
 /// Registers the VideoOut, GnmDriver and AGC submit names.
 pub(super) fn register(
     registry: &mut os::Registry,

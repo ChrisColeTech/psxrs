@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
+use os::RegistryError as Error;
 use os::{Args, GuestAccess, GuestCall, GuestCallResult, RegistryError};
 
 use super::channel::Channel;
 use super::guest_access::Access;
 use super::guest_call::{encode, parse_result};
-use super::protect::{map, protect, unmap};
+use super::protect::{map, protect, query, reserve, unmap};
 
 pub(super) struct Context {
     request: u64,
@@ -147,16 +148,17 @@ impl Args for Context {
         unmap((&self.channel, self.thread), &self.memory, (address, size))
     }
 
+    fn reserve_memory(&self, hint: u64, size: u64, align: u64, check: bool) -> Result<u64, Error> {
+        reserve(
+            (&self.channel, self.thread),
+            &self.memory,
+            (hint, size, align),
+            check,
+        )
+    }
+
     fn is_mapped(&self, address: u64, size: u64) -> Result<bool, RegistryError> {
-        let line = self
-            .channel
-            .transact(self.thread, &format!("QUERY {address:x} {size:x}"))
-            .map_err(|error| protocol_error("query", error))?;
-        match line.as_str() {
-            "MAPPED 1" => Ok(true),
-            "MAPPED 0" => Ok(false),
-            _ => Err(protocol_error("query", line)),
-        }
+        query((&self.channel, self.thread), (address, size))
     }
 
     fn thread_pointer(&self) -> Option<u64> {
@@ -182,17 +184,6 @@ impl Args for Context {
 
 fn hex(value: &str) -> Result<u64, String> {
     u64::from_str_radix(value, 16).map_err(|error| error.to_string())
-}
-
-pub(super) fn decode(value: &str, output: &mut [u8]) -> Result<(), RegistryError> {
-    if value.len() != output.len() * 2 {
-        return Err(protocol_error("read", "wrong byte count"));
-    }
-    for (index, byte) in output.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&value[index * 2..index * 2 + 2], 16)
-            .map_err(|error| protocol_error("read", error.to_string()))?;
-    }
-    Ok(())
 }
 
 fn protocol_error(import: &'static str, detail: impl Into<String>) -> RegistryError {
