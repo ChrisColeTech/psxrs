@@ -102,4 +102,37 @@ pub enum Command<'a> {
     Rewind {
         valid: bool,
     },
+    /// `INDEX_BUFFER_SIZE`: the indices the index base holds.
+    IndexCount(u32),
+    /// `SET_BASE`: where indirect draws' (or dispatches') arguments are counted from.
+    IndirectBase {
+        dispatch: bool,
+        address: u64,
+    },
+    /// `DRAW_INDEX_2`: an indexed draw from its own index address, the index base unchanged.
+    DrawListed {
+        address: u64,
+        count: u32,
+        initiator: u32,
+    },
+    /// `DRAW_INDIRECT` / `DRAW_INDEX_INDIRECT`: a draw whose arguments are at `offset` from the
+    /// draw base. `registers` names the shader registers that get the base vertex (bits
+    /// 0-15), the draw index (16-31, with bit 60) and the first instance (32-47); `0x280` is
+    /// none.
+    DrawIndirect {
+        indexed: bool,
+        offset: u32,
+        registers: u64,
+        initiator: u32,
+    },
+    /// `DISPATCH_DIRECT`: thread groups in x, y and z.
+    Dispatch {
+        groups: [u32; 3],
+    },
+    /// `DISPATCH_INDIRECT`: the groups are in memory, at an offset from the dispatch base on
+    /// the graphics queue, at an address on a compute queue.
+    DispatchIndirect {
+        at: u64,
+        from_base: bool,
+    },
 }

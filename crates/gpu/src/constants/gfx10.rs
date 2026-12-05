@@ -4,8 +4,15 @@
 //! `regfile.rs`; AnyPS5 `Execution/include/Pm4Opcodes.hpp`, `Execution/src/Pm4.cpp`.
 
 pub const NOP: u32 = 0x10;
+pub const SET_BASE: u32 = 0x11;
 pub const CLEAR_STATE: u32 = 0x12;
+pub const INDEX_BUFFER_SIZE: u32 = 0x13;
+pub const DISPATCH_DIRECT: u32 = 0x15;
+pub const DISPATCH_INDIRECT: u32 = 0x16;
 pub const COND_EXEC: u32 = 0x22;
+pub const DRAW_INDIRECT: u32 = 0x24;
+pub const DRAW_INDEX_INDIRECT: u32 = 0x25;
+pub const DRAW_INDEX_2: u32 = 0x27;
 pub const INDEX_BASE: u32 = 0x26;
 pub const DRAW_INDEX_AUTO: u32 = 0x2d;
 pub const NUM_INSTANCES: u32 = 0x2f;

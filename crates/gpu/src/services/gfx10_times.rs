@@ -177,7 +177,9 @@ pub(crate) fn read<T>(part: Part, bytes: u64, work: impl FnOnce() -> T) -> T {
 /// The part a command's own time is counted in; `None` for one that isn't counted alone.
 pub(crate) fn part(command: &Command<'_>) -> Option<Part> {
     match command {
-        Command::Draw { .. } => Some(Part::Draws),
+        Command::Draw { .. } | Command::DrawListed { .. } | Command::DrawIndirect { .. } => {
+            Some(Part::Draws)
+        }
         Command::Wait { .. } => Some(Part::Waits),
         Command::WaitSafe { .. } => Some(Part::SafeWaits),
         Command::Flip { .. } => Some(Part::Flips),

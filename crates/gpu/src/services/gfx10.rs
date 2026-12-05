@@ -23,6 +23,7 @@ mod describe;
 mod device;
 mod effects;
 mod flow;
+mod indirect;
 mod queued;
 mod report;
 mod state;
@@ -172,7 +173,10 @@ fn step(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Resul
 }
 
 /// What a command does once the state has taken what it holds.
-fn act(command: &Command<'_>, state: &State, outside: Outside<'_>) -> Result<(), Error> {
+fn act(command: &Command<'_>, state: &mut State, outside: Outside<'_>) -> Result<(), Error> {
+    if indirect::run(command, state, outside)? {
+        return Ok(());
+    }
     match *command {
         Command::Draw { source, count, .. } => device::draw(outside, state, source, count)?,
         Command::Nothing | Command::Ordering => {}

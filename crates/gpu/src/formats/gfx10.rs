@@ -6,8 +6,10 @@
 //! The executor and the report of a refused submit both read packets with this.
 //! reference-matched: rps5e `ps5hle/agc/pm4/interp.rs`, AnyPS5 `Execution/src/Pm4.cpp`
 //! (`Validate`). Where one refuses what the other takes, it is refused here. `memory.rs` has the
-//! packets that wait for or write memory, and `flow.rs` the ones that move the parser.
+//! packets that wait for or write memory, `flow.rs` the ones that move the parser, and
+//! `draws.rs` the draws and dispatches beyond the first frame's.
 
+mod draws;
 mod flow;
 mod memory;
 
@@ -47,6 +49,9 @@ fn command(header: u32, body: &[u32]) -> Result<Command<'_>, String> {
     }
     if opcode == SET_USER_CONFIG && body[0] == NOTE {
         return note(flags, body);
+    }
+    if let Some(known) = draws::command(opcode, flags, body) {
+        return known;
     }
     if flags != 0 {
         return Err(format!("opcode {opcode:#04x} with header flags {flags:#x}"));

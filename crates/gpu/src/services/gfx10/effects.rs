@@ -86,7 +86,15 @@ pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Err
         | Command::Instances(_)
         | Command::Jump { .. }
         | Command::Skip { .. }
-        | Command::Rewind { .. } => Err(format!("{command:x?} reached the effects").into()),
+        | Command::Rewind { .. }
+        | Command::IndexCount(_)
+        | Command::IndirectBase { .. }
+        | Command::DrawListed { .. }
+        | Command::DrawIndirect { .. }
+        | Command::Dispatch { .. }
+        | Command::DispatchIndirect { .. } => {
+            Err(format!("{command:x?} reached the effects").into())
+        }
     }
 }
 

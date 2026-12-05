@@ -7,7 +7,8 @@
 //!
 //! Then what a frame uses: the state that joins shaders for a draw (`linkage`), and the
 //! packets, built word by word in the title's command buffers (`packets`, `registers`, `draws`,
-//! `memory`, `waits`, and `control` for jumps, skips and rewinds) and changed in place
+//! `memory`, `waits`, `control` for jumps, skips and rewinds, `indirect` for draws and
+//! dispatches with arguments in memory, `direct` for registers) and changed in place
 //! (`patches`). A submit runs its buffer on the gfx10
 //! queue (`queue`, which the GPU stack implements), and `sceAgcSuspendPoint` ends the frame
 //! (`submit`). Those three calls need VideoOut, so `register_agc_submit` registers them apart
@@ -15,8 +16,10 @@
 
 mod control;
 mod defaults;
+mod direct;
 mod draws;
 mod flow;
+mod indirect;
 mod linkage;
 mod memory;
 mod object;
@@ -62,6 +65,8 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     add(registry, LIBRARY, &sizes::FUNCTIONS)?;
     add(registry, LIBRARY, &flow::FUNCTIONS)?;
     add(registry, LIBRARY, &control::FUNCTIONS)?;
+    add(registry, LIBRARY, &indirect::FUNCTIONS)?;
+    add(registry, LIBRARY, &direct::FUNCTIONS)?;
     add(registry, LIBRARY, &MODE)
 }
 
