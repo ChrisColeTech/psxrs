@@ -8,8 +8,10 @@
 //! name. reference-matched: shadPS4Plus `game_live_streaming/gamelivestreaming.cpp:47-50,
 //! 89-92, 109-112, 189-192`, `screenshot/screenshot.cpp` (enable, disable, the two setters):
 //! all answer `ORBIS_OK` and touch no argument. `sceVideoRecordingSetInfo` has no reference
-//! body; it is the same kind of call
-//! (an info id, a buffer the system reads, a size).
+//! body; it is the same kind of call (an info id, a buffer the system reads, a size). The
+//! PlayStation Store icon (libSceNpCommerce `Show`/`HidePsStoreIcon`) is a system overlay
+//! psxrs does not draw: AnyPS5 `libSceNpCommerce/Export.cpp:151-158` answers 0 for any
+//! position (rps5e `np_commerce.rs:214-230` refuses one past 2; AnyPS5's is taken).
 
 mod razor;
 mod share_play;
@@ -19,7 +21,19 @@ use std::sync::Arc;
 use crate::{Registry, RegistryError, Value};
 
 /// Library, NID, name, argument count.
-const CALLS: [(&str, &str, &str, usize); 8] = [
+const CALLS: [(&str, &str, &str, usize); 10] = [
+    (
+        "libSceNpCommerce",
+        "DHmwsa6S8Tc",
+        "sceNpCommerceShowPsStoreIcon",
+        1,
+    ),
+    (
+        "libSceNpCommerce",
+        "dsqCVsNM0Zg",
+        "sceNpCommerceHidePsStoreIcon",
+        0,
+    ),
     (
         "libSceGameLiveStreaming",
         "kvYEw2lBndk",

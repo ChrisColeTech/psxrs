@@ -5,7 +5,26 @@
 //! ps4_msg_dialog.c:219-228` (the message dialog's), AnyPS5-ps4 `libSceMsgDialog/
 //! Export.cpp:134-139` and `libSceSaveDataDialog.native/Export.cpp:27-33`.
 
-use super::{Call, MSG, SAVE};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::{ALREADY_INITIALIZED, BUSY, Call, MSG, NOT_SYSTEM_INITIALIZED, SAVE};
+use crate::startup_common_dialog::CommonDialog;
+
+/// A library's start: the system's dialog service initialized, the library not started, and
+/// the service free.
+pub(super) fn initialize(started: &AtomicBool, service: &CommonDialog) -> u64 {
+    if !service.initialized.load(Ordering::SeqCst) {
+        return NOT_SYSTEM_INITIALIZED;
+    }
+    if started.load(Ordering::SeqCst) {
+        return ALREADY_INITIALIZED;
+    }
+    if service.used.swap(true, Ordering::SeqCst) {
+        return BUSY;
+    }
+    started.store(true, Ordering::SeqCst);
+    0
+}
 
 pub(super) const CALLS: [(&str, &str, &str, usize, Call); 2] = [
     (

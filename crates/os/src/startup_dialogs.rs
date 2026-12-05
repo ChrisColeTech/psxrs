@@ -13,6 +13,7 @@
 
 mod online;
 mod status;
+mod system;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -45,6 +46,7 @@ enum Call {
 }
 
 const MSG: &str = "libSceMsgDialog";
+const MSG_NATIVE: &str = "libSceMsgDialog.native";
 const SAVE: &str = "libSceSaveDataDialog";
 const CALLS: [(&str, &str, &str, usize, Call); 15] = [
     (
@@ -141,56 +143,51 @@ pub(crate) fn register(
     service: Arc<CommonDialog>,
 ) -> Result<(), RegistryError> {
     online::register(registry, &service)?;
+    system::register(registry)?;
     // Whether each library is started; neither can get past that status.
     let started = [MSG, SAVE].map(|library| (library, Arc::new(AtomicBool::new(false))));
     for (library, nid, name, arity, call) in CALLS.into_iter().chain(status::CALLS) {
         let Some((_, started)) = started.iter().find(|(owner, _)| *owner == library) else {
             continue;
         };
-        let (started, service) = (Arc::clone(started), Arc::clone(&service));
-        registry.register_with_arity(
-            library,
-            nid,
-            name,
-            arity,
-            Arc::new(move |args| {
-                let parameter = args.integer(0).unwrap_or(0);
-                let code = match call {
-                    Call::Initialize => initialize(&started, &service),
-                    Call::Terminate if started.swap(false, Ordering::SeqCst) => {
-                        service.used.store(false, Ordering::SeqCst);
-                        0
-                    }
-                    Call::Terminate => NOT_INITIALIZED,
-                    Call::Open if !started.load(Ordering::SeqCst) => INVALID_STATE,
-                    Call::Open if parameter == 0 => ARG_NULL,
-                    Call::Open => {
-                        let reason = "the front has no surface to show a dialog on";
-                        return Err(RegistryError::new(name, "dialog", reason));
-                    }
-                    Call::UpdateStatus if started.load(Ordering::SeqCst) => STATUS_INITIALIZED,
-                    Call::UpdateStatus => STATUS_NONE,
-                    Call::OnRunning => NOT_RUNNING,
-                    Call::GetResult => NOT_FINISHED,
-                    Call::IsReadyToDisplay => READY,
-                };
-                Ok(Value::Integer(code))
-            }),
-        )?;
+        // A PS5 title links the message dialog as `libSceMsgDialog.native` (same NIDs).
+        let names: &[&str] = if library == MSG {
+            &[MSG, MSG_NATIVE]
+        } else {
+            &[library]
+        };
+        for library in names {
+            let (started, service) = (Arc::clone(started), Arc::clone(&service));
+            registry.register_with_arity(
+                library,
+                nid,
+                name,
+                arity,
+                Arc::new(move |args| {
+                    let parameter = args.integer(0).unwrap_or(0);
+                    let code = match call {
+                        Call::Initialize => status::initialize(&started, &service),
+                        Call::Terminate if started.swap(false, Ordering::SeqCst) => {
+                            service.used.store(false, Ordering::SeqCst);
+                            0
+                        }
+                        Call::Terminate => NOT_INITIALIZED,
+                        Call::Open if !started.load(Ordering::SeqCst) => INVALID_STATE,
+                        Call::Open if parameter == 0 => ARG_NULL,
+                        Call::Open => {
+                            let reason = "the front has no surface to show a dialog on";
+                            return Err(RegistryError::new(name, "dialog", reason));
+                        }
+                        Call::UpdateStatus if started.load(Ordering::SeqCst) => STATUS_INITIALIZED,
+                        Call::UpdateStatus => STATUS_NONE,
+                        Call::OnRunning => NOT_RUNNING,
+                        Call::GetResult => NOT_FINISHED,
+                        Call::IsReadyToDisplay => READY,
+                    };
+                    Ok(Value::Integer(code))
+                }),
+            )?;
+        }
     }
     Ok(())
-}
-
-fn initialize(started: &AtomicBool, service: &CommonDialog) -> u64 {
-    if !service.initialized.load(Ordering::SeqCst) {
-        return NOT_SYSTEM_INITIALIZED;
-    }
-    if started.load(Ordering::SeqCst) {
-        return ALREADY_INITIALIZED;
-    }
-    if service.used.swap(true, Ordering::SeqCst) {
-        return BUSY;
-    }
-    started.store(true, Ordering::SeqCst);
-    0
 }
