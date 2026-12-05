@@ -58,7 +58,23 @@ pub(crate) fn register(registry: &mut Registry, state: &State) -> Result<(), Reg
             }),
         )?;
     }
-    Ok(())
+    // `(handle, space, option)`: kept by the port (rps5e `videoout/exports.rs:588-598`).
+    let service = Arc::clone(state);
+    registry.register_with_arity(
+        LIBRARY,
+        "pA8xxaySl7A",
+        "sceVideoOutSetGlobalBlendSpace",
+        3,
+        Arc::new(move |args| {
+            let mut port = service.port()?;
+            if !is_port(args, 0) || !port.open {
+                return Ok(Value::Integer(INVALID_HANDLE));
+            }
+            let value = |index| args.integer(index).unwrap_or(0) as u32;
+            port.blend_space = (value(1), value(2));
+            Ok(Value::Integer(0))
+        }),
+    )
 }
 
 fn flip(port: &Port) -> Vec<u8> {
