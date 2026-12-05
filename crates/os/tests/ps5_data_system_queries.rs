@@ -20,6 +20,9 @@ const CREATE_EVENT: &str = "p+GcLqwpL9M";
 const DESTROY_EVENT: &str = "wG+84pnNIuo";
 const SET: &str = "YE4dbtbz6OE";
 const POST: &str = "CzkKf7ahIyU";
+const SET_FLOAT: &str = "lbPlT4+QVcE";
+const SET_STRING: &str = "MfDb+4Nln64";
+const ABORT: &str = "jZCqWFgMehE";
 const OUT: u64 = 0x1000;
 const OBJECT: u64 = 0x1010;
 const NAME: u64 = 0x1100;
@@ -131,6 +134,40 @@ fn an_event_is_posted_through_a_registered_context() {
     assert_eq!(title.call(DESTROY_EVENT, vec![event]), INVALID_ARGUMENT);
     let gone = title.call(POST, vec![context, 1, event, 0]);
     assert_eq!(gone, INVALID_ARGUMENT);
+}
+
+/// Float and string properties: their checks, and a trophy id that is not an `int32` is no id.
+#[test]
+fn float_and_string_properties_have_their_types() {
+    let title = Title::new();
+    let context = title.context(true);
+    let (event, object) = title.event("_UnlockTrophy");
+    title.text(KEY, "_trophy_id");
+    title.text(NAME + 0x40, "four");
+    assert_eq!(title.call(SET_STRING, vec![object, KEY, NAME + 0x40]), 0);
+    assert_eq!(
+        title.call(SET_STRING, vec![object, KEY, 0]),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(
+        title.call(SET_STRING, vec![object, 0, NAME]),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(
+        title.call(POST, vec![context, 1, event, 0]),
+        INVALID_ARGUMENT
+    );
+    assert_eq!(title.call(SET_FLOAT, vec![object, KEY]), 0);
+    assert_eq!(title.call(SET_FLOAT, vec![event, KEY]), INVALID_ARGUMENT);
+    assert_eq!(
+        title.call(POST, vec![context, 1, event, 0]),
+        INVALID_ARGUMENT
+    );
+    title.text(NAME + 0x40, "\u{e9}t\u{e9}");
+    vec_memory::write(&title.memory, NAME + 0x40, &[0xff]).expect("not UTF-8");
+    let bad = title.call(SET_STRING, vec![object, KEY, NAME + 0x40]);
+    assert_eq!(bad, INVALID_ARGUMENT);
+    assert_eq!(title.call(ABORT, vec![1]), 0);
 }
 
 /// The unlock's own check comes first; a well-formed one has no trophy service to reach. The
