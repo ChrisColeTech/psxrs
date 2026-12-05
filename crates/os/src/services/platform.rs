@@ -1,6 +1,12 @@
 #[cfg(windows)]
 mod audio;
 #[cfg(windows)]
+mod audio_codec;
+#[cfg(windows)]
+mod audio_codec_buffers;
+#[cfg(all(windows, test))]
+mod audio_codec_tests;
+#[cfg(windows)]
 mod audio_gone;
 #[cfg(windows)]
 mod disk;
@@ -27,6 +33,13 @@ pub(crate) fn zone_offset_at(_utc: i64) -> Result<i64, RegistryError> {
 }
 
 use std::sync::Arc;
+
+/// This machine's audio decoders for libSceAjm (Media Foundation; elsewhere `ajm::host` says
+/// there are none).
+#[cfg(windows)]
+pub(crate) fn codec_host() -> Arc<dyn crate::ps5_hle::ajm::host::CodecHost> {
+    audio_codec::host()
+}
 
 /// The bytes that can still be written under the existing host folder `folder`.
 #[cfg(windows)]

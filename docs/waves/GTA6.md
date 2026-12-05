@@ -531,3 +531,86 @@ port's PCM and gains through a recording host, repeat, the codes; speaker info),
 3. Then the run: `gta6-smoke --bus 04 --seconds 40 --source
    D:\Projects\psxrs\target\packages\gta6-slots --exe <branch>\target\release\psxrs-build.exe`.
    After Ajm: device compute, the owed VideoOut calls, Json2, NpWebApi2, dialogs, PSML.
+
+## Batch 9 (from `ac1e9381`): libSceAjm decoding
+
+**The probe** (a scratch program outside the repo, `IMFTransform` on each decoder by CLSID,
+test streams made by ffmpeg's libopus and LAME, compared with ffmpeg's own decode):
+
+- **Opus** (`Microsoft Opus Audio Decoder MFT`, `{63e17c10-...}`): the input type is
+  `MFAudioFormat_Opus` with the channel count and 48 kHz only; **no `MF_MT_USER_DATA`, no
+  `OpusHead`**. It offers one output type, 32-bit float at the input's channels. One packet in,
+  its samples out at once (960 a 20 ms packet), no hold and nothing at the drain; the samples
+  equal libopus's to 1 LSB of 16 bits (after the 312-sample pre-skip, which is the title's).
+- **MP3** (`MP3 Decoder MFT`, `{bbeea841-...}`): `MFAudioFormat_MP3` with the stream's
+  channels and rate (a wrong rate gives no output at all); float or 16-bit out. It holds the
+  first frame and drops the decoder's first 528 samples (frame 0 gives nothing, frame 1 gives
+  1,776, then 1,152 each); a drain after each frame gives nothing at all. **A silent frame of
+  the stream's own header first** (zero side information and data: it decodes to zero and
+  leaves the decoder as new) takes that hold: after it and frame 0 the output's last 1,152
+  samples are frame 0, then each frame gives its own 1,152, equal to ffmpeg's untrimmed decode
+  to 1 LSB. The console's decoder keeps the delay (rps5e's decoder is the same), so psxrs does
+  this.
+
+**Plan:** `ps5_hle/ajm/` (instances, batch buffers, the four job forms GTA VI imports kept per
+batch buffer and run at `BatchStart` in order, results and the stream block written then),
+MP3 framing and Opus packets in `os`, the decoders behind a `CodecHost` with the Media
+Foundation one in `services/platform/audio_codec.rs`; tests with a scripted host by default,
+the real decoders opt-in (`PSXRS_HOST_CODECS`).
+
+**Done** (`7f619e09`, relink-only: `os`): the 13 Ajm imports. `InstanceCreate` checks the
+context, then the flags (rps5e's INVALID_FLAGS rule), then the codec (one psxrs does not decode
+stops by name); ids are the codec above a 14-bit slot. Job builders append zeroed records of the
+console's sizes (control 48, run 64, split 32 + 16 a buffer; JOB_CREATION when one does not
+fit, the info's offset and last good job written) and keep the job by the batch buffer;
+`BatchInitialize` drops a buffer's kept jobs; `BatchStart` runs them in order, reading the
+inputs then, and writes each result (8 bytes; the decode forms 32: result, internal, consumed,
+written, total samples, frames). MP3 (`ajm/mp3.rs`, headers in `mpeg_header.rs`): whole frames
+found by header, bytes before one consumed, a cut frame left for the title to send again
+(partial input), room checked before each frame, a new host decoder when layer, rate or
+channels change. rps5e keeps a pending buffer across jobs instead; its consumed count then
+leaves the kept bytes to be sent again, so psxrs does not. Opus (`ajm/opus.rs`): the 12-byte
+parameters and rps5e's checks and result flags; one or two channels at 48 kHz decode; mapping
+family 1 or 255 and other rates stop by name. Output in the instance's encoding (S16, S32,
+float).
+
+Tests: `ajm/tests/mp3_jobs.rs` and `opus_jobs.rs` (scripted host: jobs wait for the batch,
+records and offsets, consumed/written/total/frames, split buffers, partial input, no room,
+refused frames, INVALID_BATCH, INVALID_FLAGS, JOB_CREATION, the multistream stop),
+`mpeg_header` (each version and layer), `tests/ps5_ajm_queries.rs` (MP3 and Opus register,
+ATRAC9 stops); opt-in `PSXRS_HOST_CODECS=1` `audio_codec_tests` (the real transforms: every
+packet gives exactly its samples, the MP3 transform's first frame included). Gate at
+`7f619e09`: fmt, workspace clippy, `cargo test --workspace` 2,988 pass.
+
+| Run (bus 04, `gta6-smoke`, branch host) | Stop |
+|---|---|
+| b9-run1 | 6.5 s, `sceAcmContextCreate` (libSceAcm); both codecs registered |
+| b9-run2 (import trace) | the same; no Ajm instance or batch before it, so GTA VI has not decoded yet |
+
+On screen: 12 flips by 6.6 s, all black (the stop's capture, read).
+
+Slip (docs/04 §4): one `sed -i` on the doc comment of `crates/os/tests/ps5_ajm_queries.rs`
+(line 4), then rewritten with the editor; the committed text is the editor's.
+
+**Handover (batch 9): libSceAcm, the audio DSP.** GTA VI imports 6: `ContextCreate`,
+`ContextDestroy`, `BatchStartBuffers`, `BatchWait`, `sceAcm_FFT`,
+`sceAcm_ConvReverb_SharedInput`. The context and batch layer is small (rps5e
+`ps5hle/audio/acm.rs`: codes `0x8194_00xx`, a 32-byte batch error; AnyPS5
+`libSceAcm/Export.cpp:254-300`: `StartBuffers(ctx, count, infos[], error, *batch)`, the
+firmware refuses a non-null error there). The jobs are the work: **neither reference runs
+them** (rps5e only advances the cursor; AnyPS5 encodes the job words as the firmware's library
+does and runs nothing, its debt file says so). What is known (AnyPS5 `Export.cpp:302-404`):
+`FFT(batch, size, count, in format, inputs[], out format, outputs[], flags)`;
+`ConvReverb_SharedInput(batch, mode 1, input, outputs, filters[], gains[], outputs[] on the
+stack)` is a uniformly partitioned convolution: block size 128-1024, the input ring
+(`history`, `blockCount`, `currentBlock`, `availableBlocks`, advanced by the call) takes each
+input channel's `2 * block` FFT (flags 9; sample format 0 = 8-byte complex bins, 1 = 4-byte),
+each filter is `blockCount` frequency-domain blocks per channel, and each output has a
+workspace and a time-domain sample buffer, 128-byte aligned. psxrs must run that at
+`BatchStartBuffers` (multiply-accumulate of the ring against the filter blocks, inverse FFT,
+overlap into the output), and the FFT's bin layout, scaling and the format/flags meanings are
+not in either reference: settle them from the title's own data (dump a filter block and an
+input block from a run and check which layout makes the filter's impulse response real and
+decaying) before writing the DSP. Until then the honest state is the stop by name. After Acm:
+device compute (dispatches stop by name), the owed VideoOut calls, Json2, NpWebApi2, dialogs,
+PSML.

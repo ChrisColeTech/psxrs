@@ -1,7 +1,8 @@
 #![allow(clippy::expect_used)]
 
 //! libSceAjm's contexts and modules: contexts count from 1, a module needs a context and a
-//! codec the console names, and a codec psxrs has no decoder for stops the run by name.
+//! codec the console names, MP3 and Opus register, and a codec psxrs has no decoder for
+//! (ATRAC9 here) stops the run by name.
 
 #[allow(dead_code)]
 mod support;
@@ -47,8 +48,10 @@ fn contexts_count_from_one_and_modules_check_context_then_codec() {
     assert_eq!(call(FINALIZE, vec![2]), 0);
     assert_eq!(call(FINALIZE, vec![2]), 0x8093_0002, "already gone");
 
+    assert_eq!(call(REGISTER, vec![1, 0, 0]), 0, "MP3");
+    assert_eq!(call(REGISTER, vec![1, 24, 0]), 0, "Opus");
     let args = QueryArgs {
-        integers: vec![1, 0, 0],
+        integers: vec![1, 1, 0],
         memory: std::sync::Arc::clone(&memory),
     };
     let stopped = registry.call(Call {
@@ -59,9 +62,9 @@ fn contexts_count_from_one_and_modules_check_context_then_codec() {
         caller: 0x4000,
         args: &args,
     });
-    let error = stopped.expect_err("MP3 has no decoder yet");
+    let error = stopped.expect_err("ATRAC9 has no decoder");
     assert!(
-        error.to_string().contains("codec 0 (MP3 decoder)"),
+        error.to_string().contains("codec 1 (ATRAC9 decoder)"),
         "{error}"
     );
 }
