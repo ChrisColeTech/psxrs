@@ -97,12 +97,25 @@ fn stage(name: &str, stage: &StageRequest) -> String {
 /// Prints the draw when the switch was on at the first draw. `None` draws nothing. The
 /// variable is asked for once, not at every draw.
 pub(super) fn log(request: Option<&DrawRequest>) {
-    static WANTED: OnceLock<bool> = OnceLock::new();
-    if *WANTED.get_or_init(|| std::env::var_os(DRAW_LOG_ENV).is_some()) {
+    if wanted() {
         let line = request.map(line);
         let line = line.unwrap_or_else(|| "nothing: its scissor is empty".to_owned());
         eprintln!("draw log: {line}");
     }
+}
+
+/// Prints a line that goes with the draw before it, such as the programs it runs, when the
+/// switch is on. `line` is made only then.
+pub(super) fn note(line: impl FnOnce() -> String) {
+    if wanted() {
+        eprintln!("draw log:   {}", line());
+    }
+}
+
+/// Whether the switch was on when first asked: the variable is read once, not at every draw.
+fn wanted() -> bool {
+    static WANTED: OnceLock<bool> = OnceLock::new();
+    *WANTED.get_or_init(|| std::env::var_os(DRAW_LOG_ENV).is_some())
 }
 
 /// One line for one draw.

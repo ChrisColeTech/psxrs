@@ -103,21 +103,25 @@ fn vblank(port: &Port) -> Vec<u8> {
     bytes
 }
 
-/// The PS5's output status (48 bytes): the resolution class (1 up to 1080p, 2 at 2160p), the
-/// dynamic range (1 SDR; the display has no HDR, as the capability says), the refresh-rate
-/// code at 8, zero after. reference-matched: rps5e `ps5hle/videoout/exports.rs:111-119,
-/// 161-166,409-421` (an open port; the layout and codes).
-fn output(_port: &Port) -> Vec<u8> {
+/// The PS5's output status (48 bytes): the resolution class of the display mode the title is
+/// told of (1 below 2160p, 2 at 2160p), the dynamic range (1 SDR; the display has no HDR, as
+/// the capability says), the refresh-rate code at 8, zero after. reference-matched: rps5e
+/// `ps5hle/videoout/exports.rs:111-119,161-166,409-421` (an open port; the layout and codes).
+fn output(port: &Port) -> Vec<u8> {
     let mut bytes = vec![0; 48];
-    bytes[..4].copy_from_slice(&1u32.to_le_bytes());
+    let class: u32 = if port.display.1 >= UHD_HEIGHT { 2 } else { 1 };
+    bytes[..4].copy_from_slice(&class.to_le_bytes());
     bytes[4..8].copy_from_slice(&1u32.to_le_bytes());
     bytes[8..16].copy_from_slice(&REFRESH_59_94.to_le_bytes());
     bytes
 }
 
-fn resolution(_port: &Port) -> Vec<u8> {
+/// The full and pane size are the display mode the title is told of (rps5e
+/// `exports.rs:446-473`, which follows the output status's class).
+fn resolution(port: &Port) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(48);
-    for value in [WIDTH, HEIGHT, WIDTH, HEIGHT] {
+    let (width, height) = port.display;
+    for value in [width, height, width, height] {
         bytes.extend_from_slice(&value.to_le_bytes());
     }
     bytes.extend_from_slice(&REFRESH_59_94.to_le_bytes());

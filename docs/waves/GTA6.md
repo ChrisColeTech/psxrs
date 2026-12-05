@@ -1036,6 +1036,55 @@ log and check its translation against its disassembly, or find the 4K query. (3)
 clears (rps5e `dcc.rs`: uniform key codes mean the clear colour). (4) Brief items 3 left:
 levels past 0, `_X`/`_T` swizzles, more T# formats, as GTA VI's draws need them.
 
+### The quarter-screen, the watchdog, 2160p (from `ceb51731`, FLAT merged at `21ca88d9`)
+
+Runs r1-r10: `quiet_play.py`, branch host, `gta6-slots`, bus 04, precheck before each.
+
+1. **The quarter-screen was the display mode we told it of.** The draw log now names each
+   draw's programs (`draw log:   programs: vertex <address> (hash ..), pixel ..`). The
+   composite's vertex program is `0a9e89f5` (`shaders.rpf@13b6a4`): position = draw-word
+   matrix x world matrix x vertex, `exp pos0` of the products; its translation follows the ISA.
+   The matrix is `[2/3840, -2/2160, -1, (-1, 1)]` whatever we answer, and the quad is the
+   display buffer's size. GTA VI's `param.json` `attribute3` (`0x0a400050`) lacks bit 2, so the
+   console tells it of a 2160p display and scales the output itself (rps5e
+   `videoout/exports.rs:121-173,446-473`); we said 1080p. Fix (`os` `video_out_display.rs`,
+   lift_run): a PS5 title without that bit is told of 3840 x 2160 (output status class 2,
+   resolution status 3840 x 2160); with it, or with no `param.json` (PS4), 1920 x 1080. r3: the
+   display buffers and UI target become 3840 x 2160 and the composite quad 0..3840 x 0..2160.
+   **Tetris Forever's `attribute3` (`0x400000`) also lacks the bit: it will now be told of
+   2160p too** (not run here: GTA VI only).
+2. **The access violation is GTA VI's own hang watchdog, not a host call.** Thread 16 runs
+   `0x14847c190`: every second it compares the main loop's heartbeat (`0x14e0e75d0`, written by
+   the frame function at `0x1421d15d1`); after 30 unchanged seconds it calls an optional handler
+   and executes `mov dword [0], 0` at `0x14847c55a` (guest 0 is host `0x10000000000`, the
+   window's base; `kind=2` is the handler's indirect call just before). In q4 the main loop
+   stopped at the FLAT stop; told of 2160p (r3-r5) start-up itself passed 30 s: thread 4 makes
+   about 54,000 `sceKernelMapDirectMemory2` calls, each costing up to 1.6 ms, because the host's
+   mirror read every view-log entry on each generation (`GuestView::follow`) and the protection
+   map walked every range below a new one (`Protections::cut`). Fix: the mirror compares each
+   slot's handle and serial and reads only the ones that moved; a cut looks at the range before
+   it and those inside. r8: about 0.15 ms a mapping, start-up done by 30 s, no watchdog.
+3. **What is on screen (r8, 2160p):** GTA VI's first screen, full size: a dark blue-grey
+   (`#20202a`) background with "SCREEN NARRATION (OFF) [square] CONTINUE [cross]" at the bottom
+   right (sheet 004). 5,180 draws into the 3840 x 2160 scene target `0xfbdd080000`; no texture
+   from memory, no stored image, no refusal; no DCC key fill was seen (none refused).
+4. **The next stop (r6 at 1080p and r8, about 35 s): the render thread (19) writes to guest 0
+   in libc `memcpy` (`0x14ff03d06`)** from `0x14198923d`: after `sceAgcDcbJump` on a command
+   buffer reset to empty (`r14+0x12610`), the buffer is still empty. Our `reserve` calls the
+   buffer's out-of-room callback (`0x1401399a0`, argument the render context); 684 times it
+   gave room, the 685th answered 0 and gave none. The lift runs a host's `GuestCall::Function`
+   on a **new guest thread** (`FUNCTION` = spawn + join in `runner_transport_c/requests.rs`),
+   while the console calls it on the calling thread; this callback reads the caller's TLS
+   (`fs:0 - 0x144`, a per-thread index into its pool's semaphores) and the caller's context at
+   `fs:0 - 0x28`. Not proven that this is why it failed; the fix (run the callback on the
+   calling thread) is runner code, so it needs a relink.
+
+Tests: `os video_out_display_queries` (2: GTA VI's attribute3 is told 2160p, one without the
+key too; one with bit 2 and a PS4 title keep 1080p; a string attribute3 is refused by name),
+`os args::protections` `a_cut_keeps_both_ends_and_many_mappings_stay_cheap` (50,000 mappings
+and a cut across three), opt-in `cli` `the_host_and_the_runner_share_guest_memory_through_
+logged_sections` (`PSXRS_LIFT_PROBE`, passes with the new follow).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
