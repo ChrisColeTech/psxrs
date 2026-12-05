@@ -167,7 +167,12 @@ impl Translator<'_> {
         let first = match instruction.sources[1] {
             Operand::Constant(dword) => self.constant(dword)?,
             register => {
-                let bytes = self.read(instruction, register)?;
+                let mut bytes = self.read(instruction, register)?;
+                // gfx10 adds a constant of bytes to the register (`lower/memory.rs`).
+                if let Operand::Constant(more) = instruction.sources[2] {
+                    let more = self.constant(more)?;
+                    bytes = self.binary(BinaryOp::Add, bytes, more)?;
+                }
                 let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
                 self.binary(BinaryOp::ShiftRightLogical, bytes, shift)?
             }
