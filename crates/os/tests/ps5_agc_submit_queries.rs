@@ -79,7 +79,12 @@ fn pixel_inputs_find_the_outputs_with_their_semantics() {
     assert_eq!(agc.words(OUT, 64), table(&[]));
     assert_eq!(create(0, PIXEL), Ok(0x8002_0016));
     assert_eq!(agc.call(CREATE, &[0, GEOMETRY, PIXEL]), Ok(0x8002_0016));
-    agc.put(SEMANTICS + 0x80, &[0x0010_000f]);
-    let error = create(GEOMETRY, PIXEL).expect_err("half float");
-    assert!(error.detail.contains("half-float input 0x0010000f"));
+    // Half-float inputs (rps5e and AnyPS5 agree): the low half, an output that writes
+    // neither half (both use their defaults); both halves, an output writing both, high
+    // default 3; the high half only, not found, default 2 for both halves.
+    agc.put(SEMANTICS, &[0x0100, 0x030f, 0x0030_0410]);
+    agc.put(SEMANTICS + 0x80, &[0x0010_000f, 0xc030_0010, 0x8020_0012]);
+    assert_eq!(create(GEOMETRY, PIXEL), Ok(0));
+    let values = [0x0118_0023, 0x0368_0004, 0x0248_0220, 0x200 | 0x20];
+    assert_eq!(agc.words(OUT, 64), table(&values));
 }

@@ -4,10 +4,10 @@
 //!
 //! reference-matched: rps5e `agc/shader.rs:426-505,625-794`, AnyPS5
 //! `Shader/src/{PrimState,InterpolantMapping,ShaderUtils}.cpp`. Both agree on the primitive
-//! state and on the mapping of plain inputs. They stop on different bad arguments; here rps5e's
-//! error is answered for a missing or wrong stage. Not implemented, and stopped by name: a hull
-//! stage, a primitive type AnyPS5 does not know, and half-float inputs, where the two compute
-//! different bits.
+//! state and on the mapping of inputs, half-float ones included (rps5e's `interpolant_value2`
+//! and AnyPS5's `CreateInterpolantValueSplitF16` give the same bits for `_10000`). They stop on
+//! different bad arguments; here rps5e's error is answered for a missing or wrong stage. Not
+//! implemented, and stopped by name: a hull stage and a primitive type AnyPS5 does not know.
 
 use super::object::{INPUTS, OUTPUTS, SPECIALS, stage, wide, word};
 use super::{INVALID_ARGUMENT, Row, refuse, value};
@@ -40,6 +40,8 @@ const CUSTOM: u32 = 1 << 24;
 /// The input reads its default value.
 const USE_DEFAULT: u32 = 1 << 5;
 const FLAT_SHADE: u32 = 1 << 10;
+const HALF_INTERPOLATION: u32 = 1 << 19;
+const USE_DEFAULT_HIGH: u32 = 1 << 20;
 
 pub(super) const FUNCTIONS: [Row; 2] = [
     ("D9sr1xGUriE", PRIMITIVE, 5, primitive_state),
@@ -129,10 +131,6 @@ fn mapping(args: &dyn Args) -> Result<u64, RegistryError> {
         let count = word(args, geometry + OUTPUT_COUNT)? >> 16;
         let outputs = semantics(args, geometry + OUTPUTS, count)?;
         for (value, input) in values.iter_mut().zip(inputs) {
-            if input & HALF_FLOAT != 0 {
-                let detail = format!("half-float input {input:#010x}");
-                return Err(refuse(MAPPING, detail));
-            }
             let output = outputs.iter().find(|output| (*output ^ input) & 0xff == 0);
             *value = interpolant(input, output.copied());
         }
@@ -155,8 +153,11 @@ fn semantics(args: &dyn Args, field: u64, count: u32) -> Result<Vec<u32>, Regist
 }
 
 /// How a pixel input reads the output it matches, if any: the output's location, its default
-/// value (bits 8-9), and flat shading.
+/// value (bits 8-9), and flat shading; a half-float input (`half_interpolant`) also its halves.
 fn interpolant(input: u32, output: Option<u32>) -> u32 {
+    if input & HALF_FLOAT != 0 {
+        return half_interpolant(input, output);
+    }
     let default = (input >> 28 & 3) << 8;
     let Some(output) = output else {
         return default | USE_DEFAULT;
@@ -165,4 +166,34 @@ fn interpolant(input: u32, output: Option<u32>) -> u32 {
     let flat = input & (FLAT | CUSTOM) != 0;
     let shade = if flat { FLAT_SHADE } else { 0 };
     default | custom | shade | output >> 8 & 0x1f
+}
+
+/// A half-float input (mode, bits 20-21: 1 low half, 2 high half only, 3 both): half-float
+/// interpolation (bit 19), which halves are valid (bits 24-25, from the input's bits 20-21),
+/// each half's "use the default" (bit 5 the low or only half, bit 20 the high) when the output
+/// does not write it, and each half's default (bits 8-9 and 21-22; a high-only input takes the
+/// high default for both).
+fn half_interpolant(input: u32, output: Option<u32>) -> u32 {
+    let mut value = (input << 4 & 0x0300_0000) | HALF_INTERPOLATION;
+    let common = output.map_or(0, |output| input & output);
+    let high_default = input >> 30 & 3;
+    if input >> 20 & 3 == 2 {
+        if common & 0x0020_0000 == 0 {
+            value |= USE_DEFAULT;
+        }
+        value |= high_default << 21 | high_default << 8;
+    } else {
+        if common & 0x0010_0000 == 0 {
+            value |= USE_DEFAULT;
+        }
+        if common & 0x0020_0000 == 0 {
+            value |= USE_DEFAULT_HIGH;
+        }
+        value |= high_default << 21 | (input >> 28 & 3) << 8;
+    }
+    let Some(output) = output else {
+        return value;
+    };
+    let flat = input & (FLAT | CUSTOM) != 0;
+    value | if flat { FLAT_SHADE } else { 0 } | output >> 8 & 0x1f
 }
