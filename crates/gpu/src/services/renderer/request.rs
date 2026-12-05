@@ -104,8 +104,7 @@ pub(crate) struct TextureSpec {
     pub key: TextureKey,
     pub view: TextureView,
     pub bytes: TextureBytes,
-    /// The write watch's look made before `bytes` were read (READS.md (g)); none when memory
-    /// couldn't say.
+    /// The write watch's look made before `bytes` were read (READS.md (g)); none if unknown.
     pub stamp: Option<os::watch::Stamp>,
 }
 
@@ -124,7 +123,6 @@ impl TextureBytes {
         }
     }
 
-    /// The whole range's length in bytes.
     pub fn len(&self) -> usize {
         self.bytes().len()
     }
