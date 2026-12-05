@@ -101,7 +101,10 @@ fn clears(name: &str, expected: u32, table: &[u32]) {
         assert_eq!(title.queue.counts().dispatches, run);
     }
     let kept = title.get(IMAGE, IMAGE_BYTES);
-    assert!(kept.iter().all(|byte| *byte == POISON), "{name}: the memory changed");
+    assert!(
+        kept.iter().all(|byte| *byte == POISON),
+        "{name}: the memory changed"
+    );
 }
 
 #[test]
@@ -113,5 +116,9 @@ fn a_16_bit_store_of_red_alone_runs_on_the_device() {
 fn a_store_of_red_and_green_below_a_size_runs_on_the_device() {
     // The V# of the constants: 0x100 bytes, raw (range check 3).
     let constants = [CONSTANTS as u32, (CONSTANTS >> 32) as u32, 0x100, 3 << 28];
-    clears("shaders.rpf@d732a79", 0xb338_298a, &[&constants[..], &t_sharp(IMAGE)].concat());
+    clears(
+        "shaders.rpf@d732a79",
+        0xb338_298a,
+        &[&constants[..], &t_sharp(IMAGE)].concat(),
+    );
 }
