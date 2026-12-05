@@ -5,14 +5,17 @@ mod acm;
 pub(crate) mod ajm;
 mod ampr;
 mod apr;
+mod buffer_changes;
 mod content_services;
 mod coredump;
 mod data_system;
 mod display_buffers;
+mod flip_control;
 mod http2;
 mod ime_keyboard;
 mod kernel_internals;
 mod named_memory;
+mod np_auth;
 mod np_entitlement;
 mod np_game_intent;
 mod np_trophy2;
@@ -46,6 +49,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     data_system::register(registry)?;
     named_memory::register(registry)?;
     np_entitlement::register(registry)?;
+    np_auth::register(registry)?;
     coredump::register(registry)?;
     kernel_internals::register(registry)?;
     text_to_speech::register(registry)?;
@@ -91,12 +95,15 @@ pub fn register_ampr(
     ampr::register(registry, vfs, (memory, mapper))
 }
 
-/// The PS5's form of registering display buffers, on the VideoOut port.
+/// The PS5's forms on the VideoOut port: registering display buffers and changing their
+/// attribute, flip pairing and the latency calls.
 pub(crate) fn register_display_buffers(
     registry: &mut Registry,
     port: &crate::video_out_port::State,
 ) -> Result<(), RegistryError> {
-    display_buffers::register(registry, port)
+    display_buffers::register(registry, port)?;
+    buffer_changes::register(registry, port)?;
+    flip_control::register(registry, port)
 }
 
 /// Shows slot `index` if it is a PS5 buffer. Answers false, with nothing done, if it is not.
