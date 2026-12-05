@@ -13,6 +13,11 @@ use crate::model::gfx10::{Control, Encoding, Instruction, Operation};
 
 /// Bits 11 to 14: which half of a 16-bit operand is used.
 const OPERAND_HALVES: u32 = 0x0000_7800;
+/// A 16-bit interpolation reads, of the first word, only its destination, `op_sel` bit 3 and
+/// the opcode: absolute values (8-10), `op_sel` bits 0-2 (11-13) and clamp (15) stay clear;
+/// of the second, the sources: output scale (27-28) and negations (29-31) stay clear.
+const INTERPOLATION_UNREAD_FIRST: u32 = 0x0000_bf00;
+const INTERPOLATION_UNREAD_SECOND: u32 = 0xf800_0000;
 
 /// The row behind a number in the VOP3 space, which repeats the short opcodes.
 fn operation(site: Site, raw: u32) -> Result<&'static Operation, Error> {
@@ -32,12 +37,39 @@ fn operation(site: Site, raw: u32) -> Result<&'static Operation, Error> {
     Ok(operation)
 }
 
+/// `v_interp_p1ll_f16`, `v_interp_p2_f16` (rps5e `interp_f16`): the first source field is
+/// the attribute (bits 0-5), its channel (6-7) and half (8); `op_sel` bit 3 is the result's
+/// half. No modifier, clamp or other `op_sel` bit is read.
+fn half_interpolation(site: Site, word: u32, extra: u32) -> Result<Control, Error> {
+    site.clear(word, INTERPOLATION_UNREAD_FIRST, "16-bit interpolation")?;
+    site.clear(extra, INTERPOLATION_UNREAD_SECOND, "16-bit interpolation")?;
+    let attribute = bits(extra, 0, 9);
+    Ok(Control::HalfInterpolate {
+        attribute: byte(attribute, 0, 6),
+        channel: byte(attribute, 6, 2),
+        high: flag(attribute, 8),
+        high_result: flag(word, 14),
+    })
+}
+
 /// VOP3: two dwords and, new on gfx10, perhaps a literal.
 pub(super) fn decode(reader: &mut Reader<'_>, site: Site, word: u32) -> Result<Instruction, Error> {
     let raw = bits(word, 16, 10);
     let operation = operation(site, raw)?;
     let mut instruction = site.instruction(Encoding::Vop3, raw, operation);
     let extra = reader.word()?;
+    if operation.has('I') {
+        instruction.destination = Some(vgpr(site, word, 0, 1)?);
+        instruction.control = half_interpolation(site, word, extra)?;
+        let mut sources = Sources::new(reader, site);
+        for (index, width) in operation.inputs.into_iter().enumerate().skip(1) {
+            if width > 0 {
+                let number = bits(extra, 9 * index as u32, 9);
+                instruction.sources.push(sources.operand(number, 1)?);
+            }
+        }
+        return Ok(instruction);
+    }
     let width = site.wave.dwords(operation.output);
     instruction.destination = Some(match operation.has('r') {
         // `v_readlane_b32` writes a scalar register.

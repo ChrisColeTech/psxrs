@@ -8,6 +8,7 @@ mod exec;
 mod formatted;
 mod formatted_store;
 mod global;
+mod half_interpolation;
 mod half_ops;
 mod half_parts;
 mod half_round;
@@ -66,6 +67,10 @@ impl Translator<'_> {
         if let Control::Permlane(flags) = instruction.control {
             let cross = operation == ("vop3", vop3::V_PERMLANEX16_B32);
             return self.permlane(instruction, cross, flags);
+        }
+        if let Control::HalfInterpolate(control) = instruction.control {
+            let second = operation == ("vop3", vop3::V_INTERP_P2_F16);
+            return self.half_interpolation(instruction, control, second);
         }
         match operation {
             ("flat", number) => self.global_load(instruction, number),

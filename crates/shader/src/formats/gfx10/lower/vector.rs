@@ -151,6 +151,9 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     if let Some(lowered) = super::vector_rows::permlane(instruction) {
         return lowered;
     }
+    if let Some(lowered) = super::vector_rows::half_interpolation(instruction) {
+        return lowered;
+    }
     let key = (instruction.operation.class, instruction.operation.number);
     let same = SAME
         .iter()

@@ -1466,6 +1466,101 @@ reading, not a console measurement. The modules assume a subgroup of at least 32
 invocations are consecutive threads; the device's `subgroupSize` isn't checked at pipeline
 creation yet.
 
+## W-BUFFERS batch 9 design: 16-bit interpolation (`v_interp_p1ll_f16`, `v_interp_p2_f16`)
+
+654 pixel programs lack only these two (4,085 have them; 2,564 more once `s_quadmask_b64`
+and `s_wqm_b32` follow). The forms GTA VI uses: `v_interp_p1ll_f16 vD, v0, attrN.c [high]`
+then `v_interp_p2_f16 vD, v1, attrN.c, vP [high]` (VOP3 834 and 858; the first source field
+is the attribute: bits 0-5 its number, 6-7 the channel, 8 the half; `op_sel` bit 3 of p2 the
+result's half). What they compute (rps5e `translate/float.rs` `interp_f16`, its device side
+`ps5gpu/src/shader/io.rs` `interp_param_half`): the channel of each vertex holds two 16-bit
+floats; the parameters are `P0` (the first vertex's half), `P10` and `P20` (the other
+vertices' halves minus `P0`, rounded to 16 bits); `p1ll` is `P10 * I + P0` rounded once to
+32 bits, `p2` is `P20 * J + p1` rounded once to 16 bits and written to one half of the
+destination (gfx10 keeps the other).
+
+**Why not two varyings.** A vertex program exports the packed word as one channel; the
+pixel program would need the vertex side to export each half as its own float. The two are
+compiled apart and paired only by the draw, and doubling every parameter export doesn't fit
+Vulkan's 32 locations. So the vertex side is not changed.
+
+**The design: the pixel program reads the three vertices' words itself**
+(`VK_KHR_fragment_shader_barycentric`, as rps5e does):
+
+1. **Decode** (`formats/gfx10/vop3.rs`, a flag `I` on the two rows): the first source field
+   is the attribute, never a register; `op_sel` bit 3 is p2's result half; modifiers, clamp
+   and output scale refused by name (no GTA VI form has them).
+2. **IR**: `ValueKind::HalfParameter { index, channel, high, parameter }` (`P0`, `P10`,
+   `P20`) is the 32-bit float of a 16-bit parameter, and the barycentric weights become
+   values (`Input::Barycentric` is no longer only an interpolation's operand).
+3. **Translate**: `p1ll` is `fma(P10, I, P0)` (one 32-bit rounding, as the console's); `p2`
+   is the same multiply-add rounded once to 16 bits with what its 32-bit result lost
+   (`half_round.rs`'s fused rule, already device-proven for `v_fma_mixlo_f16`), placed in its
+   half (`halves.rs`). An attribute read both through these and through the 32-bit pair is
+   refused (one location can't be both).
+4. **Backend**: the attribute's location is a `PerVertexKHR` array of three `vec4`s (the
+   vertex side still writes one `vec4`; per-vertex words aren't interpolated, so their bits
+   arrive as written); `P0` is vertex 0's half (`UnpackHalf2x16`), `P10`/`P20` vertex 1's
+   and 2's minus it, rounded to 16 bits and widened again. The weights are
+   `BaryCoordKHR` (perspective) or `BaryCoordNoPerspKHR` (linear) components 1 and 2, with
+   `Centroid` or `Sample` by mode: Vulkan's weights belong to the same vertex order as the
+   per-vertex array, so `P0 + I * P10 + J * P20` is the console's plane whatever vertex
+   Vulkan numbers first (the differences' 16-bit rounding depends on which vertex that is:
+   where it isn't the console's, a result may differ in its last 16-bit place).
+5. **Device**: `fragmentShaderBarycentric` turned on when the device has it
+   (`device_features.rs`); a draw whose module needs it is refused by name without it.
+6. **Checks**: the interpreter (`interpreter/half.rs`) computes both forms from the ISA text
+   (exact sum, rounded once) for 64 worlds; on the device, a triangle whose vertex program
+   exports packed halves, drawn with a pixel program that interpolates both halves of two
+   channels, read back against the same arithmetic in every covered pixel.
+
+## W-BUFFERS batch 9: 16-bit interpolation, built (2026-12-05)
+
+Built as designed above, with one change: the module reads each vertex's raw word
+(`Input::VertexWord`), and the translator derives `P0`, `P10` and `P20` itself, so the
+16-bit rounding of the differences is the translator's integer rounding (`half_nearest`), not
+the device's conversion.
+
+| Rule | How it is checked |
+|---|---|
+| **Decode** (VOP3 834 `v_interp_p1ll_f16`, 858 `v_interp_p2_f16`, flag `I`): the first source field is the attribute (bits 0-5), channel (6-7) and half (8); `op_sel` bit 3 is p2's result half; absolute values, negations, clamp, output scale and the other `op_sel` bits must be clear (refused by name) | `gfx10_half_interpolation` |
+| **Translate** (`translate/gfx10/half_interpolation.rs`): each vertex's half widened (`HalfToFloat`); `P10`/`P20` the difference rounded once to 16 bits; `p1ll` one fused multiply-add; `p2` the fused multiply-add rounded once to 16 bits with what its 32-bit sum lost (`fused_with_loss`, `half_nearest`), placed in its half with the other kept (`in_half`) | both forms, both halves of a channel and of the result, against the one-lane interpreter (`interpreter/interpolation.rs`, from the ISA text with a 64-bit exact sum), 64 worlds |
+| **Backend** (`backend/spirv/vertex_words.rs`): a `PerVertexKHR` array of three `vec4`s at the attribute's location; the weights from `BaryCoordKHR`/`BaryCoordNoPerspKHR` (with `Centroid`/`Sample` by mode); an attribute read both ways fails by name | `spirv-val` (Vulkan 1.3) on the module |
+| **Device** (`device_features.rs`): `VK_KHR_fragment_shader_barycentric` and `fragmentShaderBarycentric` turned on when present; a module declaring `FragmentBarycentricKHR` is refused by name without it (`render/layouts.rs`) | unit test `only_the_supported_extensions_are_turned_on` |
+
+**Device, bus 02** (RTX 5090; before the run: no psxrs process on bus 02, CPU 26%):
+`gpu gfx10_half_interpolation` draws a 16 x 10 target with `support/perspective.rs`'s
+triangle (w 1, 2, 3; now shared with `gfx10_draw`), its parameter 0's x exported as two 16-bit
+floats (index, w); the pixel program interpolates both halves into one word: **160 pixels,
+largest difference from the perspective formula 0.00047 (index) and 0.00051 (w)**, under one
+16-bit step (2^-8 at values up to 4). The run's binary also ran the crate's own unit tests
+with the device on (134 passed).
+
+**Counts (GTA VI; base `94db2141`, then this batch):**
+
+| | dispatchable compute | graphics passing `spirv-val` (pixel + vertex) | scan, every instruction has a rule (compute, pixel) |
+|---|---|---|---|
+| `94db2141` | 583 (5 + 578) | 1,749 (1,145 + 604) | 1,152, 1,585 |
+| 16-bit interpolation | 583 | **2,159** (1,555 + 604) | 1,152, **2,239** |
+
+0 rejected by `spirv-val`. **PS4:** the fingerprint moves (`e25a52b21ceb6470` →
+`348123fa99a19c2e`) only because 3 more gfx7 pixel programs compile (7,811 → 7,814: two of
+Senran Kagura Estival Versus's `eboot.bin`, one of inFAMOUS First Light's `b10.xpps`). They
+read a barycentric weight as a value, which the backend refused before and now emits from
+`BaryCoordKHR`. Per-module lists (`PSXRS_MODULE_LIST`) at `94db2141` and after: the 7,811
+modules are the same, word for word. Next for pixel programs (the scan's TSV): `s_quadmask_b64`
+(3,363 programs; GTA VI shifts the quad mask into a descriptor word, a whole-wave value) and
+`s_wqm_b32` (938), then export targets 8 and 9.
+
+**Changed outside the translator:** `gpu/src/services/platform/device_features.rs` (and its
+unit test), `gpu/src/services/platform/render/layouts.rs` (the refusal, a few lines), and
+`gpu/tests/gfx10_draw.rs` (its triangle moved to `support/perspective.rs`, unchanged).
+
+**Unproven.** Linear, centroid and sample weights on the device (only perspective center was
+drawn; the module declares them by the same rule); a vertex order on the device other than
+the console's changes the 16-bit rounding of `P10`/`P20` by up to one step (not measured on a
+console).
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures

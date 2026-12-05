@@ -85,7 +85,8 @@ pub struct Operation {
     /// is two 16-bit halves; `h` (VOP3P) a source is a 16-bit float when its `op_sel_hi` bit
     /// is set, else a 32-bit float; `f` the sources are 16-bit floats; `F` the result is a
     /// 16-bit value written to one half of the destination (`translate/gfx10/half_ops.rs`);
-    /// `L` (permlanes) `op_sel` bits 0 and 1 are `fi` and `bound_ctrl`.
+    /// `L` (permlanes) `op_sel` bits 0 and 1 are `fi` and `bound_ctrl`; `I` (16-bit
+    /// interpolation) the first source field is an attribute, channel and half.
     pub(crate) flags: &'static str,
 }
 

@@ -357,6 +357,8 @@ vop3	868	v_bcnt_u32_b32	1	1 1	-
 vop3	869	v_mbcnt_lo_u32_b32	1	1 1	-
 vop3	870	v_mbcnt_hi_u32_b32	1	1 1	-
 vop3	837	v_xad_u32	1	1 1 1	-
+vop3	834	v_interp_p1ll_f16	1	1 1	I
+vop3	858	v_interp_p2_f16	1	1 1 1	I
 vop3	838	v_lshl_add_u32	1	1 1 1	-
 vop3	839	v_add_lshl_u32	1	1 1 1	-
 vop3	872	v_cvt_pknorm_i16_f32	1	1 1	an

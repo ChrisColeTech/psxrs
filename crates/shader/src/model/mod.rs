@@ -67,7 +67,7 @@ pub use ir::{ValueId, ValueKind, ValueType};
 pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
 pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, TernaryOp, UnaryOp};
-pub use packed::{Half, Packed};
+pub use packed::{Half, HalfInterpolation, Packed};
 pub use plan::{
     BufferResource, BuiltImageResource, BuiltResource, CompiledShader, DrawWord, FetchedResource,
     ImageResource, ResourcePlan, SamplerResource,

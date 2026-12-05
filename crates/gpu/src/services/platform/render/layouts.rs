@@ -10,6 +10,19 @@ use crate::constants::SPIRV_MAGIC;
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 
+/// SPIR-V: the header's words, `OpCapability` (two words), and `FragmentBarycentricKHR`.
+const HEADER_WORDS: usize = 5;
+const CAPABILITY: u32 = 2 << 16 | 17;
+const FRAGMENT_BARYCENTRIC: u32 = 5284;
+
+/// Whether a module declares a capability: the capabilities come first after the header.
+fn declares(spirv: &[u32], capability: u32) -> bool {
+    let words = spirv.get(HEADER_WORDS..).unwrap_or_default();
+    let pairs = words.as_chunks::<2>().0.iter();
+    let mut declared = pairs.take_while(|[opcode, _]| *opcode == CAPABILITY);
+    declared.any(|[_, found]| *found == capability)
+}
+
 pub(super) struct Pipeline {
     context: Arc<Context>,
     /// The vertex stage's, then the pixel stage's when it has one.
@@ -82,6 +95,11 @@ impl Pipeline {
     fn module(&mut self, spirv: &[u32], stage: &'static str) -> Result<vk::ShaderModule, Error> {
         if spirv.first().copied() != Some(SPIRV_MAGIC) {
             return Err(Error::Shader(format!("{stage} module has no SPIR-V magic")));
+        }
+        if !self.context.supported.barycentric && declares(spirv, FRAGMENT_BARYCENTRIC) {
+            let what = "a pixel module reading each vertex's words (16-bit interpolation), \
+                        without VK_KHR_fragment_shader_barycentric";
+            return Err(Error::Unsupported(what.to_owned()));
         }
         let info = vk::ShaderModuleCreateInfo::default().code(spirv);
         // SAFETY: the words are aligned and live through the call; released below or in Drop.

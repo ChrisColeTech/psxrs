@@ -38,19 +38,25 @@ pub(crate) struct Supported {
     /// A storage image is read the same way (`shaderStorageImageReadWithoutFormat`): a
     /// dispatch that reads an image it also stores to needs it, and is refused by name without.
     pub storage_read_without_format: bool,
+    /// A pixel module may read each vertex's attribute words and the barycentric weights
+    /// (`VK_KHR_fragment_shader_barycentric` and its feature, both on): 16-bit interpolation
+    /// needs it, and a draw with such a module is refused by name without it.
+    pub barycentric: bool,
 }
 
 /// The extensions that only some devices have, in the order that `listed` answers.
-const OPTIONAL: [&CStr; 3] = [
+const OPTIONAL: [&CStr; 4] = [
     ash::ext::depth_range_unrestricted::NAME,
     depth_clamp::NAME,
     ash::ext::robustness2::NAME,
+    ash::khr::fragment_shader_barycentric::NAME,
 ];
 
 /// The features of optional extensions that are turned on when the device is made.
 pub(super) struct Chained {
     clamp: depth_clamp::Features,
     robust: vk::PhysicalDeviceRobustness2FeaturesEXT<'static>,
+    barycentric: vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR<'static>,
 }
 
 impl Chained {
@@ -66,6 +72,9 @@ impl Chained {
         if supported.robust_buffers {
             info = info.push_next(&mut self.robust);
         }
+        if supported.barycentric {
+            info = info.push_next(&mut self.barycentric);
+        }
         info
     }
 }
@@ -77,6 +86,7 @@ impl Supported {
             self.unrestricted_depth_range,
             self.depth_clamp_control,
             self.robust_buffers,
+            self.barycentric,
         ];
         let pairs = OPTIONAL.into_iter().zip(on);
         pairs.filter_map(|(name, on)| on.then_some(name.as_ptr()))
@@ -87,24 +97,38 @@ impl Supported {
         Chained {
             clamp: depth_clamp::Features::new(true),
             robust: vk::PhysicalDeviceRobustness2FeaturesEXT::default().robust_buffer_access2(true),
+            barycentric: vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR::default()
+                .fragment_shader_barycentric(true),
         }
     }
 
     pub(super) fn query(instance: &Instance, physical: vk::PhysicalDevice) -> Self {
         // SAFETY: physical belongs to instance and the list is returned by value.
         let extensions = unsafe { instance.enumerate_device_extension_properties(physical) };
-        let ([unrestricted_depth_range, has_clamp, has_robust], problem) = listed(extensions);
+        let (
+            [
+                unrestricted_depth_range,
+                has_clamp,
+                has_robust,
+                has_barycentric,
+            ],
+            problem,
+        ) = listed(extensions);
         if let Some(problem) = problem {
             eprintln!("{problem}");
         }
         let mut clamp = depth_clamp::Features::new(false);
         let mut robust = vk::PhysicalDeviceRobustness2FeaturesEXT::default();
+        let mut barycentric = vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR::default();
         let mut all = vk::PhysicalDeviceFeatures2::default();
         if has_clamp {
             all = all.push_next(&mut clamp);
         }
         if has_robust {
             all = all.push_next(&mut robust);
+        }
+        if has_barycentric {
+            all = all.push_next(&mut barycentric);
         }
         // SAFETY: physical belongs to instance, which is for Vulkan 1.3. The device has each
         // chained structure's extension, and the structures live through the call.
@@ -129,6 +153,7 @@ impl Supported {
             exact_samples: on(features.occlusion_query_precise),
             storage_without_format: on(features.shader_storage_image_write_without_format),
             storage_read_without_format: on(features.shader_storage_image_read_without_format),
+            barycentric: has_barycentric && on(barycentric.fragment_shader_barycentric),
         }
     }
 
@@ -150,7 +175,7 @@ impl Supported {
 /// Whether the device's list of extensions has each of `OPTIONAL`. A list that can't be read
 /// counts as one without them, with one line for the log: only some draws need them, and they
 /// stop by name. Device creation reads the list for nothing else.
-fn listed(extensions: VkResult<Vec<vk::ExtensionProperties>>) -> ([bool; 3], Option<String>) {
+fn listed(extensions: VkResult<Vec<vk::ExtensionProperties>>) -> ([bool; 4], Option<String>) {
     match extensions {
         Ok(all) => {
             let has = |name| {
@@ -161,9 +186,9 @@ fn listed(extensions: VkResult<Vec<vk::ExtensionProperties>>) -> ([bool; 3], Opt
         }
         Err(error) => {
             let error = vk_error("device-extension enumeration", error);
-            let [range, clamp, robust] = OPTIONAL.map(CStr::to_string_lossy);
-            let line = format!("{range}, {clamp} and {robust} aren't used: {error}");
-            ([false; 3], Some(line))
+            let [range, clamp, robust, barycentric] = OPTIONAL.map(CStr::to_string_lossy);
+            let line = format!("{range}, {clamp}, {robust} and {barycentric} aren't used: {error}");
+            ([false; 4], Some(line))
         }
     }
 }

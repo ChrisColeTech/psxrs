@@ -3,7 +3,8 @@ use rspirv::spirv::{BuiltIn, Capability, Decoration, StorageClass, Word};
 
 use super::Emitter;
 use crate::model::{
-    ColorFormat, Error, ExportTarget, Generation, Interpolation, Operation, ShaderStage, ValueKind,
+    ColorFormat, Error, ExportTarget, Generation, Input, Interpolation, Operation, ShaderStage,
+    ValueKind,
 };
 
 const LAYER_EXTENSION: &str = "SPV_EXT_shader_viewport_index_layer";
@@ -48,7 +49,7 @@ impl Emitter<'_> {
         self.located_as(class, location, self.types.vec4)
     }
 
-    fn located_as(&mut self, class: StorageClass, location: u8, ty: Word) -> Word {
+    pub(super) fn located_as(&mut self, class: StorageClass, location: u8, ty: Word) -> Word {
         let variable = self.variable(class, ty);
         self.builder.decorate(
             variable,
@@ -66,6 +67,10 @@ impl Emitter<'_> {
                 )));
             }
             return Ok(());
+        }
+        if self.vertex_words.contains_key(&index) {
+            let text = format!("attribute {index} is read both as 16-bit halves and as a float");
+            return Err(Error::Spirv(text));
         }
         let variable = self.located(StorageClass::Input, index);
         let decoration = match mode {
@@ -139,6 +144,12 @@ impl Emitter<'_> {
                 continue;
             }
             match value.kind {
+                ValueKind::Input(Input::VertexWord { index, .. }) => {
+                    self.declare_vertex_word(index)?;
+                }
+                ValueKind::Input(Input::Barycentric { mode, .. }) => {
+                    self.declare_barycentric(mode)?;
+                }
                 ValueKind::Input(input) => self.declare_input(input),
                 ValueKind::Attribute { index, mode, .. } => self.attribute(index, mode)?,
                 _ => {}

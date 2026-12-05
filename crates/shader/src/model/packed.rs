@@ -24,6 +24,16 @@ pub struct Half {
     pub halves: u8,
 }
 
+/// `v_interp_p1ll_f16`, `v_interp_p2_f16`: the attribute, its channel and which of its two
+/// 16-bit floats, and (p2) which half of the destination the result goes to.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HalfInterpolation {
+    pub attribute: u8,
+    pub channel: u8,
+    pub high: bool,
+    pub high_result: bool,
+}
+
 impl Packed {
     pub fn bit(field: u8, index: usize) -> bool {
         field >> index & 1 != 0

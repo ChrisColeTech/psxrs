@@ -127,6 +127,11 @@ impl World {
             Input::GroupId(axis) => self.group[usize::from(axis)],
             // A subgroup of 32, as the test device's: the thread's x modulo 32.
             Input::SubgroupLane => self.thread[0] % 32,
+            Input::VertexWord {
+                index,
+                channel,
+                vertex,
+            } => self.vertex_word(index, channel, vertex),
         }
     }
 
@@ -174,6 +179,15 @@ impl World {
             1 => [0.0, 0.0, 0.0],
             _ => [0, 1, 2].map(|part| self.unit(5, key | part)),
         }
+    }
+
+    /// A channel's word as vertex `vertex` wrote it: two 16-bit floats, low half first.
+    pub fn vertex_word(&self, attribute: u8, channel: u8, vertex: u8) -> u32 {
+        let half = |high: u8| {
+            let plane = self.plane(attribute, channel << 1 | high);
+            super::interpreter::half_nearest(plane[usize::from(vertex)] * 3.0 - 1.0)
+        };
+        half(0) | half(1) << 16
     }
 
     /// What a texture gives. The descriptors are known by their first words.

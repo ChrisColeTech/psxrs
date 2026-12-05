@@ -5,7 +5,31 @@ use crate::constants::gfx10::FIELD_FORM;
 use crate::constants::gfx10_opcodes::{vop1 as own1, vop2 as own2, vop3 as own3};
 use crate::constants::opcodes::vop;
 use crate::model::gfx10::{self, Control as Own};
-use crate::model::{Control, Error, Instruction, LaneFlags};
+use crate::model::{Control, Error, HalfInterpolation, Instruction, LaneFlags};
+
+/// `v_interp_p1ll_f16` and `v_interp_p2_f16` (`translate/gfx10/half_interpolation.rs`).
+pub(super) fn half_interpolation(
+    instruction: &gfx10::Instruction,
+) -> Option<Result<Instruction, Error>> {
+    let Own::HalfInterpolate {
+        attribute,
+        channel,
+        high,
+        high_result,
+    } = instruction.control
+    else {
+        return None;
+    };
+    Some(own_record(instruction).map(|mut lowered| {
+        lowered.control = Control::HalfInterpolate(HalfInterpolation {
+            attribute,
+            channel,
+            high,
+            high_result,
+        });
+        lowered
+    }))
+}
 
 /// `v_permlane16_b32` and `v_permlanex16_b32` (`translate/gfx10/permlane.rs`): `op_sel` bit 0
 /// is `fi`, bit 1 `bound_ctrl`; the others, and any modifier, are refused.

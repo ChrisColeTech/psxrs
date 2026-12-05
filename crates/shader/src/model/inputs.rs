@@ -35,6 +35,13 @@ pub enum Input {
     /// The pixel's window position as floats: x, y, depth, and w (components 0-3). The
     /// hardware supplies w itself, where a fragment coordinate carries 1/w.
     FragmentPosition(u8),
+    /// Channel `channel` of attribute `index` as vertex `vertex` (0-2) of the primitive wrote
+    /// it, not interpolated: its bits (`v_interp_*_f16`, two 16-bit floats).
+    VertexWord {
+        index: u8,
+        channel: u8,
+        vertex: u8,
+    },
     /// The invocation's number in its device subgroup (`SubgroupLocalInvocationId`): no
     /// console register, the index a `ValueKind::Shuffle` reads by.
     SubgroupLane,

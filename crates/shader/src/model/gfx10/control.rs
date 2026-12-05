@@ -169,6 +169,14 @@ pub enum Control {
         attribute: u8,
         channel: u8,
     },
+    /// `v_interp_p1ll_f16` and `v_interp_p2_f16`: the attribute, its channel and which half of
+    /// it, and (p2) the half of the destination the 16-bit result goes to.
+    HalfInterpolate {
+        attribute: u8,
+        channel: u8,
+        high: bool,
+        high_result: bool,
+    },
     Buffer(BufferControl),
     Image(ImageControl),
     Export {

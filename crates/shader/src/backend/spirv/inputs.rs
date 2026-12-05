@@ -135,11 +135,14 @@ impl Emitter<'_> {
                 }
                 return self.set_float(index, float);
             }
-            Input::Barycentric { .. } => {
-                return Err(Error::Spirv(
-                    "a barycentric weight is used outside a v_interp pair; not emitted".into(),
-                ));
+            Input::Barycentric { mode, component } => {
+                return self.barycentric(index, mode, component);
             }
+            Input::VertexWord {
+                index: attribute,
+                channel,
+                vertex,
+            } => return self.vertex_word(index, (attribute, channel, vertex)),
             Input::PrimitiveMask => {
                 return Err(Error::Spirv(
                     "the primitive mask is used as a value; not emitted".into(),
