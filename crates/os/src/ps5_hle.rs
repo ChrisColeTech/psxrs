@@ -12,6 +12,7 @@ mod data_system;
 mod display_buffers;
 mod flip_control;
 mod http2;
+mod ime_dialog;
 mod ime_keyboard;
 mod kernel_internals;
 mod named_memory;
@@ -32,6 +33,7 @@ mod temporary_data;
 mod text_to_speech;
 mod unwind_info;
 mod video_out;
+mod voice;
 
 use crate::startup_sync::State;
 use crate::{ModuleRecord, Registry, RegistryError};
@@ -52,6 +54,8 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     np_entitlement::register(registry)?;
     np_auth::register(registry)?;
     psml_mfsr2::register(registry)?;
+    voice::register(registry)?;
+    ime_dialog::register(registry)?;
     coredump::register(registry)?;
     kernel_internals::register(registry)?;
     text_to_speech::register(registry)?;
