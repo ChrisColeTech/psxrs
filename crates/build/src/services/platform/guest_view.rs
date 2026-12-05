@@ -11,7 +11,7 @@ use std::sync::{Arc, PoisonError, RwLock};
 
 use windows_sys::Win32::Foundation::{CloseHandle, DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
 use windows_sys::Win32::System::Memory::{
-    MEM_RESERVE, MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, VirtualAlloc2,
+    MEM_RELEASE, MEM_RESERVE, MEM_RESERVE_PLACEHOLDER, PAGE_NOACCESS, VirtualAlloc2, VirtualFree,
 };
 use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
@@ -183,8 +183,10 @@ impl Drop for GuestView {
             .unwrap_or_else(PoisonError::into_inner);
         let held: Vec<_> = mirror.slots.values().copied().collect();
         held.iter().for_each(|entry| self.unmap(entry));
-        self.release_window(WINDOW_SIZE as usize);
-        // SAFETY: the runner's handle, closed once.
-        unsafe { CloseHandle(self.runner) };
+        // SAFETY: the window reserved in `open` and the runner's handle, released once.
+        unsafe {
+            VirtualFree(self.base as _, 0, MEM_RELEASE);
+            CloseHandle(self.runner);
+        }
     }
 }

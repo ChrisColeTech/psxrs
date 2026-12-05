@@ -13,9 +13,9 @@ macro_rules! track {
         r#"#define LX_TRACK_READY 0x4b43525458535850ull
 #define LX_TRACK_LOCKS 0x1000ull
 #define LX_TRACK_STRIPE 0x200ull
-#define LX_TRACK_ARMED 0x201000ull
-#define LX_TRACK_PLAIN 0x2201000ull
-#define LX_TRACK_BYTES 0x6501000ull
+#define LX_TRACK_ARMED 0x81000ull
+#define LX_TRACK_PLAIN 0x881000ull
+#define LX_TRACK_BYTES 0x1b81000ull
 static unsigned char*lx_track;
 static volatile LONG*track_lock_word(uint64_t s){return(volatile LONG*)(lx_track+LX_TRACK_LOCKS)+s;}
 static void track_lock(uint64_t s){volatile LONG*l=track_lock_word(s);while(InterlockedCompareExchange(l,1,0))YieldProcessor();}

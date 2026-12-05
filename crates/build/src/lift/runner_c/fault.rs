@@ -32,7 +32,7 @@ static LONG CALLBACK report_exception(EXCEPTION_POINTERS*info){while(Interlocked
  uint64_t fault=info->ExceptionRecord->ExceptionInformation[1],guest=fault-(uint64_t)(uintptr_t)guest_base;
  n=fault_put(text,size,n,"lift host exception code=%lx instruction=%p access=%llu target=%llx %s=%llx thread=%llu rip=%llx source=%llx kind=%u\n",
   (unsigned long)info->ExceptionRecord->ExceptionCode,info->ExceptionRecord->ExceptionAddress,(unsigned long long)info->ExceptionRecord->ExceptionInformation[0],
-  (unsigned long long)fault,guest<LX_GUEST_SPAN?"guest":"outside-guest",(unsigned long long)guest,(unsigned long long)(thread?thread->id:0),
+  (unsigned long long)fault,guest<LX_GUEST_SIZE?"guest":"outside-guest",(unsigned long long)guest,(unsigned long long)(thread?thread->id:0),
   (unsigned long long)(c?c->rip:0),(unsigned long long)(c?c->dispatch_source:0),c?c->dispatch_kind:0);
  if(c){static const char*names[]={"rax","rcx","rdx","rbx","rsp","rbp","rsi","rdi","r8","r9","r10","r11","r12","r13","r14","r15"};
   uint64_t rsp=c->gpr[4],word=0,seen[LX_FAULT_POINTERS];size_t returns=0,pointers=0;

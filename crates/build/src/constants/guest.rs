@@ -1,10 +1,8 @@
 //! Where the lift runner puts what the process starts with (`lift/runner.rs` builds it at the
 //! bottom of the main stack area; `lift/tests/runner.rs` checks the two stay in step).
 
-/// The guest's mapped window starts at 0 and is this long (`LX_GUEST_SIZE`), on both consoles:
-/// the PS5's user range ends at `0xfb_ffff_ffff`. The lifted code's bound reaches further
-/// (`LX_GUEST_SPAN`, the AMM window at 8 TiB); the runner holds that part reserved and unmapped.
-pub const WINDOW_SIZE: u64 = 0x100_0000_0000;
+/// The guest's address range starts at 0 and is this long (`LX_GUEST_SIZE`), on both consoles.
+pub const WINDOW_SIZE: u64 = 0x40_0000_0000;
 /// The page the write watch reports by (`GetWriteWatch`'s granularity on x86-64 Windows).
 pub const WATCH_PAGE: u64 = 0x1000;
 /// The most pages the host's write-watch tracker remembers before it starts over (16 MB of

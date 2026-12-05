@@ -27,7 +27,7 @@ pub const FAULTS: usize = 8;
 /// while holding its stripe's lock, so a page is never armed and writable at once.
 pub const STRIPE_PAGES: u64 = 512;
 /// 4 KiB pages in the guest window (`WINDOW_SIZE / WATCH_PAGE`).
-pub const PAGES: u64 = 0x1000_0000;
+pub const PAGES: u64 = 0x400_0000;
 pub const STRIPES: u64 = PAGES / STRIPE_PAGES;
 /// Lock words (u32 each), then the armed and the plain bitmaps (one bit per page).
 pub const LOCKS: usize = HEADER_BYTES;

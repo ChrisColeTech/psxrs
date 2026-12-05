@@ -122,7 +122,7 @@ fn key_destructors_run_on_the_finishing_thread_after_the_hook() {
 fn host_faults_name_the_instruction_and_the_target() {
     let source = source(&manifest(&[]), 0x40_0000).expect("source");
     assert!(source.contains("instruction=%p access=%llu target=%llx %s=%llx"));
-    assert!(source.contains("guest<LX_GUEST_SPAN?\"guest\":\"outside-guest\""));
+    assert!(source.contains("guest<LX_GUEST_SIZE?\"guest\":\"outside-guest\""));
 }
 
 /// A host fault says where the guest was: the registers, the top of the guest stack and the

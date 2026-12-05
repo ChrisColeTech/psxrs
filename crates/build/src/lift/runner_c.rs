@@ -10,19 +10,14 @@ pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #include <string.h>
 #define LX_SENTINEL 0x7ffeffffffffffffull
 #define LX_KEY_NEXT 0xffffffffu
-#define LX_GUEST_SIZE 0x10000000000ull
-/* The lifted code's bound (`LX_MEMORY_SIZE`): past the mapped window it is held reserved and
-   inaccessible, so an access there faults as an unmapped one does. */
-#define LX_GUEST_SPAN 0x88000000000ull
+#define LX_GUEST_SIZE 0x4000000000ull
 /* Where the guest window is reserved: fixed in a package (`LX_GUEST_FIXED`, toolchain flags),
    anywhere in a probe that leaves it out. */
 #if defined(LX_GUEST_FIXED)
 #define LX_GUEST_AT ((void*)(uintptr_t)LX_GUEST_FIXED)
-_Static_assert(LX_MEMORY_SIZE(0)==LX_GUEST_SPAN,"psxrs_cpu.h's guest span");
-#define LX_GUEST_BOUND LX_GUEST_SPAN
+_Static_assert(LX_MEMORY_SIZE(0)==LX_GUEST_SIZE,"psxrs_cpu.h's guest size");
 #else
 #define LX_GUEST_AT ((void*)0)
-#define LX_GUEST_BOUND LX_GUEST_SIZE
 #endif
 #define LX_TLS 0x200000000ull
 #define LX_DATA 0x1f0000000ull

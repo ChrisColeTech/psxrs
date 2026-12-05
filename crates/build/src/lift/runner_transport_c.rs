@@ -53,7 +53,7 @@ static uint64_t free_thread_id(void){for(uint64_t n=0;n<LX_THREADS-2;n++){uint64
 static void free_thread(GuestThread*t){if(t->handle)CloseHandle(t->handle);memset(t,0,sizeof(*t));}
 static unsigned __stdcall guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);if(!c)return 1;ThreadContext context={t->id,c};if(!TlsSetValue(context_slot,&context)){_aligned_free(c);return 1;}
  uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;if(!commit_guest(base,t->stack,PAGE_READWRITE)||setup_tls(c,t->id)){_aligned_free(c);return 1;}
- c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_BOUND;c->stack_base=base;c->stack_size=t->stack;c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->gpr[6]=t->more[0];c->gpr[2]=t->more[1];c->gpr[1]=t->more[2];t->cpu=c;run_at(c,t->entry);t->result=c->gpr[0];
+ c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_SIZE;c->stack_base=base;c->stack_size=t->stack;c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->gpr[6]=t->more[0];c->gpr[2]=t->more[1];c->gpr[1]=t->more[2];t->cpu=c;run_at(c,t->entry);t->result=c->gpr[0];
  /* Whether its own function came back, and not the hook or the destructors that run after it. */
  t->halted=c->halted!=0;
  /* A thread that halted by itself (not because the run is ending) says where and why. */
