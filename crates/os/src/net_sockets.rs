@@ -29,6 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use crate::services::platform::HostSocket;
 use crate::{Registry, RegistryError};
 pub(crate) use posix::{CLOSE, INTERNAL};
+pub(crate) use resolver::read_text;
 
 pub(crate) const EBADF: u64 = 9;
 pub(crate) const EFAULT: u64 = 14;
