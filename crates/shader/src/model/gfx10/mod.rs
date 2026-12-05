@@ -11,7 +11,7 @@ pub use control::{
     BufferControl, Control, Dimension, ExportTarget, ImageControl, SdwaControl, SdwaSelect,
     SdwaUnused,
 };
-pub use image_addresses::{half_addresses, image_addresses};
+pub use image_addresses::{ATOMICS, half_addresses, image_addresses};
 pub use operand::{Operand, Register};
 
 use crate::constants::gfx10::MASK_WIDTH;

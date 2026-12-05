@@ -334,6 +334,19 @@ mimg	1	image_load_mip	-	8	-
 mimg	8	image_store	-	8	w
 mimg	9	image_store_mip	-	8	w
 mimg	14	image_get_resinfo	-	8	-
+mimg	15	image_atomic_swap	-	8	w
+mimg	16	image_atomic_cmpswap	-	8	w
+mimg	17	image_atomic_add	-	8	w
+mimg	18	image_atomic_sub	-	8	w
+mimg	20	image_atomic_smin	-	8	w
+mimg	21	image_atomic_umin	-	8	w
+mimg	22	image_atomic_smax	-	8	w
+mimg	23	image_atomic_umax	-	8	w
+mimg	24	image_atomic_and	-	8	w
+mimg	25	image_atomic_or	-	8	w
+mimg	26	image_atomic_xor	-	8	w
+mimg	27	image_atomic_inc	-	8	w
+mimg	28	image_atomic_dec	-	8	w
 mimg	32	image_sample	-	8 4	-
 mimg	34	image_sample_d	-	8 4	-
 mimg	36	image_sample_l	-	8 4	-

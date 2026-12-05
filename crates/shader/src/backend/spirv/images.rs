@@ -15,6 +15,10 @@ impl Emitter<'_> {
         let ValueKind::Image { shape, .. } = self.program.value(image)?.kind else {
             return Err(Error::Spirv(format!("value {} is not an image", image.0)));
         };
+        if self.atomic(image) {
+            let text = format!("image {} is used atomically and read: no rule", image.0);
+            return Err(Error::Spirv(text));
+        }
         let stored = self.stored(image);
         let image_type = match stored {
             true => self.storage_image_type(shape),

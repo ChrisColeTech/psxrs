@@ -57,6 +57,21 @@ impl ImageShape {
     }
 }
 
+/// An image atomic whose outcome doesn't depend on the order threads run it in: each
+/// combines a 32-bit texel with a word.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum TexelAtomic {
+    Add,
+    Subtract,
+    SignedMin,
+    UnsignedMin,
+    SignedMax,
+    UnsignedMax,
+    And,
+    Or,
+    Xor,
+}
+
 /// What a sample gives.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum SampleOp {

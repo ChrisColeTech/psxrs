@@ -96,6 +96,19 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
             }
             guarded(guard)
         }
+        Operation::AtomicTexel {
+            image,
+            coordinates,
+            value,
+            guard,
+            ..
+        } => {
+            require(program, *image, ValueType::Image)?;
+            for word in coordinates.iter().chain([value]) {
+                require(program, *word, ValueType::U32)?;
+            }
+            guarded(guard)
+        }
         Operation::Export { values, guard, .. } => {
             for value in values.iter().flatten() {
                 require(program, *value, ValueType::U32)?;

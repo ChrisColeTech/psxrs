@@ -236,9 +236,9 @@ pub fn run(program: &Program, world: &World) -> Evaluation {
                 evaluation.exports.push((*target, words));
             }
             Operation::Export { .. } | Operation::End => {}
-            Operation::StoreDword { .. } | Operation::StoreTexel { .. } => {
-                panic!("{operation:?}")
-            }
+            Operation::StoreDword { .. }
+            | Operation::StoreTexel { .. }
+            | Operation::AtomicTexel { .. } => panic!("{operation:?}"),
         }
     }
     evaluation

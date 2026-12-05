@@ -2,6 +2,7 @@ mod arithmetic;
 mod convert;
 mod draw;
 mod effects;
+mod image_atomics;
 mod image_fetch;
 mod image_gather;
 mod image_queries;

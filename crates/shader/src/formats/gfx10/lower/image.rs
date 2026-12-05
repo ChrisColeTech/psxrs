@@ -1,7 +1,7 @@
 use super::{no_rule, operands, own_record, refuse};
 use crate::constants::gfx10::{FIELD_ADDRESS, FIELD_DIMENSION, FIELD_IMAGE_FLAGS, IMAGE_ADDRESSES};
 use crate::constants::gfx10_opcodes::mimg;
-use crate::model::gfx10::{self, Dimension, half_addresses};
+use crate::model::gfx10::{self, ATOMICS, Dimension, half_addresses};
 use crate::model::image_form::{gather_form, sample_form, unadjusted};
 use crate::model::{Control, Error, ImageShape, Instruction, Operand, ShapedImage};
 
@@ -35,6 +35,31 @@ fn shape(instruction: &gfx10::Instruction, dimension: Dimension) -> Result<Image
     }
 }
 
+/// An image atomic with a rule: one 32-bit word, nothing returned (`glc` would return the
+/// texel's old value), and an outcome no order of threads changes: swap, compare-swap,
+/// increment and decrement are refused by name.
+fn check_atomic(
+    instruction: &gfx10::Instruction,
+    control: &gfx10::ImageControl,
+) -> Result<(), Error> {
+    let ordered = [
+        mimg::IMAGE_ATOMIC_SWAP,
+        mimg::IMAGE_ATOMIC_CMPSWAP,
+        mimg::IMAGE_ATOMIC_INC,
+        mimg::IMAGE_ATOMIC_DEC,
+    ];
+    let reason = if ordered.contains(&instruction.opcode) {
+        "its outcome depends on the order threads run it in: no rule"
+    } else if control.data_mask != 1 {
+        "a 64-bit atomic has no rule"
+    } else if control.globally_coherent {
+        "glc returns the texel's old value: no rule"
+    } else {
+        return Ok(());
+    };
+    Err(refuse(instruction, FIELD_IMAGE_FLAGS, reason))
+}
+
 /// Whether the opcode samples through an S#: its address is in normalized coordinates.
 fn samples(opcode: u16) -> bool {
     let opcode = unadjusted(opcode);
@@ -55,12 +80,16 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         return Err(no_rule(instruction));
     };
     let opcode = instruction.opcode;
-    let known = samples(opcode) || OTHERS.contains(&opcode);
+    let atomic = ATOMICS.contains(&opcode);
+    let known = samples(opcode) || OTHERS.contains(&opcode) || atomic;
     if !known {
         return Err(no_rule(instruction));
     }
-    // A store's data registers come first (`formats/gfx10/image.rs`).
-    let (data, sources) = match STORES.contains(&opcode) {
+    if atomic {
+        check_atomic(instruction, &control)?;
+    }
+    // A store's or an atomic's data registers come first (`formats/gfx10/image.rs`).
+    let (data, sources) = match STORES.contains(&opcode) || atomic {
         true => instruction
             .sources
             .split_first()

@@ -14,13 +14,15 @@ pub enum Place {
     Image,
     /// The texel at these coordinates (one to three), at a mip level when one is named.
     Texel([Option<ValueId>; 3], Option<ValueId>),
+    /// The texel an image atomic combines with a word, at these coordinates.
+    Atomic([Option<ValueId>; 3]),
 }
 
 impl Place {
     pub(super) fn value(self) -> Option<ValueId> {
         match self {
             Self::Dword(id) | Self::Byte(id) => Some(id),
-            Self::Image | Self::Texel(..) => None,
+            Self::Image | Self::Texel(..) | Self::Atomic(_) => None,
         }
     }
 
@@ -28,6 +30,7 @@ impl Place {
     pub(super) fn values(self) -> impl Iterator<Item = ValueId> {
         let (coordinates, level) = match self {
             Self::Texel(coordinates, level) => (coordinates, level),
+            Self::Atomic(coordinates) => (coordinates, None),
             _ => ([None; 3], None),
         };
         self.value()
@@ -131,17 +134,25 @@ pub(crate) fn accesses(
         });
     }
     for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
-        if let Operation::StoreTexel {
-            image: stored,
-            coordinates,
-            level,
-            ..
-        } = operation
-        {
+        let texel_access = match operation {
+            Operation::StoreTexel {
+                image: to,
+                coordinates,
+                level,
+                ..
+            } => Some((*to, Place::Texel(texel(coordinates)?, *level))),
+            Operation::AtomicTexel {
+                image: at,
+                coordinates,
+                ..
+            } => Some((*at, Place::Atomic(texel(coordinates)?))),
+            _ => None,
+        };
+        if let Some((at, place)) = texel_access {
             found.push(MemoryAccess {
-                binding: image(*stored)?,
+                binding: image(at)?,
                 stores: true,
-                place: Place::Texel(texel(coordinates)?, *level),
+                place,
                 record: None,
             });
             continue;

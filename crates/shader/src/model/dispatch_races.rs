@@ -19,6 +19,8 @@ pub(super) enum StorePlace {
     /// A dword's first byte.
     Bytes(ThreadAddress),
     Texel(TexelPlace),
+    /// An image atomic's texel: any thread's, combined in any order.
+    Atomic,
 }
 
 /// A store's binding, its memory, and where each thread's store is in it. A texel load of a
@@ -71,6 +73,16 @@ impl DispatchModule {
             // The bytes that one step of the address moves.
             let (id, unit) = match access.place {
                 Place::Image => continue,
+                // Atomics may meet: each combines, in any order, to the same outcome.
+                Place::Atomic(_) => {
+                    stores.push(Store {
+                        binding,
+                        range,
+                        place: StorePlace::Atomic,
+                        stores: true,
+                    });
+                    continue;
+                }
                 Place::Texel(coordinates, level) => {
                     let at = (coordinates, level);
                     let place = texel_place(binding, at, &addresses, threads)?;
@@ -139,6 +151,7 @@ impl DispatchModule {
                     (StorePlace::Texel(first), StorePlace::Texel(second)) if first == second => {
                         continue;
                     }
+                    (StorePlace::Atomic, StorePlace::Atomic) => continue,
                     _ => return refuse(format!("{} {}", meet("texel"), store.binding)),
                 };
                 let base = first.base.min(second.base);

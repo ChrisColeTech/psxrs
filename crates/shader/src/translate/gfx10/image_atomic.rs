@@ -1,0 +1,51 @@
+//! Image atomics that return nothing (`formats/gfx10/lower/image.rs` lets only those through).
+
+use crate::constants::gfx10_opcodes::mimg;
+use crate::model::{Error, Instruction, Operand, Operation, ShapedImage, TexelAtomic, ValueId};
+use crate::translate::Translator;
+
+/// The operation of an atomic's opcode.
+fn operation(number: u16) -> Option<TexelAtomic> {
+    Some(match number {
+        mimg::IMAGE_ATOMIC_ADD => TexelAtomic::Add,
+        mimg::IMAGE_ATOMIC_SUB => TexelAtomic::Subtract,
+        mimg::IMAGE_ATOMIC_SMIN => TexelAtomic::SignedMin,
+        mimg::IMAGE_ATOMIC_UMIN => TexelAtomic::UnsignedMin,
+        mimg::IMAGE_ATOMIC_SMAX => TexelAtomic::SignedMax,
+        mimg::IMAGE_ATOMIC_UMAX => TexelAtomic::UnsignedMax,
+        mimg::IMAGE_ATOMIC_AND => TexelAtomic::And,
+        mimg::IMAGE_ATOMIC_OR => TexelAtomic::Or,
+        mimg::IMAGE_ATOMIC_XOR => TexelAtomic::Xor,
+        _ => return None,
+    })
+}
+
+impl Translator<'_> {
+    /// The word in the data register, combined with the texel at the coordinates.
+    pub(super) fn atomic_texel(
+        &mut self,
+        instruction: &Instruction,
+        control: ShapedImage,
+        image: ValueId,
+        number: u16,
+    ) -> Result<(), Error> {
+        let op = operation(number).ok_or_else(|| self.untranslated(instruction))?;
+        let mut cursor = self.addresses(instruction, &control, false)?;
+        let coordinates = self.take(instruction, &mut cursor, control.shape.coordinates())?;
+        let value = self.read(instruction, instruction.sources[1])?;
+        if !matches!(instruction.sources[1], Operand::Vgpr(_)) {
+            return Err(self.untranslated(instruction));
+        }
+        self.check_effect(instruction)?;
+        let lane = self.lane()?;
+        let guard = (self.known(lane) != Some(true)).then_some(lane);
+        self.program.block.push(Operation::AtomicTexel {
+            image,
+            coordinates,
+            op,
+            value,
+            guard,
+        });
+        Ok(())
+    }
+}

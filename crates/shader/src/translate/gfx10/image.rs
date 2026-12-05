@@ -86,6 +86,9 @@ impl Translator<'_> {
                 self.load_texel(instruction, control, image, level)
             }
             mimg::IMAGE_GET_RESINFO => self.image_size(instruction, control, image),
+            number if crate::model::gfx10::ATOMICS.contains(&number) => {
+                self.atomic_texel(instruction, control, image, number)
+            }
             number => self.sample_image(instruction, control, image, number),
         }
     }

@@ -13,6 +13,9 @@ use super::Dimension;
 use crate::constants::gfx10_opcodes::mimg;
 use crate::model::image_form::{gather_form, sample_form, unadjusted};
 
+/// The image atomics, `image_atomic_swap` to `image_atomic_dec`: addressed as a load is.
+pub const ATOMICS: std::ops::RangeInclusive<u16> = mimg::IMAGE_ATOMIC_SWAP..=mimg::IMAGE_ATOMIC_DEC;
+
 /// The registers before the 16-bit addresses and how many 16-bit addresses follow, of a
 /// sample or gather with `a16`.
 pub fn half_addresses(number: u16, dimension: Dimension) -> Option<(u8, u8)> {
@@ -24,6 +27,7 @@ pub fn half_addresses(number: u16, dimension: Dimension) -> Option<(u8, u8)> {
     }
     match number {
         mimg::IMAGE_LOAD | mimg::IMAGE_STORE | mimg::IMAGE_GET_LOD => Some((0, coordinates)),
+        number if ATOMICS.contains(&number) => Some((0, coordinates)),
         mimg::IMAGE_LOAD_MIP | mimg::IMAGE_STORE_MIP => Some((0, coordinates + 1)),
         _ => None,
     }
@@ -45,6 +49,7 @@ pub fn image_addresses(number: u16, dimension: Dimension, half: bool) -> Option<
     }
     match number {
         mimg::IMAGE_LOAD | mimg::IMAGE_STORE | mimg::IMAGE_GET_LOD => Some(coordinates),
+        number if ATOMICS.contains(&number) => Some(coordinates),
         mimg::IMAGE_LOAD_MIP | mimg::IMAGE_STORE_MIP => Some(coordinates + 1),
         // The level whose size is asked.
         mimg::IMAGE_GET_RESINFO => Some(1),
