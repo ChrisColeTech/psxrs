@@ -157,6 +157,16 @@ brings in (12 s).
   `AcbWaitRegMem`; rps5e `builders.rs:1495-1581`) with a compute queue for
   `sceAgcDriverSubmitAcb` (rps5e `driver.rs:823`) that runs its buffers on the same gfx10 run
   loop, and device compute for dispatches.
+- **Merged gameplay-60fps (W-ABI, `a5ffb9a8`) into the branch (`e938a2a2`)**, then the
+  regression on bus 02 with the merged host: `tetris-slots` and `neptunia-slots` (rebuilt by the
+  lead on the new layout) backed up, relinked from their kept objects with the dist toolchain
+  (`PSXRS_LLVM_MINGW`, the objects' compiler), run, and restored from the backups. tetris-play
+  completed, 60.0 fps over [170, 480] s, median 16.67 ms, p99 17.60 ms, 0 stalls;
+  neptunia-play completed, 59.5 fps over [300, 600] s, median 16.65 ms, p99 17.62 ms, 6 stalls
+  over 100 ms (max 448 ms; the lead's dist build ran alongside). Sheets read: Tetris play,
+  game over, top 10 and menu; Neptunia's combat and tutorial pages; pictures correct.
+- **GTA VI build 2** (the lead cleared it after W-ABI): the merged host, 24 jobs, below normal,
+  launched detached at 05:32 into `target\packages\gta6-slots` (`gta6-slots-build2.*`).
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
