@@ -12,9 +12,10 @@ mod vector;
 
 use crate::constants::opcodes::sopp::S_ENDPGM;
 use crate::constants::{
-    DWORD_BYTES, EXTENDED_PAYLOAD_MASK, FIELD_CLASS, FIELD_PADDING, SOPP_BRANCHES,
+    DWORD_BYTES, EXTENDED_PAYLOAD_MASK, FIELD_CLASS, FIELD_PADDING, SOPP_BRANCHES, WAVE32_LANES,
 };
-use crate::model::{Class, Control, Error, Generation, Instruction, Operand, ShaderStage};
+use crate::model::gfx10::WaveSize;
+use crate::model::{Class, Control, Error, Generation, Instruction, Operand, ShaderBinary};
 
 pub(crate) use container::find_programs;
 pub(crate) use dialect::{Dialect, Encoding};
@@ -120,14 +121,15 @@ pub(crate) fn decode_extent(
     Ok((instructions, reader.offset()))
 }
 
-/// Decodes one program that must fill `code` exactly, apart from gfx10's padding.
-pub(crate) fn decode_program(
-    generation: Generation,
-    stage: ShaderStage,
-    code: &[u8],
-) -> Result<Vec<Instruction>, Error> {
+/// Decodes one program that must fill its code exactly, apart from gfx10's padding.
+pub(crate) fn decode_program(binary: &ShaderBinary) -> Result<Vec<Instruction>, Error> {
+    let (generation, code) = (binary.generation, binary.code.as_slice());
     if generation == Generation::Gfx10 {
-        return gfx10::decode_program(stage, code);
+        let wave = match binary.registers.wave_size {
+            WAVE32_LANES => WaveSize::Wave32,
+            _ => WaveSize::Wave64,
+        };
+        return gfx10::decode_program(binary.stage, wave, code);
     }
     let (instructions, end) = decode_extent(generation, code)?;
     if end != code.len() {

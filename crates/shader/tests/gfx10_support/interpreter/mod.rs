@@ -5,7 +5,9 @@
 mod float;
 mod formatted;
 mod scalar;
+mod scalar_more;
 mod vector;
+mod vector_more;
 
 pub use float::{flushed, half_to_float, half_toward_zero, normalized, unary};
 pub use formatted::layout;
@@ -43,6 +45,8 @@ pub struct Machine<'a> {
     pub discarded: bool,
     /// The offsets of the instructions met while the lane was on.
     pub met: BTreeSet<usize>,
+    /// A wave of 32: a lane mask is one register.
+    pub wave32: bool,
 }
 
 impl<'a> Machine<'a> {
@@ -56,6 +60,7 @@ impl<'a> Machine<'a> {
             exports: Vec::new(),
             discarded: false,
             met: BTreeSet::new(),
+            wave32: false,
         };
         let user = first_user..first_user + world.user_data.len();
         machine.scalar[user].copy_from_slice(&world.user_data);
@@ -103,8 +108,23 @@ impl<'a> Machine<'a> {
         self.scalar[number + 1] = (value >> 32) as u32;
     }
 
+    /// A lane mask: two registers, or one in a wave of 32.
+    fn mask(&self, number: usize) -> u64 {
+        match self.wave32 {
+            true => u64::from(self.scalar[number]),
+            false => self.wide(number),
+        }
+    }
+
+    fn set_mask(&mut self, number: usize, value: u64) {
+        match self.wave32 {
+            true => self.scalar[number] = value as u32,
+            false => self.set_wide(number, value),
+        }
+    }
+
     fn on(&self) -> bool {
-        self.wide(EXEC) & 1 != 0
+        self.mask(EXEC) & 1 != 0
     }
 
     /// A scalar register's number.
@@ -193,8 +213,10 @@ impl<'a> Machine<'a> {
                         "s_branch" => true,
                         "s_cbranch_scc0" => !self.scc,
                         "s_cbranch_scc1" => self.scc,
-                        "s_cbranch_vccz" => self.wide(VCC) == 0,
-                        "s_cbranch_execz" => self.wide(EXEC) == 0,
+                        "s_cbranch_vccz" => self.mask(VCC) == 0,
+                        "s_cbranch_vccnz" => self.mask(VCC) != 0,
+                        "s_cbranch_execz" => self.mask(EXEC) == 0,
+                        "s_cbranch_execnz" => self.mask(EXEC) != 0,
                         other => panic!("{other}"),
                     };
                     let Control::Immediate(distance) = instruction.control else {

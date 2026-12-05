@@ -1,4 +1,5 @@
 use super::compares::same_compare;
+use super::vector_rows::{OWN_MORE, SAME_MORE};
 use super::{no_rule, operands, own_record, record, refuse};
 use crate::constants::gfx10::FIELD_SDWA;
 use crate::constants::gfx10_opcodes::{
@@ -54,11 +55,10 @@ const SAME: [(&str, u16, u16); 39] = [
     ("vop3", own3::V_SAD_U32, vop::V_SAD_U32),
 ];
 
-/// Operations with a rule in `translate/gfx10`, which says how each differs.
-const OWN: [(&str, u16); 29] = [
+/// Operations with a rule in `translate/gfx10`, which says how each differs. Every
+/// `v_cmpx_*` has one too (it writes only EXEC).
+const OWN: [(&str, u16); 24] = [
     ("vop1", own1::V_READFIRSTLANE_B32),
-    ("vopc", ownc::V_CMPX_GT_U32),
-    ("vopc", ownc::V_CMPX_EQ_U32),
     ("vop3", own3::V_AND_OR_B32),
     ("vop3", own3::V_OR3_B32),
     ("vop3", own3::V_XOR3_B32),
@@ -75,9 +75,6 @@ const OWN: [(&str, u16); 29] = [
     ("vop2", own2::V_SUBREV_NC_U32),
     ("vop2", own2::V_FMAC_F32),
     ("vop2", own2::V_CVT_PKRTZ_F16_F32),
-    ("vopc", ownc::V_CMPX_LT_F32),
-    ("vopc", ownc::V_CMPX_GT_F32),
-    ("vopc", ownc::V_CMPX_GE_F32),
     ("vop3", own3::V_MED3_F32),
     ("vop3", own3::V_MUL_HI_I32),
     ("vop3", own3::V_LSHL_ADD_U32),
@@ -146,8 +143,11 @@ fn modifiers(instruction: &gfx10::Instruction) -> Result<Control, Error> {
     let names_mask = [
         ("vop2", own2::V_CNDMASK_B32),
         ("vop2", own2::V_ADD_CO_CI_U32),
+        ("vop2", own2::V_SUBREV_CO_CI_U32),
     ];
-    if !names_mask.contains(&key) && (output, clamp, absolute, negate) == (0, false, 0, 0) {
+    // A carry form with a named carry (VOP3b) reads it from the fourth source.
+    let names_mask = names_mask.contains(&key) || instruction.carry.is_some();
+    if !names_mask && (output, clamp, absolute, negate) == (0, false, 0, 0) {
         return Ok(Control::None);
     }
     // With modifiers present the translator reads the mask of a select, or the carry that
@@ -164,11 +164,16 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     let key = (instruction.operation.class, instruction.operation.number);
     let same = SAME
         .iter()
+        .chain(&SAME_MORE)
         .find(|row| (row.0, row.1) == key)
         .map(|row| row.2);
+    let own = OWN.contains(&key)
+        || OWN_MORE.contains(&key)
+        || instruction.operation.writes_only_exec()
+        || key == ("vopc", ownc::V_CMP_CLASS_F32);
     let mut lowered = match same.or_else(|| same_compare(instruction.operation)) {
         Some(opcode) => record(instruction, Class::Vop, opcode)?,
-        None if OWN.contains(&key) => own_record(instruction)?,
+        None if own => own_record(instruction)?,
         None => return Err(no_rule(instruction)),
     };
     lowered.control = modifiers(instruction)?;

@@ -24,7 +24,8 @@ pub use model::{
 };
 
 use constants::{
-    DWORD_BYTES, ERROR_BUFFER_FORM, ERROR_NOT_COMPUTE, ERROR_UNCHECKED_STORE, ERROR_WAVE64_ONLY,
+    DWORD_BYTES, ERROR_BUFFER_FORM, ERROR_NOT_COMPUTE, ERROR_UNCHECKED_STORE, ERROR_WAVE_SIZE,
+    WAVE32_LANES,
 };
 
 /// Decodes every instruction in `code`, including whatever follows `s_endpgm`.
@@ -86,7 +87,7 @@ pub fn parse_fetch_shader(generation: Generation, code: &[u8]) -> Result<FetchSh
 /// Decodes one program and translates it to IR, before any pass runs.
 pub fn decode(binary: &ShaderBinary) -> Result<Program, Error> {
     validate_metadata(binary)?;
-    let instructions = formats::decode_program(binary.generation, binary.stage, &binary.code)?;
+    let instructions = formats::decode_program(binary)?;
     translate::translate(binary, &instructions)
 }
 
@@ -125,7 +126,7 @@ pub fn compile_dispatch(binary: &ShaderBinary) -> Result<DispatchModule, Error> 
         return Err(Error::Dispatch(ERROR_NOT_COMPUTE.into()));
     }
     validate_metadata(binary)?;
-    let instructions = formats::decode_program(binary.generation, binary.stage, &binary.code)?;
+    let instructions = formats::decode_program(binary)?;
     if let Some(found) = instructions
         .iter()
         .find(|found| !formats::has_dispatch_rule(found))
@@ -164,8 +165,11 @@ fn validate_metadata(binary: &ShaderBinary) -> Result<(), Error> {
     if binary.stage != ShaderStage::Compute {
         return Ok(());
     }
-    if binary.registers.wave_size != SLICE_WAVE_SIZE {
-        return Err(Error::InvalidMetadata(ERROR_WAVE64_ONLY));
+    // Only gfx10 has waves of 32: there the decoder reads a lane mask as one register.
+    let wave = binary.registers.wave_size;
+    let wave32 = binary.generation == Generation::Gfx10 && wave == WAVE32_LANES;
+    if wave != SLICE_WAVE_SIZE && !wave32 {
+        return Err(Error::InvalidMetadata(ERROR_WAVE_SIZE));
     }
     model::check_group(binary.generation, binary.registers.workgroup_size)
 }

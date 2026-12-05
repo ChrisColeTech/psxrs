@@ -11,7 +11,6 @@ const FIELD_WIDTH_MASK: u32 = 0x7f;
 const LONG_SHIFT_MASK: u32 = 63;
 const LONG_BITS: u32 = 64;
 const HIGH_WORD: u32 = 32;
-const LEFT_SHIFT: u32 = 4;
 
 impl Translator<'_> {
     fn below(&mut self, value: ValueId, limit: u32) -> Result<ValueId, Error> {
@@ -38,7 +37,11 @@ impl Translator<'_> {
         self.select(narrow, part, value)
     }
 
-    fn set_nonzero(&mut self, instruction: &Instruction, value: ValueId) -> Result<(), Error> {
+    pub(super) fn set_nonzero(
+        &mut self,
+        instruction: &Instruction,
+        value: ValueId,
+    ) -> Result<(), Error> {
         let zero = self.constant(0)?;
         let any = self.compare_values(Domain::Unsigned, COMPARE_NOT_EQUAL, value, zero)?;
         self.set_scc(instruction, any)
@@ -152,15 +155,20 @@ impl Translator<'_> {
         self.write(instruction, instruction.destination, high)
     }
 
-    /// `s_lshl4_add_u32`: `(a << 4) + b`, and SCC when the exact sum needs more than 32 bits.
-    pub(super) fn shift_add(&mut self, instruction: &Instruction) -> Result<(), Error> {
+    /// `s_lshl1_add_u32` to `s_lshl4_add_u32`: `(a << shift) + b`, and SCC when the exact sum
+    /// needs more than 32 bits.
+    pub(super) fn shift_add_by(
+        &mut self,
+        instruction: &Instruction,
+        shift: u32,
+    ) -> Result<(), Error> {
         let a = self.read(instruction, instruction.sources[0])?;
         let b = self.read(instruction, instruction.sources[1])?;
-        let shifted = self.with(Op::ShiftLeft, a, LEFT_SHIFT)?;
+        let shifted = self.with(Op::ShiftLeft, a, shift)?;
         let sum = self.binary(Op::Add, shifted, b)?;
         self.write(instruction, instruction.destination, sum)?;
         let carried = self.compare_values(Domain::Unsigned, COMPARE_LESS, sum, shifted)?;
-        let lost = self.with(Op::ShiftRightLogical, a, u32::BITS - LEFT_SHIFT)?;
+        let lost = self.with(Op::ShiftRightLogical, a, u32::BITS - shift)?;
         let zero = self.constant(0)?;
         let lost = self.compare_values(Domain::Unsigned, COMPARE_NOT_EQUAL, lost, zero)?;
         let carry = self.or(carried, lost)?;

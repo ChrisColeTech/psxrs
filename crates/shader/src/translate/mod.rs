@@ -38,11 +38,11 @@ mod vector_composite;
 mod vector_tables;
 mod vector_wide;
 mod vertex_input;
+mod wave;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::constants::opcodes::sopp;
-use crate::constants::{DWORD_BYTES, FIELD_BRANCH, FIELD_OPCODE, SOPP_BRANCHES};
+use crate::constants::{DWORD_BYTES, FIELD_BRANCH, FIELD_OPCODE, SOPP_BRANCHES, opcodes::sopp};
 use crate::formats::typed_load_components;
 use crate::model::{
     Class, Error, Generation, Instruction, Operation, Program, ShaderBinary, ValueId, ValueKind,

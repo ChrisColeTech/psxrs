@@ -3,7 +3,8 @@
 use super::{Error, Generation};
 use crate::constants::{
     COMPUTE_ENTRY_BITS, COMPUTE_GROUP_ID_SHIFT, COMPUTE_THREAD_IDS_MASK, COMPUTE_THREAD_IDS_SHIFT,
-    FIELD_COMPUTE_RESOURCES, FIELD_GROUP_SIZE, GROUP_INVOCATIONS_LIMIT, GROUP_SIZE_LIMIT,
+    FIELD_COMPUTE_RESOURCES, FIELD_GROUP_SIZE, GFX10_GROUP_INVOCATIONS_LIMIT,
+    GFX10_GROUP_SIZE_LIMIT, GROUP_INVOCATIONS_LIMIT, GROUP_SIZE_LIMIT,
 };
 
 /// The registers a compute program starts with, from `COMPUTE_PGM_RSRC2`, and how its
@@ -58,7 +59,11 @@ pub(crate) fn check_group(generation: Generation, size: [u32; 3]) -> Result<(), 
         let text = format!("{x} x {y} x {z}: {reason}");
         Err(Error::decode(generation, 0, FIELD_GROUP_SIZE, text))
     };
-    for (count, limit) in size.into_iter().zip(GROUP_SIZE_LIMIT) {
+    let (axes, all) = match generation {
+        Generation::Gfx7 => (GROUP_SIZE_LIMIT, GROUP_INVOCATIONS_LIMIT),
+        Generation::Gfx10 => (GFX10_GROUP_SIZE_LIMIT, GFX10_GROUP_INVOCATIONS_LIMIT),
+    };
+    for (count, limit) in size.into_iter().zip(axes) {
         if count == 0 || count > limit {
             return refuse(format!(
                 "{count} threads on an axis that takes 1 to {limit}"
@@ -66,10 +71,10 @@ pub(crate) fn check_group(generation: Generation, size: [u32; 3]) -> Result<(), 
         }
     }
     let threads: u32 = size.into_iter().product();
-    if threads > GROUP_INVOCATIONS_LIMIT {
+    if threads > all {
         return refuse(format!(
-            "{threads} threads, {} over the {GROUP_INVOCATIONS_LIMIT} every device takes",
-            threads - GROUP_INVOCATIONS_LIMIT
+            "{threads} threads, {} over the {all} a group may have",
+            threads - all
         ));
     }
     Ok(())

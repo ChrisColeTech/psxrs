@@ -1,6 +1,14 @@
 class	number	mnemonic	output	inputs	flags
+sop2	0	s_add_u32	1	1 1	-
+sop2	1	s_sub_u32	1	1 1	-
 sop2	2	s_add_i32	1	1 1	-
 sop2	3	s_sub_i32	1	1 1	-
+sop2	4	s_addc_u32	1	1 1	-
+sop2	5	s_subb_u32	1	1 1	-
+sop2	6	s_min_i32	1	1 1	-
+sop2	7	s_min_u32	1	1 1	-
+sop2	8	s_max_i32	1	1 1	-
+sop2	9	s_max_u32	1	1 1	-
 sop2	10	s_cselect_b32	1	1 1	-
 sop2	11	s_cselect_b64	2	2 2	-
 sop2	14	s_and_b32	1	1 1	-
@@ -8,26 +16,107 @@ sop2	15	s_and_b64	2	2 2	-
 sop2	16	s_or_b32	1	1 1	-
 sop2	17	s_or_b64	2	2 2	-
 sop2	18	s_xor_b32	1	1 1	-
+sop2	19	s_xor_b64	2	2 2	-
+sop2	20	s_andn2_b32	1	1 1	-
 sop2	21	s_andn2_b64	2	2 2	-
+sop2	22	s_orn2_b32	1	1 1	-
+sop2	23	s_orn2_b64	2	2 2	-
+sop2	24	s_nand_b32	1	1 1	-
+sop2	25	s_nand_b64	2	2 2	-
+sop2	26	s_nor_b32	1	1 1	-
+sop2	27	s_nor_b64	2	2 2	-
+sop2	28	s_xnor_b32	1	1 1	-
+sop2	29	s_xnor_b64	2	2 2	-
 sop2	30	s_lshl_b32	1	1 1	-
 sop2	31	s_lshl_b64	2	2 1	-
 sop2	32	s_lshr_b32	1	1 1	-
 sop2	33	s_lshr_b64	2	2 1	-
+sop2	34	s_ashr_i32	1	1 1	-
 sop2	36	s_bfm_b32	1	1 1	-
+sop2	37	s_bfm_b64	2	1 1	-
 sop2	38	s_mul_i32	1	1 1	-
 sop2	39	s_bfe_u32	1	1 1	-
+sop2	40	s_bfe_i32	1	1 1	-
 sop2	41	s_bfe_u64	2	2 1	-
+sop2	44	s_absdiff_i32	1	1 1	-
+sop2	46	s_lshl1_add_u32	1	1 1	-
+sop2	47	s_lshl2_add_u32	1	1 1	-
+sop2	48	s_lshl3_add_u32	1	1 1	-
 sop2	49	s_lshl4_add_u32	1	1 1	-
+sop2	50	s_pack_ll_b32_b16	1	1 1	-
+sop2	51	s_pack_lh_b32_b16	1	1 1	-
+sop2	52	s_pack_hh_b32_b16	1	1 1	-
 sop2	53	s_mul_hi_u32	1	1 1	-
+sop2	54	s_mul_hi_i32	1	1 1	-
 sop1	3	s_mov_b32	1	1	-
 sop1	4	s_mov_b64	2	2	-
+sop1	5	s_cmov_b32	1	1	-
+sop1	6	s_cmov_b64	2	2	-
+sop1	7	s_not_b32	1	1	-
+sop1	8	s_not_b64	2	2	-
 sop1	10	s_wqm_b64	2	2	-
+sop1	11	s_brev_b32	1	1	-
+sop1	15	s_bcnt1_i32_b32	1	1	-
+sop1	19	s_ff1_i32_b32	1	1	-
+sop1	21	s_flbit_i32_b32	1	1	-
+sop1	25	s_sext_i32_i8	1	1	-
+sop1	26	s_sext_i32_i16	1	1	-
+sop1	27	s_bitset0_b32	1	1	-
+sop1	29	s_bitset1_b32	1	1	-
 sop1	36	s_and_saveexec_b64	2	2	-
+sop1	37	s_or_saveexec_b64	2	2	-
+sop1	38	s_xor_saveexec_b64	2	2	-
+sop1	39	s_andn2_saveexec_b64	2	2	-
+sop1	40	s_orn2_saveexec_b64	2	2	-
+sop1	41	s_nand_saveexec_b64	2	2	-
+sop1	42	s_nor_saveexec_b64	2	2	-
+sop1	43	s_xnor_saveexec_b64	2	2	-
+sop1	52	s_abs_i32	1	1	-
+sop1	55	s_andn1_saveexec_b64	2	2	-
+sop1	56	s_orn1_saveexec_b64	2	2	-
+sop1	57	s_andn1_wrexec_b64	2	2	-
+sop1	58	s_andn2_wrexec_b64	2	2	-
+sop1	60	s_and_saveexec_b32	1	1	-
+sop1	61	s_or_saveexec_b32	1	1	-
+sop1	62	s_xor_saveexec_b32	1	1	-
+sop1	63	s_andn2_saveexec_b32	1	1	-
+sop1	64	s_orn2_saveexec_b32	1	1	-
+sop1	65	s_nand_saveexec_b32	1	1	-
+sop1	66	s_nor_saveexec_b32	1	1	-
+sop1	67	s_xnor_saveexec_b32	1	1	-
+sop1	68	s_andn1_saveexec_b32	1	1	-
+sop1	69	s_orn1_saveexec_b32	1	1	-
+sop1	70	s_andn1_wrexec_b32	1	1	-
+sop1	71	s_andn2_wrexec_b32	1	1	-
+sopc	0	s_cmp_eq_i32	-	1 1	-
+sopc	1	s_cmp_lg_i32	-	1 1	-
+sopc	2	s_cmp_gt_i32	-	1 1	-
+sopc	3	s_cmp_ge_i32	-	1 1	-
 sopc	4	s_cmp_lt_i32	-	1 1	-
+sopc	5	s_cmp_le_i32	-	1 1	-
 sopc	6	s_cmp_eq_u32	-	1 1	-
 sopc	7	s_cmp_lg_u32	-	1 1	-
+sopc	8	s_cmp_gt_u32	-	1 1	-
+sopc	9	s_cmp_ge_u32	-	1 1	-
 sopc	10	s_cmp_lt_u32	-	1 1	-
+sopc	11	s_cmp_le_u32	-	1 1	-
+sopc	12	s_bitcmp0_b32	-	1 1	-
+sopc	13	s_bitcmp1_b32	-	1 1	-
+sopc	18	s_cmp_eq_u64	-	2 2	-
+sopc	19	s_cmp_lg_u64	-	2 2	-
 sopk	0	s_movk_i32	1	-	-
+sopk	3	s_cmpk_eq_i32	1	-	-
+sopk	4	s_cmpk_lg_i32	1	-	-
+sopk	5	s_cmpk_gt_i32	1	-	-
+sopk	6	s_cmpk_ge_i32	1	-	-
+sopk	7	s_cmpk_lt_i32	1	-	-
+sopk	8	s_cmpk_le_i32	1	-	-
+sopk	9	s_cmpk_eq_u32	1	-	-
+sopk	10	s_cmpk_lg_u32	1	-	-
+sopk	11	s_cmpk_gt_u32	1	-	-
+sopk	12	s_cmpk_ge_u32	1	-	-
+sopk	13	s_cmpk_lt_u32	1	-	-
+sopk	14	s_cmpk_le_u32	1	-	-
 sopk	15	s_addk_i32	1	-	-
 sopk	16	s_mulk_i32	1	-	-
 sopp	0	s_nop	-	-	-
@@ -36,7 +125,9 @@ sopp	2	s_branch	-	-	-
 sopp	4	s_cbranch_scc0	-	-	-
 sopp	5	s_cbranch_scc1	-	-	-
 sopp	6	s_cbranch_vccz	-	-	-
+sopp	7	s_cbranch_vccnz	-	-	-
 sopp	8	s_cbranch_execz	-	-	-
+sopp	9	s_cbranch_execnz	-	-	-
 sopp	12	s_waitcnt	-	-	-
 sopp	16	s_sendmsg	-	-	-
 sopp	31	s_code_end	-	-	-
@@ -53,37 +144,57 @@ smem	11	s_buffer_load_dwordx8	8	4	-
 smem	12	s_buffer_load_dwordx16	16	4	-
 vop1	1	v_mov_b32	1	1	as
 vop1	2	v_readfirstlane_b32	1	1	r
-vop1	5	v_cvt_f32_i32	1	1	-
-vop1	6	v_cvt_f32_u32	1	1	-
-vop1	7	v_cvt_u32_f32	1	1	-
-vop1	8	v_cvt_i32_f32	1	1	-
+vop1	5	v_cvt_f32_i32	1	1	los
+vop1	6	v_cvt_f32_u32	1	1	los
+vop1	7	v_cvt_u32_f32	1	1	anls
+vop1	8	v_cvt_i32_f32	1	1	anls
+vop1	10	v_cvt_f16_f32	1	1	anlos
+vop1	11	v_cvt_f32_f16	1	1	anlos
 vop1	13	v_cvt_flr_i32_f32	1	1	-
+vop1	14	v_cvt_off_f32_i4	1	1	los
+vop1	17	v_cvt_f32_ubyte0	1	1	los
+vop1	18	v_cvt_f32_ubyte1	1	1	los
+vop1	19	v_cvt_f32_ubyte2	1	1	los
+vop1	20	v_cvt_f32_ubyte3	1	1	los
 vop1	32	v_fract_f32	1	1	-
-vop1	33	v_trunc_f32	1	1	-
-vop1	34	v_ceil_f32	1	1	-
-vop1	36	v_floor_f32	1	1	-
-vop1	37	v_exp_f32	1	1	-
+vop1	33	v_trunc_f32	1	1	anlos
+vop1	34	v_ceil_f32	1	1	anlos
+vop1	35	v_rndne_f32	1	1	anlos
+vop1	36	v_floor_f32	1	1	anlos
+vop1	37	v_exp_f32	1	1	anlos
 vop1	39	v_log_f32	1	1	anos
-vop1	42	v_rcp_f32	1	1	-
+vop1	42	v_rcp_f32	1	1	anlos
 vop1	43	v_rcp_iflag_f32	1	1	-
-vop1	46	v_rsq_f32	1	1	-
+vop1	46	v_rsq_f32	1	1	anlos
 vop1	51	v_sqrt_f32	1	1	anos
 vop1	53	v_sin_f32	1	1	-
 vop1	54	v_cos_f32	1	1	-
+vop1	55	v_not_b32	1	1	ls
+vop1	56	v_bfrev_b32	1	1	ls
+vop1	57	v_ffbh_u32	1	1	ls
+vop1	58	v_ffbl_b32	1	1	ls
+vop1	59	v_ffbh_i32	1	1	ls
 vop1	67	v_movrels_b32	1	1	-
 vop2	1	v_cndmask_b32	1	1 1 m	anls
 vop2	3	v_add_f32	1	1 1	anos
 vop2	4	v_sub_f32	1	1 1	anos
 vop2	5	v_subrev_f32	1	1 1	anos
+vop2	7	v_mul_legacy_f32	1	1 1	anlos
 vop2	8	v_mul_f32	1	1 1	anos
+vop2	9	v_mul_i32_i24	1	1 1	ls
+vop2	11	v_mul_u32_u24	1	1 1	ls
 vop2	15	v_min_f32	1	1 1	anos
 vop2	16	v_max_f32	1	1 1	anos
-vop2	22	v_lshrrev_b32	1	1 1	-
-vop2	24	v_ashrrev_i32	1	1 1	-
-vop2	26	v_lshlrev_b32	1	1 1	-
-vop2	27	v_and_b32	1	1 1	-
-vop2	28	v_or_b32	1	1 1	-
-vop2	29	v_xor_b32	1	1 1	-
+vop2	17	v_min_i32	1	1 1	ls
+vop2	18	v_max_i32	1	1 1	ls
+vop2	19	v_min_u32	1	1 1	ls
+vop2	20	v_max_u32	1	1 1	ls
+vop2	22	v_lshrrev_b32	1	1 1	ls
+vop2	24	v_ashrrev_i32	1	1 1	ls
+vop2	26	v_lshlrev_b32	1	1 1	ls
+vop2	27	v_and_b32	1	1 1	ls
+vop2	28	v_or_b32	1	1 1	ls
+vop2	29	v_xor_b32	1	1 1	ls
 vop2	31	v_mac_f32	1	1 1	alno
 vop2	32	v_madmk_f32	1	1 1	K
 vop2	33	v_madak_f32	1	1 1	k
@@ -91,6 +202,7 @@ vop2	37	v_add_nc_u32	1	1 1	s
 vop2	38	v_sub_nc_u32	1	1 1	-
 vop2	39	v_subrev_nc_u32	1	1 1	-
 vop2	40	v_add_co_ci_u32	1	1 1 m	cl
+vop2	42	v_subrev_co_ci_u32	1	1 1 m	cl
 vop2	43	v_fmac_f32	1	1 1	-
 vop2	45	v_fmaak_f32	1	1 1	k
 vop2	47	v_cvt_pkrtz_f16_f32	1	1 1	aln
@@ -110,9 +222,18 @@ vopc	12	v_cmp_nle_f32	m	1 1	ans
 vopc	13	v_cmp_neq_f32	m	1 1	ans
 vopc	14	v_cmp_nlt_f32	m	1 1	ans
 vopc	15	v_cmp_tru_f32	m	1 1	ans
-vopc	17	v_cmpx_lt_f32	m	1 1	x
-vopc	20	v_cmpx_gt_f32	m	1 1	x
-vopc	22	v_cmpx_ge_f32	m	1 1	x
+vopc	17	v_cmpx_lt_f32	m	1 1	ansx
+vopc	18	v_cmpx_eq_f32	m	1 1	ansx
+vopc	19	v_cmpx_le_f32	m	1 1	ansx
+vopc	20	v_cmpx_gt_f32	m	1 1	ansx
+vopc	21	v_cmpx_lg_f32	m	1 1	ansx
+vopc	22	v_cmpx_ge_f32	m	1 1	ansx
+vopc	25	v_cmpx_nge_f32	m	1 1	ansx
+vopc	26	v_cmpx_nlg_f32	m	1 1	ansx
+vopc	27	v_cmpx_ngt_f32	m	1 1	ansx
+vopc	28	v_cmpx_nle_f32	m	1 1	ansx
+vopc	29	v_cmpx_neq_f32	m	1 1	ansx
+vopc	30	v_cmpx_nlt_f32	m	1 1	ansx
 vopc	128	v_cmp_f_i32	m	1 1	s
 vopc	129	v_cmp_lt_i32	m	1 1	s
 vopc	130	v_cmp_eq_i32	m	1 1	s
@@ -121,6 +242,14 @@ vopc	132	v_cmp_gt_i32	m	1 1	s
 vopc	133	v_cmp_ne_i32	m	1 1	s
 vopc	134	v_cmp_ge_i32	m	1 1	s
 vopc	135	v_cmp_t_i32	m	1 1	s
+vopc	136	v_cmp_class_f32	m	1 1	ans
+vopc	145	v_cmpx_lt_i32	m	1 1	sx
+vopc	146	v_cmpx_eq_i32	m	1 1	sx
+vopc	147	v_cmpx_le_i32	m	1 1	sx
+vopc	148	v_cmpx_gt_i32	m	1 1	sx
+vopc	149	v_cmpx_ne_i32	m	1 1	sx
+vopc	150	v_cmpx_ge_i32	m	1 1	sx
+vopc	152	v_cmpx_class_f32	m	1 1	ansx
 vopc	192	v_cmp_f_u32	m	1 1	s
 vopc	193	v_cmp_lt_u32	m	1 1	s
 vopc	194	v_cmp_eq_u32	m	1 1	s
@@ -129,18 +258,47 @@ vopc	196	v_cmp_gt_u32	m	1 1	s
 vopc	197	v_cmp_ne_u32	m	1 1	s
 vopc	198	v_cmp_ge_u32	m	1 1	s
 vopc	199	v_cmp_t_u32	m	1 1	s
-vopc	210	v_cmpx_eq_u32	m	1 1	x
-vopc	212	v_cmpx_gt_u32	m	1 1	x
+vopc	209	v_cmpx_lt_u32	m	1 1	sx
+vopc	210	v_cmpx_eq_u32	m	1 1	sx
+vopc	211	v_cmpx_le_u32	m	1 1	sx
+vopc	212	v_cmpx_gt_u32	m	1 1	sx
+vopc	213	v_cmpx_ne_u32	m	1 1	sx
+vopc	214	v_cmpx_ge_u32	m	1 1	sx
+vop3	320	v_mad_legacy_f32	1	1 1 1	ano
 vop3	321	v_mad_f32	1	1 1 1	ano
+vop3	322	v_mad_i32_i24	1	1 1 1	-
+vop3	323	v_mad_u32_u24	1	1 1 1	-
+vop3	324	v_cubeid_f32	1	1 1 1	ano
+vop3	325	v_cubesc_f32	1	1 1 1	ano
+vop3	326	v_cubetc_f32	1	1 1 1	ano
+vop3	327	v_cubema_f32	1	1 1 1	ano
 vop3	328	v_bfe_u32	1	1 1 1	-
+vop3	329	v_bfe_i32	1	1 1 1	-
 vop3	330	v_bfi_b32	1	1 1 1	-
 vop3	331	v_fma_f32	1	1 1 1	ano
+vop3	334	v_alignbit_b32	1	1 1 1	-
+vop3	335	v_alignbyte_b32	1	1 1 1	-
+vop3	337	v_min3_f32	1	1 1 1	ano
+vop3	338	v_min3_i32	1	1 1 1	-
+vop3	339	v_min3_u32	1	1 1 1	-
+vop3	340	v_max3_f32	1	1 1 1	ano
+vop3	341	v_max3_i32	1	1 1 1	-
+vop3	342	v_max3_u32	1	1 1 1	-
 vop3	343	v_med3_f32	1	1 1 1	ano
+vop3	344	v_med3_i32	1	1 1 1	-
+vop3	345	v_med3_u32	1	1 1 1	-
 vop3	349	v_sad_u32	1	1 1 1	-
 vop3	361	v_mul_lo_u32	1	1 1	-
 vop3	362	v_mul_hi_u32	1	1 1	-
 vop3	364	v_mul_hi_i32	1	1 1	-
 vop3	376	v_xor3_b32	1	1 1 1	-
+vop3	783	v_add_co_u32	1	1 1	c
+vop3	784	v_sub_co_u32	1	1 1	c
+vop3	793	v_subrev_co_u32	1	1 1	c
+vop3	867	v_bfm_b32	1	1 1	-
+vop3	868	v_bcnt_u32_b32	1	1 1	-
+vop3	869	v_mbcnt_lo_u32_b32	1	1 1	-
+vop3	870	v_mbcnt_hi_u32_b32	1	1 1	-
 vop3	837	v_xad_u32	1	1 1 1	-
 vop3	838	v_lshl_add_u32	1	1 1 1	-
 vop3	839	v_add_lshl_u32	1	1 1 1	-

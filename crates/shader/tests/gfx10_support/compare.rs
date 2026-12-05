@@ -41,7 +41,11 @@ fn target(target: gfx10::ExportTarget) -> Option<ExportTarget> {
 impl Program {
     pub fn new(binary: ShaderBinary) -> Self {
         let compiled = compile(&binary).unwrap_or_else(|error| panic!("{error}"));
-        let decoded = disassemble_gfx10(WaveSize::Wave64, &binary.code).expect("decodes");
+        let wave = match binary.registers.wave_size {
+            32 => WaveSize::Wave32,
+            _ => WaveSize::Wave64,
+        };
+        let decoded = disassemble_gfx10(wave, &binary.code).expect("decodes");
         Self {
             binary,
             compiled,
@@ -87,6 +91,7 @@ impl Program {
             ShaderStage::Vertex => Machine::vertex(world),
             ShaderStage::Compute => panic!("a compute program exports nothing"),
         };
+        machine.wave32 = self.binary.registers.wave_size == 32;
         machine.run(&self.decoded);
         let found = evaluator::run(&self.compiled.ir, world);
         if machine.discarded != found.discarded {
