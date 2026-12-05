@@ -37,11 +37,11 @@ impl Place {
     }
 }
 
-/// A store's coordinates as a place.
+/// A texel access's coordinates as a place.
 fn texel(coordinates: &[ValueId]) -> Result<[Option<ValueId>; 3], Error> {
     let mut place = [None; 3];
     if coordinates.is_empty() || coordinates.len() > place.len() {
-        let text = format!("a texel store with {} coordinates", coordinates.len());
+        let text = format!("a texel access with {} coordinates", coordinates.len());
         return Err(Error::Dispatch(text));
     }
     for (slot, coordinate) in place.iter_mut().zip(coordinates) {
@@ -96,6 +96,12 @@ pub(crate) fn accesses(
         let found = records.find(|record| record.place == place);
         found.map(|record| (record.index, record.inside))
     };
+    // A texel read of an image the module stores to is at its texel: the check compares it
+    // with the stores' (`dispatch_races.rs`).
+    let stored = |id: ValueId| {
+        let stores = |effect: &Operation| matches!(effect, Operation::StoreTexel { image, .. } if *image == id);
+        program.block.iter().any(stores)
+    };
     let mut found = Vec::new();
     let emitted = program.values.iter().zip(live).filter(|(_, live)| **live);
     for (value, _) in emitted {
@@ -104,6 +110,11 @@ pub(crate) fn accesses(
                 buffer: from,
                 dword,
             } => (buffer(*from)?, Place::Dword(*dword)),
+            ValueKind::Texel {
+                image: from,
+                coordinates,
+                lod,
+            } if stored(*from) => (image(*from)?, Place::Texel(texel(coordinates)?, *lod)),
             ValueKind::Sample { image: from, .. } | ValueKind::Texel { image: from, .. } => {
                 (image(*from)?, Place::Image)
             }

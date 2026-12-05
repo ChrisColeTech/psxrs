@@ -10,6 +10,7 @@ mod dispatch_bindings;
 mod dispatch_descriptors;
 mod dispatch_memory;
 mod dispatch_module;
+mod dispatch_overlaps;
 mod dispatch_races;
 mod dispatch_records;
 mod dispatch_texels;

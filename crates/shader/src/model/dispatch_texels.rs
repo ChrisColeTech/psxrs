@@ -5,7 +5,9 @@
 //! No two coordinates follow the same axis, and every axis on which threads differ is
 //! followed by one. Then two threads store to different texels. A texel outside the image is
 //! skipped by the module, so the coordinates need no range; one that could wrap past 32 bits
-//! is refused, because two places could then meet.
+//! is refused, because two places could then meet. A texel load of an image the module also
+//! stores to is checked the same way (its refusals name it a store too), and must then be at
+//! the stores' place (`dispatch_overlaps.rs`).
 
 use super::dispatch_module::{Threads, refuse};
 use super::thread_address::{ThreadAddress, ThreadAddresses};

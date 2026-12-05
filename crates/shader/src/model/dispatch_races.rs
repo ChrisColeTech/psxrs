@@ -1,7 +1,7 @@
 //! The comparisons behind a dispatch's check: where its accesses are, and what they overlap.
 
 use super::dispatch_descriptors::Descriptors;
-use super::dispatch_memory::{DispatchMemory, MemoryRange, OtherAccess};
+use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
 use super::dispatch_records::check_record;
 use super::dispatch_texels::{TexelPlace, texel_place};
@@ -15,17 +15,20 @@ const DWORD: u64 = DWORD_BYTES as u64;
 
 /// Where each thread's store is in its binding.
 #[derive(Clone, Copy)]
-enum StorePlace {
+pub(super) enum StorePlace {
     /// A dword's first byte.
     Bytes(ThreadAddress),
     Texel(TexelPlace),
 }
 
-/// A store's binding, its memory, and where each thread's store is in it.
+/// A store's binding, its memory, and where each thread's store is in it. A texel load of a
+/// stored image is one too, with `stores` false: it must be at the stores' place
+/// (`dispatch_overlaps.rs`).
 pub(super) struct Store {
-    binding: u32,
-    range: MemoryRange,
-    place: StorePlace,
+    pub binding: u32,
+    pub range: MemoryRange,
+    pub place: StorePlace,
+    pub stores: bool,
 }
 
 impl DispatchModule {
@@ -75,6 +78,7 @@ impl DispatchModule {
                         binding,
                         range,
                         place: StorePlace::Texel(place),
+                        stores: access.stores,
                     });
                     continue;
                 }
@@ -105,6 +109,7 @@ impl DispatchModule {
                     binding,
                     range,
                     place: StorePlace::Bytes(address),
+                    stores: true,
                 });
             }
         }
@@ -114,7 +119,8 @@ impl DispatchModule {
     /// No two threads store to the same byte. Each pair of stores is compared, and each store
     /// with itself. One thread's own stores run in program order, but only through one
     /// binding: the module doesn't say that two may be the same memory.
-    pub(super) fn check_stores(stores: &[Store], threads: &Threads) -> Result<(), Error> {
+    pub(super) fn check_stores(found: &[Store], threads: &Threads) -> Result<(), Error> {
+        let stores: Vec<&Store> = found.iter().filter(|it| it.stores).collect();
         for (index, store) in stores.iter().enumerate() {
             for other in &stores[index..] {
                 if store.binding != other.binding {
@@ -144,54 +150,5 @@ impl DispatchModule {
             }
         }
         Ok(())
-    }
-
-    /// `tables` are the dwords the dispatch's words and descriptors were read from.
-    pub(super) fn check_overlaps(
-        &self,
-        dispatch: &DispatchMemory<'_>,
-        others: &[OtherAccess],
-        tables: &[u64],
-    ) -> Result<(), Error> {
-        let tables = || {
-            tables.iter().map(|address| MemoryRange {
-                address: *address,
-                bytes: DWORD,
-            })
-        };
-        for access in &self.accesses {
-            let (binding, range) = (access.binding, dispatch.bound(access.binding)?);
-            let what = if access.stores { "stores to" } else { "loads" };
-            let mut clashes = others.iter().filter(|other| other.writes || access.stores);
-            if let Some(other) = clashes.find(|other| other.range.overlaps(range)) {
-                return refuse(format!(
-                    "binding {binding} {what} memory that other work uses ({})",
-                    other.range
-                ));
-            }
-            if !access.stores {
-                continue;
-            }
-            if let Some(table) = tables().find(|table| table.overlaps(range)) {
-                let text = format!("binding {binding} stores to the dispatch's tables ({table})");
-                return refuse(text);
-            }
-            for load in self.accesses.iter().filter(|other| !other.stores) {
-                if dispatch.bound(load.binding)?.overlaps(range) {
-                    return refuse(format!(
-                        "binding {binding} stores to memory that binding {} loads ({range})",
-                        load.binding
-                    ));
-                }
-            }
-        }
-        let written = |table: &MemoryRange| {
-            let mut writes = others.iter().filter(|other| other.writes);
-            writes.any(|other| other.range.overlaps(*table))
-        };
-        match tables().find(written) {
-            Some(table) => refuse(format!("other work writes the dispatch's tables ({table})")),
-            None => Ok(()),
-        }
     }
 }
