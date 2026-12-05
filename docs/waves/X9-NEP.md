@@ -124,8 +124,14 @@ interpreter frame; the frame's own path does not.
 | profile `20261204-183349-prof0` (sampler on) | 16.696 | 59.39 | 17.62 | 20.15 | — |
 | CPU flips + settle `20261204-185444-cpuflip2` | 16.646 | 59.80 | 17.30 | 17.62 | 59.78 |
 | the same + a flip-rate log `20261204-190702-rate` | 16.645 | 59.82 | 17.25 | 17.61 | 59.77 |
+| **final** `20261204-192759-nep2-final` (host at `ac97b35f`, clean) | **16.639** | **59.88** | **17.29** | **17.60** | 59.78 |
 
-Both runs: route complete (297 steps, exit 0, no runtime fault); the sheets show the title,
+Tetris regression (`tetris-play`, bus 04, host `40f6efc3`: the same code before the settle
+hook took its testable form; rows 170–480 s): `20261204-191828-tetris-nep2` 59.97 fps, median
+16.692, p95 17.33, p99 17.59, worst 21.9 ms, no fault, all steps; play, game over and restart
+drawn correctly. Tetris is a PS5 title: its flips take the PS5 path, unchanged.
+
+All three runs: route complete (297 steps, exit 0, no runtime fault); the sheets show the title,
 story, tutorials and the fight drawn correctly through the end. The frame rows are now the
 presents: the guest completes a flip a vblank apart (59.94 Hz), the command thread runs about
 a frame behind it, and the host fps limit paces the presents. **What is left of the mean**: the
