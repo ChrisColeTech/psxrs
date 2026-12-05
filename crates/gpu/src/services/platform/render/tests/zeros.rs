@@ -168,6 +168,29 @@ fn what_a_new_target_costs() {
     assert_eq!((found.made, found.replaced), (1, 1));
 }
 
+/// A new colour target whose DCC keys say it was fast cleared starts as the clear's colour
+/// (`gfx10/dcc_start.rs`), where nothing has drawn; one drawn into already keeps its texels.
+#[test]
+fn a_fast_cleared_new_target_starts_as_its_colour() {
+    let Some(mut device) = dirty() else { return };
+    let mut request = first(SIDE, SIDE);
+    request.color_start = Some([0.0, 0.0, 1.0, 1.0]);
+    device.draw(&request).expect("drawn");
+    let found = texels(&mut device, AT);
+    let blue = |texel: [u8; 4]| texel[2] == 255 && texel[0] == 0 && texel[3] == 255;
+    for ((x, y), texel) in &found {
+        assert!(*x < DRAWN || blue(*texel), "({x}, {y}) {texel:?}");
+    }
+    let mut again = first(SIDE, SIDE);
+    again.color_start = Some([1.0; 4]);
+    device.draw(&again).expect("drawn again");
+    let still = texels(&mut device, AT);
+    assert!(
+        still.iter().any(|(_, texel)| blue(*texel)),
+        "not filled again"
+    );
+}
+
 /// Nothing has drawn into these targets, as when their first draw was refused.
 #[test]
 fn a_target_that_nothing_drew_into_is_zero() {

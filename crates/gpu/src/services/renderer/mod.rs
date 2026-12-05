@@ -1,6 +1,5 @@
-//! The device renderer: a draw's registers and guest memory become one draw on the device.
-//! Targets come from the colour and depth registers, the pipeline from the state and the two
-//! programs, vertex data and descriptor sets from the plans. Unbuilt state is refused by name.
+//! The device renderer: a draw's registers and guest memory become one draw on the device
+//! (targets, pipeline, vertex data and descriptor sets). Unbuilt state is refused by name.
 
 mod attributes;
 mod bindings;
@@ -167,6 +166,7 @@ impl DeviceRenderer {
             })?;
             Ok(Some(DrawRequest {
                 color,
+                color_start: None,
                 depth,
                 extent,
                 stencil,

@@ -58,7 +58,7 @@ impl Layout {
     /// The bytes of the compression data. A DCC key block covers 2^18 bytes of four-byte texels
     /// (512 x 512) in 4 KiB. reference-matched: rps5e `ps5gpu/src/render/mod.rs:522-534`
     /// (`dcc_slice_bytes`: 64 KiB colour blocks, one level, one sample).
-    fn htile_bytes(&self) -> u64 {
+    pub fn htile_bytes(&self) -> u64 {
         let ((width, height), block) = match self.format {
             Format::Color { .. } => (DCC_TEXELS, DCC_BLOCK_BYTES),
             Format::Depth(_) => (HTILE_TEXELS, HTILE_BLOCK_BYTES),

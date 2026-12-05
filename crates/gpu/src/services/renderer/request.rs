@@ -166,6 +166,8 @@ pub(crate) struct StageRequest {
 pub(crate) struct DrawRequest {
     /// `None` draws depth and stencil only.
     pub color: Option<TargetSpec>,
+    /// What a new colour target holds before its first draw: zeros if `None` (`dcc_start.rs`).
+    pub color_start: Option<[f32; 4]>,
     pub depth: Option<DepthSpec>,
     /// The area both targets cover.
     pub extent: vk::Extent2D,

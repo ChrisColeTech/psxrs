@@ -1,7 +1,7 @@
 //! What a draw is refused for, and that the reason names the register and its value.
 
 use super::scene::words::*;
-use super::scene::{SOLID_AT, and, build, colored, refused};
+use super::scene::{SOLID_AT, and, build, build_with, colored, refused};
 
 #[test]
 fn what_is_not_built_is_refused_with_its_register_and_value() {
@@ -42,6 +42,41 @@ fn a_triangle_strip_is_drawn_as_a_strip() {
         &and(colored(), config(0x242, 6)),
         &["0x29b", "0x3, not 0x2"],
     );
+}
+
+/// GTA VI blends into a new target whose DCC keys a fast clear filled: it starts as the clear's
+/// colour (0x20: the register's texel; 0x80: white, alpha 0). Mixed or uncompressed keys, or
+/// no keys, are refused by name.
+#[test]
+fn a_new_target_with_cleared_dcc_keys_starts_as_the_clear() {
+    let keys = 0x4000_u64;
+    let dcc = vec![
+        context(0x31c, &[0x1000_8028]),
+        context(0x325, &[(keys >> 8) as u32]),
+    ];
+    let blend = vec![
+        context(0x1e0, &[1 << 30 | 1]),
+        context(0x323, &[0xff00_0000]),
+    ];
+    let draw = [colored(), dcc, blend.clone()].concat();
+    let start = |key: &[u8]| {
+        let bytes: Vec<u8> = key.iter().copied().cycle().take(0x1000).collect();
+        build_with(&draw, keys, &bytes).map(|made| made.expect("a draw").request.color_start)
+    };
+    assert_eq!(start(&[0x20]), Ok(Some([0.0, 0.0, 0.0, 1.0])));
+    assert_eq!(start(&[0x80]), Ok(Some([1.0, 1.0, 1.0, 0.0])));
+    assert!(
+        start(&[0x20, 0])
+            .expect_err("mixed")
+            .contains("not one clear code")
+    );
+    assert!(start(&[0xff]).expect_err("0xff").contains("uncompressed"));
+    refused(
+        &and(colored(), blend[0].clone()),
+        &["nothing was drawn there"],
+    );
+    let plain = build(&colored()).expect("a request").expect("pixels");
+    assert_eq!(plain.request.color_start, None);
 }
 
 /// GTA VI's targets have DCC keys (`CB_COLOR0_INFO` bit 28). The device's image holds the

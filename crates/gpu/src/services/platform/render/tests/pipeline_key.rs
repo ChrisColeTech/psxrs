@@ -30,6 +30,7 @@ fn request() -> DrawRequest {
     let face = vk::StencilOpState::default();
     DrawRequest {
         color: Some(target(0x1000, vk::Format::B8G8R8A8_UNORM)),
+        color_start: None,
         depth: Some(DepthSpec {
             target: target(0x2000, vk::Format::D32_SFLOAT_S8_UINT),
             clear: None,
