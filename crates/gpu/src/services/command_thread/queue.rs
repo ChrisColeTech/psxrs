@@ -20,8 +20,11 @@ pub(super) struct Queue {
     pub queued: u64,
     pub ended: u64,
     /// Told of the first failure, outside the lock (`on_failure`).
-    pub hook: Option<std::sync::Arc<dyn Fn(&RegistryError) + Send + Sync>>,
+    pub hook: Option<Told>,
 }
+
+/// The run's hook, shared with the call that tells it.
+pub type Told = std::sync::Arc<dyn Fn(&RegistryError) + Send + Sync>;
 
 impl Queue {
     /// Drops every queued job, counting each as ended.
