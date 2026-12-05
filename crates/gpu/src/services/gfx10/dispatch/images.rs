@@ -1,7 +1,7 @@
 //! A dispatch's image bindings: the memory each T# covers, which the check compares with
 //! everything else the dispatch and other work use, and what the device binds.
 
-use shader::{BoundMemory, DispatchModule, MemoryRange, ReadDword};
+use shader::{BoundMemory, DispatchModule, MemoryRange, Place, ReadDword};
 
 use super::program::refused;
 use crate::model::Error;
@@ -36,7 +36,8 @@ pub(super) fn bind(
             words,
             shape: planned.shape,
             stored,
-            read: stored && uses.any(|it| !it.stores),
+            read: stored && uses.clone().any(|it| !it.stores),
+            atomic: uses.any(|it| matches!(it.place, Place::Atomic(_))),
         });
     }
     Ok(found)

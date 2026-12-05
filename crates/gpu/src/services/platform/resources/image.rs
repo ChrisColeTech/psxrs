@@ -18,6 +18,8 @@ pub(in crate::services::platform) struct Parts {
     pub depth: Option<u32>,
     /// A 1D image (one texel high), which 1D views need.
     pub line: bool,
+    /// Views may have another format of the same size (`R32ui` over 32-bit floats).
+    pub mutable: bool,
 }
 
 /// A device image with its memory and a whole-image view; `layout` is where the last command
@@ -48,6 +50,7 @@ impl Image {
             layers: 1,
             depth: None,
             line: false,
+            mutable: false,
         };
         Self::with_parts(context, format, extent, one, usage, aspect)
     }
@@ -67,7 +70,12 @@ impl Image {
             (None, false, 1) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D),
             (None, false, _) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D_ARRAY),
         };
+        let flags = match parts.mutable {
+            true => vk::ImageCreateFlags::MUTABLE_FORMAT,
+            false => vk::ImageCreateFlags::empty(),
+        };
         let info = vk::ImageCreateInfo::default()
+            .flags(flags)
             .image_type(image_type)
             .format(format)
             .extent(vk::Extent3D {

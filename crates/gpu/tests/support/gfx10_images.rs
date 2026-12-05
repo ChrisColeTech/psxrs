@@ -13,6 +13,10 @@ use crate::words::{packet, shader};
 pub const PROGRAM: u64 = 0x9000;
 /// `COMPUTE_SHADER_EN` and `FORCE_START_AT_000`.
 pub const INITIATOR: u32 = 0x9;
+/// The initiator's `CS_W32_EN`: waves of 32.
+pub const WAVE32: u32 = 1 << 15;
+pub const R32_UINT: u32 = 20;
+pub const R32_FLOAT: u32 = 22;
 pub const TYPE_1D: u32 = 8;
 pub const TYPE_2D: u32 = 9;
 pub const TYPE_3D: u32 = 10;
@@ -146,6 +150,17 @@ pub fn program(name: &str) -> Option<Program> {
 
 /// The program at `PROGRAM`, its user words, then `DISPATCH_DIRECT` of `groups`.
 pub fn dispatch(hash: u32, registers: &[(u32, u32)], user: &[u32], groups: [u32; 3]) -> Vec<u32> {
+    dispatch_waves(hash, registers, user, groups, INITIATOR)
+}
+
+/// As `dispatch`, with this initiator (`WAVE32` for a program of waves of 32).
+pub fn dispatch_waves(
+    hash: u32,
+    registers: &[(u32, u32)],
+    user: &[u32],
+    groups: [u32; 3],
+    initiator: u32,
+) -> Vec<u32> {
     let mut packets = Vec::new();
     for &(index, value) in registers.iter().filter(|(index, _)| *index != 0x22a) {
         packets.push(shader(index, &[value]));
@@ -154,7 +169,7 @@ pub fn dispatch(hash: u32, registers: &[(u32, u32)], user: &[u32], groups: [u32;
     packets.push(shader(0x20c, &program));
     packets.push(shader(0x22a, &[hash]));
     packets.push(shader(0x240, user));
-    packets.push(packet(0x15, &[groups[0], groups[1], groups[2], INITIATOR]));
+    packets.push(packet(0x15, &[groups[0], groups[1], groups[2], initiator]));
     packets.concat()
 }
 

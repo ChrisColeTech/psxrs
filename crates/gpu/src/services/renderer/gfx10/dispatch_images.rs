@@ -26,6 +26,8 @@ pub(crate) struct DispatchTexture {
     pub stored: bool,
     /// A stored image the module reads too (`OpImageRead`).
     pub read: bool,
+    /// The module combines its texels atomically (an `R32ui` view).
+    pub atomic: bool,
 }
 
 /// The texture a T# describes in memory, all the bytes its surface covers there, and the span
@@ -97,13 +99,14 @@ impl DeviceRenderer {
         let mut found = Vec::with_capacity(bound.len());
         for it in bound {
             let (texture, bytes, _) = image_memory(it.words)?;
-            let (key, view) = stored_key(&texture, it.shape)?;
+            let (key, view) = stored_key(&texture, it.shape, it.atomic)?;
             images.push(DispatchImage {
                 binding: it.binding,
                 key,
                 view,
                 stored: it.stored,
                 read: it.read,
+                atomic: it.atomic,
                 texels: None,
             });
             found.push((texture, bytes));

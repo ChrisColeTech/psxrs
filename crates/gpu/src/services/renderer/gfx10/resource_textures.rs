@@ -51,7 +51,7 @@ fn stored_bound(image: &Image, shape: ImageShape, stored: &StoredImage) -> Resul
     if let Some(reason) = stored.refuses(&texture) {
         return Err(Error::Unsupported(reason));
     }
-    let (key, view) = textures::stored_key(&texture, shape)?;
+    let (key, view) = textures::stored_key(&texture, shape, false)?;
     Ok(Bound::Stored(key, view))
 }
 

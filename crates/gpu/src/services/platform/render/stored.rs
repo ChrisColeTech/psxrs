@@ -35,6 +35,8 @@ pub(crate) struct DispatchImage {
     pub stored: bool,
     /// A stored image the module reads too.
     pub read: bool,
+    /// The module combines texels atomically through it.
+    pub atomic: bool,
     /// Every level's texels as tight rows, layer after layer: a sampled image's, and a stored
     /// one's that the device doesn't keep yet (`keeps`).
     pub texels: Option<Vec<Vec<u8>>>,
@@ -122,7 +124,7 @@ impl RenderDevice {
         for ((key, bindings), (image, _)) in surfaces.iter().zip(owned.iter_mut()) {
             let mut shown = Vec::with_capacity(bindings.len());
             for wanted in bindings {
-                let made = view(image, key, wanted)?;
+                let made = view(self, image, key, wanted)?;
                 shown.push((wanted.binding, made.handle, wanted.stored));
                 views.push(made);
             }

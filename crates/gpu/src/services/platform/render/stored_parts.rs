@@ -45,6 +45,8 @@ pub(super) fn new_image(
         layers: key.layers,
         depth: key.volume.then_some(key.extent.depth),
         line: key.line,
+        // An image atomic reaches 32-bit float texels through an `R32ui` view.
+        mutable: stored && key.format == vk::Format::R32_SFLOAT,
     };
     Image::with_parts(&device.context, key.format, extent, parts, usage, color)
 }
@@ -88,19 +90,38 @@ pub(super) fn upload(
 }
 
 /// A binding's view: the levels and layers its T# shows; a stored one's is the first of
-/// those levels alone (a store reaches the T#'s first level), with no channel selects.
+/// those levels alone (a store reaches the T#'s first level), with no channel selects; an
+/// atomic one's has `R32ui` texels (Vulkan's only atomic format with 32-bit unsigned ones).
 pub(super) fn view(
+    device: &RenderDevice,
     image: &Image,
     key: &StoredKey,
     wanted: &DispatchImage,
 ) -> Result<Arc<ImageView>, Error> {
     let shown = &wanted.view;
+    let atomic = (
+        vk::Format::R32_UINT,
+        vk::FormatFeatureFlags::STORAGE_IMAGE_ATOMIC,
+    );
+    let format = match wanted.atomic {
+        true if !matches!(key.format, vk::Format::R32_UINT | vk::Format::R32_SFLOAT) => {
+            let text = format!("an image atomic on an image of format {:?}", key.format);
+            return Err(Error::Unsupported(text));
+        }
+        true if !device.context.format_features(atomic.0).contains(atomic.1) => {
+            return Err(Error::Unsupported(
+                "image atomics on a device without them".into(),
+            ));
+        }
+        true => atomic.0,
+        false => key.format,
+    };
     let view = match wanted.stored {
         false => shown_view(shown, key.format),
         true => {
             let color = vk::ImageAspectFlags::COLOR;
             let (plain, levels) = (vk::ComponentMapping::default(), (shown.levels.0, 1));
-            ViewKey::new(shown.kind, key.format, plain, color, levels, shown.layers)
+            ViewKey::new(shown.kind, format, plain, color, levels, shown.layers)
         }
     };
     image.sampled_view(view)

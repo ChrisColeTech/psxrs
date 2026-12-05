@@ -36,6 +36,7 @@ fn format(data: u32, number: u32) -> Option<vk::Format> {
         (5, 7) => F::R16G16_SFLOAT,
         (6, 7) => F::B10G11R11_UFLOAT_PACK32,
         (9, 0) => F::A2B10G10R10_UNORM_PACK32,
+        (9, 1) => F::A2B10G10R10_SNORM_PACK32,
         (10, 0) => F::R8G8B8A8_UNORM,
         (10, 1) => F::R8G8B8A8_SNORM,
         (10, 9) => F::R8G8B8A8_SRGB,
@@ -105,14 +106,27 @@ pub(crate) fn target_channels(
     }
 }
 
+/// The data format and number type of `32_UINT`, which an image atomic's `R32ui` image takes.
+const UINT32: (u32, u32) = (4, 4);
+
 /// What the texture is and the view the program's `shape` reads it through.
 pub(crate) fn texture(
     texture: &Texture,
     shape: ImageShape,
 ) -> Result<(TextureKey, TextureView), Error> {
+    shaped(texture, shape, false)
+}
+
+/// As `texture`; an `atomic` image may also be `32_UINT`.
+fn shaped(
+    texture: &Texture,
+    shape: ImageShape,
+    atomic: bool,
+) -> Result<(TextureKey, TextureView), Error> {
     let (at, data, number) = (texture.address, texture.data_format, texture.number_format);
     let surface = texture.surface()?;
-    let Some(format) = format(data, number) else {
+    let uint = (atomic && (data, number) == UINT32).then_some(vk::Format::R32_UINT);
+    let Some(format) = format(data, number).or(uint) else {
         return refuse(format!(
             "a texture of data format {data}, number format {number} at {at:#x}"
         ));
@@ -161,12 +175,13 @@ pub(crate) fn texture(
 /// The device image a texture is kept as when a dispatch stores to it, and the part of it a
 /// program addressing it as `shape` reads. The key is the whole surface's (every level and
 /// layer), so a T# that shows other levels or layers of it finds the same image; a draw that
-/// samples the image later finds it by the same key.
+/// samples the image later finds it by the same key. An `atomic` binding's may be `32_UINT`.
 pub(crate) fn stored_key(
     texture: &Texture,
     shape: ImageShape,
+    atomic: bool,
 ) -> Result<(StoredKey, TextureView), Error> {
-    let (key, view) = self::texture(texture, shape)?;
+    let (key, view) = shaped(texture, shape, atomic)?;
     let depth = if key.volume { texture.depth } else { 1 };
     let stored = StoredKey {
         address: texture.address,
