@@ -3,7 +3,8 @@
 //! slot for `SPIN_MICROS` after each answer and then sleeps on the slot's event, so a thread
 //! that calls often is answered without a system call or a hand-off, and an idle one costs an
 //! event wait. Each thread's calls stay in order (it makes one at a time), and every call goes
-//! through `serve`, as one from the pipe does.
+//! through `serve`, as one from the pipe does. A call's callbacks into the title run on its own
+//! thread (`slot_callbacks`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,8 +13,13 @@ use std::time::Duration;
 
 use os::{Registry, Value};
 
+#[path = "slot_callbacks.rs"]
+mod slot_callbacks;
+
+use slot_callbacks::SlotCallbacks;
+
 use super::channel::Channel;
-use super::context::Context;
+use super::context::{Callbacks, Context};
 use super::faults::Faults;
 use super::guest_access::Access;
 use super::imports::Bound;
@@ -120,16 +126,29 @@ fn open_doors(slots: Arc<Slots>, shared: Arc<Shared>, workers: Arc<Mutex<Vec<Joi
     held.extend(running.into_iter().flatten());
 }
 
-fn work(slots: &Slots, shared: &Shared, slot: usize) {
+fn work(slots: &Arc<Slots>, shared: &Arc<Shared>, slot: usize) {
     let spin = Duration::from_micros(words::SPIN_MICROS);
+    let link: Arc<dyn Callbacks> = Arc::new(SlotCallbacks::new(slots, shared, slot));
     while let Some(request) = slots.next_request(slot, spin) {
-        let received = transit::now();
-        transit::picked(request.request, request.thread, received);
-        let context = Context::from_slot(&request, shared.channel.clone(), &shared.access);
-        let (kind, value) = answer(&request, &context, shared, received);
-        slots.answer(slot, kind, value);
-        transit::step(request.request, Step::Written);
+        handle(slots, shared, slot, &request, &link);
     }
+}
+
+/// Serves one import call from slot `slot` and answers it; its callbacks go through `link`.
+fn handle(
+    slots: &Slots,
+    shared: &Shared,
+    slot: usize,
+    request: &SlotRequest,
+    link: &Arc<dyn Callbacks>,
+) {
+    let received = transit::now();
+    transit::picked(request.request, request.thread, received);
+    let memory = (shared.channel.clone(), &shared.access);
+    let context = Context::from_slot(request, memory, Arc::clone(link));
+    let (kind, value) = answer(request, &context, shared, received);
+    slots.answer(slot, kind, value);
+    transit::step(request.request, Step::Written);
 }
 
 fn answer(

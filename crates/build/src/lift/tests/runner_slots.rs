@@ -8,12 +8,15 @@ use std::time::Duration;
 const GUEST: &str = r#"#include "psxrs_cpu.h"
 void lx_dispatch(Cpu*c){
   if(c->rip==0x700000){c->gpr[0]=lx_load(c,0x3ffffff000ull,8);return;}
+  if(c->rip==0x800000){c->gpr[0]=(c->gpr[4]&15)==8?c->fs_base+c->gpr[7]+c->gpr[6]+c->gpr[2]+c->gpr[1]:0;
+   c->gpr[3]=0xdead;c->fs_base=0;lx_import_return(c);return;}
   uint64_t top=c->gpr[4];uint32_t index=(c->rip==0x400000?0:c->rip==0x600000?2:1);
   c->gpr[4]-=0x100;lx_store(c,c->gpr[4],8,0x400010);
   unsigned r[]={7,6,2,1,8,9};for(int i=0;i<6;i++)c->gpr[r[i]]=0x100+i;
   for(int i=0;i<8;i++)for(int j=0;j<16;j++)c->ymm[i].bytes[j]=i*16+j;
   for(int i=0;i<4;i++)lx_store(c,c->gpr[4]+8+i*8,8,0x200+i);
-  lx_host_import(c,index);if(index==2)memcpy(&c->gpr[0],c->ymm[0].bytes,8);
+  c->gpr[3]=0x5150;lx_host_import(c,index);if(index==2)memcpy(&c->gpr[0],c->ymm[0].bytes,8);
+  if(!c->halted&&(c->gpr[3]!=0x5150||!c->fs_base))c->gpr[0]=lx_load(c,0x3ffffff000ull,8);
   c->gpr[4]=top;if(!c->halted)lx_import_return(c);}
 "#;
 
@@ -86,6 +89,37 @@ fn slots_carry_all_registers_and_nested_callbacks_retire_their_threads() {
     slots.answer(1, words::INTEGER, 0);
     assert!(answer_control(&mut runner).starts_with("DONE 0 "));
     assert_eq!(runner.exit_code(), Some(0), "{}", runner.errors());
+}
+
+/// GTA VI's command-buffer callback reads its caller's thread-local data: a library's callback
+/// runs on the thread whose import asked for it (`Slots::call`), with that thread's fs and an
+/// aligned frame, imports through the same slot while the import waits, and leaves the thread's
+/// registers as they were (a clobbered rbx or fs would fault main).
+#[test]
+fn a_callback_runs_on_the_calling_thread_with_its_fs() {
+    if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
+        return;
+    }
+    let (mut runner, slots) = start("runner-slots-callback");
+    let main = next(&slots, 1);
+    assert_ne!(main.thread_pointer, 0);
+    slots.call(1, 0x80_0000, [1, 2, 3, 4]);
+    let result = next(&slots, 1);
+    assert_eq!((result.index, result.thread), (words::RESULT, 1));
+    assert_eq!(result.integers[..2], [main.thread_pointer + 10, 0]);
+    // A callback that imports: its call comes through main's own slot, then its result.
+    slots.call(1, 0x60_0000, [0; 4]);
+    let inner = next(&slots, 1);
+    assert_eq!((inner.thread, inner.index), (1, 2));
+    assert_eq!(inner.thread_pointer, main.thread_pointer);
+    slots.answer(1, words::FLOAT, 7.5_f64.to_bits());
+    let result = next(&slots, 1);
+    assert_eq!(result.index, words::RESULT);
+    assert_eq!(result.integers[..2], [7.5_f64.to_bits(), 0]);
+    slots.answer(1, words::INTEGER, 0);
+    assert!(answer_control(&mut runner).starts_with("DONE 0 "));
+    assert_eq!(runner.exit_code(), Some(0), "{}", runner.errors());
+    assert_eq!(slots.active(2), 0, "no thread was made for a callback");
 }
 
 /// Neptunia stopped at its 255th guest thread: ids were never reused, so `SPAWN` answered `ERROR`

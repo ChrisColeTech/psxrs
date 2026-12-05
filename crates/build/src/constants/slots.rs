@@ -25,6 +25,12 @@ pub const RETIRED: i32 = 2;
 pub const ERROR: u32 = 0;
 pub const INTEGER: u32 = 1;
 pub const FLOAT: u32 = 2;
+/// Not an answer: the host asks the waiting thread to call a guest function (its address in
+/// `value`, its four arguments in the first `integers`) and to post what it returned.
+pub const CALL: u32 = 3;
+/// The `index` of a thread's post that carries a called function's result (`integers[0]`) and
+/// whether it halted (`integers[1]`), rather than an import.
+pub const RESULT: u32 = u32::MAX;
 /// How long either side spins on the other before it sleeps on the slot's event. A call that is
 /// answered within this costs no system call on either side; a thread that waits longer costs
 /// nothing more than an event wait.
