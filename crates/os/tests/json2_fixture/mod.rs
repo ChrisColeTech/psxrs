@@ -36,14 +36,15 @@ pub(crate) struct Title {
     pub(crate) answer: Mutex<u64>,
 }
 
-struct TitleArgs<'a>(&'a Title, Vec<u64>);
+/// The title, the integer arguments, and `xmm0`.
+struct TitleArgs<'a>(&'a Title, Vec<u64>, u128);
 
 impl Args for TitleArgs<'_> {
     fn integer(&self, index: usize) -> Option<u64> {
         self.1.get(index).copied()
     }
-    fn xmm(&self, _index: usize) -> Option<u128> {
-        None
+    fn xmm(&self, index: usize) -> Option<u128> {
+        (index == 0).then_some(self.2)
     }
     fn stack(&self, _index: usize) -> Option<u64> {
         None
@@ -134,7 +135,21 @@ impl Run {
     }
 
     pub(crate) fn call(&self, nid: &str, integers: &[u64]) -> u64 {
-        let args = TitleArgs(&self.title, integers.to_vec());
+        self.call_real(nid, integers, 0.0)
+    }
+
+    /// A call whose floating-point argument (`xmm0`) is `real`.
+    pub(crate) fn call_real(&self, nid: &str, integers: &[u64], real: f64) -> u64 {
+        self.try_call(nid, integers, real).expect("call")
+    }
+
+    pub(crate) fn try_call(
+        &self,
+        nid: &str,
+        integers: &[u64],
+        real: f64,
+    ) -> Result<u64, RegistryError> {
+        let args = TitleArgs(&self.title, integers.to_vec(), u128::from(real.to_bits()));
         let call = Call {
             backend: Backend::Native,
             thread: 1,
@@ -143,10 +158,10 @@ impl Run {
             caller: 0x4000,
             args: &args,
         };
-        match self.registry.call(call).expect("call") {
+        Ok(match self.registry.call(call)? {
             Value::Integer(value) => value,
             Value::Float(value) => value.to_bits(),
-        }
+        })
     }
 
     pub(crate) fn put(&self, address: u64, bytes: &[u8]) {
@@ -169,6 +184,14 @@ impl Run {
         let bytes = &memory[(address - 0x1000) as usize..];
         let end = bytes.iter().position(|byte| *byte == 0);
         String::from_utf8(bytes[..end.expect("terminated")].to_vec()).expect("text")
+    }
+
+    /// The text of the `String` object at `string`.
+    pub(crate) fn string(&self, string: u64) -> String {
+        match self.word(string) {
+            0 => String::new(),
+            text => self.text(text),
+        }
     }
 
     pub(crate) fn parse(&self, text: &str) -> u64 {

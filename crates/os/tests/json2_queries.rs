@@ -32,8 +32,10 @@ fn a_document_lives_in_memory_from_the_titles_allocator() {
     let text = r#"{"name":"Burst","list":[1,-2,true,3.5,null,"x\u00e9\n"],"ok":false,
         "in":{"deep":[{"k":"v"}]},"big":18446744073709551616,"name":"Re:Newal"}"#;
     assert_eq!(run.parse(text), 0);
-    // One block per string (3: the first "name" was never built), array (2) and object (3).
-    assert_eq!(run.live(), 3 + 2 + 3);
+    // Two blocks per string (3: the first "name" was never built; a `String` and its text),
+    // array (2) and object (3) (a handle and a storage), one per element (7) and two per
+    // member (8: a link and its key).
+    assert_eq!(run.live(), 6 + 4 + 6 + 7 + 14);
     assert_eq!((run.kind(VALUE), run.call(COUNT, &[VALUE])), (7, 5));
 
     // Of two members with one key the later stays.
@@ -41,6 +43,7 @@ fn a_document_lives_in_memory_from_the_titles_allocator() {
     assert_eq!((run.kind(name), run.word(name)), (5, VALUE));
     let string = run.call(GET_STRING, &[name]);
     assert_eq!(run.text(run.call(C_STR, &[string])), "Re:Newal");
+    assert_eq!(run.string(string), "Re:Newal");
     run.put(0x1900, b"Re:Newal\0Burst\0");
     assert_eq!(run.call(EQUALS, &[string, 0x1900]), 1);
     assert_eq!(run.call(EQUALS, &[string, 0x1909]), 0);
@@ -88,21 +91,21 @@ fn a_document_lives_in_memory_from_the_titles_allocator() {
     for bad in refused {
         assert_eq!(run.parse(bad), 0x8084_8101, "{bad}");
     }
-    assert_eq!((run.live(), run.call(COUNT, &[VALUE])), (8, 5));
+    assert_eq!((run.live(), run.call(COUNT, &[VALUE])), (37, 5));
 
     // An allocator that runs out is told so, gets back what the parse took, and the value
-    // still holds the old document.
-    *run.title.budget.lock().expect("budget") = 0x90;
+    // still holds the old document. 0x11c bytes reach the last text, which needs 0x29.
+    *run.title.budget.lock().expect("budget") = 0x130;
     let nested = r#"["a","b",["cccccccccccccccccccccccccccccccc"]]"#;
     assert_eq!(run.parse(nested), 0x8084_8102);
     let notified = run.title.notified.lock().expect("notified").clone();
-    assert_eq!(notified, [[ALLOCATOR, 0x8084_8102, 0x30, USER]]);
-    assert_eq!((run.live(), run.call(COUNT, &[VALUE])), (8, 5));
+    assert_eq!(notified, [[ALLOCATOR, 0x8084_8102, 0x29, USER]]);
+    assert_eq!((run.live(), run.call(COUNT, &[VALUE])), (37, 5));
 
-    // A second parse replaces the document; the destructor returns the last block.
+    // A second parse replaces the document; the destructor returns the last blocks.
     *run.title.budget.lock().expect("budget") = 0x1000;
     assert_eq!(run.parse("\u{feff}[10]\0garbage"), 0);
-    assert_eq!(run.live(), 1);
+    assert_eq!(run.live(), 3);
     assert_eq!(run.word(run.element(VALUE, 0) + 0x10), 10);
     assert_eq!(run.call("WTtYf+cNnXI", &[VALUE]), 0);
     assert_eq!((run.live(), run.kind(VALUE)), (0, 0));
