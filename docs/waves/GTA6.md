@@ -686,3 +686,88 @@ dialogs, PSML, shader instructions. Runs: `gta6-smoke --bus 04 --seconds 40 --so
 D:\Projects\psxrs\target\packages\gta6-slots --exe <branch>\target\release\psxrs-build.exe`.
 Disassembly: capstone in a scratch Python folder over the dump's `source/eboot.bin` (image
 base `0x140000000`).
+
+## Batch 11 (from `eeab81ec`): mutable Json2, then imports by library group
+
+**libSceJson2, mutable** (`c0bac709`; `os/src/json2/`): the 30 calls GTA VI adds (all but
+`Initializer` C1/D1 are imported by `sce_module/libSceNpCppWebApi.prx`). The guest layout
+is the console's where the title sees it (a `Value` 0x20, a `String`/`Array`/`Object` one
+pointer, a `Pair` key + 8 + `Value`) and psxrs's own behind the pointers (`layout.rs`): a
+text block `[length][bytes NUL]`; a container's storage `[first, last, count, owner Value]`
+over linked links, objects' kept in `strcmp` order, so members never move while they live
+(the console's `Object` is an ordered tree, AnyPS5 `ObjectLink`). Every block comes from the
+title's `MemAllocator`. Copies (`Value(const Object&)`, `operator=`, `push_back`, `Object`
+copy and assignment) read the source whole first (`snapshot.rs`), so a value assigned its own
+child works; a build that runs out of memory gives its blocks back and changes nothing.
+`serialize(String&)` appends compact JSON in the console's legacy format (AnyPS5's model: a
+real as a float, six fraction digits when any is not zero; `/` escaped). Unsupported shapes
+stop by name: `refer*` of another type, `back` of an empty `Array`, a member of an `Object`
+with no storage, `set` of a type past 7. Tests: `json2_edits.rs` (a request built,
+serialized, every block given back, an out-of-memory allocator changing nothing), the
+parse test's new block counts, `serialize` unit tests.
+
+Then, each its own stop (`1a1502a9`): **libSceSharePlay** keeps its initialized state
+(AnyPS5's checks; SetProhibition and Terminate moved out of the answer-0 table);
+**libSceNpGameIntent** receives no intent (the 0x4140-byte info cleared as AnyPS5 and rps5e
+do); **`sceAgcCreateInterpolantMapping_10000` half-float inputs** (rps5e's
+`interpolant_value2` and AnyPS5's `CreateInterpolantValueSplitF16` give the same bits for
+`_10000`; the earlier "they differ" was the `_0100` form).
+
+| Run (bus 04, `gta6-smoke`, branch host) | Stop |
+|---|---|
+| b11-run1 | 6.2 s, `sceSharePlayInitialize` (Json2 passes) |
+| b11-run2 | 6.4 s, `sceNpGameIntentInitialize` |
+| b11-run3 | 7.2 s, `sceAgcCreateInterpolantMapping_10000`: half-float input `0x00300003` |
+| b11-run5 | **no stop**: 40 s, 1,025 frames at about 25 fps, all black (sheet read) |
+
+Run 5's window was activated at 13.6 s and the harness logged input it dropped ("focused 1"):
+someone was at the machine; the run went on in quiet mode.
+
+**Method changed (lead, owner: no more whack-a-mole).** The static import diff
+(`psxrs-build bringup` on the folder; the lead's at `build/gta6-bringup-1305.txt`: 102
+missing in 20 libraries) is worked in library groups, one `gta6-smoke` run per group as the
+check, until it reads 0; then the same statically for the GPU (every shader GTA VI ships
+disassembled, the instructions with no rule listed and done as a group, as W-TETRIS did for
+Tetris's 66 programs) and for the AGC packet types its builders emit.
+
+**Group 1, dialogs** (`041042c6`): `libSceMsgDialog.native` (the PS4 rows under the
+PS5 name, the same NIDs), `libSceSigninDialog` and `libSceWebBrowserDialog`
+(`startup_dialogs/system.rs`: AnyPS5's library life; an open with a parameter stops by name,
+since nothing can show a dialog and AnyPS5's "finished at once" would be an answer no user
+gave), `sceNpCommerceDialogOpen` (ARG_NULL, then the stop), `sceNpCommerceShow/HidePsStoreIcon`
+(a system overlay psxrs does not draw, answer 0 as AnyPS5). Missing after it: **84**. Its
+check (b11-dialogs, bus 04): no stop, 40 s, 427 frames (10.5 fps mean; run 5 had 25 with the
+same title code, so the rate varies run to run: the window was again activated by someone at
+17.6 s), all black (sheet read). No dialog was opened.
+
+**Handover (batch 11, agent context low), in order:**
+
+1. The import groups left (table above), one `gta6-smoke` per group, `bringup` after each
+   until 0. Facts: AnyPS5 `core/libs/prx/<library>/Export.cpp`, rps5e `ps5hle/src/`. Sockets
+   and libSceNet go together (one host socket table); NpAuth answers signed out as NpWebApi2
+   does; PSML needs real dispatches (bilinear first) or stops by name at dispatch.
+2. The static GPU scan: every shader GTA VI ships, disassembled with psxrs's gfx10 decoder,
+   the instructions with no rule listed here and done as a group; then the AGC packet types
+   its builders emit.
+3. Why the picture stays black with flips running (runs 5 and dialogs): no stop and no
+   anomaly, so it is behaviour (a wait, a race, compute dispatches on the device); profile
+   the threads' waits as batch 7 did for the 0x18f flag.
+
+| Library | Missing | Notes for the next group |
+|---|---|---|
+| libScePosix | 11 | sockets: `socket bind connect getsockname getsockopt setsockopt recv recvfrom sendto select shutdown` |
+| libSceNet | 9 | `ErrnoLoc GetMacAddress GetSockInfo InetPton Recv Send ResolverCreate/Destroy/StartNtoa` |
+| libkernel | 9 | `__elf_phdr_match_addr __pthread_cxa_finalize getrusage sceKernelChmod DebugWriteCppExceptionInfo InternalMemoryGetModuleSegmentInfo sceKernelUtimes scePthreadAttrGetstackaddr signal` |
+| libSceSaveData_native | 9 | `Commit Convert DirNameSearch GetConvertProgress GetEventResult Get/Set/SetupSaveDataMemory2 SetParam` |
+| libScePsml_mfsr2 | 9 | the upscaler: contexts, shared resources, dispatch packets |
+| libSceAppContent | 7 | add-on content (none installed), download and temporary data free space |
+| libSceNpAuth | 6 | signed out: requests answer NOT_SIGNED_IN |
+| libSceVideoOut | 5 | `SetFlipMaster ClearFlipMaster LatencyMeasureSetStartPoint LatencyControlWaitBeforeInput SubmitChangeBufferAttribute2` |
+| libSceImeDialog | 5 | `Init` opens the dialog (stops by name with a parameter); `GetStatus GetResult Term GetPanelSizeExtended` |
+| libSceVoice, NpUniversalDataSystem | 3 each | |
+| LibcInternalExt, Font, AvPlayer | 2 each | |
+| libSceHttp, libSceAudioOut | 1 each | `sceHttpUriEscape`, `sceAudioOutSetMixLevelPadSpk` |
+
+Slip (docs/04 §4): one `sed -i` on `crates/os/src/startup_dialogs.rs` (the call to the moved
+`status::initialize`, one line), and one on this document (the dialogs commit id filled in);
+each result is what the editor would have written.
