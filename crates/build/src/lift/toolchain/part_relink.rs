@@ -42,34 +42,6 @@ pub(super) fn part_command(
     command
 }
 
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    /// GTA VI's build 2 (`--outdir` relative): `-L` and the `.def` were read from inside the
-    /// package folder and missed every import library. Everything outside `dir` is absolute.
-    #[test]
-    fn paths_outside_the_folder_are_absolute() {
-        let (dir, runtime) = (Path::new("out/pkg"), Path::new("out/pkg/rt.o"));
-        let command = super::part_command(Path::new("clang"), dir, "p-00", dir, vec![], runtime);
-        let args: Vec<String> = command
-            .get_args()
-            .map(|a| a.to_string_lossy().into())
-            .collect();
-        assert!(args.contains(&"rt.o".to_owned()), "{args:?}");
-        let at = args.iter().position(|a| a == "-L").expect("-L");
-        assert!(Path::new(&args[at + 1]).is_absolute(), "{args:?}");
-        assert!(Path::new(&args[at - 1]).is_absolute(), "the .def: {args:?}");
-        let elsewhere = Path::new("cache/rt.o");
-        let command = super::part_command(Path::new("clang"), dir, "p-00", dir, vec![], elsewhere);
-        let runtime = command
-            .get_args()
-            .nth(super::super::FLAGS.len() + 2)
-            .expect("runtime");
-        assert!(Path::new(runtime).is_absolute(), "{runtime:?}");
-    }
-}
-
 /// Links each part of `parts` in `stage` from `chunks` (every chunk object, in chunk order) and
 /// the parts' `runtime`, with the `.def` and import libraries kept in `root`.
 pub fn parts(
@@ -108,4 +80,32 @@ pub fn parts(
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    /// GTA VI's build 2 (`--outdir` relative): `-L` and the `.def` were read from inside the
+    /// package folder and missed every import library. Everything outside `dir` is absolute.
+    #[test]
+    fn paths_outside_the_folder_are_absolute() {
+        let (dir, runtime) = (Path::new("out/pkg"), Path::new("out/pkg/rt.o"));
+        let command = super::part_command(Path::new("clang"), dir, "p-00", dir, vec![], runtime);
+        let args: Vec<String> = command
+            .get_args()
+            .map(|a| a.to_string_lossy().into())
+            .collect();
+        assert!(args.contains(&"rt.o".to_owned()), "{args:?}");
+        let at = args.iter().position(|a| a == "-L").expect("-L");
+        assert!(Path::new(&args[at + 1]).is_absolute(), "{args:?}");
+        assert!(Path::new(&args[at - 1]).is_absolute(), "the .def: {args:?}");
+        let elsewhere = Path::new("cache/rt.o");
+        let command = super::part_command(Path::new("clang"), dir, "p-00", dir, vec![], elsewhere);
+        let runtime = command
+            .get_args()
+            .nth(super::super::FLAGS.len() + 2)
+            .expect("runtime");
+        assert!(Path::new(runtime).is_absolute(), "{runtime:?}");
+    }
 }
