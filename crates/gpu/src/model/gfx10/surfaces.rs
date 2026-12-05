@@ -9,6 +9,8 @@
 //! whole 256-byte rows, so a range can only be larger than rps5e's. That can refuse a use next
 //! to a target, and never allows one inside it.
 
+use super::stored_images::StoredImages;
+
 /// Swizzle modes: linear rows, and the 64 KiB blocks of depth and of colour.
 pub const LINEAR: u32 = 0;
 pub const DEPTH_BLOCKS: u32 = 24;
@@ -107,7 +109,7 @@ impl Target {
 #[derive(Debug, Default)]
 pub struct Rendered {
     targets: Vec<Target>,
-    stored: Vec<(u64, u64)>,
+    pub stored: StoredImages,
 }
 
 impl Rendered {
@@ -116,25 +118,12 @@ impl Rendered {
         self.targets.iter().find(|target| target.address == address)
     }
 
-    /// Whether a dispatch stored to the image at exactly this address.
-    pub fn is_stored(&self, address: u64) -> bool {
-        self.stored.iter().any(|(at, _)| *at == address)
-    }
-
-    /// Records a dispatch's store to the image at `address`, which covers `bytes`.
-    pub fn store(&mut self, address: u64, bytes: u64) {
-        self.stored.retain(|(at, _)| *at != address);
-        self.stored.push((address, bytes));
-    }
-
     /// Why the memory must not be used: it is in a target that has been drawn into, or in an
     /// image a dispatch stored to.
     pub fn check_memory(&self, address: u64, bytes: u64) -> Result<(), String> {
         let overlaps = |target: &&Target| target.overlaps((address, bytes));
-        if let Some(&(at, size)) = (self.stored.iter()).find(|(at, size)| {
-            let end = at.saturating_add(*size);
-            bytes != 0 && *at < address.saturating_add(bytes) && address < end
-        }) {
+        if let Some(image) = self.stored.overlapping(address, bytes) {
+            let (at, size) = (image.address(), image.bytes);
             return Err(format!(
                 "{bytes:#x} bytes at {address:#x} are in the image at {at:#x} ({size:#x} bytes) \
                  that a dispatch stored to, whose memory does not hold what was stored"

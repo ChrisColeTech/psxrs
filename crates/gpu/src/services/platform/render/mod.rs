@@ -48,7 +48,7 @@ use retirement::{Retained, Retention};
 use samples::Samples;
 use std::collections::HashMap;
 use std::sync::Arc;
-pub(crate) use stored::{DispatchImage, DispatchRun, StoredKey};
+pub(crate) use stored::{DispatchImage, DispatchRun};
 use targets::Target;
 
 pub(crate) struct RenderDevice {

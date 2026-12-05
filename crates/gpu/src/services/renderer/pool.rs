@@ -148,7 +148,7 @@ impl Pool {
                     TextureBytes::New(bytes) => self.keep(bytes),
                     TextureBytes::Kept(_) => {}
                 },
-                Bound::Target(..) | Bound::Sampler(_) => {}
+                Bound::Target(..) | Bound::Stored(..) | Bound::Sampler(_) => {}
             }
         }
     }

@@ -3,6 +3,7 @@
 //! `descriptors` a draw's textures and samplers.
 
 pub mod descriptors;
+pub mod stored_images;
 pub mod surfaces;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

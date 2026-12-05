@@ -55,7 +55,7 @@ pub(super) fn lengths(request: &DrawRequest) -> impl Iterator<Item = usize> {
     let bound = stages.into_iter().flatten().flat_map(|stage| &stage.bound);
     let bound = bound.filter_map(|(_, bound)| match bound {
         Bound::Storage(bytes) | Bound::Words(bytes) => Some(bytes.len()),
-        Bound::Texture(_) | Bound::Target(..) | Bound::Sampler(_) => None,
+        Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) | Bound::Sampler(_) => None,
     });
     // A kept stream's bytes are bound from the device's copy of them (`stream_buffers.rs`).
     let streams = request

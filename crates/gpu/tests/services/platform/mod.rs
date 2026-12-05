@@ -34,5 +34,5 @@ mod resources;
 pub(crate) use compute::{Binding, Compute};
 pub(crate) use context::Context;
 #[allow(unused_imports)]
-pub(crate) use render::{DispatchImage, DispatchRun, StoredKey};
+pub(crate) use render::{DispatchImage, DispatchRun};
 pub(crate) use render::{KeptTexture, RenderDevice};

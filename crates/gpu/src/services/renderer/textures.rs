@@ -8,7 +8,7 @@
 use ash::vk;
 use shader::ImageShape;
 
-use super::request::{TextureKey, TextureView};
+use super::request::{StoredKey, TextureKey, TextureView};
 use crate::constants::tiling::*;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
@@ -153,4 +153,26 @@ pub(crate) fn texture(
         layers: texture.shown_layers(&surface)?,
     };
     Ok((key, view))
+}
+
+/// The device image a texture is kept as when a dispatch stores to it, and its channel
+/// selects as a program addressing it as `shape` reads it. A draw that samples the image later
+/// finds it by the same key.
+pub(crate) fn stored_key(
+    texture: &Texture,
+    shape: ImageShape,
+) -> Result<(StoredKey, vk::ComponentMapping), Error> {
+    let (key, view) = self::texture(texture, shape)?;
+    let depth = if key.volume { texture.depth } else { 1 };
+    let key = StoredKey {
+        address: texture.address,
+        format: key.format,
+        extent: vk::Extent3D {
+            width: texture.width,
+            height: texture.height,
+            depth,
+        },
+        volume: key.volume,
+    };
+    Ok((key, view.channels))
 }

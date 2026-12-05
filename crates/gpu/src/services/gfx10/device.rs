@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use os::{RegistryError, Surface};
+use os::{GuestAccess, RegistryError, Surface};
 
 use super::{Outside, State};
 use crate::model::gfx10::DrawSource;
@@ -121,9 +121,10 @@ pub(super) fn finished(
     }
 }
 
-/// Why the queue must not use this memory. Nothing is drawn without a device.
+/// Why the queue must not use this memory, once it holds what dispatches stored there
+/// (`renderer/gfx10/stored_back.rs`). Nothing is drawn without a device.
 pub(super) fn check_memory(
-    source: Option<&dyn HostSource>,
+    (source, guest): (Option<&dyn HostSource>, &dyn GuestAccess),
     address: u64,
     bytes: u64,
 ) -> Result<(), String> {
@@ -131,8 +132,8 @@ pub(super) fn check_memory(
         return Ok(());
     };
     let host = source.host().map_err(|error| error.to_string())?;
-    let renderer = host.renderer().map_err(|error| error.to_string())?;
-    renderer.check_memory(address, bytes)
+    let mut renderer = host.renderer().map_err(|error| error.to_string())?;
+    renderer.use_memory(address, bytes, guest)
 }
 
 impl Host {

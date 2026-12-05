@@ -7,6 +7,9 @@
 //! image the dispatch stores to; the dispatch runs to its end before it returns, and leaves
 //! each stored image ready to be sampled.
 
+#[path = "stored_read.rs"]
+mod stored_read;
+
 use ash::vk;
 
 use super::RenderDevice;
@@ -16,14 +19,7 @@ use crate::services::platform::compute_images::{BoundImage, staged};
 use crate::services::platform::resources::{Image, ImageView, Parts, ViewKey};
 use crate::services::platform::{Binding, Compute};
 
-/// What a kept image is: two dispatches with the same key store to one device image.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct StoredKey {
-    pub address: u64,
-    pub format: vk::Format,
-    pub extent: vk::Extent3D,
-    pub volume: bool,
-}
+use crate::services::renderer::request::StoredKey;
 
 /// An image a dispatch binds.
 pub(crate) struct DispatchImage {
@@ -62,7 +58,8 @@ fn new_image(device: &RenderDevice, wanted: &DispatchImage) -> Result<Image, Err
             );
             return Err(Error::Unsupported(text));
         }
-        usage |= vk::ImageUsageFlags::STORAGE;
+        // Read back when its memory is used again (`stored_read.rs`).
+        usage |= vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::TRANSFER_SRC;
     }
     let extent = vk::Extent2D {
         width: key.extent.width,

@@ -21,8 +21,10 @@ mod range;
 mod reader;
 mod resources;
 mod stage;
+pub(crate) mod stored_back;
 
 use os::GuestAccess;
+use stored_back::Wanted;
 
 use super::{DeviceRenderer, draw_log, refuse};
 use crate::model::gfx10::DrawSource;
@@ -50,15 +52,15 @@ impl DeviceRenderer {
     /// Draws, or records the draw into the open batch (`htile::Cleared::draw`). Answers whether
     /// it tested depth on a surface with HTILE.
     pub fn draw_gfx10(&mut self, draw: Draw<'_>, guest: &dyn GuestAccess) -> Result<bool, Error> {
-        let rendered = &self.rendered;
-        let check = |address, bytes| rendered.check_memory(address, bytes);
-        let memory = Checked::new(guest, &check);
-        let preserves = self.preserves_special_floats;
-        let recorder = &self.recorder;
-        let textures = |key: &TextureKey| recorder.kept_texture(key);
-        let kept = (rendered, &self.gfx10_modules, &textures as Lookup);
-        let build = || build::request(draw, kept, preserves, &memory);
-        let made = gfx10_times::timed(Part::Building, build)?;
+        // A draw that reads memory a dispatch stored an image to is made again once that
+        // memory holds the image (`stored_back.rs`).
+        let made = loop {
+            let wanted = Wanted::default();
+            match (self.build_gfx10(draw, guest, &wanted), wanted.take()) {
+                (Err(_), Some(image)) => self.read_back(&image, guest)?,
+                (made, _) => break made?,
+            }
+        };
         draw_log::log(made.as_ref().map(|made| &made.request));
         let Some(made) = made else {
             return Ok(false);
@@ -85,6 +87,23 @@ impl DeviceRenderer {
         gfx10_times::timed(Part::Device, on_device)
     }
 
+    fn build_gfx10(
+        &self,
+        draw: Draw<'_>,
+        guest: &dyn GuestAccess,
+        wanted: &Wanted,
+    ) -> Result<Option<build::Made>, Error> {
+        let rendered = &self.rendered;
+        let check = |address, bytes| wanted.check(rendered, address, bytes);
+        let memory = Checked::new(guest, &check);
+        let preserves = self.preserves_special_floats;
+        let recorder = &self.recorder;
+        let textures = |key: &TextureKey| recorder.kept_texture(key);
+        let kept = (rendered, &self.gfx10_modules, &textures as Lookup);
+        let build = || build::request(draw, kept, preserves, &memory);
+        gfx10_times::timed(Part::Building, build)
+    }
+
     /// For a report, with the draw log on: the vertex z of a draw that isn't made, or why it
     /// isn't known. It only reads memory, through the same check as a draw.
     pub fn report_depths(&self, draw: Draw<'_>, guest: &dyn GuestAccess) -> Option<String> {
@@ -95,11 +114,6 @@ impl DeviceRenderer {
             let found = depth_log::unmade(draw, rendered, &memory);
             found.unwrap_or_else(|error| format!("isn't known: {error}"))
         })
-    }
-
-    /// Why guest memory must not be used: it belongs to a PS5 target that was drawn into.
-    pub fn check_memory(&self, address: u64, bytes: u64) -> Result<(), String> {
-        self.rendered.check_memory(address, bytes)
     }
 
     /// Shows what was rendered into a PS5 display buffer. Answers false when nothing was. A
