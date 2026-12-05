@@ -35,6 +35,24 @@ impl Machine<'_> {
                 return self.load(instruction, count, buffer);
             }
         }
+        if let Control::Immediate(immediate) = instruction.control
+            && name.ends_with("k_i32")
+        {
+            // SOPK: the destination and the sign-extended immediate.
+            let number = Self::number(instruction.destination.expect("a destination").register);
+            let (old, value) = (self.scalar[number] as i32, i32::from(immediate as i16));
+            self.scalar[number] = match name {
+                "s_movk_i32" => value,
+                "s_addk_i32" => {
+                    let (sum, overflow) = old.overflowing_add(value);
+                    self.scc = overflow;
+                    sum
+                }
+                "s_mulk_i32" => old.wrapping_mul(value),
+                other => panic!("{other}"),
+            } as u32;
+            return;
+        }
         let sources = &instruction.sources;
         if let Some(compare) = name.strip_prefix("s_cmp_") {
             let (a, b) = (self.word(&sources[0]), self.word(&sources[1]));
@@ -94,6 +112,7 @@ impl Machine<'_> {
                 (sum as u32, sum >> 32 != 0)
             }
             "s_mul_i32" => (a.wrapping_mul(b), self.scc),
+            "s_bfm_b32" => (((1_u32 << (a & 31)) - 1) << (b & 31), self.scc),
             "s_mul_hi_u32" => (((u64::from(a) * u64::from(b)) >> 32) as u32, self.scc),
             "s_xor_b32" => (a ^ b, a ^ b != 0),
             "s_lshr_b32" => (a >> (b & 31), a >> (b & 31) != 0),

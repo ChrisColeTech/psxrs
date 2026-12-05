@@ -24,7 +24,12 @@ pub(crate) fn has_translation(instruction: &Instruction) -> bool {
         Class::Sop1 | Class::Sop2 | Class::Sopk | Class::Sopc => {
             scalar_tables::has_translation(instruction.class, opcode)
         }
-        Class::Vintrp => [vintrp::V_INTERP_P1_F32, vintrp::V_INTERP_P2_F32].contains(&opcode),
+        Class::Vintrp => [
+            vintrp::V_INTERP_P1_F32,
+            vintrp::V_INTERP_P2_F32,
+            vintrp::V_INTERP_MOV_F32,
+        ]
+        .contains(&opcode),
         Class::Smrd => descriptors::has_translation(opcode),
         Class::Mtbuf => typed_load_components(instruction.class, opcode).is_some(),
         Class::Mubuf => buffers::has_translation(opcode),

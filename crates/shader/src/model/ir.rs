@@ -166,6 +166,16 @@ pub enum ValueKind {
     Buffer {
         descriptor: WordPath,
     },
+    /// A V# the program builds in registers from what the draw knows (user data, tables,
+    /// constants and scalar arithmetic on them). The draw works its words out
+    /// (`CompiledShader::built_descriptors`): no lane computes them, so they are not operands.
+    BuiltBuffer {
+        descriptor: [ValueId; 4],
+    },
+    /// An S# the program builds in registers, as `BuiltBuffer` is built.
+    BuiltSampler {
+        descriptor: [ValueId; 4],
+    },
     Image {
         descriptor: WordPath,
         short_descriptor: bool,

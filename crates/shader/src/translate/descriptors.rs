@@ -50,15 +50,21 @@ impl Translator<'_> {
         operand: Operand,
         dwords: usize,
     ) -> Result<WordPath, Error> {
-        let Operand::Sgpr(base) = operand else {
+        // gfx10 programs also keep a pointer in VCC.
+        let register = |index: usize| match operand {
+            Operand::Sgpr(base) => Some(Operand::Sgpr(base.saturating_add(index as u8))),
+            Operand::VccLo if dwords <= 2 => [Operand::VccLo, Operand::VccHi].get(index).copied(),
+            _ => None,
+        };
+        if register(0).is_none() {
             let reason = format!("{operand:?} cannot hold a descriptor");
             return Err(self.error(instruction, FIELD_RESOURCE, reason));
-        };
-        let register = |index: usize| Operand::Sgpr(base.saturating_add(index as u8));
+        }
         let follows = |first: &WordPath, index: usize| {
-            first
-                .offset(index as u32)
-                .is_some_and(|expected| self.draw_word(register(index)) == Some(expected))
+            let expected = first.offset(index as u32);
+            expected.is_some_and(|expected| {
+                register(index).and_then(|it| self.draw_word(it)) == Some(expected)
+            })
         };
         if let Some(first) = self.draw_word(operand)
             && (1..dwords).all(|index| follows(&first, index))
@@ -68,8 +74,12 @@ impl Translator<'_> {
         // A descriptor that starts in (or right at the end of) user data and runs past what
         // the draw call supplied.
         let supplied = self.binary.registers.user_sgprs.len();
-        let start = usize::from(base.saturating_sub(self.binary.first_user_sgpr()));
-        if start <= supplied && start + dwords > supplied {
+        let user = |base: u8| base.checked_sub(self.binary.first_user_sgpr());
+        if let Operand::Sgpr(base) = operand
+            && let Some(start) = user(base).map(usize::from)
+            && start <= supplied
+            && start + dwords > supplied
+        {
             return Err(Error::MissingUserSgpr {
                 base,
                 available: supplied - start,
@@ -114,11 +124,11 @@ impl Translator<'_> {
                 return Err(self.error(instruction, FIELD_OPERAND, reason));
             }
         };
-        let Operand::Sgpr(destination) = instruction.destination else {
-            let reason = "a table load into something other than SGPRs is not translated";
+        let Some(registers) = self.loaded(instruction.destination, count) else {
+            let reason = "a table load into something other than SGPRs or VCC is not translated";
             return Err(self.error(instruction, FIELD_OPERAND, reason));
         };
-        for index in 0..count {
+        for (index, register) in (0..).zip(registers) {
             let value = match (bytes, offset) {
                 (None, Operand::Constant(first)) => {
                     self.draw_value(pointer.behind(first + u32::from(index)))?
@@ -130,25 +140,28 @@ impl Translator<'_> {
                 })?,
                 _ => return Err(self.untranslated(instruction)),
             };
-            let register = Operand::Sgpr(destination.saturating_add(index));
             self.write(instruction, register, value)?;
         }
         Ok(())
     }
 
-    /// `s_buffer_load_dword*`: dwords of the buffer a V# describes. An immediate offset counts
-    /// dwords, a register offset bytes.
-    fn buffer_load(&mut self, instruction: &Instruction, count: u8) -> Result<(), Error> {
-        let (buffer, _) = self.buffer_resource(instruction, instruction.sources[0])?;
-        let destination = instruction.destination;
+    /// The registers a scalar load of `count` words into `destination` writes. gfx10
+    /// programs also load words into either half of VCC, or both.
+    fn loaded(&self, destination: Operand, count: u8) -> Option<Vec<Operand>> {
         let register = |index: u8| match (destination, self.binary.generation, index) {
             (Operand::Sgpr(first), ..) => Some(Operand::Sgpr(first.saturating_add(index))),
-            // gfx10 programs also load words into either half of VCC, or both.
             (Operand::VccLo | Operand::VccHi, Generation::Gfx10, 0) => Some(destination),
             (Operand::VccLo, Generation::Gfx10, 1) => Some(Operand::VccHi),
             _ => None,
         };
-        let Some(registers) = (0..count).map(register).collect::<Option<Vec<Operand>>>() else {
+        (0..count).map(register).collect()
+    }
+
+    /// `s_buffer_load_dword*`: dwords of the buffer a V# describes. An immediate offset counts
+    /// dwords, a register offset bytes.
+    fn buffer_load(&mut self, instruction: &Instruction, count: u8) -> Result<(), Error> {
+        let (buffer, _) = self.any_buffer(instruction, instruction.sources[0])?;
+        let Some(registers) = self.loaded(instruction.destination, count) else {
             return Err(self.untranslated(instruction));
         };
         let first = match instruction.sources[1] {

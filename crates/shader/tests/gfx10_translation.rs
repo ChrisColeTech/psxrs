@@ -8,7 +8,9 @@ mod dispatch;
 mod gfx10_support;
 
 use gfx10_support::pixel::{EXPORT_ONE, S_ENDPGM, agree, exporting, pixel, refused};
-use shader::{Error, Input, ShaderStage, ValueKind, WordPath, compile, compile_dispatch};
+use shader::{
+    Error, Input, Interpolation, ShaderStage, ValueKind, WordPath, compile, compile_dispatch,
+};
 
 const S_CODE_END: u32 = 0xbf9f_0000;
 /// exp mrt0, v0, v1, v2, v3 done vm
@@ -116,6 +118,36 @@ fn operands_and_forms_without_a_rule_are_refused() {
         assert_eq!(found, field, "{text}");
         assert!(text.contains(part), "{text}");
     }
+}
+
+/// `v_interp_mov_f32` from P0 is the first vertex's value: a flat attribute. P10 and P20 are
+/// refused by name.
+#[test]
+fn an_attribute_moved_from_the_first_vertex_is_flat() {
+    // s_mov_b32 m0, s16; v_interp_mov_f32 v0, p0, attr0.y
+    let program = agree(&[0xbefc_0310, 0xc802_0102]);
+    let flat = |kind: &ValueKind| {
+        let mode = Interpolation::Flat;
+        let wanted = ValueKind::Attribute {
+            index: 0,
+            channel: 1,
+            mode,
+        };
+        *kind == wanted
+    };
+    let values = program.compiled.ir.values.iter();
+    assert!(values.map(|value| &value.kind).any(flat));
+    // `Decoration::Flat` (14) on the input.
+    let decorated = program
+        .compiled
+        .spirv
+        .windows(3)
+        .any(|words| words[0] == (3 << 16 | 71) && words[2] == 14);
+    assert!(decorated, "no Flat decoration");
+    // v_interp_mov_f32 v0, p10, attr0.y
+    let (field, text) = refused(&[0xc802_0100]);
+    assert_eq!(field, "interpolation", "{text}");
+    assert!(text.contains("only P0"), "{text}");
 }
 
 #[test]

@@ -8,7 +8,7 @@
 //! what each command does).
 
 use std::sync::MutexGuard;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use super::amm_pool;
@@ -16,6 +16,8 @@ use super::buffer::Command;
 use super::engine::{Queues, Shared};
 
 const POLL: Duration = Duration::from_micros(100);
+/// How many failed commands a run reports.
+const FAILURES_SAID: u32 = 16;
 pub(super) const FAULT: u64 = 0x8002_000e;
 
 pub(super) fn run(shared: &Shared) {
@@ -62,7 +64,10 @@ fn step<'a>(
     let (code, error_offset) = match command {
         Some((offset, command)) => match execute(shared, &command) {
             0 => (0, 0),
-            code => (code, offset as u32),
+            code => {
+                report_failure(shared.name(), &command, code);
+                (code, offset as u32)
+            }
         },
         None => (0, 0),
     };
@@ -75,6 +80,16 @@ fn step<'a>(
         queue.pop_front();
     }
     Some(queues)
+}
+
+/// A failed command ends its submission, and what follows it (often the write a title polls
+/// for) never runs; the title only sees the result record, when it asked for one. The first
+/// failures are said on stderr, so a run shows what stopped.
+fn report_failure(engine: &str, command: &Command, code: u64) {
+    static SAID: AtomicU32 = AtomicU32::new(0);
+    if SAID.fetch_add(1, Ordering::Relaxed) < FAILURES_SAID {
+        eprintln!("ampr: {engine} submission stopped at {command:?}: {code:#x}");
+    }
 }
 
 /// A wait's condition (every other command can run).

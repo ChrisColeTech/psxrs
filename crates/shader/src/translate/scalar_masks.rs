@@ -2,6 +2,7 @@
 //! "the result is not zero", which for the lane followed is its bit.
 
 use super::Translator;
+use crate::constants::MASK_ALL_LANES;
 use crate::model::{Error, Instruction, LogicOp, Operand};
 
 impl Translator<'_> {
@@ -43,6 +44,17 @@ impl Translator<'_> {
         {
             let low = self.read(instruction, source)?;
             let high = self.read(instruction, Operand::Sgpr(from.saturating_add(1)))?;
+            self.write(instruction, destination, low)?;
+            return self.write(instruction, Operand::Sgpr(to.saturating_add(1)), high);
+        }
+        // A constant that is no whole mask (none or all lanes) is a 64-bit integer: an inline
+        // one sign-extended, a literal (bit 31 clear, the decoder's rule) the same.
+        if let (Operand::Constant(word), Operand::Sgpr(to)) = (source, destination)
+            && word != 0
+            && word != MASK_ALL_LANES
+        {
+            let high = if word >> 31 == 0 { 0 } else { u32::MAX };
+            let (low, high) = (self.constant(word)?, self.constant(high)?);
             self.write(instruction, destination, low)?;
             return self.write(instruction, Operand::Sgpr(to.saturating_add(1)), high);
         }

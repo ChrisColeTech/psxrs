@@ -47,6 +47,8 @@ pub enum Encoding {
     Sop1,
     Sopc,
     Sopp,
+    /// A destination and a 16-bit immediate (`Control::Immediate`).
+    Sopk,
     Smem,
     Vop1,
     Vop2,

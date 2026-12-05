@@ -1,3 +1,5 @@
+#[path = "startup_thread_sched_params.rs"]
+mod sched_params;
 use std::sync::Arc;
 
 use crate::startup_attributes::read_pointer;
@@ -17,6 +19,7 @@ pub(crate) fn register(
     let records = ThreadRecords::default();
     crate::startup_thread_records::register(registry, attributes.clone(), records.clone())?;
     crate::startup_thread_scheduling::register(registry, &attributes, &records)?;
+    sched_params::register(registry, &records)?;
     let names = crate::thread_names::register(registry, records.clone())?;
     register_create(registry, attributes, records.clone(), names)?;
     register_join(registry, records.clone())?;

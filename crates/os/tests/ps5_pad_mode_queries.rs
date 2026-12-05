@@ -51,6 +51,55 @@ fn a_vibration_mode_is_checked_in_order() {
     }
 }
 
+/// `scePadIsRemoteController`: an unknown handle, then a null output, refused; the open pad is
+/// local, so `false` is written over whatever was there.
+#[test]
+fn the_open_pad_is_a_local_controller() {
+    let registry = registry();
+    let memory = fixture_memory(16);
+    let call = |arguments: Vec<u64>| query(&registry, LIBRARY, "fCWdlnmB1Ks", arguments, &memory);
+    query(&registry, LIBRARY, "hv1luiJrqQM", vec![], &memory);
+    assert_eq!(call(vec![1, 0x1000]), INVALID_HANDLE, "not open");
+    query(&registry, LIBRARY, "xk0AcarP3V4", vec![1, 0, 0, 0], &memory);
+    assert_eq!(call(vec![9, 0x1000]), INVALID_HANDLE);
+    assert_eq!(call(vec![1, 0]), INVALID_ARG);
+    memory.lock().expect("memory")[0] = 0xa5;
+    assert_eq!(call(vec![1, 0x1000]), 0);
+    assert_eq!(memory.lock().expect("memory")[0], 0);
+}
+
+/// Trigger effects: the handle, the pointer, the mask and each masked mode are checked; the
+/// state reads 0 for both triggers (no effect runs on the host's pad).
+#[test]
+fn trigger_effects_are_checked_and_no_effect_runs() {
+    let registry = registry();
+    let memory = fixture_memory(0x100);
+    let call = |nid: &str, arguments: Vec<u64>| query(&registry, LIBRARY, nid, arguments, &memory);
+    let (set, state) = ("2JgFB2n9oUM", "znaWI0gpuo8");
+    assert_eq!(call(state, vec![1, 0x1080]), NOT_INITIALIZED);
+    call("hv1luiJrqQM", vec![]);
+    assert_eq!(call(set, vec![1, 0x1000]), INVALID_HANDLE, "not open");
+    call("xk0AcarP3V4", vec![1, 0, 0, 0]);
+    assert_eq!(call(set, vec![1, 0]), INVALID_ARG);
+    let write = |at: usize, bytes: &[u8]| {
+        memory.lock().expect("memory")[at..at + bytes.len()].copy_from_slice(bytes);
+    };
+    write(0, &[4]);
+    assert_eq!(call(set, vec![1, 0x1000]), INVALID_ARG, "mask bit 2");
+    write(0, &[2]);
+    write(8, &7u32.to_le_bytes());
+    assert_eq!(call(set, vec![1, 0x1000]), 0, "L2's mode is not masked in");
+    write(64, &7u32.to_le_bytes());
+    assert_eq!(call(set, vec![1, 0x1000]), INVALID_ARG, "R2 mode 7");
+    write(64, &6u32.to_le_bytes());
+    assert_eq!(call(set, vec![1, 0x1000]), 0);
+    write(0x80, &[0xa5; 8]);
+    assert_eq!(call(state, vec![9, 0x1080]), INVALID_HANDLE);
+    assert_eq!(call(state, vec![1, 0]), INVALID_ARG);
+    assert_eq!(call(state, vec![1, 0x1080]), 0);
+    assert_eq!(memory.lock().expect("memory")[0x80..0x88], [0; 8]);
+}
+
 #[test]
 fn the_mode_the_references_differ_on_stops_by_name() {
     let registry = registry();

@@ -195,7 +195,13 @@ impl Machine<'_> {
         if let Control::Interpolate { attribute, channel } = instruction.control {
             let [origin, along, across] = self.world.plane(attribute, channel);
             let weight = f32::from_bits(words[0]);
+            // The source names P10, P20 or P0: the change along each weight, or the origin.
+            let parameter = match instruction.sources[0].register {
+                Register::Vgpr(parameter) => parameter,
+                other => panic!("{other:?}"),
+            };
             let value = match name {
+                "v_interp_mov_f32" => [along, across, origin][usize::from(parameter)],
                 "v_interp_p1_f32" => weight * along + origin,
                 "v_interp_p2_f32" => weight * across + f32::from_bits(old),
                 other => panic!("{other}"),

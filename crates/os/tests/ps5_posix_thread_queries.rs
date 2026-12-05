@@ -191,6 +191,23 @@ fn a_semaphore_counts_and_mirrors_its_state() {
     title.fails(DESTROY, vec![SEM], INVALID);
 }
 
+/// GTA VI sets its threads' policy and priority by their POSIX names. The fixture's calling
+/// thread is 7.
+#[test]
+fn a_threads_schedule_is_set_and_read_back() {
+    let (set, get, param, out) = ("Xs9hdiD7sAA", "FIs3-UQT9sg", 0x1400, 0x1410);
+    let title = Title::new();
+    vec_memory::write(&title.memory, param, &0x300_u32.to_le_bytes()).expect("param");
+    assert_eq!(title.call(set, vec![7, 1, param]), 0);
+    assert_eq!(title.call(get, vec![7, out, out + 4]), 0);
+    assert_eq!([title.word(out), title.word(out + 4)], [1, 0x300]);
+    assert_eq!(title.call(get, vec![7, 0, out + 4]), u64::from(INVALID));
+    assert_eq!(title.call(set, vec![7, 1, 0]), u64::from(INVALID));
+    // A thread that isn't running: ESRCH.
+    assert_eq!(title.call(set, vec![99, 1, param]), 3);
+    assert_eq!(title.call(get, vec![99, out, out + 4]), 3);
+}
+
 #[test]
 fn a_post_releases_a_waiting_thread() {
     let title = Title::new();

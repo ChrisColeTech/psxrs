@@ -1,7 +1,9 @@
 //! Evaluates a translated program's IR for one lane, loops included, in the same world as the
 //! interpreter.
 
-use shader::{ExportTarget, Operation, Program, UnaryOp, ValueId, ValueKind, WordPath};
+use shader::{
+    ExportTarget, Interpolation, Operation, Program, UnaryOp, ValueId, ValueKind, WordPath,
+};
 
 use super::interpreter;
 use super::world::World;
@@ -64,6 +66,9 @@ impl Evaluator<'_> {
             | ValueKind::Sampler { descriptor } => {
                 (self.world.at(descriptor, 0), self.world.at(descriptor, 1))
             }
+            ValueKind::BuiltBuffer { descriptor } | ValueKind::BuiltSampler { descriptor } => {
+                (self.word(descriptor[0]), self.word(descriptor[1]))
+            }
             other => panic!("{other:?}"),
         }
     }
@@ -106,6 +111,11 @@ impl Evaluator<'_> {
                 };
                 return self.values[chosen.0 as usize];
             }
+            ValueKind::Attribute {
+                index,
+                channel,
+                mode: Interpolation::Flat,
+            } => self.world.plane(*index, *channel)[0].to_bits(),
             ValueKind::Attribute { index, channel, .. } => {
                 let [origin, along, across] = self.world.plane(*index, *channel);
                 let [first, second] = self.world.weights;
@@ -157,7 +167,9 @@ impl Evaluator<'_> {
             | ValueKind::FetchedBuffer { .. }
             | ValueKind::Buffer { .. }
             | ValueKind::Image { .. }
-            | ValueKind::Sampler { .. } => return Value::None,
+            | ValueKind::Sampler { .. }
+            | ValueKind::BuiltBuffer { .. }
+            | ValueKind::BuiltSampler { .. } => return Value::None,
             other => panic!("{other:?} is not evaluated"),
         })
     }

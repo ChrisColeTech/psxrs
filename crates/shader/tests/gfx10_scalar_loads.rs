@@ -1,0 +1,90 @@
+//! Scalar loads into VCC, 64-bit literals and SOPK, as GTA VI's pixel programs use them,
+//! against the interpreter. `llvm-mc -mcpu=gfx1013` assembled the words.
+#![allow(clippy::expect_used, clippy::panic)]
+
+mod gfx10_support;
+
+use gfx10_support::pixel::agree;
+use shader::{ValueKind, WordPath};
+
+/// `s_load_dwordx8 s[4:11], s[0:1], 0x10` (a T#), then v0 = s11: dword 4 + 7 of the table.
+#[test]
+fn eight_table_words_load() {
+    let program = agree(&[0xf40c_0100, 0xfa00_0010, 0xbf8c_c07f, 0x7e00_020b]);
+    let wanted = ValueKind::TableWord(WordPath {
+        register: 0,
+        hops: vec![11],
+    });
+    let values = program.compiled.ir.values.iter();
+    assert!(values.map(|value| &value.kind).any(|kind| *kind == wanted));
+}
+
+/// `s_bfm_b32 s4, 12, 12`: twelve ones from bit 12 (GTA VI's S# word), then v0 = s4.
+#[test]
+fn a_bit_field_mask_is_made() {
+    let program = agree(&[0x9204_8c8c, 0x7e00_0204]);
+    let wanted = ValueKind::Constant(0x00ff_f000);
+    let values = program.compiled.ir.values.iter();
+    assert!(values.map(|value| &value.kind).any(|kind| *kind == wanted));
+}
+
+/// `s_movk_i32 s4, 0x8001` (sign-extended), `s_addk_i32 s4, 0x10`, `s_mulk_i32 s4, 3`, then
+/// v0 = s4: (0xffff8001 + 0x10) * 3.
+#[test]
+fn sopk_moves_adds_and_multiplies_its_immediate() {
+    let program = agree(&[0xb004_8001, 0xb784_0010, 0xb804_0003, 0x7e00_0204]);
+    let wanted = ValueKind::Constant(0xffff_8011_u32.wrapping_mul(3));
+    let values = program.compiled.ir.values.iter();
+    assert!(values.map(|value| &value.kind).any(|kind| *kind == wanted));
+}
+
+#[test]
+fn a_table_load_into_vcc_reads_the_table() {
+    // s_load_dwordx2 vcc, s[0:1], 0x10; s_waitcnt lgkmcnt(0); v_mov_b32 v0, vcc_hi
+    let program = agree(&[0xf404_1a80, 0xfa00_0010, 0xbf8c_c07f, 0x7e00_026b]);
+    // vcc_hi is dword 5 of the table: sixteen bytes on, and one word.
+    let wanted = ValueKind::TableWord(WordPath {
+        register: 0,
+        hops: vec![5],
+    });
+    let values = program.compiled.ir.values.iter();
+    assert!(values.map(|value| &value.kind).any(|kind| *kind == wanted));
+}
+
+/// GTA VI's pixel programs build their S# from constants, one half with `s_mov_b64` of a
+/// literal: its low word, and a high word of 0.
+#[test]
+fn a_64_bit_literal_moves_as_two_words() {
+    // s_mov_b64 s[4:5], 0xaf00000; then v_mov_b32 v0, s4 (or s5)
+    for (read, word) in [(0x7e00_0204, 0x0af0_0000), (0x7e00_0205, 0)] {
+        let program = agree(&[0xbe84_04ff, 0x0af0_0000, read]);
+        let values = program.compiled.ir.values.iter();
+        let constant = ValueKind::Constant(word);
+        assert!(
+            values
+                .map(|value| &value.kind)
+                .any(|kind| *kind == constant)
+        );
+    }
+}
+
+#[test]
+fn a_pointer_in_vcc_leads_to_its_table() {
+    // s_load_dwordx2 vcc, s[0:1], 0x10; then s_load_dword s4, vcc, 0x8: dword 2 behind the
+    // pointer that is dwords 4 and 5 of the first table; v_mov_b32 v0, s4.
+    let program = agree(&[
+        0xf404_1a80,
+        0xfa00_0010,
+        0xbf8c_c07f,
+        0xf400_0135,
+        0xfa00_0008,
+        0xbf8c_c07f,
+        0x7e00_0204,
+    ]);
+    let wanted = ValueKind::TableWord(WordPath {
+        register: 0,
+        hops: vec![4, 2],
+    });
+    let values = program.compiled.ir.values.iter();
+    assert!(values.map(|value| &value.kind).any(|kind| *kind == wanted));
+}

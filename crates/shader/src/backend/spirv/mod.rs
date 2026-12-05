@@ -23,7 +23,9 @@ use rspirv::spirv::{
 };
 
 use crate::constants::{ENTRY_POINT, SPIRV_MAJOR, SPIRV_MINOR};
-use crate::model::{Error, ExportTarget, Program, ShaderBinary, ShaderStage, ValueId};
+use crate::model::{
+    Error, ExportTarget, Interpolation, Program, ShaderBinary, ShaderStage, ValueId,
+};
 use crate::passes::Analysis;
 
 pub(super) fn backend_error(error: impl std::fmt::Debug) -> Error {
@@ -56,7 +58,8 @@ pub(super) struct Emitter<'a> {
     pub group_id: Option<Word>,
     pub global_id: Option<Word>,
     pub vertex_index: Option<Word>,
-    pub attributes: HashMap<u8, Word>,
+    /// Each attribute's input and the one mode it is read in.
+    pub attributes: HashMap<u8, (Word, Interpolation)>,
     pub outputs: HashMap<ExportTarget, Word>,
     pub buffer_types: Option<(Word, Word)>,
     /// The uniform block of draw words, when the program reads any.

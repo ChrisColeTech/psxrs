@@ -126,14 +126,14 @@ fn a_display_buffer_is_a_whole_target_or_shares_nothing_with_one() {
     let mut rendered = Rendered::default();
     rendered.add(color(DISPLAY, (1920, 1080), COLOR_BLOCKS, 1));
     let target = rendered.at(DISPLAY).expect("a target");
-    assert!(target.shows(1920, 1080));
-    assert!(!target.shows(1920, 1079), "another size");
-    for other in [
-        color(DISPLAY, (1920, 1080), COLOR_BLOCKS, 0),
-        color(DISPLAY, (1920, 1080), LINEAR, 1),
-        depth(0),
-    ] {
-        assert!(!other.shows(1920, 1080), "{other:?}");
+    assert!(target.shows(1920, 1080, true));
+    assert!(!target.shows(1920, 1079, true), "another size");
+    // A display buffer of red-first bytes (GTA VI's) shows a red-first target, and only that.
+    assert!(!target.shows(1920, 1080, false), "another byte order");
+    let red_first = color(DISPLAY, (1920, 1080), COLOR_BLOCKS, 0);
+    assert!(red_first.shows(1920, 1080, false));
+    for other in [red_first, color(DISPLAY, (1920, 1080), LINEAR, 1), depth(0)] {
+        assert!(!other.shows(1920, 1080, true), "{other:?}");
     }
     let next = DISPLAY + 15 * 9 * 0x1_0000;
     assert!(rendered.at(next).is_none());

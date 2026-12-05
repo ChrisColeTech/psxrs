@@ -77,6 +77,7 @@ fn table_class(encoding: Encoding) -> (&'static str, &'static str) {
         Encoding::Sop1 => ("sop1", "SOP1 opcode"),
         Encoding::Sopc => ("sopc", "SOPC opcode"),
         Encoding::Sopp => ("sopp", "SOPP opcode"),
+        Encoding::Sopk => ("sopk", "SOPK opcode"),
         Encoding::Smem => ("smem", "SMEM opcode"),
         Encoding::Vop1 => ("vop1", "VOP1 opcode"),
         Encoding::Vop2 => ("vop2", "VOP2 opcode"),
@@ -106,7 +107,7 @@ fn classify(word: u32) -> Result<Encoding, &'static str> {
         _ => {}
     }
     if word >> 28 == 0xb {
-        return Err("SOPK");
+        return Ok(Encoding::Sopk);
     }
     if word >> 30 == 0b10 {
         return Ok(Encoding::Sop2);
@@ -139,15 +140,14 @@ fn decode_one(reader: &mut Reader<'_>, wave: WaveSize) -> Result<Instruction, Er
     let encoding = classify(word)
         .map_err(|class| site.refuse(FIELD_CLASS, format!("{class} (0x{word:08x}) is not read")))?;
     let mut instruction = match encoding {
-        Encoding::Sop2 | Encoding::Sop1 | Encoding::Sopc | Encoding::Sopp | Encoding::Smem => {
-            scalar::decode(reader, site, encoding, word)?
-        }
         Encoding::Vop1 | Encoding::Vop2 | Encoding::Vopc | Encoding::Vintrp => {
             vector::decode(reader, site, encoding, word)?
         }
         Encoding::Vop3 => vop3::decode(reader, site, word)?,
         Encoding::Mubuf | Encoding::Exp => memory::decode(reader, site, encoding, word)?,
         Encoding::Mimg => image::decode(reader, site, word)?,
+        // SOP2, SOP1, SOPC, SOPP, SOPK and SMEM.
+        _ => scalar::decode(reader, site, encoding, word)?,
     };
     // No form read here is longer than three dwords.
     instruction.dwords = ((reader.offset() - offset) / DWORD_BYTES) as u8;

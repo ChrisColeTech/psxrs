@@ -1,13 +1,13 @@
 //! MUBUF: dword loads and stores through a V#.
 
 use super::Translator;
+use super::built::Descriptor;
 use crate::constants::opcodes::mubuf;
 use crate::constants::{
     BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, BYTE_TO_DWORD_SHIFT, DWORD_BYTES, FIELD_FLAGS,
 };
 use crate::model::{
     BinaryOp, BufferControl, Control, Error, Instruction, Operand, Operation, ValueId, ValueKind,
-    WordPath,
 };
 
 /// The dwords each load and store opcode moves.
@@ -30,11 +30,16 @@ pub(super) fn has_translation(opcode: u16) -> bool {
 
 impl Translator<'_> {
     /// The V#'s stride field: word 1, bits 16-29.
-    fn stride(&mut self, descriptor: &WordPath) -> Result<ValueId, Error> {
-        let location = descriptor
-            .offset(1)
-            .ok_or_else(|| Error::InvalidIr(format!("no word follows {descriptor}")))?;
-        let word = self.draw_value(location)?;
+    fn stride(&mut self, descriptor: &Descriptor) -> Result<ValueId, Error> {
+        let word = match descriptor {
+            Descriptor::Words(first) => {
+                let location = first
+                    .offset(1)
+                    .ok_or_else(|| Error::InvalidIr(format!("no word follows {first}")))?;
+                self.draw_value(location)?
+            }
+            Descriptor::Built(words) => words[1],
+        };
         let shift = self.constant(BUFFER_STRIDE_SHIFT)?;
         let mask = self.constant(BUFFER_STRIDE_MASK)?;
         let shifted = self.binary(BinaryOp::ShiftRightLogical, word, shift)?;
@@ -48,7 +53,7 @@ impl Translator<'_> {
         &mut self,
         instruction: &Instruction,
         control: BufferControl,
-        descriptor: &WordPath,
+        descriptor: &Descriptor,
     ) -> Result<ValueId, Error> {
         if control.address64 || control.texture_fail {
             let reason = "addr64 and tfe are not translated";
@@ -91,7 +96,7 @@ impl Translator<'_> {
         let Some((_, count)) = load.or_else(|| STORES.iter().find(|row| row.0 == opcode)) else {
             return Err(self.untranslated(instruction));
         };
-        let (buffer, descriptor) = self.buffer_resource(instruction, instruction.sources[1])?;
+        let (buffer, descriptor) = self.any_buffer(instruction, instruction.sources[1])?;
         let bytes = self.address(instruction, control, &descriptor)?;
         for index in 0..*count {
             let register = Operand::Vgpr(data.wrapping_add(index));

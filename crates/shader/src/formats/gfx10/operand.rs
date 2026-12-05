@@ -114,4 +114,22 @@ impl<'r, 'a> Sources<'r, 'a> {
             _ => fixed(self.site, number, dwords),
         }
     }
+
+    /// As `operand`, for a scalar instruction (no 64-bit float takes one). A literal as a
+    /// 64-bit operand is zero-extended, or sign-extended by the signed 64-bit operations
+    /// (AnyPS5 `SubwordPacking.cpp:17`, `IsSigned64BitIntegerOpcode`). Below bit 31 both give
+    /// the same, and that is what is read: one whose bit 31 is set is refused.
+    pub fn scalar_operand(&mut self, number: u32, dwords: u8) -> Result<Operand, Error> {
+        if (number, dwords) != (LITERAL, 2) {
+            return self.operand(number, dwords);
+        }
+        let Register::Literal(value) = self.literal()?.register else {
+            return Err(self.site.refuse(FIELD_OPERAND, "a literal that isn't one"));
+        };
+        if value >> 31 != 0 {
+            let text = format!("a 64-bit literal {value:#x} with bit 31 set is not read");
+            return Err(self.site.refuse(FIELD_OPERAND, text));
+        }
+        Ok(Operand::new(Register::Literal(value), 2))
+    }
 }

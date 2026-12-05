@@ -52,9 +52,19 @@ pub(crate) fn title(test: &str) -> Title {
     title_mapped(test).0
 }
 
+fn root(test: &str) -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("psxrs-apr-{test}-{}", std::process::id()))
+}
+
+/// The host folder of the title's `/temp0`.
+#[allow(dead_code)]
+pub(crate) fn temporary_root(test: &str) -> std::path::PathBuf {
+    root(test).join("temp0")
+}
+
 /// The title, and what its AMM engine mapped.
 pub(crate) fn title_mapped(test: &str) -> (Title, Arc<Mapped>) {
-    let root = std::env::temp_dir().join(format!("psxrs-apr-{test}-{}", std::process::id()));
+    let root = root(test);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("pack/dir")).expect("app0");
     std::fs::write(root.join("pack/a.rpf"), b"0123456789").expect("file");
@@ -62,7 +72,11 @@ pub(crate) fn title_mapped(test: &str) -> (Title, Arc<Mapped>) {
     title.memory.lock().expect("memory").resize(0x1_0000, 0);
     let memory = Arc::new(Memory(Arc::clone(&title.memory)));
     let mapped = Arc::new(Mapped::default());
-    let vfs = os::Vfs::new(root);
+    let vfs = os::Vfs::new(root.clone());
+    // The temporary data, served from `<root>/temp0` (`temporary_root`).
+    std::fs::create_dir_all(root.join("temp0")).expect("temp0");
+    let temp = Arc::new(os::HostStore::new(root.join("temp0")));
+    assert!(vfs.add_mount("/temp0", temp).expect("mount"));
     os::register_files(&mut title.registry, vfs.clone()).expect("files");
     let mapper: Arc<dyn GuestMapper> = mapped.clone();
     os::register_ampr(&mut title.registry, vfs, memory, mapper).expect("ampr");

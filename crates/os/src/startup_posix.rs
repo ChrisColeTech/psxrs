@@ -170,7 +170,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     Ok(())
 }
 
-fn wrap(inner: HostFunction, form: Form) -> HostFunction {
+pub(crate) fn wrap(inner: HostFunction, form: Form) -> HostFunction {
     Arc::new(move |args: &dyn Args| {
         let result = inner(args)?;
         let Value::Integer(value) = result else {

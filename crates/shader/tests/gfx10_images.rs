@@ -59,6 +59,27 @@ fn a_texel_read_takes_whole_numbers_and_writes_the_enabled_channels() {
     support::spirv_val(&program.compiled.spirv);
 }
 
+/// GTA VI's form: the S# built from constants (`s_movk_i32 s8, 0x400`, `s_bfm_b32 s9, 12, 12`,
+/// `s_mov_b64 s[10:11], 0xaf00000`), then `image_sample` and `image_sample_a` (opcode 0xa0,
+/// word 0 bit 0) of a 2D T#. The draw works the S# out.
+#[test]
+fn a_sampler_built_from_constants_is_worked_out_by_the_draw() {
+    let build = [0xb008_0400, 0x9209_8c8c, 0xbe8a_04ff, 0x0af0_0000];
+    for first in [0xf080_0f08, 0xf080_0f09] {
+        let program = agree(&[&build[..], &[first, 0x0040_0002]].concat());
+        let plan = &program.compiled.resources;
+        assert!(
+            plan.samplers.is_empty() && plan.built.len() == 1,
+            "{plan:?}"
+        );
+        assert!(plan.built[0].sampler);
+        let mut read = |address: u64| panic!("nothing is read: {address:#x}");
+        let words = program.compiled.built_descriptors(&[0; 16], &mut read);
+        assert_eq!(words.expect("the S#"), [[0x400, 0xff_f000, 0x0af0_0000, 0]]);
+        support::spirv_val(&program.compiled.spirv);
+    }
+}
+
 #[test]
 fn shapes_and_flags_without_a_rule_are_refused() {
     for (words, field, part) in [

@@ -82,12 +82,15 @@ impl Target {
         (htile.1 != 0).then_some(htile)
     }
 
-    /// Whether a display buffer of this size shows the target: blue, green, red, alpha bytes
-    /// in colour blocks, as the only display buffers that can be registered are.
-    pub fn shows(&self, width: u32, height: u32) -> bool {
-        let blue_first = matches!(self.layout.format, Format::Color { order: 1, .. });
+    /// Whether a display buffer of this size shows the target: four bytes in the display's
+    /// order (`blue_first`: blue, green, red, alpha; otherwise red, green, blue, alpha) in
+    /// colour blocks, as the only display buffers that can be registered are.
+    pub fn shows(&self, width: u32, height: u32, blue_first: bool) -> bool {
+        let order = u32::from(blue_first);
+        let ordered =
+            matches!(self.layout.format, Format::Color { order: found, .. } if found == order);
         let size = (self.layout.width, self.layout.height);
-        blue_first && self.layout.swizzle == COLOR_BLOCKS && size == (width, height)
+        ordered && self.layout.swizzle == COLOR_BLOCKS && size == (width, height)
     }
 
     fn overlaps(&self, (address, bytes): (u64, u64)) -> bool {

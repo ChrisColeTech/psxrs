@@ -42,8 +42,8 @@ fn check(cases: &[(&[u32], &str, &str)]) {
 #[test]
 fn classes_and_opcodes_outside_the_table() {
     check(&[
-        // s_movk_i32 s1, 5
-        (&[0xb001_0005], "instruction class", "SOPK"),
+        // s_cmovk_i32 s1, 5: SOPK is read, this opcode isn't
+        (&[0xb101_0005], "SOPK opcode", "2"),
         // v_fma_mix_f32 v1, v2, v3, v4
         (&[0xcc20_0001, 0x0412_0702], "instruction class", "VOP3P"),
         // ds_read_b32 v1, v2
@@ -86,8 +86,8 @@ fn forms_outside_the_table() {
         ),
         // v_add_nc_u32_sdwa v1, sext(v2), v3, with a byte as its first source
         (&[0x4a02_06f9, 0x0608_1602], "reserved bits", "SDWA"),
-        // s_mov_b64 s[2:3], 0x1234
-        (&[0xbe82_04ff, 0x1234], "operand", "64-bit operand"),
+        // s_mov_b64 s[2:3], 0x80001234: zero- or sign-extended by the operation
+        (&[0xbe82_04ff, 0x8000_1234], "operand", "bit 31 set"),
     ]);
 }
 

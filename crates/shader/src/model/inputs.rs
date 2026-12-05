@@ -9,6 +9,9 @@ pub enum Interpolation {
     LinearSample,
     LinearCenter,
     LinearCentroid,
+    /// Not interpolated: the value at the primitive's first vertex (`v_interp_mov_f32` from
+    /// P0), which is Vulkan's provoking vertex.
+    Flat,
 }
 
 /// Values the hardware loads into registers before the first instruction.

@@ -342,9 +342,135 @@ combat; pictures correct. Gate: fmt, workspace clippy, `cargo test` all pass.
 4. GTA VI's package keeps build 6's one past-code taken root (step 0) until its next build;
    no build is needed for it.
 
+## Batch 6 (from `09dfc54a`): GTA VI's first frames
+
+Each stop the runs showed (bus 04, `gta6-smoke`, the branch's `psxrs-build`, no GTA VI
+rebuild: shader, GPU and HLE changes are host changes):
+
+| Stop | Fix |
+|---|---|
+| the vertex program builds its V# in registers from a 64-bit pointer-and-size in `s[8:9]` (`s_lshl_b64`, masks, constants) | **descriptors built in registers** (below) |
+| `v_interp_mov_f32` (VINTRP opcode 2) | P0 is a flat attribute (`Interpolation::Flat`, SPIR-V `Flat`); P10/P20 refused by name; `FLAT_SHADE` (0x400) in `SPI_PS_INPUT_CNTL` taken where the program reads flat (AnyPS5 `SpirvInputOutput.cpp:20`) |
+| `EVENT_WRITE` 0x2e (`FLUSH_AND_INV_CB_META`) | the index-0 cache flushes are points of order |
+| a flip of a red-first display target (GTA VI registers R8G8B8A8) | a target shows when its byte order is the display's |
+| a rectangle list with back faces culled | drawn unculled (AnyPS5 `State.cpp:1924`; rps5e culls) |
+| table load into VCC, then a pointer in VCC | both read as words |
+| `pthread_setschedparam` (libScePosix) | `scePthreadGet/Setschedparam` and the POSIX names over the thread records |
+| `s_mov_b64` with a literal | a 64-bit literal with bit 31 clear (zero- and sign-extension agree; AnyPS5 `SubwordPacking.cpp:17`); one with bit 31 set refused by name |
+| SOPK `s_movk_i32` | gfx10 SOPK (`movk`, `addk`, `mulk`) |
+| `s_bfm_b32`, `s_load_dwordx8` | taken (gfx7's rules) |
+| MIMG 0xa0 `image_sample_a` | `image_sample` (AnyPS5 `RdnaImageOpDecoder.cpp:68`) |
+| the S# built from constants | built samplers, as built V#s |
+| `sceTextToSpeech2Initialize` | all seven EOPNOTSUPP: no speech engine (AnyPS5; rps5e's "spoken at once" is a silent sink) |
+| `sceContentExportInit2`, then `sceContentSearchInit` | Share (policy and callback kept, no capture), ContentExport, ContentSearch, ContentDelete |
+
+**Descriptors built in registers, the general way.** `descriptor()` still takes a V# whose
+words are consecutive draw words. Otherwise (`translate/built.rs`) the four SGPRs' values are
+followed back through the program; when each comes only from user data, table words,
+pointer words, constants and scalar arithmetic on them (`draw_known`, the kinds
+`DrawValues` evaluates), the program gets a `ValueKind::BuiltBuffer` (or `BuiltSampler`)
+naming those values, and the plan a `BuiltResource`. The draw evaluates them
+(`CompiledShader::built_descriptors`, the fetch plan's evaluator over the compiled IR) and
+binds the buffer or the sampler (`gpu` `resource_built.rs`). A word that depends on lanes or
+memory loads is refused, naming the word. gfx10 only (the PS4 renderer never sees one);
+dispatches refuse them by name. Not followed yet, as rps5e does: V#s whose words come from
+`s_buffer_load` of another buffer (the existing "V# from a buffer" refusal stands).
+
+**Where it stands.** GTA VI no longer stops: 60 s and more of flips at about 27 fps (1,619
+frames, `gta6-smoke` with `--seconds 60`), no fault, the watchdog quiet. The picture is
+black throughout. The main thread (and threads 2, 14, ...) wait in
+`sceKernelWaitEventFlag(0x18f, 1, 0x21)` from about 6 s on; thread 19 submits 30 command
+buffers a second; APR reads happen only in the first 10 s. So the next work is that wait:
+which thread sets flag 0x18f, and what it is waiting for (a loader, audio, or an event
+psxrs never raises). The AMM window: no run has mapped into it yet (only `GiveDirectMemory`),
+so the highest offset is still unrecorded. The harness's quit did not end the run within
+30 s (threads blocked in event-flag waits); the handle ended it.
+
+**Regression for batch 6** (shared change: the shader translator and resource discovery;
+bus 04; packages backed up to `-pre-b6`, relinked from kept objects with 0 compiles, run,
+restored): tetris-play completed, 59.8 fps over [170, 480] s, row medians 17 ms, no
+refusal; sheets read (Modern Marathon play, top 10, menu), picture correct. neptunia-play
+completed, 59.8 fps over [300, 600] s, no refusal, pictures correct, **but** its battle load
+(the Black Heart tip screen) ran from 294 s to about 565 s at 60 fps with the CPU idle; the
+earlier runs loaded in about 40 s (the Purple Heart tip). A repeat was ended at 148 s when its
+window was closed (focus 1: the owner was at the machine), so it is open whether this batch
+slows that load. **First thing next batch:** rerun neptunia-play alone; if the load repeats,
+bisect `0fee30ad` (translator) and `5081ba2d` (os) — the PS4 paths touched are `current()`
+reading VCC, `s_mov_b64` of a constant into an SGPR pair, and the `descriptor()` refusal path.
+
+**Handover (batch 6), in order:** the Neptunia load above; GTA VI's wait on event flag 0x18f
+(the flips are black; find its setter); then device compute (dispatches stop by name), the owed
+VideoOut calls, AudioOut2/Ajm, Json2, NpWebApi2, dialogs, PSML; the AMM reach once a run maps
+there. `crates/shader/tests/gfx10_saved_program.rs` lists a program saved by
+`PSXRS_AGC_DUMP_MEMORY` (run `psxrs-build play <package> --test-run <folder>` directly with
+`PSXRS_AGC_DUMP` inside that folder: the harness refuses dump folders outside its own).
+
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
   dispatches, `DmaData`, the ACB set) together with the executor support each packet needs
   (compute queues first); AudioOut2 and Ajm; the network, NP and Json2 set; the dialogs and small
   services; PSML; `sceKernelVirtualQuery` with a range table.
+
+## Batch 7 (from `d0653a0d`)
+
+**Neptunia's battle load with the batch-6 host (for the lead's decision; owner, 2026-12-05:
+no more Neptunia or Tetris runs from this wave).** neptunia-play / neptunia-profile on bus 04,
+`neptunia-slots` relinked from its kept objects by the batch-6 host (`bfb1b78c`, 0 compiles,
+image `60bc2c74`), then put back from its backup (hashes as before: image `30ce17c3`, host
+`23586c9c`). The load is measured from the tip screen's texture reads (about 283 s) to the
+battle's 370 MB texture frame:
+
+| Host | Runs: load seconds (tip shown) |
+|---|---|
+| ABI-era host, 2026-12-04 (main checkout) | 16, 16 (Black Heart), 16, 42 |
+| gameplay-60fps / batch 3-5 hosts, 2026-12-05 | 53, 47, 48, 45, 44 (White, Purple) |
+| batch 6 (`bfb1b78c`) | 283 (Black Heart), 34 (Purple), 117 (Black Heart), 85 |
+
+So it is not a one-off: three of four batch-6 loads took 85 to 283 s. During the long ones
+the game renders the tip at 60 fps and its private memory stays flat (about 1,090 MB) until the
+battle's textures arrive, so the load is waiting, not working. The profile run's wait sites
+during it (10 s progress rows, 290-360 s): the main thread spends 4.3 to 6.2 s of each 10 s in
+`sceGnmSubmitDone` (`yvZ73uQUqrk`) and the rest in `sceKernelWaitEqueue` (`fzyMKs9kim0`);
+eight worker threads (5, 83, 84, 98, 99, 101, 102, 105) are in `nanosleep` 9.9 s of 10;
+thread 3 polls `sceKernelClockGettime` (25,000-38,000 calls per 10 s). Not bisected (lead,
+owner's direction). One more fact for whoever takes it: a Black Heart tip loaded in 16 s on
+2026-12-04, so the tip alone does not explain it.
+
+**GTA VI, the event-flag wait (0x18f).** The main thread's wait is a job barrier:
+`f_14449d640(object)` waits on `object + 0x5a8`, whose counter at `+0x68` is raised per job
+(`lock inc [object + 0x610]`) and whose flag (`+0x70`) the last finishing job sets
+(`lock xadd -1`, `== 0x80000001`, `sceKernelSetEventFlag(flag, 1)`); worker threads 3-8 and 10
+wait in `sceKernelWaitSema(0x3f)` for jobs, and thread 9 (the streaming thread) polls, with
+`usleep(10)`, an APR read's completion word at `0x806_0001_0100` (its buffer is in the AMM
+window). From 11:07 every run, the batch-6 host's included, goes past that point at about 6 s
+and stops at the next missing import instead (the package's only change since is its pipeline
+cache): the wait was a race at start-up, not a call psxrs never makes. Each of those stops is
+fixed below; an AMPR command that fails now names itself (`ampr: ... submission stopped at`).
+
+| Stop | Fix |
+|---|---|
+| quit while threads wait: the run ended by its handle after 30 s | a window close asks the registry's lifecycle stop (`graphics/close_stop.rs`): blocked waits break, main says DONE |
+| `scePadIsRemoteController` | the local pad: `false` (AnyPS5's checks) |
+| `sceImeKeyboardOpen` | open, close, and `sceImeUpdate` handing the open event to the opener's handler (rps5e's sizes and errors) |
+| `scePadGetTriggerEffectState`, `scePadSetTriggerEffect` | checked and taken; the host pad has no trigger motors, so no effect runs (state 0) |
+| `sceAppContentTemporaryDataMount2` | `/temp0` written, FORMAT empties it, BUSY after |
+| `sceAudioOut2Initialize` | **open** (AudioOut2: 19 functions) |
+
+Gate at `8c728ae6` plus the ledger: fmt, workspace clippy, `cargo test --workspace` (2,969
+pass). GTA VI's proof is the run (`b7-run1`, bus 04, the branch host): 6.8 s, the stop by name
+at `sceAudioOut2Initialize`. Unproven: the close-stop on a real wait (no run waits at quit now;
+the unit tests cover the hook and the waits); the 0x18f race itself (not reproduced since).
+
+**Handover (batch 7), in order.** AudioOut2: the 19 GTA VI imports (`Initialize`, user
+create/destroy, `ContextQueryMemory`, `ContextResetParam`, context create/destroy/
+set-attributes/push/advance, port create/destroy/set-attributes/get-state, speaker info, the
+speaker-array memory size, create/destroy, `Set3DLatency`). Facts: rps5e
+`ps5hle/audio/audio_out2.rs` (errors `0x8026_80xx`, the 0x40-byte context and port params, a
+0x18-byte attribute entry, a 0x40-byte port state, 0x50-byte speaker info, the queue model:
+`queueDepth` grains of `numGrains` at 48 kHz, a blocking push returning once there is room) and
+AnyPS5 `libSceAudioOut/src/AudioOut2*.cpp` (2,000 lines). Bed ports feed psxrs's own AudioOut
+sink (`os::audio_out`), object ports are mixed to stereo; the test run's silent sink paces it.
+Then Ajm (13), then the rest of the list above (device compute, VideoOut calls, Json2,
+NpWebApi2, dialogs, PSML). Runs: `gta6-smoke --bus 04 --seconds 40`; a traced run
+(`PSXRS_X5_IMPORT_TRACE`) answers yields on the host and so takes other paths.

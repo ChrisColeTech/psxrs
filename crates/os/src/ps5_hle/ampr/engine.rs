@@ -68,6 +68,12 @@ pub(super) fn poisoned() -> RegistryError {
     RegistryError::new("libSceAmpr", "engine", "lock poisoned")
 }
 
+impl Shared {
+    pub(super) fn name(&self) -> &'static str {
+        self.name
+    }
+}
+
 impl Engine {
     /// An engine whose worker thread is named `name`.
     pub(super) fn new(name: &'static str, parts: Parts) -> Self {

@@ -158,6 +158,9 @@ impl Translator<'_> {
         let slot = match operand {
             Operand::Vgpr(index) => self.registers.vgpr.get(usize::from(index))?,
             Operand::Sgpr(index) => self.registers.sgpr.get(usize::from(index))?,
+            // gfx10 programs keep words, a pointer among them, in VCC's halves.
+            Operand::VccLo => &self.registers.vcc,
+            Operand::VccHi => &self.registers.vcc_hi,
             _ => return None,
         };
         match slot {

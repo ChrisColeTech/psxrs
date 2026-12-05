@@ -142,7 +142,13 @@ pub fn register_pad(registry: &mut Registry, input: Arc<PadInput>) -> Result<(),
         port: Mutex::new(Port::default()),
     });
     let functions = FUNCTIONS.into_iter().chain(super::outputs::FUNCTIONS);
-    let functions = functions.chain([crate::ps5_hle::VIBRATION_MODE]);
+    let modes = [
+        crate::ps5_hle::VIBRATION_MODE,
+        crate::ps5_hle::REMOTE_CONTROLLER,
+        crate::ps5_hle::SET_EFFECT,
+        crate::ps5_hle::EFFECT_STATE,
+    ];
+    let functions = functions.chain(modes);
     for (nid, name, function) in functions {
         let pad = Arc::clone(&pad);
         registry.register_with_arity(

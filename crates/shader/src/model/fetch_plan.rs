@@ -13,27 +13,32 @@ pub struct FetchPlan {
     needed: Vec<ValueId>,
 }
 
+/// `roots` and every value they are computed from, in an order that evaluates operands first.
+pub(super) fn needed(program: &Program, roots: impl IntoIterator<Item = ValueId>) -> Vec<ValueId> {
+    let mut reached = vec![false; program.values.len()];
+    let mut open: Vec<ValueId> = roots.into_iter().collect();
+    while let Some(id) = open.pop() {
+        let index = id.0 as usize;
+        if let (Some(flag @ false), Some(value)) =
+            (reached.get_mut(index), program.values.get(index))
+        {
+            *flag = true;
+            open.extend(value.kind.operands());
+        }
+    }
+    // Operands come before their users, so this order evaluates them first.
+    let needed = (0..).map(ValueId).zip(&reached);
+    let needed = needed.filter(|(_, reached)| **reached).map(|(id, _)| id);
+    needed.collect()
+}
+
 impl FetchPlan {
     pub(crate) fn new(program: Program) -> Self {
-        let mut reached = vec![false; program.values.len()];
-        let mut open: Vec<ValueId> = Vec::new();
-        for load in &program.formatted {
-            open.extend(load.descriptor);
-            open.extend([load.index, load.scalar_offset]);
-        }
-        while let Some(id) = open.pop() {
-            let index = id.0 as usize;
-            if let (Some(flag @ false), Some(value)) =
-                (reached.get_mut(index), program.values.get(index))
-            {
-                *flag = true;
-                open.extend(value.kind.operands());
-            }
-        }
-        // Operands come before their users, so this order evaluates them first.
-        let needed = (0..).map(ValueId).zip(&reached);
-        let needed = needed.filter(|(_, reached)| **reached).map(|(id, _)| id);
-        let needed = needed.collect();
+        let roots = program.formatted.iter().flat_map(|load| {
+            let words = load.descriptor.into_iter();
+            words.chain([load.index, load.scalar_offset])
+        });
+        let needed = needed(&program, roots);
         Self { program, needed }
     }
 

@@ -7,8 +7,11 @@
 //! **Primitive type 7 is a rectangle list in both** (AnyPS5 gives 17, the PS4's number, the
 //! same meaning), and 4 is a triangle list. Neither reference compares the type with
 //! `VGT_GS_OUT_PRIM_TYPE`. Here the value the title sets with each type is required (3 with 7,
-//! and 2 with 4), so any other pair stops by name. AnyPS5 turns culling off for rectangles and
-//! rps5e doesn't, so a rectangle list that culls is refused.
+//! and 2 with 4), so any other pair stops by name. AnyPS5 turns culling off for rectangles
+//! (`State.cpp:1924`) and rps5e doesn't. GTA VI's start-up draws rectangle lists with back
+//! faces culled; this takes AnyPS5's rule, so they are drawn. With rps5e's, the strip the
+//! geometry module makes keeps the winding of the three given vertices (the corner and the
+//! two after it in order, then the fourth), so a rectangle would be culled as its triangle.
 
 use super::depth::Depth;
 use super::range::range;
@@ -80,14 +83,11 @@ pub(super) fn raster(reader: Reader<'_>, rectangles: bool) -> Result<Raster, Err
              is {raster:#x}"
         ));
     }
-    if rectangles && raster & CULLING != 0 {
-        return refuse(format!(
-            "a rectangle list that culls: context register {RASTER_CONTROL:#x} is {raster:#x}"
-        ));
-    }
+    // A rectangle is drawn whatever the culling bits say (AnyPS5's rule).
+    let culls = if rectangles { 0 } else { raster & CULLING };
     Ok(Raster {
-        cull_front: raster & 1 != 0,
-        cull_back: raster & 2 != 0,
+        cull_front: culls & 1 != 0,
+        cull_back: culls & 2 != 0,
         front_clockwise: raster & 4 != 0,
         polygon_mode: FILLED,
         clip_disabled: clip & (NO_CLIPPING | NO_DEPTH_CLIPPING) != 0,

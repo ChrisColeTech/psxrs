@@ -169,3 +169,48 @@ fn an_unbounded_rudp_poll_cancels_at_lifecycle_end() {
         },
     );
 }
+
+/// GTA VI's main thread waits on an event flag with no timeout while the window closes: the
+/// lifecycle stop the close asks for breaks the wait, and a semaphore's the same.
+#[test]
+fn untimed_event_flag_and_semaphore_waits_cancel_at_lifecycle_end() {
+    let registry = fixture_registry();
+    let memory = fixture_memory(0x100);
+    memory.lock().expect("memory")[0x80..0x84].copy_from_slice(b"evf\0");
+    let create = vec![0x1000, 0x1080, 0x20, 0, 0];
+    assert_eq!(
+        query(&registry, "libkernel", "BpFoboUJoZU", create, &memory),
+        0
+    );
+    let flag = u64::from_le_bytes(memory.lock().expect("memory")[..8].try_into().expect("8"));
+    let wait = vec![flag, 1, 0x21, 0, 0];
+    cancels(
+        registry.clone(),
+        "libkernel",
+        "JTvBflhYazQ",
+        QueryArgs {
+            integers: wait,
+            memory: memory.clone(),
+        },
+    );
+    let create = vec![0x1000, 0x1080, 0, 0, 1, 0];
+    assert_eq!(
+        query(&registry, "libkernel", "188x57JYp0g", create, &memory),
+        0
+    );
+    let sema = u64::from_le_bytes(memory.lock().expect("memory")[..8].try_into().expect("8"));
+    // The registry is stopped already: a new wait breaks at once.
+    let wait = QueryArgs {
+        integers: vec![sema, 1, 0],
+        memory,
+    };
+    let error = registry.call(os::Call {
+        backend: Backend::Lift,
+        thread: 1,
+        module: "libkernel",
+        nid: "Zxa0VhQVTsk",
+        caller: 0,
+        args: &wait,
+    });
+    assert_eq!(error.expect_err("stopped").kind, os::LIFECYCLE_STOP);
+}

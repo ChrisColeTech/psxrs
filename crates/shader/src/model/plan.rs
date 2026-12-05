@@ -55,15 +55,29 @@ pub struct FetchedResource {
     pub first_word: u32,
 }
 
+/// A V# or S# the program builds in registers: the draw evaluates `descriptor`'s values
+/// (`CompiledShader::built_descriptors`) and binds the memory or the sampler it describes.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BuiltResource {
+    pub value: ValueId,
+    /// An S#, not a V#.
+    pub sampler: bool,
+    pub descriptor: [ValueId; 4],
+    pub descriptor_set: u32,
+    pub binding: u32,
+}
+
 /// Bindings are assigned in one descriptor set: buffers, then images, then samplers, each
-/// group ordered by location, then formatted loads in program order, then the word block
-/// when there are any words: the draw words, then each formatted load's.
+/// group ordered by location, then formatted loads in program order, then built V#s in
+/// program order, then the word block when there are any words: the draw words, then each
+/// formatted load's.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ResourcePlan {
     pub buffers: Vec<BufferResource>,
     pub images: Vec<ImageResource>,
     pub samplers: Vec<SamplerResource>,
     pub fetched: Vec<FetchedResource>,
+    pub built: Vec<BuiltResource>,
     pub words: Vec<DrawWord>,
     pub words_binding: Option<u32>,
     /// Where the word block holds a dispatch's size in threads, as three words (x, y, z),
