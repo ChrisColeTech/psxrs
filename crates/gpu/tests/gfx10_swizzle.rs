@@ -37,10 +37,10 @@ fn a_4kb_standard_block_has_its_bits_in_order() {
     assert_eq!(thick.block, [8, 8, 8]);
     let offsets = [[1, 0, 0], [0, 0, 1], [0, 1, 0], [0, 0, 7]].map(|at| thick.inside(at));
     assert_eq!(offsets, [8, 16, 32, 16 + 128 + 1024]);
-    // Display order differs only in some sizes; the XOR modes aren't built.
+    // Display order differs only in some sizes; the XOR modes are thin only.
     let display = Swizzle::new(6, 1, false).expect("SW_4KB_D");
     assert_eq!([[0, 1, 0], [0, 2, 0]].map(|at| display.inside(at)), [16, 8]);
-    assert!(Swizzle::new(27, 4, false).is_err());
+    assert!(Swizzle::new(27, 4, true).is_err());
     assert!(Swizzle::new(6, 4, true).is_err());
 }
 

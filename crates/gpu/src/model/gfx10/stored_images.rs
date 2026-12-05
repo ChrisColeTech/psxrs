@@ -28,14 +28,14 @@ impl StoredImage {
     /// arrangement than the dispatch stored. `None` if it can.
     pub fn refuses(&self, texture: &Texture) -> Option<String> {
         let shape = |it: &Texture| {
-            let size = [it.width, it.height, it.depth];
+            let size = [it.width, it.height, it.depth, it.levels, it.kind];
             (it.data_format, it.number_format, size, it.tile_mode)
         };
         let (stored, read) = (shape(&self.texture), shape(texture));
         (stored != read).then(|| {
             format!(
-                "the image at {:#x} that a dispatch stored as (format, number, size, tiling) \
-                 {stored:?}, read as {read:?}",
+                "the image at {:#x} that a dispatch stored as (format, number, [size, levels, \
+                 type], tiling) {stored:?}, read as {read:?}",
                 self.address()
             )
         })

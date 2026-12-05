@@ -1400,3 +1400,47 @@ stop at other forms first, so no count moved.
 **Changed outside this wave's files:** `gpu/.../renderer/gfx10/resource_built.rs` (binds
 built T#s with `Sources::texture`) and `gpu/.../gfx10/dispatch/images.rs` (finds a built
 T#'s shape): the picture and compute tracks' files, a few lines each.
+
+## W-DEVICE-IMAGES: images and textures on the device (branch `wave-device-images`, from `541d4c38`)
+
+Stopped by the lead (track folded into the shader agent); this is the handover.
+
+### Done (device runs: bus 02, RTX 5090, validation layer on, only the layer's own
+`VUID-VkDeviceCreateInfo-pNext-pNext`; every value read back through a `DMA_DATA` copy)
+
+| Item | What | Proven by (GTA VI program through the AGC submit call) |
+|---|---|---|
+| 1 Samplers in dispatches | S#s from user data, tables or built from constants (`Descriptors::read` now takes built S#s; built V#s stay refused) become `SAMPLER` bindings, from the renderer's sampler cache | `gfx10_dispatch_samplers`: `eaf7031` bilinear 64² → 32², all 1,024 texels the 2 x 2 average |
+| 2 1D, 1D arrays, 2D-array storage | T# types 8, 12, 13 (`model/gfx10/texture_shape.rs`); 1D device images and views (`Parts::line`, `TextureKey::line`); a 1D image is linear | `gfx10_dispatch_shapes`: `a3f4738` copies a 256-texel 1D image; `a3f5c98` clears a 4-layer 1D array; `eaf206a` filters a 3-layer 2D array |
+| 3 `shaderStorageImageReadWithoutFormat` | on when the device has it; a dispatch reading an image it stores to is refused by name without it | unit test `device_features` (not reached by a title program yet) |
+| 4 Levels | T# levels / `MAX_MIP` / first layer; swizzled chains with the mip tail (`model/tiling/mips.rs`, rps5e's tables; `gfx10_mips` checks address-library vectors of modes 2, 6, 10 and thick 5, 9); the device image is the whole surface, each binding its T#'s levels and layers, a store its first level; the check sees the span the T# shows; read-back writes every level | `eaf7031` samples level 1; `eaf7031` filters level 0 of one surface into its level 1 (level 0 unchanged) |
+| 5 Atomics | an atomic binding gets an `R32_UINT` storage view (needs `STORAGE_IMAGE_ATOMIC`); `32_UINT` T#s only there; stored 32-bit float images are made mutable for the view | `gfx10_dispatch_atomics`: `dc8c864` (`image_atomic_umin`, waves of 32) leaves each tile's bounds, into `32_UINT` and `32_FLOAT` targets |
+| 6 Swizzles, formats | equations for modes 17, 18, 21, 22, 24, 25, 26, 27 (`model/tiling/equations.rs`), the address's pipe and bank XOR in `split_swizzle` (draw textures); `gfx10_swizzle_modes` checks 24 console-tiler offsets. Formats 20 (atomics only), 51, 180-182 | unit tests only; no title T# in these modes has been read yet |
+| 7 Read-back | every device test above checks values | as above |
+
+### Next, in order
+1. Dispatch images with a nonzero pipe and bank XOR are refused by name
+   (`dispatch_images::image_memory`): thread the XOR through `texels`, `stored_back` and the
+   kept image's address (`split_swizzle` gives it).
+2. `_X` volumes (thick 21/25/26) are refused; the formats list is from rps5e, not from GTA VI
+   T#s (no run reached textured draws).
+3. Draws that store (pixel programs with image stores or atomics, umax 750, umin 564, or 563
+   programs): on the console a pixel shader writes UAVs directly. Plan: bind the stored
+   images in a draw's set as `STORAGE_IMAGE` (feature `fragmentStoresAndAtomics`), keep them on
+   the device as `Held::stored`, record them in `Rendered` like a dispatch's, and lift the
+   "only `compile_dispatch` takes one" refusal in `crates/shader`. The open part is the check:
+   a draw has no thread-place proof, so stores need either atomics only or an
+   overlap rule per pixel (the shader track's call).
+4. `gfx10_dispatch_title` panics in a debug build ("attempt to multiply with overflow",
+   line 77): a test bug, not this wave's.
+
+### Files touched
+`crates/shader/src/model/dispatch_{bindings,descriptors}.rs`; in `crates/gpu`:
+`model/{descriptors,texture_format}.rs`, `model/gfx10/{descriptors,stored_images,texture_formats,texture_shape}.rs`,
+`model/tiling/{layout,address,swizzle,mips,equations}.rs`, `constants/tiling.rs`,
+`services/gfx10/dispatch/{mod,images}.rs`, `services/platform/{compute,compute_images,device_features}.rs`,
+`services/platform/resources/{image,view_key}.rs`, `services/platform/render/{sets,stored,stored_parts,stored_read,textures}.rs`,
+`services/renderer/{textures,request,stored_key}.rs`, `services/renderer/gfx10/{dispatch_images,resource_textures,stored_back}.rs`;
+tests `gfx10_dispatch_{samplers,shapes,atomics}.rs`, `gfx10_mips.rs`, `gfx10_swizzle_modes.rs`,
+`support/gfx10_images.rs` (new), and updated `gfx10_swizzle.rs`, `gfx10_texture_words.rs`.
+

@@ -145,6 +145,7 @@ fn texture_uses_are_counted_by_the_submit_before() {
             swizzle: 0,
             surface,
             volume: false,
+            line: false,
             format: ash::vk::Format::R8G8B8A8_UNORM,
         };
         texture(&key, bytes, || compared);

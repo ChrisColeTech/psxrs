@@ -51,8 +51,8 @@ fn stored_bound(image: &Image, shape: ImageShape, stored: &StoredImage) -> Resul
     if let Some(reason) = stored.refuses(&texture) {
         return Err(Error::Unsupported(reason));
     }
-    let (key, channels) = textures::stored_key(&texture, shape)?;
-    Ok(Bound::Stored(key, channels))
+    let (key, view) = textures::stored_key(&texture, shape, false)?;
+    Ok(Bound::Stored(key, view))
 }
 
 fn in_memory(

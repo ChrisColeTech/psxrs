@@ -14,14 +14,13 @@
 //!   bits that only gfx10 uses must be 0.
 
 use super::surfaces::{Format, LINEAR, ROW_ALIGNMENT, Target};
-use crate::constants::tiling::{GFX10_SWIZZLES, LINEAR_GENERAL};
+use crate::constants::tiling::{GFX10_SWIZZLES, IMAGE_3D, LINEAR_GENERAL};
 use crate::model::descriptors::{Sampler, Texture};
 use crate::model::texture_format::element;
 
 use super::texture_formats::FORMATS;
+use super::texture_shape::{FIFTH_READ, FOURTH_OTHERS, shape};
 
-const TYPE_2D: u32 = 9;
-const TYPE_3D: u32 = 10;
 /// What neither reference reads, in word 5.
 const UNREAD: u32 = 7 << 20;
 /// Word 6: the DCC fields (block sizes, pipe alignment, compressed writes and reads, the alpha
@@ -29,19 +28,17 @@ const UNREAD: u32 = 7 << 20;
 /// bytes. reference-matched: AnyPS5 `GuestTextureResource.cpp:217-225`.
 const METADATA: u32 = 0xff7f_8000;
 const METADATA_COMPRESSED: u32 = 1 << 21;
-/// A volume's depth less one, in word 4 (a 2D image's last layer, which must be 0).
-const DEPTH_BITS: u32 = 0x1fff;
 
 /// The least level, and the bits around the width and the height.
 const FIRST_BITS: [u32; 2] = [0xfff << 8, 3 << 12 | 0xf << 28];
-/// The levels, and the block swizzle of a compressed format.
-const THIRD_BITS: u32 = 0xff << 12 | 7 << 25;
+/// The block swizzle of a compressed format.
+const THIRD_BITS: u32 = 7 << 25;
 
 /// Clamp modes and the anisotropy ratio; levels; the bias and the four filters.
 const SAMPLER_BITS: [u32; 4] = [0xfff, 0xff_ffff, 0x0ff0_3fff, 0];
 
-/// A 2D texture or a volume of one level and one layer, as the renderer's own descriptor, with
-/// its swizzle mode.
+/// A 1D or 2D texture, an array of them, or a volume, with its levels (`texture_shape.rs`), as
+/// the renderer's own descriptor, with its swizzle mode.
 #[derive(Clone, Copy, Debug)]
 pub struct Image {
     pub texture: Texture,
@@ -57,49 +54,45 @@ impl Image {
     pub fn from_words(words: [u32; 8]) -> Result<Self, String> {
         let [low, second, size, third, rest @ ..] = words;
         let other = second & FIRST_BITS[0] | size & FIRST_BITS[1] | third & THIRD_BITS;
-        let kind = third >> 28;
-        let depth = match kind {
-            TYPE_3D => (rest[0] & DEPTH_BITS) + 1,
-            _ => 1,
-        };
         let keys = match rest[2] & METADATA_COMPRESSED {
             0 => 0,
             _ => (u64::from(rest[2] >> 24) | u64::from(rest[3]) << 8) << 8,
         };
         let rest = [
-            rest[0] & !DEPTH_BITS,
-            rest[1] & !UNREAD,
+            rest[0] & FOURTH_OTHERS,
+            rest[1] & !(UNREAD | FIFTH_READ),
             rest[2] & !METADATA,
             0,
         ];
         let format = second >> 20 & 0x1ff;
         let known = FORMATS.iter().find(|known| known.0 == format);
-        let one_layer = kind == TYPE_3D || words[4] & DEPTH_BITS == 0;
-        let taken = other == 0 && rest == [0; 4] && one_layer && matches!(kind, TYPE_2D | TYPE_3D);
         let found = known.and_then(|(_, pair)| Some((*pair, element(pair.0)?.0)));
-        let Some(((data, number), texel)) = found.filter(|_| taken) else {
+        let Some(((data, number), texel)) = found.filter(|_| other == 0 && rest == [0; 4]) else {
             return Err(format!("a texture with the words {words:08x?}"));
         };
         let width = (second >> 30 | (size & 0xfff) << 2) + 1;
+        let height = (size >> 14 & 0x3fff) + 1;
+        let shape = shape(words, height)?;
         let select = |index: u32| third >> (index * 3) & 7;
         let texture = Texture {
             address: (u64::from(low) | u64::from(second & 0xff) << 32) << 8,
             width,
-            height: (size >> 14 & 0x3fff) + 1,
+            height,
             pitch: width,
             data_format: data,
             number_format: number,
             channels: [select(0), select(1), select(2), select(3)],
-            base_level: 0,
-            last_level: 0,
+            base_level: shape.levels.0,
+            last_level: shape.levels.1,
+            levels: shape.held,
             least_level: 0,
             // The PS4's, which nothing reads for a texture over a target (`in_memory`).
             tile_mode: 0,
             padded: false,
-            kind,
-            depth,
-            base_layer: 0,
-            last_layer: 0,
+            kind: shape.kind,
+            depth: shape.depth,
+            base_layer: shape.layers.0,
+            last_layer: shape.layers.1,
             neo: false,
         };
         let swizzle = third >> 20 & 0x1f;
@@ -131,10 +124,11 @@ impl Image {
                 ..self.texture
             });
         }
+        // A linear chain runs from the smallest level, unlike the PS4's: one level only.
         let compressed = element(self.texture.data_format).is_some_and(|(_, side)| side > 1);
-        if self.texture.kind != TYPE_2D || compressed {
+        if self.texture.kind == IMAGE_3D || compressed || self.texture.levels != 1 {
             return Err(format!(
-                "a linear volume or compressed texture at {:#x}",
+                "a linear volume, compressed texture or chain of levels at {:#x}",
                 self.texture.address
             ));
         }
