@@ -1,3 +1,4 @@
+mod lock;
 mod protect;
 mod query;
 mod reserve;
@@ -39,6 +40,7 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<DirectMemor
     crate::startup_memory_release::register(registry, &memory)?;
     protect::register(registry)?;
     reserve::register(registry)?;
+    lock::register(registry)?;
     query::register(registry, memory.clone())?;
     let allocate_memory = memory.clone();
     let map_memory = memory.clone();

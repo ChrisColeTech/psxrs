@@ -6,6 +6,8 @@
 //! `src/core/libraries/kernel/memory.cpp:260-291` (length, name and flags), `memory.h:15` (the
 //! reserved base), `src/core/memory.cpp:52,357-364,475` (budget, EINVAL when exceeded, usage).
 
+mod memory_type;
+
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -30,6 +32,7 @@ pub fn register_flexible_memory(
     let budget = flexible_size.saturating_sub(RESERVED);
     let usage: Mappings = Arc::new(Mutex::new(BTreeMap::new()));
     crate::startup_munmap::register(registry, Arc::clone(&usage))?;
+    memory_type::register(registry, Arc::clone(&usage))?;
     for (nid, name, named) in [
         ("mL8NDH86iQI", "sceKernelMapNamedFlexibleMemory", true),
         ("IWIBBdTHit4", "sceKernelMapFlexibleMemory", false),
