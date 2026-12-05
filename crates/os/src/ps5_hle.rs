@@ -3,6 +3,7 @@
 
 mod ampr;
 mod apr;
+mod content_services;
 mod coredump;
 mod data_system;
 mod display_buffers;
@@ -12,7 +13,9 @@ mod pad_modes;
 mod posix_semaphores;
 pub(crate) mod posix_threads;
 mod save_forms;
+mod share;
 mod shown_buffers;
+mod text_to_speech;
 mod unwind_info;
 mod video_out;
 
@@ -34,6 +37,9 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     named_memory::register(registry)?;
     np_entitlement::register(registry)?;
     coredump::register(registry)?;
+    text_to_speech::register(registry)?;
+    share::register(registry)?;
+    content_services::register(registry)?;
     posix_semaphores::register(registry, &sync)?;
     video_out::register(registry)?;
     crate::ps5_sync_on_address::register(registry, sync)
