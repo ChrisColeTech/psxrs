@@ -51,8 +51,11 @@ fn t_sharp(address: u64) -> [u32; 8] {
     ]
 }
 
+/// A program's code, hash and registers.
+type Program = (Vec<u32>, u32, Vec<(u32, u32)>);
+
 /// The program's code, hash and registers, read from the title.
-fn program(name: &str) -> Option<(Vec<u32>, u32, Vec<(u32, u32)>)> {
+fn program(name: &str) -> Option<Program> {
     let found = programs::programs(&programs::folder()?);
     let named = found.into_iter().find(|named| named.name == name);
     let program = named.unwrap_or_else(|| panic!("no {name}")).program;
