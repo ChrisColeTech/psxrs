@@ -176,6 +176,11 @@ pub(super) fn input_route(reader: Reader<'_>, program: &CompiledShader, input: u
         }
         _ => false,
     });
+    route(control, flat)
+}
+
+/// `input_route` for a control word and whether the program reads the input flat.
+pub(super) fn route(control: u32, flat: bool) -> Option<u32> {
     let shaded = control & INPUT_FLAT_SHADE != 0;
     let known = control & !(INPUT_OFFSET | INPUT_FLAT_SHADE) == 0;
     (known && (!shaded || flat)).then_some(control & INPUT_OFFSET)

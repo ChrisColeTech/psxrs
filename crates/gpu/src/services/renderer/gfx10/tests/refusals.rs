@@ -47,6 +47,17 @@ fn only_a_draw_that_reads_an_unsettled_register_is_refused() {
     assert!(build(&settled).is_ok());
 }
 
+/// A pixel input's attribute is its low five bits; `FLAT_SHADE` (0x400) only where the program
+/// reads the input flat (GTA VI's `v_interp_mov_f32`), and nothing else past them.
+#[test]
+fn a_pixel_input_is_routed_flat_only_when_read_flat() {
+    use super::super::programs::route;
+    assert_eq!(route(0x3, false), Some(3));
+    assert_eq!(route(0x403, true), Some(3));
+    assert_eq!(route(0x403, false), None, "flat-shaded but interpolated");
+    assert_eq!(route(0x23, true), None, "bit 5");
+}
+
 /// A rectangle list is drawn with no culling, whatever `PA_SU_SC_MODE_CNTL` asks (GTA VI's
 /// value, back faces culled). It once was refused.
 #[test]
