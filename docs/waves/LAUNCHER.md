@@ -74,4 +74,38 @@ the wordmark).
 
 ## Verification
 
-(filled in after the run)
+2026-12-04, worktree `dist\psxrs` from `scripts/build/build.ps1 -KeepCache` (validated, including
+the new launcher checks), scratch data `build\LAUNCHER\data` (`PSXRS_DATA_DIR`), saves
+`build\LAUNCHER\saves` (`PSXRS_SAVE_DIR`), Build location `build\LAUNCHER\out`, jobs 24,
+`PSXRS_GPU_BUS=04` (both cards idle, none of the owner's programs running). The launcher was
+driven through its AccessKit tree with UI Automation and its own `--show-add` hook; every
+process was closed by its control pipe or by PID.
+
+| Step | Result |
+|---|---|
+| `--show-add <Tetris folder>` | Add game window: `Tetris® Forever`, GAME FOLDER, title ID `PPSA25646` from `psxrs-build info`; PSXRS wordmark, blue accent, Engine ready |
+| UIA: Add game | entry saved (title ID, cover copied into `artwork\`), build folder `out\psxrs\Tetris Forever`; card "Build needed" |
+| UIA: card Build | `psxrs-build build <src> --outdir … -o "Tetris Forever" --jobs 24 --machine`; status bar "Compiling native code 20/146" with the bar; 3 min 35 s, `@result ok`, 38463 functions, 146 objects, output sha256 `194ec484…0218`; card "Ready to play" |
+| UIA: card Play | `Tetris Forever.exe` started detached from the build folder; card Stop, status "Running", "Game launched"; its run.log: shell, control pipe, `run: Running the game (lift backend)` |
+
+Captures (`build\LAUNCHER\shots`, not committed): `01-add-game`, `02-library`,
+`03-build-progress`, `04-ready`, `05-running`, `06-game-a` (intro), `06-game-b` (title screen).
+
+**What the environment did not allow.** Session 1 was disconnected (the console at LogonUI,
+1024x600 at 96 dpi), so `PrintWindow` returned black for every GPU-presented window (launcher
+and game alike). The launcher captures are its own `--screenshot` frame read-back (dialogs drawn
+inside the main window); the game captures are the player's `game-shot` (retained frames). The
+same session has no audio endpoint, so the launcher-started run stopped at `host audio
+waveOutOpen: MMRESULT 2` (named in run.log; the launcher showed it running until it was quit
+through its pipe). The launcher-built player then ran with `play <name>_data --silent-audio` on
+bus 04: the intro quote at 59.8 FPS about 45 s in, the title screen ("PRESS X TO PLAY") by
+75 s, then quit through the pipe.
+
+Side finding for the ledger: a run without an audio device stops at `waveOutOpen` instead of
+playing silently; a player started by the launcher (no arguments, docs/03 §5) has no way to ask
+for `--silent-audio`.
+
+Gates: launcher `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`
+(68 tests); root workspace fmt, clippy, test (with `style.rs` over `launcher/`); `py -m unittest
+discover -s scripts -p "test_*.py"` (124 tests; one failure on the first run while the Tetris
+build loaded every core, all pass on the rerun).
