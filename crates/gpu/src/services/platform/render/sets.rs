@@ -19,7 +19,7 @@ use crate::services::platform::resources::ViewKey;
 use crate::services::renderer::request::{
     Bound, StageRequest, StoredKey, TextureSpec, TextureView,
 };
-use crate::services::renderer::textures::target_channels;
+use crate::services::renderer::textures::target_views::target_view;
 
 /// The colour view a descriptor shows, of an image of `format`.
 pub(super) fn shown_view(view: &TextureView, format: vk::Format) -> ViewKey {
@@ -129,24 +129,36 @@ impl DrawObjects {
         Ok(handle)
     }
 
-    /// A render target as a texture: its own size of it, with the descriptor's channels, and
-    /// the depth plane alone when it has a stencil plane too.
+    /// A render target as a texture: its own size of it, in the descriptor's number type
+    /// (`target_view`), with its channels, and the depth plane alone when it has a stencil plane
+    /// too.
     fn target(
         &mut self,
         (target, texture): (&Target, &Texture),
         images: &mut PartImages,
     ) -> Result<vk::ImageView, Error> {
-        let format = target.spec.format;
-        let key = ViewKey::new(
+        let (format, channels) = target_view(texture, target.spec.format)?;
+        let sampled = vk::FormatFeatureFlags::SAMPLED_IMAGE;
+        let other = format != target.spec.format;
+        if other && !self.context.format_features(format).contains(sampled) {
+            return Err(Error::Unsupported(format!(
+                "the render target at {:#x} sampled as {format:?}, which the device can't sample",
+                target.spec.address
+            )));
+        }
+        let mut key = ViewKey::new(
             vk::ImageViewType::TYPE_2D,
             format,
-            target_channels(texture, format)?,
+            channels,
             target.image.aspect & !vk::ImageAspectFlags::STENCIL,
             (0, vk::REMAINING_MIP_LEVELS),
             (0, vk::REMAINING_ARRAY_LAYERS),
         );
+        if other {
+            key = key.sampled_only();
+        }
         let view = self
-            .shown_part(target, texture, images)?
+            .shown_part(target, texture, format, images)?
             .sampled_view(key)?;
         let handle = view.handle;
         self.views.push(view);

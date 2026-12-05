@@ -65,13 +65,14 @@ impl ViewDevice for Allocation {
         if self.view == vk::ImageView::null() {
             return Err(Error::Request(words::TRANSFER_VIEW.into()));
         }
-        // SAFETY: this allocation owns the live image; caller's validated key names its view.
-        unsafe {
-            self.context
-                .device
-                .create_image_view(&key.info(self.image), None)
+        let mut usage = vk::ImageViewUsageCreateInfo::default().usage(key.usage);
+        let mut info: vk::ImageViewCreateInfo<'_> = key.info(self.image);
+        if !key.usage.is_empty() {
+            info = info.push_next(&mut usage);
         }
-        .map_err(|error| vk_error(words::VIEW_CREATE, error))
+        // SAFETY: this allocation owns the live image; caller's validated key names its view.
+        unsafe { self.context.device.create_image_view(&info, None) }
+            .map_err(|error| vk_error(words::VIEW_CREATE, error))
     }
     fn destroy(&self, view: vk::ImageView) {
         // SAFETY: last view lease; its parent Arc keeps this image/memory alive through the call.

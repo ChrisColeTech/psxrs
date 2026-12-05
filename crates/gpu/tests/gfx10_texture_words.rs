@@ -130,3 +130,50 @@ fn a_texture_read_through_dcc_keys_is_only_its_target() {
     layout.htile += 0x1_0000;
     assert!(!image.is(&Target { address, layout }), "other keys");
 }
+
+/// GTA VI's run t6: the 3840 x 2160 UNORM target `0x80404000000` sampled through an SRGB T#
+/// (format 130) with its DCC keys. The T# reads the target's bits as SRGB; a T# of another
+/// data format, or an integer one, is not the target.
+#[test]
+fn an_srgb_texture_over_a_unorm_target_is_the_target() {
+    let words = [
+        0x0404_0000,
+        0xc820_0008,
+        0x021b_c3bf,
+        0x91b0_0fac,
+        0,
+        0x0070_0000,
+        0x006b_0000,
+        0x0804_05fe,
+    ];
+    let image = Image::from_words(words).expect("a texture");
+    assert_eq!(
+        (image.texture.data_format, image.texture.number_format),
+        (10, 9)
+    );
+    let format = Format::Color {
+        data: 10,
+        number: 0,
+        order: 0,
+    };
+    let layout = Layout {
+        width: 3840,
+        height: 2160,
+        swizzle: 27,
+        format,
+        htile: 0x804_05fe_0000,
+        stencil: 0,
+    };
+    let address = 0x804_0400_0000;
+    assert_eq!(image.keys, layout.htile);
+    assert!(image.is(&Target { address, layout }), "SRGB over UNORM");
+    let mut other = image;
+    other.texture.number_format = 4;
+    assert!(!other.is(&Target { address, layout }), "an integer read");
+    other.texture.number_format = 9;
+    other.texture.data_format = 4;
+    assert!(
+        !other.is(&Target { address, layout }),
+        "another data format"
+    );
+}

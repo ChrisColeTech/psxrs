@@ -7,8 +7,9 @@ use super::zeros::{Fill, ZEROS, fill};
 use crate::model::Error;
 use crate::services::flushes::Flush;
 use crate::services::new_targets::counted;
-use crate::services::platform::resources::{HostBuffer, Image, four_byte_texels, layers};
+use crate::services::platform::resources::{HostBuffer, Image, Parts, four_byte_texels, layers};
 use crate::services::renderer::request::TargetSpec;
+use crate::services::renderer::textures::target_views::view_family;
 
 pub(super) struct Target {
     pub spec: TargetSpec,
@@ -67,6 +68,11 @@ impl RenderDevice {
             // Recorded draws may use the image that this one replaces.
             self.finish(Flush::TargetReplaced)?;
         }
+        // A colour target may be sampled through its format's other number types.
+        let views = match depth {
+            true => &[],
+            false => view_family(spec.format),
+        };
         let (usage, aspect) = if depth {
             let stencil = match spec.has_stencil() {
                 true => vk::ImageAspectFlags::STENCIL,
@@ -92,7 +98,15 @@ impl RenderDevice {
             height: spec.height,
         };
         let image = counted(self.targets.contains_key(&spec.address), || {
-            let mut image = Image::create(&self.context, spec.format, extent, usage, aspect)?;
+            let parts = Parts {
+                levels: 1,
+                layers: 1,
+                depth: None,
+                line: false,
+                views,
+            };
+            let context = &self.context;
+            let mut image = Image::with_parts(context, spec.format, extent, parts, usage, aspect)?;
             let device = &self.context.device;
             #[cfg(test)]
             if let Some(value) = self.dirty {
