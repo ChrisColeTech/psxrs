@@ -3,9 +3,9 @@ use crate::constants::{
     SAMPLER_DESCRIPTOR_DWORDS, STORAGE_DESCRIPTOR_SET,
 };
 use crate::model::{
-    BufferResource, BuiltResource, DrawWord, Error, FetchedResource, FetchedWord, ImageResource,
-    Program, ResourcePlan, SamplerResource, ShaderRegisters, ValueId, ValueKind, VertexInput,
-    WordPath,
+    BufferResource, BuiltImageResource, BuiltResource, DrawWord, Error, FetchedResource,
+    FetchedWord, ImageResource, Program, ResourcePlan, SamplerResource, ShaderRegisters, ValueId,
+    ValueKind, VertexInput, WordPath,
 };
 
 pub(crate) struct Discovery {
@@ -72,6 +72,15 @@ pub(crate) fn discover(
                     binding,
                 })
             }
+            ValueKind::BuiltImage { descriptor, shape } => {
+                plan.built_images.push(BuiltImageResource {
+                    value: id,
+                    descriptor: *descriptor,
+                    shape: *shape,
+                    descriptor_set,
+                    binding,
+                })
+            }
             ValueKind::Buffer {
                 descriptor: location,
             } => plan.buffers.push(BufferResource {
@@ -123,7 +132,8 @@ pub(crate) fn discover(
         .chain(plan.images.iter_mut().map(|resource| &mut resource.binding))
         .chain(plan.samplers.iter_mut().map(|r| &mut r.binding))
         .chain(plan.fetched.iter_mut().map(|r| &mut r.binding))
-        .chain(plan.built.iter_mut().map(|r| &mut r.binding));
+        .chain(plan.built.iter_mut().map(|r| &mut r.binding))
+        .chain(plan.built_images.iter_mut().map(|r| &mut r.binding));
     number(bindings.enumerate())?;
     words.sort();
     words.dedup();
@@ -137,7 +147,7 @@ pub(crate) fn discover(
     }
     if !words.is_empty() || !plan.fetched.is_empty() || plan.thread_limits.is_some() {
         let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
-        let next = next + plan.fetched.len() + plan.built.len();
+        let next = next + plan.fetched.len() + plan.built.len() + plan.built_images.len();
         let mut binding = 0;
         number(std::iter::once((next, &mut binding)))?;
         plan.words_binding = Some(binding);

@@ -122,6 +122,7 @@ impl Emitter<'_> {
                 | ValueKind::BuiltBuffer { .. }
                 | ValueKind::BuiltSampler { .. }
                 | ValueKind::Image { .. }
+                | ValueKind::BuiltImage { .. }
                 | ValueKind::Sampler { .. } => {}
                 // A loop variable was loaded at the top of its loop's body.
                 ValueKind::Carried => {}

@@ -70,10 +70,15 @@ fn the_draw_binds_the_window_from_the_pointer() {
 
 #[test]
 fn a_pointer_the_draw_cannot_know_is_refused() {
-    // s_buffer_load_dwordx2 s[0:1], s[4:7], null: a pointer from memory; then a load
+    // s_buffer_load_dwordx4 s[8:11], s[4:7], null, a V# from a constant buffer, and
+    // s_buffer_load_dwordx2 s[0:1], s[8:11], null: a pointer from the buffer that V#
+    // describes, two loads away from the draw's words (the draw follows one); then a load
     // through it, and v_mov_b32 v0, v11.
     let body = [
-        0xf424_0002,
+        0xf428_0202,
+        0xfa00_0000,
+        0xbf8c_c07f,
+        0xf424_0004,
         0xfa00_0000,
         0xbf8c_c07f,
         0xdc30_8000,

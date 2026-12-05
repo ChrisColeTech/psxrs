@@ -110,15 +110,24 @@ fn table_loads_at_a_register_offset_are_evaluated() {
     assert!(error.contains("PointerWord"), "{error}");
 }
 
-/// A V# that no draw can know: its words come from a buffer.
+/// A V# loaded from a constant buffer whose V# is user data: the draw reads it as the scalar
+/// load does, 0 past the buffer's records.
 #[test]
-fn a_v_sharp_from_a_buffer_is_refused() {
+fn a_v_sharp_from_a_constant_buffer_is_read_by_the_draw() {
     // s_buffer_load_dwordx4 s[0:3], s[8:11], null; buffer_load_format_x v0, v5, s[0:3], s12
     // idxen; then v0 to v3 are exported as one register.
     let loads = [0xf428_0004, 0xfa00_0000, 0xe000_2000, 0x0c00_0005];
     let export = [0xf800_08cf, 0, 0xbf81_0000];
     let plan = fetch_plan(&binary(&[&loads, &export], 5)).expect("a plan");
-    let error = plan.evaluate(&[0; 5], &mut |_| Some(0));
+    let wanted = descriptor(16, 1, FLOATS);
+    let mut read = |address: u64| {
+        let index = usize::try_from(address.checked_sub(0x1000)? / 4).ok()?;
+        wanted.get(index).copied()
+    };
+    let buffers = plan.evaluate(&[0x1000, 0, 0x10, 0, 0], &mut read);
+    assert_eq!(buffers.expect("the V#")[0].descriptor, wanted);
+    // Eight bytes of records: its last two words read 0, a format with no rule.
+    let error = plan.evaluate(&[0x1000, 0, 8, 0, 0], &mut read);
     let text = error.expect_err("refused").to_string();
-    assert!(text.contains("the V# of formatted load 0"), "{text}");
+    assert!(text.contains("format 0 has no rule"), "{text}");
 }

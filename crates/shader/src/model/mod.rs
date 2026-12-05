@@ -63,8 +63,8 @@ pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
 pub use ops::{BinaryOp, Domain, LogicOp, TernaryOp, UnaryOp};
 pub use plan::{
-    BufferResource, BuiltResource, CompiledShader, DrawWord, FetchedResource, ImageResource,
-    ResourcePlan, SamplerResource,
+    BufferResource, BuiltImageResource, BuiltResource, CompiledShader, DrawWord, FetchedResource,
+    ImageResource, ResourcePlan, SamplerResource,
 };
 pub use program::{Carry, ExportTarget, Loop, Operation, Program, RecordAccess, UserWord, Value};
 pub use untyped_format::UntypedFormat;

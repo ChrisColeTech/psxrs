@@ -1258,3 +1258,45 @@ features above.
 5. PS4 wasn't rerun (this wave tests GTA VI only). gfx7's image code changed only by moving
    the form table to `model/image_form.rs` and by the cursor; its unit tests pass.
 
+### Batch 3 plan (from `541d4c38`)
+
+Baseline (`541d4c38`): scan, every instruction has a rule: compute 662, pixel 892;
+`gfx10_coverage_dumps`: 1,067 pass `spirv-val`, compute 324 dispatchable (5 + 319). Of the
+first blockers, 357 are a descriptor the draw can't place: 230 a 4-word S# built from
+constants **inside a block** (the words are selects on the block's predicate, so the built-V#
+rule refused them), 118 an 8-word T# loaded by `s_buffer_load_dwordx8` at a register offset
+read from a constant buffer (`shaders.rpf@34afc43`), the rest a V# built past user data.
+
+In order:
+1. **Descriptors the draw works out.** (a) A scalar register written in a block is seen as
+   written by a reader whose block lies inside the writer's (the scalar unit writes for the
+   whole wave when the block runs), as vector reads already are. (b) `BufferWord` through a V#
+   of draw words is a value the draw knows: `DrawValues` reads it with the console's range
+   rule (out of range reads 0; rps5e `interp/mod.rs:668-685`). (c) A T# whose eight (or four)
+   words the draw knows is a **built image** (`ValueKind::BuiltImage`, `ResourcePlan::
+   built_images`, `CompiledShader::built_images`); the renderer binds it as any texture, a
+   dispatch reads it into its check as any T#.
+2. `_cl` samples: `MinLod`.
+3. Gathers at other levels.
+4. The refused atomics.
+5. MSAA loads and stores; `image_bvh*_intersect_ray` (a design note first).
+
+### Batch 3, step 1: descriptors the draw works out
+
+| Rule | Checked by |
+|---|---|
+| **A scalar register written in an enclosing block is seen written** (`Translator::scalar_seen`): a built descriptor's word that is a select on a predicate the reader's block implies is its written arm. After the block joins (a lane that skipped it may see the old word: no lane may have run it) it stays refused | `gfx10_loaded_descriptors` (`an_s_sharp_built_in_a_block...`: inside passes, interpreter, `spirv-val`; after the join refused) |
+| **A constant buffer's word through a V# of draw words is a draw value** (`draw_buffer_word.rs`): the dword at `(offset & ~3) + 4k`, 0 when it doesn't end inside the records (bytes, times the stride): rps5e `interp/mod.rs:668-685`, measured there. One hop only: a word through a V# itself loaded stays refused. This also lets a V# or a pointer come from a constant buffer (`gfx10_built_descriptors`, `gfx10_global_loads`, `gfx10_fetch_refusals` changed with it) | `gfx10_loaded_descriptors` (in range, past the records, unmapped) |
+| **A T# the draw works out** (`ValueKind::BuiltImage`, `ResourcePlan::built_images`, `CompiledShader::built_images`), shape from the instruction: built in registers or loaded with `s_buffer_load_dwordx8` at a register offset (bindless tables). Renderer: bound as any texture (`resource_built.rs`). Dispatch: read with the tables (`Descriptors::read`, `image_words`), its type checked against the module's shape, and a store over the words it came from is an overlap with a table | interpreter (`a_t_sharp_from_a_bindless_table...`, 64 worlds), `gfx10_loaded_dispatch` (passes; a 3D T# refused; an image over its table refused) |
+
+**Counts (GTA VI, `541d4c38` → step 1):** `gfx10_coverage_dumps`: graphics passing
+`spirv-val` **1,067 → 1,340** (pixel 571 → 842, vertex 491 → 493), 0 rejected; compute
+dispatchable **324 → 414** (5 + 409 with a check). Descriptor first blockers 357 → 42: 16
+pixel programs whose T# register held a lane mask on another path (`shaders.rpf@34b5927`:
+a write of another type replaces the register on every path), the rest V#s built past
+user data with `v_readfirstlane` or through a loaded V#.
+
+**Changed outside this wave's files:** `gpu/.../renderer/gfx10/resource_built.rs` (binds
+built T#s with `Sources::texture`) and `gpu/.../gfx10/dispatch/images.rs` (finds a built
+T#'s shape): the picture and compute tracks' files, a few lines each.
+

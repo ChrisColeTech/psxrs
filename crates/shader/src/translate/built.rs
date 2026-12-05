@@ -39,6 +39,14 @@ impl Translator<'_> {
                 | ValueKind::Flag(_)
                 | ValueKind::UserData(_)
                 | ValueKind::TableWord(_) => {}
+                // A constant buffer's word, through a V# of draw words (`DrawValues` reads it).
+                ValueKind::BufferWord { buffer, dword } => {
+                    let words = self.program.values.get(buffer.0 as usize);
+                    if !words.is_some_and(|it| matches!(it.kind, ValueKind::Buffer { .. })) {
+                        return false;
+                    }
+                    open.push(*dword);
+                }
                 ValueKind::PointerWord { .. }
                 | ValueKind::Unary { .. }
                 | ValueKind::Binary { .. }
@@ -84,31 +92,53 @@ impl Translator<'_> {
         self.resource(ValueType::Sampler, kind)
     }
 
-    /// The values of the four SGPRs from `operand`, when the draw can know each one; otherwise
+    /// What a scalar register shows here when its last writes ran in blocks this one lies
+    /// inside: the value written. The scalar unit writes for the whole wave whenever it runs a
+    /// block, so a lane in this block passed through the write; the older value is for lanes
+    /// that never reached it, and those never reach this block either.
+    pub(super) fn scalar_seen(&self, mut id: ValueId) -> ValueId {
+        while let Some(ValueKind::Select {
+            condition, if_true, ..
+        }) = self
+            .program
+            .values
+            .get(id.0 as usize)
+            .map(|value| &value.kind)
+        {
+            if !self.implies(self.active, *condition) {
+                break;
+            }
+            id = *if_true;
+        }
+        id
+    }
+
+    /// The values of the `N` SGPRs from `operand`, when the draw can know each one; otherwise
     /// `refused` with the word that it can't. Only the PS5's renderer binds them, so a gfx7
-    /// program keeps its refusal.
-    fn built(
+    /// program keeps its refusal. A T# loaded from a constant buffer at an offset the draw
+    /// knows is one of these.
+    pub(super) fn built<const N: usize>(
         &mut self,
         instruction: &Instruction,
         operand: Operand,
         refused: Error,
-    ) -> Result<[ValueId; BUFFER_DESCRIPTOR_DWORDS], Error> {
+    ) -> Result<[ValueId; N], Error> {
         let (Operand::Sgpr(base), Generation::Gfx10) = (operand, self.binary.generation) else {
             return Err(refused);
         };
-        let mut descriptor = [ValueId(0); BUFFER_DESCRIPTOR_DWORDS];
+        let mut descriptor = [ValueId(0); N];
         for (index, slot) in (0u8..).zip(&mut descriptor) {
             let register = Operand::Sgpr(base.saturating_add(index));
             // A register nothing wrote has no value to follow: the draw-word refusal says more.
             match self.read(instruction, register) {
-                Ok(value) => *slot = value,
+                Ok(value) => *slot = self.scalar_seen(value),
                 Err(_) => return Err(refused),
             }
         }
         if let Some(unknown) = descriptor.iter().position(|id| !self.draw_known(*id)) {
             let reason = format!(
-                "{refused}; and word {unknown} of the V# built in {operand:?} depends on more \
-                 than the draw's words and constants"
+                "{refused}; and word {unknown} of the descriptor built in {operand:?} depends \
+                 on more than the draw's words and constants"
             );
             return Err(self.error(instruction, FIELD_RESOURCE, reason));
         }

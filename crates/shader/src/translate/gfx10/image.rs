@@ -49,19 +49,27 @@ impl Translator<'_> {
         Err(self.error(instruction, FIELD_DIMENSION, reason))
     }
 
-    /// The image the instruction addresses: its first source is the T#.
+    /// The image the instruction addresses: its first source is the T#, in draw-call words or
+    /// in words the draw works out (`built`).
     fn shaped_resource(
         &mut self,
         instruction: &Instruction,
         control: &ShapedImage,
     ) -> Result<ValueId, Error> {
-        let descriptor =
-            self.descriptor(instruction, instruction.sources[0], IMAGE_DESCRIPTOR_DWORDS)?;
-        self.check_shape(instruction, &descriptor, control)?;
-        let kind = ValueKind::Image {
-            descriptor,
-            short_descriptor: false,
-            shape: control.shape,
+        let operand = instruction.sources[0];
+        let kind = match self.descriptor(instruction, operand, IMAGE_DESCRIPTOR_DWORDS) {
+            Ok(descriptor) => {
+                self.check_shape(instruction, &descriptor, control)?;
+                ValueKind::Image {
+                    descriptor,
+                    short_descriptor: false,
+                    shape: control.shape,
+                }
+            }
+            Err(refused) => ValueKind::BuiltImage {
+                descriptor: self.built(instruction, operand, refused)?,
+                shape: control.shape,
+            },
         };
         self.resource(ValueType::Image, kind)
     }

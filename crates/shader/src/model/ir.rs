@@ -183,6 +183,13 @@ pub enum ValueKind {
         short_descriptor: bool,
         shape: ImageShape,
     },
+    /// A T# whose eight words the draw works out, as `BuiltBuffer`'s: built in registers, or
+    /// loaded from a constant buffer at an offset the draw knows (`s_buffer_load_dwordx8`
+    /// with a register offset, as bindless tables are read). The shape is the instruction's.
+    BuiltImage {
+        descriptor: [ValueId; 8],
+        shape: ImageShape,
+    },
     Sampler {
         descriptor: WordPath,
     },

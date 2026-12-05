@@ -71,6 +71,9 @@ impl Evaluator<'_> {
             ValueKind::BuiltBuffer { descriptor } | ValueKind::BuiltSampler { descriptor } => {
                 (self.word(descriptor[0]), self.word(descriptor[1]))
             }
+            ValueKind::BuiltImage { descriptor, .. } => {
+                (self.word(descriptor[0]), self.word(descriptor[1]))
+            }
             other => panic!("{other:?}"),
         }
     }
@@ -164,7 +167,8 @@ impl Evaluator<'_> {
             | ValueKind::Image { .. }
             | ValueKind::Sampler { .. }
             | ValueKind::BuiltBuffer { .. }
-            | ValueKind::BuiltSampler { .. } => return Value::None,
+            | ValueKind::BuiltSampler { .. }
+            | ValueKind::BuiltImage { .. } => return Value::None,
             other => panic!("{other:?} is not evaluated"),
         })
     }

@@ -14,7 +14,7 @@
 use rspirv::spirv::{Capability, SelectionControl, Word};
 
 use super::{Emitter, backend_error};
-use crate::model::{Error, Operation, ValueId, ValueKind};
+use crate::model::{Error, Operation, ValueId};
 
 impl Emitter<'_> {
     /// Whether the program stores to the image: it is then declared a storage image.
@@ -55,7 +55,7 @@ impl Emitter<'_> {
         values: [ValueId; 4],
         guard: Option<ValueId>,
     ) -> Result<(), Error> {
-        let ValueKind::Image { shape, .. } = self.program.value(image)?.kind else {
+        let Some(shape) = self.program.value(image)?.kind.image_shape() else {
             return Err(Error::Spirv(format!("value {} is not an image", image.0)));
         };
         let image_type = self.storage_image_type(shape);

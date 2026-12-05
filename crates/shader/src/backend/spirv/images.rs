@@ -12,7 +12,7 @@ impl Emitter<'_> {
         &mut self,
         image: ValueId,
     ) -> Result<(Word, Word, ImageShape), Error> {
-        let ValueKind::Image { shape, .. } = self.program.value(image)?.kind else {
+        let Some(shape) = self.program.value(image)?.kind.image_shape() else {
             return Err(Error::Spirv(format!("value {} is not an image", image.0)));
         };
         if self.atomic(image) {

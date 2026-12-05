@@ -1,6 +1,7 @@
 //! The memory a dispatch must bind, from its V#s: what whoever runs it gives the check
 //! (`DispatchMemory::bindings`) and copies to and from the device.
 
+use super::built_buffers::built_words;
 use super::dispatch_module::{DispatchModule, refuse};
 use super::draw_values::{DrawValues, ReadDword};
 use super::{BoundMemory, Error, MemoryRange};
@@ -46,7 +47,8 @@ impl DispatchModule {
         Ok(found)
     }
 
-    /// Each image binding's T#, by binding. A short T# leaves its upper four words zero.
+    /// Each image binding's T#, by binding, those the dispatch works out last. A short T#
+    /// leaves its upper four words zero.
     pub fn image_words(
         &self,
         user_data: &[u32],
@@ -68,6 +70,10 @@ impl DispatchModule {
             }
             found.push((image.binding, words));
         }
+        let built = self.shader.built_image_values();
+        let built = built_words(&self.shader.ir, &built, &mut values)?;
+        let bindings = self.shader.resources.built_images.iter();
+        found.extend(bindings.map(|image| image.binding).zip(built));
         Ok(found)
     }
 }
