@@ -52,10 +52,15 @@ pub(crate) fn register(
             Arc::new(move |args| attribute_get(args, &attributes, read)),
         )?;
     }
-    let setters: [(&str, &str, Writer); 2] = [
+    let setters: [(&str, &str, Writer); 3] = [
         ("4+h9EzwKF4I", "scePthreadAttrSetschedpolicy", set_policy),
         ("3qxgM4ezETA", "scePthreadAttrSetaffinity", |a, mask| {
             a.affinity = mask;
+            true
+        }),
+        // Any size (shadPS4Plus `pthread_attr.cpp:205-211`).
+        ("El+cQ20DynU", "scePthreadAttrSetguardsize", |a, size| {
+            a.guard_size = size;
             true
         }),
     ];
