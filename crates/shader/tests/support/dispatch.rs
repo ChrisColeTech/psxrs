@@ -51,6 +51,17 @@ pub fn run<T>(
             range,
         });
     }
+    // Each image takes memory apart from the buffers' and the others'.
+    for (index, image) in module.resources().images.iter().enumerate() {
+        let range = MemoryRange {
+            address: address(64 + index),
+            bytes: BUFFER_BYTES.into(),
+        };
+        bindings.push(BoundMemory {
+            binding: image.binding,
+            range,
+        });
+    }
     let others = nothing_else();
     let dispatch = DispatchMemory {
         first_group: [0; 3],

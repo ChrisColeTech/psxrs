@@ -131,7 +131,9 @@ fn only_exports_colour(
     Ok(program.ir.block.iter().all(|operation| match operation {
         Operation::Export { target, .. } => matches!(target, ExportTarget::RenderTarget(_)),
         Operation::End => true,
-        Operation::StoreDword { .. } | Operation::Discard { .. } => false,
+        Operation::StoreDword { .. } | Operation::StoreTexel { .. } | Operation::Discard { .. } => {
+            false
+        }
     }))
 }
 

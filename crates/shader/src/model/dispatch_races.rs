@@ -63,6 +63,13 @@ impl DispatchModule {
             // The bytes that one step of the address moves.
             let (id, unit) = match access.place {
                 Place::Image => continue,
+                // Not yet: each coordinate's thread address, and that no two threads' texels
+                // are the same once the ones outside the image are dropped.
+                Place::Texel(_) => {
+                    return refuse(format!(
+                        "an image store through binding {binding} has no check yet"
+                    ));
+                }
                 Place::Dword(id) => (id, DWORD),
                 Place::Byte(id) => (id, 1),
             };

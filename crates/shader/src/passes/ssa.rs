@@ -80,6 +80,21 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
             require(program, *value, ValueType::U32)?;
             guarded(guard)
         }
+        Operation::StoreTexel {
+            image,
+            coordinates,
+            values,
+            guard,
+        } => {
+            require(program, *image, ValueType::Image)?;
+            for coordinate in coordinates {
+                require(program, *coordinate, ValueType::U32)?;
+            }
+            for value in values {
+                require(program, *value, ValueType::U32)?;
+            }
+            guarded(guard)
+        }
         Operation::Export { values, guard, .. } => {
             for value in values.iter().flatten() {
                 require(program, *value, ValueType::U32)?;

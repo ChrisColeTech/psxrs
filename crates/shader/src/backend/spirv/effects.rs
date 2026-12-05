@@ -147,6 +147,12 @@ impl Emitter<'_> {
                     value,
                     guard,
                 } => self.store_dword(*resource, *byte_offset, *value, *guard)?,
+                Operation::StoreTexel {
+                    image,
+                    coordinates,
+                    values,
+                    guard,
+                } => self.store_texel(*image, coordinates, *values, *guard)?,
                 Operation::Export {
                     target,
                     values,

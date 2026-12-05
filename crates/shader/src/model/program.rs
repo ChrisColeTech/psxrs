@@ -27,6 +27,14 @@ pub enum Operation {
         value: ValueId,
         guard: Option<ValueId>,
     },
+    /// `image_store`: four float channels to the texel at the integer coordinates. A texel
+    /// outside the image is not written (the console drops it).
+    StoreTexel {
+        image: ValueId,
+        coordinates: Vec<ValueId>,
+        values: [ValueId; 4],
+        guard: Option<ValueId>,
+    },
     /// Channels the instruction's enable mask leaves out are `None`.
     Export {
         target: ExportTarget,
@@ -51,6 +59,17 @@ impl Operation {
             } => [Some(*resource), Some(*byte_offset), Some(*value), *guard]
                 .into_iter()
                 .flatten()
+                .collect(),
+            Self::StoreTexel {
+                image,
+                coordinates,
+                values,
+                guard,
+            } => [*image]
+                .into_iter()
+                .chain(coordinates.iter().copied())
+                .chain(values.iter().copied())
+                .chain(*guard)
                 .collect(),
             Self::Export { values, guard, .. } => {
                 values.iter().chain([guard]).flatten().copied().collect()

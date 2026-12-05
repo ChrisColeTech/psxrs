@@ -27,6 +27,10 @@ impl Emitter<'_> {
         let ValueKind::Image { shape, .. } = self.program.value(image)?.kind else {
             return Err(Error::Spirv(format!("value {} is not an image", image.0)));
         };
+        if self.stored(image) {
+            let text = format!("image {} is stored to and read: no rule", image.0);
+            return Err(Error::Spirv(text));
+        }
         let variable = self.id(image)?;
         let image_type = self.image_type(shape);
         let loaded = self
@@ -168,6 +172,9 @@ impl Emitter<'_> {
             Some(lod) => self.id(lod)?,
             None => self.builder.constant_bit32(word, 0),
         };
+        if self.binary.stage == ShaderStage::Compute {
+            return self.fetch_inside(image, coordinates, lod);
+        }
         let lod = [Operand::IdRef(lod)];
         self.builder
             .image_fetch(
