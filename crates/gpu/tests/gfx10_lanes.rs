@@ -90,7 +90,7 @@ fn an_accepted_shape_gives_every_thread_its_lanes_value() {
     let name = context.device_name().expect("a device name");
     let (driver, bus) = (context.properties.driver_version, context.place.bus);
     println!("PCI bus {bus:02x}, {name}, driver {driver}");
-    let mut device = Compute::create(context).expect("a compute device");
+    let mut device = Compute::create(std::sync::Arc::new(context)).expect("a compute device");
     let mut failures = Vec::new();
     for shape in SHAPES.iter().filter(|shape| shape.accepted) {
         let program = translated(shape);

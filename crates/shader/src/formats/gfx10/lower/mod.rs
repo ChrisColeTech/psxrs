@@ -3,6 +3,7 @@
 //! names was checked to mean the same, or the operation has a rule of its own
 //! (`Class::Gfx10`), which no gfx7 rule can take. Everything else is refused.
 
+mod compares;
 mod export;
 mod image;
 mod memory;
@@ -66,7 +67,7 @@ fn own_record(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
 }
 
 /// Lowers one instruction, or refuses it.
-pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
+pub(crate) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     match instruction.encoding {
         Encoding::Sop2 | Encoding::Sop1 | Encoding::Sopc | Encoding::Sopp | Encoding::Sopk => {
             scalar::lower(instruction)

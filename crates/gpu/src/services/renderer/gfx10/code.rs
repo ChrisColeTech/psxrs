@@ -24,7 +24,12 @@ fn word(bytes: &[u8], at: usize) -> Option<u32> {
 /// The code in front of the footer at `footer`, if that is this program's.
 fn before(bytes: &[u8], footer: usize, checksum: u32) -> Option<&[u8]> {
     let length = word(bytes, footer + FOOTER_CODE_BYTES)? as usize;
+    // Constants the code reads may come before the debug block (GTA VI; shader's footer.rs).
+    let constants = word(bytes, footer + FOOTER_DATA_BYTES)? as usize;
     let debug = length.checked_next_multiple_of(DEBUG_ALIGNMENT)?;
+    let debug = debug
+        .checked_add(constants)?
+        .checked_next_multiple_of(DEBUG_ALIGNMENT)?;
     let matches = bytes.get(footer..)?.starts_with(&FOOTER_MAGIC)
         && word(bytes, footer + FOOTER_HASH) == Some(checksum)
         && length != 0
@@ -34,8 +39,8 @@ fn before(bytes: &[u8], footer: usize, checksum: u32) -> Option<&[u8]> {
     matches.then(|| &bytes[..length])
 }
 
-/// The code of the program that starts at `start`.
-pub(super) fn read(start: u64, checksum: u32, memory: &dyn GuestAccess) -> Result<Vec<u8>, Error> {
+/// The code of the program that starts at `start`: a draw's or a dispatch's.
+pub(crate) fn read(start: u64, checksum: u32, memory: &dyn GuestAccess) -> Result<Vec<u8>, Error> {
     let missing = |reason: String| {
         refuse(format!(
             "the program at {start:#x}: no footer with the checksum {checksum:08x} follows \

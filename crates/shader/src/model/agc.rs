@@ -76,6 +76,18 @@ pub struct AgcProgram {
     pub hash: u32,
 }
 
+/// What an executable or archive holds.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AgcPrograms {
+    pub programs: Vec<AgcProgram>,
+    /// Objects of a stage this reader doesn't read, by offset and stage number: the halves of
+    /// fused shaders (4, 6 and 8 in GTA VI), which a title fuses when it runs.
+    pub unread: Vec<(usize, u8)>,
+    /// Footers no program has. Only an unread object's footer may be left: there are never
+    /// more of these than unread objects.
+    pub unmatched_footers: usize,
+}
+
 /// The two programs of one effect.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AgcEffect {

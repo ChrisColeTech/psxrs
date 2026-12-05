@@ -29,11 +29,12 @@ pub(crate) fn typed_load_components(class: Class, opcode: u16) -> Option<u8> {
 /// Whether a dispatch's bounds rule covers an instruction (`model/dispatch_descriptors.rs`).
 /// For a vector buffer access, that means dwords with no record index and no `addr64`. It
 /// covers every other instruction: those that use memory have their own rules.
-pub(crate) fn is_raw(instruction: &Instruction) -> bool {
+/// Whether a dispatch's check has a bounds rule for the instruction: anything but a formatted
+/// access or `addr64`. A dword access with `idxen` is checked by its record (`RecordAccess`).
+pub(crate) fn has_dispatch_rule(instruction: &Instruction) -> bool {
     match (instruction.class, instruction.control) {
         (Class::Mubuf, Control::Buffer(control)) => {
             typed_load_components(instruction.class, instruction.opcode).is_none()
-                && !control.index_enable
                 && !control.address64
         }
         (Class::Mubuf | Class::Mtbuf, _) => false,

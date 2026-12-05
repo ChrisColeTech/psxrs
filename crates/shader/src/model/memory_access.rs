@@ -29,6 +29,8 @@ pub struct MemoryAccess {
     pub binding: u32,
     pub stores: bool,
     pub place: Place,
+    /// With `idxen`: the record's index and the dword's first byte inside it.
+    pub record: Option<(ValueId, ValueId)>,
 }
 
 /// Whether an operation may write memory. Every one but these counts, one added later
@@ -62,6 +64,11 @@ pub(crate) fn accesses(
         let found = plan.images.iter().find(|image| image.value == id);
         found.map(|image| image.binding).ok_or_else(|| unknown(id))
     };
+    let record = |place: ValueId| {
+        let mut records = program.records.iter();
+        let found = records.find(|record| record.place == place);
+        found.map(|record| (record.index, record.inside))
+    };
     let mut found = Vec::new();
     let emitted = program.values.iter().zip(live).filter(|(_, live)| **live);
     for (value, _) in emitted {
@@ -82,6 +89,7 @@ pub(crate) fn accesses(
             binding,
             stores: false,
             place,
+            record: place.value().and_then(record),
         });
     }
     for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
@@ -97,6 +105,7 @@ pub(crate) fn accesses(
             binding: buffer(*resource)?,
             stores: true,
             place: Place::Byte(*byte_offset),
+            record: record(*byte_offset),
         });
     }
     Ok(found)

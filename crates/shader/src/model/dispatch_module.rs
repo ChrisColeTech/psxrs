@@ -32,11 +32,7 @@ pub struct DispatchModule {
     pub(super) generation: Generation,
 }
 
-/// How many values each axis takes, and its largest one.
-pub(super) struct Threads {
-    pub counts: [u32; AXES],
-    pub largest: [u32; AXES],
-}
+pub(super) use super::dispatch_threads::Threads;
 
 pub(super) fn refuse<T>(reason: impl Into<String>) -> Result<T, Error> {
     Err(Error::Dispatch(reason.into()))
@@ -90,10 +86,16 @@ impl DispatchModule {
         }
     }
 
-    fn threads(&self, first: [u32; 3], groups: [u32; 3]) -> Result<Threads, Error> {
+    fn threads(&self, dispatch: &DispatchMemory<'_>, groups: [u32; 3]) -> Result<Threads, Error> {
+        let first = dispatch.first_group;
         let mut threads = Threads {
             counts: [0; AXES],
             largest: [0; AXES],
+            group: self.group_size,
+            limits: match dispatch.size {
+                DispatchSize::Threads(limits) => Some(limits),
+                DispatchSize::Groups(_) => None,
+            },
         };
         let sizes = self.group_size.into_iter().map(|size| (0, size));
         let axes = sizes.chain(first.into_iter().zip(groups));
@@ -142,7 +144,7 @@ impl DispatchModule {
     ) -> Result<CheckedDispatch<'a>, Error> {
         let others = dispatch.others.accesses()?;
         let groups = self.groups(dispatch)?;
-        let threads = self.threads(dispatch.first_group, groups)?;
+        let threads = self.threads(dispatch, groups)?;
         let mut tables = BTreeMap::new();
         let mut once = |address| *tables.entry(address).or_insert_with(|| read(address));
         let mut values = DrawValues::new(&self.shader.ir, dispatch.user_data, &mut once);

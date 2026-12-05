@@ -96,7 +96,10 @@ fn coverage_of_the_title() {
         let counts = stages.entry(stage).or_default();
         counts.programs += 1;
         match translate(named, &mut rejected, &mut need_check, &mut fingerprint) {
-            Ok(()) => counts.passed += 1,
+            Ok(()) => {
+                counts.passed += 1;
+                println!("{}: compiles ({stage})", named.name);
+            }
             Err(error) => {
                 println!("{}: {error}", named.name);
                 let names = counts.blockers.entry(blocker(&error)).or_default();

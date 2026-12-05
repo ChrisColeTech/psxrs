@@ -1,11 +1,15 @@
 //! A dispatch's descriptors, read once, and whether the module can use them.
 //!
-//! **Only a raw buffer (stride 0) has a bounds rule here, and only with no record index.**
-//! Every access must end by the V#'s record count, which is then in bytes. That is in range
-//! under gfx7's rule and gfx10's range checks 1 to 3, so the console wouldn't drop it.
-//! gfx10's check 0 drops every access to a buffer with stride 0, so it is refused. So are
-//! strides, swizzling, adding the lane number, and (at compile time) `idxen`, formats and
-//! `addr64`.
+//! **A raw buffer (stride 0) is accessed without a record index.** Every access must end by
+//! the V#'s record count, which is then in bytes. That is in range under gfx7's rule and
+//! gfx10's range checks 1 to 3, so the console wouldn't drop it. gfx10's check 0 drops every
+//! access to a buffer with stride 0, so it is refused.
+//!
+//! **A buffer with a stride is accessed with `idxen` only** (`RecordAccess`). Every access's
+//! index must be below the record count, and its dword must end inside its record. That is
+//! in range under gfx7's rule and gfx10's checks 0 and 1; checks 2 and 3 are refused with a
+//! stride. Swizzling, adding the lane number, and (at compile time) formats and `addr64`
+//! are refused.
 
 use super::dispatch_memory::DispatchMemory;
 use super::dispatch_module::{DispatchModule, refuse};
@@ -93,10 +97,18 @@ impl Descriptors {
         buffers.chain(self.images.iter().map(|image| image.0))
     }
 
-    /// How many bytes of a raw buffer are in range.
+    /// How many bytes from a buffer's address on are in range: the record count, times the
+    /// stride when there is one.
     pub fn size(&self, binding: u32) -> Option<u64> {
+        let (stride, records) = self.shape(binding)?;
+        Some(u64::from(stride.max(1)) * u64::from(records))
+    }
+
+    /// A buffer's stride (0 for a raw one) and record count.
+    pub fn shape(&self, binding: u32) -> Option<(u32, u32)> {
         let found = self.buffers.iter().find(|buffer| buffer.0 == binding);
-        found.map(|(_, descriptor)| descriptor[2].into())
+        let stride = |high: u32| high >> BUFFER_STRIDE_SHIFT & BUFFER_STRIDE_MASK;
+        found.map(|(_, descriptor)| (stride(descriptor[1]), descriptor[2]))
     }
 }
 
@@ -114,13 +126,17 @@ fn check_buffer(
         ));
     }
     let stride = high >> BUFFER_STRIDE_SHIFT & BUFFER_STRIDE_MASK;
-    if stride != 0 {
-        let text = format!("binding {binding}: a stride of {stride} has no bounds rule");
-        return refuse(text);
-    }
-    if generation == Generation::Gfx10 && control >> V_RANGE_SHIFT & V_TWO_BITS == 0 {
+    let range = control >> V_RANGE_SHIFT & V_TWO_BITS;
+    if generation == Generation::Gfx10 && stride == 0 && range == 0 {
         return refuse(format!(
             "binding {binding}: range check 0 drops every access with a stride of 0"
+        ));
+    }
+    // With a stride, checks 0 and 1 limit the index to the record count; check 0 also keeps
+    // an access inside its record. Every access is checked against both (`places`).
+    if generation == Generation::Gfx10 && stride != 0 && range > 1 {
+        return refuse(format!(
+            "binding {binding}: range check {range} with a stride of {stride} has no rule"
         ));
     }
     let address = u64::from(high & ADDRESS_HIGH_MASK) << u32::BITS | u64::from(low);

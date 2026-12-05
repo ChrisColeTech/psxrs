@@ -19,6 +19,7 @@ pub(super) struct Counts {
     flips: AtomicU64,
     labels: AtomicU64,
     htile_tests: AtomicU64,
+    dispatches: AtomicU64,
     printed: Mutex<Option<Instant>>,
 }
 
@@ -35,6 +36,8 @@ pub struct Gfx10Counts {
     /// Draws that tested depth on a surface with HTILE, against the host's image. If a picture
     /// with any of them is wrong, look at `renderer/gfx10/htile.rs` first.
     pub htile_tests: u64,
+    /// Dispatches that ran, or that compiled and passed their check and store nothing.
+    pub dispatches: u64,
 }
 
 impl Counts {
@@ -47,6 +50,7 @@ impl Counts {
             flips: count(&self.flips),
             labels: count(&self.labels),
             htile_tests: count(&self.htile_tests),
+            dispatches: count(&self.dispatches),
         }
     }
 
@@ -61,6 +65,7 @@ impl Counts {
                 &self.draws
             }
             Command::Flip { .. } => &self.flips,
+            Command::Dispatch { .. } | Command::DispatchIndirect { .. } => &self.dispatches,
             Command::Release { bytes, .. } if *bytes != 0 => &self.labels,
             _ => return,
         };
