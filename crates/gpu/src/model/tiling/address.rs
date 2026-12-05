@@ -51,6 +51,14 @@ impl Surface {
                 return u64::from(slice) * level.slice_bytes + row * bytes;
             }
             (Arrangement::Macro { split }, true) => split,
+            // `layout` has refused a mode without a rule, so there is one.
+            (Arrangement::Swizzled { mode }, _) => {
+                let thick = self.mode.order == Order::Thick;
+                return match super::Swizzle::new(mode, self.element_bytes, thick) {
+                    Ok(swizzle) => Self::swizzled_offset(&swizzle, level, at),
+                    Err(_) => u64::MAX,
+                };
+            }
             _ => return self.micro_offset(level, at),
         };
         let tile = MacroTile::new(self.element_bytes, split);

@@ -63,6 +63,9 @@ impl Surface {
             let bytes = self.element_bytes;
             return Err(Error::Unsupported(format!("elements of {bytes} bytes")));
         }
+        if let Arrangement::Swizzled { mode } = self.mode.arrangement {
+            return self.swizzled_layout(mode);
+        }
         let mut layout = SurfaceLayout {
             levels: Vec::new(),
             bytes: 0,
@@ -111,7 +114,8 @@ impl Surface {
                     step = 0;
                 }
             }
-            Arrangement::Micro => {}
+            // `layout` takes these to `swizzled_layout`.
+            Arrangement::Micro | Arrangement::Swizzled { .. } => {}
         }
         if !matches!(self.mode.arrangement, Arrangement::Linear { .. }) {
             rows = rows.next_multiple_of(MICRO_TILE);
@@ -162,6 +166,9 @@ impl Surface {
 
     /// A level's shown elements, slice after slice as tight rows, out of the surface's bytes.
     pub fn read_level(&self, bytes: &[u8], level: &Level, swizzle: u32) -> Result<Vec<u8>, Error> {
+        if let Arrangement::Swizzled { mode } = self.mode.arrangement {
+            return self.read_swizzled(bytes, level, mode);
+        }
         let size = self.element_bytes as usize;
         let elements = level.columns as usize * level.rows as usize * level.slices as usize;
         let mut out = Vec::with_capacity(elements * size);
