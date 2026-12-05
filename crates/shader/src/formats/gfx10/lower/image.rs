@@ -24,15 +24,26 @@ fn shape(instruction: &gfx10::Instruction, dimension: Dimension) -> Result<Image
     }
 }
 
-/// `image_sample` and `image_load`. The record's first two sources are the T# and the S#; the
-/// coordinates, in sequence or in separate registers, are in its control.
+/// `image_sample`, `image_load` and `image_store`. The record's first two sources are the T#
+/// and the S# (for a store, the T# and the first data register); the coordinates, in sequence
+/// or in separate registers, are in its control.
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     let gfx10::Control::Image(control) = instruction.control else {
         return Err(no_rule(instruction));
     };
-    if !READS.contains(&instruction.opcode) {
+    let store = instruction.opcode == mimg::IMAGE_STORE;
+    if !READS.contains(&instruction.opcode) && !store {
         return Err(no_rule(instruction));
     }
+    // A store's data registers come first (`formats/gfx10/image.rs`).
+    let (data, sources) = match store {
+        true => instruction
+            .sources
+            .split_first()
+            .map(|(data, rest)| (Some(*data), rest)),
+        false => Some((None, instruction.sources.as_slice())),
+    }
+    .ok_or_else(|| no_rule(instruction))?;
     if control.unnormalized && SAMPLES.contains(&instruction.opcode) {
         let reason = "unorm on a sample has no rule";
         return Err(refuse(instruction, FIELD_IMAGE_FLAGS, reason));
@@ -43,8 +54,7 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     }
     let shape = shape(instruction, control.dimension)?;
     let mut coordinates = [0; 3];
-    let (addresses, descriptors) = instruction
-        .sources
+    let (addresses, descriptors) = sources
         .split_at_checked(usize::from(control.addresses))
         .ok_or_else(|| no_rule(instruction))?;
     let count = shape.coordinates();
@@ -68,6 +78,9 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     lowered.sources = [Operand::None; 4];
     for (slot, descriptor) in lowered.sources.iter_mut().zip(descriptors) {
         *slot = operands::source(*descriptor);
+    }
+    if let Some(data) = data {
+        lowered.sources[1] = operands::source(data);
     }
     lowered.control = Control::ShapedImage(ShapedImage {
         shape,

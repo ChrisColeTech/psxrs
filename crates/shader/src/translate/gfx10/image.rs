@@ -1,11 +1,14 @@
 use super::operation;
-use crate::constants::gfx10::FIELD_DIMENSION;
+use crate::constants::gfx10::{FIELD_DIMENSION, FIELD_IMAGE_FLAGS};
 use crate::constants::gfx10_opcodes::mimg;
 use crate::constants::{IMAGE_DESCRIPTOR_DWORDS, IMAGE_TYPE_2D, IMAGE_TYPE_3D, IMAGE_TYPE_SHIFT};
 use crate::model::{
-    Error, ImageShape, Instruction, Operand, SampleLevel, ShapedImage, ValueKind, ValueType,
-    WordPath,
+    Error, ImageShape, Instruction, Operand, Operation, SampleLevel, ShapedImage, ValueId,
+    ValueKind, ValueType, WordPath,
 };
+
+/// A data mask with every channel.
+const ALL_CHANNELS: u8 = 0xf;
 use crate::translate::Translator;
 
 impl Translator<'_> {
@@ -57,6 +60,9 @@ impl Translator<'_> {
         for register in control.coordinates.into_iter().take(shape.coordinates()) {
             coordinates.push(self.read(instruction, Operand::Vgpr(register))?);
         }
+        if operation(instruction) == Some(("mimg", mimg::IMAGE_STORE)) {
+            return self.store_texel(instruction, control, image, coordinates);
+        }
         let kind = match operation(instruction) {
             // `image_sample_a` reads its S# as `image_sample` does (`lower/image.rs`).
             Some(("mimg", mimg::IMAGE_SAMPLE | mimg::IMAGE_SAMPLE_A)) => ValueKind::Sample {
@@ -76,5 +82,41 @@ impl Translator<'_> {
         };
         let vector = self.program.add_value(ValueType::Vector4, kind)?;
         self.write_channels(instruction, control.data_mask, vector)
+    }
+
+    /// `image_store` of all four channels from the data registers, in order. Another mask
+    /// would write some channels of a texel and keep the rest, which a storage image write
+    /// can't do: it is refused by name.
+    fn store_texel(
+        &mut self,
+        instruction: &Instruction,
+        control: ShapedImage,
+        image: ValueId,
+        coordinates: Vec<ValueId>,
+    ) -> Result<(), Error> {
+        if control.data_mask != ALL_CHANNELS {
+            let reason = format!("a store of channels {:#x} has no rule", control.data_mask);
+            return Err(self.error(instruction, FIELD_IMAGE_FLAGS, reason));
+        }
+        let Operand::Vgpr(first) = instruction.sources[1] else {
+            return Err(self.untranslated(instruction));
+        };
+        let mut values = [image; 4];
+        for (offset, value) in (0..).zip(values.iter_mut()) {
+            let register = first
+                .checked_add(offset)
+                .ok_or_else(|| self.untranslated(instruction))?;
+            *value = self.read(instruction, Operand::Vgpr(register))?;
+        }
+        self.check_effect(instruction)?;
+        let lane = self.lane()?;
+        let guard = (self.known(lane) != Some(true)).then_some(lane);
+        self.program.block.push(Operation::StoreTexel {
+            image,
+            coordinates,
+            values,
+            guard,
+        });
+        Ok(())
     }
 }

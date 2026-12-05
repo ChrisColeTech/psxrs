@@ -12,15 +12,30 @@ pub enum Place {
     Byte(ValueId),
     /// Anywhere in an image.
     Image,
+    /// The texel at these coordinates (one to three).
+    Texel([Option<ValueId>; 3]),
 }
 
 impl Place {
     pub(super) fn value(self) -> Option<ValueId> {
         match self {
             Self::Dword(id) | Self::Byte(id) => Some(id),
-            Self::Image => None,
+            Self::Image | Self::Texel(_) => None,
         }
     }
+}
+
+/// A store's coordinates as a place.
+fn texel(coordinates: &[ValueId]) -> Result<[Option<ValueId>; 3], Error> {
+    let mut place = [None; 3];
+    if coordinates.is_empty() || coordinates.len() > place.len() {
+        let text = format!("a texel store with {} coordinates", coordinates.len());
+        return Err(Error::Dispatch(text));
+    }
+    for (slot, coordinate) in place.iter_mut().zip(coordinates) {
+        *slot = Some(*coordinate);
+    }
+    Ok(place)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -93,6 +108,20 @@ pub(crate) fn accesses(
         });
     }
     for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
+        if let Operation::StoreTexel {
+            image: stored,
+            coordinates,
+            ..
+        } = operation
+        {
+            found.push(MemoryAccess {
+                binding: image(*stored)?,
+                stores: true,
+                place: Place::Texel(texel(coordinates)?),
+                record: None,
+            });
+            continue;
+        }
         let Operation::StoreDword {
             resource,
             byte_offset,

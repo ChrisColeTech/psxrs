@@ -866,6 +866,55 @@ to `0x104c3400d0`, **a gfx10 dispatch of [5, 5, 33] groups: compute programs do 
 the device yet**. So the frame after the load depends on compute (W-BUFFERS). Until that
 stop, every frame was still the four-draw empty frame (385 UI-pass draws, no texture).
 
+### Images for GTA VI's first dispatch (after W-BUFFERS, `f0365781`)
+
+**The program, `373d02fd`** (`shaders.rpf@9e93be9`, wave64, 1,936 instructions, group 8 x 8 x 1,
+RSRC2 `0xb88`: 4 user words, three group numbers, thread x and y). Its T#s come from a table
+at the pointer in `s[2:3]`: the image it loads at `+0`, the volume it stores at `+0x20`. The
+store is `image_store v[0:3], v[4:6], s[0:7] dmask:0xf dim:3D` with `v4 = group.x * 8 +
+thread.x`, `v5 = group.y * 8 + thread.y`, `v6 = group.z` (each thread its own texel). The two
+`image_load`s read texel `(1, 1)` of the 1 x 1 2D image, which is outside it, so the console
+answers 0 there.
+
+**Done (`5b2c16a7`, crates/shader, plus one match arm in `gpu` `renderer/gfx10/stage.rs`):**
+`image_store` with all four channels lowers and translates to `Operation::StoreTexel`, emitted
+as an `OpImageWrite` to a storage image (sampled 2, format from the bound view: needs the
+device feature `shaderStorageImageWriteWithoutFormat`) inside a branch that skips a texel
+outside `OpImageQuerySize`, and the lane's guard. A dispatch's `image_load` fetch clamps to
+texel 0 and answers 0 outside the mip (graphics fetches unchanged). A store of fewer channels,
+an image both stored and read, and a texel store's dispatch check are refused by name. Scan:
+`373d02fd` has a rule for every instruction. Tests: `shader/tests/gfx10_image_store.rs` (the
+3D store compiles to one `StoreTexel` of 3 coordinates and its check refuses by name; dmask
+0x7 refused; a dispatch's 2D fetch passes the check and the SPIR-V validator, which caught a
+vector select needing SPIR-V 1.4 on the way).
+
+**Handover, in order (the lead's three parts; part 1 is done above):**
+
+1. **The texel store's check** (`shader` `model/dispatch_races.rs`, the `Place::Texel` refusal):
+   take each coordinate's `ThreadAddress` (`thread_address.rs`, as `places` does for a
+   dword); refuse unless each coordinate follows a different thread axis with a factor of 1
+   (or the group number on an axis whose group size is 1), so two threads never name the same
+   texel; stores outside the image are dropped by the module, so no range refusal is needed.
+   The store's binding range must not overlap any load's (already in `check_overlaps`).
+2. **Images in the dispatch** (`gpu` `services/gfx10/dispatch/`): `buffer_memory` gives buffers
+   only; each image binding needs its `BoundMemory` (all the memory its T# takes: base address
+   `<< 8`, the size from width, height, depth, format and swizzle mode), and `device::run`
+   needs image bindings: `platform::Compute` (`services/platform/dispatch.rs`) takes storage
+   buffers and one uniform today, and needs sampled images (with a sampler-less fetch:
+   `VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE`) and storage images, plus the device feature above.
+3. **Guest images on the device**: the 2D load reads the T#'s memory and untiles it
+   (`SW_4KB_S`, swizzle mode 5; `model/tiling` has gfx7 modes only; AnyPS5 / rps5e for the
+   gfx10 swizzle equations), formats 56 (`8_8_8_8_UNORM`) and 71 (`16_16_16_16_FLOAT`). The 3D
+   volume the dispatch stores is **kept on the device** like a render target (`Rendered` /
+   `renderer/gfx10/surfaces`), keyed by its T#'s address, so the draws that sample it later
+   read the device image and never guest memory; a dispatch that writes it records the
+   target as drawn. Then the device test on `373d02fd` itself (like `gpu`
+   `tests/gfx10_dispatch_title.rs`, with T#s in a table at `s[2:3]`), then `gta6-smoke`.
+
+Before each launch: `precheck.ps1` in the session's scratch folder (foreground window and user
+idle time, game processes, bus 04 apps, top CPU over 5 s); runs with `quiet_play.py`, the
+branch host, `--source D:\Projects\psxrs\target\packages\gta6-slots`.
+
 **Unproven / next.** Whether GTA VI's first visible frame needs anything from the GPU side
 is still open, because no run has got past the load yet. When SaveData lands: run again and read
 the draw log for textured draws, and look again at the p5/p6 slowdown with
