@@ -37,7 +37,7 @@ const NAME_LIMIT: usize = 255;
 /// The children of the host folder `root/relative`; None when it is not a directory.
 pub(crate) fn host(root: &Path, relative: &str) -> Result<Option<Listing>, String> {
     let path = root.join(relative);
-    if !path.is_dir() {
+    if !crate::mount::host_can_hold(relative) || !path.is_dir() {
         return Ok(None);
     }
     let mut listing = Listing::new();
