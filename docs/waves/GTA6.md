@@ -13,8 +13,11 @@ Owner, 2026-12-05: "see how far we get with gta6, what breaks and what we need t
 create a plan and execute." So: build it in full with the current code, run it with
 `scripts/play.py` (`gta6-smoke`, later `gta6-play`), write down where it stops, plan the stops
 in order with their size, then fix them one after another toward the playable standard (past
-the intro, minutes of movement at 60 fps, a correct picture, no crash). Neptunia and Tetris must
-not regress: `tetris-play` and `neptunia-play` once on bus 04 before each merge-ready batch.
+the intro, minutes of movement at a steady 30 fps, a correct picture, no crash). **GTA VI is
+frame-limited to 30 fps on the console** (owner, 2026-12-05, through the lead): frame times
+are measured against 33.3 ms, 30 fps is the target and not a shortfall, the game's own cap is
+never removed or bypassed, and 60 fps is a later enhancement outside this goal. Neptunia and
+Tetris must not regress: `tetris-play` and `neptunia-play` once on bus 04 before each merge-ready batch.
 
 Method (docs/04 section 4): a unit test for each fix, the real run as proof; a relink instead of
 a rebuild when only host or runner code changed. No game patches and no draw skipping
@@ -84,7 +87,7 @@ correct it. Size: S (hours), M (a day), L (days).
 | 9 | Small services and dialogs | AppContent 8, VideoOut 7, SaveData 9, Share, TextToSpeech2, Ime, dialogs, Pad trigger effects | M | relink |
 | 10 | PSML upscaler | libScePsml_mfsr2 9: contexts and a dispatch that scales (bilinear first) | M | relink |
 | 11 | Shaders | whatever gfx10 forms GTA VI's programs use beyond Tetris's; F9 (create-time shader work), since the game stops itself when a frame holds 30 s | L | relink |
-| 12 | Speed | toward 60 fps once it plays; GTA VI's draw count is far above Tetris's | L | relink |
+| 12 | Speed | a steady 30 fps (the game's cap) once it plays; GTA VI's draw count is far above Tetris's | L | relink |
 
 Only #2 changes generated code; everything after it is host, runner or library work that a relink
 brings in (12 s).
