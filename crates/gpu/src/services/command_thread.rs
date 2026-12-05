@@ -7,26 +7,18 @@
 //! when it happens, every queued job after it is dropped, and the guest's next call answers it,
 //! so the run stops where it would have, one call later.
 
-use std::collections::VecDeque;
+mod queue;
+
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{JoinHandle, ThreadId};
 
 use os::RegistryError;
+use queue::Queue;
 
 /// What the thread runs.
 pub type Job = Box<dyn FnOnce() -> Result<(), RegistryError> + Send>;
 
 const NAME: &str = "gpu-commands";
-
-#[derive(Default)]
-struct Queue {
-    jobs: VecDeque<(Job, bool)>,
-    /// Frame boundaries queued or running.
-    frames: usize,
-    running: bool,
-    stopped: bool,
-    failed: Option<RegistryError>,
-}
 
 #[derive(Default)]
 struct Shared {
@@ -75,14 +67,14 @@ impl Shared {
                 .unwrap_or_else(|_| Err(refused("a queued job panicked")));
             let Ok(mut queue) = self.lock() else { return };
             queue.running = false;
+            queue.ended += 1;
             queue.frames -= usize::from(frame);
             if let Err(error) = done
                 && queue.failed.is_none()
             {
                 eprintln!("{NAME}: {error}");
                 queue.failed = Some(error);
-                queue.jobs.clear();
-                queue.frames = 0;
+                queue.drop_jobs();
             }
             self.progress.notify_all();
         }
@@ -124,8 +116,9 @@ impl CommandThread {
             return job();
         }
         let mut queue = self.shared.lock()?;
-        answer(&queue)?;
+        queue.answer()?;
         queue.jobs.push_back((job, frame));
+        queue.queued += 1;
         queue.frames += usize::from(frame);
         self.shared.work.notify_one();
         Ok(())
@@ -136,9 +129,11 @@ impl CommandThread {
         self.wait_until(|queue| queue.frames <= ahead)
     }
 
-    /// Waits until every queued job has run.
+    /// Waits until every job queued before the call has run. Jobs queued while it waits are not
+    /// waited for: a title that keeps submitting would starve a wait for an empty queue.
     pub fn drain(&self) -> Result<(), RegistryError> {
-        self.wait_until(|queue| queue.jobs.is_empty() && !queue.running)
+        let before = self.shared.lock()?.queued;
+        self.wait_until(|queue| queue.ended >= before)
     }
 
     fn wait_until(&self, done: impl Fn(&Queue) -> bool) -> Result<(), RegistryError> {
@@ -146,17 +141,18 @@ impl CommandThread {
             return Ok(());
         }
         let queue = self.shared.lock()?;
-        let waiting = |queue: &mut Queue| answer(queue).is_ok() && !done(queue);
+        let waiting = |queue: &mut Queue| queue.answer().is_ok() && !done(queue);
         let queue = self.shared.progress.wait_while(queue, waiting);
-        answer(&*queue.map_err(|_| refused("the queue's lock is poisoned"))?)
+        queue
+            .map_err(|_| refused("the queue's lock is poisoned"))?
+            .answer()
     }
 
     /// Takes no more jobs, drops the queued ones, and waits for the running one to end.
     pub fn stop(&self) {
         if let Ok(mut queue) = self.shared.lock() {
             queue.stopped = true;
-            queue.jobs.clear();
-            queue.frames = 0;
+            queue.drop_jobs();
             self.shared.work.notify_all();
             self.shared.progress.notify_all();
         }
@@ -168,21 +164,6 @@ impl CommandThread {
             let _ = worker.join();
         }
     }
-}
-
-/// The kept failure, or the stop, as the guest's call's answer.
-fn answer(queue: &Queue) -> Result<(), RegistryError> {
-    if let Some(error) = &queue.failed {
-        return Err(error.clone());
-    }
-    if queue.stopped {
-        return Err(RegistryError::new(
-            os::LIFECYCLE_STOP,
-            NAME,
-            "the command thread has stopped",
-        ));
-    }
-    Ok(())
 }
 
 impl Drop for CommandThread {
