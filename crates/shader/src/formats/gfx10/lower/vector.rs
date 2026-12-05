@@ -96,7 +96,7 @@ fn modifiers(instruction: &gfx10::Instruction) -> Result<Control, Error> {
 fn modifiers_only(instruction: &gfx10::Instruction) -> Result<Control, Error> {
     let (output, clamp) = match &instruction.control {
         gfx10::Control::None => (0, false),
-        gfx10::Control::Output { output, clamp } => (*output, *clamp),
+        gfx10::Control::Output { output, clamp, .. } => (*output, *clamp),
         gfx10::Control::Sdwa(control) => (control.output, control.clamp),
         _ => return Err(no_rule(instruction)),
     };
@@ -129,6 +129,9 @@ fn modifiers_only(instruction: &gfx10::Instruction) -> Result<Control, Error> {
 }
 
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
+    if super::half::has_rule(instruction.operation) {
+        return super::half::lower(instruction);
+    }
     let key = (instruction.operation.class, instruction.operation.number);
     let same = SAME
         .iter()

@@ -129,12 +129,25 @@ pub enum Control {
         globally_coherent: bool,
         device_coherent: bool,
     },
-    /// VOP3 result modifiers, with the same scale numbers as SDWA.
+    /// VOP3 result modifiers, with the same scale numbers as SDWA. `halves` (`op_sel`, 16-bit
+    /// operations only): bits 0 to 2 pick each source's high half, bit 3 the destination's.
     Output {
         output: u8,
         clamp: bool,
+        halves: u8,
     },
     Sdwa(SdwaControl),
+    /// VOP3P: one bit per source in each field. `op_sel` picks the half the low result (or
+    /// a mixed source) reads, `op_sel_hi` the half the high result reads (a mixed source:
+    /// whether it is a 16-bit float). `neg_lo` and `neg_hi` negate those halves; for the mixed
+    /// forms `neg_hi` is the absolute value.
+    Packed {
+        op_sel: u8,
+        op_sel_hi: u8,
+        neg_lo: u8,
+        neg_hi: u8,
+        clamp: bool,
+    },
     Interpolate {
         attribute: u8,
         channel: u8,

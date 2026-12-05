@@ -27,6 +27,11 @@ pub const FLOATS: [u32; 9] = [
     0xc080_0000,
     0x3e22_f983,
 ];
+/// The same operands as a 16-bit source reads them: the 16-bit float in the low half, 0 above
+/// it (rps5e `translate/operand.rs` `src_f16_word`; 1/(2 pi) is LLVM's `0x3118`).
+pub const HALF_FLOATS: [u32; 9] = [
+    0x3800, 0xb800, 0x3c00, 0xbc00, 0x4000, 0xc000, 0x4400, 0xc400, 0x3118,
+];
 pub const DPP8: u32 = 233;
 pub const DPP8_FETCH_INACTIVE: u32 = 234;
 pub const SDWA: u32 = 249;
@@ -103,6 +108,9 @@ pub const FIELD_DIMENSION: &str = "image dimension";
 pub const FIELD_IMAGE_FLAGS: &str = "image flags";
 pub const FIELD_BUFFER_FLAGS: &str = "buffer flags";
 pub const FIELD_FLAT: &str = "global access";
+pub const FIELD_PACKED: &str = "packed math";
+/// VOP3P: bits 23 to 25 of the first word are clear (the prefix is nine bits).
+pub const VOP3P_RESERVED: u32 = 0x0380_0000;
 /// How many bytes from a global load's pointer the module binds: a design limit of this
 /// translator, not a console value (`translate/gfx10/global.rs`).
 pub const GLOBAL_WINDOW_BYTES: u32 = 0x1_0000;

@@ -5,15 +5,14 @@ use crate::constants::opcodes::vop;
 
 /// Operations that are gfx7's, with gfx7's rule (`translate/vector_tables.rs`,
 /// `vector_composite.rs`, `vector_carry.rs`, `cube.rs`). gfx10 only renames the carry forms,
-/// whose carry it names as gfx7's long forms do.
+/// whose carry it names as gfx7's long forms do. The 16-bit float conversions are not here:
+/// gfx10 keeps the other half of a 16-bit result, where gfx7 clears it (`lower/half.rs`).
 #[rustfmt::skip]
-pub(super) const SAME_MORE: [(&str, u16, u16); 31] = [
+pub(super) const SAME_MORE: [(&str, u16, u16); 29] = [
     ("vop3", own3::V_ADD_CO_U32, vop::V_ADD_I32),
     ("vop3", own3::V_SUB_CO_U32, vop::V_SUB_I32),
     ("vop3", own3::V_SUBREV_CO_U32, vop::V_SUBREV_I32),
     ("vop2", own2::V_SUBREV_CO_CI_U32, vop::V_SUBBREV_U32),
-    ("vop1", own1::V_CVT_F16_F32, vop::V_CVT_F16_F32),
-    ("vop1", own1::V_CVT_F32_F16, vop::V_CVT_F32_F16),
     ("vop1", own1::V_CVT_OFF_F32_I4, vop::V_CVT_OFF_F32_I4),
     ("vop1", own1::V_CVT_F32_UBYTE0, vop::V_CVT_F32_UBYTE0),
     ("vop1", own1::V_CVT_F32_UBYTE1, vop::V_CVT_F32_UBYTE1),

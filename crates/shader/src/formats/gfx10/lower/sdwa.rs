@@ -38,6 +38,24 @@ pub(super) fn parts(
     Ok(with(sdwa, true, (absolute, negate)))
 }
 
+/// A 16-bit float operation's parts. A float modifier acts on the 16-bit float a word select
+/// reads (rps5e `src_f16`); on a byte it is refused, as for every other operation.
+pub(super) fn half_parts(
+    instruction: &gfx10::Instruction,
+    sdwa: &SdwaControl,
+    absolute: u8,
+    negate: u8,
+) -> Result<Control, Error> {
+    for (index, select) in sdwa.sources.iter().enumerate() {
+        let byte = matches!(select, Some(SdwaSelect::Byte(_)));
+        if byte && (absolute | negate) & 1 << index != 0 {
+            let reason = "a float modifier on a byte of a register has no rule";
+            return Err(refuse(instruction, FIELD_SDWA, reason));
+        }
+    }
+    Ok(with(sdwa, true, (absolute, negate)))
+}
+
 fn with(sdwa: &SdwaControl, long: bool, (absolute, negate): (u8, u8)) -> Control {
     let source = |index: usize| SdwaSource {
         select: sdwa.sources[index].unwrap_or(SdwaSelect::Dword),
