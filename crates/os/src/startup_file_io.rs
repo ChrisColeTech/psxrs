@@ -168,7 +168,13 @@ fn file_length(file: &dyn FileSource, name: &'static str) -> Result<u64, Registr
 }
 
 /// `struct stat`: mode at 8, mtime seconds at 40, size at 72, blocks at 80, block size at 88.
-fn stat(mode: u16, size: u64, blocks: u64, block_size: u32, modified: u64) -> [u8; STAT_SIZE] {
+pub(crate) fn stat(
+    mode: u16,
+    size: u64,
+    blocks: u64,
+    block_size: u32,
+    modified: u64,
+) -> [u8; STAT_SIZE] {
     let mut out = [0u8; STAT_SIZE];
     out[8..10].copy_from_slice(&mode.to_le_bytes());
     out[40..48].copy_from_slice(&modified.to_le_bytes());
@@ -178,7 +184,7 @@ fn stat(mode: u16, size: u64, blocks: u64, block_size: u32, modified: u64) -> [u
     out
 }
 
-fn file_stat(size: u64, modified: u64) -> [u8; STAT_SIZE] {
+pub(crate) fn file_stat(size: u64, modified: u64) -> [u8; STAT_SIZE] {
     stat(0o100_777, size, size.div_ceil(512), 512, modified)
 }
 
