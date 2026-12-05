@@ -34,9 +34,32 @@ pub const DRAM_ROW: u32 = 1024;
 pub const MACRO_MODES: [(u32, u32, u32); 5] =
     [(4, 16, 4), (2, 16, 2), (1, 16, 2), (1, 16, 2), (1, 8, 1)];
 
+/// The PS5's thin mip tails (`model/tiling/mips.rs`): each level's element place (x, y, x,
+/// y...) in a 4 KiB tail block, by element size (1 to 16 bytes), from the first level in the
+/// tail on. A 64 KiB block's tail has four larger places first (`TAIL_64K_FIRST`), then these.
+/// A thick tail slot's place is counted in units of `THICK_TAIL_UNIT` elements.
+/// reference-matched: rps5e `ps5gpu/src/tiling_layout.rs:125-142,262`.
+pub const TAIL_4K: [[u32; 16]; 5] = [
+    [32, 0, 16, 32, 0, 48, 0, 32, 16, 16, 16, 0, 0, 16, 0, 0],
+    [32, 0, 16, 16, 0, 24, 0, 16, 16, 8, 16, 0, 0, 8, 0, 0],
+    [16, 0, 8, 16, 0, 24, 0, 16, 8, 8, 8, 0, 0, 8, 0, 0],
+    [16, 0, 8, 8, 0, 12, 0, 8, 8, 4, 8, 0, 0, 4, 0, 0],
+    [8, 0, 4, 8, 0, 12, 0, 8, 4, 4, 4, 0, 0, 4, 0, 0],
+];
+pub const TAIL_64K_FIRST: [[u32; 8]; 5] = [
+    [128, 0, 0, 128, 64, 0, 0, 64],
+    [128, 0, 0, 64, 64, 0, 0, 32],
+    [64, 0, 0, 64, 32, 0, 0, 32],
+    [64, 0, 0, 32, 32, 0, 0, 16],
+    [32, 0, 0, 32, 16, 0, 0, 16],
+];
+pub const THICK_TAIL_UNIT: [[u32; 2]; 5] = [[8, 4], [4, 4], [4, 4], [4, 2], [2, 2]];
+
 /// T# image types.
+pub const IMAGE_1D: u32 = 8;
 pub const IMAGE_2D: u32 = 9;
 pub const IMAGE_3D: u32 = 10;
 pub const IMAGE_CUBE: u32 = 11;
+pub const IMAGE_1D_ARRAY: u32 = 12;
 pub const IMAGE_2D_ARRAY: u32 = 13;
 pub const CUBE_FACES: u32 = 6;

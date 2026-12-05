@@ -8,6 +8,7 @@ use os::GuestAccess;
 use shader::ImageShape;
 
 use super::DeviceRenderer;
+use crate::constants::tiling::IMAGE_3D;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::model::gfx10::descriptors::{Image, sampler};
@@ -27,12 +28,29 @@ pub(crate) struct DispatchTexture {
     pub read: bool,
 }
 
-/// The texture a T# describes in memory, and all the bytes it covers there.
-pub(crate) fn image_memory(words: [u32; 8]) -> Result<(Texture, u64), Error> {
+/// The texture a T# describes in memory, all the bytes its surface covers there, and the span
+/// of the levels and layers it shows (from its address, and its bytes): what a dispatch can
+/// reach through it. A volume's is all of it.
+pub(crate) fn image_memory(words: [u32; 8]) -> Result<(Texture, u64, (u64, u64)), Error> {
     let image = Image::from_words(words).map_err(Error::Unsupported)?;
     let texture = image.in_memory().map_err(Error::Unsupported)?;
-    let bytes = texture.surface()?.layout()?.bytes;
-    Ok((texture, bytes))
+    let layout = texture.surface()?.layout()?;
+    let levels = (0..).zip(&layout.levels);
+    let shown = levels.filter(|(it, _)| (texture.base_level..=texture.last_level).contains(it));
+    let spans = shown.map(|(_, level)| (level.offset, level.offset + level.slice_bytes));
+    let (low, high) = spans.fold((u64::MAX, 0), |(low, high), it| {
+        (low.min(it.0), high.max(it.1))
+    });
+    let layer = layout.levels.first().map_or(0, |it| it.layer_bytes);
+    let (first, last) = (texture.base_layer, texture.last_layer);
+    let span = match texture.kind == IMAGE_3D || low >= high {
+        true => (0, layout.bytes),
+        false => {
+            let start = u64::from(first) * layer + low;
+            (start, u64::from(last) * layer + high - start)
+        }
+    };
+    Ok((texture, layout.bytes, span))
 }
 
 /// A dispatch's S#s as the device's samplers, by binding, as a draw's are made.
@@ -54,19 +72,16 @@ pub(crate) fn stored_image(texture: &Texture, bytes: u64) -> StoredImage {
     }
 }
 
-/// The texels of level 0, as tight rows.
-fn texels(texture: &Texture, bytes: u64, guest: &dyn GuestAccess) -> Result<Vec<u8>, Error> {
+/// Every level's texels, as tight rows, slice after slice.
+fn texels(texture: &Texture, bytes: u64, guest: &dyn GuestAccess) -> Result<Vec<Vec<u8>>, Error> {
     let surface = texture.surface()?;
     let layout = surface.layout()?;
     let mut raw = vec![0; usize::try_from(bytes).unwrap_or(usize::MAX)];
     guest.read(texture.address, &mut raw)?;
-    let level = layout.levels.first().ok_or_else(|| {
-        Error::Request(format!(
-            "the texture at {:#x} has no level",
-            texture.address
-        ))
-    })?;
-    surface.read_level(&raw, level, 0)
+    let levels = layout.levels.iter();
+    levels
+        .map(|level| surface.read_level(&raw, level, 0))
+        .collect()
 }
 
 impl DeviceRenderer {
@@ -81,12 +96,12 @@ impl DeviceRenderer {
         let mut images = Vec::with_capacity(bound.len());
         let mut found = Vec::with_capacity(bound.len());
         for it in bound {
-            let (texture, bytes) = image_memory(it.words)?;
-            let (key, channels) = stored_key(&texture, it.shape)?;
+            let (texture, bytes, _) = image_memory(it.words)?;
+            let (key, view) = stored_key(&texture, it.shape)?;
             images.push(DispatchImage {
                 binding: it.binding,
                 key,
-                channels,
+                view,
                 stored: it.stored,
                 read: it.read,
                 texels: None,

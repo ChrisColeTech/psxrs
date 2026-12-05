@@ -61,6 +61,14 @@ impl TSharp {
         }
     }
 
+    /// Showing `level` alone of the same surface.
+    pub fn shown(self, level: u32) -> Self {
+        Self {
+            levels: (level, level),
+            ..self
+        }
+    }
+
     pub fn words(&self) -> [u32; 8] {
         let [width, height, depth] = self.size.map(|it| it - 1);
         let selects = 4 | 5 << 3 | 6 << 6 | 7 << 9;

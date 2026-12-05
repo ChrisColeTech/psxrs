@@ -111,41 +111,26 @@ impl Surface {
         Swizzle::new(mode, self.element_bytes, self.mode.order == Order::Thick)
     }
 
-    /// The layout in swizzle mode `mode`. Only one level is built: gfx10's small levels share
-    /// blocks (the mip tail), which isn't.
+    /// The layout in swizzle mode `mode`, every level (`mips.rs`). A pitch past the width
+    /// (a linear surface's) and padding have no place here.
     pub(super) fn swizzled_layout(&self, mode: u32) -> Result<SurfaceLayout, Error> {
-        if self.levels != 1 || self.padded {
-            let text = format!("{self:?}: levels, or padding, in swizzle mode {mode}");
+        if self.padded || self.pitch != self.width {
+            let text = format!("{self:?}: a pitch, or padding, in swizzle mode {mode}");
             return Err(Error::Unsupported(text));
         }
-        let [width, height, depth] = self.swizzle(mode)?.block;
-        let stored = |size: u32, block: u32| size.div_ceil(self.block).next_multiple_of(block);
-        let (pitch, rows) = (stored(self.pitch, width), stored(self.height, height));
-        let level = Level {
-            columns: self.width.div_ceil(self.block),
-            rows: self.height.div_ceil(self.block),
-            slices: self.depth * self.layers,
-            pitch,
-            macro_tiled: false,
-            offset: 0,
-            slice_bytes: u64::from(pitch) * u64::from(rows) * u64::from(self.element_bytes),
-        };
-        let slices = self.depth.next_multiple_of(depth) * self.layers;
-        Ok(SurfaceLayout {
-            bytes: level.slice_bytes * u64::from(slices),
-            levels: vec![level],
-        })
+        Ok(self.chain(&self.swizzle(mode)?, self.mode.order == Order::Thick))
     }
 
     /// The byte offset from the level's start of the element at `at` (x, y, and a slice: a
     /// volume's z or a layer).
     pub(super) fn swizzled_offset(swizzle: &Swizzle, level: &Level, at: [u32; 3]) -> u64 {
         let [x, y, slice] = at;
+        let (x, y) = (x + level.tail[0], y + level.tail[1]);
         let [width, height, depth] = swizzle.block;
         let across = u64::from(level.pitch / width);
         let index = u64::from(y / height) * across + u64::from(x / width);
-        let group = u64::from(slice / depth) * level.slice_bytes * u64::from(depth);
-        group + index * swizzle.block_bytes() + swizzle.inside(at)
+        let group = u64::from(slice / depth) * level.layer_bytes;
+        group + index * swizzle.block_bytes() + swizzle.inside([x, y, slice])
     }
 
     /// As `read_level`, in swizzle mode `mode`.

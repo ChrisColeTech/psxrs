@@ -55,8 +55,9 @@ fn another_channel_layout_pitch_or_level_is_refused() {
     assert!(error.contains("swizzle mode 27"), "{error}");
     let mut pitched = plane(AT, SIZE);
     pitched[4] = 255;
+    // Levels shown from one past the surface's last (word 5 holds one level).
     let mut levels = plane(AT, SIZE);
-    levels[3] |= 1 << 16;
+    levels[3] |= 1 << 12 | 1 << 16;
     let mut format = plane(AT, SIZE);
     // 8_USCALED: the modules read floats.
     format[1] += 2 << 20;

@@ -61,17 +61,19 @@ impl DeviceRenderer {
         self.rendered.stored.forget(at);
         let surface = image.texture.surface()?;
         let layout = surface.layout()?;
-        let level = layout
-            .levels
-            .first()
-            .ok_or_else(|| Error::Request(format!("the stored image at {at:#x} has no level")))?;
         let texel = u64::from(surface.element_bytes);
         let taken = self.recorder.device()?.take_stored(at, texel)?;
-        let texels = taken
+        let levels = taken
             .ok_or_else(|| Error::Driver(format!("the device keeps no stored image at {at:#x}")))?;
+        if levels.len() != layout.levels.len() {
+            let text = format!("the stored image at {at:#x} has {} levels", levels.len());
+            return Err(Error::Driver(text));
+        }
         let mut raw = vec![0; usize::try_from(image.bytes).unwrap_or(usize::MAX)];
         guest.read(at, &mut raw)?;
-        surface.write_level(&mut raw, level, 0, &texels)?;
+        for (level, texels) in layout.levels.iter().zip(&levels) {
+            surface.write_level(&mut raw, level, 0, texels)?;
+        }
         guest.write(at, &raw)?;
         Ok(())
     }

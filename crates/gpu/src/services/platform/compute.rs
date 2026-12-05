@@ -91,7 +91,7 @@ impl Compute {
             buffers.push(buffer);
         }
         let buffer_kinds = bindings.iter().map(|it| (it.binding, it.kind.descriptor()));
-        let image_kinds = images.iter().map(|it| (it.binding, it.descriptor()));
+        let image_kinds = images.iter().flat_map(BoundImage::kinds);
         let sampler = vk::DescriptorType::SAMPLER;
         let sampler_kinds = samplers.iter().map(|it| (it.0, sampler));
         let kinds: Vec<_> = buffer_kinds

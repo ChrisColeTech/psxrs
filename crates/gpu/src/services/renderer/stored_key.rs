@@ -8,4 +8,7 @@ pub(crate) struct StoredKey {
     pub format: vk::Format,
     pub extent: vk::Extent3D,
     pub volume: bool,
+    pub line: bool,
+    pub levels: u32,
+    pub layers: u32,
 }

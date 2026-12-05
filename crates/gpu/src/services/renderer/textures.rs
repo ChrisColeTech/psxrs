@@ -118,6 +118,8 @@ pub(crate) fn texture(
         ));
     };
     let kind = match (shape, texture.kind) {
+        (ImageShape::Line, IMAGE_1D) => vk::ImageViewType::TYPE_1D,
+        (ImageShape::LineLayers, IMAGE_1D_ARRAY) => vk::ImageViewType::TYPE_1D_ARRAY,
         (ImageShape::Plane, IMAGE_2D) => vk::ImageViewType::TYPE_2D,
         (ImageShape::Layers, IMAGE_CUBE | IMAGE_2D_ARRAY) => vk::ImageViewType::TYPE_2D_ARRAY,
         (ImageShape::Volume, IMAGE_3D) => vk::ImageViewType::TYPE_3D,
@@ -141,6 +143,7 @@ pub(crate) fn texture(
         swizzle,
         surface,
         volume: texture.kind == IMAGE_3D,
+        line: matches!(texture.kind, IMAGE_1D | IMAGE_1D_ARRAY),
         format,
     };
     let view = TextureView {
@@ -155,16 +158,17 @@ pub(crate) fn texture(
     Ok((key, view))
 }
 
-/// The device image a texture is kept as when a dispatch stores to it, and its channel
-/// selects as a program addressing it as `shape` reads it. A draw that samples the image later
-/// finds it by the same key.
+/// The device image a texture is kept as when a dispatch stores to it, and the part of it a
+/// program addressing it as `shape` reads. The key is the whole surface's (every level and
+/// layer), so a T# that shows other levels or layers of it finds the same image; a draw that
+/// samples the image later finds it by the same key.
 pub(crate) fn stored_key(
     texture: &Texture,
     shape: ImageShape,
-) -> Result<(StoredKey, vk::ComponentMapping), Error> {
+) -> Result<(StoredKey, TextureView), Error> {
     let (key, view) = self::texture(texture, shape)?;
     let depth = if key.volume { texture.depth } else { 1 };
-    let key = StoredKey {
+    let stored = StoredKey {
         address: texture.address,
         format: key.format,
         extent: vk::Extent3D {
@@ -173,6 +177,9 @@ pub(crate) fn stored_key(
             depth,
         },
         volume: key.volume,
+        line: key.line,
+        levels: key.surface.levels,
+        layers: key.surface.layers,
     };
-    Ok((key, view.channels))
+    Ok((stored, view))
 }

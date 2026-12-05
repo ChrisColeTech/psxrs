@@ -5,6 +5,7 @@
 mod address;
 mod layout;
 mod macro_tile;
+mod mips;
 mod swizzle;
 mod write;
 

@@ -16,6 +16,8 @@ pub(in crate::services::platform) struct Parts {
     pub layers: u32,
     /// `None` is a 2D image.
     pub depth: Option<u32>,
+    /// A 1D image (one texel high), which 1D views need.
+    pub line: bool,
 }
 
 /// A device image with its memory and a whole-image view; `layout` is where the last command
@@ -45,6 +47,7 @@ impl Image {
             levels: 1,
             layers: 1,
             depth: None,
+            line: false,
         };
         Self::with_parts(context, format, extent, one, usage, aspect)
     }
@@ -57,10 +60,12 @@ impl Image {
         usage: vk::ImageUsageFlags,
         aspect: vk::ImageAspectFlags,
     ) -> Result<Self, Error> {
-        let (image_type, view_type) = match (parts.depth, parts.layers) {
-            (Some(_), _) => (vk::ImageType::TYPE_3D, vk::ImageViewType::TYPE_3D),
-            (None, 1) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D),
-            (None, _) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D_ARRAY),
+        let (image_type, view_type) = match (parts.depth, parts.line, parts.layers) {
+            (Some(_), _, _) => (vk::ImageType::TYPE_3D, vk::ImageViewType::TYPE_3D),
+            (None, true, 1) => (vk::ImageType::TYPE_1D, vk::ImageViewType::TYPE_1D),
+            (None, true, _) => (vk::ImageType::TYPE_1D, vk::ImageViewType::TYPE_1D_ARRAY),
+            (None, false, 1) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D),
+            (None, false, _) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D_ARRAY),
         };
         let info = vk::ImageCreateInfo::default()
             .image_type(image_type)

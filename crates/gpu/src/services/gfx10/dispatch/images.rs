@@ -18,10 +18,10 @@ pub(super) fn bind(
     let words = module.image_words(user_data, read).map_err(shader)?;
     let mut found = Vec::with_capacity(words.len());
     for (binding, words) in words {
-        let (texture, bytes) = image_memory(words)
+        let (texture, _, (start, bytes)) = image_memory(words)
             .map_err(|error| refused(&format!("binds an image it can't: {error}")))?;
         let range = MemoryRange {
-            address: texture.address,
+            address: texture.address + start,
             bytes,
         };
         bindings.push(BoundMemory { binding, range });

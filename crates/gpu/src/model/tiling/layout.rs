@@ -40,6 +40,11 @@ pub struct Level {
     pub macro_tiled: bool,
     pub offset: u64,
     pub slice_bytes: u64,
+    /// The PS5's: bytes from one slice (a thick block's slices) of the level to the next,
+    /// since each slice holds every level; and where the level's elements start inside the
+    /// block the smallest levels share (the mip tail), or 0.
+    pub layer_bytes: u64,
+    pub tail: [u32; 2],
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -140,6 +145,8 @@ impl Surface {
             macro_tiled,
             offset,
             slice_bytes: slice(pitch, rows),
+            layer_bytes: slice(pitch, rows) * u64::from(thickness),
+            tail: [0; 2],
         };
         (placed, depth * pad(self.layers))
     }

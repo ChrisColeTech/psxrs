@@ -59,13 +59,20 @@ fn filter(title: &Title, code: &Program, source: TSharp, level: f32, target: TSh
     submitted.unwrap_or_else(|error| panic!("the dispatch: {error}"));
 }
 
-/// The 32 x 32 target's texels, after a copy reads its memory.
-fn stored(title: &Title, target: TSharp) -> Vec<[f32; 4]> {
+/// A level of the target's texels, after a copy reads its memory.
+fn stored(title: &Title, target: TSharp, level: usize) -> Vec<[f32; 4]> {
     title
         .submit(&[copy(target.address, OUT)])
         .expect("the copy");
-    let read = floats(&target.read(title, 0));
+    let read = floats(&target.read(title, level));
     read.as_chunks::<4>().0.to_vec()
+}
+
+/// Each 32 x 32 texel's centre is between four of a 64 x 64 level's, which bilinear weighs
+/// alike.
+fn halved(x: u32, y: u32) -> [f32; 4] {
+    let (x, y) = (2.0 * x as f32 + 0.5, 2.0 * y as f32 + 0.5);
+    [x, y, x * y / 64.0, 1.0]
 }
 
 fn wrong(found: &[[f32; 4]], expected: impl Fn(u32, u32) -> [f32; 4]) -> usize {
@@ -95,10 +102,40 @@ fn a_bilinear_sample_through_a_built_sampler_halves_an_image() {
     title.put(TARGET, &vec![POISON; target.bytes()]);
     source.write(&title, 0, &texels(64, source_texel));
     filter(&title, &code, source, 0.0, target);
-    // Each target texel's centre is between four source texels, which bilinear weighs alike.
-    let expected = |x: u32, y: u32| {
-        let (x, y) = (2.0 * x as f32 + 0.5, 2.0 * y as f32 + 0.5);
-        [x, y, x * y / 64.0, 1.0]
+    assert_eq!(wrong(&stored(&title, target, 0), halved), 0, "texels");
+}
+
+#[test]
+fn a_sample_at_level_one_reads_that_level() {
+    let (Some(code), Some(title)) = (program("shaders.rpf@eaf7031"), Title::new()) else {
+        println!("skipped: set PSXRS_VULKAN=1 and PSXRS_GFX10_TITLE");
+        return;
     };
-    assert_eq!(wrong(&stored(&title, target), expected), 0, "texels");
+    let source = TSharp::new(SOURCE, RGBA32_FLOAT, TYPE_2D, [64, 64, 1]).levels(2);
+    let target = TSharp::new(TARGET, RGBA32_FLOAT, TYPE_2D, [32, 32, 1]);
+    title.put(TARGET, &vec![POISON; target.bytes()]);
+    source.write(&title, 0, &texels(64, |_, _| [1000.0; 4]));
+    source.write(&title, 1, &texels(32, source_texel));
+    // At level 1 each target texel's centre is one of level 1's.
+    filter(&title, &code, source, 1.0, target);
+    assert_eq!(wrong(&stored(&title, target, 0), source_texel), 0, "texels");
+}
+
+/// GTA VI's own use of the filter: the next level of one surface from the one before. The
+/// device keeps the surface whole; one binding samples level 0, the other stores level 1.
+#[test]
+fn a_dispatch_filters_a_surfaces_level_into_its_next() {
+    let (Some(code), Some(title)) = (program("shaders.rpf@eaf7031"), Title::new()) else {
+        println!("skipped: set PSXRS_VULKAN=1 and PSXRS_GFX10_TITLE");
+        return;
+    };
+    let surface = TSharp::new(SOURCE, RGBA32_FLOAT, TYPE_2D, [64, 64, 1]).levels(2);
+    let (source, target) = (surface.shown(0), surface.shown(1));
+    title.put(SOURCE, &vec![POISON; surface.bytes()]);
+    surface.write(&title, 0, &texels(64, source_texel));
+    filter(&title, &code, source, 0.0, target);
+    assert_eq!(wrong(&stored(&title, target, 1), halved), 0, "level 1");
+    let level = floats(&surface.read(&title, 0));
+    let expected = floats(&texels(64, source_texel));
+    assert_eq!(level, expected, "level 0 as it was");
 }

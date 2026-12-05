@@ -1,34 +1,42 @@
-//! The images a dispatch binds (`Compute::run_images`). A sampled one is read through a
-//! sampled-image descriptor, with no sampler (a fetch); a stored one through a storage-image
-//! descriptor, whose view has the image's own format and no channel selects (a storage view
-//! may not have any). Texels to copy in go first; a stored image is left ready to be sampled,
-//! after a barrier, since later draws read it (`render/stored.rs`).
+//! The images a dispatch binds (`Compute::run_images`). One device image may be bound at
+//! several bindings (a level it samples, another it stores to). A sampled binding is read
+//! through a sampled-image descriptor, with no sampler (a fetch) or with one; a stored one
+//! through a storage-image descriptor, whose view is one level with the image's own format
+//! and no channel selects (a storage view may not have any). Texels to copy in go first, every
+//! level; an image with a stored binding is in the general layout for the dispatch, and is
+//! left ready to be sampled, after a barrier, since later draws read it (`render/stored.rs`).
 
 use std::sync::Arc;
 
 use ash::vk;
 
 use super::context::Context;
-use super::resources::{HostBuffer, Image, layers};
+use super::resources::{HostBuffer, Image};
 use crate::model::Error;
 
-/// One image as a dispatch binds it.
+/// One device image as a dispatch binds it, at one binding or more.
 pub(crate) struct BoundImage<'a> {
-    pub(super) binding: u32,
     pub(super) image: &'a mut Image,
-    pub(super) view: vk::ImageView,
-    pub(super) extent: vk::Extent3D,
+    /// Some binding stores to it.
     pub(super) stored: bool,
-    /// Texels to copy in before the dispatch, as tight rows.
-    pub(super) upload: Option<HostBuffer>,
+    /// Texels to copy in before the dispatch, and where each level's are.
+    pub(super) upload: Option<(HostBuffer, Vec<vk::BufferImageCopy>)>,
+    /// Each binding's view, and whether that binding stores.
+    pub(super) views: Vec<(u32, vk::ImageView, bool)>,
+}
+
+fn descriptor(stores: bool) -> vk::DescriptorType {
+    match stores {
+        true => vk::DescriptorType::STORAGE_IMAGE,
+        false => vk::DescriptorType::SAMPLED_IMAGE,
+    }
 }
 
 impl BoundImage<'_> {
-    pub(super) fn descriptor(&self) -> vk::DescriptorType {
-        match self.stored {
-            true => vk::DescriptorType::STORAGE_IMAGE,
-            false => vk::DescriptorType::SAMPLED_IMAGE,
-        }
+    /// Each binding and its descriptor type.
+    pub(super) fn kinds(&self) -> impl Iterator<Item = (u32, vk::DescriptorType)> + '_ {
+        let views = self.views.iter();
+        views.map(|(binding, _, stores)| (*binding, descriptor(*stores)))
     }
 
     fn layout(&self) -> vk::ImageLayout {
@@ -38,40 +46,39 @@ impl BoundImage<'_> {
         }
     }
 
-    /// Points the set's binding at the image.
+    /// Points the set's bindings at the image's views.
     pub(super) fn write(&self, device: &ash::Device, set: vk::DescriptorSet) {
-        let info = [vk::DescriptorImageInfo::default()
-            .image_view(self.view)
-            .image_layout(self.layout())];
-        let write = [vk::WriteDescriptorSet::default()
-            .dst_set(set)
-            .dst_binding(self.binding)
-            .descriptor_type(self.descriptor())
-            .image_info(&info)];
-        // SAFETY: the set and the view are live, and no submitted work uses the set.
-        unsafe { device.update_descriptor_sets(&write, &[]) };
+        for &(binding, view, stores) in &self.views {
+            let info = [vk::DescriptorImageInfo::default()
+                .image_view(view)
+                .image_layout(self.layout())];
+            let write = [vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(binding)
+                .descriptor_type(descriptor(stores))
+                .image_info(&info)];
+            // SAFETY: the set and the view are live, and no submitted work uses the set.
+            unsafe { device.update_descriptor_sets(&write, &[]) };
+        }
     }
 
     /// Records the copy of its texels, then the layout the dispatch uses, after everything
     /// before it.
     pub(super) fn before(&mut self, device: &ash::Device, command: vk::CommandBuffer) {
-        if let Some(upload) = &self.upload {
+        if let Some((upload, regions)) = &self.upload {
             let writing = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
             self.image.attach(command, writing);
-            let region = [vk::BufferImageCopy::default()
-                .image_subresource(layers(self.image.aspect))
-                .image_extent(self.extent)];
-            // SAFETY: the image is in the transfer layout, and the buffer holds its texels as
-            // tight rows (`staged`); both live until the device is done.
+            // SAFETY: the image is in the transfer layout, and the buffer holds each region's
+            // texels as tight rows (`staged`); both live until the device is done.
             unsafe {
                 let (buffer, image) = (upload.buffer, self.image.image);
-                device.cmd_copy_buffer_to_image(command, buffer, image, writing, &region);
+                device.cmd_copy_buffer_to_image(command, buffer, image, writing, regions);
             }
         }
         self.image.attach(command, self.layout());
     }
 
-    /// A stored image is sampled by later draws.
+    /// An image a dispatch stored to is sampled by later draws.
     pub(super) fn after(&mut self, command: vk::CommandBuffer) {
         if self.stored {
             self.image
