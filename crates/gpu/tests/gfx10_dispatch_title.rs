@@ -74,7 +74,8 @@ fn a_titles_copy_program_copies_every_record_on_the_device() {
     };
     title.put(PROGRAM, &words::program(&code, hash));
     let source: Vec<u8> = (0..THREADS)
-        .flat_map(|index| ((index * 0x0101_0101) ^ 0x5a5a_0000).to_le_bytes())
+        // Wrapping: past index 254 the pattern's top byte overflows, which is all it needs.
+        .flat_map(|index| (index.wrapping_mul(0x0101_0101) ^ 0x5a5a_0000).to_le_bytes())
         .collect();
     title.put(SOURCE, &source);
     let size = source.len();

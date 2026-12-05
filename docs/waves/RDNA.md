@@ -1289,6 +1289,11 @@ operation whose result is placed.
 960 → **1,004**. PS4: fingerprint `e25a52b21ceb6470` over all modules of the eight titles,
 unchanged.
 
+After merging `gameplay-60fps` at `5d262a92` (device images): the same counts, fmt, clippy
+and the workspace tests clean. `gpu gfx10_dispatch_title` built its source pattern with a
+multiply that overflows past record 254 (a debug-build panic); it wraps now: on bus 02 in a
+debug build, 1,000 records, 0 bytes wrong, and 999 records refused by name.
+
 **Next (ranked the same way):** VOP3P (`v_fma_mix*`, `v_pk_*`), cross-lane (DPP, `permlane`,
 `ds_swizzle`/`bpermute` against the 64-lane interpreter, since the device's subgroup is 32),
 MTBUF loads (813 compute first blockers), global addresses in a register pair and global
