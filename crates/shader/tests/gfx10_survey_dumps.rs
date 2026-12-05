@@ -29,6 +29,7 @@ fn rule_for_the_name(instruction: &Instruction) -> Option<bool> {
         Encoding::Mubuf => Class::Mubuf,
         Encoding::Mimg => Class::Mimg,
         Encoding::Exp => Class::Exp,
+        Encoding::Ds => Class::Ds,
         // gfx7 has no global loads.
         Encoding::Flat => return None,
     };

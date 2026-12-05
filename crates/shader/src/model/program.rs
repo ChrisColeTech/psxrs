@@ -1,4 +1,4 @@
-use super::{Error, FormattedLoad, ValueId, ValueKind, ValueType, WordPath};
+use super::{Error, FormattedLoad, SharedOp, ValueId, ValueKind, ValueType, WordPath};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Value {
@@ -45,6 +45,22 @@ pub enum Operation {
     Discard {
         unless: ValueId,
     },
+    /// One dword of the group's shared memory (LDS); past its end nothing happens. An update
+    /// returns the word it found in `result`, a `ValueKind::SharedResult`, when one is read.
+    Shared {
+        op: SharedOp,
+        dword: ValueId,
+        value: ValueId,
+        guard: Option<ValueId>,
+        result: Option<ValueId>,
+    },
+    /// Every thread of the group gets here before any goes on, when `group`; otherwise only
+    /// this thread's own shared-memory accesses are ordered. The values from `after` on are
+    /// computed after it.
+    Barrier {
+        after: u32,
+        group: bool,
+    },
     End,
 }
 
@@ -75,7 +91,16 @@ impl Operation {
                 values.iter().chain([guard]).flatten().copied().collect()
             }
             Self::Discard { unless } => vec![*unless],
-            Self::End => Vec::new(),
+            Self::Shared {
+                dword,
+                value,
+                guard,
+                ..
+            } => [Some(*dword), Some(*value), *guard]
+                .into_iter()
+                .flatten()
+                .collect(),
+            Self::Barrier { .. } | Self::End => Vec::new(),
         }
     }
 }

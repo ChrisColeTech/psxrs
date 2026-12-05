@@ -46,8 +46,14 @@ fn classes_and_opcodes_outside_the_table() {
         (&[0xb101_0005], "SOPK opcode", "2"),
         // v_fma_mix_f32 v1, v2, v3, v4
         (&[0xcc20_0001, 0x0412_0702], "instruction class", "VOP3P"),
-        // ds_read_b32 v1, v2
-        (&[0xd8d8_0000, 0x0100_0002], "instruction class", "DS"),
+        // ds_append v1: DS is read, this opcode isn't
+        (&[0xd8f8_0000, 0x0100_0000], "DS opcode", "0x3e"),
+        // ds_write_b32 v1, v0 gds
+        (
+            &[0xd836_0000, 0x0000_0001],
+            "shared memory",
+            "global data share",
+        ),
         // tbuffer_load_format_x v1, v2, s[0:3], 0 format:[BUF_FMT_32_FLOAT] idxen
         (&[0xe8b0_2000, 0x8000_0102], "instruction class", "MTBUF"),
         // v_mul_hi_u32_u24_e32 v1, v2, v3

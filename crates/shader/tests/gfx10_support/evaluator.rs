@@ -241,9 +241,8 @@ pub fn run(program: &Program, world: &World) -> Evaluation {
                 evaluation.exports.push((*target, words));
             }
             Operation::Export { .. } | Operation::End => {}
-            Operation::StoreDword { .. } | Operation::StoreTexel { .. } => {
-                panic!("{operation:?}")
-            }
+            // Stores and shared memory: not evaluated for one lane.
+            other => panic!("{other:?}"),
         }
     }
     evaluation

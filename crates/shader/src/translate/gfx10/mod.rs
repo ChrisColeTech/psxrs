@@ -9,6 +9,7 @@ mod formatted;
 mod formatted_store;
 mod global;
 mod image;
+mod lane_slots;
 mod lanes;
 mod layer;
 mod pack;
@@ -16,11 +17,16 @@ mod scalar;
 mod scalar_bits;
 mod scalar_math;
 mod scalar_ops;
+mod shared_narrow;
+mod shared_ops;
+mod shared_rows;
 mod vector;
 mod vector_ops;
 
 use super::Translator;
-use crate::constants::gfx10_opcodes::{OPERATIONS, mubuf, sop1, sop2, vop1, vop2, vop3, vopc};
+use crate::constants::gfx10_opcodes::{
+    OPERATIONS, mubuf, sop1, sop2, sopp, vop1, vop2, vop3, vopc,
+};
 use crate::model::{Control, Error, Instruction};
 
 /// Outcome masks of a compare, beside those in `constants`.
@@ -50,6 +56,10 @@ impl Translator<'_> {
         };
         match operation {
             ("flat", number) => self.global_load(instruction, number),
+            ("ds", number) if shared_rows::has_rule(number) => {
+                self.data_share_row(instruction, number)
+            }
+            ("sopp", sopp::S_BARRIER) => self.group_barrier(instruction),
             ("sop2", sop2::S_BFE_U32) => self.scalar_field(instruction),
             ("sop2", sop2::S_BFE_U64) => self.scalar_long_field(instruction),
             ("sop2", sop2::S_LSHL_B64) => self.scalar_long_shift(instruction),
@@ -69,6 +79,8 @@ impl Translator<'_> {
                 self.scalar_integer(instruction, operation)
             }
             ("vop1", vop1::V_READFIRSTLANE_B32) => self.first_lane(instruction),
+            ("vop3", vop3::V_READLANE_B32) => self.read_lane(instruction),
+            ("vop3", vop3::V_WRITELANE_B32) => self.write_lane(instruction),
             ("vopc", vopc::V_CMP_CLASS_F32) => self.class_compare(instruction, false),
             ("vopc", vopc::V_CMPX_CLASS_F32) => self.class_compare(instruction, true),
             // Every other `v_cmpx_*`: gfx10 numbers its outcomes as gfx7 does.

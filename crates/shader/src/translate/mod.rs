@@ -31,6 +31,10 @@ mod registers;
 mod scalar;
 mod scalar_masks;
 mod scalar_tables;
+mod shared;
+mod shared_loops;
+mod shared_state;
+mod start;
 mod typed;
 mod vector;
 mod vector_carry;
@@ -42,7 +46,7 @@ mod wave;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::constants::{DWORD_BYTES, FIELD_BRANCH, FIELD_OPCODE, SOPP_BRANCHES, opcodes::sopp};
+use crate::constants::{DWORD_BYTES, FIELD_OPCODE, SOPP_BRANCHES, opcodes::sopp};
 use crate::formats::typed_load_components;
 use crate::model::{
     Class, Error, Generation, Instruction, Operation, Program, ShaderBinary, ValueId, ValueKind,
@@ -53,7 +57,8 @@ pub(crate) use coverage::has_translation;
 use iterate::Frame;
 use loops::LoopPlan;
 pub(crate) use loops::plan as loop_plan;
-use registers::{Registers, Slot};
+use registers::Registers;
+pub(crate) use start::translate;
 
 /// Turns decoded instructions into IR, tracking which value every register holds.
 pub(crate) struct Translator<'a> {
@@ -81,42 +86,7 @@ pub(crate) struct Translator<'a> {
     /// The first effect since the last start or end of a loop (`order.rs`).
     stretch: usize,
     doubts: doubts::Doubts,
-}
-
-pub(crate) fn translate(
-    binary: &ShaderBinary,
-    instructions: &[Instruction],
-) -> Result<Program, Error> {
-    let mut translator = Translator {
-        program: Program::default(),
-        binary,
-        registers: Registers::entry(binary),
-        constants: HashMap::new(),
-        resources: HashMap::new(),
-        flags: [None; 2],
-        bits: HashMap::new(),
-        active: ValueId(0),
-        not_empty: None,
-        pending: BTreeMap::new(),
-        faces: HashSet::new(),
-        plan: LoopPlan::default(),
-        frames: Vec::new(),
-        stretch: 0,
-        doubts: doubts::Doubts::default(),
-    };
-    // Every lane the hardware starts a program on is on.
-    let on = translator.flag(true)?;
-    translator.active = on;
-    translator.registers.exec = Slot::Value(on);
-    translator.check_branches(instructions)?;
-    translator.plan = loops::plan(instructions).map_err(|refusal| {
-        let mnemonic = control_graph::index_at(instructions, refusal.offset)
-            .map_or_else(String::new, |index| instructions[index].mnemonic());
-        let reason = format!("{mnemonic}: {}", refusal.reason);
-        Error::decode(binary.generation, refusal.offset, FIELD_BRANCH, reason)
-    })?;
-    translator.run(instructions, 0..instructions.len(), false)?;
-    Ok(translator.program)
+    shared: shared::Shared,
 }
 
 impl Translator<'_> {

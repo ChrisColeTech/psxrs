@@ -60,11 +60,15 @@ pub struct MemoryAccess {
 }
 
 /// Whether an operation may write memory. Every one but these counts, one added later
-/// included.
+/// included. The group's shared memory isn't the console's memory: no binding is it.
 pub(crate) fn writes_memory(operation: &Operation) -> bool {
     !matches!(
         operation,
-        Operation::Export { .. } | Operation::Discard { .. } | Operation::End
+        Operation::Export { .. }
+            | Operation::Discard { .. }
+            | Operation::Shared { .. }
+            | Operation::Barrier { .. }
+            | Operation::End
     )
 }
 

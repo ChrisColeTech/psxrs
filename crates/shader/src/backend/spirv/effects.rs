@@ -159,6 +159,16 @@ impl Emitter<'_> {
                     guard,
                 } => self.export(*target, *values, *guard)?,
                 Operation::Discard { unless } => self.discard(*unless)?,
+                Operation::Shared {
+                    op,
+                    dword,
+                    value,
+                    guard,
+                    result,
+                } => self.shared_effect(*op, *dword, *value, *guard, *result)?,
+                Operation::Barrier { group: true, .. } => self.group_barrier()?,
+                // Only orders this thread's values after its effects (`loops.rs`, `stretch`).
+                Operation::Barrier { group: false, .. } => {}
                 Operation::End => self.builder.ret().map_err(backend_error)?,
             }
         }

@@ -14,6 +14,7 @@ pub mod operations;
 pub mod pixel;
 pub mod scalar_cases;
 pub mod scan;
+pub mod shared_program;
 pub mod text;
 pub mod title;
 pub mod vertex;

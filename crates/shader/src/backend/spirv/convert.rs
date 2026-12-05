@@ -12,6 +12,31 @@ const UNSIGNED_LIMIT: f32 = 4_294_967_296.0;
 const UNSIGNED_LAST: f32 = 4_294_967_040.0;
 
 impl Emitter<'_> {
+    /// The value as an `OpTypeFloat 32`.
+    pub fn float(&mut self, value: ValueId) -> Result<Word, Error> {
+        if let Some(id) = self.floats.get(&value.0) {
+            return Ok(*id);
+        }
+        let word = self.id(value)?;
+        let float = self
+            .builder
+            .bitcast(self.types.float, None, word)
+            .map_err(backend_error)?;
+        self.floats.insert(value.0, float);
+        Ok(float)
+    }
+
+    /// Records a float result for value `index` and its word view.
+    pub fn set_float(&mut self, index: usize, float: Word) -> Result<(), Error> {
+        let word = self
+            .builder
+            .bitcast(self.types.word, None, float)
+            .map_err(backend_error)?;
+        self.floats.insert(index as u32, float);
+        self.ids[index] = Some(word);
+        Ok(())
+    }
+
     /// Float to integer the way the hardware does it: toward zero, saturating, NaN to 0.
     /// SPIR-V leaves an out-of-range conversion undefined, so the float is clamped into range
     /// first and the top of the range is patched to the integer maximum.

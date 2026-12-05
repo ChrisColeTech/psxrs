@@ -77,6 +77,23 @@ pub enum TernaryOp {
     FusedMultiplyAdd,
 }
 
+/// What an `Operation::Shared` does to its dword: replace it, or one atomic update with the
+/// value.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum SharedOp {
+    Store,
+    Add,
+    Subtract,
+    SignedMinimum,
+    SignedMaximum,
+    UnsignedMinimum,
+    UnsignedMaximum,
+    And,
+    Or,
+    Xor,
+    Exchange,
+}
+
 /// How a compare reads its two words.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Domain {

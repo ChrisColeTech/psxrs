@@ -106,6 +106,7 @@ pub const GLOBAL_WINDOW_BYTES: u32 = 0x1_0000;
 /// The fourth word of the V# a global load reads through: range check 3 (raw), format 77
 /// (32-bit float x4) and the selects x, y, z, w, which `BufferShape::of` takes.
 pub const GLOBAL_CONTROL: u32 = 3 << 28 | 77 << 12 | 0xfac;
+pub const FIELD_SHARED: &str = "shared memory";
 pub const FIELD_LOWERING: &str = "translation";
 pub const NOT_LOWERED: &str = "no gfx10 translation rule";
 pub const NO_END: &str = "the program does not end at s_endpgm";

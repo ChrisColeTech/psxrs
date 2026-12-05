@@ -77,9 +77,12 @@ fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
         let error = reason(dispatched(&words));
         assert!(error.contains("has no bounds rule"), "{name}: {error}");
     }
+    // gfx10's `s_barrier` has a rule (`gfx10_shared`); gfx7's doesn't.
+    let barrier = [OFFSET, 0xbf8a_0000];
+    assert!(compile_dispatch(&binary(Generation::Gfx7, ShaderStage::Compute, &barrier)).is_err());
+    // Without LDS_SIZE, a data-share store has nothing to store to.
     for (name, words) in [
-        ("s_barrier", &[0xbf8a_0000][..]),
-        ("buffer_atomic_add", &[0xe0c8_1000, 0x8000_0001]),
+        ("buffer_atomic_add", &[0xe0c8_1000, 0x8000_0001][..]),
         ("ds_write_b32", &[0xd834_0000, 0x0000_0001]),
         ("ds_write_b32 gds", &[0xd836_0000, 0x0000_0001]),
         ("ds_append gds", &[0xd8fa_0000, 0]),

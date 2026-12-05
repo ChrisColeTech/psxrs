@@ -61,6 +61,8 @@ pub enum Encoding {
     Exp,
     /// Global loads: `Control::Immediate` holds the signed 12-bit offset as encoded.
     Flat,
+    /// The data share: `Control::Immediate` holds the two offsets, the second in the high byte.
+    Ds,
 }
 
 /// One row of the gfx10 opcode table.

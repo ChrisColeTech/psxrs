@@ -59,7 +59,7 @@ pub use instruction::{
 pub use ir::{FetchedWord, ValueId, ValueKind, ValueType};
 pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
-pub use ops::{BinaryOp, Domain, LogicOp, TernaryOp, UnaryOp};
+pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, TernaryOp, UnaryOp};
 pub use plan::{
     BufferResource, BuiltResource, CompiledShader, DrawWord, FetchedResource, ImageResource,
     ResourcePlan, SamplerResource,

@@ -24,7 +24,9 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         | ValueKind::FetchedWord { .. }
         | ValueKind::VertexInput { .. }
         | ValueKind::InterpolationSetup { .. }
+        | ValueKind::SharedResult
         | ValueKind::Attribute { .. } => (WORD, vec![]),
+        ValueKind::SharedWord { .. } => (WORD, vec![WORD]),
         ValueKind::Flag(_) => (BIT, vec![]),
         ValueKind::Carried => (if value.ty == BIT { BIT } else { WORD }, vec![]),
         ValueKind::Unary { .. }
@@ -102,7 +104,27 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
             guarded(guard)
         }
         Operation::Discard { unless } => require(program, *unless, ValueType::Bool),
-        Operation::End => Ok(()),
+        Operation::Shared {
+            dword,
+            value,
+            guard,
+            result,
+            ..
+        } => {
+            require(program, *dword, ValueType::U32)?;
+            require(program, *value, ValueType::U32)?;
+            if let Some(result) = result
+                && program.value(*result)?.kind != ValueKind::SharedResult
+            {
+                let text = format!("value {} is not a shared update's result", result.0);
+                return Err(Error::InvalidIr(text));
+            }
+            guarded(guard)
+        }
+        Operation::Barrier { after, .. } if *after as usize > program.values.len() => Err(
+            Error::InvalidIr(format!("a barrier after value {after}, past the arena")),
+        ),
+        Operation::Barrier { .. } | Operation::End => Ok(()),
     }
 }
 
