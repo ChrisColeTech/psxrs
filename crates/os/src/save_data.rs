@@ -6,15 +6,20 @@
 //! `savedata_error.h`; each file here names its lines. A host I/O failure stops the run and
 //! names the host path: it is not turned into a console error code.
 
+mod commits;
 mod directories;
 mod icons;
 mod layout;
+mod memory;
+mod memory_files;
 mod mounting;
 mod param;
 mod params;
 mod sfo;
 mod space;
 mod transactions;
+
+pub(crate) use layout::name_at;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -58,6 +63,7 @@ pub(crate) struct Saves {
     initialized: AtomicBool,
     slots: Mutex<Vec<Option<Slot>>>,
     transactions: Mutex<transactions::Live>,
+    memories: Mutex<memory::Live>,
 }
 
 pub(crate) type Function = fn(&dyn Args, &Saves) -> Result<u64, RegistryError>;
@@ -82,6 +88,11 @@ impl Saves {
     ) -> Result<MutexGuard<'_, transactions::Live>, RegistryError> {
         let poisoned = |_| RegistryError::new(name, "transaction resources", "lock poisoned");
         self.transactions.lock().map_err(poisoned)
+    }
+
+    pub fn memories(&self, name: Name) -> Result<MutexGuard<'_, memory::Live>, RegistryError> {
+        let poisoned = |_| RegistryError::new(name, "save data memory", "lock poisoned");
+        self.memories.lock().map_err(poisoned)
     }
 
     /// The host folder of one save directory.
@@ -118,21 +129,6 @@ pub(crate) fn mount_point(slot: usize) -> String {
     format!("/savedata{slot}")
 }
 
-/// The name (a directory, a title id) the guest gives in a fixed field at `address`, when
-/// it is a plain file name; None for anything that could leave the save folder.
-pub(crate) fn name_at(args: &dyn Args, address: u64) -> Result<Option<String>, RegistryError> {
-    let mut bytes = [0u8; NAME_BYTES];
-    args.read_memory(address, &mut bytes)?;
-    let name = param::c_string(&bytes);
-    let plain = !name.is_empty()
-        && name != "."
-        && name != ".."
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"_-.%".contains(&byte));
-    Ok(plain.then_some(name))
-}
-
 /// Registers the save family over `vfs` (where mounted directories appear) and `folder`.
 /// The three initialize calls of the startup set open its session.
 pub fn register_save_data(
@@ -158,6 +154,7 @@ pub fn register_save_data_with(
         initialized: AtomicBool::new(false),
         slots: Mutex::new((0..SLOTS).map(|_| None).collect()),
         transactions: Mutex::new(transactions::Live::default()),
+        memories: Mutex::new(memory::Live::default()),
     });
     for nid in INITIALIZERS {
         let saves = Arc::clone(&saves);
@@ -173,7 +170,9 @@ pub fn register_save_data_with(
         .chain(params::FUNCTIONS)
         .chain(icons::FUNCTIONS)
         .chain(directories::FUNCTIONS)
-        .chain(transactions::FUNCTIONS);
+        .chain(transactions::FUNCTIONS)
+        .chain(commits::FUNCTIONS)
+        .chain(memory::FUNCTIONS);
     for (nid, name, function) in functions {
         let saves = Arc::clone(&saves);
         registry.register_with_arity(

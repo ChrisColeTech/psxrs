@@ -5,6 +5,7 @@
 use std::fs::OpenOptions;
 use std::io::ErrorKind;
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use crate::mount::{FileSource, HostMount, Mount, Node, epoch_seconds};
 use crate::mount_store_file::HostFile;
@@ -58,6 +59,12 @@ pub trait Store: Send + Sync {
 
     /// The names in a directory with what each is, in name order.
     fn list(&self, relative: &str) -> Result<Vec<(String, Node)>, StoreError>;
+
+    /// Whether the owner may write the file (the host's read-only attribute).
+    fn set_writable(&self, relative: &str, writable: bool) -> Result<(), StoreError>;
+
+    /// A file's access and change times; a directory is `IsDirectory`.
+    fn set_times(&self, relative: &str, times: [SystemTime; 2]) -> Result<(), StoreError>;
 }
 
 /// A host folder served read-write.
@@ -167,5 +174,24 @@ impl Store for HostStore {
         }
         names.sort_by(|left, right| left.0.cmp(&right.0));
         Ok(names)
+    }
+
+    fn set_writable(&self, relative: &str, writable: bool) -> Result<(), StoreError> {
+        let path = self.path(relative);
+        let mut permissions = std::fs::metadata(&path).map_err(refused)?.permissions();
+        permissions.set_readonly(!writable);
+        std::fs::set_permissions(path, permissions).map_err(refused)
+    }
+
+    fn set_times(&self, relative: &str, times: [SystemTime; 2]) -> Result<(), StoreError> {
+        let path = self.path(relative);
+        if path.is_dir() {
+            return Err(StoreError::IsDirectory);
+        }
+        let file = OpenOptions::new().write(true).open(path).map_err(refused)?;
+        let times = std::fs::FileTimes::new()
+            .set_accessed(times[0])
+            .set_modified(times[1]);
+        file.set_times(times).map_err(refused)
     }
 }

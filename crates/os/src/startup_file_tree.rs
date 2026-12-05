@@ -12,6 +12,7 @@
 //! 1428-1444`; `posix_mkdir` and `posix_rename` are its `sceKernel` calls' work too). rps5e
 //! does the same (`ps5hle/src/filesystem.rs:4549-4569`).
 
+mod attributes;
 mod truncate;
 
 use std::sync::Arc;
@@ -67,6 +68,7 @@ pub(crate) fn register(registry: &mut Registry, vfs: Vfs) -> Result<(), Registry
         )?;
     }
     truncate::register(registry, vfs.clone())?;
+    attributes::register(registry, &vfs)?;
     registry.register_with_arity(
         LIBKERNEL,
         "52NcYU9+lEo",

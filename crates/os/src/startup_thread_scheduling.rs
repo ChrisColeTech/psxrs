@@ -32,7 +32,10 @@ pub(crate) fn register(
     attributes: &ThreadAttributes,
     records: &ThreadRecords,
 ) -> Result<(), RegistryError> {
-    let getters: [(&str, &str, Reader); 3] = [
+    let getters: [(&str, &str, Reader); 4] = [
+        // No attribute object carries a stack address (`scePthreadAttrSetstackaddr` is not
+        // registered), so it reads as null, the default (FreeBSD `pthread_attr_init(3)`).
+        ("Ru36fiTtJzA", "scePthreadAttrGetstackaddr", |_| (0, 8)),
         ("JaRMy+QcpeU", "scePthreadAttrGetdetachstate", |a| {
             (u64::from(a.detached), 4)
         }),
