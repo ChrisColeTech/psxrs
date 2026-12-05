@@ -474,3 +474,60 @@ sink (`os::audio_out`), object ports are mixed to stereo; the test run's silent 
 Then Ajm (13), then the rest of the list above (device compute, VideoOut calls, Json2,
 NpWebApi2, dialogs, PSML). Runs: `gta6-smoke --bus 04 --seconds 40`; a traced run
 (`PSXRS_X5_IMPORT_TRACE`) answers yields on the host and so takes other paths.
+
+## Batch 8 (from `b874ea08`)
+
+**libSceAudioOut2** (`725e332e`; `os/src/audio_out/audio_out2/`, registered with
+`libSceAudioOut` on the same `AudioHost`): the 19 functions GTA VI imports. Each context opens
+one 16-bit stereo stream on the run's audio host (the machine's device; with none, or in a test
+run, the silent sink, paced as a device and said once, G49). A push takes every port's next
+grain (the PCM set since the last push, in order; a rewritten buffer repeats), folds beds to
+stereo with their gains (1, 2, 6, 8, 12 channels; AnyPS5's fold, LFE dropped), centres objects
+or decodes their W and Y ambisonic components, and writes the grain; rps5e's queue model gives
+NOT_READY and the blocking push's wait. Pad-speaker beds play in the mix (the host pad has no
+speaker); haptics ports are not sound and are said once in the log; port attributes other than
+PCM, gain and ambisonics (positions) are taken and said once; a bed at a rate other than 48 kHz
+stops by name. Choices where rps5e and AnyPS5 differ are written in each file's head.
+
+**libSceAjm, first piece** (`ps5_hle/ajm.rs`): `Initialize`, `Finalize`, `ModuleRegister`,
+`ModuleUnregister`; a codec psxrs does not decode stops by name at its registration.
+
+| Run (bus 04, `gta6-smoke`, branch host) | Stop |
+|---|---|
+| b8-run1 | 6.4 s, `sceAjmInitialize` (AudioOut2 runs; "audio is silent: this is a test run") |
+| b8-run2 | 6.3 s, `sceAjmModuleRegister`: codec 0 (MP3 decoder) |
+
+**What GTA VI registers:** the stub at `0x148f66d90` (slot `0x14a3ea480`) has two callers, back
+to back at `0x14838596f` and `0x148385988`: `esi = 0` (MP3), then `esi = 0x18` (24, Opus). This
+machine's Media Foundation has both decoders (`MP3 Decoder MFT`, `Microsoft Opus Audio Decoder
+MFT`, in `HKLM\SOFTWARE\Classes\MediaFoundation\Transforms`); psxrs already decodes movies
+through Media Foundation (`services/platform/media*.rs`). rps5e decodes Opus through an FFmpeg
+shim; AnyPS5 runs the console's own module.
+
+Tests: `audio_out2` unit tests (mix, layouts, queue: 9), `tests/audio_out2_queries.rs` (a bed
+port's PCM and gains through a recording host, repeat, the codes; speaker info),
+`tests/ps5_ajm_queries.rs` (contexts, the module checks, the stop by name).
+
+**Handover (batch 8), in order.** Ajm, decoding into real PCM:
+
+1. The framework (`ps5_hle/ajm/`), facts in rps5e `ps5hle/audio/ajm/mod.rs` and `decoder.rs`:
+   instance flags (bits 0-6 channels, 7-9 encoding S16/S32/float, refused as rps5e
+   `instance_flags_valid`, INVALID_FLAGS `0x8093_000c`), ids `codec << 14 | slot`; the batch
+   info (buffer, offset +8, size +0x10, last good job +0x18, its ra +0x20); job records
+   appended to the title's buffer (control 48 bytes, run 64, split 32 + 16 per buffer;
+   JOB_CREATION `0x8093_0012` when full); results `{result, internal}` then the stream block
+   `{consumed i32, written i32, total samples u64}` then multiple-frames `{frames u32}`;
+   result flags (`0x4` invalid parameter, `0x8` partial input, `0x10` not enough room, ...);
+   `BatchStart(ctx, info, priority, error, *id)`, `BatchWait(ctx, id, timeout, error)`
+   (INVALID_BATCH `0x8093_0004` for an unknown or waited one). rps5e runs a job when it is
+   added; psxrs should keep the jobs per batch buffer and run them at `BatchStart` (the
+   console's order), reading inputs then.
+2. Decoders through Media Foundation (`unsafe` in `services/platform`, beside the movie
+   decoder): the MP3 MFT fed one frame at a time (an MP3 frame header gives each frame's
+   length), the Opus MFT fed rps5e's packets (each prefixed by its 16-bit size; init params
+   12 bytes, `ajm/opus.rs`). What the Opus MFT needs as its input type (an `OpusHead` in
+   `MF_MT_USER_DATA`?) is unknown: settle it with a small probe first. Output converted to the
+   instance's encoding.
+3. Then the run: `gta6-smoke --bus 04 --seconds 40 --source
+   D:\Projects\psxrs\target\packages\gta6-slots --exe <branch>\target\release\psxrs-build.exe`.
+   After Ajm: device compute, the owed VideoOut calls, Json2, NpWebApi2, dialogs, PSML.

@@ -1,6 +1,7 @@
 //! Registration of the PS5 forms: the families a PS5 title imports beyond the PS4 surface.
 //! They are registered for every run (a PS4 title never imports their NIDs).
 
+mod ajm;
 mod ampr;
 mod apr;
 mod content_services;
@@ -41,6 +42,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     np_entitlement::register(registry)?;
     coredump::register(registry)?;
     text_to_speech::register(registry)?;
+    ajm::register(registry)?;
     ime_keyboard::register(registry)?;
     share::register(registry)?;
     content_services::register(registry)?;
