@@ -56,6 +56,7 @@ impl Machine<'_> {
             let result = match name {
                 "s_mov_b64" => return self.set_wide(number, a),
                 "s_lshr_b64" => a >> (self.word(&sources[1]) & 63),
+                "s_lshl_b64" => a << (self.word(&sources[1]) & 63),
                 // The other lanes of the quad are not followed, so they stay off.
                 "s_wqm_b64" => a,
                 "s_and_saveexec_b64" => {
