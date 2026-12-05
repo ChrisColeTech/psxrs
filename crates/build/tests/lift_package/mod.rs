@@ -42,7 +42,7 @@ pub fn package(guest: &str, nids: &[&str]) -> PathBuf {
         })
     };
     let manifest = json!({
-        "link": { "protocol": 2, "code": 2, "entry": 0,
+        "link": { "protocol": 3, "code": 2, "entry": 0,
             "addends": vec![0; nids.len()], "image": "" },
         "schema": 1, "backend": "lift", "title_id": "", "functions": 0, "instructions": 0,
         "conservative_functions": 0, "conservative_instructions": 0,

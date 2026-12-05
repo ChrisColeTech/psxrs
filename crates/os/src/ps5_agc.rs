@@ -23,6 +23,7 @@ mod queue;
 mod registers;
 mod registration;
 mod shader;
+mod sizes;
 mod submit;
 mod waits;
 
@@ -55,6 +56,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     add(registry, LIBRARY, &memory::FUNCTIONS)?;
     add(registry, LIBRARY, &waits::FUNCTIONS)?;
     add(registry, LIBRARY, &patches::FUNCTIONS)?;
+    add(registry, LIBRARY, &sizes::FUNCTIONS)?;
     add(registry, LIBRARY, &MODE)
 }
 

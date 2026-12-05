@@ -178,7 +178,7 @@ pub use pad::{
 };
 pub use ps5_agc::{AgcDisplay, AgcQueue, register_agc_submit};
 pub use ps5_arguments::ProcessArguments;
-pub use ps5_hle::{register_process_arguments, register_ps5};
+pub use ps5_hle::{register_ampr, register_process_arguments, register_ps5};
 pub use registry::*;
 pub use registry_error::RegistryError;
 pub use save_data::{SaveFolder, SpaceProbe, register_save_data, register_save_data_with};

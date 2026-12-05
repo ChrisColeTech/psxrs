@@ -1,4 +1,4 @@
-//! The requests lift-run sends the image (READ, WRITE, MAP, UNMAP, PROTECT, QUERY, BASE, SPAWN,
+//! The requests lift-run sends the image (READ, WRITE, MAP, RESERVE, UNMAP, PROTECT, QUERY, BASE, SPAWN,
 //! JOIN, DETACH, DTORS, INVOKE, FUNCTION), each served on a thread of its own. A macro, so that
 //! its text can be part of the one transport constant: it comes after the guest-thread and mapping
 //! helpers it calls and before `protocol_reader`, which starts it.
@@ -10,6 +10,9 @@ macro_rules! requests {
  if(!strcmp(op,"READ")&&sscanf(cursor+5,"%llx %llx",&a,&b)==2){EnterCriticalSection(&output_lock);printf("RES %llx ",request);for(size_t i=0;i<b;i++)printf("%02x",guest_base[a+i]);printf("\n");fflush(stdout);LeaveCriticalSection(&output_lock);}
  else if(!strcmp(op,"WRITE")){char*data;if(sscanf(cursor+6,"%llx %llx",&a,&b)==2&&(data=strchr(strchr(cursor+6,' ')+1,' '))){data++;for(size_t i=0;i<b;i++){unsigned v;sscanf(data+i*2,"%2x",&v);guest_base[a+i]=(unsigned char)v;}output("RES %llx OK\n",request);}}
  else if(!strcmp(op,"MAP")&&sscanf(cursor+4,"%llx %llx %llx %llx",&a,&b,&c,&d)>=2){a=map_place(a,b,d);output("RES %llx MAPPED %llx\n",request,a&&commit_guest(a,b,PAGE_READWRITE)?a:0);}
+ /* Address space only (the window is reserved already): placed like MAP, nothing committed. With
+    the last field set, a range with a committed page is refused (0). */
+ else if(!strcmp(op,"RESERVE")&&sscanf(cursor+8,"%llx %llx %llx %llx",&a,&b,&d,&c)==4){a=c&&any_committed(a,b)?0:map_place(a,b,d);output("RES %llx MAPPED %llx\n",request,a);}
  else if(!strcmp(op,"UNMAP")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2&&b&&a+b>=a&&a+b<=LX_GUEST_SIZE&&decommit_guest(a,b))output("RES %llx OK\n",request);
  else if(!strcmp(op,"PROTECT")&&sscanf(cursor+8,"%llx %llx %llx",&a,&b,&c)==3&&protect_guest(a,b,(unsigned)c))output("RES %llx OK\n",request);
  else if(!strcmp(op,"QUERY")&&sscanf(cursor+6,"%llx %llx",&a,&b)==2){int ok=a+b>=a&&a+b<=LX_GUEST_SIZE;uint64_t p=a;MEMORY_BASIC_INFORMATION m;

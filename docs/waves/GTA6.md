@@ -1,0 +1,125 @@
+# W-GTA6 - Grand Theft Auto VI (PS5, PPSA38500) toward play
+
+Wave agent doc (docs/04 sections 3-5). Branch `wave-gta6`, worktree `D:\Projects\psxrs-gta6`,
+base `658cf6eb` (`gameplay-60fps`). GPU: PCI bus 04 (`PSXRS_GPU_BUS=04`).
+
+Source, read-only: `E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001` (folder; the
+`.pkg` beside it is the same title). The package: `target\packages\gta6-slots` in the main
+checkout, built by the dist `psxrs-build` like `neptunia-slots` and `tetris-slots`.
+
+## Goal
+
+Owner, 2026-12-05: "see how far we get with gta6, what breaks and what we need to fix. then
+create a plan and execute." So: build it in full with the current code, run it with
+`scripts/play.py` (`gta6-smoke`, later `gta6-play`), write down where it stops, plan the stops
+in order with their size, then fix them one after another toward the playable standard (past
+the intro, minutes of movement at 60 fps, a correct picture, no crash). Neptunia and Tetris must
+not regress: `tetris-play` and `neptunia-play` once on bus 04 before each merge-ready batch.
+
+Method (docs/04 section 4): a unit test for each fix, the real run as proof; a relink instead of
+a rebuild when only host or runner code changed. No game patches and no draw skipping
+(docs/12 section 6, docs/09 section 1): rps5e reached GTA VI's world with two binary patches
+that our rules forbid.
+
+## Static diff (2026-12-05, tool at `658cf6eb`)
+
+`psxrs-build bringup` on the folder: 3 executables, 948 imports, 672 unresolved library:NID
+pairs, **339 covered, 333 missing** (W-BRINGUP5 started from 211 covered). The missing ones by
+library: libSceAgc 46, libSceJson2 30, libkernel 22 (memory: `ReserveVirtualRange`,
+`VirtualQuery`, `Mtypeprotect`, `Mlock`; APR: 6 `sceKernelApr*`), libSceAmpr 20,
+libSceAudioOut2 19, libSceNpWebApi2 15, libScePosix 13 (sockets 11), libSceAjm 13,
+libScePsml_mfsr2 9, libSceNpEntitlementAccess 9, libSceSaveData_native 9, libSceNet 9,
+libSceAppContent 8, libSceVideoOut 7, libSceShare 7, libSceTextToSpeech2 7, and fewer than
+seven each in 26 more. The full list: `target\gta6\bringup.txt` in the worktree (not in git).
+Which of them a run reaches, and in what order, only a run says.
+
+## Build 1 (2026-12-05, 02:33 to 03:32)
+
+The dist `psxrs-build` (commit `3a9d7ce`: its translator and loader are `658cf6eb`'s; only `os`
+and the launcher differ), `build <folder> --outdir target\packages\gta6-slots --backend lift
+--jobs 24 --priority below --machine`, started through `Win32_Process.Create` (a `pwsh` wrapper
+outside any agent tool call's tree). **Exit 0 after 3,564 s (59 min 24 s)**: load about 5 min
+(from the USB drive; 33 s of CPU), translate and generate about 2 min, 2,347 units compiled at
+24 at a time in about 50 min (about 30 a minute; the last unit, the dispatch table, about 1 min
+alone), link under a minute. 325,024 functions, 34,823,751 instructions, 2,346 chunks, 2,347
+objects (0 cache hits), **0 unlifted jump targets** (W-CFG5 holds on this title). Six parts
+(157 to 514 MB, 2.17 GB) and `lift-image.exe` (45,523,456 bytes, sha256 `00c2432b...570785`); the
+package is 7.9 GB.
+
+## Runs 1 to 3: where it stops
+
+All on bus 04 with `gta6-smoke` (`scripts/scenarios.toml`), quiet test runs.
+
+| Run | Host | What happened |
+|---|---|---|
+| 1 | dist (`3a9d7ce`) | Stopped at once (1.3 s): `sceKernelReserveVirtualRange` is not implemented |
+| 2 | `wave-gta6` with the reserve below, relinked (12 s) | `lift-image` exit 1: `DONE 1 0 0 0 14655b022 4 ...`: a trap (class 4) at `0x14655b022` |
+| 3 | the same, dynamic and import traces asked for | The same stop |
+
+**The stop of runs 2 and 3.** `f_14655afe0` (eboot.bin) reserves address space at a fixed
+address: `*inout = 0xfa00000000`, length `0x1400000` (20 MiB), flags `0x400090` (`MAP_FIXED`,
+`MAP_NO_OVERWRITE`, `MAP_NO_COALESCE`), alignment 64 KiB. It checks the result and runs `ud2`
+when it is not 0. Our answer was ENOMEM: **`0xfa00000000` (1000 GiB) is past the end of the lift
+guest window, which is 256 GiB** (`LX_GUEST_SIZE`, and `LX_MEMORY_SIZE` in `psxrs_cpu.h`). The
+PS5's user range runs to `0xfb_ffff_ffff`, and titles that use AMM keep memory in a window at
+8 TiB (`0x800_0000_0000`, 512 GiB) (rps5e `ps5hle/memory.rs:56-66`, its "AMM window" notes). So
+the first stop is the window itself, not a library.
+
+## The plan (2026-12-05)
+
+The stops in the order a run reaches them, as far as is known; after the first, the order comes
+from the static diff and rps5e's notes on what GTA VI needed (docs/12 F10), and each run will
+correct it. Size: S (hours), M (a day), L (days).
+
+| # | Stop | What it needs | Size | Rebuild? |
+|---|---|---|---|---|
+| 1 | `sceKernelReserveVirtualRange` | **Done** (this wave): the reserve, with a runner `RESERVE` request (address space, nothing committed); protocol 3 | S | relink |
+| 2 | The guest window ends at 256 GiB | The lifted code's bound (`LX_MEMORY_SIZE`) raised to 8.5 TiB, so the user range and the AMM window are guest addresses. The runner keeps a tracked window of 1 TiB (views, write tracking, bitmaps 4x as large) and holds the rest as a plain reservation, so an access there faults by name as unmapped memory does now. The AMM window's own mapping comes with #5 (runner and host only). **The header changes, so every title builds in full once** (GTA VI about 1 h; Tetris and Neptunia too, after backups) | M | **full, all titles** |
+| 3 | The memory family | `sceKernelVirtualQuery` (a range table with types, names and flags), `sceKernelMtypeprotect`, `sceKernelMlock`, `sceKernelQueryMemoryProtection` over reserved ranges; W-MEM5's address space | M | relink |
+| 4 | Files through APR | `sceKernelAprResolveFilepaths*`, `AprGetFileStat`, `AprSubmitCommandBuffer*`, `AprWaitCommandBuffer` and libSceAmpr's APR commands (`ReadFile`, gather/scatter, counters, waits) with the console's record sizes; reads straight into guest memory | L | relink |
+| 5 | AMM | libSceAmpr's AMM commands (`Map`, `MapAsPrt`, `AllocatePaForPrt`, `UnmapToPrt`, `ModifyProtect`, `ModifyMtypeProtect`; 16- and 12-byte records), the automatic pool, the 8 TiB window mapped | L | relink |
+| 6 | AGC beyond Tetris | 46 functions: the async compute builders (`sceAgcAcb*`: dispatch, jump, rewind, condexec, acquire-mem, event write, wait-reg-mem), indirect draws and dispatches, `DmaData`, `AcquireMemSetEngine`, the fused shader halves; compute queues in the GPU executor (PS5 compute is refused today) | L | relink |
+| 7 | Audio | libSceAudioOut2 19 (contexts, ports, speaker arrays) and libSceAjm 13 (batches, decode jobs), libSceAcm 6 | L | relink |
+| 8 | The network and PSN surface | sockets (11 POSIX), libSceNet 9, Json2 30, NpWebApi2 15, Np* offline answers | M | relink |
+| 9 | Small services and dialogs | AppContent 8, VideoOut 7, SaveData 9, Share, TextToSpeech2, Ime, dialogs, Pad trigger effects | M | relink |
+| 10 | PSML upscaler | libScePsml_mfsr2 9: contexts and a dispatch that scales (bilinear first) | M | relink |
+| 11 | Shaders | whatever gfx10 forms GTA VI's programs use beyond Tetris's; F9 (create-time shader work), since the game stops itself when a frame holds 30 s | L | relink |
+| 12 | Speed | toward 60 fps once it plays; GTA VI's draw count is far above Tetris's | L | relink |
+
+Only #2 changes generated code; everything after it is host, runner or library work that a relink
+brings in (12 s).
+
+## Since the plan (2026-12-05)
+
+- **#2 moved to W-ABI** (lead, owner's direction): code changes must stop forcing game rebuilds,
+  so W-ABI separates the game objects from runtime code and owns `psxrs_cpu.h`, the runner, the
+  cache and the guest bound. This wave's bound change (`21568aab`: an 8.5 TiB bound and a 1 TiB
+  mapped window) was reverted (`46734584`); the per-package bound it led to (a 256 GiB header
+  byte-identical to today's for old packages, 8.5 TiB for a PS5 title's next full build, Tetris
+  included, the runner reading the span from the package's own header) was handed over unbuilt.
+  GTA VI's second build was stopped by PID about 10 minutes in; it builds once, after W-ABI
+  merges. Until then there are no GTA VI runs, and this wave's runs (bus 02) wait for that build.
+- The bound costs little where it applies: one GTA VI chunk compiled at `-O3` with the 256 GiB
+  and the 8.5 TiB bound came to 179,815 and 180,540 lines of assembly (+0.4%), 10,709 and 11,110
+  `movabs`. Not a run measurement.
+- **Done since, relink-only (crates/os), each with unit tests:** `sceKernelMtypeprotect`,
+  `sceKernelMlock` (`b4abe998`); the APR file ids, eight resolve forms, stat and size
+  (`9447a2c4`); APR command buffers and their engine (`51cbfb41`): construct, `SetBuffer`,
+  `Reset`, offsets, reads, address writes, counter writes and waits at the console's record
+  sizes, submissions on a host worker over guest memory with seven priorities, results and waits
+  by id. Counter forms other than a plain 32-bit counter fail by name. The 14 AGC measure
+  functions GTA VI imports (`06adcd99`).
+- **Regression check (2026-12-05, bus 02, host `wave-gta6` at `06adcd99`, protocol 3):**
+  `tetris-slots` and `neptunia-slots` relinked from their kept objects (146 and 183, no
+  rebuild), then `tetris-play`: completed, 60.0 fps mean over [170, 480] s, no anomaly;
+  `neptunia-play`: completed, 59.6 fps over [300, 600] s, median 16.63 ms, p99 17.65 ms, 0
+  errors, 3 stalls over 100 ms. Shots read: Tetris Modern Marathon play and menu, Neptunia's
+  tutorial pages over combat, pictures correct. Both packages were then put back from their
+  `-pre-gta6` backups (protocol 2), so the dist keeps playing them until this branch merges and
+  they are relinked again.
+- **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
+  W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
+  imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
+  dispatches, `DmaData`, the ACB set) together with the executor support each packet needs
+  (compute queues first); AudioOut2 and Ajm; the network, NP and Json2 set; the dialogs and small
+  services; PSML; `sceKernelVirtualQuery` with a range table.

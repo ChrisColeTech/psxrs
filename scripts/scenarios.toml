@@ -150,6 +150,21 @@ seconds = 30
 window = [0, 30]
 steps = ["wait 25", "shot boot"]
 
+# Grand Theft Auto VI (PS5, PPSA38500), the third title (docs/waves/GTA6.md): start-up with no
+# input, a screenshot every 10 s, to see where the start stops.
+[gta6-smoke]
+purpose = "smoke"
+title = "Grand Theft Auto VI"
+backend = "lift"
+source = 'target/packages/gta6-slots'
+about = "120-second start-up observation, no input"
+seconds = 120
+window = [0, 120]
+frames = true
+sheet_every = 10
+env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
+steps = ["(wait 10 | shot boot) * 11"]
+
 [neptunia-smoke]
 extends = "neptunia-play"
 purpose = "smoke"

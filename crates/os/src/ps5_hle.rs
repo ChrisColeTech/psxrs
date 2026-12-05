@@ -1,6 +1,8 @@
 //! Registration of the PS5 forms: the families a PS5 title imports beyond the PS4 surface.
 //! They are registered for every run (a PS4 title never imports their NIDs).
 
+mod ampr;
+mod apr;
 mod data_system;
 mod display_buffers;
 mod named_memory;
@@ -45,6 +47,16 @@ pub fn register_ps5(
     posix_threads::register(registry)?;
     save_forms::register(registry)?;
     crate::ps5_posix_files::register(registry)
+}
+
+/// APR (file ids, command buffers that read files, their submission) over the title's files,
+/// with guest memory for the engine that runs the submissions.
+pub fn register_ampr(
+    registry: &mut Registry,
+    vfs: crate::Vfs,
+    memory: std::sync::Arc<dyn crate::GuestAccess>,
+) -> Result<(), RegistryError> {
+    ampr::register(registry, vfs, memory)
 }
 
 /// The PS5's form of registering display buffers, on the VideoOut port.

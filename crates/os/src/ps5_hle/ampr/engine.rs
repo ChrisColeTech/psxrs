@@ -1,0 +1,121 @@
+//! The APR submission engine: seven priorities, one host worker (`worker.rs`). A submission
+//! takes the commands recorded so far and is queued at its priority; the submitting call
+//! returns at once. Waiters on a submission's id block until it is complete.
+//! AMM and APR share 256 32-bit counters; the first 128 are the application's.
+//! reference-matched: rps5e `ps5hle/ampr/engine.rs:5-140,260-290` (queues, ids, counters).
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::AtomicU32;
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+
+use super::buffer::Command;
+use super::reads::Reader;
+use crate::{GuestAccess, RegistryError};
+
+pub(super) const PRIORITIES: usize = 7;
+pub(super) const APP_COUNTERS: u8 = 128;
+const NO_SUCH: u64 = 0x8002_0003;
+
+pub(super) struct Submission {
+    pub(super) commands: Vec<(u64, Command)>,
+    pub(super) next: usize,
+    /// Where `{result, errorOffset}` goes (0: nowhere).
+    pub(super) result: u64,
+    /// 0: nobody waits by id.
+    pub(super) id: u32,
+}
+
+pub(super) type Queues = Vec<VecDeque<Submission>>;
+
+pub(super) struct Shared {
+    pub(super) queues: Mutex<Queues>,
+    pub(super) wake: Condvar,
+    /// The next id, and the ids handed out with whether they are complete.
+    pub(super) ids: Mutex<(u32, HashMap<u32, bool>)>,
+    pub(super) finished: Condvar,
+    pub(super) counters: [AtomicU32; 256],
+    pub(super) memory: Arc<dyn GuestAccess>,
+    pub(super) reader: Mutex<Reader>,
+    worker: OnceLock<()>,
+}
+
+#[derive(Clone)]
+pub(super) struct Engine(Arc<Shared>);
+
+pub(super) fn poisoned() -> RegistryError {
+    RegistryError::new("libSceAmpr", "engine", "lock poisoned")
+}
+
+impl Engine {
+    pub(super) fn new(memory: Arc<dyn GuestAccess>, reader: Reader) -> Self {
+        Self(Arc::new(Shared {
+            queues: Mutex::new((0..PRIORITIES).map(|_| VecDeque::new()).collect()),
+            wake: Condvar::new(),
+            ids: Mutex::new((1, HashMap::new())),
+            finished: Condvar::new(),
+            counters: [const { AtomicU32::new(0) }; 256],
+            memory,
+            reader: Mutex::new(reader),
+            worker: OnceLock::new(),
+        }))
+    }
+
+    /// An id to wait on with `wait`, never 0.
+    pub(super) fn new_id(&self) -> Result<u32, RegistryError> {
+        let mut ids = self.0.ids.lock().map_err(|_| poisoned())?;
+        let id = ids.0.max(1);
+        ids.0 = id.wrapping_add(1);
+        ids.1.insert(id, false);
+        Ok(id)
+    }
+
+    /// Queues `commands` at `priority`; `ends` is the result address and the id.
+    pub(super) fn submit(
+        &self,
+        priority: usize,
+        commands: Vec<(u64, Command)>,
+        (result, id): (u64, u32),
+    ) -> Result<(), RegistryError> {
+        let shared = Arc::clone(&self.0);
+        let mut started = Ok(());
+        self.0.worker.get_or_init(|| {
+            let spawned = std::thread::Builder::new()
+                .name("ampr-apr".to_owned())
+                .spawn(move || super::worker::run(&shared));
+            if let Err(error) = spawned {
+                started = Err(RegistryError::new(
+                    "libSceAmpr",
+                    "worker",
+                    error.to_string(),
+                ));
+            }
+        });
+        started?;
+        let submission = Submission {
+            commands,
+            next: 0,
+            result,
+            id,
+        };
+        let mut queues = self.0.queues.lock().map_err(|_| poisoned())?;
+        if let Some(queue) = queues.get_mut(priority) {
+            queue.push_back(submission);
+        }
+        self.0.wake.notify_one();
+        Ok(())
+    }
+
+    /// Blocks until submission `id` is complete and forgets it: 0, or ESRCH for an id that is
+    /// not pending.
+    pub(super) fn wait(&self, id: u32) -> Result<u64, RegistryError> {
+        let mut ids = self.0.ids.lock().map_err(|_| poisoned())?;
+        if !ids.1.contains_key(&id) {
+            return Ok(NO_SUCH);
+        }
+        while ids.1.get(&id) == Some(&false) {
+            ids = self.0.finished.wait(ids).map_err(|_| poisoned())?;
+        }
+        ids.1.remove(&id);
+        Ok(0)
+    }
+}

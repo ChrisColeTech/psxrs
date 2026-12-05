@@ -128,7 +128,7 @@ fn registry(
     if memory.any_direct_type {
         kernel.accept_any_direct_memory_type();
     }
-    let video = os::register_video_out(&mut registry, &kernel, graphics, access)?;
+    let video = os::register_video_out(&mut registry, &kernel, graphics, Arc::clone(&access))?;
     let driver = os::register_gnm_driver(&mut registry, &kernel)?;
     let parameters = manifest.runtime.process_parameters;
     os::register_gnm_submit(&mut registry, &driver, &video, parameters)?;
@@ -145,6 +145,7 @@ fn registry(
         let vfs =
             app0::vfs(&root).map_err(|error| RegistryError::new("lift-run", "/app0", error))?;
         os::register_files(&mut registry, vfs.clone())?;
+        os::register_ampr(&mut registry, vfs.clone(), access)?;
         let loadable = late_modules::loadable(manifest, &records)?;
         os::late_modules::register_late_modules(&mut registry, &kernel, vfs.clone(), loadable)?;
         let own = devices.test.as_ref().map(|test| test.folder());

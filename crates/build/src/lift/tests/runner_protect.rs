@@ -109,6 +109,14 @@ fn the_runner_protects_committed_pages_and_a_guest_write_names_its_address() {
     );
     let hole = peer.ask(&format!("QUERY {:x} 4000", FIRST + 0x4000));
     assert_eq!(hole, "RES 77 MAPPED 0", "protecting maps nothing");
+    // a checked reservation is refused over a committed page, placed over the hole, and
+    // commits nothing
+    let over = peer.ask(&format!("RESERVE {FIRST:x} 4000 4000 1"));
+    assert_eq!(over, "RES 77 MAPPED 0");
+    let placed = peer.ask(&format!("RESERVE {:x} 4000 4000 1", FIRST + 0x4000));
+    assert_eq!(placed, format!("RES 77 MAPPED {:x}", FIRST + 0x4000));
+    let still = peer.ask(&format!("QUERY {:x} 4000", FIRST + 0x4000));
+    assert_eq!(still, "RES 77 MAPPED 0", "reserving commits nothing");
     peer.say(&format!("RES {request} RETURN I 0"));
     let mut text = String::new();
     let mut errors = peer.child.stderr.take().expect("stderr");
