@@ -27,6 +27,31 @@ fn what_is_not_built_is_refused_with_its_register_and_value() {
     }
 }
 
+/// GTA VI's targets have DCC keys (`CB_COLOR0_INFO` bit 28). The device's image holds the
+/// texels; the keys are memory the target covers, 4 KiB for each 512 x 512 texels.
+#[test]
+fn a_colour_target_with_dcc_keys_covers_them() {
+    let keys = 0x1_8200_0000_u64;
+    let base = context(0x325, &[(keys >> 8) as u32]);
+    let packets = and(and(colored(), context(0x31c, &[0x1000_8028])), base);
+    let made = build(&packets).expect("built").expect("a draw");
+    let [target] = made.targets.as_slice() else {
+        panic!("one target")
+    };
+    assert_eq!(target.layout.htile, keys);
+    let mut rendered = crate::model::gfx10::surfaces::Rendered::default();
+    rendered.add(*target);
+    let refused = rendered
+        .check_memory(keys + 0xfff, 1)
+        .expect_err("in the keys");
+    assert!(refused.contains("render target"), "{refused}");
+    assert!(
+        rendered.check_memory(keys + 0x1000, 4).is_ok(),
+        "one block for 128 x 64"
+    );
+    assert!(target.htile().is_none(), "no HTILE");
+}
+
 /// The pixel program's wave size is in a register whose value after a clear isn't settled. A
 /// draw that runs the program needs it. Nothing here reads the other unsettled registers.
 #[test]

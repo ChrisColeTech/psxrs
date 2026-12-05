@@ -52,6 +52,10 @@ pub const COLOR_BASE: usize = 0x318;
 pub const COLOR_VIEW: usize = 0x31b;
 pub const COLOR_INFO: usize = 0x31c;
 pub const COLOR_ATTRIBUTES: usize = 0x31d;
+/// Target 0's DCC keys (`CB_COLOR0_DCC_BASE`, `_EXT`). reference-matched: rps5e
+/// `ps5gpu/src/render/regs.rs:98,104`.
+pub const COLOR_DCC_BASE: usize = 0x325;
+pub const COLOR_DCC_BASE_HIGH: usize = 0x3a8;
 pub const COLOR_BASE_HIGH: usize = 0x390;
 pub const COLOR_SIZE: usize = 0x3b0;
 pub const COLOR_SURFACE: usize = 0x3b8;
