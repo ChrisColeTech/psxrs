@@ -3,7 +3,7 @@
 
 use super::Site;
 use super::operand::{Sources, vgpr};
-use crate::constants::gfx10::{FLOAT_FIRST, FLOAT_LAST, HALF_FLOATS, VOP3P_RESERVED};
+use crate::constants::gfx10::{FLOATS, HALF_FLOATS, VOP3P_RESERVED};
 use crate::formats::operand::{bits, byte, flag};
 use crate::formats::reader::Reader;
 use crate::model::Error;
@@ -15,9 +15,11 @@ const OP_SEL_HI_TWO: u32 = 14;
 const OP_SEL_HI_FIRST: u32 = 27;
 
 /// An inline float that a 16-bit source reads: its 16-bit form.
-fn half_constant(operand: &mut Operand, number: u32) {
-    if (FLOAT_FIRST..=FLOAT_LAST).contains(&number) {
-        operand.register = Register::Float(HALF_FLOATS[(number - FLOAT_FIRST) as usize]);
+pub(super) fn half_constant(operand: &mut Operand) {
+    if let Register::Float(bits) = operand.register
+        && let Some(index) = FLOATS.iter().position(|float| *float == bits)
+    {
+        operand.register = Register::Float(HALF_FLOATS[index]);
     }
 }
 
@@ -45,7 +47,7 @@ pub(super) fn decode(reader: &mut Reader<'_>, site: Site, word: u32) -> Result<I
         let mut operand = sources.operand(number, width)?;
         let half = operation.has('p') || (operation.has('h') && op_sel_hi >> index & 1 != 0);
         if half {
-            half_constant(&mut operand, number);
+            half_constant(&mut operand);
         }
         instruction.sources.push(operand);
     }

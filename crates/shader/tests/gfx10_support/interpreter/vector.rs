@@ -36,7 +36,7 @@ fn field(part: SdwaSelect) -> Option<(u32, u32)> {
 
 /// SDWA: the source's selected part, moved to the low bits and extended with its sign
 /// (`sext`) or with zeros. The modifiers then act on that word.
-fn selected(instruction: &Instruction, index: usize, word: u32) -> u32 {
+pub(super) fn selected(instruction: &Instruction, index: usize, word: u32) -> u32 {
     let Control::Sdwa(control) = instruction.control else {
         return word;
     };
@@ -51,7 +51,7 @@ fn selected(instruction: &Instruction, index: usize, word: u32) -> u32 {
 
 /// SDWA: the result in its part of the destination; the other bits are zero, the part's sign,
 /// or the old bits.
-fn placed(instruction: &Instruction, old: u32, word: u32) -> u32 {
+pub(super) fn placed(instruction: &Instruction, old: u32, word: u32) -> u32 {
     let Control::Sdwa(control) = instruction.control else {
         return word;
     };
@@ -72,9 +72,9 @@ fn placed(instruction: &Instruction, old: u32, word: u32) -> u32 {
 }
 
 /// The result's scale and clamp, from either long form.
-fn result(instruction: &Instruction, word: u32) -> u32 {
+pub(super) fn result(instruction: &Instruction, word: u32) -> u32 {
     let (output, clamp) = match instruction.control {
-        Control::Output { output, clamp } => (output, clamp),
+        Control::Output { output, clamp, .. } => (output, clamp),
         Control::Sdwa(control) => (control.output, control.clamp),
         _ => (0, false),
     };
@@ -168,6 +168,9 @@ impl Machine<'_> {
         }
         if let Control::Packed { .. } = instruction.control {
             return self.packed(instruction);
+        }
+        if super::half::is_half(name) {
+            return self.half(instruction);
         }
         let mut words = [0; 3];
         for (index, (word, source)) in words.iter_mut().zip(&instruction.sources).enumerate() {

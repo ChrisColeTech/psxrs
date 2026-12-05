@@ -16,7 +16,7 @@ fn bit(field: u8, index: usize) -> bool {
 }
 
 /// x + y, and what rounding it lost, exactly.
-fn two_sum(x: f64, y: f64) -> (f64, f64) {
+pub(super) fn two_sum(x: f64, y: f64) -> (f64, f64) {
     let sum = x + y;
     let y_part = sum - x;
     (sum, (x - (sum - y_part)) + (y - y_part))
@@ -32,7 +32,7 @@ fn half_bits(value: f64) -> u32 {
 }
 
 /// `sum + error`, rounded once to a 16-bit float, ties to even.
-fn half_of(sum: f64, error: f64) -> u32 {
+pub(super) fn half_of(sum: f64, error: f64) -> u32 {
     if sum.is_nan() {
         return 0x7e00;
     }
@@ -56,7 +56,7 @@ fn half_of(sum: f64, error: f64) -> u32 {
 }
 
 /// The clamp to 0..=1 of an exact value; NaN gives 0.
-fn clamped((sum, error): (f64, f64), clamp: bool) -> (f64, f64) {
+pub(super) fn clamped((sum, error): (f64, f64), clamp: bool) -> (f64, f64) {
     if !clamp {
         return (sum, error);
     }

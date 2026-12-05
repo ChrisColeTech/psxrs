@@ -1,4 +1,4 @@
-use super::{ImageShape, Packed, Sdwa};
+use super::{Half, ImageShape, Packed, Sdwa};
 use crate::constants::gfx10::IMAGE_ADDRESSES;
 use crate::constants::gfx10_opcodes::OPERATIONS;
 use crate::constants::opcodes::OPCODE_NAMES;
@@ -123,6 +123,8 @@ pub enum Control {
     Sdwa(Sdwa),
     /// gfx10 VOP3P (`translate/gfx10/packed.rs`).
     Packed(Packed),
+    /// gfx10 16-bit float operations (`translate/gfx10/half_ops.rs`).
+    Half(Half),
     Interpolate {
         attribute: u8,
         channel: u8,

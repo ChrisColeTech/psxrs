@@ -129,10 +129,12 @@ pub enum Control {
         globally_coherent: bool,
         device_coherent: bool,
     },
-    /// VOP3 result modifiers, with the same scale numbers as SDWA.
+    /// VOP3 result modifiers, with the same scale numbers as SDWA. `halves` (`op_sel`, 16-bit
+    /// operations only): bits 0 to 2 pick each source's high half, bit 3 the destination's.
     Output {
         output: u8,
         clamp: bool,
+        halves: u8,
     },
     Sdwa(SdwaControl),
     /// VOP3P: one bit per source in each field. `op_sel` picks the half the low result (or

@@ -114,6 +114,17 @@ fn program(instruction: &Instruction) -> String {
     }
 }
 
+/// `name:[a,b,...]` with one bit per operand, or nothing when the bits are the default.
+fn selects(name: &str, bits: u8, default: u8, count: usize) -> String {
+    if bits == default {
+        return String::new();
+    }
+    let each: Vec<String> = (0..count)
+        .map(|index| (bits >> index & 1).to_string())
+        .collect();
+    format!("{name}:[{}]", each.join(","))
+}
+
 /// LLVM adds the form's name where an opcode has more than one.
 fn suffix(instruction: &Instruction) -> &'static str {
     let single = [
@@ -150,7 +161,30 @@ pub fn print(instruction: &Instruction) -> String {
     operands.extend(instruction.sources.iter().map(operand));
     let mut tail = String::new();
     match instruction.control {
-        Control::Output { output, clamp } => tail = result(output, clamp),
+        Control::Output {
+            output,
+            clamp,
+            halves,
+        } => {
+            let count = instruction.sources.len() + 1;
+            tail = selects(" op_sel", halves, 0, count) + &result(output, clamp);
+        }
+        Control::Packed {
+            op_sel,
+            op_sel_hi,
+            neg_lo,
+            neg_hi,
+            clamp,
+        } => {
+            let count = instruction.sources.len();
+            let mixed = instruction.mnemonic().starts_with("v_fma_mix");
+            let default_hi = if mixed { 0 } else { (1 << count) - 1 };
+            tail = selects(" op_sel", op_sel, 0, count)
+                + &selects(" op_sel_hi", op_sel_hi, default_hi, count)
+                + &selects(" neg_lo", neg_lo, 0, count)
+                + &selects(" neg_hi", neg_hi, 0, count)
+                + if clamp { " clamp" } else { "" };
+        }
         Control::Sdwa(control) => {
             let first = operands.len() - instruction.sources.len();
             for (text, sign) in operands[first..].iter_mut().zip(control.sign) {

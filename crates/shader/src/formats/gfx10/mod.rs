@@ -96,6 +96,13 @@ fn decode_one(reader: &mut Reader<'_>, wave: WaveSize) -> Result<Instruction, Er
         // SOP2, SOP1, SOPC, SOPP, SOPK and SMEM.
         _ => scalar::decode(reader, site, encoding, word)?,
     };
+    // A 16-bit float source reads an inline float in its 16-bit form.
+    if instruction.operation.has('f') {
+        instruction
+            .sources
+            .iter_mut()
+            .for_each(vop3p::half_constant);
+    }
     // No form read here is longer than three dwords.
     instruction.dwords = ((reader.offset() - offset) / DWORD_BYTES) as u8;
     Ok(instruction)

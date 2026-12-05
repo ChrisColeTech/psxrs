@@ -5,6 +5,7 @@
 
 mod compares;
 mod export;
+mod half;
 mod image;
 mod memory;
 mod operands;

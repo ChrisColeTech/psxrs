@@ -83,7 +83,8 @@ pub struct Operation {
     /// or last source; `c` a carry mask is also written; `x` only EXEC is written; `r` the
     /// result is a scalar register; `w` the data register is read; `p` (VOP3P) every source
     /// is two 16-bit halves; `h` (VOP3P) a source is a 16-bit float when its `op_sel_hi` bit
-    /// is set, else a 32-bit float.
+    /// is set, else a 32-bit float; `f` the sources are 16-bit floats; `F` the result is a
+    /// 16-bit value written to one half of the destination (`translate/gfx10/half_ops.rs`).
     pub(crate) flags: &'static str,
 }
 

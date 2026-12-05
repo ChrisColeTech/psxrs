@@ -7,6 +7,7 @@ mod gfx10_support;
 mod support;
 
 use gfx10_support::compare::Program;
+use gfx10_support::half_cases::{HALF_INEXACT, HALF_RESULTS, HALF_WORDS};
 use gfx10_support::operations::{Case, PREPARE, inputs};
 use gfx10_support::packed_cases::{HALVES, INTEGERS, MEASURED, MEASURED_FORMS, MIXED};
 use gfx10_support::world::World;
@@ -66,6 +67,15 @@ fn half_results_agree_with_the_interpreter() {
 #[test]
 fn integer_halves_agree_with_the_interpreter() {
     check(&INTEGERS, UINT_16, &EXPORT_HALVES);
+}
+
+/// 16-bit float operations: halves picked by `op_sel` or SDWA, modifiers on the 16-bit sign,
+/// the other half kept outside SDWA.
+#[test]
+fn half_float_operations_agree_with_the_interpreter() {
+    check(&HALF_RESULTS, FLOAT_16, &EXPORT_HALVES);
+    check(&HALF_WORDS, RED_32, &EXPORT);
+    check(&HALF_INEXACT, FLOAT_16, &EXPORT_HALVES);
 }
 
 /// The console's rows round the exact product-sum once: rounding the 32-bit sum instead

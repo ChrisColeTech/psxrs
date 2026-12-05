@@ -46,15 +46,22 @@ pub(super) fn decode(reader: &mut Reader<'_>, site: Site, word: u32) -> Result<I
     });
     let (output, clamp) = (byte(extra, 27, 2), flag(word, 15));
     result_modifiers(site, operation, output, clamp)?;
-    instruction.control = Control::Output { output, clamp };
     let mut absolute = byte(word, 8, 3);
+    let mut halves = 0;
     if operation.has('c') {
         let mask = site.wave.dwords(MASK_WIDTH);
         instruction.carry = Some(scalar_destination(site, bits(word, 8, 7), mask)?);
         absolute = 0;
+    } else if operation.has('f') || operation.has('F') {
+        halves = byte(word, 11, 4);
     } else {
         site.clear(word, OPERAND_HALVES, "VOP3 operand halves")?;
     }
+    instruction.control = Control::Output {
+        output,
+        clamp,
+        halves,
+    };
     let mut sources = Sources::new(reader, site);
     for (index, width) in operation.inputs.into_iter().enumerate() {
         let number = bits(extra, 9 * index as u32, 9);

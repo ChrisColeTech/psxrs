@@ -5,6 +5,7 @@
 mod float;
 mod formatted;
 mod global;
+mod half;
 mod image;
 mod packed;
 mod scalar;

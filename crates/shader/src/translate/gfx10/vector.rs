@@ -113,7 +113,7 @@ impl Translator<'_> {
     /// Sine and cosine take any number of turns on gfx10; gfx7 programs reduce it first.
     /// Vulkan only says how exact its functions are for half a turn each way, and
     /// `x - round(x)` is that part of x without any rounding error.
-    fn turns(&mut self, function: UnaryOp, x: ValueId) -> Result<ValueId, Error> {
+    pub(super) fn turns(&mut self, function: UnaryOp, x: ValueId) -> Result<ValueId, Error> {
         let whole = self.unary(UnaryOp::RoundEven, x)?;
         let part = self.binary(Op::FloatSubtract, x, whole)?;
         self.unary(function, part)
