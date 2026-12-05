@@ -18,14 +18,14 @@ pub(super) type TexelPlace = [Option<ThreadAddress>; 3];
 fn followed(address: ThreadAddress, threads: &Threads) -> Result<Option<usize>, ()> {
     let moving = |axis: usize| threads.counts[axis] > 1;
     let mut found = None;
-    for axis in 0..3 {
+    for (axis, &group_size) in threads.group.iter().enumerate() {
         let (own, group) = (axis, axis + 3);
         let uses = |part: usize| moving(part) && address.factors[part] != 0;
         if !uses(own) && !uses(group) {
             continue;
         }
         let own_right = !moving(own) || address.factors[own] == 1;
-        let group_right = !moving(group) || address.factors[group] == threads.group[axis];
+        let group_right = !moving(group) || address.factors[group] == group_size;
         if found.is_some() || !own_right || !group_right {
             return Err(());
         }
