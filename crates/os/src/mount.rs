@@ -63,6 +63,16 @@ impl HostMount {
     }
 }
 
+/// Characters a guest name may hold that no Windows file name can: such a path names nothing
+/// in a host folder. A `:` would otherwise reach an NTFS alternate stream of another file
+/// (GTA VI stats `memory:$80614800000,...`).
+const NOT_IN_HOST_NAMES: [char; 8] = [':', '*', '?', '"', '<', '>', '|', '\\'];
+
+/// Whether a relative guest path could name something in a host folder.
+pub(crate) fn host_can_hold(relative: &str) -> bool {
+    !relative.contains(NOT_IN_HOST_NAMES)
+}
+
 /// Seconds since the Unix epoch; 0 for a time before it or one the host does not report.
 pub(crate) fn epoch_seconds(time: std::io::Result<SystemTime>) -> u64 {
     time.ok()
@@ -72,6 +82,9 @@ pub(crate) fn epoch_seconds(time: std::io::Result<SystemTime>) -> u64 {
 
 impl Mount for HostMount {
     fn node(&self, relative: &str) -> Result<Option<Node>, String> {
+        if !host_can_hold(relative) {
+            return Ok(None);
+        }
         let Ok(metadata) = self.root.join(relative).metadata() else {
             return Ok(None);
         };
@@ -88,7 +101,7 @@ impl Mount for HostMount {
 
     fn open(&self, relative: &str) -> Result<Option<Box<dyn FileSource>>, String> {
         let path = self.root.join(relative);
-        if !path.is_file() {
+        if !host_can_hold(relative) || !path.is_file() {
             return Ok(None);
         }
         let file = File::open(&path).map_err(|error| error.to_string())?;

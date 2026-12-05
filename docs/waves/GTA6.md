@@ -848,6 +848,24 @@ for the imports track. Until the stop, every frame is still the same four-draw e
 (183 UI-pass draws, the composite into both display buffers; no texture; flip 60 read,
 black); the main thread is in its barrier 54% of the time and polls loads the rest.
 
+**Fix (`crates/os`, host only):** a guest path without a leading `/` is the working
+directory's, `/app0` (psxrs has no `chdir`; reference-matched: rps5e
+`ps5hle/src/filesystem.rs` `app0_rel`, which maps every relative spelling there). A name with a
+character no Windows file name can hold (`: * ? " < > | \`) names nothing in a host folder
+(`mount::host_can_hold`, in `HostMount` node/open and the host listing): otherwise `memory:$...`
+would reach the NTFS stream `$...` of a host file `memory`. Test
+`a_relative_path_is_app0s_and_a_colon_name_is_missing` (`os/tests/file_queries.rs`: a relative
+`data.bin` stats and opens as `/app0/data.bin`; the `memory:` name and `/app0/memory::$DATA`
+are missing beside a host file `memory`): it failed before, and it passes now. Side finding, not fixed:
+`HostStore`'s write side (`mount_store.rs`) would still create a `:` name as a stream.
+
+**p9 (the stat fix in).** Before launch: no game process, user idle 356 s, bus 04 free, under
+half a core busy. The run gets past the `stat` and stops at 19.9 s in the render thread's
+frame: `sceAgcDriverSubmitDcb` (thread 19) -> the buffer at `0x104c340040`, packet 81, a jump
+to `0x104c3400d0`, **a gfx10 dispatch of [5, 5, 33] groups: compute programs do not run on
+the device yet**. So the frame after the load depends on compute (W-BUFFERS). Until that
+stop, every frame was still the four-draw empty frame (385 UI-pass draws, no texture).
+
 **Unproven / next.** Whether GTA VI's first visible frame needs anything from the GPU side
 is still open, because no run has got past the load yet. When SaveData lands: run again and read
 the draw log for textured draws, and look again at the p5/p6 slowdown with
