@@ -1,6 +1,8 @@
 //! The gfx10 decoder. It accepts the opcodes and forms in `data/gfx10_opcodes.tsv`, each
 //! compared with LLVM, and refuses everything else by name and word offset.
 
+mod classes;
+mod flat;
 mod image;
 mod lower;
 pub(crate) use lower::lower as lower_one;
@@ -14,10 +16,11 @@ mod vop3;
 
 use super::reader::Reader;
 use crate::constants::gfx10::{FIELD_RESERVED, NO_END, NO_FETCH_SHADER};
-use crate::constants::gfx10_opcodes::{OPERATIONS, sopp};
+use crate::constants::gfx10_opcodes::sopp;
 use crate::constants::{DWORD_BYTES, FIELD_CLASS, FIELD_FETCH, FIELD_PADDING};
 use crate::model::gfx10::{Control, Encoding, Instruction, Operation, WaveSize};
 use crate::model::{self, Error, Generation, ShaderStage};
+use classes::{classify, find, table_class};
 
 /// Where an instruction starts and what its masks are: what every refusal and width needs.
 #[derive(Clone, Copy)]
@@ -72,68 +75,6 @@ impl Site {
     }
 }
 
-fn table_class(encoding: Encoding) -> (&'static str, &'static str) {
-    match encoding {
-        Encoding::Sop2 => ("sop2", "SOP2 opcode"),
-        Encoding::Sop1 => ("sop1", "SOP1 opcode"),
-        Encoding::Sopc => ("sopc", "SOPC opcode"),
-        Encoding::Sopp => ("sopp", "SOPP opcode"),
-        Encoding::Sopk => ("sopk", "SOPK opcode"),
-        Encoding::Smem => ("smem", "SMEM opcode"),
-        Encoding::Vop1 => ("vop1", "VOP1 opcode"),
-        Encoding::Vop2 => ("vop2", "VOP2 opcode"),
-        Encoding::Vopc => ("vopc", "VOPC opcode"),
-        Encoding::Vop3 => ("vop3", "VOP3 opcode"),
-        Encoding::Vintrp => ("vintrp", "VINTRP opcode"),
-        Encoding::Mubuf => ("mubuf", "MUBUF opcode"),
-        Encoding::Mimg => ("mimg", "MIMG opcode"),
-        Encoding::Exp => ("exp", "EXP opcode"),
-    }
-}
-
-/// The table's row for a number in an encoding's own numbering.
-fn find(encoding: Encoding, raw: u32) -> Option<&'static Operation> {
-    let (class, _) = table_class(encoding);
-    OPERATIONS
-        .iter()
-        .find(|row| row.class == class && u32::from(row.number) == raw)
-}
-
-/// The class prefixes, longest first. The error names a class this decoder does not read.
-fn classify(word: u32) -> Result<Encoding, &'static str> {
-    match word >> 23 {
-        0x17d => return Ok(Encoding::Sop1),
-        0x17e => return Ok(Encoding::Sopc),
-        0x17f => return Ok(Encoding::Sopp),
-        _ => {}
-    }
-    if word >> 28 == 0xb {
-        return Ok(Encoding::Sopk);
-    }
-    if word >> 30 == 0b10 {
-        return Ok(Encoding::Sop2);
-    }
-    match (word >> 31, word >> 25) {
-        (0, 0x3f) => return Ok(Encoding::Vop1),
-        (0, 0x3e) => return Ok(Encoding::Vopc),
-        (0, _) => return Ok(Encoding::Vop2),
-        _ => {}
-    }
-    match word >> 26 {
-        0x32 => Ok(Encoding::Vintrp),
-        0x33 => Err("VOP3P"),
-        0x35 => Ok(Encoding::Vop3),
-        0x36 => Err("DS"),
-        0x37 => Err("FLAT"),
-        0x38 => Ok(Encoding::Mubuf),
-        0x3a => Err("MTBUF"),
-        0x3c => Ok(Encoding::Mimg),
-        0x3d => Ok(Encoding::Smem),
-        0x3e => Ok(Encoding::Exp),
-        _ => Err("an unassigned prefix"),
-    }
-}
-
 fn decode_one(reader: &mut Reader<'_>, wave: WaveSize) -> Result<Instruction, Error> {
     let offset = reader.offset();
     let site = Site { offset, wave };
@@ -147,6 +88,7 @@ fn decode_one(reader: &mut Reader<'_>, wave: WaveSize) -> Result<Instruction, Er
         Encoding::Vop3 => vop3::decode(reader, site, word)?,
         Encoding::Mubuf | Encoding::Exp => memory::decode(reader, site, encoding, word)?,
         Encoding::Mimg => image::decode(reader, site, word)?,
+        Encoding::Flat => flat::decode(reader, site, word)?,
         // SOP2, SOP1, SOPC, SOPP, SOPK and SMEM.
         _ => scalar::decode(reader, site, encoding, word)?,
     };

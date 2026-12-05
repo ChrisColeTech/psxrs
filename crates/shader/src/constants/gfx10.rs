@@ -99,6 +99,13 @@ pub const FIELD_ADDRESS: &str = "address registers";
 pub const FIELD_DIMENSION: &str = "image dimension";
 pub const FIELD_IMAGE_FLAGS: &str = "image flags";
 pub const FIELD_BUFFER_FLAGS: &str = "buffer flags";
+pub const FIELD_FLAT: &str = "global access";
+/// How many bytes from a global load's pointer the module binds: a design limit of this
+/// translator, not a console value (`translate/gfx10/global.rs`).
+pub const GLOBAL_WINDOW_BYTES: u32 = 0x1_0000;
+/// The fourth word of the V# a global load reads through: range check 3 (raw), format 77
+/// (32-bit float x4) and the selects x, y, z, w, which `BufferShape::of` takes.
+pub const GLOBAL_CONTROL: u32 = 3 << 28 | 77 << 12 | 0xfac;
 pub const FIELD_LOWERING: &str = "translation";
 pub const NOT_LOWERED: &str = "no gfx10 translation rule";
 pub const NO_END: &str = "the program does not end at s_endpgm";

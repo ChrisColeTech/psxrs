@@ -80,5 +80,16 @@ pub(crate) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         Encoding::Vintrp => vector::interpolate(instruction),
         Encoding::Mimg => image::lower(instruction),
         Encoding::Exp => export::lower(instruction),
+        Encoding::Flat => flat(instruction),
     }
+}
+
+/// A global load: its own record, sources the address VGPR and the SGPR pair, and the
+/// encoded offset (`Control::Immediate`).
+fn flat(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
+    let mut lowered = own_record(instruction)?;
+    if let gfx10::Control::Immediate(offset) = instruction.control {
+        lowered.control = Control::Immediate(offset);
+    }
+    Ok(lowered)
 }
