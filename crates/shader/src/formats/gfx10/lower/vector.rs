@@ -1,3 +1,4 @@
+use super::compares::same_compare;
 use super::{no_rule, operands, own_record, record, refuse};
 use crate::constants::gfx10::FIELD_SDWA;
 use crate::constants::gfx10_opcodes::{
@@ -9,14 +10,13 @@ use crate::model::{Class, Control, Error, Instruction};
 
 /// The opcode's class and number in the table, whatever form it was read from, and the gfx7
 /// opcode that does the same.
-const SAME: [(&str, u16, u16); 45] = [
+const SAME: [(&str, u16, u16); 39] = [
     ("vop1", own1::V_CVT_F32_U32, vop::V_CVT_F32_U32),
     ("vop1", own1::V_RCP_IFLAG_F32, vop::V_RCP_IFLAG_F32),
     ("vop2", own2::V_LSHRREV_B32, vop::V_LSHRREV_B32),
     ("vop2", own2::V_OR_B32, vop::V_OR_B32),
     ("vop2", own2::V_XOR_B32, vop::V_XOR_B32),
     ("vop2", own2::V_ADD_CO_CI_U32, vop::V_ADDC_U32),
-    ("vopc", ownc::V_CMP_LE_U32, vop::V_CMP_LE_U32),
     ("vop3", own3::V_BFE_U32, vop::V_BFE_U32),
     ("vop3", own3::V_BFI_B32, vop::V_BFI_B32),
     ("vop3", own3::V_MUL_LO_U32, vop::V_MUL_LO_U32),
@@ -36,6 +36,7 @@ const SAME: [(&str, u16, u16); 45] = [
     ("vop2", own2::V_CNDMASK_B32, vop::V_CNDMASK_B32),
     ("vop2", own2::V_ADD_F32, vop::V_ADD_F32),
     ("vop2", own2::V_SUB_F32, vop::V_SUB_F32),
+    ("vop2", own2::V_SUBREV_F32, vop::V_SUBREV_F32),
     ("vop2", own2::V_MUL_F32, vop::V_MUL_F32),
     ("vop2", own2::V_MIN_F32, vop::V_MIN_F32),
     ("vop2", own2::V_MAX_F32, vop::V_MAX_F32),
@@ -48,12 +49,6 @@ const SAME: [(&str, u16, u16); 45] = [
     ("vop2", own2::V_MADMK_F32, vop::V_MAD_F32),
     ("vop2", own2::V_MADAK_F32, vop::V_MAD_F32),
     ("vop2", own2::V_FMAAK_F32, vop::V_FMA_F32),
-    ("vopc", ownc::V_CMP_LT_F32, vop::V_CMP_LT_F32),
-    ("vopc", ownc::V_CMP_EQ_F32, vop::V_CMP_EQ_F32),
-    ("vopc", ownc::V_CMP_GT_F32, vop::V_CMP_GT_F32),
-    ("vopc", ownc::V_CMP_NEQ_F32, vop::V_CMP_NEQ_F32),
-    ("vopc", ownc::V_CMP_EQ_U32, vop::V_CMP_EQ_U32),
-    ("vopc", ownc::V_CMP_NE_U32, vop::V_CMP_NE_U32),
     ("vop3", own3::V_MAD_F32, vop::V_MAD_F32),
     ("vop3", own3::V_FMA_F32, vop::V_FMA_F32),
     ("vop3", own3::V_SAD_U32, vop::V_SAD_U32),
@@ -167,8 +162,12 @@ fn modifiers(instruction: &gfx10::Instruction) -> Result<Control, Error> {
 
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     let key = (instruction.operation.class, instruction.operation.number);
-    let mut lowered = match SAME.iter().find(|row| (row.0, row.1) == key) {
-        Some((_, _, opcode)) => record(instruction, Class::Vop, *opcode)?,
+    let same = SAME
+        .iter()
+        .find(|row| (row.0, row.1) == key)
+        .map(|row| row.2);
+    let mut lowered = match same.or_else(|| same_compare(instruction.operation)) {
+        Some(opcode) => record(instruction, Class::Vop, opcode)?,
         None if OWN.contains(&key) => own_record(instruction)?,
         None => return Err(no_rule(instruction)),
     };

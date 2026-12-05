@@ -119,7 +119,11 @@ impl Modules {
         });
         match compiled {
             Ok(module) => Ok((module, user_data)),
-            Err(reason) => Err(refused(&format!("at {start:#x} doesn't compile: {reason}"))),
+            Err(reason) => {
+                let hash = state.shader(CHECKSUM);
+                let text = format!("at {start:#x} (hash {hash:08x}) doesn't compile: {reason}");
+                Err(refused(&text))
+            }
         }
     }
 }

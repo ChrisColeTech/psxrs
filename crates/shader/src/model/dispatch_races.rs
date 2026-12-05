@@ -3,8 +3,9 @@
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange, OtherAccess};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
+use super::dispatch_records::check_record;
 use super::draw_values::DrawValues;
-use super::memory_access::{MemoryAccess, Place};
+use super::memory_access::Place;
 use super::thread_address::{ThreadAddress, ThreadAddresses};
 use super::{Error, ValueId};
 use crate::constants::DWORD_BYTES;
@@ -71,7 +72,7 @@ impl DispatchModule {
                      dispatch's words and the thread's numbers"
                 ));
             };
-            Self::check_record(access, descriptors, &addresses, threads)?;
+            check_record(access, descriptors, &addresses, threads)?;
             let last = threads.last(address);
             let end = last.map(|last| u64::from(last) * unit + DWORD);
             let size = descriptors.size(binding).unwrap_or(0).min(range.bytes);
@@ -93,47 +94,6 @@ impl DispatchModule {
             }
         }
         Ok(stores)
-    }
-
-    /// A buffer with a stride is only accessed with `idxen`, and every access's index is below
-    /// the record count, with its dword inside its record. A raw buffer is never given an
-    /// index: range check 1 would compare it with the record count, the others wouldn't.
-    fn check_record(
-        access: &MemoryAccess,
-        descriptors: &Descriptors,
-        addresses: &ThreadAddresses,
-        threads: &Threads,
-    ) -> Result<(), Error> {
-        let binding = access.binding;
-        let Some((stride, records)) = descriptors.shape(binding) else {
-            return Ok(());
-        };
-        let (index, inside) = match (access.record, stride) {
-            (None, 0) => return Ok(()),
-            (Some(_), 0) => {
-                let text = format!("binding {binding}: an index into a V# with no stride");
-                return refuse(text);
-            }
-            (None, _) => {
-                let text = format!("binding {binding}: a V# with a stride of {stride}, no index");
-                return refuse(text);
-            }
-            (Some(record), _) => record,
-        };
-        let last = |id: ValueId| addresses.get(id).and_then(|at| threads.last(at));
-        let (Some(index), Some(inside)) = (last(index), last(inside)) else {
-            return refuse(format!(
-                "binding {binding}: an index or offset that needs more than the dispatch's \
-                 words and the thread's numbers"
-            ));
-        };
-        if index >= records || u64::from(inside) + DWORD > u64::from(stride) {
-            return refuse(format!(
-                "binding {binding}: record {index} of {records}, byte {inside} of {stride} may \
-                 be out of range"
-            ));
-        }
-        Ok(())
     }
 
     /// No two threads store to the same byte. Each pair of stores is compared, and each store

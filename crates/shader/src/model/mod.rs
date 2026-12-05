@@ -11,6 +11,8 @@ mod dispatch_descriptors;
 mod dispatch_memory;
 mod dispatch_module;
 mod dispatch_races;
+mod dispatch_records;
+mod dispatch_threads;
 mod draw_values;
 mod error;
 mod evaluate;

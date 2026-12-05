@@ -52,9 +52,9 @@ fn classes_and_opcodes_outside_the_table() {
         (&[0xe8b0_2000, 0x8000_0102], "instruction class", "MTBUF"),
         // v_min_i32_e32 v1, v2, v3
         (&[0x2202_0702], "VOP2 opcode", "0x11"),
-        // Not from llvm-mc: VOPC opcode 0x82 in VOP3 form, then v_mul_lo_u32 renumbered to one
+        // Not from llvm-mc: VOPC opcode 0x88 in VOP3 form, then v_mul_lo_u32 renumbered to one
         // past the VOP1 opcodes. Both are named by their VOP3 numbers.
-        (&[0xd482_0003, 0x0202_0501], "VOP3 opcode", "0x82"),
+        (&[0xd488_0003, 0x0202_0501], "VOP3 opcode", "0x88"),
         (&[0xd600_0003, 0x0202_0501], "VOP3 opcode", "0x200"),
         // gfx7's v_mad_f32 v3, v1, 2.0, -1.0: VOP3 has another prefix on gfx10.
         (

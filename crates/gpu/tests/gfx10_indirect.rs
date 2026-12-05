@@ -157,7 +157,7 @@ fn dispatches_compile_check_and_need_a_device_to_store() {
     let direct = packet(0x15, &[4, 2, 1, 0x41]);
     refused(
         &title,
-        &[direct.clone()],
+        std::slice::from_ref(&direct),
         "a gfx10 dispatch's program has no program bound",
     );
     let indirect = packet(0x16, &[0x20, 0x41]);
@@ -168,7 +168,7 @@ fn dispatches_compile_check_and_need_a_device_to_store() {
     );
     let ends = bind_program(&title, &[END]);
     title
-        .submit(&[ends.concat(), direct.clone()])
+        .submit(&[ends.concat(), direct])
         .expect("nothing to store");
     title.put(ARGS + 0x20, &[2, 1, 1]);
     title

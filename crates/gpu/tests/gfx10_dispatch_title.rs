@@ -33,7 +33,9 @@ fn descriptor(address: u64, records: u32) -> [u32; 4] {
 }
 
 /// The program's code and its compute registers from its object, or `None` without a title.
-fn program() -> Option<(Vec<u32>, u32, Vec<(u32, u32)>)> {
+type Program = (Vec<u32>, u32, Vec<(u32, u32)>);
+
+fn program() -> Option<Program> {
     let found = programs::programs(&programs::folder()?);
     let named = found.into_iter().find(|named| named.name == NAME);
     let program = named.unwrap_or_else(|| panic!("no {NAME}")).program;
@@ -72,7 +74,7 @@ fn a_titles_copy_program_copies_every_record_on_the_device() {
     };
     title.put(PROGRAM, &words::program(&code, hash));
     let source: Vec<u8> = (0..THREADS)
-        .flat_map(|index| (index * 0x0101_0101 ^ 0x5a5a_0000).to_le_bytes())
+        .flat_map(|index| ((index * 0x0101_0101) ^ 0x5a5a_0000).to_le_bytes())
         .collect();
     title.put(SOURCE, &source);
     let size = source.len();

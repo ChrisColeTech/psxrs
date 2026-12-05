@@ -11,6 +11,7 @@ pub mod llvm;
 mod operands;
 pub mod operations;
 pub mod pixel;
+pub mod scan;
 pub mod text;
 pub mod title;
 pub mod vertex;

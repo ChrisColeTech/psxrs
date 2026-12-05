@@ -12,33 +12,15 @@
 
 mod gfx10_support;
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Write as _;
 use std::path::Path;
 
+use gfx10_support::scan::{Scan, report};
 use gfx10_support::title::{self, Named};
 use gfx10_support::{lengths, llvm};
 use shader::gfx10::{Control, Encoding, Instruction, WaveSize};
 use shader::{AgcStage, Error, disassemble_gfx10, has_translation, lower_gfx10};
 
-/// Uses and the programs (indices) that have the form.
-type Counts = BTreeMap<String, (usize, BTreeSet<usize>)>;
 const CHECKED_EVERY: usize = 400;
-
-#[derive(Default)]
-struct Scan {
-    programs: BTreeMap<&'static str, usize>,
-    waves: BTreeMap<String, usize>,
-    instructions: BTreeMap<&'static str, usize>,
-    /// Programs with no instruction left without a rule.
-    covered: BTreeMap<&'static str, usize>,
-    missing: BTreeMap<&'static str, Counts>,
-    /// A sample of each form the decoder refuses, for LLVM to name.
-    samples: BTreeMap<String, (WaveSize, Vec<u8>)>,
-    /// Where these lengths and LLVM's or the decoder's differ.
-    disagreements: Vec<String>,
-    checked: usize,
-}
 
 fn stage_name(stage: AgcStage) -> &'static str {
     match stage {
@@ -120,7 +102,7 @@ fn scan_program(name: &str, wave: WaveSize, code: &[u8], scan: &mut Scan) -> (Ve
                 scan.disagreements.push(text);
             }
             Err(error) => {
-                let key = format!("{key}: decoder, {}", reason(&error));
+                let key = format!("{key}: decoder, {}", reason(error));
                 scan.samples
                     .entry(key.clone())
                     .or_insert_with(|| (wave, bytes.to_vec()));
@@ -244,84 +226,19 @@ fn scan_all(programs: &[Named]) -> Scan {
     total
 }
 
-/// LLVM's name for each sample's form: its first word, with `_e64`, `_sdwa` and `_dpp` kept.
-fn names(scan: &Scan) -> BTreeMap<String, String> {
-    let samples: Vec<_> = scan.samples.iter().collect();
-    let parts = std::thread::available_parallelism().map_or(8, usize::from);
-    let size = samples.len().div_ceil(parts).max(1);
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = samples
-            .chunks(size)
-            .map(|chunk| {
-                scope.spawn(move || {
-                    chunk
-                        .iter()
-                        .map(|(key, (wave, bytes))| {
-                            let listing = llvm::disassemble(*wave, bytes);
-                            let text = listing.lines.first().map(|line| line.text.clone());
-                            let name = text.unwrap_or_else(|| "(LLVM: not decoded)".into());
-                            let name = name.split_whitespace().next().unwrap_or("?").to_owned();
-                            ((*key).clone(), name)
-                        })
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .flat_map(|handle| handle.join().expect("a part"))
-            .collect()
-    })
-}
-
-fn report(scan: &Scan) -> String {
-    let named = names(scan);
-    let mut out = String::new();
-    let total: usize = scan.programs.values().sum();
-    writeln!(
-        out,
-        "{total} distinct programs; lengths checked with LLVM on {} programs; {} disagreements",
-        scan.checked,
-        scan.disagreements.len()
-    )
-    .expect("write");
-    writeln!(out, "by stage and wave size: {:?}", scan.waves).expect("write");
-    for line in scan.disagreements.iter().take(20) {
-        writeln!(out, "  disagreement: {line}").expect("write");
-    }
-    for (stage, programs) in &scan.programs {
-        let instructions = scan.instructions.get(stage).copied().unwrap_or(0);
-        let covered = scan.covered.get(stage).copied().unwrap_or(0);
-        writeln!(
-            out,
-            "{stage}: {programs} programs, {instructions} instructions, {covered} with a rule \
-             for every instruction"
-        )
-        .expect("write");
-    }
-    for (stage, counts) in &scan.missing {
-        writeln!(out, "== {stage}: no rule (uses / programs)").expect("write");
-        let mut rows: Vec<_> = counts.iter().collect();
-        rows.sort_by_key(|(key, (uses, programs))| {
-            (std::cmp::Reverse(programs.len()), *uses, *key)
-        });
-        for (key, (uses, programs)) in rows {
-            let name = named
-                .get(key)
-                .map_or(String::new(), |name| format!("{name} = "));
-            writeln!(out, "{uses:>8} / {:>5}  {name}{key}", programs.len()).expect("write");
-        }
-    }
-    out
-}
-
 #[test]
 fn scan_the_title() {
     let Some(folder) = title::folder() else {
         println!("skipped: set PSXRS_GFX10_TITLE to an extracted PS5 title");
         return;
     };
-    let programs = title::programs(&folder);
+    let mut programs = title::programs(&folder);
+    // `PSXRS_GFX10_ONLY`: only these programs, by name or hash, separated by commas.
+    if let Ok(only) = std::env::var("PSXRS_GFX10_ONLY") {
+        let hash = |named: &Named| format!("{:08x}", named.program.hash);
+        let wanted = |named: &Named| only.split(',').any(|n| n == named.name || n == hash(named));
+        programs.retain(wanted);
+    }
     let out = report(&scan_all(&programs));
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shader-gfx10-scan.txt");
     std::fs::write(&target, &out).expect("write the scan");

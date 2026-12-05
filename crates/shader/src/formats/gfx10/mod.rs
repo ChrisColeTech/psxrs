@@ -3,6 +3,7 @@
 
 mod image;
 mod lower;
+pub(crate) use lower::lower as lower_one;
 mod memory;
 mod operand;
 mod prologue;
@@ -190,11 +191,6 @@ pub(super) fn decode_program(
 /// only follows 64-lane waves.
 pub(super) fn decode_lowered(reader: &mut Reader<'_>) -> Result<model::Instruction, Error> {
     lower::lower(&decode_one(reader, WaveSize::Wave64)?)
-}
-
-/// Lowers one decoded instruction, or refuses it by name.
-pub(crate) fn lower_one(instruction: &Instruction) -> Result<model::Instruction, Error> {
-    lower::lower(instruction)
 }
 
 pub(super) fn no_fetch_shader() -> Error {

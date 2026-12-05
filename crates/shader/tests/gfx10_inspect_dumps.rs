@@ -43,7 +43,19 @@ fn listing(named: &Named) -> String {
     writeln!(list, "; {:x?}", shader.specials).expect("write");
     semantics(&mut list, "input", &shader.inputs);
     semantics(&mut list, "output", &shader.outputs);
-    let decoded = disassemble_gfx10(shader.wave, &named.program.code).expect("decodes");
+    let decoded = match disassemble_gfx10(shader.wave, &named.program.code) {
+        Ok(decoded) => decoded,
+        Err(error) => {
+            // LLVM's listing, for a program this decoder doesn't read to its end.
+            writeln!(list, "; this decoder stops: {error}; LLVM's listing").expect("write");
+            let mut place = 0;
+            for line in gfx10_support::llvm::disassemble(shader.wave, &named.program.code).lines {
+                writeln!(list, "{:04x}  {}", place / 4, line.text).expect("write");
+                place += line.bytes.len();
+            }
+            return list;
+        }
+    };
     for instruction in &decoded {
         let word = instruction.offset / 4;
         writeln!(list, "{word:04x}  {}", text::print(instruction)).expect("write");
@@ -66,7 +78,9 @@ fn list_the_title() {
             .is_none_or(|only| only.split(',').any(|n| n == name))
     };
     for named in title::programs(&folder) {
-        if !wanted(&named.name) {
+        // A name may also be the program's hash, as a stopped dispatch names it.
+        let hash = format!("{:08x}", named.program.hash);
+        if !wanted(&named.name) && !wanted(&hash) {
             continue;
         }
         let name = named.name.replace([':', '@'], "_");
