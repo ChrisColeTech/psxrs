@@ -74,6 +74,7 @@ pub(super) fn execute(
         super::registry(manifest, memory, devices, gpu_access)
             .map_err(|error| error.to_string())?,
     );
+    devices.graphics.stop_registry_on_close(&registry);
     if continuing {
         // The run goes on into the game, and its calls are compared with nothing. A failed one
         // is reported as it happens.

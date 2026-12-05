@@ -17,6 +17,25 @@ const NOT_INITIALIZED: u64 = 0x8092_0005;
 
 pub(crate) const VIBRATION_MODE: (&str, &str, Function) = ("W2G-yoyMF5U", NAME, set_mode);
 
+/// `scePadIsRemoteController(handle, bool *remote)`: the host's pad is the local controller,
+/// never a Remote Play one, so `false` is written. An unknown handle, then a null pointer, is
+/// refused. reference-matched: AnyPS5 `libScePad/Export.cpp:622-631` (the order of the
+/// checks), rps5e `pad.rs:1106-1109` (always local).
+pub(crate) const REMOTE_CONTROLLER: (&str, &str, Function) =
+    ("fCWdlnmB1Ks", "scePadIsRemoteController", is_remote);
+
+fn is_remote(args: &dyn Args, _: &Pad, port: &mut Port) -> Result<u64, RegistryError> {
+    if !opened(args, port) {
+        return Ok(INVALID_HANDLE);
+    }
+    let output = args.integer(1).unwrap_or(0);
+    if output == 0 {
+        return Ok(INVALID_ARG);
+    }
+    args.write_memory(output, &[0])?;
+    Ok(0)
+}
+
 fn set_mode(args: &dyn Args, _: &Pad, port: &mut Port) -> Result<u64, RegistryError> {
     let mode = args.integer(1).unwrap_or(0) as i32;
     if !initialized(port) {

@@ -43,6 +43,29 @@ fn closing_waits_for_a_job_that_asks_for_the_device() {
     assert!(graphics.host.get().is_none());
 }
 
+/// A close breaks the run's blocked waits once, whether the stop was set before the close or
+/// after it (a window closed before the registry existed).
+#[test]
+fn closing_runs_the_wait_stop_once_whenever_it_was_set() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    let counted = |count: &Arc<AtomicU32>| -> close_stop::Stop {
+        let count = Arc::clone(count);
+        Box::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        })
+    };
+    let before = Arc::new(AtomicU32::new(0));
+    let graphics = create(Some(-1));
+    graphics.stop_on_close(counted(&before));
+    assert_eq!(before.load(Ordering::SeqCst), 0);
+    graphics.close_window().unwrap();
+    graphics.close_window().unwrap();
+    assert_eq!(before.load(Ordering::SeqCst), 1);
+    let after = Arc::new(AtomicU32::new(0));
+    graphics.stop_on_close(counted(&after));
+    assert_eq!(after.load(Ordering::SeqCst), 1);
+}
+
 struct NoMemory;
 
 impl GuestAccess for NoMemory {

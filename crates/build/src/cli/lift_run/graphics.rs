@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
 use crate::constants::play;
+mod close_stop;
 mod diagnostics;
 mod host_calls;
 mod queue;
@@ -20,6 +21,7 @@ pub struct Graphics {
     pacing: Arc<gpu::Pacer>,
     /// Orders lazy device construction against close, including a close before the first flip.
     closing: Mutex<bool>,
+    close_stop: close_stop::CloseStop,
     queue: queue::Queue,
     /// The title's pipeline-cache file (docs/12 F9), when the run has a package.
     pipeline_cache: Option<std::path::PathBuf>,
@@ -40,6 +42,7 @@ pub fn create_kept(
         submits: AtomicU32::new(0),
         pacing: Arc::new(gpu::Pacer::default()),
         closing: Mutex::new(false),
+        close_stop: close_stop::CloseStop::default(),
         queue: queue::Queue::default(),
         pipeline_cache,
     })
@@ -63,9 +66,11 @@ impl Graphics {
     /// Called off the window thread; HWND stays live until this returns successfully. The
     /// command thread stops first: queued work is dropped and the running job ends. It may ask
     /// for the device (a PS5 buffer does), so the lock is let go before: it is answered closed.
+    /// Then the run's blocked waits break (`close_stop.rs`).
     pub fn close_window(&self) -> Result<(), String> {
         *self.closing.lock().map_err(|e| e.to_string())? = true;
         self.queue.stop();
+        self.close_stop.close();
         if let Some(Ok(host)) = self.host.get() {
             host.close_window().map_err(|error| error.to_string())?;
         }

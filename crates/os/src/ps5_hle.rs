@@ -7,22 +7,25 @@ mod content_services;
 mod coredump;
 mod data_system;
 mod display_buffers;
+mod ime_keyboard;
 mod named_memory;
 mod np_entitlement;
 mod pad_modes;
+mod pad_triggers;
 mod posix_semaphores;
 pub(crate) mod posix_threads;
 mod save_forms;
 mod share;
 mod shown_buffers;
+mod temporary_data;
 mod text_to_speech;
 mod unwind_info;
 mod video_out;
 
-pub(crate) use pad_modes::VIBRATION_MODE;
-
 use crate::startup_sync::State;
 use crate::{ModuleRecord, Registry, RegistryError};
+pub(crate) use pad_modes::{REMOTE_CONTROLLER, VIBRATION_MODE};
+pub(crate) use pad_triggers::{EFFECT_STATE, SET_EFFECT};
 
 /// The families with no run-time input; called from `register_startup`.
 pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), RegistryError> {
@@ -38,6 +41,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     np_entitlement::register(registry)?;
     coredump::register(registry)?;
     text_to_speech::register(registry)?;
+    ime_keyboard::register(registry)?;
     share::register(registry)?;
     content_services::register(registry)?;
     posix_semaphores::register(registry, &sync)?;
@@ -60,13 +64,15 @@ pub fn register_ps5(
 }
 
 /// AMPR (file ids, command buffers that read files and map AMM memory, their submission) over
-/// the title's files, with guest memory and its mapper for the engines that run them.
+/// the title's files, with guest memory and its mapper for the engines that run them; and the
+/// title's temporary data over the same file tree (`/temp0`).
 pub fn register_ampr(
     registry: &mut Registry,
     vfs: crate::Vfs,
     memory: std::sync::Arc<dyn crate::GuestAccess>,
     mapper: std::sync::Arc<dyn crate::GuestMapper>,
 ) -> Result<(), RegistryError> {
+    temporary_data::register(registry, vfs.clone())?;
     ampr::register(registry, vfs, (memory, mapper))
 }
 
