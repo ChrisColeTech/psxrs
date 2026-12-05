@@ -41,6 +41,15 @@ fn flags_parse() {
     }
 }
 
+/// `--record` opens the window (it is a capture of the window, never headless).
+#[test]
+fn record_takes_a_folder_and_keeps_the_window() {
+    let o = parse_from(["psxrs", "--record", "rec", "--select-title", "Tetris"]).unwrap();
+    assert_eq!(o.record.as_deref(), Some("rec"));
+    assert!(!o.headless());
+    assert!(parse_from(["psxrs", "--record"]).is_err());
+}
+
 /// The capture openers: a named window, the Add game window for a package.
 #[test]
 fn show_window_takes_known_names() {

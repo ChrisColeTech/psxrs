@@ -85,3 +85,14 @@ fn variables_that_lead_elsewhere_are_refused_before_anything_is_made() {
     let error = scratch.take(&folder, empty).expect_err("no local data");
     assert_eq!(error, play::NO_LOCAL_DATA);
 }
+
+/// G49: a run on a machine with no audio output device plays silent and says why, instead of
+/// stopping at its first port; a run asked to be silent says that, device or not.
+#[test]
+fn a_run_without_an_audio_device_is_silent_and_says_so() {
+    use super::silence;
+    assert_eq!(silence(false, false, true), None);
+    assert_eq!(silence(false, false, false), Some(play::NO_AUDIO_DEVICE));
+    assert_eq!(silence(true, false, false), Some(play::AUDIO_IS_SILENT));
+    assert_eq!(silence(true, true, true), Some(play::TEST_RUN_IS_SILENT));
+}

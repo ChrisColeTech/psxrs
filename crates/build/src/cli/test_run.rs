@@ -72,6 +72,16 @@ pub fn silent_line(test: bool) -> &'static str {
     }
 }
 
+/// Why a run opens no audio device, or None when it opens the machine's: it was asked to be
+/// silent (or is a test run), or the machine has no output device (ledger G49).
+pub fn silence(silent_audio: bool, test: bool, device: bool) -> Option<&'static str> {
+    match (silent_audio, device) {
+        (true, _) => Some(silent_line(test)),
+        (false, false) => Some(play::NO_AUDIO_DEVICE),
+        (false, true) => None,
+    }
+}
+
 #[cfg(test)]
 #[path = "tests/test_run.rs"]
 mod tests;

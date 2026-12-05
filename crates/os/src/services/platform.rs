@@ -1,6 +1,8 @@
 #[cfg(windows)]
 mod audio;
 #[cfg(windows)]
+mod audio_gone;
+#[cfg(windows)]
 mod disk;
 #[cfg(windows)]
 mod local_time;
@@ -66,10 +68,24 @@ use crate::RegistryError;
 use crate::audio_out::AudioHost;
 use crate::startup_time_zone::HostZone;
 
-/// The machine's default audio device.
+/// The machine's default audio device; silent where it is not there (`audio_gone`).
 #[cfg(windows)]
 pub(crate) fn audio_host() -> Arc<dyn AudioHost> {
-    audio::host()
+    audio_gone::host(audio::host())
+}
+
+/// Whether the machine has an audio output device (`waveOutGetNumDevs`); a session without an
+/// audio endpoint, such as a disconnected remote one, has none.
+#[cfg(windows)]
+pub(crate) fn audio_output_present() -> bool {
+    // SAFETY: no arguments; the call only counts devices.
+    unsafe { windows_sys::Win32::Media::Audio::waveOutGetNumDevs() > 0 }
+}
+
+/// Elsewhere the host's own `open` says whether a port can play.
+#[cfg(not(windows))]
+pub(crate) fn audio_output_present() -> bool {
+    true
 }
 
 /// No audio sink exists for this host yet: opening a port says so.

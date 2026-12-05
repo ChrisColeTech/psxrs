@@ -1,11 +1,11 @@
 //! The main window (the Qt `Window`'s layout): title bar, Commands strip, the library over its canvas,
 //! the build output panel, the status bar; the dialogs in their child windows; shortcuts, drops, the
-//! close protocol, `--screenshot`.
+//! close protocol, `--screenshot`, `--record`.
 
 use super::chrome::{caption, commands, filter_popover, status_bar, title_bar, tool_popup};
 use super::library::artwork_cache::ArtworkCache;
 use super::popups::{child_window, held};
-use super::{keys, screenshot, theme, windows};
+use super::{keys, recording, screenshot, theme, windows};
 use crate::constants::layout;
 use crate::flows::surface::Surface;
 use crate::flows::{Action, App};
@@ -18,6 +18,7 @@ pub struct Shell {
     pub art: ArtworkCache,
     pub applied: (String, String),
     pub shot: screenshot::Shot,
+    pub record: Option<recording::Recording>,
     pub menu_at: Option<(String, f64)>,
     /// the system fonts are installed (they take effect from the next frame)
     pub fonts: bool,
@@ -32,6 +33,7 @@ impl Shell {
             art: ArtworkCache::new(notify),
             applied: (String::new(), String::new()),
             shot: screenshot::Shot::default(),
+            record: None,
             menu_at: None,
             fonts: false,
         }
@@ -163,6 +165,7 @@ impl Shell {
             self.app.dispatch(action);
         }
         screenshot::step(&ctx, &mut self.shot);
+        recording::step(&ctx, &mut self.record);
         held::note(&ctx);
         self.close_protocol(&ctx);
     }

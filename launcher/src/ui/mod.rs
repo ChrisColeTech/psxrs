@@ -6,6 +6,7 @@ pub mod icons;
 pub mod keys;
 pub mod library;
 pub mod popups;
+pub mod recording;
 pub mod screenshot;
 pub mod shell;
 mod shell_parts;

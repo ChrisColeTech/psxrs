@@ -12,6 +12,9 @@ pub const SILENT_AUDIO: &str = "--silent-audio";
 /// lift-run.log with it); run scripts look for it.
 pub const AUDIO_IS_SILENT: &str = "audio is silent: --silent-audio was given, so no audio device \
      is opened; buffers are taken at the rate a device would play them";
+/// The same when the machine has no audio output device (a disconnected remote session).
+pub const NO_AUDIO_DEVICE: &str = "audio is silent: this machine has no audio output device, so \
+     none is opened; buffers are taken at the rate a device would play them";
 /// The same in a test run, which is silent without the switch.
 pub const TEST_RUN_IS_SILENT: &str = "audio is silent: this is a test run, so no audio device is \
      opened; buffers are taken at the rate a device would play them";

@@ -51,8 +51,10 @@ pub fn run(arguments: &super::run_args::RunArgs) -> i32 {
 /// Runs the lifted package: `continuing` goes past the startup boundary into the game, to its
 /// first stop; `devices` is where the game's frames go and the pad it reads.
 pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Result<(), String> {
-    if devices.silent_audio {
-        eprintln!("{}", super::test_run::silent_line(devices.test.is_some()));
+    let device = os::audio_output_present();
+    let test = devices.test.is_some();
+    if let Some(line) = super::test_run::silence(devices.silent_audio, test, device) {
+        eprintln!("{line}");
     }
     let manifest = read_manifest(root)?;
     crate::lift::cpu_level::check(manifest.cpu.as_deref())?;
@@ -119,7 +121,7 @@ fn registry(
     devices.graphics.attach_memory(Arc::clone(&access));
     let graphics: Arc<dyn os::GraphicsHost> = devices.graphics.clone();
     let mut registry = Registry::default();
-    let kernel = match devices.silent_audio {
+    let kernel = match devices.silent_audio || !os::audio_output_present() {
         true => os::register_kernel_with(&mut registry, memory.direct, os::silent_audio())?,
         false => os::register_kernel(&mut registry, memory.direct)?,
     };

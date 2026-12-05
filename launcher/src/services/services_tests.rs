@@ -34,6 +34,37 @@ pub fn built_game(dir: &str) -> Game {
     g
 }
 
+/// `--record`'s writer: every frame sent is a numbered PNG of its size, listed in order with
+/// its unix time once the recording ends.
+#[test]
+fn a_recording_writes_numbered_frames_and_their_times() {
+    use super::frame_record::{Frame, FrameRecord};
+    let (_t, dir) = tmp();
+    let folder = format!("{dir}/rec");
+    let record = FrameRecord::start(&folder).unwrap();
+    let sink = record.sink().unwrap();
+    for (i, unix) in [1795809000.25, 1795809000.5].into_iter().enumerate() {
+        let rgba = vec![i as u8 * 100; 4 * 3 * 2];
+        sink.send(Frame {
+            size: (3, 2),
+            rgba,
+            unix,
+        })
+        .unwrap();
+    }
+    drop(sink);
+    drop(record);
+    let times = std::fs::read_to_string(format!("{folder}/frames.times")).unwrap();
+    assert_eq!(times, "00000\t1795809000.250\n00001\t1795809000.500\n");
+    let second = image::open(format!("{folder}/00001.png"))
+        .unwrap()
+        .to_rgba8();
+    assert_eq!(
+        (second.width(), second.height(), second.get_pixel(2, 1)[0]),
+        (3, 2, 100)
+    );
+}
+
 /// A build counts with every file there, made from this source, and finished; the source may be
 /// gone (the build plays without it).
 #[test]

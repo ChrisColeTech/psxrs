@@ -7,6 +7,7 @@ pub mod build_folder;
 pub mod data_dir;
 pub mod files;
 pub mod font_files;
+pub mod frame_record;
 pub mod gpu_log;
 pub mod jobs;
 pub mod library_file;

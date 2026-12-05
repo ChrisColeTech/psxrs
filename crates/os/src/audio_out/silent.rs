@@ -115,6 +115,12 @@ pub fn silent_audio() -> Arc<dyn AudioHost> {
     Arc::new(SilentHost)
 }
 
+/// Whether the machine has an audio output device to open. Without one a run plays silent and
+/// says why, instead of stopping at the first port it opens (ledger G49).
+pub fn audio_output_present() -> bool {
+    crate::services::platform::audio_output_present()
+}
+
 #[cfg(test)]
 #[path = "tests/silent.rs"]
 mod tests;
