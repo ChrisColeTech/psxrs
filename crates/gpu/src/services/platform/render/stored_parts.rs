@@ -46,7 +46,10 @@ pub(super) fn new_image(
         depth: key.volume.then_some(key.extent.depth),
         line: key.line,
         // An image atomic reaches 32-bit float texels through an `R32ui` view.
-        mutable: stored && key.format == vk::Format::R32_SFLOAT,
+        views: match stored && key.format == vk::Format::R32_SFLOAT {
+            true => &[vk::Format::R32_UINT],
+            false => &[],
+        },
     };
     Image::with_parts(&device.context, key.format, extent, parts, usage, color)
 }

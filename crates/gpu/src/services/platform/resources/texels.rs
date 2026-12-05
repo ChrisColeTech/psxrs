@@ -17,6 +17,16 @@ pub(in crate::services::platform) fn four_byte_texels(format: vk::Format) -> boo
     )
 }
 
+/// The bytes of a colour format's texel that a whole-target read-back copies: four, or one
+/// for the one-channel formats (`R8_UNORM`, `A8_UNORM_KHR`). `None` for any other.
+pub(in crate::services::platform) fn read_back_bytes(format: vk::Format) -> Option<u64> {
+    match format {
+        format if four_byte_texels(format) => Some(4),
+        vk::Format::R8_UNORM | vk::Format::A8_UNORM_KHR => Some(1),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 #[path = "tests/texels.rs"]
 mod tests;

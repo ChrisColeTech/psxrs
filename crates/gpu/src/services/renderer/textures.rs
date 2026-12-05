@@ -93,18 +93,8 @@ const RGBA: [vk::ComponentSwizzle; 4] = {
     [C::R, C::G, C::B, C::A]
 };
 
-/// The channel selects of a texture over a render target. A select names a channel by its
-/// place in memory; a target with swapped components is a BGRA image, whose first is blue.
-pub(crate) fn target_channels(
-    texture: &Texture,
-    format: vk::Format,
-) -> Result<vk::ComponentMapping, Error> {
-    let [r, g, b, a] = RGBA;
-    match format {
-        vk::Format::B8G8R8A8_UNORM | vk::Format::B8G8R8A8_SRGB => channels(texture, [b, g, r, a]),
-        _ => channels(texture, RGBA),
-    }
-}
+#[path = "textures/target_views.rs"]
+pub(crate) mod target_views;
 
 /// The data format and number type of `32_UINT`, which an image atomic's `R32ui` image takes.
 const UINT32: (u32, u32) = (4, 4);

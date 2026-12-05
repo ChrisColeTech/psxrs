@@ -15,12 +15,10 @@ use os::GuestAccess;
 use super::reader::Reader;
 use super::refuse;
 use crate::model::Error;
-use crate::model::gfx10::surfaces::{Format, Rendered, Target};
+use crate::model::gfx10::surfaces::{Format, Rendered, Target, UNCOMPRESSED_KEY as UNCOMPRESSED};
 
 /// `CB_COLOR0_CLEAR_WORD0`.
 const CLEAR_WORD: usize = 0x323;
-/// The code of uncompressed blocks.
-const UNCOMPRESSED: u8 = 0xff;
 
 /// Checks that the targets may be drawn into; with each is whether the draw uses what it held.
 /// Nothing is known about that for a new target, as its memory isn't read, unless its DCC keys
@@ -92,7 +90,7 @@ fn start(
 
 /// The colour of clear `code` in an 8_8_8_8 target of component `order` (0: red first, 1: blue
 /// first), whose register clear texel is `texel`.
-fn colour(code: u8, texel: [u8; 4], order: u32) -> Option<[f32; 4]> {
+pub(super) fn colour(code: u8, texel: [u8; 4], order: u32) -> Option<[f32; 4]> {
     let unit = |byte: u8| f32::from(byte) / 255.0;
     match code {
         0x00 => Some([0.0; 4]),

@@ -25,9 +25,11 @@ pub enum Flush {
     TargetShown,
     /// A draw that must be alone, and what was recorded before it (PS5 draws).
     Alone,
+    /// A target is filled with a fast clear's colour (`gfx10/dcc_fill.rs`).
+    TargetCleared,
 }
 
-pub(crate) const NAMES: [&str; 8] = [
+pub(crate) const NAMES: [&str; 9] = [
     "end of pipe",
     "end of shader",
     "wait",
@@ -36,6 +38,7 @@ pub(crate) const NAMES: [&str; 8] = [
     "target replaced",
     "target shown",
     "alone",
+    "target cleared",
 ];
 
 /// Each reason's batches and their draws.

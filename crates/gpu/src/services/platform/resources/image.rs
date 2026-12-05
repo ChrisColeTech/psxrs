@@ -18,8 +18,10 @@ pub(in crate::services::platform) struct Parts {
     pub depth: Option<u32>,
     /// A 1D image (one texel high), which 1D views need.
     pub line: bool,
-    /// Views may have another format of the same size (`R32ui` over 32-bit floats).
-    pub mutable: bool,
+    /// The formats views may have besides the image's own (`R32ui` over 32-bit floats, a
+    /// target's other number types); empty when only its own. The image is mutable then, with
+    /// this format list and its own format.
+    pub views: &'static [vk::Format],
 }
 
 /// A device image with its memory and a whole-image view; `layout` is where the last command
@@ -50,7 +52,7 @@ impl Image {
             layers: 1,
             depth: None,
             line: false,
-            mutable: false,
+            views: &[],
         };
         Self::with_parts(context, format, extent, one, usage, aspect)
     }
@@ -70,11 +72,16 @@ impl Image {
             (None, false, 1) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D),
             (None, false, _) => (vk::ImageType::TYPE_2D, vk::ImageViewType::TYPE_2D_ARRAY),
         };
-        let flags = match parts.mutable {
-            true => vk::ImageCreateFlags::MUTABLE_FORMAT,
-            false => vk::ImageCreateFlags::empty(),
+        let mut listed: Vec<vk::Format> = parts.views.to_vec();
+        if !listed.is_empty() && !listed.contains(&format) {
+            listed.push(format);
+        }
+        let mut list = vk::ImageFormatListCreateInfo::default().view_formats(&listed);
+        let flags = match listed.is_empty() {
+            false => vk::ImageCreateFlags::MUTABLE_FORMAT,
+            true => vk::ImageCreateFlags::empty(),
         };
-        let info = vk::ImageCreateInfo::default()
+        let mut info = vk::ImageCreateInfo::default()
             .flags(flags)
             .image_type(image_type)
             .format(format)
@@ -89,6 +96,9 @@ impl Image {
             .tiling(vk::ImageTiling::OPTIMAL)
             .usage(usage)
             .initial_layout(vk::ImageLayout::UNDEFINED);
+        if !listed.is_empty() {
+            info = info.push_next(&mut list);
+        }
         let allocation = Allocation::create(context, &info, view_type, aspect)?;
         Ok(Self {
             image: allocation.image,

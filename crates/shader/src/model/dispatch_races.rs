@@ -105,7 +105,6 @@ impl DispatchModule {
                      dispatch's words and the thread's numbers"
                 ));
             };
-            check_record(access, descriptors, &addresses, threads)?;
             let last = threads.last(address);
             let byte_read = matches!(access.place, Place::Bytes(..));
             let end = last.map(|last| u64::from(last) * unit + bytes);
@@ -116,6 +115,7 @@ impl DispatchModule {
                     end
                 }
             });
+            check_record(access, end, descriptors, &addresses, threads)?;
             let size = descriptors.size(binding).unwrap_or(0).min(range.bytes);
             if end.is_none_or(|end| end > size) {
                 return refuse(format!(

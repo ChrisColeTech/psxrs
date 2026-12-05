@@ -180,6 +180,7 @@ impl Translator<'_> {
         for (index, register) in (0..).zip(registers) {
             let step = self.constant(index)?;
             let dword = self.binary(BinaryOp::Add, first, step)?;
+            self.program.scalar.push(dword);
             let value = self.word(ValueKind::BufferWord { buffer, dword })?;
             self.write(instruction, register, value)?;
         }

@@ -151,6 +151,57 @@ fn a_draw_into_the_target_between_gives_a_new_copy() {
     );
 }
 
+/// GTA VI's read of a UNORM target through an SRGB T# (data format 10, number type 9): the
+/// part is an SRGB image holding the target's bits unchanged (the view decodes them), and the
+/// whole target is viewed as SRGB through its format list. Run with the validation layer: a
+/// view outside the list or a usage the view's format lacks is a validation error.
+#[test]
+fn a_unorm_target_is_sampled_through_an_srgb_view() {
+    let Some(mut device) = device() else { return };
+    device
+        .record(&draw((SOURCE, SIDE), RED, SIDE))
+        .expect("red");
+    let srgb = |side: u32| {
+        let mut request = sampling(side);
+        let size = (side - 1) | (side - 1) << 14;
+        let texture = Texture::from_words([0, 10 << 20 | 9 << 26, size, 0xfac, 0, 0, 0, 0]);
+        request.vertex.bound[0] = (0, Bound::Target(SOURCE, texture));
+        request
+    };
+    device.record(&srgb(HALF)).expect("a part as SRGB");
+    device
+        .record(&srgb(SIDE))
+        .expect("the whole target as SRGB");
+    let part = &device.batch.draws[1].parts[0];
+    assert_eq!(part.format, vk::Format::R8G8B8A8_SRGB);
+    let image = part.image.image;
+    device.finish(Flush::Wait).expect("finished");
+    assert!(all(&texels(&mut device, image), RED), "the bits, unchanged");
+}
+
+/// GTA VI's one-channel target in the reversed alternate order: an alpha-only image, drawn
+/// into, then sampled through a one-channel T# (data format 1), its part copied in the same
+/// format. Run with the validation layer: the attachment and the views must be valid.
+#[test]
+fn an_alpha_only_target_is_drawn_and_sampled() {
+    let Some(mut device) = device() else { return };
+    assert!(
+        device.context.supported.alpha_targets,
+        "maintenance5 on this card"
+    );
+    let mut half = draw((SOURCE, SIDE), [0.0, 0.0, 0.0, 0.5], SIDE);
+    let alpha = vk::Format::A8_UNORM_KHR;
+    half.color.as_mut().expect("a target").format = alpha;
+    device.record(&half).expect("drawn");
+    let mut request = sampling(HALF);
+    let size = (HALF - 1) | (HALF - 1) << 14;
+    let texture = Texture::from_words([0, 1 << 20, size, 0xfac, 0, 0, 0, 0]);
+    request.vertex.bound[0] = (0, Bound::Target(SOURCE, texture));
+    device.record(&request).expect("sampled");
+    assert_eq!(device.batch.draws[1].parts[0].format, alpha);
+    device.finish(Flush::Wait).expect("finished");
+}
+
 /// Past the limit, a finished batch's part images are freed, not kept.
 #[test]
 fn part_images_past_the_limit_are_freed() {

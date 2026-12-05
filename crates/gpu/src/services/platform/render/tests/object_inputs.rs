@@ -4,7 +4,7 @@ use super::{sampler_info, view_info};
 use crate::services::platform::resources::ViewKey;
 use crate::services::renderer::{
     request::{Bound, SamplerSpec},
-    textures::target_channels,
+    textures::target_views::target_view,
 };
 use ash::vk::{self, Handle};
 
@@ -90,7 +90,9 @@ fn object_inputs_views_match_independent_p02_swizzle_and_full_range() {
         let key = ViewKey::new(
             vk::ImageViewType::TYPE_2D,
             vk::Format::R8G8B8A8_UNORM,
-            target_channels(texture, vk::Format::R8G8B8A8_UNORM).expect("channels"),
+            target_view(texture, vk::Format::R8G8B8A8_UNORM)
+                .expect("channels")
+                .1,
             vk::ImageAspectFlags::COLOR,
             (0, vk::REMAINING_MIP_LEVELS),
             (0, vk::REMAINING_ARRAY_LAYERS),

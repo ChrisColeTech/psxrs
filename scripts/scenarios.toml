@@ -166,17 +166,25 @@ env = ["PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
 steps = ["(wait 10 | shot boot) * 11"]
 
 # GTA VI past its first screen (SCREEN NARRATION / CONTINUE, up by ~70 s): Cross to continue,
-# then Cross every 20 s for the screens after it, a shot before each press.
+# then Cross every 20 s through the first-run setup (subtitles, brightness, FINISH SETUP?), a
+# shot before each press. LEGAL NOTICES (~260 s) has its cursor on "Copyright"; each notice is
+# read before "Next" unlocks (the warning counts down): Down, wait, Down to "Next", Cross. LEGAL
+# TERMS & POLICIES: Cross (privacy), Down, Cross (terms), Down, Cross (Confirm), then Cross onward.
 [gta6-play]
 extends = "gta6-smoke"
 purpose = "play"
-about = "Timed: first screen at ~70 s, Cross to continue, then Cross and a shot every 20 s"
-seconds = 300
-window = [80, 300]
+about = "Timed: first screen at ~70 s, Cross through the setup, then past the legal notices"
+seconds = 500
+window = [80, 500]
 steps = [
   "wait 80", "shot first",
   "press Cross~0.3 ; 20", "shot continued",
   "(press Cross~0.3 ; 20 | shot next) * 10",
+  "press Down~0.2 ; 20", "press Down~0.2 ; 1.5", "shot legal-next",
+  "press Cross~0.3 ; 20", "shot terms",
+  "press Cross~0.3 ; 2", "press Down~0.2 ; 2", "press Cross~0.3 ; 2", "shot agreed",
+  "press Down~0.2 ; 2", "press Cross~0.3 ; 20", "shot confirmed",
+  "(press Cross~0.3 ; 20 | shot onward) * 6",
 ]
 
 [neptunia-smoke]

@@ -1167,6 +1167,188 @@ target `0x80404000000` (8_8_8_8 UNORM) is sampled through an SRGB T# (format 130
 `Image::is` refuses.** Binding a target through another number type needs a mutable-format
 target image and an SRGB view: device-images' view code, handed to the lead.
 
+### Targets in the T#'s number type, strided V#s without an index (from `aa934028`)
+
+1. **A target sampled in another number type** (`gpu`, `811435b0`). The console's texture unit
+   decodes a target's bits as the T# says. Colour targets are now created
+   `VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT` with a `VkImageFormatListCreateInfo` of their data
+   format's number types in their order (`renderer/textures/target_views.rs` `view_family`:
+   `R8G8B8A8` and `B8G8R8A8` each in UNORM, SNORM, SRGB; other formats stay immutable); the
+   platform `Parts` takes that list (`views`) in place of the old `mutable` flag, which the
+   stored `R32ui` case now gives as `[R32_UINT]`. `target_view` picks the view: the T#'s own
+   number type in the target's order when it is in the family, else the target's own format
+   as before (a T# of another data format, or an integer one). A reinterpreting view is
+   sampled-only (`ViewKey::sampled_only`, `VkImageViewUsageCreateInfo`) and refused by name if
+   the device can't sample its format. A part of a target (a smaller T#) is copied into an
+   image of the view's format: the copy keeps the bits, the view decodes them. The gfx10
+   `Image::is` compares the data format and takes a T# in the target's number type or in
+   UNORM, SNORM or SRGB (a target's and a T#'s number types are numbered differently: SRGB is
+   6 and 9). reference-matched: AnyPS5 `Texture.cpp:629,1557,1976-1994` (SRGB twin views of a
+   mutable image), rps5e `images/mod.rs:2816` (every colour image mutable). This applies to PS4
+   targets too (`Bound::Target`): a UNORM T# over an SRGB target now reads the raw bytes, as
+   the console does; not run on a PS4 title here (GTA VI only).
+2. **A buffer with a stride, accessed without `idxen`** (`shader` `model/dispatch_records.rs`,
+   a check row). u1 got past the SRGB stop and stopped at 87 s on dispatch program
+   `0x10709be400` (hash `156c0705`; the refusal now names the program, `gpu`
+   `dispatch/program.rs` `named`): "binding 0: a V# with a stride of 32, no index". Without
+   `idxen` the index is 0 (rps5e `write_extent.rs:64-65`), so under range check 1 (index below
+   the records) and 0 (that, and the bytes inside the stride; rps5e `memory.rs:1439-1458`) an
+   access whose last dword ends inside the first record is in range, and is a raw access. Such
+   an access is now taken; one that may pass the first record is refused by name with its end.
+
+**Tests.** `gpu` `renderer::textures::target_views` (4: the families; SRGB over UNORM, UNORM
+over SRGB, its own; a BGRA target viewed BGRA SRGB with swapped selects; other data formats
+and integer T#s keep the target's format), `gfx10_texture_words`
+`an_srgb_texture_over_a_unorm_target_is_the_target` (GTA VI's t6 T#; it failed before: the
+number types differ), device (opt-in `PSXRS_VULKAN`, bus 04, validation layer loaded, no
+message) `render::parts::a_unorm_target_is_sampled_through_an_srgb_view` (the part is an SRGB
+image with the red target's bits unchanged; the whole target is viewed SRGB through its list).
+`shader` `dispatch_records` `a_stride_needs_an_index_and_an_index_needs_a_stride` (eight
+threads storing dwords through a 32-byte stride without an index pass under checks 0 and 1;
+nine are refused "to byte Some(36)"; the eight were refused before).
+
+**Runs** (bus 04, `play.py gta6-play`, precheck before each: no game process, owner idle 25-45
+min). u1 (`811435b0`): past the SRGB target; the first screen, Cross, and at 87 s the strided
+V# stop above. u2: the same stop, now naming `156c0705`.
+
+3. **What `156c0705` does there** (disassembled from `shaders.rpf`, its footer at
+   `0x9e97dfe`): binding 0 is read only by `s_buffer_load`s at bytes 0x0 to 0x3f through a V#
+   of stride 32 (u3: "to byte Some(36)"; u4 with the vector rule above: range check 0, so the
+   bytes past 32 would be dropped). A scalar load has no record rule: rps5e
+   (`memory.rs:2250-2290`) checks its end against stride x records (the records without a
+   stride). The translator now notes each `s_buffer_load` dword's place
+   (`Program::scalar`, `translate/descriptors.rs`), `MemoryAccess::scalar` carries it, and
+   the record check takes such an access as raw; the size check (stride x records) still
+   applies. Range check 1 also takes a vector access anywhere in the buffer (index only).
+4. **A fast clear of a drawn target by compute** (u5, 208 s; `30121b4e`). Dispatch `94382e5b`
+   (in the eboot at `0x14a41c200`): `buffer_store_format_xyzw` of s[4:7] at index = thread,
+   [2800, 1, 1] groups, over exactly the scene target `0xfbdd080000`'s DCC keys (`0xfbdf060000`,
+   0x28000 bytes: 8 x 5 key blocks; the texels end there, 30 x 17 blocks of 64 KiB). A
+   dispatch that only stores inside a drawn colour target's keys now writes the guest keys
+   (`gfx10/dispatch/keys.rs`: the check is opened for those ranges only), then
+   `renderer/gfx10/dcc_fill.rs` reads them: one fixed clear code (0x00, 0x40, 0x80, 0xc0)
+   fills the device's target with its colour after the draws before
+   (`RenderDevice::fill_target`, new flush reason "target cleared"); 0x20 (the register colour,
+   which a dispatch doesn't name), 0xff and mixed keys stop by name. A dispatch's guest-memory
+   refusal names its program.
+5. **One-channel colour targets** (u7, 240 s). Format 1 (8-bit unorm), order 3, FP16 RGBA
+   export, blending off (`0x1059de0000`, 3840 x 2160, no DCC). rps5e
+   (`render/formats.rs:133-138`): one channel in order 3 stores the program's alpha (`AGBA`),
+   in order 0 its red. Order 0 is `R8_UNORM`; order 3 is `VK_FORMAT_A8_UNORM_KHR`, whose
+   attachment takes the alpha output (`VK_KHR_maintenance5` and its feature are now an optional
+   extension, `Supported::alpha_targets`; this card has both). Sampled, its first channel is
+   alpha (`target_channels`). The target's memory is one byte a texel (`Target::ranges`).
+   Orders 1 and 2, DCC on such a target, blending it, and a device without the format are
+   refused by name.
+
+**Tests (batches 3-5).** `shader dispatch_records`
+`a_scalar_load_through_a_stride_is_checked_against_the_whole_buffer` (GTA VI's case:
+`s_buffer_load` at 0x20 through stride 32 passes with two records, is refused "past 0x20
+bytes" with one; the record rule refused it before), and the range-check-1 cases. `gpu`
+`renderer::gfx10::dcc_fill` (a range is a target's keys only inside them: not its texels, not
+past, not HTILE), device (bus 04, validation) `render::zeros::
+a_drawn_target_is_filled_after_the_draws_before` (red drawn, filled white: every texel white;
+no target: false), `render::parts::an_alpha_only_target_is_drawn_and_sampled`,
+`platform::device_features` (maintenance5 found only by its name, turned on only when
+supported).
+
+**Runs.** u5 (`a6891153`, 208 s): Rockstar logo, Cross, the first-run setup: SUBTITLES "Off
+(Default)" on a purple gradient (sheet 006), then the DCC stop. u7 (`30121b4e`, 240 s): through
+BRIGHTNESS (the calibration logo, slider at 15) and FINISH SETUP? (text, flamingo art, button
+prompts; sheet 008), 30 fps at the menus; stop: the one-channel target above. u8/u9: the first
+one-channel draw passes; the next is blended (`CB_BLEND0_CONTROL` `0x65010504`: separate
+alpha, alpha = src x 1 + dst x (1 - src alpha)), first refused, then taken by the alpha
+equation as AnyPS5's test does. **u10 (`76158448`): no stop to the scenario's 300 s limit**,
+27-30 fps at the menus (20.7 mean over 80-300 s with the loads); the last screens are LEGAL
+NOTICES (Copyright text, Art Deco building art, sheets 009-010) with the cursor on
+"Copyright", where Cross doesn't advance.
+
+**Scenario.** `gta6-play` now runs 500 s: the ten Cross presses through the setup, then on
+LEGAL NOTICES Down, a wait while the health warning counts down ("Next" is disabled until each
+notice is read), Down to "Next", and Cross onward, a shot before each press. u11 (480 s, the
+first version, Down twice at once): **no stop for 480 s**, 23.9 fps mean over 80-480 s; the
+first Down reached the warning, the second came while "Next" was still locked (sheets 013,
+018: the warning shown, "Next" enabled, cursor on the warning). u12 (500 s, Down, wait, Down):
+no stop for 500 s, 24.3 fps mean; past the notices to ROCKSTAR GAMES LEGAL TERMS & POLICIES
+(Privacy Policy text, crocodile art; sheet 014), where each Cross toggled the privacy box
+(sheet 019). The scenario now ticks both boxes and confirms.
+
+**u13 (`76a5b868`, the full scenario):** both boxes ticked (sheet 015), Confirm, and the game
+goes to its loading screen (dark blue-grey, spinner at the bottom right; sheet 016). At 415 s
+it stops: **packet 30 of a jumped-to buffer is a `DMA_DATA` copy of 0xf00 bytes from memory
+(`0x104b6df100`) to `0x1060480000`, the first bytes of a render target drawn earlier**, which
+`Checked` refuses ("whose memory does not hold what was drawn"). The load reuses a target's
+memory for other data.
+
+**Handover (next, in order).**
+1. **A write into a drawn target's memory** (the u13 stop). On the console memory is memory:
+   the DMA replaces those bytes, the rest keeps the drawn texels. The faithful fix mirrors the
+   stored images' read-back (`renderer/gfx10/stored_back.rs`): copy the target's texels out,
+   tile them into guest memory (`Surface::write_level`), let the device forget the target, then
+   let the write through. That needs the gfx10 64 KiB `_R_X`/`_S_X` swizzle (target swizzle
+   mode 27; `model/tiling/swizzle.rs` refuses the `_X` modes) for 4-byte and 1-byte texels,
+   and the DCC keys left as "uncompressed" (0xff) after the read-back. Forgetting the target
+   without the read-back would be a guess about texels the title may still read: not done.
+   A draw log run (`PSXRS_X6_DRAW_LOG`) would show what the target was (its size, format) and
+   whether anything reads it after.
+2. Then rerun `gta6-play` (500 s): past the loading screen toward the intro; extend the
+   scenario with movement when gameplay shows.
+3. Perf at the menus is 27-30 fps with 1-2 flips a frame; not looked at.
+
+**Unproven.** The SRGB, one-channel and fast-clear paths were checked against GTA VI's own
+words and the device (validation layer silent), but not against console pictures; a UNORM T#
+over a PS4 SRGB target now reads raw bytes (as the console does), not run on a PS4 title.
+Fast-clear code 0x20 (the register colour) and 0xff keys after a draw still stop by name.
+
+### A drawn target's memory used again (from `ba68689e`, gameplay-60fps `da26f050` merged)
+
+**Merge.** gameplay-60fps brought `VK_KHR_fragment_shader_barycentric` (W-BUFFERS batch 9)
+beside this branch's `VK_KHR_maintenance5`: both are kept (detection, chaining, enabling,
+refusals, tests over all five optional extensions). `device_features.rs` would have passed
+200 lines, so the extension list, `listed` and the chained features moved to
+`platform/device_extensions.rs`.
+
+1. **A colour target's texels are put in its memory when the memory is used** (`gpu`
+   `renderer/gfx10/target_back.rs`, `model/gfx10/surfaces/memory.rs`,
+   `platform/render/target_read.rs`). u13's stop: a `DMA_DATA` copy into the first 0xf00
+   bytes of the drawn target `0x1060480000`. On the console memory is memory: the draws
+   left their texels there, the copy replaces those bytes and the rest keeps them. Now a use
+   of a drawn colour target's memory by the queue or a dispatch (`use_memory`, as for a
+   stored image) first takes the device's whole target (`RenderDevice::take_target`: four
+   bytes or one a texel, after every draw recorded before it), lays it out as its swizzle
+   mode places it (`Target::surface`: whole 256-byte rows, or mode 27's 64 KiB render
+   blocks through W-DEVICE-IMAGES' equations, `model/tiling/equations.rs`, which were
+   checked against the console tiler's offsets), writes it to guest memory, writes 0xff
+   (uncompressed, rps5e `dcc.rs:21`) over its DCC keys if it has them, and forgets the target
+   on the device and in `Rendered`. Then the use goes on as for any memory. A depth target's
+   memory is still refused by name (the HTILE rule depends on it). With the draw log on,
+   each read-back prints its layout.
+2. **A T# with more than one level or layer is not its target** (`gpu`
+   `model/gfx10/descriptors.rs` `Image::is`). Since W-DEVICE-IMAGES' levels (`dc2fff94`) a
+   T# may hold levels, and `is` did not compare them: a two-level surface over a one-level
+   target was sampled as the target. Now its last level and layer must be 0 (a view past
+   the held levels is clamped to them, so one naming level 1 over one held level is still
+   the target). Found by the merge's device run: `gfx10_textured`
+   `a_texture_that_is_not_a_whole_target_stops_by_name` had failed since `589e3c80` on both
+   branches (opt-in, not in CI): it expected a mode-27 texture in free memory to be refused
+   (now read through the equations) and an SRGB T# over a UNORM target to be refused (taken
+   since `811435b0`). The test now uses a T# holding two levels and an integer (UINT) read.
+
+**Tests.** `gpu gfx10_target_memory` (4: the surface's bytes are exactly the memory the
+target covers for mode 27 at four and one bytes and linear rows; texels land where the render
+equations put them, (1,0) at 4, (0,1) at 0x10, (8,0) at 0x100, (0,8) at 0x1100, (8,8) at
+0x1000, the next 128 across at 0x10000, and read back the same; depth and other modes refused
+by name; a colour target is found through its texels and its keys, a depth target's memory
+is not, and after `forget` the memory may be used). `resources::texels`
+(`read_back_bytes`). Device (opt-in, bus 04, validation layer):
+`render::target_read::tests::a_taken_target_is_all_its_texels_and_then_gone` (RGBA, BGRA,
+A8 and R8 targets drawn, taken whole in their own bytes, then gone). `gfx10_texture_words`
+`an_srgb_texture_over_a_unorm_target_is_the_target` (a T# holding two levels is not the
+target, it was before; one naming a level past the held one is). Device run of the merge
+(`4fb9afde`, `PSXRS_VULKAN=1`, vksdk-x validation layer, bus 04): 1,997 passed, the one
+failure the stale test above, no validation message, every device on PCI bus 04; after it,
+`gfx10_textured` 3 of 3 and the new device test pass with the layer silent.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

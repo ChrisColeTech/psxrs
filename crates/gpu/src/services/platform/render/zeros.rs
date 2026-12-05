@@ -3,7 +3,9 @@
 
 use ash::vk;
 
+use super::RenderDevice;
 use crate::model::Error;
+use crate::services::flushes::Flush;
 use crate::services::platform::resources::{Commands, Image, range};
 
 /// One value for a whole image.
@@ -52,6 +54,32 @@ pub(super) fn fill(
         image.transition(buffer, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
         Ok(())
     })
+}
+
+impl RenderDevice {
+    /// Fills the colour target at `address` with `color` after every draw recorded before (a
+    /// fast clear of a target already drawn into, `renderer/gfx10/dcc_fill.rs`). Answers
+    /// false when the device has no colour target there.
+    pub fn fill_target(&mut self, address: u64, color: [f32; 4]) -> Result<bool, Error> {
+        self.finish(Flush::TargetCleared)?;
+        let Some(target) = self.targets.get_mut(&address) else {
+            return Ok(false);
+        };
+        if target.image.aspect != vk::ImageAspectFlags::COLOR {
+            return Ok(false);
+        }
+        let value = Fill { color, ..ZEROS };
+        fill(
+            &mut self.fills,
+            &self.context.device,
+            &mut target.image,
+            value,
+        )?;
+        // A part copied before the clear shows the old texels (`shared_parts.rs`).
+        target.writes += 1;
+        target.fresh = false;
+        Ok(true)
+    }
 }
 
 #[cfg(test)]

@@ -56,6 +56,7 @@ pub(super) fn draw(
             count,
             point: outside.points.load(Ordering::Relaxed),
             unrestricted_depth: supported.unrestricted_depth_range && supported.depth_clamp_control,
+            alpha_targets: supported.alpha_targets,
         };
         renderer.draw_gfx10(draw, outside.guest)
     };
@@ -80,6 +81,7 @@ pub(super) fn report_depths(
         point: outside.points.load(Ordering::Relaxed),
         // It isn't made, so nothing asks.
         unrestricted_depth: false,
+        alpha_targets: false,
     };
     let host = match outside.source?.host() {
         Ok(host) => host,

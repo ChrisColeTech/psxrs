@@ -10,6 +10,9 @@ pub(in crate::services::platform) struct ViewKey {
     pub aspect: vk::ImageAspectFlags,
     pub levels: [u32; 2],
     pub layers: [u32; 2],
+    /// What the view is used for, when it is less than its image's usage (a view in another
+    /// format than its image's that this format can't do all of); empty for the image's own.
+    pub usage: vk::ImageUsageFlags,
 }
 impl ViewKey {
     pub fn new(
@@ -28,6 +31,15 @@ impl ViewKey {
             aspect,
             levels: [levels.0, levels.1],
             layers: [layers.0, layers.1],
+            usage: vk::ImageUsageFlags::empty(),
+        }
+    }
+
+    /// The same view, used only for sampling.
+    pub fn sampled_only(self) -> Self {
+        Self {
+            usage: vk::ImageUsageFlags::SAMPLED,
+            ..self
         }
     }
     pub fn info(&self, image: vk::Image) -> vk::ImageViewCreateInfo<'static> {
@@ -39,6 +51,7 @@ impl ViewKey {
             aspect,
             levels,
             layers,
+            usage: _,
         } = *self;
         let [r, g, b, a] = channels;
         let range = vk::ImageSubresourceRange::default()

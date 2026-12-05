@@ -1,15 +1,18 @@
 //! The memory a PS5 render target covers, and which targets have been drawn into. A target is a
-//! device image, known by its address and its layout. **Its guest memory is never written, so
-//! it does not hold what was drawn:** any use of that memory, or of part of it as another
-//! target, is refused by name.
+//! device image, known by its address and its layout. **Its guest memory is not written by its
+//! draws, so it does not hold what was drawn:** a use of a colour target's memory first puts
+//! its texels there (`memory.rs`, `renderer/gfx10/target_back.rs`); any other use of a depth
+//! target's, or of part of a target as another target, is refused by name.
 //!
 //! reference-matched: rps5e `ps5gpu/src/tiling.rs:231-241` (linear rows; whole 64 KiB blocks)
-//! and AnyPS5 `Execution/src/DisplayBuffer.cpp:147-148` (a block of four-byte texels is
-//! 128 x 128). rps5e does not pad a linear row, and AnyPS5's rule was not read. This takes
-//! whole 256-byte rows, so a range can only be larger than rps5e's. That can refuse a use next
-//! to a target, and never allows one inside it.
+//! and AnyPS5 `Execution/src/DisplayBuffer.cpp:147-148` (a four-byte block is 128 x 128).
+//! rps5e does not pad a linear row; this takes whole 256-byte rows, so a range can only be
+//! larger than rps5e's: that can refuse a use next to a target, never allow one inside it.
 
 use super::stored_images::StoredImages;
+
+mod memory;
+pub use memory::UNCOMPRESSED_KEY;
 
 /// Swizzle modes: linear rows, and the 64 KiB blocks of depth and of colour.
 pub const LINEAR: u32 = 0;
@@ -17,8 +20,8 @@ pub const DEPTH_BLOCKS: u32 = 24;
 pub const COLOR_BLOCKS: u32 = 27;
 pub const BLOCK_BYTES: u64 = 0x1_0000;
 pub const ROW_ALIGNMENT: u64 = 256;
-/// The texels one block of HTILE is for, and its bytes. reference-matched, the same in both:
-/// rps5e `ps5gpu/src/backend.rs:608` (`htile_metadata_bytes`), AnyPS5 `DepthSurface.cpp:5019`.
+/// An HTILE block's texels and bytes. reference-matched, the same in both: rps5e
+/// `ps5gpu/src/backend.rs:608` (`htile_metadata_bytes`), AnyPS5 `DepthSurface.cpp:5019`.
 const HTILE_TEXELS: (u32, u32) = (1024, 512);
 const HTILE_BLOCK_BYTES: u64 = 0x8000;
 const DCC_TEXELS: (u32, u32) = (512, 512);
@@ -45,7 +48,7 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// The bytes one plane with texels of this size covers: 4, or 1 for a stencil plane.
+    /// The bytes one plane of texels of this size covers: 4, or 1 (stencil, 8-bit colour).
     fn plane(&self, texel: u32) -> u64 {
         let (width, height) = (u64::from(self.width), u64::from(self.height));
         if self.swizzle == LINEAR {
@@ -55,9 +58,8 @@ impl Layout {
         width.div_ceil(side) * height.div_ceil(side) * BLOCK_BYTES
     }
 
-    /// The bytes of the compression data. A DCC key block covers 2^18 bytes of four-byte texels
-    /// (512 x 512) in 4 KiB. reference-matched: rps5e `ps5gpu/src/render/mod.rs:522-534`
-    /// (`dcc_slice_bytes`: 64 KiB colour blocks, one level, one sample).
+    /// The compression data's bytes: a DCC key block is 4 KiB for 512 x 512 four-byte texels.
+    /// reference-matched: rps5e `ps5gpu/src/render/mod.rs:522-534` (`dcc_slice_bytes`).
     pub fn htile_bytes(&self) -> u64 {
         let ((width, height), block) = match self.format {
             Format::Color { .. } => (DCC_TEXELS, DCC_BLOCK_BYTES),
@@ -80,8 +82,9 @@ impl Target {
     fn ranges(&self) -> [(u64, u64); 3] {
         let present = |address: u64, bytes: u64| (address, if address == 0 { 0 } else { bytes });
         let Layout { stencil, htile, .. } = self.layout;
+        let one = matches!(self.layout.format, Format::Color { data: 1, .. });
         [
-            (self.address, self.layout.plane(4)),
+            (self.address, self.layout.plane(if one { 1 } else { 4 })),
             present(stencil, self.layout.plane(1)),
             present(htile, self.layout.htile_bytes()),
         ]
@@ -114,8 +117,7 @@ impl Target {
     }
 }
 
-/// The targets drawn into so far, in the order of their first draws, and the images that
-/// dispatches stored to (their addresses and bytes), which the device keeps the same way.
+/// The targets drawn into, in first-draw order, and the images dispatches stored to (kept so).
 #[derive(Debug, Default)]
 pub struct Rendered {
     targets: Vec<Target>,
@@ -126,6 +128,10 @@ impl Rendered {
     /// The target drawn into at exactly this address.
     pub fn at(&self, address: u64) -> Option<&Target> {
         self.targets.iter().find(|target| target.address == address)
+    }
+
+    pub fn targets(&self) -> &[Target] {
+        &self.targets
     }
 
     /// Why the memory must not be used: it is in a target that has been drawn into, or in an
@@ -147,23 +153,6 @@ impl Rendered {
                 target.address
             )),
         }
-    }
-
-    /// As `check_memory`, for a display buffer of this size: colour blocks, four-byte texels.
-    pub fn check_display(&self, address: u64, width: u32, height: u32) -> Result<(), String> {
-        let layout = Layout {
-            width,
-            height,
-            swizzle: COLOR_BLOCKS,
-            format: Format::Color {
-                data: 0,
-                number: 0,
-                order: 0,
-            },
-            htile: 0,
-            stencil: 0,
-        };
-        self.check_memory(address, layout.plane(4))
     }
 
     /// Whether the target may be drawn into: it is new, or just as it was. Answers whether it

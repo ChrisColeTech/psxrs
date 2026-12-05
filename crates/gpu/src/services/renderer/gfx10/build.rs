@@ -74,6 +74,17 @@ pub(super) fn request(
     let unrestricted = draw.unrestricted_depth;
     let viewport = fixed::viewport(reader, &mut raster, depth.as_ref(), unrestricted)?;
     let blend = fixed::blend(reader, written)?;
+    // An alpha-only target is blended by the alpha equation, against what it holds as the
+    // destination's alpha: the console blends each of the program's channels before the
+    // swap stores it, alpha by the alpha equation (reference-matched: AnyPS5
+    // `tests/execution/ReversedOrderBlend.cpp:356-379`, `SWAP_ALT_REV` stores channel 3 first).
+    let alpha_only = color.is_some_and(|(spec, _)| spec.format == vk::Format::A8_UNORM_KHR);
+    if alpha_only && !draw.alpha_targets {
+        return refuse(
+            "a one-channel colour target in the reversed alternate order, on a device without \
+             VK_KHR_maintenance5's alpha-only format",
+        );
+    }
     let mut targets = Vec::new();
     targets.extend(color.map(|(_, target)| (target, blend.enabled)));
     targets.extend(depth.as_ref().map(|depth| (depth.target, clear.is_none())));
