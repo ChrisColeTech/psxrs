@@ -50,15 +50,45 @@ fn a_plain_folder_is_its_own_app0() {
     std::fs::remove_dir_all(path).expect("remove");
 }
 
-/// A dump tool's layout (`app0`, `source`, `sce_sys`) serves its `app0` folder.
+/// A dump tool's layout (`app0`, `source`, `sce_sys`) serves its `app0` folder, and below it
+/// the dump's own `sce_sys` files `app0` lacks (GTA VI's trophy package), nothing else.
 #[test]
-fn a_dumped_folder_serves_its_app0() {
+fn a_dumped_folder_serves_its_app0_then_its_metadata() {
     let path = folder("dumped");
-    std::fs::create_dir_all(path.join("app0")).expect("app0");
+    write(&path.join("app0/sce_sys/param.json"), b"app0's");
+    std::fs::create_dir_all(path.join("app0/sce_sys/trophy2")).expect("empty trophy2");
+    write(&path.join("sce_sys/trophy2/trophy00.ucp"), b"ucp");
     write(&path.join("source/eboot.bin"), b"self");
+    let app0 = root(&path.to_string_lossy())
+        .expect("probes")
+        .expect("served");
+    assert_eq!(app0, App0::Dumped(path.clone()));
+    let served = vfs(&app0).expect("vfs");
+    let size = |guest: &str| match served.node(guest).expect("node") {
+        Some(os::Node::File { size, .. }) => Some(size),
+        _ => None,
+    };
     assert_eq!(
-        root(&path.to_string_lossy()),
-        Ok(Some(App0::Folder(path.join("app0"))))
+        size("/app0/sce_sys/param.json"),
+        Some(6),
+        "app0's own file first"
+    );
+    assert_eq!(
+        size("/app0/sce_sys/trophy2/trophy00.ucp"),
+        Some(3),
+        "the dump's below"
+    );
+    assert_eq!(size("/app0/sce_sys/icon0.png"), Some(3));
+    assert_eq!(
+        size("/app0/source/eboot.bin"),
+        None,
+        "nothing outside sce_sys"
+    );
+    assert_eq!(
+        served
+            .host_path("/app0/sce_sys/param.json")
+            .expect("host path"),
+        path.join("app0/sce_sys/param.json")
     );
     std::fs::remove_dir_all(path).expect("remove");
 }

@@ -1,6 +1,7 @@
 //! Registration of the PS5 forms: the families a PS5 title imports beyond the PS4 surface.
 //! They are registered for every run (a PS4 title never imports their NIDs).
 
+mod acm;
 pub(crate) mod ajm;
 mod ampr;
 mod apr;
@@ -8,9 +9,12 @@ mod content_services;
 mod coredump;
 mod data_system;
 mod display_buffers;
+mod http2;
 mod ime_keyboard;
 mod named_memory;
 mod np_entitlement;
+mod np_trophy2;
+mod np_web_api2;
 mod pad_modes;
 mod pad_triggers;
 mod posix_semaphores;
@@ -43,6 +47,9 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     coredump::register(registry)?;
     text_to_speech::register(registry)?;
     ajm::register(registry)?;
+    acm::register(registry)?;
+    np_web_api2::register(registry)?;
+    http2::register(registry)?;
     ime_keyboard::register(registry)?;
     share::register(registry)?;
     content_services::register(registry)?;
@@ -67,7 +74,8 @@ pub fn register_ps5(
 
 /// AMPR (file ids, command buffers that read files and map AMM memory, their submission) over
 /// the title's files, with guest memory and its mapper for the engines that run them; and the
-/// title's temporary data over the same file tree (`/temp0`).
+/// title's temporary data over the same file tree (`/temp0`), and its trophies (read from its
+/// trophy package there).
 pub fn register_ampr(
     registry: &mut Registry,
     vfs: crate::Vfs,
@@ -75,6 +83,7 @@ pub fn register_ampr(
     mapper: std::sync::Arc<dyn crate::GuestMapper>,
 ) -> Result<(), RegistryError> {
     temporary_data::register(registry, vfs.clone())?;
+    np_trophy2::register(registry, vfs.clone())?;
     ampr::register(registry, vfs, (memory, mapper))
 }
 

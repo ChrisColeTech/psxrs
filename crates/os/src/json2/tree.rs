@@ -9,7 +9,7 @@
 use super::layout::MAX_DEPTH;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) enum Tree {
+pub(crate) enum Tree {
     Null,
     Boolean(bool),
     Integer(i64),
@@ -25,8 +25,9 @@ pub(super) struct Reader<'a> {
     pub(super) at: usize,
 }
 
-/// The document `text` holds, or nothing when it is not one.
-pub(super) fn parse(text: &[u8]) -> Option<Tree> {
+/// The document `text` holds, or nothing when it is not one (also read by libSceNpTrophy2 for
+/// a title's trophy definitions).
+pub(crate) fn parse(text: &[u8]) -> Option<Tree> {
     let end = text.iter().position(|byte| *byte == 0);
     let text = &text[..end.unwrap_or(text.len())];
     let mark = [0xef, 0xbb, 0xbf];

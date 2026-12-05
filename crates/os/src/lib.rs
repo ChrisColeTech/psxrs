@@ -165,7 +165,7 @@ pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
 pub use host_data_table::SYMBOLS;
 pub use json2::register_json2;
 pub use mount::{FileSource, HostMount, Mount, Node};
-pub use mount_layers::LayeredMount;
+pub use mount_layers::{LayeredMount, MetadataMount};
 pub use mount_list::Listing;
 pub use mount_packages::PackageMount;
 pub use mount_store::{FileStore, HostStore, OpenMode, Store, StoreError};
