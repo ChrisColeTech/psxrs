@@ -14,6 +14,7 @@
 
 mod defaults;
 mod draws;
+mod flow;
 mod linkage;
 mod memory;
 mod object;
@@ -57,6 +58,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     add(registry, LIBRARY, &waits::FUNCTIONS)?;
     add(registry, LIBRARY, &patches::FUNCTIONS)?;
     add(registry, LIBRARY, &sizes::FUNCTIONS)?;
+    add(registry, LIBRARY, &flow::FUNCTIONS)?;
     add(registry, LIBRARY, &MODE)
 }
 

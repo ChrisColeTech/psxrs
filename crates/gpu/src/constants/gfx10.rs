@@ -11,6 +11,7 @@ pub const NUM_INSTANCES: u32 = 0x2f;
 pub const DRAW_INDEX_OFFSET: u32 = 0x35;
 pub const WRITE_DATA: u32 = 0x37;
 pub const WAIT: u32 = 0x3c;
+pub const PFP_SYNC_ME: u32 = 0x42;
 pub const EVENT_WRITE: u32 = 0x46;
 pub const RELEASE: u32 = 0x49;
 pub const ACQUIRE: u32 = 0x58;

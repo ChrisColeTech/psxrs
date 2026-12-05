@@ -106,6 +106,8 @@ fn command(header: u32, body: &[u32]) -> Result<Command<'_>, String> {
             }
         }
         (EVENT_WRITE, [0x407 | 0x40f | 0x410]) => Command::Ordering,
+        // The parser waits for the engine: packets already run one at a time, in order.
+        (PFP_SYNC_ME, [0]) => Command::Ordering,
         (ACQUIRE, body) => memory::acquire(body)?,
         (RELEASE, body) => memory::release(body)?,
         (WRITE_DATA, body) => memory::write(body)?,
