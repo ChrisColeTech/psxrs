@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/readme/hero.gif" alt="The psxrs launcher building Tetris Forever (PS5) and Neptunia x SENRAN KAGURA: Ninja Wars (PS4), then playing both: Tetris pieces falling and Neptunia in combat" width="100%">
+  <img src="docs/images/readme/hero.gif" alt="The psxrs launcher building Tetris Forever (PS5) and pressing Play: the game boots through its Digital Eclipse, Gold Master Series and Tetris logos to the Tetris Forever title screen" width="100%">
 </p>
 
 > [!IMPORTANT]

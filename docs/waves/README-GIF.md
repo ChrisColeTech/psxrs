@@ -19,25 +19,57 @@ none). README: the centred `<img>` after the nav links, before the IMPORTANT not
 
 ## Built
 
-- `docs/images/readme/hero.gif`: 960x592, 12 fps, 432 frames = 36.0 s, loops forever, 9.22 MB
-  (9,218,810 bytes). 960x592 and not nxrs's 960x540: the launcher's window could not be 16:9 (below);
-  the game frames are letterboxed into it (26 px black above and below).
+- The first `docs/images/readme/hero.gif` (36.0 s, 9.22 MB) built and played both games, with
+  quick cuts through Tetris's menus and play and Neptunia's story and combat. It was replaced by
+  the remake below; 960x592 (not nxrs's 960x540) is kept: the launcher's window could not be 16:9
+  (below), and game frames are letterboxed into it (26 px black above and below).
+- `README.md`: the centred `<img ... width="100%">` with alt text.
+
+## Remake 2026-12-05: one game, its boot and title screens
+
+Owner, 2026-12-05: "the gif start off good, but it gets bad when the game launches and it flashes a
+bunch of screens. its also launching two games which is confusing. it just needs to show the build
+and play process of one game, and it just needs to show the title screens like we did for nxrs."
+Branch `wave-readme-gif2` (from `gameplay-60fps` 658cf6eb); captures in `build\README-GIF2\` (not
+in git; the first wave's takes had been deleted, so everything was recorded again in one take).
+
+- `docs/images/readme/hero.gif`: 960x592, 12 fps, 330 frames = 27.5 s, loops forever, 2.18 MB
+  (2,181,303 bytes). The launcher part is the first GIF's design; the game part follows nxrs's
+  (its v2 GIF: logo, then the title screen held): each screen held 2.4-2.8 s at real speed or
+  slower, hard cuts between held screens only, no menus, no gameplay, no input sent to the game.
 - Segments (output seconds / real seconds):
+  1. library (one card); Build magnified, ringed, clicked; Cancel build: 3.8 / 6.0
+  2. the build, sped up to "Build complete": 3.0 / 359.5 (~150x; the build took 6 min beside
+     another agent's GTA VI build on the CPU)
+  3. Play magnified, clicked; the card turns to Stop: 3.0 / 3.5
+  4. Digital Eclipse: the crescent, then the logo: 2.8 / 1.8 (cut before its static-noise
+     transition and its white flash at 16.5-18.5 s after start)
+  5. Gold Master Series logo: 2.4 / 2.0
+  6. the Tetris licence screen: 2.4 / 1.7 (the white photosensitivity notice after it is cut, as
+     is the dim quote screen)
+  7. the Tetris Forever title screen: fades in, then held to the end ("PRESS (button) TO
+     PLAY", tetrominoes drifting behind): 10.0 / 10.0
+- Recording: `record.py` now has one game, Tetris Forever, whose steps only wait (150 s, `shot
+  title`, 30 s) with `game-shot` frames 4 a second throughout (the boot is about 70 s to the title
+  on the build's first run); games run on PCI bus 02. `hero_gif.py`'s `BEATS` are the seven above
+  (`P` is the player's start in the take); its tests: one game, waits and shots only.
+- Machine: the owner's session was connected over RDP (not disconnected as in the first take);
+  `--record` and `game-shot` were used all the same. Another agent's GTA VI `psxrs-build build`
+  (24 jobs, below-normal) ran on the CPU through the take; bus 02 had no game but this one.
 
-  | # | Shows | Output s | Real s |
-  |---|---|---|---|
-  | 1 | library; Tetris Forever's card Build magnified, ringed, clicked; Cancel build | 3.8 | 12.5 (a 5.4 s wait for the job to start cut) |
-  | 2 | the Tetris build: status bar progress to "Build complete" | 3.0 | 211.5 (~87x; the build took 3 min 36 s) |
-  | 3 | Play magnified, clicked; the card turns to Stop | 3.0 | 12.0 (7.5 s cut) |
-  | 4 | Tetris: title, menu, Game Library, Time Warp, Modern Marathon | 3.2 | 68 |
-  | 5 | Modern Marathon: shifts, rotations, drops (6 fps steps) | 5.0 | 12.5 (2.5x) |
-  | 6 | library again; Neptunia's Build magnified, clicked; Cancel build | 3.8 | 8.5 (5 s cut) |
-  | 7 | the Neptunia build to "Build complete" | 3.0 | 148.5 (~60x; 2 min 34 s) |
-  | 8 | Play; Stop | 3.0 | 6.5 |
-  | 9 | Neptunia: title, story, White Heart's card, the mission banner (holds) | 3.2 | 200 |
-  | 10 | Purple Heart in combat: slashes, a dash, a throw (6 fps steps) | 5.0 | 7.5 (1.5x) |
+```powershell
+py scripts/readme/record.py build/README-GIF2 --dist dist/psxrs --packages D:/Projects/psxrs/target/packages
+py scripts/readme/hero_gif.py build/README-GIF2 --out docs/images/readme/hero.gif --sheet build/README-GIF2/hero-sheet.png
+```
 
-- `README.md`: the centred `<img ... width="100%">` with alt text; nothing else changed.
+Verified: a contact sheet of every 1.5 s of the game's frames and sheets of every 0.25 s around
+each logo and the title fade (the cut points), launcher sheets at the Build and Play clicks, and
+a contact sheet of every third frame decoded back from the finished GIF
+(`build\README-GIF2\gif-decoded-sheet.png`) plus full-size decoded frames of both clicks ("Build"
+and "Play" legible in the magnifier, the build output's "Build complete. Your game is ready to
+play."). Mean luminance of every decoded frame: highest 37 of 255; the only frame-to-frame jumps
+above 4 are the three hard cuts (launcher to the Digital Eclipse logo, Gold Master to the licence
+screen, the licence screen to the title fade). One game in every frame; no white or noise frame.
 
 ## How it was made (to remake it)
 
