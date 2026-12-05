@@ -221,6 +221,7 @@ fn manifest(sha256: String) -> NativeManifest {
             process_parameters: None,
             main_stack_size: 1 << 20,
             boundary: None,
+            guest: Default::default(),
         },
     }
 }

@@ -22,6 +22,22 @@ pub const MEMORY_HEADER: &str = r#"#pragma once
 #include <cpuid.h>
 #define LX_NATIVE_X86 1
 #endif
+/* In a package the guest window's base and bound are values given at link (W-ABI,
+   `LX_GUEST_LINKED` from the toolchain flags; `psxrs_runtime.c` defines them from the manifest).
+   They are constant objects, which no store can change, so clang loads each once per function
+   and keeps it, as it did the literals before (LIFT-SPEED item 2). The bound is at least a page,
+   more than any access, so `a > bound - n` is the whole check. Harnesses with their own buffer
+   leave the flag out and use `Cpu`'s fields (macros: `Cpu` is declared later). */
+#if defined(LX_GUEST_LINKED)
+__attribute__((visibility("hidden"))) extern const uint64_t lx_guest_base, lx_guest_bound;
+#define LX_MEMORY_BASE(c) lx_guest_base
+#define LX_MEMORY_SIZE(c) lx_guest_bound
+#define LX_OUTSIDE(c,a,n) ((a)>lx_guest_bound-(n))
+#else
+#define LX_MEMORY_BASE(c) ((c)->memory_base)
+#define LX_MEMORY_SIZE(c) ((c)->memory_size)
+#define LX_OUTSIDE(c,a,n) ((a)>(c)->memory_size||(n)>(c)->memory_size-(a))
+#endif
 #define LX_ANY __attribute__((aligned(1),may_alias))
 #define LX_ALIAS __attribute__((may_alias))
 typedef uint8_t lx_any1; typedef uint16_t LX_ANY lx_any2; /* at any address */

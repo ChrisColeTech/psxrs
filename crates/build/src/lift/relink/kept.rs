@@ -1,35 +1,34 @@
-//! Whether what a build kept can be linked with this program's runner. Nothing is written here.
+//! What a build kept, and whether it can be linked with this program's runner. Nothing is
+//! written here.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use relinker::NativeManifest;
+use translator::HeaderIndex;
 
 use crate::constants::{compile, relink as words};
 use crate::lift::model::{LiftError, Manifest};
-use crate::lift::{cache, hash, runner};
+use crate::lift::{cache, runner};
 
-/// The kept objects in link order (the chunks, then the dispatch table), or why they cannot be
-/// used. An object's name is its cache key, and each key is worked out again here, so it stands
-/// for this compiler, its flags, this `psxrs_cpu.h` and the kept source.
+/// The kept sources in link order (the chunks, then the dispatch table), each with its object
+/// for this compiler, its flags and the header items it uses, when the build kept that object
+/// (W-ABI: an object's name is its key, worked out again here). A source without one uses a
+/// header item that changed since the build, and is compiled again.
 pub fn objects(
     root: &Path,
     manifest: &Manifest,
     native: &NativeManifest,
     identity: &str,
-) -> Result<Vec<PathBuf>, LiftError> {
+    index: &HeaderIndex,
+) -> Result<Vec<(PathBuf, Option<PathBuf>)>, LiftError> {
     let refuse = |reason: &str| Err(LiftError(reason.to_owned()));
     let recorded = manifest.link.as_ref().map(|record| record.code);
     if recorded.unwrap_or(words::UNRECORDED) != words::CODE {
         return refuse(words::CODE_CHANGED);
     }
-    let header = read(&root.join(words::HEADER))?;
-    let runtime = translator::runtime_header();
-    if !header.starts_with(runtime.as_bytes()) {
-        return refuse(words::HEADER_CHANGED);
-    }
-    if manifest.hashes.get("header") != Some(&hash::bytes(&header)) {
-        return refuse(words::HEADER_DAMAGED);
+    if !root.join(compile::FUNCTIONS_HEADER).is_file() {
+        return refuse(words::FUNCTIONS_GONE);
     }
     let generated = root.join("generated");
     let mut sources = Vec::new();
@@ -60,16 +59,10 @@ pub fn objects(
     }
     let mut objects = Vec::with_capacity(sources.len());
     for source in sources {
-        let key = cache::key(&source, identity, runtime.as_bytes())?;
+        let key = cache::key(&source, identity, index)?;
         let object = root.join("objects").join(format!("{key}.o"));
-        if !object.metadata().is_ok_and(|object| object.len() > 0) {
-            return Err(LiftError(format!(
-                "{} ({})",
-                words::OBJECT_GONE,
-                source.display()
-            )));
-        }
-        objects.push(object);
+        let kept = object.metadata().is_ok_and(|object| object.len() > 0);
+        objects.push((source, kept.then_some(object)));
     }
     Ok(objects)
 }

@@ -19,6 +19,7 @@ mod runner_data_c;
 mod runner_image_c;
 mod runner_transport_c;
 mod runner_unwind_c;
+mod runtime;
 mod schedule;
 mod toolchain;
 mod translate;
@@ -99,14 +100,7 @@ fn build_stage(
     let identity = toolchain::identity(&clang)?;
     let timer = Instant::now();
     let sources = generated.sources;
-    let compiled = cache::compile(
-        &clang,
-        &identity,
-        stage,
-        sources,
-        &generated.cache_header,
-        jobs,
-    )?;
+    let compiled = cache::compile(&clang, &identity, stage, sources, &generated.index, jobs)?;
     elapsed.insert("compile".to_owned(), timer.elapsed().as_millis());
     let timer = Instant::now();
     let executable = toolchain::images(&clang, stage, &compiled.objects, &generated.functions)?;

@@ -38,9 +38,9 @@ pub use fixture_pe::write as synthetic_trace_pe;
 pub use image::{CodeExtent, ModuleInput, RelinkInput};
 pub use input::load;
 pub use manifest::{
-    BoundaryManifest, EhManifest, ExportManifest, FallbackManifest, ImportPlan, ImportResolution,
-    LateManifest, ModuleManifest, NativeManifest, PatchManifest, RuntimeHooks, SegmentManifest,
-    TlsManifest,
+    BoundaryManifest, EhManifest, ExportManifest, FallbackManifest, GuestSpace, ImportPlan,
+    ImportResolution, LateManifest, ModuleManifest, NativeManifest, PatchManifest, RuntimeHooks,
+    SegmentManifest, TlsManifest,
 };
 pub use model::{PatchAction, PatchClass, PatchError, PatchRecord};
 pub use package_fixture::build_trace_fixture;

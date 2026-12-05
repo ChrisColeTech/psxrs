@@ -64,6 +64,24 @@ pub struct RuntimeHooks {
     pub process_parameters: Option<u64>,
     pub main_stack_size: u64,
     pub boundary: Option<BoundaryManifest>,
+    /// A manifest made before W-ABI has none: PS4's.
+    #[serde(default)]
+    pub guest: GuestSpace,
+}
+
+/// The guest's address space (W-ABI): `window` bytes from 0 are where its memory is mapped;
+/// the lifted code accepts addresses below `span`, and the rest of the span is held reserved and
+/// inaccessible, so an access there faults by name. Both are given to a package at link.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct GuestSpace {
+    pub window: u64,
+    pub span: u64,
+}
+
+impl Default for GuestSpace {
+    fn default() -> Self {
+        crate::constants::GUEST_PS4
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

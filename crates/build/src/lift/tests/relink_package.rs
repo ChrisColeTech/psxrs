@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::SystemTime;
 
-use crate::lift::relink::{LinkRecord, Request, run};
+use crate::lift::relink::{LinkRecord, Relinked, Request, run};
 use crate::lift::toolchain::{self, parts::Part, split_link};
 use crate::lift::{Manifest, cache, hash, publish, runner};
 
@@ -78,9 +78,18 @@ pub fn build(name: &str, split: bool, old: bool, recorded: bool) -> Package {
     let data = root.join("Game_data");
     std::fs::create_dir_all(data.join("generated")).expect("folders");
     let write = |name: &str, bytes: &[u8]| std::fs::write(data.join(name), bytes).expect("write");
-    let runtime = translator::runtime_header();
-    let declared = format!("{runtime}void f_{ENTRY:x}(Cpu *c);\nvoid f_{SECOND:x}(Cpu *c);\n");
+    // the files a build writes (`generate.rs`): the package header, its declarations, the runtime
+    let declared = crate::lift::generate::package_header().expect("header");
+    let index = translator::HeaderIndex::new(&declared).expect("index");
     write("psxrs_cpu.h", declared.as_bytes());
+    let functions = format!("void f_{ENTRY:x}(Cpu *c);\nvoid f_{SECOND:x}(Cpu *c);\n");
+    write(
+        crate::constants::compile::FUNCTIONS_HEADER,
+        functions.as_bytes(),
+    );
+    let space = relinker::GuestSpace::default();
+    let runtime = crate::lift::runtime::source(space).expect("runtime");
+    write(crate::lift::runtime::SOURCE, runtime.as_bytes());
     let returns = "c->rip=lx_load(c,c->gpr[4],8);c->gpr[4]+=8;";
     let chunks = [
         // calls the second chunk, then returns
@@ -129,7 +138,7 @@ pub fn build(name: &str, split: bool, old: bool, recorded: bool) -> Package {
     // the cache's temporary file is per process, and every test compiles the same sources
     static COMPILING: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let turn = COMPILING.lock();
-    let compiled = cache::compile(&clang, &identity, &data, sources, runtime.as_bytes(), 2);
+    let compiled = cache::compile(&clang, &identity, &data, sources, &index, 2);
     drop(turn);
     let objects = compiled.expect("compile").objects;
     let image = if split {
@@ -139,9 +148,11 @@ pub fn build(name: &str, split: bool, old: bool, recorded: bool) -> Package {
             functions: vec![start],
         };
         let parts = [part(0, ENTRY), part(1, SECOND)];
-        split_link::link(&clang, &data, &parts, &objects[2])
+        let runtime = crate::lift::runtime::compile(&clang, &data, true).expect("runtime");
+        split_link::link(&clang, &data, &parts, &objects[2], &runtime)
     } else {
-        toolchain::link(&clang, &data, &objects)
+        let runtime = crate::lift::runtime::compile(&clang, &data, false).expect("runtime");
+        toolchain::link(&clang, &data, &[objects.as_slice(), &[runtime]].concat())
     };
     let image = hash::file(&image.expect("link")).expect("hash");
     let header = hash::bytes(declared.as_bytes());
@@ -193,13 +204,17 @@ impl Package {
     }
 
     pub fn relink_with(&self, player: Option<&Path>) -> Result<Option<usize>, String> {
+        self.relinked(player).map(|done| done.linked)
+    }
+
+    pub fn relinked(&self, player: Option<&Path>) -> Result<Relinked, String> {
         let request = Request {
             name: "Game",
             package: &self.data,
             player,
             host: &self.host,
         };
-        run(&request).map_err(|error| error.0)
+        run(&request, 2).map_err(|error| error.0)
     }
 
     pub fn manifest(&self) -> Manifest {

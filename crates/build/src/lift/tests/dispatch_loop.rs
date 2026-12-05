@@ -193,7 +193,8 @@ fn a_loop_through_the_real_dispatchers_uses_a_fixed_amount_of_host_stack() {
     objects.push(table.clone());
     for split in [false, true] {
         let image = if split {
-            super::link(&clang, &root, &parts, &table)
+            let values = crate::lift::runtime::values_object(&clang, &root).unwrap();
+            super::link(&clang, &root, &parts, &table, &values)
         } else {
             toolchain::link(&clang, &root, &objects)
         };

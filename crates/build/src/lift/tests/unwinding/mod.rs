@@ -136,7 +136,11 @@ fn lifted(clang: &Path, root: &Path, program: &mut Program, pieces: bool) -> [Pa
     let single = toolchain::link(clang, root, &objects).unwrap();
     let alone = root.join("one-image.exe");
     std::fs::rename(single, &alone).unwrap();
-    [alone, super::link(clang, root, &parts, &table).unwrap()]
+    let values = crate::lift::runtime::values_object(clang, root).unwrap();
+    [
+        alone,
+        super::link(clang, root, &parts, &table, &values).unwrap(),
+    ]
 }
 
 fn run(image: &Path, root: &Path, cases: &str, threads: u32) -> (Option<i32>, String) {

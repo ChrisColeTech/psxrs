@@ -9,7 +9,8 @@ use crate::constants::compile;
 pub struct Generated {
     pub sources: Vec<PathBuf>,
     pub header: Vec<u8>,
-    pub cache_header: Vec<u8>,
+    /// The header's items, for the objects' keys (`cache::key`).
+    pub index: translator::HeaderIndex,
     pub chunks: u64,
     /// The guest functions each chunk defines, in chunk order (what a part exports).
     pub functions: Vec<Vec<u64>>,
@@ -22,10 +23,16 @@ pub fn write(
 ) -> Result<Generated, LiftError> {
     let generated = root.join("generated");
     std::fs::create_dir_all(&generated)?;
-    let mut header = translator::runtime_header();
-    let cache_header = header.as_bytes().to_vec();
-    header.push_str(&emit_function_declarations(&translation.functions));
+    let header = package_header()?;
+    let index = translator::HeaderIndex::new(&header).map_err(LiftError)?;
+    let declarations = emit_function_declarations(&translation.functions);
+    std::fs::write(root.join(compile::FUNCTIONS_HEADER), declarations)?;
     std::fs::write(root.join("psxrs_cpu.h"), header.as_bytes())?;
+    let space = native.manifest.runtime.guest;
+    std::fs::write(
+        root.join(super::runtime::SOURCE),
+        super::runtime::source(space)?,
+    )?;
     let options = EmitOptions {
         functions_per_chunk: compile::FUNCTIONS_PER_CHUNK,
         chunk_bytes: compile::CHUNK_BYTES,
@@ -75,10 +82,19 @@ pub fn write(
     Ok(Generated {
         sources,
         header: header.into_bytes(),
-        cache_header,
+        index,
         chunks: chunks.len() as u64,
         functions: chunks.into_iter().map(|chunk| chunk.functions).collect(),
     })
+}
+
+/// `psxrs_cpu.h` as a package has it: the translator's package header, then its functions.
+pub fn package_header() -> Result<String, LiftError> {
+    let header = translator::package_header().map_err(LiftError)?;
+    Ok(format!(
+        "{header}#include \"{}\"\n",
+        compile::FUNCTIONS_HEADER
+    ))
 }
 
 fn traced_functions() -> Result<std::collections::BTreeSet<u64>, LiftError> {

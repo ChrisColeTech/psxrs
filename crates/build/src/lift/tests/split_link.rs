@@ -80,7 +80,18 @@ fn a_program_linked_as_parts_runs() {
             functions: vec![0x2000],
         },
     ];
-    let executable = link(&clang, &root, &parts, &root.join("objects/table.o")).unwrap();
+    // what each part links besides its objects: here nothing calls the runtime
+    std::fs::write(root.join("runtime.c"), "int lx_no_runtime;\n").unwrap();
+    compile(&clang, &root, "runtime.c", "objects/runtime.o");
+    let runtime = root.join("objects/runtime.o");
+    let executable = link(
+        &clang,
+        &root,
+        &parts,
+        &root.join("objects/table.o"),
+        &runtime,
+    )
+    .unwrap();
     assert!(root.join("lift-part-00.dll").is_file());
     assert!(root.join("lift-part-01.dll").is_file());
     let run = Command::new(&executable)
