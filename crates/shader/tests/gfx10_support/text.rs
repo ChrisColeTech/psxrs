@@ -151,7 +151,15 @@ pub fn print(instruction: &Instruction) -> String {
     let mut tail = String::new();
     match instruction.control {
         Control::Output { output, clamp } => tail = result(output, clamp),
-        Control::Sdwa(control) => tail = sdwa(&control),
+        Control::Sdwa(control) => {
+            let first = operands.len() - instruction.sources.len();
+            for (text, sign) in operands[first..].iter_mut().zip(control.sign) {
+                if sign {
+                    *text = format!("sext({text})");
+                }
+            }
+            tail = sdwa(&control);
+        }
         Control::Interpolate { attribute, channel } => {
             let channel = ["x", "y", "z", "w"][usize::from(channel)];
             operands.push(format!("attr{attribute}.{channel}"));

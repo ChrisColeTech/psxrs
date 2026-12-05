@@ -1,5 +1,8 @@
 //! IR values that are the same for a whole draw, worked out from its user data and memory.
 
+#[path = "draw_buffer_word.rs"]
+mod buffer_word;
+
 use super::fetched_buffer::IndexSource;
 use super::{BinaryOp, Error, Program, ValueId, ValueKind, WordPath};
 use crate::constants::gfx10::ADDRESS_HIGH_MASK;
@@ -117,6 +120,10 @@ impl<'a> DrawValues<'a> {
                 let first = address(words, bytes + u64::from(*dword) * STEP);
                 Some(Known::Word(self.dword(first)?))
             }
+            ValueKind::BufferWord { buffer, dword } => match self.word(*dword) {
+                Some(dword) => Some(Known::Word(self.buffer_word(*buffer, dword)?)),
+                None => None,
+            },
             ValueKind::Unary { op, value } => word(self.word(*value).and_then(|v| op.evaluate(v))),
             ValueKind::Binary { op, left, right } => {
                 let sources = self.word(*left).zip(self.word(*right));

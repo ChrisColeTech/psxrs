@@ -9,6 +9,7 @@ mod image;
 mod memory;
 mod operands;
 mod scalar;
+mod sdwa;
 mod vector;
 mod vector_rows;
 

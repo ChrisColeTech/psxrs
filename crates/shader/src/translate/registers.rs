@@ -33,6 +33,9 @@ pub(super) struct Registers {
     /// What `v_writelane_b32` put in one lane of a VGPR, by register and lane, until the
     /// register is written again (`gfx10/lane_slots.rs`).
     pub lanes: BTreeMap<(u8, u32), ValueId>,
+    /// `Operand::Selected`: an SDWA instruction's selected sources and its unplaced result,
+    /// for that instruction only (`sdwa.rs`).
+    pub selected: [Slot; 3],
 }
 
 /// `SPI_PS_INPUT_ENA` bits 0..=6 select barycentric pairs; bit 3 is the three-register pull model.
@@ -75,6 +78,7 @@ impl Registers {
             Operand::VccLo => Some(&mut self.vcc),
             Operand::ExecLo => Some(&mut self.exec),
             Operand::Scc => Some(&mut self.scc),
+            Operand::Selected(index) => self.selected.get_mut(usize::from(index)),
             _ => None,
         }
     }
@@ -136,6 +140,7 @@ impl Registers {
             exec: Slot::Undefined,
             scc: Slot::Undefined,
             lanes: BTreeMap::new(),
+            selected: [Slot::Undefined, Slot::Undefined, Slot::Undefined],
         }
     }
 

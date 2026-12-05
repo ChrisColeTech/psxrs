@@ -147,6 +147,7 @@ pub fn pixel_bindings(program: &CompiledShader) -> Bindings {
             swizzle: 0,
             surface,
             volume: false,
+            line: false,
             format: Format::R8G8B8A8_UNORM,
         },
         view: TextureView {

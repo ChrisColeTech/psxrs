@@ -30,7 +30,7 @@ impl Texture {
             return refuse("a texture in a PS4 Pro layout".to_owned());
         }
         let (depth, layers) = match self.kind {
-            IMAGE_2D | IMAGE_2D_ARRAY => (1, self.depth),
+            IMAGE_1D | IMAGE_2D | IMAGE_1D_ARRAY | IMAGE_2D_ARRAY => (1, self.depth),
             IMAGE_3D => (self.depth, 1),
             IMAGE_CUBE => (1, self.depth * CUBE_FACES),
             other => return refuse(format!("a texture of type {other}")),
@@ -53,7 +53,7 @@ impl Texture {
             pitch: self.pitch.max(self.width),
             depth,
             layers,
-            levels: self.last_level + 1,
+            levels: self.levels,
             padded: self.padded,
         })
     }
@@ -61,7 +61,7 @@ impl Texture {
     /// The first layer the texture shows and how many, out of its surface's.
     pub fn shown_layers(&self, surface: &Surface) -> Result<(u32, u32), Error> {
         let last = match self.kind {
-            IMAGE_2D | IMAGE_3D => self.base_layer,
+            IMAGE_1D | IMAGE_2D | IMAGE_3D => self.base_layer,
             _ => self.last_layer.min(surface.layers - 1),
         };
         if self.base_layer > last || last >= surface.layers {

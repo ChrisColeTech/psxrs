@@ -52,8 +52,12 @@ pub struct Texture {
     pub number_format: u32,
     /// What each output channel reads: 0 zero, 1 one, 4 red, 5 green, 6 blue, 7 alpha.
     pub channels: [u32; 4],
+    /// The levels the descriptor shows.
     pub base_level: u32,
     pub last_level: u32,
+    /// The levels its surface holds: on the PS4 to the last one shown, on the PS5 to
+    /// `MAX_MIP` (word 5), which may be past it.
+    pub levels: u32,
     /// The least level a sample may read, in units of 1/256.
     pub least_level: u32,
     pub tile_mode: u32,
@@ -82,6 +86,7 @@ impl Texture {
             channels: [select(0), select(1), select(2), select(3)],
             base_level: words[3] >> 12 & 0xf,
             last_level: words[3] >> 16 & 0xf,
+            levels: (words[3] >> 16 & 0xf) + 1,
             least_level: words[1] >> 8 & 0xfff,
             tile_mode: words[3] >> 20 & 0x1f,
             padded: words[3] & 1 << 25 != 0,

@@ -1,7 +1,7 @@
 //! A dispatch's image bindings: the memory each T# covers, which the check compares with
 //! everything else the dispatch and other work use, and what the device binds.
 
-use shader::{BoundMemory, DispatchModule, MemoryRange, ReadDword};
+use shader::{BoundMemory, DispatchModule, MemoryRange, Place, ReadDword};
 
 use super::program::refused;
 use crate::model::Error;
@@ -18,23 +18,34 @@ pub(super) fn bind(
     let words = module.image_words(user_data, read).map_err(shader)?;
     let mut found = Vec::with_capacity(words.len());
     for (binding, words) in words {
-        let (texture, bytes) = image_memory(words)
+        let (texture, _, (start, bytes)) = image_memory(words)
             .map_err(|error| refused(&format!("binds an image it can't: {error}")))?;
         let range = MemoryRange {
-            address: texture.address,
+            address: texture.address + start,
             bytes,
         };
         bindings.push(BoundMemory { binding, range });
-        let mut planned = module.resources().images.iter();
-        let Some(planned) = planned.find(|it| it.binding == binding) else {
+        // A T# in draw words, or one the dispatch works out (`built_images`).
+        let resources = module.resources();
+        let planned = resources.images.iter().map(|it| (it.binding, it.shape));
+        let mut planned = planned.chain(
+            resources
+                .built_images
+                .iter()
+                .map(|it| (it.binding, it.shape)),
+        );
+        let Some((_, shape)) = planned.find(|it| it.0 == binding) else {
             return Err(refused(&format!("has no image at binding {binding}")));
         };
-        let mut stores = module.accesses().iter();
+        let mut uses = module.accesses().iter().filter(|it| it.binding == binding);
+        let stored = uses.clone().any(|it| it.stores);
         found.push(DispatchTexture {
             binding,
             words,
-            shape: planned.shape,
-            stored: stores.any(|it| it.stores && it.binding == binding),
+            shape,
+            stored,
+            read: stored && uses.clone().any(|it| !it.stores),
+            atomic: uses.any(|it| matches!(it.place, Place::Atomic(_))),
         });
     }
     Ok(found)

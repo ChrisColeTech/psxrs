@@ -1,6 +1,7 @@
 //! The memory a dispatch must bind, from its V#s: what whoever runs it gives the check
 //! (`DispatchMemory::bindings`) and copies to and from the device.
 
+use super::built_buffers::built_words;
 use super::dispatch_module::{DispatchModule, refuse};
 use super::draw_values::{DrawValues, ReadDword};
 use super::{BoundMemory, Error, MemoryRange};
@@ -13,17 +14,14 @@ impl DispatchModule {
     /// Each buffer binding's memory: from its V#'s address, the record count, times the
     /// stride when it has one. That is all an access in range can reach, and the check then
     /// shows that every access is in range. An image's memory comes from its T#
-    /// (`image_words`), which whoever runs the dispatch knows the layout of. A module with a
-    /// sampler is refused: no dispatch binds one yet.
+    /// (`image_words`), which whoever runs the dispatch knows the layout of. A sampler has no
+    /// memory: its words are in the approval (`DispatchInputs::samplers`).
     pub fn buffer_memory(
         &self,
         user_data: &[u32],
         read: ReadDword<'_>,
     ) -> Result<Vec<BoundMemory>, Error> {
         let plan = &self.shader.resources;
-        if !plan.samplers.is_empty() {
-            return refuse("a dispatch with a sampler has no device path yet");
-        }
         let mut values = DrawValues::new(&self.shader.ir, user_data, read);
         let mut found = Vec::new();
         for buffer in &plan.buffers {
@@ -46,7 +44,8 @@ impl DispatchModule {
         Ok(found)
     }
 
-    /// Each image binding's T#, by binding. A short T# leaves its upper four words zero.
+    /// Each image binding's T#, by binding, those the dispatch works out last. A short T#
+    /// leaves its upper four words zero.
     pub fn image_words(
         &self,
         user_data: &[u32],
@@ -68,6 +67,10 @@ impl DispatchModule {
             }
             found.push((image.binding, words));
         }
+        let built = self.shader.built_image_values();
+        let built = built_words(&self.shader.ir, &built, &mut values)?;
+        let bindings = self.shader.resources.built_images.iter();
+        found.extend(bindings.map(|image| image.binding).zip(built));
         Ok(found)
     }
 }

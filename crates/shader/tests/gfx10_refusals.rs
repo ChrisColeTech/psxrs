@@ -90,8 +90,9 @@ fn forms_outside_the_table() {
             "encoding form",
             "v_mac_f32 in SDWA",
         ),
-        // v_add_nc_u32_sdwa v1, sext(v2), v3, with a byte as its first source
-        (&[0x4a02_06f9, 0x0608_1602], "reserved bits", "SDWA"),
+        // Not from llvm-mc: v_add_nc_u32_sdwa v1, v2, v3 with a byte as its first source and
+        // that source's unassigned bit (22) set in place of its sign extension (19).
+        (&[0x4a02_06f9, 0x0640_1602], "reserved bits", "SDWA"),
         // s_mov_b64 s[2:3], 0x80001234: zero- or sign-extended by the operation
         (&[0xbe82_04ff, 0x8000_1234], "operand", "bit 31 set"),
     ]);

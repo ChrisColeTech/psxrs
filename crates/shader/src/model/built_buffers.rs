@@ -1,40 +1,80 @@
-//! The V#s a program builds in registers, worked out for one draw from its user data and the
-//! memory its tables are in.
+//! The V#s, S#s and T#s a program builds in registers (or loads at an offset the draw knows),
+//! worked out for one draw from its user data and the memory its tables are in.
 
 use super::draw_values::{DrawValues, ReadDword};
 use super::fetch_plan::needed;
-use super::{CompiledShader, Error};
+use super::{CompiledShader, Error, Program, ValueId};
+
+/// Each descriptor's words, with the values `draw` reads. A word that is not the same for
+/// the whole draw is refused.
+pub(super) fn built_words<const N: usize>(
+    program: &Program,
+    descriptors: &[[ValueId; N]],
+    draw: &mut DrawValues<'_>,
+) -> Result<Vec<[u32; N]>, Error> {
+    if descriptors.is_empty() {
+        return Ok(Vec::new());
+    }
+    let roots = descriptors.iter().flatten().copied();
+    for id in needed(program, roots) {
+        draw.add(id)?;
+    }
+    let words = descriptors.iter().enumerate().map(|(number, descriptor)| {
+        let mut words = [0; N];
+        for (slot, id) in words.iter_mut().zip(descriptor) {
+            *slot = draw.word(*id).ok_or_else(|| {
+                let text = format!(
+                    "a word of built descriptor {number} (value {}) is not the same for a whole \
+                     draw",
+                    id.0
+                );
+                Error::InvalidIr(text)
+            })?;
+        }
+        Ok(words)
+    });
+    words.collect()
+}
+
+fn evaluate<const N: usize>(
+    shader: &CompiledShader,
+    descriptors: &[[ValueId; N]],
+    user_data: &[u32],
+    read: ReadDword<'_>,
+) -> Result<Vec<[u32; N]>, Error> {
+    let mut draw = DrawValues::new(&shader.ir, user_data, read);
+    built_words(&shader.ir, descriptors, &mut draw)
+}
 
 impl CompiledShader {
-    /// Each built V#'s words for a draw with this user data, in the order of
-    /// `resources.built`. A word that is not the same for the whole draw is refused.
+    /// The values each built T# is made of, in the order of `resources.built_images`.
+    pub(super) fn built_image_values(&self) -> Vec<[ValueId; 8]> {
+        let built = self.resources.built_images.iter();
+        built.map(|resource| resource.descriptor).collect()
+    }
+
+    /// Each built V#'s or S#'s words for a draw with this user data, in the order of
+    /// `resources.built`.
     pub fn built_descriptors(
         &self,
         user_data: &[u32],
         read: ReadDword<'_>,
     ) -> Result<Vec<[u32; 4]>, Error> {
-        let built = &self.resources.built;
-        if built.is_empty() {
-            return Ok(Vec::new());
-        }
-        let roots = built.iter().flat_map(|resource| resource.descriptor);
-        let mut draw = DrawValues::new(&self.ir, user_data, read);
-        for id in needed(&self.ir, roots) {
-            draw.add(id)?;
-        }
-        let descriptors = built.iter().enumerate().map(|(number, resource)| {
-            let mut words = [0; 4];
-            for (slot, id) in words.iter_mut().zip(resource.descriptor) {
-                *slot = draw.word(id).ok_or_else(|| {
-                    let text = format!(
-                        "a word of built V# {number} (value {}) is not the same for a whole draw",
-                        id.0
-                    );
-                    Error::InvalidIr(text)
-                })?;
-            }
-            Ok(words)
-        });
-        descriptors.collect()
+        let built = self
+            .resources
+            .built
+            .iter()
+            .map(|resource| resource.descriptor);
+        evaluate(self, &built.collect::<Vec<_>>(), user_data, read)
+    }
+
+    /// Each built T#'s words for a draw with this user data, in the order of
+    /// `resources.built_images`.
+    pub fn built_images(
+        &self,
+        user_data: &[u32],
+        read: ReadDword<'_>,
+    ) -> Result<Vec<[u32; 8]>, Error> {
+        evaluate(self, &self.built_image_values(), user_data, read)
     }
 }

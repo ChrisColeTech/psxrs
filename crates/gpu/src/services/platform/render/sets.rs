@@ -16,8 +16,23 @@ use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::resources::ViewKey;
-use crate::services::renderer::request::{Bound, StageRequest, StoredKey, TextureSpec};
+use crate::services::renderer::request::{
+    Bound, StageRequest, StoredKey, TextureSpec, TextureView,
+};
 use crate::services::renderer::textures::target_channels;
+
+/// The colour view a descriptor shows, of an image of `format`.
+pub(super) fn shown_view(view: &TextureView, format: vk::Format) -> ViewKey {
+    let color = vk::ImageAspectFlags::COLOR;
+    ViewKey::new(
+        view.kind,
+        format,
+        view.channels,
+        color,
+        view.levels,
+        view.layers,
+    )
+}
 
 impl DrawObjects {
     /// Fills the stage's newly allocated set before recording. Both stage sets were allocated
@@ -60,8 +75,8 @@ impl DrawObjects {
                     let view = self.target((target, texture), &mut held.parts)?;
                     writes.image(*binding, kind(bound), image(view));
                 }
-                Bound::Stored(key, channels) => {
-                    let view = self.stored(key, *channels, &held.stored)?;
+                Bound::Stored(key, shown) => {
+                    let view = self.stored(key, shown, &held.stored)?;
                     writes.image(*binding, kind(bound), image(view));
                 }
                 Bound::Sampler(sampler) => {
@@ -89,16 +104,7 @@ impl DrawObjects {
         textures: &mut Textures,
     ) -> Result<vk::ImageView, Error> {
         let image = timed(Phase::Textures, || textures.image(texture))?;
-        let ((level, levels), (layer, layers)) = (texture.view.levels, texture.view.layers);
-        let key = ViewKey::new(
-            texture.view.kind,
-            texture.key.format,
-            texture.view.channels,
-            vk::ImageAspectFlags::COLOR,
-            (level, levels),
-            (layer, layers),
-        );
-        let view = image.sampled_view(key)?;
+        let view = image.sampled_view(shown_view(&texture.view, texture.key.format))?;
         let handle = view.handle;
         self.views.push(view);
         self.textures.push(image);
@@ -110,20 +116,14 @@ impl DrawObjects {
     fn stored(
         &mut self,
         key: &StoredKey,
-        channels: vk::ComponentMapping,
+        shown: &TextureView,
         stored: &HashMap<u64, Stored>,
     ) -> Result<vk::ImageView, Error> {
         let kept = stored.get(&key.address).filter(|it| it.key == *key);
         let kept = kept.ok_or_else(|| {
             Error::Driver(format!("no stored image at {:#x} as {key:?}", key.address))
         })?;
-        let kind = match key.volume {
-            true => vk::ImageViewType::TYPE_3D,
-            false => vk::ImageViewType::TYPE_2D,
-        };
-        let color = vk::ImageAspectFlags::COLOR;
-        let view_key = ViewKey::new(kind, key.format, channels, color, (0, 1), (0, 1));
-        let view = kept.image.sampled_view(view_key)?;
+        let view = kept.image.sampled_view(shown_view(shown, key.format))?;
         let handle = view.handle;
         self.views.push(view);
         Ok(handle)

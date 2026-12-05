@@ -84,6 +84,8 @@ pub(crate) struct TextureKey {
     pub swizzle: u32,
     pub surface: Surface,
     pub volume: bool,
+    /// A 1D image (or array): the device's image is 1D too, for a 1D view.
+    pub line: bool,
     pub format: vk::Format,
 }
 
@@ -152,8 +154,8 @@ pub(crate) enum Bound {
     /// descriptor that shows it.
     Target(u64, Texture),
     /// An image a dispatch stored to, which the device keeps (`platform/render/stored.rs`),
-    /// with the descriptor's channel selects.
-    Stored(StoredKey, vk::ComponentMapping),
+    /// as the descriptor shows it (its channel selects, levels and layers).
+    Stored(StoredKey, TextureView),
     Sampler(SamplerSpec),
 }
 

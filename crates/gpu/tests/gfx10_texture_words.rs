@@ -42,21 +42,22 @@ fn another_channel_layout_pitch_or_level_is_refused() {
     let image = Image::from_words(green).expect("a texture");
     let error = image.in_memory().expect_err("of one channel");
     assert!(error.contains("of one channel"), "{error}");
-    // A swizzle mode with an XOR has no rule (`tiling::Swizzle`).
+    // A swizzle mode the PS5 doesn't have (28) has no rule (`tiling::Swizzle`).
     let mut tiled = plane(AT, SIZE);
-    tiled[3] |= 27 << 20;
+    tiled[3] |= 28 << 20;
     let image = Image::from_words(tiled).expect("a texture");
     let surface = image
         .in_memory()
         .expect("swizzled")
         .surface()
         .expect("a surface");
-    let error = surface.layout().expect_err("mode 27").to_string();
-    assert!(error.contains("swizzle mode 27"), "{error}");
+    let error = surface.layout().expect_err("mode 28").to_string();
+    assert!(error.contains("swizzle mode 28"), "{error}");
     let mut pitched = plane(AT, SIZE);
     pitched[4] = 255;
+    // Levels shown from one past the surface's last (word 5 holds one level).
     let mut levels = plane(AT, SIZE);
-    levels[3] |= 1 << 16;
+    levels[3] |= 1 << 12 | 1 << 16;
     let mut format = plane(AT, SIZE);
     // 8_USCALED: the modules read floats.
     format[1] += 2 << 20;

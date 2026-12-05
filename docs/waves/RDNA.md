@@ -1243,6 +1243,122 @@ Lead's priority (after merging `541d4c38`): 468 programs get their T#s from
 `s_buffer_load` refusal before, 0 after; programs stopping first at an image's descriptor went
 370 → 401, the T#s that are now `BufferWord`s of a V#.
 
+## W-BUFFERS batch 6: SDWA byte and word selects (2026-12-05)
+
+Merged `gameplay-60fps` at `a66922c1` first (`472c99f5`).
+
+**Ranking (the scan's `shader-gfx10-programs.tsv`, compute and pixel).** A row's count is the
+programs whose only missing forms are that row's; the next row is counted with the rows before
+it done. Compute: SDWA 101, then VOP3P 99, typed buffer loads (MTBUF) 47, global (FLAT with a
+register pair) 38, cross-lane (DPP, `permlane`, swizzle, permute) 13-62 depending on what is done
+before. Pixel: SDWA 198 (228 after `s_*` row 0x2d), cross-lane 229 and VOP3P 772 once SDWA and
+exports are done. The first blockers of the 3,822 compute programs (`gfx10_coverage_dumps`):
+MTBUF 813, SDWA sign extension 401 + 295, DPP 109, `s_getpc_b64` 102, `buffer_atomic_add` 99,
+SDWA carry forms 97. So the order is: SDWA, VOP3P, cross-lane, MTBUF, global addresses and
+stores, then the rest of the list.
+
+**Plan.** The decoder reads each source's sign-extension bit (bits 19 and 27; 22 and 30 stay
+refused). The lowering keeps the selects in one control (`model/sdwa.rs`) with the modifiers
+the operation runs with. The translator (`translate/sdwa.rs`) reads each selected part (shift,
+mask, extend), lets the operation run on it from a slot only it uses, and writes the result to
+its part of the destination (pad with zeros, extend the sign, or keep the other bits): one rule
+for every operation that has one, as the ISA describes SDWA. This replaces `Control::Halves`.
+The test interpreter takes the selects and destination parts from the ISA text; every case runs
+against it and on the device (`gpu gfx10_arithmetic`).
+
+| Rule | How it is checked |
+|---|---|
+| **Source parts**: a byte or word is shifted down and extended with zeros, or with its sign when the source's `sext` bit is set (bits 19 and 27, now read; 22 and 30 stay refused). Float modifiers then act on that word; a float modifier on a byte or word is refused by name (which bit it flips is not settled) | `gfx10_support/sdwa_cases.rs`, 18 cases against the interpreter (`gfx10_scalar_operations`) and on the device; `gfx10_translation` (the modifier refusal); `gfx10_refusals` (bit 22) |
+| **Destination parts**: the operation's whole result, clamped and scaled, goes to its byte or word; the other bits are zero (`PAD`), the part's sign (`SEXT`), or the destination's old bits (`PRESERVE`, a vector register only). A whole-dword destination ignores the rule, as the ISA says | the same cases; breaking the `SEXT` shift fails `v_lshlrev_b32_sdwa dst BYTE_1 SEXT` at once |
+| **One rule for every operation**: `translate/sdwa.rs` runs the operation itself on the selected words, from `Operand::Selected` slots only it uses, then places the result under the lane's predicate. `Control::Halves` (word selects of `v_add_nc_u32`) is gone into it. Rows that gained the SDWA form (LLVM has it): `v_add_co_ci_u32`, `v_sub_nc_u32`, `v_subrev_nc_u32`, `v_fract_f32`, `v_sin_f32`, `v_cos_f32` (with their float modifiers) | interpreter and device |
+| The inspect listing prints the dwords where the decoder stops (LLVM drops a dword it can't read, so its own places drift after it) | used to read `v_mov_b32_sdwa v4, -v4` (`0x00160604`): a negated move, 735 compute programs; that row is the picture agent's (`modify`) |
+
+**Device, bus 02** (RTX 5090; before the run: foreground a terminal, no psxrs process on the
+card, CPU 6-8%): `gpu gfx10_arithmetic` with the 18 SDWA cases beside the 249 others: every
+case, 0 wrong. A float result placed in a word shows its low half: for a NaN that is the
+payload, which Vulkan leaves to the device (this card's is `0x7fffffff`, so `v_mul_f32` of 0
+and infinity placed in `WORD_1` drew `ffff` where the console's has `0000`; a whole-word NaN
+is any NaN to the comparison). The placed float case is therefore a conversion, never NaN.
+Not changed: matching the console's NaN bits would need a canonical NaN after every float
+operation whose result is placed.
+
+**Counts (GTA VI; the base `41d9f223` measured in a scratch checkout, then this batch):**
+
+| | dispatchable compute (alone + with a check) | graphics passing `spirv-val` (pixel + vertex) |
+|---|---|---|
+| `41d9f223` | 497 (5 + 492) | 1,392 (897 + 495) |
+| SDWA | **521** (5 + 516) | **1,496** (907 + 589) |
+
+0 rejected by `spirv-val`. Scan, every instruction has a rule: compute 842 → **918**, pixel
+960 → **1,004**. PS4: fingerprint `e25a52b21ceb6470` over all modules of the eight titles,
+unchanged.
+
+After merging `gameplay-60fps` at `5d262a92` (device images): the same counts, fmt, clippy
+and the workspace tests clean. `gpu gfx10_dispatch_title` built its source pattern with a
+multiply that overflows past record 254 (a debug-build panic); it wraps now: on bus 02 in a
+debug build, 1,000 records, 0 bytes wrong, and 999 records refused by name.
+
+**Next (ranked the same way):** VOP3P (`v_fma_mix*`, `v_pk_*`), cross-lane (DPP, `permlane`,
+`ds_swizzle`/`bpermute` against the 64-lane interpreter, since the device's subgroup is 32),
+MTBUF loads (813 compute first blockers), global addresses in a register pair and global
+stores, `s_getpc_b64`/`s_swappc_b64`, buffer atomics; then the image and device-image
+handovers.
+
+## W-BUFFERS handover (2026-12-05, after batch 6, at `faea0716`)
+
+The one shader agent now owns every translator row, image rows included, and the device side
+they need (the W-IMAGES "Not proven / next" list and the W-DEVICE-IMAGES section). Work in
+programs-unblocked order, weighted by what GTA VI reaches; each batch merge-ready with counts,
+device proof and the PS4 fingerprint.
+
+**Order (the lead's, 2026-12-05):**
+1. **VOP3P**: `v_fma_mix_f32` (1,811 compute programs, 144,832 uses), `v_fma_mixlo/hi_f16`,
+   `v_pk_*`. The decoder refuses the class ("VOP3P is not read", `gfx10_refusals` has
+   `0xcc20_0001, 0x0412_0702`). `op_sel`/`op_sel_hi` pick each source's half and whether it
+   is f16 (mix forms) or which half (packed forms); `neg_lo`/`neg_hi` per half. Needs f16 in
+   the interpreter (`tests/gfx10_support/interpreter`) and SPIR-V `HalfToFloat`/`FloatToHalf`
+   (`model/ops.rs`). Pixel: 772 programs once SDWA is done. The f16 SDWA rows (`v_add_f16`,
+   `v_max_f16`, f16 compares) come with it: `translate/sdwa.rs` already places any result.
+2. **Cross-lane**: DPP16 (`row_ror`, `row_xmask`, `quad_perm`, `row_shr`, bank/row masks,
+   `bound_ctrl`), DPP8, `v_permlanex16_b32` (VOP3 0x378), `v_permlane16`, `ds_swizzle`,
+   `ds_bpermute/permute`. The RTX 5090's subgroup is 32: a wave of 64 is two subgroups, so a
+   form that crosses the halves (`row_bcast`, `permlanex16` across rows 16-31 to 32-47, `bpermute`
+   anywhere) needs shared memory or must be refused; check every form against the 64-lane
+   interpreter on the device, as `gpu gfx10_shared` does for LDS.
+3. **MTBUF** (`tbuffer_load_format_xy` and others: 813 compute first blockers), then global
+   addresses in a VGPR pair with no SGPR base and `flat_store_dword` (20 compute programs)
+   with the dispatch check, `s_getpc_b64`/`s_swappc_b64` (calls), buffer atomics
+   (`buffer_atomic_add` 99 first blockers), `buffer_load_ubyte/ushort`.
+4. The interleaved-store refusal (one store per register, 256 bytes apart): count GTA VI's
+   programs that hit it, and prove them disjoint if it matters.
+5. Owed device tests: the formatted store, wave32 integer-as-mask, a global load,
+   readlane/writelane on the device.
+6. The image and device-image handovers above.
+
+**How to measure (all CPU, seconds unless said):**
+- `PSXRS_GFX10_TITLE=E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001`, then
+  `cargo test --release -p shader --test gfx10_scan_dumps` (writes
+  `target/shader-gfx10-scan.txt` and `target/shader-gfx10-programs.tsv`: per program its
+  forms without a rule) and `--test gfx10_coverage_dumps -- --nocapture` (first blockers,
+  dispatchable counts). Rank a row by the programs whose only missing forms are that row's
+  (a short script over the TSV, kept outside the repo).
+- `--test gfx10_inspect_dumps` with `PSXRS_GFX10_ONLY=<hashes>` writes listings under
+  `target/shader-gfx10-listings/` (game code: never committed); a program the decoder stops
+  in gets LLVM's listing and the dwords at the stop.
+- A before-count at the base: a detached scratch worktree outside the repo, with
+  `PSXRS_SPIRV_VAL=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin\spirv-val.exe`
+  (the default path is relative to the checkout); remove it after.
+- PS4: `PSXRS_SHADER_CENSUS=P:\Games\PS4\DUMPS cargo test --release -p shader --test
+  coverage_dumps -- --nocapture` (about 6.5 min): fingerprint `e25a52b21ceb6470`.
+- Device: `PSXRS_VULKAN=1 PSXRS_GPU_BUS=02` (bus 04 when unset), check the foreground window,
+  the card's processes and CPU first. Operation cases go in `gfx10_support/*_cases.rs` and
+  are chained into `gpu gfx10_arithmetic` (`llvm-mc -mcpu=gfx1013 -show-encoding` assembles
+  them). A float result whose low bits are kept shows the device's NaN payload: keep such
+  cases off NaN.
+- Rules that bite here: 200 lines per source file (`translate/mod.rs`, `model/instruction.rs`
+  are near it), shared files through the lead, `v_mov_b32` modifiers are the picture
+  agent's (`formats/gfx10/vector.rs` `modify`).
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures
@@ -1341,3 +1457,110 @@ features above.
    values, not only that the module runs.
 5. PS4 wasn't rerun (this wave tests GTA VI only). gfx7's image code changed only by moving
    the form table to `model/image_form.rs` and by the cursor; its unit tests pass.
+
+### Batch 3 plan (from `541d4c38`)
+
+Baseline (`541d4c38`): scan, every instruction has a rule: compute 662, pixel 892;
+`gfx10_coverage_dumps`: 1,067 pass `spirv-val`, compute 324 dispatchable (5 + 319). Of the
+first blockers, 357 are a descriptor the draw can't place: 230 a 4-word S# built from
+constants **inside a block** (the words are selects on the block's predicate, so the built-V#
+rule refused them), 118 an 8-word T# loaded by `s_buffer_load_dwordx8` at a register offset
+read from a constant buffer (`shaders.rpf@34afc43`), the rest a V# built past user data.
+
+In order:
+1. **Descriptors the draw works out.** (a) A scalar register written in a block is seen as
+   written by a reader whose block lies inside the writer's (the scalar unit writes for the
+   whole wave when the block runs), as vector reads already are. (b) `BufferWord` through a V#
+   of draw words is a value the draw knows: `DrawValues` reads it with the console's range
+   rule (out of range reads 0; rps5e `interp/mod.rs:668-685`). (c) A T# whose eight (or four)
+   words the draw knows is a **built image** (`ValueKind::BuiltImage`, `ResourcePlan::
+   built_images`, `CompiledShader::built_images`); the renderer binds it as any texture, a
+   dispatch reads it into its check as any T#.
+2. `_cl` samples: `MinLod`.
+3. Gathers at other levels.
+4. The refused atomics.
+5. MSAA loads and stores; `image_bvh*_intersect_ray` (a design note first).
+
+### Batch 3, step 1: descriptors the draw works out
+
+| Rule | Checked by |
+|---|---|
+| **A scalar register written in an enclosing block is seen written** (`Translator::scalar_seen`): a built descriptor's word that is a select on a predicate the reader's block implies is its written arm. After the block joins (a lane that skipped it may see the old word: no lane may have run it) it stays refused | `gfx10_loaded_descriptors` (`an_s_sharp_built_in_a_block...`: inside passes, interpreter, `spirv-val`; after the join refused) |
+| **A constant buffer's word through a V# of draw words is a draw value** (`draw_buffer_word.rs`): the dword at `(offset & ~3) + 4k`, 0 when it doesn't end inside the records (bytes, times the stride): rps5e `interp/mod.rs:668-685`, measured there. One hop only: a word through a V# itself loaded stays refused. This also lets a V# or a pointer come from a constant buffer (`gfx10_built_descriptors`, `gfx10_global_loads`, `gfx10_fetch_refusals` changed with it) | `gfx10_loaded_descriptors` (in range, past the records, unmapped) |
+| **A T# the draw works out** (`ValueKind::BuiltImage`, `ResourcePlan::built_images`, `CompiledShader::built_images`), shape from the instruction: built in registers or loaded with `s_buffer_load_dwordx8` at a register offset (bindless tables). Renderer: bound as any texture (`resource_built.rs`). Dispatch: read with the tables (`Descriptors::read`, `image_words`), its type checked against the module's shape, and a store over the words it came from is an overlap with a table | interpreter (`a_t_sharp_from_a_bindless_table...`, 64 worlds), `gfx10_loaded_dispatch` (passes; a 3D T# refused; an image over its table refused) |
+
+**Counts (GTA VI, `541d4c38` → step 1):** `gfx10_coverage_dumps`: graphics passing
+`spirv-val` **1,067 → 1,340** (pixel 571 → 842, vertex 491 → 493), 0 rejected; compute
+dispatchable **324 → 414** (5 + 409 with a check). Descriptor first blockers 357 → 42: 16
+pixel programs whose T# register held a lane mask on another path (`shaders.rpf@34b5927`:
+a write of another type replaces the register on every path), the rest V#s built past
+user data with `v_readfirstlane` or through a loaded V#.
+
+**After merging `gameplay-60fps` at `a66922c1`** (s_buffer_load with a register and a
+constant): the offset a T# is loaded at is often itself loaded and shifted in the sample's
+block, so the "seen written" rule now follows a built word through the scalar arithmetic and
+constant-buffer loads the draw evaluates (`Translator::seen_words`; `gfx10_loaded_descriptors`
+`...offset_loaded_in_a_block...`, which fails without it). Counts at `92329c87`: scan, every
+instruction has a rule: compute **842**, pixel **960**; `gfx10_coverage_dumps`: graphics
+passing `spirv-val` **1,391 → 1,397** (pixel 897, vertex 495), compute dispatchable
+**485 → 492** (5 + 487 with a check, `spirv-val` on them too), 0 rejected. Descriptor first
+blockers: **49** (the lead counted 401 programs stopping at a loaded T# on `a66922c1`
+without this batch): 18 `image_load` (the lane-mask register case above), the rest V#s
+built through `v_readfirstlane` or a loaded V#, and S#s past user data.
+
+### Batch 3, step 2: `_cl` samples (`f2c413df`)
+
+| Rule | Checked by |
+|---|---|
+| **`_cl` forms** (`image_sample_cl`, `_d_cl`, `_b_cl`, with `_c` and `_o`; their gather rows decode too): the clamp is the last address, after the coordinates (LLVM's order); the module passes it as `MinLod` (capability `MinLod`, which needs the device's `shaderResourceMinLod`: the device-images track's). gfx7 refuses `_cl` by name until PS4 is rerun | `gfx10_image_clamp` (five forms with NSA, interpreter 64 worlds each, `spirv-val`) |
+
+The `image_sample_d_cl` row (283 uses, 30 pixel programs) left the scan; those programs
+stop at other forms first, so no count moved.
+
+**Changed outside this wave's files:** `gpu/.../renderer/gfx10/resource_built.rs` (binds
+built T#s with `Sources::texture`) and `gpu/.../gfx10/dispatch/images.rs` (finds a built
+T#'s shape): the picture and compute tracks' files, a few lines each.
+
+## W-DEVICE-IMAGES: images and textures on the device (branch `wave-device-images`, from `541d4c38`)
+
+Stopped by the lead (track folded into the shader agent); this is the handover.
+
+### Done (device runs: bus 02, RTX 5090, validation layer on, only the layer's own
+`VUID-VkDeviceCreateInfo-pNext-pNext`; every value read back through a `DMA_DATA` copy)
+
+| Item | What | Proven by (GTA VI program through the AGC submit call) |
+|---|---|---|
+| 1 Samplers in dispatches | S#s from user data, tables or built from constants (`Descriptors::read` now takes built S#s; built V#s stay refused) become `SAMPLER` bindings, from the renderer's sampler cache | `gfx10_dispatch_samplers`: `eaf7031` bilinear 64² → 32², all 1,024 texels the 2 x 2 average |
+| 2 1D, 1D arrays, 2D-array storage | T# types 8, 12, 13 (`model/gfx10/texture_shape.rs`); 1D device images and views (`Parts::line`, `TextureKey::line`); a 1D image is linear | `gfx10_dispatch_shapes`: `a3f4738` copies a 256-texel 1D image; `a3f5c98` clears a 4-layer 1D array; `eaf206a` filters a 3-layer 2D array |
+| 3 `shaderStorageImageReadWithoutFormat` | on when the device has it; a dispatch reading an image it stores to is refused by name without it | unit test `device_features` (not reached by a title program yet) |
+| 4 Levels | T# levels / `MAX_MIP` / first layer; swizzled chains with the mip tail (`model/tiling/mips.rs`, rps5e's tables; `gfx10_mips` checks address-library vectors of modes 2, 6, 10 and thick 5, 9); the device image is the whole surface, each binding its T#'s levels and layers, a store its first level; the check sees the span the T# shows; read-back writes every level | `eaf7031` samples level 1; `eaf7031` filters level 0 of one surface into its level 1 (level 0 unchanged) |
+| 5 Atomics | an atomic binding gets an `R32_UINT` storage view (needs `STORAGE_IMAGE_ATOMIC`); `32_UINT` T#s only there; stored 32-bit float images are made mutable for the view | `gfx10_dispatch_atomics`: `dc8c864` (`image_atomic_umin`, waves of 32) leaves each tile's bounds, into `32_UINT` and `32_FLOAT` targets |
+| 6 Swizzles, formats | equations for modes 17, 18, 21, 22, 24, 25, 26, 27 (`model/tiling/equations.rs`), the address's pipe and bank XOR in `split_swizzle` (draw textures); `gfx10_swizzle_modes` checks 24 console-tiler offsets. Formats 20 (atomics only), 51, 180-182 | unit tests only; no title T# in these modes has been read yet |
+| 7 Read-back | every device test above checks values | as above |
+
+### Next, in order
+1. Dispatch images with a nonzero pipe and bank XOR are refused by name
+   (`dispatch_images::image_memory`): thread the XOR through `texels`, `stored_back` and the
+   kept image's address (`split_swizzle` gives it).
+2. `_X` volumes (thick 21/25/26) are refused; the formats list is from rps5e, not from GTA VI
+   T#s (no run reached textured draws).
+3. Draws that store (pixel programs with image stores or atomics, umax 750, umin 564, or 563
+   programs): on the console a pixel shader writes UAVs directly. Plan: bind the stored
+   images in a draw's set as `STORAGE_IMAGE` (feature `fragmentStoresAndAtomics`), keep them on
+   the device as `Held::stored`, record them in `Rendered` like a dispatch's, and lift the
+   "only `compile_dispatch` takes one" refusal in `crates/shader`. The open part is the check:
+   a draw has no thread-place proof, so stores need either atomics only or an
+   overlap rule per pixel (the shader track's call).
+4. `gfx10_dispatch_title` panics in a debug build ("attempt to multiply with overflow",
+   line 77): a test bug, not this wave's.
+
+### Files touched
+`crates/shader/src/model/dispatch_{bindings,descriptors}.rs`; in `crates/gpu`:
+`model/{descriptors,texture_format}.rs`, `model/gfx10/{descriptors,stored_images,texture_formats,texture_shape}.rs`,
+`model/tiling/{layout,address,swizzle,mips,equations}.rs`, `constants/tiling.rs`,
+`services/gfx10/dispatch/{mod,images}.rs`, `services/platform/{compute,compute_images,device_features}.rs`,
+`services/platform/resources/{image,view_key}.rs`, `services/platform/render/{sets,stored,stored_parts,stored_read,textures}.rs`,
+`services/renderer/{textures,request,stored_key}.rs`, `services/renderer/gfx10/{dispatch_images,resource_textures,stored_back}.rs`;
+tests `gfx10_dispatch_{samplers,shapes,atomics}.rs`, `gfx10_mips.rs`, `gfx10_swizzle_modes.rs`,
+`support/gfx10_images.rs` (new), and updated `gfx10_swizzle.rs`, `gfx10_texture_words.rs`.
+

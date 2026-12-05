@@ -96,7 +96,10 @@ pub(crate) fn accesses(
     };
     let image = |id: ValueId| {
         let found = plan.images.iter().find(|image| image.value == id);
-        found.map(|image| image.binding).ok_or_else(|| unknown(id))
+        let found = found.map(|image| image.binding);
+        let built = || plan.built_images.iter().find(|image| image.value == id);
+        let found = found.or_else(|| built().map(|image| image.binding));
+        found.ok_or_else(|| unknown(id))
     };
     let record = |place: ValueId| {
         let mut records = program.records.iter();

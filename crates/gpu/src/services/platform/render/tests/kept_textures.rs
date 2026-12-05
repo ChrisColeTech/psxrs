@@ -39,6 +39,7 @@ fn key(address: u64) -> TextureKey {
         swizzle: 0,
         surface: Texture::from_words(words).surface().expect("a surface"),
         volume: false,
+        line: false,
         format: vk::Format::R8G8B8A8_UNORM,
     }
 }

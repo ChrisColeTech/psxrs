@@ -74,12 +74,16 @@ impl Emitter<'_> {
                 self.builder.decorate(variable, Decoration::NonWritable, []);
             }
         }
-        for image in &plan.images {
+        let images = plan.images.iter();
+        let images = images.map(|it| (it.value, it.shape, it.descriptor_set, it.binding));
+        let built = plan.built_images.iter();
+        let built = built.map(|it| (it.value, it.shape, it.descriptor_set, it.binding));
+        for (value, shape, set, binding) in images.chain(built) {
             // The translator took the shape from the T#'s type field and the instruction.
-            let image_type = match (self.stored(image.value), self.atomic(image.value)) {
-                (_, true) => self.atomic_image_type(image.value, image.shape)?,
-                (true, false) => self.storage_image_type(image.shape),
-                (false, false) => self.image_type(image.shape),
+            let image_type = match (self.stored(value), self.atomic(value)) {
+                (_, true) => self.atomic_image_type(value, shape)?,
+                (true, false) => self.storage_image_type(shape),
+                (false, false) => self.image_type(shape),
             };
             let pointer =
                 self.builder
@@ -87,7 +91,7 @@ impl Emitter<'_> {
             let variable =
                 self.builder
                     .variable(pointer, None, StorageClass::UniformConstant, None);
-            self.bind(variable, image.value, image.descriptor_set, image.binding);
+            self.bind(variable, value, set, binding);
         }
         let samplers = plan.samplers.iter();
         let samplers = samplers.map(|it| (it.value, it.descriptor_set, it.binding));
