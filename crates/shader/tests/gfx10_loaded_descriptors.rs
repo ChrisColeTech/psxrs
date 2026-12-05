@@ -85,6 +85,47 @@ fn a_t_sharp_from_a_bindless_table_is_worked_out_by_the_draw() {
     );
 }
 
+/// `BINDLESS` with the number loaded and shifted inside a block (`s_and_saveexec_b64`,
+/// `s_cbranch_execz 14`) into s12, which held a user word: the offset is a select on the
+/// block's predicate, which the sample in that block sees written.
+const BINDLESS_IN_BLOCK: [u32; 23] = [
+    0xf408_0101,
+    0xfa00_0540,
+    0xf408_0000,
+    0xfa00_0010,
+    0x7e00_0280,
+    0x7c02_04f0,
+    0xbe9e_246a,
+    0xbf88_000e,
+    WAIT,
+    0xf420_0302,
+    0x1600_0000,
+    WAIT,
+    0x8f0c_850c,
+    0xf42c_0400,
+    0x1800_0000,
+    0xb018_0400,
+    0x9219_8c8c,
+    0xbe9a_04ff,
+    0x0a50_0000,
+    WAIT,
+    0xf09c_0108,
+    0x00c4_0002,
+    0x88fe_1e7e,
+];
+
+#[test]
+fn a_t_sharp_at_an_offset_loaded_in_a_block_is_worked_out() {
+    let program = agree(&BINDLESS_IN_BLOCK);
+    assert_eq!(program.compiled.resources.built_images.len(), 1);
+    support::spirv_val(&program.compiled.spirv);
+    let (user_data, memory) = memory(0x400);
+    let mut read = |address: u64| memory.get(&address).copied().or(Some(0));
+    let words = program.compiled.built_images(&user_data, &mut read);
+    let expected: [u32; 8] = core::array::from_fn(|word| 0x1111_1111 * (word as u32 + 1));
+    assert_eq!(words.expect("the T#"), [expected]);
+}
+
 /// A scalar buffer load past the V#'s record count reads 0, as the console's does.
 #[test]
 fn words_of_a_t_sharp_past_the_tables_records_are_zero() {
