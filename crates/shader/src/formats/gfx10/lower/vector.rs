@@ -88,9 +88,7 @@ const OWN: [(&str, u16); 24] = [
 fn modifiers(instruction: &gfx10::Instruction) -> Result<Control, Error> {
     let control = modifiers_only(instruction)?;
     match &instruction.control {
-        gfx10::Control::Sdwa(sdwa) if !sdwa::whole(sdwa) => {
-            sdwa::parts(instruction, sdwa, control)
-        }
+        gfx10::Control::Sdwa(sdwa) if !sdwa::whole(sdwa) => sdwa::parts(instruction, sdwa, control),
         _ => Ok(control),
     }
 }

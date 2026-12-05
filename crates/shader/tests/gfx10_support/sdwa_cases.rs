@@ -39,7 +39,10 @@ pub const SDWA: [Case; 18] = [
     v("v_add_co_ci_u32_sdwa BYTE_1", &[COMPARE, 0x5006_02f9, 0x0601_0600]),
     v("v_sub_nc_u32_sdwa sext BYTE_3", &[0x4c06_02f9, 0x0b06_0600]),
     v("v_cvt_f32_i32_sdwa sext WORD_0", &[0x7e06_0af9, 0x000c_0600]),
-    v("v_mul_f32_sdwa dst WORD_1 PRESERVE", &[0x1006_02f9, 0x0606_1500]),
+    // A float result that is never NaN: the low half of a NaN is its payload, which Vulkan
+    // leaves to the device (the RTX 5090's is 0x7fffffff), so a placed product of 0 and
+    // infinity differs from the console's there.
+    v("v_cvt_f32_u32_sdwa dst WORD_1 PRESERVE", &[0x7e06_0cf9, 0x0006_1500]),
     v("v_cmpx_ne_u32_sdwa BYTE_0, BYTE_1", &[0x7daa_02f9, 0x0100_0000, MOVE, ALL]),
     v("v_cmp_eq_u32_sdwa WORD_0, WORD_1", &[0x7d84_02f9, 0x0504_8600, PICK_SIX[0], PICK_SIX[1]]),
     v("v_ashrrev_i32_sdwa dst WORD_0 SEXT", &[0x3006_02f9, 0x0d00_0c00]),

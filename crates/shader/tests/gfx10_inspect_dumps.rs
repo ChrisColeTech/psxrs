@@ -52,9 +52,11 @@ fn listing(named: &Named) -> String {
             if let shader::Error::Decode { offset, .. } = error {
                 let words = named.program.code.get(offset..).unwrap_or_default();
                 let words: Vec<String> = words
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .take(3)
-                    .map(|word| format!("{:08x}", u32::from_le_bytes([word[0], word[1], word[2], word[3]])))
+                    .map(|word| format!("{:08x}", u32::from_le_bytes(*word)))
                     .collect();
                 writeln!(list, "; dwords there: {}", words.join(" ")).expect("write");
             }

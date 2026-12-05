@@ -8,9 +8,9 @@ mod support;
 
 use gfx10_support::compare::Program;
 use gfx10_support::more_cases::MORE;
-use gfx10_support::sdwa_cases::SDWA;
 use gfx10_support::operations::{PREPARE, inputs};
 use gfx10_support::scalar_cases::{EXEC, LOGIC, SECOND, exec_case, logic_case};
+use gfx10_support::sdwa_cases::SDWA;
 use gfx10_support::world::World;
 use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
 

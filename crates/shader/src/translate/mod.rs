@@ -50,8 +50,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::constants::{DWORD_BYTES, FIELD_OPCODE, SOPP_BRANCHES, opcodes::sopp};
 use crate::formats::typed_load_components;
 use crate::model::{
-    Class, Control, Error, Generation, Instruction, Operation, Program, ShaderBinary, ValueId, ValueKind,
-    ValueType,
+    Class, Control, Error, Generation, Instruction, Operation, Program, ShaderBinary, ValueId,
+    ValueKind, ValueType,
 };
 
 pub(crate) use coverage::has_translation;
