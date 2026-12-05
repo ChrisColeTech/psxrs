@@ -49,6 +49,7 @@ fn a_command_is_counted_in_its_own_part() {
         address: 0x1000,
         value: 1,
         bytes: 4,
+        clock: false,
     };
     assert!(matches!(part(&wait), Some(Part::Waits)));
     assert!(matches!(part(&safe), Some(Part::SafeWaits)));

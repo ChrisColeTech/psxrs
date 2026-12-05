@@ -3,12 +3,13 @@
 //! Every draw before a release, a wait, a safe-buffer wait or a flip has finished on the
 //! device by then: each finishes the open batch first.
 
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use os::{GuestAccess, RegistryError};
 
 use super::{Outside, device};
-use crate::constants::gfx10::WAIT_LIMIT;
+use crate::constants::gfx10::{REFERENCE_CLOCK_HZ, WAIT_LIMIT};
 use crate::model::Error;
 use crate::model::gfx10::{Command, DmaSource};
 use crate::services::flushes::Flush;
@@ -60,9 +61,12 @@ pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Err
             address,
             value,
             bytes,
+            clock,
         } => {
-            let value = value.to_le_bytes();
-            memory.write(address, &value[..bytes]).map_err(failed)
+            let value = if clock { reference_clock() } else { value };
+            memory
+                .write(address, &value.to_le_bytes()[..bytes])
+                .map_err(failed)
         }
         Command::Wait {
             address,
@@ -103,6 +107,16 @@ pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Err
     }
 }
 
+/// The reference clock in its ticks (`REFERENCE_CLOCK_HZ`): monotonic, from the first reading
+/// in the process. Its draws are finished by the time a release runs, so this is when the pipe
+/// drained.
+pub(crate) fn reference_clock() -> u64 {
+    static ANCHOR: OnceLock<Instant> = OnceLock::new();
+    let elapsed = ANCHOR.get_or_init(Instant::now).elapsed().as_nanos();
+    let tick = u128::from(1_000_000_000 / REFERENCE_CLOCK_HZ);
+    (elapsed / tick) as u64
+}
+
 /// A `DMA_DATA`: the bytes are read whole, then written, so an overlapping copy moves what was
 /// there before it. A fill repeats its value's four bytes. A prefetch reads its source (which
 /// must be memory this queue may use) and writes nothing.
@@ -133,6 +147,18 @@ fn dma(
         Some(address) => memory.write(address, &data).map_err(failed),
         None => Ok(()),
     }
+}
+
+#[cfg(test)]
+#[test]
+fn the_reference_clock_ticks_every_10_ns() {
+    let before = reference_clock();
+    std::thread::sleep(Duration::from_millis(20));
+    let ticks = reference_clock() - before;
+    assert!(
+        (2_000_000..20_000_000).contains(&ticks),
+        "{ticks} ticks in 20 ms"
+    );
 }
 
 /// Waits until the value at `address` meets `met`, polling guest memory as the gfx7 wait does.

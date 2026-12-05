@@ -194,7 +194,7 @@ fn only_the_context_is_saved_and_the_report_says_so() {
         "display buffer 0: 0x881010000",
         "not done: Write { address: 1800, values: [1] }",
         "not done: Flip { port: 1, buffer: 2, mode: 1, argument: 7 }",
-        "not done: Release { address: 1800, value: 2, bytes: 8 }",
+        "not done: Release { address: 1800, value: 2, bytes: 8, clock: false }",
         "the report reached the end: 2 draws",
     ] {
         assert!(text.contains(line), "{line}: {text}");

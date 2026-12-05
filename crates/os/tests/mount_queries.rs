@@ -77,6 +77,12 @@ fn the_upper_layer_wins_and_the_lower_shows_through() {
     }
     assert_eq!(vfs.node("/app0/missing.bin"), Ok(None));
     assert!(vfs.open("/app0/missing.bin").expect("open").is_none());
+    // `.` and empty names name the same folder (GTA VI opens `/app0/./data/...`)
+    assert_eq!(contents(&vfs, "/app0/./eboot.bin"), b"patched eboot");
+    assert_eq!(
+        contents(&vfs, "/app0//sce_module/./libc.prx"),
+        b"0123456789"
+    );
     let _ = std::fs::remove_dir_all(root);
 }
 

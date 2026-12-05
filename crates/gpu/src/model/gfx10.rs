@@ -80,11 +80,12 @@ pub enum Command<'a> {
         values: &'a [u32],
     },
     /// The end of the pipe. The low `bytes` bytes of `value` are written at `address`; none
-    /// when `bytes` is 0.
+    /// when `bytes` is 0. With `clock`, the value is the reference clock when it runs.
     Release {
         address: u64,
         value: u64,
         bytes: usize,
+        clock: bool,
     },
     /// A wait until memory compares as asked; `wide` compares 64 bits.
     Wait {
