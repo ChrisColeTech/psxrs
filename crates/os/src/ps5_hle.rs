@@ -3,9 +3,11 @@
 
 mod ampr;
 mod apr;
+mod coredump;
 mod data_system;
 mod display_buffers;
 mod named_memory;
+mod np_entitlement;
 mod pad_modes;
 mod posix_semaphores;
 pub(crate) mod posix_threads;
@@ -30,6 +32,8 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     crate::ps5_user_service::register(registry)?;
     data_system::register(registry)?;
     named_memory::register(registry)?;
+    np_entitlement::register(registry)?;
+    coredump::register(registry)?;
     posix_semaphores::register(registry, &sync)?;
     video_out::register(registry)?;
     crate::ps5_sync_on_address::register(registry, sync)
