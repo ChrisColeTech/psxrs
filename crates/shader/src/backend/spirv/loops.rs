@@ -10,7 +10,7 @@ use std::ops::Range;
 use rspirv::spirv::{LoopControl, StorageClass, Word};
 
 use super::{Emitter, backend_error};
-use crate::model::{Carry, Error, Loop, ValueType};
+use crate::model::{Carry, Error, Loop, Operation, ValueType};
 
 fn span(range: &Range<u32>) -> Range<usize> {
     range.start as usize..range.end as usize
@@ -63,10 +63,32 @@ impl Emitter<'_> {
             if inner.start < value {
                 continue;
             }
-            self.values(value..inner.start)?;
-            self.effects(effect..inner_effects.start)?;
+            self.stretch(value..inner.start, effect..inner_effects.start)?;
             self.repeat(repeated)?;
             (value, effect) = (inner.end, inner_effects.end);
+        }
+        self.stretch(value..values.end, effect..effects.end)
+    }
+
+    /// Values and effects with no loop between them. An effect that values must follow (a
+    /// barrier, an update the program reads) splits them: the values made before it, the
+    /// effects up to it and it, then the rest.
+    fn stretch(&mut self, values: Range<usize>, effects: Range<usize>) -> Result<(), Error> {
+        let program = self.program;
+        let (mut value, mut effect) = (values.start, effects.start);
+        for index in effects.clone() {
+            let split = match program.block.get(index) {
+                Some(Operation::Barrier { after, .. }) => *after as usize,
+                Some(Operation::Shared {
+                    result: Some(result),
+                    ..
+                }) => result.0 as usize,
+                _ => continue,
+            };
+            let split = split.clamp(value, values.end);
+            self.values(value..split)?;
+            self.effects(effect..index + 1)?;
+            (value, effect) = (split, index + 1);
         }
         self.values(value..values.end)?;
         self.effects(effect..effects.end)

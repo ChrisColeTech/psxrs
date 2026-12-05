@@ -3,10 +3,16 @@
 //! in the lanes that are on. It has the operations of the lane shapes, and shares nothing
 //! with the translator or with the one-lane interpreter.
 
+#[path = "wave_shared.rs"]
+mod shared;
+
+use std::collections::BTreeMap;
+
 use shader::gfx10::{Control, Instruction, Operand, Register};
 
 pub const LANES: usize = 64;
 const VCC: usize = 106;
+const M0: usize = 124;
 const EXEC: usize = 126;
 const STEPS: usize = 10_000;
 
@@ -14,12 +20,17 @@ pub struct Wave {
     scalar: [u32; 128],
     vector: Vec<[u32; LANES]>,
     scc: bool,
+    /// The group's shared memory, by byte (`wave_shared.rs`).
+    pub shared: Vec<u8>,
+    /// What `buffer_store_dword ... offen` stored, by its byte offset in the buffer.
+    pub stored: BTreeMap<u32, u32>,
 }
 
 fn scalar_number(register: Register) -> usize {
     match register {
         Register::Sgpr(number) => usize::from(number),
         Register::VccLo => VCC,
+        Register::M0 => M0,
         Register::ExecLo => EXEC,
         other => panic!("{other:?}"),
     }
@@ -32,6 +43,8 @@ impl Wave {
             scalar: [0xdead_beef; 128],
             vector: vec![[0xdead_beef; LANES]; 256],
             scc: false,
+            shared: Vec::new(),
+            stored: BTreeMap::new(),
         };
         wave.scalar[..user_data.len()].copy_from_slice(user_data);
         wave.vector[0] = std::array::from_fn(|lane| lane as u32);
@@ -63,6 +76,7 @@ impl Wave {
         match operand.register {
             Register::Vgpr(number) => self.vector[usize::from(number)][lane],
             Register::Integer(value) => i32::from(value) as u32,
+            Register::Literal(value) => value,
             register => self.scalar[scalar_number(register)],
         }
     }
@@ -100,6 +114,18 @@ impl Wave {
         let exec = self.mask(EXEC);
         let name = instruction.mnemonic();
         let on = |lane: usize| exec >> lane & 1 == 1;
+        // One lane, whatever EXEC is: the lane number's low six bits.
+        if name == "v_readlane_b32" || name == "v_writelane_b32" {
+            let lane = self.word(&sources[1], 0) as usize % LANES;
+            let destination = instruction.destination.expect("a destination").register;
+            match (name, destination) {
+                ("v_writelane_b32", Register::Vgpr(number)) => {
+                    self.vector[usize::from(number)][lane] = self.word(&sources[0], 0);
+                }
+                _ => self.scalar[scalar_number(destination)] = self.word(&sources[0], lane),
+            }
+            return;
+        }
         if name == "v_readfirstlane_b32" {
             let lane = (0..LANES).find(|lane| on(*lane)).unwrap_or(0);
             let destination = instruction.destination.expect("a destination").register;
@@ -134,6 +160,10 @@ impl Wave {
             self.vector[usize::from(number)][lane] = match name {
                 "v_mov_b32" => a,
                 "v_add_nc_u32" => a.wrapping_add(b),
+                "v_and_b32" => a & b,
+                "v_lshlrev_b32" => b << (a & 31),
+                "v_lshl_add_u32" => (a << (b & 31)).wrapping_add(c),
+                "v_mul_u32_u24" => (a & 0xff_ffff).wrapping_mul(b & 0xff_ffff),
                 "v_bfe_u32" => a >> (b & 31) & ((1 << (c & 31)) - 1),
                 other => panic!("{other}"),
             };
@@ -152,6 +182,17 @@ impl Wave {
                 "s_branch" => true,
                 "s_cbranch_execz" => self.mask(EXEC) == 0,
                 "s_cbranch_vccz" => self.mask(VCC) == 0,
+                // One wave is the whole group, and its lanes run each instruction together.
+                "s_barrier" | "s_waitcnt" | "s_nop" => continue,
+                "s_endpgm" => return,
+                name if name.starts_with("ds_") => {
+                    self.data_share(instruction);
+                    continue;
+                }
+                "buffer_store_dword" => {
+                    self.buffer_store(instruction);
+                    continue;
+                }
                 name if name.starts_with("s_") => {
                     self.scalar_operation(instruction);
                     continue;

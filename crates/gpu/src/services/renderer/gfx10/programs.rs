@@ -50,6 +50,12 @@ impl Place {
         address(register(0), register(1))
     }
 
+    /// The program's address and hash, as a developer's log names it.
+    pub fn named(&self, reader: Reader<'_>) -> String {
+        let hash = reader.0.shader(self.checksum);
+        format!("{:#x} (hash {hash:08x})", self.start(reader))
+    }
+
     /// Reads the program's code.
     pub fn read(&self, reader: Reader<'_>, memory: &dyn GuestAccess) -> Result<Vec<u8>, Error> {
         let (start, checksum) = (self.start(reader), reader.0.shader(self.checksum));

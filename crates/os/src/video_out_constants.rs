@@ -32,6 +32,13 @@ pub(crate) const PUBLIC_VBLANK: u64 = 1;
 
 pub(crate) const WIDTH: u32 = 1920;
 pub(crate) const HEIGHT: u32 = 1080;
+/// The 2160p mode a PS5 title that doesn't detect the display's resolution is always told of
+/// (`video_out_display`).
+pub(crate) const UHD_WIDTH: u32 = 3840;
+pub(crate) const UHD_HEIGHT: u32 = 2160;
+/// param.json `attribute3` bit 2: the title detects the display's resolution. reference-matched:
+/// rps5e `ps5hle/videoout/exports.rs:121-166`.
+pub(crate) const RESOLUTION_DETECTION: u32 = 1 << 2;
 pub(crate) const REFRESH_59_94: u64 = 3;
 pub(crate) const SCREEN_INCHES: f32 = 50.0;
 /// Set to 1: a CPU flip completes only once presented, after the work submitted before it.

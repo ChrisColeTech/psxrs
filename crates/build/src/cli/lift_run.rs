@@ -159,6 +159,7 @@ fn registry(
         }
         os::register_np_trophy(&mut registry, vfs.clone())?;
         os::register_app_parameters(&mut registry, vfs.clone())?;
+        video.take_title_display(&vfs)?;
         os::register_playgo(&mut registry, vfs, os::SYSTEM_LANGUAGE)?;
     }
     os::register_ps5(&mut registry, records)?;

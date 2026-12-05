@@ -41,7 +41,7 @@ impl ValueKind {
                 .chain(coordinates.iter().copied())
                 .chain(*lod)
                 .collect(),
-            Self::Extract { vector, .. } => vec![*vector],
+            Self::Extract { vector, .. } | Self::SharedWord { dword: vector } => vec![*vector],
             Self::BufferWord { buffer, dword } => vec![*buffer, *dword],
             Self::ImageInfo { image, lod, .. } => vec![*image, *lod],
             _ => Vec::new(),

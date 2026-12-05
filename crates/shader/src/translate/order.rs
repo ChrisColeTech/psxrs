@@ -10,7 +10,10 @@
 //! **An image read in a dispatch** may follow a store to another image: a dispatch's check
 //! refuses any store whose memory overlaps anything the dispatch loads
 //! (`model/dispatch_races.rs`, `check_overlaps`), so running the read first reads the same
-//! texels. A read of an image the stretch stored to is still refused.
+//! texels. A read of an image the stretch stored to is still refused. **A buffer load in a
+//! dispatch** follows the same argument (W-BUFFERS): the check refuses a store binding that
+//! overlaps any load's binding, so the load reads the same dwords first; a load through the V#
+//! the stretch stored through is still refused.
 
 use super::Translator;
 use crate::constants::FIELD_ORDER;
@@ -69,9 +72,14 @@ impl Translator<'_> {
             let stores = |effect: &Operation| matches!(effect, Operation::StoreTexel { image: to, .. } if *to == image);
             earlier.iter().any(stores)
         };
-        let ordered = |value: &Value| match image_read(value) {
-            Some(image) => dispatch && !stored(image),
-            None => !reads_memory(value),
+        let written = |buffer: ValueId| {
+            let stores = |effect: &Operation| matches!(effect, Operation::StoreDword { resource, .. } if *resource == buffer);
+            earlier.iter().any(stores)
+        };
+        let ordered = |value: &Value| match (image_read(value), &value.kind) {
+            (Some(image), _) => dispatch && !stored(image),
+            (None, ValueKind::BufferWord { buffer, .. }) => dispatch && !written(*buffer),
+            (None, _) => !reads_memory(value),
         };
         if !added.iter().all(ordered) {
             let reason = "a load after a store has no rule";

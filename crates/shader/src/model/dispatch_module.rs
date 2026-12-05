@@ -71,6 +71,11 @@ impl DispatchModule {
         &self.shader.resources
     }
 
+    /// The module's words, for `spirv-val` only: a dispatch runs what `check` approves.
+    pub fn words_to_validate(&self) -> &[u32] {
+        &self.shader.spirv
+    }
+
     /// The number of groups. A size in threads needs a module that compares each thread with
     /// its limits, and the other way round.
     fn groups(&self, dispatch: &DispatchMemory<'_>) -> Result<[u32; 3], Error> {

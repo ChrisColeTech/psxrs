@@ -20,6 +20,15 @@ const LOADS: [(u16, u16); 10] = [
     (smem::S_BUFFER_LOAD_DWORDX16, smrd::S_BUFFER_LOAD_DWORDX16),
 ];
 
+/// The scalar loads through a V#.
+const BUFFER_LOADS: [u16; 5] = [
+    smem::S_BUFFER_LOAD_DWORD,
+    smem::S_BUFFER_LOAD_DWORDX2,
+    smem::S_BUFFER_LOAD_DWORDX4,
+    smem::S_BUFFER_LOAD_DWORDX8,
+    smem::S_BUFFER_LOAD_DWORDX16,
+];
+
 /// Dword loads and stores, and the gfx7 opcode each has. The dwords move as on gfx7.
 const DWORDS: [(u16, u16); 8] = [
     (own_mubuf::BUFFER_LOAD_DWORD, mubuf::BUFFER_LOAD_DWORD),
@@ -33,24 +42,31 @@ const DWORDS: [(u16, u16); 8] = [
 ];
 
 /// The offset. gfx10 adds a signed constant and a register, both in **bytes**; the record
-/// holds either a constant in dwords, as gfx7 encodes it, or a register of bytes.
-fn offset(instruction: &gfx10::Instruction, bytes: i32) -> Result<Operand, Error> {
+/// holds either a constant in dwords, as gfx7 encodes it, or a register of bytes. A buffer
+/// load may have both: the constant's bytes (two's complement) are then the record's third
+/// source (`translate/descriptors.rs` adds them to the register).
+fn offset(instruction: &gfx10::Instruction, bytes: i32) -> Result<(Operand, Operand), Error> {
     let register = instruction
         .sources
         .get(1)
         .copied()
         .ok_or_else(|| no_rule(instruction))?;
     if register.register != Register::Null {
-        if bytes != 0 {
-            let reason = "a register and a constant offset together have no rule";
-            return Err(refuse(instruction, FIELD_OPERAND, reason));
-        }
-        return Ok(super::operands::source(register));
+        let buffer = BUFFER_LOADS.contains(&instruction.opcode);
+        let constant = match bytes {
+            0 => Operand::None,
+            _ if buffer => Operand::Constant(bytes as u32),
+            _ => {
+                let reason = "a register and a constant offset of a pointer load have no rule";
+                return Err(refuse(instruction, FIELD_OPERAND, reason));
+            }
+        };
+        return Ok((super::operands::source(register), constant));
     }
     let dword_bytes = DWORD_BYTES as u32;
     match u32::try_from(bytes) {
         Ok(bytes) if bytes.is_multiple_of(dword_bytes) => {
-            Ok(Operand::Constant(bytes / dword_bytes))
+            Ok((Operand::Constant(bytes / dword_bytes), Operand::None))
         }
         _ => {
             let reason = format!("a constant offset of {bytes} bytes has no rule");
@@ -79,7 +95,7 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
                 .find(|row| row.0 == opcode)
                 .ok_or_else(|| no_rule(instruction))?;
             let mut lowered = record(instruction, Class::Smrd, *opcode)?;
-            lowered.sources[1] = offset(instruction, bytes)?;
+            (lowered.sources[1], lowered.sources[2]) = offset(instruction, bytes)?;
             Ok(lowered)
         }
         // Dword loads and stores through a V# (GTA VI's vertex programs pull their vertices

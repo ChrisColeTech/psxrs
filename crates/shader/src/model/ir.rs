@@ -125,9 +125,8 @@ pub enum ValueKind {
     },
     /// A filtered read: as many float coordinates as the image's shape has. With `compare`
     /// the texel is tested against that reference first and channel 0 holds the outcome.
-    /// `offset` moves the read by whole texels, one count per coordinate. `op` says what the
-    /// read gives: a filtered texel, a gather, or the level of detail. `clamp` is the smallest
-    /// level the read may use (`_cl`, a float).
+    /// `offset` moves it by whole texels per coordinate; `clamp` is its least level (`_cl`).
+    /// `op` says what the read gives: a filtered texel, a gather, or the level of detail.
     Sample {
         op: SampleOp,
         image: ValueId,
@@ -166,13 +165,18 @@ pub enum ValueKind {
         buffer: ValueId,
         dword: ValueId,
     },
+    /// Dword `dword` of the group's shared memory (LDS), or 0 past its end.
+    SharedWord {
+        dword: ValueId,
+    },
+    /// The word an `Operation::Shared` update found, which that operation defines.
+    SharedResult,
     /// A V#, T# or S#, named by where its first word lives.
     Buffer {
         descriptor: WordPath,
     },
-    /// A V# the program builds in registers from what the draw knows (user data, tables,
-    /// constants and scalar arithmetic on them). The draw works its words out
-    /// (`CompiledShader::built_descriptors`): no lane computes them, so they are not operands.
+    /// A V# built in registers from what the draw knows (user data, tables, constants, scalar
+    /// arithmetic on them): the draw works it out (`built_descriptors`), so not operands.
     BuiltBuffer {
         descriptor: [ValueId; 4],
     },
@@ -185,9 +189,7 @@ pub enum ValueKind {
         short_descriptor: bool,
         shape: ImageShape,
     },
-    /// A T# whose eight words the draw works out, as `BuiltBuffer`'s: built in registers, or
-    /// loaded from a constant buffer at an offset the draw knows (`s_buffer_load_dwordx8`
-    /// with a register offset, as bindless tables are read). The shape is the instruction's.
+    /// A T# the draw works out, as a `BuiltBuffer` (bindless tables too); the instruction's shape.
     BuiltImage {
         descriptor: [ValueId; 8],
         shape: ImageShape,

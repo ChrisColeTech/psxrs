@@ -27,7 +27,12 @@ struct Mirror {
     slots: HashMap<usize, LoggedView>,
     /// Address to end of every view mapped here.
     ranges: BTreeMap<u64, u64>,
+    /// Per log slot, its handle and serial when it was last settled here (`UNSETTLED`: never,
+    /// or its view could not be mapped).
+    marks: Vec<(u64, u64)>,
 }
+
+const UNSETTLED: (u64, u64) = (u64::MAX, u64::MAX);
 
 pub struct GuestView {
     base: usize,
@@ -96,10 +101,20 @@ impl GuestView {
         }
         drop(read);
         let mut mirror = self.mirror.write().unwrap_or_else(PoisonError::into_inner);
-        let entries: Vec<_> = (0..self.block.log_count())
-            .map(|i| self.block.log_entry(i))
+        // Only the slots whose handle or serial moved since they were last settled are read
+        // whole: reading every entry made each mapping cost as much as all the views there
+        // were (GTA VI's 30,000, about 1.5 ms a mapping, so its start-up passed its 30 s watchdog).
+        let count = self.block.log_count();
+        mirror.marks.resize(count, UNSETTLED);
+        let moved: Vec<usize> = (0..count)
+            .filter(|slot| mirror.marks[*slot] != self.block.log_mark(*slot))
             .collect();
-        for (slot, entry) in entries.iter().enumerate() {
+        let entries: Vec<_> = moved
+            .iter()
+            .map(|slot| (*slot, self.block.log_entry(*slot)))
+            .collect();
+        for (slot, entry) in &entries {
+            let slot = *slot;
             let held = mirror.slots.get(&slot).copied();
             if let Some(held) = held.filter(|held| entry.handle == 0 || entry.serial != held.serial)
             {
@@ -108,13 +123,20 @@ impl GuestView {
                 mirror.ranges.remove(&held.address);
             }
         }
-        for (slot, entry) in entries.iter().enumerate() {
-            if entry.handle != 0 && !mirror.slots.contains_key(&slot) && self.map(entry) {
+        for (slot, entry) in &entries {
+            let slot = *slot;
+            if entry.handle != 0 && !mirror.slots.contains_key(&slot) && !self.map(entry) {
+                // Not mapped: looked at again at the next follow, as before.
+                mirror.marks[slot] = UNSETTLED;
+                continue;
+            }
+            if entry.handle != 0 && !mirror.slots.contains_key(&slot) {
                 mirror.slots.insert(slot, *entry);
                 mirror
                     .ranges
                     .insert(entry.address, entry.address + entry.size);
             }
+            mirror.marks[slot] = (entry.handle, entry.serial);
         }
         mirror.generation = generation;
         self.block.log_seen(generation);

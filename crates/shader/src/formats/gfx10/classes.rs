@@ -21,6 +21,7 @@ pub(super) fn table_class(encoding: Encoding) -> (&'static str, &'static str) {
         Encoding::Mimg => ("mimg", "MIMG opcode"),
         Encoding::Exp => ("exp", "EXP opcode"),
         Encoding::Flat => ("flat", "FLAT opcode"),
+        Encoding::Ds => ("ds", "DS opcode"),
     }
 }
 
@@ -56,7 +57,7 @@ pub(super) fn classify(word: u32) -> Result<Encoding, &'static str> {
         0x32 => Ok(Encoding::Vintrp),
         0x33 => Err("VOP3P"),
         0x35 => Ok(Encoding::Vop3),
-        0x36 => Err("DS"),
+        0x36 => Ok(Encoding::Ds),
         0x37 => Ok(Encoding::Flat),
         0x38 => Ok(Encoding::Mubuf),
         0x3a => Err("MTBUF"),

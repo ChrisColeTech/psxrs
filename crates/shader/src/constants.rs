@@ -49,6 +49,11 @@ pub const COMPUTE_GROUP_ID_SHIFT: u32 = 7;
 pub const COMPUTE_THREAD_IDS_SHIFT: u32 = 11;
 pub const COMPUTE_THREAD_IDS_MASK: u32 = 3;
 pub const COMPUTE_ENTRY_BITS: u32 = 0x1bbe;
+/// LDS_SIZE (bits 15-23): the group's shared memory, in blocks of 128 dwords on gfx10
+/// (reference-matched: rps5e `ref_device.rs:62`, "the 128-dword allocation granule").
+pub const COMPUTE_SHARED_SHIFT: u32 = 15;
+pub const COMPUTE_SHARED_MASK: u32 = 0x1ff;
+pub const SHARED_BLOCK_DWORDS: u32 = 128;
 /// Vulkan's least `maxComputeWorkGroupSize` and `maxComputeWorkGroupInvocations`.
 pub const GROUP_SIZE_LIMIT: [u32; 3] = [128, 128, 64];
 pub const GROUP_INVOCATIONS_LIMIT: u32 = 128;
