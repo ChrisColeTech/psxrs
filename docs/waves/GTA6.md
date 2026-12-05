@@ -837,6 +837,17 @@ runs start at Below Normal priority (`quiet_play.FLAGS`), another agent's
 Not proven: the machine's load was not recorded during p5. The next runs record it before
 and after (top processes by CPU).
 
+**p8 (host at `5a0be9b1`: SaveData, sockets, libkernel merged).** Before launch: no game
+process, user idle 127 s, bus 04 free of games, the busiest process one core. The run gets
+past SaveData and stops at 12 s: `stat` (libScePosix `E6ao34wPw+U`, thread 18, caller
+`0x14357f25a`) on `memory:$80614800000,926563,0:str:00004(1063799)`, "mount is not
+configured". That is the engine's name for a file held in memory: a relative path with no
+mount. The console's kernel resolves a relative path against the working directory and
+answers ENOENT for a name that is not there; psxrs's VFS stops instead. That is an os/VFS item
+for the imports track. Until the stop, every frame is still the same four-draw empty frame
+(183 UI-pass draws, the composite into both display buffers; no texture; flip 60 read,
+black); the main thread is in its barrier 54% of the time and polls loads the rest.
+
 **Unproven / next.** Whether GTA VI's first visible frame needs anything from the GPU side
 is still open, because no run has got past the load yet. When SaveData lands: run again and read
 the draw log for textured draws, and look again at the p5/p6 slowdown with
