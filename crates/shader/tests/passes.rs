@@ -68,22 +68,14 @@ fn values_are_defined_before_use_with_matching_types() {
     let forward = Program {
         values: vec![add(1, 1), word(ValueKind::Constant(1))],
         block: vec![Operation::End],
-        loops: Vec::new(),
-        formatted: Vec::new(),
-        untyped: Vec::new(),
-        records: Vec::new(),
-        requires: Vec::new(),
+        ..Program::default()
     };
     assert!(invalid(&forward).contains("topological"));
 
     let outside = Program {
         values: vec![word(ValueKind::Constant(1))],
         block: vec![export(7), Operation::End],
-        loops: Vec::new(),
-        formatted: Vec::new(),
-        untyped: Vec::new(),
-        records: Vec::new(),
-        requires: Vec::new(),
+        ..Program::default()
     };
     assert!(invalid(&outside).contains("outside the arena"));
 
@@ -97,11 +89,7 @@ fn values_are_defined_before_use_with_matching_types() {
     let mistyped = Program {
         values: vec![buffer.clone(), add(0, 0)],
         block: vec![Operation::End],
-        loops: Vec::new(),
-        formatted: Vec::new(),
-        untyped: Vec::new(),
-        records: Vec::new(),
-        requires: Vec::new(),
+        ..Program::default()
     };
     assert!(invalid(&mistyped).contains("expected U32"));
     let exported = Program {
@@ -118,11 +106,7 @@ fn values_are_defined_before_use_with_matching_types() {
             kind: ValueKind::Constant(0),
         }],
         block: vec![Operation::End],
-        loops: Vec::new(),
-        formatted: Vec::new(),
-        untyped: Vec::new(),
-        records: Vec::new(),
-        requires: Vec::new(),
+        ..Program::default()
     };
     assert!(invalid(&wrong).contains("its kind produces U32"));
 
@@ -142,11 +126,7 @@ fn values_are_defined_before_use_with_matching_types() {
             }),
         ],
         block: vec![Operation::End],
-        loops: Vec::new(),
-        formatted: Vec::new(),
-        untyped: Vec::new(),
-        records: Vec::new(),
-        requires: Vec::new(),
+        ..Program::default()
     };
     assert!(invalid(&component).contains("expected Vector4"));
 }

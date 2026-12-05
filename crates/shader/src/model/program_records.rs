@@ -29,3 +29,14 @@ pub struct RecordAccess {
     /// The dword's first byte from the start of its record.
     pub inside: ValueId,
 }
+
+/// A dword a load reads for `count` bytes from `byte` on, which needn't be a whole dword: a
+/// typed element's part. The check bounds those bytes, up to the end of the dword holding the
+/// last one, whatever the alignment; `dword` (`byte >> 2` or the next one) is only known to it
+/// for whole dwords.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ByteRead {
+    pub dword: ValueId,
+    pub byte: ValueId,
+    pub count: u8,
+}

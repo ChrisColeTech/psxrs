@@ -50,7 +50,7 @@ fn small_float(field: u32, width: u32) -> f32 {
 }
 
 /// One component as its register gets it.
-fn convert(field: u32, width: u32, number: &str) -> u32 {
+pub(super) fn convert(field: u32, width: u32, number: &str) -> u32 {
     let signed = ((field << (32 - width)) as i32) >> (32 - width);
     let most = f64::from(u32::MAX >> (32 - width));
     let most_signed = f64::from(u32::MAX >> (33 - width));
@@ -71,7 +71,7 @@ fn convert(field: u32, width: u32, number: &str) -> u32 {
 }
 
 impl Machine<'_> {
-    fn byte(&self, address: u64) -> u32 {
+    pub(super) fn byte(&self, address: u64) -> u32 {
         self.world.memory(address) >> (8 * (address & 3)) & 0xff
     }
 

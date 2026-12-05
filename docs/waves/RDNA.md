@@ -1570,6 +1570,37 @@ drawn; the module declares them by the same rule); a vertex order on the device 
 the console's changes the 16-bit rounding of `P10`/`P20` by up to one step (not measured on a
 console).
 
+## W-BUFFERS batch 10 plan: typed buffer loads (MTBUF), then the quad mask (2026-12-05)
+
+Merged `gameplay-60fps` at `da26f050` (fast-forward). Base counts: 583 of 3,822 compute
+programs dispatchable (5 + 578), graphics 2,159 of 14,518 passing `spirv-val`; MTBUF is the
+first blocker of 1,343 + 29 + ... compute programs (`tbuffer_load_format_xy` with
+`BUF_FMT_16_16_SNORM offen` most of all) and of 609 vertex ones.
+
+**MTBUF.** What GTA VI uses: `tbuffer_load_format_x/xy/xyz/xyzw`, `offen` without `idxen`,
+formats 1 (`8_UNORM`), 14 (`8_8_UNORM`), 24 (`16_16_SNORM`), 50 (`10_10_10_2_UNORM`), 56
+(`8_8_8_8_UNORM`); the V# often built in registers. The design:
+1. **Decode** (`formats/gfx10/memory.rs`): prefix `0x3a`; opcode bits 16-18 with bit 21 of the
+   second dword as its bit 3 (LLVM `MTBUF_Real_gfx10`); the 7-bit unified format at bits
+   19-25 (`BufferControl::format`); `tfe` refused as for MUBUF. Rows: the four loads.
+2. **Translate** (`translate/gfx10/typed_buffer.rs`): the format from the instruction
+   (`BufferFormat::of`, the table the formatted loads use; a number with no layout is refused
+   by number), the V# through `any_buffer` and its byte address as any MUBUF access
+   (`address`). The element is read from the dword holding each part's first byte and the
+   dword holding its last (one and the same when it doesn't cross), joined at the byte
+   (`joined`), so any byte alignment is exact; each component converted by `component`.
+   **Typed loads ignore the V#'s selects:** channel `c` is component `c`, a channel past the
+   format's last is 0 (rps5e `interp/buffer.rs` `format_source`, AnyPS5
+   `SpirvRuntimeBuffer.cpp:465`: reference-matched, the two agree).
+3. **The dispatch's check reads bytes** (`ByteRead`, `Place::Bytes`): each dword the element
+   is read from is bounded by the bytes it is read for, from their first byte on (an affine
+   byte address, any alignment), up to the dword holding the last one. A dword place (`byte
+   >> 2`) would only be known for whole dwords.
+4. Draws read it as their dword loads do (no range check in the module; the same gap as
+   `buffer_load_dword` in a draw).
+
+Then `s_quadmask_b64`/`s_quadmask_b32` and `s_wqm_b32`/`b64` (design below once MTBUF lands).
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures

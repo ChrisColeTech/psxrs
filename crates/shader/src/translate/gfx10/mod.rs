@@ -30,6 +30,7 @@ mod scalar_ops;
 mod shared_narrow;
 mod shared_ops;
 mod shared_rows;
+mod typed_buffer;
 mod vector;
 mod vector_ops;
 
@@ -153,6 +154,11 @@ impl Translator<'_> {
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XY) => self.formatted_load(instruction, 2),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZ) => self.formatted_load(instruction, 3),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZW) => self.formatted_load(instruction, 4),
+            ("mtbuf", number) => {
+                let channels = number.checked_add(1).and_then(|it| u8::try_from(it).ok());
+                let channels = channels.ok_or_else(|| self.untranslated(instruction))?;
+                self.typed_buffer_load(instruction, channels)
+            }
             _ => Err(self.untranslated(instruction)),
         }
     }

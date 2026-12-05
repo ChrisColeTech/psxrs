@@ -90,7 +90,9 @@ fn decode_one(reader: &mut Reader<'_>, wave: WaveSize) -> Result<Instruction, Er
         }
         Encoding::Vop3 => vop3::decode(reader, site, word)?,
         Encoding::Vop3p => vop3p::decode(reader, site, word)?,
-        Encoding::Mubuf | Encoding::Exp => memory::decode(reader, site, encoding, word)?,
+        Encoding::Mubuf | Encoding::Mtbuf | Encoding::Exp => {
+            memory::decode(reader, site, encoding, word)?
+        }
         Encoding::Mimg => image::decode(reader, site, word)?,
         Encoding::Flat => flat::decode(reader, site, word)?,
         Encoding::Ds => shared::decode(reader, site, word)?,

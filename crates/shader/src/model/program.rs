@@ -1,4 +1,4 @@
-pub use super::program_records::{RecordAccess, UserWord};
+pub use super::program_records::{ByteRead, RecordAccess, UserWord};
 use super::{Error, FormattedLoad, SharedOp, TexelAtomic, ValueId, ValueKind, ValueType, WordPath};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -163,6 +163,8 @@ pub struct Program {
     pub untyped: Vec<WordPath>,
     /// A compute program's dword accesses with `idxen`, by the value that places them.
     pub records: Vec<RecordAccess>,
+    /// Dwords loaded for some of their bytes, by the value that numbers them.
+    pub byte_reads: Vec<ByteRead>,
     /// What the module was compiled for: user-data word `index`, masked, is `value`. A
     /// formatted store's V# sets them; a dispatch whose words differ needs another module.
     pub requires: Vec<UserWord>,

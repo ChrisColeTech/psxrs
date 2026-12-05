@@ -390,6 +390,10 @@ mubuf	28	buffer_store_dword	1	4	w
 mubuf	29	buffer_store_dwordx2	2	4	w
 mubuf	30	buffer_store_dwordx4	4	4	w
 mubuf	31	buffer_store_dwordx3	3	4	w
+mtbuf	0	tbuffer_load_format_x	1	4	-
+mtbuf	1	tbuffer_load_format_xy	2	4	-
+mtbuf	2	tbuffer_load_format_xyz	3	4	-
+mtbuf	3	tbuffer_load_format_xyzw	4	4	-
 mimg	0	image_load	-	8	-
 mimg	1	image_load_mip	-	8	-
 mimg	8	image_store	-	8	w
