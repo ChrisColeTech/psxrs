@@ -212,6 +212,36 @@ decoded instructions whose target is in an executable segment and is no decoded 
 is a demand root (`loader/src/analysis/taken_roots.rs`). It changes the lifted program, so
 GTA VI builds again (build 6, from the cache where chunks are unchanged).
 
+**Build 6** (the taken roots in, 07:15 to 07:36, 1,226 s from the cache where chunks were
+unchanged): exit 0, 325,024 strong functions, 0 unlifted jump targets. The runs after it:
+
+| Run | Stop | Fix |
+|---|---|---|
+| 11 | at 16.9 s: `scePlayGoInitialize`, `playgo-chunk.dat` magic `plgx` | a PS5 file has the `plgo` layout (rps5e, AnyPS5); GTA VI's 400-byte file parses |
+| 12 | at 2.4 s: `/download0/settings/`, no mount | `/download0` (the title's download data, `downloadDataSize` 512) is a storage mount |
+| 13 | at 5.7 s: `sceVideoOutGetOutputStatus` | 1080p class, SDR, 59.94 Hz (rps5e's layout) |
+| 14 | at 5.8 s: `sceKernelVirtualQuery(0x104ae00000)`, thread 19 | over the direct mappings psxrs records (GTA VI's: a 2.7 GB reserve, a type-0xb allocation, protection 0xf3); others stop by name |
+| 15 | `sceVideoOutSetGlobalBlendSpace` | kept by the port |
+| 16 | `sceVideoOutRegisterBuffers2`: pixel format `0x8000000022000000` | R8G8B8A8 sRGB, the PS4's `0x80002200`, which the presenter shows |
+| 17 | at 5.8 s: `sceAmprAmmGetVirtualAddressRanges` | **open: AMM** (below) |
+
+**Handover (agent context low), the next stop is AMM.** `GetVirtualAddressRanges` alone is
+small, but the references differ (rps5e `ampr/mod.rs:953-962`: base `0x800_0000_0000`, 512
+GiB, an empty multimap range; AnyPS5 `libkernel/Apr/src/Apr.cpp:490-492,935-943`: 256 GiB and
+a multimap range after it), and what the title does next is map there: `GiveDirectMemory`
+(the automatic pool; needs `KernelServices::direct`), then `AmmCommandBufferMapAsPrt`,
+`AllocatePaForPrt`, `UnmapToPrt` and `AmmSubmitCommandBuffer` (rps5e `ampr/amm.rs`, the pool,
+PRT ranges, first-fit backing). Mapping into `0x800_0000_0000` needs the runner to commit views
+past its 1 TiB tracked window, which W-ABI reserved but never mapped (ABI.md "Unproven"), and
+the host's mirror only covers 1 TiB, so GPU reads of AMM memory need a second view. That is
+the next piece of work (L). Still owed after it: device compute (dispatches stop by name), the
+other VideoOut calls GTA VI imports (`SetFlipMaster`, `ClearFlipMaster`,
+`LatencyMeasureSetStartPoint`, `LatencyControlWaitBeforeInput`,
+`SubmitChangeBufferAttribute2`; rps5e `videoout/exports.rs`), AudioOut2/Ajm, Json2,
+NpWebApi2, the dialogs, PSML. Every run here uses `--source
+D:\Projects\psxrs\target\packages\gta6-slots` and `--exe` the branch's release `psxrs-build`;
+os, gpu and loader fixes need only that binary (loader fixes need a build, from the cache).
+
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
