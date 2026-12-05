@@ -132,6 +132,31 @@ brings in (12 s).
   `SetBaseIndirectArgs`, `DmaData`, the `*RegisterDirect` setters, `AcquireMemSetEngine`, the
   fused-shader pair; then the ACB set with a compute queue (`sceAgcDriverSubmitAcb`; PS5 compute
   is refused today). Facts: rps5e `ps5hle/agc/builders.rs:590-680`, `agc/patch.rs`.
+- **Batch 3 (from `4064999e`):** the parser's flow (`a411e177`): `sceAgcDcbJump`/`AcbJump`,
+  `sceAgcJumpPatchSetTarget_0300`, `sceAgcDcbCondExec`/`AcbCondExec`, the two
+  `CondExecPatchSetEnd`, `sceAgcDcbRewind`/`AcbRewind`, the two `RewindPatchSetRewindState`;
+  the gfx10 run keeps a stack of buffers (`services/gfx10/flow.rs`): a call returns after its
+  packet (one from a last packet replaces the buffer), a chain replaces the buffer, 16 deep at
+  most (rps5e `MAX_DEPTH`); a skip reads its word when it runs; a rewind that is not valid
+  holds (finishing the draws first, 5 s limit as a wait) until the title's patch, then the rest
+  of its buffer is read again. Draws and registers (`0e741c9d`): `SetIndexCount`, `DrawIndex`
+  (`DRAW_INDEX_2`), `DrawIndirect`, `DrawIndexIndirect`, `SetBaseIndirectArgs`, `CbDispatch`,
+  `Dcb`/`AcbDispatchIndirect`, `SetCx`/`SetUcRegisterDirect`, `CbSetShRegistersDirect`,
+  `AcquireMemSetEngine`, `QueueEndOfPipeActionPatchData`; the queue keeps the index count and
+  the indirect bases, draws a listed draw from its own index address, reads an indirect draw's
+  arguments when it runs and writes its base vertex and first instance to the registers the
+  packet names (a value with no register stops by name). **A dispatch stops by name**: the
+  gfx10 queue has no device compute (only the opt-in `gfx10_dispatch` test compiles compute
+  programs); that is the next GPU piece before any GTA VI frame with compute can run.
+- **Handover after batch 3, still owed (AGC):** `sceAgcDcbDmaData` (7 words, rps5e
+  `builders.rs:745-810`; the run copies or fills guest memory through the checked view, the
+  register-space sources stop by name); `sceAgcGetFusedShaderSize_0080`,
+  `sceAgcFuseShaderHalves_0200` (rps5e `shader.rs`, its tests at `tests.rs:2229-2246`);
+  `sceAgcDebugRaiseException`, `sceAgcDriverSetTFRing`, `sceAgcDriverSetHsOffchipParam` (rps5e
+  `driver.rs:858-867`); the ACB set (`AcbAcquireMem`, `AcbEventWrite`, `AcbWriteData`,
+  `AcbWaitRegMem`; rps5e `builders.rs:1495-1581`) with a compute queue for
+  `sceAgcDriverSubmitAcb` (rps5e `driver.rs:823`) that runs its buffers on the same gfx10 run
+  loop, and device compute for dispatches.
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
