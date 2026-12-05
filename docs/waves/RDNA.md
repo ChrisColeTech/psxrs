@@ -81,7 +81,11 @@ reads the rest as we do, and the test checks this. What the bit does is settled 
   (`translate/vector.rs:622`), and AnyPS5 lists the move as a float-source opcode and so
   accepts the bit on a dword source (`RdnaVectorOpDecoder.cpp:820,1240`).
 
-Only the absolute bit is accepted on a move. A negated one is refused: nothing here shows it.
+Only the absolute bit was accepted on a move at first. GTA VI's dispatch program `156c0705`
+(byte 0x270) negates a moved source, so (W-GTA6 picture) the negate bit is accepted too, and the
+long form (VOP3) of the move is read, with the same meaning as both references: the absolute
+value clears bit 31, then the negate flips it (`gfx10_operations`: three VOP3 and two SDWA
+moves against the interpreter).
 
 ### Which GPU
 

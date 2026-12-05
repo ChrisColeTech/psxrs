@@ -86,7 +86,7 @@ pub(super) fn request(
     reader.check_known()?;
     let written = color::written(reader)?;
     let (color, depth) = (color::target(reader)?, depth::depth(reader)?);
-    let rectangle_list = fixed::rectangles(reader, draw.count)?;
+    let (topology, rectangle_list) = fixed::primitives(reader, draw.count)?;
     let mut raster = fixed::raster(reader, rectangle_list)?;
     let clear = depth.as_ref().and_then(|depth| depth.clear);
     let unrestricted = draw.unrestricted_depth;
@@ -149,7 +149,7 @@ pub(super) fn request(
         pixel,
         streams: Vec::new(),
         indices: index_buffer.map(|(bytes, kind)| (StreamBytes::Read(bytes), kind)),
-        topology: vk::PrimitiveTopology::TRIANGLE_LIST,
+        topology,
         count: draw.count,
         instances: draw.state.instances,
         vertex_offset: offset,

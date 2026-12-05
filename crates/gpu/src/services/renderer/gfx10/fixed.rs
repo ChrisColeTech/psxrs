@@ -18,10 +18,13 @@ use super::range::range;
 use super::reader::Reader;
 use super::refuse;
 use crate::constants::gfx10_draw::*;
+use ash::vk;
+
 use crate::model::Error;
 use crate::model::pipeline_state::{Blend, Raster, Scissor, Viewport, blend_equation};
 
 const TRIANGLES: u32 = 4;
+const STRIP: u32 = 6;
 const RECTANGLES: u32 = 7;
 /// Every scale and offset is on, and the program's position is divided by its w.
 const TRANSFORM: u32 = 0x43f;
@@ -48,12 +51,18 @@ const VIEWPORT_SCISSOR_ON: u32 = 2;
 const EVERYWHERE: u32 = 0xffff;
 const FILLED: u32 = 2;
 
-/// Whether the draw's triangles are rectangles.
-pub(super) fn rectangles(reader: Reader<'_>, count: u32) -> Result<bool, Error> {
+/// The draw's topology, and whether its triangles are rectangles. A strip (6, rps5e
+/// `render/mod.rs:240-252`) has a list's output primitive (2). Primitive restart
+/// (`GE_MULTI_PRIM_IB_RESET_EN`, 0x24b) set at all is refused by `check_known`.
+pub(super) fn primitives(
+    reader: Reader<'_>,
+    count: u32,
+) -> Result<(vk::PrimitiveTopology, bool), Error> {
     let primitive = reader.0.user_config(PRIMITIVE);
-    let (output, rectangles) = match primitive {
-        TRIANGLES => (2, false),
-        RECTANGLES => (3, true),
+    let (output, topology, rectangles) = match primitive {
+        TRIANGLES => (2, vk::PrimitiveTopology::TRIANGLE_LIST, false),
+        STRIP => (2, vk::PrimitiveTopology::TRIANGLE_STRIP, false),
+        RECTANGLES => (3, vk::PrimitiveTopology::TRIANGLE_LIST, true),
         other => {
             return refuse(format!(
                 "primitive type {other} (user-config register {PRIMITIVE:#x})"
@@ -64,7 +73,7 @@ pub(super) fn rectangles(reader: Reader<'_>, count: u32) -> Result<bool, Error> 
     if rectangles && !count.is_multiple_of(3) {
         return refuse(format!("a rectangle list of {count} vertices"));
     }
-    Ok(rectangles)
+    Ok((topology, rectangles))
 }
 
 pub(super) fn raster(reader: Reader<'_>, rectangles: bool) -> Result<Raster, Error> {

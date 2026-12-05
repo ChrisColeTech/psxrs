@@ -44,7 +44,7 @@ const ZERO: u32 = 0x7e06_0280;
 const TAKE: u32 = 0x7e06_0204;
 const CHOOSE: u32 = 0x8504_8502;
 
-pub const CASES: [Case; 105] = [
+pub const CASES: [Case; 110] = [
     exact("v_cvt_f32_i32", &[0x7e06_0b00]),
     exact("v_cvt_u32_f32", &[0x7e06_0f00]),
     exact("v_cvt_i32_f32", &[0x7e06_1100]),
@@ -111,6 +111,14 @@ pub const CASES: [Case; 105] = [
         "v_cmpx_gt_f32 leaves VCC",
         &[0x7c02_0300, 0x7c28_0300, ALL_LANES, PICK],
     ),
+    // A move's modifiers act on the sign bit (rps5e and AnyPS5 read its source as a float;
+    // llvm-mc takes none on a move, so these words were put together by hand from the VOP3
+    // and SDWA layouts): v3 = -v0, |v0|, -|v0| in the long form; -v0 and |v0| in SDWA.
+    exact("v_mov_b32_e64 v3, -v0", &[0xd581_0003, 0x2000_0100]),
+    exact("v_mov_b32_e64 v3, |v0|", &[0xd581_0103, 0x0000_0100]),
+    exact("v_mov_b32_e64 v3, -|v0|", &[0xd581_0103, 0x2000_0100]),
+    exact("v_mov_b32_sdwa v3, -v0", &[0x7e06_02f9, 0x0016_0600]),
+    exact("v_mov_b32_sdwa v3, |v0|", &[0x7e06_02f9, 0x0026_0600]),
     exact(
         "v_cndmask_b32_e64 -v0, |v2|, vcc",
         &[0x7c02_0300, 0xd501_0203, 0x21aa_0500],

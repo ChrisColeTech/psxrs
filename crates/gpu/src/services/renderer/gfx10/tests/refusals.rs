@@ -9,7 +9,7 @@ fn what_is_not_built_is_refused_with_its_register_and_value() {
         (context(0x1b7, &[5]), ["0x1b7", "0x5"]),
         (config(0x24b, 1), ["user-config register 0x24b", "0x1"]),
         (shader(0x48, &[7]), ["shader register 0x48", "0x7"]),
-        (config(0x242, 6), ["primitive type 6", "0x242"]),
+        (config(0x242, 5), ["primitive type 5", "0x242"]),
         (context(0x29b, &[2]), ["0x29b", "0x2, not 0x3"]),
         (context(0x31c, &[0x1000_8028]), ["0x31c", "0x10008028"]),
         (context(0x31c, &[0x8628]), ["number type 6", "0x8628"]),
@@ -25,6 +25,23 @@ fn what_is_not_built_is_refused_with_its_register_and_value() {
     ] {
         refused(&and(colored(), more), &parts);
     }
+}
+
+/// GTA VI's loading draws a triangle strip (type 6) after its first screen: it is drawn as one,
+/// with a list's output primitive (2); with a rectangle's (3) it is refused.
+#[test]
+fn a_triangle_strip_is_drawn_as_a_strip() {
+    let strip = and(and(colored(), config(0x242, 6)), context(0x29b, &[2]));
+    let made = build(&strip).expect("a request").expect("pixels");
+    assert_eq!(
+        made.request.topology,
+        ash::vk::PrimitiveTopology::TRIANGLE_STRIP
+    );
+    assert!(made.request.geometry.is_none(), "no rectangle stage");
+    refused(
+        &and(colored(), config(0x242, 6)),
+        &["0x29b", "0x3, not 0x2"],
+    );
 }
 
 /// GTA VI's targets have DCC keys (`CB_COLOR0_INFO` bit 28). The device's image holds the
