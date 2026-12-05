@@ -1,5 +1,5 @@
 //! A dispatch's texel fetch, which answers 0 for a texel outside the mip as the console does
-//! (`image_stores.rs`).
+//! (`image_stores.rs`), and the read of a texel of an image the program also stores to.
 
 use rspirv::dr::Operand;
 use rspirv::spirv::{Capability, ImageOperands, Word};
@@ -18,35 +18,68 @@ impl Emitter<'_> {
         lod: Word,
     ) -> Result<Word, Error> {
         self.builder.capability(Capability::ImageQuery);
-        let count = coordinates.len() as u32;
-        let vector = self.builder.type_vector(self.types.word, count);
+        let count = coordinates.len();
+        let vector = self.vector_of(self.types.word, count);
         let size =
             (self.builder.image_query_size_lod(vector, None, image, lod)).map_err(backend_error)?;
         let (at, inside) = self.inside(coordinates, size)?;
-        let zero = self.builder.constant_bit32(self.types.word, 0);
-        let origin = self
-            .builder
-            .constant_composite(vector, vec![zero; count as usize]);
-        let each = self.each(inside, count)?;
-        let at = (self.builder.select(vector, None, each, at, origin)).map_err(backend_error)?;
+        let at = self.inside_or_origin(at, inside, count)?;
         let operands = [Operand::IdRef(lod)];
         let vec4 = self.types.vec4;
         let fetched =
             self.builder
                 .image_fetch(vec4, None, image, at, Some(ImageOperands::LOD), operands);
         let fetched = fetched.map_err(backend_error)?;
+        self.zero_outside(fetched, inside)
+    }
+
+    /// `at` when `inside`, texel 0 when not.
+    fn inside_or_origin(&mut self, at: Word, inside: Word, count: usize) -> Result<Word, Error> {
+        let word = self.types.word;
+        let zero = self.builder.constant_bit32(word, 0);
+        let origin = self.splat_constant(zero, word, count);
+        let vector = self.vector_of(word, count);
+        let each = self.each(inside, count)?;
+        (self.builder.select(vector, None, each, at, origin)).map_err(backend_error)
+    }
+
+    /// The texel read when `inside`, four zeros when not.
+    fn zero_outside(&mut self, texel: Word, inside: Word) -> Result<Word, Error> {
+        let vec4 = self.types.vec4;
         let float_zero = self.builder.constant_bit32(self.types.float, 0);
         let nothing = self.builder.constant_composite(vec4, vec![float_zero; 4]);
         let each = self.each(inside, 4)?;
-        (self.builder.select(vec4, None, each, fetched, nothing)).map_err(backend_error)
+        (self.builder.select(vec4, None, each, texel, nothing)).map_err(backend_error)
     }
 
-    /// `condition` in each of `count` components: a select of vectors takes a vector of
-    /// conditions before SPIR-V 1.4.
-    fn each(&mut self, condition: Word, count: u32) -> Result<Word, Error> {
-        let boolean = self.builder.type_bool();
-        let vector = self.builder.type_vector(boolean, count);
-        let components = vec![condition; count as usize];
-        (self.builder.composite_construct(vector, None, components)).map_err(backend_error)
+    /// A texel of a storage image (`OpImageRead`, the view's format: Vulkan's
+    /// `shaderStorageImageReadWithoutFormat`), 0 outside the image. A storage view has one
+    /// level, so a load that names one is refused.
+    pub(super) fn read_stored(
+        &mut self,
+        image: ValueId,
+        coordinates: &[ValueId],
+        lod: Option<ValueId>,
+    ) -> Result<Word, Error> {
+        if lod.is_some() {
+            let text = format!(
+                "image {} is stored to and read at a mip level: no rule",
+                image.0
+            );
+            return Err(Error::Spirv(text));
+        }
+        let (loaded, ..) = self.loaded_image(image)?;
+        self.builder.capability(Capability::ImageQuery);
+        self.builder
+            .capability(Capability::StorageImageReadWithoutFormat);
+        let count = coordinates.len();
+        let vector = self.vector_of(self.types.word, count);
+        let size = (self.builder.image_query_size(vector, None, loaded)).map_err(backend_error)?;
+        let (at, inside) = self.inside(coordinates, size)?;
+        let at = self.inside_or_origin(at, inside, count)?;
+        let vec4 = self.types.vec4;
+        let read =
+            (self.builder.image_read(vec4, None, loaded, at, None, [])).map_err(backend_error)?;
+        self.zero_outside(read, inside)
     }
 }

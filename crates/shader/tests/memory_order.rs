@@ -55,22 +55,28 @@ fn refused(generation: Generation, cases: &[(&str, &[&[u32]])]) {
 
 #[test]
 fn every_kind_of_load_after_a_store_is_refused() {
-    let kinds: [(&str, &[u32]); 5] = [
+    let kinds: [(&str, &[u32]); 3] = [
         ("buffer_load_dword", LOAD),
         // tbuffer_load_format_x v0, v1, s[4:7], 0 offen, as one 32-bit float
         ("tbuffer_load_format_x", &[0xeba0_1000, 0x8001_0001]),
         // s_buffer_load_dword s20, s[4:7], 0
         ("s_buffer_load_dword", &[0xc20a_0500]),
-        // image_load v0, v[1:2], s[8:15] dmask:0x1 unorm
-        ("image_load", &[0xf000_1100, 0x0002_0001]),
-        // image_sample_lz v0, v[1:2], s[8:15], s[0:3] dmask:0x1
-        ("image_sample_lz", &[0xf09c_0100, 0x0002_0001]),
     ];
     for (name, load) in kinds {
         let before = result(Generation::Gfx7, &[load, STORE]);
         assert_eq!(before, Ok(()), "{name} before the store");
         refused(Generation::Gfx7, &[(name, &[STORE, load])]);
     }
+}
+
+/// A compute program's read of an image it doesn't store to may follow a store: its
+/// dispatch's check refuses a store whose memory overlaps anything loaded
+/// (`translate/order.rs`). gfx10's image tests have the image it stores (`gfx10_image_order`).
+#[test]
+fn a_dispatchs_image_read_may_follow_a_store_elsewhere() {
+    // image_load v0, v[1:2], s[8:15] dmask:0x1 unorm
+    let load: &[u32] = &[0xf000_1100, 0x0002_0001];
+    assert_eq!(result(Generation::Gfx7, &[STORE, load]), Ok(()));
 }
 
 #[test]

@@ -152,7 +152,15 @@ impl Emitter<'_> {
                     coordinates,
                     values,
                     guard,
+                    ..
                 } => self.store_texel(*image, coordinates, *values, *guard)?,
+                Operation::AtomicTexel {
+                    image,
+                    coordinates,
+                    op,
+                    value,
+                    guard,
+                } => self.atomic_texel(*image, coordinates, (*op, *value), *guard)?,
                 Operation::Export {
                     target,
                     values,

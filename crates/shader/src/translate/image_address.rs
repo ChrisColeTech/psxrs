@@ -16,14 +16,42 @@ pub(super) struct SampleAddress {
     pub offset: Option<[i8; 3]>,
 }
 
-/// Consecutive address registers, taken one at a time.
-pub(super) struct Cursor {
-    next: u8,
+/// Where the addresses are.
+enum Addresses<'a> {
+    /// Consecutive registers from this one (gfx7).
+    From(u8),
+    /// Each register (gfx10, whose lowering lists them).
+    Listed(&'a [u8]),
+    /// Values already read: 16-bit addresses unpacked (gfx10's `a16`).
+    Read(Vec<ValueId>),
 }
 
-impl Cursor {
+/// Addresses, taken one at a time.
+pub(super) struct Cursor<'a> {
+    next: u8,
+    addresses: Addresses<'a>,
+}
+
+impl<'a> Cursor<'a> {
     pub(super) fn at(register: u8) -> Self {
-        Self { next: register }
+        Self {
+            next: 0,
+            addresses: Addresses::From(register),
+        }
+    }
+
+    pub(super) fn list(registers: &'a [u8]) -> Self {
+        Self {
+            next: 0,
+            addresses: Addresses::Listed(registers),
+        }
+    }
+
+    pub(super) fn read(values: Vec<ValueId>) -> Self {
+        Self {
+            next: 0,
+            addresses: Addresses::Read(values),
+        }
     }
 }
 
@@ -31,25 +59,36 @@ impl Translator<'_> {
     pub(super) fn take(
         &mut self,
         instruction: &Instruction,
-        cursor: &mut Cursor,
+        cursor: &mut Cursor<'_>,
         count: usize,
     ) -> Result<Vec<ValueId>, Error> {
         let mut values = Vec::with_capacity(count);
         for _ in 0..count {
-            values.push(self.read(instruction, Operand::Vgpr(cursor.next))?);
-            cursor.next = cursor.next.wrapping_add(1);
+            values.push(self.take_one(instruction, cursor)?);
         }
         Ok(values)
     }
 
-    fn take_one(
+    pub(super) fn take_one(
         &mut self,
         instruction: &Instruction,
-        cursor: &mut Cursor,
+        cursor: &mut Cursor<'_>,
     ) -> Result<ValueId, Error> {
-        let value = self.read(instruction, Operand::Vgpr(cursor.next))?;
-        cursor.next = cursor.next.wrapping_add(1);
-        Ok(value)
+        let index = cursor.next;
+        cursor.next = index.wrapping_add(1);
+        let register = match &cursor.addresses {
+            Addresses::From(first) => Some(first.wrapping_add(index)),
+            Addresses::Listed(list) => list.get(usize::from(index)).copied(),
+            Addresses::Read(values) => match values.get(usize::from(index)) {
+                Some(value) => return Ok(*value),
+                None => None,
+            },
+        };
+        let Some(register) = register else {
+            let reason = "the instruction has fewer addresses than its form reads";
+            return Err(self.error(instruction, FIELD_OPERAND, reason));
+        };
+        self.read(instruction, Operand::Vgpr(register))
     }
 
     /// Whether a register holds a cube face number, a `v_cubeid_f32` result. A program only
@@ -94,7 +133,7 @@ impl Translator<'_> {
     pub(super) fn sample_address(
         &mut self,
         instruction: &Instruction,
-        cursor: &mut Cursor,
+        cursor: &mut Cursor<'_>,
         form: SampleForm,
         shape: ImageShape,
     ) -> Result<SampleAddress, Error> {

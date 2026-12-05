@@ -86,6 +86,9 @@ pub const POSITION_LAYER: u32 = 0x0124_0000;
 /// The bits of that channel that are the layer.
 pub const LAYER_MASK: u32 = 0x7ff;
 
+/// The most address registers a MIMG instruction names: one, then four per NSA dword (three).
+pub const IMAGE_ADDRESSES: usize = 13;
+
 pub const FIELD_LAYER: &str = "layer export";
 pub const FIELD_BUFFER: &str = "buffer descriptor";
 pub const FIELD_BUFFER_SHAPE: &str = "buffer shape";

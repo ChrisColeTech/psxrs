@@ -110,37 +110,12 @@ fn integer(name: &str, [a, b, c]: [u32; 3]) -> u32 {
 }
 
 impl Machine<'_> {
-    fn set_vector(&mut self, operand: &Operand, offset: usize, word: u32) {
+    pub(super) fn set_vector(&mut self, operand: &Operand, offset: usize, word: u32) {
         let Register::Vgpr(number) = operand.register else {
             panic!("{operand:?}");
         };
         if self.on() {
             self.vector[usize::from(number) + offset] = word;
-        }
-    }
-
-    fn image(&mut self, instruction: &Instruction) {
-        let Control::Image(control) = instruction.control else {
-            panic!("{instruction:?}");
-        };
-        let (addresses, descriptors) = instruction.sources.split_at(usize::from(control.addresses));
-        let count = usize::from(control.dimension.coordinates());
-        let coordinates: Vec<u32> = if control.non_sequential {
-            addresses.iter().map(|address| self.word(address)).collect()
-        } else {
-            let Register::Vgpr(first) = addresses[0].register else {
-                panic!("{instruction:?}");
-            };
-            self.vector[usize::from(first)..][..count].to_vec()
-        };
-        assert_eq!(coordinates.len(), count);
-        let image = self.word(&descriptors[0]);
-        let sampler = descriptors.get(1).map(|sampler| self.word(sampler));
-        let texel = self.world.texel(image, sampler, &coordinates);
-        let destination = instruction.destination.expect("a destination");
-        let enabled = (0..4).filter(|channel| control.data_mask >> channel & 1 != 0);
-        for (offset, channel) in enabled.enumerate() {
-            self.set_vector(&destination, offset, texel[channel].to_bits());
         }
     }
 

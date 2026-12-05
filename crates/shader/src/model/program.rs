@@ -1,4 +1,4 @@
-use super::{Error, FormattedLoad, ValueId, ValueKind, ValueType, WordPath};
+use super::{Error, FormattedLoad, TexelAtomic, ValueId, ValueKind, ValueType, WordPath};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Value {
@@ -28,11 +28,22 @@ pub enum Operation {
         guard: Option<ValueId>,
     },
     /// `image_store`: four float channels to the texel at the integer coordinates. A texel
-    /// outside the image is not written (the console drops it).
+    /// outside the image is not written (the console drops it). `level` is the mip level
+    /// `image_store_mip` names, from the T#'s base level.
     StoreTexel {
         image: ValueId,
         coordinates: Vec<ValueId>,
+        level: Option<ValueId>,
         values: [ValueId; 4],
+        guard: Option<ValueId>,
+    },
+    /// An image atomic that returns nothing: `op` combines the 32-bit texel at the integer
+    /// coordinates with `value`. A texel outside the image is left alone.
+    AtomicTexel {
+        image: ValueId,
+        coordinates: Vec<ValueId>,
+        op: TexelAtomic,
+        value: ValueId,
         guard: Option<ValueId>,
     },
     /// Channels the instruction's enable mask leaves out are `None`.
@@ -63,12 +74,26 @@ impl Operation {
             Self::StoreTexel {
                 image,
                 coordinates,
+                level,
                 values,
                 guard,
             } => [*image]
                 .into_iter()
                 .chain(coordinates.iter().copied())
+                .chain(*level)
                 .chain(values.iter().copied())
+                .chain(*guard)
+                .collect(),
+            Self::AtomicTexel {
+                image,
+                coordinates,
+                value,
+                guard,
+                ..
+            } => [*image]
+                .into_iter()
+                .chain(coordinates.iter().copied())
+                .chain([*value])
                 .chain(*guard)
                 .collect(),
             Self::Export { values, guard, .. } => {

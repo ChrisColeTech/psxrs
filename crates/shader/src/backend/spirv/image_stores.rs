@@ -6,11 +6,15 @@
 //! a 33 x 33 volume and loads texel 1 of a 1 x 1 image). Vulkan leaves both undefined unless
 //! the device's robust image access is on, so the module checks each coordinate against the
 //! image's size: a store outside is skipped, and a fetch outside reads texel 0 and gives 0.
+//!
+//! **Levels.** A storage view has one mip level. A store that names one (`image_store_mip`)
+//! is emitted to the bound view: the dispatch's check refuses any level but 0 by name
+//! (`dispatch_texels.rs`) until the device binds a view of the named level.
 
-use rspirv::spirv::{Capability, Dim, ImageFormat, SelectionControl, Word};
+use rspirv::spirv::{Capability, SelectionControl, Word};
 
 use super::{Emitter, backend_error};
-use crate::model::{Error, ImageShape, Operation, ValueId, ValueKind};
+use crate::model::{Error, Operation, ValueId, ValueKind};
 
 impl Emitter<'_> {
     /// Whether the program stores to the image: it is then declared a storage image.
@@ -19,40 +23,20 @@ impl Emitter<'_> {
         self.program.block.iter().any(stores)
     }
 
-    /// A storage image of float texels, its format taken from the bound view (Vulkan's
-    /// `shaderStorageImageWriteWithoutFormat`).
-    pub(super) fn storage_image_type(&mut self, shape: ImageShape) -> Word {
-        let (dim, arrayed) = match shape {
-            ImageShape::Plane => (Dim::Dim2D, 0),
-            ImageShape::Layers => (Dim::Dim2D, 1),
-            ImageShape::Volume => (Dim::Dim3D, 0),
-        };
-        self.builder
-            .capability(Capability::StorageImageWriteWithoutFormat);
-        let float = self.types.float;
-        self.builder
-            .type_image(float, dim, 0, arrayed, 0, 2, ImageFormat::Unknown, None)
-    }
-
-    /// The coordinates as one vector of words, and whether every one is below the image's
-    /// size (`size` is the image's own size vector, of the same length).
+    /// The coordinates as words (a vector, or one word), and whether every one is below the
+    /// image's size (`size` is the image's own size, of the same length).
     pub(super) fn inside(
         &mut self,
         coordinates: &[ValueId],
         size: Word,
     ) -> Result<(Word, Word), Error> {
-        let mut words = Vec::with_capacity(coordinates.len());
-        for coordinate in coordinates {
-            words.push(self.id(*coordinate)?);
-        }
-        let count = words.len() as u32;
-        let vector = self.builder.type_vector(self.types.word, count);
-        let at = self
-            .builder
-            .composite_construct(vector, None, words)
-            .map_err(backend_error)?;
+        let at = self.word_vector(coordinates)?;
         let boolean = self.builder.type_bool();
-        let booleans = self.builder.type_vector(boolean, count);
+        if coordinates.len() == 1 {
+            let below = self.builder.u_less_than(boolean, None, at, size);
+            return Ok((at, below.map_err(backend_error)?));
+        }
+        let booleans = self.vector_of(boolean, coordinates.len());
         let below = self
             .builder
             .u_less_than(booleans, None, at, size)
@@ -79,7 +63,7 @@ impl Emitter<'_> {
         let loaded =
             (self.builder.load(image_type, None, variable, None, [])).map_err(backend_error)?;
         self.builder.capability(Capability::ImageQuery);
-        let vector = (self.builder).type_vector(self.types.word, coordinates.len() as u32);
+        let vector = self.vector_of(self.types.word, coordinates.len());
         let size = (self.builder.image_query_size(vector, None, loaded)).map_err(backend_error)?;
         let (at, mut condition) = self.inside(coordinates, size)?;
         if let Some(guard) = guard {

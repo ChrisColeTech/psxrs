@@ -94,13 +94,15 @@ fn forms_outside_the_table() {
 #[test]
 fn flags_and_fields_outside_the_table() {
     check(&[
-        // image_load v3, v4, s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_1D a16
-        (&[0xf000_0100, 0x4000_0304], "image flags", "a16"),
+        // image_get_resinfo v3, v4, s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_1D a16: a level has no
+        // 16-bit form
+        (
+            &[0xf038_0100, 0x4000_0304],
+            "address registers",
+            "16-bit addresses",
+        ),
         // image_load v[3:4], v4, s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_1D tfe
         (&[0xf001_0100, 0x0000_0304], "image flags", "tfe"),
-        // image_load v0, v[1:3], s[0:7] dmask:0x1, with dim:SQ_RSRC_IMG_CUBE and then 2D_MSAA
-        (&[0xf000_0118, 0x0000_0001], "image dimension", "cube"),
-        (&[0xf000_0130, 0x0000_0001], "image dimension", "2D MSAA"),
         // exp mrtz v1, v2, v3, v4, and exp null with the same registers
         (&[0xf800_008f, 0x0403_0201], "export target", "8"),
         (&[0xf800_009f, 0x0403_0201], "export target", "9"),

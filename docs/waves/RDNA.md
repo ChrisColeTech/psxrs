@@ -1158,3 +1158,103 @@ LDS with barriers, `v_readlane/writelane` (mostly scalar spills), DPP and the ot
 cross-lane forms, VOP3P (`v_fma_mix`), SDWA byte and word selects, `s_buffer_load` with a
 register and a constant, and the image-free programs' remaining forms
 (`shader-gfx10-programs.tsv`).
+
+## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
+
+Image rules in `crates/shader`, for compute and graphics programs. The device side of textures
+and storage images is the picture agent's; what a form needs there is listed below, not
+built. Ranked by `target/shader-gfx10-scan.txt` and `shader-gfx10-programs.tsv`: 2,826 of
+the 3,822 compute programs and 6,021 of the 7,638 pixel programs had an image gap.
+
+### Batch 1: the forms (`6b7b383f`)
+
+| Rule | Checked by |
+|---|---|
+| **Address layout from the form** (`model/gfx10/image_addresses.rs`): offset, bias, reference, derivatives (one each way for 1D, two for 2D, arrays and cube faces, three for 3D), coordinates, level, as LLVM's `MIMGBaseOpcode` and rps5e `translate/memory.rs:1434-1470` count them. NSA of one to three extra dwords and sequential ranges of any length decode | `gfx10_image_forms` (NSA `_l`, 7-address 2D-array `_d`), `gfx10_refusals` |
+| **Every sample level form** (`_l`, `_b`, `_d`, `_lz`, implicit) with `_c` and `_o`, by gfx7's form field (`model/image_form.rs`, shared with gfx7's translator). `_cl` forms are refused (no row) | interpreter, all forms, 64 worlds each |
+| **`_a` samples** (0xa0-0xbf with an implicit or bias level, rows for `_a`, `_b_a`, `_c_a`, `_c_b_a`, `_o_a`, `_b_o_a`, `_c_o_a`, `_c_b_o_a`): the plain form; only the S#'s reserved word-3 bits differ (AnyPS5 `RdnaImageOpDecoder.cpp`, `ResourceTracker.cpp:302-335`; rps5e `decode.rs:1540-1555`) | `gfx10_images` (`image_sample_a`) |
+| **Gathers** `image_gather4_lz`, `_c_lz`, `_lz_o`, `_c_lz_o`: `OpImageGather`/`OpImageDrefGather`, one channel (the data mask's bit), four registers. Other levels are refused by name: Vulkan gathers level 0 only | interpreter (`SampleOp::Gather` hashes the channel) |
+| **`image_get_lod`**: `OpImageQueryLod`, clamped then unclamped level (shadPS4 `vector_memory.cpp` `IMAGE_GET_LOD`); pixel programs only | interpreter |
+| **`image_load_mip`**, **`image_store_mip`**: the level after the coordinates. A store's level must be one number for the dispatch and 0: the device binds a storage image's base level only, so any other level is refused by name (`dispatch_texels.rs`) | `gfx10_image_dispatch` (level 0 passes, level 1 "the device binds level 0 only") |
+| **Shapes**: 1D (`ImageShape::Line`, `Dim1D`, `Sampled1D`/`Image1D`), 1D arrays (`LineLayers`), 2D arrays, cube faces (a layer each, as gfx7), 3D. A 1-coordinate address is a SPIR-V scalar. MSAA is refused by name | interpreter, `spirv-val` |
+| **`image_get_resinfo`**: sizes past the shape's are 1 (rps5e `image.rs:1279`); a cube's face count is refused (rps5e divides by six, not measured); a stored image answers level 0's size and one level | `gfx10_image_dispatch` |
+| **Data masks**: a load writes the enabled channels; a store reads them in order and stores **0 in the others** (shadPS4 `IMAGE_STORE` and rps5e `image.rs:1090-1112` agree) | `gfx10_image_store` (failed before: "a store of channels 0x7") |
+| **`d16`**: two channels to a register, low half first; loads round to nearest even (`FloatToHalf`), stores read 16-bit floats (`HalfToFloat`); the images are declared with float texels. An odd count on a load is refused (half a register undefined) | interpreter (`half_nearest`), `gfx10_image_dispatch` |
+| **`a16`**: coordinates and level are 16-bit halves, two to a register; offset, bias, reference and derivatives keep a register each (rps5e; `llvm-mc -mcpu=gfx1013` takes five registers for a 2D `_d ... a16`). Floats for samples, integers for texels. Resinfo has no 16-bit form (refused) | interpreter (`halves` reads the form from the name) |
+| **`glc`, `slc`, `dlc`** accepted: cache policy only; a dispatch's check shows no thread reads a texel another stores | `gfx10_image_dispatch` (`store_mip ... glc`) |
+| **A stored image read** (`OpImageRead`, 0 outside, `StorageImageReadWithoutFormat`) and its size (`OpImageQuerySize`) in the backend; a read at a level is refused | not reachable yet: the dispatch check refuses a store binding that overlaps a load (batch 2) |
+
+**CPU reference.** The test interpreter (`tests/gfx10_support/interpreter/image.rs`) hashes
+every address register in the instruction's order, the gather channel after them; the IR
+evaluator rebuilds the same order from the value (`read_address.rs`). A form that reads a
+wrong register, a wrong order or a wrong count disagrees in the world's texture. 64 worlds per
+form, `spirv-val` on every module.
+
+**Counts (GTA VI, `6d11938f` → `6b7b383f`):**
+- Scan, every instruction has a rule: compute **373 → 656**, pixel **650 → 885**.
+- `gfx10_coverage_dumps`: compute dispatchable **115 → 311** (5 compile alone, 110 → 306
+  with a dispatch check); graphics passing `spirv-val` **708 → 892** (pixel 386 → 569, vertex
+  322 → 323); 0 rejected.
+- `gfx10_image_survey_dumps` (new, opt-in): 240 dispatchable compute programs have an image
+  instruction; the most used new forms are 2D stores of red alone (56) and of `d16` red (19),
+  red and green (16), `_lz` gathers (15) and samples (13).
+
+**Device, bus 02 (RTX 5090), validation layer on:** `gpu gfx10_image_clears` runs two of GTA
+VI's clears through the AGC submit call, 8 x 8 groups, twice each: `shaders.rpf@8fb38c9`
+(`dac19806`, `d16` red) and `shaders.rpf@d732a79` (`b338298a`, red and green under a size from
+a V#), into a 64 x 64 `16_16_16_16_FLOAT` `SW_4KB_S` image: both pass, the image memory
+unchanged (kept on the device), no message besides the layer's own
+`VUID-VkDeviceCreateInfo-pNext-pNext`. Before the run: the foreground window was the picture
+agent's GTA VI on bus 04, nothing of ours on bus 02, top CPU `psxrs-build` 1 core.
+
+**Needs the device (picture agent's files), in order of programs:**
+1. **Samplers in dispatches** (`DispatchModule::buffer_memory` refuses them by name; the S#
+   words are in `DispatchInputs::samplers`): a `VkSampler` from the S# and a `SAMPLER` binding,
+   as draws do. Every compute sample and gather waits on it.
+2. **1D and 1D-array views** (`ImageShape::Line`, `LineLayers`; T# types 8 and 12) and **2D
+   array storage** (`Layers`): `textures::texture` refuses them by name.
+3. **`shaderStorageImageReadWithoutFormat`** for a stored image a dispatch also reads.
+4. **Levels past 0**: sampled views of all levels (for `image_load_mip`, `_l`), and a storage
+   view of the level a store names (the check would then pass the level on).
+5. **Integer formats**: the modules declare float texels. The device maps float-class formats
+   only (`textures::format`), which agrees; an integer view will need `uint`-typed images in
+   the module first. The image atomics (batch 2) declare `R32ui` storage images: the device
+   needs `R32_UINT` storage views with `STORAGE_IMAGE_ATOMIC` for them.
+
+### Batch 2: images in the dispatch's check, atomics (`d5cfb9d9`, `4d9f39fa`, `dfe38edd`)
+
+| Rule | Checked by |
+|---|---|
+| **An image loaded and stored at one place** (`dispatch_overlaps.rs`): a texel load of an image the module stores to is a texel access (`Place::Texel`, not the whole image). The store may overlap it when every load and store through that binding is at one thread-disjoint place: each thread reads only the texel it alone writes, in its own program order (a load after the store in one stretch is refused when translating). Backend: `OpImageRead` (needs the device's `shaderStorageImageReadWithoutFormat`) | `gfx10_image_order` (same place passes, swapped place refused, `spirv-val`) |
+| **An image read after a store elsewhere** in one stretch (`translate/order.rs`), in a compute program: the check refuses any store whose memory overlaps a load, so reading first reads the same texels. A read of the image just stored to stays refused. Buffer loads keep the old rule (the same argument holds for them: the compute track's call) | `gfx10_image_order`, `memory_order` (an image read after a buffer store now translates) |
+| **Image atomics that return nothing**: `add`, `sub`, `smin`, `umin`, `smax`, `umax`, `and`, `or`, `xor`, one 32-bit word (`Operation::AtomicTexel`): `OpImageTexelPointer` into an `R32ui` storage image and the atomic at device scope, skipped outside the image. In the check, atomics through one binding may meet (no order changes the outcome); a store or load through it may not. `swap`, `cmpswap`, `inc`, `dec` (order-dependent), 64-bit (dmask 0x3) and `glc` (the old value) are refused by name; an image both stored and used atomically too | `gfx10_image_atomics` (`spirv-val`; 4 x 64 threads on one texel pass) |
+| **A coordinate with a step**: step times the thread's number plus step times the group size times the group's number, for any step of one or more (every other texel); a group factor that isn't step times the group size is refused | `gfx10_image_dispatch` (failed before: "isn't one axis") |
+
+Pixel programs with atomics (umax 750, umin 564, or 563 programs) and with image stores stay
+refused when compiled for a draw ("only `compile_dispatch` takes one"): a draw writes no guest
+memory today. That is a renderer decision, not a translator rule.
+
+**Counts (GTA VI, after batch 2):** scan, every instruction has a rule: compute **659**, pixel
+**887**; `gfx10_coverage_dumps`: compute dispatchable **324** (5 alone, 319 with a check;
+image loads after stores as first blocker 23 → 7: 4 in pixel programs, which have no
+dispatch check, and 3 compute ones not looked at); graphics 892, 0 rejected. Not device-proven: the read of a stored image and the atomics need the device
+features above.
+
+### Not proven / next (W-IMAGES)
+
+1. **T#s the draw can't place** are now the largest image-related blocker: 468 programs stop
+   at "Sgpr(N) does not hold 8 (or 4) consecutive draw-call words": the T# or S# comes from
+   `s_buffer_load_dwordx8 s[..], s[..], <register>` with an offset loaded from a constant
+   buffer (bindless indexing, e.g. `shaders.rpf@34afc43`). It needs `s_buffer_load` with a
+   register offset (the compute track's row) and then a descriptor path whose hop is a loaded
+   word.
+2. `_cl` samples (30 pixel programs, `image_sample_d_cl`): `MinLod`, which needs the device's
+   `shaderResourceMinLod`; kept out of gfx7's forms until PS4 is rerun.
+3. MSAA stores (6 compute programs, `D2MsaaArray`) and `image_bvh*_intersect_ray` (68 compute
+   programs): no rule.
+4. Device runs of the forms the device can't bind yet (samplers, 1D, arrays, levels, stored
+   reads, atomics), once the picture track has them; and a read-back of a kept image to check
+   values, not only that the module runs.
+5. PS4 wasn't rerun (this wave tests GTA VI only). gfx7's image code changed only by moving
+   the form table to `model/image_form.rs` and by the cursor; its unit tests pass.
+

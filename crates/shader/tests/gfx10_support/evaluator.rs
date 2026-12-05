@@ -6,6 +6,7 @@ use shader::{
 };
 
 use super::interpreter;
+use super::read_address::read_address;
 use super::world::World;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,6 +32,7 @@ fn unary(op: UnaryOp, word: u32) -> u32 {
         UnaryOp::Log2 => "v_log_f32",
         UnaryOp::SinTurns => "v_sin_f32",
         UnaryOp::CosTurns => "v_cos_f32",
+        UnaryOp::FloatToHalf => return interpreter::half_nearest(f32::from_bits(word)),
         _ => return op.evaluate(word).expect("an exact operation"),
     };
     let value = interpreter::unary(named, f32::from_bits(word));
@@ -74,7 +76,6 @@ impl Evaluator<'_> {
     }
 
     fn evaluate(&self, kind: &ValueKind) -> Value {
-        let words = |ids: &[ValueId]| -> Vec<u32> { ids.iter().map(|id| self.word(*id)).collect() };
         Value::Word(match kind {
             ValueKind::Constant(word) => *word,
             ValueKind::Flag(bit) => return Value::Bit(*bit),
@@ -121,21 +122,15 @@ impl Evaluator<'_> {
                 let [first, second] = self.world.weights;
                 (second * across + (first * along + origin)).to_bits()
             }
-            ValueKind::Sample {
-                image,
-                sampler,
-                coordinates,
-                ..
-            } => {
+            ValueKind::Sample { image, sampler, .. } => {
                 let (image, sampler) = (self.descriptor(*image).0, self.descriptor(*sampler).0);
-                let coordinates = words(coordinates);
-                return Value::Vector(self.world.texel(image, Some(sampler), &coordinates));
+                let address = read_address(kind, |id| self.word(id));
+                return Value::Vector(self.world.texel(image, Some(sampler), &address));
             }
-            ValueKind::Texel {
-                image, coordinates, ..
-            } => {
+            ValueKind::Texel { image, .. } => {
                 let image = self.descriptor(*image).0;
-                return Value::Vector(self.world.texel(image, None, &words(coordinates)));
+                let address = read_address(kind, |id| self.word(id));
+                return Value::Vector(self.world.texel(image, None, &address));
             }
             ValueKind::Extract { vector, component } => match self.values[vector.0 as usize] {
                 Value::Vector(vector) => vector[usize::from(*component)].to_bits(),
@@ -241,9 +236,9 @@ pub fn run(program: &Program, world: &World) -> Evaluation {
                 evaluation.exports.push((*target, words));
             }
             Operation::Export { .. } | Operation::End => {}
-            Operation::StoreDword { .. } | Operation::StoreTexel { .. } => {
-                panic!("{operation:?}")
-            }
+            Operation::StoreDword { .. }
+            | Operation::StoreTexel { .. }
+            | Operation::AtomicTexel { .. } => panic!("{operation:?}"),
         }
     }
     evaluation

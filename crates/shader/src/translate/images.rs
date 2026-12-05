@@ -10,8 +10,8 @@ use crate::constants::{
     SAMPLER_DESCRIPTOR_DWORDS,
 };
 use crate::model::{
-    Control, Error, ImageControl, ImageShape, Instruction, Operand, ValueId, ValueKind, ValueType,
-    WordPath,
+    Control, Error, ImageControl, ImageShape, Instruction, Operand, SampleOp, ValueId, ValueKind,
+    ValueType, WordPath,
 };
 
 /// A depth compare gives one number, in channel 0.
@@ -114,7 +114,8 @@ impl Translator<'_> {
             let reason = "unorm on a sample and tfe are not translated";
             return Err(self.error(instruction, FIELD_FLAGS, reason));
         }
-        let before = form.map_or(0, |form| form.before_coordinates());
+        // A 2D, array or cube sample has two derivatives each way.
+        let before = form.map_or(0, |form| form.before_coordinates(2));
         // The register a layer would be in: a cube face number there says the image is one.
         let face = address.wrapping_add(before).wrapping_add(LAYER_COORDINATE);
         let layered = control.declare_array || self.holds_face(face);
@@ -133,6 +134,7 @@ impl Translator<'_> {
             let sampler = self.resource(ValueType::Sampler, ValueKind::Sampler { descriptor })?;
             let address = self.sample_address(instruction, &mut cursor, form, shape)?;
             ValueKind::Sample {
+                op: SampleOp::Filter,
                 image,
                 sampler,
                 coordinates: address.coordinates,
