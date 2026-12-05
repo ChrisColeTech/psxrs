@@ -8,7 +8,8 @@ pub const PROTOCOL: u32 = 3;
 /// dispatch table say. Raise it when that changes: older builds then need a full build.
 /// 2 (W-LIFT7): every guest call checks that it came back, through `lx_return`, and so does each
 /// call the runner makes into the guest (`lx_host_return`); `Cpu` has new fields for both.
-pub const CODE: u32 = 2;
+/// 3 (W-GTA6): the lifted code's bound is the 8.5 TiB guest span, which the runner reserves.
+pub const CODE: u32 = 3;
 /// The versions of a build that names none (made before they were recorded).
 pub const UNRECORDED: u32 = 1;
 

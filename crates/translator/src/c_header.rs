@@ -53,10 +53,11 @@ _Static_assert(offsetof(Cpu,resume_owner)==872,"Cpu.resume_owner ABI");
 typedef void (*GuestFn)(Cpu *);
 /* A package's guest window is at a fixed host address (LIFT-SPEED item 2, `LX_GUEST_FIXED` from
    the toolchain flags), so every access adds and checks constants instead of loading `Cpu`'s
-   fields again after each store. Harnesses with their own buffer leave it undefined. */
+   fields again after each store. Harnesses with their own buffer leave it undefined. The bound
+   spans the PS5's user range and AMM window (8 TiB); the runner reserves what it does not map. */
 #if defined(LX_GUEST_FIXED)
 #define LX_MEMORY_BASE(c) ((uint64_t)LX_GUEST_FIXED)
-#define LX_MEMORY_SIZE(c) 0x4000000000ull
+#define LX_MEMORY_SIZE(c) 0x88000000000ull
 #else
 #define LX_MEMORY_BASE(c) ((c)->memory_base)
 #define LX_MEMORY_SIZE(c) ((c)->memory_size)

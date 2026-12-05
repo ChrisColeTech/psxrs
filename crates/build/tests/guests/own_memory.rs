@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// The semaphore's handle, then a mutex handle that says destroyed.
 static CELLS: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(2)];
 const CELLS_AT: u64 = 0x1000;
-const WINDOW: u64 = 0x40_0000_0000;
+const WINDOW: u64 = 0x100_0000_0000;
 /// In the 64 KiB at the end of a process's address space, which Windows never maps.
 const NEVER_MAPPED: u64 = 0x7fff_ffff_8000;
 
