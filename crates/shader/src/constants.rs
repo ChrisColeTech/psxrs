@@ -31,11 +31,14 @@ pub const DWORD_BYTES: usize = 4;
 pub const BUFFER_DESCRIPTOR_DWORDS: usize = 4;
 pub const SLICE_WORKGROUP_SIZE: [u32; 3] = [64, 1, 1];
 pub const SLICE_WAVE_SIZE: u32 = 64;
+/// gfx10's other wave size: a lane mask is one register.
+pub const WAVE32_LANES: u32 = 32;
 pub const STORAGE_DESCRIPTOR_SET: u32 = 0;
 pub const SPIRV_MAJOR: u8 = 1;
 pub const SPIRV_MINOR: u8 = 3;
 
-pub const ERROR_WAVE64_ONLY: &str = "a compute shader requires wave size 64";
+pub const ERROR_WAVE_SIZE: &str =
+    "a compute shader has waves of 64 lanes, or of 32 on gfx10 (a vertex program 64 only)";
 pub const ERROR_UNCHECKED_STORE: &str =
     "the program stores to memory, so it needs a check of each dispatch (compile_dispatch)";
 pub const ERROR_NOT_COMPUTE: &str = "only a compute program can be dispatched";
@@ -49,6 +52,10 @@ pub const COMPUTE_ENTRY_BITS: u32 = 0x1bbe;
 /// Vulkan's least `maxComputeWorkGroupSize` and `maxComputeWorkGroupInvocations`.
 pub const GROUP_SIZE_LIMIT: [u32; 3] = [128, 128, 64];
 pub const GROUP_INVOCATIONS_LIMIT: u32 = 128;
+/// gfx10's own group limit, 1,024 threads (`COMPUTE_NUM_THREAD` and the ISA's group size).
+/// A gfx10 module may declare up to this; a dispatch checks the device's own limits.
+pub const GFX10_GROUP_SIZE_LIMIT: [u32; 3] = [1024, 1024, 1024];
+pub const GFX10_GROUP_INVOCATIONS_LIMIT: u32 = 1024;
 pub const FIELD_COMPUTE_RESOURCES: &str = "COMPUTE_PGM_RSRC2";
 pub const FIELD_GROUP_SIZE: &str = "COMPUTE_NUM_THREAD";
 pub const FIELD_ORDER: &str = "memory order";

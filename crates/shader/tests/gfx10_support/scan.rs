@@ -3,9 +3,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use shader::Error;
 use shader::gfx10::WaveSize;
 
 use super::llvm;
+use super::title::Named;
 
 /// Uses and the programs (indices) that have the form.
 pub type Counts = BTreeMap<String, (usize, BTreeSet<usize>)>;
@@ -23,6 +25,56 @@ pub struct Scan {
     /// Where these lengths and LLVM's or the decoder's differ.
     pub disagreements: Vec<String>,
     pub checked: usize,
+    /// One line per program (`row`), for `shader-gfx10-programs.tsv`.
+    pub rows: Vec<(usize, String)>,
+}
+
+/// An error's reason without the word offset, which differs from program to program.
+pub fn reason(error: &Error) -> String {
+    match error {
+        Error::Decode { field, reason, .. } => {
+            let subject = reason.split(" (word ").next().unwrap_or(reason);
+            // A refused class names the whole word, which the form's key already says.
+            let subject = match subject.split_once(" (0x") {
+                Some((class, rest)) => {
+                    format!("{class}{}", rest.split_once(')').map_or("", |r| r.1))
+                }
+                None => subject.to_owned(),
+            };
+            format!("{field}: {subject}")
+        }
+        other => other.to_string(),
+    }
+}
+
+/// `COMPUTE_PGM_RSRC2` and the first `COMPUTE_NUM_THREAD` register.
+const COMPUTE_RESOURCES: u32 = 0x213;
+const COMPUTE_GROUP_SIZE: u32 = 0x207;
+
+/// A program's line: its hash, stage, wave, compute resource register (0 for other stages),
+/// threads in a group and the forms it has no rule for, which says what each rule unblocks.
+pub fn row(named: &Named, stage: &str, found: &[String]) -> String {
+    let shader = &named.program.shader;
+    let register = |index| {
+        let found = shader
+            .shader
+            .iter()
+            .find(|register| register.index == index);
+        found.map_or(0, |register| register.value)
+    };
+    let threads: u32 = (0..3)
+        .map(|axis| register(COMPUTE_GROUP_SIZE + axis))
+        .product();
+    let mut forms: Vec<&str> = found.iter().map(|key| key.as_str()).collect();
+    forms.sort_unstable();
+    forms.dedup();
+    format!(
+        "{:08x}\t{stage}\t{:?}\t{:08x}\t{threads}\t{}",
+        named.program.hash,
+        shader.wave,
+        register(COMPUTE_RESOURCES),
+        forms.join("\t")
+    )
 }
 
 /// LLVM's name for one sample: its first word, with `_e64`, `_sdwa` and `_dpp` kept.

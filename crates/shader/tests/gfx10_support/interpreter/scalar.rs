@@ -26,6 +26,9 @@ impl Machine<'_> {
     }
 
     pub fn scalar_operation(&mut self, instruction: &Instruction) {
+        if self.more_scalar(instruction) {
+            return;
+        }
         let name = instruction.mnemonic();
         for (prefix, buffer) in [("s_load_dword", false), ("s_buffer_load_dword", true)] {
             if let Some(width) = name.strip_prefix(prefix) {

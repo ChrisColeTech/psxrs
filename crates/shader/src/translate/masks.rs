@@ -41,6 +41,8 @@ impl Translator<'_> {
             (ValueType::Bool, _) => Ok(id),
             (_, ValueKind::Constant(0)) => self.flag(false),
             (_, ValueKind::Constant(MASK_ALL_LANES)) => self.flag(true),
+            // A wave of 32 keeps a mask in one word, so any word is one: the lane's bit.
+            _ if self.wave32() => self.lane_bit(instruction, id),
             _ => {
                 let reason = format!("reads {operand:?} as a lane mask, but it holds an integer");
                 Err(self.error(instruction, FIELD_REGISTER, reason))
@@ -66,8 +68,9 @@ impl Translator<'_> {
         }
     }
 
-    /// Writes a lane bit to a 64-bit destination. The bit lives in the low register of an
-    /// SGPR pair; the high one no longer holds anything readable.
+    /// Writes a lane bit to a mask destination. In a wave of 64 the bit lives in the low
+    /// register of an SGPR pair and the high one no longer holds anything readable; in a wave
+    /// of 32 the mask is the one register.
     pub(super) fn write_mask(
         &mut self,
         instruction: &Instruction,
@@ -75,6 +78,9 @@ impl Translator<'_> {
         value: ValueId,
     ) -> Result<(), Error> {
         self.write(instruction, operand, value)?;
+        if self.wave32() {
+            return Ok(());
+        }
         if let Operand::Sgpr(index) = operand {
             self.forget(Operand::Sgpr(index.saturating_add(1)));
         } else if operand == Operand::VccLo && self.binary.generation == Generation::Gfx10 {
@@ -92,7 +98,7 @@ impl Translator<'_> {
             Operand::Sgpr(index) if index % 2 == 1 => Operand::Sgpr(index - 1),
             _ => return,
         };
-        if self.binary.generation == Generation::Gfx10 && self.holds_mask(low) {
+        if self.binary.generation == Generation::Gfx10 && !self.wave32() && self.holds_mask(low) {
             self.forget(low);
         }
     }

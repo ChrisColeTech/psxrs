@@ -14,11 +14,11 @@ mod gfx10_support;
 
 use std::path::Path;
 
-use gfx10_support::scan::{Scan, report};
+use gfx10_support::scan::{Scan, reason, report};
 use gfx10_support::title::{self, Named};
 use gfx10_support::{lengths, llvm};
 use shader::gfx10::{Control, Encoding, Instruction, WaveSize};
-use shader::{AgcStage, Error, disassemble_gfx10, has_translation, lower_gfx10};
+use shader::{AgcStage, disassemble_gfx10, has_translation, lower_gfx10};
 
 const CHECKED_EVERY: usize = 400;
 
@@ -36,24 +36,6 @@ fn form(instruction: &Instruction) -> &'static str {
         (_, Control::Image(control)) if control.non_sequential => " (NSA)",
         (Encoding::Vop3, _) => "_e64",
         _ => "",
-    }
-}
-
-/// An error's reason without the word offset, which differs from program to program.
-fn reason(error: &Error) -> String {
-    match error {
-        Error::Decode { field, reason, .. } => {
-            let subject = reason.split(" (word ").next().unwrap_or(reason);
-            // A refused class names the whole word, which the form's key already says.
-            let subject = match subject.split_once(" (0x") {
-                Some((class, rest)) => {
-                    format!("{class}{}", rest.split_once(')').map_or("", |r| r.1))
-                }
-                None => subject.to_owned(),
-            };
-            format!("{field}: {subject}")
-        }
-        other => other.to_string(),
     }
 }
 
@@ -173,6 +155,8 @@ fn scan(programs: &[Named], first: usize) -> Scan {
         if found.is_empty() {
             *scan.covered.entry(stage).or_default() += 1;
         }
+        let row = gfx10_support::scan::row(named, stage, &found);
+        scan.rows.push((first + index, row));
         let counts = scan.missing.entry(stage).or_default();
         for key in found {
             let entry = counts.entry(key).or_default();
@@ -212,6 +196,7 @@ fn scan_all(programs: &[Named]) -> Scan {
             *total.waves.entry(key).or_default() += value;
         }
         total.samples.extend(part.samples);
+        total.rows.extend(part.rows);
         total.disagreements.extend(part.disagreements);
         total.checked += part.checked;
         for (stage, counts) in part.missing {
@@ -239,9 +224,18 @@ fn scan_the_title() {
         let wanted = |named: &Named| only.split(',').any(|n| n == named.name || n == hash(named));
         programs.retain(wanted);
     }
-    let out = report(&scan_all(&programs));
+    let mut scan = scan_all(&programs);
+    let out = report(&scan);
     let target = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/shader-gfx10-scan.txt");
     std::fs::write(&target, &out).expect("write the scan");
+    // Per program: what each rule would unblock. Forms and counts only, like the report.
+    scan.rows.sort_unstable();
+    let rows: Vec<String> = scan.rows.into_iter().map(|(_, row)| row + "\n").collect();
+    std::fs::write(
+        target.with_file_name("shader-gfx10-programs.tsv"),
+        rows.concat(),
+    )
+    .expect("write the rows");
     println!("{out}\nwritten to {}", target.display());
     assert!(!programs.is_empty());
 }
