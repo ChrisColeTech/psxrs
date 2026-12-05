@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use ash::vk;
 
+use super::compute_images::BoundImage;
 use super::compute_objects::Objects;
 use super::context::Context;
 use super::resources::{Commands, HostBuffer};
@@ -65,6 +66,17 @@ impl Compute {
         memories: &[Vec<u8>],
         groups: [u32; 3],
     ) -> Result<Vec<Vec<u8>>, Error> {
+        self.run_images(spirv, (bindings, memories), &mut [], groups)
+    }
+
+    /// As `run`, with images too (`compute_images.rs`).
+    pub fn run_images(
+        &mut self,
+        spirv: &[u32],
+        (bindings, memories): (&[Binding], &[Vec<u8>]),
+        images: &mut [BoundImage<'_>],
+        groups: [u32; 3],
+    ) -> Result<Vec<Vec<u8>>, Error> {
         let mut buffers = Vec::new();
         for (index, bytes) in memories.iter().enumerate() {
             let mut users = bindings.iter().filter(|binding| binding.memory == index);
@@ -77,11 +89,13 @@ impl Compute {
             buffer.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
             buffers.push(buffer);
         }
-        let kinds: Vec<_> = bindings
-            .iter()
-            .map(|binding| (binding.binding, binding.kind.descriptor()))
-            .collect();
+        let buffer_kinds = bindings.iter().map(|it| (it.binding, it.kind.descriptor()));
+        let image_kinds = images.iter().map(|it| (it.binding, it.descriptor()));
+        let kinds: Vec<_> = buffer_kinds.chain(image_kinds).collect();
         let objects = Objects::create(&self.context, spirv, &kinds)?;
+        for image in images.iter() {
+            image.write(&self.context.device, objects.set);
+        }
         for binding in bindings {
             let buffer = buffers
                 .get(binding.memory)
@@ -109,9 +123,15 @@ impl Compute {
             unsafe {
                 let point = vk::PipelineBindPoint::COMPUTE;
                 let sets = [objects.set];
+                for image in images.iter_mut() {
+                    image.before(device, command);
+                }
                 device.cmd_bind_pipeline(command, point, objects.pipeline);
                 device.cmd_bind_descriptor_sets(command, point, objects.layout, 0, &sets, &[]);
                 device.cmd_dispatch(command, x, y, z);
+                for image in images.iter_mut() {
+                    image.after(command);
+                }
                 device.cmd_pipeline_barrier(
                     command,
                     vk::PipelineStageFlags::COMPUTE_SHADER,

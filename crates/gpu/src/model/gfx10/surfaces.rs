@@ -102,20 +102,45 @@ impl Target {
     }
 }
 
-/// The targets drawn into so far, in the order of their first draws.
+/// The targets drawn into so far, in the order of their first draws, and the images that
+/// dispatches stored to (their addresses and bytes), which the device keeps the same way.
 #[derive(Debug, Default)]
-pub struct Rendered(Vec<Target>);
+pub struct Rendered {
+    targets: Vec<Target>,
+    stored: Vec<(u64, u64)>,
+}
 
 impl Rendered {
     /// The target drawn into at exactly this address.
     pub fn at(&self, address: u64) -> Option<&Target> {
-        self.0.iter().find(|target| target.address == address)
+        self.targets.iter().find(|target| target.address == address)
     }
 
-    /// Why the memory must not be used: it is in a target that has been drawn into.
+    /// Whether a dispatch stored to the image at exactly this address.
+    pub fn is_stored(&self, address: u64) -> bool {
+        self.stored.iter().any(|(at, _)| *at == address)
+    }
+
+    /// Records a dispatch's store to the image at `address`, which covers `bytes`.
+    pub fn store(&mut self, address: u64, bytes: u64) {
+        self.stored.retain(|(at, _)| *at != address);
+        self.stored.push((address, bytes));
+    }
+
+    /// Why the memory must not be used: it is in a target that has been drawn into, or in an
+    /// image a dispatch stored to.
     pub fn check_memory(&self, address: u64, bytes: u64) -> Result<(), String> {
         let overlaps = |target: &&Target| target.overlaps((address, bytes));
-        match self.0.iter().find(overlaps) {
+        if let Some(&(at, size)) = (self.stored.iter()).find(|(at, size)| {
+            let end = at.saturating_add(*size);
+            bytes != 0 && *at < address.saturating_add(bytes) && address < end
+        }) {
+            return Err(format!(
+                "{bytes:#x} bytes at {address:#x} are in the image at {at:#x} ({size:#x} bytes) \
+                 that a dispatch stored to, whose memory does not hold what was stored"
+            ));
+        }
+        match self.targets.iter().find(overlaps) {
             None => Ok(()),
             Some(target) => Err(format!(
                 "{bytes:#x} bytes at {address:#x} are in the render target at {:#x}, whose \
@@ -145,7 +170,7 @@ impl Rendered {
     /// Whether the target may be drawn into: it is new, or just as it was. Answers whether it
     /// is new.
     pub fn check(&self, target: &Target) -> Result<bool, String> {
-        for known in &self.0 {
+        for known in &self.targets {
             if known == target {
                 return Ok(false);
             }
@@ -167,8 +192,8 @@ impl Rendered {
 
     /// Records a draw into the target, which `check` has accepted.
     pub fn add(&mut self, target: Target) {
-        if !self.0.contains(&target) {
-            self.0.push(target);
+        if !self.targets.contains(&target) {
+            self.targets.push(target);
         }
     }
 }
