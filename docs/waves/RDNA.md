@@ -1556,6 +1556,15 @@ modules are the same, word for word. Next for pixel programs (the scan's TSV): `
 unit test), `gpu/src/services/platform/render/layouts.rs` (the refusal, a few lines), and
 `gpu/tests/gfx10_draw.rs` (its triangle moved to `support/perspective.rs`, unchanged).
 
+**Handover (next, in the lead's order, from `f1628928`):** item 3, MTBUF typed loads first
+(first blockers: `tbuffer_load_format_xy` 1,343 + 482 + 86 programs; gfx10's 7-bit unified
+format needs a table to gfx7's data and number formats before `typed_load` can take it),
+then global addresses in a VGPR pair and `flat_store_dword`, `s_getpc_b64`/`s_swappc_b64`,
+`buffer_atomic_add`; item 4 (`image_sample_a` past the draw's words, `v_movrels_b32` 173
+first blockers, `v_pk_fmac_f16`, `v_cvt_u16_f16`); item 5 the image handovers. Pixel
+programs' largest gaps after this batch are `s_quadmask_b64` and `s_wqm_b32` (not on the
+lead's list; raised for ranking).
+
 **Unproven.** Linear, centroid and sample weights on the device (only perspective center was
 drawn; the module declares them by the same rule); a vertex order on the device other than
 the console's changes the 16-bit rounding of `P10`/`P20` by up to one step (not measured on a
