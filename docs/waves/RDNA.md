@@ -1218,4 +1218,43 @@ agent's GTA VI on bus 04, nothing of ours on bus 02, top CPU `psxrs-build` 1 cor
    view of the level a store names (the check would then pass the level on).
 5. **Integer formats**: the modules declare float texels. The device maps float-class formats
    only (`textures::format`), which agrees; an integer view will need `uint`-typed images in
-   the module first (with the image atomics, batch 2).
+   the module first. The image atomics (batch 2) declare `R32ui` storage images: the device
+   needs `R32_UINT` storage views with `STORAGE_IMAGE_ATOMIC` for them.
+
+### Batch 2: images in the dispatch's check, atomics (`d5cfb9d9`, `4d9f39fa`, `dfe38edd`)
+
+| Rule | Checked by |
+|---|---|
+| **An image loaded and stored at one place** (`dispatch_overlaps.rs`): a texel load of an image the module stores to is a texel access (`Place::Texel`, not the whole image). The store may overlap it when every load and store through that binding is at one thread-disjoint place: each thread reads only the texel it alone writes, in its own program order (a load after the store in one stretch is refused when translating). Backend: `OpImageRead` (needs the device's `shaderStorageImageReadWithoutFormat`) | `gfx10_image_order` (same place passes, swapped place refused, `spirv-val`) |
+| **An image read after a store elsewhere** in one stretch (`translate/order.rs`), in a compute program: the check refuses any store whose memory overlaps a load, so reading first reads the same texels. A read of the image just stored to stays refused. Buffer loads keep the old rule (the same argument holds for them: the compute track's call) | `gfx10_image_order`, `memory_order` (an image read after a buffer store now translates) |
+| **Image atomics that return nothing**: `add`, `sub`, `smin`, `umin`, `smax`, `umax`, `and`, `or`, `xor`, one 32-bit word (`Operation::AtomicTexel`): `OpImageTexelPointer` into an `R32ui` storage image and the atomic at device scope, skipped outside the image. In the check, atomics through one binding may meet (no order changes the outcome); a store or load through it may not. `swap`, `cmpswap`, `inc`, `dec` (order-dependent), 64-bit (dmask 0x3) and `glc` (the old value) are refused by name; an image both stored and used atomically too | `gfx10_image_atomics` (`spirv-val`; 4 x 64 threads on one texel pass) |
+| **A coordinate with a step**: step times the thread's number plus step times the group size times the group's number, for any step of one or more (every other texel); a group factor that isn't step times the group size is refused | `gfx10_image_dispatch` (failed before: "isn't one axis") |
+
+Pixel programs with atomics (umax 750, umin 564, or 563 programs) and with image stores stay
+refused when compiled for a draw ("only `compile_dispatch` takes one"): a draw writes no guest
+memory today. That is a renderer decision, not a translator rule.
+
+**Counts (GTA VI, after batch 2):** scan, every instruction has a rule: compute **659**, pixel
+**887**; `gfx10_coverage_dumps`: compute dispatchable **324** (5 alone, 319 with a check;
+image loads after stores as first blocker 23 → 7: 4 in pixel programs, which have no
+dispatch check, and 3 compute ones not looked at); graphics 892, 0 rejected. Not device-proven: the read of a stored image and the atomics need the device
+features above.
+
+### Not proven / next (W-IMAGES)
+
+1. **T#s the draw can't place** are now the largest image-related blocker: 468 programs stop
+   at "Sgpr(N) does not hold 8 (or 4) consecutive draw-call words": the T# or S# comes from
+   `s_buffer_load_dwordx8 s[..], s[..], <register>` with an offset loaded from a constant
+   buffer (bindless indexing, e.g. `shaders.rpf@34afc43`). It needs `s_buffer_load` with a
+   register offset (the compute track's row) and then a descriptor path whose hop is a loaded
+   word.
+2. `_cl` samples (30 pixel programs, `image_sample_d_cl`): `MinLod`, which needs the device's
+   `shaderResourceMinLod`; kept out of gfx7's forms until PS4 is rerun.
+3. MSAA stores (6 compute programs, `D2MsaaArray`) and `image_bvh*_intersect_ray` (68 compute
+   programs): no rule.
+4. Device runs of the forms the device can't bind yet (samplers, 1D, arrays, levels, stored
+   reads, atomics), once the picture track has them; and a read-back of a kept image to check
+   values, not only that the module runs.
+5. PS4 wasn't rerun (this wave tests GTA VI only). gfx7's image code changed only by moving
+   the form table to `model/image_form.rs` and by the cursor; its unit tests pass.
+
