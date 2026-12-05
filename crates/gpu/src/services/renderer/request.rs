@@ -148,7 +148,8 @@ pub(crate) enum Bound {
     /// The block of draw words.
     Words(Vec<u8>),
     Texture(TextureSpec),
-    /// A render target drawn earlier, by its guest address, as the descriptor that shows it.
+    /// A texture that is a render target drawn earlier, by its guest address, as the
+    /// descriptor that shows it.
     Target(u64, Texture),
     /// An image a dispatch stored to, which the device keeps (`platform/render/stored.rs`),
     /// as the descriptor shows it (its channel selects, levels and layers).
@@ -185,7 +186,8 @@ pub(crate) struct DrawRequest {
     pub count: u32,
     pub instances: u32,
     /// Added to every vertex index. A PS4 draw's per-vertex streams start at its least vertex
-    /// record; this is the fetch shader's offset lowered by it (`renderer/vertex_range.rs`).
+    /// record, and this is the fetch shader's offset lowered by that record
+    /// (`renderer/vertex_range.rs`).
     pub vertex_offset: i32,
     pub viewport: Viewport,
     pub scissor: Scissor,
