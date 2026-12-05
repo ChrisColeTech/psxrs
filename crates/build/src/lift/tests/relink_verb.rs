@@ -47,7 +47,9 @@ fn check(package: &Path) -> Result<String, LiftError> {
     let values = record::values(&manifest, &String::from_utf8_lossy(&old));
     let (entry, addends) = values.ok_or(LiftError(words::RUNNER_UNREADABLE.to_owned()))?;
     let native = record::native(&manifest, &addends);
-    let objects = kept::objects(package, &manifest, &native, &identity)?;
+    let header = crate::lift::generate::package_header()?;
+    let index = translator::HeaderIndex::new(&header).map_err(LiftError)?;
+    let objects = kept::objects(package, &manifest, &native, &identity, &index)?;
     let same = runner::source(&native, entry)?.as_bytes() == old;
     Ok(format!(
         "can be relinked: {} objects, {} parts, recorded: {}, its runner.c is {} this program's",

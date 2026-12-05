@@ -84,4 +84,26 @@ impl GuestView {
         // SAFETY: a view this mirror mapped.
         unsafe { UnmapViewOfFile2(GetCurrentProcess(), view, MEM_PRESERVE_PLACEHOLDER) };
     }
+
+    /// Releases every placeholder piece of the window once its views are gone. A mapped view
+    /// splits the reservation, and releasing the base alone kept the rest reserved: with a 1 TiB
+    /// window, a process that opens many mirrors (the round-trip tests) ran out of address space.
+    pub(super) fn release_window(&self, size: usize) {
+        let (mut at, end) = (self.base, self.base + size);
+        let length = size_of::<MEMORY_BASIC_INFORMATION>();
+        while at < end {
+            let mut info = std::mem::MaybeUninit::<MEMORY_BASIC_INFORMATION>::zeroed();
+            // SAFETY: a query of this process's own window into a local.
+            if unsafe { VirtualQuery(at as _, info.as_mut_ptr(), length) } == 0 {
+                return;
+            }
+            // SAFETY: filled by the successful query.
+            let info = unsafe { info.assume_init() };
+            if info.AllocationBase as usize == at {
+                // SAFETY: a placeholder piece of this window, released once.
+                unsafe { VirtualFree(at as _, 0, MEM_RELEASE) };
+            }
+            at = (info.BaseAddress as usize + info.RegionSize).max(at + 1);
+        }
+    }
 }

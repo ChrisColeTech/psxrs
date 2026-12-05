@@ -51,16 +51,6 @@ _Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
 _Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
 _Static_assert(offsetof(Cpu,resume_owner)==872,"Cpu.resume_owner ABI");
 typedef void (*GuestFn)(Cpu *);
-/* A package's guest window is at a fixed host address (LIFT-SPEED item 2, `LX_GUEST_FIXED` from
-   the toolchain flags), so every access adds and checks constants instead of loading `Cpu`'s
-   fields again after each store. Harnesses with their own buffer leave it undefined. */
-#if defined(LX_GUEST_FIXED)
-#define LX_MEMORY_BASE(c) ((uint64_t)LX_GUEST_FIXED)
-#define LX_MEMORY_SIZE(c) 0x4000000000ull
-#else
-#define LX_MEMORY_BASE(c) ((c)->memory_base)
-#define LX_MEMORY_SIZE(c) ((c)->memory_size)
-#endif
 enum { LX_CF=1, LX_PF=4, LX_AF=16, LX_ZF=64, LX_SF=128, LX_OF=2048 };
 enum { LX_ADD, LX_SUB, LX_LOGIC, LX_SHIFT, LX_ROTATE, LX_MUL, LX_SCAN, LX_COUNT, LX_BIT };
 enum { LX_O, LX_NO, LX_B, LX_AE, LX_E, LX_NE, LX_BE, LX_A, LX_S, LX_NS,
@@ -125,7 +115,7 @@ static inline int lx_cond(const LazyFlags *f, int cc) {
   default:return !z&&s==o; }
 }
 static inline int lx_range(Cpu *c, uint64_t a, uint32_t n) {
-  if (a>LX_MEMORY_SIZE(c) || n>LX_MEMORY_SIZE(c)-a) { c->unsupported_address=a;
+  if (LX_OUTSIDE(c,a,n)) { c->unsupported_address=a;
     c->unsupported_class=5; c->halted=1; return 0; } return 1;
 }
 static inline uint64_t lx_load(Cpu *c, uint64_t a, uint32_t n) {

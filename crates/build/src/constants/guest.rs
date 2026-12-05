@@ -1,8 +1,14 @@
 //! Where the lift runner puts what the process starts with (`lift/runner.rs` builds it at the
 //! bottom of the main stack area; `lift/tests/runner.rs` checks the two stay in step).
 
-/// The guest's address range starts at 0 and is this long (`LX_GUEST_SIZE`), on both consoles.
-pub const WINDOW_SIZE: u64 = 0x40_0000_0000;
+/// The largest guest window a package maps (`LX_GUEST_SIZE`, from its manifest's
+/// `runtime.guest`): the PS5's 1 TiB; a PS4 package maps 256 GiB. The host's mirror, write
+/// watch and tracking block cover this much, whatever the package (W-ABI).
+pub const WINDOW_SIZE: u64 = 0x100_0000_0000;
+/// Where the runner reserves the guest window (`lx_guest_base`, a link-time value): 1 TiB up,
+/// clear of the image, its parts and the system's DLLs (LIFT-SPEED item 2). The PS5 span reaches
+/// 9.5 TiB.
+pub const BASE: u64 = 0x100_0000_0000;
 /// The page the write watch reports by (`GetWriteWatch`'s granularity on x86-64 Windows).
 pub const WATCH_PAGE: u64 = 0x1000;
 /// The most pages the host's write-watch tracker remembers before it starts over (16 MB of

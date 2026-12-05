@@ -5,6 +5,11 @@ use super::model::LiftError;
 use crate::constants::compile;
 
 mod discovery;
+mod identity;
+mod part_relink;
+pub use identity::identity;
+#[cfg(test)]
+pub use identity::identity_of;
 pub mod parts;
 pub mod split_link;
 pub use split_link::kept as kept_parts;
@@ -13,13 +18,9 @@ pub use split_link::kept as kept_parts;
 /// LIFT-SPEED item 7 / E1: `-O3` and this level against `-O2` for baseline x86-64. A package is
 /// built where it is played; the manifest records the level (`CPU_LEVEL`) and `lift-run` refuses a
 /// CPU without it (`cpu_level.rs`) rather than let the image crash.
-/// `LX_GUEST_FIXED` is where the runner reserves the guest window (LIFT-SPEED item 2): 1 TiB up,
-/// clear of the image, its parts and the system's DLLs. The lifted code adds it as a constant.
-pub const FLAGS: [&str; 3] = [
-    "-O3",
-    "-march=x86-64-v3",
-    "-DLX_GUEST_FIXED=0x10000000000ull",
-];
+/// `LX_GUEST_LINKED`: the guest window's base and bound are values given at link (W-ABI), so a
+/// package's bound is chosen when it is linked and changing it compiles nothing.
+pub const FLAGS: [&str; 3] = ["-O3", "-march=x86-64-v3", "-DLX_GUEST_LINKED"];
 /// The `-march` level in `FLAGS`, as the manifest records it.
 pub const CPU_LEVEL: &str = "x86-64-v3";
 /// How `lift-image.exe` is linked, as one image or beside parts.
@@ -77,23 +78,37 @@ pub fn images(
     };
     let planned = parts::plan(&units, limits);
     if planned.is_empty() {
-        return link(clang, root, objects);
+        let runtime = super::runtime::compile(clang, root, false)?;
+        return link(clang, root, &[objects, &[runtime]].concat());
     }
-    split_link::link(clang, root, &planned, table)
+    let runtime = super::runtime::compile(clang, root, true)?;
+    split_link::link(clang, root, &planned, table, &runtime)
 }
 
-/// Links `lift-image.exe` again in `stage` (which holds `runner.c` and its header) from the
-/// objects, and the parts (`kept_parts`), that the build in `root` kept. Parts stay as they are.
+/// Links `lift-image.exe` again in `stage` (which holds `runner.c`, the runtime and their
+/// header) from the objects that the build in `root` kept, in chunk order and then the table.
+/// Kept parts (`kept_parts`) stay as they are unless `parts_too`: then each is linked again in
+/// `stage` from the same chunks' objects (`part_relink`), and their DLLs are made there too.
 pub fn relink(
     clang: &Path,
     root: &Path,
     stage: &Path,
     parts: &[String],
     objects: &[PathBuf],
+    parts_too: bool,
 ) -> Result<PathBuf, LiftError> {
-    match objects.last() {
-        Some(table) if !parts.is_empty() => split_link::relink(clang, root, stage, parts, table),
-        _ => link(clang, stage, objects),
+    match objects.split_last() {
+        Some((table, chunks)) if !parts.is_empty() => {
+            if parts_too {
+                let runtime = super::runtime::compile(clang, stage, true)?;
+                part_relink::parts(clang, root, stage, parts, chunks, &runtime)?;
+            }
+            split_link::relink(clang, root, stage, parts, table)
+        }
+        _ => {
+            let runtime = super::runtime::compile(clang, stage, false)?;
+            link(clang, stage, &[objects, &[runtime]].concat())
+        }
     }
 }
 
@@ -103,17 +118,6 @@ pub fn clang() -> Result<PathBuf, LiftError> {
         &std::env::current_exe()?,
         Path::new(r"D:\Projects\RecompLauncherEngine\build\tools\llvm-mingw"),
     )
-}
-
-pub fn identity(clang: &Path) -> Result<String, LiftError> {
-    let output = Command::new(clang).arg("--version").output()?;
-    if !output.status.success() {
-        return Err(LiftError(format!(
-            "llvm-mingw clang --version failed: {}",
-            failure(&output)
-        )));
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 /// How a failed tool ended, and what it printed. A tool that crashed or was ended from outside

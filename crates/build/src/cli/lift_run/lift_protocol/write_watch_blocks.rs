@@ -11,7 +11,8 @@ use std::ops::RangeInclusive;
 use super::Pages;
 use crate::constants::guest::{WATCH_BLOCK_PAGES, WATCH_PAGE, WATCH_REMEMBERED, WINDOW_SIZE};
 
-/// The blocks of the guest window (1 Mi of them: 8 MB of numbers at most).
+/// The blocks of the largest guest window (4 Mi of them: 32 MB of numbers at most, grown only as
+/// far as a written page needs).
 const BLOCKS: u64 = WINDOW_SIZE / WATCH_PAGE / WATCH_BLOCK_PAGES;
 
 impl Pages {

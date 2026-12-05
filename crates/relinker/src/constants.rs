@@ -13,6 +13,18 @@ pub const FILE_ALIGNMENT: u32 = 0x200;
 pub const PE_HEADER_OFFSET: usize = 0x80;
 pub const ENTRY_CODE: &[u8] = &[0x31, 0xC0, 0xC3];
 pub const MANIFEST_SCHEMA: u32 = 1;
+/// PS4: the 256 GiB window the lift runner has always given, which is also the bound.
+pub const GUEST_PS4: crate::GuestSpace = crate::GuestSpace {
+    window: 0x40_0000_0000,
+    span: 0x40_0000_0000,
+};
+/// PS5: the user range runs to `0xfb_ffff_ffff` (a 1 TiB window), and titles that use AMM keep
+/// memory in a 512 GiB window at 8 TiB, so the span is 8.5 TiB. reference-matched: rps5e
+/// `ps5hle/memory.rs:56-66` (docs/waves/GTA6.md, item 2).
+pub const GUEST_PS5: crate::GuestSpace = crate::GuestSpace {
+    window: 0x100_0000_0000,
+    span: 0x880_0000_0000,
+};
 pub const DEFAULT_MAIN_STACK_SIZE: u64 = 0x20_0000;
 pub const THUNK_SEGMENT_FLAGS: u32 = 5;
 /// `(imported library, bundled library)` pairs: an import from the first that no module exports

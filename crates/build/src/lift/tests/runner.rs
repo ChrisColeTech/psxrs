@@ -122,7 +122,7 @@ fn key_destructors_run_on_the_finishing_thread_after_the_hook() {
 fn host_faults_name_the_instruction_and_the_target() {
     let source = source(&manifest(&[]), 0x40_0000).expect("source");
     assert!(source.contains("instruction=%p access=%llu target=%llx %s=%llx"));
-    assert!(source.contains("guest<LX_GUEST_SIZE?\"guest\":\"outside-guest\""));
+    assert!(source.contains("guest<LX_GUEST_BOUND?\"guest\":\"outside-guest\""));
 }
 
 /// A host fault says where the guest was: the registers, the top of the guest stack and the
@@ -232,8 +232,8 @@ fn the_guest_regions_do_not_overlap() {
     let threads = value("LX_THREADS");
     let (tls, data, stack) = (value("LX_TLS"), value("LX_DATA"), value("LX_STACK"));
     let (map, size) = (value("LX_MAP"), value("LX_GUEST_SIZE"));
-    // lift-run accesses no address outside the window
-    assert_eq!(size, crate::constants::guest::WINDOW_SIZE);
+    // lift-run accesses no address outside the largest window (W-ABI: PS4's is 256 GiB)
+    assert!(size == 0x40_0000_0000 && size <= crate::constants::guest::WINDOW_SIZE);
     let tls_end = tls + threads * value("LX_TLS_STRIDE");
     let stack_end = stack + threads * value("LX_STACK_STRIDE");
     assert!(threads >= 256);

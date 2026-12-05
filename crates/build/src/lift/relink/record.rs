@@ -20,6 +20,9 @@ pub struct LinkRecord {
     pub addends: Vec<i64>,
     /// `image_key` of the image.
     pub image: String,
+    /// `runtime_key` of the runtime linked into the image and every part (W-ABI); none before.
+    #[serde(default)]
+    pub runtime: String,
 }
 
 impl LinkRecord {
@@ -31,26 +34,42 @@ impl LinkRecord {
         identity: &str,
     ) -> Result<Self, LiftError> {
         let runner = std::fs::read(stage.join(words::RUNNER_SOURCE))?;
+        let runtime = std::fs::read(stage.join(crate::lift::runtime::SOURCE))?;
         Ok(Self {
             protocol: words::PROTOCOL,
             code: words::CODE,
             entry,
             addends: manifest.imports.iter().map(|one| one.addend).collect(),
-            image: image_key(identity, &runner),
+            image: image_key(identity, &runner, &runtime),
+            runtime: runtime_key(identity, &runtime),
         })
     }
 }
 
-/// What `lift-image.exe` is linked from besides the kept objects: the compiler, its flags and the
-/// runner. The same key and objects give the same image.
-pub fn image_key(identity: &str, runner: &[u8]) -> String {
+/// What `lift-image.exe` is linked from besides the kept objects: the compiler, its flags, the
+/// runner and the runtime. The same key and objects give the same image.
+pub fn image_key(identity: &str, runner: &[u8], runtime: &[u8]) -> String {
     let flags = toolchain::FLAGS.join("\0");
     let parts = [
-        b"psxrs-lift-image-v1",
+        b"psxrs-lift-image-v2".as_slice(),
         identity.as_bytes(),
         flags.as_bytes(),
         toolchain::IMAGE_FLAGS.as_bytes(),
         runner,
+        runtime,
+    ];
+    hash::bytes(&parts.join(&0u8))
+}
+
+/// What each part is linked from besides its kept objects: the compiler, its flags and the
+/// runtime (helpers and the guest space's values).
+pub fn runtime_key(identity: &str, runtime: &[u8]) -> String {
+    let flags = toolchain::FLAGS.join("\0");
+    let parts = [
+        b"psxrs-lift-runtime-v1".as_slice(),
+        identity.as_bytes(),
+        flags.as_bytes(),
+        runtime,
     ];
     hash::bytes(&parts.join(&0u8))
 }
