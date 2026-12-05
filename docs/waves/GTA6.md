@@ -251,6 +251,26 @@ NpWebApi2, the dialogs, PSML. Every run here uses `--source
 D:\Projects\psxrs\target\packages\gta6-slots` and `--exe` the branch's release `psxrs-build`;
 os, gpu and loader fixes need only that binary (loader fixes need a build, from the cache).
 
+## Batch 5 (from `a4555534`)
+
+**The taken-roots census** (`loader/tests/taken_root_census.rs`, opt-in `PSXRS_TAKEN_CENSUS`,
+no build). Batch 4's rule (a `lea` target anywhere in an executable segment that no decoded
+instruction starts) would have added, on the next builds:
+
+| Title | New roots | Past the proven code | Not decoding to a return/jump | In a code gap |
+|---|---|---|---|---|
+| Neptunia (12 modules) | 14,175 (eboot 10,164, NpToolkit2 982, libc 971, Fios2 938, ...) | 14,174 | 12,179 | 1 |
+| Tetris | 1 | 1 | 0 | 0 |
+| GTA VI (build 6) | 27 | 1 | 0 | 26 |
+
+A PS4 module keeps its read-only data in the executable segment after the code, so almost all
+of Neptunia's were data (strings, tables). **Tightened** (`analysis/taken_roots.rs`): the
+target must lie in the proven code span (first function to last instruction, the span demand
+jumps already use) and inside no decoded instruction. Now: Neptunia 1 (eboot `0x8a2820`, a code
+gap, decodes), Tetris 0, GTA VI 26 (all in the kernel gaps around `0x14440cbd0`, all decode).
+None at or inside an unwind record. GTA VI's package keeps the one past-code demand function
+of build 6 until its next build (harmless: it runs only if reached, and nothing reaches it).
+
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and

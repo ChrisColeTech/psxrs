@@ -2,15 +2,25 @@
 //! decoded instructions whose target is in an executable segment and is no decoded
 //! instruction. Such a function has no unwind record and no symbol, and is reached only through
 //! the pointer: GTA VI's `0x14440cbd0` (vector kernels between `0x144409080` and `0x14440d120`,
-//! taken at `0x141cc1f12` and called at `0x141cc282a`) stopped its first run. A target that is
-//! data inside the segment decodes as a demand function that stops by name only if reached.
+//! taken at `0x141cc1f12` and called at `0x141cc282a`) stopped its first run.
+//!
+//! Only a target in a gap of the proven code (`span`, first function to last instruction) and
+//! inside no decoded instruction counts. A PS4 module keeps its read-only data in the executable
+//! segment after the code: without the span, Neptunia's modules gave about 14,200 roots, all
+//! past the code and nine in ten not even decoding (census, `tests/taken_root_census.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
 
 use crate::formats::address;
 use crate::model::ElfImage;
 
-pub fn taken_code_roots(image: &ElfImage, data: &[u8], code: &BTreeMap<u64, usize>) -> Vec<u64> {
+pub fn taken_code_roots(
+    image: &ElfImage,
+    data: &[u8],
+    code: &BTreeMap<u64, usize>,
+    span: Range<u64>,
+) -> Vec<u64> {
     let mut roots = BTreeSet::new();
     for (&address, &size) in code {
         let Some(bytes) = address::executable_bytes(image, data, address) else {
@@ -34,7 +44,11 @@ pub fn taken_code_roots(image: &ElfImage, data: &[u8], code: &BTreeMap<u64, usiz
             continue;
         }
         let target = instruction.ip_rel_memory_address();
-        if image.executable_segment(target).is_some() && !code.contains_key(&target) {
+        let inside = code
+            .range(..=target)
+            .next_back()
+            .is_some_and(|(at, size)| target < at + *size as u64);
+        if span.contains(&target) && image.executable_segment(target).is_some() && !inside {
             roots.insert(target);
         }
     }

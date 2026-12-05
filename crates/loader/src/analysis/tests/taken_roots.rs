@@ -29,26 +29,33 @@ fn image(code: &[u8]) -> (ElfImage, Vec<u8>) {
     (image, data)
 }
 
-/// A `lea` of code no instruction starts at is a root; one of a decoded instruction, one
-/// outside the executable segment and a `lea` that is not RIP-relative are not.
+/// A `lea` of a gap in the proven code is a root; one of a decoded instruction, of the inside of
+/// one, of the segment past the code (a PS4 module's read-only data), of another segment, and a
+/// `lea` that is not RIP-relative are not.
 #[test]
 fn code_whose_address_is_taken_is_a_root() {
-    let code = [
-        0x48, 0x8d, 0x0d, 0x20, 0, 0, 0, // 0x1000: lea rcx,[rip+0x20] -> 0x1027
+    let mut code = vec![
+        0x48, 0x8d, 0x0d, 0x20, 0, 0, 0, // 0x1000: lea rcx,[rip+0x20] -> 0x1027, a gap
         0x48, 0x8d, 0x15, 0, 0, 0, 0, // 0x1007: lea rdx,[rip] -> 0x100e, decoded
         0x48, 0x8d, 0x05, 0, 0x10, 0, 0, // 0x100e: lea rax,[rip+0x1000] -> outside
         0x48, 0x8d, 0x41, 0x30, // 0x1015: lea rax,[rcx+0x30]
-        0xc3, // 0x1019: ret
+        0x48, 0x8d, 0x35, 0x1a, 0, 0, 0, // 0x1019: lea rsi,[rip+0x1a] -> 0x103a, past code
+        0x48, 0x8d, 0x3d, 0xe2, 0xff, 0xff, 0xff, // 0x1020: lea rdi,[rip-0x1e] -> 0x1009
     ];
+    code.resize(0x30, 0xcc);
+    code.push(0xc3); // 0x1030: ret
     let (image, data) = image(&code);
     let decoded: BTreeMap<u64, usize> = [
         (0x1000, 7),
         (0x1007, 7),
         (0x100e, 7),
         (0x1015, 4),
-        (0x1019, 1),
+        (0x1019, 7),
+        (0x1020, 7),
+        (0x1030, 1),
     ]
     .into_iter()
     .collect();
-    assert_eq!(taken_code_roots(&image, &data, &decoded), [0x1027]);
+    let span = 0x1000..0x1031;
+    assert_eq!(taken_code_roots(&image, &data, &decoded, span), [0x1027]);
 }
