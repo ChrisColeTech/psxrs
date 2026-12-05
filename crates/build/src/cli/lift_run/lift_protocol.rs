@@ -75,6 +75,7 @@ pub(super) fn execute(
             .map_err(|error| error.to_string())?,
     );
     devices.graphics.stop_registry_on_close(&registry);
+    devices.graphics.report_failures(faults.gpu());
     if continuing {
         // The run goes on into the game, and its calls are compared with nothing. A failed one
         // is reported as it happens.

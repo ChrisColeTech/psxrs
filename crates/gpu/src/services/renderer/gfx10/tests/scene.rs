@@ -89,6 +89,19 @@ pub fn build_placed(packets: &[Vec<u32>], program: &[u8]) -> Result<Option<Made>
     run(packets, &Rendered::default(), (true, true), &memory)
 }
 
+/// As `build`, with `bytes` in memory at `address` (past the programs).
+pub fn build_with(
+    packets: &[Vec<u32>],
+    address: u64,
+    bytes: &[u8],
+) -> Result<Option<Made>, String> {
+    let mut memory = memory();
+    let start = address as usize;
+    memory.0.resize(memory.0.len().max(start + bytes.len()), 0);
+    memory.0[start..start + bytes.len()].copy_from_slice(bytes);
+    run(packets, &Rendered::default(), (true, true), &memory)
+}
+
 fn run(
     packets: &[Vec<u32>],
     rendered: &Rendered,

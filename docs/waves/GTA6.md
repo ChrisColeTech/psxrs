@@ -1124,6 +1124,49 @@ logged_sections` (`PSXRS_LIFT_PROBE`, passes with the new follow).
    (`shader` `formats/gfx10/vector.rs` `modify`): a shader row, handed to the lead. No DCC key
    fill in either run (every target "fast clear 0"), so DCC fast clears still wait for one.
 
+### Past CONTINUE: moves, strips, GPU failures, DCC clears (lead: fix the move row here)
+
+1. **Negated moves** (`shader` `data/gfx10_opcodes.tsv`): `v_mov_b32` takes the negate bit and
+   the VOP3 form (`anls`). rps5e reads a move's source as a float (`translate/vector.rs`
+   `VMovB32` -> `src_f32`), AnyPS5 lists it as a float-source op
+   (`RdnaVectorOpDecoder.cpp:820`); the translator already applies both bits to the sign
+   (`translate/vector.rs`: abs clears bit 31, then neg flips it). Test: `gfx10_operations`,
+   five moves (VOP3 -v0, |v0|, -|v0|; SDWA -v0, |v0|; words built by hand, llvm-mc takes no
+   modifier on a move) against the interpreter; with the old flags the test fails. GTA VI's
+   scan (`gfx10_scan_dumps`) has no move-modifier refusal left; `v_movrels_b32` (169
+   instructions in 27 programs) has no translation rule, a different row (lead).
+2. **Triangle strips** (`gpu` `renderer/gfx10/fixed.rs` `primitives`): type 6 draws as a strip
+   with a list's output primitive (2); restart (0x24b) is still refused by `check_known`. Test
+   `a_triangle_strip_is_drawn_as_a_strip` (refused before).
+3. **A failed GPU job ends the run when it fails** (`gpu` `command_thread.rs` `on_failure`,
+   `lift_run/graphics/queue.rs`, `lift_protocol/faults.rs` `gpu`). t2/t4: the strip refusal
+   was printed, the queue dropped its jobs, and the run went on: the render thread only spins
+   on a label (`Wait 0x1055c00200`, answered inside the image), so the kept failure waited for
+   a graphics call that never came, and GTA VI's watchdog wrote to guest 0 30 s later. Now the
+   command thread tells the run's fault loop at once. Test
+   `the_failure_hook_is_told_without_a_next_call` (once; a late hook is told at once).
+4. **DCC fast clears** (`gpu` `renderer/gfx10/dcc_start.rs`, `platform/render/targets.rs`
+   `ensure_from`). t5: GTA VI blends into the new 3840 x 2160 target `0x80404000000` (keys at
+   `0x80405fe0000`, clear words `0xff000000 0`) before anything drew there. A fast clear only
+   fills the keys; when every key byte holds one clear code (0x00; 0x20 = the register texel;
+   0x40/0x80/0xc0 fixed, rps5e `dcc.rs`, `decode_dcc_clear`), the request carries that colour
+   (`DrawRequest::color_start`) and the device fills the new target with it instead of zeros.
+   Mixed keys, 0xff (uncompressed: texels in memory) and targets without keys stay refused
+   by name. Tests: `each_clear_code_has_its_colour`,
+   `a_new_target_with_cleared_dcc_keys_starts_as_the_clear`; device (opt-in `PSXRS_VULKAN`,
+   bus 04) `a_fast_cleared_new_target_starts_as_its_colour`.
+
+**Runs** (bus 04, `play.py gta6-play`, precheck before each; the owner was at the machine from
+t2 on, so the harness logged dropped window events). t2/t4: the stall above (watchdog at
+141 s / 119 s). t3 (draw log on) stopped at 35 s on a pixel program's `image_sample_a` whose
+V# is built in s[8:11] from more than the draw's words (`resource descriptor`, byte 0x4c):
+an image row, not seen without the draw log (lead). t5: past the strip, the DCC refusal. **t6
+(`aaead30a`):** the first screen at 87 s, Cross taken, and the next frame stops: **the same
+target `0x80404000000` (8_8_8_8 UNORM) is sampled through an SRGB T# (format 130, words
+`04040000 c8200008 021bc3bf 91b00fac 00000000 00700000 006b0000 080405fe`), which
+`Image::is` refuses.** Binding a target through another number type needs a mutable-format
+target image and an SRGB view: device-images' view code, handed to the lead.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

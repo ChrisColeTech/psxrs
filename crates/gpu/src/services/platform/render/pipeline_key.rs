@@ -74,6 +74,8 @@ impl PipelineKey {
             vertex_offset: _,
             scissor: _,
             blend_constants: _,
+            // Filled into a new target before the draw, not part of the pipeline.
+            color_start: _,
         } = request;
         let Viewport {
             x,

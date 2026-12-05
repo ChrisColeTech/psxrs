@@ -3,7 +3,7 @@
 use ash::vk;
 
 use super::RenderDevice;
-use super::zeros::{ZEROS, fill};
+use super::zeros::{Fill, ZEROS, fill};
 use crate::model::Error;
 use crate::services::flushes::Flush;
 use crate::services::new_targets::counted;
@@ -110,6 +110,29 @@ impl RenderDevice {
         };
         self.targets.insert(spec.address, target);
         Ok(())
+    }
+
+    /// `ensure` for a colour target, which holds `start` if nothing has drawn into it yet (a
+    /// DCC fast clear before its first draw, `gfx10/dcc_start.rs`); zeros without one.
+    pub(super) fn ensure_from(
+        &mut self,
+        spec: TargetSpec,
+        start: Option<[f32; 4]>,
+    ) -> Result<(), Error> {
+        self.ensure(spec, false)?;
+        let (Some(color), Some(target)) = (start, self.targets.get_mut(&spec.address)) else {
+            return Ok(());
+        };
+        if !target.fresh {
+            return Ok(());
+        }
+        let value = Fill { color, ..ZEROS };
+        fill(
+            &mut self.fills,
+            &self.context.device,
+            &mut target.image,
+            value,
+        )
     }
 
     /// The top-left `width` x `height` texels of the colour target at `address`, as tight rows

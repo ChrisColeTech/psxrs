@@ -145,7 +145,7 @@ impl RenderDevice {
         self.retention.check()?;
         self.held.descriptors.check()?;
         if let Some(color) = request.color {
-            self.ensure(color, false)?;
+            self.ensure_from(color, request.color_start)?;
         }
         if let Some(depth) = &request.depth {
             self.ensure(depth.target, true)?;

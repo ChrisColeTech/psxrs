@@ -131,6 +131,7 @@ impl Device {
                 height,
                 format: draw.format,
             }),
+            color_start: None,
             depth: None,
             extent: vk::Extent2D { width, height },
             stencil: None,

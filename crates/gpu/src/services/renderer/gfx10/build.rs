@@ -9,7 +9,7 @@ use super::htile::Use;
 use super::modules::Modules;
 use super::reader::Reader;
 use super::resources::Guest;
-use super::{Draw, color, depth, fixed, refuse, resources, stage};
+use super::{Draw, color, dcc_start, depth, fixed, refuse, resources, stage};
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Rendered, Target};
@@ -43,24 +43,6 @@ fn apart(stage: &StageRequest, targets: &[Target]) -> Result<(), Error> {
     Ok(())
 }
 
-/// Checks that the targets may be drawn into. With each is whether the draw uses what it held
-/// before. Nothing is known about that for a new target, because its memory isn't read.
-fn check(targets: &[(Target, bool)], rendered: &Rendered) -> Result<(), Error> {
-    let mut together = Rendered::default();
-    for (target, uses_contents) in targets {
-        together.check(target).map_err(Error::Unsupported)?;
-        together.add(*target);
-        let new = rendered.check(target).map_err(Error::Unsupported)?;
-        if new && *uses_contents {
-            return refuse(format!(
-                "a draw that uses what the target at {:#x} held, and nothing was drawn there",
-                target.address
-            ));
-        }
-    }
-    Ok(())
-}
-
 /// How many layers the view of the draw's target has. More than one needs the device's
 /// `shaderOutputLayer`, which isn't turned on.
 fn layers(reader: Reader<'_>, writes_color: bool) -> Result<u32, Error> {
@@ -86,7 +68,7 @@ pub(super) fn request(
     reader.check_known()?;
     let written = color::written(reader)?;
     let (color, depth) = (color::target(reader)?, depth::depth(reader)?);
-    let rectangle_list = fixed::rectangles(reader, draw.count)?;
+    let (topology, rectangle_list) = fixed::primitives(reader, draw.count)?;
     let mut raster = fixed::raster(reader, rectangle_list)?;
     let clear = depth.as_ref().and_then(|depth| depth.clear);
     let unrestricted = draw.unrestricted_depth;
@@ -95,7 +77,7 @@ pub(super) fn request(
     let mut targets = Vec::new();
     targets.extend(color.map(|(_, target)| (target, blend.enabled)));
     targets.extend(depth.as_ref().map(|depth| (depth.target, clear.is_none())));
-    check(&targets, rendered)?;
+    let color_start = dcc_start::check(&targets, rendered, reader, memory)?;
     let targets: Vec<Target> = targets.into_iter().map(|(target, _)| target).collect();
     let sizes = targets.iter().map(|it| (it.layout.width, it.layout.height));
     let Some(extent) = sizes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1))) else {
@@ -138,6 +120,7 @@ pub(super) fn request(
     let htile = depth.as_ref().and_then(|depth| depth.htile);
     let request = DrawRequest {
         color: color.map(|(spec, _)| spec),
+        color_start,
         depth: depth.as_ref().map(|depth| depth.spec),
         extent: vk::Extent2D {
             width: extent.0,
@@ -149,7 +132,7 @@ pub(super) fn request(
         pixel,
         streams: Vec::new(),
         indices: index_buffer.map(|(bytes, kind)| (StreamBytes::Read(bytes), kind)),
-        topology: vk::PrimitiveTopology::TRIANGLE_LIST,
+        topology,
         count: draw.count,
         instances: draw.state.instances,
         vertex_offset: offset,

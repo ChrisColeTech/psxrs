@@ -2,7 +2,8 @@
 //! an event flag or a semaphore makes no graphics call that could be answered closed (GTA VI
 //! waits in `sceKernelWaitEventFlag` while another thread spins on yields), so the close asks
 //! the registry for its lifecycle stop: the waits break with `LIFECYCLE_STOP`, the guest's
-//! main thread ends, and the run says DONE instead of being ended by its handle.
+//! main thread ends, and the run says DONE instead of being ended by its handle. A failed GPU
+//! job ends the run the same way it is reported (`report_failures`).
 
 use std::sync::{Arc, Mutex, Weak};
 
@@ -48,6 +49,11 @@ impl Graphics {
     /// Breaks the run's blocked waits when the window closes (or now, if it has).
     pub fn stop_on_close(&self, stop: Stop) {
         self.close_stop.set(stop);
+    }
+
+    /// The run's report of a failed queued GPU job (`queue.rs`).
+    pub fn report_failures(&self, failures: super::queue::Failures) {
+        self.queue.report_failures(failures);
     }
 
     /// `stop_on_close` with the registry's lifecycle stop; it holds the registry weakly, so a

@@ -117,6 +117,34 @@ fn wait_ahead_holds_until_frames_end() {
     answer.expect("one or none ahead");
 }
 
+/// A guest that spins on a label makes no next call: the hook is told of the first failure
+/// when it happens (once), and a hook set after it is told at once.
+#[test]
+fn the_failure_hook_is_told_without_a_next_call() {
+    let thread = CommandThread::new().expect("thread");
+    let (tell, told) = mpsc::channel();
+    let tell = Mutex::new(tell);
+    thread.on_failure(Box::new(move |error| {
+        let _ = tell.lock().expect("sender").send(error.detail.clone());
+    }));
+    thread
+        .push(job(|| Err(failure("primitive type 6"))))
+        .expect("queued");
+    thread.push(job(|| Err(failure("second")))).ok();
+    let first = told.recv_timeout(Duration::from_secs(5)).expect("told");
+    assert_eq!(first, "primitive type 6");
+    assert!(
+        told.recv_timeout(Duration::from_millis(100)).is_err(),
+        "only the first"
+    );
+    let (late, heard) = mpsc::channel();
+    let late = Mutex::new(late);
+    thread.on_failure(Box::new(move |error| {
+        let _ = late.lock().expect("sender").send(error.detail.clone());
+    }));
+    assert_eq!(heard.try_recv().expect("at once"), "primitive type 6");
+}
+
 /// The first failure is kept: queued jobs after it are dropped, and every later call answers
 /// it.
 #[test]
