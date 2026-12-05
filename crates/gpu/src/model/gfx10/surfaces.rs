@@ -4,10 +4,9 @@
 //! target, is refused by name.
 //!
 //! reference-matched: rps5e `ps5gpu/src/tiling.rs:231-241` (linear rows; whole 64 KiB blocks)
-//! and AnyPS5 `Execution/src/DisplayBuffer.cpp:147-148` (a block of four-byte texels is
-//! 128 x 128). rps5e does not pad a linear row, and AnyPS5's rule was not read. This takes
-//! whole 256-byte rows, so a range can only be larger than rps5e's. That can refuse a use next
-//! to a target, and never allows one inside it.
+//! and AnyPS5 `Execution/src/DisplayBuffer.cpp:147-148` (a four-byte block is 128 x 128).
+//! rps5e does not pad a linear row; this takes whole 256-byte rows, so a range can only be
+//! larger than rps5e's: that can refuse a use next to a target, never allow one inside it.
 
 use super::stored_images::StoredImages;
 
@@ -17,8 +16,8 @@ pub const DEPTH_BLOCKS: u32 = 24;
 pub const COLOR_BLOCKS: u32 = 27;
 pub const BLOCK_BYTES: u64 = 0x1_0000;
 pub const ROW_ALIGNMENT: u64 = 256;
-/// The texels one block of HTILE is for, and its bytes. reference-matched, the same in both:
-/// rps5e `ps5gpu/src/backend.rs:608` (`htile_metadata_bytes`), AnyPS5 `DepthSurface.cpp:5019`.
+/// An HTILE block's texels and bytes. reference-matched, the same in both: rps5e
+/// `ps5gpu/src/backend.rs:608` (`htile_metadata_bytes`), AnyPS5 `DepthSurface.cpp:5019`.
 const HTILE_TEXELS: (u32, u32) = (1024, 512);
 const HTILE_BLOCK_BYTES: u64 = 0x8000;
 const DCC_TEXELS: (u32, u32) = (512, 512);
@@ -114,8 +113,7 @@ impl Target {
     }
 }
 
-/// The targets drawn into so far, in the order of their first draws, and the images that
-/// dispatches stored to (their addresses and bytes), which the device keeps the same way.
+/// The targets drawn into, in first-draw order, and the images dispatches stored to (kept so).
 #[derive(Debug, Default)]
 pub struct Rendered {
     targets: Vec<Target>,
@@ -126,6 +124,10 @@ impl Rendered {
     /// The target drawn into at exactly this address.
     pub fn at(&self, address: u64) -> Option<&Target> {
         self.targets.iter().find(|target| target.address == address)
+    }
+
+    pub fn targets(&self) -> &[Target] {
+        &self.targets
     }
 
     /// Why the memory must not be used: it is in a target that has been drawn into, or in an

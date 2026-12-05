@@ -92,7 +92,7 @@ fn start(
 
 /// The colour of clear `code` in an 8_8_8_8 target of component `order` (0: red first, 1: blue
 /// first), whose register clear texel is `texel`.
-fn colour(code: u8, texel: [u8; 4], order: u32) -> Option<[f32; 4]> {
+pub(super) fn colour(code: u8, texel: [u8; 4], order: u32) -> Option<[f32; 4]> {
     let unit = |byte: u8| f32::from(byte) / 255.0;
     match code {
         0x00 => Some([0.0; 4]),

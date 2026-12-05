@@ -24,13 +24,14 @@
 
 mod device;
 mod images;
+mod keys;
 mod program;
 
 use std::sync::Mutex;
 
 use shader::{DispatchMemory, DispatchSize, OtherWork, Work};
 
-use super::{Outside, State};
+use super::{Checked, Outside, State};
 use crate::constants::HOST;
 use crate::constants::gfx10_dispatch::{FORCE_START_AT_000, START, USE_THREAD_DIMENSIONS};
 use crate::formats::pm4;
@@ -131,23 +132,35 @@ pub(super) fn run(
             empty.insert(Compute::create(context)?)
         }
     };
-    checked.run(|inputs| {
-        let samplers = dispatch_samplers(&inputs.samplers)?;
-        let execute = |bindings: &[_], memories: &[_]| {
-            if textures.is_empty() && samplers.is_empty() {
-                return compute.run(inputs.spirv, bindings, memories, inputs.groups);
-            }
-            let run = DispatchRun {
-                spirv: inputs.spirv,
-                bindings,
-                memories,
-                groups: inputs.groups,
-                samplers: &samplers,
+    // A fast clear's keys are opened to it (`keys.rs`); all else is checked as before.
+    let filled = keys::filled(module, &bindings, outside)?;
+    let (host, guest) = (outside.source, outside.guest);
+    let check = |address, bytes| keys::check(&filled, (host, guest), address, bytes);
+    let memory = Checked::new(guest, &check);
+    checked
+        .run(|inputs| {
+            let samplers = dispatch_samplers(&inputs.samplers)?;
+            let execute = |bindings: &[_], memories: &[_]| {
+                if textures.is_empty() && samplers.is_empty() {
+                    return compute.run(inputs.spirv, bindings, memories, inputs.groups);
+                }
+                let run = DispatchRun {
+                    spirv: inputs.spirv,
+                    bindings,
+                    memories,
+                    groups: inputs.groups,
+                    samplers: &samplers,
+                };
+                let mut renderer = timed(Phase::Waits, || source.host()?.renderer())?;
+                renderer.dispatch_gfx10(compute, run, &textures, outside.guest)
             };
-            let mut renderer = timed(Phase::Waits, || source.host()?.renderer())?;
-            renderer.dispatch_gfx10(compute, run, &textures, outside.guest)
-        };
-        device::run(execute, outside.memory, inputs, &stored)
-    })?;
-    Ok(())
+            device::run(execute, &memory, inputs, &stored)
+        })
+        .map_err(|error| match error {
+            Error::Guest(reason) => {
+                Error::Guest(format!("the dispatch's program {name}: {reason}"))
+            }
+            other => other,
+        })?;
+    keys::apply(&filled, outside)
 }
