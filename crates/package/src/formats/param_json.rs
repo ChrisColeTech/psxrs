@@ -15,6 +15,23 @@ pub struct ParamJson {
     pub content_id: String,
 }
 
+/// The title's `userDefinedParam<id>` integer, or none when it defines none; a value that is not
+/// a 32-bit integer is an error naming the key. reference-matched: rps5e
+/// `ps5hle/app_content.rs:51-60` (the key; ids 1 to 4).
+pub fn user_parameter(file: &str, bytes: &[u8], id: u64) -> Result<Option<u32>, Error> {
+    let key = format!("userDefinedParam{id}");
+    let value: Value = serde_json::from_slice(bytes)
+        .map_err(|_| Error::new(file, 0, "JSON", Reason::NotASource))?;
+    let Some(field) = value.get(&key) else {
+        return Ok(None);
+    };
+    let fits = |number: &i64| (i64::from(i32::MIN)..=i64::from(u32::MAX)).contains(number);
+    match field.as_i64().filter(fits) {
+        Some(number) => Ok(Some(number as u32)),
+        None => Err(Error::new(file, 0, &key, Reason::NotASource)),
+    }
+}
+
 /// Parses the fields out of `param.json`'s bytes. Every inconsistency is an error naming the
 /// field; nothing is defaulted.
 pub fn parse(file: &str, offset: u64, bytes: &[u8]) -> Result<ParamJson, Error> {

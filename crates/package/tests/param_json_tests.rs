@@ -76,6 +76,17 @@ fn every_missing_field_is_an_error_naming_it() {
 }
 
 #[test]
+fn user_parameters_are_read_by_number() {
+    let json =
+        br#"{"userDefinedParam1": 266768, "userDefinedParam2": -1, "userDefinedParam3": "x"}"#;
+    assert_eq!(param_json::user_parameter("p", json, 1), Ok(Some(266_768)));
+    assert_eq!(param_json::user_parameter("p", json, 2), Ok(Some(u32::MAX)));
+    assert_eq!(param_json::user_parameter("p", json, 4), Ok(None));
+    let error = param_json::user_parameter("p", json, 3).expect_err("a string");
+    assert_eq!(error.field, "userDefinedParam3");
+}
+
+#[test]
 fn bytes_that_are_not_json_are_refused() {
     let error = param_json::parse("param.json", 0, b"not json at all").expect_err("json");
     assert_eq!(error.field, "JSON");
