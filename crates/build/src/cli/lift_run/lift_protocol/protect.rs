@@ -73,6 +73,43 @@ pub(super) fn map(
     Ok(mapped)
 }
 
+/// Places `size` bytes of address space (`RESERVE`): nothing is committed, so the write-watch
+/// tracker has nothing to count. The address, or 0 when the runner had no room (or, with
+/// `check`, found a committed page there).
+pub(super) fn reserve(
+    (channel, thread): (&Channel, u64),
+    memory: &Access,
+    (hint, size, alignment): (u64, u64, u64),
+    check: bool,
+) -> Result<u64, RegistryError> {
+    super::closed::check(&memory.closed, hint, size)?;
+    let request = format!(
+        "RESERVE {hint:x} {size:x} {alignment:x} {:x}",
+        u8::from(check)
+    );
+    let line = channel
+        .transact(thread, &request)
+        .map_err(|error| protocol_error("reserve", error))?;
+    line.strip_prefix("MAPPED ")
+        .and_then(|value| u64::from_str_radix(value, 16).ok())
+        .ok_or_else(|| protocol_error("reserve", line.clone()))
+}
+
+/// Whether every page of the range is committed (`QUERY`).
+pub(super) fn query(
+    (channel, thread): (&Channel, u64),
+    (address, size): (u64, u64),
+) -> Result<bool, RegistryError> {
+    let line = channel
+        .transact(thread, &format!("QUERY {address:x} {size:x}"))
+        .map_err(|error| protocol_error("query", error))?;
+    match line.as_str() {
+        "MAPPED 1" => Ok(true),
+        "MAPPED 0" => Ok(false),
+        _ => Err(protocol_error("query", line)),
+    }
+}
+
 pub(super) fn unmap(
     (channel, thread): (&Channel, u64),
     memory: &Access,

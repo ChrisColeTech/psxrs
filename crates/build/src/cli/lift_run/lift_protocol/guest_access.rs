@@ -13,7 +13,7 @@ use os::watch::{Stamp, Watched};
 use os::{GuestAccess, Protections, RegistryError};
 
 use super::channel::Channel;
-use super::context::decode;
+use super::guest_call::decode;
 use crate::constants::guest::WINDOW_SIZE;
 use crate::services::platform::ProcessMemory;
 

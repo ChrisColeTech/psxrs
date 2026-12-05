@@ -1,5 +1,6 @@
 mod protect;
 mod query;
+mod reserve;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,6 +38,7 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<DirectMemor
     };
     crate::startup_memory_release::register(registry, &memory)?;
     protect::register(registry)?;
+    reserve::register(registry)?;
     query::register(registry, memory.clone())?;
     let allocate_memory = memory.clone();
     let map_memory = memory.clone();

@@ -6,8 +6,9 @@ use std::collections::BTreeSet;
 use crate::constants::relink::PROTOCOL;
 use crate::lift::runner;
 
-/// Protocol 2 keeps the control messages and adds the binary import slots (runner_slots).
-const MESSAGES: [&str; 33] = [
+/// Protocol 2 keeps the control messages and adds the binary import slots (runner_slots); 3 adds
+/// `RESERVE` (address space without memory).
+const MESSAGES: [&str; 34] = [
     "BASE",
     "CALL %u %llx",
     "CALL %u 0 %llx 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 %llx",
@@ -37,6 +38,7 @@ const MESSAGES: [&str; 33] = [
     "RES %llx MAPPED %d\\n",
     "RES %llx MAPPED %llx\\n",
     "RES %llx OK\\n",
+    "RESERVE",
     "RETURN %c %llx",
     "SPAWN",
     "UNMAP",
@@ -59,7 +61,7 @@ fn a_changed_message_needs_a_new_protocol_version() {
     let found: Vec<&str> = messages(&source).into_iter().collect();
     assert_eq!(
         (PROTOCOL, found.as_slice()),
-        (2, MESSAGES.as_slice()),
+        (3, MESSAGES.as_slice()),
         "a message changed: raise constants::relink::PROTOCOL, and list its messages here"
     );
 }
