@@ -3,6 +3,7 @@
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange, OtherAccess};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
+use super::dispatch_records::check_record;
 use super::draw_values::DrawValues;
 use super::memory_access::Place;
 use super::thread_address::{ThreadAddress, ThreadAddresses};
@@ -23,8 +24,15 @@ impl DispatchModule {
     fn needed(&self) -> Vec<bool> {
         let program = &self.shader.ir;
         let mut needed = vec![false; program.values.len()];
-        let places = self.accesses.iter();
-        let mut open: Vec<ValueId> = places.filter_map(|access| access.place.value()).collect();
+        let places = self.accesses.iter().flat_map(|access| {
+            let record = access.record.map(|(index, inside)| [index, inside]);
+            access
+                .place
+                .value()
+                .into_iter()
+                .chain(record.into_iter().flatten())
+        });
+        let mut open: Vec<ValueId> = places.collect();
         while let Some(id) = open.pop() {
             let index = id.0 as usize;
             if let (Some(flag @ false), Some(value)) =
@@ -64,7 +72,8 @@ impl DispatchModule {
                      dispatch's words and the thread's numbers"
                 ));
             };
-            let last = address.last(threads.largest);
+            check_record(access, descriptors, &addresses, threads)?;
+            let last = threads.last(address);
             let end = last.map(|last| u64::from(last) * unit + DWORD);
             let size = descriptors.size(binding).unwrap_or(0).min(range.bytes);
             if end.is_none_or(|end| end > size) {

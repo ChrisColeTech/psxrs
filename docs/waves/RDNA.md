@@ -971,3 +971,139 @@ of 128 (0 of 61 compute), and the modules are the same: the fingerprint over all
 
 X7.md's two unknown encodings in a Gravity Rush 2 program, operand 249 and class prefix
 110011, have the numbers of SDWA and of gfx10's VOP3P. Not checked any further.
+
+## W-BUFFERS for GTA VI (PPSA38500), reopened 2026-12-05
+
+Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, base `54e0f982`, merged with
+`gameplay-60fps` at `882c3373`. Owner: GPU compute must run, because GTA VI needs it.
+
+### Where GTA VI's programs are
+
+- **`app0/shaders.rpf`** (RPF9, 246 MB): the table of contents is encrypted, but every
+  program is stored whole, object and code: 18,272 objects and 18,272 footers. Found by
+  their bytes (`find_agc_programs`, now indexed by hash). 35 objects are the halves of
+  fused shaders (stage 4: 21, 6: 10, 8: 4; rps5e names 3-7 `agc/shader.rs:56-63`); they are
+  listed and skipped (`AgcPrograms::unread`), with their 35 footers.
+- **`source/eboot.bin`**: 725 programs (694 compute, 28 pixel, 3 vertex).
+- The other archives under 2 GB hold no shader object (checked by their bytes). The eight over
+  2 GB (levels, audio, anim, movies...) weren't read.
+- **New footer field: `+24` is the size of a constant block** between the code and the debug
+  block, which then starts at `align16(align16(code) + size)`. 587 of 18,997 footers have one
+  (Tetris: none). Checked on every footer of both files; the shader readers and the queue's
+  code reader (`renderer/gfx10/code.rs`) take it.
+- **18,340 distinct programs** (by code and object): compute 3,822 (2,002 wave32, 1,820
+  wave64), pixel 7,638 (999 wave32), vertex 6,880. 34,701,165 instructions.
+
+### Step 1: the static scan
+
+`PSXRS_GFX10_TITLE=<GTA VI folder> cargo test --release -p shader --test gfx10_scan_dumps --
+--nocapture` (10 s; `PSXRS_GFX10_ONLY=<names or hashes>` for some programs). Each instruction is
+cut by its encoding's length (`gfx10_support/lengths.rs`; 46 programs checked against LLVM's
+split, 0 disagreements), decoded alone, lowered and looked up. LLVM names one sample of each
+form. The full list (uses / programs per form and reason) is `target/shader-gfx10-scan.txt`;
+counts only, no title code.
+
+| | Programs | With a rule for every instruction (start, then after this batch) | Forms without a rule |
+|---|---|---|---|
+| compute | 3,822 | 12, then 68 | 441, then 413 |
+| pixel | 7,638 | 407, then 490 | 309, then 287 |
+| vertex | 6,880 | 0, then 0 (the primitive prologue's forms are counted) | 213, then 188 |
+
+**What stops compute, by size** (programs that have the form, of 3,822):
+
+| Group | Forms (programs) | Note |
+|---|---|---|
+| wave32 | 2,002 programs | refused at entry; `s_*_saveexec_b32`, `s_andn2_b32` on EXEC_LO |
+| LDS and barriers | RSRC2 LDS in 544 entry states; 33 DS forms (`ds_read/write_addtid_b32` 781, `ds_write_b32` 468) | needs shared memory and group barriers (the lockstep rule) |
+| cross-lane | `v_readlane_b32` 1,366, `v_writelane_b32` 930, DPP 671, `ds_bpermute_b32` 34 | the one-lane model has no rule; needs subgroups sized to the wave |
+| packed math | 11 VOP3P forms; `v_fma_mix_f32` 1,811 | |
+| scalar ALU | `s_andn2_b32` 1,962, `s_brev_b32` 1,863, `s_bitcmp1_b32` 1,779, `s_cmp_gt_u32` 1,757, `s_not_b32` 1,712, `s_nor_b32` 1,536... | table rows and gfx7 rules |
+| vector ALU | `v_cmpx_ne_u32` 2,397, `v_max3_f32` 2,000, `v_cvt_f32_ubyte0-3` ~1,900, `v_bfe_i32` 1,898, `v_mad_u32_u24` 1,459, SDWA forms of `v_mov/and/rcp/lshl/...` | |
+| scalar loads | `s_buffer_load_dword*` with a register and a constant offset, ~2,035 | lowering refusal |
+| images | `image_store` 1,839, `image_sample_l` 1,761, `image_sample_lz` 1,677, `image_get_resinfo` 1,438, `image_load` D1 1,213 and D2Array 701 | also need the device path below |
+| memory | `tbuffer_load_format_xy` 1,495, `global_load_dword` 1,208, `buffer_atomic_add` 682, `buffer_store_format_x` 1,448 | |
+| group size | 114 programs over 128 threads (256, 1,024) | this crate's own limit; the device takes 1,024 |
+
+### Step 2: buffers in the translator
+
+- **`idxen` dword loads and stores** carry their record (`RecordAccess`: index and offset in
+  the record). A buffer with a stride is accessed only with `idxen`; the dispatch's check
+  limits every access's index to the V#'s record count and its dword to its record. That is
+  in range under gfx7's rule and gfx10's range checks 0 and 1; checks 2 and 3 with a stride
+  are refused, and so is an index into a V# with no stride (check 1 would compare it).
+- **A size in threads** bounds an address by the threads that run, when the address grows
+  with a thread's place (group times size plus number), not by the rounded-up groups.
+- gfx10 dword stores x1-x4 and loads/stores with no address register lower to gfx7's.
+- The 32-bit compares that write a mask (float 0-15, `i32` 0x80-0x87, `u32` 0xc0-0xc7) and
+  `v_subrev_f32`: gfx10 numbers them as gfx7 does (`gfx10_compares`, llvm-mc's words).
+- `DispatchModule::buffer_memory` gives a dispatch's bindings from its V#s.
+
+**Compute programs compiling (X of 3,822):** 0 dispatchable at the start (3 that store nothing
+compile with `compile`); after idxen **25** (3 + 22 with a dispatch check); the compares
+add none on their own. Graphics: 533 → 566. Tetris unchanged (67 of 128, fingerprint
+`250ba8c7d6bdb8a3`, now 4 compute with a check); PS4 unchanged (7,811 modules, fingerprint
+`e25a52b21ceb6470`, the same module list before and after, all eight titles in the folder).
+
+### Step 3: dispatch on the device
+
+`services/gfx10/dispatch/`: `DISPATCH_DIRECT` and `DISPATCH_INDIRECT` (groups read at their
+packet) on the graphics queue and the compute queues. The program comes from the registers
+(`COMPUTE_PGM_LO/HI`, RSRC1/2, NUM_THREAD, checksum, USER_DATA) and its code from memory;
+`compile_dispatch` (cached per code and state), the check, then `platform::Compute` (moved
+from the tests): each binding's guest memory is copied in, the dispatch runs and is waited
+for, and the dwords it changed in a stored binding are written back. Render-target memory is
+refused (`Checked`). A module that stores nothing is compiled and checked, not run.
+
+**Order and other work** (module doc in `dispatch/mod.rs`): a buffer runs in order on the
+submitting thread and a compute buffer runs between graphics buffers under the graphics lock,
+so the dispatch is complete before the next packet; draws read their memory when recorded
+and never write guest memory. So same queue, other queues and GPU copies are `Known([])`.
+**The game's threads are stated `Known([])` too:** the queue can't see them, and a thread
+writing memory a running dispatch uses races on the console as well. This is the one input
+the queue doesn't show; the lead should review it.
+
+**Proven on bus 02** (RTX 5090, validation layer on, no message):
+- `gpu gfx10_dispatch_title`: GTA VI's `eboot.bin@a412be0` (copies one dword per thread,
+  records of 4 bytes, `idxen`), read from the title and run through the AGC submit call,
+  `DISPATCH_DIRECT` with a size in threads (1,000): **1,000 records, 0 bytes wrong, 0 written
+  past them**; with 999 records the dispatch is refused by name and nothing is written.
+- `gfx10_dispatch` (16 dispatches) and `gfx10_lanes` (46,080 threads): unchanged, 0 wrong.
+- `gfx10_indirect` (CPU): a dispatch with no program stops by name; one that only ends runs
+  with no device, also indirect; one that stores passes its check and needs a device.
+
+### GTA VI's first dispatch (run `buffers-2`, bus 02, 13 s)
+
+`gta6-smoke` with the branch host stops at the first dispatch, `[5, 5, 33]` groups of 8 x 8 x 1,
+program **`373d02fd` = `shaders.rpf@9e93be9`** (1,936 instructions, wave64, 4 user words, no
+LDS). With this batch it decodes and lowers to its end **except `image_store`**. Its T#s (read
+in a diagnostic run, not committed):
+- it loads two texels of a **2D, 1 x 1, format 56 (`8_8_8_8_UNORM`), swizzle mode 5
+  (`SW_4KB_S`)** image;
+- it stores **a 3D volume, 33 x 33 x 33, format 71 (`16_16_16_16_FLOAT`), `SW_4KB_S`**
+  (a lookup volume); the dispatch has 40 x 40 x 33 threads, so threads past 33 store out of
+  range, which the console drops.
+
+So it needs, in order: (1) `image_store` in the translator (3D, dmask 0xf, float data,
+format from the T#); (2) images in the dispatch's check (an image store must not overlap
+anything else; out-of-range texel stores dropped, i.e. a robust-image or bounds guard in the
+module); (3) images on the device path: a 2D T# read from guest memory with `SW_4KB_S`
+detiling, and the 3D target **kept on the device like a render target** (the draws that
+sample it would otherwise need gfx10 3D tiling and 3D textures, which `Image::from_words`
+refuses: only 2D, linear, formats 1 and 56 are taken today). That last part is in the
+picture agent's files (`renderer/gfx10`, `model/gfx10/descriptors.rs`).
+
+### Changed outside this wave's files
+
+`renderer/gfx10/code.rs` (the constant block in the footer; `read` is `pub(crate)` for
+dispatches) and `renderer/gfx10.rs` (`pub(crate) mod code`): two small changes in the picture
+agent's area. `model/gfx10.rs` and `formats/gfx10/draws.rs`: dispatch commands keep their
+initiator. `gfx10/counts.rs`: a dispatch count.
+
+### Handover (next, in order)
+
+1. `image_store` (translator + backend storage image, OpImageWrite; format from the T#),
+   then the check and device path for images as above, with the picture agent for the kept
+   3D image. A gpu test with `373d02fd` and synthetic T#s, then `gta6-smoke` on bus 02.
+2. The scalar and vector ALU groups of the scan (table rows plus gfx7 rules).
+3. Wave32 entry, `s_buffer_load` with register + constant offset, then LDS with barriers and
+   the cross-lane group (subgroups), which need a design note first.

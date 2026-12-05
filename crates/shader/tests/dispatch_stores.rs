@@ -62,8 +62,14 @@ fn compile_refuses_a_store_in_every_stage() {
 
 #[test]
 fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
+    // An index compiles: the check needs a V# with a stride for it (`dispatch_records`).
+    let idxen = [&[OFFSET][..], &[0xe070_2000, 0x8000_0001]].concat();
+    let error = reason(dispatched(&idxen));
+    assert!(
+        error.contains("an index into a V# with no stride"),
+        "idxen: {error}"
+    );
     for (name, words) in [
-        ("buffer_store_dword idxen", [0xe070_2000, 0x8000_0001]),
         ("buffer_store_dword addr64", [0xe070_8000, 0x8000_0001]),
         ("tbuffer_load_format_x", [0xeba0_1000, 0x8001_0001]),
     ] {

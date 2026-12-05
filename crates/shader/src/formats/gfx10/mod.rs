@@ -3,6 +3,7 @@
 
 mod image;
 mod lower;
+pub(crate) use lower::lower as lower_one;
 mod memory;
 mod operand;
 mod prologue;

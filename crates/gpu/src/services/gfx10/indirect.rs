@@ -9,12 +9,13 @@
 //!   the hardware's own writes do; the draw index (indexed, when asked for) is 0. A value
 //!   that is not 0 with no register to go to stops by name. The instances count for this draw
 //!   only. No count or no instances draws nothing.
-//! - A **dispatch** stops by name: compute programs do not run on the device yet.
+//! - A **dispatch** runs on the device (`dispatch`); an indirect one reads its groups when it
+//!   runs, at its offset from the dispatch base (graphics) or at its address (compute).
 //!
 //! Each reads guest memory through the queue's checked view. reference-matched: rps5e
 //! `agc/pm4/interp.rs` (`draw_packet`, `set_base`), `agc/builders.rs:36-92`.
 
-use super::{Outside, State, device};
+use super::{Outside, State, device, dispatch};
 use crate::formats::pm4;
 use crate::model::Error;
 use crate::model::gfx10::{Bank, Command, DrawSource};
@@ -64,25 +65,25 @@ pub(super) fn run(
             registers,
             ..
         } => indirect(state, outside, indexed, offset, registers)?,
-        Command::Dispatch { groups } => {
-            return Err(stopped(format!("of {groups:?} groups")));
+        Command::Dispatch { groups, initiator } => {
+            dispatch::run(outside, state, groups, initiator)?;
         }
-        Command::DispatchIndirect { at, from_base } => {
+        Command::DispatchIndirect {
+            at,
+            from_base,
+            initiator,
+        } => {
             let at = if from_base {
                 state.bases.dispatches + at
             } else {
                 at
             };
-            return Err(stopped(format!("with its groups at {at:#x}")));
+            let groups = dispatch::groups_at(outside, at)?;
+            dispatch::run(outside, state, groups, initiator)?;
         }
         _ => return Ok(false),
     }
     Ok(true)
-}
-
-fn stopped(which: String) -> Error {
-    let reason = "compute programs do not run on the device yet";
-    Error::Driver(format!("a gfx10 dispatch {which}: {reason}"))
 }
 
 /// Puts `value` in shader register `register`, or stops when it has none to go to.

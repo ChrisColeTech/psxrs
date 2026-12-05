@@ -62,13 +62,17 @@ pub(super) fn command(
             }
         }
         (DISPATCH_DIRECT, _, &[x, y, z, initiator]) if dispatching(initiator) => {
-            Command::Dispatch { groups: [x, y, z] }
+            Command::Dispatch {
+                groups: [x, y, z],
+                initiator,
+            }
         }
         (DISPATCH_INDIRECT, _, &[offset, initiator]) if dispatching(initiator) => {
             let at = u64::from(offset);
             Command::DispatchIndirect {
                 at,
                 from_base: true,
+                initiator,
             }
         }
         (DISPATCH_INDIRECT, _, &[low, high, initiator]) if dispatching(initiator) => {
@@ -76,6 +80,7 @@ pub(super) fn command(
             Command::DispatchIndirect {
                 at,
                 from_base: false,
+                initiator,
             }
         }
         (INDEX_BUFFER_SIZE | DRAW_INDEX_2 | DRAW_INDIRECT | DRAW_INDEX_INDIRECT, ..)

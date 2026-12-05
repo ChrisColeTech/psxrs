@@ -91,6 +91,19 @@ pub struct Program {
     pub formatted: Vec<FormattedLoad>,
     /// Where each gfx7 untyped load's V# is, in program order (`UntypedFormat`).
     pub untyped: Vec<WordPath>,
+    /// A compute program's dword accesses with `idxen`, by the value that places them.
+    pub records: Vec<RecordAccess>,
+}
+
+/// A dword a compute program loads or stores with `idxen`: `place` is the load's dword number
+/// or the store's byte offset, which is `index` times the V#'s stride plus `inside`. A
+/// dispatch's check needs the two apart, because the console's range check takes them apart.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RecordAccess {
+    pub place: ValueId,
+    pub index: ValueId,
+    /// The dword's first byte from the start of its record.
+    pub inside: ValueId,
 }
 
 impl Program {

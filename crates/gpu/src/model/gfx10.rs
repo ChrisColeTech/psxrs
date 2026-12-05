@@ -135,9 +135,10 @@ pub enum Command<'a> {
         registers: u64,
         initiator: u32,
     },
-    /// `DISPATCH_DIRECT`: thread groups in x, y and z.
+    /// `DISPATCH_DIRECT`: thread groups in x, y and z (threads, when the initiator says so).
     Dispatch {
         groups: [u32; 3],
+        initiator: u32,
     },
     /// `DMA_DATA`: `bytes` bytes from the source to `destination`; none is a prefetch, which
     /// moves nothing.
@@ -151,5 +152,6 @@ pub enum Command<'a> {
     DispatchIndirect {
         at: u64,
         from_base: bool,
+        initiator: u32,
     },
 }

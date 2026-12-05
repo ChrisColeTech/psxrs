@@ -5,8 +5,8 @@ use crate::constants::agc::{
     OBJECT_SHADER_COUNT, OBJECT_SHADER_SIZE, OBJECT_SIGNATURE, OBJECT_SPECIALS,
     OBJECT_SPECIALS_SIZE, OBJECT_STAGE, PIXEL_INPUT_CONTROL, PIXEL_WAVE32, REGISTER_BYTES,
     SEMANTIC_BYTES, SEMANTIC_LIMIT, SPECIALS_BYTES, SPECIALS_DISPATCH, SPECIALS_DRAW,
-    SPECIALS_PRIMITIVE, SPECIALS_STAGES, SPECIALS_USER_DATA, SPECIALS_USER_VGPRS, STAGES_ENABLE,
-    STAGES_GEOMETRY_WAVE32,
+    SPECIALS_PRIMITIVE, SPECIALS_STAGES, SPECIALS_USER_DATA, SPECIALS_USER_VGPRS, STAGE_LAST_READ,
+    STAGES_ENABLE, STAGES_GEOMETRY_WAVE32,
 };
 use crate::model::gfx10::WaveSize;
 use crate::model::{AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage, Error};
@@ -120,6 +120,15 @@ fn wave(
     } else {
         WaveSize::Wave32
     })
+}
+
+/// The stage number of the object at the start of `view` when `read` doesn't read it: hull
+/// and the halves of fused shaders (rps5e `agc/shader.rs:56-63` names 3 to 7; GTA VI also
+/// has 8).
+pub(super) fn unread_stage(view: &View<'_>) -> Result<Option<u8>, Error> {
+    view.expect(0, OBJECT_SIGNATURE, "shader object signature")?;
+    let stage = view.byte(OBJECT_STAGE, "stage")?;
+    Ok((stage > STAGE_LAST_READ).then_some(stage))
 }
 
 /// Reads the shader object at the start of `view`, which may run past its end.

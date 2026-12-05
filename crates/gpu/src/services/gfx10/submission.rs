@@ -69,6 +69,7 @@ impl Core {
             memory: &memory,
             guest,
             source,
+            dispatches: &self.dispatches,
             counts: &self.counts,
             points: &self.points,
         };

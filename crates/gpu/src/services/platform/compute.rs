@@ -1,11 +1,13 @@
-//! Runs one compute module with any number of buffers and any number of groups.
+//! Runs one compute module with any number of buffers and any number of groups: the PS5's
+//! dispatches (`services/gfx10/dispatch`) and the compute tests. Each run copies its memories
+//! in, waits for the device and copies them out.
 
 use std::sync::Arc;
 
 use ash::vk;
 
+use super::compute_objects::Objects;
 use super::context::Context;
-use super::objects::Objects;
 use super::resources::{Commands, HostBuffer};
 use crate::model::Error;
 
@@ -50,8 +52,7 @@ pub(crate) struct Compute {
 }
 
 impl Compute {
-    pub fn create(context: Context) -> Result<Self, Error> {
-        let context = Arc::new(context);
+    pub fn create(context: Arc<Context>) -> Result<Self, Error> {
         let commands = Commands::create(&context)?;
         Ok(Self { context, commands })
     }

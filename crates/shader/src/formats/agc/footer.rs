@@ -2,7 +2,8 @@ use super::view::View;
 use crate::constants::DWORD_BYTES;
 use crate::constants::agc::{
     CHECKSUM_COMPUTE, CHECKSUM_GEOMETRY, CHECKSUM_OFFSET_MASK, CHECKSUM_PIXEL, DEBUG_ALIGNMENT,
-    DEBUG_MAGIC, FOOTER_BYTES, FOOTER_CODE_BYTES, FOOTER_HASH, FOOTER_MAGIC, OBJECT_SHADER,
+    DEBUG_MAGIC, FOOTER_BYTES, FOOTER_CODE_BYTES, FOOTER_DATA_BYTES, FOOTER_HASH, FOOTER_MAGIC,
+    OBJECT_SHADER,
 };
 use crate::model::{AgcProgram, AgcShader, AgcStage, Error};
 
@@ -66,7 +67,14 @@ pub(super) fn code<'a>(text: &View<'a>, checksum: Checksum) -> Result<View<'a>, 
         );
         return Err(footer.error(FOOTER_CODE_BYTES, "code size", reason));
     }
-    let debug = length.next_multiple_of(DEBUG_ALIGNMENT);
+    // Constants the code reads may follow it (GTA VI); the debug block comes after them.
+    let data = footer.size(FOOTER_DATA_BYTES, "constant block size")?;
+    let debug = length
+        .next_multiple_of(DEBUG_ALIGNMENT)
+        .checked_add(data)
+        .map(|end| end.next_multiple_of(DEBUG_ALIGNMENT))
+        .filter(|debug| *debug <= checksum.offset)
+        .ok_or_else(|| footer.error(FOOTER_DATA_BYTES, "constant block size", "too large"))?;
     text.expect(debug, DEBUG_MAGIC, "debug block signature")?;
     text.part(0, length, "code")
 }

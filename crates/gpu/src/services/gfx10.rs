@@ -21,6 +21,7 @@ mod checked;
 mod counts;
 mod describe;
 mod device;
+mod dispatch;
 mod effects;
 mod flow;
 mod indirect;
@@ -55,6 +56,8 @@ pub(crate) struct Core {
     compute: Mutex<BTreeMap<u32, Option<State>>>,
     /// Where draws run. Without one, a draw is refused.
     source: Option<Arc<dyn HostSource>>,
+    /// The dispatches' modules and compute objects, for every queue.
+    dispatches: dispatch::Dispatches,
     counts: Counts,
     /// How many points there have been where the CPU can act on what the GPU did, or the GPU
     /// on what the CPU did: the start of each buffer, and each command that does something
@@ -83,6 +86,7 @@ struct Outside<'a> {
     memory: &'a dyn GuestAccess,
     guest: &'a dyn GuestAccess,
     source: Option<&'a dyn HostSource>,
+    dispatches: &'a dispatch::Dispatches,
     counts: &'a Counts,
     points: &'a AtomicU64,
 }
@@ -103,6 +107,7 @@ impl Gfx10Queue {
             state: Mutex::new(None),
             compute: Mutex::new(BTreeMap::new()),
             source,
+            dispatches: dispatch::Dispatches::default(),
             counts: Counts::default(),
             points: AtomicU64::new(0),
         };

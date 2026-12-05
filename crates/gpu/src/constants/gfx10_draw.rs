@@ -144,6 +144,8 @@ pub const FOOTER_MAGIC: [u8; 8] = *b"barefoot";
 pub const FOOTER_BYTES: usize = 48;
 pub const FOOTER_HASH: usize = 8;
 pub const FOOTER_CODE_BYTES: usize = 20;
+/// The size of the constants between the code and the debug block.
+pub const FOOTER_DATA_BYTES: usize = 24;
 pub const DEBUG_MAGIC: [u8; 4] = *b"sl00";
 pub const DEBUG_ALIGNMENT: usize = 16;
 /// The most a program may span up to its footer.
