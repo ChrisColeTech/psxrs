@@ -950,3 +950,52 @@ needs a dispatch or stops by name at `GetDispatchPackets`), one `gta6-smoke` per
 
 Slips: none (no sed; one uncommitted `vfs.rs` edit for the relative path was reverted when the
 lead gave that fix to the picture track).
+
+## Imports track, batch 13 (branch `wave-gta6`, from `9a7d645b`)
+
+**The import list: 46 → 2** (`target\gta6\bringup-b13b.txt`). Each group, its commit, its
+facts; gate per commit: fmt, os clippy, the group's tests; `cargo test -p os` at the end.
+
+| Group | Commit | What each call does |
+|---|---|---|
+| AppContent add-ons (5 of 7) | `96623052` | Mount, Delete, EnqueueDownload, GetAddcontDownloadProgress: the label's 3 padding bytes must be 0 (SDK 18.00, past both of AnyPS5's thresholds), then NOT_FOUND: none installed; Unmount NOT_FOUND |
+| NpAuth 6 | `794b858d` | 16 asynchronous requests (rps5e ids), one authorization each, SIGNED_OUT or ABORTED through the poll after one RUNNING; parameter sizes and fields checked |
+| VideoOut 5 | `eb468269` | one port: Set/ClearFlipMaster INVALID_HANDLE or UNSUPPORTED_OPERATION; start points kept; WaitBeforeInput waits for queued flips (by flip argument stops by name: the port keeps no completed-argument record, the flip path's); SubmitChangeBufferAttribute2 takes the same attribute again, a change stops by name (present path) |
+| PSML MFSR2 9 | `9bde077f` | **the base PS5's answer**: Init UNSUPPORTED_CONSOLE, the rest NOT_INITIALIZED (rps5e, from the firmware's library). Chosen over a real or pass-through upscaler: psxrs is a base PS5 everywhere else (no Trinity mode), and a working PSSR would tell the title it runs on a Pro |
+| UDS 3 | `251d78b4` | property values typed (int32, float32 from xmm0, string); AbortHandle 0 (nothing in flight) |
+| Voice 3, ImeDialog 5 | `be7c3ba4` | Voice: no Init is imported, so NOT_INITIALIZED; ImeDialog: Init with a parameter stops by name, status NONE, result/term NOT_IN_USE, panel sizes per rps5e (AnyPS5 answers 1920 x 1080) |
+| LibcInternalExt 2, Font 2, Http 1 | `927a19f6` | heap reports (the console's lines; a null heap stops); CloseFont INVALID_FONT_HANDLE (no font is ever opened), bidi level from the flags; UriEscape (both references agree) |
+| AvPlayer 2, AudioOut 1 | `04e128a3` | InitEx (PS5 0x230-byte data, PS4 form); JumpToTime checked, a real jump stops by name (no seek in the host decoder); pad-speaker mix level scales the samples |
+
+**Left: 2**, `sceAppContentTemporaryDataGetAvailableSpaceKb` and
+`...DownloadDataGetAvailableSpaceKb`: they need the host folder behind `/temp0` and `/download0`
+(added `HostStore` mounts; `Vfs::host_path` serves only `/app0`, `/data`, `/temp`) for its free
+space (`services::platform::free_bytes`), and the used size of `/download0` against
+`downloadDataSize` (512 MiB). A filesystem-layer change: question to the lead.
+
+**Runs** (bus 02, owner idle, no other game, both cards idle):
+
+| Run | Host | Stop |
+|---|---|---|
+| b13-auth-video | `eb468269` + picture's `/app0` fix | 13.1 s, a gfx10 dispatch (compute not on the device yet) |
+| b13-libs | `04e128a3` + W-BUFFERS' device compute | 12.9 s, compute program `373d02fd` at byte `0x31d4`: `image_store` has no gfx10 rule (W-BUFFERS) |
+
+No run stopped on any import of this batch.
+
+**Inline packets** (`5f9a1a9c`). The submission dump now follows each
+`INDIRECT_BUFFER` once and ends with an opcode count. Dumps of submits 0-7, 150-157 and 165-170
+(170 is the one that stops; 22 submits, 65 buffers): every opcode is one the builders write and
+the decoder has a rule for: **inline-opcode gap 0**. Counts (0-7 and 150-157): SET_CONTEXT_REG
+table 384, SET_SH_REG 122, SET_UCONFIG_REG 112, RELEASE_MEM 108, SET_SH_REG table 92,
+EVENT_WRITE 80, ACQUIRE_MEM 79, DRAW_INDEX_AUTO 61, WAIT_REG_MEM 48, SET_UCONFIG table 31,
+INDIRECT_BUFFER 31, NOP 16 (14 wait-until-safe, 1 plain, 1 flip), NUM_INSTANCES 16,
+PFP_SYNC_ME 16, REWIND 15; submit 170 adds the first DISPATCH_DIRECT ([5, 5, 33]). Each
+frame's chain ends with a 0-word jump to address 0, which the title patches for the next frame.
+Field-level forms are the decoder's (the 12 refusals listed above); none was hit. Dumps:
+`target\gta6\agc-from{0,150,165}` (not in git; runs with `PSXRS_GPU_BUS=02`,
+`PSXRS_AGC_DUMP` and `PSXRS_AGC_DUMP_FROM`, `psxrs-build play <package> --test-run <folder>`).
+
+Note: commit `794b858d` (NpAuth) took all of `ps5_hle.rs`, including the VideoOut module
+lines, so it builds only with `eb468269` after it.
+
+Slips: none.
