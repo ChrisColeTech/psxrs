@@ -87,5 +87,24 @@ correct it. Size: S (hours), M (a day), L (days).
 | 12 | Speed | toward 60 fps once it plays; GTA VI's draw count is far above Tetris's | L | relink |
 
 Only #2 changes generated code; everything after it is host, runner or library work that a relink
-brings in (12 s). So #2 is done first and alone, and any other header or translator change found
-before its rebuild goes into the same rebuild.
+brings in (12 s).
+
+## Since the plan (2026-12-05)
+
+- **#2 moved to W-ABI** (lead, owner's direction): code changes must stop forcing game rebuilds,
+  so W-ABI separates the game objects from runtime code and owns `psxrs_cpu.h`, the runner, the
+  cache and the guest bound. This wave's bound change (`21568aab`: an 8.5 TiB bound and a 1 TiB
+  mapped window) was reverted (`46734584`); the per-package bound it led to (a 256 GiB header
+  byte-identical to today's for old packages, 8.5 TiB for a PS5 title's next full build, Tetris
+  included, the runner reading the span from the package's own header) was handed over unbuilt.
+  GTA VI's second build was stopped by PID about 10 minutes in; it builds once, after W-ABI
+  merges. Until then there are no GTA VI runs, and this wave's runs (bus 02) wait for that build.
+- The bound costs little where it applies: one GTA VI chunk compiled at `-O3` with the 256 GiB
+  and the 8.5 TiB bound came to 179,815 and 180,540 lines of assembly (+0.4%), 10,709 and 11,110
+  `movabs`. Not a run measurement.
+- **Done since, relink-only (crates/os), each with unit tests:** `sceKernelMtypeprotect`,
+  `sceKernelMlock` (`b4abe998`); the APR file ids, eight resolve forms, stat and size
+  (`9447a2c4`); APR command buffers and their engine (`51cbfb41`): construct, `SetBuffer`,
+  `Reset`, offsets, reads, address writes, counter writes and waits at the console's record
+  sizes, submissions on a host worker over guest memory with seven priorities, results and waits
+  by id. Counter forms other than a plain 32-bit counter fail by name.
