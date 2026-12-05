@@ -1,11 +1,41 @@
 #![allow(clippy::expect_used)]
 
-//! The size of a read-back. Nothing here uses a device: a copy into a buffer that is too
-//! small is never made.
+//! The size of a read-back, with no device: a copy into a buffer that is too small is never
+//! made. Opt-in (`PSXRS_VULKAN=1`): a whole target taken back, four bytes or one a texel.
 
 use ash::vk;
 
+use super::super::super::requests::{AT, SIDE, device, draw};
 use super::read_bytes;
+
+/// A drawn target is taken whole, in its own bytes, and the device keeps it no longer: a
+/// second take and a read find nothing. Run with the validation layer.
+#[test]
+fn a_taken_target_is_all_its_texels_and_then_gone() {
+    let Some(mut device) = device() else { return };
+    let formats = [
+        (vk::Format::R8G8B8A8_UNORM, vec![255, 0, 128, 255]),
+        (vk::Format::B8G8R8A8_UNORM, vec![128, 0, 255, 255]),
+        (vk::Format::A8_UNORM_KHR, vec![255]),
+        (vk::Format::R8_UNORM, vec![255]),
+    ];
+    for (format, texel) in formats {
+        let mut request = draw((AT, SIDE), [1.0, 0.0, 128.0 / 255.0, 1.0], SIDE);
+        request.color.as_mut().expect("a target").format = format;
+        device.draw(&request).expect("drawn");
+        let taken = device.take_target(AT).expect("taken").expect("a target");
+        assert_eq!(
+            taken.len(),
+            (SIDE * SIDE) as usize * texel.len(),
+            "{format:?}"
+        );
+        for (index, found) in taken.chunks_exact(texel.len()).enumerate() {
+            assert_eq!(found, texel.as_slice(), "{format:?}: texel {index}");
+        }
+        assert_eq!(device.take_target(AT).expect("none"), None, "{format:?}");
+        assert_eq!(device.read_target(AT, SIDE, SIDE).expect("none"), None);
+    }
+}
 
 /// A target of eight bytes a texel (`R32G32_SFLOAT`) is refused by name. It used to get a
 /// buffer for four, half of what the copy writes.

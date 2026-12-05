@@ -8,6 +8,7 @@
 mod build;
 pub(crate) mod code;
 mod color;
+pub(crate) mod dcc_fill;
 mod dcc_start;
 mod depth;
 mod depth_log;
@@ -23,6 +24,7 @@ mod reader;
 mod resources;
 mod stage;
 pub(crate) mod stored_back;
+mod target_back;
 
 use os::GuestAccess;
 use stored_back::Wanted;
@@ -47,6 +49,8 @@ pub(crate) struct Draw<'a> {
     /// Whether the device takes a viewport whose depths go outside 0 to 1, and clamps depth to
     /// a range of its own.
     pub unrestricted_depth: bool,
+    /// Whether the device has the alpha-only format (`Supported::alpha_targets`).
+    pub alpha_targets: bool,
 }
 
 impl DeviceRenderer {

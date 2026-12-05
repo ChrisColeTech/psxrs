@@ -61,6 +61,8 @@ pub struct MemoryAccess {
     pub place: Place,
     /// With `idxen`: the record's index and the dword's first byte inside it.
     pub record: Option<(ValueId, ValueId)>,
+    /// An `s_buffer_load`'s dword (`Program::scalar`): no record rule.
+    pub scalar: bool,
 }
 
 /// Whether an operation may write memory. Every one but these counts, one added later
@@ -138,6 +140,7 @@ pub(crate) fn accesses(
             stores: false,
             place,
             record: place.value().and_then(record),
+            scalar: place.value().is_some_and(|id| program.scalar.contains(&id)),
         });
     }
     for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
@@ -161,6 +164,7 @@ pub(crate) fn accesses(
                 stores: true,
                 place,
                 record: None,
+                scalar: false,
             });
             continue;
         }
@@ -177,6 +181,7 @@ pub(crate) fn accesses(
             stores: true,
             place: Place::Byte(*byte_offset),
             record: record(*byte_offset),
+            scalar: false,
         });
     }
     Ok(found)

@@ -13,6 +13,8 @@ mod context;
 mod context_memory;
 #[path = "../../../src/services/platform/depth_clamp.rs"]
 mod depth_clamp;
+#[path = "../../../src/services/platform/device_extensions.rs"]
+mod device_extensions;
 #[path = "../../../src/services/platform/device_features.rs"]
 mod device_features;
 #[path = "../../../src/services/platform/device_name.rs"]

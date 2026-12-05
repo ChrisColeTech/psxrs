@@ -29,6 +29,9 @@ const UNREAD: u32 = 7 << 20;
 const METADATA: u32 = 0xff7f_8000;
 const METADATA_COMPRESSED: u32 = 1 << 21;
 
+/// The T# number types (UNORM, SNORM, SRGB) a colour target is viewed in whatever its own.
+const VIEWED: [u32; 3] = [0, 1, 9];
+
 /// The least level, and the bits around the width and the height.
 const FIRST_BITS: [u32; 2] = [0xfff << 8, 3 << 12 | 0xf << 28];
 /// The block swizzle of a compressed format.
@@ -149,20 +152,29 @@ impl Image {
     }
 
     /// Whether this is all of the target, with the same texels (and its keys, if read
-    /// compressed).
+    /// compressed). The number type may differ: the texture unit decodes the target's bits as
+    /// the T# says (an SRGB T# over a UNORM target), and the renderer views the target so
+    /// (`renderer::textures::target_view`). A colour target's and a T#'s number types are
+    /// numbered differently (SRGB is 6 in one and 9 in the other): a T# of the target's data
+    /// format reads it in its own number type, or in UNORM, SNORM or SRGB, which the device
+    /// views every 8-bit target in. An integer read of a float target is not taken.
     pub fn is(&self, target: &Target) -> bool {
         if self.keys != 0 && self.keys != target.layout.htile {
             return false;
         }
         let (texture, layout) = (&self.texture, &target.layout);
+        let read_as = texture.number_format;
         let same_texels = match layout.format {
             Format::Color { data, number, .. } => {
-                (data, number) == (texture.data_format, texture.number_format)
+                data == texture.data_format && (number == read_as || VIEWED.contains(&read_as))
             }
             Format::Depth(_) => false,
         };
         let size = (texture.width, texture.height);
+        // A target is one level and one layer; a T# that shows more reads memory past it.
+        let parts = [texture.last_level, texture.last_layer];
         same_texels
+            && parts == [0; 2]
             && (texture.address, size) == (target.address, (layout.width, layout.height))
             && self.swizzle == layout.swizzle
     }

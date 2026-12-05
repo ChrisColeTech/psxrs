@@ -28,6 +28,6 @@ pub(super) use commands::{Commands, Step};
 pub(super) use image::{Image, Parts};
 #[cfg(test)]
 pub(super) use memory_place::{is_device_local, memory_place};
-pub(super) use texels::four_byte_texels;
+pub(super) use texels::{four_byte_texels, read_back_bytes};
 pub(super) use view_cache::ImageView;
 pub(super) use view_key::ViewKey;

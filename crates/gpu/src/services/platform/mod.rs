@@ -4,6 +4,7 @@ mod compute_objects;
 mod context;
 mod context_memory;
 mod depth_clamp;
+mod device_extensions;
 mod device_features;
 mod device_name;
 mod device_order;

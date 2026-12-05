@@ -163,6 +163,9 @@ pub struct Program {
     pub untyped: Vec<WordPath>,
     /// A compute program's dword accesses with `idxen`, by the value that places them.
     pub records: Vec<RecordAccess>,
+    /// The dword numbers of `s_buffer_load`s: a scalar load's range check is the buffer's
+    /// size (stride x records), with no record rule.
+    pub scalar: Vec<ValueId>,
     /// What the module was compiled for: user-data word `index`, masked, is `value`. A
     /// formatted store's V# sets them; a dispatch whose words differ needs another module.
     pub requires: Vec<UserWord>,

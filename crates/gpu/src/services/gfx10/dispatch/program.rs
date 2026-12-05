@@ -139,6 +139,14 @@ impl Modules {
     }
 }
 
+/// The bound program, as a refusal names it: its address and hash.
+pub(super) fn named(state: &State) -> String {
+    let low = u64::from(state.shader(PROGRAM_LOW));
+    let high = u64::from(state.shader(PROGRAM_HIGH) & PROGRAM_HIGH_MASK);
+    let start = (high << u32::BITS | low) << PROGRAM_SHIFT;
+    format!("at {start:#x} (hash {:08x})", state.shader(CHECKSUM))
+}
+
 pub(super) fn refused(reason: &str) -> Error {
     Error::Unsupported(format!("a gfx10 dispatch's program {reason}"))
 }

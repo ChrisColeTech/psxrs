@@ -191,6 +191,18 @@ fn a_fast_cleared_new_target_starts_as_its_colour() {
     );
 }
 
+/// A fast clear of a target drawn into (`gfx10/dcc_fill.rs`): the draw recorded before it is
+/// done first, then every texel is the clear's colour. No target there: false.
+#[test]
+fn a_drawn_target_is_filled_after_the_draws_before() {
+    let Some(mut device) = dirty() else { return };
+    device.record(&draw((AT, SIDE), RED, SIDE)).expect("red");
+    assert!(device.fill_target(AT, [1.0; 4]).expect("filled"));
+    let found = texels(&mut device, AT);
+    assert!(found.iter().all(|(_, texel)| *texel == [255; 4]), "white");
+    assert!(!device.fill_target(AT + 0x10_0000, [1.0; 4]).expect("none"));
+}
+
 /// Nothing has drawn into these targets, as when their first draw was refused.
 #[test]
 fn a_target_that_nothing_drew_into_is_zero() {

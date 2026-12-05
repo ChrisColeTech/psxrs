@@ -54,8 +54,7 @@ impl Default for PartImages {
 
 impl PartImages {
     /// A free image of the format and size, or a new one.
-    fn take(&mut self, target: &Target, extent: vk::Extent2D) -> Option<Image> {
-        let format = target.spec.format;
+    fn take(&mut self, format: vk::Format, extent: vk::Extent2D) -> Option<Image> {
         let same = |(kept, image): &(vk::Format, Image)| *kept == format && image.extent == extent;
         let index = self.free.iter().position(same)?;
         let (_, image) = self.free.swap_remove(index);
@@ -79,11 +78,13 @@ impl PartImages {
 
 impl DrawObjects {
     /// The image the draw samples for `texture` over `target`: the target's own, or a copy of
-    /// the part the texture shows (filled when the draw is recorded).
+    /// the part the texture shows (filled when the draw is recorded) in the `format` it is
+    /// viewed in, which has the target's texel size (`target_view`): the copy keeps the bits.
     pub(super) fn shown_part<'a>(
         &'a mut self,
         target: &'a Target,
         texture: &Texture,
+        format: vk::Format,
         images: &mut PartImages,
     ) -> Result<&'a Image, Error> {
         let color = vk::ImageAspectFlags::COLOR;
@@ -93,13 +94,12 @@ impl DrawObjects {
             return Ok(&target.image);
         };
         let extent = vk::Extent2D { width, height };
-        let format = target.spec.format;
         if let Some(shared) = images.shared.find(target, extent, format) {
             self.shared_parts.push(shared);
             let index = self.shared_parts.len() - 1;
             return Ok(&*self.shared_parts[index]);
         }
-        let image = match images.take(target, extent) {
+        let image = match images.take(format, extent) {
             Some(image) => image,
             None => {
                 // Transfer source too, so a test can read a kept one back.
@@ -143,7 +143,7 @@ pub(super) fn record(
             .dst_subresource(layers(color))
             .extent(part.image.extent.into())];
         // SAFETY: both images are live and in the layouts named; the region is the whole
-        // copy and lies inside the target, whose format the copy shares.
+        // copy and lies inside the target, whose texel size the copy's format shares.
         unsafe {
             device.cmd_copy_image(buffer, target.image.image, reading, copy, writing, &region)
         };
