@@ -17,6 +17,9 @@ use super::{Error, ValueId};
 pub(super) type TexelPlace = [Option<ThreadAddress>; 3];
 
 /// The dispatch axis a coordinate follows: `Ok(None)` for one that every thread has the same.
+/// It follows an axis with a step of one or more texels: the step times the thread's number,
+/// plus the step times the group's size times the group's number. Then two threads apart on
+/// that axis are at least a step apart.
 fn followed(address: ThreadAddress, threads: &Threads) -> Result<Option<usize>, ()> {
     let moving = |axis: usize| threads.counts[axis] > 1;
     let mut found = None;
@@ -26,9 +29,14 @@ fn followed(address: ThreadAddress, threads: &Threads) -> Result<Option<usize>, 
         if !uses(own) && !uses(group) {
             continue;
         }
-        let own_right = !moving(own) || address.factors[own] == 1;
-        let group_right = !moving(group) || address.factors[group] == group_size;
-        if found.is_some() || !own_right || !group_right {
+        let step = match moving(own) {
+            true => address.factors[own],
+            false => address.factors[group] / group_size.max(1),
+        };
+        let own_right = !moving(own) || address.factors[own] == step;
+        let whole_groups = step.checked_mul(group_size);
+        let group_right = !moving(group) || whole_groups == Some(address.factors[group]);
+        if found.is_some() || step == 0 || !own_right || !group_right {
             return Err(());
         }
         found = Some(axis);

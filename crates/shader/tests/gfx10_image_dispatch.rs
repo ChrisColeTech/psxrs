@@ -114,6 +114,30 @@ fn a_d16_store_reads_each_channel_from_a_half_register() {
     valid(&checked(&words, &user_data).expect("checked"));
 }
 
+/// Each thread stores texel (2x, 2y) of its place (x, y) in a dispatch of 2 x 2 groups: a
+/// step of two texels, two threads never meet. With x = 2 thread + 8 group, thread 4 of group 0
+/// and thread 0 of group 1 meet. The first failed before ("isn't one axis").
+#[test]
+fn a_store_every_other_texel_passes_and_one_whose_groups_overlap_is_refused() {
+    // v_lshl_add_u32 v4, s8, 3, v0; v5, s9, 3, v1; v_lshlrev_b32 v4, 1, v4; v5, 1, v5
+    let doubled = [0xd746_0004, 0x0401_0608, 0xd746_0005, 0x0405_0609];
+    let doubled = [&doubled[..], &[0x3408_0881, 0x340a_0a81]].concat();
+    // v_lshlrev_b32 v4, 1, v0; v_lshl_add_u32 v4, s8, 3, v4
+    let overlapping = [0x3408_0081, 0xd746_0004, 0x0411_0608];
+    // image_store v[0:3], v[4:5], s[0:7] dmask:0xf dim:SQ_RSRC_IMG_2D
+    let store = [0xf020_0f08, 0x0000_0004];
+    let user_data = t_sharp(TYPE_2D);
+    let size = DispatchSize::Groups([2, 2, 1]);
+    let run = |places: &[u32]| {
+        let words = [&MOVES[..], places, &store].concat();
+        let module = compile_dispatch(&binary(&words, user_data.to_vec())).expect("compiles");
+        support::dispatch::run(&module, size, &user_data, |it| it.spirv.to_vec())
+    };
+    valid(&run(&doubled).expect("checked"));
+    let error = run(&overlapping).expect_err("groups overlap");
+    assert!(error.to_string().contains("isn't one axis"), "{error}");
+}
+
 #[test]
 fn a_1d_store_that_two_threads_share_is_refused_by_axis() {
     // Groups of 8 x 8: the store follows x, so the threads along y share each texel.
