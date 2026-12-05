@@ -82,9 +82,18 @@ pub fn link(
     progress::report("link", 0, 1);
     let clang = tools.clang;
     let image = toolchain::relink(clang, package, stage, parts, &objects, parts_too)?;
-    let mut files: Vec<StagedFile> = [words::RUNNER_SOURCE, words::HEADER, runtime::SOURCE]
+    // the header and the runtime are replaced only when their text changed
+    let differs =
+        |name: &str, text: &str| std::fs::read(package.join(name)).ok() != Some(text.into());
+    let texts = [
+        (words::RUNNER_SOURCE, made.runner),
+        (words::HEADER, made.header),
+        (runtime::SOURCE, made.runtime),
+    ];
+    let mut files: Vec<StagedFile> = texts
         .iter()
-        .map(|name| (stage.join(name), (*name).to_owned()))
+        .filter(|(name, text)| *name == words::RUNNER_SOURCE || differs(name, text))
+        .map(|(name, _)| (stage.join(name), (*name).to_owned()))
         .collect();
     for object in compiled {
         let name = object
