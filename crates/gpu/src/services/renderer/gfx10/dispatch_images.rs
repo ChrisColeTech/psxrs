@@ -13,6 +13,7 @@ use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::model::gfx10::descriptors::{Image, sampler};
 use crate::model::gfx10::stored_images::StoredImage;
+use crate::model::tiling::Swizzle;
 use crate::services::platform::{Compute, DispatchImage, DispatchRun};
 use crate::services::renderer::request::SamplerSpec;
 use crate::services::renderer::samplers;
@@ -36,6 +37,11 @@ pub(crate) struct DispatchTexture {
 pub(crate) fn image_memory(words: [u32; 8]) -> Result<(Texture, u64, (u64, u64)), Error> {
     let image = Image::from_words(words).map_err(Error::Unsupported)?;
     let texture = image.in_memory().map_err(Error::Unsupported)?;
+    if Swizzle::address_xor(image.swizzle, texture.address) != 0 {
+        let at = texture.address;
+        let text = format!("a dispatch's image at {at:#x} with a pipe and bank XOR");
+        return Err(Error::Unsupported(text));
+    }
     let layout = texture.surface()?.layout()?;
     let levels = (0..).zip(&layout.levels);
     let shown = levels.filter(|(it, _)| (texture.base_level..=texture.last_level).contains(it));
