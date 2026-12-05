@@ -167,6 +167,12 @@ brings in (12 s).
   game over, top 10 and menu; Neptunia's combat and tutorial pages; pictures correct.
 - **GTA VI build 2** (the lead cleared it after W-ABI): the merged host, 24 jobs, below normal,
   launched detached at 05:32 into `target\packages\gta6-slots` (`gta6-slots-build2.*`).
+  **Handover (agent context low):** when `gta6-slots-build2.status` says exit 0, run
+  `gta6-smoke` on bus 02 with `--exe` the branch's release `psxrs-build` and record where it
+  stops; relinks of any package need `PSXRS_LLVM_MINGW` set to the dist toolchain, or the
+  kept objects miss. Then, in order: AMM (the 8.5 TiB span is in since W-ABI), the AGC items
+  owed above (DmaData, fused shaders, the ACB set and `SubmitAcb`, device compute), and the
+  rest of the list below.
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
