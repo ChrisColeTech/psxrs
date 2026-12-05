@@ -83,11 +83,12 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
         Operation::StoreTexel {
             image,
             coordinates,
+            level,
             values,
             guard,
         } => {
             require(program, *image, ValueType::Image)?;
-            for coordinate in coordinates {
+            for coordinate in coordinates.iter().chain(level) {
                 require(program, *coordinate, ValueType::U32)?;
             }
             for value in values {

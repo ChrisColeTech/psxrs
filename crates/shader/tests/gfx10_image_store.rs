@@ -114,15 +114,22 @@ fn a_store_at_each_threads_place_in_the_dispatch_passes_its_check() {
     assert!(error.to_string().contains("coordinate 1"), "{error}");
 }
 
+/// dmask 0x7: the three data registers are red, green and blue, and alpha is stored as 0
+/// (shadPS4 and rps5e agree). It failed before with "a store of channels 0x7".
 #[test]
-fn a_store_of_some_channels_is_refused_by_name() {
+fn a_store_of_some_channels_stores_zero_in_the_others() {
     let words = [&MOVES[..], &STORE_3D_XYZ].concat();
-    let error = compile_dispatch(&binary(&words, t_sharp(TYPE_3D), RESOURCES_8))
-        .expect_err("a partial store");
-    assert!(
-        error.to_string().contains("a store of channels 0x7"),
-        "{error}"
-    );
+    let user_data = t_sharp(TYPE_3D);
+    let module = compile_dispatch(&binary(&words, user_data.clone(), RESOURCES_8)).expect("ok");
+    let program = module.program();
+    let Some(Operation::StoreTexel { values, .. }) = program.block.first() else {
+        panic!("{:?}", program.block);
+    };
+    let kind = |id: &shader::ValueId| &program.value(*id).expect("a value").kind;
+    let input = |id| matches!(kind(id), shader::ValueKind::Input(_));
+    assert!(values[..3].iter().all(input), "{values:?}");
+    assert_eq!(*kind(&values[3]), shader::ValueKind::Constant(0));
+    valid(&support::dispatch::spirv(&module, &user_data));
 }
 
 #[test]

@@ -330,7 +330,53 @@ mubuf	29	buffer_store_dwordx2	2	4	w
 mubuf	30	buffer_store_dwordx4	4	4	w
 mubuf	31	buffer_store_dwordx3	3	4	w
 mimg	0	image_load	-	8	-
+mimg	1	image_load_mip	-	8	-
 mimg	8	image_store	-	8	w
+mimg	9	image_store_mip	-	8	w
+mimg	14	image_get_resinfo	-	8	-
 mimg	32	image_sample	-	8 4	-
+mimg	34	image_sample_d	-	8 4	-
+mimg	36	image_sample_l	-	8 4	-
+mimg	37	image_sample_b	-	8 4	-
+mimg	39	image_sample_lz	-	8 4	-
+mimg	40	image_sample_c	-	8 4	-
+mimg	42	image_sample_c_d	-	8 4	-
+mimg	44	image_sample_c_l	-	8 4	-
+mimg	45	image_sample_c_b	-	8 4	-
+mimg	47	image_sample_c_lz	-	8 4	-
+mimg	48	image_sample_o	-	8 4	-
+mimg	50	image_sample_d_o	-	8 4	-
+mimg	52	image_sample_l_o	-	8 4	-
+mimg	53	image_sample_b_o	-	8 4	-
+mimg	55	image_sample_lz_o	-	8 4	-
+mimg	56	image_sample_c_o	-	8 4	-
+mimg	58	image_sample_c_d_o	-	8 4	-
+mimg	60	image_sample_c_l_o	-	8 4	-
+mimg	61	image_sample_c_b_o	-	8 4	-
+mimg	63	image_sample_c_lz_o	-	8 4	-
+mimg	64	image_gather4	-	8 4	-
+mimg	68	image_gather4_l	-	8 4	-
+mimg	69	image_gather4_b	-	8 4	-
+mimg	71	image_gather4_lz	-	8 4	-
+mimg	72	image_gather4_c	-	8 4	-
+mimg	76	image_gather4_c_l	-	8 4	-
+mimg	77	image_gather4_c_b	-	8 4	-
+mimg	79	image_gather4_c_lz	-	8 4	-
+mimg	80	image_gather4_o	-	8 4	-
+mimg	84	image_gather4_l_o	-	8 4	-
+mimg	85	image_gather4_b_o	-	8 4	-
+mimg	87	image_gather4_lz_o	-	8 4	-
+mimg	88	image_gather4_c_o	-	8 4	-
+mimg	92	image_gather4_c_l_o	-	8 4	-
+mimg	93	image_gather4_c_b_o	-	8 4	-
+mimg	95	image_gather4_c_lz_o	-	8 4	-
+mimg	96	image_get_lod	-	8 4	-
 mimg	160	image_sample_a	-	8 4	-
+mimg	165	image_sample_b_a	-	8 4	-
+mimg	168	image_sample_c_a	-	8 4	-
+mimg	173	image_sample_c_b_a	-	8 4	-
+mimg	176	image_sample_o_a	-	8 4	-
+mimg	181	image_sample_b_o_a	-	8 4	-
+mimg	184	image_sample_c_o_a	-	8 4	-
+mimg	189	image_sample_c_b_o_a	-	8 4	-
 exp	0	exp	-	-	-

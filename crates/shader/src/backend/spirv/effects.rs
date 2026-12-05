@@ -152,6 +152,7 @@ impl Emitter<'_> {
                     coordinates,
                     values,
                     guard,
+                    ..
                 } => self.store_texel(*image, coordinates, *values, *guard)?,
                 Operation::Export {
                     target,

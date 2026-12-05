@@ -12,27 +12,28 @@ pub enum Place {
     Byte(ValueId),
     /// Anywhere in an image.
     Image,
-    /// The texel at these coordinates (one to three).
-    Texel([Option<ValueId>; 3]),
+    /// The texel at these coordinates (one to three), at a mip level when one is named.
+    Texel([Option<ValueId>; 3], Option<ValueId>),
 }
 
 impl Place {
     pub(super) fn value(self) -> Option<ValueId> {
         match self {
             Self::Dword(id) | Self::Byte(id) => Some(id),
-            Self::Image | Self::Texel(_) => None,
+            Self::Image | Self::Texel(..) => None,
         }
     }
 
     /// Every value the place is made from.
     pub(super) fn values(self) -> impl Iterator<Item = ValueId> {
-        let coordinates = match self {
-            Self::Texel(coordinates) => coordinates,
-            _ => [None; 3],
+        let (coordinates, level) = match self {
+            Self::Texel(coordinates, level) => (coordinates, level),
+            _ => ([None; 3], None),
         };
         self.value()
             .into_iter()
             .chain(coordinates.into_iter().flatten())
+            .chain(level)
     }
 }
 
@@ -122,13 +123,14 @@ pub(crate) fn accesses(
         if let Operation::StoreTexel {
             image: stored,
             coordinates,
+            level,
             ..
         } = operation
         {
             found.push(MemoryAccess {
                 binding: image(*stored)?,
                 stores: true,
-                place: Place::Texel(texel(coordinates)?),
+                place: Place::Texel(texel(coordinates)?, *level),
                 record: None,
             });
             continue;

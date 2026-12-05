@@ -18,9 +18,10 @@ pub use model::{
     FetchedBuffer, FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation,
     ImageControl, ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation,
     LogicOp, Loop, MemoryAccess, MemoryRange, Operand, Operation, OtherAccess, OtherWork, Place,
-    Program, RangeCheck, ReadDword, RecordAccess, ResourcePlan, SampleLevel, SamplerResource,
-    ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp, UntypedFormat,
-    UserWord, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, Work, mnemonic,
+    Program, RangeCheck, ReadDword, RecordAccess, ResourcePlan, SampleLevel, SampleOp,
+    SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, TernaryOp, UnaryOp,
+    UntypedFormat, UserWord, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, Work,
+    mnemonic,
 };
 
 use constants::{

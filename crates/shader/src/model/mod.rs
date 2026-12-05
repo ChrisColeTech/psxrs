@@ -21,6 +21,7 @@ mod fetch_plan;
 mod fetched_buffer;
 pub mod gfx10;
 mod image;
+pub(crate) mod image_form;
 mod inputs;
 mod instruction;
 mod ir;
@@ -50,7 +51,7 @@ pub use draw_values::ReadDword;
 pub use error::{Error, FlowRefusal};
 pub use fetch_plan::FetchPlan;
 pub use fetched_buffer::{FetchedBuffer, FormattedLoad, IndexSource};
-pub use image::{ImageShape, SampleLevel};
+pub use image::{ImageShape, SampleLevel, SampleOp};
 pub use inputs::{Input, Interpolation, WordPath};
 pub use instruction::{
     BufferControl, Class, Control, ExportControl, ImageControl, Instruction, Operand, ShapedImage,

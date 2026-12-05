@@ -8,6 +8,8 @@ mod exec;
 mod formatted;
 mod formatted_store;
 mod image;
+mod image_read;
+mod image_store;
 mod lanes;
 mod layer;
 mod pack;

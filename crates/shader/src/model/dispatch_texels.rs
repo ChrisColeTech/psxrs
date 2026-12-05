@@ -34,14 +34,37 @@ fn followed(address: ThreadAddress, threads: &Threads) -> Result<Option<usize>, 
     Ok(found)
 }
 
+/// A store's mip level must be 0: the device binds a storage image's base level only
+/// (`backend/spirv/image_stores.rs`).
+fn check_level(
+    binding: u32,
+    level: Option<ValueId>,
+    addresses: &ThreadAddresses,
+) -> Result<(), Error> {
+    let Some(level) = level else { return Ok(()) };
+    match addresses.get(level) {
+        Some(address) if address.base == 0 && address.factors.iter().all(|f| *f == 0) => Ok(()),
+        Some(address) if address.factors.iter().all(|f| *f == 0) => refuse(format!(
+            "an image store through binding {binding} at mip level {}: the device binds level \
+             0 only",
+            address.base
+        )),
+        _ => refuse(format!(
+            "the mip level of an image store through binding {binding} isn't one number for \
+             the dispatch"
+        )),
+    }
+}
+
 /// The place of a store through `binding` at `coordinates`, once it is shown that no two
 /// threads' places are the same.
 pub(super) fn texel_place(
     binding: u32,
-    coordinates: [Option<ValueId>; 3],
+    (coordinates, level): ([Option<ValueId>; 3], Option<ValueId>),
     addresses: &ThreadAddresses,
     threads: &Threads,
 ) -> Result<TexelPlace, Error> {
+    check_level(binding, level, addresses)?;
     let mut place = [None; 3];
     let mut followers = [0_u32; 3];
     for (index, coordinate) in coordinates.into_iter().enumerate() {

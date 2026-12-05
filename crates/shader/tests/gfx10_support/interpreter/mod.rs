@@ -4,12 +4,13 @@
 
 mod float;
 mod formatted;
+mod image;
 mod scalar;
 mod scalar_more;
 mod vector;
 mod vector_more;
 
-pub use float::{flushed, half_to_float, half_toward_zero, normalized, unary};
+pub use float::{flushed, half_nearest, half_to_float, half_toward_zero, normalized, unary};
 pub use formatted::layout;
 
 use std::collections::BTreeSet;

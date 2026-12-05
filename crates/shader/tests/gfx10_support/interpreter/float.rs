@@ -21,6 +21,23 @@ pub fn half_toward_zero(value: f32) -> u32 {
     }
 }
 
+/// The 16-bit float nearest to `value`, ties to even, as its bits; finite values below the
+/// largest 16-bit float only.
+pub fn half_nearest(value: f32) -> u32 {
+    let bits = value.to_bits();
+    let (sign, magnitude) = (bits >> 16 & 0x8000, value.abs());
+    assert!(magnitude < 65504.0, "{value}");
+    if magnitude < 2.0_f32.powi(-14) {
+        return sign | (magnitude * 2.0_f32.powi(24)).round_ties_even() as u32;
+    }
+    let (kept, dropped) = (bits >> 13 & 0x3ff, bits & 0x1fff);
+    let mut half = ((bits >> 23 & 0xff) - 112) << 10 | kept;
+    if dropped > 0x1000 || (dropped == 0x1000 && kept & 1 == 1) {
+        half += 1;
+    }
+    sign | half
+}
+
 /// The value of the 16-bit float in the low half of `bits`.
 pub fn half_to_float(bits: u32) -> f32 {
     let (exponent, fraction) = ((bits >> 10 & 31) as i32, (bits & 0x3ff) as f32);

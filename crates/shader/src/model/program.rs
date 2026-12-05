@@ -28,10 +28,12 @@ pub enum Operation {
         guard: Option<ValueId>,
     },
     /// `image_store`: four float channels to the texel at the integer coordinates. A texel
-    /// outside the image is not written (the console drops it).
+    /// outside the image is not written (the console drops it). `level` is the mip level
+    /// `image_store_mip` names, from the T#'s base level.
     StoreTexel {
         image: ValueId,
         coordinates: Vec<ValueId>,
+        level: Option<ValueId>,
         values: [ValueId; 4],
         guard: Option<ValueId>,
     },
@@ -63,11 +65,13 @@ impl Operation {
             Self::StoreTexel {
                 image,
                 coordinates,
+                level,
                 values,
                 guard,
             } => [*image]
                 .into_iter()
                 .chain(coordinates.iter().copied())
+                .chain(*level)
                 .chain(values.iter().copied())
                 .chain(*guard)
                 .collect(),

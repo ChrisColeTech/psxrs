@@ -68,8 +68,9 @@ impl DispatchModule {
             // The bytes that one step of the address moves.
             let (id, unit) = match access.place {
                 Place::Image => continue,
-                Place::Texel(coordinates) => {
-                    let place = texel_place(binding, coordinates, &addresses, threads)?;
+                Place::Texel(coordinates, level) => {
+                    let at = (coordinates, level);
+                    let place = texel_place(binding, at, &addresses, threads)?;
                     stores.push(Store {
                         binding,
                         range,

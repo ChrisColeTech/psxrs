@@ -5,7 +5,7 @@
 mod gfx10_support;
 mod support;
 
-use gfx10_support::pixel::{agree, exporting, refused};
+use gfx10_support::pixel::{agree, exporting};
 use shader::{ImageShape, compile};
 
 /// image_sample v[0:3], ..., s[0:7], s[8:11] dmask:0xf, 2D at v[2:3] and at [v3, v2], then
@@ -77,20 +77,5 @@ fn a_sampler_built_from_constants_is_worked_out_by_the_draw() {
         let words = program.compiled.built_descriptors(&[0; 16], &mut read);
         assert_eq!(words.expect("the S#"), [[0x400, 0xff_f000, 0x0af0_0000, 0]]);
         support::spirv_val(&program.compiled.spirv);
-    }
-}
-
-#[test]
-fn shapes_and_flags_without_a_rule_are_refused() {
-    for (words, field, part) in [
-        // image_load dim:1D; image_sample dim:2D_ARRAY, then 2D with unorm and with glc
-        ([0xf000_0f00, 0x0000_0002], "image dimension", "D1"),
-        ([0xf080_0f28, 0x0040_0002], "image dimension", "D2Array"),
-        ([0xf080_1f08, 0x0040_0002], "image flags", "unorm"),
-        ([0xf080_2f08, 0x0040_0002], "image flags", "glc"),
-    ] {
-        let (found, text) = refused(&words);
-        assert_eq!(found, field, "{text}");
-        assert!(text.contains(part), "{text}");
     }
 }
