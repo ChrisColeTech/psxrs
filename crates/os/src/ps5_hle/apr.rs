@@ -17,9 +17,10 @@ mod ids;
 use std::sync::Arc;
 
 use crate::startup_time_zone::minus_one;
-use crate::{Args, Registry, RegistryError, Value, Vfs};
+use crate::{Args, Registry, RegistryError, Value};
 use forms::{FORMS, Form};
-use ids::{INVALID_ID, Ids};
+use ids::INVALID_ID;
+pub(super) use ids::Ids;
 
 const LIBKERNEL: &str = "libkernel";
 const PATH_ROOM: usize = 1024;
@@ -30,14 +31,13 @@ const NAME_TOO_LONG: u64 = 63;
 const SCE_ERROR: u64 = 0x8002_0000;
 
 /// Registers the APR id calls over the title's files.
-pub(crate) fn register(registry: &mut Registry, vfs: Vfs) -> Result<(), RegistryError> {
-    let ids = Ids::new(vfs);
+pub(super) fn register(registry: &mut Registry, ids: &Ids) -> Result<(), RegistryError> {
     for (nid, name, form) in FORMS {
         let ids = ids.clone();
         let call = Arc::new(move |args: &dyn Args| resolve_form(args, &ids, form));
         registry.register_with_arity(LIBKERNEL, nid, name, form.arity(), call)?;
     }
-    let stat_ids = ids.clone();
+    let (stat_ids, size_ids) = (ids.clone(), ids.clone());
     registry.register_with_arity(
         LIBKERNEL,
         "ApkYaHb8Sek",
@@ -50,7 +50,7 @@ pub(crate) fn register(registry: &mut Registry, vfs: Vfs) -> Result<(), Registry
         "WvEu7yl3Ivg",
         "sceKernelAprGetFileSize",
         2,
-        Arc::new(move |args| size(args, &ids)),
+        Arc::new(move |args| size(args, &size_ids)),
     )
 }
 

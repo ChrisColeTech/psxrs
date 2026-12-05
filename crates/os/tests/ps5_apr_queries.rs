@@ -3,10 +3,10 @@
 //! The APR file ids: resolving paths (with a prefix, plain and `ForEach`), ids that stay the same
 //! for a path, the directory size, the errors, and a file's stat and size by id.
 
-#[path = "support/title.rs"]
-mod title;
+#[path = "support/ampr_title.rs"]
+mod ampr_title;
 
-use title::Title;
+use ampr_title::Title;
 
 const KERNEL: &str = "libkernel";
 const PREFIX_SIZES: &str = "w5fcCG+t31g";
@@ -25,15 +25,10 @@ const RESULTS: u64 = 0x1280;
 const ERROR_INDEX: u64 = 0x12a0;
 const STAT_OUT: u64 = 0x1300;
 
-/// `/app0` with `pack/a.rpf` (10 bytes) and a directory `pack/dir`; the paths `a.rpf`, `dir` and
-/// `none` behind the prefix `/app0/pack/`.
+/// The APR title (`support/ampr_title.rs`) with the paths `a.rpf`, `dir` and `none` behind the
+/// prefix `/app0/pack/`.
 fn title(test: &str) -> Title {
-    let root = std::env::temp_dir().join(format!("psxrs-apr-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("pack/dir")).expect("app0");
-    std::fs::write(root.join("pack/a.rpf"), b"0123456789").expect("file");
-    let mut title = Title::new();
-    os::register_files(&mut title.registry, os::Vfs::new(root)).expect("files");
+    let title = ampr_title::title(test);
     title.put(PREFIX, b"/app0/pack/\0");
     for (at, name) in PATHS.iter().zip([&b"a.rpf\0"[..], b"dir\0", b"none\0"]) {
         title.put(*at, name);

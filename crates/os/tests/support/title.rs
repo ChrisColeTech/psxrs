@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use os::{Args, Backend, Call, GuestCall, GuestCallResult, Registry, RegistryError, Value};
 
 #[path = "vec_memory.rs"]
-mod vec_memory;
+pub(crate) mod vec_memory;
 
 pub(crate) const MAIN: u64 = 1;
 pub(crate) const STARTED: u64 = 2;

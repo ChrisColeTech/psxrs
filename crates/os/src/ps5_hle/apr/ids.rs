@@ -20,6 +20,7 @@ const TOO_MANY_FILES: u64 = 23;
 /// What an id names.
 #[derive(Clone)]
 pub(super) struct File {
+    guest: String,
     pub(super) directory: bool,
     pub(super) size: u64,
     pub(super) modified: u64,
@@ -33,13 +34,13 @@ struct Table {
 }
 
 #[derive(Clone)]
-pub(super) struct Ids {
+pub(in crate::ps5_hle) struct Ids {
     vfs: Vfs,
     table: Arc<Mutex<Table>>,
 }
 
 impl Ids {
-    pub(super) fn new(vfs: Vfs) -> Self {
+    pub(in crate::ps5_hle) fn new(vfs: Vfs) -> Self {
         let table = Table {
             next: FIRST_ID,
             ..Table::default()
@@ -62,11 +63,13 @@ impl Ids {
         let file = match self.vfs.node(guest)? {
             None => return Ok(Err(NOT_FOUND)),
             Some(Node::File { size, modified }) => File {
+                guest: guest.to_owned(),
                 directory: false,
                 size,
                 modified,
             },
             Some(Node::Directory { modified }) => File {
+                guest: guest.to_owned(),
                 directory: true,
                 size: 0,
                 modified,
@@ -92,6 +95,17 @@ impl Ids {
     /// What `id` names, if a resolve gave it.
     pub(super) fn file(&self, id: u32) -> Result<Option<File>, RegistryError> {
         Ok(self.lock()?.files.get(&id).cloned())
+    }
+
+    /// The file `id` names, opened for reading; None for an unknown id or a directory.
+    pub(in crate::ps5_hle) fn open(
+        &self,
+        id: u32,
+    ) -> Result<Option<Box<dyn crate::FileSource>>, RegistryError> {
+        match self.file(id)? {
+            Some(file) if !file.directory => self.vfs.open(&file.guest),
+            _ => Ok(None),
+        }
     }
 
     fn found(&self, guest: &str) -> Result<Option<(u32, File)>, RegistryError> {
