@@ -8,6 +8,7 @@
 mod build;
 pub(crate) mod code;
 mod color;
+mod dcc_start;
 mod depth;
 mod depth_log;
 pub(crate) mod dispatch_images;

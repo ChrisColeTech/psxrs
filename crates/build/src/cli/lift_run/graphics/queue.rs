@@ -14,10 +14,14 @@ pub(super) const AHEAD: usize = 1;
 /// The guest memory and interrupt sink, as attached so far.
 type Attached = (Option<Arc<dyn GuestAccess>>, Option<GraphicsEvents>);
 
+/// The run's own report of a failed queued job (`report_failures`).
+pub(crate) type Failures = Arc<dyn Fn(&RegistryError) + Send + Sync>;
+
 #[derive(Default)]
 pub(super) struct Queue {
     attached: Mutex<Attached>,
     thread: OnceLock<Result<gpu::CommandThread, RegistryError>>,
+    failures: Mutex<Option<Failures>>,
 }
 
 /// What a queued job needs: the thread, guest memory and the interrupt sink.
@@ -52,13 +56,35 @@ impl Queue {
         };
         let (memory, events) = (Arc::clone(memory), Arc::clone(events));
         drop(attached);
-        let thread = self.thread.get_or_init(gpu::CommandThread::new);
+        let thread = self.thread.get_or_init(|| {
+            let thread = gpu::CommandThread::new()?;
+            self.hook(&thread);
+            Ok(thread)
+        });
         let thread = thread.as_ref().map_err(Clone::clone)?;
         Ok(Some(Active {
             thread,
             memory,
             events,
         }))
+    }
+
+    /// Tells `failures` of the command thread's first failed job when it fails, so the run ends
+    /// there even if the guest makes no further graphics call. A second run replaces it.
+    pub fn report_failures(&self, failures: Failures) {
+        if let Ok(mut held) = self.failures.lock() {
+            *held = Some(failures);
+        }
+        if let Some(Ok(thread)) = self.thread.get() {
+            self.hook(thread);
+        }
+    }
+
+    fn hook(&self, thread: &gpu::CommandThread) {
+        let held = self.failures.lock().ok().and_then(|held| held.clone());
+        if let Some(failures) = held {
+            thread.on_failure(Box::new(move |error| failures(error)));
+        }
     }
 
     /// The thread, if it was started, and the caller isn't it.

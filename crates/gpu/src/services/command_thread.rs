@@ -5,7 +5,9 @@
 //! A call made on the thread itself runs at once: PS5's flip and safe-buffer callbacks run
 //! inside a buffer and reach the host again. The first job that fails is kept: it is printed
 //! when it happens, every queued job after it is dropped, and the guest's next call answers it,
-//! so the run stops where it would have, one call later.
+//! so the run stops where it would have, one call later. A guest that only spins on a label the
+//! dropped jobs would have written makes no next call (GTA VI's render thread), so the failure
+//! is also told to the run as it happens (`on_failure`).
 
 mod queue;
 
@@ -17,6 +19,8 @@ use queue::Queue;
 
 /// What the thread runs.
 pub type Job = Box<dyn FnOnce() -> Result<(), RegistryError> + Send>;
+/// Told of the first failure as it happens (`on_failure`).
+pub type FailureHook = Box<dyn Fn(&RegistryError) + Send + Sync>;
 
 const NAME: &str = "gpu-commands";
 
@@ -69,14 +73,12 @@ impl Shared {
             queue.running = false;
             queue.ended += 1;
             queue.frames -= usize::from(frame);
-            if let Err(error) = done
-                && queue.failed.is_none()
-            {
-                eprintln!("{NAME}: {error}");
-                queue.failed = Some(error);
-                queue.drop_jobs();
-            }
+            let told = queue.record(done).zip(queue.hook.clone());
             self.progress.notify_all();
+            drop(queue);
+            if let Some((error, hook)) = told {
+                hook(&error);
+            }
         }
     }
 }
@@ -99,6 +101,19 @@ impl CommandThread {
     /// Whether this is the command thread.
     pub fn on_thread(&self) -> bool {
         self.id == std::thread::current().id()
+    }
+
+    /// Sets the hook told of the first failure; told at once if it has happened.
+    pub fn on_failure(&self, hook: FailureHook) {
+        let Ok(mut queue) = self.shared.lock() else {
+            return;
+        };
+        queue.hook = Some(Arc::from(hook));
+        let told = queue.failed.clone().zip(queue.hook.clone());
+        drop(queue);
+        if let Some((error, hook)) = told {
+            hook(&error);
+        }
     }
 
     /// Queues `job`; on the command thread, runs it now.

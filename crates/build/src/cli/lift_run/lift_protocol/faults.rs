@@ -3,8 +3,8 @@
 //! doing. Before, the error was kept until main's `DONE`, which never came while main waited
 //! for the thread that had failed (Neptunia x SK, thread 74, `sceKernelCheckReachability`).
 
-use std::sync::Mutex;
 use std::sync::mpsc::Sender;
+use std::sync::{Arc, Mutex};
 
 use os::RegistryError;
 
@@ -42,6 +42,21 @@ impl Faults {
     /// The run is ending: from here on an import's error is a consequence of that.
     pub(super) fn end(&self) {
         *self.ending.lock().unwrap_or_else(|lock| lock.into_inner()) = true;
+    }
+
+    /// A failed GPU job: the run's stop, as a failed import is, without waiting for the guest's
+    /// next graphics call (it may only spin on a label the dropped jobs would have written).
+    pub(super) fn gpu(self: &Arc<Self>) -> Arc<dyn Fn(&RegistryError) + Send + Sync> {
+        let faults = Arc::clone(self);
+        Arc::new(move |error| {
+            let ending = *faults
+                .ending
+                .lock()
+                .unwrap_or_else(|lock| lock.into_inner());
+            if !ending && is_fault(error) {
+                let _ = faults.events.send(Event::Fault(error.to_string()));
+            }
+        })
     }
 
     pub(super) fn transport(&self, detail: String) {

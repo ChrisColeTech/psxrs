@@ -19,7 +19,12 @@ pub(super) struct Queue {
     /// reach what the first was when it was called.
     pub queued: u64,
     pub ended: u64,
+    /// Told of the first failure, outside the lock (`on_failure`).
+    pub hook: Option<Told>,
 }
+
+/// The run's hook, shared with the call that tells it.
+pub type Told = std::sync::Arc<dyn Fn(&RegistryError) + Send + Sync>;
 
 impl Queue {
     /// Drops every queued job, counting each as ended.
@@ -27,6 +32,16 @@ impl Queue {
         self.ended += self.jobs.len() as u64;
         self.jobs.clear();
         self.frames = 0;
+    }
+
+    /// Keeps a job's error if it is the first, printed, and drops the queued jobs; answers it
+    /// then, to be told (`on_failure`).
+    pub fn record(&mut self, done: Result<(), RegistryError>) -> Option<RegistryError> {
+        let error = done.err().filter(|_| self.failed.is_none())?;
+        eprintln!("{NAME}: {error}");
+        self.failed = Some(error.clone());
+        self.drop_jobs();
+        Some(error)
     }
 
     /// The kept failure, or the stop, as the guest's call's answer.
