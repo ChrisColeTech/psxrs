@@ -7,6 +7,7 @@ mod ampr;
 mod apr;
 mod buffer_changes;
 mod content_services;
+mod content_space;
 mod coredump;
 mod data_system;
 mod display_buffers;
