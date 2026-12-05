@@ -7,10 +7,11 @@ use crate::model::gfx10::{self, Encoding, Register};
 use crate::model::{BufferControl, Class, Control, Error, Instruction, Operand};
 
 /// Scalar loads. The number of dwords and the pointer or V# they read are as on gfx7.
-const LOADS: [(u16, u16); 9] = [
+const LOADS: [(u16, u16); 10] = [
     (smem::S_LOAD_DWORD, smrd::S_LOAD_DWORD),
     (smem::S_LOAD_DWORDX2, smrd::S_LOAD_DWORDX2),
     (smem::S_LOAD_DWORDX4, smrd::S_LOAD_DWORDX4),
+    (smem::S_LOAD_DWORDX8, smrd::S_LOAD_DWORDX8),
     (smem::S_LOAD_DWORDX16, smrd::S_LOAD_DWORDX16),
     (smem::S_BUFFER_LOAD_DWORD, smrd::S_BUFFER_LOAD_DWORD),
     (smem::S_BUFFER_LOAD_DWORDX2, smrd::S_BUFFER_LOAD_DWORDX2),

@@ -25,7 +25,7 @@ use os::GuestAccess;
 
 use super::{DeviceRenderer, draw_log, refuse};
 use crate::model::gfx10::DrawSource;
-use crate::model::{Error, SurfaceShape};
+use crate::model::{DisplayFormat, Error, SurfaceShape};
 use crate::services::gfx10::{Checked, State};
 use crate::services::gfx10_times::{self, Part};
 use crate::services::platform::Presenter;
@@ -115,7 +115,8 @@ impl DeviceRenderer {
             let unused = self.rendered.check_display(address, width, height);
             return unused.map(|()| false).map_err(Error::Unsupported);
         };
-        if !target.shows(width, height) {
+        let blue_first = shape.format == DisplayFormat::Bgra8Srgb;
+        if !target.shows(width, height, blue_first) {
             return refuse(format!(
                 "a flip of the {width} x {height} display buffer at {address:#x}, which was \
                  drawn into as {:?}",

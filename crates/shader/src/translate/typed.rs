@@ -9,6 +9,7 @@
 //! dwords (rps5e behaviour, docs/12 F8).
 
 use super::Translator;
+use super::built::Descriptor;
 use crate::constants::{
     BYTE_TO_DWORD_SHIFT, DATA_FORMAT_WORDS, FIELD_FORMAT, NUMBER_FORMAT_FLOAT, NUMBER_FORMAT_SINT,
     NUMBER_FORMAT_SSCALED, NUMBER_FORMAT_UINT, NUMBER_FORMAT_USCALED,
@@ -82,7 +83,7 @@ impl Translator<'_> {
         if untyped.is_some() {
             self.program.untyped.push(descriptor.clone());
         }
-        let bytes = self.address(instruction, control, &descriptor)?;
+        let bytes = self.address(instruction, control, &Descriptor::Words(descriptor))?;
         let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
         let first = self.binary(BinaryOp::ShiftRightLogical, bytes, shift)?;
         for channel in 0..count {

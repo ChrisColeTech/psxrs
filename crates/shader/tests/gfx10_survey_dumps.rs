@@ -22,6 +22,7 @@ fn rule_for_the_name(instruction: &Instruction) -> Option<bool> {
         Encoding::Sop1 => Class::Sop1,
         Encoding::Sopc => Class::Sopc,
         Encoding::Sopp => Class::Sopp,
+        Encoding::Sopk => Class::Sopk,
         Encoding::Smem => Class::Smrd,
         Encoding::Vop1 | Encoding::Vop2 | Encoding::Vopc | Encoding::Vop3 => Class::Vop,
         Encoding::Vintrp => Class::Vintrp,

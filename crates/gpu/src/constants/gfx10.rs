@@ -35,6 +35,14 @@ pub const SET_USER_CONFIG_INDEX: u32 = 0x7a;
 pub const WAIT_WIDE: u32 = 0x93;
 pub const CONTEXT_TABLE: u32 = 0x9f;
 
+/// `EVENT_WRITE` cache flushes with event index 0, by their `VGT_EVENT_TYPE` (AMD's register
+/// headers, as Mesa's `sid.h` has them): `CACHE_FLUSH` 0x06, `CACHE_FLUSH_AND_INV_EVENT`
+/// 0x16, `DB_CACHE_FLUSH_AND_INV` 0x2a, `FLUSH_AND_INV_DB_META` 0x2c,
+/// `FLUSH_AND_INV_CB_META` 0x2e, `FLUSH_AND_INV_CB_PIXEL_DATA` 0x31. No recorded draw reads
+/// guest memory, and targets are delivered at releases, waits and flips, so each is a point
+/// of order only.
+pub const CACHE_FLUSH_EVENTS: [u32; 6] = [0x06, 0x16, 0x2a, 0x2c, 0x2e, 0x31];
+
 /// `NOP` subtypes, in header bits 2-7.
 pub const PLAIN: u32 = 0x00;
 pub const WAIT_SAFE: u32 = 0x06;

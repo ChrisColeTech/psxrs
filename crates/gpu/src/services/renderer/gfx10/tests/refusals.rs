@@ -11,7 +11,6 @@ fn what_is_not_built_is_refused_with_its_register_and_value() {
         (shader(0x48, &[7]), ["shader register 0x48", "0x7"]),
         (config(0x242, 6), ["primitive type 6", "0x242"]),
         (context(0x29b, &[2]), ["0x29b", "0x2, not 0x3"]),
-        (context(0x205, &[2]), ["that culls", "0x205 is 0x2"]),
         (context(0x31c, &[0x1000_8028]), ["0x31c", "0x10008028"]),
         (context(0x31c, &[0x8628]), ["number type 6", "0x8628"]),
         (context(0x3b8, &[0x4dc4_0000]), ["0x3b8", "0x4dc40000"]),
@@ -46,4 +45,13 @@ fn only_a_draw_that_reads_an_unsettled_register_is_refused() {
     refused(&packets, &["context register 0x1b6", "not settled"]);
     let settled = and(packets, context(0x1b6, &[0]));
     assert!(build(&settled).is_ok());
+}
+
+/// A rectangle list is drawn with no culling, whatever `PA_SU_SC_MODE_CNTL` asks (GTA VI's
+/// value, back faces culled). It once was refused.
+#[test]
+fn a_rectangle_list_is_never_culled() {
+    let made = build(&and(colored(), context(0x205, &[0x100_024a]))).expect("built");
+    let raster = made.expect("a draw").request.raster;
+    assert!(!raster.cull_front && !raster.cull_back);
 }

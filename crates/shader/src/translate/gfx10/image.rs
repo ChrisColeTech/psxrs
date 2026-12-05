@@ -1,10 +1,7 @@
 use super::operation;
 use crate::constants::gfx10::FIELD_DIMENSION;
 use crate::constants::gfx10_opcodes::mimg;
-use crate::constants::{
-    IMAGE_DESCRIPTOR_DWORDS, IMAGE_TYPE_2D, IMAGE_TYPE_3D, IMAGE_TYPE_SHIFT,
-    SAMPLER_DESCRIPTOR_DWORDS,
-};
+use crate::constants::{IMAGE_DESCRIPTOR_DWORDS, IMAGE_TYPE_2D, IMAGE_TYPE_3D, IMAGE_TYPE_SHIFT};
 use crate::model::{
     Error, ImageShape, Instruction, Operand, SampleLevel, ShapedImage, ValueKind, ValueType,
     WordPath,
@@ -61,19 +58,15 @@ impl Translator<'_> {
             coordinates.push(self.read(instruction, Operand::Vgpr(register))?);
         }
         let kind = match operation(instruction) {
-            Some(("mimg", mimg::IMAGE_SAMPLE)) => {
-                let descriptor =
-                    self.descriptor(instruction, sampler, SAMPLER_DESCRIPTOR_DWORDS)?;
-                let kind = ValueKind::Sampler { descriptor };
-                ValueKind::Sample {
-                    image,
-                    sampler: self.resource(ValueType::Sampler, kind)?,
-                    coordinates,
-                    level: SampleLevel::Implicit,
-                    compare: None,
-                    offset: None,
-                }
-            }
+            // `image_sample_a` reads its S# as `image_sample` does (`lower/image.rs`).
+            Some(("mimg", mimg::IMAGE_SAMPLE | mimg::IMAGE_SAMPLE_A)) => ValueKind::Sample {
+                image,
+                sampler: self.any_sampler(instruction, sampler)?,
+                coordinates,
+                level: SampleLevel::Implicit,
+                compare: None,
+                offset: None,
+            },
             Some(("mimg", mimg::IMAGE_LOAD)) => ValueKind::Texel {
                 image,
                 coordinates,

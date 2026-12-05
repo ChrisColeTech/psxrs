@@ -18,7 +18,7 @@ impl Emitter<'_> {
         let variable = self
             .attributes
             .get(&attribute)
-            .copied()
+            .map(|(variable, _)| *variable)
             .ok_or_else(|| Error::Spirv(format!("attribute {attribute} was not declared")))?;
         let vector = self
             .builder
@@ -119,6 +119,8 @@ impl Emitter<'_> {
                 // Resources were declared as variables before the function.
                 ValueKind::Buffer { .. }
                 | ValueKind::FetchedBuffer { .. }
+                | ValueKind::BuiltBuffer { .. }
+                | ValueKind::BuiltSampler { .. }
                 | ValueKind::Image { .. }
                 | ValueKind::Sampler { .. } => {}
                 // A loop variable was loaded at the top of its loop's body.

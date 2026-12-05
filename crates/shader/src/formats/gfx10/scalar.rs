@@ -25,6 +25,7 @@ pub(super) fn decode(
         Encoding::Sop2 => bits(word, 23, 7),
         Encoding::Sop1 => bits(word, 8, 8),
         Encoding::Sopc | Encoding::Sopp => bits(word, 16, 7),
+        Encoding::Sopk => bits(word, 23, 5),
         _ => bits(word, 18, 8),
     };
     let operation = site.operation(encoding, opcode)?;
@@ -32,6 +33,12 @@ pub(super) fn decode(
     let [first, second, _] = operation.inputs;
     match encoding {
         Encoding::Sopp => instruction.control = program_control(site, opcode, word)?,
+        Encoding::Sopk => {
+            let register = bits(word, 16, 7);
+            let output = scalar_destination(site, register, operation.output)?;
+            instruction.destination = Some(output);
+            instruction.control = Control::Immediate(bits(word, 0, 16) as u16);
+        }
         Encoding::Smem => {
             site.clear(word, SMEM_RESERVED_FIRST, "SMEM")?;
             let offset = reader.word()?;
@@ -59,10 +66,10 @@ pub(super) fn decode(
                 instruction.destination = Some(output);
             }
             let mut sources = Sources::new(reader, site);
-            let input = sources.operand(bits(word, 0, 8), first)?;
+            let input = sources.scalar_operand(bits(word, 0, 8), first)?;
             instruction.sources.push(input);
             if second > 0 {
-                let input = sources.operand(bits(word, 8, 8), second)?;
+                let input = sources.scalar_operand(bits(word, 8, 8), second)?;
                 instruction.sources.push(input);
             }
         }

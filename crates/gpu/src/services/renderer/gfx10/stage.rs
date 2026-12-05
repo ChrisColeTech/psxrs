@@ -176,11 +176,7 @@ pub(super) fn pixel(
             reader.get(SHADER_CONTROL)?
         ));
     }
-    // Anything past the low five bits asks for something that isn't built.
-    let route = |input: u32| {
-        let control = reader.get(PIXEL_INPUTS + input as usize).ok()?;
-        (control & !0x1f == 0).then_some(control)
-    };
+    let route = |input: u32| programs::input_route(reader, &program, input);
     let sources = guest.with(&binary.registers.user_sgprs);
     Ok(Some(StageRequest {
         spirv: spirv::relink(&program.spirv, 1, &route)?.into(),

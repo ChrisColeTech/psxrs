@@ -55,9 +55,11 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         ValueKind::Extract { .. } => (WORD, vec![ValueType::Vector4]),
         ValueKind::Ternary { .. } => (WORD, vec![WORD, WORD, WORD]),
         ValueKind::BufferWord { .. } => (WORD, vec![ValueType::Buffer, WORD]),
-        ValueKind::Buffer { .. } | ValueKind::FetchedBuffer { .. } => (ValueType::Buffer, vec![]),
+        ValueKind::Buffer { .. }
+        | ValueKind::FetchedBuffer { .. }
+        | ValueKind::BuiltBuffer { .. } => (ValueType::Buffer, vec![]),
         ValueKind::Image { .. } => (ValueType::Image, vec![]),
-        ValueKind::Sampler { .. } => (ValueType::Sampler, vec![]),
+        ValueKind::Sampler { .. } | ValueKind::BuiltSampler { .. } => (ValueType::Sampler, vec![]),
     }
 }
 

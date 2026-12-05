@@ -68,7 +68,7 @@ fn own_record(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
 /// Lowers one instruction, or refuses it.
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     match instruction.encoding {
-        Encoding::Sop2 | Encoding::Sop1 | Encoding::Sopc | Encoding::Sopp => {
+        Encoding::Sop2 | Encoding::Sop1 | Encoding::Sopc | Encoding::Sopp | Encoding::Sopk => {
             scalar::lower(instruction)
         }
         Encoding::Smem | Encoding::Mubuf => memory::lower(instruction),

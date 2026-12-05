@@ -51,6 +51,9 @@ impl Descriptors {
         if !plan.fetched.is_empty() {
             return refuse("a formatted load in a dispatch has no check");
         }
+        if !plan.built.is_empty() {
+            return refuse("a V# a dispatch builds in registers has no check");
+        }
         let mut found = Self {
             buffers: Vec::new(),
             images: Vec::new(),

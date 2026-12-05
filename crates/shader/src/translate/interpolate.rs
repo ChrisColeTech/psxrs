@@ -1,7 +1,11 @@
 use super::Translator;
 use crate::constants::FIELD_INTERPOLATION;
 use crate::constants::opcodes::vintrp;
-use crate::model::{Control, Error, Input, Instruction, Interpolation, ValueKind};
+use crate::model::{Control, Error, Input, Instruction, Interpolation, Operand, ValueKind};
+
+/// `v_interp_mov_f32`'s parameter for the first vertex's value, which the decoders keep in
+/// the source as a register number.
+const INTERP_P0: u8 = 2;
 
 impl Translator<'_> {
     /// The interpolation mode when `instruction`'s source register holds barycentric weight
@@ -51,6 +55,22 @@ impl Translator<'_> {
                     index: attribute,
                     channel,
                     mode,
+                })?
+            }
+            // The source field names a parameter, not a register: P10 (0), P20 (1) or P0 (2).
+            vintrp::V_INTERP_MOV_F32 => {
+                if instruction.sources[0] != Operand::Vgpr(INTERP_P0) {
+                    let reason = format!(
+                        "{:?}: only P0 (2) is translated; P10 and P20 are differences between \
+                         vertices, which no attribute has",
+                        instruction.sources[0]
+                    );
+                    return Err(self.error(instruction, FIELD_INTERPOLATION, reason));
+                }
+                self.word(ValueKind::Attribute {
+                    index: attribute,
+                    channel,
+                    mode: Interpolation::Flat,
                 })?
             }
             _ => return Err(self.untranslated(instruction)),

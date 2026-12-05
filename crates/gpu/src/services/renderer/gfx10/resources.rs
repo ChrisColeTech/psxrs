@@ -6,6 +6,8 @@
 //! is refused, and so is one at the same address. Any other is read from memory, if it is
 //! linear: there is no gfx10 detiler.
 
+#[path = "resource_built.rs"]
+mod built;
 #[path = "resource_textures.rs"]
 mod texture;
 
@@ -93,6 +95,11 @@ impl Sources<'_> {
     }
 }
 
+fn sampler_bound(words: [u32; 4]) -> Result<Bound, Error> {
+    let described = sampler(words).map_err(Error::Unsupported)?;
+    Ok(Bound::Sampler(samplers::sampler(&described)?))
+}
+
 /// The stage's descriptor set, by binding number. `loads` are its formatted loads.
 pub(super) fn bound(
     program: &Module,
@@ -127,9 +134,7 @@ fn add(
         bound.push((image.binding, sources.texture(described, image.shape)?));
     }
     for planned in &plan.samplers {
-        let described = sampler(fixed(words.next()?)).map_err(Error::Unsupported)?;
-        let spec = samplers::sampler(&described)?;
-        bound.push((planned.binding, Bound::Sampler(spec)));
+        bound.push((planned.binding, sampler_bound(fixed(words.next()?))?));
     }
     // The draw words, then the words of each formatted load.
     let mut block = vec![0; plan.words.len() + plan.fetched.len() * FetchedWord::COUNT];
@@ -145,6 +150,7 @@ fn add(
         let memory = sources.guest.memory;
         bound.extend(fetch::bind(plan, loads, indices, &mut block, memory)?);
     }
+    bound.extend(built::bound(program, plan, sources)?);
     if let Some(binding) = plan.words_binding {
         let bytes = block.iter().flat_map(|word| word.to_le_bytes()).collect();
         bound.push((binding, Bound::Words(bytes)));

@@ -112,6 +112,7 @@ fn command(header: u32, body: &[u32]) -> Result<Command<'_>, String> {
             }
         }
         (EVENT_WRITE, [0x407 | 0x40f | 0x410]) => Command::Ordering,
+        (EVENT_WRITE, [event]) if CACHE_FLUSH_EVENTS.contains(event) => Command::Ordering,
         // The parser waits for the engine: packets already run one at a time, in order.
         (PFP_SYNC_ME, [0]) => Command::Ordering,
         (ACQUIRE, body) => memory::acquire(body)?,

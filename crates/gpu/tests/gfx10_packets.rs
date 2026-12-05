@@ -74,6 +74,12 @@ fn the_first_frames_packets_are_read() {
     let indexed = DrawSource::Indexed { first: 4 };
     becomes(&packet(0x35, &[6, 4, 6, 0]), draw(indexed, 6, 0));
     becomes(&packet(0x46, &[0x410]), Command::Ordering);
+    // Cache flushes (GTA VI's first frame flushes the colour metadata, 0x2e); the same event
+    // with another index is not one.
+    for event in [0x06, 0x16, 0x2a, 0x2c, 0x2e, 0x31] {
+        becomes(&packet(0x46, &[event]), Command::Ordering);
+    }
+    refused(&packet(0x46, &[0x12e]), "0x46");
     // the parser waiting for the engine (sceAgcDcbStallCommandBufferParser)
     becomes(&packet(0x42, &[0]), Command::Ordering);
     let all = [0x200_7fc0, 0xffff_fffe, 0xff, 1, 0, 0x19, 0x300];

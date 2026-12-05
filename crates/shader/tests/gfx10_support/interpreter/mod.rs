@@ -137,6 +137,8 @@ impl<'a> Machine<'a> {
         match operand.register {
             Register::Integer(value) => i64::from(value) as u64,
             Register::Null => 0,
+            // Zero-extended (the decoder reads none with bit 31 set).
+            Register::Literal(bits) => u64::from(bits),
             register => self.wide(Self::number(register)),
         }
     }

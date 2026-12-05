@@ -185,6 +185,7 @@ pub(super) fn interpolate(instruction: &gfx10::Instruction) -> Result<Instructio
     let opcode = match instruction.opcode {
         own_interp::V_INTERP_P1_F32 => vintrp::V_INTERP_P1_F32,
         own_interp::V_INTERP_P2_F32 => vintrp::V_INTERP_P2_F32,
+        own_interp::V_INTERP_MOV_F32 => vintrp::V_INTERP_MOV_F32,
         _ => return Err(no_rule(instruction)),
     };
     let gfx10::Control::Interpolate { attribute, channel } = instruction.control else {

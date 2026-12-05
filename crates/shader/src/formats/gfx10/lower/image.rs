@@ -4,7 +4,11 @@ use crate::constants::gfx10_opcodes::mimg;
 use crate::model::gfx10::{self, Dimension};
 use crate::model::{Control, Error, ImageShape, Instruction, Operand, ShapedImage};
 
-const READS: [u16; 2] = [mimg::IMAGE_LOAD, mimg::IMAGE_SAMPLE];
+/// `image_sample_a` is `image_sample` whose S# may set word 3's reserved bits, which change
+/// nothing (AnyPS5 `RdnaImageOpDecoder.cpp:68`, `ResourceTracker.cpp:307-314`; rps5e decodes
+/// it as an alias, `decode.rs:1540`).
+const SAMPLES: [u16; 2] = [mimg::IMAGE_SAMPLE, mimg::IMAGE_SAMPLE_A];
+const READS: [u16; 3] = [mimg::IMAGE_LOAD, mimg::IMAGE_SAMPLE, mimg::IMAGE_SAMPLE_A];
 
 /// The shape the instruction addresses. gfx7 takes it from the T#, which the translator also
 /// checks here when the draw supplied it.
@@ -29,7 +33,7 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     if !READS.contains(&instruction.opcode) {
         return Err(no_rule(instruction));
     }
-    if control.unnormalized && instruction.opcode == mimg::IMAGE_SAMPLE {
+    if control.unnormalized && SAMPLES.contains(&instruction.opcode) {
         let reason = "unorm on a sample has no rule";
         return Err(refuse(instruction, FIELD_IMAGE_FLAGS, reason));
     }

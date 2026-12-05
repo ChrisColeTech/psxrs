@@ -62,7 +62,9 @@ impl Emitter<'_> {
         let buffers = buffers.map(|buffer| (buffer.value, buffer.descriptor_set, buffer.binding));
         let fetched = plan.fetched.iter();
         let fetched = fetched.map(|buffer| (buffer.value, buffer.descriptor_set, buffer.binding));
-        for (value, set, binding) in buffers.chain(fetched) {
+        let built = plan.built.iter().filter(|built| !built.sampler);
+        let built = built.map(|buffer| (buffer.value, buffer.descriptor_set, buffer.binding));
+        for (value, set, binding) in buffers.chain(fetched).chain(built) {
             let (block_pointer, _) = self.buffer_types();
             let variable =
                 self.builder
@@ -83,7 +85,11 @@ impl Emitter<'_> {
                     .variable(pointer, None, StorageClass::UniformConstant, None);
             self.bind(variable, image.value, image.descriptor_set, image.binding);
         }
-        for sampler in &plan.samplers {
+        let samplers = plan.samplers.iter();
+        let samplers = samplers.map(|it| (it.value, it.descriptor_set, it.binding));
+        let built = plan.built.iter().filter(|built| built.sampler);
+        let built = built.map(|it| (it.value, it.descriptor_set, it.binding));
+        for (value, set, binding) in samplers.chain(built) {
             let sampler_type = self.builder.type_sampler();
             let pointer =
                 self.builder
@@ -91,12 +97,7 @@ impl Emitter<'_> {
             let variable =
                 self.builder
                     .variable(pointer, None, StorageClass::UniformConstant, None);
-            self.bind(
-                variable,
-                sampler.value,
-                sampler.descriptor_set,
-                sampler.binding,
-            );
+            self.bind(variable, value, set, binding);
         }
         Ok(())
     }

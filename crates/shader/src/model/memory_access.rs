@@ -53,9 +53,10 @@ pub(crate) fn accesses(
     };
     let buffer = |id: ValueId| {
         let found = plan.buffers.iter().find(|buffer| buffer.value == id);
-        found
-            .map(|buffer| buffer.binding)
-            .ok_or_else(|| unknown(id))
+        let found = found.map(|buffer| buffer.binding);
+        let built = || plan.built.iter().find(|buffer| buffer.value == id);
+        let found = found.or_else(|| built().map(|buffer| buffer.binding));
+        found.ok_or_else(|| unknown(id))
     };
     let image = |id: ValueId| {
         let found = plan.images.iter().find(|image| image.value == id);

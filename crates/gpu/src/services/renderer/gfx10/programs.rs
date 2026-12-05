@@ -6,7 +6,10 @@
 
 use os::GuestAccess;
 use shader::gfx10::WaveSize;
-use shader::{AgcProgram, AgcRegister, AgcShader, AgcSpecials, AgcStage, ShaderBinary};
+use shader::{
+    AgcProgram, AgcRegister, AgcShader, AgcSpecials, AgcStage, CompiledShader, Interpolation,
+    ShaderBinary, ValueKind,
+};
 
 use super::reader::{Reader, address};
 use super::{code, refuse};
@@ -159,4 +162,21 @@ pub(super) fn pixel(reader: Reader<'_>, memory: &dyn GuestAccess) -> Result<Shad
     let code = PIXEL.read(reader, memory)?;
     let program = PIXEL.program(reader, (AgcStage::Pixel, wave), &context, code)?;
     PIXEL.binary(reader, &program)
+}
+
+/// Where pixel input `input` comes from: the vertex program's attribute in the low five bits
+/// of `SPI_PS_INPUT_CNTL_n`. `FLAT_SHADE` is taken where the program reads the attribute
+/// flat (`v_interp_mov_f32` from P0), which gets the same value either way; anything else
+/// asks for something that isn't built.
+pub(super) fn input_route(reader: Reader<'_>, program: &CompiledShader, input: u32) -> Option<u32> {
+    let control = reader.get(PIXEL_INPUTS + input as usize).ok()?;
+    let flat = program.ir.values.iter().any(|value| match value.kind {
+        ValueKind::Attribute { index, mode, .. } => {
+            u32::from(index) == input && mode == Interpolation::Flat
+        }
+        _ => false,
+    });
+    let shaded = control & INPUT_FLAT_SHADE != 0;
+    let known = control & !(INPUT_OFFSET | INPUT_FLAT_SHADE) == 0;
+    (known && (!shaded || flat)).then_some(control & INPUT_OFFSET)
 }

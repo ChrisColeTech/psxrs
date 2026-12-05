@@ -59,11 +59,17 @@ impl Emitter<'_> {
     }
 
     fn attribute(&mut self, index: u8, mode: Interpolation) -> Result<(), Error> {
-        if self.attributes.contains_key(&index) {
+        if let Some((_, declared)) = self.attributes.get(&index) {
+            if *declared != mode {
+                return Err(Error::Spirv(format!(
+                    "attribute {index} is read both {declared:?} and {mode:?}"
+                )));
+            }
             return Ok(());
         }
         let variable = self.located(StorageClass::Input, index);
         let decoration = match mode {
+            Interpolation::Flat => Some(Decoration::Flat),
             Interpolation::PerspectiveCenter => None,
             Interpolation::PerspectiveCentroid => Some(Decoration::Centroid),
             Interpolation::PerspectiveSample => Some(Decoration::Sample),
@@ -80,7 +86,7 @@ impl Emitter<'_> {
             }
             self.builder.decorate(variable, decoration, []);
         }
-        self.attributes.insert(index, variable);
+        self.attributes.insert(index, (variable, mode));
         Ok(())
     }
 

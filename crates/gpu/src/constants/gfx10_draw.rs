@@ -26,6 +26,10 @@ pub const VIEWPORT_DEPTH: usize = 0x0b4;
 pub const BLEND_CONSTANTS: usize = 0x105;
 pub const VIEWPORT: usize = 0x10f;
 pub const PIXEL_INPUTS: usize = 0x191;
+/// `SPI_PS_INPUT_CNTL_n`: the vertex program's attribute, and `FLAT_SHADE` (AnyPS5
+/// `SpirvInputOutput.cpp:20`, `PsInputFlatShade`).
+pub const INPUT_OFFSET: u32 = 0x1f;
+pub const INPUT_FLAT_SHADE: u32 = 0x400;
 pub const INPUT_ENABLE: usize = 0x1b3;
 pub const INPUT_ADDRESS: usize = 0x1b4;
 pub const PIXEL_IN_CONTROL: usize = 0x1b6;
