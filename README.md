@@ -14,6 +14,10 @@
   <a href="#credits">Credits</a>
 </p>
 
+<p align="center">
+  <img src="docs/images/readme/hero.gif" alt="The psxrs launcher building Tetris Forever (PS5) and Neptunia x SENRAN KAGURA: Ninja Wars (PS4), then playing both: Tetris pieces falling and Neptunia in combat" width="100%">
+</p>
+
 > [!IMPORTANT]
 > No games, keys or firmware are included. Use your own legally obtained dumps.
 
