@@ -1,6 +1,7 @@
 //! libSceNpCommerce's dialog and libSceInvitationDialog: starting and ending each library, its
-//! status, and its result while no dialog has run. Neither open is registered: they fail by
-//! name, since there is nothing to show the dialogs on. So a started library stays at that.
+//! status, and its result while no dialog has run. A commerce dialog's open stops by name (a
+//! null parameter is ARG_NULL first, AnyPS5 `Export.cpp:165-166`); the invitation's is not
+//! registered; there is nothing to show the dialogs on. So a started library stays at that.
 //!
 //! - Invitation: the checks of the message dialog, and it holds the dialog service. A result
 //!   needs a started library, then a finished dialog, then a pointer (never reached here).
@@ -26,6 +27,8 @@ enum Call {
     Terminate,
     UpdateStatus,
     GetResult,
+    /// The commerce dialog's open: a null parameter is ARG_NULL; a dialog stops by name.
+    Open,
 }
 
 type Row = (&'static str, &'static str, usize, Call);
@@ -65,7 +68,8 @@ const INVITATION_CALLS: [Row; 5] = [
 ];
 
 const COMMERCE: &str = "libSceNpCommerce";
-const COMMERCE_CALLS: [Row; 4] = [
+const COMMERCE_CALLS: [Row; 5] = [
+    ("DfSCDRA3EjY", "sceNpCommerceDialogOpen", 1, Call::Open),
     (
         "0aR2aWmQal4",
         "sceNpCommerceDialogInitialize",
@@ -126,14 +130,15 @@ pub(super) fn register(
 
 fn invitation(call: Call, started: &AtomicBool, service: &CommonDialog) -> u64 {
     match call {
-        Call::Initialize => super::initialize(started, service),
+        Call::Initialize => super::status::initialize(started, service),
         Call::Terminate if started.swap(false, Ordering::SeqCst) => {
             service.used.store(false, Ordering::SeqCst);
             0
         }
         Call::UpdateStatus => status(started),
         Call::GetResult if started.load(Ordering::SeqCst) => NOT_FINISHED,
-        Call::Terminate | Call::GetResult => NOT_INITIALIZED,
+        // No invitation open is registered.
+        Call::Terminate | Call::GetResult | Call::Open => NOT_INITIALIZED,
     }
 }
 
@@ -155,6 +160,11 @@ fn commerce(
         }
         Call::GetResult if output == 0 => ARG_NULL,
         Call::GetResult => NOT_FINISHED,
+        Call::Open if output == 0 => ARG_NULL,
+        Call::Open => {
+            let reason = "the front has no surface to show a dialog on";
+            return Err(RegistryError::new(name, "dialog", reason));
+        }
     })
 }
 

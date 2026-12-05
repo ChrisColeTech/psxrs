@@ -13,6 +13,7 @@ mod http2;
 mod ime_keyboard;
 mod named_memory;
 mod np_entitlement;
+mod np_game_intent;
 mod np_trophy2;
 mod np_web_api2;
 mod pad_modes;
@@ -53,6 +54,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     ime_keyboard::register(registry)?;
     share::register(registry)?;
     content_services::register(registry)?;
+    np_game_intent::register(registry)?;
     posix_semaphores::register(registry, &sync)?;
     video_out::register(registry)?;
     crate::ps5_sync_on_address::register(registry, sync)

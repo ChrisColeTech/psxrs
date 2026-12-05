@@ -1,19 +1,36 @@
 //! Reads of a document in the title's memory: an element, a member, the count, and the
 //! blocks a `Value` owns. The memory is the only record: nothing is kept on the host.
 
-use super::guest::{block, head, head_of, text, word, word_at};
+use super::guest::{block, head, head_of, word, word_at};
 use super::layout::{
-    ARRAY_ELEMENTS, MAX_DEPTH, MAX_TEXT, MEMBER_SIZE, MEMBER_VALUE, OBJECT_MEMBERS, TYPE_ARRAY,
-    TYPE_NULL, TYPE_OBJECT, TYPE_STRING, VALUE_SIZE, value_bytes,
+    MAX_DEPTH, OBJECT_LINK_KEY, TEXT_HEADER, TYPE_ARRAY, TYPE_NULL, TYPE_OBJECT, TYPE_STRING,
+    VALUE_SIZE, value_bytes,
 };
 use super::library::{Library, failed};
+use super::store::{self, Kind, Place};
 use crate::{Args, RegistryError};
+
+/// The kind and storage of the container a `Value` holds (storage 0 when it has none).
+pub(super) fn container(args: &dyn Args, value: u64) -> Result<Option<(Kind, u64)>, RegistryError> {
+    let (kind, payload) = head(args, value)?;
+    let kind = match kind {
+        TYPE_ARRAY => Kind::Array,
+        TYPE_OBJECT => Kind::Object,
+        _ => return Ok(None),
+    };
+    let storage = if payload == 0 {
+        0
+    } else {
+        word(args, payload)?
+    };
+    Ok(Some((kind, storage)))
+}
 
 /// How many elements or members the `Value` holds; 0 for any other type.
 pub(super) fn count(args: &dyn Args, value: u64) -> Result<u64, RegistryError> {
-    match head(args, value)? {
-        (TYPE_ARRAY | TYPE_OBJECT, container) if container != 0 => word(args, container + 8),
-        _ => Ok(0),
+    match container(args, value)? {
+        Some((_, storage)) => store::count(args, storage),
+        None => Ok(0),
     }
 }
 
@@ -23,13 +40,16 @@ pub(super) fn element(
     value: u64,
     index: u64,
 ) -> Result<Option<u64>, RegistryError> {
-    let (kind, array) = head(args, value)?;
-    if kind != TYPE_ARRAY || array == 0 {
+    let Some((Kind::Array, storage)) = container(args, value)? else {
+        return Ok(None);
+    };
+    if index >= store::count(args, storage)? {
         return Ok(None);
     }
-    let header = block(args, array, ARRAY_ELEMENTS)?;
-    let found = index < word_at(&header, 8);
-    Ok(found.then(|| word_at(&header, 0) + index * VALUE_SIZE))
+    let links = store::links(args, storage)?;
+    Ok(links
+        .get(index as usize)
+        .map(|link| Kind::Array.value(*link)))
 }
 
 /// The address of the member `key` names when the `Value` is an object that has one.
@@ -38,32 +58,16 @@ pub(super) fn member(
     value: u64,
     key: &[u8],
 ) -> Result<Option<u64>, RegistryError> {
-    let (kind, object) = head(args, value)?;
-    if kind != TYPE_OBJECT || object == 0 {
+    let Some((Kind::Object, storage)) = container(args, value)? else {
+        return Ok(None);
+    };
+    if storage == 0 {
         return Ok(None);
     }
-    let bytes = object_block(args, object)?;
-    let first = word_at(&bytes, 0);
-    for index in 0..word_at(&bytes, 8) {
-        let at = (OBJECT_MEMBERS + index * MEMBER_SIZE) as usize;
-        let start = word_at(&bytes, at).wrapping_sub(object) as usize;
-        let name = bytes.get(start..).unwrap_or_default();
-        let end = name.iter().position(|byte| *byte == 0);
-        if &name[..end.unwrap_or(name.len())] == key {
-            return Ok(Some(first + index * MEMBER_SIZE + MEMBER_VALUE));
-        }
+    match store::place(args, storage, key)? {
+        Place::Found(link) => Ok(Some(Kind::Object.value(link))),
+        Place::After(_) => Ok(None),
     }
-    Ok(None)
-}
-
-fn object_block(args: &dyn Args, object: u64) -> Result<Vec<u8>, RegistryError> {
-    let header = block(args, object, OBJECT_MEMBERS)?;
-    let (count, size) = (word_at(&header, 8), word_at(&header, 0x10));
-    if size > MAX_TEXT || count.saturating_mul(MEMBER_SIZE) > size.saturating_sub(OBJECT_MEMBERS) {
-        let detail = format!("the block at {object:#x} is not an object of this library");
-        return Err(failed("Object", detail));
-    }
-    block(args, object, size)
 }
 
 /// Makes the `Value` null, giving every block under it back to the title's allocator. Its
@@ -71,54 +75,85 @@ fn object_block(args: &dyn Args, object: u64) -> Result<Vec<u8>, RegistryError> 
 pub(super) fn clear(library: &Library, args: &dyn Args, value: u64) -> Result<(), RegistryError> {
     let bytes = block(args, value, VALUE_SIZE)?;
     let mut blocks = Vec::new();
-    owned(args, &bytes, 0, &mut blocks)?;
+    let (kind, payload) = head_of(&bytes);
+    owned(args, kind, payload, 0, &mut blocks)?;
     args.write_memory(value, &value_bytes(word_at(&bytes, 0), TYPE_NULL, 0))?;
+    release(library, args, blocks)
+}
+
+/// Gives back every link of a storage and what they hold; the storage stays, empty.
+pub(super) fn empty(
+    library: &Library,
+    args: &dyn Args,
+    kind: Kind,
+    storage: u64,
+) -> Result<(), RegistryError> {
+    let mut blocks = Vec::new();
+    links_owned(args, kind, storage, 0, &mut blocks)?;
+    store::reset(args, storage)?;
+    release(library, args, blocks)
+}
+
+pub(super) fn release(
+    library: &Library,
+    args: &dyn Args,
+    blocks: Vec<u64>,
+) -> Result<(), RegistryError> {
     for block in blocks {
         library.release(args, block)?;
     }
     Ok(())
 }
 
-/// The blocks under the `Value` whose bytes are `value`, children before their container.
-fn owned(
+/// The blocks under a `Value` of `kind` and `payload`, children before their container.
+pub(super) fn owned(
     args: &dyn Args,
-    value: &[u8],
+    kind: u32,
+    payload: u64,
     depth: usize,
     blocks: &mut Vec<u64>,
 ) -> Result<(), RegistryError> {
-    let (kind, payload) = head_of(value);
     if payload == 0 || !matches!(kind, TYPE_STRING | TYPE_ARRAY | TYPE_OBJECT) {
         return Ok(());
     }
     if depth > MAX_DEPTH {
         return Err(failed("Value", "nested deeper than a document".to_owned()));
     }
-    let (bytes, start, step) = match kind {
-        TYPE_ARRAY => {
-            let count = word(args, payload + 8)?;
-            let size = ARRAY_ELEMENTS + count.saturating_mul(VALUE_SIZE);
-            (block(args, payload, size)?, ARRAY_ELEMENTS, VALUE_SIZE)
+    let pointer = word(args, payload)?;
+    match kind {
+        TYPE_STRING if pointer != 0 => blocks.push(pointer - TEXT_HEADER),
+        TYPE_ARRAY | TYPE_OBJECT if pointer != 0 => {
+            let container = if kind == TYPE_ARRAY {
+                Kind::Array
+            } else {
+                Kind::Object
+            };
+            links_owned(args, container, pointer, depth, blocks)?;
+            blocks.push(pointer);
         }
-        TYPE_OBJECT => {
-            let start = OBJECT_MEMBERS + MEMBER_VALUE;
-            (object_block(args, payload)?, start, MEMBER_SIZE)
-        }
-        _ => (Vec::new(), 0, 1),
-    };
-    for index in 0..word_at(&bytes, 8) {
-        let at = (start + index * step) as usize;
-        let child = bytes.get(at..at + VALUE_SIZE as usize).unwrap_or_default();
-        owned(args, child, depth + 1, blocks)?;
+        _ => {}
     }
     blocks.push(payload);
     Ok(())
 }
 
-/// The text of the `String` at `string`: empty for a null object or a null text.
-pub(super) fn string_text(args: &dyn Args, string: u64) -> Result<Vec<u8>, RegistryError> {
-    let address = if string == 0 { 0 } else { word(args, string)? };
-    if address == 0 {
-        return Ok(Vec::new());
+fn links_owned(
+    args: &dyn Args,
+    kind: Kind,
+    storage: u64,
+    depth: usize,
+    blocks: &mut Vec<u64>,
+) -> Result<(), RegistryError> {
+    for link in store::links(args, storage)? {
+        let (child, payload) = head(args, kind.value(link))?;
+        owned(args, child, payload, depth + 1, blocks)?;
+        if kind == Kind::Object {
+            let key = word(args, link + OBJECT_LINK_KEY)?;
+            if key != 0 {
+                blocks.push(key - TEXT_HEADER);
+            }
+        }
+        blocks.push(link);
     }
-    text(args, address, MAX_TEXT)
+    Ok(())
 }

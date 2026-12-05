@@ -1,17 +1,20 @@
 //! Permissions a title sets on console features psxrs does not have: broadcasting
-//! (libSceGameLiveStreaming), the system's screenshots (libSceScreenShot), Share Play
-//! (libSceSharePlay) and the system's video recording (libSceVideoRecording). Each of these
-//! calls takes its arguments by value or reads a structure, writes nothing back, and answers 0;
-//! with no broadcast, capture or share session on this host there is nothing for the permission
-//! to act on, so answering 0 is the whole caller-visible behaviour. A call of these libraries
-//! that writes an answer (a status, a count) is not here and stays unimplemented by name.
-//! reference-matched: shadPS4Plus `game_live_streaming/gamelivestreaming.cpp:47-50, 89-92,
-//! 109-112, 189-192`, `screenshot/screenshot.cpp` (enable, disable, the two setters),
-//! `share_play/shareplay.cpp` (set prohibition, terminate): all answer `ORBIS_OK` and touch no
-//! argument. `sceVideoRecordingSetInfo` has no reference body; it is the same kind of call
-//! (an info id, a buffer the system reads, a size).
+//! (libSceGameLiveStreaming), the system's screenshots (libSceScreenShot) and the system's
+//! video recording (libSceVideoRecording); Share Play keeps state (`share_play.rs`). Each of
+//! these calls takes its arguments by value or reads a structure, writes nothing back, and
+//! answers 0; with no broadcast, capture or recording on this host there is nothing for the
+//! permission to act on, so answering 0 is the whole caller-visible behaviour. A call of these
+//! libraries that writes an answer (a status, a count) is not here and stays unimplemented by
+//! name. reference-matched: shadPS4Plus `game_live_streaming/gamelivestreaming.cpp:47-50,
+//! 89-92, 109-112, 189-192`, `screenshot/screenshot.cpp` (enable, disable, the two setters):
+//! all answer `ORBIS_OK` and touch no argument. `sceVideoRecordingSetInfo` has no reference
+//! body; it is the same kind of call (an info id, a buffer the system reads, a size). The
+//! PlayStation Store icon (libSceNpCommerce `Show`/`HidePsStoreIcon`) is a system overlay
+//! psxrs does not draw: AnyPS5 `libSceNpCommerce/Export.cpp:151-158` answers 0 for any
+//! position (rps5e `np_commerce.rs:214-230` refuses one past 2; AnyPS5's is taken).
 
 mod razor;
+mod share_play;
 
 use std::sync::Arc;
 
@@ -19,6 +22,18 @@ use crate::{Registry, RegistryError, Value};
 
 /// Library, NID, name, argument count.
 const CALLS: [(&str, &str, &str, usize); 10] = [
+    (
+        "libSceNpCommerce",
+        "DHmwsa6S8Tc",
+        "sceNpCommerceShowPsStoreIcon",
+        1,
+    ),
+    (
+        "libSceNpCommerce",
+        "dsqCVsNM0Zg",
+        "sceNpCommerceHidePsStoreIcon",
+        0,
+    ),
     (
         "libSceGameLiveStreaming",
         "kvYEw2lBndk",
@@ -52,13 +67,6 @@ const CALLS: [(&str, &str, &str, usize); 10] = [
         4,
     ),
     (
-        "libSceSharePlay",
-        "co2NCj--pnc",
-        "sceSharePlaySetProhibition",
-        1,
-    ),
-    ("libSceSharePlay", "UaLjloJinow", "sceSharePlayTerminate", 0),
-    (
         "libSceVideoRecording",
         "Fc8qxlKINYQ",
         "sceVideoRecordingSetInfo",
@@ -76,5 +84,5 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
             Arc::new(|_| Ok(Value::Integer(0))),
         )?;
     }
-    Ok(())
+    share_play::register(registry)
 }

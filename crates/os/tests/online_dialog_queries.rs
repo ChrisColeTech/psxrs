@@ -119,15 +119,13 @@ fn the_commerce_library_does_without_the_dialog_service() {
     );
 }
 
-/// Nothing can show these dialogs, so their opens are left failing by name.
+/// Nothing can show these dialogs, so their opens are left failing by name (the commerce
+/// dialog's open is registered and stops by name: `ps5_dialog_queries.rs`).
 #[test]
 fn the_opens_are_not_registered() {
     let registry = fixture_registry();
-    for (library, nid) in [
-        (INVITATION, "0zU0G+wiVLA"),
-        (INVITATION, "sAxbHhAWMXM"),
-        (COMMERCE, "DfSCDRA3EjY"),
-    ] {
+    for (library, nid) in [(INVITATION, "0zU0G+wiVLA"), (INVITATION, "sAxbHhAWMXM")] {
         assert!(!registry.contains(library, nid), "{library} {nid}");
     }
+    assert!(registry.contains(COMMERCE, "DfSCDRA3EjY"));
 }

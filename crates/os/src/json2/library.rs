@@ -7,8 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use super::guest::word;
 use super::layout::{
-    OUT_OF_MEMORY, SLOT_ALLOCATE, SLOT_DEALLOCATE, SLOT_NOTIFY_ERROR, STATIC_EMPTY_STRING,
-    STATIC_ZERO, STATICS_SIZE,
+    OUT_OF_MEMORY, SLOT_ALLOCATE, SLOT_DEALLOCATE, SLOT_NOTIFY_ERROR, STATICS_SIZE,
 };
 use crate::{Args, GuestCall, RegistryError};
 
@@ -49,8 +48,6 @@ impl Library {
         if state.statics == 0 {
             let page = args.map_memory(0, STATICS_SIZE, READ_WRITE, 0, u64::MAX, STATICS_SIZE)?;
             args.write_memory(page, &[0; 0x80])?;
-            let empty = (page + STATIC_ZERO).to_le_bytes();
-            args.write_memory(page + STATIC_EMPTY_STRING, &empty)?;
             state.statics = page;
         }
         Ok(state.statics)
@@ -77,6 +74,10 @@ impl Library {
             [allocator, memory, user, 0],
         )
         .map(|_| ())
+    }
+
+    pub(super) fn initialized(&self) -> bool {
+        self.state().allocator.is_some()
     }
 
     fn allocator(&self, what: &str) -> Result<(u64, u64), RegistryError> {
