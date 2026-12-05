@@ -44,6 +44,15 @@ impl TrackBlock {
             .store(generation, Ordering::Release);
     }
 
+    /// An entry's handle and serial alone, read in `log_entry`'s order: what says whether it
+    /// changed since it was last read whole.
+    pub fn log_mark(&self, index: usize) -> (u64, u64) {
+        let at = words::LOG + index.min(words::LOG_ENTRIES - 1) * words::LOG_ENTRY_BYTES;
+        let word = |field: usize| self.word64(at + field * 8).load(Ordering::Acquire);
+        let handle = word(3);
+        (handle, word(5))
+    }
+
     pub fn log_entry(&self, index: usize) -> LoggedView {
         let at = words::LOG + index.min(words::LOG_ENTRIES - 1) * words::LOG_ENTRY_BYTES;
         let word = |field: usize| self.word64(at + field * 8).load(Ordering::Acquire);

@@ -14,7 +14,7 @@ use crate::{Args, Registry, RegistryError, Value, Vfs};
 
 const NAME: &str = "sceAppContentAppParamGetInt";
 const PARAM_SFO: &str = "/app0/sce_sys/param.sfo";
-const PARAM_JSON: &str = "/app0/sce_sys/param.json";
+pub(crate) const PARAM_JSON: &str = "/app0/sce_sys/param.json";
 const PARAMETER: u64 = 0x80d9_0002;
 const SKU_FLAG_FULL: u32 = 3;
 const USER_PARAMETERS: u64 = 4;
@@ -80,7 +80,7 @@ pub(crate) fn title_integer(
 }
 
 /// The file's bytes, or none when the title has no such file.
-fn whole(
+pub(crate) fn whole(
     vfs: &Vfs,
     name: &'static str,
     path: &'static str,

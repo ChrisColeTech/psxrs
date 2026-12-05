@@ -62,6 +62,14 @@ impl DeviceRenderer {
             }
         };
         draw_log::log(made.as_ref().map(|made| &made.request));
+        draw_log::note(|| {
+            let reader = reader::Reader(draw.state);
+            let (vertex, pixel) = (
+                programs::VERTEX.named(reader),
+                programs::PIXEL.named(reader),
+            );
+            format!("programs: vertex {vertex}, pixel {pixel}")
+        });
         let Some(made) = made else {
             return Ok(false);
         };

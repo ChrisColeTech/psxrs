@@ -84,10 +84,19 @@ impl Protections {
     }
 }
 
-/// Takes `[start, end)` out of the ranges, keeping what lies on either side of it.
+/// Takes `[start, end)` out of the ranges, keeping what lies on either side of it. The ranges
+/// never overlap, so only the last one starting before `start` and those starting inside can
+/// cross it: looking at every range below `end` made each mapping cost as many steps as there
+/// were mappings (GTA VI's 30,000 at start-up took over 30 s).
 fn cut(ranges: &mut Ranges, start: u64, end: u64) {
-    let crossed: Vec<_> = ranges
-        .range(..end)
+    if start >= end {
+        return;
+    }
+    let before = ranges.range(..start).next_back();
+    let inside = ranges.range(start..end);
+    let crossed: Vec<_> = before
+        .into_iter()
+        .chain(inside)
         .filter(|(_, (finish, _))| *finish > start)
         .map(|(&first, &(finish, protection))| (first, finish, protection))
         .collect();
@@ -123,6 +132,26 @@ mod tests {
         assert_eq!(reported(0x9fff), None);
         assert_eq!(reported(0xa000), Some(0x11));
         assert_eq!(reported(0x14000), None);
+    }
+
+    /// A cut over several ranges keeps both ends; 50,000 mappings one after another (GTA VI
+    /// makes 30,000 at start-up) take a moment, not one step per mapping already made.
+    #[test]
+    fn a_cut_keeps_both_ends_and_many_mappings_stay_cheap() {
+        let kept = Protections::default();
+        for index in 0..50_000u64 {
+            kept.set(0x10_0000 + index * 0x4000, 0x4000, 0x33)
+                .expect("map");
+        }
+        kept.set(0x10_2000, 0x8000, 0x11)
+            .expect("protect across three");
+        let reported = |address| kept.reported(address).expect("reported");
+        assert_eq!(reported(0x10_1fff), Some(0x33));
+        assert_eq!(reported(0x10_2000), Some(0x11));
+        assert_eq!(reported(0x10_9fff), Some(0x11));
+        assert_eq!(reported(0x10_a000), Some(0x33));
+        kept.forget(0x10_0000, 50_000 * 0x4000).expect("unmap all");
+        assert_eq!(reported(0x10_a000), None);
     }
 
     /// The pairs are the reference's console measurements (`reported_protection_adds_read...`).
