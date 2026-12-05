@@ -36,6 +36,21 @@ pub const DPP8: u32 = 233;
 pub const DPP8_FETCH_INACTIVE: u32 = 234;
 pub const SDWA: u32 = 249;
 pub const DPP16: u32 = 250;
+/// DPP16's patterns (`dpp_ctrl`, LLVM `DppCtrl`): quad_perm up to 0xff, then row_shl,
+/// row_shr and row_ror by 1-15, row_mirror, row_half_mirror, row_share and row_xmask by 0-15.
+/// gfx10 has no wave shifts or row broadcasts.
+pub const DPP_QUAD_LAST: u16 = 0xff;
+pub const DPP_ROW_SHL: u16 = 0x100;
+pub const DPP_ROW_SHR: u16 = 0x110;
+pub const DPP_ROW_ROR: u16 = 0x120;
+pub const DPP_ROW_MIRROR: u16 = 0x140;
+pub const DPP_ROW_HALF_MIRROR: u16 = 0x141;
+pub const DPP_ROW_SHARE: u16 = 0x150;
+pub const DPP_ROW_XMASK: u16 = 0x160;
+/// The DPP16 dword: bit 17 is reserved.
+pub const DPP_RESERVED: u32 = 1 << 17;
+/// The second source's modifiers, which VOP1 has no source for.
+pub const DPP_SECOND_MODIFIERS: u32 = 0x00c0_0000;
 pub const SCC: u32 = 253;
 pub const LITERAL: u32 = 255;
 pub const VGPR_FIRST: u32 = 256;

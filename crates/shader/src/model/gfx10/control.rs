@@ -27,6 +27,21 @@ pub struct SdwaControl {
     pub clamp: bool,
 }
 
+/// The DPP16 dword's fields (the source modifiers are on the operands).
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct DppControl {
+    /// `dpp_ctrl`: which lane each lane reads (quad_perm, row shifts and rotates, mirrors,
+    /// row_share, row_xmask).
+    pub pattern: u16,
+    /// One bit per row of 16 lanes, and per bank of 4 lanes in a row, that writes.
+    pub row_mask: u8,
+    pub bank_mask: u8,
+    /// `bound_ctrl`: a lane whose source is out of its row, or off, reads 0 and writes.
+    pub bound_zero: bool,
+    /// `fi`: a lane that is off is read as it is, not as out of bounds.
+    pub fetch_inactive: bool,
+}
+
 /// The shape an image instruction addresses, which gfx10 encodes in the instruction. gfx7 only
 /// has the `da` bit in its place.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -137,6 +152,8 @@ pub enum Control {
         halves: u8,
     },
     Sdwa(SdwaControl),
+    /// DPP16: the first source is read from another lane of the row (`translate/dpp.rs`).
+    Dpp(DppControl),
     /// VOP3P: one bit per source in each field. `op_sel` picks the half the low result (or
     /// a mixed source) reads, `op_sel_hi` the half the high result reads (a mixed source:
     /// whether it is a 16-bit float). `neg_lo` and `neg_hi` negate those halves; for the mixed
@@ -151,6 +168,14 @@ pub enum Control {
     Interpolate {
         attribute: u8,
         channel: u8,
+    },
+    /// `v_interp_p1ll_f16` and `v_interp_p2_f16`: the attribute, its channel and which half of
+    /// it, and (p2) the half of the destination the 16-bit result goes to.
+    HalfInterpolate {
+        attribute: u8,
+        channel: u8,
+        high: bool,
+        high_result: bool,
     },
     Buffer(BufferControl),
     Image(ImageControl),

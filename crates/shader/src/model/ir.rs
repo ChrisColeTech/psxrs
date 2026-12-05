@@ -1,6 +1,6 @@
 use super::{
-    BinaryOp, Domain, ImageShape, Input, Interpolation, LogicOp, SampleLevel, SampleOp, TernaryOp,
-    UnaryOp, WordPath,
+    BinaryOp, Domain, FetchedWord, ImageShape, Input, Interpolation, LogicOp, SampleLevel,
+    SampleOp, TernaryOp, UnaryOp, WordPath,
 };
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -17,21 +17,6 @@ pub enum ValueType {
     Buffer,
     Image,
     Sampler,
-}
-
-/// The words a draw supplies for each formatted load, in the order they are stored in.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum FetchedWord {
-    /// How many bytes into its binding the buffer starts.
-    Start,
-    /// From the V#.
-    Stride,
-    Records,
-}
-
-impl FetchedWord {
-    /// How many there are.
-    pub const COUNT: usize = 3;
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -107,6 +92,13 @@ pub enum ValueKind {
     QuadDifference {
         value: ValueId,
         vertical: bool,
+    },
+    /// What `value` holds in invocation `lane` of this invocation's device subgroup
+    /// (`Input::SubgroupLane` numbers them), the register as that lane has it
+    /// (`translate/dpp.rs`). Every invocation of the subgroup computes it together.
+    Shuffle {
+        value: ValueId,
+        lane: ValueId,
     },
     /// What a loop variable holds at the start of an iteration (`Program::loops` says which
     /// values feed it). A word or a lane bit.

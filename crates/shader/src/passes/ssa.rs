@@ -33,7 +33,7 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         | ValueKind::PointerWord { .. }
         | ValueKind::QuadLane { .. }
         | ValueKind::QuadDifference { .. } => (WORD, vec![WORD]),
-        ValueKind::Binary { .. } => (WORD, vec![WORD, WORD]),
+        ValueKind::Binary { .. } | ValueKind::Shuffle { .. } => (WORD, vec![WORD, WORD]),
         ValueKind::Compare { .. } => (BIT, vec![WORD, WORD]),
         ValueKind::Logic { .. } => (BIT, vec![BIT, BIT]),
         ValueKind::LogicNot { .. } => (BIT, vec![BIT]),

@@ -6,6 +6,21 @@ use super::{BufferShape, Error, Input, RangeCheck, ValueId};
 use crate::constants::gfx10::ADDRESS_HIGH_MASK;
 use crate::constants::{BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, DWORD_BYTES, MAX_FETCH_ALIGNMENT};
 
+/// The words a draw supplies for each formatted load, in the order they are stored in.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum FetchedWord {
+    /// How many bytes into its binding the buffer starts.
+    Start,
+    /// From the V#.
+    Stride,
+    Records,
+}
+
+impl FetchedWord {
+    /// How many there are.
+    pub const COUNT: usize = 3;
+}
+
 /// A formatted load as the program makes it: the values of its V#'s four words, its record
 /// index, its scalar offset, and the instruction's own offset.
 #[derive(Clone, Debug, Eq, PartialEq)]

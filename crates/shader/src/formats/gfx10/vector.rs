@@ -1,8 +1,8 @@
 use super::Site;
 use super::operand::{Sources, fixed, scalar_destination, vgpr};
-use super::sdwa;
+use super::{dpp, sdwa};
 use crate::constants::FIELD_MODIFIERS;
-use crate::constants::gfx10::{MASK_WIDTH, SDWA, VCC_LO};
+use crate::constants::gfx10::{DPP16, MASK_WIDTH, SDWA, VCC_LO};
 use crate::formats::operand::{bits, byte};
 use crate::formats::reader::Reader;
 use crate::model::Error;
@@ -71,8 +71,11 @@ pub(super) fn decode(
         return Ok(instruction);
     }
     let first = bits(word, 0, 9);
+    let literal = operation.has('K') || operation.has('k');
     if first == SDWA {
         sdwa::decode(reader.word()?, site, word, &mut instruction)?;
+    } else if first == DPP16 && !literal {
+        dpp::decode(reader.word()?, site, word, &mut instruction)?;
     } else {
         let mut sources = Sources::new(reader, site);
         instruction.sources.push(sources.operand(first, 1)?);

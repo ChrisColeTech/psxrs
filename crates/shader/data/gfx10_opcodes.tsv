@@ -357,6 +357,8 @@ vop3	868	v_bcnt_u32_b32	1	1 1	-
 vop3	869	v_mbcnt_lo_u32_b32	1	1 1	-
 vop3	870	v_mbcnt_hi_u32_b32	1	1 1	-
 vop3	837	v_xad_u32	1	1 1 1	-
+vop3	834	v_interp_p1ll_f16	1	1 1	I
+vop3	858	v_interp_p2_f16	1	1 1 1	I
 vop3	838	v_lshl_add_u32	1	1 1 1	-
 vop3	839	v_add_lshl_u32	1	1 1 1	-
 vop3	872	v_cvt_pknorm_i16_f32	1	1 1	an
@@ -367,6 +369,8 @@ vop3	877	v_add3_u32	1	1 1 1	-
 vop3	879	v_lshl_or_b32	1	1 1 1	-
 vop3	881	v_and_or_b32	1	1 1 1	-
 vop3	882	v_or3_b32	1	1 1 1	-
+vop3	887	v_permlane16_b32	1	1 1 1	L
+vop3	888	v_permlanex16_b32	1	1 1 1	L
 vintrp	0	v_interp_p1_f32	1	1	-
 vintrp	1	v_interp_p2_f32	1	1	-
 vintrp	2	v_interp_mov_f32	1	1	-
@@ -519,6 +523,7 @@ ds	166	ds_read_u16_d16	1	1	-
 ds	167	ds_read_u16_d16_hi	1	1	-
 ds	176	ds_write_addtid_b32	-	- 1	-
 ds	177	ds_read_addtid_b32	1	-	-
+ds	179	ds_bpermute_b32	1	1 1	-
 ds	222	ds_write_b96	-	1 3	-
 ds	223	ds_write_b128	-	1 4	-
 ds	254	ds_read_b96	3	1	-

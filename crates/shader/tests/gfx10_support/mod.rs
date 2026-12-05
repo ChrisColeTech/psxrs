@@ -6,6 +6,7 @@ pub mod fetch;
 pub mod half_cases;
 pub mod interpreter;
 pub mod lane_masks;
+pub mod lane_program;
 pub mod lane_shapes;
 pub mod lengths;
 pub mod llvm;
