@@ -342,6 +342,69 @@ combat; pictures correct. Gate: fmt, workspace clippy, `cargo test` all pass.
 4. GTA VI's package keeps build 6's one past-code taken root (step 0) until its next build;
    no build is needed for it.
 
+## Batch 6 (from `09dfc54a`): GTA VI's first frames
+
+Each stop the runs showed (bus 04, `gta6-smoke`, the branch's `psxrs-build`, no GTA VI
+rebuild: shader, GPU and HLE changes are host changes):
+
+| Stop | Fix |
+|---|---|
+| the vertex program builds its V# in registers from a 64-bit pointer-and-size in `s[8:9]` (`s_lshl_b64`, masks, constants) | **descriptors built in registers** (below) |
+| `v_interp_mov_f32` (VINTRP opcode 2) | P0 is a flat attribute (`Interpolation::Flat`, SPIR-V `Flat`); P10/P20 refused by name; `FLAT_SHADE` (0x400) in `SPI_PS_INPUT_CNTL` taken where the program reads flat (AnyPS5 `SpirvInputOutput.cpp:20`) |
+| `EVENT_WRITE` 0x2e (`FLUSH_AND_INV_CB_META`) | the index-0 cache flushes are points of order |
+| a flip of a red-first display target (GTA VI registers R8G8B8A8) | a target shows when its byte order is the display's |
+| a rectangle list with back faces culled | drawn unculled (AnyPS5 `State.cpp:1924`; rps5e culls) |
+| table load into VCC, then a pointer in VCC | both read as words |
+| `pthread_setschedparam` (libScePosix) | `scePthreadGet/Setschedparam` and the POSIX names over the thread records |
+| `s_mov_b64` with a literal | a 64-bit literal with bit 31 clear (zero- and sign-extension agree; AnyPS5 `SubwordPacking.cpp:17`); one with bit 31 set refused by name |
+| SOPK `s_movk_i32` | gfx10 SOPK (`movk`, `addk`, `mulk`) |
+| `s_bfm_b32`, `s_load_dwordx8` | taken (gfx7's rules) |
+| MIMG 0xa0 `image_sample_a` | `image_sample` (AnyPS5 `RdnaImageOpDecoder.cpp:68`) |
+| the S# built from constants | built samplers, as built V#s |
+| `sceTextToSpeech2Initialize` | all seven EOPNOTSUPP: no speech engine (AnyPS5; rps5e's "spoken at once" is a silent sink) |
+| `sceContentExportInit2`, then `sceContentSearchInit` | Share (policy and callback kept, no capture), ContentExport, ContentSearch, ContentDelete |
+
+**Descriptors built in registers, the general way.** `descriptor()` still takes a V# whose
+words are consecutive draw words. Otherwise (`translate/built.rs`) the four SGPRs' values are
+followed back through the program; when each comes only from user data, table words,
+pointer words, constants and scalar arithmetic on them (`draw_known`, the kinds
+`DrawValues` evaluates), the program gets a `ValueKind::BuiltBuffer` (or `BuiltSampler`)
+naming those values, and the plan a `BuiltResource`. The draw evaluates them
+(`CompiledShader::built_descriptors`, the fetch plan's evaluator over the compiled IR) and
+binds the buffer or the sampler (`gpu` `resource_built.rs`). A word that depends on lanes or
+memory loads is refused, naming the word. gfx10 only (the PS4 renderer never sees one);
+dispatches refuse them by name. Not followed yet, as rps5e does: V#s whose words come from
+`s_buffer_load` of another buffer (the existing "V# from a buffer" refusal stands).
+
+**Where it stands.** GTA VI no longer stops: 60 s and more of flips at about 27 fps (1,619
+frames, `gta6-smoke` with `--seconds 60`), no fault, the watchdog quiet. The picture is
+black throughout. The main thread (and threads 2, 14, ...) wait in
+`sceKernelWaitEventFlag(0x18f, 1, 0x21)` from about 6 s on; thread 19 submits 30 command
+buffers a second; APR reads happen only in the first 10 s. So the next work is that wait:
+which thread sets flag 0x18f, and what it is waiting for (a loader, audio, or an event
+psxrs never raises). The AMM window: no run has mapped into it yet (only `GiveDirectMemory`),
+so the highest offset is still unrecorded. The harness's quit did not end the run within
+30 s (threads blocked in event-flag waits); the handle ended it.
+
+**Regression for batch 6** (shared change: the shader translator and resource discovery;
+bus 04; packages backed up to `-pre-b6`, relinked from kept objects with 0 compiles, run,
+restored): tetris-play completed, 59.8 fps over [170, 480] s, row medians 17 ms, no
+refusal; sheets read (Modern Marathon play, top 10, menu), picture correct. neptunia-play
+completed, 59.8 fps over [300, 600] s, no refusal, pictures correct, **but** its battle load
+(the Black Heart tip screen) ran from 294 s to about 565 s at 60 fps with the CPU idle; the
+earlier runs loaded in about 40 s (the Purple Heart tip). A repeat was ended at 148 s when its
+window was closed (focus 1: the owner was at the machine), so it is open whether this batch
+slows that load. **First thing next batch:** rerun neptunia-play alone; if the load repeats,
+bisect `0fee30ad` (translator) and `5081ba2d` (os) — the PS4 paths touched are `current()`
+reading VCC, `s_mov_b64` of a constant into an SGPR pair, and the `descriptor()` refusal path.
+
+**Handover (batch 6), in order:** the Neptunia load above; GTA VI's wait on event flag 0x18f
+(the flips are black; find its setter); then device compute (dispatches stop by name), the owed
+VideoOut calls, AudioOut2/Ajm, Json2, NpWebApi2, dialogs, PSML; the AMM reach once a run maps
+there. `crates/shader/tests/gfx10_saved_program.rs` lists a program saved by
+`PSXRS_AGC_DUMP_MEMORY` (run `psxrs-build play <package> --test-run <folder>` directly with
+`PSXRS_AGC_DUMP` inside that folder: the harness refuses dump folders outside its own).
+
 - **Next, relink-only, in this order:** AMM (its execution maps the 8 TiB window, so it waits for
   W-ABI's bound; recording alone would be a silent stub at submit); the AGC builders GTA VI
   imports (jump/INDIRECT_BUFFER, conditional execution, rewind, parser stall, indirect draws and
