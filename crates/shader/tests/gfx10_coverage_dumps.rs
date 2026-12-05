@@ -42,7 +42,7 @@ const FNV_PRIME: u64 = 0x0000_0100_0000_01b3;
 
 /// Compiles and validates one program. The error is the reason it does not compile.
 /// `need_check` gets the programs that compile only with a dispatch check, and `fingerprint`
-/// (FNV-1a) every other module's words.
+/// (FNV-1a) every other module's words. Every module is validated.
 fn translate(
     named: &Named,
     rejected: &mut Vec<String>,
@@ -58,10 +58,14 @@ fn translate(
     let float = BufferShape::of([0, 16 << 16, 1, 77 << 12 | 0xfac])?;
     binary.registers.buffer_shapes = vec![float; fetch_plan(&binary)?.loads()];
     let compiled = match compile(&binary) {
-        Err(error @ Error::Dispatch(_)) if compile_dispatch(&binary).is_ok() => {
-            // Only a checked dispatch can have its words, so nothing validates them here.
+        Err(error @ Error::Dispatch(_)) => {
+            let module = compile_dispatch(&binary).map_err(|_| error)?;
+            // Validated, though only a checked dispatch runs them.
+            if let Some(Err(message)) = support::validate(module.words_to_validate()) {
+                rejected.push(format!("{}: {message}", named.name));
+            }
             need_check.push(named.name.clone());
-            return Err(error);
+            return Err(Error::Dispatch("needs a dispatch check".into()));
         }
         compiled => compiled?,
     };
@@ -116,7 +120,7 @@ fn coverage_of_the_title() {
          Assumed: zero user data, no T# checked against the shape its instruction \
          addresses, V#s of four 32-bit floats, and targets with six layers.\n\
          compile and pass spirv-val: {} of {}; rejected modules: {}\n\
-         compile only with a dispatch check, not validated: {}\n\
+         compile only with a dispatch check (spirv-val run on them too): {}\n\
          fingerprint of the modules that pass: {fingerprint:016x}",
         passed - rejected.len(),
         programs.len(),

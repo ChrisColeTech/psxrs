@@ -42,7 +42,12 @@ impl Translator<'_> {
     /// here loads it itself. Another thread, or other work on the GPU, can write it between
     /// two of those loads, and nothing here shows that a buffer isn't written: another
     /// binding may be the same memory. A `TableWord` is the dispatch's, read before it starts.
-    fn same_in_every_lane(&self, value: ValueId, exec: ValueId) -> Result<bool, Error> {
+    /// With no `exec`, every lane could be read, and no select's old value is dropped.
+    pub(super) fn same_in_every_lane(
+        &self,
+        value: ValueId,
+        exec: Option<ValueId>,
+    ) -> Result<bool, Error> {
         let mut open = vec![value];
         let mut seen = HashSet::new();
         while let Some(id) = open.pop() {
@@ -59,7 +64,7 @@ impl Translator<'_> {
                 // Condition 3 is the second half.
                 ValueKind::Select {
                     condition, if_true, ..
-                } if self.every_lane_on_wrote(exec, *condition)
+                } if exec.is_some_and(|exec| self.every_lane_on_wrote(exec, *condition))
                     && self.implies(self.active, *condition) =>
                 {
                     open.push(*if_true);
@@ -95,7 +100,7 @@ impl Translator<'_> {
             value = if_true;
         }
         let is_word = self.program.value(value)?.ty == ValueType::U32;
-        if !is_word || !self.same_in_every_lane(value, exec)? {
+        if !is_word || !self.same_in_every_lane(value, Some(exec))? {
             let reason = "the value may differ between lanes, and one lane is followed";
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }

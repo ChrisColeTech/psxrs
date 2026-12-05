@@ -88,3 +88,23 @@ fn a_pointer_in_vcc_leads_to_its_table() {
     let values = program.compiled.ir.values.iter();
     assert!(values.map(|value| &value.kind).any(|kind| *kind == wanted));
 }
+
+/// GTA VI's bindless T#s: `s_buffer_load_dwordx8 s[8:15], s[0:3], s4 offset:0x14`, a
+/// register and a constant of bytes added; v0 = s15, the eighth word. Each loaded word is the
+/// V#'s word at (register + constant) / 4 plus its place, which a descriptor path can follow.
+#[test]
+fn a_buffer_load_adds_a_register_and_a_constant() {
+    let program = agree(&[0xf42c_0200, 0x0800_0014, 0xbf8c_c07f, 0x7e00_020f]);
+    let values = &program.compiled.ir.values;
+    let words = values
+        .iter()
+        .filter(|value| matches!(value.kind, ValueKind::BufferWord { .. }));
+    assert_eq!(words.count(), 8);
+    // s_load_dwordx8 s[8:15], s[0:1], s4 offset:0x14: a pointer load keeps its refusal.
+    let error = shader::compile(&gfx10_support::pixel::exporting(&[
+        0xf40c_0200,
+        0x0800_0014,
+    ]));
+    let error = error.expect_err("refused").to_string();
+    assert!(error.contains("a pointer load have no rule"), "{error}");
+}

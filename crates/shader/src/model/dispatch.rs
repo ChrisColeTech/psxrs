@@ -2,9 +2,10 @@
 
 use super::{Error, Generation};
 use crate::constants::{
-    COMPUTE_ENTRY_BITS, COMPUTE_GROUP_ID_SHIFT, COMPUTE_THREAD_IDS_MASK, COMPUTE_THREAD_IDS_SHIFT,
-    FIELD_COMPUTE_RESOURCES, FIELD_GROUP_SIZE, GFX10_GROUP_INVOCATIONS_LIMIT,
-    GFX10_GROUP_SIZE_LIMIT, GROUP_INVOCATIONS_LIMIT, GROUP_SIZE_LIMIT,
+    COMPUTE_ENTRY_BITS, COMPUTE_GROUP_ID_SHIFT, COMPUTE_SHARED_MASK, COMPUTE_SHARED_SHIFT,
+    COMPUTE_THREAD_IDS_MASK, COMPUTE_THREAD_IDS_SHIFT, FIELD_COMPUTE_RESOURCES, FIELD_GROUP_SIZE,
+    GFX10_GROUP_INVOCATIONS_LIMIT, GFX10_GROUP_SIZE_LIMIT, GROUP_INVOCATIONS_LIMIT,
+    GROUP_SIZE_LIMIT, SHARED_BLOCK_DWORDS,
 };
 
 /// The registers a compute program starts with, from `COMPUTE_PGM_RSRC2`, and how its
@@ -26,17 +27,26 @@ pub struct DispatchEntry {
     /// in the whole dispatch with three words the dispatch supplies
     /// (`ResourcePlan::thread_limits`).
     pub ends_inside_group: bool,
+    /// The dwords of shared memory (LDS) the group has. Only gfx10's programs have a rule
+    /// for it.
+    pub shared_dwords: u32,
 }
 
 impl DispatchEntry {
     /// The entry state of a dispatch that ends with a whole group. Only the user-data count,
-    /// the group numbers and the thread numbers have a rule; any other bit is refused.
+    /// the group numbers, the thread numbers and on gfx10 the shared memory have a rule; any
+    /// other bit is refused.
     pub fn of(generation: Generation, resources: u32) -> Result<Self, Error> {
         let refuse = |reason: &str| {
             let text = format!("0x{resources:08x}: {reason}");
             Err(Error::decode(generation, 0, FIELD_COMPUTE_RESOURCES, text))
         };
-        if resources & !COMPUTE_ENTRY_BITS != 0 {
+        let shared = COMPUTE_SHARED_MASK << COMPUTE_SHARED_SHIFT;
+        let allowed = match generation {
+            Generation::Gfx7 => COMPUTE_ENTRY_BITS,
+            Generation::Gfx10 => COMPUTE_ENTRY_BITS | shared,
+        };
+        if resources & !allowed != 0 {
             return refuse("scratch, traps, the group size word, exceptions and LDS have no rule");
         }
         let last = resources >> COMPUTE_THREAD_IDS_SHIFT & COMPUTE_THREAD_IDS_MASK;
@@ -47,6 +57,7 @@ impl DispatchEntry {
             group_ids: [0, 1, 2].map(|axis| resources >> (COMPUTE_GROUP_ID_SHIFT + axis) & 1 != 0),
             thread_ids: last as u8 + 1,
             ends_inside_group: false,
+            shared_dwords: ((resources & shared) >> COMPUTE_SHARED_SHIFT) * SHARED_BLOCK_DWORDS,
         })
     }
 }

@@ -39,7 +39,11 @@ pub(super) fn decode(reader: &mut Reader<'_>, site: Site, word: u32) -> Result<I
     let mut instruction = site.instruction(Encoding::Vop3, raw, operation);
     let extra = reader.word()?;
     let width = site.wave.dwords(operation.output);
-    instruction.destination = Some(vgpr(site, word, 0, width)?);
+    instruction.destination = Some(match operation.has('r') {
+        // `v_readlane_b32` writes a scalar register.
+        true => scalar_destination(site, bits(word, 0, 8), operation.output)?,
+        false => vgpr(site, word, 0, width)?,
+    });
     let (output, clamp) = (byte(extra, 27, 2), flag(word, 15));
     result_modifiers(site, operation, output, clamp)?;
     instruction.control = Control::Output { output, clamp };

@@ -109,6 +109,9 @@ impl Emitter<'_> {
                 ValueKind::BufferWord { buffer, dword } => {
                     self.ids[index] = Some(self.buffer_word(*buffer, *dword)?);
                 }
+                ValueKind::SharedWord { dword } => self.shared_word(index, *dword)?,
+                // The update that finds it defines it.
+                ValueKind::SharedResult => {}
                 ValueKind::QuadDifference { value, vertical } => {
                     self.quad_difference(index, *value, *vertical)?;
                 }

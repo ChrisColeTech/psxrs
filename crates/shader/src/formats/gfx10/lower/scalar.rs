@@ -82,7 +82,8 @@ const SOPK: [(u16, u16); 3] = [
 /// Operations gfx7 has no rule for, by class. Adding one there would change what its
 /// programs give. The 32-bit logic and `saveexec` forms are also a wave32 program's masks.
 #[rustfmt::skip]
-const OWN: [(Encoding, &[u16]); 4] = [
+const OWN: [(Encoding, &[u16]); 5] = [
+    (Encoding::Sopp, &[ownp::S_BARRIER]),
     (Encoding::Sop2, &[
         own2::S_SUBB_U32, own2::S_MIN_I32, own2::S_MIN_U32, own2::S_MAX_I32, own2::S_MAX_U32,
         own2::S_ANDN2_B32, own2::S_ORN2_B32, own2::S_NAND_B32, own2::S_NOR_B32,
@@ -132,11 +133,28 @@ fn same(encoding: Encoding) -> Option<(Class, &'static [(u16, u16)])> {
     })
 }
 
+/// The waits on one counter, which name a register to add to their count.
+const WAITS: [u16; 4] = [
+    ownk::S_WAITCNT_VSCNT,
+    ownk::S_WAITCNT_VMCNT,
+    ownk::S_WAITCNT_EXPCNT,
+    ownk::S_WAITCNT_LGKMCNT,
+];
+
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     let key = (instruction.encoding, instruction.opcode);
     // gfx10 keeps the wait counters in other bits. One lane has nothing to wait for.
     if key == (Encoding::Sopp, ownp::S_WAITCNT) {
         return record(instruction, Class::Sopp, sopp::S_WAITCNT);
+    }
+    // Nor for one counter: a module orders its shared memory itself (`translate/shared.rs`),
+    // and a load after a store has its own rule. The register only adds to the count.
+    if instruction.encoding == Encoding::Sopk && WAITS.contains(&instruction.opcode) {
+        let wait = gfx10::Instruction {
+            destination: None,
+            ..instruction.clone()
+        };
+        return record(&wait, Class::Sopp, sopp::S_WAITCNT);
     }
     // An instruction cache hint, which gfx7 does not have. It computes nothing.
     if key == (Encoding::Sopp, ownp::S_INST_PREFETCH) {

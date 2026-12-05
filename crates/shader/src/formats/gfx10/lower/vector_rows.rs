@@ -44,7 +44,8 @@ pub(super) const SAME_MORE: [(&str, u16, u16); 31] = [
 /// Operations with a rule in `translate/gfx10/vector_ops.rs`, besides every `v_cmpx_*` and
 /// the class compares.
 #[rustfmt::skip]
-pub(super) const OWN_MORE: [(&str, u16); 15] = [
+pub(super) const OWN_MORE: [(&str, u16); 17] = [
+    ("vop3", own3::V_READLANE_B32), ("vop3", own3::V_WRITELANE_B32),
     ("vop3", own3::V_MBCNT_LO_U32_B32), ("vop3", own3::V_MBCNT_HI_U32_B32),
     ("vop1", own1::V_FFBH_U32), ("vop1", own1::V_FFBL_B32), ("vop1", own1::V_FFBH_I32),
     ("vop3", own3::V_BFE_I32), ("vop3", own3::V_ALIGNBIT_B32), ("vop3", own3::V_ALIGNBYTE_B32),

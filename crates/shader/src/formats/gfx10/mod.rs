@@ -11,6 +11,7 @@ mod operand;
 mod prologue;
 mod scalar;
 mod sdwa;
+mod shared;
 mod vector;
 mod vop3;
 
@@ -89,6 +90,7 @@ fn decode_one(reader: &mut Reader<'_>, wave: WaveSize) -> Result<Instruction, Er
         Encoding::Mubuf | Encoding::Exp => memory::decode(reader, site, encoding, word)?,
         Encoding::Mimg => image::decode(reader, site, word)?,
         Encoding::Flat => flat::decode(reader, site, word)?,
+        Encoding::Ds => shared::decode(reader, site, word)?,
         // SOP2, SOP1, SOPC, SOPP, SOPK and SMEM.
         _ => scalar::decode(reader, site, encoding, word)?,
     };

@@ -1159,6 +1159,86 @@ cross-lane forms, VOP3P (`v_fma_mix`), SDWA byte and word selects, `s_buffer_loa
 register and a constant, and the image-free programs' remaining forms
 (`shader-gfx10-programs.tsv`).
 
+## W-BUFFERS batch 3: the group's shared memory (LDS) (2026-12-05)
+
+Recovered from `wip-lds-stash` (`4a9efd38`, made on `6d11938f`) onto `21ca88d9`: the six
+conflicting files merged by hand (the FLAT and DS encodings side by side). The stash's edit to
+`renderer/gfx10/stage.rs` is kept: two new `Operation` variants (`Shared`, `Barrier`) must be
+named in its exhaustive match, or the renderer doesn't build. Nothing else there changed.
+
+### Rules
+
+| Rule | Where | How it is checked |
+|---|---|---|
+| RSRC2 `LDS_SIZE` (bits 15-23) is the group's shared memory in blocks of 128 dwords, gfx10 only (gfx7 still refuses the bits) | `model/dispatch.rs`; reference-matched: rps5e `ref_device.rs:62` | `gfx10_shared`, `compute_entry` |
+| DS decode: two 8-bit offsets (one 16-bit offset for single-address forms), GDS refused by name, bit 16 reserved; sources address, data0, data1 | `formats/gfx10/shared.rs`, 49 rows in `gfx10_opcodes.tsv` (llvm-mc's words) | device run below; `gfx10_refusals` |
+| One `Workgroup` array; an index past it reads 0 and writes nothing (never indexed past its end) | `backend/spirv/shared.rs` | `spirv-val` on every module |
+| Stores, loads, `read2/write2` (and `st64`), `b64/b96/b128`, bytes and halves (`d16`, `d16_hi`; a narrow store is a clear and a set, two atomics, so other lanes' bytes of the dword survive), every 32-bit update with and without return, `wrxchg`, `addtid` from M0's low half plus the lane's place | `translate/gfx10/shared_{ops,rows,narrow}.rs`; addtid reference-matched: rps5e `translate/memory.rs:311`, AnyPS5 `SharedMemoryInstructions.cpp:302` | device run |
+| **The lockstep rule.** A wave's lanes run each instruction together; here each lane is a thread. The module puts a group barrier wherever the program may read what an earlier instruction wrote, write what one read, or write after another kind of write (two updates of one kind commute). Stronger than lockstep (it waits for the group's other waves too), which can only remove a race the console has | `translate/shared.rs`, `shared_state.rs` | device run; broken below |
+| Memory only one lane uses: a one-wave group whose accesses are all `addtid` from known bases that can't meet orders only the thread's own accesses; otherwise it is translated again with group barriers | `shared_loops::lane_private`, `Shared::note_base` | `lane_private_memory_needs_no_group_barrier` |
+| A group barrier in a loop needs a loop count that is the same in the whole group; in a dispatch that may end inside a group it is refused (the threads past the end never reach it) | `shared_loops.rs`, `shared.rs` | `a_group_barrier_in_a_dispatch_that_ends_inside_a_group_is_refused` |
+| `s_waitcnt_{vs,vm,exp,lgkm}cnt` do nothing for one lane, as `s_waitcnt` | `lower/scalar.rs` | scan |
+
+Shared memory isn't guest memory: `Shared` and `Barrier` are not stores for the dispatch check.
+The largest `LDS_SIZE` among GTA VI's compute programs is 64 blocks (32 KiB), under the RTX
+5090's 48 KiB; a device with less would fail the pipeline, not run it wrong.
+
+### Verified
+
+- **Device, bus 02** (RTX 5090; subgroups of 32, so a group of 64 is two of them):
+  `gpu gfx10_shared` runs `shared_program.rs` (every form above, an `s_barrier`, twelve
+  stores per thread) 20 times against the 64-lane interpreter (`wave_shared.rs`, which shares
+  nothing with the translator): **768 dwords a run, 0 wrong, 0 written past them.** With the
+  lockstep rule switched off in the same build: **508 of 768 wrong** on the first run.
+- `shader gfx10_shared` (CPU): the interpreter's answers, at least twelve group barriers in
+  that program and `spirv-val`; the private `addtid` shape (one thread-only barrier, then two
+  group barriers once a second base meets the first); the refusals.
+- `gfx10_coverage_dumps` now runs `spirv-val` on the modules that need a dispatch check too
+  (`DispatchModule::words_to_validate`): 0 rejected.
+- **Compile counts (GTA VI):** compute **115 → 128** dispatchable of 3,822 (5 compile, 123
+  with a dispatch check); graphics 877 → 877 of 14,518; 0 rejected by `spirv-val`.
+- PS4: fingerprint `e25a52b21ceb6470` over all modules of the eight titles, unchanged.
+
+## W-BUFFERS batch 4: `v_writelane_b32` and `v_readlane_b32` (2026-12-05)
+
+`translate/gfx10/lane_slots.rs` (its module doc has the rule). A lane `v_writelane_b32` writes
+is kept beside the VGPR (`Registers::lanes`) until the register is written again; the register
+itself then holds nothing a plain read may take (refused by name). The lane must be a
+constant (low five or six bits). The write has a rule only where the wave surely runs it once
+(outside loops and branches the followed lane may skip). `v_readlane_b32` of a kept lane is
+what was put there; of anything else, the value when it is the same in **every** lane, EXEC
+or not (`same_in_every_lane` with no select dropped). VOP3 decode: a row flagged `r` writes a
+scalar register.
+
+- `shader gfx10_lane_slots`: spills to lanes 7 and 2 and a lane of a shared value, every one
+  of 64 lanes against the 64-lane interpreter, three sets of user words; the refusals (a
+  lane-varying value, a plain read of the spill register, a write in a skippable branch).
+- **Compile counts:** compute 128 → 128 (the readlane programs stop first on other forms);
+  pixel 387 → **390**; 0 rejected. Four programs stop first on a `v_writelane_b32` in a branch.
+
+## W-BUFFERS batch 5: `s_buffer_load` with a register and a constant; buffer loads after a store elsewhere (2026-12-05)
+
+Lead's priority (after merging `541d4c38`): 468 programs get their T#s from
+`s_buffer_load_dwordx8 s[..], s[..], <register> offset:<constant>`.
+
+| Rule | How it is checked |
+|---|---|
+| **`s_buffer_load_*` (every width) with a register and a constant offset**: the bytes are added and the address's two low bits dropped (ISA text); the record carries the constant as its third source, two's complement (`lower/memory.rs`), and `buffer_load` adds it to the register (`translate/descriptors.rs`). Each loaded word is `BufferWord { buffer, dword }` of the V#, the hop a descriptor path can follow (the image-rules agent builds that path). A pointer load (`s_load_*`) with both keeps its refusal by name | `gfx10_scalar_loads` (`a_buffer_load_adds_a_register_and_a_constant`, 64 worlds against the interpreter, eight `BufferWord`s); `gfx10_translation` |
+| The test interpreter's scalar loads now add the register and the constant before dropping the two bits, as the ISA text has it (it dropped each one's first; the same for every offset the titles use, which are whole dwords) | all interpreter tests |
+| **A buffer load after a store elsewhere, in a compute program** (`translate/order.rs`): the image agent's reason holds for buffers too. A dispatch's check (`check_overlaps`) refuses a store binding that overlaps any load's binding, and every compute program with a store compiles only through that check; so a load through another V# reads the same dwords whether it runs before or after the store. A load through the V# the stretch stored through stays refused; pixel and vertex programs keep the old rule | `memory_order` (`a_dispatchs_buffer_load_may_follow_a_store_elsewhere`, both generations; the refusals now load through the stored V#) |
+
+**Compile counts (GTA VI, against the merge `a24f372d`):**
+
+| | dispatchable compute (alone + with a check) | graphics (pixel + vertex) |
+|---|---|---|
+| merge of `gameplay-60fps` | 376 (5 + 371) | 1,065 (574 + 491) |
+| register + constant | 379 (5 + 374) | **1,098** (605 + 493) |
+| + loads after a store elsewhere | **391** (5 + 386) | 1,098 |
+
+0 rejected by `spirv-val` (dispatch-check modules included). 138 programs stopped first at the
+`s_buffer_load` refusal before, 0 after; programs stopping first at an image's descriptor went
+370 → 401, the T#s that are now `BufferWord`s of a V#.
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures
@@ -1257,4 +1337,3 @@ features above.
    values, not only that the module runs.
 5. PS4 wasn't rerun (this wave tests GTA VI only). gfx7's image code changed only by moving
    the form table to `model/image_form.rs` and by the cursor; its unit tests pass.
-

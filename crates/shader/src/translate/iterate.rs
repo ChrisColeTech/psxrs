@@ -17,13 +17,15 @@ use super::access::transient;
 use super::doubts::Doubts;
 use super::registers::{Registers, Slot};
 use crate::constants::{FIELD_BRANCH, LOOP_PASS_LIMIT, LOOP_UNSETTLED, QUAD_DOUBT_LOOP};
-use crate::model::{Error, Instruction, Operand, ValueId};
+use crate::model::{Error, Instruction, Operand, SharedOp, ValueId};
 
 /// A loop being translated: its header's byte offset and the predicate under which the lane
 /// goes round again, the OR of the backward branches met so far.
 pub(super) struct Frame {
     pub header: usize,
     pub again: ValueId,
+    /// The body has a group barrier (`shared.rs`).
+    pub barrier: bool,
 }
 
 struct Snapshot {
@@ -34,6 +36,7 @@ struct Snapshot {
     pending: BTreeMap<usize, Vec<ValueId>>,
     active: ValueId,
     doubts: Doubts,
+    shared: (bool, Option<SharedOp>),
 }
 
 impl Translator<'_> {
@@ -82,6 +85,7 @@ impl Translator<'_> {
         self.pending = snapshot.pending;
         self.active = snapshot.active;
         self.doubts = snapshot.doubts;
+        self.shared.restore(snapshot.shared);
     }
 
     fn iterate(
@@ -116,8 +120,14 @@ impl Translator<'_> {
                 pending: self.pending.clone(),
                 active: self.active,
                 doubts: self.doubts.clone(),
+                shared: self.shared.since(),
             };
             let changed = self.pass(instructions, head..latch + 1, &carried, &fresh)?;
+            // What the end of a turn left in shared memory meets the start of the next.
+            if changed.is_empty() && self.shared.unsettled {
+                self.restore(snapshot);
+                continue;
+            }
             if changed.is_empty() {
                 if self.new_doubts(&snapshot.doubts) {
                     return Err(self.error(header, FIELD_BRANCH, QUAD_DOUBT_LOOP));
@@ -154,16 +164,28 @@ impl Translator<'_> {
     ) -> Result<Vec<(Operand, bool)>, Error> {
         let opened = self.open(carried, fresh)?;
         let again = self.flag(false)?;
-        let header = instructions[body.start].offset;
-        self.frames.push(Frame { header, again });
+        let header = &instructions[body.start];
+        self.frames.push(Frame {
+            header: header.offset,
+            again,
+            barrier: false,
+        });
         // The header and the end of the loop are joins.
         self.not_empty = None;
         self.new_stretch();
+        self.shared.enter_loop(header.offset);
         let ran = self.run(instructions, body, true);
         self.not_empty = None;
         self.new_stretch();
-        let again = self.frames.pop().map_or(again, |frame| frame.again);
+        self.shared.leave_loop(header.offset);
+        let frame = self.frames.pop();
+        let barrier = frame.as_ref().is_some_and(|frame| frame.barrier);
+        let again = frame.map_or(again, |frame| frame.again);
         ran?;
-        self.close(opened, again, carried, fresh)
+        let changed = self.close(opened, again, carried, fresh)?;
+        if changed.is_empty() && barrier {
+            self.check_loop_barrier(header, again)?;
+        }
+        Ok(changed)
     }
 }

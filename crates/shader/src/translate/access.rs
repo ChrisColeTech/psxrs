@@ -149,6 +149,11 @@ impl Translator<'_> {
         if let Some(slot) = self.slot(operand) {
             *slot = Slot::Value(stored);
         }
+        if let Operand::Vgpr(written) = operand {
+            self.registers
+                .lanes
+                .retain(|(register, _), _| *register != written);
+        }
         self.record_write(operand, guard, replaced);
         self.drop_split_mask(operand);
         Ok(())

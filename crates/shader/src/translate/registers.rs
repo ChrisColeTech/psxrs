@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::constants::{
     PS_INPUT_BITS, PS_INPUT_POSITION_FIRST, PS_INPUT_POSITION_LAST, PS_INPUT_PULL_MODEL_BIT,
     PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT, USER_DATA_SGPRS, VERTEX_INSTANCE_REGISTER,
@@ -28,6 +30,9 @@ pub(super) struct Registers {
     pub vcc: Slot,
     pub exec: Slot,
     pub scc: Slot,
+    /// What `v_writelane_b32` put in one lane of a VGPR, by register and lane, until the
+    /// register is written again (`gfx10/lane_slots.rs`).
+    pub lanes: BTreeMap<(u8, u32), ValueId>,
 }
 
 /// `SPI_PS_INPUT_ENA` bits 0..=6 select barycentric pairs; bit 3 is the three-register pull model.
@@ -130,6 +135,7 @@ impl Registers {
             vcc: Slot::Undefined,
             exec: Slot::Undefined,
             scc: Slot::Undefined,
+            lanes: BTreeMap::new(),
         }
     }
 

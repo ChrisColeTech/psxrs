@@ -134,7 +134,9 @@ fn only_exports_colour(
         Operation::StoreDword { .. }
         | Operation::StoreTexel { .. }
         | Operation::AtomicTexel { .. }
-        | Operation::Discard { .. } => false,
+        | Operation::Discard { .. }
+        | Operation::Shared { .. }
+        | Operation::Barrier { .. } => false,
     }))
 }
 

@@ -14,10 +14,11 @@ impl Machine<'_> {
             // A V#'s address is its low 48 bits.
             base &= 0xffff_ffff_ffff;
         }
-        let register = u64::from(self.word(&instruction.sources[1]));
-        let start = (base & !3)
-            .wrapping_add(register & !3)
-            .wrapping_add_signed(i64::from(offset & !3));
+        // The register and the constant are added, then the address's two low bits are
+        // dropped (the ISA text); a V#'s base is a whole dword.
+        let register = i64::from(self.word(&instruction.sources[1]));
+        let bytes = (register + i64::from(offset)) & !3;
+        let start = (base & !3).wrapping_add_signed(bytes);
         let first = Self::number(instruction.destination.expect("a destination").register);
         for index in 0..count {
             let address = start.wrapping_add(4 * index as u64);
