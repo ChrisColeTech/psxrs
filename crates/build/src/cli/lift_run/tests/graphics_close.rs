@@ -22,7 +22,16 @@ fn closing_waits_for_a_job_that_asks_for_the_device() {
     let inside = graphics.clone();
     let job = move || {
         starting.send(()).unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        // Ask only once the close has begun: a fixed sleep raced it on a slow CI runner, which
+        // then asked for a real device (and, with none there, was answered "gpu").
+        let begun = std::time::Instant::now();
+        while !*inside.closing.lock().unwrap() {
+            assert!(
+                begun.elapsed() < std::time::Duration::from_secs(10),
+                "the close began"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         asking
             .send(inside.host().err().map(|error| error.kind))
             .unwrap();
