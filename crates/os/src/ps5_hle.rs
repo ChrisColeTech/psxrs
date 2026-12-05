@@ -11,6 +11,7 @@ mod data_system;
 mod display_buffers;
 mod http2;
 mod ime_keyboard;
+mod kernel_internals;
 mod named_memory;
 mod np_entitlement;
 mod np_game_intent;
@@ -46,6 +47,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     named_memory::register(registry)?;
     np_entitlement::register(registry)?;
     coredump::register(registry)?;
+    kernel_internals::register(registry)?;
     text_to_speech::register(registry)?;
     ajm::register(registry)?;
     acm::register(registry)?;

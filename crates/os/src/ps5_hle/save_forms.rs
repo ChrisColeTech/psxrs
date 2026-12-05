@@ -36,7 +36,40 @@ const CREATE: &str = "sceSaveDataCreateTransactionResource";
 const DELETE: &str = "sceSaveDataDeleteTransactionResource";
 
 /// (the PS5 library, the PS4 library, NID, name, arity) of every call with one form.
-const SHARED: [(&str, &str, &str, &str, usize); 12] = [
+const SHARED: [(&str, &str, &str, &str, usize); 21] = [
+    (SAVES5, SAVES, "dyIhnXq-0SM", "sceSaveDataDirNameSearch", 2),
+    (SAVES5, SAVES, "85zul--eGXs", "sceSaveDataSetParam", 4),
+    (SAVES5, SAVES, "ie7qhZ4X0Cc", "sceSaveDataCommit", 1),
+    (SAVES5, SAVES, "j8xKtiFj0SY", "sceSaveDataGetEventResult", 2),
+    (SAVES5, SAVES, "2mfSRGdshtk", "sceSaveDataConvert", 1),
+    (
+        SAVES5,
+        SAVES,
+        "8EA5OMIL1lQ",
+        "sceSaveDataGetConvertProgress",
+        1,
+    ),
+    (
+        SAVES5,
+        SAVES,
+        "oQySEUfgXRA",
+        "sceSaveDataSetupSaveDataMemory2",
+        2,
+    ),
+    (
+        SAVES5,
+        SAVES,
+        "QwOO7vegnV8",
+        "sceSaveDataGetSaveDataMemory2",
+        1,
+    ),
+    (
+        SAVES5,
+        SAVES,
+        "cduy9v4YmT4",
+        "sceSaveDataSetSaveDataMemory2",
+        1,
+    ),
     (SAVES5, SAVES, "TywrFKCoLGY", "sceSaveDataInitialize3", 1),
     (SAVES5, SAVES, "S1GkePI17zQ", "sceSaveDataDelete", 1),
     (SAVES5, SAVES, "yKDy8S5yLA0", "sceSaveDataTerminate", 0),

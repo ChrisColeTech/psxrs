@@ -8,6 +8,7 @@ mod audio_codec_buffers;
 mod audio_codec_tests;
 #[cfg(windows)]
 mod audio_gone;
+mod counters;
 #[cfg(windows)]
 mod disk;
 #[cfg(windows)]
@@ -20,6 +21,18 @@ mod media_reader;
 mod media_types;
 #[cfg(windows)]
 mod random;
+#[cfg(windows)]
+mod socket_addresses;
+#[cfg(windows)]
+mod socket_wait;
+#[cfg(windows)]
+mod sockets;
+#[cfg(not(windows))]
+#[path = "platform/sockets_absent.rs"]
+mod sockets;
+
+pub(crate) use counters::{cpu_times, read_tsc, tsc_frequency};
+pub(crate) use sockets::{HostSocket, ready as sockets_ready};
 
 #[cfg(windows)]
 pub(crate) use local_time::offset_at as zone_offset_at;
@@ -158,30 +171,4 @@ pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
         "host time zone",
         "only the Windows host zone reader exists",
     ))
-}
-
-/// The host's time-stamp counter.
-pub(crate) fn read_tsc() -> u64 {
-    // SAFETY: RDTSC reads a counter; it has no memory operands and x86-64 always provides it.
-    unsafe { std::arch::x86_64::_rdtsc() }
-}
-
-pub(crate) fn tsc_frequency() -> Result<u64, RegistryError> {
-    let maximum = std::arch::x86_64::__cpuid(0).eax;
-    if maximum < 0x15 {
-        return Err(RegistryError::new(
-            "sceKernelGetTscFrequency",
-            "CPUID.15H",
-            "host does not enumerate TSC frequency",
-        ));
-    }
-    let leaf = std::arch::x86_64::__cpuid(0x15);
-    if leaf.eax == 0 || leaf.ebx == 0 || leaf.ecx == 0 {
-        return Err(RegistryError::new(
-            "sceKernelGetTscFrequency",
-            "CPUID.15H",
-            "host returned an incomplete TSC ratio",
-        ));
-    }
-    Ok(u64::from(leaf.ecx) * u64::from(leaf.ebx) / u64::from(leaf.eax))
 }

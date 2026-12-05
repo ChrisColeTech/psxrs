@@ -8,7 +8,7 @@ use crate::{Registry, RegistryError};
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     crate::startup_net::register(registry)?;
     let pools = crate::startup_net_pool::register(registry)?;
-    crate::startup_net_socket::register(registry)?;
+    crate::net_sockets::register(registry, std::sync::Arc::clone(&pools))?;
     crate::startup_netctl::register(registry)?;
     crate::startup_netctl_callbacks::register(registry)?;
     let ssl = crate::startup_ssl::register(registry)?;

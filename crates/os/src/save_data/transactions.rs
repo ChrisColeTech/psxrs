@@ -13,9 +13,8 @@
 //!   alone reads the parameter: resource at 0, mode at 4; AnyPS5 `Export.cpp:1625-1629`). A null
 //!   one is PARAMETER in rps5e and success in AnyPS5, so it stops by name. **A resource that
 //!   wasn't created, or a mount point with nothing mounted, stops by name too:** neither
-//!   reference checks them. Nothing else is kept: the title imports no call that commits or
-//!   rolls back (`sceSaveDataCommit` isn't one of its imports). One that is added must keep the
-//!   prepared mounts and modes, and use them.
+//!   reference checks them. Nothing else is kept: mounts are written in place, so
+//!   `sceSaveDataCommit` (`commits.rs`) has nothing held back to commit and no rollback exists.
 //! - `sceSaveDataSaveIconByPath` copies the file at the guest path to the mounted directory's
 //!   `sce_sys/icon0.png` (rps5e `savedata.rs:928-946`, AnyPS5 `Export.cpp:1667-1702`). A null
 //!   argument is PARAMETER in both. Nothing mounted there, a file that can't be read and a
@@ -38,6 +37,13 @@ use crate::{Args, RegistryError};
 pub(crate) struct Live {
     next: i32,
     resources: BTreeSet<i32>,
+}
+
+impl Live {
+    /// Whether resource `number` was created and not deleted.
+    pub(crate) fn holds(&self, number: i32) -> bool {
+        self.resources.contains(&number)
+    }
 }
 
 impl Default for Live {
