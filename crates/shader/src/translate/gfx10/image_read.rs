@@ -113,6 +113,7 @@ impl Translator<'_> {
                     level: SampleLevel::Implicit,
                     compare: None,
                     offset: None,
+                    clamp: None,
                 },
             )?;
             let values = self.enabled(vector, control.data_mask & LOD_CHANNELS)?;
@@ -137,6 +138,7 @@ impl Translator<'_> {
             level: address.level,
             compare: address.compare,
             offset: address.offset,
+            clamp: address.clamp,
         };
         let vector = self.program.add_value(ValueType::Vector4, kind)?;
         let mask = match op {

@@ -109,6 +109,11 @@ impl Translator<'_> {
         if form.is_none() && level.is_none() {
             return Err(self.untranslated(instruction));
         }
+        // gfx10 has the rule; gfx7's titles weren't run with it.
+        if form.is_some_and(|form| form.clamp) {
+            let reason = "a sample that clamps its level (_cl) has no gfx7 rule";
+            return Err(self.error(instruction, FIELD_FLAGS, reason));
+        }
         // A texel read is addressed in texels whatever `unorm` says; a sample is not.
         if control.texture_fail || (control.unnormalized && form.is_some()) {
             let reason = "unorm on a sample and tfe are not translated";
@@ -141,6 +146,7 @@ impl Translator<'_> {
                 level: address.level,
                 compare: address.compare,
                 offset: address.offset,
+                clamp: address.clamp,
             }
         } else {
             let coordinates = self.take(instruction, &mut cursor, shape.coordinates())?;

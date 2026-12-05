@@ -126,7 +126,8 @@ pub enum ValueKind {
     /// A filtered read: as many float coordinates as the image's shape has. With `compare`
     /// the texel is tested against that reference first and channel 0 holds the outcome.
     /// `offset` moves the read by whole texels, one count per coordinate. `op` says what the
-    /// read gives: a filtered texel, a gather, or the level of detail.
+    /// read gives: a filtered texel, a gather, or the level of detail. `clamp` is the smallest
+    /// level the read may use (`_cl`, a float).
     Sample {
         op: SampleOp,
         image: ValueId,
@@ -135,6 +136,7 @@ pub enum ValueKind {
         level: SampleLevel,
         compare: Option<ValueId>,
         offset: Option<[i8; 3]>,
+        clamp: Option<ValueId>,
     },
     /// One texel by its integer coordinates (`image_load`), from mip `lod` or from mip 0.
     Texel {

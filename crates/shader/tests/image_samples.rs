@@ -233,7 +233,7 @@ fn a_packed_offset_is_a_constant_of_signed_texel_counts() {
 #[test]
 fn forms_without_a_rule_are_refused_by_name() {
     let clamp = refused(ShaderStage::Pixel, &[], &mimg(IMAGE_SAMPLE_CL, 0xf, 0, 2));
-    assert!(clamp.contains("no translation"), "{clamp}");
+    assert!(clamp.contains("has no gfx7 rule"), "{clamp}");
     let body = mimg(IMAGE_SAMPLE, 0xf, MIMG_UNORM, 2);
     let unorm = refused(ShaderStage::Pixel, &[], &body);
     assert!(unorm.contains("unorm"), "{unorm}");

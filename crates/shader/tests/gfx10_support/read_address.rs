@@ -23,6 +23,7 @@ pub fn read_address(kind: &ValueKind, word: impl Fn(ValueId) -> u32) -> Vec<u32>
             level,
             compare,
             offset,
+            clamp,
             ..
         } => {
             let mut found = Vec::new();
@@ -46,6 +47,7 @@ pub fn read_address(kind: &ValueKind, word: impl Fn(ValueId) -> u32) -> Vec<u32>
             if let SampleLevel::Lod(lod) = level {
                 found.push(word(*lod));
             }
+            found.extend(clamp.map(&word));
             if let SampleOp::Gather(channel) = op {
                 found.push(u32::from(*channel));
             }

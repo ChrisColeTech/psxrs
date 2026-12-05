@@ -1,7 +1,7 @@
 //! Image reads: samples through a combined image and sampler, and texel fetches.
 
 use rspirv::dr::Operand;
-use rspirv::spirv::{ImageOperands, Word};
+use rspirv::spirv::{Capability, ImageOperands, Word};
 
 use super::{Emitter, backend_error};
 use crate::model::{Error, ImageShape, SampleLevel, SampleOp, ShaderStage, ValueId, ValueKind};
@@ -59,6 +59,7 @@ impl Emitter<'_> {
         &mut self,
         level: &SampleLevel,
         offset: Option<[i8; 3]>,
+        clamp: Option<ValueId>,
         shape: ImageShape,
     ) -> Result<(ImageOperands, Vec<Operand>), Error> {
         let (mut mask, mut extra) = (ImageOperands::NONE, Vec::new());
@@ -90,6 +91,12 @@ impl Emitter<'_> {
             mask |= ImageOperands::CONST_OFFSET;
             extra.push(Operand::IdRef(self.texel_offset(offset, shape)));
         }
+        // `_cl`: the device's `shaderResourceMinLod` (the device-images track's).
+        if let Some(clamp) = clamp {
+            self.builder.capability(Capability::MinLod);
+            mask |= ImageOperands::MIN_LOD;
+            extra.push(Operand::IdRef(self.float(clamp)?));
+        }
         Ok((mask, extra))
     }
 
@@ -102,6 +109,7 @@ impl Emitter<'_> {
             level,
             compare,
             offset,
+            clamp,
         } = kind
         else {
             return Err(Error::Spirv("not a sample".into()));
@@ -122,7 +130,7 @@ impl Emitter<'_> {
             SampleOp::Lod => return self.query_lod(combined, coordinate),
             SampleOp::Filter => {}
         }
-        let (mask, extra) = self.level_operands(level, *offset, shape)?;
+        let (mask, extra) = self.level_operands(level, *offset, *clamp, shape)?;
         let optional = (!extra.is_empty()).then_some(mask);
         let (float, vec4) = (self.types.float, self.types.vec4);
         let builder = &mut self.builder;
