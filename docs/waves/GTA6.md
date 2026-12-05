@@ -531,3 +531,29 @@ port's PCM and gains through a recording host, repeat, the codes; speaker info),
 3. Then the run: `gta6-smoke --bus 04 --seconds 40 --source
    D:\Projects\psxrs\target\packages\gta6-slots --exe <branch>\target\release\psxrs-build.exe`.
    After Ajm: device compute, the owed VideoOut calls, Json2, NpWebApi2, dialogs, PSML.
+
+## Batch 9 (from `ac1e9381`): libSceAjm decoding
+
+**The probe** (a scratch program outside the repo, `IMFTransform` on each decoder by CLSID,
+test streams made by ffmpeg's libopus and LAME, compared with ffmpeg's own decode):
+
+- **Opus** (`Microsoft Opus Audio Decoder MFT`, `{63e17c10-...}`): the input type is
+  `MFAudioFormat_Opus` with the channel count and 48 kHz only; **no `MF_MT_USER_DATA`, no
+  `OpusHead`**. It offers one output type, 32-bit float at the input's channels. One packet in,
+  its samples out at once (960 a 20 ms packet), no hold and nothing at the drain; the samples
+  equal libopus's to 1 LSB of 16 bits (after the 312-sample pre-skip, which is the title's).
+- **MP3** (`MP3 Decoder MFT`, `{bbeea841-...}`): `MFAudioFormat_MP3` with the stream's
+  channels and rate (a wrong rate gives no output at all); float or 16-bit out. It holds the
+  first frame and drops the decoder's first 528 samples (frame 0 gives nothing, frame 1 gives
+  1,776, then 1,152 each); a drain after each frame gives nothing at all. **A silent frame of
+  the stream's own header first** (zero side information and data: it decodes to zero and
+  leaves the decoder as new) takes that hold: after it and frame 0 the output's last 1,152
+  samples are frame 0, then each frame gives its own 1,152, equal to ffmpeg's untrimmed decode
+  to 1 LSB. The console's decoder keeps the delay (rps5e's decoder is the same), so psxrs does
+  this.
+
+**Plan:** `ps5_hle/ajm/` (instances, batch buffers, the four job forms GTA VI imports kept per
+batch buffer and run at `BatchStart` in order, results and the stream block written then),
+MP3 framing and Opus packets in `os`, the decoders behind a `CodecHost` with the Media
+Foundation one in `services/platform/audio_codec.rs`; tests with a scripted host by default,
+the real decoders opt-in (`PSXRS_HOST_CODECS`).
