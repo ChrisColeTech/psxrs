@@ -456,3 +456,21 @@ fixed below; an AMPR command that fails now names itself (`ampr: ... submission 
 | `scePadGetTriggerEffectState`, `scePadSetTriggerEffect` | checked and taken; the host pad has no trigger motors, so no effect runs (state 0) |
 | `sceAppContentTemporaryDataMount2` | `/temp0` written, FORMAT empties it, BUSY after |
 | `sceAudioOut2Initialize` | **open** (AudioOut2: 19 functions) |
+
+Gate at `8c728ae6` plus the ledger: fmt, workspace clippy, `cargo test --workspace` (2,969
+pass). GTA VI's proof is the run (`b7-run1`, bus 04, the branch host): 6.8 s, the stop by name
+at `sceAudioOut2Initialize`. Unproven: the close-stop on a real wait (no run waits at quit now;
+the unit tests cover the hook and the waits); the 0x18f race itself (not reproduced since).
+
+**Handover (batch 7), in order.** AudioOut2: the 19 GTA VI imports (`Initialize`, user
+create/destroy, `ContextQueryMemory`, `ContextResetParam`, context create/destroy/
+set-attributes/push/advance, port create/destroy/set-attributes/get-state, speaker info, the
+speaker-array memory size, create/destroy, `Set3DLatency`). Facts: rps5e
+`ps5hle/audio/audio_out2.rs` (errors `0x8026_80xx`, the 0x40-byte context and port params, a
+0x18-byte attribute entry, a 0x40-byte port state, 0x50-byte speaker info, the queue model:
+`queueDepth` grains of `numGrains` at 48 kHz, a blocking push returning once there is room) and
+AnyPS5 `libSceAudioOut/src/AudioOut2*.cpp` (2,000 lines). Bed ports feed psxrs's own AudioOut
+sink (`os::audio_out`), object ports are mixed to stereo; the test run's silent sink paces it.
+Then Ajm (13), then the rest of the list above (device compute, VideoOut calls, Json2,
+NpWebApi2, dialogs, PSML). Runs: `gta6-smoke --bus 04 --seconds 40`; a traced run
+(`PSXRS_X5_IMPORT_TRACE`) answers yields on the host and so takes other paths.
