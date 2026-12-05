@@ -6,6 +6,10 @@ use std::sync::Arc;
 
 use crate::mount::{FileSource, Mount, Node};
 
+#[path = "mount_metadata.rs"]
+mod metadata;
+pub use metadata::MetadataMount;
+
 #[derive(Debug)]
 pub struct LayeredMount {
     layers: Vec<Arc<dyn Mount>>,

@@ -14,7 +14,6 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     let ssl = crate::startup_ssl::register(registry)?;
     let http = crate::startup_http::register(registry, pools, ssl)?;
     crate::startup_http_request::register(registry, http)?;
-    crate::startup_http2::register(registry)?;
     crate::startup_np::register(registry)?;
     let requests = crate::startup_np_requests::register(registry)?;
     crate::startup_np_checks::register(registry, requests)?;

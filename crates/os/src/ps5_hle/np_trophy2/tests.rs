@@ -4,9 +4,10 @@
 //! their checks, registration, the game and trophy records; opt-in (`PSXRS_DUMP_PS5`, a PS5
 //! dump folder) the title's own package.
 
+mod package_files;
+
 use std::sync::{Arc, Mutex};
 
-use super::package::{BASE_GROUP, parse_package};
 use super::{State, Trophies};
 use crate::{Args, RegistryError, Vfs};
 
@@ -39,36 +40,6 @@ fn container(files: &[(&str, &[u8])]) -> Vec<u8> {
     let size = bytes.len() as u64;
     bytes[8..16].copy_from_slice(&size.to_be_bytes());
     bytes
-}
-
-#[test]
-fn a_package_reads_its_trophies_groups_and_texts() {
-    let files = [
-        ("tropconf.json", CONF.as_bytes()),
-        ("tropmeta_en-US.json", META.as_bytes()),
-    ];
-    let package = parse_package(&container(&files), "fr-FR").expect("the default language");
-    assert_eq!(package.title, "Test Game");
-    assert_eq!(package.groups.get(&BASE_GROUP).unwrap(), "Test Game");
-    assert_eq!(package.groups.get(&1).unwrap(), "Extra");
-    assert_eq!(package.trophies.len(), 3);
-    let first = &package.trophies[&1];
-    assert_eq!(
-        (first.grade, first.hidden, first.group),
-        (4, true, BASE_GROUP)
-    );
-    assert_eq!(
-        (first.name.as_str(), first.detail.as_str()),
-        ("First", "Do it.")
-    );
-    let tenth = &package.trophies[&2];
-    assert_eq!((tenth.grade, tenth.group, tenth.target), (2, 1, Some(10)));
-    assert_eq!(tenth.reward_name, "A hat");
-    assert!(
-        parse_package(&container(&files[..1]), "en-US").is_none(),
-        "no texts"
-    );
-    assert!(parse_package(b"not a package", "en-US").is_none());
 }
 
 struct Guest {
@@ -215,22 +186,5 @@ fn a_title_without_a_package_is_not_installed() {
     assert_eq!(
         Trophies::register_context(&trophies, &guest(&[1, 1, 0])),
         Ok(0x8055_391e)
-    );
-}
-
-#[test]
-fn the_dumps_own_package_when_asked() {
-    let Some(dump) = std::env::var_os("PSXRS_DUMP_PS5") else {
-        return;
-    };
-    let path = std::path::Path::new(&dump).join("sce_sys/trophy2/trophy00.ucp");
-    let Ok(bytes) = std::fs::read(&path) else {
-        return;
-    };
-    let package = parse_package(&bytes, "en-US").expect("the title's package parses");
-    assert!(!package.trophies.is_empty() && !package.title.is_empty());
-    assert_eq!(
-        package.trophies.values().filter(|t| t.grade == 1).count(),
-        1
     );
 }

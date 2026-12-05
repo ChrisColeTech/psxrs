@@ -10,6 +10,7 @@
 //! title gives an address, English texts); AnyPS5 `libSceNpTrophy2/src/Handle.cpp` (handles
 //! succeed on destroy and abort).
 
+mod contexts;
 mod info;
 mod package;
 #[cfg(test)]
@@ -19,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::{Args, Registry, RegistryError, Value, Vfs};
-use package::{Package, parse_package};
+use package::Package;
 
 const LIBRARY: &str = "libSceNpTrophy2";
 const INVALID_ARGUMENT: u64 = 0x8055_3904;
@@ -78,99 +79,6 @@ impl Trophies {
         self.state
             .lock()
             .map_err(|_| RegistryError::new(name, "state", "lock poisoned"))
-    }
-
-    /// The package of service label `label`, or none when the title has none or it is not one.
-    fn package(&self, label: u32) -> Result<Option<Package>, RegistryError> {
-        let path = format!("/app0/sce_sys/trophy2/trophy{label:02}.ucp");
-        let failed =
-            |error: String| RegistryError::new("sceNpTrophy2RegisterContext", path.clone(), error);
-        let Some(mut file) = self.vfs.open(&path)? else {
-            return Ok(None);
-        };
-        let size = file.size().map_err(failed)?;
-        if size > MOST_PACKAGE_BYTES {
-            return Ok(None);
-        }
-        let mut bytes = vec![0; size as usize];
-        let read = file.read_at(0, &mut bytes).map_err(failed)?;
-        bytes.truncate(read);
-        Ok(parse_package(&bytes, LOCALE))
-    }
-
-    /// `CreateContext(*context, user, label, options)`.
-    fn create_context(&self, args: &dyn Args) -> Result<u64, RegistryError> {
-        let (out, user, label, options) = (arg(args, 0), arg(args, 1), arg(args, 2), arg(args, 3));
-        let (user, label) = (user as u32, label as u32);
-        if out == 0 || options != 0 || (user as i32) < 0 {
-            return Ok(INVALID_ARGUMENT);
-        }
-        let mut state = self.lock("sceNpTrophy2CreateContext")?;
-        if state
-            .contexts
-            .values()
-            .any(|kept| (kept.user, kept.label) == (user, label))
-        {
-            return Ok(CONTEXT_EXISTS);
-        }
-        if state.contexts.len() == MOST_CONTEXTS {
-            return Ok(TOO_MANY_CONTEXTS);
-        }
-        let id = state.next_context.max(1);
-        if args.write_memory(out, &id.to_le_bytes()).is_err() {
-            return Ok(INVALID_ARGUMENT);
-        }
-        state.next_context = id + 1;
-        let context = Context {
-            user,
-            label,
-            package: None,
-        };
-        state.contexts.insert(id, context);
-        Ok(0)
-    }
-
-    /// `RegisterContext(context, handle, options)`: reads the label's trophy package.
-    fn register_context(&self, args: &dyn Args) -> Result<u64, RegistryError> {
-        let (id, options) = (arg(args, 0) as u32, arg(args, 2));
-        let mut state = self.lock("sceNpTrophy2RegisterContext")?;
-        let Some(context) = state.contexts.get_mut(&id) else {
-            return Ok(INVALID_CONTEXT);
-        };
-        if options != 0 {
-            return Ok(INVALID_ARGUMENT);
-        }
-        if context.package.is_some() {
-            return Ok(ALREADY_REGISTERED);
-        }
-        let Some(package) = self.package(context.label)? else {
-            return Ok(NOT_INSTALLED);
-        };
-        context.package = Some(Arc::new(package));
-        Ok(0)
-    }
-
-    fn destroy_context(&self, args: &dyn Args) -> Result<u64, RegistryError> {
-        let mut state = self.lock("sceNpTrophy2DestroyContext")?;
-        let gone = state.contexts.remove(&(arg(args, 0) as u32)).is_some();
-        Ok(if gone { 0 } else { INVALID_CONTEXT })
-    }
-
-    /// `CreateHandle(*handle)`: handles count from 1.
-    fn create_handle(&self, args: &dyn Args) -> Result<u64, RegistryError> {
-        let out = arg(args, 0);
-        let mut state = self.lock("sceNpTrophy2CreateHandle")?;
-        let id = state.next_handle.max(1);
-        if out == 0 || args.write_memory(out, &id.to_le_bytes()).is_err() {
-            return Ok(INVALID_ARGUMENT);
-        }
-        state.next_handle = id + 1;
-        Ok(0)
-    }
-
-    /// `DestroyHandle(handle)`, `AbortHandle(handle)`: no operation outlives its call.
-    fn handle_done(&self, _: &dyn Args) -> Result<u64, RegistryError> {
-        Ok(0)
     }
 
     /// The registered package of `context`, or the code.

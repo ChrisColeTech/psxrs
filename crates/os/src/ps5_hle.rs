@@ -9,6 +9,7 @@ mod content_services;
 mod coredump;
 mod data_system;
 mod display_buffers;
+mod http2;
 mod ime_keyboard;
 mod named_memory;
 mod np_entitlement;
@@ -48,6 +49,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     ajm::register(registry)?;
     acm::register(registry)?;
     np_web_api2::register(registry)?;
+    http2::register(registry)?;
     ime_keyboard::register(registry)?;
     share::register(registry)?;
     content_services::register(registry)?;

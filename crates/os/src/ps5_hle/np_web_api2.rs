@@ -13,6 +13,7 @@
 mod requests;
 #[cfg(test)]
 mod tests;
+mod users;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -101,48 +102,6 @@ impl WebApi2 {
         let mut state = self.lock("sceNpWebApi2Terminate")?;
         let gone = state.libraries.remove(&(arg(args, 0) as u32)).is_some();
         Ok(if gone { 0 } else { INVALID_CONTEXT })
-    }
-
-    /// `CreateUserContext(library, user)`: the user context id.
-    fn create_user_context(&self, args: &dyn Args) -> Result<u64, RegistryError> {
-        let (library, user) = (arg(args, 0) as u32, arg(args, 1) as u32);
-        if library == 0 || library > LIB_CONTEXTS {
-            return Ok(INVALID_LIB_CONTEXT_ID);
-        }
-        if user == u32::MAX {
-            return Ok(INVALID_ARGUMENT);
-        }
-        let mut state = self.lock("sceNpWebApi2CreateUserContext")?;
-        let Some(context) = state.libraries.get_mut(&library) else {
-            return Ok(INVALID_CONTEXT);
-        };
-        if context.users.values().any(|kept| kept.user == user) {
-            return Ok(USER_CONTEXT_EXISTS);
-        }
-        let users = &context.users;
-        let taken = |slot| users.contains_key(&(library << 16 | slot));
-        let mut next = context.next_user;
-        let Some(slot) = rotate(&mut next, USER_SLOTS, taken) else {
-            return Ok(INVALID_ARGUMENT);
-        };
-        context.next_user = next;
-        let id = library << 16 | slot;
-        let kept = UserContext {
-            user,
-            ..UserContext::default()
-        };
-        context.users.insert(id, kept);
-        Ok(u64::from(id))
-    }
-
-    fn delete_user_context(&self, args: &dyn Args) -> Result<u64, RegistryError> {
-        let id = arg(args, 0) as u32;
-        let mut state = self.lock("sceNpWebApi2DeleteUserContext")?;
-        let Some(library) = state.libraries.get_mut(&(id >> 16)) else {
-            return Ok(INVALID_CONTEXT);
-        };
-        let gone = library.users.remove(&id).is_some();
-        Ok(if gone { 0 } else { USER_CONTEXT_NOT_FOUND })
     }
 }
 
