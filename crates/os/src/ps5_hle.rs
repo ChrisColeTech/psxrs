@@ -11,6 +11,7 @@ mod coredump;
 mod data_system;
 mod display_buffers;
 mod flip_control;
+mod font;
 mod http2;
 mod ime_dialog;
 mod ime_keyboard;
@@ -56,6 +57,7 @@ pub(crate) fn register(registry: &mut Registry, sync: State) -> Result<(), Regis
     psml_mfsr2::register(registry)?;
     voice::register(registry)?;
     ime_dialog::register(registry)?;
+    font::register(registry)?;
     coredump::register(registry)?;
     kernel_internals::register(registry)?;
     text_to_speech::register(registry)?;
