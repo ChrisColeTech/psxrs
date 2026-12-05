@@ -24,8 +24,9 @@ use crate::model::{Error, Instruction, Operand, SharedOp, ValueId};
 pub(super) struct Frame {
     pub header: usize,
     pub again: ValueId,
-    /// The body has a group barrier (`shared.rs`).
-    pub barrier: bool,
+    /// Why every thread of the group must turn the loop as often, if it must: the body has a
+    /// group barrier (`shared.rs`) or reads another lane (`dpp.rs`).
+    pub together: Option<&'static str>,
 }
 
 struct Snapshot {
@@ -168,7 +169,7 @@ impl Translator<'_> {
         self.frames.push(Frame {
             header: header.offset,
             again,
-            barrier: false,
+            together: None,
         });
         // The header and the end of the loop are joins.
         self.not_empty = None;
@@ -179,12 +180,12 @@ impl Translator<'_> {
         self.new_stretch();
         self.shared.leave_loop(header.offset);
         let frame = self.frames.pop();
-        let barrier = frame.as_ref().is_some_and(|frame| frame.barrier);
+        let together = frame.as_ref().and_then(|frame| frame.together);
         let again = frame.map_or(again, |frame| frame.again);
         ran?;
         let changed = self.close(opened, again, carried, fresh)?;
-        if changed.is_empty() && barrier {
-            self.check_loop_barrier(header, again)?;
+        if let (true, Some(reason)) = (changed.is_empty(), together) {
+            self.check_loop_together(header, again, reason)?;
         }
         Ok(changed)
     }

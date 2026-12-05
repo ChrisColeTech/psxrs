@@ -11,6 +11,7 @@ mod image_types;
 mod images;
 mod inputs;
 mod interface;
+mod lanes;
 mod logic;
 mod loops;
 mod modes;
@@ -73,6 +74,8 @@ pub(super) struct Emitter<'a> {
     pub words: Option<Word>,
     pub fragment_position: Option<Word>,
     pub instance_index: Option<Word>,
+    /// `SubgroupLocalInvocationId`, when a shuffle reads by it.
+    pub subgroup_lane: Option<Word>,
     /// Vertex input variables by location.
     pub vertex_inputs: HashMap<u8, Word>,
     /// The `GLSL.std.450` instruction set, imported on first use.
@@ -144,6 +147,7 @@ pub(crate) fn emit(
         words: None,
         fragment_position: None,
         instance_index: None,
+        subgroup_lane: None,
         vertex_inputs: HashMap::new(),
         glsl: None,
         carried: HashMap::new(),

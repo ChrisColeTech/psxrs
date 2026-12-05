@@ -1,7 +1,44 @@
 //! The vector rows added for GTA VI's compute programs (W-BUFFERS).
 
+use super::{own_record, refuse};
+use crate::constants::gfx10::FIELD_FORM;
 use crate::constants::gfx10_opcodes::{vop1 as own1, vop2 as own2, vop3 as own3};
 use crate::constants::opcodes::vop;
+use crate::model::gfx10::{self, Control as Own};
+use crate::model::{Control, Error, Instruction, LaneFlags};
+
+/// `v_permlane16_b32` and `v_permlanex16_b32` (`translate/gfx10/permlane.rs`): `op_sel` bit 0
+/// is `fi`, bit 1 `bound_ctrl`; the others, and any modifier, are refused.
+pub(super) fn permlane(instruction: &gfx10::Instruction) -> Option<Result<Instruction, Error>> {
+    let key = (instruction.operation.class, instruction.operation.number);
+    if ![
+        ("vop3", own3::V_PERMLANE16_B32),
+        ("vop3", own3::V_PERMLANEX16_B32),
+    ]
+    .contains(&key)
+    {
+        return None;
+    }
+    let Own::Output {
+        output: 0,
+        clamp: false,
+        halves: halves @ 0..=3,
+    } = instruction.control
+    else {
+        return Some(Err(refuse(instruction, FIELD_FORM, "op_sel past bit 1")));
+    };
+    let modified = |source: &gfx10::Operand| source.absolute || source.negate;
+    if instruction.sources.iter().any(modified) {
+        return Some(Err(refuse(instruction, FIELD_FORM, "a source modifier")));
+    }
+    Some(own_record(instruction).map(|mut lowered| {
+        lowered.control = Control::Permlane(LaneFlags {
+            fetch_inactive: halves & 1 != 0,
+            bound_zero: halves & 2 != 0,
+        });
+        lowered
+    }))
+}
 
 /// Operations that are gfx7's, with gfx7's rule (`translate/vector_tables.rs`,
 /// `vector_composite.rs`, `vector_carry.rs`, `cube.rs`). gfx10 only renames the carry forms,

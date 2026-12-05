@@ -35,6 +35,9 @@ pub enum Input {
     /// The pixel's window position as floats: x, y, depth, and w (components 0-3). The
     /// hardware supplies w itself, where a fragment coordinate carries 1/w.
     FragmentPosition(u8),
+    /// The invocation's number in its device subgroup (`SubgroupLocalInvocationId`): no
+    /// console register, the index a `ValueKind::Shuffle` reads by.
+    SubgroupLane,
 }
 
 /// Where a draw-time word lives. With no hops it is user-data SGPR `register` itself.

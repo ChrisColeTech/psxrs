@@ -3,6 +3,8 @@
 //! in the lanes that are on. It has the operations of the lane shapes, and shares nothing
 //! with the translator or with the one-lane interpreter.
 
+#[path = "wave_lanes.rs"]
+mod lanes;
 #[path = "wave_shared.rs"]
 mod shared;
 
@@ -126,6 +128,9 @@ impl Wave {
             }
             return;
         }
+        if name.starts_with("v_permlane") {
+            return self.permlane(instruction);
+        }
         if name == "v_readfirstlane_b32" {
             let lane = (0..LANES).find(|lane| on(*lane)).unwrap_or(0);
             let destination = instruction.destination.expect("a destination").register;
@@ -139,9 +144,11 @@ impl Wave {
             }
             words
         });
+        let (values, writes) = self.dpp(instruction, values);
         if name.starts_with("v_cmp") {
             let holds = |[a, b, _]: [u32; 3]| match name {
                 "v_cmp_eq_u32" | "v_cmpx_eq_u32" => a == b,
+                "v_cmp_ne_u32" => a != b,
                 "v_cmpx_gt_u32" => a > b,
                 other => panic!("{other}"),
             };
@@ -155,12 +162,15 @@ impl Wave {
         let Register::Vgpr(number) = instruction.destination.expect("a result").register else {
             panic!("{instruction:?}");
         };
-        for lane in (0..LANES).filter(|lane| on(*lane)) {
+        for lane in (0..LANES).filter(|lane| on(*lane) && writes[*lane]) {
             let [a, b, c] = values[lane];
             self.vector[usize::from(number)][lane] = match name {
                 "v_mov_b32" => a,
                 "v_add_nc_u32" => a.wrapping_add(b),
                 "v_and_b32" => a & b,
+                "v_or_b32" => a | b,
+                "v_max_u32" => a.max(b),
+                "v_min_u32" => a.min(b),
                 "v_lshlrev_b32" => b << (a & 31),
                 "v_lshl_add_u32" => (a << (b & 31)).wrapping_add(c),
                 "v_mul_u32_u24" => (a & 0xff_ffff).wrapping_mul(b & 0xff_ffff),
@@ -185,6 +195,10 @@ impl Wave {
                 // One wave is the whole group, and its lanes run each instruction together.
                 "s_barrier" | "s_waitcnt" | "s_nop" => continue,
                 "s_endpgm" => return,
+                "ds_bpermute_b32" => {
+                    self.backward_permute(instruction);
+                    continue;
+                }
                 name if name.starts_with("ds_") => {
                     self.data_share(instruction);
                     continue;

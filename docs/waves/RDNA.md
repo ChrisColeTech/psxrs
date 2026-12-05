@@ -1413,6 +1413,59 @@ global addresses; `s_getpc/s_swappc`; buffer atomics; the picture agent's two ro
 (`image_sample_a` with a V# built past the draw's words; `v_movrels_b32`, 169 uses in 27
 programs). `v_pk_fmac_f16` (VOP2, 10 programs) and `v_cvt_u16_f16` remain unread.
 
+## W-BUFFERS batch 8: reads of other lanes (DPP16, permlanes, `ds_bpermute_b32`) (2026-12-05)
+
+Merged `gameplay-60fps` at `d6667d33` first (`29c2d876`). What GTA VI uses (LLVM listings of
+24 programs that lack only cross-lane forms): DPP16 `quad_perm` (`[0,0,0,0]`, `[1,1,1,1]`,
+`[2,2,2,2]` broadcasts and the `[1,0,3,2]`, `[2,3,0,1]` swaps, mostly in pixel programs: the
+quad's differences), `row_shr:1/2/4/8` without `bound_ctrl` (scans), `row_ror:8`,
+`row_xmask:4/9`; masks always `0xf`; no `fi`, no DPP8; `v_permlanex16_b32` with
+`op_sel:[0,1]`; `ds_bpermute_b32` in 34 compute programs. No form crosses 32 lanes.
+
+**Design.** The one-lane model computes every value in straight code outside branches
+(`backend/spirv/loops.rs`), with each lane's register as an expression that every invocation
+evaluates for itself. So a read of another lane is that expression in another invocation:
+`ValueKind::Shuffle { value, lane }`, emitted as `OpGroupNonUniformShuffle` by
+`Input::SubgroupLane` (`SubgroupLocalInvocationId`). The lane read is computed from the
+subgroup lane with the pattern's arithmetic, and the source lane's EXEC (block and EXEC
+predicate) is shuffled the same way. The register is read as it is (`fetch`), never as the
+followed lane sees it. Where it is exact (`translate/dpp.rs` module doc):
+
+| Rule | How it is checked |
+|---|---|
+| **Decode** (`formats/gfx10/dpp.rs`): the DPP16 dword's first source, pattern (bits 8-16; unassigned gfx10 patterns refused), `fi` (18), `bound_ctrl` (19), source modifiers (20-23), bank and row masks; bit 17 clear; DPP8 and compare forms refused by name. Lowered as `Control::Dpp` around the operation's own control | `gfx10_cross_lane` |
+| **The lane read** (`translate/dpp.rs`): `quad_perm`, `row_shl/shr` (out of the row is out of bounds), `row_ror`, `row_mirror`, `row_half_mirror`, `row_share`, `row_xmask`; a source out of bounds or off (without `fi`) reads 0 and writes with `bound_ctrl`, keeps the destination without it; lanes outside the row or bank mask keep theirs (place from the lane's number in the group); a carry out where some lanes don't write is refused (rps5e `dpp_target`, `dpp_read`, `dpp_write_condition`, its hardware rows `fmod_dpp16_inactive_source`) | 64-lane interpreter by hand (`the_interpreter_reads_the_lanes_the_isa_names`) and on the device |
+| **The operation** runs on the word read, from an `Operand::Selected` slot, as SDWA's does (`dpp_write.rs`): every operation with a rule has its DPP form | device |
+| **`v_permlane16_b32`, `v_permlanex16_b32`** (VOP3 887, 888, flag `L`: `op_sel` bits 0 and 1 are `fi` and `bound_ctrl`, others and modifiers refused): selects from the two scalar sources, the other row of the 32 lanes for `x16` (rps5e `translate/vector.rs`) | interpreter, device |
+| **`ds_bpermute_b32`** (DS 179): lane `(address + offset) / 4` of the lane's own 32 lanes, 0 when it is off; no shared memory (rps5e `translate/memory.rs`, which gives a wave of 64 as two halves: reference-matched, not measured) | interpreter, device |
+| **Where it is exact.** Compute: the group is whole subgroups of 32 (else refused), and the dispatch doesn't end inside a group (a returned thread can't be read). A device subgroup of 32 (or a multiple) is then 32 consecutive threads, as a wave packs them, so a wave of 32 is a subgroup and a wave of 64 two halves, and no pattern leaves them. Pixel: `quad_perm` only (Vulkan's fragment quad is the 2x2 quad in the console's lane order; where quads sit in a wave is unknown). Vertex: refused. A loop holding a read must turn as often in every thread (`Frame::together`, the group-barrier rule) | `a_group_that_is_not_whole_subgroups_is_refused`, `a_pixel_program_reads_its_quad_only` |
+
+**Device, bus 02** (RTX 5090, subgroups of 32; before each run: foreground a terminal, no
+psxrs process on bus 02 (the picture agent's `psxrs-build` on bus 04), CPU 4-13%):
+`gpu gfx10_cross_lane` runs `lane_program.rs` (one group of 64, every form above, EXEC with
+lanes 0, 2, 8, 10, ... off) 5 times against the 64-lane interpreter (`wave_lanes.rs`, which
+shares nothing with the translator): **768 dwords a run, 0 wrong, 0 written past them.**
+
+**Counts (GTA VI; base `29c2d876`, then this batch):**
+
+| | dispatchable compute (alone + with a check) | graphics passing `spirv-val` (pixel + vertex) | scan, every instruction has a rule (compute, pixel) |
+|---|---|---|---|
+| `29c2d876` | 562 (5 + 557) | 1,639 (1,035 + 604) | 1,063, 1,188 |
+| cross-lane | **583** (5 + 578) | **1,749** (1,145 + 604) | **1,152, 1,585** |
+
+0 rejected by `spirv-val`. The new refusals: 7 programs (a dispatch that may end inside a
+group, a group that isn't whole subgroups of 32). The 397 pixel programs that lacked only
+cross-lane forms in the scan mostly stop next at `s_quadmask_b64` (3,363 programs in the
+scan), `v_interp_p1ll_f16`, `s_wqm_b32` and export targets 8 and 9.
+
+**Unproven.** A wave of 32 on the device (the rule is the same; the test program is a wave of
+64, two subgroups); a pixel quad read on the device, where a helper invocation must take part
+in the shuffle (not run here; `VK_KHR_shader_quad_control` is the extension that states it);
+`ds_bpermute_b32` in a wave of 64 as two halves is rps5e's
+reading, not a console measurement. The modules assume a subgroup of at least 32 whose
+invocations are consecutive threads; the device's `subgroupSize` isn't checked at pipeline
+creation yet.
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures

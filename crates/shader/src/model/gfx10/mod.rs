@@ -8,8 +8,8 @@ mod operand;
 
 pub use buffer_format::{BufferFormat, NumberFormat};
 pub use control::{
-    BufferControl, Control, Dimension, ExportTarget, ImageControl, SdwaControl, SdwaSelect,
-    SdwaUnused,
+    BufferControl, Control, Dimension, DppControl, ExportTarget, ImageControl, SdwaControl,
+    SdwaSelect, SdwaUnused,
 };
 pub use image_addresses::{ATOMICS, half_addresses, image_addresses};
 pub use operand::{Operand, Register};
@@ -84,7 +84,8 @@ pub struct Operation {
     /// result is a scalar register; `w` the data register is read; `p` (VOP3P) every source
     /// is two 16-bit halves; `h` (VOP3P) a source is a 16-bit float when its `op_sel_hi` bit
     /// is set, else a 32-bit float; `f` the sources are 16-bit floats; `F` the result is a
-    /// 16-bit value written to one half of the destination (`translate/gfx10/half_ops.rs`).
+    /// 16-bit value written to one half of the destination (`translate/gfx10/half_ops.rs`);
+    /// `L` (permlanes) `op_sel` bits 0 and 1 are `fi` and `bound_ctrl`.
     pub(crate) flags: &'static str,
 }
 

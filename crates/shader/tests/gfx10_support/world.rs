@@ -125,6 +125,8 @@ impl World {
             Input::PrimitiveMask => 0,
             Input::ThreadId(axis) => self.thread[usize::from(axis)],
             Input::GroupId(axis) => self.group[usize::from(axis)],
+            // A subgroup of 32, as the test device's: the thread's x modulo 32.
+            Input::SubgroupLane => self.thread[0] % 32,
         }
     }
 

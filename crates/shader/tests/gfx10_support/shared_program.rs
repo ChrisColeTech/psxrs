@@ -78,14 +78,14 @@ pub const TAIL: [u32; 5] = [
 ];
 
 /// v17 = v0 * 48, where the thread's twelve dwords start.
-const PLACE: [u32; 3] = [
+pub const PLACE: [u32; 3] = [
     0x3422_0084, // v_lshlrev_b32 v17, 4, v0
     0xd746_0011, // v_lshl_add_u32 v17, v0, 5, v17
     0x0445_0b00,
 ];
 
 /// `buffer_store_dword v<register>, v17, s[0:3], 0 offen offset:<4 * index>`.
-fn store(index: usize, register: u8) -> [u32; 2] {
+pub fn store(index: usize, register: u8) -> [u32; 2] {
     [
         0xe070_1000 | (4 * index as u32),
         0x8000_0011 | u32::from(register) << 8,

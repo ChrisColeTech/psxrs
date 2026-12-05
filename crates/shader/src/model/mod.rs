@@ -15,6 +15,7 @@ mod dispatch_races;
 mod dispatch_records;
 mod dispatch_texels;
 mod dispatch_threads;
+mod dpp;
 mod draw_values;
 mod error;
 mod evaluate;
@@ -51,17 +52,18 @@ pub use dispatch_memory::{
     BoundMemory, DispatchMemory, DispatchSize, MemoryRange, OtherAccess, OtherWork, Work,
 };
 pub use dispatch_module::DispatchModule;
+pub use dpp::{Dpp, LaneFlags};
 pub use draw_values::ReadDword;
 pub use error::{Error, FlowRefusal};
 pub use fetch_plan::FetchPlan;
-pub use fetched_buffer::{FetchedBuffer, FormattedLoad, IndexSource};
+pub use fetched_buffer::{FetchedBuffer, FetchedWord, FormattedLoad, IndexSource};
 pub use image::{ImageShape, SampleLevel, SampleOp, TexelAtomic};
 pub use inputs::{Input, Interpolation, WordPath};
 pub use instruction::{
     BufferControl, Class, Control, ExportControl, ImageControl, Instruction, Operand, ShapedImage,
     mnemonic,
 };
-pub use ir::{FetchedWord, ValueId, ValueKind, ValueType};
+pub use ir::{ValueId, ValueKind, ValueType};
 pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
 pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, TernaryOp, UnaryOp};

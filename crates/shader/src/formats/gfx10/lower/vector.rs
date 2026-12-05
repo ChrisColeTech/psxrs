@@ -7,7 +7,7 @@ use crate::constants::gfx10_opcodes::{
 };
 use crate::constants::opcodes::{vintrp, vop};
 use crate::model::gfx10;
-use crate::model::{Class, Control, Error, Instruction};
+use crate::model::{Class, Control, Dpp, Error, Instruction};
 
 /// The opcode's class and number in the table, whatever form it was read from, and the gfx7
 /// opcode that does the same.
@@ -95,7 +95,7 @@ fn modifiers(instruction: &gfx10::Instruction) -> Result<Control, Error> {
 
 fn modifiers_only(instruction: &gfx10::Instruction) -> Result<Control, Error> {
     let (output, clamp) = match &instruction.control {
-        gfx10::Control::None => (0, false),
+        gfx10::Control::None | gfx10::Control::Dpp(_) => (0, false),
         gfx10::Control::Output { output, clamp, .. } => (*output, *clamp),
         gfx10::Control::Sdwa(control) => (control.output, control.clamp),
         _ => return Err(no_rule(instruction)),
@@ -128,9 +128,28 @@ fn modifiers_only(instruction: &gfx10::Instruction) -> Result<Control, Error> {
     })
 }
 
+/// A DPP form: the operation's modifiers (DPP has no result modifiers) and the lanes it reads.
+fn dpp(lanes: gfx10::DppControl, control: Control) -> Control {
+    let (long, absolute, negate) = match control {
+        Control::Modifiers {
+            absolute, negate, ..
+        } => (true, absolute, negate),
+        _ => (false, 0, 0),
+    };
+    Control::Dpp(Dpp {
+        lanes,
+        long,
+        absolute,
+        negate,
+    })
+}
+
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     if super::half::has_rule(instruction.operation) {
         return super::half::lower(instruction);
+    }
+    if let Some(lowered) = super::vector_rows::permlane(instruction) {
+        return lowered;
     }
     let key = (instruction.operation.class, instruction.operation.number);
     let same = SAME
@@ -148,6 +167,9 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         None => return Err(no_rule(instruction)),
     };
     lowered.control = modifiers(instruction)?;
+    if let gfx10::Control::Dpp(lanes) = instruction.control {
+        lowered.control = dpp(lanes, lowered.control);
+    }
     // The translator takes the mask that a carry goes out to as the fourth source.
     if let Some(carry) = instruction.carry {
         lowered.sources[3] = operands::destination(instruction, carry)?;

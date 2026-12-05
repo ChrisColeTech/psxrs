@@ -52,7 +52,7 @@ pub(super) fn decode(reader: &mut Reader<'_>, site: Site, word: u32) -> Result<I
         let mask = site.wave.dwords(MASK_WIDTH);
         instruction.carry = Some(scalar_destination(site, bits(word, 8, 7), mask)?);
         absolute = 0;
-    } else if operation.has('f') || operation.has('F') {
+    } else if operation.has('f') || operation.has('F') || operation.has('L') {
         halves = byte(word, 11, 4);
     } else {
         site.clear(word, OPERAND_HALVES, "VOP3 operand halves")?;

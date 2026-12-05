@@ -2,6 +2,7 @@
 //! compared with LLVM, and refuses everything else by name and word offset.
 
 mod classes;
+mod dpp;
 mod flat;
 mod image;
 mod lower;
