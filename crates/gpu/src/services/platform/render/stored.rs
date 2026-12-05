@@ -19,7 +19,7 @@ use crate::services::platform::compute_images::{BoundImage, staged};
 use crate::services::platform::resources::{Image, ImageView, Parts, ViewKey};
 use crate::services::platform::{Binding, Compute};
 
-use crate::services::renderer::request::StoredKey;
+use crate::services::renderer::request::{SamplerSpec, StoredKey};
 
 /// An image a dispatch binds.
 pub(crate) struct DispatchImage {
@@ -28,6 +28,8 @@ pub(crate) struct DispatchImage {
     /// A sampled image's channel selects; a stored one has none.
     pub channels: vk::ComponentMapping,
     pub stored: bool,
+    /// A stored image the module reads too.
+    pub read: bool,
     /// Its texels as tight rows: a sampled image's, and a stored one's that the device doesn't
     /// keep yet (`keeps`).
     pub texels: Option<Vec<u8>>,
@@ -44,6 +46,8 @@ pub(crate) struct DispatchRun<'a> {
     pub bindings: &'a [Binding],
     pub memories: &'a [Vec<u8>],
     pub groups: [u32; 3],
+    /// The samplers, by binding (from the S#s, `renderer/samplers.rs`).
+    pub samplers: &'a [(u32, SamplerSpec)],
 }
 
 fn new_image(device: &RenderDevice, wanted: &DispatchImage) -> Result<Image, Error> {
@@ -94,6 +98,11 @@ impl RenderDevice {
                         without a format";
             return Err(Error::Unsupported(text.into()));
         }
+        if images.iter().any(|it| it.read) && !self.context.supported.storage_read_without_format {
+            let text = "a dispatch that reads an image it stores to, on a device that can't read \
+                        one without a format";
+            return Err(Error::Unsupported(text.into()));
+        }
         self.finish(Flush::Alone)?;
         // Each image, and whether the device keeps it after: a stored one, or a sampled one
         // that an earlier dispatch stored to.
@@ -134,10 +143,16 @@ impl RenderDevice {
                 upload: upload.transpose()?,
             });
         }
+        // The cache may let a sampler go; these hold it until the dispatch is done.
+        let held: Vec<_> = (run.samplers.iter())
+            .map(|(binding, spec)| Ok((*binding, self.held.samplers.get(spec)?)))
+            .collect::<Result<_, Error>>()?;
+        let samplers: Vec<_> = held.iter().map(|(at, it)| (*at, it.handle)).collect();
         let buffers = (run.bindings, run.memories);
-        let after = compute.run_images(run.spirv, buffers, &mut bound, run.groups);
+        let after = compute.run_images(run.spirv, buffers, (&mut bound, &samplers), run.groups);
         drop(bound);
         drop(views);
+        drop(held);
         for (wanted, (image, keep)) in images.iter().zip(owned) {
             if keep {
                 let stored = Stored {

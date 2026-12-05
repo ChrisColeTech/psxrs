@@ -37,6 +37,7 @@ use crate::formats::pm4;
 use crate::model::Error;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::{Compute, DispatchRun};
+use crate::services::renderer::gfx10::dispatch_images::dispatch_samplers;
 use program::{Modules, refused};
 
 /// The modules, and the device's compute objects once a dispatch has needed them.
@@ -130,8 +131,9 @@ pub(super) fn run(
         }
     };
     checked.run(|inputs| {
+        let samplers = dispatch_samplers(&inputs.samplers)?;
         let execute = |bindings: &[_], memories: &[_]| {
-            if textures.is_empty() {
+            if textures.is_empty() && samplers.is_empty() {
                 return compute.run(inputs.spirv, bindings, memories, inputs.groups);
             }
             let run = DispatchRun {
@@ -139,6 +141,7 @@ pub(super) fn run(
                 bindings,
                 memories,
                 groups: inputs.groups,
+                samplers: &samplers,
             };
             let mut renderer = timed(Phase::Waits, || source.host()?.renderer())?;
             renderer.dispatch_gfx10(compute, run, &textures, outside.guest)

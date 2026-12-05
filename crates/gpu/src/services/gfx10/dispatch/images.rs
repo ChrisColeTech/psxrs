@@ -29,12 +29,14 @@ pub(super) fn bind(
         let Some(planned) = planned.find(|it| it.binding == binding) else {
             return Err(refused(&format!("has no image at binding {binding}")));
         };
-        let mut stores = module.accesses().iter();
+        let mut uses = module.accesses().iter().filter(|it| it.binding == binding);
+        let stored = uses.clone().any(|it| it.stores);
         found.push(DispatchTexture {
             binding,
             words,
             shape: planned.shape,
-            stored: stores.any(|it| it.stores && it.binding == binding),
+            stored,
+            read: stored && uses.any(|it| !it.stores),
         });
     }
     Ok(found)

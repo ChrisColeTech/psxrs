@@ -14,6 +14,7 @@
 use super::dispatch_memory::DispatchMemory;
 use super::dispatch_module::{DispatchModule, refuse};
 use super::draw_values::DrawValues;
+use super::fetch_plan::needed;
 use super::{Error, Generation, ImageShape, WordPath};
 use crate::constants::gfx10::{
     ADDRESS_HIGH_MASK, V_ADD_LANE, V_RANGE_SHIFT, V_SWIZZLE, V_TWO_BITS, V_TYPE_SHIFT,
@@ -55,7 +56,7 @@ impl Descriptors {
         if !plan.fetched.is_empty() {
             return refuse("a formatted load in a dispatch has no check");
         }
-        if !plan.built.is_empty() {
+        if plan.built.iter().any(|built| !built.sampler) {
             return refuse("a V# a dispatch builds in registers has no check");
         }
         let mut found = Self {
@@ -93,6 +94,23 @@ impl Descriptors {
         for sampler in &plan.samplers {
             let descriptor = words(values, &sampler.location, 4)?;
             found.samplers.push((sampler.binding, descriptor));
+        }
+        // An S# built in registers touches no memory: its words are worked out as a draw's.
+        for id in needed(
+            &module.shader.ir,
+            plan.built.iter().flat_map(|it| it.descriptor),
+        ) {
+            values.add(id)?;
+        }
+        for built in &plan.built {
+            let mut descriptor = [0; 4];
+            for (slot, id) in descriptor.iter_mut().zip(built.descriptor) {
+                *slot = values.word(id).ok_or_else(|| {
+                    let text = format!("a word of the S# at binding {} varies", built.binding);
+                    Error::InvalidIr(text)
+                })?;
+            }
+            found.samplers.push((built.binding, descriptor));
         }
         Ok(found)
     }

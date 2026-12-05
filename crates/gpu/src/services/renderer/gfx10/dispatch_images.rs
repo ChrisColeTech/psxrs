@@ -10,9 +10,11 @@ use shader::ImageShape;
 use super::DeviceRenderer;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
-use crate::model::gfx10::descriptors::Image;
+use crate::model::gfx10::descriptors::{Image, sampler};
 use crate::model::gfx10::stored_images::StoredImage;
 use crate::services::platform::{Compute, DispatchImage, DispatchRun};
+use crate::services::renderer::request::SamplerSpec;
+use crate::services::renderer::samplers;
 use crate::services::renderer::textures::stored_key;
 
 /// An image binding of a checked dispatch.
@@ -21,6 +23,8 @@ pub(crate) struct DispatchTexture {
     pub words: [u32; 8],
     pub shape: ImageShape,
     pub stored: bool,
+    /// A stored image the module reads too (`OpImageRead`).
+    pub read: bool,
 }
 
 /// The texture a T# describes in memory, and all the bytes it covers there.
@@ -29,6 +33,17 @@ pub(crate) fn image_memory(words: [u32; 8]) -> Result<(Texture, u64), Error> {
     let texture = image.in_memory().map_err(Error::Unsupported)?;
     let bytes = texture.surface()?.layout()?.bytes;
     Ok((texture, bytes))
+}
+
+/// A dispatch's S#s as the device's samplers, by binding, as a draw's are made.
+pub(crate) fn dispatch_samplers(
+    samplers: &[(u32, [u32; 4])],
+) -> Result<Vec<(u32, SamplerSpec)>, Error> {
+    let spec = |(binding, words): &(u32, [u32; 4])| {
+        let described = sampler(*words).map_err(Error::Unsupported)?;
+        Ok((*binding, samplers::sampler(&described)?))
+    };
+    samplers.iter().map(spec).collect()
 }
 
 /// What the queue records of an image a dispatch stored to.
@@ -73,6 +88,7 @@ impl DeviceRenderer {
                 key,
                 channels,
                 stored: it.stored,
+                read: it.read,
                 texels: None,
             });
             found.push((texture, bytes));

@@ -66,15 +66,16 @@ impl Compute {
         memories: &[Vec<u8>],
         groups: [u32; 3],
     ) -> Result<Vec<Vec<u8>>, Error> {
-        self.run_images(spirv, (bindings, memories), &mut [], groups)
+        self.run_images(spirv, (bindings, memories), (&mut [], &[]), groups)
     }
 
-    /// As `run`, with images too (`compute_images.rs`).
+    /// As `run`, with images (`compute_images.rs`) and samplers, by binding, too. The
+    /// samplers must live until it returns.
     pub fn run_images(
         &mut self,
         spirv: &[u32],
         (bindings, memories): (&[Binding], &[Vec<u8>]),
-        images: &mut [BoundImage<'_>],
+        (images, samplers): (&mut [BoundImage<'_>], &[(u32, vk::Sampler)]),
         groups: [u32; 3],
     ) -> Result<Vec<Vec<u8>>, Error> {
         let mut buffers = Vec::new();
@@ -91,10 +92,25 @@ impl Compute {
         }
         let buffer_kinds = bindings.iter().map(|it| (it.binding, it.kind.descriptor()));
         let image_kinds = images.iter().map(|it| (it.binding, it.descriptor()));
-        let kinds: Vec<_> = buffer_kinds.chain(image_kinds).collect();
+        let sampler = vk::DescriptorType::SAMPLER;
+        let sampler_kinds = samplers.iter().map(|it| (it.0, sampler));
+        let kinds: Vec<_> = buffer_kinds
+            .chain(image_kinds)
+            .chain(sampler_kinds)
+            .collect();
         let objects = Objects::create(&self.context, spirv, &kinds)?;
         for image in images.iter() {
             image.write(&self.context.device, objects.set);
+        }
+        for &(binding, handle) in samplers {
+            let info = [vk::DescriptorImageInfo::default().sampler(handle)];
+            let write = [vk::WriteDescriptorSet::default()
+                .dst_set(objects.set)
+                .dst_binding(binding)
+                .descriptor_type(sampler)
+                .image_info(&info)];
+            // SAFETY: the set and the sampler are live, and no submitted work uses the set.
+            unsafe { self.context.device.update_descriptor_sets(&write, &[]) };
         }
         for binding in bindings {
             let buffer = buffers
