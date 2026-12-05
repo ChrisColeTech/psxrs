@@ -77,15 +77,15 @@ impl Swizzle {
             count,
             block: [1; 3],
         };
-        let pairs = table[size].as_bytes().chunks_exact(2).take(count as usize);
-        for (slot, pair) in found.bits.iter_mut().zip(pairs) {
-            let axis = match pair[0] {
+        let pairs = table[size].as_bytes().as_chunks::<2>().0.iter();
+        for (slot, [name, bit]) in found.bits.iter_mut().zip(pairs.take(count as usize)) {
+            let axis = match name {
                 b'x' => 0,
                 b'y' => 1,
                 b'z' => 2,
                 _ => continue,
             };
-            *slot = Some((axis, pair[1] - b'0'));
+            *slot = Some((axis, bit - b'0'));
             found.block[usize::from(axis)] *= 2;
         }
         Ok(found)

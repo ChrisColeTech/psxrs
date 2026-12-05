@@ -35,9 +35,6 @@ mod targets;
 mod texture_limits;
 mod textures;
 mod zeros;
-use std::collections::HashMap;
-use std::sync::Arc;
-
 use super::{context::Context, resources::Commands};
 use crate::model::Error;
 use crate::services::flushes::Flush;
@@ -49,6 +46,8 @@ pub(crate) use kept_texture::{KeptIndex, KeptTexture};
 use objects::DrawObjects;
 use retirement::{Retained, Retention};
 use samples::Samples;
+use std::collections::HashMap;
+use std::sync::Arc;
 pub(crate) use stored::{DispatchImage, DispatchRun, StoredKey};
 use targets::Target;
 

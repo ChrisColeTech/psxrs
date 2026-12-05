@@ -69,9 +69,9 @@ pub(super) fn texel_place(
         }
         place[index] = Some(address);
     }
-    for axis in 0..3 {
+    for (axis, followed) in followers.into_iter().enumerate() {
         let moving = threads.counts[axis] > 1 || threads.counts[axis + 3] > 1;
-        if followers[axis] > 1 || (moving && followers[axis] == 0) {
+        if followed > 1 || (moving && followed == 0) {
             return refuse(format!(
                 "two threads may store to the same texel through binding {binding} (axis \
                  {axis})"
