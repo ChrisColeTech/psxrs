@@ -829,3 +829,81 @@ the draw log for textured draws, and look again at the p5/p6 slowdown with
 `PSXRS_LIFT_SAMPLE` on 19 and the loader threads. Every run writes the shared package's
 `cache/pipelines.bin` at close (the player does this; nothing else in the package
 changes).
+
+## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
+
+Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
+moved to W-BUFFERS (which owns `crates/shader`); this track keeps the imports and the AGC
+packet types. gameplay-60fps (the picture track's GPU drain fix) merged in at `4514afc6`.
+
+**The import list.** `psxrs-build bringup` on the folder, 84 missing at the start
+(`target\gta6\bringup-b12.txt`, not in git). Each group, its commit, the count after it, and
+its `gta6-smoke` check (bus 02, the branch host, `--seconds 40`):
+
+| Group | Commit | Missing after | Check |
+|---|---|---|---|
+| sockets: libScePosix 11 + libSceNet 9 | `126da023` | 64 | b12-net: no stop, 40 s, 889 frames, black (the load deadlock, since fixed by the picture track) |
+| libkernel 9 | `2ba961a8` | 55 | (folded into the next run: someone was at the machine) |
+| SaveData 9 | `a210a419` | **46** | b12-save: past `sceSaveDataDirNameSearch`; stops at 12.9 s on POSIX `stat("memory:$80600000000,...")` (a relative path, caller `0x14357f25a`, thread 18), which the lead gave to the picture track |
+
+- **Sockets** (`os/src/net_sockets/`, `services/platform/sockets.rs`): one table for
+  `sceNetSocket` ids and POSIX descriptors (ids 128-1023, rps5e's; the console has one
+  descriptor space, so POSIX `close` of a socket closes it), each stream or datagram socket a
+  real Winsock socket. The console stays disconnected (netctl says so): binds and destinations
+  reach the loopback only, off it is ENETUNREACH, a name does not resolve (RESOLVER_NO_DNS), the
+  MAC reads zero. FreeBSD flags and options are translated (timeouts as `timeval`,
+  `SO_NBIO`, `SO_REUSEPORT` as Windows `SO_REUSEADDR`, linger); an option or flag outside the
+  list stops by name; peer-to-peer sockets carry no data yet and stop by name at send/recv.
+  libSceNet failures store the per-thread errno `sceNetErrnoLoc` answers.
+- **libkernel**: `chmod`/`utimes` (the host's read-only bit and file times; a directory's times
+  stop by name), `getrusage` (host CPU times), `signal` (a handler table; psxrs raises no
+  signal), `scePthreadAttrGetstackaddr` (null: no setter is served), libkernel's text range
+  (AnyPS5: `{0, 0}`, no guest text; rps5e answers the main module's, AnyPS5 names the call it is
+  made from), `__elf_phdr_match_addr` over the info's segment table (AnyPS5),
+  `__pthread_cxa_finalize` (no atfork handlers are kept), the uncaught C++ exception logged.
+- **SaveData**: DirNameSearch and SetParam under `libSceSaveData_native`; save data memory 2
+  over the host's `sce_sdmemory[N]` save directories (`memory.dat` written at its offsets, the
+  parameter in `param.sfo`, the icon); Commit (mounts are written in place: nothing is held
+  back; the backup mode stops by name); GetEventResult NOT_FOUND (no event source is served);
+  Convert NOT_FOUND (no PS4 save of the title is known), progress 0.
+
+Tests: `net_socket_queries.rs`, `net_socket_data.rs` (real loopback datagrams, select, a stream
+to a host listener, options), `ps5_kernel_internal_queries.rs`, `ps5_save_memory_queries.rs`;
+gate per commit: fmt, os clippy, `cargo test -p os`.
+
+**Left: 46** (`target\gta6\bringup-b12-save.txt`): libScePsml_mfsr2 9, libSceAppContent 7,
+libSceNpAuth 6, libSceVideoOut 5, libSceImeDialog 5, libSceVoice 3,
+libSceNpUniversalDataSystem 3, libSceLibcInternalExt 2, libSceFont 2, libSceAvPlayer 2,
+libSceHttp 1 (`sceHttpUriEscape`), libSceAudioOut 1 (`sceAudioOutSetMixLevelPadSpk`).
+AppContent facts (AnyPS5 `libSceAppContent/Export.cpp:188-228,302-330,382-405,439-462`): no
+add-on is installed, so Mount, Delete, EnqueueDownload and GetAddcontDownloadProgress answer
+NOT_FOUND (0x80d90005) after the label check (the 3 padding bytes of the 20-byte label zero)
+and Unmount of a point that is no add-on's NOT_FOUND; the two space calls need the host free
+space of `/temp0` and `/download0` (download: the `downloadDataSize` quota less what is used),
+which needs the mount's host folder from the store (a filesystem-layer change: coordinate with
+the lead while the picture track holds that layer).
+
+**AGC packet types.** Every opcode the AGC builders emit (`os/src/ps5_agc`: ACQUIRE_MEM,
+CLEAR_STATE, COND_EXEC, DISPATCH_DIRECT/INDIRECT, DMA_DATA, DRAW_INDEX_2/AUTO/OFFSET,
+DRAW_INDIRECT, DRAW_INDEX_INDIRECT, EVENT_WRITE, INDEX_BASE, INDEX_BUFFER_SIZE,
+INDIRECT_BUFFER, NOP, NUM_INSTANCES, PFP_SYNC_ME, RELEASE_MEM, REWIND, SET_BASE,
+SET_CONTEXT/SH/UCONFIG and their table forms, SET_UCONFIG_INDEX, WAIT_REG_MEM and its wide
+form, WRITE_DATA) has a gfx10 decoder rule (`gpu/src/formats/gfx10.rs`, `gfx10/*.rs`):
+**opcode gap 0**. No run has stopped at a packet since batch 6 (the runs reach 13 s with every
+submission decoded). What remains are field-level refusals in the decoder (gpu, the picture
+track's files): one-word NOPs with a low byte, type 0-2 packets, header flags on non-draw
+packets, marker NOPs, odd INDIRECT_BUFFER/REWIND words, the 14-word COND_EXEC,
+ACQUIRE_MEM operations other than the cache one, RELEASE_MEM interrupts, GDS (data kind 5) and
+non-advancing writes, DMA_DATA GDS and register sources, EVENT_WRITE types outside the
+ordering set: 12 forms. Packets GTA VI writes inline (without a builder import) are not in this
+static list; a submission dump (`PSXRS_AGC_DUMP`) once the load passes the `stat` stop would
+give their histogram.
+
+**Handover (batch 12, agent context low), in order:** the 46 above in groups (AppContent's
+five add-on calls need no filesystem change; NpAuth signed out like NpWebApi2; VideoOut's five
+per rps5e `videoout/exports.rs`, coordinating through the lead for present-path code; PSML
+needs a dispatch or stops by name at `GetDispatchPackets`), one `gta6-smoke` per group on bus
+02, `bringup` after each; then the inline-packet histogram from a submission dump.
+
+Slips: none (no sed; one uncommitted `vfs.rs` edit for the relative path was reverted when the
+lead gave that fix to the picture track).
