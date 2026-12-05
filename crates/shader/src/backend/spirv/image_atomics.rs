@@ -5,7 +5,7 @@
 use rspirv::spirv::{Capability, Dim, ImageFormat, Scope, SelectionControl, StorageClass, Word};
 
 use super::{Emitter, backend_error};
-use crate::model::{Error, ImageShape, Operation, TexelAtomic, ValueId, ValueKind};
+use crate::model::{Error, ImageShape, Operation, TexelAtomic, ValueId};
 
 impl Emitter<'_> {
     /// Whether the program combines texels of the image atomically.
@@ -47,7 +47,7 @@ impl Emitter<'_> {
         (op, value): (TexelAtomic, ValueId),
         guard: Option<ValueId>,
     ) -> Result<(), Error> {
-        let ValueKind::Image { shape, .. } = self.program.value(image)?.kind else {
+        let Some(shape) = self.program.value(image)?.kind.image_shape() else {
             return Err(Error::Spirv(format!("value {} is not an image", image.0)));
         };
         let image_type = self.atomic_image_type(image, shape)?;

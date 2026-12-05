@@ -25,15 +25,23 @@ pub(super) fn bind(
             bytes,
         };
         bindings.push(BoundMemory { binding, range });
-        let mut planned = module.resources().images.iter();
-        let Some(planned) = planned.find(|it| it.binding == binding) else {
+        // A T# in draw words, or one the dispatch works out (`built_images`).
+        let resources = module.resources();
+        let planned = resources.images.iter().map(|it| (it.binding, it.shape));
+        let mut planned = planned.chain(
+            resources
+                .built_images
+                .iter()
+                .map(|it| (it.binding, it.shape)),
+        );
+        let Some((_, shape)) = planned.find(|it| it.0 == binding) else {
             return Err(refused(&format!("has no image at binding {binding}")));
         };
         let mut stores = module.accesses().iter();
         found.push(DispatchTexture {
             binding,
             words,
-            shape: planned.shape,
+            shape,
             stored: stores.any(|it| it.stores && it.binding == binding),
         });
     }

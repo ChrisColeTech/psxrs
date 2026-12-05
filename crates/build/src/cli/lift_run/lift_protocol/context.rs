@@ -8,7 +8,13 @@ use super::guest_access::Access;
 use super::guest_call::{encode, parse_result};
 use super::protect::{map, protect, query, reserve, unmap};
 
+/// Calls a guest function on the thread whose import is being answered (`slot_workers`).
+pub(super) trait Callbacks: Send + Sync {
+    fn function(&self, entry: u64, arguments: [u64; 4]) -> Result<u64, RegistryError>;
+}
+
 pub(super) struct Context {
+    callbacks: Option<Arc<dyn Callbacks>>,
     request: u64,
     thread: u64,
     index: usize,
@@ -27,12 +33,6 @@ impl Context {
         if values.len() != 25 || values.first() != Some(&"REQ") || values.get(3) != Some(&"CALL") {
             return Err(format!("malformed lift import context: {line}"));
         }
-        let request = hex(values[1])?;
-        let thread = hex(values[2])?;
-        let index = values[4]
-            .parse::<usize>()
-            .map_err(|error| error.to_string())?;
-        let caller = hex(values[5])?;
         let mut integers = [0; 6];
         let mut xmm = [0; 8];
         let mut stack = [0; 4];
@@ -45,28 +45,30 @@ impl Context {
         for (output, value) in stack.iter_mut().zip(&values[20..24]) {
             *output = hex(value)?;
         }
-        let thread_pointer = hex(values[24])?;
         Ok(Self {
-            request,
-            thread,
-            index,
-            caller,
+            callbacks: None,
+            request: hex(values[1])?,
+            thread: hex(values[2])?,
+            index: values[4].parse().map_err(|error| format!("{error}"))?,
+            caller: hex(values[5])?,
             integers,
             xmm,
             stack,
-            thread_pointer,
+            thread_pointer: hex(values[24])?,
             channel,
             memory,
         })
     }
 
+    /// A slot's call: its callbacks run on its own thread.
     #[cfg(windows)]
     pub(super) fn from_slot(
         call: &crate::services::platform::SlotRequest,
-        channel: Channel,
-        memory: &Arc<Access>,
+        (channel, memory): (Channel, &Arc<Access>),
+        callbacks: Arc<dyn Callbacks>,
     ) -> Self {
         Self {
+            callbacks: Some(callbacks),
             request: call.request,
             thread: call.thread,
             index: call.index as usize,
@@ -173,6 +175,10 @@ impl Args for Context {
             });
         }
         super::closed::check_call(&self.memory.closed, &call)?;
+        if let (GuestCall::Function { entry, arguments }, Some(link)) = (&call, &self.callbacks) {
+            let value = link.function(*entry, *arguments)?;
+            return Ok(GuestCallResult { thread: 0, value });
+        }
         let command = encode(call);
         let line = self
             .channel

@@ -11,6 +11,7 @@
 //! stride. Swizzling, adding the lane number, and (at compile time) formats and `addr64`
 //! are refused.
 
+use super::built_buffers::built_words;
 use super::dispatch_memory::DispatchMemory;
 use super::dispatch_module::{DispatchModule, refuse};
 use super::draw_values::DrawValues;
@@ -86,6 +87,20 @@ impl Descriptors {
                     "binding {}: the module wasn't compiled for this T#'s type, {}",
                     image.binding,
                     kind(descriptor)
+                ));
+            }
+            found.images.push((image.binding, descriptor));
+        }
+        // A T# the dispatch works out: its words were read as the tables were, so a store
+        // over them is an overlap with a table. The module has the instruction's shape.
+        let program = &module.shader.ir;
+        let built = built_words(program, &module.shader.built_image_values(), values)?;
+        for (image, descriptor) in plan.built_images.iter().zip(built) {
+            let kind = descriptor[3] >> IMAGE_TYPE_SHIFT;
+            if ImageShape::of_type(kind) != Some(image.shape) {
+                return refuse(format!(
+                    "binding {}: the module addresses a {:?} image, and the T# has type {kind}",
+                    image.binding, image.shape
                 ));
             }
             found.images.push((image.binding, descriptor));

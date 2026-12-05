@@ -81,9 +81,11 @@ fn a_v_sharp_built_from_user_words_is_worked_out_by_the_draw() {
     assert!(matches!(error, Error::MissingUserSgpr { .. }), "{error}");
 }
 
-/// A V# loaded from a buffer is no draw's to know: refused, naming the word.
+/// A V# loaded from a constant buffer whose V# is draw words: the draw reads it as the
+/// program would, at the draw. One loaded through such a loaded V# is refused, naming the
+/// word: the draw follows one constant buffer, not a chain of them.
 #[test]
-fn a_v_sharp_built_from_lane_or_memory_values_is_refused() {
+fn a_v_sharp_loaded_from_a_constant_buffer_is_worked_out_and_no_further() {
     // s_buffer_load_dwordx4 s[0:3], s[8:11], null; buffer_load_dword v0, v5, s[0:3], 0 idxen;
     // then the export.
     let loads = [
@@ -95,7 +97,27 @@ fn a_v_sharp_built_from_lane_or_memory_values_is_refused() {
     ];
     let export = [0xf800_08cf, 0x0000_0000, 0xbf81_0000];
     let mut program = binary(&[&loads, &export], 4);
-    program.registers.user_sgprs = vec![0; 4];
+    let user_data = vec![0x1000, 0, 0x10, 0x3000_5004];
+    program.registers.user_sgprs = user_data.clone();
+    let compiled = compile(&program).unwrap_or_else(|error| panic!("{error}"));
+    let words = [0x2000, 0x0004_0000, 0x40, 0x3000_5004];
+    let mut read = |address: u64| Some(words[(address - 0x1000) as usize / 4]);
+    let built = compiled.built_descriptors(&user_data, &mut read);
+    assert_eq!(built.expect("the V#"), [words]);
+
+    // s_buffer_load_dwordx4 s[4:7], s[0:3], null, and the load through s[4:7].
+    let again = [
+        0xf428_0100,
+        0xfa00_0000,
+        0xbf8c_c07f,
+        0xe030_2000,
+        0x8001_0005,
+    ];
+    let mut program = binary(&[&loads[..3], &again, &export], 4);
+    program.registers.user_sgprs = user_data;
     let error = compile(&program).expect_err("refused").to_string();
-    assert!(error.contains("word 0 of the V# built in"), "{error}");
+    assert!(
+        error.contains("word 0 of the descriptor built in"),
+        "{error}"
+    );
 }

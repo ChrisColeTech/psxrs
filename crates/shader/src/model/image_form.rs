@@ -11,8 +11,8 @@ const COMPARE_BIT: u16 = 1 << 3;
 const OFFSET_BIT: u16 = 1 << 4;
 const FORMS: u16 = 1 << 5;
 
-/// Where a sample's mip level comes from. The forms that also clamp the level (`_cl`) have
-/// no rule.
+/// Where a sample's mip level comes from. The implicit, gradient and bias levels each have a
+/// form that also clamps the level from below (`_cl`: field 1, 3 and 6).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum LevelSource {
     Implicit,
@@ -27,6 +27,8 @@ pub(crate) struct SampleForm {
     pub level: LevelSource,
     pub compare: bool,
     pub offset: bool,
+    /// `_cl`: the smallest level to read is the last address.
+    pub clamp: bool,
 }
 
 impl SampleForm {
@@ -41,26 +43,29 @@ impl SampleForm {
         u8::from(self.offset) + u8::from(self.compare) + level
     }
 
-    /// How many address registers come after the coordinates: the level.
+    /// How many address registers come after the coordinates: the level, or the clamp.
     pub(crate) fn after_coordinates(self) -> u8 {
-        u8::from(self.level == LevelSource::Lod)
+        u8::from(self.level == LevelSource::Lod) + u8::from(self.clamp)
     }
 }
 
 fn form(opcode: u16, base: u16) -> Option<SampleForm> {
     let field = opcode.checked_sub(base).filter(|f| *f < FORMS)?;
-    let level = match field & LEVEL_MASK {
-        0 => LevelSource::Implicit,
-        2 => LevelSource::Gradient,
-        4 => LevelSource::Lod,
-        5 => LevelSource::Bias,
-        7 => LevelSource::Zero,
-        _ => return None,
+    let (level, clamp) = match field & LEVEL_MASK {
+        0 => (LevelSource::Implicit, false),
+        1 => (LevelSource::Implicit, true),
+        2 => (LevelSource::Gradient, false),
+        3 => (LevelSource::Gradient, true),
+        4 => (LevelSource::Lod, false),
+        5 => (LevelSource::Bias, false),
+        6 => (LevelSource::Bias, true),
+        _ => (LevelSource::Zero, false),
     };
     Some(SampleForm {
         level,
         compare: field & COMPARE_BIT != 0,
         offset: field & OFFSET_BIT != 0,
+        clamp,
     })
 }
 
@@ -72,8 +77,9 @@ fn form(opcode: u16, base: u16) -> Option<SampleForm> {
 pub(crate) fn unadjusted(opcode: u16) -> u16 {
     const ADJUSTED: u16 = 0x80;
     let plain = opcode.wrapping_sub(ADJUSTED);
-    let adjustable =
-        |form: SampleForm| matches!(form.level, LevelSource::Implicit | LevelSource::Bias);
+    let adjustable = |form: SampleForm| {
+        matches!(form.level, LevelSource::Implicit | LevelSource::Bias) && !form.clamp
+    };
     match (opcode & ADJUSTED != 0)
         .then(|| sample_form(plain))
         .flatten()

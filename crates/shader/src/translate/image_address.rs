@@ -14,6 +14,7 @@ pub(super) struct SampleAddress {
     pub level: SampleLevel,
     pub compare: Option<ValueId>,
     pub offset: Option<[i8; 3]>,
+    pub clamp: Option<ValueId>,
 }
 
 /// Where the addresses are.
@@ -171,11 +172,16 @@ impl Translator<'_> {
             },
             _ => SampleLevel::Implicit,
         };
+        let clamp = match form.clamp {
+            true => Some(self.take_one(instruction, cursor)?),
+            false => None,
+        };
         Ok(SampleAddress {
             coordinates,
             level,
             compare,
             offset,
+            clamp,
         })
     }
 }
