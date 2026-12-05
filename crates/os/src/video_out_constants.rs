@@ -34,6 +34,8 @@ pub(crate) const WIDTH: u32 = 1920;
 pub(crate) const HEIGHT: u32 = 1080;
 pub(crate) const REFRESH_59_94: u64 = 3;
 pub(crate) const SCREEN_INCHES: f32 = 50.0;
+/// Set to 1: a CPU flip completes only once presented, after the work submitted before it.
+pub(crate) const CPU_FLIP_IN_ORDER_ENV: &str = "PSXRS_CPU_FLIP_IN_ORDER";
 /// One vblank at 59.94 Hz, in nanoseconds.
 pub(crate) const VBLANK_NANOS: u64 = 16_683_350;
 

@@ -34,7 +34,11 @@ pub(super) struct Access {
     pub(super) watch: write_watch::Tracker,
     /// The mirror of guest memory, when the run keeps it as shared sections (docs/12 F3).
     views: Option<track::View>,
+    /// Waits for the GPU work queued so far; run before memory is unmapped or protected.
+    pub(super) settle: OnceLock<Settle>,
 }
+
+pub(super) type Settle = Box<dyn Fn() -> Result<(), RegistryError> + Send + Sync>;
 
 #[path = "guest_track.rs"]
 pub(super) mod track;
@@ -66,6 +70,7 @@ impl Access {
             protections: Protections::default(),
             watch,
             views,
+            settle: OnceLock::new(),
         })
     }
 

@@ -4,6 +4,11 @@
 //! the flip status, the flip event and the labels change. `sceVideoOutIsFlipPending` and
 //! `sceVideoOutSetFlipRate` beside it. The GnmDriver's submit-and-flip enters through `submit`
 //! with `end_of_pipe` set.
+//!
+//! A CPU flip (`sceVideoOutSubmitFlip`) is shown at a vblank whatever the GPU is doing, so it
+//! completes by the flip rate alone while its present still runs in order after the work
+//! before it (a host holds the guest while it is a frame behind). `PSXRS_CPU_FLIP_IN_ORDER=1`
+//! makes it wait for its present, as a submit-and-flip does (as AnyPS5's switch).
 //! reference-matched: shadPS4Plus `videoout/video_out.cpp:117-155` (index outside -1..=15 or an
 //! unregistered slot INVALID_INDEX; a full queue FLIP_QUEUE_FULL; any flip mode is taken),
 //! `driver.cpp:157-197` (completion: count, process time, tsc, argument, current buffer, the
@@ -90,9 +95,14 @@ pub(crate) fn accepted(
     Ok(Ok(surface))
 }
 
-/// Presents slot `index` (or a blank frame) and queues its flip for the next vblank. A host
-/// that runs the GPU's work on its own thread presents after what was submitted before, and
-/// the flip is queued then (`GraphicsHost::present_then`); until then it counts as pending.
+/// Whether a CPU flip waits for its present (`PSXRS_CPU_FLIP_IN_ORDER=1`), read once.
+fn cpu_flips_in_order() -> bool {
+    static IN_ORDER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *IN_ORDER.get_or_init(|| std::env::var_os(CPU_FLIP_IN_ORDER_ENV).is_some_and(|it| it == "1"))
+}
+
+/// Presents slot `index` (or a blank frame) after what was submitted before, and queues its
+/// flip: a submit-and-flip's once presented (pending until then), a CPU flip's now.
 pub(crate) fn submit(
     service: &State,
     index: i32,
@@ -105,6 +115,14 @@ pub(crate) fn submit(
     };
     if crate::ps5_hle::present(service, index, surface)? {
         return presented(service, index, argument, end_of_pipe).map(|()| 0);
+    }
+    if !end_of_pipe && !cpu_flips_in_order() {
+        // Held here while the host is a frame behind; queued once the present is.
+        let then: crate::Presented = Box::new(|shown| shown);
+        service
+            .host
+            .present_then(surface.as_ref(), &*service.memory, then)?;
+        return presented(service, index, argument, false).map(|()| 0);
     }
     service.port()?.presenting += 1;
     let after = Arc::clone(service);
