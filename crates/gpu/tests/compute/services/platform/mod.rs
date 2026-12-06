@@ -27,6 +27,9 @@ mod guest_import_calls;
 #[path = "../../../../src/services/platform/guest_imports.rs"]
 mod guest_imports;
 #[allow(dead_code)]
+#[path = "../../../../src/services/platform/guest_map_buffer.rs"]
+mod guest_map_buffer;
+#[allow(dead_code)]
 #[path = "../../../../src/services/platform/owned_sections.rs"]
 mod owned_sections;
 #[path = "../../../../src/services/platform/pipeline_cache.rs"]

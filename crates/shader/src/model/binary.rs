@@ -37,6 +37,9 @@ pub struct ShaderRegisters {
     /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. gfx7 translation
     /// does not use it.
     pub color_formats: u32,
+    /// `SPI_SHADER_Z_FORMAT` and `DB_SHADER_CONTROL`, which a gfx10 depth export (`exp mrtz`)
+    /// is read by. A program that exports depth is refused without them.
+    pub depth_export: Option<(u32, u32)>,
     /// Whether the device has Vulkan's `shaderSignedZeroInfNanPreserveFloat32`. A graphics
     /// module then declares that mode, without which a driver may compile as if there were
     /// no NaN, infinity or -0.0. A module that declares it is invalid on any other device.
@@ -92,6 +95,7 @@ impl ShaderRegisters {
             wave_size: SLICE_WAVE_SIZE,
             ps_input_enable: 0,
             color_formats: 0,
+            depth_export: None,
             preserves_special_floats: None,
             position_control: 0,
             target_layers: None,

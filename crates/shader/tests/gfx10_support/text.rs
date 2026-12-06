@@ -62,6 +62,8 @@ fn export(instruction: &Instruction) -> String {
     };
     let target = match target {
         ExportTarget::Color(number) => format!("mrt{number}"),
+        ExportTarget::Depth => "mrtz".to_owned(),
+        ExportTarget::Null => "null".to_owned(),
         ExportTarget::Position(number) => format!("pos{number}"),
         ExportTarget::Primitive => "prim".to_owned(),
         ExportTarget::Parameter(number) => format!("param{number}"),

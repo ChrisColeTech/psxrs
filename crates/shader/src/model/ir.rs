@@ -169,8 +169,8 @@ pub enum ValueKind {
     SharedWord {
         dword: ValueId,
     },
-    /// The word an `Operation::Shared` update found, which that operation defines.
-    SharedResult,
+    /// The word an update found (`Operation::Shared`, `AtomicTexel`, `DwordUpdate`).
+    UpdateResult,
     /// A V#, T# or S#, named by where its first word lives.
     Buffer {
         descriptor: WordPath,

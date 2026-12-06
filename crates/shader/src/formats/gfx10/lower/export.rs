@@ -1,4 +1,5 @@
 use super::{no_rule, record, refuse};
+use crate::constants::gfx10::{EXPORT_DEPTH, EXPORT_NULL};
 use crate::constants::{EXPORT_PARAMETER_FIRST, EXPORT_POSITION_FIRST, FIELD_EXPORT};
 use crate::model::gfx10::{self, ExportTarget};
 use crate::model::{Class, Control, Error, ExportControl, Instruction};
@@ -18,6 +19,10 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     };
     let target = match target {
         ExportTarget::Color(number) => number,
+        // The translator reads what they take from the program's registers
+        // (`translate/gfx10/depth_export.rs`).
+        ExportTarget::Depth => EXPORT_DEPTH,
+        ExportTarget::Null => EXPORT_NULL,
         // The translator checks what the second one holds.
         ExportTarget::Position(number @ (0 | 1)) => EXPORT_POSITION_FIRST + number,
         ExportTarget::Parameter(number) => EXPORT_PARAMETER_FIRST + number,

@@ -16,6 +16,7 @@ mod scalar_more;
 mod typed;
 mod vector;
 mod vector_more;
+mod wide;
 
 pub use float::{flushed, half_nearest, half_to_float, half_toward_zero, normalized, unary};
 pub use formatted::layout;
@@ -211,6 +212,7 @@ impl<'a> Machine<'a> {
                     }
                 }
                 _ if name.starts_with("s_") => self.scalar_operation(instruction),
+                _ if self.wide_shift(instruction) => {}
                 _ => self.vector_operation(instruction),
             }
         }

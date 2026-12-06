@@ -8,6 +8,9 @@ use ash::{Instance, vk};
 use super::depth_clamp;
 use super::device_extensions::{Chained, OPTIONAL, listed};
 
+/// The lanes of a wave of 32, one subgroup on the device.
+const WAVE: u32 = 32;
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Supported {
     pub anisotropic: bool,
@@ -49,6 +52,10 @@ pub(crate) struct Supported {
     /// `bufferDeviceAddress`, both on): a dispatch that reads through pointers in VGPRs needs
     /// it (`guest_imports.rs`), and is refused by name without it.
     pub guest_addresses: bool,
+    /// Subgroups of exactly 32 invocations with ballots and shuffles, in compute and pixel
+    /// stages: the modules read another lane of a wave of 32 as an invocation of the subgroup
+    /// (`shader::translate::dpp`). A module that does is refused by name without it.
+    pub subgroups_of_32: bool,
 }
 
 impl Supported {
@@ -111,10 +118,20 @@ impl Supported {
         let features = unsafe { instance.get_physical_device_features(physical) };
         let on = |feature: vk::Bool32| feature == vk::TRUE;
         let mut floats = vk::PhysicalDeviceFloatControlsProperties::default();
-        let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut floats);
+        let mut subgroups = vk::PhysicalDeviceSubgroupProperties::default();
+        let mut properties = vk::PhysicalDeviceProperties2::default()
+            .push_next(&mut floats)
+            .push_next(&mut subgroups);
         // SAFETY: physical belongs to instance, which is for Vulkan 1.3, and the chained
-        // structure lives through the call.
+        // structures live through the call.
         unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+        let stages = vk::ShaderStageFlags::COMPUTE | vk::ShaderStageFlags::FRAGMENT;
+        let operations = vk::SubgroupFeatureFlags::BASIC
+            | vk::SubgroupFeatureFlags::BALLOT
+            | vk::SubgroupFeatureFlags::SHUFFLE;
+        let subgroups_of_32 = subgroups.subgroup_size == WAVE
+            && subgroups.supported_stages.contains(stages)
+            && subgroups.supported_operations.contains(operations);
         Self {
             preserves_special_floats: on(floats.shader_signed_zero_inf_nan_preserve_float32),
             unrestricted_depth_range,
@@ -130,6 +147,7 @@ impl Supported {
             alpha_targets: has_alpha && on(alpha.maintenance5),
             barycentric: has_barycentric && on(barycentric.fragment_shader_barycentric),
             guest_addresses: has_host && on(vulkan12.buffer_device_address),
+            subgroups_of_32,
         }
     }
 

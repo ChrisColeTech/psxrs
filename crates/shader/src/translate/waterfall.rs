@@ -13,43 +13,36 @@
 //! readable after it (`Slot::Missing`).
 //!
 //! LLVM's own shape (`saveexec_shape`) keeps what remains in EXEC and compares into a mask:
-//! GTA VI's pixel programs pick a bindless T# per lane so.
+//! GTA VI's pixel programs pick a bindless T# per lane so. A third (`first_remaining_shape`)
+//! keeps it in a copy of EXEC and reads the first lane that remains with `v_readlane_b32`.
 
 use super::Translator;
 use super::registers::{Registers, Slot};
-use crate::constants::gfx10::{VCC_HI, VCC_LO};
+use super::waterfall_shapes::{first_remaining_shape, named, saveexec_shape};
+use crate::constants::FIELD_REGISTER;
 use crate::model::{Error, Instruction, Operand};
-
-/// The most registers a scalar load writes (`s_load_dwordx16`).
-const SCALAR_LOAD_MOST: u32 = 16;
 
 /// A recognised waterfall loop: its first instruction's byte offset, and the register that
 /// holds the lanes that remain (two registers when `wide`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Waterfall {
     pub offset: usize,
+    /// The byte offset of the read that gives the lane its own value.
+    pub start: usize,
     /// The byte offset of the branch back.
     pub end: usize,
     pub remaining: Operand,
     pub wide: bool,
-}
-
-/// The instruction at `index` when its name is one of `names`.
-fn named<'a>(
-    instructions: &'a [Instruction],
-    index: usize,
-    names: &[&str],
-) -> Option<&'a Instruction> {
-    let instruction = instructions.get(index)?;
-    names
-        .contains(&instruction.mnemonic().as_str())
-        .then_some(instruction)
+    /// A register that must hold EXEC when the loop starts.
+    pub entry: Option<Operand>,
 }
 
 /// The waterfall loop from `head` to the backward branch at `latch`, when it has exactly the
-/// shape above, or the second one (`saveexec_shape`).
+/// shape above, or another (`waterfall_shapes.rs`).
 pub(super) fn shape(instructions: &[Instruction], head: usize, latch: usize) -> Option<Waterfall> {
-    let first = named(instructions, head, &["v_readfirstlane_b32"])?;
+    let Some(first) = named(instructions, head, &["v_readfirstlane_b32"]) else {
+        return first_remaining_shape(instructions, head, latch);
+    };
     let (scalar, vector) = (first.destination, first.sources[0]);
     let (Operand::Sgpr(_) | Operand::VccLo, Operand::Vgpr(_)) = (scalar, vector) else {
         return None;
@@ -74,83 +67,34 @@ pub(super) fn shape(instructions: &[Instruction], head: usize, latch: usize) -> 
     let wide = remove.mnemonic().ends_with("64");
     (removes && restores && matches!(remaining, Operand::Sgpr(_))).then_some(Waterfall {
         offset: first.offset,
+        start: first.offset,
         end: back.offset,
         remaining,
         wide,
-    })
-}
-
-/// The scalar register an operand names (VCC as 106 and 107).
-fn number(operand: Operand) -> Option<u32> {
-    match operand {
-        Operand::Sgpr(number) => Some(u32::from(number)),
-        Operand::VccLo => Some(VCC_LO),
-        Operand::VccHi => Some(VCC_HI),
-        _ => None,
-    }
-}
-
-/// Whether `instruction` may read or write the mask register pair at `mask`: a source next to
-/// it, or a destination that may run into it (a scalar load writes up to 16 registers).
-fn touches(instruction: &Instruction, mask: Operand) -> bool {
-    let Some(mask) = number(mask) else {
-        return true;
-    };
-    let near = |operand: Operand, below: u32| {
-        number(operand).is_some_and(|it| it + below >= mask && it <= mask + 1)
-    };
-    let sources = instruction.sources.iter();
-    near(instruction.destination, SCALAR_LOAD_MOST - 1) || sources.copied().any(|it| near(it, 1))
-}
-
-/// The second shape, LLVM's: `v_readfirstlane_b32 s, v`, `v_cmp_eq_u32 c, s, v`,
-/// `s_and_saveexec saved, c`, the body, `s_andn2 exec, saved, c` (or `s_xor exec, exec,
-/// saved`), `s_cbranch_execnz` back. EXEC is what remains: the lanes on at the turn's start
-/// less those that ran it. The same argument holds, provided the body leaves `c` and `saved`
-/// alone, so that the lane's EXEC after its turn is off: no instruction of the body may name
-/// them. After the loop `c` and `saved` hold the last turn's masks, which aren't the lane's.
-fn saveexec_shape(
-    instructions: &[Instruction],
-    (head, latch): (usize, usize),
-    compares: impl Fn(&Instruction) -> bool,
-) -> Option<Waterfall> {
-    let first = instructions.get(head)?;
-    let same = named(instructions, head + 1, &["v_cmp_eq_u32"])?;
-    let mask = same.destination;
-    let saves = ["s_and_saveexec_b32", "s_and_saveexec_b64"];
-    let save = named(instructions, head + 2, &saves)?;
-    let saved = save.destination;
-    let back = named(instructions, latch, &["s_cbranch_execnz"])?;
-    let wide = save.mnemonic().ends_with("64");
-    let removes = match wide {
-        true => ["s_andn2_b64", "s_xor_b64"],
-        false => ["s_andn2_b32", "s_xor_b32"],
-    };
-    let remove = named(instructions, latch.checked_sub(1)?, &removes)?;
-    let pair = [remove.sources[0], remove.sources[1]];
-    let removed = match remove.mnemonic().starts_with("s_andn2") {
-        true => pair == [saved, mask],
-        false => pair == [Operand::ExecLo, saved] || pair == [saved, Operand::ExecLo],
-    };
-    let shaped = compares(same) && save.sources[0] == mask && remove.destination == Operand::ExecLo;
-    let body = instructions.get(head + 3..latch - 1)?;
-    let alone = !body
-        .iter()
-        .any(|instruction| touches(instruction, mask) || touches(instruction, saved));
-    (shaped && removed && alone).then_some(Waterfall {
-        offset: first.offset,
-        end: back.offset,
-        remaining: Operand::ExecLo,
-        wide,
+        entry: None,
     })
 }
 
 impl Translator<'_> {
-    /// Whether this `v_readfirstlane_b32` starts a waterfall loop, which reads the lane's
-    /// own value.
+    /// Whether this read (`v_readfirstlane_b32`, or `v_readlane_b32` of the first lane that
+    /// remains) starts a waterfall loop's turn, and so reads the lane's own value.
     pub(super) fn waterfall_start(&self, instruction: &Instruction) -> bool {
-        let starts = |loop_: &Waterfall| loop_.offset == instruction.offset;
+        let starts = |loop_: &Waterfall| loop_.start == instruction.offset;
         self.plan.waterfalls.values().any(starts)
+    }
+
+    /// Whether this is a waterfall loop's `s_ff1` of what remains: its lane number is one the
+    /// followed lane can't know, so the register holds nothing readable.
+    pub(super) fn waterfall_first_remaining(&mut self, instruction: &Instruction) -> bool {
+        let heads = |loop_: &Waterfall| loop_.offset == instruction.offset && loop_.entry.is_some();
+        if !self.plan.waterfalls.values().any(heads) {
+            return false;
+        }
+        let why = "the first lane that remains in a waterfall loop, which the lane can't know";
+        if let Some(slot) = self.registers.slot(instruction.destination) {
+            *slot = Slot::Missing(why.to_owned());
+        }
+        true
     }
 
     /// Whether the instruction at `offset` is in a waterfall loop, whose body the wave runs as
@@ -167,6 +111,14 @@ impl Translator<'_> {
         (head, latch): (usize, usize),
         loop_: Waterfall,
     ) -> Result<(), Error> {
+        // The lane must be among those that remain when the loop starts.
+        if let Some(entry) = loop_.entry {
+            let exec = self.registers.slot(Operand::ExecLo).cloned();
+            if exec.is_none() || self.registers.slot(entry).cloned() != exec {
+                let reason = "a waterfall loop whose lanes that remain aren't EXEC at its start";
+                return Err(self.error(&instructions[head], FIELD_REGISTER, reason));
+            }
+        }
         let mut before = self.registers.clone();
         self.run(instructions, head..latch, true)?;
         self.arrive(instructions[latch].offset)?;

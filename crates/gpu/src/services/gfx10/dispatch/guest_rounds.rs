@@ -34,7 +34,8 @@ pub(crate) struct Guest<'a> {
 }
 
 impl Guest<'_> {
-    /// `execute` with the map added, as often as it takes; the memories after, without it.
+    /// `execute` with the map added, as often as it takes; the memories after. The map is
+    /// kept on the device between runs (`platform/guest_map_buffer.rs`), not copied.
     pub fn run(
         &mut self,
         execute: &mut Execute<'_>,
@@ -43,30 +44,29 @@ impl Guest<'_> {
     ) -> Result<Vec<Vec<u8>>, Error> {
         for _ in 0..ROUNDS {
             self.imports.sync(self.sections);
-            let map = self.imports.map_bytes()?;
+            let (buffer, bytes) = self.imports.kept_map()?;
             let mut with_map = bindings.to_vec();
             with_map.push(Binding {
                 binding: self.binding,
-                kind: Kind::Storage,
-                memory: memories.len(),
+                kind: Kind::Kept(buffer),
+                memory: usize::MAX,
                 offset: 0,
-                bytes: map.len() as u64,
+                bytes,
             });
-            let mut all = memories.to_vec();
-            all.push(map);
-            let mut after = execute(&with_map, &all)?;
-            let map = after.pop().ok_or_else(|| refused("lost its guest map"))?;
-            let status = GuestMap::status(&map);
+            let after = execute(&with_map, memories)?;
+            // Only the status word and the bits are read back, in place.
+            let map = self.imports.kept_bytes();
+            let status = GuestMap::status(map);
             if status & UNMAPPED != 0 {
                 return Err(refused(
                     "read guest memory no view holds (the GPU would fault)",
                 ));
             }
             if status & WANTED == 0 {
-                self.check_reads(&map)?;
+                self.check_reads(&self.imports.map.granules(map, false))?;
                 return Ok(after);
             }
-            let wanted = self.imports.map.granules(&map, true);
+            let wanted = self.imports.map.granules(map, true);
             if let Some(granule) = self.imports.want(self.sections, &wanted)?.first() {
                 let reason = format!("read guest memory at {granule:#x}, which no view holds");
                 return Err(refused(&reason));
@@ -77,10 +77,10 @@ impl Guest<'_> {
         )))
     }
 
-    /// Every run of granules the dispatch read, against its stores and `check`.
-    fn check_reads(&self, map: &[u8]) -> Result<(), Error> {
+    /// Every run of the granules the dispatch read, against its stores and `check`.
+    fn check_reads(&self, read: &[u64]) -> Result<(), Error> {
         let mut runs: Vec<(u64, u64)> = Vec::new();
-        for granule in self.imports.map.granules(map, false) {
+        for &granule in read {
             match runs.last_mut() {
                 Some((_, end)) if *end == granule => *end += GRANULE,
                 _ => runs.push((granule, granule + GRANULE)),

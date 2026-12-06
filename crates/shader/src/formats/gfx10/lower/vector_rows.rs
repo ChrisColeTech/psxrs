@@ -104,7 +104,7 @@ pub(super) const SAME_MORE: [(&str, u16, u16); 29] = [
 /// Operations with a rule in `translate/gfx10/vector_ops.rs`, besides every `v_cmpx_*` and
 /// the class compares.
 #[rustfmt::skip]
-pub(super) const OWN_MORE: [(&str, u16); 19] = [
+pub(super) const OWN_MORE: [(&str, u16); 22] = [
     ("vop1", own1::V_MOVRELS_B32), ("vop3", own3::V_CVT_PK_U8_F32),
     ("vop3", own3::V_READLANE_B32), ("vop3", own3::V_WRITELANE_B32),
     ("vop3", own3::V_MBCNT_LO_U32_B32), ("vop3", own3::V_MBCNT_HI_U32_B32),
@@ -112,5 +112,6 @@ pub(super) const OWN_MORE: [(&str, u16); 19] = [
     ("vop3", own3::V_BFE_I32), ("vop3", own3::V_ALIGNBIT_B32), ("vop3", own3::V_ALIGNBYTE_B32),
     ("vop3", own3::V_MIN3_I32), ("vop3", own3::V_MIN3_U32), ("vop3", own3::V_MAX3_I32),
     ("vop3", own3::V_MAX3_U32), ("vop3", own3::V_MED3_I32), ("vop3", own3::V_MED3_U32),
-    ("vop3", own3::V_BFM_B32),
+    ("vop3", own3::V_BFM_B32), ("vop3", own3::V_LSHLREV_B64), ("vop3", own3::V_LSHRREV_B64),
+    ("vop3", own3::V_ASHRREV_I64),
 ];

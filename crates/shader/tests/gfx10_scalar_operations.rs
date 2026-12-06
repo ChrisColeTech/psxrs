@@ -11,6 +11,7 @@ use gfx10_support::more_cases::MORE;
 use gfx10_support::operations::{PREPARE, inputs};
 use gfx10_support::scalar_cases::{EXEC, LOGIC, SECOND, exec_case, logic_case};
 use gfx10_support::sdwa_cases::SDWA;
+use gfx10_support::wide_cases::WIDE;
 use gfx10_support::world::World;
 use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
 
@@ -52,7 +53,7 @@ fn check(name: &str, words: &[u32], lanes: u32) {
 
 #[test]
 fn every_added_operation_agrees_with_the_interpreter() {
-    for case in &MORE {
+    for case in MORE.iter().chain(&WIDE) {
         check(case.name, case.words, 64);
     }
 }

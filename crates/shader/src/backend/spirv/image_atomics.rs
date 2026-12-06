@@ -1,8 +1,8 @@
-//! Image atomics that return nothing: `OpImageTexelPointer` into a storage image of 32-bit
-//! unsigned texels (`R32ui`, which Vulkan requires of an image atomic), then the atomic, inside
+//! Image atomics: `OpImageTexelPointer` into a storage image of 32-bit unsigned texels
+//! (`R32ui`, which Vulkan requires of an image atomic), then the atomic (`updates.rs`), inside
 //! a branch that skips a texel outside the image as a store does (`image_stores.rs`).
 
-use rspirv::spirv::{Capability, Dim, ImageFormat, Scope, SelectionControl, StorageClass, Word};
+use rspirv::spirv::{Capability, Dim, ImageFormat, StorageClass, Word};
 
 use super::{Emitter, backend_error};
 use crate::model::{Error, ImageShape, Operation, TexelAtomic, ValueId};
@@ -40,12 +40,13 @@ impl Emitter<'_> {
             .type_image(word, dim, 0, arrayed, 0, 2, ImageFormat::R32ui, None))
     }
 
+    /// `result` gets the texel the atomic found, 0 where it didn't run.
     pub(super) fn atomic_texel(
         &mut self,
         image: ValueId,
         coordinates: &[ValueId],
         (op, value): (TexelAtomic, ValueId),
-        guard: Option<ValueId>,
+        (guard, result): (Option<ValueId>, Option<ValueId>),
     ) -> Result<(), Error> {
         let Some(shape) = self.program.value(image)?.kind.image_shape() else {
             return Err(Error::Spirv(format!("value {} is not an image", image.0)));
@@ -68,41 +69,11 @@ impl Emitter<'_> {
         let word = self.types.word;
         let pointer = self.builder.type_pointer(None, StorageClass::Image, word);
         let zero = self.builder.constant_bit32(word, 0);
-        let scope = self.builder.constant_bit32(word, Scope::Device as u32);
-        let (then, merge) = (self.builder.id(), self.builder.id());
-        let builder = &mut self.builder;
-        builder
-            .selection_merge(merge, SelectionControl::NONE)
-            .map_err(backend_error)?;
-        (builder.branch_conditional(condition, then, merge, [])).map_err(backend_error)?;
-        builder.begin_block(Some(then)).map_err(backend_error)?;
-        let texel = (builder.image_texel_pointer(pointer, None, variable, at, zero))
-            .map_err(backend_error)?;
-        let (memory, semantics) = (scope, zero);
-        let applied = match op {
-            TexelAtomic::Add => builder.atomic_i_add(word, None, texel, memory, semantics, value),
-            TexelAtomic::Subtract => {
-                builder.atomic_i_sub(word, None, texel, memory, semantics, value)
-            }
-            TexelAtomic::SignedMin => {
-                builder.atomic_s_min(word, None, texel, memory, semantics, value)
-            }
-            TexelAtomic::UnsignedMin => {
-                builder.atomic_u_min(word, None, texel, memory, semantics, value)
-            }
-            TexelAtomic::SignedMax => {
-                builder.atomic_s_max(word, None, texel, memory, semantics, value)
-            }
-            TexelAtomic::UnsignedMax => {
-                builder.atomic_u_max(word, None, texel, memory, semantics, value)
-            }
-            TexelAtomic::And => builder.atomic_and(word, None, texel, memory, semantics, value),
-            TexelAtomic::Or => builder.atomic_or(word, None, texel, memory, semantics, value),
-            TexelAtomic::Xor => builder.atomic_xor(word, None, texel, memory, semantics, value),
-        };
-        applied.map_err(backend_error)?;
-        builder.branch(merge).map_err(backend_error)?;
-        builder.begin_block(Some(merge)).map_err(backend_error)?;
-        Ok(())
+        self.guarded_update(condition, result, |emitter| {
+            let texel = (emitter.builder)
+                .image_texel_pointer(pointer, None, variable, at, zero)
+                .map_err(backend_error)?;
+            emitter.device_atomic(op, texel, value)
+        })
     }
 }

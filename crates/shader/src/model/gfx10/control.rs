@@ -117,6 +117,10 @@ pub struct BufferControl {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ExportTarget {
     Color(u8),
+    /// `mrtz`: depth, stencil, sample mask and alpha, as `SPI_SHADER_Z_FORMAT` lays them out.
+    Depth,
+    /// `null`: the data goes nowhere; only the flags count.
+    Null,
     Position(u8),
     Primitive,
     Parameter(u8),

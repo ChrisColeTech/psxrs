@@ -23,6 +23,7 @@ use gfx10_support::more_cases::MORE;
 use gfx10_support::operations::{CASES, EDGES, inputs};
 use gfx10_support::packed_cases::MIXED;
 use gfx10_support::sdwa_cases::SDWA;
+use gfx10_support::wide_cases::WIDE;
 use gpu::model;
 use shader::ShaderStage;
 
@@ -32,7 +33,7 @@ fn every_operation_gives_the_interpreters_result_on_the_device() {
         return;
     };
     let mut failures = Vec::new();
-    let cases = CASES.iter().chain(&MORE).chain(&SDWA);
+    let cases = CASES.iter().chain(&MORE).chain(&SDWA).chain(&WIDE);
     for case in cases.chain(&MIXED).chain(&HALF_WORDS) {
         let outcomes = runner.run(case);
         let name = case.name;

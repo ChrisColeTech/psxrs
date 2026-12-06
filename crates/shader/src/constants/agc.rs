@@ -103,6 +103,10 @@ pub const PIXEL_INPUT_ENABLE: u32 = 0x1b3;
 pub const PIXEL_INPUT_ADDRESS: u32 = 0x1b4;
 pub const PIXEL_BARYCENTRIC_CONTROL: u32 = 0x1b8;
 pub const PIXEL_COLOR_FORMATS: u32 = 0x1c5;
+/// `SPI_SHADER_Z_FORMAT` and `DB_SHADER_CONTROL`: what a depth export holds, and whether the
+/// depth unit takes the depth from it.
+pub const PIXEL_Z_FORMAT: u32 = 0x1c4;
+pub const PIXEL_DEPTH_CONTROL: u32 = 0x203;
 /// `SPI_BARYC_CNTL`: how the front-face input is written. No rule reads that input. The
 /// other fields move a position or a barycentric off the pixel center.
 pub const FRONT_FACE_ALL_BITS: u32 = 1 << 24;

@@ -67,6 +67,9 @@ pub const VOP3_VOP1_BASE: u16 = 384;
 pub const VOP3_VOP1_END: u16 = 512;
 
 pub const EXPORT_COLOR_LAST: u8 = 7;
+/// `mrtz` and `null`, as on gfx7.
+pub const EXPORT_DEPTH: u8 = 8;
+pub const EXPORT_NULL: u8 = 9;
 pub const EXPORT_POSITION_FIRST: u8 = 12;
 pub const EXPORT_POSITION_LAST: u8 = 16;
 /// The primitive a geometry stage draws. gfx7 has no such target.

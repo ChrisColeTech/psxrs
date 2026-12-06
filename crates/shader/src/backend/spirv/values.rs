@@ -112,7 +112,7 @@ impl Emitter<'_> {
                 ValueKind::GuestWord([low, high]) => self.guest_word(index, *low, *high)?,
                 ValueKind::SharedWord { dword } => self.shared_word(index, *dword)?,
                 // The update that finds it defines it.
-                ValueKind::SharedResult => {}
+                ValueKind::UpdateResult => {}
                 ValueKind::QuadDifference { value, vertical } => {
                     self.quad_difference(index, *value, *vertical)?;
                 }

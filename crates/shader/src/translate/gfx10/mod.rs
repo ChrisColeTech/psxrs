@@ -1,9 +1,11 @@
 //! Rules for the operations gfx7 lacks or defines differently. Each is chosen by its row in
 //! the gfx10 opcode table; `formats/gfx10/lower` decides which ones get here.
 
+mod buffer_atomic;
 mod classes;
 mod color;
 mod component;
+mod depth_export;
 mod exec;
 mod formatted;
 mod formatted_store;
@@ -37,6 +39,9 @@ mod shared_rows;
 mod typed_buffer;
 mod vector;
 mod vector_ops;
+mod wide_shift;
+
+pub(super) use depth_export::Carried;
 
 use super::Translator;
 use crate::constants::gfx10_opcodes::{
@@ -99,6 +104,12 @@ impl Translator<'_> {
                 self.logic32(instruction, rule, wide)
             }
             ("sop1", sop1::S_NOT_B32) => self.not32(instruction),
+            ("sop1", sop1::S_GETPC_B64) => self.program_address(instruction),
+            ("sop1", sop1::S_FF1_I32_B32 | sop1::S_FF1_I32_B64)
+                if self.waterfall_first_remaining(instruction) =>
+            {
+                Ok(())
+            }
             ("sop1", sop1::S_WQM_B32) => self.whole_quads32(instruction),
             ("sop1", number @ (sop1::S_QUADMASK_B32 | sop1::S_QUADMASK_B64)) => {
                 self.quad_mask(instruction, number)
@@ -120,6 +131,9 @@ impl Translator<'_> {
             // Every other `v_cmpx_*`: gfx10 numbers its outcomes as gfx7 does.
             ("vopc", number) if instruction_writes_exec(number) => {
                 self.compare_exec(instruction, number)
+            }
+            ("vop3", n @ (vop3::V_LSHLREV_B64 | vop3::V_LSHRREV_B64 | vop3::V_ASHRREV_I64)) => {
+                self.wide_shift(instruction, n)
             }
             operation if vector_ops::integer(operation) => {
                 self.gfx10_integer(instruction, operation)
@@ -171,6 +185,9 @@ impl Translator<'_> {
                 | mubuf::BUFFER_LOAD_USHORT
                 | mubuf::BUFFER_LOAD_SSHORT,
             ) => self.typed_buffer_load(instruction, 1),
+            ("mubuf", number) if number >= mubuf::BUFFER_ATOMIC_SWAP => {
+                self.buffer_atomic(instruction, number)
+            }
             ("mtbuf", number) => {
                 let channels = number.checked_add(1).and_then(|it| u8::try_from(it).ok());
                 let channels = channels.ok_or_else(|| self.untranslated(instruction))?;

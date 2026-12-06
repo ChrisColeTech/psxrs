@@ -1,0 +1,65 @@
+//! Where in its binding a compute module's access is (`memory_access.rs`).
+
+use super::{Error, TexelAtomic, ValueId};
+
+/// Where in its binding an access is.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Place {
+    /// Dword number `0`.
+    Dword(ValueId),
+    /// A dword, from byte `0` on.
+    Byte(ValueId),
+    /// A loaded dword, read for `1` bytes from byte `0` on (`ByteRead`).
+    Bytes(ValueId, u8),
+    /// Anywhere in an image.
+    Image,
+    /// The texel at these coordinates (one to three), at a mip level when one is named.
+    Texel([Option<ValueId>; 3], Option<ValueId>),
+    /// The texel an image atomic combines with a word, at these coordinates.
+    Atomic([Option<ValueId>; 3]),
+    /// The dword a buffer atomic updates with `op`, from byte `byte` on, where the module's
+    /// guard holds (`DwordUpdate`): `inside` is the offset in its record, `indexed` whether
+    /// it has one.
+    Update {
+        op: TexelAtomic,
+        byte: ValueId,
+        inside: ValueId,
+        indexed: bool,
+    },
+}
+
+impl Place {
+    pub(super) fn value(self) -> Option<ValueId> {
+        match self {
+            Self::Dword(id) | Self::Byte(id) | Self::Bytes(id, _) => Some(id),
+            Self::Image | Self::Texel(..) | Self::Atomic(_) | Self::Update { .. } => None,
+        }
+    }
+
+    /// Every value the place is made from.
+    pub(super) fn values(self) -> impl Iterator<Item = ValueId> {
+        let (coordinates, level) = match self {
+            Self::Texel(coordinates, level) => (coordinates, level),
+            Self::Atomic(coordinates) => (coordinates, None),
+            Self::Update { byte, inside, .. } => ([Some(byte), Some(inside), None], None),
+            _ => ([None; 3], None),
+        };
+        self.value()
+            .into_iter()
+            .chain(coordinates.into_iter().flatten())
+            .chain(level)
+    }
+}
+
+/// A texel access's coordinates as a place.
+pub(super) fn texel(coordinates: &[ValueId]) -> Result<[Option<ValueId>; 3], Error> {
+    let mut place = [None; 3];
+    if coordinates.is_empty() || coordinates.len() > place.len() {
+        let text = format!("a texel access with {} coordinates", coordinates.len());
+        return Err(Error::Dispatch(text));
+    }
+    for (slot, coordinate) in place.iter_mut().zip(coordinates) {
+        *slot = Some(*coordinate);
+    }
+    Ok(place)
+}

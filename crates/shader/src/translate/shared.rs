@@ -105,7 +105,7 @@ impl Translator<'_> {
         let lane = self.lane()?;
         let guard = (self.known(lane) != Some(true)).then_some(lane);
         let result = match returns {
-            true => Some(self.word(ValueKind::SharedResult)?),
+            true => Some(self.word(ValueKind::UpdateResult)?),
             false => None,
         };
         self.program.block.push(Operation::Shared {
