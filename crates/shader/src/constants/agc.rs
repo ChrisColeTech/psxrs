@@ -89,6 +89,13 @@ pub const MESH_GROUP_VERTICES_SHIFT: u32 = 9;
 /// the context register space.
 pub const MESH_MAX_VERTICES: u32 = 0x1ff;
 pub const MESH_AMPLIFICATION: u32 = 0x2d3;
+/// A mesh program's merged wave information (s3): the wave's number in its subgroup at bit
+/// 24, the subgroup's waves at 28, and in the first wave its one vertex and one primitive
+/// (bits 0 and 8). s2 holds the subgroup's one vertex at bit 12 and one primitive at 22.
+pub const MESH_WAVE_INFO_SHIFT: u32 = 24;
+pub const MESH_WAVES_SHIFT: u32 = 28;
+pub const MESH_FIRST_WAVE_COUNTS: u32 = 0x0101;
+pub const MESH_SUBGROUP_COUNTS: u32 = 1 << 12 | 1 << 22;
 /// `VGT_GS_OUT_PRIM_TYPE` of triangles.
 pub const MESH_TRIANGLES: u32 = 2;
 /// Geometry RSRC2: LDS_SIZE (bits 19-26) in blocks of 128 bytes (AnyPS5 `State.cpp:1453`).

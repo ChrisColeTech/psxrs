@@ -3,7 +3,10 @@ use rspirv::spirv::{Capability, ExecutionMode, ExecutionModel, Word};
 use super::Emitter;
 use crate::model::{ExportTarget, Generation, ShaderStage};
 
+use super::mesh::MESH_SPIRV_MINOR;
+
 const FLOAT_CONTROLS: &str = "SPV_KHR_float_controls";
+const MESH_EXTENSION: &str = "SPV_EXT_mesh_shader";
 const FLOAT_BITS: u32 = 32;
 
 pub(super) fn execution_model(stage: ShaderStage) -> ExecutionModel {
@@ -15,7 +18,35 @@ pub(super) fn execution_model(stage: ShaderStage) -> ExecutionModel {
     }
 }
 
+/// The module's SPIR-V minor version: 1.4 for a mesh program (SPV_EXT_mesh_shader).
+pub(super) fn minor_version(stage: ShaderStage, minor: u8) -> u8 {
+    match stage {
+        ShaderStage::Mesh => MESH_SPIRV_MINOR,
+        _ => minor,
+    }
+}
+
 impl Emitter<'_> {
+    /// A mesh program's workgroup and output limits, triangles out.
+    fn mesh_modes(&mut self, function: Word) {
+        let Some(shape) = self.binary.registers.mesh else {
+            return;
+        };
+        self.builder.extension(MESH_EXTENSION);
+        self.builder.capability(Capability::MeshShadingEXT);
+        let size = self.binary.registers.workgroup_size;
+        self.builder
+            .execution_mode(function, ExecutionMode::LocalSize, size);
+        let vertices = [shape.max_vertices];
+        self.builder
+            .execution_mode(function, ExecutionMode::OutputVertices, vertices);
+        let primitives = [shape.max_primitives];
+        self.builder
+            .execution_mode(function, ExecutionMode::OutputPrimitivesEXT, primitives);
+        self.builder
+            .execution_mode(function, ExecutionMode::OutputTrianglesEXT, []);
+    }
+
     /// The entry point's execution modes.
     pub(super) fn execution_modes(&mut self, function: Word) {
         match self.binary.stage {
@@ -32,7 +63,8 @@ impl Emitter<'_> {
                         .execution_mode(function, ExecutionMode::DepthReplacing, []);
                 }
             }
-            ShaderStage::Vertex | ShaderStage::Mesh => {}
+            ShaderStage::Mesh => self.mesh_modes(function),
+            ShaderStage::Vertex => {}
         }
         let (binary, earlier) = (self.binary, self.binary.generation == Generation::Gfx10);
         let preserves = binary.registers.preserves_special_floats;

@@ -22,6 +22,7 @@ mod dpp;
 mod draw_values;
 mod error;
 mod evaluate;
+mod export_target;
 mod fetch_plan;
 mod fetched_buffer;
 pub mod gfx10;

@@ -113,6 +113,11 @@ impl Emitter<'_> {
             (ShaderStage::Vertex, ExportTarget::Parameter(index)) => {
                 self.located(StorageClass::Output, index)
             }
+            // The end of the program writes them at the invocation's index (`mesh_tail.rs`).
+            (ShaderStage::Mesh, target) => {
+                self.declare_input(Input::ThreadId(0));
+                self.mesh_output(target)?
+            }
             (ShaderStage::Pixel, ExportTarget::Depth) => {
                 self.built_in(StorageClass::Output, self.types.float, BuiltIn::FragDepth)
             }

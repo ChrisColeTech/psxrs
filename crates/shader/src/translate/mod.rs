@@ -25,14 +25,17 @@ mod image_info;
 mod images;
 mod interpolate;
 mod iterate;
+mod loop_implies;
 mod loops;
 mod masks;
 mod median;
 mod mesh;
+mod mesh_output;
 mod order;
 mod predicate_selects;
 mod predicates;
 mod quad;
+mod quiet_shared;
 mod registers;
 mod scalar;
 mod scalar_masks;
@@ -131,6 +134,7 @@ impl Translator<'_> {
                 Ok(())
             }
             Class::Sopp if SOPP_BRANCHES.contains(&opcode) => self.branch(instruction),
+            Class::Sopp if opcode == sopp::S_SENDMSG => self.message(instruction),
             Class::Sop2 if self.added_empty(instruction)? => Ok(()),
             Class::Sop1 | Class::Sop2 | Class::Sopk | Class::Sopc => self.scalar(instruction),
             Class::Smrd => self.scalar_memory(instruction),

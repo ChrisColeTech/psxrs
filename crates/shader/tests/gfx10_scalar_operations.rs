@@ -93,7 +93,8 @@ fn a_wave_of_32_keeps_its_masks_in_one_register() {
     }
 }
 
-/// A word used as a mask is the lane's bit, and only a compute program knows the lane's place.
+/// A word used as a mask is the lane's bit, and only a compute or mesh program knows the
+/// lane's place.
 #[test]
 fn a_word_as_a_mask_needs_the_lanes_place() {
     // s_mov_b32 s8, 1; v_cndmask_b32_e64 v3, v0, v2, s8
@@ -101,7 +102,10 @@ fn a_word_as_a_mask_needs_the_lanes_place() {
     let error = compile(&pixel(&words, 32))
         .expect_err("refused")
         .to_string();
-    assert!(error.contains("only known in a compute program"), "{error}");
+    assert!(
+        error.contains("only known in a compute or mesh program"),
+        "{error}"
+    );
     let error = compile(&pixel(&words, 64))
         .expect_err("refused")
         .to_string();

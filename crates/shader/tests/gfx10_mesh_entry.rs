@@ -3,6 +3,8 @@
 //! values), and shapes other than one point in, triangles out are refused by name.
 #![allow(clippy::expect_used, clippy::panic)]
 
+mod support;
+
 use shader::gfx10::WaveSize;
 use shader::{
     AgcProgram, AgcRegister, AgcShader, AgcSpecials, AgcStage, MeshShape, ShaderStage, compile,
@@ -57,8 +59,72 @@ fn a_fast_launch_program_is_a_mesh_program_of_its_registers_limits() {
     // LDS_SIZE 1: one block of 128 bytes.
     let shared = binary.registers.dispatch.map(|it| it.shared_dwords);
     assert_eq!(shared, Some(32));
-    let error = compile(&binary).expect_err("not translated yet");
-    assert!(error.to_string().contains("not translated yet"), "{error}");
+}
+
+/// GTA VI's shape, small (`llvm-mc -mcpu=gfx1013`, wave64): lane 0 stores the point (v5) to
+/// shared memory, `s_barrier`, every lane loads it and `v_readfirstlane_b32 s20` takes it;
+/// `s_bfe_u32 s21, s3, 24, 4` (the wave); `s_movk_i32 m0, 0x3001` and `s_sendmsg
+/// GS_ALLOC_REQ` (3 vertices, 1 primitive); the lane's index (`v_mbcnt`, plus 64 times the
+/// wave); `s_cbranch_cdbgsys` to a debugger's handler after `s_endpgm` (`s_swappc_b64`, a
+/// branch back); `exp prim` of the triangle (0, 1, 2), `exp pos0` and `exp param0` of the
+/// index and the point as floats.
+const PROGRAM: [u32; 35] = [
+    0xbefe_0481,
+    0x7e00_0280,
+    0xd834_0000,
+    0x0000_0500,
+    0xbefe_04c1,
+    0xbf8c_c07f,
+    0xbf8a_0000,
+    0xd8d8_0000,
+    0x0100_0000,
+    0xbf8c_c07f,
+    0x7e28_0501,
+    0x9395_ff03,
+    0x0004_0018,
+    0xb07c_3001,
+    0xbf90_0009,
+    0xd765_0002,
+    0x0201_00c1,
+    0xd766_0002,
+    0x0202_04c1,
+    0xd746_0002,
+    0x0409_0c15,
+    0x7e06_02ff,
+    0x0020_0400,
+    0xbf97_0009,
+    0xf800_0941,
+    0x0000_0003,
+    0x7e08_0d02,
+    0x7e0a_0c14,
+    0xf800_08cf,
+    0x0504_0504,
+    0xf800_020f,
+    0x0405_0405,
+    0xbf81_0000,
+    0xbe8e_210e,
+    0xbf82_fffa,
+];
+/// `OpSetMeshOutputsEXT` and `OpEntryPoint`'s `MeshEXT`.
+const SET_MESH_OUTPUTS: u32 = 5295;
+const MESH_MODEL: u32 = 5365;
+
+#[test]
+fn a_mesh_program_stages_its_exports_and_passes_spirv_val() {
+    let mut program = mesh(0x201, 2);
+    program.code = PROGRAM.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let binary = program.binary(vec![0; 10]).expect("a mesh program");
+    let compiled = compile(&binary).expect("compiles");
+    let opcodes: Vec<u32> = compiled.spirv[5..]
+        .iter()
+        .map(|word| word & 0xffff)
+        .collect();
+    assert!(opcodes.contains(&SET_MESH_OUTPUTS));
+    assert!(compiled.spirv.contains(&MESH_MODEL));
+    assert!(
+        support::spirv_val(&compiled.spirv),
+        "spirv-val is installed and passes"
+    );
 }
 
 #[test]

@@ -1,5 +1,5 @@
 use super::{no_rule, record, refuse};
-use crate::constants::gfx10::{EXPORT_DEPTH, EXPORT_NULL};
+use crate::constants::gfx10::{EXPORT_DEPTH, EXPORT_NULL, EXPORT_PRIMITIVE};
 use crate::constants::{EXPORT_PARAMETER_FIRST, EXPORT_POSITION_FIRST, FIELD_EXPORT};
 use crate::model::gfx10::{self, ExportTarget};
 use crate::model::{Class, Control, Error, ExportControl, Instruction};
@@ -30,10 +30,8 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             let reason = format!("position export {number} has no rule");
             return Err(refuse(instruction, FIELD_EXPORT, reason));
         }
-        ExportTarget::Primitive => {
-            let reason = "a primitive export outside the prologue has no rule";
-            return Err(refuse(instruction, FIELD_EXPORT, reason));
-        }
+        // Only a mesh program's has a rule (`translate/export.rs`).
+        ExportTarget::Primitive => EXPORT_PRIMITIVE,
     };
     let mut lowered = record(instruction, Class::Exp, instruction.opcode)?;
     lowered.control = Control::Export(ExportControl {

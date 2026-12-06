@@ -71,6 +71,8 @@ impl Translator<'_> {
                 | ValueKind::UserData(_)
                 | ValueKind::TableWord(_)
                 | ValueKind::Input(Input::GroupId(_)) => {}
+                // Shared memory no thread writes until the next barrier (`quiet_shared.rs`).
+                ValueKind::SharedWord { dword } if self.quiet_shared() => open.push(*dword),
                 // Condition 3 is the second half.
                 ValueKind::Select {
                     condition, if_true, ..
@@ -116,6 +118,7 @@ impl Translator<'_> {
         }
         let is_word = self.program.value(value)?.ty == ValueType::U32;
         if is_word && self.same_in_every_lane(value, Some(exec))? {
+            self.note_quiet(value, instruction.offset);
             return self.write(instruction, instruction.destination, value);
         }
         let wave32 = self.binary.registers.wave_size == WAVE32_LANES;

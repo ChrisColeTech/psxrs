@@ -90,7 +90,8 @@ impl Translator<'_> {
             .get(id.0 as usize)
             .map(|value| &value.kind)
         {
-            if !self.implies(self.active, *condition) {
+            let implied = |this: &Self| this.implies_through_loops(this.active, *condition);
+            if !self.implies(self.active, *condition) && !implied(self) {
                 break;
             }
             id = *if_true;

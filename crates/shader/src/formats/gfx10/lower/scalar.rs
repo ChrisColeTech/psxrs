@@ -1,4 +1,4 @@
-use super::{no_rule, own_record, record};
+use super::{no_rule, own_record, program_control, record};
 use crate::constants::gfx10_opcodes::{
     sop1 as own1, sop2 as own2, sopc as ownc, sopk as ownk, sopp as ownp,
 };
@@ -70,13 +70,6 @@ const SOPP: [(u16, u16); 9] = [
     (ownp::S_CBRANCH_VCCNZ, sopp::S_CBRANCH_VCCNZ),
     (ownp::S_CBRANCH_EXECZ, sopp::S_CBRANCH_EXECZ),
     (ownp::S_CBRANCH_EXECNZ, sopp::S_CBRANCH_EXECNZ),
-];
-
-const CONDITIONAL_DEBUG: [(Encoding, u16); 4] = [
-    (Encoding::Sopp, ownp::S_CBRANCH_CDBGSYS),
-    (Encoding::Sopp, ownp::S_CBRANCH_CDBGUSER),
-    (Encoding::Sopp, ownp::S_CBRANCH_CDBGSYS_OR_USER),
-    (Encoding::Sopp, ownp::S_CBRANCH_CDBGSYS_AND_USER),
 ];
 
 /// SOPK: the immediate is sign-extended by the translator.
@@ -166,10 +159,11 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         return record(&wait, Class::Sopp, sopp::S_WAITCNT);
     }
     // An instruction cache hint, which gfx7 does not have. It computes nothing.
-    // The branches on the debugger's conditional bits, which are clear outside a debugger:
-    // never taken (rps5e `translate/mod.rs:973`, AnyPS5 `ScalarInstructions.cpp:491`).
-    if key == (Encoding::Sopp, ownp::S_INST_PREFETCH) || CONDITIONAL_DEBUG.contains(&key) {
+    if key == (Encoding::Sopp, ownp::S_INST_PREFETCH) || program_control::never_taken(key) {
         return record(instruction, Class::Sopp, sopp::S_NOP);
+    }
+    if let Some(lowered) = program_control::message(instruction) {
+        return lowered;
     }
     if own(key) {
         let mut lowered = own_record(instruction)?;

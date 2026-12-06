@@ -57,5 +57,6 @@ fn translate_once(
         Error::decode(binary.generation, refusal.offset, FIELD_BRANCH, reason)
     })?;
     translator.run(instructions, 0..instructions.len(), false)?;
+    translator.check_quiet()?;
     Ok((translator.program, translator.shared.broken))
 }
