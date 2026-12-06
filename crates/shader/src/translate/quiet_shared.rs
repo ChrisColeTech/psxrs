@@ -24,16 +24,20 @@ impl Translator<'_> {
     /// Notes that `value`'s shared reads were taken to be the same in every lane.
     pub(in crate::translate) fn note_quiet(&mut self, value: ValueId, offset: usize) {
         let (mut open, mut seen) = (vec![value], HashSet::new());
-        let mut reads = false;
+        let (mut reads, mut memory) = (false, false);
         while let Some(id) = open.pop() {
             let Some(kind) = self.kind_of(id).filter(|_| seen.insert(id)) else {
                 continue;
             };
             reads |= matches!(kind, ValueKind::SharedWord { .. });
+            memory |= self.memory_place(kind).is_some();
             open.extend(kind.operands());
         }
         if reads {
             self.shared.quiet.push((self.program.block.len(), offset));
+        }
+        if memory {
+            self.note_unwritten();
         }
     }
 

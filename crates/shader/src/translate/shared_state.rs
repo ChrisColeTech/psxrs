@@ -27,6 +27,10 @@ pub(super) struct Shared {
     /// offset there: no thread may write shared memory from there to the next group barrier
     /// (`quiet_shared.rs`).
     pub quiet: Vec<(usize, usize)>,
+    /// Reads of memory may count as the same in every lane in this pass, and one did: the
+    /// program may then write no memory (`unwritten_memory.rs`).
+    pub memory: bool,
+    pub unwritten: bool,
 }
 
 /// Both: a read if either read, and a write that conflicts with both writes.
@@ -49,9 +53,10 @@ pub(super) enum Access {
 }
 
 impl Shared {
-    pub fn new(private: bool) -> Self {
+    pub fn new(private: bool, memory: bool) -> Self {
         Self {
             private,
+            memory,
             ..Self::default()
         }
     }

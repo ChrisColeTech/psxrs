@@ -2387,9 +2387,50 @@ prim`/`pos0`/`param0`) as two workgroups through the renderer's mesh pipeline: b
 5090, validation layer on (only its own `pNext` message), 128 pixels, 0 wrong, 3 runs. 126f3b6
 itself with game data: only a GTA VI run past 557 s shows it (the picture agent's routes).
 
+## W-BUFFERS batch 17 (2026-12-06), base `880376a0` + `gameplay-60fps`
+
+**The lead's live stop first (`eaebb448`):** dispatch `62f2c13c` (eboot.bin@a3f6878, compute
+wave 64) was refused "binding 0 stores to memory that binding 0 loads": it loads four dwords
+at `s5 * 32 + v0`, replaces those whose low 4 bits are 0 with s4, and stores them back at the
+same index when one changed.
+
+| Rule | How it is checked |
+|---|---|
+| **A buffer loaded and stored at each thread's own dwords** (`model/dispatch_own_dwords.rs`): every whole-dword load through a stored binding is kept as a place in bytes (`dispatch_races.rs`); the overlap check excepts the binding when each such load's thread address (base and factors, `thread_address.rs`) is one of the same binding's stores'. `check_stores` already shows no two threads store to one byte, so no other thread writes what a thread loads | `shader dispatch_own_records`: the same index accepted (refused with the exception off), the next thread's index refused |
+
+**Fresh ranking at the base** (vertex, which the handover's list didn't carry): **4,236** vertex
+first blockers are `v_readfirstlane_b32` "may differ between lanes", nearly all in GTA VI's
+fast-launch mesh programs (stages 0x82030), wave 64. Two shapes:
+
+| Rule | How it is checked |
+|---|---|
+| **A load from one place, in a program that writes no memory** (`translate/unwritten_memory.rs`; `same_in_every_lane`, `gfx10/lanes.rs`): a `BufferWord`, `GuestWord`, `PointerWord` or `Texel` counts as the same in every lane when its resource and address do; descriptors the draw works out (`Buffer`, `BuiltBuffer`, `Image`, `Sampler`, `FetchedBuffer`, `FetchedWord`, ...) and `Input::MeshWaveInfo` count too. Work that wrote the memory while the program ran would race with the program's own waves on the console. Whether the program writes memory is known after translation: one that took such a read and writes is **translated again without the rule** (`start.rs`, as the lane-private shared-memory pass), so nothing that passed before is lost (two compute programs were, until this pass) | `shader gfx10_alike_reads`: a load at one place passes `spirv-val`; with a store, or at each lane's own place, refused |
+| **Lane bits by their truth tables** (`translate/truth_table.rs`, gfx10 only): an OR whose table over at most 12 free bits (compares, selects, anything not a logic operation) is always true is `true`, and one that is always one side is that side. GTA VI's `66abe`: two `s_cbranch_execz` to one join leave `((c AND (c AND d)) OR NOT c) OR (c AND NOT (c AND d))`, which the rejoin rule doesn't see through, so `s_mov_b64 exec, -1` after it stayed a select | `gfx10_alike_reads` (`a_write_after_branches_...`, which fails with the rule off) |
+| **Conditions 1 and 2 of `lanes.rs`** (`gfx10/lanes/wrote.rs`): EXEC known `true` has a lane; a part of a write's condition that is the same in every lane and that the reading block's predicate implies holds in the whole wave (the `s_cbranch_scc1` past `GS_ALLOC_REQ` in every wave but the first). The peeled conditions are noted for the memory rule too | as above |
+| **The wave's lane 0, computed again** (`gfx10/lanes/first.rs`): in a compute or mesh program whose group is one row, with EXEC known to be every lane and a block predicate the same in every lane (so lane 0 runs the block, and the translator's view of it is the hardware's), `v_readfirstlane_b32` is the register with `ThreadId(0)` replaced by `id & !(wave - 1)`: words, compares, logic, selects and memory reads are computed again (memory under the rule above), shared words only as `quiet_shared` allows and not at a lane's own dword; loop variables, samples and anything else that depends on the thread refuse. GTA VI's `162952`: the meshlet record is read at an index made from the thread's number, its counts taken for `GS_ALLOC_REQ` | `shader gfx10_first_lane` (`a_wave_of_64_with_every_lane_on_...`: no subgroup operation, `spirv-val`); device below |
+
+**Device, bus 02** (RTX 5090, validation layer on, only its own
+`VUID-VkDeviceCreateInfo-pNext-pNext`; before the run: no owner game or emulator, bus 02 only
+the desktop's processes; the picture agent's `psxrs-build` on bus 04): `gpu gfx10_first_lane`
+`a_wave_of_64_with_every_lane_on_reads_its_lane_0` (new): one group of 128, two waves of 64,
+each thread stores 3 x its wave's lane 0: **128 dwords, 0 wrong, 5 runs**; the wave-of-32 case
+again: 64 dwords, 0 wrong, 5 runs.
+
+**Counts (GTA VI, base → batch 17):** `gfx10_coverage_dumps`: graphics passing `spirv-val`
+**4,305 → 5,476** (vertex **1,222 → 2,353**, pixel 3,078 → 3,118), compute dispatchable
+687 → 698; **1,182 programs gained, none lost by
+name** (977 before the lane-0 rule, 205 with it). **PS4:** fingerprint `348123fa99a19c2e`.
+
+**Next:** 2,486 vertex programs still stop at `v_readfirstlane_b32` (EXEC not known to be every
+lane, or a block predicate that differs between lanes, at the read); programs that moved on
+stop next at `global_load_dword` through a VGPR pointer in a draw (`162952`), `exp pos1`
+layers (449) and the `s_buffer_load` after a store (534).
+
 ## Handover for successor 9 (2026-12-06, at `e4f5262d`)
 
 Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`; merge `gameplay-60fps` first.
+**Successor 9's current state is batch 17 above** (counts there: graphics 5,476, compute
+698; its "Next" comes ahead of item 1 below).
 Counts at handover: graphics passing `spirv-val` 4,300 (pixel 3,078, vertex 1,222), compute
 dispatchable 692 (5 + 687), scan compute 3,074 / pixel 6,887; PS4 fingerprint
 `348123fa99a19c2e`.
