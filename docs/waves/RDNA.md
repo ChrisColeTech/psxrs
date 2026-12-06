@@ -2895,4 +2895,40 @@ Branch `wave-buffers` (has `gameplay-60fps` at `8224dfac`). Counts: graphics pas
 the dispatch check's own refusal, print `compile_dispatch`'s error in
 `gfx10_coverage_dumps.rs` `map_err` (temporarily: the coverage shows the `compile` error).
 
+## Successor 13, batch 1: a loop's predicate holds only where the lane arrived (2026-12-06)
 
+Base `17a0f5d8`. Item 2 of the handover above (the 450 "V# or offset changes in its loop").
+
+| Rule | How it is checked |
+|---|---|
+| **A loop's own predicate at its header implies the one the lane arrived with** (`translate/loop_implies.rs` `entered`; `iterate.rs` `Frame::entered`, `carry.rs` `Opened::active`; the first of `Loop::carried` is that predicate): `implies_through_loops` looked a loop variable up only among recorded loops, so the loop being translated had none, and its predicate proved nothing. In `shaders.rpf@3294423` the V# `s[40:43]` is loaded at 0x146 under a block predicate that holds the first loop's variables (0xc8-0xdc, which lanes leave by EXEC); the loop at 0x14d fetches through it, and `scalar_seen` kept `select(entry, TableWord(s[2:3] + 0x10), older V#)`, which reached the first loop's variables and was refused. Now: a later turn starts where the last went round again, which a lane does only from inside the body, and nothing enters the body but through the header (`loops.rs` refuses side entries), so the header's predicate implies its first value in every turn (no induction over `next` needed). The V# is the one the block before the loop wrote; the draw works it out | `shader gfx10_loop_entry`: a lane-exited loop, then a branch on the vertex that writes another V# and fetches through it twice in a loop; `fetch_plan` finds the branch's V#, and the IR evaluated (`compare`, `evaluator.rs`) equals the interpreter over 50 vertices (more than 20 results); refused with the live reason without the rule; the same loop after the arms meet (lanes that skipped the branch may see either V#) refused |
+
+**Counts (GTA VI, `17a0f5d8` → batch 1):** graphics passing `spirv-val` 5,541 → **5,585**,
+compute dispatchable 963 → **972**: **53 gained, none lost by name**. "V# or offset changes in
+its loop" 450 → **21** first blockers. Of the 429 that moved, 248 stop at `v_readlane_b32`
+"written in a block this read may run without" (item 3), 153 at `v_readlane_b32` "of a value
+that may differ between lanes". PS4 fingerprint `348123fa99a19c2e` (unchanged).
+
+## Successor 13, batch 2: lane reads through loops (2026-12-06), base `a0d2953d`
+
+Item 3 of the handover above.
+
+| Rule | How it is checked |
+|---|---|
+| **A lane read whose block lies inside the writer's through loops** (`gfx10/lane_slots.rs` `read_lane`): `ran_inside` looks through ANDs and ORs only, so after a loop between the write and the read (the reader's predicate made of the loop's variables) it failed. GTA VI's geometry programs (`shaders.rpf@1b476e`) spill EXEC to lanes 19 and 20 at 0x5cf-0x5d8, run a loop that lanes leave by EXEC (0x626-0x694), and read EXEC back at 0x714. The read now also passes when `implies_through_loops` (batch 1's rule, and the induction over carried bits) shows the reader's predicate implies the writer's | `shader gfx10_lane_loops`: EXEC spilled under `v_cmpx`, a loop left by EXEC (count up to `min(s3, 5)`), EXEC read back and the count exported; the IR evaluated (`evaluator.rs`) over 256 worlds equals the count where the lane spilled and 0 elsewhere (all six counts met); refused with the live reason without the rule; a spill a path skips refused |
+
+**Counts (GTA VI, `a0d2953d` → batch 2):** graphics 5,585, compute 972 → **974**: 2 gained,
+**none lost by name**. "Written in a block this read may run without" 1,124 → **856** first
+blockers. Of the 268 that moved, **246 stop at `v_readlane_b32` "of a value that may differ
+between lanes"**: wave reductions (`shaders.rpf@8c17385` at 0xc48: `v_or_b32` DPP rows, then
+`v_readlane_b32` lanes 15 and 31, OR'd, then `s_ff1_i32_b32`), which need subgroup operations
+in the IR; 15 at `v_readfirstlane_b32` of a varying value. PS4 fingerprint `348123fa99a19c2e`
+(unchanged).
+
+**Item 3, what is left (856):** a sample of 40 fails in `wave_ran` 38 times on a **lane mask**
+(`word false`) whose write dominates the read (`runs_first` true): EXEC spilled in a narrowed
+region and read back where other lanes run. The word rule doesn't take masks because the
+reading lane's bit of the spilled mask is its EXEC bit at the write, and the translator's mask
+value for a lane outside the write's block isn't shown to be that (a scalar write over EXEC
+keeps the old bit where the block predicate is false). The rule needs that proof first (the
+mask's value for lanes off at the write must be 0, as the hardware's is), then IR evaluation.

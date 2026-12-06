@@ -10,7 +10,7 @@
 //!   wave runs it at most once. In a block the followed lane may skip, the wave runs it when
 //!   any lane is on there, with the scalars that block computed; so a read sees it only from
 //!   a block that lies inside the writer's (the lane ran the write, so the wave did), as
-//!   scalar registers are seen (`scalar_seen`), or one every path to which runs the write
+//!   scalar registers are seen (`scalar_seen`, through loops between them too), or one every path to which runs the write
 //!   (the control graph: the wave ran it) when the word is the same in every lane (`wave_ran`).
 //!   Any other read of that lane is refused.
 //! - A lane mask spilled this way is this lane's bit of it (the translator's mask), and its
@@ -159,7 +159,8 @@ impl Translator<'_> {
         let lane = self.lane_number(instruction, instruction.sources[1])?;
         if let Some(kept) = self.registers.lanes.get(&(register, lane)).copied() {
             let everywhere = self.known(kept.written) == Some(true);
-            let ran = self.ran_inside(self.active, kept.written, &mut HashMap::new());
+            let ran = self.ran_inside(self.active, kept.written, &mut HashMap::new())
+                || self.implies_through_loops(self.active, kept.written);
             if !everywhere && !ran && !self.wave_ran(instruction, kept)? {
                 let reason = format!("lane {lane}, written in a block this read may run without");
                 return Err(self.error(instruction, FIELD_REGISTER, reason));

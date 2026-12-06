@@ -143,7 +143,8 @@ pub struct Carry {
 }
 
 /// A loop whose body runs once and again while `again` holds: the values and effects in the
-/// two ranges. What its last iteration computes stays readable after the loop.
+/// two ranges. What its last iteration computes stays readable after the loop. The first of
+/// `carried` is the lane's predicate at the header (`next` is `again`).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Loop {
     pub values: std::ops::Range<u32>,
