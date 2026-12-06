@@ -2381,4 +2381,79 @@ lane exports `exp prim` (indices 9 bits apart by 10, bit 31 cull), `exp pos0`, `
 counts' `Workgroup` word is not cleared, so a program that never sends `GS_ALLOC_REQ` outputs
 an undefined count (GTA VI's always sends, from wave 0).
 
+**W-MESH part 3 (`e4f5262d`):** `gpu gfx10_mesh_draw` draws a program of 126f3b6's shape (two
+waves of 64, the point through LDS and `v_readfirstlane`, `GS_ALLOC_REQ` from wave 0, `exp
+prim`/`pos0`/`param0`) as two workgroups through the renderer's mesh pipeline: bus 02, RTX
+5090, validation layer on (only its own `pNext` message), 128 pixels, 0 wrong, 3 runs. 126f3b6
+itself with game data: only a GTA VI run past 557 s shows it (the picture agent's routes).
+
+## Handover for successor 9 (2026-12-06, at `e4f5262d`)
+
+Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`; merge `gameplay-60fps` first.
+Counts at handover: graphics passing `spirv-val` 4,300 (pixel 3,078, vertex 1,222), compute
+dispatchable 692 (5 + 687), scan compute 3,074 / pixel 6,887; PS4 fingerprint
+`348123fa99a19c2e`.
+
+**Remaining, ranked** (rerun the coverage first and fold its first blockers; my folding script
+normalised `Sgpr(N)`, byte offsets and words, and kept the coverage's per-stage sections):
+1. **Per-lane V# from a table in compute** (1,103 first blockers): `s_buffer_load` through a V#
+   loaded at an offset from `v_readfirstlane` of a lane value (abd4cb8: a scalarising loop
+   over `s37 = vcc_lo & 0x3fff`, `s_mul_i32 * 0x74`, V# at `s[28:31]` from a table). A
+   storage-buffer array indexed per lane, as batch 15's T# tables are; plus a binding rule in
+   the dispatch check (`memory_access`), which bindless T# tables in dispatches need too, and
+   7666065's T# loaded before its block.
+2. **64-bit atomics** (pixel `image_atomic_umax` `dmask` 3: 460 first blockers): Vulkan's
+   `shaderImageInt64Atomics` (R64ui views), then the per-pixel overlap rule for **draws that
+   store** (umax 750 / umin 564 / or 563 pixel programs; device-images handover item 3).
+3. **`s_getpc_b64` V# data after the code** (74 programs, e.g. 35630bd: `s_getpc`, `+0x2478`,
+   `s30 = 16`, `s31 = 0x10005004`): needs the program's GPU address as a draw/dispatch fact
+   (`translate/copies.rs` holds the refusal).
+4. **371 pixel programs** still compute the quad mask's SCC (`s_or_b32` of `s_quadmask << 12`
+   into an `_a` S#) and carry it through merges to an SCC read neither `scalar_seen` (reads)
+   nor `predicate_selects.rs` (`a AND select(a, ..)`) reaches: "s_quadmask of a lane mask is
+   used". Look at the chain the backend's `WaveQuads` arm would follow (I printed the live
+   users with a temporary debug arm in `backend/spirv/values.rs`; remove such code before any
+   commit).
+5. **The mesh counts word** (`backend/spirv/mesh.rs`, `Workgroup`) is never cleared: a program
+   that never sends `GS_ALLOC_REQ` outputs an undefined count. Clear it (invocation 0 and a
+   barrier at the start) if such a program appears.
+6. Then by the fresh ranking: `v_readfirstlane` of a varying value in waves of 64 (341
+   pixel), `s_mov_b32 reads Sgpr as an integer but holds a lane mask` (183 pixel),
+   `v_cmp_ne_u64` (181), `s_cselect_b32 reads VccHi` (149 compute).
+7. Still owed proofs: depth export through the renderer pipeline; guest reads with images
+   bound through the dispatch runner; image swap/cmpswap/inc/dec on the device; an `_a` sample
+   through a dropped word 3 on the device; integer textures sampled in draws are refused.
+
+**Commands** (CPU unless said; `PSXRS_GFX10_TITLE=E:\Games\PS5\Grand Theft Auto VI PPSA38500
+v01.002.001`):
+- scan: `cargo test --release -p shader --test gfx10_scan_dumps` (10 s;
+  `target/shader-gfx10-programs.tsv` per program, hash first; `PSXRS_GFX10_ONLY=<hashes>`).
+- coverage: `cargo test --release -p shader --test gfx10_coverage_dumps -- --nocapture`
+  (80-115 s; now takes `PSXRS_GFX10_ONLY=shaders.rpf@<offset>`). Compare passing names
+  (`compiles` and `needs a dispatch check` lines) before and after: none may be lost.
+- listings: `--test gfx10_inspect_dumps` with `PSXRS_GFX10_ONLY` (names or hashes) into
+  `target/shader-gfx10-listings/` (game code, never committed).
+- PS4: `PSXRS_SHADER_CENSUS=P:\Games\PS4\DUMPS cargo test --release -p shader --test
+  coverage_dumps -- --nocapture` (6 min): `348123fa99a19c2e`. Every new rule here is gated to
+  gfx10 to keep it (the `a AND select` rule changed it until gated).
+- device: `PSXRS_VULKAN=1 PSXRS_GPU_BUS=02 VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`;
+  check for owner games/emulators, the processes on the card and CPU first.
+- `llvm-mc` is `C:\msys64\clang64\bin\llvm-mc.exe` (`-mcpu=gfx1013`, add
+  `-mattr=-wavefrontsize32,+wavefrontsize64` for wave-64 VOPC).
+
+**Non-obvious:**
+- `translate/mod.rs`, `translate/gfx10/mod.rs`, `backend/spirv/mod.rs`, `model/program.rs`,
+  `backend/spirv/effects.rs` sit at the 200-line limit: new rules go in files of their own.
+- The translator keeps scalar writes under a lane predicate as selects; `scalar_seen` (now on
+  every gfx10 scalar/SCC read) and `implies_through_loops` drop the old value only where the
+  reading block's predicate implies the write's.
+- Tests whose IR keeps a dead `WaveQuads` can't use `agree` (the interpreter evaluates every
+  value): compile and `spirv-val` them instead.
+- Mesh modules are SPIR-V 1.4: every global variable is in the entry point's interface
+  (`entry_interface`).
+- A `cargo test` binary left running after a `timeout` holds its exe: find it and stop it by
+  PID before rebuilding.
+- `os event_flag_semaphore_queries` failed once in a full workspace run and passed 3 of 3
+  alone (timing; no os change here).
+
 
