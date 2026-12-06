@@ -1,10 +1,11 @@
 //! A draw's programs, translated, with what they read.
 //!
-//! **A draw that writes no colour can have a pixel program bound.** rps5e
-//! (`pipeline/provider.rs:6312`) and AnyPS5 (`State.cpp:3071-3083`) don't run it when
-//! `DB_SHADER_CONTROL` asks for nothing more. Whether the hardware does isn't known. The
-//! program is left out only if its instructions also show that running it would change nothing,
-//! or, when they can't, its translation does.
+//! **A draw that writes no colour can have a pixel program bound.** With no colour written and
+//! none of `PIXEL_RUNS` in `DB_SHADER_CONTROL` (no kill, no depth, stencil or coverage export,
+//! no exec-on-noop), the hardware never launches the pixel wave, so the program is left out
+//! whatever its code does: what its lanes or stores would do never happens. reference-matched:
+//! AnyPS5 `State.cpp:3071-3083` (`PixelProgramSkipped`), rps5e `pipeline/provider.rs:6312`.
+//! Any of those bits is refused by name.
 
 use std::sync::Arc;
 
@@ -14,16 +15,12 @@ use super::fetch::{self, Indices};
 use super::modules::Modules;
 use super::reader::Reader;
 use super::resources::Guest;
-use super::{code, programs, refuse, resources};
+use super::{programs, refuse, resources};
 use crate::constants::gfx10_draw::*;
 use crate::formats::{rectangles, spirv};
 use crate::model::Error;
 use crate::services::gfx10_times::{Part, timed};
 use crate::services::renderer::request::StageRequest;
-
-/// `DB_SHADER_CONTROL` in the title's draw without colour whose program needs its translation
-/// to be asked: only the order of the depth test, early and then late (bits 4 and 5).
-const TITLE_CONTROL: u32 = 0x10;
 
 /// Compiles for the device. `preserves` says whether it can keep special floats. If it isn't
 /// said, every gfx10 module asks for that, and is invalid on a device that can't.
@@ -103,48 +100,8 @@ pub(super) fn vertex(
     })
 }
 
-/// Whether the translated pixel program exports colour and has no other effect. The
-/// translation follows which lanes are on. A program that turns on helper lanes (`s_wqm`) and
-/// then puts back the lanes it saved has no discard, and one that loses a lane has one. A
-/// discard that may or may not happen is one, so a lane that depends on data is never kept.
-///
-/// **This also needs:**
-/// - the title's own `DB_SHADER_CONTROL`. So nothing in it asks for a kill, a coverage mask, a
-///   depth or stencil export or ordered access, and the order of the depth test is the only one
-///   that a title was seen to use. `programs::pixel` needs no depth export format either;
-/// - code whose lanes the translation may be asked about (`code::unfollowed`).
-///
-/// The rest is refused before any draw is made: alpha to coverage (`0x2dc`) and the sample
-/// counter's control (`0x001`), which aren't among the known registers, and the events that
-/// start or write a count, which the decoder doesn't have. The samples a draw passes don't
-/// depend on a program that does none of this, so leaving it out can't change a count.
-/// Helper lanes are never pixels that are drawn, and without the program there are none.
-fn only_exports_colour(
-    reader: Reader<'_>,
-    (shape, preserves): ((u32, bool), bool),
-    guest: Guest<'_>,
-    code: &[u8],
-) -> Result<bool, Error> {
-    reader.equals(SHADER_CONTROL, TITLE_CONTROL, "what the pixel program does")?;
-    if let Some(what) = code::unfollowed(code)? {
-        return refuse(what);
-    }
-    let mut binary = programs::pixel(reader, shape, guest.memory)?;
-    let program = compile(&mut binary, preserves, guest.modules)?;
-    Ok(program.ir.block.iter().all(|operation| match operation {
-        Operation::Export { target, .. } => matches!(target, ExportTarget::RenderTarget(_)),
-        Operation::End => true,
-        Operation::StoreDword { .. }
-        | Operation::StoreTexel { .. }
-        | Operation::AtomicTexel { .. }
-        | Operation::Discard { .. }
-        | Operation::Shared { .. }
-        | Operation::Barrier { .. } => false,
-    }))
-}
-
-/// The pixel stage. It is `None` when the draw writes no colour and the program bound, if
-/// there is one, could change nothing. `shape` is the target's layers and whether the draw is
+/// The pixel stage. It is `None` when the draw writes no colour and nothing in
+/// `DB_SHADER_CONTROL` makes the hardware run the program bound. `shape` is the target's layers and whether the draw is
 /// a rectangle list.
 pub(super) fn pixel(
     reader: Reader<'_>,
@@ -154,26 +111,10 @@ pub(super) fn pixel(
 ) -> Result<Option<StageRequest>, Error> {
     let memory = guest.memory;
     if !writes_color {
+        // The hardware launches no pixel wave (the module's notes).
         let what = "a pixel program that runs without colour";
         reader.only(SHADER_CONTROL, !PIXEL_RUNS, what)?;
-        if programs::PIXEL.start(reader) == 0 {
-            return Ok(None);
-        }
-        let bytes = programs::PIXEL.read(reader, memory)?;
-        let Some(what) = code::effect(&bytes)? else {
-            return Ok(None);
-        };
-        let what =
-            format!("a draw with no colour output whose pixel program could do something: {what}");
-        // Only a clear answer counts. Without a reason, it has another effect.
-        let why = match only_exports_colour(reader, (shape, preserves), guest, &bytes) {
-            Ok(true) => return Ok(None),
-            Ok(false) => String::new(),
-            Err(error) => format!(": {error}"),
-        };
-        return refuse(format!(
-            "{what}, and its translation can't rule that out{why}"
-        ));
+        return Ok(None);
     }
     let mut binary = programs::pixel(reader, shape, memory)?;
     let program = compile(&mut binary, preserves, guest.modules)?;

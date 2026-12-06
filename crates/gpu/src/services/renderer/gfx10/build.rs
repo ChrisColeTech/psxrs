@@ -181,9 +181,6 @@ pub(super) fn request(
 #[path = "tests/depth_start.rs"]
 mod depth_start;
 #[cfg(test)]
-#[path = "tests/lanes.rs"]
-mod lanes;
-#[cfg(test)]
 #[path = "tests/range.rs"]
 mod range;
 #[cfg(test)]
@@ -195,3 +192,6 @@ pub(super) mod scene;
 #[cfg(test)]
 #[path = "tests/build.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "tests/without_colour.rs"]
+mod without_colour;
