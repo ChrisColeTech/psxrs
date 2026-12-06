@@ -12,7 +12,7 @@ use super::{Emitter, backend_error};
 use crate::constants::DWORD_BYTES;
 use crate::constants::guest_map::{
     DIRECTORY, DIRECTORY_ENTRIES, GIB_SHIFT, GRANULE_SHIFT, GRANULES_PER_GIB, SLOT_COUNT, SLOTS,
-    SPARE_ADDRESS, STATUS, UNMAPPED, WANTED,
+    SPARE_ADDRESS, STATUS, UNMAPPED, UNRULED, WANTED,
 };
 use crate::model::{Error, ValueId};
 
@@ -84,15 +84,27 @@ impl Emitter<'_> {
         self.pick(imported, read.map_err(backend_error)?, zero)
     }
 
-    /// Emits value `index`: the guest dword at `high:low`.
+    /// Emits value `index`: the guest dword at `high:low`. With `guard` (`GuestBufferWord`),
+    /// a lane where `inside` is false reads nothing, marks nothing and gets 0, and one where
+    /// `unruled` is true sets `UNRULED`.
     pub(super) fn guest_word(
         &mut self,
         index: usize,
-        low: ValueId,
-        high: ValueId,
+        [low, high]: [ValueId; 2],
+        guard: Option<(ValueId, ValueId)>,
     ) -> Result<(), Error> {
         let (low, high) = (self.id(low)?, self.id(high)?);
         let (slot, viewed) = self.guest_slot(low, high)?;
+        let (viewed, inside) = match guard {
+            None => (viewed, None),
+            Some((inside, unruled)) => {
+                let (inside, unruled) = (self.id(inside)?, self.id(unruled)?);
+                let (flag, status) = (self.uint(UNRULED), self.uint(STATUS));
+                let status = self.map_pointer(status)?;
+                self.or_when(unruled, status, flag)?;
+                (self.test(Op::LogicalAnd, viewed, inside)?, Some(inside))
+            }
+        };
         let (slots, one, zero) = (self.uint(SLOTS), self.uint(1), self.uint(0));
         let twice = self.op(Op::IAdd, slot, slot)?;
         let at = self.op(Op::IAdd, slots, twice)?;
@@ -127,7 +139,11 @@ impl Emitter<'_> {
         let flag = self.pick(viewed, wanted, unmapped)?;
         let status = self.uint(STATUS);
         let status = self.map_pointer(status)?;
-        self.or_when(not_imported, status, flag)?;
+        let missed = match inside {
+            Some(inside) => self.test(Op::LogicalAnd, not_imported, inside)?,
+            None => not_imported,
+        };
+        self.or_when(missed, status, flag)?;
         let rounded = self.op(Op::IAdd, count, thirty_one)?;
         let rounded = self.op(Op::ShiftRightLogical, rounded, five)?;
         let wanted_bits = self.op(Op::IAdd, read_bits, rounded)?;

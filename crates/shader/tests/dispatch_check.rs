@@ -114,9 +114,9 @@ fn check(facts: &Facts) -> Result<(), String> {
         assert!(inputs.buffers.contains(&(loaded, descriptor)));
         assert_eq!(inputs.memory.len(), 2);
         assert!(inputs.memory.iter().all(|found| bound.contains(found)));
-        assert_eq!(inputs.words, [facts.table[4]]);
+        assert_eq!(inputs.words, [1, 2, 4].map(|index| facts.table[index]));
     });
-    // The offset is in the word block and in the store's address, but it's only read once.
+    // The offset and the V#'s stride and records (`bounded.rs`) are words; each is read once.
     assert_eq!(reads.len(), 5);
     assert!(reads.values().all(|count| *count == 1), "{reads:?}");
     Ok(())

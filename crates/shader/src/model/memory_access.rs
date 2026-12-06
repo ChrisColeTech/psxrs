@@ -75,9 +75,14 @@ pub(crate) fn accesses(
                 dword,
             } => {
                 let mut reads = program.byte_reads.iter();
+                // A dword the module checks itself is placed by the number it checks.
+                let mut bounded = program.bounded.iter();
+                let placed = bounded
+                    .find(|(read, _)| read == dword)
+                    .map(|(_, placed)| placed);
                 let place = match reads.find(|read| read.dword == *dword) {
                     Some(read) => Place::Bytes(read.byte, read.count),
-                    None => Place::Dword(*dword),
+                    None => Place::Dword(*placed.unwrap_or(dword)),
                 };
                 (buffer(*from)?, place)
             }

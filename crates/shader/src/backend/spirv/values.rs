@@ -109,7 +109,12 @@ impl Emitter<'_> {
                 ValueKind::BufferWord { buffer, dword } => {
                     self.ids[index] = Some(self.buffer_word(*buffer, *dword)?);
                 }
-                ValueKind::GuestWord([low, high]) => self.guest_word(index, *low, *high)?,
+                ValueKind::GuestWord(address) => self.guest_word(index, *address, None)?,
+                ValueKind::GuestBufferWord {
+                    address,
+                    inside,
+                    unruled,
+                } => self.guest_word(index, *address, Some((*inside, *unruled)))?,
                 ValueKind::SharedWord { dword } => self.shared_word(index, *dword)?,
                 // The update that finds it defines it.
                 ValueKind::UpdateResult => {}

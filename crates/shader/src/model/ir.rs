@@ -149,6 +149,13 @@ pub enum ValueKind {
     },
     /// The guest dword at byte address `[low, high]`, by the guest map (`constants::guest_map`).
     GuestWord([ValueId; 2]),
+    /// A dword through a V# loaded at run time (`gfx10/guest/buffer.rs`): `GuestWord` when
+    /// `inside`, else 0 unread; `unruled` stops the run (`guest_map::UNRULED`).
+    GuestBufferWord {
+        address: [ValueId; 2],
+        inside: ValueId,
+        unruled: ValueId,
+    },
     /// Dword `dword` of the group's shared memory (LDS), or 0 past its end.
     SharedWord {
         dword: ValueId,

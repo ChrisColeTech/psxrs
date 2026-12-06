@@ -24,6 +24,10 @@ pub const SLOTS: u32 = DIRECTORY + DIRECTORY_ENTRIES;
 pub const UNMAPPED: u32 = 1;
 /// `STATUS`: a lane read a dword in a view that isn't imported yet.
 pub const WANTED: u32 = 2;
+/// `STATUS`: a lane read through a V# loaded at run time whose shape no rule reads
+/// (`ValueKind::GuestBufferWord`): swizzled, the lane added to the index, not a buffer's type,
+/// or a base that isn't a multiple of four.
+pub const UNRULED: u32 = 4;
 
 /// A granule's bits: 64 KiB, the views' granularity.
 pub const GRANULE_SHIFT: u32 = 16;

@@ -20,6 +20,7 @@ impl Translator<'_> {
             _ if !self.shared.memory => None,
             ValueKind::BufferWord { .. }
             | ValueKind::GuestWord(_)
+            | ValueKind::GuestBufferWord { .. }
             | ValueKind::PointerWord { .. }
             | ValueKind::Texel { .. } => Some(kind.operands()),
             _ => None,

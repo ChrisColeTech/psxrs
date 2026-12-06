@@ -1,6 +1,11 @@
 use super::{ValueId, ValueKind};
 
 impl ValueKind {
+    /// Whether this reads guest memory by address, through the guest map.
+    pub fn reads_guest(&self) -> bool {
+        matches!(self, Self::GuestWord(_) | Self::GuestBufferWord { .. })
+    }
+
     /// The values this one reads, in operand order.
     pub fn operands(&self) -> Vec<ValueId> {
         match self {
@@ -46,6 +51,11 @@ impl ValueKind {
             Self::Extract { vector, .. } | Self::SharedWord { dword: vector } => vec![*vector],
             Self::BufferWord { buffer, dword } => vec![*buffer, *dword],
             Self::GuestWord(address) => address.to_vec(),
+            Self::GuestBufferWord {
+                address: [low, high],
+                inside,
+                unruled,
+            } => vec![*low, *high, *inside, *unruled],
             Self::FirstOn(on) | Self::TableImage { index: on, .. } => vec![*on],
             Self::ImageInfo { image, lod, .. } => vec![*image, *lod],
             _ => Vec::new(),
