@@ -1601,6 +1601,54 @@ formats 1 (`8_UNORM`), 14 (`8_8_UNORM`), 24 (`16_16_SNORM`), 50 (`10_10_10_2_UNO
 
 Then `s_quadmask_b64`/`s_quadmask_b32` and `s_wqm_b32`/`b64` (design below once MTBUF lands).
 
+## W-BUFFERS batch 10: MTBUF and the quad masks, built (2026-12-05)
+
+Merged `gameplay-60fps` at `c07644df` (the picture merge) as `8f679590`: `dispatch_races.rs`
+and `program.rs` by hand (`check_record` now takes the access's end; both `Program` lists
+kept).
+
+| Rule | How it is checked |
+|---|---|
+| **MTBUF decode** as planned above; the four loads have rows, the stores and `d16` forms are refused by number (`opcode 0x4`, `opcode 0x8`: the opcode's bit 3 is bit 21 of the second dword, as `llvm-mc` encodes `tbuffer_load_format_d16_x`); `tfe` refused | `gfx10_typed_loads`, `gfx10_refusals` (the two old "MTBUF is not read" rows replaced) |
+| **Typed element** (`translate/gfx10/typed_buffer.rs`): any byte alignment, the instruction's format, channels past the format 0 (rps5e, AnyPS5); `glc`/`slc`/`dlc` cache policy | 10 forms (`8_8_8_8_UNORM` at byte 3x + 1, `16_16_SNORM`, `2_10_10_10_UNORM` with an SGPR offset, `8_UNORM` as xyzw, `8_8_SINT`, `16_16_16_16_FLOAT` at an odd byte, `32_32_32_FLOAT`, `11_11_10_FLOAT`, an `idxen` `16_16_USCALED` with a stride, an `off` load with `glc slc dlc`), every channel, 64 worlds each, against the interpreter's byte-by-byte reading (`interpreter/typed.rs`); a wrong byte shift fails at once |
+| **`ByteRead` / `Place::Bytes`**: the check bounds a typed read by its bytes, up to the end of the dword holding the last one | `a_dispatch_checks_the_bytes_a_typed_load_reads`: 196 bytes pass, 195 are refused "may be out of range"; with dword places the same dispatch is refused ("needs more than the dispatch's words") |
+| **`s_wqm_b32`** on a word: every bit of a quad with one; on a lane mask (a wave of 32, or EXEC): gfx7's whole-quad rule and its doubts. **`s_quadmask_b32`/`_b64`** on words: one bit per quad (the 64-bit form's high word 0); SCC "not zero" | `gfx10_quad_masks` against the interpreter (ISA bit rule), 64 worlds of any bits; a wrong gather shift fails |
+| **`s_quadmask` of a lane mask** is the whole wave's quads (`ValueKind::WaveQuads`), which no invocation knows (where quads sit in a wave is the hardware's packing): never emitted, so a program translates only while it doesn't use it, and one that does is refused by name. GTA VI's 3,363 pixel programs shift it into a V# word (`s_or_b32 s19, s19, vcc_lo`) whose registers they load again before any use | `the_quad_mask_of_a_lane_mask_translates_while_unused` (replaced: compiles; read into v0: refused) |
+
+**Device, bus 02** (RTX 5090; before the run: the foreground window was the picture agent's GTA
+VI, `psxrs-build` 66908 on bus 04; on bus 02 only the desktop's processes; CPU 11%):
+`gpu gfx10_typed_loads`: 64 threads load `8_8_8_8_UNORM` at byte 3x and `16_16_SNORM` at byte
+5x + 1 through the dispatch's check and store the six channels: **0 wrong** against the ISA's
+conversions computed apart (`n / 255`, `max(n / 32767, -1)`), the bytes past them untouched.
+
+**Counts (GTA VI):**
+
+| | dispatchable compute (alone + with a check) | graphics passing `spirv-val` (pixel + vertex) | scan, every instruction has a rule (compute, pixel) |
+|---|---|---|---|
+| `da26f050` | 583 (5 + 578) | 2,159 (1,555 + 604) | 1,152, 2,239 |
+| MTBUF (`2409a917`) | 583 | 2,232 (1,555 + 677) | 1,154, 2,249 |
+| + quad masks, merged with `c07644df` | **583** | **2,236** (1,559 + 677) | 1,154, **4,174** |
+
+0 rejected by `spirv-val`. **PS4:** fingerprint `348123fa99a19c2e` over all modules of the
+eight titles, unchanged. MTBUF is no longer anyone's first blocker (it was 1,343 + 29 compute
+and 612 vertex programs'); the compute programs it stopped are GTA VI's GPU-driven family,
+which next need `buffer_load_ushort` (MUBUF 0xa, 719 first blockers), `v_mad_u64_u32`
+(VOP3 0x15e, 266), all-VGPR global addresses (430), `buffer_atomic_add` (190) and
+`s_getpc`/`s_swappc` (198). The pixel scan doubles, but those programs stop first at the
+**ancillary input** (`v_bfe_u32 v0, v5, 8, 1` reads `SPI_PS_INPUT_ENA` bit 13, which the
+entry state leaves undefined: 873 + 539 + 179 first blockers), then `v_movrels_b32` (1,035).
+
+**Next, ranked:** (1) the pixel ancillary input: rps5e packs it as `layer << 16 | sample << 8
+| primitive class` (`ps5gpu/src/shader/io.rs` `pack_ancillary`, `resources/request.rs`); the
+sample is 0 unless the draw iterates samples, and the primitive class (bits 0-1) is a draw
+fact, so it needs `ShaderRegisters` fields the renderer fills (no default may be invented:
+without them the input stays undefined); (2) `buffer_load_ubyte/ushort` (with `ByteRead`, the
+check already bounds sub-dword reads); (3) `v_mad_u64_u32`; (4) the lead's list: global
+addresses in a VGPR pair and `flat_store_dword`, `s_getpc_b64`/`s_swappc_b64`,
+`buffer_atomic_add`, `v_movrels_b32`, `image_sample_a` past the draw's words,
+`v_pk_fmac_f16`, `v_cvt_u16_f16`; the `subgroupSize` check at pipeline creation and the
+unproven cross-lane device cases; then the image handovers.
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures
