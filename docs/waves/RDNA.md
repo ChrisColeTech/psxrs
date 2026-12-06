@@ -2189,4 +2189,78 @@ targets 10 and 17 and gfx7's atomics.
 `render::depth_ranges::draws_that_differ_only_in_their_depth_clamp_have_their_own_pipelines`,
 which fails (`([-1.0, 1.0], Some([0.5, 1.0]))`: drawn when it should not be).
 
+## W-BUFFERS batch 14: slots, every 32-bit atomic, atomics of any kinds (2026-12-05)
+
+Base `0109263a` (batch 13 merged into `gameplay-60fps`). **Lead decisions (2026-12-05):** swap,
+cmpswap, inc, dec, and fmin/fmax are allowed for buffers and images, and atomics of different
+kinds may meet at one dword, buffers and images alike: each stays atomic on the device, and any
+order of a dispatch's atomics is a valid console result. Only what is not atomic on the device
+is refused. The per-lane T# (descriptor arrays) is this wave's, renderer edit included.
+
+| Rule | How it is checked |
+|---|---|
+| **Stores at a slot a counter gave** (`translate/gfx10/slot_store.rs`, `model/dispatch_slots.rs`): an `idxen` store whose index is what a buffer `add ... glc` found (through a write under a predicate the store's lane implies), or that plus another word, is recorded as a `SlotStore` and guarded by the console's range rule for its V# (`kept_dword`, as an atomic's). The dispatch's check: the V# agrees with that rule and the binding holds its range (`dispatch_updates::kept_alike`, shared with atomics); the added word is the same for every thread; the counter is one dword every thread names alike, which the rule always keeps (else every lane would find 0); every update at that dword is an add of a constant of 1 or more (the counter only grows, so each thread's numbers are its own); and every slot store of one binding counts at that dword and adds the same word. A record's dwords are inside its stride, so two slots share no byte | `shader gfx10_slot_stores` (the range rule against checks 0 and 1, a V# without a stride, a counter past its records; under a lane mask; refused: a per-thread added word, a per-thread counter, an add of a loaded word, a minimum at the counter, two counters into one binding); device below |
+| **Every 32-bit buffer atomic but `fcmpswap`**, and image `swap`, `cmpswap` (`dmask` 3), `inc`, `dec` (`TexelAtomic::{Swap, CompareSwap, Increment, Decrement, FloatMin, FloatMax}`): swap and compare-swap are the device's `OpAtomicExchange`/`OpAtomicCompareExchange` (data register, then the compared word after it); increment and decrement with a limit, and the float minimum and maximum, are compare-exchange loops (`backend/spirv/updates/update_loop.rs`) computing the console's word in integer operations (inc: 0 at or past the limit; dec: the limit at 0 or past it; the float rule reference-matched from rps5e `ps5gpu/src/shader/memory.rs:4217-4249`: -0 below +0, a NaN loses to a number, a signaling NaN kept quieted). Image `fmin`/`fmax` have no row in the opcode table (no GTA VI program uses them) | `shader gfx10_exchange_atomics` (each buffer form, `spirv-val`), `gfx10_image_atomics` (each image form, `spirv-val`), `gfx10_buffer_atomics` (`fcmpswap` and 64-bit forms refused by name); device below |
+| **Atomics of any kinds through one binding** (`dispatch_races.rs`): `update_kind.rs` is gone; an atomic meets any other atomic, never a plain store or a load of its memory | `gfx10_buffer_atomics` (`updates_of_two_kinds_may_meet`: an add and a maximum at one field, an add and a minimum anywhere) |
+| **The listings name a compute program's dispatch module** (`gfx10_inspect_dumps`): its slot stores, or why it doesn't compile | GTA VI's seven slot programs: 932ce26 8, 932d2ca 24, 932e7b2 24, a8c06f9 3, d7364ab 2, 8f1c067 9, df6503f 1 |
+
+**Device, bus 02** (RTX 5090, validation layer on (`VK_INSTANCE_LAYERS`, the loader confirmed
+it), no message; before each run: no owner game or emulator, bus 02 only the desktop's
+processes, the picture agent's GTA VI on bus 04, CPU 8-9%):
+- `gpu gfx10_slot_atomics` (new): 64 threads take numbers from a counter and store a 12-byte
+  record at number - 998 through a V# of 60 records of 16 bytes; increment and decrement with a
+  limit of 1000 (from 990 and 30), float minimum and maximum of each thread's word (one a NaN),
+  compare-swap of each thread's own dword (half compare equal) and swap, all `glc` but two:
+  **5 runs, 0 wrong**: 58 records, each at its number's slot, the six past the records dropped,
+  nothing else written; counter 1064; inc 53 and dec 967 with every intermediate value found
+  once; -20.5 and 42.5; the compare-swaps and swaps found their dwords' old words.
+- `gpu gfx10_buffer_atomics` and `gfx10_dispatch_atomics` again (the guarded update's result
+  now names the block the update ends in): 0 wrong, both image cases pass.
+
+**Counts (GTA VI, `0109263a` → batch 14):** scan, every instruction has a rule: compute
+**3,057 → 3,074** (17 gained, none lost by name), pixel 6,887 → 6,887; `gfx10_coverage_dumps`:
+compute dispatchable **672 → 673** (5 + 668; 98b3c2f gained, none lost by name against a base
+run), graphics passing `spirv-val` 2,495 → 2,495, 0 rejected. The slot rule moves no count: it
+is what lets the dispatches of the 21 programs batch 13 made dispatchable pass their checks.
+**PS4:** fingerprint below.
+
+**Unproven / next:**
+- A slot program in a real GTA VI dispatch (owed, through the lead with the picture agent);
+  932d2ca's and 932e7b2's middle stores (`v_add_nc_u32 v1, s5, v0`: the number plus a count
+  of the slots taken so far) are not slots by this rule, so their dispatches stay refused.
+- Image `swap`/`cmpswap`/`inc`/`dec` on the device (the same emitted update as buffers', on a
+  texel pointer; `spirv-val` only).
+- Next in order: the per-lane T#, `s_getpc_b64` data after the code, 64-bit atomics (pixel
+  `image_atomic_umax` with `dmask` 3: 460 first blockers).
+
+### Design: the per-lane T# (next batch)
+
+**What GTA VI does** (6e669f8, 7666065: pixel programs): inside a waterfall loop,
+`v_readfirstlane_b32 s, v` / `v_cmp_eq_u32` / `s_and_saveexec`, then `s_lshl_b32 s, s, 5`,
+`s_buffer_load_dwordx8 t[0:7], table[0:3], s` and an `image_sample*` through `t`: a T# picked
+per lane from a bindless table whose V# the draw knows (draw words, or a V# loaded from them).
+The waterfall rule already makes `s` the lane's own value, so the T#'s eight words are
+`BufferWord { table, first + i }` with `first = (v << 5) >> 2` per lane, and `built` refuses
+them ("depends on more than the draw's words").
+
+**What the console does:** each lane reads the 32 bytes at `32 v` in the table; a scalar load
+past the V#'s range reads 0, and a T# of zeros samples as 0.
+
+**The rule:**
+1. Translation: a descriptor whose words are `BufferWord`s of one draw-known V#, at dwords
+   `8 e + i` for a per-lane `e` (the shape above, `e` = `v`), becomes `ValueKind::TableImage
+   { table, entry: e, shape }`; the image operations take it as any image.
+2. Module: an array of images (`OpTypeArray` of the image type, length a specialization
+   constant), indexed by `e` with `NonUniform`; where `e` is past the table's entries the
+   operation is skipped and gives 0, as a zero T# does.
+3. Plan: `TableImageResource { binding, table (the V#'s place), shape }`.
+4. Renderer: at the draw, the table's entries are the whole T#s inside the V#'s range; each
+   one is made as `sources.texture` makes a built T# (a zero T# binds the null view), bound as
+   one array binding (`descriptor_count` = entries). A draw whose table has an entry the
+   renderer can't make is refused by name. Needs `shaderSampledImageArrayNonUniformIndexing`
+   (Vulkan 1.2, optional: without it such a draw is refused).
+
+**Open:** the tables' sizes in a real GTA VI frame decide the cost (every entry is made and
+kept as a texture); measured in the first device run.
+
 

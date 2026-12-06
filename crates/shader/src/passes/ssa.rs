@@ -93,7 +93,9 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
             require(program, *byte_offset, ValueType::U32)?;
             require(program, *value, ValueType::U32)?;
             if let Some(update) = update {
-                require(program, update.inside, ValueType::U32)?;
+                for word in [Some(update.inside), update.op.compare()].iter().flatten() {
+                    require(program, *word, ValueType::U32)?;
+                }
                 found(update.result)?;
             }
             guarded(guard)
@@ -117,13 +119,14 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
         Operation::AtomicTexel {
             image,
             coordinates,
+            op,
             value,
             guard,
             result,
-            ..
         } => {
             require(program, *image, ValueType::Image)?;
-            for word in coordinates.iter().chain([value]) {
+            let compare = op.compare();
+            for word in coordinates.iter().chain([value]).chain(compare.as_ref()) {
                 require(program, *word, ValueType::U32)?;
             }
             found(*result)?;

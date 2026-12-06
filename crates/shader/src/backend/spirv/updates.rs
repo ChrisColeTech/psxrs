@@ -2,6 +2,8 @@
 //! Each runs only where its condition holds; what it found, when the program reads it, is 0
 //! elsewhere.
 
+mod update_loop;
+
 use rspirv::spirv::{Scope, SelectionControl, Word};
 
 use super::{Emitter, backend_error};
@@ -10,13 +12,15 @@ use crate::model::{DwordUpdate, Error, TexelAtomic, ValueId};
 
 impl Emitter<'_> {
     /// `op` on the word at `pointer`, at device scope and relaxed: the console orders a
-    /// dispatch's atomics in no fixed way. Answers the word it found.
+    /// dispatch's atomics in no fixed way. Answers the word it found. Those with no device
+    /// instruction run as a compare-exchange loop (`update_loop.rs`).
     pub(super) fn device_atomic(
         &mut self,
         op: TexelAtomic,
         pointer: Word,
         value: Word,
     ) -> Result<Word, Error> {
+        let compare = op.compare().map(|compare| self.id(compare)).transpose()?;
         let word = self.types.word;
         let scope = self.builder.constant_bit32(word, Scope::Device as u32);
         let relaxed = self.builder.constant_bit32(word, 0);
@@ -31,6 +35,15 @@ impl Emitter<'_> {
             TexelAtomic::And => b.atomic_and(word, None, at, scope, relaxed, value),
             TexelAtomic::Or => b.atomic_or(word, None, at, scope, relaxed, value),
             TexelAtomic::Xor => b.atomic_xor(word, None, at, scope, relaxed, value),
+            TexelAtomic::Swap => b.atomic_exchange(word, None, at, scope, relaxed, value),
+            TexelAtomic::CompareSwap { .. } => {
+                let compare = compare.unwrap_or(value);
+                b.atomic_compare_exchange(word, None, at, scope, relaxed, relaxed, value, compare)
+            }
+            TexelAtomic::Increment
+            | TexelAtomic::Decrement
+            | TexelAtomic::FloatMin
+            | TexelAtomic::FloatMax => return self.exchange_loop(op, pointer, value),
         };
         found.map_err(backend_error)
     }
@@ -54,12 +67,14 @@ impl Emitter<'_> {
             .begin_block(Some(then))
             .map_err(backend_error)?;
         let found = update(self)?;
+        // The update may have made blocks of its own (`update_loop.rs`).
+        let last = self.current_label()?;
         self.builder.branch(merge).map_err(backend_error)?;
         self.builder
             .begin_block(Some(merge))
             .map_err(backend_error)?;
         if let Some(result) = result {
-            let pairs = [(found, then), (zero, before)];
+            let pairs = [(found, last), (zero, before)];
             let phi = (self.builder.phi(self.types.word, None, pairs)).map_err(backend_error)?;
             self.ids[result.0 as usize] = Some(phi);
         }

@@ -1,4 +1,4 @@
-//! Buffer atomics (`formats/gfx10/lower/atomic.rs` lets the order-free 32-bit ones through):
+//! Buffer atomics (`formats/gfx10/lower/atomic.rs` lets the 32-bit ones through):
 //! an update of a dword of a V#'s memory, under the lane's predicate and the console's range
 //! rule for the V#, which the module computes from the V#'s words. The console drops an atomic
 //! out of range, and one with `glc` returns 0 there: reference-matched, rps5e
@@ -39,6 +39,11 @@ fn operation(number: u16) -> Option<TexelAtomic> {
         mubuf::BUFFER_ATOMIC_AND => TexelAtomic::And,
         mubuf::BUFFER_ATOMIC_OR => TexelAtomic::Or,
         mubuf::BUFFER_ATOMIC_XOR => TexelAtomic::Xor,
+        mubuf::BUFFER_ATOMIC_SWAP => TexelAtomic::Swap,
+        mubuf::BUFFER_ATOMIC_INC => TexelAtomic::Increment,
+        mubuf::BUFFER_ATOMIC_DEC => TexelAtomic::Decrement,
+        mubuf::BUFFER_ATOMIC_FMIN => TexelAtomic::FloatMin,
+        mubuf::BUFFER_ATOMIC_FMAX => TexelAtomic::FloatMax,
         _ => return None,
     })
 }
@@ -57,7 +62,7 @@ impl Translator<'_> {
     }
 
     /// Whether the console's range check keeps the dword (the module's doc).
-    fn kept_dword(
+    pub(super) fn kept_dword(
         &mut self,
         descriptor: &Descriptor,
         (index, inside, byte): (Option<ValueId>, ValueId, ValueId),
@@ -89,13 +94,18 @@ impl Translator<'_> {
         instruction: &Instruction,
         number: u16,
     ) -> Result<(), Error> {
-        let op = operation(number).ok_or_else(|| self.untranslated(instruction))?;
         let (Control::Buffer(control), Operand::Vgpr(data), Operand::Vgpr(address)) = (
             instruction.control,
             instruction.destination,
             instruction.sources[0],
         ) else {
             return Err(self.untranslated(instruction));
+        };
+        let op = match number {
+            mubuf::BUFFER_ATOMIC_CMPSWAP => TexelAtomic::CompareSwap {
+                compare: self.read(instruction, Operand::Vgpr(data.wrapping_add(1)))?,
+            },
+            _ => operation(number).ok_or_else(|| self.untranslated(instruction))?,
         };
         if instruction.sources[2] != Operand::Constant(0) {
             let reason = "an atomic with a scalar offset has no rule";

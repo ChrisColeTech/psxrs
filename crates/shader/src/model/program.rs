@@ -1,4 +1,4 @@
-pub use super::program_records::{ByteRead, DwordUpdate, RecordAccess, UserWord};
+pub use super::program_records::{ByteRead, DwordUpdate, RecordAccess, SlotStore, UserWord};
 use super::{Error, FormattedLoad, SharedOp, TexelAtomic, ValueId, ValueKind, ValueType, WordPath};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -92,6 +92,7 @@ impl Operation {
             } => [Some(*resource), Some(*byte_offset), Some(*value), *guard]
                 .into_iter()
                 .chain(update.map(|update| Some(update.inside)))
+                .chain(update.map(|update| update.op.compare()))
                 .flatten()
                 .collect(),
             Self::StoreTexel {
@@ -110,6 +111,7 @@ impl Operation {
             Self::AtomicTexel {
                 image,
                 coordinates,
+                op,
                 value,
                 guard,
                 ..
@@ -117,6 +119,7 @@ impl Operation {
                 .into_iter()
                 .chain(coordinates.iter().copied())
                 .chain([*value])
+                .chain(op.compare())
                 .chain(*guard)
                 .collect(),
             Self::Export { values, guard, .. } => {
@@ -169,6 +172,8 @@ pub struct Program {
     pub untyped: Vec<WordPath>,
     /// A compute program's dword accesses with `idxen`, by the value that places them.
     pub records: Vec<RecordAccess>,
+    /// A compute program's stores at slots counters gave, by the byte that places them.
+    pub slots: Vec<SlotStore>,
     /// Dwords loaded for some of their bytes, by the value that numbers them.
     pub byte_reads: Vec<ByteRead>,
     /// The dword numbers of `s_buffer_load`s: a scalar load's range check is the buffer's

@@ -1,5 +1,4 @@
-//! Image atomics in a dispatch: those whose outcome no order of threads changes, returning
-//! nothing. `llvm-mc -mcpu=gfx1013` assembled the words.
+//! Image atomics of a 32-bit texel in a dispatch. `llvm-mc -mcpu=gfx1013` assembled the words.
 #![allow(clippy::expect_used, clippy::panic)]
 
 mod support;
@@ -80,17 +79,38 @@ fn an_atomic_with_glc_returns_the_texel_it_found() {
     assert!(support::spirv_val(&spirv.expect("checked")), "spirv-val");
 }
 
+/// Swap, compare-swap (its two data words), increment and decrement: each stays atomic, and
+/// any order of them is one the console may run (the lead's decision, 2026-12-05).
+#[test]
+fn atomics_whose_outcome_depends_on_the_order_pass_the_check() {
+    for (words, op) in [
+        // image_atomic_swap v3, v[4:5], s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_2D glc
+        ([0xf03c_2108, 0x0000_0304], Some(TexelAtomic::Swap)),
+        // image_atomic_inc v3, v[4:5], s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_2D
+        ([0xf06c_0108, 0x0000_0304], Some(TexelAtomic::Increment)),
+        // image_atomic_dec v3, v[4:5], s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_2D glc
+        ([0xf070_2108, 0x0000_0304], Some(TexelAtomic::Decrement)),
+        // image_atomic_cmpswap v[2:3], v[4:5], s[0:7] dmask:0x3 dim:SQ_RSRC_IMG_2D glc
+        ([0xf040_2308, 0x0000_0204], None),
+    ] {
+        let module = compiled(&words).expect("compiles");
+        let found = (module.program().block.iter()).find_map(|effect| match effect {
+            Operation::AtomicTexel { op, .. } => Some(*op),
+            _ => None,
+        });
+        match (found.expect("an atomic"), op) {
+            (TexelAtomic::CompareSwap { .. }, None) => {}
+            (found, op) => assert_eq!(Some(found), op),
+        }
+        let size = DispatchSize::Groups([1, 1, 1]);
+        let spirv = support::dispatch::run(&module, size, &USER_DATA, |it| it.spirv.to_vec());
+        assert!(support::spirv_val(&spirv.expect("checked")), "spirv-val");
+    }
+}
+
 #[test]
 fn atomics_without_a_rule_are_refused_by_name() {
-    for (words, part) in [
-        // a 64-bit maximum, a swap
-        ([0xf05c_0308, 0x0000_0204], "a 64-bit atomic"),
-        (
-            [0xf03c_0108, 0x0000_0304],
-            "depends on the order threads run it in",
-        ),
-    ] {
-        let error = compiled(&words).expect_err("refused");
-        assert!(error.to_string().contains(part), "{error}");
-    }
+    // A 64-bit maximum.
+    let error = compiled(&[0xf05c_0308, 0x0000_0204]).expect_err("refused");
+    assert!(error.to_string().contains("a 64-bit atomic"), "{error}");
 }
