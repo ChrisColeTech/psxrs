@@ -106,6 +106,21 @@ fn entry(
             "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
             target.layout
         ))),
+        // A kept table's entry in a target's or stored image's memory (a stencil plane, say)
+        // is refused here, by name, and is owed (`resource_tables.rs`); a draw's own texture
+        // is refused by the memory's check as it is read.
+        None if integers => {
+            let range = image.in_memory().ok().and_then(|it| {
+                let bytes = it.surface().ok()?.layout().ok()?.bytes;
+                Some((it.address, bytes))
+            });
+            if let Some((address, bytes)) = range {
+                rendered
+                    .check_memory(address, bytes)
+                    .map_err(Error::Unsupported)?;
+            }
+            in_memory(&image, (shape, integers), memory, kept)
+        }
         None => in_memory(&image, (shape, integers), memory, kept),
     }
 }

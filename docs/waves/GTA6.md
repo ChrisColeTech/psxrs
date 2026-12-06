@@ -2180,6 +2180,21 @@ levels (10 in o7), cubes the decoder refuses (type 11 with depth 0xb), the 13 vo
 8-byte elements in swizzle mode 27 (sizing), and the T# forms `Image::from_words` refuses.
 Exact counts per class: the next run's first-sight line.
 
+**o8** (`583e3fb3`, bus 04, owner idle 84 min, kept awake): first sight (the table is read as
+`Plane`): 18,316 not zeros, 15,924 different, 13,850 surfaces of 3,528.6 MiB; **1,791 of another
+kind (null by rule 1)**; **503 of its kind with no entry as memory**: 416 DCC-compressed (targets
+when drawn, else owed), 65 T# forms `Image::from_words` refuses ("a texture"), 14 cubes of
+type 11 refused, 6 linear volumes / compressed / chains, 2 MSAA type 14; 13 swizzle-27
+volumes unsized. 106 owed entries were named in the log (program `0x106a7c4c00`, hash
+`0f67c104`). The loading screen ran at 29.9-30.8 fps to 515 s, then 0 fps for the ten seconds
+of the table's first use, which never finished: at 528.6 s **an entry inside a drawn target's
+memory**: 4 MiB at `0xfbc3da0000`, the stencil plane of the 2048 x 2048 depth target
+`0xfbc2da0000` (a T# that samples a stencil plane). The memory check stopped the draw (a guest
+error, not a refusal). Now (`resource_textures::entry`): a table entry whose memory is in a
+target's or stored image's is refused before any read, by name, and so owed (null, named);
+sampling a depth target's stencil plane is added to the owed list. The renderer's half of a
+first use is now timed too ("kept table at ...: N changes read in T ms").
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

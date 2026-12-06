@@ -76,6 +76,7 @@ pub(super) fn table_bound(
         &shows_target as &dyn Fn(&[u32; 8]) -> bool,
     );
     let mut seen: HashMap<[u32; 8], u32> = HashMap::new();
+    let started = std::time::Instant::now();
     let used = guest
         .tables
         .use_of(key, (guest.memory, targets), |element, words| {
@@ -95,6 +96,7 @@ pub(super) fn table_bound(
                 return Ok(TableEntry::Made(made));
             }
             let at = (guest.memory, guest.textures);
+            let owed = super::super::table_use::owed;
             let unbuilt = |reason: String| owed((key.address, element), words, &reason);
             match super::texture::table_entry(words, shape, guest.rendered, at) {
                 Ok(Bound::Texture(texture)) => Ok(TableEntry::New(texture)),
@@ -104,37 +106,18 @@ pub(super) fn table_bound(
                 Err(error) => Err(error),
             }
         })?;
+    // The renderer's half of a first use or a large change: its textures read (the device's
+    // half is `table_apply.rs`'s line).
+    if used.changes.len() >= LOGGED_CHANGES {
+        let took = started.elapsed().as_secs_f64() * 1e3;
+        let (address, count) = (key.address, used.changes.len());
+        eprintln!("kept table at {address:#x}: {count} changes read in {took:.1} ms");
+    }
     Ok(Bound::Table(used))
 }
 
-thread_local! {
-    /// The program whose resources are being bound, for `owed`'s line (`stage.rs` names it).
-    static PROGRAM: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
-}
-
-/// Names the program whose tables are bound next.
-pub(in crate::services::renderer::gfx10) fn binding(program: String) {
-    PROGRAM.with_borrow_mut(|it| *it = program);
-}
-
-/// An entry of the program's kind that no rule builds yet: the null image until it is built
-/// (lead, 2026-12-06: owed work, counted at first sight). Named once, by its words.
-fn owed((table, element): (u64, u32), words: [u32; 8], reason: &str) -> TableEntry {
-    static NAMED: std::sync::Mutex<Vec<[u32; 8]>> = std::sync::Mutex::new(Vec::new());
-    let first = NAMED.lock().is_ok_and(|mut named| {
-        let new = !named.contains(&words);
-        new.then(|| named.push(words));
-        new
-    });
-    if first {
-        let program = PROGRAM.with_borrow(Clone::clone);
-        eprintln!(
-            "kept table at {table:#x}: entry {element} ({words:08x?}) is null until built, \
-             program {program}: {reason}"
-        );
-    }
-    TableEntry::Null
-}
+/// A use that changes this many entries or more is logged with its cost.
+const LOGGED_CHANGES: usize = 64;
 
 /// A kept table of S#s: each changed S# made as any S# is; a new table brings every element,
 /// the sampler of zeros past them, which an index past the table's whole S#s picks, included.

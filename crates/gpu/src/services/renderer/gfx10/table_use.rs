@@ -6,6 +6,36 @@
 use std::collections::{HashMap, HashSet};
 
 use super::dispatch_images::image_memory;
+use crate::services::renderer::request::TableEntry;
+
+thread_local! {
+    /// The program whose resources are being bound, for `owed`'s line (`stage.rs` names it).
+    static PROGRAM: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// Names the program whose tables are bound next.
+pub(super) fn binding(program: String) {
+    PROGRAM.with_borrow_mut(|it| *it = program);
+}
+
+/// An entry of the program's kind that no rule builds yet: the null image until it is built
+/// (lead, 2026-12-06: owed work, counted at first sight). Named once, by its words.
+pub(super) fn owed((table, element): (u64, u32), words: [u32; 8], reason: &str) -> TableEntry {
+    static NAMED: std::sync::Mutex<Vec<[u32; 8]>> = std::sync::Mutex::new(Vec::new());
+    let first = NAMED.lock().is_ok_and(|mut named| {
+        let new = !named.contains(&words);
+        new.then(|| named.push(words));
+        new
+    });
+    if first {
+        let program = PROGRAM.with_borrow(Clone::clone);
+        eprintln!(
+            "kept table at {table:#x}: entry {element} ({words:08x?}) is null until built, \
+             program {program}: {reason}"
+        );
+    }
+    TableEntry::Null
+}
 
 /// The most reasons of one kind a count names.
 const REASONS: usize = 6;
