@@ -2027,6 +2027,34 @@ element the null descriptor; no image tables on the device is refused by name. T
 elements 0 and 32 of a 40-entry table, each wave its own; a zero entry reads 0. The SDK's
 1.3.268 layer (`VULKAN_SDK`) rejects the device's create info: use the vksdk-x one.
 
+**o3** (`077bc4c2`, owner idle 13 min, no other game, kept awake): past o2's colour mask, to
+555.3 s: n2's draw (`510863a1`, packet word 754) binds **a bindless table of 131,072 T#s at
+`0x100427e420`** (the first table size printed), past `TABLE_ENTRIES_LIMIT` (16,384).
+`650b0cfa`: such a refusal now reads the table and names how many T#s aren't zeros, how many
+differ, how many surfaces they show and their memory (`table_use.rs`; test
+`a_table_of_t_sharps_past_the_limit_is_refused_with_those_in_use`).
+
+**Lead's decision on the table (2026-12-06), not started:** a persistent, renderer-only
+descriptor table. One descriptor-indexing array per guest table address (update-after-bind,
+partially bound, variable count), sized to the table, under the device's
+`maxDescriptorSetUpdateAfterBindSampledImages` and
+`maxPerStageDescriptorUpdateAfterBindSampledImages`, refused by name past them. The module
+indexes it by slot as now; the renderer relinks the table variable's `DescriptorSet` and
+`Binding` decorations into the table's own set (no translator change). One device image per
+distinct T#, made on first use, kept by its words across draws and tables; zero entries the
+null descriptor. Changes only: the write watch (READS.md (g)) on the table's memory, and on a
+change only the entries that differ are read and rewritten. The S# table the same way.
+Measure the first-use and per-draw costs in a run; 30 fps is the bar.
+
+**Handover (next, in order).**
+1. **o4**: `gta6-play` on `650b0cfa` (package relinked with it already), for the table's
+   counts: not zeros, different, surfaces and their MiB. Send them to the lead before building
+   the table; if the distinct images won't fit in VRAM or first use stalls frames badly, the
+   lead revisits AnyPS5's compact array and map (shader + renderer).
+2. Then the persistent table above, and rerun toward 1,500 s.
+3. `os ps5_kernel_internal_queries` `rusage_signals_and_stack_addresses` failed once in a
+   full workspace run ("process CPU time") and passed 3 of 3 alone; no `os` change here.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
