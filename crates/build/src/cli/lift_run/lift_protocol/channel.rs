@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -30,7 +30,7 @@ impl Event {
 
 #[derive(Clone)]
 pub(super) struct Channel {
-    input: Arc<Mutex<ChildStdin>>,
+    input: Arc<Mutex<dyn Write + Send>>,
     pending: SharedPending,
     next: Arc<AtomicU64>,
 }
@@ -39,6 +39,15 @@ impl Channel {
     /// The channel to a guest, reading what it writes; everything that is not an answer goes to
     /// `events`.
     pub(super) fn new(input: ChildStdin, output: ChildStdout, events: Sender<Event>) -> Self {
+        Self::over(input, output, events)
+    }
+
+    /// The same over any pair of pipe ends (a test's guest is a thread, not a process).
+    pub(super) fn over(
+        input: impl Write + Send + 'static,
+        output: impl Read + Send + 'static,
+        events: Sender<Event>,
+    ) -> Self {
         let pending = Arc::new(Mutex::new(BTreeMap::new()));
         let reader_pending = Arc::clone(&pending);
         std::thread::spawn(move || read_frames(output, reader_pending, events));
@@ -93,7 +102,7 @@ impl Channel {
     }
 }
 
-fn read_frames(output: ChildStdout, pending: SharedPending, events: Sender<Event>) {
+fn read_frames(output: impl Read, pending: SharedPending, events: Sender<Event>) {
     let mut output = BufReader::new(output);
     loop {
         let mut line = String::new();

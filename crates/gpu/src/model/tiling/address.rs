@@ -6,6 +6,7 @@
 use super::macro_tile::MacroTile;
 use super::{Arrangement, Level, Order, Surface};
 use crate::constants::tiling::*;
+use crate::model::Error;
 
 /// The bits of an element's place in its micro tile, low to high: an axis (0 x, 1 y, 2 slice)
 /// and which of that coordinate's bits.
@@ -92,5 +93,53 @@ impl Surface {
         let group = u64::from(slice / thickness) * level.slice_bytes * u64::from(thickness);
         let inside = index_in_tile(self.mode.order, self.element_bytes, at);
         group + tile * tile_bytes + u64::from(inside) * bytes
+    }
+
+    /// A level's shown elements, slice after slice as tight rows, out of the surface's bytes.
+    pub fn read_level(&self, bytes: &[u8], level: &Level, swizzle: u32) -> Result<Vec<u8>, Error> {
+        match self.mode.arrangement {
+            Arrangement::Swizzled { mode } => {
+                return self.read_swizzled(bytes, level, (mode, swizzle));
+            }
+            Arrangement::Linear { .. } => return self.read_linear(bytes, level),
+            Arrangement::Macro { .. } | Arrangement::Micro => {}
+        }
+        let size = self.element_bytes as usize;
+        let elements = level.columns as usize * level.rows as usize * level.slices as usize;
+        let mut out = Vec::with_capacity(elements * size);
+        for slice in 0..level.slices {
+            for y in 0..level.rows {
+                for x in 0..level.columns {
+                    let place = level.offset + self.element_offset(level, [x, y, slice], swizzle);
+                    let place = place as usize;
+                    let element = bytes.get(place..place + size).ok_or_else(|| {
+                        Error::Request(format!("a surface's element is past its end: {place:#x}"))
+                    })?;
+                    out.extend_from_slice(element);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// As `read_level`, for a linear surface: each row's elements are side by side in memory
+    /// (`element_offset`), so a row is one copy. A video's planes are read anew every frame.
+    fn read_linear(&self, bytes: &[u8], level: &Level) -> Result<Vec<u8>, Error> {
+        let size = u64::from(self.element_bytes);
+        let row = level.columns as usize * size as usize;
+        let mut out = Vec::with_capacity(row * level.rows as usize * level.slices as usize);
+        for slice in 0..level.slices {
+            for y in 0..level.rows {
+                let line = u64::from(y) * u64::from(level.pitch) * size;
+                let place = level.offset + u64::from(slice) * level.slice_bytes + line;
+                let place = usize::try_from(place).unwrap_or(usize::MAX);
+                let found = place.checked_add(row).and_then(|end| bytes.get(place..end));
+                let found = found.ok_or_else(|| {
+                    Error::Request(format!("a surface's row is past its end: {place:#x}"))
+                })?;
+                out.extend_from_slice(found);
+            }
+        }
+        Ok(out)
     }
 }

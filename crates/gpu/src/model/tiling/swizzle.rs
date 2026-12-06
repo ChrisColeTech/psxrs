@@ -103,6 +103,9 @@ impl Surface {
     }
 
     /// As `read_level`, in swizzle mode `mode`, with the address's pipe and bank XOR `xor`.
+    /// Each bit of an element's place in its block is a parity of its x, y and slice bits, so
+    /// the place is the XOR of the places of (x, 0, 0), (0, y, 0) and (0, 0, slice): each
+    /// column's block and place are worked out once, then each row's, not per element.
     pub(super) fn read_swizzled(
         &self,
         bytes: &[u8],
@@ -113,11 +116,20 @@ impl Surface {
         let size = self.element_bytes as usize;
         let elements = level.columns as usize * level.rows as usize * level.slices as usize;
         let mut out = Vec::with_capacity(elements * size);
+        let [width, height, depth] = swizzle.block;
+        let (block, across) = (swizzle.block_bytes(), u64::from(level.pitch / width));
+        let columns: Vec<(u64, u64)> = (0..level.columns)
+            .map(|x| x + level.tail[0])
+            .map(|x| (u64::from(x / width) * block, swizzle.inside([x, 0, 0])))
+            .collect();
         for slice in 0..level.slices {
-            for y in 0..level.rows {
-                for x in 0..level.columns {
-                    let offset = Self::swizzled_offset(&swizzle, level, [x, y, slice], xor);
-                    let place = (level.offset + offset) as usize;
+            let group = u64::from(slice / depth) * level.layer_bytes;
+            let layer = swizzle.inside([0, 0, slice]) ^ u64::from(xor);
+            for y in (0..level.rows).map(|y| y + level.tail[1]) {
+                let row = level.offset + group + u64::from(y / height) * across * block;
+                let inside = layer ^ swizzle.inside([0, y, 0]);
+                for &(column, across_x) in &columns {
+                    let place = (row + column + (across_x ^ inside)) as usize;
                     let element = bytes.get(place..place + size).ok_or_else(|| {
                         Error::Request(format!("a surface's element is past its end: {place:#x}"))
                     })?;

@@ -174,27 +174,4 @@ impl Surface {
             u32::try_from(swizzle).unwrap_or_default(),
         ))
     }
-
-    /// A level's shown elements, slice after slice as tight rows, out of the surface's bytes.
-    pub fn read_level(&self, bytes: &[u8], level: &Level, swizzle: u32) -> Result<Vec<u8>, Error> {
-        if let Arrangement::Swizzled { mode } = self.mode.arrangement {
-            return self.read_swizzled(bytes, level, (mode, swizzle));
-        }
-        let size = self.element_bytes as usize;
-        let elements = level.columns as usize * level.rows as usize * level.slices as usize;
-        let mut out = Vec::with_capacity(elements * size);
-        for slice in 0..level.slices {
-            for y in 0..level.rows {
-                for x in 0..level.columns {
-                    let place = level.offset + self.element_offset(level, [x, y, slice], swizzle);
-                    let place = place as usize;
-                    let element = bytes.get(place..place + size).ok_or_else(|| {
-                        Error::Request(format!("a surface's element is past its end: {place:#x}"))
-                    })?;
-                    out.extend_from_slice(element);
-                }
-            }
-        }
-        Ok(out)
-    }
 }
