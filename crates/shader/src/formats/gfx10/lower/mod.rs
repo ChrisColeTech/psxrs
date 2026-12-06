@@ -3,6 +3,7 @@
 //! names was checked to mean the same, or the operation has a rule of its own
 //! (`Class::Gfx10`), which no gfx7 rule can take. Everything else is refused.
 
+mod atomic;
 mod compares;
 mod export;
 mod half;
@@ -79,6 +80,7 @@ pub(crate) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         Encoding::Mubuf if typed::small_format(instruction.opcode).is_some() => {
             typed::lower(instruction)
         }
+        Encoding::Mubuf if atomic::is_atomic(instruction.opcode) => atomic::lower(instruction),
         Encoding::Smem | Encoding::Mubuf => memory::lower(instruction),
         Encoding::Mtbuf => typed::lower(instruction),
         Encoding::Vop1 | Encoding::Vop2 | Encoding::Vopc | Encoding::Vop3 => {

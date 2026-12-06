@@ -1,7 +1,11 @@
-//! Image atomics that return nothing (`formats/gfx10/lower/image.rs` lets only those through).
+//! Image atomics of one word whose outcome no order changes (`formats/gfx10/lower/image.rs`
+//! lets only those through). With `glc` the lowering names the data register as the
+//! destination too: it gets the texel the atomic found, 0 where it didn't run.
 
 use crate::constants::gfx10_opcodes::mimg;
-use crate::model::{Error, Instruction, Operand, Operation, ShapedImage, TexelAtomic, ValueId};
+use crate::model::{
+    Error, Instruction, Operand, Operation, ShapedImage, TexelAtomic, ValueId, ValueKind,
+};
 use crate::translate::Translator;
 
 /// The operation of an atomic's opcode.
@@ -39,13 +43,21 @@ impl Translator<'_> {
         self.check_effect(instruction)?;
         let lane = self.lane()?;
         let guard = (self.known(lane) != Some(true)).then_some(lane);
+        let result = match instruction.destination {
+            Operand::None => None,
+            _ => Some(self.word(ValueKind::UpdateResult)?),
+        };
         self.program.block.push(Operation::AtomicTexel {
             image,
             coordinates,
             op,
             value,
             guard,
+            result,
         });
+        if let Some(result) = result {
+            self.write(instruction, instruction.destination, result)?;
+        }
         Ok(())
     }
 }

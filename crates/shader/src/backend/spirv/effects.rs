@@ -146,7 +146,15 @@ impl Emitter<'_> {
                     byte_offset,
                     value,
                     guard,
+                    update: None,
                 } => self.store_dword(*resource, *byte_offset, *value, *guard)?,
+                Operation::StoreDword {
+                    resource,
+                    byte_offset,
+                    value,
+                    guard,
+                    update: Some(update),
+                } => self.update_dword((*resource, *byte_offset, *value), *guard, *update)?,
                 Operation::StoreTexel {
                     image,
                     coordinates,
@@ -160,7 +168,8 @@ impl Emitter<'_> {
                     op,
                     value,
                     guard,
-                } => self.atomic_texel(*image, coordinates, (*op, *value), *guard)?,
+                    result,
+                } => self.atomic_texel(*image, coordinates, (*op, *value), (*guard, *result))?,
                 Operation::Export {
                     target,
                     values,

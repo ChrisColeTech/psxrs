@@ -140,7 +140,7 @@ impl Emitter<'_> {
     }
 
     /// The label of the block being built.
-    fn current_label(&self) -> Result<Word, Error> {
+    pub(super) fn current_label(&self) -> Result<Word, Error> {
         let module = self.builder.module_ref();
         let found = self
             .builder

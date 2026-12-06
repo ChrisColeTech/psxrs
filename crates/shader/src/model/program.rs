@@ -1,4 +1,4 @@
-pub use super::program_records::{ByteRead, RecordAccess, UserWord};
+pub use super::program_records::{ByteRead, DwordUpdate, RecordAccess, UserWord};
 use super::{Error, FormattedLoad, SharedOp, TexelAtomic, ValueId, ValueKind, ValueType, WordPath};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -22,11 +22,13 @@ pub enum ExportTarget {
 /// happens only when it is true. `None` means always.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Operation {
+    /// A dword store, or with `update` an atomic update of the dword.
     StoreDword {
         resource: ValueId,
         byte_offset: ValueId,
         value: ValueId,
         guard: Option<ValueId>,
+        update: Option<DwordUpdate>,
     },
     /// `image_store`: four float channels to the texel at the integer coordinates. A texel
     /// outside the image is not written (the console drops it). `level` is the mip level
@@ -38,14 +40,16 @@ pub enum Operation {
         values: [ValueId; 4],
         guard: Option<ValueId>,
     },
-    /// An image atomic that returns nothing: `op` combines the 32-bit texel at the integer
-    /// coordinates with `value`. A texel outside the image is left alone.
+    /// An image atomic: `op` combines the 32-bit texel at the integer coordinates with
+    /// `value`. A texel outside the image is left alone. With `glc` the texel it found is
+    /// `result` (a `ValueKind::UpdateResult`), 0 where it didn't run.
     AtomicTexel {
         image: ValueId,
         coordinates: Vec<ValueId>,
         op: TexelAtomic,
         value: ValueId,
         guard: Option<ValueId>,
+        result: Option<ValueId>,
     },
     /// Channels the instruction's enable mask leaves out are `None`.
     Export {
@@ -58,7 +62,7 @@ pub enum Operation {
         unless: ValueId,
     },
     /// One dword of the group's shared memory (LDS); past its end nothing happens. An update
-    /// returns the word it found in `result`, a `ValueKind::SharedResult`, when one is read.
+    /// returns the word it found in `result`, a `ValueKind::UpdateResult`, when one is read.
     Shared {
         op: SharedOp,
         dword: ValueId,
@@ -84,8 +88,10 @@ impl Operation {
                 byte_offset,
                 value,
                 guard,
+                update,
             } => [Some(*resource), Some(*byte_offset), Some(*value), *guard]
                 .into_iter()
+                .chain(update.map(|update| Some(update.inside)))
                 .flatten()
                 .collect(),
             Self::StoreTexel {

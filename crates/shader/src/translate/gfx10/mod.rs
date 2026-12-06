@@ -1,6 +1,7 @@
 //! Rules for the operations gfx7 lacks or defines differently. Each is chosen by its row in
 //! the gfx10 opcode table; `formats/gfx10/lower` decides which ones get here.
 
+mod buffer_atomic;
 mod classes;
 mod color;
 mod component;
@@ -171,6 +172,9 @@ impl Translator<'_> {
                 | mubuf::BUFFER_LOAD_USHORT
                 | mubuf::BUFFER_LOAD_SSHORT,
             ) => self.typed_buffer_load(instruction, 1),
+            ("mubuf", number) if number >= mubuf::BUFFER_ATOMIC_SWAP => {
+                self.buffer_atomic(instruction, number)
+            }
             ("mtbuf", number) => {
                 let channels = number.checked_add(1).and_then(|it| u8::try_from(it).ok());
                 let channels = channels.ok_or_else(|| self.untranslated(instruction))?;

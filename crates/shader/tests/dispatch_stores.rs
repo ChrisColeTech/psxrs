@@ -80,10 +80,14 @@ fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
     // gfx10's `s_barrier` has a rule (`gfx10_shared`); gfx7's doesn't.
     let barrier = [OFFSET, 0xbf8a_0000];
     assert!(compile_dispatch(&binary(Generation::Gfx7, ShaderStage::Compute, &barrier)).is_err());
+    // gfx10's buffer atomics have a rule (`gfx10_buffer_atomics`); gfx7's don't.
+    let atomic = [OFFSET, 0xe0c8_1000, 0x8000_0001];
+    let binary_of = |generation| binary(generation, ShaderStage::Compute, &atomic);
+    assert!(compile_dispatch(&binary_of(Generation::Gfx7)).is_err());
+    assert!(compile_dispatch(&binary_of(Generation::Gfx10)).is_ok());
     // Without LDS_SIZE, a data-share store has nothing to store to.
     for (name, words) in [
-        ("buffer_atomic_add", &[0xe0c8_1000, 0x8000_0001][..]),
-        ("ds_write_b32", &[0xd834_0000, 0x0000_0001]),
+        ("ds_write_b32", &[0xd834_0000, 0x0000_0001][..]),
         ("ds_write_b32 gds", &[0xd836_0000, 0x0000_0001]),
         ("ds_append gds", &[0xd8fa_0000, 0]),
     ] {

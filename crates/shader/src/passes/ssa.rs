@@ -24,7 +24,7 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         | ValueKind::FetchedWord { .. }
         | ValueKind::VertexInput { .. }
         | ValueKind::InterpolationSetup { .. }
-        | ValueKind::SharedResult
+        | ValueKind::UpdateResult
         | ValueKind::Attribute { .. } => (WORD, vec![]),
         ValueKind::SharedWord { .. } => (WORD, vec![WORD]),
         ValueKind::Flag(_) => (BIT, vec![]),
@@ -73,16 +73,29 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
         Some(guard) => require(program, *guard, ValueType::Bool),
         None => Ok(()),
     };
+    // What an update found is defined by that update.
+    let found = |result: Option<ValueId>| match result {
+        Some(result) if program.value(result)?.kind != ValueKind::UpdateResult => {
+            let text = format!("value {} is not an update's result", result.0);
+            Err(Error::InvalidIr(text))
+        }
+        _ => Ok(()),
+    };
     match operation {
         Operation::StoreDword {
             resource,
             byte_offset,
             value,
             guard,
+            update,
         } => {
             require(program, *resource, ValueType::Buffer)?;
             require(program, *byte_offset, ValueType::U32)?;
             require(program, *value, ValueType::U32)?;
+            if let Some(update) = update {
+                require(program, update.inside, ValueType::U32)?;
+                found(update.result)?;
+            }
             guarded(guard)
         }
         Operation::StoreTexel {
@@ -106,12 +119,14 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
             coordinates,
             value,
             guard,
+            result,
             ..
         } => {
             require(program, *image, ValueType::Image)?;
             for word in coordinates.iter().chain([value]) {
                 require(program, *word, ValueType::U32)?;
             }
+            found(*result)?;
             guarded(guard)
         }
         Operation::Export { values, guard, .. } => {
@@ -130,12 +145,7 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
         } => {
             require(program, *dword, ValueType::U32)?;
             require(program, *value, ValueType::U32)?;
-            if let Some(result) = result
-                && program.value(*result)?.kind != ValueKind::SharedResult
-            {
-                let text = format!("value {} is not a shared update's result", result.0);
-                return Err(Error::InvalidIr(text));
-            }
+            found(*result)?;
             guarded(guard)
         }
         Operation::Barrier { after, .. } if *after as usize > program.values.len() => Err(

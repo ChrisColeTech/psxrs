@@ -35,9 +35,9 @@ fn shape(instruction: &gfx10::Instruction, dimension: Dimension) -> Result<Image
     }
 }
 
-/// An image atomic with a rule: one 32-bit word, nothing returned (`glc` would return the
-/// texel's old value), and an outcome no order of threads changes: swap, compare-swap,
-/// increment and decrement are refused by name.
+/// An image atomic with a rule: one 32-bit word and an outcome no order of threads changes:
+/// swap, compare-swap, increment and decrement are refused by name. `glc` returns the texel
+/// it found, that of one order of the atomics, as on the console (the lead, 2026-12-05).
 fn check_atomic(
     instruction: &gfx10::Instruction,
     control: &gfx10::ImageControl,
@@ -52,8 +52,6 @@ fn check_atomic(
         "its outcome depends on the order threads run it in: no rule"
     } else if control.data_mask != 1 {
         "a 64-bit atomic has no rule"
-    } else if control.globally_coherent {
-        "glc returns the texel's old value: no rule"
     } else {
         return Ok(());
     };
@@ -136,6 +134,10 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     }
     if let Some(data) = data {
         lowered.sources[1] = operands::source(data);
+        // An atomic with `glc` writes what it found to its data register.
+        if atomic && control.globally_coherent {
+            lowered.destination = operands::source(data);
+        }
     }
     lowered.control = Control::ShapedImage(ShapedImage {
         shape,

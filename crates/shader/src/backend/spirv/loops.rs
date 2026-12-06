@@ -77,13 +77,21 @@ impl Emitter<'_> {
         let program = self.program;
         let (mut value, mut effect) = (values.start, effects.start);
         for index in effects.clone() {
+            let found = |operation: &Operation| match operation {
+                Operation::Shared { result, .. } | Operation::AtomicTexel { result, .. } => *result,
+                Operation::StoreDword {
+                    update: Some(update),
+                    ..
+                } => update.result,
+                _ => None,
+            };
             let split = match program.block.get(index) {
                 Some(Operation::Barrier { after, .. }) => *after as usize,
-                Some(Operation::Shared {
-                    result: Some(result),
-                    ..
-                }) => result.0 as usize,
-                _ => continue,
+                Some(operation) => match found(operation) {
+                    Some(result) => result.0 as usize,
+                    None => continue,
+                },
+                None => continue,
             };
             let split = split.clamp(value, values.end);
             self.values(value..split)?;

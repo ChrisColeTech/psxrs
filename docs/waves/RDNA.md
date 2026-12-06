@@ -2077,3 +2077,49 @@ subgroup's first active invocation gives the same value in the first case; in a 
 would pick per half. Recommendation: allow it in pixel programs of waves of 32 (one subgroup)
 with that argument recorded, keep waves of 64 refused.
 
+## W-BUFFERS batch 13 plan: buffer atomics (2026-12-05), base `319538a9`
+
+Base counts (`319538a9`, run again here): compute 651 of 3,822 dispatchable (5 + 646),
+graphics 2,368 of 14,518 passing `spirv-val` (2,373 with the 5 compute), scan 2,410 compute and
+5,680 pixel programs with a rule for every instruction; PS4 `348123fa99a19c2e`.
+
+**Lead decisions (2026-12-05):** `v_readfirstlane_b32` in pixel programs of waves of 32 is
+allowed (the device subgroup's first active invocation is the console's first lane); waves of
+64 stay refused. A buffer or image atomic that returns the old value (`glc`) is allowed: the
+console orders a dispatch's atomics in no fixed way, so the value each lane gets is that of
+one valid order of them.
+
+**What GTA VI does** (scan at `319538a9`; listings of 40 blocked programs): `buffer_atomic_add`
+in 682 compute programs (434 blocked by it alone), `umin` 316, `or` 50, `fmin`/`fmax` 48,
+`umax` 40 (and 196 pixel programs blocked only by `umax`), `cmpswap` 27, `sub` 14, `and` 9,
+`or_x2` 12. Forms: `v, v, s[..], 0 idxen` (most), `... idxen glc`, `v, off, s[..], 0
+offset:N [glc]` (a counter; `glc` gives a slot), `v, v, s[..], 0 offen` (umin, swap).
+
+**The range.** The address is a loaded index or offset, so no rule over the thread numbers can
+place it. The console drops an atomic out of its V#'s range (and a `glc` one returns 0:
+rps5e `ps5gpu/src/shader/memory.rs:1645-1668`, reference-matched); the module does the same:
+1. The translator computes the console's rule from the V#'s words: with a stride, the
+   record's index below the record count and the offset's 4 bytes inside the stride (range
+   check 0; without `idxen` the index is 0); without one, the 4 bytes at the byte address
+   inside the record count (range check 3). A scalar offset other than 0 is refused. The
+   update runs only where that holds and the lane is on.
+2. The dispatch's check, per atomic: the binding holds the whole range the V# names; a V#
+   with a stride has range check 0, or 1 with the offset inside the stride for every thread
+   (then both checks agree); a raw V# has check 3, or 1/2 with every thread's dword inside
+   the records; an index with no stride is refused.
+
+**Races.** Atomics through one binding may meet (the image rule); a load or a plain store
+through memory an atomic binding overlaps is refused, as for any store.
+
+**Rows:** `add`, `sub`, `smin`, `umin`, `smax`, `umax`, `and`, `or`, `xor`, with or without
+`glc`. `swap`, `cmpswap`, `inc`, `dec` (their outcome depends on the order), `fmin`/`fmax`
+and the `_x2` forms are decoded and refused by name. Image atomics with `glc` take the same
+result rule.
+
+**Expected files:** `data/gfx10_opcodes.tsv` (rows), `formats/gfx10/lower/memory.rs`
+(lowering), `translate/gfx10/buffer_atomic.rs` (new), `model/program.rs` (the update on
+`StoreDword`, so the renderer's exhaustive match stays as it is), `model/memory_access.rs`,
+`model/dispatch_races.rs` or a new `dispatch_atomics.rs`, `backend/spirv/` (the atomic and
+its result), `passes/ssa.rs`, `backend/spirv/loops.rs` (a result splits a stretch); tests
+`shader gfx10_buffer_atomics`, device `gpu gfx10_buffer_atomics`.
+

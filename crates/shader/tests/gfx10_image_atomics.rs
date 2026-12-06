@@ -59,14 +59,31 @@ fn atomics_of_many_threads_on_one_texel_pass_the_check() {
     assert!(support::spirv_val(&spirv.expect("checked")), "spirv-val");
 }
 
+/// image_atomic_umax v3, v[4:5], s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_2D glc, then v_add_u32 v3,
+/// 1, v3 and v_mov_b32 v6, v3: the texel each thread found is written to v3 and used.
+#[test]
+fn an_atomic_with_glc_returns_the_texel_it_found() {
+    let words = [0xf05c_2108, 0x0000_0304, 0x4a06_0681, 0x7e0c_0303];
+    let module = compiled(&words).expect("compiles");
+    let results = (module.program().block.iter()).filter(|effect| {
+        matches!(
+            effect,
+            Operation::AtomicTexel {
+                result: Some(_),
+                ..
+            }
+        )
+    });
+    assert_eq!(results.count(), 1);
+    let size = DispatchSize::Groups([1, 1, 1]);
+    let spirv = support::dispatch::run(&module, size, &USER_DATA, |it| it.spirv.to_vec());
+    assert!(support::spirv_val(&spirv.expect("checked")), "spirv-val");
+}
+
 #[test]
 fn atomics_without_a_rule_are_refused_by_name() {
     for (words, part) in [
-        // glc, a 64-bit maximum, a swap
-        (
-            [0xf05c_2108, 0x0000_0304],
-            "glc returns the texel's old value",
-        ),
+        // a 64-bit maximum, a swap
         ([0xf05c_0308, 0x0000_0204], "a 64-bit atomic"),
         (
             [0xf03c_0108, 0x0000_0304],
