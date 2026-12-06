@@ -1,6 +1,9 @@
 //! PS5 texture bindings: exact rendered targets, or checked guest textures through the shared
 //! write-watch path. Only the full-read fallback contributes texture-read counts and time.
 
+#[path = "texture_keys.rs"]
+mod texture_keys;
+
 use os::GuestAccess;
 use shader::ImageShape;
 
@@ -61,6 +64,7 @@ fn in_memory(
     memory: &dyn GuestAccess,
     kept: Lookup<'_>,
 ) -> Result<Bound, Error> {
+    let image = texture_keys::uncompressed(image, memory)?;
     let texture = image.in_memory().map_err(Error::Unsupported)?;
     let (key, view) = textures::texture(&texture, shape)?;
     let length = key.surface.layout()?.bytes;

@@ -7,7 +7,7 @@
 
 use os::GuestAccess;
 
-use super::super::{DeviceRenderer, draw_log};
+use super::super::DeviceRenderer;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Target, UNCOMPRESSED_KEY};
 
@@ -20,12 +20,11 @@ impl DeviceRenderer {
         guest: &dyn GuestAccess,
     ) -> Result<(), Error> {
         let at = target.address;
-        draw_log::note(|| {
-            format!(
-                "the target at {at:#x} is put in memory: {:?}",
-                target.layout
-            )
-        });
+        // One line for the log: a read-back is rare, and what follows depends on it.
+        eprintln!(
+            "the target at {at:#x} is put in memory: {:?}",
+            target.layout
+        );
         self.rendered.forget(at);
         let surface = target.surface()?;
         let layout = surface.layout()?;

@@ -58,15 +58,16 @@ fn a_thread_spinning_in_a_known_function_is_sampled_there() {
         sampling.watch(7, thread);
         let ticker = Ticker::every(words::TICK_MICROS).expect("timer");
         let begin = Instant::now();
+        let modules = Modules::default();
         for _ in 0..300 {
             ticker.wait();
-            sampling.take(&symbols);
+            sampling.take(&symbols, &modules);
         }
         let took = begin.elapsed();
         marks::enable();
         marks::enter(7, 1, 0x1_4000_0def);
         for _ in 0..50 {
-            sampling.take(&symbols);
+            sampling.take(&symbols, &modules);
         }
         marks::leave(7);
         stop.store(true, Ordering::Relaxed);

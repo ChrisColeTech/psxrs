@@ -107,6 +107,11 @@ impl Image {
         })
     }
 
+    /// The bytes of one element (a texel, or a compressed format's block).
+    pub fn element_bytes(&self) -> u32 {
+        self.texel
+    }
+
     /// The texture as the PS4's texture code reads it from memory: in a swizzle mode
     /// (`GFX10_SWIZZLES`, `tiling::Swizzle`), or in linear rows, which the PS4's general linear
     /// mode has when the pitch is this one. **A linear row is padded to 256 bytes.** Word 4,

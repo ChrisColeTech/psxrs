@@ -1,0 +1,91 @@
+#![allow(clippy::expect_used)]
+
+//! A T# in memory read through DCC keys: read as it is only when every key says uncompressed.
+
+use os::watch::Watched;
+use os::{GuestAccess, RegistryError};
+
+use super::uncompressed;
+use crate::model::gfx10::descriptors::Image;
+
+const AT: u64 = 0x10_0000;
+const KEYS: u64 = 0x20_0000;
+
+/// Memory whose key bytes are `keys`, the first of them `first`; it records each read.
+struct Keys {
+    first: u8,
+    rest: u8,
+    reads: std::sync::Mutex<Vec<(u64, usize)>>,
+}
+
+impl GuestAccess for Keys {
+    fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
+        self.reads
+            .lock()
+            .expect("reads")
+            .push((address, bytes.len()));
+        bytes.fill(self.rest);
+        if let Some(first) = bytes.first_mut() {
+            *first = self.first;
+        }
+        Ok(())
+    }
+    fn write(&self, _: u64, _: &[u8]) -> Result<(), RegistryError> {
+        unreachable!("nothing is written")
+    }
+    fn watch(&self, _: u64, _: u64, _: Option<os::watch::Stamp>) -> Watched {
+        unreachable!("nothing is watched")
+    }
+}
+
+/// An 8_8_8_8 T# of 1024 x 1024 in render blocks with DCC keys at `KEYS` (word 6 bit 21
+/// compressed, the keys' address in words 6 and 7 as GTA VI's).
+fn compressed() -> Image {
+    let words = [
+        (AT >> 8) as u32,
+        56 << 20 | 3 << 30,
+        0xff | 1023 << 14,
+        0x91b0_0fac,
+        0,
+        0x0070_0000,
+        0x0020_0000 | ((KEYS >> 8) as u32 & 0xff) << 24,
+        (KEYS >> 16) as u32,
+    ];
+    let image = Image::from_words(words).expect("a T#");
+    assert_eq!(image.keys, KEYS);
+    image
+}
+
+fn memory(first: u8, rest: u8) -> Keys {
+    Keys {
+        first,
+        rest,
+        reads: Default::default(),
+    }
+}
+
+/// All 0xff: the T# is read from memory without its keys; the keys read are 2 x 2 blocks of
+/// 4 KiB (512 x 512 texels each).
+#[test]
+fn keys_that_all_say_uncompressed_are_read_as_memory() {
+    let memory = memory(0xff, 0xff);
+    let image = uncompressed(&compressed(), &memory).expect("uncompressed");
+    assert_eq!(image.keys, 0);
+    assert_eq!(image.texture.address, AT);
+    assert_eq!(*memory.reads.lock().expect("reads"), [(KEYS, 4 * 0x1000)]);
+}
+
+/// Any other key is refused by name with the codes found; a T# without keys reads none.
+#[test]
+fn any_other_key_is_refused_with_the_codes() {
+    let error = uncompressed(&compressed(), &memory(0x00, 0xff)).expect_err("refused");
+    let text = error.to_string();
+    for part in ["0x100000", "0x200000", "0x00 x 1", "0xff x 16383"] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    let mut plain = compressed();
+    plain.keys = 0;
+    let memory = memory(0, 0);
+    uncompressed(&plain, &memory).expect("no keys");
+    assert!(memory.reads.lock().expect("reads").is_empty());
+}

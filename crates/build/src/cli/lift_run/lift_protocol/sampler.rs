@@ -6,8 +6,10 @@
 //! at its end, a `lift sample` line per thread gives its samples by kind and its top places.
 //! The image isn't changed: the runner's code and its symbols are read as they are.
 
+pub(crate) mod exports;
 pub(crate) mod identify;
 pub(crate) mod marks;
+pub(crate) mod modules;
 pub(crate) mod symbols;
 pub(crate) mod tally;
 

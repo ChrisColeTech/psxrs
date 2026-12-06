@@ -9,6 +9,8 @@ mod guest_process;
 mod guest_view;
 mod job;
 mod memory;
+#[cfg(windows)]
+mod process_modules;
 mod slots;
 mod thread_sample;
 mod ticker;
@@ -26,6 +28,8 @@ pub use guest_process::ProcessMemory;
 pub use guest_view::GuestView;
 pub use job::confine_children;
 pub use memory::available_bytes;
+#[cfg(windows)]
+pub use process_modules::modules_of;
 #[cfg(windows)]
 pub use slots::{SlotRequest, Slots};
 #[cfg(all(test, windows))]

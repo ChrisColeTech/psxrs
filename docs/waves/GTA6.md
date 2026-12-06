@@ -1352,6 +1352,51 @@ target, it was before; one naming a level past the held one is). Device run of t
 failure the stale test above, no validation message, every device on PCI bus 04; after it,
 `gfx10_textured` 3 of 3 and the new device test pass with the layer silent.
 
+**Runs.** v2 (`ae1a2881` host, 500 s): past u13's stop; the read-back's line names the target
+(3840 x 2160, mode 27, `8_8_8_8` UNORM, no DCC). Stop at 413 s: the final draw of a frame
+into display buffer 1 samples a 4K texture at `0x105ef60000` through DCC keys at
+`0x1060220000`, memory no target of ours covers ("a texture in memory ... read through DCC
+keys"). v3 (sampler on thread 1) stopped there too, at 432 s.
+
+3. **A T# in memory read through DCC keys** (`gpu` `renderer/gfx10/texture_keys.rs`). Its
+   keys are read: when every one says uncompressed (0xff, rps5e `dcc.rs:21`), the texels in
+   memory are the texture and it is read as any other; any other key is still refused by
+   name, now with the codes found (`0x00 x 1, 0xff x 16383`). Keys are sized for four-byte
+   texels (rps5e `render/mod.rs:522-534`); other texels are refused by name. Tests
+   `texture_keys` (all 0xff: read without keys, 2 x 2 key blocks read; one 0x00: refused
+   with the counts; no keys: nothing read). Not yet run past 413 s.
+
+### Where the loading frames go (lead's request; v3-v8, bus 04, 150 s, the first load)
+
+Steady 30.0 fps (median 33.3 ms) at the menus. The loads (90-130 s, 270-300 s, 330-360 s)
+run at 10.0 fps: frame intervals p10 96, p50 102, p90 107 ms (v8), a fixed period, not
+varying work. Host GPU work in those frames is about 5 ms (`frames.csv`). Machine load
+beside the runs (other processes included, the shader agent's coverage test among them):
+2-7 of 24 cores; lift-image 1.3-1.9 cores, psxrs-build 0.6-1.5.
+
+The sampler now names samples outside the image by module and nearest export
+(`cli/lift_run/lift_protocol/sampler/{modules,exports}.rs`, `platform/process_modules.rs`):
+GTA VI's lifted code is in `lift-part-NN.dll`s, which the image's symbol table doesn't cover,
+so it was all "outside" before. Per 10 s during the first load:
+
+| Thread | Where |
+|---|---|
+| 19 (render) | 37-41% `ntdll!ZwWaitForAlertByThreadId` (an in-image condition wait, `runner_transport_c/sync.rs`), 36-42% `ZwYieldExecution` (the guest's own `scePthreadYield`, answered in the image) from the loop `f_140255cc0`, 7-10% `lx_host_import`; lifted work under 2%; HLE 0.2% |
+| 1 (main) | the load: polls an APR read's completion word with `usleep` (from `1483f97f4`), waits on a semaphore (`140e8c2fd`); lifted work about 36% at most |
+| 2, 9, 21, 41, 46, 48 | 95-100% in waits (event flags, semaphores, `usleep` polls) |
+| 34, 14 | audio (`sceAudioOut2ContextPush`, `usleep`) |
+
+So in a load the render thread waits on a condition that times out after 100 ms and draws
+the loading screen: the game's own pacing while the main thread loads. The cost is the
+load's length (about 40-50 s for the first), and the main thread spends it waiting on APR
+reads. Two timing causes were tried and **ruled out** (both reverted): `usleep` of
+microseconds took 1.2 ms (a timer tick) and was made exact by yielding (914,467 polls in 10
+s instead of 7,933): no change; the APR worker's 100 us re-check of a blocked wait (also a
+tick) made a yield for its first 2 ms: no change, 10.0 fps and the same load length.
+**Next:** time the APR queue itself (what each submission's waits wait for: counters,
+guest words, or GPU labels written by the gfx queue, which runs only when the render thread
+submits, once per 100 ms frame in a load).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

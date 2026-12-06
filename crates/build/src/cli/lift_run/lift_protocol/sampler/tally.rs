@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use super::marks::Mark;
+use super::modules::Modules;
 use super::symbols::{Place, Symbols};
 
 /// Where one sample was.
@@ -14,17 +15,19 @@ pub(crate) enum Key {
     Lifted(u64),
     /// In the runner, by symbol index.
     Image(usize),
-    /// In a system library, outside any import.
-    Outside,
+    /// In a system library or a lifted part, outside any import, by module and export
+    /// (`modules.rs`).
+    Outside(u16, u32),
 }
 
 impl Key {
-    pub(crate) fn of(mark: Option<Mark>, place: Place) -> Self {
+    /// `module` is the module and export of a place outside the image.
+    pub(crate) fn of(mark: Option<Mark>, place: Place, module: (u16, u32)) -> Self {
         match (mark, place) {
             (Some(mark), _) => Self::Import(mark),
             (None, Place::Lifted(address)) => Self::Lifted(address),
             (None, Place::Image(index)) => Self::Image(index),
-            (None, Place::Outside) => Self::Outside,
+            (None, Place::Outside) => Self::Outside(module.0, module.1),
         }
     }
 }
@@ -40,6 +43,7 @@ pub(crate) struct Tally {
 pub(crate) struct Names<'a> {
     pub symbols: &'a Symbols,
     pub imports: &'a [String],
+    pub modules: &'a Modules,
 }
 
 fn percent(part: u64, whole: u64) -> f64 {
@@ -94,7 +98,7 @@ impl Tally {
         let hle = self.share(|key| matches!(key, Key::Import(_)));
         let lifted = self.share(|key| matches!(key, Key::Lifted(_)));
         let image = self.share(|key| matches!(key, Key::Image(_)));
-        let outside = self.share(|key| matches!(key, Key::Outside));
+        let outside = self.share(|key| matches!(key, Key::Outside(..)));
         let top: Vec<String> = self
             .top(shown)
             .into_iter()
@@ -125,7 +129,9 @@ pub(crate) fn label(key: Key, names: &Names<'_>) -> String {
         }
         Key::Lifted(address) => format!("f_{address:x}"),
         Key::Image(index) => format!("runner {}", names.symbols.name(index)),
-        Key::Outside => "outside".to_owned(),
+        Key::Outside(module, export) => {
+            format!("outside {}", names.modules.name((module, export)))
+        }
     }
 }
 

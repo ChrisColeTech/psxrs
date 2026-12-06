@@ -6,13 +6,15 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
+use super::exports::Exports;
 use super::identify::{self, Slots};
 use super::marks;
+use super::modules::{Loaded, Modules};
 use super::symbols::Symbols;
 use super::tally::{Key, Names, Tally};
 use crate::cli::lift_run::lift_protocol::trace;
 use crate::constants::sample as words;
-use crate::services::platform::{ProcessMemory, SampledThread, Ticker, threads_of};
+use crate::services::platform::{ProcessMemory, SampledThread, Ticker, modules_of, threads_of};
 
 /// The guest process and the guest threads to sample in it.
 pub(crate) struct Guest {
@@ -39,14 +41,15 @@ impl Sampling {
     }
 
     /// One sample of each thread; a thread that can't be read any more (it ended) is dropped.
-    pub(crate) fn take(&mut self, symbols: &Symbols) {
+    pub(crate) fn take(&mut self, symbols: &Symbols, modules: &Modules) {
         let (rows, totals) = (&mut self.rows, &mut self.totals);
         self.targets.retain(|(guest, thread)| {
             let Ok(rip) = thread.rip() else {
                 trace::write(&format!("lift sample: guest thread {guest} ended\n"));
                 return false;
             };
-            let key = Key::of(marks::current(*guest), symbols.place(rip));
+            let place = symbols.place(rip);
+            let key = Key::of(marks::current(*guest), place, modules.place(rip));
             rows.entry(*guest).or_default().add(key);
             totals.entry(*guest).or_default().add(key);
             true
@@ -68,10 +71,21 @@ impl Sampling {
 
 /// The thread's body: samples until `stop` is set.
 pub(crate) fn sample(guest: Guest, symbols: Symbols, imports: Vec<String>, stop: Arc<AtomicBool>) {
-    let names = Names {
-        symbols: &symbols,
-        imports: &imports,
+    let mut modules = Modules::default();
+    let read_modules = |modules: &mut Modules| match modules_of(guest.pid) {
+        Ok(loaded) => {
+            let loaded = loaded.into_iter().map(|it| Loaded {
+                base: it.base,
+                bytes: it.bytes,
+                name: it.name,
+                path: it.path,
+            });
+            let read = |path: &str| Exports::read(&std::fs::read(path).unwrap_or_default());
+            modules.update(loaded, read);
+        }
+        Err(error) => trace::write(&format!("lift sample: {error}\n")),
     };
+    read_modules(&mut modules);
     let ticker = match Ticker::every(words::TICK_MICROS) {
         Ok(ticker) => ticker,
         Err(error) => return trace::write(&format!("lift sample: no timer: {error}\n")),
@@ -96,18 +110,29 @@ pub(crate) fn sample(guest: Guest, symbols: Symbols, imports: Vec<String>, stop:
             trace::write(&format!("lift sample: {error}\n"));
             last_error = error;
         }
-        sampling.take(&symbols);
+        sampling.take(&symbols, &modules);
         tick += 1;
         let now = begin.elapsed().as_millis() as u64;
         if now - row_from >= words::ROW_MS {
+            let names = Names {
+                symbols: &symbols,
+                imports: &imports,
+                modules: &modules,
+            };
             for line in sampling.row_lines(&names) {
                 let length = now - row_from;
                 trace::write(&format!("lift sample {now} ms: {length} ms, {line}\n"));
             }
             row_from = now;
+            read_modules(&mut modules);
         }
     }
     let now = begin.elapsed().as_millis() as u64;
+    let names = Names {
+        symbols: &symbols,
+        imports: &imports,
+        modules: &modules,
+    };
     for (&id, tally) in sampling.totals() {
         let line = tally.line(id, words::TOP, &names);
         trace::write(&format!(
