@@ -11,7 +11,7 @@ use super::depth_clamp;
 use super::device_features::Supported;
 
 /// How many optional extensions there are.
-pub(super) const COUNT: usize = 6;
+pub(super) const COUNT: usize = 7;
 
 /// The extensions that only some devices have, in the order that `listed` answers.
 pub(super) const OPTIONAL: [&CStr; COUNT] = [
@@ -21,6 +21,7 @@ pub(super) const OPTIONAL: [&CStr; COUNT] = [
     ash::khr::maintenance5::NAME,
     ash::khr::fragment_shader_barycentric::NAME,
     ash::ext::external_memory_host::NAME,
+    ash::ext::mesh_shader::NAME,
 ];
 
 /// The features of optional extensions that are turned on when the device is made.
@@ -32,6 +33,8 @@ pub(super) struct Chained {
     /// `bufferDeviceAddress`, for guest memory read by address (`guest_imports.rs`), and the
     /// arrays of images a bindless table needs (`Supported::image_tables`).
     addresses: vk::PhysicalDeviceVulkan12Features<'static>,
+    /// Mesh programs, for fast-launch draws (`mesh.rs`).
+    mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT<'static>,
 }
 
 impl Chained {
@@ -44,6 +47,7 @@ impl Chained {
             barycentric: vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR::default()
                 .fragment_shader_barycentric(true),
             addresses: vk::PhysicalDeviceVulkan12Features::default().buffer_device_address(true),
+            mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT::default().mesh_shader(true),
         }
     }
 
@@ -75,6 +79,9 @@ impl Chained {
             .shader_sampled_image_array_non_uniform_indexing = on(supported.image_tables);
         if supported.guest_addresses || supported.image_tables {
             info = info.push_next(&mut self.addresses);
+        }
+        if supported.mesh.is_some() {
+            info = info.push_next(&mut self.mesh);
         }
         info
     }

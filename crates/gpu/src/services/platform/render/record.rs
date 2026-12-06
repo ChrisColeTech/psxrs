@@ -36,6 +36,7 @@ pub(super) fn check(
     objects: &DrawObjects,
     targets: &HashMap<u64, Target>,
 ) -> Result<(), Error> {
+    super::mesh_draw::grid(request, &objects.context)?;
     let drawn_into = [request.color, request.depth.map(|depth| depth.target)];
     let drawn_into = || drawn_into.iter().flatten().map(|spec| spec.address);
     let sampled = &objects.sampled_targets;
@@ -140,6 +141,7 @@ pub(super) fn draw(
         .map(|place| (place.buffer, (place.offset, place.size)))
         .unzip();
     let (offsets, sizes): (Vec<_>, Vec<_>) = places.into_iter().unzip();
+    let mesh = super::mesh_draw::grid(request, &objects.context)?;
     // SAFETY: the buffer is recording; the pipeline, sets and views are owned by `objects` and
     // the targets, and the buffer by the draw memory, which all outlive the submission; the
     // arrays above live through the calls that read them; the targets are in the layouts the
@@ -159,6 +161,7 @@ pub(super) fn draw(
         }
         let (count, instances) = (request.count, request.instances);
         match (&objects.index_buffer, &request.indices) {
+            _ if let Some((tasks, grid)) = mesh => super::mesh_draw::record(tasks, buffer, grid),
             (Some(indices), Some((_, width))) => {
                 device.cmd_bind_index_buffer(buffer, indices.buffer, indices.offset, *width);
                 device.cmd_draw_indexed(buffer, count, instances, 0, request.vertex_offset, 0);
