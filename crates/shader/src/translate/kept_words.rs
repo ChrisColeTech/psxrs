@@ -27,11 +27,19 @@ use crate::model::{Error, Generation, Instruction, Operand, ValueId, ValueType};
 /// The word `operand` held before masks replaced it: the register now holds `value`, written
 /// under the predicates `guards`.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct KeptWord {
+struct KeptWord {
     operand: Operand,
     value: ValueId,
     guards: Vec<ValueId>,
     word: ValueId,
+}
+
+/// The register file's part of this: each register's kept word, and the SCC bits branches
+/// have taken their way by (the wave's on the hardware: `flow.rs` `taken`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct KeptWords {
+    words: Vec<KeptWord>,
+    pub scc_branches: Vec<ValueId>,
 }
 
 impl Translator<'_> {
@@ -65,12 +73,9 @@ impl Translator<'_> {
         old: Option<ValueId>,
         (value, stored, guard): (ValueId, ValueId, ValueId),
     ) -> Result<(), Error> {
-        let index = self
-            .registers
-            .kept
-            .iter()
-            .position(|it| it.operand == operand);
-        let earlier = index.map(|index| self.registers.kept.swap_remove(index));
+        let words = &mut self.registers.kept.words;
+        let index = words.iter().position(|it| it.operand == operand);
+        let earlier = index.map(|index| words.swap_remove(index));
         let Some(old) = old else {
             return Ok(());
         };
@@ -90,7 +95,7 @@ impl Translator<'_> {
             }
             _ => None,
         };
-        self.registers.kept.extend(kept);
+        self.registers.kept.words.extend(kept);
         Ok(())
     }
 
@@ -111,11 +116,8 @@ impl Translator<'_> {
         if self.binary.generation != Generation::Gfx10 {
             return Ok(None);
         }
-        let kept = self.registers.kept.iter();
-        let Some(kept) = kept
-            .into_iter()
-            .find(|it| it.operand == operand && it.value == value)
-        else {
+        let mut kept = self.registers.kept.words.iter();
+        let Some(kept) = kept.find(|it| it.operand == operand && it.value == value) else {
             return Ok(None);
         };
         let word = self.program.value(kept.word)?;
@@ -149,7 +151,7 @@ impl Translator<'_> {
             let branched = |bit: &ValueId| sides().any(|side| decides(*bit, side));
             if others.is_empty() {
                 continue;
-            } else if self.registers.scc_branches.iter().any(branched) {
+            } else if self.registers.kept.scc_branches.iter().any(branched) {
                 return Ok(Some(None));
             } else if self.same_in_every_lane(part, None)? {
                 return Ok(Some(Some(part)));

@@ -41,6 +41,7 @@ impl Translator<'_> {
             let kept = Kept {
                 value: Some(value),
                 written: self.active,
+                at: instruction.offset,
             };
             self.registers.spills.insert(base, kept);
             return Ok(());
@@ -49,6 +50,7 @@ impl Translator<'_> {
         let Some(Kept {
             value: Some(value),
             written,
+            ..
         }) = found
         else {
             let reason = format!("reads the spill at {base:#x}, which nothing wrote");

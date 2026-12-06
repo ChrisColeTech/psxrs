@@ -68,7 +68,7 @@ impl Translator<'_> {
         if register == Operand::Scc {
             // As a lane in this block sees it (`scalar_seen`), which the edges' AND folds to.
             let seen = self.scalar_seen(bit);
-            self.registers.scc_branches.extend([bit, seen]);
+            self.registers.kept.scc_branches.extend([bit, seen]);
         }
         if when_set { Ok(bit) } else { self.not(bit) }
     }

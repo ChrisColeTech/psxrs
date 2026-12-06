@@ -13,6 +13,7 @@ pub(crate) struct Block {
     pub successors: Vec<usize>,
 }
 
+#[derive(Default)]
 pub(crate) struct Graph {
     pub blocks: Vec<Block>,
 }

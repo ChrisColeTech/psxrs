@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::ancillary::ancillary;
-use super::kept_words::KeptWord;
+use super::kept_words::KeptWords;
 use crate::constants::{
     PS_INPUT_ANCILLARY_BIT, PS_INPUT_BITS, PS_INPUT_POSITION_FIRST, PS_INPUT_POSITION_LAST,
     PS_INPUT_PULL_MODEL_BIT, PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT, USER_DATA_SGPRS,
@@ -44,10 +44,8 @@ pub(super) struct Registers {
     /// `Operand::Selected`: an SDWA instruction's selected sources and its unplaced result,
     /// for that instruction only (`sdwa.rs`).
     pub selected: [Slot; 3],
-    /// Words a write under a predicate replaced with a value of another type (`kept_words.rs`).
-    pub kept: Vec<KeptWord>,
-    /// The SCC bits branches have taken their way by: the wave's on the hardware.
-    pub scc_branches: Vec<ValueId>,
+    /// Words masks replaced, and the SCC bits branches took (`kept_words.rs`).
+    pub kept: KeptWords,
 }
 
 /// One lane `v_writelane_b32` wrote: a word, a lane bit, or (`None`) the high half of a lane
@@ -56,6 +54,8 @@ pub(super) struct Registers {
 pub(super) struct Kept {
     pub value: Option<ValueId>,
     pub written: ValueId,
+    /// The writing instruction's byte offset.
+    pub at: usize,
 }
 
 /// `SPI_PS_INPUT_ENA` bits 0..=6 select barycentric pairs; bit 3 is the three-register pull model.
@@ -163,8 +163,7 @@ impl Registers {
             lanes: BTreeMap::new(),
             spills: BTreeMap::new(),
             selected: [Slot::Undefined, Slot::Undefined, Slot::Undefined],
-            kept: Vec::new(),
-            scc_branches: Vec::new(),
+            kept: KeptWords::default(),
         }
     }
 

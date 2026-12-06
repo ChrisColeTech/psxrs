@@ -2787,4 +2787,49 @@ leave its high register pending, and a 64-bit mask read should refuse a pending 
 `s_cmp_lg_u64 vcc, 0` and the `s_sub_*` of EXEC are real wave-wide uses (any lane, lane counts):
 they need subgroup operations in the IR, which it has none of.
 
+## Successor 12, batch 2: `v_readlane_b32` by the control graph (2026-12-06), base `bc3ebd75`
+
+Item 3. 1,268 "written in a block this read may run without" first blockers at `bc3ebd75`
+(the item-2 rules let more programs reach them).
+
+| Rule | How it is checked |
+|---|---|
+| **A lane every path to the read writes first** (`gfx10/lane_slots.rs` `wave_ran`, `loops.rs` `LoopPlan::runs_first`, which now keeps the program's `Graph` and instruction offsets; `Kept::at` is the write's offset): when no lane bit shows the reading lane was on at the write (a loop's carried predicate, `c ? a : c` masks), the read still sees the write when the write's block dominates the read's (or comes first in the same block) and the word written is the same in every lane (`same_in_every_lane`, no EXEC; its memory noted with `note_quiet`). The wave can't reach the read without running the write (`v_writelane_b32` has a rule only outside loops), and every lane's copy of a word the same in every lane is the wave's. Lane masks and high halves keep the lane-bit rule only | `shader gfx10_lane_order`: a lane written under `v_cmpx` and `s_cbranch_execz`, read twice in a loop; the IR evaluated (`evaluator.rs`) in every world that writes it equals s1 + 2 s0; refused without the rule; a write a path skips (`s_cbranch_scc1` past it) refused; `spirv-val` |
+
+**Counts (GTA VI, `bc3ebd75` → batch 2):** graphics 5,541, compute 792, none lost, none
+gained: the item-3 first blockers 1,268 → **936**; of the 323 programs that moved, **298 now
+stop at "a formatted load inside a loop has no rule"** (`gfx10/formatted.rs`; vertex programs
+whose `buffer_load_format` sits in the same loop as the lane read), 11 at descriptors built in
+registers, 7 at `v_readfirstlane` of a varying value.
+
+## Handover for successor 13 (2026-12-06, at the batch-2 commit)
+
+Branch `wave-buffers` (has `gameplay-60fps` at `8224dfac`). Counts: graphics passing
+`spirv-val` **5,541**, compute dispatchable **792**; PS4 `348123fa99a19c2e`.
+
+**Next, by size:**
+1. **Formatted loads in a dispatch** (at least 469 compute programs, "value N
+   (`FetchedBuffer`) isn't a buffer or an image with a rule", `model/memory_access.rs`): give a
+   `FetchedBuffer` its `ResourcePlan::fetched` binding in the check (place: the dword its
+   element reads), have `DispatchModule` evaluate the `FetchPlan` as draws do, and spec the
+   runner half (binding the reached bytes in `dispatch_gfx10`) for the picture agent.
+2. **Formatted loads inside loops** (298 vertex programs, `gfx10/formatted.rs`): a loop body is
+   translated more than once, and `Program::formatted` (like `records`, `bounded`,
+   `byte_reads`, `slots`, `scalar`) isn't cut back by `iterate.rs` `restore`. Cut each back to
+   the snapshot (the record lists hold value ids the restore drops), number a load by its
+   place, and refuse a load whose V# words or scalar offset depend on a `Carried` value (the
+   draw evaluates them on the CPU: `FetchPlan`). `iterate.rs` is at 199 lines: move
+   `Snapshot` out first.
+3. **Item 3's other 936**: fold them again; the lane-bit and control-graph rules both fail on
+   these (lane masks spilled, words that differ between lanes, writes a path skips).
+4. **Item 2's 266**: mask halves by identity (above), then subgroup operations for `s_cmp_lg_u64
+   vcc, 0` and EXEC counts.
+5. Then the successor-10 list (vertex `v_readfirstlane_b32`, 64-bit image atomics,
+   `s_getpc_b64` tables, successor 9's list).
+
+**Tools** (scratch, never commit): `covat.py <worktree> <out>` runs the coverage;
+`diff.py <before> <after>` the passing-names diff; a fold of where moved programs went. To see
+the dispatch check's own refusal, print `compile_dispatch`'s error in
+`gfx10_coverage_dumps.rs` `map_err` (temporarily: the coverage shows the `compile` error).
+
 

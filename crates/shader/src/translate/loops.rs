@@ -18,6 +18,26 @@ pub(crate) struct LoopPlan {
     pub latches: BTreeMap<usize, usize>,
     /// The loops among them that are waterfall loops (`waterfall.rs`), by header.
     pub waterfalls: BTreeMap<usize, Waterfall>,
+    /// The program's blocks, and each instruction's byte offset.
+    graph: Graph,
+    offsets: Vec<usize>,
+}
+
+impl LoopPlan {
+    /// Whether every path from the program's start to the instruction at byte `read` runs the
+    /// one at byte `write` first: `write` comes first in their block, or its block dominates
+    /// the read's. For a `write` outside every loop.
+    pub fn runs_first(&self, write: usize, read: usize) -> bool {
+        let index = |offset: usize| self.offsets.binary_search(&offset).ok();
+        let (Some(write), Some(read)) = (index(write), index(read)) else {
+            return false;
+        };
+        let blocks = (self.graph.block_of(write), self.graph.block_of(read));
+        match blocks.0 == blocks.1 {
+            true => write < read,
+            false => self.graph.dominates(blocks.0, blocks.1),
+        }
+    }
 }
 
 pub(crate) fn plan(instructions: &[Instruction]) -> Result<LoopPlan, FlowRefusal> {
@@ -66,5 +86,7 @@ pub(crate) fn plan(instructions: &[Instruction]) -> Result<LoopPlan, FlowRefusal
     Ok(LoopPlan {
         latches,
         waterfalls,
+        graph,
+        offsets: instructions.iter().map(|it| it.offset).collect(),
     })
 }

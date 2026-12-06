@@ -10,7 +10,9 @@
 //!   wave runs it at most once. In a block the followed lane may skip, the wave runs it when
 //!   any lane is on there, with the scalars that block computed; so a read sees it only from
 //!   a block that lies inside the writer's (the lane ran the write, so the wave did), as
-//!   scalar registers are seen (`scalar_seen`). Any other read of that lane is refused.
+//!   scalar registers are seen (`scalar_seen`), or one every path to which runs the write
+//!   (the control graph: the wave ran it) when the word is the same in every lane (`wave_ran`).
+//!   Any other read of that lane is refused.
 //! - A lane mask spilled this way is this lane's bit of it (the translator's mask), and its
 //!   high half in a wave of 64 is kept as nothing readable; read back, they make the mask
 //!   again, as `s_mov_b64` would (`write_mask`).
@@ -86,7 +88,8 @@ impl Translator<'_> {
         // The scalar as this block computed it.
         let value = value.map(|id| self.scalar_seen(id));
         let written = self.active;
-        let kept = Kept { value, written };
+        let at = instruction.offset;
+        let kept = Kept { value, written, at };
         self.registers.lanes.insert((register, lane), kept);
         Ok(())
     }
@@ -127,6 +130,25 @@ impl Translator<'_> {
         found
     }
 
+    /// Whether the wave ran the write `kept` records before `instruction` reads it, whichever
+    /// lanes were on: every path to the read runs the write first (`LoopPlan::runs_first`, the
+    /// write being outside every loop), and what was written is a word the same in every lane,
+    /// so the reading lane's copy of it is the wave's (its memory noted, `note_quiet`).
+    fn wave_ran(&mut self, instruction: &Instruction, kept: Kept) -> Result<bool, Error> {
+        let Some(value) = kept.value else {
+            return Ok(false);
+        };
+        let word = self.program.value(value)?.ty == ValueType::U32;
+        if !word || !self.plan.runs_first(kept.at, instruction.offset) {
+            return Ok(false);
+        }
+        if !self.same_in_every_lane(value, None)? {
+            return Ok(false);
+        }
+        self.note_quiet(value, instruction.offset);
+        Ok(true)
+    }
+
     pub(super) fn read_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
         // A waterfall loop's read of the first lane that remains: the lane's own value.
         if self.waterfall_start(instruction) {
@@ -138,7 +160,7 @@ impl Translator<'_> {
         if let Some(kept) = self.registers.lanes.get(&(register, lane)).copied() {
             let everywhere = self.known(kept.written) == Some(true);
             let ran = self.ran_inside(self.active, kept.written, &mut HashMap::new());
-            if !everywhere && !ran {
+            if !everywhere && !ran && !self.wave_ran(instruction, kept)? {
                 let reason = format!("lane {lane}, written in a block this read may run without");
                 return Err(self.error(instruction, FIELD_REGISTER, reason));
             }
