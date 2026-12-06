@@ -54,7 +54,14 @@ impl Translator<'_> {
             let reason = format!("format {number} has no buffer layout");
             return Err(self.error(instruction, FIELD_BUFFER, reason));
         };
-        let (buffer, descriptor) = self.any_buffer(instruction, instruction.sources[1])?;
+        let (buffer, descriptor) = match self.any_buffer(instruction, instruction.sources[1]) {
+            Ok(found) => found,
+            // A V# loaded at run time (`guest/buffer_typed.rs`).
+            Err(refused) => {
+                let shape = (control, data, channels);
+                return self.loaded_typed(instruction, shape, format, refused);
+            }
+        };
         let first = self.address(instruction, control, &descriptor)?;
         let record = self.record(instruction, control)?;
         let mut words = Vec::new();

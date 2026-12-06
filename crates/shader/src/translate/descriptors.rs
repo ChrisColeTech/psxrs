@@ -1,12 +1,9 @@
-//! Draw-call words: user data, the tables it points to (`s_load_dword*`), and the constant
-//! buffers read through a V# (`s_buffer_load_dword*`). A descriptor is named by where its
-//! first word lives, so the draw can find it again.
+//! Draw-call words: user data, its tables (`s_load_dword*`), constant buffers through a V#
+//! (`s_buffer_load_dword*`). A descriptor is named by where its first word lives.
 
 use super::Translator;
 use crate::constants::opcodes::smrd;
-use crate::constants::{
-    BUFFER_DESCRIPTOR_DWORDS, BYTE_TO_DWORD_SHIFT, FIELD_OPERAND, FIELD_RESOURCE, POINTER_DWORDS,
-};
+use crate::constants::{BUFFER_DESCRIPTOR_DWORDS, FIELD_OPERAND, FIELD_RESOURCE, POINTER_DWORDS};
 use crate::model::{
     BinaryOp, Error, Generation, Instruction, Operand, ValueId, ValueKind, ValueType, WordPath,
 };
@@ -91,10 +88,9 @@ impl Translator<'_> {
 
     /// The value of a draw word, one IR value per location.
     pub(super) fn draw_value(&mut self, location: WordPath) -> Result<ValueId, Error> {
-        let kind = if location.hops.is_empty() {
-            ValueKind::UserData(location.register)
-        } else {
-            ValueKind::TableWord(location)
+        let kind = match location.hops.is_empty() {
+            true => ValueKind::UserData(location.register),
+            false => ValueKind::TableWord(location),
         };
         self.resource(ValueType::U32, kind)
     }
@@ -104,11 +100,10 @@ impl Translator<'_> {
         instruction: &Instruction,
         operand: Operand,
     ) -> Result<(ValueId, WordPath), Error> {
-        let descriptor = self.descriptor(instruction, operand, BUFFER_DESCRIPTOR_DWORDS)?;
-        let kind = ValueKind::Buffer {
-            descriptor: descriptor.clone(),
-        };
-        Ok((self.resource(ValueType::Buffer, kind)?, descriptor))
+        let path = self.descriptor(instruction, operand, BUFFER_DESCRIPTOR_DWORDS)?;
+        let descriptor = path.clone();
+        let buffer = self.resource(ValueType::Buffer, ValueKind::Buffer { descriptor })?;
+        Ok((buffer, path))
     }
 
     /// `s_load_dword*`: words behind a pointer, at a constant dword offset or (gfx10) bytes.
@@ -146,7 +141,7 @@ impl Translator<'_> {
 
     /// The registers a scalar load of `count` words into `destination` writes. gfx10
     /// programs also load words into either half of VCC, or both.
-    fn loaded(&self, destination: Operand, count: u8) -> Option<Vec<Operand>> {
+    pub(super) fn loaded(&self, destination: Operand, count: u8) -> Option<Vec<Operand>> {
         let register = |index: u8| match (destination, self.binary.generation, index) {
             (Operand::Sgpr(first), ..) => Some(Operand::Sgpr(first.saturating_add(index))),
             (Operand::VccLo | Operand::VccHi, Generation::Gfx10, 0) => Some(destination),
@@ -157,7 +152,7 @@ impl Translator<'_> {
     }
 
     /// A scalar load's register offset of bytes, plus the constant gfx10 adds (`lower/memory.rs`).
-    fn register_bytes(&mut self, instruction: &Instruction) -> Result<ValueId, Error> {
+    pub(super) fn register_bytes(&mut self, instruction: &Instruction) -> Result<ValueId, Error> {
         let bytes = self.read(instruction, instruction.sources[1])?;
         match instruction.sources[2] {
             Operand::Constant(more) => self.with(BinaryOp::Add, bytes, more),
@@ -166,23 +161,21 @@ impl Translator<'_> {
     }
 
     /// `s_buffer_load_dword*`: dwords of the buffer a V# describes. An immediate offset counts
-    /// dwords, a register offset bytes.
+    /// dwords, a register offset bytes. A gfx10 dispatch checks the range itself, and reads
+    /// through a V# loaded at run time too (`gfx10/guest/bounded.rs`, `buffer.rs`).
     fn buffer_load(&mut self, instruction: &Instruction, count: u8) -> Result<(), Error> {
-        let (buffer, _) = self.any_buffer(instruction, instruction.sources[0])?;
+        let (buffer, descriptor) = match self.any_buffer(instruction, instruction.sources[0]) {
+            Ok(found) => found,
+            Err(refused) => return self.loaded_scalar(instruction, count, refused),
+        };
         let Some(registers) = self.loaded(instruction.destination, count) else {
             return Err(self.untranslated(instruction));
         };
-        let first = match instruction.sources[1] {
-            Operand::Constant(dword) => self.constant(dword)?,
-            _ => {
-                let bytes = self.register_bytes(instruction)?;
-                self.with(BinaryOp::ShiftRightLogical, bytes, BYTE_TO_DWORD_SHIFT)?
-            }
-        };
+        let first = self.scalar_first(instruction)?;
         for (index, register) in (0..).zip(registers) {
             let dword = self.with(BinaryOp::Add, first, index)?;
             self.program.scalar.push(dword);
-            let value = self.word(ValueKind::BufferWord { buffer, dword })?;
+            let value = self.scalar_word((buffer, &descriptor), dword)?;
             self.write(instruction, register, value)?;
         }
         Ok(())

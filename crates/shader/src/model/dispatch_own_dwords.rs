@@ -12,6 +12,7 @@
 use super::dispatch_memory::MemoryRange;
 use super::dispatch_races::{Store, StorePlace};
 use super::thread_address::ThreadAddress;
+use super::{MemoryAccess, Program};
 
 /// An address in steps of `unit` bytes as one in bytes.
 fn in_bytes(address: ThreadAddress, unit: u64) -> ThreadAddress {
@@ -36,6 +37,25 @@ pub(super) fn dword_place(
         place: StorePlace::Bytes(in_bytes(address, unit)),
         stores,
     })
+}
+
+/// Whether `access` is an `s_buffer_load` dword the module checks against its V#'s range
+/// itself, reading 0 outside it (`Program::bounded`), through a binding the dispatch never
+/// stores to: no place is needed then, neither for the range nor for a race. Whether another
+/// binding's stores meet its memory is still checked (`dispatch_overlaps.rs`).
+pub(super) fn checks_itself(
+    program: &Program,
+    accesses: &[MemoryAccess],
+    access: &MemoryAccess,
+) -> bool {
+    let Some(placed) = access.place.value() else {
+        return false;
+    };
+    let bounded = program.bounded.iter().any(|(_, number)| *number == placed);
+    let stored = accesses
+        .iter()
+        .any(|it| it.stores && it.binding == access.binding);
+    access.scalar && !access.stores && bounded && !stored
 }
 
 /// Whether every dword load kept for `binding` is at a byte the same thread stores.

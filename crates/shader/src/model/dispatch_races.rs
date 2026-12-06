@@ -3,7 +3,7 @@
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
-use super::dispatch_own_dwords::dword_place;
+use super::dispatch_own_dwords::{checks_itself, dword_place};
 use super::dispatch_records::check_record;
 use super::dispatch_slots::SlotPlace;
 use super::dispatch_texels::{TexelPlace, texel_place};
@@ -115,22 +115,21 @@ impl DispatchModule {
                 Place::Byte(id) => (id, 1, DWORD),
                 Place::Bytes(id, count) => (id, 1, u64::from(count)),
             };
-            let Some(address) = addresses.get(id) else {
-                return refuse(format!(
-                    "the address of a {what} through binding {binding} needs more than the \
-                     dispatch's words and the thread's numbers"
-                ));
+            let address = match addresses.get(id) {
+                Some(address) => address,
+                // Out of range, the module reads 0 itself (`translate/gfx10/guest/bounded.rs`).
+                None if checks_itself(&self.shader.ir, &self.accesses, access) => continue,
+                None => {
+                    return refuse(format!(
+                        "the address of a {what} through binding {binding} needs more than the \
+                         dispatch's words and the thread's numbers"
+                    ));
+                }
             };
             let last = threads.last(address);
             let byte_read = matches!(access.place, Place::Bytes(..));
             let end = last.map(|last| u64::from(last) * unit + bytes);
-            let end = end.map(|end| {
-                if byte_read {
-                    end.next_multiple_of(DWORD)
-                } else {
-                    end
-                }
-            });
+            let end = end.map(|end| end.next_multiple_of(if byte_read { DWORD } else { 1 }));
             check_record(access, end, descriptors, &addresses, threads)?;
             let size = descriptors.size(binding).unwrap_or(0).min(range.bytes);
             if end.is_none_or(|end| end > size) {

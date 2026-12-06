@@ -140,9 +140,8 @@ pub struct Carry {
     pub next: ValueId,
 }
 
-/// A loop whose body always runs once and runs again while `again` holds. The body is the
-/// values and the effects in the two ranges; what it computes in its last iteration stays
-/// readable after the loop.
+/// A loop whose body runs once and again while `again` holds: the values and effects in the
+/// two ranges. What its last iteration computes stays readable after the loop.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Loop {
     pub values: std::ops::Range<u32>,
@@ -167,9 +166,10 @@ pub struct Program {
     pub slots: Vec<SlotStore>,
     /// Dwords loaded for some of their bytes, by the value that numbers them.
     pub byte_reads: Vec<ByteRead>,
-    /// The dword numbers of `s_buffer_load`s: a scalar load's range check is the buffer's
-    /// size (stride x records), with no record rule.
+    /// The dword numbers of `s_buffer_load`s (range: stride x records; no record rule), and
+    /// those a module checks itself (`bounded`): the dword read, and the number it places.
     pub scalar: Vec<ValueId>,
+    pub bounded: Vec<(ValueId, ValueId)>,
     /// What the module was compiled for: user-data word `index`, masked, is `value`. A
     /// formatted store's V# sets them; a dispatch whose words differ needs another module.
     pub requires: Vec<UserWord>,

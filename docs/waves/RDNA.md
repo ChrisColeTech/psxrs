@@ -2544,4 +2544,90 @@ v01.002.001`):
 - `os event_flag_semaphore_queries` failed once in a full workspace run and passed 3 of 3
   alone (timing; no os change here).
 
+## Handover for successor 10 (2026-12-06, at `02ef0aed` = `gameplay-60fps`)
+
+Successor 9 landed `eaebb448` (own-record read-modify-write), `9d9f1fc6` + `f52a2c9d`
+(batch 17 and its fix), `e722d266` (format stores), all merged. Counts at `02ef0aed`:
+graphics passing `spirv-val` **5,476** (pixel 3,118, vertex 2,353), compute dispatchable
+**702** (5 + 697); PS4 `348123fa99a19c2e`. Gates: `cargo test --workspace --no-fail-fast`
+and read every binary's result line (a plain run stops at the first failing binary).
+
+**The lead's order (2026-12-06):** live GTA VI stops first, then:
+
+1. **Bindless tables in dispatches** (1,066 compute first blockers, "s_buffer_load_dwordx2:
+   ... word 0 of the descriptor built in Sgpr(N) depends on more than the draw's words";
+   `shaders.rpf@8d45eb9`). The V# itself is loaded at run time: `s_load_dwordx4 s[8:11],
+   s[0:1], 0x20` gives a table V#, `s_buffer_load_dwordx2 vcc, s[8:11], s16 * 0x74 + 0xc`
+   an index, `s_buffer_load_dwordx4 s[24:27], s[8:11], index * 16` the V#, then `buffer_load_*
+   v, s[24:27] idxen` and `s_buffer_load` through it. No binding can name that memory before
+   the dispatch runs. **Design (not started):** as `gfx10/guest.rs` does for VGPR pointers, a
+   third fallback in `built.rs` `any_buffer`, in a dispatch only: `ValueKind::GuestBuffer {
+   descriptor: [ValueId; 4] }` (the words as operands, not draw values); a `BufferWord` on it is
+   emitted as a guest-map read (`constants::guest_map`, `backend` `GuestWord`'s path) at
+   base (words 0-1, 48 bits) + the dword's bytes, under the V#'s range rule (stride 0: bytes
+   below word 2; with a stride: index below word 2), 0 outside; `memory_access` reports these
+   reads with the dispatch's guest reads (batch 12) and adds no binding. Stores, atomics and
+   formatted loads through such a V# refused by name at first. Check the V# words are the
+   same in every lane (scalar loads are), and the shape bits (stride, swizzle, format) at run
+   time or refuse. Then count how many of the 1,066 move.
+2. **The 2,486 vertex programs at `v_readfirstlane_b32`** (EXEC not known to be every lane, or
+   a block predicate that differs between lanes at the read) and the stops behind the ones
+   that moved: `global_load_dword` through a VGPR pointer in a draw (`162952`; draws can't
+   report guest reads yet), `exp pos1` layers (449), `s_buffer_load` after a store (534).
+3. **64-bit image atomics** (pixel `image_atomic_umax` `dmask` 3, 460).
+4. **`s_getpc_b64` data after the code** (pixel `shaders.rpf@351ab52`, about 247 programs
+   with "Sgpr(4) does not hold 4 consecutive draw-call words" outside compute): `s_getpc_b64
+   s[4:5]`, `+0x438`, `s6 = 32`, `s7 = 0x10005004`, then `s_buffer_load_dwordx2` at
+   `v_readfirstlane` offsets: a constant table inside the program's own bytes. The module can
+   carry those bytes as a constant array (no binding), when the table lies inside the
+   program's code bytes (`ShaderBinary::code`); `translate/copies.rs` holds the refusal.
+5. The rest of the successor-9 list below (items 4-7 there).
+
+Scratch tools successor 9 used (rewrite as needed, never commit): a fold of the coverage's
+first blockers by reason with registers and numbers normalised, a passing-names diff between
+two coverage runs (`compiles` and `needs a dispatch check` lines), and an IR evaluator for
+one thread (now `tests/gfx10_support/lane_values.rs`).
+
+## W-BUFFERS batch 18: bindless tables in dispatches (2026-12-06), base `3b49cf0e`
+
+Successor 10, item 1. GTA VI's GPU-driven compute programs load a V# from a bindless table at
+an index made from `v_readfirstlane_b32` of a loaded value (`shaders.rpf@8d45eb9`:
+`s_buffer_load_dwordx2 vcc, s[8:11], s16 * 0x74 + 0xc`, `s_buffer_load_dwordx4 s[24:27],
+s[8:11], vcc_lo << 4`, then `s_buffer_load` and `buffer_load_dword*` through `s[24:27]`). No
+binding can name that memory before the dispatch runs.
+
+| Rule | How it is checked |
+|---|---|
+| **Loads through a V# loaded at run time** (`translate/gfx10/guest/buffer.rs`, `buffer_vector.rs`; reference-matched: rps5e `interp/buffer.rs` `buffer_in_bounds`, `buffer_byte_address`, `interp/mod.rs` `ScalarBufferLoad`): in a gfx10 dispatch, when no binding takes the V# (`any_buffer` refused), each dword is a `ValueKind::GuestBufferWord { address, inside, unruled }`, read through the guest map as batch 12's pointer loads are. `s_buffer_load`: `(base & !3) + offset`, in range when `offset + 4` is at most the records, times the stride when there is one (64-bit). `buffer_load_dword*`: `base + ((index * stride + offset + soffset + 4 k) & !3)`, in range by `OOB_SELECT` (0: index and `offset + 4 k + 4 <= stride`; 1: index; 2: records not 0; 3: `soffset <= records` and the rest fits). Out of range, or in a lane that is off, the module reads nothing and gives 0. A swizzled V# with a stride, the lane added to the index, a type that isn't a buffer's and a base off a dword are `unruled`: such a lane sets `guest_map::UNRULED` and the run stops by name (`guest_rounds.rs`). Stores, atomics and formatted loads through such a V# keep their refusals | `shader gfx10_loaded_buffers`: a program whose two waves of 32 each load their own V# (16 shapes: every range check, a carry into the high word, limits past 32 bits, 4 unruled) and read with `idxen`, `offen`, both and two `s_buffer_load`s, at 5 scalar offsets; every stored dword of 64 threads, evaluated from the IR, equals the definitions written out in `gfx10_support/loaded_program.rs` (**72,636 dwords** with the typed loads below, 36,883 read, the rest out of range; swapping two range checks fails it); `spirv-val`; a store through such a V# is still refused |
+| **`tbuffer_load_format_*` through such a V#** (`guest/buffer_typed.rs`; reference-matched: rps5e `buffer_format`): the instruction's format, channel `c` component `c` (as `typed_buffer.rs`); the range check all or nothing over the element's bytes at the access's offset; each part of the element joined from the guest dwords holding its first and last byte, so any alignment of base and offsets reads the console's bytes. An element in range whose 32-bit offset wraps inside it is `unruled` (rps5e wraps each component apart; nothing here does) | `gfx10_loaded_buffers` adds three typed loads at bytes off a dword (16_16 UNORM `idxen` +2, 32_32_32 FLOAT `offen` +5, 8_8 SNORM both +1), checked against the test interpreter's conversions (`interpreter/formatted.rs` `convert`) |
+| **`s_buffer_load` dwords a dispatch checks itself** (`translate/gfx10/guest/bounded.rs`, `model/dispatch_own_dwords.rs` `checks_itself`): the table load's offset can't be placed by the dispatch's check (`thread_address.rs`), which refused **every** such dispatch at run time ("the address of a load through binding 1 needs more than the dispatch's words and the thread's numbers"). In a gfx10 dispatch each `s_buffer_load` dword is now range-checked by the module from the V#'s words (out of range: reads dword 0, gives 0) and noted in `Program::bounded`; the check needs no place for such a load through a binding the dispatch never stores to (the overlap check of other bindings' stores still holds). A load it can place is checked as before | `shader gfx10_loaded_buffers` (`the_check_takes_a_table_load_it_cannot_place`; and a table of 32 bytes, where the second wave's V# is past it and reads as zeros) |
+
+**Device, bus 02** (RTX 5090, validation layer on, only its own
+`VUID-VkDeviceCreateInfo-pNext-pNext`; before the run no owner game or emulator, bus 02 only
+the desktop's processes): `gpu gfx10_loaded_buffers` (new) runs the program through the
+dispatch check and the guest map's rounds, the V#s pointing into four sections (two at 4 GiB,
+two across the 12 GiB seam): 4 pairs of V#s x 4 scalar offsets, **16 runs of 896 dwords
+(the typed loads' channels included), 0 wrong**, nothing else written; a swizzled V# stops the run with "loaded a V# whose shape no
+rule reads".
+
+**Counts (GTA VI):** graphics passing `spirv-val` 5,476 (unchanged), compute dispatchable
+**702 → 707** (`eboot.bin@a3f8fd0`, `a3f9100`, `a3f9230`, `a3fd380`, `a414990`), none lost by
+name. Of the 1,073 programs that stopped at the run-time V#, nearly all now stop later: 516 at
+`v_readlane_b32` "lane N, written in a block this read may run without" (`8d45eb9`'s V#s
+spilled to `v26` with `v_writelane` and read back after an `if`/`else` on `s12`), 188 at
+`s_cmp_gt_u32` reading a lane mask, about 480 at image instructions (`image_sample*`,
+`image_get_resinfo`) through a T# loaded at run time. **PS4:** fingerprint
+`348123fa99a19c2e`.
+
+**Found:** the coverage's gfx10 fingerprint is not stable from run to run (two runs of one
+build gave two values); only the PS4 one is a check. And "needs a dispatch check" counts a
+module, not a dispatch the check takes: the table loads above were all refused at run time
+until `bounded.rs`. Other unplaceable loads (vector loads at loaded indices) may still be.
+
+**Next (item 1 continued):** the `v_readlane` of a spilled lane (516: the read at `0x179`
+follows the `else` arm's `s_cbranch_execz`; find which part of its predicate `implies`
+doesn't see through); then images through a T# loaded at run time (about 480, which need a
+bindless image path in dispatches, as `TableImage` is for draws); then the handover's items
+2-5.
+
 

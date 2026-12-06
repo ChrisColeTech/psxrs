@@ -156,18 +156,15 @@ pub(crate) fn discover(
         number(std::iter::once((first, &mut limits)))?;
         plan.thread_limits = Some(limits);
     }
+    let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
+    let next = next + plan.fetched.len() + plan.built.len() + plan.built_images.len() + tables;
     if !words.is_empty() || !plan.fetched.is_empty() || plan.thread_limits.is_some() {
-        let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
-        let next = next + plan.fetched.len() + plan.built.len() + plan.built_images.len();
         let mut binding = 0;
-        number(std::iter::once((next + tables, &mut binding)))?;
+        number(std::iter::once((next, &mut binding)))?;
         plan.words_binding = Some(binding);
     }
-    let guest = |value: &crate::model::Value| matches!(value.kind, ValueKind::GuestWord { .. });
-    if program.values.iter().any(guest) {
-        let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
-        let next = next + plan.fetched.len() + plan.built.len() + plan.built_images.len();
-        let next = next + tables + usize::from(plan.words_binding.is_some());
+    if program.values.iter().any(|value| value.kind.reads_guest()) {
+        let next = next + usize::from(plan.words_binding.is_some());
         let mut binding = 0;
         number(std::iter::once((next, &mut binding)))?;
         plan.guest_map = Some(binding);
