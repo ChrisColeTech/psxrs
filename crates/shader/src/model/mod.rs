@@ -13,6 +13,7 @@ mod dispatch_module;
 mod dispatch_overlaps;
 mod dispatch_races;
 mod dispatch_records;
+mod dispatch_slots;
 mod dispatch_texels;
 mod dispatch_threads;
 mod dispatch_updates;
@@ -39,7 +40,6 @@ mod program_records;
 mod sdwa;
 mod thread_address;
 mod untyped_format;
-mod update_kind;
 mod vertex;
 
 pub use agc::{
@@ -76,8 +76,8 @@ pub use plan::{
     ImageResource, ResourcePlan, SamplerResource,
 };
 pub use program::{
-    ByteRead, Carry, DwordUpdate, ExportTarget, Loop, Operation, Program, RecordAccess, UserWord,
-    Value,
+    ByteRead, Carry, DwordUpdate, ExportTarget, Loop, Operation, Program, RecordAccess, SlotStore,
+    UserWord, Value,
 };
 pub use sdwa::{Sdwa, SdwaSource, field as sdwa_field};
 pub use untyped_format::UntypedFormat;

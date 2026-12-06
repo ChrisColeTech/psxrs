@@ -113,15 +113,15 @@ impl Translator<'_> {
         Ok(Some((index, inside)))
     }
 
-    /// Notes where dword `step` of an `idxen` access is (`RecordAccess`).
+    /// Notes where dword `step` of an `idxen` access is (`RecordAccess`), and answers it.
     pub(super) fn note_record(
         &mut self,
         record: Option<(ValueId, ValueId)>,
         place: ValueId,
         step: u8,
-    ) -> Result<(), Error> {
+    ) -> Result<Option<(ValueId, ValueId)>, Error> {
         let Some((index, first)) = record else {
-            return Ok(());
+            return Ok(None);
         };
         let inside = match step {
             0 => first,
@@ -136,7 +136,7 @@ impl Translator<'_> {
             inside,
         };
         self.program.records.push(access);
-        Ok(())
+        Ok(Some((index, inside)))
     }
 
     pub(super) fn buffer(&mut self, instruction: &Instruction) -> Result<(), Error> {
@@ -169,10 +169,11 @@ impl Translator<'_> {
                 self.write(instruction, register, value)?;
                 continue;
             }
-            self.note_record(record, byte_offset, index)?;
+            let step = self.note_record(record, byte_offset, index)?;
             let value = self.read(instruction, register)?;
             self.check_effect(instruction)?;
             let lane = self.lane()?;
+            let lane = self.slot_guard(&descriptor, (step, byte_offset), lane)?;
             let guard = (self.known(lane) != Some(true)).then_some(lane);
             self.program.block.push(Operation::StoreDword {
                 resource: buffer,

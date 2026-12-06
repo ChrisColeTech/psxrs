@@ -1,6 +1,8 @@
 //! Buffer atomics (MUBUF 48-64 and their 64-bit forms 80-96). A rule exists for the 32-bit
-//! updates whose outcome no order of threads changes; `glc` returns the dword each lane found,
-//! which is that of one order of them, as on the console (the lead's decision, 2026-12-05).
+//! ones but the float compare-swap: each stays atomic on the device, and any order of a
+//! dispatch's atomics is one the console may run, so `glc` returns the dword each lane found
+//! in one such order (the lead's decisions, 2026-12-05). `cmpswap` reads its data register
+//! and the one after it.
 
 use super::{no_rule, own_record, refuse};
 use crate::constants::gfx10::FIELD_BUFFER_FLAGS;
@@ -9,7 +11,9 @@ use crate::model::gfx10::{self, Encoding};
 use crate::model::{BufferControl, Control, Error, Instruction, Operand};
 
 /// The 32-bit updates with a rule.
-const UPDATES: [u16; 9] = [
+const UPDATES: [u16; 15] = [
+    mubuf::BUFFER_ATOMIC_SWAP,
+    mubuf::BUFFER_ATOMIC_CMPSWAP,
     mubuf::BUFFER_ATOMIC_ADD,
     mubuf::BUFFER_ATOMIC_SUB,
     mubuf::BUFFER_ATOMIC_SMIN,
@@ -19,14 +23,10 @@ const UPDATES: [u16; 9] = [
     mubuf::BUFFER_ATOMIC_AND,
     mubuf::BUFFER_ATOMIC_OR,
     mubuf::BUFFER_ATOMIC_XOR,
-];
-/// Whose outcome depends on the order threads run them in.
-const ORDERED: [u16; 5] = [
-    mubuf::BUFFER_ATOMIC_SWAP,
-    mubuf::BUFFER_ATOMIC_CMPSWAP,
     mubuf::BUFFER_ATOMIC_INC,
     mubuf::BUFFER_ATOMIC_DEC,
-    mubuf::BUFFER_ATOMIC_FCMPSWAP,
+    mubuf::BUFFER_ATOMIC_FMIN,
+    mubuf::BUFFER_ATOMIC_FMAX,
 ];
 
 /// Whether the opcode is a buffer atomic (every row from swap to the 64-bit float maximum).
@@ -38,12 +38,10 @@ pub(super) fn is_atomic(opcode: u16) -> bool {
 /// the address (a placeholder with neither `offen` nor `idxen`), the V# and the scalar offset.
 pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Error> {
     let opcode = instruction.opcode;
-    let reason = if ORDERED.contains(&opcode) {
-        "its outcome depends on the order threads run it in: no rule"
-    } else if opcode > mubuf::BUFFER_ATOMIC_FMAX {
+    let reason = if opcode > mubuf::BUFFER_ATOMIC_FMAX {
         "a 64-bit atomic has no rule"
     } else if !UPDATES.contains(&opcode) {
-        "a float minimum or maximum has no rule"
+        "a float compare-swap has no rule"
     } else {
         ""
     };

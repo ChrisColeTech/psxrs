@@ -67,8 +67,9 @@ impl ImageShape {
     }
 }
 
-/// An image atomic whose outcome doesn't depend on the order threads run it in: each
-/// combines a 32-bit texel with a word.
+/// An atomic update of a 32-bit texel or buffer dword (`old`) with a word (`data`). Each stays
+/// atomic on the device; any order of a dispatch's atomics is one the console may run (the
+/// lead's decision, 2026-12-05).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum TexelAtomic {
     Add,
@@ -80,6 +81,30 @@ pub enum TexelAtomic {
     And,
     Or,
     Xor,
+    /// `data`.
+    Swap,
+    /// `data` where `old` is `compare` (the data register after it), else `old`.
+    CompareSwap {
+        compare: ValueId,
+    },
+    /// 0 where `old >= data`, else `old + 1` (unsigned).
+    Increment,
+    /// `data` where `old` is 0 or above `data`, else `old - 1` (unsigned).
+    Decrement,
+    /// The smaller or larger float, -0 below +0; a NaN loses to a number, and a signaling
+    /// NaN is kept quieted (reference-matched: rps5e `ps5gpu/src/shader/memory.rs:4217`).
+    FloatMin,
+    FloatMax,
+}
+
+impl TexelAtomic {
+    /// The word a compare-swap compares with.
+    pub fn compare(self) -> Option<ValueId> {
+        match self {
+            Self::CompareSwap { compare } => Some(compare),
+            _ => None,
+        }
+    }
 }
 
 /// What a sample gives.

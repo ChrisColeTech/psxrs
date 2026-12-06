@@ -1,17 +1,18 @@
-//! A dispatch's buffer atomics (`Place::Update`). Their addresses are loaded per thread, so
-//! no rule over the thread numbers places them; the module instead runs each only where the
-//! console's range check keeps it, by the rule it computes from the V#'s words
-//! (`translate/gfx10/buffer_atomic.rs`): with a stride, range check 0 (the index below the
-//! records and the dword inside the stride); without, range check 3 (the dword inside the
-//! records). Here each V# is accepted only where its own range check gives the same, and the
-//! binding holds every byte that rule keeps. Which updates may meet: `update_kind.rs`.
+//! A dispatch's buffer atomics (`Place::Update`) and stores at a counter's slots
+//! (`Place::Slot`). Their addresses are loaded per thread, so no rule over the thread numbers
+//! places them; the module instead runs each only where the console's range check keeps it,
+//! by the rule it computes from the V#'s words (`translate/gfx10/buffer_atomic.rs`): with a
+//! stride, range check 0 (the index below the records and the dword inside the stride);
+//! without, range check 3 (the dword inside the records). Here each V# is accepted only where
+//! its own range check gives the same, and the binding holds every byte that rule keeps.
+//! Atomics may meet, of any kinds: each stays atomic on the device, and any order of them is
+//! one the console may run (the lead's decision, 2026-12-05).
 
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::MemoryRange;
 use super::dispatch_module::{Threads, refuse};
 use super::memory_access::{MemoryAccess, Place};
-use super::thread_address::{AXES, ThreadAddresses};
-use super::update_kind::{At, Kind};
+use super::thread_address::ThreadAddresses;
 use super::{Error, ValueId};
 use crate::constants::DWORD_BYTES;
 use crate::constants::gfx10::{V_RANGE_SHIFT, V_TWO_BITS};
@@ -22,24 +23,39 @@ const STRUCTURED: u32 = 0;
 const INDEX_ONLY: u32 = 1;
 const RAW: u32 = 3;
 
-/// Checks one buffer atomic against its V# and its binding's memory. An image atomic has no
-/// kind here (`None`).
+/// A dword the module's range rule guards: its first byte, its offset in the record, and
+/// whether it has an index.
+pub(super) type Guarded = (ValueId, ValueId, bool);
+
+/// Checks one buffer atomic against its V# and its binding's memory.
 pub(super) fn check_update(
     access: &MemoryAccess,
     range: MemoryRange,
     descriptors: &Descriptors,
-    (addresses, threads): (&ThreadAddresses, &Threads),
-) -> Result<Option<Kind>, Error> {
+    at: (&ThreadAddresses, &Threads),
+) -> Result<(), Error> {
     let Place::Update {
-        op,
         byte,
         inside,
         indexed,
+        ..
     } = access.place
     else {
-        return Ok(None);
+        return Ok(());
     };
-    let binding = access.binding;
+    let dword = (byte, inside, indexed);
+    kept_alike("an atomic", (access.binding, range), descriptors, dword, at).map(|_| ())
+}
+
+/// Checks that the V# of `binding` keeps, by its own range check, what the module's rule keeps
+/// of the dword, and that the binding holds all of that; answers the V#'s stride and records.
+pub(super) fn kept_alike(
+    what: &str,
+    (binding, range): (u32, MemoryRange),
+    descriptors: &Descriptors,
+    (byte, inside, indexed): Guarded,
+    (addresses, threads): (&ThreadAddresses, &Threads),
+) -> Result<(u32, u32), Error> {
     let found = descriptors
         .buffers
         .iter()
@@ -47,13 +63,13 @@ pub(super) fn check_update(
     let (Some((_, words)), Some((stride, records)), true) =
         (found, descriptors.shape(binding), descriptors.gfx10)
     else {
-        return refuse(format!("binding {binding}: an atomic through no gfx10 V#"));
+        return refuse(format!("binding {binding}: {what} through no gfx10 V#"));
     };
     let size = descriptors.size(binding).unwrap_or(u64::MAX);
     if size > range.bytes {
         return refuse(format!(
-            "binding {binding}: an atomic may reach byte 0x{size:x} of its V#, past the \
-             0x{:x} bytes bound",
+            "binding {binding}: {what} may reach byte 0x{size:x} of its V#, past the 0x{:x} \
+             bytes bound",
             range.bytes
         ));
     }
@@ -65,7 +81,7 @@ pub(super) fn check_update(
     };
     let agrees = match (stride, check) {
         (0, _) if indexed => {
-            let text = format!("binding {binding}: an atomic's index into a V# with no stride");
+            let text = format!("binding {binding}: {what}'s index into a V# with no stride");
             return refuse(text);
         }
         (0, RAW) | (1.., STRUCTURED) => true,
@@ -77,18 +93,9 @@ pub(super) fn check_update(
     };
     if !agrees {
         return refuse(format!(
-            "binding {binding}: range check {check} with a stride of {stride} may keep an \
-             atomic the module's rule drops"
+            "binding {binding}: range check {check} with a stride of {stride} may keep {what} \
+             the module's rule drops"
         ));
     }
-    let constant = |id: ValueId| {
-        let found = addresses.get(id).filter(|at| at.factors == [0; AXES]);
-        found.map(|at| at.base)
-    };
-    let at = match (constant(byte), constant(inside)) {
-        (Some(byte), _) => At::Byte(byte),
-        (None, Some(inside)) if stride > 0 => At::Field { stride, inside },
-        _ => At::Anywhere,
-    };
-    Ok(Some(Kind { op, at }))
+    Ok((stride, records))
 }

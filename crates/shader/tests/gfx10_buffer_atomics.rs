@@ -214,31 +214,26 @@ fn an_update_meets_no_load_or_store_of_its_memory() {
     refused(&module, RAW, "the same place");
 }
 
-/// An add and a maximum through one binding: only where no dword can be both's.
+/// Updates of two kinds through one binding, even at one dword: each stays atomic, and any
+/// order of them is one the console may run (the lead's decision, 2026-12-05).
 #[test]
-fn updates_of_two_kinds_share_a_binding_only_apart() {
-    // buffer_atomic_umax v1, v0, s[0:3], 0 idxen offset:8: field 8 of 16-byte records.
+fn updates_of_two_kinds_may_meet() {
+    // buffer_atomic_umax v1, v0, s[0:3], 0 idxen offset:8: field 8 of 16-byte records; an
+    // add at offset 8 (the field of record 0).
     let umax = [0xe0e0_2008, 0x8000_0100];
-    // buffer_atomic_add v1, off, s[0:3], 0 offset:4 (never a field at 8), then offset:8.
-    let apart = [[0xe0c8_0004, 0x8000_0100], umax].concat();
-    passes(&compiled(&apart).expect("compiles"), RECORDS);
     let on_the_field = [[0xe0c8_0008, 0x8000_0100], umax].concat();
-    let module = compiled(&on_the_field).expect("compiles");
-    refused(&module, RECORDS, "two atomics of different kinds");
+    passes(&compiled(&on_the_field).expect("compiles"), RECORDS);
     // An add at byte 16 and a minimum at a loaded offset.
     let anywhere = [[0xe0c8_0010, 0x8000_0100], UMIN_OFFEN].concat();
-    let module = compiled(&anywhere).expect("compiles");
-    refused(&module, RAW, "two atomics of different kinds");
+    passes(&compiled(&anywhere).expect("compiles"), RAW);
 }
 
 #[test]
 fn updates_without_a_rule_are_refused_by_name() {
     for (words, part) in [
         ([0xe0c8_1000, 0x0800_0103], "a scalar offset"),
-        ([0xe0c0_1000, 0x8000_0103], "depends on the order"),
-        ([0xe0c4_1000, 0x8000_0403], "depends on the order"),
-        ([0xe0f0_1000, 0x8000_0103], "depends on the order"),
-        ([0xe0fc_1000, 0x8000_0103], "a float minimum"),
+        // buffer_atomic_fcmpswap v[0:1], v3, s[0:3], 0 offen
+        ([0xe0f8_1000, 0x8000_0003], "a float compare-swap"),
         ([0xe148_1000, 0x8000_0403], "a 64-bit atomic"),
     ] {
         let error = compiled(&words).expect_err("refused");
