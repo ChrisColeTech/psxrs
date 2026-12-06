@@ -6,7 +6,14 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use super::compute_images::BoundImage;
+use super::compute_images::{BoundImage, ImageArray, image_kinds, write_nulls};
+
+/// A run's images, its bindless tables' arrays (`ImageArray`) and its samplers.
+pub(crate) type ImagesAndSamplers<'a, 'b> = (
+    &'a mut [BoundImage<'b>],
+    &'a [ImageArray],
+    &'a [(u32, vk::Sampler)],
+);
 use super::compute_objects::Objects;
 use super::context::Context;
 use super::resources::{Commands, HostBuffer};
@@ -69,18 +76,23 @@ impl Compute {
         memories: &[Vec<u8>],
         groups: [u32; 3],
     ) -> Result<Vec<Vec<u8>>, Error> {
-        self.run_images(spirv, (bindings, memories), (&mut [], &[]), groups)
+        self.run_images(spirv, (bindings, memories), (&mut [], &[], &[]), groups)
     }
 
-    /// As `run`, with images (`compute_images.rs`) and samplers, by binding, too. The
-    /// samplers must live until it returns.
+    /// As `run`, with images (`compute_images.rs`), bindless tables' arrays of them, and
+    /// samplers, by binding, too. The samplers must live until it returns.
     pub fn run_images(
         &mut self,
         spirv: &[u32],
         (bindings, memories): (&[Binding], &[Vec<u8>]),
-        (images, samplers): (&mut [BoundImage<'_>], &[(u32, vk::Sampler)]),
+        (images, arrays, samplers): ImagesAndSamplers<'_, '_>,
         groups: [u32; 3],
     ) -> Result<Vec<Vec<u8>>, Error> {
+        if !arrays.is_empty() && !self.context.supported.image_tables {
+            let text = "a dispatch that binds a bindless table of images, on a device without \
+                        arrays of them and null descriptors";
+            return Err(Error::Unsupported(text.into()));
+        }
         let mut buffers = Vec::new();
         for (index, bytes) in memories.iter().enumerate() {
             let copied = |binding: &&Binding| !matches!(binding.kind, Kind::Kept(_));
@@ -94,10 +106,12 @@ impl Compute {
             buffer.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
             buffers.push(buffer);
         }
-        let buffer_kinds = bindings.iter().map(|it| (it.binding, it.kind.descriptor()));
-        let image_kinds = images.iter().flat_map(BoundImage::kinds);
+        let buffer_kinds = bindings
+            .iter()
+            .map(|it| (it.binding, it.kind.descriptor(), 1));
+        let image_kinds = image_kinds(images, arrays);
         let sampler = vk::DescriptorType::SAMPLER;
-        let sampler_kinds = samplers.iter().map(|it| (it.0, sampler));
+        let sampler_kinds = samplers.iter().map(|it| (it.0, sampler, 1));
         let kinds: Vec<_> = buffer_kinds
             .chain(image_kinds)
             .chain(sampler_kinds)
@@ -106,6 +120,7 @@ impl Compute {
         for image in images.iter() {
             image.write(&self.context.device, objects.set);
         }
+        write_nulls(&self.context.device, objects.set, images, arrays);
         for &(binding, handle) in samplers {
             let info = [vk::DescriptorImageInfo::default().sampler(handle)];
             let write = [vk::WriteDescriptorSet::default()

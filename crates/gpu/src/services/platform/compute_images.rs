@@ -21,8 +21,61 @@ pub(crate) struct BoundImage<'a> {
     pub(super) stored: bool,
     /// Texels to copy in before the dispatch, and where each level's are.
     pub(super) upload: Option<(HostBuffer, Vec<vk::BufferImageCopy>)>,
-    /// Each binding's view, and whether that binding stores.
-    pub(super) views: Vec<(u32, vk::ImageView, bool)>,
+    /// Each binding's view: the binding, its element (a bindless table's entry; 0 otherwise),
+    /// the view, and whether that binding stores.
+    pub(super) views: Vec<(u32, u32, vk::ImageView, bool)>,
+}
+
+/// A bindless table's binding and its elements, the null image after its entries included.
+pub(crate) type ImageArray = (u32, u32);
+
+/// Every image binding once, with its descriptor type and count: one, or a table's elements.
+pub(super) fn image_kinds(
+    images: &[BoundImage<'_>],
+    arrays: &[ImageArray],
+) -> Vec<(u32, vk::DescriptorType, u32)> {
+    let mut kinds: Vec<(u32, vk::DescriptorType, u32)> = Vec::new();
+    let tables = arrays
+        .iter()
+        .map(|it| (it.0, vk::DescriptorType::SAMPLED_IMAGE));
+    for (binding, kind) in images.iter().flat_map(BoundImage::kinds).chain(tables) {
+        if !kinds.iter().any(|it| it.0 == binding) {
+            let count = arrays
+                .iter()
+                .find(|it| it.0 == binding)
+                .map_or(1, |it| it.1);
+            kinds.push((binding, kind, count));
+        }
+    }
+    kinds
+}
+
+/// Points each element of a table that no image fills (a T# of zeros, and the one after the
+/// entries) at the null descriptor (robustness2's `nullDescriptor`), as a draw's table does.
+pub(super) fn write_nulls(
+    device: &ash::Device,
+    set: vk::DescriptorSet,
+    images: &[BoundImage<'_>],
+    arrays: &[ImageArray],
+) {
+    let views = images.iter().flat_map(|it| it.views.iter());
+    let filled: std::collections::HashSet<(u32, u32)> = views.map(|it| (it.0, it.1)).collect();
+    for &(binding, count) in arrays {
+        for element in (0..count).filter(|element| !filled.contains(&(binding, *element))) {
+            let info = [vk::DescriptorImageInfo::default()
+                .image_view(vk::ImageView::null())
+                .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+            let write = [vk::WriteDescriptorSet::default()
+                .dst_set(set)
+                .dst_binding(binding)
+                .dst_array_element(element)
+                .descriptor_type(vk::DescriptorType::SAMPLED_IMAGE)
+                .image_info(&info)];
+            // SAFETY: the set is live, no submitted work uses it, and the device has
+            // `nullDescriptor` (`run_images` refuses a table without it).
+            unsafe { device.update_descriptor_sets(&write, &[]) };
+        }
+    }
 }
 
 fn descriptor(stores: bool) -> vk::DescriptorType {
@@ -36,7 +89,7 @@ impl BoundImage<'_> {
     /// Each binding and its descriptor type.
     pub(super) fn kinds(&self) -> impl Iterator<Item = (u32, vk::DescriptorType)> + '_ {
         let views = self.views.iter();
-        views.map(|(binding, _, stores)| (*binding, descriptor(*stores)))
+        views.map(|(binding, _, _, stores)| (*binding, descriptor(*stores)))
     }
 
     fn layout(&self) -> vk::ImageLayout {
@@ -48,13 +101,14 @@ impl BoundImage<'_> {
 
     /// Points the set's bindings at the image's views.
     pub(super) fn write(&self, device: &ash::Device, set: vk::DescriptorSet) {
-        for &(binding, view, stores) in &self.views {
+        for &(binding, element, view, stores) in &self.views {
             let info = [vk::DescriptorImageInfo::default()
                 .image_view(view)
                 .image_layout(self.layout())];
             let write = [vk::WriteDescriptorSet::default()
                 .dst_set(set)
                 .dst_binding(binding)
+                .dst_array_element(element)
                 .descriptor_type(descriptor(stores))
                 .image_info(&info)];
             // SAFETY: the set and the view are live, and no submitted work uses the set.

@@ -22,6 +22,8 @@ use crate::services::renderer::textures::stored_key;
 /// An image binding of a checked dispatch.
 pub(crate) struct DispatchTexture {
     pub binding: u32,
+    /// Its element of the binding: a bindless table's entry, or 0.
+    pub element: u32,
     pub words: [u32; 8],
     pub shape: ImageShape,
     pub stored: bool,
@@ -109,6 +111,7 @@ impl DeviceRenderer {
             let (key, view) = stored_key(&texture, it.shape, (it.atomic, !it.atomic))?;
             images.push(DispatchImage {
                 binding: it.binding,
+                element: it.element,
                 key,
                 view,
                 stored: it.stored,

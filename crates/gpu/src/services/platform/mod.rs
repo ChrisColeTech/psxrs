@@ -25,6 +25,7 @@ mod state;
 mod vulkan;
 
 pub(crate) use compute::{Binding, Compute, Kind};
+pub(crate) use compute_images::ImageArray;
 pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use guest_imports::GuestImports;
