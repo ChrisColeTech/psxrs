@@ -124,6 +124,20 @@ fn only_a_draw_that_reads_an_unsettled_register_is_refused() {
     assert!(build(&settled).is_ok());
 }
 
+/// GTA VI's first draw after its story load sets `VGT_GS_MAX_VERT_OUT` (0x2ce) to 0x80, the
+/// geometry program's vertex limit. With the pass-through stages it limits nothing; a geometry
+/// stage (`GS_EN`) is refused by its stages register.
+#[test]
+fn a_geometry_vertex_limit_changes_nothing_without_a_geometry_stage() {
+    let limited = and(colored(), context(0x2ce, &[0x80]));
+    let made = build(&limited).expect("built").expect("a draw");
+    let plain = build(&colored()).expect("built").expect("a draw");
+    assert_eq!(made.request.topology, plain.request.topology);
+    assert_eq!(made.targets.len(), plain.targets.len());
+    let geometry = and(limited, context(0x2d5, &[0x0200_2020]));
+    refused(&geometry, &["VGT_SHADER_STAGES_EN", "0x2002020"]);
+}
+
 /// A pixel input's attribute is its low five bits; `FLAT_SHADE` (0x400) only where the program
 /// reads the input flat (GTA VI's `v_interp_mov_f32`), and nothing else past them.
 #[test]

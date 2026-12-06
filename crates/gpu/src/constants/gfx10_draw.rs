@@ -84,10 +84,13 @@ pub const VERTEX_USER_DATA: usize = 0x08c;
 ///   its code says;
 /// - `0x1ff`, `0x291`, `0x2ab`, `0x2d3`: how primitives are grouped. The program must pass them
 ///   through unchanged (`0x2d5`), so the groups don't show;
+/// - `0x2ce` (`VGT_GS_MAX_VERT_OUT`): the most vertices a geometry program emits for one input
+///   primitive (rps5e `render/regs.rs:79`; AnyPS5 `State.cpp:1434` reads it only on its geometry
+///   path, `GS_EN`). The pass-through stages have no geometry program, so nothing reads it;
 /// - blend controls 1 to 7, and colour blocks 1 to 7: only target 0 can be written;
 /// - the other registers of colour block 0 (compression and clear colours), and `0x2af`: no
 ///   colour compression can be on, and depth compression can't be read.
-pub const CONTEXT_KNOWN: [(usize, usize); 33] = [
+pub const CONTEXT_KNOWN: [(usize, usize); 34] = [
     (0x000, 0x000),
     (0x002, 0x002),
     (0x005, 0x005),
@@ -113,6 +116,7 @@ pub const CONTEXT_KNOWN: [(usize, usize); 33] = [
     (0x29b, 0x29b),
     (0x2ab, 0x2ab),
     (0x2af, 0x2af),
+    (0x2ce, 0x2ce),
     (0x2d3, 0x2d3),
     (0x2d5, 0x2d5),
     (0x2fa, 0x2fd),
