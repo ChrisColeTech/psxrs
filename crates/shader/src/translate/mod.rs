@@ -29,6 +29,7 @@ mod loops;
 mod masks;
 mod median;
 mod order;
+mod predicate_selects;
 mod predicates;
 mod quad;
 mod registers;

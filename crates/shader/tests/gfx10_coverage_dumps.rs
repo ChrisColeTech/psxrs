@@ -89,7 +89,11 @@ fn coverage_of_the_title() {
         println!("skipped: set PSXRS_GFX10_TITLE to an extracted PS5 title");
         return;
     };
-    let programs = title::programs(&folder);
+    let mut programs = title::programs(&folder);
+    // `PSXRS_GFX10_ONLY`: only these programs, by name, separated by commas.
+    if let Ok(only) = std::env::var("PSXRS_GFX10_ONLY") {
+        programs.retain(|named| only.split(',').any(|name| name == named.name));
+    }
     let mut stages: BTreeMap<&str, Stage> = BTreeMap::new();
     let mut rejected = Vec::new();
     let mut need_check = Vec::new();

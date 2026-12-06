@@ -96,7 +96,8 @@ impl Translator<'_> {
         image: ValueId,
         number: u16,
     ) -> Result<(), Error> {
-        let sampler = self.any_sampler(instruction, instruction.sources[1])?;
+        let adjusted = unadjusted(number) != number;
+        let sampler = self.any_sampler(instruction, instruction.sources[1], adjusted)?;
         let mut cursor = self.addresses(instruction, &control, true)?;
         if number == mimg::IMAGE_GET_LOD {
             // The level comes from the coordinates' derivatives; a layer has none.

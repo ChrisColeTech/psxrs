@@ -92,7 +92,11 @@ impl Translator<'_> {
             {
                 Ok(left)
             }
-            _ => self.logic(LogicOp::And, left, right),
+            _ => match (self.seen_where(right, left)?, self.seen_where(left, right)?) {
+                (Some(right), _) => self.and(left, right),
+                (_, Some(left)) => self.and(left, right),
+                _ => self.logic(LogicOp::And, left, right),
+            },
         }
     }
 

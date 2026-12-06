@@ -79,3 +79,33 @@ fn a_sampler_built_from_constants_is_worked_out_by_the_draw() {
         support::spirv_val(&program.compiled.spirv);
     }
 }
+
+/// GTA VI's `_a` form (`shaders.rpf@316ffd3`): S# word 3 is the wave's quads
+/// (`v_cmp_eq_u32 vcc, 1, v2`, `s_quadmask_b64 vcc, vcc`, `s_lshl_b32 s11, vcc_lo, 12`), which
+/// sets only word 3's reserved bits: an `_a` sample drops them (word 3 is 0, or what an OR
+/// adds outside them), and a plain sample, which doesn't ignore them, is refused.
+#[test]
+fn an_a_sample_drops_the_reserved_bits_of_word_3_and_a_plain_one_is_refused() {
+    let build = [0xb008_0400, 0x9209_8c8c, 0xbe8a_04ff, 0x0af0_0000];
+    let quads = [0x7d84_0481, 0xbeea_2d6a, 0x8f0b_8c6a];
+    let or_high = [0x880b_ff0b, 0x8000_0000];
+    for (more, word3) in [(&[][..], 0), (&or_high[..], 0x8000_0000)] {
+        let words = [&build[..], &quads, more, &[0xf080_0f09, 0x0040_0002]].concat();
+        // The IR keeps the quads as a dead value, which the interpreter can't evaluate.
+        let compiled = compile(&exporting(&words)).expect("compiles");
+        let mut read = |address: u64| panic!("nothing is read: {address:#x}");
+        let found = compiled.built_descriptors(&[0; 16], &mut read);
+        assert_eq!(
+            found.expect("the S#"),
+            [[0x400, 0xff_f000, 0x0af0_0000, word3]]
+        );
+        assert!(
+            support::spirv_val(&compiled.spirv),
+            "spirv-val is installed and passes"
+        );
+        let plain = [&build[..], &quads, more, &[0xf080_0f08, 0x0040_0002]].concat();
+        let error = compile(&exporting(&plain)).expect_err("word 3 is the wave's quads");
+        let text = error.to_string();
+        assert!(text.contains("word 3 of the descriptor"), "{text}");
+    }
+}
