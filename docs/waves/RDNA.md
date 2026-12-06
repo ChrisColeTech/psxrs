@@ -2222,7 +2222,8 @@ processes, the picture agent's GTA VI on bus 04, CPU 8-9%):
 compute dispatchable **672 → 673** (5 + 668; 98b3c2f gained, none lost by name against a base
 run), graphics passing `spirv-val` 2,495 → 2,495, 0 rejected. The slot rule moves no count: it
 is what lets the dispatches of the 21 programs batch 13 made dispatchable pass their checks.
-**PS4:** fingerprint below.
+**PS4:** fingerprint `348123fa99a19c2e` over all modules of the eight titles, unchanged.
+Workspace fmt, clippy (warnings denied), tests and the line limits clean at `830ae00f`.
 
 **Unproven / next:**
 - A slot program in a real GTA VI dispatch (owed, through the lead with the picture agent);
