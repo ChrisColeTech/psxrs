@@ -9,7 +9,7 @@ use super::htile::Use;
 use super::modules::Modules;
 use super::reader::Reader;
 use super::resources::Guest;
-use super::{Draw, color, dcc_start, depth, fixed, refuse, resources, stage};
+use super::{Draw, color, dcc_start, depth, fixed, points, refuse, resources, stage};
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Rendered, Target};
@@ -69,6 +69,7 @@ pub(super) fn request(
     let written = color::written(reader)?;
     let (color, depth) = (color::target(reader)?, depth::depth(reader)?);
     let (topology, rectangle_list) = fixed::primitives(reader, draw.count)?;
+    points::check(reader, topology, draw.alpha_targets)?;
     let mut raster = fixed::raster(reader, rectangle_list)?;
     let clear = depth.as_ref().and_then(|depth| depth.clear);
     let unrestricted = draw.unrestricted_depth;

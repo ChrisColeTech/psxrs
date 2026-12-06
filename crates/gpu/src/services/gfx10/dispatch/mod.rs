@@ -110,7 +110,7 @@ pub(super) fn run(
     let mut bindings = module
         .buffer_memory(&user_data, &mut read)
         .map_err(shader)?;
-    let textures = images::bind(module, &user_data, &mut read, &mut bindings)?;
+    let textures = images::bind((module, &name), &user_data, &mut read, &mut bindings)?;
     let others = OtherWork {
         same_queue: nothing(),
         other_queues: nothing(),

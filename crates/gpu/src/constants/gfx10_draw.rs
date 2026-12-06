@@ -24,6 +24,9 @@ pub const GENERIC_SCISSOR: usize = 0x090;
 pub const VIEWPORT_SCISSOR: usize = 0x094;
 pub const VIEWPORT_DEPTH: usize = 0x0b4;
 pub const BLEND_CONSTANTS: usize = 0x105;
+/// `DB_STENCIL_CONTROL`, then the front and back `DB_STENCILREFMASK` (rps5e
+/// `render/regs.rs:46-48`).
+pub const STENCIL_CONTROL: usize = 0x10b;
 pub const VIEWPORT: usize = 0x10f;
 pub const PIXEL_INPUTS: usize = 0x191;
 /// `SPI_PS_INPUT_CNTL_n`: the vertex program's attribute, and `FLAT_SHADE` (AnyPS5
@@ -60,6 +63,13 @@ pub const COLOR_BASE_HIGH: usize = 0x390;
 pub const COLOR_SIZE: usize = 0x3b0;
 pub const COLOR_SURFACE: usize = 0x3b8;
 
+/// `DB_Z_INFO` bits that say how the DB works through HTILE, not where a texel is:
+/// `ITERATE_FLUSH` (11), `ITERATE_256` (20) and `DECOMPRESS_ON_N_ZPLANES` (23-26). AnyPS5 reads
+/// `ITERATE_256` only into a multisampled surface's layout (`State.cpp:509`,
+/// `GuestTextureResource.cpp:245`); rps5e reads only the format, swizzle, `MAXMIP` and
+/// `PARTIALLY_RESIDENT` (`render/mod.rs:904,1277`). A depth surface here has one sample.
+pub const DEPTH_COMPRESSION_HINTS: u32 = 1 << 11 | 1 << 20 | 0xf << 23;
+
 /// In the user-config bank.
 pub const PRIMITIVE: usize = 0x242;
 pub const INDEX_TYPE: usize = 0x243;
@@ -84,10 +94,13 @@ pub const VERTEX_USER_DATA: usize = 0x08c;
 ///   its code says;
 /// - `0x1ff`, `0x291`, `0x2ab`, `0x2d3`: how primitives are grouped. The program must pass them
 ///   through unchanged (`0x2d5`), so the groups don't show;
+/// - `0x2ce` (`VGT_GS_MAX_VERT_OUT`): the most vertices a geometry program emits for one input
+///   primitive (rps5e `render/regs.rs:79`; AnyPS5 `State.cpp:1434` reads it only on its geometry
+///   path, `GS_EN`). The pass-through stages have no geometry program, so nothing reads it;
 /// - blend controls 1 to 7, and colour blocks 1 to 7: only target 0 can be written;
 /// - the other registers of colour block 0 (compression and clear colours), and `0x2af`: no
 ///   colour compression can be on, and depth compression can't be read.
-pub const CONTEXT_KNOWN: [(usize, usize); 33] = [
+pub const CONTEXT_KNOWN: [(usize, usize); 34] = [
     (0x000, 0x000),
     (0x002, 0x002),
     (0x005, 0x005),
@@ -113,6 +126,7 @@ pub const CONTEXT_KNOWN: [(usize, usize); 33] = [
     (0x29b, 0x29b),
     (0x2ab, 0x2ab),
     (0x2af, 0x2af),
+    (0x2ce, 0x2ce),
     (0x2d3, 0x2d3),
     (0x2d5, 0x2d5),
     (0x2fa, 0x2fd),

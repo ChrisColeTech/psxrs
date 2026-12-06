@@ -9,7 +9,8 @@ use super::super::htile::Use;
 use super::super::pending::covers;
 use super::scene::words::*;
 use super::scene::{
-    KILLING_AT, SIZE, SOLID_AT, TARGET, and, build, build_on, colored, rectangle, refused,
+    KILLING_AT, SIZE, SOLID_AT, TARGET, and, build, build_on, build_over, colored, rectangle,
+    refused,
 };
 
 /// The texture starts outside a new target, but its complete range reaches into it. A skip
@@ -107,11 +108,58 @@ fn depth_control_0x7007b0_uses_no_depth_surface() {
     assert!(request.depth.is_none());
     assert!(!request.depth_test.test && !request.depth_test.write);
     // Each bit that turns something on that isn't built is refused.
-    for (bit, named) in [(1, "stencil test"), (8, "bounds"), (1 << 30, "conditional")] {
+    for (bit, named) in [(8, "bounds"), (1 << 30, "conditional")] {
         let set = context(0x200, &[0x0070_07b0 | bit]);
         let packets = and(and(colored(), depth(DEPTH, STENCIL, SIZE, 0)), set);
         refused(&packets, &[named, "0x200"]);
     }
+}
+
+/// GTA VI's `0x700771`: a stencil test, compares always, with the depth test off. Its
+/// operations and reference words come from `0x10b` to `0x10d`; one the device can't do
+/// (2, ones) is refused by name.
+#[test]
+fn a_stencil_test_without_a_depth_test_is_drawn() {
+    let stencil = |operations: u32| {
+        let words = context(0x10b, &[operations, 0x01ff_ff80, 0x01ff_ff80]);
+        let surface = depth(DEPTH, STENCIL, SIZE, 0);
+        let control = context(0x200, &[0x0070_0771]);
+        [colored(), vec![surface, control, words]].concat()
+    };
+    use crate::model::gfx10::surfaces::{DEPTH_BLOCKS, Format, Layout, Rendered, Target};
+    // The test reads what the surface held, so something drew it first.
+    let mut rendered = Rendered::default();
+    let layout = Layout {
+        width: SIZE.0,
+        height: SIZE.1,
+        swizzle: DEPTH_BLOCKS,
+        format: Format::Depth(3),
+        htile: 0,
+        stencil: STENCIL,
+    };
+    rendered.add(Target {
+        address: DEPTH,
+        layout,
+    });
+    refused(&stencil(0x0003_3030), &["nothing was drawn there"]);
+    let built = |operations| build_over(&stencil(operations), &rendered, (true, true));
+    let made = built(0x0003_3030).expect("built").expect("pixels");
+    let request = made.request;
+    assert!(request.depth.is_some());
+    let test = request.depth_test;
+    assert!(!test.test && !test.write && test.stencil);
+    let (front, back) = request.stencil.expect("a stencil test");
+    for face in [front, back] {
+        assert_eq!(face.compare_op, ash::vk::CompareOp::ALWAYS);
+        assert_eq!(face.pass_op, ash::vk::StencilOp::REPLACE);
+        assert_eq!(face.fail_op, ash::vk::StencilOp::KEEP);
+        assert_eq!(
+            (face.reference, face.compare_mask, face.write_mask),
+            (0x80, 0xff, 0xff)
+        );
+    }
+    let ones = built(0x20).err().expect("refused");
+    assert!(ones.contains("stencil operation 2"), "{ones}");
 }
 
 /// A clear writes its value whatever the draw's own tests and depth are. The inherited pixel
@@ -149,6 +197,14 @@ fn a_depth_clear_replaces_both_planes_and_runs_no_pixel_program() {
     // And one that the register says runs anyway.
     let runs = and(clear.clone(), context(0x203, &[0x400]));
     refused(&runs, &["0x203", "0x400"]);
+    // GTA VI's DB_Z_INFO: HTILE's iteration and decompression hints change no texel's place;
+    // two samples (bit 2) do.
+    let hinted = and(clear.clone(), context(0x10, &[0x2290_0983]));
+    assert!(build(&hinted).expect("hints").is_some());
+    refused(
+        &and(clear.clone(), context(0x10, &[0x2290_0987])),
+        &["0x10", "0x22900987"],
+    );
     // Only one rectangle that passed every texel of the surface has cleared all of it.
     let target = made.targets[0];
     let all = u64::from(SIZE.0 * SIZE.1);

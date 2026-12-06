@@ -171,13 +171,14 @@ steps = ["(wait 10 | shot boot) * 11"]
 # read before "Next" unlocks (the warning counts down): Down, wait, Down to "Next", Cross. LEGAL
 # TERMS & POLICIES: Cross (privacy), Down, Cross (terms), Down, Cross (Confirm), then Cross onward.
 # GTA VI is frame-limited to 30 fps on the console: frame times are read against 33.3 ms, and
-# 30 fps is the target, not a shortfall (owner, 2026-12-05).
+# 30 fps is the target, not a shortfall (owner, 2026-12-05). The story load ends at ~668 s; after
+# it the opening plays with no input (never skipped), a shot every 20 s.
 [gta6-play]
 extends = "gta6-smoke"
 purpose = "play"
 about = "Timed: first screen at ~70 s, Cross through the setup, the legal notices, the story load"
-seconds = 760
-window = [80, 740]
+seconds = 1000
+window = [80, 980]
 steps = [
   "wait 80", "shot first",
   "press Cross~0.3 ; 20", "shot continued",
@@ -188,6 +189,7 @@ steps = [
   "press Down~0.2 ; 2", "press Cross~0.3 ; 20", "shot confirmed",
   "(press Cross~0.3 ; 20 | shot onward) * 6",
   "(wait 20 | shot story) * 10",
+  "(wait 20 | shot opening) * 12",
 ]
 
 [neptunia-smoke]
