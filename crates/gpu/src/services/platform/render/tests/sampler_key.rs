@@ -11,6 +11,7 @@ fn spec() -> SamplerSpec {
         levels: [0.0, 4.0],
         bias: 0.0,
         anisotropy: Some(4.0),
+        border: vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
     }
 }
 fn emitted(key: SamplerKey) -> Vec<u32> {

@@ -121,6 +121,8 @@ pub(crate) struct SamplerSpec {
     pub bias: f32,
     /// The most samples along a footprint's longer side, before the device's limit.
     pub anisotropy: Option<f32>,
+    /// What a border clamp reads outside the image.
+    pub border: vk::BorderColor,
 }
 
 /// What a binding of a stage's descriptor set holds.

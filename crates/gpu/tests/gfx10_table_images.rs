@@ -19,8 +19,8 @@ mod perspective;
 mod services;
 
 use ash::vk::{
-    ComponentMapping, Filter, Format, ImageViewType, PrimitiveTopology, SamplerAddressMode,
-    SamplerMipmapMode,
+    BorderColor, ComponentMapping, Filter, Format, ImageViewType, PrimitiveTopology,
+    SamplerAddressMode, SamplerMipmapMode,
 };
 use gfx10_device::{Device, Draw, enabled, user_words};
 use gpu::model;
@@ -237,5 +237,6 @@ fn sampler() -> SamplerSpec {
         levels: [0.0, 0.25],
         bias: 0.0,
         anisotropy: None,
+        border: BorderColor::FLOAT_TRANSPARENT_BLACK,
     }
 }

@@ -67,6 +67,7 @@ fn object_inputs_sampler_matches_independent_p02_fields_and_float_bits() {
                     levels: [-0.0, 3.5],
                     bias,
                     anisotropy,
+                    border: vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
                 };
                 let expected = sampler_fields(sampler_info(&spec, greatest));
                 assert_eq!(

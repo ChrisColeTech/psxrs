@@ -2202,6 +2202,20 @@ Now such an entry (a guest read error) is null and named once ("memory unread: .
 console would fault if a program read it. Caveat: an entry nulled so stays null if its memory
 is mapped again under the same words (the table's watch doesn't see texture memory).
 
+**o10** (`2ebab4d9`, bus 04, owner idle 111 min, kept awake): the T# table's first use
+completed on the renderer's side: **18,354 changes read in 4,351 ms**, then the draw was made
+again twice (a stored image read back between, `stored_back.rs`), 18,386 changes read in
+2,119 and 2,093 ms each (a use counts only once its draw is queued, so each build reads them
+all again): about 8.5 s at 0 fps (the frame line at 538 s). Then the S# table: **entry 9,
+`000001b6 00fff000 0a500000 40000000`**: clamp to the border on all three axes (mode 6) with
+an opaque black border (word 3 bits 30-31 = 1), refused. Now: clamp mode 6 is
+`CLAMP_TO_BORDER` and the border colour types 0-2 the device's transparent black, opaque black
+and opaque white (`SamplerSpec::border`, in the sampler's key); type 3 (from a table of the
+game's) is refused by name where a border clamp reads it; modes 3, 4, 5 and 7 stay refused
+(reference-matched: shadPS4Plus `liverpool_to_vk.cpp:289-310`, `:377-386`; `resource.h:357-366`,
+`:450-452`). Test `samplers::tests::a_border_clamp_takes_its_colour`. The device's half of the
+first use isn't measured yet (the draw never reached it).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

@@ -29,6 +29,7 @@ impl SamplerKey {
             levels,
             bias,
             anisotropy,
+            border,
         } = *spec;
         let effective = anisotropy.zip(greatest);
         Self {
@@ -45,7 +46,7 @@ impl SamplerKey {
             compare: false,
             operation: vk::CompareOp::NEVER,
             levels: levels.map(f32::to_bits),
-            border: vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
+            border,
             unnormalized: false,
         }
     }

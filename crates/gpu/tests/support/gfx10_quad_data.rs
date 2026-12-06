@@ -167,6 +167,7 @@ pub fn pixel_bindings(program: &CompiledShader) -> Bindings {
         levels: [0.0, 0.25],
         bias: 0.0,
         anisotropy: None,
+        border: ash::vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
     };
     let resources = &program.resources;
     vec![
