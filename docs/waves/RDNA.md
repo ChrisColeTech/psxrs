@@ -2426,6 +2426,29 @@ lane, or a block predicate that differs between lanes, at the read); programs th
 stop next at `global_load_dword` through a VGPR pointer in a draw (`162952`), `exp pos1`
 layers (449) and the `s_buffer_load` after a store (534).
 
+**Batch 17 fix (the lead's catch):** batch 17 broke two `compute_entry` tests. The
+workspace runs missed it because `cargo test` stopped at the flaky `os audio_silent` (it
+walks `crates/` while other tests make and remove folders there), so the shader binaries after
+it never ran. Gates are now run with `--no-fail-fast`, and every result line is read.
+- `the_first_lane_of_a_loaded_value_is_refused` ("a loaded value after arithmetic"): **a
+  fault.** The lane-0 rule took a memory read as it stood in a program that writes memory,
+  where each invocation reads it at another time than lane 0. Memory in the lane-0 value now
+  counts only under the memory rule's pass (`memory_place`), so a program that writes memory is
+  translated again without it and refused. A recomputed load reads at lane 0's address:
+  `gfx10_mesh_entry` (`the_first_lane_of_a_load_reads_lane_0s_address`, a mesh program whose
+  lanes load at their place in the wave, evaluated from the IR: each lane's own load gives its
+  place's dword, the first lane's gives dword 0, for threads 0-127).
+- `the_first_lane_of_a_value_that_differs_between_lanes_is_refused` (the thread's number;
+  and a write lanes 0-31 made, then `s_mov_b64 exec, -1`): **correct now**, EXEC is every lane
+  and the first lane is lane 0. The test keeps the case still refused (read under `v_cmpx`, EXEC
+  not known to be every lane); the accepted shapes are proved: `gfx10_first_lane`
+  (`a_wave_of_64_reads_lane_0_as_lane_0_wrote_it`, IR evaluated for threads 0-127) and on the
+  device, bus 02, validation layer on (only its own `pNext` message): **128 dwords, 0 wrong,
+  5 runs** for it and for every-lane-on.
+- Counts after the fix: compute dispatchable 708 → **702** (the 6 eboot programs at
+  `a3fe1c0`-`a414730` read a loaded value that the fault let through; all 6 were refused at
+  the base too), graphics 5,476 unchanged; against `880376a0`: 1,186 gained, none lost.
+
 ## Live stop: `buffer_store_format_*` in every format (2026-12-06)
 
 At 539.3 s, dispatch `94382e5b` (GTA VI's fill, `eboot.bin@a3f4130`/`a3f6618`/`a3f7328`:
@@ -2443,11 +2466,18 @@ GTA VI's only formatted store, and its format is the dispatch's V#, so every for
 Loads (`buffer_load_format_*`) already had every format and channel select, checked on the
 device by `gpu gfx10_formats`.
 
+**Counts (`e722d266`):** GTA VI compute dispatchable 698 → **708** (graphics 5,476 unchanged),
+10 gained, none lost; PS4 fingerprint `348123fa99a19c2e`. **Next here:** sub-dword elements
+(formats 1-19) need a masked update at `address & !3` that the dispatch check's affine
+address proof (`thread_address.rs`) can place; the USCALED/SSCALED store rule needs a
+measured source.
+
 ## Handover for successor 9 (2026-12-06, at `e4f5262d`)
 
 Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`; merge `gameplay-60fps` first.
-**Successor 9's current state is batch 17 above** (counts there: graphics 5,476, compute
-698; its "Next" comes ahead of item 1 below).
+**Successor 9's current state is batch 17 and the format-store live stop above** (counts:
+graphics 5,476, compute 702 after the batch 17 fix; their "Next" items come ahead of item 1
+below).
 Counts at handover: graphics passing `spirv-val` 4,300 (pixel 3,078, vertex 1,222), compute
 dispatchable 692 (5 + 687), scan compute 3,074 / pixel 6,887; PS4 fingerprint
 `348123fa99a19c2e`.

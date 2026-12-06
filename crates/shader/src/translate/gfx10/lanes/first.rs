@@ -83,6 +83,9 @@ impl Translator<'_> {
             | ValueKind::FetchedWord { .. } => Some(id),
             // A shared word read at one dword by every lane (`quiet_shared.rs`).
             ValueKind::SharedWord { .. } if moved == operands && self.quiet_shared() => Some(id),
+            // Memory only where no thread writes it (the caller notes the read): each
+            // invocation reads it again, at lane 0's address, at another time than lane 0.
+            ref kind if is_memory(kind) && self.memory_place(kind).is_none() => None,
             kind => match rebuilt(&kind, &moved) {
                 Some(_) if moved == operands => Some(id),
                 Some(kind) => Some(self.program.add_value(value.ty, kind)?),
@@ -92,6 +95,17 @@ impl Translator<'_> {
         done.insert(id, found);
         Ok(found)
     }
+}
+
+/// Whether `kind` reads the console's memory.
+fn is_memory(kind: &ValueKind) -> bool {
+    matches!(
+        kind,
+        ValueKind::BufferWord { .. }
+            | ValueKind::GuestWord(_)
+            | ValueKind::PointerWord { .. }
+            | ValueKind::Texel { .. }
+    )
 }
 
 /// `kind` with `operands` in place of its own, for the kinds computed again.

@@ -10,6 +10,7 @@ pub mod interpreter;
 pub mod lane_masks;
 pub mod lane_program;
 pub mod lane_shapes;
+pub mod lane_values;
 pub mod lengths;
 pub mod llvm;
 pub mod more_cases;

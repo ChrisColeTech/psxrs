@@ -94,3 +94,11 @@ fn a_wave_of_64_with_every_lane_on_reads_its_lane_0() {
         .collect();
     runs(&first_lane_program::binary_all_on(), &expected);
 }
+
+#[test]
+fn a_wave_of_64_reads_lane_0_as_lane_0_wrote_it() {
+    let expected: Vec<u32> = (0..GROUP_ALL_ON)
+        .map(first_lane_program::expected_restored)
+        .collect();
+    runs(&first_lane_program::binary_restored(), &expected);
+}

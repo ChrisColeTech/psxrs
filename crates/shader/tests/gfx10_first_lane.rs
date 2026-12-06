@@ -7,6 +7,7 @@ mod gfx10_support;
 mod support;
 
 use gfx10_support::first_lane_program::{self, OFF_BELOW};
+use gfx10_support::lane_values;
 use gfx10_support::pixel::exporting;
 use shader::{Error, ValueKind, compile, compile_dispatch};
 
@@ -58,6 +59,32 @@ fn a_wave_of_64_with_every_lane_on_reads_its_lane_0() {
         )
     });
     assert_eq!(lane_reads.count(), 0);
+    if let Some(Err(message)) = support::validate(module.words_to_validate()) {
+        panic!("spirv-val: {message}");
+    }
+}
+
+/// Lanes 0-7 skip a write, then EXEC is every lane again: lane 0 of the first wave keeps its
+/// old value, of the second the written one. The value each thread stores, from the IR, is its
+/// wave's lane 0's (`compute_entry` refused this before batch 17). Also on the device.
+#[test]
+fn a_wave_of_64_reads_lane_0_as_lane_0_wrote_it() {
+    let module =
+        compile_dispatch(&first_lane_program::binary_restored()).unwrap_or_else(|e| panic!("{e}"));
+    let program = module.program();
+    let stored = program.block.iter().find_map(|it| match it {
+        shader::Operation::StoreDword { value, .. } => Some(*value),
+        _ => None,
+    });
+    let stored = stored.expect("a store");
+    for thread in [0, 3, 8, 63, 64, 65, 127] {
+        let found = lane_values::evaluated(program, thread, stored);
+        assert_eq!(
+            found,
+            first_lane_program::expected_restored(thread),
+            "{thread}"
+        );
+    }
     if let Some(Err(message)) = support::validate(module.words_to_validate()) {
         panic!("spirv-val: {message}");
     }

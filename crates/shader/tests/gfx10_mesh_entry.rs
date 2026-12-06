@@ -3,8 +3,10 @@
 //! values), and shapes other than one point in, triangles out are refused by name.
 #![allow(clippy::expect_used, clippy::panic)]
 
+mod gfx10_support;
 mod support;
 
+use gfx10_support::lane_values::evaluated;
 use shader::gfx10::WaveSize;
 use shader::{
     AgcProgram, AgcRegister, AgcShader, AgcSpecials, AgcStage, MeshShape, ShaderStage, compile,
@@ -128,6 +130,64 @@ fn a_mesh_program_stages_its_exports_and_passes_spirv_val() {
         support::spirv_val(&compiled.spirv),
         "spirv-val is installed and passes"
     );
+}
+
+/// Each lane loads the dword at its place in the wave (`v_mbcnt`), and `v_readfirstlane_b32`
+/// takes the first lane's; `exp param0` holds the first lane's (x) and the lane's own (y).
+const LANE_LOADS: [u32; 21] = [
+    0xbefe_04c1, // s_mov_b64 exec, -1
+    0xd765_0001, // v_mbcnt_lo_u32_b32 v1, -1, 0
+    0x0201_00c1,
+    0xd766_0001, // v_mbcnt_hi_u32_b32 v1, -1, v1
+    0x0202_02c1,
+    0x3402_0282, // v_lshlrev_b32 v1, 2, v1
+    0xe030_1000, // buffer_load_dword v2, v1, s[8:11], 0 offen (user data 0-3)
+    0x8002_0201,
+    0xbf8c_3f70, // s_waitcnt vmcnt(0)
+    0x7e08_0502, // v_readfirstlane_b32 s4, v2
+    0x7e06_0204, // v_mov_b32 v3, s4
+    0xb07c_3001, // s_movk_i32 m0, 0x3001; s_sendmsg GS_ALLOC_REQ
+    0xbf90_0009,
+    0x7e08_0280, // v_mov_b32 v4, 0; exp prim v4; exp pos0 v3 x4; exp param0 v3, v2, v3, v2
+    0xf800_0941,
+    0x0000_0004,
+    0xf800_08cf,
+    0x0303_0303,
+    0xf800_020f,
+    0x0203_0203,
+    0xbf81_0000,
+];
+
+/// With EXEC every lane, the first lane is the wave's lane 0, and the value is computed again
+/// for it (`translate/gfx10/lanes/first.rs`): its load is at lane 0's address, not the lane's.
+#[test]
+fn the_first_lane_of_a_load_reads_lane_0s_address() {
+    let mut program = mesh(0x201, 2);
+    program.code = LANE_LOADS.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let binary = program.binary(vec![0; 10]).expect("a mesh program");
+    let compiled = compile(&binary).expect("compiles");
+    assert!(support::spirv_val(&compiled.spirv), "spirv-val");
+    let parameter = compiled.ir.block.iter().find_map(|it| match it {
+        shader::Operation::Export {
+            target: shader::ExportTarget::Parameter(0),
+            values,
+            ..
+        } => Some(*values),
+        _ => None,
+    });
+    let [Some(first), Some(own), ..] = parameter.expect("exp param0") else {
+        panic!("channels");
+    };
+    for thread in [0, 5, 63, 64, 70, 127] {
+        let place = thread % 64;
+        let ir = &compiled.ir;
+        assert_eq!(evaluated(ir, thread, own), place * 7 + 1, "thread {thread}");
+        assert_eq!(
+            evaluated(ir, thread, first),
+            1,
+            "thread {thread}: lane 0's dword 0"
+        );
+    }
 }
 
 #[test]
