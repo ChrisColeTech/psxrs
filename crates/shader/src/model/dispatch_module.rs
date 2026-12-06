@@ -190,6 +190,7 @@ impl DispatchModule {
             buffers: descriptors.buffers,
             images: descriptors.images,
             samplers: descriptors.samplers,
+            table_images: descriptors.tables,
         };
         Ok(CheckedDispatch::new(inputs, dispatch.others))
     }

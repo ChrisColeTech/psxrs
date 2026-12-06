@@ -14,6 +14,7 @@
 use super::built_buffers::built_words;
 use super::dispatch_memory::DispatchMemory;
 use super::dispatch_module::{DispatchModule, refuse};
+use super::dispatch_tables::{TableImages, table_images};
 use super::draw_values::DrawValues;
 use super::fetch_plan::needed;
 use super::{Error, Generation, ImageShape, WordPath};
@@ -29,6 +30,7 @@ pub(super) struct Descriptors {
     pub buffers: Vec<(u32, [u32; 4])>,
     pub images: Vec<(u32, [u32; 8])>,
     pub samplers: Vec<(u32, [u32; 4])>,
+    pub tables: TableImages,
     /// A V#'s bits 28-29 of word 3 are its range check (gfx7 has none there).
     pub gfx10: bool,
 }
@@ -66,6 +68,7 @@ impl Descriptors {
             buffers: Vec::new(),
             images: Vec::new(),
             samplers: Vec::new(),
+            tables: table_images(module, values)?,
             gfx10: module.generation == Generation::Gfx10,
         };
         for buffer in &plan.buffers {
@@ -135,11 +138,11 @@ impl Descriptors {
 
     pub fn memory_bindings(&self) -> impl Iterator<Item = u32> {
         let buffers = self.buffers.iter().map(|buffer| buffer.0);
-        buffers.chain(self.images.iter().map(|image| image.0))
+        let images = self.images.iter().map(|image| image.0);
+        let tables = self.tables.iter().map(|table| table.0);
+        buffers.chain(images).chain(tables)
     }
 
-    /// How many bytes from a buffer's address on are in range: the record count, times the
-    /// stride when there is one.
     pub fn size(&self, binding: u32) -> Option<u64> {
         let (stride, records) = self.shape(binding)?;
         Some(u64::from(stride.max(1)) * u64::from(records))

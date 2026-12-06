@@ -56,6 +56,12 @@ pub(super) fn bind(
     bindings: &mut Vec<BoundMemory>,
 ) -> Result<Vec<DispatchTexture>, Error> {
     let shader = |error: shader::Error| refused(&format!("{name} isn't run: {error}"));
+    // The module and its check take a bindless table of T#s (`shader::DispatchInputs::
+    // table_images`); the device side binds no image arrays in a dispatch yet.
+    if !module.resources().table_images.is_empty() {
+        let reason = "samples a bindless table of T#s, which a dispatch can't bind yet";
+        return Err(refused(&format!("{name} {reason}")));
+    }
     let words = module.image_words(user_data, read).map_err(shader)?;
     let mut found = Vec::with_capacity(words.len());
     for (binding, words) in words {

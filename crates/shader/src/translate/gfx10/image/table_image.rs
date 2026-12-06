@@ -42,18 +42,46 @@ impl Translator<'_> {
         }
     }
 
+    /// The buffer and the dword number of a loaded word: a `BufferWord`, or in a dispatch the
+    /// range-checked one (`gfx10/guest/bounded.rs`: 0 out of range, which a table's entry past
+    /// its whole ones gives too, as the null image).
+    fn loaded_word(&self, word: ValueId) -> Option<(ValueId, ValueId)> {
+        match self.kind_of(word)? {
+            ValueKind::BufferWord { buffer, dword } => Some((*buffer, *dword)),
+            // `inside ? BufferWord(t, inside ? d : 0) : 0`, as `scalar_word` makes it.
+            ValueKind::Select {
+                condition,
+                if_true,
+                if_false,
+            } if self.constant_of(*if_false) == Some(0) => {
+                let ValueKind::BufferWord { buffer, dword } = self.kind_of(*if_true)? else {
+                    return None;
+                };
+                let (_, placed) = self
+                    .program
+                    .bounded
+                    .iter()
+                    .find(|(read, _)| read == dword)?;
+                let same = matches!(
+                    self.kind_of(*dword)?,
+                    ValueKind::Select { condition: read, .. } if read == condition
+                );
+                same.then_some((*buffer, *placed))
+            }
+            _ => None,
+        }
+    }
+
     /// The table and the first dword of `BufferWord`s at consecutive dwords.
     pub(super) fn table_words(&self, words: &[ValueId]) -> Option<(ValueId, ValueId)> {
         let mut found = None;
         for (index, word) in (0..).zip(words) {
-            let ValueKind::BufferWord { buffer, dword } = self.kind_of(*word)? else {
-                return None;
-            };
-            let (first, step) = self.with_constant(*dword, BinaryOp::Add)?;
-            if step != index || found.is_some_and(|it| it != (*buffer, first)) {
+            let (buffer, dword) = self.loaded_word(*word)?;
+            let (first, step) = self.with_constant(dword, BinaryOp::Add)?;
+            if step != index || found.is_some_and(|it| it != (buffer, first)) {
                 return None;
             }
-            found = Some((*buffer, first));
+            found = Some((buffer, first));
         }
         found
     }
