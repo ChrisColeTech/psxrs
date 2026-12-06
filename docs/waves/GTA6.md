@@ -1818,8 +1818,30 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
     20 (V# words `010000fb, 00014004`) has no rule for a store of 4 channels (word 0x6). A
     shader row (lead). No bindless table sizes printed yet.
 
-**Handover.** Merge the shader agent's format-20 store rule, rerun `gta6-play`: the opening
-(`opening` shots to 1,000 s), then movement presses.
+13. **m7** (`8e190b7a`, store formats `e722d266`): past `94382e5b`, steady 30 to 664.7 s, then
+    the first non-8_8_8_8 colour target: `CB_COLOR0_INFO` `0x40730` (16_16_16_16 float,
+    `ROUND_MODE`). `f9a62281` drew it; then, at the lead's request, **`25caf705`**: every colour
+    format and number type whose device format lays texels out as the console does (AnyPS5
+    `DecodeColorFormatRaw`, `State.cpp:1125-1225`), integer targets and those needing a
+    channel remap or packing refused by name; depth `Z_16`, `Z_32_FLOAT`, `Z_32_FLOAT` + S8;
+    texel bytes and 64 KiB block sizes for 1/2/4/8/16-byte texels; `tests/target_formats.rs`.
+14. **m8** is void (the gate compiled beside it; the player stopped answering at 273 s). From
+    here every cargo command runs at below-normal priority with 8 jobs (lead).
+15. **m9** (`25caf705`, owner idle): past the 16-bit float targets, 29.7 fps on the 10 s lines,
+    to 579.2 s: the mesh draw `92176903` (52 points), now writing colour into MRT 0 (2048 x
+    2048 8_8_8_8 sRGB with DCC, `0xfbd0360000`) with **`CB_COLOR0_VIEW` `0xc000000`: mip level
+    3** (bits 26-29; AnyPS5 `State.cpp:2624-2630`, rps5e `render/mod.rs:1201-1204`: levels in
+    `CB_COLOR0_ATTRIB2` bits 28-31), the 256 x 256 viewport being 2048 >> 3. Targets 1-4
+    (2048 x 2048 8_8_8_8 with DCC) are bound with writes 0. **Next: render targets with mip
+    levels** (gpu): device target images with the surface's levels and a view per level
+    drawn, `Target`/`Layout` with levels and the drawn level, the mip chain's memory in
+    64 KiB blocks (mip tail) for overlap checks and read-back, DCC keys per level (AnyPS5
+    allows DCC on 2D mips), and textures that sample such a target's levels. L-sized; not
+    started here.
+
+**Handover.** Render targets with mip levels (item 15), then rerun `gta6-play`: the opening
+(`opening` shots to 1,000 s), then movement presses. Cargo at below-normal priority, 8 jobs;
+never beside a run.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
