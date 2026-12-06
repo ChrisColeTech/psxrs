@@ -30,12 +30,10 @@ use std::collections::HashMap;
 
 use rspirv::binary::Assemble;
 use rspirv::dr::Builder;
-use rspirv::spirv::{Capability, ExecutionModel, FunctionControl, MemoryModel, Word};
+use rspirv::spirv::{Capability, FunctionControl, MemoryModel, Word};
 
 use crate::constants::{ENTRY_POINT, SPIRV_MAJOR, SPIRV_MINOR};
-use crate::model::{
-    Error, ExportTarget, Interpolation, Program, ShaderBinary, ShaderStage, ValueId,
-};
+use crate::model::{Error, ExportTarget, Interpolation, Program, ShaderBinary, ValueId};
 use crate::passes::Analysis;
 
 pub(super) fn backend_error(error: impl std::fmt::Debug) -> Error {
@@ -186,12 +184,7 @@ pub(crate) fn emit(
     emitter.end_threads_past_limits()?;
     emitter.region(0..program.values.len(), 0..program.block.len())?;
     emitter.builder.end_function().map_err(backend_error)?;
-    let model = match binary.stage {
-        ShaderStage::Vertex => ExecutionModel::Vertex,
-        ShaderStage::Pixel => ExecutionModel::Fragment,
-        ShaderStage::Compute => ExecutionModel::GLCompute,
-        ShaderStage::Mesh => ExecutionModel::MeshEXT,
-    };
+    let model = modes::execution_model(binary.stage);
     let interface = std::mem::take(&mut emitter.interface);
     emitter
         .builder

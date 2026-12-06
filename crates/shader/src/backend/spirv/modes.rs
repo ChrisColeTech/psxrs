@@ -1,10 +1,19 @@
-use rspirv::spirv::{Capability, ExecutionMode, Word};
+use rspirv::spirv::{Capability, ExecutionMode, ExecutionModel, Word};
 
 use super::Emitter;
 use crate::model::{ExportTarget, Generation, ShaderStage};
 
 const FLOAT_CONTROLS: &str = "SPV_KHR_float_controls";
 const FLOAT_BITS: u32 = 32;
+
+pub(super) fn execution_model(stage: ShaderStage) -> ExecutionModel {
+    match stage {
+        ShaderStage::Vertex => ExecutionModel::Vertex,
+        ShaderStage::Pixel => ExecutionModel::Fragment,
+        ShaderStage::Compute => ExecutionModel::GLCompute,
+        ShaderStage::Mesh => ExecutionModel::MeshEXT,
+    }
+}
 
 impl Emitter<'_> {
     /// The entry point's execution modes.
