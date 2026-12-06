@@ -59,12 +59,14 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         ValueKind::Ternary { .. } => (WORD, vec![WORD, WORD, WORD]),
         ValueKind::BufferWord { .. } => (WORD, vec![ValueType::Buffer, WORD]),
         ValueKind::GuestWord { .. } => (WORD, vec![WORD, WORD]),
+        ValueKind::GuestBufferWord { .. } => (WORD, vec![WORD, WORD, BIT, BIT]),
         ValueKind::FirstOn { .. } => (WORD, vec![ValueType::Bool]),
         ValueKind::Buffer { .. }
         | ValueKind::FetchedBuffer { .. }
         | ValueKind::BuiltBuffer { .. } => (ValueType::Buffer, vec![]),
         ValueKind::Image { .. } | ValueKind::BuiltImage { .. } => (ValueType::Image, vec![]),
         ValueKind::TableImage { .. } => (ValueType::Image, vec![WORD]),
+        ValueKind::TableSampler(..) => (ValueType::Sampler, vec![WORD]),
         ValueKind::Sampler { .. } | ValueKind::BuiltSampler { .. } => (ValueType::Sampler, vec![]),
     }
 }

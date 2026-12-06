@@ -19,7 +19,7 @@ mod vector_more;
 mod wide;
 
 pub use float::{flushed, half_nearest, half_to_float, half_toward_zero, normalized, unary};
-pub use formatted::layout;
+pub use formatted::{convert, layout};
 
 use std::collections::BTreeSet;
 

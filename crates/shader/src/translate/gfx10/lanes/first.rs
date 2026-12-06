@@ -103,6 +103,7 @@ fn is_memory(kind: &ValueKind) -> bool {
         kind,
         ValueKind::BufferWord { .. }
             | ValueKind::GuestWord(_)
+            | ValueKind::GuestBufferWord { .. }
             | ValueKind::PointerWord { .. }
             | ValueKind::Texel { .. }
     )
@@ -147,6 +148,11 @@ fn rebuilt(kind: &ValueKind, operands: &[ValueId]) -> Option<ValueKind> {
             dword: at(1)?,
         },
         ValueKind::GuestWord(_) => ValueKind::GuestWord([at(0)?, at(1)?]),
+        ValueKind::GuestBufferWord { .. } => ValueKind::GuestBufferWord {
+            address: [at(0)?, at(1)?],
+            inside: at(2)?,
+            unruled: at(3)?,
+        },
         _ => return None,
     })
 }

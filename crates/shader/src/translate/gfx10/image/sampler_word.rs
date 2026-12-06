@@ -17,6 +17,8 @@ const WAVE_QUAD_BITS: u32 = 0xffff;
 const DEPTH: u32 = 8;
 /// The S#'s word with the border colour and the reserved bits.
 const WORD: usize = 3;
+/// The bytes of one S#, as a shift.
+const SAMPLER_ENTRY_SHIFT: u32 = 4;
 
 impl Translator<'_> {
     /// The bits `id` may set: a superset, every bit where it can't tell.
@@ -90,7 +92,18 @@ impl Translator<'_> {
         if adjusted {
             words[WORD] = self.without_reserved(words[WORD])?;
         }
-        let descriptor = self.draw_knows(instruction, operand, refused, words)?;
+        let descriptor = match self.draw_knows(instruction, operand, refused, words) {
+            Ok(descriptor) => descriptor,
+            // An S# each lane picks from a bindless table, as a T# is (`table_image.rs`):
+            // 16 bytes an entry.
+            Err(error) => match self.table_index(&words, SAMPLER_ENTRY_SHIFT)? {
+                Some((table, index)) => {
+                    let kind = ValueKind::TableSampler(table, index);
+                    return self.resource(ValueType::Sampler, kind);
+                }
+                None => return Err(error),
+            },
+        };
         self.resource(ValueType::Sampler, ValueKind::BuiltSampler { descriptor })
     }
 }

@@ -89,4 +89,16 @@ impl CompiledShader {
         let tables: Vec<[ValueId; 4]> = tables.map(|resource| resource.table).collect();
         evaluate(self, &tables, user_data, read)
     }
+
+    /// The V# of each bindless table of S#s for a draw with this user data, in the order of
+    /// `resources.table_samplers`.
+    pub fn sampler_table_descriptors(
+        &self,
+        user_data: &[u32],
+        read: ReadDword<'_>,
+    ) -> Result<Vec<[u32; 4]>, Error> {
+        let tables = self.resources.table_samplers.iter();
+        let tables: Vec<[ValueId; 4]> = tables.map(|resource| resource.table).collect();
+        evaluate(self, &tables, user_data, read)
+    }
 }

@@ -9,7 +9,7 @@
 
 use os::sections::GuestSections;
 use shader::MemoryRange;
-use shader::guest_map::{GRANULE_SHIFT, UNMAPPED, WANTED};
+use shader::guest_map::{GRANULE_SHIFT, UNMAPPED, UNRULED, WANTED};
 
 use super::program::refused;
 use crate::model::Error;
@@ -57,6 +57,12 @@ impl Guest<'_> {
             // Only the status word and the bits are read back, in place.
             let map = self.imports.kept_bytes();
             let status = GuestMap::status(map);
+            if status & UNRULED != 0 {
+                return Err(refused(
+                    "loaded a V# whose shape no rule reads (swizzled, lane added, not a buffer, \
+                     or a base that isn't a multiple of four)",
+                ));
+            }
             if status & UNMAPPED != 0 {
                 return Err(refused(
                     "read guest memory no view holds (the GPU would fault)",

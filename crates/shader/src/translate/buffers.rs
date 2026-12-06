@@ -156,7 +156,13 @@ impl Translator<'_> {
         let Some((_, count)) = LOADS.iter().find(|row| row.0 == opcode) else {
             return Err(self.untranslated(instruction));
         };
-        let (buffer, descriptor) = self.any_buffer(instruction, instruction.sources[1])?;
+        let (buffer, descriptor) = match self.any_buffer(instruction, instruction.sources[1]) {
+            Ok(found) => found,
+            // A V# loaded at run time (`gfx10/guest/buffer.rs`).
+            Err(refused) => {
+                return self.loaded_vector(instruction, (control, data, *count), refused);
+            }
+        };
         let bytes = self.address(instruction, control, &descriptor)?;
         let record = self.record(instruction, control)?;
         for index in 0..*count {
