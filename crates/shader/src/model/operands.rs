@@ -8,6 +8,7 @@ impl ValueKind {
             | Self::LogicNot { value }
             | Self::QuadLane { value, .. }
             | Self::QuadDifference { value, .. } => vec![*value],
+            Self::WaveQuads { mask } => vec![*mask],
             Self::PointerWord { bytes, .. } => vec![*bytes],
             Self::Shuffle { value, lane } => vec![*value, *lane],
             Self::Binary { left, right, .. }

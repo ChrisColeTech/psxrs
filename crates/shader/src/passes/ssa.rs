@@ -37,6 +37,7 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         ValueKind::Compare { .. } => (BIT, vec![WORD, WORD]),
         ValueKind::Logic { .. } => (BIT, vec![BIT, BIT]),
         ValueKind::LogicNot { .. } => (BIT, vec![BIT]),
+        ValueKind::WaveQuads { .. } => (WORD, vec![BIT]),
         // A select yields what its arms are: words or lane bits.
         ValueKind::Select { .. } => {
             let arm = if value.ty == BIT { BIT } else { WORD };

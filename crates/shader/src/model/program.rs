@@ -1,4 +1,4 @@
-pub use super::program_records::{RecordAccess, UserWord};
+pub use super::program_records::{ByteRead, RecordAccess, UserWord};
 use super::{Error, FormattedLoad, SharedOp, TexelAtomic, ValueId, ValueKind, ValueType, WordPath};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -163,6 +163,8 @@ pub struct Program {
     pub untyped: Vec<WordPath>,
     /// A compute program's dword accesses with `idxen`, by the value that places them.
     pub records: Vec<RecordAccess>,
+    /// Dwords loaded for some of their bytes, by the value that numbers them.
+    pub byte_reads: Vec<ByteRead>,
     /// The dword numbers of `s_buffer_load`s: a scalar load's range check is the buffer's
     /// size (stride x records), with no record rule.
     pub scalar: Vec<ValueId>,

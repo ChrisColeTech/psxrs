@@ -23,6 +23,7 @@ mod layer;
 mod pack;
 mod packed;
 mod permlane;
+mod quad_mask;
 mod scalar;
 mod scalar_bits;
 mod scalar_math;
@@ -30,6 +31,7 @@ mod scalar_ops;
 mod shared_narrow;
 mod shared_ops;
 mod shared_rows;
+mod typed_buffer;
 mod vector;
 mod vector_ops;
 
@@ -94,6 +96,10 @@ impl Translator<'_> {
                 self.logic32(instruction, rule, wide)
             }
             ("sop1", sop1::S_NOT_B32) => self.not32(instruction),
+            ("sop1", sop1::S_WQM_B32) => self.whole_quads32(instruction),
+            ("sop1", number @ (sop1::S_QUADMASK_B32 | sop1::S_QUADMASK_B64)) => {
+                self.quad_mask(instruction, number)
+            }
             ("sop1", number) if exec::exec_rule(number).is_some() => {
                 let rule = exec::exec_rule(number).ok_or_else(|| self.untranslated(instruction))?;
                 self.exec_update(instruction, rule)
@@ -153,6 +159,11 @@ impl Translator<'_> {
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XY) => self.formatted_load(instruction, 2),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZ) => self.formatted_load(instruction, 3),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZW) => self.formatted_load(instruction, 4),
+            ("mtbuf", number) => {
+                let channels = number.checked_add(1).and_then(|it| u8::try_from(it).ok());
+                let channels = channels.ok_or_else(|| self.untranslated(instruction))?;
+                self.typed_buffer_load(instruction, channels)
+            }
             _ => Err(self.untranslated(instruction)),
         }
     }

@@ -11,6 +11,7 @@ mod memory;
 mod operands;
 mod scalar;
 mod sdwa;
+mod typed;
 mod vector;
 mod vector_rows;
 
@@ -76,6 +77,7 @@ pub(crate) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             scalar::lower(instruction)
         }
         Encoding::Smem | Encoding::Mubuf => memory::lower(instruction),
+        Encoding::Mtbuf => typed::lower(instruction),
         Encoding::Vop1 | Encoding::Vop2 | Encoding::Vopc | Encoding::Vop3 => {
             vector::lower(instruction)
         }

@@ -11,6 +11,7 @@ mod interpolation;
 mod packed;
 mod scalar;
 mod scalar_more;
+mod typed;
 mod vector;
 mod vector_more;
 
@@ -210,10 +211,7 @@ impl<'a> Machine<'a> {
                 "s_nop" | "s_waitcnt" | "s_inst_prefetch" | "s_sendmsg" => {}
                 "exp" => self.export(instruction),
                 "v_interp_p1ll_f16" | "v_interp_p2_f16" => self.half_interpolation(instruction),
-                "buffer_load_format_x" => self.formatted_load(instruction, 1),
-                "buffer_load_format_xy" => self.formatted_load(instruction, 2),
-                "buffer_load_format_xyz" => self.formatted_load(instruction, 3),
-                "buffer_load_format_xyzw" => self.formatted_load(instruction, 4),
+                _ if name.contains(typed::FORMAT) => self.format_load(instruction, name),
                 "global_load_dword" => self.global_load(instruction, 1),
                 "global_load_dwordx2" => self.global_load(instruction, 2),
                 "global_load_dwordx3" => self.global_load(instruction, 3),

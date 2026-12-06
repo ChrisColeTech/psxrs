@@ -46,8 +46,8 @@ fn classes_and_opcodes_outside_the_table() {
         (&[0xb101_0005], "SOPK opcode", "2"),
         // v_pk_mad_i16 v1, v2, v3, v4: VOP3P is read, this opcode isn't
         (&[0xcc00_4001, 0x1c12_0702], "VOP3P opcode", "opcode 0x0"),
-        // MTBUF
-        (&[0xe8c1_1000, 0x8000_0000], "instruction class", "MTBUF"),
+        // tbuffer_store_format_x v4, off, s[8:11], 0: MTBUF is read, the stores aren't
+        (&[0xe80c_0000, 0x8002_0400], "MTBUF opcode", "opcode 0x4"),
         // ds_append v1: DS is read, this opcode isn't
         (&[0xd8f8_0000, 0x0100_0000], "DS opcode", "0x3e"),
         // ds_write_b32 v1, v0 gds
@@ -56,8 +56,9 @@ fn classes_and_opcodes_outside_the_table() {
             "shared memory",
             "global data share",
         ),
-        // tbuffer_load_format_x v1, v2, s[0:3], 0 format:[BUF_FMT_32_FLOAT] idxen
-        (&[0xe8b0_2000, 0x8000_0102], "instruction class", "MTBUF"),
+        // tbuffer_load_format_d16_x v1, v2, s[0:3], 0 format:[BUF_FMT_32_FLOAT] idxen: the
+        // opcode's bit 3 is bit 21 of the second dword
+        (&[0xe8b0_2000, 0x8020_0102], "MTBUF opcode", "opcode 0x8"),
         // v_mul_hi_u32_u24_e32 v1, v2, v3
         (&[0x1802_0702], "VOP2 opcode", "0xc"),
         // Not from llvm-mc: VOPC opcode 0x89 in VOP3 form, then v_mul_lo_u32 renumbered to one

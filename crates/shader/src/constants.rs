@@ -87,6 +87,8 @@ pub const QUAD_DOUBT_LOOP: &str =
     "a loop leaves lanes or registers that whole-quad mode may have changed";
 pub const QUAD_LANE_UNUSED: &str =
     "a ds_swizzle_b32 result is used outside a difference of two quad lanes; not emitted";
+pub const WAVE_QUADS_USED: &str = "s_quadmask of a lane mask is used: which of the wave's \
+    quads a lane is in is the hardware's packing, which no invocation knows";
 
 /// How many times a loop body is translated while the set of registers it changes still
 /// grows. Two passes settle an ordinary loop.

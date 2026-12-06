@@ -70,8 +70,9 @@ impl DispatchModule {
         for access in &self.accesses {
             let (binding, range) = (access.binding, dispatch.bound(access.binding)?);
             let what = if access.stores { "store" } else { "load" };
-            // The bytes that one step of the address moves.
-            let (id, unit) = match access.place {
+            // The bytes that one step of the address moves, and those the access reads from
+            // its last place on (a dword read for some bytes reads to the end of its dword).
+            let (id, unit, bytes) = match access.place {
                 Place::Image => continue,
                 // Atomics may meet: each combines, in any order, to the same outcome.
                 Place::Atomic(_) => {
@@ -94,8 +95,9 @@ impl DispatchModule {
                     });
                     continue;
                 }
-                Place::Dword(id) => (id, DWORD),
-                Place::Byte(id) => (id, 1),
+                Place::Dword(id) => (id, DWORD, DWORD),
+                Place::Byte(id) => (id, 1, DWORD),
+                Place::Bytes(id, count) => (id, 1, u64::from(count)),
             };
             let Some(address) = addresses.get(id) else {
                 return refuse(format!(
@@ -104,7 +106,15 @@ impl DispatchModule {
                 ));
             };
             let last = threads.last(address);
-            let end = last.map(|last| u64::from(last) * unit + DWORD);
+            let byte_read = matches!(access.place, Place::Bytes(..));
+            let end = last.map(|last| u64::from(last) * unit + bytes);
+            let end = end.map(|end| {
+                if byte_read {
+                    end.next_multiple_of(DWORD)
+                } else {
+                    end
+                }
+            });
             check_record(access, end, descriptors, &addresses, threads)?;
             let size = descriptors.size(binding).unwrap_or(0).min(range.bytes);
             if end.is_none_or(|end| end > size) {
@@ -112,7 +122,7 @@ impl DispatchModule {
                     "a {what} may be out of range, past 0x{size:x} bytes of binding {binding}"
                 ));
             }
-            if unit == 1 && !address.whole_dwords(threads.largest) {
+            if unit == 1 && !byte_read && !address.whole_dwords(threads.largest) {
                 let text = format!("a {what} through binding {binding} isn't at a whole dword");
                 return refuse(text);
             }

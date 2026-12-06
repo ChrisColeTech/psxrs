@@ -54,6 +54,7 @@ sop1	5	s_cmov_b32	1	1	-
 sop1	6	s_cmov_b64	2	2	-
 sop1	7	s_not_b32	1	1	-
 sop1	8	s_not_b64	2	2	-
+sop1	9	s_wqm_b32	1	1	-
 sop1	10	s_wqm_b64	2	2	-
 sop1	11	s_brev_b32	1	1	-
 sop1	15	s_bcnt1_i32_b32	1	1	-
@@ -71,6 +72,8 @@ sop1	40	s_orn2_saveexec_b64	2	2	-
 sop1	41	s_nand_saveexec_b64	2	2	-
 sop1	42	s_nor_saveexec_b64	2	2	-
 sop1	43	s_xnor_saveexec_b64	2	2	-
+sop1	44	s_quadmask_b32	1	1	-
+sop1	45	s_quadmask_b64	2	2	-
 sop1	52	s_abs_i32	1	1	-
 sop1	55	s_andn1_saveexec_b64	2	2	-
 sop1	56	s_orn1_saveexec_b64	2	2	-
@@ -390,6 +393,10 @@ mubuf	28	buffer_store_dword	1	4	w
 mubuf	29	buffer_store_dwordx2	2	4	w
 mubuf	30	buffer_store_dwordx4	4	4	w
 mubuf	31	buffer_store_dwordx3	3	4	w
+mtbuf	0	tbuffer_load_format_x	1	4	-
+mtbuf	1	tbuffer_load_format_xy	2	4	-
+mtbuf	2	tbuffer_load_format_xyz	3	4	-
+mtbuf	3	tbuffer_load_format_xyzw	4	4	-
 mimg	0	image_load	-	8	-
 mimg	1	image_load_mip	-	8	-
 mimg	8	image_store	-	8	w

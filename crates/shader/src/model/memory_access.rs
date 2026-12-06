@@ -10,6 +10,8 @@ pub enum Place {
     Dword(ValueId),
     /// A dword, from byte `0` on.
     Byte(ValueId),
+    /// A loaded dword, read for `1` bytes from byte `0` on (`ByteRead`).
+    Bytes(ValueId, u8),
     /// Anywhere in an image.
     Image,
     /// The texel at these coordinates (one to three), at a mip level when one is named.
@@ -21,7 +23,7 @@ pub enum Place {
 impl Place {
     pub(super) fn value(self) -> Option<ValueId> {
         match self {
-            Self::Dword(id) | Self::Byte(id) => Some(id),
+            Self::Dword(id) | Self::Byte(id) | Self::Bytes(id, _) => Some(id),
             Self::Image | Self::Texel(..) | Self::Atomic(_) => None,
         }
     }
@@ -121,7 +123,14 @@ pub(crate) fn accesses(
             ValueKind::BufferWord {
                 buffer: from,
                 dword,
-            } => (buffer(*from)?, Place::Dword(*dword)),
+            } => {
+                let mut reads = program.byte_reads.iter();
+                let place = match reads.find(|read| read.dword == *dword) {
+                    Some(read) => Place::Bytes(read.byte, read.count),
+                    None => Place::Dword(*dword),
+                };
+                (buffer(*from)?, place)
+            }
             ValueKind::Texel {
                 image: from,
                 coordinates,
