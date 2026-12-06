@@ -116,12 +116,24 @@ fn exports_are_counted_over_the_shader_mask() {
     assert_eq!(outputs(build(&solid)), [(0, BASE)]);
 }
 
+/// GTA VI's o2 draw writes channels 0x7 of slot 0: each slot's write mask is the channels both
+/// masks set, in the standard component order; in a swapped one it is refused by name.
+#[test]
+fn a_slot_writes_the_channels_both_masks_set() {
+    let slots = [(0, 0), (1, 0), (2, 0)];
+    let made = placed(&draw((0xf7f, 0xfff), 0x444, &slots));
+    let made = made.expect("built").expect("pixels");
+    let masks: Vec<u32> = (made.request.colors.iter())
+        .map(|it| it.blend.write_mask)
+        .collect();
+    assert_eq!(masks, [0xf, 0x7, 0xf]);
+    let mut swapped = draw((0xf7f, 0xfff), 0x444, &slots);
+    swapped.push(context(0x31c + 15, &[0x8028 | 1 << 11]));
+    refused(&swapped, &["channels 0x7 of slot 1", "component order 1"]);
+}
+
 #[test]
 fn what_multiple_targets_cant_be_is_refused_by_name() {
-    refused(
-        &draw((0x7f, 0xff), 0x44, &[(0, 0), (1, 0)]),
-        &["channels 0x7 of slot 1"],
-    );
     let mut twice = draw((0xff, 0xff), 0x44, &[(0, 0), (1, 0)]);
     twice.push(context(0x318 + 15, &[(BASE >> 8) as u32]));
     let error = placed(&twice).err().expect("one target twice");
