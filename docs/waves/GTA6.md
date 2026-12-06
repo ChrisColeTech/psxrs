@@ -1611,6 +1611,25 @@ mostly far: joining neighbours or reading ahead could serve at most the sequenti
 third, and only if a larger read costs the disk no more seeks. At the end (536 s) the screen
 is the story load's dark screen with the spinner, as in x2.
 
+**Read-ahead (G50 (b), `19e53cb5`).** The lanes read through kept 256 KiB blocks
+(`ampr/read_ahead.rs`: the aligned blocks a read touches, a run of missing ones in one host
+read, 256 MiB kept, least recently used out; exact bytes, short at the file's end). Tests
+`read_ahead` (2). **Not measured cold**: since z1 the story load's files are in the OS
+cache (100 GB of standby memory; clearing it needs admin rights), so a run now reads them
+from memory. A cold measure needs the cache cleared (an elevated `RAMMap -Et`, or a reboot)
+by the owner, then `gta6-play` once and the APR lines compared with z1's table.
+
+**Past the story load (item 4).** With the files cached, z2 (`gta6-play` extended: ten more
+20 s shots, 760 s) got through the story load and stopped at 425.9 s on
+`sceAgcDcbAcquireMem: engine 1, operations 0x4000, all ones bytes at 0`: bit 14 over all
+memory from address 0. Both references cover all memory; AnyPS5's words are taken (page 1,
+the most blocks, as for Tetris's base 0x100), `a1d0be40`, test in `ps5_agc_memory_queries`.
+
+**Handover (next, in order).**
+1. z3 (`a1d0be40` host, running at handover): read its stop or its last shots and go on.
+2. G50 (b) cold measure once the owner clears the cache (above).
+3. Item 4: keep extending `gta6-play` toward gameplay at a steady 30.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
