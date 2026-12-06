@@ -2802,6 +2802,36 @@ stop at "a formatted load inside a loop has no rule"** (`gfx10/formatted.rs`; ve
 whose `buffer_load_format` sits in the same loop as the lane read), 11 at descriptors built in
 registers, 7 at `v_readfirstlane` of a varying value.
 
+## Spec for the picture agent: formatted loads in dispatches (renderer half)
+
+At least 469 GTA VI compute programs (e.g. `shaders.rpf@8d6ddee`, `8cc5d5e`) load through
+`buffer_load_format_*` (`ValueKind::FetchedBuffer`, `ResourcePlan::fetched`). Draws bind these
+(`renderer/gfx10/fetch.rs` `plan` and `bind`, called from `resources.rs`, which refuses them
+outside a vertex program: "formatted loads outside a vertex program"). Dispatches bind none.
+The shader half (this track's) makes `compile_dispatch` accept them: `memory_access` gives each
+`FetchedBuffer` its `fetched` binding, and `DispatchModule` evaluates the module's `FetchPlan`
+from the dispatch's user data and reports each load's bytes (address, `reach`) as memory the
+dispatch reads, so the check refuses a dispatch that also stores there. **The renderer half,
+in `dispatch_gfx10` (`renderer/gfx10/dispatch_*.rs`, `programs.rs`):**
+
+1. Before compiling a dispatch's module: `fetch::plan(&mut binary, memory)` as draws do. It
+   evaluates the loads' V#s from the dispatch's user data and sets `buffer_shapes`; the module
+   cache key must include those shapes, as draws' does.
+2. When binding: for each `plan.fetched`, `fetch::bind` with `Indices { vertices: 0..=0,
+   instances: 0..=0 }`. A dispatch's index is never a vertex or instance input (`IndexSource`
+   is `None`), so `reach` covers the V#'s records whatever the ranges are. Bind the bytes as
+   `Bound::Storage` at `planned.binding`, and fill the load's three words (`load.words(0)`) in
+   the word block at `planned.first_word`, exactly as `resources.rs` does for draws. The
+   bytes are a copy read before the dispatch runs. That is correct only because the check
+   refuses dispatches that store into a load's bytes. Do not bind guest memory in place.
+3. Errors are as for draws ("the vertex fetch: ..."), renamed "the formatted loads: ..." if
+   shared.
+
+Verification: `gpu` test with a compute module that `buffer_load_format_x` from a user-data
+V# into a store (`shader` will have `gfx10_dispatch_formatted` for the module side). On bus 02,
+compare stored words with the CPU reference over formats, the way `gfx10_table_store_formats`
+does.
+
 ## Handover for successor 13 (2026-12-06, at the batch-2 commit)
 
 Branch `wave-buffers` (has `gameplay-60fps` at `8224dfac`). Counts: graphics passing
