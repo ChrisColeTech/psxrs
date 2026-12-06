@@ -12,6 +12,7 @@
 
 use os::GuestAccess;
 
+use super::depth_start;
 use super::reader::Reader;
 use super::refuse;
 use crate::model::Error;
@@ -20,29 +21,42 @@ use crate::model::gfx10::surfaces::{Format, Rendered, Target, UNCOMPRESSED_KEY a
 /// `CB_COLOR0_CLEAR_WORD0`.
 const CLEAR_WORD: usize = 0x323;
 
+/// What new targets that a draw reads start with: the colour target's colour, and the depth
+/// surface's depth and stencil (`depth_start.rs`).
+#[derive(Default)]
+pub(super) struct Starts {
+    pub color: Option<[f32; 4]>,
+    pub depth: Option<(f32, u32)>,
+}
+
 /// Checks that the targets may be drawn into; with each is whether the draw uses what it held.
 /// Nothing is known about that for a new target, as its memory isn't read, unless its DCC keys
-/// say: answers the colour the new colour target starts with, if the draw uses it.
+/// (or a depth surface's HTILE and stencil plane) say: answers what each new target starts
+/// with, if the draw uses it.
 pub(super) fn check(
     targets: &[(Target, bool)],
     rendered: &Rendered,
     reader: Reader<'_>,
     memory: &dyn GuestAccess,
-) -> Result<Option<[f32; 4]>, Error> {
+) -> Result<Starts, Error> {
     let mut together = Rendered::default();
-    let mut start = None;
+    let mut start = Starts::default();
     for (target, uses_contents) in targets {
         together.check(target).map_err(Error::Unsupported)?;
         together.add(*target);
         let new = rendered.check(target).map_err(Error::Unsupported)?;
         if new && *uses_contents {
+            if matches!(target.layout.format, Format::Depth(_)) {
+                start.depth = Some(depth_start::start(reader, target, rendered, memory)?);
+                continue;
+            }
             let Some(colour) = self::start(reader, target, memory)? else {
                 return refuse(format!(
                     "a draw that uses what the target at {:#x} held, and nothing was drawn there",
                     target.address
                 ));
             };
-            start = Some(colour);
+            start.color = Some(colour);
         }
     }
     Ok(start)

@@ -21,9 +21,10 @@
 //! which is the same when the draw covers it.
 //!
 //! **HTILE:** the DB reads it only to learn the old depth and stencil. A draw that clears both
-//! reads neither, so it makes no difference to what that draw leaves. A test could read it.
-//! `htile` says when the host's image may answer one, and refuses it otherwise. A test on a
-//! surface that keeps stencil in its HTILE is always refused.
+//! reads neither, so it makes no difference to what that draw leaves. A depth test could read
+//! it. `htile` says when the host's image may answer one, and refuses it otherwise. A test on
+//! a surface that keeps stencil in its HTILE is always refused. A new surface that a draw
+//! reads before any clear of ours starts as its HTILE and stencil plane say (`depth_start`).
 
 use ash::vk;
 
@@ -92,6 +93,8 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
     let htile = match (target.layout.htile, stencil_info & HTILE != 0, clears) {
         (0, ..) | (_, false, true) => None,
         (_, true, true) => Some(Use::Clears(target)),
+        // A stencil test alone reads the stencil plane, which this HTILE doesn't describe.
+        (_, true, false) if control & DEPTH_TEST == 0 => None,
         (_, true, false) => Some(Use::Tests(target)),
         (at, false, false) => {
             return refuse(format!(

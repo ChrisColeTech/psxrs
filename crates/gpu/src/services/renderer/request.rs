@@ -1,9 +1,8 @@
 //! One draw as the device executes it: everything read out of the registers and guest memory,
 //! in the device's own terms.
 
-use std::sync::Arc;
-
 use ash::vk;
+use std::sync::Arc;
 
 use crate::model::descriptors::Texture;
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
@@ -168,8 +167,9 @@ pub(crate) struct StageRequest {
 pub(crate) struct DrawRequest {
     /// `None` draws depth and stencil only.
     pub color: Option<TargetSpec>,
-    /// What a new colour target holds before its first draw: zeros if `None` (`dcc_start.rs`).
+    /// What new targets hold before their first draw, zeros if `None` (`gfx10/*_start.rs`).
     pub color_start: Option<[f32; 4]>,
+    pub depth_start: Option<(f32, u32)>,
     pub depth: Option<DepthSpec>,
     /// The area both targets cover.
     pub extent: vk::Extent2D,

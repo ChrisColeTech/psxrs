@@ -144,12 +144,7 @@ impl RenderDevice {
         self.commands.check()?;
         self.retention.check()?;
         self.held.descriptors.check()?;
-        if let Some(color) = request.color {
-            self.ensure_from(color, request.color_start)?;
-        }
-        if let Some(depth) = &request.depth {
-            self.ensure(depth.target, true)?;
-        }
+        self.ensure_targets(request)?;
         if !self.batch.is_open() {
             self.held.parts.shared.clear();
         }

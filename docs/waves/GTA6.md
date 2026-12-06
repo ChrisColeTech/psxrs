@@ -1725,6 +1725,47 @@ draw after the load.
 3. Not reproduced on bus 04: `depth_ranges::draws_that_differ_only_in_their_depth_clamp_...`
    (item 2); G50 (b) cold measure only once the owner clears the OS file cache.
 
+### Past the UINT image: a new stencil surface, then a mesh program (from `fb193b03`)
+
+gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Runs: bus 04,
+`play.py gta6-play`, branch host, `gta6-slots`, precheck before each.
+
+1. **b1**: ended at 237 s by the harness: the owner started `inFamousRecomp.exe` on the card.
+   Waited until it had exited.
+2. **b2** (owner idle, no other game): past the UINT image (no stop on dispatch `86973c2e`),
+   the story load's dark screen at 29-31 fps from 393 s, then at 503.3 s the first draw after
+   the load: **52 points with a stencil test on a new 256 x 256 surface** (`0xfbc1b70000`,
+   stencil plane `0xfbc1bb0000`, HTILE `0xfbc1bc0000`): `DB_DEPTH_CONTROL` `0x700771` (stencil
+   test, compares always; depth test off), `DB_STENCIL_CONTROL` `0x30030` (pass: replace),
+   reference words `0x102ffff`/`0x10000ff` (write mask 0x02), `DB_STENCIL_INFO` `0x20000181`
+   (bit 29: stencil kept out of HTILE). Nothing of ours had drawn the surface, so what it held
+   was unknown: "a draw that uses what the target ... held, and nothing was drawn there".
+3. **A new depth surface's start** (`gpu` `renderer/gfx10/depth_start.rs`, `depth.rs`,
+   `platform/render/targets.rs`). The DB reads depth through HTILE and a stencil plane kept out
+   of HTILE as its bytes, so a new surface that a draw reads starts as they say: every HTILE
+   word one cleared word (depth-only: 0 is 0.0, `0xfffffff0` 1.0; AnyPS5 `htileProvesClear`,
+   `DepthSurface.cpp:356-366`) equal to the register clear depth, and every stencil byte one
+   value (AnyPS5 `:620-647` requires the same before taking a surface as cleared). The host's
+   image is filled with that depth and stencil before the draw (`DrawRequest::depth_start`, as
+   `color_start` for DCC). Mixed words or bytes, a word that is not a cleared tile, another
+   clear depth, no HTILE, stencil in HTILE, or memory a dispatch stored to or a target covers
+   are refused by name. A stencil test without a depth test no longer counts as an HTILE
+   depth test (`htile::Use::Tests`): it reads only the stencil plane. Tests `build`
+   `depth_start` (3).
+4. **b3**: through the story load (29.9-30.1 fps on the 10 s lines to 553 s) to 557.6 s: the
+   same first draw, now on a 2048 x 2048 surface (`0xfbc2da0000`), passes its start (HTILE and
+   stencil plane uniform) and stops in its vertex program **`92176903`**: `VGT_SHADER_STAGES_EN`
+   `0x82030` (ES and GS on, `PRIMGEN_EN`, `GS_FAST_LAUNCH` 1), not the pass-through
+   `0x2002000`. That is an NGG fast-launch (mesh) program: AnyPS5 builds it as a Vulkan mesh
+   shader (`State.cpp:1428-1487`, `tests/Mesh.cpp` with `0x482030`). **A shader row, handed to
+   the lead** (shader agent). No draw can go around it without faking it, and every run's first
+   draw after the load is this program, so the picture track waits on it.
+5. **Bindless tables:** none printed in b2 or b3 (no draw with a table was reached before the
+   stop).
+
+**Handover.** Once the mesh-program row lands, merge it and run `gta6-play` again: the opening
+(`opening` shots to 1,000 s), then movement presses.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
