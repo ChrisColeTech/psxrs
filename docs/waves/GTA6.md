@@ -1935,8 +1935,19 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
     samplers, the last of zeros; an empty table binds the one of zeros; a bad S# names entry
     1).
 
-**Handover.** Rerun `gta6-play` on items 18-19 (keep the system awake; check the owner is
-idle). Cargo at below-normal priority, 8 jobs; never beside a run.
+20. **n3** (`fbe7b9f1` host, bus 04, owner idle 27 min, no other game, system kept awake):
+    the whole route, 981 s and 92 of 92 steps, **no stop**, no owner input, 28.5 fps mean
+    over [80, 980] and 29.5-30.6 on the 10 s lines from 857 s on. But it never reached n2's
+    696 s draw: no bindless table line was printed (that draw binds a T# and an S# table),
+    and every shot from 615 s to 980 s (`story`, `opening`) is the dark loading screen with
+    only its corner spinner moving. The story load took longer than n2's; the order and
+    timing of these loads vary from run to run (item 9). One read-back of the 3840 x 2160
+    target (`0x1060480000`, one level) as before. So MRT and the S# tables are not yet seen
+    in a run.
+
+**Handover.** Rerun `gta6-play` longer (the opening needs more than 1,000 s when the story
+load is slow: give `opening` shots to 1,500 s) on items 18-19, keep the system awake, check the
+owner is idle. Cargo at below-normal priority, 8 jobs; never beside a run.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
