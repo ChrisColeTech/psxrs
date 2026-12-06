@@ -1778,8 +1778,23 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
    the same draw (92176903) gets its shape and stops in the vertex fetch plan's decode:
    `s_branch: the program does not end at s_endpgm (word 0x213)`, byte 0x84c: a shader row.
 
-**Handover.** Once the mesh translation lands, merge it and run `gta6-play` again: the opening
-(`opening` shots to 1,000 s), then movement presses.
+8. **m3** (`dbdf8adc`, the mesh translation `412bfe31` merged; gates pass): the mesh program
+   92176903 translates and binds, and the same draw stops at 500.1 s on its **pixel** stage:
+   `0f67c104` (`shaders.rpf@3605d69`) in a draw with target mask 0 and `DB_SHADER_CONTROL`
+   `0x10` (no kill, no exec-on-noop, no depth/stencil export). `code::effect` names
+   `s_wqm_b64 at 0x44`, and the TETRIS-era lane check (`only_exports_colour`, `Masks`) can't
+   follow it: the program branches and loops (`s_cbranch_scc0` at word 0x2f). AnyPS5 skips such a
+   program outright (`State.cpp:3071-3083` `PixelProgramSkipped`: no colour write and none of
+   `0x207c7` in `DB_SHADER_CONTROL`, which psxrs's `PIXEL_RUNS` already requires), so its lanes
+   can't change a depth or stencil write. psxrs's rule (TETRIS.md "A pixel program that a draw
+   without colour leaves out") is stricter: a program is left out only if its lanes are proven
+   kept. **Decision for the lead:** take AnyPS5's rule (the program left out whenever no colour
+   is written and no run bit is set; the lane proof and its tests then go) or keep the proof
+   and have the translation follow this program's lanes.
+   The mesh pipeline itself is not yet made in a run: the draw stops before the device.
+
+**Handover.** After the lead's decision on item 8, rerun `gta6-play`: the opening (`opening`
+shots to 1,000 s), then movement presses.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 

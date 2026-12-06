@@ -757,6 +757,16 @@ before each run, and the order the lead gives is the real protection.
 
 ### A pixel program that a draw without colour leaves out
 
+> **Superseded (2026-12-06, W-GTA6 picture, lead's decision).** With no colour written and none
+> of `PIXEL_RUNS` (`0x207c7`: kill, depth/stencil/coverage export, exec-on-noop) in
+> `DB_SHADER_CONTROL`, the hardware never launches the pixel wave, so the program is left out
+> whatever its code does: skipping it is the console's behaviour, not an approximation
+> (AnyPS5 `State.cpp:3071-3083` `PixelProgramSkipped`, rps5e `pipeline/provider.rs:6312`). The
+> lane proof below (`code::effect`'s lane cases, `unfollowed`, `Masks`,
+> `only_exports_colour`, `tests/lanes.rs`) is removed; `tests/without_colour.rs` covers the
+> rule. It was too strict for GTA VI's `0f67c104` (loops, `s_wqm_b64`, control `0x10`). The
+> text below is the history.
+
 Draw 1 above writes depth with target mask 0, and its pixel program uses `s_wqm_b64`. Its lanes
 can decide which pixels are drawn, so such a program is left out only if it can't clear any
 (`stage.rs`, `code.rs`). If `code::effect` can't tell, the translation decides, and **only if all

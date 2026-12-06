@@ -190,10 +190,11 @@ fn a_depth_clear_replaces_both_planes_and_runs_no_pixel_program() {
     let values = (front.reference, front.write_mask, back.reference);
     assert_eq!(values, (0x21, 0xff, 0x21));
     assert_eq!(made.targets[0].layout.htile, 0x4000_0000);
-    // A program that could leave pixels out.
+    // A program that could leave pixels out never runs without a kill bit (`without_colour`).
     let killing = [shader(8, &[(KILLING_AT >> 8) as u32, 0]), shader(6, &[3])];
     let packets = and(clear.clone(), killing.concat());
-    refused(&packets, &["could do something", "v_cmpx_gt_u32"]);
+    let made = build(&packets).expect("built").expect("pixels");
+    assert!(made.request.pixel.is_none());
     // And one that the register says runs anyway.
     let runs = and(clear.clone(), context(0x203, &[0x400]));
     refused(&runs, &["0x203", "0x400"]);
