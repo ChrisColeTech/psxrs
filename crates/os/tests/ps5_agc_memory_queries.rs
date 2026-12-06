@@ -55,6 +55,12 @@ fn an_acquire_covers_its_blocks() {
         [0x8400_4000, 0xffff_fffe, 0xff, 1, 0, 0, 1],
     );
     agc.refuses(ACQUIRE, &[0, 1 << 14, 0, 0, 0, 0], "operations 0x4000");
+    // GTA VI's story load: bit 14 over all memory from address 0 is the same packet as from
+    // block 1 (AnyPS5's words; rps5e covers all memory too).
+    acquire(
+        [1, 1 << 14, 0, 0, all, 0],
+        [0x8000_4000, 0xffff_fffe, 0xff, 1, 0, 0, 0],
+    );
     agc.refuses(ACQUIRE, &[2, 0, 0, 0, 0, 0], "engine 2");
     agc.refuses(ACQUIRE, &[0, 0, 0, 0x1000, all, 0], "bytes at 0x1000");
 }

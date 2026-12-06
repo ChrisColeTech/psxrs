@@ -11,7 +11,9 @@
 //!   AnyPS5 doesn't change the bits, so rps5e's rule is taken. Its driver workaround is 0 unless
 //!   a driver sets it, as rps5e says, and isn't modelled.
 //! - With bit 14 alone, AnyPS5 always covers all memory and rps5e covers the range it is given.
-//!   They agree for a base of 0x100 and a size of all ones, which is taken; others stop by name.
+//!   They agree for a base of 0x100 and a size of all ones, which is taken, and for a base of 0
+//!   and a size of all ones (all memory either way; AnyPS5's words, base 0x100); others stop by
+//!   name.
 
 use super::memory::{ADDRESS_LIMIT, byte, stack};
 use super::packets::{header, high, low, packet};
@@ -86,6 +88,15 @@ pub(super) fn acquire_packet(
             ..whole
         };
         return words(args, &flushed, DEPTH_FLUSH, name);
+    }
+    // Bit 14 over all of memory from address 0: both references cover all memory, and AnyPS5's
+    // words for it are the whole range's (`page` 1); GTA VI's story load writes this one.
+    if operations & ALL_MEMORY != 0 && acquire.base == 0 && acquire.size == u64::MAX {
+        let whole = Acquire {
+            base: WHOLE_BASE,
+            ..*acquire
+        };
+        return words(args, &whole, 0, name);
     }
     words(args, acquire, 0, name)
 }
