@@ -3,24 +3,19 @@
 //! the bits it was compiled for (`Program::requires`), and a dispatch whose V# has others gets
 //! a module of its own.
 //!
-//! A format whose components are all 32 bits stores the register's bits as they are, in
-//! integers and floats alike: the store is the dword store of as many dwords
-//! (`translate/buffers.rs`), with its record checked as any `idxen` store's. Every other
-//! format, and a store of other than all of the format's components, is refused by number.
+//! The element is the format's components, each from its channel's register or 0 past the
+//! store's channels, converted and packed (`pack.rs`); it is stored as dwords
+//! (`translate/buffer_stores.rs`), with its record checked as any `idxen` store's. An element
+//! under a dword (formats 1-19: 8, 16 and 8_8 bits), the scaled number formats, the reserved
+//! numbers and swizzled addressing are refused by number.
+
+mod pack;
+mod small_float;
 
 use crate::constants::gfx10::{FIELD_BUFFER, V_FORMAT_MASK, V_FORMAT_SHIFT, V_SWIZZLE};
-use crate::constants::opcodes::mubuf;
 use crate::model::gfx10::BufferFormat;
 use crate::model::{Class, Error, Instruction, Operand, ShaderStage, UserWord, ValueKind};
 use crate::translate::Translator;
-
-const WORD_BITS: u8 = 32;
-const DWORD_STORES: [u16; 4] = [
-    mubuf::BUFFER_STORE_DWORD,
-    mubuf::BUFFER_STORE_DWORDX2,
-    mubuf::BUFFER_STORE_DWORDX3,
-    mubuf::BUFFER_STORE_DWORDX4,
-];
 /// The V#'s second word (swizzle) and fourth (format, selects, range, type).
 const HIGH_WORD: u8 = 1;
 const CONTROL_WORD: u8 = 3;
@@ -55,16 +50,14 @@ impl Translator<'_> {
         let (high_index, high) = self.user_word(instruction, resource + HIGH_WORD)?;
         let (control_index, control) = self.user_word(instruction, resource + CONTROL_WORD)?;
         let number = control >> V_FORMAT_SHIFT & V_FORMAT_MASK;
-        let whole = BufferFormat::of(number).filter(|format| {
-            format.widths.len() == usize::from(channels)
-                && format.widths.iter().all(|width| *width == WORD_BITS)
-        });
-        if high & V_SWIZZLE != 0 || whole.is_none() {
-            let reason = format!(
+        let refused = || {
+            format!(
                 "format {number} (V# words {high:08x}, {control:08x}) has no rule for a store \
                  of {channels} channels"
-            );
-            return Err(self.error(instruction, FIELD_BUFFER, reason));
+            )
+        };
+        if high & V_SWIZZLE != 0 {
+            return Err(self.error(instruction, FIELD_BUFFER, refused()));
         }
         let requires = [
             UserWord {
@@ -83,9 +76,26 @@ impl Translator<'_> {
                 self.program.requires.push(word);
             }
         }
+        let Operand::Vgpr(data) = instruction.destination else {
+            return Err(self.untranslated(instruction));
+        };
+        let registers = (0..channels).map(|channel| Operand::Vgpr(data.wrapping_add(channel)));
+        let values: Result<Vec<_>, _> = registers
+            .map(|register| self.read(instruction, register))
+            .collect();
+        let values = values?;
+        // An invalid format (0) stores the registers as dwords (reference-matched: rps5e
+        // `memory.rs` `format_store`); a known one its element (`pack.rs`).
+        let element = match BufferFormat::of(number) {
+            None if number == 0 => Some(values),
+            None => None,
+            Some(format) => self.packed_element(format, &values)?,
+        };
+        let Some(element) = element else {
+            return Err(self.error(instruction, FIELD_BUFFER, refused()));
+        };
         let mut dwords = *instruction;
         dwords.class = Class::Mubuf;
-        dwords.opcode = DWORD_STORES[usize::from(channels) - 1];
-        self.buffer(&dwords)
+        self.store_dwords(&dwords, &element)
     }
 }

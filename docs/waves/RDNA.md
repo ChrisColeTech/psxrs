@@ -2426,6 +2426,23 @@ lane, or a block predicate that differs between lanes, at the read); programs th
 stop next at `global_load_dword` through a VGPR pointer in a draw (`162952`), `exp pos1`
 layers (449) and the `s_buffer_load` after a store (534).
 
+## Live stop: `buffer_store_format_*` in every format (2026-12-06)
+
+At 539.3 s, dispatch `94382e5b` (GTA VI's fill, `eboot.bin@a3f4130`/`a3f6618`/`a3f7328`:
+`buffer_store_format_xyzw` of s[4:7] at the thread's record, 400 groups) was refused "format 20
+(V# words 010000fb, 00014004) has no rule for a store of 4 channels": only formats whose
+components were all 32 bits, stored with exactly that many channels, had a rule. The fill is
+GTA VI's only formatted store, and its format is the dispatch's V#, so every format is covered.
+
+| Rule | How it is checked |
+|---|---|
+| **The element** (`translate/gfx10/formatted_store/pack.rs`, reference-matched: rps5e `memory.rs` `format_store`/`store_element`, `convert.rs` `store_component`, from console-measured rows): each of the format's components from its channel's register, **0 past the store's channels**; channels past the format's components aren't stored; the V#'s component selects don't apply to a store. Packed from the element's first bit and stored as its dwords (`translate/buffer_stores.rs`, the dword store's body, which `buffers.rs` now shares). Format 0 stores the registers as dwords | `shader gfx10_store_formats`: every format of whole dwords x 1-4 channels x 36 register sets (edges: ties, NaNs, infinities, denormals, clamps), the IR's stored dwords evaluated against conversions written out from their definitions (`gfx10_support/store_reference.rs`), 5,000+ elements equal; `gfx10_formatted_store`: all 37 formats with a rule pass the dispatch check and `spirv-val` |
+| **Conversions**, integer operations only: `UINT` at most the field's largest; `SINT` clamped to the field; `UNORM`/`SNORM` the exact product of the magnitude and the largest, rounded to nearest even, 1 and above the largest, NaN/0 (and negative `UNORM`) 0; 16-bit and 11/10-bit floats rounded toward zero (rps5e: the console's rows truncate), overflow the largest finite, NaN keeps its top fraction bits or 1, negative unsigned floats 0 (`formatted_store/small_float.rs`) | as above |
+| **Refused by number:** formats 1-19 (8, 16 and 8_8 bits: an element under a dword shares its dword with other threads' elements, which needs a masked update the dispatch check doesn't take yet), and `USCALED`/`SSCALED` (rps5e stores them as the normalized ones; nothing here confirms that) | `gfx10_formatted_store` (`other_formats_...`: 67 and 14), `gfx10_store_formats` |
+
+Loads (`buffer_load_format_*`) already had every format and channel select, checked on the
+device by `gpu gfx10_formats`.
+
 ## Handover for successor 9 (2026-12-06, at `e4f5262d`)
 
 Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`; merge `gameplay-60fps` first.

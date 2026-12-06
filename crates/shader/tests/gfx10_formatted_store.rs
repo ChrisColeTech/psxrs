@@ -113,13 +113,35 @@ fn a_format_of_four_words_stores_the_registers_as_they_are() {
     );
 }
 
+/// Every format with a rule (`gfx10_store_formats` checks the dwords) passes the dispatch's
+/// check and `spirv-val`, the live stop's format 20 among them.
+#[test]
+fn every_format_with_a_rule_passes_its_check_and_spirv_val() {
+    let mut passed = 0;
+    for format in 0..128 {
+        let Ok(module) = compile_dispatch(&fill(format)) else {
+            continue;
+        };
+        let words = checked(&module, &fill(format).registers.user_sgprs);
+        if let Some(Err(message)) = support::validate(&words) {
+            panic!("format {format}: {message}");
+        }
+        passed += 1;
+    }
+    // 0, and the formats of whole dwords but the scaled ones.
+    assert_eq!(passed, 37);
+}
+
 /// Any other format, and a store outside a dispatch, is refused by name.
 #[test]
 fn other_formats_are_refused_by_number() {
-    let error = compile_dispatch(&fill(71))
-        .expect_err("refused")
-        .to_string();
-    assert!(error.contains("format 71"), "{error}");
+    // 16_16_16_16 USCALED, and 8_8 UNORM (an element under a dword).
+    for format in [67, 14] {
+        let error = compile_dispatch(&fill(format))
+            .expect_err("refused")
+            .to_string();
+        assert!(error.contains(&format!("format {format} ")), "{error}");
+    }
     let error = compile(&fill(77)).expect_err("refused").to_string();
     assert!(error.contains("compile_dispatch"), "{error}");
 }
