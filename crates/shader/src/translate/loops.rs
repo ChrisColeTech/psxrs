@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::control_graph::{Graph, index_at};
+use super::waterfall::{self, Waterfall};
 use crate::constants::{LOOP_IRREDUCIBLE, LOOP_OVERLAPS, LOOP_SIDE_ENTRY};
 use crate::formats::branch_target;
 use crate::model::{FlowRefusal, Instruction};
@@ -15,6 +16,8 @@ use crate::model::{FlowRefusal, Instruction};
 #[derive(Default)]
 pub(crate) struct LoopPlan {
     pub latches: BTreeMap<usize, usize>,
+    /// The loops among them that are waterfall loops (`waterfall.rs`), by header.
+    pub waterfalls: BTreeMap<usize, Waterfall>,
 }
 
 pub(crate) fn plan(instructions: &[Instruction]) -> Result<LoopPlan, FlowRefusal> {
@@ -52,5 +55,16 @@ pub(crate) fn plan(instructions: &[Instruction]) -> Result<LoopPlan, FlowRefusal
             return Err(refuse(index, LOOP_SIDE_ENTRY));
         }
     }
-    Ok(LoopPlan { latches })
+    // A waterfall loop has one way back.
+    let one_way_back =
+        |head: usize| edges.iter().filter(|(_, target)| *target == head).count() == 1;
+    let waterfalls = latches
+        .iter()
+        .filter(|(head, _)| one_way_back(**head))
+        .filter_map(|(&head, &latch)| Some((head, waterfall::shape(instructions, head, latch)?)))
+        .collect();
+    Ok(LoopPlan {
+        latches,
+        waterfalls,
+    })
 }

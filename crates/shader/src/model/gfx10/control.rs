@@ -110,6 +110,8 @@ pub struct BufferControl {
     /// Bit 15. gfx7 uses the same bit for 64-bit addresses.
     pub device_coherent: bool,
     pub system_coherent: bool,
+    /// A typed access's unified format (MTBUF bits 19-25); 0 for MUBUF.
+    pub format: u8,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

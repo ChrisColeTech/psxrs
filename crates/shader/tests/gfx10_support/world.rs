@@ -14,6 +14,8 @@ pub struct World {
     pub weights: [f32; 2],
     /// Window x, y, depth and w.
     pub position: [f32; 4],
+    /// The layer of the target a pixel's primitive is drawn to.
+    pub layer: u32,
     pub vertex: u32,
     pub instance: u32,
     /// A compute thread's number in its group, and the group's in the dispatch.
@@ -64,6 +66,7 @@ impl World {
             user_data: Vec::new(),
             weights: [0.0; 2],
             position: [0.0; 4],
+            layer: 0,
             vertex: 0,
             instance: 0,
             thread: [0; 3],
@@ -79,6 +82,7 @@ impl World {
         // Near the origin in half of the worlds, where the limits a program reads are.
         let range = if seed.is_multiple_of(2) { 64.0 } else { 4.0 };
         world.position = [0, 1, 2, 3].map(|key| (world.unit(3, key) * range).floor() + 0.5);
+        world.layer = (world.hash(9, 0) % 8) as u32;
         world
     }
 
@@ -127,6 +131,8 @@ impl World {
             Input::GroupId(axis) => self.group[usize::from(axis)],
             // A subgroup of 32, as the test device's: the thread's x modulo 32.
             Input::SubgroupLane => self.thread[0] % 32,
+            // The fragment's `Layer`, as the draw's vertex program exported it.
+            Input::Ancillary { class } => self.layer << 16 | u32::from(class),
             Input::VertexWord {
                 index,
                 channel,

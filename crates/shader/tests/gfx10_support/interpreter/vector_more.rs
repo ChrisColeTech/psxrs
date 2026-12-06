@@ -121,6 +121,12 @@ pub fn integer(name: &str, [a, b, c]: [u32; 3]) -> Option<u32> {
         "v_alignbyte_b32" => (joined >> (8 * (c & 3))) as u32,
         "v_bfm_b32" => (((1_u64 << (a & 31)) - 1) as u32) << (b & 31),
         "v_bcnt_u32_b32" => a.count_ones().wrapping_add(b),
+        // Nearest, ties to even, held to 0..=255; NaN 0 (the `as` cast).
+        "v_cvt_pk_u8_f32" => {
+            let byte = f32::from_bits(a).round_ties_even().clamp(0.0, 255.0) as u32;
+            let shift = 8 * (b & 3);
+            c & !(0xff << shift) | byte << shift
+        }
         _ => return None,
     })
 }

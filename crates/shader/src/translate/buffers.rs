@@ -89,7 +89,7 @@ impl Translator<'_> {
     /// For a compute program's `idxen` access, its index and its first byte inside the record:
     /// the same parts as `address` adds after the index, added apart. Only a dispatch's check
     /// reads them, so a graphics program gets none (its module stays as it was).
-    fn record(
+    pub(super) fn record(
         &mut self,
         instruction: &Instruction,
         control: BufferControl,
@@ -114,7 +114,7 @@ impl Translator<'_> {
     }
 
     /// Notes where dword `step` of an `idxen` access is (`RecordAccess`).
-    fn note_record(
+    pub(super) fn note_record(
         &mut self,
         record: Option<(ValueId, ValueId)>,
         place: ValueId,

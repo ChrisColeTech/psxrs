@@ -100,11 +100,30 @@ fn a_buffer_load_adds_a_register_and_a_constant() {
         .iter()
         .filter(|value| matches!(value.kind, ValueKind::BufferWord { .. }));
     assert_eq!(words.count(), 8);
-    // s_load_dwordx8 s[8:15], s[0:1], s4 offset:0x14: a pointer load keeps its refusal.
-    let error = shader::compile(&gfx10_support::pixel::exporting(&[
-        0xf40c_0200,
-        0x0800_0014,
-    ]));
-    let error = error.expect_err("refused").to_string();
-    assert!(error.contains("a pointer load have no rule"), "{error}");
+}
+
+/// A pointer load adds them too: `s_load_dwordx4 s[8:11], s[0:1], s4 offset:0x10` loads a V#
+/// that `buffer_load_dword v0, off, s[8:11], 0` reads through.
+#[test]
+fn a_pointer_load_adds_a_register_and_a_constant() {
+    let words = [
+        0xf408_0200,
+        0x0800_0010,
+        0xbf8c_c07f,
+        0xe030_0000,
+        0x8002_0000,
+        0xbf8c_3f70,
+    ];
+    let program = shader::compile(&gfx10_support::pixel::exporting(&words));
+    let program = program.unwrap_or_else(|error| panic!("{error}"));
+    let values = &program.ir.values;
+    let added = |bytes: &shader::ValueId| match &values[bytes.0 as usize].kind {
+        ValueKind::Binary { right, .. } => values[right.0 as usize].kind == ValueKind::Constant(16),
+        _ => false,
+    };
+    let words = values.iter().filter(|value| match &value.kind {
+        ValueKind::PointerWord { bytes, .. } => added(bytes),
+        _ => false,
+    });
+    assert_eq!(words.count(), 4);
 }

@@ -81,6 +81,9 @@ impl Machine<'_> {
                 "s_lshl_b64" => a << (self.word(&sources[1]) & 63),
                 // The other lanes of the quad are not followed, so they stay off.
                 "s_wqm_b64" => a,
+                "s_quadmask_b64" => {
+                    (0..16).fold(0, |all, q| all | u64::from(a >> (4 * q) & 15 != 0) << q)
+                }
                 "s_and_saveexec_b64" => {
                     self.set_wide(number, exec);
                     self.set_wide(EXEC, a & exec);

@@ -6,16 +6,22 @@
 //!
 //! - The lane is a constant, or a register holding one, taken modulo the wave's size (the ISA
 //!   reads its low five or six bits). Any other lane is refused.
-//! - `v_writelane_b32` has a rule only where the wave surely runs it once: outside every loop
-//!   and every branch the followed lane may skip. Elsewhere it is refused by name.
+//! - `v_writelane_b32` has a rule outside every loop (a waterfall loop's body included): the
+//!   wave runs it at most once. In a block the followed lane may skip, the wave runs it when
+//!   any lane is on there, with the scalars that block computed; so a read sees it only from
+//!   a block that lies inside the writer's (the lane ran the write, so the wave did), as
+//!   scalar registers are seen (`scalar_seen`). Any other read of that lane is refused.
+//! - A lane mask spilled this way is this lane's bit of it (the translator's mask), and its
+//!   high half in a wave of 64 is kept as nothing readable; read back, they make the mask
+//!   again, as `s_mov_b64` would (`write_mask`).
 //! - `v_readlane_b32` of a kept lane is what was put there. Of any other register it is the
 //!   register's value when that is the same in every lane, EXEC or not (`same_in_every_lane`
 //!   with no select dropped); otherwise it is refused.
 
 use crate::constants::FIELD_REGISTER;
-use crate::model::{Error, Instruction, Operand, ValueKind, ValueType};
+use crate::model::{Error, Instruction, Operand, ValueId, ValueKind, ValueType};
 use crate::translate::Translator;
-use crate::translate::registers::Slot;
+use crate::translate::registers::{Kept, Slot};
 
 impl Translator<'_> {
     fn lane_number(&mut self, instruction: &Instruction, operand: Operand) -> Result<u32, Error> {
@@ -37,29 +43,72 @@ impl Translator<'_> {
         }
     }
 
+    /// What a spill keeps: a word, this lane's bit of a lane mask (EXEC, or a mask in an SGPR
+    /// or its pair's low register), or nothing for a wave of 64's high half of one (EXEC's,
+    /// or a pair's whose low register holds the mask).
+    fn lane_value(
+        &mut self,
+        instruction: &Instruction,
+        operand: Operand,
+    ) -> Result<Option<ValueId>, Error> {
+        let high = match operand {
+            Operand::ExecHi => true,
+            Operand::Sgpr(index) if index % 2 == 1 => {
+                self.holds_mask(Operand::Sgpr(index - 1))
+                    && self.registers.sgpr.get(usize::from(index)) == Some(&Slot::Undefined)
+            }
+            _ => false,
+        };
+        if high && !self.wave32() {
+            return Ok(None);
+        }
+        if self.holds_mask(operand) {
+            return self.fetch(instruction, operand).map(Some);
+        }
+        self.read(instruction, operand).map(Some)
+    }
+
     pub(super) fn write_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
-        let unconditional = self.frames.is_empty() && self.known(self.active) == Some(true);
-        if !unconditional {
+        if !self.frames.is_empty() || self.in_waterfall(instruction.offset) {
             let reason = "a lane written where the wave may not run it once has no rule";
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
         let register = self.vgpr_number(instruction, instruction.destination)?;
-        let value = self.read(instruction, instruction.sources[0])?;
+        let value = self.lane_value(instruction, instruction.sources[0])?;
         let lane = self.lane_number(instruction, instruction.sources[1])?;
         // Every other lane keeps its value, which this lane can't see: the register now
         // holds nothing a plain read may take.
         if let Some(slot) = self.registers.vgpr.get_mut(usize::from(register)) {
             *slot = Slot::Undefined;
         }
-        self.registers.lanes.insert((register, lane), value);
+        // The scalar as this block computed it.
+        let value = value.map(|id| self.scalar_seen(id));
+        let written = self.active;
+        let kept = Kept { value, written };
+        self.registers.lanes.insert((register, lane), kept);
         Ok(())
     }
 
     pub(super) fn read_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let register = self.vgpr_number(instruction, instruction.sources[0])?;
         let lane = self.lane_number(instruction, instruction.sources[1])?;
-        if let Some(value) = self.registers.lanes.get(&(register, lane)).copied() {
-            return self.write(instruction, instruction.destination, value);
+        if let Some(kept) = self.registers.lanes.get(&(register, lane)).copied() {
+            let everywhere = self.known(kept.written) == Some(true);
+            if !everywhere && !self.implies(self.active, kept.written) {
+                let reason = format!("lane {lane}, written in a block this read may run without");
+                return Err(self.error(instruction, FIELD_REGISTER, reason));
+            }
+            let destination = instruction.destination;
+            return match kept.value {
+                Some(value) if self.program.value(value)?.ty == ValueType::Bool => {
+                    self.write_mask(instruction, destination, value)
+                }
+                Some(value) => self.write(instruction, destination, value),
+                None => {
+                    self.forget(destination);
+                    Ok(())
+                }
+            };
         }
         self.check_effect(instruction)?;
         self.check_word(instruction, instruction.sources[0])?;

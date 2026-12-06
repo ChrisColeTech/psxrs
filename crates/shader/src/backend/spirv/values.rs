@@ -1,7 +1,7 @@
 use rspirv::spirv::Word;
 
 use super::{Emitter, backend_error};
-use crate::constants::QUAD_LANE_UNUSED;
+use crate::constants::{QUAD_LANE_UNUSED, WAVE_QUADS_USED};
 use crate::model::{Error, ValueKind, ValueType, WordPath};
 
 impl Emitter<'_> {
@@ -116,6 +116,7 @@ impl Emitter<'_> {
                     self.quad_difference(index, *value, *vertical)?;
                 }
                 ValueKind::QuadLane { .. } => return Err(Error::Spirv(QUAD_LANE_UNUSED.into())),
+                ValueKind::WaveQuads { .. } => return Err(Error::Spirv(WAVE_QUADS_USED.into())),
                 ValueKind::Shuffle { value, lane } => self.shuffle(index, *value, *lane)?,
                 ValueKind::FetchedWord { load, word } => {
                     self.ids[index] = Some(self.fetched_word(*load, *word)?);

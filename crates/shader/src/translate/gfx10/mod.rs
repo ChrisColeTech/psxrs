@@ -23,6 +23,8 @@ mod layer;
 mod pack;
 mod packed;
 mod permlane;
+mod quad_mask;
+mod relative;
 mod scalar;
 mod scalar_bits;
 mod scalar_math;
@@ -30,6 +32,7 @@ mod scalar_ops;
 mod shared_narrow;
 mod shared_ops;
 mod shared_rows;
+mod typed_buffer;
 mod vector;
 mod vector_ops;
 
@@ -94,6 +97,10 @@ impl Translator<'_> {
                 self.logic32(instruction, rule, wide)
             }
             ("sop1", sop1::S_NOT_B32) => self.not32(instruction),
+            ("sop1", sop1::S_WQM_B32) => self.whole_quads32(instruction),
+            ("sop1", number @ (sop1::S_QUADMASK_B32 | sop1::S_QUADMASK_B64)) => {
+                self.quad_mask(instruction, number)
+            }
             ("sop1", number) if exec::exec_rule(number).is_some() => {
                 let rule = exec::exec_rule(number).ok_or_else(|| self.untranslated(instruction))?;
                 self.exec_update(instruction, rule)
@@ -102,6 +109,8 @@ impl Translator<'_> {
                 self.scalar_integer(instruction, operation)
             }
             ("vop1", vop1::V_READFIRSTLANE_B32) => self.first_lane(instruction),
+            ("vop1", vop1::V_MOVRELS_B32) => self.relative_read(instruction),
+            ("vop3", vop3::V_CVT_PK_U8_F32) => self.byte_pack(instruction),
             ("vop3", vop3::V_READLANE_B32) => self.read_lane(instruction),
             ("vop3", vop3::V_WRITELANE_B32) => self.write_lane(instruction),
             ("vopc", vopc::V_CMP_CLASS_F32) => self.class_compare(instruction, false),
@@ -153,6 +162,18 @@ impl Translator<'_> {
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XY) => self.formatted_load(instruction, 2),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZ) => self.formatted_load(instruction, 3),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZW) => self.formatted_load(instruction, 4),
+            (
+                "mubuf",
+                mubuf::BUFFER_LOAD_UBYTE
+                | mubuf::BUFFER_LOAD_SBYTE
+                | mubuf::BUFFER_LOAD_USHORT
+                | mubuf::BUFFER_LOAD_SSHORT,
+            ) => self.typed_buffer_load(instruction, 1),
+            ("mtbuf", number) => {
+                let channels = number.checked_add(1).and_then(|it| u8::try_from(it).ok());
+                let channels = channels.ok_or_else(|| self.untranslated(instruction))?;
+                self.typed_buffer_load(instruction, channels)
+            }
             _ => Err(self.untranslated(instruction)),
         }
     }

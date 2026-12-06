@@ -87,6 +87,11 @@ impl Translator<'_> {
     pub(super) fn first_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
         // Whole-quad mode can turn on a lane that comes first.
         self.check_effect(instruction)?;
+        // In a waterfall loop the lane runs the body when the first lane's value is its own.
+        if self.waterfall_start(instruction) {
+            let own = self.read(instruction, instruction.sources[0])?;
+            return self.write(instruction, instruction.destination, own);
+        }
         self.check_word(instruction, instruction.sources[0])?;
         let exec = self.in_exec()?;
         let mut value = self.fetch(instruction, instruction.sources[0])?;

@@ -15,9 +15,10 @@ pub(super) const DESCRIPTOR_STRIDE: u32 = 4;
 const BUFFER_LOCAL_MEMORY: u32 = 16;
 const BUFFER_TEXTURE_FAIL: u32 = 23;
 const BUFFER_RESERVED: u32 = 0x0020_0000;
+const MTBUF_OPCODE_HIGH: u32 = 21;
 const EXPORT_RESERVED: u32 = 0x03ff_e000;
 
-/// MUBUF and EXP: two dwords.
+/// MUBUF, MTBUF and EXP: two dwords.
 pub(super) fn decode(
     reader: &mut Reader<'_>,
     site: Site,
@@ -28,15 +29,25 @@ pub(super) fn decode(
     if encoding == Encoding::Exp {
         return export(site, word, second);
     }
-    let opcode = bits(word, 18, 8);
+    // MTBUF's opcode is bits 16-18 with bit 21 of the second dword above them, and its
+    // format bits 19-25 (LLVM `MTBUF_Real_gfx10`); MUBUF has `lds` at bit 16 and keeps bit 21
+    // clear.
+    let typed = encoding == Encoding::Mtbuf;
+    let opcode = match typed {
+        true => bits(word, 16, 3) | bits(second, MTBUF_OPCODE_HIGH, 1) << 3,
+        false => bits(word, 18, 8),
+    };
     let operation = site.operation(encoding, opcode)?;
     let mut instruction = site.instruction(encoding, opcode, operation);
-    if flag(word, BUFFER_LOCAL_MEMORY) || flag(second, BUFFER_TEXTURE_FAIL) {
+    if (!typed && flag(word, BUFFER_LOCAL_MEMORY)) || flag(second, BUFFER_TEXTURE_FAIL) {
         let text = format!("{}: lds and tfe are not read", operation.mnemonic);
         return Err(site.refuse(FIELD_BUFFER_FLAGS, text));
     }
-    site.clear(second, BUFFER_RESERVED, "MUBUF")?;
+    if !typed {
+        site.clear(second, BUFFER_RESERVED, "MUBUF")?;
+    }
     let control = BufferControl {
+        format: if typed { byte(word, 19, 7) } else { 0 },
         offset: bits(word, 0, 12) as u16,
         offset_enable: flag(word, 12),
         index_enable: flag(word, 13),
@@ -50,10 +61,13 @@ pub(super) fn decode(
     } else {
         instruction.destination = Some(data);
     }
-    // The index comes first when both are enabled; with neither there is no address.
+    // The index comes first when both are enabled; with neither there is no address (a typed
+    // load keeps the field, unread, so its sources are always in the same places).
     let address = u8::from(control.offset_enable) + u8::from(control.index_enable);
-    if address > 0 {
-        instruction.sources.push(vgpr(site, second, 0, address)?);
+    if address > 0 || typed {
+        instruction
+            .sources
+            .push(vgpr(site, second, 0, address.max(1))?);
     }
     let resource = bits(second, 16, 5) * DESCRIPTOR_STRIDE;
     instruction

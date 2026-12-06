@@ -1570,6 +1570,85 @@ drawn; the module declares them by the same rule); a vertex order on the device 
 the console's changes the 16-bit rounding of `P10`/`P20` by up to one step (not measured on a
 console).
 
+## W-BUFFERS batch 10 plan: typed buffer loads (MTBUF), then the quad mask (2026-12-05)
+
+Merged `gameplay-60fps` at `da26f050` (fast-forward). Base counts: 583 of 3,822 compute
+programs dispatchable (5 + 578), graphics 2,159 of 14,518 passing `spirv-val`; MTBUF is the
+first blocker of 1,343 + 29 + ... compute programs (`tbuffer_load_format_xy` with
+`BUF_FMT_16_16_SNORM offen` most of all) and of 609 vertex ones.
+
+**MTBUF.** What GTA VI uses: `tbuffer_load_format_x/xy/xyz/xyzw`, `offen` without `idxen`,
+formats 1 (`8_UNORM`), 14 (`8_8_UNORM`), 24 (`16_16_SNORM`), 50 (`10_10_10_2_UNORM`), 56
+(`8_8_8_8_UNORM`); the V# often built in registers. The design:
+1. **Decode** (`formats/gfx10/memory.rs`): prefix `0x3a`; opcode bits 16-18 with bit 21 of the
+   second dword as its bit 3 (LLVM `MTBUF_Real_gfx10`); the 7-bit unified format at bits
+   19-25 (`BufferControl::format`); `tfe` refused as for MUBUF. Rows: the four loads.
+2. **Translate** (`translate/gfx10/typed_buffer.rs`): the format from the instruction
+   (`BufferFormat::of`, the table the formatted loads use; a number with no layout is refused
+   by number), the V# through `any_buffer` and its byte address as any MUBUF access
+   (`address`). The element is read from the dword holding each part's first byte and the
+   dword holding its last (one and the same when it doesn't cross), joined at the byte
+   (`joined`), so any byte alignment is exact; each component converted by `component`.
+   **Typed loads ignore the V#'s selects:** channel `c` is component `c`, a channel past the
+   format's last is 0 (rps5e `interp/buffer.rs` `format_source`, AnyPS5
+   `SpirvRuntimeBuffer.cpp:465`: reference-matched, the two agree).
+3. **The dispatch's check reads bytes** (`ByteRead`, `Place::Bytes`): each dword the element
+   is read from is bounded by the bytes it is read for, from their first byte on (an affine
+   byte address, any alignment), up to the dword holding the last one. A dword place (`byte
+   >> 2`) would only be known for whole dwords.
+4. Draws read it as their dword loads do (no range check in the module; the same gap as
+   `buffer_load_dword` in a draw).
+
+Then `s_quadmask_b64`/`s_quadmask_b32` and `s_wqm_b32`/`b64` (design below once MTBUF lands).
+
+## W-BUFFERS batch 10: MTBUF and the quad masks, built (2026-12-05)
+
+Merged `gameplay-60fps` at `c07644df` (the picture merge) as `8f679590`: `dispatch_races.rs`
+and `program.rs` by hand (`check_record` now takes the access's end; both `Program` lists
+kept).
+
+| Rule | How it is checked |
+|---|---|
+| **MTBUF decode** as planned above; the four loads have rows, the stores and `d16` forms are refused by number (`opcode 0x4`, `opcode 0x8`: the opcode's bit 3 is bit 21 of the second dword, as `llvm-mc` encodes `tbuffer_load_format_d16_x`); `tfe` refused | `gfx10_typed_loads`, `gfx10_refusals` (the two old "MTBUF is not read" rows replaced) |
+| **Typed element** (`translate/gfx10/typed_buffer.rs`): any byte alignment, the instruction's format, channels past the format 0 (rps5e, AnyPS5); `glc`/`slc`/`dlc` cache policy | 10 forms (`8_8_8_8_UNORM` at byte 3x + 1, `16_16_SNORM`, `2_10_10_10_UNORM` with an SGPR offset, `8_UNORM` as xyzw, `8_8_SINT`, `16_16_16_16_FLOAT` at an odd byte, `32_32_32_FLOAT`, `11_11_10_FLOAT`, an `idxen` `16_16_USCALED` with a stride, an `off` load with `glc slc dlc`), every channel, 64 worlds each, against the interpreter's byte-by-byte reading (`interpreter/typed.rs`); a wrong byte shift fails at once |
+| **`ByteRead` / `Place::Bytes`**: the check bounds a typed read by its bytes, up to the end of the dword holding the last one | `a_dispatch_checks_the_bytes_a_typed_load_reads`: 196 bytes pass, 195 are refused "may be out of range"; with dword places the same dispatch is refused ("needs more than the dispatch's words") |
+| **`s_wqm_b32`** on a word: every bit of a quad with one; on a lane mask (a wave of 32, or EXEC): gfx7's whole-quad rule and its doubts. **`s_quadmask_b32`/`_b64`** on words: one bit per quad (the 64-bit form's high word 0); SCC "not zero" | `gfx10_quad_masks` against the interpreter (ISA bit rule), 64 worlds of any bits; a wrong gather shift fails |
+| **`s_quadmask` of a lane mask** is the whole wave's quads (`ValueKind::WaveQuads`), which no invocation knows (where quads sit in a wave is the hardware's packing): never emitted, so a program translates only while it doesn't use it, and one that does is refused by name. GTA VI's 3,363 pixel programs shift it into a V# word (`s_or_b32 s19, s19, vcc_lo`) whose registers they load again before any use | `the_quad_mask_of_a_lane_mask_translates_while_unused` (replaced: compiles; read into v0: refused) |
+
+**Device, bus 02** (RTX 5090; before the run: the foreground window was the picture agent's GTA
+VI, `psxrs-build` 66908 on bus 04; on bus 02 only the desktop's processes; CPU 11%):
+`gpu gfx10_typed_loads`: 64 threads load `8_8_8_8_UNORM` at byte 3x and `16_16_SNORM` at byte
+5x + 1 through the dispatch's check and store the six channels: **0 wrong** against the ISA's
+conversions computed apart (`n / 255`, `max(n / 32767, -1)`), the bytes past them untouched.
+
+**Counts (GTA VI):**
+
+| | dispatchable compute (alone + with a check) | graphics passing `spirv-val` (pixel + vertex) | scan, every instruction has a rule (compute, pixel) |
+|---|---|---|---|
+| `da26f050` | 583 (5 + 578) | 2,159 (1,555 + 604) | 1,152, 2,239 |
+| MTBUF (`2409a917`) | 583 | 2,232 (1,555 + 677) | 1,154, 2,249 |
+| + quad masks, merged with `c07644df` | **583** | **2,236** (1,559 + 677) | 1,154, **4,174** |
+
+0 rejected by `spirv-val`. **PS4:** fingerprint `348123fa99a19c2e` over all modules of the
+eight titles, unchanged. MTBUF is no longer anyone's first blocker (it was 1,343 + 29 compute
+and 612 vertex programs'); the compute programs it stopped are GTA VI's GPU-driven family,
+which next need `buffer_load_ushort` (MUBUF 0xa, 719 first blockers), `v_mad_u64_u32`
+(VOP3 0x15e, 266), all-VGPR global addresses (430), `buffer_atomic_add` (190) and
+`s_getpc`/`s_swappc` (198). The pixel scan doubles, but those programs stop first at the
+**ancillary input** (`v_bfe_u32 v0, v5, 8, 1` reads `SPI_PS_INPUT_ENA` bit 13, which the
+entry state leaves undefined: 873 + 539 + 179 first blockers), then `v_movrels_b32` (1,035).
+
+**Next, ranked:** (1) the pixel ancillary input: rps5e packs it as `layer << 16 | sample << 8
+| primitive class` (`ps5gpu/src/shader/io.rs` `pack_ancillary`, `resources/request.rs`); the
+sample is 0 unless the draw iterates samples, and the primitive class (bits 0-1) is a draw
+fact, so it needs `ShaderRegisters` fields the renderer fills (no default may be invented:
+without them the input stays undefined); (2) `buffer_load_ubyte/ushort` (with `ByteRead`, the
+check already bounds sub-dword reads); (3) `v_mad_u64_u32`; (4) the lead's list: global
+addresses in a VGPR pair and `flat_store_dword`, `s_getpc_b64`/`s_swappc_b64`,
+`buffer_atomic_add`, `v_movrels_b32`, `image_sample_a` past the draw's words,
+`v_pk_fmac_f16`, `v_cvt_u16_f16`; the `subgroupSize` check at pipeline creation and the
+unproven cross-lane device cases; then the image handovers.
+
 ## W-IMAGES for GTA VI: every image instruction (branch `wave-images`, from `6d11938f`)
 
 Image rules in `crates/shader`, for compute and graphics programs. The device side of textures
@@ -1774,4 +1853,82 @@ Stopped by the lead (track folded into the shader agent); this is the handover.
 `services/renderer/{textures,request,stored_key}.rs`, `services/renderer/gfx10/{dispatch_images,resource_textures,stored_back}.rs`;
 tests `gfx10_dispatch_{samplers,shapes,atomics}.rs`, `gfx10_mips.rs`, `gfx10_swizzle_modes.rs`,
 `support/gfx10_images.rs` (new), and updated `gfx10_swizzle.rs`, `gfx10_texture_words.rs`.
+
+## W-BUFFERS batch 11 plan: the pixel ancillary input, then `v_movrels_b32` (2026-12-05)
+
+Merged `gameplay-60fps` at `86c3fba3` (`1d82394d`). Base counts (`86c3fba3`, batch 10's
+results): compute 583 of 3,822 dispatchable, graphics 2,236 of 14,518 passing `spirv-val`,
+scan 4,174 pixel programs with a rule for every instruction; PS4 `348123fa99a19c2e`.
+
+**The ancillary input** (`SPI_PS_INPUT_ENA` bit 13, 873 + 539 + 179 first blockers). The word
+is `layer << 16 | sample << 8 | primitive class` (rps5e `ps5gpu/src/shader/io.rs`
+`pack_ancillary`, the layer 13 bits; `ps5shader/src/resources/request.rs`: class 0 point, 1
+line, 2 triangle, 3 rectangle; the sample 0 unless the draw iterates samples):
+1. **Draw facts in `ShaderRegisters`** (lead-approved): `primitive_class: Option<u32>` and
+   `per_sample: Option<bool>`; the layer count is the existing `target_layers`, which the pixel
+   program now reads too. Missing facts refuse the input by name when it is read; no default.
+2. **Translation**: one layer and no per-sample shading make the word the constant class. More
+   layers read the fragment's `Layer` (`Input::Layer`, `Geometry` capability, `Flat`), masked
+   and shifted, ORed with the class (rps5e reads the same built-in). Per-sample shading is
+   refused by name (the renderer draws single-sampled targets only).
+3. **Renderer** (`gpu/.../renderer/gfx10/{build,stage,programs}.rs`): the class from the
+   primitive type `fixed::primitives` already accepts (triangle lists and strips 2, rectangle
+   lists 3), `per_sample` false (`PA_SC_MODE_CNTL_1` is not among the known registers, so a
+   draw that sets it is refused before this), the layers as the vertex program gets them.
+4. **Tests**: the interpreter loads the ancillary word in its slot (after the front face) from
+   the same facts and the world's layer; programs extract class, sample and layer fields; a
+   missing fact and per-sample shading are refused by name.
+
+## W-BUFFERS batch 11: built (2026-12-05)
+
+| Rule | How it is checked |
+|---|---|
+| **Ancillary input** as planned (`translate/ancillary.rs`, `Input::Ancillary`): one layer and no per-sample shading make it the constant class; more layers read `Layer` (`Geometry`, `Flat`). A read with a fact missing, a class past 3, or per-sample shading is refused by name (`Slot::Missing`, a register the hardware loads whose fact wasn't given) | `gfx10_ancillary` (four classes x four field reads, one and eight layers, interpreter 64 worlds, `spirv-val`, the `Geometry` capability; five refusals; an unread ancillary needs no fact) |
+| **Waterfall loops** (`translate/waterfall.rs`, `LoopPlan::waterfalls`): `v_readfirstlane_b32 s, v` / `v_cmpx_eq_u32 s, v` ... `s_andn2 r, r, exec` / `s_mov exec, r` / `s_cbranch_scc1` back, one way back. The followed lane runs the body once with `s` its own `v`; the branch back is left out; every scalar the body wrote (but the remaining mask) holds nothing readable after it, being the last turn's lanes' value. 1,036 of the 1,079 programs that stopped at `v_movrels_b32` index registers so | `gfx10_waterfall` (wave64 and wave32 loops against the one-lane interpreter, 64 worlds, `spirv-val`; s8 and M0 read after the loop refused) |
+| **`v_movrels_b32`** (`translate/gfx10/relative.rs`): an index known when translating names its register; any other chooses among every register from the source on that holds a word (a compare and a select each). An index naming a register nothing wrote, or past the file, reads 0: the ISA leaves such a register what an earlier wave left (a translation choice, recorded) | `gfx10_waterfall` (`s_mov_b32 m0, 2`; `s_and_b32 m0, s0, 3` by the user word) |
+| **Spilled lane masks** (`lane_slots.rs`, `Kept`): `v_writelane_b32` of a mask keeps this lane's bit, of a wave of 64's high half (a pair's, or `exec_hi`) nothing readable; `v_readlane_b32` makes the mask again (`write_mask`). A `v_writelane_b32` in a block outside every loop (a waterfall body included) is kept with the block's predicate, and read only from a block inside it (`implies`); before, any block refused it | `gfx10_lane_slots` (a VCC mask and EXEC spilled, cleared, read back: every one of 64 lanes against the 64-lane interpreter; a write and read in one block pass, a read after the block is refused) |
+| **`buffer_load_ubyte`, `_sbyte`, `_ushort`, `_sshort`** (MUBUF 8-11, `lower/typed.rs`): the typed load's record with one channel of `8_UINT`, `8_SINT`, `16_UINT`, `16_SINT` (the ISA's zero or sign extension; the V#'s format not used), so any byte alignment and the dispatch's `ByteRead` check come with it. A MUBUF access with neither `offen` nor `idxen` kept no address in the record, so its V# was read from the wrong source: the record keeps the place now (a bug in the dword path too) | `gfx10_typed_loads` (six forms: `offen` at odd bytes, `idxen` with a stride, `off ... glc slc dlc`, an SGPR offset) |
+| **`v_cvt_pk_u8_f32`** (VOP3 0x15e; the handover called it `v_mad_u64_u32`): round to nearest even, held to 0..=255, NaN 0, into byte `n & 3` (rps5e `translate/float.rs`, hardware rows round 1.5 to 2) | `gfx10_byte_pack` (four forms, every x a tie, negated, past 255) |
+| **`s_load_dword*` with a register and a constant offset** (434 compute first blockers): the constant's bytes are added to the register, as `s_buffer_load` already did | `gfx10_scalar_loads` (four `PointerWord`s at register + 16; refused before) |
+
+**Device, bus 02** (RTX 5090; before the run: foreground the owner's Chrome, bus 02 only desktop
+processes, bus 04 two Chrome processes, CPU 15%): `gpu gfx10_typed_loads` (now two tests):
+64 threads load a byte at 3x + 1 and 3x + 2 and a short at 5x + 1 and 5x + 3 through the
+dispatch's check and store them: **0 wrong** against the ISA's extension computed apart, the
+bytes past them untouched; the typed loads again 0 wrong.
+
+**Counts (GTA VI, `86c3fba3` → batch 11):**
+
+| | dispatchable compute (alone + with a check) | graphics passing `spirv-val` (pixel + vertex) | scan, every instruction has a rule (compute, pixel) |
+|---|---|---|---|
+| `86c3fba3` | 583 (5 + 578) | 2,236 (1,559 + 677) | 1,154, 4,174 |
+| ancillary only | 583 | 2,236 (1,559 + 677): every one moved to its next blocker | |
+| + waterfall, `v_movrels_b32` | 585 | 2,305 (1,628 + 677) | |
+| + spilled masks, writelane in blocks | 590 | 2,318 (1,641 + 677) | |
+| + small loads, `v_cvt_pk_u8_f32`, `s_load` offsets | **648** (5 + 643) | **2,339** (1,662 + 677) | **1,723**, **5,678** |
+
+0 rejected by `spirv-val`; no program that compiled before stops now (compared name by name).
+
+**Changed outside the shader crate** (lead-approved, the picture agent told):
+`crates/gpu/src/services/renderer/gfx10/programs.rs` (`pixel` takes the draw's layers and
+whether it is a rectangle list and sets `target_layers`, `primitive_class` 2 or 3, `per_sample`
+false: `PA_SC_MODE_CNTL_1` is not among the known registers, so `check_known` refuses a draw
+that iterates samples), `stage.rs` (passes them through, both calls), `build.rs` (one line).
+Test-only: `crates/gpu/tests/gfx10_typed_loads.rs`.
+
+**Next, ranked by first blockers now:**
+- compute: `v_readfirstlane_b32` of a value that differs between lanes (520: not the waterfall
+  shape; look at which idiom), global loads with an all-VGPR address (481 + 462: the pointer
+  is itself loaded from a buffer per lane, so it needs buffer device addresses on the device
+  and a check rule for memory no binding names: a design first), `buffer_atomic_add` (200:
+  an `Operation` for buffer atomics, the check's "atomics may meet" rule as for images),
+  `s_getpc_b64`/`s_swappc_b64` (110 + 88), `s_ff1_i32_b64` (100), `v_mul_lo_u16` (80),
+  `s_trap` (68);
+- pixel: `v_readfirstlane_b32` (559), `s_ff1_i32_b64` (480: a second waterfall shape, `s_ff1`
+  of the remaining mask, `v_readlane` of that lane, `v_cmp_eq` + `s_and_saveexec`; its branch
+  back reaches a copy of EXEC, which needs reading before a rule), `image_atomic_umax` 64-bit
+  (365), export targets 8 and 9 (235 + 158), M0 read unwritten (200), MUBUF 0x38 (196),
+  `v_lshrrev_b64` (182), `v_cmp_ne_u64` (179);
+- vertex: 5,544 stop at `VGT_SHADER_STAGES_EN` 0x82030 (not the pass-through stage set), 499 at
+  `s_buffer_load_dwordx4` after a store.
 

@@ -2,6 +2,7 @@
 //! was written from AMD's ISA text and shares nothing with the translator: masks are 64-bit
 //! registers, a vertex program's primitive prologue is run, and 16-bit exports stay packed.
 
+mod entry;
 mod float;
 mod formatted;
 mod global;
@@ -9,8 +10,10 @@ mod half;
 mod image;
 mod interpolation;
 mod packed;
+mod relative;
 mod scalar;
 mod scalar_more;
+mod typed;
 mod vector;
 mod vector_more;
 
@@ -70,37 +73,6 @@ impl<'a> Machine<'a> {
         let user = first_user..first_user + world.user_data.len();
         machine.scalar[user].copy_from_slice(&world.user_data);
         machine.set_wide(EXEC, 1);
-        machine
-    }
-
-    /// A pixel program's start: each enabled input, in the hardware's order.
-    pub fn pixel(world: &'a World, enable: u32) -> Self {
-        let mut machine = Self::new(world, 0);
-        let mut next = 0;
-        let mut load = |values: &[f32]| {
-            for value in values {
-                machine.vector[next] = value.to_bits();
-                next += 1;
-            }
-        };
-        assert_eq!(enable & !0xf02, 0, "inputs 0x{enable:x}");
-        if enable & 2 != 0 {
-            load(&world.weights);
-        }
-        for (axis, value) in world.position.iter().enumerate() {
-            if enable >> (8 + axis) & 1 != 0 {
-                load(&[*value]);
-            }
-        }
-        machine
-    }
-
-    /// A vertex program's start: one vertex and one primitive in the wave.
-    pub fn vertex(world: &'a World) -> Self {
-        let mut machine = Self::new(world, 8);
-        machine.scalar[3] = 0x0101;
-        machine.vector[5] = world.vertex;
-        machine.vector[8] = world.instance;
         machine
     }
 
@@ -210,10 +182,9 @@ impl<'a> Machine<'a> {
                 "s_nop" | "s_waitcnt" | "s_inst_prefetch" | "s_sendmsg" => {}
                 "exp" => self.export(instruction),
                 "v_interp_p1ll_f16" | "v_interp_p2_f16" => self.half_interpolation(instruction),
-                "buffer_load_format_x" => self.formatted_load(instruction, 1),
-                "buffer_load_format_xy" => self.formatted_load(instruction, 2),
-                "buffer_load_format_xyz" => self.formatted_load(instruction, 3),
-                "buffer_load_format_xyzw" => self.formatted_load(instruction, 4),
+                _ if name.contains(typed::FORMAT) => self.format_load(instruction, name),
+                "buffer_load_ubyte" | "buffer_load_sbyte" | "buffer_load_ushort"
+                | "buffer_load_sshort" | "buffer_load_dword" => self.small_load(instruction, name),
                 "global_load_dword" => self.global_load(instruction, 1),
                 "global_load_dwordx2" => self.global_load(instruction, 2),
                 "global_load_dwordx3" => self.global_load(instruction, 3),

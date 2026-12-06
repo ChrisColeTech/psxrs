@@ -1,4 +1,5 @@
 mod access;
+mod ancillary;
 mod buffers;
 mod built;
 mod carry;
@@ -45,6 +46,7 @@ mod vector_composite;
 mod vector_tables;
 mod vector_wide;
 mod vertex_input;
+mod waterfall;
 mod wave;
 
 use std::collections::{BTreeMap, HashMap, HashSet};

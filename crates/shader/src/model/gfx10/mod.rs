@@ -61,6 +61,8 @@ pub enum Encoding {
     Vop3p,
     Vintrp,
     Mubuf,
+    /// Typed buffer loads: `BufferControl::format` is the instruction's format.
+    Mtbuf,
     Mimg,
     Exp,
     /// Global loads: `Control::Immediate` holds the signed 12-bit offset as encoded.
