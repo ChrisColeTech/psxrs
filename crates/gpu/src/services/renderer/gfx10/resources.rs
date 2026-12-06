@@ -27,7 +27,7 @@ use crate::services::gfx10_times::{self, Part};
 use crate::services::renderer::bindings::fixed;
 use crate::services::renderer::bound::Lookup;
 use crate::services::renderer::read_plan::Cursor;
-use crate::services::renderer::request::Bound;
+use crate::services::renderer::request::{Bound, SamplerSpec};
 use crate::services::renderer::samplers;
 use crate::services::renderer::stages::read;
 
@@ -96,8 +96,13 @@ impl Sources<'_> {
 }
 
 fn sampler_bound(words: [u32; 4]) -> Result<Bound, Error> {
+    Ok(Bound::Sampler(sampler_spec(words)?))
+}
+
+/// An S#'s sampler in the device's terms.
+fn sampler_spec(words: [u32; 4]) -> Result<SamplerSpec, Error> {
     let described = sampler(words).map_err(Error::Unsupported)?;
-    Ok(Bound::Sampler(samplers::sampler(&described)?))
+    samplers::sampler(&described)
 }
 
 /// The stage's descriptor set, by binding number. `loads` are its formatted loads.

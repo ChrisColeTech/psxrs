@@ -155,7 +155,7 @@ impl Pool {
                         }
                     }
                 }
-                Bound::Target(..) | Bound::Stored(..) | Bound::Sampler(_) => {}
+                Bound::Target(..) | Bound::Stored(..) | Bound::Sampler(_) | Bound::Samplers(_) => {}
             }
         }
     }

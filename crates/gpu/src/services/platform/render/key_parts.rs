@@ -73,7 +73,7 @@ pub(super) fn kind(bound: &Bound) -> vk::DescriptorType {
         Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) | Bound::Textures(_) => {
             vk::DescriptorType::SAMPLED_IMAGE
         }
-        Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
+        Bound::Sampler(_) | Bound::Samplers(_) => vk::DescriptorType::SAMPLER,
     }
 }
 
@@ -81,6 +81,7 @@ pub(super) fn kind(bound: &Bound) -> vk::DescriptorType {
 pub(super) fn count(bound: &Bound) -> u32 {
     match bound {
         Bound::Textures(entries) => u32::try_from(entries.len()).unwrap_or(u32::MAX),
+        Bound::Samplers(entries) => u32::try_from(entries.len()).unwrap_or(u32::MAX),
         _ => 1,
     }
 }

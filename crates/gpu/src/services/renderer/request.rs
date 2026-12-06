@@ -133,6 +133,8 @@ pub(crate) enum Bound {
     Sampler(SamplerSpec),
     /// A bindless table's T#s as one array binding; `None` is the null image.
     Textures(Vec<Option<TextureSpec>>),
+    /// A bindless table's S#s as one array binding, then a sampler of zeros.
+    Samplers(Vec<SamplerSpec>),
 }
 
 /// A stage's module and its descriptor set, by binding number.

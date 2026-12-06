@@ -1922,9 +1922,21 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
     target, BGRA and blended at 2). The layer first caught `VUID-...-pAttachments-00605`
     (independent blending off), fixed by turning the feature on.
 
-**Handover.** The shader row for `510863a1` (item 17), then rerun `gta6-play` on item 18 (keep
-the system awake; check the owner is idle). Cargo at below-normal priority, 8 jobs; never beside
-a run.
+19. **Bindless S# tables, the renderer half** (lead: wave-buffers `27791f6d` merged, the
+    shader half of n2's `510863a1` stop, RDNA.md "Live stop: bindless S# tables"). A module
+    with `resources.table_samplers` binds, at each one's binding, every whole 16-byte S# in
+    the table's memory (the V# from `sampler_table_descriptors`; size = records, times the
+    stride when it has one), each made as any S# is, then a sampler of zeros, as one array
+    binding: `Bound::Samplers` beside `Bound::Textures` (`resource_built.rs`, its set layout
+    and writes in `sets.rs`, `key_parts.rs`; `pool.rs`, `draw_memory.rs`, `draw_log.rs`). The
+    table size is printed on first sight ("bindless table at ...: N S#s"), as for T#s; a table
+    past `TABLE_ENTRIES_LIMIT`, or an S# with a field no rule takes, is refused by name with
+    its entry. Tests `resources::built::tests` (2: two whole S#s and half a third bind three
+    samplers, the last of zeros; an empty table binds the one of zeros; a bad S# names entry
+    1).
+
+**Handover.** Rerun `gta6-play` on items 18-19 (keep the system awake; check the owner is
+idle). Cargo at below-normal priority, 8 jobs; never beside a run.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 

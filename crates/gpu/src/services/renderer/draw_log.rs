@@ -89,6 +89,7 @@ fn stage(name: &str, stage: &StageRequest) -> String {
                 key.address, key.extent.width, key.extent.height, key.extent.depth, key.format
             ),
             Bound::Sampler(_) => format!("{binding}: sampler"),
+            Bound::Samplers(entries) => format!("{binding}: table of {} samplers", entries.len()),
             Bound::Textures(entries) => {
                 let made = entries.iter().flatten().count();
                 format!(
