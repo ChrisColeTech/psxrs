@@ -16,6 +16,8 @@ struct Keys {
     first: u8,
     rest: u8,
     reads: std::sync::Mutex<Vec<(u64, usize)>>,
+    /// Each write: its address, length and whether every byte was the same, which one.
+    writes: std::sync::Mutex<Vec<(u64, usize, Option<u8>)>>,
 }
 
 impl GuestAccess for Keys {
@@ -30,8 +32,12 @@ impl GuestAccess for Keys {
         }
         Ok(())
     }
-    fn write(&self, _: u64, _: &[u8]) -> Result<(), RegistryError> {
-        unreachable!("nothing is written")
+    fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
+        let first = bytes.first().copied();
+        let same = first.filter(|first| bytes.iter().all(|byte| byte == first));
+        let mut writes = self.writes.lock().expect("writes");
+        writes.push((address, bytes.len(), same));
+        Ok(())
     }
     fn watch(&self, _: u64, _: u64, _: Option<os::watch::Stamp>) -> Watched {
         unreachable!("nothing is watched")
@@ -61,7 +67,29 @@ fn memory(first: u8, rest: u8) -> Keys {
         first,
         rest,
         reads: Default::default(),
+        writes: Default::default(),
     }
+}
+
+/// All 0x00 (GTA VI's 413 s stop): the clear to transparent black. The texels become zeros
+/// (8 x 8 render blocks of 64 KiB for 1024 x 1024), the keys 0xff, and the T# is read as
+/// memory; nothing was written before.
+#[test]
+fn keys_that_all_clear_to_zero_are_decompressed_in_place() {
+    let cleared = memory(0x00, 0x00);
+    let image = uncompressed(&compressed(), &cleared).expect("decompressed");
+    assert_eq!((image.keys, image.texture.address), (0, AT));
+    let writes = cleared.writes.lock().expect("writes").clone();
+    assert_eq!(
+        writes,
+        [(AT, 64 * 0x1_0000, Some(0)), (KEYS, 4 * 0x1000, Some(0xff))]
+    );
+    let mixed = memory(0x00, 0x20);
+    assert!(
+        uncompressed(&compressed(), &mixed).is_err(),
+        "two codes are refused"
+    );
+    assert!(mixed.writes.lock().expect("writes").is_empty());
 }
 
 /// All 0xff: the T# is read from memory without its keys; the keys read are 2 x 2 blocks of

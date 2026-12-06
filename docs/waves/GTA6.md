@@ -1457,6 +1457,63 @@ thread 1 sets `0xfe`. A cycle in our run, broken after about 28 s by something n
 
 Runs v9-v12: bus 04, 150 s each; the owner's rpcs3 ran on bus 02 during v12.
 
+### The cycle's real cause, and what paces the loading screen (w1-w7, from `181c5c51`)
+
+**The read helper, from the lifted C** (`chunk_02123.c`; stubs named through `runner.c`'s
+slots and `ps5_nid_names.tsv`). `f_1483f96f0` (thread 1's read) takes the loader lock, sets the
+APR buffer at `0x14e062da0`, records `ReadFile` and `WriteAddress([0x14e062d90] + 0x10100, 4)`,
+submits at priority 1 and polls that word with `usleep(10)`: no counter wait of its own. The
+counter waits belong to the streaming requests (`f_1483fa0a0` makes one: an APR and an AMM
+buffer, two counters from the table at `0x14df5fe90`, so A is even and B odd).
+`f_1483fa6b0` adds a crossing (AMM `WriteCounter A` + APR `WaitOnCounter A > n-1`, or APR
+`WriteCounter B` + AMM wait); `f_1483fa550` adds the final one and a `WriteAddress(req+0x18, 2)`,
+then submits **the AMM buffer first, then the APR buffer, in the same call** (`1483fa5d3`,
+`1483fa5e3`). So no APR wait is ever submitted before its AMM partner: the "late" counters
+were AMM commands that ran late, not submissions that came late. Thread 1's read queues behind
+those streaming heads at priority 1.
+
+**Measured (new diagnostics: the APR line splits read time into host-file time and names the
+slowest read; `amm: N maps in T, longest` per 10 s, `os ampr amm_time`).**
+- w1 (cold file cache): the load's reads are host-file bound, 1,806 reads of 491 KiB in
+  9.7 s (5.4 ms each) at 100-110 s: the owner's GTA VI is on E:, a USB hard disk (random 40 KiB
+  reads 12 ms, cached 0.01 ms). Once cached (w2, minutes later) the same reads take 0.03 ms.
+- w2/w3 (warm): APR p1 heads blocked 5-9 s per 10 s on counters 2-16, and the AMM engine busy
+  the whole window: **84 maps in 10.1 s, 120 ms each, all `UnmapToPrt`**. At quit the AMM was
+  inside an unmap: "the command thread has stopped". Each AMM unmap called
+  `Access::settle` -> `CommandThread::drain`, i.e. waited for every GPU job queued before it,
+  about one loading-screen frame (100-120 ms) each.
+
+**Fix (`crates/build` `lift_protocol/protect.rs`, host only).** The AMM engine's unmaps
+(`GuestMapper::unmap`) no longer settle the GPU queue: the console's AMM runs beside the
+graphics queue and the title orders the two with its own labels and counters, which this run's
+GPU writes when the work is done. A guest thread's `munmap` and every protect still settle
+(the X9-NEP flip-ahead case). w4/w5 (same package, no rebuild): AMM 318 maps in 80 ms,
+1,482 in 409 ms; APR blocked at most 73 ms per 10 s; the load's reads and maps are all done by
+about 100 s instead of 130 s; no fault, no refusal; the setup screens ("NAVIGATION EXPERIENCE")
+show at 152 s.
+
+**The loading screen is not paced by the APR.** The 10 fps window is the same length with and
+without the fix (frames.csv clock: 80-130 s at 103-123 ms, then 33.3 ms, in v13, w1-w5): the
+loading screen runs about 440 frames, so its length is set by its frame rate; 30 fps would make
+it about 15 s. In it, with the APR idle (w4/w5): main thread 1 is 99% in `sceKernelWaitSema`
+from `148bd3bba` (`f_148bd3a50`: signals semaphore `[0x14e6b6fc8]`, waits `[0x14e6b6fd0]`, one
+round per frame, the render thread's frame handshake); render thread 19 is 42% in
+`scePthreadYield` from `140255ea0` <- `142de7c74` (`f_142de7c10`: end of frame, waits for the
+job of the frame before last in a two-slot ring, `[0x14e3bd3c0]`) <- `148522362` <-
+`141a1e59e` <- `14113d226` (the loading-screen loop `f_14113c130`, which also polls a state
+word `[0x14afaedf0]` 2/3/4 with `usleep(1000)`), and 28% in the in-image condition waits
+(`144492ecb` <- `14447bb48` <- `14447c102`). w7 sampled all 54 guest threads: none computes
+(lifted work under 1% everywhere) except workers 27 and 28, which run jobs about 28% of the
+time and wait on the image's conditions the rest; the GPU's frame work is about 5 ms with no
+waits (`frames.csv`); the host TSC is exact (CPUID.15H 3,686,400,000 Hz, measured the same).
+So every thread waits on another inside the job graph of one frame, about 100 ms each, and
+no thread is busy: a signal or a timeout inside the job system, not yet named.
+
+**Next.** Name the job the render thread's ring waits for (`f_140255cc0`'s counter table at
+`[0x14e3bf118]`, 32-byte entries, and who completes it), and what workers 27/28 wait for
+between their jobs (`sync_watch` with the caller's caller; their `144492ecb` waits are
+signalled once per frame each).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

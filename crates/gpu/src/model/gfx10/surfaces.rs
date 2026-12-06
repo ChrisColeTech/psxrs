@@ -12,7 +12,7 @@
 use super::stored_images::StoredImages;
 
 mod memory;
-pub use memory::UNCOMPRESSED_KEY;
+pub use memory::{CLEAR_ZERO_KEY, UNCOMPRESSED_KEY};
 
 /// Swizzle modes: linear rows, and the 64 KiB blocks of depth and of colour.
 pub const LINEAR: u32 = 0;
@@ -56,6 +56,11 @@ impl Layout {
         }
         let side = if texel == 4 { 128 } else { 256 };
         width.div_ceil(side) * height.div_ceil(side) * BLOCK_BYTES
+    }
+
+    /// The bytes of its first plane of four-byte texels.
+    pub fn color_bytes(&self) -> u64 {
+        self.plane(4)
     }
 
     /// The compression data's bytes: a DCC key block is 4 KiB for 512 x 512 four-byte texels.

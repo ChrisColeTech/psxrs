@@ -14,6 +14,9 @@ use crate::model::tiling::{Surface, TileMode};
 /// A DCC key that says its block is uncompressed: its texels are in memory as they are.
 /// reference-matched: rps5e `ps5gpu/src/dcc.rs:21` (a decompressed surface's keys are 0xff).
 pub const UNCOMPRESSED_KEY: u8 = 0xff;
+/// The DCC clear code of transparent black. reference-matched: rps5e
+/// `ps5gpu/src/render/formats.rs:529`.
+pub const CLEAR_ZERO_KEY: u8 = 0x00;
 
 impl Target {
     /// Its texels' layout in memory: a colour target's, one or four bytes a texel. A depth
