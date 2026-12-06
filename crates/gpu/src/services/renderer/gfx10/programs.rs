@@ -173,7 +173,7 @@ pub(super) fn pixel(
     let program = PIXEL.program(reader, (AgcStage::Pixel, wave), &context, code)?;
     let mut binary = PIXEL.binary(reader, &program)?;
     (binary.registers.target_layers, binary.registers.per_sample) = (Some(layers), Some(false));
-    binary.registers.primitive_class = Some(if rectangle_list { 3 } else { 2 });
+    binary.registers.primitive_class = Some(super::points::class(reader, rectangle_list));
     Ok(binary)
 }
 
