@@ -1,4 +1,6 @@
-pub use super::program_records::{ByteRead, DwordUpdate, RecordAccess, SlotStore, UserWord};
+pub use super::program_records::{
+    BuiltFormat, ByteRead, DwordUpdate, RecordAccess, SlotStore, UserWord,
+};
 use super::{Error, FormattedLoad, SharedOp, TexelAtomic, ValueId, ValueKind, ValueType, WordPath};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -173,6 +175,8 @@ pub struct Program {
     /// What the module was compiled for: user-data word `index`, masked, is `value`. A
     /// formatted store's V# sets them; a dispatch whose words differ needs another module.
     pub requires: Vec<UserWord>,
+    /// The words a formatted store's V# in a table was compiled for (`BuiltFormat`).
+    pub built_formats: Vec<BuiltFormat>,
 }
 
 impl Program {

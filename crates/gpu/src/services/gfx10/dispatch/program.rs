@@ -117,30 +117,52 @@ impl Modules {
             user_words: count,
             initiator_bits: initiator & (USE_THREAD_DIMENSIONS | WAVE32),
         };
+        let mut read = |address: u64| {
+            let mut bytes = [0; 4];
+            memory.read(address, &mut bytes).ok()?;
+            Some(u32::from_le_bytes(bytes))
+        };
         let modules = self.0.entry(key).or_default();
-        let fits = |module: &DispatchModule| {
+        let mut fits = |module: &DispatchModule| {
             let requires = &module.program().requires;
-            requires.iter().all(|word| word.holds(&user_data)) && module.texel_numbers() == numbers
+            let formats = module.store_formats(&user_data, &mut read);
+            requires.iter().all(|word| word.holds(&user_data))
+                && module.texel_numbers() == numbers
+                && formats.is_ok_and(|formats| module.compiled_for(&formats))
         };
-        let index = match modules.iter().position(fits) {
-            Some(index) => index,
-            None => {
-                let compiled = program.binary(user_data.clone()).and_then(|mut binary| {
-                    binary.registers.texel_numbers = numbers.to_vec();
-                    compile_dispatch(&binary)
-                });
-                let module = compiled.map_err(|reason| {
-                    let hash = state.shader(CHECKSUM);
-                    let text = format!("at {start:#x} (hash {hash:08x}) doesn't compile: {reason}");
-                    refused(&text)
-                })?;
+        if let Some(index) = modules.iter().position(&mut fits) {
+            return Ok((&modules[index], user_data));
+        }
+        // A formatted store through a V# in a table is compiled for the words the module works out
+        // (`DispatchModule::store_formats`): words of 0 first, then the words found.
+        let mut formats = Vec::new();
+        for _ in 0..FORMAT_ROUNDS {
+            let compiled = program.binary(user_data.clone()).and_then(|mut binary| {
+                binary.registers.texel_numbers = numbers.to_vec();
+                binary.registers.store_formats = formats.clone();
+                compile_dispatch(&binary)
+            });
+            let module = compiled.map_err(|reason| {
+                let hash = state.shader(CHECKSUM);
+                let text = format!("at {start:#x} (hash {hash:08x}) doesn't compile: {reason}");
+                refused(&text)
+            })?;
+            let found = module.store_formats(&user_data, &mut read);
+            formats = found.map_err(|error| refused(&format!("isn't run: {error}")))?;
+            if module.compiled_for(&formats) {
                 modules.push(module);
-                modules.len() - 1
+                return Ok((&modules[modules.len() - 1], user_data));
             }
-        };
-        Ok((&modules[index], user_data))
+        }
+        let text = format!("at {start:#x}: its formatted stores' V#s change with their format");
+        Err(refused(&text))
     }
 }
+
+/// Compiles of one program for its formatted stores' V#s: the first with words of 0 finds
+/// them, the second is compiled for them. A format can't change a V# the dispatch works out
+/// before the program runs, so a third is never needed.
+const FORMAT_ROUNDS: usize = 2;
 
 /// The bound program, as a refusal names it: its address and hash.
 pub(super) fn named(state: &State) -> String {

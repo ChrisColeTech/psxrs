@@ -16,6 +16,7 @@ mod dispatch_own_dwords;
 mod dispatch_races;
 mod dispatch_records;
 mod dispatch_slots;
+mod dispatch_store_formats;
 mod dispatch_tables;
 mod dispatch_texels;
 mod dispatch_threads;
@@ -84,8 +85,8 @@ pub use plan::{
     ImageResource, ResourcePlan, SamplerResource, TableImageResource, TableSamplerResource,
 };
 pub use program::{
-    ByteRead, Carry, DwordUpdate, ExportTarget, Loop, Operation, Program, RecordAccess, SlotStore,
-    UserWord, Value,
+    BuiltFormat, ByteRead, Carry, DwordUpdate, ExportTarget, Loop, Operation, Program,
+    RecordAccess, SlotStore, UserWord, Value,
 };
 pub use sdwa::{Sdwa, SdwaSource, field as sdwa_field};
 pub use untyped_format::UntypedFormat;
