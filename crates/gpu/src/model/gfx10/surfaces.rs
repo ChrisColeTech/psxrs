@@ -48,14 +48,14 @@ pub struct Layout {
 }
 
 impl Layout {
-    /// The bytes one plane of texels of this size covers: 4, or 1 (stencil, 8-bit colour).
+    /// The bytes one plane of `texel`-byte texels of this size covers (1 for stencil).
     fn plane(&self, texel: u32) -> u64 {
         let (width, height) = (u64::from(self.width), u64::from(self.height));
         if self.swizzle == LINEAR {
             return (width * u64::from(texel)).next_multiple_of(ROW_ALIGNMENT) * height;
         }
-        let side = if texel == 4 { 128 } else { 256 };
-        width.div_ceil(side) * height.div_ceil(side) * BLOCK_BYTES
+        let (across, down) = memory::block(texel);
+        width.div_ceil(across) * height.div_ceil(down) * BLOCK_BYTES
     }
 
     /// The bytes of its first plane of four-byte texels.
@@ -87,9 +87,9 @@ impl Target {
     fn ranges(&self) -> [(u64, u64); 3] {
         let present = |address: u64, bytes: u64| (address, if address == 0 { 0 } else { bytes });
         let Layout { stencil, htile, .. } = self.layout;
-        let one = matches!(self.layout.format, Format::Color { data: 1, .. });
+        let texel = self.layout.format.texel_bytes();
         [
-            (self.address, self.layout.plane(if one { 1 } else { 4 })),
+            (self.address, self.layout.plane(texel)),
             present(stencil, self.layout.plane(1)),
             present(htile, self.layout.htile_bytes()),
         ]

@@ -18,8 +18,31 @@ pub const UNCOMPRESSED_KEY: u8 = 0xff;
 /// `ps5gpu/src/render/formats.rs:529`.
 pub const CLEAR_ZERO_KEY: u8 = 0x00;
 
+impl Format {
+    /// The bytes of one texel of its first plane: one of the 8-bit colour format (1), eight of
+    /// 16_16_16_16 (12), four of the others and of depth.
+    pub fn texel_bytes(&self) -> u32 {
+        match self {
+            Format::Color { data: 1, .. } => 1,
+            Format::Color { data: 12, .. } => 8,
+            _ => 4,
+        }
+    }
+}
+
+/// The texels of a 64 KiB block (`_R_X`, `_Z_X`) of `texel`-byte texels, across and down:
+/// 256 x 256 of one byte, 128 x 128 of four, 128 x 64 of eight. reference-matched: rps5e
+/// `tiling_equations.rs` (the 64 KiB block's dimensions by element size).
+pub(super) fn block(texel: u32) -> (u64, u64) {
+    match texel {
+        1 => (256, 256),
+        8 => (128, 64),
+        _ => (128, 128),
+    }
+}
+
 impl Target {
-    /// Its texels' layout in memory: a colour target's, one or four bytes a texel. A depth
+    /// Its texels' layout in memory: a colour target's, one, four or eight bytes a texel. A depth
     /// target, or another swizzle mode, is refused by name.
     pub fn surface(&self) -> Result<Surface, Error> {
         let Layout {
@@ -29,11 +52,11 @@ impl Target {
             format,
             ..
         } = self.layout;
-        let Format::Color { data, .. } = format else {
+        let Format::Color { .. } = format else {
             let text = format!("putting the depth target at {:#x} in memory", self.address);
             return Err(Error::Unsupported(text));
         };
-        let element_bytes = if data == 1 { 1 } else { 4 };
+        let element_bytes = format.texel_bytes();
         let (index, pitch) = match swizzle {
             LINEAR => {
                 let row =

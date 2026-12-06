@@ -1,5 +1,5 @@
-//! A draw's colour target: target 0, 8-bit RGBA or BGRA unorm, or one 8-bit unorm channel
-//! (`formats::color`), one level, one layer and one sample, in linear rows or 64 KiB colour
+//! A draw's colour target: target 0, 8-bit RGBA or BGRA unorm, four 16-bit floats (RGBA), or
+//! one 8-bit unorm channel (`formats::color`), one level, one layer and one sample, in linear rows or 64 KiB colour
 //! blocks. Nothing reads the memory, so
 //! the swizzle mode only says which target it is.
 //!
@@ -31,6 +31,10 @@ const INFO_BITS: u32 = 0x1000_9f7c;
 const DCC: u32 = 1 << 28;
 const FORMAT_8_8_8_8: u32 = 10;
 const FORMAT_8: u32 = 1;
+const FORMAT_16_16_16_16: u32 = 12;
+const FLOAT: u32 = 7;
+/// `CB_COLOR0_INFO` bit 18, how unorm values round; nothing for 16-bit floats.
+const ROUND_MODE: u32 = 1 << 18;
 const TYPE_2D: u32 = 1;
 
 /// The channels of every target that the draw writes, four bits each.
@@ -59,10 +63,15 @@ pub(super) fn target(reader: Reader<'_>) -> Result<Option<(TargetSpec, Target)>,
         }
     }
     reader.equals(COLOR_CONTROL, NORMAL, "colour control")?;
-    let info = reader.only(COLOR_INFO, INFO_BITS, "a colour target's format")?;
+    // `ROUND_MODE` changes only unorm rounding and packed floats (AnyPS5 `State.cpp:2616`).
+    let float = reader.get(COLOR_INFO)? >> 8 & 7 == FLOAT;
+    let bits = INFO_BITS | if float { ROUND_MODE } else { 0 };
+    let info = reader.only(COLOR_INFO, bits, "a colour target's format")?;
     let (data, number, order) = (info >> 2 & 0x1f, info >> 8 & 7, info >> 11 & 3);
     let known = match (data, number) {
         (FORMAT_8_8_8_8, 0) => order <= 1,
+        // Four 16-bit floats, without DCC (its keys' size is for four-byte texels).
+        (FORMAT_16_16_16_16, FLOAT) => info & DCC == 0 && order == 0,
         // One channel: no DCC (its keys' size is for four-byte texels), in `formats::color`'s
         // orders.
         (FORMAT_8, 0) => info & DCC == 0 && (order == 0 || order == 3),

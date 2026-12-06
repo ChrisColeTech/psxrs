@@ -18,8 +18,8 @@ fn refuse<T>(what: String) -> Result<T, Error> {
     Err(Error::Unsupported(what))
 }
 
-/// A colour target's format: 8-bit RGBA or BGRA, unorm or sRGB, one or two 32-bit floats, or
-/// one 8-bit unorm channel. That channel takes the program's red in the standard order and its
+/// A colour target's format: 8-bit RGBA or BGRA, unorm or sRGB, one or two 32-bit floats, four
+/// 16-bit floats, or one 8-bit unorm channel. That channel takes the program's red in the standard order and its
 /// alpha in the reversed alternate one (3), which the device's alpha-only format does
 /// (reference-matched: rps5e `ps5gpu/src/render/formats.rs:133-138`, `ORDER_MAPPINGS[3][0]`
 /// is `AGBA`). The other two orders take green or blue: not built.
@@ -35,6 +35,8 @@ pub(super) fn color(target: &ColorTarget) -> Result<vk::Format, Error> {
         (4, 7, 0) => Ok(vk::Format::R32_SFLOAT),
         // Two of them, red then green. `float_pairs` checks the draw.
         (11, 7, 0) => Ok(float_pairs::FORMAT),
+        // Four 16-bit floats, red first (data format 12, number type 7).
+        (12, 7, 0) => Ok(vk::Format::R16G16B16A16_SFLOAT),
         (format, number, swap) => refuse(format!(
             "a colour target of data format {format}, number type {number}, component swap \
              {swap} at {:#x}",
