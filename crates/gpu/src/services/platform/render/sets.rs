@@ -97,6 +97,15 @@ impl DrawObjects {
                     self.samplers.push(sampler);
                     writes.image(*binding, kind(bound), info);
                 }
+                Bound::Samplers(entries) => {
+                    let mut infos = Vec::with_capacity(entries.len());
+                    for entry in entries {
+                        let sampler = held.samplers.get(entry)?;
+                        infos.push(vk::DescriptorImageInfo::default().sampler(sampler.handle));
+                        self.samplers.push(sampler);
+                    }
+                    writes.images(*binding, kind(bound), infos);
+                }
             }
         }
         if writes.apply(set, |writes| {

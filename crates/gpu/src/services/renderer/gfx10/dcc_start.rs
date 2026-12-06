@@ -12,36 +12,40 @@
 
 use os::GuestAccess;
 
-use super::depth_start;
 use super::reader::Reader;
 use super::refuse;
+use super::{colors, depth_start};
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Format, Rendered, Target, UNCOMPRESSED_KEY as UNCOMPRESSED};
 
-/// `CB_COLOR0_CLEAR_WORD0`.
+/// `CB_COLOR0_CLEAR_WORD0`; another slot's is in its block of colour registers.
 const CLEAR_WORD: usize = 0x323;
 
-/// What new targets that a draw reads start with: the colour target's colour, and the depth
-/// surface's depth and stencil (`depth_start.rs`).
+/// What new targets that a draw reads start with: each colour target's colour, by its address,
+/// and the depth surface's depth and stencil (`depth_start.rs`).
 #[derive(Default)]
 pub(super) struct Starts {
-    pub color: Option<[f32; 4]>,
+    pub color: Vec<(u64, [f32; 4])>,
     pub depth: Option<(f32, u32)>,
 }
+
+/// A target the draw draws into, whether the draw uses what it held, and its colour slot
+/// (`None` for depth).
+pub(super) type Drawn = (Target, bool, Option<usize>);
 
 /// Checks that the targets may be drawn into; with each is whether the draw uses what it held.
 /// Nothing is known about that for a new target, as its memory isn't read, unless its DCC keys
 /// (or a depth surface's HTILE and stencil plane) say: answers what each new target starts
 /// with, if the draw uses it.
 pub(super) fn check(
-    targets: &[(Target, bool)],
+    targets: &[Drawn],
     rendered: &Rendered,
     reader: Reader<'_>,
     memory: &dyn GuestAccess,
 ) -> Result<Starts, Error> {
     let mut together = Rendered::default();
     let mut start = Starts::default();
-    for (target, uses_contents) in targets {
+    for (target, uses_contents, slot) in targets {
         together.check(target).map_err(Error::Unsupported)?;
         together.add(*target);
         let new = rendered.check(target).map_err(Error::Unsupported)?;
@@ -50,13 +54,14 @@ pub(super) fn check(
                 start.depth = Some(depth_start::start(reader, target, rendered, memory)?);
                 continue;
             }
-            let Some(colour) = self::start(reader, target, memory)? else {
+            let slot = slot.unwrap_or(0);
+            let Some(colour) = self::start(reader, target, slot, memory)? else {
                 return refuse(format!(
                     "a draw that uses what the target at {:#x} held, and nothing was drawn there",
                     target.address
                 ));
             };
-            start.color = Some(colour);
+            start.color.push((target.address, colour));
         }
     }
     Ok(start)
@@ -67,6 +72,7 @@ pub(super) fn check(
 fn start(
     reader: Reader<'_>,
     target: &Target,
+    slot: usize,
     memory: &dyn GuestAccess,
 ) -> Result<Option<[f32; 4]>, Error> {
     let Format::Color { order, .. } = target.layout.format else {
@@ -88,7 +94,9 @@ fn start(
             target.address
         ));
     }
-    let texel = reader.get(CLEAR_WORD)?.to_le_bytes();
+    let texel = reader
+        .get(colors::register(CLEAR_WORD, slot))?
+        .to_le_bytes();
     colour(code, texel, order).map(Some).ok_or_else(|| {
         Error::Unsupported(format!(
             "a draw that uses what the target at {:#x} held: its DCC keys at {address:#x} all \

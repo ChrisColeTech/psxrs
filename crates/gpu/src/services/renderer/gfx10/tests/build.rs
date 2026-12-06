@@ -80,7 +80,7 @@ fn both_modules_keep_special_floats_only_on_a_device_that_can() {
 fn a_colour_draw_has_its_full_address_its_channel_order_and_its_rectangles() {
     let made = build(&colored()).expect("a request").expect("pixels");
     let request = made.request;
-    let target = request.color.expect("a colour target");
+    let target = request.color_target().expect("a colour target");
     let size = (target.width, target.height);
     assert_eq!((target.address, size), (TARGET, SIZE));
     assert_eq!(target.format, vk::Format::B8G8R8A8_UNORM);
@@ -94,7 +94,7 @@ fn a_colour_draw_has_its_full_address_its_channel_order_and_its_rectangles() {
     // Order 0 is red first.
     let packets = and(colored(), color(TARGET, SIZE, 0, 0));
     let made = build(&packets).expect("a request").expect("pixels");
-    let format = made.request.color.map(|target| target.format);
+    let format = made.request.color_target().map(|target| target.format);
     assert_eq!(format, Some(vk::Format::R8G8B8A8_UNORM));
 }
 
@@ -182,7 +182,7 @@ fn a_depth_clear_replaces_both_planes_and_runs_no_pixel_program() {
     let made = build(&clear).expect("HTILE makes no difference");
     let made = made.expect("pixels");
     let request = made.request;
-    assert!(request.pixel.is_none() && request.color.is_none());
+    assert!(request.pixel.is_none() && request.colors.is_empty());
     assert_eq!(request.depth.expect("depth").target.address, DEPTH);
     let test = request.depth_test;
     assert_eq!((test.test, test.write, test.compare), (true, true, 7));

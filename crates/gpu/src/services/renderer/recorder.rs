@@ -113,9 +113,8 @@ impl Recorder {
 
     /// The targets a draw recorded outside the queue makes (`gfx10.rs`, HTILE draws).
     pub fn note_targets(&mut self, request: &DrawRequest) {
-        let addresses = request.color.iter().map(|it| it.address);
-        let depth = request.depth.iter().map(|it| it.target.address);
-        self.targets.extend(addresses.chain(depth));
+        let addresses = request.drawn_into().map(|it| it.address);
+        self.targets.extend(addresses);
     }
 
     /// Without the device's lock: the cache's own (`KeptIndex`).
@@ -170,7 +169,7 @@ impl Recorder {
 /// (`platform/render/record.rs`, `check`), made here before it is queued: a refused draw stops
 /// its submit at the draw, and nothing after it runs.
 fn refused(request: &DrawRequest) -> Result<(), Error> {
-    let drawn_into = [request.color, request.depth.map(|depth| depth.target)];
+    let drawn_into: Vec<_> = request.drawn_into().collect();
     let stages = [Some(&request.vertex), request.pixel.as_ref()];
     let bound = stages.into_iter().flatten().flat_map(|stage| &stage.bound);
     let sampled = bound.filter_map(|(_, bound)| match bound {
@@ -178,7 +177,7 @@ fn refused(request: &DrawRequest) -> Result<(), Error> {
         _ => None,
     });
     for address in sampled {
-        if drawn_into.iter().flatten().any(|it| it.address == address) {
+        if drawn_into.iter().any(|it| it.address == address) {
             return Err(Error::Unsupported(format!(
                 "a draw that samples its own target at {address:#x}"
             )));

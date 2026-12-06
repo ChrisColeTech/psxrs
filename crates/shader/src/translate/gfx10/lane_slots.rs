@@ -19,7 +19,9 @@
 //!   with no select dropped); otherwise it is refused.
 
 use crate::constants::FIELD_REGISTER;
-use crate::model::{Error, Instruction, Operand, ValueId, ValueKind, ValueType};
+use std::collections::HashMap;
+
+use crate::model::{Error, Instruction, LogicOp, Operand, ValueId, ValueKind, ValueType};
 use crate::translate::Translator;
 use crate::translate::registers::{Kept, Slot};
 
@@ -89,6 +91,42 @@ impl Translator<'_> {
         Ok(())
     }
 
+    /// Whether a lane can be on where `bit` holds only if it was on where `written` held:
+    /// `implies`, and an OR each of whose sides does (where branches of the writer's block
+    /// meet again, as in GTA VI's `8d45eb9`), or an AND one of whose sides does.
+    pub(in crate::translate) fn ran_inside(
+        &self,
+        bit: ValueId,
+        written: ValueId,
+        done: &mut HashMap<ValueId, bool>,
+    ) -> bool {
+        if self.implies(bit, written) {
+            return true;
+        }
+        if let Some(found) = done.get(&bit) {
+            return *found;
+        }
+        let found = match self
+            .program
+            .values
+            .get(bit.0 as usize)
+            .map(|value| &value.kind)
+        {
+            Some(ValueKind::Logic { op, left, right }) => {
+                let (left, right) = (*left, *right);
+                let mut side = |part| self.ran_inside(part, written, done);
+                match op {
+                    LogicOp::And => side(left) || side(right),
+                    LogicOp::Or => side(left) && side(right),
+                    LogicOp::Xor => false,
+                }
+            }
+            _ => false,
+        };
+        done.insert(bit, found);
+        found
+    }
+
     pub(super) fn read_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
         // A waterfall loop's read of the first lane that remains: the lane's own value.
         if self.waterfall_start(instruction) {
@@ -99,7 +137,8 @@ impl Translator<'_> {
         let lane = self.lane_number(instruction, instruction.sources[1])?;
         if let Some(kept) = self.registers.lanes.get(&(register, lane)).copied() {
             let everywhere = self.known(kept.written) == Some(true);
-            if !everywhere && !self.implies(self.active, kept.written) {
+            let ran = self.ran_inside(self.active, kept.written, &mut HashMap::new());
+            if !everywhere && !ran {
                 let reason = format!("lane {lane}, written in a block this read may run without");
                 return Err(self.error(instruction, FIELD_REGISTER, reason));
             }

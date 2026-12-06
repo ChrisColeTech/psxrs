@@ -41,7 +41,7 @@ fn outcome(body: &[u32], more: &[u32]) -> Result<(), String> {
     let code = [body, &EXPORT, &[END]].concat();
     let made = build_placed(&masked(more), &program(&code, 5))?;
     let request = made.expect("pixels").request;
-    assert!(request.pixel.is_none() && request.color.is_none());
+    assert!(request.pixel.is_none() && request.colors.is_empty());
     Ok(())
 }
 
@@ -89,5 +89,5 @@ fn a_bit_that_makes_the_program_run_is_refused() {
 #[test]
 fn a_draw_with_colour_runs_its_program() {
     let made = build(&colored()).expect("built").expect("pixels");
-    assert!(made.request.pixel.is_some() && made.request.color.is_some());
+    assert!(made.request.pixel.is_some() && !made.request.colors.is_empty());
 }

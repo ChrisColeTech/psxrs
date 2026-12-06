@@ -21,9 +21,9 @@ pub use model::{
     IndexSource, Input, Instruction, Interpolation, LogicOp, Loop, MemoryAccess, MemoryRange,
     MeshShape, Operand, Operation, OtherAccess, OtherWork, Place, Program, RangeCheck, ReadDword,
     RecordAccess, ResourcePlan, SampleLevel, SampleOp, SamplerResource, ShaderBinary,
-    ShaderRegisters, ShaderStage, ShapedImage, SharedOp, SlotStore, TableImageResource, TernaryOp,
-    TexelAtomic, TexelNumber, UnaryOp, UntypedFormat, UserWord, Value, ValueId, ValueKind,
-    ValueType, VertexInput, WordPath, Work, mnemonic,
+    ShaderRegisters, ShaderStage, ShapedImage, SharedOp, SlotStore, TableImageResource,
+    TableSamplerResource, TernaryOp, TexelAtomic, TexelNumber, UnaryOp, UntypedFormat, UserWord,
+    Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, Work, mnemonic,
 };
 
 use constants::{

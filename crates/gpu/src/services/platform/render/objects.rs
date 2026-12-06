@@ -31,9 +31,9 @@ pub(super) struct DrawObjects {
     pub pipeline: Arc<Pipeline>,
     pub samplers: Vec<Arc<Sampler>>,
     pub views: Vec<Arc<ImageView>>,
-    /// The colour and depth targets' views of their drawn level, when they hold more than one
-    /// (`attachments.rs`); kept in `views`.
-    pub attachments: [Option<vk::ImageView>; 2],
+    /// The colour targets' then the depth target's views of their drawn level, when they hold
+    /// more than one (`attachments.rs`); kept in `views`.
+    pub attachments: Vec<Option<vk::ImageView>>,
     /// The textures the draw samples, shared with the ones kept between draws.
     pub textures: Vec<Arc<Image>>,
     /// Render targets this draw samples, by guest address.
@@ -88,7 +88,7 @@ impl DrawObjects {
             pipeline,
             samplers: Vec::new(),
             views: Vec::new(),
-            attachments: [None; 2],
+            attachments: Vec::new(),
             textures: Vec::new(),
             sampled_targets: Vec::new(),
             parts: Vec::new(),

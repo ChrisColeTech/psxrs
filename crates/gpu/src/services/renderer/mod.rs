@@ -4,6 +4,7 @@
 mod attributes;
 mod bindings;
 mod bound;
+mod color_specs;
 mod draw_log;
 mod draw_looks;
 mod draw_words;
@@ -41,7 +42,7 @@ use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
 use pool::Pool;
-use request::{DrawRequest, StageRequest};
+use request::{ColorSpec, DrawRequest, StageRequest};
 use targets::Targets;
 use vertex_range::Reach;
 
@@ -115,12 +116,8 @@ impl DeviceRenderer {
         if let Some(target) = color.filter(|it| it.format == float_pairs::FORMAT) {
             blend = float_pairs::blend::equation(registers, target.address)?;
         }
-        if !blend.enabled {
-            // The equation is not read: source * one + target * zero stands in for it.
-            (blend.color, blend.alpha) = ((1, 0, 0), (1, 0, 0));
-        }
-        let (source, function, target) = blend.color;
-        let (alpha_source, alpha_function, alpha_target) = blend.alpha;
+        // The PS4's one colour target is export 0's.
+        let colors = color.map(|target| ColorSpec::new(0, target, blend));
         let modules = &mut self.modules;
         let programs = timed(Phase::Programs, || stages::load(registers, modules, memory));
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
@@ -146,16 +143,7 @@ impl DeviceRenderer {
             // In the order the request's fields were refused before they were timed apart.
             let topology = formats::topology(registers.get(PRIMITIVE_TYPE))?;
             let vertex_offset = reach.lowered(offset)?;
-            let blend_factors = [
-                formats::blend_factor(source)?,
-                formats::blend_factor(target)?,
-                formats::blend_factor(alpha_source)?,
-                formats::blend_factor(alpha_target)?,
-            ];
-            let blend_functions = [
-                formats::blend_function(function)?,
-                formats::blend_function(alpha_function)?,
-            ];
+            let colors = colors.transpose()?.into_iter().collect();
             let vertex_bound = spent(Span::Bindings, || {
                 bindings::bound(&vertex, memory, device, &mut *pool)
             })?;
@@ -163,8 +151,7 @@ impl DeviceRenderer {
                 bindings::bound(&pixel, memory, device, pool)
             })?;
             Ok(Some(DrawRequest {
-                color,
-                color_start: None,
+                colors,
                 depth_start: None,
                 depth,
                 extent,
@@ -178,9 +165,6 @@ impl DeviceRenderer {
                 viewport,
                 scissor,
                 raster,
-                blend,
-                blend_factors,
-                blend_functions,
                 blend_constants: [0, 1, 2, 3]
                     .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
                 depth_test,

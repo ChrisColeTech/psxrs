@@ -5,7 +5,7 @@ use crate::constants::{
 use crate::model::{
     BufferResource, BuiltImageResource, BuiltResource, DrawWord, Error, FetchedResource,
     FetchedWord, ImageResource, Program, ResourcePlan, SamplerResource, ShaderRegisters,
-    TableImageResource, ValueId, ValueKind, VertexInput, WordPath,
+    TableImageResource, TableSamplerResource, ValueId, ValueKind, VertexInput, WordPath,
 };
 
 pub(crate) struct Discovery {
@@ -104,11 +104,8 @@ pub(crate) fn discover(
                 short_descriptor,
                 shape,
             } => {
-                let count = if *short_descriptor {
-                    IMAGE_DESCRIPTOR_SHORT_DWORDS
-                } else {
-                    IMAGE_DESCRIPTOR_DWORDS
-                };
+                let counts = [IMAGE_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_SHORT_DWORDS];
+                let count = counts[usize::from(*short_descriptor)];
                 plan.images.push(ImageResource {
                     value: id,
                     short_descriptor: *short_descriptor,
@@ -128,6 +125,12 @@ pub(crate) fn discover(
                 descriptor_set,
                 binding,
             }),
+            ValueKind::TableSampler(table, _) => plan.table_samplers.push(TableSamplerResource {
+                value: id,
+                table: *table,
+                descriptor_set,
+                binding,
+            }),
             _ => {}
         }
     }
@@ -143,9 +146,10 @@ pub(crate) fn discover(
         .chain(plan.fetched.iter_mut().map(|r| &mut r.binding))
         .chain(plan.built.iter_mut().map(|r| &mut r.binding))
         .chain(plan.built_images.iter_mut().map(|r| &mut r.binding))
-        .chain(plan.table_images.iter_mut().map(|r| &mut r.binding));
+        .chain(plan.table_images.iter_mut().map(|r| &mut r.binding))
+        .chain(plan.table_samplers.iter_mut().map(|r| &mut r.binding));
     number(bindings.enumerate())?;
-    let tables = plan.table_images.len();
+    let tables = plan.table_images.len() + plan.table_samplers.len();
     words.sort();
     words.dedup();
     let first_words = (words.len()..).step_by(FetchedWord::COUNT);

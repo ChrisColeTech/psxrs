@@ -82,9 +82,8 @@ pub enum ValueKind {
     WaveQuads {
         mask: ValueId,
     },
-    /// What `value` holds in invocation `lane` of this invocation's device subgroup
-    /// (`Input::SubgroupLane` numbers them), the register as that lane has it
-    /// (`translate/dpp.rs`). Every invocation of the subgroup computes it together.
+    /// `value` in invocation `lane` of this invocation's subgroup (`Input::SubgroupLane`), as
+    /// that lane has it (`translate/dpp.rs`); the whole subgroup computes it together.
     Shuffle {
         value: ValueId,
         lane: ValueId,
@@ -105,10 +104,9 @@ pub enum ValueKind {
         channel: u8,
         mode: Interpolation,
     },
-    /// A filtered read: as many float coordinates as the image's shape has. With `compare`
-    /// the texel is tested against that reference first and channel 0 holds the outcome.
-    /// `offset` moves it by whole texels per coordinate; `clamp` is its least level (`_cl`).
-    /// `op` says what the read gives: a filtered texel, a gather, or the level of detail.
+    /// A filtered read (`op`: a texel, a gather or the level of detail), at as many float
+    /// coordinates as the shape has; `compare` tests the texel against it (channel 0 gives
+    /// the outcome); `offset` moves it by whole texels; `clamp` is its least level (`_cl`).
     Sample {
         op: SampleOp,
         image: ValueId,
@@ -197,4 +195,6 @@ pub enum ValueKind {
     Sampler {
         descriptor: WordPath,
     },
+    /// An S# each lane picks from a bindless table, as `TableImage`: (table, index), 16 bytes.
+    TableSampler([ValueId; 4], ValueId),
 }

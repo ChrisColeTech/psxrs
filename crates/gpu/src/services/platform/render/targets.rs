@@ -121,9 +121,9 @@ impl RenderDevice {
 
     /// The request's targets, each holding what the request says it starts with.
     pub(super) fn ensure_targets(&mut self, request: &DrawRequest) -> Result<(), Error> {
-        if let Some(color) = request.color {
-            let start = request.color_start.map(|color| Fill { color, ..ZEROS });
-            self.ensure_from(color, false, start)?;
+        for color in &request.colors {
+            let start = color.start.map(|color| Fill { color, ..ZEROS });
+            self.ensure_from(color.target, false, start)?;
         }
         if let Some(spec) = &request.depth {
             let start = request.depth_start.map(|(depth, stencil)| Fill {

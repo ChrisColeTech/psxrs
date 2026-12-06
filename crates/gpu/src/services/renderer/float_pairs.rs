@@ -104,9 +104,11 @@ impl FloatPairs {
         modules: &mut Modules,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
-        if let Some(target) = request.color.filter(|target| target.format == FORMAT) {
+        let color = request.first_color();
+        if let Some(color) = color.filter(|it| it.target.format == FORMAT) {
+            let target = color.target;
             self.drawn()?;
-            self.blended(request.blend.enabled)?;
+            self.blended(color.blend.enabled)?;
             drawn::state(registers, target.address)?;
             let address = draw_state::stage_program(registers, PIXEL_PROGRAM).address;
             let program = modules.program(address, memory)?;
@@ -119,8 +121,7 @@ impl FloatPairs {
             .map(|target| target.tile_mode.unwrap_or(LINEAR_GENERAL))
             .filter(|_| registers.get(COLOR_0_BASE + 4) & COLOR_INFO_ALTERNATE == 0);
         let written = drawn::written(registers) != 0;
-        let depth = request.depth.map(|depth| depth.target);
-        for spec in request.color.into_iter().chain(depth) {
+        for spec in request.drawn_into() {
             self.note(spec, tile_mode, written)?;
         }
         Ok(())

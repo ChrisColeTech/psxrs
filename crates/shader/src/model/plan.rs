@@ -90,6 +90,17 @@ pub struct TableImageResource {
     pub binding: u32,
 }
 
+/// A bindless table of S#s (`ValueKind::TableSampler`): the draw evaluates `table`'s values
+/// (`CompiledShader::sampler_table_descriptors`) to the V# of the table, and binds each whole
+/// S# in its memory (16 bytes each), then a sampler of zeros, as one array of samplers.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TableSamplerResource {
+    pub value: ValueId,
+    pub table: [ValueId; 4],
+    pub descriptor_set: u32,
+    pub binding: u32,
+}
+
 /// Bindings are assigned in one descriptor set: buffers, then images, then samplers, each
 /// group ordered by location, then formatted loads in program order, then built V#s and S#s
 /// in program order, then built T#s in program order, then the word block when there are any
@@ -104,6 +115,8 @@ pub struct ResourcePlan {
     pub built_images: Vec<BuiltImageResource>,
     /// After the built T#s, in program order.
     pub table_images: Vec<TableImageResource>,
+    /// After the tables of T#s, in program order.
+    pub table_samplers: Vec<TableSamplerResource>,
     pub words: Vec<DrawWord>,
     pub words_binding: Option<u32>,
     /// The guest map's binding (`constants::guest_map`), after every other, when the module

@@ -191,7 +191,7 @@ fn an_alpha_only_target_is_drawn_and_sampled() {
     );
     let mut half = draw((SOURCE, SIDE), [0.0, 0.0, 0.0, 0.5], SIDE);
     let alpha = vk::Format::A8_UNORM_KHR;
-    half.color.as_mut().expect("a target").format = alpha;
+    half.color_mut().target.format = alpha;
     device.record(&half).expect("drawn");
     let mut request = sampling(HALF);
     let size = (HALF - 1) | (HALF - 1) << 14;

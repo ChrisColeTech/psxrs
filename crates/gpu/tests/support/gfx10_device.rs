@@ -10,7 +10,7 @@ use shader::CompiledShader;
 
 use crate::services::platform::{Context, RenderDevice};
 use crate::services::renderer::request::{
-    Bound, DrawRequest, StageRequest, StreamBytes, TargetSpec,
+    Bound, ColorSpec, DrawRequest, StageRequest, StreamBytes, TargetSpec,
 };
 
 /// A vertex program with one triangle over the whole target: the toolkit's prologue, then
@@ -129,16 +129,29 @@ impl Device {
             bound,
         };
         let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);
+        let target = TargetSpec {
+            address,
+            width,
+            height,
+            format: draw.format,
+            levels: 1,
+            level: 0,
+        };
+        let blend = Blend {
+            enabled: false,
+            color: (1, 0, 0),
+            alpha: (1, 0, 0),
+            write_mask: 0xf,
+        };
         let request = DrawRequest {
-            color: Some(TargetSpec {
-                address,
-                width,
-                height,
-                format: draw.format,
-                levels: 1,
-                level: 0,
-            }),
-            color_start: None,
+            colors: vec![ColorSpec {
+                index: 0,
+                target,
+                start: None,
+                blend,
+                factors: [one, zero, one, zero],
+                functions: [vk::BlendOp::ADD; 2],
+            }],
             depth_start: None,
             mesh,
             depth: None,
@@ -179,14 +192,6 @@ impl Device {
                 depth_minus_one_to_one: false,
                 depth_clamp: None,
             },
-            blend: Blend {
-                enabled: false,
-                color: (1, 0, 0),
-                alpha: (1, 0, 0),
-                write_mask: 0xf,
-            },
-            blend_factors: [one, zero, one, zero],
-            blend_functions: [vk::BlendOp::ADD; 2],
             blend_constants: [0.0; 4],
             depth_test: DepthTest {
                 test: false,

@@ -59,6 +59,7 @@ pub(super) fn lengths(request: &DrawRequest) -> impl Iterator<Item = usize> {
         | Bound::Target(..)
         | Bound::Stored(..)
         | Bound::Sampler(_)
+        | Bound::Samplers(_)
         | Bound::Textures(_) => None,
     });
     // A kept stream's bytes are bound from the device's copy of them (`stream_buffers.rs`).
