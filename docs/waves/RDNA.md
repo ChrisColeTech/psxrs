@@ -1932,3 +1932,95 @@ Test-only: `crates/gpu/tests/gfx10_typed_loads.rs`.
 - vertex: 5,544 stop at `VGT_SHADER_STAGES_EN` 0x82030 (not the pass-through stage set), 499 at
   `s_buffer_load_dwordx4` after a store.
 
+## W-BUFFERS batch 12 (2026-12-05): base `8a7af35c`
+
+Base counts (`8a7af35c`): compute 648 of 3,822 dispatchable (5 + 643), graphics 2,339 of 14,518
+passing `spirv-val` (2,344 with the 5 compute), scan 1,723 compute and 5,678 pixel programs with a
+rule for every instruction; PS4 `348123fa99a19c2e`.
+
+### LLVM's waterfall shape (`8ab91865`)
+
+`v_readfirstlane_b32 s, v`, `v_cmp_eq_u32 c, s, v` (any encoding with read rows: SDWA, e32
+into VCC), `s_and_saveexec saved, c`, the body, `s_andn2 exec, saved, c` or `s_xor exec, exec,
+saved`, `s_cbranch_execnz` back (`translate/waterfall.rs` `saveexec_shape`). The batch-11
+argument holds when the lane's EXEC after its turn is off: no instruction of the body may name
+`c` or `saved` (a scalar load's destination counts for 16 registers). After the loop `c` and
+`saved` hold the last turn's masks (`Slot::Missing`). `gfx10_waterfall`: the shape in a wave
+of 64 (by `s8` and as GTA VI writes it, `vcc_lo` and SDWA) and of 32 (e32, left by `s_xor`)
+against the interpreter, 64 worlds; a body that writes `c` or reads `saved` is not the shape;
+`c` read after the loop is refused.
+
+**Counts:** 172 of the 1,121 programs that stopped at `v_readfirstlane_b32` move on, none to
+compiling: 110 stop at the T# such a loop picks, `s_buffer_load_dwordx8 s[..], s[..], s << 5`
+with `s` the lane's own value, the rest at T#s built past the draw's words. A T# chosen per
+lane is a descriptor array indexed per lane (`nonuniformEXT`): every T# of the table bound,
+which needs the table's bounds and the renderer (an image item, after the rows below). No
+program that compiled before stops now (compared by name).
+
+### Design: global loads through a pointer in VGPRs (943 compute first blockers)
+
+**What GTA VI does** (`shaders.rpf@8c787e0`, the GPU-driven geometry family): a lane's object
+index picks a record; `buffer_load_dwordx2 idxen` loads a 48-bit pointer from it (the high word
+sign-extended from 16 bits), the lane adds offsets loaded from other records, and
+`global_load_dword v, v[n:n+1], off` reads vertex data there. The pointers reach anywhere in the
+game's GPU memory, a different place per lane, known only while the dispatch runs.
+
+**What the console guarantees:** nothing beyond the page tables. A global load reads the dword
+at its address if the page is mapped for the GPU, and faults the GPU otherwise; no V# bounds it
+and no binding names it. Two waves of one dispatch see each other's stores only through the
+game's own synchronization.
+
+**How the device reads it** (proven on bus 02 with a scratch program before any design was
+fixed: RTX 5090, driver 616.92, validation layer on, no message): the player mirrors guest
+memory as pagefile-section views (docs/12 F3, the default). A view of such a section, mapped
+over a placeholder as `GuestView` maps them, imports with `VK_EXT_external_memory_host`
+(`HOST_ALLOCATION`, alignment 4 KiB, memory types `HOST_VISIBLE | HOST_COHERENT`), and a buffer
+on it with `SHADER_DEVICE_ADDRESS` reads it by address: 0 of 65,536 dwords wrong, at both ends
+of a 1 MiB view; a write through another view of the same section is seen by the next dispatch
+(0 wrong); one import may span two adjacent views of two sections (0 wrong across the seam);
+`maxMemoryAllocationCount` is 2^32 - 1. Import time is proportional to the bytes, the pages'
+first commit included: 69 µs for 64 KiB, 260 µs for 512 KiB, 3.5 ms for 8 MiB (about 0.42 ms
+a MiB); freeing about a tenth of that. GTA VI's mirror holds about 30,000 views (about 14 GiB),
+so importing all of it would cost seconds and pin it all.
+
+**The design:**
+1. **Translation** (`translate/gfx10/guest.rs`): `global_load_dword*` with `saddr = off` reads
+   the 64-bit address `v[n+1]:v[n]` plus the signed 12-bit offset; each dword is
+   `ValueKind::GuestWord { low, high }` (the address of the dword it falls in, as the scalar-base
+   rule takes). Compute dispatches only: a draw has no way to report a fault, so a graphics
+   module with one is refused by name (29 vertex, 3 pixel programs).
+2. **The guest map** (`ResourcePlan::guest_map`, one storage-buffer binding, layout in
+   `constants::guest_map`): a status word, then a directory of 1 GiB entries over the PS5's
+   8.5 TiB span (8,704 words: 0 for no view there, else one more than the GiB's first slot),
+   then a slot per 64 KiB granule of each GiB that has a view (two words: the device address
+   of the granule's first byte, 0 when it isn't imported), then a bit per slot "read", then a
+   bit per slot "wanted". Views are mapped at 64 KiB granularity, so a granule is in one view
+   or none. Per dword the module looks up the slot with two loads and no loop; an imported
+   granule is read through a `PhysicalStorageBuffer` pointer (`OpBitcast` of the two words: no
+   `Int64`), its "read" bit set; a granule in a view but not imported sets its "wanted" bit and
+   the status's `WANTED`; no view sets `UNMAPPED`. The load then reads 0 (a pointer to the
+   map's own spare word, so every lane loads something valid).
+3. **The run** (`gpu/.../dispatch`): stores go to copies of the bindings, as now, so a run that
+   wanted a granule changed nothing: the runner imports the views holding the wanted granules
+   and runs the dispatch again, up to four times, then refuses by name. Imports stay until the
+   view dies: the importer maps its own view of each section (by duplicating the runner's
+   section handle, as `GuestView` does) and imports that, so the mirror's unmapping never
+   reaches an import; a dead section's import is freed, then its own view unmapped, at the next
+   dispatch that reads guest memory by address. The map is rebuilt when the mirror's log
+   generation moves.
+4. **The check for memory no binding names** (after the run, before anything is written
+   back): `UNMAPPED` refuses the dispatch by name (the console's GPU would fault). Each run of
+   "read" slots is a guest range; the dispatch is refused, its copies dropped, when one
+   overlaps a binding the dispatch stores to (a load that may see a store of this dispatch,
+   which here it can't), or memory the device holds newer than the guest (`Checked`'s rule:
+   render targets, kept images). So no pointer load reads stale bytes, and nothing it reads is
+   written by the dispatch. The CPU's threads are `Known([])` as for every dispatch (the lead's
+   decision of 2026-12-05).
+5. **Device:** `bufferDeviceAddress` (Vulkan 1.2 core) and `VK_EXT_external_memory_host`, both
+   optional: without them such a dispatch is refused by name.
+
+**Cost:** per dword two map loads, a bit test and set (one atomic, skipped when set), and a
+read across PCIe from host memory (pinned, not copied). Per dispatch: zeroing the bits
+(4 KiB for each GiB with a view: two bits per 64 KiB) and scanning them back. Per new granule: its
+view's import, once. A rebuild of the map when the mirror changes: one entry per view.
+
