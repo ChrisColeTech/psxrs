@@ -12,7 +12,10 @@ fn what_is_not_built_is_refused_with_its_register_and_value() {
         (config(0x242, 5), ["primitive type 5", "0x242"]),
         (context(0x29b, &[2]), ["0x29b", "0x2, not 0x3"]),
         (context(0x31c, &[0x1000_8028]), ["0x31c", "0x10008028"]),
-        (context(0x31c, &[0x8628]), ["number type 6", "0x8628"]),
+        (
+            context(0x31c, &[0x8428]),
+            ["number type 4", "data format 10"],
+        ),
         (context(0x3b8, &[0x4dc4_0000]), ["0x3b8", "0x4dc40000"]),
         (context(0x31b, &[1 << 13]), ["0x31b", "0x2000"]),
         (context(0x8e, &[7, 0xf]), ["0x7", "0x8e"]),

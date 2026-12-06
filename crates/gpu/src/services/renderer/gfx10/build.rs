@@ -181,9 +181,6 @@ pub(super) fn request(
 #[path = "tests/depth_start.rs"]
 mod depth_start;
 #[cfg(test)]
-#[path = "tests/float_targets.rs"]
-mod float_targets;
-#[cfg(test)]
 #[path = "tests/range.rs"]
 mod range;
 #[cfg(test)]
@@ -192,6 +189,9 @@ mod refusals;
 #[cfg(test)]
 #[path = "tests/scene.rs"]
 pub(super) mod scene;
+#[cfg(test)]
+#[path = "tests/target_formats.rs"]
+mod target_formats;
 #[cfg(test)]
 #[path = "tests/build.rs"]
 mod tests;

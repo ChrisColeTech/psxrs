@@ -28,13 +28,13 @@
 
 use ash::vk;
 
-use super::depth_surface::{HTILE, surface};
+use super::depth_surface::{HTILE, device_format, surface};
 use super::htile::Use;
 use super::reader::Reader;
 use super::refuse;
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
-use crate::model::gfx10::surfaces::Target;
+use crate::model::gfx10::surfaces::{Format, Target};
 use crate::model::pipeline_state::DepthTest;
 use crate::model::stencil_state;
 use crate::services::renderer::request::{DepthSpec, TargetSpec};
@@ -109,7 +109,7 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
                 address: target.address,
                 width: target.layout.width,
                 height: target.layout.height,
-                format: vk::Format::D32_SFLOAT_S8_UINT,
+                format: format(&target)?,
             },
             clear: None,
             stencil_clear: None,
@@ -127,6 +127,12 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
     };
     if !clears {
         depth.stencil = tested_stencil(reader, control)?;
+        if depth.stencil.is_some() && target.layout.stencil == 0 {
+            return refuse(format!(
+                "a stencil test on the depth surface at {:#x}, which has no stencil plane",
+                target.address
+            ));
+        }
     } else {
         (depth.test.test, depth.test.stencil) = (true, false);
         let value = reader.float(DEPTH_CLEAR)?;
@@ -147,6 +153,18 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
         (depth.stencil, depth.clear) = (Some((face, face)), Some(value));
     }
     Ok(Some(depth))
+}
+
+/// The device's format of the surface `depth_surface::surface` read.
+fn format(target: &Target) -> Result<vk::Format, Error> {
+    let Format::Depth(depth) = target.layout.format else {
+        return refuse(format!(
+            "a depth surface at {:#x} of a colour format",
+            target.address
+        ));
+    };
+    let found = device_format(depth, target.layout.stencil != 0);
+    found.map_or_else(|| refuse(format!("depth format {depth}")), Ok)
 }
 
 /// The stencil test's state for both faces, or `None` when it is off. Operations the device

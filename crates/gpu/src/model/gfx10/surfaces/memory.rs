@@ -19,24 +19,32 @@ pub const UNCOMPRESSED_KEY: u8 = 0xff;
 pub const CLEAR_ZERO_KEY: u8 = 0x00;
 
 impl Format {
-    /// The bytes of one texel of its first plane: one of the 8-bit colour format (1), eight of
-    /// 16_16_16_16 (12), four of the others and of depth.
+    /// The bytes of one texel of its first plane, by the registers' data format: colour 8 (1),
+    /// 16, 8_8 and 5_6_5 (2, 3, 16), 32_32 and 16_16_16_16 (11, 12), 32_32_32_32 (14), depth
+    /// Z_16 (1); four for the other colour formats and Z_32_FLOAT.
     pub fn texel_bytes(&self) -> u32 {
         match self {
             Format::Color { data: 1, .. } => 1,
-            Format::Color { data: 12, .. } => 8,
+            Format::Color {
+                data: 2 | 3 | 16, ..
+            }
+            | Format::Depth(1) => 2,
+            Format::Color { data: 11 | 12, .. } => 8,
+            Format::Color { data: 14, .. } => 16,
             _ => 4,
         }
     }
 }
 
 /// The texels of a 64 KiB block (`_R_X`, `_Z_X`) of `texel`-byte texels, across and down:
-/// 256 x 256 of one byte, 128 x 128 of four, 128 x 64 of eight. reference-matched: rps5e
-/// `tiling_equations.rs` (the 64 KiB block's dimensions by element size).
+/// a square of 256 for one byte, halved along y, then x, for each doubling. reference-matched:
+/// rps5e `tiling_equations.rs` (the 64 KiB block's dimensions by element size).
 pub(super) fn block(texel: u32) -> (u64, u64) {
     match texel {
         1 => (256, 256),
+        2 => (256, 128),
         8 => (128, 64),
+        16 => (64, 64),
         _ => (128, 128),
     }
 }

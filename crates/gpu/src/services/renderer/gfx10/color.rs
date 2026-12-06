@@ -1,7 +1,6 @@
-//! A draw's colour target: target 0, 8-bit RGBA or BGRA unorm, four 16-bit floats (RGBA), or
-//! one 8-bit unorm channel (`formats::color`), one level, one layer and one sample, in linear rows or 64 KiB colour
-//! blocks. Nothing reads the memory, so
-//! the swizzle mode only says which target it is.
+//! A draw's colour target: target 0, of any format the device has (`formats::color`), one
+//! level, one layer and one sample, in linear rows or 64 KiB colour blocks. Nothing reads the
+//! memory, so the swizzle mode only says which target it is.
 //!
 //! reference-matched: rps5e `ps5gpu/src/render/mod.rs:1172-1272` (`resolve_color_target`) and
 //! AnyPS5 `Graphics/src/State.cpp:2595-2660` (`DecodeColorBuffer`). Both: a channel is written
@@ -30,10 +29,12 @@ const INFO_BITS: u32 = 0x1000_9f7c;
 /// target covers.
 const DCC: u32 = 1 << 28;
 const FORMAT_8_8_8_8: u32 = 10;
-const FORMAT_8: u32 = 1;
-const FORMAT_16_16_16_16: u32 = 12;
+/// 10_11_11, the packed float format.
+const PACKED_FLOAT: u32 = 6;
 const FLOAT: u32 = 7;
-/// `CB_COLOR0_INFO` bit 18, how unorm values round; nothing for 16-bit floats.
+/// `CB_COLOR0_INFO` bit 15: blending clamps to the format's range.
+const CLAMP: u32 = 1 << 15;
+/// `CB_COLOR0_INFO` bit 18, how unorm values round and packed floats truncate.
 const ROUND_MODE: u32 = 1 << 18;
 const TYPE_2D: u32 = 1;
 
@@ -63,23 +64,21 @@ pub(super) fn target(reader: Reader<'_>) -> Result<Option<(TargetSpec, Target)>,
         }
     }
     reader.equals(COLOR_CONTROL, NORMAL, "colour control")?;
-    // `ROUND_MODE` changes only unorm rounding and packed floats (AnyPS5 `State.cpp:2616`).
-    let float = reader.get(COLOR_INFO)? >> 8 & 7 == FLOAT;
+    // `ROUND_MODE` changes only unorm rounding and packed floats (AnyPS5 `State.cpp:2616`):
+    // nothing for an unpacked float target.
+    let raw = reader.get(COLOR_INFO)?;
+    let float = raw >> 8 & 7 == FLOAT && raw >> 2 & 0x1f != PACKED_FLOAT;
     let bits = INFO_BITS | if float { ROUND_MODE } else { 0 };
     let info = reader.only(COLOR_INFO, bits, "a colour target's format")?;
     let (data, number, order) = (info >> 2 & 0x1f, info >> 8 & 7, info >> 11 & 3);
-    let known = match (data, number) {
-        (FORMAT_8_8_8_8, 0) => order <= 1,
-        // Four 16-bit floats, without DCC (its keys' size is for four-byte texels).
-        (FORMAT_16_16_16_16, FLOAT) => info & DCC == 0 && order == 0,
-        // One channel: no DCC (its keys' size is for four-byte texels), in `formats::color`'s
-        // orders.
-        (FORMAT_8, 0) => info & DCC == 0 && (order == 0 || order == 3),
-        _ => false,
-    };
-    if !known {
+    // DCC keys are sized and decoded for 8_8_8_8 texels (`dcc_start.rs`); a normalized target
+    // clamps its blending (AnyPS5 `State.cpp:2617`). The format itself is `formats::color`'s.
+    let dcc = info & DCC != 0 && data != FORMAT_8_8_8_8;
+    let unclamped = info & CLAMP == 0 && matches!(number, 0 | 1 | 6);
+    if dcc || unclamped {
+        let what = if dcc { "with DCC" } else { "unclamped" };
         return refuse(format!(
-            "a colour target of format {data}, number type {number} and order {order}: \
+            "a colour target of format {data}, number type {number} and order {order}, {what}: \
              context register {COLOR_INFO:#x} is {info:#x}"
         ));
     }
