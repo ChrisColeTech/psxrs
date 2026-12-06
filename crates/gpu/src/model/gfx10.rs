@@ -3,6 +3,7 @@
 //! `descriptors` a draw's textures and samplers.
 
 pub mod descriptors;
+pub mod guest_map;
 pub mod stored_images;
 pub mod surfaces;
 mod texture_formats;

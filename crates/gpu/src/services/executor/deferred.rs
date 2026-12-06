@@ -168,4 +168,10 @@ impl GuestAccess for Ordered<'_> {
         };
         crate::services::watch_many::forward(looks, allowed, |kept| self.memory.watch_many(kept))
     }
+
+    /// A read by address may reach any range: every deferred write lands first.
+    fn sections(&self) -> Option<&dyn os::sections::GuestSections> {
+        self.through(None).ok()?;
+        self.memory.sections()
+    }
 }

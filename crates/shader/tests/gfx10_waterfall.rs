@@ -66,6 +66,89 @@ fn a_waterfall_loop_runs_its_body_once_with_the_lanes_own_value() {
     }
 }
 
+/// LLVM's shape: `s_mov_b64 s[4:5], exec`; the loop `v_readfirstlane_b32 s8, v5`,
+/// `v_cmp_eq_u32_sdwa s[10:11], s8, v5`, `s_and_saveexec_b64 s[12:13], s[10:11]`,
+/// `s_mov_b32 m0, s8`, `v_movrels_b32 v0, v10`, `s_andn2_b64 exec, s[12:13], s[10:11]`,
+/// `s_cbranch_execnz` back; `s_mov_b64 exec, s[4:5]`.
+const SAVEEXEC64: [u32; 10] = [
+    0xbe84_047e,
+    0x7e10_0505,
+    0x7d84_0af9,
+    0x0686_8a08,
+    0xbe8c_240a,
+    0xbefc_0308,
+    0x7e00_870a,
+    0x8afe_0a0c,
+    0xbf89_fff8,
+    0xbefe_0404,
+];
+/// The same in a wave of 32, compared into VCC (`v_cmp_eq_u32_e32 vcc_lo, s8, v5`,
+/// `s_and_saveexec_b32 s12, vcc_lo`) and left by `s_xor_b32 exec_lo, exec_lo, s12`.
+const SAVEEXEC32: [u32; 9] = [
+    0xbe84_037e,
+    0x7e10_0505,
+    0x7d84_0a08,
+    0xbe8c_3c6a,
+    0xbefc_0308,
+    0x7e00_870a,
+    0x897e_0c7e,
+    0xbf89_fff9,
+    0xbefe_0304,
+];
+/// As GTA VI writes it: the scalar in `vcc_lo`, the compare in SDWA form
+/// (`v_cmp_eq_u32_sdwa s[10:11], vcc_lo, v5`), `s_mov_b32 m0, vcc_lo`.
+const SAVEEXEC_SDWA: [u32; 10] = [
+    0xbe84_047e,
+    0x7ed4_0505,
+    0x7d84_0af9,
+    0x0686_8a6a,
+    0xbe8c_240a,
+    0xbefc_036a,
+    0x7e00_870a,
+    0x8afe_0a0c,
+    0xbf89_fff8,
+    0xbefe_0404,
+];
+
+#[test]
+fn llvms_waterfall_shape_runs_its_body_once_with_the_lanes_own_value() {
+    for words in [SAVEEXEC64, SAVEEXEC_SDWA] {
+        let program = agree(&[&FILL[..], &words].concat());
+        if let Some(Err(message)) = support::validate(&program.compiled.spirv) {
+            panic!("spirv-val: {message}");
+        }
+    }
+    let mut binary = exporting(&[&FILL[..], &SAVEEXEC32].concat());
+    binary.registers.wave_size = 32;
+    let program = Program::new(binary);
+    for seed in 0..64 {
+        let compared = program.compare(&World::new(seed, 16));
+        compared.unwrap_or_else(|text| panic!("seed {seed}: {text}"));
+    }
+}
+
+#[test]
+fn llvms_shape_is_refused_when_the_body_touches_its_masks() {
+    // The body also writes s_mov_b64 s[10:11], 0, or reads the saved mask
+    // (s_mov_b64 s[14:15], s[12:13]), so the lane's EXEC after its turn isn't shown off.
+    for extra in [0xbe8a_0480, 0xbe8e_040c] {
+        let mut words = SAVEEXEC64.to_vec();
+        words.insert(7, extra);
+        words[9] = 0xbf89_fff7;
+        let error = compile(&exporting(&[&FILL[..], &words].concat())).expect_err("refused");
+        let error = error.to_string();
+        assert!(error.contains("may differ between lanes"), "{error}");
+    }
+    // Read after the loop, the mask the last turn compared holds nothing readable:
+    // v_cndmask_b32_e64 v0, 0, 1, s[10:11].
+    let read = [0xd501_0000, 0x0029_0280];
+    let error = compile(&exporting(&[&FILL[..], &SAVEEXEC64, &read].concat())).expect_err("no");
+    assert!(
+        error.to_string().contains("a waterfall loop's last lanes"),
+        "{error}"
+    );
+}
+
 #[test]
 fn a_scalar_the_body_wrote_is_refused_after_the_loop() {
     // v_mov_b32 v0, s8; v_mov_b32 v0, m0.

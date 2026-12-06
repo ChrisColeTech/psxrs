@@ -152,6 +152,15 @@ pub(crate) fn discover(
         number(std::iter::once((next, &mut binding)))?;
         plan.words_binding = Some(binding);
     }
+    let guest = |value: &crate::model::Value| matches!(value.kind, ValueKind::GuestWord { .. });
+    if program.values.iter().any(guest) {
+        let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
+        let next = next + plan.fetched.len() + plan.built.len() + plan.built_images.len();
+        let next = next + usize::from(plan.words_binding.is_some());
+        let mut binding = 0;
+        number(std::iter::once((next, &mut binding)))?;
+        plan.guest_map = Some(binding);
+    }
     for (index, location) in words.into_iter().enumerate() {
         let mut number_of = 0;
         number(std::iter::once((index, &mut number_of)))?;

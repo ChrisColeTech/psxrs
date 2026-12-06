@@ -23,6 +23,8 @@
 //! memory, so it is compiled and checked but not run.
 
 mod device;
+mod guest;
+mod guest_rounds;
 mod images;
 mod keys;
 mod program;
@@ -37,7 +39,7 @@ use crate::constants::gfx10_dispatch::{FORCE_START_AT_000, START, USE_THREAD_DIM
 use crate::formats::pm4;
 use crate::model::Error;
 use crate::services::phases::{Phase, timed};
-use crate::services::platform::{Compute, DispatchRun};
+use crate::services::platform::{Compute, DispatchRun, GuestImports};
 use crate::services::renderer::gfx10::dispatch_images::dispatch_samplers;
 use program::{Modules, named, refused};
 
@@ -49,6 +51,8 @@ pub(crate) struct Dispatches(Mutex<Inner>);
 struct Inner {
     modules: Modules,
     compute: Option<Compute>,
+    /// Guest memory imported for reads by address (`guest.rs`).
+    guest: Option<GuestImports>,
 }
 
 fn nothing() -> Work {
@@ -75,7 +79,11 @@ pub(super) fn run(
         .0
         .lock()
         .map_err(|_| Error::Driver(format!("{HOST}: the dispatches' lock is poisoned")))?;
-    let Inner { modules, compute } = &mut *inner;
+    let Inner {
+        modules,
+        compute,
+        guest: imported,
+    } = &mut *inner;
     let (module, user_data) = modules.get(state, initiator, outside.memory)?;
     let first_group = match initiator & FORCE_START_AT_000 {
         0 => [0, 1, 2].map(|axis| state.shader(START + axis)),
@@ -132,6 +140,7 @@ pub(super) fn run(
             empty.insert(Compute::create(context)?)
         }
     };
+    let by_address = guest::prepare(module, outside, textures.is_empty(), imported)?;
     // A fast clear's keys are opened to it (`keys.rs`); all else is checked as before.
     let filled = keys::filled(module, &bindings, outside)?;
     let (host, guest) = (outside.source, outside.guest);
@@ -140,7 +149,7 @@ pub(super) fn run(
     checked
         .run(|inputs| {
             let samplers = dispatch_samplers(&inputs.samplers)?;
-            let execute = |bindings: &[_], memories: &[_]| {
+            let mut execute = |bindings: &[_], memories: &[_]| {
                 if textures.is_empty() && samplers.is_empty() {
                     return compute.run(inputs.spirv, bindings, memories, inputs.groups);
                 }
@@ -154,7 +163,19 @@ pub(super) fn run(
                 let mut renderer = timed(Phase::Waits, || source.host()?.renderer())?;
                 renderer.dispatch_gfx10(compute, run, &textures, outside.guest)
             };
-            device::run(execute, &memory, inputs, &stored)
+            let Some((binding, sections, imports)) = by_address else {
+                return device::run(execute, &memory, inputs, &stored);
+            };
+            let mut reads = guest_rounds::Guest {
+                imports,
+                sections,
+                binding,
+                stored: guest::stored(inputs, &stored),
+                check: &check,
+            };
+            let rounds =
+                |bindings: &[_], memories: &[_]| reads.run(&mut execute, bindings, memories);
+            device::run(rounds, &memory, inputs, &stored)
         })
         .map_err(|error| match error {
             Error::Guest(reason) => {

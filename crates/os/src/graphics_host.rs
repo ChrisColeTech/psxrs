@@ -5,6 +5,7 @@
 //! vblank thread writes the buffer labels.
 
 pub mod mapper;
+pub mod sections;
 pub mod watch;
 
 use crate::RegistryError;
@@ -41,6 +42,11 @@ pub trait GuestAccess: Send + Sync {
         _length: u64,
         _since: watch::Stamp,
     ) -> Option<Vec<(u64, u64)>> {
+        None
+    }
+
+    /// The sections guest memory lives in, when it is kept as sections.
+    fn sections(&self) -> Option<&dyn sections::GuestSections> {
         None
     }
 }

@@ -160,7 +160,7 @@ pub use av_player::{
     VideoFrame, host_decoders, register_av_player, register_av_player_with,
 };
 pub use graphics_host::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, Surface, watch};
-pub use graphics_host::{GraphicsEvents, Presented, mapper, mapper::GuestMapper};
+pub use graphics_host::{GraphicsEvents, Presented, mapper, mapper::GuestMapper, sections};
 pub use host_data::{HostDataInit, HostDataSymbol, symbol as host_data_symbol};
 pub use host_data_table::SYMBOLS;
 pub use json2::register_json2;

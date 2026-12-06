@@ -109,6 +109,7 @@ impl Emitter<'_> {
                 ValueKind::BufferWord { buffer, dword } => {
                     self.ids[index] = Some(self.buffer_word(*buffer, *dword)?);
                 }
+                ValueKind::GuestWord([low, high]) => self.guest_word(index, *low, *high)?,
                 ValueKind::SharedWord { dword } => self.shared_word(index, *dword)?,
                 // The update that finds it defines it.
                 ValueKind::SharedResult => {}
@@ -118,6 +119,7 @@ impl Emitter<'_> {
                 ValueKind::QuadLane { .. } => return Err(Error::Spirv(QUAD_LANE_UNUSED.into())),
                 ValueKind::WaveQuads { .. } => return Err(Error::Spirv(WAVE_QUADS_USED.into())),
                 ValueKind::Shuffle { value, lane } => self.shuffle(index, *value, *lane)?,
+                ValueKind::FirstOn(on) => self.first_on(index, *on)?,
                 ValueKind::FetchedWord { load, word } => {
                     self.ids[index] = Some(self.fetched_word(*load, *word)?);
                 }

@@ -92,6 +92,9 @@ pub struct ResourcePlan {
     pub built_images: Vec<BuiltImageResource>,
     pub words: Vec<DrawWord>,
     pub words_binding: Option<u32>,
+    /// The guest map's binding (`constants::guest_map`), after every other, when the module
+    /// reads guest memory through pointers in VGPRs (`ValueKind::GuestWord`).
+    pub guest_map: Option<u32>,
     /// Where the word block holds a dispatch's size in threads, as three words (x, y, z),
     /// when the dispatch may end inside a group. They come after every other word.
     pub thread_limits: Option<u32>,

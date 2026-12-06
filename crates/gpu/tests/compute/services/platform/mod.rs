@@ -19,6 +19,16 @@ mod device_features;
 mod device_name;
 #[path = "../../../../src/services/platform/device_order.rs"]
 mod device_order;
+// Only the guest-memory tests read by address.
+#[allow(dead_code)]
+#[path = "../../../../src/services/platform/guest_import_calls.rs"]
+mod guest_import_calls;
+#[allow(dead_code)]
+#[path = "../../../../src/services/platform/guest_imports.rs"]
+mod guest_imports;
+#[allow(dead_code)]
+#[path = "../../../../src/services/platform/owned_sections.rs"]
+mod owned_sections;
 #[path = "../../../../src/services/platform/pipeline_cache.rs"]
 mod pipeline_cache;
 #[path = "../../../../src/services/platform/present_support.rs"]
@@ -32,3 +42,7 @@ mod resources;
 
 pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use context::Context;
+#[allow(unused_imports)]
+pub(crate) use guest_imports::GuestImports;
+#[allow(unused_imports)]
+pub(crate) use owned_sections::OwnedSections;

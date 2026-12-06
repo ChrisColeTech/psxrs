@@ -93,9 +93,8 @@ pub enum ValueKind {
         value: ValueId,
         vertical: bool,
     },
-    /// `s_quadmask` of a lane mask: bit `q` is set when a lane of the wave's quad `q` has its
-    /// bit. Which quad of the wave a lane is in is the hardware's packing, which no
-    /// invocation knows, so the word is never emitted: a program that uses it is refused.
+    /// `s_quadmask` of a lane mask (bit `q`: a lane of the wave's quad `q` has its bit). Which
+    /// quad a lane is in is the hardware's packing: never emitted; a program using it is refused.
     WaveQuads {
         mask: ValueId,
     },
@@ -106,8 +105,9 @@ pub enum ValueKind {
         value: ValueId,
         lane: ValueId,
     },
-    /// What a loop variable holds at the start of an iteration (`Program::loops` says which
-    /// values feed it). A word or a lane bit.
+    /// The first invocation of this subgroup whose lane bit holds, else 0 (`gfx10/lanes.rs`).
+    FirstOn(ValueId),
+    /// A loop variable at the start of an iteration (`Program::loops`): a word or a lane bit.
     Carried,
     /// `v_interp_p1_f32`: the half-evaluated channel only its `p2` partner may consume.
     InterpolationSetup {
@@ -163,6 +163,8 @@ pub enum ValueKind {
         buffer: ValueId,
         dword: ValueId,
     },
+    /// The guest dword at byte address `[low, high]`, by the guest map (`constants::guest_map`).
+    GuestWord([ValueId; 2]),
     /// Dword `dword` of the group's shared memory (LDS), or 0 past its end.
     SharedWord {
         dword: ValueId,

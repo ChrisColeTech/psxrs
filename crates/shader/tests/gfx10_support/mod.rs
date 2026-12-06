@@ -3,6 +3,8 @@
 pub mod compare;
 pub mod evaluator;
 pub mod fetch;
+pub mod first_lane_program;
+pub mod guest_program;
 pub mod half_cases;
 pub mod interpreter;
 pub mod lane_masks;

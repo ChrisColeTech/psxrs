@@ -7,6 +7,7 @@ mod passes;
 mod translate;
 
 pub use census::Census;
+pub use constants::guest_map;
 pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{

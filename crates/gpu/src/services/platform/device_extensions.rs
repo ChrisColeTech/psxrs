@@ -11,7 +11,7 @@ use super::depth_clamp;
 use super::device_features::Supported;
 
 /// How many optional extensions there are.
-pub(super) const COUNT: usize = 5;
+pub(super) const COUNT: usize = 6;
 
 /// The extensions that only some devices have, in the order that `listed` answers.
 pub(super) const OPTIONAL: [&CStr; COUNT] = [
@@ -20,6 +20,7 @@ pub(super) const OPTIONAL: [&CStr; COUNT] = [
     ash::ext::robustness2::NAME,
     ash::khr::maintenance5::NAME,
     ash::khr::fragment_shader_barycentric::NAME,
+    ash::ext::external_memory_host::NAME,
 ];
 
 /// The features of optional extensions that are turned on when the device is made.
@@ -28,6 +29,8 @@ pub(super) struct Chained {
     robust: vk::PhysicalDeviceRobustness2FeaturesEXT<'static>,
     alpha: vk::PhysicalDeviceMaintenance5FeaturesKHR<'static>,
     barycentric: vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR<'static>,
+    /// `bufferDeviceAddress`, for guest memory read by address (`guest_imports.rs`).
+    addresses: vk::PhysicalDeviceVulkan12Features<'static>,
 }
 
 impl Chained {
@@ -39,6 +42,7 @@ impl Chained {
             alpha: vk::PhysicalDeviceMaintenance5FeaturesKHR::default().maintenance5(true),
             barycentric: vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR::default()
                 .fragment_shader_barycentric(true),
+            addresses: vk::PhysicalDeviceVulkan12Features::default().buffer_device_address(true),
         }
     }
 
@@ -60,6 +64,9 @@ impl Chained {
         if supported.barycentric {
             info = info.push_next(&mut self.barycentric);
         }
+        if supported.guest_addresses {
+            info = info.push_next(&mut self.addresses);
+        }
         info
     }
 }
@@ -80,10 +87,8 @@ pub(super) fn listed(
         }
         Err(error) => {
             let error = vk_error("device-extension enumeration", error);
-            let [range, clamp, robust, alpha, barycentric] = OPTIONAL.map(CStr::to_string_lossy);
-            let line = format!(
-                "{range}, {clamp}, {robust}, {alpha} and {barycentric} aren't used: {error}"
-            );
+            let names = OPTIONAL.map(CStr::to_string_lossy).join(", ");
+            let line = format!("{names} aren't used: {error}");
             ([false; COUNT], Some(line))
         }
     }

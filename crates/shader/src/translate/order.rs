@@ -36,6 +36,7 @@ fn reads_memory(value: &Value) -> bool {
     matches!(
         value.kind,
         ValueKind::BufferWord { .. }
+            | ValueKind::GuestWord { .. }
             | ValueKind::Sample { .. }
             | ValueKind::Texel { .. }
             | ValueKind::VertexInput { .. }
@@ -79,6 +80,9 @@ impl Translator<'_> {
         let ordered = |value: &Value| match (image_read(value), &value.kind) {
             (Some(image), _) => dispatch && !stored(image),
             (None, ValueKind::BufferWord { buffer, .. }) => dispatch && !written(*buffer),
+            // The run refuses a dispatch whose guest reads meet a binding it stores to
+            // (docs/waves/RDNA.md batch 12), so such a read never sees a store.
+            (None, ValueKind::GuestWord { .. }) => dispatch,
             (None, _) => !reads_memory(value),
         };
         if !added.iter().all(ordered) {

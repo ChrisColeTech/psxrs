@@ -19,13 +19,20 @@
 //!    in the module, which must not pick its old value for a lane that runs this code. The
 //!    selects around the whole value don't need this, because they are removed from it.
 //!
-//! What is left must be made only of values that are the same in the whole wave. Anything
-//! else is refused.
+//! What is left must be made only of values that are the same in the whole wave.
+//!
+//! **Otherwise, in a wave of 32 of a compute program**, the module does what the hardware
+//! does: the first subgroup invocation that is on (`ValueKind::FirstOn`, a ballot of each
+//! invocation's lane bit) gives its own register (`OpGroupNonUniformShuffle`). A wave of 32 is
+//! one device subgroup, lane for invocation, under the conditions `translate/dpp.rs` states
+//! (`lanes_together`); an invocation that is on ran every write the lane made, so its own view
+//! of the register is the lane's. A wave of 64 is two subgroups, and where a pixel or vertex
+//! program's lanes sit in its wave isn't known: those stay refused.
 
 use std::collections::HashSet;
 
-use crate::constants::FIELD_REGISTER;
-use crate::model::{Error, Input, Instruction, ValueId, ValueKind, ValueType};
+use crate::constants::{FIELD_REGISTER, WAVE32_LANES};
+use crate::model::{Error, Input, Instruction, ShaderStage, ValueId, ValueKind, ValueType};
 use crate::translate::Translator;
 
 impl Translator<'_> {
@@ -105,10 +112,20 @@ impl Translator<'_> {
             value = if_true;
         }
         let is_word = self.program.value(value)?.ty == ValueType::U32;
-        if !is_word || !self.same_in_every_lane(value, Some(exec))? {
+        if is_word && self.same_in_every_lane(value, Some(exec))? {
+            return self.write(instruction, instruction.destination, value);
+        }
+        let wave32 = self.binary.registers.wave_size == WAVE32_LANES;
+        if !is_word || !wave32 || self.binary.stage != ShaderStage::Compute {
             let reason = "the value may differ between lanes, and one lane is followed";
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
+        // The first lane that is on gives its own register.
+        self.lanes_together(instruction, false)?;
+        let own = self.read(instruction, instruction.sources[0])?;
+        let on = self.lane()?;
+        let first = self.word(ValueKind::FirstOn(on))?;
+        let value = self.shuffle(own, first)?;
         self.write(instruction, instruction.destination, value)
     }
 }
