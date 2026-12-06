@@ -3,6 +3,7 @@
 
 use super::built_buffers::built_words;
 use super::dispatch_module::{DispatchModule, refuse};
+use super::dispatch_tables::{TableImages, table_images};
 use super::draw_values::{DrawValues, ReadDword};
 use super::{BoundMemory, Error, MemoryRange};
 use crate::constants::gfx10::ADDRESS_HIGH_MASK;
@@ -72,5 +73,17 @@ impl DispatchModule {
         let bindings = self.shader.resources.built_images.iter();
         found.extend(bindings.map(|image| image.binding).zip(built));
         Ok(found)
+    }
+
+    /// Each bindless table of T#s (`resources.table_images`), by binding: every whole T# in
+    /// the table's memory, in order (`dispatch_tables.rs`), for working out the memory of the
+    /// table's binding before the check, as `image_words` is for an image's.
+    pub fn table_image_words(
+        &self,
+        user_data: &[u32],
+        read: ReadDword<'_>,
+    ) -> Result<TableImages, Error> {
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        table_images(self, &mut values)
     }
 }

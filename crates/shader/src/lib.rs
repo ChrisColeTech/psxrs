@@ -22,8 +22,8 @@ pub use model::{
     MeshShape, Operand, Operation, OtherAccess, OtherWork, Place, Program, RangeCheck, ReadDword,
     RecordAccess, ResourcePlan, SampleLevel, SampleOp, SamplerResource, ShaderBinary,
     ShaderRegisters, ShaderStage, ShapedImage, SharedOp, SlotStore, TableImageResource,
-    TableSamplerResource, TernaryOp, TexelAtomic, TexelNumber, UnaryOp, UntypedFormat, UserWord,
-    Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, Work, mnemonic,
+    TableImages, TableSamplerResource, TernaryOp, TexelAtomic, TexelNumber, UnaryOp, UntypedFormat,
+    UserWord, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath, Work, mnemonic,
 };
 
 use constants::{

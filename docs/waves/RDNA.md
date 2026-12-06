@@ -2659,4 +2659,31 @@ merge without it.
 the `v_readlane` rule), none lost by name; compute dispatchable 707. `coverage_dumps` takes
 `PSXRS_GFX10_USER` (a live draw's user words, in hex) for live stops.
 
+## Successor 10: what is left (2026-12-06, after `27791f6d`)
+
+**`v_readlane_b32` "written in a block this read may run without" (794 programs, mostly
+vertex):** tried and dropped (not committed): a case-splitting proof over the read's predicate
+(ANDs add facts, ORs and selects of lane bits split, a loop's body predicate implies the one
+it was entered under: `Frame` would carry it, a closed loop's first `Carry` is its body
+predicate). It proved `1b476e`'s first reads (`c ? a : c` masks from `s_cselect_b64 vcc, exec,
+0`; reads inside a loop of a lane written before it) but stopped at later ones, gained one
+program in all, and made the coverage run 2.6 times as long. What's left needs the write's
+predicate and the read's related through the program's structure (the read's block inside
+the write's in the control graph), not through their lane bits.
+
+## Bindless T# tables in dispatches (2026-12-06), base `27791f6d`
+
+Images through a T# loaded at run time in dispatches were 243 `image_sample_l` and 138
+`image_get_resinfo` compute first blockers (e.g. `shaders.rpf@8d6ddee` at `0x60e`): the T# is
+a bindless table's entry, as in draws (`TableImage`).
+
+| Rule | How it is checked |
+|---|---|
+| **The table rule sees through `bounded.rs`** (`table_image.rs` `loaded_word`): in a gfx10 dispatch the T#'s words are `inside ? BufferWord(t, inside ? d : 0) : 0`; with the same `inside` and `d` noted in `Program::bounded`, the word is dword `d` of `t`. Out of range it is 0, as the entry past the table's whole T#s (the null image) is | `shader gfx10_dispatch_tables` |
+| **The check reads the table** (`model/dispatch_tables.rs`): every whole T# of each table (records, times the stride when there is one; at most 16,384) is read as the dispatch's other tables are, so a store over them is refused as an overlap with a table; a T# that isn't zeros must have the type the module addresses. `memory_access` gives a `TableImage` its binding (`Place::Image`), whose memory the runner gives as all its images' memory (`memory_bindings` asks for it); `DispatchInputs::table_images` hands the T#s to the run; `DispatchModule::table_image_words` reads them before the check, to work that memory out | `shader gfx10_dispatch_tables`: 128 T#s read (every fourth one zeros) and handed on; a 3D T# in the 2D table refused by name; a store over the T#s refused; `spirv-val` |
+| **The runner refuses them by name** (`gpu/src/services/gfx10/dispatch/images.rs`): binding an array of images in a dispatch goes through the renderer (`dispatch_gfx10`, `dispatch_images.rs`: the picture agent's files), which takes single textures only. Until it takes `table_images` (each entry made as `image_memory`/`DispatchTexture` makes one, then the null image, as one array binding, the binding's memory the span of the images'), such a dispatch is refused: "samples a bindless table of T#s, which a dispatch can't bind yet" | by reading |
+
+**Counts:** compute dispatchable modules 708 → **714** (+7 with tables, which the runner
+refuses until the renderer half lands), graphics 5,524 unchanged, none lost.
+
 

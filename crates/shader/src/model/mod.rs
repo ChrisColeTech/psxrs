@@ -16,6 +16,7 @@ mod dispatch_own_dwords;
 mod dispatch_races;
 mod dispatch_records;
 mod dispatch_slots;
+mod dispatch_tables;
 mod dispatch_texels;
 mod dispatch_threads;
 mod dispatch_updates;
@@ -60,6 +61,7 @@ pub use dispatch_memory::{
     BoundMemory, DispatchMemory, DispatchSize, MemoryRange, OtherAccess, OtherWork, Work,
 };
 pub use dispatch_module::DispatchModule;
+pub use dispatch_tables::TableImages;
 pub use dpp::{Dpp, LaneFlags};
 pub use draw_values::ReadDword;
 pub use error::{Error, FlowRefusal};
