@@ -197,4 +197,4 @@ impl GuestAccess for Access {
 
 #[cfg(test)]
 #[path = "tests/guest_access.rs"]
-mod tests;
+pub(super) mod tests;

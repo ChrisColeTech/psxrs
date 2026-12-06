@@ -1546,6 +1546,71 @@ time; the AMM heads wait on the APR's counters behind them (`amm p0 counter 3` u
    them) concurrently, with positional reads on separate handles, would let the disk and the
    OS cache overlap them.
 
+### The loading screen's 10 fps was its video, and APR reads on lanes (from `3265b19e`)
+
+**What paced the loading screen (diagnosis).** The x2 progress lines in the load window
+already said it: `renderer: 316 textures 8488 ms` per 10 s (`Phase::Textures`, making
+images), against about 5 ms of GPU work a frame. A timed upload (temporary, removed) named
+them: every frame three new textures, **R8 3840x2160 and two R8 1920x1080, linear**: the
+loading screen's video planes (Y, U, V), decoded by the title each frame. Detiling read
+them one element at a time through `element_offset`: 56 ms for the 4K plane, 14 ms each for
+the others, about 85 ms of a 100-120 ms frame on the command thread. The render thread's
+end-of-frame wait (`f_142de7c10` -> `f_140255cc0`, the yield spin on the fence table at
+`0x14e3bf118`) waits for the async-compute EOP write of the frame before last, and that
+write runs on the command thread behind those uploads: the wait was the symptom, not a
+missing event. Threads 23-26 (`f_148bbcf30`, event flags `0x104`-`0x10c`) are idle job
+workers (27 and 28 take the jobs), and thread 20 is a GPU-timing thread whose
+`sceKernelWaitEqueue` (`f_14851e1f0`) has a 60 ms timeout and loops: neither paces a frame.
+No console event was missing; none was added.
+
+1. **Linear levels read a row at a time** (`gpu` `model/tiling/address.rs` `read_linear`,
+   `read_level` moved there): a row is one copy (2.3 ms for a 2048x2048 R8 plane). **A
+   swizzled level works out each column's and row's place once** (`swizzle.rs`): each bit
+   of an element's place in its block is a parity of x, y and slice bits, so the place is
+   the XOR of the places of (x,0,0), (0,y,0) and (0,0,slice). Test `gfx10_swizzle`
+   `rows_read_every_element_from_its_own_place` (4 KiB, 64 KiB with a pipe and bank XOR, a
+   thick volume, linear; every element against `element_offset`).
+2. **y3** (bus 04, `gta6-play` 170 s, the branch host): the loading screen ran 17-21 fps
+   for about 20 s, then 30 (frames 33.3 ms median), where x2 had 8-10 fps for about 50 s.
+   The remaining slow frames in it are shader compiles (gfx10 `compiles` on the same lines).
+3. **The AMM-unmap test** (item 3): `guest_access::tests::answering` is an `Access` whose
+   guest is a thread answering `OK` over `std::io::pipe` (`Channel::over` takes any pipe
+   ends); `protect_settle` `only_the_amm_engines_unmaps_skip_the_gpu_wait` (the AMM's unmap
+   sends `UNMAP` with no settle; a thread's unmap and a protect settle once each; it fails
+   on the code before `ece977fa`).
+
+**APR reads on lanes (G50 (a)).** A submission's run of `ReadFile`s with nothing between
+them is fetched at once on 16 read lanes (`os` `ampr/lanes.rs`: host threads with their own
+open files) and written into guest memory in command order by the worker (`ampr/fetch.rs`):
+waits, writes and counters after a run see every read of it; a failed read ends the
+submission at its offset and nothing after it in the run is written. Runs hold at most 32
+reads and 64 MiB; a read over 4 MiB goes through the old reader alone. The APR line adds
+where reads fall (sequential / near (1 MiB) / far, against each file's recent ends) and the
+runs with their wall time (`ampr/read_order.rs`). Tests `ps5_ampr_read_runs` (2),
+`read_order`, `graphics_rate_apr`.
+
+**The disk itself** (scratch `diskq.py`, fresh random 64 KiB reads over the 54 GTA VI files
+past 1 GiB on E:, 534 GiB, so none cached): depth 1 79 reads/s (12.7 ms), depth 4 82,
+depth 16 97, depth 32 107 (9.4 ms), depth 1 again 79. The USB disk gains at most 1.35x from
+a queue on scattered reads; the story load's 6.5 ms reads are already better than random,
+so their locality (the new line) decides what (b) can do.
+
+**z1** (`58019f2c` host, bus 04, `gta6-play`, 48 of 48 steps, exit 0, 536 s, no fault; owner
+idle, no other game). The first load's files were in the OS cache from earlier runs (5,338
+reads in 0.5 s); the story load's were not. Story load, per 10 s, the last ten APR lines:
+
+| | reads | KiB | host-file time (summed) |
+|---|---|---|---|
+| x2 (one at a time) | 1,076-1,774 | 21,755-231,940 | 9.8-10.0 s |
+| z1 (16 lanes) | 892-1,779 | 23,324-249,181 | 30-124 s (9 s of runs' wall) |
+
+**No gain**: the same reads per 10 s, each now waiting about 80 ms in the disk's queue
+instead of 6.5 ms. The disk serves about 150 of these reads a second however many are in
+flight. Where they fall (z1): 1-458 sequential, 12-200 near, 786-879 far per 10 s, so
+mostly far: joining neighbours or reading ahead could serve at most the sequential and near
+third, and only if a larger read costs the disk no more seeks. At the end (536 s) the screen
+is the story load's dark screen with the spinner, as in x2.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

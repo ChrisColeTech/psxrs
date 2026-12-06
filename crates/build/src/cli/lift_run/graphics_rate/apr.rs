@@ -1,6 +1,7 @@
 //! The APR part of a progress line: submissions finished and their mean and longest time from
 //! submission, the file reads, what the engines' blocked heads waited for (engine, priority,
-//! counter or word), and the counter writes by engine (`os::AprUse`).
+//! counter or word), and the counter writes by engine (`os::AprUse`); with the reads, where
+//! they fell and the runs the read lanes fetched together (`os::ReadOrder`).
 
 /// How many waits the line names.
 const WAITS_SHOWN: usize = 4;
@@ -9,7 +10,7 @@ fn engine(name: &str) -> &str {
     name.strip_prefix("ampr-").unwrap_or(name)
 }
 
-pub(super) fn line(used: &os::AprUse) -> String {
+pub(super) fn line(used: &os::AprUse, order: &os::ReadOrder) -> String {
     let idle = used.submitted == 0 && used.finished == 0 && used.amm.commands == 0;
     if idle && used.waits.is_empty() {
         return String::new();
@@ -46,6 +47,19 @@ pub(super) fn line(used: &os::AprUse) -> String {
             it.size
         ),
         None => String::new(),
+    };
+    let placed = order.sequential + order.near + order.far;
+    let slowest = match (placed, order.runs) {
+        (0, 0) => slowest,
+        _ => format!(
+            "{slowest}; {} sequential, {} near, {} far; {} runs of {} reads in {:.1} ms",
+            order.sequential,
+            order.near,
+            order.far,
+            order.runs,
+            order.run_reads,
+            order.run_us as f64 / 1000.0
+        ),
     };
     let amm = match &used.amm.longest {
         Some((most, kind)) => format!(

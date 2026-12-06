@@ -165,7 +165,7 @@ pub(super) fn measure_when<T>(
         line.push_str(&draw_buffers(&gpu::take_draw_buffers()));
         line.push_str(&stream_copies(&gpu::take_stream_copies()));
         line.push_str(&audio::lines(&os::AudioUse::take()));
-        line.push_str(&apr::line(&os::AprUse::take()));
+        line.push_str(&apr::line(&os::AprUse::take(), &os::ReadOrder::take()));
         for measured in gpu::take_measures() {
             line.push_str(&format!("lift progress measured {measured}\n"));
         }

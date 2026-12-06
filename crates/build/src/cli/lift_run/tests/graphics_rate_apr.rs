@@ -5,7 +5,7 @@ use super::line;
 
 #[test]
 fn the_line_names_the_counts_the_waits_and_the_writes() {
-    assert_eq!(line(&os::AprUse::default()), "");
+    assert_eq!(line(&os::AprUse::default(), &os::ReadOrder::default()), "");
     let blocked = |priority, on| os::Blocked {
         engine: "ampr-apr",
         priority,
@@ -37,11 +37,25 @@ fn the_line_names_the_counts_the_waits_and_the_writes() {
         ],
         writes: vec![("ampr-amm", 5, 2)],
     };
+    let none = os::ReadOrder::default();
     assert_eq!(
-        line(&used),
+        line(&used, &none),
         "lift progress apr: 3 submitted, 2 finished (mean 2.50 ms, longest 4.00 ms); 2 reads, \
          8 KiB in 1.5 ms (1.2 ms in host files, slowest 1.10 ms (file 7 at 0x4000, 0x1000 \
          bytes)); blocked: apr p2 word 0x1000 0.7 ms, apr p1 counter 5 0.2 ms; \
          counters written: amm 5 x2; amm: 3 maps in 2.5 ms, longest 2.00 ms (UnmapToPrt)\n"
+    );
+    // With the reads' places and the lanes' runs.
+    let order = os::ReadOrder {
+        sequential: 1,
+        near: 0,
+        far: 1,
+        runs: 1,
+        run_reads: 2,
+        run_us: 900,
+    };
+    let shown = line(&used, &order);
+    assert!(
+        shown.contains("0x1000 bytes); 1 sequential, 0 near, 1 far; 1 runs of 2 reads in 0.9 ms)")
     );
 }

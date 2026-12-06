@@ -1,11 +1,10 @@
-//! The engine's host worker: it runs the queue heads a command at a time, always the highest
-//! priority that can go on. A wait whose condition does not hold blocks its queue (later
-//! submissions at that priority stay behind it) while the others run, and is looked at again
-//! every 100 us, since guest and GPU writes do not notify the engine. At the end, or at the
-//! first command that fails (what follows it does not run), `{int32 result, uint32 errorOffset}`
-//! is written and the submission's waiters go.
-//! reference-matched: rps5e `ps5hle/ampr/engine.rs:140-260,295-360` (the loop, the compares,
-//! what each command does).
+//! The engine's host worker: it runs the queue heads a command (or a run of reads, `fetch.rs`)
+//! at a time, always the highest priority that can go on. A wait whose condition does not hold
+//! blocks its queue (later submissions at that priority stay behind it) while the others run,
+//! and is looked at again every 100 us, since guest and GPU writes do not notify the engine.
+//! At the end, or at the first command that fails (what follows it does not run), `{int32
+//! result, uint32 errorOffset}` is written and the submission's waiters go. reference-matched:
+//! rps5e `ps5hle/ampr/engine.rs:140-260,295-360` (the loop, the compares, each command).
 
 use std::sync::MutexGuard;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -13,6 +12,7 @@ use std::time::Duration;
 
 use super::buffer::Command;
 use super::engine::{Queues, Shared};
+use super::fetch::{self, Work};
 use super::{amm_pool, usage};
 
 const POLL: Duration = Duration::from_micros(100);
@@ -57,20 +57,20 @@ fn step<'a>(
     priority: usize,
 ) -> Option<MutexGuard<'a, Queues>> {
     let head = queues.get_mut(priority)?.front_mut()?;
-    let command = head.commands.get(head.next).copied();
-    head.next += usize::from(command.is_some());
+    let work = fetch::take(head, shared.lanes.is_some());
     let (result, id, queued) = (head.result, head.id, head.queued);
     let last = head.next >= head.commands.len();
     drop(queues);
-    let (code, error_offset) = match command {
-        Some((offset, command)) => match execute(shared, &command) {
+    let (code, error_offset) = match work {
+        Work::Reads(reads) => fetch::run(shared, &reads),
+        Work::One(Some((offset, command))) => match execute(shared, &command) {
             0 => (0, 0),
             code => {
                 report_failure(shared.name(), &command, code);
                 (code, offset as u32)
             }
         },
-        None => (0, 0),
+        Work::One(None) => (0, 0),
     };
     let complete = code != 0 || last;
     if complete {

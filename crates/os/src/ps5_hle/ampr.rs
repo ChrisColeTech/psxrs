@@ -12,6 +12,9 @@ pub(crate) mod amm_time;
 mod buffer;
 mod commands;
 mod engine;
+mod fetch;
+mod lanes;
+pub(crate) mod read_order;
 mod reads;
 mod records;
 mod sizes;
@@ -36,23 +39,25 @@ pub(super) fn register(
     let buffers = buffer::Buffers::default();
     commands::register(registry, &buffers)?;
     amm_records::register(registry, &buffers)?;
+    let lanes = lanes::Lanes::new(ids.clone());
     let (reader, counters) = (
         Arc::new(Mutex::new(reads::Reader::new(ids))),
         engine::counters(),
     );
     let pool = Arc::new(Mutex::new(amm_pool::Pool::default()));
-    let parts = |amm| engine::Parts {
+    let parts = |amm, lanes| engine::Parts {
         memory: Arc::clone(&memory),
         reader: Arc::clone(&reader),
         counters: Arc::clone(&counters),
         amm,
+        lanes,
     };
-    let apr = engine::Engine::new("ampr-apr", parts(None));
+    let apr = engine::Engine::new("ampr-apr", parts(None, Some(lanes)));
     submit::register(registry, &buffers, &apr)?;
     let amm_parts = engine::Amm {
         mapper,
         pool: Arc::clone(&pool),
     };
-    let amm = engine::Engine::new("ampr-amm", parts(Some(amm_parts)));
+    let amm = engine::Engine::new("ampr-amm", parts(Some(amm_parts), None));
     amm::register(registry, &buffers, (&amm, &pool))
 }

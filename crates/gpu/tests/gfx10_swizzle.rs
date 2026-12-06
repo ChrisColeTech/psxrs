@@ -104,3 +104,48 @@ fn a_swizzled_surface_reads_out_as_rows() {
     let short = surface.write_level(&mut written, level, 0, &rows[4..]);
     assert!(short.is_err(), "a level's texels, all of them");
 }
+
+/// Rows read a column's and a row's place once each (the place is the XOR of its x, y and
+/// slice parts): every element still comes from `element_offset`'s place, in a 4 KiB mode, a
+/// 64 KiB mode with a pipe and bank XOR, a thick volume across several block slices, and a
+/// linear surface.
+#[test]
+fn rows_read_every_element_from_its_own_place() {
+    let cases = [
+        (words(56, 9, 5, (70, 45), 1), 0),
+        (words(56, 9, 27, (300, 140), 1), 0x5a40),
+        (words(71, 10, 5, (19, 11), 21), 0),
+        // Linear: a row is one copy (GTA VI's video planes, 3840 x 2160 each frame).
+        (words(56, 9, 0, (70, 45), 1), 0),
+    ];
+    for (words, xor) in cases {
+        let image = Image::from_words(words).expect("a texture");
+        let surface = image
+            .in_memory()
+            .expect("swizzled")
+            .surface()
+            .expect("a surface");
+        let layout = surface.layout().expect("a layout");
+        let bytes: Vec<u8> = (0..layout.bytes)
+            .map(|at| ((at * 7) ^ (at >> 8)) as u8)
+            .collect();
+        let level = &layout.levels[0];
+        let size = surface.element_bytes as usize;
+        let mut expected = Vec::new();
+        for slice in 0..level.slices {
+            for y in 0..level.rows {
+                for x in 0..level.columns {
+                    let place = level.offset + surface.element_offset(level, [x, y, slice], xor);
+                    expected.extend_from_slice(&bytes[place as usize..place as usize + size]);
+                }
+            }
+        }
+        let rows = surface.read_level(&bytes, level, xor).expect("rows");
+        assert_eq!(rows.len(), expected.len());
+        assert!(
+            rows == expected,
+            "mode {}, xor {xor:#x}",
+            words[3] >> 20 & 0x1f
+        );
+    }
+}
