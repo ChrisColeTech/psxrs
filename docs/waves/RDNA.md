@@ -2048,7 +2048,15 @@ bus 02 only the desktop's processes, the picture agent's `psxrs-build` on bus 04
 **Counts (GTA VI, `8a7af35c` → batch 12):** scan, every instruction has a rule: compute **1,723 →
 2,410**, pixel 5,678 → 5,680; `gfx10_coverage_dumps`: compute dispatchable **648 → 651** (5 + 646),
 graphics passing `spirv-val` **2,339 → 2,368** (2,344 → 2,373 with the 5 compute), 0 rejected; no
-program that compiled before stops now (by name). The pointer loads and the first-lane rule move
+program that compiled before stops now (by name). **PS4:** fingerprint `348123fa99a19c2e` over
+all modules of the eight titles, unchanged. Workspace fmt, clippy (warnings denied), tests and
+the line limits clean at `498c3217`.
+
+How GTA VI uses the buffer atomics (listings of 12 blocked programs): `buffer_atomic_add v, v,
+s[..], 0 idxen` (most), `buffer_atomic_umin ... idxen`, and `buffer_atomic_add ... glc` (the old
+value returned: slot allocation), also with `off` and a constant offset. The no-return forms
+take the image atomics' rule; the `glc` add needs a stated rule (the old value is one
+serialization's, as on the console), which image atomics refused. The pointer loads and the first-lane rule move
 the GPU-driven compute family past both, to `buffer_atomic_umin` (MUBUF 0x36, 261) and
 `buffer_atomic_add` (0x32, 206) first; most of the 306 spilling pixel programs move on to
 `v_readfirstlane_b32` in a pixel program (639).
