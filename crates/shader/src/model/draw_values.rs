@@ -70,7 +70,7 @@ impl<'a> DrawValues<'a> {
         }
     }
 
-    fn dword(&mut self, address: u64) -> Result<u32, Error> {
+    pub(super) fn dword(&mut self, address: u64) -> Result<u32, Error> {
         (self.read)(address).ok_or(Error::UnmappedAddress(address))
     }
 

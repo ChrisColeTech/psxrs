@@ -16,6 +16,7 @@
 //!   that comes later from it, or include it. The guest's own threads aren't borrowed;
 //! - keep each binding on the memory that was checked until the dispatch has finished.
 
+use super::dispatch_tables::TableImages;
 use super::{BoundMemory, OtherWork, ResourcePlan};
 
 /// What a dispatch binds and runs. Only a check makes one.
@@ -37,6 +38,9 @@ pub struct DispatchInputs<'a> {
     pub buffers: Vec<(u32, [u32; 4])>,
     pub images: Vec<(u32, [u32; 8])>,
     pub samplers: Vec<(u32, [u32; 4])>,
+    /// Each bindless table's T#s, by binding (`dispatch_tables.rs`): bound as one array,
+    /// then the null image. Its memory in `memory` is all of its images'.
+    pub table_images: TableImages,
 }
 
 /// One checked dispatch, good for one run.

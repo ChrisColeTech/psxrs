@@ -53,6 +53,9 @@ pub(crate) fn accesses(
         let found = found.map(|image| image.binding);
         let built = || plan.built_images.iter().find(|image| image.value == id);
         let found = found.or_else(|| built().map(|image| image.binding));
+        // A bindless table's images: one binding, its memory every image's (`table_images`).
+        let table = || plan.table_images.iter().find(|table| table.value == id);
+        let found = found.or_else(|| table().map(|table| table.binding));
         found.ok_or_else(|| unknown(id))
     };
     let record = |place: ValueId| {
