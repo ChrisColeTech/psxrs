@@ -4,7 +4,7 @@
 use super::Translator;
 use super::registers::Slot;
 use crate::constants::{FIELD_OPERAND, FIELD_REGISTER};
-use crate::model::{Error, Input, Instruction, Operand, ValueId, ValueKind, ValueType};
+use crate::model::{Error, Generation, Input, Instruction, Operand, ValueId, ValueKind, ValueType};
 
 /// Values that exist only to be consumed by an interpolation; they have no value to keep.
 pub(super) fn transient(kind: &ValueKind) -> bool {
@@ -62,7 +62,16 @@ impl Translator<'_> {
         instruction: &Instruction,
         operand: Operand,
     ) -> Result<ValueId, Error> {
-        let id = self.fetch(instruction, operand)?;
+        let fetched = self.fetch(instruction, operand)?;
+        // gfx10: a lane in this block passed through the last scalar writes around it
+        // (`scalar_seen`); the older value is for lanes that never get here.
+        let id = match (self.binary.generation, operand) {
+            (Generation::Gfx10, operand) if !matches!(operand, Operand::Vgpr(_)) => {
+                self.scalar_seen(fetched)
+            }
+            _ => fetched,
+        };
+        self.doubts.inexact |= id != fetched;
         // As a source, SCC is the word 0 or 1 on both consoles.
         if operand == Operand::Scc {
             let doubts = self.in_doubt(operand);

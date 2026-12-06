@@ -2312,4 +2312,38 @@ bindless table in a compute dispatch (refused: no binding rule in `memory_access
 the renderer pipeline, guest reads with images bound (the runner's image path), and a real GTA
 VI dispatch of the slot programs (the lead arranges).
 
+## W-BUFFERS batch 16 (2026-12-06), base `579f9a99` (merged at `42a6ba62`)
+
+**Fresh ranking** (`gfx10_coverage_dumps` first blockers at the base, folded by reason): pixel
+**2,260** programs stop on an `_a` sample's S# whose word 3 "depends on more than the draw's
+words" (more than every other pixel blocker together), compute 1,103 on `s_buffer_load` through
+a V# a lane picks (`v_readfirstlane` in a scalarising loop: a per-lane V# table, not a T#), then
+pixel `image_atomic_umax` 64-bit 460, `v_readfirstlane` 341, the dispatch checks.
+
+| Rule | How it is checked |
+|---|---|
+| **Integer texels in dispatches** (the lead's live stop, `88f3693a`): eboot.bin@ab1dfa7 (`86973c2e`) copies an `8_8_8_8_UINT` image. A T# with number type 4 or 5 gives its binding `TexelNumber::Unsigned`/`Signed` (`ShaderRegisters::texel_numbers`); the module declares that image with integer texels (stores write the registers' words, fetches and stored reads give the texels' words, as floats' bits to the rest of the module); the dispatch reads its T#s, takes the module compiled for their numbers (`dispatch/program.rs`, kept beside the float one), and binds the device image and view in the integer format (17 formats, rps5e `sharps.rs:314-401`, `renderer/textures/integer_formats.rs`). A module whose numbers aren't its T#s' is refused by name; a sample of integer texels is refused (`... of integers, and sampled: no rule`); atomics keep `R32ui` | `shader gfx10_texel_numbers` (unsigned and signed fetch + store pass `spirv-val`, floats by default, a sample refused); device below |
+| **The `_a` S#'s reserved bits** (`translate/gfx10/image/sampler_word.rs`): GTA VI ORs `s_quadmask_b64` of a lane mask, shifted left 12, into word 3 of an `_a` sample's S#. Word 3's bits 12-29 change nothing in the sample (AnyPS5 `ResourceTracker.cpp:302-335`, reference-matched), so the parts of word 3 that may set only those bits (`possible_bits`: constants, the wave's quads as 16 bits, AND/OR/XOR, constant shifts, selects) are dropped through its ORs; a word of nothing else is 0. A plain sample keeps the whole word | `shader gfx10_images` (`an_a_sample_drops_...`: word 3 0 and `0x80000000` with an OR; the plain sample refused) |
+| **gfx10 scalar reads see their block's write** (`translate/access.rs`): a scalar register or SCC whose last write ran under a predicate the reading block implies reads the written value (`scalar_seen`, which `built` used alone before). gfx7 is unchanged | `shader gfx10_scalar_seen` (fails on the base: the quads' SCC kept by lanes the alpha test removed) |
+| **`a AND select(a, t, e)` is `a AND t`** (`translate/predicate_selects.rs`, also under a NOT): GTA VI's `s_cbranch_scc0` after a kill is "on and SCC clear", where SCC is the kill's for lanes that ran it and the quads' for the others; the quads count for no lane. `a` is found to 4 levels of ANDs | the same test, which fails without this rule too; 73 programs need it |
+
+**Device, bus 02** (RTX 5090, validation layer on, only its own
+`VUID-VkDeviceCreateInfo-pNext-pNext`; before the run: no owner game or emulator, bus 02 only
+the desktop's processes, CPU 0%): `gpu gfx10_dispatch_integers` (new): eboot.bin@ab1dfa7
+through the AGC submit call copies 64 x 128 linear `8_8_8_8_UINT`, `8_8_8_8_SINT` and
+`16_16_16_16_UINT` images whose bytes cover every value: **0 bytes differ**, three cases. Again
+after the change: `gfx10_dispatch_atomics` (2), `_shapes` (3), `_images` (1), `_samplers` (3),
+`gfx10_table_images` (1) pass.
+
+**Counts (GTA VI, base → batch 16):** `gfx10_coverage_dumps`: graphics passing `spirv-val`
+**2,574 → 3,636** (pixel **1,895 → 2,951**, vertex **679 → 685**), compute dispatchable
+**673 → 674** (5 + 669), 0 rejected; **1,063 programs gained, none lost by name**. Scan (rules per
+instruction) unchanged: compute 3,074, pixel 6,887. **PS4:** fingerprint `348123fa99a19c2e`.
+
+**Unproven / next:** an `_a` sample through the dropped word on the device (the renderer makes
+the S# as any built one); 371 pixel programs still compute the quads' SCC (`s_or_b32` into the
+S#) and carry it through merges to an SCC read the block rule doesn't reach; integer texels in
+draws (sampled), refused by name; then, by the fresh ranking: the per-lane V# from a table in
+compute (1,103), 64-bit image atomics (460), `v_readfirstlane` of a varying value (341).
+
 

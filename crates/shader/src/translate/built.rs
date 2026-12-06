@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::Translator;
-use crate::constants::{BUFFER_DESCRIPTOR_DWORDS, FIELD_RESOURCE, SAMPLER_DESCRIPTOR_DWORDS};
+use crate::constants::{BUFFER_DESCRIPTOR_DWORDS, FIELD_RESOURCE};
 use crate::model::{
     Error, Generation, Instruction, Operand, ValueId, ValueKind, ValueType, WordPath,
 };
@@ -75,21 +75,6 @@ impl Translator<'_> {
         let kind = ValueKind::BuiltBuffer { descriptor };
         let buffer = self.resource(ValueType::Buffer, kind)?;
         Ok((buffer, Descriptor::Built(descriptor)))
-    }
-
-    /// The S# in the four SGPRs from `operand`, as `any_buffer` finds a V#.
-    pub(super) fn any_sampler(
-        &mut self,
-        instruction: &Instruction,
-        operand: Operand,
-    ) -> Result<ValueId, Error> {
-        let kind = match self.descriptor(instruction, operand, SAMPLER_DESCRIPTOR_DWORDS) {
-            Ok(descriptor) => ValueKind::Sampler { descriptor },
-            Err(refused) => ValueKind::BuiltSampler {
-                descriptor: self.built(instruction, operand, refused)?,
-            },
-        };
-        self.resource(ValueType::Sampler, kind)
     }
 
     /// What a scalar register shows here when its last writes ran in blocks this one lies
@@ -160,18 +145,42 @@ impl Translator<'_> {
         operand: Operand,
         refused: Error,
     ) -> Result<[ValueId; N], Error> {
+        match self.built_values(instruction, operand)? {
+            Some(descriptor) => self.draw_knows(instruction, operand, refused, descriptor),
+            None => Err(refused),
+        }
+    }
+
+    /// The values the `N` SGPRs from `operand` hold as this block sees them; `None` for a
+    /// gfx7 program, or when a register holds nothing written (the draw-word refusal says
+    /// more then).
+    pub(super) fn built_values<const N: usize>(
+        &mut self,
+        instruction: &Instruction,
+        operand: Operand,
+    ) -> Result<Option<[ValueId; N]>, Error> {
         let (Operand::Sgpr(base), Generation::Gfx10) = (operand, self.binary.generation) else {
-            return Err(refused);
+            return Ok(None);
         };
         let mut descriptor = [ValueId(0); N];
         for (index, slot) in (0u8..).zip(&mut descriptor) {
             let register = Operand::Sgpr(base.saturating_add(index));
-            // A register nothing wrote has no value to follow: the draw-word refusal says more.
             match self.read(instruction, register) {
                 Ok(value) => *slot = self.seen_words(value, &mut HashMap::new())?,
-                Err(_) => return Err(refused),
+                Err(_) => return Ok(None),
             }
         }
+        Ok(Some(descriptor))
+    }
+
+    /// `descriptor` when the draw can work out each word, else `refused` and the word it can't.
+    pub(super) fn draw_knows<const N: usize>(
+        &self,
+        instruction: &Instruction,
+        operand: Operand,
+        refused: Error,
+        descriptor: [ValueId; N],
+    ) -> Result<[ValueId; N], Error> {
         if let Some(unknown) = descriptor.iter().position(|id| !self.draw_known(*id)) {
             let reason = format!(
                 "{refused}; and word {unknown} of the descriptor built in {operand:?} depends \

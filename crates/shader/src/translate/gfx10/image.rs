@@ -2,6 +2,7 @@
 //! (`formats/gfx10/lower/image.rs`). The forms are gfx7's, so their address order and sample
 //! rules are `translate/image_address.rs`'s.
 
+mod sampler_word;
 mod table_image;
 
 use super::operation;
