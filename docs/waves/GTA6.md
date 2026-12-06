@@ -2216,6 +2216,28 @@ game's) is refused by name where a border clamp reads it; modes 3, 4, 5 and 7 st
 `:450-452`). Test `samplers::tests::a_border_clamp_takes_its_colour`. The device's half of the
 first use isn't measured yet (the draw never reached it).
 
+**o11** (`2e73f930`, bus 04, owner idle 127 min, kept awake; **my compiles ran beside its first
+three minutes, in the menus: a breach, not to be repeated**): the table (now at
+`0x100427dfa0`) reached the device at 646 s. Renderer: 25,026 changes read in 5,473 ms, then the
+draw was made again four times (2,890-3,546 ms each). Device: **18,101 new textures, 5,593 MiB,
+detiled, uploaded in chunks and written in 12,903 ms**. 30 s at 0 fps in all; at 676.3 s the
+lift peer exited `0xc0000005`. **Cause, from the runner's fault report** (`player.out.txt`, "lift
+host exception"): guest `rip 0x148bd3a40` writes 0x21 to guest address 0 (`c7 04 25 00 00 00
+00 21`): GTA VI's own trap, called from `f_14847c190` (lifted `chunk_02128.c`, return
+`0x14847c55a`), **a watchdog**: it checks a progress value about once a second (`rdi` = 1,000,000
+us), counts 30 checks (`r13` = `0x1e`) in which it doesn't change, then traps. Our 30 s stall
+tripped it: the console has no such stall.
+
+**Why the draw was made again** (lead's question): not the cache key, the watch or the layouts.
+The draw reads memory a dispatch stored to, so `stored_back.rs` reads the image back and builds
+the draw again; a table use counts only once its draw is queued, so each build read every
+change again. Now (`kept_prepared.rs`): a use made for a draw that wasn't queued is kept (its
+textures' bytes shared, `TableEntry::New(Arc<TextureSpec>)`), and the next build from the same
+start takes it as it is while the table's memory is unchanged since its look; a queued use
+drops it. Test `kept_tables::tests::a_use_not_queued_is_taken_again_by_the_next_build`. The
+renderer's line now splits the new textures' reads out; the device's, detile+upload from the
+descriptor writes.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

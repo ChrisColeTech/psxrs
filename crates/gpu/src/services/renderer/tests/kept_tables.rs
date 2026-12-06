@@ -180,6 +180,39 @@ fn a_texture_whose_memory_became_a_target_is_brought_again() {
     assert_eq!(same.changes.len(), 0);
 }
 
+/// o10: a draw made again after a read-back builds its table's first use again; the use made
+/// for the build before is taken as it is while the table is unchanged, nothing made again.
+#[test]
+fn a_use_not_queued_is_taken_again_by_the_next_build() {
+    let (key, guest) = (images(64), Guest::new(64 * 32));
+    guest.put(AT + 5 * 32, &[1]);
+    let tables = KeptTables::default();
+    let never = |_: &[u32; 8]| false;
+    let calls = std::cell::Cell::new(0);
+    let made = |_, _| {
+        calls.set(calls.get() + 1);
+        Ok(TableEntry::Null)
+    };
+    let first = tables
+        .use_of(key, (&guest, (0, &never)), made)
+        .expect("use");
+    assert_eq!((elements(&first), calls.get()), (vec![5], 1));
+    *guest.unchanged.lock().expect("unchanged") = true;
+    let again = tables
+        .use_of(key, (&guest, (0, &never)), made)
+        .expect("use");
+    assert_eq!(
+        (elements(&again), again.stamp, calls.get()),
+        (vec![5], first.stamp, 1)
+    );
+    // Changed since: made again.
+    *guest.unchanged.lock().expect("unchanged") = false;
+    let changed = tables
+        .use_of(key, (&guest, (0, &never)), made)
+        .expect("use");
+    assert_eq!((elements(&changed), calls.get()), (vec![5], 2));
+}
+
 #[test]
 fn an_entry_no_rule_takes_refuses_the_use() {
     let (key, guest) = (images(4), Guest::new(4 * 32));

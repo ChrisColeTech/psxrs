@@ -59,12 +59,13 @@ impl DeviceTables {
         };
         let new: Vec<_> = (used.changes.iter())
             .filter_map(|change| match &change.entry {
-                TableEntry::New(texture) => Some(texture),
+                TableEntry::New(texture) => Some(&**texture),
                 _ => None,
             })
             .collect();
         let started = std::time::Instant::now();
         let mut made = timed(Phase::Textures, || textures.images(&new))?.into_iter();
+        let uploaded = started.elapsed().as_secs_f64() * 1e3;
         let mut written = Vec::with_capacity(used.changes.len());
         let mut makers = Makers {
             made: &mut made,
@@ -85,8 +86,8 @@ impl DeviceTables {
         if used.changes.len() >= LOGGED_CHANGES {
             let bytes: usize = new.iter().map(|it| it.bytes.len()).sum();
             eprintln!(
-                "kept table at {:#x}: step {}, {} changed, {} new textures ({:.1} MiB), written \
-                 in {:.1} ms",
+                "kept table at {:#x}: step {}, {} changed, {} new textures ({:.1} MiB) detiled \
+                 and uploaded in {uploaded:.1} ms, all written in {:.1} ms",
                 key.address,
                 used.step,
                 used.changes.len(),

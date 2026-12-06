@@ -5,8 +5,11 @@
 //! entries whose words differ. Nothing changes here until the draw is queued (`commit`): a
 //! draw made again (`stored_back.rs`) or refused leaves each table as the device has it.
 
+#[path = "kept_prepared.rs"]
+mod prepared;
 #[path = "kept_retarget.rs"]
 mod retarget;
+use prepared::Prepare;
 use retarget::retargeted;
 
 use std::collections::{HashMap, HashSet};
@@ -33,6 +36,8 @@ pub(crate) type Targets<'a> = (u64, &'a dyn Fn(&[u32; 8]) -> bool);
 #[derive(Default)]
 pub(crate) struct KeptTables {
     tables: HashMap<TableKey, Kept>,
+    /// Uses made for draws not queued yet, for their next build (`kept_prepared.rs`).
+    prepared: Prepare,
 }
 
 /// Reads `length` bytes at `start` into `into`.
@@ -63,6 +68,10 @@ impl KeptTables {
         let kept = self.tables.get(&key);
         let images = matches!(key.kind, TableKind::Images(_));
         let (since, step) = kept.map_or((None, 0), |it| (it.stamp, it.step));
+        let begun = (since, step, targets.0);
+        if let Some(used) = self.prepared.take(key, begun, memory) {
+            return Ok(used);
+        }
         let length = key.bytes();
         let watched = memory.watch(key.address, length, since);
         let mut used = TableUse {
@@ -74,6 +83,7 @@ impl KeptTables {
         };
         if since.is_some() && watched.unchanged {
             retargeted(kept, &mut used, targets.1, &mut made)?;
+            self.prepared.keep(begun, &used);
             return Ok(used);
         }
         let ranges = since.and_then(|since| memory.written_since(key.address, length, since));
@@ -125,6 +135,7 @@ impl KeptTables {
             });
         }
         retargeted(kept, &mut used, targets.1, &mut made)?;
+        self.prepared.keep(begun, &used);
         Ok(used)
     }
 
@@ -142,6 +153,7 @@ impl KeptTables {
                 continue;
             }
             done.push(used.key);
+            self.prepared.queued(&used.key);
             self.take(used);
         }
     }

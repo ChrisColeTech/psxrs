@@ -137,7 +137,7 @@ fn a_t_sharp_picked_per_lane_from_a_bindless_table_in_a_pixel_draw() {
         .map(|element| TableChange {
             element,
             words: [element + 1, 0, 0, 0, 0, 0, 0, 0],
-            entry: TableEntry::New(texture(element)),
+            entry: TableEntry::New(std::sync::Arc::new(texture(element))),
         })
         .collect();
     let second = vec![TableChange {
