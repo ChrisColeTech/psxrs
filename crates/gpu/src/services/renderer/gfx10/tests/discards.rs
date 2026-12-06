@@ -1,0 +1,68 @@
+#![allow(clippy::expect_used)]
+
+//! A pixel program that discards (`stage.rs`, "A program that discards"): GTA VI's draw at
+//! 420.7 s (o1) binds one with `DB_SHADER_CONTROL` 0x10, early tests and no `KILL_ENABLE`. A
+//! colour draw is drawn with the device's discard whatever the register says; a draw that also
+//! writes depth or stencil is refused only when the DB tests before the program.
+
+use super::scene::words::*;
+use super::scene::{KILLING_AT, SIZE, and, build, build_over, colored, refused};
+use crate::model::gfx10::surfaces::{DEPTH_BLOCKS, Format, Layout, Rendered, Target};
+
+const DEPTH: u64 = 0x1_8201_0000;
+const STENCIL: u64 = 0x1_8301_0000;
+
+/// A colour draw whose pixel program turns lanes off before its export, with this control.
+fn killing(control: u32) -> Vec<Vec<u32>> {
+    let program = pixel(KILLING_AT, 3, 4, &[0; 4]);
+    and(and(colored(), program), context(0x203, &[control]))
+}
+
+/// The same, with GTA VI's stencil test (compares always, replace) on a drawn surface.
+fn stenciled(control: u32) -> Result<Option<super::Made>, String> {
+    let words = context(0x10b, &[0x0003_3030, 0x01ff_ff80, 0x01ff_ff80]);
+    let surface = depth(DEPTH, STENCIL, SIZE, 0);
+    let test = context(0x200, &[0x0070_0771]);
+    let packets = [killing(control), vec![surface, test, words]].concat();
+    let mut rendered = Rendered::default();
+    let layout = Layout {
+        width: SIZE.0,
+        height: SIZE.1,
+        swizzle: DEPTH_BLOCKS,
+        format: Format::Depth(3),
+        htile: 0,
+        stencil: STENCIL,
+        levels: 1,
+        level: 0,
+    };
+    rendered.add(Target {
+        address: DEPTH,
+        layout,
+    });
+    build_over(&packets, &rendered, (true, true))
+}
+
+#[test]
+fn a_colour_draw_whose_program_discards_is_drawn_whatever_the_kill_bit() {
+    // Late tests (0), early tests (0x10, GTA VI's), and early tests with KILL_ENABLE (0x50).
+    for control in [0, 0x10, 0x50] {
+        let made = build(&killing(control)).expect("drawn").expect("pixels");
+        assert!(made.request.pixel.is_some(), "{control:#x}");
+        assert!(made.request.depth.is_none(), "{control:#x}");
+    }
+    // Testing depth before the program whatever it does (bit 7) is still refused by name.
+    refused(&killing(0x90), &["0x203", "0x90"]);
+}
+
+#[test]
+fn a_discard_in_a_draw_that_writes_stencil_needs_the_tests_after_the_program() {
+    let error = stenciled(0x10).err().expect("refused");
+    for part in ["discards", "writes depth or stencil", "0x203", "0x10"] {
+        assert!(error.contains(part), "{part}: {error}");
+    }
+    for control in [0, 0x50] {
+        let made = stenciled(control).expect("drawn").expect("pixels");
+        assert!(made.request.pixel.is_some(), "{control:#x}");
+        assert!(made.request.stencil.is_some(), "{control:#x}");
+    }
+}

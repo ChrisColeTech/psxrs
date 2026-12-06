@@ -49,7 +49,10 @@ pub const VIEWS: usize = 40;
 /// the view is gone), the generation it went at, and a serial number that differs for every
 /// view an entry has held (u64 each). A dead entry is reused once the host has seen it die.
 pub const LOG_ENTRY_BYTES: usize = 48;
-pub const LOG_ENTRIES: usize = 0x1_0000;
+/// GTA VI holds about 50,000 views after its start-up and its story load's streaming took the
+/// old 65,536 (n3, 702.7 s: every commit refused, its AMM maps with them, the load held for
+/// good). The block's pages are touched only as entries are used.
+pub const LOG_ENTRIES: usize = 0x4_0000;
 pub const BLOCK_BYTES: usize = LOG + LOG_ENTRIES * LOG_ENTRY_BYTES;
 /// Hot pages: one found written at this many looks in a row is left unarmed (always reported
 /// written, as it would be) for the next `HOT_SKIP` looks of it, so a page rewritten every

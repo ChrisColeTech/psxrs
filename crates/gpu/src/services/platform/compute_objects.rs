@@ -42,12 +42,13 @@ fn reads_other_lanes(spirv: &[u32]) -> bool {
 }
 
 impl Objects {
-    /// Refused by name when the module reads other lanes of a wave and the device's
+    /// Each binding with its descriptor type and count (more than one for a bindless table's
+    /// array). Refused by name when the module reads other lanes of a wave and the device's
     /// subgroups aren't 32 invocations (`Supported::subgroups_of_32`).
     pub fn create(
         context: &Arc<Context>,
         spirv: &[u32],
-        bindings: &[(u32, vk::DescriptorType)],
+        bindings: &[(u32, vk::DescriptorType, u32)],
     ) -> Result<Self, Error> {
         if reads_other_lanes(spirv) && !context.supported.subgroups_of_32 {
             return Err(Error::Driver(
@@ -73,16 +74,16 @@ impl Objects {
     fn create_pipeline(
         &mut self,
         spirv: &[u32],
-        bindings: &[(u32, vk::DescriptorType)],
+        bindings: &[(u32, vk::DescriptorType, u32)],
     ) -> Result<(), Error> {
         let device = &self.context.device;
         let bindings: Vec<_> = bindings
             .iter()
-            .map(|(binding, kind)| {
+            .map(|(binding, kind, count)| {
                 vk::DescriptorSetLayoutBinding::default()
                     .binding(*binding)
                     .descriptor_type(*kind)
-                    .descriptor_count(1)
+                    .descriptor_count(*count)
                     .stage_flags(vk::ShaderStageFlags::COMPUTE)
             })
             .collect();
@@ -117,14 +118,14 @@ impl Objects {
         Ok(())
     }
 
-    fn create_set(&mut self, bindings: &[(u32, vk::DescriptorType)]) -> Result<(), Error> {
+    fn create_set(&mut self, bindings: &[(u32, vk::DescriptorType, u32)]) -> Result<(), Error> {
         let device = &self.context.device;
         let sizes: Vec<_> = bindings
             .iter()
-            .map(|(_, kind)| {
+            .map(|(_, kind, count)| {
                 vk::DescriptorPoolSize::default()
                     .ty(*kind)
-                    .descriptor_count(1)
+                    .descriptor_count(*count)
             })
             .collect();
         let info = vk::DescriptorPoolCreateInfo::default()

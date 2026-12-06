@@ -111,8 +111,17 @@ pub(super) fn request(
     })?;
     let mesh = mesh::shape(fast, vertex.mesh)?;
     let (vertex, geometry, fetched) = (vertex.stage, vertex.geometry, vertex.fetched);
+    // A stencil test counts as a write: what it writes isn't asked here.
+    let writes_depth = depth
+        .as_ref()
+        .is_some_and(|it| it.test.write || it.stencil.is_some());
     let pixel = gfx10_times::timed(Part::PixelStages, || {
-        stage::pixel(reader, (writes_color, shape), preserves, guest)
+        stage::pixel(
+            reader,
+            (writes_color, writes_depth, shape),
+            preserves,
+            guest,
+        )
     })?;
     let pixel = match pixel {
         Some((stage, exports)) => colors::exported(&outputs, &exports).map(|()| Some(stage))?,
@@ -162,6 +171,9 @@ pub(super) fn request(
 #[cfg(test)]
 #[path = "tests/depth_start.rs"]
 mod depth_start;
+#[cfg(test)]
+#[path = "tests/discards.rs"]
+mod discards;
 #[cfg(test)]
 #[path = "tests/range.rs"]
 mod range;

@@ -19,7 +19,7 @@ use std::sync::Arc;
 use super::RenderDevice;
 use crate::model::Error;
 use crate::services::flushes::Flush;
-use crate::services::platform::compute_images::BoundImage;
+use crate::services::platform::compute_images::{BoundImage, ImageArray};
 use crate::services::platform::resources::{Image, ImageView};
 use crate::services::platform::{Binding, Compute};
 use crate::services::renderer::request::{SamplerSpec, StoredKey, TextureView};
@@ -28,6 +28,8 @@ use stored_parts::{new_image, upload, view};
 /// An image a dispatch binds.
 pub(crate) struct DispatchImage {
     pub binding: u32,
+    /// Its element of the binding: a bindless table's entry, or 0.
+    pub element: u32,
     pub key: StoredKey,
     /// The part of the image the T# shows, with its channel selects (a stored one's are not
     /// used: a storage view has none).
@@ -55,6 +57,8 @@ pub(crate) struct DispatchRun<'a> {
     pub groups: [u32; 3],
     /// The samplers, by binding (from the S#s, `renderer/samplers.rs`).
     pub samplers: &'a [(u32, SamplerSpec)],
+    /// Each bindless table's binding and elements; an element no image fills is null.
+    pub arrays: &'a [ImageArray],
 }
 
 impl RenderDevice {
@@ -125,7 +129,7 @@ impl RenderDevice {
             let mut shown = Vec::with_capacity(bindings.len());
             for wanted in bindings {
                 let made = view(self, image, key, wanted)?;
-                shown.push((wanted.binding, made.handle, wanted.stored));
+                shown.push((wanted.binding, wanted.element, made.handle, wanted.stored));
                 views.push(made);
             }
             let texels = bindings.iter().find_map(|it| it.texels.as_deref());
@@ -144,7 +148,8 @@ impl RenderDevice {
             .collect::<Result<_, Error>>()?;
         let samplers: Vec<_> = held.iter().map(|(at, it)| (*at, it.handle)).collect();
         let buffers = (run.bindings, run.memories);
-        let after = compute.run_images(run.spirv, buffers, (&mut bound, &samplers), run.groups);
+        let images = (&mut bound[..], run.arrays, &samplers[..]);
+        let after = compute.run_images(run.spirv, buffers, images, run.groups);
         drop(bound);
         drop(views);
         drop(held);

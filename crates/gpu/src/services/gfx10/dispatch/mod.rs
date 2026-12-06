@@ -113,7 +113,7 @@ pub(super) fn run(
     let mut bindings = module
         .buffer_memory(&user_data, &mut read)
         .map_err(shader)?;
-    let textures = images::bind((module, &name), &user_data, &mut read, &mut bindings)?;
+    let (textures, arrays) = images::bind((module, &name), &user_data, &mut read, &mut bindings)?;
     let others = OtherWork {
         same_queue: nothing(),
         other_queues: nothing(),
@@ -153,7 +153,7 @@ pub(super) fn run(
         .run(|inputs| {
             let samplers = dispatch_samplers(&inputs.samplers)?;
             let mut execute = |bindings: &[_], memories: &[_]| {
-                if textures.is_empty() && samplers.is_empty() {
+                if textures.is_empty() && arrays.is_empty() && samplers.is_empty() {
                     return compute.run(inputs.spirv, bindings, memories, inputs.groups);
                 }
                 let run = DispatchRun {
@@ -162,6 +162,7 @@ pub(super) fn run(
                     memories,
                     groups: inputs.groups,
                     samplers: &samplers,
+                    arrays: &arrays,
                 };
                 let mut renderer = timed(Phase::Waits, || source.host()?.renderer())?;
                 renderer.dispatch_gfx10(compute, run, &textures, outside.guest)

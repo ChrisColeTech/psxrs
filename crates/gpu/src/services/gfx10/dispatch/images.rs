@@ -5,6 +5,7 @@ use shader::{BoundMemory, DispatchModule, MemoryRange, Place, ReadDword, TexelNu
 
 use super::program::refused;
 use crate::model::Error;
+use crate::services::platform::ImageArray;
 use crate::services::renderer::gfx10::dispatch_images::{DispatchTexture, image_memory};
 use crate::services::renderer::textures::integer_formats::texel_number;
 
@@ -47,23 +48,87 @@ pub(super) fn texel_numbers(
     Ok(numbers)
 }
 
-/// Each image's memory, added to `bindings`, and the images. `name` is the program's, as a
-/// refusal names it.
+/// Each bindless table of T#s (`shader::DispatchInputs::table_images`): every entry that isn't
+/// zeros made as a sampled image is, at its element of the table's binding, and the table's
+/// elements, the null image after the entries included (`ImageArray`). The binding's memory is
+/// the span of all its images'; a table of zeros alone has none. An entry of integer texels
+/// is refused by name: the module samples floats.
+fn tables(
+    (module, name): (&DispatchModule, &str),
+    user_data: &[u32],
+    read: ReadDword<'_>,
+    (bindings, found): (&mut Vec<BoundMemory>, &mut Vec<DispatchTexture>),
+) -> Result<Vec<ImageArray>, Error> {
+    let shader = |error: shader::Error| refused(&format!("{name} isn't run: {error}"));
+    let tables = module.table_image_words(user_data, read).map_err(shader)?;
+    let mut arrays = Vec::with_capacity(tables.len());
+    for (binding, entries) in tables {
+        let plan = module.resources().table_images.iter();
+        let Some(shape) = plan
+            .clone()
+            .find(|it| it.binding == binding)
+            .map(|it| it.shape)
+        else {
+            return Err(refused(&format!(
+                "has no bindless table at binding {binding}"
+            )));
+        };
+        let (mut low, mut high) = (u64::MAX, 0);
+        for (element, words) in (0..).zip(entries.iter().copied()) {
+            if words == [0; 8] {
+                continue;
+            }
+            let (texture, _, (start, bytes)) = image_memory(words).map_err(|error| {
+                let what = format!("entry {element} of the bindless table at binding {binding}");
+                refused(&format!(
+                    "{name} binds an image it can't as {what}: {error}"
+                ))
+            })?;
+            let number = texture.number_format;
+            if texel_number(number) != TexelNumber::Float {
+                let what = format!("entry {element} of the bindless table at binding {binding}");
+                return Err(refused(&format!(
+                    "{name} samples {what}, of number format {number}, as floats"
+                )));
+            }
+            (low, high) = (
+                low.min(texture.address + start),
+                high.max(texture.address + start + bytes),
+            );
+            found.push(DispatchTexture {
+                binding,
+                element,
+                words,
+                shape,
+                stored: false,
+                read: false,
+                atomic: false,
+            });
+        }
+        if low < high {
+            let range = MemoryRange {
+                address: low,
+                bytes: high - low,
+            };
+            bindings.push(BoundMemory { binding, range });
+        }
+        arrays.push((binding, entries.len() as u32 + 1));
+    }
+    Ok(arrays)
+}
+
+/// Each image's memory, added to `bindings`, the images, and the bindless tables' arrays.
+/// `name` is the program's, as a refusal names it.
 pub(super) fn bind(
     (module, name): (&DispatchModule, &str),
     user_data: &[u32],
     read: ReadDword<'_>,
     bindings: &mut Vec<BoundMemory>,
-) -> Result<Vec<DispatchTexture>, Error> {
+) -> Result<(Vec<DispatchTexture>, Vec<ImageArray>), Error> {
     let shader = |error: shader::Error| refused(&format!("{name} isn't run: {error}"));
-    // The module and its check take a bindless table of T#s (`shader::DispatchInputs::
-    // table_images`); the device side binds no image arrays in a dispatch yet.
-    if !module.resources().table_images.is_empty() {
-        let reason = "samples a bindless table of T#s, which a dispatch can't bind yet";
-        return Err(refused(&format!("{name} {reason}")));
-    }
+    let mut found = Vec::new();
+    let arrays = tables((module, name), user_data, read, (bindings, &mut found))?;
     let words = module.image_words(user_data, read).map_err(shader)?;
-    let mut found = Vec::with_capacity(words.len());
     for (binding, words) in words {
         let (texture, _, (start, bytes)) = image_memory(words).map_err(|error| {
             let uses = module.accesses().iter().filter(|it| it.binding == binding);
@@ -99,6 +164,7 @@ pub(super) fn bind(
         }
         found.push(DispatchTexture {
             binding,
+            element: 0,
             words,
             shape,
             stored,
@@ -106,5 +172,5 @@ pub(super) fn bind(
             atomic: uses.clone().any(|it| matches!(it.place, Place::Atomic(_))),
         });
     }
-    Ok(found)
+    Ok((found, arrays))
 }
