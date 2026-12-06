@@ -7,8 +7,8 @@ use crate::constants::{
     BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, BYTE_TO_DWORD_SHIFT, DWORD_BYTES, FIELD_FLAGS,
 };
 use crate::model::{
-    BinaryOp, BufferControl, Control, Error, Instruction, Operand, Operation, RecordAccess,
-    ShaderStage, ValueId, ValueKind,
+    BinaryOp, BufferControl, Control, Error, Instruction, Operand, RecordAccess, ShaderStage,
+    ValueId, ValueKind,
 };
 
 /// The dwords each load and store opcode moves.
@@ -146,8 +146,14 @@ impl Translator<'_> {
             return Err(self.untranslated(instruction));
         };
         let opcode = instruction.opcode;
-        let load = LOADS.iter().find(|row| row.0 == opcode);
-        let Some((_, count)) = load.or_else(|| STORES.iter().find(|row| row.0 == opcode)) else {
+        if let Some((_, count)) = STORES.iter().find(|row| row.0 == opcode) {
+            let registers = (0..*count).map(|index| Operand::Vgpr(data.wrapping_add(index)));
+            let values: Result<Vec<_>, _> = registers
+                .map(|register| self.read(instruction, register))
+                .collect();
+            return self.store_dwords(instruction, &values?);
+        }
+        let Some((_, count)) = LOADS.iter().find(|row| row.0 == opcode) else {
             return Err(self.untranslated(instruction));
         };
         let (buffer, descriptor) = self.any_buffer(instruction, instruction.sources[1])?;
@@ -155,33 +161,12 @@ impl Translator<'_> {
         let record = self.record(instruction, control)?;
         for index in 0..*count {
             let register = Operand::Vgpr(data.wrapping_add(index));
-            let byte_offset = if index == 0 {
-                bytes
-            } else {
-                let step = self.constant(u32::from(index) * DWORD_BYTES as u32)?;
-                self.binary(BinaryOp::Add, bytes, step)?
-            };
-            if load.is_some() {
-                let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
-                let dword = self.binary(BinaryOp::ShiftRightLogical, byte_offset, shift)?;
-                self.note_record(record, dword, index)?;
-                let value = self.word(ValueKind::BufferWord { buffer, dword })?;
-                self.write(instruction, register, value)?;
-                continue;
-            }
-            let step = self.note_record(record, byte_offset, index)?;
-            let value = self.read(instruction, register)?;
-            self.check_effect(instruction)?;
-            let lane = self.lane()?;
-            let lane = self.slot_guard(&descriptor, (step, byte_offset), lane)?;
-            let guard = (self.known(lane) != Some(true)).then_some(lane);
-            self.program.block.push(Operation::StoreDword {
-                resource: buffer,
-                byte_offset,
-                value,
-                guard,
-                update: None,
-            });
+            let byte_offset = self.dword_after(bytes, index)?;
+            let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
+            let dword = self.binary(BinaryOp::ShiftRightLogical, byte_offset, shift)?;
+            self.note_record(record, dword, index)?;
+            let value = self.word(ValueKind::BufferWord { buffer, dword })?;
+            self.write(instruction, register, value)?;
         }
         Ok(())
     }

@@ -109,7 +109,10 @@ impl Translator<'_> {
             _ => match self.rejoined(left, right) {
                 Some(None) => self.flag(true),
                 Some(Some(whole)) => Ok(whole),
-                None => self.logic(LogicOp::Or, left, right),
+                None => match self.or_by_table(left, right)? {
+                    Some(whole) => Ok(whole),
+                    None => self.logic(LogicOp::Or, left, right),
+                },
             },
         }
     }

@@ -22,6 +22,7 @@ pub mod scalar_cases;
 pub mod scan;
 pub mod sdwa_cases;
 pub mod shared_program;
+pub mod store_reference;
 pub mod text;
 pub mod title;
 pub mod vertex;

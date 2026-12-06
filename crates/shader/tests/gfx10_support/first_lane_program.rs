@@ -39,16 +39,36 @@ pub fn expected(thread: u32, wave: u32) -> u32 {
     3 * first.max(OFF_BELOW)
 }
 
+/// The group of the program with every lane on: two waves of 64.
+pub const GROUP_ALL_ON: u32 = 128;
+
+/// The program with every lane on (no `v_cmpx`, no restore): a wave of 64 reads its lane 0.
+pub fn words_all_on() -> Vec<u32> {
+    let all = words(true);
+    let body = [all[0], all[2], all[3], all[5]];
+    body.into_iter().chain(all[6..].iter().copied()).collect()
+}
+
+/// What thread `thread` of the program with every lane on stores: its wave's lane 0, times 3.
+pub fn expected_all_on(thread: u32) -> u32 {
+    3 * (thread / 64 * 64)
+}
+
 pub fn binary(wave: u32) -> ShaderBinary {
+    with_words(words(wave == 64), wave, GROUP)
+}
+
+pub fn binary_all_on() -> ShaderBinary {
+    with_words(words_all_on(), 64, GROUP_ALL_ON)
+}
+
+fn with_words(words: Vec<u32>, wave: u32, group: u32) -> ShaderBinary {
     let mut registers = ShaderRegisters::compute(vec![0; 4]);
-    registers.workgroup_size = [GROUP, 1, 1];
+    registers.workgroup_size = [group, 1, 1];
     registers.wave_size = wave;
     let entry = DispatchEntry::of(Generation::Gfx10, RESOURCES);
     registers.dispatch = Some(entry.unwrap_or_else(|error| panic!("{error}")));
-    let code = words(wave == 64)
-        .iter()
-        .flat_map(|word| word.to_le_bytes())
-        .collect();
+    let code = words.iter().flat_map(|word| word.to_le_bytes()).collect();
     ShaderBinary {
         generation: Generation::Gfx10,
         stage: ShaderStage::Compute,

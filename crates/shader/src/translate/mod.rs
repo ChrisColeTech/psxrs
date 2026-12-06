@@ -1,5 +1,6 @@
 mod access;
 mod ancillary;
+mod buffer_stores;
 mod buffers;
 mod built;
 mod carry;
@@ -45,7 +46,9 @@ mod shared;
 mod shared_loops;
 mod shared_state;
 mod start;
+mod truth_table;
 mod typed;
+mod unwritten_memory;
 mod vector;
 mod vector_carry;
 mod vector_composite;

@@ -10,11 +10,13 @@
 //! hold:
 //!
 //! 1. EXEC has a lane. An `s_cbranch_execz` that wasn't taken tested this same EXEC value,
-//!    with no join and no loop boundary since (`Translator::not_empty`). Without this, the
-//!    value may come from lane 0, which is off.
+//!    with no join and no loop boundary since (`Translator::not_empty`), or EXEC is every
+//!    lane. Without this, the value may come from lane 0, which is off.
 //! 2. EXEC alone implies the condition, so every lane that is on made the write. The block's
 //!    predicate (`active`) is the followed lane's and doesn't show this: a lane that skipped
-//!    the block can be on again.
+//!    the block can be on again. A part of the condition that is the same in every lane is
+//!    the exception: where `active` implies it, it holds in the whole wave
+//!    (`lanes/wrote.rs`).
 //! 3. For a select inside the value, `active` implies the condition too. Such a select stays
 //!    in the module, which must not pick its old value for a lane that runs this code. The
 //!    selects around the whole value don't need this, because they are removed from it.
@@ -30,7 +32,12 @@
 //! decision, 2026-12-05): which pixels share a wave, and so which is first, is the hardware's
 //! choice on the console and on the device alike, and the device subgroup's first active
 //! invocation is a lane the console could have put first. A wave of 64 is two subgroups, and
-//! where a vertex program's lanes sit in its wave isn't known: those stay refused.
+//! where a vertex program's lanes sit in its wave isn't known: those stay refused, but where
+//! EXEC is every lane of a compute or mesh program's wave, the first lane is its lane 0, whose
+//! value is computed again from its thread number (`lanes/first.rs`).
+
+mod first;
+mod wrote;
 
 use std::collections::HashSet;
 
@@ -39,20 +46,16 @@ use crate::model::{Error, Input, Instruction, ShaderStage, ValueId, ValueKind, V
 use crate::translate::Translator;
 
 impl Translator<'_> {
-    /// Conditions 1 and 2 above.
-    fn every_lane_on_wrote(&self, exec: ValueId, condition: ValueId) -> bool {
-        self.not_empty == Some(exec) && self.implies(exec, condition)
-    }
-
     /// Whether a value is the same in every lane that could be read: it is made only of
-    /// constants, the dispatch's words, the group's numbers, and selects whose old value can
-    /// be dropped. Any other select counts with its condition and both of its values.
+    /// constants, the dispatch's words, the group's and the wave's numbers, descriptors the
+    /// draw works out, and selects whose old value can be dropped. Any other select counts
+    /// with its condition and both of its values.
     ///
-    /// Memory doesn't count, whatever its address. A wave loads a word once, and each thread
-    /// here loads it itself. Another thread, or other work on the GPU, can write it between
-    /// two of those loads, and nothing here shows that a buffer isn't written: another
-    /// binding may be the same memory. A `TableWord` is the dispatch's, read before it starts.
-    /// With no `exec`, every lane could be read, and no select's old value is dropped.
+    /// A wave loads a word once, and each thread here loads it itself, so memory counts only
+    /// where nothing can write it between those loads: a load from a place the same in every
+    /// lane, in a program that writes no memory (`translate/unwritten_memory.rs`, which the
+    /// caller's `note_quiet` holds it to). A `TableWord` is the dispatch's, read before it
+    /// starts. With no `exec`, every lane could be read, and no select's old value is dropped.
     pub(super) fn same_in_every_lane(
         &self,
         value: ValueId,
@@ -70,7 +73,16 @@ impl Translator<'_> {
                 | ValueKind::Flag(_)
                 | ValueKind::UserData(_)
                 | ValueKind::TableWord(_)
-                | ValueKind::Input(Input::GroupId(_)) => {}
+                | ValueKind::Input(Input::GroupId(_) | Input::MeshWaveInfo)
+                | ValueKind::Buffer { .. }
+                | ValueKind::BuiltBuffer { .. }
+                | ValueKind::Image { .. }
+                | ValueKind::BuiltImage { .. }
+                | ValueKind::Sampler { .. }
+                | ValueKind::BuiltSampler { .. }
+                | ValueKind::FetchedBuffer { .. }
+                | ValueKind::FetchedWord { .. } => {}
+                kind if let Some(place) = self.memory_place(kind) => open.extend(place),
                 // Shared memory no thread writes until the next barrier (`quiet_shared.rs`).
                 ValueKind::SharedWord { dword } if self.quiet_shared() => open.push(*dword),
                 // Condition 3 is the second half.
@@ -107,6 +119,7 @@ impl Translator<'_> {
         self.check_word(instruction, instruction.sources[0])?;
         let exec = self.in_exec()?;
         let mut value = self.fetch(instruction, instruction.sources[0])?;
+        let mut conditions = Vec::new();
         while let ValueKind::Select {
             condition, if_true, ..
         } = self.program.value(value)?.kind
@@ -114,16 +127,30 @@ impl Translator<'_> {
             if !self.every_lane_on_wrote(exec, condition) {
                 break;
             }
+            conditions.push(condition);
             value = if_true;
         }
         let is_word = self.program.value(value)?.ty == ValueType::U32;
         if is_word && self.same_in_every_lane(value, Some(exec))? {
-            self.note_quiet(value, instruction.offset);
+            // The conditions' parts that are the same in every lane may read memory too.
+            for read in conditions.into_iter().chain([value]) {
+                self.note_quiet(read, instruction.offset);
+            }
             return self.write(instruction, instruction.destination, value);
         }
         let wave32 = self.binary.registers.wave_size == WAVE32_LANES;
         let pixel = self.binary.stage == ShaderStage::Pixel;
         if !is_word || !wave32 || !(pixel || self.binary.stage == ShaderStage::Compute) {
+            // Where the first lane is the wave's lane 0, its own value (`lanes/first.rs`).
+            let register = self.fetch(instruction, instruction.sources[0])?;
+            let first = match is_word {
+                true => self.at_first_lane(register)?,
+                false => None,
+            };
+            if let Some(first) = first {
+                self.note_quiet(first, instruction.offset);
+                return self.write(instruction, instruction.destination, first);
+            }
             let reason = "the value may differ between lanes, and one lane is followed";
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }

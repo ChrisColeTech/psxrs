@@ -43,6 +43,26 @@ fn a_wave_of_64_is_refused() {
     assert!(reason.contains("may differ between lanes"), "{reason}");
 }
 
+/// With every lane on, a wave of 64 of a group program reads its lane 0: the value computed
+/// again with lane 0's thread number (`lanes/first.rs`), no subgroup operation. It was refused
+/// before as "may differ between lanes". The device run is `gpu gfx10_first_lane`.
+#[test]
+fn a_wave_of_64_with_every_lane_on_reads_its_lane_0() {
+    let module =
+        compile_dispatch(&first_lane_program::binary_all_on()).unwrap_or_else(|e| panic!("{e}"));
+    let values = module.program().values.iter();
+    let lane_reads = values.filter(|value| {
+        matches!(
+            value.kind,
+            ValueKind::FirstOn { .. } | ValueKind::Shuffle { .. }
+        )
+    });
+    assert_eq!(lane_reads.count(), 0);
+    if let Some(Err(message)) = support::validate(module.words_to_validate()) {
+        panic!("spirv-val: {message}");
+    }
+}
+
 /// A pixel program's wave of 32 reads the first invocation on in its device subgroup (the
 /// lead's decision of 2026-12-05).
 #[test]
