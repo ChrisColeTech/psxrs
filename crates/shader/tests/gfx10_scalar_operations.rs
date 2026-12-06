@@ -91,6 +91,21 @@ fn a_wave_of_32_keeps_its_masks_in_one_register() {
         let error = compile(&pixel(words, 64)).expect_err("refused").to_string();
         assert!(error.contains("which nothing has written"), "{error}");
     }
+    // A mask in VCC's high half, moved and selected as a mask: v_cmp_lt_u32_sdwa vcc_hi, v0,
+    // v1; s_mov_b32 s9, vcc_hi; v3 = s9 ? v2 : v0; s_cmp_lt_u32 s0, s1; s_cselect_b32 s10,
+    // vcc_hi, 0; v3 = s10 ? v1 : v3.
+    let saved = [
+        0x7d82_02f9,
+        0x0606_eb00,
+        0xbe89_036b,
+        0xd501_0003,
+        0x0026_0500,
+        0xbf0a_0100,
+        0x850a_806b,
+        0xd501_0003,
+        0x002a_0303,
+    ];
+    check("a mask in VCC's high half", &saved, 32);
 }
 
 /// A word used as a mask is the lane's bit, and only a compute or mesh program knows the

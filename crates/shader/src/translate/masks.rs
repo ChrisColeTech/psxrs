@@ -54,11 +54,13 @@ impl Translator<'_> {
         }
     }
 
-    /// Whether a register currently holds a lane bit.
+    /// Whether a register currently holds a lane bit. In a wave of 32, VCC_HI is one more
+    /// SGPR, which a mask operation may write a whole mask to (`s_andn1_saveexec_b32 vcc_hi`).
     pub(super) fn holds_mask(&self, operand: Operand) -> bool {
         let slot = match operand {
             Operand::Sgpr(index) => self.registers.sgpr.get(usize::from(index)),
             Operand::VccLo => Some(&self.registers.vcc),
+            Operand::VccHi if self.wave32() => Some(&self.registers.vcc_hi),
             Operand::ExecLo => Some(&self.registers.exec),
             _ => None,
         };

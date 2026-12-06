@@ -85,6 +85,11 @@ pub struct ShaderRegisters {
     /// binding; a binding not listed holds floats. The dispatch reads them from its T#s and
     /// compiles again when they differ.
     pub texel_numbers: Vec<(u32, TexelNumber)>,
+    /// What each formatted store through a V# in a table stores for, by the store's
+    /// byte offset: the V#'s swizzle bit and fourth word (`BuiltFormat::words`). A store not
+    /// listed is compiled for words of 0; the dispatch works its V# out and compiles again
+    /// when they differ.
+    pub store_formats: Vec<(usize, [u32; 2])>,
     /// A mesh program's workgroup and output limits; `Some` exactly for `ShaderStage::Mesh`.
     pub mesh: Option<MeshShape>,
 }
@@ -118,6 +123,7 @@ impl ShaderRegisters {
             untyped_formats: Vec::new(),
             untyped_planning: false,
             texel_numbers: Vec::new(),
+            store_formats: Vec::new(),
             mesh: None,
         }
     }
