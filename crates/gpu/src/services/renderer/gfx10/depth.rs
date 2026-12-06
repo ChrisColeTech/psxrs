@@ -11,6 +11,10 @@
 //! write and the conditional colour writes **off**. What else it has (less or equal, both
 //! stencil compares always, separate back faces) belongs to tests that are off.
 //!
+//! **The stencil test** reads `DB_STENCIL_CONTROL` (`0x10b`) and the front and back reference
+//! words (`0x10c`, `0x10d`) as the PS4 path does (`model::stencil_state`), with or without
+//! the depth test; GTA VI's `0x700771` is a stencil test with the depth test off.
+//!
 //! **A clear** (`DB_RENDER_CONTROL` bits 0 and 1) writes the clear values where the draw
 //! covers, and no test can stop it. It is drawn as AnyPS5 does: depth passes always, and the
 //! viewport gives every pixel the clear depth. rps5e clears the draw's scissor rectangle,
@@ -30,7 +34,12 @@ use crate::constants::gfx10_draw::*;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{BLOCK_BYTES, DEPTH_BLOCKS, Format, Layout, Target};
 use crate::model::pipeline_state::DepthTest;
+use crate::model::stencil_state;
 use crate::services::renderer::request::{DepthSpec, TargetSpec};
+use crate::services::renderer::stencil;
+
+/// The stencil state of front and back faces.
+type Faces = (vk::StencilOpState, vk::StencilOpState);
 
 const STENCIL_TEST: u32 = 1;
 const DEPTH_TEST: u32 = 2;
@@ -49,7 +58,7 @@ pub(super) struct Depth {
     pub spec: DepthSpec,
     pub target: Target,
     pub test: DepthTest,
-    pub stencil: Option<(vk::StencilOpState, vk::StencilOpState)>,
+    pub stencil: Option<Faces>,
     /// The depth every pixel gets, in a draw that clears.
     pub clear: Option<f32>,
     pub htile: Option<Use>,
@@ -76,11 +85,10 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
     if !clears && control & (STENCIL_TEST | DEPTH_TEST | BOUNDS_TEST | CONDITIONAL_COLOR) == 0 {
         return Ok(None);
     }
-    let unbuilt = BOUNDS_TEST | CONDITIONAL_COLOR | if clears { 0 } else { STENCIL_TEST };
-    if control & unbuilt != 0 {
+    if control & (BOUNDS_TEST | CONDITIONAL_COLOR) != 0 {
         return refuse(format!(
-            "a stencil test, a depth bounds test or conditional colour writes: context \
-             register {DEPTH_CONTROL:#x} is {control:#x}"
+            "a depth bounds test or conditional colour writes: context register \
+             {DEPTH_CONTROL:#x} is {control:#x}"
         ));
     }
     let target = surface(reader)?;
@@ -109,16 +117,19 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
         },
         target,
         test: DepthTest {
-            test: true,
-            write: control & DEPTH_WRITE != 0,
+            test: control & DEPTH_TEST != 0,
+            write: control & (DEPTH_TEST | DEPTH_WRITE) == DEPTH_TEST | DEPTH_WRITE,
             compare: control >> 4 & 7,
-            stencil: false,
+            stencil: control & STENCIL_TEST != 0,
         },
         stencil: None,
         clear: None,
         htile,
     };
-    if clears {
+    if !clears {
+        depth.stencil = tested_stencil(reader, control)?;
+    } else {
+        (depth.test.test, depth.test.stencil) = (true, false);
         let value = reader.float(DEPTH_CLEAR)?;
         if !(0.0..=1.0).contains(&value) {
             return refuse(format!("a depth clear to {value}"));
@@ -137,6 +148,21 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
         (depth.stencil, depth.clear) = (Some((face, face)), Some(value));
     }
     Ok(Some(depth))
+}
+
+/// The stencil test's state for both faces, or `None` when it is off. Operations the device
+/// can't do as the console does are refused by name (`renderer::stencil`).
+fn tested_stencil(reader: Reader<'_>, control: u32) -> Result<Option<Faces>, Error> {
+    if control & STENCIL_TEST == 0 {
+        return Ok(None);
+    }
+    let operations = reader.get(STENCIL_CONTROL)?;
+    let references = [
+        reader.get(STENCIL_CONTROL + 1)?,
+        reader.get(STENCIL_CONTROL + 2)?,
+    ];
+    let read = stencil_state::from_words(control, operations, references);
+    read.as_ref().map(stencil::state).transpose()
 }
 
 fn surface(reader: Reader<'_>) -> Result<Target, Error> {

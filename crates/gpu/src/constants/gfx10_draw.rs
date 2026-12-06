@@ -24,6 +24,9 @@ pub const GENERIC_SCISSOR: usize = 0x090;
 pub const VIEWPORT_SCISSOR: usize = 0x094;
 pub const VIEWPORT_DEPTH: usize = 0x0b4;
 pub const BLEND_CONSTANTS: usize = 0x105;
+/// `DB_STENCIL_CONTROL`, then the front and back `DB_STENCILREFMASK` (rps5e
+/// `render/regs.rs:46-48`).
+pub const STENCIL_CONTROL: usize = 0x10b;
 pub const VIEWPORT: usize = 0x10f;
 pub const PIXEL_INPUTS: usize = 0x191;
 /// `SPI_PS_INPUT_CNTL_n`: the vertex program's attribute, and `FLAT_SHADE` (AnyPS5
