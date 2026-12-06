@@ -117,9 +117,10 @@ fn flags_and_fields_outside_the_table() {
         ),
         // image_load v[3:4], v4, s[0:7] dmask:0x1 dim:SQ_RSRC_IMG_1D tfe
         (&[0xf001_0100, 0x0000_0304], "image flags", "tfe"),
-        // exp mrtz v1, v2, v3, v4, and exp null with the same registers
-        (&[0xf800_008f, 0x0403_0201], "export target", "8"),
-        (&[0xf800_009f, 0x0403_0201], "export target", "9"),
+        // Exports to targets 10 and 17, which no hardware target is (mrtz and null, 8 and 9,
+        // are read: `gfx10_depth_export`).
+        (&[0xf800_00af, 0x0403_0201], "export target", "10"),
+        (&[0xf800_011f, 0x0403_0201], "export target", "17"),
         // Below, words no assembler writes. A buffer load with tfe:
         (&[0xe030_1000, 0x8080_0001], "buffer flags", "tfe"),
         // the volume sample of the decode tests as a 1D one, which has no second address dword:

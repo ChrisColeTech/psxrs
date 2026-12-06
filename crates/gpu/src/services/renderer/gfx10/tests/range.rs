@@ -197,7 +197,7 @@ fn what_could_change_or_show_the_depth_is_refused() {
         (context(0x1b3, &[0x402, 0x402]), "0x1b3 is 0x402"),
         (context(0x1c4, &[1]), "a depth export"),
         (context(0x203, &[0x11]), "0x203"),
-        (exporting, "target 8 is not read"),
+        (exporting, "a depth export without the program's Z format"),
         (context(0x3, &[1 << 16]), "0x3"),
         (context(0xb4, &[(-1f32).to_bits()]), "the least depth"),
         (context(0xb5, &[2f32.to_bits()]), "the greatest depth"),
