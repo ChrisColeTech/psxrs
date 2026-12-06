@@ -1763,7 +1763,22 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
 5. **Bindless tables:** none printed in b2 or b3 (no draw with a table was reached before the
    stop).
 
-**Handover.** Once the mesh-program row lands, merge it and run `gta6-play` again: the opening
+6. **The gpu side of the mesh draw (W-MESH, lead's split: shader agent owns the Mesh stage).**
+   `d016b603`: `VK_EXT_mesh_shader` turned on where listed, with its workgroup and output
+   limits (`platform/mesh.rs`); a request with a mesh program builds a pipeline with no vertex
+   input or assembly, its set on the mesh stage (`render/layouts.rs`, `pipeline.rs`), and draws
+   `vkCmdDrawMeshTasksEXT(count, instances, 1)` (`render/mesh_draw.rs`; AnyPS5
+   `Draw.cpp:1889-1910`). `renderer/gfx10/mesh.rs`: `GS_FAST_LAUNCH` 1 is a mesh draw, an
+   indexed one and other modes refused by name. `a12bc52c` (after the stub `5f312873`): the
+   request holds the program's `MeshShape`, checked against the device's limits; a
+   fast-launch draw must have a mesh program and only it may. `af5d78a5`: the vertex program
+   of a fast-launch draw is given `0x1ff`/`0x2d3`, which its shape is made from.
+7. **m1** (`a12bc52c`): the first draw after the load stopped at 506 s on
+   `GE_MAX_OUTPUT_PER_SUBGROUP: no register 0x1ff` (fixed in `af5d78a5`). **m2**: at 580.3 s
+   the same draw (92176903) gets its shape and stops in the vertex fetch plan's decode:
+   `s_branch: the program does not end at s_endpgm (word 0x213)`, byte 0x84c: a shader row.
+
+**Handover.** Once the mesh translation lands, merge it and run `gta6-play` again: the opening
 (`opening` shots to 1,000 s), then movement presses.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
