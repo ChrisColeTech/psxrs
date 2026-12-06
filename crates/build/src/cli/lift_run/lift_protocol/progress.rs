@@ -14,6 +14,8 @@ use os::{Args, RegistryError, Value};
 use super::called::Called;
 use super::trace;
 
+mod flags;
+
 const INTERVAL_MS: u64 = 10_000;
 const PATH_LIMIT: usize = 1024;
 
@@ -65,7 +67,9 @@ pub(super) fn record(
     };
     let now = progress.start.elapsed().as_millis() as u64;
     let line = file_line(library, nid, thread, args, result);
-    if let Some(line) = line.or_else(|| amm_line(library, nid, (thread, caller), args)) {
+    let line = line.or_else(|| amm_line(library, nid, (thread, caller), args));
+    let at = (thread, caller);
+    if let Some(line) = line.or_else(|| flags::line((library, nid), at, args, result, took)) {
         trace::write(&format!("lift progress {now} ms: {line}\n"));
     }
     let mut shown = String::new();

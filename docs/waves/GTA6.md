@@ -1426,12 +1426,28 @@ wrapper, so the reported site is the wrapper's, not its caller's); `800007100` f
 `144492f16` times out every 13 ms with no signal at any time (a 13 ms tick, steady at the
 menus too).
 
+**v13 (event-flag lines, `progress/flags.rs`: any wait of 1 s or more, then every set of
+its flag).** Thread 18 waits on **flag `0xfe`** (pattern 1, mode 0x21, a timeout of nearly
+2^32 us: in effect none) and is woken by a set, never a timeout. **The only setter is main
+thread 1, from `0x1411cc1d8`**, about every 35 ms at the menus. In the load thread 1 sets it
+84-87 s, then **not at all from 88 s to 115 s**, and resumes at 115-121 s (hundreds of sets),
+exactly when the AMM submissions come back. Meanwhile thread 1 is blocked in its read poll
+(`1483f97f4`): its APR read waits on a counter that only an AMM `WriteCounter` from thread 18
+or 21 (21's are 8-byte, counter-only submissions) writes, and thread 18 runs only when
+thread 1 sets `0xfe`. A cycle in our run, broken after about 28 s by something not yet seen
+(thread 21's counter writes at 100-101 s are the candidates). The counter forms match rps5e
+(plain store, 32-bit; other forms refused by name), so the counters' semantics are not it.
+
 **Handover (next, in order).**
-1. Who sets thread 18's event flag (waited at `148ae6ef4`): read the wait's arguments there
-   (flag id, pattern, timeout) and find the guest's `sceKernelSetEventFlag` calls on that id,
-   or a system source (a GPU/flip/vblank event, an AGC label callback) that psxrs does not
-   deliver. If it is a missed system event, deliver it; the AMM bursts should then follow
-   the loader's reads and the load shorten.
+1. Break the cycle at its real cause. Questions, cheapest first: (a) what thread 1 polls on
+   at `1483f97f4` exactly (its APR submission's commands: which counter and value it waits
+   for) and which AMM submission writes that value (thread 18's maps or thread 21's
+   8-byte writes); (b) what wakes thread 21 (semaphore at `14841653d`, about 2 ms
+   timeouts) and why its writes arrive at 100 s, not at once; (c) whether on the console the
+   AMM side runs before the read is submitted (an ordering the engines change: our APR and
+   AMM engines are separate threads that run as soon as work arrives; a submission queued
+   while a head of the same priority blocks waits behind it). Disassemble `1483f9700`-
+   `1483fa700` (the read helper, `1483fa5d3` is its AMM submit) from the eboot.
 2. The render thread's 100 ms: the in-image condition report shows the wrapper's site; give
    `sync_watch` the caller's caller (one frame up the guest stack) to name the waiting code,
    or read `144492ecb`'s callers from the v10 `lift thread running` stack of thread 19
