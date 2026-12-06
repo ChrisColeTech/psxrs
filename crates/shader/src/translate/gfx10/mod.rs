@@ -100,6 +100,12 @@ impl Translator<'_> {
                 self.logic32(instruction, rule, wide)
             }
             ("sop1", sop1::S_NOT_B32) => self.not32(instruction),
+            ("sop1", sop1::S_GETPC_B64) => self.program_address(instruction),
+            ("sop1", sop1::S_FF1_I32_B32 | sop1::S_FF1_I32_B64)
+                if self.waterfall_first_remaining(instruction) =>
+            {
+                Ok(())
+            }
             ("sop1", sop1::S_WQM_B32) => self.whole_quads32(instruction),
             ("sop1", number @ (sop1::S_QUADMASK_B32 | sop1::S_QUADMASK_B64)) => {
                 self.quad_mask(instruction, number)

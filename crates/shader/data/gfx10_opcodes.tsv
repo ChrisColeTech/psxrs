@@ -59,11 +59,13 @@ sop1	10	s_wqm_b64	2	2	-
 sop1	11	s_brev_b32	1	1	-
 sop1	15	s_bcnt1_i32_b32	1	1	-
 sop1	19	s_ff1_i32_b32	1	1	-
+sop1	20	s_ff1_i32_b64	1	2	-
 sop1	21	s_flbit_i32_b32	1	1	-
 sop1	25	s_sext_i32_i8	1	1	-
 sop1	26	s_sext_i32_i16	1	1	-
 sop1	27	s_bitset0_b32	1	1	-
 sop1	29	s_bitset1_b32	1	1	-
+sop1	31	s_getpc_b64	2	-	-
 sop1	36	s_and_saveexec_b64	2	2	-
 sop1	37	s_or_saveexec_b64	2	2	-
 sop1	38	s_xor_saveexec_b64	2	2	-

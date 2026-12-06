@@ -90,6 +90,11 @@ impl Translator<'_> {
     }
 
     pub(super) fn read_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        // A waterfall loop's read of the first lane that remains: the lane's own value.
+        if self.waterfall_start(instruction) {
+            let own = self.read(instruction, instruction.sources[0])?;
+            return self.write(instruction, instruction.destination, own);
+        }
         let register = self.vgpr_number(instruction, instruction.sources[0])?;
         let lane = self.lane_number(instruction, instruction.sources[1])?;
         if let Some(kept) = self.registers.lanes.get(&(register, lane)).copied() {

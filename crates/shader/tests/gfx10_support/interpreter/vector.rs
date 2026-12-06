@@ -192,8 +192,10 @@ impl Machine<'_> {
             let holds = self.on() && compare(outcome, words[0], words[1]);
             return self.set_mask(Self::number(destination.register), u64::from(holds));
         }
-        // The only lane that can be on is the one followed. With none on, lane 0 is read.
-        if name == "v_readfirstlane_b32" {
+        // Only lane 0, the one followed, can be on and has registers; with none on, it is read.
+        if name == "v_readfirstlane_b32" || name == "v_readlane_b32" {
+            let other = name == "v_readlane_b32" && words[1] & 63 != 0;
+            assert!(!other, "{name} of a lane this interpreter lacks");
             self.scalar[Self::number(destination.register)] = words[0];
             return;
         }

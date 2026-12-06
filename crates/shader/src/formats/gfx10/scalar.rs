@@ -66,8 +66,11 @@ pub(super) fn decode(
                 instruction.destination = Some(output);
             }
             let mut sources = Sources::new(reader, site);
-            let input = sources.scalar_operand(bits(word, 0, 8), first)?;
-            instruction.sources.push(input);
+            // `s_getpc_b64` reads no source.
+            if first > 0 {
+                let input = sources.scalar_operand(bits(word, 0, 8), first)?;
+                instruction.sources.push(input);
+            }
             if second > 0 {
                 let input = sources.scalar_operand(bits(word, 8, 8), second)?;
                 instruction.sources.push(input);

@@ -149,6 +149,70 @@ fn llvms_shape_is_refused_when_the_body_touches_its_masks() {
     );
 }
 
+/// GTA VI's third shape: `s_mov_b64 s[6:7], exec`; the loop `s_ff1_i32_b64 s8, s[6:7]`,
+/// `v_readlane_b32 s16, v5, s8`, `v_cmp_eq_u32_sdwa s[10:11], s16, v5`, `s_and_saveexec_b64
+/// s[12:13], s[10:11]`, `s_cbranch_execz` to the end, `s_mov_b32 m0, s16`, `v_movrels_b32
+/// v0, v10`, then `s_andn2_b64 s[6:7], s[6:7], s[10:11]`, `s_mov_b64 exec, s[12:13]`,
+/// `s_cbranch_scc1` back.
+const FIRST_REMAINING64: [u32; 14] = [
+    0xbe86_047e,
+    0xbe88_1406,
+    0xd760_0010,
+    0x0200_1105,
+    0x7d84_0af9,
+    0x0686_8a10,
+    0xbe8c_240a,
+    0xbf88_0002,
+    0xbefc_0310,
+    0x7e00_870a,
+    0x8a86_0a06,
+    0xbefe_040c,
+    0xbf85_fff4,
+    0xbf80_0000,
+];
+/// The same in a wave of 32 (`s_ff1_i32_b32`, VCC, `exec_lo`).
+const FIRST_REMAINING32: [u32; 12] = [
+    0xbe86_037e,
+    0xbe88_1306,
+    0xd760_0010,
+    0x0200_1105,
+    0x7d84_0a10,
+    0xbe8c_3c6a,
+    0xbf88_0002,
+    0xbefc_0310,
+    0x7e00_870a,
+    0x8a06_6a06,
+    0xbefe_030c,
+    0xbf85_fff5,
+];
+
+#[test]
+fn the_first_remaining_shape_runs_its_body_once_with_the_lanes_own_value() {
+    let program = agree(&[&FILL[..], &FIRST_REMAINING64].concat());
+    if let Some(Err(message)) = support::validate(&program.compiled.spirv) {
+        panic!("spirv-val: {message}");
+    }
+    let mut binary = exporting(&[&FILL[..], &FIRST_REMAINING32].concat());
+    binary.registers.wave_size = 32;
+    let program = Program::new(binary);
+    for seed in 0..64 {
+        let compared = program.compare(&World::new(seed, 16));
+        compared.unwrap_or_else(|text| panic!("seed {seed}: {text}"));
+    }
+    // What remains starts empty (s_mov_b64 s[6:7], 0), not EXEC: refused.
+    let mut words = FIRST_REMAINING64.to_vec();
+    words[0] = 0xbe86_0480;
+    let error = compile(&exporting(&[&FILL[..], &words].concat())).expect_err("refused");
+    assert!(
+        error.to_string().contains("aren't EXEC at its start"),
+        "{error}"
+    );
+    // After the loop the first lane's number holds nothing readable: v_mov_b32 v0, s8.
+    let read = [&FILL[..], &FIRST_REMAINING64, &[0x7e00_0208]].concat();
+    let error = compile(&exporting(&read)).expect_err("refused").to_string();
+    assert!(error.contains("a waterfall loop's last lanes"), "{error}");
+}
+
 #[test]
 fn a_scalar_the_body_wrote_is_refused_after_the_loop() {
     // v_mov_b32 v0, s8; v_mov_b32 v0, m0.
