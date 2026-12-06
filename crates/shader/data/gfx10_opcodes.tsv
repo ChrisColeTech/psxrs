@@ -54,6 +54,7 @@ sop1	5	s_cmov_b32	1	1	-
 sop1	6	s_cmov_b64	2	2	-
 sop1	7	s_not_b32	1	1	-
 sop1	8	s_not_b64	2	2	-
+sop1	9	s_wqm_b32	1	1	-
 sop1	10	s_wqm_b64	2	2	-
 sop1	11	s_brev_b32	1	1	-
 sop1	15	s_bcnt1_i32_b32	1	1	-
@@ -71,6 +72,8 @@ sop1	40	s_orn2_saveexec_b64	2	2	-
 sop1	41	s_nand_saveexec_b64	2	2	-
 sop1	42	s_nor_saveexec_b64	2	2	-
 sop1	43	s_xnor_saveexec_b64	2	2	-
+sop1	44	s_quadmask_b32	1	1	-
+sop1	45	s_quadmask_b64	2	2	-
 sop1	52	s_abs_i32	1	1	-
 sop1	55	s_andn1_saveexec_b64	2	2	-
 sop1	56	s_orn1_saveexec_b64	2	2	-

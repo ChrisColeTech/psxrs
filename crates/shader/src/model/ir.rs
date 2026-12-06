@@ -93,6 +93,12 @@ pub enum ValueKind {
         value: ValueId,
         vertical: bool,
     },
+    /// `s_quadmask` of a lane mask: bit `q` is set when a lane of the wave's quad `q` has its
+    /// bit. Which quad of the wave a lane is in is the hardware's packing, which no
+    /// invocation knows, so the word is never emitted: a program that uses it is refused.
+    WaveQuads {
+        mask: ValueId,
+    },
     /// What `value` holds in invocation `lane` of this invocation's device subgroup
     /// (`Input::SubgroupLane` numbers them), the register as that lane has it
     /// (`translate/dpp.rs`). Every invocation of the subgroup computes it together.

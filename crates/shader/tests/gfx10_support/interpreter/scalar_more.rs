@@ -177,6 +177,17 @@ impl Machine<'_> {
             "s_not_b32" => (!a, !a != 0),
             "s_brev_b32" => (a.reverse_bits(), self.scc),
             "s_bcnt1_i32_b32" => (a.count_ones(), a != 0),
+            // A quad is four bits: all set when one is, or one result bit for each.
+            "s_wqm_b32" => {
+                let value = (0..8).fold(0, |all, q| {
+                    all | (u32::from(a >> (4 * q) & 15 != 0) * 15) << (4 * q)
+                });
+                (value, value != 0)
+            }
+            "s_quadmask_b32" => {
+                let value = (0..8).fold(0, |all, q| all | u32::from(a >> (4 * q) & 15 != 0) << q);
+                (value, value != 0)
+            }
             "s_ff1_i32_b32" => (if a == 0 { u32::MAX } else { a.trailing_zeros() }, self.scc),
             "s_flbit_i32_b32" => (if a == 0 { u32::MAX } else { a.leading_zeros() }, self.scc),
             "s_sext_i32_i8" => (i32::from(a as i8) as u32, self.scc),

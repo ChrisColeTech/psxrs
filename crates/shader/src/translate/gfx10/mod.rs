@@ -23,6 +23,7 @@ mod layer;
 mod pack;
 mod packed;
 mod permlane;
+mod quad_mask;
 mod scalar;
 mod scalar_bits;
 mod scalar_math;
@@ -95,6 +96,10 @@ impl Translator<'_> {
                 self.logic32(instruction, rule, wide)
             }
             ("sop1", sop1::S_NOT_B32) => self.not32(instruction),
+            ("sop1", sop1::S_WQM_B32) => self.whole_quads32(instruction),
+            ("sop1", number @ (sop1::S_QUADMASK_B32 | sop1::S_QUADMASK_B64)) => {
+                self.quad_mask(instruction, number)
+            }
             ("sop1", number) if exec::exec_rule(number).is_some() => {
                 let rule = exec::exec_rule(number).ok_or_else(|| self.untranslated(instruction))?;
                 self.exec_update(instruction, rule)
