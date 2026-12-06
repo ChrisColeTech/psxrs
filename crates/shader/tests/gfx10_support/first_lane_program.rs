@@ -54,6 +54,25 @@ pub fn expected_all_on(thread: u32) -> u32 {
     3 * (thread / 64 * 64)
 }
 
+/// The program with lanes 0-7 off for a write of 5 (`v_cmpx_lt_u32 7, v0`; `v_mov_b32 v1,
+/// 5`), then EXEC every lane again before the read: the wave's lane 0 keeps 3 times its number
+/// where it was off.
+pub fn words_restored() -> Vec<u32> {
+    let all = words(true);
+    let body = [all[0], all[1], 0x7e02_0285, all[4], all[2], all[3], all[5]];
+    body.into_iter().chain(all[6..].iter().copied()).collect()
+}
+
+/// What thread `thread` of the restored program stores: its wave's lane 0's v1.
+pub fn expected_restored(thread: u32) -> u32 {
+    let first = thread / 64 * 64;
+    if first >= OFF_BELOW { 5 } else { 3 * first }
+}
+
+pub fn binary_restored() -> ShaderBinary {
+    with_words(words_restored(), 64, GROUP_ALL_ON)
+}
+
 pub fn binary(wave: u32) -> ShaderBinary {
     with_words(words(wave == 64), wave, GROUP)
 }

@@ -154,18 +154,16 @@ fn a_dispatch_that_ends_inside_a_group_has_its_size_in_the_word_block() {
     assert!(!has_number(&whole));
 }
 
+/// With EXEC every lane, a wave of 64 reads its lane 0 (`gfx10_first_lane`, which checks the
+/// value it gives); with only some lanes on, which lane is first isn't known.
 #[test]
 fn the_first_lane_of_a_value_that_differs_between_lanes_is_refused() {
-    // v_readfirstlane_b32 s4, v0; v_mov_b32 v0, s4. First v0 is the thread's number. Then
-    // only some lanes have set it: v_mov_b32 v1, s0; v_cmpx_gt_u32 0x20, v0 (a literal);
-    // v_mov_b32 v0, s0; s_mov_b64 exec, -1.
-    let read = [0x7e08_0500, 0x7e00_0204];
-    let masked = [0x7da8_00ff, 0x20, 0x7e00_0200, 0xbefe_04c1];
-    for start in [&[][..], &masked] {
-        let error = compile_dispatch(&binary(&[start, &read, &STORE_V0].concat(), 4));
-        let error = error.expect_err("differs").to_string();
-        assert!(error.contains("may differ between lanes"), "{error}");
-    }
+    // v_cmpx_gt_u32 0x20, v0 (a literal): lanes 0-31 on; v_readfirstlane_b32 s4, v0;
+    // v_mov_b32 v0, s4. v0 is the thread's number.
+    let read = [0x7da8_00ff, 0x20, 0x7e08_0500, 0x7e00_0204];
+    let error = compile_dispatch(&binary(&[&read[..], &STORE_V0].concat(), 4));
+    let error = error.expect_err("differs").to_string();
+    assert!(error.contains("may differ between lanes"), "{error}");
     // In all of them it's the same: v_mov_b32 v0, s0.
     let same = [&[0x7e00_0200][..], &read, &STORE_V0].concat();
     assert!(compile_dispatch(&binary(&same, 4)).is_ok());
