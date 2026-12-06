@@ -5,7 +5,7 @@ use ash::vk;
 use std::sync::Arc;
 
 use crate::model::descriptors::Texture;
-use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
+use crate::model::pipeline_state::{DepthTest, Raster, Scissor, Viewport};
 use crate::model::tiling::Surface;
 use crate::services::kept::Shared;
 pub(crate) use crate::services::platform::KeptTexture;
@@ -14,7 +14,7 @@ mod stored_key;
 pub(crate) use stored_key::StoredKey;
 #[path = "target_spec.rs"]
 mod target_spec;
-pub(crate) use target_spec::{DepthSpec, TargetSpec};
+pub(crate) use target_spec::{ColorSpec, DepthSpec, TargetSpec};
 
 /// One vertex attribute with the bytes of the buffer it is read from.
 pub(crate) struct VertexStream {
@@ -142,10 +142,10 @@ pub(crate) struct StageRequest {
 }
 
 pub(crate) struct DrawRequest {
-    /// `None` draws depth and stencil only.
-    pub color: Option<TargetSpec>,
-    /// What new targets hold before their first draw, zeros if `None` (`gfx10/*_start.rs`).
-    pub color_start: Option<[f32; 4]>,
+    /// The colour outputs, by export index, each to its own target; none draws depth and
+    /// stencil only.
+    pub colors: Vec<ColorSpec>,
+    /// What a new depth target holds before its first draw, zeros if `None` (`gfx10/*_start.rs`).
     pub depth_start: Option<(f32, u32)>,
     pub depth: Option<DepthSpec>,
     /// The area both targets cover.
@@ -170,9 +170,6 @@ pub(crate) struct DrawRequest {
     pub viewport: Viewport,
     pub scissor: Scissor,
     pub raster: Raster,
-    pub blend: Blend,
-    pub blend_factors: [vk::BlendFactor; 4],
-    pub blend_functions: [vk::BlendOp; 2],
     pub blend_constants: [f32; 4],
     pub depth_test: DepthTest,
 }

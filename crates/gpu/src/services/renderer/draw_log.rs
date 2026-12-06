@@ -127,14 +127,24 @@ fn wanted() -> bool {
 
 /// One line for one draw.
 fn line(request: &DrawRequest) -> String {
-    let color = request
-        .color
-        .map_or("no colour target".to_owned(), |target| {
-            format!(
-                "into {:#x} {}x{} level {} of {}",
-                target.address, target.width, target.height, target.level, target.levels
-            )
-        });
+    let colors = request.colors.iter().map(|color| {
+        let target = color.target;
+        format!(
+            "export {} into {:#x} {}x{} level {} of {}, blend {:?}",
+            color.index,
+            target.address,
+            target.width,
+            target.height,
+            target.level,
+            target.levels,
+            color.blend
+        )
+    });
+    let colors: Vec<String> = colors.collect();
+    let color = match colors.is_empty() {
+        true => "no colour target".to_owned(),
+        false => colors.join(", "),
+    };
     let depth = request.depth.map_or(String::new(), |depth| {
         format!(
             ", depth {:#x} clear {:?} stencil clear {:?}",
@@ -145,14 +155,13 @@ fn line(request: &DrawRequest) -> String {
     let pixel = pixel.map_or("no pixel program".to_owned(), |it| stage("pixel", it));
     let streams: Vec<String> = request.streams.iter().map(vertices).collect();
     format!(
-        "{color}{depth}; {:?} x{} ({} instances); scissor {:?}; viewport {:?}; blend {:?}; {}; {}; \
+        "{color}{depth}; {:?} x{} ({} instances); scissor {:?}; viewport {:?}; {}; {}; \
          streams [{}]; indices {}",
         request.topology,
         request.count,
         request.instances,
         request.scissor,
         request.viewport,
-        request.blend,
         stage("vertex", &request.vertex),
         pixel,
         streams.join("; "),

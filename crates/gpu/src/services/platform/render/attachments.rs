@@ -10,21 +10,20 @@ use ash::vk;
 use super::Target;
 use crate::model::Error;
 use crate::services::platform::resources::{ImageView, ViewKey};
-use crate::services::renderer::request::DrawRequest;
+use crate::services::renderer::request::{DrawRequest, TargetSpec};
 
-/// The colour and the depth target's level views, `None` for a target of one level (or no
-/// target). The views are kept in `kept`.
+/// The view of each target the draw draws into, in `DrawRequest::drawn_into`'s order (its
+/// colour targets, then its depth target): the drawn level's for a target of more than one,
+/// else `None` (the image's own). The level views are kept in `kept`.
 pub(super) fn level_views(
     request: &DrawRequest,
     targets: &HashMap<u64, Target>,
     kept: &mut Vec<Arc<ImageView>>,
-) -> Result<[Option<vk::ImageView>; 2], Error> {
-    let specs = [request.color, request.depth.map(|depth| depth.target)];
-    let mut views = [None; 2];
-    for (slot, spec) in views.iter_mut().zip(specs) {
-        let Some(spec) = spec.filter(|spec| spec.levels > 1) else {
-            continue;
-        };
+) -> Result<Vec<Option<vk::ImageView>>, Error> {
+    let view = |spec: TargetSpec| {
+        if spec.levels == 1 {
+            return Ok(None);
+        }
         let at = spec.address;
         let missing = || Error::Driver(format!("no render target at {at:#x}"));
         let target = targets.get(&at).ok_or_else(missing)?;
@@ -37,8 +36,9 @@ pub(super) fn level_views(
             (0, 1),
         );
         let view = target.image.sampled_view(key)?;
-        *slot = Some(view.handle);
+        let handle = view.handle;
         kept.push(view);
-    }
-    Ok(views)
+        Ok(Some(handle))
+    };
+    request.drawn_into().map(view).collect()
 }

@@ -5,8 +5,46 @@
 
 use ash::vk;
 
-use super::super::super::requests::{AT, SIDE, device, draw};
+use super::super::super::requests::{AT, SIDE, device, draw, module};
 use super::read_bytes;
+use crate::services::renderer::request::StageRequest;
+
+/// Three exports: red to 0 and 1, blue to 2. Only 0 and 2 have a target, the second blue-first
+/// and blending (one plus one): each target holds its own export, and the export at 1 goes
+/// nowhere. Run with the validation layer.
+#[test]
+fn each_export_is_drawn_into_its_own_target() {
+    let Some(mut device) = device() else { return };
+    let mut code = Vec::new();
+    let colours = [[1.0f32, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]];
+    for (register, value) in (0..).zip(colours.as_flattened()) {
+        // v_mov_b32 v0 to v7, literal
+        code.extend([0x7e00_02ff | register << 17, value.to_bits()]);
+    }
+    // exp mrt0 v0-v3; exp mrt1 v0-v3; exp mrt2 v4-v7 done vm
+    code.extend([0xf800_000f, 0x0302_0100, 0xf800_001f, 0x0302_0100]);
+    code.extend([0xf800_182f, 0x0706_0504, 0xbf81_0000]);
+    let mut request = draw((AT, SIDE), colours[0], SIDE);
+    let pixel = module(shader::ShaderStage::Pixel, &code);
+    request.pixel = Some(StageRequest {
+        spirv: pixel,
+        bound: Vec::new(),
+    });
+    let other = AT + 0x10_0000;
+    let mut second = request.colors[0];
+    (second.index, second.target.address) = (2, other);
+    second.target.format = vk::Format::B8G8R8A8_UNORM;
+    second.blend.enabled = true;
+    second.factors = [vk::BlendFactor::ONE; 4];
+    request.colors.push(second);
+    device.draw(&request).expect("drawn");
+    for (address, texel) in [(AT, [255, 0, 0, 255]), (other, [255, 0, 0, 255])] {
+        let found = device.read_target(address, SIDE, SIDE).expect("read");
+        let found = found.expect("a target");
+        let texels = found.as_chunks::<4>().0;
+        assert!(texels.iter().all(|it| *it == texel), "{address:#x}");
+    }
+}
 
 /// A drawn target is taken whole, in its own bytes, and the device keeps it no longer: a
 /// second take and a read find nothing. Run with the validation layer.
@@ -21,7 +59,7 @@ fn a_taken_target_is_all_its_texels_and_then_gone() {
     ];
     for (format, texel) in formats {
         let mut request = draw((AT, SIDE), [1.0, 0.0, 128.0 / 255.0, 1.0], SIDE);
-        request.color.as_mut().expect("a target").format = format;
+        request.color_mut().target.format = format;
         device.draw(&request).expect("drawn");
         let taken = device.take_target(AT).expect("taken").expect("a target");
         assert_eq!(
@@ -45,7 +83,7 @@ fn a_draw_into_a_level_fills_only_that_level() {
     let Some(mut device) = device() else { return };
     let half = SIDE / 2;
     let mut request = draw((AT, half), [1.0, 0.0, 0.0, 1.0], half);
-    let color = request.color.as_mut().expect("a target");
+    let color = &mut request.color_mut().target;
     (color.width, color.height, color.levels, color.level) = (SIDE, SIDE, 3, 1);
     device.draw(&request).expect("drawn");
     assert!(

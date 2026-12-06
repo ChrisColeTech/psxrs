@@ -5,6 +5,7 @@
 
 mod attachments;
 mod batch;
+mod blend_states;
 mod descriptor_arena;
 mod descriptor_capacity;
 mod descriptor_device;

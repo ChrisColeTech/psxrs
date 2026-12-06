@@ -1875,7 +1875,11 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
 
 17. **n1** (`d30eaac2` host, bus 04) is void: the PC went to sleep on idle from 255 s to
     572 s (System log, Kernel-Power 42/107, 09:48:01 to 09:53:23; every thread's log stops at
-    once), then the window was used and closed at 942 s with no stop. Later runs keep the
+    once), then the window was used and closed at 942 s with no stop. **That was the owner:**
+    the wake source was the Power Button (09:53:23), the window took input from 866 s and was
+    closed by a window close at 942 s (09:59:30), not by the pipe. The owner was still at the
+    PC at n2's launch (input dropped in n2's first 9.5 s, none after). Before every launch
+    now: no owner game running **and** the owner idle (`GetLastInputInfo`). Later runs keep the
     system awake for their length (a process holding `SetThreadExecutionState`
     `ES_SYSTEM_REQUIRED`, ended after; no setting changed). **n2** (same host, owner idle, no
     other game): past m9's stop on the levelled target (no stop on draw 1), the story load and
@@ -1890,9 +1894,37 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
     2048 `8_8_8_8` target of levels with DCC at view level 3; MRT 0 sRGB, the others UNORM),
     which `color.rs` refuses (target 0 only): **multiple render targets** are the next gpu row.
 
-**Handover.** The shader row for `510863a1` (item 17), then multiple render targets on the gpu
-side, then rerun `gta6-play` (keep the system awake). Cargo at below-normal priority, 8 jobs;
-never beside a run.
+18. **Multiple render targets** (`gpu`, lead's row: all 8 slots, each with its own format,
+    levels, DCC and blending, matched to the pixel program's exports). gfx10 compacts the
+    exports (AnyPS5 `State.cpp:1749-1768`, `:1931-1970`): export N goes to the Nth slot whose
+    `CB_SHADER_MASK` nibble is set, and `SPI_SHADER_COL_FORMAT` names export N's format, so
+    n2's mask `0xf0f0f` with formats `0x444` is exports 0, 1, 2 into slots 0, 2, 4.
+    `renderer/gfx10/colors.rs`: a slot is written where its target-mask and shader-mask
+    nibbles and its export's format are all set and colour control isn't mode 0 (no colour,
+    AnyPS5 `:1944`); each written slot is decoded by `color::target(reader, slot)` (slot 0's
+    registers + 15 x slot in the colour block, + slot among the high address, size and
+    surface words), with its own blend control (`CB_BLEND0_CONTROL` + slot) and DCC start
+    (its own clear word). Refused by name: a slot written in only some channels, two slots
+    with one target, and **a written export the pixel program doesn't make** (its `exp mrtN`
+    exports, read from the translated IR: `stage::pixel`). `DrawRequest` now has
+    `colors: Vec<ColorSpec>` (export index, target, start, blend, factors, functions) in place
+    of one colour target and one blend; the PS4 path makes one at export 0. Device: the
+    pipeline key holds each attachment (place, format, blending, write mask); the pipeline's
+    attachments are by export index, a place with no output having no format and a null view
+    (`blend_states.rs`); more than `maxColorAttachments`, or attachments blended differently
+    without `independentBlend` (now turned on where the device has it), are refused by name.
+    Every colour target is ensured, started, given its level view and attached. Tests:
+    `colors::tests` (3: n2's draw, slots 0/2/4 with their own formats and slot 2's blending;
+    exports counted over the shader mask, format-0 exports skipped; the refusals),
+    `pipeline_key` (outputs, places, per-output blending and formats in the key; target,
+    levels and start not), device (opt-in, bus 04, 1.4.363 layer, silent):
+    `each_export_is_drawn_into_its_own_target` (exports at 0 and 2, the one at 1 with no
+    target, BGRA and blended at 2). The layer first caught `VUID-...-pAttachments-00605`
+    (independent blending off), fixed by turning the feature on.
+
+**Handover.** The shader row for `510863a1` (item 17), then rerun `gta6-play` on item 18 (keep
+the system awake; check the owner is idle). Cargo at below-normal priority, 8 jobs; never beside
+a run.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 

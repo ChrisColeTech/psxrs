@@ -178,7 +178,7 @@ fn what_a_new_target_costs() {
 fn a_fast_cleared_new_target_starts_as_its_colour() {
     let Some(mut device) = dirty() else { return };
     let mut request = first(SIDE, SIDE);
-    request.color_start = Some([0.0, 0.0, 1.0, 1.0]);
+    request.color_mut().start = Some([0.0, 0.0, 1.0, 1.0]);
     device.draw(&request).expect("drawn");
     let found = texels(&mut device, AT);
     let blue = |texel: [u8; 4]| texel[2] == 255 && texel[0] == 0 && texel[3] == 255;
@@ -186,7 +186,7 @@ fn a_fast_cleared_new_target_starts_as_its_colour() {
         assert!(*x < DRAWN || blue(*texel), "({x}, {y}) {texel:?}");
     }
     let mut again = first(SIDE, SIDE);
-    again.color_start = Some([1.0; 4]);
+    again.color_mut().start = Some([1.0; 4]);
     device.draw(&again).expect("drawn again");
     let still = texels(&mut device, AT);
     assert!(
@@ -216,7 +216,7 @@ fn a_drawn_target_is_filled_after_the_draws_before() {
 #[test]
 fn a_target_that_nothing_drew_into_is_zero() {
     let Some(mut device) = dirty() else { return };
-    let color = first(SIDE, SIDE).color.expect("a colour target");
+    let color = first(SIDE, SIDE).color_target().expect("a colour target");
     device.ensure(color, false).expect("a colour target");
     device.ensure(depth(SIDE), true).expect("a depth target");
     let read = device.read_target(AT, SIDE, SIDE).expect("read");

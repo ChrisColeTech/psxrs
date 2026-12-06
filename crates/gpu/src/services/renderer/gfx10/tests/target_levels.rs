@@ -37,7 +37,7 @@ fn a_draw_into_a_level_covers_that_level_and_names_it() {
     let made = build(&into_level(12, 3 << 26, SURFACE))
         .expect("built")
         .expect("pixels");
-    let color = made.request.color.expect("a colour target");
+    let color = made.request.color_target().expect("a colour target");
     assert_eq!((color.width, color.height), (2048, 2048), "level 0's size");
     assert_eq!((color.levels, color.level), (12, 3));
     let layout = made.targets[0].layout;
@@ -55,7 +55,7 @@ fn a_draw_into_a_level_covers_that_level_and_names_it() {
         .expect("built")
         .expect("one");
     assert_eq!(
-        made.request.color.map(|it| (it.levels, it.level)),
+        made.request.color_target().map(|it| (it.levels, it.level)),
         Some((1, 0))
     );
 }

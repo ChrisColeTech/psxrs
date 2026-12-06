@@ -41,6 +41,8 @@ pub(crate) struct Supported {
     /// A storage image is read the same way (`shaderStorageImageReadWithoutFormat`): a
     /// dispatch that reads an image it also stores to needs it, and is refused by name without.
     pub storage_read_without_format: bool,
+    /// Colour targets blended each its own way (`independentBlend`, on); else refused by name.
+    pub independent_blend: bool,
     /// `VK_FORMAT_A8_UNORM_KHR` (`VK_KHR_maintenance5` and its feature, both turned on): a
     /// one-channel target in the reversed alternate order stores the program's alpha
     /// (`renderer/formats.rs`). Without it, such a target is refused by name.
@@ -163,6 +165,7 @@ impl Supported {
             exact_samples: on(features.occlusion_query_precise),
             storage_without_format: on(features.shader_storage_image_write_without_format),
             storage_read_without_format: on(features.shader_storage_image_read_without_format),
+            independent_blend: on(features.independent_blend),
             alpha_targets: has_alpha && on(alpha.maintenance5),
             barycentric: has_barycentric && on(barycentric.fragment_shader_barycentric),
             guest_addresses: has_host && on(vulkan12.buffer_device_address),
@@ -187,6 +190,7 @@ impl Supported {
             .occlusion_query_precise(self.exact_samples)
             .shader_storage_image_write_without_format(self.storage_without_format)
             .shader_storage_image_read_without_format(self.storage_read_without_format)
+            .independent_blend(self.independent_blend)
     }
 }
 

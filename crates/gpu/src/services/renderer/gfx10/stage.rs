@@ -108,7 +108,7 @@ pub(super) fn pixel(
     (writes_color, shape): (bool, (u32, bool)),
     preserves: bool,
     guest: Guest<'_>,
-) -> Result<Option<StageRequest>, Error> {
+) -> Result<Option<(StageRequest, Vec<u32>)>, Error> {
     let memory = guest.memory;
     if !writes_color {
         // The hardware launches no pixel wave (the module's notes).
@@ -128,8 +128,24 @@ pub(super) fn pixel(
     }
     let route = |input: u32| programs::input_route(reader, &program, input);
     let sources = guest.with(&binary.registers.user_sgprs);
-    Ok(Some(StageRequest {
+    // The render targets it exports to (`colors::exported`).
+    let mut exports: Vec<u32> = program.ir.block.iter().filter_map(exported).collect();
+    exports.sort_unstable();
+    exports.dedup();
+    let stage = StageRequest {
         spirv: spirv::relink(&program.spirv, 1, &route)?.into(),
         bound: resources::bound(&program, sources, None)?,
-    }))
+    };
+    Ok(Some((stage, exports)))
+}
+
+/// The render target an operation exports to, if it is such an export.
+fn exported(operation: &Operation) -> Option<u32> {
+    match operation {
+        Operation::Export {
+            target: ExportTarget::RenderTarget(index),
+            ..
+        } => Some(u32::from(*index)),
+        _ => None,
+    }
 }

@@ -83,10 +83,19 @@ pub fn build_over(
 
 /// As `build`, with another program in memory, at `PLACED_AT`.
 pub fn build_placed(packets: &[Vec<u32>], program: &[u8]) -> Result<Option<Made>, String> {
+    build_placed_over(packets, program, &Rendered::default())
+}
+
+/// As `build_placed`, after draws into these targets.
+pub fn build_placed_over(
+    packets: &[Vec<u32>],
+    program: &[u8],
+    rendered: &Rendered,
+) -> Result<Option<Made>, String> {
     let mut memory = memory();
     let start = PLACED_AT as usize;
     memory.0[start..start + program.len()].copy_from_slice(program);
-    run(packets, &Rendered::default(), (true, true), &memory)
+    run(packets, rendered, (true, true), &memory)
 }
 
 /// As `build`, with `bytes` in memory at `address` (past the programs).

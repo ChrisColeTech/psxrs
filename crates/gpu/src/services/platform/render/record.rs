@@ -38,8 +38,7 @@ pub(super) fn check(
     targets: &HashMap<u64, Target>,
 ) -> Result<(), Error> {
     super::mesh_draw::grid(request, &objects.context)?;
-    let drawn_into = [request.color, request.depth.map(|depth| depth.target)];
-    let drawn_into = || drawn_into.iter().flatten().map(|spec| spec.address);
+    let drawn_into = || request.drawn_into().map(|spec| spec.address);
     let sampled = &objects.sampled_targets;
     if let Some(address) = sampled.iter().find(|it| drawn_into().any(|at| at == **it)) {
         return Err(Error::Unsupported(format!(
@@ -77,12 +76,14 @@ pub(super) fn draw(
             .load_op(vk::AttachmentLoadOp::LOAD)
             .store_op(vk::AttachmentStoreOp::STORE)
     };
-    let mut colors = Vec::new();
-    if let Some(color) = &request.color {
+    // Each colour target at its export index; a place no output has is no attachment (a null
+    // view), as the pipeline has no format there.
+    let places = request.colors.iter().map(|it| it.index as usize + 1).max();
+    let mut colors = vec![vk::RenderingAttachmentInfo::default(); places.unwrap_or(0)];
+    for (color, level) in request.colors.iter().zip(&objects.attachments) {
         let layout = Layout::COLOR_ATTACHMENT_OPTIMAL;
-        let at = (color.address, objects.attachments[0]);
-        let view = attach(targets, buffer, at, layout)?;
-        colors.push(attachment(view, layout));
+        let view = attach(targets, buffer, (color.target.address, *level), layout)?;
+        colors[color.index as usize] = attachment(view, layout);
     }
     let mut rendering = vk::RenderingInfo::default()
         .render_area(vk::Rect2D::default().extent(request.extent))
@@ -93,7 +94,12 @@ pub(super) fn draw(
     let mut clears = Vec::new();
     if let Some(depth) = &request.depth {
         let layout = Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        let at = (depth.target.address, objects.attachments[1]);
+        let level = objects
+            .attachments
+            .get(request.colors.len())
+            .copied()
+            .flatten();
+        let at = (depth.target.address, level);
         let view = attach(targets, buffer, at, layout)?;
         depth_info = attachment(view, layout);
         rendering = rendering.depth_attachment(&depth_info);

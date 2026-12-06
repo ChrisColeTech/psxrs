@@ -126,7 +126,7 @@ fn the_info_word_s_own_rules() {
     let made = build(&with_info(0x0004_0730))
         .expect("built")
         .expect("pixels");
-    let color = made.request.color.expect("a colour target");
+    let color = made.request.color_target().expect("a colour target");
     assert_eq!(color.format, F::R16G16B16A16_SFLOAT);
     assert_eq!(made.targets[0].layout.format.texel_bytes(), 8);
     assert!(build(&with_info(0x0730)).is_ok());

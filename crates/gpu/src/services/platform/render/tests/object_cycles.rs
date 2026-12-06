@@ -19,7 +19,7 @@ fn objects_device_1000_replacement_eviction_pixel_cycles() {
     ];
     for request in &requests {
         device
-            .ensure(request.color.expect("color"), false)
+            .ensure(request.color_target().expect("color"), false)
             .expect("small output");
     }
     let paints = [draw((SOURCE, 2), RED, 2), draw((SOURCE, 2), GREEN, 2)];
