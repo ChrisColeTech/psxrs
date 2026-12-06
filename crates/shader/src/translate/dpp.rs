@@ -63,13 +63,13 @@ impl Translator<'_> {
             ShaderStage::Pixel if !quad => {
                 Some("a pixel program's read of a lane outside its quad has no rule")
             }
-            ShaderStage::Compute if !threads.is_multiple_of(WAVE32_LANES) => {
+            ShaderStage::Compute | ShaderStage::Mesh if !threads.is_multiple_of(WAVE32_LANES) => {
                 Some("a read of another lane in a group that isn't whole subgroups of 32")
             }
             ShaderStage::Compute if ends_early.is_some_and(|entry| entry.ends_inside_group) => {
                 Some("a read of another lane in a dispatch that may end inside a group")
             }
-            ShaderStage::Pixel | ShaderStage::Compute => None,
+            ShaderStage::Pixel | ShaderStage::Compute | ShaderStage::Mesh => None,
         };
         if let Some(reason) = reason {
             return Err(self.error(instruction, FIELD_DPP, reason));

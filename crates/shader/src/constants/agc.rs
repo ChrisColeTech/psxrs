@@ -79,6 +79,23 @@ pub const DISPATCH_THREAD_DIMENSIONS: u32 = 1 << 5;
 /// 13) and PRIMGEN_PASSTHRU_EN (bit 25), and no other stage.
 pub const STAGES_PASS_THROUGH: u32 = 0x0200_2000;
 
+/// The fast-launch (mesh) value: GS_EN (5), ES_EN = 2 (4-3), PRIMGEN_EN (13), GS_FAST_LAUNCH
+/// = 1 (bits 19-20). AnyPS5 `State.cpp:1485-1487` (reference-matched).
+pub const STAGES_FAST_LAUNCH: u32 = 0x0008_2030;
+/// `GE_CNTL` (user config 0x25b): primitives in bits 0-8, vertices in 9-17 per subgroup.
+pub const MESH_GROUP_FIELD: u32 = 0x1ff;
+pub const MESH_GROUP_VERTICES_SHIFT: u32 = 9;
+/// `GE_MAX_OUTPUT_PER_SUBGROUP` and `GE_NGG_SUBGRP_CNTL` (its amplification, bits 0-8), in
+/// the context register space.
+pub const MESH_MAX_VERTICES: u32 = 0x1ff;
+pub const MESH_AMPLIFICATION: u32 = 0x2d3;
+/// `VGT_GS_OUT_PRIM_TYPE` of triangles.
+pub const MESH_TRIANGLES: u32 = 2;
+/// Geometry RSRC2: LDS_SIZE (bits 19-26) in blocks of 128 bytes (AnyPS5 `State.cpp:1453`).
+pub const GEOMETRY_SHARED_SHIFT: u32 = 19;
+pub const GEOMETRY_SHARED_MASK: u32 = 0xff;
+pub const GEOMETRY_SHARED_BLOCK_DWORDS: u32 = 32;
+
 /// Each stage's first resource register (RSRC1), in the shader register space. RSRC2 follows.
 pub const PIXEL_RESOURCES: u32 = 0x00a;
 pub const GEOMETRY_RESOURCES: u32 = 0x08a;

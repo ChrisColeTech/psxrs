@@ -51,6 +51,10 @@ pub enum Input {
     Ancillary {
         class: u8,
     },
+    /// A mesh program's merged wave information (s3): its wave's number in the subgroup in
+    /// bits 24-27. Its other fields have no rule; a program may only take those bits
+    /// (`translate/mesh.rs`).
+    MeshWaveInfo,
 }
 
 /// Where a draw-time word lives. With no hops it is user-data SGPR `register` itself.

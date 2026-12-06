@@ -145,6 +145,7 @@ impl Registers {
                 }
             }
             ShaderStage::Pixel => Self::pixel_inputs(&mut vgpr, registers),
+            ShaderStage::Mesh => Self::mesh_inputs(&mut sgpr, &mut vgpr),
         }
         Self {
             sgpr,

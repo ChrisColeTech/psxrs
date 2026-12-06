@@ -1,4 +1,6 @@
-use super::{BufferShape, DispatchEntry, FetchAttribute, TexelNumber, UntypedFormat, WordPath};
+use super::{
+    BufferShape, DispatchEntry, FetchAttribute, MeshShape, TexelNumber, UntypedFormat, WordPath,
+};
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
@@ -22,6 +24,8 @@ pub enum ShaderStage {
     Vertex,
     Pixel,
     Compute,
+    /// A gfx10 fast-launch primitive program, as a Vulkan mesh shader (`MeshShape`).
+    Mesh,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -81,6 +85,8 @@ pub struct ShaderRegisters {
     /// binding; a binding not listed holds floats. The dispatch reads them from its T#s and
     /// compiles again when they differ.
     pub texel_numbers: Vec<(u32, TexelNumber)>,
+    /// A mesh program's workgroup and output limits; `Some` exactly for `ShaderStage::Mesh`.
+    pub mesh: Option<MeshShape>,
 }
 
 impl ShaderRegisters {
@@ -112,6 +118,7 @@ impl ShaderRegisters {
             untyped_formats: Vec::new(),
             untyped_planning: false,
             texel_numbers: Vec::new(),
+            mesh: None,
         }
     }
 
@@ -158,7 +165,7 @@ impl ShaderBinary {
     /// merged stage, whose first eight SGPRs the hardware fills.
     pub(crate) fn first_user_sgpr(&self) -> u8 {
         match (self.generation, self.stage) {
-            (Generation::Gfx10, ShaderStage::Vertex) => GEOMETRY_USER_SGPR,
+            (Generation::Gfx10, ShaderStage::Vertex | ShaderStage::Mesh) => GEOMETRY_USER_SGPR,
             _ => 0,
         }
     }

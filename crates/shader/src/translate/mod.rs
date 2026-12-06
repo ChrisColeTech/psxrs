@@ -28,6 +28,7 @@ mod iterate;
 mod loops;
 mod masks;
 mod median;
+mod mesh;
 mod order;
 mod predicate_selects;
 mod predicates;

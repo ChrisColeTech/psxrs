@@ -1,5 +1,6 @@
 mod agc;
 mod agc_entry;
+mod agc_mesh;
 mod binary;
 mod buffer_shape;
 mod built_buffers;
@@ -31,6 +32,7 @@ mod instruction;
 mod ir;
 mod memory_access;
 mod memory_place;
+mod mesh;
 mod operands;
 mod ops;
 mod packed;
@@ -70,6 +72,7 @@ pub use instruction::{
 pub use ir::ValueKind;
 pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
+pub use mesh::MeshShape;
 pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, TernaryOp, UnaryOp};
 pub use packed::{Half, HalfInterpolation, Packed};
 pub use plan::{

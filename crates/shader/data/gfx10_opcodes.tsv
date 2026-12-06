@@ -66,6 +66,7 @@ sop1	26	s_sext_i32_i16	1	1	-
 sop1	27	s_bitset0_b32	1	1	-
 sop1	29	s_bitset1_b32	1	1	-
 sop1	31	s_getpc_b64	2	-	-
+sop1	33	s_swappc_b64	2	2	-
 sop1	36	s_and_saveexec_b64	2	2	-
 sop1	37	s_or_saveexec_b64	2	2	-
 sop1	38	s_xor_saveexec_b64	2	2	-
@@ -140,6 +141,10 @@ sopp	9	s_cbranch_execnz	-	-	-
 sopp	10	s_barrier	-	-	-
 sopp	12	s_waitcnt	-	-	-
 sopp	16	s_sendmsg	-	-	-
+sopp	23	s_cbranch_cdbgsys	-	-	-
+sopp	24	s_cbranch_cdbguser	-	-	-
+sopp	25	s_cbranch_cdbgsys_or_user	-	-	-
+sopp	26	s_cbranch_cdbgsys_and_user	-	-	-
 sopp	31	s_code_end	-	-	-
 sopp	32	s_inst_prefetch	-	-	-
 smem	0	s_load_dword	1	2	-

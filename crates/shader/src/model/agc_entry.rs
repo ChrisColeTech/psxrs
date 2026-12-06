@@ -1,6 +1,7 @@
 //! What a PS5 program's own register tables say about its start: how much user data it takes
 //! and which inputs the hardware loads. A register value the rules do not cover is refused.
 
+use super::agc_mesh;
 use super::gfx10::WaveSize;
 use super::{
     AgcProgram, AgcRegister, AgcStage, DispatchEntry, Error, Generation, ShaderBinary,
@@ -101,18 +102,28 @@ impl AgcProgram {
             AgcStage::Geometry => {
                 check_float_mode(own(GEOMETRY_RESOURCES, "SPI_SHADER_PGM_RSRC1_GS")?)?;
                 let resources = own(GEOMETRY_RESOURCES + 1, "SPI_SHADER_PGM_RSRC2_GS")?;
+                if shader.specials.stages_enable.value == STAGES_FAST_LAUNCH {
+                    let (mesh, entry) = agc_mesh::shape(shader, resources, registers.wave_size)?;
+                    registers.workgroup_size = [mesh.threads, 1, 1];
+                    (registers.mesh, registers.dispatch) = (Some(mesh), Some(entry));
+                    return Ok(self.with_stage(ShaderStage::Mesh, registers));
+                }
                 check_geometry(shader.specials.stages_enable.value, resources)?;
                 registers.position_control =
                     context(GEOMETRY_POSITION_CONTROL, "PA_CL_VS_OUT_CNTL")?;
                 ShaderStage::Vertex
             }
         };
-        Ok(ShaderBinary {
+        Ok(self.with_stage(stage, registers))
+    }
+
+    fn with_stage(&self, stage: ShaderStage, registers: ShaderRegisters) -> ShaderBinary {
+        ShaderBinary {
             generation: Generation::Gfx10,
             stage,
             code: self.code.clone(),
             registers,
-        })
+        }
     }
 
     /// How many user-data words the program takes. The count's sixth bit is apart from the

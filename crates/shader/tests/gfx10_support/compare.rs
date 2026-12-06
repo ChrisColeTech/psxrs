@@ -93,6 +93,7 @@ impl Program {
             ShaderStage::Pixel => Machine::pixel(world, &self.binary.registers),
             ShaderStage::Vertex => Machine::vertex(world),
             ShaderStage::Compute => panic!("a compute program exports nothing"),
+            ShaderStage::Mesh => panic!("a mesh program is compared on the device"),
         };
         machine.wave32 = self.binary.registers.wave_size == 32;
         machine.run(&self.decoded);
