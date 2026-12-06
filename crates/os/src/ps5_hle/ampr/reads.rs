@@ -36,6 +36,7 @@ impl Reader {
         (destination, size): (u64, u64),
         offset: u64,
     ) -> u64 {
+        let start = std::time::Instant::now();
         if !self.open.contains_key(&id) {
             if self.open.len() >= MOST_OPEN {
                 self.open.clear();
@@ -70,6 +71,7 @@ impl Reader {
             }
             done += want as u64;
         }
+        super::usage::read(size, start.elapsed());
         0
     }
 }

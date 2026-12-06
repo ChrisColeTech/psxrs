@@ -2,6 +2,7 @@
 //! title made and how long the host took over them, so a slow frame can be told apart from a
 //! slow renderer. The times include waiting for the renderer's lock.
 
+mod apr;
 mod audio;
 mod memory;
 
@@ -164,6 +165,7 @@ pub(super) fn measure_when<T>(
         line.push_str(&draw_buffers(&gpu::take_draw_buffers()));
         line.push_str(&stream_copies(&gpu::take_stream_copies()));
         line.push_str(&audio::lines(&os::AudioUse::take()));
+        line.push_str(&apr::line(&os::AprUse::take()));
         for measured in gpu::take_measures() {
             line.push_str(&format!("lift progress measured {measured}\n"));
         }

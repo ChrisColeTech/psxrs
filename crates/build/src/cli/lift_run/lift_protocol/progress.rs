@@ -14,6 +14,8 @@ use os::{Args, RegistryError, Value};
 use super::called::Called;
 use super::trace;
 
+mod flags;
+
 const INTERVAL_MS: u64 = 10_000;
 const PATH_LIMIT: usize = 1024;
 
@@ -54,9 +56,8 @@ impl Answered {
 
 /// Reports one import the host `took` this long to answer, when the switch is set.
 pub(super) fn record(
-    library: &str,
-    nid: &str,
-    thread: u64,
+    (library, nid): (&str, &str),
+    (thread, caller): (u64, u64),
     args: &dyn Args,
     result: &Result<Value, RegistryError>,
     took: Duration,
@@ -65,7 +66,10 @@ pub(super) fn record(
         return;
     };
     let now = progress.start.elapsed().as_millis() as u64;
-    if let Some(line) = file_line(library, nid, thread, args, result) {
+    let line = file_line(library, nid, thread, args, result);
+    let line = line.or_else(|| amm_line(library, nid, (thread, caller), args));
+    let at = (thread, caller);
+    if let Some(line) = line.or_else(|| flags::line((library, nid), at, args, result, took)) {
         trace::write(&format!("lift progress {now} ms: {line}\n"));
     }
     let mut shown = String::new();
@@ -112,6 +116,26 @@ fn file_line(
         other => format!("{other:?}"),
     };
     Some(format!("thread={thread} {what} -> {answer}"))
+}
+
+/// An AMM submission (`sceAmprAmmSubmitCommandBuffer`): its thread and call site. They are few,
+/// and their counter writes are what APR reads wait on (GTA VI's loads).
+fn amm_line(
+    library: &str,
+    nid: &str,
+    (thread, caller): (u64, u64),
+    args: &dyn Args,
+) -> Option<String> {
+    if (library, nid) != ("libSceAmpr", "lwS-7y3jcBI") {
+        return None;
+    }
+    let argument = |index| args.integer(index).unwrap_or_default();
+    Some(format!(
+        "thread={thread} amm submit buffer={:#x} size={:#x} priority={} from {caller:#x}",
+        argument(0),
+        argument(1),
+        argument(2)
+    ))
 }
 
 /// The guest's path, read a byte at a time so that it never reads past its end.

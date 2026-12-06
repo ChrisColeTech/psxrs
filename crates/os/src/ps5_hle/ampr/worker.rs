@@ -11,9 +11,9 @@ use std::sync::MutexGuard;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use super::amm_pool;
 use super::buffer::Command;
 use super::engine::{Queues, Shared};
+use super::{amm_pool, usage};
 
 const POLL: Duration = Duration::from_micros(100);
 /// How many failed commands a run reports.
@@ -41,7 +41,7 @@ pub(super) fn run(shared: &Shared) {
         }
         let next = match ready {
             Some(priority) => step(shared, queues, priority),
-            None if pending => shared.wake.wait_timeout(queues, POLL).map(|(q, _)| q).ok(),
+            None if pending => usage::wait_noting(shared, queues, POLL),
             None => shared.wake.wait(queues).ok(),
         };
         let Some(next) = next else { return };
@@ -59,7 +59,8 @@ fn step<'a>(
     let head = queues.get_mut(priority)?.front_mut()?;
     let command = head.commands.get(head.next).copied();
     head.next += usize::from(command.is_some());
-    let (result, id, last) = (head.result, head.id, head.next >= head.commands.len());
+    let (result, id, queued) = (head.result, head.id, head.queued);
+    let last = head.next >= head.commands.len();
     drop(queues);
     let (code, error_offset) = match command {
         Some((offset, command)) => match execute(shared, &command) {
@@ -74,6 +75,7 @@ fn step<'a>(
     let complete = code != 0 || last;
     if complete {
         finish(shared, result, (code as u32, error_offset), id);
+        usage::finished(queued);
     }
     let mut queues = shared.queues.lock().ok()?;
     if complete && let Some(queue) = queues.get_mut(priority) {
@@ -150,6 +152,7 @@ fn execute(shared: &Shared, command: &Command) -> u64 {
         }
         Command::WriteCounter { index, value } => {
             shared.counters[usize::from(index)].store(value, Ordering::Release);
+            usage::wrote(shared.name(), index);
             0
         }
         // A mapping command runs on the AMM engine only; APR refuses it.

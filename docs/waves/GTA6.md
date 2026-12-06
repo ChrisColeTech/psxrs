@@ -1397,6 +1397,66 @@ tick) made a yield for its first 2 ms: no change, 10.0 fps and the same load len
 guest words, or GPU labels written by the gfx queue, which runs only when the render thread
 submits, once per 100 ms frame in a load).
 
+### The load's gate: APR reads wait on AMM counters that come seconds late (v9-v12)
+
+Lead: a wait that always times out at 100 ms looks like a missing signal, and console loading
+screens animate at 30; find it, fix the real signal, measure a 30 fps loading screen and a
+shorter load. New diagnostics (all on `PSXRS_LIFT_PROGRESS` lines):
+
+- `lift progress apr:` (`os` `ampr/usage.rs`, host `graphics_rate/apr.rs`): per 10 s the
+  submissions, their mean and longest time from submission, the reads, the blocked heads by
+  engine, priority and what they wait for, and the counter writes by engine.
+- `lift image: condition <cv> from <site>: waits, timed out (timeout), signals` (runner
+  `runner_transport_c/sync_watch.rs`, a relink): the in-image condition waits waited on most.
+- `thread=N amm submit buffer= size= priority= from <site>` (host `progress.rs`): every
+  `sceAmprAmmSubmitCommandBuffer`.
+
+**Found.** In the first load (90-130 s) one APR submission finishes per 10 s, 7.8 to 26.9 s
+after it was submitted, with one read of 57 KiB taking 0.1 ms. APR priority 1's heads are
+blocked on counters 10, 12, 14, 16 ... (5-10 s each per 10 s), and **every one of those
+counters is written by an AMM submission** (`counters written: amm 12 x1`). AMM's queues
+never block: its submissions arrive late. They come from guest threads 18 and 21, both from
+`1483fa5d3`, in bursts: 89.1-89.6 s, 100.1 s, 101.6-101.7 s, then nothing until 126.8 s.
+Thread 21 polls a semaphore (`Zxa0VhQVTsk` from `14841653d`, about 2 ms timeouts); **thread
+18 spends 98.7% in `sceKernelWaitEventFlag` (`JTvBflhYazQ`) from `148ae6ef4`**: its work
+(the AMM maps and counter writes the loader's reads wait for) starts only when that event
+flag is set, or its wait ends. The bursts about 10 s apart suggest a long timeout, not a set.
+The render thread (19) during the load sits at `144492ecb` (the title's condition-wait
+wrapper, so the reported site is the wrapper's, not its caller's); `800007100` from
+`144492f16` times out every 13 ms with no signal at any time (a 13 ms tick, steady at the
+menus too).
+
+**v13 (event-flag lines, `progress/flags.rs`: any wait of 1 s or more, then every set of
+its flag).** Thread 18 waits on **flag `0xfe`** (pattern 1, mode 0x21, a timeout of nearly
+2^32 us: in effect none) and is woken by a set, never a timeout. **The only setter is main
+thread 1, from `0x1411cc1d8`**, about every 35 ms at the menus. In the load thread 1 sets it
+84-87 s, then **not at all from 88 s to 115 s**, and resumes at 115-121 s (hundreds of sets),
+exactly when the AMM submissions come back. Meanwhile thread 1 is blocked in its read poll
+(`1483f97f4`): its APR read waits on a counter that only an AMM `WriteCounter` from thread 18
+or 21 (21's are 8-byte, counter-only submissions) writes, and thread 18 runs only when
+thread 1 sets `0xfe`. A cycle in our run, broken after about 28 s by something not yet seen
+(thread 21's counter writes at 100-101 s are the candidates). The counter forms match rps5e
+(plain store, 32-bit; other forms refused by name), so the counters' semantics are not it.
+
+**Handover (next, in order).**
+1. Break the cycle at its real cause. Questions, cheapest first: (a) what thread 1 polls on
+   at `1483f97f4` exactly (its APR submission's commands: which counter and value it waits
+   for) and which AMM submission writes that value (thread 18's maps or thread 21's
+   8-byte writes); (b) what wakes thread 21 (semaphore at `14841653d`, about 2 ms
+   timeouts) and why its writes arrive at 100 s, not at once; (c) whether on the console the
+   AMM side runs before the read is submitted (an ordering the engines change: our APR and
+   AMM engines are separate threads that run as soon as work arrives; a submission queued
+   while a head of the same priority blocks waits behind it). Disassemble `1483f9700`-
+   `1483fa700` (the read helper, `1483fa5d3` is its AMM submit) from the eboot.
+2. The render thread's 100 ms: the in-image condition report shows the wrapper's site; give
+   `sync_watch` the caller's caller (one frame up the guest stack) to name the waiting code,
+   or read `144492ecb`'s callers from the v10 `lift thread running` stack of thread 19
+   (`144492ecb <- 14447bb48 <- 14447c102 <- 1404f69d1 <- 144478e34 ...`).
+3. Then rerun `gta6-play` (500 s) past the 413 s DCC-keyed texture stop (the all-0xff rule is
+   in; not yet run there).
+
+Runs v9-v12: bus 04, 150 s each; the owner's rpcs3 ran on bus 02 during v12.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

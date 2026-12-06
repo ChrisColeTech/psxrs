@@ -103,15 +103,16 @@ static int answers_sync(Cpu*c,uint32_t x){if(x<sync_low||x>sync_high)return 0;in
   if(h<=1)result=SY_PERM;else if(sync_object(c,p,LX_SYNC_MUTEX,-1,0,&a)>0){result=sync_unlock(a,id);if(result==SY_PERM)sync_refused(id,a,(uint64_t)*sync_word(a));}break;}
  case SY_DESTROY:if(sync_object(c,c->gpr[7],LX_SYNC_MUTEX,-1,0,&a)<=0||!((uint64_t)*sync_word(a)&LX_SYNC_OWNER))return 0;result=SY_BUSY;break;
  case SY_WAIT:case SY_TIMEDWAIT:got=sync_object(c,c->gpr[7],LX_SYNC_COND,0,1,&a);if(got<0)return 1;
-  if(got&&sync_object(c,c->gpr[6],LX_SYNC_MUTEX,-1,0,&b)>0)result=sync_wait(a,b,id,call==SY_TIMEDWAIT?sync_deadline(c->gpr[2]):UINT64_MAX);break;
- case SY_SIGNAL:case SY_BROADCAST:got=sync_object(c,c->gpr[7],LX_SYNC_COND,0,1,&a);if(got<0)return 1;if(got){sync_wake(a,call==SY_BROADCAST);result=0;}break;}
+  if(got&&sync_object(c,c->gpr[6],LX_SYNC_MUTEX,-1,0,&b)>0){uint64_t timeout=call==SY_TIMEDWAIT?c->gpr[2]:UINT64_MAX;
+   result=sync_wait(a,b,id,timeout==UINT64_MAX?UINT64_MAX:sync_deadline(timeout));watch_wait(a,sync_caller(c),timeout,result==SY_TIMEDOUT);}break;
+ case SY_SIGNAL:case SY_BROADCAST:got=sync_object(c,c->gpr[7],LX_SYNC_COND,0,1,&a);if(got<0)return 1;if(got){sync_wake(a,call==SY_BROADCAST);watch_signal(a);result=0;}break;}
  if(id&&id<LX_THREADS)InterlockedIncrement64(&sync_calls[id]);c->gpr[0]=sync_names[n].posix&&(result&0xffff0000ull)==0x80020000ull?result&0xffffull:result;
  lx_import_return(c);return 1;}
 static unsigned __stdcall report_sync(void*unused){(void)unused;static LONG64 last[LX_THREADS],slept[LX_THREADS];for(;;){Sleep(10000);LONG64 all=0,sleeps=0;
  for(size_t i=1;i<LX_THREADS;i++){LONG64 now=InterlockedCompareExchange64(&sync_calls[i],0,0),z=InterlockedCompareExchange64(&sync_sleeps[i],0,0);
   all+=now-last[i];last[i]=now;sleeps+=z-slept[i];slept[i]=z;}
  char text[192];DWORD wrote;int n=snprintf(text,sizeof text,"lift image: %lld mutex and condition calls answered here (F6), %lld sleeps, in 10 s\n",(long long)all,(long long)sleeps);
- if(all)WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);}return 0;}
+ if(all)WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);report_conds();}return 0;}
 static void start_sync(void){if(getenv("PSXRS_LIFT_SYNC_HOST")||!getenv("PSXRS_X5_CONTINUE")||getenv("PSXRS_X5_IMPORT_TRACE")||getenv("PSXRS_THREAD_TRACE"))return;
  HMODULE synch=LoadLibraryA("api-ms-win-core-synch-l1-2-0.dll");if(!synch)return;sync_wait_on=(SyncWait)(void*)GetProcAddress(synch,"WaitOnAddress");
  sync_wake_one=(SyncWake)(void*)GetProcAddress(synch,"WakeByAddressSingle");sync_wake_all=(SyncWake)(void*)GetProcAddress(synch,"WakeByAddressAll");

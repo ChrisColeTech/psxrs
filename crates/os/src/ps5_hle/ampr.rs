@@ -15,6 +15,7 @@ mod reads;
 mod records;
 mod sizes;
 mod submit;
+pub(crate) mod usage;
 mod worker;
 
 use std::sync::{Arc, Mutex};

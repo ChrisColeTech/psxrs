@@ -8,6 +8,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::Instant;
 
 use super::amm_pool::Pool;
 use super::buffer::Command;
@@ -25,6 +26,8 @@ pub(super) struct Submission {
     pub(super) result: u64,
     /// 0: nobody waits by id.
     pub(super) id: u32,
+    /// When it was submitted (`usage.rs`).
+    pub(super) queued: Instant,
 }
 
 pub(super) type Queues = Vec<VecDeque<Submission>>;
@@ -127,7 +130,9 @@ impl Engine {
             next: 0,
             result,
             id,
+            queued: Instant::now(),
         };
+        super::usage::submitted();
         let mut queues = self.0.queues.lock().map_err(|_| poisoned())?;
         if let Some(queue) = queues.get_mut(priority) {
             queue.push_back(submission);
