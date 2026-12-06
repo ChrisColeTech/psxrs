@@ -26,6 +26,7 @@ mod image_info;
 mod images;
 mod interpolate;
 mod iterate;
+mod kept_words;
 mod loop_implies;
 mod loops;
 mod masks;

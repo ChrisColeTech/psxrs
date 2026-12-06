@@ -2744,4 +2744,47 @@ stages): real integer uses of a mask (`s_cmp_gt_u32`,
 `v_cvt_u32_f32`, `s_bcnt1`-like counts). One lane can't see the wave's word; each use needs a
 rule of its own (a count of lanes is a subgroup ballot count, a test against 0 is "any lane").
 
+## Successor 12, batch 1: words masks replaced on other arms; masks a half at a time (2026-12-06)
+
+Base `b8a5efe0`, then `gameplay-60fps` (`8224dfac`). Item 2 of the successor-11 handover. Most
+of the 779 "as an integer, but it holds a lane mask" first blockers weren't integer uses of a
+mask: they were words read on an arm where no mask was ever written.
+
+| Rule | How it is checked |
+|---|---|
+| **A word a mask replaced on another arm** (`translate/kept_words.rs`; `access.rs` `write`, `masks.rs` `holds_mask`): GTA VI's switches save EXEC in the selector's SGPR on one arm (`s_cmp_eq_u32 2, s0` ... `s_and_saveexec_b32 s0, vcc_lo`), often again on a second (`s_cmp_gt_u32 s0, 1` ... `s_mov_b32 s0, exec_lo`), and read the selector as a word on a third (`s_cmp_eq_u32 0, s0`). A select needs one type, so the register holds the mask alone; the word it replaced is kept with the predicate of that write and of each later mask written over it. An integer read gets the word back when, for every one of those writes, a part of the read's block predicate is the complement of a part of the write's and that part is the wave's: the bit an `s_cbranch_scc0/1` took its way by (`flow.rs` `taken` records it, and its `scalar_seen` view, in `Registers::scc_branches`: SCC is one bit for the wave), or a value `same_in_every_lane`. A loop whose body changes the register's type starts it empty each turn (`carry.rs`), so no turn's write stands for another's. gfx10 only | `shader gfx10_scalar_operations`: the switch (selector from user data), the switch on a loop counter (proved only by the SCC rule: refused without it), two arms saving EXEC over the selector and a third reading it (refused without the chained record); each against the interpreter over the edge inputs, results differing; the read after the arms meet refused |
+| **A wave of 64's mask copied a half at a time** (`translate/masks/halves.rs`, called from `iterate.rs` `run`): `s_mov_b32 s4, s0`, `s_mov_b32 s5, s1` next to each other, the source pair holding a mask (`holds_mask`, so not a kept word), the second not a branch's target or a loop's header, are `s_mov_b64` (GTA VI's geometry programs, then `s_cselect_b64 vcc, s[4:5], 0`). gfx10 only | `gfx10_scalar_operations` (`a_wave_of_64_copies_a_mask_a_half_at_a_time`): two copies used by `v_cndmask` and `s_cselect_b64` against the interpreter; one half alone, and the halves apart, refused |
+| **Waterfall bodies in a wave of 32 by register count** (`translate/waterfall_shapes.rs` `covered`): in a wave of 32 a mask is one register, so a body naming the register after it (GTA VI's VCC_LO beside a saved mask in VCC_HI) leaves it alone; a scalar load's first source is its address (2) or V# (4) and its offset one register (`s_buffer_load_dword vcc_lo, s[16:19], vcc_lo` beside VCC_HI was taken for a touch). Other memory instructions' sources stay pairs, as before | `gfx10_waterfall` (`a_wave_of_32_body_may_name_the_register_after_a_mask`): accepted against the interpreter over 64 worlds; a body reading the saved mask refused |
+
+**Not proved here, owed:** a memory instruction's descriptor source other than a scalar load's
+is counted as two registers (as before this batch, both wave sizes): a V# or T# whose later
+registers are a waterfall loop's mask isn't seen. The lowered record no longer says which
+source is the descriptor; no GTA VI program was seen to do it, but the rule should take the
+size from the gfx10 operand (`model::gfx10::Operand::dwords`) before it is lowered.
+
+**Counts (GTA VI, base `b8a5efe0` → batch 1):** graphics passing `spirv-val` 5,540 →
+**5,541**, compute dispatchable 791 → **792**: 2 gained, **none lost by name**. The lane-mask
+first blockers 779 → **266**. They moved, mostly to the dispatch check (see below) and to
+`v_readlane_b32` "written in a block this read may run without" (item 3). PS4 fingerprint:
+see the commit.
+
+**What the moved programs hit now (fold of the dispatch check, which the coverage hides behind
+"the program stores to memory, so it needs a check"):** at least 469 compute programs stop at
+"value N isn't a buffer or an image with a rule" (`model/memory_access.rs`, whose text now
+names the value's kind; the ones looked at, `8d6ddee` and `8cc5d5e`, are `FetchedBuffer {
+load: 0 }`): a `buffer_load_format_*` in a dispatch has no binding rule in
+the check, and the dispatch runner binds no formatted-load memory. That is the largest single
+compute blocker now (the formatted load's `FetchedResource` binding as a buffer, its bytes
+from `fetch_plan` as the draw path computes them; the runner half is in the renderer's
+`dispatch_gfx10`, the picture agent's). 197 are draws that store ("only a compute program can
+be dispatched").
+
+**Item 2, what is left** (266): 186 `s_mov_b32` of a wave of 64's mask's low half whose high
+half arrives some other way (`shaders.rpf@20ff30a`: `s_mov_b32 s28, s4`, then `v_readlane_b32
+s29, v61, 10` of the spilled high half). Needs the halves' identity: a lane spill of a high
+half (`lane_slots.rs`, now kept as nothing) should name its mask, a low half copied alone should
+leave its high register pending, and a 64-bit mask read should refuse a pending high half. 37
+`s_cmp_lg_u64 vcc, 0` and the `s_sub_*` of EXEC are real wave-wide uses (any lane, lane counts):
+they need subgroup operations in the IR, which it has none of.
+
 

@@ -4,7 +4,7 @@
 use super::Translator;
 use super::registers::Slot;
 use crate::constants::{FIELD_OPERAND, FIELD_REGISTER};
-use crate::model::{Error, Generation, Input, Instruction, Operand, ValueId, ValueKind, ValueType};
+use crate::model::{Error, Generation, Input, Instruction, Operand, ValueId, ValueKind};
 
 /// Values that exist only to be consumed by an interpolation; they have no value to keep.
 pub(super) fn transient(kind: &ValueKind) -> bool {
@@ -79,10 +79,7 @@ impl Translator<'_> {
             let (one, zero) = (self.constant(1)?, self.constant(0)?);
             return self.select(id, one, zero);
         }
-        if self.program.value(id)?.ty == ValueType::Bool {
-            let reason = format!("reads {operand:?} as an integer, but it holds a lane mask");
-            return Err(self.error(instruction, FIELD_REGISTER, reason));
-        }
+        let id = self.as_word(instruction, operand, (fetched, id))?;
         self.check_word(instruction, operand)?;
         let seen = self.seen(operand, id)?;
         if seen != id || self.has_layers(operand) {
@@ -159,6 +156,7 @@ impl Translator<'_> {
             }
             None => value,
         };
+        self.keep_word(operand, old, (value, stored, guard))?;
         if let Some(slot) = self.slot(operand) {
             *slot = Slot::Value(stored);
         }

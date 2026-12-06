@@ -38,7 +38,11 @@ pub(crate) fn accesses(
     live: &[bool],
 ) -> Result<Vec<MemoryAccess>, Error> {
     let unknown = |id: ValueId| {
-        let text = format!("value {} isn't a buffer or an image with a rule", id.0);
+        let kind = program.values.get(id.0 as usize).map(|value| &value.kind);
+        let text = format!(
+            "value {} ({kind:?}) isn't a buffer or an image with a rule",
+            id.0
+        );
         Error::Dispatch(text)
     };
     let buffer = |id: ValueId| {

@@ -56,7 +56,7 @@ impl Translator<'_> {
     /// lane, in a program that writes no memory (`translate/unwritten_memory.rs`, which the
     /// caller's `note_quiet` holds it to). A `TableWord` is the dispatch's, read before it
     /// starts. With no `exec`, every lane could be read, and no select's old value is dropped.
-    pub(super) fn same_in_every_lane(
+    pub(in crate::translate) fn same_in_every_lane(
         &self,
         value: ValueId,
         exec: Option<ValueId>,

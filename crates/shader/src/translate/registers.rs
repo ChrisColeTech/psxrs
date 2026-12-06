@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::ancillary::ancillary;
+use super::kept_words::KeptWord;
 use crate::constants::{
     PS_INPUT_ANCILLARY_BIT, PS_INPUT_BITS, PS_INPUT_POSITION_FIRST, PS_INPUT_POSITION_LAST,
     PS_INPUT_PULL_MODEL_BIT, PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT, USER_DATA_SGPRS,
@@ -43,6 +44,10 @@ pub(super) struct Registers {
     /// `Operand::Selected`: an SDWA instruction's selected sources and its unplaced result,
     /// for that instruction only (`sdwa.rs`).
     pub selected: [Slot; 3],
+    /// Words a write under a predicate replaced with a value of another type (`kept_words.rs`).
+    pub kept: Vec<KeptWord>,
+    /// The SCC bits branches have taken their way by: the wave's on the hardware.
+    pub scc_branches: Vec<ValueId>,
 }
 
 /// One lane `v_writelane_b32` wrote: a word, a lane bit, or (`None`) the high half of a lane
@@ -158,6 +163,8 @@ impl Registers {
             lanes: BTreeMap::new(),
             spills: BTreeMap::new(),
             selected: [Slot::Undefined, Slot::Undefined, Slot::Undefined],
+            kept: Vec::new(),
+            scc_branches: Vec::new(),
         }
     }
 

@@ -33,13 +33,13 @@ impl Translator<'_> {
         self.program.values.get(id.0 as usize).map(|v| &v.kind)
     }
 
-    fn complementary(&self, left: ValueId, right: ValueId) -> bool {
+    pub(super) fn complementary(&self, left: ValueId, right: ValueId) -> bool {
         let inverts = |a: ValueId, b: ValueId| matches!(self.kind(a), Some(ValueKind::LogicNot { value }) if *value == b);
         inverts(left, right) || inverts(right, left)
     }
 
     /// The operands of an AND.
-    fn conjunction(&self, id: ValueId) -> Option<[ValueId; 2]> {
+    pub(super) fn conjunction(&self, id: ValueId) -> Option<[ValueId; 2]> {
         match self.kind(id)? {
             ValueKind::Logic {
                 op: LogicOp::And,

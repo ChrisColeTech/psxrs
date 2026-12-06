@@ -1,6 +1,8 @@
 //! Mask registers. The translator follows one lane of the wave, so VCC, EXEC, a saved mask in
 //! an SGPR pair and SCC each hold one `Bool` (docs/waves/X7.md, "masks and control flow").
 
+mod halves;
+
 use super::Translator;
 use super::registers::Slot;
 use crate::constants::{FIELD_REGISTER, MASK_ALL_LANES};
@@ -64,12 +66,13 @@ impl Translator<'_> {
             Operand::ExecLo => Some(&self.registers.exec),
             _ => None,
         };
+        // A register whose word a mask replaced on an arm this block excludes holds the word.
         match slot {
-            Some(Slot::Value(id)) => self
-                .program
-                .values
-                .get(id.0 as usize)
-                .is_some_and(|value| value.ty == ValueType::Bool),
+            Some(Slot::Value(id)) => {
+                let value = self.program.values.get(id.0 as usize);
+                value.is_some_and(|value| value.ty == ValueType::Bool)
+                    && !self.keeps_word(operand, *id)
+            }
             _ => false,
         }
     }

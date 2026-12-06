@@ -62,6 +62,10 @@ impl Translator<'_> {
                 _ => {
                     let instruction = &instructions[index];
                     self.arrive(instruction.offset)?;
+                    if self.mask_halves(instructions, index, range.end)? {
+                        index += 2;
+                        continue;
+                    }
                     self.start_reads();
                     let before = self.position();
                     self.instruction(instruction, index + 1 == instructions.len())?;

@@ -2,7 +2,7 @@
 
 use super::waterfall::Waterfall;
 use crate::constants::gfx10::{VCC_HI, VCC_LO};
-use crate::model::{Instruction, Operand};
+use crate::model::{Class, Instruction, Operand};
 
 /// The most registers a scalar load writes (`s_load_dwordx16`).
 const SCALAR_LOAD_MOST: u32 = 16;
@@ -29,37 +29,51 @@ fn number(operand: Operand) -> Option<u32> {
     }
 }
 
-/// How many scalar registers an instruction's destination may cover: a scalar load's dwords
-/// (`s_buffer_load_dwordx8`: 8), a pair for anything else.
-fn written(instruction: &Instruction) -> u32 {
+/// How many scalar registers an instruction's operand (`source` index, `None` for the
+/// destination) may cover: a scalar load's dwords (`s_buffer_load_dwordx8`: 8) as its
+/// destination, its V# (4) or address (2) as its first source and one register as its offset;
+/// in a wave of 32 (`wide` false), where a lane mask is one register, one for an ALU
+/// instruction with no 64-bit operand in its name; a pair for anything else. Another memory
+/// instruction's descriptor source is counted as a pair, as before wave-32 masks: its lowered
+/// record doesn't say which source is a V# (4) or a T# (8), so a descriptor whose later
+/// registers hold a mask isn't seen (RDNA.md).
+fn covered(instruction: &Instruction, source: Option<usize>, wide: bool) -> u32 {
     let name = instruction.mnemonic();
-    match name.split_once("load_dword") {
-        Some((_, "")) => 1,
-        Some((_, count)) => count
+    let scalar_load = instruction.class == Class::Smrd;
+    let alu = !scalar_load && (name.starts_with("s_") || name.starts_with("v_"));
+    match (source, name.split_once("load_dword")) {
+        (None, Some((_, ""))) => 1,
+        (None, Some((_, count))) => count
             .strip_prefix('x')
             .and_then(|count| count.parse().ok())
             .unwrap_or(SCALAR_LOAD_MOST),
-        None => 2,
+        (Some(0), _) if scalar_load && name.starts_with("s_buffer") => 4,
+        (Some(0), _) if scalar_load => 2,
+        (Some(_), _) if scalar_load => 1,
+        (Some(_), _) if !alu => 2,
+        _ if !wide && !name.contains("64") => 1,
+        _ => 2,
     }
 }
 
-/// Whether `instruction` may read or write the mask register pair at `mask`: a source next to
-/// it, or a destination that may run into it.
-fn touches(instruction: &Instruction, mask: Operand) -> bool {
+/// Whether `instruction` may read or write the mask register (a pair when `wide`) at `mask`:
+/// an operand that may run into it.
+fn touches(instruction: &Instruction, mask: Operand, wide: bool) -> bool {
     let Some(mask) = number(mask) else {
         return true;
     };
-    let near = |operand: Operand, below: u32| {
-        number(operand).is_some_and(|it| it + below >= mask && it <= mask + 1)
+    let last = mask + u32::from(wide);
+    let near = |operand: Operand, count: u32| {
+        number(operand).is_some_and(|it| it + count > mask && it <= last)
     };
-    let sources = instruction.sources.iter();
-    near(instruction.destination, written(instruction) - 1)
-        || sources.copied().any(|it| near(it, 1))
+    let mut sources = instruction.sources.iter().enumerate();
+    near(instruction.destination, covered(instruction, None, wide))
+        || sources.any(|(index, it)| near(*it, covered(instruction, Some(index), wide)))
 }
 
 /// Whether no instruction of `body` names any of `masks`.
-fn alone(body: &[Instruction], masks: &[Operand]) -> bool {
-    let named = |instruction: &Instruction| masks.iter().any(|it| touches(instruction, *it));
+fn alone(body: &[Instruction], masks: &[Operand], wide: bool) -> bool {
+    let named = |instruction: &Instruction| masks.iter().any(|it| touches(instruction, *it, wide));
     !body.iter().any(named)
 }
 
@@ -94,7 +108,7 @@ pub(super) fn saveexec_shape(
     };
     let shaped = compares(same) && save.sources[0] == mask && remove.destination == Operand::ExecLo;
     let body = instructions.get(head + 3..latch - 1)?;
-    (shaped && removed && alone(body, &[mask, saved])).then_some(Waterfall {
+    (shaped && removed && alone(body, &[mask, saved], wide)).then_some(Waterfall {
         offset: first.offset,
         start: first.offset,
         end: back.offset,
@@ -145,7 +159,7 @@ pub(super) fn first_remaining_shape(
         && restore.destination == Operand::ExecLo
         && restore.sources[0] == saved;
     let body = instructions.get(head + 4..latch - 2)?;
-    (shaped && alone(body, &[remaining, mask, saved])).then_some(Waterfall {
+    (shaped && alone(body, &[remaining, mask, saved], wide)).then_some(Waterfall {
         offset: first.offset,
         start: read.offset,
         end: back.offset,

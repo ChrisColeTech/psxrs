@@ -51,19 +51,24 @@ const LOOP32: [u32; 10] = [
     0xbefe_0304,
 ];
 
-#[test]
-fn a_waterfall_loop_runs_its_body_once_with_the_lanes_own_value() {
-    let program = agree(&[&FILL[..], &LOOP64].concat());
-    if let Some(Err(message)) = support::validate(&program.compiled.spirv) {
-        panic!("spirv-val: {message}");
-    }
-    let mut binary = exporting(&[&FILL[..], &LOOP32].concat());
+/// `FILL` and `words` in a wave of 32, against the interpreter over 64 worlds.
+fn agree32(words: &[u32]) {
+    let mut binary = exporting(&[&FILL[..], words].concat());
     binary.registers.wave_size = 32;
     let program = Program::new(binary);
     for seed in 0..64 {
         let compared = program.compare(&World::new(seed, 16));
         compared.unwrap_or_else(|text| panic!("seed {seed}: {text}"));
     }
+}
+
+#[test]
+fn a_waterfall_loop_runs_its_body_once_with_the_lanes_own_value() {
+    let program = agree(&[&FILL[..], &LOOP64].concat());
+    if let Some(Err(message)) = support::validate(&program.compiled.spirv) {
+        panic!("spirv-val: {message}");
+    }
+    agree32(&LOOP32);
 }
 
 /// LLVM's shape: `s_mov_b64 s[4:5], exec`; the loop `v_readfirstlane_b32 s8, v5`,
@@ -118,13 +123,7 @@ fn llvms_waterfall_shape_runs_its_body_once_with_the_lanes_own_value() {
             panic!("spirv-val: {message}");
         }
     }
-    let mut binary = exporting(&[&FILL[..], &SAVEEXEC32].concat());
-    binary.registers.wave_size = 32;
-    let program = Program::new(binary);
-    for seed in 0..64 {
-        let compared = program.compare(&World::new(seed, 16));
-        compared.unwrap_or_else(|text| panic!("seed {seed}: {text}"));
-    }
+    agree32(&SAVEEXEC32);
 }
 
 #[test]
@@ -192,13 +191,7 @@ fn the_first_remaining_shape_runs_its_body_once_with_the_lanes_own_value() {
     if let Some(Err(message)) = support::validate(&program.compiled.spirv) {
         panic!("spirv-val: {message}");
     }
-    let mut binary = exporting(&[&FILL[..], &FIRST_REMAINING32].concat());
-    binary.registers.wave_size = 32;
-    let program = Program::new(binary);
-    for seed in 0..64 {
-        let compared = program.compare(&World::new(seed, 16));
-        compared.unwrap_or_else(|text| panic!("seed {seed}: {text}"));
-    }
+    agree32(&FIRST_REMAINING32);
     // What remains starts empty (s_mov_b64 s[6:7], 0), not EXEC: refused.
     let mut words = FIRST_REMAINING64.to_vec();
     words[0] = 0xbe86_0480;
@@ -211,6 +204,26 @@ fn the_first_remaining_shape_runs_its_body_once_with_the_lanes_own_value() {
     let read = [&FILL[..], &FIRST_REMAINING64, &[0x7e00_0208]].concat();
     let error = compile(&exporting(&read)).expect_err("refused").to_string();
     assert!(error.contains("a waterfall loop's last lanes"), "{error}");
+}
+
+/// In a wave of 32 a mask is one register: a body writing the one after the saved mask
+/// (`s_mov_b32 s13, s16`; GTA VI's VCC_LO beside a mask in VCC_HI) leaves it alone; one
+/// reading the saved mask (`s_mov_b32 s14, s12`) is no waterfall loop: `s_ff1` is refused.
+#[test]
+fn a_wave_of_32_body_may_name_the_register_after_a_mask() {
+    for (extra, accepted) in [(0xbe8d_0310, true), (0xbe8e_030c, false)] {
+        let mut words = FIRST_REMAINING32.to_vec();
+        words.insert(7, extra);
+        (words[6], words[12]) = (0xbf88_0003, 0xbf85_fff4);
+        if accepted {
+            agree32(&words);
+            continue;
+        }
+        let mut binary = exporting(&[&FILL[..], &words].concat());
+        binary.registers.wave_size = 32;
+        let error = compile(&binary).expect_err("refused").to_string();
+        assert!(error.contains("s_ff1_i32_b32: reads Sgpr(6)"), "{error}");
+    }
 }
 
 #[test]
